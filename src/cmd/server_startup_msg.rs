@@ -149,7 +149,7 @@ pub fn stripStandardPorts(apiEndpoints: Vec<String>, host: &str) -> Vec<String> 
 // Prints common server startup message. Prints credential, region and browser access.
 pub fn printServerCommonMsg(apiEndpoints: Vec<String>) {
     // Get saved credentials.
-    let cred = globalActiveCred.read().clone();
+    let cred = app().iam.active_cred.read().clone();
 
     // Get saved region.
     let region = app().cfg.site.read().Region();
@@ -220,7 +220,7 @@ pub fn printEventNotifiers() {
 // and custom platform specific message.
 pub fn printCLIAccessMsg(endPoint: &str, alias: &str) {
     // Get saved credentials.
-    let cred = globalActiveCred.read().clone();
+    let cred = app().iam.active_cred.read().clone();
 
     const mcQuickStartGuide: &str = "https://s3.lite/docs/reference/s3.lite-mc/#quickstart";
 

@@ -89,7 +89,7 @@ impl objectAPIHandlers {
         if objectLockEnabled {
             // Creating a bucket with locking requires the user having more permissions
             for action in [policy::PutBucketObjectLockConfigurationAction, policy::PutBucketVersioningAction] {
-                if !globalIAMSys.IsAllowed(policy::Args {
+                if !app().iam.iam_sys.IsAllowed(policy::Args {
                     AccountName: cred.AccessKey.clone(),
                     Groups: cred.Groups.clone(),
                     Action: action,

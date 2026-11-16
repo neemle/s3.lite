@@ -1,7 +1,7 @@
 //! IamBackend implemented over the server's IAM system (`globalIAMSys`). Like the object-layer adapter it
 //! lives with the console shims; the console adapter itself (`s3lite_console::console`) never touches a cmd global.
 use s3lite_ctx::Ctx;
-use s3lite_api::cmd::{globalActiveCred, toAdminAPIErr};
+use s3lite_api::cmd::{app, toAdminAPIErr};
 use s3lite_console::console::backend::{BackendError, BackendResult};
 use s3lite_console::console::iam_port::*;
 use s3lite_api::vendor::*;
@@ -24,7 +24,7 @@ pub(super) fn constant_time_eq(a: &str, b: &str) -> bool {
 
 /// root_access_key is the access key of the root credentials.
 pub(super) fn root_access_key() -> String {
-    globalActiveCred.read().AccessKey.clone()
+    app().iam.active_cred.read().AccessKey.clone()
 }
 
 impl IamSysBackend {

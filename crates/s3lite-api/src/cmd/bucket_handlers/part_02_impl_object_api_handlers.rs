@@ -204,7 +204,7 @@ impl objectAPIHandlers {
             // https://github.com/golang/go/wiki/SliceTricks#filter-in-place
             for i in 0..bucketsInfo.len() {
                 let bucketInfo = bucketsInfo[i].clone();
-                if globalIAMSys.IsAllowed(policy::Args {
+                if app().iam.iam_sys.IsAllowed(policy::Args {
                     AccountName: cred.AccessKey.clone(),
                     Groups: cred.Groups.clone(),
                     Action: policy::ListBucketAction,
@@ -217,7 +217,7 @@ impl objectAPIHandlers {
                 }).await {
                     bucketsInfo[n] = bucketInfo;
                     n += 1;
-                } else if globalIAMSys.IsAllowed(policy::Args {
+                } else if app().iam.iam_sys.IsAllowed(policy::Args {
                     AccountName: cred.AccessKey.clone(),
                     Groups: cred.Groups.clone(),
                     Action: policy::GetBucketLocationAction,

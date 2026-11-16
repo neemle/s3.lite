@@ -132,7 +132,7 @@ pub const iamParentRevocationClaim: &str = "siloParentRevocation";
 
 pub async fn setIAMParentRevocationClaim(ctx: &Ctx, store: &dyn IAMStorageAPI, parent: &str, claims: &mut HashMap<String, serde_json::Value>) -> Result<()> {
     claims.remove(iamParentRevocationClaim);
-    if parent == "" || parent == globalActiveCred.read().AccessKey {
+    if parent == "" || parent == app().iam.active_cred.read().AccessKey {
         return Ok(());
     }
     let r = loadIAMRevision(ctx, store, &getUserIdentityPath(parent, regUser)).await?;
@@ -176,7 +176,7 @@ pub fn iamChildDeletionContext(ctx: Ctx, child: &UserIdentity) -> (Ctx, bool) {
 // built-in parent. The caller must populate Claims from the verified token.
 pub async fn checkIAMParentRevision(ctx: &Ctx, store: &dyn IAMStorageAPI, cred: &auth::Credentials) -> Result<()> {
     let parent = cred.ParentUser.clone();
-    if parent == "" || parent == globalActiveCred.read().AccessKey {
+    if parent == "" || parent == app().iam.active_cred.read().AccessKey {
         return Ok(());
     }
     let r = loadIAMRevision(ctx, store, &getUserIdentityPath(&parent, regUser)).await?;

@@ -65,7 +65,7 @@ pub async fn run_server_bootstrap(spec: &BootstrapSpec, obj: Arc<dyn ObjectLayer
         let msg = anyhow!("MINIO_DEFAULT_BUCKETS cannot be combined with bucket federation (etcd + MINIO_DOMAIN)");
         fatal_start(&msg);
     }
-    let root = globalActiveCred.read().AccessKey.clone();
+    let root = app().iam.active_cred.read().AccessKey.clone();
     let ports = ServerPorts::new(obj, iam);
     match apply(spec, &root, &ports).await {
         Ok(report) => report.iter().for_each(log_item),

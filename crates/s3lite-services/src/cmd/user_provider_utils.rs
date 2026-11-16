@@ -20,17 +20,17 @@ use crate::madmin;
 pub async fn getUserWithProvider(ctx: &Ctx, userProvider: &str, user: &str, validate: bool) -> Result<String> {
     if userProvider == madmin::BuiltinProvider {
         if validate {
-            let (_, ok) = globalIAMSys.GetUser(ctx, user).await;
+            let (_, ok) = app().iam.iam_sys.GetUser(ctx, user).await;
             if !ok {
                 return Err(anyhow::Error::new(IamError::NoSuchUser));
             }
         }
         Ok(user.to_string())
     } else if userProvider == madmin::LDAPProvider {
-        if globalIAMSys.GetUsersSysType() != LDAPUsersSysType {
+        if app().iam.iam_sys.GetUsersSysType() != LDAPUsersSysType {
             return Err(anyhow::Error::new(IamError::IAMActionNotAllowed));
         }
-        let (res, mut err) = match globalIAMSys.LDAPConfig.read().GetValidatedDNForUsername(user) {
+        let (res, mut err) = match app().iam.iam_sys.LDAPConfig.read().GetValidatedDNForUsername(user) {
             Ok(res) => (res, None),
             Err(e) => (None, Some(e)),
         };
@@ -41,7 +41,7 @@ pub async fn getUserWithProvider(ctx: &Ctx, userProvider: &str, user: &str, vali
             if validate {
                 return Err(err);
             }
-            if !globalIAMSys.LDAPConfig.read().ParsesAsDN(user) {
+            if !app().iam.iam_sys.LDAPConfig.read().ParsesAsDN(user) {
                 return Err(anyhow::Error::new(IamError::NoSuchUser));
             }
         }
@@ -87,7 +87,7 @@ pub fn getOpenIDCfgNameFromClaims(claims: &HashMap<String, serde_json::Value>) -
     let roleArn = claims.get(roleArnClaim);
 
     let s = app().cfg.server_config.read().clone().unwrap_or_default();
-    let configs = match globalIAMSys.OpenIDConfig.read().GetConfigList(&s) {
+    let configs = match app().iam.iam_sys.OpenIDConfig.read().GetConfigList(&s) {
         Ok(c) => c,
         Err(err) => return (String::new(), false),
     };
@@ -108,13 +108,13 @@ pub fn getOpenIDInfoFromClaims(claims: &HashMap<String, serde_json::Value>) -> m
     }
 
     info.ConfigName = cfgName.clone();
-    let displayNameClaim = globalIAMSys.OpenIDConfig.read().GetUserReadableClaim(&cfgName);
+    let displayNameClaim = app().iam.iam_sys.OpenIDConfig.read().GetUserReadableClaim(&cfgName);
     if displayNameClaim != "" {
         let name = claims.get(&displayNameClaim).and_then(|v| v.as_str()).unwrap_or("").to_string();
         info.DisplayName = name;
         info.DisplayNameClaim = displayNameClaim;
     }
-    let idClaim = globalIAMSys.OpenIDConfig.read().GetUserIDClaim(&cfgName);
+    let idClaim = app().iam.iam_sys.OpenIDConfig.read().GetUserIDClaim(&cfgName);
     if idClaim != "" {
         let id = claims.get(&idClaim).and_then(|v| v.as_str()).unwrap_or("").to_string();
         info.UserID = id;

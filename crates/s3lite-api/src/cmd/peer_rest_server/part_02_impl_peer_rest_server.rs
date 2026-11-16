@@ -43,7 +43,7 @@ impl peerRESTServer {
             return (np, grid::NewRemoteErr(Some(&anyhow!("policyName is missing"))));
         }
 
-        if let Err(err) = globalIAMSys.DeletePolicy(&Ctx::background(), &policyName, false).await {
+        if let Err(err) = app().iam.iam_sys.DeletePolicy(&Ctx::background(), &policyName, false).await {
             return (np, grid::NewRemoteErr(Some(&err)));
         }
 
@@ -65,7 +65,7 @@ impl peerRESTServer {
             return (np, grid::NewRemoteErr(Some(&anyhow!("policyName is missing"))));
         }
 
-        if let Err(err) = globalIAMSys.LoadPolicy(&Ctx::background(), &*objAPI, &policyName).await {
+        if let Err(err) = app().iam.iam_sys.LoadPolicy(&Ctx::background(), &*objAPI, &policyName).await {
             return (np, grid::NewRemoteErr(Some(&err)));
         }
 
@@ -94,7 +94,7 @@ impl peerRESTServer {
         };
 
         let isGroup = mss.Get(peerRESTIsGroup) == "true";
-        if let Err(err) = globalIAMSys.LoadPolicyMapping(&Ctx::background(), &*objAPI, &userOrGroup, userType as IAMUserType, isGroup).await {
+        if let Err(err) = app().iam.iam_sys.LoadPolicyMapping(&Ctx::background(), &*objAPI, &userOrGroup, userType as IAMUserType, isGroup).await {
             return (np, grid::NewRemoteErr(Some(&err)));
         }
 
@@ -117,7 +117,7 @@ impl peerRESTServer {
 
         let ctx = GlobalContext.with_timeout(defaultContextTimeout);
         let _defer = scopeguard::guard((), |_| ctx.cancel());
-        if let Err(err) = globalIAMSys.LoadServiceAccount(&ctx, &accessKey).await {
+        if let Err(err) = app().iam.iam_sys.LoadServiceAccount(&ctx, &accessKey).await {
             return (np, grid::NewRemoteErr(Some(&err)));
         }
 
@@ -138,7 +138,7 @@ impl peerRESTServer {
             return (np, grid::NewRemoteErr(Some(&anyhow!("service account name is missing"))));
         }
 
-        if let Err(err) = globalIAMSys.LoadServiceAccount(&Ctx::background(), &accessKey).await {
+        if let Err(err) = app().iam.iam_sys.LoadServiceAccount(&Ctx::background(), &accessKey).await {
             return (np, grid::NewRemoteErr(Some(&err)));
         }
 
@@ -162,7 +162,7 @@ impl peerRESTServer {
 
         let ctx = GlobalContext.with_timeout(defaultContextTimeout);
         let _defer = scopeguard::guard((), |_| ctx.cancel());
-        if let Err(err) = globalIAMSys.LoadUserAfterDelete(&ctx, &accessKey).await {
+        if let Err(err) = app().iam.iam_sys.LoadUserAfterDelete(&ctx, &accessKey).await {
             return (np, grid::NewRemoteErr(Some(&err)));
         }
 
@@ -198,7 +198,7 @@ impl peerRESTServer {
 
         let ctx = GlobalContext.with_timeout(defaultContextTimeout);
         let _defer = scopeguard::guard((), |_| ctx.cancel());
-        if let Err(err) = globalIAMSys.LoadUser(&ctx, &*objAPI, &accessKey, userType).await {
+        if let Err(err) = app().iam.iam_sys.LoadUser(&ctx, &*objAPI, &accessKey, userType).await {
             return (np, grid::NewRemoteErr(Some(&err)));
         }
 
@@ -220,7 +220,7 @@ impl peerRESTServer {
             return (np, grid::NewRemoteErr(Some(&anyhow!("group is missing"))));
         }
 
-        let err = globalIAMSys.LoadGroup(&Ctx::background(), &*objAPI, &group).await;
+        let err = app().iam.iam_sys.LoadGroup(&Ctx::background(), &*objAPI, &group).await;
         if let Err(err) = err {
             return (np, grid::NewRemoteErr(Some(&err)));
         }

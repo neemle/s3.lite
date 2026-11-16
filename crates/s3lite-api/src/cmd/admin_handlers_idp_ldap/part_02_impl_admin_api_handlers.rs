@@ -34,7 +34,7 @@ impl adminAPIHandlers {
         // If listing is requested for a specific user (who is not the request
         // sender), check that the user has permissions.
         if userDN != "" && userDN != cred.ParentUser {
-            if !globalIAMSys.IsAllowed(policy::Args {
+            if !app().iam.iam_sys.IsAllowed(policy::Args {
                 AccountName: cred.AccessKey.clone(),
                 Groups: cred.Groups.clone(),
                 Action: policy::ListServiceAccountsAdminAction.into(),
@@ -47,7 +47,7 @@ impl adminAPIHandlers {
                 return;
             }
         } else {
-            if !globalIAMSys.IsAllowed(policy::Args {
+            if !app().iam.iam_sys.IsAllowed(policy::Args {
                 AccountName: cred.AccessKey.clone(),
                 Groups: cred.Groups.clone(),
                 Action: policy::ListServiceAccountsAdminAction.into(),
@@ -66,7 +66,7 @@ impl adminAPIHandlers {
             }
         }
 
-        let dnResult = match globalIAMSys.LDAPConfig.read().GetValidatedDNForUsername(&userDN) {
+        let dnResult = match app().iam.iam_sys.LDAPConfig.read().GetValidatedDNForUsername(&userDN) {
             Ok(d) => d,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
@@ -90,7 +90,7 @@ impl adminAPIHandlers {
         let mut stsKeys: Vec<auth::Credentials> = Vec::new();
 
         if listType == "" || listType == "sts-only" {
-            stsKeys = match globalIAMSys.ListSTSAccounts(&ctx, &targetAccount).await {
+            stsKeys = match app().iam.iam_sys.ListSTSAccounts(&ctx, &targetAccount).await {
                 Ok(k) => k,
                 Err(err) => {
                     writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
@@ -99,7 +99,7 @@ impl adminAPIHandlers {
             };
         }
         if listType == "" || listType == "svcacc-only" {
-            serviceAccounts = match globalIAMSys.ListServiceAccounts(&ctx, &targetAccount).await {
+            serviceAccounts = match app().iam.iam_sys.ListServiceAccounts(&ctx, &targetAccount).await {
                 Ok(k) => k,
                 Err(err) => {
                     writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
@@ -183,7 +183,7 @@ impl adminAPIHandlers {
 
         // Empty DN list and not self, list access keys for all users
         if isAll {
-            if !globalIAMSys.IsAllowed(policy::Args {
+            if !app().iam.iam_sys.IsAllowed(policy::Args {
                 AccountName: cred.AccessKey.clone(),
                 Groups: cred.Groups.clone(),
                 Action: policy::ListUsersAdminAction.into(),
@@ -197,7 +197,7 @@ impl adminAPIHandlers {
             }
         } else if dnList.len() == 1 {
             let mut dn = String::new();
-            let foundResult = globalIAMSys.LDAPConfig.read().GetValidatedDNForUsername(&dnList[0]);
+            let foundResult = app().iam.iam_sys.LDAPConfig.read().GetValidatedDNForUsername(&dnList[0]);
             if let Ok(foundResult) = foundResult {
                 dn = foundResult.unwrap().NormDN.clone();
             }
@@ -206,7 +206,7 @@ impl adminAPIHandlers {
             }
         }
 
-        if !globalIAMSys.IsAllowed(policy::Args {
+        if !app().iam.iam_sys.IsAllowed(policy::Args {
             AccountName: cred.AccessKey.clone(),
             Groups: cred.Groups.clone(),
             Action: policy::ListServiceAccountsAdminAction.into(),
@@ -230,7 +230,7 @@ impl adminAPIHandlers {
 
         let mut ldapUserList: Vec<String> = Vec::new();
         if isAll {
-            let ldapUsers = match globalIAMSys.ListLDAPUsers(&ctx).await {
+            let ldapUsers = match app().iam.iam_sys.ListLDAPUsers(&ctx).await {
                 Ok(u) => u,
                 Err(err) => {
                     writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
@@ -243,7 +243,7 @@ impl adminAPIHandlers {
         } else {
             for userDN in dnList.iter() {
                 // Validate the userDN
-                let foundResult = match globalIAMSys.LDAPConfig.read().GetValidatedDNForUsername(userDN) {
+                let foundResult = match app().iam.iam_sys.LDAPConfig.read().GetValidatedDNForUsername(userDN) {
                     Ok(f) => f,
                     Err(err) => {
                         writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
@@ -286,10 +286,10 @@ impl adminAPIHandlers {
 
         let mut accessKeyMap: HashMap<String, madmin::ListAccessKeysLDAPResp> = HashMap::new();
         for internalDN in ldapUserList.iter() {
-            let externalDN = globalIAMSys.LDAPConfig.read().DecodeDN(internalDN);
+            let externalDN = app().iam.iam_sys.LDAPConfig.read().DecodeDN(internalDN);
             let mut accessKeys = madmin::ListAccessKeysLDAPResp::default();
             if listSTSKeys {
-                let stsKeys = match globalIAMSys.ListSTSAccounts(&ctx, internalDN).await {
+                let stsKeys = match app().iam.iam_sys.ListSTSAccounts(&ctx, internalDN).await {
                     Ok(k) => k,
                     Err(err) => {
                         writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
@@ -310,7 +310,7 @@ impl adminAPIHandlers {
             }
 
             if listServiceAccounts {
-                let serviceAccounts = match globalIAMSys.ListServiceAccounts(&ctx, internalDN).await {
+                let serviceAccounts = match app().iam.iam_sys.ListServiceAccounts(&ctx, internalDN).await {
                     Ok(k) => k,
                     Err(err) => {
                         writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);

@@ -72,7 +72,7 @@ pub async fn getPoolsInfo(ctx: &Ctx, allDisks: &[madmin::Disk]) -> Result<HashMa
 pub async fn getServerInfo(ctx: &Ctx, pools: bool, metrics: bool, r: Option<&Request>) -> madmin::InfoMessage {
     const operationTimeout: Duration = Duration::from_secs(10);
     let mut ldap = madmin::LDAP::default();
-    let ldapCfg = globalIAMSys.LDAPConfig.read().clone();
+    let ldapCfg = app().iam.iam_sys.LDAPConfig.read().clone();
     if ldapCfg.Enabled() {
         match ldapCfg.LDAP.Connect() {
             Err(err) => {

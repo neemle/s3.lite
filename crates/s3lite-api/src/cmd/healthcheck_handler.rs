@@ -26,7 +26,7 @@ pub fn checkHealth(w: &mut dyn xhttp::ResponseWriter) -> Option<Arc<dyn ObjectLa
         return None;
     }
 
-    if !globalIAMSys.read().as_ref().map_or(false, |sys| sys.Initialized()) {
+    if !app().iam.iam_sys.read().as_ref().map_or(false, |sys| sys.Initialized()) {
         w.Header().Set(xhttp::SrvServerStatus, "iam-offline");
         writeResponse(w, http::StatusServiceUnavailable, &[], mimeNone);
         return None;

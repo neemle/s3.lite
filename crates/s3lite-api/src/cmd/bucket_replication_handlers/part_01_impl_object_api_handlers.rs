@@ -60,7 +60,7 @@ impl objectAPIHandlers {
             writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
             return;
         }
-        if globalSiteReplicationSys.isEnabled() && logger::GetReqInfo(&ctx).unwrap().Cred.read().AccessKey != globalActiveCred.read().AccessKey {
+        if globalSiteReplicationSys.isEnabled() && logger::GetReqInfo(&ctx).unwrap().Cred.read().AccessKey != app().iam.active_cred.read().AccessKey {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrReplicationDenyEditError), &r.URL);
             return;
         }

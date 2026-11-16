@@ -102,11 +102,11 @@ pub const DefaultSkewTime: Duration = Duration::from_secs(15 * 60);
 // validateStorageRequestToken will validate the token against the provided audience.
 pub fn validateStorageRequestToken(token: &str) -> Result<()> {
     let mut claims = xjwt::NewStandardClaims();
-    if let Err(_) = xjwt::ParseWithStandardClaims(token, &mut claims, Some(globalActiveCred.read().SecretKey.as_bytes())) {
+    if let Err(_) = xjwt::ParseWithStandardClaims(token, &mut claims, Some(app().iam.active_cred.read().SecretKey.as_bytes())) {
         return Err(AuthTokenError::Authentication.into());
     }
 
-    let owner = claims.AccessKey == globalActiveCred.read().AccessKey || claims.StandardClaims.Subject == globalActiveCred.read().AccessKey;
+    let owner = claims.AccessKey == app().iam.active_cred.read().AccessKey || claims.StandardClaims.Subject == app().iam.active_cred.read().AccessKey;
     if !owner {
         return Err(AuthTokenError::Authentication.into());
     }

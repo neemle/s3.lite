@@ -82,7 +82,7 @@ impl stsAPIHandlers {
 
         claims.insert(expClaim.to_string(), serde_json::json!((UTCNow() + chrono::Duration::from_std(duration).unwrap_or_default()).timestamp()));
         claims.insert(parentClaim.to_string(), serde_json::json!(user.AccessKey));
-        let iamStore = globalIAMSys.store.read().clone().unwrap();
+        let iamStore = app().iam.iam_sys.store.read().clone().unwrap();
         if let Err(err) = setIAMParentRevocationClaim(&ctx, &*iamStore.IAMStorageAPI, &user.AccessKey, &mut claims.0).await {
             sts_err!(ctx, w, ErrSTSInternalError, err);
             return;
@@ -95,7 +95,7 @@ impl stsAPIHandlers {
 
         // Validate that user.AccessKey's policies can be retrieved - it may not
         // be in case the user is disabled.
-        if let Err(err) = globalIAMSys.PolicyDBGet(&user.AccessKey, &user.Groups).await {
+        if let Err(err) = app().iam.iam_sys.PolicyDBGet(&user.AccessKey, &user.Groups).await {
             sts_err!(ctx, w, ErrSTSInvalidParameterValue, err);
             return;
         }
@@ -121,7 +121,7 @@ impl stsAPIHandlers {
         cred.ParentUser = user.AccessKey.clone();
 
         // Set the newly generated credentials.
-        let updatedAt = match globalIAMSys.SetTempUser(&ctx, &cred.AccessKey, cred.clone(), "").await {
+        let updatedAt = match app().iam.iam_sys.SetTempUser(&ctx, &cred.AccessKey, cred.clone(), "").await {
             Ok(t) => t,
             Err(err) => {
                 sts_err!(ctx, w, ErrSTSInternalError, err);
@@ -130,7 +130,7 @@ impl stsAPIHandlers {
         };
 
         // Call hook for site replication.
-        if cred.ParentUser != globalActiveCred.read().AccessKey {
+        if cred.ParentUser != app().iam.active_cred.read().AccessKey {
             replLogIf(
                 &ctx,
                 globalSiteReplicationSys

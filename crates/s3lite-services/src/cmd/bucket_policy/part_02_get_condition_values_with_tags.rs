@@ -36,7 +36,7 @@ pub fn getConditionValuesWithTags(r: &Request, lc: &str, cred: &auth::Credential
         if claims.len() > 0 {
             principalType = "AssumedRole";
         }
-        if username == globalActiveCred.read().AccessKey {
+        if username == app().iam.active_cred.read().AccessKey {
             principalType = "Account";
         }
     }

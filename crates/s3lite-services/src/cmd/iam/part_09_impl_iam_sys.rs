@@ -55,7 +55,7 @@ impl IAMSys {
             }
         }
 
-        let isOwnerDerived = parentUser == globalActiveCred.read().AccessKey;
+        let isOwnerDerived = parentUser == app().iam.active_cred.read().AccessKey;
 
         let mut svcPolicies: Vec<String> = Vec::new();
         let roleArn = args.GetRoleArn();
@@ -148,7 +148,7 @@ impl IAMSys {
     pub async fn IsAllowedSTS(&self, args: policy::Args, parentUser: &str) -> bool {
         // 1. Determine mapped policies
 
-        let isOwnerDerived = parentUser == globalActiveCred.read().AccessKey;
+        let isOwnerDerived = parentUser == app().iam.active_cred.read().AccessKey;
         let mut policies: Vec<String> = Vec::new();
         let roleArn = args.GetRoleArn();
 

@@ -64,7 +64,7 @@ impl adminAPIHandlers {
             let iamFile = pathJoin(&[iamAssetsDir, f]);
             match f {
                 allPoliciesFile => {
-                    let allPolicies = match globalIAMSys.ListPolicies(&ctx, "").await {
+                    let allPolicies = match app().iam.iam_sys.ListPolicies(&ctx, "").await {
                         Ok(v) => v,
                         Err(err) => {
                             adminLogIf(&ctx, &err, &[]);
@@ -87,7 +87,7 @@ impl adminAPIHandlers {
                 }
                 allUsersFile => {
                     let mut userIdentities: HashMap<String, UserIdentity> = HashMap::new();
-                    if let Err(err) = globalIAMSys.store().loadUsers(&ctx, regUser, &mut userIdentities).await {
+                    if let Err(err) = app().iam.iam_sys.store().loadUsers(&ctx, regUser, &mut userIdentities).await {
                         writeErrorResponse(&ctx, w, exportError(&ctx, &err, &iamFile, ""), r.URL());
                         return;
                     }
@@ -123,7 +123,7 @@ impl adminAPIHandlers {
                 }
                 allGroupsFile => {
                     let mut groups: HashMap<String, GroupInfo> = HashMap::new();
-                    if let Err(err) = globalIAMSys.store().loadGroups(&ctx, &mut groups).await {
+                    if let Err(err) = app().iam.iam_sys.store().loadGroups(&ctx, &mut groups).await {
                         writeErrorResponse(&ctx, w, exportError(&ctx, &err, &iamFile, ""), r.URL());
                         return;
                     }
@@ -142,7 +142,7 @@ impl adminAPIHandlers {
                 }
                 allSvcAcctsFile => {
                     let mut serviceAccounts: HashMap<String, UserIdentity> = HashMap::new();
-                    if let Err(err) = globalIAMSys.store().loadUsers(&ctx, svcUser, &mut serviceAccounts).await {
+                    if let Err(err) = app().iam.iam_sys.store().loadUsers(&ctx, svcUser, &mut serviceAccounts).await {
                         writeErrorResponse(&ctx, w, exportError(&ctx, &err, &iamFile, ""), r.URL());
                         return;
                     }
@@ -180,7 +180,7 @@ impl adminAPIHandlers {
                 }
                 userPolicyMappingsFile => {
                     let userPolicyMap = xsync::NewMapOf::<String, MappedPolicy>();
-                    if let Err(err) = globalIAMSys.store().loadMappedPolicies(&ctx, regUser, false, &userPolicyMap).await {
+                    if let Err(err) = app().iam.iam_sys.store().loadMappedPolicies(&ctx, regUser, false, &userPolicyMap).await {
                         writeErrorResponse(&ctx, w, exportError(&ctx, &err, &iamFile, ""), r.URL());
                         return;
                     }
@@ -199,7 +199,7 @@ impl adminAPIHandlers {
                 }
                 groupPolicyMappingsFile => {
                     let groupPolicyMap = xsync::NewMapOf::<String, MappedPolicy>();
-                    if let Err(err) = globalIAMSys.store().loadMappedPolicies(&ctx, regUser, true, &groupPolicyMap).await {
+                    if let Err(err) = app().iam.iam_sys.store().loadMappedPolicies(&ctx, regUser, true, &groupPolicyMap).await {
                         writeErrorResponse(&ctx, w, exportError(&ctx, &err, &iamFile, ""), r.URL());
                         return;
                     }
@@ -218,7 +218,7 @@ impl adminAPIHandlers {
                 }
                 stsUserPolicyMappingsFile => {
                     let userPolicyMap = xsync::NewMapOf::<String, MappedPolicy>();
-                    if let Err(err) = globalIAMSys.store().loadMappedPolicies(&ctx, stsUser, false, &userPolicyMap).await {
+                    if let Err(err) = app().iam.iam_sys.store().loadMappedPolicies(&ctx, stsUser, false, &userPolicyMap).await {
                         writeErrorResponse(&ctx, w, exportError(&ctx, &err, &iamFile, ""), r.URL());
                         return;
                     }

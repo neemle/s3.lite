@@ -68,11 +68,11 @@ impl adminAPIHandlers {
             return;
         }
 
-        let (updatedAt, addedOrRemoved) = match globalIAMSys.PolicyDBUpdateBuiltin(&ctx, isAttach, par).await {
+        let (updatedAt, addedOrRemoved) = match app().iam.iam_sys.PolicyDBUpdateBuiltin(&ctx, isAttach, par).await {
             Ok((updatedAt, addedOrRemoved, _)) => (updatedAt, addedOrRemoved),
             Err(err) => {
                 if err_eq!(err, IamError::NoSuchUser) || err_eq!(err, IamError::NoSuchGroup) {
-                    if globalIAMSys.LDAPConfig.read().Enabled() {
+                    if app().iam.iam_sys.LDAPConfig.read().Enabled() {
                         // When LDAP is enabled, warn user that they are using the wrong
                         // API. FIXME: error can be no such group as well - fix IamError::NoSuchUserLDAPWarn
                         writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &anyhow::Error::new(IamError::NoSuchUserLDAPWarn)), r.URL());
@@ -176,7 +176,7 @@ impl adminAPIHandlers {
         if isSelfTarget {
             user = parentUser.clone();
         }
-        if newGlobalAuthZPluginFn().is_none() && user == globalActiveCred.read().AccessKey && !canManageRootCredentials(&cred) {
+        if newGlobalAuthZPluginFn().is_none() && user == app().iam.active_cred.read().AccessKey && !canManageRootCredentials(&cred) {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrAccessDenied), r.URL());
             return;
         }
@@ -197,7 +197,7 @@ impl adminAPIHandlers {
             }
         }
 
-        if let Err(err) = globalIAMSys.RevokeTokens(&ctx, &user, &tokenRevokeType).await {
+        if let Err(err) = app().iam.iam_sys.RevokeTokens(&ctx, &user, &tokenRevokeType).await {
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());
             return;
         }
@@ -227,7 +227,7 @@ impl adminAPIHandlers {
             accessKey = cred.AccessKey.clone();
         }
 
-        let (u, ok) = globalIAMSys.GetUser(&ctx, &accessKey).await;
+        let (u, ok) = app().iam.iam_sys.GetUser(&ctx, &accessKey).await;
         let targetCred = u.Credentials.clone();
 
         let mut requestUser = cred.AccessKey.clone();
@@ -262,7 +262,7 @@ impl adminAPIHandlers {
         let userType: String;
         if targetCred.IsTemp() {
             userType = "STS".to_string();
-            match globalIAMSys.GetTemporaryAccount(&ctx, &accessKey).await {
+            match app().iam.iam_sys.GetTemporaryAccount(&ctx, &accessKey).await {
                 Ok((_, sp)) => sessionPolicy = sp,
                 Err(e) => {
                     err = Some(e);
@@ -275,7 +275,7 @@ impl adminAPIHandlers {
             }
         } else if targetCred.IsServiceAccount() {
             userType = "Service Account".to_string();
-            match globalIAMSys.GetServiceAccount(&ctx, &accessKey).await {
+            match app().iam.iam_sys.GetServiceAccount(&ctx, &accessKey).await {
                 Ok((_, sp)) => sessionPolicy = sp,
                 Err(e) => {
                     err = Some(e);
@@ -306,14 +306,14 @@ impl adminAPIHandlers {
         if !impliedPolicy {
             svcAccountPolicy = sessionPolicy.clone().unwrap();
         } else {
-            let policiesNames = match globalIAMSys.PolicyDBGet(&targetCred.ParentUser, &targetCred.Groups).await {
+            let policiesNames = match app().iam.iam_sys.PolicyDBGet(&targetCred.ParentUser, &targetCred.Groups).await {
                 Ok(v) => v,
                 Err(err) => {
                     writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());
                     return;
                 }
             };
-            svcAccountPolicy = match globalIAMSys.GetCombinedPolicy(&policiesNames).await {
+            svcAccountPolicy = match app().iam.iam_sys.GetCombinedPolicy(&policiesNames).await {
                 Ok(v) => v,
                 Err(err) => {
                     writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());

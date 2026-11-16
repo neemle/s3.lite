@@ -1,0 +1,34 @@
+//! AppState context `iam`: IAM system, auth plugins, active credentials.
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use super::super::*;
+use crate::prelude::*;
+use once_cell::sync::Lazy;
+use parking_lot::Mutex as PLMutex;
+use parking_lot::RwLock as PLRwLock;
+use std::sync::atomic::AtomicBool;
+use crate::pkg::set;
+use crate::internal::auth;
+use crate::internal::config::identity::plugin as idplugin;
+use crate::internal::config::policy::plugin as polplugin;
+
+s3lite_state::state_struct! {
+    /// IAM system, auth plugins, active credentials.
+    pub struct IamState {
+        /// Was `static globalActiveCred`.
+        pub active_cred: Lazy<PLRwLock<auth::Credentials>> = Lazy::new(|| PLRwLock::new(Default::default()));
+        /// Was `static globalAuthNPlugin`.
+        pub auth_n_plugin: Svc<idplugin::AuthNPlugin> = Svc::new();
+        /// Captures if root credentials are set via ENV.
+        /// Was `static globalCredViaEnv`.
+        pub cred_via_env: AtomicBool = AtomicBool::new(false);
+        /// Was `static globalIAMSys`.
+        pub iam_sys: Svc<IAMSys> = Svc::new();
+        /// Was `static globalNodeAuthToken`.
+        pub node_auth_token: Lazy<PLRwLock<String>> = Lazy::new(|| PLRwLock::new(String::new()));
+        /// Was `static globalAuthPluginMutex`.
+        pub auth_plugin_mutex: PLMutex<()> = PLMutex::new(());
+        /// AuthZ Plugin system.
+        /// Was `static globalAuthZPlugin`.
+        pub auth_z_plugin: Svc<polplugin::AuthZPlugin> = Svc::new();
+    }
+}

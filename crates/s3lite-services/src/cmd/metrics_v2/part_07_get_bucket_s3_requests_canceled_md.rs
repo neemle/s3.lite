@@ -242,14 +242,14 @@ pub fn getIAMNodeMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
         ..Default::default()
     };
     mg.RegisterRead(|_ctx: Ctx| async move {
-        let iamSys = globalIAMSys.read().clone().unwrap();
+        let iamSys = app().iam.iam_sys.read().clone().unwrap();
         let lastSyncTime = iamSys.LastRefreshTimeUnixNano.load(Ordering::SeqCst);
         let mut sinceLastSyncMs: u64 = 0;
         if lastSyncTime != 0 {
             sinceLastSyncMs = (SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos() as u64 - lastSyncTime) / Duration::from_millis(1).as_nanos() as u64;
         }
 
-        let pluginAuthNMetrics = globalAuthNPlugin.read().clone().unwrap().Metrics();
+        let pluginAuthNMetrics = app().iam.auth_n_plugin.read().clone().unwrap().Metrics();
         let metrics: Vec<MetricV2> = vec![
             MetricV2 {
                 Description: MetricDescription {

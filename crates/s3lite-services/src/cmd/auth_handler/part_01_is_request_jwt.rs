@@ -203,7 +203,7 @@ pub async fn checkAdminRequestAuth(ctx: &Ctx, r: &mut http::Request, action: pol
     if s3Err != ErrNone {
         return (cred, s3Err);
     }
-    if globalIAMSys.IsAllowed(policy::Args {
+    if app().iam.iam_sys.IsAllowed(policy::Args {
         AccountName: cred.AccessKey.clone(),
         Groups: cred.Groups.clone(),
         Action: policy::Action::from(action),
@@ -250,10 +250,10 @@ pub fn getClaimsFromTokenWithSecret(token: &str, secret: &str) -> Result<xjwt::M
         Ok(c) => c,
         Err(err) => {
             use subtle::ConstantTimeEq;
-            if secret.as_bytes().ct_eq(globalActiveCred.read().SecretKey.as_bytes()).unwrap_u8() == 1 {
+            if secret.as_bytes().ct_eq(app().iam.active_cred.read().SecretKey.as_bytes()).unwrap_u8() == 1 {
                 return Err(AuthTokenError::Authentication.into());
             }
-            match auth::ExtractClaims(token, &globalActiveCred.read().SecretKey) {
+            match auth::ExtractClaims(token, &app().iam.active_cred.read().SecretKey) {
                 Ok(c) => c,
                 Err(err) => return Err(AuthTokenError::Authentication.into()),
             }
@@ -288,7 +288,7 @@ pub fn getClaimsFromTokenWithSecret(token: &str, secret: &str) -> Result<xjwt::M
 
 // Fetch claims in the security token returned by the client.
 pub fn getClaimsFromToken(token: &str) -> Result<HashMap<String, serde_json::Value>> {
-    let jwtClaims = getClaimsFromTokenWithSecret(token, &globalActiveCred.read().SecretKey)?;
+    let jwtClaims = getClaimsFromTokenWithSecret(token, &app().iam.active_cred.read().SecretKey)?;
     Ok(jwtClaims.Map().into_iter().collect())
 }
 
@@ -320,14 +320,14 @@ pub fn checkClaimsFromToken(r: &http::Request, cred: &auth::Credentials) -> (Opt
     if cred.IsTemp() && cred.IsExpired() {
         return (None, toAPIErrorCode(&r.Context(), anyhow::Error::new(AuthTokenError::InvalidAccessKeyID)));
     }
-    let mut secret = globalActiveCred.read().SecretKey.clone();
+    let mut secret = app().iam.active_cred.read().SecretKey.clone();
     if globalSiteReplicationSys.isEnabled() && cred.AccessKey != siteReplicatorSvcAcc {
         let nsecret = match getTokenSigningKey() {
             Ok(n) => n,
             Err(err) => return (None, toAPIErrorCode(&r.Context(), err)),
         };
         // sign root's temporary accounts also with site replicator creds
-        if cred.ParentUser != globalActiveCred.read().AccessKey || cred.IsTemp() {
+        if cred.ParentUser != app().iam.active_cred.read().AccessKey || cred.IsTemp() {
             secret = nsecret;
         }
     }

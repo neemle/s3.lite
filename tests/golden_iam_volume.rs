@@ -593,7 +593,7 @@ fn legacy_layouts_written_by_old_releases() {
     // first when the object is not valid UTF-8
     let raw = must_read(&v, "config/iam/users/encuser/identity.json");
     assert!(std::str::from_utf8(&raw).is_err());
-    *globalActiveCred.write() = s3lite_api::internal::auth::Credentials { AccessKey: "rootuser".into(), SecretKey: "rootsecret123".into(), ..Default::default() };
+    *app().iam.active_cred.write() = s3lite_api::internal::auth::Credentials { AccessKey: "rootuser".into(), SecretKey: "rootsecret123".into(), ..Default::default() };
     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
     let plain = rt.block_on(decryptData(&Ctx::background(), &raw, "config/iam/users/encuser/identity.json")).expect("decryptData with root credentials");
     let mut u = UserIdentity::default();

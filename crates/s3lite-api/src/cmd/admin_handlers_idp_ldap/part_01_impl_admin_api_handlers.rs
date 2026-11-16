@@ -57,7 +57,7 @@ impl adminAPIHandlers {
 
         // Query IAM
 
-        let res = match globalIAMSys.QueryLDAPPolicyEntities(&r.Context(), q).await {
+        let res = match app().iam.iam_sys.QueryLDAPPolicyEntities(&r.Context(), q).await {
             Ok(res) => res,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
@@ -101,7 +101,7 @@ impl adminAPIHandlers {
         let objectAPI = objectAPI.unwrap();
 
         // fail if ldap is not enabled
-        if !globalIAMSys.LDAPConfig.read().Enabled() {
+        if !app().iam.iam_sys.LDAPConfig.read().Enabled() {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrAdminLDAPNotEnabled), &r.URL);
             return;
         }
@@ -154,7 +154,7 @@ impl adminAPIHandlers {
         }
 
         // Call IAM subsystem
-        let (updatedAt, addedOrRemoved, _) = match globalIAMSys.PolicyDBUpdateLDAP(&ctx, isAttach, par).await {
+        let (updatedAt, addedOrRemoved, _) = match app().iam.iam_sys.PolicyDBUpdateLDAP(&ctx, isAttach, par).await {
             Ok(v) => v,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
@@ -202,7 +202,7 @@ impl adminAPIHandlers {
         }
 
         // fail if ldap is not enabled
-        if !globalIAMSys.LDAPConfig.read().Enabled() {
+        if !app().iam.iam_sys.LDAPConfig.read().Enabled() {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrAdminLDAPNotEnabled), &r.URL);
             return;
         }
@@ -238,7 +238,7 @@ impl adminAPIHandlers {
             targetGroups = requestorGroups;
 
             // Deny if the target user is not LDAP
-            let foundResult = match globalIAMSys.LDAPConfig.read().GetValidatedDNForUsername(&targetUser) {
+            let foundResult = match app().iam.iam_sys.LDAPConfig.read().GetValidatedDNForUsername(&targetUser) {
                 Ok(f) => f,
                 Err(err) => {
                     writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
@@ -267,10 +267,10 @@ impl adminAPIHandlers {
             // The target user may be supplied as a (short) username or a DN.
             // However, for now, we only support using the short username.
 
-            let isDN = globalIAMSys.LDAPConfig.read().ParsesAsDN(&targetUser);
+            let isDN = app().iam.iam_sys.LDAPConfig.read().ParsesAsDN(&targetUser);
             opts.claims.insert(ldapUserN.to_string(), targetUser.clone().into()); // simple username
             let lookupResult: Option<xldap::DNSearchResult>;
-            match globalIAMSys.LDAPConfig.read().LookupUserDN(&targetUser) {
+            match app().iam.iam_sys.LDAPConfig.read().LookupUserDN(&targetUser) {
                 Ok((lr, tg)) => {
                     lookupResult = Some(lr);
                     targetGroups = tg;
@@ -295,7 +295,7 @@ impl adminAPIHandlers {
             opts.claims.insert(ldapActualUser.to_string(), lookupResult.ActualDN.clone().into());
 
             // Check if this user or their groups have a policy applied.
-            let ldapPolicies = match globalIAMSys.PolicyDBGet(&targetUser, &targetGroups).await {
+            let ldapPolicies = match app().iam.iam_sys.PolicyDBGet(&targetUser, &targetGroups).await {
                 Ok(p) => p,
                 Err(err) => {
                     writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
@@ -314,7 +314,7 @@ impl adminAPIHandlers {
             }
         }
 
-        let (newCred, updatedAt) = match globalIAMSys.NewServiceAccount(&ctx, &targetUser, targetGroups.clone(), opts.clone()).await {
+        let (newCred, updatedAt) = match app().iam.iam_sys.NewServiceAccount(&ctx, &targetUser, targetGroups.clone(), opts.clone()).await {
             Ok(v) => v,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
@@ -351,7 +351,7 @@ impl adminAPIHandlers {
 
         // Call hook for cluster-replication if the service account is not for a
         // root user.
-        if newCred.ParentUser != globalActiveCred.read().AccessKey {
+        if newCred.ParentUser != app().iam.active_cred.read().AccessKey {
             replLogIf(&ctx, globalSiteReplicationSys.IAMChangeHook(madmin::SRIAMItem {
                 Type: madmin::SRIAMItemSvcAcc.into(),
                 SvcAccChange: Some(madmin::SRSvcAccChange {

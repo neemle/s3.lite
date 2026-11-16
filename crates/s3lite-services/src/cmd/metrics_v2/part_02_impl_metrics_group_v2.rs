@@ -46,7 +46,7 @@ impl MetricsGroupV2 {
                         }
                     }
                     if metricsGroupOpts.dependGlobalAuthNPlugin {
-                        if globalAuthNPlugin.read().is_none() {
+                        if app().iam.auth_n_plugin.read().is_none() {
                             return Ok(vec![]);
                         }
                     }
@@ -71,7 +71,7 @@ impl MetricsGroupV2 {
                         }
                     }
                     if metricsGroupOpts.dependGlobalIAMSys {
-                        if globalIAMSys.read().is_none() {
+                        if app().iam.iam_sys.read().is_none() {
                             return Ok(vec![]);
                         }
                     }

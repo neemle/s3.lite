@@ -118,9 +118,9 @@ pub async fn policyExistingObjectTags(ctx: &Ctx, r: &Request, action: policy::Ac
             }
         }
         allows.push(fromSet);
-    } else if newGlobalAuthZPluginFn().is_none() && globalIAMSys.Initialized() {
+    } else if newGlobalAuthZPluginFn().is_none() && app().iam.iam_sys.Initialized() {
         let values = getConditionValues(r, "", &reqInfo.Cred.get());
-        let policySets = globalIAMSys.unreadTagPolicySets(&reqInfo.Cred.get()).await;
+        let policySets = app().iam.iam_sys.unreadTagPolicySets(&reqInfo.Cred.get()).await;
         for policies in policySets.iter() {
             let mut fromSet: Vec<HashMap<String, String>> = Vec::new();
             for p in policies.iter() {
@@ -184,7 +184,7 @@ impl IAMSys {
         let cache = store.rlock();
         let mut names: Vec<String> = Vec::new();
         let roleARN = (policy::Args { Claims: cred.Claims.clone(), ..Default::default() }).GetRoleArn();
-        if name == globalActiveCred.read().AccessKey {
+        if name == app().iam.active_cred.read().AccessKey {
         } else if derived && roleARN != "" {
             let parsed = match arn::Parse(&roleARN) {
                 Ok(p) => p,

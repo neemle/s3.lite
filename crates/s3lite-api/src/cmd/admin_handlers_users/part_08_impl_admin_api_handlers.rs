@@ -28,7 +28,7 @@ impl adminAPIHandlers {
         let policyName = vars.get("name").cloned().unwrap_or_default();
         setReqInfoPolicyName(&ctx, &policyName);
 
-        if let Err(err) = globalIAMSys.DeletePolicy(&ctx, &policyName, true).await {
+        if let Err(err) = app().iam.iam_sys.DeletePolicy(&ctx, &policyName, true).await {
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());
             return;
         }
@@ -107,7 +107,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        let updatedAt = match globalIAMSys.SetPolicy(&ctx, &policyName, iamPolicy.clone()).await {
+        let updatedAt = match app().iam.iam_sys.SetPolicy(&ctx, &policyName, iamPolicy.clone()).await {
             Ok(v) => v,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());
@@ -152,7 +152,7 @@ impl adminAPIHandlers {
         setReqInfoPolicyName(&ctx, &policyName);
 
         if !isGroup {
-            let ok = match globalIAMSys.IsTempUser(&entityName) {
+            let ok = match app().iam.iam_sys.IsTempUser(&entityName) {
                 Ok((ok, _)) => ok,
                 Err(err) => {
                     if !err_eq!(err, IamError::NoSuchUser) {
@@ -168,7 +168,7 @@ impl adminAPIHandlers {
             }
             // When the user is root credential you are not allowed to
             // add policies for root user.
-            if entityName == globalActiveCred.read().AccessKey {
+            if entityName == app().iam.active_cred.read().AccessKey {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &anyhow::Error::new(IamError::IAMActionNotAllowed)), r.URL());
                 return;
             }
@@ -176,29 +176,29 @@ impl adminAPIHandlers {
 
         // Validate that user or group exists.
         if !isGroup {
-            if globalIAMSys.GetUsersSysType() == SrvUsersSysType {
-                let (_, ok) = globalIAMSys.GetUser(&ctx, &entityName).await;
+            if app().iam.iam_sys.GetUsersSysType() == SrvUsersSysType {
+                let (_, ok) = app().iam.iam_sys.GetUser(&ctx, &entityName).await;
                 if !ok {
                     writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &anyhow::Error::new(IamError::NoSuchUser)), r.URL());
                     return;
                 }
             }
         } else {
-            if let Err(err) = globalIAMSys.GetGroupDescription(&entityName).await {
+            if let Err(err) = app().iam.iam_sys.GetGroupDescription(&entityName).await {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());
                 return;
             }
         }
 
         let mut userType = regUser;
-        if globalIAMSys.GetUsersSysType() == LDAPUsersSysType {
+        if app().iam.iam_sys.GetUsersSysType() == LDAPUsersSysType {
             userType = stsUser;
 
             // Validate that the user or group exists in LDAP and use the normalized
             // form of the entityName (which will be an LDAP DN).
             let mut err: Option<Error> = None;
             if isGroup {
-                let groupRes = globalIAMSys.LDAPConfig.read().GetValidatedGroupDN(None, &entityName);
+                let groupRes = app().iam.iam_sys.LDAPConfig.read().GetValidatedGroupDN(None, &entityName);
                 match groupRes {
                     Err(e) => {
                         iamLogIf(&ctx, &e, &[]);
@@ -213,7 +213,7 @@ impl adminAPIHandlers {
                     }
                 }
             } else {
-                let userRes = globalIAMSys.LDAPConfig.read().GetValidatedDNForUsername(&entityName);
+                let userRes = app().iam.iam_sys.LDAPConfig.read().GetValidatedDNForUsername(&entityName);
                 match userRes {
                     Err(e) => {
                         iamLogIf(&ctx, &e, &[]);
@@ -234,7 +234,7 @@ impl adminAPIHandlers {
             }
         }
 
-        let updatedAt = match globalIAMSys.PolicyDBSet(&ctx, &entityName, &policyName, userType, isGroup).await {
+        let updatedAt = match app().iam.iam_sys.PolicyDBSet(&ctx, &entityName, &policyName, userType, isGroup).await {
             Ok(v) => v,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());
@@ -285,7 +285,7 @@ impl adminAPIHandlers {
         };
 
         // Query IAM
-        let res = match globalIAMSys.QueryPolicyEntities(&r.Context(), q).await {
+        let res = match app().iam.iam_sys.QueryPolicyEntities(&r.Context(), q).await {
             Ok(v) => v,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());

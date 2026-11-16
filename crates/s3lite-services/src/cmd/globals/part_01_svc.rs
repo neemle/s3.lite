@@ -136,7 +136,6 @@ pub static globalLambdaTargetList: Svc<levent::TargetList> = Svc::new();
 pub static globalBucketMetadataSys: Svc<BucketMetadataSys> = Svc::new();
 pub static globalBucketMonitor: Svc<bandwidth::Monitor> = Svc::new();
 pub static globalPolicySys: Svc<PolicySys> = Svc::new();
-pub static globalIAMSys: Svc<IAMSys> = Svc::new();
 // globalBytePoolCap lives in s3lite-erasure (cmd::erasure_coding): only the engine reads and fills it.
 
 pub static globalLifecycleSys: Svc<LifecycleSys> = Svc::new();
@@ -144,7 +143,6 @@ pub static globalBucketSSEConfigSys: Svc<BucketSSEConfigSys> = Svc::new();
 pub static globalBucketTargetSys: Svc<BucketTargetSys> = Svc::new();
 
 
-pub static globalAuthNPlugin: Svc<idplugin::AuthNPlugin> = Svc::new();
 
 
 
@@ -166,12 +164,8 @@ pub static globalHTTPListen: Lazy<Arc<pubsub::PubSub<event::Event, pubsub::Mask>
 // Time when the server is started
 pub static globalBootTime: Lazy<SystemTime> = Lazy::new(|| SystemTime::from(UTCNow()));
 
-pub static globalActiveCred: Lazy<PLRwLock<auth::Credentials>> = Lazy::new(|| PLRwLock::new(Default::default()));
-pub static globalNodeAuthToken: Lazy<PLRwLock<String>> = Lazy::new(|| PLRwLock::new(String::new()));
 pub static globalSiteReplicatorCred: Lazy<siteReplicatorCred> = Lazy::new(|| Default::default());
 
-// Captures if root credentials are set via ENV.
-pub static globalCredViaEnv: AtomicBool = AtomicBool::new(false);
 
 
 

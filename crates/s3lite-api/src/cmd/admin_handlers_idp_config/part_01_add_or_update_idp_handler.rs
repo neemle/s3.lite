@@ -178,10 +178,10 @@ pub fn handleCreateUpdateValidation(s: &config::Config, subSys: &str, cfgTarget:
     let mut cfgInfos: Vec<madmin::IDPCfgInfo> = Vec::new();
     match subSys {
         madmin::IdentityOpenIDSubSys => {
-            cfgInfos = globalIAMSys.OpenIDConfig.read().GetConfigInfo(s, cfgTarget).unwrap_or_default();
+            cfgInfos = app().iam.iam_sys.OpenIDConfig.read().GetConfigInfo(s, cfgTarget).unwrap_or_default();
         }
         madmin::IdentityLDAPSubSys => {
-            cfgInfos = globalIAMSys.LDAPConfig.read().GetConfigInfo(s, cfgTarget).unwrap_or_default();
+            cfgInfos = app().iam.iam_sys.LDAPConfig.read().GetConfigInfo(s, cfgTarget).unwrap_or_default();
         }
         _ => {}
     }

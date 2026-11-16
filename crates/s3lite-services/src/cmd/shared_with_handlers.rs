@@ -289,7 +289,7 @@ pub enum PoolOpError {
 
 // getTokenSigningKey returns secret key used to sign JWT session tokens
 pub fn getTokenSigningKey() -> Result<String> {
-    let secret = globalActiveCred.read().SecretKey.clone();
+    let secret = app().iam.active_cred.read().SecretKey.clone();
     if globalSiteReplicationSys.isEnabled() {
         // globalSiteReplicatorCred.Get is async while getTokenSigningKey has ~12 sync callers (IAM store, JWT
         // claim extraction, a batch_authz trait impl): bridged with the shared helper.

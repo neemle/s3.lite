@@ -95,7 +95,7 @@ impl batchJobPrincipal {
         if self.claims.len() > 0 {
             principalType = "AssumedRole";
         }
-        if username == globalActiveCred.read().AccessKey {
+        if username == app().iam.active_cred.read().AccessKey {
             principalType = "Account";
         }
         // Identity and time, then the claims over them, as a request has them
@@ -185,9 +185,9 @@ impl batchJobPrincipal {
         let plugin = newGlobalAuthZPluginFn();
         let mut snap: Option<batchPolicySnapshot> = None;
         if plugin.is_none() && !args.IsOwner {
-            snap = Some(globalIAMSys.store().batchSnapshot(&ctx));
+            snap = Some(app().iam.iam_sys.store().batchSnapshot(&ctx));
         }
-        let (mut mapped, mut session) = match globalIAMSys.batchLocalPolicies(self, &args, plugin.is_none(), snap.as_ref()).await {
+        let (mut mapped, mut session) = match app().iam.iam_sys.batchLocalPolicies(self, &args, plugin.is_none(), snap.as_ref()).await {
             Ok(r) => r,
             Err(err) => {
                 let is = |target: &Error| err.chain().any(|e| e.to_string() == target.to_string());
@@ -251,7 +251,7 @@ impl batchJobPrincipal {
         if sessionDenies() {
             return Err(denied.into());
         }
-        let ownerDerived = (self.temp || self.service) && self.parentUser == globalActiveCred.read().AccessKey;
+        let ownerDerived = (self.temp || self.service) && self.parentUser == app().iam.active_cred.read().AccessKey;
         if !ownerDerived {
             if self.service {
                 args.AccountName = self.parentUser.clone();

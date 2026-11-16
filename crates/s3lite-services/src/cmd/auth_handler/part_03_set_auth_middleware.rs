@@ -169,7 +169,7 @@ pub async fn isPutActionAllowedWithCred(bucketName: &str, objectName: &str, r: &
         return ErrAccessDenied;
     }
 
-    if globalIAMSys.IsAllowed(policy::Args {
+    if app().iam.iam_sys.IsAllowed(policy::Args {
         AccountName: cred.AccessKey.clone(),
         Groups: cred.Groups.clone(),
         Action: action,

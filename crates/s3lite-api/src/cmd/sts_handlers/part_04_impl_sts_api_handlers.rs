@@ -63,7 +63,7 @@ impl stsAPIHandlers {
         let roleArnStr = r.Form.Get(stsRoleArn);
         let mut isRolePolicyProvider = roleArnStr != "";
         if isRolePolicyProvider {
-            match globalIAMSys.GetRolePolicy(&roleArnStr) {
+            match app().iam.iam_sys.GetRolePolicy(&roleArnStr) {
                 Ok((ra, _)) => {
                     roleArn = ra;
                 }
@@ -86,7 +86,7 @@ impl stsAPIHandlers {
             }
         }
 
-        if !globalIAMSys.Initialized() {
+        if !app().iam.iam_sys.Initialized() {
             sts_err!(ctx, w, ErrSTSIAMNotInitialized, anyhow::Error::new(IamError::IAMNotInitialized));
             return false;
         }
@@ -96,7 +96,7 @@ impl stsAPIHandlers {
         let mut claimsMap: serde_json::Map<String, serde_json::Value> = claims.0.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
         let dsecs = r.Form.Get(stsDurationSeconds);
         let validated = {
-            let cfg = globalIAMSys.OpenIDConfig.read();
+            let cfg = app().iam.iam_sys.OpenIDConfig.read();
             cfg.Validate(roleArn.clone(), &token, &accessToken, &dsecs, &mut claimsMap).await
         };
         for (k, v) in claimsMap {
@@ -131,7 +131,7 @@ impl stsAPIHandlers {
             let (policySet, ok) = policy::GetPoliciesFromClaims(&claims.0, &iamPolicyClaimNameOpenID());
             let policies = policySet.ToSlice().join(",");
             if ok {
-                match globalIAMSys.CurrentPolicies(&policies).await {
+                match app().iam.iam_sys.CurrentPolicies(&policies).await {
                     Ok(current) => {
                         policyName = current;
                     }
@@ -217,7 +217,7 @@ impl stsAPIHandlers {
         {
             let mut p = policyName.clone();
             if p == "" {
-                match globalIAMSys.GetRolePolicy(&roleArnStr) {
+                match app().iam.iam_sys.GetRolePolicy(&roleArnStr) {
                     Ok((_, pp)) => {
                         p = pp;
                     }
@@ -228,7 +228,7 @@ impl stsAPIHandlers {
                 }
                 if newGlobalAuthZPluginFn().is_none() {
                     // if authZ is not set - we expect the policies to be present.
-                    let current = match globalIAMSys.CurrentPolicies(&p).await {
+                    let current = match app().iam.iam_sys.CurrentPolicies(&p).await {
                         Ok(c) => c,
                         Err(err) => {
                             sts_err!(ctx, w, ErrSTSInternalError, err);
@@ -242,7 +242,7 @@ impl stsAPIHandlers {
                 }
             }
 
-            if !globalIAMSys.doesPolicyAllow(
+            if !app().iam.iam_sys.doesPolicyAllow(
                 &p,
                 policy::Args {
                     DenyOnly: true,
@@ -258,7 +258,7 @@ impl stsAPIHandlers {
         }
 
         // Set the newly generated credentials.
-        let updatedAt = match globalIAMSys.SetTempUser(&ctx, &cred.AccessKey, cred.clone(), &policyName).await {
+        let updatedAt = match app().iam.iam_sys.SetTempUser(&ctx, &cred.AccessKey, cred.clone(), &policyName).await {
             Ok(t) => t,
             Err(err) => {
                 sts_err!(ctx, w, ErrSTSInternalError, err);

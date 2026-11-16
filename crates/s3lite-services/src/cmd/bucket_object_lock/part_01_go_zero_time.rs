@@ -229,7 +229,7 @@ pub async fn isRetentionActionAllowed(action: policy::Action, bucket: &str, obje
         }
     }
     conditions.insert("object-lock-remaining-retention-days".to_string(), vec![days.to_string()]);
-    globalIAMSys.IsAllowed(policy::Args {
+    app().iam.iam_sys.IsAllowed(policy::Args {
         AccountName: cred.AccessKey.clone(),
         Groups: cred.Groups.clone(),
         Action: action,

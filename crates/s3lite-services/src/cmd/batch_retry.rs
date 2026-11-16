@@ -271,7 +271,7 @@ pub fn batchServiceUnavailable(err: &Error) -> APIError {
 // initStore precedes the first successful cache load. During that interval a
 // missing identity or policy is not a revocation decision, including for root.
 pub fn batchIAMReady() -> bool {
-    let sys = match globalIAMSys.as_ref() {
+    let sys = match app().iam.iam_sys.as_ref() {
         None => return false,
         Some(sys) => sys,
     };

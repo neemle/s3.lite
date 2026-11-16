@@ -357,7 +357,7 @@ impl kmsAPIHandlers {
 
 // checkKMSActionAllowed checks for authorization for a specific action on a resource.
 pub async fn checkKMSActionAllowed(r: &Request, owner: bool, cred: &auth::Credentials, action: policy::KMSAction, resource: &str) -> bool {
-    globalIAMSys.IsAllowed(policy::Args {
+    app().iam.iam_sys.IsAllowed(policy::Args {
         AccountName: cred.AccessKey.clone(),
         Groups: cred.Groups.clone(),
         Action: policy::Action::from(action),

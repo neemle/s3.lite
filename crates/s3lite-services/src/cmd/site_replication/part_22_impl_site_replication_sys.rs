@@ -231,7 +231,7 @@ impl siteReplicatorCred {
             return Ok(secretKey);
         }
 
-        let secretKey = globalIAMSys.store().loadSecretKey(&GlobalContext, siteReplicatorSvcAcc, svcUser).await?;
+        let secretKey = app().iam.iam_sys.store().loadSecretKey(&GlobalContext, siteReplicatorSvcAcc, svcUser).await?;
         self.Set(&secretKey);
         Ok(secretKey)
     }

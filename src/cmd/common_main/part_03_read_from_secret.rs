@@ -327,7 +327,7 @@ pub fn loadRootCredentials() -> auth::Credentials {
             config::EnvRootUser, config::EnvRootPassword);
         logger::Info(&color::RedBold(&msg), &[]);
     }
-    globalCredViaEnv.store(true, Ordering::SeqCst);
+    app().iam.cred_via_env.store(true, Ordering::SeqCst);
     cred
 }
 
@@ -336,7 +336,7 @@ pub fn loadRootCredentials() -> auth::Credentials {
 /// access is disabled.
 pub async fn autoGenerateRootCredentials() -> auth::Credentials {
     let kmsInst = match app().cfg.kms.read().clone() {
-        None => return globalActiveCred.read().clone(),
+        None => return app().iam.active_cred.read().clone(),
         Some(k) => k,
     };
 
@@ -345,7 +345,7 @@ pub async fn autoGenerateRootCredentials() -> auth::Credentials {
         Err(err) => {
             if IsErrIgnored(&err, &[&kes::ErrNotAllowed, &kms::ErrNotSupported, &errors::Unsupported, &kms::ErrPermission]) {
                 // If we don't have permission to compute the HMAC, don't change the cred.
-                return globalActiveCred.read().clone();
+                return app().iam.active_cred.read().clone();
             }
             logger::Fatal(&err, "Unable to generate root access key using KMS", &[]);
             unreachable!()

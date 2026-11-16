@@ -43,7 +43,7 @@ impl adminAPIHandlers {
 
         // Empty user list and not self, list access keys for all users
         if isAll {
-            if !globalIAMSys.IsAllowed(policy::Args {
+            if !app().iam.iam_sys.IsAllowed(policy::Args {
                 AccountName: cred.AccessKey.clone(),
                 Groups: cred.Groups.clone(),
                 Action: policy::ListUsersAdminAction.into(),
@@ -88,7 +88,7 @@ impl adminAPIHandlers {
 
         let mut checkedUserList: Vec<String> = Vec::new();
         if isAll {
-            let users = match globalIAMSys.ListUsers(&ctx).await {
+            let users = match app().iam.iam_sys.ListUsers(&ctx).await {
                 Ok(v) => v,
                 Err(err) => {
                     writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());
@@ -98,11 +98,11 @@ impl adminAPIHandlers {
             for (user, _) in users.iter() {
                 checkedUserList.push(user.clone());
             }
-            checkedUserList.push(globalActiveCred.read().AccessKey.clone());
+            checkedUserList.push(app().iam.active_cred.read().AccessKey.clone());
         } else {
             for user in users.iter() {
                 // Validate the user
-                let (_, ok) = globalIAMSys.GetUser(&ctx, user).await;
+                let (_, ok) = app().iam.iam_sys.GetUser(&ctx, user).await;
                 if !ok {
                     continue;
                 }
@@ -141,7 +141,7 @@ impl adminAPIHandlers {
         for user in checkedUserList.iter() {
             let mut accessKeys = madmin::ListAccessKeysResp::default();
             if listSTSKeys {
-                let stsKeys = match globalIAMSys.ListSTSAccounts(&ctx, user).await {
+                let stsKeys = match app().iam.iam_sys.ListSTSAccounts(&ctx, user).await {
                     Ok(v) => v,
                     Err(err) => {
                         writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());
@@ -162,7 +162,7 @@ impl adminAPIHandlers {
             }
 
             if listServiceAccounts {
-                let serviceAccounts = match globalIAMSys.ListServiceAccounts(&ctx, user).await {
+                let serviceAccounts = match app().iam.iam_sys.ListServiceAccounts(&ctx, user).await {
                     Ok(v) => v,
                     Err(err) => {
                         writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());

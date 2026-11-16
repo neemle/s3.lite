@@ -198,7 +198,7 @@ impl srState {
     }
 
     pub fn getPeerCreds(&self) -> Result<auth::Credentials> {
-        let (u, ok) = globalIAMSys.store().GetUser(&self.ServiceAccountAccessKey);
+        let (u, ok) = app().iam.iam_sys.store().GetUser(&self.ServiceAccountAccessKey);
         if !ok {
             return Err(anyhow!("site replication service account not found"));
         }

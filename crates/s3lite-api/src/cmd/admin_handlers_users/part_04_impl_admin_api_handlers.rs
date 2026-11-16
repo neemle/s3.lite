@@ -23,7 +23,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        if createReq.AccessKey == globalActiveCred.read().AccessKey {
+        if createReq.AccessKey == app().iam.active_cred.read().AccessKey {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrAddUserInvalidArgument), r.URL());
             return;
         }
@@ -41,11 +41,11 @@ impl adminAPIHandlers {
             requestorIsDerivedCredential = true;
         }
 
-        if globalIAMSys.GetUsersSysType() == SrvUsersSysType && targetUser != cred.AccessKey {
+        if app().iam.iam_sys.GetUsersSysType() == SrvUsersSysType && targetUser != cred.AccessKey {
             // For internal IDP, ensure that the targetUser's parent account exists.
             // It could be a regular user account or the root account.
-            let (_, isRegularUser) = globalIAMSys.GetUser(&ctx, &targetUser).await;
-            if !isRegularUser && targetUser != globalActiveCred.read().AccessKey {
+            let (_, isRegularUser) = app().iam.iam_sys.GetUser(&ctx, &targetUser).await;
+            if !isRegularUser && targetUser != app().iam.active_cred.read().AccessKey {
                 let mut apiErr = toAdminAPIErr(&ctx, anyhow::Error::new(IamError::NoSuchUser));
                 apiErr.Description = format!("Specified target user {} does not exist", targetUser);
                 writeErrorResponseJSON(&ctx, w, apiErr, r.URL());
@@ -83,11 +83,11 @@ impl adminAPIHandlers {
                 }
                 opts.claims.insert(k.clone(), v.clone());
             }
-        } else if globalIAMSys.LDAPConfig.read().Enabled() {
+        } else if app().iam.iam_sys.LDAPConfig.read().Enabled() {
             // In case of LDAP we need to resolve the targetUser to a DN and
             // query their groups:
             opts.claims.insert(ldapUserN.to_string(), targetUser.clone().into()); // simple username
-            let (lookupResult, groups) = match globalIAMSys.LDAPConfig.read().LookupUserDN(&targetUser) {
+            let (lookupResult, groups) = match app().iam.iam_sys.LDAPConfig.read().LookupUserDN(&targetUser) {
                 Ok(v) => v,
                 Err(err) => {
                     writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());
@@ -111,7 +111,7 @@ impl adminAPIHandlers {
             // latter, a group notion is not supported.
         }
 
-        let (newCred, updatedAt) = match globalIAMSys.NewServiceAccount(&ctx, &targetUser, targetGroups.clone(), opts.clone()).await {
+        let (newCred, updatedAt) = match app().iam.iam_sys.NewServiceAccount(&ctx, &targetUser, targetGroups.clone(), opts.clone()).await {
             Ok(v) => v,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());
@@ -149,7 +149,7 @@ impl adminAPIHandlers {
 
         // Call hook for cluster-replication if the service account is not for a
         // root user.
-        if newCred.ParentUser != globalActiveCred.read().AccessKey {
+        if newCred.ParentUser != app().iam.active_cred.read().AccessKey {
             replLogIf(
                 &ctx,
                 globalSiteReplicationSys.IAMChangeHook(
@@ -201,7 +201,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        let (svcAccount, _) = match globalIAMSys.GetServiceAccount(&ctx, &accessKey).await {
+        let (svcAccount, _) = match app().iam.iam_sys.GetServiceAccount(&ctx, &accessKey).await {
             Ok(v) => v,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());
@@ -248,7 +248,7 @@ impl adminAPIHandlers {
         // 2. We would like to let a user update their own access keys, however it
         // is currently blocked pending a re-design. Users are still able to delete
         // and re-create them.
-        if !globalIAMSys.IsAllowed(policy::Args {
+        if !app().iam.iam_sys.IsAllowed(policy::Args {
             AccountName: cred.AccessKey.clone(),
             Groups: cred.Groups.clone(),
             Action: policy::UpdateServiceAccountAdminAction.into(),
@@ -261,7 +261,7 @@ impl adminAPIHandlers {
             return;
         }
         if newGlobalAuthZPluginFn().is_none()
-            && (hasActiveSessionPolicy(&cred) || (svcAccount.ParentUser == globalActiveCred.read().AccessKey && !canManageRootCredentials(&cred)))
+            && (hasActiveSessionPolicy(&cred) || (svcAccount.ParentUser == app().iam.active_cred.read().AccessKey && !canManageRootCredentials(&cred)))
         {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrAccessDenied), r.URL());
             return;
@@ -293,7 +293,7 @@ impl adminAPIHandlers {
             parentUser: svcAccount.ParentUser.clone(),
             ..Default::default()
         };
-        let updatedAt = match globalIAMSys.UpdateServiceAccount(&ctx, &accessKey, opts).await {
+        let updatedAt = match app().iam.iam_sys.UpdateServiceAccount(&ctx, &accessKey, opts).await {
             Ok(v) => v,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());
@@ -304,7 +304,7 @@ impl adminAPIHandlers {
         // Call site replication hook - non-root user accounts are replicated.
         // The hook sends the account as it is stored after this edit, not the
         // fields the request changed (see replicationItem).
-        if svcAccount.ParentUser != globalActiveCred.read().AccessKey {
+        if svcAccount.ParentUser != app().iam.active_cred.read().AccessKey {
             replLogIf(
                 &ctx,
                 globalSiteReplicationSys.IAMChangeHook(

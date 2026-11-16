@@ -55,17 +55,17 @@ impl GatewayEnv for RootGatewayEnv {
     }
 
     fn ldap_enabled(&self) -> bool {
-        globalIAMSys.as_ref().map(|iam| iam.LDAPConfig.read().Enabled()).unwrap_or(false)
+        app().iam.iam_sys.as_ref().map(|iam| iam.LDAPConfig.read().Enabled()).unwrap_or(false)
     }
 
     async fn user(&self, name: &str) -> Option<auth::Credentials> {
-        let iam = globalIAMSys.as_ref()?;
+        let iam = app().iam.iam_sys.as_ref()?;
         let (ui, ok) = iam.GetUser(&Ctx::background(), name).await;
         if ok { Some(ui.Credentials) } else { None }
     }
 
     async fn service_account(&self, name: &str) -> anyhow::Result<Option<auth::Credentials>> {
-        let iam = match globalIAMSys.as_ref() {
+        let iam = match app().iam.iam_sys.as_ref() {
             Some(iam) => iam,
             None => return Ok(None),
         };
@@ -77,24 +77,24 @@ impl GatewayEnv for RootGatewayEnv {
     }
 
     fn ldap_bind(&self, user: &str, password: &str) -> anyhow::Result<(DNSearchResult, Vec<String>)> {
-        let iam = globalIAMSys.as_ref().ok_or_else(|| anyhow::anyhow!("IAM system is not initialized"))?;
+        let iam = app().iam.iam_sys.as_ref().ok_or_else(|| anyhow::anyhow!("IAM system is not initialized"))?;
         let r = iam.LDAPConfig.read().Bind(user, password)?;
         Ok(r)
     }
 
     fn ldap_lookup(&self, user: &str) -> anyhow::Result<(DNSearchResult, Vec<String>)> {
-        let iam = globalIAMSys.as_ref().ok_or_else(|| anyhow::anyhow!("IAM system is not initialized"))?;
+        let iam = app().iam.iam_sys.as_ref().ok_or_else(|| anyhow::anyhow!("IAM system is not initialized"))?;
         let r = iam.LDAPConfig.read().LookupUserDN(user)?;
         Ok(r)
     }
 
     async fn ldap_policy_count(&self, norm_dn: &str, groups: &[String]) -> anyhow::Result<usize> {
-        let iam = globalIAMSys.as_ref().ok_or_else(|| anyhow::anyhow!("IAM system is not initialized"))?;
+        let iam = app().iam.iam_sys.as_ref().ok_or_else(|| anyhow::anyhow!("IAM system is not initialized"))?;
         Ok(iam.PolicyDBGet(norm_dn, groups).await?.len())
     }
 
     fn ldap_expiry(&self) -> anyhow::Result<Duration> {
-        let iam = globalIAMSys.as_ref().ok_or_else(|| anyhow::anyhow!("IAM system is not initialized"))?;
+        let iam = app().iam.iam_sys.as_ref().ok_or_else(|| anyhow::anyhow!("IAM system is not initialized"))?;
         let d = iam.LDAPConfig.read().GetExpiryDuration("")?;
         Ok(d)
     }
@@ -105,8 +105,8 @@ impl GatewayEnv for RootGatewayEnv {
         parent: &str,
         groups: Vec<String>,
     ) -> anyhow::Result<auth::Credentials> {
-        let iam = globalIAMSys.as_ref().ok_or_else(|| anyhow::anyhow!("IAM system is not initialized"))?;
-        let mut cred = auth::GetNewCredentialsWithMetadata(&mut claims, &globalActiveCred.read().SecretKey)?;
+        let iam = app().iam.iam_sys.as_ref().ok_or_else(|| anyhow::anyhow!("IAM system is not initialized"))?;
+        let mut cred = auth::GetNewCredentialsWithMetadata(&mut claims, &app().iam.active_cred.read().SecretKey)?;
 
         // Set the parent of the temporary access key, this is useful in obtaining service accounts by this cred.
         cred.ParentUser = parent.to_string();

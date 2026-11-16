@@ -309,8 +309,8 @@ impl objectAPIHandlers {
         if fanOutEntries.len() > 0 {
             // Once signature is validated, check if the user has
             // explicit permissions for the user.
-            let isOwnerFanOut = globalActiveCred.read().AccessKey == cred.AccessKey;
-            if !globalIAMSys.IsAllowed(policy::Args {
+            let isOwnerFanOut = app().iam.active_cred.read().AccessKey == cred.AccessKey;
+            if !app().iam.iam_sys.IsAllowed(policy::Args {
                 AccountName: cred.AccessKey.clone(),
                 Groups: cred.Groups.clone(),
                 Action: policy::PutObjectFanOutAction,
@@ -327,14 +327,14 @@ impl objectAPIHandlers {
         } else {
             // Once signature is validated, check if the user has
             // explicit permissions for the user.
-            if !globalIAMSys.IsAllowed(policy::Args {
+            if !app().iam.iam_sys.IsAllowed(policy::Args {
                 AccountName: cred.AccessKey.clone(),
                 Groups: cred.Groups.clone(),
                 Action: policy::PutObjectAction,
                 ConditionValues: getConditionValues(r, "", &cred),
                 BucketName: bucket.clone(),
                 ObjectName: object.clone(),
-                IsOwner: globalActiveCred.read().AccessKey == cred.AccessKey,
+                IsOwner: app().iam.active_cred.read().AccessKey == cred.AccessKey,
                 Claims: cred.Claims.clone(),
                 ..Default::default()
             }).await {

@@ -171,7 +171,7 @@ pub fn sysConfigToConsoleFeatures() {
         }
     }
     // Enable if LDAP is enabled.
-    if globalIAMSys.read().as_ref().unwrap().LDAPConfig.read().Enabled() {
+    if app().iam.iam_sys.read().as_ref().unwrap().LDAPConfig.read().Enabled() {
         std::env::set_var("CONSOLE_LDAP_ENABLED", config::EnableOn);
     }
     // Handle animation in welcome page
@@ -221,7 +221,7 @@ pub fn sysConfigToConsoleFeatures() {
 }
 
 pub fn buildOpenIDConsoleConfig() -> consoleoauth2::OpenIDPCfg {
-    let iam = globalIAMSys.read();
+    let iam = app().iam.iam_sys.read();
     let oidcCfg = iam.as_ref().unwrap().OpenIDConfig.read();
     let pcfgs = &oidcCfg.ProviderCfgs;
     let mut m: HashMap<String, consoleoauth2::ProviderConfig> = HashMap::with_capacity(pcfgs.len());

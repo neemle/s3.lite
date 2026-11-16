@@ -254,7 +254,7 @@ pub fn getSrvMode() -> String {
 }
 
 pub fn iamPolicyClaimNameOpenID() -> String {
-    globalIAMSys.OpenIDConfig.read().GetIAMPolicyClaimName()
+    app().iam.iam_sys.OpenIDConfig.read().GetIAMPolicyClaimName()
 }
 
 pub fn iamPolicyClaimNameSA() -> String {

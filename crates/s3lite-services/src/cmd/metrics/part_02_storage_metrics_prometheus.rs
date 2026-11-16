@@ -201,7 +201,7 @@ pub fn AuthMiddleware(h: http::Handler) -> http::Handler {
         };
 
         // For authenticated users apply IAM policy.
-        if !globalIAMSys.IsAllowed(policy::Args {
+        if !app().iam.iam_sys.IsAllowed(policy::Args {
             AccountName: cred.AccessKey.clone(),
             Groups: cred.Groups.clone(),
             Action: policy::Action::from(policy::PrometheusAdminAction),

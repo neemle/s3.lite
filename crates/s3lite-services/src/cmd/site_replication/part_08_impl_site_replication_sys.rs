@@ -141,7 +141,7 @@ impl SiteReplicationSys {
         // Policies should be synced first.
         {
             // Replicate IAM policies on local to all peers.
-            let allPolicyDocs = match globalIAMSys.ListPolicyDocs(&GlobalContext, "").await {
+            let allPolicyDocs = match app().iam.iam_sys.ListPolicyDocs(&GlobalContext, "").await {
                 Ok(d) => d,
                 Err(err) => return Err(errSRBackendIssue(err).into()),
             };
@@ -170,7 +170,7 @@ impl SiteReplicationSys {
         // may not have any local users.
         {
             let mut userAccounts: HashMap<String, UserIdentity> = HashMap::new();
-            if let Err(err) = globalIAMSys.store().loadUsers(&GlobalContext, regUser, &mut userAccounts).await {
+            if let Err(err) = app().iam.iam_sys.store().loadUsers(&GlobalContext, regUser, &mut userAccounts).await {
                 return Err(errSRBackendIssue(err).into());
             }
 
@@ -201,7 +201,7 @@ impl SiteReplicationSys {
         // DNs here
         {
             let mut groups: HashMap<String, GroupInfo> = HashMap::new();
-            if let Err(err) = globalIAMSys.store().loadGroups(&GlobalContext, &mut groups).await {
+            if let Err(err) = app().iam.iam_sys.store().loadGroups(&GlobalContext, &mut groups).await {
                 return Err(errSRBackendIssue(err).into());
             }
 
@@ -231,7 +231,7 @@ impl SiteReplicationSys {
         {
             // Replicate policy mappings on local to all peers.
             let groupPolicyMap = xsync::NewMapOf::<String, MappedPolicy>();
-            if let Err(errG) = globalIAMSys.store().loadMappedPolicies(&GlobalContext, unknownIAMUserType, true, &groupPolicyMap).await {
+            if let Err(errG) = app().iam.iam_sys.store().loadMappedPolicies(&GlobalContext, unknownIAMUserType, true, &groupPolicyMap).await {
                 return Err(errSRBackendIssue(errG).into());
             }
 
@@ -268,7 +268,7 @@ impl SiteReplicationSys {
         // valid claims.
         {
             let mut serviceAccounts: HashMap<String, UserIdentity> = HashMap::new();
-            if let Err(err) = globalIAMSys.store().loadUsers(&GlobalContext, svcUser, &mut serviceAccounts).await {
+            if let Err(err) = app().iam.iam_sys.store().loadUsers(&GlobalContext, svcUser, &mut serviceAccounts).await {
                 return Err(errSRBackendIssue(err).into());
             }
 
@@ -301,7 +301,7 @@ impl SiteReplicationSys {
         {
             // Replicate policy mappings on local to all peers.
             let userPolicyMap = xsync::NewMapOf::<String, MappedPolicy>();
-            if let Err(errU) = globalIAMSys.store().loadMappedPolicies(&GlobalContext, regUser, false, &userPolicyMap).await {
+            if let Err(errU) = app().iam.iam_sys.store().loadMappedPolicies(&GlobalContext, regUser, false, &userPolicyMap).await {
                 return Err(errSRBackendIssue(errU).into());
             }
             let mut entries: Vec<(String, MappedPolicy)> = Vec::new();
@@ -337,7 +337,7 @@ impl SiteReplicationSys {
         {
             // Replicate policy mappings on local to all peers.
             let stsPolicyMap = xsync::NewMapOf::<String, MappedPolicy>();
-            if let Err(errU) = globalIAMSys.store().loadMappedPolicies(&GlobalContext, stsUser, false, &stsPolicyMap).await {
+            if let Err(errU) = app().iam.iam_sys.store().loadMappedPolicies(&GlobalContext, stsUser, false, &stsPolicyMap).await {
                 return Err(errSRBackendIssue(errU).into());
             }
 

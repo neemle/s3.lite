@@ -61,11 +61,11 @@ impl adminAPIHandlers {
         match idpCfgType.as_str() {
             madmin::OpenidIDPCfg => {
                 let cfg = app().cfg.server_config.read().clone().unwrap_or_default();
-                cfgList = globalIAMSys.OpenIDConfig.read().GetConfigList(&cfg);
+                cfgList = app().iam.iam_sys.OpenIDConfig.read().GetConfigList(&cfg);
             }
             madmin::LDAPIDPCfg => {
                 let cfg = app().cfg.server_config.read().clone().unwrap_or_default();
-                cfgList = globalIAMSys.LDAPConfig.read().GetConfigList(&cfg);
+                cfgList = app().iam.iam_sys.LDAPConfig.read().GetConfigList(&cfg);
             }
 
             _ => {
@@ -126,10 +126,10 @@ impl adminAPIHandlers {
         let mut res: Result<Vec<madmin::IDPCfgInfo>> = Ok(Vec::new());
         match idpCfgType.as_str() {
             madmin::OpenidIDPCfg => {
-                res = globalIAMSys.OpenIDConfig.read().GetConfigInfo(&cfg, &cfgName);
+                res = app().iam.iam_sys.OpenIDConfig.read().GetConfigInfo(&cfg, &cfgName);
             }
             madmin::LDAPIDPCfg => {
-                res = globalIAMSys.LDAPConfig.read().GetConfigInfo(&cfg, &cfgName);
+                res = app().iam.iam_sys.LDAPConfig.read().GetConfigInfo(&cfg, &cfgName);
             }
             _ => {}
         }
@@ -194,7 +194,7 @@ impl adminAPIHandlers {
         match idpCfgType.as_str() {
             madmin::OpenidIDPCfg => {
                 subSys = config::IdentityOpenIDSubSys.to_string();
-                let cfgInfos = match globalIAMSys.OpenIDConfig.read().GetConfigInfo(&cfgCopy, &cfgName) {
+                let cfgInfos = match app().iam.iam_sys.OpenIDConfig.read().GetConfigInfo(&cfgCopy, &cfgName) {
                     Ok(c) => c,
                     Err(err) => {
                         if s3lite_errkit::has(&err, &crate::internal::config::identity::ProviderConfigNotFound) {
@@ -222,7 +222,7 @@ impl adminAPIHandlers {
             }
             madmin::LDAPIDPCfg => {
                 subSys = config::IdentityLDAPSubSys.to_string();
-                let cfgInfos = match globalIAMSys.LDAPConfig.read().GetConfigInfo(&cfgCopy, &cfgName) {
+                let cfgInfos = match app().iam.iam_sys.LDAPConfig.read().GetConfigInfo(&cfgCopy, &cfgName) {
                     Ok(c) => c,
                     Err(err) => {
                         if s3lite_errkit::has(&err, &crate::internal::config::identity::ProviderConfigNotFound) {

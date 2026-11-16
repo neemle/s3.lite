@@ -337,7 +337,7 @@ impl adminAPIHandlers {
                         off = !xldap::Enabled(&item.Config);
                     }
                     config::IdentityTLSSubSys => {
-                        off = !globalIAMSys.STSTLSConfig.read().Enabled;
+                        off = !app().iam.iam_sys.STSTLSConfig.read().Enabled;
                     }
                     config::IdentityPluginSubSys => {
                         off = !idplugin::Enabled(&item.Config);

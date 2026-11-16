@@ -202,7 +202,7 @@ impl SiteReplicationSys {
     pub async fn replicationItem(&self, ctx: &Ctx, item: madmin::SRIAMItem) -> (iamReplicationItem, Result<()>) {
         let c = self;
         let mut out = iamReplicationItem { SRIAMItem: item.clone(), ..Default::default() };
-        let store = globalIAMSys.read().as_ref().unwrap().store();
+        let store = app().iam.iam_sys.read().as_ref().unwrap().store();
         if item.Type == iamSTSDeleteType {
             let r = match loadIAMRevision(ctx, store.IAMStorageAPI.as_ref(), &getUserIdentityPath(&item.Name, stsUser)).await {
                 Ok(r) => r,
@@ -335,7 +335,7 @@ pub async fn applyIAMReplicationItem(ctx: &Ctx, item: iamReplicationItem) -> Res
         }
         ctx = ctx.with_value(iamRecordBoundary(item.RevokedBefore.clone()));
     }
-    let iamSys = globalIAMSys.read().as_ref().unwrap().clone();
+    let iamSys = app().iam.iam_sys.read().as_ref().unwrap().clone();
     let ty = item.Type.as_str();
     if ty == iamSTSDeleteType {
         if item.Name == "" || item.Name.contains(|c| c == '/' || c == '\\') || item.UpdatedAt.is_zero() {

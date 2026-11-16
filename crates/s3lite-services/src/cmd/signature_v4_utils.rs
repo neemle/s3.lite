@@ -144,9 +144,9 @@ pub fn isValidRegion(reqRegion: &str, confRegion: &str) -> bool {
 // check if the access key is valid and recognized, additionally
 // also returns if the access key is owner/admin.
 pub async fn checkKeyValid(r: &http::Request, accessKey: &str) -> (auth::Credentials, bool, APIErrorCode) {
-    let mut cred = globalActiveCred.read().clone();
+    let mut cred = app().iam.active_cred.read().clone();
     if cred.AccessKey != accessKey {
-        let iamSys = globalIAMSys.read().clone().unwrap();
+        let iamSys = app().iam.iam_sys.read().clone().unwrap();
         if !iamSys.Initialized() {
             // Check if server has initialized, then only proceed
             // to check for IAM users otherwise its okay for clients
@@ -177,7 +177,7 @@ pub async fn checkKeyValid(r: &http::Request, accessKey: &str) -> (auth::Credent
     }
     cred.Claims = claims.clone().unwrap_or_default();
 
-    let mut owner = cred.AccessKey == globalActiveCred.read().AccessKey || (cred.ParentUser == globalActiveCred.read().AccessKey && cred.AccessKey != siteReplicatorSvcAcc);
+    let mut owner = cred.AccessKey == app().iam.active_cred.read().AccessKey || (cred.ParentUser == app().iam.active_cred.read().AccessKey && cred.AccessKey != siteReplicatorSvcAcc);
     if owner && !app().cfg.api_config.permitRootAccess() {
         // We disable root access and its service accounts if asked for.
         return (cred, owner, ErrAccessKeyDisabled);

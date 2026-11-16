@@ -108,10 +108,10 @@ pub async fn readConfigWithoutMigrate(ctx: &Ctx, objAPI: &dyn ObjectLayer) -> Re
         }
     }
 
-    if !globalCredViaEnv.load(Ordering::SeqCst) && cfg.Credential.IsValid() {
+    if !app().iam.cred_via_env.load(Ordering::SeqCst) && cfg.Credential.IsValid() {
         // Preserve older credential if we do not have
         // root credentials set via environment variable.
-        *globalActiveCred.write() = cfg.Credential.clone();
+        *app().iam.active_cred.write() = cfg.Credential.clone();
     }
 
     // Init compression config. For future migration, Compression config needs to be copied over from previous version.

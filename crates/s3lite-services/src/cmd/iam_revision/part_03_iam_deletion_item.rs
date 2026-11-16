@@ -47,7 +47,7 @@ pub fn iamDeletionItem(path: &str, r: iamRevision) -> (madmin::SRIAMItem, bool) 
         item.Name = trimIAMKey(path, iamConfigSTSPrefix, &format!("/{}", iamIdentityFile)).to_string();
     } else if path.starts_with(iamConfigServiceAccountsPrefix) {
         let name = trimIAMKey(path, iamConfigServiceAccountsPrefix, &format!("/{}", iamIdentityFile));
-        if name == siteReplicatorSvcAcc || r.Credentials.ParentUser == globalActiveCred.read().AccessKey {
+        if name == siteReplicatorSvcAcc || r.Credentials.ParentUser == app().iam.active_cred.read().AccessKey {
             return (item, false);
         }
         item.Type = madmin::SRIAMItemSvcAcc.to_string();
@@ -146,7 +146,7 @@ impl SiteReplicationSys {
         if !ok {
             return Ok(());
         }
-        let snapshot = globalIAMSys.read().as_ref().unwrap().store().revisionIndex().snapshot();
+        let snapshot = app().iam.iam_sys.read().as_ref().unwrap().store().revisionIndex().snapshot();
         let mut paths: Vec<String> = Vec::with_capacity(snapshot.len());
         for (path, _) in snapshot.iter() {
             paths.push(path.clone());

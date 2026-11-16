@@ -53,7 +53,7 @@ pub async fn decryptData(ctx: &Ctx, data: &[u8], objPath: &str) -> Result<Vec<u8
         return Ok(data.to_vec());
     }
 
-    let mut err = match madmin::DecryptData(&globalActiveCred.read().String(), std::io::Cursor::new(data.to_vec())) {
+    let mut err = match madmin::DecryptData(&app().iam.active_cred.read().String(), std::io::Cursor::new(data.to_vec())) {
         Ok(pdata) => return Ok(pdata),
         Err(e) => e,
     };

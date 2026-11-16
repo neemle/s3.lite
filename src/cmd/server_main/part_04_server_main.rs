@@ -143,19 +143,19 @@ pub async fn serverMain(ctx: &cli::Context) {
 
         match authenticateNode(&cred.AccessKey, &cred.SecretKey) {
             Ok(tok) => {
-                *globalNodeAuthToken.write() = tok;
+                *app().iam.node_auth_token.write() = tok;
             }
             Err(err) => {
                 logger::Fatal(&err, "Unable to generate internode credentials", &[]);
             }
         }
 
-        *globalActiveCred.write() = cred;
+        *app().iam.active_cred.write() = cred;
     }).await;
 
     // First-start bootstrap (DOS-81): validate MINIO_DEFAULT_BUCKETS / MINIO_DEFAULT_ACCESS_KEY / _SECRET_KEY now so
     // a bad value fails the startup, and hold S3 requests until the buckets and the key exist (see below).
-    let envBootstrap = s3lite_services::first_start::server::spec_from_process_env(&globalActiveCred.read().AccessKey);
+    let envBootstrap = s3lite_services::first_start::server::spec_from_process_env(&app().iam.active_cred.read().AccessKey);
     if envBootstrap.is_some() {
         freezeServices();
     }
@@ -337,9 +337,9 @@ pub async fn serverMain(ctx: &cli::Context) {
         }
         err
     }).await;
-    if globalActiveCred.read().Equal(&auth::DefaultCredentials()) {
+    if app().iam.active_cred.read().Equal(&auth::DefaultCredentials()) {
         let msg = format!("Detected default credentials '{}', we recommend that you change these values with 'MINIO_ROOT_USER' and 'MINIO_ROOT_PASSWORD' environment variables",
-            globalActiveCred.read());
+            app().iam.active_cred.read());
         warnings.lock().push(color::YellowBold(&msg));
     }
 
@@ -348,7 +348,7 @@ pub async fn serverMain(ctx: &cli::Context) {
         let newObject = newObject.clone();
         tokio::spawn(async move {
             bootstrapTrace("globalIAMSys.Init", async {
-                let iamSys = globalIAMSys.read().clone().unwrap();
+                let iamSys = app().iam.iam_sys.read().clone().unwrap();
                 let etcdCli = app().cfg.etcd_client.read().clone();
                 iamSys.Init(&GlobalContext, newObject.clone(), etcdCli, globalRefreshIAMInterval).await;
             }).await;
@@ -356,7 +356,7 @@ pub async fn serverMain(ctx: &cli::Context) {
             // Apply the first-start bootstrap (DOS-81) once IAM is initialised, then release the held S3 requests.
             if let Some(spec) = envBootstrap {
                 bootstrapTrace("envBootstrap", async {
-                    let iamSys = globalIAMSys.read().clone().unwrap();
+                    let iamSys = app().iam.iam_sys.read().clone().unwrap();
                     s3lite_services::first_start::server::run_server_bootstrap(&spec, newObject.clone(), iamSys).await;
                 }).await;
                 unfreezeServices();
@@ -545,7 +545,7 @@ pub async fn serverMain(ctx: &cli::Context) {
     }
     bootstrapTrace("globalSrvClient", async {
         let r = s3c::New(&app().rt.local_node_name.read(), s3c::Options {
-            Creds: credentials::NewStaticV4(&globalActiveCred.read().AccessKey, &globalActiveCred.read().SecretKey, ""),
+            Creds: credentials::NewStaticV4(&app().iam.active_cred.read().AccessKey, &app().iam.active_cred.read().SecretKey, ""),
             Secure: app().rt.is_tls.load(Ordering::SeqCst),
             Transport: globalRemoteTargetTransport.read().clone(),
             Region: region.clone(),

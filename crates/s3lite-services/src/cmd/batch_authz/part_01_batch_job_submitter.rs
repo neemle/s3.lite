@@ -179,7 +179,7 @@ impl IAMSys {
 // newBatchJobSubmitter binds the credential that authenticated a
 // StartBatchJob request.
 pub fn newBatchJobSubmitter(cred: &auth::Credentials) -> Result<batchJobSubmitter> {
-    let root = globalActiveCred.read().clone();
+    let root = app().iam.active_cred.read().clone();
     if cred.AccessKey == "" {
         return Err((*errBatchJobInvalid).clone().into());
     }
@@ -195,7 +195,7 @@ pub fn newBatchJobSubmitter(cred: &auth::Credentials) -> Result<batchJobSubmitte
             ..Default::default()
         });
     }
-    let (u, ok) = match globalIAMSys.identityRecord(&cred.AccessKey) {
+    let (u, ok) = match app().iam.iam_sys.identityRecord(&cred.AccessKey) {
         Ok(r) => r,
         Err(err) => return Err(batchUnavailable("IAM identity lookup", Some(err)).unwrap()),
     };
@@ -258,7 +258,7 @@ impl batchJobSubmitterPtr for Option<batchJobSubmitter> {
             if !batchIAMReady() {
                 return Err(batchUnavailable("IAM is not initialized", Some(PeerError::ServerNotInitialized.into())).unwrap());
             }
-            let root = globalActiveCred.read().clone();
+            let root = app().iam.active_cred.read().clone();
             if s.Type == batchSubmitterRoot {
                 if s.AccessKey != root.AccessKey || !hmacEqual(&s.Binding, &batchSubmitterBinding(batchSubmitterRoot, &root)) {
                     return Err((*errBatchJobChanged).clone().into());
@@ -277,7 +277,7 @@ impl batchJobSubmitterPtr for Option<batchJobSubmitter> {
             if s.AccessKey == root.AccessKey {
                 return Err((*errBatchJobChanged).clone().into());
             }
-            let (u, ok) = match globalIAMSys.CheckKey(&ctx, &s.AccessKey).await {
+            let (u, ok) = match app().iam.iam_sys.CheckKey(&ctx, &s.AccessKey).await {
                 Ok(r) => r,
                 Err(err) => return Err(batchUnavailable("IAM credential lookup", Some(err)).unwrap()),
             };

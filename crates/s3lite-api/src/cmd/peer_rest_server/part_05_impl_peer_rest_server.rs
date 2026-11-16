@@ -162,7 +162,7 @@ impl peerRESTServer {
         let enableSha256 = r.Form.Get(peerRESTEnableSha256) == "true";
         let enableMultipart = r.Form.Get(peerRESTEnableMultipart) == "true";
 
-        let (u, uok) = globalIAMSys.GetUser(&r.Context(), &r.Form.Get(peerRESTAccessKey)).await;
+        let (u, uok) = app().iam.iam_sys.GetUser(&r.Context(), &r.Form.Get(peerRESTAccessKey)).await;
         if !uok {
             self.writeErrorResponse(w, &anyhow::Error::new(AuthTokenError::Authentication));
             return;

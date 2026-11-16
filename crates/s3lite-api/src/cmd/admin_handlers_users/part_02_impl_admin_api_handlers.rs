@@ -27,7 +27,7 @@ impl adminAPIHandlers {
         let vars = mux::Vars(r);
         let accessKey = vars.get("accessKey").cloned().unwrap_or_default();
 
-        let ok = match globalIAMSys.IsTempUser(&accessKey) {
+        let ok = match app().iam.iam_sys.IsTempUser(&accessKey) {
             Ok((ok, _)) => ok,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());
@@ -40,7 +40,7 @@ impl adminAPIHandlers {
         }
 
         // This API only supports removal of internal users not service accounts.
-        let ok = match globalIAMSys.IsServiceAccount(&accessKey) {
+        let ok = match app().iam.iam_sys.IsServiceAccount(&accessKey) {
             Ok((ok, _)) => ok,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());
@@ -54,12 +54,12 @@ impl adminAPIHandlers {
 
         // When the user is root credential you are not allowed to
         // remove the root user. Also you cannot delete yourself.
-        if accessKey == globalActiveCred.read().AccessKey || accessKey == cred.AccessKey {
+        if accessKey == app().iam.active_cred.read().AccessKey || accessKey == cred.AccessKey {
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, anyhow::Error::new(IamError::IAMActionNotAllowed)), r.URL());
             return;
         }
 
-        if let Err(err) = globalIAMSys.DeleteUser(&ctx, &accessKey, true).await {
+        if let Err(err) = app().iam.iam_sys.DeleteUser(&ctx, &accessKey, true).await {
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());
             return;
         }
@@ -94,7 +94,7 @@ impl adminAPIHandlers {
 
         let password = cred.SecretKey.clone();
 
-        let allCredentials = match globalIAMSys.ListBucketUsers(&ctx, &bucket).await {
+        let allCredentials = match app().iam.iam_sys.ListBucketUsers(&ctx, &bucket).await {
             Ok(v) => v,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());
@@ -132,7 +132,7 @@ impl adminAPIHandlers {
 
         let password = cred.SecretKey.clone();
 
-        let mut allCredentials = match globalIAMSys.ListUsers(&ctx).await {
+        let mut allCredentials = match app().iam.iam_sys.ListUsers(&ctx).await {
             Ok(v) => v,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());
@@ -142,7 +142,7 @@ impl adminAPIHandlers {
 
         // Add ldap users which have mapped policies if in LDAP mode
         // FIXME(vadmeste): move this to policy info in the future
-        let ldapUsers = match globalIAMSys.ListLDAPUsers(&ctx).await {
+        let ldapUsers = match app().iam.iam_sys.ListLDAPUsers(&ctx).await {
             Ok(v) => v,
             Err(err) => {
                 if !err_eq!(err, IamError::IAMActionNotAllowed) {
@@ -196,7 +196,7 @@ impl adminAPIHandlers {
 
         let checkDenyOnly = name == cred.AccessKey;
 
-        if !globalIAMSys.IsAllowed(policy::Args {
+        if !app().iam.iam_sys.IsAllowed(policy::Args {
             AccountName: cred.AccessKey.clone(),
             Groups: cred.Groups.clone(),
             Action: policy::GetUserAdminAction.into(),
@@ -210,7 +210,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        let userInfo = match globalIAMSys.GetUserInfo(&ctx, &name).await {
+        let userInfo = match app().iam.iam_sys.GetUserInfo(&ctx, &name).await {
             Ok(v) => v,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());
@@ -256,7 +256,7 @@ impl adminAPIHandlers {
 
         // Reject if the group add and remove are temporary credentials, or root credential.
         for member in updReq.Members.iter() {
-            let ok = match globalIAMSys.IsTempUser(member) {
+            let ok = match app().iam.iam_sys.IsTempUser(member) {
                 Ok((ok, _)) => ok,
                 Err(err) => {
                     if !err_eq!(err, IamError::NoSuchUser) {
@@ -272,7 +272,7 @@ impl adminAPIHandlers {
             }
             // When the user is root credential you are not allowed to
             // add policies for root user.
-            if *member == globalActiveCred.read().AccessKey {
+            if *member == app().iam.active_cred.read().AccessKey {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, anyhow::Error::new(IamError::IAMActionNotAllowed)), r.URL());
                 return;
             }
@@ -281,14 +281,14 @@ impl adminAPIHandlers {
         let mut updatedAt: Timestamp = Default::default();
         let mut err: Option<Error> = None;
         if updReq.IsRemove {
-            let (t, rerr) = globalIAMSys.RemoveUsersFromGroup(&ctx, &updReq.Group, updReq.Members.clone()).await;
+            let (t, rerr) = app().iam.iam_sys.RemoveUsersFromGroup(&ctx, &updReq.Group, updReq.Members.clone()).await;
             updatedAt = t;
             if let Err(e) = rerr {
                 err = Some(e);
             }
         } else {
             // Check if group already exists
-            if let Err(gerr) = globalIAMSys.GetGroupDescription(&updReq.Group).await {
+            if let Err(gerr) = app().iam.iam_sys.GetGroupDescription(&updReq.Group).await {
                 // If group does not exist, then check if the group has beginning and end space characters
                 // we will reject such group names.
                 if err_eq!(gerr, IamError::NoSuchGroup) && hasSpaceBE(&updReq.Group) {
@@ -297,12 +297,12 @@ impl adminAPIHandlers {
                 }
             }
 
-            if globalIAMSys.LDAPConfig.read().Enabled() {
+            if app().iam.iam_sys.LDAPConfig.read().Enabled() {
                 // We don't allow internal group manipulation in this API when LDAP
                 // is enabled for now.
                 err = Some(anyhow::Error::new(IamError::IAMActionNotAllowed));
             } else {
-                match globalIAMSys.AddUsersToGroup(&ctx, &updReq.Group, updReq.Members.clone()).await {
+                match app().iam.iam_sys.AddUsersToGroup(&ctx, &updReq.Group, updReq.Members.clone()).await {
                     Ok(t) => updatedAt = t,
                     Err(e) => err = Some(e),
                 }
@@ -341,7 +341,7 @@ impl adminAPIHandlers {
         let vars = mux::Vars(r);
         let group = vars.get("group").cloned().unwrap_or_default();
 
-        let gdesc = match globalIAMSys.GetGroupDescription(&group).await {
+        let gdesc = match app().iam.iam_sys.GetGroupDescription(&group).await {
             Ok(v) => v,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());
@@ -369,7 +369,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        let groups = match globalIAMSys.ListGroups(&ctx).await {
+        let groups = match app().iam.iam_sys.ListGroups(&ctx).await {
             Ok(v) => v,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());

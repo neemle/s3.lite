@@ -57,8 +57,8 @@ pub fn hasActiveSessionPolicy(cred: &auth::Credentials) -> bool {
 // The signature's owner flag is insufficient: historical empty session policies
 // clear it even though the service account still inherits root's permissions.
 pub fn canManageRootCredentials(cred: &auth::Credentials) -> bool {
-    cred.AccessKey == globalActiveCred.read().AccessKey
-        || (cred.ParentUser == globalActiveCred.read().AccessKey && cred.AccessKey != siteReplicatorSvcAcc && !hasActiveSessionPolicy(cred))
+    cred.AccessKey == app().iam.active_cred.read().AccessKey
+        || (cred.ParentUser == app().iam.active_cred.read().AccessKey && cred.AccessKey != siteReplicatorSvcAcc && !hasActiveSessionPolicy(cred))
 }
 
 // isAllowedServiceAccountAction preserves regular users' self inspection and
@@ -66,11 +66,11 @@ pub fn canManageRootCredentials(cred: &auth::Credentials) -> bool {
 // Derived credentials and external authorization plugins use full IAM evaluation.
 pub async fn isAllowedServiceAccountAction(cred: &auth::Credentials, args: policy::Args) -> bool {
     if args.DenyOnly && !args.IsOwner && !cred.IsTemp() && !cred.IsServiceAccount() && newGlobalAuthZPluginFn().is_none() {
-        let policies = match globalIAMSys.PolicyDBGet(&args.AccountName, &args.Groups).await {
+        let policies = match app().iam.iam_sys.PolicyDBGet(&args.AccountName, &args.Groups).await {
             Ok(v) => v,
             Err(_) => return false,
         };
-        let combined = match globalIAMSys.GetCombinedPolicy(&policies).await {
+        let combined = match app().iam.iam_sys.GetCombinedPolicy(&policies).await {
             Ok(v) => v,
             Err(err) => {
                 iamLogIf(&GlobalContext, &err, &[]);
@@ -79,7 +79,7 @@ pub async fn isAllowedServiceAccountAction(cred: &auth::Credentials, args: polic
         };
         return combined.IsAllowed(&args);
     }
-    globalIAMSys.IsAllowed(args).await
+    app().iam.iam_sys.IsAllowed(args).await
 }
 
 pub async fn commonAddServiceAccount(
@@ -160,7 +160,7 @@ pub async fn commonAddServiceAccount(
 
     let mut denyOnly = targetUser == cred.AccessKey || targetUser == cred.ParentUser;
     if ldap && !denyOnly {
-        let res = globalIAMSys.LDAPConfig.read().GetValidatedDNForUsername(&targetUser).ok().flatten();
+        let res = app().iam.iam_sys.LDAPConfig.read().GetValidatedDNForUsername(&targetUser).ok().flatten();
         if let Some(res) = res {
             if res.NormDN == cred.ParentUser {
                 denyOnly = true;
@@ -170,7 +170,7 @@ pub async fn commonAddServiceAccount(
 
     // Check if action is allowed if creating access key for another user
     // Check if action is explicitly denied if for self
-    if !globalIAMSys.IsAllowed(policy::Args {
+    if !app().iam.iam_sys.IsAllowed(policy::Args {
         AccountName: cred.AccessKey.clone(),
         Groups: cred.Groups.clone(),
         Action: policy::CreateServiceAccountAdminAction.into(),
@@ -187,7 +187,7 @@ pub async fn commonAddServiceAccount(
         effectiveTarget = cred.ParentUser.clone();
     }
     if newGlobalAuthZPluginFn().is_none()
-        && (hasActiveSessionPolicy(&cred) || (effectiveTarget == globalActiveCred.read().AccessKey && !canManageRootCredentials(&cred)))
+        && (hasActiveSessionPolicy(&cred) || (effectiveTarget == app().iam.active_cred.read().AccessKey && !canManageRootCredentials(&cred)))
     {
         return (ctx, auth::Credentials::default(), newServiceAccountOpts::default(), madmin::AddServiceAccountReq::default(), String::new(), errorCodes.ToAPIErr(ErrAccessDenied));
     }

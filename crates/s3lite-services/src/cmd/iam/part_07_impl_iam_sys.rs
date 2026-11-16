@@ -277,8 +277,8 @@ impl IAMSys {
             return Ok((UserIdentity::default(), false));
         }
 
-        if accessKey == globalActiveCred.read().AccessKey {
-            return Ok((newUserIdentity(globalActiveCred.read().clone()), true));
+        if accessKey == app().iam.active_cred.read().AccessKey {
+            return Ok((newUserIdentity(app().iam.active_cred.read().clone()), true));
         }
 
         let mut err: Option<Error> = None;

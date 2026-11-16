@@ -213,13 +213,15 @@ def strip_from_use(text, names):
         body = re.sub(r",\s*\}", "}", body)
     if re.match(r"\s*(pub(\([^)]*\))?\s+)?use\s*;", body):
         return None
+    body = re.sub(r"\{\s+", "{", body)
+    body = re.sub(r"\s+\}", "}", body)
     return body.strip() if body.strip() != text.strip() else body
 
 
 def rewrite_text(rel, text, targets, stats, dry=False):
     code = R.blank(text)
     uses = use_item_spans(code)
-    edits = []
+    edits, added_app = [], set()
     crate = R.crate_of(rel)
     for m in IDENT.finditer(code):
         name = m.group()
@@ -248,7 +250,13 @@ def rewrite_text(rel, text, targets, stats, dry=False):
         item = code[a:b]
         hit = [n for n in targets if crate in SCOPE_CRATES and re.search(r"\b%s\b" % re.escape(n), item)]
         if hit:
-            edits.append((a, b, strip_from_use(text[a:b], hit), "use"))
+            new = strip_from_use(text[a:b], hit)
+            pm = re.match(r"\s*(?:pub\s+)?use\s+((?:[A-Za-z_]\w*::)*cmd)::", item)
+            if crate == "root" and pm and "app" not in added_app:
+                # the root package imports names explicitly: keep `app` reachable where the static was imported
+                added_app.add("app")
+                new = (new + eol_of(text) if new else "") + "use %s::app;" % pm.group(1) + ("" if new else eol_of(text))
+            edits.append((a, b, new, "use"))
     if not edits:
         return text
     out, pos = [], 0

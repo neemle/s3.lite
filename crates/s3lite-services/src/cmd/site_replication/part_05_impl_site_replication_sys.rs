@@ -44,7 +44,7 @@ impl SiteReplicationSys {
         };
         // skip overwrite of local update if peer sent stale info
         if !change.IsDeleteReq && !timeIsZero(&updatedAt) {
-            if let Ok(ui) = globalIAMSys.GetUserInfo(&ctx, &change.AccessKey).await {
+            if let Ok(ui) = app().iam.iam_sys.GetUserInfo(&ctx, &change.AccessKey).await {
                 if ui.UpdatedAt > updatedAt {
                     return Ok(());
                 }
@@ -53,7 +53,7 @@ impl SiteReplicationSys {
 
         let err: Result<()>;
         if change.IsDeleteReq {
-            err = globalIAMSys.DeleteUser(&ctx, &change.AccessKey, true).await;
+            err = app().iam.iam_sys.DeleteUser(&ctx, &change.AccessKey, true).await;
         } else {
             let userReq = match &change.UserReq {
                 None => return Err(errSRInvalidRequest(sentinel!(RequestError::InvalidArgument)).into()),
@@ -62,14 +62,14 @@ impl SiteReplicationSys {
             if userReq.Status != "" && userReq.SecretKey == "" {
                 // Status is set without secretKey updates means we are
                 // only changing the account status.
-                err = globalIAMSys.SetUserStatus(&ctx, &change.AccessKey, userReq.Status.clone()).await.map(|_| ());
+                err = app().iam.iam_sys.SetUserStatus(&ctx, &change.AccessKey, userReq.Status.clone()).await.map(|_| ());
             } else {
                 // We don't allow internal user creation with LDAP enabled for now
                 // (both sites must have LDAP disabled).
-                if globalIAMSys.LDAPConfig.read().Enabled() {
+                if app().iam.iam_sys.LDAPConfig.read().Enabled() {
                     err = Err(sentinel!(IamError::IAMActionNotAllowed));
                 } else {
-                    err = globalIAMSys.CreateUser(&ctx, &change.AccessKey, userReq).await.map(|_| ());
+                    err = app().iam.iam_sys.CreateUser(&ctx, &change.AccessKey, userReq).await.map(|_| ());
                 }
             }
         }
@@ -91,7 +91,7 @@ impl SiteReplicationSys {
 
         // skip overwrite of local update if peer sent stale info
         if !timeIsZero(&updatedAt) && (!updReq.IsRemove || updReq.Members.len() != 0) {
-            if let Ok(gd) = globalIAMSys.GetGroupDescription(&updReq.Group).await {
+            if let Ok(gd) = app().iam.iam_sys.GetGroupDescription(&updReq.Group).await {
                 if gd.UpdatedAt > updatedAt {
                     return Ok(());
                 }
@@ -99,21 +99,21 @@ impl SiteReplicationSys {
         }
 
         if updReq.IsRemove {
-            err = globalIAMSys.RemoveUsersFromGroup(&ctx, &updReq.Group, updReq.Members.clone()).await.1;
+            err = app().iam.iam_sys.RemoveUsersFromGroup(&ctx, &updReq.Group, updReq.Members.clone()).await.1;
         } else {
             let snapshot: bool = ctx.value::<iamGroupSnapshot>().map(|_| true).unwrap_or(false);
             if !snapshot && updReq.Status != "" && updReq.Members.len() == 0 {
-                err = globalIAMSys.SetGroupStatus(&ctx, &updReq.Group, updReq.Status == madmin::GroupEnabled).await.map(|_| ());
+                err = app().iam.iam_sys.SetGroupStatus(&ctx, &updReq.Group, updReq.Status == madmin::GroupEnabled).await.map(|_| ());
             } else {
-                if globalIAMSys.LDAPConfig.read().Enabled() {
+                if app().iam.iam_sys.LDAPConfig.read().Enabled() {
                     // We don't allow internal group manipulation in this API when
                     // LDAP is enabled for now (both sites must have LDAP disabled).
                     err = Err(sentinel!(IamError::IAMActionNotAllowed));
                 } else {
-                    err = globalIAMSys.AddUsersToGroup(&ctx, &updReq.Group, updReq.Members.clone()).await.map(|_| ());
+                    err = app().iam.iam_sys.AddUsersToGroup(&ctx, &updReq.Group, updReq.Members.clone()).await.map(|_| ());
                 }
                 if err.is_ok() && updReq.Status != "" {
-                    err = globalIAMSys.SetGroupStatus(&ctx, &updReq.Group, updReq.Status == madmin::GroupEnabled).await.map(|_| ());
+                    err = app().iam.iam_sys.SetGroupStatus(&ctx, &updReq.Group, updReq.Status == madmin::GroupEnabled).await.map(|_| ());
                 }
             }
         }
@@ -145,7 +145,7 @@ impl SiteReplicationSys {
             }
             // skip overwrite of local update if peer sent stale info
             if !timeIsZero(&updatedAt) && create.AccessKey != "" {
-                if let Ok((sa, _)) = globalIAMSys.getServiceAccount(&ctx, &create.AccessKey).await {
+                if let Ok((sa, _)) = app().iam.iam_sys.getServiceAccount(&ctx, &create.AccessKey).await {
                     if sa.UpdatedAt > updatedAt {
                         return Ok(());
                     }
@@ -163,7 +163,7 @@ impl SiteReplicationSys {
                 preserveEmptyEmbeddedPolicy: svcAcctClaimsHaveEmbeddedPolicy(&create.Claims.clone().into_iter().collect()),
                 ..Default::default()
             };
-            if let Err(err) = globalIAMSys.NewServiceAccount(&ctx, &create.Parent, create.Groups.clone(), opts).await {
+            if let Err(err) = app().iam.iam_sys.NewServiceAccount(&ctx, &create.Parent, create.Groups.clone(), opts).await {
                 return iamReplicationResult(err);
             }
         } else if let Some(update) = &change.Update {
@@ -179,7 +179,7 @@ impl SiteReplicationSys {
             }
             // skip overwrite of local update if peer sent stale info
             if !timeIsZero(&updatedAt) {
-                if let Ok((sa, _)) = globalIAMSys.getServiceAccount(&ctx, &update.AccessKey).await {
+                if let Ok((sa, _)) = app().iam.iam_sys.getServiceAccount(&ctx, &update.AccessKey).await {
                     if sa.UpdatedAt > updatedAt {
                         return Ok(());
                     }
@@ -195,19 +195,19 @@ impl SiteReplicationSys {
                 ..Default::default()
             };
 
-            if let Err(err) = globalIAMSys.UpdateServiceAccount(&ctx, &update.AccessKey, opts).await {
+            if let Err(err) = app().iam.iam_sys.UpdateServiceAccount(&ctx, &update.AccessKey, opts).await {
                 return iamReplicationResult(err);
             }
         } else if let Some(delete) = &change.Delete {
             // skip overwrite of local update if peer sent stale info
             if !timeIsZero(&updatedAt) {
-                if let Ok((sa, _)) = globalIAMSys.getServiceAccount(&ctx, &delete.AccessKey).await {
+                if let Ok((sa, _)) = app().iam.iam_sys.getServiceAccount(&ctx, &delete.AccessKey).await {
                     if sa.UpdatedAt > updatedAt {
                         return Ok(());
                     }
                 }
             }
-            if let Err(err) = globalIAMSys.DeleteServiceAccount(&ctx, &delete.AccessKey, true).await {
+            if let Err(err) = app().iam.iam_sys.DeleteServiceAccount(&ctx, &delete.AccessKey, true).await {
                 return iamReplicationResult(err);
             }
         }
@@ -228,12 +228,12 @@ impl SiteReplicationSys {
         let isGroup = mapping.IsGroup;
         let mut entityName = mapping.UserOrGroup.clone();
 
-        if mapping.Policy != "" && globalIAMSys.GetUsersSysType() == LDAPUsersSysType && userType == stsUser {
+        if mapping.Policy != "" && app().iam.iam_sys.GetUsersSysType() == LDAPUsersSysType && userType == stsUser {
             // Validate that the user or group exists in LDAP and use the normalized
             // form of the entityName (which will be an LDAP DN).
             let mut err: Result<()> = Ok(());
             if isGroup {
-                match globalIAMSys.LDAPConfig.read().GetValidatedGroupDN(None, &entityName) {
+                match app().iam.iam_sys.LDAPConfig.read().GetValidatedGroupDN(None, &entityName) {
                     Err(e) => {
                         iamLogIf(&ctx, e, &[]);
                         // TODO(port): Go dereferences the nil result here (foundGroupDN.NormDN) after logging
@@ -248,7 +248,7 @@ impl SiteReplicationSys {
                     }
                 }
             } else {
-                match globalIAMSys.LDAPConfig.read().GetValidatedDNForUsername(&entityName) {
+                match app().iam.iam_sys.LDAPConfig.read().GetValidatedDNForUsername(&entityName) {
                     Err(e) => {
                         iamLogIf(&ctx, e, &[]);
                         // TODO(port): Go dereferences the nil result here (foundUserDN.NormDN) after logging
@@ -264,7 +264,7 @@ impl SiteReplicationSys {
             }
         }
 
-        if let Err(err) = globalIAMSys.PolicyDBSet(&ctx, &entityName, &mapping.Policy, userType, isGroup).await {
+        if let Err(err) = app().iam.iam_sys.PolicyDBSet(&ctx, &entityName, &mapping.Policy, userType, isGroup).await {
             return iamReplicationResult(err);
         }
         Ok(())
@@ -279,7 +279,7 @@ impl SiteReplicationSys {
         };
         // skip overwrite of local update if peer sent stale info
         if !timeIsZero(&updatedAt) {
-            if let Ok((u, _)) = globalIAMSys.getTempAccount(&ctx, &stsCred.AccessKey).await {
+            if let Ok((u, _)) = app().iam.iam_sys.getTempAccount(&ctx, &stsCred.AccessKey).await {
                 if u.UpdatedAt > updatedAt {
                     return Ok(());
                 }
@@ -319,7 +319,7 @@ impl SiteReplicationSys {
         let (ldapUserName, isLDAPSTS) = claims.Lookup(ldapUserN);
         if isLDAPSTS {
             // Need to lookup the groups from LDAP.
-            let (_, ldapGroups) = match globalIAMSys.LDAPConfig.read().LookupUserDN(&ldapUserName) {
+            let (_, ldapGroups) = match app().iam.iam_sys.LDAPConfig.read().LookupUserDN(&ldapUserName) {
                 Ok(v) => v,
                 Err(err) => return Err(anyhow!("unable to query LDAP server for {}: {}", ldapUserName, err)),
             };
@@ -328,7 +328,7 @@ impl SiteReplicationSys {
         }
 
         // Set these credentials to IAM.
-        if let Err(err) = globalIAMSys.SetTempUser(&ctx, &cred.AccessKey.clone(), cred, &stsCred.ParentPolicyMapping).await {
+        if let Err(err) = app().iam.iam_sys.SetTempUser(&ctx, &cred.AccessKey.clone(), cred, &stsCred.ParentPolicyMapping).await {
             return iamReplicationResult(anyhow!("unable to save STS credential and/or parent policy mapping: {}", err));
         }
 

@@ -196,7 +196,7 @@ pub async fn authorizeRequestWithTags(ctx: &Ctx, r: &http::Request, action: poli
 
         return ErrAccessDenied;
     }
-    if globalIAMSys.IsAllowed(policy::Args {
+    if app().iam.iam_sys.IsAllowed(policy::Args {
         AccountName: cred.AccessKey.clone(),
         Groups: cred.Groups.clone(),
         Action: action,
@@ -214,7 +214,7 @@ pub async fn authorizeRequestWithTags(ctx: &Ctx, r: &http::Request, action: poli
     if action == policy::ListBucketVersionsAction {
         // In AWS S3 s3:ListBucket permission is same as s3:ListBucketVersions permission
         // verify as a fallback.
-        if globalIAMSys.IsAllowed(policy::Args {
+        if app().iam.iam_sys.IsAllowed(policy::Args {
             AccountName: cred.AccessKey.clone(),
             Groups: cred.Groups.clone(),
             Action: policy::ListBucketAction,
@@ -253,7 +253,7 @@ pub async fn authorizeReplicationDelete(ctx: &Ctx, r: &http::Request) -> APIErro
     let cred = reqInfo.Cred.get();
     let mut values = getConditionValuesWithTags(r, "", &cred, "", None);
     values.insert("versionid".to_string(), vec![reqInfo.VersionID.get()]);
-    if !globalIAMSys.IsAllowed(policy::Args {
+    if !app().iam.iam_sys.IsAllowed(policy::Args {
         AccountName: cred.AccessKey.clone(),
         Groups: cred.Groups.clone(),
         Action: policy::DeleteObjectVersionAction,

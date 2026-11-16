@@ -65,7 +65,7 @@ impl IAMStoreSys {
                 continue;
             }
             let claims = claims.unwrap();
-            if cred.ParentUser == "" || cred.ParentUser == globalActiveCred.read().AccessKey {
+            if cred.ParentUser == "" || cred.ParentUser == app().iam.active_cred.read().AccessKey {
                 continue;
             }
 

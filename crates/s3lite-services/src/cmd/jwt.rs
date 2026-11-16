@@ -40,14 +40,14 @@ async fn metricsSigningKey(token: &str, req: &http::Request) -> Result<Vec<u8>> 
     if !ok {
         accessKey = peek.Lookup("sub").0;
     }
-    if accessKey == globalActiveCred.read().AccessKey {
+    if accessKey == app().iam.active_cred.read().AccessKey {
         if !app().cfg.api_config.permitRootAccess() {
             // if root access is disabled, fail this request.
             return Err(AuthTokenError::AccessKeyDisabled.into());
         }
-        return Ok(globalActiveCred.read().SecretKey.clone().into_bytes());
+        return Ok(app().iam.active_cred.read().SecretKey.clone().into_bytes());
     }
-    let (u, ok) = globalIAMSys.GetUser(&req.Context(), &accessKey).await;
+    let (u, ok) = app().iam.iam_sys.GetUser(&req.Context(), &accessKey).await;
     if !ok {
         // Credentials will be invalid but for disabled return a different error in such a scenario.
         return Err(if u.Credentials.Status == auth::AccountOff { AuthTokenError::AccessKeyDisabled.into() } else { AuthTokenError::InvalidAccessKeyID.into() });
@@ -83,9 +83,9 @@ pub async fn metricsRequestAuthenticate(req: &http::Request) -> Result<(Option<x
     }
     let mut owner = true;
     let mut groups: Vec<String> = Vec::new();
-    if globalActiveCred.read().AccessKey != claims.AccessKey {
+    if app().iam.active_cred.read().AccessKey != claims.AccessKey {
         // Check if the access key is part of users credentials.
-        let (u, ok) = globalIAMSys.GetUser(&req.Context(), &claims.AccessKey).await;
+        let (u, ok) = app().iam.iam_sys.GetUser(&req.Context(), &claims.AccessKey).await;
         if !ok {
             return Err(AuthTokenError::InvalidAccessKeyID.into());
         }
@@ -102,7 +102,7 @@ pub async fn metricsRequestAuthenticate(req: &http::Request) -> Result<(Option<x
         }
 
         // if root access is disabled, disable all its service accounts and temporary credentials.
-        if ucred.ParentUser == globalActiveCred.read().AccessKey && !app().cfg.api_config.permitRootAccess() {
+        if ucred.ParentUser == app().iam.active_cred.read().AccessKey && !app().cfg.api_config.permitRootAccess() {
             return Err(AuthTokenError::AccessKeyDisabled.into());
         }
 
@@ -110,7 +110,7 @@ pub async fn metricsRequestAuthenticate(req: &http::Request) -> Result<(Option<x
         if eclaims.as_ref().map_or(false, |m| m.contains_key(policy::SessionPolicyName)) {
             owner = false;
         } else {
-            owner = globalActiveCred.read().AccessKey == ucred.ParentUser;
+            owner = app().iam.active_cred.read().AccessKey == ucred.ParentUser;
         }
 
         groups = ucred.Groups.clone();
@@ -121,7 +121,7 @@ pub async fn metricsRequestAuthenticate(req: &http::Request) -> Result<(Option<x
 
 // newCachedAuthToken returns the cached token.
 pub fn newCachedAuthToken() -> Box<dyn Fn() -> String + Send + Sync> {
-    Box::new(|| globalNodeAuthToken.read().clone())
+    Box::new(|| app().iam.node_auth_token.read().clone())
 }
 
 // AuthTokenError lives in s3lite-rpc-proto (its texts are inter-node wire vocabulary).

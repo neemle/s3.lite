@@ -45,8 +45,6 @@ pub static standardExcludeCompressExtensions: Lazy<Vec<String>> = Lazy::new(|| [
 // Some standard content-types which we strictly dis-allow for compression.
 pub static standardExcludeCompressContentTypes: Lazy<Vec<String>> = Lazy::new(|| ["video/*", "audio/*", "application/zip", "application/x-gzip", "application/x-zip-compressed", " application/x-compress", "application/x-spoon"].iter().map(|s| s.to_string()).collect());
 
-// AuthZ Plugin system.
-pub static globalAuthZPlugin: Svc<polplugin::AuthZPlugin> = Svc::new();
 
 pub fn globalDeploymentID() -> String {
     let ptr = app().rt.deployment_id_ptr.load_full();
@@ -117,26 +115,25 @@ pub static globalBatchJobsMetrics: Lazy<batchJobMetrics> = Lazy::new(|| Default:
 
 // Add new variable global values here.
 
-pub static globalAuthPluginMutex: PLMutex<()> = PLMutex::new(());
 
 pub fn newGlobalAuthNPluginFn() -> Option<Arc<idplugin::AuthNPlugin>> {
-    let _g = globalAuthPluginMutex.lock();
-    return globalAuthNPlugin.read().clone();
+    let _g = app().iam.auth_plugin_mutex.lock();
+    return app().iam.auth_n_plugin.read().clone();
 }
 
 pub fn newGlobalAuthZPluginFn() -> Option<Arc<polplugin::AuthZPlugin>> {
-    let _g = globalAuthPluginMutex.lock();
-    return globalAuthZPlugin.read().clone();
+    let _g = app().iam.auth_plugin_mutex.lock();
+    return app().iam.auth_z_plugin.read().clone();
 }
 
 pub fn setGlobalAuthNPlugin(authn: Option<Arc<idplugin::AuthNPlugin>>) {
-    let _g = globalAuthPluginMutex.lock();
-    *globalAuthNPlugin.write() = authn;
+    let _g = app().iam.auth_plugin_mutex.lock();
+    *app().iam.auth_n_plugin.write() = authn;
 }
 
 pub fn setGlobalAuthZPlugin(authz: Option<Arc<polplugin::AuthZPlugin>>) {
-    let _g = globalAuthPluginMutex.lock();
-    *globalAuthZPlugin.write() = authz;
+    let _g = app().iam.auth_plugin_mutex.lock();
+    *app().iam.auth_z_plugin.write() = authz;
 }
 
 // errSelfTestFailure lives in s3lite-erasure (cmd::erasure_coding).

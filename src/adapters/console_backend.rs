@@ -14,7 +14,7 @@ pub use s3lite_console::shims::consoleapi::*;
 pub fn NewObjectLayerBackend() -> Arc<dyn ConsoleBackend> {
     let objects: console_objects::ObjectLayerFn = Arc::new(|| newObjectLayerFn());
     let creds: console_objects::CredsFn = Arc::new(|| {
-        let c = globalActiveCred.read();
+        let c = app().iam.active_cred.read();
         (c.AccessKey.clone(), c.SecretKey.clone())
     });
     let endpoint = app().rt.srv_endpoint.read().clone();

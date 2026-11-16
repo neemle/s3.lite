@@ -87,7 +87,7 @@ impl IAMSys {
         let cache = store.rlock();
         let mut names: Vec<String> = Vec::new();
         let roleARN = (policy::Args { Claims: cred.Claims.clone(), ..Default::default() }).GetRoleArn();
-        if name == globalActiveCred.read().AccessKey {
+        if name == app().iam.active_cred.read().AccessKey {
         } else if derived && roleARN != "" {
             let parsed = match arn::Parse(&roleARN) {
                 Ok(p) => p,
@@ -197,7 +197,7 @@ pub async fn isActionExplicitlyDenied(ctx: &Ctx, r: &Request, action: policy::Ac
 
     let values = buildValues("", &cred);
     if newGlobalAuthZPluginFn().is_some() {
-        return !globalIAMSys.IsAllowed(policy::Args {
+        return !app().iam.iam_sys.IsAllowed(policy::Args {
             AccountName: cred.AccessKey.clone(),
             Groups: cred.Groups.clone(),
             Action: action,
@@ -210,7 +210,7 @@ pub async fn isActionExplicitlyDenied(ctx: &Ctx, r: &Request, action: policy::Ac
             ..Default::default()
         }).await;
     }
-    if !globalIAMSys.Initialized() {
+    if !app().iam.iam_sys.Initialized() {
         return false;
     }
     let args = policy::Args {
@@ -225,7 +225,7 @@ pub async fn isActionExplicitlyDenied(ctx: &Ctx, r: &Request, action: policy::Ac
         DenyOnly: true,
         ..Default::default()
     };
-    for policies in globalIAMSys.policySetsForExplicitDeny(&cred).await {
+    for policies in app().iam.iam_sys.policySetsForExplicitDeny(&cred).await {
         if policies.len() == 0 {
             continue;
         }
@@ -350,11 +350,11 @@ pub async fn canPotentiallyAllowAction(ctx: &Ctx, r: &Request, action: policy::A
         }
         return false;
     }
-    if newGlobalAuthZPluginFn().is_some() || !globalIAMSys.Initialized() {
+    if newGlobalAuthZPluginFn().is_some() || !app().iam.iam_sys.Initialized() {
         return true;
     }
     let values = getConditionValues(r, "", &cred);
-    for policies in globalIAMSys.policySetsForExplicitDeny(&cred).await {
+    for policies in app().iam.iam_sys.policySetsForExplicitDeny(&cred).await {
         let mut setAllows = false;
         for p in policies.iter() {
             for st in p.Statements.iter() {
@@ -384,7 +384,7 @@ pub async fn canPotentiallyAllowAction(ctx: &Ctx, r: &Request, action: policy::A
         if policies.len() > 0 && !setAllows {
             return false;
         }
-        if policies.len() == 0 && cred.ParentUser != globalActiveCred.read().AccessKey && cred.AccessKey != globalActiveCred.read().AccessKey {
+        if policies.len() == 0 && cred.ParentUser != app().iam.active_cred.read().AccessKey && cred.AccessKey != app().iam.active_cred.read().AccessKey {
             return false;
         }
     }

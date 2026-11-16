@@ -213,7 +213,7 @@ pub fn getSTSLDAPLoginSourceIP(r: &Request) -> String {
         sourceIP = getSTSLDAPLoginPeerAddr(&r.RemoteAddr);
     }
     // globalIAMSys != nil -- always set once handlers are serving
-    if peerIP != "" && globalIAMSys.LDAPConfig.read().IsSTSTrustedProxy(&peerIP) {
+    if peerIP != "" && app().iam.iam_sys.LDAPConfig.read().IsSTSTrustedProxy(&peerIP) {
         let forwardedIP = getSTSLDAPTrustedProxySourceIP(r);
         if forwardedIP != "" {
             return forwardedIP;
@@ -248,7 +248,7 @@ pub fn getSTSLDAPTrustedProxySourceIP(r: &Request) -> String {
     let forwarded: Vec<String> = r.Header.Get("X-Forwarded-For").split(",").map(|s| s.to_string()).collect();
     for i in (0..forwarded.len()).rev() {
         let ip = getSTSLDAPLoginCanonicalIP(&forwarded[i]);
-        if ip == "" || globalIAMSys.LDAPConfig.read().IsSTSTrustedProxy(&ip) {
+        if ip == "" || app().iam.iam_sys.LDAPConfig.read().IsSTSTrustedProxy(&ip) {
             continue;
         }
         return ip;

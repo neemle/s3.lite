@@ -331,7 +331,7 @@ impl SiteReplicationSys {
 
         let path = iamDeletionPath(&item);
         if path != "" {
-            let r = loadIAMRevision(&GlobalContext, globalIAMSys.store().IAMStorageAPI.as_ref(), &path).await?;
+            let r = loadIAMRevision(&GlobalContext, app().iam.iam_sys.store().IAMStorageAPI.as_ref(), &path).await?;
             if !r.Deleted && ((item.Type != madmin::SRIAMItemIAMUser && item.Type != madmin::SRIAMItemGroupInfo) || timeIsZero(&r.RevokedBefore)) {
                 // A concurrent recreation has already superseded this delete.
                 return Ok(());
@@ -385,7 +385,7 @@ impl SiteReplicationSys {
         let err: Result<()>;
         // skip overwrite of local update if peer sent stale info
         if !timeIsZero(&updatedAt) {
-            if let Ok(p) = globalIAMSys.store().GetPolicyDoc(policyName) {
+            if let Ok(p) = app().iam.iam_sys.store().GetPolicyDoc(policyName) {
                 if p.UpdateDate > updatedAt {
                     return Ok(());
                 }
@@ -393,10 +393,10 @@ impl SiteReplicationSys {
         }
         match p {
             None => {
-                err = globalIAMSys.DeletePolicy(&ctx, policyName, true).await;
+                err = app().iam.iam_sys.DeletePolicy(&ctx, policyName, true).await;
             }
             Some(p) => {
-                err = globalIAMSys.SetPolicy(&ctx, policyName, p).await.map(|_| ());
+                err = app().iam.iam_sys.SetPolicy(&ctx, policyName, p).await.map(|_| ());
             }
         }
         if let Err(err) = err {

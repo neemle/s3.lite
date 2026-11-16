@@ -39,7 +39,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        let (svcAccount, sessionPolicy) = match globalIAMSys.GetServiceAccount(&ctx, &accessKey).await {
+        let (svcAccount, sessionPolicy) = match app().iam.iam_sys.GetServiceAccount(&ctx, &accessKey).await {
             Ok(v) => v,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());
@@ -79,14 +79,14 @@ impl adminAPIHandlers {
         if !impliedPolicy {
             svcAccountPolicy = sessionPolicy.clone().unwrap();
         } else {
-            let policiesNames = match globalIAMSys.PolicyDBGet(&svcAccount.ParentUser, &svcAccount.Groups).await {
+            let policiesNames = match app().iam.iam_sys.PolicyDBGet(&svcAccount.ParentUser, &svcAccount.Groups).await {
                 Ok(v) => v,
                 Err(err) => {
                     writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());
                     return;
                 }
             };
-            svcAccountPolicy = match globalIAMSys.GetCombinedPolicy(&policiesNames).await {
+            svcAccountPolicy = match app().iam.iam_sys.GetCombinedPolicy(&policiesNames).await {
                 Ok(v) => v,
                 Err(err) => {
                     writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());
@@ -182,7 +182,7 @@ impl adminAPIHandlers {
             targetAccount = selfUser.clone();
         }
 
-        let serviceAccounts = match globalIAMSys.ListServiceAccounts(&ctx, &targetAccount).await {
+        let serviceAccounts = match app().iam.iam_sys.ListServiceAccounts(&ctx, &targetAccount).await {
             Ok(v) => v,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());
@@ -236,7 +236,7 @@ impl adminAPIHandlers {
 
         // Get current object layer instance.
         let objectAPI = newObjectLayerFn();
-        if objectAPI.is_none() || globalNotificationSys.is_none() || !globalIAMSys.Initialized() {
+        if objectAPI.is_none() || globalNotificationSys.is_none() || !app().iam.iam_sys.Initialized() {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrServerNotInitialized), r.URL());
             return;
         }
@@ -260,7 +260,7 @@ impl adminAPIHandlers {
         // Deletion needs the stored identity, not a valid token or session policy.
         // Keep disabled, expired and damaged service accounts removable, and retain
         // their parent for authorization and the site replication hook below.
-        let (u, ok) = globalIAMSys.store().GetUser(&serviceAccount);
+        let (u, ok) = app().iam.iam_sys.store().GetUser(&serviceAccount);
         if !ok || !u.Credentials.IsServiceAccount() {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrAdminServiceAccountNotFound), r.URL());
             return;
@@ -293,18 +293,18 @@ impl adminAPIHandlers {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrAccessDenied), r.URL());
             return;
         }
-        if newGlobalAuthZPluginFn().is_none() && svcAccount.ParentUser == globalActiveCred.read().AccessKey && !canManageRootCredentials(&cred) {
+        if newGlobalAuthZPluginFn().is_none() && svcAccount.ParentUser == app().iam.active_cred.read().AccessKey && !canManageRootCredentials(&cred) {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrAdminServiceAccountNotFound), r.URL());
             return;
         }
 
-        if let Err(err) = globalIAMSys.DeleteServiceAccount(&ctx, &serviceAccount, true).await {
+        if let Err(err) = app().iam.iam_sys.DeleteServiceAccount(&ctx, &serviceAccount, true).await {
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());
             return;
         }
 
         // Call site replication hook - non-root user accounts are replicated.
-        if svcAccount.ParentUser != "" && svcAccount.ParentUser != globalActiveCred.read().AccessKey {
+        if svcAccount.ParentUser != "" && svcAccount.ParentUser != app().iam.active_cred.read().AccessKey {
             replLogIf(
                 &ctx,
                 globalSiteReplicationSys.IAMChangeHook(

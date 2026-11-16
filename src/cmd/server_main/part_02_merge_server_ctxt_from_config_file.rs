@@ -206,7 +206,7 @@ pub fn initAllSubsystems(ctx: Ctx) {
     *app().cfg.config_sys.write() = Some(Arc::new(NewConfigSys()));
 
     // Create new IAM system.
-    *globalIAMSys.write() = Some(Arc::new(NewIAMSys()));
+    *app().iam.iam_sys.write() = Some(Arc::new(NewIAMSys()));
 
     // Create new policy system.
     *globalPolicySys.write() = Some(Arc::new(NewPolicySys()));

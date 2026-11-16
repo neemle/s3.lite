@@ -104,7 +104,7 @@ impl IAMSys {
 
             // When the user is root credential you are not allowed to
             // add policies for root user.
-            if userOrGroup == globalActiveCred.read().AccessKey {
+            if userOrGroup == app().iam.active_cred.read().AccessKey {
                 return Err(IamError::IAMActionNotAllowed.into());
             }
 
