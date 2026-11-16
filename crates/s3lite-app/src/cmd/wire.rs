@@ -75,6 +75,9 @@ fn wire_bucket_subsystems(app: App) {
 
 /// Bucket targets, the ILM tier configuration, the transition state and the site resync metrics.
 fn wire_replication_and_ilm(app: App) {
+    // The site replication system reads IAM, config, bucket metadata and notification of this state.
+    app.repl.site_replication_sys.set_deps(SrDeps::of(app));
+
     // Create new bucket replication subsystem
     *app.repl.bucket_target_sys.write() = Some(NewBucketTargetSys(GlobalContext.clone()));
 

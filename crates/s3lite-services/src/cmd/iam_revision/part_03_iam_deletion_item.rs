@@ -21,7 +21,7 @@ fn trimIAMKey<'a>(path: &'a str, prefix: &str, suffix: &str) -> &'a str {
     rest.strip_suffix(suffix).unwrap_or(rest)
 }
 
-pub fn iamDeletionItem(path: &str, r: iamRevision) -> (madmin::SRIAMItem, bool) {
+pub fn iamDeletionItem(iam: &IamState, path: &str, r: iamRevision) -> (madmin::SRIAMItem, bool) {
     let mut r = r;
     let mut item = madmin::SRIAMItem::default();
     if (path.starts_with(iamConfigUsersPrefix) || path.starts_with(iamConfigGroupsPrefix)) && !r.RevokedBefore.is_zero() {
@@ -47,7 +47,7 @@ pub fn iamDeletionItem(path: &str, r: iamRevision) -> (madmin::SRIAMItem, bool) 
         item.Name = trimIAMKey(path, iamConfigSTSPrefix, &format!("/{}", iamIdentityFile)).to_string();
     } else if path.starts_with(iamConfigServiceAccountsPrefix) {
         let name = trimIAMKey(path, iamConfigServiceAccountsPrefix, &format!("/{}", iamIdentityFile));
-        if name == siteReplicatorSvcAcc || r.Credentials.ParentUser == app().iam.active_cred.read().AccessKey {
+        if name == siteReplicatorSvcAcc || r.Credentials.ParentUser == iam.active_cred.read().AccessKey {
             return (item, false);
         }
         item.Type = madmin::SRIAMItemSvcAcc.to_string();
@@ -146,7 +146,7 @@ impl SiteReplicationSys {
         if !ok {
             return Ok(());
         }
-        let snapshot = app().iam.iam_sys.read().as_ref().unwrap().store().revisionIndex().snapshot();
+        let snapshot = self.deps().iam.iam_sys.read().as_ref().unwrap().store().revisionIndex().snapshot();
         let mut paths: Vec<String> = Vec::with_capacity(snapshot.len());
         for (path, _) in snapshot.iter() {
             paths.push(path.clone());
@@ -155,7 +155,7 @@ impl SiteReplicationSys {
         let mut byType: HashMap<String, Vec<iamReplicationItem>> = HashMap::new();
         for path in &paths {
             let r = snapshot.get(path).cloned().unwrap_or_default();
-            let (item, ok) = iamDeletionItem(path, r.clone());
+            let (item, ok) = iamDeletionItem(self.deps().iam, path, r.clone());
             if !ok {
                 continue;
             }

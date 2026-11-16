@@ -212,6 +212,38 @@ pub struct SiteReplicationSys {
     pub iamHealMu: tokio::sync::Mutex<()>,
     pub iamRevisionProgress: Mutex<HashMap<String, iamRevisionProgress>>,
     pub iamRevisionMetrics: iamRevisionMetrics,
+    /// The other contexts of the process this system reads (bound by `wire`, else on first use to the process state).
+    pub deps: std::sync::OnceLock<SrDeps>,
+}
+
+/// The contexts a site replication system reads besides its own state (IAM, config, bucket metadata, notification).
+#[derive(Clone, Copy)]
+pub struct SrDeps {
+    pub iam: &'static IamState,
+    pub cfg: &'static ConfigState,
+    pub buckets: &'static BucketsState,
+    pub notify: &'static NotifyState,
+}
+
+impl SrDeps {
+    pub fn of(app: &'static AppState) -> SrDeps {
+        SrDeps { iam: &app.iam, cfg: &app.cfg, buckets: &app.buckets, notify: &app.notify }
+    }
+
+    /// The process-wide contexts (until `wire` binds the system explicitly).
+    pub fn global() -> SrDeps {
+        SrDeps::of(app())
+    }
+}
+
+impl SiteReplicationSys {
+    pub fn set_deps(&self, deps: SrDeps) {
+        let _ = self.deps.set(deps);
+    }
+
+    pub fn deps(&self) -> SrDeps {
+        *self.deps.get_or_init(SrDeps::global)
+    }
 }
 
 pub type srState = srStateV1;
@@ -338,7 +370,7 @@ impl SiteReplicationSys {
 
         saveConfig(&GlobalContext, &objAPI, &getSRStateFilePath(), &buf).await?;
 
-        for err in app().notify.notification_sys.ReloadSiteReplicationConfig(&GlobalContext).await {
+        for err in self.deps().notify.notification_sys.ReloadSiteReplicationConfig(&GlobalContext).await {
             replLogIf(&GlobalContext, err, &[]);
         }
 
@@ -356,7 +388,7 @@ impl SiteReplicationSys {
 
         deleteConfig(&GlobalContext, &objAPI, &getSRStateFilePath()).await?;
 
-        for err in app().notify.notification_sys.ReloadSiteReplicationConfig(&GlobalContext).await {
+        for err in self.deps().notify.notification_sys.ReloadSiteReplicationConfig(&GlobalContext).await {
             replLogIf(&GlobalContext, err, &[]);
         }
 

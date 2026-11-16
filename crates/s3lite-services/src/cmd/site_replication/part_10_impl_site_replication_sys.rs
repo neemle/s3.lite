@@ -261,7 +261,7 @@ impl SiteReplicationSys {
         };
 
         for b in buckets.iter() {
-            let (mut config, _) = match app().buckets.bucket_metadata_sys.GetReplicationConfig(&GlobalContext, &b.Name).await {
+            let (mut config, _) = match self.deps().buckets.bucket_metadata_sys.GetReplicationConfig(&GlobalContext, &b.Name).await {
                 Ok((c, t)) => ((*c).clone(), t),
                 Err(err) => {
                     if let Some(e) = s3lite_errkit::find::<_, BucketReplicationConfigNotFound>(&err) {
@@ -281,9 +281,9 @@ impl SiteReplicationSys {
             if nRules.len() > 0 {
                 config.Rules = nRules;
                 let configData = xml_Marshal(&config)?;
-                app().buckets.bucket_metadata_sys.Update(&GlobalContext, &b.Name, bucketReplicationConfig, configData).await?;
+                self.deps().buckets.bucket_metadata_sys.Update(&GlobalContext, &b.Name, bucketReplicationConfig, configData).await?;
             } else {
-                app().buckets.bucket_metadata_sys.Delete(&GlobalContext, &b.Name, bucketReplicationConfig).await?;
+                self.deps().buckets.bucket_metadata_sys.Delete(&GlobalContext, &b.Name, bucketReplicationConfig).await?;
             }
         }
         for (arn, t) in m.iter() {
@@ -297,7 +297,7 @@ impl SiteReplicationSys {
             }
             let targets = repl.bucket_target_sys.ListBucketTargets(&GlobalContext, &t.SourceBucket)?;
             let tgtBytes = serde_json::to_vec(&targets)?;
-            app().buckets.bucket_metadata_sys.Update(&GlobalContext, &t.SourceBucket, bucketTargetsFile, tgtBytes).await?;
+            self.deps().buckets.bucket_metadata_sys.Update(&GlobalContext, &t.SourceBucket, bucketTargetsFile, tgtBytes).await?;
         }
         Ok(())
     }

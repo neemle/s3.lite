@@ -129,11 +129,11 @@ impl SiteReplicationSys {
             if !changed {
                 return Ok(());
             }
-            app().buckets.bucket_metadata_sys.saveMetadata(&GlobalContext, &objectAPI, &mut meta).await?;
+            self.deps().buckets.bucket_metadata_sys.saveMetadata(&GlobalContext, &objectAPI, &mut meta).await?;
             if let Some(u) = unlock.take() {
                 u();
             }
-            app().notify.notification_sys.LoadBucketMetadata(&GlobalContext, &item.Bucket).await;
+            self.deps().notify.notification_sys.LoadBucketMetadata(&GlobalContext, &item.Bucket).await;
             Ok(())
         }
         .await;
@@ -152,7 +152,7 @@ impl SiteReplicationSys {
                 Err(err) => return Err(wrapSRErr(err).into()),
             };
         }
-        if let (_, Some(err)) = app().buckets.bucket_metadata_sys.updateAndParseMetadata(&GlobalContext, bucket, bucketPolicyConfig, data, false, false, Some(updatedAt)).await {
+        if let (_, Some(err)) = self.deps().buckets.bucket_metadata_sys.updateAndParseMetadata(&GlobalContext, bucket, bucketPolicyConfig, data, false, false, Some(updatedAt)).await {
             return Err(wrapSRErr(err).into());
         }
         Ok(())
@@ -167,7 +167,7 @@ impl SiteReplicationSys {
                 Err(err) => return Err(wrapSRErr(err).into()),
             };
         }
-        if let (_, Some(err)) = app().buckets.bucket_metadata_sys.updateAndParseMetadata(&GlobalContext, bucket, bucketTaggingConfig, data, false, false, Some(updatedAt)).await {
+        if let (_, Some(err)) = self.deps().buckets.bucket_metadata_sys.updateAndParseMetadata(&GlobalContext, bucket, bucketTaggingConfig, data, false, false, Some(updatedAt)).await {
             return Err(wrapSRErr(err).into());
         }
         Ok(())
@@ -205,7 +205,7 @@ impl SiteReplicationSys {
                 Err(err) => return Err(wrapSRErr(err).into()),
             };
         }
-        if let (_, Some(err)) = app().buckets.bucket_metadata_sys.updateAndParseMetadata(&GlobalContext, bucket, objectLockConfig, data, false, false, Some(updatedAt)).await {
+        if let (_, Some(err)) = self.deps().buckets.bucket_metadata_sys.updateAndParseMetadata(&GlobalContext, bucket, objectLockConfig, data, false, false, Some(updatedAt)).await {
             return Err(wrapSRErr(err).into());
         }
         Ok(())
@@ -220,7 +220,7 @@ impl SiteReplicationSys {
                 Err(err) => return Err(wrapSRErr(err).into()),
             };
         }
-        if let (_, Some(err)) = app().buckets.bucket_metadata_sys.updateAndParseMetadata(&GlobalContext, bucket, bucketSSEConfig, data, false, false, Some(updatedAt)).await {
+        if let (_, Some(err)) = self.deps().buckets.bucket_metadata_sys.updateAndParseMetadata(&GlobalContext, bucket, bucketSSEConfig, data, false, false, Some(updatedAt)).await {
             return Err(wrapSRErr(err).into());
         }
         Ok(())
@@ -363,8 +363,8 @@ pub fn newBucketCORSReplicationEvent(bucket: &str, meta: &BucketMetadata) -> (ma
     )
 }
 
-pub async fn updateLocalBucketCORSMetadata(objectAPI: &Arc<dyn ObjectLayer>, bucket: &str, configData: Option<Vec<u8>>) -> Result<Timestamp> {
-    applyBucketCORSMetadata(objectAPI, bucket, configData, Timestamp::default(), true).await
+pub async fn updateLocalBucketCORSMetadata(deps: SrDeps, objectAPI: &Arc<dyn ObjectLayer>, bucket: &str, configData: Option<Vec<u8>>) -> Result<Timestamp> {
+    applyBucketCORSMetadata(deps, objectAPI, CorsUpdate { bucket, configData, sourceUpdatedAt: Timestamp::default(), local: true }).await
 }
 
 /// localCORSUpdatedAt returns the timestamp a locally originated CORS update

@@ -47,7 +47,7 @@ impl SiteReplicationSys {
         if !self.isEnabled() {
             return Err(errSRNotEnabled.clone().into());
         }
-        let peerSMetricsList = app().notify.notification_sys.GetClusterSiteMetrics(&GlobalContext).await;
+        let peerSMetricsList = self.deps().notify.notification_sys.GetClusterSiteMetrics(&GlobalContext).await;
         let mut sm = madmin::SRMetricsSummary::default();
         sm.Metrics = crate::madmin::gomap::GoMap::make();
 

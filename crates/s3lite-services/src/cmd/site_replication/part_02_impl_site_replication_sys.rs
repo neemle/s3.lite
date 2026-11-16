@@ -139,14 +139,14 @@ impl SiteReplicationSys {
         // Generate a secret key for the service account if not created already.
         let mut secretKey: String;
         let svcCred: auth::Credentials;
-        match app().iam.iam_sys.getServiceAccount(&GlobalContext, siteReplicatorSvcAcc).await {
+        match self.deps().iam.iam_sys.getServiceAccount(&GlobalContext, siteReplicatorSvcAcc).await {
             Err(err) if err_eq(&err, &IamError::NoSuchServiceAccount) => {
                 let (_, sk) = match auth::GenerateCredentials() {
                     Ok(v) => v,
                     Err(err) => return Err(errSRServiceAccount(anyhow!("unable to create local service account: {}", err)).into()),
                 };
                 secretKey = sk;
-                svcCred = match app().iam.iam_sys
+                svcCred = match self.deps().iam.iam_sys
                     .NewServiceAccount(
                         &GlobalContext,
                         &sites[selfIdx].AccessKey,
@@ -300,10 +300,10 @@ impl SiteReplicationSys {
             return Err(errSRSelfNotFound.clone().into());
         }
 
-        let mut r = app().iam.iam_sys.GetServiceAccount(&GlobalContext, &arg.SvcAcctAccessKey).await;
+        let mut r = self.deps().iam.iam_sys.GetServiceAccount(&GlobalContext, &arg.SvcAcctAccessKey).await;
         if let Err(e) = &r {
             if err_eq(e, &IamError::NoSuchServiceAccount) {
-                r = app().iam.iam_sys
+                r = self.deps().iam.iam_sys
                     .NewServiceAccount(
                         &GlobalContext,
                         &arg.SvcAcctParent,
@@ -358,16 +358,16 @@ impl SiteReplicationSys {
     pub async fn GetIDPSettings(&self) -> madmin::IDPSettings {
         let mut s = madmin::IDPSettings::default();
         s.LDAP = madmin::LDAPSettings {
-            IsLDAPEnabled: app().iam.iam_sys.LDAPConfig.read().Enabled(),
-            LDAPUserDNSearchBase: app().iam.iam_sys.LDAPConfig.read().LDAP.UserDNSearchBaseDistName.clone(),
-            LDAPUserDNSearchFilter: app().iam.iam_sys.LDAPConfig.read().LDAP.UserDNSearchFilter.clone(),
-            LDAPGroupSearchBase: app().iam.iam_sys.LDAPConfig.read().LDAP.GroupSearchBaseDistName.clone(),
-            LDAPGroupSearchFilter: app().iam.iam_sys.LDAPConfig.read().LDAP.GroupSearchFilter.clone(),
+            IsLDAPEnabled: self.deps().iam.iam_sys.LDAPConfig.read().Enabled(),
+            LDAPUserDNSearchBase: self.deps().iam.iam_sys.LDAPConfig.read().LDAP.UserDNSearchBaseDistName.clone(),
+            LDAPUserDNSearchFilter: self.deps().iam.iam_sys.LDAPConfig.read().LDAP.UserDNSearchFilter.clone(),
+            LDAPGroupSearchBase: self.deps().iam.iam_sys.LDAPConfig.read().LDAP.GroupSearchBaseDistName.clone(),
+            LDAPGroupSearchFilter: self.deps().iam.iam_sys.LDAPConfig.read().LDAP.GroupSearchFilter.clone(),
             ..Default::default()
         };
-        s.OpenID = app().iam.iam_sys.OpenIDConfig.read().GetSettings();
+        s.OpenID = self.deps().iam.iam_sys.OpenIDConfig.read().GetSettings();
         if s.OpenID.Enabled {
-            s.OpenID.Region = app().cfg.site.read().Region();
+            s.OpenID.Region = self.deps().cfg.site.read().Region();
         }
         s
     }

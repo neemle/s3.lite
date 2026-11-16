@@ -201,7 +201,7 @@ impl SiteReplicationSys {
         if opts.ForceCreate {
             optsMap.insert("forceCreate".to_string(), "true".to_string());
         }
-        let mut createdAt = app().buckets.bucket_metadata_sys.CreatedAt(bucket).await.unwrap_or_default();
+        let mut createdAt = self.deps().buckets.bucket_metadata_sys.CreatedAt(bucket).await.unwrap_or_default();
         if timeIsZero(&createdAt) {
             createdAt = opts.CreatedAt;
         }

@@ -93,7 +93,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        let updatedAt = match updateLocalBucketCORSMetadata(&objAPI, &bucket, Some(corsBytes.clone())).await {
+        let updatedAt = match updateLocalBucketCORSMetadata(SrDeps::of(self.app), &objAPI, &bucket, Some(corsBytes.clone())).await {
             Ok(t) => t,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
@@ -186,7 +186,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        let updatedAt = match updateLocalBucketCORSMetadata(&objAPI, &bucket, None).await {
+        let updatedAt = match updateLocalBucketCORSMetadata(SrDeps::of(self.app), &objAPI, &bucket, None).await {
             Ok(t) => t,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);

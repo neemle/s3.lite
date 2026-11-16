@@ -26,13 +26,16 @@ use futures::future::BoxFuture;
 use futures::FutureExt;
 use super::*;
 
-pub async fn applyBucketCORSMetadata(
-    objectAPI: &Arc<dyn ObjectLayer>,
-    bucket: &str,
-    configData: Option<Vec<u8>>,
-    sourceUpdatedAt: Timestamp,
-    local: bool,
-) -> Result<Timestamp> {
+/// One CORS metadata update of a bucket (one value instead of four arguments).
+pub struct CorsUpdate<'a> {
+    pub bucket: &'a str,
+    pub configData: Option<Vec<u8>>,
+    pub sourceUpdatedAt: Timestamp,
+    pub local: bool,
+}
+
+pub async fn applyBucketCORSMetadata(deps: SrDeps, objectAPI: &Arc<dyn ObjectLayer>, upd: CorsUpdate<'_>) -> Result<Timestamp> {
+    let CorsUpdate { bucket, configData, sourceUpdatedAt, local } = upd;
     if bucket == "" || (configData.is_some() && configData.as_ref().unwrap().len() == 0) {
         return Err(sentinel!(RequestError::InvalidArgument));
     }
@@ -74,11 +77,11 @@ pub async fn applyBucketCORSMetadata(
 
         meta.CorsConfigXML = configData.clone().unwrap_or_default();
         meta.CorsConfigUpdatedAt = updatedAt;
-        app().buckets.bucket_metadata_sys.saveMetadata(&GlobalContext, objectAPI, &mut meta).await?;
+        deps.buckets.bucket_metadata_sys.saveMetadata(&GlobalContext, objectAPI, &mut meta).await?;
         if let Some(u) = unlock.take() {
             u();
         }
-        app().notify.notification_sys.LoadBucketMetadata(&GlobalContext, bucket).await;
+        deps.notify.notification_sys.LoadBucketMetadata(&GlobalContext, bucket).await;
         Ok(updatedAt)
     }
     .await;
@@ -104,7 +107,7 @@ impl SiteReplicationSys {
             Ok(d) => d,
             Err(err) => return Err(wrapSRErr(err).into()),
         };
-        if let Err(err) = applyBucketCORSMetadata(&objectAPI, bucket, configData, updatedAt, false).await {
+        if let Err(err) = applyBucketCORSMetadata(self.deps(), &objectAPI, CorsUpdate { bucket, configData, sourceUpdatedAt: updatedAt, local: false }).await {
             return Err(wrapSRErr(err).into());
         }
         Ok(())
@@ -119,7 +122,7 @@ impl SiteReplicationSys {
                 Err(err) => return Err(wrapSRErr(err).into()),
             };
         }
-        if let (_, Some(err)) = app().buckets.bucket_metadata_sys.updateAndParseMetadata(&GlobalContext, bucket, bucketQuotaConfigFile, data, false, false, Some(updatedAt)).await {
+        if let (_, Some(err)) = self.deps().buckets.bucket_metadata_sys.updateAndParseMetadata(&GlobalContext, bucket, bucketQuotaConfigFile, data, false, false, Some(updatedAt)).await {
             return Err(wrapSRErr(err).into());
         }
         Ok(())
@@ -129,7 +132,7 @@ impl SiteReplicationSys {
     pub async fn PeerBucketLCConfigHandler(&self, bucket: &str, expLCConfig: Option<String>, updatedAt: Timestamp) -> Result<()> {
         // skip overwrite if local update is newer than peer update.
         if !timeIsZero(&updatedAt) {
-            if let Ok((cfg, _)) = app().buckets.bucket_metadata_sys.GetLifecycleConfig(bucket).await {
+            if let Ok((cfg, _)) = self.deps().buckets.bucket_metadata_sys.GetLifecycleConfig(bucket).await {
                 if cfg.ExpiryUpdatedAt.is_some() && cfg.ExpiryUpdatedAt.unwrap() > updatedAt {
                     return Ok(());
                 }
@@ -137,14 +140,14 @@ impl SiteReplicationSys {
         }
 
         if let Some(expLCConfig) = &expLCConfig {
-            if let Err(err) = app().buckets.bucket_metadata_sys.UpdateExpiryLCConfig(&GlobalContext, bucket, Some(expLCConfig.as_str()), updatedAt).await {
+            if let Err(err) = self.deps().buckets.bucket_metadata_sys.UpdateExpiryLCConfig(&GlobalContext, bucket, Some(expLCConfig.as_str()), updatedAt).await {
                 return Err(wrapSRErr(err).into());
             }
             return Ok(());
         }
 
         // Delete ILM config
-        if let Err(err) = app().buckets.bucket_metadata_sys.Delete(&GlobalContext, bucket, bucketLifecycleConfig).await {
+        if let Err(err) = self.deps().buckets.bucket_metadata_sys.Delete(&GlobalContext, bucket, bucketLifecycleConfig).await {
             return Err(wrapSRErr(err).into());
         }
         Ok(())

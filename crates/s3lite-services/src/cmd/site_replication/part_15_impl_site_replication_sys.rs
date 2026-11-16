@@ -275,7 +275,7 @@ impl SiteReplicationSys {
                             continue;
                         }
                     };
-                    if let Err(err) = app().buckets.bucket_metadata_sys.Update(&GlobalContext, &bucket, bucketTargetsFile, tgtBytes).await {
+                    if let Err(err) = self.deps().buckets.bucket_metadata_sys.Update(&GlobalContext, &bucket, bucketTargetsFile, tgtBytes).await {
                         replLogIf(&GlobalContext, err, &[]);
                         continue;
                     }

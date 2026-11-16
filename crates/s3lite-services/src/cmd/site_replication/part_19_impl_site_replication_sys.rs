@@ -264,7 +264,7 @@ impl SiteReplicationSys {
 
             // Disabled identities are valid replication sources. CheckKey returns
             // their stored record even though authentication is denied.
-            let u = match app().iam.iam_sys.CheckKey(&GlobalContext, user).await {
+            let u = match self.deps().iam.iam_sys.CheckKey(&GlobalContext, user).await {
                 Ok((u, _)) => u,
                 Err(_) => continue,
             };
@@ -296,7 +296,7 @@ impl SiteReplicationSys {
             }
             if creds.IsTemp() && !creds.IsExpired() {
                 let mut parentPolicy = String::new();
-                match app().iam.iam_sys.GetUserInfo(&GlobalContext, &creds.ParentUser).await {
+                match self.deps().iam.iam_sys.GetUserInfo(&GlobalContext, &creds.ParentUser).await {
                     Err(err) => {
                         // Parent may be "virtual" (for ldap, oidc, client tls auth,
                         // custom auth plugin), so in such cases we apply no parent

@@ -81,7 +81,7 @@ impl SiteReplicationSys {
                     continue;
                 }
 
-                let meta = match app().buckets.bucket_metadata_sys.GetConfigFromDisk(&GlobalContext, &bucket).await {
+                let meta = match self.deps().buckets.bucket_metadata_sys.GetConfigFromDisk(&GlobalContext, &bucket).await {
                     Ok(m) => m,
                     Err(err) => {
                         if !s3lite_errkit::has(&err, &ConfigError::NotFound) {
@@ -182,12 +182,12 @@ impl SiteReplicationSys {
         if opts.Policies || opts.Entity == madmin::SRPolicyEntity {
             let mut allPolicies: HashMap<String, PolicyDoc> = HashMap::new();
             if opts.Entity == madmin::SRPolicyEntity {
-                if let Ok(p) = app().iam.iam_sys.store().GetPolicyDoc(&opts.EntityValue) {
+                if let Ok(p) = self.deps().iam.iam_sys.store().GetPolicyDoc(&opts.EntityValue) {
                     allPolicies = HashMap::from([(opts.EntityValue.clone(), p)]);
                 }
             } else {
                 // Replicate IAM policies on local to all peers.
-                allPolicies = match app().iam.iam_sys.store().listPolicyDocs(&GlobalContext, "").await {
+                allPolicies = match self.deps().iam.iam_sys.store().listPolicyDocs(&GlobalContext, "").await {
                     Ok(p) => p,
                     Err(err) => return Err(errSRBackendIssue(err).into()),
                 };
@@ -216,7 +216,7 @@ impl SiteReplicationSys {
                     continue;
                 }
 
-                let meta = match app().buckets.bucket_metadata_sys.GetConfigFromDisk(&GlobalContext, &bucket).await {
+                let meta = match self.deps().buckets.bucket_metadata_sys.GetConfigFromDisk(&GlobalContext, &bucket).await {
                     Ok(m) => m,
                     Err(err) => {
                         if !s3lite_errkit::has(&err, &ConfigError::NotFound) {
@@ -263,18 +263,18 @@ impl SiteReplicationSys {
             let stsPolicyMap = xsync::NewMapOf::<String, MappedPolicy>();
             let svcPolicyMap = xsync::NewMapOf::<String, MappedPolicy>();
             if opts.Entity == madmin::SRUserEntity {
-                let (mp, ok) = app().iam.iam_sys.store().GetMappedPolicy(&opts.EntityValue, false);
+                let (mp, ok) = self.deps().iam.iam_sys.store().GetMappedPolicy(&opts.EntityValue, false);
                 if ok {
                     userPolicyMap.Store(opts.EntityValue.clone(), mp);
                 }
             } else {
-                if let Err(stsErr) = app().iam.iam_sys.store().loadMappedPolicies(&GlobalContext, stsUser, false, &stsPolicyMap).await {
+                if let Err(stsErr) = self.deps().iam.iam_sys.store().loadMappedPolicies(&GlobalContext, stsUser, false, &stsPolicyMap).await {
                     return Err(errSRBackendIssue(stsErr).into());
                 }
-                if let Err(usrErr) = app().iam.iam_sys.store().loadMappedPolicies(&GlobalContext, regUser, false, &userPolicyMap).await {
+                if let Err(usrErr) = self.deps().iam.iam_sys.store().loadMappedPolicies(&GlobalContext, regUser, false, &userPolicyMap).await {
                     return Err(errSRBackendIssue(usrErr).into());
                 }
-                if let Err(svcErr) = app().iam.iam_sys.store().loadMappedPolicies(&GlobalContext, svcUser, false, &svcPolicyMap).await {
+                if let Err(svcErr) = self.deps().iam.iam_sys.store().loadMappedPolicies(&GlobalContext, svcUser, false, &svcPolicyMap).await {
                     return Err(errSRBackendIssue(svcErr).into());
                 }
             }
@@ -300,20 +300,20 @@ impl SiteReplicationSys {
 
             info.UserInfoMap = GoMap::make();
             if opts.Entity == madmin::SRUserEntity {
-                if let Ok(ui) = app().iam.iam_sys.GetUserInfo(&GlobalContext, &opts.EntityValue).await {
+                if let Ok(ui) = self.deps().iam.iam_sys.GetUserInfo(&GlobalContext, &opts.EntityValue).await {
                     info.UserInfoMap.insert(opts.EntityValue.clone(), ui);
                 }
             } else {
                 let mut userAccounts: HashMap<String, UserIdentity> = HashMap::new();
-                if let Err(uerr) = app().iam.iam_sys.store().loadUsers(&GlobalContext, regUser, &mut userAccounts).await {
+                if let Err(uerr) = self.deps().iam.iam_sys.store().loadUsers(&GlobalContext, regUser, &mut userAccounts).await {
                     return Err(errSRBackendIssue(uerr).into());
                 }
 
-                if let Err(serr) = app().iam.iam_sys.store().loadUsers(&GlobalContext, svcUser, &mut userAccounts).await {
+                if let Err(serr) = self.deps().iam.iam_sys.store().loadUsers(&GlobalContext, svcUser, &mut userAccounts).await {
                     return Err(errSRBackendIssue(serr).into());
                 }
 
-                if let Err(terr) = app().iam.iam_sys.store().loadUsers(&GlobalContext, stsUser, &mut userAccounts).await {
+                if let Err(terr) = self.deps().iam.iam_sys.store().loadUsers(&GlobalContext, stsUser, &mut userAccounts).await {
                     return Err(errSRBackendIssue(terr).into());
                 }
 
@@ -324,7 +324,7 @@ impl SiteReplicationSys {
                         continue;
                     }
 
-                    if v.Credentials.ParentUser != "" && v.Credentials.ParentUser == app().iam.active_cred.read().AccessKey {
+                    if v.Credentials.ParentUser != "" && v.Credentials.ParentUser == self.deps().iam.active_cred.read().AccessKey {
                         // skip all root user service accounts.
                         continue;
                     }
@@ -345,15 +345,15 @@ impl SiteReplicationSys {
             // Replicate policy mappings on local to all peers.
             let groupPolicyMap = xsync::NewMapOf::<String, MappedPolicy>();
             if opts.Entity == madmin::SRGroupEntity {
-                let (mp, ok) = app().iam.iam_sys.store().GetMappedPolicy(&opts.EntityValue, true);
+                let (mp, ok) = self.deps().iam.iam_sys.store().GetMappedPolicy(&opts.EntityValue, true);
                 if ok {
                     groupPolicyMap.Store(opts.EntityValue.clone(), mp);
                 }
             } else {
-                if let Err(stsErr) = app().iam.iam_sys.store().loadMappedPolicies(&GlobalContext, stsUser, true, &groupPolicyMap).await {
+                if let Err(stsErr) = self.deps().iam.iam_sys.store().loadMappedPolicies(&GlobalContext, stsUser, true, &groupPolicyMap).await {
                     return Err(errSRBackendIssue(stsErr).into());
                 }
-                if let Err(userErr) = app().iam.iam_sys.store().loadMappedPolicies(&GlobalContext, regUser, true, &groupPolicyMap).await {
+                if let Err(userErr) = self.deps().iam.iam_sys.store().loadMappedPolicies(&GlobalContext, regUser, true, &groupPolicyMap).await {
                     return Err(errSRBackendIssue(userErr).into());
                 }
             }
@@ -374,18 +374,18 @@ impl SiteReplicationSys {
             });
             info.GroupDescMap = GoMap::make();
             if opts.Entity == madmin::SRGroupEntity {
-                if let Ok(gd) = app().iam.iam_sys.GetGroupDescription(&opts.EntityValue).await {
+                if let Ok(gd) = self.deps().iam.iam_sys.GetGroupDescription(&opts.EntityValue).await {
                     info.GroupDescMap.insert(opts.EntityValue.clone(), gd);
                 }
             } else {
                 //  get users/group info on local.
-                let groups = match app().iam.iam_sys.store().listGroups(&GlobalContext).await {
+                let groups = match self.deps().iam.iam_sys.store().listGroups(&GlobalContext).await {
                     Ok(g) => g,
                     Err(errG) => return Err(errSRBackendIssue(errG).into()),
                 };
                 let mut groupDescMap: HashMap<String, madmin::GroupDesc> = HashMap::with_capacity(groups.len());
                 for g in groups.iter() {
-                    match app().iam.iam_sys.GetGroupDescription(g).await {
+                    match self.deps().iam.iam_sys.GetGroupDescription(g).await {
                         Ok(gd) => {
                             groupDescMap.insert(g.clone(), gd);
                         }
