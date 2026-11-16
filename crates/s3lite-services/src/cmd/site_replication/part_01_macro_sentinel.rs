@@ -226,11 +226,13 @@ pub struct SrDeps {
     pub notify: &'static NotifyState,
     pub repl: &'static ReplState,
     pub infra: &'static InfraState,
+    /// The whole state, for the helpers that read more contexts (net performance tests).
+    pub app: &'static AppState,
 }
 
 impl SrDeps {
     pub fn of(app: &'static AppState) -> SrDeps {
-        SrDeps { iam: &app.iam, cfg: &app.cfg, buckets: &app.buckets, notify: &app.notify, repl: &app.repl, infra: &app.infra }
+        SrDeps { iam: &app.iam, cfg: &app.cfg, buckets: &app.buckets, notify: &app.notify, repl: &app.repl, infra: &app.infra, app }
     }
 
     /// The process-wide contexts (until `wire` binds the system explicitly).

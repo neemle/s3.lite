@@ -1,9 +1,10 @@
 //! The host of the local drives (`s3lite_xl_storage::host::XlStorageHost`): reads the drive config, the node name, the
-//! mode switches, the trace bus and the OS counters from the process state on every call (the state is set late in the
-//! boot sequence and the drive config is reloadable), and calls the data scanner, the directory walker, the
-//! `format.json` migration and the start-up cleanup of the engine back. One stateless value serves every drive; the
-//! drives keep the host they are opened with and nothing is installed process-wide. Composition code passes
-//! [`rootXlStorageHost`]; tests build their own host.
+//! mode switches, the trace bus and the OS counters from the state it was built over on every call (the state is set
+//! late in the boot sequence and the drive config is reloadable), and calls the data scanner, the directory walker,
+//! the `format.json` migration and the start-up cleanup of the engine back. The value is two words (a reference to
+//! the state) and `Copy`; the drives keep the host they are opened with and nothing is installed process-wide. The
+//! composition code builds it with [`RootXlStorageHost::of`] (`ObjectLayerDeps::from_state`, the storage REST
+//! registration, `ScannerService::of`); tests build their own host.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
@@ -106,7 +107,4 @@ impl XlStorageHost for RootXlStorageHost {
     }
 }
 
-/// The host of the local drives of the running server.
-pub fn rootXlStorageHost() -> Arc<dyn XlStorageHost> {
-    Arc::new(RootXlStorageHost::process())
-}
+

@@ -1,8 +1,9 @@
 //! The host of the listing cache (`s3lite_metacache::MetacacheHost`): the debug switch, the object layer, the bucket
-//! configuration systems and the lifecycle / replication trigger of the process, read from the process state on every
-//! call, because statics and services do not move into a library crate. One stateless value serves every manager and
-//! every listing; nothing is installed process-wide. The node's manager is built over [`rootMetacacheHost`]
-//! (`infra.metacache`); tests build their own manager over their own host.
+//! configuration systems and the lifecycle / replication trigger of the process, read from the state the host was
+//! built over on every call, because statics and services do not move into a library crate. One value serves every
+//! manager and every listing; nothing is installed process-wide. The node's manager is built over
+//! [`rootMetacacheHost`] (`infra.metacache`, the initial value of the process state itself); tests build their own
+//! manager over their own host.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
