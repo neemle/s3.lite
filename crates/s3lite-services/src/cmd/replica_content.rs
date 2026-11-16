@@ -28,15 +28,6 @@ async fn hashReplicaContent(r: &mut (dyn tokio::io::AsyncRead + Send + Unpin)) -
     Ok((n, h.finalize().to_vec()))
 }
 
-// Shared handle on a WaitPipe reader: Go hands the same *PipeReader to the object reader and to the cleanup func.
-struct sharedPipeReader(Arc<xioutil::PipeReader>);
-
-impl std::io::Read for sharedPipeReader {
-    fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
-        self.0.PipeReader.Read(p)
-    }
-}
-
 // verifyLockedReplica compares the actual data, never a sender's ETag or
 // checksum assertion. A peer may retransmit a protected version to update its
 // metadata, but may not replace its content. Call under the object write lock.
@@ -265,23 +256,22 @@ impl erasureObjects {
                         readMeta[i] = metadata[shard - 1].clone();
                         readMeta[i].Erasure.Index = shard as _;
                     }
-                    let (pr, mut pw) = xioutil::WaitPipe();
-                    {
+                    // the decode runs on a task and ends the pipe with its result (the error reaches the reader)
+                    let (pr, pipe) = {
                         let er = er.clone();
                         let stageBucket = stageBucket.clone();
                         let stageObject = stageObject.clone();
                         let fi = fi.clone();
-                        tokio::spawn(async move {
-                            // pw.CloseWithError(er.getObjectWithFileInfo(ctx, stageBucket, stageObject, off, length, pw, fi, readMeta, readDisks))
-                            let res = er.getObjectWithFileInfo(&stageBucket, &stageObject, off, length, &mut s3lite_rt::io::BlockingWrite(&mut pw), &fi, readMeta, readDisks).await;
-                            let _ = pw.CloseWithError(res.err()); // Go ignores the returned error
-                        });
-                    }
-                    let pr = Arc::new(pr);
-                    let prc = pr.clone();
-                    let reader = f(Box::new(s3lite_rt::io::BlockingRead(sharedPipeReader(pr.clone()))), &http::HeaderMap::default(), vec![Box::new(move || { let _ = prc.CloseWithError(None); })]).await;
-                    if let Err(err) = &reader {
-                        let _ = pr.CloseWithError(Some(OwnedErr(&err)));
+                        s3lite_rt::io::spawn_pipe(4, move |pw| {
+                            Box::pin(async move {
+                                er.getObjectWithFileInfo(&stageBucket, &stageObject, off, length, pw, &fi, readMeta, readDisks).await.map_err(s3lite_errkit::Shared::into_io)
+                            })
+                        })
+                    };
+                    let closer = pipe.clone();
+                    let reader = f(Box::new(pr), &http::HeaderMap::default(), vec![Box::new(move || closer.close_and_wait())]).await;
+                    if reader.is_err() {
+                        pipe.close_and_wait();
                     }
                     reader
                 })

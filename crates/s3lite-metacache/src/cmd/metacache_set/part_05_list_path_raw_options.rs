@@ -110,11 +110,10 @@ pub(super) async fn listPathRaw_inner(ctx: &Ctx, mut opts: listPathRawOptions) -
     }
     let mut readers: Vec<metacacheReader> = Vec::with_capacity(disks.len());
     for i in 0..disks.len() {
-        let (r, w) = ioPipe();
-        // Make sure we close the pipe so blocked writes doesn't stay around.
-        // (PipeReader closes on drop)
+        // Dropping the reader closes the pipe, so blocked writes do not stay around.
+        let (r, mut w) = s3lite_rt::io::pipe(16);
 
-        readers.push(newMetacacheReader(Box::new(r)));
+        readers.push(newMetacacheReader(Box::new(s3lite_rt::io::BlockOnRead(r))));
         let d = disks[i].clone();
 
         // Send request to each disk.
@@ -137,8 +136,7 @@ pub(super) async fn listPathRaw_inner(ctx: &Ctx, mut opts: listPathRawOptions) -
                     werr = Some(anyhow::Error::new(StorageError::DiskNotFound));
                 }
                 Some(d) => {
-                    let mut wc = w.clone();
-                    werr = d.WalkDir(&ctx, wopts.clone(), &mut wc).await.err();
+                    werr = d.WalkDir(&ctx, wopts.clone(), &mut w).await.err();
                 }
             }
 
@@ -152,13 +150,12 @@ pub(super) async fn listPathRaw_inner(ctx: &Ctx, mut opts: listPathRawOptions) -
                 // This fallback is only set when
                 // askDisks is less than total
                 // number of disks per set.
-                let mut wc = w.clone();
-                werr = fd.WalkDir(&ctx, wopts.clone(), &mut wc).await.err();
+                werr = fd.WalkDir(&ctx, wopts.clone(), &mut w).await.err();
                 if werr.is_none() {
                     break;
                 }
             }
-            w.CloseWithError(werr);
+            w.finish(werr.map(s3lite_errkit::Shared::into_io)).await;
         });
     }
 

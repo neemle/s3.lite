@@ -178,20 +178,18 @@ impl erasureObjects {
                     }
                 }
 
-                let (pr, pw) = ioPipe();
-                // The reader runs on a blocking thread, the writer on this task.
+                let (pr, mut pw) = s3lite_rt::io::pipe(16);
+                // The reader runs on a blocking thread, the writer on this task; the reader going away (done with
+                // the listing, or failed) closes the pipe and stops the writer.
                 let o2 = o.clone();
-                let pr2 = pr.clone();
                 let handle = tokio::task::spawn_blocking(move || {
-                    let mut tmp = newMetacacheReader(Box::new(pr2.clone()));
+                    let mut tmp = newMetacacheReader(Box::new(s3lite_rt::io::BlockOnRead(pr)));
                     let (e, err) = tmp.filter(o2);
-                    pr2.CloseWithError(err.as_ref());
                     let _ = tmp.Close(); // Go ignores the returned error
                     (e, err)
                 });
-                let mut pwb = pw.clone();
-                let werr = er.getObjectWithFileInfo(sysMetaBucket, &o.objectPath(partN), 0, fi.Size, &mut pwb, &fi, metaArr.clone(), onlineDisks.clone()).await;
-                pw.CloseWithError(werr.err());
+                let werr = er.getObjectWithFileInfo(sysMetaBucket, &o.objectPath(partN), 0, fi.Size, &mut pw, &fi, metaArr.clone(), onlineDisks.clone()).await;
+                pw.finish(werr.err().map(s3lite_errkit::Shared::into_io)).await;
 
                 let (e, err) = handle.await.unwrap();
                 entries.o.extend(e.o.0.into_iter());

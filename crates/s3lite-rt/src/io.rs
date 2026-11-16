@@ -5,7 +5,7 @@ use std::task::{Context, Poll};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf};
 
 mod pipe;
-pub use pipe::{pipe, PipeFinisher, PipeHandle, PipeReader, PipeWriter};
+pub use pipe::{pipe, spawn_pipe, PipeFinisher, PipeHandle, PipeReader, PipeWriter};
 
 /// A blocking `std::io::Read` as an `AsyncRead`: the read runs inline in `poll_read` (never `Pending`). It is meant for
 /// sources that are in memory, file backed or an already blocking pipe, which block the same way when read directly.
@@ -80,4 +80,14 @@ where
         copied += got as u64;
     }
     (copied, Ok(true))
+}
+
+/// An `AsyncRead` as a blocking `std::io::Read` (each read drives the future with `crate::block_on`): for sync consumers
+/// that run on a blocking-pool or plain thread, such as the metacache stream reader.
+pub struct BlockOnRead<R>(pub R);
+
+impl<R: AsyncRead + Unpin> io::Read for BlockOnRead<R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        crate::block_on(self.0.read(buf))
+    }
 }

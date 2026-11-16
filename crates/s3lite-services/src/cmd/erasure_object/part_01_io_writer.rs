@@ -61,15 +61,6 @@ impl std::io::Read for HashReaderSrc {
     }
 }
 
-// Reader end of the wait pipe shared between the response reader and its cleanup function (Go aliases *PipeReader).
-pub struct SharedPipeReader(pub Arc<xioutil::PipeReader>);
-
-impl std::io::Read for SharedPipeReader {
-    fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
-        self.0.PipeReader.Read(p)
-    }
-}
-
 
 // objectOpIgnoredErrs (the list of errors object operations ignore) lives in s3lite-erasure (cmd::erasure_metadata_utils).
 
@@ -359,32 +350,27 @@ impl erasureObjects {
                 unlockFlag.store(fi.InlineData() || fi.Data.as_ref().map(|d| d.len()).unwrap_or(0) > 0, std::sync::atomic::Ordering::SeqCst);
             }
 
-            let (pr, pw) = xioutil::WaitPipe();
-            let pr = Arc::new(pr);
-            {
+            let (pr, pipe) = {
                 let er = self.clone();
                 let (bucket, object) = (bucket.to_string(), object.to_string());
                 let (fi, metaArr, onlineDisks) = (fi.clone(), metaArr.clone(), onlineDisks.clone());
-                let mut pw = pw;
-                tokio::spawn(async move {
-                    let e = er.getObjectWithFileInfo(&bucket, &object, off, length, &mut s3lite_rt::io::BlockingWrite(&mut pw), &fi, metaArr, onlineDisks).await;
-                    let _ = pw.CloseWithError(e.err()); // Go ignores the returned error
-                });
-            }
+                s3lite_rt::io::spawn_pipe(4, move |pw| {
+                    Box::pin(async move {
+                        er.getObjectWithFileInfo(&bucket, &object, off, length, pw, &fi, metaArr, onlineDisks).await.map_err(s3lite_errkit::Shared::into_io)
+                    })
+                })
+            };
 
-            // Cleanup function to cause the go routine above to exit, in
-            // case of incomplete read.
-            let pr2 = pr.clone();
-            let pipeCloser: Box<dyn FnOnce() + Send> = Box::new(move || {
-                let _ = pr2.CloseWithError(None);
-            });
+            // Cleanup function to cause the task above to exit, in
+            // case of incomplete read; it returns once the task is gone.
+            let pipeCloser: Box<dyn FnOnce() + Send> = Box::new(move || pipe.close_and_wait());
 
             if !unlockFlag.load(std::sync::atomic::Ordering::SeqCst) {
                 let nsUnlocker = nsUnlockerCell.lock().unwrap().take().unwrap();
-                return fn_(Box::new(s3lite_rt::io::BlockingRead(SharedPipeReader(pr))), h, vec![pipeCloser, nsUnlocker]).await;
+                return fn_(Box::new(pr), h, vec![pipeCloser, nsUnlocker]).await;
             }
 
-            fn_(Box::new(s3lite_rt::io::BlockingRead(SharedPipeReader(pr))), h, vec![pipeCloser]).await
+            fn_(Box::new(pr), h, vec![pipeCloser]).await
         }.await;
         if unlockFlag.load(std::sync::atomic::Ordering::SeqCst) {
             if let Some(f) = nsUnlockerCell.lock().unwrap().take() {

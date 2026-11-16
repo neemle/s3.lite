@@ -1,5 +1,5 @@
 //! Behaviour of the `tokio::io` adapters and the pipe of `s3lite_rt::io`.
-use s3lite_rt::io::{copy_n, pipe, BlockingWrite};
+use s3lite_rt::io::{copy_n, pipe, spawn_pipe, BlockOnRead, BlockingWrite};
 use std::io;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -175,4 +175,82 @@ async fn closing_through_the_handle_wakes_a_reader_that_waits() {
     let res = tokio::time::timeout(std::time::Duration::from_secs(5), t).await.expect("the reader was woken").unwrap();
     assert_eq!(res.unwrap_err().kind(), io::ErrorKind::BrokenPipe);
     drop(w);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_blocking_reader_drains_a_pipe_that_a_task_fills() {
+    let (r, mut w) = pipe(2);
+    let reader = tokio::task::spawn_blocking(move || {
+        let mut out = Vec::new();
+        io::Read::read_to_end(&mut BlockOnRead(r), &mut out).map(|_| out)
+    });
+    // far more than the channel holds: the writer waits for the blocking reader
+    let payload: Vec<u8> = (0..700_000u32).map(|i| (i % 251) as u8).collect();
+    for chunk in payload.chunks(60_000) {
+        w.write_all(chunk).await.unwrap();
+    }
+    w.finish(None).await;
+    assert_eq!(reader.await.unwrap().unwrap(), payload);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_blocking_reader_sees_the_writer_error_after_the_data() {
+    let (r, mut w) = pipe(4);
+    w.write_all(b"abc").await.unwrap();
+    w.finish(Some(io::Error::other("walk failed"))).await;
+    let res = tokio::task::spawn_blocking(move || {
+        let mut r = BlockOnRead(r);
+        let mut buf = [0u8; 8];
+        let n = io::Read::read(&mut r, &mut buf).unwrap();
+        (buf[..n].to_vec(), io::Read::read(&mut r, &mut buf))
+    })
+    .await
+    .unwrap();
+    assert_eq!(res.0, b"abc");
+    assert!(res.1.unwrap_err().to_string().contains("walk failed"));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn spawn_pipe_ends_the_stream_with_the_result_of_the_producer() {
+    let (mut ok, _h) = spawn_pipe(2, |w| {
+        Box::pin(async move {
+            w.write_all(b"all of it").await?;
+            Ok(())
+        })
+    });
+    let mut got = Vec::new();
+    ok.read_to_end(&mut got).await.unwrap();
+    assert_eq!(got, b"all of it");
+
+    let (mut bad, _h) = spawn_pipe(2, |w| {
+        Box::pin(async move {
+            w.write_all(b"half").await?;
+            Err(io::Error::other("decode failed"))
+        })
+    });
+    let mut got = Vec::new();
+    let err = bad.read_to_end(&mut got).await.unwrap_err();
+    assert_eq!(err.to_string(), "decode failed");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn close_and_wait_returns_only_after_the_producer_stopped() {
+    let stopped = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let flag = stopped.clone();
+    let (mut r, h) = spawn_pipe(1, move |w| {
+        Box::pin(async move {
+            let res = loop {
+                if let Err(e) = w.write_all(&[9u8; 1024]).await {
+                    break Err(e);
+                }
+            };
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await; // cleanup after the failed write
+            flag.store(true, std::sync::atomic::Ordering::SeqCst);
+            res
+        })
+    });
+    let mut first = [0u8; 16];
+    r.read_exact(&mut first).await.unwrap();
+    tokio::task::spawn_blocking(move || h.close_and_wait()).await.unwrap();
+    assert!(stopped.load(std::sync::atomic::Ordering::SeqCst), "the producer finished before close_and_wait returned");
 }

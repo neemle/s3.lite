@@ -180,3 +180,18 @@ pub fn pipe(chunks: usize) -> (PipeReader, PipeWriter) {
     let reader = PipeReader { inner: StreamReader::new(Chunks(rx.clone())), rx, done: done.clone() };
     (reader, PipeWriter { tx: PollSender::new(tx), done })
 }
+
+/// Runs `produce` on a task, writing into a new pipe, and ends the pipe with its result: the reader sees the bytes
+/// written so far and then the error of `produce`, or a clean end. The handle closes the pipe from the reader side.
+pub fn spawn_pipe<F>(chunks: usize, produce: F) -> (PipeReader, PipeHandle)
+where
+    F: for<'a> FnOnce(&'a mut PipeWriter) -> futures::future::BoxFuture<'a, io::Result<()>> + Send + 'static,
+{
+    let (reader, mut writer) = pipe(chunks);
+    let handle = reader.handle();
+    tokio::spawn(async move {
+        let res = produce(&mut writer).await;
+        writer.finish(res.err()).await;
+    });
+    (reader, handle)
+}
