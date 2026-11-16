@@ -334,8 +334,17 @@ pub fn ReadNilBytes(b: &[u8]) -> Result<&[u8]> {
     Ok(&b[1..])
 }
 
-/// ReadMapHeaderBytes reads a map header size from 'b' and returns the remaining bytes.
+/// ReadMapHeaderBytes reads a map header size from 'b' and returns the remaining bytes. A map of n entries needs at
+/// least 2n bytes (key and value are one byte each at the least), so a larger count is ErrShortBytes: a corrupt
+/// 32-bit count must not let callers size a collection from it (`HashMap::with_capacity(4G)` aborts the process).
 pub fn ReadMapHeaderBytes(b: &[u8]) -> Result<(u32, &[u8])> {
+    let (n, rest) = ReadMapHeaderRaw(b)?;
+    bounded_count(n, 2, rest)
+}
+
+/// ReadMapHeaderRaw is ReadMapHeaderBytes without the count check, for the streaming Reader whose buffer
+/// does not hold the entries yet.
+pub(super) fn ReadMapHeaderRaw(b: &[u8]) -> Result<(u32, &[u8])> {
     need(b, 1)?;
     let l = b[0];
     if l & 0xf0 == 0x80 {
@@ -355,7 +364,14 @@ pub fn ReadMapHeaderBytes(b: &[u8]) -> Result<(u32, &[u8])> {
 }
 
 /// ReadArrayHeaderBytes attempts to read the array header size off of 'b' and return the size and remaining bytes.
+/// An array of n elements needs at least n bytes, so a larger count is ErrShortBytes (see ReadMapHeaderBytes).
 pub fn ReadArrayHeaderBytes(b: &[u8]) -> Result<(u32, &[u8])> {
+    let (n, rest) = ReadArrayHeaderRaw(b)?;
+    bounded_count(n, 1, rest)
+}
+
+/// ReadArrayHeaderRaw is ReadArrayHeaderBytes without the count check (streaming Reader).
+pub(super) fn ReadArrayHeaderRaw(b: &[u8]) -> Result<(u32, &[u8])> {
     need(b, 1)?;
     let l = b[0];
     if l & 0xf0 == 0x90 {
@@ -372,6 +388,14 @@ pub fn ReadArrayHeaderBytes(b: &[u8]) -> Result<(u32, &[u8])> {
         }
         _ => Err(typeErr(Type::ArrayType, l)),
     }
+}
+
+/// bounded_count passes the decoded count n through when `n * min_each` bytes can still follow in `rest`.
+fn bounded_count(n: u32, min_each: u64, rest: &[u8]) -> Result<(u32, &[u8])> {
+    if (n as u64) * min_each > rest.len() as u64 {
+        return Err(ErrShortBytes());
+    }
+    Ok((n, rest))
 }
 
 pub(super) fn read_str_header(b: &[u8], allowBin: bool) -> Result<(usize, &[u8])> {

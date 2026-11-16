@@ -355,16 +355,26 @@ pub fn msgp_AppendBytes(mut b: Vec<u8>, s: &[u8]) -> Vec<u8> {
     b
 }
 
+// msgp_BoundedCount passes a decoded map/array count through only when `n * min_each` bytes can still follow: every
+// array element takes at least 1 byte and every map entry at least 2. The count is the peer's claim and callers size
+// collections from it (`HashMap::with_capacity(u32::MAX)` is a 392 GB allocation request that aborts the process).
+pub fn msgp_BoundedCount(n: u32, min_each: u64, rest: &[u8]) -> Result<u32> {
+    if n as u64 * min_each > rest.len() as u64 {
+        bail!("msgp: too few bytes left to read object");
+    }
+    Ok(n)
+}
+
 pub fn msgp_ReadMapHeaderBytes(b: &[u8]) -> Result<(u32, &[u8])> {
     let mut rd = b;
     let n = rmp::decode::read_map_len(&mut rd).map_err(anyhow::Error::new)?;
-    Ok((n, rd))
+    Ok((msgp_BoundedCount(n, 2, rd)?, rd))
 }
 
 pub fn msgp_ReadArrayHeaderBytes(b: &[u8]) -> Result<(u32, &[u8])> {
     let mut rd = b;
     let n = rmp::decode::read_array_len(&mut rd).map_err(anyhow::Error::new)?;
-    Ok((n, rd))
+    Ok((msgp_BoundedCount(n, 1, rd)?, rd))
 }
 
 pub fn msgp_ReadStringBytes(b: &[u8]) -> Result<(String, &[u8])> {

@@ -90,11 +90,11 @@ impl Reader {
     }
 
     pub fn ReadMapHeader(&mut self) -> Result<u32> {
-        self.rd(|b| ReadMapHeaderBytes(b))
+        self.rd(|b| ReadMapHeaderRaw(b))
     }
 
     pub fn ReadArrayHeader(&mut self) -> Result<u32> {
-        self.rd(|b| ReadArrayHeaderBytes(b))
+        self.rd(|b| ReadArrayHeaderRaw(b))
     }
 
     pub fn ReadNil(&mut self) -> Result<()> {
@@ -383,5 +383,23 @@ pub(super) mod tests {
         assert_eq!(rd.ReadInt64().unwrap(), -5);
         rd.Skip().unwrap();
         rd.Skip().unwrap();
+    }
+
+    #[test]
+    fn a_header_count_larger_than_the_remaining_bytes_is_short_bytes() {
+        // 2^32-1 entries / elements with nothing behind them: callers size collections from the count
+        for hdr in [&b"\xdf\xff\xff\xff\xff"[..], b"\xde\xff\xff"] {
+            assert!(ReadMapHeaderBytes(hdr).unwrap_err().is::<ShortBytes>(), "{:02x?}", hdr);
+        }
+        for hdr in [&b"\xdd\xff\xff\xff\xff"[..], b"\xdc\xff\xff"] {
+            assert!(ReadArrayHeaderBytes(hdr).unwrap_err().is::<ShortBytes>(), "{:02x?}", hdr);
+        }
+        // one byte per array element and two per map entry is exactly enough
+        assert_eq!(ReadArrayHeaderBytes(b"\x92\xc0\xc0").unwrap().0, 2);
+        assert_eq!(ReadMapHeaderBytes(b"\x81\xc0\xc0").unwrap().0, 1);
+        assert!(ReadMapHeaderBytes(b"\x81\xc0").is_err());
+        // the streaming reader has not buffered the elements yet and still reads the bare header
+        assert_eq!(NewReaderBuf(b"\xdd\x00\x00\x00\x03".to_vec()).ReadArrayHeader().unwrap(), 3);
+        assert_eq!(NewReaderBuf(b"\xdf\x00\x00\x00\x02".to_vec()).ReadMapHeader().unwrap(), 2);
     }
 }

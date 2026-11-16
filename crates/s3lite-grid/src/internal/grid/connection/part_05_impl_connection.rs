@@ -191,7 +191,8 @@ impl Connection {
                 continue;
             }
             if (dst.capacity() as i64) < hdr.Length + 1 {
-                dst = Vec::with_capacity((hdr.Length + (hdr.Length >> 3)) as usize);
+                // Reserve only a bounded amount up front: the announced length is the peer's claim, readAllInto grows with the data.
+                dst = Vec::with_capacity(((hdr.Length + (hdr.Length >> 3)) as usize).min(ws::MaxPrealloc));
             }
             let mut length = hdr.Length;
             if !hdr.Fin {

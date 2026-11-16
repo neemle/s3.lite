@@ -117,15 +117,22 @@ mod vm {
             Err(anyhow!("msgp: attempted to decode type 0x{:02x} with method for nil", b[0]))
         }
     }
+    // bounded: a count larger than the bytes that can back it is a short read (see msgp_BoundedCount).
+    fn bounded(n: u32, min_each: u64, rest: &[u8]) -> Result<u32> {
+        if n as u64 * min_each > rest.len() as u64 {
+            return Err(short());
+        }
+        Ok(n)
+    }
     pub fn ReadMapHeaderBytes(b: &[u8]) -> Result<(u32, &[u8])> {
         let mut rd = b;
         let n = rmp::decode::read_map_len(&mut rd).map_err(|e| anyhow!("msgp: {}", e))?;
-        Ok((n, rd))
+        Ok((bounded(n, 2, rd)?, rd))
     }
     pub fn ReadArrayHeaderBytes(b: &[u8]) -> Result<(u32, &[u8])> {
         let mut rd = b;
         let n = rmp::decode::read_array_len(&mut rd).map_err(|e| anyhow!("msgp: {}", e))?;
-        Ok((n, rd))
+        Ok((bounded(n, 1, rd)?, rd))
     }
     // ReadMapKeyZC: a map key (str, bin accepted like tinylib) without copying.
     pub fn ReadMapKeyZC(b: &[u8]) -> Result<(&[u8], &[u8])> {

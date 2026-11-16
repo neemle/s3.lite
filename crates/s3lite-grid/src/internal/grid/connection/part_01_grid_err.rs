@@ -255,6 +255,14 @@ pub mod ws {
 
     pub const MaxHeaderSize: usize = 14;
 
+    // MaxFrameLength bounds the payload length a frame header may announce (the wire length is peer-controlled and
+    // sizes buffers); no legitimate grid frame comes near it. Control frames are limited to 125 bytes (RFC 6455 5.5).
+    pub const MaxFrameLength: i64 = 1 << 30;
+    pub const MaxControlLength: i64 = 125;
+    // MaxPrealloc bounds what a reader reserves up front for an announced length; the buffer then grows with the
+    // bytes that actually arrive, so a lying header cannot reserve memory by itself.
+    pub const MaxPrealloc: usize = 1 << 20;
+
     #[derive(Clone, Copy, Debug)]
     pub struct Header {
         pub Fin: bool,
@@ -290,29 +298,36 @@ pub mod ws {
         }
     }
 
-    // ReadHeader reads a frame header from r.
-    pub async fn ReadHeader<R: tokio::io::AsyncRead + Unpin>(r: &mut R) -> std::io::Result<Header> {
-        let mut bts = [0u8; 2];
-        r.read_exact(&mut bts).await?;
-        let mut h = Header { Fin: bts[0] & 0x80 != 0, Rsv: (bts[0] & 0x70) >> 4, OpCode: OpCode(bts[0] & 0x0f), Masked: bts[1] & 0x80 != 0, Mask: [0; 4], Length: 0 };
-        match bts[1] & 0x7f {
+    // readLength decodes the payload length of a frame header from its 7-bit field (126/127 select the 16/64-bit forms);
+    // a 64-bit length above MaxFrameLength (which includes every one with the top bit set) is refused.
+    async fn readLength<R: tokio::io::AsyncRead + Unpin>(r: &mut R, n7: u8) -> std::io::Result<i64> {
+        match n7 {
             126 => {
                 let mut b = [0u8; 2];
                 r.read_exact(&mut b).await?;
-                h.Length = u16::from_be_bytes(b) as i64;
+                Ok(u16::from_be_bytes(b) as i64)
             }
             127 => {
                 let mut b = [0u8; 8];
                 r.read_exact(&mut b).await?;
                 let l = u64::from_be_bytes(b);
-                if l & (1 << 63) != 0 {
+                if l > MaxFrameLength as u64 {
                     return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "header length is unexpected"));
                 }
-                h.Length = l as i64;
+                Ok(l as i64)
             }
-            n => {
-                h.Length = n as i64;
-            }
+            n => Ok(n as i64),
+        }
+    }
+
+    // ReadHeader reads a frame header from r.
+    pub async fn ReadHeader<R: tokio::io::AsyncRead + Unpin>(r: &mut R) -> std::io::Result<Header> {
+        let mut bts = [0u8; 2];
+        r.read_exact(&mut bts).await?;
+        let mut h = Header { Fin: bts[0] & 0x80 != 0, Rsv: (bts[0] & 0x70) >> 4, OpCode: OpCode(bts[0] & 0x0f), Masked: bts[1] & 0x80 != 0, Mask: [0; 4], Length: 0 };
+        h.Length = readLength(r, bts[1] & 0x7f).await?;
+        if h.OpCode.IsControl() && h.Length > MaxControlLength {
+            return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "control frame payload too large"));
         }
         if h.Masked {
             r.read_exact(&mut h.Mask).await?;

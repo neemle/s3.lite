@@ -116,8 +116,7 @@ pub mod wsutil {
 
         // ControlFrameHandler for a control frame header already read from Source.
         pub async fn handleControl(&mut self, hdr: ws::Header) -> std::io::Result<()> {
-            let mut payload = vec![0u8; hdr.Length as usize];
-            self.Source.read_exact(&mut payload).await?;
+            let mut payload = readPayload(&mut self.Source, hdr.Length).await?;
             if hdr.Masked {
                 ws::Cipher(&mut payload, hdr.Mask, 0);
             }
@@ -157,14 +156,24 @@ pub mod wsutil {
         let _ = ww.writeFrame(out, frame);
     }
 
+    // readPayload reads exactly n bytes; the buffer grows with the bytes that arrive instead of being sized from the
+    // (peer-controlled) announced length.
+    pub async fn readPayload<R: tokio::io::AsyncRead + Unpin>(r: &mut R, n: i64) -> std::io::Result<Vec<u8>> {
+        let mut payload = Vec::with_capacity((n as usize).min(ws::MaxPrealloc));
+        let got = r.take(n as u64).read_to_end(&mut payload).await?;
+        if got as i64 != n {
+            return Err(std::io::Error::from(std::io::ErrorKind::UnexpectedEof));
+        }
+        Ok(payload)
+    }
+
     // ReadData reads the next data message from rw.
     pub async fn ReadData<RW: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin>(rw: &mut RW, s: ws::State) -> Result<(Vec<u8>, ws::OpCode)> {
         let mut data: Vec<u8> = Vec::new();
         let mut op = ws::OpContinuation;
         loop {
             let h = ws::ReadHeader(rw).await?;
-            let mut payload = vec![0u8; h.Length as usize];
-            rw.read_exact(&mut payload).await?;
+            let mut payload = readPayload(rw, h.Length).await?;
             if h.Masked {
                 ws::Cipher(&mut payload, h.Mask, 0);
             }
