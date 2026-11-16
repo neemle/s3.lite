@@ -67,7 +67,7 @@ impl peerRESTServer {
             }
             if !dryRun {
                 let sig = if signal == serviceRestart as i64 { serviceRestart } else { serviceStop };
-                let _ = globalServiceSignalCh.send(sig).await;
+                let _ = app().life.service_signal_ch.send(sig).await;
             }
         } else if signal == serviceFreeze as i64 {
             freezeServices();

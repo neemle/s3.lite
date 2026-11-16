@@ -93,12 +93,7 @@ pub static globalForwarder: Svc<handlers::Forwarder> = Svc::new();
 
 
 
-// handles service freeze or un-freeze S3 API calls.
-pub static globalServiceFreeze: Svc<dyn std::any::Any + Send + Sync> = Svc::new(); // atomic.Value
 
-// Only needed for tracking
-pub static globalServiceFreezeCnt: AtomicI32 = AtomicI32::new(0);
-pub static globalServiceFreezeMu: PLMutex<()> = PLMutex::new(()); // Updates.
 
 // Map of local drives to this node, this is set during server startup,
 // disk reconnect and mutated by HealFormat. Hold globalLocalDrivesMu to access.

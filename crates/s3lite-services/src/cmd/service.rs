@@ -41,8 +41,8 @@ pub use serviceSignal::*;
 // Global service signal channel.
 // (Go: make(chan serviceSignal) -- unbuffered; send/recv wrapper over a tokio mpsc channel)
 pub struct serviceSignalCh {
-    tx: tokio::sync::mpsc::Sender<serviceSignal>,
-    rx: tokio::sync::Mutex<tokio::sync::mpsc::Receiver<serviceSignal>>,
+    pub(crate) tx: tokio::sync::mpsc::Sender<serviceSignal>,
+    pub(crate) rx: tokio::sync::Mutex<tokio::sync::mpsc::Receiver<serviceSignal>>,
 }
 
 impl serviceSignalCh {
@@ -55,10 +55,6 @@ impl serviceSignalCh {
     }
 }
 
-pub static globalServiceSignalCh: Lazy<serviceSignalCh> = Lazy::new(|| {
-    let (tx, rx) = tokio::sync::mpsc::channel(1);
-    serviceSignalCh { tx, rx: tokio::sync::Mutex::new(rx) }
-});
 
 pub use crate::domain::kernel::global_context::{cancelGlobalContext, GlobalContext};
 
@@ -109,13 +105,13 @@ pub fn restartProcess() -> Result<()> {
 pub fn freezeServices() {
     // Use atomics for globalServiceFreeze, so we can read without locking.
     // We need a lock since we are need the 2 atomic values to remain in sync.
-    let _g = globalServiceFreezeMu.lock();
+    let _g = app().life.service_freeze_mu.lock();
     // If multiple calls, first one creates channel.
-    let cnt = globalServiceFreezeCnt.fetch_add(1, Ordering::SeqCst) + 1;
+    let cnt = app().life.service_freeze_cnt.fetch_add(1, Ordering::SeqCst) + 1;
     if cnt == 1 {
         // make(chan struct{}) -- closed (cancelled) when unfrozen
         let ch: Arc<dyn std::any::Any + Send + Sync> = Arc::new(tokio_util::sync::CancellationToken::new());
-        *globalServiceFreeze.write() = Some(ch);
+        *app().life.service_freeze.write() = Some(ch);
     }
 }
 
@@ -123,18 +119,18 @@ pub fn freezeServices() {
 // For each call, unfreezeServices must be called once.
 pub fn unfreezeServices() {
     // We need a lock since we need the 2 atomic values to remain in sync.
-    let _g = globalServiceFreezeMu.lock();
+    let _g = app().life.service_freeze_mu.lock();
     // Close when we reach 0
-    let cnt = globalServiceFreezeCnt.fetch_sub(1, Ordering::SeqCst) - 1;
+    let cnt = app().life.service_freeze_cnt.fetch_sub(1, Ordering::SeqCst) - 1;
     if cnt <= 0 {
         // Set to a nil channel.
-        let val = globalServiceFreeze.write().take();
+        let val = app().life.service_freeze.write().take();
         if let Some(val) = val {
             if let Some(ch) = val.downcast_ref::<tokio_util::sync::CancellationToken>() {
                 // Close previous non-nil channel.
                 ch.cancel(); // xioutil.SafeClose(ch)
             }
         }
-        globalServiceFreezeCnt.store(0, Ordering::SeqCst); // Don't risk going negative.
+        app().life.service_freeze_cnt.store(0, Ordering::SeqCst); // Don't risk going negative.
     }
 }

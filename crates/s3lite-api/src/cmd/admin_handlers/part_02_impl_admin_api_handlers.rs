@@ -181,7 +181,7 @@ impl adminAPIHandlers {
             }
         }
 
-        let _ = globalServiceSignalCh.send(serviceRestart).await;
+        let _ = app().life.service_signal_ch.send(serviceRestart).await;
     }
 
     // ServiceHandler - POST /minio/admin/v3/service?action={action}
@@ -241,7 +241,7 @@ impl adminAPIHandlers {
         } else if serviceSig == serviceUnFreeze {
             unfreezeServices();
         } else if serviceSig == serviceRestart || serviceSig == serviceStop {
-            let _ = globalServiceSignalCh.send(serviceSig).await;
+            let _ = app().life.service_signal_ch.send(serviceSig).await;
         }
     }
 }
@@ -379,7 +379,7 @@ impl adminAPIHandlers {
             unfreezeServices();
         } else if serviceSig == serviceRestart || serviceSig == serviceStop {
             if !dryRun {
-                let _ = globalServiceSignalCh.send(serviceSig).await;
+                let _ = app().life.service_signal_ch.send(serviceSig).await;
             }
         }
     }

@@ -1110,12 +1110,12 @@ pub async fn deleteBucketLocal(ctx: &Ctx, bucket: &str, opts: DeleteBucketOption
 
 pub fn newHTTPServerFn() -> Option<Arc<xhttp::Server>> {
     let _g = globalObjLayerMutex.read();
-    globalHTTPServer.read().clone()
+    app().life.http_server.read().clone()
 }
 
 pub fn setHTTPServer(h: Option<Arc<xhttp::Server>>) {
     let _g = globalObjLayerMutex.write();
-    *globalHTTPServer.write() = h;
+    *app().life.http_server.write() = h;
 }
 
 pub fn parseJSONBody<T: serde::de::DeserializeOwned>(ctx: &Ctx, body: &mut dyn Read, v: &mut T, encryptionKey: &str) -> Result<()> {

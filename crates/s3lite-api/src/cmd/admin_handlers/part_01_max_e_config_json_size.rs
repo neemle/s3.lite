@@ -341,7 +341,7 @@ impl adminAPIHandlers {
             // We restart only on success, not for any failures.
             if let Some(prs) = prs {
                 if prs.Err == "" {
-                    let _ = globalServiceSignalCh.send(serviceRestart).await;
+                    let _ = app().life.service_signal_ch.send(serviceRestart).await;
                 }
             }
         }

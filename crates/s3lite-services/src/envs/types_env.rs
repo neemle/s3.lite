@@ -23,7 +23,7 @@ impl ServerEnv for RootServerEnv {
     }
 
     fn os_signal_pending(&self) -> bool {
-        globalOSSignalCh.1.try_lock().map(|mut g| g.try_recv().is_ok()).unwrap_or(false)
+        app().life.os_signal_ch.1.try_lock().map(|mut g| g.try_recv().is_ok()).unwrap_or(false)
     }
 
     fn version_unix(&self) -> u64 {

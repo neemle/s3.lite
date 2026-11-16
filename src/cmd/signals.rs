@@ -118,20 +118,20 @@ pub async fn handleSignals() {
 
     loop {
         tokio::select! {
-            err = async { globalHTTPServerErrorCh.1.lock().await.recv().await } => {
+            err = async { app().life.http_server_error_ch.1.lock().await.recv().await } => {
                 if let Some(err) = err {
                     shutdownLogIf(&Ctx::background(), Some(&err), &[]);
                 }
                 exit(stopProcess().await);
             }
-            osSignal = async { globalOSSignalCh.1.lock().await.recv().await } => {
+            osSignal = async { app().life.os_signal_ch.1.lock().await.recv().await } => {
                 if let Some(osSignal) = osSignal {
                     logger::Info("Exiting on signal: %s", &[&osSignal_String(osSignal).to_uppercase()]);
                 }
                 let _ = sd_notify::notify(false, &[sd_notify::NotifyState::Stopping]);
                 exit(stopProcess().await);
             }
-            signal = globalServiceSignalCh.recv() => {
+            signal = app().life.service_signal_ch.recv() => {
                 match signal {
                     Some(serviceRestart) => {
                         logger::Info("Restarting on service signal", &[]);

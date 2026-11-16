@@ -59,14 +59,14 @@ pub async fn serverMain(ctx: &cli::Context) {
                     _ = sigterm.recv() => 15,
                     _ = sigquit.recv() => 3,
                 };
-                let _ = globalOSSignalCh.0.try_send(s);
+                let _ = app().life.os_signal_ch.0.try_send(s);
             }
         }
         #[cfg(not(unix))]
         {
             loop {
                 let _ = tokio::signal::ctrl_c().await;
-                let _ = globalOSSignalCh.0.try_send(2);
+                let _ = app().life.os_signal_ch.0.try_send(2);
             }
         }
     });
@@ -251,13 +251,13 @@ pub async fn serverMain(ctx: &cli::Context) {
                 let serveFn = match serveFn {
                     Ok(f) => f,
                     Err(err) => {
-                        let _ = globalHTTPServerErrorCh.0.send(err);
+                        let _ = app().life.http_server_error_ch.0.send(err);
                         return;
                     }
                 };
                 let r = serveFn().await;
                 if let Err(e) = r {
-                    let _ = globalHTTPServerErrorCh.0.send(e);
+                    let _ = app().life.http_server_error_ch.0.send(e);
                 }
             });
         }
@@ -585,5 +585,5 @@ pub async fn serverMain(ctx: &cli::Context) {
 
     let _ = crate::cmd::signals::sd_notify::notify(false, &[crate::cmd::signals::sd_notify::NotifyState::Ready]);
 
-    let _ = globalOSSignalCh.1.lock().await.recv().await;
+    let _ = app().life.os_signal_ch.1.lock().await.recv().await;
 }

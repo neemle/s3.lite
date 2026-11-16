@@ -301,7 +301,7 @@ pub async fn waitForFormatErasure(firstDisk: bool, endpoints: &Endpoints, poolCo
 
             tokio::select! {
                 _ = ticker.tick() => {}
-                _ = async { globalOSSignalCh.1.lock().await.recv().await } => {
+                _ = async { app().life.os_signal_ch.1.lock().await.recv().await } => {
                     return Err(anyhow!("Initializing data volumes gracefully stopped"));
                 }
             }

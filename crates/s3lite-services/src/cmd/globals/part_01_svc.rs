@@ -204,16 +204,7 @@ pub static globalIsTLS: AtomicBool = AtomicBool::new(false);
 
 pub static globalTLSCerts: Svc<certs::Manager> = Svc::new();
 
-pub static globalHTTPServer: Svc<xhttp::Server> = Svc::new();
 pub static globalTCPOptions: Lazy<PLRwLock<xhttp::TCPOptions>> = Lazy::new(|| PLRwLock::new(Default::default()));
-pub static globalHTTPServerErrorCh: Lazy<(tokio::sync::mpsc::UnboundedSender<Error>, tokio::sync::Mutex<tokio::sync::mpsc::UnboundedReceiver<Error>>)> = Lazy::new(|| {
-    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
-    (tx, tokio::sync::Mutex::new(rx))
-}); // make(chan error)
-pub static globalOSSignalCh: Lazy<(tokio::sync::mpsc::Sender<i32>, tokio::sync::Mutex<tokio::sync::mpsc::Receiver<i32>>)> = Lazy::new(|| {
-    let (tx, rx) = tokio::sync::mpsc::channel(1);
-    (tx, tokio::sync::Mutex::new(rx))
-}); // make(chan os.Signal, 1)
 
 // global Trace system to send HTTP request/response
 // and Storage/OS calls info to registered listeners.

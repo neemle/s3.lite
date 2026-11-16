@@ -140,6 +140,20 @@ def dedupe_imports(imports):
     return out
 
 
+def prune_imports(text):
+    """Drop the top-level `use` lines of a generated context file whose bound names are not used in the rest of it."""
+    lines = text.split("\n")
+    body = "\n".join(l for l in lines if not l.startswith("use "))
+    out = []
+    for l in lines:
+        if l.startswith("use ") and l.rstrip().endswith(";") and "*" not in l:
+            names = bindings(l)
+            if names and not any(re.search(r"\b%s\b" % re.escape(n), body) for n in names):
+                continue
+        out.append(l)
+    return "\n".join(out)
+
+
 def render_ctx(mp, ctx, items, imports):
     c = mp["contexts"][ctx]
     out = ["//! AppState context `%s`: %s." % (ctx, c["doc"]), HEADER, "use super::super::*;", "use crate::prelude::*;"]
@@ -150,7 +164,7 @@ def render_ctx(mp, ctx, items, imports):
         out += ["        /// Was `static %s`." % name]
         out += ["        pub %s: %s = %s;" % (field, ty, init)]
     out += ["    }", "}", ""]
-    return "\n".join(out)
+    return prune_imports("\n".join(out))
 
 
 def write_mod(mp, root):

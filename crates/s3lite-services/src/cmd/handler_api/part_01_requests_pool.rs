@@ -315,7 +315,7 @@ pub fn maxClients(f: http::HandlerFunc) -> http::HandlerFunc {
             globalHTTPStats.incS3RequestsIncoming();
 
             if r.Header.Get(globalObjectPerfUserMetadata) == "" {
-                let val = globalServiceFreeze.read().clone();
+                let val = app().life.service_freeze.read().clone();
                 if let Some(val) = val {
                     if let Some(unlock) = val.downcast_ref::<tokio_util::sync::CancellationToken>() {
                         // Wait until unfrozen.
