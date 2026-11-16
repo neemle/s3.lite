@@ -138,14 +138,14 @@ pub const loginPathPrefix: &str = "/login"; // SlashSeparator + "login"
 pub fn guessIsBrowserReq(r: &mut http::Request) -> bool {
     let aType = getRequestAuthType(r);
     r.Header.Get("User-Agent").contains("Mozilla")
-        && globalBrowserEnabled.load(std::sync::atomic::Ordering::SeqCst) && aType == authTypeAnonymous
+        && app().cfg.browser_enabled.load(std::sync::atomic::Ordering::SeqCst) && aType == authTypeAnonymous
 }
 
 pub fn setBrowserRedirectMiddleware(h: http::Handler) -> http::Handler {
     http::HandlerFunc::new(move |mut w: http::ResponseWriterHandle, mut r: http::Request| {
         let read = r.Method == http::MethodGet || r.Method == http::MethodHead;
         // Re-direction is handled specifically for browser requests.
-        if !guessIsHealthCheckReq(Some(&mut r)) && guessIsBrowserReq(&mut r) && read && globalBrowserRedirect.load(std::sync::atomic::Ordering::SeqCst) {
+        if !guessIsHealthCheckReq(Some(&mut r)) && guessIsBrowserReq(&mut r) && read && app().cfg.browser_redirect.load(std::sync::atomic::Ordering::SeqCst) {
             // Fetch the redirect location if any.
             if let Some(u) = getRedirectLocation(&r) {
                 // Employ a temporary re-direct.
@@ -178,7 +178,7 @@ pub fn getRedirectLocation(r: &http::Request) -> Option<xnet::URL> {
     let (bucket, _) = path2BucketObject(&resource);
     let redirect = redirectPrefixes.contains(pathx::clean(&bucket).as_str());
     if redirect || resource == slashSeparator {
-        if let Some(u) = globalBrowserRedirectURL.as_ref() {
+        if let Some(u) = app().cfg.browser_redirect_url.as_ref() {
             return Some((*u).clone());
         }
         let xhost = match xnet::ParseHost(&r.Host) {

@@ -145,7 +145,7 @@ pub fn sysConfigToConsoleFeatures() {
         std::env::set_var("CONSOLE_DEBUG_LOGLEVEL", &value);
     }
     // pass the console subpath configuration
-    if let Some(u) = globalBrowserRedirectURL.read().as_ref() {
+    if let Some(u) = app().cfg.browser_redirect_url.read().as_ref() {
         let subPath = pathx::clean(&pathJoin(&[u.Path.trim(), SlashSeparator]));
         if subPath != SlashSeparator {
             std::env::set_var("CONSOLE_SUBPATH", &subPath);
@@ -191,33 +191,33 @@ pub fn sysConfigToConsoleFeatures() {
         }
     }
 
-    std::env::set_var("CONSOLE_MINIO_SITE_NAME", globalSite.read().Name());
-    std::env::set_var("CONSOLE_MINIO_SITE_REGION", globalSite.read().Region());
-    std::env::set_var("CONSOLE_MINIO_REGION", globalSite.read().Region());
+    std::env::set_var("CONSOLE_MINIO_SITE_NAME", app().cfg.site.read().Name());
+    std::env::set_var("CONSOLE_MINIO_SITE_REGION", app().cfg.site.read().Region());
+    std::env::set_var("CONSOLE_MINIO_REGION", app().cfg.site.read().Region());
 
     std::env::set_var("CONSOLE_CERT_PASSWD", env::Get("MINIO_CERT_PASSWD", ""));
 
     // This section sets Browser (console) stored config
-    let valueSCP = globalBrowserConfig.read().GetCSPolicy();
+    let valueSCP = app().cfg.browser_config.read().GetCSPolicy();
     if valueSCP != "" {
         std::env::set_var("CONSOLE_SECURE_CONTENT_SECURITY_POLICY", &valueSCP);
     }
 
-    let hstsSeconds = globalBrowserConfig.read().GetHSTSSeconds();
+    let hstsSeconds = app().cfg.browser_config.read().GetHSTSSeconds();
     if hstsSeconds > 0 {
-        let isubdom = globalBrowserConfig.read().IsHSTSIncludeSubdomains();
-        let isprel = globalBrowserConfig.read().IsHSTSPreload();
+        let isubdom = app().cfg.browser_config.read().IsHSTSIncludeSubdomains();
+        let isprel = app().cfg.browser_config.read().IsHSTSPreload();
         std::env::set_var("CONSOLE_SECURE_STS_SECONDS", hstsSeconds.to_string());
         std::env::set_var("CONSOLE_SECURE_STS_INCLUDE_SUB_DOMAINS", &isubdom);
         std::env::set_var("CONSOLE_SECURE_STS_PRELOAD", &isprel);
     }
 
-    let valueRefer = globalBrowserConfig.read().GetReferPolicy();
+    let valueRefer = app().cfg.browser_config.read().GetReferPolicy();
     if valueRefer != "" {
         std::env::set_var("CONSOLE_SECURE_REFERRER_POLICY", &valueRefer);
     }
 
-    globalSubnetConfig.read().ApplyEnv();
+    app().cfg.subnet_config.read().ApplyEnv();
 }
 
 pub fn buildOpenIDConsoleConfig() -> consoleoauth2::OpenIDPCfg {

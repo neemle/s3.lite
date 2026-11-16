@@ -41,7 +41,7 @@ async fn metricsSigningKey(token: &str, req: &http::Request) -> Result<Vec<u8>> 
         accessKey = peek.Lookup("sub").0;
     }
     if accessKey == globalActiveCred.read().AccessKey {
-        if !globalAPIConfig.permitRootAccess() {
+        if !app().cfg.api_config.permitRootAccess() {
             // if root access is disabled, fail this request.
             return Err(AuthTokenError::AccessKeyDisabled.into());
         }
@@ -102,7 +102,7 @@ pub async fn metricsRequestAuthenticate(req: &http::Request) -> Result<(Option<x
         }
 
         // if root access is disabled, disable all its service accounts and temporary credentials.
-        if ucred.ParentUser == globalActiveCred.read().AccessKey && !globalAPIConfig.permitRootAccess() {
+        if ucred.ParentUser == globalActiveCred.read().AccessKey && !app().cfg.api_config.permitRootAccess() {
             return Err(AuthTokenError::AccessKeyDisabled.into());
         }
 

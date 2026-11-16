@@ -42,7 +42,7 @@ impl adminAPIHandlers {
         }
         let objectAPI = objectAPI.unwrap();
 
-        if !globalAPIConfig.permitRootAccess() {
+        if !app().cfg.api_config.permitRootAccess() {
             let (rd, wr) = isAllowedRWAccess(r, &creds, &globalObjectPerfBucket).await;
             if !rd || !wr {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, anyhow::Error::from(AdminError {

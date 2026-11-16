@@ -181,7 +181,7 @@ impl objectAPIHandlers {
                 return;
             }
         } else if rAuthType == authTypePresigned || rAuthType == authTypeSigned {
-            s3Err = reqSignatureV4Verify(r, &globalSite.read().Region(), serviceS3).await;
+            s3Err = reqSignatureV4Verify(r, &app().cfg.site.read().Region(), serviceS3).await;
             if s3Err != ErrNone {
                 writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Err), &r.URL);
                 return;
@@ -234,7 +234,7 @@ impl objectAPIHandlers {
             // Check if bucket encryption is enabled
             let sseConfig = globalBucketSSEConfigSys.Get(&bucket).await.unwrap_or(None);
             sse::BucketSSEConfig::Apply(sseConfig.as_ref(), &mut r.Header, sse::ApplyOptions {
-                AutoEncrypt: globalAutoEncryption.load(std::sync::atomic::Ordering::SeqCst),
+                AutoEncrypt: app().cfg.auto_encryption.load(std::sync::atomic::Ordering::SeqCst),
                 ..Default::default()
             });
         }

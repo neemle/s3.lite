@@ -358,7 +358,7 @@ impl BatchJobKeyRotateV1 {
             }
             return Err(err);
         }
-        if GlobalKMS.is_none() {
+        if app().cfg.kms.is_none() {
             return Err(EncryptionError::KMSNotConfigured.into());
         }
         r.Encryption.Validate().await?;

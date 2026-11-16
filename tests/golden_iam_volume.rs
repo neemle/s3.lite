@@ -382,7 +382,7 @@ fn bucket_metadata_bin_from_go() {
             assert!(meta.contains_key("X-Minio-Internal-Server-Side-Encryption-S3-Sealed-Key"));
             // and Rust can decrypt them with the same static key (DARE v2.0 payload, sealed key bound to the bucket)
             let k = s3lite_api::internal::kms::ParseSecretKey("iam-test-key:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=").unwrap();
-            *GlobalKMS.write() = Some(std::sync::Arc::from(k));
+            *app().cfg.kms.write() = Some(std::sync::Arc::from(k));
             let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
             let dec = rt.block_on(decryptBucketMetadata(&bm.BucketTargetsConfigJSON, "data1", &meta, s3lite_api::internal::kms::Context::from([("data1".to_string(), "data1".to_string()), ("bucket-targets.json".to_string(), "bucket-targets.json".to_string())]))).expect("decrypt");
             eprintln!("decrypted targets: {}", String::from_utf8_lossy(&dec));
@@ -393,7 +393,7 @@ fn bucket_metadata_bin_from_go() {
             assert_eq!(targets.Targets.len(), 1);
             assert_eq!(targets.Targets[0].TargetBucket, "repl-dst");
             assert_eq!(targets.Targets[0].Credentials.AccessKey, "rootuser");
-            *GlobalKMS.write() = None;
+            *app().cfg.kms.write() = None;
         } else {
             assert!(bm.BucketTargetsConfigMetaJSON.is_empty());
             let t: Value = serde_json::from_slice(&bm.BucketTargetsConfigJSON).expect("plain targets JSON");

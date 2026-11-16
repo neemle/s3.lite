@@ -57,7 +57,7 @@ pub async fn decryptData(ctx: &Ctx, data: &[u8], objPath: &str) -> Result<Vec<u8
         Ok(pdata) => return Ok(pdata),
         Err(e) => e,
     };
-    let gkms = GlobalKMS.read().clone();
+    let gkms = app().cfg.kms.read().clone();
     if let Some(gkms) = gkms {
         match config::DecryptBytes(&gkms, data, &kms::Context::from([
             (sysMetaBucket.to_string(), pathx::join(&[sysMetaBucket, objPath])),

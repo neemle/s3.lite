@@ -101,7 +101,7 @@ pub async fn validateSubSysConfig(ctx: &Ctx, s: &config::Config, subSys: &str, o
         }
         config::IdentityOpenIDSubSys => {
             let mut sc = s.clone();
-            let region = globalSite.read().Region();
+            let region = app().cfg.site.read().Region();
             openid::LookupConfig(
                 &mut sc,
                 cfgHTTPClient(),
@@ -124,7 +124,7 @@ pub async fn validateSubSysConfig(ctx: &Ctx, s: &config::Config, subSys: &str, o
             xtls::Lookup(s.kv(config::IdentityTLSSubSys, config::Default))?;
         }
         config::IdentityPluginSubSys => {
-            let region = globalSite.read().Region();
+            let region = app().cfg.site.read().Region();
             let (_, perr) = idplugin::LookupConfig(
                 s.kv(config::IdentityPluginSubSys, config::Default),
                 cfgHTTPClient(),
@@ -227,10 +227,10 @@ pub async fn lookupConfigs(s: &mut config::Config, objAPI: Option<&dyn ObjectLay
             },
         ) {
             Ok(store) => {
-                *globalDNSConfig.write() = Some(store);
+                *app().cfg.dns_config.write() = Some(store);
             }
             Err(e) => {
-                *globalDNSConfig.write() = None;
+                *app().cfg.dns_config.write() = None;
                 configLogIf(ctx, Some(&anyhow!("Unable to initialize remote webhook DNS config {}", e)), &[]);
             }
         }
@@ -248,19 +248,19 @@ pub async fn lookupConfigs(s: &mut config::Config, objAPI: Option<&dyn ObjectLay
         bootstrapTraceMsg("initialize etcd store");
         match etcd::New(etcdCfg.clone()).await {
             Ok(c) => {
-                *globalEtcdClient.write() = c.map(|c| Arc::new(c.into_vendor()));
+                *app().cfg.etcd_client.write() = c.map(|c| Arc::new(c.into_vendor()));
             }
             Err(e) => {
-                *globalEtcdClient.write() = None;
+                *app().cfg.etcd_client.write() = None;
                 configLogIf(ctx, Some(&anyhow!("Unable to initialize etcd config: {}", e)), &[]);
             }
         }
 
-        if app().rt.domain_names.read().len() != 0 && !app().rt.domain_i_ps.read().IsEmpty() && globalEtcdClient.read().is_some() {
-            if globalDNSConfig.read().is_some() {
+        if app().rt.domain_names.read().len() != 0 && !app().rt.domain_i_ps.read().IsEmpty() && app().cfg.etcd_client.read().is_some() {
+            if app().cfg.dns_config.read().is_some() {
                 // if global DNS is already configured, indicate with a warning, in case
                 // users are confused.
-                configLogIf(ctx, Some(&anyhow!("DNS store is already configured with {:?}, etcd is not used for DNS store", globalDNSConfig.read().as_ref().map(|d| "<dns store>"))), &[]);
+                configLogIf(ctx, Some(&anyhow!("DNS store is already configured with {:?}, etcd is not used for DNS store", app().cfg.dns_config.read().as_ref().map(|d| "<dns store>"))), &[]);
             } else {
                 let domainNames = app().rt.domain_names.read().clone();
                 let domainIPs: std::collections::HashSet<String> = app().rt.domain_i_ps.read().iter().cloned().collect();
@@ -275,10 +275,10 @@ pub async fn lookupConfigs(s: &mut config::Config, objAPI: Option<&dyn ObjectLay
                     ],
                 ).await {
                     Ok(store) => {
-                        *globalDNSConfig.write() = Some(store);
+                        *app().cfg.dns_config.write() = Some(store);
                     }
                     Err(e) => {
-                        *globalDNSConfig.write() = None;
+                        *app().cfg.dns_config.write() = None;
                         configLogIf(ctx, Some(&anyhow!("Unable to initialize DNS config for {:?}: {}",
                             domainNames, e)), &[]);
                     }
@@ -292,7 +292,7 @@ pub async fn lookupConfigs(s: &mut config::Config, objAPI: Option<&dyn ObjectLay
     // if namespace was requested such as specifying etcdPathPrefix then
     // we assume that users are interested in global bucket support
     // but not federation.
-    globalBucketFederation.store(etcdCfg.PathPrefix == "" && etcdCfg.Enabled, Ordering::SeqCst);
+    app().cfg.bucket_federation.store(etcdCfg.PathPrefix == "" && etcdCfg.Enabled, Ordering::SeqCst);
 
     let siteCfg = match config::LookupSite(s.kv(config::SiteSubSys, config::Default), s.kv(config::RegionSubSys, config::Default)) {
         Ok(c) => c,
@@ -301,10 +301,10 @@ pub async fn lookupConfigs(s: &mut config::Config, objAPI: Option<&dyn ObjectLay
             Default::default()
         }
     };
-    globalSite.write().Update(siteCfg);
+    app().cfg.site.write().Update(siteCfg);
 
-    globalAutoEncryption.store(crypto::LookupAutoEncryption(), Ordering::SeqCst); // Enable auto-encryption if enabled
-    if globalAutoEncryption.load(Ordering::SeqCst) && GlobalKMS.read().is_none() {
+    app().cfg.auto_encryption.store(crypto::LookupAutoEncryption(), Ordering::SeqCst); // Enable auto-encryption if enabled
+    if app().cfg.auto_encryption.load(Ordering::SeqCst) && app().cfg.kms.read().is_none() {
         logger::Fatal(&anyhow!("no KMS configured"), "MINIO_KMS_AUTO_ENCRYPTION requires a valid KMS configuration", &[]);
     }
 

@@ -163,8 +163,8 @@ impl IAMSys {
     pub async fn Init(self: &Arc<Self>, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, etcdClient: Option<Arc<etcd::Client>>, iamRefreshInterval: Duration) {
         bootstrapTraceMsg("IAM initialization started");
         let mut s = {
-            let _g = globalServerConfigMu.read();
-            globalServerConfig.read().clone().unwrap_or_default()
+            let _g = app().cfg.server_config_mu.read();
+            app().cfg.server_config.read().clone().unwrap_or_default()
         };
 
         {
@@ -197,7 +197,7 @@ impl IAMSys {
             if !openidInit {
                 // TODO(compile): Go passes xhttp.WithUserAgent(NewHTTPTransport(), getUserAgent(mode)); the config lookups take a
                 // reqwest::Client, so cfgHTTPClient() (config_current) is used and the User-Agent is not applied.
-                let siteRegion = globalSite.read().Region(); // do not hold the lock guard across the await
+                let siteRegion = app().cfg.site.read().Region(); // do not hold the lock guard across the await
                 match openid::LookupConfig(&mut s,
                     cfgHTTPClient(), Some(Arc::new(|| {})), &siteRegion).await {
                     Err(err) => {
@@ -224,7 +224,7 @@ impl IAMSys {
             }
 
             if !authNInit {
-                let siteRegion = globalSite.read().Region(); // do not hold the lock guard across the await
+                let siteRegion = app().cfg.site.read().Region(); // do not hold the lock guard across the await
                 let (authNPluginCfg, perr) = idplugin::LookupConfig(s.kv(config::IdentityPluginSubSys, config::Default),
                     cfgHTTPClient(), drainRespFn(), &siteRegion).await;
                 match perr {

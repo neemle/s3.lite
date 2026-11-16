@@ -178,7 +178,7 @@ pub async fn checkKeyValid(r: &http::Request, accessKey: &str) -> (auth::Credent
     cred.Claims = claims.clone().unwrap_or_default();
 
     let mut owner = cred.AccessKey == globalActiveCred.read().AccessKey || (cred.ParentUser == globalActiveCred.read().AccessKey && cred.AccessKey != siteReplicatorSvcAcc);
-    if owner && !globalAPIConfig.permitRootAccess() {
+    if owner && !app().cfg.api_config.permitRootAccess() {
         // We disable root access and its service accounts if asked for.
         return (cred, owner, ErrAccessKeyDisabled);
     }

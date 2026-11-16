@@ -331,7 +331,7 @@ pub fn maxClients(f: http::HandlerFunc) -> http::HandlerFunc {
             }
 
             app().tele.http_stats.addRequestsInQueue(1);
-            let pool = globalAPIConfig.getRequestsPool();
+            let pool = app().cfg.api_config.getRequestsPool();
             let pool = match pool {
                 None => {
                     app().tele.http_stats.addRequestsInQueue(-1);

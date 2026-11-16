@@ -85,7 +85,7 @@ impl objectAPIHandlers {
             // Check if bucket encryption is enabled
             let sseConfig = globalBucketSSEConfigSys.Get(&bucket).await.unwrap_or(None);
             sse::BucketSSEConfig::Apply(sseConfig.as_ref(), &mut r.Header, sse::ApplyOptions {
-                AutoEncrypt: globalAutoEncryption.load(std::sync::atomic::Ordering::SeqCst),
+                AutoEncrypt: app().cfg.auto_encryption.load(std::sync::atomic::Ordering::SeqCst),
                 ..Default::default()
             });
         }

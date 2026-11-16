@@ -37,7 +37,7 @@ pub fn parseLocationConstraint(r: &mut http::Request) -> (String, APIErrorCode) 
     } // else for both err as nil or io.EOF
     location = locationConstraint.Location.clone();
     if location == "" {
-        location = globalSite.read().Region();
+        location = app().cfg.site.read().Region();
     }
     if !isValidLocation(&location) {
         return (location, ErrInvalidRegion);
@@ -49,7 +49,7 @@ pub fn parseLocationConstraint(r: &mut http::Request) -> (String, APIErrorCode) 
 // Validates input location is same as configured region
 // of s3.lite server.
 pub fn isValidLocation(location: &str) -> bool {
-    let region = globalSite.read().Region();
+    let region = app().cfg.site.read().Region();
     return region == "" || region == location;
 }
 
@@ -307,7 +307,7 @@ pub async fn getReqAccessCred(r: &http::Request, region: &str) -> auth::Credenti
 // Extract request params to be sent with event notification.
 pub async fn extractReqParams(r: &http::Request) -> HashMap<String, String> {
 
-    let region = globalSite.read().Region();
+    let region = app().cfg.site.read().Region();
     let cred = getReqAccessCred(r, &region).await;
 
     let mut principalID = cred.AccessKey.clone();

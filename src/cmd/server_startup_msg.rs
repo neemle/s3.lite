@@ -76,7 +76,7 @@ pub fn printStartupMessage(apiEndpoints: Vec<String>, err: Option<Error>) {
         }
     }
 
-    if !globalSubnetConfig.read().Registered() {
+    if !app().cfg.subnet_config.read().Registered() {
         let mut builder: Vec<u8> = Vec::new();
         startupBanner(&mut builder);
         logger::Startup(&String::from_utf8_lossy(&builder), &[]);
@@ -152,12 +152,12 @@ pub fn printServerCommonMsg(apiEndpoints: Vec<String>) {
     let cred = globalActiveCred.read().clone();
 
     // Get saved region.
-    let region = globalSite.read().Region();
+    let region = app().cfg.site.read().Region();
 
     let apiEndpointStr = apiEndpoints.join("  ").trim().to_string();
     // Colorize the message and print.
     logger::Startup(&(color::Blue("API: ") + &color::Bold(&format!("{} ", apiEndpointStr))), &[]);
-    if color::IsTerminal() && (!app().rt.server_ctxt.read().Anonymous && !app().rt.server_ctxt.read().JSON && globalAPIConfig.permitRootAccess()) {
+    if color::IsTerminal() && (!app().rt.server_ctxt.read().Anonymous && !app().rt.server_ctxt.read().JSON && app().cfg.api_config.permitRootAccess()) {
         logger::Startup(&(color::Blue("   RootUser: ") + &color::Bold(&format!("{} ", cred.AccessKey))), &[]);
         logger::Startup(&(color::Blue("   RootPass: ") + &color::Bold(&format!("{} \n", cred.SecretKey))), &[]);
         if region != "" {
@@ -165,10 +165,10 @@ pub fn printServerCommonMsg(apiEndpoints: Vec<String>) {
         }
     }
 
-    if globalBrowserEnabled.load(Ordering::SeqCst) {
+    if app().cfg.browser_enabled.load(Ordering::SeqCst) {
         let consoleEndpointStr = stripStandardPorts(getConsoleEndpoints(), &app().rt.srv_console_host.read()).join(" ");
         logger::Startup(&(color::Blue("WebUI: ") + &color::Bold(&format!("{} ", consoleEndpointStr))), &[]);
-        if color::IsTerminal() && (!app().rt.server_ctxt.read().Anonymous && !app().rt.server_ctxt.read().JSON && globalAPIConfig.permitRootAccess()) {
+        if color::IsTerminal() && (!app().rt.server_ctxt.read().Anonymous && !app().rt.server_ctxt.read().JSON && app().cfg.api_config.permitRootAccess()) {
             logger::Startup(&(color::Blue("   RootUser: ") + &color::Bold(&format!("{} ", cred.AccessKey))), &[]);
             logger::Startup(&(color::Blue("   RootPass: ") + &color::Bold(&format!("{} ", cred.SecretKey))), &[]);
         }
@@ -191,7 +191,7 @@ pub fn printLambdaTargets() {
     };
 
     let mut arnMsg = color::Blue("Object Lambda ARNs: ");
-    for arn in list.List(&globalSite.read().Region()) {
+    for arn in list.List(&app().cfg.site.read().Region()) {
         arnMsg += &color::Bold(&format!("{} ", arn));
     }
     logger::Startup(&(arnMsg + "\n"), &[]);
@@ -225,7 +225,7 @@ pub fn printCLIAccessMsg(endPoint: &str, alias: &str) {
     const mcQuickStartGuide: &str = "https://s3.lite/docs/reference/s3.lite-mc/#quickstart";
 
     // Configure mc and print platform-specific connection information.
-    if color::IsTerminal() && (!app().rt.server_ctxt.read().Anonymous && globalAPIConfig.permitRootAccess()) {
+    if color::IsTerminal() && (!app().rt.server_ctxt.read().Anonymous && app().cfg.api_config.permitRootAccess()) {
         logger::Startup(&(color::Blue("\nCLI: ") + mcQuickStartGuide), &[]);
         let mcMessage = format!("$ mc alias set '{}' '{}' '{}' '{}'", alias,
             endPoint, cred.AccessKey, cred.SecretKey);

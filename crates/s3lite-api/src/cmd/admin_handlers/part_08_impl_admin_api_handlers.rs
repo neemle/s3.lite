@@ -221,12 +221,12 @@ impl adminAPIHandlers {
             return;
         }
 
-        if GlobalKMS.read().is_none() {
+        if app().cfg.kms.read().is_none() {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrKMSNotConfigured), &r.URL);
             return;
         }
 
-        if let Err(err) = GlobalKMS.read().clone().unwrap().CreateKey(&kms::CreateKeyRequest {
+        if let Err(err) = app().cfg.kms.read().clone().unwrap().CreateKey(&kms::CreateKeyRequest {
             Name: r.Form.Get("key-id"),
             ..Default::default()
         }).await {
@@ -245,12 +245,12 @@ impl adminAPIHandlers {
             return;
         }
 
-        if GlobalKMS.read().is_none() {
+        if app().cfg.kms.read().is_none() {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrKMSNotConfigured), &r.URL);
             return;
         }
 
-        let stat = match GlobalKMS.read().clone().unwrap().Status().await {
+        let stat = match app().cfg.kms.read().clone().unwrap().Status().await {
             Ok(s) => s,
             Err(err) => {
                 writeCustomErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrInternalError), &err.to_string(), &r.URL);
@@ -276,11 +276,11 @@ impl adminAPIHandlers {
             return;
         }
 
-        if GlobalKMS.read().is_none() {
+        if app().cfg.kms.read().is_none() {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrKMSNotConfigured), &r.URL);
             return;
         }
-        let kmsSys = GlobalKMS.read().clone().unwrap();
+        let kmsSys = app().cfg.kms.read().clone().unwrap();
 
         let mut keyID = r.Form.Get("key-id");
         if keyID == "" {

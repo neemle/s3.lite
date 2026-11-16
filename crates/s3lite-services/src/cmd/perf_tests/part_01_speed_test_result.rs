@@ -99,8 +99,8 @@ pub async fn selfSpeedTest(ctx: &Ctx, opts: speedTestOpts) -> Result<SpeedTestRe
     };
 
     let mut clnt = app().rt.srv_client.read().clone().unwrap();
-    if !globalAPIConfig.permitRootAccess() {
-        let mut region = globalSite.read().Region();
+    if !app().cfg.api_config.permitRootAccess() {
+        let mut region = app().cfg.site.read().Region();
         if region == "" {
             region = "us-east-1".to_string();
         }

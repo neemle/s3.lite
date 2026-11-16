@@ -159,7 +159,7 @@ impl objectAPIHandlers {
                 return;
             }
         } else if rAuthType == authTypePresigned || rAuthType == authTypeSigned {
-            s3Error = reqSignatureV4Verify(r, &globalSite.read().Region(), serviceS3).await;
+            s3Error = reqSignatureV4Verify(r, &app().cfg.site.read().Region(), serviceS3).await;
             if s3Error != ErrNone {
                 writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
                 return;

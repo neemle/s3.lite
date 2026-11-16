@@ -367,7 +367,7 @@ impl SiteReplicationSys {
         };
         s.OpenID = globalIAMSys.OpenIDConfig.read().GetSettings();
         if s.OpenID.Enabled {
-            s.OpenID.Region = globalSite.read().Region();
+            s.OpenID.Region = app().cfg.site.read().Region();
         }
         s
     }

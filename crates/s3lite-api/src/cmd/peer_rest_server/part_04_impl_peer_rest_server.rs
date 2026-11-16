@@ -114,7 +114,7 @@ impl peerRESTServer {
             v.Recycle();
             return grid::NewRemoteErrString("invalid request (peerRESTListenPrefix)");
         }
-        globalAPIConfig.getRequestsPoolCapacity();
+        app().cfg.api_config.getRequestsPoolCapacity();
         if prefixes.len() == 1 {
             if let Err(err) = event::ValidateFilterRuleValue(&prefixes[0]) {
                 v.Recycle();
@@ -160,7 +160,7 @@ impl peerRESTServer {
 
         // Listen Publisher uses nonblocking publish and hence does not wait for slow subscribers.
         // Use buffered channel to take care of burst sends or slow w.Write()
-        let (chTx, mut ch) = mpsc::channel::<event::Event>(globalAPIConfig.getRequestsPoolCapacity() as usize);
+        let (chTx, mut ch) = mpsc::channel::<event::Event>(app().cfg.api_config.getRequestsPoolCapacity() as usize);
         let listenBucket = values.Get(peerRESTListenBucket);
         let err = globalHTTPListen.Subscribe(mask, chTx, ctx.to_token().clone(), Some(Arc::new(move |ev: &event::Event| -> bool {
             if ev.S3.Bucket.Name != "" && listenBucket != "" {

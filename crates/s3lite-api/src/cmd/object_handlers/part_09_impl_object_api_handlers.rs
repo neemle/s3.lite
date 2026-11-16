@@ -97,8 +97,8 @@ impl objectAPIHandlers {
             *r = nr;
         }
 
-        if globalDNSConfig.is_some() {
-            if let Err(err) = globalDNSConfig.as_ref().unwrap().Get(&bucket).await {
+        if app().cfg.dns_config.is_some() {
+            if let Err(err) = app().cfg.dns_config.as_ref().unwrap().Get(&bucket).await {
                 if !s3lite_errkit::has(&err, &dns::DnsError::NotImplemented) {
                     writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
                     return;

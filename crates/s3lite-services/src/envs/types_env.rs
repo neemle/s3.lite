@@ -31,7 +31,7 @@ impl ServerEnv for RootServerEnv {
     }
 
     fn object_max_versions(&self) -> i64 {
-        globalAPIConfig.getObjectMaxVersions()
+        app().cfg.api_config.getObjectMaxVersions()
     }
 
     fn orchestrated(&self) -> bool {

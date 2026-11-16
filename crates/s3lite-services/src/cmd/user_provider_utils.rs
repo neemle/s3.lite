@@ -86,7 +86,7 @@ pub fn populateProviderInfoFromClaims(claims: &HashMap<String, serde_json::Value
 pub fn getOpenIDCfgNameFromClaims(claims: &HashMap<String, serde_json::Value>) -> (String, bool) {
     let roleArn = claims.get(roleArnClaim);
 
-    let s = globalServerConfig.read().clone().unwrap_or_default();
+    let s = app().cfg.server_config.read().clone().unwrap_or_default();
     let configs = match globalIAMSys.OpenIDConfig.read().GetConfigList(&s) {
         Ok(c) => c,
         Err(err) => return (String::new(), false),

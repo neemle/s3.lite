@@ -36,7 +36,7 @@ impl IAMObjectStore {
         registerIamAnyTypes();
         let mut data = jsoniter::MarshalAny(item)?; // jsoniter.ConfigCompatibleWithStandardLibrary
         let plain = data.clone();
-        let gkms = GlobalKMS.read().clone();
+        let gkms = app().cfg.kms.read().clone();
         if let Some(gkms) = gkms {
             data = config::EncryptBytes(&gkms, &data, &kms::Context::from([
                 (sysMetaBucket.to_string(), pathx::join(&[sysMetaBucket, objPath])),

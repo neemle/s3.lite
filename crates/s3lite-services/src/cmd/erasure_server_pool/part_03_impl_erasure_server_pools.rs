@@ -238,11 +238,11 @@ impl erasureServerPools {
         let mut b = madmin::BackendInfo::default();
         b.Type = madmin::Erasure;
 
-        let mut scParity = globalStorageClass.read().GetParityForSC(storageclass::STANDARD);
+        let mut scParity = app().cfg.storage_class.read().GetParityForSC(storageclass::STANDARD);
         if scParity < 0 {
             scParity = self.serverPools[0].defaultParityCount as i32;
         }
-        let rrSCParity = globalStorageClass.read().GetParityForSC(storageclass::RRS);
+        let rrSCParity = app().cfg.storage_class.read().GetParityForSC(storageclass::RRS);
 
         // Data blocks can vary per pool, but parity is same.
         for (i, setDriveCount) in self.SetDriveCounts().into_iter().enumerate() {

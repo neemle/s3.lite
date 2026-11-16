@@ -18,7 +18,7 @@ pub use crate::domain::kernel::hostaddr::{ipTo4, isHostIP, sortIPs};
 pub use s3lite_types::reloc::hostnet::*;
 
 pub fn getConsoleEndpoints() -> Vec<String> {
-    if let Some(u) = globalBrowserRedirectURL.read().as_ref() {
+    if let Some(u) = app().cfg.browser_redirect_url.read().as_ref() {
         return vec![u.String()];
     }
     let ipList: Vec<String>;

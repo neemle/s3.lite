@@ -241,7 +241,7 @@ impl transitionState {
     // Init initializes t with given objAPI and instantiates the configured number
     // of transition workers.
     pub fn Init(self: &Arc<Self>, objAPI: Arc<dyn ObjectLayer>) {
-        let mut n = globalAPIConfig.getTransitionWorkers();
+        let mut n = app().cfg.api_config.getTransitionWorkers();
         // Prefer ilm.transition_workers over now deprecated api.transition_workers
         let tw = globalILMConfig.getTransitionWorkers();
         if tw > 0 {

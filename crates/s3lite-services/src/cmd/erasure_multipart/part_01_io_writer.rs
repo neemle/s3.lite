@@ -199,11 +199,11 @@ impl erasureObjects {
                     modTime = fi.ModTime;
                     wait.await;
                 }
-                if time_Since(&modTime) < globalAPIConfig.getStaleUploadsExpiry() {
+                if time_Since(&modTime) < app().cfg.api_config.getStaleUploadsExpiry() {
                     hasSkippedUploads = true;
                     continue;
                 }
-                let w = xioutil::NewDeadlineWorker(globalDriveConfig.read().GetMaxTimeout());
+                let w = xioutil::NewDeadlineWorker(app().cfg.drive_config.read().GetMaxTimeout());
                 let drivePath = drivePath.clone();
                 let _ = w.Run(move || -> Result<()> {
                     let wait = deleteMultipartCleanupSleeper.Timer(&GlobalContext);
@@ -217,7 +217,7 @@ impl erasureObjects {
             if hasSkippedUploads {
                 continue;
             }
-            let w = xioutil::NewDeadlineWorker(globalDriveConfig.read().GetMaxTimeout());
+            let w = xioutil::NewDeadlineWorker(app().cfg.drive_config.read().GetMaxTimeout());
             let drivePath = drivePath.clone();
             let _ = w.Run(move || -> Result<()> {
                 let wait = deleteMultipartCleanupSleeper.Timer(&GlobalContext);
@@ -238,11 +238,11 @@ impl erasureObjects {
                 Ok(vi) => vi,
                 Err(err) => continue,
             };
-            let w = xioutil::NewDeadlineWorker(globalDriveConfig.read().GetMaxTimeout());
+            let w = xioutil::NewDeadlineWorker(app().cfg.drive_config.read().GetMaxTimeout());
             let drivePath = drivePath.clone();
             let _ = w.Run(move || -> Result<()> {
                 let wait = deleteMultipartCleanupSleeper.Timer(&GlobalContext);
-                if time_Since(&vi.Created) > globalAPIConfig.getStaleUploadsExpiry() {
+                if time_Since(&vi.Created) > app().cfg.api_config.getStaleUploadsExpiry() {
                     let pathUUID = mustGetUUID();
                     let targetPath = pathJoin(&[&drivePath, sysMetaTmpDeletedBucket, &pathUUID]);
 

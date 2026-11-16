@@ -125,7 +125,7 @@ pub fn loadEnvVarsFromFiles() {
 
 pub fn serverHandleEarlyEnvVars() {
     match config::ParseBool(&env::Get(config::EnvBrowser, config::EnableOn)) {
-        Ok(b) => globalBrowserEnabled.store(b, Ordering::SeqCst),
+        Ok(b) => app().cfg.browser_enabled.store(b, Ordering::SeqCst),
         Err(err) => {
             logger::Fatal(&Error::from(config::ErrInvalidBrowserValue(Some(&err))), "Invalid MINIO_BROWSER value in environment variable", &[]);
         }
@@ -142,7 +142,7 @@ pub async fn serverHandleEnvVars() {
         logger::Fatal(&err, "Invalid %s value in environment variable", &[&handlers::EnvTrustedProxies]);
     }
 
-    if globalBrowserEnabled.load(Ordering::SeqCst) {
+    if app().cfg.browser_enabled.load(Ordering::SeqCst) {
         let redirectURL = env::Get(config::EnvBrowserRedirectURL, "");
         if redirectURL != "" {
             let u = match xnet::ParseHTTPURL(&redirectURL) {
@@ -157,9 +157,9 @@ pub async fn serverHandleEnvVars() {
                 let err = anyhow!("URL contains unexpected resources, expected URL to be one of http(s)://console.example.com or a /minio subpath on an API endpoint such as http(s)://s3.lite.example.com/s3.lite: {}", u.String());
                 logger::Fatal(&err, "Invalid MINIO_BROWSER_REDIRECT_URL value is environment variable", &[]);
             }
-            *globalBrowserRedirectURL.write() = Some(Arc::new(u));
+            *app().cfg.browser_redirect_url.write() = Some(Arc::new(u));
         }
-        globalBrowserRedirect.store(env::Get(config::EnvBrowserRedirect, config::EnableOn) == config::EnableOn, Ordering::SeqCst);
+        app().cfg.browser_redirect.store(env::Get(config::EnvBrowserRedirect, config::EnableOn) == config::EnableOn, Ordering::SeqCst);
     }
 
     let serverURL = env::Get(config::EnvSrvServerURL, "");
@@ -335,7 +335,7 @@ pub fn loadRootCredentials() -> auth::Credentials {
 /// a KMS is configured, no manual credentials have been specified and if root
 /// access is disabled.
 pub async fn autoGenerateRootCredentials() -> auth::Credentials {
-    let kmsInst = match GlobalKMS.read().clone() {
+    let kmsInst = match app().cfg.kms.read().clone() {
         None => return globalActiveCred.read().clone(),
         Some(k) => k,
     };

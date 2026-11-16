@@ -248,7 +248,7 @@ impl TierConfigMgr {
         let payloadSize = b.len() as i64;
         let br = std::io::Cursor::new(b);
         let hr = Arc::new(hash::NewReader(&ctx.clone(), Box::new(hash::PlainReader(Box::new(br))), payloadSize, "", "", payloadSize)?);
-        if GlobalKMS.read().is_none() {
+        if app().cfg.kms.read().is_none() {
             return Ok((NewPutObjReader(hr), ObjectOptions { MaxParity: true, ..Default::default() }));
         }
 

@@ -35,7 +35,7 @@ impl EventNotifier {
         let evnot = self;
         let mut arns: Vec<String> = vec![];
         // TODO(port): Go `evnot == nil` check; receiver is never nil in Rust
-        let region = globalSite.read().Region();
+        let region = app().cfg.site.read().Region();
         for (tid, _) in evnot.targetList.TargetMap() {
             // httpclient target is part of ListenNotification
             // which doesn't need to be listed as part of the ARN list
@@ -57,7 +57,7 @@ impl EventNotifier {
             None => return,
             Some(c) => c,
         };
-        let region = globalSite.read().Region();
+        let region = app().cfg.site.read().Region();
         let mut config = (**config).clone();
         config.SetRegion(&region);
         if let Err(err) = config.Validate(&region, &globalEventNotifier.targetList) {
@@ -134,7 +134,7 @@ impl EventNotifier {
         }
 
         // If MINIO_API_SYNC_EVENTS is set, send events synchronously.
-        evnot.targetList.Send(args.ToEvent(true), targetIDSet, globalAPIConfig.isSyncEventsEnabled());
+        evnot.targetList.Send(args.ToEvent(true), targetIDSet, app().cfg.api_config.isSyncEventsEnabled());
     }
 }
 

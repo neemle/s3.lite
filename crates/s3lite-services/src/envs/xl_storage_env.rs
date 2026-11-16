@@ -17,7 +17,7 @@ struct RootXlStorageEnv;
 #[async_trait::async_trait]
 impl XlStorageEnv for RootXlStorageEnv {
     fn drive_max_timeout(&self) -> Duration {
-        globalDriveConfig.read().GetMaxTimeout()
+        app().cfg.drive_config.read().GetMaxTimeout()
     }
 
     fn local_node_name(&self) -> String {
@@ -53,11 +53,11 @@ impl XlStorageEnv for RootXlStorageEnv {
     }
 
     fn inline_block(&self) -> i64 {
-        globalStorageClass.read().InlineBlock()
+        app().cfg.storage_class.read().InlineBlock()
     }
 
     fn odirect_enabled(&self) -> bool {
-        globalAPIConfig.odirectEnabled()
+        app().cfg.api_config.odirectEnabled()
     }
 
     fn get_byte_buffer(&self, cap: usize) -> Vec<u8> {

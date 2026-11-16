@@ -318,6 +318,3 @@ pub fn initHelp() {
     config::RegisterHelpDeprecatedSubSys(deprecatedHelpKVMap);
 }
 
-// globalServerConfig server config.
-pub static globalServerConfig: Lazy<PLRwLock<Option<config::Config>>> = Lazy::new(|| PLRwLock::new(None));
-pub static globalServerConfigMu: PLRwLock<()> = PLRwLock::new(());

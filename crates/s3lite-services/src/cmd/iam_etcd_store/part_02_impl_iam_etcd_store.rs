@@ -26,7 +26,7 @@ impl IAMEtcdStore {
         registerIamAnyTypes();
         let mut data = json::MarshalAny(item)?;
         let plain = data.clone();
-        let gkms = GlobalKMS.read().clone();
+        let gkms = app().cfg.kms.read().clone();
         if let Some(gkms) = gkms {
             data = config::EncryptBytes(&gkms, &data, &kms::Context::from([
                 (sysMetaBucket.to_string(), pathx::join(&[sysMetaBucket, itemPath])),

@@ -36,7 +36,7 @@ impl adminAPIHandlers {
         }
         let objectAPI = objectAPI.unwrap();
 
-        let cfg = globalServerConfig.read().clone().unwrap_or_default();
+        let cfg = app().cfg.server_config.read().clone().unwrap_or_default();
         let vars = mux::Vars(r);
         let key = vars.get("key").cloned().unwrap_or_default();
 
@@ -310,7 +310,7 @@ impl adminAPIHandlers {
         }
         let objectAPI = objectAPI.unwrap();
 
-        let cfg = globalServerConfig.read().clone().unwrap_or_default();
+        let cfg = app().cfg.server_config.read().clone().unwrap_or_default();
 
         let mut s = String::new();
         let hkvs = config::HelpSubSysMap.read().get("").cloned().unwrap_or_default();

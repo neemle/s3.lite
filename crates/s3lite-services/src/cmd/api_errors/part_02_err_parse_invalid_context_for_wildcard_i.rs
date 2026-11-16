@@ -29,7 +29,7 @@ pub trait errorCodeMapExt {
 
 impl errorCodeMapExt for errorCodeMap {
     fn ToAPIErrWithErr(&self, errCode: APIErrorCode, err: Option<&Error>) -> APIError {
-        let region = globalSite.read().Region();
+        let region = app().cfg.site.read().Region();
         self.ToAPIErrWithRegion(errCode, err, &region)
     }
 

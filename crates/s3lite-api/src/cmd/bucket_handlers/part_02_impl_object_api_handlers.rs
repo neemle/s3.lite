@@ -62,7 +62,7 @@ impl objectAPIHandlers {
         // Generate response.
         let mut encodedSuccessResponse = encodeResponse(&LocationResponse::default());
         // Get current region.
-        let region = globalSite.read().Region();
+        let region = app().cfg.site.read().Region();
         if region != globalSrvDefaultRegion {
             encodedSuccessResponse = encodeResponse(&LocationResponse {
                 Location: region,
@@ -160,8 +160,8 @@ impl objectAPIHandlers {
 
         // If etcd, dns federation configured list buckets from etcd.
         let mut bucketsInfo: Vec<BucketInfo> = Vec::new();
-        if globalDNSConfig.is_some() && globalBucketFederation.load(std::sync::atomic::Ordering::SeqCst) {
-            let dnsBuckets = match globalDNSConfig.List().await {
+        if app().cfg.dns_config.is_some() && app().cfg.bucket_federation.load(std::sync::atomic::Ordering::SeqCst) {
+            let dnsBuckets = match app().cfg.dns_config.List().await {
                 Ok(v) => v,
                 Err(err) => {
                     if !IsErrIgnored(&err,

@@ -20,12 +20,12 @@ use crate::vendor::errors; // Go stdlib errors: Is
 
 /// Save config file to corresponding backend
 pub fn Save<T: Serialize>(configFile: &str, data: &T) -> Result<()> {
-    quick::SaveConfig(data, configFile, &globalEtcdClient.read().clone())
+    quick::SaveConfig(data, configFile, &app().cfg.etcd_client.read().clone())
 }
 
 /// Load config from backend
 pub fn Load<T: Serialize + serde::de::DeserializeOwned>(configFile: &str, data: &mut T) -> Result<quick::Config> {
-    quick::LoadConfig(configFile, &globalEtcdClient.read().clone(), data)
+    quick::LoadConfig(configFile, &app().cfg.etcd_client.read().clone(), data)
 }
 
 pub async fn readConfigWithoutMigrate(ctx: &Ctx, objAPI: &dyn ObjectLayer) -> Result<config::Config> {

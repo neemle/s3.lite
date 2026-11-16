@@ -33,7 +33,7 @@ pub async fn newUnsignedV4ChunkedReader(req: &mut nethttp::Request, trailer: boo
     // Any claimed header credential must pass the complete SigV4 parser. The
     // streaming auth classification does not require the algorithm prefix.
     if req.Header.Get(xhttp::Authorization) != "" {
-        let errCode = doesSignatureMatch(unsignedPayloadTrailer, req, &globalSite.read().Region(), serviceS3).await;
+        let errCode = doesSignatureMatch(unsignedPayloadTrailer, req, &app().cfg.site.read().Region(), serviceS3).await;
         if errCode != ErrNone {
             return (None, errCode);
         }

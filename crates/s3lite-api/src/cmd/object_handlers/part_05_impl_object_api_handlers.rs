@@ -158,7 +158,7 @@ pub const federatedInternalAppName: &str = "minio-federated";
 // Applicable only in a federated deployment
 // var getRemoteInstanceClient = func(...)
 pub async fn getRemoteInstanceClient(r: &Request, host: &str) -> Result<s3client::Core> {
-    let cred = getReqAccessCred(r, &globalSite.read().Region()).await;
+    let cred = getReqAccessCred(r, &app().cfg.site.read().Region()).await;
     let mut transport = getRemoteInstanceTransport();
     if transport.is_none() {
         transport = Some(http::DefaultTransport.clone() as Arc<dyn http::RoundTripper>);
@@ -228,10 +228,10 @@ pub async fn isRemoteCopyRequired(ctx: &Ctx, srcBucket: &str, dstBucket: &str, o
 
 // Check if the bucket is on a remote site, this code only gets executed when federation is enabled.
 pub async fn isRemoteCallRequired(ctx: &Ctx, bucket: &str, objAPI: Arc<dyn ObjectLayer>) -> bool {
-    if globalDNSConfig.is_none() {
+    if app().cfg.dns_config.is_none() {
         return false;
     }
-    if globalBucketFederation.load(std::sync::atomic::Ordering::SeqCst) {
+    if app().cfg.bucket_federation.load(std::sync::atomic::Ordering::SeqCst) {
         let res = objAPI.GetBucketInfo(ctx, bucket, BucketOptions::default()).await;
         return match res {
             Err(err) => s3lite_errkit::has(&err, &BucketNotFound { Bucket: bucket.to_string(), ..Default::default() }),

@@ -55,7 +55,7 @@ impl objectAPIHandlers {
             Some(c) => (*c).clone(),
             None => event::Config::default(),
         };
-        let region = globalSite.read().Region();
+        let region = app().cfg.site.read().Region();
         config.SetRegion(&region);
         if let Err(err) = config.Validate(&region, &globalEventNotifier.targetList) {
             let arnErr = s3lite_errkit::find::<_, event::ErrARNNotFound>(&err);
@@ -132,7 +132,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        let config = match event::ParseConfig(std::io::Read::take(&mut r.Body, r.ContentLength.max(0) as u64), &globalSite.read().Region(), &globalEventNotifier.targetList) {
+        let config = match event::ParseConfig(std::io::Read::take(&mut r.Body, r.ContentLength.max(0) as u64), &app().cfg.site.read().Region(), &globalEventNotifier.targetList) {
             Ok(c) => c,
             Err(err) => {
                 let mut apiErr = errorCodes.ToAPIErr(ErrMalformedXML);

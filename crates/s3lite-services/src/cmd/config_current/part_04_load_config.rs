@@ -46,8 +46,8 @@ pub async fn loadConfig(objAPI: &dyn ObjectLayer, data: &[u8]) -> Result<()> {
 
     // hold the mutex lock before a new config is assigned.
     {
-        let _g = globalServerConfigMu.write();
-        *globalServerConfig.write() = Some(srvCfg);
+        let _g = app().cfg.server_config_mu.write();
+        *app().cfg.server_config.write() = Some(srvCfg);
     }
 
     Ok(())

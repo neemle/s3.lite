@@ -39,7 +39,7 @@ pub async fn authenticateRequest(ctx: &Ctx, r: &mut http::Request, action: polic
             (cred, owner, s3Err) = getReqAccessKeyV2(r).await;
         }
         authTypeSigned | authTypePresigned => {
-            let mut region = globalSite.read().Region();
+            let mut region = app().cfg.site.read().Region();
             match action {
                 policy::GetBucketLocationAction | policy::ListAllMyBucketsAction => {
                     region = String::new();
@@ -60,7 +60,7 @@ pub async fn authenticateRequest(ctx: &Ctx, r: &mut http::Request, action: polic
 
     logger::GetReqInfo(ctx).unwrap().set_cred(cred.clone());
     logger::GetReqInfo(ctx).unwrap().set_owner(owner);
-    logger::GetReqInfo(ctx).unwrap().set_region(globalSite.read().Region());
+    logger::GetReqInfo(ctx).unwrap().set_region(app().cfg.site.read().Region());
 
     // region is valid only for CreateBucketAction.
     let mut region = String::new();

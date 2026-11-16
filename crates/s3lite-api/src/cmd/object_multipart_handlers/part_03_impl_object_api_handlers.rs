@@ -308,7 +308,7 @@ impl objectAPIHandlers {
 
         if isRemoteCopyRequired(&ctx, &srcBucket, &dstBucket, objectAPI.clone()).await {
             let dstRecords: Vec<dns::SrvRecord>;
-            dstRecords = match globalDNSConfig.Get(&dstBucket).await {
+            dstRecords = match app().cfg.dns_config.Get(&dstBucket).await {
                 Ok(v) => v,
                 Err(err) => {
                     writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);

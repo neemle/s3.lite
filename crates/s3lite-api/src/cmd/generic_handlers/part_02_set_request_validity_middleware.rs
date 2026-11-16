@@ -143,7 +143,7 @@ pub fn setBucketForwardingMiddleware(h: http::Handler) -> http::Handler {
             // Per-bucket CORS preserves an explicitly allowed "null" origin.
             w.Header().Set("Access-Control-Allow-Origin", "*");
         }
-        if globalDNSConfig.is_none() || !globalBucketFederation.load(Ordering::SeqCst)
+        if app().cfg.dns_config.is_none() || !app().cfg.bucket_federation.load(Ordering::SeqCst)
             || guessIsHealthCheckReq(Some(&mut r)) || guessIsMetricsReq(Some(&mut r))
             || guessIsRPCReq(Some(&r)) || guessIsLoginSTSReq(Some(&r)) || isAdminReq(&r) || isKMSReq(&r)
         {
@@ -181,7 +181,7 @@ pub fn setBucketForwardingMiddleware(h: http::Handler) -> http::Handler {
                 return;
             }
         }
-        let sr = match globalDNSConfig.as_ref().unwrap().Get(&bucket).await {
+        let sr = match app().cfg.dns_config.as_ref().unwrap().Get(&bucket).await {
             Ok(sr) => sr,
             Err(err) => {
                 let (wd, rd) = (w.clone(), r.clone());

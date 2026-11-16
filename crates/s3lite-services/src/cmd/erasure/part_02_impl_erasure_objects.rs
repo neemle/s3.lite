@@ -149,7 +149,7 @@ impl erasureObjects {
                     Ok(())
                 });
                 for ddir in ddirs {
-                    let w = xioutil::NewDeadlineWorker(globalDriveConfig.read().GetMaxTimeout());
+                    let w = xioutil::NewDeadlineWorker(app().cfg.drive_config.read().GetMaxTimeout());
                     let ctx = ctx.clone();
                     let drivePath = drivePath.clone();
                     let _ = w.Run(move || -> Result<()> {

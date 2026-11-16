@@ -90,7 +90,7 @@ pub async fn saveServerConfigHistory(ctx: &Ctx, objAPI: &dyn ObjectLayer, kv: Ve
     let uuidKV = format!("{}{}", mustGetUUID(), kvPrefix);
     let historyFile = pathJoin(&[sysConfigHistoryPrefix, &uuidKV]);
 
-    if let Some(kmsInst) = GlobalKMS.read().clone() {
+    if let Some(kmsInst) = app().cfg.kms.read().clone() {
         kv = config::EncryptBytes(&kmsInst, &kv, &kms::Context::from([
             (sysMetaBucket.to_string(), pathx::join(&[sysMetaBucket, &historyFile])),
         ])).await?;
@@ -102,7 +102,7 @@ pub async fn saveServerConfig<T: Serialize + ?Sized>(ctx: &Ctx, objAPI: &dyn Obj
     let mut data = serde_json::to_vec(cfg)?;
 
     let configFile = pathx::join(&[sysConfigPrefix, sysConfigFile]);
-    if let Some(kmsInst) = GlobalKMS.read().clone() {
+    if let Some(kmsInst) = app().cfg.kms.read().clone() {
         data = config::EncryptBytes(&kmsInst, &data, &kms::Context::from([
             (sysMetaBucket.to_string(), pathx::join(&[sysMetaBucket, &configFile])),
         ])).await?;
@@ -182,8 +182,8 @@ pub async fn initConfig(objAPI: Option<&dyn ObjectLayer>) -> Result<()> {
 
         // hold the mutex lock before a new config is assigned.
         {
-            let _g = globalServerConfigMu.write();
-            *globalServerConfig.write() = Some(srvCfg);
+            let _g = app().cfg.server_config_mu.write();
+            *app().cfg.server_config.write() = Some(srvCfg);
         }
 
         Ok(())

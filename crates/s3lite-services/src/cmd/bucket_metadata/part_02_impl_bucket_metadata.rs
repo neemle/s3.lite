@@ -299,7 +299,7 @@ impl BucketMetadata {
     pub async fn migrateTargetConfig(&mut self, ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>) -> Result<()> {
         let b = self;
         // early return if no targets or already encrypted
-        if b.BucketTargetsConfigJSON.len() == 0 || GlobalKMS.is_none() || b.BucketTargetsConfigMetaJSON.len() != 0 {
+        if b.BucketTargetsConfigJSON.len() == 0 || app().cfg.kms.is_none() || b.BucketTargetsConfigMetaJSON.len() != 0 {
             return Ok(());
         }
 
@@ -316,14 +316,14 @@ impl BucketMetadata {
 
 // encrypt bucket metadata if kms is configured.
 pub async fn encryptBucketMetadata(ctx: &Ctx, bucket: &str, input: &[u8], kmsContext: kms::Context) -> Result<(Vec<u8>, Vec<u8>)> {
-    if GlobalKMS.is_none() {
+    if app().cfg.kms.is_none() {
         let output = input.to_vec();
         return Ok((output, Vec::new()));
     }
 
     let mut metadata: HashMap<String, String> = HashMap::new();
     let mut genReq = kms::GenerateKeyRequest { AssociatedData: kmsContext, ..Default::default() };
-    let key = GlobalKMS.as_ref().unwrap().GenerateKey(&mut genReq).await?;
+    let key = app().cfg.kms.as_ref().unwrap().GenerateKey(&mut genReq).await?;
 
     let mut outbuf: Vec<u8> = Vec::new();
     let objectKey = crypto::GenerateKey(&key.Plaintext, None);
@@ -336,11 +336,11 @@ pub async fn encryptBucketMetadata(ctx: &Ctx, bucket: &str, input: &[u8], kmsCon
 
 // decrypt bucket metadata if kms is configured.
 pub async fn decryptBucketMetadata(input: &[u8], bucket: &str, meta: &HashMap<String, String>, kmsContext: kms::Context) -> Result<Vec<u8>> {
-    if GlobalKMS.is_none() {
+    if app().cfg.kms.is_none() {
         return Err(EncryptionError::KMSNotConfigured.into());
     }
     let (keyID, kmsKey, sealedKey) = crypto::S3.ParseMetadata(meta)?;
-    let extKey = GlobalKMS.as_ref().unwrap().Decrypt(&kms::DecryptRequest {
+    let extKey = app().cfg.kms.as_ref().unwrap().Decrypt(&kms::DecryptRequest {
         Name: keyID,
         Ciphertext: kmsKey,
         AssociatedData: kmsContext,

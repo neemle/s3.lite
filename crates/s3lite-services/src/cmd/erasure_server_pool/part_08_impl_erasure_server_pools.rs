@@ -193,7 +193,7 @@ impl erasureServerPools {
             Limit: maxKeysPlusOne(maxKeys, marker != ""),
             Marker: marker.to_string(),
             InclDeleted: true,
-            AskDisks: globalAPIConfig.getListQuorum(),
+            AskDisks: app().cfg.api_config.getListQuorum(),
             Versioned: true,
             ..Default::default()
         };

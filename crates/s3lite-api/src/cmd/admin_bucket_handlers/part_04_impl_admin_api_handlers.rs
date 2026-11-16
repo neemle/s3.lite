@@ -247,7 +247,7 @@ impl adminAPIHandlers {
             }
             match fileName {
                 bucketNotificationConfig => {
-                    let config = match event::ParseConfig(reader.take(sz as u64), &globalSite.read().Region(), &globalEventNotifier.targetList) {
+                    let config = match event::ParseConfig(reader.take(sz as u64), &app().cfg.site.read().Region(), &globalEventNotifier.targetList) {
                         Ok(c) => c,
                         Err(err) => {
                             rpt.SetStatus(bucket, fileName, Some(&anyhow!("{} ({})", errorCodes[&ErrMalformedXML].Description, err)));
@@ -359,7 +359,7 @@ impl adminAPIHandlers {
                     };
 
                     // Return error if KMS is not initialized
-                    if GlobalKMS.is_none() {
+                    if app().cfg.kms.is_none() {
                         rpt.SetStatus(bucket, fileName, Some(&anyhow!("{}", errorCodes[&ErrKMSNotConfigured].Description)));
                         continue;
                     }
@@ -367,7 +367,7 @@ impl adminAPIHandlers {
                     if kmsKey != "" {
                         let mut actx = kms::Context::default();
                         actx.0.insert("s3.lite admin API".to_string(), "ServerInfoHandler".to_string()); // Context for a test key operation
-                        if let Err(err) = GlobalKMS.as_ref().unwrap().GenerateKey(&mut kms::GenerateKeyRequest {
+                        if let Err(err) = app().cfg.kms.as_ref().unwrap().GenerateKey(&mut kms::GenerateKeyRequest {
                             Name: kmsKey.clone(),
                             AssociatedData: actx,
                             ..Default::default()

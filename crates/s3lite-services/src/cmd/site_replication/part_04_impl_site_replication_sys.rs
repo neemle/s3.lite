@@ -285,11 +285,11 @@ impl SiteReplicationSys {
             None => return Err(sentinel!(PeerError::ServerNotInitialized)),
         };
 
-        if let Some(dns) = globalDNSConfig.as_ref() {
+        if let Some(dns) = app().cfg.dns_config.as_ref() {
             dns.Delete(bucket).await?;
         }
         if let Err(err) = objAPI.DeleteBucket(&GlobalContext, bucket, opts).await {
-            if let Some(dns) = globalDNSConfig.as_ref() {
+            if let Some(dns) = app().cfg.dns_config.as_ref() {
                 if let Err(err2) = dns.Put(bucket).await {
                     replLogIf(&GlobalContext, anyhow!("Unable to restore bucket DNS entry {}, please fix it manually", err2), &[]);
                 }

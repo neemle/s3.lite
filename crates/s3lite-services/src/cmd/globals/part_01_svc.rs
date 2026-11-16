@@ -116,29 +116,16 @@ pub use s3lite_types::reloc::layout::{disksLayout, poolDisksLayout, serverCtxt};
 
 
 
-// This flag is set to 'true' by default
-pub static globalBrowserEnabled: AtomicBool = AtomicBool::new(true);
-
-// Custom browser redirect URL, not set by default
-// and it is automatically deduced.
-pub static globalBrowserRedirectURL: Svc<xnet::URL> = Svc::new();
-
-// Disable redirect, default is enabled.
-pub static globalBrowserRedirect: AtomicBool = AtomicBool::new(false);
-
-// globalBrowserConfig Browser user configurable settings
-pub static globalBrowserConfig: Lazy<PLRwLock<browser::Config>> = Lazy::new(|| PLRwLock::new(Default::default()));
-
-
-// Captures site name and region
-pub static globalSite: Lazy<PLRwLock<config::Site>> = Lazy::new(|| PLRwLock::new(Default::default()));
 
 
 
 
 
-// globalConfigSys server config system.
-pub static globalConfigSys: Svc<ConfigSys> = Svc::new();
+
+
+
+
+
 
 pub static globalNotificationSys: Svc<NotificationSys> = Svc::new();
 
@@ -155,20 +142,7 @@ pub static globalIAMSys: Svc<IAMSys> = Svc::new();
 pub static globalLifecycleSys: Svc<LifecycleSys> = Svc::new();
 pub static globalBucketSSEConfigSys: Svc<BucketSSEConfigSys> = Svc::new();
 pub static globalBucketTargetSys: Svc<BucketTargetSys> = Svc::new();
-// globalAPIConfig controls S3 API requests throttling,
-// healthCheck readiness deadlines and cors settings.
-pub static globalAPIConfig: Lazy<apiConfig> = Lazy::new(|| {
-    // globalAPIConfig = apiConfig{listQuorum: "strict", rootAccess: true}
-    let c = apiConfig::default();
-    {
-        let mut g = c.mu.write();
-        g.listQuorum = "strict".to_string();
-        g.rootAccess = true;
-    }
-    c
-});
 
-pub static globalStorageClass: Lazy<PLRwLock<storageclass::Config>> = Lazy::new(|| PLRwLock::new(Default::default()));
 
 pub static globalAuthNPlugin: Svc<idplugin::AuthNPlugin> = Svc::new();
 
@@ -183,14 +157,8 @@ pub static globalHTTPListen: Lazy<Arc<pubsub::PubSub<event::Event, pubsub::Mask>
 
 
 
-// The global subnet config
-pub static globalSubnetConfig: Lazy<PLRwLock<subnet::Config>> = Lazy::new(|| PLRwLock::new(Default::default()));
 
-// The global callhome config
-pub static globalCallhomeConfig: Lazy<PLRwLock<callhome::Config>> = Lazy::new(|| PLRwLock::new(Default::default()));
 
-// The global drive config
-pub static globalDriveConfig: Lazy<PLRwLock<drive::Config>> = Lazy::new(|| PLRwLock::new(Default::default()));
 
 
 
@@ -218,8 +186,6 @@ pub static globalBucketObjectLockSys: Svc<BucketObjectLockSys> = Svc::new();
 pub static globalBucketQuotaSys: Svc<BucketQuotaSys> = Svc::new();
 pub static globalBucketVersioningSys: Svc<BucketVersioningSys> = Svc::new();
 
-// Allocated etcd endpoint for config and bucket DNS.
-pub static globalEtcdClient: Svc<crate::vendor::etcd::Client> = Svc::new();
 
 // Cluster replication manager.
 pub static globalSiteReplicationSys: Lazy<Arc<SiteReplicationSys>> = Lazy::new(|| Arc::new(Default::default()));
@@ -227,7 +193,4 @@ pub static globalSiteReplicationSys: Lazy<Arc<SiteReplicationSys>> = Lazy::new(|
 // Cluster replication resync metrics
 pub static globalSiteResyncMetrics: Svc<siteResyncMetrics> = Svc::new();
 
-// Is set to true when Bucket federation is requested
-// and is 'true' when etcdConfig.PathPrefix is empty
-pub static globalBucketFederation: AtomicBool = AtomicBool::new(false);
 pub use s3lite_types::reloc::misc::globalSrvDefaultStorageClass;

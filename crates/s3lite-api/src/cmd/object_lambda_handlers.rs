@@ -35,7 +35,7 @@ pub fn getLambdaEventData(bucket: &str, object: &str, cred: auth::Credentials, r
         Creds: credentials::NewStaticV4(&cred.AccessKey, &cred.SecretKey, &cred.SessionToken),
         Secure: secure,
         Transport: globalRemoteTargetTransport.clone(),
-        Region: globalSite.read().Region(),
+        Region: app().cfg.site.read().Region(),
         ..Default::default()
     })?;
 
@@ -215,7 +215,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        if !globalAPIConfig.shouldGzipObjects() {
+        if !app().cfg.api_config.shouldGzipObjects() {
             w.Header().Set(gzhttp::HeaderNoCompression, "true");
         }
 

@@ -34,7 +34,7 @@ pub fn setCommonHeaders(w: &mut dyn xhttp::ResponseWriter) {
 
     // Set `x-amz-bucket-region` only if region is set on the server
     // by default s3.lite uses an empty region.
-    let region = globalSite.read().Region();
+    let region = app().cfg.site.read().Region();
     if region != "" {
         w.Header().Set(xhttp::AmzBucketRegion, &region);
     }

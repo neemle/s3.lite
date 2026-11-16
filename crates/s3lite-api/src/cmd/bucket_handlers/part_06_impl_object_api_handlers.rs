@@ -226,8 +226,8 @@ impl objectAPIHandlers {
             return;
         }
 
-        if globalDNSConfig.is_some() {
-            if let Err(err) = globalDNSConfig.Delete(&bucket).await {
+        if app().cfg.dns_config.is_some() {
+            if let Err(err) = app().cfg.dns_config.Delete(&bucket).await {
                 dnsLogIf(&ctx, anyhow!("Unable to delete bucket DNS entry {}; please delete it manually because the bucket no longer exists on s3.lite", err), &[]);
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
                 return;

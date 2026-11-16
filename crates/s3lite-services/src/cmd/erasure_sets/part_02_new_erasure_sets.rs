@@ -187,7 +187,7 @@ impl erasureSets {
     // deletes to be 2 seconds.
     pub async fn cleanupDeletedObjects(&self, ctx: &Ctx) {
         let s = self;
-        let mut timer = Box::pin(tokio::time::sleep(globalAPIConfig.getDeleteCleanupInterval()));
+        let mut timer = Box::pin(tokio::time::sleep(app().cfg.api_config.getDeleteCleanupInterval()));
 
         loop {
             tokio::select! {
@@ -206,7 +206,7 @@ impl erasureSets {
                     futures::future::join_all(futs).await;
 
                     // Reset for the next interval
-                    timer = Box::pin(tokio::time::sleep(globalAPIConfig.getDeleteCleanupInterval()));
+                    timer = Box::pin(tokio::time::sleep(app().cfg.api_config.getDeleteCleanupInterval()));
                 }
             }
         }
@@ -214,7 +214,7 @@ impl erasureSets {
 
     pub async fn cleanupStaleUploads(&self, ctx: &Ctx) {
         let s = self;
-        let mut timer = Box::pin(tokio::time::sleep(globalAPIConfig.getStaleUploadsCleanupInterval()));
+        let mut timer = Box::pin(tokio::time::sleep(app().cfg.api_config.getStaleUploadsCleanupInterval()));
         let changed = staleUploadsCleanupIntervalChangedCh.1.clone();
 
         loop {
@@ -239,7 +239,7 @@ impl erasureSets {
             }
 
             // Reset for the next interval
-            timer = Box::pin(tokio::time::sleep(globalAPIConfig.getStaleUploadsCleanupInterval()));
+            timer = Box::pin(tokio::time::sleep(app().cfg.api_config.getStaleUploadsCleanupInterval()));
         }
     }
 }

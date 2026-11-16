@@ -60,11 +60,11 @@ impl adminAPIHandlers {
         let cfgList: Result<Vec<madmin::IDPListItem>>;
         match idpCfgType.as_str() {
             madmin::OpenidIDPCfg => {
-                let cfg = globalServerConfig.read().clone().unwrap_or_default();
+                let cfg = app().cfg.server_config.read().clone().unwrap_or_default();
                 cfgList = globalIAMSys.OpenIDConfig.read().GetConfigList(&cfg);
             }
             madmin::LDAPIDPCfg => {
-                let cfg = globalServerConfig.read().clone().unwrap_or_default();
+                let cfg = app().cfg.server_config.read().clone().unwrap_or_default();
                 cfgList = globalIAMSys.LDAPConfig.read().GetConfigList(&cfg);
             }
 
@@ -122,7 +122,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        let cfg = globalServerConfig.read().clone().unwrap_or_default();
+        let cfg = app().cfg.server_config.read().clone().unwrap_or_default();
         let mut res: Result<Vec<madmin::IDPCfgInfo>> = Ok(Vec::new());
         match idpCfgType.as_str() {
             madmin::OpenidIDPCfg => {
@@ -189,7 +189,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        let cfgCopy = globalServerConfig.read().clone().unwrap_or_default();
+        let cfgCopy = app().cfg.server_config.read().clone().unwrap_or_default();
         let mut subSys = String::new();
         match idpCfgType.as_str() {
             madmin::OpenidIDPCfg => {

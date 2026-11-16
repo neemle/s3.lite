@@ -27,7 +27,7 @@ impl GatewayEnv for RootGatewayEnv {
     }
 
     fn region(&self) -> String {
-        globalSite.read().Region()
+        app().cfg.site.read().Region()
     }
 
     fn local_node_name(&self) -> String {

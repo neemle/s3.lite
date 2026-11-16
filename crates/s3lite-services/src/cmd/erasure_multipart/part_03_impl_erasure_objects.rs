@@ -183,12 +183,12 @@ impl erasureObjects {
             let mut onlineDisks = self.getDisks();
 
             // Get parity and data drive count based on storage class metadata
-            let mut parityDrives = globalStorageClass.read().GetParityForSC(&userDefined.get(xhttp::AmzStorageClass).cloned().unwrap_or_default());
+            let mut parityDrives = app().cfg.storage_class.read().GetParityForSC(&userDefined.get(xhttp::AmzStorageClass).cloned().unwrap_or_default());
             if parityDrives < 0 {
                 parityDrives = self.defaultParityCount as i32;
             }
 
-            if globalStorageClass.read().AvailabilityOptimized() {
+            if app().cfg.storage_class.read().AvailabilityOptimized() {
                 // If we have offline disks upgrade the number of erasure codes for this object.
                 let parityOrig = parityDrives;
 

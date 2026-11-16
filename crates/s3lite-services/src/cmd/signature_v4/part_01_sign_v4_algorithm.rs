@@ -211,7 +211,7 @@ pub fn compareSignatureV4(sig1: &str, sig2: &str) -> bool {
 // returns ErrNone if the signature matches.
 pub async fn doesPolicySignatureV4Match(formValues: &http::Header) -> (auth::Credentials, APIErrorCode) {
     // Server region.
-    let region = globalSite.read().Region();
+    let region = app().cfg.site.read().Region();
 
     // Parse credential tag.
     let (credHeader, s3Err) = parseCredentialHeader(&("Credential=".to_string() + &formValues.Get(xhttp::AmzCredential)), &region, serviceS3);

@@ -74,7 +74,7 @@ pub fn replicationHeadersSigned(r: &http::Request) -> bool {
     if !isRequestSignatureV4(r) || isRequestPresignedSignatureV4(r) {
         return false;
     }
-    let (sig, errCode) = parseSignV4(&r.Header.Get(xhttp::Authorization), &globalSite.read().Region(), serviceS3);
+    let (sig, errCode) = parseSignV4(&r.Header.Get(xhttp::Authorization), &app().cfg.site.read().Region(), serviceS3);
     if errCode != ErrNone {
         return false;
     }

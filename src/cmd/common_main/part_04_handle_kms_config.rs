@@ -62,7 +62,7 @@ pub async fn handleKMSConfig() {
             logger::Fatal(e, "Failed to connect to KMS", &[]);
         }
     }
-    *GlobalKMS.write() = Some(Arc::new(*KMS));
+    *app().cfg.kms.write() = Some(Arc::new(*KMS));
 }
 
 pub fn getTLSConfig() -> Result<(Vec<Vec<u8>>, Option<certs::Manager>, bool)> {

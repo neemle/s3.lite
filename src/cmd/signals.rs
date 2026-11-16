@@ -102,7 +102,7 @@ pub async fn handleSignals() {
             shutdownLogIf(&Ctx::background(), r.as_ref().err(), &[]);
         }
 
-        if globalBrowserEnabled.load(std::sync::atomic::Ordering::SeqCst) {
+        if app().cfg.browser_enabled.load(std::sync::atomic::Ordering::SeqCst) {
             if let Some(srv) = newConsoleServerFn() {
                 let r = srv.Shutdown();
                 shutdownLogIf(&Ctx::background(), r.as_ref().err(), &[]);

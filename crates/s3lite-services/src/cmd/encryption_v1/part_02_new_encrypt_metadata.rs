@@ -24,10 +24,10 @@ use super::*;
 pub async fn newEncryptMetadata(ctx: &CancellationToken, kind: Option<&'static dyn crypto::Type>, keyID: &str, key: &[u8], bucket: &str, object: &str, metadata: &mut HashMap<String, String>, cryptoCtx: kms::Context) -> Result<crypto::ObjectKey> {
     let sealedKey: crypto::SealedKey;
     if kindIs(kind, &crypto::S3) {
-        if GlobalKMS.is_none() {
+        if app().cfg.kms.is_none() {
             return Err(anyhow::Error::new(EncryptionError::KMSNotConfigured));
         }
-        let key = GlobalKMS
+        let key = app().cfg.kms
             .as_ref()
             .unwrap()
             .GenerateKey(
@@ -43,7 +43,7 @@ pub async fn newEncryptMetadata(ctx: &CancellationToken, kind: Option<&'static d
         *metadata = crypto::S3.CreateMetadata(Some(std::mem::take(metadata)), &key.KeyID, &key.Ciphertext, &sealedKey);
         Ok(objectKey)
     } else if kindIs(kind, &crypto::S3KMS) {
-        if GlobalKMS.is_none() {
+        if app().cfg.kms.is_none() {
             return Err(anyhow::Error::new(EncryptionError::KMSNotConfigured));
         }
 
@@ -58,7 +58,7 @@ pub async fn newEncryptMetadata(ctx: &CancellationToken, kind: Option<&'static d
         if !kmsCtx.contains_key(bucket) {
             kmsCtx.insert(bucket.to_string(), pathx::join(&[bucket, object]));
         }
-        let key = match GlobalKMS
+        let key = match app().cfg.kms
             .as_ref()
             .unwrap()
             .GenerateKey(
@@ -151,16 +151,16 @@ pub async fn EncryptRequest(content: Box<dyn Read + Send>, r: &Request, bucket: 
 pub async fn decryptObjectMeta(key: &[u8], bucket: &str, object: &str, metadata: &HashMap<String, String>) -> Result<Vec<u8>> {
     let (kind, _) = crypto::IsEncrypted(metadata);
     if kindIs(kind, &crypto::S3) {
-        if GlobalKMS.is_none() {
+        if app().cfg.kms.is_none() {
             return Err(anyhow::Error::new(EncryptionError::KMSNotConfigured));
         }
-        let objectKey = crypto::S3.UnsealObjectKey(GlobalKMS.as_ref().as_deref(), metadata, bucket, object).await?;
+        let objectKey = crypto::S3.UnsealObjectKey(app().cfg.kms.as_ref().as_deref(), metadata, bucket, object).await?;
         Ok(objectKey.0[..].to_vec())
     } else if kindIs(kind, &crypto::S3KMS) {
-        if GlobalKMS.is_none() {
+        if app().cfg.kms.is_none() {
             return Err(anyhow::Error::new(EncryptionError::KMSNotConfigured));
         }
-        let objectKey = crypto::S3KMS.UnsealObjectKey(GlobalKMS.as_ref().as_deref(), metadata, bucket, object).await?;
+        let objectKey = crypto::S3KMS.UnsealObjectKey(app().cfg.kms.as_ref().as_deref(), metadata, bucket, object).await?;
         Ok(objectKey.0[..].to_vec())
     } else if kindIs(kind, &crypto::SSEC) {
         let sealedKey = crypto::SSEC.ParseMetadata(metadata)?;

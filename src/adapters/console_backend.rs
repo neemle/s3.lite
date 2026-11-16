@@ -36,7 +36,7 @@ pub fn NewServerApi() -> Arc<dyn ServerApi> {
         console_objects::Listener {
             host_port: format!("{}:{}", host, app().rt.srv_port.read().clone()),
             secure: app().rt.is_tls.load(std::sync::atomic::Ordering::SeqCst),
-            region: globalSite.read().region.clone(),
+            region: app().cfg.site.read().region.clone(),
         }
     });
     Arc::new(console_objects::Loopback::new(listener))

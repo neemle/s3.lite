@@ -190,7 +190,7 @@ pub async fn validateAdminSignature(ctx: &Ctx, r: &mut http::Request, region: &s
 
     logger::GetReqInfo(ctx).unwrap().set_cred(cred.clone());
     logger::GetReqInfo(ctx).unwrap().set_owner(owner);
-    logger::GetReqInfo(ctx).unwrap().set_region(globalSite.read().Region());
+    logger::GetReqInfo(ctx).unwrap().set_region(app().cfg.site.read().Region());
 
     (cred, owner, ErrNone)
 }

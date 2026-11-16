@@ -263,11 +263,11 @@ pub fn fetchLambdaInfo() -> Vec<HashMap<String, Vec<madmin::TargetIDStatus>>> {
 
 // fetchKMSStatus fetches KMS-related status information for all instances
 pub async fn fetchKMSStatus(ctx: &Ctx) -> Vec<madmin::KMS> {
-    if GlobalKMS.read().is_none() {
+    if app().cfg.kms.read().is_none() {
         return Vec::new();
     }
 
-    let kms = GlobalKMS.read().clone().unwrap();
+    let kms = app().cfg.kms.read().clone().unwrap();
     let stat = match kms.Status().await {
         Ok(s) => s,
         Err(err) => {

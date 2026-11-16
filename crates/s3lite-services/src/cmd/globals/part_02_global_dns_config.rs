@@ -32,23 +32,12 @@ use crate::madmin;
 use crate::s3_client as s3c;
 use super::*;
 
-// Allocated DNS config wrapper over etcd client.
-pub static globalDNSConfig: Svc<dyn dns::Store> = Svc::new();
 
-// GlobalKMS initialized KMS configuration
-pub static GlobalKMS: Svc<kms::KMS> = Svc::new();
 
 // Common lock for various subsystems performing the leader tasks
 pub static globalLeaderLock: Svc<sharedLock> = Svc::new();
 
-// Auto-Encryption, if enabled, turns any non-SSE-C request
-// into an SSE-S3 request. If enabled a valid, non-empty KMS
-// configuration must be present.
-pub static globalAutoEncryption: AtomicBool = AtomicBool::new(false);
 
-// Is compression enabled?
-pub static globalCompressConfigMu: PLMutex<()> = PLMutex::new(());
-pub static globalCompressConfig: Lazy<PLRwLock<compress::Config>> = Lazy::new(|| PLRwLock::new(Default::default()));
 
 // Some standard object extensions which we strictly dis-allow for compression.
 pub static standardExcludeCompressExtensions: Lazy<Vec<String>> = Lazy::new(|| [".gz", ".bz2", ".rar", ".zip", ".7z", ".xz", ".mp4", ".mkv", ".mov", ".jpg", ".png", ".gif"].iter().map(|s| s.to_string()).collect());

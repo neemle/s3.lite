@@ -131,7 +131,7 @@ pub fn handleCommonArgs(ctxt: serverCtxt) {
     let certsDir_ = ctxt.CertsDir.clone();
     let certsSet = ctxt.certsDirSet;
 
-    if globalBrowserEnabled.load(Ordering::SeqCst) {
+    if app().cfg.browser_enabled.load(Ordering::SeqCst) {
         if consoleAddr == "" {
             let p = match xnet::GetFreePort() {
                 Ok(p) => p,
@@ -169,7 +169,7 @@ pub fn handleCommonArgs(ctxt: serverCtxt) {
         app().rt.dynamic_api_port.store(true, Ordering::SeqCst);
     }
 
-    if globalBrowserEnabled.load(Ordering::SeqCst) {
+    if app().cfg.browser_enabled.load(Ordering::SeqCst) {
         let (h, p) = mustSplitHostPort(&consoleAddr);
         *app().rt.srv_console_host.write() = h;
         *app().rt.srv_console_port.write() = p;

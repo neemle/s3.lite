@@ -125,8 +125,8 @@ impl objectAPIHandlers {
             ..Default::default()
         };
 
-        if globalDNSConfig.is_some() {
-            match globalDNSConfig.Get(&bucket).await {
+        if app().cfg.dns_config.is_some() {
+            match app().cfg.dns_config.Get(&bucket).await {
                 Err(err) => {
                     // ErrNotImplemented indicates a DNS backend that doesn't need to check if bucket already
                     // exists elsewhere
@@ -137,7 +137,7 @@ impl objectAPIHandlers {
                             return;
                         }
 
-                        if let Err(err) = globalDNSConfig.Put(&bucket).await {
+                        if let Err(err) = app().cfg.dns_config.Put(&bucket).await {
                             // Go ignores the rollback result.
                             let _ = objectAPI.DeleteBucket(&Ctx::background(), &bucket, DeleteBucketOptions {
                                 Force: true,

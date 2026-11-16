@@ -63,14 +63,14 @@ impl objectAPIHandlers {
         };
 
         // Return error if KMS is not initialized
-        if GlobalKMS.is_none() {
+        if app().cfg.kms.is_none() {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrKMSNotConfigured), &r.URL);
             return;
         }
         let kmsKey = encConfig.KeyID();
         if kmsKey != "" {
             let kmsContext = kms::Context::from([("s3.lite admin API".to_string(), "ServerInfoHandler".to_string())]); // Context for a test key operation
-            let res = GlobalKMS.as_ref().unwrap().GenerateKey(&mut kms::GenerateKeyRequest { Name: kmsKey.clone(), AssociatedData: kmsContext, ..Default::default() }).await;
+            let res = app().cfg.kms.as_ref().unwrap().GenerateKey(&mut kms::GenerateKeyRequest { Name: kmsKey.clone(), AssociatedData: kmsContext, ..Default::default() }).await;
             if let Err(err) = res {
                 if s3lite_errkit::has(&err, &kes::ErrKeyNotFound) {
                     writeErrorResponse(&ctx, w, toAPIError(&ctx, anyhow::Error::new(EncryptionError::KMSKeyNotFound)), &r.URL);

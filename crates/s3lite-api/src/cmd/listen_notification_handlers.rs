@@ -115,8 +115,8 @@ impl objectAPIHandlers {
 
         // Listen Publisher and peer-listen-client uses nonblocking send and hence does not wait for slow receivers.
         // Use buffered channel to take care of burst sends or slow w.Write()
-        let (mergeChTx, mut mergeCh) = mpsc::channel::<Vec<u8>>((globalAPIConfig.getRequestsPoolCapacity() as usize * app().rt.endpoints.read().Hostnames().len()).max(1));
-        let (localChTx, mut localCh) = mpsc::channel::<event::Event>((globalAPIConfig.getRequestsPoolCapacity() as usize).max(1));
+        let (mergeChTx, mut mergeCh) = mpsc::channel::<Vec<u8>>((app().cfg.api_config.getRequestsPoolCapacity() as usize * app().rt.endpoints.read().Hostnames().len()).max(1));
+        let (localChTx, mut localCh) = mpsc::channel::<event::Event>((app().cfg.api_config.getRequestsPoolCapacity() as usize).max(1));
 
         // Convert local messages to JSON and send to mergeCh
         {

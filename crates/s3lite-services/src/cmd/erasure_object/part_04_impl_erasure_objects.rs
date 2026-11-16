@@ -170,7 +170,7 @@ impl erasureObjects {
         // to the disks; this value is not accurate because we do
         // not know the storage class of the object yet
         let mut minDisks: usize;
-        let p = globalStorageClass.read().GetParityForSC("") as isize;
+        let p = app().cfg.storage_class.read().GetParityForSC("") as isize;
         if p > -1 && p < self.setDriveCount as isize {
             minDisks = (self.setDriveCount as isize - p) as usize;
         } else {

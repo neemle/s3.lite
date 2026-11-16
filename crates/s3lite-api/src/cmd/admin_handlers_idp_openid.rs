@@ -115,7 +115,7 @@ impl adminAPIHandlers {
             }
         }
 
-        let s = globalServerConfig.read().clone().unwrap_or_default();
+        let s = app().cfg.server_config.read().clone().unwrap_or_default();
         let mut roleArnMap: HashMap<String, String> = HashMap::new();
         // Map of configs to a map of users to their access keys
         let mut cfgToUsersMap: HashMap<String, HashMap<String, madmin::OpenIDUserAccessKeys>> = HashMap::new();

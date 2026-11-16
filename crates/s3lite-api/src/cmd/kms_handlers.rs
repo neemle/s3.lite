@@ -22,7 +22,7 @@ impl kmsAPIHandlers {
             return;
         }
 
-        let gkms = GlobalKMS.read().clone();
+        let gkms = app().cfg.kms.read().clone();
         if gkms.is_none() {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrKMSNotConfigured), &r.URL);
             return;
@@ -56,7 +56,7 @@ impl kmsAPIHandlers {
             return;
         }
 
-        let gkms = GlobalKMS.read().clone();
+        let gkms = app().cfg.kms.read().clone();
         if gkms.is_none() {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrKMSNotConfigured), &r.URL);
             return;
@@ -90,7 +90,7 @@ impl kmsAPIHandlers {
             return;
         }
 
-        let gkms = GlobalKMS.read().clone();
+        let gkms = app().cfg.kms.read().clone();
         if gkms.is_none() {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrKMSNotConfigured), &r.URL);
             return;
@@ -132,7 +132,7 @@ impl kmsAPIHandlers {
             return;
         }
 
-        let gkms = GlobalKMS.read().clone();
+        let gkms = app().cfg.kms.read().clone();
         if gkms.is_none() {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrKMSNotConfigured), &r.URL);
             return;
@@ -168,7 +168,7 @@ impl kmsAPIHandlers {
             return;
         }
 
-        let gkms = GlobalKMS.read().clone();
+        let gkms = app().cfg.kms.read().clone();
         if gkms.is_none() {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrKMSNotConfigured), &r.URL);
             return;
@@ -208,7 +208,7 @@ impl kmsAPIHandlers {
             return;
         }
 
-        let gkms = GlobalKMS.read().clone();
+        let gkms = app().cfg.kms.read().clone();
         if gkms.is_none() {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrKMSNotConfigured), &r.URL);
             return;
@@ -263,7 +263,7 @@ impl kmsAPIHandlers {
             return;
         }
 
-        let gkms = GlobalKMS.read().clone();
+        let gkms = app().cfg.kms.read().clone();
         if gkms.is_none() {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrKMSNotConfigured), &r.URL);
             return;

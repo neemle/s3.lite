@@ -96,7 +96,7 @@ pub async fn initFederatorBackend(buckets: Vec<String>, objLayer: Arc<dyn Object
     }
 
     // Get buckets in the DNS
-    let (dnsBuckets, err) = match globalDNSConfig.List().await {
+    let (dnsBuckets, err) = match app().cfg.dns_config.List().await {
         Ok(v) => (Some(v), None),
         Err(e) => (None, Some(e)),
     };
@@ -157,7 +157,7 @@ pub async fn initFederatorBackend(buckets: Vec<String>, objLayer: Arc<dyn Object
     for index in 0..bucketsToBeUpdatedSlice.len() {
         let bucketsToBeUpdatedSlice = bucketsToBeUpdatedSlice.clone();
         g.Go(async move {
-            return globalDNSConfig.Put(&bucketsToBeUpdatedSlice[index]).await;
+            return app().cfg.dns_config.Put(&bucketsToBeUpdatedSlice[index]).await;
         }, index);
     }
 
@@ -190,7 +190,7 @@ pub async fn initFederatorBackend(buckets: Vec<String>, objLayer: Arc<dyn Object
             tasks.spawn(async move {
                 // We go to here, so we know the bucket no longer exists,
                 // but is registered in DNS to this server
-                if let Err(err) = globalDNSConfig.Delete(&bucket).await {
+                if let Err(err) = app().cfg.dns_config.Delete(&bucket).await {
                     dnsLogIf(&GlobalContext, anyhow!("Failed to remove DNS entry for {} due to {}",
                         bucket, err), &[]);
                 }

@@ -15,7 +15,7 @@ struct RootEngineEnv;
 #[async_trait::async_trait]
 impl EngineEnv for RootEngineEnv {
     fn drive_max_timeout(&self) -> Duration {
-        globalDriveConfig.read().GetMaxTimeout()
+        app().cfg.drive_config.read().GetMaxTimeout()
     }
 
     fn rename_all(&self, src: &str, dst: &str, base_dir: &str) -> anyhow::Result<()> {

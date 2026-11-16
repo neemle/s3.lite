@@ -89,7 +89,7 @@ pub async fn addOrUpdateIDPHandler(ctx: &Ctx, w: &mut dyn xhttp::ResponseWriter,
     }
 
     // Check that this is a valid Create vs Update API call.
-    let s = globalServerConfig.read().clone().unwrap_or_default();
+    let s = app().cfg.server_config.read().clone().unwrap_or_default();
     let apiErrCode = handleCreateUpdateValidation(&s, &subSys, &cfgTarget, isUpdate);
     if apiErrCode != ErrNone {
         writeErrorResponseJSON(ctx, w, errorCodes.ToAPIErr(apiErrCode), &r.URL);

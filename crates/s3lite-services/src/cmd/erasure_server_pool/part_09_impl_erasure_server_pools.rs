@@ -34,7 +34,7 @@ impl erasureServerPools {
             Limit: maxKeysPlusOne(maxKeys, marker != ""),
             Marker: marker.to_string(),
             InclDeleted: false,
-            AskDisks: globalAPIConfig.getListQuorum(),
+            AskDisks: app().cfg.api_config.getListQuorum(),
             ..Default::default()
         };
         opts.setBucketMeta(ctx).await;

@@ -103,7 +103,7 @@ pub async fn isPutActionAllowedWithRequestTags(ctx: &Ctx, atype: authType, bucke
     let mut cred = auth::Credentials::default();
     let mut owner = false;
     let mut s3Err = ErrNone;
-    let region = globalSite.read().Region();
+    let region = app().cfg.site.read().Region();
     match atype {
         authTypeUnknown => {
             return ErrSignatureVersionNotSupported;

@@ -367,10 +367,10 @@ pub fn writeErrorResponse(ctx: &Ctx, w: &mut dyn http::ResponseWriter, err: APIE
 
     match err.Code.as_str() {
         "InvalidRegion" => {
-            err.Description = format!("Region does not match; expecting '{}'.", globalSite.read().Region());
+            err.Description = format!("Region does not match; expecting '{}'.", app().cfg.site.read().Region());
         }
         "AuthorizationHeaderMalformed" => {
-            err.Description = format!("The authorization header is malformed; the region is wrong; expecting '{}'.", globalSite.read().Region());
+            err.Description = format!("The authorization header is malformed; the region is wrong; expecting '{}'.", app().cfg.site.read().Region());
         }
         _ => {}
     }

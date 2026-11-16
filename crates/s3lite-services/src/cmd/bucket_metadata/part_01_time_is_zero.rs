@@ -298,7 +298,7 @@ pub async fn loadBucketMetadataParse(ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>
     }
 
     // migrate unencrypted remote targets
-    if b.BucketTargetsConfigJSON.len() != 0 && GlobalKMS.is_some() && b.BucketTargetsConfigMetaJSON.len() == 0 && !bucketMetadataLockHeld(ctx, bucket) {
+    if b.BucketTargetsConfigJSON.len() != 0 && app().cfg.kms.is_some() && b.BucketTargetsConfigMetaJSON.len() == 0 && !bucketMetadataLockHeld(ctx, bucket) {
         match loadBucketMetadataParseUnderLock(ctx, objectAPI, bucket, parse).await {
             Ok(migrated) => {
                 return Ok(migrated);

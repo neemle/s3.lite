@@ -110,10 +110,10 @@ impl BatchJobKeyRotateEncryption {
             return Ok(kms::Context::default());
         }
         let ctx = batchKeyRotateContext(&e.Context)?;
-        if GlobalKMS.is_some() {
+        if app().cfg.kms.is_some() {
             let mut probe = ctx.0.clone();
             probe.insert("s3.lite batch API".to_string(), "batchrotate".to_string()); // Context for a test key operation
-            GlobalKMS
+            app().cfg.kms
                 .as_ref()
                 .unwrap()
                 .GenerateKey(&mut kms::GenerateKeyRequest { Name: e.Key.clone(), AssociatedData: kms::Context(probe), ..Default::default() })

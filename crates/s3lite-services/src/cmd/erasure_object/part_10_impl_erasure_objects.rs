@@ -30,7 +30,7 @@ impl erasureObjects {
         // overlay Erasure info for this set of disks
         let storageDisks = self.getDisks();
         // Get parity and data drive count based on storage class metadata
-        let mut parityDrives = globalStorageClass.read().GetParityForSC(&opts.UserDefined.get(xhttp::AmzStorageClass).cloned().unwrap_or_default());
+        let mut parityDrives = app().cfg.storage_class.read().GetParityForSC(&opts.UserDefined.get(xhttp::AmzStorageClass).cloned().unwrap_or_default());
         if parityDrives < 0 {
             parityDrives = self.defaultParityCount as i32;
         }

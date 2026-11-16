@@ -92,8 +92,8 @@ impl adminAPIHandlers {
 
         // If etcd, dns federation configured list buckets from etcd.
         let mut buckets: Vec<BucketInfo> = Vec::new();
-        if globalDNSConfig.is_some() && globalBucketFederation.load(std::sync::atomic::Ordering::SeqCst) {
-            let dnsBuckets = match globalDNSConfig.as_ref().unwrap().List().await {
+        if app().cfg.dns_config.is_some() && app().cfg.bucket_federation.load(std::sync::atomic::Ordering::SeqCst) {
+            let dnsBuckets = match app().cfg.dns_config.as_ref().unwrap().List().await {
                 Ok(v) => v,
                 Err(err) => {
                     if !IsErrIgnored(&err, &[&dns::DnsError::NoEntriesFound, &dns::DnsError::DomainMissing]) {

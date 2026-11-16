@@ -381,7 +381,7 @@ impl objectAPIHandlers {
         if !remoteCallRequired {
             let sseConfig = globalBucketSSEConfigSys.Get(&dstBucket).await.unwrap_or(None);
             sse::BucketSSEConfig::Apply(sseConfig.as_ref(), &mut r.Header, sse::ApplyOptions {
-                AutoEncrypt: globalAutoEncryption.load(std::sync::atomic::Ordering::SeqCst),
+                AutoEncrypt: app().cfg.auto_encryption.load(std::sync::atomic::Ordering::SeqCst),
                 ..Default::default()
             });
         }
@@ -1094,7 +1094,7 @@ impl objectAPIHandlers {
         let mut objInfo = ObjectInfo::default();
         let mut os: Option<objSweeper> = None;
         if remoteCallRequired {
-            let dstRecords: Vec<dns::SrvRecord> = match globalDNSConfig.as_ref().unwrap().Get(&dstBucket).await {
+            let dstRecords: Vec<dns::SrvRecord> = match app().cfg.dns_config.as_ref().unwrap().Get(&dstBucket).await {
                 Ok(v) => v,
                 Err(err) => {
                     writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);

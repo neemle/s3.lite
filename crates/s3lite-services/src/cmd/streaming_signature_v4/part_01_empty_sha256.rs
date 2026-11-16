@@ -153,7 +153,7 @@ pub async fn calculateSeedSignature(r: &mut nethttp::Request, trailers: bool) ->
     let v4Auth = req.Header.Get(xhttp::Authorization);
 
     // Parse signature version '4' header.
-    let (signV4Values, errCode) = parseSignV4(&v4Auth, &globalSite.read().Region(), serviceS3);
+    let (signV4Values, errCode) = parseSignV4(&v4Auth, &app().cfg.site.read().Region(), serviceS3);
     if errCode != ErrNone {
         return (cred, String::new(), String::new(), epoch, errCode);
     }

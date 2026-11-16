@@ -200,11 +200,11 @@ pub async fn rotateKeyWithTarget(ctx: &Ctx, oldKey: &[u8], targetKind: Option<&'
     }
     let mut objectKey = crypto::ObjectKey([0u8; 32]);
     if kindIs(kind, &crypto::S3) {
-        if GlobalKMS.is_none() {
+        if app().cfg.kms.is_none() {
             return Err(anyhow::Error::new(EncryptionError::KMSNotConfigured));
         }
         let (keyID, kmsKey, sealedKey) = crypto::S3.ParseMetadata(metadata)?;
-        let unsealKey = GlobalKMS
+        let unsealKey = app().cfg.kms
             .as_ref()
             .unwrap()
             .Decrypt(
@@ -218,10 +218,10 @@ pub async fn rotateKeyWithTarget(ctx: &Ctx, oldKey: &[u8], targetKind: Option<&'
             .await?;
         objectKey.Unseal(&unsealKey, &sealedKey, &crypto::S3.String(), bucket, object)?;
     } else if kindIs(kind, &crypto::S3KMS) {
-        if GlobalKMS.is_none() {
+        if app().cfg.kms.is_none() {
             return Err(anyhow::Error::new(EncryptionError::KMSNotConfigured));
         }
-        objectKey = crypto::S3KMS.UnsealObjectKey(GlobalKMS.as_ref().as_deref(), metadata, bucket, object).await?;
+        objectKey = crypto::S3KMS.UnsealObjectKey(app().cfg.kms.as_ref().as_deref(), metadata, bucket, object).await?;
         if kindIs(targetKind, &crypto::S3KMS) && !replaceContext && cryptoCtx.len() == 0 {
             let (_, _, _, c) = crypto::S3KMS.ParseMetadata(metadata)?;
             cryptoCtx = c.unwrap_or_default();
@@ -247,12 +247,12 @@ pub async fn rotateKeyWithTarget(ctx: &Ctx, oldKey: &[u8], targetKind: Option<&'
     }
 
     if kindIs(targetKind, &crypto::S3) {
-        let genKey = GlobalKMS
+        let genKey = app().cfg.kms
             .as_ref()
             .unwrap()
             .GenerateKey(
                 &mut kms::GenerateKeyRequest {
-                    Name: GlobalKMS.as_ref().unwrap().DefaultKey.clone(),
+                    Name: app().cfg.kms.as_ref().unwrap().DefaultKey.clone(),
                     AssociatedData: kms::Context::from([(bucket.to_string(), pathx::join(&[bucket, object]))]),
                     ..Default::default()
                 },
@@ -277,7 +277,7 @@ pub async fn rotateKeyWithTarget(ctx: &Ctx, oldKey: &[u8], targetKind: Option<&'
         if !kmsCtx.contains_key(bucket) {
             kmsCtx.insert(bucket.to_string(), pathx::join(&[bucket, object]));
         }
-        let genKey = match GlobalKMS
+        let genKey = match app().cfg.kms
             .as_ref()
             .unwrap()
             .GenerateKey(

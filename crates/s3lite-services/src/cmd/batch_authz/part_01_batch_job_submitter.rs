@@ -263,7 +263,7 @@ impl batchJobSubmitterPtr for Option<batchJobSubmitter> {
                 if s.AccessKey != root.AccessKey || !hmacEqual(&s.Binding, &batchSubmitterBinding(batchSubmitterRoot, &root)) {
                     return Err((*errBatchJobChanged).clone().into());
                 }
-                if !globalAPIConfig.permitRootAccess() {
+                if !app().cfg.api_config.permitRootAccess() {
                     return Err((*errBatchJobInvalid).clone().into());
                 }
                 return Ok(batchJobPrincipal { ctx: Some(ctx), typ: batchSubmitterRoot.to_string(), accessKey: root.AccessKey.clone(), owner: true, ..Default::default() });
@@ -328,7 +328,7 @@ impl batchJobSubmitterPtr for Option<batchJobSubmitter> {
                 }
             }
             p.owner = cred.ParentUser == root.AccessKey && cred.AccessKey != siteReplicatorSvcAcc;
-            if p.owner && !globalAPIConfig.permitRootAccess() {
+            if p.owner && !app().cfg.api_config.permitRootAccess() {
                 return Err((*errBatchJobInvalid).clone().into());
             }
             if p.claims.contains_key(policy::SessionPolicyName) {

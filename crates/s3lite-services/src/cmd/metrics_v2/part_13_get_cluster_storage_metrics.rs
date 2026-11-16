@@ -102,7 +102,7 @@ pub fn getKMSNodeMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
             Help: "Reports whether the KMS is online (1) or offline (0)".to_string(),
             Type: gaugeMetric,
         };
-        let kms = GlobalKMS.read().clone().unwrap();
+        let kms = app().cfg.kms.read().clone().unwrap();
         let r = kms.Metrics().await;
         if let Err(err) = &r {
             if kes::IsConnError(err).is_some() {
@@ -204,7 +204,7 @@ pub fn getKMSMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
 
     mg.RegisterRead(|ctx: Ctx| async move {
         let mut metrics: Vec<MetricV2> = Vec::with_capacity(4);
-        let kms = GlobalKMS.read().clone().unwrap();
+        let kms = app().cfg.kms.read().clone().unwrap();
         let metric = match kms.Metrics().await {
             Ok(metric) => metric,
             Err(_) => return metrics,

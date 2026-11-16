@@ -61,7 +61,7 @@ impl MetricsGroupV2 {
                         }
                     }
                     if metricsGroupOpts.dependGlobalKMS {
-                        if GlobalKMS.read().is_none() {
+                        if app().cfg.kms.read().is_none() {
                             return Ok(vec![]);
                         }
                     }

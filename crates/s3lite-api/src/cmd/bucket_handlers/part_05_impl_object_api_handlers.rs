@@ -210,7 +210,7 @@ impl objectAPIHandlers {
             let mut rd: Box<dyn tokio::io::AsyncRead + Send + Unpin> = Box::new(s3lite_rt::io::BlockingRead(part));
 
             let possibleShardSize = r.ContentLength - headerLen;
-            if globalStorageClass.read().ShouldInline(possibleShardSize, false) { // keep versioned false for this check
+            if app().cfg.storage_class.read().ShouldInline(possibleShardSize, false) { // keep versioned false for this check
                 let mut b: Vec<u8> = Vec::new();
                 match tokio::io::copy(&mut rd, &mut b).await.map(|n| n as i64) {
                     Err(err) => {
@@ -434,7 +434,7 @@ impl objectAPIHandlers {
             Err(e) => (None, Some(e)),
         };
         sse::BucketSSEConfig::Apply(sseConfig.as_ref(), &mut formValues, sse::ApplyOptions {
-            AutoEncrypt: globalAutoEncryption.load(std::sync::atomic::Ordering::SeqCst),
+            AutoEncrypt: app().cfg.auto_encryption.load(std::sync::atomic::Ordering::SeqCst),
             ..Default::default()
         });
 

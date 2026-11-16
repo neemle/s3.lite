@@ -179,7 +179,7 @@ pub async fn getServerInfo(ctx: &Ctx, pools: bool, metrics: bool, r: Option<&Req
     madmin::InfoMessage {
         Mode: mode.to_string(),
         Domain: domain,
-        Region: globalSite.read().Region(),
+        Region: app().cfg.site.read().Region(),
         SQSARN: globalEventNotifier.GetARNList(),
         DeploymentID: globalDeploymentID(),
         Buckets: buckets,

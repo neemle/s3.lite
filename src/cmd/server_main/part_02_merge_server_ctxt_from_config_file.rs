@@ -203,7 +203,7 @@ pub fn initAllSubsystems(ctx: Ctx) {
     *globalBucketMonitor.write() = Some(bandwidth::NewMonitor(ctx.to_token().clone(), totalNodeCount() as u64));
 
     // Create a new config system.
-    *globalConfigSys.write() = Some(Arc::new(NewConfigSys()));
+    *app().cfg.config_sys.write() = Some(Arc::new(NewConfigSys()));
 
     // Create new IAM system.
     *globalIAMSys.write() = Some(Arc::new(NewIAMSys()));
@@ -297,7 +297,7 @@ pub async fn initConfigSubsystem(ctx: Ctx, newObject: Arc<dyn ObjectLayer>) -> R
     // ensures top level retry works accordingly.
 
     // Initialize config system.
-    let cfgSys = globalConfigSys.read().clone().unwrap();
+    let cfgSys = app().cfg.config_sys.read().clone().unwrap();
     if let Err(err) = cfgSys.Init(Some(&*newObject)).await {
         // Do not use fatalServerConfigError here: existing config.Err values
         // retain the historical log-and-continue behavior at this boundary.

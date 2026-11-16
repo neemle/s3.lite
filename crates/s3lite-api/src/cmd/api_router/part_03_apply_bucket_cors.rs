@@ -127,7 +127,7 @@ pub fn corsHandler(handler: Handler) -> Handler {
     ];
     let opts = cors::Options {
         AllowOriginFunc: Some(Arc::new(|origin: &str| -> bool {
-            for allowedOrigin in globalAPIConfig.getCorsAllowOrigins().iter() {
+            for allowedOrigin in app().cfg.api_config.getCorsAllowOrigins().iter() {
                 if wildcard::MatchSimple(allowedOrigin, origin) {
                     return true;
                 }

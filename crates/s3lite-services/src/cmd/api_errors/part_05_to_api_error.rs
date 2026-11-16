@@ -255,7 +255,7 @@ pub fn getAPIErrorResponse(ctx: &Ctx, err: APIError, resource: &str, requestID: 
         BucketName: reqInfo.BucketName.get(),
         Key: reqInfo.ObjectName.get(),
         Resource: resource.to_string(),
-        Region: globalSite.read().Region(),
+        Region: app().cfg.site.read().Region(),
         RequestID: requestID.to_string(),
         HostID: hostID.to_string(),
         ActualObjectSize: err.ObjectSize.clone(),

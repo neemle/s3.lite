@@ -349,7 +349,7 @@ pub async fn serverMain(ctx: &cli::Context) {
         tokio::spawn(async move {
             bootstrapTrace("globalIAMSys.Init", async {
                 let iamSys = globalIAMSys.read().clone().unwrap();
-                let etcdCli = globalEtcdClient.read().clone();
+                let etcdCli = app().cfg.etcd_client.read().clone();
                 iamSys.Init(&GlobalContext, newObject.clone(), etcdCli, globalRefreshIAMInterval).await;
             }).await;
 
@@ -363,7 +363,7 @@ pub async fn serverMain(ctx: &cli::Context) {
             }
 
             // Initialize Console UI
-            if globalBrowserEnabled.load(Ordering::SeqCst) {
+            if app().cfg.browser_enabled.load(Ordering::SeqCst) {
                 bootstrapTrace("initConsoleServer", async {
                     let srv = match initConsoleServer() {
                         Ok(s) => s,
@@ -495,7 +495,7 @@ pub async fn serverMain(ctx: &cli::Context) {
             }).await;
 
             // Populate existing buckets to the etcd backend
-            if globalDNSConfig.read().is_some() {
+            if app().cfg.dns_config.read().is_some() {
                 // Background this operation.
                 bootstrapTrace("go initFederatorBackend", async {
                     let buckets = buckets.clone();
@@ -539,7 +539,7 @@ pub async fn serverMain(ctx: &cli::Context) {
         });
     }
 
-    let mut region = globalSite.read().Region();
+    let mut region = app().cfg.site.read().Region();
     if region == "" {
         region = "us-east-1".to_string();
     }

@@ -117,8 +117,8 @@ pub async fn getHostFromSrv(records: &[dns::SrvRecord]) -> String {
 // Eliminate non-compressible objects by extensions/content-types.
 pub fn isCompressible(header: &HeaderMap, object: &str) -> bool {
     let cfg = {
-        let _g = globalCompressConfigMu.lock();
-        globalCompressConfig.read().clone()
+        let _g = app().cfg.compress_config_mu.lock();
+        app().cfg.compress_config.read().clone()
     };
 
     !excludeForCompression(header, object, &cfg)

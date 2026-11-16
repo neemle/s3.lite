@@ -61,7 +61,7 @@ fn fatal_start(err: &anyhow::Error) -> ! {
 
 /// run_server_bootstrap applies `spec` and logs one line per item; any failure aborts the startup.
 pub async fn run_server_bootstrap(spec: &BootstrapSpec, obj: Arc<dyn ObjectLayer>, iam: Arc<IAMSys>) {
-    if globalDNSConfig.read().is_some() {
+    if app().cfg.dns_config.read().is_some() {
         let msg = anyhow!("MINIO_DEFAULT_BUCKETS cannot be combined with bucket federation (etcd + MINIO_DOMAIN)");
         fatal_start(&msg);
     }

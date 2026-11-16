@@ -26,7 +26,7 @@ impl RpcClientEnv for RootRpcClientEnv {
     }
 
     fn drive_max_timeout(&self) -> Duration {
-        globalDriveConfig.read().GetMaxTimeout()
+        app().cfg.drive_config.read().GetMaxTimeout()
     }
 
     fn grid(&self) -> Option<Arc<crate::internal::grid::Manager>> {

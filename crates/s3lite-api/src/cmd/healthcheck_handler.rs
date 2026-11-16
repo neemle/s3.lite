@@ -45,7 +45,7 @@ pub async fn ClusterCheckHandler(w: &mut dyn xhttp::ResponseWriter, r: &mut http
         Some(o) => o,
     };
 
-    let ctx = ctx.with_timeout(globalAPIConfig.getClusterDeadline());
+    let ctx = ctx.with_timeout(app().cfg.api_config.getClusterDeadline());
     scopeguard::defer! { ctx.cancel(); }
 
     let opts = HealthOptions {
@@ -84,7 +84,7 @@ pub async fn ClusterReadCheckHandler(w: &mut dyn xhttp::ResponseWriter, r: &mut 
         Some(o) => o,
     };
 
-    let ctx = ctx.with_timeout(globalAPIConfig.getClusterDeadline());
+    let ctx = ctx.with_timeout(app().cfg.api_config.getClusterDeadline());
     scopeguard::defer! { ctx.cancel(); }
 
     let opts = HealthOptions {
@@ -125,7 +125,7 @@ pub async fn ReadinessCheckHandler(w: &mut dyn xhttp::ResponseWriter, r: &mut ht
         return;
     }
 
-    if (app().tele.http_stats.loadRequestsInQueue() as isize) > globalAPIConfig.getRequestsPoolCapacity() {
+    if (app().tele.http_stats.loadRequestsInQueue() as isize) > app().cfg.api_config.getRequestsPoolCapacity() {
         let apiErr = getAPIError(ErrBusy);
         if r.Method == http::MethodHead {
             writeResponse(w, apiErr.HTTPStatusCode, &[], mimeNone);
@@ -136,7 +136,7 @@ pub async fn ReadinessCheckHandler(w: &mut dyn xhttp::ResponseWriter, r: &mut ht
     }
 
     // Verify if KMS is reachable if its configured
-    let gkms = GlobalKMS.read().clone();
+    let gkms = app().cfg.kms.read().clone();
     if let Some(gkms) = gkms {
         let ctx = r.Context().with_timeout(Duration::from_secs(60));
         scopeguard::defer! { ctx.cancel(); }
@@ -152,7 +152,7 @@ pub async fn ReadinessCheckHandler(w: &mut dyn xhttp::ResponseWriter, r: &mut ht
         }
     }
 
-    let etcdClient = globalEtcdClient.read().clone();
+    let etcdClient = app().cfg.etcd_client.read().clone();
     if let Some(etcdClient) = etcdClient {
         // Borrowed from
         // https://github.com/etcd-io/etcd/blob/main/etcdctl/ctlv3/command/ep_command.go#L118
@@ -184,7 +184,7 @@ pub async fn LivenessCheckHandler(w: &mut dyn xhttp::ResponseWriter, r: &mut htt
         return;
     }
 
-    if (app().tele.http_stats.loadRequestsInQueue() as isize) > globalAPIConfig.getRequestsPoolCapacity() {
+    if (app().tele.http_stats.loadRequestsInQueue() as isize) > app().cfg.api_config.getRequestsPoolCapacity() {
         let apiErr = getAPIError(ErrBusy);
         if r.Method == http::MethodHead {
             writeResponse(w, apiErr.HTTPStatusCode, &[], mimeNone);

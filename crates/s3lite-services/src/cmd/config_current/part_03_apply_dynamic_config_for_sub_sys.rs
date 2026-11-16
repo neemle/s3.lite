@@ -78,7 +78,7 @@ pub async fn applyDynamicConfigForSubSys(ctx: &Ctx, objAPI: Option<&dyn ObjectLa
                 }
             };
 
-            globalAPIConfig.init(apiConfig.clone(), &setDriveCounts.iter().map(|x| *x as isize).collect::<Vec<isize>>(), objAPI.Legacy());
+            app().cfg.api_config.init(apiConfig.clone(), &setDriveCounts.iter().map(|x| *x as isize).collect::<Vec<isize>>(), objAPI.Legacy());
             setRemoteInstanceTransport(Arc::new(NewHTTPTransportWithTimeout(apiConfig.RemoteTransportDeadline.to_std_deadline())));
         }
         config::CompressionSubSys => {
@@ -86,8 +86,8 @@ pub async fn applyDynamicConfigForSubSys(ctx: &Ctx, objAPI: Option<&dyn ObjectLa
                 Ok(c) => c,
                 Err(err) => return Err(anyhow!("Unable to setup Compression: {}", err)),
             };
-            let _g = globalCompressConfigMu.lock();
-            *globalCompressConfig.write() = cmpCfg;
+            let _g = app().cfg.compress_config_mu.lock();
+            *app().cfg.compress_config.write() = cmpCfg;
         }
         config::HealSubSys => {
             match heal::LookupConfig(s.kv(config::HealSubSys, config::Default)) {
@@ -201,7 +201,7 @@ pub async fn applyDynamicConfigForSubSys(ctx: &Ctx, objAPI: Option<&dyn ObjectLa
                     }
                 };
                 if i == 0 {
-                    globalStorageClass.write().Update(sc);
+                    app().cfg.storage_class.write().Update(sc);
                 }
             }
         }
@@ -211,8 +211,8 @@ pub async fn applyDynamicConfigForSubSys(ctx: &Ctx, objAPI: Option<&dyn ObjectLa
                     configLogIf(ctx, Some(&anyhow!("Unable to parse subnet configuration: {}", err)), &[]);
                 }
                 Ok(subnetConfig) => {
-                    globalSubnetConfig.write().Update(subnetConfig, app().rt.is_cicd.load(Ordering::SeqCst));
-                    globalSubnetConfig.read().ApplyEnv(); // update environment settings for Console UI
+                    app().cfg.subnet_config.write().Update(subnetConfig, app().rt.is_cicd.load(Ordering::SeqCst));
+                    app().cfg.subnet_config.read().ApplyEnv(); // update environment settings for Console UI
                 }
             }
         }
@@ -226,7 +226,7 @@ pub async fn applyDynamicConfigForSubSys(ctx: &Ctx, objAPI: Option<&dyn ObjectLa
                         configLogIf(ctx, Some(&anyhow!("callhome is configured but ignored: s3.lite does not upload diagnostics to s3.lite SUBNET")), &[]);
                     }
                     callhomeCfg.Enable = false;
-                    globalCallhomeConfig.write().Update(callhomeCfg);
+                    app().cfg.callhome_config.write().Update(callhomeCfg);
                 }
             }
         }
@@ -236,7 +236,7 @@ pub async fn applyDynamicConfigForSubSys(ctx: &Ctx, objAPI: Option<&dyn ObjectLa
                     configLogIf(ctx, Some(&anyhow!("Unable to load drive config: {}", err)), &[]);
                 }
                 Ok(driveConfig) => {
-                    if let Err(err) = globalDriveConfig.write().Update(driveConfig) {
+                    if let Err(err) = app().cfg.drive_config.write().Update(driveConfig) {
                         configLogIf(ctx, Some(&anyhow!("Unable to update drive config: {}", err)), &[]);
                     }
                 }
@@ -248,7 +248,7 @@ pub async fn applyDynamicConfigForSubSys(ctx: &Ctx, objAPI: Option<&dyn ObjectLa
                     errs.push(anyhow!("Unable to apply browser config: {}", err));
                 }
                 Ok(browserCfg) => {
-                    globalBrowserConfig.write().Update(browserCfg);
+                    app().cfg.browser_config.write().Update(browserCfg);
                 }
             }
         }
@@ -270,8 +270,8 @@ pub async fn applyDynamicConfigForSubSys(ctx: &Ctx, objAPI: Option<&dyn ObjectLa
         }
         _ => {}
     }
-    let _g = globalServerConfigMu.write();
-    if let Some(cfg) = globalServerConfig.write().as_mut() {
+    let _g = app().cfg.server_config_mu.write();
+    if let Some(cfg) = app().cfg.server_config.write().as_mut() {
         cfg.insert(subSys.to_string(), s.sub(subSys).clone());
     }
     if errs.len() > 0 {
@@ -396,8 +396,8 @@ pub async fn newSrvConfig(objAPI: &dyn ObjectLayer) -> Result<()> {
 
     // hold the mutex lock before a new config is assigned.
     {
-        let _g = globalServerConfigMu.write();
-        *globalServerConfig.write() = Some(srvCfg.clone());
+        let _g = app().cfg.server_config_mu.write();
+        *app().cfg.server_config.write() = Some(srvCfg.clone());
     }
 
     // Save config into file.
