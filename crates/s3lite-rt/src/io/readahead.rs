@@ -23,49 +23,49 @@ pub struct ReadAhead {
 impl ReadAhead {
     /// Reads `src` on a spawned task (needs a tokio runtime) in blocks of `size` bytes, with `buffers` blocks in flight
     /// (at least 2: one being filled, the others queued).
-    pub fn spawn_async<R: AsyncRead + Send + Unpin + 'static>(mut src: R, buffers: usize, size: usize) -> ReadAhead {
+    pub fn spawn_async<R: AsyncRead + Send + Unpin + 'static>(src: R, buffers: usize, size: usize) -> ReadAhead {
         let (tx, rx) = mpsc::channel(queue_len(buffers));
-        let task = tokio::spawn(async move {
-            loop {
-                let mut block = vec![0u8; size.max(1)];
-                let (n, status) = fill_async(&mut src, &mut block).await;
-                block.truncate(n);
-                if n > 0 && tx.send(Ok(block)).await.is_err() {
-                    return;
-                }
-                match status {
-                    Status::Full => {}
-                    Status::End => return,
-                    Status::Failed(e) => {
-                        let _ = tx.send(Err(e)).await;
-                        return;
-                    }
-                }
-            }
-        });
+        let task = tokio::spawn(pump_async(src, tx, size));
         ReadAhead { rx, cur: Vec::new(), pos: 0, done: false, abort: Some(task.abort_handle()) }
     }
 
     /// Reads the blocking `src` on a dedicated thread, otherwise like `spawn_async`.
-    pub fn spawn_blocking<R: io::Read + Send + 'static>(mut src: R, buffers: usize, size: usize) -> ReadAhead {
+    pub fn spawn_blocking<R: io::Read + Send + 'static>(src: R, buffers: usize, size: usize) -> ReadAhead {
         let (tx, rx) = mpsc::channel(queue_len(buffers));
-        std::thread::spawn(move || loop {
-            let mut block = vec![0u8; size.max(1)];
-            let (n, status) = fill_blocking(&mut src, &mut block);
-            block.truncate(n);
-            if n > 0 && tx.blocking_send(Ok(block)).is_err() {
-                return;
-            }
-            match status {
-                Status::Full => {}
-                Status::End => return,
-                Status::Failed(e) => {
-                    let _ = tx.blocking_send(Err(e));
-                    return;
-                }
-            }
-        });
+        std::thread::spawn(move || pump_blocking(src, tx, size));
         ReadAhead { rx, cur: Vec::new(), pos: 0, done: false, abort: None }
+    }
+}
+
+async fn pump_async<R: AsyncRead + Unpin>(mut src: R, tx: mpsc::Sender<Block>, size: usize) {
+    loop {
+        let mut block = vec![0u8; size.max(1)];
+        let (n, status) = fill_async(&mut src, &mut block).await;
+        block.truncate(n);
+        if n > 0 && tx.send(Ok(block)).await.is_err() {
+            return;
+        }
+        match status {
+            Status::Full => {}
+            Status::End => return,
+            Status::Failed(e) => return drop(tx.send(Err(e)).await),
+        }
+    }
+}
+
+fn pump_blocking<R: io::Read>(mut src: R, tx: mpsc::Sender<Block>, size: usize) {
+    loop {
+        let mut block = vec![0u8; size.max(1)];
+        let (n, status) = fill_blocking(&mut src, &mut block);
+        block.truncate(n);
+        if n > 0 && tx.blocking_send(Ok(block)).is_err() {
+            return;
+        }
+        match status {
+            Status::Full => {}
+            Status::End => return,
+            Status::Failed(e) => return drop(tx.blocking_send(Err(e))),
+        }
     }
 }
 
