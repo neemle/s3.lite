@@ -21,7 +21,9 @@ fi
 { git ls-files -z --cached --others --exclude-standard; printf '.git\0'; } | tar --null --ignore-failed-read -T - -cf - 2>/dev/null | ssh "$R" "mkdir -p /dev/shm/s3lite $RAMT && docker run --rm -v /dev/shm/s3lite:/s alpine rm -rf /s/$N/src && mkdir -p $D/src && tar -xf - -C $D/src"
 [ -z "${S3LITE_TARGET_VOL:-}" ] && export S3LITE_TARGET_VOL="$RAMT"
 export S3LITE_TMPFS_SIZE="${S3LITE_TMPFS_SIZE:-16g}"
-FWD=""; for v in S3LITE_TMPFS_SIZE S3LITE_TARGET_SUBDIR SMOKE_PREFIX SMOKE_RELEASE S3LITE_TARGET_VOL; do [ -n "${!v:-}" ] && FWD="$FWD $v=$(printf %q "${!v}")"; done
+# The server's NVMe has no DRAM and few IOPS: smoke data goes to RAM and docker caps what a build may write to the disk.
+export S3LITE_SMOKE_RAM_DIR="${S3LITE_SMOKE_RAM_DIR:-/dev/shm/s3lite-smoke}" S3LITE_BLKIO_DEV="${S3LITE_BLKIO_DEV:-/dev/nvme0n1}"
+FWD=""; for v in S3LITE_SMOKE_RAM_DIR S3LITE_BLKIO_DEV S3LITE_TMPFS_SIZE S3LITE_TARGET_SUBDIR SMOKE_PREFIX SMOKE_RELEASE S3LITE_TARGET_VOL; do [ -n "${!v:-}" ] && FWD="$FWD $v=$(printf %q "${!v}")"; done
 [ -z "${S3LITE_TARGET_SUBDIR:-}" ] && FWD="$FWD S3LITE_TARGET_SUBDIR=$N"
 CMD=$(printf '%q ' "$@")
 RUN="cd $D/src && env CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-16} CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_INCREMENTAL=0 GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory 'GIT_CONFIG_VALUE_0=*'$FWD $CMD"

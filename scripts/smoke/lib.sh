@@ -12,6 +12,15 @@ SMOKE_PASS=smokesecret123
 SMOKE_OUT="${SMOKE_OUT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/.check/smoke_out}"
 SMOKE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SMOKE_DIR_WIN="$SMOKE_DIR"; command -v cygpath >/dev/null 2>&1 && SMOKE_DIR_WIN="$(cygpath -w "$SMOKE_DIR")"
+# S3LITE_SMOKE_RAM_DIR=<host dir in RAM, e.g. /dev/shm/s3lite-smoke>: every `docker volume create NAME` of the suite becomes a
+# bind-type local volume on that directory, so the data of the smoke servers never touches the disk (and survives container restarts).
+if [ -n "${S3LITE_SMOKE_RAM_DIR:-}" ]; then
+  docker() {
+    if [ "${1:-}" = volume ] && [ "${2:-}" = create ] && [ -n "${3:-}" ] && [ "${3#-}" = "$3" ]; then
+      mkdir -p "$S3LITE_SMOKE_RAM_DIR/$3" && command docker volume create --driver local --opt type=none --opt o=bind         --opt device="$S3LITE_SMOKE_RAM_DIR/$3" "$3"
+    else command docker "$@"; fi
+  }
+fi
 mkdir -p "$SMOKE_OUT"
 
 sm_net() { docker network inspect "$SMOKE_NET" >/dev/null 2>&1 || docker network create "$SMOKE_NET" >/dev/null; }
@@ -77,6 +86,7 @@ sm_cleanup() {
   docker ps -aq --filter "name=$SMOKE_PREFIX-" | xargs -r docker rm -f >/dev/null 2>&1
   docker volume ls -q --filter "name=$SMOKE_PREFIX-" | xargs -r docker volume rm -f >/dev/null 2>&1
   docker network rm "$SMOKE_NET" >/dev/null 2>&1
+  [ -n "${S3LITE_SMOKE_RAM_DIR:-}" ] && command docker run --rm -v "$S3LITE_SMOKE_RAM_DIR:/r" alpine sh -c "rm -rf /r/$SMOKE_PREFIX-*" >/dev/null 2>&1
   true
 }
 
