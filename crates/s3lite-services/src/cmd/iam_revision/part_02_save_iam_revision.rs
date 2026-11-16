@@ -385,13 +385,7 @@ impl IAMObjectStore {
 
 impl IAMEtcdStore {
     pub async fn listIAMConfigPaths(&self, ctx: &Ctx) -> Result<Vec<String>> {
-        let ctx = ctx.with_timeout(defaultContextTimeout);
-        let _cancel = scopeguard::guard((), |_| ctx.cancel());
-        let r = self.client.Get(&ctx, &(iamConfigPrefix.to_string() + "/"), vec![etcd::WithPrefix(), etcd::WithKeysOnly()]).await?;
-        let mut paths: Vec<String> = Vec::with_capacity(r.Kvs.len());
-        for kv in &r.Kvs {
-            paths.push(String::from_utf8_lossy(&kv.Key).to_string());
-        }
-        Ok(paths)
+        let kvs = self.client.get_prefix(&(iamConfigPrefix.to_string() + "/"), true).await?;
+        Ok(kvs.into_iter().map(|kv| kv.key).collect())
     }
 }

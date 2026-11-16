@@ -10,7 +10,6 @@ use crate::madmin;
 use crate::internal::auth;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
-use crate::vendor::etcd::concurrency;
 use super::*;
 
 // A revocation advances the boundary even when a newer identity already

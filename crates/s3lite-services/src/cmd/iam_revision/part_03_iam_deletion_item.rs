@@ -11,7 +11,6 @@ use crate::internal::auth;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::vendor::net_http as http;
-use crate::vendor::etcd::concurrency;
 use futures::FutureExt;
 use super::*;
 
