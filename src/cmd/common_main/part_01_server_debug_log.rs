@@ -55,7 +55,6 @@ use super::*;
 
 
 
-pub static currentReleaseTime: Lazy<PLRwLock<Timestamp>> = Lazy::new(|| PLRwLock::new(Default::default()));
 
 // func init()
 pub fn init() {

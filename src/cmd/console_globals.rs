@@ -1,5 +1,18 @@
 //! The console server handle: the console is an inbound adapter (crate `s3lite-console`), so its global lives with the root.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
+use std::sync::Arc;
 
-pub static globalConsoleSrv: Svc<crate::vendor::console::api::Server> = Svc::new();
+pub type ConsoleServer = crate::vendor::console::api::Server;
+
+pub static globalConsoleSrv: Svc<ConsoleServer> = Svc::new();
+
+pub fn newConsoleServerFn() -> Option<Arc<ConsoleServer>> {
+    let _g = globalObjLayerMutex.read();
+    globalConsoleSrv.read().clone()
+}
+
+pub fn setConsoleSrv(srv: Option<Arc<ConsoleServer>>) {
+    let _g = globalObjLayerMutex.write();
+    *globalConsoleSrv.write() = srv;
+}

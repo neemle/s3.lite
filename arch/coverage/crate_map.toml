@@ -205,8 +205,16 @@ wave = "W5"
 status = "extracted"
 paths = []
 
-# ----------------------------------------------------------------------------- W6..W7: not path-separable yet
-# The remaining src/cmd stems (the inbound adapters: S3/admin/STS handlers, routers, internode servers) and bootstrap/,
+# ----------------------------------------------------------------------------- W6: the inbound layer
+# crates/s3lite-api holds the S3/admin/STS handlers, routers and middleware, the internode REST servers, the health and
+# metrics endpoints and the update helpers (62 stems of src/cmd); coverage: arch/coverage/s3lite-api.json.
+[crates.s3lite-api]
+wave = "W6"
+status = "extracted"
+paths = []
+
+# ----------------------------------------------------------------------------- W7: not path-separable yet
+# The remaining src/cmd stems (main, server_main, common_main, signals, ... the process entry) and bootstrap/,
 # main.rs, lib.rs, prelude.rs stay in the root package (meta.fallback) until W6 assigns them; their per-stem split lands as
 # new entries here.
 # Not owned by any crate in the plan (fall back to the root): src/vendor/{zip,crypto_tls}, the seam modules.

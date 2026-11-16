@@ -19,7 +19,7 @@
 //!   engine (`batch_handlers`), the Veeam SOS objects, the realtime/resource metric collectors, speed tests, and
 //!   [`cmd::shared_with_handlers`], the symbols the Go package keeps in handler files but the services need.
 //!
-//! # What stays in the root crate (the inbound side, W6 `s3lite-api`)
+//! # What lives in `s3lite-api` and the root (the inbound side, W6)
 //! The S3 handlers (`object_*`, `bucket_*_handlers`, ...), the admin handlers and router, STS, the internode servers
 //! (`peer_rest_server`, `storage_rest_server`, `lock_rest_server`, `peer_s3_server`, `bootstrap_peer_server`, grid
 //! registration), the metrics/health routers, the middleware (`generic_handlers`), `main`/`server_main`/`common_main`

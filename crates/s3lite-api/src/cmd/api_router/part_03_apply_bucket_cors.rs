@@ -5,7 +5,6 @@ use once_cell::sync::Lazy;
 use crate::internal::bucket::cors as bktcors;
 use crate::internal::http as xhttp;
 use crate::pkg::wildcard;
-use crate::vendor::console_api as consoleapi;
 use crate::vendor::cors;
 use crate::vendor::errors;
 use crate::vendor::net_http as http;

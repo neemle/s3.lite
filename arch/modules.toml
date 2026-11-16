@@ -431,6 +431,14 @@ modules = [
   "cmd::local_locker", "cmd::local_locker_gen", "cmd::namespace_lock", "cmd::shared_lock", "internal::dsync",
 ]
 
+[crates.s3lite-api]
+zone = "inbound"
+cargo = "s3lite-api"
+description = "the inbound crate (rank R8): router composition (configureServerHandler, global middleware list) over the S3/admin/STS/internode handlers that live in the entries below; crates/s3lite-api"
+modules = [
+  "cmd::routers",
+]
+
 [crates.s3lite-s3-api]
 zone = "inbound"
 description = "S3 REST handlers, router, response/error mapping, auth handler"
@@ -463,6 +471,7 @@ modules = [
 
 [crates.s3lite-sts-api]
 zone = "inbound"
+cargo = "s3lite-api"
 description = "STS handlers"
 modules = [
   "cmd::sts_datatypes", "cmd::sts_errors", "cmd::sts_handlers", "cmd::stserrorcode_string",
@@ -470,6 +479,7 @@ modules = [
 
 [crates.s3lite-internode-api]
 zone = "inbound"
+cargo = "s3lite-api"
 description = "storage/lock/peer/bootstrap REST + grid handler registration"
 modules = [
   "cmd::bootstrap_peer_server", "cmd::bootstrap_peer_server_gen", "cmd::grid", "cmd::lock_rest_server",
@@ -487,6 +497,7 @@ modules = [
 
 [crates.s3lite-health-api]
 zone = "inbound"
+cargo = "s3lite-api"
 description = "health endpoints"
 modules = [
   "cmd::healthcheck_handler", "cmd::healthcheck_router",
@@ -727,7 +738,7 @@ zone = "root"
 description = "composition root: AppState, build_app(), stages, routers assembly, globals"
 modules = [
   "cmd::build_constants", "cmd::common_main", "cmd::config_dir", "cmd::globals", "cmd::healthcheck_main",
-  "cmd::main", "cmd::routers", "cmd::server_main", "cmd::server_rlimit", "cmd::server_startup_msg",
+  "cmd::main", "cmd::server_main", "cmd::server_rlimit", "cmd::server_startup_msg",
   "cmd::signals", "lib", "main", "bootstrap",
   "cmd::console_globals",
 ]
@@ -1445,6 +1456,25 @@ R9 = ["s3lite"]
 # object-layer adapters live in s3lite-console, the iam* files stay in the root),
 # vendor::zip, vendor::crypto_tls, prelude) are still files of the root package.
 [cargo.owns]
+s3lite-api = [
+  "cmd::acl_handlers", "cmd::admin_bucket_handlers", "cmd::admin_handlers", "cmd::admin_handlers_config_kv",
+  "cmd::admin_handlers_idp_config", "cmd::admin_handlers_idp_ldap", "cmd::admin_handlers_idp_openid",
+  "cmd::admin_handlers_pools", "cmd::admin_handlers_site_replication", "cmd::admin_handlers_users",
+  "cmd::admin_router", "cmd::api_resources", "cmd::api_router", "cmd::batch_admin_handlers",
+  "cmd::bootstrap_peer_server", "cmd::bootstrap_peer_server_gen", "cmd::bucket_cors_handlers",
+  "cmd::bucket_encryption_handlers", "cmd::bucket_handlers", "cmd::bucket_lifecycle_handlers",
+  "cmd::bucket_listobjects_handlers", "cmd::bucket_notification_handlers", "cmd::bucket_policy_handlers",
+  "cmd::bucket_replication_handlers", "cmd::bucket_versioning_handler", "cmd::copy_part_range",
+  "cmd::crossdomain_xml_handler", "cmd::dummy_handlers", "cmd::erasure_multipart_admin_handlers",
+  "cmd::generic_handlers", "cmd::generic_handlers_contrib", "cmd::grid", "cmd::healthcheck_handler",
+  "cmd::healthcheck_router", "cmd::iam_replication_admin_handlers", "cmd::kms_handlers", "cmd::kms_router",
+  "cmd::listen_notification_handlers", "cmd::lock_rest_server", "cmd::metacache_walk_rest", "cmd::metrics_router",
+  "cmd::metrics_v3_handler", "cmd::object_handlers", "cmd::object_handlers_common", "cmd::object_lambda_handlers",
+  "cmd::object_multipart_handlers", "cmd::peer_rest_server", "cmd::peer_s3_server", "cmd::postpolicyform",
+  "cmd::rebalance_admin", "cmd::routers", "cmd::s3_zip_handlers", "cmd::storage_rest_server",
+  "cmd::storage_rest_server_guard", "cmd::sts_datatypes", "cmd::sts_errors", "cmd::sts_handlers",
+  "cmd::stserrorcode_string", "cmd::tier_handlers", "cmd::update", "cmd::update_notifier",
+]
 s3lite-auth = [
   "domain::auth::auth", "domain::auth::jwt", "domain::auth::jwt_v4", "internal::auth", "internal::jwt",
 ]
