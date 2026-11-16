@@ -7,5 +7,5 @@ SRC="$PWD"; if command -v cygpath >/dev/null 2>&1; then SRC="$(cygpath -w "$PWD"
 export MSYS_NO_PATHCONV=1
 # S3LITE_TARGET_SUBDIR=<name>: a private cargo target dir /cargo-target/<name> inside the shared volume (no cargo file-lock waits between parallel agents; no new volume).
 TGT=/cargo-target; if [ -n "${S3LITE_TARGET_SUBDIR:-}" ]; then TGT="/cargo-target/${S3LITE_TARGET_SUBDIR}"; fi
-exec docker run --rm -i --ulimit nofile=1048576:1048576 -e CARGO_INCREMENTAL -e CARGO_PROFILE_DEV_DEBUG -e CARGO_PROFILE_TEST_DEBUG -e GIT_CONFIG_COUNT -e GIT_CONFIG_KEY_0 -e GIT_CONFIG_VALUE_0 -v "$SRC:/work" -v "${S3LITE_TARGET_VOL:-${SILO_TARGET_VOL:-silo-target}}:/cargo-target" -v silo-cargo:/cargo-home \
+exec docker run --rm -i --ulimit nofile=1048576:1048576 ${S3LITE_TMPFS_SIZE:+--tmpfs /tmp:exec,mode=1777,size=$S3LITE_TMPFS_SIZE} -e CARGO_INCREMENTAL -e CARGO_PROFILE_DEV_DEBUG -e CARGO_PROFILE_TEST_DEBUG -e GIT_CONFIG_COUNT -e GIT_CONFIG_KEY_0 -e GIT_CONFIG_VALUE_0 -v "$SRC:/work" -v "${S3LITE_TARGET_VOL:-${SILO_TARGET_VOL:-silo-target}}:/cargo-target" -v silo-cargo:/cargo-home \
   -e CARGO_TARGET_DIR="$TGT" -e CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-12}" silo-dev "$@"
