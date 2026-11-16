@@ -188,7 +188,7 @@ pub fn erasureSelfTest() {
             let conf = *conf;
             let failOnErr = |err: Option<Error>| {
                 if let Some(err) = err {
-                    logger::Fatal(errSelfTestFailure.clone_err(), format!("{}: error on self-test [d:{},p:{}]: {}. Unsafe to start server.\n", algo, conf[0], conf[1], err), &[]);
+                    logger::Fatal(anyhow::Error::new(SelfTestError::Failure), format!("{}: error on self-test [d:{},p:{}]: {}. Unsafe to start server.\n", algo, conf[0], conf[1], err), &[]);
                 }
             };
             let e = NewErasure(&Ctx::background(), conf[0] as usize, conf[1] as usize, blockSizeV2);
@@ -237,7 +237,7 @@ pub fn erasureSelfTest() {
         algo = ErasureAlgo(algo.0 + 1);
     }
     if !ok {
-        logger::Fatal(errSelfTestFailure.clone_err(), "Erasure Coding self test failed".to_string(), &[]);
+        logger::Fatal(anyhow::Error::new(SelfTestError::Failure), "Erasure Coding self test failed".to_string(), &[]);
     }
 }
 
@@ -270,5 +270,10 @@ impl BytePoolPtr {
 /// decode paths. Engine-private state, so it lives here and not in the environment.
 pub static globalBytePoolCap: BytePoolPtr = BytePoolPtr::new();
 
-/// errSelfTestFailure: a start-up self test of the coding or bitrot code failed.
-pub static errSelfTestFailure: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("self test failed. unsafe to start server");
+// Start-up self test failures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum SelfTestError {
+    /// errSelfTestFailure: a start-up self test of the coding or bitrot code failed.
+    #[error("self test failed. unsafe to start server")]
+    Failure,
+}

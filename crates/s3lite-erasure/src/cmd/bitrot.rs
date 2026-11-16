@@ -92,7 +92,7 @@ pub fn bitrotSelfTest() {
         let checksum = match hex::decode(checksums[&algorithm]) {
             Ok(c) => c,
             Err(err) => {
-                logger::Fatal(errSelfTestFailure.clone_err(), format!("bitrot: failed to decode {} checksum {} for selftest: {}", algorithm, checksums[&algorithm], err), &[]);
+                logger::Fatal(anyhow::Error::new(SelfTestError::Failure), format!("bitrot: failed to decode {} checksum {} for selftest: {}", algorithm, checksums[&algorithm], err), &[]);
                 return;
             }
         };
@@ -108,7 +108,7 @@ pub fn bitrotSelfTest() {
             i += hash.Size();
         }
         if sum != checksum {
-            logger::Fatal(errSelfTestFailure.clone_err(), format!("bitrot: {} selftest checksum mismatch: got {} - want {}", algorithm, hex::encode(&sum), hex::encode(&checksum)), &[]);
+            logger::Fatal(anyhow::Error::new(SelfTestError::Failure), format!("bitrot: {} selftest checksum mismatch: got {} - want {}", algorithm, hex::encode(&sum), hex::encode(&checksum)), &[]);
         }
     }
 }
