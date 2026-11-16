@@ -102,7 +102,7 @@ pub async fn expireTransitionedObject(ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>
     if !keepRemote {
         let z = objectAPI.as_any().downcast_ref::<erasureServerPools>();
         if z.is_none() {
-            transitionLogIf(ctx, Err::<(), Error>(OwnedErr(&errTierOwnershipUnavailable)), &[]);
+            transitionLogIf(ctx, Err::<(), Error>(anyhow::Error::new(TierOwnershipError::TierOwnershipUnavailable)), &[]);
             return Ok(()); // The completed local expiry owns a durable free record.
         }
         let z = z.unwrap();

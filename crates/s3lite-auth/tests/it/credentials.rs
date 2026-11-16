@@ -34,26 +34,26 @@ fn constants_pin_the_documented_limits() {
 #[test]
 fn sentinel_errors_carry_their_messages() {
     assert_eq!(
-        ErrInvalidAccessKeyLength.to_string(),
+        CredentialError::InvalidAccessKeyLength.to_string(),
         "access key length should be between 3 and 20"
     );
     assert_eq!(
-        ErrInvalidSecretKeyLength.to_string(),
+        CredentialError::InvalidSecretKeyLength.to_string(),
         "secret key length should be between 8 and 40"
     );
     assert_eq!(
-        ErrNoAccessKeyWithSecretKey.to_string(),
+        CredentialError::NoAccessKeyWithSecretKey.to_string(),
         "access key must be specified if secret key is specified"
     );
     assert_eq!(
-        ErrNoSecretKeyWithAccessKey.to_string(),
+        CredentialError::NoSecretKeyWithAccessKey.to_string(),
         "secret key must be specified if access key is specified"
     );
     assert_eq!(
-        ErrContainsReservedChars.to_string(),
+        CredentialError::ContainsReservedChars.to_string(),
         "access key contains one of reserved characters '=' or ','"
     );
-    assert_eq!(ErrInvalidDuration.to_string(), "invalid token expiry");
+    assert_eq!(CredentialError::InvalidTokenExpiry.to_string(), "invalid token expiry");
 }
 
 #[test]

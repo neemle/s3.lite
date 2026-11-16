@@ -166,7 +166,7 @@ impl ObjectInfo {
                 .unwrap_or_default();
             if sizeStr != "" {
                 return match sizeStr.parse::<i64>() {
-                    Err(_) => Err(OwnedErr(&errObjectTampered)),
+                    Err(_) => Err(anyhow::Error::new(TamperError::ObjectTampered)),
                     Ok(size) => Ok(size),
                 };
             }
@@ -175,7 +175,7 @@ impl ObjectInfo {
                 return Err(e);
             }
             if (actualSize == 0) && (actualSize != self.Size) {
-                return Err(OwnedErr(&errObjectTampered));
+                return Err(anyhow::Error::new(TamperError::ObjectTampered));
             }
             return Ok(actualSize);
         }
@@ -246,7 +246,7 @@ impl ObjectInfo {
         if !o.isMultipart() {
             return match sio::DecryptedSize(o.Size as u64) {
                 Ok(size) => (size as i64, None),
-                Err(_) => (0, Some(errObjectTampered.clone_err())), // assign correct error type
+                Err(_) => (0, Some(anyhow::Error::new(TamperError::ObjectTampered))), // assign correct error type
             };
         }
 
@@ -254,7 +254,7 @@ impl ObjectInfo {
         for part in o.Parts.iter() {
             let partSize = match sio::DecryptedSize(part.Size as u64) {
                 Ok(s) => s,
-                Err(_) => return (-1, Some(errObjectTampered.clone_err())),
+                Err(_) => return (-1, Some(anyhow::Error::new(TamperError::ObjectTampered))),
             };
             size += partSize as i64;
         }
@@ -277,7 +277,7 @@ impl ObjectInfo {
             data = match serverEnv().decrypt_object_meta(o, "object-checksum", data) {
                 Ok(d) => d,
                 Err(err) => {
-                    if !crate::vendor::errors::Is(&err, &crypto::ErrSecretKeyMismatch) {
+                    if !s3lite_errkit::has(&err, &crypto::SseError::SecretKeyMismatch) {
                         encLogIf(&GlobalContext, err, &[]);
                     }
                     return;

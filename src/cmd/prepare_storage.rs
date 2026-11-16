@@ -109,14 +109,6 @@ pub fn bgFormatErasureCleanupTmp(diskPath: &str) {
     }
 }
 
-// Following error message is added to fix a regression in release
-// RELEASE.2018-03-16T22-52-12Z after migrating v1 to v2 to v3. This
-// migration failed to capture '.This' field properly which indicates
-// the disk UUID association. Below error message is returned when
-// we see this situation in format.json, for more info refer
-// upstream issue 5667
-pub static errErasureV3ThisEmpty: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("Erasure format version 3 has This field empty");
-
 // isServerResolvable - checks if the endpoint is resolvable
 // by sending a naked HTTP request with liveness checks.
 pub async fn isServerResolvable(endpoint: &Endpoint, timeout: Duration) -> Result<()> {
@@ -300,7 +292,7 @@ pub async fn waitForFormatErasure(firstDisk: bool, endpoints: &Endpoints, poolCo
                 // no quorum available continue to wait for minimum number of servers.
                 logger::Info("Waiting for a minimum of %d drives to come online (elapsed %s)\n",
                     &[&((endpoints.len() / 2) + 1), &getElapsedTime()]);
-            } else if errors::Is(&err, &errErasureV3ThisEmpty) {
+            } else if s3lite_errkit::has(&err, &FormatInitError::ErasureV3ThisEmpty) {
                 // need to wait for this error to be healed, so continue.
             } else {
                 // For all other unhandled errors we exit and fail.
@@ -329,4 +321,17 @@ pub async fn waitForFormatErasure(firstDisk: bool, endpoints: &Endpoints, poolCo
         }
         Err(err) => Err(err),
     }
+}
+
+// Format initialisation failures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum FormatInitError {
+    /// Following error message is added to fix a regression in release
+    /// RELEASE.2018-03-16T22-52-12Z after migrating v1 to v2 to v3. This
+    /// migration failed to capture '.This' field properly which indicates
+    /// the disk UUID association. Below error message is returned when
+    /// we see this situation in format.json, for more info refer
+    /// upstream issue 5667
+    #[error("Erasure format version 3 has This field empty")]
+    ErasureV3ThisEmpty,
 }

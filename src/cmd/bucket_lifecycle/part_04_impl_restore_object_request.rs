@@ -169,5 +169,9 @@ pub async fn restoredCopyExpires(ctx: &Ctx, lc: &lifecycle::Lifecycle, lr: lock:
         oi.TransitionedObject.Status == lifecycle::TransitionComplete && !oi.RestoreOngoing;
 }
 
-pub static errRestoreHDRMalformed: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("x-amz-restore header malformed");
-
+// Restore request header failures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum RestoreHeaderError {
+    #[error("x-amz-restore header malformed")]
+    Malformed,
+}

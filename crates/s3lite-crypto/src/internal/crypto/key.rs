@@ -74,7 +74,7 @@ pub fn GenerateKey(extKey: &[u8], random: Option<&mut dyn std::io::Read>) -> Obj
         }
         Some(r) => {
             if let Err(_) = r.read_exact(&mut nonce) {
-                logger::CriticalIf(&GlobalContext, errOutOfEntropy.clone_err(), &[]);
+                logger::CriticalIf(&GlobalContext, anyhow::Error::new(SseError::OutOfEntropy), &[]);
             }
         }
     }
@@ -98,7 +98,7 @@ pub fn GenerateIV(random: Option<&mut dyn std::io::Read>) -> [u8; 32] {
         }
         Some(r) => {
             if let Err(_) = r.read_exact(&mut iv) {
-                logger::CriticalIf(&GlobalContext, errOutOfEntropy.clone_err(), &[]);
+                logger::CriticalIf(&GlobalContext, anyhow::Error::new(SseError::OutOfEntropy), &[]);
             }
         }
     }
@@ -182,7 +182,7 @@ impl ObjectKey {
         let out = sio::DecryptBuffer(Vec::new(), &sealedKey.Key, unsealConfig);
         let out = match out {
             Ok(o) if o.len() == 32 => o,
-            _ => return Err(ErrSecretKeyMismatch.clone().into()),
+            _ => return Err(anyhow::Error::new(SseError::SecretKeyMismatch).into()),
         };
         // DARE v1 may allocate a new buffer instead of reusing key's backing array.
         self.0.copy_from_slice(&out);

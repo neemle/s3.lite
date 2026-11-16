@@ -6,9 +6,6 @@ use std::io::Read;
 
 use s3lite_gostd::vendor::errors;
 
-// ErrOverread is returned to the reader when the hard limit of HardLimitReader is exceeded.
-pub static ErrOverread: errors::SentinelErr = errors::SentinelErr::new("input provided more bytes than specified");
-
 // OwnedError - type-preserving copy of an error value we only hold by reference (anyhow::Error is not Clone).
 // Replaces the lossy `anyhow!("{}", err)` idiom: errors registered with errors::RegisterCloneable keep their concrete
 // type, io errors their kind/errno, everything else its message chain. Lives here (s3.lite-kernel) so that internal/* and
@@ -38,12 +35,12 @@ pub struct HardLimitedReader {
 impl HardLimitedReader {
     pub fn Read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
         if self.N < 0 {
-            return Err(std::io::Error::new(std::io::ErrorKind::Other, ErrOverread.to_string()));
+            return Err(std::io::Error::new(std::io::ErrorKind::Other, HardLimitError::Overread.to_string()));
         }
         let n = self.R.read(p)?;
         self.N -= n as i64;
         if self.N < 0 {
-            return Err(std::io::Error::new(std::io::ErrorKind::Other, ErrOverread.to_string()));
+            return Err(std::io::Error::new(std::io::ErrorKind::Other, HardLimitError::Overread.to_string()));
         }
         Ok(n)
     }
@@ -53,4 +50,12 @@ impl Read for HardLimitedReader {
     fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
         self.Read(p)
     }
+}
+
+// Failure of the hard limit reader.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum HardLimitError {
+    /// ErrOverread is returned to the reader when the hard limit of HardLimitReader is exceeded.
+    #[error("input provided more bytes than specified")]
+    Overread,
 }

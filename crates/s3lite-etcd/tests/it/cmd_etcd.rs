@@ -23,7 +23,7 @@ fn the_relocated_items_keep_their_values() {
     assert_eq!(options { ttl: 7 }.clone().ttl, 7);
     assert_eq!(ConfigError::NotFound.to_string(), "config file not found");
     assert_eq!(
-        cmd::errEtcdUnreachable.to_string(),
+        cmd::EtcdError::Unreachable.to_string(),
         "etcd is unreachable, please check your endpoints"
     );
 }

@@ -69,8 +69,6 @@ pub async fn getLocalDisksToHeal() -> Endpoints {
 
 pub static newDiskHealingTimeout: Lazy<Arc<dynamicTimeout>> = Lazy::new(|| newDynamicTimeout(Duration::from_secs(30), Duration::from_secs(10)));
 
-pub static errRetryHealing: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("some items failed to heal, we will retry healing this drive again");
-
 pub async fn healFreshDisk(ctx: &Ctx, z: &erasureServerPools, endpoint: Endpoint) -> Result<()> {
     let (poolIdx, setIdx) = (endpoint.PoolIdx, endpoint.SetIdx);
     let disk = getStorageViaEndpoint(&endpoint);
@@ -175,7 +173,7 @@ pub async fn healFreshDisk(ctx: &Ctx, z: &erasureServerPools, endpoint: Endpoint
         tracker.resetHealing();
         if let Err(e) = tracker.update(ctx).await { bugLogIf(ctx, e, &[]); }
 
-        return Err(errRetryHealing.into());
+        return Err(AutoHealError::RetryHealing.into());
     }
 
     if tracker.ItemsFailed > 0 {
@@ -261,7 +259,7 @@ pub async fn monitorLocalDisksAndHeal(ctx: &Ctx, z: &erasureServerPools) {
                             globalBackgroundHealState.setDiskHealingStatus(disk.clone(), false);
                             let timedout = err.downcast_ref::<OperationTimedOut>().is_some();
                             let canceled = err.chain().any(|e| e.to_string() == "context canceled");
-                            if !canceled && !timedout && err.to_string() != errRetryHealing.to_string() {
+                            if !canceled && !timedout && !s3lite_errkit::has(&err, &AutoHealError::RetryHealing) {
                                 printEndpointError(&disk, &err, false);
                             }
                             return;
@@ -275,4 +273,11 @@ pub async fn monitorLocalDisksAndHeal(ctx: &Ctx, z: &erasureServerPools) {
             }
         }
     }
+}
+
+// Auto heal failures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum AutoHealError {
+    #[error("some items failed to heal, we will retry healing this drive again")]
+    RetryHealing,
 }

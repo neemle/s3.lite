@@ -38,18 +38,6 @@ pub const alphaNumericTableLen: u8 = alphaNumericTable.len() as u8;
 
 pub const reservedChars: &str = "=,";
 
-// Common errors generated for access and secret key validation.
-pub static ErrInvalidAccessKeyLength: crate::vendor::errors::SentinelErr =
-    crate::vendor::errors::SentinelErr::new("access key length should be between 3 and 20");
-pub static ErrInvalidSecretKeyLength: crate::vendor::errors::SentinelErr =
-    crate::vendor::errors::SentinelErr::new("secret key length should be between 8 and 40");
-pub static ErrNoAccessKeyWithSecretKey: crate::vendor::errors::SentinelErr =
-    crate::vendor::errors::SentinelErr::new("access key must be specified if secret key is specified");
-pub static ErrNoSecretKeyWithAccessKey: crate::vendor::errors::SentinelErr =
-    crate::vendor::errors::SentinelErr::new("secret key must be specified if access key is specified");
-pub static ErrContainsReservedChars: crate::vendor::errors::SentinelErr =
-    crate::vendor::errors::SentinelErr::new("access key contains one of reserved characters '=' or ','");
-
 /// AnonymousCredentials simply points to empty credentials
 pub fn AnonymousCredentials() -> Credentials {
     Credentials::default()
@@ -247,10 +235,6 @@ pub fn timeSentinel() -> Timestamp {
     Timestamp::epoch()
 }
 
-/// ErrInvalidDuration invalid token expiry
-pub static ErrInvalidDuration: crate::vendor::errors::SentinelErr =
-    crate::vendor::errors::SentinelErr::new("invalid token expiry");
-
 /// Stand-in for Go's `any` as accepted by ExpToInt64.
 #[derive(Debug, Clone)]
 pub enum ExpAny {
@@ -390,4 +374,23 @@ pub fn GetNewCredentialsWithMetadata(
 ) -> Result<Credentials> {
     let (accessKey, secretKey) = GenerateCredentials()?;
     CreateNewCredentialsWithMetadata(&accessKey, &secretKey, m, tokenSecret)
+}
+
+// Credential validation failures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum CredentialError {
+    /// Common errors generated for access and secret key validation.
+    #[error("access key length should be between 3 and 20")]
+    InvalidAccessKeyLength,
+    #[error("secret key length should be between 8 and 40")]
+    InvalidSecretKeyLength,
+    #[error("access key must be specified if secret key is specified")]
+    NoAccessKeyWithSecretKey,
+    #[error("secret key must be specified if access key is specified")]
+    NoSecretKeyWithAccessKey,
+    #[error("access key contains one of reserved characters '=' or ','")]
+    ContainsReservedChars,
+    /// ErrInvalidDuration invalid token expiry
+    #[error("invalid token expiry")]
+    InvalidTokenExpiry,
 }

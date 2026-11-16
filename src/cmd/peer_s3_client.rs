@@ -118,7 +118,7 @@ impl S3PeerSys {
             let bucket = bucket.to_string();
             g.Go(async move {
                 let client = match client {
-                    None => return Err(OwnedErr(&errPeerOffline)),
+                    None => return Err(anyhow::Error::new(PeerOfflineError::PeerOffline)),
                     Some(c) => c,
                 };
                 client.GetBucketInfo(&ctx, &bucket, BucketOptions::default()).await?;
@@ -158,7 +158,7 @@ impl S3PeerSys {
             let healBucketResults = healBucketResults.clone();
             g.Go(async move {
                 let client = match client {
-                    None => return Err(OwnedErr(&errPeerOffline)),
+                    None => return Err(anyhow::Error::new(PeerOfflineError::PeerOffline)),
                     Some(c) => c,
                 };
                 let res = client.HealBucket(&ctx, &bucket, opts).await?;
@@ -222,7 +222,7 @@ impl S3PeerSys {
             let nodeBuckets = nodeBuckets.clone();
             g.Go(async move {
                 let client = match client {
-                    None => return Err(OwnedErr(&errPeerOffline)),
+                    None => return Err(anyhow::Error::new(PeerOfflineError::PeerOffline)),
                     Some(c) => c,
                 };
                 let localBuckets = client.ListBuckets(&ctx, opts).await?;
@@ -315,7 +315,7 @@ impl S3PeerSys {
             let bucketInfos = bucketInfos.clone();
             g.Go(async move {
                 let client = match client {
-                    None => return Err(OwnedErr(&errPeerOffline)),
+                    None => return Err(anyhow::Error::new(PeerOfflineError::PeerOffline)),
                     Some(c) => c,
                 };
                 let bucketInfo = client.GetBucketInfo(&ctx, &bucket, opts).await?;
@@ -363,7 +363,7 @@ impl S3PeerSys {
             let opts = opts.clone();
             g.Go(async move {
                 let client = match client {
-                    None => return Err(OwnedErr(&errPeerOffline)),
+                    None => return Err(anyhow::Error::new(PeerOfflineError::PeerOffline)),
                     Some(c) => c,
                 };
                 client.MakeBucket(&ctx, &bucket, opts).await
@@ -397,7 +397,7 @@ impl S3PeerSys {
             let opts = opts.clone();
             g.Go(async move {
                 let client = match client {
-                    None => return Err(OwnedErr(&errPeerOffline)),
+                    None => return Err(anyhow::Error::new(PeerOfflineError::PeerOffline)),
                     Some(c) => c,
                 };
                 client.DeleteBucket(&ctx, &bucket, opts).await

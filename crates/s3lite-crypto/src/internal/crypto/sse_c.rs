@@ -53,25 +53,25 @@ impl ssec {
     pub fn ParseHTTP(&self, h: &crate::vendor::net_http::Header) -> Result<[u8; 32]> {
         let mut key = [0u8; 32];
         if headerGet(h, xhttp::AmzServerSideEncryptionCustomerAlgorithm) != xhttp::AmzEncryptionAES {
-            return Err(ErrInvalidCustomerAlgorithm.clone().into());
+            return Err(anyhow::Error::new(SseError::InvalidCustomerAlgorithm).into());
         }
         if headerGet(h, xhttp::AmzServerSideEncryptionCustomerKey) == "" {
-            return Err(ErrMissingCustomerKey.clone().into());
+            return Err(anyhow::Error::new(SseError::MissingCustomerKey).into());
         }
         if headerGet(h, xhttp::AmzServerSideEncryptionCustomerKeyMD5) == "" {
-            return Err(ErrMissingCustomerKeyMD5.clone().into());
+            return Err(anyhow::Error::new(SseError::MissingCustomerKeyMD5).into());
         }
 
         let clientKey = base64::engine::general_purpose::STANDARD.decode(headerGet(h, xhttp::AmzServerSideEncryptionCustomerKey));
         let clientKey = match clientKey {
             Ok(k) if k.len() == 32 => k, // The client key must be 256 bits long
-            _ => return Err(ErrInvalidCustomerKey.clone().into()),
+            _ => return Err(anyhow::Error::new(SseError::InvalidCustomerKey).into()),
         };
         let keyMD5 = base64::engine::general_purpose::STANDARD.decode(headerGet(h, xhttp::AmzServerSideEncryptionCustomerKeyMD5));
         let md5Sum = Md5::digest(&clientKey);
         match keyMD5 {
             Ok(keyMD5) if md5Sum.as_slice() == keyMD5.as_slice() => {}
-            _ => return Err(ErrCustomerKeyMD5Mismatch.clone().into()),
+            _ => return Err(anyhow::Error::new(SseError::CustomerKeyMD5Mismatch).into()),
         }
         key.copy_from_slice(&clientKey);
         Ok(key)
@@ -111,11 +111,11 @@ impl ssec {
         // Extract all required values from object metadata
         let b64IV = match metadata.get(MetaIV) {
             Some(v) => v,
-            None => return Err(errMissingInternalIV.clone().into()),
+            None => return Err(anyhow::Error::new(SseError::MissingInternalIV).into()),
         };
         let algorithm = match metadata.get(MetaAlgorithm) {
             Some(v) => v,
-            None => return Err(errMissingInternalSealAlgorithm.clone().into()),
+            None => return Err(anyhow::Error::new(SseError::MissingInternalSealAlgorithm).into()),
         };
         let b64SealedKey = match metadata.get(MetaSealedKeySSEC) {
             Some(v) => v,
@@ -125,10 +125,10 @@ impl ssec {
         // Check whether all extracted values are well-formed
         let iv = match base64::engine::general_purpose::STANDARD.decode(b64IV) {
             Ok(iv) if iv.len() == 32 => iv,
-            _ => return Err(errInvalidInternalIV.clone().into()),
+            _ => return Err(anyhow::Error::new(SseError::InvalidInternalIV).into()),
         };
         if algorithm != SealAlgorithm && algorithm != InsecureSealAlgorithm {
-            return Err(errInvalidInternalSealAlgorithm.clone().into());
+            return Err(anyhow::Error::new(SseError::InvalidInternalSealAlgorithm).into());
         }
         let encryptedKey = match base64::engine::general_purpose::STANDARD.decode(b64SealedKey) {
             Ok(k) if k.len() == 64 => k,

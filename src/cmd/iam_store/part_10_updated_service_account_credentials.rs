@@ -27,7 +27,7 @@ pub fn updatedServiceAccountCredentials(ctx: &Ctx, accessKey: &str, cr: auth::Cr
     let currentSecretKey = cr.SecretKey.clone();
     if opts.secretKey != "" {
         if !auth::IsSecretKeyValid(&opts.secretKey) {
-            return Err(auth::ErrInvalidSecretKeyLength.clone_err());
+            return Err(anyhow::Error::new(auth::CredentialError::InvalidSecretKeyLength));
         }
         cr.SecretKey = opts.secretKey.clone();
     }

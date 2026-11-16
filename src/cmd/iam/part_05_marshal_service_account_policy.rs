@@ -64,10 +64,10 @@ impl IAMSys {
         }
 
         if opts.accessKey.len() > 0 && opts.secretKey.len() == 0 {
-            return Err(auth::ErrNoSecretKeyWithAccessKey.clone().into());
+            return Err(anyhow::Error::new(auth::CredentialError::NoSecretKeyWithAccessKey).into());
         }
         if opts.secretKey.len() > 0 && opts.accessKey.len() == 0 {
-            return Err(auth::ErrNoAccessKeyWithSecretKey.clone().into());
+            return Err(anyhow::Error::new(auth::CredentialError::NoAccessKeyWithSecretKey).into());
         }
 
         let policyBuf = marshalServiceAccountPolicy(opts.sessionPolicy.as_ref())?.unwrap_or_default();

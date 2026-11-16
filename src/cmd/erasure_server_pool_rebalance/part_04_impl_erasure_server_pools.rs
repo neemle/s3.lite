@@ -20,7 +20,6 @@ use crate::madmin;
 use crate::vendor::errors;
 use super::*;
 
-
 // Go: fmt.Errorf("...: %w", err). The message carries the cause, and the typed cause stays reachable for errors.As/Is
 // (isDataMovementSuperseded, isErrObjectNotFound, ...): `anyhow!("{}", err)` would flatten it to a string.
 fn wrapErr(msg: String, err: Error) -> Error {
@@ -294,8 +293,7 @@ pub const rebalanceMetricRebalanceObject: rebalanceMetric = rebalanceMetric(2);
 pub const rebalanceMetricRebalanceRemoveObject: rebalanceMetric = rebalanceMetric(3);
 pub const rebalanceMetricSaveMetadata: rebalanceMetric = rebalanceMetric(4);
 
-pub static errDataMovementSrcDstPoolSame: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("source and destination pool are the same");
-pub use s3lite_types::reloc::erasure::errDataMovementSuperseded;
+pub use s3lite_types::reloc::erasure::DataMovementError;
 
 pub fn rebalanceTrace(r: rebalanceMetric, poolIdx: usize, startTime: Timestamp, duration: Duration, err: Option<&Error>, path: &str, sz: i64) -> madmin::TraceInfo {
     let mut errStr = String::new();
@@ -382,4 +380,11 @@ fn spawnRebalancePool(z: Arc<erasureServerPools>, ctx: Ctx, poolIdx: usize) {
             stopfn(0, err.as_ref().err());
         }
     });
+}
+
+// Rebalance failures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum RebalanceError {
+    #[error("source and destination pool are the same")]
+    SrcDstPoolSame,
 }

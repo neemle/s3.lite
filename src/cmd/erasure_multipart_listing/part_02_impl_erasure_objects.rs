@@ -23,7 +23,7 @@ impl erasureObjects {
             None => (candidate, "", false),
         };
         if !ok || shaDir == "" || uploadUUID == "" || uploadUUID.contains(SlashSeparator) {
-            return Err(errMultipartListingIdentity.into());
+            return Err(MultipartListingError::MultipartListingIdentity.into());
         }
         if !s.preflight && bucket != "" && source.is_some() {
             let fi = source.unwrap().ReadVersion(&s.ctx, VersionLoc { origvolume: bucket.to_string(), path: StoragePath::new(sysMetaMultipartBucket.to_string(), candidate.to_string()), versionID: "".to_string() }, ReadOptions::default()).await;
@@ -63,7 +63,7 @@ impl erasureObjects {
                 let (storedBucket, storedObject, valid) = self.multipartIdentity(fi, shaDir);
                 let isLegacy = multipartLegacyIdentity(fi);
                 if !isLegacy && (!valid || !nativeID) {
-                    return Err(OwnedErr(&errMultipartListingIdentity));
+                    return Err(anyhow::Error::new(MultipartListingError::MultipartListingIdentity));
                 }
                 if isLegacy {
                     let info = multipartUploadInfo(&storedBucket, &storedObject, uploadUUID, fi.ModTime.clone());
@@ -94,7 +94,7 @@ impl erasureObjects {
             }
             if multipartLegacyIdentity(other) != legacy ||
                 (!legacy && (other.Metadata.get(multipartMetaBucket).cloned().unwrap_or_default() != storedBucket || other.Metadata.get(multipartMetaObject).cloned().unwrap_or_default() != storedObject)) {
-                return Err(anyhow!("{}: inconsistent copies at {}", *errMultipartListingIdentity, candidate));
+                return Err(anyhow!("{}: inconsistent copies at {}", MultipartListingError::MultipartListingIdentity, candidate));
             }
         }
         let info = multipartUploadInfo(&storedBucket, &storedObject, uploadUUID, fi.ModTime.clone());
@@ -102,11 +102,11 @@ impl erasureObjects {
             return Ok((info, false, true));
         }
         if !valid {
-            return Err(anyhow!("{}: {}", *errMultipartListingIdentity, candidate));
+            return Err(anyhow!("{}: {}", MultipartListingError::MultipartListingIdentity, candidate));
         }
         let ok = multipartUploadTime(uploadUUID).is_some();
         if !ok {
-            return Err(anyhow!("{}: {}", *errMultipartListingIdentity, candidate));
+            return Err(anyhow!("{}: {}", MultipartListingError::MultipartListingIdentity, candidate));
         }
         if bucket != "" && bucket != storedBucket {
             return Ok((MultipartInfo::default(), false, false));

@@ -46,7 +46,7 @@ impl NATSTarget {
                     }
                 }
             } else if stanConn.as_ref().unwrap().NatsConn().unwrap().connection_state() != async_nats::connection::State::Connected {
-                return Err(store::ErrNotConnected.into());
+                return Err(store::StoreError::NotConnected.into());
             }
         } else {
             let mut natsConn = self.natsConn.lock().unwrap();
@@ -59,13 +59,13 @@ impl NATSTarget {
                     }
                 }
             } else if natsConn.as_ref().unwrap().connection_state() != async_nats::connection::State::Connected {
-                return Err(store::ErrNotConnected.into());
+                return Err(store::StoreError::NotConnected.into());
             }
         }
 
         if let Some(connErr) = connErr {
             if isNatsErrNoServers(&connErr) {
-                return Err(store::ErrNotConnected.into());
+                return Err(store::StoreError::NotConnected.into());
             }
             return Err(connErr);
         }
@@ -208,7 +208,7 @@ impl NATSTarget {
 
         let yes = self.isActive()?;
         if !yes {
-            return Err(store::ErrNotConnected.into());
+            return Err(store::StoreError::NotConnected.into());
         }
 
         Ok(())

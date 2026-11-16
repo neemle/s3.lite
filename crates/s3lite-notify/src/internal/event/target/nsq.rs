@@ -215,7 +215,7 @@ impl NSQTarget {
         if let Err(err) = producer.Ping() {
             // To treat "connection refused" errors as errNotConnected.
             if xnet::IsConnRefusedErr(&err) {
-                return Err(store::ErrNotConnected.into());
+                return Err(store::StoreError::NotConnected.into());
             }
             return Err(err);
         }
@@ -314,7 +314,7 @@ impl NSQTarget {
 
         let yes = self.isActive()?;
         if !yes {
-            return Err(store::ErrNotConnected.into());
+            return Err(store::StoreError::NotConnected.into());
         }
 
         Ok(())

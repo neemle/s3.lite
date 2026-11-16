@@ -16,11 +16,6 @@ pub struct Tag {
     pub Value: String,
 }
 
-pub static errInvalidTagKey: crate::vendor::errors::SentinelErr =
-    crate::vendor::errors::SentinelErr::new("The TagKey you have provided is invalid");
-pub static errInvalidTagValue: crate::vendor::errors::SentinelErr =
-    crate::vendor::errors::SentinelErr::new("The TagValue you have provided is invalid");
-
 impl std::fmt::Display for Tag {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}={}", self.Key, self.Value)
@@ -37,13 +32,22 @@ impl Tag {
     pub fn Validate(&self) -> Result<()> {
         let tag = self;
         if tag.Key.len() == 0 || tag.Key.chars().count() > 128 {
-            return Err(errClone(&errInvalidTagKey));
+            return Err(errClone(&ReplicationTagError::InvalidTagKey));
         }
 
         if tag.Value.chars().count() > 256 {
-            return Err(errClone(&errInvalidTagValue));
+            return Err(errClone(&ReplicationTagError::InvalidTagValue));
         }
 
         Ok(())
     }
+}
+
+// Failures of a replication filter tag.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum ReplicationTagError {
+    #[error("The TagKey you have provided is invalid")]
+    InvalidTagKey,
+    #[error("The TagValue you have provided is invalid")]
+    InvalidTagValue,
 }

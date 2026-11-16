@@ -27,7 +27,7 @@ impl NotificationSys {
             let (ctx2, locksResp2) = (ctx.clone(), locksResp.clone());
             g.Go(async move {
                 let Some(client) = client else {
-                    return Err(errPeerNotReachable.clone_err());
+                    return Err(anyhow::Error::new(PeerReachError::PeerNotReachable));
                 };
                 let serverLocksResp = client.GetLocks(&ctx2).await?;
                 locksResp2.lock().unwrap()[index] = Some(PeerLocks {
@@ -117,7 +117,7 @@ impl NotificationSys {
                 let (client, ctx, replicationStats) = (c.clone(), ctx2.clone(), replicationStats2.clone());
                 Box::pin(async move {
                     let Some(client) = client else {
-                        return Err(errPeerNotReachable.clone_err());
+                        return Err(anyhow::Error::new(PeerReachError::PeerNotReachable));
                     };
                     let bsMap = client.GetAllBucketStats(&ctx).await?;
                     replicationStats.lock().unwrap()[index] = bsMap;
@@ -162,7 +162,7 @@ impl NotificationSys {
                 let (client, ctx, bucketName, bucketStats) = (c.clone(), ctx2.clone(), bucketName2.clone(), bucketStats2.clone());
                 Box::pin(async move {
                     let Some(client) = client else {
-                        return Err(errPeerNotReachable.clone_err());
+                        return Err(anyhow::Error::new(PeerReachError::PeerNotReachable));
                     };
                     let bs = client.GetBucketStats(&ctx, &bucketName).await?;
                     bucketStats.lock().unwrap()[index] = bs;
@@ -200,7 +200,7 @@ impl NotificationSys {
                 let (client, ctx, siteStats) = (c.clone(), ctx2.clone(), siteStats2.clone());
                 Box::pin(async move {
                     let Some(client) = client else {
-                        return Err(errPeerNotReachable.clone_err());
+                        return Err(anyhow::Error::new(PeerReachError::PeerNotReachable));
                     };
                     let sm = client.GetSRMetrics(&ctx).await?;
                     siteStats.lock().unwrap()[index] = sm;

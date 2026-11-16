@@ -110,7 +110,7 @@ impl stsAPIHandlers {
                     sts_err!(ctx, w, ErrSTSWebIdentityExpiredToken, err);
                 }
                 return false;
-            } else if errors::Is(&err, &*auth::ErrInvalidDuration) {
+            } else if s3lite_errkit::has(&err, &auth::CredentialError::InvalidTokenExpiry) {
                 sts_err!(ctx, w, ErrSTSInvalidParameterValue, err);
                 return false;
             }

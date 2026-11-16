@@ -118,7 +118,7 @@ genericErrorType!(DataMovementOverwriteErr, |de| {
     if de.VersionID != "" {
         objInfoStr = format!("{} version-id={}", objInfoStr, de.VersionID);
     }
-    if de.Err.as_ref().map(|e| e.to_string() == errDataMovementSuperseded.to_string()).unwrap_or(false) {
+    if de.Err.as_ref().map(|e| s3lite_errkit::has(e, &DataMovementError::DataMovementSuperseded)).unwrap_or(false) {
         return format!("data movement skipped, another pool holds a newer copy of {}", objInfoStr);
     }
     format!("invalid data movement operation, source and destination pool are the same for {}", objInfoStr)
@@ -133,7 +133,7 @@ pub fn isDataMovementOverWriteErr(err: &Error) -> bool {
 // is a stale duplicate: the move is complete, and the source may be removed.
 pub fn isDataMovementSuperseded(err: &Error) -> bool {
     match s3lite_errkit::find::<_, DataMovementOverwriteErr>(err) {
-        Some(de) => de.Err.as_ref().map(|e| e.to_string() == errDataMovementSuperseded.to_string()).unwrap_or(false),
+        Some(de) => de.Err.as_ref().map(|e| s3lite_errkit::has(e, &DataMovementError::DataMovementSuperseded)).unwrap_or(false),
         None => false,
     }
 }

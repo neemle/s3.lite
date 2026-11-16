@@ -228,7 +228,7 @@ pub fn partNumberToRangeSpec(oi: &ObjectInfo, partNumber: i32) -> Result<Option<
         if deriveFromSize {
             let decrypted = match sio::DecryptedSize(oi.Parts[i].Size as u64) {
                 Ok(d) => d,
-                Err(_) => return Err(OwnedErr(&errObjectTampered)),
+                Err(_) => return Err(anyhow::Error::new(TamperError::ObjectTampered)),
             };
             partSize = decrypted as i64;
         }

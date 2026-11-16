@@ -98,7 +98,7 @@ pub async fn newEncryptReader(ctx: &CancellationToken, content: Box<dyn Read + S
 
     let reader = match sio::EncryptReader(content, sio::Config { Key: objectEncryptionKey.0[..].to_vec(), MinVersion: sio::Version20, ..Default::default() }) {
         Ok(r) => r,
-        Err(_) => return Err(crypto::ErrInvalidCustomerKey.clone_err()),
+        Err(_) => return Err(anyhow::Error::new(crypto::SseError::InvalidCustomerKey)),
     };
 
     Ok((reader, objectEncryptionKey))
@@ -168,7 +168,7 @@ pub async fn decryptObjectMeta(key: &[u8], bucket: &str, object: &str, metadata:
         objectKey.Unseal(key, &sealedKey, &crypto::SSEC.String(), bucket, object)?;
         Ok(objectKey.0[..].to_vec())
     } else {
-        Err(errObjectTampered.clone_err())
+        Err(anyhow::Error::new(TamperError::ObjectTampered))
     }
 }
 
@@ -219,7 +219,7 @@ pub async fn newDecryptReader(client: Box<dyn Read + Send>, key: &[u8], bucket: 
 pub fn newDecryptReaderWithObjectKey(client: Box<dyn Read + Send>, objectEncryptionKey: &[u8], seqNumber: u32) -> Result<Box<dyn Read + Send>> {
     match sio::DecryptReader(client, sio::Config { Key: objectEncryptionKey.to_vec(), SequenceNumber: seqNumber, ..Default::default() }) {
         Ok(reader) => Ok(reader),
-        Err(_) => Err(crypto::ErrInvalidCustomerKey.clone_err()),
+        Err(_) => Err(anyhow::Error::new(crypto::SseError::InvalidCustomerKey)),
     }
 }
 

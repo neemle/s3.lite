@@ -466,11 +466,6 @@ impl errorCodeMap {
 // ErrAdminConfigTooLarge description below, `cmd::admin_handlers` re-exports it).
 pub const maxEConfigJSONSize: usize = 262272;
 
-// errObjectTampered - the object was modified (Go `cmd/encryption-v1.go`; `cmd::encryption_v1` re-exports it, the
-// ErrObjectTampered description below is its text).
-pub static errObjectTampered: s3lite_gostd::vendor::errors::SentinelErr =
-    s3lite_gostd::vendor::errors::SentinelErr::new("The requested object was modified and may be compromised");
-
 // error code to APIError structure, these fields carry respective
 // descriptions for all the error responses.
 pub static errorCodes: Lazy<errorCodeMap> = Lazy::new(|| {
@@ -1748,7 +1743,7 @@ pub static errorCodes: Lazy<errorCodeMap> = Lazy::new(|| {
     // as object content; s3.lite deliberately diverges and returns 500.
     m.insert(ErrObjectTampered, APIError {
         Code: "XMinioObjectTampered".to_string(),
-        Description: errObjectTampered.to_string(),
+        Description: TamperError::ObjectTampered.to_string(),
         HTTPStatusCode: http::StatusInternalServerError,
         ..Default::default()
     });
@@ -2849,4 +2844,13 @@ impl APIErrorCode {
 		}
 		_APIErrorCode_name[_APIErrorCode_index[idx as usize] as usize.._APIErrorCode_index[idx as usize + 1] as usize].to_string()
 	}
+}
+
+// Integrity failures of an object.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum TamperError {
+    /// the object was modified (Go `cmd/encryption-v1.go`; `cmd::encryption_v1` re-exports it, the
+    /// ErrObjectTampered description below is its text).
+    #[error("The requested object was modified and may be compromised")]
+    ObjectTampered,
 }

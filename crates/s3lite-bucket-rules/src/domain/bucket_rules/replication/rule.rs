@@ -30,10 +30,10 @@ impl DeleteMarkerReplication {
     pub fn Validate(&self) -> Result<()> {
         let d = self;
         if d.IsEmpty() {
-            return Err(errClone(&errDeleteMarkerReplicationMissing));
+            return Err(errClone(&ReplicationRuleError::DeleteMarkerReplicationMissing));
         }
         if d.Status != Disabled && d.Status != Enabled {
-            return Err(errClone(&errInvalidDeleteMarkerReplicationStatus));
+            return Err(errClone(&ReplicationRuleError::InvalidDeleteMarkerReplicationStatus));
         }
         Ok(())
     }
@@ -64,10 +64,10 @@ impl DeleteReplication {
     pub fn Validate(&self) -> Result<()> {
         let d = self;
         if d.IsEmpty() {
-            return Err(errClone(&errDeleteReplicationMissing));
+            return Err(errClone(&ReplicationRuleError::DeleteReplicationMissing));
         }
         if d.Status != Disabled && d.Status != Enabled {
-            return Err(errClone(&errInvalidDeleteReplicationStatus));
+            return Err(errClone(&ReplicationRuleError::InvalidDeleteReplicationStatus));
         }
         Ok(())
     }
@@ -121,7 +121,7 @@ impl ExistingObjectReplication {
             return Ok(());
         }
         if e.Status != Disabled && e.Status != Enabled {
-            return Err(errClone(&errInvalidExistingObjectReplicationStatus));
+            return Err(errClone(&ReplicationRuleError::InvalidExistingObjectReplicationStatus));
         }
         Ok(())
     }
@@ -174,37 +174,12 @@ pub struct Rule {
     pub ExistingObjectReplication: ExistingObjectReplication,
 }
 
-pub static errInvalidRuleID: crate::vendor::errors::SentinelErr =
-    crate::vendor::errors::SentinelErr::new("ID must be less than 255 characters");
-pub static errEmptyRuleStatus: crate::vendor::errors::SentinelErr =
-    crate::vendor::errors::SentinelErr::new("Status should not be empty");
-pub static errInvalidRuleStatus: crate::vendor::errors::SentinelErr =
-    crate::vendor::errors::SentinelErr::new("Status must be set to either Enabled or Disabled");
-pub static errDeleteMarkerReplicationMissing: crate::vendor::errors::SentinelErr =
-    crate::vendor::errors::SentinelErr::new("DeleteMarkerReplication must be specified");
-pub static errPriorityMissing: crate::vendor::errors::SentinelErr =
-    crate::vendor::errors::SentinelErr::new("Priority must be specified");
-pub static errInvalidDeleteMarkerReplicationStatus: crate::vendor::errors::SentinelErr =
-    crate::vendor::errors::SentinelErr::new("Delete marker replication status is invalid");
-pub static errDestinationSourceIdentical: crate::vendor::errors::SentinelErr =
-    crate::vendor::errors::SentinelErr::new("Destination bucket cannot be the same as the source bucket.");
-pub static errDeleteReplicationMissing: crate::vendor::errors::SentinelErr =
-    crate::vendor::errors::SentinelErr::new("Delete replication must be specified");
-pub static errInvalidDeleteReplicationStatus: crate::vendor::errors::SentinelErr =
-    crate::vendor::errors::SentinelErr::new("Delete replication is either enable|disable");
-pub static errInvalidExistingObjectReplicationStatus: crate::vendor::errors::SentinelErr =
-    crate::vendor::errors::SentinelErr::new("Existing object replication status is invalid");
-pub static errTagsDeleteMarkerReplicationDisallowed: crate::vendor::errors::SentinelErr =
-    crate::vendor::errors::SentinelErr::new(
-        "Delete marker replication is not supported if any Tag filter is specified",
-    );
-
 impl Rule {
     /// validateID - checks if ID is valid or not.
     pub fn validateID(&self) -> Result<()> {
         // cannot be longer than 255 characters
         if self.ID.len() > 255 {
-            return Err(errClone(&errInvalidRuleID));
+            return Err(errClone(&ReplicationRuleError::InvalidRuleID));
         }
         Ok(())
     }
@@ -214,12 +189,12 @@ impl Rule {
         let r = self;
         // Status can't be empty
         if r.Status.len() == 0 {
-            return Err(errClone(&errEmptyRuleStatus));
+            return Err(errClone(&ReplicationRuleError::EmptyRuleStatus));
         }
 
         // Status must be one of Enabled or Disabled
         if r.Status != Enabled && r.Status != Disabled {
-            return Err(errClone(&errInvalidRuleStatus));
+            return Err(errClone(&ReplicationRuleError::InvalidRuleStatus));
         }
         Ok(())
     }
@@ -265,13 +240,13 @@ impl Rule {
         r.SourceSelectionCriteria.Validate()?;
 
         if r.Priority < 0 {
-            return Err(errClone(&errPriorityMissing));
+            return Err(errClone(&ReplicationRuleError::PriorityMissing));
         }
         if r.Destination.Bucket == bucket && sameTarget {
-            return Err(errClone(&errDestinationSourceIdentical));
+            return Err(errClone(&ReplicationRuleError::DestinationSourceIdentical));
         }
         if !r.Filter.Tag.IsEmpty() && (r.DeleteMarkerReplication.Status == Enabled) {
-            return Err(errClone(&errTagsDeleteMarkerReplicationDisallowed));
+            return Err(errClone(&ReplicationRuleError::TagsDeleteMarkerReplicationDisallowed));
         }
         r.ExistingObjectReplication.Validate()
     }
@@ -285,4 +260,31 @@ impl Rule {
         }
         obj.Replica && r.SourceSelectionCriteria.ReplicaModifications.Status == Enabled
     }
+}
+
+// Failures of one replication rule.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum ReplicationRuleError {
+    #[error("ID must be less than 255 characters")]
+    InvalidRuleID,
+    #[error("Status should not be empty")]
+    EmptyRuleStatus,
+    #[error("Status must be set to either Enabled or Disabled")]
+    InvalidRuleStatus,
+    #[error("DeleteMarkerReplication must be specified")]
+    DeleteMarkerReplicationMissing,
+    #[error("Priority must be specified")]
+    PriorityMissing,
+    #[error("Delete marker replication status is invalid")]
+    InvalidDeleteMarkerReplicationStatus,
+    #[error("Destination bucket cannot be the same as the source bucket.")]
+    DestinationSourceIdentical,
+    #[error("Delete replication must be specified")]
+    DeleteReplicationMissing,
+    #[error("Delete replication is either enable|disable")]
+    InvalidDeleteReplicationStatus,
+    #[error("Existing object replication status is invalid")]
+    InvalidExistingObjectReplicationStatus,
+    #[error("Delete marker replication is not supported if any Tag filter is specified")]
+    TagsDeleteMarkerReplicationDisallowed,
 }

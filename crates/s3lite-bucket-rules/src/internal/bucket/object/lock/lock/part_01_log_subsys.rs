@@ -107,24 +107,8 @@ pub const AmzObjectLockRetainUntilDate: &str = "X-Amz-Object-Lock-Retain-Until-D
 pub const AmzObjectLockMode: &str = "X-Amz-Object-Lock-Mode";
 pub const AmzObjectLockLegalHold: &str = "X-Amz-Object-Lock-Legal-Hold";
 
-/// Sentinel errors. Compare with `.to_string()`.
-/// ErrMalformedBucketObjectConfig -indicates that the bucket object lock config is malformed
-pub static ErrMalformedBucketObjectConfig: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("invalid bucket object lock config");
-/// ErrInvalidRetentionDate - indicates that retention date needs to be in ISO 8601 format
-pub static ErrInvalidRetentionDate: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("date must be provided in ISO 8601 format");
-/// ErrPastObjectLockRetainDate - indicates that retention date must be in the future
-pub static ErrPastObjectLockRetainDate: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("the retain until date must be in the future");
-/// ErrUnknownWORMModeDirective - indicates that the retention mode is invalid
-pub static ErrUnknownWORMModeDirective: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("unknown WORM mode directive");
-/// ErrObjectLockMissingContentMD5 - indicates missing Content-MD5 header for put object requests with locking
-pub static ErrObjectLockMissingContentMD5: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("content-MD5 HTTP header is required for Put Object requests with Object Lock parameters");
-/// ErrObjectLockInvalidHeaders indicates that object lock headers are missing
-pub static ErrObjectLockInvalidHeaders: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("x-amz-object-lock-retain-until-date and x-amz-object-lock-mode must both be supplied");
-/// ErrMalformedXML - generic error indicating malformed XML
-pub static ErrMalformedXML: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("the XML you provided was not well-formed or did not validate against our published schema");
-
-pub(super) fn errOf(e: &crate::vendor::errors::SentinelErr) -> Error {
-    crate::internal::ioutil::OwnedError(e)
+pub(super) fn errOf(e: &ObjectLockError) -> Error {
+    anyhow::Error::new(*e)
 }
 
 pub const ntpServerEnv: &str = "MINIO_NTP_SERVER";
@@ -445,7 +429,7 @@ impl RetentionDate {
         // users to provide RFC 3339 compliant dates.
         let retDate = match amztime::ISO8601Parse(dateStr) {
             Ok(d) => d,
-            Err(_) => return Err(errOf(&ErrInvalidRetentionDate)),
+            Err(_) => return Err(errOf(&ObjectLockError::InvalidRetentionDate)),
         };
 
         *self = RetentionDate { Time: Some(retDate) };
@@ -469,4 +453,31 @@ impl Serialize for RetentionDate {
             None => s.serialize_str(""),
         }
     }
+}
+
+// Object lock configuration and header failures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum ObjectLockError {
+    /// Sentinel errors. Compare with `.to_string()`.
+    /// ErrMalformedBucketObjectConfig -indicates that the bucket object lock config is malformed
+    #[error("invalid bucket object lock config")]
+    MalformedBucketObjectConfig,
+    /// ErrInvalidRetentionDate - indicates that retention date needs to be in ISO 8601 format
+    #[error("date must be provided in ISO 8601 format")]
+    InvalidRetentionDate,
+    /// ErrPastObjectLockRetainDate - indicates that retention date must be in the future
+    #[error("the retain until date must be in the future")]
+    PastObjectLockRetainDate,
+    /// ErrUnknownWORMModeDirective - indicates that the retention mode is invalid
+    #[error("unknown WORM mode directive")]
+    UnknownWORMModeDirective,
+    /// ErrObjectLockMissingContentMD5 - indicates missing Content-MD5 header for put object requests with locking
+    #[error("content-MD5 HTTP header is required for Put Object requests with Object Lock parameters")]
+    ObjectLockMissingContentMD5,
+    /// ErrObjectLockInvalidHeaders indicates that object lock headers are missing
+    #[error("x-amz-object-lock-retain-until-date and x-amz-object-lock-mode must both be supplied")]
+    ObjectLockInvalidHeaders,
+    /// ErrMalformedXML - generic error indicating malformed XML
+    #[error("the XML you provided was not well-formed or did not validate against our published schema")]
+    MalformedXML,
 }

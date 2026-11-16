@@ -29,21 +29,8 @@ use super::*;
 // xnet "pkg/net"
 // gopsutilcpu "github.com/shirou/gopsutil/v3/cpu"
 
-
-
-
-
-
-
-
-
-
-
-
 pub const envMinisignPubKey: &str = "MINIO_UPDATE_MINISIGN_PUBKEY";
 pub const updateTimeout: Duration = Duration::from_secs(10);
-
-pub static errInplaceUpdateDisabled: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("s3.lite in-place updates are disabled; use a package, image, or orchestrator upgrade");
 
 // Newer official download info URLs appear earlier below.
 pub static srvReleaseInfoURL: LazyLock<String> = LazyLock::new(|| SrvReleaseURL.to_string() + "s3.lite.sha256sum");
@@ -340,4 +327,11 @@ pub fn getUserAgent(mode: impl AsRef<str>) -> String {
     uaAppend(")", "");
 
     userAgentParts.join("")
+}
+
+// In-place update failures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum UpdateError {
+    #[error("s3.lite in-place updates are disabled; use a package, image, or orchestrator upgrade")]
+    InplaceDisabled,
 }

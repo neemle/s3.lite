@@ -20,18 +20,6 @@ use super::*;
 
  // encoding/json
 
-
-
-
-
-
-
-
-
-
-
-
-
 // grid::Connection as the Requester / Streamer the grid handlers take (nil connection => None).
 pub fn asRequester(conn: &Option<Arc<grid::Connection>>) -> Option<&dyn grid::Requester> {
     conn.as_ref().map(|c| &**c as &dyn grid::Requester)
@@ -42,9 +30,6 @@ pub fn asStreamer(conn: &Option<Arc<grid::Connection>>) -> Option<&dyn grid::Str
 }
 
 // rest::RoundTripper over a reqwest client (the internode transport): the impl lives next to the trait, in s3lite-http.
-
-// The peer is down or unreachable (a network error on a peer REST call).
-pub static errPeerNotReachable: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("peer is not reachable");
 
 // client to talk to peer Nodes.
 pub struct peerRESTClient {
@@ -126,4 +111,12 @@ pub fn newPeerRESTClient(peer: &xnet::Host, gridHost: &str) -> peerRESTClient {
             gc
         }),
     }
+}
+
+// A peer that cannot be asked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum PeerReachError {
+    /// The peer is down or unreachable (a network error on a peer REST call).
+    #[error("peer is not reachable")]
+    PeerNotReachable,
 }

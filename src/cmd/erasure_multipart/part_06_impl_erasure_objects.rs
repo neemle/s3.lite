@@ -181,11 +181,11 @@ impl erasureObjects {
             if kind == crypto::SSEC {
                 if checksumType.IsSet() {
                     let Some(encryptFn) = &opts.EncryptFn else {
-                        return Err(crypto::ErrMissingCustomerKey.clone_err());
+                        return Err(anyhow::Error::new(crypto::SseError::MissingCustomerKey));
                     };
                     let baseKey = encryptFn("", &[]);
                     if baseKey.len() != 32 {
-                        return Err(crypto::ErrInvalidCustomerKey.clone_err());
+                        return Err(anyhow::Error::new(crypto::SseError::InvalidCustomerKey));
                     }
                     objectEncryptionKey = decryptObjectMeta(&baseKey, bucket, object, &fi.Metadata).await?;
                 }

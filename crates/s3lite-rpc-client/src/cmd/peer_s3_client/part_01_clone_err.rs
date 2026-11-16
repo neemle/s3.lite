@@ -16,8 +16,6 @@ pub fn cloneErr(e: &Option<Error>) -> Option<Error> {
     e.as_ref().map(|e| OwnedErr(&e))
 }
 
-pub static errPeerOffline: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("peer is offline");
-
 // The peerS3Client port lives in s3lite-ports (ports::cluster); re-exported here so `cmd::peerS3Client` keeps resolving.
 pub use s3lite_ports::ports::cluster::peerS3Client;
 
@@ -31,3 +29,9 @@ pub struct remotePeerS3Client {
     pub gridConn: Box<dyn Fn() -> Option<Arc<grid::Connection>> + Send + Sync>,
 }
 
+// A peer that is marked offline.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum PeerOfflineError {
+    #[error("peer is offline")]
+    PeerOffline,
+}

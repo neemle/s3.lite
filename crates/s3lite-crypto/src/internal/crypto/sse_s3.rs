@@ -43,7 +43,7 @@ impl sses3 {
     // whether they contain valid values.
     pub fn ParseHTTP(&self, h: &crate::vendor::net_http::Header) -> Result<()> {
         if headerGet(h, xhttp::AmzServerSideEncryption) != xhttp::AmzEncryptionAES {
-            return Err(ErrInvalidEncryptionMethod.clone().into());
+            return Err(anyhow::Error::new(SseError::InvalidEncryptionMethod).into());
         }
         Ok(())
     }
@@ -150,11 +150,11 @@ impl sses3 {
         // Extract all required values from object metadata
         let b64IV = match metadata.get(MetaIV) {
             Some(v) => v,
-            None => return Err(errMissingInternalIV.clone().into()),
+            None => return Err(anyhow::Error::new(SseError::MissingInternalIV).into()),
         };
         let algorithm = match metadata.get(MetaAlgorithm) {
             Some(v) => v,
-            None => return Err(errMissingInternalSealAlgorithm.clone().into()),
+            None => return Err(anyhow::Error::new(SseError::MissingInternalSealAlgorithm).into()),
         };
         let b64SealedKey = match metadata.get(MetaSealedKeyS3) {
             Some(v) => v,
@@ -180,10 +180,10 @@ impl sses3 {
         // Check whether all extracted values are well-formed
         let iv = match base64::engine::general_purpose::STANDARD.decode(b64IV) {
             Ok(iv) if iv.len() == 32 => iv,
-            _ => return Err(errInvalidInternalIV.clone().into()),
+            _ => return Err(anyhow::Error::new(SseError::InvalidInternalIV).into()),
         };
         if algorithm != SealAlgorithm {
-            return Err(errInvalidInternalSealAlgorithm.clone().into());
+            return Err(anyhow::Error::new(SseError::InvalidInternalSealAlgorithm).into());
         }
         let encryptedKey = match base64::engine::general_purpose::STANDARD.decode(b64SealedKey) {
             Ok(k) if k.len() == 64 => k,

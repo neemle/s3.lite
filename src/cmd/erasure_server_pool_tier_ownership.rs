@@ -37,14 +37,11 @@ pub struct tierHistory {
     pub free: Vec<tierFreeRecord>,
 }
 
-pub static errTierOwnershipUnavailable: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("tier ownership history is unavailable");
-pub static errTierStillReferenced: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("remote tier object still has a live reference");
-
 pub fn tierOwnershipUnavailable(bucket: &str, object: &str, err: Error) -> Error {
     // TODO(port): Go wraps both errTierOwnershipUnavailable and InsufficientReadQuorum with %w
     anyhow!(
         "{} for {}/{}: {}: {}",
-        *errTierOwnershipUnavailable,
+        TierOwnershipError::TierOwnershipUnavailable,
         bucket,
         decodeDirObject(object),
         err,
@@ -97,14 +94,14 @@ impl erasureServerPools {
     pub async fn readTierHistory(&self, ctx: &Ctx, bucket: &str, object: &str) -> Result<tierHistory> {
         let mut history = tierHistory::default();
         if self.serverPools.len() == 0 {
-            return Err(tierOwnershipUnavailable(bucket, object, errTierOwnershipUnavailable.clone_err()));
+            return Err(tierOwnershipUnavailable(bucket, object, anyhow::Error::new(TierOwnershipError::TierOwnershipUnavailable)));
         }
 
         for p in self.serverPools.iter() {
             let set = p.getHashedSet(object);
             let disks = set.getDisks().clone();
             if disks.len() == 0 {
-                return Err(tierOwnershipUnavailable(bucket, object, errTierOwnershipUnavailable.clone_err()));
+                return Err(tierOwnershipUnavailable(bucket, object, anyhow::Error::new(TierOwnershipError::TierOwnershipUnavailable)));
             }
             let (raws, errs) = readAllRawFileInfo(&disks, bucket, object, false).await;
             if ctx.is_cancelled() {
@@ -173,7 +170,7 @@ impl erasureServerPools {
     pub async fn deleteTierTupleLocked(&self, ctx: &Ctx, bucket: &str, object: &str, tuple: tierRemoteTuple) -> Result<()> {
         let (live, records) = self.tierOwnership(ctx, bucket, object, tuple.clone()).await?;
         if live {
-            return Err(errTierStillReferenced.clone_err());
+            return Err(anyhow::Error::new(TierOwnershipError::TierStillReferenced));
         }
         if records.len() == 0 {
             // An old queued sweeper is not evidence of ownership. In particular,
@@ -181,7 +178,7 @@ impl erasureServerPools {
             return Ok(());
         }
         if tuple.Tier == "" || tuple.Object == "" {
-            return Err(tierOwnershipUnavailable(bucket, object, errTierOwnershipUnavailable.clone_err()));
+            return Err(tierOwnershipUnavailable(bucket, object, anyhow::Error::new(TierOwnershipError::TierOwnershipUnavailable)));
         }
         deleteTierRemote(ctx, tuple.clone()).await?;
 
@@ -215,4 +212,13 @@ pub async fn deleteTierRemote(ctx: &Ctx, tuple: tierRemoteTuple) -> Result<()> {
         Err(err) if isErrObjectNotFound(&err) || isErrVersionNotFound(&err) => Ok(()),
         Err(err) => Err(err),
     }
+}
+
+// Tier ownership failures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum TierOwnershipError {
+    #[error("tier ownership history is unavailable")]
+    TierOwnershipUnavailable,
+    #[error("remote tier object still has a live reference")]
+    TierStillReferenced,
 }

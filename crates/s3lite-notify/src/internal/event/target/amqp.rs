@@ -276,7 +276,7 @@ impl AMQPTarget {
             Err(err) => {
                 let err: Error = err.into();
                 if xnet::IsConnRefusedErr(&err) {
-                    return Err(store::ErrNotConnected.into());
+                    return Err(store::StoreError::NotConnected.into());
                 }
                 return Err(err);
             }

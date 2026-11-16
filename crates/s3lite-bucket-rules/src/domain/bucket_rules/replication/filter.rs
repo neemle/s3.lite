@@ -7,9 +7,6 @@ use once_cell::sync::Lazy;
 // TODO(port): s3client/pkg/tags location in the crate
 use crate::s3_client::pkg::tags;
 
-pub static errInvalidFilter: crate::vendor::errors::SentinelErr =
-    crate::vendor::errors::SentinelErr::new("Filter must have exactly one of Prefix, Tag, or And specified");
-
 /// Filter - a filter for a replication configuration Rule.
 // XMLName `xml:"Filter" json:"Filter"` is expressed with serde rename.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
@@ -39,16 +36,16 @@ impl Filter {
         // A Filter must have exactly one of Prefix, Tag, or And specified.
         if !f.And.isEmpty() {
             if f.Prefix != "" {
-                return Err(errClone(&errInvalidFilter));
+                return Err(errClone(&ReplicationFilterError::InvalidFilter));
             }
             if !f.Tag.IsEmpty() {
-                return Err(errClone(&errInvalidFilter));
+                return Err(errClone(&ReplicationFilterError::InvalidFilter));
             }
             f.And.Validate()?;
         }
         if f.Prefix != "" {
             if !f.Tag.IsEmpty() {
-                return Err(errClone(&errInvalidFilter));
+                return Err(errClone(&ReplicationFilterError::InvalidFilter));
             }
         }
         if !f.Tag.IsEmpty() {
@@ -114,4 +111,11 @@ impl Serialize for Filter {
         }
         st.end()
     }
+}
+
+// Failures of the replication rule filter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum ReplicationFilterError {
+    #[error("Filter must have exactly one of Prefix, Tag, or And specified")]
+    InvalidFilter,
 }

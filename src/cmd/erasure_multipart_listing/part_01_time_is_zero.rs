@@ -14,7 +14,6 @@ use super::*;
 
  // net/http (http.Request); w is `&mut dyn xhttp::ResponseWriter`
 
-
 // time.Time.IsZero() (only year 1; the unix epoch is timeSentinel, a real time)
 pub(super) fn time_IsZero(t: &Timestamp) -> bool {
     t.IsZero()
@@ -24,7 +23,6 @@ pub const multipartScanEntryLimit: i64 = 100_000;
 
 // multipartScanSlots = make(chan struct{}, 2): a counting semaphore, acquired by sending and released by receiving.
 pub static multipartScanSlots: Lazy<tokio::sync::Semaphore> = Lazy::new(|| tokio::sync::Semaphore::new(2));
-pub static errMultipartListingIdentity: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("multipart upload identity is invalid");
 
 // One budget and admission slot cover the entire request, including all pools.
 // A slot is released only after the scan workers have actually stopped.
@@ -168,4 +166,11 @@ pub fn multipartLegacyIdentity(fi: &FileInfo) -> bool {
     let bucketPresent = fi.Metadata.contains_key(multipartMetaBucket);
     let objectPresent = fi.Metadata.contains_key(multipartMetaObject);
     !bucketPresent && !objectPresent
+}
+
+// Multipart listing failures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum MultipartListingError {
+    #[error("multipart upload identity is invalid")]
+    MultipartListingIdentity,
 }

@@ -52,27 +52,27 @@ pub fn ParseObjectRetention(reader: &mut dyn std::io::Read) -> Result<ObjectRete
     reader.take(maxObjectRetentionSize).read_to_string(&mut buf)?;
     let ret: ObjectRetention = quick_xml::de::from_str(&buf)?;
     if !ret.Mode.0.is_empty() && !ret.Mode.Valid() {
-        return Err(errOf(&ErrUnknownWORMModeDirective));
+        return Err(errOf(&ObjectLockError::UnknownWORMModeDirective));
     }
 
     if ret.Mode.Valid() && ret.RetainUntilDate.IsZero() {
-        return Err(errOf(&ErrMalformedXML));
+        return Err(errOf(&ObjectLockError::MalformedXML));
     }
 
     if !ret.Mode.Valid() && !ret.RetainUntilDate.IsZero() {
-        return Err(errOf(&ErrMalformedXML));
+        return Err(errOf(&ObjectLockError::MalformedXML));
     }
 
     let t = match UTCNowNTP() {
         Ok(t) => t,
         Err(err) => {
             lockLogIf(err);
-            return Err(errOf(&ErrPastObjectLockRetainDate));
+            return Err(errOf(&ObjectLockError::PastObjectLockRetainDate));
         }
     };
 
     if !ret.RetainUntilDate.IsZero() && ret.RetainUntilDate.Before(t) {
-        return Err(errOf(&ErrPastObjectLockRetainDate));
+        return Err(errOf(&ObjectLockError::PastObjectLockRetainDate));
     }
 
     Ok(ret)
@@ -114,12 +114,12 @@ pub fn ParseObjectLockRetentionHeaders(h: &crate::vendor::net_http::Header, allo
     let retMode = hget(h, AmzObjectLockMode);
     let dateStr = hget(h, AmzObjectLockRetainUntilDate);
     if retMode.len() == 0 || dateStr.len() == 0 {
-        return Err(errOf(&ErrObjectLockInvalidHeaders));
+        return Err(errOf(&ObjectLockError::ObjectLockInvalidHeaders));
     }
 
     let rmode = parseRetMode(&retMode);
     if !rmode.Valid() {
-        return Err(errOf(&ErrUnknownWORMModeDirective));
+        return Err(errOf(&ObjectLockError::UnknownWORMModeDirective));
     }
 
     // While AWS documentation mentions that the date specified
@@ -127,18 +127,18 @@ pub fn ParseObjectLockRetentionHeaders(h: &crate::vendor::net_http::Header, allo
     // users to provide RFC 3339 compliant dates.
     let retDate = match amztime::ISO8601Parse(&dateStr) {
         Ok(d) => d,
-        Err(_) => return Err(errOf(&ErrInvalidRetentionDate)),
+        Err(_) => return Err(errOf(&ObjectLockError::InvalidRetentionDate)),
     };
     let t = match UTCNowNTP() {
         Ok(t) => t,
         Err(err) => {
             lockLogIf(err);
-            return Err(errOf(&ErrPastObjectLockRetainDate));
+            return Err(errOf(&ObjectLockError::PastObjectLockRetainDate));
         }
     };
 
     if retDate < t && !allowPastRetainDate {
-        return Err(errOf(&ErrPastObjectLockRetainDate));
+        return Err(errOf(&ObjectLockError::PastObjectLockRetainDate));
     }
 
     Ok((rmode, RetentionDate { Time: Some(retDate) }))
@@ -195,7 +195,7 @@ pub fn ParseObjectLockLegalHoldHeaders(h: &crate::vendor::net_http::Header) -> R
     if let Some(holdStatus) = h.get(AmzObjectLockLegalHold) {
         let lh = parseLegalHoldStatus(holdStatus.first().map(|s| s.as_str()).unwrap_or(""));
         if !lh.Valid() {
-            return Err(errOf(&ErrUnknownWORMModeDirective));
+            return Err(errOf(&ObjectLockError::UnknownWORMModeDirective));
         }
         lhold = ObjectLegalHold { XMLNS: "http://s3.amazonaws.com/doc/2006-03-01/".to_string(), Status: lh };
     }
@@ -269,7 +269,7 @@ pub fn ParseObjectLegalHold(reader: &mut dyn std::io::Read) -> Result<ObjectLega
     hold.UnmarshalXML(&buf)?;
 
     if !hold.Status.Valid() {
-        return Err(errOf(&ErrMalformedXML));
+        return Err(errOf(&ObjectLockError::MalformedXML));
     }
     Ok(hold)
 }

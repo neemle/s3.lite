@@ -7,8 +7,6 @@ use crate::vendor::errors;
 use crate::vendor::etcd; // go.etcd.io/etcd/client/v3
 use once_cell::sync::Lazy;
 
-pub static errEtcdUnreachable: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("etcd is unreachable, please check your endpoints");
-
 pub fn etcdErrToErr(err: Option<Error>, etcdEndpoints: &[String]) -> Result<()> {
     let err = match err {
         None => return Ok(()),
@@ -16,7 +14,7 @@ pub fn etcdErrToErr(err: Option<Error>, etcdEndpoints: &[String]) -> Result<()> 
     };
     // TODO(port): switch err { case context.DeadlineExceeded } -- compared by message
     if err.to_string() == s3lite_ctx::CtxError::DeadlineExceeded.to_string() {
-        Err(anyhow!("{} {:?}", *errEtcdUnreachable, etcdEndpoints))
+        Err(anyhow!("{} {:?}", EtcdError::Unreachable, etcdEndpoints))
     } else {
         Err(anyhow!("unexpected error {} from etcd, please check your endpoints {:?}", err, etcdEndpoints))
     }
@@ -76,4 +74,11 @@ pub async fn readKeyEtcd(ctx: &Ctx, client: &etcd::Client, key: &str) -> Result<
         }
     }
     Err(ConfigError::NotFound.into())
+}
+
+// Failures of the etcd connection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum EtcdError {
+    #[error("etcd is unreachable, please check your endpoints")]
+    Unreachable,
 }

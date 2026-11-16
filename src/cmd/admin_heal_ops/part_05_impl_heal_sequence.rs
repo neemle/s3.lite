@@ -31,7 +31,7 @@ impl healSequence {
                     let h = h2.clone();
                     Box::pin(async move {
                         if h.isQuitting() {
-                            return Err(OwnedErr(&errHealStopSignalled));
+                            return Err(anyhow::Error::new(HealOpsError::HealStopSignalled));
                         }
 
                         let err = h.queueHealTask(healSource {
@@ -50,7 +50,7 @@ impl healSequence {
     // healBuckets - check for all buckets heal or just particular bucket.
     pub async fn healBuckets(self: &Arc<Self>, objAPI: Arc<dyn ObjectLayer>) -> Result<()> {
         if self.isQuitting() {
-            return Err(OwnedErr(&errHealStopSignalled));
+            return Err(anyhow::Error::new(HealOpsError::HealStopSignalled));
         }
 
         // 1. If a bucket was specified, heal only the bucket.
@@ -98,7 +98,7 @@ impl healSequence {
     // healObject - heal the given object and record result
     pub async fn healObject(&self, bucket: &str, object: &str, versionID: &str, scanMode: madmin::HealScanMode) -> Result<()> {
         if self.isQuitting() {
-            return Err(OwnedErr(&errHealStopSignalled));
+            return Err(anyhow::Error::new(HealOpsError::HealStopSignalled));
         }
 
         let err = self.queueHealTask(healSource {

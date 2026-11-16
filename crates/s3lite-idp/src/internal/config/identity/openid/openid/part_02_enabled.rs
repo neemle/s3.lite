@@ -129,14 +129,14 @@ pub fn GetDefaultExpiration(dsecs: &str) -> Result<Duration> {
     if timeout == "" && dsecs != "" {
         let expirySecs: i64 = match dsecs.parse::<i64>() {
             Ok(v) => v,
-            Err(_) => return Err(auth::ErrInvalidDuration.clone_err()),
+            Err(_) => return Err(anyhow::Error::new(auth::CredentialError::InvalidTokenExpiry)),
         };
 
         // The duration, in seconds, of the role session.
         // The value can range from 900 seconds (15 minutes)
         // up to 365 days.
         if expirySecs < config::MinExpiration as i64 || expirySecs > config::MaxExpiration as i64 {
-            return Err(auth::ErrInvalidDuration.clone_err());
+            return Err(anyhow::Error::new(auth::CredentialError::InvalidTokenExpiry));
         }
 
         defaultExpiryDuration = Duration::from_secs(expirySecs as u64);
@@ -145,7 +145,7 @@ pub fn GetDefaultExpiration(dsecs: &str) -> Result<Duration> {
     }
 
     if defaultExpiryDuration.as_secs_f64() < config::MinExpiration as f64 || defaultExpiryDuration.as_secs_f64() > config::MaxExpiration as f64 {
-        return Err(auth::ErrInvalidDuration.clone_err());
+        return Err(anyhow::Error::new(auth::CredentialError::InvalidTokenExpiry));
     }
 
     Ok(defaultExpiryDuration)

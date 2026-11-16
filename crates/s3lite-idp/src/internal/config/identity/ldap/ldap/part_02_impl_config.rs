@@ -235,13 +235,13 @@ impl Config {
 
         let d: i64 = match dsecs.parse::<i64>() {
             Ok(d) => d,
-            Err(_) => return Err(auth::ErrInvalidDuration.clone_err()),
+            Err(_) => return Err(anyhow::Error::new(auth::CredentialError::InvalidTokenExpiry)),
         };
 
         let dur = Duration::from_secs(d as u64);
 
         if dur < minLDAPExpiry || dur > maxLDAPExpiry {
-            return Err(auth::ErrInvalidDuration.clone_err());
+            return Err(anyhow::Error::new(auth::CredentialError::InvalidTokenExpiry));
         }
         Ok(dur)
     }

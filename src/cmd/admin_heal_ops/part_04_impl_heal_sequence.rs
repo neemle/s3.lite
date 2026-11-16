@@ -148,12 +148,12 @@ impl healSequence {
 
                 _ = self.ctx.cancelled() => {
                     // discard result and return.
-                    return Err(OwnedErr(&errHealStopSignalled));
+                    return Err(anyhow::Error::new(HealOpsError::HealStopSignalled));
                 }
 
                 // Timeout if no results consumed for too long.
                 _ = &mut unconsumedTimer => {
-                    return Err(OwnedErr(&errHealIdleTimeout));
+                    return Err(anyhow::Error::new(HealOpsError::HealIdleTimeout));
                 }
             }
         }

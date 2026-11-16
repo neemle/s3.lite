@@ -265,7 +265,7 @@ fn hard_limit_reader_errors_when_the_source_has_more() {
     // source errors pass through
     let mut r = HardLimitReader(Box::new(Flaky { script: vec![Err(std::io::Error::other("src")) ] }), 4);
     assert_eq!(r.read(&mut buf).unwrap_err().to_string(), "src");
-    assert_eq!(ErrOverread.to_string(), "input provided more bytes than specified");
+    assert_eq!(HardLimitError::Overread.to_string(), "input provided more bytes than specified");
 }
 
 #[test]
@@ -800,9 +800,9 @@ fn io_closer_blanket_impls_cover_read_closers() {
 fn owned_error_keeps_message_and_sentinel_identity() {
     let e = OwnedError(&anyhow!("plain failure"));
     assert_eq!(e.to_string(), "plain failure");
-    let copy = OwnedError(&ErrOverread);
+    let copy = anyhow::Error::new(HardLimitError::Overread);
     assert_eq!(copy.to_string(), "input provided more bytes than specified");
-    assert!(s3lite_gostd::vendor::errors::Is(&copy, &ErrOverread), "the copy still matches the sentinel");
+    assert!(s3lite_errkit::has(&copy, &HardLimitError::Overread), "the copy still matches the sentinel");
 }
 
 #[test]

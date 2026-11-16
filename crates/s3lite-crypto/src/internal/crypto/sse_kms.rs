@@ -52,13 +52,13 @@ impl ssekms {
     // and the KMS context on success.
     pub fn ParseHTTP(&self, h: Option<&crate::vendor::net_http::Header>) -> Result<(String, Option<kms::Context>)> {
         let h = match h {
-            None => return Err(ErrInvalidEncryptionMethod.clone().into()),
+            None => return Err(anyhow::Error::new(SseError::InvalidEncryptionMethod).into()),
             Some(h) => h,
         };
 
         let algorithm = headerGet(h, xhttp::AmzServerSideEncryption);
         if algorithm != xhttp::AmzEncryptionKMS {
-            return Err(ErrInvalidEncryptionMethod.clone().into());
+            return Err(anyhow::Error::new(SseError::InvalidEncryptionMethod).into());
         }
 
         let mut ctx: Option<kms::Context> = None;
@@ -96,7 +96,7 @@ impl ssekms {
         let keyID = headerGet(h, xhttp::AmzServerSideEncryptionKmsID);
         let spaces = keyID.starts_with(' ') || keyID.ends_with(' ');
         if spaces {
-            return Err(ErrInvalidEncryptionKeyID.clone().into());
+            return Err(anyhow::Error::new(SseError::InvalidEncryptionKeyID).into());
         }
         Ok((keyID.strip_prefix(ARNPrefix).unwrap_or(&keyID).to_string(), ctx))
     }
@@ -187,11 +187,11 @@ impl ssekms {
         // Extract all required values from object metadata
         let b64IV = match metadata.get(MetaIV) {
             Some(v) => v,
-            None => return Err(errMissingInternalIV.clone().into()),
+            None => return Err(anyhow::Error::new(SseError::MissingInternalIV).into()),
         };
         let algorithm = match metadata.get(MetaAlgorithm) {
             Some(v) => v,
-            None => return Err(errMissingInternalSealAlgorithm.clone().into()),
+            None => return Err(anyhow::Error::new(SseError::MissingInternalSealAlgorithm).into()),
         };
         let b64SealedKey = match metadata.get(MetaSealedKeyKMS) {
             Some(v) => v,
@@ -217,10 +217,10 @@ impl ssekms {
         // Check whether all extracted values are well-formed
         let iv = match base64::engine::general_purpose::STANDARD.decode(b64IV) {
             Ok(iv) if iv.len() == 32 => iv,
-            _ => return Err(errInvalidInternalIV.clone().into()),
+            _ => return Err(anyhow::Error::new(SseError::InvalidInternalIV).into()),
         };
         if algorithm != SealAlgorithm {
-            return Err(errInvalidInternalSealAlgorithm.clone().into());
+            return Err(anyhow::Error::new(SseError::InvalidInternalSealAlgorithm).into());
         }
         let encryptedKey = match base64::engine::general_purpose::STANDARD.decode(b64SealedKey) {
             Ok(k) if k.len() == 64 => k,

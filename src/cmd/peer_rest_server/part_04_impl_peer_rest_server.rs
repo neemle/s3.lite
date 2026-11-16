@@ -100,7 +100,7 @@ impl peerRESTServer {
                 return (np, grid::NewRemoteErr(Some(&err)));
             }
         } else {
-            return (np, grid::NewRemoteErr(Some(&errUnsupportedSignal)));
+            return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(SignalError::UnsupportedSignal))));
         }
         (np, None)
     }

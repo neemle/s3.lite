@@ -154,8 +154,6 @@ impl replicatedInfos {
     }
 }
 
-pub static errInvalidReplicateDecisionFormat: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("ReplicateDecision has invalid format");
-
 /// parse k-v pairs of target ARN to stringified ReplicateTargetDecision delimited by ',' into a
 /// ReplicateDecision struct
 pub fn parseReplicateDecision(ctx: &Ctx, bucket: &str, s: &str) -> (ReplicateDecision, Option<Error>) {
@@ -171,15 +169,22 @@ pub fn parseReplicateDecision(ctx: &Ctx, bucket: &str, s: &str) -> (ReplicateDec
         }
         let slc: Vec<&str> = p.split('=').collect();
         if slc.len() != 2 {
-            return (r, Some(OwnedErr(&errInvalidReplicateDecisionFormat)));
+            return (r, Some(anyhow::Error::new(ReplicateDecisionError::InvalidFormat)));
         }
         let tgtStr = slc[1].strip_prefix('"').unwrap_or(slc[1]);
         let tgtStr = tgtStr.strip_suffix('"').unwrap_or(tgtStr);
         let tgt: Vec<&str> = tgtStr.split(';').collect();
         if tgt.len() != 4 {
-            return (r, Some(OwnedErr(&errInvalidReplicateDecisionFormat)));
+            return (r, Some(anyhow::Error::new(ReplicateDecisionError::InvalidFormat)));
         }
         r.targetsMap.insert(slc[0].to_string(), replicateTargetDecision { Replicate: tgt[0] == "true", Synchronous: tgt[1] == "true", Arn: tgt[2].to_string(), ID: tgt[3].to_string() });
     }
     (r, None)
+}
+
+// Replicate decision failures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum ReplicateDecisionError {
+    #[error("ReplicateDecision has invalid format")]
+    InvalidFormat,
 }

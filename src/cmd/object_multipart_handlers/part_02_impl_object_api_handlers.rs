@@ -110,12 +110,12 @@ impl objectAPIHandlers {
             }
 
             if crypto::SSEC.IsRequested(&r.Header) && crypto::S3.IsRequested(&r.Header) {
-                writeErrorResponse(&ctx, w, toAPIError(&ctx, &crypto::ErrIncompatibleEncryptionMethod.clone_err()), &r.URL);
+                writeErrorResponse(&ctx, w, toAPIError(&ctx, &anyhow::Error::new(crypto::SseError::IncompatibleEncryptionMethod)), &r.URL);
                 return;
             }
 
             if crypto::SSEC.IsRequested(&r.Header) && crypto::S3KMS.IsRequested(&r.Header) {
-                writeErrorResponse(&ctx, w, toAPIError(&ctx, &crypto::ErrIncompatibleEncryptionMethod.clone_err()), &r.URL);
+                writeErrorResponse(&ctx, w, toAPIError(&ctx, &anyhow::Error::new(crypto::SseError::IncompatibleEncryptionMethod)), &r.URL);
                 return;
             }
 

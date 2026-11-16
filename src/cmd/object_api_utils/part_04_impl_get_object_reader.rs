@@ -156,7 +156,7 @@ pub async fn compressSelfTest() {
     }
     let failOnErr = |err: Result<()>| {
         if let Err(err) = err {
-            logger::Fatal(errSelfTestFailure.clone_err(), &format!("compress: error on self-test: {}", err), &[]);
+            logger::Fatal(anyhow::Error::new(SelfTestError::Failure), &format!("compress: error on self-test: {}", err), &[]);
         }
     };
     const skip: usize = (2 << 20) + 511;
@@ -173,7 +173,7 @@ pub async fn compressSelfTest() {
     failOnErr(got.as_ref().map(|_| ()).map_err(|e| OwnedErr(&e)));
     let got = got.unwrap_or_default();
     if got != data[skip..] {
-        logger::Fatal(errSelfTestFailure.clone_err(), "compress: self-test roundtrip mismatch.", &[]);
+        logger::Fatal(anyhow::Error::new(SelfTestError::Failure), "compress: self-test roundtrip mismatch.", &[]);
     }
 }
 

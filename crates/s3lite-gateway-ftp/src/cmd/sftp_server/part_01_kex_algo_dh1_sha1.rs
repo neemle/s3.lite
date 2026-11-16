@@ -17,11 +17,6 @@ use super::*;
  // github.com/pkg/sftp
  // golang.org/x/crypto/ssh
 
-
-
-
-
-
 // Copyright (c) 2015-2021 MinIO, Inc.
 //
 // This file is part of the s3.lite object storage server
@@ -53,10 +48,6 @@ pub const chacha20Poly1305ID: &str = "chacha20-poly1305@openssh.com";
 pub const gcm256CipherID: &str = "aes256-gcm@openssh.com";
 pub const aes128cbcID: &str = "aes128-cbc";
 pub const tripledescbcID: &str = "3des-cbc";
-
-pub static errSFTPPublicKeyBadFormat: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("the public key provided could not be parsed");
-pub static errSFTPUserHasNoPolicies: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("no policies present on this account");
-pub static errSFTPLDAPNotEnabled: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("ldap authentication is not enabled");
 
 // if the sftp parameter --trusted-user-ca-key is set, then
 // the final form of the key file will be set as this variable.
@@ -149,7 +140,7 @@ pub async fn authenticateSSHConnection(c: &dyn ssh::ConnMetadata, key: Option<Ar
     }
     if found {
         if !env().ldap_enabled() {
-            return Err(OwnedErr(&errSFTPLDAPNotEnabled));
+            return Err(anyhow::Error::new(SftpKeyError::LdapNotEnabled));
         }
         return processLDAPAuthentication(key, pass, &user).await;
     }
@@ -244,7 +235,7 @@ pub async fn processLDAPAuthentication(key: Option<Arc<dyn ssh::PublicKey>>, pas
     };
 
     if env().ldap_policy_count(&lookupResult.NormDN, &targetGroups).await? == 0 {
-        return Err(OwnedErr(&errSFTPUserHasNoPolicies));
+        return Err(anyhow::Error::new(SftpKeyError::UserHasNoPolicies));
     }
 
     let mut claims: serde_json::Map<String, serde_json::Value> = serde_json::Map::new();
@@ -258,7 +249,7 @@ pub async fn processLDAPAuthentication(key: Option<Arc<dyn ssh::PublicKey>>, pas
         if attribKey == "sshPublicKey" && key.is_some() {
             let key2 = match ssh::ParseAuthorizedKey(attribValue[0].as_bytes()) {
                 Ok((k, _, _, _)) => k,
-                Err(_) => return Err(OwnedErr(&errSFTPPublicKeyBadFormat)),
+                Err(_) => return Err(anyhow::Error::new(SftpKeyError::PublicKeyBadFormat)),
             };
 
             if subtle_ConstantTimeCompare(&key2.Marshal(), &key.as_ref().unwrap().Marshal()) != 1 {
@@ -355,4 +346,15 @@ impl xsftp::Logger for sftpLogger {
             }
         }
     }
+}
+
+// sftp login failures that are not credential errors.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum SftpKeyError {
+    #[error("the public key provided could not be parsed")]
+    PublicKeyBadFormat,
+    #[error("no policies present on this account")]
+    UserHasNoPolicies,
+    #[error("ldap authentication is not enabled")]
+    LdapNotEnabled,
 }

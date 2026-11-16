@@ -39,9 +39,6 @@ pub const keepHealSeqStateDuration: Duration = Duration::from_secs(60 * 10);
 // wait for the current healing operation to finish
 pub const nopHeal: &str = "";
 
-pub static errHealIdleTimeout: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("healing results were not consumed for too long");
-pub static errHealStopSignalled: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("heal stop signaled");
-
 pub fn errFnHealFromAPIErr(ctx: &Ctx, err: Error) -> Error {
     let apiErr = toAdminAPIErr(ctx, err);
     anyhow!("Heal internal error: {}: {}", apiErr.Code, apiErr.Description)
@@ -150,4 +147,13 @@ pub fn sortDisks(disks: &mut Vec<madmin::Disk>) {
         }
         a.DiskIndex.cmp(&b.DiskIndex)
     });
+}
+
+// Heal sequence failures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum HealOpsError {
+    #[error("healing results were not consumed for too long")]
+    HealIdleTimeout,
+    #[error("heal stop signaled")]
+    HealStopSignalled,
 }

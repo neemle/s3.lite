@@ -36,17 +36,17 @@ pub fn DecryptETag(key: &crypto::ObjectKey, object: &ObjectInfo) -> Result<Strin
     let n = object.ETag.matches('-').count();
     if n > 0 {
         if n != 1 {
-            return Err(errObjectTampered.clone_err());
+            return Err(anyhow::Error::new(TamperError::ObjectTampered));
         }
         let i = object.ETag.find('-').unwrap();
         if object.ETag[..i].len() != 32 {
-            return Err(errObjectTampered.clone_err());
+            return Err(anyhow::Error::new(TamperError::ObjectTampered));
         }
         if hex::decode(&object.ETag[..32]).is_err() {
-            return Err(errObjectTampered.clone_err());
+            return Err(anyhow::Error::new(TamperError::ObjectTampered));
         }
         if object.ETag[i + 1..].parse::<i32>().is_err() {
-            return Err(errObjectTampered.clone_err());
+            return Err(anyhow::Error::new(TamperError::ObjectTampered));
         }
         return Ok(object.ETag.clone());
     }
@@ -155,7 +155,7 @@ impl ObjectInfoEncRange for ObjectInfo {
                 let partSize = match sio::DecryptedSize(part.Size as u64) {
                     Ok(s) => s,
                     Err(_) => {
-                        let err = errObjectTampered.clone_err();
+                        let err = anyhow::Error::new(TamperError::ObjectTampered);
                         return (encOff, encLength, skipLen, seqNumber, partStart, Some(err));
                     }
                 };
@@ -167,7 +167,7 @@ impl ObjectInfoEncRange for ObjectInfo {
             let partSize = match sio::DecryptedSize(o.Size as u64) {
                 Ok(s) => s,
                 Err(_) => {
-                    let err = errObjectTampered.clone_err();
+                    let err = anyhow::Error::new(TamperError::ObjectTampered);
                     return (encOff, encLength, skipLen, seqNumber, partStart, Some(err));
                 }
             };

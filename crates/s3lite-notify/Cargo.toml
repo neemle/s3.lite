@@ -22,6 +22,7 @@ elasticsearch = []
 nsq = []
 
 [dependencies]
+s3lite-errkit = { path = "../s3lite-errkit" }
 s3lite-rt = { path = "../s3lite-rt" }
 s3lite-gostd = { path = "../s3lite-gostd", default-features = false }
 s3lite-time = { path = "../s3lite-time" }

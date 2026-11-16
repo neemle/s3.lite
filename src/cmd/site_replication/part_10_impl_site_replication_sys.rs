@@ -54,7 +54,7 @@ impl SiteReplicationSys {
         for s in siteNames.iter() {
             let pinfo = match peerMap.get(s) {
                 Some(p) => p,
-                None => return Err(errSRConfigMissingError(OwnedErr(&errMissingSRConfig)).into()),
+                None => return Err(errSRConfigMissingError(anyhow::Error::new(SrConfigError::MissingConfig)).into()),
             };
             rmvEndpoints.push(pinfo.Endpoint.clone());
             updatedPeers.remove(&pinfo.DeploymentID);
@@ -88,7 +88,7 @@ impl SiteReplicationSys {
                     let mut req = rreq.clone();
                     req.RequestingDepID = globalDeploymentID();
                     if let Err(err) = admClient.SRPeerRemove(req).await {
-                        if errors_Is(&err, &*errMissingSRConfig) {
+                        if s3lite_errkit::has(&err, &SrConfigError::MissingConfig) {
                             // ignore if peer is already removed.
                             return None;
                         }
@@ -213,7 +213,7 @@ impl SiteReplicationSys {
         for s in siteNames.iter() {
             let info = match peerMap.get(s) {
                 Some(i) => i,
-                None => return Err(OwnedErr(&errMissingSRConfig)),
+                None => return Err(anyhow::Error::new(SrConfigError::MissingConfig)),
             };
             if info.DeploymentID == globalDeploymentID() {
                 unlinkSelf = true;

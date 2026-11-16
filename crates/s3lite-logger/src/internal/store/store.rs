@@ -15,10 +15,6 @@ pub const retryInterval: Duration = Duration::from_secs(3);
 // type logger = func(ctx context.Context, err error, id string, errKind ...any)
 pub type logger = crate::internal::logger::LogOnce;
 
-// ErrNotConnected - indicates that the target connection is not active.
-// (errors.New("not connected to target server/service"))
-pub static ErrNotConnected: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("not connected to target server/service");
-
 // Target - store target interface
 pub trait StoreTarget: Send + Sync {
     fn Name(&self) -> String;
@@ -200,4 +196,13 @@ pub fn StreamItems<I: Send + Sync + 'static>(
         let keyCh = replayItems(store, doneCh.clone(), logger.clone(), target.Name());
         sendItems(target, keyCh, doneCh, logger).await;
     });
+}
+
+// Failures of a log target store.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum StoreError {
+    /// ErrNotConnected - indicates that the target connection is not active.
+    /// (errors.New("not connected to target server/service"))
+    #[error("not connected to target server/service")]
+    NotConnected,
 }

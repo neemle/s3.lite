@@ -158,7 +158,7 @@ impl ResponseRecorder {
     // returns an error if the underlying ResponseWriter does not implement io.ReaderFrom
     pub fn ReadFrom(&mut self, r: &mut dyn Read) -> Result<i64> {
         // TODO(port): net_http::ResponseWriter has no io.ReaderFrom assertion; always not implemented.
-        Err(crate::internal::ioutil::OwnedError(&ErrNotImplemented))
+        Err(anyhow::Error::new(RecorderError::NotImplemented))
     }
 
     pub fn Write(&mut self, p: &[u8]) -> Result<usize> {
@@ -276,9 +276,6 @@ pub fn NewResponseRecorder(mut w: Box<dyn ResponseWriter>) -> ResponseRecorder {
     }
 }
 
-// ErrNotImplemented when a functionality is not implemented
-pub static ErrNotImplemented: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("not implemented");
-
 // blobBody returns a dummy body placeholder for blob (binary stream)
 pub static blobBody: &[u8] = b"<BLOB>";
 
@@ -329,4 +326,12 @@ impl ReaderFrom for ResponseRecorder {
     fn ReadFrom(&mut self, r: &mut dyn Read) -> Result<i64> {
         ResponseRecorder::ReadFrom(self, r)
     }
+}
+
+// Failures of the response recorder.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum RecorderError {
+    /// ErrNotImplemented when a functionality is not implemented
+    #[error("not implemented")]
+    NotImplemented,
 }

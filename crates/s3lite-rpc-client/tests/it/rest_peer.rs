@@ -93,7 +93,7 @@ async fn a_refused_connection_is_reported_as_peer_not_reachable() {
 
     let err = c.CommitBinary(&gctx()).await.unwrap_err();
 
-    assert_eq!(err.to_string(), errPeerNotReachable.to_string());
+    assert_eq!(err.to_string(), PeerReachError::PeerNotReachable.to_string());
 }
 
 #[tokio::test]
@@ -103,7 +103,7 @@ async fn a_missing_client_is_not_reachable_either() {
         .err()
         .unwrap();
 
-    assert_eq!(err.to_string(), errPeerNotReachable.to_string());
+    assert_eq!(err.to_string(), PeerReachError::PeerNotReachable.to_string());
 }
 
 #[tokio::test]

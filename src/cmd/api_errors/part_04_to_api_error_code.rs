@@ -47,7 +47,7 @@ pub fn toAPIErrorCode(ctx: &Ctx, err: impl std::borrow::Borrow<Error>) -> APIErr
     err = unwrapAll(err);
 
     // switch err { ... }
-        if errors::Is(&err, &errMultipartListingIdentity) {
+        if s3lite_errkit::has(&err, &MultipartListingError::MultipartListingIdentity) {
             apiErr = ErrMultipartListingIdentity;
         } else if s3lite_errkit::has(&err, &MultipartChecksumError::CompleteMultipartChecksumMismatch) || s3lite_errkit::has(&err, &MultipartChecksumError::CompleteMultipartChecksumTypeMismatch) {
             apiErr = ErrBadDigest;
@@ -85,15 +85,15 @@ pub fn toAPIErrorCode(ctx: &Ctx, err: impl std::borrow::Borrow<Error>) -> APIErr
             apiErr = ErrEntityTooSmall;
         } else if s3lite_errkit::has(&err, &AuthTokenError::Authentication) {
             apiErr = ErrAccessDenied;
-        } else if errors::Is(&err, &auth::ErrContainsReservedChars) {
+        } else if s3lite_errkit::has(&err, &auth::CredentialError::ContainsReservedChars) {
             apiErr = ErrAdminInvalidAccessKey;
-        } else if errors::Is(&err, &auth::ErrInvalidAccessKeyLength) {
+        } else if s3lite_errkit::has(&err, &auth::CredentialError::InvalidAccessKeyLength) {
             apiErr = ErrAdminInvalidAccessKey;
-        } else if errors::Is(&err, &auth::ErrInvalidSecretKeyLength) {
+        } else if s3lite_errkit::has(&err, &auth::CredentialError::InvalidSecretKeyLength) {
             apiErr = ErrAdminInvalidSecretKey;
-        } else if errors::Is(&err, &auth::ErrNoAccessKeyWithSecretKey) {
+        } else if s3lite_errkit::has(&err, &auth::CredentialError::NoAccessKeyWithSecretKey) {
             apiErr = ErrAdminNoAccessKey;
-        } else if errors::Is(&err, &auth::ErrNoSecretKeyWithAccessKey) {
+        } else if s3lite_errkit::has(&err, &auth::CredentialError::NoSecretKeyWithAccessKey) {
             apiErr = ErrAdminNoSecretKey;
         } else if s3lite_errkit::has(&err, &LifecycleError::InvalidStorageClass) {
             apiErr = ErrInvalidStorageClass;
@@ -108,27 +108,27 @@ pub fn toAPIErrorCode(ctx: &Ctx, err: impl std::borrow::Borrow<Error>) -> APIErr
             apiErr = ErrInvalidEncryptionParameters;
         } else if s3lite_errkit::has(&err, &EncryptionError::InvalidEncryptionParametersSSEC) {
             apiErr = ErrInvalidEncryptionParametersSSEC;
-        } else if errors::Is(&err, &crypto::ErrInvalidEncryptionMethod) {
+        } else if s3lite_errkit::has(&err, &crypto::SseError::InvalidEncryptionMethod) {
             apiErr = ErrInvalidEncryptionMethod;
-        } else if errors::Is(&err, &crypto::ErrInvalidEncryptionKeyID) {
+        } else if s3lite_errkit::has(&err, &crypto::SseError::InvalidEncryptionKeyID) {
             apiErr = ErrInvalidEncryptionKeyID;
-        } else if errors::Is(&err, &crypto::ErrInvalidCustomerAlgorithm) {
+        } else if s3lite_errkit::has(&err, &crypto::SseError::InvalidCustomerAlgorithm) {
             apiErr = ErrInvalidSSECustomerAlgorithm;
-        } else if errors::Is(&err, &crypto::ErrMissingCustomerKey) {
+        } else if s3lite_errkit::has(&err, &crypto::SseError::MissingCustomerKey) {
             apiErr = ErrMissingSSECustomerKey;
-        } else if errors::Is(&err, &crypto::ErrMissingCustomerKeyMD5) {
+        } else if s3lite_errkit::has(&err, &crypto::SseError::MissingCustomerKeyMD5) {
             apiErr = ErrMissingSSECustomerKeyMD5;
-        } else if errors::Is(&err, &crypto::ErrCustomerKeyMD5Mismatch) {
+        } else if s3lite_errkit::has(&err, &crypto::SseError::CustomerKeyMD5Mismatch) {
             apiErr = ErrSSECustomerKeyMD5Mismatch;
-        } else if errors::Is(&err, &errObjectTampered) {
+        } else if s3lite_errkit::has(&err, &TamperError::ObjectTampered) {
             apiErr = ErrObjectTampered;
         } else if s3lite_errkit::has(&err, &EncryptionError::EncryptedObject) {
             apiErr = ErrSSEEncryptedObject;
         } else if s3lite_errkit::has(&err, &EncryptionError::InvalidSSEParameters) {
             apiErr = ErrInvalidSSECustomerParameters;
-        } else if errors::Is(&err, &crypto::ErrInvalidCustomerKey) || errors::Is(&err, &crypto::ErrSecretKeyMismatch) {
+        } else if s3lite_errkit::has(&err, &crypto::SseError::InvalidCustomerKey) || s3lite_errkit::has(&err, &crypto::SseError::SecretKeyMismatch) {
             apiErr = ErrAccessDenied; // no access without correct key
-        } else if errors::Is(&err, &crypto::ErrIncompatibleEncryptionMethod) {
+        } else if s3lite_errkit::has(&err, &crypto::SseError::IncompatibleEncryptionMethod) {
             apiErr = ErrIncompatibleEncryptionMethod;
         } else if s3lite_errkit::has(&err, &EncryptionError::KMSNotConfigured) {
             apiErr = ErrKMSNotConfigured;
@@ -140,19 +140,19 @@ pub fn toAPIErrorCode(ctx: &Ctx, err: impl std::borrow::Borrow<Error>) -> APIErr
             apiErr = ErrClientDisconnected;
         } else if s3lite_ctx::is_deadline_exceeded(&err) {
             apiErr = ErrRequestTimedout;
-        } else if errors::Is(&err, &objectlock::ErrInvalidRetentionDate) {
+        } else if s3lite_errkit::has(&err, &objectlock::ObjectLockError::InvalidRetentionDate) {
             apiErr = ErrInvalidRetentionDate;
-        } else if errors::Is(&err, &objectlock::ErrPastObjectLockRetainDate) {
+        } else if s3lite_errkit::has(&err, &objectlock::ObjectLockError::PastObjectLockRetainDate) {
             apiErr = ErrPastObjectLockRetainDate;
-        } else if errors::Is(&err, &objectlock::ErrUnknownWORMModeDirective) {
+        } else if s3lite_errkit::has(&err, &objectlock::ObjectLockError::UnknownWORMModeDirective) {
             apiErr = ErrUnknownWORMModeDirective;
-        } else if errors::Is(&err, &objectlock::ErrObjectLockInvalidHeaders) {
+        } else if s3lite_errkit::has(&err, &objectlock::ObjectLockError::ObjectLockInvalidHeaders) {
             apiErr = ErrObjectLockInvalidHeaders;
-        } else if errors::Is(&err, &objectlock::ErrMalformedXML) {
+        } else if s3lite_errkit::has(&err, &objectlock::ObjectLockError::MalformedXML) {
             apiErr = ErrMalformedXML;
         } else if s3lite_errkit::has(&err, &RequestError::InvalidMaxParts) {
             apiErr = ErrInvalidMaxParts;
-        } else if errors::Is(&err, &ioutil::ErrOverread) {
+        } else if s3lite_errkit::has(&err, &ioutil::HardLimitError::Overread) {
             apiErr = ErrExcessData;
         } else if s3lite_errkit::has(&err, &PeerError::ServerNotInitialized) {
             apiErr = ErrServerNotInitialized;

@@ -10,12 +10,6 @@ use std::sync::LazyLock;
 // Errors
 // ---------------------------------------------------------------------------
 
-// Error returned by tier configuration validation.
-pub static ErrTierNameEmpty: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("Tier name can't be empty");
-pub static ErrTierInvalidConfig: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("Invalid tier config");
-pub static ErrTierInvalidConfigVersion: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("Invalid tier config version");
-pub static ErrTierTypeUnsupported: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("Unsupported tier type");
-
 /// TierConfigVer refers to the current tier config version
 pub const TierConfigVer: &str = "v1";
 
@@ -320,18 +314,18 @@ impl TierConfig {
     /// UnmarshalJSON validates the unmarshalled tier config (Go: custom UnmarshalJSON). Use after serde.
     pub fn Validate(&self) -> Result<()> {
         if self.Version != TierConfigVer {
-            return Err(crate::internal::ioutil::OwnedError(&ErrTierInvalidConfigVersion));
+            return Err(anyhow::Error::new(TierConfigError::InvalidConfigVersion));
         }
         if self.Name == "" {
-            return Err(crate::internal::ioutil::OwnedError(&ErrTierNameEmpty));
+            return Err(anyhow::Error::new(TierConfigError::NameEmpty));
         }
         match self.Type {
             S3 if self.S3.is_some() => Ok(()),
             Azure if self.Azure.is_some() => Ok(()),
             GCS if self.GCS.is_some() => Ok(()),
             Srv if self.Srv.is_some() => Ok(()),
-            S3 | Azure | GCS | Srv => Err(crate::internal::ioutil::OwnedError(&ErrTierInvalidConfig)),
-            _ => Err(crate::internal::ioutil::OwnedError(&ErrTierTypeUnsupported)),
+            S3 | Azure | GCS | Srv => Err(anyhow::Error::new(TierConfigError::InvalidConfig)),
+            _ => Err(anyhow::Error::new(TierConfigError::TypeUnsupported)),
         }
     }
 
@@ -421,4 +415,18 @@ pub struct TierInfo {
     pub Stats: TierStats,
     #[serde(rename = "DailyStats")]
     pub DailyStats: DailyTierStats,
+}
+
+// Failures of a tier configuration.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum TierConfigError {
+    /// Error returned by tier configuration validation.
+    #[error("Tier name can't be empty")]
+    NameEmpty,
+    #[error("Invalid tier config")]
+    InvalidConfig,
+    #[error("Invalid tier config version")]
+    InvalidConfigVersion,
+    #[error("Unsupported tier type")]
+    TypeUnsupported,
 }

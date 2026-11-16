@@ -15,11 +15,6 @@ pub const Enabled: &str = "Enabled";
 // Disabled  State = "Disabled" only used by MFA Delete not supported yet.
 pub const Suspended: &str = "Suspended";
 
-pub static errExcludedPrefixNotSupported: crate::vendor::errors::SentinelErr =
-    crate::vendor::errors::SentinelErr::new("excluded prefixes extension supported only when versioning is enabled");
-pub static errTooManyExcludedPrefixes: crate::vendor::errors::SentinelErr =
-    crate::vendor::errors::SentinelErr::new("too many excluded prefixes");
-
 /// ExcludedPrefix - holds individual prefixes excluded from being versioned.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ExcludedPrefix {
@@ -59,12 +54,12 @@ impl Versioning {
             Enabled => {
                 const maxExcludedPrefixes: usize = 10;
                 if v.ExcludedPrefixes.len() > maxExcludedPrefixes {
-                    return Err(errClone(&errTooManyExcludedPrefixes));
+                    return Err(errClone(&VersioningError::TooManyExcludedPrefixes));
                 }
             }
             Suspended => {
                 if v.ExcludedPrefixes.len() > 0 {
-                    return Err(errClone(&errExcludedPrefixNotSupported));
+                    return Err(errClone(&VersioningError::ExcludedPrefixNotSupported));
                 }
             }
             _ => {
@@ -151,4 +146,13 @@ pub fn ParseConfig(reader: &mut dyn std::io::Read) -> Result<Versioning> {
     let v: Versioning = quick_xml::de::from_str(&buf)?;
     v.Validate()?;
     Ok(v)
+}
+
+// Failures of a versioning configuration.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum VersioningError {
+    #[error("excluded prefixes extension supported only when versioning is enabled")]
+    ExcludedPrefixNotSupported,
+    #[error("too many excluded prefixes")]
+    TooManyExcludedPrefixes,
 }

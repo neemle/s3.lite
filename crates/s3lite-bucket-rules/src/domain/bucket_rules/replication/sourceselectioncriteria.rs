@@ -37,7 +37,7 @@ impl SourceSelectionCriteria {
             return Ok(());
         }
         if !s.IsValid() {
-            return Err(errClone(&errInvalidSourceSelectionCriteria));
+            return Err(errClone(&ReplicationConfigError::InvalidSourceSelectionCriteria));
         }
         Ok(())
     }

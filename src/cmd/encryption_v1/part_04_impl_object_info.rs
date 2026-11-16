@@ -72,7 +72,7 @@ impl ObjectInfoMetaCrypt for ObjectInfo {
             let decrypted = match (o.metadataDecrypter(h))("object-checksum".to_string(), data.clone()).await {
                 Ok(d) => d,
                 Err(err) => {
-                    if !errors::Is(&err, &crypto::ErrSecretKeyMismatch) {
+                    if !s3lite_errkit::has(&err, &crypto::SseError::SecretKeyMismatch) {
                         encLogIf(&GlobalContext, err, &[]);
                     }
                     return;
@@ -155,7 +155,7 @@ impl ObjectInfoMetaCrypt for ObjectInfo {
             let decrypted = match (o.metadataDecrypter(h))("object-checksum".to_string(), data.clone()).await {
                 Ok(d) => d,
                 Err(err) => {
-                    if err.to_string() != crypto::ErrSecretKeyMismatch.to_string() {
+                    if !s3lite_errkit::has(&err, &crypto::SseError::SecretKeyMismatch) {
                         encLogIf(&GlobalContext, err, &[]);
                     }
                     return (None, part > 0);

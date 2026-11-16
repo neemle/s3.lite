@@ -117,7 +117,7 @@ pub async fn checkPutObjectLockAllowed(ctx: &Ctx, rq: &Request, bucket: &str, ob
         let (rMode, rDate) = match objectlock::ParseObjectLockRetentionHeaders(&rq.Header, replicaTrusted) {
             Ok(v) => v,
             Err(err) => {
-                if !replicaTrusted || !errors::Is(&err, &objectlock::ErrObjectLockInvalidHeaders) {
+                if !replicaTrusted || !s3lite_errkit::has(&err, &objectlock::ObjectLockError::ObjectLockInvalidHeaders) {
                     return (mode, retainDate, legalHold, toAPIErrorCode(ctx, err));
                 }
                 (objectlock::RetMode::default(), objectlock::RetentionDate::default())

@@ -209,7 +209,7 @@ impl objectAPIHandlers {
                         let decrypted = match sio::DecryptedSize(partSize as u64) {
                             Ok(d) => d,
                             Err(_) => {
-                                writeErrorResponse(&ctx, w, toAPIError(&ctx, errObjectTampered.clone_err()), &r.URL);
+                                writeErrorResponse(&ctx, w, toAPIError(&ctx, anyhow::Error::new(TamperError::ObjectTampered)), &r.URL);
                                 return;
                             }
                         };

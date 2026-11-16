@@ -104,7 +104,7 @@ impl BatchJobKeyRotateEncryption {
         }
         let spaces = e.Key.starts_with(' ') || e.Key.ends_with(' ');
         if e.Type == ssekms && spaces {
-            return Err(crypto::ErrInvalidEncryptionKeyID.clone().into());
+            return Err(anyhow::Error::new(crypto::SseError::InvalidEncryptionKeyID).into());
         }
         if e.Type != ssekms {
             return Ok(kms::Context::default());

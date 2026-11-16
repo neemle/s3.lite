@@ -33,20 +33,6 @@ pub const restoreCapabilityTTL: Duration = Duration::from_secs(10);
 // restoreCapabilityTimeout bounds the question to each server.
 pub const restoreCapabilityTimeout: Duration = Duration::from_secs(5);
 
-// errNativeRestoreUnavailable is the refusal of a native restore. The gate
-// returns an error that wraps it and names the reason, so that an operator
-// looks for a server that is not connected, not for an older binary.
-// TODO(port): fmt.Errorf("%w ...") wrapping is flattened into messages (errors::Is on the sentinel matches by message prefix only).
-pub static errNativeRestoreUnavailable: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("native restore is unavailable");
-
-// errNativeRestoreUnsupported: a server of the cluster does not report
-// this protocol, as an older server does not, or reconnected while it
-// was asked, so its answer does not count.
-pub static errNativeRestoreUnsupported: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("native restore is unavailable during a rolling upgrade: not every server of the cluster supports it yet");
-// errNativeRestorePeerUnreachable: a server of the cluster is not
-// connected. nativeRestoreUnreachableError names it.
-pub static errNativeRestorePeerUnreachable: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("native restore is unavailable: a server of the cluster is not reachable");
-
 // nativeRestoreUnreachableError is errNativeRestorePeerUnreachable naming
 // the server.
 #[derive(Debug, Clone, Default)]
@@ -65,7 +51,9 @@ impl nativeRestoreUnreachableError {
     }
 
     pub fn Unwrap(&self) -> &Error {
-        &errNativeRestorePeerUnreachable
+        static PEER_UNREACHABLE: std::sync::LazyLock<Error> =
+            std::sync::LazyLock::new(|| anyhow::Error::new(NativeRestoreError::NativeRestorePeerUnreachable));
+        &PEER_UNREACHABLE
     }
 }
 
@@ -133,7 +121,7 @@ impl restoreCapabilityPeer for restorePeerClient {
         let p = c.peerRESTClient.as_ref().unwrap();
         let conn = (p.gridConn)();
         let conn = match conn {
-            None => return Err(OwnedErr(&errPeerOffline)),
+            None => return Err(anyhow::Error::new(PeerOfflineError::PeerOffline)),
             Some(conn) => conn,
         };
         let resp = restoreCapabilityRPC
@@ -188,7 +176,7 @@ impl restoreCapabilityGate {
         // One deadline covers the wait for another check and the questions.
         let ctx = ctx.with_timeout(restoreCapabilityTimeout); let cancel = ctx.clone();
         // defer cancel()
-        let ended = |ctx: &Ctx| -> Error { anyhow!("{}: {}", *errNativeRestoreUnavailable, "context deadline exceeded") };
+        let ended = |ctx: &Ctx| -> Error { anyhow!("{}: {}", NativeRestoreError::NativeRestoreUnavailable, "context deadline exceeded") };
         let _permit = tokio::select! {
             p = g.turn.acquire() => p.unwrap(),
             _ = ctx.cancelled() => {
@@ -265,7 +253,7 @@ impl restoreCapabilityGate {
                     return Err(ended(&ctx));
                 } else if keys != after || answers.contains(&false) {
                     cancel.cancel();
-                    return Err(OwnedErr(&errNativeRestoreUnsupported));
+                    return Err(anyhow::Error::new(NativeRestoreError::NativeRestoreUnsupported));
                 }
             }
         }
@@ -273,4 +261,24 @@ impl restoreCapabilityGate {
         cancel.cancel();
         Ok(())
     }
+}
+
+// Why a native restore is unavailable.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum NativeRestoreError {
+    /// errNativeRestoreUnavailable is the refusal of a native restore. The gate
+    /// returns an error that wraps it and names the reason, so that an operator
+    /// looks for a server that is not connected, not for an older binary.
+    /// TODO(port): fmt.Errorf("%w ...") wrapping is flattened into messages (errors::Is on the sentinel matches by message prefix only).
+    #[error("native restore is unavailable")]
+    NativeRestoreUnavailable,
+    /// errNativeRestoreUnsupported: a server of the cluster does not report
+    /// this protocol, as an older server does not, or reconnected while it
+    /// was asked, so its answer does not count.
+    #[error("native restore is unavailable during a rolling upgrade: not every server of the cluster supports it yet")]
+    NativeRestoreUnsupported,
+    /// errNativeRestorePeerUnreachable: a server of the cluster is not
+    /// connected. nativeRestoreUnreachableError names it.
+    #[error("native restore is unavailable: a server of the cluster is not reachable")]
+    NativeRestorePeerUnreachable,
 }

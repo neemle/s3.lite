@@ -189,7 +189,7 @@ impl erasureObjects {
                 let decSize = match sio::DecryptedSize(n as u64) {
                     Ok(d) => d,
                     Err(_) => {
-                        return Err(toObjectErr(errObjectTampered.clone_err(), &[bucket, object, uploadID]));
+                        return Err(toObjectErr(anyhow::Error::new(TamperError::ObjectTampered), &[bucket, object, uploadID]));
                     }
                 };
                 actualSize = decSize as i64;

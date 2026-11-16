@@ -27,7 +27,7 @@ impl NotificationSys {
                 let (client, ctx, policyName) = (c.clone(), ctx2.clone(), policyName2.clone());
                 Box::pin(async move {
                     let Some(client) = client else {
-                        return Err(errPeerNotReachable.clone_err());
+                        return Err(anyhow::Error::new(PeerReachError::PeerNotReachable));
                     };
                     client.DeletePolicy(&ctx, &policyName).await
                 })
@@ -46,7 +46,7 @@ impl NotificationSys {
                 let (client, ctx, policyName) = (c.clone(), ctx2.clone(), policyName2.clone());
                 Box::pin(async move {
                     let Some(client) = client else {
-                        return Err(errPeerNotReachable.clone_err());
+                        return Err(anyhow::Error::new(PeerReachError::PeerNotReachable));
                     };
                     client.LoadPolicy(&ctx, &policyName).await
                 })
@@ -65,7 +65,7 @@ impl NotificationSys {
                 let (client, ctx, userOrGroup) = (c.clone(), ctx2.clone(), userOrGroup2.clone());
                 Box::pin(async move {
                     let Some(client) = client else {
-                        return Err(errPeerNotReachable.clone_err());
+                        return Err(anyhow::Error::new(PeerReachError::PeerNotReachable));
                     };
                     client.LoadPolicyMapping(&ctx, &userOrGroup, userType, isGroup).await
                 })
@@ -84,7 +84,7 @@ impl NotificationSys {
                 let (client, ctx, accessKey) = (c.clone(), ctx2.clone(), accessKey2.clone());
                 Box::pin(async move {
                     let Some(client) = client else {
-                        return Err(errPeerNotReachable.clone_err());
+                        return Err(anyhow::Error::new(PeerReachError::PeerNotReachable));
                     };
                     client.DeleteUser(&ctx, &accessKey).await
                 })
@@ -103,7 +103,7 @@ impl NotificationSys {
                 let (client, ctx, accessKey) = (c.clone(), ctx2.clone(), accessKey2.clone());
                 Box::pin(async move {
                     let Some(client) = client else {
-                        return Err(errPeerNotReachable.clone_err());
+                        return Err(anyhow::Error::new(PeerReachError::PeerNotReachable));
                     };
                     client.LoadUser(&ctx, &accessKey, temp).await
                 })
@@ -122,7 +122,7 @@ impl NotificationSys {
                 let (client, ctx, group) = (c.clone(), ctx2.clone(), group2.clone());
                 Box::pin(async move {
                     let Some(client) = client else {
-                        return Err(errPeerNotReachable.clone_err());
+                        return Err(anyhow::Error::new(PeerReachError::PeerNotReachable));
                     };
                     client.LoadGroup(&ctx, &group).await
                 })
@@ -141,7 +141,7 @@ impl NotificationSys {
                 let (client, ctx, accessKey) = (c.clone(), ctx2.clone(), accessKey2.clone());
                 Box::pin(async move {
                     let Some(client) = client else {
-                        return Err(errPeerNotReachable.clone_err());
+                        return Err(anyhow::Error::new(PeerReachError::PeerNotReachable));
                     };
                     client.DeleteServiceAccount(&ctx, &accessKey).await
                 })
@@ -160,7 +160,7 @@ impl NotificationSys {
                 let (client, ctx, accessKey) = (c.clone(), ctx2.clone(), accessKey2.clone());
                 Box::pin(async move {
                     let Some(client) = client else {
-                        return Err(errPeerNotReachable.clone_err());
+                        return Err(anyhow::Error::new(PeerReachError::PeerNotReachable));
                     };
                     client.LoadServiceAccount(&ctx, &accessKey).await
                 })
@@ -181,7 +181,7 @@ impl NotificationSys {
                 let (client, ctx, states) = (c.clone(), ctx2.clone(), states2.clone());
                 Box::pin(async move {
                     let Some(client) = client else {
-                        return Err(errPeerNotReachable.clone_err());
+                        return Err(anyhow::Error::new(PeerReachError::PeerNotReachable));
                     };
                     let st = client.BackgroundHealStatus(&ctx).await?;
                     states.lock().unwrap()[idx] = st;

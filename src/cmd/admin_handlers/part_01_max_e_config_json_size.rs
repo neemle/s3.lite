@@ -241,7 +241,7 @@ impl adminAPIHandlers {
                         let ctx2 = ctx2.clone();
                         Box::pin(async move {
                             let Some(client) = client else {
-                                return Err(errPeerNotReachable.clone_err());
+                                return Err(anyhow::Error::new(PeerReachError::PeerNotReachable));
                             };
                             client.CommitBinary(&ctx2).await
                         })
@@ -295,7 +295,7 @@ impl adminAPIHandlers {
                     let prs = client.as_ref().and_then(|c| peerResults2.get(&c.String()).cloned());
                     Box::pin(async move {
                         let Some(client) = client else {
-                            return Err(errPeerNotReachable.clone_err());
+                            return Err(anyhow::Error::new(PeerReachError::PeerNotReachable));
                         };
                         // We restart only on success, not for any failures.
                         if let Some(prs) = prs {

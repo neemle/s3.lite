@@ -53,17 +53,17 @@ impl Config {
 
         let d: i64 = match dsecs.parse() {
             Ok(d) => d,
-            Err(_) => return Err(auth::ErrInvalidDuration.clone_err()),
+            Err(_) => return Err(anyhow::Error::new(auth::CredentialError::InvalidTokenExpiry)),
         };
 
         // time.Duration(d) * time.Second; negative durations are always out of range
         if d < 0 {
-            return Err(auth::ErrInvalidDuration.clone_err());
+            return Err(anyhow::Error::new(auth::CredentialError::InvalidTokenExpiry));
         }
         let dur = Duration::from_secs(d as u64);
 
         if dur < minExpiry || dur > maxExpiry {
-            return Err(auth::ErrInvalidDuration.clone_err());
+            return Err(anyhow::Error::new(auth::CredentialError::InvalidTokenExpiry));
         }
         Ok(dur)
     }

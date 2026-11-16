@@ -191,11 +191,6 @@ pub async fn listAllBuckets(ctx: &Ctx, storageDisks: &[Option<Arc<dyn StorageAPI
     Ok(())
 }
 
-pub static errLegacyXLMeta: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("legacy XL meta");
-pub static errOutdatedXLMeta: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("outdated XL meta");
-pub static errPartCorrupt: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("part corrupt");
-pub static errPartMissing: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("part missing");
-
 // Only heal on disks where we are sure that healing is needed. We can expand
 // this list as and when we figure out more errors can be added to this list safely.
 pub fn shouldHealObjectOnDisk(erErr: Option<&Error>, partsErrs: &[i32], meta: &FileInfo, latestMeta: &FileInfo) -> (bool, bool, Option<Error>) {
@@ -208,19 +203,19 @@ pub fn shouldHealObjectOnDisk(erErr: Option<&Error>, partsErrs: &[i32], meta: &F
         if meta.XLV1 {
             // Legacy means heal always
             // always check first.
-            return (true, true, Some(OwnedErr(&errLegacyXLMeta)));
+            return (true, true, Some(anyhow::Error::new(HealMetaError::LegacyXLMeta)));
         }
         if !latestMeta.Equals(meta) {
-            return (true, true, Some(OwnedErr(&errOutdatedXLMeta)));
+            return (true, true, Some(anyhow::Error::new(HealMetaError::OutdatedXLMeta)));
         }
         if !meta.Deleted && !meta.IsRemote() {
             // If xl.meta was read fine but there may be problem with the part.N files.
             for partErr in partsErrs {
                 if *partErr == checkPartFileNotFound {
-                    return (true, false, Some(OwnedErr(&errPartMissing)));
+                    return (true, false, Some(anyhow::Error::new(HealMetaError::PartMissing)));
                 }
                 if *partErr == checkPartFileCorrupt {
-                    return (true, false, Some(OwnedErr(&errPartCorrupt)));
+                    return (true, false, Some(anyhow::Error::new(HealMetaError::PartCorrupt)));
                 }
             }
         }
@@ -275,13 +270,26 @@ pub fn objectErrToDriveState(reason: Option<&Error>) -> String {
         Some(reason) => {
             if IsErr(reason, &[&StorageError::DiskNotFound]) {
                 madmin::DriveStateOffline.to_string()
-            } else if IsErr(reason, &[&StorageError::FileNotFound, &StorageError::FileVersionNotFound, &StorageError::VolumeNotFound, &errPartMissing, &errOutdatedXLMeta, &errLegacyXLMeta]) {
+            } else if IsErr(reason, &[&StorageError::FileNotFound, &StorageError::FileVersionNotFound, &StorageError::VolumeNotFound, &HealMetaError::PartMissing, &HealMetaError::OutdatedXLMeta, &HealMetaError::LegacyXLMeta]) {
                 madmin::DriveStateMissing.to_string()
-            } else if IsErr(reason, &[&StorageError::FileCorrupt, &errPartCorrupt]) {
+            } else if IsErr(reason, &[&StorageError::FileCorrupt, &HealMetaError::PartCorrupt]) {
                 madmin::DriveStateCorrupt.to_string()
             } else {
                 format!("{} ({})", madmin::DriveStateUnknown, reason.to_string())
             }
         }
     }
+}
+
+// Why a version needs healing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum HealMetaError {
+    #[error("legacy XL meta")]
+    LegacyXLMeta,
+    #[error("outdated XL meta")]
+    OutdatedXLMeta,
+    #[error("part corrupt")]
+    PartCorrupt,
+    #[error("part missing")]
+    PartMissing,
 }

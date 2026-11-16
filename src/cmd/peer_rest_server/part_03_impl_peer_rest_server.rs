@@ -215,7 +215,7 @@ impl peerRESTServer {
             return;
         }
         if globalInplaceUpdateDisabled.load(Ordering::SeqCst) {
-            self.writeErrorResponse(w, &errInplaceUpdateDisabled.clone_err());
+            self.writeErrorResponse(w, &anyhow::Error::new(UpdateError::InplaceDisabled));
             return;
         }
 
@@ -275,7 +275,7 @@ impl peerRESTServer {
             return;
         }
         if globalInplaceUpdateDisabled.load(Ordering::SeqCst) {
-            self.writeErrorResponse(w, &errInplaceUpdateDisabled.clone_err());
+            self.writeErrorResponse(w, &anyhow::Error::new(UpdateError::InplaceDisabled));
             return;
         }
 
@@ -285,8 +285,6 @@ impl peerRESTServer {
         }
     }
 }
-
-pub static errUnsupportedSignal: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("unsupported signal");
 
 pub async fn waitingDrivesNode() -> HashMap<String, madmin::DiskMetrics> {
     let localDrives = {
@@ -323,4 +321,11 @@ pub async fn waitingDrivesNode() -> HashMap<String, madmin::DiskMetrics> {
         }
     }
     infoMaps
+}
+
+// Signal service failures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum SignalError {
+    #[error("unsupported signal")]
+    UnsupportedSignal,
 }

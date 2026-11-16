@@ -206,7 +206,7 @@ impl ElasticsearchTarget {
         let r = self.send(eventData);
         if let Err(err) = &r {
             if xnet::IsNetworkOrHostDown(err, false) {
-                return Err(store::ErrNotConnected.into());
+                return Err(store::StoreError::NotConnected.into());
             }
         }
         r
@@ -281,7 +281,7 @@ impl ElasticsearchTarget {
 
         if let Err(err) = self.send(eventData) {
             if xnet::IsNetworkOrHostDown(&err, false) {
-                return Err(store::ErrNotConnected.into());
+                return Err(store::StoreError::NotConnected.into());
             }
             return Err(err);
         }
@@ -342,7 +342,7 @@ impl ElasticsearchTarget {
         let ctx = Duration::from_secs(5);
 
         if let Err(err) = self.checkAndInitClient(ctx) {
-            if err.to_string() != store::ErrNotConnected.to_string() {
+            if !s3lite_errkit::has(&err, &store::StoreError::NotConnected) {
                 (self.loggerOnce)(&s3lite_ctx::Ctx::background(), Some(&crate::internal::ioutil::OwnedError(&err)), &self.ID().String(), &[]);
             }
             return Err(err);

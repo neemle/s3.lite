@@ -166,4 +166,9 @@ impl SiteReplicationSys {
     }
 }
 
-pub static errMissingSRConfig: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("unable to find site replication configuration");
+// Site replication failures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum SrConfigError {
+    #[error("unable to find site replication configuration")]
+    MissingConfig,
+}

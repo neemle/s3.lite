@@ -48,7 +48,7 @@ impl esClientV7 {
     pub fn getServerSupportStatus(&self, ctx: Ctx) -> Result<(ESSupportStatus, String)> {
         let resp = match esBlock(async { self.req(reqwest::Method::GET, "/", ctx).send().await }) {
             Ok(r) => r,
-            Err(_) => return Err(store::ErrNotConnected.into()),
+            Err(_) => return Err(store::StoreError::NotConnected.into()),
         };
 
         let m: HashMap<String, serde_json::Value> = match esBlock(resp.json()) {
@@ -105,7 +105,7 @@ impl esClient for esClientV7 {
     fn ping(&self, ctx: Ctx, _args: &ElasticsearchArgs) -> Result<bool> {
         let resp = match esBlock(async { self.req(reqwest::Method::HEAD, "/", ctx).send().await }) {
             Ok(r) => r,
-            Err(_) => return Err(store::ErrNotConnected.into()),
+            Err(_) => return Err(store::StoreError::NotConnected.into()),
         };
         Ok(!(resp.status().as_u16() >= 400))
     }

@@ -192,8 +192,6 @@ impl IAMStoreSys {
     }
 }
 
-pub static errTokenSigningKeyUnavailable: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("token signing key unavailable");
-
 pub fn extractJWTClaims(u: &UserIdentity) -> Result<jwt::MapClaims> {
     let mut keys: Vec<String> = Vec::with_capacity(3);
 
@@ -203,7 +201,7 @@ pub fn extractJWTClaims(u: &UserIdentity) -> Result<jwt::MapClaims> {
     // Use site-replication credentials if found
     if globalSiteReplicationSys.isEnabled() {
         let secretKey = match getTokenSigningKey() {
-            Err(err) => return Err(anyhow!("{}: {}", errTokenSigningKeyUnavailable.to_string(), err)),
+            Err(err) => return Err(anyhow!("{}: {}", TokenKeyError::SigningKeyUnavailable.to_string(), err)),
             Ok(s) => s,
         };
         keys.push(secretKey);
@@ -238,8 +236,15 @@ pub fn validateSvcExpirationInUTC(ctx: &Ctx, expirationInUTC: Timestamp) -> Resu
     let minExpiration = currentTime.Add(*minServiceAccountExpiry);
     let maxExpiration = currentTime.Add(*maxServiceAccountExpiry);
     if expirationInUTC.Before(&minExpiration) || expirationInUTC.After(&maxExpiration) {
-        return Err(errInvalidSvcAcctExpiration.clone_err());
+        return Err(anyhow::Error::new(SvcAcctError::InvalidExpiration));
     }
 
     Ok(())
+}
+
+// Token signing key failures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum TokenKeyError {
+    #[error("token signing key unavailable")]
+    SigningKeyUnavailable,
 }

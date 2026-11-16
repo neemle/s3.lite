@@ -283,7 +283,7 @@ pub fn reserveSTSLDAPLogin(r: &Request) -> Option<stsLDAPLoginReservation> {
 
 pub fn ldapBindErrorToSTS(err: &Error) -> (STSErrorCode, Option<Error>) {
     if idldap::IsAuthError(err) {
-        return (ErrSTSInvalidParameterValue, Some(errLDAPAuthenticationFailed.clone_err()));
+        return (ErrSTSInvalidParameterValue, Some(anyhow::Error::new(StsLdapError::AuthenticationFailed)));
     }
     (ErrSTSUpstreamError, None)
 }

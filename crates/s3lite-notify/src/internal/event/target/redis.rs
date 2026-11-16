@@ -227,7 +227,7 @@ impl RedisTarget {
         let pingErr: Result<()> = ::redis::cmd("PING").query::<()>(&mut conn).map_err(|e| e.into());
         if let Err(pingErr) = pingErr {
             if crate::pkg::net::IsConnRefusedErr(&pingErr) {
-                return Err(store::ErrNotConnected.into());
+                return Err(store::StoreError::NotConnected.into());
             }
             return Err(pingErr);
         }
@@ -283,7 +283,7 @@ impl RedisTarget {
         let pingErr: Result<()> = ::redis::cmd("PING").query::<()>(&mut conn).map_err(|e| e.into());
         if let Err(pingErr) = pingErr {
             if crate::pkg::net::IsConnRefusedErr(&pingErr) {
-                return Err(store::ErrNotConnected.into());
+                return Err(store::StoreError::NotConnected.into());
             }
             return Err(pingErr);
         }
@@ -291,7 +291,7 @@ impl RedisTarget {
         if !self.firstPing.load(std::sync::atomic::Ordering::SeqCst) {
             if let Err(err) = self.args.validateFormat(&mut conn) {
                 if crate::pkg::net::IsConnRefusedErr(&err) {
-                    return Err(store::ErrNotConnected.into());
+                    return Err(store::StoreError::NotConnected.into());
                 }
                 return Err(err);
             }
@@ -312,7 +312,7 @@ impl RedisTarget {
 
         if let Err(err) = self.send(eventData) {
             if crate::pkg::net::IsConnRefusedErr(&err) {
-                return Err(store::ErrNotConnected.into());
+                return Err(store::StoreError::NotConnected.into());
             }
             return Err(err);
         }
@@ -354,7 +354,7 @@ impl RedisTarget {
 
         let yes = self.isActive()?;
         if !yes {
-            return Err(store::ErrNotConnected.into());
+            return Err(store::StoreError::NotConnected.into());
         }
 
         Ok(())

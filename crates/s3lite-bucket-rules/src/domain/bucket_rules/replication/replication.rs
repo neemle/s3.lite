@@ -6,21 +6,6 @@ use crate::prelude::*;
 use once_cell::sync::Lazy;
 use std::io::Read;
 
-pub static errReplicationTooManyRules: crate::vendor::errors::SentinelErr =
-    crate::vendor::errors::SentinelErr::new("Replication configuration allows a maximum of 1000 rules");
-pub static errReplicationNoRule: crate::vendor::errors::SentinelErr =
-    crate::vendor::errors::SentinelErr::new("Replication configuration should have at least one rule");
-pub static errReplicationUniquePriority: crate::vendor::errors::SentinelErr =
-    crate::vendor::errors::SentinelErr::new("Replication configuration has duplicate priority");
-pub static errRoleArnMissingLegacy: crate::vendor::errors::SentinelErr =
-    crate::vendor::errors::SentinelErr::new("Missing required parameter `Role` in ReplicationConfiguration");
-pub static errDestinationArnMissing: crate::vendor::errors::SentinelErr =
-    crate::vendor::errors::SentinelErr::new("Missing required parameter `Destination` in Replication rule");
-pub static errInvalidSourceSelectionCriteria: crate::vendor::errors::SentinelErr =
-    crate::vendor::errors::SentinelErr::new("Invalid ReplicaModification status");
-pub static errRoleArnPresentForMultipleTargets: crate::vendor::errors::SentinelErr =
-    crate::vendor::errors::SentinelErr::new("`Role` should be empty in ReplicationConfiguration for multiple targets");
-
 /// Config - replication configuration specified in
 /// https://docs.aws.amazon.com/AmazonS3/latest/dev/replication-add-config.html
 // XMLName `xml:"ReplicationConfiguration" json:"-"` is expressed with serde rename.
@@ -73,11 +58,11 @@ impl Config {
         let c = self;
         // replication config can't have more than 1000 rules
         if c.Rules.len() > 1000 {
-            return Err(errClone(&errReplicationTooManyRules));
+            return Err(errClone(&ReplicationConfigError::ReplicationTooManyRules));
         }
         // replication config should have at least one rule
         if c.Rules.len() == 0 {
-            return Err(errClone(&errReplicationNoRule));
+            return Err(errClone(&ReplicationConfigError::ReplicationNoRule));
         }
 
         // Validate all the rules in the replication config
@@ -85,11 +70,11 @@ impl Config {
         // disallow combining old replication configuration which used RoleArn as target ARN with multiple
         // destination replication
         if c.RoleArn != "" && targetMap.len() > 1 {
-            return Err(errClone(&errRoleArnPresentForMultipleTargets));
+            return Err(errClone(&ReplicationConfigError::RoleArnPresentForMultipleTargets));
         }
         // validate RoleArn if destination used legacy ARN format.
         if c.RoleArn == "" && legacyArn {
-            return Err(errClone(&errRoleArnMissingLegacy));
+            return Err(errClone(&ReplicationConfigError::RoleArnMissingLegacy));
         }
         Ok(())
     }
@@ -105,13 +90,13 @@ impl Config {
             targetMap.insert(r.Destination.Bucket.clone());
             r.Validate(bucket, sameTarget)?;
             if !priorityMap.insert(r.Priority.to_string()) {
-                return Err(errClone(&errReplicationUniquePriority));
+                return Err(errClone(&ReplicationConfigError::ReplicationUniquePriority));
             }
             if r.Destination.LegacyArn() {
                 legacyArn = true;
             }
             if c.RoleArn == "" && !r.Destination.TargetArn() {
-                return Err(errClone(&errDestinationArnMissing));
+                return Err(errClone(&ReplicationConfigError::DestinationArnMissing));
             }
         }
         Ok((targetMap, legacyArn))
@@ -314,4 +299,23 @@ fn sort_rules_by_priority(rules: &mut Vec<Rule>) {
             j -= 1;
         }
     }
+}
+
+// Failures of a replication configuration as a whole.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum ReplicationConfigError {
+    #[error("Replication configuration allows a maximum of 1000 rules")]
+    ReplicationTooManyRules,
+    #[error("Replication configuration should have at least one rule")]
+    ReplicationNoRule,
+    #[error("Replication configuration has duplicate priority")]
+    ReplicationUniquePriority,
+    #[error("Missing required parameter `Role` in ReplicationConfiguration")]
+    RoleArnMissingLegacy,
+    #[error("Missing required parameter `Destination` in Replication rule")]
+    DestinationArnMissing,
+    #[error("Invalid ReplicaModification status")]
+    InvalidSourceSelectionCriteria,
+    #[error("`Role` should be empty in ReplicationConfiguration for multiple targets")]
+    RoleArnPresentForMultipleTargets,
 }

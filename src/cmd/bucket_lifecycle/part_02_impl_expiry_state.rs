@@ -101,7 +101,7 @@ impl expiryState {
                     } else if let Some(v) = v.as_any().downcast_ref::<jentry>() {
                         let z = es.objAPI.as_any().downcast_ref::<erasureServerPools>();
                         if z.is_none() {
-                            transitionLogIf(&es.ctx, Err::<(), Error>(OwnedErr(&errTierOwnershipUnavailable)), &[]);
+                            transitionLogIf(&es.ctx, Err::<(), Error>(anyhow::Error::new(TierOwnershipError::TierOwnershipUnavailable)), &[]);
                             continue;
                         }
                         let z = z.unwrap();
@@ -128,8 +128,8 @@ impl expiryState {
                         };
                         let z = es.objAPI.as_any().downcast_ref::<erasureServerPools>();
                         if z.is_none() {
-                            transitionLogIf(&es.ctx, Err::<(), Error>(OwnedErr(&errTierOwnershipUnavailable)), &[]);
-                            traceFn(ILMFreeVersionDelete, None, Some(&errTierOwnershipUnavailable));
+                            transitionLogIf(&es.ctx, Err::<(), Error>(anyhow::Error::new(TierOwnershipError::TierOwnershipUnavailable)), &[]);
+                            traceFn(ILMFreeVersionDelete, None, Some(&anyhow::Error::new(TierOwnershipError::TierOwnershipUnavailable)));
                             continue;
                         }
                         let z = z.unwrap();

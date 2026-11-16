@@ -213,28 +213,28 @@ pub fn toAdminAPIErr(ctx: &Ctx, err: impl crate::vendor::errors::IntoOwnedErr) -
             };
 
         // Tier admin API errors
-        } else if errors::Is(&err, &madmin::ErrTierNameEmpty) {
+        } else if s3lite_errkit::has(&err, &madmin::TierConfigError::NameEmpty) {
             apiErr = APIError {
                 Code: "XMinioAdminTierNameEmpty".to_string(),
                 Description: err.to_string(),
                 HTTPStatusCode: StatusBadRequest,
                 ..Default::default()
             };
-        } else if errors::Is(&err, &madmin::ErrTierInvalidConfig) {
+        } else if s3lite_errkit::has(&err, &madmin::TierConfigError::InvalidConfig) {
             apiErr = APIError {
                 Code: "XMinioAdminTierInvalidConfig".to_string(),
                 Description: err.to_string(),
                 HTTPStatusCode: StatusBadRequest,
                 ..Default::default()
             };
-        } else if errors::Is(&err, &madmin::ErrTierInvalidConfigVersion) {
+        } else if s3lite_errkit::has(&err, &madmin::TierConfigError::InvalidConfigVersion) {
             apiErr = APIError {
                 Code: "XMinioAdminTierInvalidConfigVersion".to_string(),
                 Description: err.to_string(),
                 HTTPStatusCode: StatusBadRequest,
                 ..Default::default()
             };
-        } else if errors::Is(&err, &madmin::ErrTierTypeUnsupported) {
+        } else if s3lite_errkit::has(&err, &madmin::TierConfigError::TypeUnsupported) {
             apiErr = APIError {
                 Code: "XMinioAdminTierTypeUnsupported".to_string(),
                 Description: err.to_string(),

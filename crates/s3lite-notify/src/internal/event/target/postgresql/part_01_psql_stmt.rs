@@ -198,7 +198,7 @@ impl PostgreSQLTarget {
     pub fn isActive(&self) -> Result<bool> {
         if let Err(err) = self.dbPing() {
             if IsConnErr(&err) {
-                return Err(store::ErrNotConnected.into());
+                return Err(store::StoreError::NotConnected.into());
             }
             return Err(err);
         }
@@ -260,7 +260,7 @@ impl PostgreSQLTarget {
         if !self.firstPing.load(Ordering::SeqCst) {
             if let Err(err) = self.executeStmts() {
                 if IsConnErr(&err) {
-                    return Err(store::ErrNotConnected.into());
+                    return Err(store::StoreError::NotConnected.into());
                 }
                 return Err(err);
             }
@@ -280,7 +280,7 @@ impl PostgreSQLTarget {
 
         if let Err(err) = self.send(eventData) {
             if IsConnErr(&err) {
-                return Err(store::ErrNotConnected.into());
+                return Err(store::StoreError::NotConnected.into());
             }
             return Err(err);
         }
@@ -390,7 +390,7 @@ impl PostgreSQLTarget {
 
         let yes = self.isActive()?;
         if !yes {
-            return Err(store::ErrNotConnected.into());
+            return Err(store::StoreError::NotConnected.into());
         }
 
         Ok(())

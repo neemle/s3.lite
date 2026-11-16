@@ -71,7 +71,7 @@ impl KafkaTarget {
         // Refer https://github.com/IBM/sarama/issues/1341
         let brokers = self.client.lock().unwrap().as_ref().unwrap().Brokers();
         if brokers.len() == 0 {
-            return Err(store::ErrNotConnected.into());
+            return Err(store::StoreError::NotConnected.into());
         }
         Ok(true)
     }
@@ -93,7 +93,7 @@ impl KafkaTarget {
     pub fn send(&self, eventData: event::Event) -> Result<()> {
         let producer = match self.producer.lock().unwrap().clone() {
             Some(p) => p,
-            None => return Err(store::ErrNotConnected.into()),
+            None => return Err(store::StoreError::NotConnected.into()),
         };
         let (key, data) = self.toProducerMessage(eventData)?;
         producer.SendMessage(&self.args.Topic, key.as_bytes(), &data).map(|_| ())
@@ -103,7 +103,7 @@ impl KafkaTarget {
     pub fn sendMultiple(&self, events: Vec<event::Event>) -> Result<()> {
         let producer = match self.producer.lock().unwrap().clone() {
             Some(p) => p,
-            None => return Err(store::ErrNotConnected.into()),
+            None => return Err(store::StoreError::NotConnected.into()),
         };
         let mut msgs: Vec<(String, Vec<u8>)> = vec![];
         for event in events {
@@ -147,7 +147,7 @@ impl KafkaTarget {
         }
         if let Some(err) = err {
             if isKafkaConnErr(&err) {
-                return Err(store::ErrNotConnected.into());
+                return Err(store::StoreError::NotConnected.into());
             }
             return Err(err);
         }
@@ -279,7 +279,7 @@ impl KafkaTarget {
 
         let yes = self.isActive()?;
         if !yes {
-            return Err(store::ErrNotConnected.into());
+            return Err(store::StoreError::NotConnected.into());
         }
 
         Ok(())

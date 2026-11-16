@@ -60,7 +60,7 @@ fn parse_rejects_malformed_dates() {
         let e = Parse(bad).unwrap_err();
         assert_eq!(e.to_string(), "malformed date", "{bad:?}");
     }
-    assert_eq!(ErrMalformedDate.to_string(), "malformed date");
+    assert_eq!(AmzTimeError::MalformedDate.to_string(), "malformed date");
 }
 
 #[test]

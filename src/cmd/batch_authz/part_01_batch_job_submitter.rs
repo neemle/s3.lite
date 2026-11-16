@@ -316,7 +316,7 @@ impl batchJobSubmitterPtr for Option<batchJobSubmitter> {
                 let jwtClaims = match extractJWTClaims(&u) {
                     Ok(c) => c,
                     Err(err) => {
-                        if err.chain().any(|e| e.to_string() == errTokenSigningKeyUnavailable.to_string()) {
+                        if s3lite_errkit::has(&err, &TokenKeyError::SigningKeyUnavailable) {
                             return Err(batchUnavailable("token signing key", Some(err)).unwrap());
                         }
                         return Err((*errBatchJobInvalid).clone().into());

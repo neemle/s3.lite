@@ -36,8 +36,6 @@ pub const erasureAlgorithm: &str = "rs-vandermonde";
 
 pub static timeSentinel1970: Lazy<Timestamp> = Lazy::new(|| Timestamp::from_unix(0, 1).unwrap_or_default()); // 1970 used for special cases when xlmeta.version == 0
 
-pub static errDataMovementSuperseded: s3lite_gostd::vendor::errors::SentinelErr = s3lite_gostd::vendor::errors::SentinelErr::new("another pool holds a newer copy");
-
 // hashOrder - hashes input key to return consistent
 // hashed integer slice. Returned integer order is salted
 // with an input key. This results in consistent order.
@@ -67,7 +65,6 @@ pub struct objectLockRequest {
     pub object: String,
     pub write: bool,
 }
-
 
 // HealthOptions takes input options to return specific information
 #[derive(Clone, Debug, Default)]
@@ -284,7 +281,6 @@ impl WalkDirOptions {
 
 pub static xSrvHealing: Lazy<String> = Lazy::new(|| format!("{}{}", ReservedMetadataPrefix, "healing"));
 pub static xSrvDataMov: Lazy<String> = Lazy::new(|| format!("{}{}", ReservedMetadataPrefix, "data-mov"));
-
 
 // getInternalReplicationState fetches internal replication state from the map m
 pub fn getInternalReplicationState(m: &HashMap<String, String>) -> ReplicationState {
@@ -588,7 +584,6 @@ pub async fn bitrotVerify(r: &mut dyn io::Reader, wantSize: i64, partSize: i64, 
     res
 }
 
-
 // Convert verify or check parts returned error to integer representation
 pub fn convPartErrToInt(err: Option<Error>) -> i32 {
     let err = err.map(|e| unwrapAll(e));
@@ -611,3 +606,9 @@ pub fn convPartErrToInt(err: Option<Error>) -> i32 {
     }
 }
 
+// Failures of moving object data.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum DataMovementError {
+    #[error("another pool holds a newer copy")]
+    DataMovementSuperseded,
+}

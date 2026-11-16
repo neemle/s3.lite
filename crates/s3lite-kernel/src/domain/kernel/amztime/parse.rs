@@ -24,10 +24,6 @@ pub const amzDateFormats: &[&str] = &[
                                 // Add new AMZ date formats here.
 ];
 
-/// ErrMalformedDate always returned for dates that cannot be parsed.
-pub static ErrMalformedDate: s3lite_gostd::vendor::errors::SentinelErr =
-    s3lite_gostd::vendor::errors::SentinelErr::new("malformed date");
-
 /// strip_weekday drops a leading "Mon, " the way Go's time.Parse treats the "Mon" layout element:
 /// the name must be a valid abbreviated weekday but is never checked against the date.
 fn strip_weekday(s: &str) -> Option<&str> {
@@ -118,4 +114,12 @@ pub fn ParseReplicationTS(str: &str) -> Result<Timestamp> {
             Ok(Timestamp(tm.with_timezone(&Utc)))
         }
     }
+}
+
+// Failures of the amz date parser.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum AmzTimeError {
+    /// ErrMalformedDate always returned for dates that cannot be parsed.
+    #[error("malformed date")]
+    MalformedDate,
 }

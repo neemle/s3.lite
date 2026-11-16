@@ -30,8 +30,6 @@ pub const iamFormatVersion1: i64 = 1;
 pub static minServiceAccountExpiry: Lazy<time::Duration> = Lazy::new(|| 15 * time::Minute);
 pub static maxServiceAccountExpiry: Lazy<time::Duration> = Lazy::new(|| 365 * 24 * time::Hour);
 
-pub static errInvalidSvcAcctExpiration: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("invalid service account expiration");
-
 #[derive(Default, Clone, Serialize, Deserialize)]
 pub struct iamFormat {
     #[serde(rename = "version")]
@@ -89,3 +87,10 @@ pub fn registerIamAnyTypes() {
     });
 }
 pub use s3lite_ports::cmd::iam_cache::{iamCache, iamMappingLoader, newIamCache};
+
+// Service account failures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum SvcAcctError {
+    #[error("invalid service account expiration")]
+    InvalidExpiration,
+}

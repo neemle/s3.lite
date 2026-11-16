@@ -147,7 +147,7 @@ impl MQTTTarget {
     pub fn isActive(&self) -> Result<bool> {
         let client = self.client.lock().unwrap().clone().unwrap();
         if !client.IsConnectionOpen() {
-            return Err(store::ErrNotConnected.into());
+            return Err(store::StoreError::NotConnected.into());
         }
         Ok(true)
     }
@@ -169,7 +169,7 @@ impl MQTTTarget {
         // TODO(port): rumqttc publish() blocks until queued, not until acked; no per-token wait.
         match client.client.try_publish(self.args.Topic.clone(), qos, false, data) {
             Ok(()) => Ok(()),
-            Err(rumqttc::ClientError::TryRequest(_)) => Err(store::ErrNotConnected.into()),
+            Err(rumqttc::ClientError::TryRequest(_)) => Err(store::StoreError::NotConnected.into()),
             Err(e) => Err(e.into()),
         }
     }
@@ -277,14 +277,14 @@ impl MQTTTarget {
         let start = std::time::Instant::now();
         while !connected.load(Ordering::SeqCst) {
             if start.elapsed() >= reconnectInterval {
-                return Err(store::ErrNotConnected.into());
+                return Err(store::StoreError::NotConnected.into());
             }
             std::thread::sleep(Duration::from_millis(50));
         }
 
         let yes = self.isActive()?;
         if !yes {
-            return Err(store::ErrNotConnected.into());
+            return Err(store::StoreError::NotConnected.into());
         }
 
         Ok(())

@@ -57,21 +57,6 @@ macro_rules! h {
 // "pkg/policy"
 // "pkg/wildcard"
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 // STS API version.
 pub const stsAPIVersion: &str = "2011-06-15";
 pub const stsVersion: &str = "Version";
@@ -122,10 +107,6 @@ pub const stsLDAPLoginBurst: i32 = 10;
 pub const stsLDAPLoginEntryTTL: Duration = Duration::from_secs(15 * 60);
 pub const stsLDAPLoginRetryAfterSec: i32 = (60 / stsLDAPLoginBurst) as i32; // int((time.Minute / stsLDAPLoginBurst) / time.Second)
 
-// One message for unknown users and wrong passwords. The console tries
-// the built-in login (root, access keys) only when the LDAP error says
-// "not found", so the message keeps those words.
-pub static errLDAPAuthenticationFailed: crate::vendor::errors::SentinelErr = crate::vendor::errors::SentinelErr::new("LDAP authentication failed: user not found or invalid password");
 pub static globalSTSLDAPLoginRateLimiter: LazyLock<stsLDAPLoginRateLimiter> =
     LazyLock::new(|| newSTSLDAPLoginRateLimiter(Duration::from_secs(60) / (stsLDAPLoginBurst as u32), stsLDAPLoginBurst, stsLDAPLoginEntryTTL));
 
@@ -383,4 +364,14 @@ pub fn newSTSLDAPLoginRateLimiter(refillEvery: Duration, burst: i32, ttl: Durati
     stsLDAPLoginRateLimiter {
         source: Arc::new(newSTSLDAPLoginKeyLimiterSet(refillEvery, burst, ttl)),
     }
+}
+
+// STS LDAP failures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum StsLdapError {
+    /// One message for unknown users and wrong passwords. The console tries
+    /// the built-in login (root, access keys) only when the LDAP error says
+    /// "not found", so the message keeps those words.
+    #[error("LDAP authentication failed: user not found or invalid password")]
+    AuthenticationFailed,
 }

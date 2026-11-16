@@ -28,7 +28,7 @@ use super::*;
  // net/http (http.Request)
 
 // Additional s3.lite errors for SSE-C requests.
-pub use s3lite_types::reloc::api_errors::errObjectTampered; 
+pub use s3lite_types::reloc::api_errors::TamperError; 
 // SSECustomerKeySize is the size of valid client provided encryption keys in bytes.
 // Currently AWS supports only AES256. So the SSE-C key size is fixed to 32 bytes.
 pub const SSECustomerKeySize: usize = 32;
@@ -157,7 +157,7 @@ pub async fn DecryptETags(ctx: &CancellationToken, k: Option<&kms::KMS>, objects
 // It returns the client provided key on success.
 pub fn ParseSSECopyCustomerRequest(h: &http::Header, metadata: &HashMap<String, String>) -> Result<Vec<u8>> {
     if crypto::S3.IsEncrypted(metadata) && crypto::SSECopy.IsRequested(h) {
-        return Err(crypto::ErrIncompatibleEncryptionMethod.clone_err());
+        return Err(anyhow::Error::new(crypto::SseError::IncompatibleEncryptionMethod));
     }
     let k = crypto::SSECopy.ParseHTTP(h)?;
     Ok(k[..].to_vec())
@@ -173,7 +173,7 @@ pub fn ParseSSECustomerRequest(r: &Request) -> Result<Vec<u8>> {
 // the client provided key on success.
 pub fn ParseSSECustomerHeader(header: &http::Header) -> Result<Vec<u8>> {
     if crypto::S3.IsRequested(header) && crypto::SSEC.IsRequested(header) {
-        return Err(crypto::ErrIncompatibleEncryptionMethod.clone_err()); // Go also returns the (nil) key here
+        return Err(anyhow::Error::new(crypto::SseError::IncompatibleEncryptionMethod)); // Go also returns the (nil) key here
     }
 
     let k = crypto::SSEC.ParseHTTP(header)?;
@@ -233,7 +233,7 @@ pub async fn rotateKeyWithTarget(ctx: &Ctx, oldKey: &[u8], targetKind: Option<&'
             if constantTimeEq(oldKey, newKey) {
                 return Err(anyhow::Error::new(EncryptionError::InvalidSSEParameters)); // AWS returns special error for equal but invalid keys.
             }
-            return Err(crypto::ErrInvalidCustomerKey.clone_err()); // To provide strict AWS S3 compatibility we return: access denied.
+            return Err(anyhow::Error::new(crypto::SseError::InvalidCustomerKey)); // To provide strict AWS S3 compatibility we return: access denied.
         }
 
         if constantTimeEq(oldKey, newKey) && sealedKey.Algorithm == crypto::SealAlgorithm {
@@ -243,7 +243,7 @@ pub async fn rotateKeyWithTarget(ctx: &Ctx, oldKey: &[u8], targetKind: Option<&'
         *metadata = crypto::SSEC.CreateMetadata(Some(std::mem::take(metadata)), &sealedKey);
         return Ok(());
     } else {
-        return Err(errObjectTampered.clone_err());
+        return Err(anyhow::Error::new(TamperError::ObjectTampered));
     }
 
     if kindIs(targetKind, &crypto::S3) {

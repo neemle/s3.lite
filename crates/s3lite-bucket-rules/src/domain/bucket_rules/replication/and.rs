@@ -16,9 +16,6 @@ pub struct And {
     pub Tags: Vec<Tag>,
 }
 
-pub static errDuplicateTagKey: crate::vendor::errors::SentinelErr =
-    crate::vendor::errors::SentinelErr::new("Duplicate Tag Keys are not allowed");
-
 impl And {
     /// isEmpty returns true if Tags field is null
     pub fn isEmpty(&self) -> bool {
@@ -29,7 +26,7 @@ impl And {
     pub fn Validate(&self) -> Result<()> {
         let a = self;
         if a.ContainsDuplicateTag() {
-            return Err(errClone(&errDuplicateTagKey));
+            return Err(errClone(&ReplicationAndError::DuplicateTagKey));
         }
         for t in a.Tags.iter() {
             t.Validate()?;
@@ -50,4 +47,11 @@ impl And {
 
         false
     }
+}
+
+// Failures of the replication filter `And` element.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum ReplicationAndError {
+    #[error("Duplicate Tag Keys are not allowed")]
+    DuplicateTagKey,
 }

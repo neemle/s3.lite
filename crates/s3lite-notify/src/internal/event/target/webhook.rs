@@ -133,7 +133,7 @@ impl WebhookTarget {
             Ok(c) => c,
             Err(err) => {
                 if crate::pkg::net::IsNetworkOrHostDown(&err, false) {
-                    return Err(store::ErrNotConnected.into());
+                    return Err(store::StoreError::NotConnected.into());
                 }
                 return Err(err);
             }
@@ -153,7 +153,7 @@ impl WebhookTarget {
         let err = self.send(eventData);
         if let Err(err) = &err {
             if crate::pkg::net::IsNetworkOrHostDown(err, false) {
-                return Err(store::ErrNotConnected.into());
+                return Err(store::StoreError::NotConnected.into());
             }
         }
         err
@@ -219,7 +219,7 @@ impl WebhookTarget {
 
         if let Err(err) = self.send(eventData) {
             if crate::pkg::net::IsNetworkOrHostDown(&err, false) {
-                return Err(store::ErrNotConnected.into());
+                return Err(store::StoreError::NotConnected.into());
             }
             return Err(err);
         }
@@ -266,7 +266,7 @@ impl WebhookTarget {
 
         let yes = self.isActive()?;
         if !yes {
-            return Err(store::ErrNotConnected.into());
+            return Err(store::StoreError::NotConnected.into());
         }
 
         Ok(())

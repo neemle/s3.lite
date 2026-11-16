@@ -142,7 +142,7 @@ impl NotificationSys {
             let (client, ctx2, peerChannels2) = (sys.peerClients[index].clone(), ctx.clone(), peerChannels.clone());
             g.Go(async move {
                 let Some(client) = client else {
-                    return Err(errPeerNotReachable.clone_err());
+                    return Err(anyhow::Error::new(PeerReachError::PeerNotReachable));
                 };
                 let ch = client.GetResourceMetrics(&ctx2).await?;
                 peerChannels2.lock().unwrap()[index] = Some(ch);

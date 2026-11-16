@@ -49,25 +49,25 @@ impl ssecCopy {
     pub fn ParseHTTP(&self, h: &crate::vendor::net_http::Header) -> Result<[u8; 32]> {
         let mut key = [0u8; 32];
         if headerGet(h, xhttp::AmzServerSideEncryptionCopyCustomerAlgorithm) != xhttp::AmzEncryptionAES {
-            return Err(ErrInvalidCustomerAlgorithm.clone().into());
+            return Err(anyhow::Error::new(SseError::InvalidCustomerAlgorithm).into());
         }
         if headerGet(h, xhttp::AmzServerSideEncryptionCopyCustomerKey) == "" {
-            return Err(ErrMissingCustomerKey.clone().into());
+            return Err(anyhow::Error::new(SseError::MissingCustomerKey).into());
         }
         if headerGet(h, xhttp::AmzServerSideEncryptionCopyCustomerKeyMD5) == "" {
-            return Err(ErrMissingCustomerKeyMD5.clone().into());
+            return Err(anyhow::Error::new(SseError::MissingCustomerKeyMD5).into());
         }
 
         let clientKey = base64::engine::general_purpose::STANDARD.decode(headerGet(h, xhttp::AmzServerSideEncryptionCopyCustomerKey));
         let clientKey = match clientKey {
             Ok(k) if k.len() == 32 => k, // The client key must be 256 bits long
-            _ => return Err(ErrInvalidCustomerKey.clone().into()),
+            _ => return Err(anyhow::Error::new(SseError::InvalidCustomerKey).into()),
         };
         let keyMD5 = base64::engine::general_purpose::STANDARD.decode(headerGet(h, xhttp::AmzServerSideEncryptionCopyCustomerKeyMD5));
         let md5Sum = Md5::digest(&clientKey);
         match keyMD5 {
             Ok(keyMD5) if md5Sum.as_slice() == keyMD5.as_slice() => {}
-            _ => return Err(ErrCustomerKeyMD5Mismatch.clone().into()),
+            _ => return Err(anyhow::Error::new(SseError::CustomerKeyMD5Mismatch).into()),
         }
         key.copy_from_slice(&clientKey);
         Ok(key)
