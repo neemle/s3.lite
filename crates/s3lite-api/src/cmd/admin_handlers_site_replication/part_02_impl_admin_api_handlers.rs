@@ -352,7 +352,7 @@ impl adminAPIHandlers {
         if duration < globalNetPerfMinDuration {
             duration = globalNetPerfMinDuration;
         }
-        let result = siteNetperf(&r.Context(), duration).await;
+        let result = siteNetperf(self.app, &r.Context(), duration).await;
         // adminLogIf(r.Context(), gob.NewEncoder(w).Encode(result), &[])
         // TODO(port): encoding/gob has no Rust equivalent; wire format kept behind crate::vendor::gob
         if let Err(err) = gob::NewEncoder(super::super::peer_rest_server::ResponseIo(&mut *w)).Encode(&result) {

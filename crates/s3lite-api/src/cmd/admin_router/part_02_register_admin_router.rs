@@ -312,6 +312,6 @@ pub fn registerAdminRouter(app: &'static AppState, router: &mut mux::Router, ena
 	}
 
 	// If none of the routes match add default error handler routes
-	adminRouter.NotFoundHandler = Some(httpTraceAll(http::HandlerFunc::from_async(|w, r| Box::pin(errorResponseHandler(w, r)))));
-	adminRouter.MethodNotAllowedHandler = Some(httpTraceAll(methodNotAllowedHandler("Admin")));
+	adminRouter.NotFoundHandler = Some(httpTraceAll(http::HandlerFunc::from_async(move |w, r| Box::pin(errorResponseHandler(&app.rt, w, r)))));
+	adminRouter.MethodNotAllowedHandler = Some(httpTraceAll(methodNotAllowedHandler(&app.rt, "Admin")));
 }

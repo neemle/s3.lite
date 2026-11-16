@@ -42,7 +42,7 @@ impl GatewayEnv for RootGatewayEnv {
     }
 
     fn tls_key_files(&self) -> (String, String) {
-        (getPrivateKeyFile(), getPublicCertFile())
+        (getPrivateKeyFile(&self.app.rt), getPublicCertFile(&self.app.rt))
     }
 
     fn banner(&self) -> (String, String, String) {

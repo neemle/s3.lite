@@ -109,14 +109,14 @@ pub fn mkdirAllIgnorePerm(path: &str) -> Result<()> {
     err
 }
 
-pub fn getConfigFile() -> String {
-    filepath_Join(&app().rt.config_dir.read().Get(), sysConfigFile)
+pub fn getConfigFile(rt: &RuntimeState) -> String {
+    filepath_Join(&rt.config_dir.read().Get(), sysConfigFile)
 }
 
-pub fn getPublicCertFile() -> String {
-    filepath_Join(&app().rt.certs_dir.read().Get(), publicCertFile)
+pub fn getPublicCertFile(rt: &RuntimeState) -> String {
+    filepath_Join(&rt.certs_dir.read().Get(), publicCertFile)
 }
 
-pub fn getPrivateKeyFile() -> String {
-    filepath_Join(&app().rt.certs_dir.read().Get(), privateKeyFile)
+pub fn getPrivateKeyFile(rt: &RuntimeState) -> String {
+    filepath_Join(&rt.certs_dir.read().Get(), privateKeyFile)
 }

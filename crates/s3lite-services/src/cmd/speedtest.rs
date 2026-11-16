@@ -29,7 +29,7 @@ pub struct speedTestOpts {
 }
 
 // Get the max throughput and iops numbers.
-pub fn objectSpeedTest(ctx: &Ctx, opts: speedTestOpts) -> mpsc::Receiver<madmin::SpeedTestResult> {
+pub fn objectSpeedTest(app: &'static AppState, ctx: &Ctx, opts: speedTestOpts) -> mpsc::Receiver<madmin::SpeedTestResult> {
         let ctx: tokio_util::sync::CancellationToken = ctx.to_token();
     let (ch, rx) = mpsc::channel::<madmin::SpeedTestResult>(1);
     tokio::spawn(async move {
@@ -42,15 +42,15 @@ pub fn objectSpeedTest(ctx: &Ctx, opts: speedTestOpts) -> mpsc::Receiver<madmin:
             // only the concurrency to be number of drives to start
             // with - since default '32' might be big and may not
             // complete in total time of 10s.
-            if (app().rt.endpoints.read().NEndpoints() as isize) < concurrency {
-                concurrency = app().rt.endpoints.read().NEndpoints() as isize;
+            if (app.rt.endpoints.read().NEndpoints() as isize) < concurrency {
+                concurrency = app.rt.endpoints.read().NEndpoints() as isize;
             }
 
             // Check if we have local disks per pool less than
             // the concurrency make sure we choose only the "start"
             // concurrency to be equal to the lowest number of
             // local disks per server.
-            for localDiskCount in app().rt.endpoints.read().NLocalDisksPathsPerPool() {
+            for localDiskCount in app.rt.endpoints.read().NLocalDisksPathsPerPool() {
                 let localDiskCount = localDiskCount as isize;
                 if localDiskCount < concurrency {
                     concurrency = localDiskCount;
@@ -136,8 +136,8 @@ pub fn objectSpeedTest(ctx: &Ctx, opts: speedTestOpts) -> mpsc::Receiver<madmin:
                 result.GETStats.TTFB = totalDownloadTTFB.Measure();
 
                 result.Size = opts.objectSize;
-                result.Disks = app().rt.endpoints.read().NEndpoints();
-                result.Servers = (app().notify.notification_sys.peerClients.len() + 1) as isize;
+                result.Disks = app.rt.endpoints.read().NEndpoints();
+                result.Servers = (app.notify.notification_sys.peerClients.len() + 1) as isize;
                 result.Version = Version.to_string();
                 result.Concurrent = concurrency;
 
@@ -168,7 +168,7 @@ pub fn objectSpeedTest(ctx: &Ctx, opts: speedTestOpts) -> mpsc::Receiver<madmin:
                 ..Default::default()
             };
 
-            let mut results = app().notify.notification_sys.SpeedTest(&Ctx::from(&ctx), sopts).await;
+            let mut results = app.notify.notification_sys.SpeedTest(&Ctx::from(&ctx), sopts).await;
             results.sort_by(|a, b| a.Endpoint.cmp(&b.Endpoint));
 
             let mut totalPut = 0u64;
@@ -303,11 +303,11 @@ async fn drivePerfRun(ctx: &CancellationToken, drives: Vec<(String, String)>, op
     (results, if ctx.is_cancelled() { "context canceled".to_string() } else { String::new() })
 }
 
-pub async fn driveSpeedTest(ctx: &Ctx, opts: madmin::DriveSpeedTestOpts) -> madmin::DriveSpeedTestResult {
+pub async fn driveSpeedTest(app: &AppState, ctx: &Ctx, opts: madmin::DriveSpeedTestOpts) -> madmin::DriveSpeedTestResult {
     let ctx: CancellationToken = ctx.to_token();
     let mut drives: Vec<(String, String)> = Vec::new();
     let mut ignoredPaths: Vec<String> = Vec::new();
-    for lp in app().rt.endpoints.read().LocalDisksPaths().iter() {
+    for lp in app.rt.endpoints.read().LocalDisksPaths().iter() {
         if Lstat(&RootXlStorageHost::process(), &pathJoin(&[lp.as_str(), sysMetaBucket, formatConfigFile])).is_ok() {
             drives.push((lp.clone(), pathJoin(&[lp.as_str(), sysMetaTmpBucket])));
         } else {
@@ -316,9 +316,9 @@ pub async fn driveSpeedTest(ctx: &Ctx, opts: madmin::DriveSpeedTestOpts) -> madm
         }
     }
 
-    let scheme = if app().rt.is_tls.load(std::sync::atomic::Ordering::SeqCst) { "https" } else { "http" };
+    let scheme = if app.rt.is_tls.load(std::sync::atomic::Ordering::SeqCst) { "https" } else { "http" };
     // Go: (&url.URL{Scheme: scheme, Host: globalLocalNodeName}).String() -- no path, so no trailing slash
-    let endpoint = format!("{}://{}", scheme, app().rt.local_node_name.read());
+    let endpoint = format!("{}://{}", scheme, app.rt.local_node_name.read());
 
     let (mut results, err) = drivePerfRun(&ctx, drives, &opts).await;
     for inp in ignoredPaths {

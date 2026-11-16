@@ -46,8 +46,8 @@ pub async fn readConfigWithoutMigrateWith(app: &AppState, ctx: &Ctx, objAPI: &dy
     let configFile = pathx::join(&[sysConfigPrefix, sysConfigFile]);
 
     let configFiles: Vec<String> = vec![
-        getConfigFile(),
-        getConfigFile() + ".deprecated",
+        getConfigFile(&app.rt),
+        getConfigFile(&app.rt) + ".deprecated",
         configFile.clone(),
     ];
 

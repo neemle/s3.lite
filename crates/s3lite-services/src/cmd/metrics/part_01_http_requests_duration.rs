@@ -39,30 +39,31 @@ pub const diskNamespace: &str = "disk";
 pub const interNodeNamespace: &str = "internode";
 
 // Go `func init()` of metrics.go. TODO(port): must be called once at startup.
-pub fn init_metrics(tele: &'static TeleState) {
+pub fn init_metrics(app: &'static AppState) {
     let reg = prom::prometheus::default_registry();
     reg.register(Box::new(httpRequestsDuration.clone())).expect("register s3_ttfb_seconds");
-    reg.register(Box::new(newSrvCollector(tele))).expect("register minio_stats");
+    reg.register(Box::new(newSrvCollector(app))).expect("register minio_stats");
     reg.register(Box::new(srvVersionInfo.clone())).expect("register version_info");
 }
 
 // newSrvCollector describes the collector: one placeholder descriptor, the samples are produced on every scrape.
-pub fn newSrvCollector(tele: &'static TeleState) -> prom::Unchecked {
-    prom::Unchecked::new("minio_stats", "Statistics exposed by s3.lite server", move || srvSamples(tele)).expect("minio_stats descriptor")
+pub fn newSrvCollector(app: &'static AppState) -> prom::Unchecked {
+    prom::Unchecked::new("minio_stats", "Statistics exposed by s3.lite server", move || srvSamples(app)).expect("minio_stats descriptor")
 }
 
 // srvSamples is the Collect of the server collector.
-pub fn srvSamples(tele: &'static TeleState) -> Vec<prom::Sample> {
+pub fn srvSamples(app: &'static AppState) -> Vec<prom::Sample> {
+    let tele = &app.tele;
     // Expose s3.lite's version information
     srvVersionInfo.with_label_values(&[Version, CommitID]).set(1.0);
 
     let mut out = Vec::new();
-    storageMetricsPrometheus(&mut out);
-    nodeHealthMetricsPrometheus(&mut out);
-    bucketUsageMetricsPrometheus(&mut out);
+    storageMetricsPrometheus(app, &mut out);
+    nodeHealthMetricsPrometheus(app, &mut out);
+    bucketUsageMetricsPrometheus(app, &mut out);
     networkMetricsPrometheus(tele, &mut out);
     httpMetricsPrometheus(tele, &mut out);
-    healingMetricsPrometheus(&mut out);
+    healingMetricsPrometheus(app, &mut out);
     out
 }
 
@@ -71,8 +72,8 @@ pub(super) fn constMetric(ns: &str, sub: &str, name: &str, help: &str, labels: &
     prom::Sample::new(prom::fq_name(ns, sub, name), help, vt, v).labels(labels, lv)
 }
 
-pub fn nodeHealthMetricsPrometheus(out: &mut Vec<prom::Sample>) {
-    let (nodesUp, nodesDown) = app().notify.notification_sys.GetPeerOnlineCount();
+pub fn nodeHealthMetricsPrometheus(app: &AppState, out: &mut Vec<prom::Sample>) {
+    let (nodesUp, nodesDown) = app.notify.notification_sys.GetPeerOnlineCount();
     out.push(constMetric(
         srvNamespace, "nodes", "online",
         "Total number of s3.lite nodes online",
@@ -93,8 +94,8 @@ pub fn nodeHealthMetricsPrometheus(out: &mut Vec<prom::Sample>) {
 
 // collects healing specific metrics for s3.lite instance in Prometheus specific format
 // and sends to given channel
-pub fn healingMetricsPrometheus(out: &mut Vec<prom::Sample>) {
-    let (bgSeq, exists) = app().heal.background_heal_state.getHealSequenceByToken(bgHealingUUID);
+pub fn healingMetricsPrometheus(app: &AppState, out: &mut Vec<prom::Sample>) {
+    let (bgSeq, exists) = app.heal.background_heal_state.getHealSequenceByToken(bgHealingUUID);
     if !exists {
         return;
     }
@@ -241,7 +242,7 @@ pub fn networkMetricsPrometheus(tele: &TeleState, out: &mut Vec<prom::Sample>) {
 
 // Populates prometheus with bucket usage metrics, this metrics
 // is only enabled if scanner is enabled.
-pub fn bucketUsageMetricsPrometheus(out: &mut Vec<prom::Sample>) {
+pub fn bucketUsageMetricsPrometheus(app: &AppState, out: &mut Vec<prom::Sample>) {
     let objLayer = newObjectLayerFn();
     // Service not initialized yet
     let objLayer = match objLayer {
@@ -259,7 +260,7 @@ pub fn bucketUsageMetricsPrometheus(out: &mut Vec<prom::Sample>) {
     }
 
     for (bucket, usageInfo) in &dataUsageInfo.BucketsUsage {
-        let stat = s3lite_rt::block_on(app().repl.replication_stats.load_full().unwrap().getLatestReplicationStats(bucket));
+        let stat = s3lite_rt::block_on(app.repl.replication_stats.load_full().unwrap().getLatestReplicationStats(bucket));
         // Total space used by bucket
         out.push(constMetric(
             bucketNamespace, "usage", "size",

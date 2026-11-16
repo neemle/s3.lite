@@ -36,7 +36,7 @@ pub fn registerMetricsRouter(app: &'static AppState, router: &mut mux::Router) {
         auth = NoAuthMiddleware;
     }
 
-    metricsRouter.Handle(prometheusMetricsPathLegacy, auth(metricsHandler(tele)));
+    metricsRouter.Handle(prometheusMetricsPathLegacy, auth(metricsHandler(app)));
     metricsRouter.Handle(prometheusMetricsV2ClusterPath, auth(metricsServerHandler(tele)));
     metricsRouter.Handle(prometheusMetricsV2BucketPath, auth(metricsBucketHandler(tele)));
     metricsRouter.Handle(prometheusMetricsV2NodePath, auth(metricsNodeHandler(tele)));

@@ -74,7 +74,7 @@ impl SiteReplicationSys {
                             result.Error = err.to_string();
                         }
                         Ok(cli) => {
-                            result = siteNetperf(&GlobalContext, duration).await;
+                            result = siteNetperf(app(), &GlobalContext, duration).await;
                             result.Endpoint = cli.GetEndpointURL().to_string();
                         }
                     }
@@ -86,7 +86,7 @@ impl SiteReplicationSys {
                 let result = match tokio::time::timeout(
                     duration + Duration::from_secs(10),
                     perfNetRequest(
-                        &GlobalContext, &info.DeploymentID,
+                        app(), &GlobalContext, &info.DeploymentID,
                         &format!("{}{}{}", *adminPathPrefix, *adminAPIVersionPrefix, adminAPISiteReplicationNetPerf),
                         Box::new(std::io::empty()),
                     ),

@@ -19,7 +19,7 @@ use crate::internal::ioutil as xioutil;
 use crate::pkg::randreader;
 use super::*;
 
-pub async fn netperf(ctx: &Ctx, duration: Duration) -> madmin::NetperfNodeResult {
+pub async fn netperf(app: &'static AppState, ctx: &Ctx, duration: Duration) -> madmin::NetperfNodeResult {
     let mut r = netperfReader { n: AtomicU64::new(0), eof: tokio_util::sync::CancellationToken::new(), buf: Vec::new() };
     r.buf = vec![0u8; 128 * units::KIB as usize];
     rand::thread_rng().fill_bytes(&mut r.buf);
@@ -27,15 +27,15 @@ pub async fn netperf(ctx: &Ctx, duration: Duration) -> madmin::NetperfNodeResult
 
     let mut connectionsPerPeer = 16;
 
-    if app().notify.notification_sys.peerClients.len() > 16 {
+    if app.notify.notification_sys.peerClients.len() > 16 {
         // For a large cluster it's enough to have 1 connection per peer to saturate the network.
         connectionsPerPeer = 1;
     }
 
     let errStr: Arc<parking_lot::Mutex<String>> = Arc::new(parking_lot::Mutex::new(String::new()));
     let mut wg: Vec<tokio::task::JoinHandle<()>> = Vec::new();
-    for index in 0..app().notify.notification_sys.peerClients.len() {
-        if app().notify.notification_sys.peerClients[index].is_none() {
+    for index in 0..app.notify.notification_sys.peerClients.len() {
+        if app.notify.notification_sys.peerClients[index].is_none() {
             continue;
         }
         // go func(index int) { ... }(index)
@@ -44,9 +44,9 @@ pub async fn netperf(ctx: &Ctx, duration: Duration) -> madmin::NetperfNodeResult
             let r = r.clone();
             let errStr = errStr.clone();
             wg.push(tokio::spawn(async move {
-                let err = app().notify.notification_sys.peerClients[index].as_ref().unwrap().DevNull(&ctx, crate::internal::rest::RequestBody::Reader(Box::new(netperfArcReader(r.clone())))).await;
+                let err = app.notify.notification_sys.peerClients[index].as_ref().unwrap().DevNull(&ctx, crate::internal::rest::RequestBody::Reader(Box::new(netperfArcReader(r.clone())))).await;
                 if let Err(err) = err {
-                    *errStr.lock() = format!("error with {}: {}", app().notify.notification_sys.peerClients[index].as_ref().unwrap().String(), err);
+                    *errStr.lock() = format!("error with {}: {}", app.notify.notification_sys.peerClients[index].as_ref().unwrap().String(), err);
                 }
             }));
         }
@@ -57,17 +57,17 @@ pub async fn netperf(ctx: &Ctx, duration: Duration) -> madmin::NetperfNodeResult
     for h in wg.drain(..) {
         let _ = h.await;
     }
-    while app().infra.net_perf_rx.ActiveConnections() != 0 {
+    while app.infra.net_perf_rx.ActiveConnections() != 0 {
         tokio::time::sleep(Duration::from_secs(1)).await;
     }
-    let mut rx = app().infra.net_perf_rx.RXSample.load(Ordering::SeqCst) as f64;
-    let delta = *app().infra.net_perf_rx.firstToDisconnect.lock() - *app().infra.net_perf_rx.lastToConnect.lock();
+    let mut rx = app.infra.net_perf_rx.RXSample.load(Ordering::SeqCst) as f64;
+    let delta = *app.infra.net_perf_rx.firstToDisconnect.lock() - *app.infra.net_perf_rx.lastToConnect.lock();
     if delta < chrono::Duration::zero() {
         rx = 0.0;
         *errStr.lock() = "network disconnection issues detected".to_string();
     }
 
-    app().infra.net_perf_rx.Reset();
+    app.infra.net_perf_rx.Reset();
     let deltaSecs = delta.num_nanoseconds().unwrap_or(0) as f64 / 1e9;
     let errStrV = errStr.lock().clone();
     madmin::NetperfNodeResult {
@@ -79,13 +79,13 @@ pub async fn netperf(ctx: &Ctx, duration: Duration) -> madmin::NetperfNodeResult
     }
 }
 
-pub async fn siteNetperf(ctx: &Ctx, duration: Duration) -> madmin::SiteNetPerfNodeResult {
+pub async fn siteNetperf(app: &'static AppState, ctx: &Ctx, duration: Duration) -> madmin::SiteNetPerfNodeResult {
     let mut r = netperfReader { n: AtomicU64::new(0), eof: tokio_util::sync::CancellationToken::new(), buf: Vec::new() };
     r.buf = vec![0u8; 128 * units::KIB as usize];
     rand::thread_rng().fill_bytes(&mut r.buf);
     let r = Arc::new(r);
 
-    let clusterInfos = match app().repl.site_replication_sys.GetClusterInfo().await {
+    let clusterInfos = match app.repl.site_replication_sys.GetClusterInfo().await {
         Err(err) => return madmin::SiteNetPerfNodeResult { Error: err.to_string(), ..Default::default() },
         Ok(c) => c,
     };
@@ -109,6 +109,7 @@ pub async fn siteNetperf(ctx: &Ctx, duration: Duration) -> madmin::SiteNetPerfNo
             wg.push(tokio::spawn(async move {
                 let ctx = ctx.with_timeout(duration + Duration::from_secs(10));
                 perfNetRequest(
+                    app,
                     &ctx,
                     &info.DeploymentID,
                     &format!("{}{}{}", &*adminPathPrefix, &*adminAPIVersionPrefix, adminAPISiteReplicationDevNull),
@@ -125,18 +126,18 @@ pub async fn siteNetperf(ctx: &Ctx, duration: Duration) -> madmin::SiteNetPerfNo
     for h in wg.drain(..) {
         let _ = h.await;
     }
-    while app().infra.site_net_perf_rx.ActiveConnections() != 0 && !contextCanceled(ctx) {
+    while app.infra.site_net_perf_rx.ActiveConnections() != 0 && !contextCanceled(ctx) {
         tokio::time::sleep(Duration::from_secs(1)).await;
     }
-    let mut rx = app().infra.site_net_perf_rx.RXSample.load(Ordering::SeqCst) as f64;
-    let delta = *app().infra.site_net_perf_rx.firstToDisconnect.lock() - *app().infra.site_net_perf_rx.lastToConnect.lock();
+    let mut rx = app.infra.site_net_perf_rx.RXSample.load(Ordering::SeqCst) as f64;
+    let delta = *app.infra.site_net_perf_rx.firstToDisconnect.lock() - *app.infra.site_net_perf_rx.lastToConnect.lock();
     // If the first disconnected before the last connected, we likely had a network issue.
     if delta <= chrono::Duration::zero() {
         rx = 0.0;
         errStr = "detected network disconnections, possibly an unstable network".to_string();
     }
 
-    app().infra.site_net_perf_rx.Reset();
+    app.infra.site_net_perf_rx.Reset();
     madmin::SiteNetPerfNodeResult {
         Endpoint: String::new(),
         TX: r.n.load(Ordering::SeqCst),
@@ -150,10 +151,10 @@ pub async fn siteNetperf(ctx: &Ctx, duration: Duration) -> madmin::SiteNetPerfNo
 }
 
 // perfNetRequest - reader for http.request.body
-pub async fn perfNetRequest(ctx: &Ctx, deploymentID: &str, reqPath: &str, reader: Box<dyn std::io::Read + Send>) -> madmin::SiteNetPerfNodeResult {
+pub async fn perfNetRequest(app: &'static AppState, ctx: &Ctx, deploymentID: &str, reqPath: &str, reader: Box<dyn std::io::Read + Send>) -> madmin::SiteNetPerfNodeResult {
     // TODO(port): `reader io.Reader` is used as the request body (http.NewRequestWithContext); body type is a placeholder
     let mut result = madmin::SiteNetPerfNodeResult::default();
-    let cli = match app().repl.site_replication_sys.getAdminClient(deploymentID).await {
+    let cli = match app.repl.site_replication_sys.getAdminClient(deploymentID).await {
         Err(err) => {
             result.Error = err.to_string();
             return result;
@@ -176,7 +177,7 @@ pub async fn perfNetRequest(ctx: &Ctx, deploymentID: &str, reqPath: &str, reader
         Ok(r) => r,
     };
     let client = http::Client {
-        Transport: Some(http::RoundTripper_from(app().repl.remote_target_transport.read().clone())),
+        Transport: Some(http::RoundTripper_from(app.repl.remote_target_transport.read().clone())),
         ..Default::default()
     };
     let resp = match client.Do(req).await {

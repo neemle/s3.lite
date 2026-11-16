@@ -115,7 +115,7 @@ pub fn availableMemory() -> u64 {
 }
 
 impl apiConfig {
-    pub fn init(&self, cfg: api::Config, setDriveCounts: &[isize], legacy: bool) {
+    pub fn init(&self, app: &AppState, cfg: api::Config, setDriveCounts: &[isize], legacy: bool) {
         let mut t = self.mu.write();
 
         let mut clusterDeadline = cfg.ClusterDeadline;
@@ -134,7 +134,7 @@ impl apiConfig {
             let maxSetDrives = *setDriveCounts.iter().max().unwrap() as i64; // slices.Max panics on empty
 
             // Returns 75% of max memory allowed
-            let maxMem = app().rt.server_ctxt.read().MemLimit;
+            let maxMem = app.rt.server_ctxt.read().MemLimit;
 
             // max requests per node is calculated as
             // total_ram / ram_per_request
@@ -150,14 +150,14 @@ impl apiConfig {
             }
         } else {
             let mut n_ = cfg.RequestsMax;
-            let n = totalNodeCount();
+            let n = totalNodeCount(&app.rt);
             if n > 0 {
                 n_ /= n as i64;
             }
             apiRequestsMaxPerNode = n_;
         }
 
-        if app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
+        if app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
             logger::Info(&format!("Configured max API requests per node based on available memory: {}", apiRequestsMaxPerNode), &[]);
         }
 
@@ -174,7 +174,7 @@ impl apiConfig {
             listQuorum = "strict".to_string();
         }
         t.listQuorum = listQuorum;
-        if let Some(r) = app().repl.replication_pool.GetNonBlocking() {
+        if let Some(r) = app.repl.replication_pool.GetNonBlocking() {
             if cfg.ReplicationPriority != t.replicationPriority || cfg.ReplicationMaxWorkers != t.replicationMaxWorkers || cfg.ReplicationMaxLWorkers != t.replicationMaxLWorkers {
                 r.ResizeWorkerPriority(&cfg.ReplicationPriority, cfg.ReplicationMaxWorkers as usize, cfg.ReplicationMaxLWorkers as usize);
             }
@@ -184,7 +184,7 @@ impl apiConfig {
         t.replicationMaxLWorkers = cfg.ReplicationMaxLWorkers;
 
         // N B api.transition_workers will be deprecated
-        if let Some(gts) = app().ilm.transition_state.read().as_ref() {
+        if let Some(gts) = app.ilm.transition_state.read().as_ref() {
             gts.UpdateWorkers(cfg.TransitionWorkers as i32);
         }
         t.transitionWorkers = cfg.TransitionWorkers;
@@ -202,7 +202,7 @@ impl apiConfig {
 
             // signal that cleanup interval has changed
             // select { case ch <- struct{}{}: default: }
-            let _ = app().infra.stale_uploads_cleanup_interval_changed_ch.0.try_send(()); // in case the channel is blocked...
+            let _ = app.infra.stale_uploads_cleanup_interval_changed_ch.0.try_send(()); // in case the channel is blocked...
         }
     }
 
@@ -307,7 +307,8 @@ impl apiConfig {
 }
 
 // maxClients throttles the S3 API calls
-pub fn maxClients(tele: &'static TeleState, life: &'static LifeState, f: http::HandlerFunc) -> http::HandlerFunc {
+pub fn maxClients(app: &'static AppState, f: http::HandlerFunc) -> http::HandlerFunc {
+    let (tele, life): (&'static TeleState, &'static LifeState) = (&app.tele, &app.life);
     // TODO(port): http.HandlerFunc closure shape assumed: Fn(&mut dyn xhttp::ResponseWriter, &mut http::Request) -> BoxFuture<()>
     return http::HandlerFunc::from_async(move |w: &mut dyn xhttp::ResponseWriter, r: &mut http::Request| {
         let f = f.clone();
@@ -331,7 +332,7 @@ pub fn maxClients(tele: &'static TeleState, life: &'static LifeState, f: http::H
             }
 
             tele.http_stats.addRequestsInQueue(1);
-            let pool = app().cfg.api_config.getRequestsPool();
+            let pool = app.cfg.api_config.getRequestsPool();
             let pool = match pool {
                 None => {
                     tele.http_stats.addRequestsInQueue(-1);

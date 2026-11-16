@@ -96,7 +96,7 @@ pub async fn getServerInfo(app: &'static AppState, ctx: &Ctx, pools: bool, metri
     let notifyTarget = fetchLambdaInfo(app);
 
     let endpointsSnap = app.rt.endpoints.read().clone();
-    let local = getLocalServerProperty(endpointsSnap, r, metrics).await;
+    let local = getLocalServerProperty(app, endpointsSnap, r, metrics).await;
     let mut servers = app.notify.notification_sys.ServerInfo(ctx, metrics).await;
     servers.push(local);
 

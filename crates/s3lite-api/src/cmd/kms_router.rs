@@ -39,8 +39,8 @@ macro_rules! h {
 }
 
 // registerKMSRouter - Registers KMS APIs
-pub fn registerKMSRouter(router: &mut mux::Router) {
-    let kmsAPI = kmsAPIHandlers { app: app() };
+pub fn registerKMSRouter(app: &'static AppState, router: &mut mux::Router) {
+    let kmsAPI = kmsAPIHandlers { app };
     let mut kmsRouter = router.PathPrefix(&kmsPathPrefix).Subrouter();
 
     let KMSVersions: Vec<String> = vec![
@@ -69,6 +69,6 @@ pub fn registerKMSRouter(router: &mut mux::Router) {
     }
 
     // If none of the routes match add default error handler routes
-    kmsRouter.NotFoundHandler = Some(httpTraceAll(http::HandlerFunc::from_async(|w, r| Box::pin(errorResponseHandler(w, r)))));
-    kmsRouter.MethodNotAllowedHandler = Some(httpTraceAll(methodNotAllowedHandler("KMS")));
+    kmsRouter.NotFoundHandler = Some(httpTraceAll(http::HandlerFunc::from_async(move |w, r| Box::pin(errorResponseHandler(&app.rt, w, r)))));
+    kmsRouter.MethodNotAllowedHandler = Some(httpTraceAll(methodNotAllowedHandler(&app.rt, "KMS")));
 }

@@ -187,7 +187,7 @@ impl peerRESTServer {
         let mut done = keepHTTPResponseAlive(crate::vendor::net_http::ResponseWriterHandle::wrap(&mut *w));
 
         // TODO(port): selfSpeedTest returns (SpeedTestResult, error) in Go
-        let (mut result, err) = match selfSpeedTest(&r.Context(), speedTestOpts {
+        let (mut result, err) = match selfSpeedTest(self.app, &r.Context(), speedTestOpts {
             objectSize: size,
             concurrency: concurrent,
             duration: duration,
@@ -254,7 +254,7 @@ impl peerRESTServer {
         };
 
         let mut done = keepHTTPResponseAlive(crate::vendor::net_http::ResponseWriterHandle::wrap(&mut *w));
-        let result = driveSpeedTest(&r.Context(), opts).await;
+        let result = driveSpeedTest(self.app, &r.Context(), opts).await;
         done.call(None).await;
 
         peersLogIf(&r.Context(), gob::NewEncoder(ResponseIo(&mut *w)).Encode(&result).err().as_ref(), &[]);
@@ -337,7 +337,7 @@ impl peerRESTServer {
             Ok(v) if v.as_secs_f64() != 0.0 => v.to_std(),
             _ => Duration::from_secs(10),
         };
-        let result = netperf(&r.Context(), Duration::from_secs(duration.as_secs_f64().round() as u64)).await;
+        let result = netperf(self.app, &r.Context(), Duration::from_secs(duration.as_secs_f64().round() as u64)).await;
         peersLogIf(&r.Context(), gob::NewEncoder(ResponseIo(&mut *w)).Encode(&result).err().as_ref(), &[]);
     }
 

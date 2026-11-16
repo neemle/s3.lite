@@ -15,13 +15,14 @@ use crate::internal::mcontext;
 use crate::pkg::net as xnet;
 use super::*;
 
-pub fn collectAPIStats(tele: &'static TeleState, api: &str, f: http::HandlerFunc) -> http::HandlerFunc {
+pub fn collectAPIStats(app: &'static AppState, api: &str, f: http::HandlerFunc) -> http::HandlerFunc {
+    let tele: &'static TeleState = &app.tele;
     let api = api.to_string();
     return http::HandlerFunc::from_async(move |w: &mut dyn xhttp::ResponseWriter, r: &mut http::Request| {
         let f = f.clone();
         let api = api.clone();
         Box::pin(async move {
-            let resource = match getResource(&r.URL.Path, &r.Host, &app().rt.domain_names.read()) {
+            let resource = match getResource(&r.URL.Path, &r.Host, &app.rt.domain_names.read()) {
                 Ok(resource) => resource,
                 Err(err) => {
                     let mut apiErr = errorCodes.ToAPIErr(ErrUnsupportedHostHeader);
@@ -36,7 +37,7 @@ pub fn collectAPIStats(tele: &'static TeleState, api: &str, f: http::HandlerFunc
 
             let (bucket, _) = path2BucketObject(&resource);
 
-            let (meta, metaErr) = app().buckets.bucket_metadata_sys.read().as_ref().unwrap().Get(&bucket); // check if this bucket exists.
+            let (meta, metaErr) = app.buckets.bucket_metadata_sys.read().as_ref().unwrap().Get(&bucket); // check if this bucket exists.
             let countBktStat = bucket != "" && bucket != sysReservedBucket && metaErr.is_ok() && meta.Created.timestamp() > -62135596800; // !Created.IsZero()
             if countBktStat {
                 tele.bucket_http_stats.updateHTTPStats(&bucket, &api, None);
@@ -95,12 +96,12 @@ pub fn extractAPIVersion(r: &http::Request) -> String {
     return "unknown".to_string();
 }
 
-pub fn methodNotAllowedHandler(api: &str) -> http::HandlerFunc {
-    return http::HandlerFunc::from_async(|w, r| Box::pin(errorResponseHandler(w, r)));
+pub fn methodNotAllowedHandler(rt: &'static RuntimeState, api: &str) -> http::HandlerFunc {
+    return http::HandlerFunc::from_async(move |w, r| Box::pin(errorResponseHandler(rt, w, r)));
 }
 
 // If none of the http routes match respond with appropriate errors
-pub async fn errorResponseHandler(w: &mut dyn xhttp::ResponseWriter, r: &mut http::Request) {
+pub async fn errorResponseHandler(rt: &RuntimeState, w: &mut dyn xhttp::ResponseWriter, r: &mut http::Request) {
     if r.Method == http::MethodOptions {
         return;
     }
@@ -125,7 +126,7 @@ pub async fn errorResponseHandler(w: &mut dyn xhttp::ResponseWriter, r: &mut htt
         if version == "v1" || version == madmin::AdminAPIVersionV2 {
             desc = format!("Server expects client requests with 'admin' API version '{}', found '{}', please upgrade the client to latest releases", madmin::AdminAPIVersion, version);
         } else if version == madmin::AdminAPIVersion {
-            desc = format!("This 'admin' API is not supported by server in '{}'", getSrvMode());
+            desc = format!("This 'admin' API is not supported by server in '{}'", getSrvMode(rt));
         } else {
             desc = format!("Unexpected client 'admin' API version found '{}', expected '{}', please downgrade the client to older releases", version, madmin::AdminAPIVersion);
         }
@@ -168,10 +169,10 @@ pub async fn errorResponseHandler(w: &mut dyn xhttp::ResponseWriter, r: &mut htt
 }
 
 // gets host name for current node
-pub fn getHostName(r: &http::Request) -> String {
+pub fn getHostName(rt: &RuntimeState, r: &http::Request) -> String {
     let hostName: String;
-    if app().rt.is_dist_erasure.load(Ordering::SeqCst) {
-        hostName = app().rt.local_node_name.read().clone();
+    if rt.is_dist_erasure.load(Ordering::SeqCst) {
+        hostName = rt.local_node_name.read().clone();
     } else {
         hostName = r.Host.clone();
     }

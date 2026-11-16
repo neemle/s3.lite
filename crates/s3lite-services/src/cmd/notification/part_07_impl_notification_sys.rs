@@ -237,7 +237,7 @@ impl NotificationSys {
         let (ctx2, results2) = (ctx.clone(), results.clone());
         let app = self.app;
         wg.spawn(async move {
-            let r = netperf(&ctx2, duration).await;
+            let r = netperf(app(), &ctx2, duration).await;
             let u = url::URL {
                 Scheme: scheme.to_string(),
                 Host: app.rt.local_node_name.read().clone(),
@@ -299,7 +299,7 @@ impl NotificationSys {
         let (ctx2, results2, sopts2) = (ctx.clone(), results.clone(), sopts.clone());
         let app = self.app;
         wg.spawn(async move {
-            let rr = selfSpeedTest(&ctx2, sopts2).await;
+            let rr = selfSpeedTest(app(), &ctx2, sopts2).await;
             let u = url::URL {
                 Scheme: scheme.to_string(),
                 Host: app.rt.local_node_name.read().clone(),
@@ -358,7 +358,7 @@ impl NotificationSys {
             tokio::select! {
                 _ = ctx2.cancelled() => {}
                 // TODO(port): driveSpeedTest takes a CancellationToken in its port
-                r = async { let token = ctx2.to_token(); driveSpeedTest(&s3lite_ctx::Ctx::from(token), opts2).await } => { let _ = ch2.send(r).await; }
+                r = async { let token = ctx2.to_token(); driveSpeedTest(app(), &s3lite_ctx::Ctx::from(token), opts2).await } => { let _ = ch2.send(r).await; }
             }
         });
 

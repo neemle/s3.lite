@@ -314,7 +314,7 @@ impl peerRESTServer {
                 return (madminServerProperties.NewJSON(), grid::NewRemoteErr(Some(&anyhow::Error::from(err))));
             }
         };
-        let info = getLocalServerProperty(self.app.rt.endpoints.read().clone(), Some(&r), metrics).await;
+        let info = getLocalServerProperty(self.app, self.app.rt.endpoints.read().clone(), Some(&r), metrics).await;
         (madminServerProperties.NewJSONWith(Box::new(info)), None)
     }
 

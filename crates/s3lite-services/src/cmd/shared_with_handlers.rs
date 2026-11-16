@@ -1141,8 +1141,9 @@ pub async fn getClusterMetaInfo(ctx: &Ctx) -> Vec<u8> {
             // defer xioutil.SafeClose(resultCh) -- closed when resultTx drops
 
             let mut ci = madmin::ClusterRegistrationInfo::default();
-            ci.Info.NoOfServerPools = app().rt.endpoints.read().len() as i64;
-            ci.Info.NoOfServers = totalNodeCount();
+            let rt = &app().rt;
+            ci.Info.NoOfServerPools = rt.endpoints.read().len() as i64;
+            ci.Info.NoOfServers = totalNodeCount(rt);
             ci.Info.SrvVersion = Version.to_string();
 
             // `si` is scoped so it is not kept alive across the later await points.

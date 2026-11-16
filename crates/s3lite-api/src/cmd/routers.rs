@@ -153,7 +153,7 @@ pub fn configureServerHandlerFor(app: &'static AppState, endpointServerPools: En
     registerSTSRouter(&mut router);
 
     // Add KMS router
-    registerKMSRouter(&mut router);
+    registerKMSRouter(app, &mut router);
 
     // Add API router
     registerAPIRouter(app, &router);

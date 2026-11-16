@@ -69,7 +69,7 @@ impl Read for firstByteRecorder {
 }
 
 // Runs the speedtest on local s3.lite process.
-pub async fn selfSpeedTest(ctx: &Ctx, opts: speedTestOpts) -> Result<SpeedTestResult> {
+pub async fn selfSpeedTest(app: &AppState, ctx: &Ctx, opts: speedTestOpts) -> Result<SpeedTestResult> {
     let mut res = SpeedTestResult::default();
     let objAPI = newObjectLayerFn();
     if objAPI.is_none() {
@@ -98,18 +98,18 @@ pub async fn selfSpeedTest(ctx: &Ctx, opts: speedTestOpts) -> Result<SpeedTestRe
         ..Default::default()
     };
 
-    let mut clnt = app().rt.srv_client.read().clone().unwrap();
-    if !app().cfg.api_config.permitRootAccess() {
-        let mut region = app().cfg.site.read().Region();
+    let mut clnt = app.rt.srv_client.read().clone().unwrap();
+    if !app.cfg.api_config.permitRootAccess() {
+        let mut region = app.cfg.site.read().Region();
         if region == "" {
             region = "us-east-1".to_string();
         }
         clnt = Arc::new(s3c::New(
-            &app().rt.local_node_name.read(),
+            &app.rt.local_node_name.read(),
             &s3c::Options {
                 Creds: credentials::NewStaticV4(&opts.creds.AccessKey, &opts.creds.SecretKey, &opts.creds.SessionToken),
-                Secure: app().rt.is_tls.load(Ordering::SeqCst),
-                Transport: app().repl.remote_target_transport.read().clone(),
+                Secure: app.rt.is_tls.load(Ordering::SeqCst),
+                Transport: app.repl.remote_target_transport.read().clone(),
                 Region: region,
                 MaxRetries: s3c::NoRetries,
                 ..Default::default()

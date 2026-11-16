@@ -165,10 +165,11 @@ impl eventArgs {
             ("x-amz-request-id".to_string(), get(&args.RespElements, "requestId")),
             ("x-amz-id-2".to_string(), get(&args.RespElements, "nodeId")),
             ("x-minio-origin-endpoint".to_string(), (|| -> String {
-                if *app().rt.srv_endpoint.read() != "" {
-                    return app().rt.srv_endpoint.read().clone();
+                let app = app();
+                if *app.rt.srv_endpoint.read() != "" {
+                    return app.rt.srv_endpoint.read().clone();
                 }
-                getAPIEndpoints()[0].clone()
+                getAPIEndpoints(app)[0].clone()
             })()), // s3.lite specific custom elements.
         ]);
 

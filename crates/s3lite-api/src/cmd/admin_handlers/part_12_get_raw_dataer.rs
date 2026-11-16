@@ -340,7 +340,7 @@ pub fn createHostAnonymizerForFSMode(app: &'static AppState) -> HashMap<String, 
         (app.rt.local_node_name.read().clone(), "server1".to_string()),
     ]);
 
-    let apiEndpoints = getAPIEndpoints();
+    let apiEndpoints = getAPIEndpoints(app);
     for ep in apiEndpoints.iter() {
         if ep.len() == 0 {
             continue;

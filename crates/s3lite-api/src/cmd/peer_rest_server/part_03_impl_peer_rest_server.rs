@@ -261,7 +261,7 @@ impl peerRESTServer {
             }
         };
 
-        if let Err(err) = verifyBinary(self.app, &u, (&sha256Sum, &releaseInfo), getSrvMode(), &mut zr).await {
+        if let Err(err) = verifyBinary(self.app, &u, (&sha256Sum, &releaseInfo), getSrvMode(&self.app.rt), &mut zr).await {
             self.writeErrorResponse(w, &err);
             return;
         }

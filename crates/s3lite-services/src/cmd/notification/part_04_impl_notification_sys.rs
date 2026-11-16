@@ -45,7 +45,7 @@ impl NotificationSys {
         }
         let mut locksResp = std::mem::take(&mut *locksResp.lock().unwrap());
         locksResp.push(Some(PeerLocks {
-            Addr: getHostName(r),
+            Addr: getHostName(&self.app.rt, r),
             Locks: self.app.infra.lock_server.DupLockMap(),
         }));
         locksResp

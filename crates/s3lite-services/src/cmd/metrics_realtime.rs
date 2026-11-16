@@ -30,7 +30,7 @@ pub async fn collectLocalMetrics(app: &AppState, types: madmin::MetricType, opts
     if opts.hosts.len() > 0 {
         let endpoints = app.rt.endpoints.read().clone();
         let localNodeName = app.rt.local_node_name.read().clone();
-        let server = getLocalServerProperty(endpoints, Some(&http::Request { Host: localNodeName, ..Default::default() }), false).await;
+        let server = getLocalServerProperty(app, endpoints, Some(&http::Request { Host: localNodeName, ..Default::default() }), false).await;
         if opts.hosts.contains(&server.Endpoint) {
             byHostName = server.Endpoint.clone();
         } else {

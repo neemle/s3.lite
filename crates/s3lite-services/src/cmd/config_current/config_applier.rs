@@ -126,8 +126,8 @@ impl<'a> ConfigApplier<'a> {
 
     async fn apply_logging(&self, a: &ApplyArgs<'_>, subSys: &str) {
         match subSys {
-            config::LoggerWebhookSubSys => apply_logger_webhook(a).await,
-            config::AuditWebhookSubSys => apply_audit_webhook(a).await,
+            config::LoggerWebhookSubSys => apply_logger_webhook(self.app, a).await,
+            config::AuditWebhookSubSys => apply_audit_webhook(self.app, a).await,
             _ => apply_audit_kafka(a).await,
         }
     }
@@ -298,7 +298,7 @@ impl<'a> ConfigApplier<'a> {
             }
         };
         let counts: Vec<isize> = a.driveCounts.iter().map(|x| *x as isize).collect();
-        self.app.cfg.api_config.init(apiConfig.clone(), &counts, a.legacy);
+        self.app.cfg.api_config.init(self.app, apiConfig.clone(), &counts, a.legacy);
         setRemoteInstanceTransport(Arc::new(NewHTTPTransportWithTimeout(apiConfig.RemoteTransportDeadline.to_std_deadline())));
     }
 
@@ -429,7 +429,7 @@ impl<'a> ConfigApplier<'a> {
     }
 }
 
-async fn apply_logger_webhook(a: &ApplyArgs<'_>) {
+async fn apply_logger_webhook(app: &AppState, a: &ApplyArgs<'_>) {
     let mut loggerCfg = match logger::LookupConfigForSubSys(a.ctx, a.s, config::LoggerWebhookSubSys) {
         Ok(c) => c,
         Err(err) => {
@@ -437,7 +437,7 @@ async fn apply_logger_webhook(a: &ApplyArgs<'_>) {
             Default::default()
         }
     };
-    let userAgent = getUserAgent(getSrvMode());
+    let userAgent = getUserAgent(getSrvMode(&app.rt));
     for (n, l) in loggerCfg.HTTP.iter_mut() {
         if l.Enabled {
             l.LogOnceIf = Some(configLogOnceConsoleFn());
@@ -452,7 +452,7 @@ async fn apply_logger_webhook(a: &ApplyArgs<'_>) {
     }
 }
 
-async fn apply_audit_webhook(a: &ApplyArgs<'_>) {
+async fn apply_audit_webhook(app: &AppState, a: &ApplyArgs<'_>) {
     let mut loggerCfg = match logger::LookupConfigForSubSys(a.ctx, a.s, config::AuditWebhookSubSys) {
         Ok(c) => c,
         Err(err) => {
@@ -460,7 +460,7 @@ async fn apply_audit_webhook(a: &ApplyArgs<'_>) {
             Default::default()
         }
     };
-    let userAgent = getUserAgent(getSrvMode());
+    let userAgent = getUserAgent(getSrvMode(&app.rt));
     for (n, l) in loggerCfg.AuditWebhook.iter_mut() {
         if l.Enabled {
             l.LogOnceIf = Some(configLogOnceConsoleFn());

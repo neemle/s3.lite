@@ -535,7 +535,7 @@ fn spawn_background_init(app: App, newObject: Obj, warnings: Warnings, err: Opti
         init_batch_jobs(app, &newObject).await;
 
         // Prints the formatted startup message, if err is not nil then it prints additional information as well.
-        printStartupMessage(app, getAPIEndpoints(), err);
+        printStartupMessage(app, getAPIEndpoints(app), err);
         print_warnings(app, &newObject, &warnings);
 
         // deferred (reverse order): t.Stop(); bootstrapTrace("unfreezeServices", unfreezeServices)

@@ -12,7 +12,7 @@ use super::*;
 
 // collects storage metrics for s3.lite server in Prometheus specific format
 // and sends to given channel
-pub fn storageMetricsPrometheus(out: &mut Vec<prom::Sample>) {
+pub fn storageMetricsPrometheus(app: &AppState, out: &mut Vec<prom::Sample>) {
     let objLayer = newObjectLayerFn();
     // Service not initialized yet
     let objLayer = match objLayer {
@@ -21,8 +21,9 @@ pub fn storageMetricsPrometheus(out: &mut Vec<prom::Sample>) {
     };
 
     let server = s3lite_rt::block_on(getLocalServerProperty(
-        app().rt.endpoints.read().clone(),
-        Some(&http::Request { Host: app().rt.local_node_name.read().clone(), ..Default::default() }),
+        app,
+        app.rt.endpoints.read().clone(),
+        Some(&http::Request { Host: app.rt.local_node_name.read().clone(), ..Default::default() }),
         true,
     ));
 
@@ -124,10 +125,10 @@ pub fn storageMetricsPrometheus(out: &mut Vec<prom::Sample>) {
     }
 }
 
-pub fn metricsHandler(tele: &'static TeleState) -> http::Handler {
+pub fn metricsHandler(app: &'static AppState) -> http::Handler {
     // The legacy endpoint serves the default registry: init_metrics registered the server collector, the request
     // duration histogram and the version info there, the registry adds the process collector.
-    let _ = tele;
+    let _ = app;
     http::HandlerFunc::new(move |mut w: http::ResponseWriterHandle, r: http::Request| {
         if let Some(tc) = traceCtxtOf(&r) {
             setTraceFuncName(&tc, "handler.MetricsLegacy", true);

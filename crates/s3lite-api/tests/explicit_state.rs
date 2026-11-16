@@ -27,7 +27,7 @@ fn ok_handler() -> http::HandlerFunc {
 fn max_clients_counts_incoming_requests_on_the_given_state() {
     let st = fresh();
     let before = app().tele.http_stats.s3RequestsIncoming.load(Ordering::SeqCst);
-    let h = maxClients(&st.tele, &st.life, ok_handler());
+    let h = maxClients(st, ok_handler());
     assert_eq!(serve(&h, "/bucket/object"), 200);
     assert_eq!(serve(&h, "/bucket/object"), 200);
     assert_eq!(st.tele.http_stats.s3RequestsIncoming.load(Ordering::SeqCst), 2);
