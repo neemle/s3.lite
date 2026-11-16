@@ -25,7 +25,7 @@ fn payload(n: usize) -> Vec<u8> {
 /// Writes `data` as consecutive shard-sized chunks through a streaming bitrot writer and closes it.
 async fn write_streaming(d: &Drive, data: &[u8]) {
     let len = data.len() as i64;
-    let mut w = newBitrotWriter(d.api(), BUCKET, BUCKET, FILE, len, HighwayHash256S, SHARD, DRIVE_TIMEOUT);
+    let mut w = newBitrotWriter(d.api(), BUCKET, BUCKET, FILE, len, HighwayHash256S, SHARD, shard_io());
     for chunk in data.chunks(SHARD as usize) {
         w.write(chunk).await.unwrap();
     }
@@ -195,7 +195,7 @@ async fn inline_data_is_read_without_touching_the_drive() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_streaming_writer_refuses_oversize_chunks_and_writes_after_the_short_tail() {
     let d = drive().await;
-    let mut w = newBitrotWriter(d.api(), BUCKET, BUCKET, FILE, SHARD + 4, HighwayHash256S, SHARD, DRIVE_TIMEOUT);
+    let mut w = newBitrotWriter(d.api(), BUCKET, BUCKET, FILE, SHARD + 4, HighwayHash256S, SHARD, shard_io());
     assert!(
         w.write(&payload(SHARD as usize + 1)).await.is_err(),
         "larger than the shard size"
@@ -212,7 +212,7 @@ async fn the_streaming_writer_refuses_oversize_chunks_and_writes_after_the_short
 async fn whole_file_bitrot_verifies_against_the_recorded_sum() {
     let d = drive().await;
     let data = payload(200);
-    let mut w = newBitrotWriter(d.api(), BUCKET, BUCKET, FILE, data.len() as i64, SHA256, SHARD, DRIVE_TIMEOUT);
+    let mut w = newBitrotWriter(d.api(), BUCKET, BUCKET, FILE, data.len() as i64, SHA256, SHARD, shard_io());
     w.write(&data).await.unwrap();
     let sum = bitrotWriterSum(&mut w).expect("whole-file writers know their sum");
     assert_eq!(sum.len(), 32);

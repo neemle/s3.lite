@@ -171,7 +171,7 @@ impl erasureObjects {
             fi.Erasure.Distribution.len() != disks.len() {
             return Err(InvalidObjectState { Bucket: bucket.to_string(), Object: object.to_string(), ..Default::default() }.into());
         }
-        let erasure = match NewErasure(ctx, fi.Erasure.DataBlocks as usize, fi.Erasure.ParityBlocks as usize, fi.Erasure.BlockSize) {
+        let erasure = match NewErasure(ctx, fi.Erasure.DataBlocks as usize, fi.Erasure.ParityBlocks as usize, fi.Erasure.BlockSize).map(|e| e.with_pool(self.deps.byte_pool.clone())) {
             Err(err) => return Err(toObjectErr(err, &[bucket, object])),
             Ok(e) => e,
         };
@@ -200,7 +200,7 @@ impl erasureObjects {
             // defer gr.Close()
             let res2: Result<()> = async {
                 let mut buffer: Vec<u8>;
-                let pool = globalBytePoolCap.Load();
+                let pool = self.deps.byte_pool.clone();
                 let mut pooled = false;
                 if (pool.Width() as i64) < fi.Erasure.BlockSize {
                     buffer = vec![0u8; fi.Erasure.BlockSize as usize];
@@ -222,7 +222,7 @@ impl erasureObjects {
                         for (s, disk) in slots.iter().enumerate() {
                             if let Some(disk) = disk {
                                 writers[s] = Some(newBitrotWriter(disk.clone(), bucket, sysMetaTmpBucket, &partPath,
-                                    erasure.ShardFileSize(part.Size), DefaultBitrotAlgorithm, erasure.ShardSize(), self.deps.engine.drive_max_timeout()));
+                                    erasure.ShardFileSize(part.Size), DefaultBitrotAlgorithm, erasure.ShardSize(), erasure.shard_io(self.deps.engine.drive_max_timeout())));
                             }
                         }
                         let mut lr = tokio::io::AsyncReadExt::take(&mut gr.Reader, part.Size.max(0) as u64);

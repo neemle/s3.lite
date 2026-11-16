@@ -60,7 +60,7 @@ impl erasureObjects {
         };
 
         let mut totalBytesRead: i64 = 0;
-        let erasure = match NewErasure(&GlobalContext, fi.Erasure.DataBlocks, fi.Erasure.ParityBlocks, fi.Erasure.BlockSize) {
+        let erasure = match NewErasure(&GlobalContext, fi.Erasure.DataBlocks, fi.Erasure.ParityBlocks, fi.Erasure.BlockSize).map(|e| e.with_pool(self.deps.byte_pool.clone())) {
             Ok(e) => e,
             Err(err) => return Err(toObjectErr(err, &[bucket, object])),
         };

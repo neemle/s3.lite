@@ -52,10 +52,24 @@ pub trait ReadAt: Send {
     async fn close(&mut self) {}
 }
 
-// driveTimeout is the per-call drive operation timeout of the streaming writer (`globalDriveConfig.GetMaxTimeout()`).
-pub fn newBitrotWriter(disk: Arc<dyn StorageAPI>, origvolume: &str, volume: &str, filePath: &str, length: i64, algo: BitrotAlgorithm, shardSize: i64, driveTimeout: Duration) -> ShardWriter {
+// ShardIo is what a streaming shard writer needs from the engine: the per-call drive operation timeout
+// (`globalDriveConfig.GetMaxTimeout()`) and the pool its ring buffer is taken from and returned to (`globalBytePoolCap`).
+#[derive(Clone)]
+pub struct ShardIo {
+    pub driveTimeout: Duration,
+    pub pool: Arc<crate::internal::bpool::BytePoolCap>,
+}
+
+impl ShardIo {
+    // standalone is the library / test form: the default pool of `NewErasure`.
+    pub fn standalone(driveTimeout: Duration) -> Self {
+        ShardIo { driveTimeout, pool: defaultBytePool() }
+    }
+}
+
+pub fn newBitrotWriter(disk: Arc<dyn StorageAPI>, origvolume: &str, volume: &str, filePath: &str, length: i64, algo: BitrotAlgorithm, shardSize: i64, io: ShardIo) -> ShardWriter {
     if algo == HighwayHash256S {
-        return ShardWriter::Streaming(newStreamingBitrotWriter(disk, origvolume, volume, filePath, length, algo, shardSize, driveTimeout));
+        return ShardWriter::Streaming(newStreamingBitrotWriter(disk, origvolume, volume, filePath, length, algo, shardSize, io));
     }
     ShardWriter::Whole(newWholeBitrotWriter(disk, volume, filePath, algo, shardSize))
 }

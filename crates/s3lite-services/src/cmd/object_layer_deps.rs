@@ -127,7 +127,7 @@ pub fn newShardBufferPool(n: u64) -> Arc<bpool::BytePoolCap> {
 
 impl ObjectLayerDeps {
     /// The dependencies of the running server: the handles of the process state, with the shard buffer pool sized
-    /// for this node and published as `globalBytePoolCap` (the erasure crate still reads it through that static).
+    /// for this node (the coders of the object layer take it with `Erasure::with_pool`).
     pub fn from_app() -> Arc<Self> {
         let rt = &app().rt;
         let n = shardBufferCount(
@@ -136,7 +136,6 @@ impl ObjectLayerDeps {
             availableMemory(),
         );
         let byte_pool = newShardBufferPool(n);
-        globalBytePoolCap.Store(byte_pool.clone());
         Arc::new(Self {
             drives: app().infra.drives.clone(),
             operation_timeout: app().infra.operation_timeout.clone(),
@@ -156,7 +155,7 @@ impl ObjectLayerDeps {
     }
 
     /// Independent dependencies that share nothing with the process state: own drive registry, own timeouts and a
-    /// small pool. It does not touch `globalBytePoolCap`.
+    /// small pool.
     pub fn standalone() -> Arc<Self> {
         Arc::new(Self {
             drives: Arc::new(LocalDrives::new()),

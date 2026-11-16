@@ -129,7 +129,7 @@ pub use s3lite_types::reloc::layout::{disksLayout, poolDisksLayout, serverCtxt};
 
 
 
-// globalBytePoolCap lives in s3lite-erasure (cmd::erasure_coding): only the engine reads and fills it.
+// The shard buffer pool (was globalBytePoolCap) is ObjectLayerDeps::byte_pool, carried by the coders (Erasure::with_pool).
 
 
 

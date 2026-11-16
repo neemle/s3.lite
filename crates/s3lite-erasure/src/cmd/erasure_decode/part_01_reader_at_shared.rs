@@ -21,6 +21,8 @@ pub struct parallelReader {
     pub buf: Vec<Vec<u8>>,
     pub readerToBuf: Vec<usize>,
     pub stashBuffer: Option<Vec<u8>>,
+    // The pool `stashBuffer` came from (the pool of the coder).
+    pub pool: Arc<crate::internal::bpool::BytePoolCap>,
 }
 
 // newParallelReader returns parallelReader.
@@ -35,9 +37,9 @@ pub fn newParallelReader(readers: Vec<Option<ReaderAtShared>>, e: &Erasure, offs
 
     // We should always have enough capacity, but older objects may be bigger
     // we do not need stashbuffer for them.
-    if globalBytePoolCap.Load().WidthCap() >= readers.len() * shardSize {
+    if e.pool.WidthCap() >= readers.len() * shardSize {
         // Fill buffers
-        let bb = globalBytePoolCap.Load().Get();
+        let bb = e.pool.Get();
         // Seed the buffers.
         // Go reslices the pooled buffer up to its capacity (b[i*shardSize:(i+1)*shardSize]); a Rust Vec
         // is only addressable up to len (pool width), so slicing would panic. Buffers are owned Vecs here
@@ -55,6 +57,7 @@ pub fn newParallelReader(readers: Vec<Option<ReaderAtShared>>, e: &Erasure, offs
         buf: bufs,
         readerToBuf: r2b,
         stashBuffer: b,
+        pool: e.pool.clone(),
     }
 }
 
@@ -62,7 +65,7 @@ impl parallelReader {
     // Done will release any resources used by the parallelReader.
     pub fn Done(&mut self) {
         if self.stashBuffer.is_some() {
-            globalBytePoolCap.Load().Put(self.stashBuffer.take().unwrap());
+            self.pool.Put(self.stashBuffer.take().unwrap());
             self.stashBuffer = None;
         }
     }

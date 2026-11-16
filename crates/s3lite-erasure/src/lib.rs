@@ -54,9 +54,10 @@
 //!
 //! The Go sources are `globalDriveConfig` (config), `newStorageAPI` (the local `xlStorage` or the grid storage client:
 //! sibling crates of the same rank, so the engine cannot link them), `renameAll` of the drive's reliable rename and
-//! `healingTracker.save`. `globalBytePoolCap` is not a host value: only the engine reads and fills it, so the
-//! shared shard-buffer pool lives here ([`cmd::globalBytePoolCap`]) and creates a default pool on first use when no
-//! constructor has stored one.
+//! `healingTracker.save`. `globalBytePoolCap` is not a host value: only the engine uses it, so the shared
+//! shard-buffer pool is a value of the object layer (`ObjectLayerDeps::byte_pool` in the services crate) that the coders
+//! carry ([`cmd::Erasure::with_pool`]) and the streaming writers take ([`cmd::ShardIo`]); a bare [`cmd::NewErasure`] has a
+//! small default pool ([`cmd::defaultBytePool`]).
 //!
 //! # Panics
 //! No call panics on bad input from the caller or from a drive: a damaged `format.json`, a nonsense erasure geometry or

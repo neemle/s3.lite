@@ -43,6 +43,8 @@ pub struct streamingBitrotWriter {
     pub shardSize: i64,
     pub canClose: Option<TaskTracker>,
     pub byteBuf: Option<Vec<u8>>,
+    // The pool `byteBuf` came from and goes back to on Close.
+    pub pool: Option<Arc<crate::internal::bpool::BytePoolCap>>,
     pub finished: bool,
 }
 
@@ -100,8 +102,8 @@ impl streamingBitrotWriter {
         }
 
         // Recycle the buffer.
-        if let Some(byteBuf) = self.byteBuf.take() {
-            globalBytePoolCap.Load().Put(byteBuf);
+        if let (Some(byteBuf), Some(pool)) = (self.byteBuf.take(), &self.pool) {
+            pool.Put(byteBuf);
         }
         err
     }
@@ -117,14 +119,24 @@ pub fn newStreamingBitrotWriterBuffer(buf: Arc<std::sync::Mutex<Vec<u8>>>, algo:
         canClose: None,
         closeWithErr: Box::new(|_: &Error| {}),
         byteBuf: None,
+        pool: None,
         finished: false,
     })
 }
 
+// The size of the shard file: the data plus the bitrot checksums (-1 for compressed objects, whose length is unknown).
+fn streamTotalSize(length: i64, shardSize: i64, hsize: usize) -> i64 {
+    if length == -1 {
+        return -1;
+    }
+    ceilFrac(length, shardSize) * (hsize as i64) + length
+}
+
 // Returns streaming bitrot writer implementation.
-pub fn newStreamingBitrotWriter(disk: Arc<dyn StorageAPI>, origvolume: &str, volume: &str, filePath: &str, length: i64, algo: BitrotAlgorithm, shardSize: i64, driveTimeout: Duration) -> streamingBitrotWriter {
+pub fn newStreamingBitrotWriter(disk: Arc<dyn StorageAPI>, origvolume: &str, volume: &str, filePath: &str, length: i64, algo: BitrotAlgorithm, shardSize: i64, io: ShardIo) -> streamingBitrotWriter {
     let h = algo.New();
-    let buf = globalBytePoolCap.Load().Get();
+    let ShardIo { driveTimeout, pool } = io;
+    let buf = pool.Get();
     let rb = ringbuffer::NewBuffer(buf.clone() /* buf[:cap(buf)] */).SetBlocking(true);
 
     let rbClose = rb.clone();
@@ -137,6 +149,7 @@ pub fn newStreamingBitrotWriter(disk: Arc<dyn StorageAPI>, origvolume: &str, vol
         shardSize: shardSize,
         canClose: Some(canClose.clone()),
         byteBuf: Some(buf),
+        pool: Some(pool),
         finished: false,
     };
     let origvolume = origvolume.to_string();
@@ -144,11 +157,7 @@ pub fn newStreamingBitrotWriter(disk: Arc<dyn StorageAPI>, origvolume: &str, vol
     let filePath = filePath.to_string();
     let disk = disk.clone();
     canClose.spawn(async move {
-        let mut totalFileSize = -1i64; // For compressed objects length will be unknown (represented by length=-1)
-        if length != -1 {
-            let bitrotSumsTotalSize = ceilFrac(length, shardSize) * (hsize as i64); // Size used for storing bitrot checksums.
-            totalFileSize = bitrotSumsTotalSize + length;
-        }
+        let totalFileSize = streamTotalSize(length, shardSize, hsize);
         let mut rbr = bitrotRingReader(rb.clone());
         let res = disk.CreateFile(&Ctx::background(), origvolume.to_string(), StoragePath::new(volume.to_string(), filePath.to_string()), FileSource { size: totalFileSize, reader: &mut rbr }).await;
         rb.CloseWithError(res.err().map(|e| ringbuffer::RbErr::Other(e.to_string())));

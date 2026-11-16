@@ -138,7 +138,7 @@ impl erasureObjects {
                 if !latestMeta.Deleted && !latestMeta.IsRemote() {
                     // Initialize erasure coding
                     erasure = match NewErasure(ctx, latestMeta.Erasure.DataBlocks,
-                        latestMeta.Erasure.ParityBlocks, latestMeta.Erasure.BlockSize) {
+                        latestMeta.Erasure.ParityBlocks, latestMeta.Erasure.BlockSize).map(|e| e.with_pool(self.deps.byte_pool.clone())) {
                         Ok(e) => e,
                         Err(err) => return (result, Some(err)),
                     };
@@ -363,7 +363,7 @@ impl erasureObjects {
                                 writers[i] = Some(newStreamingBitrotWriterBuffer(inlineBuffers[i].clone().unwrap(), DefaultBitrotAlgorithm, erasure.ShardSize()));
                             } else {
                                 writers[i] = Some(newBitrotWriter(disk.clone(), bucket, sysMetaTmpBucket, &partPath,
-                                    tillOffset, DefaultBitrotAlgorithm, erasure.ShardSize(), self.deps.engine.drive_max_timeout()));
+                                    tillOffset, DefaultBitrotAlgorithm, erasure.ShardSize(), erasure.shard_io(self.deps.engine.drive_max_timeout())));
                             }
                         }
 

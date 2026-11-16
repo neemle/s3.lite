@@ -168,13 +168,13 @@ impl erasureObjects {
         let (mut onlineDisks, pm) = shuffleDisksAndPartsMetadata(&storageDisks, &partsMetadata, &fi);
         partsMetadata = pm;
 
-        let erasure = match NewErasure(&GlobalContext, fi.Erasure.DataBlocks, fi.Erasure.ParityBlocks, fi.Erasure.BlockSize) {
+        let erasure = match NewErasure(&GlobalContext, fi.Erasure.DataBlocks, fi.Erasure.ParityBlocks, fi.Erasure.BlockSize).map(|e| e.with_pool(self.deps.byte_pool.clone())) {
             Ok(e) => e,
             Err(err) => return Err(toObjectErr(err, &[sysMetaBucket, key])),
         };
 
         // Fetch buffer for I/O, returns from the pool if not allocates a new one and returns.
-        let pool = globalBytePoolCap.Load();
+        let pool = self.deps.byte_pool.clone();
         let size = data.Size();
         let mut buffer: scopeguard::ScopeGuard<Vec<u8>, Box<dyn FnOnce(Vec<u8>) + Send>> = if size == 0 {
             scopeguard::guard(vec![0u8; 1], Box::new(|_b| {})) // Allocate at least a byte to reach EOF

@@ -77,7 +77,7 @@ impl erasureObjects {
         // Delete the temporary object part. If PutObjectPart succeeds there would be nothing to delete.
         // (defer: emulated after the body block below)
         let res: Result<PartInfo> = async {
-            let erasure = match NewErasure(&GlobalContext, fi.Erasure.DataBlocks, fi.Erasure.ParityBlocks, fi.Erasure.BlockSize) {
+            let erasure = match NewErasure(&GlobalContext, fi.Erasure.DataBlocks, fi.Erasure.ParityBlocks, fi.Erasure.BlockSize).map(|e| e.with_pool(self.deps.byte_pool.clone())) {
                 Ok(e) => e,
                 Err(err) => return Err(toObjectErr(err, &[bucket, object])),
             };
@@ -88,17 +88,17 @@ impl erasureObjects {
             if size == 0 {
                 buffer = vec![0u8; 1]; // Allocate at least a byte to reach EOF
             } else if size >= fi.Erasure.BlockSize || size == -1 {
-                if (globalBytePoolCap.Load().Width() as i64) < fi.Erasure.BlockSize {
+                if (self.deps.byte_pool.clone().Width() as i64) < fi.Erasure.BlockSize {
                     buffer = vec![0u8; fi.Erasure.BlockSize as usize];
                 } else {
-                    buffer = globalBytePoolCap.Load().Get();
+                    buffer = self.deps.byte_pool.clone().Get();
                 }
             } else {
                 // size < fi.Erasure.BlockSize
                 // No need to allocate fully fi.Erasure.BlockSize buffer if the incoming data is smaller.
                 buffer = vec![0u8; size as usize];
             }
-            // (defer globalBytePoolCap.Load().Put(buffer) for the pooled case is done at the end of the block)
+            // (defer self.deps.byte_pool.clone().Put(buffer) for the pooled case is done at the end of the block)
 
             if buffer.len() > fi.Erasure.BlockSize as usize {
                 buffer.truncate(fi.Erasure.BlockSize as usize);
@@ -111,7 +111,7 @@ impl erasureObjects {
                         continue;
                     }
                     Some(disk) => {
-                        writers.push(Some(newBitrotWriter(disk.clone(), bucket, sysMetaTmpBucket, &tmpPartPath, erasure.ShardFileSize(data.Size()), DefaultBitrotAlgorithm, erasure.ShardSize(), self.deps.engine.drive_max_timeout())));
+                        writers.push(Some(newBitrotWriter(disk.clone(), bucket, sysMetaTmpBucket, &tmpPartPath, erasure.ShardFileSize(data.Size()), DefaultBitrotAlgorithm, erasure.ShardSize(), erasure.shard_io(self.deps.engine.drive_max_timeout()))));
                     }
                 }
             }
@@ -122,7 +122,7 @@ impl erasureObjects {
             if data.Size() > bigFileThreshold {
                 // Add input readahead.
                 // We use 2 buffers, so we always have a full buffer of input.
-                let pool = globalBytePoolCap.Load();
+                let pool = self.deps.byte_pool.clone();
                 let mut bufA = pool.Get();
                 let mut bufB = pool.Get();
                 // TODO(port): readahead.NewReaderBuffer takes ownership of the two buffers (deferred pool.Put(bufA/bufB) and ra.Close())
@@ -259,12 +259,12 @@ impl erasureObjects {
             }
 
             // deferred pool puts
-            let pool = globalBytePoolCap.Load();
+            let pool = self.deps.byte_pool.clone();
             for b in bufs_to_put {
                 pool.Put(b);
             }
             if size == 0 || size < fi.Erasure.BlockSize && size != -1 {
-            } else if !((globalBytePoolCap.Load().Width() as i64) < fi.Erasure.BlockSize) {
+            } else if !((self.deps.byte_pool.clone().Width() as i64) < fi.Erasure.BlockSize) {
                 pool.Put(buffer);
             }
 

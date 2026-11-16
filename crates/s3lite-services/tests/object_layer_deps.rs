@@ -46,6 +46,9 @@ fn the_deps_of_the_running_server_share_the_process_handles() {
     assert!(Arc::ptr_eq(&d.operation_timeout, &app().infra.operation_timeout));
     assert!(Arc::ptr_eq(&d.delete_operation_timeout, &app().infra.delete_operation_timeout));
     assert!(Arc::ptr_eq(&d.listing_operation_timeout, &app().infra.listing_operation_timeout));
-    // the pool of the deps is the one the erasure crate reads
-    assert!(Arc::ptr_eq(&d.byte_pool, &s3lite_erasure::cmd::globalBytePoolCap.Load()));
+    // the coders of the object layer take the pool of the deps; a bare coder has a pool of its own
+    let e = s3lite_erasure::cmd::NewErasure(&s3lite_ctx::Ctx::background(), 2, 2, 1 << 20).unwrap();
+    assert!(!Arc::ptr_eq(&d.byte_pool, &e.pool));
+    let e = e.with_pool(d.byte_pool.clone());
+    assert!(Arc::ptr_eq(&d.byte_pool, &e.pool));
 }

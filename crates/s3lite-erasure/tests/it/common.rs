@@ -38,8 +38,11 @@ pub fn init() {
     });
 }
 
-/// The drive operation timeout the tests give the streaming bitrot writers (the config default is 30 s).
-pub const DRIVE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+/// What the tests give the streaming bitrot writers: the drive operation timeout (the config default is 30 s) and a
+/// default shard pool.
+pub fn shard_io() -> s3lite_erasure::cmd::ShardIo {
+    s3lite_erasure::cmd::ShardIo::standalone(std::time::Duration::from_secs(30))
+}
 
 pub fn ctx() -> Ctx {
     init();

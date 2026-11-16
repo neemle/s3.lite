@@ -9,12 +9,22 @@ use crate::internal::bpool;
 use xxhash_rust::xxh64::Xxh64;
 
 // Erasure - erasure encoding details.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct Erasure {
     pub encoder: Option<Arc<dyn Fn() -> Arc<dyn reedsolomon::Encoder> + Send + Sync>>,
     pub dataBlocks: usize,
     pub parityBlocks: usize,
     pub blockSize: i64,
+    // The shared pool of shard buffers (`globalBytePoolCap`) the encode and decode paths take their buffers from. The
+    // object layer hands in its own (`with_pool`); a bare `NewErasure` has a small default pool of its own.
+    pub pool: Arc<bpool::BytePoolCap>,
+}
+
+// The empty coder of a heal that finds nothing to rebuild (Go: the zero `Erasure`).
+impl Default for Erasure {
+    fn default() -> Self {
+        Erasure { encoder: None, dataBlocks: 0, parityBlocks: 0, blockSize: 0, pool: defaultBytePool() }
+    }
 }
 
 // NewErasure creates a new ErasureStorage.
@@ -44,6 +54,7 @@ pub fn NewErasure(ctx: &Ctx, dataBlocks: usize, parityBlocks: usize, blockSize: 
         dataBlocks: dataBlocks,
         parityBlocks: parityBlocks,
         blockSize: blockSize,
+        pool: defaultBytePool(),
     };
 
     // Encoder when needed.
@@ -63,6 +74,17 @@ pub fn NewErasure(ctx: &Ctx, dataBlocks: usize, parityBlocks: usize, blockSize: 
 }
 
 impl Erasure {
+    // with_pool makes this coder take its shard buffers from `pool` (the pool of the object layer).
+    pub fn with_pool(mut self, pool: Arc<bpool::BytePoolCap>) -> Self {
+        self.pool = pool;
+        self
+    }
+
+    // shard_io is what a streaming shard writer of this coder needs from the engine: the drive timeout and the pool.
+    pub fn shard_io(&self, driveTimeout: Duration) -> ShardIo {
+        ShardIo { driveTimeout, pool: self.pool.clone() }
+    }
+
     fn encoder(&self) -> Arc<dyn reedsolomon::Encoder> {
         (self.encoder.as_ref().unwrap())()
     }
@@ -241,34 +263,11 @@ pub fn erasureSelfTest() {
     }
 }
 
-/// Go `atomic.Pointer[BytePoolCap]`: `Load()` returns the pool (a nil pool panics), `Store(p)` replaces it.
-pub struct BytePoolPtr(arc_swap::ArcSwapOption<bpool::BytePoolCap>);
-
-impl BytePoolPtr {
-    pub const fn new() -> Self {
-        BytePoolPtr(arc_swap::ArcSwapOption::const_empty())
-    }
-    /// The shared pool. Before the pool constructor has stored the real one (library use, tests) a small default pool
-    /// of block-sized buffers is installed on first use, so the bitrot and decode paths never meet a nil pool.
-    pub fn Load(&self) -> Arc<bpool::BytePoolCap> {
-        if let Some(p) = self.0.load_full() {
-            return p;
-        }
-        let pool = bpool::NewBytePoolCap(256, blockSizeV2 as isize, blockSizeV2 as isize * 2);
-        let _ = self.0.compare_and_swap(&None::<Arc<bpool::BytePoolCap>>, Some(Arc::new(pool)));
-        self.0.load_full().expect("byte pool installed")
-    }
-    pub fn Store<P: Into<Arc<bpool::BytePoolCap>>>(&self, p: P) {
-        self.0.store(Some(p.into()));
-    }
-    pub fn IsNil(&self) -> bool {
-        self.0.load().is_none()
-    }
+/// A small pool of block-sized shard buffers for library use and tests; the object layer builds its own sized for the node
+/// (`ObjectLayerDeps::byte_pool`) and hands it to the coders it creates (`Erasure::with_pool`).
+pub fn defaultBytePool() -> Arc<bpool::BytePoolCap> {
+    Arc::new(bpool::NewBytePoolCap(256, blockSizeV2 as isize, blockSizeV2 as isize * 2))
 }
-
-/// The shared pool of shard buffers (`globalBytePoolCap`): set up once by the pool constructor, read by the encode and
-/// decode paths. Engine-private state, so it lives here and not in the environment.
-pub static globalBytePoolCap: BytePoolPtr = BytePoolPtr::new();
 
 // Start-up self test failures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]

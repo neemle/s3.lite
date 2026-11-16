@@ -1,6 +1,6 @@
 //! `DefaultEngineHost`, the host of a library user: every value is the pre-start default of the Go static, and the hooks
-//! that need a service report that none is installed. (Own test binary: the byte pool is process-wide.)
-use s3lite_erasure::cmd::globalBytePoolCap;
+//! that need a service report that none is installed.
+use s3lite_erasure::cmd::{defaultBytePool, NewErasure};
 use s3lite_erasure::env::{storageOpts, DefaultEngineHost, EngineHost};
 use s3lite_types::cmd::NewEndpoint;
 use std::time::Duration;
@@ -60,16 +60,16 @@ async fn the_healing_tracker_store_is_not_installed() {
 }
 
 #[test]
-fn the_byte_pool_is_created_on_first_use() {
-    assert!(globalBytePoolCap.IsNil(), "nothing stores a pool before the first use");
-    let pool = globalBytePoolCap.Load();
-    assert!(
-        !globalBytePoolCap.IsNil(),
-        "Load installs a default pool, it never meets a nil pool"
-    );
-    let b = pool.Get();
-    assert!(b.capacity() > 0);
-    pool.Put(b);
-    // the same pool is handed out again
-    assert!(std::sync::Arc::ptr_eq(&pool, &globalBytePoolCap.Load()));
+fn a_bare_coder_has_a_default_pool_of_its_own_and_with_pool_replaces_it() {
+    let ctx = s3lite_ctx::Ctx::background();
+    let a = NewErasure(&ctx, 2, 2, 1 << 20).unwrap();
+    let b = NewErasure(&ctx, 2, 2, 1 << 20).unwrap();
+    assert!(!std::sync::Arc::ptr_eq(&a.pool, &b.pool), "no process-wide pool: every bare coder has its own");
+    let buf = a.pool.Get();
+    assert!(buf.capacity() > 0);
+    a.pool.Put(buf);
+    let shared = defaultBytePool();
+    let a = a.with_pool(shared.clone());
+    assert!(std::sync::Arc::ptr_eq(&a.pool, &shared));
+    assert!(std::sync::Arc::ptr_eq(&a.clone().pool, &shared), "a clone shares the pool");
 }

@@ -46,7 +46,7 @@ fn writers(ds: &[Drive], e: &Erasure, total: i64, skip: &[usize]) -> Writers {
                 e.ShardFileSize(total),
                 HighwayHash256S,
                 e.ShardSize(),
-                DRIVE_TIMEOUT,
+                shard_io(),
             ))
         })
         .collect()
@@ -217,7 +217,7 @@ async fn heal_rewrites_a_lost_shard_identically() {
         e.ShardFileSize(900),
         HighwayHash256S,
         e.ShardSize(),
-        DRIVE_TIMEOUT,
+        shard_io(),
     ));
     let prefer = vec![false; ds.len()];
     e.Heal(&ctx(), &mut ws, rs, 900, &prefer).await.unwrap();

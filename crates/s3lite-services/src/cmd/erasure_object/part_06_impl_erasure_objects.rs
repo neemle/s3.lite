@@ -183,13 +183,13 @@ impl erasureObjects {
             let (mut onlineDisks, pm) = shuffleDisksAndPartsMetadata(&storageDisks, &partsMetadata, &fi);
             partsMetadata = pm;
 
-            let erasure = match NewErasure(&GlobalContext, fi.Erasure.DataBlocks, fi.Erasure.ParityBlocks, fi.Erasure.BlockSize) {
+            let erasure = match NewErasure(&GlobalContext, fi.Erasure.DataBlocks, fi.Erasure.ParityBlocks, fi.Erasure.BlockSize).map(|e| e.with_pool(self.deps.byte_pool.clone())) {
                 Ok(e) => e,
                 Err(err) => return Err(toObjectErr(err, &[bucket, object])),
             };
 
             // Fetch buffer for I/O, returns from the pool if not allocates a new one and returns.
-            let pool = globalBytePoolCap.Load();
+            let pool = self.deps.byte_pool.clone();
             let size = data.Size();
             let mut buffer: scopeguard::ScopeGuard<Vec<u8>, Box<dyn FnOnce(Vec<u8>) + Send>> = if size == 0 {
                 scopeguard::guard(vec![0u8; 1], Box::new(|_b| {})) // Allocate at least a byte to reach EOF
@@ -234,14 +234,14 @@ impl erasureObjects {
                     continue;
                 }
 
-                writers[i] = Some(newBitrotWriter(disk.clone(), bucket, sysMetaTmpBucket, &tempErasureObj, shardFileSize, DefaultBitrotAlgorithm, erasure.ShardSize(), self.deps.engine.drive_max_timeout()));
+                writers[i] = Some(newBitrotWriter(disk.clone(), bucket, sysMetaTmpBucket, &tempErasureObj, shardFileSize, DefaultBitrotAlgorithm, erasure.ShardSize(), erasure.shard_io(self.deps.engine.drive_max_timeout())));
             }
 
             let mut toEncode: Box<dyn tokio::io::AsyncRead + Send + Unpin> = Box::new(data.clone_reader());
             let mut raBufs: Vec<Vec<u8>> = Vec::new();
             if data.Size() >= bigFileThreshold {
                 // We use 2 buffers, so we always have a full buffer of input.
-                let pool = globalBytePoolCap.Load();
+                let pool = self.deps.byte_pool.clone();
                 let bufA = pool.Get();
                 let bufB = pool.Get();
                 // TODO(port): readahead takes ownership of the buffers (deferred pool.Put(bufA/bufB), ra.Close())
