@@ -39,23 +39,23 @@ pub fn collectAPIStats(api: &str, f: http::HandlerFunc) -> http::HandlerFunc {
             let (meta, metaErr) = globalBucketMetadataSys.read().as_ref().unwrap().Get(&bucket); // check if this bucket exists.
             let countBktStat = bucket != "" && bucket != sysReservedBucket && metaErr.is_ok() && meta.Created.timestamp() > -62135596800; // !Created.IsZero()
             if countBktStat {
-                globalBucketHTTPStats.updateHTTPStats(&bucket, &api, None);
+                app().tele.bucket_http_stats.updateHTTPStats(&bucket, &api, None);
             }
 
-            globalHTTPStats.currentS3Requests.Inc(&api);
+            app().tele.http_stats.currentS3Requests.Inc(&api);
             f.ServeHTTP(&mut *w as &mut dyn xhttp::ResponseWriter, &mut *r).await;
-            globalHTTPStats.currentS3Requests.Dec(&api);
+            app().tele.http_stats.currentS3Requests.Dec(&api);
 
             let tc = getTraceCtxt(&r.Context());
             if let Some(tc) = tc {
-                globalHTTPStats.updateStats(&api, tc.ResponseRecorder.as_deref().unwrap());
-                globalConnStats.incS3InputBytes(tc.RequestRecorder.as_ref().unwrap().Size() as i64);
-                globalConnStats.incS3OutputBytes(tc.ResponseRecorder.as_ref().unwrap().Size() as i64);
+                app().tele.http_stats.updateStats(&api, tc.ResponseRecorder.as_deref().unwrap());
+                app().tele.conn_stats.incS3InputBytes(tc.RequestRecorder.as_ref().unwrap().Size() as i64);
+                app().tele.conn_stats.incS3OutputBytes(tc.ResponseRecorder.as_ref().unwrap().Size() as i64);
 
                 if countBktStat {
-                    globalBucketConnStats.incS3InputBytes(&bucket, tc.RequestRecorder.as_ref().unwrap().Size() as i64);
-                    globalBucketConnStats.incS3OutputBytes(&bucket, tc.ResponseRecorder.as_ref().unwrap().Size() as i64);
-                    globalBucketHTTPStats.updateHTTPStats(&bucket, &api, tc.ResponseRecorder.as_deref());
+                    app().tele.bucket_conn_stats.incS3InputBytes(&bucket, tc.RequestRecorder.as_ref().unwrap().Size() as i64);
+                    app().tele.bucket_conn_stats.incS3OutputBytes(&bucket, tc.ResponseRecorder.as_ref().unwrap().Size() as i64);
+                    app().tele.bucket_http_stats.updateHTTPStats(&bucket, &api, tc.ResponseRecorder.as_deref());
                 }
             }
         })
@@ -136,7 +136,7 @@ pub async fn errorResponseHandler(w: &mut dyn xhttp::ResponseWriter, r: &mut htt
             ..Default::default()
         }, &r.URL);
     } else {
-        scopeguard::defer! { globalHTTPStats.rejectedRequestsInvalid.fetch_add(1, Ordering::SeqCst); }
+        scopeguard::defer! { app().tele.http_stats.rejectedRequestsInvalid.fetch_add(1, Ordering::SeqCst); }
 
         // When we are not running in S3 Express mode, generate appropriate error
         // for x-amz-write-offset HEADER specified.

@@ -52,7 +52,7 @@ impl adminAPIHandlers {
         let (traceTx, mut traceCh) = mpsc::channel::<Vec<u8>>(100000);
         let (peers, _) = newPeerRestClients(&globalEndpoints.read());
         let traceOpts2 = traceOpts.clone();
-        if let Err(err) = globalTrace.SubscribeJSON(traceOpts.TraceTypes(), traceTx.clone(), ctx.to_token().clone(), crate::internal::pubsub::SubscribeJSONOpts {
+        if let Err(err) = app().tele.trace.SubscribeJSON(traceOpts.TraceTypes(), traceTx.clone(), ctx.to_token().clone(), crate::internal::pubsub::SubscribeJSONOpts {
             filter: Some(Arc::new(move |entry: &madmin::TraceInfo| -> bool { shouldTrace(entry, &traceOpts2) })),
             tracker: None,
         }) {
@@ -63,7 +63,7 @@ impl adminAPIHandlers {
         // Publish bootstrap events that have already occurred before client could subscribe.
         if traceOpts.TraceTypes().Contains(madmin::TraceBootstrap) {
             let ctx2 = ctx.clone();
-            tokio::spawn(async move { globalBootstrapTracer.Publish(&ctx2, &globalTrace) });
+            tokio::spawn(async move { app().tele.bootstrap_tracer.Publish(&ctx2, &app().tele.trace) });
         }
 
         for peer in peers.iter() {
@@ -130,7 +130,7 @@ impl adminAPIHandlers {
         let (logTx, mut logCh) = mpsc::channel::<log::Info>(1000);
         let (peers, _) = newPeerRestClients(&globalEndpoints.read());
         let (encodedTx, mut encodedCh) = mpsc::channel::<Vec<u8>>(1000 + peers.len() * 1000);
-        if let Err(err) = globalConsoleSys.as_ref().unwrap().Subscribe(logTx.clone(), ctx.to_token().clone(), &node, limitLines as i32, logKind, None).await {
+        if let Err(err) = app().tele.console_sys.as_ref().unwrap().Subscribe(logTx.clone(), ctx.to_token().clone(), &node, limitLines as i32, logKind, None).await {
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
             return;
         }

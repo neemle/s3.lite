@@ -209,14 +209,14 @@ pub fn metricsHTTPHandler(c: Arc<dyn prometheus::Collector>, funcName: &'static 
 }
 
 pub fn metricsBucketHandler() -> http::Handler {
-    return metricsHTTPHandler(bucketCollector.read().clone().unwrap(), "handler.MetricsBucket");
+    return metricsHTTPHandler(app().tele.bucket_collector.read().clone().unwrap(), "handler.MetricsBucket");
 }
 
 pub fn metricsServerHandler() -> http::Handler {
     let registry = prometheus::NewRegistry();
 
     // Report all other metrics
-    logger::CriticalIf(&GlobalContext, registry.Register(clusterCollector.read().clone().unwrap()), &[]);
+    logger::CriticalIf(&GlobalContext, registry.Register(app().tele.cluster_collector.read().clone().unwrap()), &[]);
 
     // DefaultGatherers include golang metrics and process metrics.
     let gatherers = prometheus::Gatherers(vec![
@@ -258,7 +258,7 @@ pub fn metricsServerHandler() -> http::Handler {
 pub fn metricsNodeHandler() -> http::Handler {
     let registry = prometheus::NewRegistry();
 
-    logger::CriticalIf(&GlobalContext, registry.Register(nodeCollector.read().clone().unwrap()), &[]);
+    logger::CriticalIf(&GlobalContext, registry.Register(app().tele.node_collector.read().clone().unwrap()), &[]);
     if let Err(err) = registry.Register(prometheus::NewProcessCollector(prometheus::ProcessCollectorOpts {
         Namespace: srvNamespace.to_string(),
         ReportErrors: true,

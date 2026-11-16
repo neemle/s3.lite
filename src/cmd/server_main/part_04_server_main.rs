@@ -79,18 +79,18 @@ pub async fn serverMain(ctx: &cli::Context) {
         match &output {
             Ok(output) => {
                 *logger::Output.lock() = Box::new(WriteCloserWriter(output.clone()));
-                *globalConsoleSys.write() = Some(NewConsoleLogger(&GlobalContext, Box::new(WriteCloserWriter(output.clone()))));
+                *app().tele.console_sys.write() = Some(NewConsoleLogger(&GlobalContext, Box::new(WriteCloserWriter(output.clone()))));
                 *globalLoggerOutput.lock() = Some(output.clone());
             }
             Err(_) => {
                 *logger::Output.lock() = Box::new(std::io::stderr());
-                *globalConsoleSys.write() = Some(NewConsoleLogger(&GlobalContext, Box::new(std::io::stderr())));
+                *app().tele.console_sys.write() = Some(NewConsoleLogger(&GlobalContext, Box::new(std::io::stderr())));
             }
         }
-        let _ = logger::AddSystemTarget(&GlobalContext, globalConsoleSys.read().clone().unwrap()).await;
+        let _ = logger::AddSystemTarget(&GlobalContext, app().tele.console_sys.read().clone().unwrap()).await;
 
         // Set node name, only set for distributed setup.
-        globalConsoleSys.read().as_ref().unwrap().SetNodeName(&globalLocalNodeName.read());
+        app().tele.console_sys.read().as_ref().unwrap().SetNodeName(&globalLocalNodeName.read());
         if let Err(err) = &output {
             // We can only log here since we need globalConsoleSys initialized
             logger::Fatal(err, "invalid --logrorate-dir option", &[]);

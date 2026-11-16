@@ -34,7 +34,7 @@ pub fn setRequestValidityMiddleware(h: http::Handler) -> http::Handler {
             let mut invalidReq = errorCodes.ToAPIErr(ErrInvalidRequest);
             invalidReq.Description = format!("{} ({})", invalidReq.Description, err);
             writeErrorResponse(&r.Context(), &mut w, invalidReq, &r.URL);
-            globalHTTPStats.rejectedRequestsInvalid.fetch_add(1, Ordering::SeqCst);
+            app().tele.http_stats.rejectedRequestsInvalid.fetch_add(1, Ordering::SeqCst);
             return;
         }
 
@@ -47,7 +47,7 @@ pub fn setRequestValidityMiddleware(h: http::Handler) -> http::Handler {
             let (wd, rd) = (w.clone(), r.clone());
             scopeguard::defer! { logger::AuditLog(&rd.Context(), Some(&wd), Some(&rd), mustGetClaimsFromToken(&rd), &[]); }
             writeErrorResponse(&r.Context(), &mut w, errorCodes.ToAPIErr(ErrInvalidResourceName), &r.URL);
-            globalHTTPStats.rejectedRequestsInvalid.fetch_add(1, Ordering::SeqCst);
+            app().tele.http_stats.rejectedRequestsInvalid.fetch_add(1, Ordering::SeqCst);
             return;
         }
         // Check for bad components in URL query values.
@@ -63,7 +63,7 @@ pub fn setRequestValidityMiddleware(h: http::Handler) -> http::Handler {
                 let (wd, rd) = (w.clone(), r.clone());
                 scopeguard::defer! { logger::AuditLog(&rd.Context(), Some(&wd), Some(&rd), mustGetClaimsFromToken(&rd), &[]); }
                 writeErrorResponse(&r.Context(), &mut w, errorCodes.ToAPIErr(ErrInvalidResourceName), &r.URL);
-                globalHTTPStats.rejectedRequestsInvalid.fetch_add(1, Ordering::SeqCst);
+                app().tele.http_stats.rejectedRequestsInvalid.fetch_add(1, Ordering::SeqCst);
                 return;
             }
         }
@@ -77,7 +77,7 @@ pub fn setRequestValidityMiddleware(h: http::Handler) -> http::Handler {
             let mut invalidReq = errorCodes.ToAPIErr(ErrInvalidRequest);
             invalidReq.Description = format!("{} (request has multiple authentication types, please use one)", invalidReq.Description);
             writeErrorResponse(&r.Context(), &mut w, invalidReq, &r.URL);
-            globalHTTPStats.rejectedRequestsInvalid.fetch_add(1, Ordering::SeqCst);
+            app().tele.http_stats.rejectedRequestsInvalid.fetch_add(1, Ordering::SeqCst);
             return;
         }
         // For all other requests reject access to reserved buckets

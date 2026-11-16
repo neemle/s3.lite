@@ -221,7 +221,7 @@ pub async fn xlStorageNSScanner(s: &Arc<xlStorage>, ctx: &Ctx, req: NsScanReques
         }
 
         // These are rather expensive. Skip if nobody listens.
-        if globalTrace.NumSubscribers(madmin::TraceScanner) > 0 {
+        if app().tele.trace.NumSubscribers(madmin::TraceScanner) > 0 {
             let mut res = res.borrow_mut();
             if fivs.FreeVersions.len() > 0 {
                 res.insert("free-versions".to_string(), (fivs.FreeVersions.len() as i64).to_string());

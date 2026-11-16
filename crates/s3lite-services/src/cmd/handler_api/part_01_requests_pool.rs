@@ -312,7 +312,7 @@ pub fn maxClients(f: http::HandlerFunc) -> http::HandlerFunc {
     return http::HandlerFunc::from_async(move |w: &mut dyn xhttp::ResponseWriter, r: &mut http::Request| {
         let f = f.clone();
         Box::pin(async move {
-            globalHTTPStats.incS3RequestsIncoming();
+            app().tele.http_stats.incS3RequestsIncoming();
 
             if r.Header.Get(globalObjectPerfUserMetadata) == "" {
                 let val = app().life.service_freeze.read().clone();
@@ -330,11 +330,11 @@ pub fn maxClients(f: http::HandlerFunc) -> http::HandlerFunc {
                 }
             }
 
-            globalHTTPStats.addRequestsInQueue(1);
+            app().tele.http_stats.addRequestsInQueue(1);
             let pool = globalAPIConfig.getRequestsPool();
             let pool = match pool {
                 None => {
-                    globalHTTPStats.addRequestsInQueue(-1);
+                    app().tele.http_stats.addRequestsInQueue(-1);
                     f.ServeHTTP(w, r).await;
                     return;
                 }
@@ -353,7 +353,7 @@ pub fn maxClients(f: http::HandlerFunc) -> http::HandlerFunc {
             match pool.sem.clone().try_acquire_owned() {
                 Ok(permit) => {
                     // defer func() { <-pool }()
-                    globalHTTPStats.addRequestsInQueue(-1);
+                    app().tele.http_stats.addRequestsInQueue(-1);
                     if contextCanceled(&ctx) {
                         w.WriteHeader(499);
                         return;
@@ -363,13 +363,13 @@ pub fn maxClients(f: http::HandlerFunc) -> http::HandlerFunc {
                 }
                 Err(_) => {
                     if ctx.is_cancelled() { // TODO(port): case <-r.Context().Done()
-                        globalHTTPStats.addRequestsInQueue(-1);
+                        app().tele.http_stats.addRequestsInQueue(-1);
                         // When the client disconnects before getting the S3 handler
                         // status code response, set the status code to 499 so this request
                         // will be properly audited and traced.
                         w.WriteHeader(499);
                     } else {
-                        globalHTTPStats.addRequestsInQueue(-1);
+                        app().tele.http_stats.addRequestsInQueue(-1);
                         if contextCanceled(&ctx) {
                             w.WriteHeader(499);
                             return;

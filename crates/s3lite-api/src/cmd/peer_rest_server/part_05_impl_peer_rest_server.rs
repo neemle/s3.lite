@@ -54,7 +54,7 @@ impl peerRESTServer {
             Err(_) => madmin::LogMaskAll.0 as i64 as isize,
         };
         let (chTx, mut ch) = mpsc::channel::<log::Info>(1000);
-        let err = globalConsoleSys.as_ref().unwrap().Subscribe(chTx, ctx.to_token().clone(), "", 0, madmin::LogMask(mask as _), None).await;
+        let err = app().tele.console_sys.as_ref().unwrap().Subscribe(chTx, ctx.to_token().clone(), "", 0, madmin::LogMask(mask as _), None).await;
         if let Err(err) = err {
             return grid::NewRemoteErr(Some(&err));
         }
@@ -108,7 +108,7 @@ impl peerRESTServer {
     }
 
     pub async fn GetResourceMetrics(&self, _: &mut grid::MSS) -> (grid::Array<MetricV2>, Option<grid::RemoteErr>) {
-        let groups = resourceMetricsGroups.read().clone();
+        let groups = app().tele.resource_metrics_groups.read().clone();
         let mut res: Vec<MetricV2> = Vec::with_capacity(groups.len());
         populateAndPublish(&groups, |mut m: MetricV2| {
             m.VariableLabels.insert(serverName.to_string(), globalLocalNodeName.read().clone());
@@ -120,7 +120,7 @@ impl peerRESTServer {
 
     // GetPeerMetrics gets the metrics to be federated across peers.
     pub async fn GetPeerMetrics(&self, _: &mut grid::MSS) -> (grid::Array<MetricV2>, Option<grid::RemoteErr>) {
-        let groups = peerMetricsGroups.read().clone();
+        let groups = app().tele.peer_metrics_groups.read().clone();
         let mut res: Vec<MetricV2> = Vec::with_capacity(groups.len());
         populateAndPublish(&groups, |mut m: MetricV2| {
             m.VariableLabels.insert(serverName.to_string(), globalLocalNodeName.read().clone());
@@ -132,7 +132,7 @@ impl peerRESTServer {
 
     // GetPeerBucketMetrics gets the metrics to be federated across peers.
     pub async fn GetPeerBucketMetrics(&self, _: &mut grid::MSS) -> (grid::Array<MetricV2>, Option<grid::RemoteErr>) {
-        let groups = bucketPeerMetricsGroups.read().clone();
+        let groups = app().tele.bucket_peer_metrics_groups.read().clone();
         let mut res: Vec<MetricV2> = Vec::with_capacity(groups.len());
         populateAndPublish(&groups, |mut m: MetricV2| {
             m.VariableLabels.insert(serverName.to_string(), globalLocalNodeName.read().clone());

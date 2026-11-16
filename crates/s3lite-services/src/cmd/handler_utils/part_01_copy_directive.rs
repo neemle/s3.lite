@@ -373,8 +373,8 @@ pub fn collectInternodeStats(f: http::HandlerFunc) -> http::HandlerFunc {
                 Some(tc) => tc,
             };
 
-            globalConnStats.incInternodeInputBytes(tc.RequestRecorder.as_ref().unwrap().Size() as i64);
-            globalConnStats.incInternodeOutputBytes(tc.ResponseRecorder.as_ref().unwrap().Size() as i64);
+            app().tele.conn_stats.incInternodeInputBytes(tc.RequestRecorder.as_ref().unwrap().Size() as i64);
+            app().tele.conn_stats.incInternodeOutputBytes(tc.ResponseRecorder.as_ref().unwrap().Size() as i64);
         })
     });
 }

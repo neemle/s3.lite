@@ -81,8 +81,8 @@ impl NotificationSys {
         globalBucketMetadataSys.Remove(&[bucketName.to_string()]);
         globalBucketTargetSys.Delete(bucketName);
         globalEventNotifier.RemoveNotification(bucketName);
-        globalBucketConnStats.delete(bucketName);
-        globalBucketHTTPStats.delete(bucketName);
+        app().tele.bucket_conn_stats.delete(bucketName);
+        app().tele.bucket_http_stats.delete(bucketName);
         localMetacacheMgr.deleteBucketCache(bucketName).await;
 
         let ng = WithNPeers(sys.peerClients.len());

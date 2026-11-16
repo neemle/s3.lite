@@ -129,7 +129,11 @@ def bindings(item):
 def dedupe_imports(imports):
     """The imports of the defining files minus the ones the context file has already (same item or same bound name)."""
     seen, out = {"prelude"}, []
+    flat = []
     for u in imports:
+        m = re.match(r"use\s+([\w:]+)::\{([^{}]*)\};$", u)
+        flat += ["use %s::%s;" % (m.group(1), p.strip()) for p in m.group(2).split(",") if p.strip()] if m else [u]
+    for u in flat:
         if u in ("use crate::prelude::*;", "use super::super::*;"):
             continue
         names = bindings(u)

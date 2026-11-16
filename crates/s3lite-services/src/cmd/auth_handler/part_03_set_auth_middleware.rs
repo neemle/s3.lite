@@ -48,7 +48,7 @@ pub fn setAuthMiddleware(h: http::Handler) -> http::Handler {
                     let auditW = w.clone();
                     scopeguard::defer! { logger::AuditLog(&r.Context(), Some(&auditW), Some(&r), mustGetClaimsFromToken(&r), &[]); }
                     writeErrorResponse(&r.Context(), &mut w, errorCodes.ToAPIErr(errCode), &r.URL);
-                    globalHTTPStats.rejectedRequestsTime.fetch_add(1, Ordering::SeqCst);
+                    app().tele.http_stats.rejectedRequestsTime.fetch_add(1, Ordering::SeqCst);
                     return;
                 }
                 // Verify if the request date header is shifted by less than globalMaxSkewTime parameter in the past
@@ -63,7 +63,7 @@ pub fn setAuthMiddleware(h: http::Handler) -> http::Handler {
                     let auditW = w.clone();
                     scopeguard::defer! { logger::AuditLog(&r.Context(), Some(&auditW), Some(&r), mustGetClaimsFromToken(&r), &[]); }
                     writeErrorResponse(&r.Context(), &mut w, errorCodes.ToAPIErr(ErrRequestTimeTooSkewed), &r.URL);
-                    globalHTTPStats.rejectedRequestsTime.fetch_add(1, Ordering::SeqCst);
+                    app().tele.http_stats.rejectedRequestsTime.fetch_add(1, Ordering::SeqCst);
                     return;
                 }
                 h.ServeHTTP(w, r);
@@ -88,7 +88,7 @@ pub fn setAuthMiddleware(h: http::Handler) -> http::Handler {
         let auditW = w.clone();
         scopeguard::defer! { logger::AuditLog(&r.Context(), Some(&auditW), Some(&r), mustGetClaimsFromToken(&r), &[]); }
         writeErrorResponse(&r.Context(), &mut w, errorCodes.ToAPIErr(ErrSignatureVersionNotSupported), &r.URL);
-        globalHTTPStats.rejectedRequestsAuth.fetch_add(1, Ordering::SeqCst);
+        app().tele.http_stats.rejectedRequestsAuth.fetch_add(1, Ordering::SeqCst);
     }).into()
 }
 

@@ -60,8 +60,8 @@ impl peerRESTServer {
         globalBucketMetadataSys.Remove(&[bucketName.clone()]);
         globalBucketTargetSys.Delete(&bucketName);
         globalEventNotifier.RemoveNotification(&bucketName);
-        globalBucketConnStats.delete(&bucketName);
-        globalBucketHTTPStats.delete(&bucketName);
+        app().tele.bucket_conn_stats.delete(&bucketName);
+        app().tele.bucket_http_stats.delete(&bucketName);
         // if localMetacacheMgr != nil
         localMetacacheMgr.deleteBucketCache(&bucketName).await;
         (np, nerr)

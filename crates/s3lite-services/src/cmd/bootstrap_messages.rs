@@ -15,7 +15,6 @@ pub struct bootstrapTracer {
     pub info: parking_lot::RwLock<Vec<madmin::TraceInfo>>,
 }
 
-pub static globalBootstrapTracer: Lazy<bootstrapTracer> = Lazy::new(|| bootstrapTracer::default());
 
 impl bootstrapTracer {
     pub fn Record(&self, info: madmin::TraceInfo) {

@@ -93,8 +93,8 @@ impl scannerMetrics {
                 p.latency[s as usize].add(duration);
             }
 
-            if s > scannerMetricStartTrace && globalTrace.NumSubscribers(madmin::TraceScanner) > 0 {
-                globalTrace.Publish(scannerTrace(s, startTime.into(), duration, &paths.join(" "), custom));
+            if s > scannerMetricStartTrace && app().tele.trace.NumSubscribers(madmin::TraceScanner) > 0 {
+                app().tele.trace.Publish(scannerTrace(s, startTime.into(), duration, &paths.join(" "), custom));
             }
         })
     }

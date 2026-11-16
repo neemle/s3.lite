@@ -61,7 +61,7 @@ pub struct healRoutine {
 pub fn activeListeners() -> i64 {
     // Bucket notification and http trace are not costly, it is okay to ignore them
     // while counting the number of concurrent connections
-    globalHTTPListen.Subscribers() as i64 + globalTrace.Subscribers() as i64
+    globalHTTPListen.Subscribers() as i64 + app().tele.trace.Subscribers() as i64
 }
 
 pub async fn waitForLowIO(maxIO: i64, maxWait: Duration, currentIO: impl Fn() -> i64) {

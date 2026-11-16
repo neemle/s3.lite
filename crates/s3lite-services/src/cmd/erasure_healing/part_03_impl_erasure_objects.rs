@@ -23,7 +23,7 @@ impl erasureObjects {
         }
 
         let startTime = Timestamp::now();
-        let tracing = globalTrace.NumSubscribers(madmin::TraceHealing) > 0;
+        let tracing = app().tele.trace.NumSubscribers(madmin::TraceHealing) > 0;
         let res: Result<()> = async {
             let mut ctx = ctx.clone();
             let mut locked: Option<(Arc<dyn RWLocker>, LockContext)> = None;

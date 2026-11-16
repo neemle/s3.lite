@@ -68,9 +68,9 @@ impl srvProfiler for profilerWrapper {
 // Returns current profile data, returns error if there is no active
 // profiling in progress. Stops an active profile.
 pub fn getProfileData() -> Result<HashMap<String, Vec<u8>>> {
-    let _g = globalProfilerMu.lock();
+    let _g = app().tele.profiler_mu.lock();
 
-    let mut gp = globalProfiler.lock();
+    let mut gp = app().tele.profiler.lock();
     if gp.len() == 0 {
         return Err(anyhow!("profiler not enabled"));
     }
@@ -113,10 +113,6 @@ pub fn startProfiler(profilerType: &str) -> Result<Box<dyn srvProfiler>> {
     Err(anyhow!("profiler {} is not supported by this server", profilerType))
 }
 
-// Global profiler to be used by service go-routine.
-// TODO(port): Go has a bare map + sync.Mutex; here the map is itself behind a Mutex (callers adapt)
-pub static globalProfiler: Lazy<parking_lot::Mutex<HashMap<String, Box<dyn srvProfiler>>>> = Lazy::new(|| parking_lot::Mutex::new(HashMap::new()));
-pub static globalProfilerMu: parking_lot::Mutex<()> = parking_lot::const_mutex(());
 
 // dump the request into a string in JSON format.
 pub fn dumpRequest(r: &http::Request) -> String {

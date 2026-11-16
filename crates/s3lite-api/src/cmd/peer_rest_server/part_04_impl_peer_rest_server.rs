@@ -225,7 +225,7 @@ impl peerRESTServer {
         // Trace Publisher uses nonblocking publish and hence does not wait for slow subscribers.
         // Use buffered channel to take care of burst sends or slow w.Write()
         let opts2 = traceOpts.clone();
-        let err = globalTrace.SubscribeJSON(traceOpts.TraceTypes(), out, ctx.to_token().clone(), crate::internal::pubsub::SubscribeJSONOpts {
+        let err = app().tele.trace.SubscribeJSON(traceOpts.TraceTypes(), out, ctx.to_token().clone(), crate::internal::pubsub::SubscribeJSONOpts {
             filter: Some(Arc::new(move |entry: &madmin::TraceInfo| -> bool { shouldTrace(entry, &opts2) })),
             tracker: Some(tracker.clone()),
         });
@@ -237,7 +237,7 @@ impl peerRESTServer {
         if traceOpts.TraceTypes().Contains(madmin::TraceBootstrap) {
             let ctx2 = ctx.clone();
             tokio::spawn(async move {
-                globalBootstrapTracer.Publish(&ctx2, &globalTrace);
+                app().tele.bootstrap_tracer.Publish(&ctx2, &app().tele.trace);
             });
         }
 

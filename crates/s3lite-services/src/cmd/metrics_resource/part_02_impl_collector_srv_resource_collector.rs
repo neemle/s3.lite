@@ -58,7 +58,7 @@ pub fn newSrvResourceCollector(metricsGroups: Vec<Arc<MetricsGroupV2>>) -> Arc<s
 }
 
 pub fn prepareResourceMetrics(rm: &ResourceMetric, subSys: MetricSubsystem, requireAvgMax: bool) -> Vec<MetricV2> {
-    let help = resourceMetricsHelpMap.read().get(&rm.Name).cloned().unwrap_or_default();
+    let help = app().tele.resource_metrics_help_map.read().get(&rm.Name).cloned().unwrap_or_default();
     let name = rm.Name.clone();
     let mut metrics: Vec<MetricV2> = Vec::with_capacity(3);
     metrics.push(MetricV2 {
@@ -110,8 +110,8 @@ pub fn getResourceMetrics() -> Arc<MetricsGroupV2> {
         let mut metrics: Vec<MetricV2> = vec![];
 
         let subSystems: Vec<MetricSubsystem> = vec![interfaceSubsystem, memSubsystem, driveSubsystem, cpuSubsystem];
-        let _g = resourceMetricsMapMu.read();
-        let rmm = resourceMetricsMap.read();
+        let _g = app().tele.resource_metrics_map_mu.read();
+        let rmm = app().tele.resource_metrics_map.read();
         for subSys in subSystems.iter() {
             if let Some(stats) = rmm.get(subSys) {
                 let mut requireAvgMax = true;
@@ -131,5 +131,5 @@ pub fn getResourceMetrics() -> Arc<MetricsGroupV2> {
 
 // metricsResourceHandler is the prometheus handler for resource metrics
 pub fn metricsResourceHandler() -> http::Handler {
-    return metricsHTTPHandler(resourceCollector.read().clone().unwrap(), "handler.MetricsResource");
+    return metricsHTTPHandler(app().tele.resource_collector.read().clone().unwrap(), "handler.MetricsResource");
 }

@@ -198,21 +198,21 @@ impl batchJobMetrics {
         let job = job.to_string();
         Box::new(move |info: &dyn objTraceInfoer, err: Option<&Error>| {
             let duration = startTime.elapsed().unwrap_or_default();
-            if globalTrace.NumSubscribers(madmin::TraceBatch) > 0 {
-                globalTrace.Publish(batchJobTrace(d, &job, startTime, duration, info, attempts, err));
+            if app().tele.trace.NumSubscribers(madmin::TraceBatch) > 0 {
+                app().tele.trace.Publish(batchJobTrace(d, &job, startTime, duration, info, attempts, err));
                 return;
             }
             if d == batchJobMetricReplication {
-                if globalTrace.NumSubscribers(madmin::TraceBatchReplication) > 0 {
-                    globalTrace.Publish(batchJobTrace(d, &job, startTime, duration, info, attempts, err));
+                if app().tele.trace.NumSubscribers(madmin::TraceBatchReplication) > 0 {
+                    app().tele.trace.Publish(batchJobTrace(d, &job, startTime, duration, info, attempts, err));
                 }
             } else if d == batchJobMetricKeyRotation {
-                if globalTrace.NumSubscribers(madmin::TraceBatchKeyRotation) > 0 {
-                    globalTrace.Publish(batchJobTrace(d, &job, startTime, duration, info, attempts, err));
+                if app().tele.trace.NumSubscribers(madmin::TraceBatchKeyRotation) > 0 {
+                    app().tele.trace.Publish(batchJobTrace(d, &job, startTime, duration, info, attempts, err));
                 }
             } else if d == batchJobMetricExpire {
-                if globalTrace.NumSubscribers(madmin::TraceBatchExpire) > 0 {
-                    globalTrace.Publish(batchJobTrace(d, &job, startTime, duration, info, attempts, err));
+                if app().tele.trace.NumSubscribers(madmin::TraceBatchExpire) > 0 {
+                    app().tele.trace.Publish(batchJobTrace(d, &job, startTime, duration, info, attempts, err));
                 }
             }
         })

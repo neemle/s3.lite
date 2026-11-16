@@ -90,12 +90,12 @@ impl LifecycleSys {
         let startTime = Timestamp::now();
         return Box::new(move |event: &str, metadata: Option<HashMap<String, String>>, err: Option<&Error>| {
             let duration = startTime.elapsed();
-            if globalTrace.NumSubscribers(madmin::TraceILM) > 0 {
+            if app().tele.trace.NumSubscribers(madmin::TraceILM) > 0 {
                 let mut e = String::new();
                 if let Some(err) = err {
                     e = err.to_string();
                 }
-                globalTrace.Publish(ilmTrace(startTime, duration, &oi, event, metadata, &e));
+                app().tele.trace.Publish(ilmTrace(startTime, duration, &oi, event, metadata, &e));
             }
         });
     }

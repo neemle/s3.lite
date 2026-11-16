@@ -29,11 +29,6 @@ use super::*;
 
 //go:generate msgp -file=$GOFILE -unexported -io=false
 
-pub static nodeCollector: Lazy<PLRwLock<Option<Arc<srvNodeCollector>>>> = Lazy::new(|| PLRwLock::new(None));
-pub static clusterCollector: Lazy<PLRwLock<Option<Arc<srvClusterCollector>>>> = Lazy::new(|| PLRwLock::new(None));
-pub static bucketCollector: Lazy<PLRwLock<Option<Arc<srvBucketCollector>>>> = Lazy::new(|| PLRwLock::new(None));
-pub static peerMetricsGroups: Lazy<PLRwLock<Vec<Arc<MetricsGroupV2>>>> = Lazy::new(|| PLRwLock::new(Vec::new()));
-pub static bucketPeerMetricsGroups: Lazy<PLRwLock<Vec<Arc<MetricsGroupV2>>>> = Lazy::new(|| PLRwLock::new(Vec::new()));
 
 // v2MetricsMaxBuckets enforces a bucket count limit on metrics for v2 calls.
 // If people hit this limit, they should move to v3, as certain calls explode with high bucket count.
@@ -53,7 +48,7 @@ pub fn init_metrics_v2() {
         getBatchJobsMetrics(MetricsGroupOpts { dependGlobalObjectAPI: true, ..Default::default() }),
     ];
 
-    *peerMetricsGroups.write() = vec![
+    *app().tele.peer_metrics_groups.write() = vec![
         getGoMetrics(),
         getHTTPMetrics(MetricsGroupOpts::default()),
         getNotificationMetrics(MetricsGroupOpts { dependGlobalLambdaTargetList: true, ..Default::default() }),
@@ -73,7 +68,7 @@ pub fn init_metrics_v2() {
     let allMetricsGroups: Vec<Arc<MetricsGroupV2>> = {
         let mut allMetrics: Vec<Arc<MetricsGroupV2>> = Vec::new();
         allMetrics.extend(clusterMetricsGroups.iter().cloned());
-        allMetrics.extend(peerMetricsGroups.read().iter().cloned());
+        allMetrics.extend(app().tele.peer_metrics_groups.read().iter().cloned());
         allMetrics
     };
 
@@ -97,14 +92,14 @@ pub fn init_metrics_v2() {
         getBucketTTFBMetric(),
     ];
 
-    *bucketPeerMetricsGroups.write() = vec![
+    *app().tele.bucket_peer_metrics_groups.write() = vec![
         getHTTPMetrics(MetricsGroupOpts { bucketOnly: true, ..Default::default() }),
         getBucketTTFBMetric(),
     ];
 
-    *nodeCollector.write() = Some(newSrvCollectorNode(nodeGroups));
-    *clusterCollector.write() = Some(newSrvClusterCollector(allMetricsGroups));
-    *bucketCollector.write() = Some(newSrvBucketCollector(bucketMetricsGroups));
+    *app().tele.node_collector.write() = Some(newSrvCollectorNode(nodeGroups));
+    *app().tele.cluster_collector.write() = Some(newSrvClusterCollector(allMetricsGroups));
+    *app().tele.bucket_collector.write() = Some(newSrvBucketCollector(bucketMetricsGroups));
 }
 
 // MetricNamespace is top level grouping of metrics to create the metric name.

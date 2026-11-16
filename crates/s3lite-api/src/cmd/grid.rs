@@ -106,9 +106,9 @@ pub async fn initGlobalGrid(ctx: &Ctx, eps: &EndpointServerPools) -> Result<()> 
         AuthFn: Some(authFn),
         BlockConnect: Some(gridBlockConnect(&globalGridStart)),
         // Record incoming and outgoing bytes.
-        Incoming: Some(Arc::new(|n: i64| globalConnStats.incInternodeInputBytes(n))),
-        Outgoing: Some(Arc::new(|n: i64| globalConnStats.incInternodeOutputBytes(n))),
-        TraceTo: Some(Arc::clone(&globalTrace)),
+        Incoming: Some(Arc::new(|n: i64| app().tele.conn_stats.incInternodeInputBytes(n))),
+        Outgoing: Some(Arc::new(|n: i64| app().tele.conn_stats.incInternodeOutputBytes(n))),
+        TraceTo: Some(Arc::clone(&app().tele.trace)),
         RoutePath: grid::RoutePath.to_string(),
     })?;
     globalGrid.store(Some(g));
@@ -134,9 +134,9 @@ pub async fn initGlobalLockGrid(ctx: &Ctx, eps: &EndpointServerPools) -> Result<
         AuthFn: Some(authFn),
         BlockConnect: Some(gridBlockConnect(&globalLockGridStart)),
         // Record incoming and outgoing bytes.
-        Incoming: Some(Arc::new(|n: i64| globalConnStats.incInternodeInputBytes(n))),
-        Outgoing: Some(Arc::new(|n: i64| globalConnStats.incInternodeOutputBytes(n))),
-        TraceTo: Some(Arc::clone(&globalTrace)),
+        Incoming: Some(Arc::new(|n: i64| app().tele.conn_stats.incInternodeInputBytes(n))),
+        Outgoing: Some(Arc::new(|n: i64| app().tele.conn_stats.incInternodeOutputBytes(n))),
+        TraceTo: Some(Arc::clone(&app().tele.trace)),
         RoutePath: grid::RouteLockPath.to_string(),
     })?;
     globalLockGrid.store(Some(g));

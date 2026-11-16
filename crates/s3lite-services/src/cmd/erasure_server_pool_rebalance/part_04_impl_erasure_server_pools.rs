@@ -319,8 +319,8 @@ impl rebalanceMetrics {
         let paths: Vec<String> = paths.to_vec();
         Box::new(move |sz: i64, err: Option<&Error>| {
             let duration = (Timestamp::now() - startTime).to_std().unwrap_or_default();
-            if globalTrace.NumSubscribers(madmin::TraceRebalance) > 0 {
-                globalTrace.Publish(rebalanceTrace(r, poolIdx, startTime, duration, err, &paths.join(" "), sz));
+            if app().tele.trace.NumSubscribers(madmin::TraceRebalance) > 0 {
+                app().tele.trace.Publish(rebalanceTrace(r, poolIdx, startTime, duration, err, &paths.join(" "), sz));
             }
         })
     }

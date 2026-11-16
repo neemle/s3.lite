@@ -125,7 +125,7 @@ pub async fn ReadinessCheckHandler(w: &mut dyn xhttp::ResponseWriter, r: &mut ht
         return;
     }
 
-    if (globalHTTPStats.loadRequestsInQueue() as isize) > globalAPIConfig.getRequestsPoolCapacity() {
+    if (app().tele.http_stats.loadRequestsInQueue() as isize) > globalAPIConfig.getRequestsPoolCapacity() {
         let apiErr = getAPIError(ErrBusy);
         if r.Method == http::MethodHead {
             writeResponse(w, apiErr.HTTPStatusCode, &[], mimeNone);
@@ -184,7 +184,7 @@ pub async fn LivenessCheckHandler(w: &mut dyn xhttp::ResponseWriter, r: &mut htt
         return;
     }
 
-    if (globalHTTPStats.loadRequestsInQueue() as isize) > globalAPIConfig.getRequestsPoolCapacity() {
+    if (app().tele.http_stats.loadRequestsInQueue() as isize) > globalAPIConfig.getRequestsPoolCapacity() {
         let apiErr = getAPIError(ErrBusy);
         if r.Method == http::MethodHead {
             writeResponse(w, apiErr.HTTPStatusCode, &[], mimeNone);

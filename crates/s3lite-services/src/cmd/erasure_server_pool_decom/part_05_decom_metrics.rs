@@ -58,8 +58,8 @@ impl decomMetrics {
         let paths: Vec<String> = paths.to_vec();
         Box::new(move |sz: i64, err: Option<&Error>| {
             let duration = (Timestamp::now() - startTime).to_std().unwrap_or_default();
-            if globalTrace.NumSubscribers(madmin::TraceDecommission) > 0 {
-                globalTrace.Publish(decomTrace(d, poolIdx, startTime, duration, &paths.join(" "), err, sz));
+            if app().tele.trace.NumSubscribers(madmin::TraceDecommission) > 0 {
+                app().tele.trace.Publish(decomTrace(d, poolIdx, startTime, duration, &paths.join(" "), err, sz));
             }
         })
     }

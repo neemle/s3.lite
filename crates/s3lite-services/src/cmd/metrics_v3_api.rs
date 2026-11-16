@@ -72,7 +72,7 @@ pub static apiTrafficRecvBytesMD: Lazy<MetricDescriptor> = Lazy::new(|| NewCount
 // This function currently ignores `opts`.
 pub fn loadAPIRequestsHTTPMetrics(ctx: &Ctx, m: &mut MetricValues, _c: &metricsCache) -> Result<()> {
     // Collect node level S3 HTTP metrics.
-    let httpStats = globalHTTPStats.toServerHTTPStats(false);
+    let httpStats = app().tele.http_stats.toServerHTTPStats(false);
 
     // Currently we only collect S3 API related stats, so we set the "type"
     // label to "s3".
@@ -120,7 +120,7 @@ pub fn loadAPIRequestsTTFBMetrics(ctx: &Ctx, m: &mut MetricValues, _c: &metricsC
 //
 // This is a `MetricsLoaderFn`.
 pub fn loadAPIRequestsNetworkMetrics(ctx: &Ctx, m: &mut MetricValues, _c: &metricsCache) -> Result<()> {
-    let connStats = globalConnStats.toServerConnStats();
+    let connStats = app().tele.conn_stats.toServerConnStats();
     m.Set(apiTrafficSentBytes, connStats.s3OutputBytes as f64, &["type", "s3"]);
     m.Set(apiTrafficRecvBytes, connStats.s3InputBytes as f64, &["type", "s3"]);
     Ok(())
@@ -156,7 +156,7 @@ pub fn loadBucketAPIHTTPMetrics(ctx: &Ctx, m: &mut MetricValues, _c: &metricsCac
     if buckets.len() == 0 {
         return Ok(());
     }
-    for (bucket, inOut) in globalBucketConnStats.getBucketS3InOutBytes(buckets).unwrap_or_default().iter() {
+    for (bucket, inOut) in app().tele.bucket_conn_stats.getBucketS3InOutBytes(buckets).unwrap_or_default().iter() {
         let recvBytes = inOut.In;
         if recvBytes > 0 {
             m.Set(apiTrafficSentBytes, recvBytes as f64, &["bucket", bucket.as_str(), "type", "s3"]);
@@ -166,7 +166,7 @@ pub fn loadBucketAPIHTTPMetrics(ctx: &Ctx, m: &mut MetricValues, _c: &metricsCac
             m.Set(apiTrafficRecvBytes, sentBytes_ as f64, &["bucket", bucket.as_str(), "type", "s3"]);
         }
 
-        let httpStats = globalBucketHTTPStats.load(bucket);
+        let httpStats = app().tele.bucket_http_stats.load(bucket);
         for (k, v) in httpStats.currentS3Requests.Load(false).iter() {
             m.Set(apiRequestsInFlightTotal, *v as f64, &["bucket", bucket.as_str(), "name", k.as_str(), "type", "s3"]);
         }

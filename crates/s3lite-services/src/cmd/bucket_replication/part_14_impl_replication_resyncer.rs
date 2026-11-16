@@ -323,8 +323,8 @@ impl replicationResyncer {
         let path = path.to_string();
         Box::new(move |sz: i64, err: Option<&Error>| {
             let duration = startTime.elapsed();
-            if globalTrace.NumSubscribers(madmin::TraceReplicationResync) > 0 {
-                globalTrace.Publish(replicationResyncTrace(&resyncID, startTimeUTC, duration, &path, err, sz));
+            if app().tele.trace.NumSubscribers(madmin::TraceReplicationResync) > 0 {
+                app().tele.trace.Publish(replicationResyncTrace(&resyncID, startTimeUTC, duration, &path, err, sz));
             }
         })
     }

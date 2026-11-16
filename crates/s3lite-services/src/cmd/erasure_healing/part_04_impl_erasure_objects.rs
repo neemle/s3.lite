@@ -101,5 +101,5 @@ pub fn healTrace(funcName: healingMetric, startTime: Timestamp, bucket: &str, ob
         tr.Error = err.to_string();
     }
     tr.HealResult = result.cloned();
-    globalTrace.Publish(tr);
+    app().tele.trace.Publish(tr);
 }

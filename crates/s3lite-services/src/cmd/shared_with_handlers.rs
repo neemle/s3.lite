@@ -175,18 +175,18 @@ pub fn bootstrapTraceMsg(msg: &str) {
         Message: format!("{} {}", logger::getSource(2), msg),
         ..Default::default()
     };
-    globalBootstrapTracer.Record(info.clone());
+    app().tele.bootstrap_tracer.Record(info.clone());
 
     if *serverDebugLog {
         println!("{}  bootstrap:  {}", chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false), msg);
     }
 
-    let noSubs = globalTrace.NumSubscribers(madmin::TraceBootstrap) == 0;
+    let noSubs = app().tele.trace.NumSubscribers(madmin::TraceBootstrap) == 0;
     if noSubs {
         return;
     }
 
-    globalTrace.Publish(info);
+    app().tele.trace.Publish(info);
 }
 
 pub async fn bootstrapTrace<T>(msg: &str, worker: impl std::future::Future<Output = T>) -> T {
@@ -206,13 +206,13 @@ pub async fn bootstrapTrace<T>(msg: &str, worker: impl std::future::Future<Outpu
         Message: format!("{} {} (duration: {:?})", logger::getSource(2), msg, dur),
         ..Default::default()
     };
-    globalBootstrapTracer.Record(info.clone());
+    app().tele.bootstrap_tracer.Record(info.clone());
 
-    if globalTrace.NumSubscribers(madmin::TraceBootstrap) == 0 {
+    if app().tele.trace.NumSubscribers(madmin::TraceBootstrap) == 0 {
         return ret;
     }
 
-    globalTrace.Publish(info);
+    app().tele.trace.Publish(info);
     ret
 }
 

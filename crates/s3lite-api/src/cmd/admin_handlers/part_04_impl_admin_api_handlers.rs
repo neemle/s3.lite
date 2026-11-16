@@ -155,18 +155,18 @@ impl adminAPIHandlers {
             }
         };
 
-        let mut globalProfilerGuard = globalProfilerMu.lock(); // defer globalProfilerMu.Unlock()
+        let mut globalProfilerGuard = app().tele.profiler_mu.lock(); // defer globalProfilerMu.Unlock()
 
-        if globalProfiler.lock().is_empty() {
-            *globalProfiler.lock() = HashMap::with_capacity(10);
+        if app().tele.profiler.lock().is_empty() {
+            *app().tele.profiler.lock() = HashMap::with_capacity(10);
         }
 
         // Stop profiler of all types if already running
-        let keys: Vec<String> = globalProfiler.lock().keys().cloned().collect();
+        let keys: Vec<String> = app().tele.profiler.lock().keys().cloned().collect();
         for k in keys {
             for p in profiles.iter() {
                 if *p == k {
-                    if let Some(v) = globalProfiler.lock().remove(&k) {
+                    if let Some(v) = app().tele.profiler.lock().remove(&k) {
                         let _ = v.Stop(); // Go ignores the returned error
                     }
                 }
@@ -187,7 +187,7 @@ impl adminAPIHandlers {
                     });
                 }
                 Ok(prof) => {
-                    globalProfiler.lock().insert(profiler.clone(), prof);
+                    app().tele.profiler.lock().insert(profiler.clone(), prof);
                     hostErrs.push(NotificationPeerErr {
                         Host: thisAddr.clone(),
                         Err: None,
@@ -253,15 +253,15 @@ impl adminAPIHandlers {
         }
 
         {
-            let mut guard = globalProfilerMu.lock();
-            if globalProfiler.lock().is_empty() {
-                *globalProfiler.lock() = HashMap::with_capacity(10);
+            let mut guard = app().tele.profiler_mu.lock();
+            if app().tele.profiler.lock().is_empty() {
+                *app().tele.profiler.lock() = HashMap::with_capacity(10);
             }
 
             // Stop profiler of all types if already running
-            let keys: Vec<String> = globalProfiler.lock().keys().cloned().collect();
+            let keys: Vec<String> = app().tele.profiler.lock().keys().cloned().collect();
             for k in keys {
-                if let Some(v) = globalProfiler.lock().remove(&k) {
+                if let Some(v) = app().tele.profiler.lock().remove(&k) {
                     let _ = v.Stop(); // Go ignores the returned error
                 }
             }
@@ -276,7 +276,7 @@ impl adminAPIHandlers {
 
                 // Start profiling locally as well.
                 if let Ok(prof) = startProfiler(profiler) {
-                    globalProfiler.lock().insert(profiler.clone(), prof);
+                    app().tele.profiler.lock().insert(profiler.clone(), prof);
                 }
             }
         }
@@ -290,10 +290,10 @@ impl adminAPIHandlers {
                     tokio::spawn(async move { globalNotificationSys.DownloadProfilingData(&GlobalContext, Box::new(std::io::sink())).await });
 
                     // Stop local
-                    let mut guard = globalProfilerMu.lock();
-                    let keys: Vec<String> = globalProfiler.lock().keys().cloned().collect();
+                    let mut guard = app().tele.profiler_mu.lock();
+                    let keys: Vec<String> = app().tele.profiler.lock().keys().cloned().collect();
                     for k in keys {
-                        if let Some(v) = globalProfiler.lock().remove(&k) {
+                        if let Some(v) = app().tele.profiler.lock().remove(&k) {
                             let _ = v.Stop(); // Go ignores the returned error
                         }
                     }

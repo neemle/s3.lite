@@ -241,17 +241,17 @@ impl peerRESTServer {
             self.writeErrorResponse(w, &anyhow!("profiler name is missing"));
             return;
         }
-        let mut globalProfilerGuard = globalProfilerMu.lock(); // defer globalProfilerMu.Unlock()
-        if globalProfiler.lock().is_empty() {
-            *globalProfiler.lock() = HashMap::with_capacity(10);
+        let mut globalProfilerGuard = app().tele.profiler_mu.lock(); // defer globalProfilerMu.Unlock()
+        if app().tele.profiler.lock().is_empty() {
+            *app().tele.profiler.lock() = HashMap::with_capacity(10);
         }
 
         // Stop profiler of all types if already running
-        let keys: Vec<String> = globalProfiler.lock().keys().cloned().collect();
+        let keys: Vec<String> = app().tele.profiler.lock().keys().cloned().collect();
         for k in keys {
             for p in profiles.iter() {
                 if *p == k {
-                    if let Some(v) = globalProfiler.lock().remove(&k) {
+                    if let Some(v) = app().tele.profiler.lock().remove(&k) {
                         let _ = v.Stop(); // Go ignores the returned error
                     }
                 }
@@ -266,7 +266,7 @@ impl peerRESTServer {
                     return;
                 }
             };
-            globalProfiler.lock().insert(profiler.to_string(), prof);
+            app().tele.profiler.lock().insert(profiler.to_string(), prof);
         }
     }
 

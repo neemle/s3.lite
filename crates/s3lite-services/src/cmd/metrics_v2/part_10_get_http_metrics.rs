@@ -34,7 +34,7 @@ pub fn getHTTPMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     mg.RegisterRead(move |ctx: Ctx| async move {
         let mut metrics: Vec<MetricV2> = Vec::new();
         if !mgMetricsGroupOpts.bucketOnly {
-            let httpStats = globalHTTPStats.toServerHTTPStats(true);
+            let httpStats = app().tele.http_stats.toServerHTTPStats(true);
             metrics = Vec::with_capacity(3 +
                 httpStats.CurrentS3Requests.APIStats.len() +
                 httpStats.TotalS3Requests.APIStats.len() +
@@ -124,7 +124,7 @@ pub fn getHTTPMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
         }
 
         // If we have too many, limit them
-        let bConnStats = globalBucketConnStats.getS3InOutBytes().unwrap_or_default();
+        let bConnStats = app().tele.bucket_conn_stats.getS3InOutBytes().unwrap_or_default();
         let mut buckets = mapKeysSorted(&bConnStats);
         buckets.truncate(std::cmp::min(v2MetricsMaxBuckets, buckets.len()));
 
@@ -149,7 +149,7 @@ pub fn getHTTPMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
                 });
             }
 
-            let httpStats = globalBucketHTTPStats.load(bucket);
+            let httpStats = app().tele.bucket_http_stats.load(bucket);
             for (k, v) in httpStats.currentS3Requests.Load(true).iter() {
                 metrics.push(MetricV2 {
                     Description: getBucketS3RequestsInFlightMD(),
@@ -208,7 +208,7 @@ pub fn getNetworkMetrics() -> Arc<MetricsGroupV2> {
     };
     mg.RegisterRead(|ctx: Ctx| async move {
         let mut metrics: Vec<MetricV2> = Vec::with_capacity(10);
-        let connStats = globalConnStats.toServerConnStats();
+        let connStats = app().tele.conn_stats.toServerConnStats();
         let rpcStats = rest::GetRPCStats();
         if globalIsDistErasure.load(Ordering::SeqCst) {
             metrics.push(MetricV2 {

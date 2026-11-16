@@ -214,7 +214,7 @@ pub fn healingMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
 // collects http metrics for s3.lite server in Prometheus specific format
 // and sends to given channel
 pub fn httpMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
-    let httpStats = globalHTTPStats.toServerHTTPStats(true);
+    let httpStats = app().tele.http_stats.toServerHTTPStats(true);
 
     for (api, value) in &httpStats.CurrentS3Requests.APIStats {
         let _ = ch.send(constMetric(
@@ -264,7 +264,7 @@ pub fn httpMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
 // collects network metrics for s3.lite server in Prometheus specific format
 // and sends to given channel
 pub fn networkMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
-    let connStats = globalConnStats.toServerConnStats();
+    let connStats = app().tele.conn_stats.toServerConnStats();
 
     // Network Sent/Received Bytes (internode)
     let _ = ch.send(constMetric(

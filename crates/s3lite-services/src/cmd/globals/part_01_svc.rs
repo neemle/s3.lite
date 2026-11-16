@@ -206,16 +206,10 @@ pub static globalTLSCerts: Svc<certs::Manager> = Svc::new();
 
 pub static globalTCPOptions: Lazy<PLRwLock<xhttp::TCPOptions>> = Lazy::new(|| PLRwLock::new(Default::default()));
 
-// global Trace system to send HTTP request/response
-// and Storage/OS calls info to registered listeners.
-pub static globalTrace: Lazy<Arc<pubsub::PubSub<madmin::TraceInfo, madmin::TraceType>>> = Lazy::new(|| pubsub::New::<madmin::TraceInfo, madmin::TraceType>(8));
 
 // global Listen system to send S3 API events to registered listeners
 pub static globalHTTPListen: Lazy<Arc<pubsub::PubSub<event::Event, pubsub::Mask>>> = Lazy::new(|| pubsub::New::<event::Event, pubsub::Mask>(0));
 
-// global console system to send console logs to
-// registered listeners
-pub static globalConsoleSys: Svc<HTTPConsoleLoggerSys> = Svc::new();
 
 // All unique drives for this deployment
 pub static globalEndpoints: Lazy<PLRwLock<EndpointServerPools>> = Lazy::new(|| PLRwLock::new(Default::default()));
@@ -236,15 +230,8 @@ pub static globalCallhomeConfig: Lazy<PLRwLock<callhome::Config>> = Lazy::new(||
 // The global drive config
 pub static globalDriveConfig: Lazy<PLRwLock<drive::Config>> = Lazy::new(|| PLRwLock::new(Default::default()));
 
-// Global server's network statistics
-pub static globalConnStats: Lazy<Arc<connStats>> = Lazy::new(|| newConnStats());
 
-// Global HTTP request statistics
-pub static globalHTTPStats: Lazy<Arc<HTTPStats>> = Lazy::new(|| newHTTPStats());
 
-// Global bucket network and API statistics
-pub static globalBucketConnStats: Lazy<Arc<bucketConnStats>> = Lazy::new(|| newBucketConnStats());
-pub static globalBucketHTTPStats: Lazy<Arc<bucketHTTPStats>> = Lazy::new(|| newBucketHTTPStats());
 
 // Time when the server is started
 pub static globalBootTime: Lazy<SystemTime> = Lazy::new(|| SystemTime::from(UTCNow()));

@@ -83,7 +83,7 @@ pub fn httpTracerMiddleware(h: http::Handler) -> http::Handler {
             h.ServeHTTP(&mut sw, r.clone()).await;
             let reqEndTime = Timestamp::now();
 
-            if globalTrace.NumSubscribers(madmin::TraceS3 | madmin::TraceInternal) == 0 {
+            if app().tele.trace.NumSubscribers(madmin::TraceS3 | madmin::TraceInternal) == 0 {
                 // no subscribers nothing to trace.
                 return;
             }
@@ -172,7 +172,7 @@ pub fn httpTracerMiddleware(h: http::Handler) -> http::Handler {
                 ..Default::default()
             };
 
-            globalTrace.Publish(t);
+            app().tele.trace.Publish(t);
         }
     });
 }

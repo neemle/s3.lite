@@ -48,18 +48,6 @@ pub const cpuLoad1Perc: MetricName = Cow::Borrowed("load1_perc");
 pub const cpuLoad5Perc: MetricName = Cow::Borrowed("load5_perc");
 pub const cpuLoad15Perc: MetricName = Cow::Borrowed("load15_perc");
 
-pub static resourceCollector: Lazy<PLRwLock<Option<Arc<srvResourceCollector>>>> = Lazy::new(|| PLRwLock::new(None));
-// resourceMetricsMap is a map of subsystem to its metrics
-pub static resourceMetricsMap: Lazy<PLRwLock<HashMap<MetricSubsystem, ResourceMetrics>>> = Lazy::new(|| PLRwLock::new(HashMap::new()));
-pub static resourceMetricsMapMu: PLRwLock<()> = PLRwLock::new(());
-// resourceMetricsHelpMap maps metric name to its help string
-pub static resourceMetricsHelpMap: Lazy<PLRwLock<HashMap<MetricName, String>>> = Lazy::new(|| PLRwLock::new(HashMap::new()));
-pub static resourceMetricsGroups: Lazy<PLRwLock<Vec<Arc<MetricsGroupV2>>>> = Lazy::new(|| PLRwLock::new(Vec::new()));
-// initial values for drives (at the time  of server startup)
-// used for calculating avg values for drive metrics
-pub static latestDriveStats: Lazy<PLRwLock<HashMap<String, madmin::DiskIOStats>>> = Lazy::new(|| PLRwLock::new(HashMap::new()));
-pub static latestDriveStatsMu: PLRwLock<()> = PLRwLock::new(());
-pub static lastDriveStatsRefresh: Lazy<PLRwLock<SystemTime>> = Lazy::new(|| PLRwLock::new(SystemTime::UNIX_EPOCH));
 
 // PeerResourceMetrics represents the resource metrics
 // retrieved from a peer, along with errors if any
@@ -102,7 +90,7 @@ pub struct ResourceMetric {
 // Go: func init()
 pub fn init_metrics_resource() {
     let interval = format!("{}s", resourceMetricsCollectionInterval.as_secs() as i64);
-    *resourceMetricsHelpMap.write() = HashMap::from([
+    *app().tele.resource_metrics_help_map.write() = HashMap::from([
         (interfaceRxBytes, format!("Bytes received on the interface in {}", interval)),
         (interfaceRxErrors, format!("Receive errors in {}", interval)),
         (interfaceTxBytes, format!("Bytes transmitted in {}", interval)),
@@ -139,11 +127,11 @@ pub fn init_metrics_resource() {
         (cpuLoad5Perc, "CPU load average 5min (percentage)".to_string()),
         (cpuLoad15Perc, "CPU load average 15min (percentage)".to_string()),
     ]);
-    *resourceMetricsGroups.write() = vec![
+    *app().tele.resource_metrics_groups.write() = vec![
         getResourceMetrics(),
     ];
 
-    *resourceCollector.write() = Some(newSrvResourceCollector(resourceMetricsGroups.read().clone()));
+    *app().tele.resource_collector.write() = Some(newSrvResourceCollector(app().tele.resource_metrics_groups.read().clone()));
 }
 
 pub fn getResourceKey(name: &MetricName, labels: &HashMap<String, String>) -> String {
@@ -161,8 +149,8 @@ pub fn getResourceKey(name: &MetricName, labels: &HashMap<String, String>) -> St
 }
 
 pub fn updateResourceMetrics(subSys: MetricSubsystem, name: MetricName, val: f64, labels: &HashMap<String, String>, isCumulative: bool) {
-    let _g = resourceMetricsMapMu.write();
-    let mut rmm = resourceMetricsMap.write();
+    let _g = app().tele.resource_metrics_map_mu.write();
+    let mut rmm = app().tele.resource_metrics_map.write();
     let mut subsysMetrics = match rmm.get(&subSys) {
         Some(sm) => sm.clone(),
         None => ResourceMetrics::new(),
@@ -200,7 +188,7 @@ pub fn updateResourceMetrics(subSys: MetricSubsystem, name: MetricName, val: f64
 
 // updateDriveIOStats - Updates the drive IO stats by calculating the difference between the current and latest updated values.
 pub fn updateDriveIOStats(currentStats: madmin::DiskIOStats, latestStats: madmin::DiskIOStats, labels: &HashMap<String, String>) {
-    let diffInSeconds = SystemTime::now().duration_since(*lastDriveStatsRefresh.read()).unwrap_or_default().as_secs_f64();
+    let diffInSeconds = SystemTime::now().duration_since(*app().tele.last_drive_stats_refresh.read()).unwrap_or_default().as_secs_f64();
     if diffInSeconds == 0.0 {
         // too soon to update the stats
         return;
@@ -231,8 +219,8 @@ pub fn updateDriveIOStats(currentStats: madmin::DiskIOStats, latestStats: madmin
 
 pub async fn collectDriveMetrics(m: &realtimeMetrics) {
     {
-        let _g = latestDriveStatsMu.write();
-        let mut lds = latestDriveStats.write();
+        let _g = app().tele.latest_drive_stats_mu.write();
+        let mut lds = app().tele.latest_drive_stats.write();
         for (d, dm) in m.RealtimeMetrics.ByDisk.iter() {
             let labels: HashMap<String, String> = HashMap::from([("drive".to_string(), d.clone())]);
             let latestStats = match lds.get(d) {
@@ -245,7 +233,7 @@ pub async fn collectDriveMetrics(m: &realtimeMetrics) {
             updateDriveIOStats(dm.IOStats.clone(), latestStats, &labels);
             lds.insert(d.clone(), dm.IOStats.clone());
         }
-        *lastDriveStatsRefresh.write() = SystemTime::now();
+        *app().tele.last_drive_stats_refresh.write() = SystemTime::now();
     }
 
     let localDrives = {
@@ -343,13 +331,13 @@ pub async fn collectLocalResourceMetrics() {
 
 pub async fn initLatestValues() {
     let m = collectLocalMetrics(madmin::MetricsDisk, &collectMetricsOpts::default()).await;
-    let _g = latestDriveStatsMu.write();
-    let mut lds = latestDriveStats.write();
+    let _g = app().tele.latest_drive_stats_mu.write();
+    let mut lds = app().tele.latest_drive_stats.write();
     *lds = HashMap::new();
     for (d, dm) in m.RealtimeMetrics.ByDisk.iter() {
         lds.insert(d.clone(), dm.IOStats.clone());
     }
-    *lastDriveStatsRefresh.write() = SystemTime::now();
+    *app().tele.last_drive_stats_refresh.write() = SystemTime::now();
 }
 
 // startResourceMetricsCollection - starts the job for collecting resource metrics
@@ -357,8 +345,8 @@ pub async fn startResourceMetricsCollection() {
     initLatestValues().await;
 
     {
-        let _g = resourceMetricsMapMu.write();
-        *resourceMetricsMap.write() = HashMap::new();
+        let _g = app().tele.resource_metrics_map_mu.write();
+        *app().tele.resource_metrics_map.write() = HashMap::new();
     }
     let mut metricsTimer = Box::pin(tokio::time::sleep(resourceMetricsCollectionInterval));
 

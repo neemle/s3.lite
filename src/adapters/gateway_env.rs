@@ -51,7 +51,7 @@ impl GatewayEnv for RootGatewayEnv {
     }
 
     fn publish_trace(&self, info: madmin::TraceInfo) {
-        globalTrace.Publish(info)
+        app().tele.trace.Publish(info)
     }
 
     fn ldap_enabled(&self) -> bool {

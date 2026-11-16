@@ -70,8 +70,8 @@ pub async fn handleSignals() {
         }
 
         // If global profiler is set stop before we exit.
-        let _g = globalProfilerMu.lock();
-        for (_, p) in globalProfiler.lock().iter() {
+        let _g = app().tele.profiler_mu.lock();
+        for (_, p) in app().tele.profiler.lock().iter() {
             let _ = p.Stop(); // Go ignores the returned error
         }
 

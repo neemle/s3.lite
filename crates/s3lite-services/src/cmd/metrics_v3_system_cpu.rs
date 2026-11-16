@@ -49,8 +49,8 @@ pub fn loadCPUMetrics(ctx: &Ctx, m: &mut MetricValues, c: &metricsCache) -> Resu
 
     // metrics-resource.go runs a job to collect resource metrics including their Avg values and
     // stores them in resourceMetricsMap. We can use it to get the Avg values of CPU idle and IOWait.
-    let _g = resourceMetricsMapMu.read();
-    let rmm = resourceMetricsMap.read();
+    let _g = app().tele.resource_metrics_map_mu.read();
+    let rmm = app().tele.resource_metrics_map.read();
     let cpuResourceMetrics = rmm.get(&cpuSubsystem);
     if let Some(cpuResourceMetrics) = cpuResourceMetrics {
         if let Some(cpuIdleMetric) = cpuResourceMetrics.get(&getResourceKey(&cpuIdle, &HashMap::new())) {

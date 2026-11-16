@@ -25,7 +25,7 @@ impl XlStorageEnv for RootXlStorageEnv {
     }
 
     fn trace(&self) -> TraceBus {
-        (*globalTrace).clone()
+        (*app().tele.trace).clone()
     }
 
     fn is_testing(&self) -> bool {

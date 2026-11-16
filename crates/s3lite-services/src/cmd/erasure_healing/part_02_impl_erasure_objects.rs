@@ -23,7 +23,7 @@ impl erasureObjects {
         let storageEndpoints = (self.getEndpoints)();
 
         // defer er.auditHealObject(...) and healTrace(...) run after the body (see below)
-        let traceStart: Option<Timestamp> = if globalTrace.NumSubscribers(madmin::TraceHealing) > 0 {
+        let traceStart: Option<Timestamp> = if app().tele.trace.NumSubscribers(madmin::TraceHealing) > 0 {
             Some(Timestamp::now())
         } else {
             None
