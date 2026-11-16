@@ -3,7 +3,6 @@
 use anyhow::{anyhow, bail, Result};
 use rustls::crypto::aws_lc_rs;
 use rustls::pki_types::{CertificateDer, UnixTime};
-use rustls::server::danger::ClientCertVerifier;
 use rustls::server::WebPkiClientVerifier;
 use s3lite_time::Timestamp;
 use std::sync::Arc;
