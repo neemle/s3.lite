@@ -311,9 +311,26 @@ pub fn appBinaryName() -> String {
     std::env::args().next().and_then(|a| std::path::Path::new(&a).file_name().map(|s| s.to_string_lossy().to_string())).unwrap_or_else(|| "s3lite".to_string())
 }
 
+/// An environment variable that is never set: the stand-in for the variable of a flag whose variable is empty.
+const NO_ENV: &str = "S3LITE_NO_SUCH_VARIABLE";
+
+// An empty environment variable is no value (clap would parse it, and fail on a duration or a number).
+fn ignore_empty_env(arg: clap::Arg) -> clap::Arg {
+    let empty = arg.get_env().is_some_and(|name| std::env::var_os(name).is_some_and(|v| v.is_empty()));
+    if empty {
+        arg.env(NO_ENV)
+    } else {
+        arg
+    }
+}
+
 /// The clap command of the binary under the name it was started as.
 pub fn command(name: &str) -> clap::Command {
-    Cli::command().name(name.to_string()).bin_name(name.to_string())
+    let mut cmd = Cli::command().name(name.to_string()).bin_name(name.to_string());
+    for sub in COMMAND_NAMES {
+        cmd = cmd.mut_subcommand(sub, |s| s.mut_args(ignore_empty_env));
+    }
+    cmd
 }
 
 /// Parses `args` (the program name first). `Ok(None)` means the output was a help text and the process is done.
@@ -439,6 +456,7 @@ mod tests {
     #[test]
     fn flags_fall_back_to_their_environment_variable_and_an_empty_one_is_absent() {
         let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _restore = UnsetOnDrop(["MINIO_ADDRESS", "MINIO_LOG_COMPRESS", "MINIO_IDLE_TIMEOUT", "MINIO_CONSOLE_ADDRESS", "MINIO_SHUTDOWN_TIMEOUT"]);
         std::env::set_var("MINIO_ADDRESS", ":9200");
         std::env::set_var("MINIO_LOG_COMPRESS", "true");
         std::env::set_var("MINIO_IDLE_TIMEOUT", "45s");
@@ -457,6 +475,17 @@ mod tests {
         assert_eq!((s.address.as_str(), s.log_compress, s.idle_timeout), (":9200", true, Some(Duration::from_secs(45))));
         assert!(s.console_address.is_none() || s.console_address.as_deref() == Some(""), "an empty variable is no address");
         assert_eq!(s.shutdown_timeout, None, "an empty variable is not a duration");
+    }
+
+    // Removes the variables of the environment test, also when it fails.
+    struct UnsetOnDrop<const N: usize>([&'static str; N]);
+
+    impl<const N: usize> Drop for UnsetOnDrop<N> {
+        fn drop(&mut self) {
+            for name in self.0 {
+                std::env::remove_var(name);
+            }
+        }
     }
 
     static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());

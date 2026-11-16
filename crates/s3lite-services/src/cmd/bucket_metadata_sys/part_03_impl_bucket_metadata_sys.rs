@@ -24,6 +24,18 @@ use crate::pkg::sync::errgroup;
 use super::*;
 
 impl BucketMetadataSys {
+    // loadShared loads the metadata of a bucket for the callers that wait on one load (the error is shared with them).
+    async fn loadShared(&self, ctx: &Ctx, objAPI: &Arc<dyn ObjectLayer>, bucket: &str) -> (BucketMetadata, Option<s3lite_errkit::Shared>) {
+        match loadBucketMetadata(ctx, objAPI, bucket).await {
+            Ok(meta) => (meta, None),
+            Err(err) => {
+                // bucket metadata not yet initialized
+                let err = if self.Initialized() { err } else { BucketMetadataError::BucketMetadataNotInitialized.into() };
+                (newBucketMetadata(bucket), Some(s3lite_errkit::Shared::new(err)))
+            }
+        }
+    }
+
     // GetConfig returns a specific configuration from the bucket metadata.
     // The returned object may not be modified.
     // reloaded will be true if metadata refreshed from disk
@@ -46,16 +58,7 @@ impl BucketMetadataSys {
             }
         }
 
-        let ((meta, err), _) = self.group.work(bucket, || async {
-            match loadBucketMetadata(ctx, &objAPI, bucket).await {
-                Ok(meta) => (meta, None),
-                Err(err) => {
-                    // bucket metadata not yet initialized
-                    let err = if self.Initialized() { err } else { BucketMetadataError::BucketMetadataNotInitialized.into() };
-                    (newBucketMetadata(bucket), Some(s3lite_errkit::Shared::new(err)))
-                }
-            }
-        }).await;
+        let ((meta, err), _) = self.group.work(bucket, || self.loadShared(ctx, &objAPI, bucket)).await;
         let mut sys = self.RWMutex.write();
         // A writer may have published a newer configuration while the disk read
         // was in flight. Never replace that publication with the older load.

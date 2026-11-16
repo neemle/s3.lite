@@ -64,24 +64,22 @@ fn run(app: App, appName: &str, args: &[String]) -> Result<()> {
         return Ok(());
     }
     match parsed.command {
+        Some(command) => runCommand(app, appName, &parsed.global, command),
         None => {
             let _ = cli::command(appName).print_help();
-            Ok(())
         }
-        Some(cli::Commands::Server(server)) => {
-            // serverMain is async in the Rust port; run it to completion from the (sync) command.
-            s3lite_rt::block_on(serverMain(app, &cli::StartArgs::server(&parsed.global, server)));
-            Ok(())
-        }
-        Some(cli::Commands::FmtGen(fmtGen)) => {
-            fmtGenMain(app, &cli::StartArgs::fmt_gen(&parsed.global, &fmtGen), &fmtGen.deployment_id);
-            Ok(())
-        }
-        Some(cli::Commands::Healthcheck(health)) => {
-            healthcheckMain(app, &parsed.global, &health);
-            Ok(())
-        }
-        Some(cli::Commands::External(command)) => {
+    }
+    Ok(())
+}
+
+/// Runs one sub-command of the command line.
+fn runCommand(app: App, appName: &str, global: &cli::GlobalArgs, command: cli::Commands) {
+    match command {
+        // serverMain is async in the Rust port; run it to completion from the (sync) command.
+        cli::Commands::Server(server) => s3lite_rt::block_on(serverMain(app, &cli::StartArgs::server(global, server))),
+        cli::Commands::FmtGen(fmtGen) => fmtGenMain(app, &cli::StartArgs::fmt_gen(global, &fmtGen), &fmtGen.deployment_id),
+        cli::Commands::Healthcheck(health) => healthcheckMain(app, global, &health),
+        cli::Commands::External(command) => {
             commandNotFound(appName, command.first().map(String::as_str).unwrap_or(""));
             std::process::exit(1);
         }
