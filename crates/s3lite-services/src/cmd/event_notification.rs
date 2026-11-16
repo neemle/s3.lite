@@ -235,7 +235,13 @@ impl eventArgs {
     }
 }
 
-pub fn sendEvent(mut args: eventArgs) {
+// sendEvent publishes an event to the listeners and the notification targets of the process.
+pub fn sendEvent(args: eventArgs) {
+    sendEventTo(&app().notify, args)
+}
+
+// sendEventTo publishes an event to the listeners and the notification targets of the given notification context.
+pub fn sendEventTo(notify: &NotifyState, mut args: eventArgs) {
     // avoid generating a notification for REPLICA creation event.
     if args.ReqParams.contains_key(xhttp::SrvSourceReplicationRequest) {
         return;
@@ -247,9 +253,9 @@ pub fn sendEvent(mut args: eventArgs) {
     crypto::RemoveSensitiveEntries(&mut args.Object.UserDefined);
     crypto::RemoveInternalEntries(&mut args.Object.UserDefined);
 
-    if app().notify.http_listen.NumSubscribers(pubsub::MaskFromMaskable(&args.EventName)) > 0 {
-        app().notify.http_listen.Publish(args.ToEvent(false));
+    if notify.http_listen.NumSubscribers(pubsub::MaskFromMaskable(&args.EventName)) > 0 {
+        notify.http_listen.Publish(args.ToEvent(false));
     }
 
-    app().notify.event_notifier.Send(args);
+    notify.event_notifier.Send(args);
 }
