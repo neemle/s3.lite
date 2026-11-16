@@ -17,6 +17,13 @@ use s3lite_api::vendor::cli; // cli
 
 // GlobalFlags - global flags for s3.lite.
 pub fn globalFlags() -> Vec<cli::Flag> {
+    let mut flags = dirFlags();
+    flags.extend(outputFlags());
+    flags.extend(compatFlags());
+    flags
+}
+
+fn dirFlags() -> Vec<cli::Flag> {
     vec![
     // Deprecated flag, so its hidden now - existing deployments will keep working.
     cli::Flag::String(cli::StringFlag {
@@ -32,6 +39,11 @@ pub fn globalFlags() -> Vec<cli::Flag> {
         Usage: "path to certs directory".to_string(),
         ..Default::default()
     }),
+    ]
+}
+
+fn outputFlags() -> Vec<cli::Flag> {
+    vec![
     cli::Flag::Bool(cli::BoolFlag {
         Name: "quiet".to_string(),
         Usage: "disable startup and info messages".to_string(),
@@ -47,6 +59,11 @@ pub fn globalFlags() -> Vec<cli::Flag> {
         Usage: "output logs in JSON format".to_string(),
         ..Default::default()
     }),
+    ]
+}
+
+fn compatFlags() -> Vec<cli::Flag> {
+    vec![
     // Deprecated flag, so its hidden now, existing deployments will keep working.
     cli::Flag::Bool(cli::BoolFlag {
         Name: "compat".to_string(),
@@ -61,7 +78,7 @@ pub fn globalFlags() -> Vec<cli::Flag> {
         Hidden: true,
         ..Default::default()
     }),
-]
+    ]
 }
 
 // Help template for s3.lite.

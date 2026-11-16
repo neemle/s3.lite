@@ -148,7 +148,7 @@ pub fn getResourceKey(name: &MetricName, labels: &HashMap<String, String>) -> St
     return name.to_string() + "_" + &sfx;
 }
 
-pub fn updateResourceMetrics(tele: &TeleState, subSys: MetricSubsystem, name: MetricName, val: f64, labels: &HashMap<String, String>, isCumulative: bool) {
+pub fn updateResourceMetrics(tele: &TeleState, (subSys, name): (MetricSubsystem, MetricName), val: f64, labels: &HashMap<String, String>, isCumulative: bool) {
     let _g = tele.resource_metrics_map_mu.write();
     let mut rmm = tele.resource_metrics_map.write();
     let mut subsysMetrics = match rmm.get(&subSys) {
@@ -195,26 +195,26 @@ pub fn updateDriveIOStats(tele: &TeleState, currentStats: madmin::DiskIOStats, l
     }
     let diffStats = getDiffStats(&latestStats, &currentStats);
 
-    updateResourceMetrics(tele, driveSubsystem, readsPerSec, diffStats.ReadIOs as f64 / diffInSeconds, labels, false);
+    updateResourceMetrics(tele, (driveSubsystem, readsPerSec), diffStats.ReadIOs as f64 / diffInSeconds, labels, false);
     let readKib = (diffStats.ReadSectors * sectorSize) as f64 / kib;
-    updateResourceMetrics(tele, driveSubsystem, readsKBPerSec, readKib / diffInSeconds, labels, false);
+    updateResourceMetrics(tele, (driveSubsystem, readsKBPerSec), readKib / diffInSeconds, labels, false);
 
-    updateResourceMetrics(tele, driveSubsystem, writesPerSec, diffStats.WriteIOs as f64 / diffInSeconds, labels, false);
+    updateResourceMetrics(tele, (driveSubsystem, writesPerSec), diffStats.WriteIOs as f64 / diffInSeconds, labels, false);
     let writeKib = (diffStats.WriteSectors * sectorSize) as f64 / kib;
-    updateResourceMetrics(tele, driveSubsystem, writesKBPerSec, writeKib / diffInSeconds, labels, false);
+    updateResourceMetrics(tele, (driveSubsystem, writesKBPerSec), writeKib / diffInSeconds, labels, false);
 
     let mut rdAwait = 0.0;
     if diffStats.ReadIOs > 0 {
         rdAwait = diffStats.ReadTicks as f64 / diffStats.ReadIOs as f64;
     }
-    updateResourceMetrics(tele, driveSubsystem, readsAwait, rdAwait, labels, false);
+    updateResourceMetrics(tele, (driveSubsystem, readsAwait), rdAwait, labels, false);
 
     let mut wrAwait = 0.0;
     if diffStats.WriteIOs > 0 {
         wrAwait = diffStats.WriteTicks as f64 / diffStats.WriteIOs as f64;
     }
-    updateResourceMetrics(tele, driveSubsystem, writesAwait, wrAwait, labels, false);
-    updateResourceMetrics(tele, driveSubsystem, percUtil, diffStats.TotalTicks as f64 / (diffInSeconds * 10.0), labels, false);
+    updateResourceMetrics(tele, (driveSubsystem, writesAwait), wrAwait, labels, false);
+    updateResourceMetrics(tele, (driveSubsystem, percUtil), diffStats.TotalTicks as f64 / (diffInSeconds * 10.0), labels, false);
 }
 
 pub async fn collectDriveMetrics(tele: &TeleState, m: &realtimeMetrics) {
@@ -252,10 +252,10 @@ pub async fn collectDriveMetrics(tele: &TeleState, m: &realtimeMetrics) {
         };
         let labels: HashMap<String, String> = HashMap::from([("drive".to_string(), di.Endpoint.clone())]);
         if err.is_none() {
-            updateResourceMetrics(tele, driveSubsystem, usedBytes, di.Used as f64, &labels, false);
-            updateResourceMetrics(tele, driveSubsystem, totalBytes, di.Total as f64, &labels, false);
-            updateResourceMetrics(tele, driveSubsystem, usedInodes, di.UsedInodes as f64, &labels, false);
-            updateResourceMetrics(tele, driveSubsystem, totalInodes, (di.FreeInodes + di.UsedInodes) as f64, &labels, false);
+            updateResourceMetrics(tele, (driveSubsystem, usedBytes), di.Used as f64, &labels, false);
+            updateResourceMetrics(tele, (driveSubsystem, totalBytes), di.Total as f64, &labels, false);
+            updateResourceMetrics(tele, (driveSubsystem, usedInodes), di.UsedInodes as f64, &labels, false);
+            updateResourceMetrics(tele, (driveSubsystem, totalInodes), (di.FreeInodes + di.UsedInodes) as f64, &labels, false);
         }
     }
 }
@@ -269,25 +269,25 @@ pub async fn collectLocalResourceMetrics(tele: &TeleState) {
             if net.NetStats.Name.len() > 0 {
                 let stats = &net.NetStats;
                 let labels: HashMap<String, String> = HashMap::from([("interface".to_string(), stats.Name.clone())]);
-                updateResourceMetrics(tele, interfaceSubsystem, interfaceRxBytes, stats.RxBytes as f64, &labels, true);
-                updateResourceMetrics(tele, interfaceSubsystem, interfaceRxErrors, stats.RxErrors as f64, &labels, true);
-                updateResourceMetrics(tele, interfaceSubsystem, interfaceTxBytes, stats.TxBytes as f64, &labels, true);
-                updateResourceMetrics(tele, interfaceSubsystem, interfaceTxErrors, stats.TxErrors as f64, &labels, true);
+                updateResourceMetrics(tele, (interfaceSubsystem, interfaceRxBytes), stats.RxBytes as f64, &labels, true);
+                updateResourceMetrics(tele, (interfaceSubsystem, interfaceRxErrors), stats.RxErrors as f64, &labels, true);
+                updateResourceMetrics(tele, (interfaceSubsystem, interfaceTxBytes), stats.TxBytes as f64, &labels, true);
+                updateResourceMetrics(tele, (interfaceSubsystem, interfaceTxErrors), stats.TxErrors as f64, &labels, true);
             }
         }
         if let Some(mem) = &hm.Metrics.Mem {
             if mem.Info.NodeCommon.Addr.len() > 0 {
                 let labels: HashMap<String, String> = HashMap::new();
                 let stats = &mem.Info;
-                updateResourceMetrics(tele, memSubsystem, totalMetric, stats.Total as f64, &labels, false);
-                updateResourceMetrics(tele, memSubsystem, Cow::Borrowed(memUsed), stats.Used as f64, &labels, false);
+                updateResourceMetrics(tele, (memSubsystem, totalMetric), stats.Total as f64, &labels, false);
+                updateResourceMetrics(tele, (memSubsystem, Cow::Borrowed(memUsed)), stats.Used as f64, &labels, false);
                 let perc = (stats.Used.wrapping_mul(100).wrapping_mul(100) as f64 / stats.Total as f64).round() / 100.0;
-                updateResourceMetrics(tele, memSubsystem, Cow::Borrowed(memUsedPerc), perc, &labels, false);
-                updateResourceMetrics(tele, memSubsystem, Cow::Borrowed(memFree), stats.Free as f64, &labels, false);
-                updateResourceMetrics(tele, memSubsystem, Cow::Borrowed(memShared), stats.Shared as f64, &labels, false);
-                updateResourceMetrics(tele, memSubsystem, Cow::Borrowed(memBuffers), stats.Buffers as f64, &labels, false);
-                updateResourceMetrics(tele, memSubsystem, Cow::Borrowed(memAvailable), stats.Available as f64, &labels, false);
-                updateResourceMetrics(tele, memSubsystem, Cow::Borrowed(memCache), stats.Cache as f64, &labels, false);
+                updateResourceMetrics(tele, (memSubsystem, Cow::Borrowed(memUsedPerc)), perc, &labels, false);
+                updateResourceMetrics(tele, (memSubsystem, Cow::Borrowed(memFree)), stats.Free as f64, &labels, false);
+                updateResourceMetrics(tele, (memSubsystem, Cow::Borrowed(memShared)), stats.Shared as f64, &labels, false);
+                updateResourceMetrics(tele, (memSubsystem, Cow::Borrowed(memBuffers)), stats.Buffers as f64, &labels, false);
+                updateResourceMetrics(tele, (memSubsystem, Cow::Borrowed(memAvailable)), stats.Available as f64, &labels, false);
+                updateResourceMetrics(tele, (memSubsystem, Cow::Borrowed(memCache)), stats.Cache as f64, &labels, false);
             }
         }
         if let Some(cpu) = &hm.Metrics.CPU {
@@ -296,30 +296,30 @@ pub async fn collectLocalResourceMetrics(tele: &TeleState) {
             if let Some(ts) = ts {
                 let tot = ts.User + ts.System + ts.Idle + ts.Iowait + ts.Nice + ts.Steal;
                 let cpuUserVal = (ts.User / tot * 100.0 * 100.0).round() / 100.0;
-                updateResourceMetrics(tele, cpuSubsystem, cpuUser, cpuUserVal, &labels, false);
+                updateResourceMetrics(tele, (cpuSubsystem, cpuUser), cpuUserVal, &labels, false);
                 let cpuSystemVal = (ts.System / tot * 100.0 * 100.0).round() / 100.0;
-                updateResourceMetrics(tele, cpuSubsystem, cpuSystem, cpuSystemVal, &labels, false);
+                updateResourceMetrics(tele, (cpuSubsystem, cpuSystem), cpuSystemVal, &labels, false);
                 let cpuIdleVal = (ts.Idle / tot * 100.0 * 100.0).round() / 100.0;
-                updateResourceMetrics(tele, cpuSubsystem, cpuIdle, cpuIdleVal, &labels, false);
+                updateResourceMetrics(tele, (cpuSubsystem, cpuIdle), cpuIdleVal, &labels, false);
                 let cpuIOWaitVal = (ts.Iowait / tot * 100.0 * 100.0).round() / 100.0;
-                updateResourceMetrics(tele, cpuSubsystem, cpuIOWait, cpuIOWaitVal, &labels, false);
+                updateResourceMetrics(tele, (cpuSubsystem, cpuIOWait), cpuIOWaitVal, &labels, false);
                 let cpuNiceVal = (ts.Nice / tot * 100.0 * 100.0).round() / 100.0;
-                updateResourceMetrics(tele, cpuSubsystem, cpuNice, cpuNiceVal, &labels, false);
+                updateResourceMetrics(tele, (cpuSubsystem, cpuNice), cpuNiceVal, &labels, false);
                 let cpuStealVal = (ts.Steal / tot * 100.0 * 100.0).round() / 100.0;
-                updateResourceMetrics(tele, cpuSubsystem, cpuSteal, cpuStealVal, &labels, false);
+                updateResourceMetrics(tele, (cpuSubsystem, cpuSteal), cpuStealVal, &labels, false);
             }
             let ls = &cpu.LoadStat;
             if let Some(ls) = ls {
-                updateResourceMetrics(tele, cpuSubsystem, cpuLoad1, ls.Load1, &labels, false);
-                updateResourceMetrics(tele, cpuSubsystem, cpuLoad5, ls.Load5, &labels, false);
-                updateResourceMetrics(tele, cpuSubsystem, cpuLoad15, ls.Load15, &labels, false);
+                updateResourceMetrics(tele, (cpuSubsystem, cpuLoad1), ls.Load1, &labels, false);
+                updateResourceMetrics(tele, (cpuSubsystem, cpuLoad5), ls.Load5, &labels, false);
+                updateResourceMetrics(tele, (cpuSubsystem, cpuLoad15), ls.Load15, &labels, false);
                 if cpu.CPUCount > 0 {
                     let mut perc = (ls.Load1 * 100.0 * 100.0 / cpu.CPUCount as f64).round() / 100.0;
-                    updateResourceMetrics(tele, cpuSubsystem, cpuLoad1Perc, perc, &labels, false);
+                    updateResourceMetrics(tele, (cpuSubsystem, cpuLoad1Perc), perc, &labels, false);
                     perc = (ls.Load5 * 100.0 * 100.0 / cpu.CPUCount as f64).round() / 100.0;
-                    updateResourceMetrics(tele, cpuSubsystem, cpuLoad5Perc, perc, &labels, false);
+                    updateResourceMetrics(tele, (cpuSubsystem, cpuLoad5Perc), perc, &labels, false);
                     perc = (ls.Load15 * 100.0 * 100.0 / cpu.CPUCount as f64).round() / 100.0;
-                    updateResourceMetrics(tele, cpuSubsystem, cpuLoad15Perc, perc, &labels, false);
+                    updateResourceMetrics(tele, (cpuSubsystem, cpuLoad15Perc), perc, &labels, false);
                 }
             }
         }
