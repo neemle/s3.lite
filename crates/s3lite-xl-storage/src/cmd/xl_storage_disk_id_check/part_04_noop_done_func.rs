@@ -68,7 +68,7 @@ impl xlStorageDiskIDCheck {
                         p.health.logSuccess();
                     }
                     Some(err) => {
-                        if errors::Is(err, &io::EOF) {
+                        if s3lite_errkit::is_stream_end(err) {
                             p.health.logSuccess();
                         }
                     }
@@ -280,10 +280,10 @@ pub fn diskHealthCheckOK(ctx: &Ctx, err: Option<&Error>) -> bool {
         Some(t) => t,
         None => {
             // No tracker, return
-            return err.is_none() || errors::Is(err.unwrap(), &io::EOF);
+            return err.is_none() || s3lite_errkit::is_stream_end(err.unwrap());
         }
     };
-    if err.is_none() || errors::Is(err.unwrap(), &io::EOF) {
+    if err.is_none() || s3lite_errkit::is_stream_end(err.unwrap()) {
         tracker.logSuccess();
         return true;
     }

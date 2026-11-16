@@ -311,7 +311,7 @@ impl peerRESTServer {
             let (n, err) = io::CopyN(&mut sink, &mut r.Body, 128 * units::KIB as i64).await;
             globalNetPerfRX.RX.fetch_add(n as u64, Ordering::SeqCst);
             if let Some(err) = &err {
-                if !errors::Is(err, &io::EOF) {
+                if !s3lite_errkit::is_stream_end(err) {
                     // If there is a disconnection before globalNetPerfMinDuration (we give a margin of error of 1 sec)
                     // would mean the network is not stable. Logging here will help in debugging network issues.
                     if time::Since(connectTime) < (globalNetPerfMinDuration - Duration::from_secs(1)) {

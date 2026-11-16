@@ -91,7 +91,7 @@ impl Writer {
         while off < b.len() {
             let n = self.w.Write(&b[off..]).await?;
             if n == 0 {
-                return Err(Error::from(&io::ErrShortWrite));
+                return Err(anyhow::Error::new(s3lite_errkit::short_write()));
             }
             off += n;
         }
@@ -563,7 +563,6 @@ impl Reader {
                 Step::NeedMore => match self.r.Read(&mut tmp).await {
                     Ok(0) => self.eof = true,
                     Ok(n) => self.dec.push(&tmp[..n]),
-                    Err(e) if io::IsEOF(&e) => self.eof = true,
                     Err(e) => return Err(e),
                 },
             }

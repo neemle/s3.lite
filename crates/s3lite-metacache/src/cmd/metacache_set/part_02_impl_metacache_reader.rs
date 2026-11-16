@@ -62,11 +62,11 @@ impl metacacheReader {
                 (entries.len() as i32) < o.Limit
             });
             let isEOF = match &res {
-                Err(e) => errors::Is(e, &*io::EOF),
+                Err(e) => s3lite_errkit::is_stream_end(e),
                 Ok(_) => false,
             };
             if isEOF || pastPrefix || r.nextEOF() {
-                return (entries, Some(io::EOF.clone_err()));
+                return (entries, Some(anyhow::Error::new(s3lite_errkit::StreamEnd)));
             }
             return (entries, res.err());
         }

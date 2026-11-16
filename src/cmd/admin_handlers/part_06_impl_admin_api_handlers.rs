@@ -154,7 +154,7 @@ impl adminAPIHandlers {
         loop {
             let (n, err) = io::CopyN(&mut io::Discard, &mut r.Body, 128 * units::KIB).await;
             if let Some(e) = &err {
-                if !io::IsEOF(e) && !io::IsErrUnexpectedEOF(e) {
+                if !s3lite_errkit::is_stream_end(e) && !s3lite_errkit::is_unexpected_eof(e) {
                     // would mean the network is not stable. Logging here will help in debugging network issues.
                     if connectTime.elapsed() < (globalNetPerfMinDuration - Duration::from_secs(1)) {
                         adminLogIf(&ctx, e, &[]);

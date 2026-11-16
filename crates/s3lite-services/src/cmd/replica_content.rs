@@ -22,12 +22,7 @@ async fn hashReplicaContent(r: &mut dyn crate::vendor::io::Reader) -> Result<(u6
                 h.update(&buf[..k]);
                 n += k as u64;
             }
-            Err(e) => {
-                if crate::vendor::io::IsEOF(&e) {
-                    break;
-                }
-                return Err(e);
-            }
+            Err(e) => return Err(e),
         }
     }
     Ok((n, h.finalize().to_vec()))
@@ -39,8 +34,7 @@ struct sharedPipeReader(Arc<xioutil::PipeReader>);
 #[async_trait::async_trait]
 impl crate::vendor::io::Reader for sharedPipeReader {
     async fn Read(&mut self, p: &mut [u8]) -> Result<usize> {
-        let n = self.0.PipeReader.Read(p)?;
-        if n == 0 && !p.is_empty() { Err(crate::vendor::io::EOF.clone()) } else { Ok(n) }
+        Ok(self.0.PipeReader.Read(p)?)
     }
 }
 

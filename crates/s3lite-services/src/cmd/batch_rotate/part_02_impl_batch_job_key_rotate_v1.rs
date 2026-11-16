@@ -279,7 +279,6 @@ impl std::io::Read for batchRotateSrcReader {
         let res = s3lite_rt::block_on(inner.Read(buf));
         match res {
             Ok(n) => Ok(n),
-            Err(e) if crate::vendor::io::IsEOF(&e) => Ok(0),
             Err(e) => Err(std::io::Error::new(std::io::ErrorKind::Other, e.to_string())),
         }
     }

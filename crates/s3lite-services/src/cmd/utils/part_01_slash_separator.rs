@@ -291,7 +291,7 @@ pub fn xmlDecoder<R: Read, T: serde::de::DeserializeOwned>(body: &mut R, v: &mut
     let err = d.Decode(v);
     match err {
         Err(err) => {
-            if errors::Is(&err, &*io::EOF) {
+            if s3lite_errkit::is_stream_end(&err) {
                 return Err(Error::new(xml::SyntaxError {
                     Line: 0,
                     Msg: err.to_string(),

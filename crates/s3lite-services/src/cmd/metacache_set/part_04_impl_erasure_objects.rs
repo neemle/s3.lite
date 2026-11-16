@@ -215,7 +215,7 @@ impl erasureObjects {
         // defer func() { ... }()
         o.debugln(&[&(color::Green("saveMetaCacheStream:") + "err:"), &format!("{:?}", res.as_ref().err())]);
         if let Err(err) = &res {
-            if !errors::Is(err, &*io::EOF) {
+            if !s3lite_errkit::is_stream_end(err) {
                 let mc2 = mc.clone();
                 let es = err.to_string();
                 tokio::spawn(async move {

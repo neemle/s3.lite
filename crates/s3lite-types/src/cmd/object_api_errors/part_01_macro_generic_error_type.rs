@@ -256,8 +256,8 @@ pub fn toObjectErr(oerr: Error, params: &[&str]) -> Error {
             apiErr.Object = decodeDirObject(params[1]);
         }
         return Error::new(apiErr);
-    } else if errStr == io::ErrUnexpectedEOF.to_string()
-        || errStr == io::ErrShortWrite.to_string()
+    } else if errStr == s3lite_errkit::UNEXPECTED_EOF_TEXT
+        || errStr == s3lite_errkit::SHORT_WRITE_TEXT
         || errStr == s3lite_ctx::CtxError::Canceled.to_string()
         || errStr == s3lite_ctx::CtxError::DeadlineExceeded.to_string()
     {

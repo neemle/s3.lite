@@ -372,11 +372,7 @@ impl std::io::Read for ArcReaderIo {
 #[async_trait::async_trait]
 impl crate::vendor::io::Reader for ArcReaderIo {
     async fn Read(&mut self, p: &mut [u8]) -> Result<usize> {
-        match self.0.read_shared(p) {
-            Ok(0) if !p.is_empty() => Err(crate::vendor::io::EOF.clone()),
-            Ok(n) => Ok(n),
-            Err(e) => Err(e.into()),
-        }
+        Ok(self.0.read_shared(p)?)
     }
 }
 

@@ -42,7 +42,7 @@ impl erasureServerPools {
             let mut loi = ListObjectsInfo::default();
             let (mut merged, err) = self.arc().listPath(&ctx, &mut opts).await;
             if let Some(e) = &err {
-                if !errors::Is(e, &vio::EOF) {
+                if !s3lite_errkit::is_stream_end(e) {
                     if !isErrBucketNotFound(e) {
                         storageLogOnceIf(&ctx, Some(e), &format!("erasure-list-objects-path-{}", bucket), &[]);
                     }

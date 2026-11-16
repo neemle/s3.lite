@@ -184,7 +184,7 @@ pub(super) async fn listPathRaw_inner(ctx: &Ctx, mut opts: listPathRawOptions) -
                 let mut entry = match s3lite_rt::blocking(|| r.peek()) {
                     Ok(entry) => entry,
                     Err(err) => {
-                        if errors::Is(&err, &*io::EOF) {
+                        if s3lite_errkit::is_stream_end(&err) {
                             atEOF += 1;
                             continue;
                         }

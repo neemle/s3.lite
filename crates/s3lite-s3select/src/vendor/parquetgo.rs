@@ -224,7 +224,7 @@ impl FileReader {
     pub fn NextRow(&mut self) -> Result<HashMap<String, Value>> {
         match self.rows.next() {
             Some(r) => r,
-            None => Err(crate::vendor::io::EOF.clone()),
+            None => Err(anyhow::Error::new(s3lite_errkit::StreamEnd)),
         }
     }
 

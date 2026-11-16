@@ -94,6 +94,16 @@ pub fn has_io_kind<E: ErrSource + ?Sized>(err: &E, kind: std::io::ErrorKind) -> 
     err.root().is_some_and(|root| each(root, &mut |c| c.downcast_ref::<std::io::Error>().is_some_and(|e| e.kind() == kind)))
 }
 
+/// Does any element of the chain of `err` (sources, set members, `io::Error` payloads) satisfy `pred`?
+pub fn has_where<E: ErrSource + ?Sized>(err: &E, pred: impl Fn(&(dyn StdError + 'static)) -> bool) -> bool {
+    err.root().is_some_and(|root| each(root, &mut |c| pred(c)))
+}
+
+/// Does the chain of `err` hold an `io::Error` for which `pred` is true?
+pub fn has_io_where<E: ErrSource + ?Sized>(err: &E, pred: impl Fn(&std::io::Error) -> bool) -> bool {
+    err.root().is_some_and(|root| each(root, &mut |c| c.downcast_ref::<std::io::Error>().is_some_and(&pred)))
+}
+
 /// Object-safe form of [`has`] for lists of ignorable errors (`&[&dyn ErrMatch]`).
 pub trait ErrMatch: Send + Sync {
     fn matches(&self, err: &anyhow::Error) -> bool;

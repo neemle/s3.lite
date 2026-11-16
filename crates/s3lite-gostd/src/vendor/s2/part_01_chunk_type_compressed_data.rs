@@ -46,10 +46,10 @@ pub(super) fn ErrUnsupported() -> Error {
     anyhow!("s2: unsupported input")
 }
 pub(super) fn errUnexpectedEOF() -> Error {
-    Error::from(&io::ErrUnexpectedEOF)
+    anyhow::Error::new(s3lite_errkit::unexpected_eof())
 }
 pub(super) fn errEOF() -> Error {
-    Error::from(&io::EOF)
+    anyhow::Error::new(s3lite_errkit::StreamEnd)
 }
 
 pub(super) fn crc(b: &[u8]) -> u32 {

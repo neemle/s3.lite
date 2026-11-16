@@ -204,7 +204,7 @@ pub async fn untar(ctx: &Ctx, r: Box<dyn Read + Send>, putObject: untarPutObject
         let next = tarReader.lock().Next();
         let mut header = match next {
             // if no more files are found return
-            Err(err) if errors::Is(&err, &*io::EOF) => {
+            Err(err) if s3lite_errkit::is_stream_end(&err) => {
                 while let Some(_) = wg.join_next().await {}
                 return match asyncErr.lock().take() {
                     Some(e) => Err(e),

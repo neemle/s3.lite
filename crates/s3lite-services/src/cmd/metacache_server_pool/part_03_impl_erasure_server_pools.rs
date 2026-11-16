@@ -75,7 +75,7 @@ impl erasureServerPools {
             tokio::spawn(async move {
                 let r = z.listMerged(&listCtx, o.clone(), inTx).await;
                 let failed = match &r {
-                    Err(e) => !errors::Is(e, &*io::EOF),
+                    Err(e) => !s3lite_errkit::is_stream_end(e),
                     Ok(_) => false,
                 };
                 let errStr = r.as_ref().err().map(|e| e.to_string());
@@ -145,13 +145,13 @@ impl erasureServerPools {
 
         let (e2, err) = filteredResults().await;
         entries = e2;
-        if err.is_none() || errors::Is(err.as_ref().unwrap(), &*io::EOF) {
+        if err.is_none() || s3lite_errkit::is_stream_end(err.as_ref().unwrap()) {
             // Full pages may return before the scan ends. A final page has
             // crossed the completion barrier above and must preserve scan errors.
             if listingDone.is_cancelled() {
                 let le = listingErr.lock().unwrap().as_ref().map(|e| e.clone_err());
                 if let Some(le) = le {
-                    if !errors::Is(&le, &*io::EOF) {
+                    if !s3lite_errkit::is_stream_end(&le) {
                         return (entries, Some(le));
                     }
                 }

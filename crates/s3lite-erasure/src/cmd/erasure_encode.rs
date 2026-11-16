@@ -29,7 +29,7 @@ impl multiWriter {
                 Ok(n) => {
                     self.errs[i] = None;
                     if n != blocks[i].len() {
-                        self.errs[i] = Some(io::ErrShortWrite.clone().into());
+                        self.errs[i] = Some(anyhow::Error::new(s3lite_errkit::short_write()).into());
                         self.writers[i] = None;
                     }
                 }
@@ -94,14 +94,14 @@ impl Erasure {
         loop {
             let (n, err) = io::ReadFullTuple(src, buf).await;
             if let Some(err) = &err {
-                if !IsErrIgnored(err, &[&*io::EOF, &*io::ErrUnexpectedEOF]) {
+                if !s3lite_errkit::is_end_or_truncated(err) {
                     *writers = std::mem::take(&mut writer.writers);
                     return Err(OwnedErr(&err));
                 }
             }
 
             let eof = match &err {
-                Some(err) => errors::Is(err, &*io::EOF) || errors::Is(err, &*io::ErrUnexpectedEOF),
+                Some(err) => s3lite_errkit::is_stream_end(err) || s3lite_errkit::is_unexpected_eof(err),
                 None => false,
             };
             if n == 0 && total_ != 0 {

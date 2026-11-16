@@ -366,12 +366,7 @@ impl objectAPIHandlers {
                         break Some(e);
                     }
                 }
-                Err(e) => {
-                    if io::IsEOF(&e) {
-                        break None;
-                    }
-                    break Some(e);
-                }
+                Err(e) => break Some(e),
             }
         };
         if let Some(err) = copyErr {

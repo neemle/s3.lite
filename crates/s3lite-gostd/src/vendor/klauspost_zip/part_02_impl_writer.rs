@@ -251,11 +251,7 @@ impl Read for ZipFileReader {
 #[async_trait::async_trait]
 impl crate::vendor::io::Reader for ZipFileReader {
     async fn Read(&mut self, p: &mut [u8]) -> Result<usize> {
-        let n = self.c.read(p)?;
-        if n == 0 && !p.is_empty() {
-            return Err(Error::from(&crate::vendor::io::EOF));
-        }
-        Ok(n)
+        Ok(self.c.read(p)?)
     }
 }
 

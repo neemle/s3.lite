@@ -6,28 +6,18 @@ use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use super::*;
 
-/// io.ReadFull returning Go's `(n, err)` pair.
+/// io.ReadFull returning Go's `(n, err)` pair: the partial count survives an error.
 pub async fn ReadFullTuple<R: Reader + ?Sized>(r: &mut R, buf: &mut [u8]) -> (usize, Option<Error>) {
-    let min = buf.len();
-    // keep the partial count on error
     let mut n = 0usize;
-    let mut err: Option<Error> = None;
-    if buf.len() < min {
-        return (0, Some(ErrShortBuffer.clone()));
-    }
-    while n < min && err.is_none() {
+    while n < buf.len() {
         match r.Read(&mut buf[n..]).await {
-            Ok(0) => err = Some(EOF.clone()),
+            Ok(0) if n == 0 => return (0, Some(Error::new(s3lite_errkit::StreamEnd))),
+            Ok(0) => return (n, Some(Error::new(s3lite_errkit::unexpected_eof()))),
             Ok(nn) => n += nn,
-            Err(e) => err = Some(e),
+            Err(e) => return (n, Some(e)),
         }
     }
-    if n >= min {
-        err = None;
-    } else if n > 0 && err.as_ref().map(|e| IsEOF(e)).unwrap_or(false) {
-        err = Some(ErrUnexpectedEOF.clone());
-    }
-    (n, err)
+    (n, None)
 }
 
 /// io.ReadAll (EOF is not an error).
@@ -38,12 +28,7 @@ pub async fn ReadAll<R: Reader>(mut r: R) -> Result<Vec<u8>> {
         match r.Read(&mut tmp).await {
             Ok(0) => return Ok(b),
             Ok(n) => b.extend_from_slice(&tmp[..n]),
-            Err(e) => {
-                if IsEOF(&e) {
-                    return Ok(b);
-                }
-                return Err(e);
-            }
+            Err(e) => return Err(e),
         }
     }
 }
@@ -58,22 +43,16 @@ pub async fn Copy<W: Writer + ?Sized, R: Reader + ?Sized>(dst: &mut W, src: &mut
 pub async fn CopyBuffer<W: Writer + ?Sized, R: Reader + ?Sized>(dst: &mut W, src: &mut R, buf: &mut [u8]) -> Result<i64> {
     let mut written: i64 = 0;
     loop {
-        let nr = match src.Read(buf).await {
-            Ok(0) => return Ok(written),
-            Ok(n) => n,
-            Err(e) => {
-                if IsEOF(&e) {
-                    return Ok(written);
-                }
-                return Err(e);
-            }
+        let nr = match src.Read(buf).await? {
+            0 => return Ok(written),
+            n => n,
         };
         let nw = dst.Write(&buf[..nr]).await?;
         if nw > 0 {
             written += nw as i64;
         }
         if nr != nw {
-            return Err(ErrShortWrite.clone());
+            return Err(Error::new(s3lite_errkit::short_write()));
         }
     }
 }
@@ -91,8 +70,8 @@ pub async fn CopyN<W: Writer + ?Sized, R: Reader + ?Sized>(dst: &mut W, src: &mu
     if written == n {
         return (n, None);
     }
-    // src stopped early; must have been EOF.
-    (written, Some(EOF.clone()))
+    // src stopped early
+    (written, Some(Error::new(s3lite_errkit::StreamEnd)))
 }
 
 // ---- blocking twins over std::io ----
@@ -116,7 +95,7 @@ pub fn LimitReader<R>(r: R, n: i64) -> LimitedReader<R> {
 impl<R: Reader> Reader for LimitedReader<R> {
     async fn Read(&mut self, p: &mut [u8]) -> Result<usize> {
         if self.N <= 0 {
-            return Err(EOF.clone());
+            return Ok(0);
         }
         let mut p = p;
         if p.len() as i64 > self.N {
@@ -182,8 +161,7 @@ impl<R: std::io::Read> std::io::Read for NopCloserT<R> {
 
 impl<R: Send + Sync + std::io::Read> ReadCloser for std::sync::Mutex<NopCloserT<R>> {
     fn Read(&self, p: &mut [u8]) -> Result<usize> {
-        let n = self.lock().unwrap().0.read(p)?;
-        eof_if_zero(n, p)
+        Ok(self.lock().unwrap().0.read(p)?)
     }
     fn Close(&self) -> Result<()> {
         Ok(())
@@ -227,8 +205,7 @@ impl std::io::Read for BytesReader {
 #[async_trait]
 impl Reader for BytesReader {
     async fn Read(&mut self, p: &mut [u8]) -> Result<usize> {
-        let n = std::io::Read::read(self, p)?;
-        eof_if_zero(n, p)
+        Ok(std::io::Read::read(self, p)?)
     }
 }
 
@@ -238,15 +215,9 @@ impl ReaderAt for BytesReader {
         if offset < 0 {
             return Err(anyhow!("bytes.Reader.ReadAt: negative offset"));
         }
-        let off = offset as usize;
-        if off >= self.data.len() {
-            return Err(EOF.clone());
-        }
+        let off = (offset as usize).min(self.data.len());
         let n = (self.data.len() - off).min(buf.len());
         buf[..n].copy_from_slice(&self.data[off..off + n]);
-        if n < buf.len() {
-            return Err(EOF.clone());
-        }
         Ok(n)
     }
 }

@@ -80,7 +80,6 @@ impl std::io::Read for IoToStd {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         match g23_block_on(self.0.Read(buf)) {
             Ok(n) => Ok(n),
-            Err(e) if io::IsEOF(&e) => Ok(0),
             Err(e) => Err(std::io::Error::new(std::io::ErrorKind::Other, e)),
         }
     }
@@ -114,7 +113,6 @@ impl std::io::Read for RcRead {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         match self.0.Read(buf) {
             Ok(n) => Ok(n),
-            Err(e) if io::IsEOF(&e) => Ok(0),
             Err(e) => Err(std::io::Error::new(std::io::ErrorKind::Other, e)),
         }
     }
@@ -179,12 +177,7 @@ impl hash::AnyReader for RdChain {
 #[async_trait::async_trait]
 impl io::Reader for RdChain {
     async fn Read(&mut self, p: &mut [u8]) -> Result<usize> {
-        let n = std::io::Read::read(&mut self.r, p)?;
-        if n == 0 && !p.is_empty() {
-            Err(io::EOF.clone_err())
-        } else {
-            Ok(n)
-        }
+        Ok(std::io::Read::read(&mut self.r, p)?)
     }
 }
 

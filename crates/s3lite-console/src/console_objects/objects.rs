@@ -114,7 +114,6 @@ async fn pump(mut reader: GetObjectReader, tx: Sender) {
                     break;
                 }
             }
-            Err(e) if io::IsEOF(&e) => break,
             Err(e) => {
                 let _ = tx.send(Err(std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))).await;
                 break;

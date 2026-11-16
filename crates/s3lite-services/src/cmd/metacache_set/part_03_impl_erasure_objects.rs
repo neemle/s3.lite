@@ -127,14 +127,14 @@ impl erasureObjects {
             let (mut partN, perr) = o.findFirstPart(&fi);
             match perr {
                 None => {}
-                Some(e) if errors::Is(&e, &*io::ErrUnexpectedEOF) => {
+                Some(e) if s3lite_errkit::is_unexpected_eof(&e) => {
                     if let Err(err) = retryWait(&mut st, ctx, &o, &rpc).await {
                         return (entries, Some(err));
                     }
                     continue;
                 }
-                Some(e) if errors::Is(&e, &*io::EOF) => {
-                    return (entries, Some(io::EOF.clone_err()));
+                Some(e) if s3lite_errkit::is_stream_end(&e) => {
+                    return (entries, Some(anyhow::Error::new(s3lite_errkit::StreamEnd)));
                 }
                 Some(_) => {}
             }
@@ -173,7 +173,7 @@ impl erasureObjects {
                     internalLogIf(ctx, bi.as_ref().err(), &[]);
                     if let Ok(bi) = &bi {
                         if bi.pastPrefix(&o.Prefix) {
-                            return (entries, Some(io::EOF.clone_err()));
+                            return (entries, Some(anyhow::Error::new(s3lite_errkit::StreamEnd)));
                         }
                     }
                 }
@@ -204,7 +204,7 @@ impl erasureObjects {
                     return (entries, None);
                 }
                 if let Some(err) = err {
-                    if !errors::Is(&err, &*io::EOF) {
+                    if !s3lite_errkit::is_stream_end(&err) {
                         let oerr = toObjectErr(err, &[sysMetaBucket, &o.objectPath(partN)]);
                         if oerr.downcast_ref::<ObjectNotFound>().is_some() {
                             if let Err(err) = retryWait(&mut st, ctx, &o, &rpc).await {
@@ -232,12 +232,12 @@ impl erasureObjects {
                     Ok(bi) if !bi.EOS => bi,
                     _ => {
                         // We are done and there are no more parts.
-                        return (entries, Some(io::EOF.clone_err()));
+                        return (entries, Some(anyhow::Error::new(s3lite_errkit::StreamEnd)));
                     }
                 };
                 if bi.endedPrefix(&o.Prefix) {
                     // Nothing more for prefix.
-                    return (entries, Some(io::EOF.clone_err()));
+                    return (entries, Some(anyhow::Error::new(s3lite_errkit::StreamEnd)));
                 }
                 partN += 1;
                 st.retries = 0;

@@ -104,7 +104,7 @@ impl objectAPIHandlers {
             let part = mp.NextRawPart();
             let mut part = match part {
                 Err(err) => {
-                    if crate::vendor::errors::Is(&err, &io::EOF) {
+                    if s3lite_errkit::is_stream_end(&err) {
                         break;
                     }
                     let mut apiErr = errorCodes.ToAPIErr(ErrMalformedPOSTRequest);
@@ -178,7 +178,7 @@ impl objectAPIHandlers {
                 let _ = part.Close(); // Go ignores the returned error
 
                 if let Some(err) = &err {
-                    if !crate::vendor::errors::Is(err, &io::EOF) {
+                    if !s3lite_errkit::is_stream_end(err) {
                         let mut apiErr = errorCodes.ToAPIErr(ErrMalformedPOSTRequest);
                         apiErr.Description = format!("{} ({})", apiErr.Description, err);
                         writeErrorResponse(&ctx, w, apiErr, &r.URL);
@@ -817,7 +817,6 @@ impl std::io::Read for g07PostSrcReader {
         let res = s3lite_rt::block_on(inner.Read(buf));
         match res {
             Ok(n) => Ok(n),
-            Err(e) if io::IsEOF(&e) => Ok(0),
             Err(e) => Err(std::io::Error::new(std::io::ErrorKind::Other, e.to_string())),
         }
     }

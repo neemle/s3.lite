@@ -192,7 +192,7 @@ impl<'a> walkDirState<'a> {
                             // It is totally possible that xl.meta was overwritten
                             // while being concurrently listed at the same time in
                             // such scenarios the 'xl.meta' might get truncated
-                            if !IsErrIgnored(&err, &[&io::EOF, &io::ErrUnexpectedEOF]) {
+                            if !s3lite_errkit::is_end_or_truncated(&err) {
                                 internalLogOnceIf(ctx, Some(&err), "metacache-walk-read-metadata", &[]);
                             }
                             continue;
@@ -215,7 +215,7 @@ impl<'a> walkDirState<'a> {
                     diskHealthCheckOK(ctx, res.as_ref().err());
                     match res {
                         Err(err) => {
-                            if !IsErrIgnored(&err, &[&io::EOF, &io::ErrUnexpectedEOF]) {
+                            if !s3lite_errkit::is_end_or_truncated(&err) {
                                 internalLogIf(ctx, Some(&err), &[]);
                             }
                             continue;

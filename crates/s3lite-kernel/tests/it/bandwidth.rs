@@ -13,13 +13,13 @@ fn reader(m: &Arc<Monitor>, o: &BucketOptions, data: Vec<u8>, header: isize) -> 
     NewMonitoredReader(CancellationToken::new(), m.clone(), Box::new(std::io::Cursor::new(data)), ro)
 }
 
-async fn drain(r: &mut MonitoredReader) -> (usize, String) {
+async fn drain(r: &mut MonitoredReader) -> usize {
     let mut total = 0;
     let mut buf = [0u8; 1024];
     loop {
-        match r.Read(&mut buf).await {
-            Ok(n) => total += n,
-            Err(e) => return (total, e.to_string()),
+        match r.Read(&mut buf).await.expect("a monitored read does not fail") {
+            0 => return total,
+            n => total += n,
         }
     }
 }
@@ -41,10 +41,10 @@ async fn limits_are_split_across_nodes_and_can_be_removed() {
 }
 
 #[tokio::test]
-async fn an_unthrottled_reader_passes_everything_through_then_reports_eof() {
+async fn an_unthrottled_reader_passes_everything_through_then_ends() {
     let m = NewMonitor(CancellationToken::new(), 1);
     let mut r = reader(&m, &opts("b", "a"), vec![7u8; 3000], 0);
-    assert_eq!(drain(&mut r).await, (3000, "EOF".to_string()));
+    assert_eq!(drain(&mut r).await, 3000);
 }
 
 #[tokio::test]
@@ -53,8 +53,8 @@ async fn a_throttled_reader_delivers_the_data_and_feeds_the_report() {
     m.SetBandwidthLimit("b", "a", 20_000_000);
     let o = opts("b", "a");
     let mut r = reader(&m, &o, vec![1u8; 5000], 0);
-    assert_eq!(drain(&mut r).await, (5000, "EOF".to_string()));
-    assert!(r.Read(&mut [0u8; 8]).await.is_err(), "after EOF every read fails with the remembered error");
+    assert_eq!(drain(&mut r).await, 5000);
+    assert_eq!(r.Read(&mut [0u8; 8]).await.unwrap(), 0, "the end of the stream stays the end");
     let report = m.GetReport(&SelectBuckets(vec![]));
     let d = report.BucketStats.get(&o).expect("the throttled bucket is reported");
     assert_eq!(d.LimitInBytesPerSecond, 20_000_000, "per node limit times node count");
@@ -67,7 +67,7 @@ async fn the_header_counts_against_the_budget_before_the_payload() {
     let m = NewMonitor(CancellationToken::new(), 1);
     m.SetBandwidthLimit("b", "a", 10_000_000);
     let mut r = reader(&m, &opts("b", "a"), vec![2u8; 100], 40);
-    assert_eq!(drain(&mut r).await.0, 100, "all payload bytes arrive although a 40 byte header was budgeted");
+    assert_eq!(drain(&mut r).await, 100, "all payload bytes arrive although a 40 byte header was budgeted");
 }
 
 #[test]

@@ -334,12 +334,7 @@ pub async fn GetObject(ctx: &Ctx, api: &dyn ObjectLayer, bucket: &str, object: &
                     break Err(e.into());
                 }
             }
-            Err(e) => {
-                if crate::vendor::io::IsEOF(&e) {
-                    break Ok(());
-                }
-                break Err(e);
-            }
+            Err(e) => break Err(e),
         }
     };
     let _ = reader.Close();

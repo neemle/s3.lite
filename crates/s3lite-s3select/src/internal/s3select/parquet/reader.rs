@@ -44,7 +44,7 @@ impl Reader {
         let nextRow = match self.r.NextRow() {
             Ok(r) => r,
             Err(err) => {
-                if crate::vendor::io::IsEOF(&err) {
+                if s3lite_errkit::is_stream_end(&err) {
                     return Err(err);
                 }
                 return Err(errParquetParsingError(err).into());

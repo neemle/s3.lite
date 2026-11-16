@@ -156,7 +156,6 @@ pub struct SyncIoReader(pub Box<dyn io::Reader>);
 pub fn syncReadFrom(r: &mut dyn io::Reader, p: &mut [u8]) -> std::io::Result<usize> {
     match block_on_sync(r.Read(p)) {
         Ok(n) => Ok(n),
-        Err(e) if io::IsEOF(&e) => Ok(0),
         Err(e) => Err(std::io::Error::new(std::io::ErrorKind::Other, e)),
     }
 }

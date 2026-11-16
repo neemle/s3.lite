@@ -104,7 +104,7 @@ impl S3Select {
             match self.recordReader.as_mut().unwrap().get_mut().Read(rec.take()) {
                 Err(e) => {
                     err = Some(e);
-                    if !goio::IsEOF(err.as_ref().unwrap()) {
+                    if !s3lite_errkit::is_stream_end(err.as_ref().unwrap()) {
                         break;
                     }
 

@@ -17,7 +17,7 @@ impl crate::vendor::io::Reader for s3ChunkedReader {
     async fn Read(&mut self, p: &mut [u8]) -> Result<usize> {
         let (n, err) = s3ChunkedReader::Read(self, p).await;
         match err {
-            Some(e) if n == 0 => Err(e),
+            Some(e) if n == 0 && !sv4IsEOF(&e) => Err(e),
             _ => Ok(n),
         }
     }

@@ -133,7 +133,7 @@ impl erasureServerPools {
                 if s3lite_ctx::is_canceled(&e) {
                     // Context is canceled, return at once.
                     // request canceled, no entries to return
-                    return (entries, Some(io::EOF.clone_err()));
+                    return (entries, Some(anyhow::Error::new(s3lite_errkit::StreamEnd)));
                 }
                 if !(s3lite_ctx::is_deadline_exceeded(&e) || IsErr(&e, &[&*grid::ErrDisconnected])) {
                     // Report error once per bucket, but continue listing.x
@@ -146,7 +146,7 @@ impl erasureServerPools {
                 let c = c.unwrap();
                 if c.fileNotFound {
                     // No cache found, no entries found.
-                    return (entries, Some(io::EOF.clone_err()));
+                    return (entries, Some(anyhow::Error::new(s3lite_errkit::StreamEnd)));
                 }
                 if c.status == scanStateError || c.status == scanStateNone {
                     o.ID = String::new();
@@ -172,7 +172,7 @@ impl erasureServerPools {
                 let (e, er) = z.listAndSave(ctx, o).await;
                 entries = e;
                 lerr = er;
-                if lerr.is_none() || lerr.as_ref().map(|e| errors::Is(e, &*io::EOF)).unwrap_or(false) {
+                if lerr.is_none() || lerr.as_ref().map(|e| s3lite_errkit::is_stream_end(e)).unwrap_or(false) {
                     return (entries, lerr);
                 }
                 entries.truncate(0);
@@ -194,7 +194,7 @@ impl erasureServerPools {
             }
             let expected = match &lerr {
                 None => true,
-                Some(e) => s3lite_ctx::is_canceled(e) || s3lite_ctx::is_deadline_exceeded(e) || IsErr(e, &[&*io::EOF]),
+                Some(e) => s3lite_ctx::is_canceled(e) || s3lite_ctx::is_deadline_exceeded(e) || s3lite_errkit::is_stream_end(e),
             };
             if expected {
                 // Expected good errors we don't need to return error.
@@ -263,7 +263,7 @@ impl erasureServerPools {
             }
         }
         if !truncated {
-            return (entries, Some(io::EOF.clone_err()));
+            return (entries, Some(anyhow::Error::new(s3lite_errkit::StreamEnd)));
         }
         (entries, None)
     }
@@ -275,7 +275,7 @@ impl erasureServerPools {
         if let Err(err) = self.GetBucketInfo(ctx, bucket, BucketOptions::default()).await {
             return err;
         }
-        io::EOF.clone_err()
+        anyhow::Error::new(s3lite_errkit::StreamEnd)
     }
 
     // listingRLock covers the lock domains used by normal same-key mutations.

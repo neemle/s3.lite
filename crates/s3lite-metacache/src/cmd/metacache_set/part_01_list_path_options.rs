@@ -248,7 +248,7 @@ impl listPathOptions {
             if let Some(tx) = resCh.take() {
                 // Nobody wants it if ctx is done (send fails silently).
                 if ctx2.err().is_none() {
-                    let _ = tx.send((results, Some(io::EOF.clone_err())));
+                    let _ = tx.send((results, Some(anyhow::Error::new(s3lite_errkit::StreamEnd))));
                 }
             }
         });
@@ -294,7 +294,7 @@ impl listPathOptions {
                 Some(v) => v,
                 None => {
                     o.debugln(&[&"no match in metadata, waiting"]);
-                    return (-1, Some(io::ErrUnexpectedEOF.clone_err()));
+                    return (-1, Some(anyhow::Error::new(s3lite_errkit::unexpected_eof())));
                 }
             };
             // Go: err := json.Unmarshal(...); if !ok { ... } -- the error is effectively ignored.
@@ -314,7 +314,7 @@ impl listPathOptions {
             }
             if tmp.EOS {
                 o.debugln(&[&"no match, at EOS", v]);
-                return (-3, Some(io::EOF.clone_err()));
+                return (-3, Some(anyhow::Error::new(s3lite_errkit::StreamEnd)));
             }
             o.debugln(&[&"First ", &tmp.First, &"<", &search, &" search", &i]);
             i += 1;
@@ -334,7 +334,7 @@ pub fn getMetacacheBlockInfo(fi: &FileInfo, block: i32) -> Result<metacacheBlock
     let partKey = format!("{}-metacache-part-{}", ReservedMetadataPrefixLower, block);
     let v = match fi.Metadata.get(&partKey) {
         Some(v) => v,
-        None => return Err(io::ErrUnexpectedEOF.clone_err()),
+        None => return Err(anyhow::Error::new(s3lite_errkit::unexpected_eof())),
     };
     Ok(serde_json::from_str::<metacacheBlock>(v)?)
 }

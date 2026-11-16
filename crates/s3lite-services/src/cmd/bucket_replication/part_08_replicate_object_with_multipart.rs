@@ -408,13 +408,7 @@ impl std::io::Read for PartReader {
                 self.remaining -= n as i64;
                 Ok(n)
             }
-            Err(e) => {
-                if io::IsEOF(&e) {
-                    Ok(0)
-                } else {
-                    Err(std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))
-                }
-            }
+            Err(e) => Err(std::io::Error::new(std::io::ErrorKind::Other, e.to_string())),
         }
     }
 }
@@ -466,13 +460,7 @@ impl tokio::io::AsyncRead for GrAsyncRead {
                         buf.put_slice(&tmp[..n]);
                         std::task::Poll::Ready(Ok(()))
                     }
-                    Err(e) => {
-                        if io::IsEOF(&e) {
-                            std::task::Poll::Ready(Ok(()))
-                        } else {
-                            std::task::Poll::Ready(Err(std::io::Error::new(std::io::ErrorKind::Other, e.to_string())))
-                        }
-                    }
+                    Err(e) => std::task::Poll::Ready(Err(std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))),
                 }
             }
         }

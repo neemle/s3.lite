@@ -36,15 +36,11 @@ pub struct MonitorReaderOptions {
 
 impl MonitoredReader {
     /// Read implements a throttled read
-    // Go returns (n, err); here Ok(n) / Err(e). EOF is surfaced as Err("EOF") like io.EOF.
+    // Go returns (n, err); here Ok(n) / Err(e). The end of the stream is `Ok(0)`.
     pub async fn Read(&mut self, buf: &mut [u8]) -> Result<usize> {
         let throttle = match &self.throttle {
             None => {
-                let n = self.r.read(buf).await?;
-                if n == 0 && !buf.is_empty() {
-                    return Err(anyhow!("EOF"));
-                }
-                return Ok(n);
+                return Ok(self.r.read(buf).await?);
             }
             Some(t) => t.clone(),
         };
@@ -83,10 +79,7 @@ impl MonitoredReader {
         }
         limiter.WaitN(&self.ctx, tokens).await?;
         let n = match self.r.read(&mut buf[..need as usize]).await {
-            Ok(0) if need > 0 => {
-                self.lastErr = Some(anyhow!("EOF"));
-                return Err(anyhow!("EOF"));
-            }
+            Ok(0) if need > 0 => return Ok(0),
             Ok(n) => n,
             Err(e) => {
                 self.lastErr = Some(crate::internal::ioutil::OwnedError(&e));

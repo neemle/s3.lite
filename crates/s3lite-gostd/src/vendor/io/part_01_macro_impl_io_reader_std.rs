@@ -17,8 +17,7 @@ macro_rules! impl_io_Reader_std {
         #[async_trait::async_trait]
         impl $crate::vendor::io::Reader for $t {
             async fn Read(&mut self, p: &mut [u8]) -> anyhow::Result<usize> {
-                let n = std::io::Read::read(self, p)?;
-                if n == 0 && !p.is_empty() { Err($crate::vendor::io::EOF.clone()) } else { Ok(n) }
+                Ok(std::io::Read::read(self, p)?)
             }
         }
     )*};
@@ -31,8 +30,7 @@ macro_rules! impl_io_Reader_async {
         #[async_trait::async_trait]
         impl $crate::vendor::io::Reader for $t {
             async fn Read(&mut self, p: &mut [u8]) -> anyhow::Result<usize> {
-                let n = tokio::io::AsyncReadExt::read(self, p).await?;
-                if n == 0 && !p.is_empty() { Err($crate::vendor::io::EOF.clone()) } else { Ok(n) }
+                Ok(tokio::io::AsyncReadExt::read(self, p).await?)
             }
         }
     )*};
@@ -61,27 +59,17 @@ pub const SeekStart: i32 = 0;
 pub const SeekCurrent: i32 = 1;
 pub const SeekEnd: i32 = 2;
 
-pub static EOF: SentinelErr = SentinelErr::new("EOF");
-pub static ErrUnexpectedEOF: SentinelErr = SentinelErr::new("unexpected EOF");
-pub static ErrShortWrite: SentinelErr = SentinelErr::new("short write");
-pub static ErrShortBuffer: SentinelErr = SentinelErr::new("short buffer");
-pub static ErrClosedPipe: SentinelErr = SentinelErr::new("io: read/write on closed pipe");
+pub(super) const CLOSED_PIPE: &str = "io: read/write on closed pipe";
 
-/// errors.Is(err, io.EOF)
-pub fn IsEOF<E: ErrSource + ?Sized>(err: &E) -> bool {
-    errors::Is(err, &EOF)
-}
-
-/// errors.Is(err, io.ErrUnexpectedEOF)
-pub fn IsErrUnexpectedEOF<E: ErrSource + ?Sized>(err: &E) -> bool {
-    errors::Is(err, &ErrUnexpectedEOF)
+pub(super) fn closed_pipe() -> Error {
+    Error::new(std::io::Error::new(std::io::ErrorKind::BrokenPipe, CLOSED_PIPE))
 }
 
 // ---------------------------------------------------------------------------------------------
 // Interfaces
 // ---------------------------------------------------------------------------------------------
 
-/// io.Reader. Returns `Err(io::EOF)` (or `Ok(0)` for a non-empty buffer) at end of stream.
+/// io.Reader. `Ok(0)` for a non-empty buffer is the end of the stream (as for `std::io::Read`).
 #[async_trait]
 pub trait Reader: Send {
     async fn Read(&mut self, p: &mut [u8]) -> Result<usize>;
@@ -145,23 +133,6 @@ pub trait Seeker {
     fn Seek(&mut self, offset: i64, whence: i32) -> Result<i64>;
 }
 
-// helper: map std "Ok(0) on non-empty buf" to a Go style EOF
-pub(super) fn eof_if_zero(n: usize, p: &[u8]) -> Result<usize> {
-    if n == 0 && !p.is_empty() {
-        Err(EOF.clone())
-    } else {
-        Ok(n)
-    }
-}
-
-pub(super) fn is_eof_or_zero(r: &Result<usize>) -> bool {
-    match r {
-        Ok(0) => true,
-        Ok(_) => false,
-        Err(e) => IsEOF(e),
-    }
-}
-
 // ---------------------------------------------------------------------------------------------
 // Blanket-ish impls for Reader / Writer / Closer
 // ---------------------------------------------------------------------------------------------
@@ -190,39 +161,35 @@ impl<R: Reader + ?Sized> Reader for Box<R> {
 #[async_trait]
 impl Reader for dyn ReadCloser {
     async fn Read(&mut self, p: &mut [u8]) -> Result<usize> {
-        let n = ReadCloser::Read(&*self, p)?;
-        eof_if_zero(n, p)
+        ReadCloser::Read(&*self, p)
     }
 }
 
 #[async_trait]
 impl<T: AsRef<[u8]> + Send> Reader for std::io::Cursor<T> {
     async fn Read(&mut self, p: &mut [u8]) -> Result<usize> {
-        let n = std::io::Read::read(self, p)?;
-        eof_if_zero(n, p)
+        Ok(std::io::Read::read(self, p)?)
     }
 }
 
 #[async_trait]
 impl Reader for &[u8] {
     async fn Read(&mut self, p: &mut [u8]) -> Result<usize> {
-        let n = std::io::Read::read(self, p)?;
-        eof_if_zero(n, p)
+        Ok(std::io::Read::read(self, p)?)
     }
 }
 
 #[async_trait]
 impl Reader for std::io::Empty {
     async fn Read(&mut self, p: &mut [u8]) -> Result<usize> {
-        eof_if_zero(0, p)
+        Ok(0)
     }
 }
 
 #[async_trait]
 impl Reader for std::fs::File {
     async fn Read(&mut self, p: &mut [u8]) -> Result<usize> {
-        let n = std::io::Read::read(self, p)?;
-        eof_if_zero(n, p)
+        Ok(std::io::Read::read(self, p)?)
     }
 }
 
@@ -232,8 +199,7 @@ pub struct StdReader<R>(pub R);
 #[async_trait]
 impl<R: std::io::Read + Send> Reader for StdReader<R> {
     async fn Read(&mut self, p: &mut [u8]) -> Result<usize> {
-        let n = self.0.read(p)?;
-        eof_if_zero(n, p)
+        Ok(self.0.read(p)?)
     }
 }
 
@@ -250,8 +216,7 @@ pub struct AsyncReader<R>(pub R);
 impl<R: tokio::io::AsyncRead + Unpin + Send> Reader for AsyncReader<R> {
     async fn Read(&mut self, p: &mut [u8]) -> Result<usize> {
         use tokio::io::AsyncReadExt;
-        let n = self.0.read(p).await?;
-        eof_if_zero(n, p)
+        Ok(self.0.read(p).await?)
     }
 }
 
@@ -325,37 +290,12 @@ impl std::io::Write for Discard {
 // ReadAtLeast / ReadFull / ReadAll / Copy*
 // ---------------------------------------------------------------------------------------------
 
-/// io.ReadAtLeast
-pub async fn ReadAtLeast<R: Reader + ?Sized>(r: &mut R, buf: &mut [u8], min: usize) -> Result<usize> {
-    if buf.len() < min {
-        return Err(ErrShortBuffer.clone());
-    }
-    let mut n = 0usize;
-    let mut err: Option<Error> = None;
-    while n < min && err.is_none() {
-        match r.Read(&mut buf[n..]).await {
-            Ok(0) => {
-                err = Some(EOF.clone());
-            }
-            Ok(nn) => n += nn,
-            Err(e) => err = Some(e),
-        }
-    }
-    if n >= min {
-        err = None;
-    } else if n > 0 && err.as_ref().map(|e| IsEOF(e)).unwrap_or(false) {
-        err = Some(ErrUnexpectedEOF.clone());
-    }
-    match err {
-        None => Ok(n),
-        Some(e) => Err(e),
-    }
-}
-
-/// io.ReadFull
+/// io.ReadFull: fills `buf`; `StreamEnd` when the stream ended before the first byte, `UnexpectedEof` after a partial fill.
 pub async fn ReadFull<R: Reader + ?Sized>(r: &mut R, buf: &mut [u8]) -> Result<usize> {
-    let min = buf.len();
-    ReadAtLeast(r, buf, min).await
+    match ReadFullTuple(r, buf).await {
+        (n, None) => Ok(n),
+        (_, Some(e)) => Err(e),
+    }
 }
 
 /// tokio in-memory duplex stream as an `io::Writer` (writer half of an io.Pipe-like pair).

@@ -39,15 +39,15 @@ pub const metacacheStreamVersion: u8 = 2;
 // and this reader accepts Go output incl. S2-only blocks). msgp is replaced by rmp (a stand-in).
 
 pub(super) fn mcs_eof() -> Error {
-    io::EOF.clone_err()
+    anyhow::Error::new(s3lite_errkit::StreamEnd)
 }
 
 pub(super) fn mcs_unexpectedEOF() -> Error {
-    io::ErrUnexpectedEOF.clone_err()
+    anyhow::Error::new(s3lite_errkit::unexpected_eof())
 }
 
 pub(super) fn mcs_isEOF(e: &Error) -> bool {
-    errors::Is(e, &*io::EOF)
+    s3lite_errkit::is_stream_end(e)
 }
 
 pub(super) fn mcs_ioErr(e: &std::io::Error) -> Error {

@@ -5,8 +5,13 @@
 //! Errors whose text travels between nodes implement [`WireCode`] so the frozen strings live next to the variants.
 mod chain;
 mod set;
+mod stream;
 mod wire;
 
-pub use chain::{find, has, has_io_kind, ErrMatch, ErrSource};
+pub use chain::{find, has, has_io_kind, has_io_where, has_where, ErrMatch, ErrSource};
 pub use set::ErrorSet;
+pub use stream::{
+    is_end_or_truncated, is_stream_end, is_unexpected_eof, short_write, unexpected_eof, StreamEnd, Truncated,
+    SHORT_WRITE_TEXT, STREAM_END_TEXT, UNEXPECTED_EOF_TEXT,
+};
 pub use wire::WireCode;

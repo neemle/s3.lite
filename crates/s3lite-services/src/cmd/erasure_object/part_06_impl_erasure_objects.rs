@@ -42,12 +42,7 @@ pub struct g14AsyncReadIo<T>(pub T);
 #[async_trait::async_trait]
 impl<T: tokio::io::AsyncRead + Send + Unpin> crate::vendor::io::Reader for g14AsyncReadIo<T> {
     async fn Read(&mut self, p: &mut [u8]) -> Result<usize> {
-        let n = tokio::io::AsyncReadExt::read(&mut self.0, p).await?;
-        if n == 0 && !p.is_empty() {
-            Err(crate::vendor::io::EOF.clone())
-        } else {
-            Ok(n)
-        }
+        Ok(tokio::io::AsyncReadExt::read(&mut self.0, p).await?)
     }
 }
 

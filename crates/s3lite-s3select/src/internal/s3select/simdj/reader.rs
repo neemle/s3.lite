@@ -41,7 +41,7 @@ impl Reader {
                         return Err(errJSONParsingError(crate::internal::ioutil::OwnedError(&err)).into());
                     }
                 }
-                return Err(crate::vendor::io::EOF.clone());
+                return Err(anyhow::Error::new(s3lite_errkit::StreamEnd));
             }
         };
         let mut dstRec = match dst.and_then(|d| d.into_any().downcast::<Record>().ok()) {
@@ -98,12 +98,12 @@ impl Reader {
                     return;
                 },
             }
-            if inn.Error.is_some() && !crate::vendor::io::IsEOF(inn.Error.as_ref().unwrap()) {
+            if inn.Error.is_some() && !s3lite_errkit::is_stream_end(inn.Error.as_ref().unwrap()) {
                 *err.lock().unwrap() = Some(crate::internal::ioutil::OwnedError(inn.Error.as_ref().unwrap()));
                 return;
             }
             if inn.Value.is_none() {
-                if inn.Error.is_some() && crate::vendor::io::IsEOF(inn.Error.as_ref().unwrap()) {
+                if inn.Error.is_some() && s3lite_errkit::is_stream_end(inn.Error.as_ref().unwrap()) {
                     return;
                 }
                 continue;
@@ -156,7 +156,7 @@ impl Reader {
                     }
                 }
             }
-            if inn.Error.is_some() && crate::vendor::io::IsEOF(inn.Error.as_ref().unwrap()) {
+            if inn.Error.is_some() && s3lite_errkit::is_stream_end(inn.Error.as_ref().unwrap()) {
                 return;
             }
         }

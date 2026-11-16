@@ -14,5 +14,5 @@ pub use crate::vendor::io::Reader as IoReader;
 
 /// True for Go's io.EOF.
 pub fn isEOF(e: &anyhow::Error) -> bool {
-    crate::vendor::io::IsEOF(e)
+    s3lite_errkit::is_stream_end(e)
 }

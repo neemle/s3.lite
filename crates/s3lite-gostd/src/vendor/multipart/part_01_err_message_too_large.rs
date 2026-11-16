@@ -23,12 +23,12 @@ impl std::error::Error for MessageTooLargeError {}
 
 pub(super) fn eof_err() -> anyhow::Error {
     // io.EOF
-    crate::vendor::io::EOF.clone_err()
+    anyhow::Error::new(s3lite_errkit::StreamEnd)
 }
 
 pub(super) fn unexpected_eof_err() -> anyhow::Error {
     // io.ErrUnexpectedEOF
-    crate::vendor::io::ErrUnexpectedEOF.clone_err()
+    anyhow::Error::new(s3lite_errkit::unexpected_eof())
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -310,7 +310,7 @@ impl Reader {
             let mut p = match self.NextPart() {
                 Ok(p) => p,
                 Err(e) => {
-                    if crate::vendor::io::IsEOF(&e) {
+                    if s3lite_errkit::is_stream_end(&e) {
                         break;
                     }
                     return Err(e);

@@ -62,18 +62,13 @@ impl std::io::Read for HashReaderSrc {
     }
 }
 
-// Adapter: any blocking `std::io::Read` source as a `vendor::io::Reader` (Err(io::EOF) at end of stream).
+// Adapter: any blocking `std::io::Read` source as a `vendor::io::Reader` (`Ok(0)` at end of stream).
 pub struct StdIoReader(pub Box<dyn std::io::Read + Send>);
 
 #[async_trait::async_trait]
 impl crate::vendor::io::Reader for StdIoReader {
     async fn Read(&mut self, p: &mut [u8]) -> Result<usize> {
-        let n = std::io::Read::read(&mut self.0, p)?;
-        if n == 0 && !p.is_empty() {
-            Err(crate::vendor::io::EOF.clone_err())
-        } else {
-            Ok(n)
-        }
+        Ok(std::io::Read::read(&mut self.0, p)?)
     }
 }
 
@@ -83,12 +78,7 @@ pub struct SharedPipeReader(pub Arc<xioutil::PipeReader>);
 #[async_trait::async_trait]
 impl crate::vendor::io::Reader for SharedPipeReader {
     async fn Read(&mut self, p: &mut [u8]) -> Result<usize> {
-        let n = self.0.PipeReader.Read(p)?;
-        if n == 0 && !p.is_empty() {
-            Err(crate::vendor::io::EOF.clone_err())
-        } else {
-            Ok(n)
-        }
+        Ok(self.0.PipeReader.Read(p)?)
     }
 }
 

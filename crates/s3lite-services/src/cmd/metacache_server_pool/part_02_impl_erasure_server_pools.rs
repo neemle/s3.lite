@@ -223,7 +223,7 @@ impl erasureServerPools {
                 Some(e) => e,
             };
             // Keep the existing aggregate handling of absent paths and buckets.
-            if errors::Is(&err, &*io::EOF) || isAllNotFound(&[Some(err.clone_err())]) {
+            if s3lite_errkit::is_stream_end(&err) || isAllNotFound(&[Some(err.clone_err())]) {
                 return Ok(());
             }
             Err(err)
@@ -261,7 +261,7 @@ impl erasureServerPools {
 
         for err in errsv.iter() {
             if let Some(e) = err {
-                if errors::Is(e, &*io::EOF) {
+                if s3lite_errkit::is_stream_end(e) {
                     continue;
                 }
             }
@@ -273,7 +273,7 @@ impl erasureServerPools {
             return Err(err.as_ref().unwrap().clone_err());
         }
         if *allAtEOF.lock().unwrap() {
-            return Err(io::EOF.clone_err());
+            return Err(anyhow::Error::new(s3lite_errkit::StreamEnd));
         }
         Ok(())
     }

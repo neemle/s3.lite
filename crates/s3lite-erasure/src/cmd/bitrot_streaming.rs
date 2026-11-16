@@ -49,7 +49,7 @@ impl streamingBitrotWriter {
             }
         };
         if n != p.len() {
-            let err = io::ErrShortWrite.clone();
+            let err = anyhow::Error::new(s3lite_errkit::short_write());
             (self.closeWithErr)(OwnedErr(&err));
             return Err(err);
         }

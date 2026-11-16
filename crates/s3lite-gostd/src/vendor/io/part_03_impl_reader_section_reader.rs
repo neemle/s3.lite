@@ -10,24 +10,14 @@ use super::*;
 impl<R: ReaderAt> Reader for SectionReader<R> {
     async fn Read(&mut self, p: &mut [u8]) -> Result<usize> {
         if self.off >= self.limit {
-            return Err(EOF.clone());
+            return Ok(0);
         }
         let max = self.limit - self.off;
         let mut p = p;
         if p.len() as i64 > max {
             p = &mut p[..max as usize];
         }
-        let n = match self.r.ReadAt(p, self.off).await {
-            Ok(n) => n,
-            Err(e) => {
-                if IsEOF(&e) {
-                    // ReadAt may report EOF together with a full read; count what fit.
-                    p.len().min((max).max(0) as usize)
-                } else {
-                    return Err(e);
-                }
-            }
-        };
+        let n = self.r.ReadAt(p, self.off).await?;
         self.off += n as i64;
         Ok(n)
     }
@@ -89,7 +79,7 @@ impl PipeReader {
     pub(super) fn try_read(&self, p: &mut [u8]) -> Option<Result<usize>> {
         let mut st = self.inner.st.lock().unwrap();
         if st.rclosed.is_some() {
-            return Some(Err(ErrClosedPipe.clone()));
+            return Some(Err(closed_pipe()));
         }
         if !st.buf.is_empty() && !p.is_empty() {
             let n = st.buf.len().min(p.len());
@@ -102,7 +92,7 @@ impl PipeReader {
         }
         if let Some(w) = &st.wclosed {
             return Some(match w {
-                None => Err(EOF.clone()),
+                None => Ok(0),
                 Some(m) => Err(anyhow!("{}", m)),
             });
         }
@@ -135,7 +125,7 @@ impl PipeReader {
             if st.rclosed.is_none() {
                 st.rclosed = Some(Some(match err {
                     Some(e) => e.to_string(),
-                    None => ErrClosedPipe.message().to_string(),
+                    None => CLOSED_PIPE.to_string(),
                 }));
             }
         }
@@ -155,11 +145,7 @@ impl ReadCloser for PipeReader {
 
 impl std::io::Read for PipeReader {
     fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
-        match PipeReader::Read(self, p) {
-            Ok(n) => Ok(n),
-            Err(e) if IsEOF(&e) => Ok(0),
-            Err(e) => Err(std::io::Error::new(std::io::ErrorKind::Other, e.to_string())),
-        }
+        PipeReader::Read(self, p).map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))
     }
 }
 
@@ -192,12 +178,12 @@ impl PipeWriter {
     pub(super) fn try_write(&self, p: &[u8], off: &mut usize) -> Option<Result<usize>> {
         let mut st = self.inner.st.lock().unwrap();
         if st.wclosed.is_some() {
-            return Some(Err(ErrClosedPipe.clone()));
+            return Some(Err(closed_pipe()));
         }
         if let Some(m) = &st.rclosed {
             return Some(Err(match m {
-                Some(m) if m.as_str() != ErrClosedPipe.message() => anyhow!("{}", m),
-                _ => ErrClosedPipe.clone(),
+                Some(m) if m.as_str() != CLOSED_PIPE => anyhow!("{}", m),
+                _ => closed_pipe(),
             }));
         }
         let room = PIPE_CAP.saturating_sub(st.buf.len());
@@ -293,24 +279,21 @@ impl_io_Reader_async!(
 #[async_trait]
 impl<T: AsRef<[u8]> + Send> Reader for std::io::Take<std::io::Cursor<T>> {
     async fn Read(&mut self, p: &mut [u8]) -> Result<usize> {
-        let n = std::io::Read::read(self, p)?;
-        eof_if_zero(n, p)
+        Ok(std::io::Read::read(self, p)?)
     }
 }
 
 #[async_trait]
 impl Reader for (dyn std::io::Read + Send) {
     async fn Read(&mut self, p: &mut [u8]) -> Result<usize> {
-        let n = std::io::Read::read(self, p)?;
-        eof_if_zero(n, p)
+        Ok(std::io::Read::read(self, p)?)
     }
 }
 
 #[async_trait]
 impl Reader for (dyn std::io::Read + Send + Sync) {
     async fn Read(&mut self, p: &mut [u8]) -> Result<usize> {
-        let n = std::io::Read::read(self, p)?;
-        eof_if_zero(n, p)
+        Ok(std::io::Read::read(self, p)?)
     }
 }
 

@@ -28,7 +28,7 @@ impl io::Reader for Reader {
                 if self.skip > 0 {
                     return Err(errUnexpectedEOF());
                 }
-                return Err(errEOF());
+                return Ok(0);
             }
         }
     }
