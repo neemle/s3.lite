@@ -91,7 +91,8 @@ fn gridHandlerFunc(h: grid::HttpHandlerFunc) -> http::HandlerFunc {
 }
 
 // List of some generic middlewares which are applied for all incoming requests.
-pub fn genericMiddlewares(tele: &'static TeleState) -> Vec<mux::MiddlewareFunc> {
+pub fn genericMiddlewares(app: &'static AppState) -> Vec<mux::MiddlewareFunc> {
+    let (tele, cfg) = (&app.tele, &app.cfg);
     vec![
         // set x-amz-request-id header and others
         Arc::new(addCustomHeadersMiddleware) as mux::MiddlewareFunc,
@@ -107,7 +108,7 @@ pub fn genericMiddlewares(tele: &'static TeleState) -> Vec<mux::MiddlewareFunc> 
         Arc::new(move |h: http::Handler| setAuthMiddleware(tele, h)),
         // Redirect some pre-defined browser request paths to a static location
         // prefix.
-        Arc::new(setBrowserRedirectMiddleware),
+        Arc::new(move |h: http::Handler| setBrowserRedirectMiddleware(app, h)),
         // Adds 'crossdomain.xml' policy middleware to serve legacy flash clients.
         Arc::new(setCrossDomainPolicyMiddleware),
         // Limits all body and header sizes to a maximum fixed limit
@@ -117,7 +118,7 @@ pub fn genericMiddlewares(tele: &'static TeleState) -> Vec<mux::MiddlewareFunc> 
         // Add upload forwarding middleware for site replication
         Arc::new(setUploadForwardingMiddleware),
         // Add bucket forwarding middleware
-        Arc::new(setBucketForwardingMiddleware),
+        Arc::new(move |h: http::Handler| setBucketForwardingMiddleware(cfg, h)),
         // Add new middlewares here.
     ]
 }
@@ -157,7 +158,7 @@ pub fn configureServerHandlerFor(app: &'static AppState, endpointServerPools: En
     // Add API router
     registerAPIRouter(app, &router);
 
-    router.Use(&genericMiddlewares(&app.tele));
+    router.Use(&genericMiddlewares(app));
 
     Ok(router.into())
 }

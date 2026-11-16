@@ -136,18 +136,22 @@ pub use crate::domain::kernel::objnames::hasBadPathComponent;
 pub const loginPathPrefix: &str = "/login"; // SlashSeparator + "login"
 
 pub fn guessIsBrowserReq(r: &mut http::Request) -> bool {
-    let aType = getRequestAuthType(r);
-    r.Header.Get("User-Agent").contains("Mozilla")
-        && app().cfg.browser_enabled.load(std::sync::atomic::Ordering::SeqCst) && aType == authTypeAnonymous
+    guessIsBrowserReqWith(&app().cfg, r)
 }
 
-pub fn setBrowserRedirectMiddleware(h: http::Handler) -> http::Handler {
+pub fn guessIsBrowserReqWith(cfg: &ConfigState, r: &mut http::Request) -> bool {
+    let aType = getRequestAuthType(r);
+    r.Header.Get("User-Agent").contains("Mozilla")
+        && cfg.browser_enabled.load(std::sync::atomic::Ordering::SeqCst) && aType == authTypeAnonymous
+}
+
+pub fn setBrowserRedirectMiddleware(app: &'static AppState, h: http::Handler) -> http::Handler {
     http::HandlerFunc::new(move |mut w: http::ResponseWriterHandle, mut r: http::Request| {
         let read = r.Method == http::MethodGet || r.Method == http::MethodHead;
         // Re-direction is handled specifically for browser requests.
-        if !guessIsHealthCheckReq(Some(&mut r)) && guessIsBrowserReq(&mut r) && read && app().cfg.browser_redirect.load(std::sync::atomic::Ordering::SeqCst) {
+        if !guessIsHealthCheckReq(Some(&mut r)) && guessIsBrowserReqWith(&app.cfg, &mut r) && read && app.cfg.browser_redirect.load(std::sync::atomic::Ordering::SeqCst) {
             // Fetch the redirect location if any.
-            if let Some(u) = getRedirectLocation(&r) {
+            if let Some(u) = getRedirectLocation(app, &r) {
                 // Employ a temporary re-direct.
                 http::Redirect(&mut w, &r, &u.String(), http::StatusTemporaryRedirect);
                 return;
@@ -170,15 +174,15 @@ pub static redirectPrefixes: Lazy<HashSet<&'static str>> = Lazy::new(|| HashSet:
 // redirectable, this is purely internal function and
 // serves only limited purpose on redirect-handler for
 // browser requests.
-pub fn getRedirectLocation(r: &http::Request) -> Option<xnet::URL> {
-    let resource = match getResource(&r.URL.Path, &r.Host, &app().rt.domain_names.read()) {
+pub fn getRedirectLocation(app: &AppState, r: &http::Request) -> Option<xnet::URL> {
+    let resource = match getResource(&r.URL.Path, &r.Host, &app.rt.domain_names.read()) {
         Ok(res) => res,
         Err(_) => return None,
     };
     let (bucket, _) = path2BucketObject(&resource);
     let redirect = redirectPrefixes.contains(pathx::clean(&bucket).as_str());
     if redirect || resource == slashSeparator {
-        if let Some(u) = app().cfg.browser_redirect_url.as_ref() {
+        if let Some(u) = app.cfg.browser_redirect_url.as_ref() {
             return Some((*u).clone());
         }
         let xhost = match xnet::ParseHost(&r.Host) {
@@ -186,7 +190,7 @@ pub fn getRedirectLocation(r: &http::Request) -> Option<xnet::URL> {
             Err(_) => return None,
         };
         return Some(xnet::URL {
-            Host: crate::domain::kernel::net::join_host_port(&xhost.Name, &app().rt.srv_console_port.read()),
+            Host: crate::domain::kernel::net::join_host_port(&xhost.Name, &app.rt.srv_console_port.read()),
             Scheme: (|| -> String {
                 let mut scheme = "http";
                 if r.TLS.is_some() {

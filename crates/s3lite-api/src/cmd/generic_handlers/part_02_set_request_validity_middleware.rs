@@ -132,7 +132,7 @@ pub fn setRequestValidityMiddleware(tele: &'static TeleState, h: http::Handler) 
 // setBucketForwardingMiddleware middleware forwards the path style requests
 // on a bucket to the right bucket location, bucket to IP configuration
 // is obtained from centralized etcd configuration service.
-pub fn setBucketForwardingMiddleware(h: http::Handler) -> http::Handler {
+pub fn setBucketForwardingMiddleware(cfg: &'static ConfigState, h: http::Handler) -> http::Handler {
     http::HandlerFunc::new(move |mut w: http::ResponseWriterHandle, mut r: http::Request| {
         let h = h.clone();
         async move {
@@ -143,7 +143,7 @@ pub fn setBucketForwardingMiddleware(h: http::Handler) -> http::Handler {
             // Per-bucket CORS preserves an explicitly allowed "null" origin.
             w.Header().Set("Access-Control-Allow-Origin", "*");
         }
-        if app().cfg.dns_config.is_none() || !app().cfg.bucket_federation.load(Ordering::SeqCst)
+        if cfg.dns_config.is_none() || !cfg.bucket_federation.load(Ordering::SeqCst)
             || guessIsHealthCheckReq(Some(&mut r)) || guessIsMetricsReq(Some(&mut r))
             || guessIsRPCReq(Some(&r)) || guessIsLoginSTSReq(Some(&r)) || isAdminReq(&r) || isKMSReq(&r)
         {
@@ -181,7 +181,7 @@ pub fn setBucketForwardingMiddleware(h: http::Handler) -> http::Handler {
                 return;
             }
         }
-        let sr = match app().cfg.dns_config.as_ref().unwrap().Get(&bucket).await {
+        let sr = match cfg.dns_config.as_ref().unwrap().Get(&bucket).await {
             Ok(sr) => sr,
             Err(err) => {
                 let (wd, rd) = (w.clone(), r.clone());
