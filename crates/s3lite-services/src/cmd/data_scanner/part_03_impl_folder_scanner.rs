@@ -67,7 +67,7 @@ impl folderScanner {
                 let mut existingFolders: Vec<cachedFolder> = Vec::new();
                 let mut newFolders: Vec<cachedFolder> = Vec::new();
                 let mut foundObjects = false;
-                let err = readDirFn(&RootXlStorageHost, &pathJoin(&[&f.root, &folder.name]), |entName: String, typ: FileMode| -> Result<()> {
+                let err = readDirFn(&f.svc.host, &pathJoin(&[&f.root, &folder.name]), |entName: String, typ: FileMode| -> Result<()> {
                     // Parse
                     let entName = pathClean(&pathJoin(&[&folder.name, &entName]));
                     if entName == "" || entName == folder.name {
@@ -170,7 +170,7 @@ impl folderScanner {
                     return Err(err);
                 }
 
-                if foundObjects && app().rt.is_erasure.load(std::sync::atomic::Ordering::SeqCst) {
+                if foundObjects && f.svc.rt.is_erasure.load(std::sync::atomic::Ordering::SeqCst) {
                     // If we found an object in erasure mode, we skip subdirs (only datadirs)...
                     break;
                 }
@@ -192,7 +192,7 @@ impl folderScanner {
                             ..Default::default()
                         },
                         UserAgent: "Scanner".to_string(),
-                        Host: app().rt.srv_host.read().clone(),
+                        Host: f.svc.rt.srv_host.read().clone(),
                         ..Default::default()
                     });
                     auditLogInternal(

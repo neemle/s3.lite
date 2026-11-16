@@ -1343,7 +1343,7 @@ pub fn IsBOSH() -> bool {
 // Check if this is Helm package installation and report helm chart version
 pub fn getHelmVersion(helmInfoFilePath: &str) -> String {
     // Read the file exists.
-    let helmInfoFile = match Open(&RootXlStorageHost, helmInfoFilePath) {
+    let helmInfoFile = match Open(&RootXlStorageHost::process(), helmInfoFilePath) {
         Ok(f) => f,
         Err(err) => {
             // Log errors and return "" as s3.lite can be deployed

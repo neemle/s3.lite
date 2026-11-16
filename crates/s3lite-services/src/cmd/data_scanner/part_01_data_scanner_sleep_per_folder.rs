@@ -47,8 +47,7 @@ pub const healObjectSelectProb: u32 = 1024; // Overall probability of a file bei
 
 
 // initDataScanner will start the scanner in the background.
-pub fn initDataScanner(ctx: Ctx, objAPI: Arc<dyn ObjectLayer>) {
-    let svc = ScannerService::of(app());
+pub fn initDataScanner(svc: ScannerService, ctx: Ctx, objAPI: Arc<dyn ObjectLayer>) {
     // Supervised: a panic inside a scanner cycle restarts the loop (Go would crash the process).
     spawn_supervised("data scanner", ctx.to_token().clone(), move || {
         let (ctx, objAPI) = (ctx.clone(), objAPI.clone());
@@ -99,8 +98,8 @@ pub struct backgroundHealInfo {
     pub CurrentScanMode: madmin::HealScanMode,
 }
 
-pub async fn readBackgroundHealInfo(ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>) -> backgroundHealInfo {
-    if app().rt.is_erasure_sd.load(std::sync::atomic::Ordering::SeqCst) {
+pub async fn readBackgroundHealInfo(rt: &RuntimeState, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>) -> backgroundHealInfo {
+    if rt.is_erasure_sd.load(std::sync::atomic::Ordering::SeqCst) {
         return backgroundHealInfo::default();
     }
 
@@ -188,7 +187,7 @@ pub async fn runDataScanner(svc: ScannerService, ctx: Ctx, objAPI: Arc<dyn Objec
                 cycleInfo.started = Timestamp::now();
                 svc.scanner.scanner_metrics.setCycle(Some(&cycleInfo));
 
-                let bgHealInfo = readBackgroundHealInfo(&ctx, objAPI.clone()).await;
+                let bgHealInfo = readBackgroundHealInfo(svc.rt, &ctx, objAPI.clone()).await;
                 let scanMode = getCycleScanMode(svc.heal, cycleInfo.current, bgHealInfo.BitrotStartCycle, bgHealInfo.BitrotStartTime);
                 if bgHealInfo.CurrentScanMode != scanMode {
                     let mut newHealInfo = bgHealInfo.clone();

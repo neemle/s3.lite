@@ -9,9 +9,16 @@ use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use s3lite_metacache::{BucketListingMeta, DeleteAllSupport, MetacacheHost};
 
-/// The host of the listing cache of the running server.
+/// The host of the listing cache of the running server: reads the live state it was built over on every call.
 pub struct RootMetacacheHost {
     app: &'static AppState,
+}
+
+impl RootMetacacheHost {
+    /// The host over a process state.
+    pub fn of(app: &'static AppState) -> Self {
+        Self { app }
+    }
 }
 
 #[async_trait::async_trait]
@@ -21,11 +28,11 @@ impl MetacacheHost for RootMetacacheHost {
     }
 
     fn object_layer_ready(&self) -> bool {
-        newObjectLayerFn().is_some()
+        self.app.infra.objects.clone().is_some()
     }
 
     fn delete_all_support(&self) -> DeleteAllSupport {
-        match newObjectLayerFn() {
+        match self.app.infra.objects.clone() {
             None => DeleteAllSupport::NoObjectLayer,
             Some(objAPI) => {
                 if objAPI.as_any().downcast_ref::<erasureServerPools>().is_some() {
@@ -38,7 +45,7 @@ impl MetacacheHost for RootMetacacheHost {
     }
 
     async fn delete_all(&self, ctx: &Ctx, bucket: &str, prefix: &str) {
-        if let Some(objAPI) = newObjectLayerFn() {
+        if let Some(objAPI) = self.app.infra.objects.clone() {
             if let Some(ez) = objAPI.as_any().downcast_ref::<erasureServerPools>() {
                 ez.deleteAll(ctx, bucket, prefix).await;
             }
@@ -76,5 +83,5 @@ impl MetacacheHost for RootMetacacheHost {
 
 /// The host of the listing cache of the running server.
 pub fn rootMetacacheHost() -> Arc<dyn MetacacheHost> {
-    Arc::new(RootMetacacheHost { app: app() })
+    Arc::new(RootMetacacheHost::of(app()))
 }

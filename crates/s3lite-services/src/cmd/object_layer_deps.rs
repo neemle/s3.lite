@@ -60,25 +60,43 @@ pub struct ObjectLayerDeps {
     pub tiers: &'static TiersState,
     /// The replication state (bucket targets).
     pub repl: &'static ReplState,
+    /// Topology and mode flags of the node (endpoints, node name, distributed / erasure switches).
+    pub rt: &'static RuntimeState,
+    /// The reloadable configuration the engine reads (storage class, api, drive config).
+    pub cfg: &'static ConfigState,
+    /// The trace bus and the counters the engine publishes to.
+    pub tele: &'static TeleState,
+    /// The lifecycle flags the engine reads (drive monitoring).
+    pub life: &'static LifeState,
+    /// The process-wide infrastructure slots the engine reads beyond the handles above (stale-upload cleanup channel,
+    /// the pool test hooks).
+    pub infra: &'static InfraState,
 }
 
 /// The engine host of the running server: reads the live drive config and calls the storage adapters and the heal
 /// service (the engine cannot link them).
 pub struct RootEngineHost {
+    app: &'static AppState,
     rpc: Arc<dyn RpcClientHost>,
     xl: Arc<dyn XlStorageHost>,
 }
 
 impl RootEngineHost {
+    /// The host over a process state.
+    pub fn of(app: &'static AppState) -> Self {
+        Self { app, rpc: Arc::new(RootRpcClientHost::new(app)), xl: Arc::new(RootXlStorageHost::of(app)) }
+    }
+
+    /// The host over the process state (the legacy accessor of step C).
     pub fn new() -> Self {
-        Self { rpc: rootRpcHost(), xl: rootXlStorageHost() }
+        Self::of(app())
     }
 }
 
 #[async_trait::async_trait]
 impl EngineHost for RootEngineHost {
     fn drive_max_timeout(&self) -> Duration {
-        app().cfg.drive_config.read().GetMaxTimeout()
+        self.app.cfg.drive_config.read().GetMaxTimeout()
     }
 
     fn rename_all(&self, src: &str, dst: &str, base_dir: &str) -> Result<()> {
@@ -136,11 +154,15 @@ pub fn newShardBufferPool(n: u64) -> Arc<bpool::BytePoolCap> {
 }
 
 impl ObjectLayerDeps {
-    /// The dependencies of the running server: the handles of the process state, with the shard buffer pool sized
-    /// for this node (the coders of the object layer take it with `Erasure::with_pool`).
+    /// The dependencies of the running server over the process state (the legacy accessor of step C).
     pub fn from_app() -> Arc<Self> {
-        let a = app();
-        let rt = &a.rt;
+        Self::from_state(app())
+    }
+
+    /// The dependencies of the running server: the handles of the given state, with the shard buffer pool sized
+    /// for this node (the coders of the object layer take it with `Erasure::with_pool`).
+    pub fn from_state(app: &'static AppState) -> Arc<Self> {
+        let rt = &app.rt;
         let n = shardBufferCount(
             rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst),
             rt.is_cicd.load(std::sync::atomic::Ordering::SeqCst),
@@ -148,25 +170,30 @@ impl ObjectLayerDeps {
         );
         let byte_pool = newShardBufferPool(n);
         Arc::new(Self {
-            drives: a.infra.drives.clone(),
-            operation_timeout: a.infra.operation_timeout.clone(),
-            delete_operation_timeout: a.infra.delete_operation_timeout.clone(),
-            listing_operation_timeout: a.infra.listing_operation_timeout.clone(),
+            drives: app.infra.drives.clone(),
+            operation_timeout: app.infra.operation_timeout.clone(),
+            delete_operation_timeout: app.infra.delete_operation_timeout.clone(),
+            listing_operation_timeout: app.infra.listing_operation_timeout.clone(),
             byte_pool,
-            engine: Arc::new(RootEngineHost::new()),
-            rpc: rootRpcHost(),
-            heal: &a.heal,
-            scanner: &a.scanner,
-            lock_server: &a.infra.lock_server,
-            grid: &a.infra.grid,
-            shared_lock_timeout: a.infra.shared_lock_timeout.clone(),
-            xl: rootXlStorageHost(),
-            metacache: a.infra.metacache.clone(),
-            buckets: &a.buckets,
-            ilm: &a.ilm,
-            notify: &a.notify,
-            tiers: &a.tiers,
-            repl: &a.repl,
+            engine: Arc::new(RootEngineHost::of(app)),
+            rpc: Arc::new(RootRpcClientHost::new(app)),
+            heal: &app.heal,
+            scanner: &app.scanner,
+            lock_server: &app.infra.lock_server,
+            grid: &app.infra.grid,
+            shared_lock_timeout: app.infra.shared_lock_timeout.clone(),
+            xl: Arc::new(RootXlStorageHost::of(app)),
+            metacache: app.infra.metacache.clone(),
+            rt: &app.rt,
+            cfg: &app.cfg,
+            tele: &app.tele,
+            life: &app.life,
+            infra: &app.infra,
+            buckets: &app.buckets,
+            ilm: &app.ilm,
+            notify: &app.notify,
+            tiers: &app.tiers,
+            repl: &app.repl,
         })
     }
 
@@ -196,6 +223,12 @@ impl ObjectLayerDeps {
             notify: &a.notify,
             tiers: &a.tiers,
             repl: &a.repl,
+            // Own state, like the heal and scanner handles above (every field starts at its initial value).
+            rt: Box::leak(Box::new(RuntimeState::new())),
+            cfg: Box::leak(Box::new(ConfigState::new())),
+            tele: Box::leak(Box::new(TeleState::new())),
+            life: Box::leak(Box::new(LifeState::new())),
+            infra: Box::leak(Box::new(InfraState::new())),
         })
     }
 }
@@ -211,10 +244,10 @@ pub struct ObjectLayerParts {
 impl ObjectLayerParts {
     /// Publishes the parts in the process state: the leader lock first, then the object layer (so that a reader that
     /// sees the object layer finds the leader lock), and returns the object layer.
-    pub fn install(self) -> Arc<dyn ObjectLayer> {
-        *app().infra.leader_lock.write() = Some(self.leader_lock);
+    pub fn install(self, app: &AppState) -> Arc<dyn ObjectLayer> {
+        *app.infra.leader_lock.write() = Some(self.leader_lock);
         let objects: Arc<dyn ObjectLayer> = self.objects;
-        setObjectLayer(Some(objects.clone()));
+        *app.infra.objects.write() = Some(objects.clone());
         objects
     }
 }

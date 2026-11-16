@@ -372,7 +372,7 @@ async fn freeze_for_sync_boot(app: App) {
 /// S15: the object layer over the configured endpoints (fatal on error).
 async fn new_object_layer(app: App) -> Obj {
     bootstrapTrace("newObjectLayer", async {
-        match newObjectLayer(&GlobalContext, app.rt.endpoints.read().clone()).await {
+        match newObjectLayer(app, &GlobalContext, app.rt.endpoints.read().clone()).await {
             Ok(o) => o,
             Err(err) => {
                 logFatalErrs(&err, &Endpoint::default(), true);
@@ -566,7 +566,7 @@ async fn init_background_services(app: App, newObject: &Obj) {
     bootstrapTrace("initDataScanner", async {
         let v = env::Get("_MINIO_SCANNER", config::EnableOn);
         if v == config::EnableOn {
-            initDataScanner(GlobalContext.clone(), newObject.clone());
+            initDataScanner(ScannerService::of(app), GlobalContext.clone(), newObject.clone());
         }
     }).await;
 

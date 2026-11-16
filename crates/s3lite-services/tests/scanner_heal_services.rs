@@ -15,11 +15,7 @@ fn partial(bucket: &str) -> PartialOperation {
 
 /// A scanner service over its own state: no process state is read or written.
 fn own_scanner() -> ScannerService {
-    ScannerService {
-        scanner: Box::leak(Box::new(ScannerState::new())),
-        heal: Box::leak(Box::new(HealState::new())),
-        leader_lock: Box::leak(Box::new(Svc::new())),
-    }
+    ScannerService::of(Box::leak(Box::new(AppState::new())))
 }
 
 fn yields(svc: &ScannerService) -> u64 {

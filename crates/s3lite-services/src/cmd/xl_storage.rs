@@ -18,11 +18,7 @@ use s3lite_xl_storage::host::NsScanRequest;
 use std::sync::atomic::{AtomicBool, Ordering};
 use super::*;
 
-pub async fn xlStorageNSScanner(s: &Arc<xlStorage>, ctx: &Ctx, req: NsScanRequest) -> Result<dataUsageCache> {
-    xlStorageNSScannerWith(app(), s, ctx, req).await
-}
-
-pub async fn xlStorageNSScannerWith(app: &'static AppState, s: &Arc<xlStorage>, ctx: &Ctx, req: NsScanRequest) -> Result<dataUsageCache> {
+pub async fn xlStorageNSScanner(app: &'static AppState, s: &Arc<xlStorage>, ctx: &Ctx, req: NsScanRequest) -> Result<dataUsageCache> {
     let svc = ScannerService::of(app);
     let NsScanRequest { cache, updates, scanMode, weSleep } = req;
     let mut cache = cache;

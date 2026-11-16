@@ -49,7 +49,7 @@ pub fn printEndpointError(endpoint: &Endpoint, err: &Error, once: bool) {
 }
 
 // Cleans up tmp directory of the local disk.
-pub fn bgFormatErasureCleanupTmp(diskPath: &str) {
+pub fn bgFormatErasureCleanupTmp(host: RootXlStorageHost, diskPath: &str) {
     // Need to move temporary objects left behind from previous run of s3.lite
     // server to a unique directory under `sysMetaTmpBucket-old` to clean
     // up `sysMetaTmpBucket` for the current run.
@@ -62,7 +62,7 @@ pub fn bgFormatErasureCleanupTmp(diskPath: &str) {
     // temporary objects from one of the previous runs of s3.lite.
     let tmpID = mustGetUUID();
     let tmpOld = pathJoin(&[diskPath, &(sysMetaTmpBucket.to_string() + "-old"), &tmpID]);
-    if let Err(err) = renameAll(&RootXlStorageHost, &pathJoin(&[diskPath, sysMetaTmpBucket]), &tmpOld, diskPath) {
+    if let Err(err) = renameAll(&host, &pathJoin(&[diskPath, sysMetaTmpBucket]), &tmpOld, diskPath) {
         if !s3lite_errkit::has(&err, &StorageError::FileNotFound) {
             storageLogIf(&GlobalContext, Some(&anyhow!("unable to rename ({} -> {}) {}, drive may be faulty, please investigate",
                 pathJoin(&[diskPath, sysMetaTmpBucket]),
@@ -71,7 +71,7 @@ pub fn bgFormatErasureCleanupTmp(diskPath: &str) {
         }
     }
 
-    if let Err(err) = mkdirAll(&RootXlStorageHost, &pathJoin(&[diskPath, sysMetaTmpDeletedBucket]), FileMode(0o777), diskPath) {
+    if let Err(err) = mkdirAll(&host, &pathJoin(&[diskPath, sysMetaTmpDeletedBucket]), FileMode(0o777), diskPath) {
         storageLogIf(&GlobalContext, Some(&anyhow!("unable to create ({}) {}, drive may be faulty, please investigate",
             pathJoin(&[diskPath, sysMetaTmpBucket]),
             err)), &[]);
@@ -86,7 +86,7 @@ pub fn bgFormatErasureCleanupTmp(diskPath: &str) {
         // go removeAll(file)
         let file = file.to_string_lossy().to_string();
         tokio::task::spawn_blocking(move || {
-            let _ = removeAll(&RootXlStorageHost, &file);
+            let _ = removeAll(&host, &file);
         });
     }
 
@@ -94,7 +94,7 @@ pub fn bgFormatErasureCleanupTmp(diskPath: &str) {
     {
         let p = pathJoin(&[diskPath, &(sysMetaTmpBucket.to_string() + "-old")]);
         tokio::task::spawn_blocking(move || {
-            let _ = removeAll(&RootXlStorageHost, &p);
+            let _ = removeAll(&host, &p);
         });
     }
 
@@ -102,7 +102,7 @@ pub fn bgFormatErasureCleanupTmp(diskPath: &str) {
     {
         let diskPath = diskPath.to_string();
         tokio::task::spawn_blocking(move || {
-            let _ = renameAllBucketMetacache(&diskPath);
+            let _ = renameAllBucketMetacache(host, &diskPath);
         });
     }
 }

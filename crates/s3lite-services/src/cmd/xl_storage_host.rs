@@ -12,57 +12,73 @@ use s3lite_xl_storage::host::{NsScanRequest, TraceBus, WalkDirWriter, XlStorageH
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-/// The host of the drives of the running server.
-pub struct RootXlStorageHost;
+/// The host of the drives of the running server: reads the live state it was built over on every call.
+#[derive(Clone, Copy)]
+pub struct RootXlStorageHost {
+    app: &'static AppState,
+}
+
+impl RootXlStorageHost {
+    /// The host over a process state (built by the composition root).
+    pub fn of(app: &'static AppState) -> Self {
+        Self { app }
+    }
+
+    /// The host over the process state, for the few helpers that run outside any object-layer or scanner context (the
+    /// legacy accessor of step C).
+    pub fn process() -> Self {
+        Self::of(app())
+    }
+}
 
 #[async_trait::async_trait]
 impl XlStorageHost for RootXlStorageHost {
     fn drive_max_timeout(&self) -> Duration {
-        app().cfg.drive_config.read().GetMaxTimeout()
+        self.app.cfg.drive_config.read().GetMaxTimeout()
     }
 
     fn local_node_name(&self) -> String {
-        app().rt.local_node_name.read().clone()
+        self.app.rt.local_node_name.read().clone()
     }
 
     fn trace(&self) -> TraceBus {
-        (*app().tele.trace).clone()
+        (*self.app.tele.trace).clone()
     }
 
     fn os_metrics(&self) -> &osMetrics {
-        &app().tele.os_metrics
+        &self.app.tele.os_metrics
     }
 
     fn is_testing(&self) -> bool {
-        app().rt.is_testing.load(Ordering::SeqCst)
+        self.app.rt.is_testing.load(Ordering::SeqCst)
     }
 
     fn is_cicd(&self) -> bool {
-        app().rt.is_cicd.load(Ordering::SeqCst)
+        self.app.rt.is_cicd.load(Ordering::SeqCst)
     }
 
     fn is_erasure_sd(&self) -> bool {
-        app().rt.is_erasure_sd.load(Ordering::SeqCst)
+        self.app.rt.is_erasure_sd.load(Ordering::SeqCst)
     }
 
     fn fs_osync(&self) -> bool {
-        app().rt.fso_sync.load(Ordering::SeqCst)
+        self.app.rt.fso_sync.load(Ordering::SeqCst)
     }
 
     fn root_disk_threshold(&self) -> u64 {
-        app().rt.root_disk_threshold.load(Ordering::SeqCst)
+        self.app.rt.root_disk_threshold.load(Ordering::SeqCst)
     }
 
     fn drive_active_monitoring(&self) -> bool {
-        *app().life.drive_monitoring
+        *self.app.life.drive_monitoring
     }
 
     fn inline_block(&self) -> i64 {
-        app().cfg.storage_class.read().InlineBlock()
+        self.app.cfg.storage_class.read().InlineBlock()
     }
 
     fn odirect_enabled(&self) -> bool {
-        app().cfg.api_config.odirectEnabled()
+        self.app.cfg.api_config.odirectEnabled()
     }
 
     fn get_byte_buffer(&self, cap: usize) -> Vec<u8> {
@@ -70,11 +86,11 @@ impl XlStorageHost for RootXlStorageHost {
     }
 
     fn scanner_should_sleep(&self) -> bool {
-        app().scanner.scanner_idle_mode.load(Ordering::SeqCst) == 0
+        self.app.scanner.scanner_idle_mode.load(Ordering::SeqCst) == 0
     }
 
     async fn ns_scanner(&self, disk: &Arc<xlStorage>, ctx: &Ctx, req: NsScanRequest) -> anyhow::Result<dataUsageCache> {
-        xlStorageNSScanner(disk, ctx, req).await
+        xlStorageNSScanner(self.app, disk, ctx, req).await
     }
 
     async fn walk_dir(&self, disk: &xlStorage, ctx: &Ctx, opts: WalkDirOptions, wr: WalkDirWriter) -> anyhow::Result<()> {
@@ -82,15 +98,15 @@ impl XlStorageHost for RootXlStorageHost {
     }
 
     fn format_migrate(&self, export: &str) -> anyhow::Result<(Vec<u8>, std::fs::Metadata)> {
-        formatErasureMigrate(export, &RootEngineHost::new())
+        formatErasureMigrate(export, &RootEngineHost::of(self.app))
     }
 
     fn cleanup_tmp(&self, disk_path: &str) {
-        bgFormatErasureCleanupTmp(disk_path)
+        bgFormatErasureCleanupTmp(*self, disk_path)
     }
 }
 
 /// The host of the local drives of the running server.
 pub fn rootXlStorageHost() -> Arc<dyn XlStorageHost> {
-    Arc::new(RootXlStorageHost)
+    Arc::new(RootXlStorageHost::process())
 }
