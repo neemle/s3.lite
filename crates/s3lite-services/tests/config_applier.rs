@@ -63,13 +63,13 @@ async fn an_invalid_compression_config_aborts_before_the_server_config_is_touche
 async fn a_soft_error_is_returned_after_the_server_config_was_updated() {
     let state = AppState::new();
     let ctx = Ctx::background();
-    let s = parsed(&["scanner delay=zzz"]);
+    let s = parsed(&["batch replication_workers_wait=-1s"]);
     let applier = ConfigApplier::new(&state);
     applier.setServerConfig(config::New());
-    let err = applier.applyWith(&apply(&ctx, &s), config::ScannerSubSys).await.unwrap_err();
-    assert!(err.to_string().contains("Unable to apply scanner config"), "{err}");
+    let err = applier.applyWith(&apply(&ctx, &s), config::BatchSubSys).await.unwrap_err();
+    assert!(err.to_string().contains("Unable to apply batch config"), "{err}");
     let stored = state.cfg.server_config.read().clone().unwrap();
-    assert_eq!(stored.kv(config::ScannerSubSys, config::Default).Get("delay"), "zzz");
+    assert_eq!(stored.kv(config::BatchSubSys, config::Default).Get("replication_workers_wait"), "-1s");
 }
 
 #[tokio::test]
