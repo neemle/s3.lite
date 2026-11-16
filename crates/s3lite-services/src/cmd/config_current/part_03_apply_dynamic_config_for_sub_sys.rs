@@ -95,7 +95,7 @@ pub async fn applyDynamicConfigForSubSys(ctx: &Ctx, objAPI: Option<&dyn ObjectLa
                     errs.push(anyhow!("Unable to apply heal config: {}", err));
                 }
                 Ok(healCfg) => {
-                    globalHealConfig.write().Update(healCfg);
+                    app().heal.heal_config.write().Update(healCfg);
                 }
             }
         }

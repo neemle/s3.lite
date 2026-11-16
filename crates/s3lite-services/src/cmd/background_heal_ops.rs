@@ -99,22 +99,22 @@ pub fn currentHTTPIO() -> i64 {
 }
 
 pub async fn waitForLowHTTPReq() {
-    let (maxIO, maxWait, _) = globalHealConfig.read().Clone();
+    let (maxIO, maxWait, _) = app().heal.heal_config.read().Clone();
     waitForLowIO(maxIO, maxWait, currentHTTPIO).await;
 }
 
 pub async fn initBackgroundHealing(ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>) {
     let bgSeq = newBgHealSequence();
     // Run the background healer
-    for _ in 0..globalBackgroundHealRoutine.workers {
+    for _ in 0..app().heal.background_heal_routine.workers {
         let (ctx, objAPI, bgSeq) = (ctx.clone(), objAPI.clone(), bgSeq.clone());
         spawn_supervised("background heal worker", ctx.to_token().clone(), move || {
             let (ctx, objAPI, bgSeq) = (ctx.clone(), objAPI.clone(), bgSeq.clone());
-            async move { globalBackgroundHealRoutine.AddWorker(&ctx, objAPI, Some(bgSeq)).await }
+            async move { app().heal.background_heal_routine.AddWorker(&ctx, objAPI, Some(bgSeq)).await }
         });
     }
 
-    globalBackgroundHealState.LaunchNewHealSequence(bgSeq, objAPI).await;
+    app().heal.background_heal_state.LaunchNewHealSequence(bgSeq, objAPI).await;
 }
 
 impl healRoutine {

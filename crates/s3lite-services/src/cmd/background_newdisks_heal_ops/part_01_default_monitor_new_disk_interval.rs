@@ -202,7 +202,7 @@ impl healingTrackerPersist for healingTracker {
 
     // second (asynchronous) half of save: publishes the status and writes the marshalled tracker to the disk.
     async fn save_write(ctx: &Ctx, htrackerBytes: Vec<u8>, snapshot: &healingTracker) -> Result<()> {
-        globalBackgroundHealState.updateHealStatus(snapshot);
+        app().heal.background_heal_state.updateHealStatus(snapshot);
         snapshot.disk.as_ref().unwrap().WriteAll(ctx, sysMetaBucket.to_string(),
             pathJoin(&[bucketMetaPrefix, healingTrackerFilename]),
             htrackerBytes).await

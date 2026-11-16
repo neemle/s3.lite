@@ -23,7 +23,7 @@ pub async fn initAutoHeal(ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>) {
 
     initBackgroundHealing(ctx, objAPI.clone()).await; // start quick background healing
     if env::Get("_MINIO_AUTO_DRIVE_HEALING", config::EnableOn) == config::EnableOn {
-        globalBackgroundHealState.pushHealLocalDisks(&getLocalDisksToHeal().await);
+        app().heal.background_heal_state.pushHealLocalDisks(&getLocalDisksToHeal().await);
         let (c, z) = (ctx.clone(), objAPI.clone());
         spawn_supervised("monitor local disks and heal", ctx.to_token().clone(), move || {
             let (c, z) = (c.clone(), z.clone());
@@ -31,11 +31,11 @@ pub async fn initAutoHeal(ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>) {
         });
     }
 
-    spawn_supervised("MRF persistence", ctx.to_token().clone(), || async { globalMRFState.startMRFPersistence().await });
+    spawn_supervised("MRF persistence", ctx.to_token().clone(), || async { app().heal.mrf_state.startMRFPersistence().await });
     let z = objAPI.clone();
     spawn_supervised("MRF heal routine", ctx.to_token().clone(), move || {
         let z = z.clone();
-        async move { globalMRFState.healRoutine(z.as_any().downcast_ref::<erasureServerPools>().unwrap()).await }
+        async move { app().heal.mrf_state.healRoutine(z.as_any().downcast_ref::<erasureServerPools>().unwrap()).await }
     });
 }
 
@@ -67,7 +67,6 @@ pub async fn getLocalDisksToHeal() -> Endpoints {
     Endpoints(disksToHeal)
 }
 
-pub static newDiskHealingTimeout: Lazy<Arc<dynamicTimeout>> = Lazy::new(|| newDynamicTimeout(Duration::from_secs(30), Duration::from_secs(10)));
 
 pub async fn healFreshDisk(ctx: &Ctx, z: &erasureServerPools, endpoint: Endpoint) -> Result<()> {
     let (poolIdx, setIdx) = (endpoint.PoolIdx, endpoint.SetIdx);
@@ -89,7 +88,7 @@ pub async fn healFreshDisk(ctx: &Ctx, z: &erasureServerPools, endpoint: Endpoint
 
     // Prevent parallel erasure set healing
     let locker = z.NewNSLock(sysMetaBucket, &format!("new-drive-healing/{}/{}", poolIdx, setIdx));
-    let lkctx = match locker.GetLock(ctx, &newDiskHealingTimeout).await {
+    let lkctx = match locker.GetLock(ctx, &app().heal.new_disk_healing_timeout).await {
         Ok(l) => l,
         Err(err) => {
             return Err(anyhow!("Healing of drive '{}' on {} pool, belonging to {} erasure set already in progress: {}",
@@ -235,7 +234,7 @@ pub async fn monitorLocalDisksAndHeal(ctx: &Ctx, z: &erasureServerPools) {
                 return;
             }
             _ = tokio::time::sleep(defaultMonitorNewDiskInterval) => {
-                let healDisks = globalBackgroundHealState.getHealLocalDiskEndpoints();
+                let healDisks = app().heal.background_heal_state.getHealLocalDiskEndpoints();
                 if healDisks.len() == 0 {
                     // Reset for next interval.
                     continue;
@@ -254,9 +253,9 @@ pub async fn monitorLocalDisksAndHeal(ctx: &Ctx, z: &erasureServerPools) {
                     let ctx = ctx.clone();
                     let z = z.arc();
                     tokio::spawn(async move {
-                        globalBackgroundHealState.setDiskHealingStatus(disk.clone(), true);
+                        app().heal.background_heal_state.setDiskHealingStatus(disk.clone(), true);
                         if let Err(err) = healFreshDisk(&ctx, &z, disk.clone()).await {
-                            globalBackgroundHealState.setDiskHealingStatus(disk.clone(), false);
+                            app().heal.background_heal_state.setDiskHealingStatus(disk.clone(), false);
                             let timedout = s3lite_errkit::find::<_, OperationTimedOut>(&err).is_some();
                             let canceled = err.chain().any(|e| e.to_string() == "context canceled");
                             if !canceled && !timedout && !s3lite_errkit::has(&err, &AutoHealError::RetryHealing) {
@@ -265,7 +264,7 @@ pub async fn monitorLocalDisksAndHeal(ctx: &Ctx, z: &erasureServerPools) {
                             return;
                         }
                         // Only upon success pop the healed disk.
-                        globalBackgroundHealState.popHealLocalDisks(&[disk.clone()]);
+                        app().heal.background_heal_state.popHealLocalDisks(&[disk.clone()]);
                     });
                 }
 

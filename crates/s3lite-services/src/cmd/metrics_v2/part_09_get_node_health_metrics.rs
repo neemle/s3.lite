@@ -55,7 +55,7 @@ pub fn getSrvHealingMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     };
     mg.RegisterRead(|_ctx: Ctx| async move {
         let mut metrics: Vec<MetricV2> = Vec::new();
-        let bgSeq = match globalBackgroundHealState.getHealSequenceByToken(bgHealingUUID) {
+        let bgSeq = match app().heal.background_heal_state.getHealSequenceByToken(bgHealingUUID) {
             (Some(bgSeq), true) => bgSeq,
             _ => {
                 return metrics;

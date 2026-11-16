@@ -280,7 +280,7 @@ impl S3PeerSys {
             for (bktName, count) in bucketsMap.iter() {
                 if *count < quorum {
                     // Queue a bucket heal task
-                    globalMRFState.addPartialOp(PartialOperation {
+                    app().heal.mrf_state.addPartialOp(PartialOperation {
                         Bucket: bktName.clone(),
                         Queued: Timestamp::now(),
                         ..Default::default()

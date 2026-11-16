@@ -469,7 +469,7 @@ impl erasureObjects {
                             break;
                         }
                     } else {
-                        globalMRFState.addPartialOp(PartialOperation {
+                        app().heal.mrf_state.addPartialOp(PartialOperation {
                             Bucket: bucket.to_string(),
                             Object: object.to_string(),
                             Queued: Timestamp::now(),

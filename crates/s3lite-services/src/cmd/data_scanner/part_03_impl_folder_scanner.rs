@@ -326,7 +326,7 @@ impl folderScanner {
                     break;
                 }
 
-                let bgSeq = match globalBackgroundHealState.getHealSequenceByToken(bgHealingUUID) {
+                let bgSeq = match app().heal.background_heal_state.getHealSequenceByToken(bgHealingUUID) {
                     (Some(s), true) => s,
                     _ => break,
                 };

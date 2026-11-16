@@ -44,9 +44,6 @@ pub const dataScannerStartDelay: Duration = Duration::from_secs(60); // Time to 
 pub const healDeleteDangling: bool = true;
 pub const healObjectSelectProb: u32 = 1024; // Overall probability of a file being scanned; one in n.
 
-// globalHealConfig heal.Config
-pub static globalHealConfig: once_cell::sync::Lazy<parking_lot::RwLock<heal::Config>> =
-    once_cell::sync::Lazy::new(|| parking_lot::RwLock::new(heal::Config::default()));
 
 // Sleeper values are updated when config is loaded.
 // Keep defaults same as config defaults
@@ -83,7 +80,7 @@ pub fn initDataScanner(ctx: Ctx, objAPI: Arc<dyn ObjectLayer>) {
 
 pub fn getCycleScanMode(currentCycle: u64, bitrotStartCycle: u64, bitrotStartTime: Timestamp) -> madmin::HealScanMode {
     // time.Duration as i64 nanoseconds so -1 / 0 sentinels are preserved
-    let bitrotCycle: i64 = globalHealConfig.read().BitrotScanCycle();
+    let bitrotCycle: i64 = app().heal.heal_config.read().BitrotScanCycle();
     match bitrotCycle {
         -1 => return madmin::HealNormalScan,
         0 => return madmin::HealDeepScan,

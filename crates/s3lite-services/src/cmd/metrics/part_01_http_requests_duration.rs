@@ -160,7 +160,7 @@ pub fn nodeHealthMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
 // collects healing specific metrics for s3.lite instance in Prometheus specific format
 // and sends to given channel
 pub fn healingMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
-    let (bgSeq, exists) = globalBackgroundHealState.getHealSequenceByToken(bgHealingUUID);
+    let (bgSeq, exists) = app().heal.background_heal_state.getHealSequenceByToken(bgHealingUUID);
     if !exists {
         return;
     }

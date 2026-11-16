@@ -66,7 +66,7 @@ pub fn newBgHealSequence() -> Arc<healSequence> {
 
 // getLocalBackgroundHealStatus will return the heal status of the local node
 pub async fn getLocalBackgroundHealStatus(ctx: &Ctx, o: Option<Arc<dyn ObjectLayer>>) -> (madmin::BgHealState, bool) {
-    let bgSeq = match globalBackgroundHealState.getHealSequenceByToken(bgHealingUUID).0 {
+    let bgSeq = match app().heal.background_heal_state.getHealSequenceByToken(bgHealingUUID).0 {
         Some(s) => s,
         None => return (madmin::BgHealState::default(), false),
     };
@@ -82,7 +82,7 @@ pub async fn getLocalBackgroundHealStatus(ctx: &Ctx, o: Option<Arc<dyn ObjectLay
     }
 
     if o.is_none() {
-        let healing = globalBackgroundHealState.getLocalHealingDisks();
+        let healing = app().heal.background_heal_state.getLocalHealingDisks();
         for disk in healing.values() {
             status.HealDisks.push(disk.Endpoint.clone());
         }

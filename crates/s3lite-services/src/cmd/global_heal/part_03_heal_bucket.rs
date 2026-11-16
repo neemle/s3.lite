@@ -20,7 +20,7 @@ use super::*;
 
 pub async fn healBucket(bucket: &str, scan: madmin::HealScanMode) -> Result<()> {
     // Get background heal sequence to send elements to heal
-    if let Some(bgSeq) = globalBackgroundHealState.getHealSequenceByToken(bgHealingUUID).0 {
+    if let Some(bgSeq) = app().heal.background_heal_state.getHealSequenceByToken(bgHealingUUID).0 {
         return bgSeq.queueHealTask(healSource { bucket: bucket.to_string(), ..Default::default() }, madmin::HealItemBucket).await;
     }
     Ok(())
@@ -29,7 +29,7 @@ pub async fn healBucket(bucket: &str, scan: madmin::HealScanMode) -> Result<()> 
 // healObject sends the given object/version to the background healing workers
 pub async fn healObject(bucket: &str, object: &str, versionID: &str, scan: madmin::HealScanMode) -> Result<()> {
     // Get background heal sequence to send elements to heal
-    if let Some(bgSeq) = globalBackgroundHealState.getHealSequenceByToken(bgHealingUUID).0 {
+    if let Some(bgSeq) = app().heal.background_heal_state.getHealSequenceByToken(bgHealingUUID).0 {
         return bgSeq.healObject(bucket, object, versionID, scan).await;
     }
     Ok(())

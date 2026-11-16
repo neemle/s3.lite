@@ -150,7 +150,7 @@ impl erasureObjects {
                 // additionally do not heal delete markers inline, let them be
                 // healed upon regular heal process.
                 if missingBlocks > 0 && missingBlocks < fi.Erasure.DataBlocks {
-                    globalMRFState.addPartialOp(PartialOperation {
+                    app().heal.mrf_state.addPartialOp(PartialOperation {
                         Bucket: fi.Volume.clone(),
                         Object: fi.Name.clone(),
                         VersionID: fi.VersionID.clone(),

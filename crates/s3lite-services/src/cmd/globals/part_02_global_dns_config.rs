@@ -54,13 +54,8 @@ pub fn globalDeploymentID() -> String {
     }
 }
 
-pub static globalAllHealState: Lazy<Arc<allHealState>> = Lazy::new(|| newHealState(GlobalContext.clone(), true));
 
-// The always present healing routine ready to heal objects
-pub static globalBackgroundHealRoutine: Lazy<Arc<healRoutine>> = Lazy::new(|| Arc::new(newHealRoutine()));
-pub static globalBackgroundHealState: Lazy<Arc<allHealState>> = Lazy::new(|| newHealState(GlobalContext.clone(), false));
 
-pub static globalMRFState: Lazy<Arc<mrfState>> = Lazy::new(|| Arc::new(newMRFState()));
 
 
 

@@ -125,7 +125,7 @@ impl erasureObjects {
                     if s3lite_errkit::has(e, &StorageError::FileNotFound) || s3lite_errkit::has(e, &StorageError::FileCorrupt) {
                         let bitrotScan = s3lite_errkit::has(e, &StorageError::FileCorrupt);
                         healOnce.call_once(|| {
-                            globalMRFState.addPartialOp(PartialOperation {
+                            app().heal.mrf_state.addPartialOp(PartialOperation {
                                 Bucket: bucket.to_string(),
                                 Object: object.to_string(),
                                 VersionID: fi.VersionID.clone(),

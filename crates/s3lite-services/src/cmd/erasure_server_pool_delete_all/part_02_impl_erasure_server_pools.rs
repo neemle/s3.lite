@@ -32,7 +32,7 @@ impl erasureServerPools {
             // purge remains refused.
             if let Some(undecodable) = s3lite_errkit::find::<_, undecodableHistory>(&err) {
                 for id in &undecodable.ids {
-                    globalMRFState.addPartialOp(PartialOperation {
+                    app().heal.mrf_state.addPartialOp(PartialOperation {
                         Bucket: bucket.to_string(),
                         Object: object.to_string(),
                         VersionID: id.clone(),

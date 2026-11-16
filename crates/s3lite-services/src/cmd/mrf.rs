@@ -63,17 +63,12 @@ pub fn newMRFState() -> mrfState {
     }
 }
 
-/// mrfPartialOpHook, when set, receives each partial operation in place of
-/// the queue, so that a test observes what is queued without racing the heal
-/// routines that consume it. Production never sets it.
-pub static mrfPartialOpHook: arc_swap::ArcSwapOption<Box<dyn Fn(PartialOperation) + Send + Sync>> =
-    arc_swap::ArcSwapOption::const_empty();
 
 impl mrfState {
     /// Add a partial S3 operation (put/delete) when one or more disks are offline.
     // TODO(port): Go handles a nil *mrfState receiver (`if m == nil`); callers should pass Option<&mrfState>.
     pub fn addPartialOp(&self, op: PartialOperation) {
-        let f = mrfPartialOpHook.load_full();
+        let f = app().heal.mrf_partial_op_hook.load_full();
         if let Some(f) = f {
             (*f)(op);
             return;

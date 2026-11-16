@@ -211,7 +211,7 @@ impl adminAPIHandlers {
 
         let healPath = pathJoin(&[&hip.bucket, &hip.objPrefix]);
         if hip.clientToken == "" && !hip.forceStart && !hip.forceStop {
-            let (nh, exists) = globalAllHealState.getHealSequence(&healPath);
+            let (nh, exists) = app().heal.all_heal_state.getHealSequence(&healPath);
             if exists && !nh.as_ref().unwrap().hasEnded() && nh.as_ref().unwrap().mutex.read().currentStatus.Items.len() > 0 {
                 let nh = nh.unwrap();
                 let mut clientToken = nh.clientToken.clone();
@@ -240,7 +240,7 @@ impl adminAPIHandlers {
         if hip.clientToken != "" && !hip.forceStart && !hip.forceStop {
             // Since clientToken is given, fetch heal status from running
             // heal sequence.
-            let (respBytes, errCode) = globalAllHealState.PopHealStatusJSON(
+            let (respBytes, errCode) = app().heal.all_heal_state.PopHealStatusJSON(
                 &healPath, &hip.clientToken);
             if errCode != ErrNone {
                 writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(errCode), &r.URL);
@@ -254,7 +254,7 @@ impl adminAPIHandlers {
         if hip.forceStop {
             let healPath = healPath.clone();
             tokio::spawn(async move {
-                let (respBytes, apiErr) = globalAllHealState.stopHealSequence(&healPath).await;
+                let (respBytes, apiErr) = app().heal.all_heal_state.stopHealSequence(&healPath).await;
                 let hr = healResp { respBytes: respBytes, apiErr: apiErr, ..Default::default() };
                 let _ = respTx.send(hr).await;
             });
@@ -262,7 +262,7 @@ impl adminAPIHandlers {
             let nh = newHealSequence(GlobalContext.clone(), &hip.bucket, &hip.objPrefix, &handlers::GetSourceIP(r), hip.hs.clone(), hip.forceStart);
             let objectAPI = objectAPI.clone();
             tokio::spawn(async move {
-                let (respBytes, apiErr, errMsg) = globalAllHealState.LaunchNewHealSequence(nh, objectAPI).await;
+                let (respBytes, apiErr, errMsg) = app().heal.all_heal_state.LaunchNewHealSequence(nh, objectAPI).await;
                 let hr = healResp { respBytes: respBytes, apiErr: apiErr, errBody: errMsg };
                 let _ = respTx.send(hr).await;
             });
