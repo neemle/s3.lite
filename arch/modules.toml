@@ -21,8 +21,8 @@
 # deleted (modules deleted by the gostd rewrite, paths that moved into a crate and are no longer used); the logical
 # per-context entries below stay as the declaration of the crates' module identities ([cargo.owns]
 s3lite-app = [
-  "adapters", "bootstrap", "cmd::common_main", "cmd::console_globals", "cmd::healthcheck_main", "cmd::main",
-  "cmd::server_main", "cmd::server_rlimit", "cmd::server_startup_msg", "cmd::signals",
+  "adapters", "bootstrap", "cmd::boot", "cmd::common_main", "cmd::healthcheck_main", "cmd::main",
+  "cmd::process_handles", "cmd::server_main", "cmd::server_rlimit", "cmd::server_startup_msg", "cmd::signals", "cmd::wire",
 ]
 .  `cargo = "<crate>"` on a [crates.*] entry names the real workspace crate
 # that holds its modules; [cargo.owns] lists, per real crate, the identities it physically contains (checked against
@@ -751,7 +751,7 @@ zone = "root"
 description = "composition root (binary-only package s3lite): process entry (main, server_main, common_main, signals, ...), bootstrap installers and the adapters that implement the library crates' ports over the process-wide state"
 modules = [
   "cmd::common_main", "cmd::healthcheck_main", "cmd::main", "cmd::server_main", "cmd::server_rlimit",
-  "cmd::server_startup_msg", "cmd::signals", "cmd::console_globals", "main", "bootstrap", "adapters",
+  "cmd::server_startup_msg", "cmd::signals", "cmd::boot", "cmd::wire", "cmd::process_handles", "main", "bootstrap", "adapters",
 ]
 
 [crates.shim-deleted]
