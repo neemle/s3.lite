@@ -4,7 +4,7 @@ use s3lite_ctx::Ctx;
 use crate::prelude::*;
 use super::net_http as http;
 use super::net_http::{BodyArg, Flusher, Header, Request, Response, ResponseWriter};
-use super::net_url as url;
+use s3lite_urlkit as url;
 
 /// DefaultRemoteAddr is the default remote address to return in RemoteAddr if an explicit DefaultRemoteAddr isn't set on
 /// ResponseRecorder.

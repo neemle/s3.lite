@@ -13,7 +13,7 @@ use crate::pkg::net as xnet;
 use crate::pkg::sync::errgroup;
 use crate::pkg::workers;
 use s3lite_ctx::Ctx;
-use crate::vendor::net_url as url;
+use s3lite_urlkit as url;
 use super::*;
 
 impl NotificationSys {

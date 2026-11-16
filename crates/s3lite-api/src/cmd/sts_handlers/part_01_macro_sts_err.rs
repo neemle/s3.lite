@@ -18,7 +18,7 @@ use crate::vendor::errors;
 use crate::vendor::mux;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
-use crate::vendor::net_url as url;
+use s3lite_urlkit as url;
 use super::*;
 
 // writeSTSErrorResponse(ctx, w, code, err) with a by-value Context

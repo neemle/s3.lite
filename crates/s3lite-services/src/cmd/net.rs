@@ -8,7 +8,7 @@ use crate::internal::logger;
 use crate::s3_client::pkg::set;
 use crate::pkg::net as xnet;
 use crate::domain::kernel::net;
-use crate::vendor::net_url as url;
+use s3lite_urlkit as url;
 use once_cell::sync::Lazy;
 use std::net::IpAddr;
 

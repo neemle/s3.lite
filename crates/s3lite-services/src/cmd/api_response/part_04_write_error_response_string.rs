@@ -12,7 +12,7 @@ use crate::internal::logger;
 use crate::pkg::policy;
 use s3lite_ctx::Ctx;
 use crate::vendor::net_http as http;
-use crate::vendor::net_url as url;
+use s3lite_urlkit as url;
 use super::*;
 
 pub fn writeErrorResponseString(ctx: &Ctx, w: &mut dyn http::ResponseWriter, err: APIError, reqURL: &url::URL) {

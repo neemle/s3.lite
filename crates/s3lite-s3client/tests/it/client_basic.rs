@@ -1,7 +1,7 @@
 //! Client construction, presigning, user agent, health check and process wide knobs.
 use crate::common::*;
 use crate::fake::{Fake, Resp};
-use s3lite_gostd::vendor::net_url::Values;
+use s3lite_urlkit::Values;
 use s3lite_s3client::{credentials, BucketLookupDNS, BucketLookupPath, Client, Header, Options, TlsOptions, ToErrorResponse};
 use std::time::Duration;
 
@@ -81,7 +81,7 @@ async fn presigned_v4_urls_are_path_style_and_signed() {
     }
     assert!(u.to_std_url().as_str().starts_with("http://"));
     assert_eq!(u.to_net_url().Host, u.Host);
-    let n: s3lite_gostd::vendor::net_url::URL = (&u).into();
+    let n: s3lite_urlkit::URL = (&u).into();
     assert_eq!(n.Path, u.Path);
     assert_eq!(format!("{}", u), u.String());
     let head = c.PresignedHeadObject(&(), "bucket", "o", Duration::from_secs(5), &Values::default()).unwrap();

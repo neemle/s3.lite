@@ -161,11 +161,11 @@ fn trace_options_map_to_types_and_query_parameters() {
     };
     assert_eq!(opts.TraceTypes(), TraceAll);
     assert_eq!(ServiceTraceOpts::default().TraceTypes(), TraceType(0));
-    let mut q = s3lite_gostd::vendor::net_url::Values::new();
+    let mut q = s3lite_urlkit::Values::new();
     opts.AddParams(&mut q);
     assert_eq!(q.Get("threshold"), "1500000000ns");
     assert_eq!(q.Get("batch-keyrotation"), "true");
-    let mut none = s3lite_gostd::vendor::net_url::Values::new();
+    let mut none = s3lite_urlkit::Values::new();
     ServiceTraceOpts::default().AddParams(&mut none);
     assert_eq!((none.Get("s3"), none.Get("threshold")), ("false".to_string(), String::new()));
     let mut r = s3lite_gostd::vendor::net_http::Request::default();
@@ -363,7 +363,7 @@ fn bucket_targets_clone_url_and_emptiness() {
 
 #[test]
 fn target_update_operations_come_from_the_query() {
-    let mut q = s3lite_gostd::vendor::net_url::Values::new();
+    let mut q = s3lite_urlkit::Values::new();
     assert!(GetTargetUpdateOps(&q).is_empty());
     q.Set("creds", "true");
     q.Set("path", "true");

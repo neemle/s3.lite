@@ -5037,6 +5037,7 @@ dependencies = [
  "s3lite-sysio",
  "s3lite-time",
  "s3lite-types",
+ "s3lite-urlkit",
  "s3lite-xl-storage",
  "s3lite-xmlio",
  "scopeguard",
@@ -5099,6 +5100,7 @@ dependencies = [
  "s3lite-sysio",
  "s3lite-time",
  "s3lite-types",
+ "s3lite-urlkit",
  "s3lite-xl-storage",
  "s3lite-xmlio",
  "scopeguard",
@@ -5581,6 +5583,7 @@ dependencies = [
  "s3lite-sysio",
  "s3lite-testkit",
  "s3lite-time",
+ "s3lite-urlkit",
  "serde",
  "serde_json",
  "serde_yaml",
@@ -5633,6 +5636,7 @@ dependencies = [
  "s3lite-testkit",
  "s3lite-time",
  "s3lite-types",
+ "s3lite-urlkit",
  "serde",
  "serde_json",
  "sha1 0.10.7",
@@ -5706,6 +5710,7 @@ dependencies = [
  "s3lite-rt",
  "s3lite-testkit",
  "s3lite-time",
+ "s3lite-urlkit",
  "serde",
  "socket2 0.5.10",
  "thiserror 1.0.69",
@@ -5790,6 +5795,7 @@ dependencies = [
  "s3lite-sysio",
  "s3lite-testkit",
  "s3lite-time",
+ "s3lite-urlkit",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -5903,6 +5909,7 @@ dependencies = [
  "s3lite-sio",
  "s3lite-testkit",
  "s3lite-time",
+ "s3lite-urlkit",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -6064,6 +6071,7 @@ dependencies = [
  "s3lite-testkit",
  "s3lite-time",
  "s3lite-types",
+ "s3lite-urlkit",
  "serde",
  "serde_json",
  "tokio",
@@ -6114,6 +6122,7 @@ dependencies = [
  "s3lite-testkit",
  "s3lite-time",
  "s3lite-types",
+ "s3lite-urlkit",
  "scopeguard",
  "serde",
  "serde_json",
@@ -6202,6 +6211,7 @@ dependencies = [
  "s3lite-rt",
  "s3lite-testkit",
  "s3lite-time",
+ "s3lite-urlkit",
  "serde",
  "serde_json",
  "sha1 0.10.7",
@@ -6324,6 +6334,7 @@ dependencies = [
  "s3lite-testkit",
  "s3lite-time",
  "s3lite-types",
+ "s3lite-urlkit",
  "s3lite-xl-storage",
  "s3lite-xmlio",
  "scopeguard",
@@ -6446,6 +6457,7 @@ dependencies = [
  "s3lite-sysio",
  "s3lite-testkit",
  "s3lite-time",
+ "s3lite-urlkit",
  "s3lite-xmlio",
  "serde",
  "serde-big-array",
@@ -6457,6 +6469,16 @@ dependencies = [
  "uuid",
  "xxhash-rust",
  "zstd",
+]
+
+[[package]]
+name = "s3lite-urlkit"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "percent-encoding",
+ "serde",
+ "url",
 ]
 
 [[package]]

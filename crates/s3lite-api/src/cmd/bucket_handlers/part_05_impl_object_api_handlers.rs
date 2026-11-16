@@ -10,7 +10,7 @@ use crate::vendor::multipart;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
 use crate::vendor::net_textproto as textproto;
-use crate::vendor::net_url as url;
+use s3lite_urlkit as url;
 use crate::domain::kernel::pathx;
 use crate::vendor::mux;
 use crate::madmin;

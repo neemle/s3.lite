@@ -6,7 +6,7 @@ use std::fmt;
 use std::io::BufRead;
 use std::ops::{Deref, DerefMut};
 
-use super::net_url::Values;
+use s3lite_urlkit::Values;
 
 /// A ProtocolError describes a protocol violation such as a malformed response or request.
 #[derive(Debug, Clone, PartialEq, Eq)]

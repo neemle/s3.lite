@@ -45,6 +45,7 @@ tokio-util = { workspace = true }
 uuid = { workspace = true, features = ["v4", "v7", "serde"] }
 
 [dev-dependencies]
+s3lite-urlkit = { path = "../s3lite-urlkit" }
 tokio-util = { workspace = true }
 parking_lot = { workspace = true }
 s3lite-testkit = { path = "../s3lite-testkit" }

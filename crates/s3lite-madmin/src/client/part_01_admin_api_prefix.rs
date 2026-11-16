@@ -2,7 +2,7 @@
 use s3lite_time::Timestamp;
 use crate::s3_client::pkg::credentials::{self, Credentials};
 use crate::prelude::*;
-use crate::vendor::net_url as nurl;
+use s3lite_urlkit as nurl;
 use chrono::{DateTime, Utc};
 use hmac::{Hmac, Mac};
 use percent_encoding::{utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};

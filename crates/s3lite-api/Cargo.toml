@@ -8,6 +8,7 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
+s3lite-urlkit = { path = "../s3lite-urlkit" }
 # workspace crates (rank order: arch/modules.toml [cargo.ranks]); archlint --cargo checks the edges
 s3lite-sysio = { path = "../s3lite-sysio" }
 s3lite-rt = { path = "../s3lite-rt" }

@@ -97,7 +97,7 @@ impl StorageAPI for FakeStorage {
         String::new()
     }
     fn Endpoint(&self) -> Endpoint {
-        Endpoint { URL: s3lite_gostd::vendor::net_url::URL { Path: self.name.clone(), ..Default::default() }, IsLocal: true, ..Default::default() }
+        Endpoint { URL: s3lite_urlkit::URL { Path: self.name.clone(), ..Default::default() }, IsLocal: true, ..Default::default() }
     }
     fn Close(&self) -> Result<()> {
         Ok(())

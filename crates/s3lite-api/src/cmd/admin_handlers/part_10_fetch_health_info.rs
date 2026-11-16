@@ -9,7 +9,7 @@ use chrono::{DateTime, Utc};
 use once_cell::sync::Lazy;
 use tokio::sync::mpsc;
 use crate::vendor::net_http::Request;
-use crate::vendor::net_url as url;
+use s3lite_urlkit as url;
 use crate::madmin;
 use crate::madmin::estream;
 use crate::madmin::logger::log;

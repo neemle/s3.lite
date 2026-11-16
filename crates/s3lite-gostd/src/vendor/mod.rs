@@ -30,7 +30,6 @@ pub mod multipart;
 pub mod mux;
 pub mod net_http;
 pub mod net_textproto;
-pub mod net_url;
 #[cfg(feature = "cloud")]
 pub mod oauth2;
 #[cfg(feature = "cloud")]

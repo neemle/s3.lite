@@ -6,7 +6,7 @@ use futures::FutureExt;
 use s3lite_rt::io;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
-use crate::vendor::net_url as url;
+use s3lite_urlkit as url;
 use crate::vendor::mux;
 use crate::s3_client as s3client;
 use crate::s3_client::pkg::encrypt;

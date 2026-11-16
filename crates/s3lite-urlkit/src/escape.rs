@@ -1,0 +1,165 @@
+//! Percent escaping per URL component (the sets of Go `net/url`) on the `percent-encoding` crate.
+//!
+//! `s3_escape` is the one query escaping of the S3 wire: SigV4 canonical query strings, presigned URLs and redirects use
+//! it (unreserved characters only, space as `+`; SigV4 callers turn `+` into `%20`). `form_urlencoded` is NOT used for
+//! it because it leaves `*` unescaped.
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use anyhow::Result;
+use percent_encoding::{percent_decode_str, utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
+use std::fmt;
+
+const UNRESERVED: &AsciiSet = &NON_ALPHANUMERIC.remove(b'-').remove(b'_').remove(b'.').remove(b'~');
+const SEGMENT: &AsciiSet = &UNRESERVED.remove(b'$').remove(b'&').remove(b'+').remove(b'=').remove(b':').remove(b'@');
+const PATH: &AsciiSet = &SEGMENT.remove(b',').remove(b'/').remove(b';');
+const USERINFO: &AsciiSet = &UNRESERVED.remove(b'$').remove(b'&').remove(b'+').remove(b',').remove(b';').remove(b'=');
+const FRAGMENT: &AsciiSet = &PATH.remove(b'?').remove(b'!').remove(b'(').remove(b')').remove(b'*');
+const HOST: &AsciiSet = &USERINFO.remove(b'!').remove(b'\'').remove(b'(').remove(b')').remove(b'*').remove(b':')
+    .remove(b'[').remove(b']').remove(b'<').remove(b'>').remove(b'"');
+
+/// The URL component an escape or unescape applies to.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Mode {
+    Path,
+    Segment,
+    Host,
+    Zone,
+    UserPassword,
+    Query,
+    Fragment,
+}
+
+/// url.EscapeError: a malformed `%xx` escape; the field holds the offending text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EscapeError(pub String);
+
+impl fmt::Display for EscapeError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "invalid URL escape {:?}", self.0)
+    }
+}
+
+impl std::error::Error for EscapeError {}
+
+fn set_of(mode: Mode) -> &'static AsciiSet {
+    match mode {
+        Mode::Path => PATH,
+        Mode::Segment => SEGMENT,
+        Mode::Host | Mode::Zone => HOST,
+        Mode::UserPassword => USERINFO,
+        Mode::Query => UNRESERVED,
+        Mode::Fragment => FRAGMENT,
+    }
+}
+
+/// Escapes `s` for the component `mode` (a space becomes `+` in `Mode::Query` only).
+pub fn escape(s: &str, mode: Mode) -> String {
+    let set = set_of(mode);
+    if mode != Mode::Query {
+        return utf8_percent_encode(s, set).to_string();
+    }
+    s.split(' ').map(|p| utf8_percent_encode(p, set).to_string()).collect::<Vec<_>>().join("+")
+}
+
+/// Whether `c` must be escaped in the component `mode`.
+pub(crate) fn should_escape(c: u8, mode: Mode) -> bool {
+    c >= 0x80 || !c.is_ascii_graphic() || escape(&(c as char).to_string(), mode) != (c as char).to_string()
+}
+
+fn host_char_ok(c: u8) -> bool {
+    c.is_ascii_alphanumeric() || b"-_.~!$&'()*+,;=:[]<>\"".contains(&c)
+}
+
+fn esc_err(s: &str) -> EscapeError {
+    EscapeError(s.chars().take(3).collect())
+}
+
+fn hex_value(b: &[u8]) -> Option<u8> {
+    let h = (b[0] as char).to_digit(16)?;
+    let l = (b[1] as char).to_digit(16)?;
+    Some((h * 16 + l) as u8)
+}
+
+fn percent_ok(s: &str, i: usize, mode: Mode) -> Result<(), EscapeError> {
+    let v = s.as_bytes().get(i + 1..i + 3).and_then(hex_value).ok_or_else(|| esc_err(&s[i..]))?;
+    let lit = &s[i..i + 3];
+    // RFC 3986: %-encoding in a host is for non-ASCII bytes only (and "%25" introducing a zone).
+    let bad = match mode {
+        Mode::Host => v < 0x80 && lit != "%25",
+        Mode::Zone => lit != "%25" && v != b' ' && !host_char_ok(v),
+        _ => false,
+    };
+    if bad { Err(esc_err(lit)) } else { Ok(()) }
+}
+
+fn check_escapes(s: &str, mode: Mode) -> Result<(), EscapeError> {
+    let b = s.as_bytes();
+    let host = matches!(mode, Mode::Host | Mode::Zone);
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' {
+            percent_ok(s, i, mode)?;
+            i += 3;
+            continue;
+        }
+        if host && b[i] < 0x80 && !host_char_ok(b[i]) {
+            return Err(esc_err(&s[i..i + 1]));
+        }
+        i += 1;
+    }
+    Ok(())
+}
+
+/// Unescapes `s` for the component `mode`; a malformed escape is an error (`+` is a space in `Mode::Query` only).
+pub fn unescape(s: &str, mode: Mode) -> Result<String, EscapeError> {
+    check_escapes(s, mode)?;
+    if mode == Mode::Query && s.contains('+') {
+        return Ok(percent_decode_str(&s.replace('+', " ")).decode_utf8_lossy().into_owned());
+    }
+    Ok(percent_decode_str(s).decode_utf8_lossy().into_owned())
+}
+
+/// url.QueryEscape (the S3 query escaping, see the module doc).
+pub fn s3_escape(s: &str) -> String {
+    escape(s, Mode::Query)
+}
+
+/// url.QueryUnescape.
+pub fn QueryUnescape(s: &str) -> Result<String> {
+    Ok(unescape(s, Mode::Query)?)
+}
+
+/// url.PathUnescape.
+pub fn PathUnescape(s: &str) -> Result<String> {
+    Ok(unescape(s, Mode::Segment)?)
+}
+
+/// url.QueryEscape.
+pub fn QueryEscape(s: &str) -> String {
+    s3_escape(s)
+}
+
+/// url.PathEscape.
+pub fn PathEscape(s: &str) -> String {
+    escape(s, Mode::Segment)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn query_escape_matches_go() {
+        assert_eq!(s3_escape("a b/c?d=e&f~g-h_i.j*"), "a+b%2Fc%3Fd%3De%26f~g-h_i.j%2A");
+        assert_eq!(s3_escape("\u{e9}"), "%C3%A9");
+        assert_eq!(PathEscape("a b/c?d=e&f$+:@"), "a%20b%2Fc%3Fd=e&f$+:@");
+    }
+
+    #[test]
+    fn unescape_is_strict() {
+        assert_eq!(QueryUnescape("a%20b+c%2F").unwrap(), "a b c/");
+        assert_eq!(PathUnescape("a%20b+c%2f").unwrap(), "a b+c/");
+        assert_eq!(PathUnescape("100%").unwrap_err().to_string(), "invalid URL escape \"%\"");
+        assert_eq!(QueryUnescape("ab%g1cd").unwrap_err().to_string(), "invalid URL escape \"%g1\"");
+        assert!(unescape("a b", Mode::Host).is_err());
+    }
+}

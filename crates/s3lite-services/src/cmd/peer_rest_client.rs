@@ -10,7 +10,7 @@ use crate::internal::rest;
 use crate::internal::http as xhttp;
 use crate::internal::ioutil as xioutil;
 use crate::pkg::net as xnet;
-use crate::vendor::net_url as url;
+use s3lite_urlkit as url;
 use s3lite_rpc_client::gob;
 use s3lite_ctx::Ctx;
 use tokio::sync::mpsc;

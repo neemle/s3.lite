@@ -16,7 +16,7 @@ use crate::pkg::policy;
 use s3lite_ctx::Ctx;
 use crate::vendor::mime;
 use crate::vendor::net_http as http;
-use crate::vendor::net_url as url;
+use s3lite_urlkit as url;
 use super::*;
 
 // Copyright (c) 2015-2021 MinIO, Inc.

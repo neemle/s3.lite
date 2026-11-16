@@ -10,7 +10,7 @@ use crate::internal::mountinfo;
 use crate::pkg::env;
 use crate::pkg::net as xnet;
 use crate::domain::kernel::net;
-use crate::vendor::net_url as url;
+use s3lite_urlkit as url;
 use super::*;
 
 impl EndpointServerPools {

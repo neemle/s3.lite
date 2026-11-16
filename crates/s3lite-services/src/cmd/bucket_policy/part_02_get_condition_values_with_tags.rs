@@ -6,7 +6,7 @@ use once_cell::sync::Lazy;
 use s3lite_kernel::domain::kernel::gojson;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
-use crate::vendor::net_url as url;
+use s3lite_urlkit as url;
 use crate::s3_client::pkg::policy as s3clientpolicy;
 use crate::s3_client::pkg::tags;
 use crate::internal::auth;

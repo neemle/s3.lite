@@ -181,7 +181,7 @@ impl eventArgs {
 
         let mut keyName = args.Object.Name.clone();
         if escape {
-            keyName = url::form_urlencoded::byte_serialize(args.Object.Name.as_bytes()).collect::<String>(); // url.QueryEscape
+            keyName = s3lite_urlkit::s3_escape(&args.Object.Name); // url.QueryEscape: the S3 escaping (byte_serialize leaves `*` and escapes `~`)
         }
 
         let mut newEvent = event::Event {

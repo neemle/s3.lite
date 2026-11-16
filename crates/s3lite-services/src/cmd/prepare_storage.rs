@@ -7,7 +7,7 @@ use s3lite_erasure::env::EngineHost;
 use crate::vendor::errors;
 use crate::domain::kernel::units;
 use crate::vendor::net_http as http;
-use crate::vendor::net_url as url;
+use s3lite_urlkit as url;
 use crate::internal::http as xhttp;
 use crate::internal::logger;
 

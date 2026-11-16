@@ -14,7 +14,7 @@ use crate::pkg::policy;
 use crate::vendor::mux;
 use crate::vendor::gzhttp; // github.com/klauspost/compress/gzhttp
 use crate::vendor::net_http::{self as http, Request};
-use crate::vendor::net_url as url;
+use s3lite_urlkit as url;
 
 // var getLambdaEventData = func(...)
 pub fn getLambdaEventData(app: &AppState, bucket: &str, object: &str, cred: auth::Credentials, r: &Request) -> Result<levent::Event> {

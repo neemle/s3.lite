@@ -8,6 +8,7 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
+s3lite-urlkit = { path = "../s3lite-urlkit" }
 thiserror = { workspace = true }
 s3lite-gostd = { path = "../s3lite-gostd", default-features = false }
 s3lite-msgp = { path = "../s3lite-msgp" }

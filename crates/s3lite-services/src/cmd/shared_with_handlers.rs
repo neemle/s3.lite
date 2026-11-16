@@ -80,7 +80,7 @@ use crate::vendor::net_http as http;
 use crate::vendor::net_http as nethttp;
 use crate::vendor::net_http;
 use crate::vendor::net_textproto as textproto;
-use crate::vendor::net_url as url;
+use s3lite_urlkit as url;
 use s3lite_xmlio as xml;
 use crate::vendor::yaml;
 use crate::vendor::gopsutil::cpu as gopsutilcpu;

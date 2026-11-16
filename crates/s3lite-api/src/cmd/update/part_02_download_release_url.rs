@@ -11,7 +11,7 @@ use crate::internal::logger;
 use crate::pkg::env;
 use crate::pkg::net as xnet;
 use crate::vendor::gopsutil::cpu as gopsutilcpu;
-use crate::vendor::net_url as url;
+use s3lite_urlkit as url;
 use crate::domain::kernel::pathx;
 use crate::vendor::selfupdate;
 use super::*;

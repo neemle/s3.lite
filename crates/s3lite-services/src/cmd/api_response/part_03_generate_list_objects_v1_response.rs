@@ -12,7 +12,7 @@ use crate::internal::logger;
 use crate::pkg::policy;
 use s3lite_ctx::Ctx;
 use crate::vendor::net_http as http;
-use crate::vendor::net_url as url;
+use s3lite_urlkit as url;
 use super::*;
 
 // generates an ListObjectsV1 response for the said bucket with other enumerated options.

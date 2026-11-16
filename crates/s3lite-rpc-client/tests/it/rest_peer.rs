@@ -57,7 +57,7 @@ async fn start_profiling_carries_the_profiler_as_a_query_key() {
 async fn verify_binary_sends_url_hex_sum_release_info_and_the_body() {
     let srv = FakeServer::start(|_| Reply::ok(b"")).await;
     let c = peer(&srv.host());
-    let u = s3lite_gostd::vendor::net_url::Parse("https://dl.example.test/s3lite").unwrap();
+    let u = s3lite_urlkit::Parse("https://dl.example.test/s3lite").unwrap();
     let body = s3lite_http::internal::rest::RequestBody::Buffer(bytes::Bytes::from_static(b"binary-bytes"));
 
     c.VerifyBinary(&gctx(), &u, &[0xab, 0xcd], "release-1", body)

@@ -1,0 +1,17 @@
+[package]
+name = "s3lite-urlkit"
+description = "URL values, request targets and the S3 query escaping on percent-encoding / url; rank R0"
+license.workspace = true
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+anyhow = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+percent-encoding = { workspace = true }
+url = { workspace = true }
+
+[lints]
+workspace = true

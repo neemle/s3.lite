@@ -11,7 +11,7 @@ use crate::internal::deadlineconn;
 use s3lite_ctx::Ctx;
 use crate::vendor::crypto_tls as tls;
 use crate::vendor::net_http as nh;
-use crate::vendor::net_url as nu;
+use s3lite_urlkit as nu;
 
 // GlobalSrvVersion - is sent in the header to all http targets
 pub static GlobalSrvVersion: parking_lot::RwLock<String> = parking_lot::RwLock::new(String::new());
