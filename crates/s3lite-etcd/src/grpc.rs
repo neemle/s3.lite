@@ -151,20 +151,26 @@ struct GrpcWatch {
 #[async_trait::async_trait]
 impl RawWatch for GrpcWatch {
     async fn next(&mut self) -> Result<Option<Vec<RawEvent>>> {
-        let Some(resp) = self.stream.message().await? else {
-            return Ok(None);
-        };
-        if resp.canceled() {
-            return Err(anyhow!("etcd watch canceled: {}", resp.cancel_reason()));
-        }
-        let events = resp.events().iter().filter_map(|ev| ev.kv().map(|kv| (ev.event_type(), kv.key().to_vec())));
-        Ok(Some(
-            events
+        loop {
+            let Some(resp) = self.stream.message().await? else {
+                return Ok(None);
+            };
+            if resp.canceled() {
+                return Err(anyhow!("etcd watch canceled: {}", resp.cancel_reason()));
+            }
+            let events: Vec<RawEvent> = resp
+                .events()
+                .iter()
+                .filter_map(|ev| ev.kv().map(|kv| (ev.event_type(), kv.key().to_vec())))
                 .map(|(t, key)| match t {
                     EventType::Put => RawEvent::Put(key),
                     EventType::Delete => RawEvent::Delete(key),
                 })
-                .collect(),
-        ))
+                .collect();
+            // the answer that confirms the watch and the progress notifications carry no events
+            if !events.is_empty() {
+                return Ok(Some(events));
+            }
+        }
     }
 }
