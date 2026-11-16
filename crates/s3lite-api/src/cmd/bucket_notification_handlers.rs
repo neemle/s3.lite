@@ -43,7 +43,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        let config = match app().buckets.bucket_metadata_sys.GetNotificationConfig(&bucketName).await {
+        let config = match self.app.buckets.bucket_metadata_sys.GetNotificationConfig(&bucketName).await {
             Ok(c) => c,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
@@ -55,9 +55,9 @@ impl objectAPIHandlers {
             Some(c) => (*c).clone(),
             None => event::Config::default(),
         };
-        let region = app().cfg.site.read().Region();
+        let region = self.app.cfg.site.read().Region();
         config.SetRegion(&region);
-        if let Err(err) = config.Validate(&region, &app().notify.event_notifier.targetList) {
+        if let Err(err) = config.Validate(&region, &self.app.notify.event_notifier.targetList) {
             let arnErr = s3lite_errkit::find::<_, event::ErrARNNotFound>(&err);
             if let Some(arnErr) = arnErr {
                 let mut i = 0;
@@ -132,8 +132,8 @@ impl objectAPIHandlers {
             return;
         }
 
-        let notifier = &app().notify.event_notifier;
-        let config = match event::ParseConfig(std::io::Read::take(&mut r.Body, r.ContentLength.max(0) as u64), &app().cfg.site.read().Region(), &notifier.targetList) {
+        let notifier = &self.app.notify.event_notifier;
+        let config = match event::ParseConfig(std::io::Read::take(&mut r.Body, r.ContentLength.max(0) as u64), &self.app.cfg.site.read().Region(), &notifier.targetList) {
             Ok(c) => c,
             Err(err) => {
                 let mut apiErr = errorCodes.ToAPIErr(ErrMalformedXML);
@@ -153,7 +153,7 @@ impl objectAPIHandlers {
             }
         };
 
-        if let Err(err) = app().buckets.bucket_metadata_sys.Update(&ctx, &bucketName, bucketNotificationConfig, configData).await {
+        if let Err(err) = self.app.buckets.bucket_metadata_sys.Update(&ctx, &bucketName, bucketNotificationConfig, configData).await {
             writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
             return;
         }

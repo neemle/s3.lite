@@ -94,14 +94,14 @@ impl objectAPIHandlers {
             }
         };
 
-        let (result, err) = app().buckets.bucket_metadata_sys.updateAndParseMetadata(&ctx, &bucket, bucketPolicyConfig, configData.unwrap_or_default(), false, false, None).await;
+        let (result, err) = self.app.buckets.bucket_metadata_sys.updateAndParseMetadata(&ctx, &bucket, bucketPolicyConfig, configData.unwrap_or_default(), false, false, None).await;
         if let Some(err) = err {
             writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
             return;
         }
 
         // Call site replication hook.
-        replLogIf(&ctx, app().repl.site_replication_sys.BucketMetaHook(madmin::SRBucketMeta {
+        replLogIf(&ctx, self.app.repl.site_replication_sys.BucketMetaHook(madmin::SRBucketMeta {
             Type: madmin::SRBucketMetaTypePolicy.to_string(),
             Bucket: bucket.clone(),
             Policy: result.meta.PolicyConfigJSON.clone(),
@@ -141,7 +141,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        let updatedAt = match app().buckets.bucket_metadata_sys.Delete(&ctx, &bucket, bucketPolicyConfig).await {
+        let updatedAt = match self.app.buckets.bucket_metadata_sys.Delete(&ctx, &bucket, bucketPolicyConfig).await {
             Ok(t) => t,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
@@ -150,7 +150,7 @@ impl objectAPIHandlers {
         };
 
         // Call site replication hook.
-        replLogIf(&ctx, app().repl.site_replication_sys.BucketMetaHook(madmin::SRBucketMeta {
+        replLogIf(&ctx, self.app.repl.site_replication_sys.BucketMetaHook(madmin::SRBucketMeta {
             Type: madmin::SRBucketMetaTypePolicy.to_string(),
             Bucket: bucket.clone(),
             UpdatedAt: updatedAt,
@@ -190,7 +190,7 @@ impl objectAPIHandlers {
         }
 
         // Read bucket access policy.
-        let config = match app().buckets.policy_sys.Get(&bucket).await {
+        let config = match self.app.buckets.policy_sys.Get(&bucket).await {
             Ok(c) => c,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);

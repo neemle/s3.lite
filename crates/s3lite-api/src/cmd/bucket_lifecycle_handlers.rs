@@ -42,7 +42,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        let bucketsState = &app().buckets;
+        let bucketsState = &self.app.buckets;
         // Check if bucket exists.
         let rcfg = match bucketsState.bucket_object_lock_sys.Get(&bucket).await {
             Ok(rcfg) => rcfg,
@@ -67,7 +67,7 @@ impl objectAPIHandlers {
         }
 
         // Validate the transition storage ARNs
-        if let Err(err) = validateTransitionTier(&app().tiers.tier_config_mgr, &bucketLifecycle).await {
+        if let Err(err) = validateTransitionTier(&self.app.tiers.tier_config_mgr, &bucketLifecycle).await {
             writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
             return;
         }
@@ -169,7 +169,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        let (config, updatedAt) = match app().buckets.bucket_metadata_sys.GetLifecycleConfig(&bucket).await {
+        let (config, updatedAt) = match self.app.buckets.bucket_metadata_sys.GetLifecycleConfig(&bucket).await {
             Ok(v) => v,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
@@ -223,7 +223,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        if let Err(err) = app().buckets.bucket_metadata_sys.Delete(&ctx, &bucket, bucketLifecycleConfig).await {
+        if let Err(err) = self.app.buckets.bucket_metadata_sys.Delete(&ctx, &bucket, bucketLifecycleConfig).await {
             writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
             return;
         }
