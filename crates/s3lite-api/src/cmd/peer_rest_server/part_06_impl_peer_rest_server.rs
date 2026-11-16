@@ -33,7 +33,7 @@ impl peerRESTServer {
 
         let bucketDeleted = mss.Get(peerS3BucketDeleted) == "true";
 
-        let bucketInfo = match getBucketInfoLocal(&Ctx::background(), &bucket, BucketOptions {
+        let bucketInfo = match getBucketInfoLocal(&self.app.infra.drives, &Ctx::background(), &bucket, BucketOptions {
             Deleted: bucketDeleted,
             ..Default::default()
         }).await {
@@ -60,7 +60,7 @@ impl peerRESTServer {
         }
 
         let forceDelete = mss.Get(peerS3BucketForceDelete) == "true";
-        let err = deleteBucketLocal(&Ctx::background(), &bucket, DeleteBucketOptions {
+        let err = deleteBucketLocal(&self.app.infra.drives, &Ctx::background(), &bucket, DeleteBucketOptions {
             Force: forceDelete,
             ..Default::default()
         }).await;
@@ -80,7 +80,7 @@ impl peerRESTServer {
         }
 
         let forceCreate = mss.Get(peerS3BucketForceCreate) == "true";
-        let err = makeBucketLocal(&Ctx::background(), &bucket, MakeBucketOptions {
+        let err = makeBucketLocal(&self.app.infra.drives, &Ctx::background(), &bucket, MakeBucketOptions {
             ForceCreate: forceCreate,
             ..Default::default()
         }).await;

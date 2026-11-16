@@ -17,6 +17,8 @@ pub use s3lite_rpc_client::cmd::peer_s3_client::*;
 pub struct localPeerS3Client {
     pub node: Node,
     pub pools: parking_lot::Mutex<Vec<i64>>,
+    // the drives of this node, which the bucket operations of this side run on
+    pub drives: Arc<LocalDrives>,
 }
 
 impl localPeerS3Client {
@@ -39,27 +41,27 @@ impl localPeerS3Client {
 
     pub async fn ListBuckets(&self, ctx: &Ctx, opts: BucketOptions) -> Result<Vec<BucketInfo>> {
         let l = self;
-        listBucketsLocal(ctx, opts).await
+        listBucketsLocal(&l.drives, ctx, opts).await
     }
 
     pub async fn HealBucket(&self, ctx: &Ctx, bucket: &str, opts: madmin::HealOpts) -> Result<madmin::HealResultItem> {
         let l = self;
-        healBucketLocal(ctx, bucket, opts).await
+        healBucketLocal(&l.drives, ctx, bucket, opts).await
     }
 
     pub async fn GetBucketInfo(&self, ctx: &Ctx, bucket: &str, opts: BucketOptions) -> Result<BucketInfo> {
         let l = self;
-        getBucketInfoLocal(ctx, bucket, opts).await
+        getBucketInfoLocal(&l.drives, ctx, bucket, opts).await
     }
 
     pub async fn MakeBucket(&self, ctx: &Ctx, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
         let l = self;
-        makeBucketLocal(ctx, bucket, opts).await
+        makeBucketLocal(&l.drives, ctx, bucket, opts).await
     }
 
     pub async fn DeleteBucket(&self, ctx: &Ctx, bucket: &str, opts: DeleteBucketOptions) -> Result<()> {
         let l = self;
-        deleteBucketLocal(ctx, bucket, opts).await
+        deleteBucketLocal(&l.drives, ctx, bucket, opts).await
     }
 }
 
@@ -95,13 +97,16 @@ impl peerS3Client for localPeerS3Client {
 pub struct S3PeerSys {
     pub peerClients: Vec<Option<Arc<dyn peerS3Client>>>, // Excludes self
     pub poolsCount: usize,
+    // the heal state buckets that lost quorum are queued on
+    pub heal: &'static HealState,
 }
 
 // NewS3PeerSys - creates new S3 peer calls.
-pub fn NewS3PeerSys(endpoints: &EndpointServerPools) -> S3PeerSys {
+pub fn NewS3PeerSys(endpoints: &EndpointServerPools, deps: &ObjectLayerDeps) -> S3PeerSys {
     S3PeerSys {
-        peerClients: newPeerS3Clients(endpoints),
+        peerClients: newPeerS3Clients(endpoints, &deps.drives),
         poolsCount: endpoints.len(),
+        heal: deps.heal,
     }
 }
 
@@ -280,7 +285,7 @@ impl S3PeerSys {
             for (bktName, count) in bucketsMap.iter() {
                 if *count < quorum {
                     // Queue a bucket heal task
-                    app().heal.addPartialOp(PartialOperation {
+                    sys.heal.addPartialOp(PartialOperation {
                         Bucket: bktName.clone(),
                         Queued: Timestamp::now(),
                         ..Default::default()
@@ -428,12 +433,12 @@ impl S3PeerSys {
 }
 
 // newPeerS3Clients creates new peer clients.
-pub fn newPeerS3Clients(endpoints: &EndpointServerPools) -> Vec<Option<Arc<dyn peerS3Client>>> {
+pub fn newPeerS3Clients(endpoints: &EndpointServerPools, drives: &Arc<LocalDrives>) -> Vec<Option<Arc<dyn peerS3Client>>> {
     let nodes = endpoints.GetNodes();
     let mut peers: Vec<Option<Arc<dyn peerS3Client>>> = Vec::with_capacity(nodes.len());
     for (i, node) in nodes.iter().enumerate() {
         if node.IsLocal {
-            peers.push(Some(Arc::new(localPeerS3Client { node: node.clone(), pools: parking_lot::Mutex::new(Vec::new()) })));
+            peers.push(Some(Arc::new(localPeerS3Client { node: node.clone(), pools: parking_lot::Mutex::new(Vec::new()), drives: drives.clone() })));
         } else {
             peers.push(Some(newPeerS3Client(node.clone(), rootRpcHost())));
         }

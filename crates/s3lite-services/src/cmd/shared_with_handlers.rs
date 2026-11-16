@@ -769,8 +769,8 @@ pub const adminAPISiteReplicationNetPerf: &str = "/site-replication/netperf";
 
 pub const adminAPISiteReplicationDevNull: &str = "/site-replication/devnull";
 
-pub async fn listBucketsLocal(ctx: &Ctx, opts: BucketOptions) -> Result<Vec<BucketInfo>> {
-    let localDrives = app().infra.drives.snapshot();
+pub async fn listBucketsLocal(drives: &LocalDrives, ctx: &Ctx, opts: BucketOptions) -> Result<Vec<BucketInfo>> {
+    let localDrives = drives.snapshot();
 
     let quorum = localDrives.len() / 2;
 
@@ -816,8 +816,8 @@ pub async fn listBucketsLocal(ctx: &Ctx, opts: BucketOptions) -> Result<Vec<Buck
     Ok(buckets)
 }
 
-pub async fn healBucketLocal(ctx: &Ctx, bucket: &str, opts: madmin::HealOpts) -> Result<madmin::HealResultItem> {
-    let localDrives = app().infra.drives.snapshot();
+pub async fn healBucketLocal(drives: &LocalDrives, ctx: &Ctx, bucket: &str, opts: madmin::HealOpts) -> Result<madmin::HealResultItem> {
+    let localDrives = drives.snapshot();
 
     // Initialize sync waitgroup.
     let g = errgroup::WithNErrs(localDrives.len());
@@ -959,8 +959,8 @@ pub async fn healBucketLocal(ctx: &Ctx, bucket: &str, opts: madmin::HealOpts) ->
     Ok(res)
 }
 
-pub async fn getBucketInfoLocal(ctx: &Ctx, bucket: &str, opts: BucketOptions) -> Result<BucketInfo> {
-    let localDrives = app().infra.drives.snapshot();
+pub async fn getBucketInfoLocal(drives: &LocalDrives, ctx: &Ctx, bucket: &str, opts: BucketOptions) -> Result<BucketInfo> {
+    let localDrives = drives.snapshot();
 
     let g = errgroup::WithNErrs(localDrives.len()).WithConcurrency(32);
     let bucketsInfo: Arc<parking_lot::Mutex<Vec<BucketInfo>>> = Arc::new(parking_lot::Mutex::new(vec![BucketInfo::default(); localDrives.len()]));
@@ -1017,8 +1017,8 @@ pub async fn getBucketInfoLocal(ctx: &Ctx, bucket: &str, opts: BucketOptions) ->
     Ok(bucketInfo)
 }
 
-pub async fn makeBucketLocal(ctx: &Ctx, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
-    let localDrives = app().infra.drives.snapshot();
+pub async fn makeBucketLocal(drives: &LocalDrives, ctx: &Ctx, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
+    let localDrives = drives.snapshot();
 
     let g = errgroup::WithNErrs(localDrives.len()).WithConcurrency(32);
 
@@ -1053,8 +1053,8 @@ pub async fn makeBucketLocal(ctx: &Ctx, bucket: &str, opts: MakeBucketOptions) -
     }
 }
 
-pub async fn deleteBucketLocal(ctx: &Ctx, bucket: &str, opts: DeleteBucketOptions) -> Result<()> {
-    let localDrives = app().infra.drives.snapshot();
+pub async fn deleteBucketLocal(drives: &LocalDrives, ctx: &Ctx, bucket: &str, opts: DeleteBucketOptions) -> Result<()> {
+    let localDrives = drives.snapshot();
 
     let g = errgroup::WithNErrs(localDrives.len()).WithConcurrency(32);
 

@@ -82,7 +82,7 @@ pub async fn newErasureServerPools(ctx: &Ctx, endpointServerPools: EndpointServe
     let mut formats: Vec<Option<formatErasureV3>> = vec![None; endpointServerPools.len()];
     let mut storageDisks: Vec<Vec<Option<Arc<dyn StorageAPI>>>> = vec![Vec::new(); endpointServerPools.len()];
     let mut serverPools: Vec<Option<Arc<erasureSets>>> = vec![None; endpointServerPools.len()];
-    let s3Peer = Arc::new(NewS3PeerSys(&endpointServerPools));
+    let s3Peer = Arc::new(NewS3PeerSys(&endpointServerPools, &deps));
     let distributionAlgo = formatErasureVersionV3DistributionAlgoV3.to_string();
     let mut zDeploymentID = [0u8; 16];
 

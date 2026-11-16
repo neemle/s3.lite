@@ -11,15 +11,24 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 /// The host of the running server.
-pub struct RootRpcClientHost;
+pub struct RootRpcClientHost {
+    app: &'static AppState,
+}
+
+impl RootRpcClientHost {
+    /// The host over a process state.
+    pub fn new(app: &'static AppState) -> Self {
+        Self { app }
+    }
+}
 
 impl RpcClientHost for RootRpcClientHost {
     fn is_tls(&self) -> bool {
-        app().rt.is_tls.load(Ordering::SeqCst)
+        self.app.rt.is_tls.load(Ordering::SeqCst)
     }
 
     fn internode_transport(&self) -> Option<Arc<dyn crate::internal::http::RoundTripper>> {
-        app().infra.internode_transport.read().clone()
+        self.app.infra.internode_transport.read().clone()
     }
 
     fn cached_auth_token(&self) -> Box<dyn Fn() -> String + Send + Sync> {
@@ -27,23 +36,23 @@ impl RpcClientHost for RootRpcClientHost {
     }
 
     fn drive_max_timeout(&self) -> Duration {
-        app().cfg.drive_config.read().GetMaxTimeout()
+        self.app.cfg.drive_config.read().GetMaxTimeout()
     }
 
     fn grid(&self) -> Option<Arc<crate::internal::grid::Manager>> {
-        app().infra.grid.load_full()
+        self.app.infra.grid.load_full()
     }
 
     fn lock_grid(&self) -> Option<Arc<crate::internal::grid::Manager>> {
-        app().infra.lock_grid.load_full()
+        self.app.infra.lock_grid.load_full()
     }
 
     fn is_dist_erasure(&self) -> bool {
-        app().rt.is_dist_erasure.load(Ordering::SeqCst)
+        self.app.rt.is_dist_erasure.load(Ordering::SeqCst)
     }
 }
 
 /// The host of the inter-node clients of the running server.
 pub fn rootRpcHost() -> Arc<dyn RpcClientHost> {
-    Arc::new(RootRpcClientHost)
+    Arc::new(RootRpcClientHost::new(app()))
 }

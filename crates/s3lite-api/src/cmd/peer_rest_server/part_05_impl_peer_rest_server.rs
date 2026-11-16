@@ -350,7 +350,7 @@ impl peerRESTServer {
 
         let bucketDeleted = mss.Get(peerS3BucketDeleted) == "true";
         let dryRun = mss.Get(peerS3BucketDryRun) == "true";
-        let res = match healBucketLocal(&Ctx::background(), &bucket, madmin::HealOpts {
+        let res = match healBucketLocal(&self.app.infra.drives, &Ctx::background(), &bucket, madmin::HealOpts {
             Remove: bucketDeleted,
             DryRun: dryRun,
             ..Default::default()
@@ -365,7 +365,7 @@ impl peerRESTServer {
     }
 
     pub async fn ListBucketsHandler(&self, opts: &mut BucketOptions) -> (grid::Array<BucketInfo>, Option<grid::RemoteErr>) {
-        let buckets = match listBucketsLocal(&Ctx::background(), opts.clone()).await {
+        let buckets = match listBucketsLocal(&self.app.infra.drives, &Ctx::background(), opts.clone()).await {
             Ok(v) => v,
             Err(err) => {
                 return (aoBucketInfo.New(), grid::NewRemoteErr(Some(&err)));
