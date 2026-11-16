@@ -139,8 +139,7 @@ impl erasureObjects {
         let er = self;
         let mut handles = vec![];
         for disk in er.getLocalDisks() {
-            let ctx = ctx.clone();
-            let sleeper = er.deps.scanner.delete_cleanup_sleeper.clone();
+            let (ctx, sleeper) = (ctx.clone(), er.deps.scanner.delete_cleanup_sleeper.clone());
             handles.push(tokio::spawn(async move {
                 let drivePath = disk.Endpoint().Path.clone();
                 // readDirFn's filter is synchronous: collect the entries, then run the (async) deadline workers.
@@ -151,9 +150,7 @@ impl erasureObjects {
                 });
                 for ddir in ddirs {
                     let w = xioutil::NewDeadlineWorker(app().cfg.drive_config.read().GetMaxTimeout());
-                    let ctx = ctx.clone();
-                    let drivePath = drivePath.clone();
-                    let sleeper = sleeper.clone();
+                    let (ctx, drivePath, sleeper) = (ctx.clone(), drivePath.clone(), sleeper.clone());
                     let _ = w.Run(move || -> Result<()> {
                         let wait = sleeper.Timer(&ctx);
                         let _ = removeAll(&pathJoin(&[&drivePath, sysMetaTmpDeletedBucket, &ddir]));
