@@ -11,20 +11,28 @@ use crate::internal::cachevalue;
 use crate::internal::logger;
 
 // BucketQuotaSys - map of bucket and quota configuration.
-#[derive(Default)]
-pub struct BucketQuotaSys {}
+pub struct BucketQuotaSys {
+    pub meta: BucketMetaSlot,
+    // The cached cluster usage the hard quota is enforced against.
+    pub usage: Arc<cachevalue::Cache<DataUsageInfo>>,
+}
 
 impl BucketQuotaSys {
     // Get - Get quota configuration.
     pub async fn Get(&self, ctx: &Ctx, bucketName: &str) -> Result<Option<Arc<madmin::BucketQuota>>> {
-        let (cfg, _) = app().buckets.bucket_metadata_sys.GetQuotaConfig(ctx, bucketName).await?;
+        let (cfg, _) = self.meta.GetQuotaConfig(ctx, bucketName).await?;
         Ok(cfg)
     }
 }
 
-// NewBucketQuotaSys returns initialized BucketQuotaSys
+// NewBucketQuotaSysOver returns initialized BucketQuotaSys over the given bucket metadata slot and usage cache
+pub fn NewBucketQuotaSysOver(meta: BucketMetaSlot, usage: Arc<cachevalue::Cache<DataUsageInfo>>) -> BucketQuotaSys {
+    BucketQuotaSys { meta, usage }
+}
+
+// NewBucketQuotaSys - creates the quota system, reading through the bucket metadata system of the process.
 pub fn NewBucketQuotaSys() -> BucketQuotaSys {
-    BucketQuotaSys {}
+    NewBucketQuotaSysOver(&app().buckets.bucket_metadata_sys, app().buckets.bucket_storage_cache.clone())
 }
 
 // getBucketQuotaSize returns the effective enforced hard-quota size.
@@ -44,7 +52,7 @@ impl BucketQuotaSys {
     // Init initialize bucket quota.
     pub fn Init(&self, objAPI: Option<Arc<dyn ObjectLayer>>) {
         // The cachevalue update fn is ctx-less in this port; the async load is awaited by GetAsync.
-        app().buckets.bucket_storage_cache.InitOnceAsync(Duration::from_secs(10),
+        self.usage.InitOnceAsync(Duration::from_secs(10),
             cachevalue::Opts { ReturnLastGood: true, NoWait: true },
             Arc::new(move || -> futures::future::BoxFuture<'static, Result<DataUsageInfo>> {
                 let objAPI = objAPI.clone();
@@ -69,7 +77,7 @@ impl BucketQuotaSys {
         self.Init(newObjectLayerFn());
 
         // TODO(port): Go returns (dui, err) with both populated (ReturnLastGood)
-        let (dui, err) = match app().buckets.bucket_storage_cache.GetAsync().await {
+        let (dui, err) = match self.usage.GetAsync().await {
             Ok(d) => (d, None),
             Err(e) => (DataUsageInfo::default(), Some(e)),
         };

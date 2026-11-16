@@ -31,13 +31,14 @@ use super::*;
 
 
 // PolicySys - policy subsystem.
-#[derive(Default)]
-pub struct PolicySys {}
+pub struct PolicySys {
+    pub meta: BucketMetaSlot,
+}
 
 impl PolicySys {
     // Get returns stored bucket policy
     pub async fn Get(&self, bucket: &str) -> Result<Arc<policy::BucketPolicy>> {
-        let (policy, _) = app().buckets.bucket_metadata_sys.GetPolicyConfig(bucket).await?;
+        let (policy, _) = self.meta.GetPolicyConfig(bucket).await?;
         Ok(policy)
     }
 
@@ -62,8 +63,13 @@ impl PolicySys {
 }
 
 // NewPolicySys - creates new policy system.
+pub fn NewPolicySysOver(meta: BucketMetaSlot) -> PolicySys {
+    PolicySys { meta }
+}
+
+// NewPolicySys - creates the policy system, reading through the bucket metadata system of the process.
 pub fn NewPolicySys() -> PolicySys {
-    PolicySys {}
+    NewPolicySysOver(&app().buckets.bucket_metadata_sys)
 }
 
 pub fn getSTSConditionValues(r: &Request, lc: &str, cred: &auth::Credentials) -> HashMap<String, Vec<String>> {

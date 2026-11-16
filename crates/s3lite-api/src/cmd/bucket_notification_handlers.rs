@@ -132,7 +132,8 @@ impl objectAPIHandlers {
             return;
         }
 
-        let config = match event::ParseConfig(std::io::Read::take(&mut r.Body, r.ContentLength.max(0) as u64), &app().cfg.site.read().Region(), &app().notify.event_notifier.targetList) {
+        let notifier = &app().notify.event_notifier;
+        let config = match event::ParseConfig(std::io::Read::take(&mut r.Body, r.ContentLength.max(0) as u64), &app().cfg.site.read().Region(), &notifier.targetList) {
             Ok(c) => c,
             Err(err) => {
                 let mut apiErr = errorCodes.ToAPIErr(ErrMalformedXML);
@@ -158,7 +159,7 @@ impl objectAPIHandlers {
         }
 
         let rulesMap = config.ToRulesMap();
-        app().notify.event_notifier.AddRulesMap(&bucketName, rulesMap);
+        notifier.AddRulesMap(&bucketName, rulesMap);
 
         writeSuccessResponseHeadersOnly(w);
     }

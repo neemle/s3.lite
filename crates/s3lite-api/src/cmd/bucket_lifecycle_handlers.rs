@@ -42,8 +42,9 @@ impl objectAPIHandlers {
             return;
         }
 
+        let bucketsState = &app().buckets;
         // Check if bucket exists.
-        let rcfg = match app().buckets.bucket_object_lock_sys.Get(&bucket).await {
+        let rcfg = match bucketsState.bucket_object_lock_sys.Get(&bucket).await {
             Ok(rcfg) => rcfg,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
@@ -66,7 +67,7 @@ impl objectAPIHandlers {
         }
 
         // Validate the transition storage ARNs
-        if let Err(err) = validateTransitionTier(&bucketLifecycle).await {
+        if let Err(err) = validateTransitionTier(&app().tiers.tier_config_mgr, &bucketLifecycle).await {
             writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
             return;
         }
@@ -78,7 +79,7 @@ impl objectAPIHandlers {
         }
 
         // Get list of rules for the bucket from disk
-        let meta = match app().buckets.bucket_metadata_sys.GetConfigFromDisk(&ctx, &bucket).await {
+        let meta = match bucketsState.bucket_metadata_sys.GetConfigFromDisk(&ctx, &bucket).await {
             Ok(m) => m,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
@@ -119,7 +120,7 @@ impl objectAPIHandlers {
             }
         };
 
-        if let Err(err) = app().buckets.bucket_metadata_sys.Update(&ctx, &bucket, bucketLifecycleConfig, configData).await {
+        if let Err(err) = bucketsState.bucket_metadata_sys.Update(&ctx, &bucket, bucketLifecycleConfig, configData).await {
             writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
             return;
         }

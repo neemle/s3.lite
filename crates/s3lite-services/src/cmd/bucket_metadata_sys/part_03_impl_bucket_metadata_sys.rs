@@ -76,7 +76,7 @@ impl BucketMetadataSys {
     }
 
     // Init - initializes bucket metadata system for all buckets.
-    pub async fn Init(&self, ctx: &Ctx, buckets: Vec<String>, objAPI: Option<Arc<dyn ObjectLayer>>) -> Result<()> {
+    pub async fn Init(self: &Arc<Self>, ctx: &Ctx, buckets: Vec<String>, objAPI: Option<Arc<dyn ObjectLayer>>) -> Result<()> {
         if objAPI.is_none() {
             return Err(PeerError::ServerNotInitialized.into());
         }
@@ -141,7 +141,7 @@ impl BucketMetadataSys {
                 continue;
             }
             let meta = meta.as_ref().unwrap();
-            app().notify.event_notifier.set(&buckets[i], meta);   // set notification targets
+            self.notify.event_notifier.set(&buckets[i], meta);   // set notification targets
             app().repl.bucket_target_sys.set(&buckets[i], meta); // set remote replication targets
         }
     }
@@ -208,7 +208,7 @@ impl BucketMetadataSys {
                             }
 
                             if updated {
-                                app().notify.event_notifier.set(&bucket, &meta);
+                                self.notify.event_notifier.set(&bucket, &meta);
                                 app().repl.bucket_target_sys.set(&bucket, &meta);
                             }
 
@@ -228,7 +228,7 @@ impl BucketMetadataSys {
     }
 
     // Loads bucket metadata for all buckets into BucketMetadataSys.
-    pub async fn init(&self, ctx: &Ctx, mut buckets: Vec<String>) {
+    pub async fn init(self: &Arc<Self>, ctx: &Ctx, mut buckets: Vec<String>) {
         let count = app().rt.endpoints.read().ESCount() * 10;
         loop {
             if buckets.len() < count {
@@ -245,8 +245,8 @@ impl BucketMetadataSys {
         }
 
         if app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
-            // TODO(port): needs Arc<Self> receiver to spawn; Go uses `go sys.refreshBucketsMetadataLoop(ctx)`
-            spawnMetadataRefresh(app().buckets.bucket_metadata_sys.clone().unwrap(), ctx.clone());
+            // Go uses `go sys.refreshBucketsMetadataLoop(ctx)`
+            spawnMetadataRefresh(self.clone(), ctx.clone());
         }
     }
 
@@ -258,8 +258,13 @@ impl BucketMetadataSys {
     }
 }
 
-// NewBucketMetadataSys - creates new policy system.
+// NewBucketMetadataSys - creates the bucket metadata system of the process; it reports to the process notifiers.
 pub fn NewBucketMetadataSys() -> BucketMetadataSys {
+    NewBucketMetadataSysOver(&app().notify)
+}
+
+// NewBucketMetadataSysOver - creates a bucket metadata system that reports to the given notification context.
+pub fn NewBucketMetadataSysOver(notify: &'static NotifyState) -> BucketMetadataSys {
     BucketMetadataSys {
         objAPI: RWMutex::new(None),
         RWMutex: RWMutex::new(BucketMetadataSysData {
@@ -268,6 +273,7 @@ pub fn NewBucketMetadataSys() -> BucketMetadataSys {
             loadFailed: HashMap::new(),
         }),
         group: Arc::new(singleflight::Group::default()),
+        notify,
     }
 }
 

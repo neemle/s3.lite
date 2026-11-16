@@ -315,7 +315,7 @@ impl TierConfigMgr {
     pub async fn Save(&self, ctx: &Ctx, objAPI: &dyn ObjectLayer) -> Result<()> {
         // if objAPI == nil { return PeerError::ServerNotInitialized } -- &dyn is never nil in Rust
 
-        let (pr, opts) = app().tiers.tier_config_mgr.configReader(ctx).await?;
+        let (pr, opts) = self.configReader(ctx).await?;
 
         objAPI.PutObject(ctx, ObjectRef::new(sysMetaBucket, &tierConfigPath), pr, opts).await?;
         Ok(())

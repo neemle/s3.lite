@@ -24,7 +24,7 @@ use super::*;
 
 impl BatchJobExpire {
     // Start the batch expiration job, resumes if there was a pending job via "job.ID"
-    pub async fn Start(&self, ctx: &Ctx, api: Arc<dyn ObjectLayer>, job: &BatchJobRequest) -> Result<()> {
+    pub async fn Start(&self, ctx: &Ctx, api: Arc<dyn ObjectLayer>, job: &BatchJobRequest, batchState: &'static BatchState) -> Result<()> {
         let r = Arc::new(self.clone());
         let mut riBox = Box::new(batchJobInfo {
             JobID: job.ID.clone(),
@@ -51,7 +51,7 @@ impl BatchJobExpire {
             };
         }
 
-        app().batch.batch_jobs_metrics.save(&job.ID, ri.get());
+        batchState.batch_jobs_metrics.save(&job.ID, ri.get());
         let lastObject = ri.get().Object.clone();
         let job = Arc::new(job.clone());
 
@@ -184,7 +184,7 @@ impl BatchJobExpire {
         let expireDoneCh = {
             let (ctx, refuse, r, ri, job, api, wk, walkDone) = (ctx.clone(), refuse.clone(), r.clone(), ri, job.clone(), api.clone(), wk.clone(), walkDone.clone());
             tokio::spawn(async move {
-                batchObjsForDelete(ctx, refuse, Arc::new(move || walkDone.load(Ordering::SeqCst)), r, ri, job, api, wk, expireCh).await;
+                batchObjsForDelete(ctx, refuse, Arc::new(move || walkDone.load(Ordering::SeqCst)), r, ri, job, api, wk, expireCh, batchState).await;
             })
         };
 
@@ -358,7 +358,7 @@ impl BatchJobExpire {
                 _ => {}
             }
             saveCtx.cancel();
-            app().batch.batch_jobs_metrics.save(&job.ID, ri.get());
+            batchState.batch_jobs_metrics.save(&job.ID, ri.get());
             return Err(cause);
         }
 
@@ -369,7 +369,7 @@ impl BatchJobExpire {
             ri.get().Complete = !refused && !failed && !itemsFailed;
             ri.get().Failed = refused || failed || itemsFailed;
         }
-        app().batch.batch_jobs_metrics.save(&job.ID, ri.get());
+        batchState.batch_jobs_metrics.save(&job.ID, ri.get());
         let saveCtx = Ctx::from(GlobalContext.to_token());
         match tokio::time::timeout(Duration::from_secs(30), ri.get().updateAfter(&saveCtx, &*api, Duration::ZERO, &job)).await {
             Ok(Err(e)) => batchLogIf(&saveCtx, e, &[]),

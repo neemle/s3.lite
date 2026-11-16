@@ -60,7 +60,7 @@ impl EventNotifier {
         let region = app().cfg.site.read().Region();
         let mut config = (**config).clone();
         config.SetRegion(&region);
-        if let Err(err) = config.Validate(&region, &app().notify.event_notifier.targetList) {
+        if let Err(err) = config.Validate(&region, &evnot.targetList) {
             // TODO(port): err.(*event.ErrARNNotFound) type assertion
             if s3lite_errkit::find::<_, event::ErrARNNotFound>(&err).is_none() {
                 internalLogIf(&GlobalContext, &err, &[]);

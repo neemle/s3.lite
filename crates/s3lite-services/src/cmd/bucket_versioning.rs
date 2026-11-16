@@ -6,8 +6,9 @@ use crate::internal::bucket::versioning;
 use crate::internal::logger;
 
 /// BucketVersioningSys - policy subsystem.
-#[derive(Default)]
-pub struct BucketVersioningSys {}
+pub struct BucketVersioningSys {
+    pub meta: BucketMetaSlot,
+}
 
 impl BucketVersioningSys {
     /// Enabled enabled versioning?
@@ -77,12 +78,17 @@ impl BucketVersioningSys {
             });
         }
 
-        let (vcfg, _) = app().buckets.bucket_metadata_sys.GetVersioningConfig(bucket).await?;
+        let (vcfg, _) = self.meta.GetVersioningConfig(bucket).await?;
         Ok(vcfg.map(|v| (*v).clone()).unwrap_or_default())
     }
 }
 
 /// NewBucketVersioningSys - creates new versioning system.
+pub fn NewBucketVersioningSysOver(meta: BucketMetaSlot) -> BucketVersioningSys {
+    BucketVersioningSys { meta }
+}
+
+// NewBucketVersioningSys - creates the versioning system, reading through the bucket metadata system of the process.
 pub fn NewBucketVersioningSys() -> BucketVersioningSys {
-    BucketVersioningSys {}
+    NewBucketVersioningSysOver(&app().buckets.bucket_metadata_sys)
 }

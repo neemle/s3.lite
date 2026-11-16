@@ -36,11 +36,18 @@ pub struct BatchJobPool {
     pub workerKillCh: tokio::sync::mpsc::Sender<()>,
     pub workerKillRx: Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<()>>>,
     pub workerSize: std::sync::atomic::AtomicI64,
+    // The batch context (job metrics, batch config) the jobs of this pool report to.
+    pub batch: &'static BatchState,
 }
 
 
-// newBatchJobPool creates a pool of job manifest workers of specified size
+// newBatchJobPool creates a pool of job manifest workers of specified size; the pool of the process: its jobs report to the process batch context.
 pub fn newBatchJobPool(ctx: Ctx, o: Arc<dyn ObjectLayer>, workers: i64) -> Arc<BatchJobPool> {
+    newBatchJobPoolIn(ctx, o, workers, &app().batch)
+}
+
+// newBatchJobPoolIn creates a pool whose jobs report to the given batch context.
+pub fn newBatchJobPoolIn(ctx: Ctx, o: Arc<dyn ObjectLayer>, workers: i64, batch: &'static BatchState) -> Arc<BatchJobPool> {
     let (jobCh, jobChRx) = tokio::sync::mpsc::channel::<Arc<BatchJobRequest>>(10000);
     let (workerKillCh, workerKillRx) = tokio::sync::mpsc::channel::<()>(std::cmp::max(workers, 1) as usize);
     let jpool = Arc::new(BatchJobPool {
@@ -53,6 +60,7 @@ pub fn newBatchJobPool(ctx: Ctx, o: Arc<dyn ObjectLayer>, workers: i64) -> Arc<B
         workerKillCh: workerKillCh,
         workerKillRx: Arc::new(tokio::sync::Mutex::new(workerKillRx)),
         workerSize: std::sync::atomic::AtomicI64::new(0),
+        batch,
     });
     jpool.ResizeWorkers(workers);
     spawnRetryLoop(&jpool);
@@ -274,14 +282,14 @@ impl BatchJobPool {
                     let mut err: Option<Error> = None;
                     if job.Replicate.is_some() {
                         if job.Replicate.as_ref().unwrap().RemoteToLocal() {
-                            err = job.Replicate.as_ref().unwrap().StartFromSource(&job.ctx, j.objLayer.clone(), (*job).clone()).await.err();
+                            err = job.Replicate.as_ref().unwrap().StartFromSource(&job.ctx, j.objLayer.clone(), (*job).clone(), j.batch).await.err();
                         } else {
-                            err = job.Replicate.as_ref().unwrap().Start(&job.ctx, j.objLayer.clone(), (*job).clone()).await.err();
+                            err = job.Replicate.as_ref().unwrap().Start(&job.ctx, j.objLayer.clone(), (*job).clone(), j.batch).await.err();
                         }
                     } else if job.KeyRotate.is_some() {
-                        err = job.KeyRotate.as_ref().unwrap().Start(&job.ctx, j.objLayer.clone(), (*job).clone()).await.err();
+                        err = job.KeyRotate.as_ref().unwrap().Start(&job.ctx, j.objLayer.clone(), (*job).clone(), j.batch).await.err();
                     } else if job.Expire.is_some() {
-                        err = job.Expire.as_ref().unwrap().Start(&job.ctx, j.objLayer.clone(), &job).await.err();
+                        err = job.Expire.as_ref().unwrap().Start(&job.ctx, j.objLayer.clone(), &job, j.batch).await.err();
                     }
                     if let Some(e) = &err {
                         batchLogIf(&j.ctx, Some(e), &[]);

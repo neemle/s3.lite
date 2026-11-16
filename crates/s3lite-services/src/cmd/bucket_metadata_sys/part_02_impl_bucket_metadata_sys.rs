@@ -73,7 +73,7 @@ impl BucketMetadataSys {
             self.saveMetadata(&ctx, &objAPI, &mut meta).await
         }.await;
         err?;
-        app().notify.notification_sys.LoadBucketMetadata(&bgContext(&notifyCtx), bucket).await; // Do not use caller context here
+        self.notify.notification_sys.LoadBucketMetadata(&bgContext(&notifyCtx), bucket).await; // Do not use caller context here
         Ok(())
     }
 

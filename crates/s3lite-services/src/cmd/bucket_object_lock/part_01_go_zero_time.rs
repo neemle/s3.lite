@@ -57,14 +57,15 @@ pub async fn checkBucketDeleteMetadata(bucketName: &str) -> Result<(Option<Arc<v
 }
 
 // BucketObjectLockSys - map of bucket and retention configuration.
-#[derive(Default)]
-pub struct BucketObjectLockSys {}
+pub struct BucketObjectLockSys {
+    pub meta: BucketMetaSlot,
+}
 
 impl BucketObjectLockSys {
     // Get - Get retention configuration.
     pub async fn Get(&self, bucketName: &str) -> Result<objectlock::Retention> {
         let r = objectlock::Retention::default();
-        let (config, _) = match app().buckets.bucket_metadata_sys.GetObjectLockConfig(bucketName).await {
+        let (config, _) = match self.meta.GetObjectLockConfig(bucketName).await {
             Ok(v) => v,
             Err(err) => {
                 if s3lite_errkit::has(&err, &BucketObjectLockConfigNotFound { Bucket: bucketName.to_string(), ..Default::default() }) {

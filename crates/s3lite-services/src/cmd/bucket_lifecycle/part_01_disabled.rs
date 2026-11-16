@@ -47,20 +47,26 @@ pub use s3lite_types::reloc::ilm::{TransitionStatus, TransitionedObjectName, Tra
 // Disabled means the lifecycle rule is inactive
 pub const Disabled: &str = "Disabled";
 // LifecycleSys - Bucket lifecycle subsystem.
-#[derive(Debug, Clone, Default)]
-pub struct LifecycleSys {}
+pub struct LifecycleSys {
+    pub meta: BucketMetaSlot,
+}
 
 impl LifecycleSys {
     // Get - gets lifecycle config associated to a given bucket name.
     pub async fn Get(&self, bucketName: &str) -> Result<lifecycle::Lifecycle> {
-        let (lc, _) = app().buckets.bucket_metadata_sys.GetLifecycleConfig(bucketName).await?;
+        let (lc, _) = self.meta.GetLifecycleConfig(bucketName).await?;
         Ok((*lc).clone())
     }
 }
 
 // NewLifecycleSys - creates new lifecycle system.
+pub fn NewLifecycleSysOver(meta: BucketMetaSlot) -> Box<LifecycleSys> {
+    Box::new(LifecycleSys { meta })
+}
+
+// NewLifecycleSys - creates the lifecycle system, reading through the bucket metadata system of the process.
 pub fn NewLifecycleSys() -> Box<LifecycleSys> {
-    Box::new(LifecycleSys {})
+    NewLifecycleSysOver(&app().buckets.bucket_metadata_sys)
 }
 
 pub fn ilmTrace(startTime: Timestamp, duration: std::time::Duration, oi: &ObjectInfo, event: &str, metadata: Option<HashMap<String, String>>, err: &str) -> madmin::TraceInfo {

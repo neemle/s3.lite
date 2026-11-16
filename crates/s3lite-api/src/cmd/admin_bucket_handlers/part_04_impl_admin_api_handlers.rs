@@ -36,6 +36,7 @@ impl adminAPIHandlers {
             return;
         }
         let objectAPI = objectAPI.unwrap();
+        let (bucketsState, notifyState) = (&app().buckets, &app().notify);
         let mut data = Vec::new();
         if let Err(err) = r.Body.read_to_end(&mut data) {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrInvalidRequest), &r.URL);
@@ -131,7 +132,7 @@ impl adminAPIHandlers {
                         rpt.SetStatus(bucket, fileName, Some(&err));
                         continue;
                     }
-                    let (v, _) = app().buckets.bucket_metadata_sys.Get(bucket);
+                    let (v, _) = bucketsState.bucket_metadata_sys.Get(bucket);
                     bucketMap.insert(bucket.to_string(), v);
                 }
 
@@ -176,7 +177,7 @@ impl adminAPIHandlers {
                         rpt.SetStatus(bucket, fileName, Some(&err));
                         continue;
                     }
-                    let (v, _) = app().buckets.bucket_metadata_sys.Get(bucket);
+                    let (v, _) = bucketsState.bucket_metadata_sys.Get(bucket);
                     bucketMap.insert(bucket.to_string(), v);
                 }
 
@@ -185,7 +186,7 @@ impl adminAPIHandlers {
                     continue;
                 }
 
-                let rcfg = app().buckets.bucket_object_lock_sys.Get(bucket).await.unwrap_or_default();
+                let rcfg = bucketsState.bucket_object_lock_sys.Get(bucket).await.unwrap_or_default();
                 if rcfg.LockEnabled && (v.Suspended() || v.PrefixesExcluded()) {
                     rpt.SetStatus(bucket, fileName, Some(&anyhow!("An Object Lock configuration is present on this bucket, so the versioning state cannot be suspended or exclude prefixes.")));
                     continue;
@@ -239,7 +240,7 @@ impl adminAPIHandlers {
                     rpt.SetStatus(bucket, "", Some(&err));
                     continue;
                 }
-                let (v, _) = app().buckets.bucket_metadata_sys.Get(bucket);
+                let (v, _) = bucketsState.bucket_metadata_sys.Get(bucket);
                 bucketMap.insert(bucket.to_string(), v);
             }
             if !bucketMap.contains_key(bucket) {
@@ -247,7 +248,7 @@ impl adminAPIHandlers {
             }
             match fileName {
                 bucketNotificationConfig => {
-                    let config = match event::ParseConfig(reader.take(sz as u64), &app().cfg.site.read().Region(), &app().notify.event_notifier.targetList) {
+                    let config = match event::ParseConfig(reader.take(sz as u64), &app().cfg.site.read().Region(), &notifyState.event_notifier.targetList) {
                         Ok(c) => c,
                         Err(err) => {
                             rpt.SetStatus(bucket, fileName, Some(&anyhow!("{} ({})", errorCodes[&ErrMalformedXML].Description, err)));
@@ -316,7 +317,7 @@ impl adminAPIHandlers {
                             continue;
                         }
                     };
-                    let rcfg = match app().buckets.bucket_object_lock_sys.Get(bucket).await {
+                    let rcfg = match bucketsState.bucket_object_lock_sys.Get(bucket).await {
                         Ok(rcfg) => rcfg,
                         Err(err) => {
                             rpt.SetStatus(bucket, fileName, Some(&err));
@@ -330,7 +331,7 @@ impl adminAPIHandlers {
                     }
 
                     // Validate the transition storage ARNs
-                    if let Err(err) = validateTransitionTier(&bucketLifecycle).await {
+                    if let Err(err) = validateTransitionTier(&app().tiers.tier_config_mgr, &bucketLifecycle).await {
                         rpt.SetStatus(bucket, fileName, Some(&err));
                         continue;
                     }
@@ -501,14 +502,14 @@ impl adminAPIHandlers {
                     if let Some(d) = data { *d = payload; }
                     if let Some(a) = at { *a = commitAt; }
                 }
-                app().buckets.bucket_metadata_sys.saveMetadata(&lockCtx, &objectAPI, &mut merged).await
+                bucketsState.bucket_metadata_sys.saveMetadata(&lockCtx, &objectAPI, &mut merged).await
             }.await;
             if let Err(err) = res {
                 rpt.SetStatus(bucket, "", Some(&err));
                 continue;
             }
             *meta = merged;
-            app().notify.notification_sys.LoadBucketMetadata(&bgContext(&ctx), bucket).await;
+            notifyState.notification_sys.LoadBucketMetadata(&bgContext(&ctx), bucket).await;
             let mut hook = madmin::SRBucketMeta { Bucket: bucket.clone(), UpdatedAt: commitAt, ..Default::default() };
             let mut hookNeeded = false;
             if fields.0.contains_key(bucketQuotaConfigFile) {

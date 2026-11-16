@@ -69,18 +69,19 @@ impl adminAPIHandlers {
             return;
         }
 
+        let tiers = &app().tiers.tier_config_mgr;
         // Refresh from the disk in case we had missed notifications about edits from peers.
-        if let Err(err) = app().tiers.tier_config_mgr.Reload(&ctx, &*objAPI).await {
+        if let Err(err) = tiers.Reload(&ctx, &*objAPI).await {
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
             return;
         }
 
-        if let Err(err) = app().tiers.tier_config_mgr.Add(&ctx, cfg, ignoreInUse).await {
+        if let Err(err) = tiers.Add(&ctx, cfg, ignoreInUse).await {
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
             return;
         }
 
-        if let Err(err) = app().tiers.tier_config_mgr.Save(&ctx, &*objAPI).await {
+        if let Err(err) = tiers.Save(&ctx, &*objAPI).await {
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
             return;
         }
@@ -98,7 +99,8 @@ impl adminAPIHandlers {
         }
         let objAPI = objAPI.unwrap();
 
-        let tiers = app().tiers.tier_config_mgr.ListTiers();
+        let tierMgr = &app().tiers.tier_config_mgr;
+        let tiers = tierMgr.ListTiers();
         // Go: a nil slice (no tiers configured) marshals as `null`
         let data = match if tiers.is_empty() { Ok(b"null".to_vec()) } else { serde_json::to_vec(&tiers) } {
             Ok(v) => v,
@@ -108,7 +110,7 @@ impl adminAPIHandlers {
             }
         };
 
-        w.Header().Set(tierCfgRefreshAtHdr, &app().tiers.tier_config_mgr.refreshedAt().to_string());
+        w.Header().Set(tierCfgRefreshAtHdr, &tierMgr.refreshedAt().to_string());
         writeSuccessResponseJSON(w, &data);
     }
 
@@ -140,18 +142,19 @@ impl adminAPIHandlers {
             }
         };
 
+        let tiers = &app().tiers.tier_config_mgr;
         // Refresh from the disk in case we had missed notifications about edits from peers.
-        if let Err(err) = app().tiers.tier_config_mgr.Reload(&ctx, &*objAPI).await {
+        if let Err(err) = tiers.Reload(&ctx, &*objAPI).await {
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
             return;
         }
 
-        if let Err(err) = app().tiers.tier_config_mgr.Edit(&ctx, &scName, creds).await {
+        if let Err(err) = tiers.Edit(&ctx, &scName, creds).await {
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
             return;
         }
 
-        if let Err(err) = app().tiers.tier_config_mgr.Save(&ctx, &*objAPI).await {
+        if let Err(err) = tiers.Save(&ctx, &*objAPI).await {
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
             return;
         }
@@ -173,17 +176,18 @@ impl adminAPIHandlers {
         let tier = vars.get("tier").cloned().unwrap_or_default();
         let force = r.Form.Get("force") == "true";
 
-        if let Err(err) = app().tiers.tier_config_mgr.Reload(&ctx, &*objAPI).await {
+        let tiers = &app().tiers.tier_config_mgr;
+        if let Err(err) = tiers.Reload(&ctx, &*objAPI).await {
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
             return;
         }
 
-        if let Err(err) = app().tiers.tier_config_mgr.Remove(&ctx, &tier, force).await {
+        if let Err(err) = tiers.Remove(&ctx, &tier, force).await {
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
             return;
         }
 
-        if let Err(err) = app().tiers.tier_config_mgr.Save(&ctx, &*objAPI).await {
+        if let Err(err) = tiers.Save(&ctx, &*objAPI).await {
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
             return;
         }

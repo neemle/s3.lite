@@ -153,8 +153,13 @@ pub async fn checkPutObjectLockAllowed(ctx: &Ctx, rq: &Request, bucket: &str, ob
 }
 
 // NewBucketObjectLockSys returns initialized BucketObjectLockSys
+pub fn NewBucketObjectLockSysOver(meta: BucketMetaSlot) -> BucketObjectLockSys {
+    BucketObjectLockSys { meta }
+}
+
+// NewBucketObjectLockSys - creates the object lock system, reading through the bucket metadata system of the process.
 pub fn NewBucketObjectLockSys() -> BucketObjectLockSys {
-    BucketObjectLockSys {}
+    NewBucketObjectLockSysOver(&app().buckets.bucket_metadata_sys)
 }
 
 pub fn storedObjectLockState(metadata: &HashMap<String, String>) -> objectLockState {

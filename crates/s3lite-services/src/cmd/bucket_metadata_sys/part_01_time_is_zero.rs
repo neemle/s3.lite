@@ -45,12 +45,18 @@ pub struct BucketMetadataSysData {
     pub loadFailed: HashMap<String, ()>,
 }
 
+// The slot of the bucket metadata system: what the per-config views (versioning, object lock, policy, quota,
+// lifecycle) read their bucket configuration through.
+pub type BucketMetaSlot = &'static Svc<BucketMetadataSys>;
+
 // BucketMetadataSys captures all bucket metadata for a given cluster.
 pub struct BucketMetadataSys {
     pub objAPI: RWMutex<Option<Arc<dyn ObjectLayer>>>,
 
     pub RWMutex: RWMutex<BucketMetadataSysData>,
     pub group: Arc<singleflight::Group>,
+    // The notification context: the peer fan-out and the event notifier this system reports bucket changes to.
+    pub notify: &'static NotifyState,
 }
 
 impl BucketMetadataSysData {
@@ -247,7 +253,7 @@ impl BucketMetadataSys {
             return (result, Some(err));
         }
         if result.changed {
-            app().notify.notification_sys.LoadBucketMetadata(&bgContext(&notifyCtx), bucket).await;
+            self.notify.notification_sys.LoadBucketMetadata(&bgContext(&notifyCtx), bucket).await;
         }
         (result, None)
     }
@@ -265,7 +271,7 @@ impl BucketMetadataSys {
 
         self.saveMetadata(ctx, &objAPI, &mut meta).await?;
 
-        app().notify.notification_sys.LoadBucketMetadata(&bgContext(ctx), &meta.Name).await; // Do not use caller context here
+        self.notify.notification_sys.LoadBucketMetadata(&bgContext(ctx), &meta.Name).await; // Do not use caller context here
         Ok(())
     }
 
