@@ -60,7 +60,7 @@ impl adminAPIHandlers {
         }
         let objectAPI = objectAPI.unwrap();
 
-        if !globalSiteReplicationSys.isEnabled() {
+        if !app().repl.site_replication_sys.isEnabled() {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrNotImplemented), &r.URL);
             return;
         }
@@ -90,7 +90,7 @@ impl adminAPIHandlers {
 
         duration = Duration::from_secs(duration.as_secs_f64().round() as u64);
 
-        let results = match globalSiteReplicationSys.Netperf(duration).await {
+        let results = match app().repl.site_replication_sys.Netperf(duration).await {
             Ok(r) => r,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(toAPIErrorCode(&ctx, err)), &r.URL);

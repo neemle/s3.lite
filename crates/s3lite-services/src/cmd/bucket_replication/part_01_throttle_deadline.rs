@@ -78,7 +78,7 @@ pub async fn validateReplicationDestination(ctx: &Ctx, bucket: &str, rCfg: &repl
         if arn.Type != madmin::ReplicationService {
             return (sameTarget, toAPIError(ctx, &anyhow::Error::new(BucketRemoteArnTypeInvalid { Bucket: bucket.to_string(), ..Default::default() })));
         }
-        let clnt = globalBucketTargetSys.GetRemoteTargetClient(bucket, arnStr);
+        let clnt = app().repl.bucket_target_sys.GetRemoteTargetClient(bucket, arnStr);
         let clnt = match clnt {
             None => {
                 return (sameTarget, toAPIError(ctx, &anyhow::Error::new(BucketRemoteTargetNotFound { Bucket: bucket.to_string(), ..Default::default() })));
@@ -163,7 +163,7 @@ pub async fn checkRemoteEndpoint(ctx: &Ctx, epURL: &url::URL) -> Result<()> {
     let req = http::NewRequestWithContext(ctx, http::MethodGet, &reqURL.String(), None)?;
 
     let client = http::Client {
-        Transport: globalRemoteTargetTransport.clone(),
+        Transport: app().repl.remote_target_transport.clone(),
         Timeout: Duration::from_secs(10),
         ..Default::default()
     };
@@ -279,7 +279,7 @@ pub async fn mustReplicate(ctx: &Ctx, bucket: &str, object: &str, mopts: mustRep
     }
     let tgtArns = cfg.FilterTargetArns(&opts);
     for tgtArn in tgtArns.iter() {
-        let tgt = globalBucketTargetSys.GetRemoteTargetClient(bucket, tgtArn);
+        let tgt = app().repl.bucket_target_sys.GetRemoteTargetClient(bucket, tgtArn);
         // the target online status should not be used here while deciding
         // whether to replicate as the target could be temporarily down
         opts.TargetArn = tgtArn.clone();

@@ -273,7 +273,7 @@ impl SiteReplicationSys {
 
         let mut epDeplIDMap: HashMap<String, String> = HashMap::new();
         let mut arnTgtMap: HashMap<String, madmin::BucketTarget> = HashMap::new();
-        if let Ok(targetsPtr) = globalBucketTargetSys.ListBucketTargets(&GlobalContext, bucket) {
+        if let Ok(targetsPtr) = app().repl.bucket_target_sys.ListBucketTargets(&GlobalContext, bucket) {
             for t in targetsPtr.Targets.iter() {
                 arnTgtMap.insert(t.Arn.clone(), t.clone());
             }

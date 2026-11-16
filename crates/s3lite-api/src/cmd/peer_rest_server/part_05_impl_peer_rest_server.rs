@@ -104,7 +104,7 @@ impl peerRESTServer {
     pub async fn GetBandwidth(&self, params: &mut grid::URLValues) -> (bandwidth::BucketBandwidthReport, Option<grid::RemoteErr>) {
         let buckets = params.Values().Get("buckets");
         let selectBuckets = bandwidth::SelectBuckets(vec![buckets]);
-        (globalBucketMonitor.GetReport(&selectBuckets), None)
+        (app().repl.bucket_monitor.GetReport(&selectBuckets), None)
     }
 
     pub async fn GetResourceMetrics(&self, _: &mut grid::MSS) -> (grid::Array<MetricV2>, Option<grid::RemoteErr>) {
@@ -269,7 +269,7 @@ impl peerRESTServer {
         let vars = mux::Vars(r);
         let bucketName = vars.get(peerRESTBucket).cloned().unwrap_or_default();
         let ctx = newContext(r, w, "GetReplicationMRF");
-        let mut re = match globalReplicationPool.Get().await.unwrap().getMRF(&ctx, &bucketName).await {
+        let mut re = match app().repl.replication_pool.Get().await.unwrap().getMRF(&ctx, &bucketName).await {
             Ok(v) => v,
             Err(err) => {
                 self.writeErrorResponse(w, &err);

@@ -10,6 +10,7 @@ mod cfg;
 mod iam;
 mod buckets;
 mod notify;
+mod repl;
 mod ilm;
 mod tiers;
 mod batch;
@@ -21,6 +22,7 @@ pub use cfg::*;
 pub use iam::*;
 pub use buckets::*;
 pub use notify::*;
+pub use repl::*;
 pub use ilm::*;
 pub use tiers::*;
 pub use batch::*;
@@ -33,6 +35,7 @@ pub struct AppState {
     pub iam: IamState,
     pub buckets: BucketsState,
     pub notify: NotifyState,
+    pub repl: ReplState,
     pub ilm: IlmState,
     pub tiers: TiersState,
     pub batch: BatchState,
@@ -49,6 +52,7 @@ impl AppState {
             iam: IamState::new(),
             buckets: BucketsState::new(),
             notify: NotifyState::new(),
+            repl: ReplState::new(),
             ilm: IlmState::new(),
             tiers: TiersState::new(),
             batch: BatchState::new(),

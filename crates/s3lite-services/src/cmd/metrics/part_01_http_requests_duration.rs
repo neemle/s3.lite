@@ -325,7 +325,7 @@ pub fn bucketUsageMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
     }
 
     for (bucket, usageInfo) in &dataUsageInfo.BucketsUsage {
-        let stat = s3lite_rt::block_on(globalReplicationStats.load_full().unwrap().getLatestReplicationStats(bucket));
+        let stat = s3lite_rt::block_on(app().repl.replication_stats.load_full().unwrap().getLatestReplicationStats(bucket));
         // Total space used by bucket
         let _ = ch.send(constMetric(
             bucketNamespace, "usage", "size",

@@ -235,7 +235,7 @@ impl SiteReplicationSys {
             let bucket = bucketInfo.Name.clone();
             let ep = url::Url::parse(&peer.Endpoint).unwrap();
             let prevEp = url::Url::parse(&prevInfo.Endpoint).unwrap();
-            let targets = match globalBucketTargetSys.ListBucketTargets(&GlobalContext, &bucket) {
+            let targets = match app().repl.bucket_target_sys.ListBucketTargets(&GlobalContext, &bucket) {
                 Ok(t) => t,
                 Err(_) => continue, // site healing will take care of configuring new targets
             };
@@ -255,13 +255,13 @@ impl SiteReplicationSys {
                     if !peer.SyncState.Empty() {
                         bucketTarget.ReplicationSync = peer.SyncState == madmin::SyncEnabled;
                     }
-                    if let Err(err) = globalBucketTargetSys.SetTarget(&GlobalContext, &bucket, &bucketTarget, true).await {
+                    if let Err(err) = app().repl.bucket_target_sys.SetTarget(&GlobalContext, &bucket, &bucketTarget, true).await {
                         if let Err(e) = self.annotatePeerErr(&peer.Name, "Bucket target creation error", Err(err)) {
                             replLogIf(&GlobalContext, e, &[]);
                         }
                         continue;
                     }
-                    let targets = match globalBucketTargetSys.ListBucketTargets(&GlobalContext, &bucket) {
+                    let targets = match app().repl.bucket_target_sys.ListBucketTargets(&GlobalContext, &bucket) {
                         Ok(t) => t,
                         Err(err) => {
                             replLogIf(&GlobalContext, err, &[]);

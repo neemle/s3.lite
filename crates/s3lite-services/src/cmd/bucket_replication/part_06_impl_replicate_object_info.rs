@@ -60,7 +60,7 @@ impl ReplicateObjectInfoObject for ReplicateObjectInfo {
             return rinfo;
         }
 
-        if globalBucketTargetSys.isOffline(&tgt.EndpointURL()) {
+        if app().repl.bucket_target_sys.isOffline(&tgt.EndpointURL()) {
             replLogOnceIf(ctx, anyhow!("remote target is offline for bucket:{} arn:{} retry:{}", bucket, tgt.ARN, ri.RetryCount), &format!("replication-target-offline{}", tgt.ARN), &[]);
             sendEvent(eventArgs {
                 EventName: event::ObjectReplicationNotTracked,
@@ -187,12 +187,12 @@ impl ReplicateObjectInfoObject for ReplicateObjectInfo {
                 ..Default::default()
             };
             let mut newCtx = ctx.clone();
-            if globalBucketMonitor.IsThrottled(&bucket, &tgt.ARN) && objInfo.Size < minLargeObjSize {
+            if app().repl.bucket_monitor.IsThrottled(&bucket, &tgt.ARN) && objInfo.Size < minLargeObjSize {
                 let nc = ctx.with_timeout(throttleDeadline); let c_ = nc.clone();
                 newCtx = nc;
                 cancel = Some(c_);
             }
-            let mut r = bandwidth::NewMonitoredReader(newCtx.to_token().clone(), globalBucketMonitor.as_ref().expect("nil globalBucketMonitor"), Box::new(GrAsyncRead::new(&mut gr)), opts);
+            let mut r = bandwidth::NewMonitoredReader(newCtx.to_token().clone(), app().repl.bucket_monitor.as_ref().expect("nil globalBucketMonitor"), Box::new(GrAsyncRead::new(&mut gr)), opts);
             let perr: Option<Error>;
             if isMP {
                 perr = replicateObjectWithMultipart(ctx, &c, &tgt.Bucket, &object, &mut r, &objInfo, putOpts).await.err();
@@ -206,8 +206,8 @@ impl ReplicateObjectInfoObject for ReplicateObjectInfo {
                     replLogIf(ctx, anyhow!("unable to replicate for object {}/{}({}): to (target: {}): {}",
                         bucket, objInfo.Name, objInfo.VersionID, tgt.EndpointURL(), e), &[]);
                 }
-                if s3c::IsNetworkOrHostDown(&e, true) && !globalBucketTargetSys.isOffline(&tgt.EndpointURL()) {
-                    globalBucketTargetSys.markOffline(&tgt.EndpointURL());
+                if s3c::IsNetworkOrHostDown(&e, true) && !app().repl.bucket_target_sys.isOffline(&tgt.EndpointURL()) {
+                    app().repl.bucket_target_sys.markOffline(&tgt.EndpointURL());
                 }
             }
             return;

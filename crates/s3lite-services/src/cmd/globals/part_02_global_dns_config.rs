@@ -66,7 +66,6 @@ pub static globalMRFState: Lazy<Arc<mrfState>> = Lazy::new(|| Arc::new(newMRFSta
 
 pub static globalInternodeTransport: Svc<dyn crate::internal::http::RoundTripper> = Svc::new(); // http.RoundTripper (internal::http; adapt with xhttp::restAdapter / net_http::IntoRoundTripper)
 
-pub static globalRemoteTargetTransport: Svc<dyn crate::vendor::net_http::RoundTripper> = Svc::new(); // http.RoundTripper
 
 // The process-wide DNS cache moved down into the kernel (self-contained, no other global): s3lite-types needs it for getHostIP.
 pub use crate::domain::kernel::hostaddr::globalDNSCache;

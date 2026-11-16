@@ -253,7 +253,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        if serviceAccount == siteReplicatorSvcAcc && globalSiteReplicationSys.isEnabled() {
+        if serviceAccount == siteReplicatorSvcAcc && app().repl.site_replication_sys.isEnabled() {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrInvalidArgument), r.URL());
             return;
         }
@@ -307,7 +307,7 @@ impl adminAPIHandlers {
         if svcAccount.ParentUser != "" && svcAccount.ParentUser != app().iam.active_cred.read().AccessKey {
             replLogIf(
                 &ctx,
-                globalSiteReplicationSys.IAMChangeHook(
+                app().repl.site_replication_sys.IAMChangeHook(
                     madmin::SRIAMItem {
                         Type: madmin::SRIAMItemSvcAcc.to_string(),
                         SvcAccChange: Some(madmin::SRSvcAccChange {

@@ -265,7 +265,7 @@ impl peerRESTServer {
         }
         let objAPI = objAPI.unwrap();
 
-        peersLogIf(&Ctx::background(), globalSiteReplicationSys.clone().Init(&Ctx::background(), objAPI.clone()).await.err().as_ref(), &[]);
+        peersLogIf(&Ctx::background(), app().repl.site_replication_sys.clone().Init(&Ctx::background(), objAPI.clone()).await.err().as_ref(), &[]);
         (np, nerr)
     }
 

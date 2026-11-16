@@ -366,23 +366,23 @@ pub async fn applyIAMReplicationItem(ctx: &Ctx, item: iamReplicationItem) -> Res
         };
     } else if ty == madmin::SRIAMItemPolicy {
         if item.Policy.len() == 0 {
-            return globalSiteReplicationSys.PeerAddPolicyHandler(&item.Name, None, item.UpdatedAt.clone()).await;
+            return app().repl.site_replication_sys.PeerAddPolicyHandler(&item.Name, None, item.UpdatedAt.clone()).await;
         }
         let mut p = Some(parsePolicySnapshotBytes(&item.Policy)?);
         if p.as_ref().unwrap().IsEmpty() {
             p = None;
         }
-        return globalSiteReplicationSys.PeerAddPolicyHandler(&item.Name, p, item.UpdatedAt.clone()).await;
+        return app().repl.site_replication_sys.PeerAddPolicyHandler(&item.Name, p, item.UpdatedAt.clone()).await;
     } else if ty == madmin::SRIAMItemSvcAcc {
-        return globalSiteReplicationSys.PeerSvcAccChangeHandler(item.SvcAccChange.clone(), item.UpdatedAt.clone()).await;
+        return app().repl.site_replication_sys.PeerSvcAccChangeHandler(item.SvcAccChange.clone(), item.UpdatedAt.clone()).await;
     } else if ty == madmin::SRIAMItemPolicyMapping {
-        return globalSiteReplicationSys.PeerPolicyMappingHandler(item.PolicyMapping.clone(), item.UpdatedAt.clone()).await;
+        return app().repl.site_replication_sys.PeerPolicyMappingHandler(item.PolicyMapping.clone(), item.UpdatedAt.clone()).await;
     } else if ty == madmin::SRIAMItemSTSAcc {
-        return globalSiteReplicationSys.PeerSTSAccHandler(item.STSCredential.clone(), item.UpdatedAt.clone()).await;
+        return app().repl.site_replication_sys.PeerSTSAccHandler(item.STSCredential.clone(), item.UpdatedAt.clone()).await;
     } else if ty == madmin::SRIAMItemIAMUser {
-        return globalSiteReplicationSys.PeerIAMUserChangeHandler(item.IAMUser.clone(), item.UpdatedAt.clone()).await;
+        return app().repl.site_replication_sys.PeerIAMUserChangeHandler(item.IAMUser.clone(), item.UpdatedAt.clone()).await;
     } else if ty == madmin::SRIAMItemGroupInfo {
-        return globalSiteReplicationSys.PeerGroupInfoChangeHandler(item.GroupInfo.clone(), item.UpdatedAt.clone()).await;
+        return app().repl.site_replication_sys.PeerGroupInfoChangeHandler(item.GroupInfo.clone(), item.UpdatedAt.clone()).await;
     } else {
         return Err(errSRInvalidRequest(anyhow::Error::new(RequestError::InvalidArgument)));
     }

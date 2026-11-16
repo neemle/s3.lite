@@ -152,7 +152,7 @@ impl adminAPIHandlers {
         if newCred.ParentUser != app().iam.active_cred.read().AccessKey {
             replLogIf(
                 &ctx,
-                globalSiteReplicationSys.IAMChangeHook(
+                app().repl.site_replication_sys.IAMChangeHook(
                     madmin::SRIAMItem {
                         Type: madmin::SRIAMItemSvcAcc.to_string(),
                         SvcAccChange: Some(madmin::SRSvcAccChange {
@@ -307,7 +307,7 @@ impl adminAPIHandlers {
         if svcAccount.ParentUser != app().iam.active_cred.read().AccessKey {
             replLogIf(
                 &ctx,
-                globalSiteReplicationSys.IAMChangeHook(
+                app().repl.site_replication_sys.IAMChangeHook(
                     madmin::SRIAMItem {
                         Type: madmin::SRIAMItemSvcAcc.to_string(),
                         SvcAccChange: Some(madmin::SRSvcAccChange {

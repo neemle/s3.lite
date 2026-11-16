@@ -43,7 +43,7 @@ impl adminAPIHandlers {
         }
 
         let opts = getSRAddOptions(r);
-        let status = match globalSiteReplicationSys.AddPeerClusters(sites, opts).await {
+        let status = match app().repl.site_replication_sys.AddPeerClusters(sites, opts).await {
             Ok(s) => s,
             Err(err) => {
                 adminLogIf(&ctx, &err, &[]);
@@ -90,7 +90,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        if let Err(err) = globalSiteReplicationSys.PeerJoinReq(joinArg).await {
+        if let Err(err) = app().repl.site_replication_sys.PeerJoinReq(joinArg).await {
             adminLogIf(&ctx, &err, &[]);
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
             return;
@@ -125,17 +125,17 @@ impl adminAPIHandlers {
                 CreatedAt: createdAt,
                 ..Default::default()
             };
-            err = globalSiteReplicationSys.PeerBucketMakeWithVersioningHandler(&bucket, opts).await.err();
+            err = app().repl.site_replication_sys.PeerBucketMakeWithVersioningHandler(&bucket, opts).await.err();
         } else if operation == madmin::ConfigureReplBktOp {
-            err = globalSiteReplicationSys.PeerBucketConfigureReplHandler(&bucket).await.err();
+            err = app().repl.site_replication_sys.PeerBucketConfigureReplHandler(&bucket).await.err();
         } else if operation == madmin::DeleteBucketBktOp || operation == madmin::ForceDeleteBucketBktOp {
-            err = globalSiteReplicationSys.PeerBucketDeleteHandler(&bucket, DeleteBucketOptions {
+            err = app().repl.site_replication_sys.PeerBucketDeleteHandler(&bucket, DeleteBucketOptions {
                 Force: operation == madmin::ForceDeleteBucketBktOp,
                 SRDeleteOp: getSRBucketDeleteOp(true),
                 ..Default::default()
             }).await.err();
         } else if operation == madmin::PurgeDeletedBucketOp {
-            globalSiteReplicationSys.purgeDeletedBucket(&objectAPI, &bucket).await;
+            app().repl.site_replication_sys.purgeDeletedBucket(&objectAPI, &bucket).await;
         } else {
             err = Some(errSRInvalidRequest(anyhow::Error::new(RequestError::InvalidArgument)));
         }
@@ -165,7 +165,7 @@ impl adminAPIHandlers {
         let mut err: Option<Error> = None;
         if item.Type == madmin::SRIAMItemPolicy {
             if item.Policy.is_empty() || item.Policy.trim_ascii() == b"null" { // TODO(port): Go distinguishes nil from empty slice
-                err = globalSiteReplicationSys.PeerAddPolicyHandler(&item.Name, None, item.UpdatedAt).await.err();
+                err = app().repl.site_replication_sys.PeerAddPolicyHandler(&item.Name, None, item.UpdatedAt).await.err();
             } else {
                 let policy = match parsePolicySnapshotBytes(&item.Policy) {
                     Ok(p) => p,
@@ -175,21 +175,21 @@ impl adminAPIHandlers {
                     }
                 };
                 if policy.IsEmpty() {
-                    err = globalSiteReplicationSys.PeerAddPolicyHandler(&item.Name, None, item.UpdatedAt).await.err();
+                    err = app().repl.site_replication_sys.PeerAddPolicyHandler(&item.Name, None, item.UpdatedAt).await.err();
                 } else {
-                    err = globalSiteReplicationSys.PeerAddPolicyHandler(&item.Name, Some(policy), item.UpdatedAt).await.err();
+                    err = app().repl.site_replication_sys.PeerAddPolicyHandler(&item.Name, Some(policy), item.UpdatedAt).await.err();
                 }
             }
         } else if item.Type == madmin::SRIAMItemSvcAcc {
-            err = globalSiteReplicationSys.PeerSvcAccChangeHandler(item.SvcAccChange.clone(), item.UpdatedAt).await.err();
+            err = app().repl.site_replication_sys.PeerSvcAccChangeHandler(item.SvcAccChange.clone(), item.UpdatedAt).await.err();
         } else if item.Type == madmin::SRIAMItemPolicyMapping {
-            err = globalSiteReplicationSys.PeerPolicyMappingHandler(item.PolicyMapping.clone(), item.UpdatedAt).await.err();
+            err = app().repl.site_replication_sys.PeerPolicyMappingHandler(item.PolicyMapping.clone(), item.UpdatedAt).await.err();
         } else if item.Type == madmin::SRIAMItemSTSAcc {
-            err = globalSiteReplicationSys.PeerSTSAccHandler(item.STSCredential.clone(), item.UpdatedAt).await.err();
+            err = app().repl.site_replication_sys.PeerSTSAccHandler(item.STSCredential.clone(), item.UpdatedAt).await.err();
         } else if item.Type == madmin::SRIAMItemIAMUser {
-            err = globalSiteReplicationSys.PeerIAMUserChangeHandler(item.IAMUser.clone(), item.UpdatedAt).await.err();
+            err = app().repl.site_replication_sys.PeerIAMUserChangeHandler(item.IAMUser.clone(), item.UpdatedAt).await.err();
         } else if item.Type == madmin::SRIAMItemGroupInfo {
-            err = globalSiteReplicationSys.PeerGroupInfoChangeHandler(item.GroupInfo.clone(), item.UpdatedAt).await.err();
+            err = app().repl.site_replication_sys.PeerGroupInfoChangeHandler(item.GroupInfo.clone(), item.UpdatedAt).await.err();
         } else {
             err = Some(errSRInvalidRequest(anyhow::Error::new(RequestError::InvalidArgument)));
         }
@@ -224,7 +224,7 @@ impl adminAPIHandlers {
         let mut err: Option<Error> = None;
         if item.Type == madmin::SRBucketMetaTypePolicy {
             if item.Policy.is_empty() || item.Policy.trim_ascii() == b"null" { // TODO(port): Go distinguishes nil from empty slice
-                err = globalSiteReplicationSys.PeerBucketPolicyHandler(&item.Bucket, None, item.UpdatedAt).await.err();
+                err = app().repl.site_replication_sys.PeerBucketPolicyHandler(&item.Bucket, None, item.UpdatedAt).await.err();
             } else {
                 let bktPolicy = match parseBucketPolicyStrictBytes(&item.Policy, &item.Bucket) {
                     Ok(p) => p,
@@ -234,14 +234,14 @@ impl adminAPIHandlers {
                     }
                 };
                 if bktPolicy.IsEmpty() {
-                    err = globalSiteReplicationSys.PeerBucketPolicyHandler(&item.Bucket, None, item.UpdatedAt).await.err();
+                    err = app().repl.site_replication_sys.PeerBucketPolicyHandler(&item.Bucket, None, item.UpdatedAt).await.err();
                 } else {
-                    err = globalSiteReplicationSys.PeerBucketPolicyHandler(&item.Bucket, Some(bktPolicy), item.UpdatedAt).await.err();
+                    err = app().repl.site_replication_sys.PeerBucketPolicyHandler(&item.Bucket, Some(bktPolicy), item.UpdatedAt).await.err();
                 }
             }
         } else if item.Type == madmin::SRBucketMetaTypeQuotaConfig {
             if item.Quota.is_empty() { // TODO(port): Go distinguishes nil from empty slice
-                err = globalSiteReplicationSys.PeerBucketQuotaConfigHandler(&item.Bucket, None, item.UpdatedAt).await.err();
+                err = app().repl.site_replication_sys.PeerBucketQuotaConfigHandler(&item.Bucket, None, item.UpdatedAt).await.err();
             } else {
                 let quotaConfig = match parseBucketQuota(&item.Bucket, &item.Quota) {
                     Ok(q) => q,
@@ -250,25 +250,25 @@ impl adminAPIHandlers {
                         return;
                     }
                 };
-                if let Err(err) = globalSiteReplicationSys.PeerBucketQuotaConfigHandler(&item.Bucket, Some(quotaConfig), item.UpdatedAt).await {
+                if let Err(err) = app().repl.site_replication_sys.PeerBucketQuotaConfigHandler(&item.Bucket, Some(quotaConfig), item.UpdatedAt).await {
                     writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
                     return;
                 }
             }
         } else if item.Type == madmin::SRBucketMetaTypeVersionConfig {
-            err = globalSiteReplicationSys.PeerBucketVersioningHandler(&item.Bucket, item.Versioning.clone(), item.UpdatedAt).await.err();
+            err = app().repl.site_replication_sys.PeerBucketVersioningHandler(&item.Bucket, item.Versioning.clone(), item.UpdatedAt).await.err();
         } else if item.Type == madmin::SRBucketMetaTypeTags {
-            err = globalSiteReplicationSys.PeerBucketTaggingHandler(&item.Bucket, item.Tags.clone(), item.UpdatedAt).await.err();
+            err = app().repl.site_replication_sys.PeerBucketTaggingHandler(&item.Bucket, item.Tags.clone(), item.UpdatedAt).await.err();
         } else if item.Type == madmin::SRBucketMetaTypeObjectLockConfig {
-            err = globalSiteReplicationSys.peerBucketObjectLockConfigItem(&item).await.err();
+            err = app().repl.site_replication_sys.peerBucketObjectLockConfigItem(&item).await.err();
         } else if item.Type == madmin::SRBucketMetaTypeSSEConfig {
-            err = globalSiteReplicationSys.PeerBucketSSEConfigHandler(&item.Bucket, item.SSEConfig.clone(), item.UpdatedAt).await.err();
+            err = app().repl.site_replication_sys.PeerBucketSSEConfigHandler(&item.Bucket, item.SSEConfig.clone(), item.UpdatedAt).await.err();
         } else if item.Type == madmin::SRBucketMetaTypeCorsConfig {
-            err = globalSiteReplicationSys.PeerBucketCorsConfigHandler(&item.Bucket, item.Cors.clone(), item.UpdatedAt).await.err();
+            err = app().repl.site_replication_sys.PeerBucketCorsConfigHandler(&item.Bucket, item.Cors.clone(), item.UpdatedAt).await.err();
         } else if item.Type == madmin::SRBucketMetaLCConfig {
-            err = globalSiteReplicationSys.PeerBucketLCConfigHandler(&item.Bucket, item.ExpiryLCConfig.clone(), item.UpdatedAt).await.err();
+            err = app().repl.site_replication_sys.PeerBucketLCConfigHandler(&item.Bucket, item.ExpiryLCConfig.clone(), item.UpdatedAt).await.err();
         } else {
-            err = globalSiteReplicationSys.PeerBucketMetadataUpdateHandler(item.clone()).await.err();
+            err = app().repl.site_replication_sys.PeerBucketMetadataUpdateHandler(item.clone()).await.err();
         }
         if let Some(err) = err {
             adminLogIf(&ctx, &err, &[]);
@@ -287,7 +287,7 @@ impl adminAPIHandlers {
         }
         let objectAPI = objectAPI.unwrap();
 
-        let info = match globalSiteReplicationSys.GetClusterInfo().await {
+        let info = match app().repl.site_replication_sys.GetClusterInfo().await {
             Ok(i) => i,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
@@ -311,7 +311,7 @@ impl adminAPIHandlers {
         }
         let objectAPI = objectAPI.unwrap();
 
-        let idpSettings = globalSiteReplicationSys.GetIDPSettings().await;
+        let idpSettings = app().repl.site_replication_sys.GetIDPSettings().await;
         // json.NewEncoder(w).Encode(idpSettings)
         if let Err(err) = serde_json::to_vec(&idpSettings).map(|mut l| { l.push(b'\n'); l }).map_err(Error::from).and_then(|l| w.Write(&l).map(|_| ()).map_err(Error::from)) {
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);

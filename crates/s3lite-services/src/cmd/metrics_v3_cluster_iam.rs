@@ -45,9 +45,9 @@ pub fn loadClusterIAMMetrics(_: &Ctx, m: &mut MetricValues, _c: &metricsCache) -
             m.Set(revocationRecords, store.revisionIndex().count() as f64, &[]);
         }
     }
-    m.Set(revocationHealFailures, globalSiteReplicationSys.iamRevisionMetrics.healFailures.load(Ordering::SeqCst) as f64, &[]);
-    m.Set(revocationHealDurationMillis, globalSiteReplicationSys.iamRevisionMetrics.healDurationMillis.load(Ordering::SeqCst) as f64, &[]);
-    m.Set(revocationHealLastSuccess, globalSiteReplicationSys.iamRevisionMetrics.healLastSuccess.load(Ordering::SeqCst) as f64, &[]);
+    m.Set(revocationHealFailures, app().repl.site_replication_sys.iamRevisionMetrics.healFailures.load(Ordering::SeqCst) as f64, &[]);
+    m.Set(revocationHealDurationMillis, app().repl.site_replication_sys.iamRevisionMetrics.healDurationMillis.load(Ordering::SeqCst) as f64, &[]);
+    m.Set(revocationHealLastSuccess, app().repl.site_replication_sys.iamRevisionMetrics.healLastSuccess.load(Ordering::SeqCst) as f64, &[]);
     m.Set(lastSyncDurationMillis, app().iam.iam_sys.LastRefreshDurationMilliseconds.load(Ordering::SeqCst) as f64, &[]);
     // Go: (*AuthNPlugin)(nil).Metrics() returns empty metrics when no plugin is configured
     let pluginAuthNMetrics = match app().iam.auth_n_plugin.as_ref() { Some(p) => p.Metrics(), None => Default::default() };

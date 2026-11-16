@@ -116,7 +116,7 @@ pub fn newWarmBackendSrv(conf: madmin::TierSrv, tier: &str) -> Result<warmBacken
     let opts = s3c::Options {
         Creds: creds,
         Secure: u.scheme() == "https",
-        Transport: globalRemoteTargetTransport.clone(),
+        Transport: app().repl.remote_target_transport.clone(),
         TrailingHeaders: true,
         ..Default::default()
     };

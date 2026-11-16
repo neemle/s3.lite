@@ -66,7 +66,7 @@ impl adminAPIHandlers {
 
         replLogIf(
             &ctx,
-            globalSiteReplicationSys.IAMChangeHook(
+            app().repl.site_replication_sys.IAMChangeHook(
                 madmin::SRIAMItem {
                     Type: madmin::SRIAMItemIAMUser.to_string(),
                     IAMUser: Some(madmin::SRIAMUser {
@@ -315,7 +315,7 @@ impl adminAPIHandlers {
 
         replLogIf(
             &ctx,
-            globalSiteReplicationSys.IAMChangeHook(
+            app().repl.site_replication_sys.IAMChangeHook(
                 madmin::SRIAMItem {
                     Type: madmin::SRIAMItemGroupInfo.to_string(),
                     GroupInfo: Some(madmin::SRGroupInfo {

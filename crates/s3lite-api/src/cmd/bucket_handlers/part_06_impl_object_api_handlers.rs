@@ -212,7 +212,7 @@ impl objectAPIHandlers {
         // Attempt to delete bucket.
         if let Err(err) = objectAPI.DeleteBucket(&ctx, &bucket, DeleteBucketOptions {
             Force: forceDelete,
-            SRDeleteOp: getSRBucketDeleteOp(globalSiteReplicationSys.isEnabled()),
+            SRDeleteOp: getSRBucketDeleteOp(app().repl.site_replication_sys.isEnabled()),
             ..Default::default()
         }).await {
             let isBucketNotEmpty = s3lite_errkit::find::<_, BucketNotEmpty>(&err).is_some();
@@ -235,10 +235,10 @@ impl objectAPIHandlers {
         }
 
         app().notify.notification_sys.DeleteBucketMetadata(&ctx, &bucket).await;
-        globalReplicationPool.Get().await.unwrap().deleteResyncMetadata(&ctx, &bucket).await;
+        app().repl.replication_pool.Get().await.unwrap().deleteResyncMetadata(&ctx, &bucket).await;
 
         // Call site replication hook.
-        replLogIf(&ctx, globalSiteReplicationSys.DeleteBucketHook(&bucket, forceDelete).await, &[]);
+        replLogIf(&ctx, app().repl.site_replication_sys.DeleteBucketHook(&bucket, forceDelete).await, &[]);
 
         // Write success response.
         writeSuccessNoContent(w);
@@ -324,7 +324,7 @@ impl objectAPIHandlers {
         // We encode the xml bytes as base64 to ensure there are no encoding
         // errors.
         let cfgStr = base64::engine::general_purpose::STANDARD.encode(&configData);
-        replLogIf(&ctx, globalSiteReplicationSys.BucketMetaHook(newSRBucketObjectLockMeta(&bucket, Some(cfgStr), updatedAt)).await, &[]);
+        replLogIf(&ctx, app().repl.site_replication_sys.BucketMetaHook(newSRBucketObjectLockMeta(&bucket, Some(cfgStr), updatedAt)).await, &[]);
 
         // Write success response.
         writeSuccessResponseHeadersOnly(w);

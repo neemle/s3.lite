@@ -283,7 +283,7 @@ pub async fn serverHandleEnvVars() {
     }
 
     app().rt.enable_sync_boot.store(env::Get("MINIO_SYNC_BOOT", config::EnableOff) == config::EnableOn, Ordering::SeqCst);
-    globalSiteReplicationMetadataTombstones.store(env::Get("MINIO_SITE_REPLICATION_METADATA_TOMBSTONES", config::EnableOff) == config::EnableOn, Ordering::SeqCst);
+    app().repl.site_replication_metadata_tombstones.store(env::Get("MINIO_SITE_REPLICATION_METADATA_TOMBSTONES", config::EnableOff) == config::EnableOn, Ordering::SeqCst);
 }
 
 pub fn loadRootCredentials() -> auth::Credentials {

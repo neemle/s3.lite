@@ -98,7 +98,7 @@ impl SiteReplicationSys {
                     let tagCfgStr = base64::engine::general_purpose::STANDARD.encode(&meta.TaggingConfigXML);
                     bms.Tags = Some(tagCfgStr);
                     bms.TagConfigUpdatedAt = meta.TaggingConfigUpdatedAt;
-                } else if globalSiteReplicationMetadataTombstones.load(std::sync::atomic::Ordering::SeqCst) && !timeIsZero(&meta.Created) && meta.TaggingConfigUpdatedAt > meta.Created {
+                } else if app().repl.site_replication_metadata_tombstones.load(std::sync::atomic::Ordering::SeqCst) && !timeIsZero(&meta.Created) && meta.TaggingConfigUpdatedAt > meta.Created {
                     bms.TagConfigUpdatedAt = meta.TaggingConfigUpdatedAt;
                 }
 
@@ -118,7 +118,7 @@ impl SiteReplicationSys {
                     let quotaConfigStr = base64::engine::general_purpose::STANDARD.encode(&meta.QuotaConfigJSON);
                     bms.QuotaConfig = Some(quotaConfigStr);
                     bms.QuotaConfigUpdatedAt = meta.QuotaConfigUpdatedAt;
-                } else if globalSiteReplicationMetadataTombstones.load(std::sync::atomic::Ordering::SeqCst) && !timeIsZero(&meta.Created) && meta.QuotaConfigUpdatedAt > meta.Created {
+                } else if app().repl.site_replication_metadata_tombstones.load(std::sync::atomic::Ordering::SeqCst) && !timeIsZero(&meta.Created) && meta.QuotaConfigUpdatedAt > meta.Created {
                     bms.QuotaConfigUpdatedAt = meta.QuotaConfigUpdatedAt;
                 }
 
@@ -126,7 +126,7 @@ impl SiteReplicationSys {
                     let sseConfigStr = base64::engine::general_purpose::STANDARD.encode(&meta.EncryptionConfigXML);
                     bms.SSEConfig = Some(sseConfigStr);
                     bms.SSEConfigUpdatedAt = meta.EncryptionConfigUpdatedAt;
-                } else if globalSiteReplicationMetadataTombstones.load(std::sync::atomic::Ordering::SeqCst) && !timeIsZero(&meta.Created) && meta.EncryptionConfigUpdatedAt > meta.Created {
+                } else if app().repl.site_replication_metadata_tombstones.load(std::sync::atomic::Ordering::SeqCst) && !timeIsZero(&meta.Created) && meta.EncryptionConfigUpdatedAt > meta.Created {
                     bms.SSEConfigUpdatedAt = meta.EncryptionConfigUpdatedAt;
                 }
 

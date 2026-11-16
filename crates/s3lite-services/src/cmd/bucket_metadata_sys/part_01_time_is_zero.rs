@@ -82,7 +82,7 @@ impl BucketMetadataSys {
             self.group.Forget(bucket);
             sys.metadataMap.remove(bucket);
             sys.clearLoadFailure(bucket);
-            globalBucketMonitor.DeleteBucket(bucket);
+            app().repl.bucket_monitor.DeleteBucket(bucket);
         }
         drop(sys);
     }
@@ -97,7 +97,7 @@ impl BucketMetadataSys {
                 continue;
             } // doesn't exist on disk remove from memory.
             sys.metadataMap.remove(&bucket);
-            globalBucketMonitor.DeleteBucket(&bucket);
+            app().repl.bucket_monitor.DeleteBucket(&bucket);
         }
         let failed: Vec<String> = sys.loadFailed.keys().cloned().collect();
         for bucket in failed {

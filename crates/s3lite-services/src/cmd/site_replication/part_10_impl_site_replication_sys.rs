@@ -241,7 +241,7 @@ impl SiteReplicationSys {
 
     /// RemoveRemoteTargetsForEndpoint removes replication targets corresponding to endpoint
     pub async fn RemoveRemoteTargetsForEndpoint(&self, objectAPI: &Arc<dyn ObjectLayer>, endpoints: &[String], unlinkSelf: bool) -> Result<()> {
-        let targets = globalBucketTargetSys.ListTargets(&GlobalContext, "", &madmin::ReplicationService.to_string());
+        let targets = app().repl.bucket_target_sys.ListTargets(&GlobalContext, "", &madmin::ReplicationService.to_string());
         let mut m: HashMap<String, madmin::BucketTarget> = HashMap::new();
         for t in targets.iter() {
             for endpoint in endpoints.iter() {
@@ -287,7 +287,7 @@ impl SiteReplicationSys {
             }
         }
         for (arn, t) in m.iter() {
-            if let Err(err) = globalBucketTargetSys.RemoveTarget(&GlobalContext, &t.SourceBucket, arn).await {
+            if let Err(err) = app().repl.bucket_target_sys.RemoveTarget(&GlobalContext, &t.SourceBucket, arn).await {
                 if let Some(e) = s3lite_errkit::find::<_, BucketRemoteTargetNotFound>(&err) {
                     if e.Bucket == t.SourceBucket {
                         continue;
@@ -295,7 +295,7 @@ impl SiteReplicationSys {
                 }
                 return Err(err);
             }
-            let targets = globalBucketTargetSys.ListBucketTargets(&GlobalContext, &t.SourceBucket)?;
+            let targets = app().repl.bucket_target_sys.ListBucketTargets(&GlobalContext, &t.SourceBucket)?;
             let tgtBytes = serde_json::to_vec(&targets)?;
             app().buckets.bucket_metadata_sys.Update(&GlobalContext, &t.SourceBucket, bucketTargetsFile, tgtBytes).await?;
         }
@@ -307,7 +307,7 @@ impl SiteReplicationSys {
 
 pub fn getAdminClient(endpoint: &str, accessKey: &str, secretKey: &str) -> Result<madmin::AdminClient> {
     let epURL = url::Url::parse(endpoint)?;
-    if globalBucketTargetSys.isOffline(&epURL) {
+    if app().repl.bucket_target_sys.isOffline(&epURL) {
         return Err(RemoteTargetConnectionErr {
             Endpoint: epURL.to_string(),
             Err: Some(anyhow!("remote target is offline for endpoint {}", epURL)), ..Default::default()
@@ -327,7 +327,7 @@ pub fn getAdminClient(endpoint: &str, accessKey: &str, secretKey: &str) -> Resul
 
 pub fn getS3Client(pc: &madmin::PeerSite) -> Result<s3_client::Client> {
     let ep = url::Url::parse(&pc.Endpoint)?;
-    if globalBucketTargetSys.isOffline(&ep) {
+    if app().repl.bucket_target_sys.isOffline(&ep) {
         return Err(RemoteTargetConnectionErr {
             Endpoint: ep.to_string(),
             Err: Some(anyhow!("remote target is offline for endpoint {}", ep)), ..Default::default()

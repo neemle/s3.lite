@@ -27,8 +27,6 @@ use crate::internal::logger;
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-// Read once at startup. Enable only after every participating node is fixed.
-pub static globalSiteReplicationMetadataTombstones: AtomicBool = AtomicBool::new(false);
 
 pub fn logBucketConfigReplication(ctx: &Ctx, bucket: &str, file: &str, reason: &str, at: Timestamp, created: Timestamp, detail: &str) {
     // LogOnceIf compares error text as well as its key. Keep both stable; changing
@@ -48,7 +46,7 @@ pub fn initialBucketConfigReplicationEvent(mut meta: BucketMetadata, file: &str)
     let lockEnabled = meta.ObjectLockConfigXML.len() != 0;
     let (data, at) = replicatedBucketConfig(&mut meta, file);
     let state = newBucketConfigState(&name, file, data.unwrap().clone(), at.unwrap().clone(), created, lockEnabled)?;
-    if !state.candidate() || (state.data.len() == 0 && !globalSiteReplicationMetadataTombstones.load(Ordering::SeqCst)) {
+    if !state.candidate() || (state.data.len() == 0 && !app().repl.site_replication_metadata_tombstones.load(Ordering::SeqCst)) {
         return Ok((madmin::SRBucketMeta::default(), false));
     }
     Ok((newBucketConfigReplicationEvent(&name, file, &state), true))

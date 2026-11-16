@@ -352,7 +352,7 @@ impl adminAPIHandlers {
         // Call hook for cluster-replication if the service account is not for a
         // root user.
         if newCred.ParentUser != app().iam.active_cred.read().AccessKey {
-            replLogIf(&ctx, globalSiteReplicationSys.IAMChangeHook(madmin::SRIAMItem {
+            replLogIf(&ctx, app().repl.site_replication_sys.IAMChangeHook(madmin::SRIAMItem {
                 Type: madmin::SRIAMItemSvcAcc.into(),
                 SvcAccChange: Some(madmin::SRSvcAccChange {
                     Create: Some(madmin::SRSvcAccCreate {

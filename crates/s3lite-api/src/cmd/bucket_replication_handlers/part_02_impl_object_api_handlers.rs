@@ -113,11 +113,11 @@ impl objectAPIHandlers {
             return;
         }
         let mut rinfo = ResyncTargetsInfo::default();
-        let mut target = globalBucketTargetSys.GetRemoteBucketTargetByArn(&ctx, &bucket, &tgtArns[0]);
+        let mut target = app().repl.bucket_target_sys.GetRemoteBucketTargetByArn(&ctx, &bucket, &tgtArns[0]);
         target.ResetBeforeDate = UTCNow().add_date(0, 0, -1 * ((days / 24) as i64));
         target.ResetID = resetID.clone();
         rinfo.Targets.push(ResyncTarget { Arn: tgtArns[0].clone(), ResetID: target.ResetID.clone(), ..Default::default() });
-        if let Err(err) = globalBucketTargetSys.SetTarget(&ctx, &bucket, &mut target, true).await {
+        if let Err(err) = app().repl.bucket_target_sys.SetTarget(&ctx, &bucket, &mut target, true).await {
             if s3lite_errkit::find::<_, RemoteTargetConnectionErr>(&err).is_some() {
                 writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErrWithErr(ErrReplicationRemoteConnectionError, Some(&err)), &r.URL);
             } else {
@@ -125,7 +125,7 @@ impl objectAPIHandlers {
             }
             return;
         }
-        let targets = match globalBucketTargetSys.ListBucketTargets(&ctx, &bucket) {
+        let targets = match app().repl.bucket_target_sys.ListBucketTargets(&ctx, &bucket) {
             Ok(t) => t,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAPIError(&ctx, err), &r.URL);
@@ -144,7 +144,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        if let Err(err) = globalReplicationPool.Get().await.unwrap().resyncer.start(&ctx, objectAPI.clone(), resyncOpts {
+        if let Err(err) = app().repl.replication_pool.Get().await.unwrap().resyncer.start(&ctx, objectAPI.clone(), resyncOpts {
             bucket: bucket.clone(),
             arn: arn.clone(),
             resyncID: resetID.clone(),

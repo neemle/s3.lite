@@ -198,7 +198,7 @@ impl adminAPIHandlers {
 
 pub async fn makeObjectPerfBucket(ctx: &Ctx, objectAPI: &dyn ObjectLayer, bucketName: &str) -> Result<bool> {
     let mut bucketExists = false;
-    if let Err(err) = objectAPI.MakeBucket(ctx, bucketName, MakeBucketOptions { VersioningEnabled: globalSiteReplicationSys.isEnabled(), ..Default::default() }).await {
+    if let Err(err) = objectAPI.MakeBucket(ctx, bucketName, MakeBucketOptions { VersioningEnabled: app().repl.site_replication_sys.isEnabled(), ..Default::default() }).await {
         if s3lite_errkit::find::<_, BucketExists>(&err).is_none() {
             // Only BucketExists error can be ignored.
             return Err(err);
@@ -206,7 +206,7 @@ pub async fn makeObjectPerfBucket(ctx: &Ctx, objectAPI: &dyn ObjectLayer, bucket
         bucketExists = true;
     }
 
-    if globalSiteReplicationSys.isEnabled() {
+    if app().repl.site_replication_sys.isEnabled() {
         let configData = br#"<VersioningConfiguration><Status>Enabled</Status><ExcludedPrefixes><Prefix>speedtest/*</Prefix></ExcludedPrefixes></VersioningConfiguration>"#.to_vec();
         if let Err(err) = app().buckets.bucket_metadata_sys.Update(ctx, bucketName, bucketVersioningConfig, configData).await {
             return Err(err);
@@ -220,7 +220,7 @@ pub async fn deleteObjectPerfBucket(objectAPI: &dyn ObjectLayer) {
     // Go ignores the DeleteBucket result here.
     let _ = objectAPI.DeleteBucket(&Ctx::background(), &globalObjectPerfBucket, DeleteBucketOptions {
         Force: true,
-        SRDeleteOp: getSRBucketDeleteOp(globalSiteReplicationSys.isEnabled()),
+        SRDeleteOp: getSRBucketDeleteOp(app().repl.site_replication_sys.isEnabled()),
         ..Default::default()
     }).await;
 }

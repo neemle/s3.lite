@@ -122,7 +122,7 @@ impl NotificationSys {
                 if node2 != "all" && node2 != app().rt.local_node_name.read().as_str() {
                     return Ok(());
                 }
-                let mut mCh = globalReplicationPool.Get().await.unwrap().getMRF(&ctx2, &bucket2).await?;
+                let mut mCh = app().repl.replication_pool.Get().await.unwrap().getMRF(&ctx2, &bucket2).await?;
                 while let Some(e) = mCh.recv().await {
                     tokio::select! {
                         _ = ctx2.cancelled() => {

@@ -141,7 +141,7 @@ impl objectAPIHandlers {
                             // Go ignores the rollback result.
                             let _ = objectAPI.DeleteBucket(&Ctx::background(), &bucket, DeleteBucketOptions {
                                 Force: true,
-                                SRDeleteOp: getSRBucketDeleteOp(globalSiteReplicationSys.isEnabled()),
+                                SRDeleteOp: getSRBucketDeleteOp(app().repl.site_replication_sys.isEnabled()),
                                 ..Default::default()
                             }).await;
                             writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
@@ -193,7 +193,7 @@ impl objectAPIHandlers {
                 // hook to ensure all sites have this bucket. If the hook
                 // succeeds, the client will still receive a bucket exists
                 // message.
-                let _ = globalSiteReplicationSys.MakeBucketHook(&bucket, opts.clone()).await; // Go ignores the returned error
+                let _ = app().repl.site_replication_sys.MakeBucketHook(&bucket, opts.clone()).await; // Go ignores the returned error
             }
             writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
             return;
@@ -203,7 +203,7 @@ impl objectAPIHandlers {
         app().notify.notification_sys.LoadBucketMetadata(&GlobalContext, &bucket).await;
 
         // Call site replication hook
-        replLogIf(&ctx, globalSiteReplicationSys.MakeBucketHook(&bucket, opts.clone()).await, &[]);
+        replLogIf(&ctx, app().repl.site_replication_sys.MakeBucketHook(&bucket, opts.clone()).await, &[]);
 
         // Make sure to add Location information here only for bucket
         w.Header().Set(xhttp::Location, &pathJoin(&[SlashSeparator, &bucket]));

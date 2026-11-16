@@ -128,7 +128,7 @@ impl IAMSys {
             }
         }
 
-        let e = globalSiteReplicationSys.IAMChangeHook(madmin::SRIAMItem {
+        let e = app().repl.site_replication_sys.IAMChangeHook(madmin::SRIAMItem {
             Type: madmin::SRIAMItemPolicyMapping.into(),
             PolicyMapping: Some(madmin::SRPolicyMapping {
                 UserOrGroup: userOrGroup.clone(),
@@ -225,7 +225,7 @@ impl IAMSys {
             }
         }
 
-        let e = globalSiteReplicationSys.IAMChangeHook(madmin::SRIAMItem {
+        let e = app().repl.site_replication_sys.IAMChangeHook(madmin::SRIAMItem {
             Type: madmin::SRIAMItemPolicyMapping.into(),
             PolicyMapping: Some(madmin::SRPolicyMapping {
                 UserOrGroup: dn.clone(),

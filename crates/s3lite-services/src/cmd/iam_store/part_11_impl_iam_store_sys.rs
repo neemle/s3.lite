@@ -198,7 +198,7 @@ pub fn extractJWTClaims(u: &UserIdentity) -> Result<jwt::MapClaims> {
     keys.push(u.Credentials.SecretKey.clone());
 
     // Use site-replication credentials if found
-    if globalSiteReplicationSys.isEnabled() {
+    if app().repl.site_replication_sys.isEnabled() {
         let secretKey = match getTokenSigningKey() {
             Err(err) => return Err(anyhow!("{}: {}", TokenKeyError::SigningKeyUnavailable.to_string(), err)),
             Ok(s) => s,

@@ -341,11 +341,11 @@ impl BucketTargetSys {
 
     pub fn updateBandwidthLimit(&self, bucket: &str, arn: &str, limit: i64) {
         if limit == 0 {
-            globalBucketMonitor.DeleteBucketThrottle(bucket, arn);
+            app().repl.bucket_monitor.DeleteBucketThrottle(bucket, arn);
             return;
         }
         // Setup bandwidth throttling
 
-        globalBucketMonitor.SetBandwidthLimit(bucket, arn, limit);
+        app().repl.bucket_monitor.SetBandwidthLimit(bucket, arn, limit);
     }
 }

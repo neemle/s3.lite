@@ -180,7 +180,7 @@ impl adminAPIHandlers {
                     bucketMap.insert(bucket.to_string(), v);
                 }
 
-                if globalSiteReplicationSys.isEnabled() && (v.Suspended() || v.PrefixesExcluded()) {
+                if app().repl.site_replication_sys.isEnabled() && (v.Suspended() || v.PrefixesExcluded()) {
                     rpt.SetStatus(bucket, fileName, Some(&anyhow!("Cluster replication is enabled for this site, so the versioning state cannot be suspended or exclude prefixes.")));
                     continue;
                 }
@@ -537,11 +537,11 @@ impl adminAPIHandlers {
             }
             let mut err: Option<Error> = None;
             if hookNeeded {
-                err = globalSiteReplicationSys.BucketMetaHook(hook).await.err();
+                err = app().repl.site_replication_sys.BucketMetaHook(hook).await.err();
             }
             if fields.0.contains_key(bucketPolicyConfig) && meta.PolicyConfigJSON.len() == 0 {
                 // An omitted bulk Policy cannot express deletion.
-                err = errors::Join(vec![err, globalSiteReplicationSys.BucketMetaHook(madmin::SRBucketMeta {
+                err = errors::Join(vec![err, app().repl.site_replication_sys.BucketMetaHook(madmin::SRBucketMeta {
                     Type: madmin::SRBucketMetaTypePolicy.into(), Bucket: bucket.clone(), UpdatedAt: commitAt, ..Default::default()
                 }).await.err()]);
             }
@@ -553,7 +553,7 @@ impl adminAPIHandlers {
                 // one config must not withhold CORS from the reachable ones.
                 let (corsEvent, live) = newBucketCORSReplicationEvent(bucket, meta);
                 if live {
-                    err = errors::Join(vec![err, globalSiteReplicationSys.BucketMetaHook(corsEvent).await.err()]);
+                    err = errors::Join(vec![err, app().repl.site_replication_sys.BucketMetaHook(corsEvent).await.err()]);
                 }
             }
             if let Some(err) = err {

@@ -49,7 +49,7 @@ impl objectAPIHandlers {
             }
         };
 
-        if globalSiteReplicationSys.isEnabled() && !v.Enabled() {
+        if app().repl.site_replication_sys.isEnabled() && !v.Enabled() {
             writeErrorResponse(&ctx, w, APIError {
                 Code: "InvalidBucketState".to_string(),
                 Description: "Cluster replication is enabled on this site, versioning cannot be suspended on bucket.".to_string(),
@@ -101,7 +101,7 @@ impl objectAPIHandlers {
         // We encode the xml bytes as base64 to ensure there are no encoding
         // errors.
         let cfgStr = base64::engine::general_purpose::STANDARD.encode(&result.meta.VersioningConfigXML);
-        let hookRes = globalSiteReplicationSys.BucketMetaHook(madmin::SRBucketMeta {
+        let hookRes = app().repl.site_replication_sys.BucketMetaHook(madmin::SRBucketMeta {
             Type: madmin::SRBucketMetaTypeVersionConfig.to_string(),
             Bucket: bucket.clone(),
             Versioning: Some(cfgStr),

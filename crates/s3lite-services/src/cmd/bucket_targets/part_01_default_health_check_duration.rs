@@ -154,6 +154,6 @@ pub fn newHCClient() -> Option<madmin::AnonymousClient> {
             return None;
         }
     };
-    clnt.SetCustomTransport(globalRemoteTargetTransport.clone());
+    clnt.SetCustomTransport(app().repl.remote_target_transport.clone());
     Some(clnt)
 }

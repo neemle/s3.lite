@@ -64,7 +64,7 @@ impl SiteReplicationSys {
         if !state.Peers.contains_key(&peer.DeploymentID) {
             return Err(errSRPeerNotFound.clone().into());
         }
-        let mut rs = globalSiteResyncMetrics.siteStatus(objAPI, &peer.DeploymentID).await?;
+        let mut rs = app().repl.site_resync_metrics.siteStatus(objAPI, &peer.DeploymentID).await?;
         if rs.Status == ResyncStarted {
             return Err(errSRResyncStarted.clone().into());
         }
@@ -72,7 +72,7 @@ impl SiteReplicationSys {
         rs = newSiteResyncStatus(&peer.DeploymentID, &buckets);
 
         let result: Result<madmin::SRResyncOpStatus> = async {
-            globalSiteResyncMetrics.updateState(&rs)?;
+            app().repl.site_resync_metrics.updateState(&rs)?;
 
             for bi in buckets.iter() {
                 let bucket = bi.Name.clone();
@@ -86,7 +86,7 @@ impl SiteReplicationSys {
                     continue;
                 }
                 // mark remote target for this deployment with the new reset id
-                let tgtArn = globalBucketTargetSys.getRemoteARNForPeer(&bucket, &peer);
+                let tgtArn = app().repl.bucket_target_sys.getRemoteARNForPeer(&bucket, &peer);
                 if tgtArn == "" {
                     res.Buckets.push(madmin::ResyncBucketStatus {
                         ErrDetail: format!("no valid remote target found for this peer {} ({})", peer.Name, peer.DeploymentID),
@@ -95,10 +95,10 @@ impl SiteReplicationSys {
                     });
                     continue;
                 }
-                let mut target = globalBucketTargetSys.GetRemoteBucketTargetByArn(&GlobalContext, &bucket, &tgtArn);
+                let mut target = app().repl.bucket_target_sys.GetRemoteBucketTargetByArn(&GlobalContext, &bucket, &tgtArn);
                 target.ResetBeforeDate = UTCNow();
                 target.ResetID = rs.ResyncID.clone();
-                if let Err(err) = globalBucketTargetSys.SetTarget(&GlobalContext, &bucket, &target, true).await {
+                if let Err(err) = app().repl.bucket_target_sys.SetTarget(&GlobalContext, &bucket, &target, true).await {
                     res.Buckets.push(madmin::ResyncBucketStatus {
                         ErrDetail: err.to_string(),
                         Bucket: bucket.clone(),
@@ -106,7 +106,7 @@ impl SiteReplicationSys {
                     });
                     continue;
                 }
-                let targets = match globalBucketTargetSys.ListBucketTargets(&GlobalContext, &bucket) {
+                let targets = match app().repl.bucket_target_sys.ListBucketTargets(&GlobalContext, &bucket) {
                     Ok(t) => t,
                     Err(err) => {
                         res.Buckets.push(madmin::ResyncBucketStatus {
@@ -136,7 +136,7 @@ impl SiteReplicationSys {
                     });
                     continue;
                 }
-                if let Err(err) = globalReplicationPool
+                if let Err(err) = app().repl.replication_pool
                     .Get()
                     .await
                     .unwrap()
@@ -181,7 +181,7 @@ impl SiteReplicationSys {
         if result.is_err() {
             rs.Status = ResyncFailed;
             let _ = saveSiteResyncMetadata(&rs, objAPI).await; // Go ignores the returned error
-            let _ = globalSiteResyncMetrics.updateState(&rs); // Go ignores the returned error
+            let _ = app().repl.site_resync_metrics.updateState(&rs); // Go ignores the returned error
         }
         result
     }
@@ -201,7 +201,7 @@ impl SiteReplicationSys {
         if !state.Peers.contains_key(&peer.DeploymentID) {
             return Err(errSRPeerNotFound.clone().into());
         }
-        let mut rs = globalSiteResyncMetrics.siteStatus(objAPI, &peer.DeploymentID).await?;
+        let mut rs = app().repl.site_resync_metrics.siteStatus(objAPI, &peer.DeploymentID).await?;
         res = madmin::SRResyncOpStatus {
             Status: rs.Status.String(),
             OpType: "cancel".to_string(),
@@ -213,15 +213,15 @@ impl SiteReplicationSys {
         } else if rs.Status == ResyncCompleted || rs.Status == NoResync {
             return Err(errSRNoResync.clone().into());
         }
-        let targets = globalBucketTargetSys.ListTargets(&GlobalContext, "", &madmin::ReplicationService.to_string());
+        let targets = app().repl.bucket_target_sys.ListTargets(&GlobalContext, "", &madmin::ReplicationService.to_string());
         // clear the remote target resetID set while initiating resync to stop replication
         for t in targets.iter() {
             if t.ResetID == rs.ResyncID {
                 // get tgt with credentials
-                let mut tgt = globalBucketTargetSys.GetRemoteBucketTargetByArn(&GlobalContext, &t.SourceBucket, &t.Arn);
+                let mut tgt = app().repl.bucket_target_sys.GetRemoteBucketTargetByArn(&GlobalContext, &t.SourceBucket, &t.Arn);
                 tgt.ResetID = String::new();
                 let bucket = t.SourceBucket.clone();
-                if let Err(err) = globalBucketTargetSys.SetTarget(&GlobalContext, &bucket, &tgt, true).await {
+                if let Err(err) = app().repl.bucket_target_sys.SetTarget(&GlobalContext, &bucket, &tgt, true).await {
                     res.Buckets.push(madmin::ResyncBucketStatus {
                         ErrDetail: err.to_string(),
                         Bucket: bucket.clone(),
@@ -229,7 +229,7 @@ impl SiteReplicationSys {
                     });
                     continue;
                 }
-                let targets = match globalBucketTargetSys.ListBucketTargets(&GlobalContext, &bucket) {
+                let targets = match app().repl.bucket_target_sys.ListBucketTargets(&GlobalContext, &bucket) {
                     Ok(t) => t,
                     Err(err) => {
                         res.Buckets.push(madmin::ResyncBucketStatus {
@@ -263,7 +263,7 @@ impl SiteReplicationSys {
         }
 
         // Configuration errors must not leave active or queued buckets running.
-        globalReplicationPool.Get().await.unwrap().resyncer.cancelResyncID(&rs.ResyncID).await;
+        app().repl.replication_pool.Get().await.unwrap().resyncer.cancelResyncID(&rs.ResyncID).await;
         rs.Status = ResyncCanceled;
         rs.LastUpdate = UTCNow();
         for (_, status) in rs.BucketStatuses.iter_mut() {
@@ -271,7 +271,7 @@ impl SiteReplicationSys {
                 *status = ResyncCanceled;
             }
         }
-        let _ = globalSiteResyncMetrics.updateState(&rs); // Go ignores the returned error
+        let _ = app().repl.site_resync_metrics.updateState(&rs); // Go ignores the returned error
         saveSiteResyncMetadata(&rs, objAPI).await?;
 
         res.Status = rs.Status.String();

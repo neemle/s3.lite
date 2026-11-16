@@ -144,7 +144,7 @@ impl siteResyncMetrics {
             None => return Err(anyhow::Error::new(PeerError::ServerNotInitialized)),
             Some(o) => o,
         };
-        let info = globalSiteReplicationSys.GetClusterInfo().await?;
+        let info = app().repl.site_replication_sys.GetClusterInfo().await?;
         if !info.Enabled {
             return Ok(());
         }
@@ -204,7 +204,7 @@ impl siteResyncMetrics {
         loop {
             tokio::select! {
                 _ = &mut sTimer => {
-                    if globalSiteReplicationSys.isEnabled() {
+                    if app().repl.site_replication_sys.isEnabled() {
                         // NOTE(port): Go holds sm.Lock across wg.Wait(); a parking_lot guard cannot be
                         // held across .await, so the state is updated under the lock and the lock is
                         // released before waiting for the save tasks.
@@ -246,7 +246,7 @@ impl siteResyncMetrics {
     // update overall site resync state
     pub fn updateState(&self, s: &SiteResyncStatus) -> Result<()> {
         let sm = self;
-        if !globalSiteReplicationSys.isEnabled() {
+        if !app().repl.site_replication_sys.isEnabled() {
             return Ok(());
         }
         let mut g = sm.RWMutex.write(); // defer sm.Unlock()
@@ -285,7 +285,7 @@ impl siteResyncMetrics {
     // increment SyncedBuckets count
     pub fn incBucket(&self, o: &resyncOpts, bktStatus: ResyncStatusType) {
         let sm = self;
-        if !globalSiteReplicationSys.isEnabled() {
+        if !app().repl.site_replication_sys.isEnabled() {
             return;
         }
         let mut g = sm.RWMutex.write(); // defer sm.Unlock()
@@ -320,7 +320,7 @@ impl siteResyncMetrics {
     // remove deleted bucket from active resync tracking
     pub fn deleteBucket(&self, b: &str) {
         let sm = self;
-        if !globalSiteReplicationSys.isEnabled() {
+        if !app().repl.site_replication_sys.isEnabled() {
             return;
         }
         let mut g = sm.RWMutex.write(); // defer sm.Unlock()

@@ -168,7 +168,7 @@ impl ReplicationStats {
         let mut qs = ReplQNodeStats::default();
         qs.NodeName = app().rt.local_node_name.read().clone();
         qs.Uptime = UTCNow().timestamp() - chrono::DateTime::<chrono::Utc>::from(*globalBootTime).timestamp();
-        if let Some(grs) = globalReplicationStats.load_full() {
+        if let Some(grs) = app().repl.replication_stats.load_full() {
             qs.ActiveWorkers = grs.ActiveWorkers();
         } else {
             qs.ActiveWorkers = ActiveWorkerStat::default();

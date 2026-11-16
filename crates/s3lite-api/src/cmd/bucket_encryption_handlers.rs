@@ -103,7 +103,7 @@ impl objectAPIHandlers {
         // We encode the xml bytes as base64 to ensure there are no encoding
         // errors.
         let cfgStr = base64::engine::general_purpose::STANDARD.encode(&configData);
-        replLogIf(&ctx, globalSiteReplicationSys.BucketMetaHook(madmin::SRBucketMeta {
+        replLogIf(&ctx, app().repl.site_replication_sys.BucketMetaHook(madmin::SRBucketMeta {
             Type: madmin::SRBucketMetaTypeSSEConfig.to_string(),
             Bucket: bucket.clone(),
             SSEConfig: Some(cfgStr),
@@ -201,7 +201,7 @@ impl objectAPIHandlers {
         };
 
         // Call site replication hook.
-        replLogIf(&ctx, globalSiteReplicationSys.BucketMetaHook(madmin::SRBucketMeta {
+        replLogIf(&ctx, app().repl.site_replication_sys.BucketMetaHook(madmin::SRBucketMeta {
             Type: madmin::SRBucketMetaTypeSSEConfig.to_string(),
             Bucket: bucket.clone(),
             SSEConfig: None,

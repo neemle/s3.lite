@@ -321,7 +321,7 @@ pub fn checkClaimsFromToken(r: &http::Request, cred: &auth::Credentials) -> (Opt
         return (None, toAPIErrorCode(&r.Context(), anyhow::Error::new(AuthTokenError::InvalidAccessKeyID)));
     }
     let mut secret = app().iam.active_cred.read().SecretKey.clone();
-    if globalSiteReplicationSys.isEnabled() && cred.AccessKey != siteReplicatorSvcAcc {
+    if app().repl.site_replication_sys.isEnabled() && cred.AccessKey != siteReplicatorSvcAcc {
         let nsecret = match getTokenSigningKey() {
             Ok(n) => n,
             Err(err) => return (None, toAPIErrorCode(&r.Context(), err)),

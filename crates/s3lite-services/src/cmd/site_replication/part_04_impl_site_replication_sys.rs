@@ -125,7 +125,7 @@ impl SiteReplicationSys {
 
             let ep = url::Url::parse(&peer.Endpoint).unwrap();
             let mut targets: Vec<madmin::BucketTarget> = Vec::new();
-            if let Ok(targetsPtr) = globalBucketTargetSys.ListBucketTargets(&GlobalContext, bucket) {
+            if let Ok(targetsPtr) = app().repl.bucket_target_sys.ListBucketTargets(&GlobalContext, bucket) {
                 targets = targetsPtr.Targets.clone();
             }
             let mut targetARN = String::new();
@@ -157,10 +157,10 @@ impl SiteReplicationSys {
                 if updateBW {
                     targetToUpdate.BandwidthLimit = peer.DefaultBandwidth.Limit as i64;
                 }
-                if let Err(err) = globalBucketTargetSys.SetTarget(&GlobalContext, bucket, &targetToUpdate, true).await {
+                if let Err(err) = app().repl.bucket_target_sys.SetTarget(&GlobalContext, bucket, &targetToUpdate, true).await {
                     return state.annotatePeerErr(&peer.Name, "Bucket target update error", Err(err));
                 }
-                let targets = match globalBucketTargetSys.ListBucketTargets(&GlobalContext, bucket) {
+                let targets = match app().repl.bucket_target_sys.ListBucketTargets(&GlobalContext, bucket) {
                     Ok(t) => t,
                     Err(err) => return Err(wrapSRErr(err).into()),
                 };
@@ -192,13 +192,13 @@ impl SiteReplicationSys {
                     ..Default::default()
                 };
                 let exists: bool; // true if ARN already exists
-                (bucketTarget.Arn, exists) = globalBucketTargetSys.getRemoteARN(bucket, Some(&bucketTarget), &peer.DeploymentID);
+                (bucketTarget.Arn, exists) = app().repl.bucket_target_sys.getRemoteARN(bucket, Some(&bucketTarget), &peer.DeploymentID);
                 if !exists {
                     // persist newly generated ARN to targets and metadata on disk
-                    if let Err(err) = globalBucketTargetSys.SetTarget(&GlobalContext, bucket, &bucketTarget, false).await {
+                    if let Err(err) = app().repl.bucket_target_sys.SetTarget(&GlobalContext, bucket, &bucketTarget, false).await {
                         return state.annotatePeerErr(&peer.Name, "Bucket target creation error", Err(err));
                     }
-                    let targets = globalBucketTargetSys.ListBucketTargets(&GlobalContext, bucket)?;
+                    let targets = app().repl.bucket_target_sys.ListBucketTargets(&GlobalContext, bucket)?;
                     let tgtBytes = serde_json::to_vec(&targets)?;
                     app().buckets.bucket_metadata_sys.Update(&GlobalContext, bucket, bucketTargetsFile, tgtBytes).await?;
                 }

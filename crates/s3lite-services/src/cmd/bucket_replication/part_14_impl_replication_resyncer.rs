@@ -47,7 +47,7 @@ impl replicationResyncer {
             _ = ctx.cancelled() => {
                 if ctx.cause().map_or(false, |e| e.is::<errResyncCanceled>()) {
                     let status = s.markStatus(ResyncCanceled, &opts, objectAPI.clone()).await;
-                    globalSiteResyncMetrics.incBucket(&opts, status);
+                    app().repl.site_resync_metrics.incBucket(&opts, status);
                 }
                 false
             }
@@ -68,7 +68,7 @@ impl replicationResyncer {
                     }
                     Ok(cfg) => cfg,
                 };
-                let tgts = match globalBucketTargetSys.ListBucketTargets(&ctx, &opts.bucket) {
+                let tgts = match app().repl.bucket_target_sys.ListBucketTargets(&ctx, &opts.bucket) {
                     Err(err) => {
                         replLogIf(&ctx, anyhow!("replication resync of {} for arn {} failed  {}", opts.bucket, opts.arn, err), &[]);
                         return;
@@ -89,7 +89,7 @@ impl replicationResyncer {
                     replLogIf(&ctx, anyhow!("replication resync failed for {} - arn specified {} is missing in the replication config", opts.bucket, opts.arn), &[]);
                     return;
                 }
-                let tgt = globalBucketTargetSys.GetRemoteTargetClient(&opts.bucket, &opts.arn);
+                let tgt = app().repl.bucket_target_sys.GetRemoteTargetClient(&opts.bucket, &opts.arn);
                 let tgt = match tgt {
                     None => {
                         replLogIf(&ctx, anyhow!("replication resync failed for {} - target could not be created for arn {}", opts.bucket, opts.arn), &[]);
@@ -253,7 +253,7 @@ impl replicationResyncer {
             // Runs after workers/results drain and before our own deferred cancel.
             resyncStatus = finalResyncStatus(resyncStatus, ctx.cause().as_deref());
             resyncStatus = s.markStatus(resyncStatus, &opts, objectAPI.clone()).await;
-            globalSiteResyncMetrics.incBucket(&opts, resyncStatus);
+            app().repl.site_resync_metrics.incBucket(&opts, resyncStatus);
             let _ = s.workerCh.send(()).await;
         }
         // deferred #1

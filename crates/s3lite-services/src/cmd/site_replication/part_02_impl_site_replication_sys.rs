@@ -271,8 +271,8 @@ impl SiteReplicationSys {
             });
         }
 
-        if !globalSiteReplicatorCred.IsValid() {
-            globalSiteReplicatorCred.Set(&svcCred.SecretKey);
+        if !app().repl.site_replicator_cred.IsValid() {
+            app().repl.site_replicator_cred.Set(&svcCred.SecretKey);
         }
         let mut result = madmin::ReplicateAddStatus {
             Success: true,
@@ -346,8 +346,8 @@ impl SiteReplicationSys {
         if let Err(err) = self.saveToDisk(state).await {
             return Err(errSRBackendIssue(anyhow!("unable to save cluster-replication state to drive on {}: {}", ourName, err)).into());
         }
-        if !globalSiteReplicatorCred.IsValid() {
-            globalSiteReplicatorCred.Set(&sa.SecretKey);
+        if !app().repl.site_replicator_cred.IsValid() {
+            app().repl.site_replicator_cred.Set(&sa.SecretKey);
         }
 
         Ok(())

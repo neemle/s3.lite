@@ -486,12 +486,12 @@ pub async fn serverMain(ctx: &cli::Context) {
 
             // initialize replication resync state.
             bootstrapTrace("initResync", async {
-                let _ = globalReplicationPool.Get().await.unwrap().initResync(&GlobalContext, buckets.clone(), Some(newObject.clone()));
+                let _ = app().repl.replication_pool.Get().await.unwrap().initResync(&GlobalContext, buckets.clone(), Some(newObject.clone()));
             }).await;
 
             // Initialize site replication manager after bucket metadata
             bootstrapTrace("globalSiteReplicationSys.Init", async {
-                let _ = Arc::clone(&globalSiteReplicationSys).Init(&GlobalContext, newObject.clone()).await;
+                let _ = Arc::clone(&app().repl.site_replication_sys).Init(&GlobalContext, newObject.clone()).await;
             }).await;
 
             // Populate existing buckets to the etcd backend
@@ -547,7 +547,7 @@ pub async fn serverMain(ctx: &cli::Context) {
         let r = s3c::New(&app().rt.local_node_name.read(), s3c::Options {
             Creds: credentials::NewStaticV4(&app().iam.active_cred.read().AccessKey, &app().iam.active_cred.read().SecretKey, ""),
             Secure: app().rt.is_tls.load(Ordering::SeqCst),
-            Transport: globalRemoteTargetTransport.read().clone(),
+            Transport: app().repl.remote_target_transport.read().clone(),
             Region: region.clone(),
             ..Default::default()
         });

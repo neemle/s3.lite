@@ -77,7 +77,7 @@ pub async fn replicateObject(ctx: &Ctx, mut ri: ReplicateObjectInfo, objectAPI: 
                     Host: app().rt.local_node_name.read().clone(),
                     ..Default::default()
                 });
-                globalReplicationPool.Get().await.unwrap().queueMRFSave(ri.ToMRFEntry());
+                app().repl.replication_pool.Get().await.unwrap().queueMRFSave(ri.ToMRFEntry());
                 return replicatedInfos::default();
             }
             Ok(l) => l,
@@ -89,7 +89,7 @@ pub async fn replicateObject(ctx: &Ctx, mut ri: ReplicateObjectInfo, objectAPI: 
         // var wg sync.WaitGroup / var mu sync.Mutex -> futures::future::join_all
         let mut futs = Vec::new();
         for tgtArn in tgtArns.iter() {
-            let tgt = globalBucketTargetSys.GetRemoteTargetClient(&bucket, tgtArn);
+            let tgt = app().repl.bucket_target_sys.GetRemoteTargetClient(&bucket, tgtArn);
             let tgt = match tgt {
                 None => {
                     replLogOnceIf(&ctx, anyhow!("failed to get target for bucket:{} arn:{}", bucket, tgtArn), tgtArn, &[]);
@@ -188,7 +188,7 @@ pub async fn replicateObject(ctx: &Ctx, mut ri: ReplicateObjectInfo, objectAPI: 
             ri.EventType = ReplicateMRF.to_string();
             ri.ReplicationStatusInternal = rinfos.ReplicationStatusInternal();
             ri.RetryCount += 1;
-            globalReplicationPool.Get().await.unwrap().queueMRFSave(ri.ToMRFEntry());
+            app().repl.replication_pool.Get().await.unwrap().queueMRFSave(ri.ToMRFEntry());
         }
         lk.Unlock(lkctx.clone());
         rinfos

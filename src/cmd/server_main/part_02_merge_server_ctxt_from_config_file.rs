@@ -161,8 +161,8 @@ pub fn serverHandleCmdArgs(ctxt: serverCtxt) {
 
     // allow transport to be HTTP/1.1 for proxying.
     *globalInternodeTransport.write() = Some(NewInternodeHTTPTransport(ctxt.MaxIdleConnsPerHost as i32)());
-    *globalRemoteTargetTransport.write() = Some(NewRemoteTargetHTTPTransport(false)());
-    *app().rt.proxy_endpoints.write() = GetProxyEndpoints(&app().rt.endpoints.read(), globalRemoteTargetTransport.read().clone());
+    *app().repl.remote_target_transport.write() = Some(NewRemoteTargetHTTPTransport(false)());
+    *app().rt.proxy_endpoints.write() = GetProxyEndpoints(&app().rt.endpoints.read(), app().repl.remote_target_transport.read().clone());
 
     *globalForwarder.write() = Some(Arc::new(handlers::NewForwarder(handlers::Forwarder {
         PassHost: true,
@@ -200,7 +200,7 @@ pub fn initAllSubsystems(ctx: Ctx) {
     }
 
     // Create the bucket bandwidth monitor
-    *globalBucketMonitor.write() = Some(bandwidth::NewMonitor(ctx.to_token().clone(), totalNodeCount() as u64));
+    *app().repl.bucket_monitor.write() = Some(bandwidth::NewMonitor(ctx.to_token().clone(), totalNodeCount() as u64));
 
     // Create a new config system.
     *app().cfg.config_sys.write() = Some(Arc::new(NewConfigSys()));
@@ -229,13 +229,13 @@ pub fn initAllSubsystems(ctx: Ctx) {
     }
 
     // Create new bucket replication subsystem
-    *globalBucketTargetSys.write() = Some(NewBucketTargetSys(GlobalContext.clone()));
+    *app().repl.bucket_target_sys.write() = Some(NewBucketTargetSys(GlobalContext.clone()));
 
     // Create new ILM tier configuration subsystem
     *app().tiers.tier_config_mgr.write() = Some(Arc::new(NewTierConfigMgr()));
 
     *app().ilm.transition_state.write() = Some(newTransitionState(GlobalContext.clone()));
-    *globalSiteResyncMetrics.write() = Some(newSiteResyncMetrics(&GlobalContext));
+    *app().repl.site_resync_metrics.write() = Some(newSiteResyncMetrics(&GlobalContext));
 }
 
 

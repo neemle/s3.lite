@@ -106,7 +106,7 @@ impl objectAPIHandlers {
         // We encode the xml bytes as base64 to ensure there are no encoding
         // errors.
         let cfgStr = base64::engine::general_purpose::STANDARD.encode(&corsBytes);
-        replLogIf(&ctx, globalSiteReplicationSys.BucketMetaHook(madmin::SRBucketMeta {
+        replLogIf(&ctx, app().repl.site_replication_sys.BucketMetaHook(madmin::SRBucketMeta {
             Type: madmin::SRBucketMetaTypeCorsConfig.to_string(),
             Bucket: bucket.clone(),
             Cors: Some(cfgStr),
@@ -194,7 +194,7 @@ impl objectAPIHandlers {
             }
         };
 
-        replLogIf(&ctx, globalSiteReplicationSys.BucketMetaHook(madmin::SRBucketMeta {
+        replLogIf(&ctx, app().repl.site_replication_sys.BucketMetaHook(madmin::SRBucketMeta {
             Type: madmin::SRBucketMetaTypeCorsConfig.to_string(),
             Bucket: bucket.clone(),
             Cors: None,

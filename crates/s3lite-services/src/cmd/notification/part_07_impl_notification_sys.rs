@@ -41,7 +41,7 @@ impl NotificationSys {
             peersLogOnceIf(&ctx, err.as_ref(), &sys.peerClients[index].as_ref().unwrap().host.String(), &[]);
         }
         let mut reports = std::mem::take(&mut *reports.lock().unwrap());
-        reports.push(Some(globalBucketMonitor.GetReport(&bandwidth::SelectBuckets(buckets.to_vec()))));
+        reports.push(Some(app().repl.bucket_monitor.GetReport(&bandwidth::SelectBuckets(buckets.to_vec()))));
         let mut consolidatedReport = bandwidth::BucketBandwidthReport {
             BucketStats: HashMap::new(),
             ..Default::default()

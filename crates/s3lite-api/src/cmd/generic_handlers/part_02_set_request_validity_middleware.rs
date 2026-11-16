@@ -281,7 +281,7 @@ pub fn setUploadForwardingMiddleware(h: http::Handler) -> http::Handler {
     http::HandlerFunc::new(move |mut w: http::ResponseWriterHandle, mut r: http::Request| {
         let h = h.clone();
         async move {
-        if !globalSiteReplicationSys.isEnabled()
+        if !app().repl.site_replication_sys.isEnabled()
             || guessIsHealthCheckReq(Some(&mut r)) || guessIsMetricsReq(Some(&mut r))
             || guessIsRPCReq(Some(&r)) || guessIsLoginSTSReq(Some(&r)) || isAdminReq(&r)
         {
@@ -300,7 +300,7 @@ pub fn setUploadForwardingMiddleware(h: http::Handler) -> http::Handler {
                     return;
                 }
             };
-            let (remote, selfPeer) = globalSiteReplicationSys.getPeerForUpload(&deplID).await;
+            let (remote, selfPeer) = app().repl.site_replication_sys.getPeerForUpload(&deplID).await;
             if selfPeer {
                 h.ServeHTTP(w, r).await;
                 return;

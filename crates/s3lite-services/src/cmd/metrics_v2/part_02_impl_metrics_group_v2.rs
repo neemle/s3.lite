@@ -51,7 +51,7 @@ impl MetricsGroupV2 {
                         }
                     }
                     if metricsGroupOpts.dependGlobalSiteReplicationSys {
-                        if !globalSiteReplicationSys.isEnabled() {
+                        if !app().repl.site_replication_sys.isEnabled() {
                             return Ok(vec![]);
                         }
                     }
@@ -89,7 +89,7 @@ impl MetricsGroupV2 {
                         // TODO(port): globalBackgroundHealState is a non-nilable Arc in Rust
                     }
                     if metricsGroupOpts.dependBucketTargetSys {
-                        if globalBucketTargetSys.read().is_none() {
+                        if app().repl.bucket_target_sys.read().is_none() {
                             return Ok(vec![]);
                         }
                     }

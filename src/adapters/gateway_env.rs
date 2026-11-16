@@ -119,7 +119,7 @@ impl GatewayEnv for RootGatewayEnv {
         let updatedAt = iam.SetTempUser(&Ctx::background(), &cred.AccessKey, cred.clone(), "").await?;
 
         // Call hook for site replication.
-        let r = globalSiteReplicationSys.IAMChangeHook(madmin::SRIAMItem {
+        let r = app().repl.site_replication_sys.IAMChangeHook(madmin::SRIAMItem {
             Type: madmin::SRIAMItemSTSAcc.to_string(),
             STSCredential: Some(madmin::SRSTSCredential {
                 AccessKey: cred.AccessKey.clone(),

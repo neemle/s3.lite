@@ -41,7 +41,7 @@ impl adminAPIHandlers {
         }
         let opts = extractReplicateDiffOpts(&r.Form);
         if opts.ARN != "" {
-            let tgt = globalBucketTargetSys.GetRemoteBucketTargetByArn(&ctx, &bucket, &opts.ARN);
+            let tgt = app().repl.bucket_target_sys.GetRemoteBucketTargetByArn(&ctx, &bucket, &opts.ARN);
             if tgt.Empty() {
                 writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErrWithErr(ErrInvalidRequest, Some(&anyhow!("invalid arn : '{}'", opts.ARN))), &r.URL);
                 return;

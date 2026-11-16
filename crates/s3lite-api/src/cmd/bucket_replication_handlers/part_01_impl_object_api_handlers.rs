@@ -60,7 +60,7 @@ impl objectAPIHandlers {
             writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
             return;
         }
-        if globalSiteReplicationSys.isEnabled() && logger::GetReqInfo(&ctx).unwrap().Cred.read().AccessKey != app().iam.active_cred.read().AccessKey {
+        if app().repl.site_replication_sys.isEnabled() && logger::GetReqInfo(&ctx).unwrap().Cred.read().AccessKey != app().iam.active_cred.read().AccessKey {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrReplicationDenyEditError), &r.URL);
             return;
         }
@@ -178,7 +178,7 @@ impl objectAPIHandlers {
             writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
             return;
         }
-        if globalSiteReplicationSys.isEnabled() {
+        if app().repl.site_replication_sys.isEnabled() {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrReplicationDenyEditError), &r.URL);
             return;
         }
@@ -187,7 +187,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        let targets = match globalBucketTargetSys.ListBucketTargets(&ctx, &bucket) {
+        let targets = match app().repl.bucket_target_sys.ListBucketTargets(&ctx, &bucket) {
             Ok(t) => t,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
@@ -195,7 +195,7 @@ impl objectAPIHandlers {
             }
         };
         for tgt in targets.Targets.iter() {
-            if let Err(err) = globalBucketTargetSys.RemoveTarget(&ctx, &bucket, &tgt.Arn).await {
+            if let Err(err) = app().repl.bucket_target_sys.RemoveTarget(&ctx, &bucket, &tgt.Arn).await {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
                 return;
             }

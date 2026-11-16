@@ -129,10 +129,8 @@ pub use s3lite_types::reloc::layout::{disksLayout, poolDisksLayout, serverCtxt};
 
 
 
-pub static globalBucketMonitor: Svc<bandwidth::Monitor> = Svc::new();
 // globalBytePoolCap lives in s3lite-erasure (cmd::erasure_coding): only the engine reads and fills it.
 
-pub static globalBucketTargetSys: Svc<BucketTargetSys> = Svc::new();
 
 
 
@@ -154,7 +152,6 @@ pub static globalBucketTargetSys: Svc<BucketTargetSys> = Svc::new();
 // Time when the server is started
 pub static globalBootTime: Lazy<SystemTime> = Lazy::new(|| SystemTime::from(UTCNow()));
 
-pub static globalSiteReplicatorCred: Lazy<siteReplicatorCred> = Lazy::new(|| Default::default());
 
 
 
@@ -166,10 +163,6 @@ pub static globalListingOperationTimeout: Lazy<Arc<dynamicTimeout>> = Lazy::new(
 
 
 
-// Cluster replication manager.
-pub static globalSiteReplicationSys: Lazy<Arc<SiteReplicationSys>> = Lazy::new(|| Arc::new(Default::default()));
 
-// Cluster replication resync metrics
-pub static globalSiteResyncMetrics: Svc<siteResyncMetrics> = Svc::new();
 
 pub use s3lite_types::reloc::misc::globalSrvDefaultStorageClass;

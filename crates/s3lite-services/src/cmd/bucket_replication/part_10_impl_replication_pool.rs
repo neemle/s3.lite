@@ -150,7 +150,7 @@ pub fn queueReplicateDeletesWrapper(mut doi: DeletedObjectReplicationInfo, exist
                 doi.ResetID = v.ResetID.clone();
                 doi.TargetArn = k.clone();
 
-                if let Some(pool) = globalReplicationPool.GetNonBlocking() {
+                if let Some(pool) = app().repl.replication_pool.GetNonBlocking() {
                     pool.queueReplicaDeleteTask(doi.clone());
                 }
             }
@@ -216,8 +216,8 @@ pub struct replicationPoolOpts {
 
 pub fn initBackgroundReplication(ctx: Ctx, objectAPI: Arc<dyn ObjectLayer>) {
     let stats = NewReplicationStats(&ctx, objectAPI.clone());
-    globalReplicationPool.Set(Some(NewReplicationPool(ctx.clone(), objectAPI, app().cfg.api_config.getReplicationOpts(), stats.clone())));
-    globalReplicationStats.store(Some(stats.clone()));
+    app().repl.replication_pool.Set(Some(NewReplicationPool(ctx.clone(), objectAPI, app().cfg.api_config.getReplicationOpts(), stats.clone())));
+    app().repl.replication_stats.store(Some(stats.clone()));
     spawn_supervised("replication stats EWMA", ctx.to_token().clone(), move || {
         let stats = stats.clone();
         async move { stats.trackEWMA().await }
@@ -308,7 +308,7 @@ pub async fn getProxyTargets(ctx: &Ctx, bucket: &str, object: &str, opts: &Objec
     let tgtArns = cfg.FilterTargetArns(&topts);
     let mut tgts = madmin::BucketTargets { Targets: vec![madmin::BucketTarget::default(); tgtArns.len()], ..Default::default() };
     for (i, tgtArn) in tgtArns.iter().enumerate() {
-        let tgt = globalBucketTargetSys.GetRemoteBucketTargetByArn(ctx, bucket, tgtArn);
+        let tgt = app().repl.bucket_target_sys.GetRemoteBucketTargetByArn(ctx, bucket, tgtArn);
         tgts.Targets[i] = tgt;
     }
 

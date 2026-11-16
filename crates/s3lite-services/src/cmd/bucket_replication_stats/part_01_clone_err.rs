@@ -175,7 +175,7 @@ impl ReplicationStats {
 
     pub async fn srUpdate(&self, sr: replStat) {
         let r = self;
-        if let Ok(dID) = globalSiteReplicationSys.getDeplIDForEndpoint(&sr.endpoint()) {
+        if let Ok(dID) = app().repl.site_replication_sys.getDeplIDForEndpoint(&sr.endpoint()) {
             r.srStats.update(&sr, &dID);
         }
     }

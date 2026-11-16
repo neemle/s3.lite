@@ -49,7 +49,7 @@ impl MetacacheEnv for RootMetacacheEnv {
         // Check if bucket is object locked.
         let rcfg = app().buckets.bucket_object_lock_sys.Get(bucket).await.ok();
         let replCfg = app().buckets.bucket_metadata_sys.GetReplicationConfig(ctx, bucket).await.ok().map(|r| (*r.0).clone());
-        let tgts = globalBucketTargetSys.ListBucketTargets(ctx, bucket).ok();
+        let tgts = app().repl.bucket_target_sys.ListBucketTargets(ctx, bucket).ok();
         BucketListingMeta {
             lifecycle: lc,
             versioning: vc,

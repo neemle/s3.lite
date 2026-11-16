@@ -674,7 +674,7 @@ impl SiteReplicationSys {
         }
 
         if opts.Metrics {
-            let m = globalSiteReplicationSys.getSiteMetrics().await?;
+            let m = app().repl.site_replication_sys.getSiteMetrics().await?;
             info.Metrics = m;
         }
 

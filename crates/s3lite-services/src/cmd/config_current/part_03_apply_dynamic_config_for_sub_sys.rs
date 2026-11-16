@@ -206,7 +206,7 @@ pub async fn applyDynamicConfigForSubSys(ctx: &Ctx, objAPI: Option<&dyn ObjectLa
             }
         }
         config::SubnetSubSys => {
-            match subnet::LookupConfig(s.kv(config::SubnetSubSys, config::Default), globalRemoteTargetTransport.read().as_ref().map(|_| reqwest::Client::new()) /* TODO(compile): subnet transport is a reqwest::Client, the global is a dyn net_http::RoundTripper */) {
+            match subnet::LookupConfig(s.kv(config::SubnetSubSys, config::Default), app().repl.remote_target_transport.read().as_ref().map(|_| reqwest::Client::new()) /* TODO(compile): subnet transport is a reqwest::Client, the global is a dyn net_http::RoundTripper */) {
                 Err(err) => {
                     configLogIf(ctx, Some(&anyhow!("Unable to parse subnet configuration: {}", err)), &[]);
                 }

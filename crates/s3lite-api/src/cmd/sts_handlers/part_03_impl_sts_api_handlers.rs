@@ -133,7 +133,7 @@ impl stsAPIHandlers {
         if cred.ParentUser != app().iam.active_cred.read().AccessKey {
             replLogIf(
                 &ctx,
-                globalSiteReplicationSys
+                app().repl.site_replication_sys
                     .IAMChangeHook(
                         madmin::SRIAMItem {
                             Type: madmin::SRIAMItemSTSAcc.to_string(),

@@ -53,7 +53,7 @@ pub fn getBucketUsageMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
         });
 
         let mut bucketReplStats: HashMap<String, BucketStats> = HashMap::new();
-        if !globalSiteReplicationSys.isEnabled() {
+        if !app().repl.site_replication_sys.isEnabled() {
             bucketReplStats = currentReplicationStats().getAllLatest(&dataUsageInfo.BucketsUsage).await.unwrap_or_default();
         }
         let mut buckets = mapKeysSorted(&dataUsageInfo.BucketsUsage);
@@ -101,7 +101,7 @@ pub fn getBucketUsageMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
                     ..Default::default()
                 });
             }
-            if !globalSiteReplicationSys.isEnabled() {
+            if !app().repl.site_replication_sys.isEnabled() {
                 let mut stats = BucketReplicationStats::default();
                 if let Some(s) = bucketReplStats.get(bucket) {
                     stats = s.ReplicationStats.clone();

@@ -109,7 +109,7 @@ pub async fn selfSpeedTest(ctx: &Ctx, opts: speedTestOpts) -> Result<SpeedTestRe
             &s3c::Options {
                 Creds: credentials::NewStaticV4(&opts.creds.AccessKey, &opts.creds.SecretKey, &opts.creds.SessionToken),
                 Secure: app().rt.is_tls.load(Ordering::SeqCst),
-                Transport: globalRemoteTargetTransport.read().clone(),
+                Transport: app().repl.remote_target_transport.read().clone(),
                 Region: region,
                 ..Default::default()
             },

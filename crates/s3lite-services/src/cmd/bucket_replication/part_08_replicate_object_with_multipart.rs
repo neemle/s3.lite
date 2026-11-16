@@ -282,12 +282,10 @@ pub const ReplicateHeal: &str = "replicate:heal";
 /// ReplicateHealDelete - audit trail of healing of failed/pending delete replications.
 pub const ReplicateHealDelete: &str = "replicate:heal:delete";
 
-pub static globalReplicationPool: Lazy<once::Singleton<ReplicationPool>> = Lazy::new(|| once::NewSingleton::<ReplicationPool>());
-pub static globalReplicationStats: arc_swap::ArcSwapOption<ReplicationStats> = arc_swap::ArcSwapOption::const_empty();
 
 /// The process-wide replication stats; panics when `initBackgroundReplication` has not run yet.
 pub fn currentReplicationStats() -> Arc<ReplicationStats> {
-    globalReplicationStats.load_full().expect("replication stats not initialised")
+    app().repl.replication_stats.load_full().expect("replication stats not initialised")
 }
 
 /// ReplicationPool describes replication pool

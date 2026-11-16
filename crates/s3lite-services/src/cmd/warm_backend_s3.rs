@@ -146,7 +146,7 @@ pub fn newWarmBackendS3(conf: madmin::TierS3, tier: &str) -> Result<warmBackendS
     let opts = s3_client::Options {
         Creds: creds,
         Secure: u.scheme() == "https",
-        Transport: globalRemoteTargetTransport.clone(),
+        Transport: app().repl.remote_target_transport.clone(),
         Region: conf.Region.clone(),
         ..Default::default()
     };

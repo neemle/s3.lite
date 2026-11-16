@@ -101,7 +101,7 @@ impl objectAPIHandlers {
         }
 
         // Call site replication hook.
-        replLogIf(&ctx, globalSiteReplicationSys.BucketMetaHook(madmin::SRBucketMeta {
+        replLogIf(&ctx, app().repl.site_replication_sys.BucketMetaHook(madmin::SRBucketMeta {
             Type: madmin::SRBucketMetaTypePolicy.to_string(),
             Bucket: bucket.clone(),
             Policy: result.meta.PolicyConfigJSON.clone(),
@@ -150,7 +150,7 @@ impl objectAPIHandlers {
         };
 
         // Call site replication hook.
-        replLogIf(&ctx, globalSiteReplicationSys.BucketMetaHook(madmin::SRBucketMeta {
+        replLogIf(&ctx, app().repl.site_replication_sys.BucketMetaHook(madmin::SRBucketMeta {
             Type: madmin::SRBucketMetaTypePolicy.to_string(),
             Bucket: bucket.clone(),
             UpdatedAt: updatedAt,

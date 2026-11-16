@@ -37,7 +37,7 @@ pub fn getReplicationNodeMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> 
         let mut ml: Vec<MetricV2> = Vec::new();
         // common operational metrics for bucket replication and site replication - published
         // at cluster level
-        if let Some(rStats) = globalReplicationStats.load_full() {
+        if let Some(rStats) = app().repl.replication_stats.load_full() {
             let qs = rStats.getNodeQueueStatsSummary();
             let mut activeWorkersCount = MetricV2 {
                 Description: getClusterReplActiveWorkersCountMD(),
@@ -131,7 +131,7 @@ pub fn getReplicationNodeMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> 
                 MetricV2 { Description: getClusterReplMRFDroppedBytesMD(), Value: qs.MRFStats.TotalDroppedBytes as f64, ..Default::default() },
             ];
         }
-        for (ep, health) in globalBucketTargetSys.read().clone().unwrap().healthStats().iter() {
+        for (ep, health) in app().repl.bucket_target_sys.read().clone().unwrap().healthStats().iter() {
             // link latency current
             let mut m = MetricV2 {
                 Description: getClusterRepLinkLatencyCurrMD(),
@@ -219,8 +219,8 @@ pub fn getReplicationSiteMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> 
         let mut ml: Vec<MetricV2> = vec![];
 
         // metrics pertinent to site replication - overall roll up.
-        if globalSiteReplicationSys.isEnabled() {
-            let m = match globalSiteReplicationSys.getSiteMetrics().await {
+        if app().repl.site_replication_sys.isEnabled() {
+            let m = match app().repl.site_replication_sys.getSiteMetrics().await {
                 Ok(m) => m,
                 Err(err) => {
                     metricsLogIf(&GlobalContext, err, &[]);

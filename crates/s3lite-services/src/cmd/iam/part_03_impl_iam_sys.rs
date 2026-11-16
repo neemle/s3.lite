@@ -334,7 +334,7 @@ impl IAMSys {
         for key in keys.iter() {
             self.notifyForUser(ctx, key, true).await;
             // Offline peers recover this same record through IAM deletion healing.
-            let e = globalSiteReplicationSys.IAMChangeHook(madmin::SRIAMItem { Type: iamSTSDeleteType.to_string(), Name: key.to_string(), ..Default::default() }).await;
+            let e = app().repl.site_replication_sys.IAMChangeHook(madmin::SRIAMItem { Type: iamSTSDeleteType.to_string(), Name: key.to_string(), ..Default::default() }).await;
             iamLogIf(ctx, e.err().as_ref(), &[]);
         }
         match err {

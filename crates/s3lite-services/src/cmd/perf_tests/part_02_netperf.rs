@@ -85,7 +85,7 @@ pub async fn siteNetperf(ctx: &Ctx, duration: Duration) -> madmin::SiteNetPerfNo
     rand::thread_rng().fill_bytes(&mut r.buf);
     let r = Arc::new(r);
 
-    let clusterInfos = match globalSiteReplicationSys.GetClusterInfo().await {
+    let clusterInfos = match app().repl.site_replication_sys.GetClusterInfo().await {
         Err(err) => return madmin::SiteNetPerfNodeResult { Error: err.to_string(), ..Default::default() },
         Ok(c) => c,
     };
@@ -153,7 +153,7 @@ pub async fn siteNetperf(ctx: &Ctx, duration: Duration) -> madmin::SiteNetPerfNo
 pub async fn perfNetRequest(ctx: &Ctx, deploymentID: &str, reqPath: &str, reader: Box<dyn std::io::Read + Send>) -> madmin::SiteNetPerfNodeResult {
     // TODO(port): `reader io.Reader` is used as the request body (http.NewRequestWithContext); body type is a placeholder
     let mut result = madmin::SiteNetPerfNodeResult::default();
-    let cli = match globalSiteReplicationSys.getAdminClient(deploymentID).await {
+    let cli = match app().repl.site_replication_sys.getAdminClient(deploymentID).await {
         Err(err) => {
             result.Error = err.to_string();
             return result;
@@ -176,7 +176,7 @@ pub async fn perfNetRequest(ctx: &Ctx, deploymentID: &str, reqPath: &str, reader
         Ok(r) => r,
     };
     let client = http::Client {
-        Transport: Some(http::RoundTripper_from(globalRemoteTargetTransport.read().clone())),
+        Transport: Some(http::RoundTripper_from(app().repl.remote_target_transport.read().clone())),
         ..Default::default()
     };
     let resp = match client.Do(req).await {

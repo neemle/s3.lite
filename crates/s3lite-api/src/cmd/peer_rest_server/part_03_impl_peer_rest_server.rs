@@ -58,7 +58,7 @@ impl peerRESTServer {
 
         currentReplicationStats().Delete(&bucketName);
         app().buckets.bucket_metadata_sys.Remove(&[bucketName.clone()]);
-        globalBucketTargetSys.Delete(&bucketName);
+        app().repl.bucket_target_sys.Delete(&bucketName);
         app().notify.event_notifier.RemoveNotification(&bucketName);
         app().tele.bucket_conn_stats.delete(&bucketName);
         app().tele.bucket_http_stats.delete(&bucketName);
@@ -88,7 +88,7 @@ impl peerRESTServer {
         if bucketName == "" {
             return (BucketStats::default(), grid::NewRemoteErrString("Bucket name is missing"));
         }
-        let Some(st) = globalReplicationStats.load_full() else {
+        let Some(st) = app().repl.replication_stats.load_full() else {
             return (BucketStats::default(), None);
         };
         let bs = BucketStats {
@@ -105,7 +105,7 @@ impl peerRESTServer {
         if objAPI.is_none() {
             return (SRMetricsSummary::default(), grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
-        if let Some(st) = globalReplicationStats.load_full() {
+        if let Some(st) = app().repl.replication_stats.load_full() {
             let sm = st.getSRMetricsForNode();
             return (sm, None);
         }
@@ -152,7 +152,7 @@ impl peerRESTServer {
         }
 
         if meta.bucketTargetConfig.is_some() {
-            globalBucketTargetSys.UpdateAllTargets(&bucketName, meta.bucketTargetConfig.as_deref());
+            app().repl.bucket_target_sys.UpdateAllTargets(&bucketName, meta.bucketTargetConfig.as_deref());
         }
 
         (np, nerr)

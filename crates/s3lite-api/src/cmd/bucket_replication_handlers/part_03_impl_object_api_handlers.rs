@@ -87,7 +87,7 @@ impl objectAPIHandlers {
             if rule.Status == replication::Disabled {
                 continue;
             }
-            let clnt = globalBucketTargetSys.GetRemoteTargetClient(&bucket, &rule.Destination.Bucket);
+            let clnt = app().repl.bucket_target_sys.GetRemoteTargetClient(&bucket, &rule.Destination.Bucket);
             if clnt.is_none() {
                 writeErrorResponse(&ctx, w, errorCodes.ToAPIErrWithErr(ErrRemoteTargetNotFoundError, Some(&anyhow!("replication config with rule ID {} has a stale target", rule.ID))), &r.URL);
                 return;

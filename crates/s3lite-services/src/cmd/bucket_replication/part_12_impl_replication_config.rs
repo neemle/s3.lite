@@ -345,7 +345,7 @@ impl replicationResyncer {
             let opts = opts.clone();
             Box::pin(async move {
                 if s.incStats(&r, &opts).await {
-                    globalSiteResyncMetrics.updateMetric(&r, &opts.resyncID);
+                    app().repl.site_resync_metrics.updateMetric(&r, &opts.resyncID);
                 }
             })
         }))

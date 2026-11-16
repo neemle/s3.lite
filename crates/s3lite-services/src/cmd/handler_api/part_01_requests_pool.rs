@@ -174,7 +174,7 @@ impl apiConfig {
             listQuorum = "strict".to_string();
         }
         t.listQuorum = listQuorum;
-        if let Some(r) = globalReplicationPool.GetNonBlocking() {
+        if let Some(r) = app().repl.replication_pool.GetNonBlocking() {
             if cfg.ReplicationPriority != t.replicationPriority || cfg.ReplicationMaxWorkers != t.replicationMaxWorkers || cfg.ReplicationMaxLWorkers != t.replicationMaxLWorkers {
                 r.ResizeWorkerPriority(&cfg.ReplicationPriority, cfg.ReplicationMaxWorkers as usize, cfg.ReplicationMaxLWorkers as usize);
             }

@@ -113,8 +113,8 @@ impl srState {
                 if s3_client::IsNetworkOrHostDown(e, true) {
                     let ep = self.Peers[depID].Endpoint.clone();
                     if let Ok(epURL) = url::Url::parse(&ep) {
-                        if !globalBucketTargetSys.isOffline(&epURL) {
-                            globalBucketTargetSys.markOffline(&epURL);
+                        if !app().repl.bucket_target_sys.isOffline(&epURL) {
+                            app().repl.bucket_target_sys.markOffline(&epURL);
                         }
                     }
                 }

@@ -139,9 +139,9 @@ impl IAMSys {
         self.LastRefreshTimeUnixNano.store((loadStartWall + loadDuration).duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos() as u64, Ordering::SeqCst);
         self.TotalRefreshSuccesses.fetch_add(1, Ordering::SeqCst);
 
-        if !globalSiteReplicatorCred.IsValid() {
+        if !app().repl.site_replicator_cred.IsValid() {
             if let Ok((sa, _)) = self.getServiceAccount(ctx, siteReplicatorSvcAcc).await {
-                globalSiteReplicatorCred.Set(&sa.Credentials.SecretKey);
+                app().repl.site_replicator_cred.Set(&sa.Credentials.SecretKey);
             }
         }
 

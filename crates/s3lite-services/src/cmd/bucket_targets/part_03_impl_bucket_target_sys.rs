@@ -149,9 +149,9 @@ impl BucketTargetSys {
             let (bucket, arn) = (bucket.to_string(), arn.to_string());
             tokio::spawn(async move {
                 if let Ok(tgts) = app().buckets.bucket_metadata_sys.GetBucketTargetsConfig(&bucket).await {
-                    globalBucketTargetSys.UpdateAllTargets(&bucket, Some(&*tgts));
+                    app().repl.bucket_target_sys.UpdateAllTargets(&bucket, Some(&*tgts));
                 }
-                globalBucketTargetSys.markRefreshDone(&bucket, &arn);
+                app().repl.bucket_target_sys.markRefreshDone(&bucket, &arn);
             });
         }
         sys.incTargetErr(bucket, arn);
@@ -293,7 +293,7 @@ impl BucketTargetSys {
                 Creds: creds,
                 Secure: tcfg.Secure,
                 Region: tcfg.Region.clone(),
-                Transport: globalRemoteTargetTransport.clone(),
+                Transport: app().repl.remote_target_transport.clone(),
                 ..Default::default()
             },
         )?;

@@ -79,7 +79,7 @@ impl NotificationSys {
         let sys = self;
         currentReplicationStats().Delete(bucketName);
         app().buckets.bucket_metadata_sys.Remove(&[bucketName.to_string()]);
-        globalBucketTargetSys.Delete(bucketName);
+        app().repl.bucket_target_sys.Delete(bucketName);
         app().notify.event_notifier.RemoveNotification(bucketName);
         app().tele.bucket_conn_stats.delete(bucketName);
         app().tele.bucket_http_stats.delete(bucketName);
@@ -177,7 +177,7 @@ impl NotificationSys {
             }
         }
         let mut bucketStats = std::mem::take(&mut *bucketStats.lock().unwrap());
-        if let Some(st) = globalReplicationStats.load_full() {
+        if let Some(st) = app().repl.replication_stats.load_full() {
             bucketStats.push(BucketStats {
                 ReplicationStats: st.Get(bucketName),
                 QueueStats: ReplicationQueueStats { Nodes: vec![st.getNodeQueueStats(bucketName)], ..Default::default() },

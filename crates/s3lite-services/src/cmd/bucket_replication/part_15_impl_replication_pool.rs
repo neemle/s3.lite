@@ -39,7 +39,7 @@ impl ReplicationPool {
             p.resyncer.statusMap.lock().remove(bucket);
         }
 
-        globalSiteResyncMetrics.deleteBucket(bucket);
+        app().repl.site_resync_metrics.deleteBucket(bucket);
     }
 
     /// initResync - initializes bucket replication resync for all buckets.
@@ -197,7 +197,7 @@ pub async fn getReplicationDiff(ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, bucket:
         }
         Ok(cfg) => cfg,
     };
-    let tgts = match globalBucketTargetSys.ListBucketTargets(ctx, bucket) {
+    let tgts = match app().repl.bucket_target_sys.ListBucketTargets(ctx, bucket) {
         Err(err) => {
             replLogIf(ctx, &err, &[]);
             return Err(err);
@@ -309,7 +309,7 @@ pub async fn QueueReplicationHeal(ctx: &Ctx, bucket: &str, oi: ObjectInfo, retry
         }
         Ok(rcfg) => rcfg,
     };
-    let tgts = globalBucketTargetSys.ListBucketTargets(ctx, bucket).ok();
+    let tgts = app().repl.bucket_target_sys.ListBucketTargets(ctx, bucket).ok();
     queueReplicationHeal(ctx, bucket, oi, replicationConfig {
         Config: rcfg,
         remotes: tgts,

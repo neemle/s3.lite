@@ -290,10 +290,10 @@ pub enum PoolOpError {
 // getTokenSigningKey returns secret key used to sign JWT session tokens
 pub fn getTokenSigningKey() -> Result<String> {
     let secret = app().iam.active_cred.read().SecretKey.clone();
-    if globalSiteReplicationSys.isEnabled() {
+    if app().repl.site_replication_sys.isEnabled() {
         // globalSiteReplicatorCred.Get is async while getTokenSigningKey has ~12 sync callers (IAM store, JWT
         // claim extraction, a batch_authz trait impl): bridged with the shared helper.
-        let secretKey = s3lite_rt::block_on(globalSiteReplicatorCred.Get())?;
+        let secretKey = s3lite_rt::block_on(app().repl.site_replicator_cred.Get())?;
         return Ok(secretKey);
     }
     Ok(secret)
@@ -322,7 +322,7 @@ pub fn cloneDrives(drives: &PLRwLock<HashMap<String, Arc<dyn StorageAPI>>>) -> V
 }
 
 pub fn getRemoteInstanceTransport() -> Option<Arc<dyn http::RoundTripper>> {
-    let rt = remoteInstanceTransport.read().unwrap().clone();
+    let rt = app().repl.remote_instance_transport.read().unwrap().clone();
     if let Some(rt) = rt {
         return Some(rt);
     }
@@ -330,7 +330,7 @@ pub fn getRemoteInstanceTransport() -> Option<Arc<dyn http::RoundTripper>> {
 }
 
 pub fn setRemoteInstanceTransport(tr: Arc<dyn http::RoundTripper>) {
-    *remoteInstanceTransport.write().unwrap() = Some(tr);
+    *app().repl.remote_instance_transport.write().unwrap() = Some(tr);
 }
 
 // copyRewritesObjectData reports whether the object layer stores new object data
@@ -1280,8 +1280,6 @@ pub static globalGridStart: Lazy<tokio_util::sync::CancellationToken> = Lazy::ne
 // globalLockGridStart is a channel that will block startup of lock grid connections until closed.
 pub static globalLockGridStart: Lazy<tokio_util::sync::CancellationToken> = Lazy::new(|| tokio_util::sync::CancellationToken::new()); // make(chan struct{})
 
-// getRemoteInstanceTransport contains a roundtripper for external (not peers) servers
-pub static remoteInstanceTransport: once_cell::sync::Lazy<std::sync::RwLock<Option<Arc<dyn http::RoundTripper>>>> = once_cell::sync::Lazy::new(|| std::sync::RwLock::new(None));
 
 // Supported Amz date headers.
 pub static amzDateHeaders: [&str; 2] = [

@@ -61,7 +61,7 @@ impl SiteReplicationSys {
     /// Netperf for site-replication net perf
     pub async fn Netperf(&self, duration: Duration) -> Result<madmin::SiteNetPerfResult> {
         let mut results = madmin::SiteNetPerfResult::default();
-        let infos = globalSiteReplicationSys.GetClusterInfo().await?;
+        let infos = app().repl.site_replication_sys.GetClusterInfo().await?;
         let resultsMu: tokio::sync::Mutex<Vec<madmin::SiteNetPerfNodeResult>> = tokio::sync::Mutex::new(Vec::new());
         let mut wg = Vec::new();
         for info in infos.Sites.iter() {
@@ -69,7 +69,7 @@ impl SiteReplicationSys {
             if globalDeploymentID() == info.DeploymentID {
                 wg.push(Box::pin(async {
                     let mut result = madmin::SiteNetPerfNodeResult::default();
-                    match globalSiteReplicationSys.getAdminClient(&info.DeploymentID).await {
+                    match app().repl.site_replication_sys.getAdminClient(&info.DeploymentID).await {
                         Err(err) => {
                             result.Error = err.to_string();
                         }

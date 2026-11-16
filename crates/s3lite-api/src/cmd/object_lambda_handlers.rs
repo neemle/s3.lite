@@ -34,7 +34,7 @@ pub fn getLambdaEventData(bucket: &str, object: &str, cred: auth::Credentials, r
     let clnt = s3client::New(&host, s3client::Options {
         Creds: credentials::NewStaticV4(&cred.AccessKey, &cred.SecretKey, &cred.SessionToken),
         Secure: secure,
-        Transport: globalRemoteTargetTransport.clone(),
+        Transport: app().repl.remote_target_transport.clone(),
         Region: app().cfg.site.read().Region(),
         ..Default::default()
     })?;
