@@ -23,7 +23,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD as RawURLEncoding;
 use base64::Engine as _;
 use chrono::{TimeZone, Utc};
 use once_cell::sync::Lazy;
-use s3lite_gostd::vendor::msgp;
+use s3lite_msgp as msgp;
 use s3lite_madmin as madmin;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;

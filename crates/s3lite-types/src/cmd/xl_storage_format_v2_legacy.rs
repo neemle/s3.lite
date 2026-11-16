@@ -3,7 +3,7 @@
 use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
-use crate::vendor::msgp;
+use s3lite_msgp as msgp;
 
 /// t.UTC().Format(time.RFC3339Nano): the fraction has no trailing zeros (chrono's AutoSi writes 0, 3, 6 or 9 digits)
 fn goRFC3339Nano(t: &Timestamp) -> String {

@@ -1,5 +1,5 @@
 use crate::prelude::*;
-use crate::vendor::msgp;
+use s3lite_msgp as msgp;
 use super::ReplProxyMetric;
 
 // ProxyMetric holds stats for replication proxying

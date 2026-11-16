@@ -7,7 +7,7 @@
 //! RFC 6455 for the websocket frame header and the opening handshake. The comments say which Go line each vector
 //! comes from. A capture from a real Go node can replace any of them without changing the tests.
 use s3lite_grid::internal::grid::*;
-use s3lite_gostd::vendor::msgp;
+use s3lite_msgp as msgp;
 use std::collections::HashMap;
 use std::time::{Duration, SystemTime};
 

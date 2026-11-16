@@ -1,6 +1,6 @@
 //! msgp codecs of the site replication statistics (moved from cmd::bucket_stats_gen: inherent impls must live next to their types).
 use crate::prelude::*;
-use crate::vendor::msgp;
+use s3lite_msgp as msgp;
 use super::*;
 
 // PORTED(msgp): madmin.RStat / madmin.TimedErrStats / madmin.LatencyStat. UNVERIFIED: the madmin-go module

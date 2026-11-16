@@ -634,7 +634,7 @@ async fn next_message(s: &mut tokio::net::TcpStream, pred: impl Fn(&message) -> 
             // merged: Seq messages as msgp bins
             let mut found = None;
             for _ in 0..dec.Seq {
-                let (one, r) = s3lite_gostd::vendor::msgp::ReadBytesZC(rest).unwrap();
+                let (one, r) = s3lite_msgp::ReadBytesZC(rest).unwrap();
                 rest = r;
                 let mut inner = message::default();
                 inner.parse(one).unwrap();

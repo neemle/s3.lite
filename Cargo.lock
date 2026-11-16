@@ -4900,6 +4900,7 @@ dependencies = [
  "s3lite-ldap",
  "s3lite-madmin",
  "s3lite-metacache",
+ "s3lite-msgp",
  "s3lite-ports",
  "s3lite-rpc-client",
  "s3lite-rpc-proto",
@@ -5294,6 +5295,7 @@ dependencies = [
  "s3lite-kernel",
  "s3lite-logger",
  "s3lite-madmin",
+ "s3lite-msgp",
  "s3lite-ports",
  "s3lite-rt",
  "s3lite-sysio",
@@ -5498,6 +5500,7 @@ dependencies = [
  "s3lite-logger",
  "s3lite-madmin",
  "s3lite-metacache",
+ "s3lite-msgp",
  "s3lite-rpc-proto",
  "s3lite-rt",
  "s3lite-testkit",
@@ -5767,6 +5770,7 @@ dependencies = [
  "rsa 0.9.10",
  "s3lite-gostd",
  "s3lite-kernel",
+ "s3lite-msgp",
  "s3lite-s3client",
  "s3lite-sio",
  "s3lite-testkit",
@@ -5806,6 +5810,7 @@ dependencies = [
  "s3lite-kernel",
  "s3lite-logger",
  "s3lite-madmin",
+ "s3lite-msgp",
  "s3lite-ports",
  "s3lite-rt",
  "s3lite-s3client",
@@ -5817,6 +5822,17 @@ dependencies = [
  "tokio",
  "tokio-util",
  "uuid",
+]
+
+[[package]]
+name = "s3lite-msgp"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "indexmap",
+ "rmpv",
+ "s3lite-time",
 ]
 
 [[package]]
@@ -5910,6 +5926,7 @@ dependencies = [
  "s3lite-kernel",
  "s3lite-logger",
  "s3lite-madmin",
+ "s3lite-msgp",
  "s3lite-notify",
  "s3lite-policy",
  "s3lite-rt",
@@ -5949,6 +5966,7 @@ dependencies = [
  "s3lite-kernel",
  "s3lite-logger",
  "s3lite-madmin",
+ "s3lite-msgp",
  "s3lite-policy",
  "s3lite-ports",
  "s3lite-rpc-proto",
@@ -5974,6 +5992,7 @@ dependencies = [
  "s3lite-errkit",
  "s3lite-gostd",
  "s3lite-kernel",
+ "s3lite-msgp",
  "s3lite-testkit",
  "s3lite-types",
  "serde",
@@ -6054,6 +6073,7 @@ dependencies = [
  "s3lite-errkit",
  "s3lite-gostd",
  "s3lite-kernel",
+ "s3lite-msgp",
  "s3lite-testkit",
  "s3lite-time",
  "serde",
@@ -6247,6 +6267,7 @@ dependencies = [
  "s3lite-kernel",
  "s3lite-logger",
  "s3lite-madmin",
+ "s3lite-msgp",
  "s3lite-policy",
  "s3lite-rt",
  "s3lite-s3client",
@@ -6292,6 +6313,7 @@ dependencies = [
  "s3lite-kernel",
  "s3lite-logger",
  "s3lite-madmin",
+ "s3lite-msgp",
  "s3lite-ports",
  "s3lite-rt",
  "s3lite-sysio",

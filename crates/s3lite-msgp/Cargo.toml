@@ -1,0 +1,18 @@
+[package]
+name = "s3lite-msgp"
+description = "MessagePack byte-slice codec with the tinylib/msgp encoding rules (xl.meta, storage/peer/grid REST, persisted metadata); rank R0, wire/disk boundary"
+license.workspace = true
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+anyhow = { workspace = true }
+chrono = { workspace = true }
+indexmap = { workspace = true }
+rmpv = { workspace = true }
+s3lite-time = { path = "../s3lite-time" }
+
+[lints]
+workspace = true

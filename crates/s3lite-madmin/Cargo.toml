@@ -10,6 +10,7 @@ publish = false
 [dependencies]
 thiserror = { workspace = true }
 s3lite-gostd = { path = "../s3lite-gostd", default-features = false }
+s3lite-msgp = { path = "../s3lite-msgp" }
 s3lite-time = { path = "../s3lite-time" }
 s3lite-kernel = { path = "../s3lite-kernel" }
 s3lite-sio = { path = "../s3lite-sio" }

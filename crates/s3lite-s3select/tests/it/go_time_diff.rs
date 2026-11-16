@@ -6,7 +6,7 @@
 //! them. The Rust `Time` must give the same values, the same JSON / text / XML / msgp bytes and the same Format output.
 //! Not compared: zone-preserving output of non-UTC times (the port's `Time` is a UTC instant; the table converts to UTC),
 //! and `Sub` below zero (std durations are unsigned, the port saturates at 0).
-use s3lite_gostd::vendor::msgp;
+use s3lite_msgp as msgp;
 use s3lite_time::Timestamp;
 use s3lite_s3select::vendor::time::{self as time, GoTime};
 

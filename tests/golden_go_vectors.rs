@@ -11,7 +11,7 @@ use indexmap::IndexMap;
 use s3lite_api::cmd::*;
 use s3lite_types::cmd::*;
 use s3lite_erasure::cmd::*;
-use s3lite_api::vendor::msgp;
+use s3lite_msgp as msgp;
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
 

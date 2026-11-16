@@ -33,7 +33,6 @@ pub mod jwtgo;
 pub mod jwtreq;
 pub mod klauspost_zip;
 pub mod mime;
-pub mod msgp;
 pub mod multipart;
 pub mod mux;
 pub mod net_http;

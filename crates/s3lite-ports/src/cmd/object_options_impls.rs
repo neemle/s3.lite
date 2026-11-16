@@ -5,7 +5,7 @@
 use super::*;
 use crate::prelude::*;
 use crate::internal::bucket::replication;
-use s3lite_gostd::vendor::msgp;
+use s3lite_msgp as msgp;
 
 impl ObjectOptions {
     // isVersionPurge distinguishes physical removal from marker creation and

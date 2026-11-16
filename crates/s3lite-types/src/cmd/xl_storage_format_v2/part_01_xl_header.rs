@@ -4,7 +4,7 @@ use super::super::*;
 use crate::prelude::*;
 use std::sync::atomic::Ordering;
 use once_cell::sync::Lazy;
-pub use crate::vendor::msgp;
+pub use s3lite_msgp as msgp;
 use crate::internal::bpool;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::replication;

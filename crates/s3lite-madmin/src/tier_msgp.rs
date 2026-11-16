@@ -1,6 +1,6 @@
 //! msgp codecs of the tier configuration (moved from cmd::tier_gen: inherent impls must live next to their types).
 use crate::prelude::*;
-use crate::vendor::msgp;
+use s3lite_msgp as msgp;
 
 // PORTED(msgp): madmin.TierConfig and its parts. UNVERIFIED: the madmin-go module (v3.0.110) is not vendored in
 // go-src. Wire names are the Go field names (equal to the json tag names, so the msgp `tag json` and the plain

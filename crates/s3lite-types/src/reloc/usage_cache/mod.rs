@@ -12,7 +12,7 @@
 pub(crate) use crate::prelude::*;
 pub(crate) use s3lite_bucket_rules::internal::bucket::replication;
 pub use s3lite_ctx::Ctx;
-pub(crate) use s3lite_gostd::vendor::msgp;
+pub(crate) use s3lite_msgp as msgp;
 pub(crate) use s3lite_kernel::domain::kernel::global_context::GlobalContext;
 pub(crate) use s3lite_madmin as madmin;
 pub(crate) use s3lite_kernel::domain::kernel::units;

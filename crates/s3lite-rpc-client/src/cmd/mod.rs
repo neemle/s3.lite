@@ -12,7 +12,7 @@ use s3lite_types::reloc::{
     replication::*, reserved::*, usage::*, usage_cache::*, xl_consts::*,
 };
 use s3lite_rpc_proto::cmd::*;
-use s3lite_gostd::vendor::msgp;
+use s3lite_msgp as msgp;
 use s3lite_kernel::domain::kernel::hostaddr::*;
 use s3lite_kernel::domain::kernel::miscutil::*;
 use s3lite_kernel::domain::kernel::objnames::*;

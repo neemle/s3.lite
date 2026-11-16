@@ -1,6 +1,6 @@
 //! MessagePack codecs of the tier configuration and the site replication statistics (used by the bucket metadata and
 //! the replication metrics files): round trips, tolerant readers, truncated input.
-use s3lite_gostd::vendor::msgp;
+use s3lite_msgp as msgp;
 use s3lite_madmin::*;
 use std::time::Duration;
 

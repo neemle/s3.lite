@@ -3,7 +3,7 @@
 //! 16/32 headers, time extension 5), taken from the msgpack spec and from the Go golden files in go-src.
 use s3lite_time::Timestamp;
 use chrono::{TimeZone, Utc};
-use s3lite_gostd::vendor::msgp;
+use s3lite_msgp as msgp;
 
 fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{:02x}", x)).collect()
