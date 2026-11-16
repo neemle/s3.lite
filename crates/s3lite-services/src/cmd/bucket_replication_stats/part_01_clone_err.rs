@@ -322,7 +322,7 @@ impl ReplicationStats {
         // if r == nil { return SRMetricsSummary{} }
 
         let m = SRMetricsSummary {
-            Uptime: UTCNow().timestamp() - DateTime::<Utc>::from(*globalBootTime).timestamp(),
+            Uptime: UTCNow().timestamp() - DateTime::<Utc>::from(*app().life.boot_time).timestamp(),
             Queued: r.qCache.getSiteStats(),
             ActiveWorkers: r.ActiveWorkers(),
             Metrics: r.srStats.get(),

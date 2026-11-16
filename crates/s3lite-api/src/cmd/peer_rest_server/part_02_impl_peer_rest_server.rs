@@ -278,7 +278,7 @@ impl peerRESTServer {
         }
 
         let ctx = newContext(r, w, "DownloadProfiling");
-        let profileData = match getProfileData() {
+        let profileData = match getProfileData(&app().tele) {
             Ok(v) => v,
             Err(err) => {
                 self.writeErrorResponse(w, &err);

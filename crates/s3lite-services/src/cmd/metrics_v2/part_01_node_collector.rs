@@ -35,7 +35,7 @@ use super::*;
 pub const v2MetricsMaxBuckets: usize = 100;
 
 // Go: func init()
-pub fn init_metrics_v2() {
+pub fn init_metrics_v2(tele: &'static TeleState) {
     let clusterMetricsGroups: Vec<Arc<MetricsGroupV2>> = vec![
         getNodeHealthMetrics(MetricsGroupOpts { dependGlobalNotificationSys: true, ..Default::default() }),
         getClusterStorageMetrics(MetricsGroupOpts { dependGlobalObjectAPI: true, ..Default::default() }),
@@ -48,13 +48,13 @@ pub fn init_metrics_v2() {
         getBatchJobsMetrics(MetricsGroupOpts { dependGlobalObjectAPI: true, ..Default::default() }),
     ];
 
-    *app().tele.peer_metrics_groups.write() = vec![
+    *tele.peer_metrics_groups.write() = vec![
         getGoMetrics(),
-        getHTTPMetrics(MetricsGroupOpts::default()),
+        getHTTPMetrics(tele, MetricsGroupOpts::default()),
         getNotificationMetrics(MetricsGroupOpts { dependGlobalLambdaTargetList: true, ..Default::default() }),
         getSrvProcMetrics(),
         getSrvVersionMetrics(),
-        getNetworkMetrics(),
+        getNetworkMetrics(tele),
         getS3TTFBMetric(),
         getILMNodeMetrics(),
         getScannerNodeMetrics(),
@@ -68,14 +68,14 @@ pub fn init_metrics_v2() {
     let allMetricsGroups: Vec<Arc<MetricsGroupV2>> = {
         let mut allMetrics: Vec<Arc<MetricsGroupV2>> = Vec::new();
         allMetrics.extend(clusterMetricsGroups.iter().cloned());
-        allMetrics.extend(app().tele.peer_metrics_groups.read().iter().cloned());
+        allMetrics.extend(tele.peer_metrics_groups.read().iter().cloned());
         allMetrics
     };
 
     let nodeGroups: Vec<Arc<MetricsGroupV2>> = vec![
         getNodeHealthMetrics(MetricsGroupOpts { dependGlobalNotificationSys: true, ..Default::default() }),
-        getHTTPMetrics(MetricsGroupOpts::default()),
-        getNetworkMetrics(),
+        getHTTPMetrics(tele, MetricsGroupOpts::default()),
+        getNetworkMetrics(tele),
         getSrvVersionMetrics(),
         getS3TTFBMetric(),
         getTierMetrics(),
@@ -88,18 +88,18 @@ pub fn init_metrics_v2() {
 
     let bucketMetricsGroups: Vec<Arc<MetricsGroupV2>> = vec![
         getBucketUsageMetrics(MetricsGroupOpts { dependGlobalObjectAPI: true, ..Default::default() }),
-        getHTTPMetrics(MetricsGroupOpts { bucketOnly: true, ..Default::default() }),
+        getHTTPMetrics(tele, MetricsGroupOpts { bucketOnly: true, ..Default::default() }),
         getBucketTTFBMetric(),
     ];
 
-    *app().tele.bucket_peer_metrics_groups.write() = vec![
-        getHTTPMetrics(MetricsGroupOpts { bucketOnly: true, ..Default::default() }),
+    *tele.bucket_peer_metrics_groups.write() = vec![
+        getHTTPMetrics(tele, MetricsGroupOpts { bucketOnly: true, ..Default::default() }),
         getBucketTTFBMetric(),
     ];
 
-    *app().tele.node_collector.write() = Some(newSrvCollectorNode(nodeGroups));
-    *app().tele.cluster_collector.write() = Some(newSrvClusterCollector(allMetricsGroups));
-    *app().tele.bucket_collector.write() = Some(newSrvBucketCollector(bucketMetricsGroups));
+    *tele.node_collector.write() = Some(newSrvCollectorNode(nodeGroups));
+    *tele.cluster_collector.write() = Some(newSrvClusterCollector(allMetricsGroups));
+    *tele.bucket_collector.write() = Some(newSrvBucketCollector(bucketMetricsGroups));
 }
 
 // MetricNamespace is top level grouping of metrics to create the metric name.

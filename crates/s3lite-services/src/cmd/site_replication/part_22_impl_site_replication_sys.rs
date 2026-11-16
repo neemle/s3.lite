@@ -108,7 +108,7 @@ impl SiteReplicationSys {
                 sm.Metrics.insert(dID.clone(), v2);
             }
         }
-        sm.Uptime = UTCNow().timestamp() - chrono::DateTime::<chrono::Utc>::from(*globalBootTime).timestamp();
+        sm.Uptime = UTCNow().timestamp() - chrono::DateTime::<chrono::Utc>::from(*app().life.boot_time).timestamp();
         Ok(sm)
     }
 }

@@ -321,7 +321,7 @@ impl objectAPIHandlers {
                 }
             }
         }
-        stats.Uptime = UTCNow().timestamp() - chrono::DateTime::<Utc>::from(*globalBootTime).timestamp();
+        stats.Uptime = UTCNow().timestamp() - chrono::DateTime::<Utc>::from(*app().life.boot_time).timestamp();
 
         if let Err(err) = enc.Encode(&stats) {
             writeErrorResponseJSON(&ctx, w, toAPIError(&ctx, err), &r.URL);

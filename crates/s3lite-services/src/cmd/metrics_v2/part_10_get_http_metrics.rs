@@ -23,7 +23,7 @@ use crate::internal::mcontext;
 use crate::internal::rest;
 use super::*;
 
-pub fn getHTTPMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub fn getHTTPMetrics(tele: &'static TeleState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(10),
         metricsGroupOpts: opts,
@@ -34,7 +34,7 @@ pub fn getHTTPMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     mg.RegisterRead(move |ctx: Ctx| async move {
         let mut metrics: Vec<MetricV2> = Vec::new();
         if !mgMetricsGroupOpts.bucketOnly {
-            let httpStats = app().tele.http_stats.toServerHTTPStats(true);
+            let httpStats = tele.http_stats.toServerHTTPStats(true);
             metrics = Vec::with_capacity(3 +
                 httpStats.CurrentS3Requests.APIStats.len() +
                 httpStats.TotalS3Requests.APIStats.len() +
@@ -124,7 +124,7 @@ pub fn getHTTPMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
         }
 
         // If we have too many, limit them
-        let bConnStats = app().tele.bucket_conn_stats.getS3InOutBytes().unwrap_or_default();
+        let bConnStats = tele.bucket_conn_stats.getS3InOutBytes().unwrap_or_default();
         let mut buckets = mapKeysSorted(&bConnStats);
         buckets.truncate(std::cmp::min(v2MetricsMaxBuckets, buckets.len()));
 
@@ -149,7 +149,7 @@ pub fn getHTTPMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
                 });
             }
 
-            let httpStats = app().tele.bucket_http_stats.load(bucket);
+            let httpStats = tele.bucket_http_stats.load(bucket);
             for (k, v) in httpStats.currentS3Requests.Load(true).iter() {
                 metrics.push(MetricV2 {
                     Description: getBucketS3RequestsInFlightMD(),
@@ -201,14 +201,14 @@ pub fn getHTTPMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     Arc::new(mg)
 }
 
-pub fn getNetworkMetrics() -> Arc<MetricsGroupV2> {
+pub fn getNetworkMetrics(tele: &'static TeleState) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(10),
         ..Default::default()
     };
-    mg.RegisterRead(|ctx: Ctx| async move {
+    mg.RegisterRead(move |ctx: Ctx| async move {
         let mut metrics: Vec<MetricV2> = Vec::with_capacity(10);
-        let connStats = app().tele.conn_stats.toServerConnStats();
+        let connStats = tele.conn_stats.toServerConnStats();
         let rpcStats = rest::GetRPCStats();
         if app().rt.is_dist_erasure.load(Ordering::SeqCst) {
             metrics.push(MetricV2 {

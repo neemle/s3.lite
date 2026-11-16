@@ -53,7 +53,7 @@ pub static healthcheckFlags: Lazy<Vec<cli::Flag>> = Lazy::new(|| vec![
 pub static healthcheckCmd: Lazy<cli::Command> = Lazy::new(|| cli::Command {
     Name: "healthcheck".to_string(),
     Usage: "Probe the health of a s3.lite server and report it as the exit code".to_string(),
-    Flags: { let mut f = healthcheckFlags.clone(); f.extend(GlobalFlags.iter().cloned()); f },
+    Flags: { let mut f = healthcheckFlags.clone(); f.extend(globalFlags()); f },
     Action: Some(Box::new(|ctxt: &cli::Context| healthcheckMain(ctxt))),
     CustomHelpTemplate: r#"NAME:
   {{.HelpName}} - {{.Usage}}

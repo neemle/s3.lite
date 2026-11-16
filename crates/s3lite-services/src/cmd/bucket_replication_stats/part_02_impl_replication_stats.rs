@@ -89,7 +89,7 @@ impl ReplicationStats {
         for bs in bucketStats.iter() {
             qs.Nodes.extend(bs.QueueStats.Nodes.iter().cloned());
         }
-        qs.Uptime = UTCNow().timestamp() - DateTime::<Utc>::from(*globalBootTime).timestamp();
+        qs.Uptime = UTCNow().timestamp() - DateTime::<Utc>::from(*app().life.boot_time).timestamp();
 
         let mut ps = ProxyMetric::default();
         for bs in bucketStats.iter() {
@@ -167,7 +167,7 @@ impl ReplicationStats {
         let r = self;
         let mut qs = ReplQNodeStats::default();
         qs.NodeName = app().rt.local_node_name.read().clone();
-        qs.Uptime = UTCNow().timestamp() - chrono::DateTime::<chrono::Utc>::from(*globalBootTime).timestamp();
+        qs.Uptime = UTCNow().timestamp() - chrono::DateTime::<chrono::Utc>::from(*app().life.boot_time).timestamp();
         if let Some(grs) = app().repl.replication_stats.load_full() {
             qs.ActiveWorkers = grs.ActiveWorkers();
         } else {
@@ -277,7 +277,7 @@ impl ReplicationStats {
         let r = self;
         let mut qs = ReplQNodeStats::default();
         qs.NodeName = app().rt.local_node_name.read().clone();
-        qs.Uptime = UTCNow().timestamp() - chrono::DateTime::<chrono::Utc>::from(*globalBootTime).timestamp();
+        qs.Uptime = UTCNow().timestamp() - chrono::DateTime::<chrono::Utc>::from(*app().life.boot_time).timestamp();
         qs.ActiveWorkers = currentReplicationStats().ActiveWorkers();
         qs.XferStats = HashMap::new();
         qs.QStats = r.qCache.getSiteStats();

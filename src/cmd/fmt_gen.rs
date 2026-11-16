@@ -31,7 +31,7 @@ pub static fmtGenFlags: Lazy<Vec<cli::Flag>> = Lazy::new(|| vec![
 pub static fmtGenCmd: Lazy<cli::Command> = Lazy::new(|| cli::Command {
     Name: "fmt-gen".to_string(),
     Usage: "Generate format.json files for an erasure server pool".to_string(),
-    Flags: { let mut f = fmtGenFlags.clone(); f.extend(GlobalFlags.iter().cloned()); f },
+    Flags: { let mut f = fmtGenFlags.clone(); f.extend(globalFlags()); f },
     Action: Some(Box::new(|ctxt: &cli::Context| fmtGenMain(ctxt))),
     Hidden: true,
     CustomHelpTemplate: r#"NAME:

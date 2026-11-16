@@ -91,45 +91,51 @@ fn gridHandlerFunc(h: grid::HttpHandlerFunc) -> http::HandlerFunc {
 }
 
 // List of some generic middlewares which are applied for all incoming requests.
-pub static globalMiddlewares: Lazy<Vec<mux::MiddlewareFunc>> = Lazy::new(|| {
+pub fn genericMiddlewares(tele: &'static TeleState) -> Vec<mux::MiddlewareFunc> {
     vec![
         // set x-amz-request-id header and others
         Arc::new(addCustomHeadersMiddleware) as mux::MiddlewareFunc,
         // The generic tracer needs to be the first middleware to catch all requests
         // returned early by any other middleware (but after the middleware that
         // sets the amz request id).
-        Arc::new(httpTracerMiddleware),
+        Arc::new(move |h: http::Handler| httpTracerMiddleware(tele, h)),
         // Auth middleware verifies incoming authorization headers and routes them
         // accordingly. Client receives a HTTP error for invalid/unsupported
         // signatures.
         //
         // Validates all incoming requests to have a valid date header.
-        Arc::new(setAuthMiddleware),
+        Arc::new(move |h: http::Handler| setAuthMiddleware(tele, h)),
         // Redirect some pre-defined browser request paths to a static location
         // prefix.
         Arc::new(setBrowserRedirectMiddleware),
         // Adds 'crossdomain.xml' policy middleware to serve legacy flash clients.
         Arc::new(setCrossDomainPolicyMiddleware),
         // Limits all body and header sizes to a maximum fixed limit
-        Arc::new(setRequestLimitMiddleware),
+        Arc::new(move |h: http::Handler| setRequestLimitMiddleware(tele, h)),
         // Validate all the incoming requests.
-        Arc::new(setRequestValidityMiddleware),
+        Arc::new(move |h: http::Handler| setRequestValidityMiddleware(tele, h)),
         // Add upload forwarding middleware for site replication
         Arc::new(setUploadForwardingMiddleware),
         // Add bucket forwarding middleware
         Arc::new(setBucketForwardingMiddleware),
         // Add new middlewares here.
     ]
-});
+}
 
 // configureServer handler returns final handler for the http server.
 pub fn configureServerHandler(endpointServerPools: EndpointServerPools) -> Result<http::Handler> {
+    configureServerHandlerFor(app(), endpointServerPools)
+}
+
+// The same router over an explicit process state: the handlers and middlewares read the telemetry and lifecycle
+// they are given, not the process-wide `app()`.
+pub fn configureServerHandlerFor(app: &'static AppState, endpointServerPools: EndpointServerPools) -> Result<http::Handler> {
     // Initialize router. `SkipClean(true)` stops mux from
     // normalizing URL path s3.lite#3256
     let mut router = mux::NewRouter().SkipClean(true).UseEncodedPath();
 
     // Initialize distributed NS lock.
-    if app().rt.is_dist_erasure.load(Ordering::SeqCst) {
+    if app.rt.is_dist_erasure.load(Ordering::SeqCst) {
         registerDistErasureRouters(&mut router, endpointServerPools);
     }
 
@@ -140,7 +146,7 @@ pub fn configureServerHandler(endpointServerPools: EndpointServerPools) -> Resul
     registerHealthCheckRouter(&mut router);
 
     // Add server metrics router
-    registerMetricsRouter(&mut router);
+    registerMetricsRouter(app, &mut router);
 
     // Add STS router always.
     registerSTSRouter(&mut router);
@@ -149,9 +155,9 @@ pub fn configureServerHandler(endpointServerPools: EndpointServerPools) -> Resul
     registerKMSRouter(&mut router);
 
     // Add API router
-    registerAPIRouter(&router);
+    registerAPIRouter(app, &router);
 
-    router.Use(&globalMiddlewares);
+    router.Use(&genericMiddlewares(&app.tele));
 
     Ok(router.into())
 }

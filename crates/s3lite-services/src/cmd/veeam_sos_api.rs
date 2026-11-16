@@ -78,11 +78,7 @@ pub struct apiEndpoints {
     pub STSEndpoint: String,
 }
 
-// globalVeeamForceSC is set by the environment variable _MINIO_VEEAM_FORCE_SC
-// This will override the storage class returned by the storage backend if it is non-standard
-// and we detect a Veeam client by checking the User Agent.
-pub static globalVeeamForceSC: LazyLock<String> = LazyLock::new(|| std::env::var("_MINIO_VEEAM_FORCE_SC").unwrap_or_default());
-
+// globalVeeamForceSC (now `app().life.veeam_force_sc`) is set by the environment variable _MINIO_VEEAM_FORCE_SC
 // anonymous struct in systemInfo.ProtocolCapabilities
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct systemInfoProtocolCapabilities {

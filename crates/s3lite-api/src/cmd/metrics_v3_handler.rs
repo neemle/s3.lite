@@ -34,15 +34,9 @@ pub struct metricsV3Server {
     pub metricsData: Arc<metricsV3Collection>,
 }
 
-pub static globalMetricsV3CollectorPaths: parking_lot::RwLock<Vec<collectorPath>> = parking_lot::RwLock::new(Vec::new());
-pub static globalMetricsV3Once: std::sync::Once = std::sync::Once::new();
-
 pub fn newMetricsV3Server(auth: Arc<dyn Fn(http::Handler) -> http::Handler + Send + Sync>) -> metricsV3Server {
     let registry = Arc::new(prometheus::NewRegistry());
     let metricGroups = Arc::new(newMetricGroups(&registry));
-    globalMetricsV3Once.call_once(|| {
-        *globalMetricsV3CollectorPaths.write() = metricGroups.collectorPaths.clone();
-    });
     metricsV3Server {
         registry: registry.clone(),
         opts: promhttp::HandlerOpts {
@@ -51,7 +45,7 @@ pub fn newMetricsV3Server(auth: Arc<dyn Fn(http::Handler) -> http::Handler + Sen
             Registry: registry.clone(),
             MaxRequestsInFlight: 2,
             EnableOpenMetrics: env::Get(EnvPrometheusOpenMetrics, config::EnableOff) == config::EnableOn,
-            ProcessStartTime: *globalBootTime, ..Default::default()
+            ProcessStartTime: *app().life.boot_time, ..Default::default()
         },
         auth: auth,
         metricsData: metricGroups,

@@ -65,7 +65,7 @@ pub async fn getLocalServerProperty(endpointServerPools: EndpointServerPools, r:
 
     let mut props = madmin::ServerProperties {
         Endpoint: addr.clone(),
-        Uptime: UTCNow().timestamp() - chrono::DateTime::<chrono::Utc>::from(*globalBootTime).timestamp(),
+        Uptime: UTCNow().timestamp() - chrono::DateTime::<chrono::Utc>::from(*app().life.boot_time).timestamp(),
         Version: Version.to_string(),
         CommitID: CommitID.to_string(),
         Network: network,

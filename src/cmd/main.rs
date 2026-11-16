@@ -16,7 +16,8 @@ use s3lite_api::pkg::words;
 use s3lite_api::vendor::cli; // cli
 
 // GlobalFlags - global flags for s3.lite.
-pub static GlobalFlags: Lazy<Vec<cli::Flag>> = Lazy::new(|| vec![
+pub fn globalFlags() -> Vec<cli::Flag> {
+    vec![
     // Deprecated flag, so its hidden now - existing deployments will keep working.
     cli::Flag::String(cli::StringFlag {
         Name: "config-dir, C".to_string(),
@@ -60,7 +61,8 @@ pub static GlobalFlags: Lazy<Vec<cli::Flag>> = Lazy::new(|| vec![
         Hidden: true,
         ..Default::default()
     }),
-]);
+]
+}
 
 // Help template for s3.lite.
 pub const srvHelpTemplate: &str = r#"NAME:
@@ -149,7 +151,7 @@ pub fn newApp(name: &str) -> cli::App {
     app.Version = ReleaseTag.to_string();
     app.Usage = "S3-compatible object storage".to_string();
     app.Description = "Run independently maintained, S3-compatible object storage with s3.lite".to_string();
-    app.Flags = GlobalFlags.clone();
+    app.Flags = globalFlags();
     app.HideHelpCommand = true; // Hide `help, h`; the top-level `s3.lite --help` already covers it.
     app.Commands = commands.lock().unwrap().clone();
     app.CustomAppHelpTemplate = srvHelpTemplate.to_string();

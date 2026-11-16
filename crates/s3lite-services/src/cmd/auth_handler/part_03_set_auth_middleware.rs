@@ -18,7 +18,7 @@ use crate::vendor::net_http as http;
 use super::*;
 
 // setAuthMiddleware to validate authorization header for the incoming request.
-pub fn setAuthMiddleware(h: http::Handler) -> http::Handler {
+pub fn setAuthMiddleware(tele: &'static TeleState, h: http::Handler) -> http::Handler {
     // handler for validating incoming authorization headers.
     http::HandlerFunc::new(move |mut w: http::ResponseWriterHandle, mut r: http::Request| {
         let tc = traceCtxtOf(&r);
@@ -48,7 +48,7 @@ pub fn setAuthMiddleware(h: http::Handler) -> http::Handler {
                     let auditW = w.clone();
                     scopeguard::defer! { logger::AuditLog(&r.Context(), Some(&auditW), Some(&r), mustGetClaimsFromToken(&r), &[]); }
                     writeErrorResponse(&r.Context(), &mut w, errorCodes.ToAPIErr(errCode), &r.URL);
-                    app().tele.http_stats.rejectedRequestsTime.fetch_add(1, Ordering::SeqCst);
+                    tele.http_stats.rejectedRequestsTime.fetch_add(1, Ordering::SeqCst);
                     return;
                 }
                 // Verify if the request date header is shifted by less than globalMaxSkewTime parameter in the past
@@ -63,7 +63,7 @@ pub fn setAuthMiddleware(h: http::Handler) -> http::Handler {
                     let auditW = w.clone();
                     scopeguard::defer! { logger::AuditLog(&r.Context(), Some(&auditW), Some(&r), mustGetClaimsFromToken(&r), &[]); }
                     writeErrorResponse(&r.Context(), &mut w, errorCodes.ToAPIErr(ErrRequestTimeTooSkewed), &r.URL);
-                    app().tele.http_stats.rejectedRequestsTime.fetch_add(1, Ordering::SeqCst);
+                    tele.http_stats.rejectedRequestsTime.fetch_add(1, Ordering::SeqCst);
                     return;
                 }
                 h.ServeHTTP(w, r);
@@ -88,7 +88,7 @@ pub fn setAuthMiddleware(h: http::Handler) -> http::Handler {
         let auditW = w.clone();
         scopeguard::defer! { logger::AuditLog(&r.Context(), Some(&auditW), Some(&r), mustGetClaimsFromToken(&r), &[]); }
         writeErrorResponse(&r.Context(), &mut w, errorCodes.ToAPIErr(ErrSignatureVersionNotSupported), &r.URL);
-        app().tele.http_stats.rejectedRequestsAuth.fetch_add(1, Ordering::SeqCst);
+        tele.http_stats.rejectedRequestsAuth.fetch_add(1, Ordering::SeqCst);
     }).into()
 }
 

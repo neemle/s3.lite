@@ -135,11 +135,11 @@ pub fn getSrvProcMetrics() -> Arc<MetricsGroupV2> {
                 });
         }
 
-        if *globalBootTime != SystemTime::UNIX_EPOCH {
+        if *app().life.boot_time != SystemTime::UNIX_EPOCH {
             metrics.push(
                 MetricV2 {
                     Description: getSrvProcessUptimeMD(),
-                    Value: globalBootTime.elapsed().unwrap_or_default().as_secs_f64(),
+                    Value: app().life.boot_time.elapsed().unwrap_or_default().as_secs_f64(),
                     ..Default::default()
                 });
         }

@@ -30,6 +30,8 @@ pub struct bucketCorsApplied;
 // objectAPIHandlers implements and provides http handlers for S3 API.
 #[derive(Clone)]
 pub struct objectAPIHandlers {
+    /// The process state the handlers serve (`app()` in the server, a fresh `AppState` in a test).
+    pub app: &'static AppState,
     pub ObjectAPI: Arc<dyn Fn() -> Option<Arc<dyn ObjectLayer>> + Send + Sync>,
 }
 
@@ -189,47 +191,50 @@ impl s3HFlagExt for s3HFlag {
 // CAUTION: for requests involving large req/resp bodies ensure to pass the
 // `traceHdrsS3HFlag`, otherwise both headers and body will be traced, causing
 // high memory usage!
-pub fn s3APIMiddleware(f: HandlerFunc, flags: &[s3HFlag]) -> HandlerFunc {
-    // Collect all flags with bitwise-OR and assign operator
-    let mut handlerFlags: s3HFlag = 0;
-    for flag in flags.iter() {
-        handlerFlags |= *flag;
+impl objectAPIHandlers {
+    pub fn s3APIMiddleware(&self, f: HandlerFunc, flags: &[s3HFlag]) -> HandlerFunc {
+        let app = self.app;
+        // Collect all flags with bitwise-OR and assign operator
+        let mut handlerFlags: s3HFlag = 0;
+        for flag in flags.iter() {
+            handlerFlags |= *flag;
+        }
+
+        // Get name of the handler using reflection.
+        let handlerName = getHandlerName(f.clone(), "objectAPIHandlers");
+
+        let handler: HandlerFunc = HandlerFunc::from_fn(move |w: &mut dyn xhttp::ResponseWriter, r: &mut http::Request| {
+            let mut tw = trackingResponseWriter { ResponseWriter: w, headerWritten: false };
+            let w: &mut dyn xhttp::ResponseWriter = &mut tw;
+
+            // Wrap the actual handler with the appropriate tracing middleware.
+            let tracedHandler: HandlerFunc;
+            if handlerFlags.has(traceHdrsS3HFlag) {
+                tracedHandler = httpTraceHdrs(f.clone());
+            } else {
+                tracedHandler = httpTraceAll(f.clone());
+            }
+
+            // Skip wrapping with the gzip middleware if specified.
+            let mut gzippedHandler = tracedHandler;
+            if !handlerFlags.has(noGZS3HFlag) {
+                gzippedHandler = gzipHandler(gzippedHandler);
+            }
+
+            // Skip wrapping with throttling middleware if specified.
+            let mut throttledHandler = gzippedHandler;
+            if !handlerFlags.has(noThrottleS3HFlag) {
+                throttledHandler = maxClients(&app.tele, &app.life, throttledHandler);
+            }
+
+            // Collect API stats using the API name got from reflection in
+            // `getHandlerName`.
+            let statsCollectedHandler = collectAPIStats(&app.tele, &handlerName, throttledHandler);
+
+            // Call the final handler.
+            statsCollectedHandler.ServeHTTP(w, r);
+        });
+
+        handler
     }
-
-    // Get name of the handler using reflection.
-    let handlerName = getHandlerName(f.clone(), "objectAPIHandlers");
-
-    let handler: HandlerFunc = HandlerFunc::from_fn(move |w: &mut dyn xhttp::ResponseWriter, r: &mut http::Request| {
-        let mut tw = trackingResponseWriter { ResponseWriter: w, headerWritten: false };
-        let w: &mut dyn xhttp::ResponseWriter = &mut tw;
-
-        // Wrap the actual handler with the appropriate tracing middleware.
-        let tracedHandler: HandlerFunc;
-        if handlerFlags.has(traceHdrsS3HFlag) {
-            tracedHandler = httpTraceHdrs(f.clone());
-        } else {
-            tracedHandler = httpTraceAll(f.clone());
-        }
-
-        // Skip wrapping with the gzip middleware if specified.
-        let mut gzippedHandler = tracedHandler;
-        if !handlerFlags.has(noGZS3HFlag) {
-            gzippedHandler = gzipHandler(gzippedHandler);
-        }
-
-        // Skip wrapping with throttling middleware if specified.
-        let mut throttledHandler = gzippedHandler;
-        if !handlerFlags.has(noThrottleS3HFlag) {
-            throttledHandler = maxClients(throttledHandler);
-        }
-
-        // Collect API stats using the API name got from reflection in
-        // `getHandlerName`.
-        let statsCollectedHandler = collectAPIStats(&handlerName, throttledHandler);
-
-        // Call the final handler.
-        statsCollectedHandler.ServeHTTP(w, r);
-    });
-
-    handler
 }

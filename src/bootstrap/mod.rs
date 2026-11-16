@@ -114,13 +114,13 @@ fn init_cmd_files() {
     use s3lite_types::cmd::xlVersionCurrent;
     use s3lite_types::reloc::usage_cache::hashPathCutSet;
     use s3lite_xl_storage::cmd::alignedBuf;
-    use s3lite_services::cmd::{globals, metrics, metrics_resource, metrics_v2};
+    use s3lite_services::cmd::{app, globals, metrics, metrics_resource, metrics_v2};
     crate::cmd::common_main::init(); // common-main.go
     let _ = &*hashPathCutSet; // data-usage-cache.go
     globals::init(); // globals.go
     // metacache-set.go: gob.Register -- not applicable in Rust.
-    metrics_resource::init_metrics_resource(); // metrics-resource.go
-    metrics_v2::init_metrics_v2(); // metrics-v2.go
+    metrics_resource::init_metrics_resource(&app().tele); // metrics-resource.go
+    metrics_v2::init_metrics_v2(&app().tele); // metrics-v2.go
     metrics::init_metrics(); // metrics.go
     let _ = &*compressOpts; // object-api-utils.go
     s3lite_xl_storage::cmd::os_instrumented::init(); // os-instrumented.go

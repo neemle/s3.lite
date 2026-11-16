@@ -25,7 +25,8 @@ pub const prometheusJWT: &str = "jwt";
 pub const prometheusPublic: &str = "public";
 
 // registerMetricsRouter - add handler functions for metrics.
-pub fn registerMetricsRouter(router: &mut mux::Router) {
+pub fn registerMetricsRouter(app: &'static AppState, router: &mut mux::Router) {
+    let tele = &app.tele;
     // metrics router
     let metricsRouter = router.NewRoute().PathPrefix(sysReservedBucketPath).Subrouter();
     let authType: prometheusAuthType = env::Get(EnvPrometheusAuthType, prometheusJWT).to_lowercase();
@@ -36,10 +37,10 @@ pub fn registerMetricsRouter(router: &mut mux::Router) {
     }
 
     metricsRouter.Handle(prometheusMetricsPathLegacy, auth(metricsHandler()));
-    metricsRouter.Handle(prometheusMetricsV2ClusterPath, auth(metricsServerHandler()));
-    metricsRouter.Handle(prometheusMetricsV2BucketPath, auth(metricsBucketHandler()));
-    metricsRouter.Handle(prometheusMetricsV2NodePath, auth(metricsNodeHandler()));
-    metricsRouter.Handle(prometheusMetricsV2ResourcePath, auth(metricsResourceHandler()));
+    metricsRouter.Handle(prometheusMetricsV2ClusterPath, auth(metricsServerHandler(tele)));
+    metricsRouter.Handle(prometheusMetricsV2BucketPath, auth(metricsBucketHandler(tele)));
+    metricsRouter.Handle(prometheusMetricsV2NodePath, auth(metricsNodeHandler(tele)));
+    metricsRouter.Handle(prometheusMetricsV2ResourcePath, auth(metricsResourceHandler(tele)));
 
     // Metrics v3
     let metricsV3Server = newMetricsV3Server(Arc::new(auth));

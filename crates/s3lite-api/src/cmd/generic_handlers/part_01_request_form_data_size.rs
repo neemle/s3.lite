@@ -93,7 +93,7 @@ pub fn isHTTPHeaderSizeTooLarge(header: &http::Header) -> bool {
 }
 
 // Limits body and header to specific allowed maximum limits as per S3/s3.lite API requirements.
-pub fn setRequestLimitMiddleware(h: http::Handler) -> http::Handler {
+pub fn setRequestLimitMiddleware(tele: &'static TeleState, h: http::Handler) -> http::Handler {
     http::HandlerFunc::new(move |mut w: http::ResponseWriterHandle, mut r: http::Request| {
         let tc = traceCtxtOf(&r);
         let ok = tc.is_some();
@@ -118,7 +118,7 @@ pub fn setRequestLimitMiddleware(h: http::Handler) -> http::Handler {
             let (wd, rd) = (w.clone(), r.clone());
             scopeguard::defer! { logger::AuditLog(&rd.Context(), Some(&wd), Some(&rd), mustGetClaimsFromToken(&rd), &[]); }
             writeErrorResponse(&r.Context(), &mut w, errorCodes.ToAPIErr(ErrMetadataTooLarge), &r.URL);
-            app().tele.http_stats.rejectedRequestsHeader.fetch_add(1, Ordering::SeqCst);
+            tele.http_stats.rejectedRequestsHeader.fetch_add(1, Ordering::SeqCst);
             return;
         }
         // Restricting read data to a given maximum length

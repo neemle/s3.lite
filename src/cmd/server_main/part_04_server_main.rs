@@ -557,7 +557,7 @@ pub async fn serverMain(ctx: &cli::Context) {
 
     spawn_supervised("resource metrics collection", GlobalContext.to_token().clone(), || async {
         bootstrapTrace("startResourceMetricsCollection", async {
-            startResourceMetricsCollection().await;
+            startResourceMetricsCollection(&app().tele).await;
         }).await
     });
 

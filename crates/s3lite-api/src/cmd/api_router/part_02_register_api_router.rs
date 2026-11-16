@@ -12,9 +12,10 @@ use crate::vendor::net_http::{Handler, HandlerFunc};
 use super::*;
 
 // registerAPIRouter - registers S3 compatible APIs.
-pub fn registerAPIRouter(router: &mux::Router) {
+pub fn registerAPIRouter(app: &'static AppState, router: &mux::Router) {
     // Initialize API.
     let api = objectAPIHandlers {
+        app,
         ObjectAPI: Arc::new(newObjectLayerFn),
     };
 
@@ -22,7 +23,7 @@ pub fn registerAPIRouter(router: &mux::Router) {
     let apiRouter = router.PathPrefix(SlashSeparator).Subrouter();
 
     let mut routers: Vec<mux::Router> = Vec::new();
-    for domainName in app().rt.domain_names.read().iter() {
+    for domainName in app.rt.domain_names.read().iter() {
         if IsKubernetes() {
             let domainNameC = domainName.clone();
             routers.push(apiRouter.MatcherFunc(move |r: &http::Request, m: &mut mux::RouteMatch| -> bool {
@@ -53,7 +54,7 @@ pub fn registerAPIRouter(router: &mux::Router) {
         // Register all rejected object APIs
         for r in rejectedObjAPIs.iter() {
             let t = router.Methods(&r.methods).
-                HandlerFunc(collectAPIStats(&r.api, httpTraceAll(HandlerFunc::from_fn(notImplementedHandler)))).
+                HandlerFunc(collectAPIStats(&app.tele, &r.api, httpTraceAll(HandlerFunc::from_fn(notImplementedHandler)))).
                 Queries(&r.queries);
             t.Path(&r.path);
         }
@@ -61,350 +62,350 @@ pub fn registerAPIRouter(router: &mux::Router) {
         // Object operations
         // HeadObject
         router.Methods(&[http::MethodHead]).Path("/{object:.+}").
-            HandlerFunc(s3APIMiddleware(mv!(api, HeadObjectHandler), &[]));
+            HandlerFunc(api.s3APIMiddleware(mv!(api, HeadObjectHandler), &[]));
 
         // GetObjectAttributes
         router.Methods(&[http::MethodGet]).Path("/{object:.+}").
-            HandlerFunc(s3APIMiddleware(mv!(api, GetObjectAttributesHandler), &[traceHdrsS3HFlag])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, GetObjectAttributesHandler), &[traceHdrsS3HFlag])).
             Queries(&["attributes", ""]);
 
         // CopyObjectPart
         router.Methods(&[http::MethodPut]).Path("/{object:.+}").
             HeadersRegexp(xhttp::AmzCopySource, ".*?(\\/|%2F).*?").
-            HandlerFunc(s3APIMiddleware(mv!(api, CopyObjectPartHandler), &[])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, CopyObjectPartHandler), &[])).
             Queries(&["partNumber", "{partNumber:.*}", "uploadId", "{uploadId:.*}"]);
         // PutObjectPart
         router.Methods(&[http::MethodPut]).Path("/{object:.+}").
-            HandlerFunc(s3APIMiddleware(mv!(api, PutObjectPartHandler), &[traceHdrsS3HFlag])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, PutObjectPartHandler), &[traceHdrsS3HFlag])).
             Queries(&["partNumber", "{partNumber:.*}", "uploadId", "{uploadId:.*}"]);
         // ListObjectParts
         router.Methods(&[http::MethodGet]).Path("/{object:.+}").
-            HandlerFunc(s3APIMiddleware(mv!(api, ListObjectPartsHandler), &[])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, ListObjectPartsHandler), &[])).
             Queries(&["uploadId", "{uploadId:.*}"]);
         // CompleteMultipartUpload
         router.Methods(&[http::MethodPost]).Path("/{object:.+}").
-            HandlerFunc(s3APIMiddleware(mv!(api, CompleteMultipartUploadHandler), &[])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, CompleteMultipartUploadHandler), &[])).
             Queries(&["uploadId", "{uploadId:.*}"]);
         // NewMultipartUpload
         router.Methods(&[http::MethodPost]).Path("/{object:.+}").
-            HandlerFunc(s3APIMiddleware(mv!(api, NewMultipartUploadHandler), &[])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, NewMultipartUploadHandler), &[])).
             Queries(&["uploads", ""]);
         // AbortMultipartUpload
         router.Methods(&[http::MethodDelete]).Path("/{object:.+}").
-            HandlerFunc(s3APIMiddleware(mv!(api, AbortMultipartUploadHandler), &[])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, AbortMultipartUploadHandler), &[])).
             Queries(&["uploadId", "{uploadId:.*}"]);
         // GetObjectACL - this is a dummy call.
         router.Methods(&[http::MethodGet]).Path("/{object:.+}").
-            HandlerFunc(s3APIMiddleware(mv!(api, GetObjectACLHandler), &[traceHdrsS3HFlag])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, GetObjectACLHandler), &[traceHdrsS3HFlag])).
             Queries(&["acl", ""]);
         // PutObjectACL - this is a dummy call.
         router.Methods(&[http::MethodPut]).Path("/{object:.+}").
-            HandlerFunc(s3APIMiddleware(mv!(api, PutObjectACLHandler), &[traceHdrsS3HFlag])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, PutObjectACLHandler), &[traceHdrsS3HFlag])).
             Queries(&["acl", ""]);
         // GetObjectTagging
         router.Methods(&[http::MethodGet]).Path("/{object:.+}").
-            HandlerFunc(s3APIMiddleware(mv!(api, GetObjectTaggingHandler), &[traceHdrsS3HFlag])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, GetObjectTaggingHandler), &[traceHdrsS3HFlag])).
             Queries(&["tagging", ""]);
         // PutObjectTagging
         router.Methods(&[http::MethodPut]).Path("/{object:.+}").
-            HandlerFunc(s3APIMiddleware(mv!(api, PutObjectTaggingHandler), &[traceHdrsS3HFlag])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, PutObjectTaggingHandler), &[traceHdrsS3HFlag])).
             Queries(&["tagging", ""]);
         // DeleteObjectTagging
         router.Methods(&[http::MethodDelete]).Path("/{object:.+}").
-            HandlerFunc(s3APIMiddleware(mv!(api, DeleteObjectTaggingHandler), &[traceHdrsS3HFlag])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, DeleteObjectTaggingHandler), &[traceHdrsS3HFlag])).
             Queries(&["tagging", ""]);
         // SelectObjectContent
         router.Methods(&[http::MethodPost]).Path("/{object:.+}").
-            HandlerFunc(s3APIMiddleware(mv!(api, SelectObjectContentHandler), &[traceHdrsS3HFlag])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, SelectObjectContentHandler), &[traceHdrsS3HFlag])).
             Queries(&["select", ""]).Queries(&["select-type", "2"]);
         // GetObjectRetention
         router.Methods(&[http::MethodGet]).Path("/{object:.+}").
-            HandlerFunc(s3APIMiddleware(mv!(api, GetObjectRetentionHandler), &[])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, GetObjectRetentionHandler), &[])).
             Queries(&["retention", ""]);
         // GetObjectLegalHold
         router.Methods(&[http::MethodGet]).Path("/{object:.+}").
-            HandlerFunc(s3APIMiddleware(mv!(api, GetObjectLegalHoldHandler), &[])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, GetObjectLegalHoldHandler), &[])).
             Queries(&["legal-hold", ""]);
         // GetObject with lambda ARNs
         router.Methods(&[http::MethodGet]).Path("/{object:.+}").
-            HandlerFunc(s3APIMiddleware(mv!(api, GetObjectLambdaHandler), &[traceHdrsS3HFlag])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, GetObjectLambdaHandler), &[traceHdrsS3HFlag])).
             Queries(&["lambdaArn", "{lambdaArn:.*}"]);
         // GetObject
         router.Methods(&[http::MethodGet]).Path("/{object:.+}").
-            HandlerFunc(s3APIMiddleware(mv!(api, GetObjectHandler), &[traceHdrsS3HFlag]));
+            HandlerFunc(api.s3APIMiddleware(mv!(api, GetObjectHandler), &[traceHdrsS3HFlag]));
         // CopyObject
         router.Methods(&[http::MethodPut]).Path("/{object:.+}").
             HeadersRegexp(xhttp::AmzCopySource, ".*?(\\/|%2F).*?").
-            HandlerFunc(s3APIMiddleware(mv!(api, CopyObjectHandler), &[]));
+            HandlerFunc(api.s3APIMiddleware(mv!(api, CopyObjectHandler), &[]));
         // PutObjectRetention
         router.Methods(&[http::MethodPut]).Path("/{object:.+}").
-            HandlerFunc(s3APIMiddleware(mv!(api, PutObjectRetentionHandler), &[])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, PutObjectRetentionHandler), &[])).
             Queries(&["retention", ""]);
         // PutObjectLegalHold
         router.Methods(&[http::MethodPut]).Path("/{object:.+}").
-            HandlerFunc(s3APIMiddleware(mv!(api, PutObjectLegalHoldHandler), &[])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, PutObjectLegalHoldHandler), &[])).
             Queries(&["legal-hold", ""]);
 
         // PutObject with auto-extract support for zip
         router.Methods(&[http::MethodPut]).Path("/{object:.+}").
             HeadersRegexp(xhttp::AmzSnowballExtract, "true").
-            HandlerFunc(s3APIMiddleware(mv!(api, PutObjectExtractHandler), &[traceHdrsS3HFlag]));
+            HandlerFunc(api.s3APIMiddleware(mv!(api, PutObjectExtractHandler), &[traceHdrsS3HFlag]));
 
         // AppendObject to be rejected
         router.Methods(&[http::MethodPut]).Path("/{object:.+}").
             HeadersRegexp(xhttp::AmzWriteOffsetBytes, "").
-            HandlerFunc(s3APIMiddleware(HandlerFunc::from_async(|w, r| Box::pin(errorResponseHandler(w, r))), &[]));
+            HandlerFunc(api.s3APIMiddleware(HandlerFunc::from_async(|w, r| Box::pin(errorResponseHandler(w, r))), &[]));
 
         // PutObject
         router.Methods(&[http::MethodPut]).Path("/{object:.+}").
-            HandlerFunc(s3APIMiddleware(mv!(api, PutObjectHandler), &[traceHdrsS3HFlag]));
+            HandlerFunc(api.s3APIMiddleware(mv!(api, PutObjectHandler), &[traceHdrsS3HFlag]));
 
         // DeleteObject
         router.Methods(&[http::MethodDelete]).Path("/{object:.+}").
-            HandlerFunc(s3APIMiddleware(mv!(api, DeleteObjectHandler), &[]));
+            HandlerFunc(api.s3APIMiddleware(mv!(api, DeleteObjectHandler), &[]));
 
         // PostRestoreObject
         router.Methods(&[http::MethodPost]).Path("/{object:.+}").
-            HandlerFunc(s3APIMiddleware(mv!(api, PostRestoreObjectHandler), &[])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, PostRestoreObjectHandler), &[])).
             Queries(&["restore", ""]);
 
         // Bucket operations
 
         // GetBucketLocation
         router.Methods(&[http::MethodGet]).
-            HandlerFunc(s3APIMiddleware(mv!(api, GetBucketLocationHandler), &[])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, GetBucketLocationHandler), &[])).
             Queries(&["location", ""]);
         // GetBucketPolicy
         router.Methods(&[http::MethodGet]).
-            HandlerFunc(s3APIMiddleware(mv!(api, GetBucketPolicyHandler), &[])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, GetBucketPolicyHandler), &[])).
             Queries(&["policy", ""]);
         // GetBucketLifecycle
         router.Methods(&[http::MethodGet]).
-            HandlerFunc(s3APIMiddleware(mv!(api, GetBucketLifecycleHandler), &[])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, GetBucketLifecycleHandler), &[])).
             Queries(&["lifecycle", ""]);
         // GetBucketEncryption
         router.Methods(&[http::MethodGet]).
-            HandlerFunc(s3APIMiddleware(mv!(api, GetBucketEncryptionHandler), &[])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, GetBucketEncryptionHandler), &[])).
             Queries(&["encryption", ""]);
         // GetBucketObjectLockConfig
         router.Methods(&[http::MethodGet]).
-            HandlerFunc(s3APIMiddleware(mv!(api, GetBucketObjectLockConfigHandler), &[])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, GetBucketObjectLockConfigHandler), &[])).
             Queries(&["object-lock", ""]);
         // GetBucketReplicationConfig
         router.Methods(&[http::MethodGet]).
-            HandlerFunc(s3APIMiddleware(mv!(api, GetBucketReplicationConfigHandler), &[])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, GetBucketReplicationConfigHandler), &[])).
             Queries(&["replication", ""]);
         // GetBucketVersioning
         router.Methods(&[http::MethodGet]).
-            HandlerFunc(s3APIMiddleware(mv!(api, GetBucketVersioningHandler), &[])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, GetBucketVersioningHandler), &[])).
             Queries(&["versioning", ""]);
         // GetBucketNotification
         router.Methods(&[http::MethodGet]).
-            HandlerFunc(s3APIMiddleware(mv!(api, GetBucketNotificationHandler), &[])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, GetBucketNotificationHandler), &[])).
             Queries(&["notification", ""]);
         // ListenNotification
         router.Methods(&[http::MethodGet]).
-            HandlerFunc(s3APIMiddleware(mv!(api, ListenNotificationHandler), &[noThrottleS3HFlag, traceHdrsS3HFlag])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, ListenNotificationHandler), &[noThrottleS3HFlag, traceHdrsS3HFlag])).
             Queries(&["events", "{events:.*}"]);
         // ResetBucketReplicationStatus - s3.lite extension API
         router.Methods(&[http::MethodGet]).
-            HandlerFunc(s3APIMiddleware(mv!(api, ResetBucketReplicationStatusHandler), &[])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, ResetBucketReplicationStatusHandler), &[])).
             Queries(&["replication-reset-status", ""]);
 
         // Dummy Bucket Calls
         // GetBucketACL -- this is a dummy call.
         router.Methods(&[http::MethodGet]).
-            HandlerFunc(s3APIMiddleware(mv!(api, GetBucketACLHandler), &[])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, GetBucketACLHandler), &[])).
             Queries(&["acl", ""]);
         // PutBucketACL -- this is a dummy call.
         router.Methods(&[http::MethodPut]).
-            HandlerFunc(s3APIMiddleware(mv!(api, PutBucketACLHandler), &[])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, PutBucketACLHandler), &[])).
             Queries(&["acl", ""]);
         // GetBucketCors
         router.Methods(&[http::MethodGet]).
-            HandlerFunc(s3APIMiddleware(mv!(api, GetBucketCorsHandler), &[])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, GetBucketCorsHandler), &[])).
             Queries(&["cors", ""]);
         // PutBucketCors
         router.Methods(&[http::MethodPut]).
-            HandlerFunc(s3APIMiddleware(mv!(api, PutBucketCorsHandler), &[])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, PutBucketCorsHandler), &[])).
             Queries(&["cors", ""]);
         // DeleteBucketCors
         router.Methods(&[http::MethodDelete]).
-            HandlerFunc(s3APIMiddleware(mv!(api, DeleteBucketCorsHandler), &[])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, DeleteBucketCorsHandler), &[])).
             Queries(&["cors", ""]);
         // GetBucketWebsiteHandler - this is a dummy call.
         router.Methods(&[http::MethodGet]).
-            HandlerFunc(s3APIMiddleware(mv!(api, GetBucketWebsiteHandler), &[])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, GetBucketWebsiteHandler), &[])).
             Queries(&["website", ""]);
         // GetBucketAccelerateHandler - this is a dummy call.
         router.Methods(&[http::MethodGet]).
-            HandlerFunc(s3APIMiddleware(mv!(api, GetBucketAccelerateHandler), &[])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, GetBucketAccelerateHandler), &[])).
             Queries(&["accelerate", ""]);
         // GetBucketRequestPaymentHandler - this is a dummy call.
         router.Methods(&[http::MethodGet]).
-            HandlerFunc(s3APIMiddleware(mv!(api, GetBucketRequestPaymentHandler), &[])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, GetBucketRequestPaymentHandler), &[])).
             Queries(&["requestPayment", ""]);
         // GetBucketLoggingHandler - this is a dummy call.
         router.Methods(&[http::MethodGet]).
-            HandlerFunc(s3APIMiddleware(mv!(api, GetBucketLoggingHandler), &[])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, GetBucketLoggingHandler), &[])).
             Queries(&["logging", ""]);
 
         // GetBucketTaggingHandler
         router.Methods(&[http::MethodGet]).
-            HandlerFunc(s3APIMiddleware(mv!(api, GetBucketTaggingHandler), &[])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, GetBucketTaggingHandler), &[])).
             Queries(&["tagging", ""]);
         // DeleteBucketWebsiteHandler
         router.Methods(&[http::MethodDelete]).
-            HandlerFunc(s3APIMiddleware(mv!(api, DeleteBucketWebsiteHandler), &[])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, DeleteBucketWebsiteHandler), &[])).
             Queries(&["website", ""]);
         // DeleteBucketTaggingHandler
         router.Methods(&[http::MethodDelete]).
-            HandlerFunc(s3APIMiddleware(mv!(api, DeleteBucketTaggingHandler), &[])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, DeleteBucketTaggingHandler), &[])).
             Queries(&["tagging", ""]);
 
         // ListMultipartUploads
         router.Methods(&[http::MethodGet]).
-            HandlerFunc(s3APIMiddleware(mv!(api, ListMultipartUploadsHandler), &[])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, ListMultipartUploadsHandler), &[])).
             Queries(&["uploads", ""]);
         // ListObjectsV2M
         router.Methods(&[http::MethodGet]).
-            HandlerFunc(s3APIMiddleware(mv!(api, ListObjectsV2MHandler), &[])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, ListObjectsV2MHandler), &[])).
             Queries(&["list-type", "2", "metadata", "true"]);
         // ListObjectsV2
         router.Methods(&[http::MethodGet]).
-            HandlerFunc(s3APIMiddleware(mv!(api, ListObjectsV2Handler), &[])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, ListObjectsV2Handler), &[])).
             Queries(&["list-type", "2"]);
         // ListObjectVersions
         router.Methods(&[http::MethodGet]).
-            HandlerFunc(s3APIMiddleware(mv!(api, ListObjectVersionsMHandler), &[])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, ListObjectVersionsMHandler), &[])).
             Queries(&["versions", "", "metadata", "true"]);
         // ListObjectVersions
         router.Methods(&[http::MethodGet]).
-            HandlerFunc(s3APIMiddleware(mv!(api, ListObjectVersionsHandler), &[])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, ListObjectVersionsHandler), &[])).
             Queries(&["versions", ""]);
         // GetBucketPolicyStatus
         router.Methods(&[http::MethodGet]).
-            HandlerFunc(s3APIMiddleware(mv!(api, GetBucketPolicyStatusHandler), &[])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, GetBucketPolicyStatusHandler), &[])).
             Queries(&["policyStatus", ""]);
         // PutBucketLifecycle
         router.Methods(&[http::MethodPut]).
-            HandlerFunc(s3APIMiddleware(mv!(api, PutBucketLifecycleHandler), &[])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, PutBucketLifecycleHandler), &[])).
             Queries(&["lifecycle", ""]);
         // PutBucketReplicationConfig
         router.Methods(&[http::MethodPut]).
-            HandlerFunc(s3APIMiddleware(mv!(api, PutBucketReplicationConfigHandler), &[])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, PutBucketReplicationConfigHandler), &[])).
             Queries(&["replication", ""]);
         // PutBucketEncryption
         router.Methods(&[http::MethodPut]).
-            HandlerFunc(s3APIMiddleware(mv!(api, PutBucketEncryptionHandler), &[])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, PutBucketEncryptionHandler), &[])).
             Queries(&["encryption", ""]);
 
         // PutBucketPolicy
         router.Methods(&[http::MethodPut]).
-            HandlerFunc(s3APIMiddleware(mv!(api, PutBucketPolicyHandler), &[])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, PutBucketPolicyHandler), &[])).
             Queries(&["policy", ""]);
 
         // PutBucketObjectLockConfig
         router.Methods(&[http::MethodPut]).
-            HandlerFunc(s3APIMiddleware(mv!(api, PutBucketObjectLockConfigHandler), &[])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, PutBucketObjectLockConfigHandler), &[])).
             Queries(&["object-lock", ""]);
         // PutBucketTaggingHandler
         router.Methods(&[http::MethodPut]).
-            HandlerFunc(s3APIMiddleware(mv!(api, PutBucketTaggingHandler), &[])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, PutBucketTaggingHandler), &[])).
             Queries(&["tagging", ""]);
         // PutBucketVersioning
         router.Methods(&[http::MethodPut]).
-            HandlerFunc(s3APIMiddleware(mv!(api, PutBucketVersioningHandler), &[])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, PutBucketVersioningHandler), &[])).
             Queries(&["versioning", ""]);
         // PutBucketNotification
         router.Methods(&[http::MethodPut]).
-            HandlerFunc(s3APIMiddleware(mv!(api, PutBucketNotificationHandler), &[])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, PutBucketNotificationHandler), &[])).
             Queries(&["notification", ""]);
         // ResetBucketReplicationStart - s3.lite extension API
         router.Methods(&[http::MethodPut]).
-            HandlerFunc(s3APIMiddleware(mv!(api, ResetBucketReplicationStartHandler), &[])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, ResetBucketReplicationStartHandler), &[])).
             Queries(&["replication-reset", ""]);
 
         // PutBucket
         router.Methods(&[http::MethodPut]).
-            HandlerFunc(s3APIMiddleware(mv!(api, PutBucketHandler), &[]));
+            HandlerFunc(api.s3APIMiddleware(mv!(api, PutBucketHandler), &[]));
         // HeadBucket
         router.Methods(&[http::MethodHead]).
-            HandlerFunc(s3APIMiddleware(mv!(api, HeadBucketHandler), &[]));
+            HandlerFunc(api.s3APIMiddleware(mv!(api, HeadBucketHandler), &[]));
         // PostPolicy
         router.Methods(&[http::MethodPost]).
             MatcherFunc(|r: &http::Request, _: &mut mux::RouteMatch| -> bool {
                 return isRequestPostPolicySignatureV4(r);
             }).
-            HandlerFunc(s3APIMiddleware(mv!(api, PostPolicyBucketHandler), &[traceHdrsS3HFlag]));
+            HandlerFunc(api.s3APIMiddleware(mv!(api, PostPolicyBucketHandler), &[traceHdrsS3HFlag]));
         // DeleteMultipleObjects
         router.Methods(&[http::MethodPost]).
-            HandlerFunc(s3APIMiddleware(mv!(api, DeleteMultipleObjectsHandler), &[])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, DeleteMultipleObjectsHandler), &[])).
             Queries(&["delete", ""]);
         // DeleteBucketPolicy
         router.Methods(&[http::MethodDelete]).
-            HandlerFunc(s3APIMiddleware(mv!(api, DeleteBucketPolicyHandler), &[])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, DeleteBucketPolicyHandler), &[])).
             Queries(&["policy", ""]);
         // DeleteBucketReplication
         router.Methods(&[http::MethodDelete]).
-            HandlerFunc(s3APIMiddleware(mv!(api, DeleteBucketReplicationConfigHandler), &[])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, DeleteBucketReplicationConfigHandler), &[])).
             Queries(&["replication", ""]);
         // DeleteBucketLifecycle
         router.Methods(&[http::MethodDelete]).
-            HandlerFunc(s3APIMiddleware(mv!(api, DeleteBucketLifecycleHandler), &[])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, DeleteBucketLifecycleHandler), &[])).
             Queries(&["lifecycle", ""]);
         // DeleteBucketEncryption
         router.Methods(&[http::MethodDelete]).
-            HandlerFunc(s3APIMiddleware(mv!(api, DeleteBucketEncryptionHandler), &[])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, DeleteBucketEncryptionHandler), &[])).
             Queries(&["encryption", ""]);
         // DeleteBucket
         router.Methods(&[http::MethodDelete]).
-            HandlerFunc(s3APIMiddleware(mv!(api, DeleteBucketHandler), &[]));
+            HandlerFunc(api.s3APIMiddleware(mv!(api, DeleteBucketHandler), &[]));
 
         // s3.lite extension API for replication.
         //
         router.Methods(&[http::MethodGet]).
-            HandlerFunc(s3APIMiddleware(mv!(api, GetBucketReplicationMetricsV2Handler), &[])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, GetBucketReplicationMetricsV2Handler), &[])).
             Queries(&["replication-metrics", "2"]);
         // deprecated handler
         router.Methods(&[http::MethodGet]).
-            HandlerFunc(s3APIMiddleware(mv!(api, GetBucketReplicationMetricsHandler), &[])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, GetBucketReplicationMetricsHandler), &[])).
             Queries(&["replication-metrics", ""]);
 
         // ValidateBucketReplicationCreds
         router.Methods(&[http::MethodGet]).
-            HandlerFunc(s3APIMiddleware(mv!(api, ValidateBucketReplicationCredsHandler), &[])).
+            HandlerFunc(api.s3APIMiddleware(mv!(api, ValidateBucketReplicationCredsHandler), &[])).
             Queries(&["replication-check", ""]);
 
         // Register rejected bucket APIs
         for r in rejectedBucketAPIs.iter() {
             router.Methods(&r.methods).
-                HandlerFunc(collectAPIStats(&r.api, httpTraceAll(HandlerFunc::from_fn(notImplementedHandler)))).
+                HandlerFunc(collectAPIStats(&app.tele, &r.api, httpTraceAll(HandlerFunc::from_fn(notImplementedHandler)))).
                 Queries(&r.queries);
         }
 
         // S3 ListObjectsV1 (Legacy)
         router.Methods(&[http::MethodGet]).
-            HandlerFunc(s3APIMiddleware(mv!(api, ListObjectsV1Handler), &[]));
+            HandlerFunc(api.s3APIMiddleware(mv!(api, ListObjectsV1Handler), &[]));
     }
 
     // Root operation
 
     // ListenNotification
     apiRouter.Methods(&[http::MethodGet]).Path(SlashSeparator).
-        HandlerFunc(s3APIMiddleware(mv!(api, ListenNotificationHandler), &[noThrottleS3HFlag, traceHdrsS3HFlag])).
+        HandlerFunc(api.s3APIMiddleware(mv!(api, ListenNotificationHandler), &[noThrottleS3HFlag, traceHdrsS3HFlag])).
         Queries(&["events", "{events:.*}"]);
 
     // ListBuckets
     apiRouter.Methods(&[http::MethodGet]).Path(SlashSeparator).
-        HandlerFunc(s3APIMiddleware(mv!(api, ListBucketsHandler), &[]));
+        HandlerFunc(api.s3APIMiddleware(mv!(api, ListBucketsHandler), &[]));
 
     // S3 browser with signature v4 adds '//' for ListBuckets request, so rather
     // than failing with UnknownAPIRequest we simply handle it for now.
     apiRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", SlashSeparator, SlashSeparator)).
-        HandlerFunc(s3APIMiddleware(mv!(api, ListBucketsHandler), &[]));
+        HandlerFunc(api.s3APIMiddleware(mv!(api, ListBucketsHandler), &[]));
 
     // If none of the routes match add default error handler routes
-    apiRouter.SetNotFoundHandler(collectAPIStats("notfound", httpTraceAll(HandlerFunc::from_async(|w, r| Box::pin(errorResponseHandler(w, r))))));
-    apiRouter.SetMethodNotAllowedHandler(collectAPIStats("methodnotallowed", httpTraceAll(methodNotAllowedHandler("S3"))));
+    apiRouter.SetNotFoundHandler(collectAPIStats(&app.tele, "notfound", httpTraceAll(HandlerFunc::from_async(|w, r| Box::pin(errorResponseHandler(w, r))))));
+    apiRouter.SetMethodNotAllowedHandler(collectAPIStats(&app.tele, "methodnotallowed", httpTraceAll(methodNotAllowedHandler("S3"))));
 }

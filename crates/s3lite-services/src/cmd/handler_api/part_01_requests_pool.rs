@@ -307,15 +307,15 @@ impl apiConfig {
 }
 
 // maxClients throttles the S3 API calls
-pub fn maxClients(f: http::HandlerFunc) -> http::HandlerFunc {
+pub fn maxClients(tele: &'static TeleState, life: &'static LifeState, f: http::HandlerFunc) -> http::HandlerFunc {
     // TODO(port): http.HandlerFunc closure shape assumed: Fn(&mut dyn xhttp::ResponseWriter, &mut http::Request) -> BoxFuture<()>
     return http::HandlerFunc::from_async(move |w: &mut dyn xhttp::ResponseWriter, r: &mut http::Request| {
         let f = f.clone();
         Box::pin(async move {
-            app().tele.http_stats.incS3RequestsIncoming();
+            tele.http_stats.incS3RequestsIncoming();
 
             if r.Header.Get(globalObjectPerfUserMetadata) == "" {
-                let val = app().life.service_freeze.read().clone();
+                let val = life.service_freeze.read().clone();
                 if let Some(val) = val {
                     if let Some(unlock) = val.downcast_ref::<tokio_util::sync::CancellationToken>() {
                         // Wait until unfrozen.
@@ -330,11 +330,11 @@ pub fn maxClients(f: http::HandlerFunc) -> http::HandlerFunc {
                 }
             }
 
-            app().tele.http_stats.addRequestsInQueue(1);
+            tele.http_stats.addRequestsInQueue(1);
             let pool = app().cfg.api_config.getRequestsPool();
             let pool = match pool {
                 None => {
-                    app().tele.http_stats.addRequestsInQueue(-1);
+                    tele.http_stats.addRequestsInQueue(-1);
                     f.ServeHTTP(w, r).await;
                     return;
                 }
@@ -353,7 +353,7 @@ pub fn maxClients(f: http::HandlerFunc) -> http::HandlerFunc {
             match pool.sem.clone().try_acquire_owned() {
                 Ok(permit) => {
                     // defer func() { <-pool }()
-                    app().tele.http_stats.addRequestsInQueue(-1);
+                    tele.http_stats.addRequestsInQueue(-1);
                     if contextCanceled(&ctx) {
                         w.WriteHeader(499);
                         return;
@@ -363,13 +363,13 @@ pub fn maxClients(f: http::HandlerFunc) -> http::HandlerFunc {
                 }
                 Err(_) => {
                     if ctx.is_cancelled() { // TODO(port): case <-r.Context().Done()
-                        app().tele.http_stats.addRequestsInQueue(-1);
+                        tele.http_stats.addRequestsInQueue(-1);
                         // When the client disconnects before getting the S3 handler
                         // status code response, set the status code to 499 so this request
                         // will be properly audited and traced.
                         w.WriteHeader(499);
                     } else {
-                        app().tele.http_stats.addRequestsInQueue(-1);
+                        tele.http_stats.addRequestsInQueue(-1);
                         if contextCanceled(&ctx) {
                             w.WriteHeader(499);
                             return;

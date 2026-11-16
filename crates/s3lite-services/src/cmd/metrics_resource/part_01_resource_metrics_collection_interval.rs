@@ -88,9 +88,9 @@ pub struct ResourceMetric {
 }
 
 // Go: func init()
-pub fn init_metrics_resource() {
+pub fn init_metrics_resource(tele: &'static TeleState) {
     let interval = format!("{}s", resourceMetricsCollectionInterval.as_secs() as i64);
-    *app().tele.resource_metrics_help_map.write() = HashMap::from([
+    *tele.resource_metrics_help_map.write() = HashMap::from([
         (interfaceRxBytes, format!("Bytes received on the interface in {}", interval)),
         (interfaceRxErrors, format!("Receive errors in {}", interval)),
         (interfaceTxBytes, format!("Bytes transmitted in {}", interval)),
@@ -127,11 +127,11 @@ pub fn init_metrics_resource() {
         (cpuLoad5Perc, "CPU load average 5min (percentage)".to_string()),
         (cpuLoad15Perc, "CPU load average 15min (percentage)".to_string()),
     ]);
-    *app().tele.resource_metrics_groups.write() = vec![
-        getResourceMetrics(),
+    *tele.resource_metrics_groups.write() = vec![
+        getResourceMetrics(tele),
     ];
 
-    *app().tele.resource_collector.write() = Some(newSrvResourceCollector(app().tele.resource_metrics_groups.read().clone()));
+    *tele.resource_collector.write() = Some(newSrvResourceCollector(tele.resource_metrics_groups.read().clone()));
 }
 
 pub fn getResourceKey(name: &MetricName, labels: &HashMap<String, String>) -> String {
@@ -148,9 +148,9 @@ pub fn getResourceKey(name: &MetricName, labels: &HashMap<String, String>) -> St
     return name.to_string() + "_" + &sfx;
 }
 
-pub fn updateResourceMetrics(subSys: MetricSubsystem, name: MetricName, val: f64, labels: &HashMap<String, String>, isCumulative: bool) {
-    let _g = app().tele.resource_metrics_map_mu.write();
-    let mut rmm = app().tele.resource_metrics_map.write();
+pub fn updateResourceMetrics(tele: &TeleState, subSys: MetricSubsystem, name: MetricName, val: f64, labels: &HashMap<String, String>, isCumulative: bool) {
+    let _g = tele.resource_metrics_map_mu.write();
+    let mut rmm = tele.resource_metrics_map.write();
     let mut subsysMetrics = match rmm.get(&subSys) {
         Some(sm) => sm.clone(),
         None => ResourceMetrics::new(),
@@ -187,40 +187,40 @@ pub fn updateResourceMetrics(subSys: MetricSubsystem, name: MetricName, val: f64
 }
 
 // updateDriveIOStats - Updates the drive IO stats by calculating the difference between the current and latest updated values.
-pub fn updateDriveIOStats(currentStats: madmin::DiskIOStats, latestStats: madmin::DiskIOStats, labels: &HashMap<String, String>) {
-    let diffInSeconds = SystemTime::now().duration_since(*app().tele.last_drive_stats_refresh.read()).unwrap_or_default().as_secs_f64();
+pub fn updateDriveIOStats(tele: &TeleState, currentStats: madmin::DiskIOStats, latestStats: madmin::DiskIOStats, labels: &HashMap<String, String>) {
+    let diffInSeconds = SystemTime::now().duration_since(*tele.last_drive_stats_refresh.read()).unwrap_or_default().as_secs_f64();
     if diffInSeconds == 0.0 {
         // too soon to update the stats
         return;
     }
     let diffStats = getDiffStats(&latestStats, &currentStats);
 
-    updateResourceMetrics(driveSubsystem, readsPerSec, diffStats.ReadIOs as f64 / diffInSeconds, labels, false);
+    updateResourceMetrics(tele, driveSubsystem, readsPerSec, diffStats.ReadIOs as f64 / diffInSeconds, labels, false);
     let readKib = (diffStats.ReadSectors * sectorSize) as f64 / kib;
-    updateResourceMetrics(driveSubsystem, readsKBPerSec, readKib / diffInSeconds, labels, false);
+    updateResourceMetrics(tele, driveSubsystem, readsKBPerSec, readKib / diffInSeconds, labels, false);
 
-    updateResourceMetrics(driveSubsystem, writesPerSec, diffStats.WriteIOs as f64 / diffInSeconds, labels, false);
+    updateResourceMetrics(tele, driveSubsystem, writesPerSec, diffStats.WriteIOs as f64 / diffInSeconds, labels, false);
     let writeKib = (diffStats.WriteSectors * sectorSize) as f64 / kib;
-    updateResourceMetrics(driveSubsystem, writesKBPerSec, writeKib / diffInSeconds, labels, false);
+    updateResourceMetrics(tele, driveSubsystem, writesKBPerSec, writeKib / diffInSeconds, labels, false);
 
     let mut rdAwait = 0.0;
     if diffStats.ReadIOs > 0 {
         rdAwait = diffStats.ReadTicks as f64 / diffStats.ReadIOs as f64;
     }
-    updateResourceMetrics(driveSubsystem, readsAwait, rdAwait, labels, false);
+    updateResourceMetrics(tele, driveSubsystem, readsAwait, rdAwait, labels, false);
 
     let mut wrAwait = 0.0;
     if diffStats.WriteIOs > 0 {
         wrAwait = diffStats.WriteTicks as f64 / diffStats.WriteIOs as f64;
     }
-    updateResourceMetrics(driveSubsystem, writesAwait, wrAwait, labels, false);
-    updateResourceMetrics(driveSubsystem, percUtil, diffStats.TotalTicks as f64 / (diffInSeconds * 10.0), labels, false);
+    updateResourceMetrics(tele, driveSubsystem, writesAwait, wrAwait, labels, false);
+    updateResourceMetrics(tele, driveSubsystem, percUtil, diffStats.TotalTicks as f64 / (diffInSeconds * 10.0), labels, false);
 }
 
-pub async fn collectDriveMetrics(m: &realtimeMetrics) {
+pub async fn collectDriveMetrics(tele: &TeleState, m: &realtimeMetrics) {
     {
-        let _g = app().tele.latest_drive_stats_mu.write();
-        let mut lds = app().tele.latest_drive_stats.write();
+        let _g = tele.latest_drive_stats_mu.write();
+        let mut lds = tele.latest_drive_stats.write();
         for (d, dm) in m.RealtimeMetrics.ByDisk.iter() {
             let labels: HashMap<String, String> = HashMap::from([("drive".to_string(), d.clone())]);
             let latestStats = match lds.get(d) {
@@ -230,10 +230,10 @@ pub async fn collectDriveMetrics(m: &realtimeMetrics) {
                     continue;
                 }
             };
-            updateDriveIOStats(dm.IOStats.clone(), latestStats, &labels);
+            updateDriveIOStats(tele, dm.IOStats.clone(), latestStats, &labels);
             lds.insert(d.clone(), dm.IOStats.clone());
         }
-        *app().tele.last_drive_stats_refresh.write() = SystemTime::now();
+        *tele.last_drive_stats_refresh.write() = SystemTime::now();
     }
 
     let localDrives = {
@@ -252,15 +252,15 @@ pub async fn collectDriveMetrics(m: &realtimeMetrics) {
         };
         let labels: HashMap<String, String> = HashMap::from([("drive".to_string(), di.Endpoint.clone())]);
         if err.is_none() {
-            updateResourceMetrics(driveSubsystem, usedBytes, di.Used as f64, &labels, false);
-            updateResourceMetrics(driveSubsystem, totalBytes, di.Total as f64, &labels, false);
-            updateResourceMetrics(driveSubsystem, usedInodes, di.UsedInodes as f64, &labels, false);
-            updateResourceMetrics(driveSubsystem, totalInodes, (di.FreeInodes + di.UsedInodes) as f64, &labels, false);
+            updateResourceMetrics(tele, driveSubsystem, usedBytes, di.Used as f64, &labels, false);
+            updateResourceMetrics(tele, driveSubsystem, totalBytes, di.Total as f64, &labels, false);
+            updateResourceMetrics(tele, driveSubsystem, usedInodes, di.UsedInodes as f64, &labels, false);
+            updateResourceMetrics(tele, driveSubsystem, totalInodes, (di.FreeInodes + di.UsedInodes) as f64, &labels, false);
         }
     }
 }
 
-pub async fn collectLocalResourceMetrics() {
+pub async fn collectLocalResourceMetrics(tele: &TeleState) {
     let types = madmin::MetricsDisk | madmin::MetricNet | madmin::MetricsMem | madmin::MetricsCPU;
 
     let m = collectLocalMetrics(types, &collectMetricsOpts::default()).await;
@@ -269,25 +269,25 @@ pub async fn collectLocalResourceMetrics() {
             if net.NetStats.Name.len() > 0 {
                 let stats = &net.NetStats;
                 let labels: HashMap<String, String> = HashMap::from([("interface".to_string(), stats.Name.clone())]);
-                updateResourceMetrics(interfaceSubsystem, interfaceRxBytes, stats.RxBytes as f64, &labels, true);
-                updateResourceMetrics(interfaceSubsystem, interfaceRxErrors, stats.RxErrors as f64, &labels, true);
-                updateResourceMetrics(interfaceSubsystem, interfaceTxBytes, stats.TxBytes as f64, &labels, true);
-                updateResourceMetrics(interfaceSubsystem, interfaceTxErrors, stats.TxErrors as f64, &labels, true);
+                updateResourceMetrics(tele, interfaceSubsystem, interfaceRxBytes, stats.RxBytes as f64, &labels, true);
+                updateResourceMetrics(tele, interfaceSubsystem, interfaceRxErrors, stats.RxErrors as f64, &labels, true);
+                updateResourceMetrics(tele, interfaceSubsystem, interfaceTxBytes, stats.TxBytes as f64, &labels, true);
+                updateResourceMetrics(tele, interfaceSubsystem, interfaceTxErrors, stats.TxErrors as f64, &labels, true);
             }
         }
         if let Some(mem) = &hm.Metrics.Mem {
             if mem.Info.NodeCommon.Addr.len() > 0 {
                 let labels: HashMap<String, String> = HashMap::new();
                 let stats = &mem.Info;
-                updateResourceMetrics(memSubsystem, totalMetric, stats.Total as f64, &labels, false);
-                updateResourceMetrics(memSubsystem, Cow::Borrowed(memUsed), stats.Used as f64, &labels, false);
+                updateResourceMetrics(tele, memSubsystem, totalMetric, stats.Total as f64, &labels, false);
+                updateResourceMetrics(tele, memSubsystem, Cow::Borrowed(memUsed), stats.Used as f64, &labels, false);
                 let perc = (stats.Used.wrapping_mul(100).wrapping_mul(100) as f64 / stats.Total as f64).round() / 100.0;
-                updateResourceMetrics(memSubsystem, Cow::Borrowed(memUsedPerc), perc, &labels, false);
-                updateResourceMetrics(memSubsystem, Cow::Borrowed(memFree), stats.Free as f64, &labels, false);
-                updateResourceMetrics(memSubsystem, Cow::Borrowed(memShared), stats.Shared as f64, &labels, false);
-                updateResourceMetrics(memSubsystem, Cow::Borrowed(memBuffers), stats.Buffers as f64, &labels, false);
-                updateResourceMetrics(memSubsystem, Cow::Borrowed(memAvailable), stats.Available as f64, &labels, false);
-                updateResourceMetrics(memSubsystem, Cow::Borrowed(memCache), stats.Cache as f64, &labels, false);
+                updateResourceMetrics(tele, memSubsystem, Cow::Borrowed(memUsedPerc), perc, &labels, false);
+                updateResourceMetrics(tele, memSubsystem, Cow::Borrowed(memFree), stats.Free as f64, &labels, false);
+                updateResourceMetrics(tele, memSubsystem, Cow::Borrowed(memShared), stats.Shared as f64, &labels, false);
+                updateResourceMetrics(tele, memSubsystem, Cow::Borrowed(memBuffers), stats.Buffers as f64, &labels, false);
+                updateResourceMetrics(tele, memSubsystem, Cow::Borrowed(memAvailable), stats.Available as f64, &labels, false);
+                updateResourceMetrics(tele, memSubsystem, Cow::Borrowed(memCache), stats.Cache as f64, &labels, false);
             }
         }
         if let Some(cpu) = &hm.Metrics.CPU {
@@ -296,61 +296,61 @@ pub async fn collectLocalResourceMetrics() {
             if let Some(ts) = ts {
                 let tot = ts.User + ts.System + ts.Idle + ts.Iowait + ts.Nice + ts.Steal;
                 let cpuUserVal = (ts.User / tot * 100.0 * 100.0).round() / 100.0;
-                updateResourceMetrics(cpuSubsystem, cpuUser, cpuUserVal, &labels, false);
+                updateResourceMetrics(tele, cpuSubsystem, cpuUser, cpuUserVal, &labels, false);
                 let cpuSystemVal = (ts.System / tot * 100.0 * 100.0).round() / 100.0;
-                updateResourceMetrics(cpuSubsystem, cpuSystem, cpuSystemVal, &labels, false);
+                updateResourceMetrics(tele, cpuSubsystem, cpuSystem, cpuSystemVal, &labels, false);
                 let cpuIdleVal = (ts.Idle / tot * 100.0 * 100.0).round() / 100.0;
-                updateResourceMetrics(cpuSubsystem, cpuIdle, cpuIdleVal, &labels, false);
+                updateResourceMetrics(tele, cpuSubsystem, cpuIdle, cpuIdleVal, &labels, false);
                 let cpuIOWaitVal = (ts.Iowait / tot * 100.0 * 100.0).round() / 100.0;
-                updateResourceMetrics(cpuSubsystem, cpuIOWait, cpuIOWaitVal, &labels, false);
+                updateResourceMetrics(tele, cpuSubsystem, cpuIOWait, cpuIOWaitVal, &labels, false);
                 let cpuNiceVal = (ts.Nice / tot * 100.0 * 100.0).round() / 100.0;
-                updateResourceMetrics(cpuSubsystem, cpuNice, cpuNiceVal, &labels, false);
+                updateResourceMetrics(tele, cpuSubsystem, cpuNice, cpuNiceVal, &labels, false);
                 let cpuStealVal = (ts.Steal / tot * 100.0 * 100.0).round() / 100.0;
-                updateResourceMetrics(cpuSubsystem, cpuSteal, cpuStealVal, &labels, false);
+                updateResourceMetrics(tele, cpuSubsystem, cpuSteal, cpuStealVal, &labels, false);
             }
             let ls = &cpu.LoadStat;
             if let Some(ls) = ls {
-                updateResourceMetrics(cpuSubsystem, cpuLoad1, ls.Load1, &labels, false);
-                updateResourceMetrics(cpuSubsystem, cpuLoad5, ls.Load5, &labels, false);
-                updateResourceMetrics(cpuSubsystem, cpuLoad15, ls.Load15, &labels, false);
+                updateResourceMetrics(tele, cpuSubsystem, cpuLoad1, ls.Load1, &labels, false);
+                updateResourceMetrics(tele, cpuSubsystem, cpuLoad5, ls.Load5, &labels, false);
+                updateResourceMetrics(tele, cpuSubsystem, cpuLoad15, ls.Load15, &labels, false);
                 if cpu.CPUCount > 0 {
                     let mut perc = (ls.Load1 * 100.0 * 100.0 / cpu.CPUCount as f64).round() / 100.0;
-                    updateResourceMetrics(cpuSubsystem, cpuLoad1Perc, perc, &labels, false);
+                    updateResourceMetrics(tele, cpuSubsystem, cpuLoad1Perc, perc, &labels, false);
                     perc = (ls.Load5 * 100.0 * 100.0 / cpu.CPUCount as f64).round() / 100.0;
-                    updateResourceMetrics(cpuSubsystem, cpuLoad5Perc, perc, &labels, false);
+                    updateResourceMetrics(tele, cpuSubsystem, cpuLoad5Perc, perc, &labels, false);
                     perc = (ls.Load15 * 100.0 * 100.0 / cpu.CPUCount as f64).round() / 100.0;
-                    updateResourceMetrics(cpuSubsystem, cpuLoad15Perc, perc, &labels, false);
+                    updateResourceMetrics(tele, cpuSubsystem, cpuLoad15Perc, perc, &labels, false);
                 }
             }
         }
         break; // only one host expected
     }
 
-    collectDriveMetrics(&m).await;
+    collectDriveMetrics(tele, &m).await;
 }
 
-pub async fn initLatestValues() {
+pub async fn initLatestValues(tele: &TeleState) {
     let m = collectLocalMetrics(madmin::MetricsDisk, &collectMetricsOpts::default()).await;
-    let _g = app().tele.latest_drive_stats_mu.write();
-    let mut lds = app().tele.latest_drive_stats.write();
+    let _g = tele.latest_drive_stats_mu.write();
+    let mut lds = tele.latest_drive_stats.write();
     *lds = HashMap::new();
     for (d, dm) in m.RealtimeMetrics.ByDisk.iter() {
         lds.insert(d.clone(), dm.IOStats.clone());
     }
-    *app().tele.last_drive_stats_refresh.write() = SystemTime::now();
+    *tele.last_drive_stats_refresh.write() = SystemTime::now();
 }
 
 // startResourceMetricsCollection - starts the job for collecting resource metrics
-pub async fn startResourceMetricsCollection() {
-    initLatestValues().await;
+pub async fn startResourceMetricsCollection(tele: &TeleState) {
+    initLatestValues(tele).await;
 
     {
-        let _g = app().tele.resource_metrics_map_mu.write();
-        *app().tele.resource_metrics_map.write() = HashMap::new();
+        let _g = tele.resource_metrics_map_mu.write();
+        *tele.resource_metrics_map.write() = HashMap::new();
     }
     let mut metricsTimer = Box::pin(tokio::time::sleep(resourceMetricsCollectionInterval));
 
-    collectLocalResourceMetrics().await;
+    collectLocalResourceMetrics(tele).await;
 
     loop {
         tokio::select! {
@@ -358,7 +358,7 @@ pub async fn startResourceMetricsCollection() {
                 return;
             }
             _ = &mut metricsTimer => {
-                collectLocalResourceMetrics().await;
+                collectLocalResourceMetrics(tele).await;
 
                 // Reset the timer for next cycle.
                 metricsTimer.as_mut().reset(tokio::time::Instant::now() + resourceMetricsCollectionInterval);

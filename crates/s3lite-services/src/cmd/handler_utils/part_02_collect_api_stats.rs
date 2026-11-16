@@ -15,7 +15,7 @@ use crate::internal::mcontext;
 use crate::pkg::net as xnet;
 use super::*;
 
-pub fn collectAPIStats(api: &str, f: http::HandlerFunc) -> http::HandlerFunc {
+pub fn collectAPIStats(tele: &'static TeleState, api: &str, f: http::HandlerFunc) -> http::HandlerFunc {
     let api = api.to_string();
     return http::HandlerFunc::from_async(move |w: &mut dyn xhttp::ResponseWriter, r: &mut http::Request| {
         let f = f.clone();
@@ -39,23 +39,23 @@ pub fn collectAPIStats(api: &str, f: http::HandlerFunc) -> http::HandlerFunc {
             let (meta, metaErr) = app().buckets.bucket_metadata_sys.read().as_ref().unwrap().Get(&bucket); // check if this bucket exists.
             let countBktStat = bucket != "" && bucket != sysReservedBucket && metaErr.is_ok() && meta.Created.timestamp() > -62135596800; // !Created.IsZero()
             if countBktStat {
-                app().tele.bucket_http_stats.updateHTTPStats(&bucket, &api, None);
+                tele.bucket_http_stats.updateHTTPStats(&bucket, &api, None);
             }
 
-            app().tele.http_stats.currentS3Requests.Inc(&api);
+            tele.http_stats.currentS3Requests.Inc(&api);
             f.ServeHTTP(&mut *w as &mut dyn xhttp::ResponseWriter, &mut *r).await;
-            app().tele.http_stats.currentS3Requests.Dec(&api);
+            tele.http_stats.currentS3Requests.Dec(&api);
 
             let tc = getTraceCtxt(&r.Context());
             if let Some(tc) = tc {
-                app().tele.http_stats.updateStats(&api, tc.ResponseRecorder.as_deref().unwrap());
-                app().tele.conn_stats.incS3InputBytes(tc.RequestRecorder.as_ref().unwrap().Size() as i64);
-                app().tele.conn_stats.incS3OutputBytes(tc.ResponseRecorder.as_ref().unwrap().Size() as i64);
+                tele.http_stats.updateStats(&api, tc.ResponseRecorder.as_deref().unwrap());
+                tele.conn_stats.incS3InputBytes(tc.RequestRecorder.as_ref().unwrap().Size() as i64);
+                tele.conn_stats.incS3OutputBytes(tc.ResponseRecorder.as_ref().unwrap().Size() as i64);
 
                 if countBktStat {
-                    app().tele.bucket_conn_stats.incS3InputBytes(&bucket, tc.RequestRecorder.as_ref().unwrap().Size() as i64);
-                    app().tele.bucket_conn_stats.incS3OutputBytes(&bucket, tc.ResponseRecorder.as_ref().unwrap().Size() as i64);
-                    app().tele.bucket_http_stats.updateHTTPStats(&bucket, &api, tc.ResponseRecorder.as_deref());
+                    tele.bucket_conn_stats.incS3InputBytes(&bucket, tc.RequestRecorder.as_ref().unwrap().Size() as i64);
+                    tele.bucket_conn_stats.incS3OutputBytes(&bucket, tc.ResponseRecorder.as_ref().unwrap().Size() as i64);
+                    tele.bucket_http_stats.updateHTTPStats(&bucket, &api, tc.ResponseRecorder.as_deref());
                 }
             }
         })

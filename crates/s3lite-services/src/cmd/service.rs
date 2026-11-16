@@ -103,34 +103,48 @@ pub fn restartProcess() -> Result<()> {
 // freezeServices will freeze all incoming S3 API calls.
 // For each call, unfreezeServices must be called once.
 pub fn freezeServices() {
-    // Use atomics for globalServiceFreeze, so we can read without locking.
-    // We need a lock since we are need the 2 atomic values to remain in sync.
-    let _g = app().life.service_freeze_mu.lock();
-    // If multiple calls, first one creates channel.
-    let cnt = app().life.service_freeze_cnt.fetch_add(1, Ordering::SeqCst) + 1;
-    if cnt == 1 {
-        // make(chan struct{}) -- closed (cancelled) when unfrozen
-        let ch: Arc<dyn std::any::Any + Send + Sync> = Arc::new(tokio_util::sync::CancellationToken::new());
-        *app().life.service_freeze.write() = Some(ch);
-    }
+    app().life.freezeServices()
 }
 
 // unfreezeServices will unfreeze all incoming S3 API calls.
 // For each call, unfreezeServices must be called once.
 pub fn unfreezeServices() {
-    // We need a lock since we need the 2 atomic values to remain in sync.
-    let _g = app().life.service_freeze_mu.lock();
-    // Close when we reach 0
-    let cnt = app().life.service_freeze_cnt.fetch_sub(1, Ordering::SeqCst) - 1;
-    if cnt <= 0 {
-        // Set to a nil channel.
-        let val = app().life.service_freeze.write().take();
-        if let Some(val) = val {
-            if let Some(ch) = val.downcast_ref::<tokio_util::sync::CancellationToken>() {
-                // Close previous non-nil channel.
-                ch.cancel(); // xioutil.SafeClose(ch)
-            }
+    app().life.unfreezeServices()
+}
+
+impl LifeState {
+    // freezeServices will freeze all incoming S3 API calls.
+    // For each call, unfreezeServices must be called once.
+    pub fn freezeServices(&self) {
+        // Use atomics for globalServiceFreeze, so we can read without locking.
+        // We need a lock since we are need the 2 atomic values to remain in sync.
+        let _g = self.service_freeze_mu.lock();
+        // If multiple calls, first one creates channel.
+        let cnt = self.service_freeze_cnt.fetch_add(1, Ordering::SeqCst) + 1;
+        if cnt == 1 {
+            // make(chan struct{}) -- closed (cancelled) when unfrozen
+            let ch: Arc<dyn std::any::Any + Send + Sync> = Arc::new(tokio_util::sync::CancellationToken::new());
+            *self.service_freeze.write() = Some(ch);
         }
-        app().life.service_freeze_cnt.store(0, Ordering::SeqCst); // Don't risk going negative.
+    }
+
+    // unfreezeServices will unfreeze all incoming S3 API calls.
+    // For each call, unfreezeServices must be called once.
+    pub fn unfreezeServices(&self) {
+        // We need a lock since we need the 2 atomic values to remain in sync.
+        let _g = self.service_freeze_mu.lock();
+        // Close when we reach 0
+        let cnt = self.service_freeze_cnt.fetch_sub(1, Ordering::SeqCst) - 1;
+        if cnt <= 0 {
+            // Set to a nil channel.
+            let val = self.service_freeze.write().take();
+            if let Some(val) = val {
+                if let Some(ch) = val.downcast_ref::<tokio_util::sync::CancellationToken>() {
+                    // Close previous non-nil channel.
+                    ch.cancel(); // xioutil.SafeClose(ch)
+                }
+            }
+            self.service_freeze_cnt.store(0, Ordering::SeqCst); // Don't risk going negative.
+        }
     }
 }

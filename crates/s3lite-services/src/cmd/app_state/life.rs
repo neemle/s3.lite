@@ -17,6 +17,16 @@ s3lite_state::state_struct! {
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
     (tx, tokio::sync::Mutex::new(rx))
 });
+        /// Time when the server is started.
+        /// Was `static globalBootTime`.
+        pub boot_time: Lazy<SystemTime> = Lazy::new(|| SystemTime::from(UTCNow()));
+        /// `_MINIO_DRIVE_ACTIVE_MONITORING`: probe drive writability in the background (read once from the environment).
+        /// Was `static globalDriveMonitoring`.
+        pub drive_monitoring: Lazy<bool> = Lazy::new(|| crate::pkg::env::Get("_MINIO_DRIVE_ACTIVE_MONITORING", crate::internal::config::EnableOn) == crate::internal::config::EnableOn);
+        /// `_MINIO_VEEAM_FORCE_SC` overrides the storage class returned by the backend if it is non-standard and a
+        /// Veeam client is detected by its User Agent (read once from the environment).
+        /// Was `static globalVeeamForceSC`.
+        pub veeam_force_sc: Lazy<String> = Lazy::new(|| std::env::var("_MINIO_VEEAM_FORCE_SC").unwrap_or_default());
         /// Was `static globalOSSignalCh`.
         pub os_signal_ch: Lazy<(tokio::sync::mpsc::Sender<i32>, tokio::sync::Mutex<tokio::sync::mpsc::Receiver<i32>>)> = Lazy::new(|| {
     let (tx, rx) = tokio::sync::mpsc::channel(1);

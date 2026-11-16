@@ -51,7 +51,7 @@ pub fn getTraceCtxt(ctx: &Ctx) -> Option<Arc<mcontext::TraceCtxt>> {
 
 // If trace is enabled, execute the request if it is traced by other handlers
 // otherwise, generate a trace event with request information but no response.
-pub fn httpTracerMiddleware(h: http::Handler) -> http::Handler {
+pub fn httpTracerMiddleware(tele: &'static TeleState, h: http::Handler) -> http::Handler {
     return http::HandlerFunc::new(move |w: http::ResponseWriterHandle, mut r: http::Request| {
         let h = h.clone();
         async move {
@@ -83,7 +83,7 @@ pub fn httpTracerMiddleware(h: http::Handler) -> http::Handler {
             h.ServeHTTP(&mut sw, r.clone()).await;
             let reqEndTime = Timestamp::now();
 
-            if app().tele.trace.NumSubscribers(madmin::TraceS3 | madmin::TraceInternal) == 0 {
+            if tele.trace.NumSubscribers(madmin::TraceS3 | madmin::TraceInternal) == 0 {
                 // no subscribers nothing to trace.
                 return;
             }
@@ -172,7 +172,7 @@ pub fn httpTracerMiddleware(h: http::Handler) -> http::Handler {
                 ..Default::default()
             };
 
-            app().tele.trace.Publish(t);
+            tele.trace.Publish(t);
         }
     });
 }

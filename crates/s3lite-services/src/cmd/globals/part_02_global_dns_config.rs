@@ -68,7 +68,6 @@ pub use crate::domain::kernel::hostaddr::globalDNSCache;
 
 
 
-pub static globalDriveMonitoring: Lazy<bool> = Lazy::new(|| env::Get("_MINIO_DRIVE_ACTIVE_MONITORING", config::EnableOn) == config::EnableOn);
 
 
 

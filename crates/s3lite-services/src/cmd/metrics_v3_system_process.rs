@@ -145,8 +145,8 @@ pub fn loadProcessMetrics(ctx: &Ctx, m: &mut MetricValues, c: &metricsCache) -> 
     // TODO(port): runtime.NumGoroutine() has no Rust equivalent; use tokio task count if available
     m.Set(processGoRoutineTotal, tokio::runtime::Handle::try_current().map(|h| h.metrics().num_alive_tasks()).unwrap_or(0) as f64, &[]);
 
-    if *globalBootTime != SystemTime::UNIX_EPOCH {
-        m.Set(processUptimeSeconds, globalBootTime.elapsed().unwrap_or_default().as_secs_f64(), &[]);
+    if *app().life.boot_time != SystemTime::UNIX_EPOCH {
+        m.Set(processUptimeSeconds, app().life.boot_time.elapsed().unwrap_or_default().as_secs_f64(), &[]);
     }
 
     if std::env::consts::OS != globalWindowsOSName && std::env::consts::OS != globalMacOSName {

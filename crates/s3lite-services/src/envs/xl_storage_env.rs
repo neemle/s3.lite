@@ -49,7 +49,7 @@ impl XlStorageEnv for RootXlStorageEnv {
     }
 
     fn drive_active_monitoring(&self) -> bool {
-        *globalDriveMonitoring
+        *app().life.drive_monitoring
     }
 
     fn inline_block(&self) -> i64 {

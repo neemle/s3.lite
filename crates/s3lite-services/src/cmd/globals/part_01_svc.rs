@@ -149,8 +149,6 @@ pub use s3lite_types::reloc::layout::{disksLayout, poolDisksLayout, serverCtxt};
 
 
 
-// Time when the server is started
-pub static globalBootTime: Lazy<SystemTime> = Lazy::new(|| SystemTime::from(UTCNow()));
 
 
 

@@ -33,7 +33,7 @@ impl ConsoleEnv for RootConsoleEnv {
     }
 
     fn uptime_secs(&self) -> u64 {
-        globalBootTime.elapsed().map(|d| d.as_secs()).unwrap_or(0)
+        app().life.boot_time.elapsed().map(|d| d.as_secs()).unwrap_or(0)
     }
 
     async fn usage(&self, ctx: &Ctx, objects: Arc<dyn s3lite_api::ports::object::ObjectLayer>) -> UsageSummary {

@@ -67,10 +67,10 @@ impl srvProfiler for profilerWrapper {
 
 // Returns current profile data, returns error if there is no active
 // profiling in progress. Stops an active profile.
-pub fn getProfileData() -> Result<HashMap<String, Vec<u8>>> {
-    let _g = app().tele.profiler_mu.lock();
+pub fn getProfileData(tele: &TeleState) -> Result<HashMap<String, Vec<u8>>> {
+    let _g = tele.profiler_mu.lock();
 
-    let mut gp = app().tele.profiler.lock();
+    let mut gp = tele.profiler.lock();
     if gp.len() == 0 {
         return Err(anyhow!("profiler not enabled"));
     }

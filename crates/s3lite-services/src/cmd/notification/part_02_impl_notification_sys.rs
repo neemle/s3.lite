@@ -287,7 +287,7 @@ impl NotificationSys {
                 }
             };
 
-            let data = match getProfileData() {
+            let data = match getProfileData(&app().tele) {
                 Ok(d) => d,
                 Err(err) => {
                     let reqInfo = { let r = logger::ReqInfo::default(); r.AppendTags("peerAddress", &thisAddr.String()); r };

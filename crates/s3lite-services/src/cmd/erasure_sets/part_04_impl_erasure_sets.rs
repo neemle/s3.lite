@@ -145,7 +145,7 @@ impl erasureSets {
                             xldisk.totalDeletes.store(commonDeletes, std::sync::atomic::Ordering::SeqCst);
                             let _ = xldisk.storage.setDeleteAttribute(commonDeletes); // Go ignores the returned error
 
-                            if *globalDriveMonitoring {
+                            if *app().life.drive_monitoring {
                                 let xld = xldisk.clone();
                                 tokio::spawn(async move {
                                     let c = xld.diskCtx.clone();

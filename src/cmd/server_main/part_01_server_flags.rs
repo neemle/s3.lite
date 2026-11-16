@@ -227,7 +227,7 @@ pub static ServerFlags: Lazy<Vec<cli::Flag>> = Lazy::new(|| vec![
 pub static serverCmd: Lazy<cli::Command> = Lazy::new(|| cli::Command {
     Name: "server".to_string(),
     Usage: "start object storage server".to_string(),
-    Flags: { let mut f = ServerFlags.clone(); f.extend(GlobalFlags.iter().cloned()); f },
+    Flags: { let mut f = ServerFlags.clone(); f.extend(globalFlags()); f },
     // serverMain is async in the Rust port; run it to completion from the (sync) cli action.
     Action: Some(Box::new(|ctx: &cli::Context| {
         s3lite_rt::block_on(serverMain(ctx))
