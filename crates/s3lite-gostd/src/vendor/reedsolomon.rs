@@ -3,29 +3,7 @@
 //! Go semantics kept: a zero-length shard means "missing"; `Split` pads all shards to equal size.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
-use super::errors::SentinelErr;
 use reed_solomon_erasure::galois_8::ReedSolomon as Rs;
-
-// ErrInvShardNum will be returned by New, if you attempt to create an Encoder where either data or parity shards is zero or less.
-pub static ErrInvShardNum: SentinelErr = SentinelErr::new("cannot create Encoder with less than one data shard or less than zero parity shards");
-// ErrMaxShardNum will be returned by New, if you attempt to create an Encoder where data and parity shards are bigger than the order of GF(2^8).
-pub static ErrMaxShardNum: SentinelErr = SentinelErr::new("cannot create Encoder with more than 256 data+parity shards");
-// ErrNotSupported is returned when an operation is not supported.
-pub static ErrNotSupported: SentinelErr = SentinelErr::new("operation not supported");
-// ErrShortData will be returned by Split(), if there isn't enough data to fill the number of shards.
-pub static ErrShortData: SentinelErr = SentinelErr::new("not enough data to fill the number of requested shards");
-// ErrTooFewShards is returned if too few shards were given to Encode/Verify/Reconstruct/Update.
-pub static ErrTooFewShards: SentinelErr = SentinelErr::new("too few shards given");
-// ErrShardNoData will be returned if there are no shards, or if the length of all shards is zero.
-pub static ErrShardNoData: SentinelErr = SentinelErr::new("no shard data");
-// ErrShardSize is returned if shard length isn't the same for all shards.
-pub static ErrShardSize: SentinelErr = SentinelErr::new("shard sizes do not match");
-// ErrInvalidInput is returned if invalid input parameter of Update.
-pub static ErrInvalidInput: SentinelErr = SentinelErr::new("invalid input");
-// ErrReconstructRequired is returned if too few data shards are intact and a reconstruction is required before an operation can complete.
-pub static ErrReconstructRequired: SentinelErr = SentinelErr::new("reconstruction required as one or more required data shards are nil");
-// ErrShortBuffer is returned when a buffer is too small.
-pub static ErrShortBuffer: SentinelErr = SentinelErr::new("short buffer");
 
 /// Option allows to override processing parameters (all ignored by this stand-in).
 #[derive(Debug, Clone)]
@@ -71,10 +49,10 @@ pub struct reedSolomon {
 /// New creates a new encoder and initializes it to the number of data shards and parity shards that you want to use.
 pub fn New(dataShards: usize, parityShards: usize, opts: &[Opt]) -> Result<Arc<dyn Encoder>> {
     if dataShards == 0 {
-        return Err(ErrInvShardNum.clone());
+        return Err(anyhow::Error::new(ShardError::InvShardNum));
     }
     if dataShards + parityShards > 256 {
-        return Err(ErrMaxShardNum.clone());
+        return Err(anyhow::Error::new(ShardError::MaxShardNum));
     }
     let rs = if parityShards > 0 {
         Some(Rs::new(dataShards, parityShards).map_err(|e| anyhow!("{:?}", e))?)
@@ -92,9 +70,9 @@ pub fn AllocAligned(shards: usize, each: usize) -> Vec<Vec<u8>> {
 fn mapErr(e: reed_solomon_erasure::Error) -> Error {
     use reed_solomon_erasure::Error as E;
     match e {
-        E::IncorrectShardSize => ErrShardSize.clone(),
-        E::EmptyShard => ErrShardNoData.clone(),
-        E::TooFewShards | E::TooFewShardsPresent => ErrTooFewShards.clone(),
+        E::IncorrectShardSize => anyhow::Error::new(ShardError::ShardSize),
+        E::EmptyShard => anyhow::Error::new(ShardError::ShardNoData),
+        E::TooFewShards | E::TooFewShardsPresent => anyhow::Error::new(ShardError::TooFewShards),
         other => anyhow!("{:?}", other),
     }
 }
@@ -108,21 +86,21 @@ impl reedSolomon {
                 if size == 0 {
                     size = s.len();
                 } else if size != s.len() {
-                    return Err(ErrShardSize.clone());
+                    return Err(anyhow::Error::new(ShardError::ShardSize));
                 }
             } else if !nilok {
-                return Err(ErrShardNoData.clone());
+                return Err(anyhow::Error::new(ShardError::ShardNoData));
             }
         }
         if size == 0 {
-            return Err(ErrShardNoData.clone());
+            return Err(anyhow::Error::new(ShardError::ShardNoData));
         }
         Ok(())
     }
 
     fn reconstructImpl(&self, shards: &mut [Vec<u8>], dataOnly: bool) -> Result<()> {
         if shards.len() != self.totalShards {
-            return Err(ErrTooFewShards.clone());
+            return Err(anyhow::Error::new(ShardError::TooFewShards));
         }
         self.checkShards(shards, true)?;
         let limit = if dataOnly { self.dataShards } else { self.totalShards };
@@ -132,11 +110,11 @@ impl reedSolomon {
         }
         let present = shards.iter().filter(|s| s.len() != 0).count();
         if present < self.dataShards {
-            return Err(ErrTooFewShards.clone());
+            return Err(anyhow::Error::new(ShardError::TooFewShards));
         }
         let rs = match &self.rs {
             Some(rs) => rs,
-            None => return Err(ErrTooFewShards.clone()),
+            None => return Err(anyhow::Error::new(ShardError::TooFewShards)),
         };
         let mut opt: Vec<Option<Vec<u8>>> = shards.iter_mut().map(|s| if s.len() == 0 { None } else { Some(std::mem::take(s)) }).collect();
         let r = if dataOnly { rs.reconstruct_data(&mut opt) } else { rs.reconstruct(&mut opt) };
@@ -152,12 +130,12 @@ impl reedSolomon {
 impl Encoder for reedSolomon {
     fn Encode(&self, shards: &mut [Vec<u8>]) -> Result<()> {
         if shards.len() != self.totalShards {
-            return Err(ErrTooFewShards.clone());
+            return Err(anyhow::Error::new(ShardError::TooFewShards));
         }
         // Parity shards may be empty: allocate them.
         let size = shards[..self.dataShards].iter().map(|s| s.len()).max().unwrap_or(0);
         if size == 0 {
-            return Err(ErrShardNoData.clone());
+            return Err(anyhow::Error::new(ShardError::ShardNoData));
         }
         for s in shards[self.dataShards..].iter_mut() {
             if s.len() == 0 {
@@ -173,7 +151,7 @@ impl Encoder for reedSolomon {
 
     fn Verify(&self, shards: &[Vec<u8>]) -> Result<bool> {
         if shards.len() != self.totalShards {
-            return Err(ErrTooFewShards.clone());
+            return Err(anyhow::Error::new(ShardError::TooFewShards));
         }
         self.checkShards(shards, false)?;
         match &self.rs {
@@ -201,10 +179,10 @@ impl Encoder for reedSolomon {
     // TODO(port): Update only touches changed shards in Go; here the parity is recomputed.
     fn Update(&self, shards: &mut [Vec<u8>], newDatashards: &[Vec<u8>]) -> Result<()> {
         if newDatashards.len() != self.dataShards {
-            return Err(ErrInvalidInput.clone());
+            return Err(anyhow::Error::new(ShardError::InvalidInput));
         }
         if shards.len() != self.totalShards {
-            return Err(ErrInvalidInput.clone());
+            return Err(anyhow::Error::new(ShardError::InvalidInput));
         }
         for (i, n) in newDatashards.iter().enumerate() {
             if n.len() != 0 {
@@ -219,7 +197,7 @@ impl Encoder for reedSolomon {
 
     fn Split(&self, data: &[u8]) -> Result<Vec<Vec<u8>>> {
         if data.len() == 0 {
-            return Err(ErrShortData.clone());
+            return Err(anyhow::Error::new(ShardError::ShortData));
         }
         let perShard = (data.len() + self.dataShards - 1) / self.dataShards;
         let mut out: Vec<Vec<u8>> = Vec::with_capacity(self.totalShards);
@@ -237,18 +215,18 @@ impl Encoder for reedSolomon {
 
     fn Join(&self, dst: &mut dyn std::io::Write, shards: &[Vec<u8>], outSize: usize) -> Result<()> {
         if shards.len() < self.dataShards {
-            return Err(ErrTooFewShards.clone());
+            return Err(anyhow::Error::new(ShardError::TooFewShards));
         }
         let shards = &shards[..self.dataShards];
         let mut size = 0usize;
         for s in shards {
             if s.len() == 0 {
-                return Err(ErrReconstructRequired.clone());
+                return Err(anyhow::Error::new(ShardError::ReconstructRequired));
             }
             size += s.len();
         }
         if size < outSize {
-            return Err(ErrShortData.clone());
+            return Err(anyhow::Error::new(ShardError::ShortData));
         }
         let mut write = outSize;
         for s in shards {
@@ -261,4 +239,39 @@ impl Encoder for reedSolomon {
         }
         Ok(())
     }
+}
+
+// Failures of the Reed-Solomon coder (klauspost/reedsolomon error values).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum ShardError {
+    /// ShardError::InvShardNum will be returned by New, if you attempt to create an Encoder where either data or parity shards is zero or less.
+    #[error("cannot create Encoder with less than one data shard or less than zero parity shards")]
+    InvShardNum,
+    /// ShardError::MaxShardNum will be returned by New, if you attempt to create an Encoder where data and parity shards are bigger than the order of GF(2^8).
+    #[error("cannot create Encoder with more than 256 data+parity shards")]
+    MaxShardNum,
+    /// ShardError::NotSupported is returned when an operation is not supported.
+    #[error("operation not supported")]
+    NotSupported,
+    /// ShardError::ShortData will be returned by Split(), if there isn't enough data to fill the number of shards.
+    #[error("not enough data to fill the number of requested shards")]
+    ShortData,
+    /// ShardError::TooFewShards is returned if too few shards were given to Encode/Verify/Reconstruct/Update.
+    #[error("too few shards given")]
+    TooFewShards,
+    /// ShardError::ShardNoData will be returned if there are no shards, or if the length of all shards is zero.
+    #[error("no shard data")]
+    ShardNoData,
+    /// ShardError::ShardSize is returned if shard length isn't the same for all shards.
+    #[error("shard sizes do not match")]
+    ShardSize,
+    /// ShardError::InvalidInput is returned if invalid input parameter of Update.
+    #[error("invalid input")]
+    InvalidInput,
+    /// ShardError::ReconstructRequired is returned if too few data shards are intact and a reconstruction is required before an operation can complete.
+    #[error("reconstruction required as one or more required data shards are nil")]
+    ReconstructRequired,
+    /// ShardError::ShortBuffer is returned when a buffer is too small.
+    #[error("short buffer")]
+    ShortBuffer,
 }

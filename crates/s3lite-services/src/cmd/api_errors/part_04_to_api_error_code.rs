@@ -158,7 +158,7 @@ pub fn toAPIErrorCode(ctx: &Ctx, err: impl std::borrow::Borrow<Error>) -> APIErr
             apiErr = ErrServerNotInitialized;
         } else if s3lite_errkit::has(&err, &BucketMetadataError::BucketMetadataNotInitialized) {
             apiErr = ErrBucketMetadataNotInitialized;
-        } else if errors::Is(&err, &hash::ErrInvalidChecksum) {
+        } else if s3lite_errkit::has(&err, &hash::ErrInvalidChecksum) {
             apiErr = ErrInvalidChecksum;
         }
 
@@ -174,7 +174,7 @@ pub fn toAPIErrorCode(ctx: &Ctx, err: impl std::borrow::Borrow<Error>) -> APIErr
 
     // etcd specific errors, a key is always a bucket for us return
     // ErrNoSuchBucket in such a case.
-    if errors::Is(&err, &dns::ErrNoEntriesFound) {
+    if s3lite_errkit::has(&err, &dns::DnsError::NoEntriesFound) {
         return ErrNoSuchBucket;
     }
 

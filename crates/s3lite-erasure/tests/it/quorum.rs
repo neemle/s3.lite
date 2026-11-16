@@ -6,7 +6,7 @@ use s3lite_erasure::cmd::{
     hashOrder, listObjectParities, objectOpIgnoredErrs, objectQuorumFromMeta, reduceErrs, reduceReadQuorumErrs,
     reduceWriteQuorumErrs, shuffleCheckParts, shuffleDisks, shuffleWithDist, timeSentinel,
 };
-use s3lite_gostd::vendor::errors::ErrTarget;
+use s3lite_errkit::ErrMatch;
 use s3lite_testkit::catch_panic;
 use s3lite_time::Timestamp;
 use s3lite_types::cmd::{newFileInfo, FileInfo, StorageError as SE};
@@ -36,7 +36,7 @@ fn reduce_errs_picks_the_most_frequent_answer_and_prefers_success_on_ties() {
     let errs = vec![some(SE::DiskNotFound), some(SE::DiskNotFound), None];
     let (n, e) = reduceErrs(&errs, &[]);
     assert_eq!(n, 2);
-    assert!(SE::DiskNotFound.matches_err(&e.unwrap()));
+    assert!(SE::DiskNotFound.matches(&e.unwrap()));
 }
 
 #[test]
@@ -61,9 +61,9 @@ fn quorum_reducers_return_the_quorum_error_when_the_vote_is_too_thin() {
         some(SE::DiskNotFound),
     ];
     let e = reduceReadQuorumErrs(&ctx(), &errs, &[], 3).expect("2 votes are below quorum 3");
-    assert!(ErasureError::ReadQuorum.matches_err(&e), "{e:?}");
+    assert!(ErasureError::ReadQuorum.matches(&e), "{e:?}");
     let e = reduceWriteQuorumErrs(&ctx(), &errs, &[], 3).expect("below write quorum");
-    assert!(ErasureError::WriteQuorum.matches_err(&e), "{e:?}");
+    assert!(ErasureError::WriteQuorum.matches(&e), "{e:?}");
     assert!(
         reduceReadQuorumErrs(&ctx(), &errs, &[], 2).is_none(),
         "success wins a tie at quorum 2"

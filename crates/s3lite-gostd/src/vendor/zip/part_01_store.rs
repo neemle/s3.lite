@@ -17,10 +17,6 @@ pub(super) const zipVersion20: u16 = 20;
 pub(super) const dataDescriptorFlag: u16 = 0x8;
 pub(super) const utf8Flag: u16 = 0x800;
 
-pub static ErrFormat: super::super::errors::SentinelErr = super::super::errors::SentinelErr::new("zip: not a valid zip file");
-pub static ErrAlgorithm: super::super::errors::SentinelErr = super::super::errors::SentinelErr::new("zip: unsupported compression algorithm");
-pub static ErrChecksum: super::super::errors::SentinelErr = super::super::errors::SentinelErr::new("zip: checksum error");
-
 // ---------------------------------------------------------------------------------------------
 // FileInfo / FileHeader
 // ---------------------------------------------------------------------------------------------
@@ -273,4 +269,15 @@ pub fn NewWriter<W: Sink>(w: W) -> Writer {
 
 pub(super) fn zerr(msg: &str) -> Error {
     anyhow!("{}", msg)
+}
+
+// Failures of the zip reader.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum ZipError {
+    #[error("zip: not a valid zip file")]
+    Format,
+    #[error("zip: unsupported compression algorithm")]
+    Algorithm,
+    #[error("zip: checksum error")]
+    Checksum,
 }

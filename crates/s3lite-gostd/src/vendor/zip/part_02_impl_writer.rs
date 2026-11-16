@@ -88,7 +88,7 @@ impl Writer {
         } else {
             fh.Flags |= dataDescriptorFlag;
             if fh.Method != Store && fh.Method != Deflate {
-                return Err(ErrAlgorithm.clone());
+                return Err(anyhow::Error::new(ZipError::Algorithm));
             }
         }
         let (date, time) = dosDateTime(&fh.Modified);
@@ -278,7 +278,7 @@ impl File {
         let d = &self.data;
         let o = self.headerOffset as usize;
         if o + 30 > d.len() || u32::from_le_bytes(d[o..o + 4].try_into().unwrap()) != fileHeaderSignature {
-            return Err(ErrFormat.clone());
+            return Err(anyhow::Error::new(ZipError::Format));
         }
         let nlen = u16::from_le_bytes([d[o + 26], d[o + 27]]) as usize;
         let elen = u16::from_le_bytes([d[o + 28], d[o + 29]]) as usize;
@@ -288,17 +288,17 @@ impl File {
     /// Open returns a reader that provides access to the file's contents.
     pub fn Open(&self) -> Result<FileReader> {
         let start = self.DataOffset()? as usize;
-        let end = start.checked_add(self.CompressedSize64 as usize).ok_or_else(|| ErrFormat.clone())?;
+        let end = start.checked_add(self.CompressedSize64 as usize).ok_or_else(|| anyhow::Error::new(ZipError::Format))?;
         if end > self.data.len() {
-            return Err(ErrFormat.clone());
+            return Err(anyhow::Error::new(ZipError::Format));
         }
         let comp = self.data[start..end].to_vec();
         let r: Box<dyn Read + Send> = match self.Method {
             Store => Box::new(Cursor::new(comp)),
             Deflate => Box::new(flate2::read::DeflateDecoder::new(Cursor::new(comp))),
-            _ => return Err(ErrAlgorithm.clone()),
+            _ => return Err(anyhow::Error::new(ZipError::Algorithm)),
         };
-        // TODO(port): CRC32 verification at EOF (Go returns ErrChecksum)
+        // TODO(port): CRC32 verification at EOF (Go returns ZipError::Checksum)
         Ok(FileReader { r })
     }
 }

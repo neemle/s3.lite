@@ -130,7 +130,7 @@ impl objectAPIHandlers {
                 Err(err) => {
                     // ErrNotImplemented indicates a DNS backend that doesn't need to check if bucket already
                     // exists elsewhere
-                    if crate::vendor::errors::Is(&err, &dns::ErrNoEntriesFound) || crate::vendor::errors::Is(&err, &dns::ErrNotImplemented) {
+                    if s3lite_errkit::has(&err, &dns::DnsError::NoEntriesFound) || s3lite_errkit::has(&err, &dns::DnsError::NotImplemented) {
                         // Proceed to creating a bucket.
                         if let Err(err) = objectAPI.MakeBucket(&ctx, &bucket, opts.clone()).await {
                             writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);

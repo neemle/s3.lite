@@ -96,7 +96,7 @@ impl adminAPIHandlers {
             let dnsBuckets = match globalDNSConfig.as_ref().unwrap().List().await {
                 Ok(v) => v,
                 Err(err) => {
-                    if !IsErrIgnored(&err, &[&dns::ErrNoEntriesFound, &dns::ErrDomainMissing]) {
+                    if !IsErrIgnored(&err, &[&dns::DnsError::NoEntriesFound, &dns::DnsError::DomainMissing]) {
                         writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());
                         return;
                     }

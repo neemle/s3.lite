@@ -109,7 +109,7 @@ impl S3PeerSys {
     // HealBucket - heals buckets at node level
     pub async fn HealBucket(&self, ctx: &Ctx, bucket: &str, mut opts: madmin::HealOpts) -> Result<madmin::HealResultItem> {
         let sys = self;
-        let ignored: Vec<&dyn crate::vendor::errors::ErrTarget> = bucketOpIgnoredErrs.iter().map(|e| e as &dyn crate::vendor::errors::ErrTarget).collect();
+        let ignored: Vec<&dyn s3lite_errkit::ErrMatch> = bucketOpIgnoredErrs.iter().map(|e| e as &dyn s3lite_errkit::ErrMatch).collect();
         let g = errgroup::WithNErrs(sys.peerClients.len());
 
         for (idx, client) in sys.peerClients.iter().enumerate() {
@@ -209,7 +209,7 @@ impl S3PeerSys {
     //   - For each pool, check if the bucket exists in N/2+1 nodes before including it in the final result
     pub async fn ListBuckets(&self, ctx: &Ctx, opts: BucketOptions) -> Result<Vec<BucketInfo>> {
         let sys = self;
-        let ignored: Vec<&dyn crate::vendor::errors::ErrTarget> = bucketOpIgnoredErrs.iter().map(|e| e as &dyn crate::vendor::errors::ErrTarget).collect();
+        let ignored: Vec<&dyn s3lite_errkit::ErrMatch> = bucketOpIgnoredErrs.iter().map(|e| e as &dyn s3lite_errkit::ErrMatch).collect();
         let g = errgroup::WithNErrs(sys.peerClients.len());
 
         let nodeBuckets: Arc<parking_lot::Mutex<Vec<Option<Vec<BucketInfo>>>>> =
@@ -302,7 +302,7 @@ impl S3PeerSys {
     // GetBucketInfo returns bucket stat info about bucket on disk across all peers
     pub async fn GetBucketInfo(&self, ctx: &Ctx, bucket: &str, opts: BucketOptions) -> Result<BucketInfo> {
         let sys = self;
-        let ignored: Vec<&dyn crate::vendor::errors::ErrTarget> = bucketOpIgnoredErrs.iter().map(|e| e as &dyn crate::vendor::errors::ErrTarget).collect();
+        let ignored: Vec<&dyn s3lite_errkit::ErrMatch> = bucketOpIgnoredErrs.iter().map(|e| e as &dyn s3lite_errkit::ErrMatch).collect();
         let g = errgroup::WithNErrs(sys.peerClients.len());
 
         let bucketInfos: Arc<parking_lot::Mutex<Vec<BucketInfo>>> =
@@ -354,7 +354,7 @@ impl S3PeerSys {
     // MakeBucket creates bucket across all peers
     pub async fn MakeBucket(&self, ctx: &Ctx, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
         let sys = self;
-        let ignored: Vec<&dyn crate::vendor::errors::ErrTarget> = bucketOpIgnoredErrs.iter().map(|e| e as &dyn crate::vendor::errors::ErrTarget).collect();
+        let ignored: Vec<&dyn s3lite_errkit::ErrMatch> = bucketOpIgnoredErrs.iter().map(|e| e as &dyn s3lite_errkit::ErrMatch).collect();
         let g = errgroup::WithNErrs(sys.peerClients.len());
         for (idx, client) in sys.peerClients.iter().enumerate() {
             let client = client.clone();
@@ -388,7 +388,7 @@ impl S3PeerSys {
     // DeleteBucket deletes bucket across all peers
     pub async fn DeleteBucket(&self, ctx: &Ctx, bucket: &str, opts: DeleteBucketOptions) -> Result<()> {
         let sys = self;
-        let ignored: Vec<&dyn crate::vendor::errors::ErrTarget> = bucketOpIgnoredErrs.iter().map(|e| e as &dyn crate::vendor::errors::ErrTarget).collect();
+        let ignored: Vec<&dyn s3lite_errkit::ErrMatch> = bucketOpIgnoredErrs.iter().map(|e| e as &dyn s3lite_errkit::ErrMatch).collect();
         let g = errgroup::WithNErrs(sys.peerClients.len());
         for (idx, client) in sys.peerClients.iter().enumerate() {
             let client = client.clone();

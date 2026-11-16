@@ -110,14 +110,14 @@ pub struct BucketAccessPolicy {
 }
 
 // IsErrIgnored returns whether given error is ignored or not.
-pub fn IsErrIgnored(err: &Error, ignoredErrs: &[&dyn crate::vendor::errors::ErrTarget]) -> bool {
+pub fn IsErrIgnored(err: &Error, ignoredErrs: &[&dyn s3lite_errkit::ErrMatch]) -> bool {
     IsErr(err, ignoredErrs)
 }
 
 // IsErr returns whether given error is exact error.
-pub fn IsErr(err: &Error, errs: &[&dyn crate::vendor::errors::ErrTarget]) -> bool {
+pub fn IsErr(err: &Error, errs: &[&dyn s3lite_errkit::ErrMatch]) -> bool {
     for exactErr in errs.iter() {
-        if exactErr.matches_err(err) {
+        if exactErr.matches(err) {
             return true;
         }
     }

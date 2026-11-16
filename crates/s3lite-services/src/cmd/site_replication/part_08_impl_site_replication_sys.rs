@@ -56,7 +56,7 @@ impl SiteReplicationSys {
             let mut meta = match globalBucketMetadataSys.GetConfigFromDisk(&GlobalContext, &bucket).await {
                 Ok(m) => m,
                 Err(err) => {
-                    if !errors_Is(&err, &ConfigError::NotFound) {
+                    if !s3lite_errkit::has(&err, &ConfigError::NotFound) {
                         return Err(errSRBackendIssue(err).into());
                     }
                     newBucketMetadata(&bucket)

@@ -204,7 +204,7 @@ pub fn toAdminAPIErr(ctx: &Ctx, err: impl crate::vendor::errors::IntoOwnedErr) -
                 HTTPStatusCode: StatusBadRequest,
                 ..Default::default()
             };
-        } else if errors::Is(&err, &kes::ErrKeyExists) {
+        } else if s3lite_errkit::has(&err, &kes::ErrKeyExists) {
             apiErr = APIError {
                 Code: "XMinioKMSKeyExists".to_string(),
                 Description: err.to_string(),
@@ -248,7 +248,7 @@ pub fn toAdminAPIErr(ctx: &Ctx, err: impl crate::vendor::errors::IntoOwnedErr) -
                 HTTPStatusCode: StatusBadRequest,
                 ..Default::default()
             };
-        } else if errors::Is(&err, &errTierInvalidConfig) {
+        } else if s3lite_errkit::has(&err, &*errTierInvalidConfig) {
             apiErr = APIError {
                 Code: "XMinioAdminTierInvalidConfig".to_string(),
                 Description: err.to_string(),

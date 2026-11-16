@@ -586,7 +586,7 @@ impl ObjectIterator {
                 return Ok(o);
             }
             if self.done {
-                return Err(iterator::Done.clone());
+                return Err(anyhow::Error::new(iterator::IteratorError::Done));
             }
             if !self.started {
                 self.started = true;

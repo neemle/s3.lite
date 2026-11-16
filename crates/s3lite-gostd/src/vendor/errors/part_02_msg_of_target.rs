@@ -6,76 +6,6 @@ use std::fmt;
 use std::sync::OnceLock;
 use super::*;
 
-pub(super) fn msg_of_target<T: ?Sized>(t: &T) -> Option<String> {
-    if let Some(e) = as_exact::<T, Error>(t) {
-        return Some(e.to_string());
-    }
-    if let Some(e) = as_exact::<T, &Error>(t) {
-        return Some(e.to_string());
-    }
-    if let Some(e) = as_exact::<T, &&Error>(t) {
-        return Some(e.to_string());
-    }
-    if let Some(e) = as_exact::<T, SentinelErr>(t) {
-        return Some(e.message().to_string());
-    }
-    if let Some(e) = as_exact::<T, &SentinelErr>(t) {
-        return Some(e.message().to_string());
-    }
-    if let Some(e) = as_exact::<T, std::sync::LazyLock<Error>>(t) {
-        return Some(e.to_string());
-    }
-    if let Some(e) = as_exact::<T, std::sync::LazyLock<SentinelErr>>(t) {
-        return Some(e.message().to_string());
-    }
-    if let Some(e) = as_exact::<T, once_cell::sync::Lazy<Error>>(t) {
-        return Some(e.to_string());
-    }
-    if let Some(e) = as_exact::<T, once_cell::sync::Lazy<SentinelErr>>(t) {
-        return Some(e.message().to_string());
-    }
-    if let Some(e) = as_exact::<T, Arc<Error>>(t) {
-        return Some(e.to_string());
-    }
-    if let Some(e) = as_exact::<T, Box<Error>>(t) {
-        return Some(e.to_string());
-    }
-    if let Some(e) = as_exact::<T, Shared>(t) {
-        return Some(e.to_string());
-    }
-    if let Some(e) = as_exact::<T, &str>(t) {
-        return Some(e.to_string());
-    }
-    if let Some(e) = as_exact::<T, String>(t) {
-        return Some(e.clone());
-    }
-    None
-}
-
-/// errors.Is(err, target)
-pub fn Is<E: ErrSource + ?Sized, T: fmt::Debug + ?Sized>(err: &E, target: &T) -> bool {
-    if let Some(msg) = msg_of_target(target) {
-        return err.visit_chain(&mut |c| elem_matches_msg(c, &msg));
-    }
-    if let Some(en) = as_exact::<T, crate::vendor::syscall::Errno>(target) {
-        let code = en.0;
-        return err.visit_chain(&mut |c| match c.downcast_ref::<std::io::Error>() {
-            Some(ioe) => ioe.raw_os_error() == Some(code),
-            None => false,
-        });
-    }
-    if let Some(k) = as_exact::<T, std::io::ErrorKind>(target) {
-        let k = *k;
-        return err.visit_chain(&mut |c| match c.downcast_ref::<std::io::Error>() {
-            Some(ioe) => ioe.kind() == k,
-            None => false,
-        });
-    }
-    // any other (typed) error value: compare Debug representations of the chain elements.
-    let want = format!("{:?}", target);
-    err.visit_chain(&mut |c| format!("{:?}", c) == want)
-}
-
 /// Accepts `Error`, `&Error` (lossy re-wrap, message chain only) wherever Go passes an `error` by value.
 pub trait IntoOwnedErr {
     fn into_owned_err(self) -> Error;
@@ -89,33 +19,6 @@ impl IntoOwnedErr for &Error {
     fn into_owned_err(self) -> Error {
         Shared::wrap(self)
     }
-}
-impl IntoOwnedErr for SentinelErr {
-    fn into_owned_err(self) -> Error {
-        self.clone_err()
-    }
-}
-impl IntoOwnedErr for &SentinelErr {
-    fn into_owned_err(self) -> Error {
-        self.clone_err()
-    }
-}
-
-/// A sentinel/target usable in `errors::Is` position behind a trait object, so that helper signatures can take
-/// `&[&dyn ErrTarget]` and accept `&Error`, `&SentinelErr`, `&StorageErr`, `&Lazy<Error>`, ... alike.
-pub trait ErrTarget: Send + Sync {
-    fn matches_err(&self, err: &Error) -> bool;
-}
-impl<T: fmt::Debug + Send + Sync + ?Sized> ErrTarget for T {
-    fn matches_err(&self, err: &Error) -> bool {
-        Is(err, self)
-    }
-}
-
-/// Additive (compile-fix): view a slice of errors/sentinels (e.g. `&objectOpIgnoredErrs[..]`) as `&[&dyn ErrTarget]`
-/// for helpers such as `reduceReadQuorumErrs(.., &ErrTargets(&list[..]), ..)`.
-pub fn ErrTargets<T: ErrTarget>(v: &[T]) -> Vec<&dyn ErrTarget> {
-    v.iter().map(|e| e as &dyn ErrTarget).collect()
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -133,11 +36,6 @@ pub trait ErrCopy {
 impl ErrCopy for Error {
     fn copy_err(&self) -> Error {
         Shared::wrap(self)
-    }
-}
-impl ErrCopy for SentinelErr {
-    fn copy_err(&self) -> Error {
-        self.clone_err()
     }
 }
 impl ErrCopy for std::io::Error {

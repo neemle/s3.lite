@@ -8,7 +8,7 @@ use super::*;
 pub(super) fn parseArchive(data: Vec<u8>) -> Result<Reader> {
     let len = data.len();
     if len < 22 {
-        return Err(ErrFormat.clone());
+        return Err(anyhow::Error::new(ZipError::Format));
     }
     // Find the end of central directory record.
     let lowest = len.saturating_sub(22 + 0xffff);
@@ -24,7 +24,7 @@ pub(super) fn parseArchive(data: Vec<u8>) -> Result<Reader> {
         }
         i -= 1;
     }
-    let e = eocd.ok_or_else(|| ErrFormat.clone())?;
+    let e = eocd.ok_or_else(|| anyhow::Error::new(ZipError::Format))?;
     let count = le16(&data, e + 10) as usize;
     let cdSize = le32(&data, e + 12) as usize;
     let cdOff = le32(&data, e + 16) as usize;
@@ -37,13 +37,13 @@ pub(super) fn parseArchive(data: Vec<u8>) -> Result<Reader> {
     let mut o = cdOff;
     for _ in 0..count {
         if o + 46 > d.len() || le32(d, o) != directoryHeaderSignature {
-            return Err(ErrFormat.clone());
+            return Err(anyhow::Error::new(ZipError::Format));
         }
         let nlen = le16(d, o + 28) as usize;
         let elen = le16(d, o + 30) as usize;
         let cmlen = le16(d, o + 32) as usize;
         if o + 46 + nlen + elen + cmlen > d.len() {
-            return Err(ErrFormat.clone());
+            return Err(anyhow::Error::new(ZipError::Format));
         }
         let flags = le16(d, o + 8);
         let mut csize = le32(d, o + 20) as u64;

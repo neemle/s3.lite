@@ -43,8 +43,8 @@ fn kms_errors_carry_http_status_api_code_and_cause() {
     let e = kms::errKeyCreationFailed("disk full");
     assert_eq!((e.Code, e.APICode), (500, "kms:KeyCreationFailed"));
     assert!(e.Error().contains("disk full") && e.to_string() == e.Error());
-    assert!(kms::errors_Is(&anyhow::Error::new(kms::ErrKeyNotFound), &kms::ErrKeyNotFound));
-    assert!(!kms::errors_Is(&anyhow::Error::new(kms::ErrKeyNotFound), &kms::ErrDecrypt));
+    assert!(s3lite_errkit::has(&anyhow::Error::new(kms::ErrKeyNotFound), &kms::ErrKeyNotFound));
+    assert!(!s3lite_errkit::has(&anyhow::Error::new(kms::ErrKeyNotFound), &kms::ErrDecrypt));
 }
 
 #[tokio::test]

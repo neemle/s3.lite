@@ -181,12 +181,12 @@ async fn writeDataBlocksTo(ctx: &Ctx, dst: &mut dyn io::Writer, enBlocks: &[Vec<
 
     // Do we have enough blocks?
     if enBlocks.len() < dataBlocks {
-        return Err(reedsolomon::ErrTooFewShards.clone().into());
+        return Err(anyhow::Error::new(reedsolomon::ShardError::TooFewShards));
     }
 
     // Do we have enough data?
     if (getDataBlockLen(enBlocks, dataBlocks) as i64) < length {
-        return Err(reedsolomon::ErrShortData.clone().into());
+        return Err(anyhow::Error::new(reedsolomon::ShardError::ShortData));
     }
 
     let mut write = length;

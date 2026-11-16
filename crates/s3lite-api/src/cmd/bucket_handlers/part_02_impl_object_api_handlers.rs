@@ -165,8 +165,8 @@ impl objectAPIHandlers {
                 Ok(v) => v,
                 Err(err) => {
                     if !IsErrIgnored(&err,
-                        &[&dns::ErrNoEntriesFound,
-                        &dns::ErrDomainMissing]) {
+                        &[&dns::DnsError::NoEntriesFound,
+                        &dns::DnsError::DomainMissing]) {
                         writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
                         return;
                     }

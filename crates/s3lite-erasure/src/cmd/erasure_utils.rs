@@ -27,12 +27,12 @@ pub async fn writeDataBlocks(ctx: &Ctx, dst: &mut (dyn AsyncWrite + Unpin + Send
 
     // Do we have enough blocks?
     if enBlocks.len() < dataBlocks {
-        return Err(reedsolomon::ErrTooFewShards.clone().into());
+        return Err(anyhow::Error::new(reedsolomon::ShardError::TooFewShards));
     }
 
     // Do we have enough data?
     if (getDataBlockLen(enBlocks, dataBlocks) as i64) < length {
-        return Err(reedsolomon::ErrShortData.clone().into());
+        return Err(anyhow::Error::new(reedsolomon::ShardError::ShortData));
     }
 
     // Counter to decrement total left to write.

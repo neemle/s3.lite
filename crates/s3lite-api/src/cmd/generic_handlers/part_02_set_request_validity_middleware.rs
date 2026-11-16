@@ -186,7 +186,7 @@ pub fn setBucketForwardingMiddleware(h: http::Handler) -> http::Handler {
             Err(err) => {
                 let (wd, rd) = (w.clone(), r.clone());
                 scopeguard::defer! { logger::AuditLog(&rd.Context(), Some(&wd), Some(&rd), mustGetClaimsFromToken(&rd), &[]); }
-                if err.to_string() == dns::ErrNoEntriesFound.to_string() {
+                if s3lite_errkit::has(&err, &dns::DnsError::NoEntriesFound) {
                     writeErrorResponse(&r.Context(), &mut w, errorCodes.ToAPIErr(ErrNoSuchBucket), &r.URL);
                 } else {
                     writeErrorResponse(&r.Context(), &mut w, toAPIError(&r.Context(), err), &r.URL);

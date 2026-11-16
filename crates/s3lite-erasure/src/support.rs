@@ -19,12 +19,12 @@ pub(crate) fn bootLogIf(ctx: &Ctx, err: impl logger::AsLogErr, errKind: &[&str])
 }
 
 /// IsErr returns whether given error is exact error.
-pub(crate) fn IsErr(err: &anyhow::Error, errs: &[&dyn s3lite_gostd::vendor::errors::ErrTarget]) -> bool {
-    errs.iter().any(|e| e.matches_err(err))
+pub(crate) fn IsErr(err: &anyhow::Error, errs: &[&dyn s3lite_errkit::ErrMatch]) -> bool {
+    errs.iter().any(|e| e.matches(err))
 }
 
 /// IsErrIgnored returns whether given error is ignored or not.
-pub(crate) fn IsErrIgnored(err: &anyhow::Error, ignoredErrs: &[&dyn s3lite_gostd::vendor::errors::ErrTarget]) -> bool {
+pub(crate) fn IsErrIgnored(err: &anyhow::Error, ignoredErrs: &[&dyn s3lite_errkit::ErrMatch]) -> bool {
     IsErr(err, ignoredErrs)
 }
 

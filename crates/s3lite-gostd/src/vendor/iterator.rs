@@ -1,11 +1,6 @@
 //! vendor shim `iterator` (owner: G4) -- stand-in for google.golang.org/api/iterator.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
-use crate::vendor::errors::SentinelErr;
-
-/// Done is returned by an iterator's Next method when the iteration is
-/// complete; when there are no more items to return.
-pub static Done: SentinelErr = SentinelErr::new("no more items in iterator");
 
 /// PageInfo contains information about an iterator's paging state.
 #[derive(Clone, Debug, Default)]
@@ -56,7 +51,7 @@ impl<I: Pageable> Pager<I> {
                     n += 1;
                 }
                 Err(e) => {
-                    if crate::vendor::errors::Is(&e, &Done) {
+                    if s3lite_errkit::has(&e, &IteratorError::Done) {
                         break;
                     }
                     return Err(e);
@@ -67,4 +62,13 @@ impl<I: Pageable> Pager<I> {
         self.pageToken = tok.clone();
         Ok(tok)
     }
+}
+
+// Iteration ends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum IteratorError {
+    /// Done is returned by an iterator's Next method when the iteration is
+    /// complete; when there are no more items to return.
+    #[error("no more items in iterator")]
+    Done,
 }

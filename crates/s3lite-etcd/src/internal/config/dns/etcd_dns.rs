@@ -6,12 +6,6 @@ use crate::prelude::*;
 // TODO(port): go.etcd.io/etcd/client/v3 -> assumed shim module `crate::pkg::etcd::clientv3` (async API, Get/Put/Delete with option vec)
 use crate::pkg::etcd::clientv3;
 
-// ErrNoEntriesFound - Indicates no entries were found for the given key (directory)
-pub const ErrNoEntriesFound: &str = "No entries found for this key";
-
-// ErrDomainMissing - Indicates domain is missing
-pub const ErrDomainMissing: &str = "domain is missing";
-
 pub const etcdPathSeparator: &str = "/";
 
 // stands in for context.WithTimeout(context.Background(), defaultContextTimeout) + cancel()
@@ -56,7 +50,7 @@ impl CoreDNS {
             // only if we are looking at `domain` as true
             // we should return error here.
             if domain && r.Count == 0 {
-                return Err(anyhow!(ErrDomainMissing));
+                return Err(anyhow::Error::new(DnsError::DomainMissing));
             }
         }
 
@@ -128,7 +122,7 @@ impl Store for CoreDNS {
             }
         }
         if srvRecords.len() == 0 {
-            return Err(anyhow!(ErrNoEntriesFound));
+            return Err(anyhow::Error::new(DnsError::NoEntriesFound));
         }
         Ok(srvRecords)
     }
@@ -257,4 +251,18 @@ pub async fn NewCoreDNS(cfg: clientv3::Config, setters: Vec<EtcdOption>) -> Resu
     args.domainIPs = domainIPsWithoutPorts;
 
     Ok(Arc::new(args))
+}
+
+// Failures of the DNS (bucket federation) stores.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum DnsError {
+    /// ErrNoEntriesFound - Indicates no entries were found for the given key (directory)
+    #[error("No entries found for this key")]
+    NoEntriesFound,
+    /// ErrDomainMissing - Indicates domain is missing
+    #[error("domain is missing")]
+    DomainMissing,
+    /// ErrNotImplemented - Indicates the functionality which is not implemented
+    #[error("The method is not implemented")]
+    NotImplemented,
 }

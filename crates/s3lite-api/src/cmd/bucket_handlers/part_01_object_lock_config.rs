@@ -100,7 +100,7 @@ pub async fn initFederatorBackend(buckets: Vec<String>, objLayer: Arc<dyn Object
         Ok(v) => (Some(v), None),
         Err(e) => (None, Some(e)),
     };
-    if err.is_some() && !IsErrIgnored(err.as_ref().unwrap(), &[&dns::ErrNoEntriesFound, &dns::ErrNotImplemented, &dns::ErrDomainMissing]) {
+    if err.is_some() && !IsErrIgnored(err.as_ref().unwrap(), &[&dns::DnsError::NoEntriesFound, &dns::DnsError::NotImplemented, &dns::DnsError::DomainMissing]) {
         dnsLogIf(&GlobalContext, err.unwrap(), &[]);
         return;
     }
@@ -111,7 +111,7 @@ pub async fn initFederatorBackend(buckets: Vec<String>, objLayer: Arc<dyn Object
 
     // This means that domain is updated, we should update
     // all bucket entries with new domain name.
-    let domainMissing = match &err { Some(e) => crate::vendor::errors::Is(e, &dns::ErrDomainMissing), None => false };
+    let domainMissing = match &err { Some(e) => s3lite_errkit::has(e, &dns::DnsError::DomainMissing), None => false };
     if let Some(dnsBuckets) = &dnsBuckets {
         for bucket in buckets.iter() {
             bucketsSet.Add(bucket.clone());

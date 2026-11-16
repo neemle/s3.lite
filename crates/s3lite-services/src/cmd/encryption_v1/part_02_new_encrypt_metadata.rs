@@ -72,7 +72,7 @@ pub async fn newEncryptMetadata(ctx: &CancellationToken, kind: Option<&'static d
         {
             Ok(k) => k,
             Err(err) => {
-                if errors::Is(&err, &kes::ErrKeyNotFound) {
+                if s3lite_errkit::has(&err, &kes::ErrKeyNotFound) {
                     return Err(anyhow::Error::new(EncryptionError::KMSKeyNotFound));
                 }
                 return Err(err);

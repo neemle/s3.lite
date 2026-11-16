@@ -5,8 +5,6 @@ use crate::prelude::*;
 use crate::internal::config;
 
 pub const defaultOperatorContextTimeout: Duration = Duration::from_secs(10);
-// ErrNotImplemented - Indicates the functionality which is not implemented
-pub const ErrNotImplemented: &str = "The method is not implemented";
 
 // OperatorDNS - represents dns config for s3.lite k8s operator.
 pub struct OperatorDNS {
@@ -118,7 +116,7 @@ impl Store for OperatorDNS {
     // DeleteRecord - Removes a specific DNS entry
     // No Op for Operator because operator deals on with bucket entries
     async fn DeleteRecord(&self, record: SrvRecord) -> Result<()> {
-        Err(anyhow!(ErrNotImplemented))
+        Err(anyhow::Error::new(DnsError::NotImplemented))
     }
 
     // Close closes the internal http client
@@ -131,7 +129,7 @@ impl Store for OperatorDNS {
     // namespace at s3.lite level with this DNS entry. The global namespace in
     // enforced by the Kubernetes Operator
     async fn List(&self) -> Result<HashMap<String, Vec<SrvRecord>>> {
-        Err(anyhow!(ErrNotImplemented))
+        Err(anyhow::Error::new(DnsError::NotImplemented))
     }
 
     // Get - Retrieves DNS records for a bucket.
@@ -139,7 +137,7 @@ impl Store for OperatorDNS {
     // namespace at s3.lite level with this DNS entry. The global namespace in
     // enforced by the Kubernetes Operator
     async fn Get(&self, bucket: &str) -> Result<Vec<SrvRecord>> {
-        Err(anyhow!(ErrNotImplemented))
+        Err(anyhow::Error::new(DnsError::NotImplemented))
     }
 
     // String stringer name for this implementation of dns.Store

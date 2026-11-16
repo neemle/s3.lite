@@ -139,11 +139,11 @@ async fn an_unreachable_webhook_fails_put_and_delete() {
 async fn lookups_are_not_implemented_for_the_operator() {
     let wh = Webhook::start().await;
     let s = dns::NewOperatorDNS(&wh.endpoint, vec![]).unwrap();
-    assert_eq!(s.Get("b").await.unwrap_err().to_string(), dns::ErrNotImplemented);
-    assert_eq!(s.List().await.unwrap_err().to_string(), dns::ErrNotImplemented);
+    assert_eq!(s.Get("b").await.unwrap_err().to_string(), dns::DnsError::NotImplemented.to_string());
+    assert_eq!(s.List().await.unwrap_err().to_string(), dns::DnsError::NotImplemented.to_string());
     assert_eq!(
         s.DeleteRecord(SrvRecord::default()).await.unwrap_err().to_string(),
-        dns::ErrNotImplemented
+        dns::DnsError::NotImplemented.to_string()
     );
     assert!(
         wh.requests.lock().is_empty(),

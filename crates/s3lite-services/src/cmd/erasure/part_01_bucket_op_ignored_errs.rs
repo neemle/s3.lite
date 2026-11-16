@@ -15,17 +15,17 @@ use chrono::{DateTime, Utc};
 use super::*;
 
 // list all errors that can be ignore in a bucket operation.
-pub static bucketOpIgnoredErrs: Lazy<Vec<Error>> = Lazy::new(|| {
-    let mut v: Vec<Error> = baseIgnoredErrs.iter().map(|e| e.clone().into()).collect();
-    v.push(StorageError::DiskAccessDenied.into());
-    v.push(StorageError::UnformattedDisk.into());
+pub static bucketOpIgnoredErrs: Lazy<Vec<StorageError>> = Lazy::new(|| {
+    let mut v: Vec<StorageError> = baseIgnoredErrs.to_vec();
+    v.push(StorageError::DiskAccessDenied);
+    v.push(StorageError::UnformattedDisk);
     v
 });
 
 // list all errors that can be ignored in a bucket metadata operation.
-pub static bucketMetadataOpIgnoredErrs: Lazy<Vec<Error>> = Lazy::new(|| {
-    let mut v: Vec<Error> = bucketOpIgnoredErrs.iter().map(|e| crate::vendor::errors::IntoOwnedErr::into_owned_err(e)).collect();
-    v.push(StorageError::VolumeNotFound.into());
+pub static bucketMetadataOpIgnoredErrs: Lazy<Vec<StorageError>> = Lazy::new(|| {
+    let mut v: Vec<StorageError> = bucketOpIgnoredErrs.clone();
+    v.push(StorageError::VolumeNotFound);
     v
 });
 

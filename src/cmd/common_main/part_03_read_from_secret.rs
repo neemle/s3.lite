@@ -343,7 +343,7 @@ pub async fn autoGenerateRootCredentials() -> auth::Credentials {
     let aKey = match kmsInst.MAC(&mut kms::MACRequest { Message: b"root access key".to_vec(), ..Default::default() }).await {
         Ok(k) => k,
         Err(err) => {
-            if IsErrIgnored(&err, &[&kes::ErrNotAllowed, &kms::ErrNotSupported, &errors::ErrUnsupported, &kms::ErrPermission]) {
+            if IsErrIgnored(&err, &[&kes::ErrNotAllowed, &kms::ErrNotSupported, &errors::Unsupported, &kms::ErrPermission]) {
                 // If we don't have permission to compute the HMAC, don't change the cred.
                 return globalActiveCred.read().clone();
             }

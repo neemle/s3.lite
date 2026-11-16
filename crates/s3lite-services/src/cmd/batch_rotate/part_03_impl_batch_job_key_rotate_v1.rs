@@ -205,7 +205,7 @@ impl BatchJobKeyRotateV1 {
                     let stopFn = globalBatchJobsMetrics.trace(batchJobMetricKeyRotation, &job.ID, attempts);
                     let mut err = r.KeyRotate(&ctx, &*apiArc, result.clone(), job.Submitter.as_ref().unwrap()).await.err();
                     if let Some(e) = &err {
-                        if errors::Is(e, &errBatchRotateMoving) {
+                        if s3lite_errkit::has(e, &errBatchRotateMoving) {
                             err = batchUnavailable("object is being moved", err);
                         }
                     }

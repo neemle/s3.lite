@@ -99,6 +99,11 @@ pub fn has_where<E: ErrSource + ?Sized>(err: &E, pred: impl Fn(&(dyn StdError + 
     err.root().is_some_and(|root| each(root, &mut |c| pred(c)))
 }
 
+/// Does the chain of `err` hold an OS error with this raw code (`ENOENT`, Windows `ERROR_NO_MORE_FILES`, ...)?
+pub fn has_os_error<E: ErrSource + ?Sized>(err: &E, code: i32) -> bool {
+    has_io_where(err, |e| e.raw_os_error() == Some(code))
+}
+
 /// Does the chain of `err` hold an `io::Error` for which `pred` is true?
 pub fn has_io_where<E: ErrSource + ?Sized>(err: &E, pred: impl Fn(&std::io::Error) -> bool) -> bool {
     err.root().is_some_and(|root| each(root, &mut |c| c.downcast_ref::<std::io::Error>().is_some_and(&pred)))
@@ -113,4 +118,20 @@ impl<T: StdError + PartialEq + Send + Sync + 'static> ErrMatch for T {
     fn matches(&self, err: &anyhow::Error) -> bool {
         has(err, self)
     }
+}
+
+/// An error that exists only as text: the sentinels of libraries and peers whose type is not known here
+/// (`use of closed network connection`). Matches when an element of the chain prints exactly this text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ErrText<'a>(pub &'a str);
+
+impl ErrMatch for ErrText<'_> {
+    fn matches(&self, err: &anyhow::Error) -> bool {
+        has_where(err, |c| c.to_string() == self.0)
+    }
+}
+
+/// A list of ignorable errors as the `&[&dyn ErrMatch]` the quorum reducers take.
+pub fn as_matchers<T: ErrMatch>(list: &[T]) -> Vec<&dyn ErrMatch> {
+    list.iter().map(|e| e as &dyn ErrMatch).collect()
 }

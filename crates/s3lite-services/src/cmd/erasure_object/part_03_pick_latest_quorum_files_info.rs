@@ -128,8 +128,8 @@ pub fn pickLatestQuorumFilesInfo(rawFileInfos: &Vec<RawFileInfo>, errs: &mut Vec
     metaFileInfos
 }
 
-// g14_ignoredTargets views objectOpIgnoredErrs as `&dyn ErrTarget` entries.
-pub fn g14_ignoredTargets() -> Vec<&'static dyn crate::vendor::errors::ErrTarget> {
+// g14_ignoredTargets views objectOpIgnoredErrs as `&dyn ErrMatch` entries.
+pub fn g14_ignoredTargets() -> Vec<&'static dyn s3lite_errkit::ErrMatch> {
     objectOpIgnoredErrs.to_vec()
 }
 

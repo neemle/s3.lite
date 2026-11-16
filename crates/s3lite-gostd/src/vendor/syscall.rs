@@ -3,16 +3,13 @@
 use crate::prelude::*;
 
 /// syscall.Errno -- an OS error number.  Converts into `anyhow::Error` / `std::io::Error` (so that
-/// `errors::Is(&err, &syscall::EISDIR)` and the `err.chain()` + `raw_os_error()` helpers keep working).
+/// `s3lite_errkit::has_os_error(&err, syscall::EISDIR.0)` and the `err.chain()` + `raw_os_error()` helpers keep working).
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct Errno(pub i32);
 
 impl Errno {
     pub fn Error(&self) -> String {
         std::io::Error::from_raw_os_error(self.0).to_string()
-    }
-    pub fn Is(&self, target: &Error) -> bool {
-        crate::vendor::errors::Is(&anyhow::Error::from(*self), target)
     }
     pub fn Timeout(&self) -> bool {
         self.0 == EAGAIN.0 || self.0 == ETIMEDOUT.0

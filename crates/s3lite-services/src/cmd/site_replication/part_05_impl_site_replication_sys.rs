@@ -118,7 +118,7 @@ impl SiteReplicationSys {
             }
         }
         if let Err(err) = err {
-            if !errors_Is(&err, &IamError::NoSuchGroup) {
+            if !s3lite_errkit::has(&err, &IamError::NoSuchGroup) {
                 return iamReplicationResult(err);
             }
         }

@@ -174,13 +174,14 @@ fn a_failing_target_without_a_console_target_is_dropped_silently() {
 
 #[test]
 fn log_if_not_skips_the_listed_error_targets() {
-    use s3lite_gostd::vendor::errors::SentinelErr;
-    static GONE: SentinelErr = SentinelErr::new("gone");
+    #[derive(Debug, PartialEq, thiserror::Error)]
+    #[error("gone")]
+    struct Gone;
     let _e = env();
     let sink = MemSink::http("h1");
     system(&[&sink]);
-    logger::LogIfNot(&ctx(), "s", Some(&anyhow!("other")), &[&GONE]);
-    logger::LogIfNot(&ctx(), "s", None, &[&GONE]);
+    logger::LogIfNot(&ctx(), "s", Some(&anyhow!("other")), &[&Gone]);
+    logger::LogIfNot(&ctx(), "s", None, &[&Gone]);
     assert_eq!(sink.logs.lock().len(), 1);
 }
 

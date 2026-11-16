@@ -8,7 +8,7 @@ mod set;
 mod stream;
 mod wire;
 
-pub use chain::{find, has, has_io_kind, has_io_where, has_where, ErrMatch, ErrSource};
+pub use chain::{as_matchers, find, has, has_io_kind, has_io_where, has_os_error, has_where, ErrMatch, ErrSource, ErrText};
 pub use set::ErrorSet;
 pub use stream::{
     is_end_or_truncated, is_stream_end, is_unexpected_eof, short_write, unexpected_eof, StreamEnd, Truncated,

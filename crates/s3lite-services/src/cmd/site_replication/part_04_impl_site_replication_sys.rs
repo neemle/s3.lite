@@ -344,7 +344,7 @@ impl SiteReplicationSys {
 
         let (versioned, replItemErr) = self.replicationItem(&GlobalContext, item).await;
         if let Err(err) = replItemErr {
-            if errors_Is(&err, &IamRevisionError::StaleUpdate) {
+            if s3lite_errkit::has(&err, &IamRevisionError::StaleUpdate) {
                 return Ok(());
             }
             return Err(err);

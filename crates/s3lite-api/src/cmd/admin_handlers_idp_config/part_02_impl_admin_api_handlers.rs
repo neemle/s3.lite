@@ -136,7 +136,7 @@ impl adminAPIHandlers {
         let cfgInfos = match res {
             Ok(c) => c,
             Err(err) => {
-                if errors::Is(&err, &openid::ErrProviderConfigNotFound()) || errors::Is(&err, &cfgldap::ErrProviderConfigNotFound()) {
+                if s3lite_errkit::has(&err, &crate::internal::config::identity::ProviderConfigNotFound) {
                     writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrAdminNoSuchConfigTarget), &r.URL);
                     return;
                 }
@@ -197,7 +197,7 @@ impl adminAPIHandlers {
                 let cfgInfos = match globalIAMSys.OpenIDConfig.read().GetConfigInfo(&cfgCopy, &cfgName) {
                     Ok(c) => c,
                     Err(err) => {
-                        if errors::Is(&err, &openid::ErrProviderConfigNotFound()) {
+                        if s3lite_errkit::has(&err, &crate::internal::config::identity::ProviderConfigNotFound) {
                             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrAdminNoSuchConfigTarget), &r.URL);
                             return;
                         }
@@ -225,7 +225,7 @@ impl adminAPIHandlers {
                 let cfgInfos = match globalIAMSys.LDAPConfig.read().GetConfigInfo(&cfgCopy, &cfgName) {
                     Ok(c) => c,
                     Err(err) => {
-                        if errors::Is(&err, &openid::ErrProviderConfigNotFound()) {
+                        if s3lite_errkit::has(&err, &crate::internal::config::identity::ProviderConfigNotFound) {
                             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrAdminNoSuchConfigTarget), &r.URL);
                             return;
                         }

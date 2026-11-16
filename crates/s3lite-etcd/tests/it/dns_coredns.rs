@@ -109,7 +109,7 @@ async fn get_returns_the_records_of_exactly_that_bucket() {
 async fn get_of_an_unknown_bucket_is_no_entries_found() {
     let gw = Gateway::start().await;
     let s = store(&gw, &["example.com"], &["10.0.0.1"]).await;
-    assert_eq!(s.Get("ghost").await.unwrap_err().to_string(), dns::ErrNoEntriesFound);
+    assert_eq!(s.Get("ghost").await.unwrap_err().to_string(), dns::DnsError::NoEntriesFound.to_string());
 }
 
 #[tokio::test]
@@ -132,7 +132,7 @@ async fn list_groups_the_records_by_bucket_and_skips_the_server_entry() {
 async fn list_of_an_unknown_domain_is_domain_missing() {
     let gw = Gateway::start().await;
     let s = store(&gw, &["example.com"], &["10.0.0.1"]).await;
-    assert_eq!(s.List().await.unwrap_err().to_string(), dns::ErrDomainMissing);
+    assert_eq!(s.List().await.unwrap_err().to_string(), dns::DnsError::DomainMissing.to_string());
 }
 
 #[tokio::test]

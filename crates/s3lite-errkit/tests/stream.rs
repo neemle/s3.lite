@@ -37,3 +37,14 @@ fn matching_survives_context_and_sets() {
     let set = s3lite_errkit::ErrorSet::join([None, Some(anyhow::Error::new(unexpected_eof()))]).unwrap();
     assert!(is_unexpected_eof(&set) && !is_stream_end(&set));
 }
+
+#[test]
+fn text_matchers_and_lists_work_for_ignore_lists() {
+    use s3lite_errkit::{as_matchers, ErrMatch, ErrText};
+    let closed = anyhow::anyhow!("use of closed network connection");
+    assert!(ErrText("use of closed network connection").matches(&closed));
+    assert!(!ErrText("EOF").matches(&closed));
+    let list = [StreamEnd];
+    let ms = as_matchers(&list);
+    assert!(ms[0].matches(&anyhow::Error::new(StreamEnd)) && !ms[0].matches(&closed));
+}

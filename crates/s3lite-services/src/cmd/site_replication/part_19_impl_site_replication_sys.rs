@@ -302,7 +302,7 @@ impl SiteReplicationSys {
                         // custom auth plugin), so in such cases we apply no parent
                         // policy. The session token will contain info about policy to
                         // be applied.
-                        if !errors_Is(&err, &IamError::NoSuchUser) {
+                        if !s3lite_errkit::has(&err, &IamError::NoSuchUser) {
                             replLogOnceIf(
                                 &GlobalContext, anyhow!("Unable to heal temporary credentials from peer site {} -> {} : {}", latestPeerName, peerName, err),
                                 &format!("heal-user-{}", user), &[],

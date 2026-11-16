@@ -21,9 +21,9 @@ pub const healingMetricObject: healingMetric = 1;
 pub const healingMetricCheckAbandonedParts: healingMetric = 2;
 
 // err == sentinel (Go error identity comparison)
-pub(super) fn errEq(err: &Option<Error>, sentinel: &dyn crate::vendor::errors::ErrTarget) -> bool {
+pub(super) fn errEq(err: &Option<Error>, sentinel: &dyn s3lite_errkit::ErrMatch) -> bool {
     match err {
-        Some(e) => sentinel.matches_err(e),
+        Some(e) => sentinel.matches(e),
         None => false,
     }
 }
@@ -177,7 +177,7 @@ pub async fn listAllBuckets(ctx: &Ctx, storageDisks: &[Option<Arc<dyn StorageAPI
     }
 
     let gerrs: Vec<Option<Error>> = futures::future::join_all(futs).await;
-    if let Some(err) = reduceReadQuorumErrs(ctx, &gerrs, &crate::vendor::errors::ErrTargets(&bucketMetadataOpIgnoredErrs[..]), readQuorum) {
+    if let Some(err) = reduceReadQuorumErrs(ctx, &gerrs, &s3lite_errkit::as_matchers(&bucketMetadataOpIgnoredErrs[..]), readQuorum) {
         return Err(err);
     }
 

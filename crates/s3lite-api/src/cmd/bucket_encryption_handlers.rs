@@ -72,7 +72,7 @@ impl objectAPIHandlers {
             let kmsContext = kms::Context::from([("s3.lite admin API".to_string(), "ServerInfoHandler".to_string())]); // Context for a test key operation
             let res = GlobalKMS.as_ref().unwrap().GenerateKey(&mut kms::GenerateKeyRequest { Name: kmsKey.clone(), AssociatedData: kmsContext, ..Default::default() }).await;
             if let Err(err) = res {
-                if errors::Is(&err, &kes::ErrKeyNotFound) {
+                if s3lite_errkit::has(&err, &kes::ErrKeyNotFound) {
                     writeErrorResponse(&ctx, w, toAPIError(&ctx, OwnedErr(&EncryptionError::KMSKeyNotFound)), &r.URL);
                     return;
                 }

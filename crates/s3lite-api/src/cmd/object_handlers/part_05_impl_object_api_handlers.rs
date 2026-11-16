@@ -234,7 +234,7 @@ pub async fn isRemoteCallRequired(ctx: &Ctx, bucket: &str, objAPI: Arc<dyn Objec
     if globalBucketFederation.load(std::sync::atomic::Ordering::SeqCst) {
         let res = objAPI.GetBucketInfo(ctx, bucket, BucketOptions::default()).await;
         return match res {
-            Err(err) => errors::Is(&err, &toObjectErr(anyhow::Error::new(StorageError::VolumeNotFound), &[bucket])),
+            Err(err) => s3lite_errkit::has(&err, &BucketNotFound { Bucket: bucket.to_string(), ..Default::default() }),
             Ok(_) => false,
         };
     }

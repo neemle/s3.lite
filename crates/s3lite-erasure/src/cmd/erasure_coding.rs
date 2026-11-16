@@ -21,7 +21,7 @@ pub struct Erasure {
 pub fn NewErasure(ctx: &Ctx, dataBlocks: usize, parityBlocks: usize, blockSize: i64) -> Result<Erasure> {
     // Check the parameters for sanity now.
     if dataBlocks == 0 {
-        return Err(reedsolomon::ErrInvShardNum.clone().into());
+        return Err(anyhow::Error::new(reedsolomon::ShardError::InvShardNum));
     }
 
     // blockSize reaches here from FileInfo.Erasure, i.e. from xl.meta, which a
@@ -36,7 +36,7 @@ pub fn NewErasure(ctx: &Ctx, dataBlocks: usize, parityBlocks: usize, blockSize: 
     }
 
     if dataBlocks + parityBlocks > 256 {
-        return Err(reedsolomon::ErrMaxShardNum.clone().into());
+        return Err(anyhow::Error::new(reedsolomon::ShardError::MaxShardNum));
     }
 
     let mut e = Erasure {

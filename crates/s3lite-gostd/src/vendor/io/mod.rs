@@ -5,9 +5,10 @@
 //!   `Writer` carries `as_any_mut` + `as_closer` (the `w.(io.Closer)` type assertion), `Reader` / `ReaderAt` carry `as_closer`.
 //! * `ReadCloser` is a *sync* `&self` trait (simdj::safeCloser implements it that way); `ReadSeekCloser` is
 //!   `std::io::Read + ioutil::IoCloser + Seek`.
-//! * End of stream is `Err(io::EOF)` (Go-like); helpers also accept `Ok(0)` as EOF so std-backed readers work.
-//! * Sentinels are `SentinelErr` statics: `&io::EOF`, `&*io::EOF` and `io::EOF.clone()` all work.
-//!   (simdj calls `io::EOF()` -- impossible next to the static; that call site must become `io::EOF.clone()`.)
+//! * End of stream is `Ok(0)` for a non-empty buffer (as for `std::io::Read`). Where an end has to travel as an error
+//!   value the typed errors of `s3lite_errkit` are used (`StreamEnd`, `unexpected_eof`, `short_write`);
+//!   `ReadFull` / `CopyN` report `StreamEnd` (nothing read) and `unexpected_eof` (partial).
+//!   `ReaderAt::ReadAt` may return fewer bytes than asked (`Ok(0)` at or after the end), like `FileExt::read_at`.
 //! * `Copy` / `CopyN` / `CopyBuffer` / `ReadFull` / `ReadAll` are async; `std::io::{Read,Write}` callers use
 //!   `read_exact` / `read_to_end` / `io::copy` directly.
 //!   `CopyN` returns `(i64, Option<Error>)`, `ReadFull` returns `Result<usize>` (`ReadFullTuple` gives `(usize, Option<Error>)`).

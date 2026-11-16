@@ -335,12 +335,12 @@ pub fn LogIf(ctx: &Ctx, subsystem: &str, err: impl AsLogErr, errKind: &[&str]) {
 
 // LogIfNot prints a detailed error message during
 // the execution of the server, if it is not an ignored error (either internal or given).
-pub fn LogIfNot(ctx: &Ctx, subsystem: &str, err: Option<&Error>, ignored: &[&dyn crate::vendor::errors::ErrTarget]) {
+pub fn LogIfNot(ctx: &Ctx, subsystem: &str, err: Option<&Error>, ignored: &[&dyn s3lite_errkit::ErrMatch]) {
     if logIgnoreError(err) {
         return;
     }
     for ignore in ignored.iter() {
-        if ignore.matches_err(err.unwrap()) {
+        if ignore.matches(err.unwrap()) {
             return;
         }
     }

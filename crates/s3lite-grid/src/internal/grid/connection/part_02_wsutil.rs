@@ -220,9 +220,9 @@ pub fn gridLogIfNot(ctx: &Ctx, err: impl GridErr, ignored: &[&str]) {
     let ctx = ctx.clone();
     let ctx = &ctx;
     if let Some(e) = err.as_err() {
-        // TODO(port): errors.Is against sentinel errors (net.ErrClosed, io.EOF): compared by message
-        let ig: Vec<&dyn crate::vendor::errors::ErrTarget> = ignored.iter().map(|s| s as &dyn crate::vendor::errors::ErrTarget).collect();
-        logger::LogIfNot(ctx, "grid", Some(e), &ig);
+        // the ignorable errors of the socket layer exist only as text (net.ErrClosed, a closed peer)
+        let texts: Vec<s3lite_errkit::ErrText> = ignored.iter().map(|s| s3lite_errkit::ErrText(s)).collect();
+        logger::LogIfNot(ctx, "grid", Some(e), &s3lite_errkit::as_matchers(&texts));
     }
 }
 

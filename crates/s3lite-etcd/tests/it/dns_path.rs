@@ -75,9 +75,9 @@ fn the_constants_keep_their_documented_values() {
     assert_eq!(dns::defaultTTL, 30);
     assert_eq!(dns::defaultContextTimeout.as_secs(), 300);
     assert_eq!(dns::etcdPathSeparator, "/");
-    assert_eq!(dns::ErrNoEntriesFound, "No entries found for this key");
-    assert_eq!(dns::ErrDomainMissing, "domain is missing");
-    assert_eq!(dns::ErrNotImplemented, "The method is not implemented");
+    assert_eq!(dns::DnsError::NoEntriesFound.to_string(), "No entries found for this key");
+    assert_eq!(dns::DnsError::DomainMissing.to_string(), "domain is missing");
+    assert_eq!(dns::DnsError::NotImplemented.to_string(), "The method is not implemented");
     assert_eq!(dns::defaultOperatorContextTimeout.as_secs(), 10);
 }
 

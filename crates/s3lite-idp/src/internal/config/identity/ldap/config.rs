@@ -263,7 +263,7 @@ impl Config {
 
 /// ErrProviderConfigNotFound - represents a non-existing provider error.
 pub fn ErrProviderConfigNotFound() -> Error {
-    anyhow!("provider configuration not found")
+    Error::new(crate::internal::config::identity::ProviderConfigNotFound)
 }
 
 impl Config {

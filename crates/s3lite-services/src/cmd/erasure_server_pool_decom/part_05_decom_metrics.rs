@@ -176,7 +176,7 @@ impl erasureServerPools {
                 ..Default::default()
             }).await;
             if let Err(err) = r {
-                if errors::Is(&err, &errTierNotFound) {
+                if s3lite_errkit::has(&err, &*errTierNotFound) {
                     // The free version is the only record of its remote object. It
                     // stays until the tier can be reached again.
                     return Err(anyhow!("unable to remove the free version {} of {}/{}: its remote object {} is in tier {}, which is not configured; \

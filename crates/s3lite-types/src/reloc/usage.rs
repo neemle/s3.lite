@@ -11,7 +11,7 @@ use s3lite_gostd::vendor::errors;
 use std::sync::LazyLock;
 
 // AdminError - is a generic error for all admin APIs.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AdminError {
     pub Code: String,
     pub Message: String,

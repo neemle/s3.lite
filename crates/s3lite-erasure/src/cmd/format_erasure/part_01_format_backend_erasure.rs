@@ -292,13 +292,13 @@ pub fn formatErasureMigrateV2ToV3(data: &[u8], export: &str, version: &str) -> R
 }
 
 // countErrs - count a specific error.
-pub fn countErrs(errs: &[Option<Error>], err: Option<&dyn crate::vendor::errors::ErrTarget>) -> usize {
+pub fn countErrs(errs: &[Option<Error>], err: Option<&dyn s3lite_errkit::ErrMatch>) -> usize {
     let mut i = 0;
     for err1 in errs {
         // err1 == err || errors.Is(err1, err)
         let eq = match (err1, err) {
             (None, None) => true,
-            (Some(a), Some(b)) => b.matches_err(a),
+            (Some(a), Some(b)) => b.matches(a),
             _ => false,
         };
         if eq {

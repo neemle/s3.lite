@@ -1,14 +1,9 @@
 //! vendor shim `errors` (owner: G1) -- Go stdlib `errors` over anyhow::Error.
 //!
-//! Remainder of the Go `errors` shim. Typed sentinels live in `thiserror` enums of their layer and are matched with
-//! `s3lite_errkit::has` / `find`; what is left here serves the sentinels of the other shims (`io::EOF`,
-//! `context::Canceled`) and the anyhow clone registry.
+//! Remainder of the Go `errors` shim: the anyhow clone registry (`RegisterCloneable`, `OwnedErr`, `Shared`) that keeps
+//! typed errors alive across `&Error` -> `Error` copies, `Join` and `Unwrap`. Typed sentinels live in `thiserror`
+//! enums of their layer and are matched with `s3lite_errkit::has` / `find` / `has_io_kind` / `has_os_error`.
 //!
-//! * `Is(err, &target)`     -> walks the whole chain (incl. `Join`ed errors); the target may be an
-//!                             `anyhow::Error` / `SentinelErr` / `LazyLock<Error>` / `Lazy<Error>` (matched by
-//!                             message), an `Errno`, or any `Debug` error value (matched by Debug repr).
-//!                             `std::io::Error`s in the chain also match the `io::EOF` sentinels
-//!                             through their `ErrorKind`.
 //! * `Join(errs)`           -> Option<Error> (an `s3lite_errkit::ErrorSet`)
 //! * `Unwrap(err)`          -> Option<Error>
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]

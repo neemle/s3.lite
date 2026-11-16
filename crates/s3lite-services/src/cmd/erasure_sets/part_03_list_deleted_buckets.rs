@@ -48,7 +48,7 @@ pub async fn listDeletedBuckets(ctx: &Ctx, storageDisks: &[Option<Arc<dyn Storag
         None
     });
     let errs: Vec<Option<Error>> = futures::future::join_all(futs).await;
-    match reduceReadQuorumErrs(ctx, &errs, &crate::vendor::errors::ErrTargets(&bucketMetadataOpIgnoredErrs[..]), readQuorum as i64) {
+    match reduceReadQuorumErrs(ctx, &errs, &s3lite_errkit::as_matchers(&bucketMetadataOpIgnoredErrs[..]), readQuorum as i64) {
         Some(err) => Err(err),
         None => Ok(()),
     }

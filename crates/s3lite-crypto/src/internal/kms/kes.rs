@@ -43,7 +43,7 @@ impl conn for kesConn {
         let APIs = match c.client.APIs().await {
             Ok(a) => a,
             Err(err) => {
-                if errors_Is(&err, &kes::ErrNotAllowed) {
+                if s3lite_errkit::has(&err, &kes::ErrNotAllowed) {
                     return Err(ErrPermission.into());
                 }
                 return Err(Error {
@@ -77,7 +77,7 @@ impl conn for kesConn {
                 if errors_Is(&err, &"context canceled") || errors_Is(&err, &"context deadline exceeded") {
                     return Err(err);
                 }
-                if errors_Is(&err, &kes::ErrNotAllowed) {
+                if s3lite_errkit::has(&err, &kes::ErrNotAllowed) {
                     return Err(ErrPermission.into());
                 }
 
@@ -154,10 +154,10 @@ impl conn for kesConn {
     async fn CreateKey(&self, req: &CreateKeyRequest) -> Result<()> {
         let c = self;
         if let Err(err) = c.client.CreateKey(&req.Name).await {
-            if errors_Is(&err, &kes::ErrKeyExists) {
+            if s3lite_errkit::has(&err, &kes::ErrKeyExists) {
                 return Err(ErrKeyExists.into());
             }
-            if errors_Is(&err, &kes::ErrNotAllowed) {
+            if s3lite_errkit::has(&err, &kes::ErrNotAllowed) {
                 return Err(ErrPermission.into());
             }
             return Err(errKeyCreationFailed(err).into());
@@ -185,10 +185,10 @@ impl conn for kesConn {
         let dek = match c.client.GenerateKey(&name, &aad).await {
             Ok(d) => d,
             Err(err) => {
-                if errors_Is(&err, &kes::ErrKeyNotFound) {
+                if s3lite_errkit::has(&err, &kes::ErrKeyNotFound) {
                     return Err(ErrKeyNotFound.into());
                 }
-                if errors_Is(&err, &kes::ErrNotAllowed) {
+                if s3lite_errkit::has(&err, &kes::ErrNotAllowed) {
                     return Err(ErrPermission.into());
                 }
                 return Err(errKeyGenerationFailed(err).into());
@@ -213,13 +213,13 @@ impl conn for kesConn {
             Ok(p) => p,
             Err(err) => {
                 // TODO(port): if ctx.Err() != nil { return nil, ctx.Err() } (context dropped)
-                if errors_Is(&err, &kes::ErrKeyNotFound) {
+                if s3lite_errkit::has(&err, &kes::ErrKeyNotFound) {
                     return Err(ErrKeyNotFound.into());
                 }
-                if errors_Is(&err, &kes::ErrDecrypt) {
+                if s3lite_errkit::has(&err, &kes::ErrDecrypt) {
                     return Err(ErrDecrypt.into());
                 }
-                if errors_Is(&err, &kes::ErrNotAllowed) {
+                if s3lite_errkit::has(&err, &kes::ErrNotAllowed) {
                     return Err(ErrPermission.into());
                 }
                 return Err(errDecryptionFailed(err).into());
@@ -235,10 +235,10 @@ impl conn for kesConn {
         let mac = match c.client.HMAC(&req.Name, &req.Message).await {
             Ok(m) => m,
             Err(err) => {
-                if errors_Is(&err, &kes::ErrKeyNotFound) {
+                if s3lite_errkit::has(&err, &kes::ErrKeyNotFound) {
                     return Err(ErrKeyNotFound.into());
                 }
-                if errors_Is(&err, &kes::ErrNotAllowed) {
+                if s3lite_errkit::has(&err, &kes::ErrNotAllowed) {
                     return Err(ErrPermission.into());
                 }
                 if let Some(kErr) = err.downcast_ref::<kes::Error>() {
@@ -262,10 +262,10 @@ impl kesConn {
     pub async fn DeleteKey(&self, req: &DeleteKeyRequest) -> Result<()> {
         let c = self;
         if let Err(err) = c.client.DeleteKey(&req.Name).await {
-            if errors_Is(&err, &kes::ErrKeyNotFound) {
+            if s3lite_errkit::has(&err, &kes::ErrKeyNotFound) {
                 return Err(ErrKeyNotFound.into());
             }
-            if errors_Is(&err, &kes::ErrNotAllowed) {
+            if s3lite_errkit::has(&err, &kes::ErrNotAllowed) {
                 return Err(ErrPermission.into());
             }
             return Err(errKeyDeletionFailed(err).into());

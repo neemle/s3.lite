@@ -441,7 +441,7 @@ pub fn checkDiskFatalErrs(errs: &[Option<anyhow::Error>]) -> Option<anyhow::Erro
     // the server.
     macro_rules! chk {
         ($e:expr) => {
-            if countErrs(errs, Some(&$e as &dyn crate::vendor::errors::ErrTarget)) == errs.len() {
+            if countErrs(errs, Some(&$e as &dyn s3lite_errkit::ErrMatch)) == errs.len() {
                 return Some($e.into());
             }
         };
@@ -1024,7 +1024,7 @@ pub async fn getBucketInfoLocal(ctx: &Ctx, bucket: &str, opts: BucketOptions) ->
     }
 
     let errs = g.Wait().await;
-    let ignored: Vec<&dyn crate::vendor::errors::ErrTarget> = bucketOpIgnoredErrs.iter().map(|e| e as &dyn crate::vendor::errors::ErrTarget).collect();
+    let ignored: Vec<&dyn s3lite_errkit::ErrMatch> = bucketOpIgnoredErrs.iter().map(|e| e as &dyn s3lite_errkit::ErrMatch).collect();
     if let Some(err) = reduceReadQuorumErrs(ctx, &errs, &ignored, (localDrives.len() / 2) as i64) {
         return Err(err);
     }
@@ -1073,7 +1073,7 @@ pub async fn makeBucketLocal(ctx: &Ctx, bucket: &str, opts: MakeBucketOptions) -
     }
 
     let errs = g.Wait().await;
-    let ignored: Vec<&dyn crate::vendor::errors::ErrTarget> = bucketOpIgnoredErrs.iter().map(|e| e as &dyn crate::vendor::errors::ErrTarget).collect();
+    let ignored: Vec<&dyn s3lite_errkit::ErrMatch> = bucketOpIgnoredErrs.iter().map(|e| e as &dyn s3lite_errkit::ErrMatch).collect();
     match reduceWriteQuorumErrs(ctx, &errs, &ignored, ((localDrives.len() / 2) + 1) as i64) {
         None => Ok(()),
         Some(e) => Err(e),
@@ -1104,7 +1104,7 @@ pub async fn deleteBucketLocal(ctx: &Ctx, bucket: &str, opts: DeleteBucketOption
     }
 
     let waited = g.Wait().await;
-    let ignored: Vec<&dyn crate::vendor::errors::ErrTarget> = bucketOpIgnoredErrs.iter().map(|e| e as &dyn crate::vendor::errors::ErrTarget).collect();
+    let ignored: Vec<&dyn s3lite_errkit::ErrMatch> = bucketOpIgnoredErrs.iter().map(|e| e as &dyn s3lite_errkit::ErrMatch).collect();
     match reduceWriteQuorumErrs(ctx, &waited, &ignored, ((localDrives.len() / 2) + 1) as i64) {
         None => Ok(()),
         Some(e) => Err(e),

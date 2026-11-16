@@ -49,7 +49,7 @@ pub fn readDirFn(dirPath: &str, mut filter: impl FnMut(String, FileMode) -> Resu
     let mut err: Option<Error> = None;
     loop {
         if let Some(e) = err.take() {
-            if errors::Is(&e, &syscall::ERROR_NO_MORE_FILES) {
+            if s3lite_errkit::has_os_error(&e, syscall::ERROR_NO_MORE_FILES.0) {
                 break;
             }
             if isSysErrPathNotFound(&e) {
@@ -138,7 +138,7 @@ pub fn readDirWithOpts(dirPath: &str, opts: readDirOpts) -> Result<Vec<String>> 
     let mut err: Option<Error> = None;
     while count != 0 {
         if let Some(e) = err.take() {
-            if errors::Is(&e, &syscall::ERROR_NO_MORE_FILES) {
+            if s3lite_errkit::has_os_error(&e, syscall::ERROR_NO_MORE_FILES.0) {
                 break;
             }
             return Err(osErrToFileErr(e.context(format!("FindNextFile {dirPath}"))).unwrap());
@@ -192,9 +192,9 @@ pub fn syscallErrToFileErr(dirPath: &str, err: Option<Error>) -> Option<Error> {
     match err {
         None => None,
         Some(err) => {
-            if errors::Is(&err, &syscall::ERROR_FILE_NOT_FOUND) {
+            if s3lite_errkit::has_os_error(&err, syscall::ERROR_FILE_NOT_FOUND.0) {
                 Some(anyhow::Error::new(StorageError::FileNotFound))
-            } else if errors::Is(&err, &syscall::ERROR_ACCESS_DENIED) {
+            } else if s3lite_errkit::has_os_error(&err, syscall::ERROR_ACCESS_DENIED.0) {
                 Some(anyhow::Error::new(StorageError::FileAccessDenied))
             } else {
                 // Fails on file not found and when not a directory.

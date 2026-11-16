@@ -72,10 +72,10 @@ impl conn for kmsConn {
             .CreateKey(&c.enclave, &kmsgo::CreateKeyRequest { Name: req.Name.clone() })
             .await
         {
-            if errors_Is(&err, &kmsgo::ErrKeyExists) {
+            if s3lite_errkit::has(&err, &kmsgo::ErrKeyExists) {
                 return Err(ErrKeyExists.into());
             }
-            if errors_Is(&err, &kmsgo::ErrPermission) {
+            if s3lite_errkit::has(&err, &kmsgo::ErrPermission) {
                 return Err(ErrPermission.into());
             }
             return Err(errKeyCreationFailed(err).into());
@@ -106,10 +106,10 @@ impl conn for kmsConn {
         {
             Ok(r) => r,
             Err(err) => {
-                if errors_Is(&err, &kmsgo::ErrKeyNotFound) {
+                if s3lite_errkit::has(&err, &kmsgo::ErrKeyNotFound) {
                     return Err(ErrKeyNotFound.into());
                 }
-                if errors_Is(&err, &kmsgo::ErrPermission) {
+                if s3lite_errkit::has(&err, &kmsgo::ErrPermission) {
                     return Err(ErrPermission.into());
                 }
                 return Err(errKeyGenerationFailed(err).into());
@@ -143,10 +143,10 @@ impl conn for kmsConn {
         {
             Ok(r) => r,
             Err(err) => {
-                if errors_Is(&err, &kmsgo::ErrKeyNotFound) {
+                if s3lite_errkit::has(&err, &kmsgo::ErrKeyNotFound) {
                     return Err(ErrKeyNotFound.into());
                 }
-                if errors_Is(&err, &kmsgo::ErrPermission) {
+                if s3lite_errkit::has(&err, &kmsgo::ErrPermission) {
                     return Err(ErrPermission.into());
                 }
                 return Err(errDecryptionFailed(err).into());

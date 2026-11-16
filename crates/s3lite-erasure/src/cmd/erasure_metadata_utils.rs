@@ -98,7 +98,7 @@ pub fn reduceCommonDataDir(dataDirs: &[String], writeQuorum: i64) -> String {
 // golang's map orders keys. This doesn't affect correctness as long as quorum
 // value is greater than or equal to simple majority, since none of the equally
 // maximal values would occur quorum or more number of times.
-pub fn reduceErrs(errs: &[Option<Error>], ignoredErrs: &[&dyn crate::vendor::errors::ErrTarget]) -> (i64, Option<Error>) {
+pub fn reduceErrs(errs: &[Option<Error>], ignoredErrs: &[&dyn s3lite_errkit::ErrMatch]) -> (i64, Option<Error>) {
     // map[error]int, keyed by the error's identity (its message), insertion ordered
     let mut errorCounts: Vec<(Option<String>, Option<Error>, i64)> = Vec::new();
     fn bump(errorCounts: &mut Vec<(Option<String>, Option<Error>, i64)>, key: Option<String>, err: Option<Error>) {
@@ -144,7 +144,7 @@ pub fn reduceErrs(errs: &[Option<Error>], ignoredErrs: &[&dyn crate::vendor::err
 // reduceQuorumErrs behaves like reduceErrs by only for returning
 // values of maximally occurring errors validated against a generic
 // quorum number that can be read or write quorum depending on usage.
-pub fn reduceQuorumErrs(ctx: &Ctx, errs: &[Option<Error>], ignoredErrs: &[&dyn crate::vendor::errors::ErrTarget], quorum: i64, quorumErr: &Error) -> Option<Error> {
+pub fn reduceQuorumErrs(ctx: &Ctx, errs: &[Option<Error>], ignoredErrs: &[&dyn s3lite_errkit::ErrMatch], quorum: i64, quorumErr: &Error) -> Option<Error> {
     if contextCanceled(ctx) {
         return Some(anyhow::Error::from(s3lite_ctx::CtxError::Canceled));
     }
@@ -157,13 +157,13 @@ pub fn reduceQuorumErrs(ctx: &Ctx, errs: &[Option<Error>], ignoredErrs: &[&dyn c
 
 // reduceReadQuorumErrs behaves like reduceErrs but only for returning
 // values of maximally occurring errors validated against readQuorum.
-pub fn reduceReadQuorumErrs(ctx: &Ctx, errs: &[Option<Error>], ignoredErrs: &[&dyn crate::vendor::errors::ErrTarget], readQuorum: i64) -> Option<Error> {
+pub fn reduceReadQuorumErrs(ctx: &Ctx, errs: &[Option<Error>], ignoredErrs: &[&dyn s3lite_errkit::ErrMatch], readQuorum: i64) -> Option<Error> {
     reduceQuorumErrs(ctx, errs, ignoredErrs, readQuorum, ErasureError::ReadQuorum.shared())
 }
 
 // reduceWriteQuorumErrs behaves like reduceErrs but only for returning
 // values of maximally occurring errors validated against writeQuorum.
-pub fn reduceWriteQuorumErrs(ctx: &Ctx, errs: &[Option<Error>], ignoredErrs: &[&dyn crate::vendor::errors::ErrTarget], writeQuorum: i64) -> Option<Error> {
+pub fn reduceWriteQuorumErrs(ctx: &Ctx, errs: &[Option<Error>], ignoredErrs: &[&dyn s3lite_errkit::ErrMatch], writeQuorum: i64) -> Option<Error> {
     reduceQuorumErrs(ctx, errs, ignoredErrs, writeQuorum, ErasureError::WriteQuorum.shared())
 }
 
@@ -376,29 +376,18 @@ pub fn calculatePartSizeFromIdx(ctx: &Ctx, totalSize: i64, partSize: i64, partIn
 }
 
 // list all errors which can be ignored in object operations.
-pub struct IgnoredErrsList(Vec<&'static dyn crate::vendor::errors::ErrTarget>);
-// SAFETY: the elements are leaked, immutable `anyhow::Error` values (Send + Sync).
-unsafe impl Sync for IgnoredErrsList {}
-unsafe impl Send for IgnoredErrsList {}
+pub struct IgnoredErrsList(Vec<&'static dyn s3lite_errkit::ErrMatch>);
 impl std::ops::Deref for IgnoredErrsList {
-    type Target = [&'static dyn crate::vendor::errors::ErrTarget];
+    type Target = [&'static dyn s3lite_errkit::ErrMatch];
     fn deref(&self) -> &Self::Target {
         &self.0
     }
 }
 
 pub static objectOpIgnoredErrs: std::sync::LazyLock<IgnoredErrsList> = std::sync::LazyLock::new(|| {
-    let mut v: Vec<&'static dyn crate::vendor::errors::ErrTarget> = Vec::new();
-    for e in baseIgnoredErrs.iter() {
-        let b: &'static Error = Box::leak(Box::new(OwnedErr(&e)));
-        v.push(b);
-    }
-    let extra: [Error; 3] = [anyhow::Error::new(StorageError::DiskAccessDenied), anyhow::Error::new(StorageError::UnformattedDisk), anyhow::Error::new(StorageError::DiskOngoingReq)];
-    for e in extra {
-        let b: &'static Error = Box::leak(Box::new(e));
-        v.push(b);
-    }
-    IgnoredErrsList(v)
+    let extra = [StorageError::DiskAccessDenied, StorageError::UnformattedDisk, StorageError::DiskOngoingReq];
+    let v = baseIgnoredErrs.iter().chain(extra.iter()).map(|e| &*Box::leak(Box::new(*e)) as &'static dyn s3lite_errkit::ErrMatch);
+    IgnoredErrsList(v.collect())
 });
 
 // Failures of a part index or size.
