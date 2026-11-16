@@ -14,7 +14,6 @@ pub mod gzhttp;
 pub mod httptest;
 pub mod jwtgo;
 pub mod jwtreq;
-pub mod klauspost_zip;
 pub mod mux;
 pub mod net_http;
 pub mod net_textproto;
@@ -29,4 +28,3 @@ pub mod ssh;
 #[cfg(feature = "cloud")]
 pub mod storage;
 pub mod x509;
-pub mod zip;

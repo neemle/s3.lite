@@ -2,7 +2,6 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use s3lite_api::prelude::*;
-use s3lite_api::vendor::klauspost_zip as zip; // github.com/klauspost/compress/zip
 use s3lite_kernel::domain::kernel::gojson;
 use once_cell::sync::Lazy;
 use std::path::PathBuf;
@@ -35,8 +34,8 @@ pub fn fmtGenMain(app: App, ctxt: &StartArgs, deploymentID: &str) {
         }
     };
     // defer zipFile.Close()  -- dropped at end of scope
-    let mut fmtZipW = zip::NewWriter(zipFile);
-    // defer fmtZipW.Close()
+    let mut fmtZipW = ZipOut::new(Box::new(zipFile));
+    // defer fmtZipW.close()
     let _closeZip = scopeguard::guard((), |_| {});
     for pool in pools.iter() { // for each pool
         let (setCount, setDriveCount) = (pool.SetCount, pool.DrivesPerSet);
@@ -62,5 +61,5 @@ pub fn fmtGenMain(app: App, ctxt: &StartArgs, deploymentID: &str) {
             }
         }
     }
-    let _ = fmtZipW.Close(); // Go ignores the returned error
+    let _ = fmtZipW.close(); // Go ignores the returned error
 }

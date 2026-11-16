@@ -8,7 +8,6 @@ use tokio::sync::mpsc;
 use crate::vendor::errors;
 use crate::vendor::net_http::Request;
 use s3lite_xmlio as xml;
-use crate::vendor::klauspost_zip as zip;
 use crate::kms_go::kes;
 use crate::madmin;
 use crate::s3_client::pkg::tags;
@@ -43,7 +42,7 @@ impl adminAPIHandlers {
             return;
         }
         let reader = std::io::Cursor::new(data.clone());
-        let mut zr = match zip::NewReader(reader, data.len() as i64) {
+        let mut zr = match ZipIn::new(data.clone()) {
             Ok(zr) => zr,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrInvalidRequest), &r.URL);
@@ -52,13 +51,13 @@ impl adminAPIHandlers {
         };
         let mut rpt = importMetaReport {
             BucketMetaImportErrs: madmin::BucketMetaImportErrs {
-                Buckets: HashMap::with_capacity(zr.File.len()),
+                Buckets: HashMap::with_capacity(zr.names().len()),
                 ..Default::default()
             },
         };
 
-        let mut bucketMap: HashMap<String, BucketMetadata> = HashMap::with_capacity(zr.File.len());
-        let mut importedFields: HashMap<String, importMetadataFields> = HashMap::with_capacity(zr.File.len());
+        let mut bucketMap: HashMap<String, BucketMetadata> = HashMap::with_capacity(zr.names().len());
+        let mut importedFields: HashMap<String, importMetadataFields> = HashMap::with_capacity(zr.names().len());
         let mut blockedBuckets: HashMap<String, ()> = HashMap::new();
         let mut markImported = |importedFields: &mut HashMap<String, importMetadataFields>, bucket: &str, configFile: &str| {
             let fields = importedFields.entry(bucket.to_string()).or_insert_with(importMetadataFields::default);
@@ -67,10 +66,10 @@ impl adminAPIHandlers {
 
         let updatedAt = UTCNow();
 
-        for file in zr.File.iter() {
-            let slc: Vec<&str> = file.Name.split(slashSeparator).collect();
+        for file in zr.names() {
+            let slc: Vec<&str> = file.split(slashSeparator).collect();
             if slc.len() != 2 { // expecting bucket/configfile in the zipfile
-                rpt.SetStatus(&file.Name, "", Some(&anyhow!("malformed zip - expecting format bucket/<config.json>")));
+                rpt.SetStatus(&file, "", Some(&anyhow!("malformed zip - expecting format bucket/<config.json>")));
                 continue;
             }
             let bucket = slc[0];
@@ -89,10 +88,10 @@ impl adminAPIHandlers {
         }
 
         // import object lock config if any - order of import matters here.
-        for file in zr.File.iter() {
-            let slc: Vec<&str> = file.Name.split(slashSeparator).collect();
+        for file in zr.names() {
+            let slc: Vec<&str> = file.split(slashSeparator).collect();
             if slc.len() != 2 { // expecting bucket/configfile in the zipfile
-                rpt.SetStatus(&file.Name, "", Some(&anyhow!("malformed zip - expecting format bucket/<config.json>")));
+                rpt.SetStatus(&file, "", Some(&anyhow!("malformed zip - expecting format bucket/<config.json>")));
                 continue;
             }
             let (bucket, fileName) = (slc[0], slc[1]);
@@ -100,7 +99,7 @@ impl adminAPIHandlers {
                 continue;
             }
             if fileName == objectLockConfig {
-                let mut reader = match file.Open() {
+                let mut reader = match zr.open(&file) {
                     Ok(r) => r,
                     Err(err) => {
                         rpt.SetStatus(bucket, fileName, Some(&err));
@@ -144,10 +143,10 @@ impl adminAPIHandlers {
         }
 
         // import versioning metadata
-        for file in zr.File.iter() {
-            let slc: Vec<&str> = file.Name.split(slashSeparator).collect();
+        for file in zr.names() {
+            let slc: Vec<&str> = file.split(slashSeparator).collect();
             if slc.len() != 2 { // expecting bucket/configfile in the zipfile
-                rpt.SetStatus(&file.Name, "", Some(&anyhow!("malformed zip - expecting format bucket/<config.json>")));
+                rpt.SetStatus(&file, "", Some(&anyhow!("malformed zip - expecting format bucket/<config.json>")));
                 continue;
             }
             let (bucket, fileName) = (slc[0], slc[1]);
@@ -155,7 +154,7 @@ impl adminAPIHandlers {
                 continue;
             }
             if fileName == bucketVersioningConfig {
-                let mut reader = match file.Open() {
+                let mut reader = match zr.open(&file) {
                     Ok(r) => r,
                     Err(err) => {
                         rpt.SetStatus(bucket, fileName, Some(&err));
@@ -212,18 +211,18 @@ impl adminAPIHandlers {
             }
         }
 
-        for file in zr.File.iter() {
-            let mut reader = match file.Open() {
+        for file in zr.names() {
+            let sz = zr.size(&file);
+            let mut reader = match zr.open(&file) {
                 Ok(r) => r,
                 Err(err) => {
-                    rpt.SetStatus(&file.Name, "", Some(&err));
+                    rpt.SetStatus(&file, "", Some(&err));
                     continue;
                 }
             };
-            let sz = file.FileInfo().Size();
-            let slc: Vec<&str> = file.Name.split(slashSeparator).collect();
+            let slc: Vec<&str> = file.split(slashSeparator).collect();
             if slc.len() != 2 { // expecting bucket/configfile in the zipfile
-                rpt.SetStatus(&file.Name, "", Some(&anyhow!("malformed zip - expecting format bucket/<config.json>")));
+                rpt.SetStatus(&file, "", Some(&anyhow!("malformed zip - expecting format bucket/<config.json>")));
                 continue;
             }
             let (bucket, fileName) = (slc[0], slc[1]);

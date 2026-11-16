@@ -73,7 +73,6 @@ use crate::vendor::errors;
 use crate::vendor::gzhttp;
 use s3lite_rt::io;
 use crate::vendor::jwtreq;
-use crate::vendor::klauspost_zip as zip;
 use crate::vendor::mux;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http as nethttp;
@@ -752,20 +751,86 @@ pub struct ServerProperties {
     pub SQSARN: Vec<String>,
 }
 
-pub fn embedFileInZip(zipWriter: &mut zip::Writer, name: &str, data: &[u8], fileMode: FileMode) -> Result<()> {
+pub fn embedFileInZip(zipWriter: &mut ZipOut, name: &str, data: &[u8], fileMode: FileMode) -> Result<()> {
     // Send profiling data to zip as file
-    let mut header = zip::FileInfoHeader(&dummyFileInfo {
-        name: name.to_string(),
-        size: data.len() as i64,
-        mode: fileMode,
-        modTime: UTCNow(),
-        isDir: false,
-        sys: None,
-    })?;
-    header.Method = zip::Deflate;
-    let mut zwriter = zipWriter.CreateHeader(header)?;
-    std::io::copy(&mut std::io::Cursor::new(data), &mut zwriter)?;
-    Ok(())
+    zipWriter.add(name, fileMode.0, UTCNow(), &mut std::io::Cursor::new(data))
+}
+
+/// ZipOut streams the admin exports (inspect, bucket and IAM metadata, profiles) as a zip. Entries carry data
+/// descriptors, so the sink never has to seek; `close` writes the central directory and may be called twice.
+pub struct ZipOut {
+    zw: Option<zip::ZipWriter<zip::write::StreamWriter<Box<dyn std::io::Write + Send>>>>,
+}
+
+fn zipEntryOptions(mode: u32, mtime: Timestamp) -> zip::write::SimpleFileOptions {
+    let part = |v: u32| u8::try_from(v).unwrap_or(0);
+    let year = u16::try_from(chrono::Datelike::year(&*mtime)).unwrap_or(1980);
+    let stamp = zip::DateTime::from_date_and_time(
+        year,
+        part(chrono::Datelike::month(&*mtime)),
+        part(chrono::Datelike::day(&*mtime)),
+        part(chrono::Timelike::hour(&*mtime)),
+        part(chrono::Timelike::minute(&*mtime)),
+        part(chrono::Timelike::second(&*mtime)),
+    );
+    zip::write::SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Deflated)
+        .unix_permissions(mode & 0o777)
+        .last_modified_time(stamp.unwrap_or(zip::DateTime::DEFAULT))
+        .large_file(true)
+}
+
+impl ZipOut {
+    pub fn new(w: Box<dyn std::io::Write + Send>) -> ZipOut {
+        ZipOut { zw: Some(zip::ZipWriter::new_stream(w)) }
+    }
+
+    /// add writes one entry (a name that ends in a slash is a directory).
+    pub fn add(&mut self, name: &str, mode: u32, mtime: Timestamp, r: &mut dyn std::io::Read) -> Result<()> {
+        let opts = zipEntryOptions(mode, mtime);
+        let zw = self.zw.as_mut().ok_or_else(|| anyhow!("zip: writer closed"))?;
+        if name.ends_with('/') {
+            zw.add_directory(name, opts)?;
+            return Ok(());
+        }
+        zw.start_file(name, opts)?;
+        std::io::copy(r, zw)?;
+        Ok(())
+    }
+
+    pub fn close(&mut self) -> Result<()> {
+        if let Some(zw) = self.zw.take() {
+            zw.finish()?;
+        }
+        Ok(())
+    }
+}
+
+/// ZipIn is an uploaded zip held in memory (bucket metadata and IAM imports).
+pub struct ZipIn {
+    zr: zip::ZipArchive<std::io::Cursor<Vec<u8>>>,
+}
+
+impl ZipIn {
+    pub fn new(data: Vec<u8>) -> Result<ZipIn> {
+        Ok(ZipIn { zr: zip::ZipArchive::new(std::io::Cursor::new(data))? })
+    }
+
+    pub fn names(&self) -> Vec<String> {
+        self.zr.file_names().flatten().map(|n| n.into_owned()).collect()
+    }
+
+    /// open returns the named entry; a missing one is an `io::ErrorKind::NotFound` error.
+    pub fn open(&mut self, name: &str) -> Result<zip::read::ZipFile<'_, std::io::Cursor<Vec<u8>>>> {
+        self.zr.by_name(name).map_err(|e| match e {
+            zip::result::ZipError::FileNotFound => std::io::Error::new(std::io::ErrorKind::NotFound, format!("open {}: file does not exist", name)).into(),
+            e => anyhow::Error::from(e),
+        })
+    }
+
+    pub fn size(&mut self, name: &str) -> i64 {
+        self.open(name).map(|f| f.size() as i64).unwrap_or(0)
+    }
 }
 
 pub static adminPathPrefix: Lazy<String> = Lazy::new(|| format!("{}{}", sysReservedBucketPath, "/admin"));
@@ -1261,18 +1326,6 @@ pub static amzDateHeaders: [&str; 2] = [
 
 pub static etagRegex: Lazy<Regex> = Lazy::new(|| Regex::new("\"*?([^\"]*?)\"*?$").unwrap());
 
-// dummyFileInfo represents a dummy representation of a profile data file
-// present only in memory, it helps to generate the zip stream.
-#[derive(Debug, Clone)]
-pub struct dummyFileInfo {
-    pub name: String,
-    pub size: i64,
-    pub mode: FileMode,
-    pub modTime: Timestamp,
-    pub isDir: bool,
-    pub sys: Option<Arc<dyn std::any::Any + Send + Sync>>,
-}
-
 pub const adminAPIVersion: &str = madmin::AdminAPIVersion;
 
 pub async fn proxyRequestByNodeIndex(pc: &ProxyCtx<'_>, w: &mut dyn xhttp::ResponseWriter, r: &mut Request, index: i32, returnErr: bool) -> (bool, bool) {
@@ -1449,32 +1502,6 @@ crate::impl_RoundTripper_msgp!(
 // realtimeMetrics is not ported to a Go-compatible msgp codec yet: rmp-serde named maps (fine between Rust nodes;
 // the admin `metrics` stream and getMetricsRPC carry it as JSON, see tests/golden_peer_vectors.rs).
 crate::impl_RoundTripper_serde!(realtimeMetrics);
-
-// The in-memory profile file of the admin zip writers is a `FileInfo` of the zip shim.
-impl crate::vendor::zip::FileInfo for dummyFileInfo {
-    fn Name(&self) -> String { self.name.clone() }
-    fn Size(&self) -> i64 { self.size }
-    fn Mode(&self) -> u32 { u32::from(self.mode.clone()) }
-    fn ModTime(&self) -> Timestamp { self.modTime }
-    fn IsDir(&self) -> bool { self.isDir }
-}
-
-impl dummyFileInfo {
-    pub fn Name(&self) -> String { self.name.clone() }
-    pub fn Size(&self) -> i64 { self.size }
-    pub fn Mode(&self) -> FileMode { self.mode.clone() }
-    pub fn ModTime(&self) -> Timestamp { self.modTime }
-    pub fn IsDir(&self) -> bool { self.isDir }
-    pub fn Sys(&self) -> Option<Arc<dyn std::any::Any + Send + Sync>> { self.sys.clone() }
-}
-
-impl crate::vendor::klauspost_zip::FileInfo for dummyFileInfo {
-    fn Name(&self) -> String { self.name.clone() }
-    fn Size(&self) -> i64 { self.size }
-    fn ModTime(&self) -> Timestamp { self.modTime }
-    fn IsDir(&self) -> bool { self.isDir }
-    fn ModeBits(&self) -> u32 { self.mode.0 & 0o777 }
-}
 
 pub use s3lite_types::reloc::misc::getURLScheme;
 

@@ -84,6 +84,7 @@ zstd = { workspace = true }
 flate2 = { workspace = true }
 lz4_flex = { workspace = true }
 tar = { workspace = true }
+zip = { workspace = true }
 glob = { workspace = true }
 csv = { workspace = true }
 parquet = { workspace = true, features = ["snap", "zstd", "flate2"] }

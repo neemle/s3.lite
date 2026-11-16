@@ -8,7 +8,6 @@ use tokio::sync::mpsc;
 use crate::vendor::errors;
 use crate::vendor::net_http::Request;
 use s3lite_xmlio as xml;
-use crate::vendor::klauspost_zip as zip;
 use crate::kms_go::kes;
 use crate::madmin;
 use crate::s3_client::pkg::tags;
@@ -56,25 +55,11 @@ impl adminAPIHandlers {
 
         // Initialize a zip writer which will provide a zipped content
         // of bucket metadata
-        let zipWriter = parking_lot::Mutex::new(zip::NewWriter(ZipResponseWriter(crate::vendor::net_http::ResponseWriterHandle::wrap(&mut *w))));
-        scopeguard::defer! { let _ = zipWriter.lock().Close(); } // defer zipWriter.Close(): Go ignores the error
+        let zipWriter = parking_lot::Mutex::new(ZipOut::new(Box::new(ZipResponseWriter(crate::vendor::net_http::ResponseWriterHandle::wrap(&mut *w)))));
+        scopeguard::defer! { let _ = zipWriter.lock().close(); } // defer zipWriter.Close(): Go ignores the error
 
         let rawDataFn = |r: &mut dyn Read, filename: &str, sz: usize| {
-            let header = zip::FileInfoHeader(dummyFileInfo {
-                name: filename.to_string(),
-                size: sz as i64,
-                mode: FileMode(0o600),
-                modTime: Timestamp::now(),
-                isDir: false,
-                sys: None,
-            });
-            if let Ok(mut header) = header {
-                header.Method = zip::Deflate;
-                let mut zw = zipWriter.lock();
-                if let Ok(zwriter) = zw.CreateHeader(header) {
-                    let _ = std::io::copy(r, zwriter); // Go ignores the returned error
-                }
-            }
+            let _ = zipWriter.lock().add(filename, 0o600, Timestamp::now(), r); // Go ignores the returned error
         };
 
         let cfgFiles: Vec<&str> = vec![

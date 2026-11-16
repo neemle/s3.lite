@@ -11,7 +11,6 @@ use once_cell::sync::Lazy;
 use tokio::sync::mpsc;
 use crate::vendor::net_http::Request;
 use crate::vendor::net_http as http;
-use crate::vendor::klauspost_zip as zip;
 use xxhash_rust::xxh3::xxh3_64;
 use crate::madmin;
 use crate::madmin::estream;

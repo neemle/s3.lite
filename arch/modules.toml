@@ -811,8 +811,8 @@ modules = [
 zone = "shim"
 description = "equivalents of real crates already in Cargo.toml: delete, use the crate"
 modules = [
-  "vendor::cors", "vendor::klauspost_zip",
-  "vendor::tar", "vendor::zip",
+  "vendor::cors", 
+  
 ]
 
 [crates.shim-sdk-tier]
@@ -1514,13 +1514,13 @@ s3lite-gostd = [
   "vendor::errors", "vendor::etcd", "vendor::expfmt", "vendor::ftp",
   "vendor::gzhttp", "vendor::httptest",
   "vendor::json", "vendor::jsoniter", "vendor::jwtgo", "vendor::jwtreq",
-  "vendor::klauspost_zip", "vendor::mux",
+  "vendor::mux",
   "vendor::net_http", "vendor::net_textproto", "vendor::oauth2", "vendor::oidc",
   "vendor::os", "vendor::prometheus",
   "vendor::sftp",
-  "vendor::ssh", "vendor::storage", "vendor::tar",
+  "vendor::ssh", "vendor::storage", 
   "vendor::x509", "vendor::xml",
-  "vendor::zip",
+  
 ]
 s3lite-gateway-ftp = [
   "cmd::ftp_server", "cmd::ftp_server_driver", "cmd::sftp_server", "cmd::sftp_server_driver", "pkg::sftp",
