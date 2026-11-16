@@ -146,7 +146,7 @@ fn lookup_fills_the_client_config_from_the_stored_values() {
     assert_eq!(cfg.Config.keep_alive_time, etcd::defaultDialKeepAlive);
     assert_eq!(etcd::defaultDialTimeout.as_secs(), 5);
     assert_eq!(etcd::defaultDialKeepAlive.as_secs(), 30);
-    assert!(cfg.Config.TLS.is_none(), "plain http endpoints need no TLS");
+    assert!(cfg.Config.tls.is_none(), "plain http endpoints need no TLS");
 }
 
 #[test]
