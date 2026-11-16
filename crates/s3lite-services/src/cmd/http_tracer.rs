@@ -51,7 +51,8 @@ pub fn getTraceCtxt(ctx: &Ctx) -> Option<Arc<mcontext::TraceCtxt>> {
 
 // If trace is enabled, execute the request if it is traced by other handlers
 // otherwise, generate a trace event with request information but no response.
-pub fn httpTracerMiddleware(tele: &'static TeleState, h: http::Handler) -> http::Handler {
+pub fn httpTracerMiddleware(app: &'static AppState, h: http::Handler) -> http::Handler {
+    let tele: &'static TeleState = &app.tele;
     return http::HandlerFunc::new(move |w: http::ResponseWriterHandle, mut r: http::Request| {
         let h = h.clone();
         async move {
@@ -108,8 +109,8 @@ pub fn httpTracerMiddleware(tele: &'static TeleState, h: http::Handler) -> http:
 
             // Calculate node name
             let mut nodeName = r.Host.clone();
-            if app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
-                nodeName = app().rt.local_node_name.read().clone();
+            if app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
+                nodeName = app.rt.local_node_name.read().clone();
             }
             // net.SplitHostPort(nodeName)
             if let Some((host, port)) = nodeName.clone().rsplit_once(':') {

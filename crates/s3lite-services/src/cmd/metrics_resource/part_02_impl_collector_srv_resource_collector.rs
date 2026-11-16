@@ -19,13 +19,13 @@ impl prom::SampleSource for srvResourceCollector {
     // samples is called on every scrape.
     async fn samples(&self) -> Vec<prom::Sample> {
         // Call peer api to fetch metrics
-        let notifSys = app().notify.notification_sys.read().clone().unwrap();
+        let notifSys = self.app.notify.notification_sys.read().clone().unwrap();
         let peerRx = match notifSys.GetResourceMetrics(&GlobalContext).await {
             Some(rx) => rx,
             None => mpsc::channel::<MetricV2>(1).1,
         };
         let (local, peers) = tokio::join!(
-            drainSamples(Some(ReportMetrics(&GlobalContext.clone(), self.metricsGroups.clone()))),
+            drainSamples(Some(ReportMetrics(self.app, &GlobalContext.clone(), self.metricsGroups.clone()))),
             drainSamples(Some(peerRx)),
         );
         [local, peers].concat()
@@ -34,8 +34,8 @@ impl prom::SampleSource for srvResourceCollector {
 
 // newSrvResourceCollector describes the collector
 // and returns reference of s3.lite resource Collector
-pub fn newSrvResourceCollector(metricsGroups: Vec<Arc<MetricsGroupV2>>) -> Arc<srvResourceCollector> {
-    Arc::new(srvResourceCollector { metricsGroups })
+pub fn newSrvResourceCollector(app: &'static AppState, metricsGroups: Vec<Arc<MetricsGroupV2>>) -> Arc<srvResourceCollector> {
+    Arc::new(srvResourceCollector { app, metricsGroups })
 }
 
 pub fn prepareResourceMetrics(tele: &TeleState, rm: &ResourceMetric, subSys: MetricSubsystem, requireAvgMax: bool) -> Vec<MetricV2> {

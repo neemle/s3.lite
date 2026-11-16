@@ -150,7 +150,7 @@ impl objectAPIHandlers {
                 }
             });
         }
-        let (peers, _) = newPeerRestClients(&self.app.rt.endpoints.read(), rootRpcHost());
+        let (peers, _) = newPeerRestClients(&self.app.rt.endpoints.read(), rpcHostOf(self.app));
         let bucketNameF = bucketName.clone();
         let err = self.app.notify.http_listen.Subscribe(mask, localChTx, ctx.to_token().clone(), Some(Arc::new(move |ev: &event::Event| -> bool {
             if ev.S3.Bucket.Name != "" && bucketNameF != "" {

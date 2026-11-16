@@ -36,15 +36,12 @@ use super::*;
 /// loadConfig - loads a new config from disk, overrides params
 /// from env if found and valid
 /// data is optional. If nil it will be loaded from backend.
-pub async fn loadConfig(objAPI: &dyn ObjectLayer, data: &[u8]) -> Result<()> {
-    loadConfigWith(app(), objAPI, data).await
-}
 
 pub async fn loadConfigWith(app: &AppState, objAPI: &dyn ObjectLayer, data: &[u8]) -> Result<()> {
-    bootstrapTraceMsg("load the configuration");
+    bootstrapTraceMsg(app, "load the configuration");
     let mut srvCfg = readServerConfigWith(app, &GlobalContext, objAPI, data).await?;
 
-    bootstrapTraceMsg("lookup the configuration");
+    bootstrapTraceMsg(app, "lookup the configuration");
     // Override any values from ENVs.
     ConfigApplier::new(app).lookupConfigs(&mut srvCfg, Some(objAPI)).await;
 

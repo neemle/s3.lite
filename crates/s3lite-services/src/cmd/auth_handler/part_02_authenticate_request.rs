@@ -76,7 +76,7 @@ pub async fn authenticateRequestWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &mut http
 
         // Populate payload to extract location constraint.
         r.Body = http::Body::from_bytes(payload.clone());
-        (region, s3Err) = parseLocationConstraint(r);
+        (region, s3Err) = parseLocationConstraint(auth.cfg, r);
         if s3Err != ErrNone {
             return s3Err;
         }

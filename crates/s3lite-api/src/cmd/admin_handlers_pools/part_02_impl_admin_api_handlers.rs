@@ -49,7 +49,7 @@ pub async fn proxyDecommissionRequest(rt: &RuntimeState, ctx: &Ctx, defaultEndPo
     let proxyEps = rt.proxy_endpoints.read().clone();
     for (nodeIdx, proxyEp) in proxyEps.iter().enumerate() {
         if proxyEp.Host == host && !proxyEp.IsLocal {
-            let (proxied, success) = proxyRequestByNodeIndex(ctx, w, r, nodeIdx as i32, false).await;
+            let (proxied, success) = proxyRequestByNodeIndex(&ProxyCtx { rt, ctx }, w, r, nodeIdx as i32, false).await;
             if proxied && success {
                 return true;
             }

@@ -36,9 +36,6 @@ pub fn LoadWith<T: Serialize + serde::de::DeserializeOwned>(cfg: &ConfigState, c
     quick::LoadConfig(configFile, &cfg.etcd_client.read().clone(), data)
 }
 
-pub async fn readConfigWithoutMigrate(ctx: &Ctx, objAPI: &dyn ObjectLayer) -> Result<config::Config> {
-    readConfigWithoutMigrateWith(app(), ctx, objAPI).await
-}
 
 pub async fn readConfigWithoutMigrateWith(app: &AppState, ctx: &Ctx, objAPI: &dyn ObjectLayer) -> Result<config::Config> {
     let auth = AuthCtx::of(app);

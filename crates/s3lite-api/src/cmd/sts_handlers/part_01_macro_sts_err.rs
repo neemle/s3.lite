@@ -192,9 +192,9 @@ impl stsAPIHandlers {
 }
 
 // registerSTSRouter - registers AWS STS compatible APIs.
-pub fn registerSTSRouter(router: &mut mux::Router) {
+pub fn registerSTSRouter(app: &'static AppState, router: &mut mux::Router) {
     // Initialize STS.
-    let sts = stsAPIHandlers::new(app());
+    let sts = stsAPIHandlers::new(app);
 
     // STS Router
     let mut stsRouter = router.NewRoute().PathPrefix(SlashSeparator).Subrouter();

@@ -13,11 +13,11 @@ use crate::internal::logger;
 
 
 // var printEndpointError = func() func(Endpoint, error, bool) { ... }()
-pub fn printEndpointError(endpoint: &Endpoint, err: &Error, once: bool) {
+pub fn printEndpointError(rt: &RuntimeState, endpoint: &Endpoint, err: &Error, once: bool) {
     let reqInfo = Arc::new(logger::ReqInfo::default());
     reqInfo.AppendTags("endpoint", &endpoint.String());
     let ctx = logger::SetReqInfo(&GlobalContext, reqInfo);
-    let mut printOnce = app().rt.print_endpoint_error_state.lock();
+    let mut printOnce = rt.print_endpoint_error_state.lock();
 
     let epKey = endpoint.String();
     let ok = printOnce.contains_key(&epKey);
@@ -109,7 +109,7 @@ pub fn bgFormatErasureCleanupTmp(host: RootXlStorageHost, diskPath: &str) {
 
 // isServerResolvable - checks if the endpoint is resolvable
 // by sending a naked HTTP request with liveness checks.
-pub async fn isServerResolvable(endpoint: &Endpoint, timeout: Duration) -> Result<()> {
+pub async fn isServerResolvable(infra: &InfraState, endpoint: &Endpoint, timeout: Duration) -> Result<()> {
     let serverURL = url::URL {
         Scheme: endpoint.Scheme.clone(),
         Host: endpoint.Host.clone(),
@@ -118,7 +118,7 @@ pub async fn isServerResolvable(endpoint: &Endpoint, timeout: Duration) -> Resul
     };
 
     let httpClient = http::Client {
-        Transport: Some(xhttp::IntoNetRoundTripper::into_round_tripper(app().infra.internode_transport.read().clone())),
+        Transport: Some(xhttp::IntoNetRoundTripper::into_round_tripper(infra.internode_transport.read().clone())),
         ..Default::default()
     };
 
@@ -135,10 +135,23 @@ pub async fn isServerResolvable(endpoint: &Endpoint, timeout: Duration) -> Resul
     Ok(())
 }
 
+/// The pool a format run is for: its endpoints, its shape and the deployment ID it joins (a parameter bundle of
+/// `waitForFormatErasure` / `connectLoadInitFormats`).
+#[derive(Clone, Copy)]
+pub struct FormatPool<'a> {
+    pub firstDisk: bool,
+    pub endpoints: &'a Endpoints,
+    pub poolCount: usize,
+    pub setCount: usize,
+    pub setDriveCount: usize,
+    pub deploymentID: &'a str,
+}
+
 // connect to list of endpoints and load all Erasure disk formats, validate the formats are correct
 // and are in quorum, if no formats are found attempt to initialize all of them for the first
 // time. additionally make sure to close all the disks used in this attempt.
-pub async fn connectLoadInitFormats(verboseLogging: bool, firstDisk: bool, storageDisks: &[Option<Arc<dyn StorageAPI>>], endpoints: &Endpoints, poolCount: usize, setCount: usize, setDriveCount: usize, deploymentID: &str) -> Result<formatErasureV3> {
+pub async fn connectLoadInitFormats(deps: &ObjectLayerDeps, verboseLogging: bool, storageDisks: &[Option<Arc<dyn StorageAPI>>], pool: &FormatPool<'_>) -> Result<formatErasureV3> {
+    let FormatPool { firstDisk, endpoints, poolCount, setCount, setDriveCount, deploymentID } = *pool;
     // Attempt to load all `format.json` from all disks.
     let (formatConfigs, sErrs) = loadFormatErasureAll(storageDisks, false).await;
 
@@ -150,13 +163,13 @@ pub async fn connectLoadInitFormats(verboseLogging: bool, firstDisk: bool, stora
         if let Some(err) = err {
             if !s3lite_errkit::has(err, &StorageError::XLBackend) && !s3lite_errkit::has(err, &StorageError::UnformattedDisk) {
                 if s3lite_errkit::has(err, &StorageError::DiskNotFound) && verboseLogging {
-                    if app().rt.endpoints.read().NEndpoints() > 1 {
-                        logger::Info("Unable to connect to %s: %v, will be retried", &[&endpoints[i].String(), &format!("{:?}", isServerResolvable(&endpoints[i], Duration::from_secs(1)).await.err())]);
+                    if deps.rt.endpoints.read().NEndpoints() > 1 {
+                        logger::Info("Unable to connect to %s: %v, will be retried", &[&endpoints[i].String(), &format!("{:?}", isServerResolvable(deps.infra, &endpoints[i], Duration::from_secs(1)).await.err())]);
                     } else {
-                        logger::Fatal(err, "Unable to connect to %s: %v", &[&endpoints[i].String(), &format!("{:?}", isServerResolvable(&endpoints[i], Duration::from_secs(1)).await.err())]);
+                        logger::Fatal(err, "Unable to connect to %s: %v", &[&endpoints[i].String(), &format!("{:?}", isServerResolvable(deps.infra, &endpoints[i], Duration::from_secs(1)).await.err())]);
                     }
                 } else {
-                    if app().rt.endpoints.read().NEndpoints() > 1 {
+                    if deps.rt.endpoints.read().NEndpoints() > 1 {
                         logger::Info("Unable to use the drive %s: %v, will be retried", &[&endpoints[i].String(), err]);
                     } else {
                         logger::Fatal(&anyhow::Error::new(RequestError::InvalidArgument), "Unable to use the drive %s: %v", &[&endpoints[i].String(), err]);
@@ -223,7 +236,9 @@ pub async fn connectLoadInitFormats(verboseLogging: bool, firstDisk: bool, stora
 }
 
 // Format disks before initialization of object layer.
-pub async fn waitForFormatErasure(firstDisk: bool, endpoints: &Endpoints, poolCount: usize, setCount: usize, setDriveCount: usize, deploymentID: &str, host: &dyn EngineHost) -> Result<(Vec<Option<Arc<dyn StorageAPI>>>, formatErasureV3)> {
+pub async fn waitForFormatErasure(deps: &ObjectLayerDeps, pool: &FormatPool<'_>) -> Result<(Vec<Option<Arc<dyn StorageAPI>>>, formatErasureV3)> {
+    let FormatPool { endpoints, setCount, setDriveCount, .. } = *pool;
+    let host = deps.engine.as_ref();
     if endpoints.len() == 0 || setCount == 0 || setDriveCount == 0 {
         return Err(anyhow::Error::new(RequestError::InvalidArgument));
     }
@@ -249,7 +264,7 @@ pub async fn waitForFormatErasure(firstDisk: bool, endpoints: &Endpoints, poolCo
 
     // defer func() { if err == nil && format != nil { ... } }()
     let res: Result<formatErasureV3> = async {
-        let mut format = connectLoadInitFormats(false, firstDisk, &storageDisks, endpoints, poolCount, setCount, setDriveCount, deploymentID).await;
+        let mut format = connectLoadInitFormats(deps, false, &storageDisks, pool).await;
         if let Ok(f) = format {
             return Ok(f);
         }
@@ -268,7 +283,7 @@ pub async fn waitForFormatErasure(firstDisk: bool, endpoints: &Endpoints, poolCo
                 tries = 1;
             }
 
-            match connectLoadInitFormats(verbose, firstDisk, &storageDisks, endpoints, poolCount, setCount, setDriveCount, deploymentID).await {
+            match connectLoadInitFormats(deps, verbose, &storageDisks, pool).await {
                 Ok(f) => return Ok(f),
                 Err(e) => {
                     err = e;
@@ -299,7 +314,7 @@ pub async fn waitForFormatErasure(firstDisk: bool, endpoints: &Endpoints, poolCo
 
             tokio::select! {
                 _ = ticker.tick() => {}
-                _ = async { app().life.os_signal_ch.1.lock().await.recv().await } => {
+                _ = async { deps.life.os_signal_ch.1.lock().await.recv().await } => {
                     return Err(anyhow!("Initializing data volumes gracefully stopped"));
                 }
             }
@@ -310,7 +325,7 @@ pub async fn waitForFormatErasure(firstDisk: bool, endpoints: &Endpoints, poolCo
         Ok(format) => {
             // Assign globalDeploymentID() on first run for the
             // s3.lite server managing the first disk
-            app().rt.deployment_id_ptr.store(Some(Arc::new(format.ID.clone())));
+            deps.rt.deployment_id_ptr.store(Some(Arc::new(format.ID.clone())));
 
             // Set the deployment ID here to avoid races.
             xhttp::SetDeploymentID(&format.ID);

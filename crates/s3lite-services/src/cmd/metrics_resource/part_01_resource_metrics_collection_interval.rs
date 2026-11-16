@@ -131,7 +131,7 @@ pub fn init_metrics_resource(app: &'static AppState) {
         getResourceMetrics(app),
     ];
 
-    *tele.resource_collector.write() = Some(newSrvResourceCollector(tele.resource_metrics_groups.read().clone()));
+    *tele.resource_collector.write() = Some(newSrvResourceCollector(app, tele.resource_metrics_groups.read().clone()));
 }
 
 pub fn getResourceKey(name: &MetricName, labels: &HashMap<String, String>) -> String {
@@ -370,5 +370,6 @@ pub async fn startResourceMetricsCollection(app: &AppState) {
 
 // srvResourceCollector is the Collector for resource metrics
 pub struct srvResourceCollector {
+    pub app: &'static AppState,
     pub metricsGroups: Vec<Arc<MetricsGroupV2>>,
 }

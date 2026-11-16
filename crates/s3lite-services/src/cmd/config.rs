@@ -119,10 +119,6 @@ pub async fn saveServerConfigWith<T: Serialize + ?Sized>(state: &ConfigState, ct
 }
 
 /// data is optional. If nil it will be loaded from backend.
-pub async fn readServerConfig(ctx: &Ctx, objAPI: &dyn ObjectLayer, data: &[u8]) -> Result<config::Config> {
-    readServerConfigWith(app(), ctx, objAPI, data).await
-}
-
 pub async fn readServerConfigWith(app: &AppState, ctx: &Ctx, objAPI: &dyn ObjectLayer, data: &[u8]) -> Result<config::Config> {
     let auth = AuthCtx::of(app);
     let mut srvCfg = config::New();
@@ -173,10 +169,6 @@ impl ConfigSys {
     }
 }
 
-/// NewConfigSys - creates new config system object.
-pub fn NewConfigSys() -> ConfigSys {
-    NewConfigSysWith(app())
-}
 
 /// NewConfigSysWith - creates the config system over the given process state.
 pub fn NewConfigSysWith(app: &'static AppState) -> ConfigSys {
@@ -184,12 +176,8 @@ pub fn NewConfigSysWith(app: &'static AppState) -> ConfigSys {
 }
 
 /// Initialize and load config from remote etcd or local config directory
-pub async fn initConfig(objAPI: Option<&dyn ObjectLayer>) -> Result<()> {
-    initConfigWith(app(), objAPI).await
-}
-
 pub async fn initConfigWith(app: &AppState, objAPI: Option<&dyn ObjectLayer>) -> Result<()> {
-    bootstrapTraceMsg("load the configuration");
+    bootstrapTraceMsg(app, "load the configuration");
     let res: Result<()> = async {
         let objAPI = match objAPI {
             None => return Err(PeerError::ServerNotInitialized.into()),
@@ -198,7 +186,7 @@ pub async fn initConfigWith(app: &AppState, objAPI: Option<&dyn ObjectLayer>) ->
 
         let mut srvCfg = readConfigWithoutMigrateWith(app, &GlobalContext, objAPI).await?;
 
-        bootstrapTraceMsg("lookup the configuration");
+        bootstrapTraceMsg(app, "lookup the configuration");
 
         // Override any values from ENVs.
         ConfigApplier::new(app).lookupConfigs(&mut srvCfg, Some(objAPI)).await;
@@ -208,9 +196,9 @@ pub async fn initConfigWith(app: &AppState, objAPI: Option<&dyn ObjectLayer>) ->
 
         Ok(())
     }.await;
-    // defer func() { if err != nil { bootstrapTraceMsg(...) } }()
+    // defer func() { if err != nil { bootstrapTraceMsg(app, ...) } }()
     if let Err(err) = &res {
-        bootstrapTraceMsg(&format!("loading configuration failed: {}", err));
+        bootstrapTraceMsg(app, &format!("loading configuration failed: {}", err));
     }
     res
 }

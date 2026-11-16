@@ -56,7 +56,12 @@ impl RpcClientHost for RootRpcClientHost {
     }
 }
 
-/// The host of the inter-node clients of the running server.
+/// The host of the inter-node clients of the running server over a process state.
+pub fn rpcHostOf(app: &'static AppState) -> Arc<dyn RpcClientHost> {
+    Arc::new(RootRpcClientHost::new(app))
+}
+
+/// The host of the inter-node clients over the process state (the legacy accessor of step C).
 pub fn rootRpcHost() -> Arc<dyn RpcClientHost> {
-    Arc::new(RootRpcClientHost::new(app()))
+    rpcHostOf(app())
 }

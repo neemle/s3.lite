@@ -87,10 +87,7 @@ impl RootEngineHost {
         Self { app, rpc: Arc::new(RootRpcClientHost::new(app)), xl: Arc::new(RootXlStorageHost::of(app)) }
     }
 
-    /// The host over the process state (the legacy accessor of step C).
-    pub fn new() -> Self {
-        Self::of(app())
-    }
+
 }
 
 #[async_trait::async_trait]
@@ -154,10 +151,6 @@ pub fn newShardBufferPool(n: u64) -> Arc<bpool::BytePoolCap> {
 }
 
 impl ObjectLayerDeps {
-    /// The dependencies of the running server over the process state (the legacy accessor of step C).
-    pub fn from_app() -> Arc<Self> {
-        Self::from_state(app())
-    }
 
     /// The dependencies of the running server: the handles of the given state, with the shard buffer pool sized
     /// for this node (the coders of the object layer take it with `Erasure::with_pool`).

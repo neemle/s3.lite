@@ -69,6 +69,6 @@ pub fn registerKMSRouter(app: &'static AppState, router: &mut mux::Router) {
     }
 
     // If none of the routes match add default error handler routes
-    kmsRouter.NotFoundHandler = Some(httpTraceAll(http::HandlerFunc::from_async(move |w, r| Box::pin(errorResponseHandler(&app.rt, w, r)))));
-    kmsRouter.MethodNotAllowedHandler = Some(httpTraceAll(methodNotAllowedHandler(&app.rt, "KMS")));
+    kmsRouter.NotFoundHandler = Some(httpTraceAll(http::HandlerFunc::from_async(move |w, r| Box::pin(errorResponseHandler(app, w, r)))));
+    kmsRouter.MethodNotAllowedHandler = Some(httpTraceAll(methodNotAllowedHandler(app, "KMS")));
 }

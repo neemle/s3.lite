@@ -7,8 +7,8 @@
 pub mod types_env;
 
 /// Installs the environment of the lower crate `s3lite-types` (the first install wins).
-pub fn install_lower_envs() {
-    types_env::install_server_env();
+pub fn install_lower_envs(app: &'static crate::cmd::AppState) {
+    types_env::install_server_env(app);
 }
 
 /// The names of the lower crates' `cmd` namespaces that the installers (and the services they call) use.

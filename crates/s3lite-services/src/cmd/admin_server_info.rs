@@ -43,7 +43,7 @@ pub async fn getLocalServerProperty(app: &AppState, endpointServerPools: Endpoin
             }
             let present = network.contains_key(&nodeName);
             if !present {
-                match isServerResolvable(endpoint, Duration::from_secs(5)).await {
+                match isServerResolvable(&app.infra, endpoint, Duration::from_secs(5)).await {
                     Ok(()) => {
                         network.insert(nodeName.clone(), madmin::ItemOnline.to_string());
                     }

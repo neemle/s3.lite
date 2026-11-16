@@ -270,7 +270,7 @@ impl adminAPIHandlers {
             let proxyEps = self.app.rt.proxy_endpoints.read().clone();
             for (nodeIdx, proxyEp) in proxyEps.iter().enumerate() {
                 if proxyEp.Host == ep.Host {
-                    let (proxied, success) = proxyRequestByNodeIndex(&ctx, w, r, nodeIdx as i32, false).await;
+                    let (proxied, success) = proxyRequestByNodeIndex(&ProxyCtx { rt: &self.app.rt, ctx: &ctx }, w, r, nodeIdx as i32, false).await;
                     if proxied && success {
                         return;
                     }
@@ -351,7 +351,7 @@ impl adminAPIHandlers {
             let proxyEps = self.app.rt.proxy_endpoints.read().clone();
             for (nodeIdx, proxyEp) in proxyEps.iter().enumerate() {
                 if proxyEp.Host == ep.Host {
-                    let (proxied, success) = proxyRequestByNodeIndex(&ctx, w, r, nodeIdx as i32, false).await;
+                    let (proxied, success) = proxyRequestByNodeIndex(&ProxyCtx { rt: &self.app.rt, ctx: &ctx }, w, r, nodeIdx as i32, false).await;
                     if proxied && success {
                         return;
                     }

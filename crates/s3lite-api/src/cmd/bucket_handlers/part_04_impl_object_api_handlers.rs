@@ -106,7 +106,7 @@ impl objectAPIHandlers {
         }
 
         // Parse incoming location constraint.
-        let (_, s3Error2) = parseLocationConstraint(r);
+        let (_, s3Error2) = parseLocationConstraint(&self.app.cfg, r);
         s3Error = s3Error2;
         if s3Error != ErrNone {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);

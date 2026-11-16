@@ -26,7 +26,7 @@ use s3lite_promkit as prom;
 use super::*;
 
 // ReportMetrics reports serialized metrics to the channel passed for the metrics generated.
-pub fn ReportMetrics(ctx: &Ctx, metricsGroups: Vec<Arc<MetricsGroupV2>>) -> mpsc::Receiver<MetricV2> {
+pub fn ReportMetrics(app: &'static AppState, ctx: &Ctx, metricsGroups: Vec<Arc<MetricsGroupV2>>) -> mpsc::Receiver<MetricV2> {
         let ctx: tokio_util::sync::CancellationToken = ctx.to_token();
     let (ch, rx) = mpsc::channel::<MetricV2>(1);
     tokio::spawn(async move {
@@ -36,7 +36,7 @@ pub fn ReportMetrics(ctx: &Ctx, metricsGroups: Vec<Arc<MetricsGroupV2>>) -> mpsc
             let ctx = ctx.clone();
             async move {
                 // Go: if m.VariableLabels == nil { make }
-                m.VariableLabels.insert(serverName.to_string(), app().rt.local_node_name.read().clone());
+                m.VariableLabels.insert(serverName.to_string(), app.rt.local_node_name.read().clone());
                 loop {
                     tokio::select! {
                         r = ch.send(m.clone()) => {
@@ -57,6 +57,7 @@ pub fn ReportMetrics(ctx: &Ctx, metricsGroups: Vec<Arc<MetricsGroupV2>>) -> mpsc
 //
 //msgp:ignore srvNodeCollector
 pub struct srvNodeCollector {
+    pub app: &'static AppState,
     pub metricsGroups: Vec<Arc<MetricsGroupV2>>,
 }
 
@@ -87,7 +88,7 @@ impl prom::SampleSource for srvNodeCollector {
         for mg in self.metricsGroups.iter() {
             for metric in mg.Get().await {
                 let (mut labels, mut values) = getOrderedLabelValueArrays(&metric.VariableLabels);
-                values.push(app().rt.local_node_name.read().clone());
+                values.push(self.app.rt.local_node_name.read().clone());
                 labels.push(serverName.to_string());
                 collectMetric(metric, labels, values, &mut out);
             }
@@ -108,8 +109,8 @@ pub fn getOrderedLabelValueArrays(labelsWithValue: &HashMap<String, String>) -> 
 
 // newSrvCollectorNode describes the collector
 // and returns reference of srvCollector for version 2
-pub fn newSrvCollectorNode(metricsGroups: Vec<Arc<MetricsGroupV2>>) -> Arc<srvNodeCollector> {
-    Arc::new(srvNodeCollector { metricsGroups })
+pub fn newSrvCollectorNode(app: &'static AppState, metricsGroups: Vec<Arc<MetricsGroupV2>>) -> Arc<srvNodeCollector> {
+    Arc::new(srvNodeCollector { app, metricsGroups })
 }
 
 // A scrape handler is built when the router is registered, which can be before the collectors exist (`init_metrics_v2` /

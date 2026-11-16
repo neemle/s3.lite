@@ -14,10 +14,10 @@ pub fn registerDistErasureRouters(app: &'static AppState, router: &mut mux::Rout
     let commonGrid = app.infra.grid.load_full();
 
     // Register storage REST router only if its a distributed setup.
-    registerStorageRESTHandlers(router, endpointServerPools, commonGrid.as_ref().unwrap(), &app.infra.drives);
+    registerStorageRESTHandlers(app, router, endpointServerPools, commonGrid.as_ref().unwrap());
 
     // Register peer REST router only if its a distributed setup.
-    registerPeerRESTHandlers(router, commonGrid.as_ref().unwrap());
+    registerPeerRESTHandlers(app, router, commonGrid.as_ref().unwrap());
 
     // Register bootstrap REST router for distributed setups.
     registerBootstrapRESTHandlers(&app.rt, commonGrid.as_ref().unwrap());
@@ -99,7 +99,7 @@ pub fn genericMiddlewares(app: &'static AppState) -> Vec<mux::MiddlewareFunc> {
         // The generic tracer needs to be the first middleware to catch all requests
         // returned early by any other middleware (but after the middleware that
         // sets the amz request id).
-        Arc::new(move |h: http::Handler| httpTracerMiddleware(tele, h)),
+        Arc::new(move |h: http::Handler| httpTracerMiddleware(app, h)),
         // Auth middleware verifies incoming authorization headers and routes them
         // accordingly. Client receives a HTTP error for invalid/unsupported
         // signatures.
@@ -123,13 +123,8 @@ pub fn genericMiddlewares(app: &'static AppState) -> Vec<mux::MiddlewareFunc> {
     ]
 }
 
-// configureServer handler returns final handler for the http server.
-pub fn configureServerHandler(endpointServerPools: EndpointServerPools) -> Result<http::Handler> {
-    configureServerHandlerFor(app(), endpointServerPools)
-}
-
-// The same router over an explicit process state: the handlers and middlewares read the telemetry and lifecycle
-// they are given, not the process-wide `app()`.
+// configureServerHandlerFor returns the final handler for the http server: the handlers and middlewares read the
+// state they are given, not the process-wide `app()`.
 pub fn configureServerHandlerFor(app: &'static AppState, endpointServerPools: EndpointServerPools) -> Result<http::Handler> {
     // Initialize router. `SkipClean(true)` stops mux from
     // normalizing URL path s3.lite#3256
@@ -150,7 +145,7 @@ pub fn configureServerHandlerFor(app: &'static AppState, endpointServerPools: En
     registerMetricsRouter(app, &mut router);
 
     // Add STS router always.
-    registerSTSRouter(&mut router);
+    registerSTSRouter(app, &mut router);
 
     // Add KMS router
     registerKMSRouter(app, &mut router);

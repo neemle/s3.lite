@@ -623,7 +623,7 @@ impl objectAPIHandlers {
         let mut compressMetadata: HashMap<String, String> = HashMap::new();
         // No need to compress for remote etcd calls
         // Pass the decompressed stream to such calls.
-        let isDstCompressed = isCompressible(&r.Header, &dstObject) &&
+        let isDstCompressed = isCompressible(&self.app.cfg, &r.Header, &dstObject) &&
             length > minCompressibleSize &&
             !remoteCallRequired;
         if isDstCompressed {

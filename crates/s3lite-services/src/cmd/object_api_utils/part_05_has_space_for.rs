@@ -21,7 +21,7 @@ use crate::sio;
 use super::*;
 
 // hasSpaceFor returns whether the disks in `di` have space for and object of a given size.
-pub fn hasSpaceFor(di: &[Option<DiskInfo>], mut size: i64) -> Result<bool> {
+pub fn hasSpaceFor(rt: &RuntimeState, di: &[Option<DiskInfo>], mut size: i64) -> Result<bool> {
     // We multiply the size by 2 to account for erasure coding.
     size *= 2;
     if size < 0 {
@@ -81,7 +81,7 @@ pub fn hasSpaceFor(di: &[Option<DiskInfo>], mut size: i64) -> Result<bool> {
             Some(d) if d.Total != 0 => d,
             _ => continue,
         };
-        if !app().rt.is_erasure_sd.load(std::sync::atomic::Ordering::SeqCst) && disk.FreeInodes < diskMinInodes as u64 && disk.UsedInodes > 0 {
+        if !rt.is_erasure_sd.load(std::sync::atomic::Ordering::SeqCst) && disk.FreeInodes < diskMinInodes as u64 && disk.UsedInodes > 0 {
             // We have an inode count, but not enough inodes.
             return Ok(false);
         }

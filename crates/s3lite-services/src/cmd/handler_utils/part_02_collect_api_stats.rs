@@ -96,12 +96,12 @@ pub fn extractAPIVersion(r: &http::Request) -> String {
     return "unknown".to_string();
 }
 
-pub fn methodNotAllowedHandler(rt: &'static RuntimeState, api: &str) -> http::HandlerFunc {
-    return http::HandlerFunc::from_async(move |w, r| Box::pin(errorResponseHandler(rt, w, r)));
+pub fn methodNotAllowedHandler(app: &'static AppState, api: &str) -> http::HandlerFunc {
+    return http::HandlerFunc::from_async(move |w, r| Box::pin(errorResponseHandler(app, w, r)));
 }
 
 // If none of the http routes match respond with appropriate errors
-pub async fn errorResponseHandler(rt: &RuntimeState, w: &mut dyn xhttp::ResponseWriter, r: &mut http::Request) {
+pub async fn errorResponseHandler(app: &AppState, w: &mut dyn xhttp::ResponseWriter, r: &mut http::Request) {
     if r.Method == http::MethodOptions {
         return;
     }
@@ -126,7 +126,7 @@ pub async fn errorResponseHandler(rt: &RuntimeState, w: &mut dyn xhttp::Response
         if version == "v1" || version == madmin::AdminAPIVersionV2 {
             desc = format!("Server expects client requests with 'admin' API version '{}', found '{}', please upgrade the client to latest releases", madmin::AdminAPIVersion, version);
         } else if version == madmin::AdminAPIVersion {
-            desc = format!("This 'admin' API is not supported by server in '{}'", getSrvMode(rt));
+            desc = format!("This 'admin' API is not supported by server in '{}'", getSrvMode(&app.rt));
         } else {
             desc = format!("Unexpected client 'admin' API version found '{}', expected '{}', please downgrade the client to older releases", version, madmin::AdminAPIVersion);
         }
@@ -137,7 +137,7 @@ pub async fn errorResponseHandler(rt: &RuntimeState, w: &mut dyn xhttp::Response
             ..Default::default()
         }, &r.URL);
     } else {
-        scopeguard::defer! { app().tele.http_stats.rejectedRequestsInvalid.fetch_add(1, Ordering::SeqCst); }
+        scopeguard::defer! { app.tele.http_stats.rejectedRequestsInvalid.fetch_add(1, Ordering::SeqCst); }
 
         // When we are not running in S3 Express mode, generate appropriate error
         // for x-amz-write-offset HEADER specified.
@@ -180,7 +180,8 @@ pub fn getHostName(rt: &RuntimeState, r: &http::Request) -> String {
 }
 
 // Proxy any request to an endpoint.
-pub async fn proxyRequest(ctx: &Ctx, w: &mut dyn xhttp::ResponseWriter, r: &mut http::Request, ep: ProxyEndpoint, returnErr: bool) -> bool {
+pub async fn proxyRequest(pc: &ProxyCtx<'_>, w: &mut dyn xhttp::ResponseWriter, r: &mut http::Request, ep: ProxyEndpoint, returnErr: bool) -> bool {
+    let ctx = pc.ctx;
     // Make sure we remove any existing headers before
     // proxying the request to another node.
     let keys: Vec<String> = w.Header().keys().cloned().collect();
@@ -189,7 +190,7 @@ pub async fn proxyRequest(ctx: &Ctx, w: &mut dyn xhttp::ResponseWriter, r: &mut 
     }
 
     r.URL.Scheme = "http".to_string();
-    if app().rt.is_tls.load(Ordering::SeqCst) {
+    if pc.rt.is_tls.load(Ordering::SeqCst) {
         r.URL.Scheme = "https".to_string();
     }
 

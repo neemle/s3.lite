@@ -347,7 +347,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        let (_, proxied, _) = proxyRequestByToken(&ctx, w, r, &jobID, true).await;
+        let (_, proxied, _) = proxyRequestByToken(&ProxyCtx { rt: &self.app.rt, ctx: &ctx }, w, r, &jobID, true).await;
         if proxied {
             return;
         }

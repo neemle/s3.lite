@@ -294,11 +294,12 @@ pub async fn drainSamples(rx: Option<mpsc::Receiver<MetricV2>>) -> Vec<prom::Sam
 
 //msgp:ignore srvBucketCollector
 pub struct srvBucketCollector {
+    pub app: &'static AppState,
     pub metricsGroups: Vec<Arc<MetricsGroupV2>>,
 }
 
-pub fn newSrvBucketCollector(metricsGroups: Vec<Arc<MetricsGroupV2>>) -> Arc<srvBucketCollector> {
-    Arc::new(srvBucketCollector { metricsGroups })
+pub fn newSrvBucketCollector(app: &'static AppState, metricsGroups: Vec<Arc<MetricsGroupV2>>) -> Arc<srvBucketCollector> {
+    Arc::new(srvBucketCollector { app, metricsGroups })
 }
 
 #[async_trait]
@@ -306,9 +307,9 @@ impl prom::SampleSource for srvBucketCollector {
     // samples is called on every scrape.
     async fn samples(&self) -> Vec<prom::Sample> {
         // Call peer api to fetch metrics
-        let notifSys = app().notify.notification_sys.read().clone().unwrap();
+        let notifSys = self.app.notify.notification_sys.read().clone().unwrap();
         let (local, peers) = tokio::join!(
-            drainSamples(Some(ReportMetrics(&GlobalContext.clone(), self.metricsGroups.clone()))),
+            drainSamples(Some(ReportMetrics(self.app, &GlobalContext.clone(), self.metricsGroups.clone()))),
             drainSamples(notifSys.GetBucketMetrics(&GlobalContext).await),
         );
         [local, peers].concat()
@@ -317,11 +318,12 @@ impl prom::SampleSource for srvBucketCollector {
 
 //msgp:ignore srvClusterCollector
 pub struct srvClusterCollector {
+    pub app: &'static AppState,
     pub metricsGroups: Vec<Arc<MetricsGroupV2>>,
 }
 
-pub fn newSrvClusterCollector(metricsGroups: Vec<Arc<MetricsGroupV2>>) -> Arc<srvClusterCollector> {
-    Arc::new(srvClusterCollector { metricsGroups })
+pub fn newSrvClusterCollector(app: &'static AppState, metricsGroups: Vec<Arc<MetricsGroupV2>>) -> Arc<srvClusterCollector> {
+    Arc::new(srvClusterCollector { app, metricsGroups })
 }
 
 #[async_trait]
@@ -329,9 +331,9 @@ impl prom::SampleSource for srvClusterCollector {
     // samples is called on every scrape.
     async fn samples(&self) -> Vec<prom::Sample> {
         // Call peer api to fetch metrics
-        let notifSys = app().notify.notification_sys.read().clone().unwrap();
+        let notifSys = self.app.notify.notification_sys.read().clone().unwrap();
         let (local, peers) = tokio::join!(
-            drainSamples(Some(ReportMetrics(&GlobalContext.clone(), self.metricsGroups.clone()))),
+            drainSamples(Some(ReportMetrics(self.app, &GlobalContext.clone(), self.metricsGroups.clone()))),
             drainSamples(notifSys.GetClusterMetrics(&GlobalContext).await),
         );
         [local, peers].concat()

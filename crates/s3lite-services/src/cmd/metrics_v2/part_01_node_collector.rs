@@ -98,9 +98,9 @@ pub fn init_metrics_v2(app: &'static AppState) {
         getBucketTTFBMetric(app),
     ];
 
-    *tele.node_collector.write() = Some(newSrvCollectorNode(nodeGroups));
-    *tele.cluster_collector.write() = Some(newSrvClusterCollector(allMetricsGroups));
-    *tele.bucket_collector.write() = Some(newSrvBucketCollector(bucketMetricsGroups));
+    *tele.node_collector.write() = Some(newSrvCollectorNode(app, nodeGroups));
+    *tele.cluster_collector.write() = Some(newSrvClusterCollector(app, allMetricsGroups));
+    *tele.bucket_collector.write() = Some(newSrvBucketCollector(app, bucketMetricsGroups));
 }
 
 // MetricNamespace is top level grouping of metrics to create the metric name.

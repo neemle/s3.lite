@@ -148,7 +148,7 @@ impl IAMSys {
         }
 
         if firstTime {
-            bootstrapTraceMsg(&format!("globalIAMSys.Load(): (duration: {:?})", loadDuration));
+            bootstrapTraceMsg(app(), &format!("globalIAMSys.Load(): (duration: {:?})", loadDuration));
             if app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
                 logger::Info("IAM load(startup) finished. (duration: %s)", &[&format!("{:?}", loadDuration)]);
             }
@@ -163,7 +163,7 @@ impl IAMSys {
 
     // Init - initializes config system by reading entries from config/iam
     pub async fn Init(self: &Arc<Self>, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, etcdClient: Option<Arc<etcd::Client>>, iamRefreshInterval: Duration) {
-        bootstrapTraceMsg("IAM initialization started");
+        bootstrapTraceMsg(app(), "IAM initialization started");
         let mut s = {
             let _g = self.auth.cfg.server_config_mu.read();
             self.auth.cfg.server_config.read().clone().unwrap_or_default()
@@ -364,7 +364,7 @@ impl IAMSys {
         self.startIAMWatcher(ctx);
         self.startIAMRefresh(ctx, refreshInterval);
 
-        bootstrapTraceMsg("finishing IAM loading");
+        bootstrapTraceMsg(app(), "finishing IAM loading");
     }
 }
 

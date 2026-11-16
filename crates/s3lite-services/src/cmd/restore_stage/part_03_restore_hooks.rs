@@ -118,7 +118,7 @@ impl erasureObjects {
                 let object = object.clone();
                 Box::pin(async move {
                     let lk: Arc<dyn RWLocker> = er.NewNSLock(&bucket, &[&object]).into();
-                    let lkctx = lk.GetLock(&ctx, &app().infra.operation_timeout).await?;
+                    let lkctx = lk.GetLock(&ctx, &er.deps.operation_timeout).await?;
                     let lkctx2 = lkctx.clone();
                     Ok((lkctx, Box::new(move || lk.Unlock(lkctx2)) as Box<dyn FnOnce() + Send>))
                 })
@@ -295,7 +295,7 @@ impl erasureServerPools {
                 let object = object.clone();
                 Box::pin(async move {
                     let lk = z.restoreLock(&bucket, &object);
-                    let lkctx = lk.GetLock(&ctx, &app().infra.operation_timeout).await?;
+                    let lkctx = lk.GetLock(&ctx, &z.deps.operation_timeout).await?;
                     let lkctx2 = lkctx.clone();
                     Ok((lkctx, Box::new(move || lk.Unlock(lkctx2)) as Box<dyn FnOnce() + Send>))
                 })

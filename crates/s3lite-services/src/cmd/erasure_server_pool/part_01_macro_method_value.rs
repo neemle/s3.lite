@@ -102,8 +102,8 @@ pub async fn newErasureServerPools(ctx: &Ctx, endpointServerPools: EndpointServe
             return Err(anyhow!("parity validation returned an error: {} <- ({}, {}), for pool({})", e, commonParityDrives, ep.DrivesPerSet, units::ordinal(i + 1)));
         }
 
-        let r = bootstrapTrace("waitForFormatErasure: loading disks", async {
-            waitForFormatErasure(local, &ep.Endpoints, i + 1, ep.SetCount, ep.DrivesPerSet, &deploymentID, deps.engine.as_ref()).await
+        let r = bootstrapTrace(&*deps, "waitForFormatErasure: loading disks", async {
+            waitForFormatErasure(&deps, &FormatPool { firstDisk: local, endpoints: &ep.Endpoints, poolCount: i + 1, setCount: ep.SetCount, setDriveCount: ep.DrivesPerSet, deploymentID: &deploymentID }).await
         }).await;
         match r {
             Ok((d, f)) => {
@@ -123,7 +123,7 @@ pub async fn newErasureServerPools(ctx: &Ctx, endpointServerPools: EndpointServe
             return Err(anyhow!("all pools must have same deployment ID - expected {}, got {} for pool({})", deploymentID, formats[i].as_ref().unwrap().ID, units::ordinal(i + 1)));
         }
 
-        let r = bootstrapTrace(&format!("newErasureSets: initializing {} pool", units::ordinal(i + 1)), async {
+        let r = bootstrapTrace(&*deps, &format!("newErasureSets: initializing {} pool", units::ordinal(i + 1)), async {
             newErasureSets(ctx, ep.clone(), storageDisks[i].clone(), formats[i].clone().unwrap(), commonParityDrives, i, deps.clone()).await
         }).await;
         serverPools[i] = Some(r?);
@@ -175,13 +175,13 @@ pub async fn newErasureServerPools(ctx: &Ctx, endpointServerPools: EndpointServe
     *z.poolMeta.write() = newPoolMeta(&z, &poolMeta::default());
     z.poolMeta.write().dontSave = true;
 
-    let leader_lock = bootstrapTrace("newSharedLock", async {
+    let leader_lock = bootstrapTrace(&*deps, "newSharedLock", async {
         newSharedLock(GlobalContext.clone(), z.clone(), "leader.lock".to_string(), deps.shared_lock_timeout.clone())
     }).await;
 
     // Start self healing after the object initialization
     // so various tasks will be useful
-    bootstrapTrace("initAutoHeal", async {
+    bootstrapTrace(&*deps, "initAutoHeal", async {
         initAutoHeal(&GlobalContext, z.clone()).await;
     }).await;
 
@@ -190,7 +190,7 @@ pub async fn newErasureServerPools(ctx: &Ctx, endpointServerPools: EndpointServe
 
     let mut attempt = 1;
     loop {
-        let err = bootstrapTrace(&format!("poolMeta.Init: loading pool metadata, attempt: {}", attempt), async {
+        let err = bootstrapTrace(&*deps, &format!("poolMeta.Init: loading pool metadata, attempt: {}", attempt), async {
             z.Init(ctx).await // Initializes all pools.
         }).await;
         if let Err(err) = err {

@@ -107,7 +107,7 @@ impl allHealState {
         (h, exists)
     }
 
-    pub async fn stopHealSequence(&self, path: &str) -> (Vec<u8>, APIError) {
+    pub async fn stopHealSequence(&self, rt: &RuntimeState, path: &str) -> (Vec<u8>, APIError) {
         let hsp: madmin::HealStopSuccess;
         let (he, exists) = self.getHealSequence(path);
         if !exists {
@@ -119,8 +119,8 @@ impl allHealState {
         } else {
             let he = he.unwrap();
             let mut clientToken = he.clientToken.clone();
-            if app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
-                clientToken = format!("{}{}{}", he.clientToken, getKeySeparator(), GetProxyEndpointLocalIndex(&app().rt.proxy_endpoints.read()));
+            if rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
+                clientToken = format!("{}{}{}", he.clientToken, getKeySeparator(), GetProxyEndpointLocalIndex(&rt.proxy_endpoints.read()));
             }
 
             hsp = madmin::HealStopSuccess {
@@ -158,14 +158,14 @@ impl allHealState {
     // `keepHealSeqStateDuration`. This function also launches a
     // background routine to clean up heal results after the
     // aforementioned duration.
-    pub async fn LaunchNewHealSequence(&self, h: Arc<healSequence>, objAPI: Arc<dyn ObjectLayer>) -> (
+    pub async fn LaunchNewHealSequence(&self, rt: &RuntimeState, h: Arc<healSequence>, objAPI: Arc<dyn ObjectLayer>) -> (
         Vec<u8>, APIError, String,
     ) {
         let mut respBytes: Vec<u8> = Vec::new();
         let mut apiErr: APIError;
         let mut errMsg: String;
         if h.forceStarted {
-            let (_, e) = self.stopHealSequence(&pathJoin(&[&h.bucket, &h.object])).await;
+            let (_, e) = self.stopHealSequence(rt, &pathJoin(&[&h.bucket, &h.object])).await;
             apiErr = e;
             if apiErr.Code != "" {
                 return (respBytes, apiErr, "".to_string());
@@ -198,8 +198,8 @@ impl allHealState {
         ahs.healSeqMap.insert(hpath.clone(), h.clone());
 
         let mut clientToken = h.clientToken.clone();
-        if app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
-            clientToken = format!("{}{}{}", h.clientToken, getKeySeparator(), GetProxyEndpointLocalIndex(&app().rt.proxy_endpoints.read()));
+        if rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
+            clientToken = format!("{}{}{}", h.clientToken, getKeySeparator(), GetProxyEndpointLocalIndex(&rt.proxy_endpoints.read()));
         }
 
         if h.clientToken == bgHealingUUID {

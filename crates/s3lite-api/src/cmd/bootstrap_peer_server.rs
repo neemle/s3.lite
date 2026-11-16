@@ -242,7 +242,7 @@ pub fn getBinaryChecksum() -> String {
     hex::encode(mw.finalize())
 }
 
-pub async fn verifyServerSystemConfig(ctx: &Ctx, endpointServerPools: &EndpointServerPools, gm: &grid::Manager) -> Result<()> {
+pub async fn verifyServerSystemConfig(app: &AppState, ctx: &Ctx, endpointServerPools: &EndpointServerPools, gm: &grid::Manager) -> Result<()> {
     let srcCfg = getServerSystemCfg(endpointServerPools);
     let clnts = newBootstrapRESTClients(endpointServerPools, gm);
     struct state {
@@ -274,7 +274,7 @@ pub async fn verifyServerSystemConfig(ctx: &Ctx, endpointServerPools: &EndpointS
                 let mut st = mu.lock();
                 match err {
                     Err(err) => {
-                        bootstrapTraceMsg(&format!("bootstrapVerify: {}, endpoint: {}", err, clnt));
+                        bootstrapTraceMsg(app, &format!("bootstrapVerify: {}, endpoint: {}", err, clnt));
                         if !isNetworkError(Some(&err)) {
                             bootLogOnceIf(&Ctx::background(), &anyhow!("{} has incorrect configuration: {}", clnt, err), &format!("incorrect_{}", clnt.String()), &[]);
                             st.incorrectConfigs.push(anyhow!("{} has incorrect configuration: {}", clnt, err));

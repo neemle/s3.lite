@@ -41,7 +41,7 @@ fn the_lock_timeouts_have_their_documented_defaults() {
 
 #[test]
 fn the_deps_of_the_running_server_share_the_process_handles() {
-    let d = ObjectLayerDeps::from_app();
+    let d = ObjectLayerDeps::from_state(app());
     assert!(Arc::ptr_eq(&d.drives, &app().infra.drives));
     assert!(Arc::ptr_eq(&d.operation_timeout, &app().infra.operation_timeout));
     assert!(Arc::ptr_eq(&d.delete_operation_timeout, &app().infra.delete_operation_timeout));

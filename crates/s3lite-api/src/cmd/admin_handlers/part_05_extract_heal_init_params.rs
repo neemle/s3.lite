@@ -127,7 +127,7 @@ impl adminAPIHandlers {
         }
 
         // Analyze the heal token and route the request accordingly
-        let (token, _, success) = proxyRequestByToken(&ctx, w, r, &hip.clientToken, false).await;
+        let (token, _, success) = proxyRequestByToken(&ProxyCtx { rt: &self.app.rt, ctx: &ctx }, w, r, &hip.clientToken, false).await;
         if success {
             return;
         }
@@ -255,7 +255,7 @@ impl adminAPIHandlers {
             let healPath = healPath.clone();
             let app = self.app;
             tokio::spawn(async move {
-                let (respBytes, apiErr) = app.heal.all_heal_state.stopHealSequence(&healPath).await;
+                let (respBytes, apiErr) = app.heal.all_heal_state.stopHealSequence(&app.rt, &healPath).await;
                 let hr = healResp { respBytes: respBytes, apiErr: apiErr, ..Default::default() };
                 let _ = respTx.send(hr).await;
             });
@@ -264,7 +264,7 @@ impl adminAPIHandlers {
             let objectAPI = objectAPI.clone();
             let app = self.app;
             tokio::spawn(async move {
-                let (respBytes, apiErr, errMsg) = app.heal.all_heal_state.LaunchNewHealSequence(nh, objectAPI).await;
+                let (respBytes, apiErr, errMsg) = app.heal.all_heal_state.LaunchNewHealSequence(&app.rt, nh, objectAPI).await;
                 let hr = healResp { respBytes: respBytes, apiErr: apiErr, errBody: errMsg };
                 let _ = respTx.send(hr).await;
             });
@@ -281,7 +281,7 @@ impl adminAPIHandlers {
 // If no ObjectLayer is provided no set status is returned.
 pub async fn getAggregatedBackgroundHealState(app: &'static AppState, ctx: &Ctx, o: Option<Arc<dyn ObjectLayer>>) -> (madmin::BgHealState, Result<()>) {
     // Get local heal status first
-    let (mut bgHealStates, ok) = getLocalBackgroundHealStatus(&app.heal, &app.infra.drives, ctx, o).await;
+    let (mut bgHealStates, ok) = getLocalBackgroundHealStatus(&app.heal, &app.infra.drives, &app.rt, ctx, o).await;
     if !ok {
         return (bgHealStates, Err(anyhow::Error::new(PeerError::ServerNotInitialized)));
     }

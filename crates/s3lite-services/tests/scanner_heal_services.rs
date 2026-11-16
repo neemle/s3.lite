@@ -38,7 +38,7 @@ fn standalone_deps_own_their_heal_scanner_and_lock_handles() {
 
 #[test]
 fn the_deps_of_the_running_server_share_the_heal_scanner_and_lock_handles() {
-    let d = ObjectLayerDeps::from_app();
+    let d = ObjectLayerDeps::from_state(app());
     assert!(std::ptr::eq(d.heal, &app().heal));
     assert!(std::ptr::eq(d.scanner, &app().scanner));
     assert!(std::ptr::eq(d.lock_server, &app().infra.lock_server));

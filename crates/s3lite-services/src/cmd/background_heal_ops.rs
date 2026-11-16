@@ -103,7 +103,7 @@ pub async fn waitForLowHTTPReq(heal: &HealState) {
     waitForLowIO(maxIO, maxWait, currentHTTPIO).await;
 }
 
-pub async fn initBackgroundHealing(heal: &'static HealState, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>) {
+pub async fn initBackgroundHealing(heal: &'static HealState, rt: &RuntimeState, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>) {
     let bgSeq = newBgHealSequence(heal);
     // Run the background healer
     for _ in 0..heal.background_heal_routine.workers {
@@ -114,7 +114,7 @@ pub async fn initBackgroundHealing(heal: &'static HealState, ctx: &Ctx, objAPI: 
         });
     }
 
-    heal.background_heal_state.LaunchNewHealSequence(bgSeq, objAPI).await;
+    heal.background_heal_state.LaunchNewHealSequence(rt, bgSeq, objAPI).await;
 }
 
 impl healRoutine {
