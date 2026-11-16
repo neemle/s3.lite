@@ -43,15 +43,14 @@ async fn ticker(stop: Arc<AtomicBool>) -> Duration {
     worst
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn concurrent_slow_sync_handlers_do_not_starve_the_runtime() {
-    let grid = SetupTestGrid(2).await.unwrap();
-    let (running, peak) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
-    register_slow(&grid.Managers[0], running.clone(), peak.clone());
-    register_slow(&grid.Managers[1], running.clone(), peak.clone());
-    let conn = grid.Managers[0].Connection(&grid.Hosts[1]).unwrap();
-    conn.WaitForConnect(Ctx::background()).await.unwrap();
+struct Outcome {
+    quick: Duration,
+    total: Duration,
+    worst_tick: Duration,
+}
 
+/// Fires `CALLS` slow requests at once, answers one quick request while they run, and measures the runtime.
+async fn run_batch(conn: &Arc<Connection>) -> Outcome {
     let stop = Arc::new(AtomicBool::new(false));
     let tick = tokio::spawn(ticker(stop.clone()));
     let started = Instant::now();
@@ -61,22 +60,32 @@ async fn concurrent_slow_sync_handlers_do_not_starve_the_runtime() {
             tokio::spawn(async move { conn.Request(Ctx::background(), handlerTest, b"slow").await })
         })
         .collect();
-    // all handlers are running (or queued behind the two workers' worth of threads) now
     tokio::time::sleep(Duration::from_millis(150)).await;
     let quick = Instant::now();
-    let echoed = conn.Request(Ctx::background(), handlerTest, b"fast").await.unwrap();
+    assert_eq!(conn.Request(Ctx::background(), handlerTest, b"fast").await.unwrap(), b"fast");
     let quick = quick.elapsed();
-    assert_eq!(echoed, b"fast");
     for c in calls {
         assert_eq!(c.await.unwrap().unwrap(), b"slow");
     }
     let total = started.elapsed();
     stop.store(true, Ordering::SeqCst);
-    let worst = tick.await.unwrap();
+    Outcome { quick, total, worst_tick: tick.await.unwrap() }
+}
 
-    assert!(quick < SLOW / 2, "a quick request waited {quick:?} behind slow handlers");
-    assert!(worst < SLOW / 2, "the runtime stalled for {worst:?} while handlers were blocking");
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn concurrent_slow_sync_handlers_do_not_starve_the_runtime() {
+    let grid = SetupTestGrid(2).await.unwrap();
+    let (running, peak) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
+    register_slow(&grid.Managers[0], running.clone(), peak.clone());
+    register_slow(&grid.Managers[1], running.clone(), peak.clone());
+    let conn = grid.Managers[0].Connection(&grid.Hosts[1]).unwrap();
+    conn.WaitForConnect(Ctx::background()).await.unwrap();
+
+    let o = run_batch(&conn).await;
+
+    assert!(o.quick < SLOW / 2, "a quick request waited {:?} behind slow handlers", o.quick);
+    assert!(o.worst_tick < SLOW / 2, "the runtime stalled for {:?} while handlers were blocking", o.worst_tick);
     assert!(peak.load(Ordering::SeqCst) > 2, "handlers never overlapped beyond the 2 workers: peak {peak:?}");
-    assert!(total < SLOW * 3, "{CALLS} slow handlers took {total:?}, they were serialised on the workers");
+    assert!(o.total < SLOW * 3, "{CALLS} slow handlers took {:?}, they were serialised on the workers", o.total);
     grid.Cleanup();
 }
