@@ -1,0 +1,339 @@
+"""boto3 scenarios of the live smoke suite: presigned PUT/GET, checksums, tagging, ACL-less POST, odd keys, and the
+concurrent stress (8 parallel 10 MiB PUT/GET + multipart + list + delete). Env: EP, AK, SK. Args: [cases...] (default all).
+Prints PASS/FAIL lines and a SUMMARY; exit code 1 when anything failed."""
+import base64, hashlib, os, sys, time, threading, traceback, zlib
+from concurrent.futures import ThreadPoolExecutor
+import boto3, requests
+from botocore.config import Config
+from botocore.exceptions import ClientError
+
+EP, AK, SK = os.environ["EP"], os.environ["AK"], os.environ["SK"]
+RESULTS = {"pass": 0, "fail": 0}
+
+
+def client(**extra):
+    cfg = Config(signature_version="s3v4", retries={"max_attempts": 1}, s3={"addressing_style": "path"},
+                 request_checksum_calculation="when_required", response_checksum_validation="when_required", **extra)
+    return boto3.client("s3", endpoint_url=EP, aws_access_key_id=AK, aws_secret_access_key=SK, region_name="us-east-1", config=cfg)
+
+
+def ok(name):
+    RESULTS["pass"] += 1
+    print("PASS", name, flush=True)
+
+
+def bad(name, why):
+    RESULTS["fail"] += 1
+    print("FAIL", name, "::", str(why)[:300].replace("\n", " "), flush=True)
+
+
+def case(fn):
+    name = fn.__name__
+    if CASES and name not in CASES:
+        return fn
+    try:
+        fn()
+    except Exception as e:  # noqa: BLE001
+        bad(name, f"{type(e).__name__}: {e} {traceback.format_exc().splitlines()[-3:]}")
+    return fn
+
+
+def check(name, cond, why=""):
+    ok(name) if cond else bad(name, why)
+
+
+CASES = set(sys.argv[1:])
+s3 = client()
+B = "boto-" + str(int(time.time()))
+s3.create_bucket(Bucket=B)
+
+
+@case
+def presigned_put_get():
+    body = os.urandom(300_000)
+    url = s3.generate_presigned_url("put_object", Params={"Bucket": B, "Key": "pre/put"}, ExpiresIn=60)
+    r = requests.put(url, data=body)
+    check("presigned-put-status", r.status_code == 200, r.text)
+    url = s3.generate_presigned_url("get_object", Params={"Bucket": B, "Key": "pre/put"}, ExpiresIn=60)
+    r = requests.get(url)
+    check("presigned-get-body", r.content == body, f"{r.status_code} {len(r.content)}")
+    url = s3.generate_presigned_url("get_object", Params={"Bucket": B, "Key": "pre/put"}, ExpiresIn=1)
+    time.sleep(2.5)
+    check("presigned-expired-403", requests.get(url).status_code == 403)
+    bad_url = s3.generate_presigned_url("get_object", Params={"Bucket": B, "Key": "pre/put"}, ExpiresIn=60).replace("Signature=", "Signature=00")
+    check("presigned-bad-sig-403", requests.get(bad_url).status_code == 403)
+
+
+@case
+def presigned_post():
+    p = s3.generate_presigned_post(B, "post/${filename}", Conditions=[["content-length-range", 0, 100000]], ExpiresIn=60)
+    r = requests.post(p["url"], data=p["fields"], files={"file": ("a.txt", b"hello post")})
+    check("presigned-post-status", r.status_code in (200, 204), f"{r.status_code} {r.text}")
+    check("presigned-post-body", s3.get_object(Bucket=B, Key="post/a.txt")["Body"].read() == b"hello post")
+
+
+@case
+def checksums():
+    data = os.urandom(1_000_000)
+    exp = {"SHA256": base64.b64encode(hashlib.sha256(data).digest()).decode(),
+           "SHA1": base64.b64encode(hashlib.sha1(data).digest()).decode(),
+           "CRC32": base64.b64encode(zlib.crc32(data).to_bytes(4, "big")).decode()}
+    for alg, val in exp.items():
+        r = s3.put_object(Bucket=B, Key=f"ck/{alg}", Body=data, ChecksumAlgorithm=alg, **{f"Checksum{alg}": val})
+        check(f"checksum-{alg}-echo", r.get(f"Checksum{alg}") == val, r)
+        h = s3.head_object(Bucket=B, Key=f"ck/{alg}", ChecksumMode="ENABLED")
+        check(f"checksum-{alg}-head", h.get(f"Checksum{alg}") == val, h)
+    try:
+        s3.put_object(Bucket=B, Key="ck/bad", Body=data, ChecksumSHA256=exp["SHA256"][:-4] + "AAAA")
+        bad("checksum-mismatch-rejected", "accepted")
+    except ClientError as e:
+        check("checksum-mismatch-rejected", e.response["ResponseMetadata"]["HTTPStatusCode"] == 400, e)
+    try:  # Content-MD5 mismatch
+        s3.put_object(Bucket=B, Key="md5/bad", Body=b"abc", ContentMD5=base64.b64encode(b"x" * 16).decode())
+        bad("md5-mismatch-rejected", "accepted")
+    except ClientError as e:
+        check("md5-mismatch-rejected", e.response["Error"]["Code"] in ("BadDigest", "InvalidDigest"), e)
+    attrs = s3.get_object_attributes(Bucket=B, Key="ck/SHA256", ObjectAttributes=["ETag", "Checksum", "ObjectSize"])
+    check("get-object-attributes", attrs.get("ObjectSize") == 1_000_000, attrs)
+
+
+@case
+def multipart_checksum_and_copy_part():
+    parts = [os.urandom(5 * 1024 * 1024) for _ in range(3)] + [b"tail"]
+    u = s3.create_multipart_upload(Bucket=B, Key="mp/ck", ChecksumAlgorithm="SHA256")["UploadId"]
+    done = []
+    for i, p in enumerate(parts, 1):
+        r = s3.upload_part(Bucket=B, Key="mp/ck", UploadId=u, PartNumber=i, Body=p, ChecksumAlgorithm="SHA256")
+        done.append({"PartNumber": i, "ETag": r["ETag"], "ChecksumSHA256": r["ChecksumSHA256"]})
+    s3.complete_multipart_upload(Bucket=B, Key="mp/ck", UploadId=u, MultipartUpload={"Parts": done})
+    got = s3.get_object(Bucket=B, Key="mp/ck")["Body"].read()
+    check("multipart-sha256-roundtrip", got == b"".join(parts))
+    u2 = s3.create_multipart_upload(Bucket=B, Key="mp/copy")["UploadId"]
+    r = s3.upload_part_copy(Bucket=B, Key="mp/copy", UploadId=u2, PartNumber=1, CopySource={"Bucket": B, "Key": "mp/ck"},
+                            CopySourceRange="bytes=0-5242879")
+    s3.complete_multipart_upload(Bucket=B, Key="mp/copy", UploadId=u2, MultipartUpload={"Parts": [{"PartNumber": 1, "ETag": r["CopyPartResult"]["ETag"]}]})
+    check("upload-part-copy", s3.get_object(Bucket=B, Key="mp/copy")["Body"].read() == parts[0])
+    pn = s3.get_object(Bucket=B, Key="mp/ck", PartNumber=2)["Body"].read()
+    check("get-by-partnumber", pn == parts[1])
+
+
+@case
+def odd_keys_and_metadata():
+    for key in ["a b", "ünï/cødé", "a+b", "pct%25", "trail/", "very/" + "deep/" * 20 + "k"]:
+        try:
+            s3.put_object(Bucket=B, Key=key, Body=b"v", Metadata={"m1": "val", "m2": "u"}, ContentType="text/x-test",
+                          CacheControl="max-age=5", ContentDisposition="inline")
+            h = s3.head_object(Bucket=B, Key=key)
+            check(f"key-{key[:20]!r}", h["Metadata"].get("m1") == "val" and h["ContentType"] == "text/x-test", h)
+        except Exception as e:  # noqa: BLE001
+            bad(f"key-{key[:20]!r}", e)
+    for bad_key in ("x/../y", "dir//dbl"):  # S3 rejects dot segments and empty path segments
+        try:
+            s3.put_object(Bucket=B, Key=bad_key, Body=b"v")
+            bad(f"key-rejected-{bad_key}", "accepted")
+        except ClientError as e:
+            check(f"key-rejected-{bad_key}", e.response["ResponseMetadata"]["HTTPStatusCode"] == 400, e)
+    lst = s3.list_objects_v2(Bucket=B, Prefix="", MaxKeys=1000, EncodingType="url")
+    keys = [o["Key"] for o in lst["Contents"]]
+    check("list-encoding-url", "a+b" in keys and "a%2Bb" in keys and "pct%2525" in keys, keys[:8])
+    r = s3.copy_object(Bucket=B, Key="meta-replaced", CopySource={"Bucket": B, "Key": "a b"}, MetadataDirective="REPLACE", Metadata={"n": "1"})
+    check("copy-replace-metadata", s3.head_object(Bucket=B, Key="meta-replaced")["Metadata"] == {"n": "1"}, r)
+
+
+@case
+def time_formats():
+    import datetime as dt
+    import re
+    s3.put_object(Bucket=B, Key="tm/a", Body=b"t")
+    r = requests.head(s3.generate_presigned_url("head_object", Params={"Bucket": B, "Key": "tm/a"}, ExpiresIn=60))
+    lm = r.headers.get("Last-Modified", "")
+    check("last-modified-http-date", re.fullmatch(r"[A-Z][a-z]{2}, \d\d [A-Z][a-z]{2} \d{4} \d\d:\d\d:\d\d GMT", lm) is not None, lm)
+    parsed = dt.datetime.strptime(lm, "%a, %d %b %Y %H:%M:%S GMT")
+    check("last-modified-is-now", abs((dt.datetime.utcnow() - parsed).total_seconds()) < 120, lm)
+    check("date-header-http-date", re.fullmatch(r"[A-Z][a-z]{2}, \d\d [A-Z][a-z]{2} \d{4} \d\d:\d\d:\d\d GMT", r.headers.get("Date", "")) is not None, r.headers.get("Date"))
+    xml = requests.get(s3.generate_presigned_url("list_objects_v2", Params={"Bucket": B, "Prefix": "tm/"}, ExpiresIn=60)).text
+    m = re.search(r"<LastModified>([^<]+)</LastModified>", xml)
+    check("list-lastmodified-iso8601-millis", bool(m) and re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z", m.group(1)) is not None, m and m.group(1))
+    cutoff = dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=1)
+    try:
+        s3.get_object(Bucket=B, Key="tm/a", IfModifiedSince=cutoff)
+        bad("if-modified-since-future-304", "no error")
+    except ClientError as e:
+        check("if-modified-since-future-304", e.response["ResponseMetadata"]["HTTPStatusCode"] == 304, e)
+    s3.get_object(Bucket=B, Key="tm/a", IfModifiedSince=dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=1))
+    ok("if-modified-since-past-200")
+    try:
+        s3.get_object(Bucket=B, Key="tm/a", IfUnmodifiedSince=dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=1))
+        bad("if-unmodified-since-past-412", "no error")
+    except ClientError as e:
+        check("if-unmodified-since-past-412", e.response["ResponseMetadata"]["HTTPStatusCode"] == 412, e)
+    until = dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=2)
+    lb = B + "-ret"
+    s3.create_bucket(Bucket=lb, ObjectLockEnabledForBucket=True)
+    s3.put_object(Bucket=lb, Key="r", Body=b"1", ObjectLockMode="GOVERNANCE", ObjectLockRetainUntilDate=until)
+    h = s3.head_object(Bucket=lb, Key="r")
+    got = h["ObjectLockRetainUntilDate"]
+    check("retain-until-roundtrip", abs((got - until).total_seconds()) < 2, f"{got} vs {until}")
+    s3.put_object(Bucket=B, Key="tm/exp", Body=b"1", Expires=dt.datetime(2030, 1, 2, 3, 4, 5, tzinfo=dt.timezone.utc))
+    check("expires-roundtrip", s3.head_object(Bucket=B, Key="tm/exp")["ExpiresString"].startswith("Wed, 02 Jan 2030 03:04:05"), s3.head_object(Bucket=B, Key="tm/exp").get("ExpiresString"))
+
+
+@case
+def conditional_and_errors():
+    s3.put_object(Bucket=B, Key="cond", Body=b"abc")
+    et = s3.head_object(Bucket=B, Key="cond")["ETag"]
+    for hdr, val, code in [("IfNoneMatch", et, 304), ("IfMatch", '"zzz"', 412)]:
+        try:
+            s3.get_object(Bucket=B, Key="cond", **{hdr: val})
+            bad(f"cond-{hdr}", "no error")
+        except ClientError as e:
+            check(f"cond-{hdr}", e.response["ResponseMetadata"]["HTTPStatusCode"] == code, e)
+    try:
+        s3.put_object(Bucket=B, Key="cond", Body=b"x", IfNoneMatch="*")
+        bad("put-if-none-match-star", "overwrote")
+    except ClientError as e:
+        check("put-if-none-match-star", e.response["ResponseMetadata"]["HTTPStatusCode"] == 412, e)
+    try:
+        s3.get_object(Bucket=B, Key="nope")
+    except ClientError as e:
+        check("nosuchkey", e.response["Error"]["Code"] == "NoSuchKey", e)
+    try:
+        s3.get_object(Bucket="nobucket-xyz", Key="k")
+    except ClientError as e:
+        check("nosuchbucket", e.response["Error"]["Code"] == "NoSuchBucket", e)
+    try:
+        s3.get_object(Bucket=B, Key="cond", Range="bytes=100-200")
+    except ClientError as e:
+        check("invalid-range", e.response["ResponseMetadata"]["HTTPStatusCode"] == 416, e)
+    try:
+        s3.create_bucket(Bucket=B)
+    except ClientError as e:
+        check("bucket-exists", e.response["Error"]["Code"] in ("BucketAlreadyOwnedByYou", "BucketAlreadyExists"), e)
+    bad_client = boto3.client("s3", endpoint_url=EP, aws_access_key_id=AK, aws_secret_access_key="wrongwrongwrong", region_name="us-east-1")
+    try:
+        bad_client.list_buckets()
+    except ClientError as e:
+        check("wrong-secret", e.response["Error"]["Code"] == "SignatureDoesNotMatch", e)
+
+
+@case
+def object_lock_and_acl_surface():
+    lb = B + "-lock"
+    s3.create_bucket(Bucket=lb, ObjectLockEnabledForBucket=True)
+    s3.put_object_lock_configuration(Bucket=lb, ObjectLockConfiguration={"ObjectLockEnabled": "Enabled",
+                                     "Rule": {"DefaultRetention": {"Mode": "GOVERNANCE", "Days": 1}}})
+    s3.put_object(Bucket=lb, Key="locked", Body=b"1")
+    v = s3.list_object_versions(Bucket=lb)["Versions"][0]["VersionId"]
+    try:
+        s3.delete_object(Bucket=lb, Key="locked", VersionId=v)
+        bad("object-lock-blocks-delete", "deleted")
+    except ClientError as e:
+        check("object-lock-blocks-delete", e.response["ResponseMetadata"]["HTTPStatusCode"] in (400, 403), e)
+    s3.delete_object(Bucket=lb, Key="locked", VersionId=v, BypassGovernanceRetention=True)
+    ok("object-lock-bypass")
+    acl = s3.get_bucket_acl(Bucket=B)
+    check("get-bucket-acl", "Owner" in acl, acl)
+    s3.put_bucket_cors(Bucket=B, CORSConfiguration={"CORSRules": [{"AllowedMethods": ["GET"], "AllowedOrigins": ["*"]}]})
+    check("cors-roundtrip", s3.get_bucket_cors(Bucket=B)["CORSRules"][0]["AllowedMethods"] == ["GET"])
+    s3.put_bucket_notification_configuration(Bucket=B, NotificationConfiguration={})
+    ok("notification-empty")
+
+
+def one_cycle(i, size):
+    c = client()
+    key = f"stress/o{i}"
+    body = os.urandom(size)
+    c.put_object(Bucket=B, Key=key, Body=body)
+    got = c.get_object(Bucket=B, Key=key)["Body"].read()
+    if got != body:
+        raise RuntimeError(f"body mismatch {key}")
+    lo = i * 1000
+    rng = c.get_object(Bucket=B, Key=key, Range=f"bytes={lo}-{lo + 4095}")["Body"].read()
+    if rng != body[lo:lo + 4096]:
+        raise RuntimeError(f"range mismatch {key}")
+    return key
+
+
+@case
+def stress_parallel_put_get():
+    rounds, workers, size = int(os.environ.get("ROUNDS", "3")), 8, 10 * 1024 * 1024
+    t0 = time.time()
+    for r in range(rounds):
+        with ThreadPoolExecutor(workers) as ex:
+            futs = [ex.submit(one_cycle, r * 100 + i, size) for i in range(workers)]
+            errs = [f.exception() for f in futs if f.exception()]
+        check(f"stress-round-{r}", not errs, errs[:2])
+    print(f"stress took {time.time() - t0:.1f}s", flush=True)
+
+
+@case
+def stress_same_key_and_mixed():
+    c = client()
+    errs = []
+
+    def overwrite(i):
+        try:
+            client().put_object(Bucket=B, Key="stress/same", Body=bytes([i]) * 2_000_000)
+        except Exception as e:  # noqa: BLE001
+            errs.append(e)
+
+    def reader():
+        try:
+            for _ in range(10):
+                try:
+                    b = client().get_object(Bucket=B, Key="stress/same")["Body"].read()
+                except ClientError as e:
+                    if e.response["Error"]["Code"] != "NoSuchKey":
+                        raise
+                    continue
+                if len(set(b)) != 1:
+                    raise RuntimeError("torn read of same-key overwrite")
+        except Exception as e:  # noqa: BLE001
+            errs.append(e)
+
+    def lister():
+        try:
+            for _ in range(10):
+                client().list_objects_v2(Bucket=B, Prefix="stress/")
+        except Exception as e:  # noqa: BLE001
+            errs.append(e)
+
+    ths = [threading.Thread(target=overwrite, args=(i,)) for i in range(8)] + [threading.Thread(target=reader) for _ in range(4)] \
+        + [threading.Thread(target=lister) for _ in range(2)]
+    [t.start() for t in ths]
+    [t.join() for t in ths]
+    check("stress-same-key-mixed", not errs, errs[:2])
+    c.delete_objects(Bucket=B, Delete={"Objects": [{"Key": "stress/same"}]})
+
+
+@case
+def stress_parallel_multipart():
+    def mp(i):
+        c = client()
+        parts = [os.urandom(5 * 1024 * 1024) for _ in range(3)]
+        u = c.create_multipart_upload(Bucket=B, Key=f"stress/mp{i}")["UploadId"]
+        with ThreadPoolExecutor(3) as ex:
+            res = list(ex.map(lambda ip: c.upload_part(Bucket=B, Key=f"stress/mp{i}", UploadId=u, PartNumber=ip[0], Body=ip[1]), enumerate(parts, 1)))
+        c.complete_multipart_upload(Bucket=B, Key=f"stress/mp{i}", UploadId=u,
+                                    MultipartUpload={"Parts": [{"PartNumber": n, "ETag": r["ETag"]} for n, r in enumerate(res, 1)]})
+        return c.get_object(Bucket=B, Key=f"stress/mp{i}")["Body"].read() == b"".join(parts)
+    with ThreadPoolExecutor(4) as ex:
+        res = list(ex.map(mp, range(4)))
+    check("stress-parallel-multipart", all(res), res)
+
+
+@case
+def cleanup():
+    n = 0
+    for pg in s3.get_paginator("list_objects_v2").paginate(Bucket=B):
+        objs = [{"Key": o["Key"]} for o in pg.get("Contents", [])]
+        if objs:
+            r = s3.delete_objects(Bucket=B, Delete={"Objects": objs})
+            check("bulk-delete-no-errors", not r.get("Errors"), r.get("Errors"))
+            n += len(objs)
+    s3.delete_bucket(Bucket=B)
+    ok(f"cleanup-{n}-objects")
+
+
+print(f"SUMMARY pass={RESULTS['pass']} fail={RESULTS['fail']}")
+sys.exit(1 if RESULTS["fail"] else 0)

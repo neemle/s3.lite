@@ -113,15 +113,17 @@ pub fn newESetHealthResultCache() -> Arc<cachevalue::Cache<HealthResult>> {
     )
 }
 
+// The kernel counters restart from zero when a drive is replaced or its stats reset (Go's uint64 subtraction wraps
+// there; a debug build panicked in the metrics task instead): a counter that went backwards counts as no activity.
 pub fn getDiffStats(initialStats: &madmin::DiskIOStats, currentStats: &madmin::DiskIOStats) -> madmin::DiskIOStats {
     madmin::DiskIOStats {
-        ReadIOs: currentStats.ReadIOs - initialStats.ReadIOs,
-        WriteIOs: currentStats.WriteIOs - initialStats.WriteIOs,
-        ReadSectors: currentStats.ReadSectors - initialStats.ReadSectors,
-        WriteSectors: currentStats.WriteSectors - initialStats.WriteSectors,
-        ReadTicks: currentStats.ReadTicks - initialStats.ReadTicks,
-        WriteTicks: currentStats.WriteTicks - initialStats.WriteTicks,
-        TotalTicks: currentStats.TotalTicks - initialStats.TotalTicks,
+        ReadIOs: currentStats.ReadIOs.saturating_sub(initialStats.ReadIOs),
+        WriteIOs: currentStats.WriteIOs.saturating_sub(initialStats.WriteIOs),
+        ReadSectors: currentStats.ReadSectors.saturating_sub(initialStats.ReadSectors),
+        WriteSectors: currentStats.WriteSectors.saturating_sub(initialStats.WriteSectors),
+        ReadTicks: currentStats.ReadTicks.saturating_sub(initialStats.ReadTicks),
+        WriteTicks: currentStats.WriteTicks.saturating_sub(initialStats.WriteTicks),
+        TotalTicks: currentStats.TotalTicks.saturating_sub(initialStats.TotalTicks),
         ..Default::default()
     }
 }

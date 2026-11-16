@@ -1,0 +1,133 @@
+#!/bin/bash
+# Scenarios 2, 3, 4, 7 with the real aws-cli v2 (default flexible checksums => aws-chunked bodies with trailers).
+# Runs inside the amazon/aws-cli image (see lib.sh sm_aws). Env: EP (endpoint), SSE=1 when the server has a static KMS key.
+set -u
+PASS=0; FAIL=0
+aws() { command aws --endpoint-url "$EP" "$@"; }
+export -f aws; export EP
+ok() { echo "PASS $1"; PASS=$((PASS+1)); }
+bad() { echo "FAIL $1 :: $2"; FAIL=$((FAIL+1)); }
+t() { local n="$1" o; shift; if o=$("$@" 2>&1); then ok "$n"; else bad "$n" "$(echo "$o" | tail -3 | tr '\n' ' ')"; fi; }
+eq() { [ "$2" = "$3" ] && ok "$1" || bad "$1" "got [$2] want [$3]"; }
+sum() { sha256sum "$1" | cut -d' ' -f1; }
+W=/tmp/w; rm -rf $W; mkdir -p $W/dl; cd $W
+B=smoke-main
+echo "aws-cli: $(command aws --version 2>&1)"
+for sz in 1024 5242880 67108864 104857600; do head -c $sz /dev/urandom > f$sz; done
+
+# --- 2. bucket + object basics
+t mb aws s3 mb s3://$B
+for sz in 1024 5242880 67108864; do
+  t "put-object-$sz" aws s3api put-object --bucket $B --key o$sz --body f$sz
+  t "get-object-$sz" aws s3api get-object --bucket $B --key o$sz dl/o$sz
+  eq "roundtrip-$sz" "$(sum dl/o$sz)" "$(sum f$sz)"
+done
+H=$(aws s3api head-object --bucket $B --key o5242880 --query ContentLength --output text 2>&1)
+eq head-object-length "$H" 5242880
+t get-range aws s3api get-object --bucket $B --key o5242880 --range bytes=1000-4095 dl/range
+eq range-bytes "$(sum dl/range)" "$(tail -c +1001 f5242880 | head -c 3096 | sha256sum | cut -d' ' -f1)"
+t get-range-suffix aws s3api get-object --bucket $B --key o5242880 --range bytes=-100 dl/rsuf
+eq range-suffix "$(sum dl/rsuf)" "$(tail -c 100 f5242880 | sha256sum | cut -d' ' -f1)"
+t copy-object aws s3api copy-object --bucket $B --key copy1 --copy-source $B/o5242880
+t get-copy aws s3api get-object --bucket $B --key copy1 dl/copy1
+eq copy-roundtrip "$(sum dl/copy1)" "$(sum f5242880)"
+t s3-cp-copy aws s3 cp s3://$B/o1024 s3://$B/dir/a/copy2
+for i in 1 2 3 4 5 6 7; do echo "k$i" | aws s3 cp - s3://$B/lst/p$((i%2))/k$i >/dev/null 2>&1; done
+PFX=$(aws s3api list-objects-v2 --bucket $B --prefix lst/ --delimiter / --query 'CommonPrefixes[].Prefix' --output text | tr '\t' ' ')
+eq list-prefix-delim "$PFX" "lst/p0/ lst/p1/"
+N=$(aws s3api list-objects-v2 --bucket $B --prefix lst/ --query 'length(Contents)' --output text)
+eq list-count "$N" 7
+# continuation: pages of 3
+TOK=""; GOT=0; PAGES=0
+while :; do
+  if [ -z "$TOK" ]; then R=$(aws s3api list-objects-v2 --bucket $B --prefix lst/ --max-keys 3 --no-paginate --output json)
+  else R=$(aws s3api list-objects-v2 --bucket $B --prefix lst/ --max-keys 3 --no-paginate --continuation-token "$TOK" --output json); fi
+  n=$(echo "$R" | grep -c '"Key"')
+  GOT=$((GOT+n)); PAGES=$((PAGES+1))
+  TOK=$(echo "$R" | grep -o '"NextContinuationToken": *"[^"]*"' | sed 's/.*: *"//;s/"$//')
+  [ -z "$TOK" ] && break; [ $PAGES -gt 10 ] && break
+done
+eq list-continuation "$GOT/$PAGES" "7/3"
+t list-versions aws s3api list-object-versions --bucket $B --prefix lst/
+t delete-object aws s3api delete-object --bucket $B --key copy1
+t head-deleted bash -c "! aws s3api head-object --bucket $B --key copy1"
+t delete-objects aws s3api delete-objects --bucket $B --delete 'Objects=[{Key=lst/p0/k2},{Key=lst/p0/k4},{Key=nonexistent}]'
+N=$(aws s3api list-objects-v2 --bucket $B --prefix lst/ --query 'length(Contents)' --output text); eq list-after-delete "$N" 5
+
+# --- 3. multipart through aws s3 cp (100 MiB) + abort
+t s3-cp-100MiB aws s3 cp f104857600 s3://$B/big100
+t s3-cp-get-100MiB aws s3 cp s3://$B/big100 dl/big100
+eq multipart-roundtrip "$(sum dl/big100)" "$(sum f104857600)"
+t s3-cp-64MiB-mp aws s3 cp f67108864 s3://$B/mp64
+UID1=$(aws s3api create-multipart-upload --bucket $B --key abortme --query UploadId --output text)
+t upload-part aws s3api upload-part --bucket $B --key abortme --upload-id "$UID1" --part-number 1 --body f5242880
+t list-mpu bash -c "aws s3api list-multipart-uploads --bucket $B --query 'Uploads[].UploadId' --output text | grep -q $UID1"
+t list-parts aws s3api list-parts --bucket $B --key abortme --upload-id "$UID1"
+t abort-mpu aws s3api abort-multipart-upload --bucket $B --key abortme --upload-id "$UID1"
+t mpu-gone bash -c "! aws s3api list-multipart-uploads --bucket $B --query 'Uploads[].UploadId' --output text | grep -q $UID1"
+t s3-sync aws s3 sync dl s3://$B/synced/
+t s3-rm-recursive aws s3 rm s3://$B/synced/ --recursive
+
+# --- 4. versioning, tagging, policy, presign
+V=smoke-ver
+t mb-ver aws s3 mb s3://$V
+t versioning-on aws s3api put-bucket-versioning --bucket $V --versioning-configuration Status=Enabled
+echo one | aws s3 cp - s3://$V/k >/dev/null; echo two | aws s3 cp - s3://$V/k >/dev/null
+NV=$(aws s3api list-object-versions --bucket $V --prefix k --query 'length(Versions)' --output text); eq versions-two "$NV" 2
+OLD=$(aws s3api list-object-versions --bucket $V --prefix k --query 'Versions[?IsLatest==`false`].VersionId' --output text)
+t get-old-version aws s3api get-object --bucket $V --key k --version-id "$OLD" dl/old
+eq old-version-body "$(cat dl/old)" one
+t delete-latest aws s3api delete-object --bucket $V --key k
+DM=$(aws s3api list-object-versions --bucket $V --prefix k --query 'length(DeleteMarkers)' --output text); eq delete-marker "$DM" 1
+t get-deleted-404 bash -c "! aws s3api get-object --bucket $V --key k dl/x"
+t versioning-suspend aws s3api put-bucket-versioning --bucket $V --versioning-configuration Status=Suspended
+GV=$(aws s3api get-bucket-versioning --bucket $V --query Status --output text); eq versioning-status "$GV" Suspended
+t put-tagging aws s3api put-object-tagging --bucket $B --key o1024 --tagging 'TagSet=[{Key=a,Value=1},{Key=b,Value=2}]'
+TG=$(aws s3api get-object-tagging --bucket $B --key o1024 --query 'length(TagSet)' --output text); eq get-tagging "$TG" 2
+t put-with-tagging aws s3api put-object --bucket $B --key tagged --body f1024 --tagging 'x=y&z=w'
+TG=$(aws s3api get-object-tagging --bucket $B --key tagged --query 'TagSet[?Key==`z`].Value' --output text); eq tagged-put "$TG" w
+t del-tagging aws s3api delete-object-tagging --bucket $B --key o1024
+cat > pol.json <<JSON
+{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"AWS":["*"]},"Action":["s3:GetObject"],"Resource":["arn:aws:s3:::$B/pub/*"]}]}
+JSON
+t put-policy aws s3api put-bucket-policy --bucket $B --policy file://pol.json
+t get-policy aws s3api get-bucket-policy --bucket $B
+echo public > pub1; t put-pub aws s3 cp pub1 s3://$B/pub/x
+CODE=$(curl -sk -o /dev/null -w '%{http_code}' "$EP/$B/pub/x"); eq anon-get-allowed "$CODE" 200
+CODE=$(curl -sk -o /dev/null -w '%{http_code}' "$EP/$B/o1024"); eq anon-get-denied "$CODE" 403
+t del-policy aws s3api delete-bucket-policy --bucket $B
+CODE=$(curl -sk -o /dev/null -w '%{http_code}' "$EP/$B/pub/x"); eq anon-get-after-policy-delete "$CODE" 403
+URL=$(aws s3 presign s3://$B/o1024 --expires-in 60)
+curl -sk -o dl/presigned "$URL"; eq presigned-get "$(sum dl/presigned)" "$(sum f1024)"
+
+# --- 7. checksums, SSE-S3, lifecycle
+for alg in CRC32 CRC32C SHA1 SHA256 CRC64NVME; do
+  t "put-checksum-$alg" aws s3api put-object --bucket $B --key ck-$alg --body f1024 --checksum-algorithm $alg
+  R=$(aws s3api head-object --bucket $B --key ck-$alg --checksum-mode ENABLED --output json 2>&1)
+  echo "$R" | grep -q "Checksum$alg" && ok "head-checksum-$alg" || bad "head-checksum-$alg" "$R"
+done
+V1=$(aws s3api put-object --bucket $B --key ck-sha --body f5242880 --checksum-algorithm SHA256 --query ChecksumSHA256 --output text)
+V2=$(sha256sum f5242880 | cut -d' ' -f1 | python3 -c 'import sys,binascii,base64;print(base64.b64encode(binascii.unhexlify(sys.stdin.read().strip())).decode())' 2>/dev/null)
+[ -n "$V2" ] && eq checksum-sha256-value "$V1" "$V2" || ok "checksum-sha256-value(skipped:no python3)"
+t put-bad-checksum bash -c "! aws s3api put-object --bucket $B --key badck --body f1024 --checksum-sha256 AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+if [ "${SSE:-0}" = 1 ]; then
+  t put-sse-s3 aws s3api put-object --bucket $B --key sse1 --body f5242880 --server-side-encryption AES256
+  S=$(aws s3api head-object --bucket $B --key sse1 --query ServerSideEncryption --output text); eq head-sse "$S" AES256
+  t get-sse aws s3api get-object --bucket $B --key sse1 dl/sse1; eq sse-roundtrip "$(sum dl/sse1)" "$(sum f5242880)"
+  t put-bucket-encryption aws s3api put-bucket-encryption --bucket $B --server-side-encryption-configuration '{"Rules":[{"ApplyServerSideEncryptionByDefault":{"SSEAlgorithm":"AES256"}}]}'
+  t put-default-sse aws s3api put-object --bucket $B --key sse2 --body f1024
+  S=$(aws s3api head-object --bucket $B --key sse2 --query ServerSideEncryption --output text); eq default-sse "$S" AES256
+  t sse-multipart aws s3 cp f67108864 s3://$B/sse-mp --sse AES256
+  t sse-mp-get aws s3 cp s3://$B/sse-mp dl/ssemp; eq sse-mp-roundtrip "$(sum dl/ssemp)" "$(sum f67108864)"
+fi
+cat > lc.json <<'JSON'
+{"Rules":[{"ID":"expire-tmp","Status":"Enabled","Filter":{"Prefix":"tmp/"},"Expiration":{"Days":7}},{"ID":"nc","Status":"Enabled","Filter":{"Prefix":"nc/"},"NoncurrentVersionExpiration":{"NoncurrentDays":3}}]}
+JSON
+t put-lifecycle aws s3api put-bucket-lifecycle-configuration --bucket $B --lifecycle-configuration file://lc.json
+LC=$(aws s3api get-bucket-lifecycle-configuration --bucket $B --query 'Rules[].ID' --output text | tr '\t' ' '); eq lifecycle-roundtrip "$LC" "expire-tmp nc"
+t del-lifecycle aws s3api delete-bucket-lifecycle --bucket $B
+
+# --- cleanup of buckets
+t rb-force aws s3 rb s3://$B --force
+echo "SUMMARY pass=$PASS fail=$FAIL"
+[ $FAIL = 0 ]

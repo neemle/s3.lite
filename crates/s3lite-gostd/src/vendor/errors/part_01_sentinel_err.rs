@@ -110,6 +110,10 @@ impl Shared {
         if let Some(c) = clone_known(top) {
             return c;
         }
+        if let Some(shared) = top.downcast_ref::<s3lite_errkit::Shared>() {
+            // the same failure handed on: stays typed for `has`/`find` (the registry cannot copy it)
+            return anyhow::Error::new(shared.clone());
+        }
         if let Some(ioe) = top.downcast_ref::<std::io::Error>() {
             // keep kind / errno so that `errors::Is(err, ErrorKind::NotFound)` and friends survive the copy
             return ErrCopy::copy_err(ioe);

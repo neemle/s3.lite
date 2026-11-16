@@ -52,6 +52,11 @@ impl ErrCopy for std::io::Error {
                 return c;
             }
         }
+        // A `Shared` payload (the typed failure of an `AsyncRead` chain, see `errkit::Shared::into_io`) is not in the
+        // registry: share it instead of flattening it to a message.
+        if let Some(shared) = self.get_ref().and_then(|p| p.downcast_ref::<s3lite_errkit::Shared>()) {
+            return anyhow::Error::new(shared.io_error());
+        }
         let copy = match self.raw_os_error() {
             Some(code) => std::io::Error::from_raw_os_error(code),
             None => std::io::Error::new(self.kind(), self.to_string()),
