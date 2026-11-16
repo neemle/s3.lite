@@ -150,7 +150,7 @@ impl formatErasureV3 {
             Ok(b) => b,
             Err(err) => panic!("{}", err),
         };
-        let dst: formatErasureV3 = match serde_json::from_slice(&b) {
+        let dst: formatErasureV3 = match gojson::from_slice(&b) {
             Ok(d) => d,
             Err(err) => panic!("{}", err),
         };
@@ -183,7 +183,7 @@ pub fn newFormatErasureV3(numSets: usize, setLen: usize) -> formatErasureV3 {
 // Returns format Erasure version after reading `format.json`, returns
 // successfully the version only if the backend is Erasure.
 pub fn formatGetBackendErasureVersion(b: &[u8]) -> Result<String> {
-    let meta: formatMetaV1 = serde_json::from_slice(b)?;
+    let meta: formatMetaV1 = gojson::from_slice(b)?;
     if meta.Version != formatMetaVersionV1 {
         return Err(anyhow!("format.Version expected: {}, got: {}", formatMetaVersionV1, meta.Version));
     }
@@ -191,7 +191,7 @@ pub fn formatGetBackendErasureVersion(b: &[u8]) -> Result<String> {
         return Err(anyhow!("found backend type {}, expected {} or {} - to migrate to a supported backend visit https://s3.lite/docs/operations/deployments/baremetal-migrate-fs-gateway/", meta.Format, formatBackendErasure, formatBackendErasureSingle));
     }
     // Erasure backend found, proceed to detect version.
-    let format: formatErasureVersionDetect = serde_json::from_slice(b)?;
+    let format: formatErasureVersionDetect = gojson::from_slice(b)?;
     Ok(format.Erasure.Version)
 }
 
@@ -245,7 +245,7 @@ pub fn formatErasureMigrateV1ToV2(data: &[u8], version: &str) -> Result<Vec<u8>>
         return Err(anyhow!("format version expected {}, found {}", formatErasureVersionV1, version));
     }
 
-    let formatV1: formatErasureV1 = serde_json::from_slice(data)?;
+    let formatV1: formatErasureV1 = gojson::from_slice(data)?;
 
     let mut formatV2 = formatErasureV2::default();
     formatV2.formatMetaV1.Version = formatMetaVersionV1.to_string();
@@ -266,7 +266,7 @@ pub fn formatErasureMigrateV2ToV3(data: &[u8], export: &str, version: &str, host
         return Err(anyhow!("format version expected {}, found {}", formatErasureVersionV2, version));
     }
 
-    let formatV2: formatErasureV2 = serde_json::from_slice(data)?;
+    let formatV2: formatErasureV2 = gojson::from_slice(data)?;
 
     let tmpOld = pathJoin(&[export, sysMetaTmpDeletedBucket, &mustGetUUID()]);
     if let Err(err) = host.rename_all(&pathJoin(&[export, sysMetaMultipartBucket]),

@@ -51,6 +51,14 @@ pub fn to_line<T: Serialize + ?Sized>(v: &T) -> serde_json::Result<Vec<u8>> {
     Ok(buf)
 }
 
+/// `json.Unmarshal`: like `serde_json::from_slice`, with Go's text for truncated input (the legacy format.json
+/// vectors pin it: `unexpected end of JSON input`).
+pub fn from_slice<T: serde::de::DeserializeOwned>(data: &[u8]) -> anyhow::Result<T> {
+    serde_json::from_slice(data).map_err(|e| {
+        if e.is_eof() { anyhow::anyhow!("unexpected end of JSON input") } else { e.into() }
+    })
+}
+
 /// `json.NewEncoder(w).Encode(v)` on an HTTP response: one document plus newline, written in full.
 pub fn encode_to(w: &mut dyn s3lite_gostd::vendor::net_http::ResponseWriter, v: &(impl Serialize + ?Sized)) -> anyhow::Result<()> {
     let b = to_line(v)?;
@@ -71,7 +79,7 @@ mod tests {
     fn escapes_like_go() {
         let v = serde_json::json!({"a": "<b>&\u{2028}\u{2029}", "c": [1, 2], "d": {}});
         let s = String::from_utf8(to_vec(&v).unwrap()).unwrap();
-        assert_eq!(s, r#"{"a":"<b>&  ","c":[1,2],"d":{}}"#);
+        assert_eq!(s, concat!(r#"{"a":"#, r#""\u003cb\u003e\u0026\u2028\u2029""#, r#","c":[1,2],"d":{}}"#));
         assert_eq!(to_line(&"x").unwrap(), b"\"x\"\n");
     }
 }

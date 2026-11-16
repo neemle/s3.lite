@@ -29,7 +29,7 @@ pub async fn loadFormatErasure(disk: &Arc<dyn StorageAPI>, heal: bool) -> Result
     };
 
     // Try to decode format json into formatConfigV1 struct.
-    let mut format: formatErasureV3 = serde_json::from_slice(&data)?;
+    let mut format: formatErasureV3 = gojson::from_slice(&data)?;
 
     if heal {
         let info = match disk.DiskInfo(&Ctx::background(), DiskInfoOptions { NoOp: heal, ..Default::default() }).await {
