@@ -391,9 +391,9 @@ async fn cleanupDeletedOnDisk(ctx: Ctx, xl: Arc<dyn XlStorageHost>, sleeper: Arc
     });
     for ddir in ddirs {
         let w = xioutil::NewDeadlineWorker(app().cfg.drive_config.read().GetMaxTimeout());
-        let (ctx, drivePath, xl) = (ctx.clone(), drivePath.clone(), xl.clone());
+        let (ctx, drivePath, xl, sleeper) = (ctx.clone(), drivePath.clone(), xl.clone(), sleeper.clone());
         let _ = w.Run(move || -> Result<()> {
-            let wait = app().scanner.delete_cleanup_sleeper.Timer(&ctx);
+            let wait = sleeper.Timer(&ctx);
             let _ = removeAll(&*xl, &pathJoin(&[&drivePath, sysMetaTmpDeletedBucket, &ddir]));
             s3lite_rt::block_on(wait);
             Ok(())
