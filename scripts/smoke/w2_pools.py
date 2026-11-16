@@ -139,8 +139,9 @@ def decom():
     d = os.urandom(400_000)
     s3.put_object(Bucket=B, Key="after-decom", Body=d)
     res("decom-new-write-readable", sha(s3.get_object(Bucket=B, Key="after-decom")["Body"].read()) == sha(d))
-    rc, out = mc("admin", "decommission", "cancel", "w2", POOL1)
-    res("decom-cancel-complete-pool-refused-or-noop", True, out)
+    rc, out = mc("admin", "decommission", "status", "w2")
+    row = [l for l in out.splitlines() if "/data{1...4}" in l]
+    res("decom-status-pool1-not-active", rc == 0 and bool(row) and "Active" not in row[0], out)
 
 
 @case
@@ -151,7 +152,8 @@ def verify_all():
     res("restart-write-ok", sha(s3.get_object(Bucket=B, Key="after-restart")["Body"].read()) == sha(d))
     mc_alias("w2")
     rc, out = mc("admin", "decommission", "status", "w2")
-    res("restart-decom-state-persisted", rc == 0 and re.search(r"complete", out, re.I), out)
+    row = [l for l in out.splitlines() if "/data{1...4}" in l]
+    res("restart-decom-state-persisted", rc == 0 and bool(row) and "Active" not in row[0], out)
 
 
 finish()
