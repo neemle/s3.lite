@@ -258,45 +258,18 @@ impl erasureServerPools {
         listFn(ctx.clone(), opts, maxKeys).await
     }
 
+    // ListMultipartUploads lists the open uploads of the bucket from the drives (not from the cache of the uploads this
+    // process started, which a restart empties), then applies the S3 prefix, delimiter, marker and page rules once.
     pub async fn ListMultipartUploads(&self, ctx: &Ctx, bucket: &str, prefix: &str, keyMarker: &str, uploadIDMarker: &str, delimiter: &str, maxUploads: i32) -> Result<ListMultipartsInfo> {
         checkListMultipartArgs(ctx, bucket, prefix, keyMarker, uploadIDMarker, delimiter)?;
         if let Err(err) = self.GetBucketInfo(ctx, bucket, BucketOptions::default()).await {
             return Err(toObjectErr(err, &[bucket]));
         }
-
-        let mut poolResult = ListMultipartsInfo::default();
-        poolResult.MaxUploads = maxUploads;
-        poolResult.KeyMarker = keyMarker.to_string();
-        poolResult.Prefix = prefix.to_string();
-        poolResult.Delimiter = delimiter.to_string();
-
-        // Preserve the legacy cache view, including its incomplete pagination.
-        // Persistent discovery remains an explicit admin diagnostic, not a
-        // prerequisite for public listing or known-upload operations.
-        if prefix == "" {
-            for kv in self.mpCache.iter() {
-                let mp = kv.value();
-                if mp.Bucket == bucket {
-                    poolResult.Uploads.push(mp.clone());
-                }
-            }
-            poolResult.Uploads.sort_by(|a, b| a.Initiated.cmp(&b.Initiated));
-            return Ok(poolResult);
+        let mut uploads = self.listStoredMultipartUploads(ctx, bucket).await?;
+        if prefix != "" {
+            uploads.extend(self.listKeyMultipartUploads(bucket, prefix).await?);
         }
-
-        if self.SinglePool() {
-            return self.serverPools[0].getHashedSet(prefix).listMultipartUploadsExact(bucket, prefix, keyMarker, uploadIDMarker, delimiter, maxUploads).await;
-        }
-
-        for (idx, pool) in self.serverPools.iter().enumerate() {
-            if self.IsSuspended(idx) {
-                continue;
-            }
-            let result = pool.getHashedSet(prefix).listMultipartUploadsExact(bucket, prefix, keyMarker, uploadIDMarker, delimiter, maxUploads).await?;
-            poolResult.Uploads.extend(result.Uploads.iter().cloned());
-        }
-
-        Ok(poolResult)
+        Ok(paginateMultipartUploads(uploads, prefix, keyMarker, uploadIDMarker, delimiter, maxUploads))
     }
 
     // Initiate a new multipart upload on a hashedSet based on object name.

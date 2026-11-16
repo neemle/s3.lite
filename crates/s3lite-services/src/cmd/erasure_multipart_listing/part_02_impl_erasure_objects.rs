@@ -279,3 +279,46 @@ impl erasureServerPools {
     }
 }
 
+// scanStoredMultipartUploads reads the open uploads of `bucket` from the drives of the given sets (pool, set index and
+// the set). The scan budget and the admission slot are those of one request (see startMultipartScan).
+pub async fn scanStoredMultipartUploads(slots: &'static tokio::sync::Semaphore, ctx: &Ctx, bucket: &str, sets: &[(i64, i64, &erasureObjects)]) -> Result<Vec<MultipartInfo>> {
+    let s = startMultipartScan(slots, ctx, false).await?;
+    let mut all: Vec<MultipartInfo> = Vec::new();
+    let mut failure: Option<Error> = None;
+    for (pool, set, er) in sets {
+        match er.scanMultipartUploads(&s, bucket, *pool, *set).await {
+            Ok(mut uploads) => all.append(&mut uploads),
+            Err(err) => {
+                failure = Some(err);
+                break;
+            }
+        }
+    }
+    s.close();
+    failure.map_or(Ok(all), Err)
+}
+
+impl erasureServerPools {
+    // listStoredMultipartUploads returns the open uploads of the bucket that are on the drives of every set of every
+    // pool: the persistent view, which does not depend on what this process has seen since it started.
+    pub async fn listStoredMultipartUploads(&self, ctx: &Ctx, bucket: &str) -> Result<Vec<MultipartInfo>> {
+        let mut sets: Vec<(i64, i64, &erasureObjects)> = Vec::new();
+        for (p, pool) in self.serverPools.iter().enumerate() {
+            for (i, set) in pool.sets.iter().enumerate() {
+                sets.push((p as i64, i as i64, &**set));
+            }
+        }
+        scanStoredMultipartUploads(&self.deps.scanner.multipart_scan_slots, ctx, bucket, &sets).await
+    }
+
+    // listKeyMultipartUploads asks the hashed set of the key the prefix names (as a whole) for its uploads. The scan
+    // lists only uploads that carry an identity record; this lookup also finds the ones written without it.
+    pub async fn listKeyMultipartUploads(&self, bucket: &str, key: &str) -> Result<Vec<MultipartInfo>> {
+        let mut found: Vec<MultipartInfo> = Vec::new();
+        for pool in self.serverPools.iter() {
+            let r = pool.getHashedSet(key).listMultipartUploadsExact(bucket, key, "", "", "", maxUploadsList as i32).await?;
+            found.extend(r.Uploads);
+        }
+        Ok(found)
+    }
+}
