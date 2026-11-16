@@ -1,5 +1,4 @@
-//! s3lite-etcd (rank R4): everything the server does with etcd. It depends on `s3lite-gostd` (the etcd v3 gateway
-//! client `vendor::etcd`, contexts, errors, JWT), `s3lite-kernel`, `s3lite-config` (the KV/KVS model of the `etcd`
+//! s3lite-etcd (rank R4): everything the server does with etcd. It depends on `s3lite-gostd` (contexts, errors, JWT), `s3lite-kernel`, `s3lite-config` (the KV/KVS model of the `etcd`
 //! sub-system and the TLS material loader), `s3lite-http` (the TLS client configuration) and `s3lite-logger` (the
 //! `etcd` log subsystem). It has no knowledge of IAM, buckets, the object layer or any other application context.
 //!
@@ -10,15 +9,11 @@
 //! `pub use s3lite_etcd::cmd::*;`). Item names keep the spelling of the ported Go packages; fallible functions return
 //! `anyhow::Result`; error texts are not a wire contract, the stored keys and values are.
 //!
-//! ## `pkg::etcd::clientv3`
-//! The `clientv3` surface the server uses, over the gateway client of gostd (etcd v3 gRPC gateway, HTTP/1.1 + JSON on
-//! the client port, no gRPC stack). `New(Config)` fails like `clientv3.New` with a dial timeout when no endpoint
-//! answers ("context deadline exceeded"). `Get` / `Put` / `Delete` take the options `WithPrefix`, `WithLimit`,
-//! `WithKeysOnly`, `WithLease`, ...; `Grant` / `Revoke` / `KeepAliveOnce` / `KeepAlive` manage leases; `Watch` streams
-//! events. Several endpoints fail over in order; `Username` / `Password` authenticate once and the token is re-issued
-//! when the server calls it invalid. Every call goes through the **namespaced** view of the client: the key prefix
-//! installed with `namespace::New{KV,Lease,Watcher}` is added to every key sent and removed from every key returned.
-//! `Client::into_vendor()` hands the same namespaced view to the code that stores the client process-wide.
+//! ## `client` (the etcd client)
+//! `EtcdClient` is `etcd-client` (gRPC) behind the operations the server uses: `get`, `get_prefix` (optionally keys
+//! only), `put` (optionally bound to a lease), `delete`, `delete_prefix`, `grant` / `revoke`, `watch_prefix` and `lock`
+//! (a lease backed distributed lock, kept alive until released). Every call goes through the key namespace given at
+//! `connect` (`path_prefix`): the prefix is added to every key sent and removed from every key returned.
 //!
 //! ## `internal::config::etcd` (the `etcd` configuration sub-system)
 //! Keys `endpoints`, `path_prefix`, `coredns_path` (default `/skydns`), `client_cert`, `client_cert_key`; environment
@@ -62,9 +57,12 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 #![warn(unused_must_use)]
 
+pub mod client;
 pub mod cmd;
+mod grpc;
 pub mod internal;
-pub mod pkg;
+mod pkg;
 mod prelude;
 pub(crate) use s3lite_gostd::vendor;
+pub use client::{EtcdClient, EtcdConfig, EtcdLock, EtcdTls, EtcdWatch, KeyValue, KvBackend, RawEvent, RawWatch, WatchEvent};
 pub(crate) use s3lite_kernel::domain;

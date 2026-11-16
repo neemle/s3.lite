@@ -1,6 +1,6 @@
 //! `internal::config::dns` CoreDNS store against the fake gateway: the records it writes, finds and removes, and the
 //! key layout they live under (`/<coredns_path>/<reversed domain labels>/<bucket>/<ip>`).
-use crate::common::{cfg_for, dead_endpoint};
+use crate::common::{cfg_for, core_dns, dead_endpoint};
 use crate::gateway::Gateway;
 use s3lite_etcd::internal::config::dns::{
     self, CoreDNSPath, DomainIPs, DomainNames, DomainPort, EtcdOption, SrvRecord, Store,
@@ -18,9 +18,7 @@ fn opts(domains: &[&str], ips: &[&str], prefix: &str) -> Vec<EtcdOption> {
 }
 
 async fn store(gw: &Gateway, domains: &[&str], ips: &[&str]) -> Arc<dyn Store> {
-    dns::NewCoreDNS(cfg_for(&gw.endpoint), opts(domains, ips, "/skydns"))
-        .await
-        .unwrap()
+    core_dns(gw, opts(domains, ips, "/skydns")).await.unwrap()
 }
 
 #[tokio::test]
@@ -75,15 +73,15 @@ async fn put_never_touches_a_bucket_whose_name_is_a_prefix_of_another() {
 #[tokio::test]
 async fn the_coredns_path_option_moves_the_whole_tree() {
     let gw = Gateway::start().await;
-    let s = dns::NewCoreDNS(
-        cfg_for(&gw.endpoint),
+    let s = core_dns(
+        &gw,
         opts(&["example.com"], &["10.0.0.1"], "/custom/dns"),
     )
     .await
     .unwrap();
     s.Put("b").await.unwrap();
     assert_eq!(gw.keys(), ["/custom/dns/com/example/b/10.0.0.1"]);
-    let none = dns::NewCoreDNS(cfg_for(&gw.endpoint), opts(&["example.com"], &["10.0.0.1"], ""))
+    let none = core_dns(&gw, opts(&["example.com"], &["10.0.0.1"], ""))
         .await
         .unwrap();
     none.Put("c").await.unwrap();
@@ -166,7 +164,7 @@ async fn delete_record_removes_a_single_ip_of_a_bucket() {
 #[tokio::test]
 async fn a_failed_put_removes_the_record_it_just_tried_to_write() {
     let gw = Gateway::start().await;
-    gw.state.lock().fail_path = Some(("/v3/kv/put".into(), 500, "no space".into()));
+    gw.state.lock().fail_path = Some(("/v3/kv/put".into(), "no space".into()));
     let s = store(&gw, &["example.com"], &["10.0.0.1"]).await;
     let err = s.Put("b").await.unwrap_err().to_string();
     assert_eq!(err, "etcdserver: no space");
@@ -200,11 +198,11 @@ async fn ports_are_stripped_from_the_domain_ips() {
 #[tokio::test]
 async fn the_constructor_insists_on_domain_names_and_ips() {
     let gw = Gateway::start().await;
-    let no_names = dns::NewCoreDNS(cfg_for(&gw.endpoint), opts(&[], &["10.0.0.1"], "/skydns")).await;
+    let no_names = core_dns(&gw, opts(&[], &["10.0.0.1"], "/skydns")).await;
     assert_eq!(no_names.err().unwrap().to_string(), "invalid argument");
-    let no_ips = dns::NewCoreDNS(cfg_for(&gw.endpoint), opts(&["example.com"], &[], "/skydns")).await;
+    let no_ips = core_dns(&gw, opts(&["example.com"], &[], "/skydns")).await;
     assert_eq!(no_ips.err().unwrap().to_string(), "invalid argument");
-    let nothing = dns::NewCoreDNS(cfg_for(&gw.endpoint), vec![]).await;
+    let nothing = core_dns(&gw, vec![]).await;
     assert!(nothing.is_err());
 }
 
@@ -231,17 +229,17 @@ async fn a_record_that_is_not_json_is_an_error_not_a_skipped_entry() {
 async fn server_errors_surface_from_every_operation() {
     let gw = Gateway::start().await;
     let s = store(&gw, &["example.com"], &["10.0.0.1"]).await;
-    gw.state.lock().fail = Some((500, "down".into()));
-    assert_eq!(s.Get("b").await.unwrap_err().to_string(), "etcdserver: down");
-    assert_eq!(s.List().await.unwrap_err().to_string(), "etcdserver: down");
-    assert_eq!(s.Put("b").await.unwrap_err().to_string(), "etcdserver: down");
-    assert_eq!(s.Delete("b").await.unwrap_err().to_string(), "etcdserver: down");
+    gw.state.lock().fail = Some("down".into());
+    assert_eq!(s.Get("b").await.unwrap_err().to_string(), "down");
+    assert_eq!(s.List().await.unwrap_err().to_string(), "down");
+    assert_eq!(s.Put("b").await.unwrap_err().to_string(), "down");
+    assert_eq!(s.Delete("b").await.unwrap_err().to_string(), "down");
     let rec = SrvRecord {
         Key: "b".into(),
         Host: "h".into(),
         ..Default::default()
     };
-    assert_eq!(s.DeleteRecord(rec).await.unwrap_err().to_string(), "etcdserver: down");
+    assert_eq!(s.DeleteRecord(rec).await.unwrap_err().to_string(), "down");
 }
 
 #[tokio::test]

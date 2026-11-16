@@ -8,8 +8,7 @@ use crate::internal::config;
 use crate::internal::kms;
 use s3lite_ctx::Ctx;
 use crate::vendor::xsync;
-use crate::vendor::etcd;
-use crate::vendor::etcd::mvccpb;
+use s3lite_etcd::WatchEvent;
 use super::*;
 
 impl IAMEtcdStore {
@@ -17,63 +16,50 @@ impl IAMEtcdStore {
     pub fn watch(self: &Arc<Self>, ctx: &Ctx, keyPath: &str) -> tokio::sync::mpsc::Receiver<iamWatchEvent> {
         let (ch, rx) = tokio::sync::mpsc::channel::<iamWatchEvent>(1);
 
-        // go routine to read events from the etcd watch channel and send them
-        // down `ch`
+        // a task reads the events of the etcd watch and sends them down `ch`; when the watch fails or ends it starts a new
+        // one after a second
         let ies = self.clone();
         let ctx = ctx.clone();
         let keyPath = keyPath.to_string();
         tokio::spawn(async move {
             loop {
-                'outerLoop: loop {
-                    let mut watchCh = ies.client.Watch(&ctx,
-                        &keyPath, &[etcd::WithPrefix(), etcd::WithKeysOnly()]);
-
-                    loop {
-                        tokio::select! {
-                            _ = ctx.cancelled() => {
-                                return;
-                            }
-                            watchResp = watchCh.recv() => {
-                                let watchResp = match watchResp {
-                                    None => {
-                                        tokio::time::sleep(Duration::from_secs(1)).await;
-                                        // Upon an error on watch channel
-                                        // re-init the watch channel.
-                                        continue 'outerLoop; // goto outerLoop
-                                    }
-                                    Some(w) => w,
-                                };
-                                if let Some(err) = watchResp.Err() {
-                                    iamLogIf(&ctx, Some(&err), &[]);
-                                    // log and retry.
-                                    tokio::time::sleep(Duration::from_secs(1)).await;
-                                    // Upon an error on watch channel
-                                    // re-init the watch channel.
-                                    continue 'outerLoop; // goto outerLoop
-                                }
-                                for event in watchResp.Events.iter() {
-                                    let isCreateEvent = event.IsModify() || event.IsCreate();
-                                    let isDeleteEvent = event.Type == etcd::EventTypeDelete;
-
-                                    if isCreateEvent {
-                                        let _ = ch.send(iamWatchEvent {
-                                            isCreated: true,
-                                            keyPath: String::from_utf8_lossy(&event.Kv.Key).to_string(),
-                                        }).await;
-                                    } else if isDeleteEvent {
-                                        let _ = ch.send(iamWatchEvent {
-                                            isCreated: false,
-                                            keyPath: String::from_utf8_lossy(&event.Kv.Key).to_string(),
-                                        }).await;
-                                    }
-                                }
-                            }
+                tokio::select! {
+                    _ = ctx.cancelled() => return,
+                    err = ies.watchOnce(&ctx, &keyPath, &ch) => {
+                        if let Some(err) = err {
+                            iamLogIf(&ctx, Some(&err), &[]);
                         }
                     }
                 }
+                // Upon an error on the watch re-init it.
+                tokio::time::sleep(Duration::from_secs(1)).await;
             }
         });
         return rx;
+    }
+
+    // One watch of the keys below `keyPath` until it fails or ends; its error, if any.
+    async fn watchOnce(&self, ctx: &Ctx, keyPath: &str, ch: &tokio::sync::mpsc::Sender<iamWatchEvent>) -> Option<Error> {
+        let mut watch = match self.client.watch_prefix(keyPath).await {
+            Ok(w) => w,
+            Err(e) => return Some(e),
+        };
+        loop {
+            let events = match watch.next().await {
+                Ok(Some(events)) => events,
+                Ok(None) => return None,
+                Err(e) => return Some(e),
+            };
+            for event in events {
+                let (isCreated, keyPath) = match event {
+                    WatchEvent::Put(key) => (true, key),
+                    WatchEvent::Delete(key) => (false, key),
+                };
+                if ch.send(iamWatchEvent { isCreated, keyPath }).await.is_err() {
+                    return None;
+                }
+            }
+        }
     }
 }
 

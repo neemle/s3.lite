@@ -3,8 +3,7 @@
 use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
-// TODO(port): go.etcd.io/etcd/client/v3 -> assumed shim module `crate::pkg::etcd::clientv3` (async API, Get/Put/Delete with option vec)
-use crate::pkg::etcd::clientv3;
+use crate::client::{EtcdClient, EtcdConfig};
 
 pub const etcdPathSeparator: &str = "/";
 
@@ -33,7 +32,7 @@ pub struct CoreDNS {
     pub domainIPs: HashSet<String>, // set.StringSet
     pub domainPort: String,
     pub prefixPath: String,
-    pub etcdClient: Option<clientv3::Client>,
+    pub etcdClient: Option<EtcdClient>,
 }
 
 impl CoreDNS {
@@ -42,23 +41,25 @@ impl CoreDNS {
     pub async fn list(&self, key: &str, domain: bool) -> Result<Vec<SrvRecord>> {
         let mut key = key.to_string();
         let etcdClient = self.etcdClient.as_ref().ok_or_else(|| anyhow!("etcd client is nil"))?;
-        let mut r = withDefaultTimeout(etcdClient.Get(&key, vec![clientv3::WithPrefix()])).await?;
+        let mut kvs = withDefaultTimeout(etcdClient.get_prefix(&key, false)).await?;
 
-        if r.Count == 0 {
+        if kvs.is_empty() {
             key = key.strip_suffix(etcdPathSeparator).unwrap_or(&key).to_string();
-            r = withDefaultTimeout(etcdClient.Get(&key, vec![])).await?;
+            kvs = withDefaultTimeout(etcdClient.get(&key))
+                .await?
+                .map(|value| vec![crate::client::KeyValue { key: key.clone(), value }])
+                .unwrap_or_default();
             // only if we are looking at `domain` as true
             // we should return error here.
-            if domain && r.Count == 0 {
+            if domain && kvs.is_empty() {
                 return Err(anyhow::Error::new(DnsError::DomainMissing));
             }
         }
 
         let mut srvRecords: Vec<SrvRecord> = Vec::new();
-        for n in &r.Kvs {
-            let mut srvRecord: SrvRecord = serde_json::from_slice(&n.Value)?;
-            let k = String::from_utf8_lossy(&n.Key).to_string();
-            srvRecord.Key = k.strip_prefix(key.as_str()).unwrap_or(&k).to_string();
+        for n in &kvs {
+            let mut srvRecord: SrvRecord = serde_json::from_slice(&n.value)?;
+            srvRecord.Key = n.key.strip_prefix(key.as_str()).unwrap_or(&n.key).to_string();
             srvRecord.Key = srvRecord.Key.strip_suffix(srvRecord.Host.as_str()).unwrap_or(&srvRecord.Key).to_string();
 
             // Skip non-bucket entry like for a key
@@ -81,9 +82,7 @@ impl CoreDNS {
 impl Store for CoreDNS {
     // Close closes the internal etcd client and cannot be used further
     async fn Close(&self) -> Result<()> {
-        if let Some(c) = &self.etcdClient {
-            c.Close();
-        }
+        // the connection closes with the last clone of the client
         Ok(())
     }
 
@@ -138,9 +137,9 @@ impl Store for CoreDNS {
             for domainName in &self.domainNames {
                 let mut key = msgPath(&format!("{}.{}", bucket, domainName), &self.prefixPath);
                 key = key + etcdPathSeparator + ip;
-                let res = withDefaultTimeout(etcdClient.Put(&key, &String::from_utf8_lossy(&bucketMsg), vec![])).await;
+                let res = withDefaultTimeout(etcdClient.put(&key, &bucketMsg, None)).await;
                 if let Err(err) = res {
-                    let _ = withDefaultTimeout(etcdClient.Delete(&key, vec![])).await;
+                    let _ = withDefaultTimeout(etcdClient.delete(&key)).await;
                     return Err(err);
                 }
             }
@@ -153,7 +152,7 @@ impl Store for CoreDNS {
         let etcdClient = self.etcdClient.as_ref().ok_or_else(|| anyhow!("etcd client is nil"))?;
         for domainName in &self.domainNames {
             let key = msgPath(&format!("{}.{}.", bucket, domainName), &self.prefixPath);
-            withDefaultTimeout(etcdClient.Delete(&(key + etcdPathSeparator), vec![clientv3::WithPrefix()])).await?;
+            withDefaultTimeout(etcdClient.delete_prefix(&(key + etcdPathSeparator))).await?;
         }
         Ok(())
     }
@@ -164,7 +163,7 @@ impl Store for CoreDNS {
         for domainName in &self.domainNames {
             let key = msgPath(&format!("{}.{}.", record.Key, domainName), &self.prefixPath);
 
-            withDefaultTimeout(etcdClient.Delete(&(key + etcdPathSeparator + &record.Host), vec![])).await?;
+            withDefaultTimeout(etcdClient.delete(&(key + etcdPathSeparator + &record.Host))).await?;
         }
         Ok(())
     }
@@ -213,8 +212,13 @@ pub fn CoreDNSPath(prefix: impl Into<String>) -> EtcdOption {
 }
 
 // NewCoreDNS - initialize a new coreDNS set/unset values.
-pub async fn NewCoreDNS(cfg: clientv3::Config, setters: Vec<EtcdOption>) -> Result<Arc<dyn Store>> {
-    let etcdClient = clientv3::New(cfg).await?;
+pub async fn NewCoreDNS(cfg: EtcdConfig, setters: Vec<EtcdOption>) -> Result<Arc<dyn Store>> {
+    // the DNS records live below the CoreDNS path, outside of the path prefix of the other keys
+    NewCoreDNSWith(EtcdClient::connect(&cfg, "").await?, setters)
+}
+
+// NewCoreDNSWith - the same over a client the caller connected.
+pub fn NewCoreDNSWith(etcdClient: EtcdClient, setters: Vec<EtcdOption>) -> Result<Arc<dyn Store>> {
 
     let mut args = CoreDNS {
         domainNames: Vec::new(),

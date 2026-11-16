@@ -8,7 +8,6 @@ pub mod crypto_x509;
 pub mod csvparser;
 pub mod dnscache;
 pub mod errors;
-pub mod etcd;
 pub mod expfmt;
 pub mod go_metrics;
 pub mod gob;

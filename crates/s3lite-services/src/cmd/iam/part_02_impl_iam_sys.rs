@@ -27,7 +27,7 @@ use crate::pkg::env;
 use crate::pkg::ldap;
 use crate::pkg::policy;
 use s3lite_ctx::Ctx;
-use crate::vendor::etcd;
+use s3lite_etcd::EtcdClient;
 use crate::vendor::singleflight;
 use super::*;
 
@@ -92,7 +92,7 @@ impl IAMSys {
     }
 
     // initStore initializes IAM stores
-    pub fn initStore(&self, objAPI: Arc<dyn ObjectLayer>, etcdClient: Option<Arc<etcd::Client>>) {
+    pub fn initStore(&self, objAPI: Arc<dyn ObjectLayer>, etcdClient: Option<Arc<EtcdClient>>) {
         if self.LDAPConfig.read().Enabled() {
             self.SetUsersSysType(LDAPUsersSysType.to_string());
         }
@@ -161,7 +161,7 @@ impl IAMSys {
     }
 
     // Init - initializes config system by reading entries from config/iam
-    pub async fn Init(self: &Arc<Self>, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, etcdClient: Option<Arc<etcd::Client>>, iamRefreshInterval: Duration) {
+    pub async fn Init(self: &Arc<Self>, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, etcdClient: Option<Arc<EtcdClient>>, iamRefreshInterval: Duration) {
         bootstrapTraceMsg("IAM initialization started");
         let mut s = {
             let _g = self.auth.cfg.server_config_mu.read();

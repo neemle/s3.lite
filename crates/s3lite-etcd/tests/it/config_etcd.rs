@@ -1,10 +1,8 @@
 //! `internal::config::etcd`: the etcd sub-system (defaults, help, endpoint parsing, environment overrides, client
 //! construction with the key namespace).
-use crate::common::{cfg_for, env_with};
-use crate::gateway::{b64, Gateway};
+use crate::common::env_with;
 use s3lite_config::internal::config::{KV, KVS};
 use s3lite_etcd::internal::config::etcd::{self, Config};
-use s3lite_etcd::pkg::etcd::clientv3;
 
 fn kvs(pairs: &[(&str, &str)]) -> KVS {
     KVS(pairs
@@ -115,7 +113,7 @@ fn lookup_without_endpoints_is_disabled() {
     let _e = env_with(&[]);
     let cfg = etcd::LookupConfig(&etcd::DefaultKVS, None).unwrap();
     assert!(!cfg.Enabled);
-    assert!(cfg.Config.Endpoints.is_empty());
+    assert!(cfg.Config.endpoints.is_empty());
 }
 
 #[test]
@@ -141,11 +139,11 @@ fn lookup_fills_the_client_config_from_the_stored_values() {
     ]);
     let cfg = etcd::LookupConfig(&stored, None).unwrap();
     assert!(cfg.Enabled);
-    assert_eq!(cfg.Config.Endpoints, ["http://a:2379", "http://b:2379"]);
+    assert_eq!(cfg.Config.endpoints, ["http://a:2379", "http://b:2379"]);
     assert_eq!(cfg.PathPrefix, "tenant1/");
     assert_eq!(cfg.CoreDNSPath, "/dns");
-    assert_eq!(cfg.Config.DialTimeout, etcd::defaultDialTimeout);
-    assert_eq!(cfg.Config.DialKeepAliveTime, etcd::defaultDialKeepAlive);
+    assert_eq!(cfg.Config.dial_timeout, etcd::defaultDialTimeout);
+    assert_eq!(cfg.Config.keep_alive_time, etcd::defaultDialKeepAlive);
     assert_eq!(etcd::defaultDialTimeout.as_secs(), 5);
     assert_eq!(etcd::defaultDialKeepAlive.as_secs(), 30);
     assert!(cfg.Config.TLS.is_none(), "plain http endpoints need no TLS");
@@ -174,7 +172,7 @@ fn the_environment_wins_over_the_stored_values() {
         ("coredns_path", "/stored"),
     ]);
     let cfg = etcd::LookupConfig(&stored, None).unwrap();
-    assert_eq!(cfg.Config.Endpoints, ["http://env:2379"]);
+    assert_eq!(cfg.Config.endpoints, ["http://env:2379"]);
     assert_eq!(cfg.PathPrefix, "envprefix/");
     assert_eq!(cfg.CoreDNSPath, "/envdns");
 }
@@ -184,7 +182,7 @@ fn the_environment_alone_enables_etcd() {
     let _e = env_with(&[(etcd::EnvEtcdEndpoints, "http://env:2379")]);
     let cfg = etcd::LookupConfig(&etcd::DefaultKVS, None).unwrap();
     assert!(cfg.Enabled);
-    assert_eq!(cfg.Config.Endpoints, ["http://env:2379"]);
+    assert_eq!(cfg.Config.endpoints, ["http://env:2379"]);
 }
 
 #[test]
@@ -195,107 +193,43 @@ fn a_bad_endpoint_list_fails_the_lookup() {
 }
 
 #[test]
-fn https_endpoints_get_a_tls_config_that_speaks_http1() {
+fn https_endpoints_get_tls_material_and_http_ones_none() {
     let _e = env_with(&[]);
     let cfg = etcd::LookupConfig(&kvs(&[("endpoints", "https://a:2379")]), None).unwrap();
-    let tls = cfg.Config.TLS.expect("https needs TLS");
-    assert_eq!(
-        tls.alpn_protocols,
-        vec![b"http/1.1".to_vec()],
-        "the gateway client is HTTP/1.1 only"
-    );
-    assert!(
-        !tls.client_auth_cert_resolver.has_certs(),
-        "no client certificate configured"
-    );
+    let tls = cfg.Config.tls.expect("https needs TLS");
+    assert!(tls.ca_pem.is_empty(), "no root CAs given: the system roots");
+    assert!(tls.client_cert_file.is_empty() && tls.client_key_file.is_empty(), "no client certificate configured");
 }
 
 #[test]
-fn a_client_certificate_pair_installs_the_certificate_resolver() {
+fn root_cas_travel_as_a_pem_bundle() {
     let _e = env_with(&[]);
-    let stored = kvs(&[
-        ("endpoints", "https://a:2379"),
-        ("client_cert", "/c.pem"),
-        ("client_cert_key", "/k.pem"),
-    ]);
-    let cfg = etcd::LookupConfig(&stored, None).unwrap();
-    assert!(cfg.Config.TLS.unwrap().client_auth_cert_resolver.has_certs());
+    let cfg = etcd::LookupConfig(&kvs(&[("endpoints", "https://a:2379")]), Some(vec![vec![1u8, 2, 3], vec![4u8; 100]])).unwrap();
+    let pem = String::from_utf8(cfg.Config.tls.unwrap().ca_pem).unwrap();
+    assert_eq!(pem.matches("-----BEGIN CERTIFICATE-----").count(), 2);
+    assert!(pem.contains("AQID\n"), "{pem}");
+    assert!(pem.lines().all(|l| l.len() <= 64 || l.starts_with("-----")));
+}
+
+#[test]
+fn a_client_certificate_pair_is_passed_on_when_both_files_are_set() {
+    let _e = env_with(&[]);
+    let stored = kvs(&[("endpoints", "https://a:2379"), ("client_cert", "/c.pem"), ("client_cert_key", "/k.pem")]);
+    let tls = etcd::LookupConfig(&stored, None).unwrap().Config.tls.unwrap();
+    assert_eq!((tls.client_cert_file.as_str(), tls.client_key_file.as_str()), ("/c.pem", "/k.pem"));
     // a certificate without its key (or the other way round) is ignored, like in Go
     let half = kvs(&[("endpoints", "https://a:2379"), ("client_cert", "/c.pem")]);
-    assert!(!etcd::LookupConfig(&half, None)
-        .unwrap()
-        .Config
-        .TLS
-        .unwrap()
-        .client_auth_cert_resolver
-        .has_certs());
+    assert!(etcd::LookupConfig(&half, None).unwrap().Config.tls.unwrap().client_cert_file.is_empty());
 }
 
 #[test]
 fn client_certificate_variables_come_from_the_environment_too() {
-    let _e = env_with(&[
-        (etcd::EnvEtcdClientCert, "/c.pem"),
-        (etcd::EnvEtcdClientCertKey, "/k.pem"),
-    ]);
+    let _e = env_with(&[(etcd::EnvEtcdClientCert, "/c.pem"), (etcd::EnvEtcdClientCertKey, "/k.pem")]);
     let cfg = etcd::LookupConfig(&kvs(&[("endpoints", "https://a:2379")]), None).unwrap();
-    assert!(cfg.Config.TLS.unwrap().client_auth_cert_resolver.has_certs());
+    assert_eq!(cfg.Config.tls.unwrap().client_cert_file, "/c.pem");
 }
 
 #[tokio::test]
 async fn new_of_a_disabled_config_is_no_client() {
     assert!(etcd::New(Config::default()).await.unwrap().is_none());
-}
-
-#[tokio::test]
-async fn new_namespaces_every_key_with_the_path_prefix() {
-    let gw = Gateway::start().await;
-    let cfg = Config {
-        Enabled: true,
-        PathPrefix: "tenant1/".into(),
-        CoreDNSPath: "/skydns".into(),
-        Config: cfg_for(&gw.endpoint),
-    };
-    let c = etcd::New(cfg).await.unwrap().expect("enabled");
-    c.Put("config/iam", "v", ()).await.unwrap();
-    // the data contract: the stored key is the prefix followed by the logical key
-    assert_eq!(gw.keys(), ["tenant1/config/iam"]);
-    assert_eq!(gw.calls("/v3/kv/put")[0].body["key"], b64(b"tenant1/config/iam"));
-    // reads strip the prefix again
-    let r = c.Get("config/", clientv3::WithPrefix()).await.unwrap();
-    assert_eq!(r.Kvs[0].Key, b"config/iam");
-    // deletes are namespaced as well
-    gw.put("other/config/iam", "x");
-    assert_eq!(c.Delete("config/iam", ()).await.unwrap().Deleted, 1);
-    assert_eq!(gw.keys(), ["other/config/iam"]);
-}
-
-#[tokio::test]
-async fn new_with_an_empty_prefix_stores_keys_unchanged() {
-    let gw = Gateway::start().await;
-    let cfg = Config {
-        Enabled: true,
-        Config: cfg_for(&gw.endpoint),
-        ..Default::default()
-    };
-    let c = etcd::New(cfg).await.unwrap().unwrap();
-    c.Put("plain", "v", ()).await.unwrap();
-    assert_eq!(gw.keys(), ["plain"]);
-}
-
-#[tokio::test]
-async fn a_prefix_get_is_bounded_by_the_namespaced_prefix() {
-    let gw = Gateway::start().await;
-    let cfg = Config {
-        Enabled: true,
-        PathPrefix: "ns/".into(),
-        Config: cfg_for(&gw.endpoint),
-        ..Default::default()
-    };
-    let c = etcd::New(cfg).await.unwrap().unwrap();
-    gw.put("ns/a/1", "1");
-    gw.put("ns/b/1", "2");
-    gw.put("zz/a/1", "3");
-    let r = c.Get("a/", clientv3::WithPrefix()).await.unwrap();
-    assert_eq!(r.Kvs.len(), 1);
-    assert_eq!(gw.calls("/v3/kv/range")[0].body["range_end"], b64(b"ns/a0"));
 }

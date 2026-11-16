@@ -17,6 +17,7 @@ s3lite-s3client = { path = "../s3lite-s3client" }
 
 aes = { workspace = true }
 anyhow = { workspace = true }
+async-trait = { workspace = true }
 base64 = { workspace = true }
 bytes = { workspace = true }
 bytesize = { workspace = true }

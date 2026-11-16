@@ -3,8 +3,7 @@
 use super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
-use crate::vendor::errors;
-use crate::vendor::etcd; // go.etcd.io/etcd/client/v3
+use crate::client::EtcdClient;
 use once_cell::sync::Lazy;
 
 pub fn etcdErrToErr(err: Option<Error>, etcdEndpoints: &[String]) -> Result<()> {
@@ -20,60 +19,50 @@ pub fn etcdErrToErr(err: Option<Error>, etcdEndpoints: &[String]) -> Result<()> 
     }
 }
 
-pub async fn saveKeyEtcdWithTTL(ctx: &Ctx, client: &etcd::Client, key: &str, data: &[u8], ttl: i64) -> Result<()> {
+// runs one etcd call under the default context timeout (the deadline of the ctx counts too)
+async fn withTimeout<T>(ctx: &Ctx, fut: impl std::future::Future<Output = Result<T>>) -> Result<T> {
     let timeoutCtx = ctx.with_timeout(defaultContextTimeout);
     let _cancel = scopeguard::guard((), |_| timeoutCtx.cancel());
-    let lease = match client.Grant(&timeoutCtx, ttl).await {
-        Ok(l) => l,
-        Err(err) => return etcdErrToErr(Some(err), &client.Endpoints()),
-    };
-    let res = client.Put(&timeoutCtx, key, &String::from_utf8_lossy(data), etcd::WithLease(lease.ID)).await;
-    let err = res.err();
-    etcdLogIf(ctx, err.as_ref(), &[]);
-    etcdErrToErr(err, &client.Endpoints())
+    tokio::select! {
+        r = fut => r,
+        _ = timeoutCtx.cancelled() => Err(anyhow::Error::new(timeoutCtx.err().unwrap_or(s3lite_ctx::CtxError::DeadlineExceeded))),
+    }
 }
 
-pub async fn saveKeyEtcd(ctx: &Ctx, client: &etcd::Client, key: &str, data: &[u8], opts: &[options]) -> Result<()> {
-    let timeoutCtx = ctx.with_timeout(defaultContextTimeout);
-    let _cancel = scopeguard::guard((), |_| timeoutCtx.cancel());
+pub async fn saveKeyEtcdWithTTL(ctx: &Ctx, client: &EtcdClient, key: &str, data: &[u8], ttl: i64) -> Result<()> {
+    let res = withTimeout(ctx, async {
+        let lease = client.grant(ttl).await?;
+        client.put(key, data, Some(lease)).await
+    })
+    .await;
+    etcdLogIf(ctx, res.as_ref().err(), &[]);
+    etcdErrToErr(res.err(), &client.endpoints())
+}
+
+pub async fn saveKeyEtcd(ctx: &Ctx, client: &EtcdClient, key: &str, data: &[u8], opts: &[options]) -> Result<()> {
     if opts.len() > 0 {
         return saveKeyEtcdWithTTL(ctx, client, key, data, opts[0].ttl).await;
     }
-    let res = client.Put(&timeoutCtx, key, &String::from_utf8_lossy(data), ()).await;
-    let err = res.err();
-    etcdLogIf(ctx, err.as_ref(), &[]);
-    etcdErrToErr(err, &client.Endpoints())
+    let res = withTimeout(ctx, client.put(key, data, None)).await;
+    etcdLogIf(ctx, res.as_ref().err(), &[]);
+    etcdErrToErr(res.err(), &client.endpoints())
 }
 
-pub async fn deleteKeyEtcd(ctx: &Ctx, client: &etcd::Client, key: &str) -> Result<()> {
-    let timeoutCtx = ctx.with_timeout(defaultContextTimeout);
-    let _cancel = scopeguard::guard((), |_| timeoutCtx.cancel());
-
-    let res = client.Delete(&timeoutCtx, key, ()).await;
-    let err = res.err();
-    etcdLogIf(ctx, err.as_ref(), &[]);
-    etcdErrToErr(err, &client.Endpoints())
+pub async fn deleteKeyEtcd(ctx: &Ctx, client: &EtcdClient, key: &str) -> Result<()> {
+    let res = withTimeout(ctx, client.delete(key)).await;
+    etcdLogIf(ctx, res.as_ref().err(), &[]);
+    etcdErrToErr(res.err(), &client.endpoints())
 }
 
-pub async fn readKeyEtcd(ctx: &Ctx, client: &etcd::Client, key: &str) -> Result<Vec<u8>> {
-    let timeoutCtx = ctx.with_timeout(defaultContextTimeout);
-    let _cancel = scopeguard::guard((), |_| timeoutCtx.cancel());
-    let resp = match client.Get(&timeoutCtx, key, ()).await {
-        Ok(r) => r,
+pub async fn readKeyEtcd(ctx: &Ctx, client: &EtcdClient, key: &str) -> Result<Vec<u8>> {
+    match withTimeout(ctx, client.get(key)).await {
+        Ok(Some(value)) => Ok(value),
+        Ok(None) => Err(ConfigError::NotFound.into()),
         Err(err) => {
             etcdLogOnceIf(ctx, Some(&err), "etcd-retrieve-keys", &[]);
-            return Err(etcdErrToErr(Some(err), &client.Endpoints()).unwrap_err());
-        }
-    };
-    if resp.Count == 0 {
-        return Err(ConfigError::NotFound.into());
-    }
-    for ev in &resp.Kvs {
-        if String::from_utf8_lossy(&ev.Key) == key {
-            return Ok(ev.Value.clone());
+            Err(etcdErrToErr(Some(err), &client.endpoints()).unwrap_err())
         }
     }
-    Err(ConfigError::NotFound.into())
 }
 
 // Failures of the etcd connection.

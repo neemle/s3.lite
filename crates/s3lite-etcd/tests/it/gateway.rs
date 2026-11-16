@@ -1,22 +1,20 @@
-//! An in-process fake of the etcd v3 gRPC gateway (HTTP/1.1 + JSON, `POST /v3/...`): an ordered key space with
-//! leases, ranges, prefix deletes, optional password authentication, a log of every request, and fault injection.
-//! The client under test is the real `vendor::etcd` client, so the tests assert what really crosses the wire.
+//! An in-memory etcd for the tests: an ordered key space with leases, ranges, prefix deletes, a log of every request in
+//! the shape of the etcd v3 API paths, fault injection, and a watch and a lock for the clients that use them. It is a
+//! `KvBackend`, so a test builds an `EtcdClient` over it and asserts what the client asks the cluster for.
 #![allow(dead_code)]
+use anyhow::{anyhow, Result};
+use async_trait::async_trait;
 use base64::Engine as _;
 use parking_lot::Mutex;
+use s3lite_etcd::{EtcdClient, KvBackend, RawEvent, RawWatch};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::sync::{broadcast, Notify};
 
 pub fn b64(b: &[u8]) -> String {
     base64::engine::general_purpose::STANDARD.encode(b)
-}
-
-pub fn unb64(v: &Value) -> Vec<u8> {
-    base64::engine::general_purpose::STANDARD
-        .decode(v.as_str().unwrap_or(""))
-        .unwrap_or_default()
 }
 
 #[derive(Clone, Debug)]
@@ -30,7 +28,6 @@ pub struct Entry {
 pub struct Logged {
     pub path: String,
     pub body: Value,
-    pub authorization: Option<String>,
 }
 
 #[derive(Default)]
@@ -40,73 +37,50 @@ pub struct State {
     pub revision: i64,
     pub next_lease: i64,
     pub log: Vec<Logged>,
-    /// every call answers with this HTTP status and error message
-    pub fail: Option<(u16, String)>,
-    /// calls to this path answer with this HTTP status and error message
-    pub fail_path: Option<(String, u16, String)>,
-    /// the body of a successful range/put answer is replaced by this text
-    pub garbage: Option<String>,
-    /// `range` answers a different key than the one asked for
-    pub wrong_key: bool,
-    /// (user, password): authentication is required and every call needs the issued token
-    pub auth: Option<(String, String)>,
+    /// every call fails with this message
+    pub fail: Option<String>,
+    /// calls to this path fail with this message
+    pub fail_path: Option<(String, String)>,
+    /// lock name -> the lease holding it
+    pub locks: BTreeMap<Vec<u8>, i64>,
 }
 
 pub struct Gateway {
     pub endpoint: String,
     pub state: Arc<Mutex<State>>,
+    events: broadcast::Sender<RawEvent>,
+    released: Arc<Notify>,
 }
 
 impl Gateway {
     pub async fn start() -> Gateway {
-        let state = Arc::new(Mutex::new(State {
-            next_lease: 100,
-            ..Default::default()
-        }));
-        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let endpoint = format!("http://{}", l.local_addr().unwrap());
-        let st = state.clone();
-        tokio::spawn(async move {
-            loop {
-                let Ok((mut s, _)) = l.accept().await else { return };
-                let st = st.clone();
-                tokio::spawn(async move {
-                    let Some((path, auth, body)) = read_request(&mut s).await else {
-                        return;
-                    };
-                    let (status, reply) = answer(&st, &path, auth, body);
-                    let msg = format!(
-                        "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\
-                         Connection: close\r\n\r\n{reply}",
-                        reply.len()
-                    );
-                    let _ = s.write_all(msg.as_bytes()).await;
-                });
-            }
-        });
-        Gateway { endpoint, state }
+        let (events, _) = broadcast::channel(64);
+        Gateway {
+            endpoint: "http://127.0.0.1:2379".to_string(),
+            state: Arc::new(Mutex::new(State { next_lease: 100, ..Default::default() })),
+            events,
+            released: Arc::new(Notify::new()),
+        }
+    }
+
+    /// A client over this in-memory etcd, with the namespace `prefix`.
+    pub fn client(&self, prefix: &str) -> EtcdClient {
+        EtcdClient::with_backend(Arc::new(self.backend()), prefix)
+    }
+
+    fn backend(&self) -> Mem {
+        Mem { endpoint: self.endpoint.clone(), state: self.state.clone(), events: self.events.clone(), released: self.released.clone() }
     }
 
     pub fn put(&self, key: &str, value: &str) {
         let mut st = self.state.lock();
         st.revision += 1;
         let rev = st.revision;
-        st.kv.insert(
-            key.as_bytes().to_vec(),
-            Entry {
-                value: value.as_bytes().to_vec(),
-                lease: 0,
-                mod_revision: rev,
-            },
-        );
+        st.kv.insert(key.as_bytes().to_vec(), Entry { value: value.as_bytes().to_vec(), lease: 0, mod_revision: rev });
     }
 
     pub fn get(&self, key: &str) -> Option<String> {
-        self.state
-            .lock()
-            .kv
-            .get(key.as_bytes())
-            .map(|e| String::from_utf8_lossy(&e.value).to_string())
+        self.state.lock().kv.get(key.as_bytes()).map(|e| String::from_utf8_lossy(&e.value).to_string())
     }
 
     pub fn lease_of(&self, key: &str) -> Option<i64> {
@@ -114,12 +88,7 @@ impl Gateway {
     }
 
     pub fn keys(&self) -> Vec<String> {
-        self.state
-            .lock()
-            .kv
-            .keys()
-            .map(|k| String::from_utf8_lossy(k).to_string())
-            .collect()
+        self.state.lock().kv.keys().map(|k| String::from_utf8_lossy(k).to_string()).collect()
     }
 
     pub fn paths(&self) -> Vec<String> {
@@ -127,178 +96,159 @@ impl Gateway {
     }
 
     pub fn calls(&self, path: &str) -> Vec<Logged> {
-        self.state
-            .lock()
-            .log
-            .iter()
-            .filter(|l| l.path == path)
-            .cloned()
-            .collect()
+        self.state.lock().log.iter().filter(|l| l.path == path).cloned().collect()
     }
 }
 
-async fn read_request(s: &mut tokio::net::TcpStream) -> Option<(String, Option<String>, Value)> {
-    let mut buf = Vec::new();
-    let mut tmp = [0u8; 4096];
-    loop {
-        let n = s.read(&mut tmp).await.unwrap_or(0);
-        if n == 0 {
-            return None;
+#[derive(Clone)]
+struct Mem {
+    endpoint: String,
+    state: Arc<Mutex<State>>,
+    events: broadcast::Sender<RawEvent>,
+    released: Arc<Notify>,
+}
+
+impl Mem {
+    // logs the call and applies the fault injection
+    fn enter(&self, path: &str, body: Value) -> Result<()> {
+        let mut st = self.state.lock();
+        st.log.push(Logged { path: path.to_string(), body });
+        if let Some(m) = &st.fail {
+            return Err(anyhow!("{}", m));
         }
-        buf.extend_from_slice(&tmp[..n]);
-        let Some(h) = buf.windows(4).position(|w| w == b"\r\n\r\n") else {
-            continue;
-        };
-        let head = String::from_utf8_lossy(&buf[..h]).to_string();
-        let header = |name: &str| {
-            head.lines()
-                .find(|l| l.to_ascii_lowercase().starts_with(&format!("{name}:")))
-                .map(|l| l[name.len() + 1..].trim().to_string())
-        };
-        let cl: usize = header("content-length").and_then(|v| v.parse().ok()).unwrap_or(0);
-        if buf.len() >= h + 4 + cl {
-            let path = head.split_whitespace().nth(1)?.to_string();
-            let body = serde_json::from_slice(&buf[h + 4..h + 4 + cl]).unwrap_or(json!({}));
-            return Some((path, header("authorization"), body));
+        match &st.fail_path {
+            Some((p, m)) if p == path => Err(anyhow!("{}", m)),
+            _ => Ok(()),
         }
     }
 }
 
-fn error(status: u16, msg: &str) -> (String, String) {
-    (
-        format!("{status} Error"),
-        json!({"error": msg, "code": 2, "message": msg}).to_string(),
-    )
+// the keys a range selects: the key itself, or every key below it
+fn select(s: &State, key: &[u8], prefix: bool) -> Vec<Vec<u8>> {
+    s.kv.keys().filter(|k| if prefix { k.starts_with(key) } else { k.as_slice() == key }).cloned().collect()
 }
 
-fn answer(st: &Mutex<State>, path: &str, auth: Option<String>, body: Value) -> (String, String) {
-    let mut s = st.lock();
-    s.log.push(Logged {
-        path: path.to_string(),
-        body: body.clone(),
-        authorization: auth.clone(),
-    });
-    if let Some((code, msg)) = s.fail.clone() {
-        return error(code, &msg);
-    }
-    if let Some((p, code, msg)) = s.fail_path.clone() {
-        if p == path {
-            return error(code, &msg);
+// the end of the range of every key below `key`
+fn prefix_end(key: &[u8]) -> Vec<u8> {
+    let mut end = key.to_vec();
+    while let Some(last) = end.pop() {
+        if last < 0xff {
+            end.push(last + 1);
+            return end;
         }
     }
-    if let Some((user, pass)) = s.auth.clone() {
-        if path == "/v3/auth/authenticate" {
-            return if body["name"] == user && body["password"] == pass {
-                ("200 OK".into(), json!({"token": "tok-1"}).to_string())
-            } else {
-                error(400, "etcdserver: authentication failed, invalid user ID or password")
-            };
+    vec![0]
+}
+
+#[async_trait]
+impl KvBackend for Mem {
+    fn endpoints(&self) -> Vec<String> {
+        vec![self.endpoint.clone()]
+    }
+
+    async fn range(&self, key: Vec<u8>, prefix: bool, keys_only: bool) -> Result<Vec<(Vec<u8>, Vec<u8>)>> {
+        let range_end = if prefix { b64(&prefix_end(&key)) } else { String::new() };
+        self.enter("/v3/kv/range", json!({"key": b64(&key), "range_end": range_end, "keys_only": keys_only}))?;
+        let st = self.state.lock();
+        let value = |k: &Vec<u8>| if keys_only { Vec::new() } else { st.kv[k].value.clone() };
+        Ok(select(&st, &key, prefix).iter().map(|k| (k.clone(), value(k))).collect())
+    }
+
+    async fn put(&self, key: Vec<u8>, value: Vec<u8>, lease: i64) -> Result<()> {
+        self.enter("/v3/kv/put", json!({"key": b64(&key), "value": b64(&value), "lease": lease.to_string()}))?;
+        let mut st = self.state.lock();
+        st.revision += 1;
+        let rev = st.revision;
+        st.kv.insert(key.clone(), Entry { value, lease, mod_revision: rev });
+        let _ = self.events.send(RawEvent::Put(key));
+        Ok(())
+    }
+
+    async fn delete(&self, key: Vec<u8>, prefix: bool) -> Result<()> {
+        let range_end = if prefix { b64(&prefix_end(&key)) } else { String::new() };
+        self.enter("/v3/kv/deleterange", json!({"key": b64(&key), "range_end": range_end}))?;
+        let mut st = self.state.lock();
+        for k in select(&st, &key, prefix) {
+            st.kv.remove(&k);
+            let _ = self.events.send(RawEvent::Delete(k));
         }
-        if auth.as_deref() != Some("tok-1") {
-            return error(401, "etcdserver: invalid auth token");
+        st.revision += 1;
+        Ok(())
+    }
+
+    async fn grant(&self, ttl: i64) -> Result<i64> {
+        self.enter("/v3/lease/grant", json!({"TTL": ttl.to_string()}))?;
+        let mut st = self.state.lock();
+        st.next_lease += 1;
+        let id = st.next_lease;
+        st.leases.insert(id, ttl);
+        Ok(id)
+    }
+
+    async fn revoke(&self, lease: i64) -> Result<()> {
+        self.enter("/v3/lease/revoke", json!({"ID": lease.to_string()}))?;
+        let mut st = self.state.lock();
+        st.leases.remove(&lease);
+        st.kv.retain(|_, e| e.lease != lease);
+        st.locks.retain(|_, l| *l != lease);
+        self.released.notify_waiters();
+        Ok(())
+    }
+
+    async fn keep_alive(&self, lease: i64) -> Result<()> {
+        self.enter("/v3/lease/keepalive", json!({"ID": lease.to_string()}))?;
+        if self.state.lock().leases.contains_key(&lease) {
+            return Ok(());
+        }
+        Err(anyhow!("lease {} is gone", lease))
+    }
+
+    async fn watch(&self, prefix: Vec<u8>) -> Result<Box<dyn RawWatch>> {
+        self.enter("/v3/watch", json!({"key": b64(&prefix)}))?;
+        Ok(Box::new(MemWatch { prefix, rx: self.events.subscribe() }))
+    }
+
+    async fn lock(&self, name: Vec<u8>, lease: i64) -> Result<()> {
+        self.enter("/v3/lock/lock", json!({"name": b64(&name), "lease": lease.to_string()}))?;
+        loop {
+            let freed = self.released.notified();
+            tokio::pin!(freed);
+            freed.as_mut().enable();
+            {
+                let mut st = self.state.lock();
+                if !st.locks.contains_key(&name) {
+                    st.locks.insert(name.clone(), lease);
+                    return Ok(());
+                }
+            }
+            freed.await;
         }
     }
-    let reply = handle(&mut s, path, &body);
-    match (&s.garbage, path) {
-        (Some(g), "/v3/kv/range" | "/v3/kv/put") => ("200 OK".into(), g.clone()),
-        _ => ("200 OK".into(), reply.to_string()),
-    }
 }
 
-fn lease_id(body: &Value) -> i64 {
-    body["ID"].as_str().and_then(|t| t.parse().ok()).unwrap_or(0)
+struct MemWatch {
+    prefix: Vec<u8>,
+    rx: broadcast::Receiver<RawEvent>,
 }
 
-fn handle(s: &mut State, path: &str, body: &Value) -> Value {
-    match path {
-        "/v3/kv/put" => put(s, body),
-        "/v3/kv/range" => range(s, body),
-        "/v3/kv/deleterange" => delete_range(s, body),
-        "/v3/lease/grant" => {
-            s.next_lease += 1;
-            let id = s.next_lease;
-            let ttl: i64 = body["TTL"].as_str().and_then(|t| t.parse().ok()).unwrap_or(0);
-            s.leases.insert(id, ttl);
-            json!({"ID": id.to_string(), "TTL": ttl.to_string()})
+#[async_trait]
+impl RawWatch for MemWatch {
+    async fn next(&mut self) -> Result<Option<Vec<RawEvent>>> {
+        loop {
+            match self.rx.recv().await {
+                Ok(ev) => {
+                    let key = match &ev {
+                        RawEvent::Put(k) | RawEvent::Delete(k) => k,
+                    };
+                    if key.starts_with(&self.prefix) {
+                        return Ok(Some(vec![ev]));
+                    }
+                }
+                Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                Err(broadcast::error::RecvError::Closed) => return Ok(None),
+            }
         }
-        "/v3/lease/revoke" => {
-            let id = lease_id(body);
-            s.leases.remove(&id);
-            s.kv.retain(|_, e| e.lease != id);
-            json!({"header": {"revision": s.revision.to_string()}})
-        }
-        "/v3/lease/keepalive" => {
-            let id = lease_id(body);
-            let ttl = s.leases.get(&id).copied().unwrap_or(0);
-            json!({"result": {"ID": id.to_string(), "TTL": ttl.to_string()}})
-        }
-        _ => json!({}),
     }
-}
-
-fn put(s: &mut State, body: &Value) -> Value {
-    s.revision += 1;
-    let lease: i64 = body["lease"].as_str().and_then(|t| t.parse().ok()).unwrap_or(0);
-    let e = Entry {
-        value: unb64(&body["value"]),
-        lease,
-        mod_revision: s.revision,
-    };
-    s.kv.insert(unb64(&body["key"]), e);
-    json!({"header": {"revision": s.revision.to_string()}})
-}
-
-/// the keys selected by `key` / `range_end` (absent: exactly `key`; a single zero byte: every key from `key` on)
-fn select(s: &State, body: &Value) -> Vec<Vec<u8>> {
-    let key = unb64(&body["key"]);
-    if body.get("range_end").is_none() {
-        return s.kv.keys().filter(|k| **k == key).cloned().collect();
-    }
-    let end = unb64(&body["range_end"]);
-    s.kv.keys()
-        .filter(|k| **k >= key && (end == [0] || **k < end))
-        .cloned()
-        .collect()
-}
-
-fn range(s: &mut State, body: &Value) -> Value {
-    let mut keys = select(s, body);
-    let count = keys.len();
-    if let Some(n) = body["limit"].as_str().and_then(|t| t.parse::<usize>().ok()) {
-        keys.truncate(n);
-    }
-    if body["count_only"] == true {
-        return json!({"header": {"revision": s.revision.to_string()}, "count": count.to_string()});
-    }
-    let wrong = s.wrong_key;
-    let kvs: Vec<Value> = keys
-        .iter()
-        .map(|k| {
-            let e = &s.kv[k];
-            let shown = if wrong { b"/other".to_vec() } else { k.clone() };
-            let value = if body["keys_only"] == true {
-                String::new()
-            } else {
-                b64(&e.value)
-            };
-            let (lease, rev) = (e.lease.to_string(), e.mod_revision.to_string());
-            json!({"key": b64(&shown), "value": value, "lease": lease, "mod_revision": rev})
-        })
-        .collect();
-    let mut r = json!({"header": {"revision": s.revision.to_string()}, "count": count.to_string()});
-    if !kvs.is_empty() {
-        r["kvs"] = Value::Array(kvs);
-    }
-    r
-}
-
-fn delete_range(s: &mut State, body: &Value) -> Value {
-    let keys = select(s, body);
-    for k in &keys {
-        s.kv.remove(k);
-    }
-    s.revision += 1;
-    json!({"header": {"revision": s.revision.to_string()}, "deleted": keys.len().to_string()})
 }
 
 /// One request seen by the operator webhook: method, request target, `Authorization` header.

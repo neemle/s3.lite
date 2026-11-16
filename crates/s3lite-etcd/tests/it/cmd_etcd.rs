@@ -1,19 +1,11 @@
 //! `cmd` etcd stem: the key helpers used by the IAM and config stores, and the four items the stem brought along.
-use crate::common::cfg_for;
 use crate::gateway::Gateway;
 use s3lite_etcd::cmd::{self, options, ConfigError};
-use s3lite_etcd::internal::config::etcd::{self as config_etcd, Config};
 use s3lite_ctx::Ctx;
-use s3lite_gostd::vendor::errors;
-use s3lite_gostd::vendor::etcd as vendor;
+use s3lite_etcd::EtcdClient;
 
-async fn plain_client(gw: &Gateway) -> vendor::Client {
-    let cfg = vendor::Config {
-        Endpoints: vec![gw.endpoint.clone()],
-        DialTimeout: std::time::Duration::from_secs(2),
-        ..Default::default()
-    };
-    vendor::New(cfg).await.unwrap()
+fn plain_client(gw: &Gateway) -> EtcdClient {
+    gw.client("")
 }
 
 #[test]
@@ -31,7 +23,7 @@ fn the_relocated_items_keep_their_values() {
 #[tokio::test]
 async fn save_then_read_returns_the_bytes() {
     let gw = Gateway::start().await;
-    let c = plain_client(&gw).await;
+    let c = plain_client(&gw);
     let ctx = Ctx::background();
     cmd::saveKeyEtcd(&ctx, &c, "config/iam/user.json", b"{\"a\":1}", &[])
         .await
@@ -46,7 +38,7 @@ async fn save_then_read_returns_the_bytes() {
 #[tokio::test]
 async fn save_with_a_ttl_binds_the_key_to_a_fresh_lease() {
     let gw = Gateway::start().await;
-    let c = plain_client(&gw).await;
+    let c = plain_client(&gw);
     cmd::saveKeyEtcd(&Ctx::background(), &c, "tmp/k", b"v", &[options { ttl: 45 }])
         .await
         .unwrap();
@@ -59,7 +51,7 @@ async fn save_with_a_ttl_binds_the_key_to_a_fresh_lease() {
 #[tokio::test]
 async fn only_the_first_option_counts() {
     let gw = Gateway::start().await;
-    let c = plain_client(&gw).await;
+    let c = plain_client(&gw);
     cmd::saveKeyEtcd(
         &Ctx::background(),
         &c,
@@ -76,7 +68,7 @@ async fn only_the_first_option_counts() {
 #[tokio::test]
 async fn delete_removes_the_key_and_is_idempotent() {
     let gw = Gateway::start().await;
-    let c = plain_client(&gw).await;
+    let c = plain_client(&gw);
     let ctx = Ctx::background();
     cmd::saveKeyEtcd(&ctx, &c, "k", b"v", &[]).await.unwrap();
     cmd::deleteKeyEtcd(&ctx, &c, "k").await.unwrap();
@@ -87,27 +79,17 @@ async fn delete_removes_the_key_and_is_idempotent() {
 #[tokio::test]
 async fn reading_a_missing_key_is_the_config_not_found_sentinel() {
     let gw = Gateway::start().await;
-    let c = plain_client(&gw).await;
+    let c = plain_client(&gw);
     let err = cmd::readKeyEtcd(&Ctx::background(), &c, "nope").await.unwrap_err();
     assert!(s3lite_errkit::has(&err, &ConfigError::NotFound), "{err}");
     assert_eq!(err.to_string(), "config file not found");
 }
 
 #[tokio::test]
-async fn an_answer_for_another_key_counts_as_not_found() {
+async fn etcd_failures_are_reported_with_the_endpoints() {
     let gw = Gateway::start().await;
-    let c = plain_client(&gw).await;
-    gw.put("k", "v");
-    gw.state.lock().wrong_key = true;
-    let err = cmd::readKeyEtcd(&Ctx::background(), &c, "k").await.unwrap_err();
-    assert!(s3lite_errkit::has(&err, &ConfigError::NotFound), "{err}");
-}
-
-#[tokio::test]
-async fn gateway_failures_are_reported_with_the_endpoints() {
-    let gw = Gateway::start().await;
-    let c = plain_client(&gw).await;
-    gw.state.lock().fail = Some((500, "boom".into()));
+    let c = plain_client(&gw);
+    gw.state.lock().fail = Some("boom".into());
     let ctx = Ctx::background();
     for err in [
         cmd::saveKeyEtcd(&ctx, &c, "k", b"v", &[]).await.unwrap_err(),
@@ -116,7 +98,7 @@ async fn gateway_failures_are_reported_with_the_endpoints() {
     ] {
         assert!(
             err.to_string()
-                .starts_with("unexpected error etcdserver: boom from etcd"),
+                .starts_with("unexpected error boom from etcd"),
             "{err}"
         );
         assert!(err.to_string().contains(&gw.endpoint), "{err}");
@@ -126,8 +108,8 @@ async fn gateway_failures_are_reported_with_the_endpoints() {
 #[tokio::test]
 async fn a_failing_grant_fails_the_ttl_save_before_any_put() {
     let gw = Gateway::start().await;
-    gw.state.lock().fail_path = Some(("/v3/lease/grant".into(), 500, "no lease".into()));
-    let c = plain_client(&gw).await;
+    gw.state.lock().fail_path = Some(("/v3/lease/grant".into(), "no lease".into()));
+    let c = plain_client(&gw);
     let err = cmd::saveKeyEtcdWithTTL(&Ctx::background(), &c, "k", b"v", 5)
         .await
         .unwrap_err();
@@ -156,16 +138,9 @@ fn etcd_err_to_err_maps_success_deadline_and_the_rest() {
 }
 
 #[tokio::test]
-async fn the_namespaced_client_of_the_config_keeps_its_path_prefix_in_the_helpers() {
-    // the process stores `client.into_vendor()`; the path prefix of the etcd sub-system must survive that conversion
+async fn the_namespaced_client_keeps_its_path_prefix_in_the_helpers() {
     let gw = Gateway::start().await;
-    let cfg = Config {
-        Enabled: true,
-        PathPrefix: "tenant1/".into(),
-        Config: cfg_for(&gw.endpoint),
-        ..Default::default()
-    };
-    let shared = config_etcd::New(cfg).await.unwrap().unwrap().into_vendor();
+    let shared = gw.client("tenant1/");
     let ctx = Ctx::background();
     cmd::saveKeyEtcd(&ctx, &shared, "config/iam", b"v", &[]).await.unwrap();
     assert_eq!(gw.keys(), ["tenant1/config/iam"]);

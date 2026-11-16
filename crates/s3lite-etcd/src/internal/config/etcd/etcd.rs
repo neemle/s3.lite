@@ -5,8 +5,7 @@ use crate::prelude::*;
 use crate::internal::config;
 use crate::pkg::env;
 use crate::pkg::net as xnet;
-// TODO(port): go.etcd.io/etcd/client/v3 -> assumed shim module `crate::pkg::etcd::clientv3` (e.g. wrapping the etcd-client crate)
-use crate::pkg::etcd::clientv3;
+use crate::client::{EtcdClient, EtcdConfig, EtcdTls};
 
 // Default values used while communicating with etcd.
 pub const defaultDialTimeout: Duration = Duration::from_secs(5);
@@ -57,25 +56,20 @@ pub static DefaultKVS: once_cell::sync::Lazy<config::KVS> = once_cell::sync::Laz
 });
 
 // Config - server etcd config.
-// Go embeds clientv3.Config; here it is the `Config` field (promoted fields accessed via `.Config`).
 #[derive(Clone, Default)]
 pub struct Config {
     pub Enabled: bool,
     pub PathPrefix: String,
     pub CoreDNSPath: String,
-    pub Config: clientv3::Config,
+    pub Config: EtcdConfig,
 }
 
-// New - initialize new etcd client.
-pub async fn New(cfg: Config) -> Result<Option<clientv3::Client>> {
+// New - initialize new etcd client: every key it touches lives below the path prefix.
+pub async fn New(cfg: Config) -> Result<Option<EtcdClient>> {
     if !cfg.Enabled {
         return Ok(None);
     }
-    let mut cli = clientv3::New(cfg.Config.clone()).await?;
-    cli.KV = clientv3::namespace::NewKV(cli.KV, &cfg.PathPrefix);
-    cli.Watcher = clientv3::namespace::NewWatcher(cli.Watcher, &cfg.PathPrefix);
-    cli.Lease = clientv3::namespace::NewLease(cli.Lease, &cfg.PathPrefix);
-    Ok(Some(cli))
+    Ok(Some(EtcdClient::connect(&cfg.Config, &cfg.PathPrefix).await?))
 }
 
 pub fn parseEndpoints(endpoints: &str) -> Result<(Vec<String>, bool)> {
@@ -101,7 +95,7 @@ pub fn Enabled(kvs: &config::KVS) -> bool {
 }
 
 // LookupConfig - Initialize new etcd config.
-pub fn LookupConfig(kvs: &config::KVS, rootCAs: Option<Arc<rustls::RootCertStore>>) -> Result<Config> {
+pub fn LookupConfig(kvs: &config::KVS, rootCAs: Option<Vec<Vec<u8>>>) -> Result<Config> {
     let kvs: config::KVS = kvs.clone();
     let mut cfg = Config::default();
     config::CheckValidKeys(config::EtcdSubSys, &kvs, &DefaultKVS, &[])?;
@@ -114,37 +108,49 @@ pub fn LookupConfig(kvs: &config::KVS, rootCAs: Option<Arc<rustls::RootCertStore
     let (etcdEndpoints, etcdSecure) = parseEndpoints(&endpoints)?;
 
     cfg.Enabled = true;
-    cfg.Config.DialTimeout = defaultDialTimeout;
-    cfg.Config.DialKeepAliveTime = defaultDialKeepAlive;
+    cfg.Config.dial_timeout = defaultDialTimeout;
+    cfg.Config.keep_alive_time = defaultDialKeepAlive;
+    cfg.Config.keep_alive_timeout = defaultDialTimeout;
     // Disable etcd client SDK logging, etcd client
     // incorrectly starts logging in unexpected data
     // format.
     // TODO(port): cfg.LogConfig = &zap.Config{Level: zap.NewAtomicLevelAt(zap.FatalLevel), Encoding: "console"}
-    cfg.Config.Endpoints = etcdEndpoints;
+    cfg.Config.endpoints = etcdEndpoints;
     cfg.CoreDNSPath = env::Get(EnvEtcdCoreDNSPath, &kvs.Get(CoreDNSPath));
     // Default path prefix for all keys on etcd, other than CoreDNSPath.
     cfg.PathPrefix = env::Get(EnvEtcdPathPrefix, &kvs.Get(PathPrefix));
     if etcdSecure {
-        // crypto/tls.Config{RootCAs: rootCAs, PreferServerCipherSuites: true, MinVersion: tls.VersionTLS12,
-        //   NextProtos: ["http/1.1","h2"], ClientSessionCache: tls.NewLRUClientSessionCache(64), CipherSuites: crypto.TLSCiphersBackwardCompatible()}
-        let mut tlsCfg = crate::internal::http::TlsConfig {
-            RootCAs: rootCAs.map(|r| (*r).clone()),
-            CipherSuites: crate::vendor::crypto_tls::TLSCiphersBackwardCompatible(),
-            ClientSessionCache: 64,
-            ..Default::default()
-        };
-        // This is only to support client side certificate authentication
-        // https://coreos.com/etcd/docs/latest/op-guide/security.html
-        let etcdClientCertFile = env::Get(EnvEtcdClientCert, &kvs.Get(ClientCert));
-        let etcdClientCertKey = env::Get(EnvEtcdClientCertKey, &kvs.Get(ClientCertKey));
-        if etcdClientCertFile != "" && etcdClientCertKey != "" {
-            // GetClientCertificate: func(*tls.CertificateRequestInfo) { return tls.LoadX509KeyPair(cert, key) }
-            tlsCfg.GetClientCertificate = Some(Arc::new(move || {
-                crate::internal::config::LoadX509KeyPair(&etcdClientCertFile, &etcdClientCertKey).map(Arc::new)
-            }));
-        }
-        let h2 = false; // the gRPC-gateway client speaks HTTP/1.1 only (NextProtos: http/1.1)
-        cfg.Config.TLS = Some(Arc::new(crate::internal::http::NewClientConfig(&tlsCfg, h2)?));
+        cfg.Config.tls = Some(lookupTLS(&kvs, rootCAs)?);
     }
     Ok(cfg)
+}
+
+// The TLS material of an https etcd: the root CAs (DER certificates, the system roots when there are none) and, for client
+// certificate authentication (https://coreos.com/etcd/docs/latest/op-guide/security.html), the certificate and key files
+// when both are set (they are read when the client connects).
+fn lookupTLS(kvs: &config::KVS, rootCAs: Option<Vec<Vec<u8>>>) -> Result<EtcdTls> {
+    let mut tls = EtcdTls::default();
+    tls.ca_pem = rootCAs.map(|ders| pemCertificates(&ders)).unwrap_or_default();
+    let etcdClientCertFile = env::Get(EnvEtcdClientCert, &kvs.Get(ClientCert));
+    let etcdClientCertKey = env::Get(EnvEtcdClientCertKey, &kvs.Get(ClientCertKey));
+    if etcdClientCertFile != "" && etcdClientCertKey != "" {
+        tls.client_cert_file = etcdClientCertFile;
+        tls.client_key_file = etcdClientCertKey;
+    }
+    Ok(tls)
+}
+
+// DER certificates as one PEM bundle
+pub fn pemCertificates(ders: &[Vec<u8>]) -> Vec<u8> {
+    let mut out = String::new();
+    for der in ders {
+        out.push_str("-----BEGIN CERTIFICATE-----\n");
+        let b64 = base64::engine::general_purpose::STANDARD.encode(der);
+        for line in b64.as_bytes().chunks(64) {
+            out.push_str(&String::from_utf8_lossy(line));
+            out.push('\n');
+        }
+        out.push_str("-----END CERTIFICATE-----\n");
+    }
+    out.into_bytes()
 }

@@ -120,6 +120,7 @@ russh-sftp = "=3.0.1"
 libunftp = { version = "=0.24.0", default-features = false, features = ["aws_lc_rs"] }
 unftp-core = "=0.1.0"
 object_store = { version = "=0.14.2", default-features = false, features = ["azure", "gcp"] }
+etcd-client = { version = "=0.21.1", default-features = false, features = ["tls-aws-lc"] }
 rskafka = { version = "=0.6.0", default-features = false, features = ["transport-tls", "compression-gzip", "compression-lz4", "compression-snappy", "compression-zstd"] }
 nix = "0.29"
 windows-sys = "0.59"

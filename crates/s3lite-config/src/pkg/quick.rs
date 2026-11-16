@@ -9,7 +9,6 @@
 //! of Go's sorted keys, and YAML files use serde_yaml (the texts of yaml.v3 are not reproduced).
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
-use crate::vendor::etcd;
 use once_cell::sync::Lazy;
 use parking_lot::RwLock as PLRwLock;
 use serde::de::DeserializeOwned;
@@ -23,30 +22,46 @@ mod godecode;
 // etcd client abstraction: Go passes `*clientv3.Client` (nil == use local files).
 // ------------------------------------------------------------------------------------------------
 
+/// The key value store a config file lives in instead of the local disk: etcd, implemented by `s3lite-etcd` (this crate
+/// ranks below it).
+#[async_trait::async_trait]
+pub trait ConfigStore: Send + Sync {
+    /// The value of a key, `None` when it does not exist.
+    async fn get(&self, key: &str) -> Result<Option<Vec<u8>>>;
+    async fn put(&self, key: &str, value: &[u8]) -> Result<()>;
+    /// The endpoints of the store, for the error texts.
+    fn endpoints(&self) -> Vec<String>;
+}
+
 /// Anything that can yield an optional etcd client (the call sites pass `&globalEtcdClient`).
 pub trait EtcdClientRef {
-    fn client(&self) -> Option<Arc<etcd::Client>>;
+    fn client(&self) -> Option<Arc<dyn ConfigStore>>;
 }
-impl EtcdClientRef for Option<Arc<etcd::Client>> {
-    fn client(&self) -> Option<Arc<etcd::Client>> {
+impl EtcdClientRef for Option<Arc<dyn ConfigStore>> {
+    fn client(&self) -> Option<Arc<dyn ConfigStore>> {
         self.clone()
     }
 }
-impl EtcdClientRef for Arc<etcd::Client> {
-    fn client(&self) -> Option<Arc<etcd::Client>> {
-        Some(self.clone())
+impl<S: ConfigStore + 'static> EtcdClientRef for Option<Arc<S>> {
+    fn client(&self) -> Option<Arc<dyn ConfigStore>> {
+        self.clone().map(|c| c as Arc<dyn ConfigStore>)
     }
 }
-impl EtcdClientRef for PLRwLock<Option<Arc<etcd::Client>>> {
-    fn client(&self) -> Option<Arc<etcd::Client>> {
-        self.read().clone()
+impl<S: ConfigStore + 'static> EtcdClientRef for Arc<S> {
+    fn client(&self) -> Option<Arc<dyn ConfigStore>> {
+        Some(self.clone() as Arc<dyn ConfigStore>)
+    }
+}
+impl<S: ConfigStore + 'static> EtcdClientRef for PLRwLock<Option<Arc<S>>> {
+    fn client(&self) -> Option<Arc<dyn ConfigStore>> {
+        self.read().clone().map(|c| c as Arc<dyn ConfigStore>)
     }
 }
 impl<T: EtcdClientRef, F> EtcdClientRef for Lazy<T, F>
 where
     F: FnOnce() -> T,
 {
-    fn client(&self) -> Option<Arc<etcd::Client>> {
+    fn client(&self) -> Option<Arc<dyn ConfigStore>> {
         (**self).client()
     }
 }
@@ -79,7 +94,7 @@ impl Field {
 #[derive(Clone, Default)]
 pub struct Config {
     data: serde_json::Value,
-    clnt: Option<Arc<etcd::Client>>,
+    clnt: Option<Arc<dyn ConfigStore>>,
 }
 
 impl fmt::Debug for Config {
@@ -114,7 +129,7 @@ pub fn New<T: Serialize + ?Sized>(data: &T) -> Result<Config> {
     New_with(data, None)
 }
 
-fn New_with<T: Serialize + ?Sized>(data: &T, clnt: Option<Arc<etcd::Client>>) -> Result<Config> {
+fn New_with<T: Serialize + ?Sized>(data: &T, clnt: Option<Arc<dyn ConfigStore>>) -> Result<Config> {
     let v = serde_json::to_value(data)?;
     checkDataNamed(&v, &goStructName::<T>())?;
     Ok(Config { data: v, clnt })
@@ -460,8 +475,8 @@ fn loadFileConfig(filename: &str) -> Result<Vec<u8>> {
 }
 
 // etcdError - the texts of encoding.go for a failed etcd call
-fn etcdError(clnt: &Arc<etcd::Client>, err: Error) -> Error {
-    EtcdErrorFor(&clnt.Endpoints(), err)
+fn etcdError(clnt: &Arc<dyn ConfigStore>, err: Error) -> Error {
+    EtcdErrorFor(&clnt.endpoints(), err)
 }
 
 /// EtcdErrorFor - the error Load/Save report for a failed etcd call; `endpoints` print like a Go []string. A deadline
@@ -474,24 +489,18 @@ pub fn EtcdErrorFor(endpoints: &[String], err: Error) -> Error {
     anyhow!("unexpected error {} returned by etcd setup, please check your endpoints {}", err, endpoints)
 }
 
-fn saveFileConfigEtcd(filename: &str, clnt: &Arc<etcd::Client>, data: &[u8]) -> Result<()> {
+fn saveFileConfigEtcd(filename: &str, clnt: &Arc<dyn ConfigStore>, data: &[u8]) -> Result<()> {
     let data = toNative(data);
-    let s = std::str::from_utf8(&data)?;
-    block_on(clnt.PutKey(&(), filename, s)).map_err(|e| etcdError(clnt, e))?;
+    std::str::from_utf8(&data)?;
+    block_on(clnt.put(filename, &data)).map_err(|e| etcdError(clnt, e))?;
     Ok(())
 }
 
-fn loadFileConfigEtcd(filename: &str, clnt: &Arc<etcd::Client>) -> Result<Vec<u8>> {
-    let resp = block_on(clnt.GetKey(&(), filename)).map_err(|e| etcdError(clnt, e))?;
-    if resp.Count == 0 {
-        return Err(std::io::Error::new(std::io::ErrorKind::NotFound, "file does not exist").into());
+fn loadFileConfigEtcd(filename: &str, clnt: &Arc<dyn ConfigStore>) -> Result<Vec<u8>> {
+    match block_on(clnt.get(filename)).map_err(|e| etcdError(clnt, e))? {
+        Some(value) => Ok(fromNative(value)),
+        None => Err(std::io::Error::new(std::io::ErrorKind::NotFound, "file does not exist").into()),
     }
-    for kv in &resp.Kvs {
-        if kv.Key == filename.as_bytes() {
-            return Ok(fromNative(kv.Value.clone()));
-        }
-    }
-    Err(std::io::Error::new(std::io::ErrorKind::NotFound, "file does not exist").into())
 }
 
 // ------------------------------------------------------------------------------------------------

@@ -43,6 +43,11 @@ pub fn globalRootCertStore() -> Option<Arc<rustls::RootCertStore>> {
     Some(Arc::new(store))
 }
 
+// globalRootCADers is globalRootCAs: the DER certificates of the trusted roots (what the etcd client verifies against).
+pub fn globalRootCADers() -> Option<Vec<Vec<u8>>> {
+    app().rt.root_c_as.read().clone().map(|cas| cas.iter().cloned().collect())
+}
+
 // cfgHTTPClient is the HTTP client (Go: NewHTTPTransport()) handed to config lookups.
 pub fn cfgHTTPClient() -> Option<reqwest::Client> {
     let mut b = reqwest::Client::builder().connect_timeout(Duration::from_secs(5)).pool_idle_timeout(Duration::from_secs(60));
@@ -92,11 +97,10 @@ pub async fn validateSubSysConfig(cfg: &ConfigState, ctx: &Ctx, s: &config::Conf
             scanner::LookupConfig(s.kv(config::ScannerSubSys, config::Default))?;
         }
         config::EtcdSubSys => {
-            let etcdCfg = etcd::LookupConfig(s.kv(config::EtcdSubSys, config::Default), globalRootCertStore())?;
+            let etcdCfg = etcd::LookupConfig(s.kv(config::EtcdSubSys, config::Default), globalRootCADers())?;
             if etcdCfg.Enabled {
-                if let Some(etcdClnt) = etcd::New(etcdCfg).await? {
-                    let _ = etcdClnt.Close();
-                }
+                // connecting is the validation; the client closes when it drops
+                let _ = etcd::New(etcdCfg).await?;
             }
         }
         config::IdentityOpenIDSubSys => {

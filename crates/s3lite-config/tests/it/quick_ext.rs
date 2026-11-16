@@ -2,12 +2,11 @@
 use crate::common::scratch;
 use crate::{Cfg, Inner};
 use s3lite_config::pkg::quick;
-use s3lite_gostd::vendor::etcd;
 use serde_json::json;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-type NoEtcd = Option<Arc<etcd::Client>>;
+type NoEtcd = Option<Arc<dyn s3lite_config::pkg::quick::ConfigStore>>;
 
 fn sample() -> Cfg {
     Cfg {
@@ -286,99 +285,50 @@ fn field_types_accessors() {
     assert_eq!(quick::Field::default().Name(), "");
 }
 
-// ---- etcd storage against a mock of the gateway ----
+// ---- etcd storage against an in-memory key value store ----
 
 mod etcd_store {
     use super::*;
-    use base64::Engine as _;
     use parking_lot::Mutex;
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use s3lite_config::pkg::quick::ConfigStore;
 
-    fn b64(b: &[u8]) -> String {
-        base64::engine::general_purpose::STANDARD.encode(b)
+    /// An in-memory store; `fail` makes every call fail.
+    #[derive(Default)]
+    struct Mem {
+        keys: Mutex<BTreeMap<String, Vec<u8>>>,
+        fail: bool,
     }
 
-    fn unb64(v: &serde_json::Value) -> Vec<u8> {
-        base64::engine::general_purpose::STANDARD.decode(v.as_str().unwrap_or("")).unwrap()
-    }
-
-    /// `mode`: 0 normal, 1 range answers with a different key, 2 every call fails with HTTP 500.
-    async fn gateway(store: Arc<Mutex<BTreeMap<Vec<u8>, Vec<u8>>>>, mode: u8) -> String {
-        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let addr = l.local_addr().unwrap();
-        tokio::spawn(async move {
-            loop {
-                let Ok((mut s, _)) = l.accept().await else { return };
-                let store = store.clone();
-                tokio::spawn(async move {
-                    let (path, body) = read_request(&mut s).await;
-                    let (status, reply) = answer(&store, mode, &path, &body);
-                    let msg = format!("HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}", reply.len());
-                    let _ = s.write_all(msg.as_bytes()).await;
-                });
+    #[async_trait::async_trait]
+    impl ConfigStore for Mem {
+        async fn get(&self, key: &str) -> anyhow::Result<Option<Vec<u8>>> {
+            if self.fail {
+                return Err(anyhow::anyhow!("boom"));
             }
-        });
-        format!("http://{addr}")
-    }
-
-    async fn read_request(s: &mut tokio::net::TcpStream) -> (String, serde_json::Value) {
-        let mut buf = Vec::new();
-        let mut tmp = [0u8; 4096];
-        loop {
-            let n = s.read(&mut tmp).await.unwrap_or(0);
-            if n == 0 {
-                return (String::new(), json!({}));
-            }
-            buf.extend_from_slice(&tmp[..n]);
-            let Some(h) = buf.windows(4).position(|w| w == b"\r\n\r\n") else { continue };
-            let head = String::from_utf8_lossy(&buf[..h]).to_string();
-            let cl: usize = head.lines().find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse().unwrap())).unwrap_or(0);
-            if buf.len() >= h + 4 + cl {
-                let path = head.split_whitespace().nth(1).unwrap().to_string();
-                return (path, serde_json::from_slice(&buf[h + 4..h + 4 + cl]).unwrap_or(json!({})));
-            }
+            Ok(self.keys.lock().get(key).cloned())
         }
-    }
 
-    fn answer(store: &Mutex<BTreeMap<Vec<u8>, Vec<u8>>>, mode: u8, path: &str, body: &serde_json::Value) -> (&'static str, String) {
-        if mode == 2 && path != "/v3/maintenance/status" {
-            return ("500 Internal Server Error", r#"{"error":"boom","code":2,"message":"boom"}"#.to_string());
+        async fn put(&self, key: &str, value: &[u8]) -> anyhow::Result<()> {
+            if self.fail {
+                return Err(anyhow::anyhow!("boom"));
+            }
+            self.keys.lock().insert(key.to_string(), value.to_vec());
+            Ok(())
         }
-        match path {
-            "/v3/kv/put" => {
-                store.lock().insert(unb64(&body["key"]), unb64(&body["value"]));
-                ("200 OK", r#"{"header":{"revision":"1"}}"#.to_string())
-            }
-            "/v3/kv/range" => {
-                let key = unb64(&body["key"]);
-                let found = store.lock().get(&key).cloned();
-                match found {
-                    None => ("200 OK", r#"{"header":{"revision":"1"},"count":"0"}"#.to_string()),
-                    Some(v) => {
-                        let shown = if mode == 1 { b"/other".to_vec() } else { key };
-                        ("200 OK", format!(r#"{{"header":{{"revision":"1"}},"kvs":[{{"key":"{}","value":"{}"}}],"count":"1"}}"#, b64(&shown), b64(&v)))
-                    }
-                }
-            }
-            _ => ("200 OK", "{}".to_string()),
+
+        fn endpoints(&self) -> Vec<String> {
+            vec!["http://127.0.0.1:2379".to_string()]
         }
     }
 
     struct Rig {
         rt: tokio::runtime::Runtime,
-        client: Arc<etcd::Client>,
-        store: Arc<Mutex<BTreeMap<Vec<u8>, Vec<u8>>>>,
+        client: Arc<Mem>,
     }
 
-    fn rig(mode: u8) -> Rig {
+    fn rig(fail: bool) -> Rig {
         let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
-        let store = Arc::new(Mutex::new(BTreeMap::new()));
-        let client = rt.block_on(async {
-            let ep = gateway(store.clone(), mode).await;
-            let cfg = etcd::Config { Endpoints: vec![ep], DialTimeout: std::time::Duration::from_secs(2), ..Default::default() };
-            Arc::new(etcd::New(cfg).await.unwrap())
-        });
-        Rig { rt, client, store }
+        Rig { rt, client: Arc::new(Mem { keys: Mutex::new(BTreeMap::new()), fail }) }
     }
 
     impl Rig {
@@ -390,7 +340,7 @@ mod etcd_store {
 
     #[test]
     fn save_and_load_through_etcd() {
-        let r = rig(0);
+        let r = rig(false);
         let c = r.client.clone();
         let loaded = r.run(move || {
             quick::SaveConfig(&sample(), "/config/config.json", &c).unwrap();
@@ -399,16 +349,16 @@ mod etcd_store {
             (cfg.Version(), back.count, quick::GetVersion("/config/config.json", &c).unwrap())
         });
         assert_eq!(loaded, ("1".to_string(), 3, "1".to_string()));
-        let stored = String::from_utf8(r.store.lock().get(b"/config/config.json".as_slice()).cloned().unwrap()).unwrap();
+        let stored = String::from_utf8(r.client.keys.lock().get("/config/config.json").cloned().unwrap()).unwrap();
         assert!(stored.contains("\"version\": \"1\""), "{stored}");
     }
 
     #[test]
     fn every_client_holder_form_is_accepted() {
-        let r = rig(0);
+        let r = rig(false);
         let c = r.client.clone();
         r.run(move || {
-            let shared: Option<Arc<etcd::Client>> = Some(c.clone());
+            let shared: Option<Arc<Mem>> = Some(c.clone());
             let locked = parking_lot::RwLock::new(Some(c.clone()));
             let lazy = once_cell::sync::Lazy::new({
                 let c = c.clone();
@@ -420,15 +370,15 @@ mod etcd_store {
             quick::SaveConfig(&sample(), "/k4", &c).unwrap();
             assert_eq!(quick::GetVersion("/k4", &locked).unwrap(), "1");
             // without a client the same path is a local file, which does not exist
-            let none: parking_lot::RwLock<Option<Arc<etcd::Client>>> = parking_lot::RwLock::new(None);
+            let none: parking_lot::RwLock<Option<Arc<Mem>>> = parking_lot::RwLock::new(None);
             assert!(quick::GetVersion("/k4", &none).is_err());
         });
-        assert_eq!(r.store.lock().len(), 4);
+        assert_eq!(r.client.keys.lock().len(), 4);
     }
 
     #[test]
     fn a_missing_key_is_not_exist() {
-        let r = rig(0);
+        let r = rig(false);
         let c = r.client.clone();
         let err = r.run(move || quick::GetVersion("/absent", &c).unwrap_err());
         assert_eq!(err.downcast_ref::<std::io::Error>().unwrap().kind(), std::io::ErrorKind::NotFound);
@@ -436,7 +386,7 @@ mod etcd_store {
 
     #[test]
     fn config_load_and_save_use_the_client_of_the_config() {
-        let r = rig(0);
+        let r = rig(false);
         let c = r.client.clone();
         let data = r.run(move || {
             let mut cfg = quick::New(&sample()).unwrap();
@@ -450,29 +400,18 @@ mod etcd_store {
             held.Data().clone()
         });
         assert_eq!(data["version"], "1");
-        assert!(r.store.lock().contains_key(b"/cfg2".as_slice()));
+        assert!(r.client.keys.lock().contains_key("/cfg2"));
     }
 
     #[test]
-    fn gateway_failures_are_reported_with_the_endpoints() {
-        let r = rig(2);
+    fn store_failures_are_reported_with_the_endpoints() {
+        let r = rig(true);
         let c = r.client.clone();
         let err = r.run(move || quick::SaveConfig(&sample(), "/x", &c).unwrap_err().to_string());
         assert!(err.contains("unexpected error") && err.contains("please check your endpoints [http://127.0.0.1:"), "{err}");
         let c = r.client.clone();
         let err = r.run(move || quick::GetVersion("/x", &c).unwrap_err().to_string());
         assert!(err.contains("unexpected error"), "{err}");
-    }
-
-    #[test]
-    fn a_range_answer_for_another_key_is_not_exist() {
-        let r = rig(1);
-        let c = r.client.clone();
-        let err = r.run(move || {
-            quick::SaveConfig(&sample(), "/mine", &c).unwrap();
-            quick::GetVersion("/mine", &c).unwrap_err()
-        });
-        assert_eq!(err.downcast_ref::<std::io::Error>().unwrap().kind(), std::io::ErrorKind::NotFound);
     }
 
     #[test]

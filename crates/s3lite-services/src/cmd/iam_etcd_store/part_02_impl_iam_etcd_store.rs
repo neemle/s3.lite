@@ -11,7 +11,7 @@ use crate::vendor::errors;
 use crate::domain::kernel::pathx;
 use crate::vendor::xsync;
 use crate::vendor::etcd;
-use crate::vendor::etcd::mvccpb;
+use s3lite_etcd::KeyValue;
 use super::*;
 
 impl IAMEtcdStore {
@@ -86,9 +86,9 @@ impl IAMEtcdStore {
         return Ok(());
     }
 
-    pub async fn getPolicyDocKV(&self, ctx: &Ctx, kvs: &mvccpb::KeyValue, m: &mut HashMap<String, PolicyDoc>) -> Result<()> {
-        let key = String::from_utf8_lossy(&kvs.Key).to_string();
-        let data = match decryptDataWith(&self.auth, ctx, &kvs.Value, &key).await {
+    pub async fn getPolicyDocKV(&self, ctx: &Ctx, kvs: &KeyValue, m: &mut HashMap<String, PolicyDoc>) -> Result<()> {
+        let key = kvs.key.clone();
+        let data = match decryptDataWith(&self.auth, ctx, &kvs.value, &key).await {
             Ok(d) => d,
             Err(err) => {
                 if s3lite_errkit::has(&err, &ConfigError::NotFound) {
@@ -116,10 +116,10 @@ impl IAMEtcdStore {
         let _cancel = scopeguard::guard((), |_| cctx.cancel());
         //  Retrieve all keys and values to avoid too many calls to etcd in case of
         //  a large number of policies
-        let r = self.client.Get(&cctx, iamConfigPoliciesPrefix, &[etcd::WithPrefix()]).await?;
+        let r = self.client.get_prefix(iamConfigPoliciesPrefix, false).await?;
 
         // Parse all values to construct the policies data model.
-        for kvs in r.Kvs.iter() {
+        for kvs in r.iter() {
             if let Some(err) = ctx.err() {
                 return Err(err.into());
             }
@@ -132,10 +132,10 @@ impl IAMEtcdStore {
         return match ctx.err() { Some(e) => Err(e.into()), None => Ok(()) };
     }
 
-    pub async fn getUserKV(&self, ctx: &Ctx, userkv: &mvccpb::KeyValue, userType: IAMUserType, m: &mut HashMap<String, UserIdentity>, basePrefix: &str) -> Result<()> {
+    pub async fn getUserKV(&self, ctx: &Ctx, userkv: &KeyValue, userType: IAMUserType, m: &mut HashMap<String, UserIdentity>, basePrefix: &str) -> Result<()> {
         let mut u = UserIdentity::default();
-        let key = String::from_utf8_lossy(&userkv.Key).to_string();
-        if let Err(err) = self.decodeIAMConfig(ctx, &mut u, &userkv.Value, &key).await {
+        let key = userkv.key.clone();
+        if let Err(err) = self.decodeIAMConfig(ctx, &mut u, &userkv.value, &key).await {
             if s3lite_errkit::has(&err, &ConfigError::NotFound) {
                 return Err(anyhow::Error::new(IamError::NoSuchUser));
             }
@@ -224,10 +224,10 @@ impl IAMEtcdStore {
 
         // Retrieve all keys and values to avoid too many calls to etcd in case of
         // a large number of users
-        let r = self.client.Get(&cctx, basePrefix, &[etcd::WithPrefix()]).await?;
+        let r = self.client.get_prefix(basePrefix, false).await?;
 
         // Parse all users values to create the proper data model
-        for userKv in r.Kvs.iter() {
+        for userKv in r.iter() {
             if let Err(err) = self.getUserKV(&ctx, userKv, userType, m, basePrefix).await {
                 if !s3lite_errkit::has(&err, &IamError::NoSuchUser) { // err != IamError::NoSuchUser
                     return Err(err);
@@ -256,9 +256,9 @@ impl IAMEtcdStore {
         let cctx = ctx.with_timeout(defaultContextTimeout);
         let _cancel = scopeguard::guard((), |_| cctx.cancel());
 
-        let r = self.client.Get(&cctx, iamConfigGroupsPrefix, &[etcd::WithPrefix(), etcd::WithKeysOnly()]).await?;
+        let r = self.client.get_prefix(iamConfigGroupsPrefix, true).await?;
 
-        let groups = etcdKvsToSet(iamConfigGroupsPrefix, &r.Kvs);
+        let groups = etcdKvsToSet(iamConfigGroupsPrefix, &r);
 
         // Reload config for all groups.
         for group in groups.ToSlice() {
@@ -290,10 +290,10 @@ impl IAMEtcdStore {
         return Ok(());
     }
 
-    pub async fn getMappedPolicy(&self, ctx: &Ctx, kv: &mvccpb::KeyValue, m: &xsync::MapOf<String, MappedPolicy>, basePrefix: &str) -> Result<()> {
+    pub async fn getMappedPolicy(&self, ctx: &Ctx, kv: &KeyValue, m: &xsync::MapOf<String, MappedPolicy>, basePrefix: &str) -> Result<()> {
         let mut p = MappedPolicy::default();
-        let key = String::from_utf8_lossy(&kv.Key).to_string();
-        if let Err(err) = self.decodeIAMConfig(ctx, &mut p, &kv.Value, &key).await {
+        let key = kv.key.clone();
+        if let Err(err) = self.decodeIAMConfig(ctx, &mut p, &kv.value, &key).await {
             if s3lite_errkit::has(&err, &ConfigError::NotFound) {
                 return Err(anyhow::Error::new(IamError::NoSuchPolicy));
             }
@@ -324,10 +324,10 @@ impl IAMEtcdStore {
         }
         // Retrieve all keys and values to avoid too many calls to etcd in case of
         // a large number of policy mappings
-        let r = self.client.Get(&cctx, basePrefix, &[etcd::WithPrefix()]).await?;
+        let r = self.client.get_prefix(basePrefix, false).await?;
 
         // Parse all policies mapping to create the proper data model
-        for kv in r.Kvs.iter() {
+        for kv in r.iter() {
             if let Err(err) = self.getMappedPolicy(ctx, kv, m, basePrefix).await {
                 if !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
                     return Err(err);

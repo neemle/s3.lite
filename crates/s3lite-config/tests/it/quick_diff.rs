@@ -8,13 +8,12 @@
 //! type error (`int`, `main.Cfg`, `[]string`, `map[string]string`, `struct { Version string }`) are asserted.
 use crate::{BadVer, Cfg, Inner, NoVer};
 use s3lite_config::pkg::quick;
-use s3lite_gostd::vendor::etcd;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
 const FIXTURE: &str = include_str!("../fixtures/go_quick/cases.json");
 
-type NoEtcd = Option<Arc<etcd::Client>>;
+type NoEtcd = Option<Arc<dyn s3lite_config::pkg::quick::ConfigStore>>;
 
 fn fixture() -> serde_json::Value {
     serde_json::from_str(FIXTURE).unwrap()

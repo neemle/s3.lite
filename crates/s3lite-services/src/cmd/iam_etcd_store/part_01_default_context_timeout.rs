@@ -7,8 +7,7 @@ use crate::s3_client::pkg::set;
 use crate::internal::config;
 use crate::internal::kms;
 use crate::domain::kernel::pathx;
-use crate::vendor::etcd;
-use crate::vendor::etcd::mvccpb;
+use s3lite_etcd::{EtcdClient, KeyValue};
 use super::*;
 
  // encoding/json (MarshalAny/UnmarshalAny operate on dyn Any items)
@@ -20,10 +19,10 @@ use super::*;
 
 // defaultContextTimeout lives in crate s3lite-etcd (re-exported by cmd::etcd).
 
-pub fn etcdKvsToSet(prefix: &str, kvs: &[mvccpb::KeyValue]) -> set::StringSet {
+pub fn etcdKvsToSet(prefix: &str, kvs: &[KeyValue]) -> set::StringSet {
     let mut users = set::NewStringSet();
     for kv in kvs {
-        let key = String::from_utf8_lossy(&kv.Key).to_string();
+        let key = kv.key.clone();
         let user = extractPathPrefixAndSuffix(&key, prefix, &pathx::base(&key));
         users.Add(&user);
     }
@@ -52,12 +51,12 @@ pub struct IAMEtcdStore {
 
     pub usersSysType: UsersSysType,
 
-    pub client: Arc<etcd::Client>,
+    pub client: Arc<EtcdClient>,
 
     pub auth: AuthCtx<'static>,
 }
 
-pub fn newIAMEtcdStore(client: Arc<etcd::Client>, usersSysType: UsersSysType, auth: AuthCtx<'static>) -> IAMEtcdStore {
+pub fn newIAMEtcdStore(client: Arc<EtcdClient>, usersSysType: UsersSysType, auth: AuthCtx<'static>) -> IAMEtcdStore {
     let mut cache = newIamCache();
     let index = Arc::new(iamRevisionIndex::default());
     // store.revisions = &store.index

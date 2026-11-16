@@ -10,8 +10,6 @@ use crate::madmin;
 use crate::internal::auth;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
-use crate::vendor::etcd;
-use crate::vendor::etcd::concurrency;
 use super::*;
 
 /// Raw pointer wrapper that may be held across awaits (the pointee is owned by the caller's `item`).
@@ -52,40 +50,16 @@ pub async fn saveIAMRevision(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str, i
         })));
         ctx = lc.Context();
     } else if let Some(s) = store.as_any().downcast_ref::<IAMEtcdStore>() {
-        // Mutex.Lock also uses Client.Ctx() for cleanup after cancellation.
-        // Borrow the existing services with the operation's bounded context;
-        // never close this facade, which does not own those services.
-        let mut client = etcd::NewCtxClient(&ctx, etcd::WithZapLogger(s.client.GetLogger()));
-        client.KV = s.client.KV.clone();
-        client.Lease = s.client.Lease.clone();
-        client.Watcher = s.client.Watcher.clone();
-        let session = concurrency::NewSession(&client, concurrency::WithContext(&ctx))?;
-        let sessionDefer = session.clone();
-        let s_client = s.client.clone();
-        let ctxDefer = ctx.clone();
-        _lockGuard = Some(Box::new(scopeguard::guard((), move |_| {
-            sessionDefer.Orphan();
-            // A canceled operation must still release its lease when etcd is
-            // reachable. If it is unavailable, stop waiting and let it expire.
-            // Revoke is async: a bare `let _ = s_client.Revoke(..)` would drop the future unpolled and the
-            // lease (and with it the etcd lock) would only expire by TTL. Run it to completion off the drop.
-            let lease = sessionDefer.Lease();
-            let revoke = async move {
-                let cleanupCtx = ctxDefer.without_cancel().with_timeout(defaultContextTimeout); let cancel = cleanupCtx.clone();
-                let _ = s_client.Revoke(&cleanupCtx, lease).await; // Go ignores the error
-                cancel.cancel();
-            };
-            match tokio::runtime::Handle::try_current() {
-                Ok(h) => {
-                    h.spawn(revoke);
-                }
-                Err(_) => s3lite_rt::block_on(revoke),
-            }
-        })));
+        // The lock is held by a lease that is kept alive until the guard drops; dropping revokes the lease, also when the
+        // operation was canceled (the revoke runs on its own, bounded by a timeout, and lets the lease expire if etcd is
+        // unreachable).
         let sum = Sha256::digest(path.as_bytes());
-        let lock = concurrency::NewMutex(&session, &format!("{}/iam-revision-locks/{}", sysConfigPrefix, hex::encode(sum)));
-        lock.Lock(&ctx).await?;
-        // Revoking the session lease releases the lock, including on cancellation.
+        let name = format!("{}/iam-revision-locks/{}", sysConfigPrefix, hex::encode(sum));
+        let lock = tokio::select! {
+            l = s.client.lock(&name, 60) => l?,
+            _ = ctx.cancelled() => return Err(ctx.err().map(Error::from).unwrap_or_else(|| anyhow!("context canceled"))),
+        };
+        _lockGuard = Some(Box::new(lock));
     }
     let previous = loadIAMRevision(&ctx, store, path).await?;
     let mut item: &mut (dyn Any + Send + Sync) = item;

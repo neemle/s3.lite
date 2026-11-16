@@ -158,7 +158,7 @@ pub async fn ReadinessCheckHandler(app: &AppState, w: &mut dyn xhttp::ResponseWr
         // https://github.com/etcd-io/etcd/blob/main/etcdctl/ctlv3/command/ep_command.go#L118
         let ctx = r.Context().with_timeout(defaultContextTimeout);
         scopeguard::defer! { ctx.cancel(); }
-        if let Err(err) = etcdClient.Get(&ctx, "health", ()).await {
+        if let Err(err) = etcdClient.get("health").await {
             // etcd unreachable throw an error..
             if r.Method == http::MethodHead {
                 let apiErr = toAPIError(&r.Context(), &err);

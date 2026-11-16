@@ -1,6 +1,8 @@
 //! Shared helpers: the process environment is global, so every test that reads it holds the kernel's env lock.
 use crate::gateway::Gateway;
-use s3lite_etcd::pkg::etcd::clientv3;
+use s3lite_etcd::internal::config::dns::{self, EtcdOption, Store};
+use s3lite_etcd::EtcdConfig;
+use std::sync::Arc;
 use s3lite_kernel::pkg::env;
 use std::time::Duration;
 
@@ -33,16 +35,13 @@ pub fn env_with(pairs: &[(&str, &str)]) -> Env {
     e
 }
 
-pub fn cfg_for(endpoint: &str) -> clientv3::Config {
-    clientv3::Config {
-        Endpoints: vec![endpoint.to_string()],
-        DialTimeout: Duration::from_secs(2),
-        ..Default::default()
-    }
+pub fn cfg_for(endpoint: &str) -> EtcdConfig {
+    EtcdConfig { endpoints: vec![endpoint.to_string()], dial_timeout: Duration::from_secs(2), ..Default::default() }
 }
 
-pub async fn client_for(gw: &Gateway) -> clientv3::Client {
-    clientv3::New(cfg_for(&gw.endpoint)).await.unwrap()
+/// The CoreDNS store over the in-memory etcd.
+pub async fn core_dns(gw: &Gateway, setters: Vec<EtcdOption>) -> anyhow::Result<Arc<dyn Store>> {
+    dns::NewCoreDNSWith(gw.client(""), setters)
 }
 
 /// An address that refuses connections.

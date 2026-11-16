@@ -68,7 +68,7 @@ s3lite_state::state_struct! {
         pub drive_config: Lazy<PLRwLock<drive::Config>> = Lazy::new(|| PLRwLock::new(Default::default()));
         /// Allocated etcd endpoint for config and bucket DNS.
         /// Was `static globalEtcdClient`.
-        pub etcd_client: Svc<crate::vendor::etcd::Client> = Svc::new();
+        pub etcd_client: Svc<s3lite_etcd::EtcdClient> = Svc::new();
         /// Captures site name and region
         /// Was `static globalSite`.
         pub site: Lazy<PLRwLock<config::Site>> = Lazy::new(|| PLRwLock::new(Default::default()));

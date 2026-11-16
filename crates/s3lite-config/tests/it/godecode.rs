@@ -2,14 +2,13 @@
 //! valid document, from a null, and (inside a slice or a map) from the wrong JSON kind, which names the Go type.
 use crate::common::scratch;
 use s3lite_config::pkg::quick;
-use s3lite_gostd::vendor::etcd;
 use serde::de::{self, DeserializeOwned, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Arc;
 
-type NoEtcd = Option<Arc<etcd::Client>>;
+type NoEtcd = Option<Arc<dyn s3lite_config::pkg::quick::ConfigStore>>;
 
 /// A visitor that accepts whatever shape the document has.
 struct Any;

@@ -186,7 +186,7 @@ impl<'a> ConfigApplier<'a> {
     }
 
     async fn lookup_etcd(&self, ctx: &Ctx, s: &config::Config) -> etcd::Config {
-        let etcdCfg = match etcd::LookupConfig(s.kv(config::EtcdSubSys, config::Default), globalRootCertStore()) {
+        let etcdCfg = match etcd::LookupConfig(s.kv(config::EtcdSubSys, config::Default), globalRootCADers()) {
             Ok(c) => c,
             Err(e) => {
                 configLogIf(ctx, Some(&anyhow!("Unable to initialize etcd config: {}", e)), &[]);
@@ -197,7 +197,7 @@ impl<'a> ConfigApplier<'a> {
             bootstrapTraceMsg("initialize etcd store");
             match etcd::New(etcdCfg.clone()).await {
                 Ok(c) => {
-                    *self.app.cfg.etcd_client.write() = c.map(|c| Arc::new(c.into_vendor()));
+                    *self.app.cfg.etcd_client.write() = c.map(Arc::new);
                 }
                 Err(e) => {
                     *self.app.cfg.etcd_client.write() = None;
