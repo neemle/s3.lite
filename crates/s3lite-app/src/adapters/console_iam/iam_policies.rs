@@ -1,7 +1,7 @@
 //! Canned policy operations and policy attachments of the IAM adapter.
 use super::iam::IamSysBackend;
 use super::iam_authz::policy_json;
-use s3lite_api::cmd::{app, hasSpaceBE, parsePolicyStrictBytes};
+use s3lite_api::cmd::{hasSpaceBE, parsePolicyStrictBytes};
 use s3lite_console::console::backend::{BackendError, BackendResult};
 use s3lite_console::console::iam_port::PolicyEntry;
 use s3lite_api::madmin;
@@ -22,7 +22,7 @@ fn dedup(items: &[String]) -> Vec<String> {
 
 impl IamSysBackend {
     pub(super) async fn policies_list(&self) -> BackendResult<Vec<PolicyEntry>> {
-        let all = app().iam.iam_sys.ListPolicies(&self.ctx, "").await.map_err(|e| self.err(&e))?;
+        let all = self.iam.iam_sys.ListPolicies(&self.ctx, "").await.map_err(|e| self.err(&e))?;
         let mut out = Vec::with_capacity(all.len());
         for (name, p) in all.iter() {
             out.push(PolicyEntry { name: name.clone(), document: policy_json(p)? });
@@ -32,7 +32,7 @@ impl IamSysBackend {
     }
 
     pub(super) fn policy_get(&self, name: &str) -> BackendResult<PolicyEntry> {
-        let info = app().iam.iam_sys.InfoPolicy(name).map_err(|e| self.err(&e))?;
+        let info = self.iam.iam_sys.InfoPolicy(name).map_err(|e| self.err(&e))?;
         let doc: serde_json::Value = serde_json::from_slice(&info.Policy).unwrap_or_default();
         let document = serde_json::to_string_pretty(&doc).unwrap_or_default();
         Ok(PolicyEntry { name: name.to_string(), document })
@@ -46,19 +46,19 @@ impl IamSysBackend {
         if p.Version.is_empty() {
             return Err(BackendError::bad_request("the policy Version must not be empty"));
         }
-        app().iam.iam_sys.SetPolicy(&self.ctx, name, p).await.map_err(|e| self.err(&e))?;
+        self.iam.iam_sys.SetPolicy(&self.ctx, name, p).await.map_err(|e| self.err(&e))?;
         self.policy_get(name)
     }
 
     pub(super) async fn policy_remove(&self, name: &str) -> BackendResult<()> {
-        app().iam.iam_sys.DeletePolicy(&self.ctx, name, true).await.map_err(|e| self.err(&e))
+        self.iam.iam_sys.DeletePolicy(&self.ctx, name, true).await.map_err(|e| self.err(&e))
     }
 
     /// policy_entities lists the users and the groups a policy is attached to.
     pub(super) async fn policy_entities(&self, name: &str) -> BackendResult<(Vec<String>, Vec<String>)> {
         self.policy_get(name)?;
         let q = madmin::PolicyEntitiesQuery { Policy: vec![name.to_string()], ..Default::default() };
-        let res = app().iam.iam_sys.QueryPolicyEntities(&self.ctx, q).await.map_err(|e| self.err(&e))?;
+        let res = self.iam.iam_sys.QueryPolicyEntities(&self.ctx, q).await.map_err(|e| self.err(&e))?;
         let found = res.PolicyMappings.iter().find(|m| m.Policy == name);
         let (mut users, mut groups) = found.map(|m| (m.Users.clone(), m.Groups.clone())).unwrap_or_default();
         users.sort();
@@ -73,7 +73,7 @@ impl IamSysBackend {
         } else {
             req.User = entity.to_string();
         }
-        app().iam.iam_sys.PolicyDBUpdateBuiltin(&self.ctx, attach, req).await.map(|_| ()).map_err(|e| self.err(&e))
+        self.iam.iam_sys.PolicyDBUpdateBuiltin(&self.ctx, attach, req).await.map(|_| ()).map_err(|e| self.err(&e))
     }
 
     /// policies_set attaches/detaches policies so that exactly the wanted ones are attached to the entity.

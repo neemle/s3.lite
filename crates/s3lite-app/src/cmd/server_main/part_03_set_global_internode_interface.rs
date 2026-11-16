@@ -27,14 +27,14 @@ use s3lite_api::pkg::certs;
 use s3lite_api::pkg::env;
 use super::*;
 
-pub fn setGlobalInternodeInterface(interfaceName: &str) {
-    app().infra.internode_interface_once.call_once(|| {
+pub fn setGlobalInternodeInterface(app: App, interfaceName: &str) {
+    app.infra.internode_interface_once.call_once(|| {
         if interfaceName != "" {
-            *app().infra.internode_interface.write() = interfaceName.to_string();
+            *app.infra.internode_interface.write() = interfaceName.to_string();
             return;
         }
         let mut ip = "127.0.0.1".to_string();
-        let (host, _) = mustSplitHostPort(&app().rt.local_node_name.read());
+        let (host, _) = mustSplitHostPort(&app.rt.local_node_name.read());
         if host != "" {
             if host.parse::<std::net::IpAddr>().is_ok() {
                 ip = host.clone();
@@ -53,7 +53,7 @@ pub fn setGlobalInternodeInterface(interfaceName: &str) {
         let ifs = if_addrs::get_if_addrs().unwrap_or_default();
         for interf in ifs.iter() {
             if interf.ip().to_string() == ip {
-                *app().infra.internode_interface.write() = interf.name.clone();
+                *app.infra.internode_interface.write() = interf.name.clone();
             }
         }
     });
@@ -63,14 +63,14 @@ pub fn setGlobalInternodeInterface(interfaceName: &str) {
 //   - Returning 127.0.0.1 is necessary so Console will be able to send
 //     requests to the local S3 API.
 //   - The returned List needs to be deduplicated as well.
-pub fn getServerListenAddrs() -> Vec<String> {
+pub fn getServerListenAddrs(app: App) -> Vec<String> {
     // Use a string set to avoid duplication
     let mut addrs = set::NewStringSet();
     // Listen on local interface to receive requests from Console
     for ip in localLoopbacks.ToSlice() {
-        addrs.Add(&net_JoinHostPort(&ip, &app().rt.srv_port.read()));
+        addrs.Add(&net_JoinHostPort(&ip, &app.rt.srv_port.read()));
     }
-    let (host, _) = mustSplitHostPort(&app().rt.srv_addr.read());
+    let (host, _) = mustSplitHostPort(&app.rt.srv_addr.read());
     if host != "" {
         let ctx = Ctx::background().with_timeout(Duration::from_secs(2));
         let _cancel = scopeguard::guard((), |_| { ctx.cancel(); });
@@ -80,16 +80,16 @@ pub fn getServerListenAddrs() -> Vec<String> {
         match haddrs {
             Ok(haddrs) => {
                 for addr in haddrs.iter() {
-                    addrs.Add(&net_JoinHostPort(addr, &app().rt.srv_port.read()));
+                    addrs.Add(&net_JoinHostPort(addr, &app.rt.srv_port.read()));
                 }
             }
             Err(_) => {
                 // Unable to lookup host in 2-secs, let it fail later anyways.
-                addrs.Add(app().rt.srv_addr.read().clone());
+                addrs.Add(app.rt.srv_addr.read().clone());
             }
         }
     } else {
-        addrs.Add(app().rt.srv_addr.read().clone());
+        addrs.Add(app.rt.srv_addr.read().clone());
     }
     addrs.ToSlice()
 }

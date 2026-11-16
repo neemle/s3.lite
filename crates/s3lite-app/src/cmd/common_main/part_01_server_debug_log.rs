@@ -57,7 +57,7 @@ use super::*;
 
 
 // func init()
-pub fn init() {
+pub fn init(app: App) {
     if !std::io::stdout().is_terminal() || !std::io::stderr().is_terminal() {
         color::TurnOff();
     }
@@ -70,10 +70,10 @@ pub fn init() {
 
     // t, _ := srvVersionToReleaseTime(Version); if !t.IsZero()
     if let Ok(t) = srvVersionToReleaseTime(Version) {
-        app().rt.version_unix.store(t.timestamp() as u64, Ordering::SeqCst);
+        app.rt.version_unix.store(t.timestamp() as u64, Ordering::SeqCst);
     }
 
-    app().rt.is_cicd.store(env::Get("MINIO_CI_CD", "") != "" || env::Get("CI", "") != "", Ordering::SeqCst);
+    app.rt.is_cicd.store(env::Get("MINIO_CI_CD", "") != "" || env::Get("CI", "") != "", Ordering::SeqCst);
 
     console::SetColor("Debug", ""); // fcolor.New() (no attributes) == empty SGR prefix
 
@@ -88,7 +88,7 @@ pub fn init() {
     s3c::MaxRetry.store(1, Ordering::SeqCst);
     madmin::MaxRetry.store(1, Ordering::SeqCst);
 
-    *app().life.current_release_time.write() = GetCurrentReleaseTime().unwrap_or_default();
+    *app.life.current_release_time.write() = GetCurrentReleaseTime().unwrap_or_default();
 }
 
 pub const consolePrefix: &str = "CONSOLE_";
@@ -109,10 +109,10 @@ pub fn consoleSrvServerEnv(endpoint: &str, isTLS: bool, port: &str) -> (String, 
     (format!("{}://127.0.0.1:{}", getURLScheme(isTLS), port), isTLS)
 }
 
-pub fn sysConfigToConsoleFeatures() {
+pub fn sysConfigToConsoleFeatures(app: App) {
     std::env::set_var("CONSOLE_PBKDF_SALT", globalDeploymentID());
     std::env::set_var("CONSOLE_PBKDF_PASSPHRASE", globalDeploymentID());
-    let (consoleServer, skipVerify) = consoleSrvServerEnv(&app().rt.srv_endpoint.read(), app().rt.is_tls.load(Ordering::SeqCst), &app().rt.srv_port.read());
+    let (consoleServer, skipVerify) = consoleSrvServerEnv(&app.rt.srv_endpoint.read(), app.rt.is_tls.load(Ordering::SeqCst), &app.rt.srv_port.read());
     std::env::set_var("CONSOLE_MINIO_SERVER", consoleServer);
     if skipVerify {
         // The embedded Console reaches the loopback S3/STS endpoint above, whose
@@ -145,7 +145,7 @@ pub fn sysConfigToConsoleFeatures() {
         std::env::set_var("CONSOLE_DEBUG_LOGLEVEL", &value);
     }
     // pass the console subpath configuration
-    if let Some(u) = app().cfg.browser_redirect_url.read().as_ref() {
+    if let Some(u) = app.cfg.browser_redirect_url.read().as_ref() {
         let subPath = pathx::clean(&pathJoin(&[u.Path.trim(), SlashSeparator]));
         if subPath != SlashSeparator {
             std::env::set_var("CONSOLE_SUBPATH", &subPath);
@@ -171,7 +171,7 @@ pub fn sysConfigToConsoleFeatures() {
         }
     }
     // Enable if LDAP is enabled.
-    if app().iam.iam_sys.read().as_ref().unwrap().LDAPConfig.read().Enabled() {
+    if app.iam.iam_sys.read().as_ref().unwrap().LDAPConfig.read().Enabled() {
         std::env::set_var("CONSOLE_LDAP_ENABLED", config::EnableOn);
     }
     // Handle animation in welcome page
@@ -191,33 +191,33 @@ pub fn sysConfigToConsoleFeatures() {
         }
     }
 
-    std::env::set_var("CONSOLE_MINIO_SITE_NAME", app().cfg.site.read().Name());
-    std::env::set_var("CONSOLE_MINIO_SITE_REGION", app().cfg.site.read().Region());
-    std::env::set_var("CONSOLE_MINIO_REGION", app().cfg.site.read().Region());
+    std::env::set_var("CONSOLE_MINIO_SITE_NAME", app.cfg.site.read().Name());
+    std::env::set_var("CONSOLE_MINIO_SITE_REGION", app.cfg.site.read().Region());
+    std::env::set_var("CONSOLE_MINIO_REGION", app.cfg.site.read().Region());
 
     std::env::set_var("CONSOLE_CERT_PASSWD", env::Get("MINIO_CERT_PASSWD", ""));
 
     // This section sets Browser (console) stored config
-    let valueSCP = app().cfg.browser_config.read().GetCSPolicy();
+    let valueSCP = app.cfg.browser_config.read().GetCSPolicy();
     if valueSCP != "" {
         std::env::set_var("CONSOLE_SECURE_CONTENT_SECURITY_POLICY", &valueSCP);
     }
 
-    let hstsSeconds = app().cfg.browser_config.read().GetHSTSSeconds();
+    let hstsSeconds = app.cfg.browser_config.read().GetHSTSSeconds();
     if hstsSeconds > 0 {
-        let isubdom = app().cfg.browser_config.read().IsHSTSIncludeSubdomains();
-        let isprel = app().cfg.browser_config.read().IsHSTSPreload();
+        let isubdom = app.cfg.browser_config.read().IsHSTSIncludeSubdomains();
+        let isprel = app.cfg.browser_config.read().IsHSTSPreload();
         std::env::set_var("CONSOLE_SECURE_STS_SECONDS", hstsSeconds.to_string());
         std::env::set_var("CONSOLE_SECURE_STS_INCLUDE_SUB_DOMAINS", &isubdom);
         std::env::set_var("CONSOLE_SECURE_STS_PRELOAD", &isprel);
     }
 
-    let valueRefer = app().cfg.browser_config.read().GetReferPolicy();
+    let valueRefer = app.cfg.browser_config.read().GetReferPolicy();
     if valueRefer != "" {
         std::env::set_var("CONSOLE_SECURE_REFERRER_POLICY", &valueRefer);
     }
 
-    app().cfg.subnet_config.read().ApplyEnv();
+    app.cfg.subnet_config.read().ApplyEnv();
 }
 
 /// resetConsoleEnvironment preserves the embedded Console's supported resource
@@ -236,7 +236,7 @@ pub fn resetConsoleEnvironment() {
 }
 
 // TODO(port): third-party console SDK (consoleapi/operations/loads) is mapped to s3lite_api::vendor placeholders
-pub fn initConsoleServer() -> Result<consoleapi::Server> {
+pub fn initConsoleServer(app: App) -> Result<consoleapi::Server> {
     resetConsoleEnvironment();
     // Validate explicitly: ConfigureAPI logs errors, but embedded Console logs
     // are normally silenced. Return configuration failures to Server startup.
@@ -244,7 +244,7 @@ pub fn initConsoleServer() -> Result<consoleapi::Server> {
     consoleapi::ConfigureWebSocketLimits()?;
 
     // enable all console environment variables
-    sysConfigToConsoleFeatures();
+    sysConfigToConsoleFeatures(app);
 
     let swaggerSpec = consoleapi::FlatSwaggerJSON;
 
@@ -259,21 +259,21 @@ pub fn initConsoleServer() -> Result<consoleapi::Server> {
 
     let mut server = consoleapi::NewServer(api);
     // The console adapter drives the object layer through its own ports; wire them here (composition root).
-    let consoleEnv = crate::adapters::console_env::root_console_env();
+    let consoleEnv = crate::adapters::console_env::root_console_env(app);
     server.UseEnv(consoleEnv.clone());
-    server.UseTlsCerts(app().rt.tls_certs.read().clone());
-    server.UseBackend(consoleapi::NewObjectLayerBackend(consoleEnv));
-    server.UseIam(consoleapi::NewIamBackend());
-    server.UseServerApi(consoleapi::NewServerApi());
+    server.UseTlsCerts(app.rt.tls_certs.read().clone());
+    server.UseBackend(consoleapi::NewObjectLayerBackend(app, consoleEnv));
+    server.UseIam(consoleapi::NewIamBackend(app));
+    server.UseServerApi(consoleapi::NewServerApi(app));
     // register all APIs
     server.ConfigureAPI();
 
-    let consolePort: i32 = app().rt.srv_console_port.read().parse::<i32>().unwrap_or(0);
+    let consolePort: i32 = app.rt.srv_console_port.read().parse::<i32>().unwrap_or(0);
 
-    server.Host = app().rt.srv_console_host.read().clone();
+    server.Host = app.rt.srv_console_host.read().clone();
     server.Port = consolePort;
 
-    if app().rt.is_tls.load(Ordering::SeqCst) {
+    if app.rt.is_tls.load(Ordering::SeqCst) {
         // If TLS certificates are provided enforce the HTTPS.
         server.EnabledListeners = vec!["https".to_string()];
         server.TLSPort = consolePort;

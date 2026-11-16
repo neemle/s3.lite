@@ -123,16 +123,16 @@ pub fn loadEnvVarsFromFiles() {
     }
 }
 
-pub fn serverHandleEarlyEnvVars() {
+pub fn serverHandleEarlyEnvVars(app: App) {
     match config::ParseBool(&env::Get(config::EnvBrowser, config::EnableOn)) {
-        Ok(b) => app().cfg.browser_enabled.store(b, Ordering::SeqCst),
+        Ok(b) => app.cfg.browser_enabled.store(b, Ordering::SeqCst),
         Err(err) => {
             logger::Fatal(&Error::from(config::ErrInvalidBrowserValue(Some(&err))), "Invalid MINIO_BROWSER value in environment variable", &[]);
         }
     }
 }
 
-pub async fn serverHandleEnvVars() {
+pub async fn serverHandleEnvVars(app: App) {
     // Re-read the source-address trust policy now that loadEnvVarsFromFiles has
     // run: a policy taken at package initialisation would miss every deployment
     // configured through MINIO_CONFIG_ENV_FILE. Refuse to start on a malformed
@@ -142,7 +142,7 @@ pub async fn serverHandleEnvVars() {
         logger::Fatal(&err, "Invalid %s value in environment variable", &[&handlers::EnvTrustedProxies]);
     }
 
-    if app().cfg.browser_enabled.load(Ordering::SeqCst) {
+    if app.cfg.browser_enabled.load(Ordering::SeqCst) {
         let redirectURL = env::Get(config::EnvBrowserRedirectURL, "");
         if redirectURL != "" {
             let u = match xnet::ParseHTTPURL(&redirectURL) {
@@ -157,9 +157,9 @@ pub async fn serverHandleEnvVars() {
                 let err = anyhow!("URL contains unexpected resources, expected URL to be one of http(s)://console.example.com or a /minio subpath on an API endpoint such as http(s)://s3.lite.example.com/s3.lite: {}", u.String());
                 logger::Fatal(&err, "Invalid MINIO_BROWSER_REDIRECT_URL value is environment variable", &[]);
             }
-            *app().cfg.browser_redirect_url.write() = Some(Arc::new(u));
+            *app.cfg.browser_redirect_url.write() = Some(Arc::new(u));
         }
-        app().cfg.browser_redirect.store(env::Get(config::EnvBrowserRedirect, config::EnableOn) == config::EnableOn, Ordering::SeqCst);
+        app.cfg.browser_redirect.store(env::Get(config::EnvBrowserRedirect, config::EnableOn) == config::EnableOn, Ordering::SeqCst);
     }
 
     let serverURL = env::Get(config::EnvSrvServerURL, "");
@@ -177,12 +177,12 @@ pub async fn serverHandleEnvVars() {
             logger::Fatal(&err, "Invalid MINIO_SERVER_URL value is environment variable", &[]);
         }
         u.Path = String::new(); // remove any path component such as `/`
-        *app().rt.srv_endpoint.write() = u.String();
-        *app().rt.srv_endpoint_url.write() = Some(Arc::new(u));
+        *app.rt.srv_endpoint.write() = u.String();
+        *app.rt.srv_endpoint_url.write() = Some(Arc::new(u));
     }
 
     match config::ParseBool(&env::Get(config::EnvFSOSync, config::EnableOff)) {
-        Ok(b) => app().rt.fso_sync.store(b, Ordering::SeqCst),
+        Ok(b) => app.rt.fso_sync.store(b, Ordering::SeqCst),
         Err(err) => {
             logger::Fatal(&Error::from(config::ErrInvalidFSOSyncValue(Some(&err))), "Invalid MINIO_FS_OSYNC value in environment variable", &[]);
         }
@@ -194,7 +194,7 @@ pub async fn serverHandleEnvVars() {
     }
     if rootDiskSize != "" {
         match units::parse_bytes(&rootDiskSize) {
-            Ok(size) => app().rt.root_disk_threshold.store(size, Ordering::SeqCst),
+            Ok(size) => app.rt.root_disk_threshold.store(size, Ordering::SeqCst),
             Err(err) => {
                 logger::Fatal(&err, &format!("Invalid {} value in root drive threshold environment variable", rootDiskSize), &[]);
             }
@@ -208,11 +208,11 @@ pub async fn serverHandleEnvVars() {
                 logger::Fatal(&Error::from(config::ErrInvalidDomainValue(None).Msgf(&format!("Unknown value `{}`", domainName))),
                     "Invalid MINIO_DOMAIN value in environment variable", &[]);
             }
-            app().rt.domain_names.write().push(domainName.to_string());
+            app.rt.domain_names.write().push(domainName.to_string());
         }
-        app().rt.domain_names.write().sort();
-        let lcpSuf = lcpSuffix(&app().rt.domain_names.read());
-        let names = app().rt.domain_names.read().clone();
+        app.rt.domain_names.write().sort();
+        let lcpSuf = lcpSuffix(&app.rt.domain_names.read());
+        let names = app.rt.domain_names.read().clone();
         for domainName in names.iter() {
             if *domainName == lcpSuf && names.len() > 1 {
                 logger::Fatal(&Error::from(config::ErrOverlappingDomainValue(None).Msgf(&format!("Overlapping domains `[{}]` not allowed", names.join(" ")))),
@@ -246,7 +246,7 @@ pub async fn serverHandleEnvVars() {
         // Add found interfaces IP address to global domain IPS,
         // loopback addresses will be naturally dropped.
         let mut domainIPs = mustGetLocalIP4();
-        for host in app().rt.endpoints.read().Hostnames() {
+        for host in app.rt.endpoints.read().Hostnames() {
             domainIPs.Add(&host);
         }
         updateDomainIPs(domainIPs);
@@ -259,7 +259,7 @@ pub async fn serverHandleEnvVars() {
     if !updateSetting.eq_ignore_ascii_case(config::EnableOff) {
         logger::Warning("%s=%s is ignored: s3.lite in-place updates are permanently disabled", &[&config::EnvUpdate, &updateSetting]);
     }
-    app().rt.inplace_update_disabled.store(true, Ordering::SeqCst);
+    app.rt.inplace_update_disabled.store(true, Ordering::SeqCst);
     if env::IsSet(api::EnvAPIMultipartListing) {
         logger::Warning("%s is ignored: multipart listing uses the legacy cache/exact-key behavior; persistent listing is deferred", &[&api::EnvAPIMultipartListing]);
     }
@@ -282,11 +282,11 @@ pub async fn serverHandleEnvVars() {
         }
     }
 
-    app().rt.enable_sync_boot.store(env::Get("MINIO_SYNC_BOOT", config::EnableOff) == config::EnableOn, Ordering::SeqCst);
-    app().repl.site_replication_metadata_tombstones.store(env::Get("MINIO_SITE_REPLICATION_METADATA_TOMBSTONES", config::EnableOff) == config::EnableOn, Ordering::SeqCst);
+    app.rt.enable_sync_boot.store(env::Get("MINIO_SYNC_BOOT", config::EnableOff) == config::EnableOn, Ordering::SeqCst);
+    app.repl.site_replication_metadata_tombstones.store(env::Get("MINIO_SITE_REPLICATION_METADATA_TOMBSTONES", config::EnableOff) == config::EnableOn, Ordering::SeqCst);
 }
 
-pub fn loadRootCredentials() -> auth::Credentials {
+pub fn loadRootCredentials(app: App) -> auth::Credentials {
     // At this point, either both environment variables
     // are defined or both are not defined.
     // Check both cases and authenticate them if correctly defined
@@ -301,9 +301,9 @@ pub fn loadRootCredentials() -> auth::Credentials {
         user = env::Get(config::EnvAccessKey, "");
         password = env::Get(config::EnvSecretKey, "");
         legacyCredentials = true;
-    } else if app().rt.server_ctxt.read().RootUser != "" && app().rt.server_ctxt.read().RootPwd != "" {
-        user = app().rt.server_ctxt.read().RootUser.clone();
-        password = app().rt.server_ctxt.read().RootPwd.clone();
+    } else if app.rt.server_ctxt.read().RootUser != "" && app.rt.server_ctxt.read().RootPwd != "" {
+        user = app.rt.server_ctxt.read().RootUser.clone();
+        password = app.rt.server_ctxt.read().RootPwd.clone();
     }
     if user == "" || password == "" {
         return auth::Credentials::default();
@@ -327,16 +327,16 @@ pub fn loadRootCredentials() -> auth::Credentials {
             config::EnvRootUser, config::EnvRootPassword);
         logger::Info(&color::RedBold(&msg), &[]);
     }
-    app().iam.cred_via_env.store(true, Ordering::SeqCst);
+    app.iam.cred_via_env.store(true, Ordering::SeqCst);
     cred
 }
 
 /// autoGenerateRootCredentials generates root credentials deterministically if
 /// a KMS is configured, no manual credentials have been specified and if root
 /// access is disabled.
-pub async fn autoGenerateRootCredentials() -> auth::Credentials {
-    let kmsInst = match app().cfg.kms.read().clone() {
-        None => return app().iam.active_cred.read().clone(),
+pub async fn autoGenerateRootCredentials(app: App) -> auth::Credentials {
+    let kmsInst = match app.cfg.kms.read().clone() {
+        None => return app.iam.active_cred.read().clone(),
         Some(k) => k,
     };
 
@@ -345,7 +345,7 @@ pub async fn autoGenerateRootCredentials() -> auth::Credentials {
         Err(err) => {
             if IsErrIgnored(&err, &[&kes::ErrNotAllowed, &kms::ErrNotSupported, &errors::Unsupported, &kms::ErrPermission]) {
                 // If we don't have permission to compute the HMAC, don't change the cred.
-                return app().iam.active_cred.read().clone();
+                return app.iam.active_cred.read().clone();
             }
             logger::Fatal(&err, "Unable to generate root access key using KMS", &[]);
             unreachable!()

@@ -1,8 +1,8 @@
 //! Service account (access key) operations of the IAM adapter.
 use s3lite_time::Timestamp;
-use super::iam::{root_access_key, IamSysBackend};
+use super::iam::IamSysBackend;
 use super::iam_authz::{policy_json, OWNER_POLICY};
-use s3lite_api::cmd::{app, hasSpaceBE, newServiceAccountOpts, parseSessionPolicyStrictBytes, updateServiceAccountOpts};
+use s3lite_api::cmd::{hasSpaceBE, newServiceAccountOpts, parseSessionPolicyStrictBytes, updateServiceAccountOpts};
 use s3lite_console::console::backend::{BackendError, BackendResult};
 use s3lite_console::console::iam_port::{Creds, NewSvcAccount, SvcAccountEntry, SvcAccountUpdate};
 use s3lite_api::internal::auth;
@@ -53,14 +53,14 @@ fn entry_of(c: &auth::Credentials) -> SvcAccountEntry {
 
 impl IamSysBackend {
     pub(super) async fn svc_list(&self, parent: &str) -> BackendResult<Vec<SvcAccountEntry>> {
-        let all = app().iam.iam_sys.ListServiceAccounts(&self.ctx, parent).await.map_err(|e| self.err(&e))?;
+        let all = self.iam.iam_sys.ListServiceAccounts(&self.ctx, parent).await.map_err(|e| self.err(&e))?;
         let mut out: Vec<SvcAccountEntry> = all.iter().map(entry_of).collect();
         out.sort_by(|a, b| a.access_key.cmp(&b.access_key));
         Ok(out)
     }
 
     pub(super) async fn svc_get(&self, access_key: &str) -> BackendResult<SvcAccountEntry> {
-        let (cred, session) = app().iam.iam_sys.GetServiceAccount(&self.ctx, access_key).await.map_err(|e| self.err(&e))?;
+        let (cred, session) = self.iam.iam_sys.GetServiceAccount(&self.ctx, access_key).await.map_err(|e| self.err(&e))?;
         let mut entry = entry_of(&cred);
         entry.implied_policy = session.as_ref().map_or(true, |p| p.Version.is_empty() && p.Statements.is_empty());
         entry.policy = match session {
@@ -72,7 +72,7 @@ impl IamSysBackend {
 
     /// parent_policy is the effective policy of the parent of an access key (the root user has everything).
     async fn parent_policy(&self, parent: &str) -> BackendResult<String> {
-        if parent == root_access_key() {
+        if parent == self.root_key() {
             return Ok(OWNER_POLICY.to_string());
         }
         policy_json(&self.combined_policy(parent).await?)
@@ -80,9 +80,9 @@ impl IamSysBackend {
 
     /// check_parent requires the parent of a new access key to be the root user or a regular user.
     async fn check_parent(&self, parent: &str) -> BackendResult<()> {
-        let (u, ok) = app().iam.iam_sys.GetUser(&self.ctx, parent).await;
+        let (u, ok) = self.iam.iam_sys.GetUser(&self.ctx, parent).await;
         let regular = ok && !u.Credentials.IsTemp() && !u.Credentials.IsServiceAccount();
-        if parent == root_access_key() || regular {
+        if parent == self.root_key() || regular {
             return Ok(());
         }
         Err(BackendError::not_found(format!("the specified target user {} does not exist", parent)))
@@ -103,13 +103,13 @@ impl IamSysBackend {
             claims: serde_json::Map::new(),
             ..Default::default()
         };
-        let groups = if req.parent == root_access_key() { Vec::new() } else { self.groups_of(&req.parent).await };
-        let (cred, _) = app().iam.iam_sys.NewServiceAccount(&self.ctx, &req.parent, groups, opts).await.map_err(|e| self.err(&e))?;
+        let groups = if req.parent == self.root_key() { Vec::new() } else { self.groups_of(&req.parent).await };
+        let (cred, _) = self.iam.iam_sys.NewServiceAccount(&self.ctx, &req.parent, groups, opts).await.map_err(|e| self.err(&e))?;
         Ok(Creds { access_key: cred.AccessKey.clone(), secret_key: cred.SecretKey.clone() })
     }
 
     pub(super) async fn svc_update(&self, access_key: &str, req: &SvcAccountUpdate) -> BackendResult<()> {
-        let current = app().iam.iam_sys.GetServiceAccount(&self.ctx, access_key).await.map_err(|e| self.err(&e))?.0;
+        let current = self.iam.iam_sys.GetServiceAccount(&self.ctx, access_key).await.map_err(|e| self.err(&e))?.0;
         let opts = updateServiceAccountOpts {
             sessionPolicy: parse_session_policy(&req.policy)?,
             secretKey: req.secret_key.clone(),
@@ -119,12 +119,12 @@ impl IamSysBackend {
             expiration: parse_expiry(&req.expiry)?,
             parentUser: current.ParentUser.clone(),
         };
-        app().iam.iam_sys.UpdateServiceAccount(&self.ctx, access_key, opts).await.map(|_| ()).map_err(|e| self.err(&e))
+        self.iam.iam_sys.UpdateServiceAccount(&self.ctx, access_key, opts).await.map(|_| ()).map_err(|e| self.err(&e))
     }
 
     /// svc_parent reads the owner of a stored service account (disabled and expired ones included).
     pub(super) fn svc_parent(&self, access_key: &str) -> BackendResult<String> {
-        let (u, ok) = app().iam.iam_sys.store().GetUser(access_key);
+        let (u, ok) = self.iam.iam_sys.store().GetUser(access_key);
         if !ok || !u.Credentials.IsServiceAccount() {
             return Err(BackendError::not_found("the specified service account does not exist"));
         }
@@ -133,6 +133,6 @@ impl IamSysBackend {
 
     pub(super) async fn svc_delete(&self, access_key: &str) -> BackendResult<()> {
         self.svc_parent(access_key)?;
-        app().iam.iam_sys.DeleteServiceAccount(&self.ctx, access_key, true).await.map_err(|e| self.err(&e))
+        self.iam.iam_sys.DeleteServiceAccount(&self.ctx, access_key, true).await.map_err(|e| self.err(&e))
     }
 }

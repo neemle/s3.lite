@@ -28,7 +28,7 @@ use super::*;
 
 /// Initialize KMS global variable after valiadating and loading the configuration.
 /// It depends on KMS env variables and global cli flags.
-pub async fn handleKMSConfig() {
+pub async fn handleKMSConfig(app: App) {
     let present = match kms::IsPresent() {
         Ok(p) => p,
         Err(err) => {
@@ -41,7 +41,7 @@ pub async fn handleKMSConfig() {
     }
 
     let KMS = match kms::Connect(GlobalContext.to_token().clone(), Some(&kms::ConnectionOptions {
-        CADir: app().rt.certs_ca_dir.read().Get(),
+        CADir: app.rt.certs_ca_dir.read().Get(),
         ..Default::default()
     })).await {
         Ok(k) => k,
@@ -62,10 +62,10 @@ pub async fn handleKMSConfig() {
             logger::Fatal(e, "Failed to connect to KMS", &[]);
         }
     }
-    *app().cfg.kms.write() = Some(Arc::new(*KMS));
+    *app.cfg.kms.write() = Some(Arc::new(*KMS));
 }
 
-pub fn getTLSConfig() -> Result<(Vec<Vec<u8>>, Option<certs::Manager>, bool)> {
+pub fn getTLSConfig(app: App) -> Result<(Vec<Vec<u8>>, Option<certs::Manager>, bool)> {
     if !isFile(&getPublicCertFile()) || !isFile(&getPrivateKeyFile()) {
         return Ok((Vec::new(), None, false));
     }
@@ -93,7 +93,7 @@ pub fn getTLSConfig() -> Result<(Vec<Vec<u8>>, Option<certs::Manager>, bool)> {
     // Therefore, we read all filenames in the cert directory and check
     // for each directory whether it contains a public.crt and private.key.
     // If so, we try to add it to certificate manager.
-    let rootName = app().rt.certs_dir.read().Get();
+    let rootName = app.rt.certs_dir.read().Get();
     // root, err := Open(globalCertsDir.read().Get())
     let files = std::fs::read_dir(&rootName)?;
     for file in files {

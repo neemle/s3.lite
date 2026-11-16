@@ -1,15 +1,16 @@
 //! IamBackend implemented over the server's IAM system (`globalIAMSys`). Like the object-layer adapter it
 //! lives with the console shims; the console adapter itself (`s3lite_console::console`) never touches a cmd global.
 use s3lite_ctx::Ctx;
-use s3lite_api::cmd::{app, toAdminAPIErr};
+use s3lite_api::cmd::{toAdminAPIErr, IamState};
 use s3lite_console::console::backend::{BackendError, BackendResult};
 use s3lite_console::console::iam_port::*;
 use s3lite_api::vendor::*;
 use async_trait::async_trait;
 
-/// IamSysBackend drives `globalIAMSys` for one console.
+/// IamSysBackend drives the IAM system of one server for one console.
 pub struct IamSysBackend {
     pub(super) ctx: Ctx,
+    pub(super) iam: &'static IamState,
 }
 
 /// constant_time_eq compares secrets without an early exit.
@@ -22,14 +23,14 @@ pub(super) fn constant_time_eq(a: &str, b: &str) -> bool {
     diff == 0
 }
 
-/// root_access_key is the access key of the root credentials.
-pub(super) fn root_access_key() -> String {
-    app().iam.active_cred.read().AccessKey.clone()
-}
-
 impl IamSysBackend {
-    pub fn new(ctx: Ctx) -> IamSysBackend {
-        IamSysBackend { ctx }
+    pub fn new(iam: &'static IamState, ctx: Ctx) -> IamSysBackend {
+        IamSysBackend { ctx, iam }
+    }
+
+    /// root_key is the access key of the root credentials.
+    pub(super) fn root_key(&self) -> String {
+        self.iam.active_cred.read().AccessKey.clone()
     }
 
     /// err maps an IAM error to the HTTP status and message of the admin API.
@@ -46,7 +47,7 @@ impl IamSysBackend {
 #[async_trait]
 impl IamBackend for IamSysBackend {
     fn root_access_key(&self) -> String {
-        root_access_key()
+        self.root_key()
     }
 
     async fn login(&self, access_key: &str, secret_key: &str) -> BackendResult<Identity> {

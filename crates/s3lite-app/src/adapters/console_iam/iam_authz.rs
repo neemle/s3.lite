@@ -1,6 +1,5 @@
 //! Identity and authorization of the IAM adapter: console login of IAM users, policy evaluation for the
 //! session identity and the session permissions derived from the user's policies.
-use s3lite_api::cmd::app;
 use super::iam::{constant_time_eq, IamSysBackend};
 use s3lite_console::console::backend::{BackendError, BackendResult};
 use s3lite_console::console::iam_port::*;
@@ -55,10 +54,10 @@ pub(super) fn permissions_of(p: &policy::Policy) -> Permissions {
 impl IamSysBackend {
     /// user_login verifies the secret of a built-in IAM user (STS and service accounts cannot log in).
     pub(super) async fn user_login(&self, access_key: &str, secret_key: &str) -> BackendResult<Identity> {
-        if !app().iam.iam_sys.Initialized() {
+        if !self.iam.iam_sys.Initialized() {
             return Err(BackendError::new(503, "IAM is not initialized yet, please try again"));
         }
-        let (u, ok) = app().iam.iam_sys.GetUser(&self.ctx, access_key).await;
+        let (u, ok) = self.iam.iam_sys.GetUser(&self.ctx, access_key).await;
         let c = &u.Credentials;
         let valid = ok && !c.IsTemp() && !c.IsServiceAccount() && c.IsValid();
         if !valid || !constant_time_eq(secret_key, &c.SecretKey) {
@@ -69,7 +68,7 @@ impl IamSysBackend {
 
     /// groups_of lists the groups of an IAM user.
     pub(super) async fn groups_of(&self, access_key: &str) -> Vec<String> {
-        match app().iam.iam_sys.GetUserInfo(&self.ctx, access_key).await {
+        match self.iam.iam_sys.GetUserInfo(&self.ctx, access_key).await {
             Ok(info) => info.MemberOf,
             Err(_) => Vec::new(),
         }
@@ -89,17 +88,17 @@ impl IamSysBackend {
             DenyOnly: access.deny_only,
             ..Default::default()
         };
-        app().iam.iam_sys.IsAllowed(args).await
+        self.iam.iam_sys.IsAllowed(args).await
     }
 
     /// combined_policy merges the policies of a user and of its groups.
     pub(super) async fn combined_policy(&self, access_key: &str) -> BackendResult<policy::Policy> {
         let groups = self.groups_of(access_key).await;
-        let names = app().iam.iam_sys.PolicyDBGet(access_key, &groups).await.map_err(|e| self.err(&e))?;
+        let names = self.iam.iam_sys.PolicyDBGet(access_key, &groups).await.map_err(|e| self.err(&e))?;
         if names.is_empty() {
             return Ok(policy::Policy::default());
         }
-        app().iam.iam_sys.GetCombinedPolicy(&names).await.map_err(|e| self.err(&e))
+        self.iam.iam_sys.GetCombinedPolicy(&names).await.map_err(|e| self.err(&e))
     }
 
     pub(super) async fn session_permissions(&self, who: &Identity) -> BackendResult<Permissions> {

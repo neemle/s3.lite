@@ -3,6 +3,7 @@
 //! credentials) of the root through the `GatewayEnv` port, because statics and the IAM system do not move into a library
 //! crate. The implementation is stateless and reads the live process state; [`root_gateway_ctx`] wraps it for the front ends.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use crate::cmd::App;
 use s3lite_api::cmd::*;
 use s3lite_gostd::vendor::net_http::RoundTripper;
 use async_trait::async_trait;
@@ -14,24 +15,26 @@ use s3lite_madmin as madmin;
 use std::sync::Arc;
 use std::time::Duration;
 
-struct RootGatewayEnv;
+struct RootGatewayEnv {
+    app: App,
+}
 
 #[async_trait]
 impl GatewayEnv for RootGatewayEnv {
     fn srv_port(&self) -> String {
-        app().rt.srv_port.read().clone()
+        self.app.rt.srv_port.read().clone()
     }
 
     fn is_tls(&self) -> bool {
-        app().rt.is_tls.load(std::sync::atomic::Ordering::SeqCst)
+        self.app.rt.is_tls.load(std::sync::atomic::Ordering::SeqCst)
     }
 
     fn region(&self) -> String {
-        app().cfg.site.read().Region()
+        self.app.cfg.site.read().Region()
     }
 
     fn local_node_name(&self) -> String {
-        app().rt.local_node_name.read().clone()
+        self.app.rt.local_node_name.read().clone()
     }
 
     fn debug_log(&self) -> bool {
@@ -51,21 +54,21 @@ impl GatewayEnv for RootGatewayEnv {
     }
 
     fn publish_trace(&self, info: madmin::TraceInfo) {
-        app().tele.trace.Publish(info)
+        self.app.tele.trace.Publish(info)
     }
 
     fn ldap_enabled(&self) -> bool {
-        app().iam.iam_sys.as_ref().map(|iam| iam.LDAPConfig.read().Enabled()).unwrap_or(false)
+        self.app.iam.iam_sys.as_ref().map(|iam| iam.LDAPConfig.read().Enabled()).unwrap_or(false)
     }
 
     async fn user(&self, name: &str) -> Option<auth::Credentials> {
-        let iam = app().iam.iam_sys.as_ref()?;
+        let iam = self.app.iam.iam_sys.as_ref()?;
         let (ui, ok) = iam.GetUser(&Ctx::background(), name).await;
         if ok { Some(ui.Credentials) } else { None }
     }
 
     async fn service_account(&self, name: &str) -> anyhow::Result<Option<auth::Credentials>> {
-        let iam = match app().iam.iam_sys.as_ref() {
+        let iam = match self.app.iam.iam_sys.as_ref() {
             Some(iam) => iam,
             None => return Ok(None),
         };
@@ -77,24 +80,24 @@ impl GatewayEnv for RootGatewayEnv {
     }
 
     fn ldap_bind(&self, user: &str, password: &str) -> anyhow::Result<(DNSearchResult, Vec<String>)> {
-        let iam = app().iam.iam_sys.as_ref().ok_or_else(|| anyhow::anyhow!("IAM system is not initialized"))?;
+        let iam = self.app.iam.iam_sys.as_ref().ok_or_else(|| anyhow::anyhow!("IAM system is not initialized"))?;
         let r = iam.LDAPConfig.read().Bind(user, password)?;
         Ok(r)
     }
 
     fn ldap_lookup(&self, user: &str) -> anyhow::Result<(DNSearchResult, Vec<String>)> {
-        let iam = app().iam.iam_sys.as_ref().ok_or_else(|| anyhow::anyhow!("IAM system is not initialized"))?;
+        let iam = self.app.iam.iam_sys.as_ref().ok_or_else(|| anyhow::anyhow!("IAM system is not initialized"))?;
         let r = iam.LDAPConfig.read().LookupUserDN(user)?;
         Ok(r)
     }
 
     async fn ldap_policy_count(&self, norm_dn: &str, groups: &[String]) -> anyhow::Result<usize> {
-        let iam = app().iam.iam_sys.as_ref().ok_or_else(|| anyhow::anyhow!("IAM system is not initialized"))?;
+        let iam = self.app.iam.iam_sys.as_ref().ok_or_else(|| anyhow::anyhow!("IAM system is not initialized"))?;
         Ok(iam.PolicyDBGet(norm_dn, groups).await?.len())
     }
 
     fn ldap_expiry(&self) -> anyhow::Result<Duration> {
-        let iam = app().iam.iam_sys.as_ref().ok_or_else(|| anyhow::anyhow!("IAM system is not initialized"))?;
+        let iam = self.app.iam.iam_sys.as_ref().ok_or_else(|| anyhow::anyhow!("IAM system is not initialized"))?;
         let d = iam.LDAPConfig.read().GetExpiryDuration("")?;
         Ok(d)
     }
@@ -105,8 +108,8 @@ impl GatewayEnv for RootGatewayEnv {
         parent: &str,
         groups: Vec<String>,
     ) -> anyhow::Result<auth::Credentials> {
-        let iam = app().iam.iam_sys.as_ref().ok_or_else(|| anyhow::anyhow!("IAM system is not initialized"))?;
-        let mut cred = auth::GetNewCredentialsWithMetadata(&mut claims, &app().iam.active_cred.read().SecretKey)?;
+        let iam = self.app.iam.iam_sys.as_ref().ok_or_else(|| anyhow::anyhow!("IAM system is not initialized"))?;
+        let mut cred = auth::GetNewCredentialsWithMetadata(&mut claims, &self.app.iam.active_cred.read().SecretKey)?;
 
         // Set the parent of the temporary access key, this is useful in obtaining service accounts by this cred.
         cred.ParentUser = parent.to_string();
@@ -119,7 +122,7 @@ impl GatewayEnv for RootGatewayEnv {
         let updatedAt = iam.SetTempUser(&Ctx::background(), &cred.AccessKey, cred.clone(), "").await?;
 
         // Call hook for site replication.
-        let r = app().repl.site_replication_sys.IAMChangeHook(madmin::SRIAMItem {
+        let r = self.app.repl.site_replication_sys.IAMChangeHook(madmin::SRIAMItem {
             Type: madmin::SRIAMItemSTSAcc.to_string(),
             STSCredential: Some(madmin::SRSTSCredential {
                 AccessKey: cred.AccessKey.clone(),
@@ -137,6 +140,6 @@ impl GatewayEnv for RootGatewayEnv {
 }
 
 /// The gateways' view of this server: one context to hand to `startFTPServer` / `startSFTPServer`.
-pub fn root_gateway_ctx() -> Arc<GatewayCtx> {
-    GatewayCtx::new(Arc::new(RootGatewayEnv))
+pub fn root_gateway_ctx(app: App) -> Arc<GatewayCtx> {
+    GatewayCtx::new(Arc::new(RootGatewayEnv { app }))
 }

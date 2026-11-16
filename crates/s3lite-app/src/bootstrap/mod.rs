@@ -7,25 +7,19 @@
 //! fills a variable are forced here so a bad env value fails at boot, not later.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 
-use std::sync::Once;
-
 use s3lite_api::cmd::{registerSnowballContentResolver, SRError};
 use s3lite_types::cmd::{registerCloneableTyped, registerErrorCloners};
 use s3lite_api::{internal, pkg, s3_client};
 
-use crate::adapters;
+use crate::cmd::App;
 
-static INIT_ALL: Once = Once::new();
-
-/// Runs every Go `init()` equivalent exactly once.
-pub fn init_all() {
-    INIT_ALL.call_once(|| {
-        install_process_hooks();
-        install_log_sinks();
-        install_envs();
-        register_typed_errors();
-        run_package_inits();
-    });
+/// Runs every Go `init()` equivalent. The process entry calls it exactly once, before anything else.
+pub fn init_all(app: App) {
+    install_process_hooks();
+    install_log_sinks();
+    install_envs();
+    register_typed_errors();
+    run_package_inits(app);
 }
 
 /// Go prints the goroutine stack and exits on an unrecovered panic. This port isolates panics per request and per task
@@ -85,11 +79,11 @@ fn register_typed_errors() {
 }
 
 /// The Go `init()` of every package and of the `cmd` files, in the order Go runs them.
-fn run_package_inits() {
+fn run_package_inits(app: App) {
     // main.go: `_ "internal/init"` -- MUST be first (TZ=UTC).
     internal::init::init();
     init_internal_packages();
-    init_cmd_files();
+    init_cmd_files(app);
 }
 
 /// internal/* packages (dependency order).
@@ -105,19 +99,19 @@ fn init_internal_packages() {
 }
 
 /// cmd package: init() of each file, in filename order.
-fn init_cmd_files() {
+fn init_cmd_files(app: App) {
     use s3lite_services::cmd::compressOpts;
     use s3lite_types::cmd::xlVersionCurrent;
     use s3lite_types::reloc::usage_cache::hashPathCutSet;
     use s3lite_xl_storage::cmd::alignedBuf;
-    use s3lite_services::cmd::{app, globals, metrics, metrics_resource, metrics_v2};
-    crate::cmd::common_main::init(); // common-main.go
+    use s3lite_services::cmd::{globals, metrics, metrics_resource, metrics_v2};
+    crate::cmd::common_main::init(app); // common-main.go
     let _ = &*hashPathCutSet; // data-usage-cache.go
     globals::init(); // globals.go
     // metacache-set.go: gob.Register -- not applicable in Rust.
-    metrics_resource::init_metrics_resource(&app().tele); // metrics-resource.go
-    metrics_v2::init_metrics_v2(&app().tele); // metrics-v2.go
-    metrics::init_metrics(&app().tele); // metrics.go
+    metrics_resource::init_metrics_resource(&app.tele); // metrics-resource.go
+    metrics_v2::init_metrics_v2(&app.tele); // metrics-v2.go
+    metrics::init_metrics(&app.tele); // metrics.go
     let _ = &*compressOpts; // object-api-utils.go
     s3lite_xl_storage::cmd::os_instrumented::init(); // os-instrumented.go
     let _ = &*xlVersionCurrent; // xl-storage-format-v2.go

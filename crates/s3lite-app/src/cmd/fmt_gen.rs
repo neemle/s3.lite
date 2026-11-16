@@ -28,11 +28,12 @@ pub static fmtGenFlags: Lazy<Vec<cli::Flag>> = Lazy::new(|| vec![
     }),
 ]);
 
-pub static fmtGenCmd: Lazy<cli::Command> = Lazy::new(|| cli::Command {
+pub fn fmtGenCmd(app: App) -> cli::Command {
+    cli::Command {
     Name: "fmt-gen".to_string(),
     Usage: "Generate format.json files for an erasure server pool".to_string(),
-    Flags: { let mut f = fmtGenFlags.clone(); f.extend(globalFlags()); f },
-    Action: Some(Box::new(|ctxt: &cli::Context| fmtGenMain(ctxt))),
+    Flags: { let mut f = fmtGenFlags.clone(); f.extend(globalFlags(app)); f },
+    Action: Some(Box::new(move |ctxt: &cli::Context| fmtGenMain(app, ctxt))),
     Hidden: true,
     CustomHelpTemplate: r#"NAME:
   {{.HelpName}} - {{.Usage}}
@@ -58,7 +59,8 @@ EXAMPLES:
 
 "#.to_string(),
     ..Default::default()
-});
+    }
+}
 
 // fatal prints the message to stderr and exits with status 1 (Go log.Fatal).
 fn fatal(msg: impl std::fmt::Display) -> ! {
@@ -66,15 +68,15 @@ fn fatal(msg: impl std::fmt::Display) -> ! {
     std::process::exit(1)
 }
 
-pub fn fmtGenMain(ctxt: &cli::Context) {
+pub fn fmtGenMain(app: App, ctxt: &cli::Context) {
     let deploymentID = ctxt.String("deployment-id");
     // TODO(port): globalServerCtxt is a mutable global (Go passes &globalServerCtxt)
-    let err = buildServerCtxt(ctxt, &mut app().rt.server_ctxt.write());
+    let err = buildServerCtxt(ctxt, &mut app.rt.server_ctxt.write());
     if let Err(err) = err {
         fatal(err);
     }
-    handleCommonArgs(app().rt.server_ctxt.read().clone());
-    let (pools, _) = match createServerEndpoints(&app().rt.srv_addr.read(), &app().rt.server_ctxt.read().Layout.pools, app().rt.server_ctxt.read().Layout.legacy) {
+    handleCommonArgs(app, app.rt.server_ctxt.read().clone());
+    let (pools, _) = match createServerEndpoints(&app.rt.srv_addr.read(), &app.rt.server_ctxt.read().Layout.pools, app.rt.server_ctxt.read().Layout.legacy) {
         Ok(v) => v,
         Err(err) => {
             fatal(err);

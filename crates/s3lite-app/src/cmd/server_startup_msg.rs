@@ -62,38 +62,38 @@ pub fn getFormatStr(strLen: usize, padding: usize) -> String {
 }
 
 // Prints the formatted startup message.
-pub fn printStartupMessage(apiEndpoints: Vec<String>, err: Option<Error>) {
+pub fn printStartupMessage(app: App, apiEndpoints: Vec<String>, err: Option<Error>) {
     let banner = "-".repeat(SrvBannerName.len());
-    if app().rt.is_dist_erasure.load(Ordering::SeqCst) {
+    if app.rt.is_dist_erasure.load(Ordering::SeqCst) {
         logger::Startup(&color::Bold(&banner), &[]);
     }
     logger::Startup(&color::Bold(SrvBannerName), &[]);
     if let Some(err) = &err {
-        if let Some(sys) = app().tele.console_sys.read().clone() {
+        if let Some(sys) = app.tele.console_sys.read().clone() {
             let msg = format!("Server startup failed with '{}', some features may be missing", err);
             // TODO(port): Send is async in Rust; fire and forget
             tokio::spawn(async move { let _ = sys.Send(&GlobalContext, &msg).await; });
         }
     }
 
-    if !app().cfg.subnet_config.read().Registered() {
+    if !app.cfg.subnet_config.read().Registered() {
         let mut builder: Vec<u8> = Vec::new();
         startupBanner(&mut builder);
         logger::Startup(&String::from_utf8_lossy(&builder), &[]);
     }
 
-    let strippedAPIEndpoints = stripStandardPorts(apiEndpoints, &app().rt.srv_host.read());
+    let strippedAPIEndpoints = stripStandardPorts(apiEndpoints, &app.rt.srv_host.read());
 
     // Prints credential, region and browser access.
-    printServerCommonMsg(strippedAPIEndpoints.clone());
+    printServerCommonMsg(app, strippedAPIEndpoints.clone());
 
     // Prints `mc` cli configuration message chooses
     // first endpoint as default.
-    printCLIAccessMsg(&strippedAPIEndpoints[0], "mys3lite");
+    printCLIAccessMsg(app, &strippedAPIEndpoints[0], "mys3lite");
 
     // Prints documentation message.
     printObjectAPIMsg();
-    if app().rt.is_dist_erasure.load(Ordering::SeqCst) {
+    if app.rt.is_dist_erasure.load(Ordering::SeqCst) {
         logger::Startup(&color::Bold(&banner), &[]);
     }
 }
@@ -147,17 +147,17 @@ pub fn stripStandardPorts(apiEndpoints: Vec<String>, host: &str) -> Vec<String> 
 }
 
 // Prints common server startup message. Prints credential, region and browser access.
-pub fn printServerCommonMsg(apiEndpoints: Vec<String>) {
+pub fn printServerCommonMsg(app: App, apiEndpoints: Vec<String>) {
     // Get saved credentials.
-    let cred = app().iam.active_cred.read().clone();
+    let cred = app.iam.active_cred.read().clone();
 
     // Get saved region.
-    let region = app().cfg.site.read().Region();
+    let region = app.cfg.site.read().Region();
 
     let apiEndpointStr = apiEndpoints.join("  ").trim().to_string();
     // Colorize the message and print.
     logger::Startup(&(color::Blue("API: ") + &color::Bold(&format!("{} ", apiEndpointStr))), &[]);
-    if color::IsTerminal() && (!app().rt.server_ctxt.read().Anonymous && !app().rt.server_ctxt.read().JSON && app().cfg.api_config.permitRootAccess()) {
+    if color::IsTerminal() && (!app.rt.server_ctxt.read().Anonymous && !app.rt.server_ctxt.read().JSON && app.cfg.api_config.permitRootAccess()) {
         logger::Startup(&(color::Blue("   RootUser: ") + &color::Bold(&format!("{} ", cred.AccessKey))), &[]);
         logger::Startup(&(color::Blue("   RootPass: ") + &color::Bold(&format!("{} \n", cred.SecretKey))), &[]);
         if region != "" {
@@ -165,17 +165,17 @@ pub fn printServerCommonMsg(apiEndpoints: Vec<String>) {
         }
     }
 
-    if app().cfg.browser_enabled.load(Ordering::SeqCst) {
-        let consoleEndpointStr = stripStandardPorts(getConsoleEndpoints(), &app().rt.srv_console_host.read()).join(" ");
+    if app.cfg.browser_enabled.load(Ordering::SeqCst) {
+        let consoleEndpointStr = stripStandardPorts(getConsoleEndpoints(), &app.rt.srv_console_host.read()).join(" ");
         logger::Startup(&(color::Blue("WebUI: ") + &color::Bold(&format!("{} ", consoleEndpointStr))), &[]);
-        if color::IsTerminal() && (!app().rt.server_ctxt.read().Anonymous && !app().rt.server_ctxt.read().JSON && app().cfg.api_config.permitRootAccess()) {
+        if color::IsTerminal() && (!app.rt.server_ctxt.read().Anonymous && !app.rt.server_ctxt.read().JSON && app.cfg.api_config.permitRootAccess()) {
             logger::Startup(&(color::Blue("   RootUser: ") + &color::Bold(&format!("{} ", cred.AccessKey))), &[]);
             logger::Startup(&(color::Blue("   RootPass: ") + &color::Bold(&format!("{} ", cred.SecretKey))), &[]);
         }
     }
 
-    printEventNotifiers();
-    printLambdaTargets();
+    printEventNotifiers(app);
+    printLambdaTargets(app);
 }
 
 // Prints startup message for Object API access, prints link to our SDK documentation.
@@ -183,27 +183,27 @@ pub fn printObjectAPIMsg() {
     logger::Startup(&(color::Blue("\nDocs: ") + "https://s3.lite/docs/docs/"), &[]);
 }
 
-pub fn printLambdaTargets() {
-    let list = app().notify.lambda_target_list.read().clone();
+pub fn printLambdaTargets(app: App) {
+    let list = app.notify.lambda_target_list.read().clone();
     let list = match list {
         Some(l) if !l.Empty() => l,
         _ => return,
     };
 
     let mut arnMsg = color::Blue("Object Lambda ARNs: ");
-    for arn in list.List(&app().cfg.site.read().Region()) {
+    for arn in list.List(&app.cfg.site.read().Region()) {
         arnMsg += &color::Bold(&format!("{} ", arn));
     }
     logger::Startup(&(arnMsg + "\n"), &[]);
 }
 
 // Prints bucket notification configurations.
-pub fn printEventNotifiers() {
-    if app().notify.notification_sys.read().is_none() {
+pub fn printEventNotifiers(app: App) {
+    if app.notify.notification_sys.read().is_none() {
         return;
     }
 
-    let arns = app().notify.event_notifier.read().clone().unwrap().GetARNList();
+    let arns = app.notify.event_notifier.read().clone().unwrap().GetARNList();
     if arns.len() == 0 {
         return;
     }
@@ -218,14 +218,14 @@ pub fn printEventNotifiers() {
 
 // Prints startup message for command line access. Prints link to our documentation
 // and custom platform specific message.
-pub fn printCLIAccessMsg(endPoint: &str, alias: &str) {
+pub fn printCLIAccessMsg(app: App, endPoint: &str, alias: &str) {
     // Get saved credentials.
-    let cred = app().iam.active_cred.read().clone();
+    let cred = app.iam.active_cred.read().clone();
 
     const mcQuickStartGuide: &str = "https://s3.lite/docs/reference/s3.lite-mc/#quickstart";
 
     // Configure mc and print platform-specific connection information.
-    if color::IsTerminal() && (!app().rt.server_ctxt.read().Anonymous && app().cfg.api_config.permitRootAccess()) {
+    if color::IsTerminal() && (!app.rt.server_ctxt.read().Anonymous && app.cfg.api_config.permitRootAccess()) {
         logger::Startup(&(color::Blue("\nCLI: ") + mcQuickStartGuide), &[]);
         let mcMessage = format!("$ mc alias set '{}' '{}' '{}' '{}'", alias,
             endPoint, cred.AccessKey, cred.SecretKey);

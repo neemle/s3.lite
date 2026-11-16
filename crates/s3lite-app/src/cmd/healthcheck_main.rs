@@ -50,11 +50,12 @@ pub static healthcheckFlags: Lazy<Vec<cli::Flag>> = Lazy::new(|| vec![
     }),
 ]);
 
-pub static healthcheckCmd: Lazy<cli::Command> = Lazy::new(|| cli::Command {
+pub fn healthcheckCmd(app: App) -> cli::Command {
+    cli::Command {
     Name: "healthcheck".to_string(),
     Usage: "Probe the health of a s3.lite server and report it as the exit code".to_string(),
-    Flags: { let mut f = healthcheckFlags.clone(); f.extend(globalFlags()); f },
-    Action: Some(Box::new(|ctxt: &cli::Context| healthcheckMain(ctxt))),
+    Flags: { let mut f = healthcheckFlags.clone(); f.extend(globalFlags(app)); f },
+    Action: Some(Box::new(move |ctxt: &cli::Context| healthcheckMain(app, ctxt))),
     CustomHelpTemplate: r#"NAME:
   {{.HelpName}} - {{.Usage}}
 
@@ -83,7 +84,8 @@ EXAMPLES:
      {{.Prompt}} {{.HelpName}} --maintenance cluster
 "#.to_string(),
     ..Default::default()
-});
+    }
+}
 
 // healthcheckResult is the outcome of a single probe. It doubles as the
 // --json output schema, so field changes are compatibility-relevant.
@@ -259,7 +261,7 @@ pub fn probeHealth(baseURL: &str, check: &str, maintenance: bool, timeout: Durat
 // healthcheckCertsDir mirrors the server's certs-dir resolution without its
 // side effects: an explicit --certs-dir wins, an explicit --config-dir
 // implies <config-dir>/certs, and the shared default applies otherwise.
-pub fn healthcheckCertsDir(ctx: &cli::Context) -> String {
+pub fn healthcheckCertsDir(app: App, ctx: &cli::Context) -> String {
     if ctx.IsSet("certs-dir") {
         return ctx.String("certs-dir");
     } else if ctx.GlobalIsSet("certs-dir") {
@@ -269,10 +271,10 @@ pub fn healthcheckCertsDir(ctx: &cli::Context) -> String {
     } else if ctx.GlobalIsSet("config-dir") {
         return s3lite_api::domain::kernel::pathx::join_os(&[ctx.GlobalString("config-dir").as_str(), certsDir]);
     }
-    return app().rt.default_certs_dir.Get();
+    return app.rt.default_certs_dir.Get();
 }
 
-pub fn healthcheckMain(ctx: &cli::Context) {
+pub fn healthcheckMain(app: App, ctx: &cli::Context) {
     let fail = |msg: String| -> ! {
         eprint!("healthcheck: {}\n", msg);
         std::process::exit(1);
@@ -301,7 +303,7 @@ pub fn healthcheckMain(ctx: &cli::Context) {
         }
     }
 
-    let baseURL = match healthcheckTarget(&ctx.String("url"), &ctx.String("address"), &healthcheckCertsDir(ctx)) {
+    let baseURL = match healthcheckTarget(&ctx.String("url"), &ctx.String("address"), &healthcheckCertsDir(app, ctx)) {
         Ok(b) => b,
         Err(err) => fail(format!("{}", err)),
     };

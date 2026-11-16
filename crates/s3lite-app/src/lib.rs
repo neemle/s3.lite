@@ -11,14 +11,15 @@ mod cmd;
 /// The process entry: install the adapters and envs, build the tokio runtime, run `cmd::Main` on a blocking thread.
 pub fn main() {
     // Go: package inits (incl. `_ "internal/init"`) run before main; here they install the adapters and envs of the crates.
-    bootstrap::init_all();
+    let app = s3lite_api::cmd::app();
+    bootstrap::init_all(app);
     let rt = build_runtime();
     let args: Vec<String> = std::env::args().collect();
     // cmd::Main (flags -> server context -> serverMain) is a sync fn that may block_on internally; run it on a blocking
     // thread of the runtime so that Handle::current() is available to it.
     let _guard = rt.enter();
     rt.block_on(async move {
-        tokio::task::spawn_blocking(move || cmd::Main(args)).await.expect("s3lite::cmd::Main panicked");
+        tokio::task::spawn_blocking(move || cmd::Main(app, args)).await.expect("s3lite::cmd::Main panicked");
     });
 }
 

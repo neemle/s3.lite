@@ -15,35 +15,23 @@ use s3lite_api::pkg::trie;
 use s3lite_api::pkg::words;
 use s3lite_api::vendor::cli; // cli
 
-// GlobalFlags - global flags for s3.lite.
-pub fn globalFlags() -> Vec<cli::Flag> {
-    let mut flags = dirFlags();
-    flags.extend(outputFlags());
-    flags.extend(compatFlags());
-    flags
-}
-
-fn dirFlags() -> Vec<cli::Flag> {
+// globalFlags - global flags for s3.lite.
+pub fn globalFlags(app: App) -> Vec<cli::Flag> {
     vec![
     // Deprecated flag, so its hidden now - existing deployments will keep working.
     cli::Flag::String(cli::StringFlag {
         Name: "config-dir, C".to_string(),
-        Value: app().rt.default_config_dir.Get(),
+        Value: app.rt.default_config_dir.Get(),
         Usage: "[DEPRECATED] path to legacy configuration directory".to_string(),
         Hidden: true,
         ..Default::default()
     }),
     cli::Flag::String(cli::StringFlag {
         Name: "certs-dir, S".to_string(),
-        Value: app().rt.default_certs_dir.Get(),
+        Value: app.rt.default_certs_dir.Get(),
         Usage: "path to certs directory".to_string(),
         ..Default::default()
     }),
-    ]
-}
-
-fn outputFlags() -> Vec<cli::Flag> {
-    vec![
     cli::Flag::Bool(cli::BoolFlag {
         Name: "quiet".to_string(),
         Usage: "disable startup and info messages".to_string(),
@@ -59,11 +47,6 @@ fn outputFlags() -> Vec<cli::Flag> {
         Usage: "output logs in JSON format".to_string(),
         ..Default::default()
     }),
-    ]
-}
-
-fn compatFlags() -> Vec<cli::Flag> {
-    vec![
     // Deprecated flag, so its hidden now, existing deployments will keep working.
     cli::Flag::Bool(cli::BoolFlag {
         Name: "compat".to_string(),
@@ -78,7 +61,7 @@ fn compatFlags() -> Vec<cli::Flag> {
         Hidden: true,
         ..Default::default()
     }),
-    ]
+]
 }
 
 // Help template for s3.lite.
@@ -101,7 +84,7 @@ VERSION:
   {{.Version}}
 "#;
 
-pub fn newApp(name: &str) -> cli::App {
+pub fn newApp(app: App, name: &str) -> cli::App {
     // Collection of s3.lite commands currently supported are.
     let commands: Arc<Mutex<Vec<cli::Command>>> = Arc::new(Mutex::new(Vec::new()));
 
@@ -150,9 +133,9 @@ pub fn newApp(name: &str) -> cli::App {
     };
 
     // Register all commands.
-    registerCommand(serverCmd.clone());
-    registerCommand(fmtGenCmd.clone());
-    registerCommand(healthcheckCmd.clone());
+    registerCommand(serverCmd(app));
+    registerCommand(fmtGenCmd(app));
+    registerCommand(healthcheckCmd(app));
 
     // Set up app.
     cli::set_HelpFlag(cli::BoolFlag {
@@ -162,17 +145,17 @@ pub fn newApp(name: &str) -> cli::App {
     });
     cli::set_VersionPrinter(Arc::new(printSrvVersion));
 
-    let mut app = cli::NewApp();
-    app.Name = name.to_string();
-    app.Author = "s3.lite contributors".to_string();
-    app.Version = ReleaseTag.to_string();
-    app.Usage = "S3-compatible object storage".to_string();
-    app.Description = "Run independently maintained, S3-compatible object storage with s3.lite".to_string();
-    app.Flags = globalFlags();
-    app.HideHelpCommand = true; // Hide `help, h`; the top-level `s3.lite --help` already covers it.
-    app.Commands = commands.lock().unwrap().clone();
-    app.CustomAppHelpTemplate = srvHelpTemplate.to_string();
-    app.CommandNotFound = Some(Arc::new(move |ctx: &cli::Context, command: &str| {
+    let mut cliApp = cli::NewApp();
+    cliApp.Name = name.to_string();
+    cliApp.Author = "s3.lite contributors".to_string();
+    cliApp.Version = ReleaseTag.to_string();
+    cliApp.Usage = "S3-compatible object storage".to_string();
+    cliApp.Description = "Run independently maintained, S3-compatible object storage with s3.lite".to_string();
+    cliApp.Flags = globalFlags(app);
+    cliApp.HideHelpCommand = true; // Hide `help, h`; the top-level `s3.lite --help` already covers it.
+    cliApp.Commands = commands.lock().unwrap().clone();
+    cliApp.CustomAppHelpTemplate = srvHelpTemplate.to_string();
+    cliApp.CommandNotFound = Some(Arc::new(move |ctx: &cli::Context, command: &str| {
         console::Printf(&format!("‘{}’ is not a {} sub-command. See ‘{} --help’.\n", command, ctx.App.Name, ctx.App.Name));
         let closestCommands = findClosestCommands(command);
         if closestCommands.len() > 0 {
@@ -186,7 +169,7 @@ pub fn newApp(name: &str) -> cli::App {
         std::process::exit(1);
     }));
 
-    app
+    cliApp
 }
 
 pub fn startupBanner(banner: &mut dyn std::io::Write) {
@@ -215,7 +198,7 @@ pub fn printSrvVersion(c: &cli::Context) {
 pub static debugNoExit: Lazy<bool> = Lazy::new(|| env::Get("_MINIO_DEBUG_NO_EXIT", "") != "");
 
 // Main is the s3.lite server entry point.
-pub fn Main(args: Vec<String>) {
+pub fn Main(app: App, args: Vec<String>) {
     // Set the s3.lite app name.
     let appName = std::path::Path::new(&args[0]).file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
 
@@ -233,7 +216,7 @@ pub fn Main(args: Vec<String>) {
         // defer func() { if err := recover(); ... freeze(-1) }()
         let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             // Run the app - exit on error.
-            if let Err(err) = newApp(&appName).Run(&args) {
+            if let Err(err) = newApp(app, &appName).Run(&args) {
                 std::process::exit(1);
             }
         }));
@@ -247,7 +230,7 @@ pub fn Main(args: Vec<String>) {
     }
 
     // Run the app - exit on error.
-    if let Err(err) = newApp(&appName).Run(&args) {
+    if let Err(err) = newApp(app, &appName).Run(&args) {
         std::process::exit(1); //nolint:gocritic
     }
 }

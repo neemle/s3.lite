@@ -45,14 +45,14 @@ pub mod sd_notify {
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-pub async fn shutdownHealMRFWithTimeout() {
+pub async fn shutdownHealMRFWithTimeout(app: App) {
     const shutdownTimeout: Duration = Duration::from_secs(60);
 
     let finished = tokio_util::sync::CancellationToken::new();
     {
         let finished = finished.clone();
         tokio::spawn(async move {
-            app().heal.mrf_state.shutdown().await;
+            app.heal.mrf_state.shutdown().await;
             finished.cancel(); // close(finished)
         });
     }
@@ -62,7 +62,7 @@ pub async fn shutdownHealMRFWithTimeout() {
     }
 }
 
-pub async fn handleSignals(handles: RootHandles) {
+pub async fn handleSignals(app: App, handles: RootHandles) {
     // Custom exit function
     let exit = |success: bool| {
         if let Some(out) = handles.logger_output() {
@@ -70,8 +70,8 @@ pub async fn handleSignals(handles: RootHandles) {
         }
 
         // If global profiler is set stop before we exit.
-        let _g = app().tele.profiler_mu.lock();
-        for (_, p) in app().tele.profiler.lock().iter() {
+        let _g = app.tele.profiler_mu.lock();
+        for (_, p) in app.tele.profiler.lock().iter() {
             let _ = p.Stop(); // Go ignores the returned error
         }
 
@@ -83,7 +83,7 @@ pub async fn handleSignals(handles: RootHandles) {
     };
 
     let stopProcess = || async {
-        shutdownHealMRFWithTimeout().await; // this can take time sometimes, it needs to be executed
+        shutdownHealMRFWithTimeout(app).await; // this can take time sometimes, it needs to be executed
         // before stopping s3 operations
 
         // send signal to various go-routines that they need to quit.
@@ -102,14 +102,14 @@ pub async fn handleSignals(handles: RootHandles) {
             shutdownLogIf(&Ctx::background(), r.as_ref().err(), &[]);
         }
 
-        if app().cfg.browser_enabled.load(std::sync::atomic::Ordering::SeqCst) {
+        if app.cfg.browser_enabled.load(std::sync::atomic::Ordering::SeqCst) {
             if let Some(srv) = handles.console() {
                 let r = srv.Shutdown();
                 shutdownLogIf(&Ctx::background(), r.as_ref().err(), &[]);
             }
         }
 
-        if let Some(n) = app().notify.event_notifier.read().clone() {
+        if let Some(n) = app.notify.event_notifier.read().clone() {
             n.RemoveAllBucketTargets();
         }
 
@@ -118,20 +118,20 @@ pub async fn handleSignals(handles: RootHandles) {
 
     loop {
         tokio::select! {
-            err = async { app().life.http_server_error_ch.1.lock().await.recv().await } => {
+            err = async { app.life.http_server_error_ch.1.lock().await.recv().await } => {
                 if let Some(err) = err {
                     shutdownLogIf(&Ctx::background(), Some(&err), &[]);
                 }
                 exit(stopProcess().await);
             }
-            osSignal = async { app().life.os_signal_ch.1.lock().await.recv().await } => {
+            osSignal = async { app.life.os_signal_ch.1.lock().await.recv().await } => {
                 if let Some(osSignal) = osSignal {
                     logger::Info("Exiting on signal: %s", &[&osSignal_String(osSignal).to_uppercase()]);
                 }
                 let _ = sd_notify::notify(false, &[sd_notify::NotifyState::Stopping]);
                 exit(stopProcess().await);
             }
-            signal = app().life.service_signal_ch.recv() => {
+            signal = app.life.service_signal_ch.recv() => {
                 match signal {
                     Some(serviceRestart) => {
                         logger::Info("Restarting on service signal", &[]);

@@ -3,6 +3,7 @@
 //! `ConsoleEnv` port. The implementation is stateless and reads the live process state; the composition root builds one
 //! with [`root_console_env`] and passes it to the console's constructors (nothing is installed process-wide).
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use crate::cmd::App;
 use s3lite_api::cmd::*;
 use async_trait::async_trait;
 use s3lite_console::console::backend::BackendError;
@@ -11,7 +12,9 @@ use s3lite_ctx::Ctx;
 use s3lite_gostd::vendor::crypto_tls;
 use std::sync::Arc;
 
-struct RootConsoleEnv;
+struct RootConsoleEnv {
+    app: App,
+}
 
 #[async_trait]
 impl ConsoleEnv for RootConsoleEnv {
@@ -25,7 +28,7 @@ impl ConsoleEnv for RootConsoleEnv {
     }
 
     fn server_endpoint(&self) -> String {
-        app().rt.srv_endpoint.read().clone()
+        self.app.rt.srv_endpoint.read().clone()
     }
 
     fn build_info(&self) -> (String, String) {
@@ -33,7 +36,7 @@ impl ConsoleEnv for RootConsoleEnv {
     }
 
     fn uptime_secs(&self) -> u64 {
-        app().life.boot_time.elapsed().map(|d| d.as_secs()).unwrap_or(0)
+        self.app.life.boot_time.elapsed().map(|d| d.as_secs()).unwrap_or(0)
     }
 
     async fn usage(&self, ctx: &Ctx, objects: Arc<dyn s3lite_api::ports::object::ObjectLayer>) -> UsageSummary {
@@ -47,6 +50,6 @@ impl ConsoleEnv for RootConsoleEnv {
 }
 
 /// The console's view of this server, to be handed to the console constructors.
-pub fn root_console_env() -> Arc<dyn ConsoleEnv> {
-    Arc::new(RootConsoleEnv)
+pub fn root_console_env(app: App) -> Arc<dyn ConsoleEnv> {
+    Arc::new(RootConsoleEnv { app })
 }
