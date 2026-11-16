@@ -78,7 +78,7 @@ pub fn fmtGenMain(app: App, ctxt: &cli::Context) {
         fatal(err);
     }
     handleCommonArgs(app, app.rt.server_ctxt.read().clone());
-    let (pools, _) = match createServerEndpoints(&app.rt.srv_addr.read(), &app.rt.server_ctxt.read().Layout.pools, app.rt.server_ctxt.read().Layout.legacy) {
+    let (pools, _) = match s3lite_services::envs::types_env::withEndpointCtx(app, |srv| createServerEndpoints(&app.rt.srv_addr.read(), &app.rt.server_ctxt.read().Layout.pools, app.rt.server_ctxt.read().Layout.legacy, srv)) {
         Ok(v) => v,
         Err(err) => {
             fatal(err);

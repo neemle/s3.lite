@@ -204,7 +204,7 @@ pub fn newPeerRestClients(endpoints: &EndpointServerPools, rpc: Arc<dyn RpcClien
         return (Vec::new(), Vec::new());
     }
 
-    let hosts = endpoints.hostsSorted();
+    let hosts = endpoints.hostsSorted(&rpc.srv_port());
     let mut remote: Vec<Arc<peerRESTClient>> = Vec::with_capacity(hosts.len());
     let mut all: Vec<Option<Arc<peerRESTClient>>> = (0..hosts.len()).map(|_| None).collect();
     for (i, host) in hosts.iter().enumerate() {

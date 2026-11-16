@@ -57,8 +57,8 @@ impl EndpointServerPools {
 
     // GetPoolIdx return pool index
     pub fn GetPoolIdx(&self, pool: &str) -> i64 {
-        for (id, cmdLine) in serverEnv().pool_cmd_lines().iter().enumerate() {
-            if cmdLine != pool {
+        for (id, ep) in self.iter().enumerate() {
+            if ep.CmdLine != pool {
                 continue;
             }
             return id as i64;
@@ -108,7 +108,7 @@ impl EndpointServerPools {
     }
 
     // Localhost - returns the local hostname from list of endpoints
-    pub fn Localhost(&self) -> String {
+    pub fn Localhost(&self, srv: &EndpointCtx) -> String {
         for ep in self.iter() {
             for endpoint in ep.Endpoints.iter() {
                 if endpoint.IsLocal && endpoint.URL.Host != "" {
@@ -121,11 +121,11 @@ impl EndpointServerPools {
                 }
             }
         }
-        let mut host = serverEnv().srv_host();
+        let mut host = srv.srvHost.clone();
         if host == "" {
             host = sortIPs(localIP4.ToSlice())[0].clone();
         }
-        format!("{}://{}", getURLScheme(serverEnv().is_tls()), net::join_host_port(&host, &serverEnv().srv_port()))
+        format!("{}://{}", getURLScheme(srv.isTLS), net::join_host_port(&host, &srv.srvPort))
     }
 
     // LocalDisksPaths returns the disk paths of the local disks
@@ -282,8 +282,8 @@ impl EndpointServerPools {
     // hostsSorted will return all hosts found.
     // The LOCAL host will be nil, but the indexes of all hosts should
     // remain consistent across the cluster.
-    pub fn hostsSorted(&self) -> Vec<Option<xnet::Host>> {
-        let (mut peers, localPeer) = self.peers();
+    pub fn hostsSorted(&self, srvPort: &str) -> Vec<Option<xnet::Host>> {
+        let (mut peers, localPeer) = self.peers(srvPort);
         peers.sort();
         let mut hosts: Vec<Option<xnet::Host>> = (0..peers.len()).map(|_| None).collect();
         for (i, hostStr) in peers.iter().enumerate() {
@@ -305,7 +305,7 @@ impl EndpointServerPools {
 
     // peers will return all peers, including local.
     // The local peer is returned as a separate string.
-    pub fn peers(&self) -> (Vec<String>, String) {
+    pub fn peers(&self, srvPort: &str) -> (Vec<String>, String) {
         let mut local = String::new();
         let mut allSet = set::NewStringSet();
         for ep in self.iter() {
@@ -317,7 +317,7 @@ impl EndpointServerPools {
                 let peer = endpoint.URL.Host.clone();
                 if endpoint.IsLocal {
                     let (_, port) = mustSplitHostPort(&peer);
-                    if port == serverEnv().srv_port() {
+                    if port == srvPort {
                         if local == "" {
                             local = peer.clone();
                         }

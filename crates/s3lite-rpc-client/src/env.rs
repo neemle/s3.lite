@@ -52,6 +52,11 @@ pub trait RpcClientHost: Send + Sync + 'static {
     fn is_dist_erasure(&self) -> bool {
         false
     }
+
+    /// `globalSrvPort`: the port this node listens on (its own endpoint among the peers).
+    fn srv_port(&self) -> String {
+        "9000".to_string()
+    }
 }
 
 /// The host of a node that has not started (and of library users and tests): every method is the default.

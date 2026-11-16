@@ -88,7 +88,7 @@ impl localLocker {
     }
 
     pub fn String(&self) -> String {
-        app().rt.endpoints.read().Localhost()
+        crate::envs::types_env::withEndpointCtx(app(), |srv| app().rt.endpoints.read().Localhost(srv))
     }
 
     pub fn canTakeLock(&self, st: &localLockerState, resources: &[String]) -> bool {

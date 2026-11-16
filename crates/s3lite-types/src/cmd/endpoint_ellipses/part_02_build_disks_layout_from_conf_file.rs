@@ -131,13 +131,14 @@ pub fn createServerEndpoints(
     serverAddr: &str,
     poolArgs: &[poolDisksLayout],
     legacy: bool,
+    srv: &EndpointCtx,
 ) -> Result<(EndpointServerPools, SetupType)> {
     let mut endpointServerPools = EndpointServerPools::default();
     if poolArgs.len() == 0 {
         return Err(anyhow::Error::new(RequestError::InvalidArgument));
     }
 
-    let (poolEndpoints, setupType) = CreatePoolEndpoints(serverAddr, poolArgs)?;
+    let (poolEndpoints, setupType) = CreatePoolEndpoints(serverAddr, poolArgs, srv)?;
 
     for (i, endpointList) in poolEndpoints.into_iter().enumerate() {
         endpointServerPools.Add(PoolEndpoints {

@@ -50,6 +50,10 @@ impl RpcClientHost for RootRpcClientHost {
     fn is_dist_erasure(&self) -> bool {
         self.app.rt.is_dist_erasure.load(Ordering::SeqCst)
     }
+
+    fn srv_port(&self) -> String {
+        self.app.rt.srv_port.read().clone()
+    }
 }
 
 /// The host of the inter-node clients of the running server.

@@ -227,7 +227,7 @@ pub struct RenameDataInlineHandlerParams {
 }
 
 pub fn newRenameDataInlineHandlerParams() -> Box<RenameDataInlineHandlerParams> {
-    let buf = serverEnv().get_byte_buffer(32 + (16 << 10));
+    let buf = crate::cmd::byte_pool::GetByteBufferCap(32 + (16 << 10));
     let mut fi = FileInfo::default();
     fi.Data = Some(buf[..0].to_vec());
     Box::new(RenameDataInlineHandlerParams {
@@ -241,7 +241,7 @@ impl RenameDataInlineHandlerParams {
         let fi = &mut self.RenameDataHandlerParams.FI;
         if let Some(d) = &fi.Data {
             if d.capacity() >= xioutil::SmallBlock {
-                serverEnv().put_byte_buffer(fi.Data.take().unwrap());
+                crate::cmd::byte_pool::PutByteBuffer(fi.Data.take().unwrap());
                 fi.Data = None;
             }
         }

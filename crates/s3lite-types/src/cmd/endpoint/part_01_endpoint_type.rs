@@ -133,9 +133,9 @@ impl Endpoint {
     }
 
     // UpdateIsLocal - resolves the host and updates if it is local or not.
-    pub fn UpdateIsLocal(&mut self) -> Result<()> {
+    pub fn UpdateIsLocal(&mut self, srv: &EndpointCtx) -> Result<()> {
         if self.URL.Host != "" {
-            self.IsLocal = isLocalHost(&self.URL.Hostname(), &self.URL.Port(), &serverEnv().srv_port())?;
+            self.IsLocal = isLocalHost(&self.URL.Hostname(), &self.URL.Port(), &srv.srvPort)?;
         }
         Ok(())
     }

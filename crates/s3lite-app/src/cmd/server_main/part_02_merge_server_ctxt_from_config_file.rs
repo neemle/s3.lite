@@ -119,7 +119,7 @@ pub fn serverHandleCmdArgs(app: App, ctxt: serverCtxt) {
     env::RegisterGlobalCAs(&rootCAs.0);
 
     let setupType: SetupType;
-    match createServerEndpoints(&app.rt.srv_addr.read(), &ctxt.Layout.pools, ctxt.Layout.legacy) {
+    match s3lite_services::envs::types_env::withEndpointCtx(app, |srv| createServerEndpoints(&app.rt.srv_addr.read(), &ctxt.Layout.pools, ctxt.Layout.legacy, srv)) {
         Ok((endpoints, st)) => {
             *app.rt.endpoints.write() = endpoints;
             setupType = st;

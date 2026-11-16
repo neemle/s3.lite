@@ -15,7 +15,7 @@ use super::*;
 
 // CreatePoolEndpoints creates a list of endpoints per pool, resolves their relevant hostnames and
 // discovers those are local or remote.
-pub fn CreatePoolEndpoints(serverAddr: &str, poolsLayout: &[poolDisksLayout]) -> Result<(Vec<Endpoints>, SetupType)> {
+pub fn CreatePoolEndpoints(serverAddr: &str, poolsLayout: &[poolDisksLayout], srv: &EndpointCtx) -> Result<(Vec<Endpoints>, SetupType)> {
     let mut setupType: SetupType = SetupType::default();
 
     if isEmptyLayout(poolsLayout) {
@@ -32,7 +32,7 @@ pub fn CreatePoolEndpoints(serverAddr: &str, poolsLayout: &[poolDisksLayout]) ->
     // For single arg, return single drive EC setup.
     if isSingleDriveLayout(poolsLayout) {
         let mut endpoint = NewEndpoint(&poolsLayout[0].layout[0][0])?;
-        endpoint.UpdateIsLocal()?;
+        endpoint.UpdateIsLocal(srv)?;
         if endpoint.Type() != PathEndpointType {
             return Err(config::ErrInvalidEndpoint(None).Msg("use path style endpoint for single node setup").into());
         }
@@ -86,7 +86,7 @@ pub fn CreatePoolEndpoints(serverAddr: &str, poolsLayout: &[poolDisksLayout]) ->
         poolEndpoints[poolIdx] = endpoints;
     }
 
-    if let Err(err) = poolEndpoints.UpdateIsLocal() {
+    if let Err(err) = poolEndpoints.UpdateIsLocal(srv) {
         return Err(config::ErrInvalidErasureEndpoints(None).Msg(&err.to_string()).into());
     }
 
@@ -116,7 +116,7 @@ pub fn CreatePoolEndpoints(serverAddr: &str, poolsLayout: &[poolDisksLayout]) ->
         let reverseProxy = (env::Get("_MINIO_REVERSE_PROXY", "") != "") && ((env::Get("MINIO_CI_CD", "") != "") || (env::Get("CI", "") != ""));
         // If not orchestrated
         // and not setup in reverse proxy
-        if !serverEnv().orchestrated() && !reverseProxy {
+        if !srv.orchestrated && !reverseProxy {
             // Check whether same path is not used in endpoints of a host on different port.
             // Only verify this on baremetal setups, DNS is not available in orchestrated
             // environments so we can't do much here.
@@ -206,7 +206,7 @@ pub fn CreatePoolEndpoints(serverAddr: &str, poolsLayout: &[poolDisksLayout]) ->
 
     let publicIPs = env::Get(config::EnvPublicIPs, "");
     if publicIPs.len() == 0 {
-        updateDomainIPs(uniqueArgs.clone());
+        updateDomainIPs(uniqueArgs.clone(), srv);
     }
 
     let erasureType = uniqueArgs.ToSlice().len() == 1;
@@ -296,7 +296,7 @@ pub fn GetProxyEndpoints(endpointServerPools: &EndpointServerPools, transport: O
     proxyEps
 }
 
-pub fn updateDomainIPs(endPoints: set::StringSet) {
+pub fn updateDomainIPs(endPoints: set::StringSet, srv: &EndpointCtx) {
     let mut ipList = set::NewStringSet();
     for e in endPoints.ToSlice() {
         let host: String;
@@ -305,7 +305,7 @@ pub fn updateDomainIPs(endPoints: set::StringSet) {
             Err(err) => {
                 if err.to_string().contains("missing port in address") {
                     host = e.clone();
-                    port = serverEnv().srv_port();
+                    port = srv.srvPort.clone();
                 } else {
                     continue;
                 }
@@ -332,7 +332,7 @@ pub fn updateDomainIPs(endPoints: set::StringSet) {
         ipList.Add(net::join_host_port(&host, &port));
     }
 
-    serverEnv().set_domain_ips(crate::pkg::set::CreateStringSet(ipList.FuncMatch(|ip: &str, matchString: &str| -> bool {
+    (srv.setDomainIPs)(crate::pkg::set::CreateStringSet(ipList.FuncMatch(|ip: &str, matchString: &str| -> bool {
         let host = match net::split_host_port(ip) {
             Ok((h, _)) => h.to_string(),
             Err(_) => ip.to_string(),

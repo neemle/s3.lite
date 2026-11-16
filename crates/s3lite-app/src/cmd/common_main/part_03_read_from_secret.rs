@@ -241,7 +241,7 @@ pub async fn serverHandleEnvVars(app: App) {
             }
             domainIPs.Add(*endpoint);
         }
-        updateDomainIPs(domainIPs);
+        s3lite_services::envs::types_env::withEndpointCtx(app, |srv| updateDomainIPs(domainIPs, srv));
     } else {
         // Add found interfaces IP address to global domain IPS,
         // loopback addresses will be naturally dropped.
@@ -249,7 +249,7 @@ pub async fn serverHandleEnvVars(app: App) {
         for host in app.rt.endpoints.read().Hostnames() {
             domainIPs.Add(&host);
         }
-        updateDomainIPs(domainIPs);
+        s3lite_services::envs::types_env::withEndpointCtx(app, |srv| updateDomainIPs(domainIPs, srv));
     }
 
     // MINIO_UPDATE remains accepted for configuration compatibility, but s3.lite is

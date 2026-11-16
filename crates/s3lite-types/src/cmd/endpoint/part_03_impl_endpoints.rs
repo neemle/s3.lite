@@ -16,7 +16,7 @@ use super::*;
 
 impl Endpoints {
     // UpdateIsLocal - resolves the host and discovers the local host.
-    pub fn UpdateIsLocal(&mut self) -> Result<()> {
+    pub fn UpdateIsLocal(&mut self, srv: &EndpointCtx) -> Result<()> {
         let mut epsResolved = 0;
         let mut foundLocal = false;
         let mut resolvedList: Vec<bool> = vec![false; self.len()];
@@ -32,7 +32,7 @@ impl Endpoints {
             // This is needed as the remote hosts are sometime
             // not available immediately.
             // select { case <-globalOSSignalCh: ... default: ... }
-            if serverEnv().os_signal_pending() {
+            if (srv.osSignalPending)() {
                 // TODO(port): non-blocking receive from globalOSSignalCh
                 return Err(anyhow!("The endpoint resolution got interrupted"));
             } else {
@@ -57,7 +57,7 @@ impl Endpoints {
                     let mut reqInfo = logger::ReqInfo::default();
                     reqInfo.AppendTags("host", &self[i].URL.Hostname());
 
-                    if serverEnv().orchestrated() && hostResolveToLocalhost(&self[i]) {
+                    if srv.orchestrated && hostResolveToLocalhost(&self[i]) {
                         // time elapsed
                         let timeElapsed = Timestamp::now() - startTime;
                         // log error only if more than a second has elapsed
@@ -78,9 +78,9 @@ impl Endpoints {
                     // We use IsKubernetes() to check for Kubernetes environment
                     let isLocal = isLocalHost(&self[i].URL.Hostname(),
                         &self[i].URL.Port(),
-                        &serverEnv().srv_port(),
+                        &srv.srvPort,
                     );
-                    if isLocal.is_err() && !serverEnv().orchestrated() {
+                    if isLocal.is_err() && !srv.orchestrated {
                         return Err(isLocal.unwrap_err());
                     }
                     match isLocal {
@@ -109,7 +109,7 @@ impl Endpoints {
 
                 // Wait for the tick, if the there exist a local endpoint in discovery.
                 // Non docker/kubernetes environment we do not need to wait.
-                if !foundLocal && serverEnv().orchestrated() {
+                if !foundLocal && srv.orchestrated {
                     let now = std::time::Instant::now();
                     if nextTick > now {
                         std::thread::sleep(nextTick - now); // <-keepAliveTicker.C
@@ -208,7 +208,7 @@ impl DerefMut for PoolEndpointList {
 
 impl PoolEndpointList {
     // UpdateIsLocal - resolves all hosts and discovers which are local
-    pub fn UpdateIsLocal(&mut self) -> Result<()> {
+    pub fn UpdateIsLocal(&mut self, srv: &EndpointCtx) -> Result<()> {
         let mut epsResolved = 0;
         let mut epCount = 0;
 
@@ -233,7 +233,7 @@ impl PoolEndpointList {
             // This is needed as the remote hosts are sometime
             // not available immediately.
             // select { case <-globalOSSignalCh: ... default: ... }
-            if serverEnv().os_signal_pending() {
+            if (srv.osSignalPending)() {
                 // TODO(port): non-blocking receive from globalOSSignalCh
                 return Err(anyhow!("The endpoint resolution got interrupted"));
             } else {
@@ -245,7 +245,7 @@ impl PoolEndpointList {
                             continue;
                         }
 
-                        if endpoint.URL.Host == "" || (serverEnv().orchestrated() && env::Get("_MINIO_SERVER_LOCAL", "") == endpoint.URL.Host) {
+                        if endpoint.URL.Host == "" || (srv.orchestrated && env::Get("_MINIO_SERVER_LOCAL", "") == endpoint.URL.Host) {
                             if !foundLocal {
                                 foundLocal = true;
                             }
@@ -260,7 +260,7 @@ impl PoolEndpointList {
                         let mut reqInfo = logger::ReqInfo::default();
                         reqInfo.AppendTags("host", &endpoint.URL.Hostname());
 
-                        if serverEnv().orchestrated() && hostResolveToLocalhost(&endpoint) {
+                        if srv.orchestrated && hostResolveToLocalhost(&endpoint) {
                             // time elapsed
                             let timeElapsed = Timestamp::now() - startTime;
                             // log error only if more than a second has elapsed
@@ -280,9 +280,9 @@ impl PoolEndpointList {
                         // We use IsKubernetes() to check for Kubernetes environment
                         let isLocal = isLocalHost(&endpoint.URL.Hostname(),
                             &endpoint.URL.Port(),
-                            &serverEnv().srv_port(),
+                            &srv.srvPort,
                         );
-                        if isLocal.is_err() && !serverEnv().orchestrated() {
+                        if isLocal.is_err() && !srv.orchestrated {
                             return Err(isLocal.unwrap_err());
                         }
                         match isLocal {
@@ -312,7 +312,7 @@ impl PoolEndpointList {
 
                     // Wait for the tick, if the there exist a local endpoint in discovery.
                     // Non docker/kubernetes environment we do not need to wait.
-                    if !foundLocal && serverEnv().orchestrated() {
+                    if !foundLocal && srv.orchestrated {
                         let now = std::time::Instant::now();
                         if nextTick > now {
                             std::thread::sleep(nextTick - now); // <-keepAliveTicker.C
