@@ -4,7 +4,7 @@ use crate::prelude::*;
 use std::sync::atomic::Ordering;
 use tokio::sync::mpsc;
 use s3lite_ctx::Ctx;
-use crate::vendor::json;
+use s3lite_kernel::domain::kernel::gojson;
 use crate::vendor::net_url as url;
 use crate::madmin;
 use crate::internal::bucket::bandwidth;
@@ -73,7 +73,7 @@ impl peerRESTClient {
             return;
         }
 
-        let payload = match json::Marshal(&traceOpts) {
+        let payload = match gojson::to_vec(&traceOpts).map_err(anyhow::Error::from) {
             Ok(p) => p,
             Err(err) => {
                 bugLogIf(&Ctx::background(), Some(&err), &[]);

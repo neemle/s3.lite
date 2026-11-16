@@ -4,7 +4,8 @@ use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
-use crate::vendor::json; // encoding/json
+use s3lite_kernel::domain::kernel::gojson;
+use serde_json::value::RawValue;
 use crate::s3_client::pkg::tags;
 use crate::internal::bucket::encryption as bucketsse;
 use crate::internal::bucket::object::lock as objectlock;
@@ -85,32 +86,33 @@ pub fn canonicalBucketPolicyJSON(data: &[u8]) -> Result<Option<Vec<u8>>> {
     }
     match data[0] {
         b'{' => {
-            let mut obj: BTreeMap<String, json::RawMessage> = BTreeMap::new();
-            json::UnmarshalInto(&data, &mut obj)?;
-            let keys: Vec<String> = obj.keys().cloned().collect();
-            for key in keys {
-                let value = obj[&key].clone();
-                let v = canonicalBucketPolicyJSON(&value)?;
-                obj.insert(key, json::RawMessage(v.unwrap_or_default()));
+            let mut obj: BTreeMap<String, Box<RawValue>> = serde_json::from_slice(data)?;
+            for value in obj.values_mut() {
+                *value = canonicalRaw(value)?;
             }
-            return Ok(Some(json::Marshal(&obj)?));
+            return Ok(Some(gojson::to_vec(&obj)?));
         }
         b'[' => {
-            let mut arr: Vec<json::RawMessage> = Vec::new();
-            json::UnmarshalInto(&data, &mut arr)?;
-            for i in 0..arr.len() {
-                let v = canonicalBucketPolicyJSON(&arr[i].clone())?;
-                arr[i] = json::RawMessage(v.unwrap_or_default());
+            let mut arr: Vec<Box<RawValue>> = serde_json::from_slice(data)?;
+            for value in arr.iter_mut() {
+                *value = canonicalRaw(value)?;
             }
-            arr.sort_by(|a, b| a.cmp(b));
-            return Ok(Some(json::Marshal(&arr)?));
+            arr.sort_by(|a, b| a.get().cmp(b.get()));
+            return Ok(Some(gojson::to_vec(&arr)?));
         }
         _ => {
-            let mut compact: Vec<u8> = Vec::new();
-            json::Compact(&mut compact, data)?;
-            return Ok(Some(compact));
+            // a scalar: validate and keep the (already trimmed) token
+            serde_json::from_slice::<serde::de::IgnoredAny>(data)?;
+            return Ok(Some(data.to_vec()));
         }
     }
+}
+
+// canonicalRaw canonicalizes one raw element; an empty result stands for null.
+fn canonicalRaw(value: &RawValue) -> Result<Box<RawValue>> {
+    let canonical = canonicalBucketPolicyJSON(value.get().as_bytes())?;
+    let text = String::from_utf8(canonical.unwrap_or_default())?;
+    Ok(RawValue::from_string(if text.is_empty() { "null".to_string() } else { text })?)
 }
 
 // Encode the validated policy fields explicitly: BPStatement's required
@@ -120,38 +122,38 @@ pub fn canonicalBucketPolicy(cfg: &policy::BucketPolicy) -> Result<Option<Vec<u8
     if cfg.IsEmpty() {
         return Ok(None);
     }
-    let mut doc: BTreeMap<String, json::Value> = BTreeMap::new();
-    doc.insert("Version".to_string(), json::ToValue(&cfg.Version));
+    let mut doc: BTreeMap<String, serde_json::Value> = BTreeMap::new();
+    doc.insert("Version".to_string(), serde_json::to_value(&cfg.Version)?);
     if cfg.ID != "" {
-        doc.insert("ID".to_string(), json::ToValue(&cfg.ID));
+        doc.insert("ID".to_string(), serde_json::to_value(&cfg.ID)?);
     }
-    let mut statements: Vec<BTreeMap<String, json::Value>> = Vec::with_capacity(cfg.Statements.len());
+    let mut statements: Vec<BTreeMap<String, serde_json::Value>> = Vec::with_capacity(cfg.Statements.len());
     for st in cfg.Statements.iter() {
-        let mut statement: BTreeMap<String, json::Value> = BTreeMap::new();
-        statement.insert("Effect".to_string(), json::ToValue(&st.Effect));
-        statement.insert("Principal".to_string(), json::ToValue(&st.Principal));
+        let mut statement: BTreeMap<String, serde_json::Value> = BTreeMap::new();
+        statement.insert("Effect".to_string(), serde_json::to_value(&st.Effect)?);
+        statement.insert("Principal".to_string(), serde_json::to_value(&st.Principal)?);
         if st.SID != "" {
-            statement.insert("Sid".to_string(), json::ToValue(&st.SID));
+            statement.insert("Sid".to_string(), serde_json::to_value(&st.SID)?);
         }
         if st.Actions.len() != 0 {
-            statement.insert("Action".to_string(), json::ToValue(&st.Actions));
+            statement.insert("Action".to_string(), serde_json::to_value(&st.Actions)?);
         }
         if st.NotActions.len() != 0 {
-            statement.insert("NotAction".to_string(), json::ToValue(&st.NotActions));
+            statement.insert("NotAction".to_string(), serde_json::to_value(&st.NotActions)?);
         }
         if st.Resources.len() != 0 {
-            statement.insert("Resource".to_string(), json::ToValue(&st.Resources));
+            statement.insert("Resource".to_string(), serde_json::to_value(&st.Resources)?);
         }
         if st.NotResources.len() != 0 {
-            statement.insert("NotResource".to_string(), json::ToValue(&st.NotResources));
+            statement.insert("NotResource".to_string(), serde_json::to_value(&st.NotResources)?);
         }
         if st.Conditions.len() != 0 {
-            statement.insert("Condition".to_string(), json::ToValue(&st.Conditions));
+            statement.insert("Condition".to_string(), serde_json::to_value(&st.Conditions)?);
         }
         statements.push(statement);
     }
-    doc.insert("Statement".to_string(), json::ToValue(&statements));
-    let data = json::Marshal(&doc)?;
+    doc.insert("Statement".to_string(), serde_json::to_value(&statements)?);
+    let data = gojson::to_vec(&doc)?;
     return canonicalBucketPolicyJSON(&data);
 }
 
@@ -178,7 +180,7 @@ pub fn bucketConfigPayload(bucket: &str, file: &str, data: Vec<u8>, lockEnabled:
         }
         bucketQuotaConfigFile => {
             let cfg = parseBucketQuota(bucket, &data)?;
-            key = json::Marshal(&cfg)?;
+            key = gojson::to_vec(&cfg)?;
         }
         bucketTaggingConfig => {
             tags::ParseBucketXML(&mut std::io::Cursor::new(&data))?;

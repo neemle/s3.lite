@@ -4,7 +4,7 @@ use super::*;
 use s3lite_api::prelude::*;
 use s3lite_api::vendor::cli; // cli
 use s3lite_api::vendor::klauspost_zip as zip; // github.com/klauspost/compress/zip
-use s3lite_api::vendor::json; // encoding/json
+use s3lite_kernel::domain::kernel::gojson;
 use once_cell::sync::Lazy;
 use std::path::PathBuf;
 
@@ -107,7 +107,7 @@ pub fn fmtGenMain(app: App, ctxt: &cli::Context) {
                     newFormat.ID = deploymentID.clone();
                 }
                 let drive = &pool.Endpoints[i * setDriveCount + j];
-                let fmtBytes = match json::Marshal(&newFormat) {
+                let fmtBytes = match gojson::to_vec(&newFormat).map_err(anyhow::Error::from) {
                     Ok(b) => b,
                     Err(err) => {
                         //nolint:gocritic

@@ -16,7 +16,7 @@ use crate::pkg::sync::errgroup;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::vendor::xsync;
-use crate::vendor::jsoniter;
+use s3lite_kernel::domain::kernel::gojson;
 use super::*;
 
 pub use s3lite_types::reloc::iam::{iamConfigGroupsPrefix, iamConfigPoliciesPrefix, iamConfigPolicyDBGroupsPrefix, iamConfigPolicyDBPrefix, iamConfigPolicyDBServiceAccountsPrefix, iamConfigPolicyDBSTSUsersPrefix, iamConfigPolicyDBUsersPrefix, iamConfigPrefix, iamConfigSTSPrefix, iamConfigServiceAccountsPrefix, iamConfigUsersPrefix, iamGroupMembersFile, iamIdentityFile, iamPolicyFile};
@@ -72,18 +72,26 @@ pub use s3lite_types::reloc::iam::{defaultPolicyDoc, getGroupInfoPath, getMapped
 
 pub use s3lite_types::reloc::iam::iamWatchEvent;
 
-/// registerIamAnyTypes registers the IAM persisted types (this file, cmd/iam-revision.go loadIAMRevision) with the
-/// dynamic `MarshalAny`/`UnmarshalAny` registry of `vendor::json`; idempotent, called by the stores before first use.
-pub fn registerIamAnyTypes() {
-    static ONCE: std::sync::Once = std::sync::Once::new();
-    ONCE.call_once(|| {
-        jsoniter::RegisterAny::<UserIdentity>();
-        jsoniter::RegisterAny::<GroupInfo>();
-        jsoniter::RegisterAny::<MappedPolicy>();
-        jsoniter::RegisterAny::<PolicyDoc>();
-        jsoniter::RegisterAny::<iamFormat>();
-        jsoniter::RegisterAny::<iamRevision>();
-    });
+/// The store ports take a dynamically typed record (`&dyn Any`); these two functions are the closed list of the
+/// persisted IAM record types and encode/decode them with Go's JSON conventions (the files are shared with Go servers).
+/// marshalIamAny encodes a persisted IAM record (the types the stores save).
+pub fn marshalIamAny(item: &(dyn Any + Send + Sync)) -> Result<Vec<u8>> {
+    macro_rules! enc {
+        ($($t:ty),+) => { $( if let Some(v) = item.downcast_ref::<$t>() { return Ok(gojson::to_vec(v)?); } )+ };
+    }
+    enc!(UserIdentity, GroupInfo, MappedPolicy, PolicyDoc, iamFormat, iamRevision, serde_json::Value, String, Vec<u8>,
+        HashMap<String, String>, HashMap<String, serde_json::Value>);
+    Err(anyhow!("unsupported IAM record type"))
+}
+
+/// unmarshalIamAny decodes a persisted IAM record into `item` (the types the stores load).
+pub fn unmarshalIamAny(data: &[u8], item: &mut (dyn Any + Send + Sync)) -> Result<()> {
+    macro_rules! dec {
+        ($($t:ty),+) => { $( if let Some(v) = item.downcast_mut::<$t>() { *v = serde_json::from_slice(data)?; return Ok(()); } )+ };
+    }
+    dec!(UserIdentity, GroupInfo, MappedPolicy, PolicyDoc, iamFormat, iamRevision, serde_json::Value, String, Vec<u8>,
+        HashMap<String, String>, HashMap<String, serde_json::Value>);
+    Err(anyhow!("unsupported IAM record type"))
 }
 pub use s3lite_ports::cmd::iam_cache::{iamCache, iamMappingLoader, newIamCache};
 

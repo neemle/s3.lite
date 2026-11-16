@@ -8,7 +8,7 @@ use futures::FutureExt;
 use std::sync::atomic::Ordering;
 use tokio::sync::mpsc;
 use s3lite_ctx::Ctx;
-use crate::vendor::json;
+use s3lite_kernel::domain::kernel::gojson;
 use crate::vendor::net_http::Request;
 use crate::madmin;
 use crate::madmin::logger::log;
@@ -57,7 +57,7 @@ impl peerRESTServer {
 
             let waitingDisks = waitingDrivesNode(&self.app.infra).await;
             if waitingDisks.len() > 0 {
-                let buf = match json::Marshal(&waitingDisks) {
+                let buf = match gojson::to_vec(&waitingDisks).map_err(anyhow::Error::from) {
                     Ok(v) => v,
                     Err(err) => {
                         return (np, grid::NewRemoteErr(Some(&err)));
@@ -214,7 +214,7 @@ impl peerRESTServer {
 
     // TraceHandler sends http trace messages back to peer rest client
     pub async fn TraceHandler(&self, ctx: grid::Ctx, payload: Vec<u8>, _: Option<mpsc::Receiver<Vec<u8>>>, out: mpsc::Sender<Vec<u8>>) -> Option<grid::RemoteErr> {
-        let traceOpts: madmin::ServiceTraceOpts = match json::Unmarshal(&payload) {
+        let traceOpts: madmin::ServiceTraceOpts = match serde_json::from_slice(&payload).map_err(anyhow::Error::from) {
             Ok(v) => v,
             Err(err) => {
                 return grid::NewRemoteErr(Some(&err));

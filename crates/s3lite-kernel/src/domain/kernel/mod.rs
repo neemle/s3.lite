@@ -28,6 +28,7 @@ pub mod workers;
 pub mod randreader;
 pub mod mimedb;
 pub mod url;
+pub mod gojson;
 pub mod pathx;
 pub mod pathjoin;
 pub mod net;

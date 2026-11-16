@@ -11,7 +11,6 @@ use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::domain::kernel::pathx;
 use crate::domain::kernel::units;
-use crate::vendor::jsoniter;
 use crate::madmin;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::replication;
@@ -106,10 +105,10 @@ impl xlStorage {
             }
         };
 
-        let format: diskFormat = match jsoniter::ConfigCompatibleWithStandardLibrary.Unmarshal(&b) {
+        let format: diskFormat = match serde_json::from_slice(&b) {
             Ok(f) => f,
             Err(err) => {
-                bugLogIf(&GlobalContext, Some(&err), &[]); // log unexpected errors
+                bugLogIf(&GlobalContext, Some(&anyhow::Error::from(err)), &[]); // log unexpected errors
                 return Err(StorageError::CorruptedFormat.into());
             }
         };

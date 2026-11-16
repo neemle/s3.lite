@@ -38,6 +38,7 @@ parking_lot = { workspace = true }
 rand = { workspace = true }
 scopeguard = { workspace = true }
 serde = { workspace = true, features = ["derive", "rc"] }
+serde_json = { workspace = true }
 tokio = { workspace = true, features = ["sync", "time", "io-util", "fs", "rt"] }
 tokio-util = { workspace = true }
 uuid = { workspace = true, features = ["v4", "v7", "serde"] }

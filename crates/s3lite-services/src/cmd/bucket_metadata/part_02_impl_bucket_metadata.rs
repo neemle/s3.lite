@@ -5,7 +5,7 @@ use chrono::{DateTime, Utc};
 use once_cell::sync::Lazy;
 use s3lite_ctx::Ctx;
 use crate::vendor::xml;
-use crate::vendor::json;
+use s3lite_kernel::domain::kernel::gojson;
 use crate::vendor::errors;
 use crate::domain::kernel::pathx;
 use crate::madmin;
@@ -330,7 +330,7 @@ pub async fn encryptBucketMetadata(ctx: &Ctx, bucket: &str, input: &[u8], kmsCon
     let sealedKey = objectKey.Seal(&key.Plaintext, crypto::GenerateIV(None), &crypto::S3.String(), bucket, "");
     let metadata = crypto::S3.CreateMetadata(Some(metadata), &key.KeyID, &key.Ciphertext, &sealedKey);
     sio::Encrypt(&mut outbuf, &mut std::io::Cursor::new(input), sio::Config { Key: objectKey.0.to_vec(), MinVersion: sio::Version20, ..Default::default() })?;
-    let metabytes = json::Marshal(&metadata)?;
+    let metabytes = gojson::to_vec(&metadata)?;
     Ok((outbuf, metabytes))
 }
 

@@ -13,7 +13,6 @@ use s3lite_sysio::fsops::{self, oflag};
 use crate::domain::kernel::pathx;
 use crate::vendor::syscall;
 use crate::domain::kernel::units;
-use crate::vendor::jsoniter;
 use crate::madmin;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::replication;
@@ -85,7 +84,7 @@ pub(super) fn newXLStorageInner(s: &mut xlStorage, ep: &Endpoint, cleanUp: bool)
     s3lite_rt::block_on(makeFormatErasureMetaVolumes(Some(&*s)))?;
 
     if s.RWMutex.get_mut().formatData.len() > 0 {
-        let mut format: diskFormat = match jsoniter::ConfigCompatibleWithStandardLibrary.Unmarshal(&s.RWMutex.get_mut().formatData) {
+        let mut format: diskFormat = match serde_json::from_slice(&s.RWMutex.get_mut().formatData) {
             Ok(f) => f,
             Err(_) => return Err(StorageError::CorruptedFormat.into()),
         };

@@ -3,11 +3,10 @@ use super::super::*;
 use crate::prelude::*;
 use chrono::{DateTime, SecondsFormat, Utc};
 use once_cell::sync::Lazy;
-use crate::vendor::json;
+use s3lite_kernel::domain::kernel::gojson;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
 use crate::vendor::net_url as url;
-use crate::vendor::jsoniter;
 use crate::s3_client::pkg::policy as s3clientpolicy;
 use crate::s3_client::pkg::tags;
 use crate::internal::auth;
@@ -256,11 +255,10 @@ pub fn PolicyToBucketAccessPolicy(bucketPolicy: Option<&policy::BucketPolicy>) -
     let bucketPolicy = bucketPolicy.unwrap();
 
     // This should not happen because bucketPolicy is valid to convert to JSON data.
-    let data = json::Marshal(bucketPolicy)?;
+    let data = gojson::to_vec(bucketPolicy)?;
 
-    let mut policyInfo = s3clientpolicy::BucketAccessPolicy::default();
     // This should not happen because data is valid to JSON data.
-    jsoniter::ConfigCompatibleWithStandardLibrary.UnmarshalInto(&data, &mut policyInfo)?;
+    let policyInfo: s3clientpolicy::BucketAccessPolicy = serde_json::from_slice(&data)?;
 
     Ok(policyInfo)
 }
@@ -268,11 +266,10 @@ pub fn PolicyToBucketAccessPolicy(bucketPolicy: Option<&policy::BucketPolicy>) -
 // BucketAccessPolicyToPolicy - converts S3 client/policy.BucketAccessPolicy to policy.BucketPolicy.
 pub fn BucketAccessPolicyToPolicy(policyInfo: &s3clientpolicy::BucketAccessPolicy) -> Result<policy::BucketPolicy> {
     // This should not happen because policyInfo is valid to convert to JSON data.
-    let data = json::Marshal(policyInfo)?;
+    let data = gojson::to_vec(policyInfo)?;
 
-    let mut bucketPolicy = policy::BucketPolicy::default();
     // This should not happen because data is valid to JSON data.
-    jsoniter::ConfigCompatibleWithStandardLibrary.UnmarshalInto(&data, &mut bucketPolicy)?;
+    let bucketPolicy: policy::BucketPolicy = serde_json::from_slice(&data)?;
 
     Ok(bucketPolicy)
 }

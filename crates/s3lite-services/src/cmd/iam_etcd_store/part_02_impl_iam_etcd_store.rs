@@ -8,7 +8,6 @@ use crate::internal::config;
 use crate::internal::kms;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
-use crate::vendor::json;
 use crate::domain::kernel::pathx;
 use crate::vendor::xsync;
 use crate::vendor::etcd;
@@ -23,8 +22,7 @@ impl IAMEtcdStore {
     }
 
     pub async fn saveIAMConfig(&self, ctx: &Ctx, item: &(dyn Any + Send + Sync), itemPath: &str, opts: Vec<options>) -> Result<()> {
-        registerIamAnyTypes();
-        let mut data = json::MarshalAny(item)?;
+        let mut data = marshalIamAny(item)?;
         let plain = data.clone();
         let gkms = self.auth.cfg.kms.read().clone();
         if let Some(gkms) = gkms {
@@ -40,14 +38,12 @@ impl IAMEtcdStore {
     pub async fn decodeIAMConfig(&self, ctx: &Ctx, item: &mut (dyn Any + Send + Sync), data: &[u8], path: &str) -> Result<()> {
         let data = decryptDataWith(&self.auth, ctx, data, path).await?;
         self.index.observe(path, &data);
-        registerIamAnyTypes();
-        return json::UnmarshalAny(&data, item);
+        return unmarshalIamAny(&data, item);
     }
 
     pub async fn loadIAMConfig(&self, ctx: &Ctx, item: &mut (dyn Any + Send + Sync), path: &str) -> Result<()> {
         let data = self.loadIAMConfigBytes(ctx, path).await?;
-        registerIamAnyTypes();
-        return json::UnmarshalAny(&data, item);
+        return unmarshalIamAny(&data, item);
     }
 
     pub async fn loadIAMConfigBytes(&self, ctx: &Ctx, path: &str) -> Result<Vec<u8>> {

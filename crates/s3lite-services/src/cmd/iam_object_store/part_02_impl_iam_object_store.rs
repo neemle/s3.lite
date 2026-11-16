@@ -10,7 +10,6 @@ use crate::internal::logger;
 use crate::pkg::sync::errgroup;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
-use crate::vendor::jsoniter;
 use crate::domain::kernel::pathx;
 use crate::vendor::xsync;
 use super::*;
@@ -33,8 +32,7 @@ impl IAMObjectStore {
             // What a single drive reports for the same key.
             return Err(ObjectNameInvalid { Bucket: sysMetaBucket.to_string(), Object: objPath.to_string(), ..Default::default() }.into());
         }
-        registerIamAnyTypes();
-        let mut data = jsoniter::MarshalAny(item)?; // jsoniter.ConfigCompatibleWithStandardLibrary
+        let mut data = marshalIamAny(item)?;
         let plain = data.clone();
         let gkms = self.auth.cfg.kms.read().clone();
         if let Some(gkms) = gkms {
@@ -70,8 +68,7 @@ impl IAMObjectStore {
         let iamOS = self;
         let (data, _, err) = iamOS.loadIAMConfigBytesWithMetadata(ctx, objPath).await;
         err?;
-        registerIamAnyTypes();
-        return jsoniter::UnmarshalAny(&data, item); // jsoniter.ConfigCompatibleWithStandardLibrary
+        return unmarshalIamAny(&data, item);
     }
 
     pub async fn deleteIAMConfig(&self, ctx: &Ctx, path: &str) -> Result<()> {

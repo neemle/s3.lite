@@ -27,8 +27,6 @@ pub mod gzhttp;
 pub mod httptest;
 pub mod io;
 pub mod iterator;
-pub mod json;
-pub mod jsoniter;
 pub mod jwtgo;
 pub mod jwtreq;
 pub mod klauspost_zip;

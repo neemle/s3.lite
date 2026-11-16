@@ -9,7 +9,6 @@ use uuid::Uuid;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::domain::kernel::pathx;
-use crate::vendor::jsoniter;
 use crate::madmin;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::replication;
@@ -123,7 +122,7 @@ impl xlStorage {
                     }
                 } else {
                     // This code-path is to preserve the legacy data.
-                    let r: Result<xlMetaV1Object> = jsoniter::ConfigCompatibleWithStandardLibrary.Unmarshal(&dstBuf);
+                    let r: Result<xlMetaV1Object> = serde_json::from_slice(&dstBuf).map_err(Into::into);
                     match r {
                         Err(err) => {
                             storageLogOnceIf(ctx, Some(&err), &("read-data-unmarshal-".to_string() + &dstFilePath), &[]);

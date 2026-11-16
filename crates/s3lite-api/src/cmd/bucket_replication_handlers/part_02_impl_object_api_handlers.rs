@@ -2,7 +2,7 @@
 use super::super::*;
 use crate::prelude::*;
 use chrono::{DateTime, Utc};
-use crate::vendor::json;
+use s3lite_kernel::domain::kernel::gojson;
 use crate::vendor::mux;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
@@ -133,7 +133,7 @@ impl objectAPIHandlers {
                 return;
             }
         };
-        let tgtBytes = match json::Marshal(&targets) {
+        let tgtBytes = match gojson::to_vec(&targets).map_err(anyhow::Error::from) {
             Ok(b) => b,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErrWithErr(ErrAdminConfigBadJSON, Some(&err)), &r.URL);
@@ -159,7 +159,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        let data = match json::Marshal(&rinfo) {
+        let data = match gojson::to_vec(&rinfo).map_err(anyhow::Error::from) {
             Ok(d) => d,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
@@ -235,7 +235,7 @@ impl objectAPIHandlers {
                 ..Default::default()
             });
         }
-        let data = match json::Marshal(&rinfo) {
+        let data = match gojson::to_vec(&rinfo).map_err(anyhow::Error::from) {
             Ok(d) => d,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);

@@ -4,7 +4,6 @@ use super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use once_cell::sync::Lazy;
-use crate::vendor::json;
 use crate::vendor::errors;
 use crate::madmin;
 use crate::internal::cachevalue;
@@ -103,8 +102,7 @@ impl BucketQuotaSys {
 // parseBucketQuota parses BucketQuota from json
 // TODO(port): Go returns (quotaCfg, err) with both populated; Rust returns Result<BucketQuota>.
 pub fn parseBucketQuota(bucket: &str, data: &[u8]) -> Result<madmin::BucketQuota> {
-    let mut quotaCfg = madmin::BucketQuota::default();
-    json::UnmarshalInto(data, &mut quotaCfg)?;
+    let quotaCfg: madmin::BucketQuota = serde_json::from_slice(data)?;
     if !quotaCfg.IsValid() {
         if quotaCfg.Type == "fifo" {
             internalLogIf(&GlobalContext, anyhow!("Detected older 'fifo' quota config, 'fifo' feature is removed and not supported anymore. Please clear your quota configs using 'mc quota clear alias/bucket' and use 'mc ilm add' for expiration of objects"), &[logger::WarningKind]);

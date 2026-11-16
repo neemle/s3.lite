@@ -4,7 +4,7 @@ use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::domain::kernel::units;
-use crate::vendor::json;
+use s3lite_kernel::domain::kernel::gojson;
 use crate::internal::color;
 use crate::internal::config;
 use crate::internal::config::storageclass;
@@ -29,7 +29,7 @@ pub async fn loadFormatErasure(disk: &Arc<dyn StorageAPI>, heal: bool) -> Result
     };
 
     // Try to decode format json into formatConfigV1 struct.
-    let mut format: formatErasureV3 = json::Unmarshal(&data)?;
+    let mut format: formatErasureV3 = serde_json::from_slice(&data)?;
 
     if heal {
         let info = match disk.DiskInfo(&Ctx::background(), DiskInfoOptions { NoOp: heal, ..Default::default() }).await {

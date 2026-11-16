@@ -192,7 +192,6 @@ fn format_json_v3() {
 #[test]
 fn iam_identity_and_policy_files() {
     // the IAM types are registered with the dynamic json registry by the iam stores; this test bypasses them
-    s3lite_api::cmd::registerIamAnyTypes();
     for name in VOLS {
         let v = volume(name);
         let kms = kms_for(name);
@@ -206,13 +205,13 @@ fn iam_identity_and_policy_files() {
         for (user, rec) in v.manifest["users"].as_object().unwrap() {
             let raw = iam_file(&v, &format!("config/iam/users/{}/identity.json", user), k);
             let mut u = UserIdentity::default();
-            s3lite_api::vendor::jsoniter::UnmarshalAny(&raw, &mut u).unwrap_or_else(|e| panic!("{} {}: {}", name, user, e));
+            unmarshalIamAny(&raw, &mut u).unwrap_or_else(|e| panic!("{} {}: {}", name, user, e));
             assert_eq!(u.Credentials.AccessKey, *user);
             assert_eq!(u.Credentials.SecretKey, rec["secret"].as_str().unwrap());
             let want_status = if rec["status"] == "enabled" { "on" } else { "off" };
             assert_eq!(u.Credentials.Status, want_status, "{}", user);
             assert_eq!(u.Version, 1);
-            let again = s3lite_api::vendor::jsoniter::MarshalAny(&u).unwrap();
+            let again = marshalIamAny(&u).unwrap();
             same_json(&format!("{} identity.json re-encode", user), &raw, &again);
         }
 
@@ -221,7 +220,7 @@ fn iam_identity_and_policy_files() {
             let ak = sa["access"].as_str().unwrap();
             let raw = iam_file(&v, &format!("config/iam/service-accounts/{}/identity.json", ak), k);
             let mut u = UserIdentity::default();
-            s3lite_api::vendor::jsoniter::UnmarshalAny(&raw, &mut u).unwrap_or_else(|e| panic!("{} svc {}: {}", name, ak, e));
+            unmarshalIamAny(&raw, &mut u).unwrap_or_else(|e| panic!("{} svc {}: {}", name, ak, e));
             assert_eq!(u.Credentials.AccessKey, ak);
             assert_eq!(u.Credentials.SecretKey, sa["secret"].as_str().unwrap());
             assert_eq!(u.Credentials.ParentUser, sa["parent"].as_str().unwrap());
@@ -229,7 +228,7 @@ fn iam_identity_and_policy_files() {
             if sa["inlinePolicy"] == true {
                 assert!(!u.Credentials.IsImpliedPolicy());
             }
-            let again = s3lite_api::vendor::jsoniter::MarshalAny(&u).unwrap();
+            let again = marshalIamAny(&u).unwrap();
             same_json(&format!("{} svc identity.json re-encode", ak), &raw, &again);
         }
 
@@ -238,12 +237,12 @@ fn iam_identity_and_policy_files() {
             let ak = s["access"].as_str().unwrap();
             let raw = iam_file(&v, &format!("config/iam/sts/{}/identity.json", ak), k);
             let mut u = UserIdentity::default();
-            s3lite_api::vendor::jsoniter::UnmarshalAny(&raw, &mut u).unwrap_or_else(|e| panic!("{} sts {}: {}", name, ak, e));
+            unmarshalIamAny(&raw, &mut u).unwrap_or_else(|e| panic!("{} sts {}: {}", name, ak, e));
             assert_eq!(u.Credentials.AccessKey, ak);
             assert_eq!(u.Credentials.SessionToken, s["token"].as_str().unwrap());
             assert_eq!(u.Credentials.ParentUser, "alice");
             assert!(u.Credentials.IsTemp());
-            let again = s3lite_api::vendor::jsoniter::MarshalAny(&u).unwrap();
+            let again = marshalIamAny(&u).unwrap();
             same_json(&format!("{} sts identity.json re-encode", ak), &raw, &again);
         }
 
@@ -251,14 +250,14 @@ fn iam_identity_and_policy_files() {
         for (g, members) in v.manifest["groups"].as_object().unwrap() {
             let raw = iam_file(&v, &format!("config/iam/groups/{}/members.json", g), k);
             let mut gi = GroupInfo::default();
-            s3lite_api::vendor::jsoniter::UnmarshalAny(&raw, &mut gi).unwrap_or_else(|e| panic!("{} group {}: {}", name, g, e));
+            unmarshalIamAny(&raw, &mut gi).unwrap_or_else(|e| panic!("{} group {}: {}", name, g, e));
             let want: Vec<String> = members.as_array().unwrap().iter().map(|m| m.as_str().unwrap().to_string()).collect();
             let mut got = gi.Members.clone();
             got.sort();
             let mut w = want.clone();
             w.sort();
             assert_eq!(got, w, "{} members", g);
-            let again = s3lite_api::vendor::jsoniter::MarshalAny(&gi).unwrap();
+            let again = marshalIamAny(&gi).unwrap();
             same_json(&format!("{} members.json re-encode", g), &raw, &again);
         }
 
@@ -266,11 +265,11 @@ fn iam_identity_and_policy_files() {
         for (p, body) in v.manifest["policies"].as_object().unwrap() {
             let raw = iam_file(&v, &format!("config/iam/policies/{}/policy.json", p), k);
             let mut doc = PolicyDoc::default();
-            s3lite_api::vendor::jsoniter::UnmarshalAny(&raw, &mut doc).unwrap_or_else(|e| panic!("{} policy {}: {}", name, p, e));
+            unmarshalIamAny(&raw, &mut doc).unwrap_or_else(|e| panic!("{} policy {}: {}", name, p, e));
             assert_eq!(doc.Version, 1);
             assert!(!doc.Policy.Statements.is_empty());
             assert!(!doc.CreateDate.is_zero());
-            let again = s3lite_api::vendor::jsoniter::MarshalAny(&doc).unwrap();
+            let again = marshalIamAny(&doc).unwrap();
             same_json(&format!("{} policy.json re-encode", p), &raw, &again);
             // what the admin API stored must round trip through the policy parser as well
             let parsed = s3lite_api::pkg::policy::ParseConfig(std::io::Cursor::new(body.as_str().unwrap().as_bytes().to_vec()));
@@ -285,17 +284,17 @@ fn iam_identity_and_policy_files() {
             }
             let raw = iam_file(&v, &format!("config/iam/policydb/users/{}.json", user), k);
             let mut mp = MappedPolicy::default();
-            s3lite_api::vendor::jsoniter::UnmarshalAny(&raw, &mut mp).unwrap_or_else(|e| panic!("{} mapping {}: {}", name, user, e));
+            unmarshalIamAny(&raw, &mut mp).unwrap_or_else(|e| panic!("{} mapping {}: {}", name, user, e));
             let want: Vec<&str> = pols.iter().map(|p| p.as_str().unwrap()).collect();
             assert_eq!(mp.Policies, want.join(","));
-            let again = s3lite_api::vendor::jsoniter::MarshalAny(&mp).unwrap();
+            let again = marshalIamAny(&mp).unwrap();
             same_json(&format!("{} policydb re-encode", user), &raw, &again);
         }
         let raw = iam_file(&v, "config/iam/policydb/groups/devs.json", k);
         let mut mp = MappedPolicy::default();
-        s3lite_api::vendor::jsoniter::UnmarshalAny(&raw, &mut mp).unwrap();
+        unmarshalIamAny(&raw, &mut mp).unwrap();
         assert_eq!(mp.Policies, "writedata1");
-        let again = s3lite_api::vendor::jsoniter::MarshalAny(&mp).unwrap();
+        let again = marshalIamAny(&mp).unwrap();
         same_json("group policydb re-encode", &raw, &again);
     }
 }
@@ -522,7 +521,7 @@ fn site_replication_state_from_go() {
     let sa = want["serviceAccountAccessKey"].as_str().unwrap();
     let raw = must_read(&v, &format!("config/iam/service-accounts/{}/identity.json", sa));
     let mut u = UserIdentity::default();
-    s3lite_api::vendor::jsoniter::UnmarshalAny(&raw, &mut u).unwrap();
+    unmarshalIamAny(&raw, &mut u).unwrap();
     assert_eq!(u.Credentials.AccessKey, sa);
 }
 
@@ -581,12 +580,12 @@ fn legacy_layouts_written_by_old_releases() {
     assert_eq!(doc.Version, 0, "Version 0 marks the old format (Go then takes the mod time as create/update date)");
     let raw = must_read(&v, "config/iam/users/olduser/identity.json");
     let mut u = UserIdentity::default();
-    s3lite_api::vendor::jsoniter::UnmarshalAny(&raw, &mut u).unwrap();
+    unmarshalIamAny(&raw, &mut u).unwrap();
     assert_eq!(u.Credentials.SecretKey, "oldsecret123");
     assert!(u.ExpiresAt.is_zero() && u.RevokedBefore.is_zero());
     let raw = must_read(&v, "config/iam/policydb/users/olduser.json");
     let mut mp = MappedPolicy::default();
-    s3lite_api::vendor::jsoniter::UnmarshalAny(&raw, &mut mp).unwrap();
+    unmarshalIamAny(&raw, &mut mp).unwrap();
     assert_eq!(mp.Policies, "oldpolicy");
 
     // identity encrypted with madmin.EncryptData under the root credentials: decryptData tries that
@@ -597,7 +596,7 @@ fn legacy_layouts_written_by_old_releases() {
     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
     let plain = rt.block_on(decryptData(&Ctx::background(), &raw, "config/iam/users/encuser/identity.json")).expect("decryptData with root credentials");
     let mut u = UserIdentity::default();
-    s3lite_api::vendor::jsoniter::UnmarshalAny(&plain, &mut u).unwrap();
+    unmarshalIamAny(&plain, &mut u).unwrap();
     assert_eq!(u.Credentials.AccessKey, "encuser");
     assert_eq!(u.Credentials.SecretKey, "encsecret123");
 

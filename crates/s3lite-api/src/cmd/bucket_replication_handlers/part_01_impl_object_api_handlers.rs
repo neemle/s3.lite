@@ -2,7 +2,7 @@
 use super::super::*;
 use crate::prelude::*;
 use chrono::{DateTime, Utc};
-use crate::vendor::json;
+use s3lite_kernel::domain::kernel::gojson;
 use crate::vendor::xml;
 use crate::vendor::io;
 use crate::vendor::mux;
@@ -248,8 +248,7 @@ impl objectAPIHandlers {
 
         w.Header().Set(xhttp::ContentType, &mimeJSON.to_string());
 
-        let mut enc = json::NewEncoder(&mut *w as &mut dyn xhttp::ResponseWriter);
-        let mut stats = currentReplicationStats().getLatestReplicationStats(&bucket).await;
+                let mut stats = currentReplicationStats().getLatestReplicationStats(&bucket).await;
         let bwRpt = self.app.notify.notification_sys.GetBandwidthReports(&ctx, &[bucket.clone()]).await;
         let bwMap = &bwRpt.BucketStats;
         let arns: Vec<String> = stats.ReplicationStats.Stats.keys().cloned().collect();
@@ -264,7 +263,7 @@ impl objectAPIHandlers {
             }
         }
 
-        if let Err(err) = enc.Encode(&stats.ReplicationStats) {
+        if let Err(err) = gojson::encode_to(&mut *w, &stats.ReplicationStats) {
             writeErrorResponseJSON(&ctx, w, toAPIError(&ctx, err), &r.URL);
             return;
         }
@@ -308,8 +307,7 @@ impl objectAPIHandlers {
 
         w.Header().Set(xhttp::ContentType, &mimeJSON.to_string());
 
-        let mut enc = json::NewEncoder(&mut *w as &mut dyn xhttp::ResponseWriter);
-        let mut stats = currentReplicationStats().getLatestReplicationStats(&bucket).await;
+                let mut stats = currentReplicationStats().getLatestReplicationStats(&bucket).await;
         let bwRpt = self.app.notify.notification_sys.GetBandwidthReports(&ctx, &[bucket.clone()]).await;
         let bwMap = &bwRpt.BucketStats;
         let arns: Vec<String> = stats.ReplicationStats.Stats.keys().cloned().collect();
@@ -325,7 +323,7 @@ impl objectAPIHandlers {
         }
         stats.Uptime = UTCNow().timestamp() - chrono::DateTime::<Utc>::from(*self.app.life.boot_time).timestamp();
 
-        if let Err(err) = enc.Encode(&stats) {
+        if let Err(err) = gojson::encode_to(&mut *w, &stats) {
             writeErrorResponseJSON(&ctx, w, toAPIError(&ctx, err), &r.URL);
             return;
         }

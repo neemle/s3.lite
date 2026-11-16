@@ -4,7 +4,7 @@ use crate::prelude::*;
 use base64::Engine as _;
 use s3lite_ctx::Ctx;
 use md5::{Digest as _, Md5};
-use crate::vendor::json;
+use s3lite_kernel::domain::kernel::gojson;
 use crate::vendor::io;
 use crate::vendor::multipart;
 use crate::vendor::net_http as http;
@@ -149,16 +149,16 @@ impl objectAPIHandlers {
                 if http::CanonicalHeaderKey(&name) == http::CanonicalHeaderKey("x-minio-fanout-list") {
                     let mut decodeErr = None;
                     {
-                        let mut dec = json::NewDecoder(&mut part);
-
-                        // while the array contains values
-                        while dec.More() {
-                            let mut m = s3c::PutObjectFanOutEntry::default();
-                            if let Err(err) = dec.Decode(&mut m) {
-                                decodeErr = Some(err);
-                                break;
+                        // a stream of concatenated values
+                        let dec = serde_json::Deserializer::from_reader(&mut part).into_iter::<s3c::PutObjectFanOutEntry>();
+                        for m in dec {
+                            match m {
+                                Ok(m) => fanOutEntries.push(m),
+                                Err(err) => {
+                                    decodeErr = Some(err);
+                                    break;
+                                }
                             }
-                            fanOutEntries.push(m);
                         }
                     }
                     let _ = part.Close(); // Go ignores the returned error
@@ -643,9 +643,8 @@ impl objectAPIHandlers {
             }
 
             let respElements = extractRespElements(w);
-            let mut enc = json::NewEncoder(&mut *w);
             for (i, fanOutResp) in fanOutResp.iter().enumerate() {
-                if let Err(err) = enc.Encode(fanOutResp) {
+                if let Err(err) = gojson::encode_to(&mut *w, fanOutResp) {
                     writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
                     return;
                 }
