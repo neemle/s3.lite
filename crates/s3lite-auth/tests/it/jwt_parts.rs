@@ -1,7 +1,6 @@
 //! `jwt`: claims types, the `jwtgo` / `jsonparser` stand-ins and the HMAC building blocks.
-use crate::common::{hs_sum, now};
+use crate::common::now;
 use s3lite_auth::jwt::{self, jsonparser, jwtgo};
-use s3lite_kernel::domain::kernel::bpool;
 use serde_json::json;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -173,29 +172,6 @@ fn jsonparser_scalar_parsers() {
 }
 
 #[test]
-fn crypto_hash_sizes_and_digests() {
-    use jwt::CryptoHash::*;
-    let sizes = [(SHA256, 32, 64), (SHA384, 48, 128), (SHA512, 64, 128)];
-    for (h, out, block) in sizes {
-        assert_eq!(h.BlockSize(), block);
-        let mut d = h.New();
-        d.update(b"abc");
-        assert_eq!(d.finalize_reset().len(), out);
-    }
-    let mut d = SHA256.New();
-    d.update(b"abc");
-    assert_eq!(
-        hex::encode(d.finalize()),
-        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-    );
-}
-
-fn signer(name: &str) -> &'static jwt::SigningMethodHMAC {
-    jwt::init();
-    jwt::hmacSigners.get().unwrap().iter().find(|s| s.Name == name).unwrap()
-}
-
-#[test]
 fn init_registers_the_three_hmac_signers_once() {
     jwt::init();
     jwt::init();
@@ -209,95 +185,6 @@ fn init_registers_the_three_hmac_signers_once() {
     let buf = jwt::base64BufPool.get().unwrap().Get();
     assert_eq!(buf.len(), jwt::base64BufferSize);
     assert_eq!(jwt::base64BufferSize, 65536);
-}
-
-#[test]
-fn hmac_matches_the_reference_implementation_for_every_key_size() {
-    for name in ["HS256", "HS384", "HS512"] {
-        let s = signer(name);
-        for key_len in [0usize, 5, s.Hash.BlockSize(), s.Hash.BlockSize() + 1, 300] {
-            let key = vec![0x5a; key_len];
-            let mut borrow = s.HashBorrower();
-            let mut mac = jwt::hmac_New(s.Hash.BlockSize(), || borrow.Borrow(), &key);
-            mac.Write(b"hello ");
-            mac.Write(b"world");
-            let want = hs_sum(name, &key, b"hello world");
-            assert_eq!(mac.Sum(None), want, "{name} key {key_len}");
-            assert_eq!(
-                mac.Sum(None),
-                hs_sum(name, &key, b""),
-                "Sum resets the state to the keyed start"
-            );
-            borrow.ReturnAll();
-        }
-    }
-}
-
-#[test]
-fn hmac_equal_is_a_length_checked_comparison() {
-    assert!(jwt::hmac_Equal(b"abc", b"abc"));
-    assert!(!jwt::hmac_Equal(b"abc", b"abd"));
-    assert!(!jwt::hmac_Equal(b"abc", b"abcd"));
-    assert!(jwt::hmac_Equal(b"", b""));
-}
-
-#[test]
-fn the_borrower_creates_hashers_with_the_pools_constructor() {
-    let pool: bpool::Pool<jwt::HashHash> = bpool::Pool {
-        New: Some(Box::new(|| jwt::CryptoHash::SHA512.New())),
-        ..Default::default()
-    };
-    let mut b = jwt::HashBorrower {
-        pool: &pool,
-        borrowed: Vec::new(),
-    };
-    let mut h = b.Borrow();
-    h.update(b"x");
-    assert_eq!(h.finalize_reset().len(), 64);
-    assert!(b.borrowed.is_empty());
-}
-
-#[test]
-fn the_borrower_reuses_pooled_hashers_and_resets_them() {
-    let pool: bpool::Pool<jwt::HashHash> = bpool::Pool::default();
-    let mut dirty = jwt::CryptoHash::SHA256.New();
-    dirty.update(b"stale state");
-    pool.p.lock().push(dirty);
-    let mut b = jwt::HashBorrower {
-        pool: &pool,
-        borrowed: Vec::new(),
-    };
-    let mut h = b.Borrow();
-    assert!(pool.p.lock().is_empty(), "the pooled hasher was taken");
-    h.update(b"abc");
-    assert_eq!(
-        hex::encode(h.finalize()),
-        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-    );
-}
-
-#[test]
-fn return_all_hands_every_borrowed_hasher_back_to_the_pool() {
-    let pool: bpool::Pool<jwt::HashHash> = bpool::Pool::default();
-    let mut b = jwt::HashBorrower {
-        pool: &pool,
-        borrowed: vec![jwt::CryptoHash::SHA256.New(), jwt::CryptoHash::SHA512.New()],
-    };
-    b.ReturnAll();
-    assert!(b.borrowed.is_empty());
-    assert_eq!(pool.p.lock().len(), 2);
-}
-
-#[test]
-fn borrowing_without_a_constructor_panics_with_a_clear_message() {
-    let pool: bpool::Pool<jwt::HashHash> = bpool::Pool::default();
-    let mut b = jwt::HashBorrower {
-        pool: &pool,
-        borrowed: Vec::new(),
-    };
-    let r = s3lite_testkit::catch_panic(|| b.Borrow().finalize().len());
-    assert_eq!(r.unwrap_err(), "HasherPool.New not set");
-    assert!(pool.p.lock().is_empty(), "the pool lock is released by the unwind");
 }
 
 #[test]

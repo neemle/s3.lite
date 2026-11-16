@@ -36,10 +36,8 @@ pub fn authorization_token(req: &http::Request) -> Option<String> {
     if value.is_empty() {
         return None;
     }
-    match value.get(..7) {
-        Some(prefix) if value.len() > 6 && prefix.eq_ignore_ascii_case("bearer ") => Some(value[7..].to_string()),
-        _ => Some(value),
-    }
+    let bearer = value.get(..7).is_some_and(|prefix| prefix.eq_ignore_ascii_case("bearer "));
+    Some(if bearer { value[7..].to_string() } else { value })
 }
 
 /// `iss` claim check of the metrics bearer token: the claim must be present and equal `want`.
