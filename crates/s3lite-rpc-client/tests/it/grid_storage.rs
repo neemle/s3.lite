@@ -81,15 +81,14 @@ async fn a_remote_error_text_comes_back_as_the_typed_storage_error() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_peer_without_the_handler_answers_invalid_handler_and_stays_untyped() {
+async fn a_peer_without_the_handler_answers_invalid_handler_and_is_an_inconsistent_drive() {
     let (g, c) = pair().await;
 
     let err = c.StatVol(&Ctx::background(), "vol".into()).await.unwrap_err();
 
-    // The grid server names the missing sub-route handler; only the whole-connection "unknown mux handler" text is
-    // mapped to InconsistentDisk (see errors.rs), this one is passed through as the caller's error.
-    assert!(err.to_string().contains("Invalid Handler for type"), "{err}");
-    assert!(s3lite_errkit::find::<_, StorageError>(&err).is_none(), "{err:?}");
+    // The grid server names the missing sub-route handler ("Invalid Handler for type: ..."): like the whole-connection
+    // "unknown mux handler" text it is a drive the peer does not serve, an InconsistentDisk for the caller.
+    assert!(has(&err, &StorageError::InconsistentDisk), "{err:?}");
     g.Cleanup();
 }
 

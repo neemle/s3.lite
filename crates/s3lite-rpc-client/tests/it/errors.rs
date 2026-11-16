@@ -60,9 +60,63 @@ fn transport_failures_become_a_missing_drive() {
     );
 }
 
+/// Regression: "Invalid Handler for type: <id>" (a peer without the handler of a drive's sub-route, or a handler id
+/// it does not know) used to fall through every table and reach the caller as an untyped error.
+#[test]
+fn an_invalid_handler_answer_is_an_inconsistent_drive() {
+    for text in ["Invalid Handler", "Invalid Handler for type: StatVol", "Invalid Handler for type: 0123abcd"] {
+        let got = toStorageErr(plain(text));
+        assert_eq!(s3lite_errkit::find::<_, StorageError>(&got), Some(&StorageError::InconsistentDisk), "{text}");
+    }
+}
+
+/// The grid layer's own answers keep their typed form (same text on the wire, now a downcastable type).
+#[test]
+fn the_remaining_grid_texts_keep_their_type() {
+    use s3lite_grid::internal::grid::{GridCtxError, MuxProtoError, StreamError};
+    for want in MuxProtoError::ALL.iter().filter(|w| **w != MuxProtoError::UnknownHandler) {
+        let got = toStorageErr(plain(&want.to_string()));
+        assert_eq!(s3lite_errkit::find::<_, MuxProtoError>(&got), Some(want), "{want:?}");
+        assert_eq!(got.to_string(), want.to_string());
+    }
+    for want in GridCtxError::ALL {
+        let got = toStorageErr(plain(&want.to_string()));
+        assert_eq!(s3lite_errkit::find::<_, GridCtxError>(&got), Some(want), "{want:?}");
+    }
+    let got = toStorageErr(plain(&StreamError::StreamEof.to_string()));
+    assert_eq!(s3lite_errkit::find::<_, StreamError>(&got), Some(&StreamError::StreamEof));
+}
+
+/// Every text a peer of this build can send is either typed or deliberately a plain error: no text of a typed family
+/// may come back untyped, and the wire strings themselves are unchanged by the mapping.
+#[test]
+fn the_mapping_is_total_over_the_typed_families() {
+    use s3lite_grid::internal::grid::{GridCtxError, MuxProtoError, StreamError};
+    fn typed(e: &anyhow::Error) -> bool {
+        s3lite_errkit::find::<_, StorageError>(e).is_some()
+            || s3lite_errkit::find::<_, PeerError>(e).is_some()
+            || s3lite_errkit::find::<_, AuthTokenError>(e).is_some()
+            || s3lite_errkit::find::<_, MuxProtoError>(e).is_some()
+            || s3lite_errkit::find::<_, GridCtxError>(e).is_some()
+            || s3lite_errkit::find::<_, StreamError>(e).is_some()
+            || e.downcast_ref::<std::io::Error>().is_some()
+    }
+    let texts = StorageError::ALL.iter().map(|e| e.to_string())
+        .chain(PeerError::ALL.iter().map(|e| e.to_string()))
+        .chain(AuthTokenError::ALL.iter().map(|e| e.to_string()))
+        .chain(MuxProtoError::ALL.iter().map(|e| e.to_string()))
+        .chain(GridCtxError::ALL.iter().map(|e| e.to_string()))
+        .chain(StreamError::ALL.iter().map(|e| e.to_string()))
+        .chain(["EOF", "unexpected EOF", "unexpected end of file", "failed to fill whole buffer"].map(String::from))
+        .chain([grid::errDisconnected().to_string(), "Invalid Handler for type: X".to_string()]);
+    for text in texts {
+        assert!(typed(&toStorageErr(plain(&text))), "{text} stays untyped");
+    }
+}
+
 #[test]
 fn eof_texts_become_an_unexpected_eof_io_error() {
-    for text in ["EOF", "unexpected EOF"] {
+    for text in ["EOF", "unexpected EOF", "unexpected end of file", "failed to fill whole buffer"] {
         let io = toStorageErr(plain(text))
             .downcast::<std::io::Error>()
             .expect("an io error");

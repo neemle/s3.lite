@@ -35,8 +35,9 @@
 //! * `storageRESTClient::IsOnline` is the REST state **or** the grid connection state; `GetDiskID` and `DiskInfo` answer
 //!   `DiskNotFound` while the grid connection is down. Errors of a call are mapped by [`cmd::storage_rest_client::toStorageErr`]:
 //!   a network error, a closed client, a disconnected grid and a stale drive become `StorageError::DiskNotFound`, an
-//!   "unknown mux handler" answer becomes `InconsistentDisk` (a missing handler under a drive's sub-route is answered
-//!   "Invalid Handler for type" and stays an untyped error), `EOF` / `unexpected EOF` become an `UnexpectedEof` io error, and every other peer
+//!   "unknown mux handler" answer becomes `InconsistentDisk` (so does a missing handler under a drive's sub-route, answered
+//!   "Invalid Handler for type: ..."; the other grid texts `MuxProtoError` / `GridCtxError` / `StreamError` keep their
+//!   typed form), `EOF` / `unexpected EOF` become an `UnexpectedEof` io error, and every other peer
 //!   answer is mapped back through the typed wire texts (`StorageError`, `PeerError`, `AuthTokenError` of `s3lite-errkit` /
 //!   `s3lite-rpc-proto`), so a remote `FileNotFound` is a `FileNotFound` here. Unknown texts stay as plain errors.
 //! * The peer REST and peer-S3 clients are *lenient* while the grid connection is not up yet: calls that mutate peer state
