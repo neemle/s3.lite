@@ -68,6 +68,8 @@ fn toShimRequest(req: &mut reqwest::Request) -> Result<http::Request> {
     let (body, len) = match req.body_mut().take() {
         None => (http::Body::nil(), 0),
         Some(b) => match b.as_bytes() {
+            // an empty buffer is no body at all: a stream of zero bytes would go out chunked
+            Some(bytes) if bytes.is_empty() => (http::Body::nil(), 0),
             Some(bytes) => (http::Body::from_bytes(bytes.to_vec()), bytes.len() as i64),
             None => (streamBody(b), declaredLength(&hdr)),
         },
