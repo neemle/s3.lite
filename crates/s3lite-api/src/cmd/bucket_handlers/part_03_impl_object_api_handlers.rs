@@ -33,7 +33,7 @@ impl objectAPIHandlers {
     pub async fn DeleteMultipleObjectsHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let mut ctx = newContext(r, w, "DeleteMultipleObjects");
 
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);
+        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let auth = self.auth(); move |r| mustGetClaimsFromTokenWith(&auth, r) }, &[]);
 
         let vars = mux::Vars(r);
         let bucket = vars.get("bucket").cloned().unwrap_or_default();
@@ -94,7 +94,7 @@ impl objectAPIHandlers {
         let reqInfo = reqInfo.unwrap();
         reqInfo.set_bucket_name(bucket.clone());
         reqInfo.set_object_name("".to_string());
-        let s3Err = authenticateRequest(&ctx, r, policy::DeleteObjectAction).await;
+        let s3Err = authenticateRequestWith(&self.auth(), &ctx, r, policy::DeleteObjectAction).await;
         if s3Err != ErrNone {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Err), &r.URL);
             return;
@@ -122,7 +122,7 @@ impl objectAPIHandlers {
         let mut deleteResults: Vec<deleteResult> = vec![deleteResult::default(); deleteObjectsReq.Objects.len()];
         let mut duplicateOf: HashMap<usize, usize> = HashMap::new();
 
-        let (vc, rcfg) = match checkBucketDeleteMetadata(&bucket).await {
+        let (vc, rcfg) = match checkBucketDeleteMetadata(&self.app.buckets, &bucket).await {
             Ok(v) => v,
             Err(metaErr) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, metaErr), &r.URL);
@@ -138,7 +138,7 @@ impl objectAPIHandlers {
             let mut object = deleteObjectsReq.Objects[index].clone();
             reqInfo.set_object_name(object.ObjectName.clone());
             reqInfo.set_version_id(object.VersionID.clone());
-            let apiErrCode = authorizeRequest(&ctx, r, deleteObjectAction(&object.VersionID)).await;
+            let apiErrCode = authorizeRequestWith(&self.auth(), &ctx, r, deleteObjectAction(&object.VersionID)).await;
             if apiErrCode != ErrNone {
                 let apiErr = errorCodes.ToAPIErr(apiErrCode);
                 deleteResults[index].errInfo = DeleteError {
@@ -465,7 +465,7 @@ impl objectAPIHandlers {
             if os.is_none() || deleteResults[index].errInfo.Code != "" { // Sweep only successful deletions.
                 continue;
             }
-            os.as_mut().unwrap().Sweep();
+            os.as_mut().unwrap().Sweep(&self.app.ilm);
         }
     }
 }

@@ -61,7 +61,7 @@ impl erasureServerPools {
             // background and could release a later try of the same instance.
             let lk = z.NewNSLock(sysMetaBucket, &[&restoreOwnerResource(bucket, object, versionID)]);
             let wait = match &timeout {
-                None => app().ilm.restore_lock_timeout.clone(),
+                None => self.deps.ilm.restore_lock_timeout.clone(),
                 Some(t) => t.clone(),
             };
             let lkctx = match lk.GetLock(ctx, &wait).await {
@@ -195,7 +195,7 @@ impl erasureObjects {
             // The tier copy is the encoded stream of the parts, encrypted or
             // compressed as stored: the parts get exactly these bytes back.
             let oi = fi.ToObjectInfo(bucket, object, opts.Versioned || opts.VersionSuspended);
-            let mut gr = getTransitionedObjectReader(ctx, bucket, object, None, &http::Header::default(), &oi, opts.clone()).await
+            let mut gr = getTransitionedObjectReader(self.deps.tiers, ctx, bucket, object, None, &http::Header::default(), &oi, opts.clone()).await
                 .map_err(|err| toObjectErr(err, &[bucket, object]))?;
             // defer gr.Close()
             let res2: Result<()> = async {

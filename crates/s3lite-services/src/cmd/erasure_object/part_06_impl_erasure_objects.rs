@@ -401,7 +401,7 @@ impl erasureObjects {
                     if let Some(f) = &opts.replicaObjectInfo {
                         getObjectInfo = f.clone();
                     }
-                    if let Err(err) = checkObjectLockedForOverwrite(&GlobalContext, bucket, object, &getObjectInfo).await {
+                    if let Err(err) = checkObjectLockedForOverwrite(self.deps.buckets, &GlobalContext, bucket, object, &getObjectInfo).await {
                         return Err(toObjectErr(err, &[bucket, object]));
                     }
                 }

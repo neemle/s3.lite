@@ -50,6 +50,16 @@ pub struct ObjectLayerDeps {
     pub xl: Arc<dyn XlStorageHost>,
     /// The listing cache manager of this node, with the host its caches read from (`localMetacacheMgr`).
     pub metacache: Arc<metacacheManager>,
+    /// The bucket metadata and per-bucket configuration systems the engine reads (versioning, object lock, lifecycle).
+    pub buckets: &'static BucketsState,
+    /// The lifecycle state (lifecycle system, expiry and transition queues).
+    pub ilm: &'static IlmState,
+    /// The notification state (peer fan-out, event notifier).
+    pub notify: &'static NotifyState,
+    /// The tier configuration the engine transitions to and reads from.
+    pub tiers: &'static TiersState,
+    /// The replication state (bucket targets).
+    pub repl: &'static ReplState,
 }
 
 /// The engine host of the running server: reads the live drive config and calls the storage adapters and the heal
@@ -129,7 +139,8 @@ impl ObjectLayerDeps {
     /// The dependencies of the running server: the handles of the process state, with the shard buffer pool sized
     /// for this node (the coders of the object layer take it with `Erasure::with_pool`).
     pub fn from_app() -> Arc<Self> {
-        let rt = &app().rt;
+        let a = app();
+        let rt = &a.rt;
         let n = shardBufferCount(
             rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst),
             rt.is_cicd.load(std::sync::atomic::Ordering::SeqCst),
@@ -137,26 +148,32 @@ impl ObjectLayerDeps {
         );
         let byte_pool = newShardBufferPool(n);
         Arc::new(Self {
-            drives: app().infra.drives.clone(),
-            operation_timeout: app().infra.operation_timeout.clone(),
-            delete_operation_timeout: app().infra.delete_operation_timeout.clone(),
-            listing_operation_timeout: app().infra.listing_operation_timeout.clone(),
+            drives: a.infra.drives.clone(),
+            operation_timeout: a.infra.operation_timeout.clone(),
+            delete_operation_timeout: a.infra.delete_operation_timeout.clone(),
+            listing_operation_timeout: a.infra.listing_operation_timeout.clone(),
             byte_pool,
             engine: Arc::new(RootEngineHost::new()),
             rpc: rootRpcHost(),
-            heal: &app().heal,
-            scanner: &app().scanner,
-            lock_server: &app().infra.lock_server,
-            grid: &app().infra.grid,
-            shared_lock_timeout: app().infra.shared_lock_timeout.clone(),
+            heal: &a.heal,
+            scanner: &a.scanner,
+            lock_server: &a.infra.lock_server,
+            grid: &a.infra.grid,
+            shared_lock_timeout: a.infra.shared_lock_timeout.clone(),
             xl: rootXlStorageHost(),
-            metacache: app().infra.metacache.clone(),
+            metacache: a.infra.metacache.clone(),
+            buckets: &a.buckets,
+            ilm: &a.ilm,
+            notify: &a.notify,
+            tiers: &a.tiers,
+            repl: &a.repl,
         })
     }
 
     /// Independent dependencies that share nothing with the process state: own drive registry, own timeouts and a
     /// small pool.
     pub fn standalone() -> Arc<Self> {
+        let a = app();
         Arc::new(Self {
             drives: Arc::new(LocalDrives::new()),
             operation_timeout: newOperationTimeout(),
@@ -173,6 +190,12 @@ impl ObjectLayerDeps {
             shared_lock_timeout: newSharedLockTimeout(),
             xl: Arc::new(DefaultXlStorageHost::new()),
             metacache: metacacheManager::new(Arc::new(DefaultMetacacheHost)),
+            // The bucket, lifecycle, notification, tier and replication systems stay the process ones.
+            buckets: &a.buckets,
+            ilm: &a.ilm,
+            notify: &a.notify,
+            tiers: &a.tiers,
+            repl: &a.repl,
         })
     }
 }

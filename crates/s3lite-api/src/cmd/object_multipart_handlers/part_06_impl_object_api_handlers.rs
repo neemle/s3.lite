@@ -34,7 +34,7 @@ impl objectAPIHandlers {
 
         // Go: defer logger.AuditLog(ctx, w, r, mustGetClaimsFromToken(r)) -- the arguments are evaluated at the defer statement.
         let ctxAudit = ctx.clone();
-        let claimsAudit = mustGetClaimsFromToken(r);
+        let claimsAudit = mustGetClaimsFromTokenWith(&self.auth(), r);
         let hp = HandlerPtrs::new(w, r);
         scopeguard::defer! { logger::AuditLog(&ctxAudit, Some(&*hp.w()), Some(&*hp.r()), claimsAudit, &[]); }
 
@@ -55,7 +55,7 @@ impl objectAPIHandlers {
         }
         let objectAPI = objectAPI.unwrap();
 
-        let s3Error = checkRequestAuthType(&ctx, r, policy::ListMultipartUploadPartsAction, &bucket, &object).await;
+        let s3Error = checkRequestAuthTypeWith(&self.auth(), &ctx, r, policy::ListMultipartUploadPartsAction, ObjRef { bucket: &bucket, object: &object }).await;
         if s3Error != ErrNone {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
             return;

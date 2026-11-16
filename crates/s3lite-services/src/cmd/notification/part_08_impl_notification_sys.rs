@@ -41,7 +41,7 @@ impl NotificationSys {
         }
 
         while wg.join_next().await.is_some() {}
-        let mut merged = app().ilm.transition_state.read().as_ref().unwrap().getDailyAllTierStats();
+        let mut merged = self.app.ilm.transition_state.read().as_ref().unwrap().getDailyAllTierStats();
         let errs = std::mem::take(&mut *errs.lock().unwrap());
         let lastDayStats = std::mem::take(&mut *lastDayStats.lock().unwrap());
         for (i, stat) in lastDayStats.into_iter().enumerate() {
@@ -116,13 +116,14 @@ impl NotificationSys {
             });
         }
         let (ctx2, bucket2, node2, mrfCh2) = (ctx.clone(), bucket.to_string(), node.to_string(), mrfCh.clone());
+        let app = self.app;
         wg.spawn(async move {
             // func(ch chan madmin.ReplicationMRF) error
             let res: Result<()> = async {
-                if node2 != "all" && node2 != app().rt.local_node_name.read().as_str() {
+                if node2 != "all" && node2 != app.rt.local_node_name.read().as_str() {
                     return Ok(());
                 }
-                let mut mCh = app().repl.replication_pool.Get().await.unwrap().getMRF(&ctx2, &bucket2).await?;
+                let mut mCh = app.repl.replication_pool.Get().await.unwrap().getMRF(&ctx2, &bucket2).await?;
                 while let Some(e) = mCh.recv().await {
                     tokio::select! {
                         _ = ctx2.cancelled() => {

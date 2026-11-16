@@ -37,7 +37,7 @@ impl objectAPIHandlers {
     // GetObjectRetentionHandler - get object retention configuration of object,
     pub async fn GetObjectRetentionHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let ctx = newContext(r, w, "GetObjectRetention");
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);
+        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let auth = self.auth(); move |r| mustGetClaimsFromTokenWith(&auth, r) }, &[]);
 
         let vars = mux::Vars(r);
         let bucket = vars.get("bucket").cloned().unwrap_or_default();
@@ -55,7 +55,7 @@ impl objectAPIHandlers {
             return;
         }
         let objectAPI = objectAPI.unwrap();
-        let s3Error = checkRequestAuthType(&ctx, r, policy::GetObjectRetentionAction, &bucket, &object).await;
+        let s3Error = checkRequestAuthTypeWith(&self.auth(), &ctx, r, policy::GetObjectRetentionAction, ObjRef { bucket: &bucket, object: &object }).await;
         if s3Error != ErrNone {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
             return;
@@ -126,7 +126,7 @@ impl objectAPIHandlers {
     // GetObjectTaggingHandler - GET object tagging
     pub async fn GetObjectTaggingHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let ctx = newContext(r, w, "GetObjectTagging");
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);
+        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let auth = self.auth(); move |r| mustGetClaimsFromTokenWith(&auth, r) }, &[]);
 
         let vars = mux::Vars(r);
         let bucket = vars.get("bucket").cloned().unwrap_or_default();
@@ -147,7 +147,7 @@ impl objectAPIHandlers {
 
         logger::GetReqInfo(&ctx).unwrap().set_bucket_name(bucket.clone());
         logger::GetReqInfo(&ctx).unwrap().set_object_name(object.clone());
-        let s3Error = authenticateRequest(&ctx, r, policy::GetObjectTaggingAction).await;
+        let s3Error = authenticateRequestWith(&self.auth(), &ctx, r, policy::GetObjectTaggingAction).await;
         if s3Error != ErrNone {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
             return;

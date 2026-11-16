@@ -36,7 +36,7 @@ impl SiteReplicationSys {
                 _ = ctx.cancelled() => {
                     return;
                 }
-                l = async { app().infra.leader_lock.lockContextRx.lock().await.recv().await } => {
+                l = async { self.deps().infra.leader_lock.lockContextRx.lock().await.recv().await } => {
                     match l {
                         Some(l) => leadership = l,
                         None => return,
@@ -280,7 +280,7 @@ impl SiteReplicationSys {
     }
 
     pub async fn healBuckets(&self, objAPI: &Arc<dyn ObjectLayer>) -> Result<()> {
-        let repl = &app().repl;
+        let repl = &self.deps().repl;
         let buckets = self.listBuckets().await?;
         let mut ilmExpiryCfgHealed = false;
         let opts = validateReplicationDestinationOptions { CheckReady: true, ..Default::default() };

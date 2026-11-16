@@ -197,7 +197,7 @@ impl erasureObjects {
                 if let Some(f) = &dstOpts.replicaObjectInfo {
                     getObjectInfo = f.clone();
                 }
-                if let Err(err) = checkObjectLockedForOverwrite(&GlobalContext, dstBucket, dstObject, &getObjectInfo).await {
+                if let Err(err) = checkObjectLockedForOverwrite(self.deps.buckets, &GlobalContext, dstBucket, dstObject, &getObjectInfo).await {
                     return Err(toObjectErr(err, &[dstBucket, dstObject]));
                 }
             }
@@ -337,7 +337,7 @@ impl erasureObjects {
             }
 
             if objInfo.IsRemote() {
-                let mut gr = getTransitionedObjectReader(&GlobalContext, bucket, object, rs, h, &objInfo, opts.clone()).await?;
+                let mut gr = getTransitionedObjectReader(self.deps.tiers, &GlobalContext, bucket, object, rs, h, &objInfo, opts.clone()).await?;
                 unlockFlag.store(false, std::sync::atomic::Ordering::SeqCst);
                 let nsUnlocker = nsUnlockerCell.lock().unwrap().take().unwrap();
                 gr.WithCleanupFuncs(vec![nsUnlocker]);

@@ -19,7 +19,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use super::*;
 
 pub async fn xlStorageNSScanner(s: &Arc<xlStorage>, ctx: &Ctx, req: NsScanRequest) -> Result<dataUsageCache> {
-    let svc = ScannerService::of(app());
+    xlStorageNSScannerWith(app(), s, ctx, req).await
+}
+
+pub async fn xlStorageNSScannerWith(app: &'static AppState, s: &Arc<xlStorage>, ctx: &Ctx, req: NsScanRequest) -> Result<dataUsageCache> {
+    let svc = ScannerService::of(app);
     let NsScanRequest { cache, updates, scanMode, weSleep } = req;
     let mut cache = cache;
 
@@ -41,7 +45,7 @@ pub async fn xlStorageNSScanner(s: &Arc<xlStorage>, ctx: &Ctx, req: NsScanReques
 
     // Check if the current bucket has a configured lifecycle policy
     if true {
-        match app().ilm.lifecycle_sys.Get(&cache.Info.Name).await {
+        match app.ilm.lifecycle_sys.Get(&cache.Info.Name).await {
             Ok(l) => {
                 let l = Arc::new(l);
                 err = None;
@@ -58,11 +62,11 @@ pub async fn xlStorageNSScanner(s: &Arc<xlStorage>, ctx: &Ctx, req: NsScanReques
 
     // Check if the current bucket has replication configuration
     let mut rcfg: Option<Arc<replication::Config>> = None;
-    match app().buckets.bucket_metadata_sys.GetReplicationConfig(ctx, &cache.Info.Name).await {
+    match app.buckets.bucket_metadata_sys.GetReplicationConfig(ctx, &cache.Info.Name).await {
         Ok((r, _)) => {
             err = None;
             if r.HasActiveRules("", true) {
-                match app().repl.bucket_target_sys.ListBucketTargets(ctx, &cache.Info.Name) {
+                match app.repl.bucket_target_sys.ListBucketTargets(ctx, &cache.Info.Name) {
                     Ok(tgts) => {
                         cache.Info.replication = replicationConfig {
                             Config: Some((*r).clone()),
@@ -80,7 +84,7 @@ pub async fn xlStorageNSScanner(s: &Arc<xlStorage>, ctx: &Ctx, req: NsScanReques
     }
 
     // Check if bucket is object locked.
-    let lr = match app().buckets.bucket_object_lock_sys.Get(&cache.Info.Name).await {
+    let lr = match app.buckets.bucket_object_lock_sys.Get(&cache.Info.Name).await {
         Ok(lr) => lr,
         Err(e) => {
             scannerLogOnceIf(ctx, Some(&e), &cache.Info.Name, &[]);
@@ -89,7 +93,7 @@ pub async fn xlStorageNSScanner(s: &Arc<xlStorage>, ctx: &Ctx, req: NsScanReques
         }
     };
 
-    let vcfg = app().buckets.bucket_versioning_sys.Get(&cache.Info.Name).await.ok();
+    let vcfg = app.buckets.bucket_versioning_sys.Get(&cache.Info.Name).await.ok();
 
     // return initialized object layer
     let objAPI = newObjectLayerFn();
@@ -167,7 +171,7 @@ pub async fn xlStorageNSScanner(s: &Arc<xlStorage>, ctx: &Ctx, req: NsScanReques
             objInfos.push(fi.ToObjectInfo(&item.bucket, &item.objectPath(), versioned));
         }
         let mut sizeS = sizeSummary::default();
-        for tier in app().tiers.tier_config_mgr.ListTiers() {
+        for tier in app.tiers.tier_config_mgr.ListTiers() {
             if sizeS.tiers.is_empty() {
                 sizeS.tiers = HashMap::new();
             }
@@ -215,14 +219,14 @@ pub async fn xlStorageNSScanner(s: &Arc<xlStorage>, ctx: &Ctx, req: NsScanReques
         for freeVer in fivs.FreeVersions.iter() {
             let oi = freeVer.ToObjectInfo(&item.bucket, &item.objectPath(), versioned);
             let done = svc.scanner.scanner_metrics.time(scannerMetricTierObjSweep);
-            if let Some(es) = app().ilm.expiry_state.read().as_ref() {
+            if let Some(es) = app.ilm.expiry_state.read().as_ref() {
                 es.enqueueFreeVersion(oi);
             }
             done();
         }
 
         // These are rather expensive. Skip if nobody listens.
-        if app().tele.trace.NumSubscribers(madmin::TraceScanner) > 0 {
+        if app.tele.trace.NumSubscribers(madmin::TraceScanner) > 0 {
             let mut res = res.borrow_mut();
             if fivs.FreeVersions.len() > 0 {
                 res.insert("free-versions".to_string(), (fivs.FreeVersions.len() as i64).to_string());

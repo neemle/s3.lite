@@ -38,31 +38,31 @@ pub static revocationHealDurationMillisMD: LazyLock<MetricDescriptor> = LazyLock
 pub static revocationHealLastSuccessMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(revocationHealLastSuccess, "Unix timestamp of the last successful IAM revocation convergence pass.", &[]));
 
 /// loadClusterIAMMetrics - `MetricsLoaderFn` for cluster IAM metrics.
-pub fn loadClusterIAMMetrics(_: &Ctx, m: &mut MetricValues, _c: &metricsCache) -> Result<()> {
-    if app().iam.iam_sys.Initialized() {
-        let store = app().iam.iam_sys.store.read().clone();
+pub fn loadClusterIAMMetrics(app: &AppState, _: &Ctx, m: &mut MetricValues, _c: &metricsCache) -> Result<()> {
+    if app.iam.iam_sys.Initialized() {
+        let store = app.iam.iam_sys.store.read().clone();
         if let Some(store) = store {
             m.Set(revocationRecords, store.revisionIndex().count() as f64, &[]);
         }
     }
-    m.Set(revocationHealFailures, app().repl.site_replication_sys.iamRevisionMetrics.healFailures.load(Ordering::SeqCst) as f64, &[]);
-    m.Set(revocationHealDurationMillis, app().repl.site_replication_sys.iamRevisionMetrics.healDurationMillis.load(Ordering::SeqCst) as f64, &[]);
-    m.Set(revocationHealLastSuccess, app().repl.site_replication_sys.iamRevisionMetrics.healLastSuccess.load(Ordering::SeqCst) as f64, &[]);
-    m.Set(lastSyncDurationMillis, app().iam.iam_sys.LastRefreshDurationMilliseconds.load(Ordering::SeqCst) as f64, &[]);
+    m.Set(revocationHealFailures, app.repl.site_replication_sys.iamRevisionMetrics.healFailures.load(Ordering::SeqCst) as f64, &[]);
+    m.Set(revocationHealDurationMillis, app.repl.site_replication_sys.iamRevisionMetrics.healDurationMillis.load(Ordering::SeqCst) as f64, &[]);
+    m.Set(revocationHealLastSuccess, app.repl.site_replication_sys.iamRevisionMetrics.healLastSuccess.load(Ordering::SeqCst) as f64, &[]);
+    m.Set(lastSyncDurationMillis, app.iam.iam_sys.LastRefreshDurationMilliseconds.load(Ordering::SeqCst) as f64, &[]);
     // Go: (*AuthNPlugin)(nil).Metrics() returns empty metrics when no plugin is configured
-    let pluginAuthNMetrics = match app().iam.auth_n_plugin.as_ref() { Some(p) => p.Metrics(), None => Default::default() };
+    let pluginAuthNMetrics = match app.iam.auth_n_plugin.as_ref() { Some(p) => p.Metrics(), None => Default::default() };
     m.Set(pluginAuthnServiceFailedRequestsMinute, pluginAuthNMetrics.FailedRequests as f64, &[]);
     m.Set(pluginAuthnServiceLastFailSeconds, pluginAuthNMetrics.LastUnreachableSecs, &[]);
     m.Set(pluginAuthnServiceLastSuccSeconds, pluginAuthNMetrics.LastReachableSecs, &[]);
     m.Set(pluginAuthnServiceSuccAvgRttMsMinute, pluginAuthNMetrics.AvgSuccRTTMs, &[]);
     m.Set(pluginAuthnServiceSuccMaxRttMsMinute, pluginAuthNMetrics.MaxSuccRTTMs, &[]);
     m.Set(pluginAuthnServiceTotalRequestsMinute, pluginAuthNMetrics.TotalRequests as f64, &[]);
-    let lastSyncTime = app().iam.iam_sys.LastRefreshTimeUnixNano.load(Ordering::SeqCst);
+    let lastSyncTime = app.iam.iam_sys.LastRefreshTimeUnixNano.load(Ordering::SeqCst);
     if lastSyncTime != 0 {
         let nowNano = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap_or_default().as_nanos() as u64;
         m.Set(sinceLastSyncMillis, (nowNano.wrapping_sub(lastSyncTime) / 1_000_000) as f64, &[]);
     }
-    m.Set(syncFailures, app().iam.iam_sys.TotalRefreshFailures.load(Ordering::SeqCst) as f64, &[]);
-    m.Set(syncSuccesses, app().iam.iam_sys.TotalRefreshSuccesses.load(Ordering::SeqCst) as f64, &[]);
+    m.Set(syncFailures, app.iam.iam_sys.TotalRefreshFailures.load(Ordering::SeqCst) as f64, &[]);
+    m.Set(syncSuccesses, app.iam.iam_sys.TotalRefreshSuccesses.load(Ordering::SeqCst) as f64, &[]);
     Ok(())
 }

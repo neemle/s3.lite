@@ -147,6 +147,7 @@ impl erasureServerPools {
     pub async fn ListBuckets(&self, ctx: &Ctx, opts: BucketOptions) -> Result<Vec<BucketInfo>> {
         if opts.Cached {
             let z = self.arc();
+            let bmeta = self.deps.buckets;
             let opts2 = opts.clone();
             // The cachevalue update function is async (Go passes a context); it is awaited by GetAsync.
             listBucketsCache.InitOnceAsync(Duration::from_secs(1),
@@ -165,7 +166,7 @@ impl erasureServerPools {
                         };
                         if !opts.NoMetadata {
                             for i in 0..buckets.len() {
-                                if let Ok(createdAt) = app().buckets.bucket_metadata_sys.CreatedAt(&buckets[i].Name).await {
+                                if let Ok(createdAt) = bmeta.bucket_metadata_sys.CreatedAt(&buckets[i].Name).await {
                                     buckets[i].Created = createdAt;
                                 }
                             }
@@ -182,7 +183,7 @@ impl erasureServerPools {
 
         if !opts.NoMetadata {
             for i in 0..buckets.len() {
-                if let Ok(createdAt) = app().buckets.bucket_metadata_sys.CreatedAt(&buckets[i].Name).await {
+                if let Ok(createdAt) = self.deps.buckets.bucket_metadata_sys.CreatedAt(&buckets[i].Name).await {
                     buckets[i].Created = createdAt;
                 }
             }

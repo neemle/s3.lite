@@ -43,7 +43,7 @@ pub fn registerMetricsRouter(app: &'static AppState, router: &mut mux::Router) {
     metricsRouter.Handle(prometheusMetricsV2ResourcePath, auth(metricsResourceHandler(tele)));
 
     // Metrics v3
-    let metricsV3Server = newMetricsV3Server(tele, Arc::new(auth));
+    let metricsV3Server = newMetricsV3Server(app, Arc::new(auth));
     let metricsV3Server = Arc::new(metricsV3Server);
 
     // Register metrics v3 handler. It also accepts an optional query

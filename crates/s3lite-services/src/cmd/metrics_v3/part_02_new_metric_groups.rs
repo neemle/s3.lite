@@ -6,7 +6,8 @@ use crate::vendor::prometheus;
 use crate::vendor::prometheus::collectors;
 use super::*;
 
-pub fn newMetricGroups(tele: &'static TeleState, r: &prometheus::Registry) -> metricsV3Collection {
+pub fn newMetricGroups(app: &'static AppState, r: &prometheus::Registry) -> metricsV3Collection {
+    let tele = &app.tele;
     // Create all metric groups.
     let apiRequestsMG = NewMetricsGroup(
         apiRequestsCollectorPath,
@@ -75,7 +76,7 @@ pub fn newMetricGroups(tele: &'static TeleState, r: &prometheus::Registry) -> me
             bucketReplTotalFailedCountMD.clone(),
             bucketReplProxiedDeleteTaggingRequestsFailuresMD.clone(),
         ],
-        Arc::new(loadBucketReplicationMetrics),
+        Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &metricsCache, b: &[String]| loadBucketReplicationMetrics(app, ctx, m, c, b)),
     );
 
     let systemNetworkInternodeMG = NewMetricsGroup(
@@ -221,7 +222,7 @@ pub fn newMetricGroups(tele: &'static TeleState, r: &prometheus::Registry) -> me
             usageBucketObjectSizeDistributionMD.clone(),
             usageBucketObjectVersionCountDistributionMD.clone(),
         ],
-        Arc::new(loadClusterUsageBucketMetrics),
+        Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &metricsCache| loadClusterUsageBucketMetrics(app, ctx, m, c)),
     );
 
     let clusterErasureSetMG = NewMetricsGroup(
@@ -250,7 +251,7 @@ pub fn newMetricGroups(tele: &'static TeleState, r: &prometheus::Registry) -> me
             notificationEventsSentTotalMD.clone(),
             notificationEventsSkippedTotalMD.clone(),
         ],
-        Arc::new(loadClusterNotificationMetrics),
+        Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &metricsCache| loadClusterNotificationMetrics(app, ctx, m, c)),
     );
 
     let clusterIAMMG = NewMetricsGroup(
@@ -271,7 +272,7 @@ pub fn newMetricGroups(tele: &'static TeleState, r: &prometheus::Registry) -> me
             revocationHealDurationMillisMD.clone(),
             revocationHealLastSuccessMD.clone(),
         ],
-        Arc::new(loadClusterIAMMetrics),
+        Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &metricsCache| loadClusterIAMMetrics(app, ctx, m, c)),
     );
 
     let clusterReplicationMG = NewMetricsGroup(
@@ -293,7 +294,7 @@ pub fn newMetricGroups(tele: &'static TeleState, r: &prometheus::Registry) -> me
             replicationMRFDroppedOperationsMD.clone(),
             replicationMRFDroppedBytesMD.clone(),
         ],
-        Arc::new(loadClusterReplicationMetrics),
+        Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &metricsCache| loadClusterReplicationMetrics(app, ctx, m, c)),
     );
 
     let clusterConfigMG = NewMetricsGroup(
@@ -348,7 +349,7 @@ pub fn newMetricGroups(tele: &'static TeleState, r: &prometheus::Registry) -> me
             ilmVersionsScannedMD.clone(),
             ilmExpiryIncompleteTotalMD.clone(),
         ],
-        Arc::new(loadILMMetrics),
+        Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &metricsCache| loadILMMetrics(app, ctx, m, c)),
     );
 
     let mut allMetricGroups: Vec<MetricsGroup> = vec![
@@ -390,7 +391,7 @@ pub fn newMetricGroups(tele: &'static TeleState, r: &prometheus::Registry) -> me
         if !mg.CollectorPath.0.starts_with(clusterBasePath) {
             mg.AddExtraLabels(&[
                 serverName,
-                &app().rt.local_node_name.read(),
+                &app.rt.local_node_name.read(),
                 // poolIndex, strconv.Itoa(globalLocalPoolIdx),
             ]);
         }

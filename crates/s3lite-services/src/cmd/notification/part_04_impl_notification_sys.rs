@@ -46,7 +46,7 @@ impl NotificationSys {
         let mut locksResp = std::mem::take(&mut *locksResp.lock().unwrap());
         locksResp.push(Some(PeerLocks {
             Addr: getHostName(r),
-            Locks: app().infra.lock_server.DupLockMap(),
+            Locks: self.app.infra.lock_server.DupLockMap(),
         }));
         locksResp
     }
@@ -78,12 +78,12 @@ impl NotificationSys {
     pub async fn DeleteBucketMetadata(&self, ctx: &Ctx, bucketName: &str) {
         let sys = self;
         currentReplicationStats().Delete(bucketName);
-        app().buckets.bucket_metadata_sys.Remove(&[bucketName.to_string()]);
-        app().repl.bucket_target_sys.Delete(bucketName);
-        app().notify.event_notifier.RemoveNotification(bucketName);
-        app().tele.bucket_conn_stats.delete(bucketName);
-        app().tele.bucket_http_stats.delete(bucketName);
-        app().infra.metacache.deleteBucketCache(bucketName).await;
+        self.app.buckets.bucket_metadata_sys.Remove(&[bucketName.to_string()]);
+        self.app.repl.bucket_target_sys.Delete(bucketName);
+        self.app.notify.event_notifier.RemoveNotification(bucketName);
+        self.app.tele.bucket_conn_stats.delete(bucketName);
+        self.app.tele.bucket_http_stats.delete(bucketName);
+        self.app.infra.metacache.deleteBucketCache(bucketName).await;
 
         let ng = WithNPeers(sys.peerClients.len());
         for (idx, client) in sys.peerClients.iter().enumerate() {
@@ -177,7 +177,7 @@ impl NotificationSys {
             }
         }
         let mut bucketStats = std::mem::take(&mut *bucketStats.lock().unwrap());
-        if let Some(st) = app().repl.replication_stats.load_full() {
+        if let Some(st) = self.app.repl.replication_stats.load_full() {
             bucketStats.push(BucketStats {
                 ReplicationStats: st.Get(bucketName),
                 QueueStats: ReplicationQueueStats { Nodes: vec![st.getNodeQueueStats(bucketName)], ..Default::default() },

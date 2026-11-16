@@ -240,7 +240,7 @@ impl SiteReplicationSys {
         let makeRemotesConcErr = state
             .concDo(
                 Some(Box::new(|| {
-                    async { state.annotateErr(configureReplication, self.PeerBucketConfigureReplHandler(&app().repl, bucket).await) }.boxed()
+                    async { state.annotateErr(configureReplication, self.PeerBucketConfigureReplHandler(&self.deps().repl, bucket).await) }.boxed()
                 })),
                 Box::new(|deploymentID: String, p: madmin::PeerInfo| {
                     async move {

@@ -121,7 +121,7 @@ impl objectAPIHandlers {
     pub async fn GetObjectLambdaHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let ctx = newContext(r, w, "GetObjectLambda");
 
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);
+        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let auth = self.auth(); move |r| mustGetClaimsFromTokenWith(&auth, r) }, &[]);
 
         let objectAPI = self.ObjectAPI();
         if objectAPI.is_none() {
@@ -140,7 +140,7 @@ impl objectAPIHandlers {
         };
 
         // Check for auth type to return S3 compatible error.
-        let (cred, _, s3Error) = checkRequestAuthTypeCredential(&ctx, r, policy::GetObjectAction).await;
+        let (cred, _, s3Error) = checkRequestAuthTypeCredentialWith(&self.auth(), &ctx, r, policy::GetObjectAction).await;
         if s3Error != ErrNone {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
             return;

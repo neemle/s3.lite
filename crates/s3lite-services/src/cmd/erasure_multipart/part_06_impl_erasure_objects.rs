@@ -479,7 +479,7 @@ impl erasureObjects {
                         getObjectInfo = f.clone();
                     }
                     if fi.VersionID == "" || fi.VersionID == nullVersionID {
-                        if let Err(err) = checkObjectLockedForOverwrite(&GlobalContext, bucket, object, &getObjectInfo).await {
+                        if let Err(err) = checkObjectLockedForOverwrite(self.deps.buckets, &GlobalContext, bucket, object, &getObjectInfo).await {
                             return Err(toObjectErr(err, &[bucket, object]));
                         }
                     } else {

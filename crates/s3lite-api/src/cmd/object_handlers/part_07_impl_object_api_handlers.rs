@@ -46,7 +46,7 @@ impl objectAPIHandlers {
         let mut ctx = newContext(r, w, "PutObject");
         let hp = HandlerPtrs::new(w, r);
         let auditCtx = ctx.clone();
-        let auditClaims = mustGetClaimsFromToken(r);
+        let auditClaims = mustGetClaimsFromTokenWith(&self.auth(), r);
         scopeguard::defer! { logger::AuditLog(&auditCtx, Some(&*hp.w()), Some(&*hp.r()), auditClaims, &[]); }
 
         let objectAPI = self.ObjectAPI();
@@ -150,7 +150,7 @@ impl objectAPIHandlers {
         let requestTags = metadata.get(xhttp::AmzObjectTagging).cloned();
         let hasRequestTags = requestTags.is_some();
         let requestTagsPtr: Option<String> = if hasRequestTags { requestTags.clone() } else { None };
-        s3Err = isPutActionAllowedWithRequestTags(&ctx, rAuthType, &bucket, &object, r, policy::PutObjectAction, requestTagsPtr.as_deref()).await;
+        s3Err = isPutActionAllowedTaggedWith(&self.auth(), &ctx, r, policy::PutObjectAction, PutTarget { atype: rAuthType, bucketName: &bucket, objectName: &object, requestTags: requestTagsPtr.as_deref() }).await;
         if s3Err != ErrNone {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Err), &r.URL);
             return;
@@ -202,7 +202,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        if let Err(err) = enforceBucketQuotaHard(&ctx, &bucket, size).await {
+        if let Err(err) = enforceBucketQuotaHard(&self.app.buckets, &ctx, &bucket, size).await {
             writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
             return;
         }
@@ -360,8 +360,10 @@ impl objectAPIHandlers {
             }));
         }
 
-        let retPerms = isPutActionAllowed(&ctx, getRequestAuthType(r), &bucket, &object, r, policy::PutObjectRetentionAction).await;
-        let holdPerms = isPutActionAllowed(&ctx, getRequestAuthType(r), &bucket, &object, r, policy::PutObjectLegalHoldAction).await;
+        let atype = getRequestAuthType(r);
+        let retPerms = isPutActionAllowedTaggedWith(&self.auth(), &ctx, r, policy::PutObjectRetentionAction, PutTarget { atype, bucketName: &bucket, objectName: &object, requestTags: None }).await;
+        let atype = getRequestAuthType(r);
+        let holdPerms = isPutActionAllowedTaggedWith(&self.auth(), &ctx, r, policy::PutObjectLegalHoldAction, PutTarget { atype, bucketName: &bucket, objectName: &object, requestTags: None }).await;
 
         // getObjectInfo := objectAPI.GetObjectInfo
         let getObjectInfo: GetObjectInfoFn = g23_get_object_info_fn(objectAPI.clone(), None, false);
@@ -559,8 +561,8 @@ impl objectAPIHandlers {
         if !self.app.tiers.tier_config_mgr.Empty() {
             // Schedule object for immediate transition if eligible.
             objInfo.ETag = origETag;
-            enqueueTransitionImmediate(objInfo.clone(), lcEventSrc_s3PutObject).await;
-            os.Sweep();
+            enqueueTransitionImmediate(self.app, objInfo.clone(), lcEventSrc_s3PutObject).await;
+            os.Sweep(&self.app.ilm);
         }
     }
 }

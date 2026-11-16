@@ -210,7 +210,7 @@ impl adminAPIHandlers {
         let ctx = r.Context();
 
         // Validate request signature.
-        let (_, adminAPIErr) = checkAdminRequestAuth(&ctx, r, policy::ServerInfoAdminAction, "").await;
+        let (_, adminAPIErr) = checkAdminRequestAuthWith(&self.auth(), &ctx, r, policy::ServerInfoAdminAction, "").await;
         if adminAPIErr != ErrNone {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(adminAPIErr), &r.URL);
             return;

@@ -24,7 +24,7 @@ impl objectAPIHandlers {
     pub async fn PutBucketCorsHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let ctx = newContext(r, w, "PutBucketCors");
 
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);
+        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let auth = self.auth(); move |r| mustGetClaimsFromTokenWith(&auth, r) }, &[]);
 
         let objAPI = self.ObjectAPI();
         if objAPI.is_none() {
@@ -36,7 +36,7 @@ impl objectAPIHandlers {
         let vars = mux::Vars(r);
         let bucket = vars.get("bucket").cloned().unwrap_or_default();
 
-        let s3Error = checkRequestAuthType(&ctx, r, policy::PutBucketCorsAction, &bucket, "").await;
+        let s3Error = checkRequestAuthTypeWith(&self.auth(), &ctx, r, policy::PutBucketCorsAction, ObjRef { bucket: &bucket, object: "" }).await;
         if s3Error != ErrNone {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
             return;
@@ -121,7 +121,7 @@ impl objectAPIHandlers {
     pub async fn GetBucketCorsHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let ctx = newContext(r, w, "GetBucketCors");
 
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);
+        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let auth = self.auth(); move |r| mustGetClaimsFromTokenWith(&auth, r) }, &[]);
 
         let objAPI = self.ObjectAPI();
         if objAPI.is_none() {
@@ -133,7 +133,7 @@ impl objectAPIHandlers {
         let vars = mux::Vars(r);
         let bucket = vars.get("bucket").cloned().unwrap_or_default();
 
-        let s3Error = checkRequestAuthType(&ctx, r, policy::GetBucketCorsAction, &bucket, "").await;
+        let s3Error = checkRequestAuthTypeWith(&self.auth(), &ctx, r, policy::GetBucketCorsAction, ObjRef { bucket: &bucket, object: "" }).await;
         if s3Error != ErrNone {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
             return;
@@ -163,7 +163,7 @@ impl objectAPIHandlers {
     pub async fn DeleteBucketCorsHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let ctx = newContext(r, w, "DeleteBucketCors");
 
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);
+        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let auth = self.auth(); move |r| mustGetClaimsFromTokenWith(&auth, r) }, &[]);
 
         let objAPI = self.ObjectAPI();
         if objAPI.is_none() {
@@ -175,7 +175,7 @@ impl objectAPIHandlers {
         let vars = mux::Vars(r);
         let bucket = vars.get("bucket").cloned().unwrap_or_default();
 
-        let s3Error = checkRequestAuthType(&ctx, r, policy::DeleteBucketCorsAction, &bucket, "").await;
+        let s3Error = checkRequestAuthTypeWith(&self.auth(), &ctx, r, policy::DeleteBucketCorsAction, ObjRef { bucket: &bucket, object: "" }).await;
         if s3Error != ErrNone {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
             return;

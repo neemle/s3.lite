@@ -39,7 +39,7 @@ impl objectAPIHandlers {
     pub async fn DeleteObjectHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let mut ctx = newContext(r, w, "DeleteObject");
 
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);
+        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let auth = self.auth(); move |r| mustGetClaimsFromTokenWith(&auth, r) }, &[]);
 
         let vars = mux::Vars(r);
         let bucket = vars.get("bucket").cloned().unwrap_or_default();
@@ -66,7 +66,7 @@ impl objectAPIHandlers {
         let reqInfo = reqInfo.unwrap();
         reqInfo.set_bucket_name(bucket.clone());
         reqInfo.set_object_name(object.clone());
-        let s3Error = authenticateRequest(&ctx, r, policy::DeleteObjectAction).await;
+        let s3Error = authenticateRequestWith(&self.auth(), &ctx, r, policy::DeleteObjectAction).await;
         if s3Error != ErrNone {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
             return;
@@ -78,9 +78,9 @@ impl objectAPIHandlers {
         }
         let s3Error: APIErrorCode;
         if trustedReplication {
-            s3Error = authorizeReplicationDelete(&ctx, r).await;
+            s3Error = authorizeReplicationDeleteWith(&self.auth(), &ctx, r).await;
         } else {
-            s3Error = authorizeRequest(&ctx, r, deleteObjectAction(&reqInfo.VersionID.get())).await;
+            s3Error = authorizeRequestWith(&self.auth(), &ctx, r, deleteObjectAction(&reqInfo.VersionID.get())).await;
         }
         if s3Error != ErrNone {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
@@ -125,7 +125,7 @@ impl objectAPIHandlers {
             }
         }
 
-        let mut opts = match delOpts(&ctx, r, &bucket, &object).await {
+        let mut opts = match delOpts(&self.app.buckets, &ctx, r, &bucket, &object).await {
             Ok(o) => o,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
@@ -188,7 +188,7 @@ impl objectAPIHandlers {
             }));
         }
 
-        let (_, rcfg) = match checkBucketDeleteMetadata(&bucket).await {
+        let (_, rcfg) = match checkBucketDeleteMetadata(&self.app.buckets, &bucket).await {
             Ok(v) => v,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
@@ -340,7 +340,7 @@ impl objectAPIHandlers {
 
         // Remove the transitioned object whose object version is being overwritten.
         if !self.app.tiers.tier_config_mgr.Empty() {
-            os.lock().unwrap().Sweep();
+            os.lock().unwrap().Sweep(&self.app.ilm);
         }
     }
 }

@@ -277,11 +277,11 @@ fn answerPanickedRequest(w: &mut http::ResponseWriterHandle, r: &http::Request, 
 
 // setUploadForwardingMiddleware middleware forwards multiparts requests
 // in a site replication setup to peer that initiated the upload
-pub fn setUploadForwardingMiddleware(h: http::Handler) -> http::Handler {
+pub fn setUploadForwardingMiddleware(repl: &'static ReplState, h: http::Handler) -> http::Handler {
     http::HandlerFunc::new(move |mut w: http::ResponseWriterHandle, mut r: http::Request| {
         let h = h.clone();
         async move {
-        if !app().repl.site_replication_sys.isEnabled()
+        if !repl.site_replication_sys.isEnabled()
             || guessIsHealthCheckReq(Some(&mut r)) || guessIsMetricsReq(Some(&mut r))
             || guessIsRPCReq(Some(&r)) || guessIsLoginSTSReq(Some(&r)) || isAdminReq(&r)
         {
@@ -300,7 +300,7 @@ pub fn setUploadForwardingMiddleware(h: http::Handler) -> http::Handler {
                     return;
                 }
             };
-            let (remote, selfPeer) = app().repl.site_replication_sys.getPeerForUpload(&deplID).await;
+            let (remote, selfPeer) = repl.site_replication_sys.getPeerForUpload(&deplID).await;
             if selfPeer {
                 h.ServeHTTP(w, r).await;
                 return;

@@ -18,7 +18,7 @@ impl objectAPIHandlers {
     pub async fn PutBucketLifecycleHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let ctx = newContext(r, w, "PutBucketLifecycle");
 
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);
+        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let auth = self.auth(); move |r| mustGetClaimsFromTokenWith(&auth, r) }, &[]);
 
         let objAPI = self.ObjectAPI();
         if objAPI.is_none() {
@@ -36,7 +36,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        let s3Error = checkRequestAuthType(&ctx, r, policy::PutBucketLifecycleAction, &bucket, "").await;
+        let s3Error = checkRequestAuthTypeWith(&self.auth(), &ctx, r, policy::PutBucketLifecycleAction, ObjRef { bucket: &bucket, object: "" }).await;
         if s3Error != ErrNone {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
             return;
@@ -133,7 +133,7 @@ impl objectAPIHandlers {
     pub async fn GetBucketLifecycleHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let ctx = newContext(r, w, "GetBucketLifecycle");
 
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);
+        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let auth = self.auth(); move |r| mustGetClaimsFromTokenWith(&auth, r) }, &[]);
 
         let objAPI = self.ObjectAPI();
         if objAPI.is_none() {
@@ -157,7 +157,7 @@ impl objectAPIHandlers {
             }
         }
 
-        let s3Error = checkRequestAuthType(&ctx, r, policy::GetBucketLifecycleAction, &bucket, "").await;
+        let s3Error = checkRequestAuthTypeWith(&self.auth(), &ctx, r, policy::GetBucketLifecycleAction, ObjRef { bucket: &bucket, object: "" }).await;
         if s3Error != ErrNone {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
             return;
@@ -199,7 +199,7 @@ impl objectAPIHandlers {
     pub async fn DeleteBucketLifecycleHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let ctx = newContext(r, w, "DeleteBucketLifecycle");
 
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);
+        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let auth = self.auth(); move |r| mustGetClaimsFromTokenWith(&auth, r) }, &[]);
 
         let objAPI = self.ObjectAPI();
         if objAPI.is_none() {
@@ -211,7 +211,7 @@ impl objectAPIHandlers {
         let vars = mux::Vars(r);
         let bucket = vars.get("bucket").cloned().unwrap_or_default();
 
-        let s3Error = checkRequestAuthType(&ctx, r, policy::PutBucketLifecycleAction, &bucket, "").await;
+        let s3Error = checkRequestAuthTypeWith(&self.auth(), &ctx, r, policy::PutBucketLifecycleAction, ObjRef { bucket: &bucket, object: "" }).await;
         if s3Error != ErrNone {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
             return;

@@ -50,9 +50,9 @@ pub(super) fn formatRFC3339Nano(t: &Timestamp) -> String {
 // checkBucketDeleteMetadata loads bucket versioning and Object Lock configs
 // fail-closed so delete handlers never fall back to unversioned/unlocked
 // defaults when bucket metadata cannot be read.
-pub async fn checkBucketDeleteMetadata(bucketName: &str) -> Result<(Option<Arc<versioning::Versioning>>, objectlock::Retention)> {
-    let vc = Some(Arc::new(app().buckets.bucket_versioning_sys.Get(bucketName).await?));
-    let rcfg = app().buckets.bucket_object_lock_sys.Get(bucketName).await?;
+pub async fn checkBucketDeleteMetadata(buckets: &BucketsState, bucketName: &str) -> Result<(Option<Arc<versioning::Versioning>>, objectlock::Retention)> {
+    let vc = Some(Arc::new(buckets.bucket_versioning_sys.Get(bucketName).await?));
+    let rcfg = buckets.bucket_object_lock_sys.Get(bucketName).await?;
     Ok((vc, rcfg))
 }
 
@@ -290,11 +290,11 @@ pub async fn enforceRetentionBypassForPut(ctx: &Ctx, r: &Request, oi: &ObjectInf
 // checkObjectLockedForOverwrite re-checks under the object write lock whether an
 // in-place write to the null version (such as a directory object) would
 // overwrite a locked version in an Object Lock bucket.
-pub async fn checkObjectLockedForOverwrite(ctx: &Ctx, bucket: &str, object: &str, getObjectInfoFn: &GetObjectInfoFn) -> Result<()> {
+pub async fn checkObjectLockedForOverwrite(buckets: &BucketsState, ctx: &Ctx, bucket: &str, object: &str, getObjectInfoFn: &GetObjectInfoFn) -> Result<()> {
     if isSysMetaBucketName(bucket) {
         return Ok(());
     }
-    let retentionCfg = app().buckets.bucket_object_lock_sys.Get(bucket).await?;
+    let retentionCfg = buckets.bucket_object_lock_sys.Get(bucket).await?;
     if !retentionCfg.LockEnabled {
         return Ok(());
     }

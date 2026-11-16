@@ -24,7 +24,7 @@ impl objectAPIHandlers {
     pub async fn ResetBucketReplicationStartHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let repl = &self.app.repl;
         let ctx = newContext(r, w, "ResetBucketReplicationStart");
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);
+        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let auth = self.auth(); move |r| mustGetClaimsFromTokenWith(&auth, r) }, &[]);
 
         let vars = mux::Vars(r);
         let bucket = vars.get("bucket").cloned().unwrap_or_default();
@@ -59,7 +59,7 @@ impl objectAPIHandlers {
         }
         let objectAPI = objectAPI.unwrap();
 
-        let s3Error = checkRequestAuthType(&ctx, r, policy::ResetBucketReplicationStateAction, &bucket, "").await;
+        let s3Error = checkRequestAuthTypeWith(&self.auth(), &ctx, r, policy::ResetBucketReplicationStateAction, ObjRef { bucket: &bucket, object: "" }).await;
         if s3Error != ErrNone {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
             return;
@@ -174,7 +174,7 @@ impl objectAPIHandlers {
     // This API is a s3.lite only extension
     pub async fn ResetBucketReplicationStatusHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let ctx = newContext(r, w, "ResetBucketReplicationStatus");
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);
+        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let auth = self.auth(); move |r| mustGetClaimsFromTokenWith(&auth, r) }, &[]);
 
         let vars = mux::Vars(r);
         let bucket = vars.get("bucket").cloned().unwrap_or_default();
@@ -187,7 +187,7 @@ impl objectAPIHandlers {
         }
         let objectAPI = objectAPI.unwrap();
 
-        let s3Error = checkRequestAuthType(&ctx, r, policy::ResetBucketReplicationStateAction, &bucket, "").await;
+        let s3Error = checkRequestAuthTypeWith(&self.auth(), &ctx, r, policy::ResetBucketReplicationStateAction, ObjRef { bucket: &bucket, object: "" }).await;
         if s3Error != ErrNone {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
             return;

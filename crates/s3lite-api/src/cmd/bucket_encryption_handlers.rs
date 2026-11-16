@@ -23,7 +23,7 @@ impl objectAPIHandlers {
     pub async fn PutBucketEncryptionHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let ctx = newContext(r, w, "PutBucketEncryption");
 
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);
+        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let auth = self.auth(); move |r| mustGetClaimsFromTokenWith(&auth, r) }, &[]);
 
         let objAPI = self.ObjectAPI();
         if objAPI.is_none() {
@@ -35,7 +35,7 @@ impl objectAPIHandlers {
         let vars = mux::Vars(r);
         let bucket = vars.get("bucket").cloned().unwrap_or_default();
 
-        let s3Error = checkRequestAuthType(&ctx, r, policy::PutBucketEncryptionAction, &bucket, "").await;
+        let s3Error = checkRequestAuthTypeWith(&self.auth(), &ctx, r, policy::PutBucketEncryptionAction, ObjRef { bucket: &bucket, object: "" }).await;
         if s3Error != ErrNone {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
             return;
@@ -119,7 +119,7 @@ impl objectAPIHandlers {
     pub async fn GetBucketEncryptionHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let ctx = newContext(r, w, "GetBucketEncryption");
 
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);
+        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let auth = self.auth(); move |r| mustGetClaimsFromTokenWith(&auth, r) }, &[]);
 
         let objAPI = self.ObjectAPI();
         if objAPI.is_none() {
@@ -131,7 +131,7 @@ impl objectAPIHandlers {
         let vars = mux::Vars(r);
         let bucket = vars.get("bucket").cloned().unwrap_or_default();
 
-        let s3Error = checkRequestAuthType(&ctx, r, policy::GetBucketEncryptionAction, &bucket, "").await;
+        let s3Error = checkRequestAuthTypeWith(&self.auth(), &ctx, r, policy::GetBucketEncryptionAction, ObjRef { bucket: &bucket, object: "" }).await;
         if s3Error != ErrNone {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
             return;
@@ -167,7 +167,7 @@ impl objectAPIHandlers {
     pub async fn DeleteBucketEncryptionHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let ctx = newContext(r, w, "DeleteBucketEncryption");
 
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);
+        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let auth = self.auth(); move |r| mustGetClaimsFromTokenWith(&auth, r) }, &[]);
 
         let objAPI = self.ObjectAPI();
         if objAPI.is_none() {
@@ -179,7 +179,7 @@ impl objectAPIHandlers {
         let vars = mux::Vars(r);
         let bucket = vars.get("bucket").cloned().unwrap_or_default();
 
-        let s3Error = checkRequestAuthType(&ctx, r, policy::PutBucketEncryptionAction, &bucket, "").await;
+        let s3Error = checkRequestAuthTypeWith(&self.auth(), &ctx, r, policy::PutBucketEncryptionAction, ObjRef { bucket: &bucket, object: "" }).await;
         if s3Error != ErrNone {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
             return;

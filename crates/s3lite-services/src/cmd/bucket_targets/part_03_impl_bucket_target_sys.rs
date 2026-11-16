@@ -126,7 +126,7 @@ impl BucketTargetSys {
 
     /// GetRemoteTargetClient returns S3 client for replication target instance
     pub fn GetRemoteTargetClient(&self, bucket: &str, arn: &str) -> Option<Arc<TargetClient>> {
-        let repl = &app().repl;
+        let (repl, buckets) = (self.repl, self.buckets);
         let sys = self;
         let tgt: arnTarget;
         {
@@ -149,7 +149,7 @@ impl BucketTargetSys {
             sys.markRefreshInProgress(bucket, arn);
             let (bucket, arn) = (bucket.to_string(), arn.to_string());
             tokio::spawn(async move {
-                if let Ok(tgts) = app().buckets.bucket_metadata_sys.GetBucketTargetsConfig(&bucket).await {
+                if let Ok(tgts) = buckets.bucket_metadata_sys.GetBucketTargetsConfig(&bucket).await {
                     repl.bucket_target_sys.UpdateAllTargets(&bucket, Some(&*tgts));
                 }
                 repl.bucket_target_sys.markRefreshDone(&bucket, &arn);
@@ -179,7 +179,7 @@ impl BucketTargetSys {
 }
 
 /// NewBucketTargetSys - creates new replication system.
-pub fn NewBucketTargetSys(ctx: Ctx) -> Arc<BucketTargetSys> {
+pub fn NewBucketTargetSys(ctx: Ctx, app: &'static AppState) -> Arc<BucketTargetSys> {
     let sys = Arc::new(BucketTargetSys {
         RWMutex: parking_lot::RwLock::new(()),
         arnRemotesMap: parking_lot::Mutex::new(HashMap::new()),
@@ -187,8 +187,10 @@ pub fn NewBucketTargetSys(ctx: Ctx) -> Arc<BucketTargetSys> {
         arnErrsMap: parking_lot::Mutex::new(HashMap::new()),
         hMutex: parking_lot::RwLock::new(()),
         hc: parking_lot::Mutex::new(HashMap::new()),
-        hcClient: newHCClient(),
+        hcClient: newHCClient(&app.repl),
         aMutex: parking_lot::RwLock::new(()),
+        repl: &app.repl,
+        buckets: &app.buckets,
     });
     // reload healthCheck endpoints map periodically to remove stale endpoints from the map.
     spawnHealthRoutines(&sys, &ctx);
@@ -294,7 +296,7 @@ impl BucketTargetSys {
                 Creds: creds,
                 Secure: tcfg.Secure,
                 Region: tcfg.Region.clone(),
-                Transport: app().repl.remote_target_transport.clone(),
+                Transport: self.repl.remote_target_transport.clone(),
                 ..Default::default()
             },
         )?;

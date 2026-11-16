@@ -34,7 +34,7 @@ impl objectAPIHandlers {
     pub async fn GetBucketLocationHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let ctx = newContext(r, w, "GetBucketLocation");
 
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);
+        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let auth = self.auth(); move |r| mustGetClaimsFromTokenWith(&auth, r) }, &[]);
 
         let vars = mux::Vars(r);
         let bucket = vars.get("bucket").cloned().unwrap_or_default();
@@ -46,7 +46,7 @@ impl objectAPIHandlers {
         }
         let objectAPI = objectAPI.unwrap();
 
-        let s3Error = checkRequestAuthType(&ctx, r, policy::GetBucketLocationAction, &bucket, "").await;
+        let s3Error = checkRequestAuthTypeWith(&self.auth(), &ctx, r, policy::GetBucketLocationAction, ObjRef { bucket: &bucket, object: "" }).await;
         if s3Error != ErrNone {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
             return;
@@ -84,7 +84,7 @@ impl objectAPIHandlers {
     pub async fn ListMultipartUploadsHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let ctx = newContext(r, w, "ListMultipartUploads");
 
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);
+        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let auth = self.auth(); move |r| mustGetClaimsFromTokenWith(&auth, r) }, &[]);
 
         let vars = mux::Vars(r);
         let bucket = vars.get("bucket").cloned().unwrap_or_default();
@@ -96,7 +96,7 @@ impl objectAPIHandlers {
         }
         let objectAPI = objectAPI.unwrap();
 
-        let s3Error = checkRequestAuthType(&ctx, r, policy::ListBucketMultipartUploadsAction, &bucket, "").await;
+        let s3Error = checkRequestAuthTypeWith(&self.auth(), &ctx, r, policy::ListBucketMultipartUploadsAction, ObjRef { bucket: &bucket, object: "" }).await;
         if s3Error != ErrNone {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
             return;
@@ -135,7 +135,7 @@ impl objectAPIHandlers {
     pub async fn ListBucketsHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let ctx = newContext(r, w, "ListBuckets");
 
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);
+        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let auth = self.auth(); move |r| mustGetClaimsFromTokenWith(&auth, r) }, &[]);
 
         let objectAPI = self.ObjectAPI();
         if objectAPI.is_none() {
@@ -146,7 +146,7 @@ impl objectAPIHandlers {
 
         // listBuckets := objectAPI.ListBuckets
 
-        let (cred, owner, s3Error) = checkRequestAuthTypeCredential(&ctx, r, policy::ListAllMyBucketsAction).await;
+        let (cred, owner, s3Error) = checkRequestAuthTypeCredentialWith(&self.auth(), &ctx, r, policy::ListAllMyBucketsAction).await;
         if s3Error != ErrNone && s3Error != ErrAccessDenied {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
             return;

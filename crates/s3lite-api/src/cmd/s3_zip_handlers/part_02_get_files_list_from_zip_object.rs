@@ -83,7 +83,7 @@ impl objectAPIHandlers {
         };
 
         setReqInfoBucketObject(ctx, Some(bucket), Some(&zipPath));
-        let s3Error = authenticateRequest(ctx, r, policy::GetObjectAction).await;
+        let s3Error = authenticateRequestWith(&self.auth(), ctx, r, policy::GetObjectAction).await;
         if s3Error != ErrNone {
             writeErrorResponseHeadersOnly(w, errorCodes.ToAPIErr(s3Error));
             return;

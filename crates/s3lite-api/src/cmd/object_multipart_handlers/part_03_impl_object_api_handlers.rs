@@ -34,7 +34,7 @@ impl objectAPIHandlers {
     pub async fn CopyObjectPartHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let mut ctx = newContext(r, w, "CopyObjectPart");
 
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);
+        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let auth = self.auth(); move |r| mustGetClaimsFromTokenWith(&auth, r) }, &[]);
 
         let objectAPI = self.ObjectAPI();
         if objectAPI.is_none() {
@@ -59,7 +59,7 @@ impl objectAPIHandlers {
             }
         };
 
-        let s3Error = checkRequestAuthType(&ctx, r, policy::PutObjectAction, &dstBucket, &dstObject).await;
+        let s3Error = checkRequestAuthTypeWith(&self.auth(), &ctx, r, policy::PutObjectAction, ObjRef { bucket: &dstBucket, object: &dstObject }).await;
         if s3Error != ErrNone {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
             return;
@@ -279,7 +279,7 @@ impl objectAPIHandlers {
             }
         };
 
-        if let Err(err) = enforceBucketQuotaHard(&ctx, &dstBucket, actualPartSize).await {
+        if let Err(err) = enforceBucketQuotaHard(&self.app.buckets, &ctx, &dstBucket, actualPartSize).await {
             writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
             return;
         }

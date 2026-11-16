@@ -41,7 +41,7 @@ impl NotificationSys {
             peersLogOnceIf(&ctx, err.as_ref(), &sys.peerClients[index].as_ref().unwrap().host.String(), &[]);
         }
         let mut reports = std::mem::take(&mut *reports.lock().unwrap());
-        reports.push(Some(app().repl.bucket_monitor.GetReport(&bandwidth::SelectBuckets(buckets.to_vec()))));
+        reports.push(Some(self.app.repl.bucket_monitor.GetReport(&bandwidth::SelectBuckets(buckets.to_vec()))));
         let mut consolidatedReport = bandwidth::BucketBandwidthReport {
             BucketStats: HashMap::new(),
             ..Default::default()
@@ -204,7 +204,7 @@ impl NotificationSys {
         let results: Arc<Mutex<Vec<madmin::NetperfNodeResult>>> = Arc::new(Mutex::new((0..length).map(|_| madmin::NetperfNodeResult::default()).collect()));
 
         let mut scheme = "http";
-        if app().rt.is_tls.load(std::sync::atomic::Ordering::SeqCst) {
+        if self.app.rt.is_tls.load(std::sync::atomic::Ordering::SeqCst) {
             scheme = "https";
         }
 
@@ -235,11 +235,12 @@ impl NotificationSys {
         }
 
         let (ctx2, results2) = (ctx.clone(), results.clone());
+        let app = self.app;
         wg.spawn(async move {
             let r = netperf(&ctx2, duration).await;
             let u = url::URL {
                 Scheme: scheme.to_string(),
-                Host: app().rt.local_node_name.read().clone(),
+                Host: app.rt.local_node_name.read().clone(),
                 ..Default::default()
             };
             let mut results = results2.lock().unwrap();
@@ -265,7 +266,7 @@ impl NotificationSys {
         let results: Arc<Mutex<Vec<SpeedTestResult>>> = Arc::new(Mutex::new((0..length).map(|_| SpeedTestResult::default()).collect()));
 
         let mut scheme = "http";
-        if app().rt.is_tls.load(std::sync::atomic::Ordering::SeqCst) {
+        if self.app.rt.is_tls.load(std::sync::atomic::Ordering::SeqCst) {
             scheme = "https";
         }
 
@@ -296,11 +297,12 @@ impl NotificationSys {
         }
 
         let (ctx2, results2, sopts2) = (ctx.clone(), results.clone(), sopts.clone());
+        let app = self.app;
         wg.spawn(async move {
             let rr = selfSpeedTest(&ctx2, sopts2).await;
             let u = url::URL {
                 Scheme: scheme.to_string(),
-                Host: app().rt.local_node_name.read().clone(),
+                Host: app.rt.local_node_name.read().clone(),
                 ..Default::default()
             };
             let mut results = results2.lock().unwrap();

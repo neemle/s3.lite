@@ -341,7 +341,7 @@ pub fn checkClaimsFromTokenWith(auth: &AuthCtx<'_>, r: &http::Request, cred: &au
         return (None, toAPIErrorCode(&r.Context(), anyhow::Error::new(AuthTokenError::InvalidAccessKeyID)));
     }
     let mut secret = auth.iam.active_cred.read().SecretKey.clone();
-    if app().repl.site_replication_sys.isEnabled() && cred.AccessKey != siteReplicatorSvcAcc {
+    if auth.repl.site_replication_sys.isEnabled() && cred.AccessKey != siteReplicatorSvcAcc {
         let nsecret = match getTokenSigningKey() {
             Ok(n) => n,
             Err(err) => return (None, toAPIErrorCode(&r.Context(), err)),
@@ -379,10 +379,14 @@ pub fn checkClaimsFromToken(r: &http::Request, cred: &auth::Credentials) -> (Opt
 //
 // returns APIErrorCode if any to be replied to the client.
 pub async fn checkRequestAuthType(ctx: &Ctx, r: &mut http::Request, action: policy::Action, bucketName: &str, objectName: &str) -> APIErrorCode {
-    logger::GetReqInfo(ctx).unwrap().set_bucket_name(bucketName.to_string());
-    logger::GetReqInfo(ctx).unwrap().set_object_name(objectName.to_string());
+    checkRequestAuthTypeWith(&AuthCtx::global(), ctx, r, action, ObjRef { bucket: bucketName, object: objectName }).await
+}
 
-    let (_, _, s3Err) = checkRequestAuthTypeCredential(ctx, r, action).await;
+pub async fn checkRequestAuthTypeWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &mut http::Request, action: policy::Action, target: ObjRef<'_>) -> APIErrorCode {
+    logger::GetReqInfo(ctx).unwrap().set_bucket_name(target.bucket.to_string());
+    logger::GetReqInfo(ctx).unwrap().set_object_name(target.object.to_string());
+
+    let (_, _, s3Err) = checkRequestAuthTypeCredentialWith(auth, ctx, r, action).await;
     s3Err
 }
 

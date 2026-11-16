@@ -216,6 +216,8 @@ pub struct expiryState {
     pub objAPI: Arc<dyn ObjectLayer>,
 
     pub stats: expiryStats,
+    // The state the expiry reads (lifecycle system, bucket systems).
+    pub app: &'static AppState,
 }
 
 impl expiryState {
@@ -305,13 +307,14 @@ impl expiryState {
 
 // newExpiryState creates an expiryState with buffered channels allocated for
 // each ILM expiry task type.
-pub fn newExpiryState(ctx: Ctx, objAPI: Arc<dyn ObjectLayer>, n: i32) -> Arc<expiryState> {
+pub fn newExpiryState(ctx: Ctx, objAPI: Arc<dyn ObjectLayer>, n: i32, app: &'static AppState) -> Arc<expiryState> {
     let es = Arc::new(expiryState {
         mu: parking_lot::RwLock::new(()),
         workers: parking_lot::RwLock::new(None),
         ctx: ctx,
         objAPI: objAPI,
         stats: expiryStats::default(),
+        app,
     });
     let workers: Vec<mpsc::Sender<expiryOpMsg>> = Vec::with_capacity(n as usize);
     *es.workers.write() = Some(Arc::new(workers));

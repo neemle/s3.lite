@@ -24,6 +24,8 @@ use super::*;
 pub struct NotificationSys {
     pub peerClients: Vec<Option<Arc<peerRESTClient>>>,    // Excludes self
     pub allPeerClients: Vec<Option<Arc<peerRESTClient>>>, // Includes nil client for self
+    // The state the system reports on and reaches into (bucket metadata, targets, replication, runtime, telemetry).
+    pub app: &'static AppState,
 }
 
 // NotificationPeerErr returns error associated for a remote peer.

@@ -196,7 +196,7 @@ impl SiteReplicationSys {
             }
             if missingB.len() > 0 {
                 // configure replication from current cluster to other clusters
-                if let Err(err) = self.PeerBucketConfigureReplHandler(&app().repl, bucket).await {
+                if let Err(err) = self.PeerBucketConfigureReplHandler(&self.deps().repl, bucket).await {
                     return state.annotateErr(configureReplication, Err(err));
                 }
             }
@@ -244,7 +244,7 @@ impl SiteReplicationSys {
     }
 
     pub async fn healBucketReplicationConfig(&self, objAPI: &Arc<dyn ObjectLayer>, bucket: &str, info: &srStatusInfo, opts: &validateReplicationDestinationOptions) -> Result<()> {
-        let repl = &app().repl;
+        let repl = &self.deps().repl;
         let empty: HashMap<String, srBucketStatsSummary> = HashMap::new();
         let bs = info.BucketStats.get(bucket).unwrap_or(&empty);
 

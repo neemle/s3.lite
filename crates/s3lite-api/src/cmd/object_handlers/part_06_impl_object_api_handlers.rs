@@ -252,7 +252,7 @@ impl objectAPIHandlers {
 
         let hp = HandlerPtrs::new(w, r);
         let auditCtx = ctx.clone();
-        let auditClaims = mustGetClaimsFromToken(r);
+        let auditClaims = mustGetClaimsFromTokenWith(&self.auth(), r);
         scopeguard::defer! { logger::AuditLog(&auditCtx, Some(&*hp.w()), Some(&*hp.r()), auditClaims, &[]); }
 
         let objectAPI = self.ObjectAPI();
@@ -273,7 +273,7 @@ impl objectAPIHandlers {
         };
 
         if isDirectiveReplace(&r.Header.Get(xhttp::AmzTagDirective)) {
-            let s3Error = checkRequestAuthType(&ctx, r, policy::PutObjectAction, &dstBucket, &dstObject).await;
+            let s3Error = checkRequestAuthTypeWith(&self.auth(), &ctx, r, policy::PutObjectAction, ObjRef { bucket: &dstBucket, object: &dstObject }).await;
             if s3Error != ErrNone {
                 writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
                 return;
@@ -282,12 +282,12 @@ impl objectAPIHandlers {
             logger::GetReqInfo(&ctx).unwrap().set_bucket_name(dstBucket.clone());
             logger::GetReqInfo(&ctx).unwrap().set_object_name(dstObject.clone());
             logger::GetReqInfo(&ctx).unwrap().set_version_id(String::new());
-            let s3Error = authenticateRequest(&ctx, r, policy::PutObjectAction).await;
+            let s3Error = authenticateRequestWith(&self.auth(), &ctx, r, policy::PutObjectAction).await;
             if s3Error != ErrNone {
                 writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
                 return;
             }
-            if !canPotentiallyAllowAction(&ctx, r, policy::PutObjectAction, &dstBucket, &dstObject).await {
+            if !canPotentiallyAllowActionWith(&self.auth(), &ctx, r, policy::PutObjectAction, ObjRef { bucket: &dstBucket, object: &dstObject }).await {
                 writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrAccessDenied), &r.URL);
                 return;
             }
@@ -559,7 +559,7 @@ impl objectAPIHandlers {
         if !isDirectiveReplace(&r.Header.Get(xhttp::AmzTagDirective)) {
             let copiedTags = srcInfo.UserTags.clone();
             let s3Error = withScopedReqObject(&ctx, &dstBucket, &dstObject, "", || Box::pin(async {
-                authorizeRequestWithTags(&ctx, r, policy::PutObjectAction, "", Some(copiedTags.as_str())).await
+                authorizeRequestWithTagsWith(&self.auth(), &ctx, r, policy::PutObjectAction, TagCtx { existing: "", request: Some(copiedTags.as_str()) }).await
             })).await;
             if s3Error != ErrNone {
                 writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
@@ -614,7 +614,7 @@ impl objectAPIHandlers {
         let length = actualSize;
 
         if !cpSrcDstSame {
-            if let Err(err) = enforceBucketQuotaHard(&lockCtx, &dstBucket, actualSize).await {
+            if let Err(err) = enforceBucketQuotaHard(&self.app.buckets, &lockCtx, &dstBucket, actualSize).await {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
                 return;
             }
@@ -976,7 +976,7 @@ impl objectAPIHandlers {
             let finalDstTags = srcInfo.UserDefined.get(xhttp::AmzObjectTagging).cloned().unwrap_or_default();
             if finalDstTags != srcInfo.UserTags {
                 let s3Error = withScopedReqObject(&ctx, &dstBucket, &dstObject, "", || Box::pin(async {
-                    authorizeRequestWithTags(&ctx, r, policy::PutObjectAction, "", Some(finalDstTags.as_str())).await
+                    authorizeRequestWithTagsWith(&self.auth(), &ctx, r, policy::PutObjectAction, TagCtx { existing: "", request: Some(finalDstTags.as_str()) }).await
                 })).await;
                 if s3Error != ErrNone {
                     writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
@@ -994,8 +994,10 @@ impl objectAPIHandlers {
         // addressed destination and the incoming update may order a replica.
         srcInfo.UserDefined.remove(&format!("{}{}", ReservedMetadataPrefixLower, ObjectLockRetentionTimestamp));
         srcInfo.UserDefined.remove(&format!("{}{}", ReservedMetadataPrefixLower, ObjectLockLegalHoldTimestamp));
-        let retPerms = isPutActionAllowed(&ctx, getRequestAuthType(r), &dstBucket, &dstObject, r, policy::PutObjectRetentionAction).await;
-        let holdPerms = isPutActionAllowed(&ctx, getRequestAuthType(r), &dstBucket, &dstObject, r, policy::PutObjectLegalHoldAction).await;
+        let atype = getRequestAuthType(r);
+        let retPerms = isPutActionAllowedTaggedWith(&self.auth(), &ctx, r, policy::PutObjectRetentionAction, PutTarget { atype, bucketName: &dstBucket, objectName: &dstObject, requestTags: None }).await;
+        let atype = getRequestAuthType(r);
+        let holdPerms = isPutActionAllowedTaggedWith(&self.auth(), &ctx, r, policy::PutObjectLegalHoldAction, PutTarget { atype, bucketName: &dstBucket, objectName: &dstObject, requestTags: None }).await;
 
         // apply default bucket configuration/governance headers for dest side.
         let (retentionMode, retentionDate, legalHold, s3Err) = checkPutObjectLockAllowed(&ctx, r, &dstBucket, &dstObject, &getObjectInfo, retPerms, holdPerms, replicaTrusted).await;
@@ -1294,9 +1296,9 @@ impl objectAPIHandlers {
         if !remoteCallRequired && !self.app.tiers.tier_config_mgr.Empty() {
             // Schedule object for immediate transition if eligible.
             objInfo.ETag = origETag;
-            enqueueTransitionImmediate(objInfo.clone(), lcEventSrc_s3CopyObject).await;
+            enqueueTransitionImmediate(self.app, objInfo.clone(), lcEventSrc_s3CopyObject).await;
             // Remove the transitioned object whose object version is being overwritten.
-            os.as_mut().unwrap().Sweep();
+            os.as_mut().unwrap().Sweep(&self.app.ilm);
         }
     }
 }

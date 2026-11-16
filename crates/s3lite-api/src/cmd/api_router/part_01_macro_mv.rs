@@ -36,6 +36,11 @@ pub struct objectAPIHandlers {
 }
 
 impl objectAPIHandlers {
+    /// What authentication and authorization read: the IAM, configuration and bucket state of this handler set.
+    pub fn auth(&self) -> AuthCtx<'static> {
+        AuthCtx::of(self.app)
+    }
+
     /// Go `api.ObjectAPI()` -- the field is a getter function.
     pub fn ObjectAPI(&self) -> Option<Arc<dyn ObjectLayer>> {
         (self.ObjectAPI)()

@@ -28,6 +28,7 @@ impl NotificationSys {
                 continue;
             };
             let (ctx2, replies2) = (ctx.clone(), replies.clone());
+            let app = self.app;
             wg.spawn({
                 let client = client.clone();
                 async move {
@@ -36,7 +37,7 @@ impl NotificationSys {
                         Ok(info) => info,
                         Err(_) => {
                             let mut info = StorageInfo::default();
-                            info.Disks = getOfflineDisks(&client.host.String(), &app().rt.endpoints.read());
+                            info.Disks = getOfflineDisks(&client.host.String(), &app.rt.endpoints.read());
                             info
                         }
                     };
@@ -68,6 +69,7 @@ impl NotificationSys {
                 continue;
             };
             let (ctx2, reply2) = (ctx.clone(), reply.clone());
+            let app = self.app;
             wg.spawn({
                 let client = client.clone();
                 async move {
@@ -79,7 +81,7 @@ impl NotificationSys {
                             let mut info = madmin::ServerProperties::default();
                             info.Endpoint = client.host.String();
                             info.State = madmin::ItemOffline.to_string();
-                            info.Disks = getOfflineDisks(&info.Endpoint, &app().rt.endpoints.read());
+                            info.Disks = getOfflineDisks(&info.Endpoint, &app.rt.endpoints.read());
                             info
                         }
                     };
@@ -138,10 +140,11 @@ impl NotificationSys {
 }
 
 // NewNotificationSys - creates new notification system object.
-pub fn NewNotificationSys(endpoints: EndpointServerPools) -> NotificationSys {
+pub fn NewNotificationSys(endpoints: EndpointServerPools, app: &'static AppState) -> NotificationSys {
     let (remote, all) = newPeerRestClients(&endpoints, rootRpcHost());
     NotificationSys {
         peerClients: remote.into_iter().map(Some).collect(),
         allPeerClients: all,
+        app,
     }
 }

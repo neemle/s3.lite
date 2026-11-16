@@ -128,7 +128,7 @@ impl objectAPIHandlers {
     pub async fn SelectObjectContentHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let mut ctx = newContext(r, w, "SelectObject");
 
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);
+        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let auth = self.auth(); move |r| mustGetClaimsFromTokenWith(&auth, r) }, &[]);
 
         // Fetch object stat info.
         let objectAPI = self.ObjectAPI();
@@ -167,7 +167,7 @@ impl objectAPIHandlers {
         // type to return the correct error (NoSuchKey vs AccessDenied)
         logger::GetReqInfo(&ctx).unwrap().set_bucket_name(bucket.clone());
         logger::GetReqInfo(&ctx).unwrap().set_object_name(object.clone());
-        let mut s3Error = authenticateRequest(&ctx, r, policy::GetObjectAction).await;
+        let mut s3Error = authenticateRequestWith(&self.auth(), &ctx, r, policy::GetObjectAction).await;
         if s3Error == ErrNone {
             s3Error = authorizeVersionedRequestWithPotentialTags(&ctx, r, policy::GetObjectAction, &opts.VersionID).await;
         }
@@ -271,8 +271,8 @@ impl objectAPIHandlers {
         }
 
         // filter object lock metadata if permission does not permit
-        let getRetPerms = authorizeRequest(&ctx, r, policy::GetObjectRetentionAction).await;
-        let legalHoldPerms = authorizeRequest(&ctx, r, policy::GetObjectLegalHoldAction).await;
+        let getRetPerms = authorizeRequestWith(&self.auth(), &ctx, r, policy::GetObjectRetentionAction).await;
+        let legalHoldPerms = authorizeRequestWith(&self.auth(), &ctx, r, policy::GetObjectLegalHoldAction).await;
 
         // filter object lock metadata if permission does not permit
         objInfo.UserDefined = objectlock::FilterObjectLockMetadata(&objInfo.UserDefined, getRetPerms != ErrNone, legalHoldPerms != ErrNone);

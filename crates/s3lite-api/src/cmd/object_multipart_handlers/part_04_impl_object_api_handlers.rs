@@ -35,7 +35,7 @@ impl objectAPIHandlers {
 
         // Go: defer logger.AuditLog(ctx, w, r, mustGetClaimsFromToken(r)) -- the arguments are evaluated at the defer statement.
         let ctxAudit = ctx.clone();
-        let claimsAudit = mustGetClaimsFromToken(r);
+        let claimsAudit = mustGetClaimsFromTokenWith(&self.auth(), r);
         let hpAudit = HandlerPtrs::new(w, r);
         scopeguard::defer! { logger::AuditLog(&ctxAudit, Some(&*hpAudit.w()), Some(&*hpAudit.r()), claimsAudit, &[]); }
 
@@ -128,7 +128,7 @@ impl objectAPIHandlers {
         let mut sha256hex = String::new();
         let mut reader: Box<dyn tokio::io::AsyncRead + Send + Unpin> = Box::new(r.Body.clone());
         let mut s3Error: APIErrorCode;
-        s3Error = isPutActionAllowed(&ctx, rAuthType, &bucket, &object, r, policy::PutObjectAction).await;
+        s3Error = isPutActionAllowedTaggedWith(&self.auth(), &ctx, r, policy::PutObjectAction, PutTarget { atype: rAuthType, bucketName: &bucket, objectName: &object, requestTags: None }).await;
         if s3Error != ErrNone {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
             return;
@@ -170,7 +170,7 @@ impl objectAPIHandlers {
             }
         }
 
-        if let Err(err) = enforceBucketQuotaHard(&ctx, &bucket, size).await {
+        if let Err(err) = enforceBucketQuotaHard(&self.app.buckets, &ctx, &bucket, size).await {
             writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
             return;
         }

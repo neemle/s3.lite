@@ -43,7 +43,7 @@ impl objectAPIHandlers {
     pub async fn PostPolicyBucketHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let ctx = newContext(r, w, "PostPolicyBucket");
 
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);
+        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let auth = self.auth(); move |r| mustGetClaimsFromTokenWith(&auth, r) }, &[]);
 
         let objectAPI = self.ObjectAPI();
         if objectAPI.is_none() {

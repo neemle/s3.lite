@@ -319,7 +319,8 @@ impl SiteReplicationSys {
     }
 }
 
-pub async fn applyIAMReplicationItem(iam: &IamState, ctx: &Ctx, item: iamReplicationItem) -> Result<()> {
+pub async fn applyIAMReplicationItem(auth: &AuthCtx<'_>, ctx: &Ctx, item: iamReplicationItem) -> Result<()> {
+    let iam = auth.iam;
     let mut ctx = ctx.clone();
     if item.GroupInfo.is_some() {
         if item.GroupSnapshot {
@@ -366,23 +367,23 @@ pub async fn applyIAMReplicationItem(iam: &IamState, ctx: &Ctx, item: iamReplica
         };
     } else if ty == madmin::SRIAMItemPolicy {
         if item.Policy.len() == 0 {
-            return app().repl.site_replication_sys.PeerAddPolicyHandler(&item.Name, None, item.UpdatedAt.clone()).await;
+            return auth.repl.site_replication_sys.PeerAddPolicyHandler(&item.Name, None, item.UpdatedAt.clone()).await;
         }
         let mut p = Some(parsePolicySnapshotBytes(&item.Policy)?);
         if p.as_ref().unwrap().IsEmpty() {
             p = None;
         }
-        return app().repl.site_replication_sys.PeerAddPolicyHandler(&item.Name, p, item.UpdatedAt.clone()).await;
+        return auth.repl.site_replication_sys.PeerAddPolicyHandler(&item.Name, p, item.UpdatedAt.clone()).await;
     } else if ty == madmin::SRIAMItemSvcAcc {
-        return app().repl.site_replication_sys.PeerSvcAccChangeHandler(item.SvcAccChange.clone(), item.UpdatedAt.clone()).await;
+        return auth.repl.site_replication_sys.PeerSvcAccChangeHandler(item.SvcAccChange.clone(), item.UpdatedAt.clone()).await;
     } else if ty == madmin::SRIAMItemPolicyMapping {
-        return app().repl.site_replication_sys.PeerPolicyMappingHandler(item.PolicyMapping.clone(), item.UpdatedAt.clone()).await;
+        return auth.repl.site_replication_sys.PeerPolicyMappingHandler(item.PolicyMapping.clone(), item.UpdatedAt.clone()).await;
     } else if ty == madmin::SRIAMItemSTSAcc {
-        return app().repl.site_replication_sys.PeerSTSAccHandler(item.STSCredential.clone(), item.UpdatedAt.clone()).await;
+        return auth.repl.site_replication_sys.PeerSTSAccHandler(item.STSCredential.clone(), item.UpdatedAt.clone()).await;
     } else if ty == madmin::SRIAMItemIAMUser {
-        return app().repl.site_replication_sys.PeerIAMUserChangeHandler(item.IAMUser.clone(), item.UpdatedAt.clone()).await;
+        return auth.repl.site_replication_sys.PeerIAMUserChangeHandler(item.IAMUser.clone(), item.UpdatedAt.clone()).await;
     } else if ty == madmin::SRIAMItemGroupInfo {
-        return app().repl.site_replication_sys.PeerGroupInfoChangeHandler(item.GroupInfo.clone(), item.UpdatedAt.clone()).await;
+        return auth.repl.site_replication_sys.PeerGroupInfoChangeHandler(item.GroupInfo.clone(), item.UpdatedAt.clone()).await;
     } else {
         return Err(errSRInvalidRequest(anyhow::Error::new(RequestError::InvalidArgument)));
     }

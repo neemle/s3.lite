@@ -96,7 +96,7 @@ impl erasureServerPools {
             if changed {
                 let meta = self.poolMeta.read().clone();
                 meta.save(ctx, &self.serverPools).await?;
-                app().notify.notification_sys.ReloadPoolMeta(ctx).await;
+                self.deps.notify.notification_sys.ReloadPoolMeta(ctx).await;
             }
             Ok(())
         }.await;
@@ -122,7 +122,7 @@ impl erasureServerPools {
             let res: Result<()> = async {
                 let meta = self.poolMeta.read().clone();
                 meta.save(ctx, &self.serverPools).await?;
-                app().notify.notification_sys.ReloadPoolMeta(ctx).await;
+                self.deps.notify.notification_sys.ReloadPoolMeta(ctx).await;
                 Ok(())
             }.await;
             if let Some(fn_) = fn_ {
@@ -151,7 +151,7 @@ impl erasureServerPools {
             let res: Result<()> = async {
                 let meta = self.poolMeta.read().clone();
                 meta.save(ctx, &self.serverPools).await?;
-                app().notify.notification_sys.ReloadPoolMeta(ctx).await;
+                self.deps.notify.notification_sys.ReloadPoolMeta(ctx).await;
                 Ok(())
             }.await;
             if let Some(fn_) = fn_ {
@@ -232,7 +232,7 @@ impl erasureServerPools {
         let meta = self.poolMeta.read().clone();
         meta.save(ctx, &self.serverPools).await?;
 
-        app().notify.notification_sys.ReloadPoolMeta(ctx).await;
+        self.deps.notify.notification_sys.ReloadPoolMeta(ctx).await;
 
         Ok(())
     }

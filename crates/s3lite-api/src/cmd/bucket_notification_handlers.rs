@@ -20,7 +20,7 @@ impl objectAPIHandlers {
     pub async fn GetBucketNotificationHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let ctx = newContext(r, w, "GetBucketNotification");
 
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);
+        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let auth = self.auth(); move |r| mustGetClaimsFromTokenWith(&auth, r) }, &[]);
 
         let vars = mux::Vars(r);
         let bucketName = vars.get("bucket").cloned().unwrap_or_default();
@@ -32,7 +32,7 @@ impl objectAPIHandlers {
         }
         let objAPI = objAPI.unwrap();
 
-        let s3Error = checkRequestAuthType(&ctx, r, policy::GetBucketNotificationAction, &bucketName, "").await;
+        let s3Error = checkRequestAuthTypeWith(&self.auth(), &ctx, r, policy::GetBucketNotificationAction, ObjRef { bucket: &bucketName, object: "" }).await;
         if s3Error != ErrNone {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
             return;
@@ -103,7 +103,7 @@ impl objectAPIHandlers {
     pub async fn PutBucketNotificationHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let ctx = newContext(r, w, "PutBucketNotification");
 
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);
+        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let auth = self.auth(); move |r| mustGetClaimsFromTokenWith(&auth, r) }, &[]);
 
         let objectAPI = self.ObjectAPI();
         if objectAPI.is_none() {
@@ -115,7 +115,7 @@ impl objectAPIHandlers {
         let vars = mux::Vars(r);
         let bucketName = vars.get("bucket").cloned().unwrap_or_default();
 
-        let s3Error = checkRequestAuthType(&ctx, r, policy::PutBucketNotificationAction, &bucketName, "").await;
+        let s3Error = checkRequestAuthTypeWith(&self.auth(), &ctx, r, policy::PutBucketNotificationAction, ObjRef { bucket: &bucketName, object: "" }).await;
         if s3Error != ErrNone {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
             return;

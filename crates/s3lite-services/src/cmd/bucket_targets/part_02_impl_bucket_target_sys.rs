@@ -252,7 +252,7 @@ impl BucketTargetSys {
             return Err(BucketRemoteTargetNotFound { Bucket: tgt.TargetBucket.clone(), ..Default::default() }.into());
         }
         if tgt.Type == madmin::ReplicationService {
-            if !app().buckets.bucket_versioning_sys.Enabled(bucket).await {
+            if !self.buckets.bucket_versioning_sys.Enabled(bucket).await {
                 return Err(BucketReplicationSourceNotVersioned { Bucket: bucket.to_string(), ..Default::default() }.into());
             }
             let vcfg = match clnt.GetBucketVersioning(ctx, &tgt.TargetBucket).await {
@@ -340,7 +340,7 @@ impl BucketTargetSys {
     }
 
     pub fn updateBandwidthLimit(&self, bucket: &str, arn: &str, limit: i64) {
-        let repl = &app().repl;
+        let repl = &self.repl;
         if limit == 0 {
             repl.bucket_monitor.DeleteBucketThrottle(bucket, arn);
             return;

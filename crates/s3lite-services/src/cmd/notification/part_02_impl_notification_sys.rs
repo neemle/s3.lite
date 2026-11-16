@@ -279,7 +279,7 @@ impl NotificationSys {
             }
 
             // Local host
-            let thisAddr = match xnet::ParseHost(&app().rt.local_node_name.read()) {
+            let thisAddr = match xnet::ParseHost(&self.app.rt.local_node_name.read()) {
                 Ok(h) => h,
                 Err(err) => {
                     bugLogIf(ctx, Some(&err), &[]);
@@ -287,7 +287,7 @@ impl NotificationSys {
                 }
             };
 
-            let data = match getProfileData(&app().tele) {
+            let data = match getProfileData(&self.app.tele) {
                 Ok(d) => d,
                 Err(err) => {
                     let reqInfo = { let r = logger::ReqInfo::default(); r.AppendTags("peerAddress", &thisAddr.String()); r };

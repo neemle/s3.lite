@@ -91,8 +91,8 @@ pub static bucketReplProxiedDeleteTaggingRequestsFailuresMD: Lazy<MetricDescript
 
 // loadBucketReplicationMetrics - `BucketMetricsLoaderFn` for bucket replication metrics
 // such as latency and sent bytes.
-pub fn loadBucketReplicationMetrics(ctx: &Ctx, m: &mut MetricValues, c: &metricsCache, buckets: &[String]) -> Result<()> {
-    if app().repl.site_replication_sys.isEnabled() {
+pub fn loadBucketReplicationMetrics(app: &AppState, ctx: &Ctx, m: &mut MetricValues, c: &metricsCache, buckets: &[String]) -> Result<()> {
+    if app.repl.site_replication_sys.isEnabled() {
         return Ok(());
     }
 

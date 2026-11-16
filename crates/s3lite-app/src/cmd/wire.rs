@@ -20,7 +20,7 @@ pub fn wire(app: App, ctx: Ctx) {
 /// Notification peer targets and the event notifier.
 fn wire_notifications(app: App) {
     // Initialize notification peer targets
-    *app.notify.notification_sys.write() = Some(Arc::new(NewNotificationSys(app.rt.endpoints.read().clone())));
+    *app.notify.notification_sys.write() = Some(Arc::new(NewNotificationSys(app.rt.endpoints.read().clone(), app)));
 
     // Create new notification system
     if app.notify.event_notifier.read().is_none() {
@@ -79,12 +79,12 @@ fn wire_replication_and_ilm(app: App) {
     app.repl.site_replication_sys.set_deps(SrDeps::of(app));
 
     // Create new bucket replication subsystem
-    *app.repl.bucket_target_sys.write() = Some(NewBucketTargetSys(GlobalContext.clone()));
+    *app.repl.bucket_target_sys.write() = Some(NewBucketTargetSys(GlobalContext.clone(), app));
 
     // Create new ILM tier configuration subsystem
     *app.tiers.tier_config_mgr.write() = Some(Arc::new(NewTierConfigMgr()));
 
-    *app.ilm.transition_state.write() = Some(newTransitionState(GlobalContext.clone()));
+    *app.ilm.transition_state.write() = Some(newTransitionState(GlobalContext.clone(), app));
     *app.repl.site_resync_metrics.write() = Some(newSiteResyncMetrics(&GlobalContext));
 }
 

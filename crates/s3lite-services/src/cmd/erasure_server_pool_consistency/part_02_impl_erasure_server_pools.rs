@@ -20,7 +20,7 @@ impl erasureServerPools {
             return Ok(());
         }
 
-        let (lc, lifecycleUpdatedAt) = match app().buckets.bucket_metadata_sys.GetLifecycleConfig(bucket).await {
+        let (lc, lifecycleUpdatedAt) = match self.deps.buckets.bucket_metadata_sys.GetLifecycleConfig(bucket).await {
             Ok(v) => v,
             Err(_) => return Err(Error::new(PreConditionFailed {})),
         };
@@ -29,7 +29,7 @@ impl erasureServerPools {
                 return Err(Error::new(PreConditionFailed {}));
             }
         }
-        let lr = app().buckets.bucket_object_lock_sys.Get(bucket).await?;
+        let lr = self.deps.buckets.bucket_object_lock_sys.Get(bucket).await?;
         let rcfg = getReplicationConfig(ctx, bucket).await?;
         let encodedObject = encodeDirObject(object);
         let mut seenDeleteAll = false;

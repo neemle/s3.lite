@@ -53,7 +53,7 @@ impl objectAPIHandlers {
         // type to return the correct error (NoSuchKey vs AccessDenied)
         logger::GetReqInfo(&ctx).unwrap().set_bucket_name(bucket.to_string());
         logger::GetReqInfo(&ctx).unwrap().set_object_name(object.to_string());
-        let mut s3Error = authenticateRequest(&ctx, r, policy::GetObjectAction).await;
+        let mut s3Error = authenticateRequestWith(&self.auth(), &ctx, r, policy::GetObjectAction).await;
         if s3Error != ErrNone {
             if getRequestAuthType(r) == authTypeAnonymous {
                 // As per "Permission" section in
@@ -222,7 +222,7 @@ impl objectAPIHandlers {
                         readErr = pe;
                     }
                     if getRequestAuthType(r) == authTypeAnonymous && toAPIError(&ctx, readErr).Code == "NoSuchKey" &&
-                        authorizeBucketRequest(&ctx, r, policy::ListBucketAction).await == ErrNone {
+                        authorizeBucketRequestWith(&self.auth(), &ctx, r, policy::ListBucketAction).await == ErrNone {
                         s3Error = ErrNone;
                     } else {
                         s3Error = authorizeVersionedRequestWithUnreadTags(&ctx, r, policy::GetObjectAction, &opts.VersionID, readErr).await;
@@ -302,8 +302,8 @@ impl objectAPIHandlers {
         }
 
         // filter object lock metadata if permission does not permit
-        let getRetPerms = authorizeRequest(&ctx, r, policy::GetObjectRetentionAction).await;
-        let legalHoldPerms = authorizeRequest(&ctx, r, policy::GetObjectLegalHoldAction).await;
+        let getRetPerms = authorizeRequestWith(&self.auth(), &ctx, r, policy::GetObjectRetentionAction).await;
+        let legalHoldPerms = authorizeRequestWith(&self.auth(), &ctx, r, policy::GetObjectLegalHoldAction).await;
 
         // filter object lock metadata if permission does not permit
         objInfo.UserDefined = objectlock::FilterObjectLockMetadata(&objInfo.UserDefined, getRetPerms != ErrNone, legalHoldPerms != ErrNone);

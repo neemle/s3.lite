@@ -36,7 +36,7 @@ impl objectAPIHandlers {
     pub async fn PutObjectLegalHoldHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let ctx = newContext(r, w, "PutObjectLegalHold");
 
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);
+        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let auth = self.auth(); move |r| mustGetClaimsFromTokenWith(&auth, r) }, &[]);
 
         let vars = mux::Vars(r);
         let bucket = vars.get("bucket").cloned().unwrap_or_default();
@@ -56,7 +56,7 @@ impl objectAPIHandlers {
         let objectAPI = objectAPI.unwrap();
 
         // Check permissions to perform this legal hold operation
-        let s3Err = checkRequestAuthType(&ctx, r, policy::PutObjectLegalHoldAction, &bucket, &object).await;
+        let s3Err = checkRequestAuthTypeWith(&self.auth(), &ctx, r, policy::PutObjectLegalHoldAction, ObjRef { bucket: &bucket, object: &object }).await;
         if s3Err != ErrNone {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Err), &r.URL);
             return;
@@ -155,7 +155,7 @@ impl objectAPIHandlers {
     pub async fn GetObjectLegalHoldHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let ctx = newContext(r, w, "GetObjectLegalHold");
 
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);
+        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let auth = self.auth(); move |r| mustGetClaimsFromTokenWith(&auth, r) }, &[]);
 
         let vars = mux::Vars(r);
         let bucket = vars.get("bucket").cloned().unwrap_or_default();
@@ -173,7 +173,7 @@ impl objectAPIHandlers {
             return;
         }
         let objectAPI = objectAPI.unwrap();
-        let s3Error = checkRequestAuthType(&ctx, r, policy::GetObjectLegalHoldAction, &bucket, &object).await;
+        let s3Error = checkRequestAuthTypeWith(&self.auth(), &ctx, r, policy::GetObjectLegalHoldAction, ObjRef { bucket: &bucket, object: &object }).await;
         if s3Error != ErrNone {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
             return;
@@ -227,7 +227,7 @@ impl objectAPIHandlers {
     pub async fn PutObjectRetentionHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let ctx = newContext(r, w, "PutObjectRetention");
 
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);
+        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let auth = self.auth(); move |r| mustGetClaimsFromTokenWith(&auth, r) }, &[]);
 
         let vars = mux::Vars(r);
         let bucket = vars.get("bucket").cloned().unwrap_or_default();
@@ -246,7 +246,7 @@ impl objectAPIHandlers {
         }
         let objectAPI = objectAPI.unwrap();
 
-        let s3Error = authenticateRequest(&ctx, r, policy::PutObjectRetentionAction).await;
+        let s3Error = authenticateRequestWith(&self.auth(), &ctx, r, policy::PutObjectRetentionAction).await;
         if s3Error != ErrNone {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
             return;

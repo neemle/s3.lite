@@ -160,7 +160,7 @@ impl erasureServerPools {
         let res = self.AbortMultipartUpload_locked(ctx, bucket, object, uploadID, opts).await;
         if res.is_ok() {
             self.mpCache.remove(uploadID);
-            app().notify.notification_sys.DeleteUploadID(ctx, uploadID).await;
+            self.deps.notify.notification_sys.DeleteUploadID(ctx, uploadID).await;
         }
         res
     }
@@ -199,7 +199,7 @@ impl erasureServerPools {
         // defer func() { if err == nil { z.mpCache.Delete(uploadID); globalNotificationSys.DeleteUploadID(ctx, uploadID) } }()
         if res.is_ok() {
             self.mpCache.remove(uploadID);
-            app().notify.notification_sys.DeleteUploadID(ctx, uploadID).await;
+            self.deps.notify.notification_sys.DeleteUploadID(ctx, uploadID).await;
         }
         res
     }
@@ -316,7 +316,7 @@ impl erasureServerPools {
             return Ok(bucketInfo);
         }
 
-        let (meta, metaErr) = app().buckets.bucket_metadata_sys.Get(bucket);
+        let (meta, metaErr) = self.deps.buckets.bucket_metadata_sys.Get(bucket);
         if metaErr.is_ok() {
             bucketInfo.Created = meta.Created;
             bucketInfo.Versioning = meta.Versioning();

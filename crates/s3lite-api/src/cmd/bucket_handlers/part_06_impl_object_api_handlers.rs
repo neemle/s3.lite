@@ -35,7 +35,7 @@ impl objectAPIHandlers {
     pub async fn GetBucketPolicyStatusHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let ctx = newContext(r, w, "GetBucketPolicyStatus");
 
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);
+        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let auth = self.auth(); move |r| mustGetClaimsFromTokenWith(&auth, r) }, &[]);
 
         let vars = mux::Vars(r);
         let bucket = vars.get("bucket").cloned().unwrap_or_default();
@@ -47,7 +47,7 @@ impl objectAPIHandlers {
         }
         let objectAPI = objectAPI.unwrap();
 
-        let s3Error = checkRequestAuthType(&ctx, r, policy::GetBucketPolicyStatusAction, &bucket, "").await;
+        let s3Error = checkRequestAuthTypeWith(&self.auth(), &ctx, r, policy::GetBucketPolicyStatusAction, ObjRef { bucket: &bucket, object: "" }).await;
         if s3Error != ErrNone {
             writeErrorResponseHeadersOnly(w, errorCodes.ToAPIErr(s3Error));
             return;
@@ -102,7 +102,7 @@ impl objectAPIHandlers {
     pub async fn HeadBucketHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let ctx = newContext(r, w, "HeadBucket");
 
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);
+        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let auth = self.auth(); move |r| mustGetClaimsFromTokenWith(&auth, r) }, &[]);
 
         let vars = mux::Vars(r);
         let bucket = vars.get("bucket").cloned().unwrap_or_default();
@@ -114,9 +114,9 @@ impl objectAPIHandlers {
         }
         let objectAPI = objectAPI.unwrap();
 
-        let s3Error = checkRequestAuthType(&ctx, r, policy::HeadBucketAction, &bucket, "").await;
+        let s3Error = checkRequestAuthTypeWith(&self.auth(), &ctx, r, policy::HeadBucketAction, ObjRef { bucket: &bucket, object: "" }).await;
         if s3Error != ErrNone {
-            let s3Error = checkRequestAuthType(&ctx, r, policy::ListBucketAction, &bucket, "").await;
+            let s3Error = checkRequestAuthTypeWith(&self.auth(), &ctx, r, policy::ListBucketAction, ObjRef { bucket: &bucket, object: "" }).await;
             if s3Error != ErrNone {
                 writeErrorResponseHeadersOnly(w, errorCodes.ToAPIErr(s3Error));
                 return;
@@ -137,7 +137,7 @@ impl objectAPIHandlers {
     pub async fn DeleteBucketHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let ctx = newContext(r, w, "DeleteBucket");
 
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);
+        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let auth = self.auth(); move |r| mustGetClaimsFromTokenWith(&auth, r) }, &[]);
 
         let vars = mux::Vars(r);
         let bucket = vars.get("bucket").cloned().unwrap_or_default();
@@ -150,7 +150,7 @@ impl objectAPIHandlers {
         let objectAPI = objectAPI.unwrap();
 
         // Verify if the caller has sufficient permissions.
-        let s3Error = checkRequestAuthType(&ctx, r, policy::DeleteBucketAction, &bucket, "").await;
+        let s3Error = checkRequestAuthTypeWith(&self.auth(), &ctx, r, policy::DeleteBucketAction, ObjRef { bucket: &bucket, object: "" }).await;
         if s3Error != ErrNone {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
             return;
@@ -171,7 +171,7 @@ impl objectAPIHandlers {
 
             // if force delete header is set, we need to evaluate the policy anyways
             // regardless of it being true or not.
-            let s3Error = checkRequestAuthType(&ctx, r, policy::ForceDeleteBucketAction, &bucket, "").await;
+            let s3Error = checkRequestAuthTypeWith(&self.auth(), &ctx, r, policy::ForceDeleteBucketAction, ObjRef { bucket: &bucket, object: "" }).await;
             if s3Error != ErrNone {
                 writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
                 return;
@@ -262,7 +262,7 @@ impl objectAPIHandlers {
     pub async fn PutBucketObjectLockConfigHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let ctx = newContext(r, w, "PutBucketObjectLockConfig");
 
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);
+        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let auth = self.auth(); move |r| mustGetClaimsFromTokenWith(&auth, r) }, &[]);
 
         let vars = mux::Vars(r);
         let bucket = vars.get("bucket").cloned().unwrap_or_default();
@@ -273,7 +273,7 @@ impl objectAPIHandlers {
             return;
         }
         let objectAPI = objectAPI.unwrap();
-        let s3Error = checkRequestAuthType(&ctx, r, policy::PutBucketObjectLockConfigurationAction, &bucket, "").await;
+        let s3Error = checkRequestAuthTypeWith(&self.auth(), &ctx, r, policy::PutBucketObjectLockConfigurationAction, ObjRef { bucket: &bucket, object: "" }).await;
         if s3Error != ErrNone {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
             return;
@@ -338,7 +338,7 @@ impl objectAPIHandlers {
     pub async fn GetBucketObjectLockConfigHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let ctx = newContext(r, w, "GetBucketObjectLockConfig");
 
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);
+        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let auth = self.auth(); move |r| mustGetClaimsFromTokenWith(&auth, r) }, &[]);
 
         let vars = mux::Vars(r);
         let bucket = vars.get("bucket").cloned().unwrap_or_default();
@@ -351,7 +351,7 @@ impl objectAPIHandlers {
         let objectAPI = objectAPI.unwrap();
 
         // check if user has permissions to perform this operation
-        let s3Error = checkRequestAuthType(&ctx, r, policy::GetBucketObjectLockConfigurationAction, &bucket, "").await;
+        let s3Error = checkRequestAuthTypeWith(&self.auth(), &ctx, r, policy::GetBucketObjectLockConfigurationAction, ObjRef { bucket: &bucket, object: "" }).await;
         if s3Error != ErrNone {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
             return;

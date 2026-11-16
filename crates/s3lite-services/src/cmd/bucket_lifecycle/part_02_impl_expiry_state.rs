@@ -112,7 +112,7 @@ impl expiryState {
                         }).await, &[]);
                     } else if let Some(v) = v.as_any().downcast_ref::<freeVersionTask>() {
                         let oi = v.ObjectInfo.clone();
-                        let traceFn = app().ilm.lifecycle_sys.trace(oi.clone());
+                        let traceFn = es.app.ilm.lifecycle_sys.trace(oi.clone());
                         if !oi.TransitionedObject.FreeVersion {
                             // nothing to be done
                             continue;
@@ -164,8 +164,8 @@ impl expiryState {
     }
 }
 
-pub fn initBackgroundExpiry(ctx: Ctx, objectAPI: Arc<dyn ObjectLayer>) {
-    *app().ilm.expiry_state.write() = Some(newExpiryState(ctx, objectAPI, app().ilm.ilm_config.getExpirationWorkers() as i32));
+pub fn initBackgroundExpiry(app: &'static AppState, ctx: Ctx, objectAPI: Arc<dyn ObjectLayer>) {
+    *app.ilm.expiry_state.write() = Some(newExpiryState(ctx, objectAPI, app.ilm.ilm_config.getExpirationWorkers() as i32, app));
 }
 
 #[derive(Debug, Clone, Default)]
@@ -198,6 +198,8 @@ pub struct transitionState {
 
     pub lastDayMu: parking_lot::RwLock<()>,
     pub lastDayStats: parking_lot::Mutex<HashMap<String, lastDayTierStats>>,
+    // The state the transitions read (configuration, bucket systems, tiers, scanner metrics).
+    pub app: &'static AppState,
 }
 
 impl transitionState {
@@ -216,7 +218,7 @@ impl transitionState {
 
 // newTransitionState returns a transitionState object ready to be initialized
 // via its Init method.
-pub fn newTransitionState(ctx: Ctx) -> Arc<transitionState> {
+pub fn newTransitionState(ctx: Ctx, app: &'static AppState) -> Arc<transitionState> {
     let (tx, rx) = mpsc::channel::<transitionTask>(100000);
     let (ktx, krx) = mpsc::unbounded_channel::<()>();
     return Arc::new(transitionState {
@@ -232,6 +234,7 @@ pub fn newTransitionState(ctx: Ctx) -> Arc<transitionState> {
         missedImmediateTasks: AtomicI64::new(0),
         lastDayMu: parking_lot::RwLock::new(()),
         lastDayStats: parking_lot::Mutex::new(HashMap::new()),
+        app,
     });
 }
 
@@ -239,9 +242,9 @@ impl transitionState {
     // Init initializes t with given objAPI and instantiates the configured number
     // of transition workers.
     pub fn Init(self: &Arc<Self>, objAPI: Arc<dyn ObjectLayer>) {
-        let mut n = app().cfg.api_config.getTransitionWorkers();
+        let mut n = self.app.cfg.api_config.getTransitionWorkers();
         // Prefer ilm.transition_workers over now deprecated api.transition_workers
-        let tw = app().ilm.ilm_config.getTransitionWorkers();
+        let tw = self.app.ilm.ilm_config.getTransitionWorkers();
         if tw > 0 {
             n = tw as isize;
         }
@@ -287,7 +290,7 @@ impl transitionState {
                         Some(t) => t,
                     };
                     t.activeTasks.fetch_add(1, Ordering::SeqCst);
-                    if let Err(err) = transitionObject(&t.ctx, objectAPI.clone(), &task.objInfo, newLifecycleAuditEvent(task.src, task.event.clone())).await {
+                    if let Err(err) = transitionObject(t.app, &t.ctx, objectAPI.clone(), &task.objInfo, newLifecycleAuditEvent(task.src, task.event.clone())).await {
                         if !isErrVersionNotFound(&err) && !isErrObjectNotFound(&err) && !xnet::IsNetworkOrHostDown(&err, false) {
                             if !err.to_string().contains("use of closed network connection") {
                                 transitionLogIf(&t.ctx, Err::<(), Error>(anyhow!("Transition to {} failed for {}/{} version:{} with {}",

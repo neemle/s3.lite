@@ -41,7 +41,7 @@ impl objectAPIHandlers {
     pub async fn PutBucketReplicationConfigHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let repl = &self.app.repl;
         let ctx = newContext(r, w, "PutBucketReplicationConfig");
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);
+        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let auth = self.auth(); move |r| mustGetClaimsFromTokenWith(&auth, r) }, &[]);
 
         let vars = mux::Vars(r);
         let bucket = vars.get("bucket").cloned().unwrap_or_default();
@@ -51,7 +51,7 @@ impl objectAPIHandlers {
             return;
         }
         let objectAPI = objectAPI.unwrap();
-        let s3Error = checkRequestAuthType(&ctx, r, policy::PutReplicationConfigurationAction, &bucket, "").await;
+        let s3Error = checkRequestAuthTypeWith(&self.auth(), &ctx, r, policy::PutReplicationConfigurationAction, ObjRef { bucket: &bucket, object: "" }).await;
         if s3Error != ErrNone {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
             return;
@@ -111,7 +111,7 @@ impl objectAPIHandlers {
     pub async fn GetBucketReplicationConfigHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let ctx = newContext(r, w, "GetBucketReplicationConfig");
 
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);
+        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let auth = self.auth(); move |r| mustGetClaimsFromTokenWith(&auth, r) }, &[]);
 
         let vars = mux::Vars(r);
         let bucket = vars.get("bucket").cloned().unwrap_or_default();
@@ -124,7 +124,7 @@ impl objectAPIHandlers {
         let objectAPI = objectAPI.unwrap();
 
         // check if user has permissions to perform this operation
-        let s3Error = checkRequestAuthType(&ctx, r, policy::GetReplicationConfigurationAction, &bucket, "").await;
+        let s3Error = checkRequestAuthTypeWith(&self.auth(), &ctx, r, policy::GetReplicationConfigurationAction, ObjRef { bucket: &bucket, object: "" }).await;
         if s3Error != ErrNone {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
             return;
@@ -159,7 +159,7 @@ impl objectAPIHandlers {
     pub async fn DeleteBucketReplicationConfigHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let repl = &self.app.repl;
         let ctx = newContext(r, w, "DeleteBucketReplicationConfig");
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);
+        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let auth = self.auth(); move |r| mustGetClaimsFromTokenWith(&auth, r) }, &[]);
         let vars = mux::Vars(r);
         let bucket = vars.get("bucket").cloned().unwrap_or_default();
 
@@ -170,7 +170,7 @@ impl objectAPIHandlers {
         }
         let objectAPI = objectAPI.unwrap();
 
-        let s3Error = checkRequestAuthType(&ctx, r, policy::PutReplicationConfigurationAction, &bucket, "").await;
+        let s3Error = checkRequestAuthTypeWith(&self.auth(), &ctx, r, policy::PutReplicationConfigurationAction, ObjRef { bucket: &bucket, object: "" }).await;
         if s3Error != ErrNone {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
             return;
@@ -216,7 +216,7 @@ impl objectAPIHandlers {
     pub async fn GetBucketReplicationMetricsHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let ctx = newContext(r, w, "GetBucketReplicationMetrics");
 
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);
+        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let auth = self.auth(); move |r| mustGetClaimsFromTokenWith(&auth, r) }, &[]);
 
         let vars = mux::Vars(r);
         let bucket = vars.get("bucket").cloned().unwrap_or_default();
@@ -229,7 +229,7 @@ impl objectAPIHandlers {
         let objectAPI = objectAPI.unwrap();
 
         // check if user has permissions to perform this operation
-        let s3Error = checkRequestAuthType(&ctx, r, policy::GetReplicationConfigurationAction, &bucket, "").await;
+        let s3Error = checkRequestAuthTypeWith(&self.auth(), &ctx, r, policy::GetReplicationConfigurationAction, ObjRef { bucket: &bucket, object: "" }).await;
         if s3Error != ErrNone {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
             return;
@@ -275,7 +275,7 @@ impl objectAPIHandlers {
     pub async fn GetBucketReplicationMetricsV2Handler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let ctx = newContext(r, w, "GetBucketReplicationMetricsV2");
 
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);
+        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let auth = self.auth(); move |r| mustGetClaimsFromTokenWith(&auth, r) }, &[]);
 
         let vars = mux::Vars(r);
         let bucket = vars.get("bucket").cloned().unwrap_or_default();
@@ -288,7 +288,7 @@ impl objectAPIHandlers {
         let objectAPI = objectAPI.unwrap();
 
         // check if user has permissions to perform this operation
-        let s3Error = checkRequestAuthType(&ctx, r, policy::GetReplicationConfigurationAction, &bucket, "").await;
+        let s3Error = checkRequestAuthTypeWith(&self.auth(), &ctx, r, policy::GetReplicationConfigurationAction, ObjRef { bucket: &bucket, object: "" }).await;
         if s3Error != ErrNone {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
             return;

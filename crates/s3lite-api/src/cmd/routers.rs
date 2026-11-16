@@ -116,7 +116,7 @@ pub fn genericMiddlewares(app: &'static AppState) -> Vec<mux::MiddlewareFunc> {
         // Validate all the incoming requests.
         Arc::new(move |h: http::Handler| setRequestValidityMiddleware(tele, h)),
         // Add upload forwarding middleware for site replication
-        Arc::new(setUploadForwardingMiddleware),
+        Arc::new(move |h: http::Handler| setUploadForwardingMiddleware(&app.repl, h)),
         // Add bucket forwarding middleware
         Arc::new(move |h: http::Handler| setBucketForwardingMiddleware(cfg, h)),
         // Add new middlewares here.
@@ -144,7 +144,7 @@ pub fn configureServerHandlerFor(app: &'static AppState, endpointServerPools: En
     registerAdminRouter(app, &mut router, true);
 
     // Add healthCheck router
-    registerHealthCheckRouter(&mut router);
+    registerHealthCheckRouter(app, &mut router);
 
     // Add server metrics router
     registerMetricsRouter(app, &mut router);

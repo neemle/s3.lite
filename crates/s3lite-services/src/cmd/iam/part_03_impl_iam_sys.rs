@@ -252,7 +252,7 @@ impl IAMSys {
         }
 
         // Notify all other s3.lite peers to delete policy
-        for nerr in app().notify.notification_sys.DeletePolicy(ctx, policyName).await.iter() {
+        for nerr in self.auth.notify.notification_sys.DeletePolicy(ctx, policyName).await.iter() {
             if let Some(e) = &nerr.Err {
                 logger::GetReqInfo(ctx).SetTags("peerAddress", &nerr.Host.String());
                 iamLogIf(ctx, Some(e), &[]);
@@ -308,7 +308,7 @@ impl IAMSys {
 
         if !self.HasWatcher() {
             // Notify all other s3.lite peers to reload policy
-            for nerr in app().notify.notification_sys.LoadPolicy(ctx, policyName).await.iter() {
+            for nerr in self.auth.notify.notification_sys.LoadPolicy(ctx, policyName).await.iter() {
                 if let Some(e) = &nerr.Err {
                     logger::GetReqInfo(ctx).SetTags("peerAddress", &nerr.Host.String());
                     iamLogIf(ctx, Some(e), &[]);
@@ -334,7 +334,7 @@ impl IAMSys {
         for key in keys.iter() {
             self.notifyForUser(ctx, key, true).await;
             // Offline peers recover this same record through IAM deletion healing.
-            let e = app().repl.site_replication_sys.IAMChangeHook(madmin::SRIAMItem { Type: iamSTSDeleteType.to_string(), Name: key.to_string(), ..Default::default() }).await;
+            let e = self.auth.repl.site_replication_sys.IAMChangeHook(madmin::SRIAMItem { Type: iamSTSDeleteType.to_string(), Name: key.to_string(), ..Default::default() }).await;
             iamLogIf(ctx, e.err().as_ref(), &[]);
         }
         match err {
@@ -368,7 +368,7 @@ impl IAMSys {
             if retained {
                 self.notifyForUser(ctx, accessKey, false).await;
             } else {
-                for nerr in app().notify.notification_sys.DeleteUser(ctx, accessKey).await.iter() {
+                for nerr in self.auth.notify.notification_sys.DeleteUser(ctx, accessKey).await.iter() {
                     if let Some(e) = &nerr.Err {
                         logger::GetReqInfo(ctx).SetTags("peerAddress", &nerr.Host.String());
                         iamLogIf(ctx, Some(e), &[]);
@@ -397,7 +397,7 @@ impl IAMSys {
     pub async fn notifyForUser(&self, ctx: &Ctx, accessKey: &str, isTemp: bool) {
         // Notify all other s3.lite peers to reload user.
         if !self.HasWatcher() {
-            for nerr in app().notify.notification_sys.LoadUser(ctx, accessKey, isTemp).await.iter() {
+            for nerr in self.auth.notify.notification_sys.LoadUser(ctx, accessKey, isTemp).await.iter() {
                 if let Some(e) = &nerr.Err {
                     logger::GetReqInfo(ctx).SetTags("peerAddress", &nerr.Host.String());
                     iamLogIf(ctx, Some(e), &[]);

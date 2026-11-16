@@ -278,7 +278,7 @@ pub fn parseBoolHeader(bucket: &str, object: &str, h: &http::Header, headerName:
     Ok(false)
 }
 
-pub async fn delOpts(ctx: &Ctx, r: &http::Request, bucket: &str, object: &str) -> Result<ObjectOptions> {
+pub async fn delOpts(buckets: &BucketsState, ctx: &Ctx, r: &http::Request, bucket: &str, object: &str) -> Result<ObjectOptions> {
     let mut opts = getOpts(ctx, r, bucket, object).await?;
 
     let mut deletePrefix = false;
@@ -290,7 +290,7 @@ pub async fn delOpts(ctx: &Ctx, r: &http::Request, bucket: &str, object: &str) -
         }
     }
 
-    let (vc, _) = checkBucketDeleteMetadata(bucket).await?;
+    let (vc, _) = checkBucketDeleteMetadata(buckets, bucket).await?;
     let vc = vc.unwrap_or_default(); // TODO(port): Go *Versioning pointer, nil-handling
 
     opts.DeletePrefix = deletePrefix;

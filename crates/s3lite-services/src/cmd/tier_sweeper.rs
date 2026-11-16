@@ -130,10 +130,10 @@ impl objSweeper {
     }
 
     // Sweep removes the transitioned object if it's no longer referred to.
-    pub fn Sweep(&self) {
+    pub fn Sweep(&self, ilm: &IlmState) {
         let (je, ok) = self.shouldRemoveRemoteObject();
         if ok {
-            if let Some(es) = app().ilm.expiry_state.read().as_ref() {
+            if let Some(es) = ilm.expiry_state.read().as_ref() {
                 es.enqueueTierJournalEntry(je);
             }
         }
@@ -149,7 +149,7 @@ pub struct jentry {
     pub TierName: String,
 }
 
-pub async fn deleteObjectFromRemoteTier(ctx: &Ctx, objName: &str, rvID: &str, tierName: &str) -> Result<()> {
-    let w = app().tiers.tier_config_mgr.getDriver(ctx, tierName).await?;
+pub async fn deleteObjectFromRemoteTier(tiers: &TiersState, ctx: &Ctx, objName: &str, rvID: &str, tierName: &str) -> Result<()> {
+    let w = tiers.tier_config_mgr.getDriver(ctx, tierName).await?;
     w.Remove(objName, remoteVersionID(rvID.to_string())).await
 }

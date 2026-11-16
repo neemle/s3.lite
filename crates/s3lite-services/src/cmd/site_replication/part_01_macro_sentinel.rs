@@ -216,18 +216,21 @@ pub struct SiteReplicationSys {
     pub deps: std::sync::OnceLock<SrDeps>,
 }
 
-/// The contexts a site replication system reads besides its own state (IAM, config, bucket metadata, notification).
+/// The contexts a site replication system reads besides its own state (IAM, config, bucket metadata, notification,
+/// replication, infrastructure).
 #[derive(Clone, Copy)]
 pub struct SrDeps {
     pub iam: &'static IamState,
     pub cfg: &'static ConfigState,
     pub buckets: &'static BucketsState,
     pub notify: &'static NotifyState,
+    pub repl: &'static ReplState,
+    pub infra: &'static InfraState,
 }
 
 impl SrDeps {
     pub fn of(app: &'static AppState) -> SrDeps {
-        SrDeps { iam: &app.iam, cfg: &app.cfg, buckets: &app.buckets, notify: &app.notify }
+        SrDeps { iam: &app.iam, cfg: &app.cfg, buckets: &app.buckets, notify: &app.notify, repl: &app.repl, infra: &app.infra }
     }
 
     /// The process-wide contexts (until `wire` binds the system explicitly).
@@ -292,7 +295,7 @@ impl SiteReplicationSys {
             let cx = ctx.clone();
             self.healOnce.call_once(move || {
                 spawn_supervised("site replication heal", cx.clone(), move || {
-                    c.clone().startHealRoutine(&app().repl, cx.clone(), o.clone())
+                    c.clone().startHealRoutine(c.deps().repl, cx.clone(), o.clone())
                 });
             });
         }

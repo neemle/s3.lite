@@ -151,7 +151,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        let (cred, _, s3Err) = validateAdminSignature(&ctx, r, "").await;
+        let (cred, _, s3Err) = validateAdminSignatureWith(&self.auth(), &ctx, r, "").await;
         if s3Err != ErrNone {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(s3Err), &r.URL);
             return;

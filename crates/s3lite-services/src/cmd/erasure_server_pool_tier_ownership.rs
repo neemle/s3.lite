@@ -180,7 +180,7 @@ impl erasureServerPools {
         if tuple.Tier == "" || tuple.Object == "" {
             return Err(tierOwnershipUnavailable(bucket, object, anyhow::Error::new(TierOwnershipError::TierOwnershipUnavailable)));
         }
-        deleteTierRemote(ctx, tuple.clone()).await?;
+        deleteTierRemote(self.deps.tiers, ctx, tuple.clone()).await?;
 
         // Only the captured drives may lose these records. The storage operation
         // also checks the free marker and tuple, so a stale cleanup cannot remove
@@ -205,8 +205,8 @@ impl erasureServerPools {
     }
 }
 
-pub async fn deleteTierRemote(ctx: &Ctx, tuple: tierRemoteTuple) -> Result<()> {
-    let err = deleteObjectFromRemoteTier(ctx, &tuple.Object, &tuple.VersionID, &tuple.Tier).await;
+pub async fn deleteTierRemote(tiers: &TiersState, ctx: &Ctx, tuple: tierRemoteTuple) -> Result<()> {
+    let err = deleteObjectFromRemoteTier(tiers, ctx, &tuple.Object, &tuple.VersionID, &tuple.Tier).await;
     match err {
         Ok(()) => Ok(()),
         Err(err) if isErrObjectNotFound(&err) || isErrVersionNotFound(&err) => Ok(()),

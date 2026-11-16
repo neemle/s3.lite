@@ -17,12 +17,12 @@ fn no_object_layer_ready_and_live_flag_offline_but_answer_200() {
     for method in ["GET", "HEAD"] {
         let mut w = httptest::NewRecorder();
         let mut r = httptest::NewRequest(method, "/minio/health/ready", "");
-        s3lite_rt::block_on(ReadinessCheckHandler(&mut *w, &mut r));
+        s3lite_rt::block_on(ReadinessCheckHandler(app(), &mut *w, &mut r));
         assert_eq!((w.Code, status(&w).as_str()), (200, "offline"), "ready {method}");
 
         let mut w = httptest::NewRecorder();
         let mut r = httptest::NewRequest(method, "/minio/health/live", "");
-        s3lite_rt::block_on(LivenessCheckHandler(&mut *w, &mut r));
+        s3lite_rt::block_on(LivenessCheckHandler(app(), &mut *w, &mut r));
         assert_eq!((w.Code, status(&w).as_str()), (200, "offline"), "live {method}");
     }
 }
@@ -31,16 +31,16 @@ fn no_object_layer_ready_and_live_flag_offline_but_answer_200() {
 fn no_object_layer_cluster_probes_answer_503_offline() {
     assert!(newObjectLayerFn().is_none());
     let mut w = httptest::NewRecorder();
-    assert!(checkHealth(&mut *w).is_none());
+    assert!(checkHealth(app(), &mut *w).is_none());
     assert_eq!((w.Code, status(&w).as_str()), (503, "offline"));
 
     for (path, read) in [("/minio/health/cluster", false), ("/minio/health/cluster/read", true)] {
         let mut w = httptest::NewRecorder();
         let mut r = httptest::NewRequest("GET", path, "");
         if read {
-            s3lite_rt::block_on(ClusterReadCheckHandler(&mut *w, &mut r));
+            s3lite_rt::block_on(ClusterReadCheckHandler(app(), &mut *w, &mut r));
         } else {
-            s3lite_rt::block_on(ClusterCheckHandler(&mut *w, &mut r));
+            s3lite_rt::block_on(ClusterCheckHandler(app(), &mut *w, &mut r));
         }
         assert_eq!((w.Code, status(&w).as_str()), (503, "offline"), "{path}");
     }
@@ -51,7 +51,7 @@ fn peer_calls_are_always_ready() {
     let mut w = httptest::NewRecorder();
     let mut r = httptest::NewRequest("GET", "/minio/health/ready", "");
     r.Header.Set("x-minio-peer-call", "1");
-    s3lite_rt::block_on(ReadinessCheckHandler(&mut *w, &mut r));
+    s3lite_rt::block_on(ReadinessCheckHandler(app(), &mut *w, &mut r));
     assert_eq!(w.Code, 200);
     let _ = http::StatusOK;
 }

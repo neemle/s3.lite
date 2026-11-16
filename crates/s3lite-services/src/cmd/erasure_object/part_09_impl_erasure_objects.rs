@@ -254,7 +254,7 @@ impl erasureObjects {
 
     // TransitionObject - transition object content to target tier.
     pub async fn TransitionObject(&self, bucket: &str, object: &str, opts: ObjectOptions) -> Result<()> {
-        let tgtClient = app().tiers.tier_config_mgr.getDriver(&GlobalContext, &opts.Transition.Tier).await?;
+        let tgtClient = self.deps.tiers.tier_config_mgr.getDriver(&GlobalContext, &opts.Transition.Tier).await?;
 
         let mut held: Option<(Arc<dyn RWLocker>, LockContext)> = None;
         if !opts.NoLock {
@@ -301,7 +301,7 @@ impl erasureObjects {
                     Err(err) => return Err(toObjectErr(err, &[bucket, object])),
                 }
             }
-            let traceFn = app().ilm.lifecycle_sys.trace(fi.ToObjectInfo(bucket, object, opts.Versioned || opts.VersionSuspended));
+            let traceFn = self.deps.ilm.lifecycle_sys.trace(fi.ToObjectInfo(bucket, object, opts.Versioned || opts.VersionSuspended));
 
             let destObj = match genTransitionObjName(bucket) {
                 Ok(d) => d,

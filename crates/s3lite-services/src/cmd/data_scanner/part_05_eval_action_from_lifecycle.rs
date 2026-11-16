@@ -77,10 +77,11 @@ pub fn applyTransitionRule(event: lifecycle::Event, src: lcEventSrc, obj: Object
 }
 
 pub async fn applyExpiryOnTransitionedObject(ctx: &Ctx, objLayer: Arc<dyn ObjectLayer>, obj: ObjectInfo, lcEvent: lifecycle::Event, src: lcEventSrc) -> bool {
+    let app = app();
     let mut obj = obj;
-    let timeILM = app().scanner.scanner_metrics.timeILM(lcEvent.Action);
-    if let Err(err) = expireTransitionedObject(ctx, objLayer, &mut obj, lcEvent.clone(), src).await {
-        reportILMExpiryNotDone(ctx, &obj, lcEvent.clone(), src, Some(&err), &format!("transition-expiry{}", obj.Name), &ilmTraceAdapter(&*app().ilm.lifecycle_sys.trace(obj.clone())));
+    let timeILM = app.scanner.scanner_metrics.timeILM(lcEvent.Action);
+    if let Err(err) = expireTransitionedObject(app, ctx, objLayer, &mut obj, newLifecycleAuditEvent(src, lcEvent.clone())).await {
+        reportILMExpiryNotDone(ctx, &obj, lcEvent.clone(), src, Some(&err), &format!("transition-expiry{}", obj.Name), &ilmTraceAdapter(&*app.ilm.lifecycle_sys.trace(obj.clone())));
         return false;
     }
     timeILM(1);

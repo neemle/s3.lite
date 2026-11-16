@@ -137,9 +137,9 @@ impl BucketQuotaSys {
     }
 }
 
-pub async fn enforceBucketQuotaHard(ctx: &Ctx, bucket: &str, size: i64) -> Result<()> {
-    if app().buckets.bucket_quota_sys.is_none() {
+pub async fn enforceBucketQuotaHard(buckets: &BucketsState, ctx: &Ctx, bucket: &str, size: i64) -> Result<()> {
+    if buckets.bucket_quota_sys.is_none() {
         return Ok(());
     }
-    app().buckets.bucket_quota_sys.as_ref().unwrap().enforceQuotaHard(ctx, bucket, size).await
+    buckets.bucket_quota_sys.as_ref().unwrap().enforceQuotaHard(ctx, bucket, size).await
 }

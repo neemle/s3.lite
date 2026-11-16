@@ -27,6 +27,7 @@ impl erasureObjects {
     pub async fn healErasureSet(&self, ctx: &Ctx, buckets: &[String], tracker: Arc<sharedHealingTracker>) -> Result<()> {
         let er = self;
         let heal = self.deps.heal;
+        let ilm = self.deps.ilm;
         let bgSeq = match self.deps.heal.background_heal_state.getHealSequenceByToken(bgHealingUUID).0 {
             Some(s) => s,
             None => return Err(anyhow!("no local healing sequence initialized, unable to heal the drive")),
@@ -212,7 +213,7 @@ impl erasureObjects {
                 let mut rcfg: Option<Arc<replication::Config>> = None;
 
                 if !isSysMetaBucketName(bucket) {
-                    match app().buckets.bucket_versioning_sys.Get(bucket).await {
+                    match self.deps.buckets.bucket_versioning_sys.Get(bucket).await {
                         Ok(v) => { vc = Some(Arc::new(v)); }
                         Err(err) => {
                             healingLogIf(ctx, &err, &[]);
@@ -221,7 +222,7 @@ impl erasureObjects {
                         }
                     }
                     // Check if the current bucket has a configured lifecycle policy
-                    match app().ilm.lifecycle_sys.Get(bucket).await {
+                    match self.deps.ilm.lifecycle_sys.Get(bucket).await {
                         Ok(l) => { lc = Some(Arc::new(l)); }
                         Err(err) => {
                             if !s3lite_errkit::has(&err, &BucketLifecycleNotFound { Bucket: bucket.clone(), ..Default::default() }) {
@@ -232,7 +233,7 @@ impl erasureObjects {
                         }
                     }
                     // Check if bucket is object locked.
-                    match app().buckets.bucket_object_lock_sys.Get(bucket).await {
+                    match self.deps.buckets.bucket_object_lock_sys.Get(bucket).await {
                         Ok(r) => { lr = r; }
                         Err(err) => {
                             healingLogIf(ctx, &err, &[]);
@@ -303,7 +304,7 @@ impl erasureObjects {
                                 // refused. A skipped version would stay without this drive
                                 // for as long as it is refused. One that is deleted later
                                 // costs one heal.
-                                let expiryState = app().ilm.expiry_state.read().clone();
+                                let expiryState = ilm.expiry_state.read().clone();
                                 if let Some(es) = expiryState {
                                     es.enqueueByDays(objInfo.clone(), evt.clone(), lcEventSrc_Heal);
                                 }

@@ -32,7 +32,7 @@ impl adminAPIHandlers {
             }
             for (i, item) in batch.Items.iter().enumerate() {
                 let ty = item.Type.clone();
-                if let Err(err) = applyIAMReplicationItem(&self.app.iam, &ctx, item.clone()).await {
+                if let Err(err) = applyIAMReplicationItem(&self.auth(), &ctx, item.clone()).await {
                     failures.push(format!("item {} ({}): {}", i, ty, err));
                 }
             }

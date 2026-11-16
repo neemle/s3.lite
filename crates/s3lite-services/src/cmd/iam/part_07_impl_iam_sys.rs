@@ -320,7 +320,7 @@ impl IAMSys {
     // Notify all other s3.lite peers to load group.
     pub async fn notifyForGroup(&self, ctx: &Ctx, group: &str) {
         if !self.HasWatcher() {
-            for nerr in app().notify.notification_sys.LoadGroup(ctx, group).await.iter() {
+            for nerr in self.auth.notify.notification_sys.LoadGroup(ctx, group).await.iter() {
                 if let Some(e) = &nerr.Err {
                     logger::GetReqInfo(ctx).SetTags("peerAddress", &nerr.Host.String());
                     iamLogIf(ctx, Some(e), &[]);

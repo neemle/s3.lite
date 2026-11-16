@@ -42,7 +42,7 @@ impl objectAPIHandlers {
         let ctx = newContext(r, w, "PutObjectExtract");
         let hp = HandlerPtrs::new(w, r);
         let auditCtx = ctx.clone();
-        let auditClaims = mustGetClaimsFromToken(r);
+        let auditClaims = mustGetClaimsFromTokenWith(&self.auth(), r);
         scopeguard::defer! { logger::AuditLog(&auditCtx, Some(&*hp.w()), Some(&*hp.r()), auditClaims, &[]); }
 
         let objectAPI = self.ObjectAPI();
@@ -138,7 +138,7 @@ impl objectAPIHandlers {
             opts.prefixAll = trimLeadingSlash(&pathJoin(&[&opts.prefixAll, slashSeparator]));
         }
         // Check if put is allow for specified prefix.
-        s3Err = isPutActionAllowed(&ctx, rAuthType, &bucket, &opts.prefixAll, r, policy::PutObjectAction).await;
+        s3Err = isPutActionAllowedTaggedWith(&self.auth(), &ctx, r, policy::PutObjectAction, PutTarget { atype: rAuthType, bucketName: &bucket, objectName: &opts.prefixAll, requestTags: None }).await;
         if s3Err != ErrNone {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Err), &r.URL);
             return;
@@ -191,7 +191,7 @@ impl objectAPIHandlers {
         }
         let hreader = Arc::new(hreader);
 
-        if let Err(err) = enforceBucketQuotaHard(&ctx, &bucket, size).await {
+        if let Err(err) = enforceBucketQuotaHard(&self.app.buckets, &ctx, &bucket, size).await {
             writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
             return;
         }
@@ -217,8 +217,10 @@ impl objectAPIHandlers {
         let trustedReqParams = extractReqParams(&trustedRequest).await;
         let cleanReqParams = extractReqParams(&cleanRequest).await;
 
-        let retPerms = isPutActionAllowed(&ctx, getRequestAuthType(r), &bucket, &object, r, policy::PutObjectRetentionAction).await;
-        let holdPerms = isPutActionAllowed(&ctx, getRequestAuthType(r), &bucket, &object, r, policy::PutObjectLegalHoldAction).await;
+        let atype = getRequestAuthType(r);
+        let retPerms = isPutActionAllowedTaggedWith(&self.auth(), &ctx, r, policy::PutObjectRetentionAction, PutTarget { atype, bucketName: &bucket, objectName: &object, requestTags: None }).await;
+        let atype = getRequestAuthType(r);
+        let holdPerms = isPutActionAllowedTaggedWith(&self.auth(), &ctx, r, policy::PutObjectLegalHoldAction, PutTarget { atype, bucketName: &bucket, objectName: &object, requestTags: None }).await;
 
         // getObjectInfo := objectAPI.GetObjectInfo
         let getObjectInfo: GetObjectInfoFn = g23_get_object_info_fn(objectAPI.clone(), None, false);
@@ -285,14 +287,14 @@ impl objectAPIHandlers {
                 Box::pin(async move {
                     let mut size = info.Size;
                     let entryAuthReq = entryRequestBase.Clone(&ctx);
-                    let entryS3Err = isPutActionAllowedWithCred(&bucket, &object, &entryAuthReq, policy::PutObjectAction, None, &tarCred, tarOwner).await;
+                    let entryS3Err = isPutActionAllowedCallerWith(&AuthCtx::of(app), &entryAuthReq, policy::PutObjectAction, PutCaller { bucketName: &bucket, objectName: &object, requestTags: None, cred: &tarCred, owner: tarOwner }).await;
                     if entryS3Err != ErrNone {
                         setTarS3Err(entryS3Err);
                         return Err(anyhow!("{}", errorCodes.ToAPIErr(entryS3Err).Code));
                     }
                     let mut replicationPermitted = false;
                     if tarCred.AccessKey != "" && (rawReplica || markerExact) {
-                        replicationPermitted = isPutActionAllowedWithCred(&bucket, &object, &entryAuthReq, policy::ReplicateObjectAction, None, &tarCred, tarOwner).await == ErrNone;
+                        replicationPermitted = isPutActionAllowedCallerWith(&AuthCtx::of(app), &entryAuthReq, policy::ReplicateObjectAction, PutCaller { bucketName: &bucket, objectName: &object, requestTags: None, cred: &tarCred, owner: tarOwner }).await == ErrNone;
                     }
                     if rawReplica && !replicationPermitted {
                         setTarS3Err(ErrAccessDenied);
@@ -481,8 +483,8 @@ impl objectAPIHandlers {
                     if !app.tiers.tier_config_mgr.Empty() {
                         objInfo.ETag = origETag;
                         // Schedule object for immediate transition if eligible.
-                        enqueueTransitionImmediate(objInfo.clone(), lcEventSrc_s3PutObject).await;
-                        os.Sweep();
+                        enqueueTransitionImmediate(app, objInfo.clone(), lcEventSrc_s3PutObject).await;
+                        os.Sweep(&app.ilm);
                     }
 
                     Ok(())

@@ -56,7 +56,7 @@ impl objectAPIHandlers {
     // ----------
     pub async fn PostRestoreObjectHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let ctx = newContext(r, w, "PostRestoreObject");
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);
+        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let auth = self.auth(); move |r| mustGetClaimsFromTokenWith(&auth, r) }, &[]);
         let vars = mux::Vars(r);
         let bucket = vars.get("bucket").cloned().unwrap_or_default();
         let object = match unescapePath(vars.get("object").map(|s| s.as_str()).unwrap_or("")) {
@@ -78,7 +78,7 @@ impl objectAPIHandlers {
         // getObjectInfo := objectAPI.GetObjectInfo
 
         // Check for auth type to return S3 compatible error.
-        let s3Error = checkRequestAuthType(&ctx, r, policy::RestoreObjectAction, &bucket, &object).await;
+        let s3Error = checkRequestAuthTypeWith(&self.auth(), &ctx, r, policy::RestoreObjectAction, ObjRef { bucket: &bucket, object: &object }).await;
         if s3Error != ErrNone {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
             return;
@@ -216,6 +216,7 @@ impl objectAPIHandlers {
         let wRaw: *mut (dyn xhttp::ResponseWriter + '_) = &mut *w;
         // SAFETY(port): lifetime erased on purpose, see above.
         let wBg = SendWriterPtr(unsafe { std::mem::transmute::<*mut (dyn xhttp::ResponseWriter + '_), *mut (dyn xhttp::ResponseWriter + 'static)>(wRaw) });
+        let app = self.app;
         tokio::spawn(async move {
             let rctx = GlobalContext.clone();
             // The restore releases the lock it was handed; this covers a path
@@ -241,6 +242,7 @@ impl objectAPIHandlers {
                     let object = object.clone();
                     let header = r.Header.clone();
                     let objInfo = objInfo.clone();
+                    let tiers = &app.tiers;
                     s3select::NewObjectReadSeekCloser(
                         Box::new(move |offset: i64| -> Result<Box<dyn xioutil::IoReadCloser + Send>> {
                             let rs = HTTPRangeSpec {
@@ -248,7 +250,7 @@ impl objectAPIHandlers {
                                 Start: offset,
                                 End: -1,
                             };
-                            let gr = block_on_sync(getTransitionedObjectReader(&rctx, &bucket, &object, Some(&rs), &header,
+                            let gr = block_on_sync(getTransitionedObjectReader(tiers, &rctx, &bucket, &object, Some(&rs), &header,
                                 &objInfo, ObjectOptions { VersionID: objInfo.VersionID.clone(), ..Default::default() }))?;
                             Ok(Box::new(restoreSegmentReader { gr }))
                         }),

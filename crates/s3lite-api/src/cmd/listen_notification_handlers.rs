@@ -25,7 +25,7 @@ impl objectAPIHandlers {
     pub async fn ListenNotificationHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let ctx = newContext(r, w, "ListenNotification");
 
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);
+        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let auth = self.auth(); move |r| mustGetClaimsFromTokenWith(&auth, r) }, &[]);
 
         // Validate if bucket exists.
         let objAPI = self.ObjectAPI();
@@ -39,13 +39,13 @@ impl objectAPIHandlers {
         let bucketName = vars.get("bucket").cloned().unwrap_or_default();
 
         if bucketName == "" {
-            let s3Error = checkRequestAuthType(&ctx, r, policy::ListenNotificationAction, &bucketName, "").await;
+            let s3Error = checkRequestAuthTypeWith(&self.auth(), &ctx, r, policy::ListenNotificationAction, ObjRef { bucket: &bucketName, object: "" }).await;
             if s3Error != ErrNone {
                 writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
                 return;
             }
         } else {
-            let s3Error = checkRequestAuthType(&ctx, r, policy::ListenBucketNotificationAction, &bucketName, "").await;
+            let s3Error = checkRequestAuthTypeWith(&self.auth(), &ctx, r, policy::ListenBucketNotificationAction, ObjRef { bucket: &bucketName, object: "" }).await;
             if s3Error != ErrNone {
                 writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
                 return;

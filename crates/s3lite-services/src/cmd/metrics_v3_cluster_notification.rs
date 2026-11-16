@@ -17,8 +17,8 @@ pub static notificationEventsSentTotalMD: LazyLock<MetricDescriptor> = LazyLock:
 pub static notificationEventsSkippedTotalMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(notificationEventsSkippedTotal, "Events that were skipped to be sent to the targets due to the in-memory queue being full", &[]));
 
 /// loadClusterNotificationMetrics - `MetricsLoaderFn` for cluster notification metrics.
-pub fn loadClusterNotificationMetrics(_: &Ctx, m: &mut MetricValues, _c: &metricsCache) -> Result<()> {
-    let notifier = match app().notify.event_notifier.read().clone() {
+pub fn loadClusterNotificationMetrics(app: &AppState, _: &Ctx, m: &mut MetricValues, _c: &metricsCache) -> Result<()> {
+    let notifier = match app.notify.event_notifier.read().clone() {
         None => return Ok(()),
         Some(n) => n,
     };

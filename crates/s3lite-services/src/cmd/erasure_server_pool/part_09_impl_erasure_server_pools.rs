@@ -177,7 +177,7 @@ impl erasureServerPools {
                     if let Some(lifecycle) = &opts.Lifecycle {
                         let evt = evalActionFromLifecycle(ctx, (**lifecycle).clone(), opts.Retention.clone(), opts.Replication.Config.as_ref(), objInfo.clone()).await;
                         if evt.Action.Delete() {
-                            if let Some(es) = app().ilm.expiry_state.read().as_ref() { es.enqueueByDays(objInfo.clone(), evt.clone(), lcEventSrc_s3ListObjects); }
+                            if let Some(es) = self.deps.ilm.expiry_state.read().as_ref() { es.enqueueByDays(objInfo.clone(), evt.clone(), lcEventSrc_s3ListObjects); }
                             if !evt.Action.DeleteRestored() {
                                 // Skip entry if ILM action was DeleteVersionAction or DeleteAction
                                 return Ok(loi);
@@ -236,7 +236,7 @@ impl erasureServerPools {
                     if let Some(lifecycle) = &opts.Lifecycle {
                         let evt = evalActionFromLifecycle(ctx, (**lifecycle).clone(), opts.Retention.clone(), opts.Replication.Config.as_ref(), objInfo.clone()).await;
                         if evt.Action.Delete() {
-                            if let Some(es) = app().ilm.expiry_state.read().as_ref() { es.enqueueByDays(objInfo.clone(), evt.clone(), lcEventSrc_s3ListObjects); }
+                            if let Some(es) = self.deps.ilm.expiry_state.read().as_ref() { es.enqueueByDays(objInfo.clone(), evt.clone(), lcEventSrc_s3ListObjects); }
                             if !evt.Action.DeleteRestored() {
                                 // Skip entry if ILM action was DeleteVersionAction or DeleteAction
                                 return Ok(loi);

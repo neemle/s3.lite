@@ -48,7 +48,7 @@ impl objectAPIHandlers {
         logger::GetReqInfo(&ctx).unwrap().set_bucket_name(bucket.to_string());
         logger::GetReqInfo(&ctx).unwrap().set_object_name(object.to_string());
         logger::GetReqInfo(&ctx).unwrap().set_version_id(opts.VersionID.clone());
-        let s3Error = authenticateRequest(&ctx, r, actions[0].clone()).await;
+        let s3Error = authenticateRequestWith(&self.auth(), &ctx, r, actions[0].clone()).await;
         if s3Error != ErrNone {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
             return;
@@ -73,7 +73,7 @@ impl objectAPIHandlers {
             if let Some(err) = err.as_ref() {
                 s3Error = authorizeRequestWithUnreadTags(&ctx, r, action.clone(), err).await;
             } else {
-                s3Error = authorizeRequestWithExistingTags(&ctx, r, action.clone(), &objInfo.UserTags).await;
+                s3Error = authorizeRequestWithExistingTagsWith(&self.auth(), &ctx, r, action.clone(), &objInfo.UserTags).await;
             }
             if s3Error != ErrNone {
                 writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
@@ -86,7 +86,7 @@ impl objectAPIHandlers {
             // read quorum, tells nothing about the object and reaches the caller,
             // who may read the object, as it is.
             let mut apiErr = toAPIError(&ctx, err);
-            if apiErr.HTTPStatusCode < http::StatusInternalServerError && authorizeBucketRequest(&ctx, r, policy::ListBucketAction).await != ErrNone {
+            if apiErr.HTTPStatusCode < http::StatusInternalServerError && authorizeBucketRequestWith(&self.auth(), &ctx, r, policy::ListBucketAction).await != ErrNone {
                 apiErr = errorCodes.ToAPIErr(ErrAccessDenied);
             }
             writeErrorResponse(&ctx, w, apiErr, &r.URL);
@@ -260,7 +260,7 @@ impl objectAPIHandlers {
     pub async fn GetObjectHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let ctx = newContext(r, w, "GetObject");
 
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);
+        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let auth = self.auth(); move |r| mustGetClaimsFromTokenWith(&auth, r) }, &[]);
 
         let objectAPI = self.ObjectAPI();
         if objectAPI.is_none() {

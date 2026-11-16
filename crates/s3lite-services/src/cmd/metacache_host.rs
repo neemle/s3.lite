@@ -10,7 +10,9 @@ use s3lite_ctx::Ctx;
 use s3lite_metacache::{BucketListingMeta, DeleteAllSupport, MetacacheHost};
 
 /// The host of the listing cache of the running server.
-pub struct RootMetacacheHost;
+pub struct RootMetacacheHost {
+    app: &'static AppState,
+}
 
 #[async_trait::async_trait]
 impl MetacacheHost for RootMetacacheHost {
@@ -44,13 +46,13 @@ impl MetacacheHost for RootMetacacheHost {
     }
 
     async fn bucket_listing_meta(&self, ctx: &Ctx, bucket: &str) -> BucketListingMeta {
-        let lc = app().ilm.lifecycle_sys.Get(bucket).await.ok().map(Arc::new);
-        let vc = app().buckets.bucket_versioning_sys.Get(bucket).await.ok();
+        let lc = self.app.ilm.lifecycle_sys.Get(bucket).await.ok().map(Arc::new);
+        let vc = self.app.buckets.bucket_versioning_sys.Get(bucket).await.ok();
 
         // Check if bucket is object locked.
-        let rcfg = app().buckets.bucket_object_lock_sys.Get(bucket).await.ok();
-        let replCfg = app().buckets.bucket_metadata_sys.GetReplicationConfig(ctx, bucket).await.ok().map(|r| (*r.0).clone());
-        let tgts = app().repl.bucket_target_sys.ListBucketTargets(ctx, bucket).ok();
+        let rcfg = self.app.buckets.bucket_object_lock_sys.Get(bucket).await.ok();
+        let replCfg = self.app.buckets.bucket_metadata_sys.GetReplicationConfig(ctx, bucket).await.ok().map(|r| (*r.0).clone());
+        let tgts = self.app.repl.bucket_target_sys.ListBucketTargets(ctx, bucket).ok();
         BucketListingMeta {
             lifecycle: lc,
             versioning: vc,
@@ -64,7 +66,7 @@ impl MetacacheHost for RootMetacacheHost {
     }
 
     async fn bucket_versioning(&self, bucket: &str) -> Option<crate::internal::bucket::versioning::Versioning> {
-        app().buckets.bucket_versioning_sys.Get(bucket).await.ok()
+        self.app.buckets.bucket_versioning_sys.Get(bucket).await.ok()
     }
 
     fn trigger_expiry_and_repl(&self, ctx: &Ctx, o: &listPathOptions, entry: &mut metaCacheEntry) -> bool {
@@ -74,5 +76,5 @@ impl MetacacheHost for RootMetacacheHost {
 
 /// The host of the listing cache of the running server.
 pub fn rootMetacacheHost() -> Arc<dyn MetacacheHost> {
-    Arc::new(RootMetacacheHost)
+    Arc::new(RootMetacacheHost { app: app() })
 }

@@ -305,6 +305,8 @@ pub struct ReplicationPool {
     pub stats: Arc<ReplicationStats>,
     /// The replication context this pool works against (an explicit dependency instead of the `app()` accessor).
     pub repl: &'static ReplState,
+    /// The infrastructure state the pool persists its MRF through (local drives) and locks with (leader lock).
+    pub infra: &'static InfraState,
 
     pub mu: parking_lot::RwLock<()>,
     pub mrfMU: tokio::sync::Mutex<()>,

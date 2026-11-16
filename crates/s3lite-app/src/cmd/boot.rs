@@ -576,7 +576,7 @@ async fn init_background_services(app: App, newObject: &Obj) {
     }).await;
 
     bootstrapTrace("initBackgroundExpiry", async {
-        initBackgroundExpiry(GlobalContext.clone(), newObject.clone());
+        initBackgroundExpiry(app, GlobalContext.clone(), newObject.clone());
     }).await;
 
     bootstrapTrace("globalTransitionState.Init", async {

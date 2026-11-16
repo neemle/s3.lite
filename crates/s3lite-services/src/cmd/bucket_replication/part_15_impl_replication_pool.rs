@@ -77,7 +77,7 @@ impl ReplicationPool {
     pub async fn loadResync(self: &Arc<Self>, ctx: &Ctx, buckets: &[String], objAPI: Arc<dyn ObjectLayer>) -> Result<()> {
         let p = self;
         // Make sure only one node running resync on the cluster.
-        let ctx = app().infra.leader_lock.GetLock(ctx).await;
+        let ctx = self.infra.leader_lock.GetLock(ctx).await;
         let cancel = ctx.clone();
         let mut workers: Vec<tokio::task::JoinHandle<()>> = Vec::new();
         // Keep the merged leader context alive until every resumed run exits.

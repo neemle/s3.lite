@@ -111,7 +111,7 @@ impl IAMSys {
         self.store().DeleteUser(ctx, accessKey, svcUser).await?;
 
         if notifyPeers && !self.HasWatcher() {
-            for nerr in app().notify.notification_sys.DeleteServiceAccount(ctx, accessKey).await.iter() {
+            for nerr in self.auth.notify.notification_sys.DeleteServiceAccount(ctx, accessKey).await.iter() {
                 if let Some(e) = &nerr.Err {
                     logger::GetReqInfo(ctx).SetTags("peerAddress", &nerr.Host.String());
                     iamLogIf(ctx, Some(e), &[]);

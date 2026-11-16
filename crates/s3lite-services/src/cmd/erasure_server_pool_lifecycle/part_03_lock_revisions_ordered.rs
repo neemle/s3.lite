@@ -240,8 +240,8 @@ impl erasureServerPools {
         // applyExpiryOnNonTransitionedObjects and expireTransitionedObject.
         let mut opts = ObjectOptions {
             Expiration: ExpirationOptions { Expire: true, ..Default::default() },
-            Versioned: app().buckets.bucket_versioning_sys.PrefixEnabled(&oi.Bucket, &oi.Name).await,
-            VersionSuspended: app().buckets.bucket_versioning_sys.PrefixSuspended(&oi.Bucket, &oi.Name).await,
+            Versioned: self.deps.buckets.bucket_versioning_sys.PrefixEnabled(&oi.Bucket, &oi.Name).await,
+            VersionSuspended: self.deps.buckets.bucket_versioning_sys.PrefixSuspended(&oi.Bucket, &oi.Name).await,
             ..Default::default()
         };
         if evt.Action.DeleteVersioned() {

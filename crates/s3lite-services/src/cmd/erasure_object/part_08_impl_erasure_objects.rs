@@ -40,7 +40,7 @@ impl erasureObjects {
         let mut replcfg: Option<replication::Config> = None;
         if opts.Expiration.Expire {
             // Check if the current bucket has a configured lifecycle policy
-            match app().ilm.lifecycle_sys.Get(bucket).await {
+            match self.deps.ilm.lifecycle_sys.Get(bucket).await {
                 Ok(l) => lc = Some(l),
                 Err(err) => {
                     if s3lite_errkit::find::<_, BucketLifecycleNotFound>(&err).is_none() {
@@ -48,7 +48,7 @@ impl erasureObjects {
                     }
                 }
             }
-            rcfg = app().buckets.bucket_object_lock_sys.Get(bucket).await?;
+            rcfg = self.deps.buckets.bucket_object_lock_sys.Get(bucket).await?;
             replcfg = getReplicationConfig(&GlobalContext, bucket).await?;
         }
 

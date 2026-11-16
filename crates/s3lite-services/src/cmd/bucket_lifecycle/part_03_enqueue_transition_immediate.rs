@@ -27,8 +27,8 @@ pub use s3lite_types::reloc::ilm::{RestoreRequestType, SelectRestoreRequest, Enc
 
 // enqueueTransitionImmediate enqueues obj for transition if eligible.
 // This is to be called after a successful upload of an object (version).
-pub async fn enqueueTransitionImmediate(obj: ObjectInfo, src: lcEventSrc) {
-    if let Ok(lc) = app().ilm.lifecycle_sys.Get(&obj.Bucket).await {
+pub async fn enqueueTransitionImmediate(app: &AppState, obj: ObjectInfo, src: lcEventSrc) {
+    if let Ok(lc) = app.ilm.lifecycle_sys.Get(&obj.Bucket).await {
         let event = lc.Eval(&obj.ToLifecycleOpts());
         match event.Action {
             lifecycle::TransitionAction | lifecycle::TransitionVersionAction => {
@@ -36,7 +36,7 @@ pub async fn enqueueTransitionImmediate(obj: ObjectInfo, src: lcEventSrc) {
                     // nothing to transition
                     return;
                 }
-                app().ilm.transition_state.read().as_ref().unwrap().queueTransitionTask(obj, event, src);
+                app.ilm.transition_state.read().as_ref().unwrap().queueTransitionTask(obj, event, src);
             }
             _ => {}
         }
@@ -48,18 +48,19 @@ pub async fn enqueueTransitionImmediate(obj: ObjectInfo, src: lcEventSrc) {
 //
 // 1. when a restored (via PostRestoreObject API) object expires.
 // 2. when a transitioned object expires (based on an ILM rule).
-pub async fn expireTransitionedObject(ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>, oi: &ObjectInfo, lcEvent: lifecycle::Event, src: lcEventSrc) -> Result<()> {
-    let traceFn = app().ilm.lifecycle_sys.trace(oi.clone());
+pub async fn expireTransitionedObject(app: &AppState, ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>, oi: &ObjectInfo, lae: lcAuditEvent) -> Result<()> {
+    let lcEvent = lae.Event.clone();
+    let traceFn = app.ilm.lifecycle_sys.trace(oi.clone());
     let mut opts = ObjectOptions {
-        Versioned: app().buckets.bucket_versioning_sys.PrefixEnabled(&oi.Bucket, &oi.Name).await,
-        VersionSuspended: app().buckets.bucket_versioning_sys.PrefixSuspended(&oi.Bucket, &oi.Name).await,
+        Versioned: app.buckets.bucket_versioning_sys.PrefixEnabled(&oi.Bucket, &oi.Name).await,
+        VersionSuspended: app.buckets.bucket_versioning_sys.PrefixSuspended(&oi.Bucket, &oi.Name).await,
         Expiration: ExpirationOptions { Expire: true, ..Default::default() },
         ..Default::default()
     };
     if lcEvent.Action.DeleteVersioned() {
         opts.VersionID = oi.VersionID.clone();
     }
-    let tags = newLifecycleAuditEvent(src, lcEvent.clone()).Tags();
+    let tags = lae.Tags();
     if lcEvent.Action.DeleteRestored() {
         // delete locally restored copy of object or object version
         // from the source, while leaving metadata behind. The data on
@@ -140,7 +141,7 @@ pub async fn expireTransitionedObject(ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>
         BucketName: oi.Bucket.clone(),
         Object: objInfo,
         UserAgent: "Internal: [ILM-Expiry]".to_string(),
-        Host: app().rt.local_node_name.read().clone(),
+        Host: app.rt.local_node_name.read().clone(),
         ..Default::default()
     });
 
@@ -160,8 +161,8 @@ pub fn genTransitionObjName(bucket: &str) -> Result<String> {
 // storage specified by the transition ARN, the metadata is left behind on source cluster and original content
 // is moved to the transition tier. Note that in the case of encrypted objects, entire encrypted stream is moved
 // to the transition tier without decrypting or re-encrypting.
-pub async fn transitionObject(ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>, oi: &ObjectInfo, lae: lcAuditEvent) -> Result<()> {
-    let timeILM = app().scanner.scanner_metrics.timeILM(lae.Event.Action);
+pub async fn transitionObject(app: &AppState, ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>, oi: &ObjectInfo, lae: lcAuditEvent) -> Result<()> {
+    let timeILM = app.scanner.scanner_metrics.timeILM(lae.Event.Action);
     let opts = ObjectOptions {
         Transition: TransitionOptions {
             Status: lifecycle::TransitionPending.to_string(),
@@ -171,8 +172,8 @@ pub async fn transitionObject(ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>, oi: &O
         },
         LifecycleAuditEvent: lae,
         VersionID: oi.VersionID.clone(),
-        Versioned: app().buckets.bucket_versioning_sys.PrefixEnabled(&oi.Bucket, &oi.Name).await,
-        VersionSuspended: app().buckets.bucket_versioning_sys.PrefixSuspended(&oi.Bucket, &oi.Name).await,
+        Versioned: app.buckets.bucket_versioning_sys.PrefixEnabled(&oi.Bucket, &oi.Name).await,
+        VersionSuspended: app.buckets.bucket_versioning_sys.PrefixSuspended(&oi.Bucket, &oi.Name).await,
         MTime: oi.ModTime,
         ..Default::default()
     };
@@ -205,7 +206,7 @@ impl auditTierOp {
     }
 }
 
-pub fn auditTierActions(ctx: &Ctx, tier: &str, bytes: i64) -> Box<dyn Fn(Option<&Error>) + Send + Sync> {
+pub fn auditTierActions(tiers: &'static TiersState, ctx: &Ctx, tier: &str, bytes: i64) -> Box<dyn Fn(Option<&Error>) + Send + Sync> {
     let startTime = Timestamp::now();
     let ctx = ctx.clone();
     let tier = tier.to_string();
@@ -224,11 +225,11 @@ pub fn auditTierActions(ctx: &Ctx, tier: &str, bytes: i64) -> Box<dyn Fn(Option<
         if err.is_none() {
             let since = startTime.elapsed();
             op.TimeToResponseNS = since.as_nanos() as i64;
-            app().tiers.tier_metrics.Observe(&tier, since);
-            app().tiers.tier_metrics.logSuccess(&tier);
+            tiers.tier_metrics.Observe(&tier, since);
+            tiers.tier_metrics.logSuccess(&tier);
         } else {
             op.Error = err.unwrap().to_string();
-            app().tiers.tier_metrics.logFailure(&tier);
+            tiers.tier_metrics.logFailure(&tier);
         }
 
         logger::GetReqInfo(&ctx).unwrap().AppendTags("tierStats", &op.String());
@@ -236,8 +237,8 @@ pub fn auditTierActions(ctx: &Ctx, tier: &str, bytes: i64) -> Box<dyn Fn(Option<
 }
 
 // getTransitionedObjectReader returns a reader from the transitioned tier.
-pub async fn getTransitionedObjectReader(ctx: &Ctx, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, h: &http::Header, oi: &ObjectInfo, opts: ObjectOptions) -> Result<GetObjectReader> {
-    let tgtClient = match app().tiers.tier_config_mgr.getDriver(ctx, &oi.TransitionedObject.Tier).await {
+pub async fn getTransitionedObjectReader(tiers: &'static TiersState, ctx: &Ctx, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, h: &http::Header, oi: &ObjectInfo, opts: ObjectOptions) -> Result<GetObjectReader> {
+    let tgtClient = match tiers.tier_config_mgr.getDriver(ctx, &oi.TransitionedObject.Tier).await {
         Ok(c) => c,
         Err(err) => return Err(anyhow!("transition storage class not configured: {}", err)),
     };
@@ -254,7 +255,7 @@ pub async fn getTransitionedObjectReader(ctx: &Ctx, bucket: &str, object: &str, 
         gopts.length = length;
     }
 
-    let timeTierAction = auditTierActions(ctx, &oi.TransitionedObject.Tier, length);
+    let timeTierAction = auditTierActions(tiers, ctx, &oi.TransitionedObject.Tier, length);
     let reader = tgtClient.Get(&oi.TransitionedObject.Name, remoteVersionID(oi.TransitionedObject.VersionID.clone()), gopts).await?;
     // The tier reader is an AsyncRead that is closed by dropping it once fn_ is done with it.
     let closer: Box<dyn FnOnce() + Send> = Box::new(move || {

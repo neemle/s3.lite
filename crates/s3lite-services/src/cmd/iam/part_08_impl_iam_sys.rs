@@ -59,7 +59,7 @@ impl IAMSys {
 
         // Notify all other s3.lite peers to reload policy
         if !self.HasWatcher() {
-            for nerr in app().notify.notification_sys.LoadPolicyMapping(ctx, name, userType, isGroup).await.iter() {
+            for nerr in self.auth.notify.notification_sys.LoadPolicyMapping(ctx, name, userType, isGroup).await.iter() {
                 if let Some(e) = &nerr.Err {
                     logger::GetReqInfo(ctx).SetTags("peerAddress", &nerr.Host.String());
                     iamLogIf(ctx, Some(e), &[]);
@@ -120,7 +120,7 @@ impl IAMSys {
 
         // Notify all other s3.lite peers to reload policy
         if !self.HasWatcher() {
-            for nerr in app().notify.notification_sys.LoadPolicyMapping(ctx, &userOrGroup, regUser, isGroup).await.iter() {
+            for nerr in self.auth.notify.notification_sys.LoadPolicyMapping(ctx, &userOrGroup, regUser, isGroup).await.iter() {
                 if let Some(e) = &nerr.Err {
                     logger::GetReqInfo(ctx).SetTags("peerAddress", &nerr.Host.String());
                     iamLogIf(ctx, Some(e), &[]);
@@ -128,7 +128,7 @@ impl IAMSys {
             }
         }
 
-        let e = app().repl.site_replication_sys.IAMChangeHook(madmin::SRIAMItem {
+        let e = self.auth.repl.site_replication_sys.IAMChangeHook(madmin::SRIAMItem {
             Type: madmin::SRIAMItemPolicyMapping.into(),
             PolicyMapping: Some(madmin::SRPolicyMapping {
                 UserOrGroup: userOrGroup.clone(),
@@ -217,7 +217,7 @@ impl IAMSys {
 
         // Notify all other s3.lite peers to reload policy
         if !self.HasWatcher() {
-            for nerr in app().notify.notification_sys.LoadPolicyMapping(ctx, &dn, userType, isGroup).await.iter() {
+            for nerr in self.auth.notify.notification_sys.LoadPolicyMapping(ctx, &dn, userType, isGroup).await.iter() {
                 if let Some(e) = &nerr.Err {
                     logger::GetReqInfo(ctx).SetTags("peerAddress", &nerr.Host.String());
                     iamLogIf(ctx, Some(e), &[]);
@@ -225,7 +225,7 @@ impl IAMSys {
             }
         }
 
-        let e = app().repl.site_replication_sys.IAMChangeHook(madmin::SRIAMItem {
+        let e = self.auth.repl.site_replication_sys.IAMChangeHook(madmin::SRIAMItem {
             Type: madmin::SRIAMItemPolicyMapping.into(),
             PolicyMapping: Some(madmin::SRPolicyMapping {
                 UserOrGroup: dn.clone(),

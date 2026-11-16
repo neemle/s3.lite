@@ -37,7 +37,7 @@ impl objectAPIHandlers {
     pub async fn NewMultipartUploadHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let mut ctx = newContext(r, w, "NewMultipartUpload");
 
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);
+        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let auth = self.auth(); move |r| mustGetClaimsFromTokenWith(&auth, r) }, &[]);
 
         let objectAPI = self.ObjectAPI();
         if objectAPI.is_none() {
@@ -61,7 +61,7 @@ impl objectAPIHandlers {
         if hasRequestTags {
             requestTagsPtr = Some(&requestTags);
         }
-        let s3Error = checkRequestAuthTypeWithRequestTags(&ctx, r, policy::PutObjectAction, &bucket, &object, requestTagsPtr).await;
+        let s3Error = checkRequestAuthTypeWithRequestTagsWith(&self.auth(), &ctx, r, policy::PutObjectAction, (ObjRef { bucket: &bucket, object: &object }, requestTagsPtr)).await;
         if s3Error != ErrNone {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
             return;
@@ -156,8 +156,10 @@ impl objectAPIHandlers {
         } else {
             metadata.remove(xhttp::AmzBucketReplicationStatus);
         }
-        let retPerms = isPutActionAllowed(&ctx, getRequestAuthType(r), &bucket, &object, r, policy::PutObjectRetentionAction).await;
-        let holdPerms = isPutActionAllowed(&ctx, getRequestAuthType(r), &bucket, &object, r, policy::PutObjectLegalHoldAction).await;
+        let atype = getRequestAuthType(r);
+        let retPerms = isPutActionAllowedTaggedWith(&self.auth(), &ctx, r, policy::PutObjectRetentionAction, PutTarget { atype, bucketName: &bucket, objectName: &object, requestTags: None }).await;
+        let atype = getRequestAuthType(r);
+        let holdPerms = isPutActionAllowedTaggedWith(&self.auth(), &ctx, r, policy::PutObjectLegalHoldAction, PutTarget { atype, bucketName: &bucket, objectName: &object, requestTags: None }).await;
 
         let getObjectInfo = objectAPIGetObjectInfoFn(&objectAPI);
 

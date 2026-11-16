@@ -34,9 +34,9 @@ pub struct metricsV3Server {
     pub metricsData: Arc<metricsV3Collection>,
 }
 
-pub fn newMetricsV3Server(tele: &'static TeleState, auth: Arc<dyn Fn(http::Handler) -> http::Handler + Send + Sync>) -> metricsV3Server {
+pub fn newMetricsV3Server(app: &'static AppState, auth: Arc<dyn Fn(http::Handler) -> http::Handler + Send + Sync>) -> metricsV3Server {
     let registry = Arc::new(prometheus::NewRegistry());
-    let metricGroups = Arc::new(newMetricGroups(tele, &registry));
+    let metricGroups = Arc::new(newMetricGroups(app, &registry));
     metricsV3Server {
         registry: registry.clone(),
         opts: promhttp::HandlerOpts {
@@ -45,7 +45,7 @@ pub fn newMetricsV3Server(tele: &'static TeleState, auth: Arc<dyn Fn(http::Handl
             Registry: registry.clone(),
             MaxRequestsInFlight: 2,
             EnableOpenMetrics: env::Get(EnvPrometheusOpenMetrics, config::EnableOff) == config::EnableOn,
-            ProcessStartTime: *app().life.boot_time, ..Default::default()
+            ProcessStartTime: *app.life.boot_time, ..Default::default()
         },
         auth: auth,
         metricsData: metricGroups,

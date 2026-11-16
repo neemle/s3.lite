@@ -29,7 +29,8 @@ use crate::internal::once;
 use super::*;
 
 /// NewReplicationPool creates a pool of replication workers of specified size
-pub fn NewReplicationPool(ctx: Ctx, o: Arc<dyn ObjectLayer>, opts: replicationPoolOpts, stats: Arc<ReplicationStats>, repl: &'static ReplState) -> Arc<ReplicationPool> {
+pub fn NewReplicationPool(ctx: Ctx, o: Arc<dyn ObjectLayer>, opts: replicationPoolOpts, stats: Arc<ReplicationStats>, app: &'static AppState) -> Arc<ReplicationPool> {
+    let repl = &app.repl;
     let mut workers: usize;
     let mut failedWorkers: usize;
     let mut priority = "auto".to_string();
@@ -88,6 +89,7 @@ pub fn NewReplicationPool(ctx: Ctx, o: Arc<dyn ObjectLayer>, opts: replicationPo
         objLayer: o.clone(),
         stats: stats,
         repl: repl,
+        infra: &app.infra,
         priority: parking_lot::RwLock::new(priority),
         maxWorkers: AtomicUsize::new(maxWorkers),
         maxLWorkers: AtomicUsize::new(maxLWorkers),
