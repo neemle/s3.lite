@@ -320,7 +320,7 @@ impl objectAPIHandlers {
                     let s2cHolderGuard = s2cHolder.clone();
                     scopeguard::defer! { if let Some(s) = s2cHolderGuard.lock().unwrap().as_ref() { let _ = s.Close(); } }
                     let mut reader: RdChain = RdChain::plain(reader);
-                    if isCompressible(&self.app.cfg, &entryReq.Header, &object) && size > minCompressibleSize {
+                    if isCompressible(&app.cfg, &entryReq.Header, &object) && size > minCompressibleSize {
                         // Storing the compression metadata.
                         metadata.insert(format!("{}compression", ReservedMetadataPrefix), compressionAlgorithmV2.to_string());
                         metadata.insert(format!("{}actual-size", ReservedMetadataPrefix), size.to_string());
