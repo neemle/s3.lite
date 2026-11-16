@@ -154,7 +154,7 @@ impl sftpDriver {
 }
 
 impl sftpDriver {
-    async fn fileread(&self, path: &str) -> Result<Arc<dyn ReaderAt>> {
+    pub async fn fileread(&self, path: &str) -> Result<Arc<dyn ReaderAt>> {
         let (bucket, object) = path2BucketObject(path);
         if bucket == "" {
             return Err(anyhow!("bucket name cannot be empty"));

@@ -170,13 +170,13 @@ pub async fn authenticateSSHConnection(gw: &GatewayCtx, login: &str, key: Option
         return processLDAPAuthentication(gw, key, pass, user).await;
     }
 
-    let svcUser = login.strip_suffix("=svc");
-    if svcUser.is_none() && gw.env().ldap_enabled() {
+    let svcLogin = login.strip_suffix("=svc");
+    if svcLogin.is_none() && gw.env().ldap_enabled() {
         if let Ok(creds) = processLDAPAuthentication(gw, key, pass, login).await {
             return Ok(creds);
         }
     }
-    internalAuth(gw, svcUser.unwrap_or(login), login, key, pass).await
+    internalAuth(gw, svcLogin.unwrap_or(login), login, key, pass).await
 }
 
 // the login of a built-in user: its secret key by password, or a certificate of the trusted user CA
