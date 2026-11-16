@@ -171,7 +171,7 @@ impl Server {
         let mgr = self.tls_certs.clone().ok_or_else(|| anyhow!("console: TLS is enabled but no certificate manager is available"))?;
         let mut cfg = self.env.tls_config(mgr.GetCertificate()).ok_or_else(|| anyhow!("console: TLS configuration is not available"))?;
         // the console listener speaks HTTP/1.1 only
-        cfg.NextProtos = vec!["http/1.1".to_string()];
+        cfg.alpn_protocols = vec!["http/1.1".to_string()];
         Ok(Arc::new(serverTls::new(&cfg)?))
     }
 
