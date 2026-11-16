@@ -2,38 +2,39 @@
 use super::super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
-use crate::vendor::errors;
 use crate::vendor::io;
-use crate::vendor::ftp;
 use crate::domain::kernel::pathx;
-use crate::madmin;
 use crate::s3_client;
-use crate::s3_client::credentials;
-use crate::internal::auth;
-use crate::internal::ioutil as xioutil;
 use crate::pkg::mimedb;
 use async_trait::async_trait;
-use once_cell::sync::Lazy;
-use std::time::Instant;
+use std::path::{Path, PathBuf};
+use unftp_core::storage::{Error as StorageError, ErrorKind, Fileinfo, StorageBackend, FEATURE_RESTART};
 use super::*;
 
-// NOTE: in Go every `defer stopFn(0, err)` evaluates `err` at defer time (nil), so stopFn is
-// always invoked with a nil error; mirrored here with scopeguard.
+// the path of a libunftp call as the S3 path `/bucket/key`
+fn objPath(p: impl AsRef<Path>) -> String {
+    let s = p.as_ref().to_string_lossy().replace('\\', "/");
+    if s.starts_with('/') { s } else { format!("/{}", s) }
+}
 
-#[async_trait]
-impl ftp::Driver for ftpDriver {
-    // Stat implements ftpDriver
-    async fn Stat(&self, ctx: &ftp::Context, objPath: &str) -> Result<Box<dyn ftp::FileInfo>> {
-        let driver = self;
-        let stopFn = self.metrics().log(ctx, &[objPath]);
-        let _stop = scopeguard::guard(stopFn, |f| f(0, None));
+// the FTP status of a failed gateway call: an access failure, a missing command, or any other failure as a permanent
+// error (the Go server answered 550 for all of them)
+fn storageError(err: Error) -> StorageError {
+    if err.downcast_ref::<NotImplemented>().is_some() {
+        return StorageError::new(ErrorKind::CommandNotImplemented, std::io::Error::other(err.to_string()));
+    }
+    let kind = if err.chain().any(|e| e.to_string().to_lowercase().contains("access denied")) {
+        ErrorKind::PermissionDenied
+    } else {
+        ErrorKind::PermanentFileNotAvailable
+    };
+    StorageError::new(kind, std::io::Error::other(err.to_string()))
+}
 
+impl ftpDriver {
+    async fn stat(&self, user: &FtpUser, objPath: &str) -> Result<srvFileInfo> {
         if objPath == SlashSeparator {
-            return Ok(Box::new(srvFileInfo {
-                p: SlashSeparator.to_string(),
-                isDir: true,
-                ..Default::default()
-            }));
+            return Ok(srvFileInfo { p: SlashSeparator.to_string(), isDir: true, ..Default::default() });
         }
 
         let (bucket, object) = path2BucketObject(objPath);
@@ -41,18 +42,18 @@ impl ftp::Driver for ftpDriver {
             return Err(anyhow!("bucket name cannot be empty"));
         }
 
-        let clnt = driver.getSrvClient(ctx).await?;
+        let clnt = self.getSrvClient(user).await?;
 
         if object == "" {
             let ok = clnt.BucketExists(&Ctx::background(), &bucket).await?;
             if !ok {
                 return Err(std::io::Error::from(std::io::ErrorKind::NotFound).into());
             }
-            return Ok(Box::new(srvFileInfo {
+            return Ok(srvFileInfo {
                 p: pathClean(&bucket),
                 info: s3_client::ObjectInfo { Key: bucket.clone(), ..Default::default() },
                 isDir: true,
-            }));
+            });
         }
 
         let objInfo = match clnt.StatObject(&Ctx::background(), &bucket, &object, s3_client::StatObjectOptions::default()).await {
@@ -60,58 +61,41 @@ impl ftp::Driver for ftpDriver {
             Err(err) => {
                 if s3_client::ToErrorResponse(&err).Code == "NoSuchKey" {
                     // dummy return to satisfy LIST (stat -> list) behavior.
-                    return Ok(Box::new(srvFileInfo {
-                        p: pathClean(&object),
-                        info: s3_client::ObjectInfo { Key: object.clone(), ..Default::default() },
-                        isDir: true,
-                    }));
+                    return Ok(srvFileInfo { p: pathClean(&object), info: s3_client::ObjectInfo { Key: object.clone(), ..Default::default() }, isDir: true });
                 }
                 return Err(err);
             }
         };
 
         let isDir = objInfo.Key.ends_with(SlashSeparator);
-        Ok(Box::new(srvFileInfo {
-            p: pathClean(&object),
-            info: objInfo,
-            isDir: isDir,
-        }))
+        Ok(srvFileInfo { p: pathClean(&object), info: objInfo, isDir })
     }
 
-    // ListDir implements ftpDriver
-    async fn ListDir(&self, ctx: &ftp::Context, objPath: &str, callback: &mut (dyn FnMut(Box<dyn ftp::FileInfo>) -> Result<()> + Send)) -> Result<()> {
-        let driver = self;
-        let stopFn = self.metrics().log(ctx, &[objPath]);
-        let _stop = scopeguard::guard(stopFn, |f| f(0, None));
-
-        let clnt = driver.getSrvClient(ctx).await?;
+    async fn listDir(&self, user: &FtpUser, objPath: &str) -> Result<Vec<srvFileInfo>> {
+        let clnt = self.getSrvClient(user).await?;
 
         let cctx = Ctx::background().child();
-        let _cancel = scopeguard::guard((), |_| cctx.cancel());
+        let _cancel = scopeguard::guard(cctx.clone(), |c| c.cancel());
+        let mut files = Vec::new();
 
         let (bucket, prefix) = path2BucketObject(objPath);
         if bucket == "" {
             let buckets = clnt.ListBuckets(&cctx).await?;
 
             for bucket in &buckets {
-                let info = srvFileInfo {
+                files.push(srvFileInfo {
                     p: pathClean(&bucket.Name),
                     info: s3_client::ObjectInfo { Key: retainSlash(&bucket.Name), LastModified: bucket.CreationDate, ..Default::default() },
                     isDir: true,
-                };
-                callback(Box::new(info))?;
+                });
             }
 
-            return Ok(());
+            return Ok(files);
         }
 
         let prefix = retainSlash(&prefix);
 
-        let mut ch = clnt.ListObjects(&cctx, &bucket, s3_client::ListObjectsOptions {
-            Prefix: prefix.clone(),
-            Recursive: false,
-            ..Default::default()
-        });
+        let mut ch = clnt.ListObjects(&cctx, &bucket, s3_client::ListObjectsOptions { Prefix: prefix.clone(), Recursive: false, ..Default::default() });
         while let Some(object) = ch.recv().await {
             if let Some(e) = object.Err {
                 return Err(e);
@@ -122,58 +106,23 @@ impl ftp::Driver for ftpDriver {
             }
 
             let isDir = object.Key.ends_with(SlashSeparator);
-            let info = srvFileInfo {
-                p: pathClean(object.Key.strip_prefix(prefix.as_str()).unwrap_or(&object.Key)),
-                info: object,
-                isDir: isDir,
-            };
-
-            callback(Box::new(info))?;
+            files.push(srvFileInfo { p: pathClean(object.Key.strip_prefix(prefix.as_str()).unwrap_or(&object.Key)), info: object, isDir });
         }
 
-        Ok(())
+        Ok(files)
     }
 
-    async fn CheckPasswd(&self, c: &ftp::Context, username: &str, password: &str) -> Result<bool> {
-        let driver = self;
-        let stopFn = self.metrics().log(c, &[username]);
-        let _stop = scopeguard::guard(stopFn, |f| f(0, None));
-
-        let env = self.gw.env();
-        if env.ldap_enabled() {
-            // `Ok(None)` is errors.Is(err, IamError::NoSuchServiceAccount)
-            let sa = env.service_account(username).await?;
-            if sa.is_none() {
-                let (lookupRes, groupDistNames) = env.ldap_bind(username, password)?;
-                let ldapPolicies = env.ldap_policy_count(&lookupRes.NormDN, &groupDistNames).await?;
-                return Ok(ldapPolicies > 0);
-            }
-            let sa = sa.unwrap();
-            return Ok(subtle_ConstantTimeCompare(sa.SecretKey.as_bytes(), password.as_bytes()) == 1);
-        }
-
-        let ui = match env.user(username).await {
-            Some(ui) => ui,
-            None => return Ok(false),
-        };
-        Ok(subtle_ConstantTimeCompare(ui.SecretKey.as_bytes(), password.as_bytes()) == 1)
-    }
-
-    // DeleteDir implements ftpDriver
-    async fn DeleteDir(&self, ctx: &ftp::Context, objPath: &str) -> Result<()> {
-        let driver = self;
-        let stopFn = self.metrics().log(ctx, &[objPath]);
-        let _stop = scopeguard::guard(stopFn, |f| f(0, None));
-
+    // DeleteDir: a bucket (it has to be empty), or all the objects below a prefix
+    async fn deleteDir(&self, user: &FtpUser, objPath: &str) -> Result<()> {
         let (bucket, prefix) = path2BucketObject(objPath);
         if bucket == "" {
             return Err(anyhow!("deleting all buckets not allowed"));
         }
 
-        let clnt = driver.getSrvClient(ctx).await?;
+        let clnt = self.getSrvClient(user).await?;
 
-        let cctx = Ctx::background().child(); let cancel = cctx.clone();
-        let _cancel = scopeguard::guard((), |_| cancel.cancel());
+        let cctx = Ctx::background().child();
+        let _cancel = scopeguard::guard(cctx.clone(), |c| c.cancel());
 
         if prefix == "" {
             // if all objects are not deleted yet this call may fail.
@@ -187,20 +136,11 @@ impl ftp::Driver for ftpDriver {
             let clnt = clnt.clone();
             let cctx = cctx.clone();
             let bucket = bucket.clone();
-            let prefix = prefix.clone();
             tokio::spawn(async move {
-                // defer xioutil.SafeClose(objectsCh)  -- sender dropped on return
-                let opts = s3_client::ListObjectsOptions {
-                    Prefix: prefix,
-                    Recursive: true,
-                    ..Default::default()
-                };
+                let opts = s3_client::ListObjectsOptions { Prefix: prefix, Recursive: true, ..Default::default() };
                 let mut ch = clnt.ListObjects(&cctx, &bucket, opts);
                 while let Some(object) = ch.recv().await {
-                    if object.Err.is_some() {
-                        return;
-                    }
-                    if objectsCh_tx.send(object).await.is_err() {
+                    if object.Err.is_some() || objectsCh_tx.send(object).await.is_err() {
                         return;
                     }
                 }
@@ -218,43 +158,13 @@ impl ftp::Driver for ftpDriver {
         Ok(())
     }
 
-    // DeleteFile implements ftpDriver
-    async fn DeleteFile(&self, ctx: &ftp::Context, objPath: &str) -> Result<()> {
-        let driver = self;
-        let stopFn = self.metrics().log(ctx, &[objPath]);
-        let _stop = scopeguard::guard(stopFn, |f| f(0, None));
-
-        let (bucket, object) = path2BucketObject(objPath);
-        if bucket == "" {
-            return Err(anyhow!("bucket name cannot be empty"));
-        }
-
-        let clnt = driver.getSrvClient(ctx).await?;
-
-        clnt.RemoveObject(&Ctx::background(), &bucket, &object, s3_client::RemoveObjectOptions::default()).await
-    }
-
-    // Rename implements ftpDriver
-    async fn Rename(&self, ctx: &ftp::Context, fromObjPath: &str, toObjPath: &str) -> Result<()> {
-        let driver = self;
-        let stopFn = self.metrics().log(ctx, &[fromObjPath, toObjPath]);
-        let _stop = scopeguard::guard(stopFn, |f| f(0, None));
-
-        Err(NotImplemented::default().into())
-    }
-
-    // MakeDir implements ftpDriver
-    async fn MakeDir(&self, ctx: &ftp::Context, objPath: &str) -> Result<()> {
-        let driver = self;
-        let stopFn = self.metrics().log(ctx, &[objPath]);
-        let _stop = scopeguard::guard(stopFn, |f| f(0, None));
-
+    async fn makeDir(&self, user: &FtpUser, objPath: &str) -> Result<()> {
         let (bucket, prefix) = path2BucketObject(objPath);
         if bucket == "" {
             return Err(anyhow!("bucket name cannot be empty"));
         }
 
-        let clnt = driver.getSrvClient(ctx).await?;
+        let clnt = self.getSrvClient(user).await?;
 
         if prefix == "" {
             let region = self.gw.env().region();
@@ -262,75 +172,169 @@ impl ftp::Driver for ftpDriver {
         }
 
         let dirPath = buildSrvDir(&prefix);
-
-        clnt.PutObject(&Ctx::background(), &bucket, &dirPath, Box::new(std::io::Cursor::new(Vec::<u8>::new())), 0, s3_client::PutObjectOptions {
-            DisableContentSha256: true,
-            ..Default::default()
-        }).await?;
+        let opts = s3_client::PutObjectOptions { DisableContentSha256: true, ..Default::default() };
+        clnt.PutObject(&Ctx::background(), &bucket, &dirPath, Box::new(std::io::Cursor::new(Vec::<u8>::new())), 0, opts).await?;
         Ok(())
     }
 
-    // GetFile implements ftpDriver
-    async fn GetFile(&self, ctx: &ftp::Context, objPath: &str, offset: i64) -> Result<(i64, Box<dyn io::ReadCloser>)> {
-        let driver = self;
-        let mut n: i64 = 0;
-        let stopFn = self.metrics().log(ctx, &[objPath]);
-        let _stop = scopeguard::guard(stopFn, |f| f(0, None)); // defer stopFn(n, err) -- args evaluated at defer time
-
+    // GetFile: the object from `offset` on
+    async fn getFile(&self, user: &FtpUser, objPath: &str, offset: u64) -> Result<s3_client::Object> {
         let (bucket, object) = path2BucketObject(objPath);
         if bucket == "" {
             return Err(anyhow!("bucket name cannot be empty"));
         }
 
-        let clnt = driver.getSrvClient(ctx).await?;
+        let clnt = self.getSrvClient(user).await?;
 
-        let opts = s3_client::GetObjectOptions::default();
-        let mut obj = clnt.GetObject(&Ctx::background(), &bucket, &object, opts).await?;
-        // defer func() { if err != nil && obj != nil { obj.Close() } }()  -- obj dropped on error return
-
-        obj.Seek(offset, io::SeekStart).await?;
-
-        let info = obj.Stat().await?;
-        n = info.Size - offset;
-        Ok((n, Box::new(obj)))
+        let mut obj = clnt.GetObject(&Ctx::background(), &bucket, &object, s3_client::GetObjectOptions::default()).await?;
+        obj.Seek(offset as i64, io::SeekStart).await?;
+        obj.Stat().await?;
+        Ok(obj)
     }
 
-    // PutFile implements ftpDriver
-    async fn PutFile(&self, ctx: &ftp::Context, objPath: &str, data: Box<dyn tokio::io::AsyncRead + Send + Unpin>, offset: i64) -> Result<i64> {
-        let driver = self;
-        let mut n: i64 = 0;
-        let stopFn = self.metrics().log(ctx, &[objPath]);
-        let _stop = scopeguard::guard(stopFn, |f| f(0, None)); // defer stopFn(n, err) -- args evaluated at defer time
-
+    async fn putFile(&self, user: &FtpUser, objPath: &str, data: Box<dyn tokio::io::AsyncRead + Send + Unpin>, offset: u64) -> Result<u64> {
         let (bucket, object) = path2BucketObject(objPath);
         if bucket == "" {
             return Err(anyhow!("bucket name cannot be empty"));
         }
 
-        if offset != -1 {
+        if offset != 0 {
             // FTP - APPEND not implemented
             return Err(NotImplemented::default().into());
         }
 
-        let clnt = driver.getSrvClient(ctx).await?;
+        let clnt = self.getSrvClient(user).await?;
 
-        let info = clnt.PutObject(&Ctx::background(), &bucket, &object, data, -1, s3_client::PutObjectOptions {
+        let opts = s3_client::PutObjectOptions {
             ContentType: mimedb::TypeByExtension(&pathx::ext(&object)),
             DisableContentSha256: true,
             Checksum: s3_client::ChecksumFullObjectCRC32C,
             ..Default::default()
-        }).await;
-        match info {
-            Ok(info) => {
-                n = info.Size;
-                Ok(n)
+        };
+        let info = clnt.PutObject(&Ctx::background(), &bucket, &object, data, -1, opts).await?;
+        Ok(info.Size.max(0) as u64)
+    }
+
+    // DeleteFile
+    async fn deleteFile(&self, user: &FtpUser, objPath: &str) -> Result<()> {
+        let (bucket, object) = path2BucketObject(objPath);
+        if bucket == "" {
+            return Err(anyhow!("bucket name cannot be empty"));
+        }
+
+        let clnt = self.getSrvClient(user).await?;
+
+        clnt.RemoveObject(&Ctx::background(), &bucket, &object, s3_client::RemoveObjectOptions::default()).await
+    }
+}
+
+#[async_trait]
+impl StorageBackend<FtpUser> for ftpDriver {
+    type Metadata = srvFileInfo;
+
+    fn supported_features(&self) -> u32 {
+        FEATURE_RESTART
+    }
+
+    async fn metadata<P: AsRef<Path> + Send + std::fmt::Debug>(&self, user: &FtpUser, path: P) -> unftp_core::storage::Result<srvFileInfo> {
+        let p = objPath(path);
+        let stopFn = self.metrics().log(user, "STAT", &[&p]);
+        let res = self.stat(user, &p).await;
+        stopFn(0, res.as_ref().err());
+        res.map_err(storageError)
+    }
+
+    // a file argument lists that single file, a directory its entries
+    async fn list<P: AsRef<Path> + Send + std::fmt::Debug>(&self, user: &FtpUser, path: P) -> unftp_core::storage::Result<Vec<Fileinfo<PathBuf, srvFileInfo>>> {
+        let p = objPath(path);
+        let stopFn = self.metrics().log(user, "LIST", &[&p]);
+        let res = async {
+            let entry = self.stat(user, &p).await?;
+            if !entry.isDir {
+                return Ok(vec![entry]);
             }
-            Err(err) => Err(err),
+            self.listDir(user, &p).await
+        }
+        .await;
+        stopFn(0, res.as_ref().err());
+        let entries = res.map_err(storageError)?;
+        Ok(entries.into_iter().map(|m| Fileinfo { path: PathBuf::from(m.Name()), metadata: m }).collect())
+    }
+
+    async fn get<P: AsRef<Path> + Send + std::fmt::Debug>(
+        &self,
+        user: &FtpUser,
+        path: P,
+        start_pos: u64,
+    ) -> unftp_core::storage::Result<Box<dyn tokio::io::AsyncRead + Send + Sync + Unpin>> {
+        let p = objPath(path);
+        let stopFn = self.metrics().log(user, "RETR", &[&p]);
+        let res = self.getFile(user, &p, start_pos).await;
+        stopFn(0, res.as_ref().err());
+        res.map(|o| Box::new(o) as Box<dyn tokio::io::AsyncRead + Send + Sync + Unpin>).map_err(storageError)
+    }
+
+    async fn put<P: AsRef<Path> + Send + std::fmt::Debug, R: tokio::io::AsyncRead + Send + Sync + Unpin + 'static>(
+        &self,
+        user: &FtpUser,
+        input: R,
+        path: P,
+        start_pos: u64,
+    ) -> unftp_core::storage::Result<u64> {
+        let p = objPath(path);
+        let stopFn = self.metrics().log(user, "STOR", &[&p]);
+        let res = self.putFile(user, &p, Box::new(input), start_pos).await;
+        stopFn(res.as_ref().map(|n| *n as i64).unwrap_or(0), res.as_ref().err());
+        res.map_err(storageError)
+    }
+
+    async fn del<P: AsRef<Path> + Send + std::fmt::Debug>(&self, user: &FtpUser, path: P) -> unftp_core::storage::Result<()> {
+        let p = objPath(path);
+        let stopFn = self.metrics().log(user, "DELE", &[&p]);
+        let res = self.deleteFile(user, &p).await;
+        stopFn(0, res.as_ref().err());
+        res.map_err(storageError)
+    }
+
+    async fn mkd<P: AsRef<Path> + Send + std::fmt::Debug>(&self, user: &FtpUser, path: P) -> unftp_core::storage::Result<()> {
+        let p = objPath(path);
+        let stopFn = self.metrics().log(user, "MKD", &[&p]);
+        let res = self.makeDir(user, &p).await;
+        stopFn(0, res.as_ref().err());
+        res.map_err(storageError)
+    }
+
+    // Rename is not implemented (S3 has no rename)
+    async fn rename<P: AsRef<Path> + Send + std::fmt::Debug>(&self, user: &FtpUser, from: P, to: P) -> unftp_core::storage::Result<()> {
+        let (from, to) = (objPath(from), objPath(to));
+        let stopFn = self.metrics().log(user, "RNTO", &[&from, &to]);
+        let err: Error = NotImplemented::default().into();
+        stopFn(0, Some(&err));
+        Err(storageError(err))
+    }
+
+    async fn rmd<P: AsRef<Path> + Send + std::fmt::Debug>(&self, user: &FtpUser, path: P) -> unftp_core::storage::Result<()> {
+        let p = objPath(path);
+        let stopFn = self.metrics().log(user, "RMD", &[&p]);
+        let res = self.deleteDir(user, &p).await;
+        stopFn(0, res.as_ref().err());
+        res.map_err(storageError)
+    }
+
+    // CWD: the path has to exist as a directory (a prefix that holds nothing yet counts as one)
+    async fn cwd<P: AsRef<Path> + Send + std::fmt::Debug>(&self, user: &FtpUser, path: P) -> unftp_core::storage::Result<()> {
+        let p = objPath(path);
+        let stopFn = self.metrics().log(user, "CWD", &[&p]);
+        let res = self.stat(user, &p).await;
+        stopFn(0, res.as_ref().err());
+        match res {
+            Ok(m) if m.isDir => Ok(()),
+            Ok(_) => Err(ErrorKind::PermanentDirectoryNotAvailable.into()),
+            Err(e) => Err(storageError(e)),
         }
     }
 }
 
-// crypto/subtle.ConstantTimeCompare
 pub(super) fn subtle_ConstantTimeCompare(x: &[u8], y: &[u8]) -> i32 {
     if x.len() != y.len() {
         return 0;
@@ -342,4 +346,24 @@ pub(super) fn subtle_ConstantTimeCompare(x: &[u8], y: &[u8]) -> i32 {
     if v == 0 { 1 } else { 0 }
 }
 
-// `s3_client::Object` implements io::ReadCloser inside the s3lite-s3client crate (orphan rule).
+// CheckPasswd: whether the login name and password are valid (built-in users, service accounts, LDAP)
+pub async fn checkPasswd(gw: &GatewayCtx, username: &str, password: &str) -> Result<bool> {
+    let env = gw.env();
+    if env.ldap_enabled() {
+        // `Ok(None)` is errors.Is(err, IamError::NoSuchServiceAccount)
+        let sa = env.service_account(username).await?;
+        if sa.is_none() {
+            let (lookupRes, groupDistNames) = env.ldap_bind(username, password)?;
+            let ldapPolicies = env.ldap_policy_count(&lookupRes.NormDN, &groupDistNames).await?;
+            return Ok(ldapPolicies > 0);
+        }
+        let sa = sa.unwrap();
+        return Ok(subtle_ConstantTimeCompare(sa.SecretKey.as_bytes(), password.as_bytes()) == 1);
+    }
+
+    let ui = match env.user(username).await {
+        Some(ui) => ui,
+        None => return Ok(false),
+    };
+    Ok(subtle_ConstantTimeCompare(ui.SecretKey.as_bytes(), password.as_bytes()) == 1)
+}

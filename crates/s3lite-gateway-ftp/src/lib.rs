@@ -4,24 +4,26 @@
 //! server built without it has no `--ftp` / `--sftp` listeners; only the composition root depends on it.
 //!
 //! # Contract tier
-//! The wire follows the standards (owner directive e3280055, tier 3): FTP (RFC 959 subset with passive / active data
-//! connections, explicit FTPS, FEAT, SIZE, MDTM, REST, MLSD) and SFTP v3 over SSH. The protocol engines live in
-//! `s3lite-gostd` (`vendor::ftp`, `vendor::sftp`, `vendor::ssh`); this crate holds what the Go server code did around
-//! them. The Rust surface is an internal contract (tier 2).
+//! The wire follows the standards (owner directive e3280055, tier 3): FTP (RFC 959 with passive and active data
+//! connections, explicit FTPS, FEAT, SIZE, MDTM, REST, MLSD) and SFTP v3 over SSH. The protocol engines are crates:
+//! `libunftp` serves FTP, `russh` the SSH transport and `russh-sftp` the SFTP packets; this crate holds what the Go server
+//! code did around them. The Rust surface is an internal contract (tier 2).
 //!
 //! # What is served
 //! * [`cmd::startFTPServer`] / [`cmd::startSFTPServer`]: parse the `--ftp=` / `--sftp=` arguments (an invalid argument is
 //!   fatal at startup, like Go), build the listener and serve until the process ends.
-//! * [`cmd::ftp_server_driver`]: `ftp::Driver`: `Stat`, `ListDir`, `GetFile` (with `REST` offsets), `PutFile` (no
-//!   append), `DeleteFile`, `DeleteDir` (bucket or prefix), `MakeDir` (bucket or `prefix/` key), `CheckPasswd`; `Rename`
-//!   is not implemented. A path is `/bucket/key...`; `/` lists the buckets and deleting it is refused.
-//! * [`cmd::sftp_server_driver`]: `sftp::Handlers` (`Fileread` through a block cache, `Filewrite` assembling out-of-order
-//!   writes into one streaming upload, `Filecmd` Mkdir / Remove / Rmdir, `Filelist` List / Stat). Setstat, Rename, Link
-//!   and Symlink answer "operation unsupported". Writes more than 100 MiB ahead of the stream are refused.
+//! * [`cmd::ftp_server_driver`]: the `libunftp` storage backend: `metadata`, `list`, `get` (with `REST` offsets), `put` (no
+//!   append), `del`, `rmd` (bucket or prefix), `mkd` (bucket or `prefix/` key), `cwd`, and `checkPasswd` behind the
+//!   authenticator; `rename` is not implemented. A path is `/bucket/key...`; `/` lists the buckets and deleting it is refused.
+//! * [`cmd::sftp_session`]: the `russh-sftp` request handler over an `SftpBackend` (handles, statuses, listings).
+//! * [`cmd::sftp_server_driver`]: the `SftpBackend` over S3 (`file_read` through a block cache, `file_write` assembling
+//!   out-of-order writes into one streaming upload, `file_cmd` Mkdir / Remove / Rmdir, `file_list`, `file_stat`). Setstat,
+//!   Rename, Link and Symlink answer "operation unsupported". Writes more than 100 MiB ahead of the stream are refused.
 //! * [`cmd::sftp_server`]: SSH authentication (`authenticateSSHConnection`: built-in users by password, `=svc` and `=ldap`
 //!   user suffixes, LDAP password / `sshPublicKey` attribute logins, trusted user CA certificates) and the algorithm
 //!   lists / filters of `--sftp=...-algos`.
-//! * [`pkg::sftp`]: the SFTP listener front end (option validation, bind, accept loop, SSH handshake deadline).
+//! * [`pkg::sftp`]: the SFTP listener front end (option validation, bind, accept loop, SSH handshake deadline);
+//!   [`pkg::ssh_server`] is its russh connection handler.
 //!
 //! # Ports consumed
 //! The gateways do not use the `ObjectLayer` port: they are S3 clients (`s3lite-s3client`) of the listener, which keeps

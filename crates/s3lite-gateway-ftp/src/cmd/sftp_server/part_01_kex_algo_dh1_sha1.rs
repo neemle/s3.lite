@@ -6,7 +6,8 @@ use parking_lot::RwLock as PLRwLock;
 use subtle::ConstantTimeEq;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
-use crate::vendor::ssh;
+use crate::pkg::ssh_server::{LoginKey, SessionCreds, SshAuth};
+use russh::keys::{Certificate, HashAlg, PublicKey};
 use crate::madmin;
 use crate::internal::auth;
 use crate::internal::logger;
@@ -33,6 +34,18 @@ use super::*;
 //
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+// the public key algorithm names of golang.org/x/crypto/ssh (the `pub-key-algos` setting)
+pub const KEY_ALGO_RSA: &str = "ssh-rsa";
+pub const KEY_ALGO_DSA: &str = "ssh-dss";
+pub const KEY_ALGO_ECDSA256: &str = "ecdsa-sha2-nistp256";
+pub const KEY_ALGO_SKECDSA256: &str = "sk-ecdsa-sha2-nistp256@openssh.com";
+pub const KEY_ALGO_ECDSA384: &str = "ecdsa-sha2-nistp384";
+pub const KEY_ALGO_ECDSA521: &str = "ecdsa-sha2-nistp521";
+pub const KEY_ALGO_ED25519: &str = "ssh-ed25519";
+pub const KEY_ALGO_SKED25519: &str = "sk-ssh-ed25519@openssh.com";
+pub const KEY_ALGO_RSASHA256: &str = "rsa-sha2-256";
+pub const KEY_ALGO_RSASHA512: &str = "rsa-sha2-512";
 
 pub const kexAlgoDH1SHA1: &str = "diffie-hellman-group1-sha1";
 pub const kexAlgoDH14SHA1: &str = "diffie-hellman-group14-sha1";
@@ -79,11 +92,11 @@ pub static supportedKexAlgos: Lazy<Vec<String>> = Lazy::new(|| [
 // it supports the server-sig-algs extension. Order is irrelevant.
 // https://cs.opensource.google/go/x/crypto/+/refs/tags/v0.22.0:ssh/common.go;l=142
 pub static supportedPubKeyAuthAlgos: Lazy<Vec<String>> = Lazy::new(|| [
-    ssh::KeyAlgoED25519,
-    ssh::KeyAlgoSKED25519, ssh::KeyAlgoSKECDSA256,
-    ssh::KeyAlgoECDSA256, ssh::KeyAlgoECDSA384, ssh::KeyAlgoECDSA521,
-    ssh::KeyAlgoRSASHA256, ssh::KeyAlgoRSASHA512, ssh::KeyAlgoRSA,
-    ssh::KeyAlgoDSA,
+    KEY_ALGO_ED25519,
+    KEY_ALGO_SKED25519, KEY_ALGO_SKECDSA256,
+    KEY_ALGO_ECDSA256, KEY_ALGO_ECDSA384, KEY_ALGO_ECDSA521,
+    KEY_ALGO_RSASHA256, KEY_ALGO_RSASHA512, KEY_ALGO_RSA,
+    KEY_ALGO_DSA,
 ].iter().map(|s| s.to_string()).collect());
 
 // supportedCiphers lists ciphers we support but might not recommend.
@@ -121,51 +134,61 @@ pub(super) fn subtle_ConstantTimeCompare(x: &[u8], y: &[u8]) -> i32 {
     if bool::from(x.ct_eq(y)) { 1 } else { 0 }
 }
 
-pub async fn sshPubKeyAuth(gw: &GatewayCtx, c: &dyn ssh::ConnMetadata, key: Arc<dyn ssh::PublicKey>) -> Result<Arc<ssh::Permissions>> {
-    authenticateSSHConnection(gw, c, Some(key), None).await
+pub async fn sshPubKeyAuth(gw: &GatewayCtx, user: &str, key: LoginKey<'_>) -> Result<SessionCreds> {
+    authenticateSSHConnection(gw, user, Some(key), None).await
 }
 
-pub async fn sshPasswordAuth(gw: &GatewayCtx, c: &dyn ssh::ConnMetadata, pass: &[u8]) -> Result<Arc<ssh::Permissions>> {
-    authenticateSSHConnection(gw, c, None, Some(pass)).await
+pub async fn sshPasswordAuth(gw: &GatewayCtx, user: &str, pass: &[u8]) -> Result<SessionCreds> {
+    authenticateSSHConnection(gw, user, None, Some(pass)).await
 }
 
-pub async fn authenticateSSHConnection(gw: &GatewayCtx, c: &dyn ssh::ConnMetadata, key: Option<Arc<dyn ssh::PublicKey>>, pass: Option<&[u8]>) -> Result<Arc<ssh::Permissions>> {
-    let mut user: String;
-    let found: bool;
-    match c.User().strip_suffix("=ldap") {
-        Some(u) => { user = u.to_string(); found = true; }
-        None => { user = c.User(); found = false; }
+/// The SSH logins of the gateway against the identity store of its environment.
+pub struct GatewayAuth {
+    pub gw: Arc<GatewayCtx>,
+}
+
+#[async_trait::async_trait]
+impl SshAuth for GatewayAuth {
+    async fn password(&self, user: &str, pass: &[u8]) -> Result<SessionCreds> {
+        sshPasswordAuth(&self.gw, user, pass).await
     }
-    if found {
+
+    async fn public_key(&self, user: &str, key: LoginKey<'_>) -> Result<SessionCreds> {
+        sshPubKeyAuth(&self.gw, user, key).await
+    }
+}
+
+fn creds_of(c: &auth::Credentials) -> SessionCreds {
+    SessionCreds { access_key: c.AccessKey.clone(), secret_key: c.SecretKey.clone(), session_token: c.SessionToken.clone() }
+}
+
+pub async fn authenticateSSHConnection(gw: &GatewayCtx, login: &str, key: Option<LoginKey<'_>>, pass: Option<&[u8]>) -> Result<SessionCreds> {
+    if let Some(user) = login.strip_suffix("=ldap") {
         if !gw.env().ldap_enabled() {
             return Err(anyhow::Error::new(SftpKeyError::LdapNotEnabled));
         }
-        return processLDAPAuthentication(gw, key, pass, &user).await;
+        return processLDAPAuthentication(gw, key, pass, user).await;
     }
 
-    let found2: bool;
-    match c.User().strip_suffix("=svc") {
-        Some(u) => { user = u.to_string(); found2 = true; }
-        None => { user = c.User(); found2 = false; }
-    }
-    // if found { goto internalAuth }
-    if !found2 {
-        if gw.env().ldap_enabled() {
-            if let Ok(perms) = processLDAPAuthentication(gw, key.clone(), pass, &user).await {
-                return Ok(perms);
-            }
+    let user = login.strip_suffix("=svc");
+    if user.is_none() && gw.env().ldap_enabled() {
+        if let Ok(creds) = processLDAPAuthentication(gw, key, pass, login).await {
+            return Ok(creds);
         }
     }
 
     // internalAuth:
-    let ui = match gw.env().user(&user).await {
+    let user = user.unwrap_or(login);
+    let ui = match gw.env().user(user).await {
         Some(ui) => ui,
         None => return Err(IamError::NoSuchUser.into()),
     };
 
     if gw.trusted_ca().is_some() && pass.is_none() {
-        let err = validateClientKeyIsTrusted(gw, c, key.clone().unwrap());
-        if err.is_err() {
+        let Some(key) = key else {
+            return Err(authentication_failed());
+        };
+        if validateClientKeyIsTrusted(gw, login, key).is_err() {
             return Err(authentication_failed());
         }
     } else {
@@ -178,65 +201,25 @@ pub async fn authenticateSSHConnection(gw: &GatewayCtx, c: &dyn ssh::ConnMetadat
         }
     }
 
-    let mut copts: HashMap<String, String> = HashMap::from([
-        ("AccessKey".to_string(), ui.AccessKey.clone()),
-        ("SecretKey".to_string(), ui.SecretKey.clone()),
-    ]);
-    if ui.IsTemp() {
-        copts.insert("SessionToken".to_string(), ui.SessionToken.clone());
-    }
-
-    Ok(Arc::new(ssh::Permissions {
-        CriticalOptions: copts,
-        Extensions: HashMap::new(),
-        ..Default::default()
-    }))
+    Ok(creds_of(&ui))
 }
 
-pub async fn processLDAPAuthentication(gw: &GatewayCtx, key: Option<Arc<dyn ssh::PublicKey>>, pass: Option<&[u8]>, user: &str) -> Result<Arc<ssh::Permissions>> {
-    let mut lookupResult: Option<xldap::DNSearchResult> = None;
-    let mut targetGroups: Vec<String> = Vec::new();
-
-    if pass.is_none() && key.is_none() {
+// the S3 credentials of a service account login (`user=svc` or any user when LDAP is on), if there is such an account
+async fn serviceAccountLogin(gw: &GatewayCtx, user: &str, pass: &[u8]) -> Result<Option<SessionCreds>> {
+    // `Ok(None)` is errors.Is(err, IamError::NoSuchServiceAccount): fall through to the LDAP bind.
+    let Some(sa) = gw.env().service_account(user).await? else {
+        return Ok(None);
+    };
+    if subtle_ConstantTimeCompare(sa.SecretKey.as_bytes(), pass) != 1 {
         return Err(authentication_failed());
     }
+    Ok(Some(SessionCreds { access_key: sa.AccessKey.clone(), secret_key: sa.SecretKey.clone(), session_token: String::new() }))
+}
 
-    if let Some(pass) = pass {
-        // `Ok(None)` is errors.Is(err, IamError::NoSuchServiceAccount): fall through to the LDAP bind.
-        if let Some(sa) = gw.env().service_account(user).await? {
-            if subtle_ConstantTimeCompare(sa.SecretKey.as_bytes(), pass) != 1 {
-                return Err(authentication_failed());
-            }
-
-            return Ok(Arc::new(ssh::Permissions {
-                CriticalOptions: HashMap::from([
-                    ("AccessKey".to_string(), sa.AccessKey.clone()),
-                    ("SecretKey".to_string(), sa.SecretKey.clone()),
-                ]),
-                Extensions: HashMap::new(),
-                ..Default::default()
-            }));
-        }
-
-        let (lr, tg) = gw.env().ldap_bind(user, &String::from_utf8_lossy(pass))?;
-        lookupResult = Some(lr);
-        targetGroups = tg;
-    } else if key.is_some() {
-        let (lr, tg) = gw.env().ldap_lookup(user)?;
-        lookupResult = Some(lr);
-        targetGroups = tg;
-    }
-
-    let lookupResult = match lookupResult {
-        Some(l) => l,
-        None => return Err(IamError::NoSuchUser.into()),
-    };
-
-    if gw.env().ldap_policy_count(&lookupResult.NormDN, &targetGroups).await? == 0 {
-        return Err(anyhow::Error::new(SftpKeyError::UserHasNoPolicies));
-    }
-
-    let mut claims: serde_json::Map<String, serde_json::Value> = serde_json::Map::new();
+// the LDAP attributes of the user as claims of the temporary credentials; with a public key, the `sshPublicKey` attribute
+// must hold the key the client logged in with
+fn ldapClaims(lookupResult: &xldap::DNSearchResult, key: Option<LoginKey<'_>>) -> Result<serde_json::Map<String, serde_json::Value>> {
+    let mut claims = serde_json::Map::new();
     for (attribKey, attribValue) in lookupResult.Attributes.iter() {
         // we skip multi-value attributes here, as they cannot
         // be stored in the critical options.
@@ -244,28 +227,46 @@ pub async fn processLDAPAuthentication(gw: &GatewayCtx, key: Option<Arc<dyn ssh:
             continue;
         }
 
-        if attribKey == "sshPublicKey" && key.is_some() {
-            let key2 = match ssh::ParseAuthorizedKey(attribValue[0].as_bytes()) {
-                Ok((k, _, _, _)) => k,
-                Err(_) => return Err(anyhow::Error::new(SftpKeyError::PublicKeyBadFormat)),
-            };
-
-            if subtle_ConstantTimeCompare(&key2.Marshal(), &key.as_ref().unwrap().Marshal()) != 1 {
-                return Err(authentication_failed());
+        if attribKey == "sshPublicKey" {
+            if let Some(key) = key {
+                let key2 = PublicKey::from_openssh(&attribValue[0]).map_err(|_| anyhow::Error::new(SftpKeyError::PublicKeyBadFormat))?;
+                match key {
+                    LoginKey::Key(k) if k.key_data() == key2.key_data() => {}
+                    _ => return Err(authentication_failed()),
+                }
             }
         }
         // Save each attribute to claims.
         claims.insert(format!("{}{}", ldapAttribPrefix, attribKey), serde_json::Value::String(attribValue[0].clone()));
     }
 
-    if key.is_some() {
-        // If a key was provided, we expect the user to have an sshPublicKey
-        // attribute.
-        if !claims.contains_key(&format!("{}{}", ldapAttribPrefix, "sshPublicKey")) {
-            return Err(authentication_failed());
-        }
+    // If a key was provided, we expect the user to have an sshPublicKey attribute.
+    if key.is_some() && !claims.contains_key(&format!("{}{}", ldapAttribPrefix, "sshPublicKey")) {
+        return Err(authentication_failed());
+    }
+    Ok(claims)
+}
+
+pub async fn processLDAPAuthentication(gw: &GatewayCtx, key: Option<LoginKey<'_>>, pass: Option<&[u8]>, user: &str) -> Result<SessionCreds> {
+    if pass.is_none() && key.is_none() {
+        return Err(authentication_failed());
     }
 
+    let (lookupResult, targetGroups) = match pass {
+        Some(pass) => {
+            if let Some(creds) = serviceAccountLogin(gw, user, pass).await? {
+                return Ok(creds);
+            }
+            gw.env().ldap_bind(user, &String::from_utf8_lossy(pass))?
+        }
+        None => gw.env().ldap_lookup(user)?,
+    };
+
+    if gw.env().ldap_policy_count(&lookupResult.NormDN, &targetGroups).await? == 0 {
+        return Err(anyhow::Error::new(SftpKeyError::UserHasNoPolicies));
+    }
+
+    let mut claims = ldapClaims(&lookupResult, key)?;
     let expiryDur = gw.env().ldap_expiry()?;
 
     claims.insert(expClaim.to_string(), serde_json::json!((UTCNow() + chrono::Duration::from_std(expiryDur).unwrap_or_default()).timestamp()));
@@ -276,48 +277,40 @@ pub async fn processLDAPAuthentication(gw: &GatewayCtx, key: Option<Arc<dyn ssh:
     // groups (an LDAP user can be part of a large number of groups); policyName is empty on purpose: LDAP policies are
     // applied automatically using their ldapUser, ldapGroups mapping.
     let cred = gw.env().issue_ldap_credentials(claims, &lookupResult.NormDN, targetGroups.clone()).await?;
-
-    Ok(Arc::new(ssh::Permissions {
-        CriticalOptions: HashMap::from([
-            ("AccessKey".to_string(), cred.AccessKey.clone()),
-            ("SecretKey".to_string(), cred.SecretKey.clone()),
-            ("SessionToken".to_string(), cred.SessionToken.clone()),
-        ]),
-        Extensions: HashMap::new(),
-        ..Default::default()
-    }))
+    Ok(creds_of(&cred))
 }
 
-pub fn validateClientKeyIsTrusted(gw: &GatewayCtx, c: &dyn ssh::ConnMetadata, clientKey: Arc<dyn ssh::PublicKey>) -> Result<()> {
-    let trustedCA = match gw.trusted_ca() {
-        None => {
-            return Err(anyhow!("public key authority validation requested but no ca public key specified."));
-        }
-        Some(k) => k,
+/// Checks a client certificate against the trusted user CA: no principal-less certificate, a user certificate (not a host
+/// one) signed by the CA that is valid now, naming the login user as a principal, with no critical option other than
+/// `source-address`.
+pub fn validateClientKeyIsTrusted(gw: &GatewayCtx, user: &str, clientKey: LoginKey<'_>) -> Result<()> {
+    let Some(trustedCA) = gw.trusted_ca() else {
+        return Err(anyhow!("public key authority validation requested but no ca public key specified."));
+    };
+    let LoginKey::Cert(cert) = clientKey else {
+        return Err(SftpAuthError::SftpPublicKeyWithoutCert.into());
     };
 
-    let cert = match clientKey.as_certificate() {
-        Some(cert) => cert,
-        None => {
-            return Err(SftpAuthError::SftpPublicKeyWithoutCert.into());
-        }
-    };
-
-    // ssh.CheckCert called by ssh.Authenticate accepts certificates
-    // with empty principles list so we block those in here.
-    if cert.ValidPrincipals.len() == 0 {
+    // the principal check below accepts certificates with an empty principals list, so block those here.
+    if cert.valid_principals().is_empty() {
         return Err(SftpAuthError::SftpCertWithoutPrincipals.into());
     }
+    checkUserCert(user, cert, &trustedCA)
+}
 
-    // Verify that certificate provided by user is issued by trusted CA,
-    // username in authentication request matches to identities in certificate
-    // and that certificate type is correct.
-    let mut checker = ssh::CertChecker::default();
-    checker.IsUserAuthority = Some(Arc::new(move |k: &dyn ssh::PublicKey| -> bool {
-        subtle_ConstantTimeCompare(&trustedCA.Marshal(), &k.Marshal()) == 1
-    }));
-
-    checker.Authenticate(c, clientKey.as_ref())?;
+fn checkUserCert(user: &str, cert: &Certificate, ca: &PublicKey) -> Result<()> {
+    if cert.cert_type() != russh::keys::ssh_key::certificate::CertType::User {
+        return Err(anyhow!("ssh: cert has type {}", cert.cert_type() as u32));
+    }
+    let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    cert.validate_at(now, &[ca.fingerprint(HashAlg::Sha256)])
+        .map_err(|_| anyhow!("ssh: certificate signed by unrecognized authority or not valid now"))?;
+    if let Some(opt) = cert.critical_options().keys().find(|o| o.as_str() != "source-address") {
+        return Err(anyhow!("ssh: unsupported critical option {:?} in certificate", opt));
+    }
+    if !cert.valid_principals().iter().any(|p| p == user) {
+        return Err(anyhow!("ssh: principal {:?} not in the set of valid principals for given certificate", user));
+    }
     Ok(())
 }
 

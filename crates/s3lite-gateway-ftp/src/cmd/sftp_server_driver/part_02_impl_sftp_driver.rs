@@ -7,7 +7,7 @@ use async_trait::async_trait;
 use parking_lot::Mutex as PLMutex;
 use s3lite_ctx::Ctx;
 use crate::domain::kernel::pathx;
-use crate::vendor::sftp;
+use super::super::sftp_session::{CmdKind, FileCmd, FileInfo, ReaderAt, SftpBackend, SftpError, WriterAt};
 use tokio_util::task::TaskTracker;
 use crate::madmin;
 use crate::s3_client as s3c;
@@ -17,96 +17,71 @@ use crate::internal::ioutil::{io_Pipe, io_PipeReader, io_PipeWriter};
 use crate::pkg::mimedb;
 use super::*;
 
-#[async_trait]
-impl sftp::FileWriter for sftpDriver {
-    async fn Filewrite(&self, r: &sftp::Request) -> Result<Arc<dyn sftp::WriterAt>> {
-        let f = self;
-        let stopFn = f.metrics().log(r, &f.AccessKey());
-        // defer func() { if err != nil { stopFn(0, err) } }()
-        let res: Result<Arc<writerAt>> = async {
-            let flags = r.Pflags();
-            if !flags.Write {
-                // sanity check
-                return Err(std::io::Error::from(std::io::ErrorKind::InvalidInput).into());
-            }
-
-            let (bucket, object) = path2BucketObject(&r.Filepath);
-            if bucket == "" {
-                return Err(anyhow!("bucket name cannot be empty"));
-            }
-
-            let clnt = f.getSrvClient()?;
-            let ok = clnt.BucketExists(&r.Context(), &bucket).await?;
-            if !ok {
-                return Err(std::io::Error::from(std::io::ErrorKind::NotFound).into());
-            }
-
-            let (pr, pw) = io_Pipe();
-            let pr = Arc::new(pr);
-
-            let wa = Arc::new(writerAt {
-                buffer: PLMutex::new(HashMap::new()),
-                w: pw,
-                r: pr.clone(),
-                upload: TaskTracker::new(),
-                err: PLMutex::new(None),
-                nextOffset: PLMutex::new(0),
-                m: PLMutex::new(()),
-            });
-            {
-                let wa = wa.clone();
-                let clnt = clnt.clone();
-                let rctx = r.Context();
-                let stopFn = stopFn.clone();
-                let pr = pr.clone();
-                let upload = wa.upload.clone();
-                upload.spawn(async move {
-                    let oi = clnt.PutObject(&rctx, &bucket, &object, Box::new(s3lite_rt::io::BlockingRead(sftpPipeReader(pr.clone()))), -1, s3c::PutObjectOptions {
-                        ContentType: mimedb::TypeByExtension(&pathx::ext(&object)),
-                        DisableContentSha256: true,
-                        Checksum: s3c::ChecksumFullObjectCRC32C,
-                        ..Default::default()
-                    }).await;
-                    let (size, err) = match oi {
-                        Ok(oi) => (oi.Size, None),
-                        Err(e) => (0, Some(e)),
-                    };
-                    stopFn(size, err.as_ref());
-                    let _ = pr.CloseWithError(err);
-                });
-            }
-            Ok(wa)
-        }.await;
-        if let Err(e) = &res {
-            // If there is an error, we never started the goroutine.
-            stopFn(0, Some(e));
+impl sftpDriver {
+    // filewrite starts an upload: the written blocks are put together by offset and streamed into one PutObject
+    async fn filewrite(&self, path: &str, stopFn: Arc<dyn Fn(i64, Option<&Error>) + Send + Sync>) -> Result<Arc<writerAt>> {
+        let (bucket, object) = path2BucketObject(path);
+        if bucket == "" {
+            return Err(anyhow!("bucket name cannot be empty"));
         }
-        res.map(|w| w as Arc<dyn sftp::WriterAt>)
+
+        let clnt = self.getSrvClient()?;
+        let ok = clnt.BucketExists(&Ctx::background(), &bucket).await?;
+        if !ok {
+            return Err(std::io::Error::from(std::io::ErrorKind::NotFound).into());
+        }
+
+        let (pr, pw) = io_Pipe();
+        let pr = Arc::new(pr);
+        let wa = Arc::new(writerAt {
+            buffer: PLMutex::new(HashMap::new()),
+            w: pw,
+            r: pr.clone(),
+            upload: TaskTracker::new(),
+            err: PLMutex::new(None),
+            nextOffset: PLMutex::new(0),
+            m: PLMutex::new(()),
+        });
+        wa.upload.spawn(uploadObject(clnt, bucket, object, pr, stopFn));
+        Ok(wa)
     }
 }
 
-#[async_trait]
-impl sftp::FileCmder for sftpDriver {
-    async fn Filecmd(&self, r: &sftp::Request) -> Result<()> {
-        let stopFn = self.metrics().log(r, &self.AccessKey());
-        let res = self.filecmd(r).await;
-        stopFn(0, res.as_ref().err());
-        res
-    }
+// the task that streams the pipe of an upload into PutObject and reports the outcome to the trace and to the writer
+async fn uploadObject(
+    clnt: Arc<s3c::Client>,
+    bucket: String,
+    object: String,
+    pr: Arc<io_PipeReader>,
+    stopFn: Arc<dyn Fn(i64, Option<&Error>) + Send + Sync>,
+) {
+    let opts = s3c::PutObjectOptions {
+        ContentType: mimedb::TypeByExtension(&pathx::ext(&object)),
+        DisableContentSha256: true,
+        Checksum: s3c::ChecksumFullObjectCRC32C,
+        ..Default::default()
+    };
+    let body = Box::new(s3lite_rt::io::BlockingRead(sftpPipeReader(pr.clone())));
+    let (size, err) = match clnt.PutObject(&Ctx::background(), &bucket, &object, body, -1, opts).await {
+        Ok(oi) => (oi.Size, None),
+        Err(e) => (0, Some(e)),
+    };
+    stopFn(size, err.as_ref());
+    let _ = pr.CloseWithError(err);
 }
 
 impl sftpDriver {
-    async fn filecmd(&self, r: &sftp::Request) -> Result<()> {
+    async fn filecmd(&self, r: &FileCmd) -> Result<()> {
         let f = self;
         let clnt = f.getSrvClient()?;
 
-        match r.Method.as_str() {
-            "Setstat" | "Rename" | "Link" | "Symlink" => {
-                return Err(sftp::ErrSSHFxOpUnsupported.clone().into());
+        match r.kind {
+            CmdKind::Setstat | CmdKind::Rename | CmdKind::Link | CmdKind::Symlink => {
+                return Err(SftpError::unsupported().into());
             }
 
-            "Rmdir" => {
-                let (bucket, prefix) = path2BucketObject(&r.Filepath);
+            CmdKind::Rmdir => {
+                let (bucket, prefix) = path2BucketObject(&r.path);
                 if bucket == "" {
                     return Err(anyhow!("deleting all buckets not allowed"));
                 }
@@ -156,8 +131,8 @@ impl sftpDriver {
                 return Ok(());
             }
 
-            "Remove" => {
-                let (bucket, object) = path2BucketObject(&r.Filepath);
+            CmdKind::Remove => {
+                let (bucket, object) = path2BucketObject(&r.path);
                 if bucket == "" {
                     return Err(anyhow!("bucket name cannot be empty"));
                 }
@@ -165,8 +140,8 @@ impl sftpDriver {
                 return clnt.RemoveObject(&Ctx::background(), &bucket, &object, s3c::RemoveObjectOptions::default()).await;
             }
 
-            "Mkdir" => {
-                let (bucket, prefix) = path2BucketObject(&r.Filepath);
+            CmdKind::Mkdir => {
+                let (bucket, prefix) = path2BucketObject(&r.path);
                 if bucket == "" {
                     return Err(anyhow!("bucket name cannot be empty"));
                 }
@@ -182,160 +157,147 @@ impl sftpDriver {
                 ).await?;
                 return Ok(());
             }
-            _ => {}
         }
-
-        Err(NotImplemented::default().into())
     }
 }
 
-// toSftpFileInfo converts a srvFileInfo into the concrete sftp::FileInfo.
-fn toSftpFileInfo(m: srvFileInfo) -> Arc<sftp::FileInfo> {
-    Arc::new(sftp::FileInfo::new(&m.Name(), m.Size(), m.Mode(), m.ModTime(), m.isDir))
-}
-
-// listerAt []os.FileInfo
-#[derive(Clone, Default)]
-pub struct listerAt(pub Vec<Arc<sftp::FileInfo>>);
-
-// Modeled after strings.Reader's ReadAt() implementation
-impl listerAt {
-    pub fn ListAt(&self, ls: &mut [Arc<sftp::FileInfo>], offset: i64) -> (usize, Option<Error>) {
-        let f = self;
-        let n: usize;
-        if offset >= f.0.len() as i64 {
-            return (0, Some(sftp::EOF())); // io.EOF
-        }
-        let src = &f.0[offset as usize..];
-        n = std::cmp::min(ls.len(), src.len());
-        for i in 0..n {
-            ls[i] = src[i].clone();
-        }
-        if n < ls.len() {
-            return (n, Some(sftp::EOF())); // io.EOF
-        }
-        (n, None)
-    }
-}
-
-impl sftp::ListerAt for listerAt {
-    fn ListAt(&self, ls: &mut [Arc<sftp::FileInfo>], offset: i64) -> (usize, Option<Error>) {
-        listerAt::ListAt(self, ls, offset)
-    }
+// toSftpFileInfo converts a srvFileInfo into the entry the SFTP session serves.
+fn toSftpFileInfo(m: srvFileInfo) -> Arc<FileInfo> {
+    Arc::new(FileInfo::new(&m.Name(), m.Size(), m.Mode(), m.ModTime(), m.isDir))
 }
 
 #[async_trait]
-impl sftp::FileLister for sftpDriver {
-    async fn Filelist(&self, r: &sftp::Request) -> Result<Box<dyn sftp::ListerAt>> {
-        let stopFn = self.metrics().log(r, &self.AccessKey());
-        let res = self.filelist(r).await;
+impl SftpBackend for sftpDriver {
+    async fn file_read(&self, path: &str) -> Result<Arc<dyn ReaderAt>> {
+        // This is not timing the actual read operation, but the time it takes to prepare the reader.
+        let stopFn = self.metrics().log("Get", path, &self.AccessKey());
+        let res = self.fileread(path).await;
+        stopFn(0, res.as_ref().err());
+        res
+    }
+
+    async fn file_write(&self, path: &str) -> Result<Arc<dyn WriterAt>> {
+        let stopFn = self.metrics().log("Put", path, &self.AccessKey());
+        let res = self.filewrite(path, stopFn.clone()).await;
+        if let Err(e) = &res {
+            // If there is an error, we never started the upload task.
+            stopFn(0, Some(e));
+        }
+        res.map(|w| w as Arc<dyn WriterAt>)
+    }
+
+    async fn file_cmd(&self, cmd: &FileCmd) -> Result<()> {
+        let stopFn = self.metrics().log(cmd.kind.method(), &cmd.path, &self.AccessKey());
+        let res = self.filecmd(cmd).await;
+        stopFn(0, res.as_ref().err());
+        res
+    }
+
+    async fn file_list(&self, path: &str) -> Result<Vec<Arc<FileInfo>>> {
+        let stopFn = self.metrics().log("List", path, &self.AccessKey());
+        let res = self.filelist(path).await;
+        stopFn(0, res.as_ref().err());
+        res
+    }
+
+    async fn file_stat(&self, path: &str) -> Result<Arc<FileInfo>> {
+        let stopFn = self.metrics().log("Stat", path, &self.AccessKey());
+        let res = self.filestat(path).await;
         stopFn(0, res.as_ref().err());
         res
     }
 }
 
 impl sftpDriver {
-    async fn filelist(&self, r: &sftp::Request) -> Result<Box<dyn sftp::ListerAt>> {
-        let f = self;
-        let clnt = f.getSrvClient()?;
+    // the entries below a path: the buckets at the root, the objects and prefixes of a bucket below
+    async fn filelist(&self, path: &str) -> Result<Vec<Arc<FileInfo>>> {
+        let clnt = self.getSrvClient()?;
+        let mut files: Vec<Arc<FileInfo>> = Vec::new();
 
-        match r.Method.as_str() {
-            "List" => {
-                let mut files: Vec<Arc<sftp::FileInfo>> = Vec::new();
+        let (bucket, prefix) = path2BucketObject(path);
+        if bucket == "" {
+            let buckets = clnt.ListBuckets(&Ctx::background()).await?;
 
-                let (bucket, prefix) = path2BucketObject(&r.Filepath);
-                if bucket == "" {
-                    let buckets = clnt.ListBuckets(&r.Context()).await?;
-
-                    for bucket in buckets.iter() {
-                        files.push(toSftpFileInfo(srvFileInfo {
-                            p: bucket.Name.clone(),
-                            info: s3c::ObjectInfo { Key: bucket.Name.clone(), LastModified: bucket.CreationDate, ..Default::default() },
-                            isDir: true,
-                        }));
-                    }
-
-                    return Ok(Box::new(listerAt(files)));
-                }
-
-                let prefix = retainSlash(&prefix);
-
-                let mut ch = clnt.ListObjects(&r.Context(), &bucket, s3c::ListObjectsOptions {
-                    Prefix: prefix.clone(),
-                    Recursive: false,
-                    ..Default::default()
-                });
-                while let Some(object) = ch.recv().await {
-                    if let Some(e) = object.Err {
-                        return Err(e);
-                    }
-
-                    if object.Key == prefix {
-                        continue;
-                    }
-
-                    let isDir = object.Key.ends_with(SlashSeparator);
-                    files.push(toSftpFileInfo(srvFileInfo {
-                        p: pathClean(object.Key.strip_prefix(prefix.as_str()).unwrap_or(&object.Key)),
-                        info: object,
-                        isDir: isDir,
-                    }));
-                }
-
-                return Ok(Box::new(listerAt(files)));
+            for bucket in buckets.iter() {
+                files.push(toSftpFileInfo(srvFileInfo {
+                    p: bucket.Name.clone(),
+                    info: s3c::ObjectInfo { Key: bucket.Name.clone(), LastModified: bucket.CreationDate, ..Default::default() },
+                    isDir: true,
+                }));
             }
 
-            "Stat" => {
-                if r.Filepath == SlashSeparator {
-                    return Ok(Box::new(listerAt(vec![toSftpFileInfo(srvFileInfo {
-                        p: r.Filepath.clone(),
-                        isDir: true,
-                        ..Default::default()
-                    })])));
-                }
-
-                let (bucket, object) = path2BucketObject(&r.Filepath);
-                if bucket == "" {
-                    return Err(anyhow!("bucket name cannot be empty"));
-                }
-
-                if object == "" {
-                    let ok = clnt.BucketExists(&Ctx::background(), &bucket).await?;
-                    if !ok {
-                        return Err(std::io::Error::from(std::io::ErrorKind::NotFound).into());
-                    }
-                    return Ok(Box::new(listerAt(vec![toSftpFileInfo(srvFileInfo {
-                        p: pathClean(&bucket),
-                        info: s3c::ObjectInfo { Key: bucket.clone(), ..Default::default() },
-                        isDir: true,
-                    })])));
-                }
-
-                let objInfo = match clnt.StatObject(&Ctx::background(), &bucket, &object, s3c::StatObjectOptions::default()).await {
-                    Ok(i) => i,
-                    Err(err) => {
-                        if s3c::ToErrorResponse(&err).Code == "NoSuchKey" {
-                            // dummy return to satisfy LIST (stat -> list) behavior.
-                            return Ok(Box::new(listerAt(vec![toSftpFileInfo(srvFileInfo {
-                                p: pathClean(&object),
-                                info: s3c::ObjectInfo { Key: object.clone(), ..Default::default() },
-                                isDir: true,
-                            })])));
-                        }
-                        return Err(err);
-                    }
-                };
-
-                let isDir = objInfo.Key.ends_with(SlashSeparator);
-                return Ok(Box::new(listerAt(vec![toSftpFileInfo(srvFileInfo {
-                    p: pathClean(&object),
-                    info: objInfo,
-                    isDir: isDir,
-                })])));
-            }
-            _ => {}
+            return Ok(files);
         }
 
-        Err(NotImplemented::default().into())
+        let prefix = retainSlash(&prefix);
+
+        let mut ch = clnt.ListObjects(&Ctx::background(), &bucket, s3c::ListObjectsOptions {
+            Prefix: prefix.clone(),
+            Recursive: false,
+            ..Default::default()
+        });
+        while let Some(object) = ch.recv().await {
+            if let Some(e) = object.Err {
+                return Err(e);
+            }
+
+            if object.Key == prefix {
+                continue;
+            }
+
+            let isDir = object.Key.ends_with(SlashSeparator);
+            files.push(toSftpFileInfo(srvFileInfo {
+                p: pathClean(object.Key.strip_prefix(prefix.as_str()).unwrap_or(&object.Key)),
+                info: object,
+                isDir: isDir,
+            }));
+        }
+
+        Ok(files)
+    }
+
+    // the entry of one path: the root and the buckets are directories, a missing key stats as a directory too (the
+    // listing that follows decides)
+    async fn filestat(&self, path: &str) -> Result<Arc<FileInfo>> {
+        let clnt = self.getSrvClient()?;
+
+        if path == SlashSeparator {
+            return Ok(toSftpFileInfo(srvFileInfo { p: path.to_string(), isDir: true, ..Default::default() }));
+        }
+
+        let (bucket, object) = path2BucketObject(path);
+        if bucket == "" {
+            return Err(anyhow!("bucket name cannot be empty"));
+        }
+
+        if object == "" {
+            let ok = clnt.BucketExists(&Ctx::background(), &bucket).await?;
+            if !ok {
+                return Err(std::io::Error::from(std::io::ErrorKind::NotFound).into());
+            }
+            return Ok(toSftpFileInfo(srvFileInfo {
+                p: pathClean(&bucket),
+                info: s3c::ObjectInfo { Key: bucket.clone(), ..Default::default() },
+                isDir: true,
+            }));
+        }
+
+        let objInfo = match clnt.StatObject(&Ctx::background(), &bucket, &object, s3c::StatObjectOptions::default()).await {
+            Ok(i) => i,
+            Err(err) => {
+                if s3c::ToErrorResponse(&err).Code == "NoSuchKey" {
+                    // dummy return to satisfy LIST (stat -> list) behavior.
+                    return Ok(toSftpFileInfo(srvFileInfo {
+                        p: pathClean(&object),
+                        info: s3c::ObjectInfo { Key: object.clone(), ..Default::default() },
+                        isDir: true,
+                    }));
+                }
+                return Err(err);
+            }
+        };
+
+        let isDir = objInfo.Key.ends_with(SlashSeparator);
+        Ok(toSftpFileInfo(srvFileInfo { p: pathClean(&object), info: objInfo, isDir: isDir }))
     }
 }

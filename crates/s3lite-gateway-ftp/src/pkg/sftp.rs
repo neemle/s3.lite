@@ -3,10 +3,10 @@
 //! SFTP server front end: `NewServer` validates the options and binds the listener (a port in use fails here, as in Go),
 //! `Listen` logs `SFTP Server listening on <host:port>` and accepts connections until `ShutDown`; every accepted connection
 //! performs the SSH handshake within `SSHHandshakeDeadline` (default 2 minutes) and each "session" channel that requests the
-//! "sftp" subsystem is handed to `Options::HandleSFTPSession`. The SSH transport itself lives in `vendor::ssh`.
+//! "sftp" subsystem is handed to `Options::HandleSFTPSession`. The SSH transport itself lives in `pkg::ssh_server` (russh).
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
-use crate::vendor::ssh;
+use super::ssh_server as ssh;
 use std::fmt;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -58,7 +58,7 @@ pub trait Logger: Send + Sync {
 }
 
 /// Handler invoked for every authenticated SFTP session.
-pub type SessionHandler = ssh::SessionHandler;
+pub use ssh::SessionHandler;
 
 /// BeforeHandle runs before `HandleSFTPSession` and before error checking of `Accept`; false drops the connection.
 pub type BeforeHandleFn = Arc<dyn Fn(Option<&std::net::SocketAddr>, Option<&std::io::Error>) -> bool + Send + Sync>;
@@ -71,7 +71,7 @@ pub struct Options {
     // PublicIP is the IP address to listen on (empty: all interfaces).
     pub PublicIP: String,
     pub Logger: Option<Arc<dyn Logger>>,
-    pub SSHConfig: Option<Arc<ssh::ServerConfig>>,
+    pub SSHConfig: Option<Arc<ssh::SshConfig>>,
     // ConnectionKeepAlive controls how long the connection keep-alive duration is set to.
     pub ConnectionKeepAlive: Duration,
     // SSHHandshakeDeadline controls the time the ssh session has to complete its handshake.
@@ -85,7 +85,7 @@ pub struct Options {
 pub struct Server {
     publicIP: String,
     port: i32,
-    sshConfig: Arc<ssh::ServerConfig>,
+    sshConfig: Arc<ssh::SshConfig>,
     sshHandshakeDeadline: Duration,
     beforeHandle: Option<BeforeHandleFn>,
     handleSFTPSession: SessionHandler,
@@ -256,7 +256,7 @@ impl Server {
 
 // ConnCtx - what one accepted connection needs from the server
 struct ConnCtx {
-    cfg: Arc<ssh::ServerConfig>,
+    cfg: Arc<ssh::SshConfig>,
     deadline: Duration,
     logger: Arc<dyn Logger>,
     handler: SessionHandler,

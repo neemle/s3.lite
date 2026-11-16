@@ -4,56 +4,11 @@ use super::*;
 use crate::env::{authentication_failed, GatewayCtx};
 use crate::prelude::*;
 use crate::internal::logger;
-use crate::vendor::ftp; // goftp.io/server/v2
+use libunftp::options::{ActivePassiveMode, FtpsRequired, PassiveHost};
+use libunftp::ServerBuilder;
 use once_cell::sync::Lazy;
 
 // srvLogger use an instance of this to log in a standard format
-#[derive(Debug, Clone)]
-pub struct srvLogger {
-    pub gw: Arc<GatewayCtx>,
-}
-
-impl ftp::Logger for srvLogger {
-    // Print implement Logger
-    fn Print(&self, sessionID: &str, message: &dyn std::fmt::Display) {
-        let log = self;
-        if self.gw.env().debug_log() {
-            println!("{} {}", sessionID, message);
-        }
-    }
-
-    // Printf implement Logger
-    fn Printf(&self, sessionID: &str, args: std::fmt::Arguments<'_>) {
-        if self.gw.env().debug_log() {
-            if sessionID != "" {
-                println!("{} {}", sessionID, args);
-            } else {
-                println!("{}", args);
-            }
-        }
-    }
-
-    // PrintCommand implement Logger
-    fn PrintCommand(&self, sessionID: &str, command: &str, params: &str) {
-        let log = self;
-        if self.gw.env().debug_log() {
-            if command == "PASS" {
-                println!("{} > PASS ****", sessionID);
-            } else {
-                println!("{} > {} {}", sessionID, command, params);
-            }
-        }
-    }
-
-    // PrintResponse implement Logger
-    fn PrintResponse(&self, sessionID: &str, code: i32, message: &str) {
-        let log = self;
-        if self.gw.env().debug_log() {
-            println!("{} < {} {}", sessionID, code, message);
-        }
-    }
-}
-
 pub async fn startFTPServer(gw: Arc<GatewayCtx>, args: Vec<String>) {
     let mut port: i32 = 0;
     let mut publicIP = String::new();
@@ -141,35 +96,68 @@ pub async fn startFTPServer(gw: Arc<GatewayCtx>, args: Vec<String>) {
         name = "s3.lite FTP(Secure) Server";
     }
 
-    let ftpServer = match ftp::NewServer(ftp::Options {
-        Name: name.to_string(),
-        WelcomeMessage: {
-            let (store, license, version) = gw.env().banner();
-            format!("Welcome to '{}' FTP Server Version='{}' License='{}'", store, license, version)
-        },
-        Driver: NewFTPDriver(gw.clone()),
-        Port: port,
-        Perm: ftp::NewSimplePerm("nobody", "nobody"),
-        TLS: tls,
-        KeyFile: tlsPrivateKey,
-        CertFile: tlsPublicCert,
-        ExplicitFTPS: tls,
-        Logger: Box::new(srvLogger { gw: gw.clone() }),
-        PassivePorts: portRange,
-        PublicIP: publicIP.clone(),
-        ForceTLS: forceTLS,
-        ..Default::default()
-    }) {
+    let greeting = {
+        let (store, license, version) = gw.env().banner();
+        format!("Welcome to '{}' FTP Server Version='{}' License='{}'", store, license, version)
+    };
+    // the server lives as long as the process: the greeting is leaked once
+    let greeting: &'static str = Box::leak(greeting.into_boxed_str());
+
+    let mut builder = ServerBuilder::<ftpDriver, FtpUser>::with_user_detail_provider::<FtpUser>(
+        Box::new({
+            let gw = gw.clone();
+            move || NewFTPDriver(gw.clone())
+        }),
+        Arc::new(FtpUserProvider),
+    )
+    .authenticator(Arc::new(FtpAuthenticator { gw: gw.clone() }))
+    .greeting(greeting)
+    .active_passive_mode(ActivePassiveMode::ActiveAndPassive)
+    .passive_host(passiveHost(&publicIP))
+    .ftps_required(forceTLS, forceTLS);
+    if let Some(ports) = parsePassivePorts(&portRange) {
+        builder = builder.passive_ports(ports);
+    } else if portRange != "" {
+        logger::Fatal(anyhow!("invalid passive port range {:?}, want the form 30000-40000", portRange), "unable to initialize FTP server", &[]);
+    }
+    if tls {
+        builder = builder.ftps(tlsPublicCert, tlsPrivateKey);
+    }
+    let ftpServer = match builder.build() {
         Ok(s) => s,
         Err(err) => {
-            logger::Fatal(err, "unable to initialize FTP server", &[]);
+            logger::Fatal(anyhow!("{}", err), "unable to initialize FTP server", &[]);
             return;
         }
     };
 
     logger::Info(&format!("{} listening on {}", name, crate::domain::kernel::net::join_host_port(&publicIP, &port.to_string())), &[]);
 
-    if let Err(err) = ftpServer.ListenAndServe().await {
-        logger::Fatal(err, "unable to start FTP server", &[]);
+    if let Err(err) = ftpServer.listen(listenAddress(port)).await {
+        logger::Fatal(anyhow!("{}", err), "unable to start FTP server", &[]);
     }
+}
+
+// the address passive mode announces: the configured public IP, or the address of the control connection
+fn passiveHost(publicIP: &str) -> PassiveHost {
+    match publicIP.parse::<std::net::Ipv4Addr>() {
+        Ok(ip) => PassiveHost::Ip(ip),
+        Err(_) if publicIP.is_empty() => PassiveHost::FromConnection,
+        Err(_) => PassiveHost::Dns(publicIP.to_string()),
+    }
+}
+
+// "30000-40000" as the range of passive data ports
+fn parsePassivePorts(s: &str) -> Option<std::ops::RangeInclusive<u16>> {
+    let (lo, hi) = s.split_once('-')?;
+    let (lo, hi) = (lo.trim().parse::<u16>().ok()?, hi.trim().parse::<u16>().ok()?);
+    (lo <= hi).then_some(lo..=hi)
+}
+
+// the control connection listens on every interface (dual stack when IPv6 is available)
+fn listenAddress(port: i32) -> String {
+    if std::net::TcpListener::bind(("::", port as u16)).is_ok() {
+        return format!("[::]:{}", port);
+    }
+    format!("0.0.0.0:{}", port)
 }

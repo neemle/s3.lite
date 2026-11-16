@@ -13,7 +13,7 @@
 //! # Contract
 //! The public surface is the frozen shim API ported code was written against (Go names, `anyhow` errors). It does not
 //! change except to remove items. Crates that only need the small shims depend on it with `default-features = false`:
-//! the heavy client stacks sit behind features (`cloud`, `ssh`, `ftp`, `httptest`, `zstd`, `reedsolomon`), and
+//! the heavy client stacks sit behind features (`cloud`, `httptest`, `zstd`, `reedsolomon`), and
 //! `default = ["full"]` keeps the root's behaviour unchanged.
 //!
 //! # Shrinking plan (coverage class C, outside the 100% gate; arch/coverage/exempt.toml)

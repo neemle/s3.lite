@@ -8,8 +8,8 @@ use async_trait::async_trait;
 use parking_lot::Mutex as PLMutex;
 use s3lite_ctx::Ctx;
 use crate::vendor::net_http as http;
-use crate::vendor::sftp;
-use crate::vendor::ssh;
+use super::super::sftp_session::{self as sftp, FileInfo, ReaderAt, SftpBackend, WriterAt};
+use crate::pkg::ssh_server::SessionCreds;
 use tokio_util::task::TaskTracker;
 use crate::madmin;
 use crate::s3_client as s3c;
@@ -52,7 +52,7 @@ pub const ftpMaxWriteOffset: i64 = 100 << 20;
 
 pub struct sftpDriver {
     pub gw: Arc<GatewayCtx>,
-    pub permissions: Arc<ssh::Permissions>,
+    pub creds: SessionCreds,
     pub endpoint: String,
     pub remoteIP: String,
 }
@@ -63,7 +63,7 @@ pub struct sftpMetrics {
     pub gw: Arc<GatewayCtx>,
 }
 
-pub fn sftpTrace(nodeName: String, s: &sftp::Request, startTime: Instant, source: &str, user: &str, err: Option<&Error>, sz: i64) -> madmin::TraceInfo {
+pub fn sftpTrace(nodeName: String, method: &str, path: &str, startTime: Instant, source: &str, user: &str, err: Option<&Error>, sz: i64) -> madmin::TraceInfo {
     let mut errStr = String::new();
     if let Some(err) = err {
         errStr = err.to_string();
@@ -72,15 +72,15 @@ pub fn sftpTrace(nodeName: String, s: &sftp::Request, startTime: Instant, source
         TraceType: madmin::TraceFTP,
         Time: Timestamp::now() - chrono::Duration::from_std(startTime.elapsed()).unwrap_or_default(), // TODO(port): startTime is time.Time in Go
         NodeName: nodeName,
-        FuncName: s.Method.clone(),
+        FuncName: method.to_string(),
         Duration: startTime.elapsed(),
-        Path: s.Filepath.clone(),
+        Path: path.to_string(),
         Error: errStr,
         Bytes: sz,
         Custom: HashMap::from([
             ("user".to_string(), user.to_string()),
-            ("cmd".to_string(), s.Method.clone()),
-            ("param".to_string(), s.Filepath.clone()),
+            ("cmd".to_string(), method.to_string()),
+            ("param".to_string(), path.to_string()),
             ("source".to_string(), source.to_string()),
         ]),
         ..Default::default()
@@ -88,38 +88,26 @@ pub fn sftpTrace(nodeName: String, s: &sftp::Request, startTime: Instant, source
 }
 
 impl sftpMetrics {
-    pub fn log(&self, s: &sftp::Request, user: &str) -> Arc<dyn Fn(i64, Option<&Error>) + Send + Sync> {
-        let m = self;
+    pub fn log(&self, method: &str, path: &str, user: &str) -> Arc<dyn Fn(i64, Option<&Error>) + Send + Sync> {
         let startTime = Instant::now();
         let source = getSource(2);
-        let s = s.clone();
-        let user = user.to_string();
+        let (method, path, user) = (method.to_string(), path.to_string(), user.to_string());
         let gw = self.gw.clone();
         Arc::new(move |sz: i64, err: Option<&Error>| {
-            gw.env().publish_trace(sftpTrace(gw.env().local_node_name(), &s, startTime, &source, &user, err, sz));
+            gw.env().publish_trace(sftpTrace(gw.env().local_node_name(), &method, &path, startTime, &source, &user, err, sz));
         })
     }
 }
 
-// NewSFTPDriver initializes sftp.Handlers implementation of following interfaces
-//
-// - sftp.Fileread
-// - sftp.Filewrite
-// - sftp.Filelist
-// - sftp.Filecmd
-pub fn NewSFTPDriver(gw: Arc<GatewayCtx>, perms: Arc<ssh::Permissions>, remoteIP: &str) -> sftp::Handlers {
-    let handler = Arc::new(sftpDriver {
+// NewSFTPDriver builds the SFTP backend of one authenticated session: every request is an S3 request of the listener,
+// signed with the credentials of the login.
+pub fn NewSFTPDriver(gw: Arc<GatewayCtx>, creds: SessionCreds, remoteIP: &str) -> Arc<sftpDriver> {
+    Arc::new(sftpDriver {
         endpoint: format!("127.0.0.1:{}", gw.env().srv_port()),
         gw,
-        permissions: perms,
+        creds,
         remoteIP: remoteIP.to_string(),
-    });
-    sftp::Handlers {
-        FileGet: handler.clone(),
-        FilePut: handler.clone(),
-        FileCmd: handler.clone(),
-        FileList: handler.clone(),
-    }
+    })
 }
 
 pub struct forwardForTransport {
@@ -144,11 +132,7 @@ impl sftpDriver {
 
     pub fn getSrvClient(&self) -> Result<Arc<s3c::Client>> {
         let f = self;
-        let mcreds = credentials::NewStaticV4(
-            &f.permissions.CriticalOptions.get("AccessKey").cloned().unwrap_or_default(),
-            &f.permissions.CriticalOptions.get("SecretKey").cloned().unwrap_or_default(),
-            &f.permissions.CriticalOptions.get("SessionToken").cloned().unwrap_or_default(),
-        );
+        let mcreds = credentials::NewStaticV4(&f.creds.access_key, &f.creds.secret_key, &f.creds.session_token);
         // Set X-Forwarded-For on all requests.
         let mut tr: Arc<dyn http::RoundTripper> = http::RoundTripper_from(f.gw.client_transport());
         if f.remoteIP != "" {
@@ -165,37 +149,18 @@ impl sftpDriver {
     }
 
     pub fn AccessKey(&self) -> String {
-        let f = self;
-        f.permissions.CriticalOptions.get("AccessKey").cloned().unwrap_or_default()
-    }
-}
-
-#[async_trait]
-impl sftp::FileReader for sftpDriver {
-    async fn Fileread(&self, r: &sftp::Request) -> Result<Arc<dyn sftp::ReaderAt>> {
-        // This is not timing the actual read operation, but the time it takes to prepare the reader.
-        let stopFn = self.metrics().log(r, &self.AccessKey());
-        let res = self.fileread(r).await;
-        stopFn(0, res.as_ref().err());
-        res
+        self.creds.access_key.clone()
     }
 }
 
 impl sftpDriver {
-    async fn fileread(&self, r: &sftp::Request) -> Result<Arc<dyn sftp::ReaderAt>> {
-        let f = self;
-        let flags = r.Pflags();
-        if !flags.Read {
-            // sanity check
-            return Err(std::io::Error::from(std::io::ErrorKind::InvalidInput).into());
-        }
-
-        let (bucket, object) = path2BucketObject(&r.Filepath);
+    async fn fileread(&self, path: &str) -> Result<Arc<dyn ReaderAt>> {
+        let (bucket, object) = path2BucketObject(path);
         if bucket == "" {
             return Err(anyhow!("bucket name cannot be empty"));
         }
 
-        let clnt = f.getSrvClient()?;
+        let clnt = self.getSrvClient()?;
 
         let obj = clnt.GetObject(&Ctx::background(), &bucket, &object, s3c::GetObjectOptions::default()).await?;
 
@@ -249,8 +214,9 @@ impl srvObjectReaderAt {
 }
 
 #[async_trait]
-impl sftp::ReaderAt for srvObjectReaderAt {
-    async fn ReadAt(&self, buf: &mut [u8], offset: i64) -> Result<usize> {
+impl ReaderAt for srvObjectReaderAt {
+    async fn read_at(&self, buf: &mut [u8], offset: u64) -> Result<usize> {
+        let offset = offset as i64;
         let mut copied = 0;
         while copied < buf.len() {
             let pos = offset + copied as i64;
@@ -268,20 +234,20 @@ impl sftp::ReaderAt for srvObjectReaderAt {
         }
         Ok(copied)
     }
-    async fn Close(&self) -> Result<()> {
+    async fn close(&self) -> Result<()> {
         self.obj.Close()
     }
 }
 
 // writerAt is the sftp.WriterAt of an upload: WriteAt feeds the pipe the PutObject goroutine reads from, Close ends it.
-impl sftp::WriterAt for writerAt {
-    fn WriteAt(&self, b: &[u8], offset: i64) -> Result<usize> {
-        writerAt::WriteAt(self, b, offset)
+impl WriterAt for writerAt {
+    fn write_at(&self, b: &[u8], offset: u64) -> Result<usize> {
+        writerAt::WriteAt(self, b, offset as i64)
     }
-    fn Close(&self) -> Result<()> {
+    fn close(&self) -> Result<()> {
         writerAt::Close(self)
     }
-    fn TransferError(&self, err: &Error) {
+    fn transfer_error(&self, err: &Error) {
         writerAt::TransferError(self, anyhow!("{}", err))
     }
 }

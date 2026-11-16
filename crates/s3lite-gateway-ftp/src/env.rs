@@ -109,7 +109,7 @@ impl GatewayEnv for DetachedEnv {}
 pub struct GatewayCtx {
     env: Arc<dyn GatewayEnv>,
     transport: OnceCell<Arc<dyn RoundTripper>>,
-    trusted_ca: parking_lot::RwLock<Option<Arc<dyn crate::vendor::ssh::PublicKey>>>,
+    trusted_ca: parking_lot::RwLock<Option<Arc<russh::keys::PublicKey>>>,
 }
 
 impl std::fmt::Debug for GatewayCtx {
@@ -138,11 +138,11 @@ impl GatewayCtx {
     }
 
     /// The trusted user CA public key (`--sftp=trusted-user-ca-key=...`), if one was given.
-    pub fn trusted_ca(&self) -> Option<Arc<dyn crate::vendor::ssh::PublicKey>> {
+    pub fn trusted_ca(&self) -> Option<Arc<russh::keys::PublicKey>> {
         self.trusted_ca.read().clone()
     }
 
-    pub fn set_trusted_ca(&self, key: Option<Arc<dyn crate::vendor::ssh::PublicKey>>) {
+    pub fn set_trusted_ca(&self, key: Option<Arc<russh::keys::PublicKey>>) {
         *self.trusted_ca.write() = key;
     }
 }

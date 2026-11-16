@@ -30,7 +30,6 @@ hyper = { workspace = true, optional = true, features = ["full"] }
 hyper-util = { workspace = true, optional = true, features = ["full"] }
 http-body-util = { workspace = true, optional = true }
 reqwest = { workspace = true, features = ["rustls-tls", "stream", "json"] }
-tokio-rustls = { workspace = true, optional = true }
 rustls = { workspace = true }
 url = { workspace = true }
 percent-encoding = { workspace = true }
@@ -62,7 +61,6 @@ subtle = { workspace = true }
 digest = { workspace = true }
 rsa = { workspace = true, optional = true }
 pem = { workspace = true }
-rustls-pemfile = { workspace = true, optional = true }
 x509-parser = { workspace = true, features = ["verify"] }
 ed25519-dalek = { workspace = true, optional = true }
 aes = { workspace = true }
@@ -71,10 +69,6 @@ des = { workspace = true }
 jsonwebtoken = { workspace = true, optional = true }
 blake2 = { workspace = true, optional = true }
 md-5 = { workspace = true }
-p256 = { workspace = true, optional = true, features = ["ecdsa", "std"] }
-p384 = { workspace = true, optional = true, features = ["ecdsa", "std"] }
-p521 = { workspace = true, optional = true, features = ["ecdsa", "std", "getrandom"] }
-russh = { workspace = true, optional = true, features = ["des"] }
 
 [dev-dependencies]
 s3lite-testkit = { path = "../s3lite-testkit" }
@@ -84,13 +78,9 @@ axum = { workspace = true }
 # `default` keeps the root's behaviour unchanged. Lower crates that only want the small shims (context, sync, errors,
 # io, json, ...) depend on this crate with `default-features = false` and never build the heavy client stacks.
 default = ["full"]
-full = ["cloud", "ssh", "ftp", "httptest", "zstd", "reedsolomon"]
+full = ["cloud", "httptest", "zstd", "reedsolomon"]
 # OIDC / OAuth2 / self-update clients: vendor::{oauth2, oidc, selfupdate}
 cloud = ["dep:jsonwebtoken", "dep:ed25519-dalek", "dep:blake2", "dep:rsa"]
-# golang.org/x/crypto/ssh: vendor::ssh
-ssh = ["dep:russh", "dep:rsa", "dep:ed25519-dalek", "dep:p256", "dep:p384", "dep:p521"]
-# FTP server shim: vendor::ftp
-ftp = ["dep:tokio-rustls", "dep:rustls-pemfile"]
 # net/http/httptest on hyper: vendor::httptest
 httptest = ["dep:hyper", "dep:hyper-util", "dep:http-body-util"]
 # klauspost/compress zstd + zipindex: vendor::{zstd, zipindex}

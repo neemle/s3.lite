@@ -2,7 +2,7 @@
 //! `NewServer`, the `SFTP Server listening on ...` info line, `ShutDown`. The SSH handshake itself is not part of this port
 //! (see the spec node "Shim audit round 2 and S3 Select parity (DOS-83)").
 use s3lite_gateway_ftp::pkg::sftp::{self, LogType, Logger, Options};
-use s3lite_gostd::vendor::ssh;
+use s3lite_gateway_ftp::pkg::ssh_server::SshConfig;
 use std::sync::{Arc, Mutex};
 
 #[derive(Default)]
@@ -23,7 +23,7 @@ fn opts(port: i32) -> (Options, Arc<Rec>) {
         Port: port,
         PublicIP: "127.0.0.1".to_string(),
         Logger: Some(rec.clone()),
-        SSHConfig: Some(Arc::new(ssh::ServerConfig::default())),
+        SSHConfig: Some(Arc::new(SshConfig::default())),
         HandleSFTPSession: Some(Arc::new(|_c, _s| {})),
         ..Default::default()
     };

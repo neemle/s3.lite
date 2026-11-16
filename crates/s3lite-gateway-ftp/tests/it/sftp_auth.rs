@@ -1,73 +1,37 @@
 //! SSH authentication of the SFTP gateway against the identity store of the environment (built-in users only: LDAP is
 //! off in this binary, see `tests/ldap_login.rs` for the LDAP flows).
 use crate::fixture::*;
+use russh::keys::ssh_key::{private::Ed25519Keypair, PrivateKey};
 use s3lite_gateway_ftp::cmd::{authenticateSSHConnection, sshPasswordAuth, sshPubKeyAuth, supportedKexAlgos, preferredKexAlgos, supportedCiphers, preferredCiphers, supportedMACs, supportedPubKeyAuthAlgos};
-use s3lite_gostd::vendor::ssh::{Addr, ConnMetadata, PublicKey};
-use std::sync::Arc;
-
-struct Conn(String);
-
-impl ConnMetadata for Conn {
-    fn User(&self) -> String {
-        self.0.clone()
-    }
-    fn SessionID(&self) -> Vec<u8> {
-        b"sid".to_vec()
-    }
-    fn ClientVersion(&self) -> Vec<u8> {
-        b"SSH-2.0-test".to_vec()
-    }
-    fn ServerVersion(&self) -> Vec<u8> {
-        b"SSH-2.0-s3lite".to_vec()
-    }
-    fn RemoteAddr(&self) -> Addr {
-        Addr::default()
-    }
-    fn LocalAddr(&self) -> Addr {
-        Addr::default()
-    }
-}
-
-struct PlainKey;
-
-impl PublicKey for PlainKey {
-    fn Type(&self) -> String {
-        "ssh-ed25519".to_string()
-    }
-    fn Marshal(&self) -> Vec<u8> {
-        b"plain-key".to_vec()
-    }
-}
+use s3lite_gateway_ftp::pkg::ssh_server::LoginKey;
 
 #[tokio::test]
 async fn a_built_in_user_logs_in_with_the_secret_and_gets_its_keys_as_critical_options() {
     fixture();
-    let p = sshPasswordAuth(&fixture().gw(), &Conn(USER.into()), SECRET.as_bytes()).await.unwrap();
-    assert_eq!(p.CriticalOptions.get("AccessKey").map(String::as_str), Some(USER));
-    assert_eq!(p.CriticalOptions.get("SecretKey").map(String::as_str), Some(SECRET));
-    assert!(!p.CriticalOptions.contains_key("SessionToken"), "a permanent user has no session token");
-    assert!(p.Extensions.is_empty());
+    let p = sshPasswordAuth(&fixture().gw(), USER, SECRET.as_bytes()).await.unwrap();
+    assert_eq!((p.access_key.as_str(), p.secret_key.as_str()), (USER, SECRET));
+    assert!(p.session_token.is_empty(), "a permanent user has no session token");
 }
 
 #[tokio::test]
 async fn wrong_passwords_unknown_users_and_temporary_credentials_are_refused() {
     fixture();
     for bad in ["", "wrong", "alice-secre", "alice-secret!"] {
-        let e = sshPasswordAuth(&fixture().gw(), &Conn(USER.into()), bad.as_bytes()).await.unwrap_err();
+        let e = sshPasswordAuth(&fixture().gw(), USER, bad.as_bytes()).await.unwrap_err();
         assert_eq!(e.to_string(), "Authentication failed, check your access credentials", "password {bad:?}");
     }
-    let nobody = sshPasswordAuth(&fixture().gw(), &Conn("nobody".into()), b"x").await.unwrap_err();
+    let nobody = sshPasswordAuth(&fixture().gw(), "nobody", b"x").await.unwrap_err();
     assert!(nobody.to_string().to_lowercase().contains("user"), "{nobody}");
-    let temp = sshPasswordAuth(&fixture().gw(), &Conn(TEMP_USER.into()), b"tmp-secret").await.unwrap_err();
+    let temp = sshPasswordAuth(&fixture().gw(), TEMP_USER, b"tmp-secret").await.unwrap_err();
     assert_eq!(temp.to_string(), "Authentication failed, check your access credentials", "temporary credentials cannot log in over SFTP");
 }
 
 #[tokio::test]
 async fn the_svc_suffix_selects_the_internal_user_and_ldap_suffix_needs_ldap() {
     fixture();
-    let svc = authenticateSSHConnection(&fixture().gw(), &Conn(format!("{USER}=svc")), None, Some(SECRET.as_bytes())).await.unwrap();
-    assert_eq!(svc.CriticalOptions.get("AccessKey").map(String::as_str), Some(USER));
-    let ldap = authenticateSSHConnection(&fixture().gw(), &Conn(format!("{USER}=ldap")), None, Some(SECRET.as_bytes())).await.unwrap_err();
+    let svc = authenticateSSHConnection(&fixture().gw(), &format!("{USER}=svc"), None, Some(SECRET.as_bytes())).await.unwrap();
+    assert_eq!(svc.access_key, USER);
+    let ldap = authenticateSSHConnection(&fixture().gw(), &format!("{USER}=ldap"), None, Some(SECRET.as_bytes())).await.unwrap_err();
     assert_eq!(ldap.to_string(), "ldap authentication is not enabled");
 }
 
@@ -75,8 +39,8 @@ async fn the_svc_suffix_selects_the_internal_user_and_ldap_suffix_needs_ldap() {
 async fn a_public_key_alone_never_logs_a_built_in_user_in() {
     fixture();
     // no trusted CA is configured in this binary: the key branch compares the (absent) password with the secret
-    let key: Arc<dyn PublicKey> = Arc::new(PlainKey);
-    let e = sshPubKeyAuth(&fixture().gw(), &Conn(USER.into()), key).await.unwrap_err();
+    let key = PrivateKey::from(Ed25519Keypair::from_seed(&[5u8; 32])).public_key().clone();
+    let e = sshPubKeyAuth(&fixture().gw(), USER, LoginKey::Key(&key)).await.unwrap_err();
     assert_eq!(e.to_string(), "Authentication failed, check your access credentials");
 }
 

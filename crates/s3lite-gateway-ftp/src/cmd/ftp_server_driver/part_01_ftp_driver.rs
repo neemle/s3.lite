@@ -2,48 +2,85 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use crate::vendor::ftp;
 use crate::madmin;
 use crate::s3_client;
-use crate::s3_client::credentials;
-use crate::internal::auth;
-use crate::internal::ioutil as xioutil;
-use crate::pkg::mimedb;
 use async_trait::async_trait;
 use once_cell::sync::Lazy;
+use std::net::IpAddr;
 use std::time::Instant;
+use unftp_core::auth::{Authenticator, AuthenticationError, Credentials, Principal, UserDetail, UserDetailError, UserDetailProvider};
 use super::*;
 
- // goftp.io/server/v2
+// The FTP gateway is a `libunftp` storage backend: the library speaks the protocol (commands, passive and active data
+// connections, FTPS, REST / SIZE / MDTM / MLSD), this driver turns the file operations into S3 requests of the
+// listener, signed with the keys of the user who logged in.
 
-
-
-
-
-
-
-
-
-
-
-// var _ ftp.Driver = &ftpDriver{}
-
-// ftpDriver implements ftpDriver to store files in s3.lite
+/// The storage backend of the FTP server: one value per control connection.
 #[derive(Debug, Clone)]
 pub struct ftpDriver {
     pub endpoint: String,
     pub gw: Arc<GatewayCtx>,
 }
 
-// NewFTPDriver implements ftp.Driver interface
-pub fn NewFTPDriver(gw: Arc<GatewayCtx>) -> Box<dyn ftp::Driver> {
-    Box::new(ftpDriver { endpoint: format!("127.0.0.1:{}", gw.env().srv_port()), gw })
+pub fn NewFTPDriver(gw: Arc<GatewayCtx>) -> ftpDriver {
+    ftpDriver { endpoint: format!("127.0.0.1:{}", gw.env().srv_port()), gw }
 }
 
-impl ftpDriver {
-    /// The recorder of this driver's calls (traces go through the gateway environment).
-    pub fn metrics(&self) -> ftpMetrics {
-        ftpMetrics { gw: self.gw.clone() }
+/// The logged-in FTP user: the login name and the address the control connection came from (`X-Forwarded-For` of the
+/// S3 requests of the session).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FtpUser {
+    pub name: String,
+    pub remote_ip: String,
+}
+
+impl std::fmt::Display for FtpUser {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.name)
+    }
+}
+
+impl UserDetail for FtpUser {}
+
+// the principal of a login carries the client address in front of the login name: libunftp hands only the principal to the
+// user detail provider
+fn principalName(ip: IpAddr, user: &str) -> String {
+    format!("{}|{}", ip, user)
+}
+
+/// Turns the principal the authenticator returned into the [`FtpUser`] of the session.
+#[derive(Debug, Default)]
+pub struct FtpUserProvider;
+
+#[async_trait]
+impl UserDetailProvider for FtpUserProvider {
+    type User = FtpUser;
+
+    async fn provide_user_detail(&self, principal: &Principal) -> std::result::Result<FtpUser, UserDetailError> {
+        match principal.username.split_once('|') {
+            Some((ip, name)) => Ok(FtpUser { name: name.to_string(), remote_ip: ip.to_string() }),
+            None => Err(UserDetailError::new("malformed principal")),
+        }
+    }
+}
+
+/// The FTP logins against the identity store of the environment.
+#[derive(Debug)]
+pub struct FtpAuthenticator {
+    pub gw: Arc<GatewayCtx>,
+}
+
+#[async_trait]
+impl Authenticator for FtpAuthenticator {
+    async fn authenticate(&self, username: &str, creds: &Credentials) -> std::result::Result<Principal, AuthenticationError> {
+        let Some(password) = creds.password.as_deref() else {
+            return Err(AuthenticationError::BadPassword);
+        };
+        match checkPasswd(&self.gw, username, password).await {
+            Ok(true) => Ok(Principal { username: principalName(creds.source_ip, username) }),
+            Ok(false) => Err(AuthenticationError::BadPassword),
+            Err(err) => Err(AuthenticationError::new(err.to_string())),
+        }
     }
 }
 
@@ -59,6 +96,7 @@ pub fn buildSrvDir(p: &str) -> String {
     v
 }
 
+/// One listed or stat-ed entry (`Metadata` of the backend).
 #[derive(Debug, Clone, Default)]
 pub struct srvFileInfo {
     pub p: String,
@@ -66,21 +104,17 @@ pub struct srvFileInfo {
     pub isDir: bool,
 }
 
-// os.FileInfo
 impl srvFileInfo {
     pub fn Name(&self) -> String {
-        let m = self;
-        m.p.clone()
+        self.p.clone()
     }
 
     pub fn Size(&self) -> i64 {
-        let m = self;
-        m.info.Size
+        self.info.Size
     }
 
     pub fn Mode(&self) -> FileMode {
-        let m = self;
-        if m.isDir {
+        if self.isDir {
             return FileMode::DIR;
         }
         FileMode::PERM
@@ -91,31 +125,54 @@ pub static minFileDate: Lazy<Timestamp> = Lazy::new(|| Timestamp(chrono::TimeZon
 
 impl srvFileInfo {
     pub fn ModTime(&self) -> Timestamp {
-        let m = self;
-        if !m.info.LastModified.is_zero() {
-            return m.info.LastModified;
+        if !self.info.LastModified.is_zero() {
+            return self.info.LastModified;
         }
         *minFileDate
     }
 
     pub fn IsDir(&self) -> bool {
-        let m = self;
-        m.isDir
-    }
-
-    pub fn Sys(&self) -> Option<Box<dyn std::any::Any>> {
-        let m = self;
-        None
+        self.isDir
     }
 }
 
-//msgp:ignore ftpMetrics
+impl unftp_core::storage::Metadata for srvFileInfo {
+    fn len(&self) -> u64 {
+        self.info.Size.max(0) as u64
+    }
+
+    fn is_dir(&self) -> bool {
+        self.isDir
+    }
+
+    fn is_file(&self) -> bool {
+        !self.isDir
+    }
+
+    fn is_symlink(&self) -> bool {
+        false
+    }
+
+    fn modified(&self) -> unftp_core::storage::Result<SystemTime> {
+        Ok(SystemTime::from(self.ModTime().0))
+    }
+
+    // the objects have no owner: nobody / nobody, as the Go gateway listed them
+    fn gid(&self) -> u32 {
+        0
+    }
+
+    fn uid(&self) -> u32 {
+        0
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct ftpMetrics {
     pub gw: Arc<GatewayCtx>,
 }
 
-pub fn ftpTrace(nodeName: String, s: &ftp::Context, startTime: Instant, source: &str, objPath: &str, err: Option<&Error>, sz: i64) -> madmin::TraceInfo {
+pub fn ftpTrace(nodeName: String, user: &str, cmd: &str, param: &str, startTime: Instant, source: &str, objPath: &str, err: Option<&Error>, sz: i64) -> madmin::TraceInfo {
     let mut errStr = String::new();
     if let Some(err) = err {
         errStr = err.to_string();
@@ -124,16 +181,16 @@ pub fn ftpTrace(nodeName: String, s: &ftp::Context, startTime: Instant, source: 
         TraceType: madmin::TraceFTP,
         Time: Timestamp::now() - chrono::Duration::from_std(startTime.elapsed()).unwrap_or_default(), // TODO(port): startTime is time.Time in Go
         NodeName: nodeName,
-        FuncName: s.Cmd.clone(),
+        FuncName: cmd.to_string(),
         Duration: startTime.elapsed(),
         Path: objPath.to_string(),
         Error: errStr,
         Bytes: sz,
         Custom: HashMap::from([
-            ("user".to_string(), s.Sess.LoginUser()),
-            ("cmd".to_string(), s.Cmd.clone()),
-            ("param".to_string(), s.Param.clone()),
-            ("login".to_string(), format!("{}", s.Sess.IsLogin())),
+            ("user".to_string(), user.to_string()),
+            ("cmd".to_string(), cmd.to_string()),
+            ("param".to_string(), param.to_string()),
+            ("login".to_string(), "true".to_string()),
             ("source".to_string(), source.to_string()),
         ]),
         ..Default::default()
@@ -141,15 +198,21 @@ pub fn ftpTrace(nodeName: String, s: &ftp::Context, startTime: Instant, source: 
 }
 
 impl ftpMetrics {
-    pub fn log(&self, s: &ftp::Context, paths: &[&str]) -> Box<dyn FnOnce(i64, Option<&Error>) + Send + 'static> {
-        let m = self;
+    pub fn log(&self, user: &FtpUser, cmd: &str, paths: &[&str]) -> Box<dyn FnOnce(i64, Option<&Error>) + Send + 'static> {
         let startTime = Instant::now();
         let source = getSource(2);
-        let s = s.clone();
         let joined = paths.join(" ");
+        let (user, cmd) = (user.name.clone(), cmd.to_string());
         let gw = self.gw.clone();
         Box::new(move |sz: i64, err: Option<&Error>| {
-            gw.env().publish_trace(ftpTrace(gw.env().local_node_name(), &s, startTime, &source, &joined, err, sz));
+            gw.env().publish_trace(ftpTrace(gw.env().local_node_name(), &user, &cmd, &joined, startTime, &source, &joined, err, sz));
         })
+    }
+}
+
+impl ftpDriver {
+    /// The recorder of this driver's calls (traces go through the gateway environment).
+    pub fn metrics(&self) -> ftpMetrics {
+        ftpMetrics { gw: self.gw.clone() }
     }
 }

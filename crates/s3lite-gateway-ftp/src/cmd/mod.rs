@@ -18,6 +18,7 @@ use s3lite_types::reloc::iam::*;
 pub mod ftp_server;
 pub mod ftp_server_driver;
 pub mod sftp_server;
+pub mod sftp_session;
 pub mod sftp_server_driver;
 pub use ftp_server::*;
 pub use ftp_server_driver::*;

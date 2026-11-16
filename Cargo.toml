@@ -116,6 +116,9 @@ jsonwebtoken = "9"
 blake2 = "0.10"
 rustls-native-certs = "0.8"
 russh = "=0.63.1"
+russh-sftp = "=3.0.1"
+libunftp = { version = "=0.24.0", default-features = false, features = ["aws_lc_rs"] }
+unftp-core = "=0.1.0"
 object_store = { version = "=0.14.2", default-features = false, features = ["azure", "gcp"] }
 rskafka = { version = "=0.6.0", default-features = false, features = ["transport-tls", "compression-gzip", "compression-lz4", "compression-snappy", "compression-zstd"] }
 nix = "0.29"

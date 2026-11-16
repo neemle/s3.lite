@@ -1,19 +1,19 @@
-//! In-process SFTP server tests: the real SSH transport (russh) and the request server over in-memory handlers, driven
-//! by a russh client that speaks SFTP v3 by hand. Covers password and certificate authentication, the packet level
-//! behaviour of the request server (ordering, handles, unsupported operations) and aborted uploads.
+//! In-process SFTP server tests: the real SSH transport (russh) and the SFTP session (russh-sftp) over an in-memory
+//! backend, driven by a russh client that speaks SFTP v3 by hand. Covers password and certificate authentication, the
+//! packet level behaviour of the session (handles, statuses, unsupported operations) and aborted uploads.
 use anyhow::{anyhow, Result};
+use async_trait::async_trait;
 use russh::client::{self, Handler};
-use russh::keys::ssh_key::{certificate, private::Ed25519Keypair, Certificate, LineEnding, PrivateKey};
+use russh::keys::ssh_key::{certificate, private::Ed25519Keypair, Certificate, HashAlg, LineEnding, PrivateKey};
+use s3lite_gateway_ftp::cmd::sftp_session::{self, FileCmd, CmdKind, FileInfo, ReaderAt, SftpBackend, SftpError, WriterAt};
 use s3lite_gateway_ftp::pkg::sftp::{self as xsftp, LogType, Logger, Options};
+use s3lite_gateway_ftp::pkg::ssh_server::{LoginKey, SessionCreds, SshAuth, SshConfig};
 use s3lite_sysio::fsmode::FileMode;
-use s3lite_gostd::vendor::sftp::wire::Cur;
-use s3lite_gostd::vendor::sftp::{self, Handlers, Request};
-use s3lite_gostd::vendor::ssh::{self, ConnMetadata, Permissions};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-// ---- in-memory handlers -------------------------------------------------------------------------------------------
+// ---- in-memory backend --------------------------------------------------------------------------------------------
 
 #[derive(Default)]
 struct Mem {
@@ -23,9 +23,9 @@ struct Mem {
 
 struct Rd(Vec<u8>);
 
-#[async_trait::async_trait]
-impl sftp::ReaderAt for Rd {
-    async fn ReadAt(&self, buf: &mut [u8], offset: i64) -> Result<usize> {
+#[async_trait]
+impl ReaderAt for Rd {
+    async fn read_at(&self, buf: &mut [u8], offset: u64) -> Result<usize> {
         let start = (offset as usize).min(self.0.len());
         let n = buf.len().min(self.0.len() - start);
         buf[..n].copy_from_slice(&self.0[start..start + n]);
@@ -39,8 +39,8 @@ struct Wr {
     data: Mutex<Vec<u8>>,
 }
 
-impl sftp::WriterAt for Wr {
-    fn WriteAt(&self, b: &[u8], offset: i64) -> Result<usize> {
+impl WriterAt for Wr {
+    fn write_at(&self, b: &[u8], offset: u64) -> Result<usize> {
         let mut d = self.data.lock().unwrap();
         let end = offset as usize + b.len();
         if d.len() < end {
@@ -49,100 +49,57 @@ impl sftp::WriterAt for Wr {
         d[offset as usize..end].copy_from_slice(b);
         Ok(b.len())
     }
-    fn Close(&self) -> Result<()> {
-        self.mem
-            .files
-            .lock()
-            .unwrap()
-            .insert(self.path.clone(), self.data.lock().unwrap().clone());
+
+    fn close(&self) -> Result<()> {
+        self.mem.files.lock().unwrap().insert(self.path.clone(), self.data.lock().unwrap().clone());
         self.mem.events.lock().unwrap().push(format!("close {}", self.path));
         Ok(())
     }
-    fn TransferError(&self, err: &anyhow::Error) {
-        self.mem
-            .events
-            .lock()
-            .unwrap()
-            .push(format!("transfer-error {}: {}", self.path, err));
+
+    fn transfer_error(&self, err: &anyhow::Error) {
+        self.mem.events.lock().unwrap().push(format!("transfer-error {}: {}", self.path, err));
     }
 }
 
-struct Entries(Vec<Arc<sftp::FileInfo>>);
-
-impl sftp::ListerAt for Entries {
-    fn ListAt(&self, ls: &mut [Arc<sftp::FileInfo>], offset: i64) -> (usize, Option<anyhow::Error>) {
-        let off = offset as usize;
-        if off >= self.0.len() {
-            return (0, Some(sftp::EOF()));
-        }
-        let n = ls.len().min(self.0.len() - off);
-        ls[..n].clone_from_slice(&self.0[off..off + n]);
-        (n, if n < ls.len() { Some(sftp::EOF()) } else { None })
-    }
-}
-
-fn info(name: &str, size: i64, dir: bool) -> Arc<sftp::FileInfo> {
+fn info(name: &str, size: i64, dir: bool) -> Arc<FileInfo> {
     let mode = if dir { FileMode::DIR } else { FileMode::PERM };
-    Arc::new(sftp::FileInfo::new(name, size, mode, Default::default(), dir))
+    Arc::new(FileInfo::new(name, size, mode, Default::default(), dir))
 }
 
-#[async_trait::async_trait]
-impl sftp::FileReader for Mem {
-    async fn Fileread(&self, r: &Request) -> Result<Arc<dyn sftp::ReaderAt>> {
-        match self.files.lock().unwrap().get(&r.Filepath) {
+struct Be(Arc<Mem>);
+
+#[async_trait]
+impl SftpBackend for Be {
+    async fn file_read(&self, path: &str) -> Result<Arc<dyn ReaderAt>> {
+        match self.0.files.lock().unwrap().get(path) {
             Some(d) => Ok(Arc::new(Rd(d.clone()))),
             None => Err(std::io::Error::from(std::io::ErrorKind::NotFound).into()),
         }
     }
-}
 
-struct MemWriter(Arc<Mem>);
-
-#[async_trait::async_trait]
-impl sftp::FileWriter for MemWriter {
-    async fn Filewrite(&self, r: &Request) -> Result<Arc<dyn sftp::WriterAt>> {
-        Ok(Arc::new(Wr {
-            mem: self.0.clone(),
-            path: r.Filepath.clone(),
-            data: Mutex::new(Vec::new()),
-        }))
+    async fn file_write(&self, path: &str) -> Result<Arc<dyn WriterAt>> {
+        Ok(Arc::new(Wr { mem: self.0.clone(), path: path.into(), data: Mutex::new(vec![]) }))
     }
-}
 
-#[async_trait::async_trait]
-impl sftp::FileCmder for Mem {
-    async fn Filecmd(&self, r: &Request) -> Result<()> {
-        match r.Method.as_str() {
-            "Remove" => self
-                .files
-                .lock()
-                .unwrap()
-                .remove(&r.Filepath)
-                .map(|_| ())
-                .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::NotFound).into()),
-            "Mkdir" => Ok(()),
-            _ => Err(sftp::ErrSSHFxOpUnsupported.clone().into()),
+    async fn file_cmd(&self, cmd: &FileCmd) -> Result<()> {
+        match cmd.kind {
+            CmdKind::Remove => self.0.files.lock().unwrap().remove(&cmd.path).map(|_| ()).ok_or_else(|| std::io::Error::from(std::io::ErrorKind::NotFound).into()),
+            CmdKind::Mkdir => Ok(()),
+            _ => Err(SftpError::unsupported().into()),
         }
     }
-}
 
-#[async_trait::async_trait]
-impl sftp::FileLister for Mem {
-    async fn Filelist(&self, r: &Request) -> Result<Box<dyn sftp::ListerAt>> {
-        let files = self.files.lock().unwrap();
-        if r.Method == "Stat" {
-            let found: Vec<_> = files
-                .get(&r.Filepath)
-                .map(|d| info(&r.Filepath, d.len() as i64, false))
-                .into_iter()
-                .collect();
-            return Ok(Box::new(Entries(found)));
+    async fn file_list(&self, path: &str) -> Result<Vec<Arc<FileInfo>>> {
+        let files = self.0.files.lock().unwrap();
+        let prefix = format!("{}/", path.trim_end_matches('/'));
+        Ok(files.iter().filter_map(|(k, v)| k.strip_prefix(&prefix).map(|n| info(n, v.len() as i64, false))).collect())
+    }
+
+    async fn file_stat(&self, path: &str) -> Result<Arc<FileInfo>> {
+        match self.0.files.lock().unwrap().get(path) {
+            Some(d) => Ok(info(path, d.len() as i64, false)),
+            None => Err(std::io::Error::from(std::io::ErrorKind::NotFound).into()),
         }
-        let prefix = format!("{}/", r.Filepath.trim_end_matches('/'));
-        let all = files
-            .iter()
-            .filter_map(|(k, v)| k.strip_prefix(&prefix).map(|n| info(n, v.len() as i64, false)));
-        Ok(Box::new(Entries(all.collect())))
     }
 }
 
@@ -155,33 +112,36 @@ impl Logger for NoLog {
     fn Error(&self, _tag: LogType, _err: &anyhow::Error) {}
 }
 
-fn host_key_pem() -> String {
-    let key = PrivateKey::from(Ed25519Keypair::from_seed(&[7u8; 32]));
-    key.to_openssh(LineEnding::LF).unwrap().to_string()
+fn host_key() -> PrivateKey {
+    PrivateKey::from(Ed25519Keypair::from_seed(&[7u8; 32]))
 }
 
-async fn password_auth(c: &dyn ConnMetadata, pass: &[u8]) -> Result<Arc<Permissions>> {
-    if c.User() == "alice" && pass == b"secret" {
-        return Ok(Arc::new(Permissions::default()));
+fn ca_key() -> PrivateKey {
+    PrivateKey::from(Ed25519Keypair::from_seed(&[9u8; 32]))
+}
+
+struct TestAuth;
+
+#[async_trait]
+impl SshAuth for TestAuth {
+    async fn password(&self, user: &str, pass: &[u8]) -> Result<SessionCreds> {
+        if user == "alice" && pass == b"secret" {
+            return Ok(SessionCreds::default());
+        }
+        Err(anyhow!("denied"))
     }
-    Err(anyhow!("denied"))
-}
 
-fn trusted_ca() -> Arc<dyn ssh::PublicKey> {
-    let ca = PrivateKey::from(Ed25519Keypair::from_seed(&[9u8; 32]));
-    ssh::ParsePublicKey(&ca.public_key().to_bytes().unwrap()).unwrap()
-}
-
-async fn cert_auth(c: &dyn ConnMetadata, key: Arc<dyn ssh::PublicKey>) -> Result<Arc<Permissions>> {
-    let ca = trusted_ca();
-    let cert = key.as_certificate().ok_or_else(|| anyhow!("not a certificate"))?;
-    if cert.ValidPrincipals.is_empty() {
-        return Err(anyhow!("no principals"));
+    async fn public_key(&self, user: &str, key: LoginKey<'_>) -> Result<SessionCreds> {
+        let LoginKey::Cert(cert) = key else {
+            return Err(anyhow!("not a certificate"));
+        };
+        if cert.valid_principals().is_empty() || !cert.valid_principals().iter().any(|p| p == user) {
+            return Err(anyhow!("principal"));
+        }
+        let ca = ca_key().public_key().fingerprint(HashAlg::Sha256);
+        cert.validate_at(0, &[ca]).map_err(|e| anyhow!("{e}"))?;
+        Ok(SessionCreds::default())
     }
-    let mut checker = ssh::CertChecker::default();
-    checker.IsUserAuthority = Some(Arc::new(move |k: &dyn ssh::PublicKey| k.Marshal() == ca.Marshal()));
-    checker.Authenticate(c, key.as_ref())?;
-    Ok(Arc::new(Permissions::default()))
 }
 
 struct Server {
@@ -204,29 +164,16 @@ fn free_port() -> i32 {
 
 async fn start(with_password: bool, with_cert: bool) -> Server {
     let mem = Arc::new(Mem::default());
-    let handlers = Handlers {
-        FileGet: mem.clone(),
-        FilePut: Arc::new(MemWriter(mem.clone())),
-        FileCmd: mem.clone(),
-        FileList: mem.clone(),
+    let cfg = SshConfig {
+        host_keys: vec![host_key()],
+        password_auth: with_password,
+        auth: (with_password || with_cert).then(|| Arc::new(TestAuth) as Arc<dyn SshAuth>),
+        ..Default::default()
     };
-    let mut cfg = ssh::ServerConfig::default();
-    cfg.AddHostKey(ssh::ParsePrivateKey(host_key_pem().as_bytes()).unwrap());
-    if with_password {
-        cfg.PasswordCallback = Some(Arc::new(|c: &dyn ConnMetadata, p: &[u8]| Box::pin(password_auth(c, p))));
-    }
-    if with_cert {
-        cfg.PublicKeyCallback = Some(Arc::new(|c: &dyn ConnMetadata, k: Arc<dyn ssh::PublicKey>| {
-            Box::pin(cert_auth(c, k))
-        }));
-    }
-    let handle: ssh::SessionHandler = Arc::new(move |channel, _conn| {
-        let h = handlers.clone();
-        tokio::spawn(async move {
-            let _ = sftp::NewRequestServer(channel, h, sftp::WithRSAllocator())
-                .Serve()
-                .await;
-        });
+    let backend = mem.clone();
+    let handle: xsftp::SessionHandler = Arc::new(move |stream, _info| {
+        let b: Arc<dyn SftpBackend> = Arc::new(Be(backend.clone()));
+        tokio::spawn(async move { sftp_session::serve(stream, b).await });
     });
     let port = free_port();
     let opts = Options {
@@ -265,13 +212,11 @@ fn user_key() -> Arc<PrivateKey> {
 }
 
 fn user_cert(principal: &str) -> Certificate {
-    let ca = PrivateKey::from(Ed25519Keypair::from_seed(&[9u8; 32]));
-    let mut b =
-        certificate::Builder::new(vec![1u8; 32], user_key().public_key().key_data().clone(), 0, u64::MAX).unwrap();
+    let mut b = certificate::Builder::new(vec![1u8; 32], user_key().public_key().key_data().clone(), 0, u64::MAX).unwrap();
     b.cert_type(certificate::CertType::User).unwrap();
     b.key_id("test").unwrap();
     b.valid_principal(principal).unwrap();
-    b.sign(&ca).unwrap()
+    b.sign(&ca_key()).unwrap()
 }
 
 struct Sftp {
@@ -283,20 +228,14 @@ async fn connect(port: i32, user: &str, auth: Auth) -> Result<Option<Sftp>> {
     let mut sess = client::connect(Arc::new(client::Config::default()), ("127.0.0.1", port as u16), Accept).await?;
     let ok = match auth {
         Auth::Password(p) => sess.authenticate_password(user, p).await?.success(),
-        Auth::Cert(principal) => sess
-            .authenticate_openssh_cert(user, user_key(), user_cert(principal))
-            .await?
-            .success(),
+        Auth::Cert(principal) => sess.authenticate_openssh_cert(user, user_key(), user_cert(principal)).await?.success(),
     };
     if !ok {
         return Ok(None);
     }
     let ch = sess.channel_open_session().await?;
     ch.request_subsystem(true, "sftp").await?;
-    let mut s = Sftp {
-        io: ch.into_stream(),
-        next: 0,
-    };
+    let mut s = Sftp { io: ch.into_stream(), next: 0 };
     s.io.write_all(&[0, 0, 0, 5, 1, 0, 0, 0, 3]).await?;
     let (t, _) = s.recv().await?;
     assert_eq!(t, 2, "SSH_FXP_VERSION");
@@ -306,6 +245,28 @@ async fn connect(port: i32, user: &str, auth: Auth) -> Result<Option<Sftp>> {
 fn pstr(b: &mut Vec<u8>, s: &[u8]) {
     b.extend_from_slice(&(s.len() as u32).to_be_bytes());
     b.extend_from_slice(s);
+}
+
+// a cursor over a response body
+struct Cur<'a>(&'a [u8]);
+
+impl<'a> Cur<'a> {
+    fn u32(&mut self) -> u32 {
+        let v = u32::from_be_bytes(self.0[..4].try_into().unwrap());
+        self.0 = &self.0[4..];
+        v
+    }
+
+    fn bytes(&mut self) -> &'a [u8] {
+        let n = self.u32() as usize;
+        let (b, rest) = self.0.split_at(n);
+        self.0 = rest;
+        b
+    }
+
+    fn string(&mut self) -> String {
+        String::from_utf8_lossy(self.bytes()).into_owned()
+    }
 }
 
 impl Sftp {
@@ -339,8 +300,8 @@ impl Sftp {
     async fn status(&mut self, typ: u8, body: &[u8]) -> Result<(u32, String)> {
         let (t, b) = self.call(typ, body).await?;
         assert_eq!(t, 101, "expected a status packet");
-        let mut c = Cur::new(&b);
-        Ok((c.u32()?, c.string()?))
+        let mut c = Cur(&b);
+        Ok((c.u32(), c.string()))
     }
 
     async fn open(&mut self, path: &str, pflags: u32) -> Result<String> {
@@ -350,7 +311,7 @@ impl Sftp {
         b.extend_from_slice(&0u32.to_be_bytes());
         let (t, r) = self.call(3, &b).await?;
         assert_eq!(t, 102, "expected a handle");
-        Cur::new(&r).string()
+        Ok(Cur(&r).string())
     }
 
     async fn write_at(&mut self, h: &str, off: u64, data: &[u8]) -> Result<u32> {
@@ -374,20 +335,11 @@ impl Sftp {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn password_session_transfers_files_and_reports_statuses() {
     let srv = start(true, false).await;
-    assert!(connect(srv.port, "alice", Auth::Password("wrong"))
-        .await
-        .unwrap()
-        .is_none());
-    assert!(connect(srv.port, "mallory", Auth::Password("secret"))
-        .await
-        .unwrap()
-        .is_none());
-    let mut s = connect(srv.port, "alice", Auth::Password("secret"))
-        .await
-        .unwrap()
-        .expect("password auth");
+    assert!(connect(srv.port, "alice", Auth::Password("wrong")).await.unwrap().is_none());
+    assert!(connect(srv.port, "mallory", Auth::Password("secret")).await.unwrap().is_none());
+    let mut s = connect(srv.port, "alice", Auth::Password("secret")).await.unwrap().expect("password auth");
 
-    // upload (chunks written in reverse order are put together by offset), then read it back
+    // upload (chunks arrive in any order and are put together by offset), then read it back
     let h = s.open("/b/a.txt", 0x1a).await.unwrap();
     assert_eq!(s.write_at(&h, 5, b"world").await.unwrap(), 0);
     assert_eq!(s.write_at(&h, 0, b"hello").await.unwrap(), 0);
@@ -402,21 +354,18 @@ async fn password_session_transfers_files_and_reports_statuses() {
     rb.extend_from_slice(&0u64.to_be_bytes());
     rb.extend_from_slice(&100u32.to_be_bytes());
     let (t, r) = s.call(5, &rb).await.unwrap();
-    assert_eq!((t, Cur::new(&r).bytes().unwrap()), (103, &b"helloworld"[..]));
+    assert_eq!((t, Cur(&r).bytes()), (103, &b"helloworld"[..]));
     rb[h.len() + 4..h.len() + 12].copy_from_slice(&10u64.to_be_bytes());
     let (t, r) = s.call(5, &rb).await.unwrap();
     assert_eq!(t, 101);
-    let mut c = Cur::new(&r);
-    assert_eq!((c.u32().unwrap(), c.string().unwrap()), (1, "EOF".to_string()));
+    let mut c = Cur(&r);
+    assert_eq!((c.u32(), c.string()), (1, "EOF".to_string()));
 
     // statuses: missing file -> no such file, unsupported operations, unknown handle
     assert_eq!(s.path_status(13, "/b/none", &[]).await.unwrap().0, 2);
     let mut rn = Vec::new();
     pstr(&mut rn, b"/b/other");
-    assert_eq!(
-        s.path_status(18, "/b/a.txt", &rn).await.unwrap(),
-        (8, "operation unsupported".to_string())
-    );
+    assert_eq!(s.path_status(18, "/b/a.txt", &rn).await.unwrap(), (8, "operation unsupported".to_string()));
     assert_eq!(s.path_status(9, "/b/a.txt", &0u32.to_be_bytes()).await.unwrap().0, 8);
     let mut bad = Vec::new();
     pstr(&mut bad, b"999");
@@ -428,49 +377,26 @@ async fn password_session_transfers_files_and_reports_statuses() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn certificate_authentication_requires_the_trusted_ca_and_the_principal() {
     let srv = start(false, true).await;
-    assert!(
-        connect(srv.port, "alice", Auth::Password("secret"))
-            .await
-            .unwrap()
-            .is_none(),
-        "no password callback"
-    );
+    assert!(connect(srv.port, "alice", Auth::Password("secret")).await.unwrap().is_none(), "no password authentication");
     assert!(connect(srv.port, "alice", Auth::Cert("alice")).await.unwrap().is_some());
-    assert!(
-        connect(srv.port, "alice", Auth::Cert("carol")).await.unwrap().is_none(),
-        "principal mismatch"
-    );
+    assert!(connect(srv.port, "alice", Auth::Cert("carol")).await.unwrap().is_none(), "principal mismatch");
     srv.task.abort();
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn dropped_connection_aborts_the_upload() {
     let srv = start(true, false).await;
-    let mut s = connect(srv.port, "alice", Auth::Password("secret"))
-        .await
-        .unwrap()
-        .unwrap();
+    let mut s = connect(srv.port, "alice", Auth::Password("secret")).await.unwrap().unwrap();
     let h = s.open("/b/partial.bin", 0x1a).await.unwrap();
     assert_eq!(s.write_at(&h, 0, b"abc").await.unwrap(), 0);
     drop(s);
     for _ in 0..50 {
-        if srv
-            .mem
-            .events
-            .lock()
-            .unwrap()
-            .iter()
-            .any(|e| e.starts_with("transfer-error"))
-        {
+        if srv.mem.events.lock().unwrap().iter().any(|e| e.starts_with("transfer-error")) {
             break;
         }
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     }
     let ev = srv.mem.events.lock().unwrap().clone();
-    assert!(
-        ev.iter().any(|e| e.starts_with("transfer-error /b/partial.bin")),
-        "{:?}",
-        ev
-    );
+    assert!(ev.iter().any(|e| e.starts_with("transfer-error /b/partial.bin")), "{:?}", ev);
     srv.task.abort();
 }

@@ -1,21 +1,10 @@
 //! Behaviour of a gateway that is not attached to a server (`DetachedEnv`, library use): safe defaults, every login
 //! refused. The environment is constructor-injected, so two contexts with different environments coexist.
 use async_trait::async_trait;
-use s3lite_gateway_ftp::cmd::{authenticateSSHConnection, NewFTPDriver};
+use s3lite_gateway_ftp::cmd::{authenticateSSHConnection, checkPasswd, FtpUser, NewFTPDriver};
 use s3lite_gateway_ftp::env::{authentication_failed, GatewayCtx, GatewayEnv};
-use s3lite_gostd::vendor::ftp::{Addr, Context, Session};
-use s3lite_gostd::vendor::ssh::{self, ConnMetadata};
 use std::sync::Arc;
-
-struct Conn;
-impl ConnMetadata for Conn {
-    fn User(&self) -> String { "alice".into() }
-    fn SessionID(&self) -> Vec<u8> { vec![] }
-    fn ClientVersion(&self) -> Vec<u8> { vec![] }
-    fn ServerVersion(&self) -> Vec<u8> { vec![] }
-    fn RemoteAddr(&self) -> ssh::Addr { ssh::Addr::default() }
-    fn LocalAddr(&self) -> ssh::Addr { ssh::Addr::default() }
-}
+use unftp_core::storage::StorageBackend;
 
 struct Other;
 #[async_trait]
@@ -46,12 +35,12 @@ async fn defaults_refuse_every_login_and_contexts_do_not_share_an_environment() 
     e.publish_trace(Default::default()); // the detached trace sink drops entries
 
     // the gateways built on the defaults refuse everybody instead of panicking
-    let ctx = Context { Sess: Arc::new(Session { id: "s".into(), remoteAddr: Addr("192.0.2.1:1".into()), loginUser: "alice".into(), isLogin: true }), Cmd: "PASS".into(), Param: String::new(), Data: Default::default() };
+    let user = FtpUser { name: "alice".into(), remote_ip: "192.0.2.1".into() };
+    assert!(!checkPasswd(&gw, "alice", "secret").await.unwrap());
     let d = NewFTPDriver(gw.clone());
-    assert!(!d.CheckPasswd(&ctx, "alice", "secret").await.unwrap());
-    let stat = d.Stat(&ctx, "/bucket/key").await.err().expect("no client without a user");
-    assert!(stat.to_string().to_lowercase().contains("user"), "{stat}");
-    let ssh = authenticateSSHConnection(&gw, &Conn, None, Some(b"secret")).await.unwrap_err();
+    let stat = d.metadata(&user, "/bucket/key").await.err().expect("no client without a user");
+    assert!(stat.get_io_error().map(|e| e.to_string().to_lowercase().contains("user")).unwrap_or(false), "{stat}");
+    let ssh = authenticateSSHConnection(&gw, "alice", None, Some(b"secret")).await.unwrap_err();
     assert!(ssh.to_string().to_lowercase().contains("user"), "{ssh}");
 
     let other = GatewayCtx::new(Arc::new(Other));

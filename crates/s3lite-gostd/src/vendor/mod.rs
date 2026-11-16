@@ -10,8 +10,6 @@ pub mod dnscache;
 pub mod errors;
 pub mod etcd;
 pub mod expfmt;
-#[cfg(feature = "ftp")]
-pub mod ftp;
 pub mod go_metrics;
 pub mod gob;
 pub mod gopsutil;
@@ -40,11 +38,8 @@ pub mod reedsolomon;
 pub mod s2;
 #[cfg(feature = "cloud")]
 pub mod selfupdate;
-pub mod sftp;
 pub mod singleflight;
 pub mod sio_go;
-#[cfg(feature = "ssh")]
-pub mod ssh;
 pub mod syscall;
 pub mod tar;
 pub mod x509;
