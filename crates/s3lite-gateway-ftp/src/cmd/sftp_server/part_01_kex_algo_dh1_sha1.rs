@@ -170,35 +170,30 @@ pub async fn authenticateSSHConnection(gw: &GatewayCtx, login: &str, key: Option
         return processLDAPAuthentication(gw, key, pass, user).await;
     }
 
-    let user = login.strip_suffix("=svc");
-    if user.is_none() && gw.env().ldap_enabled() {
+    let svcUser = login.strip_suffix("=svc");
+    if svcUser.is_none() && gw.env().ldap_enabled() {
         if let Ok(creds) = processLDAPAuthentication(gw, key, pass, login).await {
             return Ok(creds);
         }
     }
+    internalAuth(gw, svcUser.unwrap_or(login), login, key, pass).await
+}
 
-    // internalAuth:
-    let user = user.unwrap_or(login);
+// the login of a built-in user: its secret key by password, or a certificate of the trusted user CA
+async fn internalAuth(gw: &GatewayCtx, user: &str, login: &str, key: Option<LoginKey<'_>>, pass: Option<&[u8]>) -> Result<SessionCreds> {
     let ui = match gw.env().user(user).await {
         Some(ui) => ui,
         None => return Err(IamError::NoSuchUser.into()),
     };
 
     if gw.trusted_ca().is_some() && pass.is_none() {
-        let Some(key) = key else {
-            return Err(authentication_failed());
-        };
-        if validateClientKeyIsTrusted(gw, login, key).is_err() {
+        let verified = key.map(|key| validateClientKeyIsTrusted(gw, login, key));
+        if !matches!(verified, Some(Ok(()))) {
             return Err(authentication_failed());
         }
-    } else {
+    } else if ui.IsTemp() || subtle_ConstantTimeCompare(ui.SecretKey.as_bytes(), pass.unwrap_or(&[])) != 1 {
         // Temporary credentials are not allowed.
-        if ui.IsTemp() {
-            return Err(authentication_failed());
-        }
-        if subtle_ConstantTimeCompare(ui.SecretKey.as_bytes(), pass.unwrap_or(&[])) != 1 {
-            return Err(authentication_failed());
-        }
+        return Err(authentication_failed());
     }
 
     Ok(creds_of(&ui))
