@@ -141,25 +141,26 @@ fn copy_declaration(s: &str, i: usize, out: &mut String) -> usize {
 /// A start tag: the name, the attributes with escaped values, the optional self closing slash (written as a pair).
 fn rewrite_start_tag(s: &str, i: usize, out: &mut String, lenient: bool) -> usize {
     let b = s.as_bytes();
-    let mut j = i + 1;
-    while j < b.len() && !matches!(b[j], b' ' | b'\t' | b'\r' | b'\n' | b'/' | b'>') {
-        j += 1;
-    }
-    let name = &s[i + 1..j];
+    let is_end = |c: u8| matches!(c, b' ' | b'\t' | b'\r' | b'\n' | b'/' | b'>');
+    let name_end = (i + 1..b.len()).find(|&j| is_end(b[j])).unwrap_or(b.len());
+    let name = &s[i + 1..name_end];
     out.push('<');
     out.push_str(name);
-    let mut self_closing = false;
+    let (end, self_closing) = rewrite_attributes(s, name_end, out, lenient);
+    out.push('>');
+    if self_closing {
+        out.push_str(&format!("</{}>", name));
+    }
+    end
+}
+
+/// The attributes up to the end of the tag; returns the position after it and whether it was `/>`.
+fn rewrite_attributes(s: &str, mut j: usize, out: &mut String, lenient: bool) -> (usize, bool) {
+    let b = s.as_bytes();
     while j < b.len() {
         match b[j] {
-            b'>' => {
-                j += 1;
-                break;
-            }
-            b'/' if b.get(j + 1) == Some(&b'>') => {
-                self_closing = true;
-                j += 2;
-                break;
-            }
+            b'>' => return (j + 1, false),
+            b'/' if b.get(j + 1) == Some(&b'>') => return (j + 2, true),
             q @ (b'"' | b'\'') => j = rewrite_attr_value(s, j, q as char, out, lenient),
             _ => {
                 let ch = s[j..].chars().next().unwrap_or('>');
@@ -168,11 +169,7 @@ fn rewrite_start_tag(s: &str, i: usize, out: &mut String, lenient: bool) -> usiz
             }
         }
     }
-    out.push('>');
-    if self_closing {
-        out.push_str(&format!("</{}>", name));
-    }
-    j
+    (j, false)
 }
 
 fn rewrite_attr_value(s: &str, j: usize, quote: char, out: &mut String, lenient: bool) -> usize {

@@ -12,5 +12,8 @@ anyhow = { workspace = true }
 serde = { workspace = true }
 quick-xml = { workspace = true, features = ["serialize"] }
 
+[dev-dependencies]
+serde = { workspace = true, features = ["derive"] }
+
 [lints]
 workspace = true
