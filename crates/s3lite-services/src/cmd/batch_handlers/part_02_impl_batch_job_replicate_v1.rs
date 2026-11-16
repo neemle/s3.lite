@@ -83,8 +83,8 @@ impl BatchJobReplicateV1 {
         let (retention, legalHold) = batchPullObjectLock(&tgtBucket, &mut userDefined).await?;
         let mut opts = ObjectOptions {
             VersionID: versionID.clone(),
-            Versioned: globalBucketVersioningSys.PrefixEnabled(&tgtBucket, &tgtObject).await,
-            VersionSuspended: globalBucketVersioningSys.PrefixSuspended(&tgtBucket, &tgtObject).await,
+            Versioned: app().buckets.bucket_versioning_sys.PrefixEnabled(&tgtBucket, &tgtObject).await,
+            VersionSuspended: app().buckets.bucket_versioning_sys.PrefixSuspended(&tgtBucket, &tgtObject).await,
             MTime: srcObjInfo.ModTime,
             PreserveETag: srcObjInfo.ETag.clone(),
             UserDefined: userDefined,

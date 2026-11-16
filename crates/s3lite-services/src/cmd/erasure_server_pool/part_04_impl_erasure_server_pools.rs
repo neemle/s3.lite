@@ -213,7 +213,7 @@ impl erasureServerPools {
             if let Err(err) = meta.Save(&Ctx::background(), &objAPI).await {
                 return Err(toObjectErr(err, &[bucket]));
             }
-            globalBucketMetadataSys.Set(bucket, meta);
+            app().buckets.bucket_metadata_sys.Set(bucket, meta);
             return Ok(());
         }
 
@@ -248,7 +248,7 @@ impl erasureServerPools {
                 enablePeerBucketVersioning(&mut meta, opts.LockEnabled)?;
             }
             meta.Save(&bgContext(&ctx), &objAPI).await?;
-            globalBucketMetadataSys.Set(bucket, meta);
+            app().buckets.bucket_metadata_sys.Set(bucket, meta);
             Ok(())
         }.await;
         unlock();

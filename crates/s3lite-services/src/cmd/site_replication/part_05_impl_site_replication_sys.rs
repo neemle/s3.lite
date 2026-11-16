@@ -378,7 +378,7 @@ impl SiteReplicationSys {
                 Err(err) => return Err(wrapSRErr(err).into()),
             };
         }
-        let (_, updateErr) = globalBucketMetadataSys.updateAndParseMetadata(&GlobalContext, bucket, bucketVersioningConfig, data, false, false, Some(updatedAt)).await;
+        let (_, updateErr) = app().buckets.bucket_metadata_sys.updateAndParseMetadata(&GlobalContext, bucket, bucketVersioningConfig, data, false, false, Some(updatedAt)).await;
         if let Some(err) = updateErr {
             return Err(wrapSRErr(err).into());
         }

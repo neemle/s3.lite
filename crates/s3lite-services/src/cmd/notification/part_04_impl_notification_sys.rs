@@ -78,7 +78,7 @@ impl NotificationSys {
     pub async fn DeleteBucketMetadata(&self, ctx: &Ctx, bucketName: &str) {
         let sys = self;
         currentReplicationStats().Delete(bucketName);
-        globalBucketMetadataSys.Remove(&[bucketName.to_string()]);
+        app().buckets.bucket_metadata_sys.Remove(&[bucketName.to_string()]);
         globalBucketTargetSys.Delete(bucketName);
         globalEventNotifier.RemoveNotification(bucketName);
         app().tele.bucket_conn_stats.delete(bucketName);

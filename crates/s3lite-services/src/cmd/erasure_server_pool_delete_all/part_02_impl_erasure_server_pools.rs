@@ -47,7 +47,7 @@ impl erasureServerPools {
             err
         };
 
-        let lr = match globalBucketObjectLockSys.Get(bucket).await {
+        let lr = match app().buckets.bucket_object_lock_sys.Get(bucket).await {
             Ok(lr) => lr,
             Err(err) => return Err(fail(err)),
         };
@@ -98,7 +98,7 @@ impl erasureServerPools {
             if opts.Expiration.Expire {
                 r.Latest = approved[0].clone();
             } else {
-                let vc = globalBucketVersioningSys.Get(bucket).await.ok();
+                let vc = app().buckets.bucket_versioning_sys.Get(bucket).await.ok();
                 r.Latest = history[0].copies[0].fi.ToObjectInfo(bucket, object, vc.as_ref().map_or(false, |vc| vc.Versioned(&name)));
             }
             r.Latest.Bucket = bucket.to_string();

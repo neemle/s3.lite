@@ -100,8 +100,8 @@ pub async fn applyExpiryOnNonTransitionedObjects(ctx: &Ctx, objLayer: Arc<dyn Ob
         opts.VersionID = obj.VersionID.clone();
     }
 
-    opts.Versioned = globalBucketVersioningSys.PrefixEnabled(&obj.Bucket, &obj.Name).await;
-    opts.VersionSuspended = globalBucketVersioningSys.PrefixSuspended(&obj.Bucket, &obj.Name).await;
+    opts.Versioned = app().buckets.bucket_versioning_sys.PrefixEnabled(&obj.Bucket, &obj.Name).await;
+    opts.VersionSuspended = app().buckets.bucket_versioning_sys.PrefixSuspended(&obj.Bucket, &obj.Name).await;
 
     // Purge every version of exactly this key, by version ID and under the
     // object lock, after the pools approved it on the versions they hold;

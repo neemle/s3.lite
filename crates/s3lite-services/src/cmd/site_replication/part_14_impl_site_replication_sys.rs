@@ -81,7 +81,7 @@ impl SiteReplicationSys {
                     continue;
                 }
 
-                let meta = match globalBucketMetadataSys.GetConfigFromDisk(&GlobalContext, &bucket).await {
+                let meta = match app().buckets.bucket_metadata_sys.GetConfigFromDisk(&GlobalContext, &bucket).await {
                     Ok(m) => m,
                     Err(err) => {
                         if !s3lite_errkit::has(&err, &ConfigError::NotFound) {
@@ -216,7 +216,7 @@ impl SiteReplicationSys {
                     continue;
                 }
 
-                let meta = match globalBucketMetadataSys.GetConfigFromDisk(&GlobalContext, &bucket).await {
+                let meta = match app().buckets.bucket_metadata_sys.GetConfigFromDisk(&GlobalContext, &bucket).await {
                     Ok(m) => m,
                     Err(err) => {
                         if !s3lite_errkit::has(&err, &ConfigError::NotFound) {

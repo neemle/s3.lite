@@ -129,7 +129,7 @@ impl SiteReplicationSys {
             if !changed {
                 return Ok(());
             }
-            globalBucketMetadataSys.saveMetadata(&GlobalContext, &objectAPI, &mut meta).await?;
+            app().buckets.bucket_metadata_sys.saveMetadata(&GlobalContext, &objectAPI, &mut meta).await?;
             if let Some(u) = unlock.take() {
                 u();
             }
@@ -152,7 +152,7 @@ impl SiteReplicationSys {
                 Err(err) => return Err(wrapSRErr(err).into()),
             };
         }
-        if let (_, Some(err)) = globalBucketMetadataSys.updateAndParseMetadata(&GlobalContext, bucket, bucketPolicyConfig, data, false, false, Some(updatedAt)).await {
+        if let (_, Some(err)) = app().buckets.bucket_metadata_sys.updateAndParseMetadata(&GlobalContext, bucket, bucketPolicyConfig, data, false, false, Some(updatedAt)).await {
             return Err(wrapSRErr(err).into());
         }
         Ok(())
@@ -167,7 +167,7 @@ impl SiteReplicationSys {
                 Err(err) => return Err(wrapSRErr(err).into()),
             };
         }
-        if let (_, Some(err)) = globalBucketMetadataSys.updateAndParseMetadata(&GlobalContext, bucket, bucketTaggingConfig, data, false, false, Some(updatedAt)).await {
+        if let (_, Some(err)) = app().buckets.bucket_metadata_sys.updateAndParseMetadata(&GlobalContext, bucket, bucketTaggingConfig, data, false, false, Some(updatedAt)).await {
             return Err(wrapSRErr(err).into());
         }
         Ok(())
@@ -205,7 +205,7 @@ impl SiteReplicationSys {
                 Err(err) => return Err(wrapSRErr(err).into()),
             };
         }
-        if let (_, Some(err)) = globalBucketMetadataSys.updateAndParseMetadata(&GlobalContext, bucket, objectLockConfig, data, false, false, Some(updatedAt)).await {
+        if let (_, Some(err)) = app().buckets.bucket_metadata_sys.updateAndParseMetadata(&GlobalContext, bucket, objectLockConfig, data, false, false, Some(updatedAt)).await {
             return Err(wrapSRErr(err).into());
         }
         Ok(())
@@ -220,7 +220,7 @@ impl SiteReplicationSys {
                 Err(err) => return Err(wrapSRErr(err).into()),
             };
         }
-        if let (_, Some(err)) = globalBucketMetadataSys.updateAndParseMetadata(&GlobalContext, bucket, bucketSSEConfig, data, false, false, Some(updatedAt)).await {
+        if let (_, Some(err)) = app().buckets.bucket_metadata_sys.updateAndParseMetadata(&GlobalContext, bucket, bucketSSEConfig, data, false, false, Some(updatedAt)).await {
             return Err(wrapSRErr(err).into());
         }
         Ok(())

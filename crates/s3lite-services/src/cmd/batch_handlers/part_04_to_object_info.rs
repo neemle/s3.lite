@@ -294,8 +294,8 @@ impl BatchJobReplicateV1 {
             }
         }
 
-        let versioned = globalBucketVersioningSys.PrefixEnabled(&srcBucket, &srcObject).await;
-        let versionSuspended = globalBucketVersioningSys.PrefixSuspended(&srcBucket, &srcObject).await;
+        let versioned = app().buckets.bucket_versioning_sys.PrefixEnabled(&srcBucket, &srcObject).await;
+        let versionSuspended = app().buckets.bucket_versioning_sys.PrefixSuspended(&srcBucket, &srcObject).await;
 
         let opts = ObjectOptions {
             VersionID: srcObjInfo.VersionID.clone(),

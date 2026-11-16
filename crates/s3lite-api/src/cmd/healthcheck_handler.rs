@@ -20,7 +20,7 @@ pub fn checkHealth(w: &mut dyn xhttp::ResponseWriter) -> Option<Arc<dyn ObjectLa
     };
 
     // a nil sys (Go: nil receiver) is not initialized
-    if !globalBucketMetadataSys.read().as_ref().map_or(false, |sys| sys.Initialized()) {
+    if !app().buckets.bucket_metadata_sys.read().as_ref().map_or(false, |sys| sys.Initialized()) {
         w.Header().Set(xhttp::SrvServerStatus, "bucket-metadata-offline");
         writeResponse(w, http::StatusServiceUnavailable, &[], mimeNone);
         return None;

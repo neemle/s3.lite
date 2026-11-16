@@ -246,7 +246,7 @@ impl BucketMetadataSys {
 
         if app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
             // TODO(port): needs Arc<Self> receiver to spawn; Go uses `go sys.refreshBucketsMetadataLoop(ctx)`
-            spawnMetadataRefresh(globalBucketMetadataSys.clone().unwrap(), ctx.clone());
+            spawnMetadataRefresh(app().buckets.bucket_metadata_sys.clone().unwrap(), ctx.clone());
         }
     }
 

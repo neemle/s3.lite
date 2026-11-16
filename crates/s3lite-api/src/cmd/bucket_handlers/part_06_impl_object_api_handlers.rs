@@ -60,7 +60,7 @@ impl objectAPIHandlers {
         }
 
         // Check if anonymous (non-owner) has access to list objects.
-        let readable = globalPolicySys.IsAllowed(policy::BucketPolicyArgs {
+        let readable = app().buckets.policy_sys.IsAllowed(policy::BucketPolicyArgs {
             Action: policy::ListBucketAction,
             BucketName: bucket.clone(),
             ConditionValues: getConditionValues(r, "", &auth::AnonymousCredentials()),
@@ -69,7 +69,7 @@ impl objectAPIHandlers {
         }).await;
 
         // Check if anonymous (non-owner) has access to upload objects.
-        let writable = globalPolicySys.IsAllowed(policy::BucketPolicyArgs {
+        let writable = app().buckets.policy_sys.IsAllowed(policy::BucketPolicyArgs {
             Action: policy::PutObjectAction,
             BucketName: bucket.clone(),
             ConditionValues: getConditionValues(r, "", &auth::AnonymousCredentials()),
@@ -178,7 +178,7 @@ impl objectAPIHandlers {
             }
 
             if forceDelete {
-                let rcfg = globalBucketObjectLockSys.Get(&bucket).await.unwrap_or_default();
+                let rcfg = app().buckets.bucket_object_lock_sys.Get(&bucket).await.unwrap_or_default();
                 if rcfg.LockEnabled {
                     writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrMethodNotAllowed), &r.URL);
                     return;
@@ -218,7 +218,7 @@ impl objectAPIHandlers {
             let isBucketNotEmpty = s3lite_errkit::find::<_, BucketNotEmpty>(&err).is_some();
             let mut apiErr = toAPIError(&ctx, err);
             if isBucketNotEmpty {
-                if globalBucketVersioningSys.Enabled(&bucket).await || globalBucketVersioningSys.Suspended(&bucket).await {
+                if app().buckets.bucket_versioning_sys.Enabled(&bucket).await || app().buckets.bucket_versioning_sys.Suspended(&bucket).await {
                     apiErr.Description = "The bucket you tried to delete is not empty. You must delete all versions in the bucket.".to_string();
                 }
             }
@@ -302,7 +302,7 @@ impl objectAPIHandlers {
         };
 
         // Deny object locking configuration settings on existing buckets without object lock enabled.
-        if let Err(err) = globalBucketMetadataSys.GetObjectLockConfig(&bucket).await {
+        if let Err(err) = app().buckets.bucket_metadata_sys.GetObjectLockConfig(&bucket).await {
             if s3lite_errkit::find::<_, BucketObjectLockConfigNotFound>(&err).is_some() {
                 writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrObjectLockConfigurationNotAllowed), &r.URL);
             } else {
@@ -311,7 +311,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        let updatedAt = match globalBucketMetadataSys.Update(&ctx, &bucket, objectLockConfig, configData.clone()).await {
+        let updatedAt = match app().buckets.bucket_metadata_sys.Update(&ctx, &bucket, objectLockConfig, configData.clone()).await {
             Ok(t) => t,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
@@ -357,7 +357,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        let (config, _) = match globalBucketMetadataSys.GetObjectLockConfig(&bucket).await {
+        let (config, _) = match app().buckets.bucket_metadata_sys.GetObjectLockConfig(&bucket).await {
             Ok(v) => v,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);

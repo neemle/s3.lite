@@ -186,7 +186,7 @@ impl erasureServerPools {
 
         // Convert and filter merged entries.
         let (mergedTx, mut mergedRx) = tokio::sync::mpsc::channel::<metaCacheEntry>(100);
-        let vcfg = globalBucketVersioningSys.Get(bucket).await.ok();
+        let vcfg = app().buckets.bucket_versioning_sys.Get(bucket).await.ok();
         let (errTx, errRx) = tokio::sync::oneshot::channel::<Option<Error>>();
         {
             let ctx = ctx.clone();

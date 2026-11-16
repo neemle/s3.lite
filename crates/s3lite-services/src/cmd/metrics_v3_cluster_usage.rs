@@ -152,7 +152,7 @@ pub fn loadClusterUsageBucketMetrics(ctx: &Ctx, m: &mut MetricValues, c: &metric
     m.Set(usageSinceLastUpdateSeconds, (Timestamp::now() - dataUsageInfo.LastUpdate).to_std().unwrap_or_default().as_nanos() as f64, &[]);
 
     for (bucket, usage) in &dataUsageInfo.BucketsUsage {
-        let quota = match s3lite_rt::block_on(globalBucketQuotaSys.Get(ctx, bucket)) {
+        let quota = match s3lite_rt::block_on(app().buckets.bucket_quota_sys.Get(ctx, bucket)) {
             Err(err) => {
                 // Log and continue if we are unable to retrieve metrics for this
                 // bucket.

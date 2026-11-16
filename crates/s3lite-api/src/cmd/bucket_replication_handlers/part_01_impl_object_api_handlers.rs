@@ -64,7 +64,7 @@ impl objectAPIHandlers {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrReplicationDenyEditError), &r.URL);
             return;
         }
-        let versioned = globalBucketVersioningSys.Enabled(&bucket).await;
+        let versioned = app().buckets.bucket_versioning_sys.Enabled(&bucket).await;
         if !versioned {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrReplicationNeedsVersioningError), &r.URL);
             return;
@@ -95,7 +95,7 @@ impl objectAPIHandlers {
                 return;
             }
         };
-        if let Err(err) = globalBucketMetadataSys.Update(&ctx, &bucket, bucketReplicationConfig, configData).await {
+        if let Err(err) = app().buckets.bucket_metadata_sys.Update(&ctx, &bucket, bucketReplicationConfig, configData).await {
             writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
             return;
         }
@@ -134,7 +134,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        let (config, _) = match globalBucketMetadataSys.GetReplicationConfig(&ctx, &bucket).await {
+        let (config, _) = match app().buckets.bucket_metadata_sys.GetReplicationConfig(&ctx, &bucket).await {
             Ok(v) => v,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
@@ -182,7 +182,7 @@ impl objectAPIHandlers {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrReplicationDenyEditError), &r.URL);
             return;
         }
-        if let Err(err) = globalBucketMetadataSys.Delete(&ctx, &bucket, bucketReplicationConfig).await {
+        if let Err(err) = app().buckets.bucket_metadata_sys.Delete(&ctx, &bucket, bucketReplicationConfig).await {
             writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
             return;
         }
@@ -200,7 +200,7 @@ impl objectAPIHandlers {
                 return;
             }
         }
-        if let Err(err) = globalBucketMetadataSys.Delete(&ctx, &bucket, bucketTargetsFile).await {
+        if let Err(err) = app().buckets.bucket_metadata_sys.Delete(&ctx, &bucket, bucketTargetsFile).await {
             writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
             return;
         }
@@ -239,7 +239,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        if let Err(err) = globalBucketMetadataSys.GetReplicationConfig(&ctx, &bucket).await {
+        if let Err(err) = app().buckets.bucket_metadata_sys.GetReplicationConfig(&ctx, &bucket).await {
             writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
             return;
         }
@@ -299,7 +299,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        if let Err(err) = globalBucketMetadataSys.GetReplicationConfig(&ctx, &bucket).await {
+        if let Err(err) = app().buckets.bucket_metadata_sys.GetReplicationConfig(&ctx, &bucket).await {
             writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
             return;
         }

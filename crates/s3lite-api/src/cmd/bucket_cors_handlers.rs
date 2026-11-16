@@ -144,7 +144,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        let (configData, _) = match globalBucketMetadataSys.GetCorsConfigXML(&bucket).await {
+        let (configData, _) = match app().buckets.bucket_metadata_sys.GetCorsConfigXML(&bucket).await {
             Ok(v) => v,
             Err(err) => {
                 if s3lite_errkit::has(&err, &ConfigError::NotFound) {

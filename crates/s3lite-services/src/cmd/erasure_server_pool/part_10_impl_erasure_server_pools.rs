@@ -316,7 +316,7 @@ impl erasureServerPools {
             return Ok(bucketInfo);
         }
 
-        let (meta, metaErr) = globalBucketMetadataSys.Get(bucket);
+        let (meta, metaErr) = app().buckets.bucket_metadata_sys.Get(bucket);
         if metaErr.is_ok() {
             bucketInfo.Created = meta.Created;
             bucketInfo.Versioning = meta.Versioning();

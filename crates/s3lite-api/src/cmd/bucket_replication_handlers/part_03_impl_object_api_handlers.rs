@@ -43,12 +43,12 @@ impl objectAPIHandlers {
             return;
         }
 
-        let versioned = globalBucketVersioningSys.Enabled(&bucket).await;
+        let versioned = app().buckets.bucket_versioning_sys.Enabled(&bucket).await;
         if !versioned {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrReplicationNeedsVersioningError), &r.URL);
             return;
         }
-        let (replicationConfig, _) = match globalBucketMetadataSys.GetReplicationConfig(&ctx, &bucket).await {
+        let (replicationConfig, _) = match app().buckets.bucket_metadata_sys.GetReplicationConfig(&ctx, &bucket).await {
             Ok(v) => v,
             Err(err) => {
                 writeErrorResponse(&ctx, w, errorCodes.ToAPIErrWithErr(ErrReplicationConfigurationNotFoundError, Some(&err)), &r.URL);
@@ -57,7 +57,7 @@ impl objectAPIHandlers {
         };
 
         let mut lockEnabled = false;
-        let lcfg = match globalBucketMetadataSys.GetObjectLockConfig(&bucket).await {
+        let lcfg = match app().buckets.bucket_metadata_sys.GetObjectLockConfig(&bucket).await {
             Ok((c, _)) => Some(c),
             Err(err) => {
                 if !s3lite_errkit::has(&err, &BucketObjectLockConfigNotFound { Bucket: bucket.clone(), ..Default::default() }) {

@@ -206,7 +206,7 @@ impl SiteReplicationSys {
             }
             let err: Option<Error>;
             if *id == globalDeploymentID() {
-                let (_, e) = globalBucketMetadataSys.read().clone().unwrap().updateAndParseMetadata(ctx, bucket, file, latest.data.clone(), false, false, Some(latest.at.clone())).await;
+                let (_, e) = app().buckets.bucket_metadata_sys.read().clone().unwrap().updateAndParseMetadata(ctx, bucket, file, latest.data.clone(), false, false, Some(latest.at.clone())).await;
                 err = e;
             } else {
                 err = match state.getAdminClient(id) {

@@ -110,7 +110,7 @@ impl objectAPIHandlers {
         // must fail the request before a force-delete can reach the object layer.
         let forceDelete = crate::domain::kernel::parse::parse_bool(&r.Header.Get(xhttp::SrvForceDelete)).unwrap_or(false);
         if forceDelete {
-            let rcfg = match globalBucketObjectLockSys.Get(&bucket).await {
+            let rcfg = match app().buckets.bucket_object_lock_sys.Get(&bucket).await {
                 Ok(v) => v,
                 Err(err) => {
                     writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);

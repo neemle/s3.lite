@@ -43,7 +43,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        let config = match globalBucketMetadataSys.GetNotificationConfig(&bucketName).await {
+        let config = match app().buckets.bucket_metadata_sys.GetNotificationConfig(&bucketName).await {
             Ok(c) => c,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
@@ -152,7 +152,7 @@ impl objectAPIHandlers {
             }
         };
 
-        if let Err(err) = globalBucketMetadataSys.Update(&ctx, &bucketName, bucketNotificationConfig, configData).await {
+        if let Err(err) = app().buckets.bucket_metadata_sys.Update(&ctx, &bucketName, bucketNotificationConfig, configData).await {
             writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
             return;
         }

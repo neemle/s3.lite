@@ -17,7 +17,7 @@ pub struct BucketQuotaSys {}
 impl BucketQuotaSys {
     // Get - Get quota configuration.
     pub async fn Get(&self, ctx: &Ctx, bucketName: &str) -> Result<Option<Arc<madmin::BucketQuota>>> {
-        let (cfg, _) = globalBucketMetadataSys.GetQuotaConfig(ctx, bucketName).await?;
+        let (cfg, _) = app().buckets.bucket_metadata_sys.GetQuotaConfig(ctx, bucketName).await?;
         Ok(cfg)
     }
 }
@@ -39,13 +39,12 @@ pub fn getBucketQuotaSize(quota: Option<&madmin::BucketQuota>) -> u64 {
     quota.Quota
 }
 
-pub static bucketStorageCache: Lazy<Arc<cachevalue::Cache<DataUsageInfo>>> = Lazy::new(|| cachevalue::New::<DataUsageInfo>());
 
 impl BucketQuotaSys {
     // Init initialize bucket quota.
     pub fn Init(&self, objAPI: Option<Arc<dyn ObjectLayer>>) {
         // The cachevalue update fn is ctx-less in this port; the async load is awaited by GetAsync.
-        bucketStorageCache.InitOnceAsync(Duration::from_secs(10),
+        app().buckets.bucket_storage_cache.InitOnceAsync(Duration::from_secs(10),
             cachevalue::Opts { ReturnLastGood: true, NoWait: true },
             Arc::new(move || -> futures::future::BoxFuture<'static, Result<DataUsageInfo>> {
                 let objAPI = objAPI.clone();
@@ -70,7 +69,7 @@ impl BucketQuotaSys {
         self.Init(newObjectLayerFn());
 
         // TODO(port): Go returns (dui, err) with both populated (ReturnLastGood)
-        let (dui, err) = match bucketStorageCache.GetAsync().await {
+        let (dui, err) = match app().buckets.bucket_storage_cache.GetAsync().await {
             Ok(d) => (d, None),
             Err(e) => (DataUsageInfo::default(), Some(e)),
         };
@@ -133,8 +132,8 @@ impl BucketQuotaSys {
 }
 
 pub async fn enforceBucketQuotaHard(ctx: &Ctx, bucket: &str, size: i64) -> Result<()> {
-    if globalBucketQuotaSys.is_none() {
+    if app().buckets.bucket_quota_sys.is_none() {
         return Ok(());
     }
-    globalBucketQuotaSys.as_ref().unwrap().enforceQuotaHard(ctx, bucket, size).await
+    app().buckets.bucket_quota_sys.as_ref().unwrap().enforceQuotaHard(ctx, bucket, size).await
 }

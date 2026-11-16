@@ -186,7 +186,7 @@ impl objectAPIHandlers {
                 // * if you don’t have the s3:ListBucket
                 //   permission, Amazon S3 will return an HTTP
                 //   status code 403 ("access denied") error.`
-                if globalPolicySys.IsAllowed(policy::BucketPolicyArgs {
+                if app().buckets.policy_sys.IsAllowed(policy::BucketPolicyArgs {
                     Action: policy::ListBucketAction,
                     BucketName: bucket.clone(),
                     ConditionValues: getConditionValues(r, "", &auth::AnonymousCredentials()),
@@ -240,7 +240,7 @@ impl objectAPIHandlers {
                 if s3Error != ErrNone {
                     let mut s3Error = s3Error;
                     if getRequestAuthType(r) == authTypeAnonymous && toAPIError(&ctx, &err).Code == "NoSuchKey" &&
-                        globalPolicySys.IsAllowed(policy::BucketPolicyArgs {
+                        app().buckets.policy_sys.IsAllowed(policy::BucketPolicyArgs {
                             Action: policy::ListBucketAction,
                             BucketName: bucket.clone(),
                             ConditionValues: getConditionValues(r, "", &auth::AnonymousCredentials()),

@@ -70,7 +70,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        let (config, _) = match globalBucketMetadataSys.GetReplicationConfig(&ctx, &bucket).await {
+        let (config, _) = match app().buckets.bucket_metadata_sys.GetReplicationConfig(&ctx, &bucket).await {
             Ok(v) => v,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
@@ -139,7 +139,7 @@ impl objectAPIHandlers {
                 return;
             }
         };
-        if let Err(err) = globalBucketMetadataSys.Update(&ctx, &bucket, bucketTargetsFile, tgtBytes).await {
+        if let Err(err) = app().buckets.bucket_metadata_sys.Update(&ctx, &bucket, bucketTargetsFile, tgtBytes).await {
             writeErrorResponseJSON(&ctx, w, toAPIError(&ctx, err), &r.URL);
             return;
         }
@@ -198,7 +198,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        if let Err(err) = globalBucketMetadataSys.GetReplicationConfig(&ctx, &bucket).await {
+        if let Err(err) = app().buckets.bucket_metadata_sys.GetReplicationConfig(&ctx, &bucket).await {
             writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
             return;
         }

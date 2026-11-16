@@ -147,7 +147,7 @@ impl BatchJobReplicateV1 {
 pub async fn batchPullObjectLock(bucket: &str, meta: &mut HashMap<String, String>) -> Result<(bool, bool)> {
     let mut retention = false;
     let mut legalHold = false;
-    let cfg = globalBucketObjectLockSys.Get(bucket).await?;
+    let cfg = app().buckets.bucket_object_lock_sys.Get(bucket).await?;
     let mut h = http::Header::default();
     let entries: Vec<(String, String)> = meta.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
     for (k, v) in entries {

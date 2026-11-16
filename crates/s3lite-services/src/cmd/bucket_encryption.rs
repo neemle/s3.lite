@@ -16,7 +16,7 @@ pub fn NewBucketSSEConfigSys() -> Box<BucketSSEConfigSys> {
 impl BucketSSEConfigSys {
     // Get - gets bucket encryption config for the given bucket.
     pub async fn Get(&self, bucket: &str) -> Result<Option<sse::BucketSSEConfig>> {
-        let (sseCfg, _) = globalBucketMetadataSys.GetSSEConfig(bucket).await?;
+        let (sseCfg, _) = app().buckets.bucket_metadata_sys.GetSSEConfig(bucket).await?;
         Ok(Some((*sseCfg).clone()))
     }
 }

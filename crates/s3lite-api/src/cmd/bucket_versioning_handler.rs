@@ -59,7 +59,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        let rcfg = globalBucketObjectLockSys.Get(&bucket).await.unwrap_or_default();
+        let rcfg = app().buckets.bucket_object_lock_sys.Get(&bucket).await.unwrap_or_default();
         if rcfg.LockEnabled && (v.Suspended() || v.PrefixesExcluded()) {
             writeErrorResponse(&ctx, w, APIError {
                 Code: "InvalidBucketState".to_string(),
@@ -90,7 +90,7 @@ impl objectAPIHandlers {
             }
         };
 
-        let (result, err) = globalBucketMetadataSys.updateAndParseMetadata(&ctx, &bucket, bucketVersioningConfig, configData, false, false, None).await;
+        let (result, err) = app().buckets.bucket_metadata_sys.updateAndParseMetadata(&ctx, &bucket, bucketVersioningConfig, configData, false, false, None).await;
         if let Some(err) = err {
             writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
             return;
@@ -142,7 +142,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        let config = match globalBucketVersioningSys.Get(&bucket).await {
+        let config = match app().buckets.bucket_versioning_sys.Get(&bucket).await {
             Ok(c) => c,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);

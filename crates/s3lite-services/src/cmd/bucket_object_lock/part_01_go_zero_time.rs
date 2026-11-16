@@ -51,8 +51,8 @@ pub(super) fn formatRFC3339Nano(t: &Timestamp) -> String {
 // fail-closed so delete handlers never fall back to unversioned/unlocked
 // defaults when bucket metadata cannot be read.
 pub async fn checkBucketDeleteMetadata(bucketName: &str) -> Result<(Option<Arc<versioning::Versioning>>, objectlock::Retention)> {
-    let vc = Some(Arc::new(globalBucketVersioningSys.Get(bucketName).await?));
-    let rcfg = globalBucketObjectLockSys.Get(bucketName).await?;
+    let vc = Some(Arc::new(app().buckets.bucket_versioning_sys.Get(bucketName).await?));
+    let rcfg = app().buckets.bucket_object_lock_sys.Get(bucketName).await?;
     Ok((vc, rcfg))
 }
 
@@ -64,7 +64,7 @@ impl BucketObjectLockSys {
     // Get - Get retention configuration.
     pub async fn Get(&self, bucketName: &str) -> Result<objectlock::Retention> {
         let r = objectlock::Retention::default();
-        let (config, _) = match globalBucketMetadataSys.GetObjectLockConfig(bucketName).await {
+        let (config, _) = match app().buckets.bucket_metadata_sys.GetObjectLockConfig(bucketName).await {
             Ok(v) => v,
             Err(err) => {
                 if s3lite_errkit::has(&err, &BucketObjectLockConfigNotFound { Bucket: bucketName.to_string(), ..Default::default() }) {
@@ -293,7 +293,7 @@ pub async fn checkObjectLockedForOverwrite(ctx: &Ctx, bucket: &str, object: &str
     if isSysMetaBucketName(bucket) {
         return Ok(());
     }
-    let retentionCfg = globalBucketObjectLockSys.Get(bucket).await?;
+    let retentionCfg = app().buckets.bucket_object_lock_sys.Get(bucket).await?;
     if !retentionCfg.LockEnabled {
         return Ok(());
     }

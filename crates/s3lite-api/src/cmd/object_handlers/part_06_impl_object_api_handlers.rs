@@ -379,7 +379,7 @@ impl objectAPIHandlers {
         // would forward an explicit SSE header that the remote then honors in
         // place of the destination's configuration (#167).
         if !remoteCallRequired {
-            let sseConfig = globalBucketSSEConfigSys.Get(&dstBucket).await.unwrap_or(None);
+            let sseConfig = app().buckets.bucket_sse_config_sys.Get(&dstBucket).await.unwrap_or(None);
             sse::BucketSSEConfig::Apply(sseConfig.as_ref(), &mut r.Header, sse::ApplyOptions {
                 AutoEncrypt: app().cfg.auto_encryption.load(std::sync::atomic::Ordering::SeqCst),
                 ..Default::default()

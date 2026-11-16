@@ -240,7 +240,7 @@ impl objectAPIHandlers {
                 }
                 // TODO(port): Go may return a non-nil gr alongside err (delete marker); not representable with Result
                 let gr: Option<GetObjectReader> = None;
-                if globalBucketVersioningSys.PrefixEnabled(&srcBucket, &srcObject).await && gr.is_some() {
+                if app().buckets.bucket_versioning_sys.PrefixEnabled(&srcBucket, &srcObject).await && gr.is_some() {
                     let gr = gr.as_ref().unwrap();
                     // Versioning enabled quite possibly object is deleted might be delete-marker
                     // if present set the headers, no idea why AWS S3 sets these headers.

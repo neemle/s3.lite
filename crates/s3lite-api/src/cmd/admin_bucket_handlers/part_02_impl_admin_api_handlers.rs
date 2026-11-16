@@ -96,7 +96,7 @@ impl adminAPIHandlers {
                 let bucket = bi.Name.clone();
                 match cfgFile {
                     bucketPolicyConfig => {
-                        let config = match globalBucketMetadataSys.GetBucketPolicy(&bucket).await {
+                        let config = match app().buckets.bucket_metadata_sys.GetBucketPolicy(&bucket).await {
                             Ok((config, _)) => config,
                             Err(err) => {
                                 if s3lite_errkit::has(&err, &BucketPolicyNotFound { Bucket: bucket.clone(), ..Default::default() }) {
@@ -116,7 +116,7 @@ impl adminAPIHandlers {
                         rawDataFn(&mut std::io::Cursor::new(&configData), &cfgPath, configData.len());
                     }
                     bucketNotificationConfig => {
-                        let config = match globalBucketMetadataSys.GetNotificationConfig(&bucket).await {
+                        let config = match app().buckets.bucket_metadata_sys.GetNotificationConfig(&bucket).await {
                             Ok(c) => c,
                             Err(err) => {
                                 adminLogIf(&ctx, &err, &[]);
@@ -134,7 +134,7 @@ impl adminAPIHandlers {
                         rawDataFn(&mut std::io::Cursor::new(&configData), &cfgPath, configData.len());
                     }
                     bucketLifecycleConfig => {
-                        let config = match globalBucketMetadataSys.GetLifecycleConfig(&bucket).await {
+                        let config = match app().buckets.bucket_metadata_sys.GetLifecycleConfig(&bucket).await {
                             Ok((config, _)) => config,
                             Err(err) => {
                                 if s3lite_errkit::has(&err, &BucketLifecycleNotFound { Bucket: bucket.clone(), ..Default::default() }) {
@@ -155,7 +155,7 @@ impl adminAPIHandlers {
                         rawDataFn(&mut std::io::Cursor::new(&configData), &cfgPath, configData.len());
                     }
                     bucketQuotaConfigFile => {
-                        let config = match globalBucketMetadataSys.GetQuotaConfig(&ctx, &bucket).await {
+                        let config = match app().buckets.bucket_metadata_sys.GetQuotaConfig(&ctx, &bucket).await {
                             Ok((config, _)) => config,
                             Err(err) => {
                                 if s3lite_errkit::has(&err, &BucketQuotaConfigNotFound { Bucket: bucket.clone(), ..Default::default() }) {
@@ -175,7 +175,7 @@ impl adminAPIHandlers {
                         rawDataFn(&mut std::io::Cursor::new(&configData), &cfgPath, configData.len());
                     }
                     bucketSSEConfig => {
-                        let config = match globalBucketMetadataSys.GetSSEConfig(&bucket).await {
+                        let config = match app().buckets.bucket_metadata_sys.GetSSEConfig(&bucket).await {
                             Ok((config, _)) => config,
                             Err(err) => {
                                 if s3lite_errkit::has(&err, &BucketSSEConfigNotFound { Bucket: bucket.clone(), ..Default::default() }) {
@@ -195,7 +195,7 @@ impl adminAPIHandlers {
                         rawDataFn(&mut std::io::Cursor::new(&configData), &cfgPath, configData.len());
                     }
                     bucketTaggingConfig => {
-                        let config = match globalBucketMetadataSys.GetTaggingConfig(&bucket).await {
+                        let config = match app().buckets.bucket_metadata_sys.GetTaggingConfig(&bucket).await {
                             Ok((config, _)) => config,
                             Err(err) => {
                                 if s3lite_errkit::has(&err, &BucketTaggingNotFound { Bucket: bucket.clone(), ..Default::default() }) {
@@ -218,7 +218,7 @@ impl adminAPIHandlers {
                         // Export the stored document verbatim: GetBucketCors returns
                         // the bytes exactly as they were PUT, so the archive must
                         // round-trip them unchanged.
-                        let configData = match globalBucketMetadataSys.GetCorsConfigXML(&bucket).await {
+                        let configData = match app().buckets.bucket_metadata_sys.GetCorsConfigXML(&bucket).await {
                             Ok((configData, _)) => configData,
                             Err(err) => {
                                 if s3lite_errkit::has(&err, &ConfigError::NotFound) {
@@ -231,7 +231,7 @@ impl adminAPIHandlers {
                         rawDataFn(&mut std::io::Cursor::new(&configData), &cfgPath, configData.len());
                     }
                     objectLockConfig => {
-                        let config = match globalBucketMetadataSys.GetObjectLockConfig(&bucket).await {
+                        let config = match app().buckets.bucket_metadata_sys.GetObjectLockConfig(&bucket).await {
                             Ok((config, _)) => config,
                             Err(err) => {
                                 if s3lite_errkit::has(&err, &BucketObjectLockConfigNotFound { Bucket: bucket.clone(), ..Default::default() }) {
@@ -252,7 +252,7 @@ impl adminAPIHandlers {
                         rawDataFn(&mut std::io::Cursor::new(&configData), &cfgPath, configData.len());
                     }
                     bucketVersioningConfig => {
-                        let config = match globalBucketMetadataSys.GetVersioningConfig(&bucket).await {
+                        let config = match app().buckets.bucket_metadata_sys.GetVersioningConfig(&bucket).await {
                             Ok((config, _)) => config.map(|c| (*c).clone()).unwrap_or_default(),
                             Err(err) => {
                                 writeErrorResponse(&ctx, w, exportError(&ctx, err, cfgFile, &bucket), &r.URL);
@@ -273,7 +273,7 @@ impl adminAPIHandlers {
                         rawDataFn(&mut std::io::Cursor::new(&configData), &cfgPath, configData.len());
                     }
                     bucketReplicationConfig => {
-                        let config = match globalBucketMetadataSys.GetReplicationConfig(&ctx, &bucket).await {
+                        let config = match app().buckets.bucket_metadata_sys.GetReplicationConfig(&ctx, &bucket).await {
                             Ok((config, _)) => config,
                             Err(err) => {
                                 if s3lite_errkit::has(&err, &BucketReplicationConfigNotFound { Bucket: bucket.clone(), ..Default::default() }) {
@@ -293,7 +293,7 @@ impl adminAPIHandlers {
                         rawDataFn(&mut std::io::Cursor::new(&configData), &cfgPath, configData.len());
                     }
                     bucketTargetsFile => {
-                        let config = match globalBucketMetadataSys.GetBucketTargetsConfig(&bucket).await {
+                        let config = match app().buckets.bucket_metadata_sys.GetBucketTargetsConfig(&bucket).await {
                             Ok(c) => c,
                             Err(err) => {
                                 if s3lite_errkit::has(&err, &BucketRemoteTargetNotFound { Bucket: bucket.clone(), ..Default::default() }) {

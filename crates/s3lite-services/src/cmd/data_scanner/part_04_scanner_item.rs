@@ -190,7 +190,7 @@ impl scannerItem {
             size
         }
 
-        let vc = match globalBucketVersioningSys.Get(&i.bucket).await {
+        let vc = match app().buckets.bucket_versioning_sys.Get(&i.bucket).await {
             Ok(vc) => vc,
             Err(err) => {
                 scannerLogOnceIf(ctx, err, &i.bucket, &[]);

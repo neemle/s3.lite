@@ -152,7 +152,7 @@ pub fn corsHandler(handler: Handler) -> Handler {
     Handler::from_fn(move |w: &mut dyn xhttp::ResponseWriter, r: &mut http::Request| {
         if r.Header.Get("Origin") != "" {
             let (bucket, _) = request2BucketObjectName(r);
-            if bucket != "" && globalBucketMetadataSys.is_some() {
+            if bucket != "" && app().buckets.bucket_metadata_sys.is_some() {
                 // Resident-only lookup: this runs before authentication with a
                 // client-supplied path segment as the bucket name, so it must
                 // never load or cache metadata. While startup loading is still
@@ -160,7 +160,7 @@ pub fn corsHandler(handler: Handler) -> Handler {
                 // for a bucket whose stored CORS document failed to parse, the
                 // request gets no CORS headers; any other non-resident name falls
                 // back to the global policy below.
-                match globalBucketMetadataSys.GetResidentCorsConfig(&bucket) {
+                match app().buckets.bucket_metadata_sys.GetResidentCorsConfig(&bucket) {
                     Ok((cfg, _)) => {
                         if applyBucketCors(w, r, &cfg) {
                             return;

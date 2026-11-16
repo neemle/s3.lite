@@ -78,7 +78,7 @@ impl objectAPIHandlers {
             }
         };
 
-        let updatedAt = match globalBucketMetadataSys.Update(&ctx, &bucket, bucketTaggingConfig, configData.clone()).await {
+        let updatedAt = match app().buckets.bucket_metadata_sys.Update(&ctx, &bucket, bucketTaggingConfig, configData.clone()).await {
             Ok(t) => t,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
@@ -127,7 +127,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        let (config, _) = match globalBucketMetadataSys.GetTaggingConfig(&bucket).await {
+        let (config, _) = match app().buckets.bucket_metadata_sys.GetTaggingConfig(&bucket).await {
             Ok(v) => v,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
@@ -170,7 +170,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        let updatedAt = match globalBucketMetadataSys.Delete(&ctx, &bucket, bucketTaggingConfig).await {
+        let updatedAt = match app().buckets.bucket_metadata_sys.Delete(&ctx, &bucket, bucketTaggingConfig).await {
             Ok(t) => t,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);

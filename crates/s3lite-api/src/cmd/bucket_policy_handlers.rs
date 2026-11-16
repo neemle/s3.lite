@@ -94,7 +94,7 @@ impl objectAPIHandlers {
             }
         };
 
-        let (result, err) = globalBucketMetadataSys.updateAndParseMetadata(&ctx, &bucket, bucketPolicyConfig, configData.unwrap_or_default(), false, false, None).await;
+        let (result, err) = app().buckets.bucket_metadata_sys.updateAndParseMetadata(&ctx, &bucket, bucketPolicyConfig, configData.unwrap_or_default(), false, false, None).await;
         if let Some(err) = err {
             writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
             return;
@@ -141,7 +141,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        let updatedAt = match globalBucketMetadataSys.Delete(&ctx, &bucket, bucketPolicyConfig).await {
+        let updatedAt = match app().buckets.bucket_metadata_sys.Delete(&ctx, &bucket, bucketPolicyConfig).await {
             Ok(t) => t,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
@@ -190,7 +190,7 @@ impl objectAPIHandlers {
         }
 
         // Read bucket access policy.
-        let config = match globalPolicySys.Get(&bucket).await {
+        let config = match app().buckets.policy_sys.Get(&bucket).await {
             Ok(c) => c,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);

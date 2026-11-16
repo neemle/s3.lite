@@ -76,7 +76,7 @@ impl SiteReplicationSys {
 
             for bi in buckets.iter() {
                 let bucket = bi.Name.clone();
-                if let Err(err) = globalBucketMetadataSys.GetReplicationConfig(&GlobalContext, &bucket).await {
+                if let Err(err) = app().buckets.bucket_metadata_sys.GetReplicationConfig(&GlobalContext, &bucket).await {
                     res.Buckets.push(madmin::ResyncBucketStatus {
                         ErrDetail: err.to_string(),
                         Bucket: bucket.clone(),
@@ -128,7 +128,7 @@ impl SiteReplicationSys {
                         continue;
                     }
                 };
-                if let Err(err) = globalBucketMetadataSys.Update(&GlobalContext, &bucket, bucketTargetsFile, tgtBytes).await {
+                if let Err(err) = app().buckets.bucket_metadata_sys.Update(&GlobalContext, &bucket, bucketTargetsFile, tgtBytes).await {
                     res.Buckets.push(madmin::ResyncBucketStatus {
                         ErrDetail: err.to_string(),
                         Bucket: bucket.clone(),
@@ -251,7 +251,7 @@ impl SiteReplicationSys {
                         continue;
                     }
                 };
-                if let Err(err) = globalBucketMetadataSys.Update(&GlobalContext, &bucket, bucketTargetsFile, tgtBytes).await {
+                if let Err(err) = app().buckets.bucket_metadata_sys.Update(&GlobalContext, &bucket, bucketTargetsFile, tgtBytes).await {
                     res.Buckets.push(madmin::ResyncBucketStatus {
                         ErrDetail: err.to_string(),
                         Bucket: bucket.clone(),

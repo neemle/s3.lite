@@ -69,7 +69,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        let updatedAt = match globalBucketMetadataSys.Update(&ctx, &bucket, bucketQuotaConfigFile, data.clone()).await {
+        let updatedAt = match app().buckets.bucket_metadata_sys.Update(&ctx, &bucket, bucketQuotaConfigFile, data.clone()).await {
             Ok(t) => t,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
@@ -110,7 +110,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        let config = match globalBucketMetadataSys.GetQuotaConfig(&ctx, &bucket).await {
+        let config = match app().buckets.bucket_metadata_sys.GetQuotaConfig(&ctx, &bucket).await {
             Ok((config, _)) => config,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
@@ -279,7 +279,7 @@ impl adminAPIHandlers {
                 return;
             }
         };
-        if let Err(e) = globalBucketMetadataSys.Update(&ctx, &bucket, bucketTargetsFile, tgtBytes).await {
+        if let Err(e) = app().buckets.bucket_metadata_sys.Update(&ctx, &bucket, bucketTargetsFile, tgtBytes).await {
             writeErrorResponse(&ctx, w, toAPIError(&ctx, e), &r.URL);
             return;
         }
@@ -316,7 +316,7 @@ impl adminAPIHandlers {
                 writeErrorResponseJSON(&ctx, w, toAPIError(&ctx, err), &r.URL);
                 return;
             }
-            if let Err(err) = globalBucketMetadataSys.GetBucketTargetsConfig(&bucket).await {
+            if let Err(err) = app().buckets.bucket_metadata_sys.GetBucketTargetsConfig(&bucket).await {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
                 return;
             }
@@ -373,7 +373,7 @@ impl adminAPIHandlers {
                 return;
             }
         };
-        if let Err(err) = globalBucketMetadataSys.Update(&ctx, &bucket, bucketTargetsFile, tgtBytes).await {
+        if let Err(err) = app().buckets.bucket_metadata_sys.Update(&ctx, &bucket, bucketTargetsFile, tgtBytes).await {
             writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
             return;
         }

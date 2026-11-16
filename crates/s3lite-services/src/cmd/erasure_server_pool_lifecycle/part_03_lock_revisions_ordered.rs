@@ -179,8 +179,8 @@ pub async fn recheckReadExpiry(ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>, oi: 
     if z.is_none() || !evt.Action.Delete() || evt.Action.DeleteRestored() || !z.unwrap().expiryNeedsAllPools(&ObjectOptions {
         Expiration: ExpirationOptions { Expire: true, ..Default::default() },
         VersionID: oi.VersionID.clone(),
-        Versioned: globalBucketVersioningSys.PrefixEnabled(&oi.Bucket, &oi.Name).await,
-        VersionSuspended: globalBucketVersioningSys.PrefixSuspended(&oi.Bucket, &oi.Name).await,
+        Versioned: app().buckets.bucket_versioning_sys.PrefixEnabled(&oi.Bucket, &oi.Name).await,
+        VersionSuspended: app().buckets.bucket_versioning_sys.PrefixSuspended(&oi.Bucket, &oi.Name).await,
         DeletePrefix: evt.Action.DeleteAll(),
         ..Default::default()
     }) {
@@ -240,8 +240,8 @@ impl erasureServerPools {
         // applyExpiryOnNonTransitionedObjects and expireTransitionedObject.
         let mut opts = ObjectOptions {
             Expiration: ExpirationOptions { Expire: true, ..Default::default() },
-            Versioned: globalBucketVersioningSys.PrefixEnabled(&oi.Bucket, &oi.Name).await,
-            VersionSuspended: globalBucketVersioningSys.PrefixSuspended(&oi.Bucket, &oi.Name).await,
+            Versioned: app().buckets.bucket_versioning_sys.PrefixEnabled(&oi.Bucket, &oi.Name).await,
+            VersionSuspended: app().buckets.bucket_versioning_sys.PrefixSuspended(&oi.Bucket, &oi.Name).await,
             ..Default::default()
         };
         if evt.Action.DeleteVersioned() {

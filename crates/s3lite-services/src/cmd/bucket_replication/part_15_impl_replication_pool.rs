@@ -232,7 +232,7 @@ pub async fn getReplicationDiff(ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, bucket:
 
             // Ignore object prefixes which are excluded
             // from versioning via the s3.lite bucket versioning extension.
-            if globalBucketVersioningSys.PrefixSuspended(&bucket, &obj.Name).await {
+            if app().buckets.bucket_versioning_sys.PrefixSuspended(&bucket, &obj.Name).await {
                 continue;
             }
             let roi = getHealReplicateObjectInfo(obj.clone(), &rcfg).await;

@@ -57,7 +57,7 @@ pub async fn xlStorageNSScanner(s: &Arc<xlStorage>, ctx: &Ctx, req: NsScanReques
 
     // Check if the current bucket has replication configuration
     let mut rcfg: Option<Arc<replication::Config>> = None;
-    match globalBucketMetadataSys.GetReplicationConfig(ctx, &cache.Info.Name).await {
+    match app().buckets.bucket_metadata_sys.GetReplicationConfig(ctx, &cache.Info.Name).await {
         Ok((r, _)) => {
             err = None;
             if r.HasActiveRules("", true) {
@@ -79,7 +79,7 @@ pub async fn xlStorageNSScanner(s: &Arc<xlStorage>, ctx: &Ctx, req: NsScanReques
     }
 
     // Check if bucket is object locked.
-    let lr = match globalBucketObjectLockSys.Get(&cache.Info.Name).await {
+    let lr = match app().buckets.bucket_object_lock_sys.Get(&cache.Info.Name).await {
         Ok(lr) => lr,
         Err(e) => {
             scannerLogOnceIf(ctx, Some(&e), &cache.Info.Name, &[]);
@@ -88,7 +88,7 @@ pub async fn xlStorageNSScanner(s: &Arc<xlStorage>, ctx: &Ctx, req: NsScanReques
         }
     };
 
-    let vcfg = globalBucketVersioningSys.Get(&cache.Info.Name).await.ok();
+    let vcfg = app().buckets.bucket_versioning_sys.Get(&cache.Info.Name).await.ok();
 
     // return initialized object layer
     let objAPI = newObjectLayerFn();

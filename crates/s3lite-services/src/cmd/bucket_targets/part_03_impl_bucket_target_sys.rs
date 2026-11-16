@@ -148,7 +148,7 @@ impl BucketTargetSys {
             sys.markRefreshInProgress(bucket, arn);
             let (bucket, arn) = (bucket.to_string(), arn.to_string());
             tokio::spawn(async move {
-                if let Ok(tgts) = globalBucketMetadataSys.GetBucketTargetsConfig(&bucket).await {
+                if let Ok(tgts) = app().buckets.bucket_metadata_sys.GetBucketTargetsConfig(&bucket).await {
                     globalBucketTargetSys.UpdateAllTargets(&bucket, Some(&*tgts));
                 }
                 globalBucketTargetSys.markRefreshDone(&bucket, &arn);

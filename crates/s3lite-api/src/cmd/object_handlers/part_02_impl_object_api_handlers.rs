@@ -69,7 +69,7 @@ impl objectAPIHandlers {
                 // * if you don’t have the s3:ListBucket
                 //   permission, Amazon S3 will return an HTTP
                 //   status code 403 ("access denied") error.`
-                if globalPolicySys.IsAllowed(policy::BucketPolicyArgs {
+                if app().buckets.policy_sys.IsAllowed(policy::BucketPolicyArgs {
                     Action: policy::ListBucketAction,
                     BucketName: bucket.to_string(),
                     ConditionValues: getConditionValues(r, "", &auth::AnonymousCredentials()),
@@ -271,7 +271,7 @@ impl objectAPIHandlers {
         if !proxy.Proxy { // apply lifecycle rules only for local requests
             // Automatically remove the object/version if an expiry lifecycle rule can be applied
             if let Ok(lc) = globalLifecycleSys.Get(bucket).await {
-                let rcfg = match globalBucketObjectLockSys.Get(bucket).await {
+                let rcfg = match app().buckets.bucket_object_lock_sys.Get(bucket).await {
                     Ok(v) => v,
                     Err(err) => {
                         writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);

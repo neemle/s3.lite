@@ -112,8 +112,8 @@ pub async fn getOpts(ctx: &Ctx, r: &http::Request, bucket: &str, object: &str) -
     opts.CheckDMReplicationReady = replReadyCheck;
 
     opts.Tagging = r.Header.Get(xhttp::AmzTagDirective) == accessDirective;
-    opts.Versioned = globalBucketVersioningSys.PrefixEnabled(bucket, object).await;
-    opts.VersionSuspended = globalBucketVersioningSys.PrefixSuspended(bucket, object).await;
+    opts.Versioned = app().buckets.bucket_versioning_sys.PrefixEnabled(bucket, object).await;
+    opts.VersionSuspended = app().buckets.bucket_versioning_sys.PrefixSuspended(bucket, object).await;
     Ok(opts)
 }
 
@@ -333,8 +333,8 @@ pub async fn putOptsFromReq(ctx: &Ctx, r: &http::Request, bucket: &str, object: 
 }
 
 pub async fn putOpts(ctx: &Ctx, bucket: &str, object: &str, vid: &str, hdrs: &http::Header, metadata: Option<HashMap<String, String>>, trustedReplication: bool) -> Result<ObjectOptions> {
-    let versioned = globalBucketVersioningSys.PrefixEnabled(bucket, object).await;
-    let versionSuspended = globalBucketVersioningSys.PrefixSuspended(bucket, object).await;
+    let versioned = app().buckets.bucket_versioning_sys.PrefixEnabled(bucket, object).await;
+    let versionSuspended = app().buckets.bucket_versioning_sys.PrefixSuspended(bucket, object).await;
 
     let vid = vid.trim().to_string();
     // A caller-chosen version ID writes that version in place. Only trusted

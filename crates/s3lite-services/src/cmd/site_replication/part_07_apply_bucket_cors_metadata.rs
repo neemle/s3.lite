@@ -74,7 +74,7 @@ pub async fn applyBucketCORSMetadata(
 
         meta.CorsConfigXML = configData.clone().unwrap_or_default();
         meta.CorsConfigUpdatedAt = updatedAt;
-        globalBucketMetadataSys.saveMetadata(&GlobalContext, objectAPI, &mut meta).await?;
+        app().buckets.bucket_metadata_sys.saveMetadata(&GlobalContext, objectAPI, &mut meta).await?;
         if let Some(u) = unlock.take() {
             u();
         }
@@ -119,7 +119,7 @@ impl SiteReplicationSys {
                 Err(err) => return Err(wrapSRErr(err).into()),
             };
         }
-        if let (_, Some(err)) = globalBucketMetadataSys.updateAndParseMetadata(&GlobalContext, bucket, bucketQuotaConfigFile, data, false, false, Some(updatedAt)).await {
+        if let (_, Some(err)) = app().buckets.bucket_metadata_sys.updateAndParseMetadata(&GlobalContext, bucket, bucketQuotaConfigFile, data, false, false, Some(updatedAt)).await {
             return Err(wrapSRErr(err).into());
         }
         Ok(())
@@ -129,7 +129,7 @@ impl SiteReplicationSys {
     pub async fn PeerBucketLCConfigHandler(&self, bucket: &str, expLCConfig: Option<String>, updatedAt: Timestamp) -> Result<()> {
         // skip overwrite if local update is newer than peer update.
         if !timeIsZero(&updatedAt) {
-            if let Ok((cfg, _)) = globalBucketMetadataSys.GetLifecycleConfig(bucket).await {
+            if let Ok((cfg, _)) = app().buckets.bucket_metadata_sys.GetLifecycleConfig(bucket).await {
                 if cfg.ExpiryUpdatedAt.is_some() && cfg.ExpiryUpdatedAt.unwrap() > updatedAt {
                     return Ok(());
                 }
@@ -137,14 +137,14 @@ impl SiteReplicationSys {
         }
 
         if let Some(expLCConfig) = &expLCConfig {
-            if let Err(err) = globalBucketMetadataSys.UpdateExpiryLCConfig(&GlobalContext, bucket, Some(expLCConfig.as_str()), updatedAt).await {
+            if let Err(err) = app().buckets.bucket_metadata_sys.UpdateExpiryLCConfig(&GlobalContext, bucket, Some(expLCConfig.as_str()), updatedAt).await {
                 return Err(wrapSRErr(err).into());
             }
             return Ok(());
         }
 
         // Delete ILM config
-        if let Err(err) = globalBucketMetadataSys.Delete(&GlobalContext, bucket, bucketLifecycleConfig).await {
+        if let Err(err) = app().buckets.bucket_metadata_sys.Delete(&GlobalContext, bucket, bucketLifecycleConfig).await {
             return Err(wrapSRErr(err).into());
         }
         Ok(())

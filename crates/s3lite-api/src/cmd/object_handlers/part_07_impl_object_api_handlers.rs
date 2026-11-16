@@ -232,7 +232,7 @@ impl objectAPIHandlers {
 
         if !rawSSECReplica {
             // Check if bucket encryption is enabled
-            let sseConfig = globalBucketSSEConfigSys.Get(&bucket).await.unwrap_or(None);
+            let sseConfig = app().buckets.bucket_sse_config_sys.Get(&bucket).await.unwrap_or(None);
             sse::BucketSSEConfig::Apply(sseConfig.as_ref(), &mut r.Header, sse::ApplyOptions {
                 AutoEncrypt: app().cfg.auto_encryption.load(std::sync::atomic::Ordering::SeqCst),
                 ..Default::default()

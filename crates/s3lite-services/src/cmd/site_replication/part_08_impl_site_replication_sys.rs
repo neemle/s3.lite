@@ -53,7 +53,7 @@ impl SiteReplicationSys {
         for bucketInfo in buckets.iter() {
             let bucket = bucketInfo.Name.clone();
 
-            let mut meta = match globalBucketMetadataSys.GetConfigFromDisk(&GlobalContext, &bucket).await {
+            let mut meta = match app().buckets.bucket_metadata_sys.GetConfigFromDisk(&GlobalContext, &bucket).await {
                 Ok(m) => m,
                 Err(err) => {
                     if !s3lite_errkit::has(&err, &ConfigError::NotFound) {

@@ -43,7 +43,7 @@ impl objectAPIHandlers {
         }
 
         // Check if bucket exists.
-        let rcfg = match globalBucketObjectLockSys.Get(&bucket).await {
+        let rcfg = match app().buckets.bucket_object_lock_sys.Get(&bucket).await {
             Ok(rcfg) => rcfg,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
@@ -78,7 +78,7 @@ impl objectAPIHandlers {
         }
 
         // Get list of rules for the bucket from disk
-        let meta = match globalBucketMetadataSys.GetConfigFromDisk(&ctx, &bucket).await {
+        let meta = match app().buckets.bucket_metadata_sys.GetConfigFromDisk(&ctx, &bucket).await {
             Ok(m) => m,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
@@ -119,7 +119,7 @@ impl objectAPIHandlers {
             }
         };
 
-        if let Err(err) = globalBucketMetadataSys.Update(&ctx, &bucket, bucketLifecycleConfig, configData).await {
+        if let Err(err) = app().buckets.bucket_metadata_sys.Update(&ctx, &bucket, bucketLifecycleConfig, configData).await {
             writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
             return;
         }
@@ -168,7 +168,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        let (config, updatedAt) = match globalBucketMetadataSys.GetLifecycleConfig(&bucket).await {
+        let (config, updatedAt) = match app().buckets.bucket_metadata_sys.GetLifecycleConfig(&bucket).await {
             Ok(v) => v,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
@@ -222,7 +222,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        if let Err(err) = globalBucketMetadataSys.Delete(&ctx, &bucket, bucketLifecycleConfig).await {
+        if let Err(err) = app().buckets.bucket_metadata_sys.Delete(&ctx, &bucket, bucketLifecycleConfig).await {
             writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
             return;
         }

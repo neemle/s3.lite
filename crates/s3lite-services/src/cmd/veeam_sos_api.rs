@@ -191,8 +191,8 @@ pub async fn veeamSOSAPIGetObject(ctx: &Ctx, bucket: &str, object: &str, rs: Opt
             }
             let objAPI = objAPI.unwrap();
 
-            let q = globalBucketQuotaSys.Get(ctx, bucket).await.unwrap_or(None);
-            let binfo = globalBucketQuotaSys.GetBucketUsageInfo(ctx, bucket).await;
+            let q = app().buckets.bucket_quota_sys.Get(ctx, bucket).await.unwrap_or(None);
+            let binfo = app().buckets.bucket_quota_sys.GetBucketUsageInfo(ctx, bucket).await;
 
             let mut ci = capacityInfo {
                 Used: binfo.Size as i64,

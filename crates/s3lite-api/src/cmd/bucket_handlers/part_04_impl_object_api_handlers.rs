@@ -114,7 +114,7 @@ impl objectAPIHandlers {
         }
 
         // check if client is attempting to create more buckets, complain about it.
-        let currBuckets = globalBucketMetadataSys.Count();
+        let currBuckets = app().buckets.bucket_metadata_sys.Count();
         if currBuckets + 1 > maxBuckets {
             internalLogIf(&ctx, anyhow!("Please avoid creating more buckets {} beyond recommended {}", currBuckets + 1, maxBuckets), &[logger::WarningKind]);
         }

@@ -60,7 +60,7 @@ impl SiteReplicationSys {
                     meta.ObjectLockConfigUpdatedAt = meta.Created;
                 }
             }
-            globalBucketMetadataSys.saveMetadata(&GlobalContext, &objAPI, &mut meta).await
+            app().buckets.bucket_metadata_sys.saveMetadata(&GlobalContext, &objAPI, &mut meta).await
         }
         .await;
         unlock();
@@ -98,7 +98,7 @@ impl SiteReplicationSys {
             // Though we do not check if the rule already exists, this is
             // not a problem as we are always using the same replication
             // rule ID - if the rule already exists, it is just replaced.
-            let replicationConfigS = match globalBucketMetadataSys.GetReplicationConfig(&GlobalContext, bucket).await {
+            let replicationConfigS = match app().buckets.bucket_metadata_sys.GetReplicationConfig(&GlobalContext, bucket).await {
                 Ok((c, _)) => Some(c),
                 Err(err) => {
                     let ok = s3lite_errkit::find::<_, BucketReplicationConfigNotFound>(&err).is_some();
@@ -168,7 +168,7 @@ impl SiteReplicationSys {
                     Ok(t) => t,
                     Err(err) => return Err(wrapSRErr(err).into()),
                 };
-                if let Err(err) = globalBucketMetadataSys.Update(&GlobalContext, bucket, bucketTargetsFile, tgtBytes).await {
+                if let Err(err) = app().buckets.bucket_metadata_sys.Update(&GlobalContext, bucket, bucketTargetsFile, tgtBytes).await {
                     return Err(wrapSRErr(err).into());
                 }
             }
@@ -200,7 +200,7 @@ impl SiteReplicationSys {
                     }
                     let targets = globalBucketTargetSys.ListBucketTargets(&GlobalContext, bucket)?;
                     let tgtBytes = serde_json::to_vec(&targets)?;
-                    globalBucketMetadataSys.Update(&GlobalContext, bucket, bucketTargetsFile, tgtBytes).await?;
+                    app().buckets.bucket_metadata_sys.Update(&GlobalContext, bucket, bucketTargetsFile, tgtBytes).await?;
                 }
                 targetARN = bucketTarget.Arn.clone();
             }
@@ -259,7 +259,7 @@ impl SiteReplicationSys {
             // Config looks good, so we save it.
             let replCfgData = xml_Marshal(&newReplicationConfig)?;
 
-            let r = globalBucketMetadataSys.Update(&GlobalContext, bucket, bucketReplicationConfig, replCfgData).await.map(|_| ());
+            let r = app().buckets.bucket_metadata_sys.Update(&GlobalContext, bucket, bucketReplicationConfig, replCfgData).await.map(|_| ());
             state.annotatePeerErr(&peer.Name, "Error updating replication configuration", r)
         }
 

@@ -36,7 +36,7 @@ pub async fn checkPutObjectLockAllowed(ctx: &Ctx, rq: &Request, bucket: &str, ob
     retentionRequested = retentionRequested || replicaTrusted && rq.Header.Get(xhttp::SrvSourceObjectRetentionTimestamp) != "";
     let legalHoldRequested = objectlock::IsObjectLockLegalHoldRequested(&rq.Header);
 
-    let retentionCfg = match globalBucketObjectLockSys.Get(bucket).await {
+    let retentionCfg = match app().buckets.bucket_object_lock_sys.Get(bucket).await {
         Ok(c) => c,
         Err(_) => {
             return (mode, retainDate, legalHold, ErrInvalidBucketObjectLockConfiguration);

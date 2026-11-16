@@ -285,17 +285,10 @@ pub async fn lockBucketMetadata(ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>, buc
     lockBucketMetadataWithTimeout(ctx, objectAPI, bucket, &globalOperationTimeout).await
 }
 
-// lockBucketMetadataAcquireHook, when set, is invoked at the start of every
-// metadata.lock acquisition, immediately before the blocking Lock() call. It is
-// nil in production (a single atomic load, no behavior change) and exists only
-// so tests can deterministically observe a caller reaching the metadata lock —
-// notably DeleteBucket, whose lock is taken through its erasureServerPools
-// receiver and is therefore invisible to an injected object layer.
-pub static lockBucketMetadataAcquireHook: Lazy<arc_swap::ArcSwapOption<Box<dyn Fn(&str) + Send + Sync>>> = Lazy::new(|| arc_swap::ArcSwapOption::empty());
 
 pub async fn lockBucketMetadataWithTimeout(ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>, bucket: &str, timeout: &dynamicTimeout) -> Result<(Ctx, Box<dyn FnOnce() + Send>)> {
     let lock = objectAPI.NewNSLock(sysMetaBucket, &[&pathJoin(&[bucketMetaPrefix, bucket, "metadata.lock"])]);
-    if let Some(hook) = lockBucketMetadataAcquireHook.load_full() {
+    if let Some(hook) = app().buckets.lock_bucket_metadata_acquire_hook.load_full() {
         (*hook)(bucket);
     }
     let lkctx = lock.GetLock(ctx, timeout).await?;

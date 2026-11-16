@@ -72,7 +72,7 @@ impl SiteReplicationSys {
                 // lifecycle transition change is not lost (issue #105). The merged
                 // blob is recomputed from the locked current document here rather
                 // than from an earlier unlocked read.
-                if let Err(err) = globalBucketMetadataSys.UpdateExpiryLCConfig(&GlobalContext, bucket, latestExpLCConfig.as_deref(), lastUpdate).await {
+                if let Err(err) = app().buckets.bucket_metadata_sys.UpdateExpiryLCConfig(&GlobalContext, bucket, latestExpLCConfig.as_deref(), lastUpdate).await {
                     replLogIf(&GlobalContext, anyhow!("Unable to heal bucket ILM expiry data from peer site {} : {}", latestPeerName, err), &[]);
                 }
                 continue;

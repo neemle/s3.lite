@@ -36,7 +36,7 @@ pub fn collectAPIStats(api: &str, f: http::HandlerFunc) -> http::HandlerFunc {
 
             let (bucket, _) = path2BucketObject(&resource);
 
-            let (meta, metaErr) = globalBucketMetadataSys.read().as_ref().unwrap().Get(&bucket); // check if this bucket exists.
+            let (meta, metaErr) = app().buckets.bucket_metadata_sys.read().as_ref().unwrap().Get(&bucket); // check if this bucket exists.
             let countBktStat = bucket != "" && bucket != sysReservedBucket && metaErr.is_ok() && meta.Created.timestamp() > -62135596800; // !Created.IsZero()
             if countBktStat {
                 app().tele.bucket_http_stats.updateHTTPStats(&bucket, &api, None);

@@ -252,7 +252,7 @@ impl BucketTargetSys {
             return Err(BucketRemoteTargetNotFound { Bucket: tgt.TargetBucket.clone(), ..Default::default() }.into());
         }
         if tgt.Type == madmin::ReplicationService {
-            if !globalBucketVersioningSys.Enabled(bucket).await {
+            if !app().buckets.bucket_versioning_sys.Enabled(bucket).await {
                 return Err(BucketReplicationSourceNotVersioned { Bucket: bucket.to_string(), ..Default::default() }.into());
             }
             let vcfg = match clnt.GetBucketVersioning(ctx, &tgt.TargetBucket).await {

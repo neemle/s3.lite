@@ -208,7 +208,7 @@ pub async fn makeObjectPerfBucket(ctx: &Ctx, objectAPI: &dyn ObjectLayer, bucket
 
     if globalSiteReplicationSys.isEnabled() {
         let configData = br#"<VersioningConfiguration><Status>Enabled</Status><ExcludedPrefixes><Prefix>speedtest/*</Prefix></ExcludedPrefixes></VersioningConfiguration>"#.to_vec();
-        if let Err(err) = globalBucketMetadataSys.Update(ctx, bucketName, bucketVersioningConfig, configData).await {
+        if let Err(err) = app().buckets.bucket_metadata_sys.Update(ctx, bucketName, bucketVersioningConfig, configData).await {
             return Err(err);
         }
     }

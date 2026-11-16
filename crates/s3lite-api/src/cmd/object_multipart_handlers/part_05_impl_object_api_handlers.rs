@@ -122,8 +122,8 @@ impl objectAPIHandlers {
 
         // completeMultiPartUpload := objectAPI.CompleteMultipartUpload
 
-        let versioned = globalBucketVersioningSys.PrefixEnabled(&bucket, &object).await;
-        let suspended = globalBucketVersioningSys.PrefixSuspended(&bucket, &object).await;
+        let versioned = app().buckets.bucket_versioning_sys.PrefixEnabled(&bucket, &object).await;
+        let suspended = app().buckets.bucket_versioning_sys.PrefixSuspended(&bucket, &object).await;
         let mut os = newObjSweeper(&bucket, &object);
         os.WithVersioning(versioned, suspended);
         if !app().tiers.tier_config_mgr.Empty() {

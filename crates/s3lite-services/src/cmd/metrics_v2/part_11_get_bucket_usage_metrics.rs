@@ -62,7 +62,7 @@ pub fn getBucketUsageMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
         }
         for bucket in buckets.iter() {
             let usage = &dataUsageInfo.BucketsUsage[bucket];
-            let quota = globalBucketQuotaSys.clone().unwrap().Get(&ctx, bucket).await.unwrap_or_default();
+            let quota = app().buckets.bucket_quota_sys.clone().unwrap().Get(&ctx, bucket).await.unwrap_or_default();
 
             metrics.push(MetricV2 {
                 Description: getBucketUsageTotalBytesMD(),

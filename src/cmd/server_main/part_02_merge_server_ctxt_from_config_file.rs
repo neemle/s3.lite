@@ -192,11 +192,11 @@ pub fn initAllSubsystems(ctx: Ctx) {
     }
 
     // Create new bucket metadata system.
-    if globalBucketMetadataSys.read().is_none() {
-        *globalBucketMetadataSys.write() = Some(Arc::new(NewBucketMetadataSys()));
+    if app().buckets.bucket_metadata_sys.read().is_none() {
+        *app().buckets.bucket_metadata_sys.write() = Some(Arc::new(NewBucketMetadataSys()));
     } else {
         // Reinitialize safely when testing.
-        globalBucketMetadataSys.read().as_ref().unwrap().Reset();
+        app().buckets.bucket_metadata_sys.read().as_ref().unwrap().Reset();
     }
 
     // Create the bucket bandwidth monitor
@@ -209,23 +209,23 @@ pub fn initAllSubsystems(ctx: Ctx) {
     *app().iam.iam_sys.write() = Some(Arc::new(NewIAMSys()));
 
     // Create new policy system.
-    *globalPolicySys.write() = Some(Arc::new(NewPolicySys()));
+    *app().buckets.policy_sys.write() = Some(Arc::new(NewPolicySys()));
 
     // Create new lifecycle system.
     *globalLifecycleSys.write() = Some(Arc::from(NewLifecycleSys()));
 
     // Create new bucket encryption subsystem
-    *globalBucketSSEConfigSys.write() = Some(Arc::from(NewBucketSSEConfigSys()));
+    *app().buckets.bucket_sse_config_sys.write() = Some(Arc::from(NewBucketSSEConfigSys()));
 
     // Create new bucket object lock subsystem
-    *globalBucketObjectLockSys.write() = Some(Arc::new(NewBucketObjectLockSys()));
+    *app().buckets.bucket_object_lock_sys.write() = Some(Arc::new(NewBucketObjectLockSys()));
 
     // Create new bucket quota subsystem
-    *globalBucketQuotaSys.write() = Some(Arc::new(NewBucketQuotaSys()));
+    *app().buckets.bucket_quota_sys.write() = Some(Arc::new(NewBucketQuotaSys()));
 
     // Create new bucket versioning subsystem
-    if globalBucketVersioningSys.read().is_none() {
-        *globalBucketVersioningSys.write() = Some(Arc::new(NewBucketVersioningSys()));
+    if app().buckets.bucket_versioning_sys.read().is_none() {
+        *app().buckets.bucket_versioning_sys.write() = Some(Arc::new(NewBucketVersioningSys()));
     }
 
     // Create new bucket replication subsystem

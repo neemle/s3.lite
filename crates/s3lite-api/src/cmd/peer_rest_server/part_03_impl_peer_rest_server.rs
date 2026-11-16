@@ -57,7 +57,7 @@ impl peerRESTServer {
         }
 
         currentReplicationStats().Delete(&bucketName);
-        globalBucketMetadataSys.Remove(&[bucketName.clone()]);
+        app().buckets.bucket_metadata_sys.Remove(&[bucketName.clone()]);
         globalBucketTargetSys.Delete(&bucketName);
         globalEventNotifier.RemoveNotification(&bucketName);
         app().tele.bucket_conn_stats.delete(&bucketName);
@@ -145,7 +145,7 @@ impl peerRESTServer {
         // max of per-config timestamps and cannot order whole-record revisions, so a
         // publication guard keyed on it would wrongly reject legitimately newer
         // records (issue #105 follow-up dropped that guard).
-        globalBucketMetadataSys.Set(&bucketName, meta.clone());
+        app().buckets.bucket_metadata_sys.Set(&bucketName, meta.clone());
 
         if meta.notificationConfig.is_some() {
             globalEventNotifier.AddRulesMap(&bucketName, meta.notificationConfig.as_ref().unwrap().ToRulesMap());

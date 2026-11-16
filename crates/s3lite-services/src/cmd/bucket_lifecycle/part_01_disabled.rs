@@ -53,7 +53,7 @@ pub struct LifecycleSys {}
 impl LifecycleSys {
     // Get - gets lifecycle config associated to a given bucket name.
     pub async fn Get(&self, bucketName: &str) -> Result<lifecycle::Lifecycle> {
-        let (lc, _) = globalBucketMetadataSys.GetLifecycleConfig(bucketName).await?;
+        let (lc, _) = app().buckets.bucket_metadata_sys.GetLifecycleConfig(bucketName).await?;
         Ok((*lc).clone())
     }
 }

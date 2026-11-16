@@ -165,7 +165,7 @@ impl erasureServerPools {
                         };
                         if !opts.NoMetadata {
                             for i in 0..buckets.len() {
-                                if let Ok(createdAt) = globalBucketMetadataSys.CreatedAt(&buckets[i].Name).await {
+                                if let Ok(createdAt) = app().buckets.bucket_metadata_sys.CreatedAt(&buckets[i].Name).await {
                                     buckets[i].Created = createdAt;
                                 }
                             }
@@ -182,7 +182,7 @@ impl erasureServerPools {
 
         if !opts.NoMetadata {
             for i in 0..buckets.len() {
-                if let Ok(createdAt) = globalBucketMetadataSys.CreatedAt(&buckets[i].Name).await {
+                if let Ok(createdAt) = app().buckets.bucket_metadata_sys.CreatedAt(&buckets[i].Name).await {
                     buckets[i].Created = createdAt;
                 }
             }

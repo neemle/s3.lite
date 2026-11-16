@@ -77,7 +77,7 @@ impl BucketVersioningSys {
             });
         }
 
-        let (vcfg, _) = globalBucketMetadataSys.GetVersioningConfig(bucket).await?;
+        let (vcfg, _) = app().buckets.bucket_metadata_sys.GetVersioningConfig(bucket).await?;
         Ok(vcfg.map(|v| (*v).clone()).unwrap_or_default())
     }
 }

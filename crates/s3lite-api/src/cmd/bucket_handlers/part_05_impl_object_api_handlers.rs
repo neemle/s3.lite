@@ -429,7 +429,7 @@ impl objectAPIHandlers {
         let mut objectEncryptionKey = crypto::ObjectKey::default();
 
         // Check if bucket encryption is enabled
-        let (sseConfig, _) = match globalBucketSSEConfigSys.Get(&bucket).await {
+        let (sseConfig, _) = match app().buckets.bucket_sse_config_sys.Get(&bucket).await {
             Ok(c) => (c, None::<Error>),
             Err(e) => (None, Some(e)),
         };

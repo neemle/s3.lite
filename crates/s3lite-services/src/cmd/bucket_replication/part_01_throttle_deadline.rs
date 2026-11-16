@@ -39,7 +39,7 @@ pub(super) fn tIsZero(t: &Timestamp) -> bool {
 
 /// gets replication config associated to a given bucket name.
 pub async fn getReplicationConfig(ctx: &Ctx, bucketName: &str) -> Result<Option<replication::Config>> {
-    let (rCfg, _) = match globalBucketMetadataSys.GetReplicationConfig(ctx, bucketName).await {
+    let (rCfg, _) = match app().buckets.bucket_metadata_sys.GetReplicationConfig(ctx, bucketName).await {
         Ok(v) => v,
         Err(err) => {
             if !s3lite_errkit::has(&err, &BucketReplicationConfigNotFound { Bucket: bucketName.to_string(), ..Default::default() }) {
@@ -97,7 +97,7 @@ pub async fn validateReplicationDestination(ctx: &Ctx, bucket: &str, rCfg: &repl
             if !found {
                 return (sameTarget, errorCodes.ToAPIErrWithErr(ErrRemoteDestinationNotFoundError, Some(&anyhow::Error::new(BucketRemoteTargetNotFound { Bucket: arn.Bucket.clone(), ..Default::default() }))));
             }
-            if let Ok(ret) = globalBucketObjectLockSys.Get(bucket).await {
+            if let Ok(ret) = app().buckets.bucket_object_lock_sys.Get(bucket).await {
                 if ret.LockEnabled {
                     let lock = match clnt.GetObjectLockConfig(ctx, &arn.Bucket).await {
                         Ok((lock, _, _, _)) => lock,
@@ -242,7 +242,7 @@ pub async fn mustReplicate(ctx: &Ctx, bucket: &str, object: &str, mopts: mustRep
 
     // Disable server-side replication on object prefixes which are excluded
     // from versioning via the s3.lite bucket versioning extension.
-    if !globalBucketVersioningSys.PrefixEnabled(bucket, object).await {
+    if !app().buckets.bucket_versioning_sys.PrefixEnabled(bucket, object).await {
         return dsc;
     }
 

@@ -37,7 +37,7 @@ pub struct PolicySys {}
 impl PolicySys {
     // Get returns stored bucket policy
     pub async fn Get(&self, bucket: &str) -> Result<Arc<policy::BucketPolicy>> {
-        let (policy, _) = globalBucketMetadataSys.GetPolicyConfig(bucket).await?;
+        let (policy, _) = app().buckets.bucket_metadata_sys.GetPolicyConfig(bucket).await?;
         Ok(policy)
     }
 

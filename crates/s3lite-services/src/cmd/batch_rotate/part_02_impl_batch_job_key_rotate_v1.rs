@@ -64,8 +64,8 @@ impl BatchJobKeyRotateV1 {
             // previously encrypted with sse-kms, now sse-s3 disallowed
             return Err(EncryptionError::InvalidEncryptionParameters.into());
         }
-        let versioned = globalBucketVersioningSys.PrefixEnabled(&srcBucket, &srcObject).await;
-        let versionSuspended = globalBucketVersioningSys.PrefixSuspended(&srcBucket, &srcObject).await;
+        let versioned = app().buckets.bucket_versioning_sys.PrefixEnabled(&srcBucket, &srcObject).await;
+        let versionSuspended = app().buckets.bucket_versioning_sys.PrefixSuspended(&srcBucket, &srcObject).await;
 
         // Lock the name writers lock: the stored name of a directory object.
         let lock = api.NewObjectNSLock(&r.Bucket, &encodeDirObject(&objInfo.Name));

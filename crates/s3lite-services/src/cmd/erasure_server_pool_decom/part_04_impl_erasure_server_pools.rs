@@ -56,10 +56,10 @@ impl erasureServerPools {
         let mut lr = objectlock::Retention::default();
         let mut rcfg: Option<replication::Config> = None;
         if bi.Name != sysMetaBucket {
-            vc = Some(globalBucketVersioningSys.Get(&bi.Name).await?);
+            vc = Some(app().buckets.bucket_versioning_sys.Get(&bi.Name).await?);
 
             // Check if the current bucket has a configured lifecycle policy
-            match globalBucketMetadataSys.GetLifecycleConfig(&bi.Name).await {
+            match app().buckets.bucket_metadata_sys.GetLifecycleConfig(&bi.Name).await {
                 Ok((l, t)) => {
                     lc = Some(l);
                     lifecycleUpdatedAt = t;
@@ -72,7 +72,7 @@ impl erasureServerPools {
             }
 
             // Check if bucket is object locked.
-            lr = globalBucketObjectLockSys.Get(&bi.Name).await?;
+            lr = app().buckets.bucket_object_lock_sys.Get(&bi.Name).await?;
 
             rcfg = getReplicationConfig(ctx, &bi.Name).await?;
         }

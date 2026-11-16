@@ -161,7 +161,7 @@ impl erasureServerPools {
                 return (Vec::new(), Vec::new(), Some(err));
             }
         };
-        let lr = match globalBucketObjectLockSys.Get(bucket).await {
+        let lr = match app().buckets.bucket_object_lock_sys.Get(bucket).await {
             Ok(lr) => lr,
             Err(err) => return (Vec::new(), Vec::new(), Some(err)),
         };
@@ -191,7 +191,7 @@ impl erasureServerPools {
             }
         }
 
-        let vc = globalBucketVersioningSys.Get(bucket).await.ok();
+        let vc = app().buckets.bucket_versioning_sys.Get(bucket).await.ok();
         let versioned = vc.as_ref().map_or(false, |vc| vc.Versioned(&decodeDirObject(object)));
         let mut all: Vec<PoolObjInfo> = Vec::new();
         for (pool, versions) in poolVersions.iter().enumerate() {

@@ -480,7 +480,7 @@ pub async fn serverMain(ctx: &cli::Context) {
 
             // Initialize bucket metadata sub-system.
             bootstrapTrace("globalBucketMetadataSys.Init", async {
-                let bucketMetadataSys = globalBucketMetadataSys.read().clone().unwrap();
+                let bucketMetadataSys = app().buckets.bucket_metadata_sys.read().clone().unwrap();
                 let _ = bucketMetadataSys.Init(&GlobalContext, buckets.clone(), Some(newObject.clone())).await; // Go ignores the returned error
             }).await;
 

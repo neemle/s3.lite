@@ -211,7 +211,7 @@ impl erasureObjects {
                 let mut rcfg: Option<Arc<replication::Config>> = None;
 
                 if !isSysMetaBucketName(bucket) {
-                    match globalBucketVersioningSys.Get(bucket).await {
+                    match app().buckets.bucket_versioning_sys.Get(bucket).await {
                         Ok(v) => { vc = Some(Arc::new(v)); }
                         Err(err) => {
                             healingLogIf(ctx, &err, &[]);
@@ -231,7 +231,7 @@ impl erasureObjects {
                         }
                     }
                     // Check if bucket is object locked.
-                    match globalBucketObjectLockSys.Get(bucket).await {
+                    match app().buckets.bucket_object_lock_sys.Get(bucket).await {
                         Ok(r) => { lr = r; }
                         Err(err) => {
                             healingLogIf(ctx, &err, &[]);

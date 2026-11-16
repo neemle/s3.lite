@@ -101,8 +101,8 @@ pub async fn fanOutPutObject(ctx: &Ctx, bucket: &str, objectAPI: Arc<dyn ObjectL
                 }
 
                 let objInfo = ObjectLayer::PutObject(&*objectAPI, ctx, ObjectRef::new(bucket, &req.Key), reader, ObjectOptions {
-                    Versioned: globalBucketVersioningSys.PrefixEnabled(bucket, &req.Key).await,
-                    VersionSuspended: globalBucketVersioningSys.PrefixSuspended(bucket, &req.Key).await,
+                    Versioned: app().buckets.bucket_versioning_sys.PrefixEnabled(bucket, &req.Key).await,
+                    VersionSuspended: app().buckets.bucket_versioning_sys.PrefixSuspended(bucket, &req.Key).await,
                     UserDefined: userDefined,
                     ..Default::default()
                 }).await;

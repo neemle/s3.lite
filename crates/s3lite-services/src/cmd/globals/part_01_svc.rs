@@ -133,13 +133,10 @@ pub static globalEventNotifier: Svc<EventNotifier> = Svc::new();
 pub static globalNotifyTargetList: Svc<event::TargetList> = Svc::new();
 pub static globalLambdaTargetList: Svc<levent::TargetList> = Svc::new();
 
-pub static globalBucketMetadataSys: Svc<BucketMetadataSys> = Svc::new();
 pub static globalBucketMonitor: Svc<bandwidth::Monitor> = Svc::new();
-pub static globalPolicySys: Svc<PolicySys> = Svc::new();
 // globalBytePoolCap lives in s3lite-erasure (cmd::erasure_coding): only the engine reads and fills it.
 
 pub static globalLifecycleSys: Svc<LifecycleSys> = Svc::new();
-pub static globalBucketSSEConfigSys: Svc<BucketSSEConfigSys> = Svc::new();
 pub static globalBucketTargetSys: Svc<BucketTargetSys> = Svc::new();
 
 
@@ -176,9 +173,6 @@ pub static globalRestoreLockTimeout: Lazy<Arc<dynamicTimeout>> = Lazy::new(|| ne
 // Listing recovery has its own failure history and a five-second caller budget.
 pub static globalListingOperationTimeout: Lazy<Arc<dynamicTimeout>> = Lazy::new(|| newDynamicTimeout(Duration::from_secs(5), Duration::from_secs(5)));
 
-pub static globalBucketObjectLockSys: Svc<BucketObjectLockSys> = Svc::new();
-pub static globalBucketQuotaSys: Svc<BucketQuotaSys> = Svc::new();
-pub static globalBucketVersioningSys: Svc<BucketVersioningSys> = Svc::new();
 
 
 // Cluster replication manager.

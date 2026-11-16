@@ -154,7 +154,7 @@ pub async fn isPutActionAllowedWithCred(bucketName: &str, objectName: &str, r: &
     }
 
     if cred.AccessKey == "" {
-        if globalPolicySys.IsAllowed(policy::BucketPolicyArgs {
+        if app().buckets.policy_sys.IsAllowed(policy::BucketPolicyArgs {
             AccountName: cred.AccessKey.clone(),
             Groups: cred.Groups.clone(),
             Action: action,

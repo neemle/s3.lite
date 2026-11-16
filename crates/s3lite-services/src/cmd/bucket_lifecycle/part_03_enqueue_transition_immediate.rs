@@ -51,8 +51,8 @@ pub async fn enqueueTransitionImmediate(obj: ObjectInfo, src: lcEventSrc) {
 pub async fn expireTransitionedObject(ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>, oi: &ObjectInfo, lcEvent: lifecycle::Event, src: lcEventSrc) -> Result<()> {
     let traceFn = globalLifecycleSys.trace(oi.clone());
     let mut opts = ObjectOptions {
-        Versioned: globalBucketVersioningSys.PrefixEnabled(&oi.Bucket, &oi.Name).await,
-        VersionSuspended: globalBucketVersioningSys.PrefixSuspended(&oi.Bucket, &oi.Name).await,
+        Versioned: app().buckets.bucket_versioning_sys.PrefixEnabled(&oi.Bucket, &oi.Name).await,
+        VersionSuspended: app().buckets.bucket_versioning_sys.PrefixSuspended(&oi.Bucket, &oi.Name).await,
         Expiration: ExpirationOptions { Expire: true, ..Default::default() },
         ..Default::default()
     };
@@ -171,8 +171,8 @@ pub async fn transitionObject(ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>, oi: &O
         },
         LifecycleAuditEvent: lae,
         VersionID: oi.VersionID.clone(),
-        Versioned: globalBucketVersioningSys.PrefixEnabled(&oi.Bucket, &oi.Name).await,
-        VersionSuspended: globalBucketVersioningSys.PrefixSuspended(&oi.Bucket, &oi.Name).await,
+        Versioned: app().buckets.bucket_versioning_sys.PrefixEnabled(&oi.Bucket, &oi.Name).await,
+        VersionSuspended: app().buckets.bucket_versioning_sys.PrefixSuspended(&oi.Bucket, &oi.Name).await,
         MTime: oi.ModTime,
         ..Default::default()
     };

@@ -131,7 +131,7 @@ impl adminAPIHandlers {
                         rpt.SetStatus(bucket, fileName, Some(&err));
                         continue;
                     }
-                    let (v, _) = globalBucketMetadataSys.Get(bucket);
+                    let (v, _) = app().buckets.bucket_metadata_sys.Get(bucket);
                     bucketMap.insert(bucket.to_string(), v);
                 }
 
@@ -176,7 +176,7 @@ impl adminAPIHandlers {
                         rpt.SetStatus(bucket, fileName, Some(&err));
                         continue;
                     }
-                    let (v, _) = globalBucketMetadataSys.Get(bucket);
+                    let (v, _) = app().buckets.bucket_metadata_sys.Get(bucket);
                     bucketMap.insert(bucket.to_string(), v);
                 }
 
@@ -185,7 +185,7 @@ impl adminAPIHandlers {
                     continue;
                 }
 
-                let rcfg = globalBucketObjectLockSys.Get(bucket).await.unwrap_or_default();
+                let rcfg = app().buckets.bucket_object_lock_sys.Get(bucket).await.unwrap_or_default();
                 if rcfg.LockEnabled && (v.Suspended() || v.PrefixesExcluded()) {
                     rpt.SetStatus(bucket, fileName, Some(&anyhow!("An Object Lock configuration is present on this bucket, so the versioning state cannot be suspended or exclude prefixes.")));
                     continue;
@@ -239,7 +239,7 @@ impl adminAPIHandlers {
                     rpt.SetStatus(bucket, "", Some(&err));
                     continue;
                 }
-                let (v, _) = globalBucketMetadataSys.Get(bucket);
+                let (v, _) = app().buckets.bucket_metadata_sys.Get(bucket);
                 bucketMap.insert(bucket.to_string(), v);
             }
             if !bucketMap.contains_key(bucket) {
@@ -316,7 +316,7 @@ impl adminAPIHandlers {
                             continue;
                         }
                     };
-                    let rcfg = match globalBucketObjectLockSys.Get(bucket).await {
+                    let rcfg = match app().buckets.bucket_object_lock_sys.Get(bucket).await {
                         Ok(rcfg) => rcfg,
                         Err(err) => {
                             rpt.SetStatus(bucket, fileName, Some(&err));
@@ -501,7 +501,7 @@ impl adminAPIHandlers {
                     if let Some(d) = data { *d = payload; }
                     if let Some(a) = at { *a = commitAt; }
                 }
-                globalBucketMetadataSys.saveMetadata(&lockCtx, &objectAPI, &mut merged).await
+                app().buckets.bucket_metadata_sys.saveMetadata(&lockCtx, &objectAPI, &mut merged).await
             }.await;
             if let Err(err) = res {
                 rpt.SetStatus(bucket, "", Some(&err));

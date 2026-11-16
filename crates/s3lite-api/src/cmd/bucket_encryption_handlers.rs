@@ -90,7 +90,7 @@ impl objectAPIHandlers {
         };
 
         // Store the bucket encryption configuration in the object layer
-        let updatedAt = match globalBucketMetadataSys.Update(&ctx, &bucket, bucketSSEConfig, configData.clone()).await {
+        let updatedAt = match app().buckets.bucket_metadata_sys.Update(&ctx, &bucket, bucketSSEConfig, configData.clone()).await {
             Ok(t) => t,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
@@ -143,7 +143,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        let (config, _) = match globalBucketMetadataSys.GetSSEConfig(&bucket).await {
+        let (config, _) = match app().buckets.bucket_metadata_sys.GetSSEConfig(&bucket).await {
             Ok(v) => v,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
@@ -192,7 +192,7 @@ impl objectAPIHandlers {
         }
 
         // Delete bucket encryption config from object layer
-        let updatedAt = match globalBucketMetadataSys.Delete(&ctx, &bucket, bucketSSEConfig).await {
+        let updatedAt = match app().buckets.bucket_metadata_sys.Delete(&ctx, &bucket, bucketSSEConfig).await {
             Ok(t) => t,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);

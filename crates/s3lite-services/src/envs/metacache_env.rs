@@ -44,11 +44,11 @@ impl MetacacheEnv for RootMetacacheEnv {
 
     async fn bucket_listing_meta(&self, ctx: &Ctx, bucket: &str) -> BucketListingMeta {
         let lc = globalLifecycleSys.Get(bucket).await.ok().map(Arc::new);
-        let vc = globalBucketVersioningSys.Get(bucket).await.ok();
+        let vc = app().buckets.bucket_versioning_sys.Get(bucket).await.ok();
 
         // Check if bucket is object locked.
-        let rcfg = globalBucketObjectLockSys.Get(bucket).await.ok();
-        let replCfg = globalBucketMetadataSys.GetReplicationConfig(ctx, bucket).await.ok().map(|r| (*r.0).clone());
+        let rcfg = app().buckets.bucket_object_lock_sys.Get(bucket).await.ok();
+        let replCfg = app().buckets.bucket_metadata_sys.GetReplicationConfig(ctx, bucket).await.ok().map(|r| (*r.0).clone());
         let tgts = globalBucketTargetSys.ListBucketTargets(ctx, bucket).ok();
         BucketListingMeta {
             lifecycle: lc,
@@ -63,7 +63,7 @@ impl MetacacheEnv for RootMetacacheEnv {
     }
 
     async fn bucket_versioning(&self, bucket: &str) -> Option<crate::internal::bucket::versioning::Versioning> {
-        globalBucketVersioningSys.Get(bucket).await.ok()
+        app().buckets.bucket_versioning_sys.Get(bucket).await.ok()
     }
 
     fn trigger_expiry_and_repl(&self, ctx: &Ctx, o: &listPathOptions, entry: &mut metaCacheEntry) -> bool {

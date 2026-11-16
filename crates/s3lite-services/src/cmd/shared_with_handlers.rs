@@ -488,7 +488,7 @@ pub async fn deleteObjectVersions(
         } else {
             remaining = Vec::new();
         }
-        let vc = globalBucketVersioningSys.Get(bucket).await.unwrap_or_default();
+        let vc = app().buckets.bucket_versioning_sys.Get(bucket).await.unwrap_or_default();
         let (deletedObjs, errs) = o
             .DeleteObjects(
                 &GlobalContext, bucket,

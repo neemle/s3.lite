@@ -208,7 +208,7 @@ impl adminAPIHandlers {
             let (rd, wr) = isAllowedAccess(&bucket.Name).await;
             if rd || wr {
                 // Fetch the data usage of the current bucket
-                let bui = globalBucketQuotaSys.GetBucketUsageInfo(&ctx, &bucket.Name).await;
+                let bui = app().buckets.bucket_quota_sys.GetBucketUsageInfo(&ctx, &bucket.Name).await;
                 let size = bui.Size;
                 let objectsCount = bui.ObjectsCount;
                 let objectsHist = bui.ObjectSizesHistogram.clone();
@@ -220,10 +220,10 @@ impl adminAPIHandlers {
                     prefixUsage = loadPrefixUsageFromBackend(&ctx.to_token(), objectAPI.clone(), &bucket.Name).await.unwrap_or_default();
                 }
 
-                let lcfg = globalBucketObjectLockSys.Get(&bucket.Name).await.ok();
-                let quota = globalBucketQuotaSys.Get(&ctx, &bucket.Name).await.ok().flatten();
-                let rcfg = globalBucketMetadataSys.GetReplicationConfig(&ctx, &bucket.Name).await.ok().map(|(c, _)| c);
-                let tcfg = globalBucketMetadataSys.GetTaggingConfig(&bucket.Name).await.ok().map(|(c, _)| c);
+                let lcfg = app().buckets.bucket_object_lock_sys.Get(&bucket.Name).await.ok();
+                let quota = app().buckets.bucket_quota_sys.Get(&ctx, &bucket.Name).await.ok().flatten();
+                let rcfg = app().buckets.bucket_metadata_sys.GetReplicationConfig(&ctx, &bucket.Name).await.ok().map(|(c, _)| c);
+                let tcfg = app().buckets.bucket_metadata_sys.GetTaggingConfig(&bucket.Name).await.ok().map(|(c, _)| c);
 
                 acctInfo.Buckets.push(madmin::BucketAccessInfo {
                     Name: bucket.Name.clone(),
@@ -234,8 +234,8 @@ impl adminAPIHandlers {
                     ObjectVersionsHistogram: versionsHist,
                     PrefixUsage: prefixUsage,
                     Details: Some(madmin::BucketDetails {
-                        Versioning: globalBucketVersioningSys.Enabled(&bucket.Name).await,
-                        VersioningSuspended: globalBucketVersioningSys.Suspended(&bucket.Name).await,
+                        Versioning: app().buckets.bucket_versioning_sys.Enabled(&bucket.Name).await,
+                        VersioningSuspended: app().buckets.bucket_versioning_sys.Suspended(&bucket.Name).await,
                         Replication: rcfg.is_some(),
                         Locking: lcfg.map(|l| l.LockEnabled).unwrap_or_default(),
                         Quota: quota,

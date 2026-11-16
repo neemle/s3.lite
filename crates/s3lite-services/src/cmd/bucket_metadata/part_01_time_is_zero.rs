@@ -318,7 +318,7 @@ pub async fn loadBucketMetadataParse(ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>
 }
 
 pub async fn loadBucketMetadataParseUnderLock(ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>, bucket: &str, parse: bool) -> Result<BucketMetadata> {
-    let (ctx, unlock) = match lockBucketMetadataWithTimeout(ctx, objectAPI, bucket, &bucketMetadataMigrationTimeout).await {
+    let (ctx, unlock) = match lockBucketMetadataWithTimeout(ctx, objectAPI, bucket, &app().buckets.bucket_metadata_migration_timeout).await {
         Ok(v) => v,
         Err(err) => {
             // TODO(port): Go wraps with %w: errors.Is(err, BucketMetadataError::BucketMetadataMigrationLockUnavailable) must hold
@@ -330,7 +330,6 @@ pub async fn loadBucketMetadataParseUnderLock(ctx: &Ctx, objectAPI: &Arc<dyn Obj
     Box::pin(loadBucketMetadataParse(&ctx, objectAPI, bucket, parse)).await
 }
 
-pub static bucketMetadataMigrationTimeout: Lazy<Arc<dynamicTimeout>> = Lazy::new(|| newDynamicTimeout(Duration::from_secs(5), Duration::from_secs(1)));
 
 // loadBucketMetadata loads and migrates to bucket metadata.
 pub async fn loadBucketMetadata(ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>, bucket: &str) -> Result<BucketMetadata> {

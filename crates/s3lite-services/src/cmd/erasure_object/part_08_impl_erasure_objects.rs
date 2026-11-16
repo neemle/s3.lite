@@ -48,7 +48,7 @@ impl erasureObjects {
                     }
                 }
             }
-            rcfg = globalBucketObjectLockSys.Get(bucket).await?;
+            rcfg = app().buckets.bucket_object_lock_sys.Get(bucket).await?;
             replcfg = getReplicationConfig(&GlobalContext, bucket).await?;
         }
 

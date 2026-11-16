@@ -103,7 +103,7 @@ pub async fn policyExistingObjectTags(ctx: &Ctx, r: &Request, action: policy::Ac
         }
     };
     if reqInfo.Cred.read().AccessKey == "" {
-        let p = match globalPolicySys.Get(&bucket).await {
+        let p = match app().buckets.policy_sys.Get(&bucket).await {
             Ok(p) => p,
             Err(err) => return Vec::new(),
         };
