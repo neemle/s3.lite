@@ -1,8 +1,6 @@
 //! Cache lifecycle: status transitions of one cache entry, retention rules, the per-bucket index (find, update, cleanup,
 //! delete), the process manager (buckets, trash) and the remote state check. Disk deletes go through the fake env.
 use super::common::*;
-use s3lite_gostd::prelude::GoTime as _;
-use s3lite_gostd::vendor::time;
 use s3lite_metacache::cmd::metacache::metacache;
 use s3lite_metacache::cmd::*;
 use s3lite_metacache::{MetacachePeer, MetacachePeerRef};
@@ -10,9 +8,9 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
 
-fn ago(secs: i64) -> time::Time {
+fn ago(secs: i64) -> s3lite_time::Timestamp {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;
-    time::Unix(now - secs, 0)
+    s3lite_time::Timestamp::from_secs_nanos(now - secs, 0)
 }
 
 fn started(id: &str, bucket: &str) -> metacache {

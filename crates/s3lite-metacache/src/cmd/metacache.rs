@@ -5,9 +5,7 @@ use super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use crate::pkg::console;
-use crate::vendor::time;
 use crate::domain::kernel::pathx;
-use crate::vendor::time::GoTime;
 
 pub type scanStatus = u8;
 
@@ -75,16 +73,16 @@ impl metacache {
     // worthKeeping indicates if the cache by itself is worth keeping.
     pub fn worthKeeping(&self) -> bool {
         let cache = self;
-        if !cache.finished() && time::Since(cache.lastUpdate) > metacacheMaxRunningAge {
+        if !cache.finished() && cache.lastUpdate.elapsed() > metacacheMaxRunningAge {
             // Not finished and update for metacacheMaxRunningAge, discard it.
             return false;
-        } else if cache.finished() && time::Since(cache.lastHandout) > 5 * metacacheMaxClientWait {
+        } else if cache.finished() && cache.lastHandout.elapsed() > 5 * metacacheMaxClientWait {
             // Keep for 15 minutes after we last saw the client.
             // Since the cache is finished keeping it a bit longer doesn't hurt us.
             return false;
         } else if cache.status == scanStateError || cache.status == scanStateNone {
             // Remove failed listings after 5 minutes.
-            return time::Since(cache.lastUpdate) > Duration::from_secs(5 * 60);
+            return cache.lastUpdate.elapsed() > Duration::from_secs(5 * 60);
         }
         true
     }
@@ -113,18 +111,18 @@ impl metacache {
                         Ok(m2) => {
                             if m2.status != scanStateStarted {
                                 if env().debug_log() {
-                                    console::Debugln(&["returning", &m.id, "due to scan state", &m2.status.to_string(), &Timestamp::now().Format(time::RFC3339)]);
+                                    console::Debugln(&["returning", &m.id, "due to scan state", &m2.status.to_string(), &Timestamp::now().to_rfc3339_secs()]);
                                 }
                                 return;
                             }
                             m = m2;
                             if env().debug_log() {
-                                console::Debugln(&["refreshed", &m.id, &Timestamp::now().Format(time::RFC3339)]);
+                                console::Debugln(&["refreshed", &m.id, &Timestamp::now().to_rfc3339_secs()]);
                             }
                         }
                         Err(_) => {
                             if env().debug_log() {
-                                console::Debugln(&["error refreshing", &m.id, &Timestamp::now().Format(time::RFC3339)]);
+                                console::Debugln(&["error refreshing", &m.id, &Timestamp::now().to_rfc3339_secs()]);
                             }
                         }
                     }
@@ -171,7 +169,7 @@ impl metacache {
             self.status = update.status;
         }
 
-        if self.status == scanStateStarted && time::Since(self.lastHandout) > metacacheMaxClientWait {
+        if self.status == scanStateStarted && self.lastHandout.elapsed() > metacacheMaxClientWait {
             // Drop if client hasn't been seen for 3 minutes.
             self.status = scanStateError;
             self.error = "client not seen".to_string();

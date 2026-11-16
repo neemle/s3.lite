@@ -7,7 +7,6 @@ use crate::prelude::*;
 use chrono::{DateTime, Utc};
 use crate::vendor::net_http as http;
 use crate::vendor::net_url as url; // net/url
-use crate::vendor::time;
 use crate::internal::auth;
 use crate::internal::http as xhttp;
 
@@ -50,7 +49,7 @@ impl credentialHeader {
     pub fn getScope(&self) -> String {
         let c = self;
         vec![
-            c.scope.date.Format(yyyymmdd),
+            c.scope.date.to_date_stamp(),
             c.scope.region.clone(),
             c.scope.service.clone(),
             c.scope.request.clone(),
@@ -103,7 +102,7 @@ pub fn parseCredentialHeader(credElement: &str, region: &str, stype: serviceType
         ..Default::default()
     };
     credElements = credElements[credElements.len() - 4..].to_vec();
-    cred.scope.date = match time::Parse(yyyymmdd, credElements[0]) {
+    cred.scope.date = match s3lite_time::Timestamp::parse_date_stamp(credElements[0]) {
         Ok(d) => d,
         Err(_) => return (ch, ErrMalformedCredentialDate),
     };
@@ -244,7 +243,7 @@ pub fn parsePreSignV4(query: &url::Values, region: &str, stype: serviceType) -> 
     }
 
     // Save date in native time.Time.
-    preSignV4Values.Date = match time::Parse(iso8601Format, &query.Get(xhttp::AmzDate)) {
+    preSignV4Values.Date = match s3lite_time::Timestamp::parse_iso8601_basic(&query.Get(xhttp::AmzDate)) {
         Ok(d) => d,
         Err(_) => return (psv, ErrMalformedPresignedDate),
     };

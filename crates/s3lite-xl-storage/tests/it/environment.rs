@@ -198,7 +198,7 @@ async fn inline_data_is_copied_into_a_clean_buffer_from_the_environment_pool() {
     fi.Name = "small".into();
     fi.DataDir = uuid::Uuid::new_v4().to_string();
     fi.Size = 5;
-    fi.ModTime = s3lite_gostd::vendor::time::Unix(1_700_000_000, 0);
+    fi.ModTime = s3lite_time::Timestamp::from_secs_nanos(1_700_000_000, 0);
     fi.Erasure.Index = 1;
     fi.Parts = vec![s3lite_types::cmd::ObjectPartInfo {
         Number: 1,

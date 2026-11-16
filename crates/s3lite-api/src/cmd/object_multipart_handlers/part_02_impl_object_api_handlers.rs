@@ -7,7 +7,6 @@ use futures::FutureExt;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
 use crate::vendor::mux;
-use crate::vendor::time;
 use crate::s3_client as s3client;
 use crate::s3_client::pkg::encrypt;
 use crate::s3_client::pkg::tags;
@@ -153,7 +152,7 @@ impl objectAPIHandlers {
             }
             metadata.insert(xhttp::AmzBucketReplicationStatus.to_string(), replication::Replica.to_string());
             metadata.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicaStatus), replication::Replica.to_string());
-            metadata.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicaTimestamp), UTCNow().Format(time::RFC3339Nano));
+            metadata.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicaTimestamp), UTCNow().to_rfc3339_nano());
         } else {
             metadata.remove(xhttp::AmzBucketReplicationStatus);
         }
@@ -176,8 +175,8 @@ impl objectAPIHandlers {
             let mut srcRetentionTS = Timestamp::default();
             let mut srcLegalholdTS = Timestamp::default();
             if replicaTrusted {
-                srcRetentionTS = time::Parse(time::RFC3339, r.Header.Get(xhttp::SrvSourceObjectRetentionTimestamp).trim()).unwrap_or_default();
-                srcLegalholdTS = time::Parse(time::RFC3339, r.Header.Get(xhttp::SrvSourceObjectLegalHoldTimestamp).trim()).unwrap_or_default();
+                srcRetentionTS = s3lite_time::Timestamp::parse_rfc3339(r.Header.Get(xhttp::SrvSourceObjectRetentionTimestamp).trim()).unwrap_or_default();
+                srcLegalholdTS = s3lite_time::Timestamp::parse_rfc3339(r.Header.Get(xhttp::SrvSourceObjectLegalHoldTimestamp).trim()).unwrap_or_default();
                 let versionID = r.Form.Get(xhttp::VersionID).trim().to_string();
                 if versionID != "" {
                     match replicaStoredLock(&ctx, &getObjectInfo, &bucket, &object, &versionID).await {
@@ -200,7 +199,7 @@ impl objectAPIHandlers {
         }
         let dsc = mustReplicate(&ctx, &bucket, &object, getMustReplicateOptions(&metadata, "", Default::default(), replication::ObjectReplicationType, &ObjectOptions::default())).await;
         if dsc.ReplicateAny() {
-            metadata.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicationTimestamp), UTCNow().Format(time::RFC3339Nano));
+            metadata.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicationTimestamp), UTCNow().to_rfc3339_nano());
             metadata.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicationStatus), dsc.PendingStatus());
         }
 
@@ -229,7 +228,7 @@ impl objectAPIHandlers {
         };
         // Completion orders the upload's persisted tag state under the object lock.
         if opts.ReplicationRequest && !opts.ReplicationSourceTaggingTimestamp.is_zero() {
-            let v = opts.ReplicationSourceTaggingTimestamp.Format(time::RFC3339Nano);
+            let v = opts.ReplicationSourceTaggingTimestamp.to_rfc3339_nano();
             metadata.insert(format!("{}{}", ReservedMetadataPrefixLower, TaggingTimestamp), v.clone());
             opts.UserDefined.insert(format!("{}{}", ReservedMetadataPrefixLower, TaggingTimestamp), v);
         }

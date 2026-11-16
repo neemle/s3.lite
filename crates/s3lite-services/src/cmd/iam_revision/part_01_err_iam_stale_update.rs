@@ -10,7 +10,6 @@ use crate::madmin;
 use crate::internal::auth;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
-use crate::vendor::time;
 use crate::vendor::etcd::concurrency;
 use super::*;
 
@@ -141,7 +140,7 @@ pub async fn setIAMParentRevocationClaim(ctx: &Ctx, store: &dyn IAMStorageAPI, p
         return Err(anyhow::Error::new(IamRevisionError::StaleUpdate));
     }
     if !r.RevokedBefore.is_zero() {
-        claims.insert(iamParentRevocationClaim.to_string(), serde_json::Value::String(r.RevokedBefore.Format(time::RFC3339Nano)));
+        claims.insert(iamParentRevocationClaim.to_string(), serde_json::Value::String(r.RevokedBefore.to_rfc3339_nano()));
     }
     Ok(())
 }
@@ -151,7 +150,7 @@ pub fn iamCredentialSurvivesRevocation(cred: &auth::Credentials, at: Timestamp) 
         return true;
     }
     let s = cred.Claims.get(iamParentRevocationClaim).and_then(|v| v.as_str()).unwrap_or("").to_string();
-    match time::Parse(time::RFC3339Nano, &s) {
+    match s3lite_time::Timestamp::parse_rfc3339(&s) {
         Ok(issuedAfter) => !issuedAfter.is_before(&at),
         Err(_) => false,
     }

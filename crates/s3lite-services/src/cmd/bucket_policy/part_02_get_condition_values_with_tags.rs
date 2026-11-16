@@ -7,7 +7,6 @@ use crate::vendor::json;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
 use crate::vendor::net_url as url;
-use crate::vendor::time;
 use crate::vendor::jsoniter;
 use crate::s3_client::pkg::policy as s3clientpolicy;
 use crate::s3_client::pkg::tags;
@@ -118,7 +117,7 @@ pub fn getConditionValuesWithTags(r: &Request, lc: &str, cred: &auth::Credential
     // verification. A date that does not parse leaves the key absent; the
     // verifier rejects the request as ErrMalformedPresignedDate.
     if authType == authTypePresigned {
-        if let Ok(signedDate) = time::Parse(iso8601Format, &r.Form.Get(xhttp::AmzDate)) {
+        if let Ok(signedDate) = s3lite_time::Timestamp::parse_iso8601_basic(&r.Form.Get(xhttp::AmzDate)) {
             args.insert("signatureAge".to_string(), vec![(currTime - signedDate).num_milliseconds().to_string()]);
         }
     }

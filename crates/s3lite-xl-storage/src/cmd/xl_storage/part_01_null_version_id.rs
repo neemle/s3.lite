@@ -10,7 +10,6 @@ use uuid::Uuid;
 use s3lite_ctx::Ctx;
 use crate::domain::kernel::pathx;
 use crate::domain::kernel::units;
-use crate::vendor::time;
 use crate::madmin;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::replication;

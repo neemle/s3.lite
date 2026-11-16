@@ -4,7 +4,6 @@ use crate::prelude::*;
 use super::super::metacache::metacache;
 use crate::vendor::errors;
 use crate::vendor::io;
-use crate::vendor::time;
 use s3lite_ctx::Ctx;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::object::lock;
@@ -258,11 +257,11 @@ impl erasureObjects {
                             err = Some(e);
                         }
                     }
-                    if err.is_none() && time::Since(meta.lastHandout) > metacacheMaxClientWait {
+                    if err.is_none() && meta.lastHandout.elapsed() > metacacheMaxClientWait {
                         cancel.cancel();
                         exit = true;
                         meta.status = scanStateError;
-                        meta.error = format!("listing canceled since time since last handout was {}s ago", time::Since(meta.lastHandout).as_secs());
+                        meta.error = format!("listing canceled since time since last handout was {}s ago", meta.lastHandout.elapsed().as_secs());
                         o.debugln(&[&(color::Green("saveMetaCacheStream: ") + &meta.error)]);
                         match o.updateMetacacheListing(meta.clone(), &rpc).await {
                             Ok(m) => {

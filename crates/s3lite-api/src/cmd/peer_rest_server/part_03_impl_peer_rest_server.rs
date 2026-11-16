@@ -13,7 +13,6 @@ use crate::vendor::gob;
 use crate::vendor::mux;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
-use crate::vendor::time;
 use crate::vendor::net_url as url;
 use crate::madmin;
 use crate::madmin::logger::log;
@@ -249,7 +248,7 @@ impl peerRESTServer {
             }
         };
 
-        if lrTime.Sub(*currentReleaseTime.read()) <= Duration::ZERO {
+        if lrTime.saturating_duration_since(*currentReleaseTime.read()) <= Duration::ZERO {
             self.writeErrorResponse(w, &anyhow!("server is running the latest version: {}", Version));
             return;
         }

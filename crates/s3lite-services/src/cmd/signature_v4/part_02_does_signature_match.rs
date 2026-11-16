@@ -4,7 +4,6 @@ use crate::prelude::*;
 use chrono::{DateTime, Utc};
 use subtle::ConstantTimeEq;
 use crate::vendor::net_http as http;
-use crate::vendor::time;
 use crate::s3_client::pkg::s3utils;
 use crate::s3_client::pkg::set;
 use crate::internal::auth;
@@ -60,11 +59,11 @@ pub async fn doesSignatureMatch(hashedPayload: &str, r: &http::Request, region: 
     }
 
     // Parse date header.
-    let t = match time::Parse(iso8601Format, &date) {
+    let t = match s3lite_time::Timestamp::parse_iso8601_basic(&date) {
         Ok(t) => t,
         Err(_) => return ErrMalformedDate,
     };
-    if signV4Values.Credential.scope.date.Format(yyyymmdd) != t.Format(yyyymmdd) {
+    if signV4Values.Credential.scope.date.to_date_stamp() != t.to_date_stamp() {
         return ErrSignatureDoesNotMatch;
     }
 

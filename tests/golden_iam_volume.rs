@@ -16,7 +16,6 @@ use s3lite_api::cmd::*;
 use s3lite_types::cmd::*;
 use s3lite_erasure::cmd::*;
 use s3lite_ctx::Ctx;
-use s3lite_api::vendor::time::GoTime;
 use std::path::{Path, PathBuf};
 
 struct Vol {

@@ -109,17 +109,17 @@ pub fn emptyFileStat() -> Vec<u8> {
 
 // time.Now().AddDate(0, -6, 0)
 fn six_months_ago() -> Timestamp {
-    GoTime::AddDate(&Timestamp::from(SystemTime::now()), 0, -6, 0)
+    Timestamp::from(SystemTime::now()).add_date(0, -6, 0)
 }
 
 /// runLs - the `ls -l` style long name of a directory entry
 pub fn runLs(fi: &FileInfo) -> String {
     let mtime = fi.mod_time;
-    let date = GoTime::Format(&mtime, "Jan 2");
+    let date = mtime.format("%b %-d").to_string();
     let year_or_time = if mtime.is_before(six_months_ago()) {
-        GoTime::Format(&mtime, "2006")
+        mtime.format("%Y").to_string()
     } else {
-        GoTime::Format(&mtime, "15:04")
+        mtime.format("%H:%M").to_string()
     };
     let perms = modeString(fromFileMode(fi.mode));
     format!(

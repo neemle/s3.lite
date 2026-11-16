@@ -37,6 +37,8 @@ zstd = { workspace = true }
 [dev-dependencies]
 sha2 = { workspace = true, features = ["oid"] }
 s3lite-testkit = { path = "../s3lite-testkit" }
+hex = { workspace = true }
+quick-xml = { workspace = true, features = ["serialize"] }
 tokio = { workspace = true, features = ["full", "test-util"] }
 
 [features]

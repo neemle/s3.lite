@@ -12,7 +12,6 @@ use crate::internal::bucket::replication;
 use crate::internal::config::storageclass;
 use crate::internal::ioutil as xioutil;
 use crate::madmin;
-use crate::vendor::time;
 use s3lite_ctx::Ctx;
 use s3lite_time::Timestamp;
 use s3lite_xl_storage::env::NsScanRequest;

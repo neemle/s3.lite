@@ -6,7 +6,6 @@ use const_format::concatcp;
 use parking_lot::RwLock as PLRwLock;
 use s3lite_auth::auth;
 use s3lite_ctx::Ctx;
-use s3lite_gostd::vendor::time;
 use s3lite_gostd::vendor::xsync;
 use s3lite_kernel::domain::kernel::pathjoin::pathJoin;
 use s3lite_policy::domain::policy;
@@ -189,7 +188,7 @@ pub(super) fn iam_store_is_zero(v: &i64) -> bool {
 }
 
 pub fn newPolicyDoc(p: policy::Policy) -> PolicyDoc {
-    let now = UTCNow().Round(time::Millisecond);
+    let now = UTCNow().round(std::time::Duration::from_millis(1));
     PolicyDoc {
         Version: 1,
         Policy: p,
@@ -210,7 +209,7 @@ pub fn defaultPolicyDoc(p: policy::Policy) -> PolicyDoc {
 
 impl PolicyDoc {
     pub fn update(&mut self, p: policy::Policy) {
-        let now = UTCNow().Round(time::Millisecond);
+        let now = UTCNow().round(std::time::Duration::from_millis(1));
         self.UpdateDate = now.clone();
         if self.CreateDate.is_zero() {
             self.CreateDate = now;

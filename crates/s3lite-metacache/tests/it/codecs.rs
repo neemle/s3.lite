@@ -1,7 +1,5 @@
 //! Wire formats of the cache types: the msgp maps of `metacache` and `listPathOptions` (they travel between nodes) and the
 //! JSON names of the cache state. Key sets, order, round trips, truncation and corruption.
-use s3lite_gostd::prelude::GoTime as _;
-use s3lite_gostd::vendor::time;
 use s3lite_metacache::cmd::metacache::metacache;
 use s3lite_metacache::cmd::*;
 use s3lite_testkit::catch_panic;
@@ -13,10 +11,10 @@ fn map_keys(b: &[u8]) -> Vec<String> {
 
 fn sample() -> metacache {
     metacache {
-        ended: time::Unix(1_700_000_300, 0),
-        started: time::Unix(1_700_000_000, 5),
-        lastHandout: time::Unix(1_700_000_200, 0),
-        lastUpdate: time::Unix(1_700_000_250, 0),
+        ended: s3lite_time::Timestamp::from_secs_nanos(1_700_000_300, 0),
+        started: s3lite_time::Timestamp::from_secs_nanos(1_700_000_000, 5),
+        lastHandout: s3lite_time::Timestamp::from_secs_nanos(1_700_000_200, 0),
+        lastUpdate: s3lite_time::Timestamp::from_secs_nanos(1_700_000_250, 0),
         bucket: "bkt".to_string(),
         filter: "f".to_string(),
         id: "0b7a7c1e".to_string(),

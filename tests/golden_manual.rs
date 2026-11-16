@@ -436,9 +436,4 @@ fn unset_time_reads_like_go_zero_time() {
     assert!(msgp::timeIsGoZero(&msgp::goZeroTime()));
     assert!(!msgp::timeIsGoZero(&Timestamp::epoch()));
     assert!(!msgp::timeIsGoZero(&chrono::Utc.timestamp_opt(0, 1).unwrap().into()));
-    // Go-layout formatting of an unset time (the formatter every Format/String goes through)
-    use s3lite_api::vendor::time::GoTime;
-    assert_eq!(Timestamp::default().Format("2006-01-02T15:04:05Z07:00"), "0001-01-01T00:00:00Z");
-    assert_eq!(Timestamp::epoch().Format("2006-01-02T15:04:05Z07:00"), "1970-01-01T00:00:00Z");
-    assert_eq!(Timestamp::from(chrono::Utc.timestamp_opt(1_700_000_000, 0).unwrap()).Format("2006-01-02T15:04:05Z07:00"), "2023-11-14T22:13:20Z");
 }

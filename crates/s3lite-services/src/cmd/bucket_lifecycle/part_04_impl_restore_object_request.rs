@@ -7,7 +7,6 @@ use std::sync::atomic::{AtomicI32, AtomicI64, Ordering};
 use tokio::sync::mpsc;
 use s3lite_ctx::Ctx;
 use crate::vendor::net_http as http;
-use crate::vendor::time;
 use crate::madmin;
 use crate::s3_client::pkg::tags;
 use crate::internal::amztime;

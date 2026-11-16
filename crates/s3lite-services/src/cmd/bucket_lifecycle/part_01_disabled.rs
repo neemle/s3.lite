@@ -6,7 +6,6 @@ use std::any::Any;
 use std::sync::atomic::{AtomicI32, AtomicI64, Ordering};
 use tokio::sync::mpsc;
 use s3lite_ctx::Ctx;
-use crate::vendor::time;
 use xxhash_rust::xxh3::xxh3_64;
 use crate::madmin;
 use crate::s3_client::pkg::tags;
@@ -64,7 +63,7 @@ pub fn NewLifecycleSys() -> Box<LifecycleSys> {
     Box::new(LifecycleSys {})
 }
 
-pub fn ilmTrace(startTime: Timestamp, duration: time::Duration, oi: &ObjectInfo, event: &str, metadata: Option<HashMap<String, String>>, err: &str) -> madmin::TraceInfo {
+pub fn ilmTrace(startTime: Timestamp, duration: std::time::Duration, oi: &ObjectInfo, event: &str, metadata: Option<HashMap<String, String>>, err: &str) -> madmin::TraceInfo {
     let sz = oi.GetActualSize().unwrap_or_default();
     let mut metadata = match metadata {
         None => HashMap::new(),
@@ -90,7 +89,7 @@ impl LifecycleSys {
     pub fn trace(&self, oi: ObjectInfo) -> Box<dyn Fn(&str, Option<HashMap<String, String>>, Option<&Error>) + Send + Sync> {
         let startTime = Timestamp::now();
         return Box::new(move |event: &str, metadata: Option<HashMap<String, String>>, err: Option<&Error>| {
-            let duration = time::Since(startTime);
+            let duration = startTime.elapsed();
             if globalTrace.NumSubscribers(madmin::TraceILM) > 0 {
                 let mut e = String::new();
                 if let Some(err) = err {

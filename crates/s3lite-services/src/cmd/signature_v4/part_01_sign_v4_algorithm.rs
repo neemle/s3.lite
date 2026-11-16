@@ -6,7 +6,6 @@ use chrono::{DateTime, Utc};
 use subtle::ConstantTimeEq;
 use crate::vendor::net_http as http;
 use crate::vendor::net_url as url;
-use crate::vendor::time;
 use crate::s3_client::pkg::s3utils;
 use crate::s3_client::pkg::set;
 use crate::internal::auth;
@@ -50,8 +49,6 @@ use super::*;
 
 // AWS Signature Version '4' constants.
 pub const signV4Algorithm: &str = "AWS4-HMAC-SHA256";
-pub const iso8601Format: &str = "20060102T150405Z";
-pub const yyyymmdd: &str = "20060102";
 
 // type serviceType string
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -131,7 +128,7 @@ pub fn getCanonicalRequest(extractedSignedHeaders: &http::Header, payload: &str,
 // getScope generate a string of a specific date, an AWS region, and a service.
 pub fn getScope(t: Timestamp, region: &str) -> String {
     let scope = vec![
-        t.Format(yyyymmdd),
+        t.to_date_stamp(),
         region.to_string(),
         serviceS3.0.to_string(),
         "aws4_request".to_string(),
@@ -167,7 +164,7 @@ fn goStringBytes(s: &str) -> Vec<u8> {
 
 // getStringToSign a string based on selected query values.
 pub fn getStringToSign(canonicalRequest: &str, t: Timestamp, scope: &str) -> String {
-    let mut stringToSign = signV4Algorithm.to_string() + "\n" + &t.Format(iso8601Format) + "\n";
+    let mut stringToSign = signV4Algorithm.to_string() + "\n" + &t.to_iso8601_basic() + "\n";
     stringToSign += &(scope.to_string() + "\n");
     // the canonical request is a Go string: header bytes that are not UTF-8 are escaped in the String (msgp::GoStringFromBytes),
     // the client signed the original bytes
@@ -178,7 +175,7 @@ pub fn getStringToSign(canonicalRequest: &str, t: Timestamp, scope: &str) -> Str
 
 // getSigningKey hmac seed to calculate final signature.
 pub fn getSigningKey(secretKey: &str, t: Timestamp, region: &str, stype: serviceType) -> Vec<u8> {
-    let date = sumHMAC(("AWS4".to_string() + secretKey).as_bytes(), t.Format(yyyymmdd).as_bytes());
+    let date = sumHMAC(("AWS4".to_string() + secretKey).as_bytes(), t.to_date_stamp().as_bytes());
     let regionBytes = sumHMAC(&date, region.as_bytes());
     let service = sumHMAC(&regionBytes, stype.0.as_bytes());
     let signingKey = sumHMAC(&service, "aws4_request".as_bytes());
@@ -230,11 +227,11 @@ pub async fn doesPolicySignatureV4Match(formValues: &http::Header) -> (auth::Cre
 
     let dateStr = formValues.Get(xhttp::AmzDate);
     if dateStr != "" {
-        let t = match time::Parse(iso8601Format, &dateStr) {
+        let t = match s3lite_time::Timestamp::parse_iso8601_basic(&dateStr) {
             Ok(t) => t,
             Err(_) => return (cred, ErrMalformedDate),
         };
-        if credHeader.scope.date.Format(yyyymmdd) != t.Format(yyyymmdd) {
+        if credHeader.scope.date.to_date_stamp() != t.to_date_stamp() {
             return (cred, ErrSignatureDoesNotMatch);
         }
     }
@@ -300,7 +297,7 @@ pub async fn doesPresignedSignatureMatch(hashedPayload: &str, r: &http::Request,
 
     // Save the date and expires.
     let t = pSignValues.Date;
-    if pSignValues.Credential.scope.date.Format(yyyymmdd) != t.Format(yyyymmdd) {
+    if pSignValues.Credential.scope.date.to_date_stamp() != t.to_date_stamp() {
         return ErrSignatureDoesNotMatch;
     }
     let expireSeconds = pSignValues.Expires.as_secs() as i64;
@@ -320,7 +317,7 @@ pub async fn doesPresignedSignatureMatch(hashedPayload: &str, r: &http::Request,
     query.Set(xhttp::AmzAlgorithm, signV4Algorithm);
 
     // Construct the query.
-    query.Set(xhttp::AmzDate, &t.Format(iso8601Format));
+    query.Set(xhttp::AmzDate, &t.to_iso8601_basic());
     query.Set(xhttp::AmzExpires, &expireSeconds.to_string());
     query.Set(xhttp::AmzSignedHeaders, &pSignValues.SignedHeaders.join(";"));
     query.Set(xhttp::AmzCredential, &(cred.AccessKey.clone() + SlashSeparator + &pSignValues.Credential.getScope()));

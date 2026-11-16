@@ -11,7 +11,6 @@ use crate::internal::http as xhttp;
 use crate::internal::ioutil as xioutil;
 use crate::pkg::net as xnet;
 use crate::vendor::net_url as url;
-use crate::vendor::time;
 use crate::vendor::gob;
 use s3lite_ctx::Ctx;
 use tokio::sync::mpsc;
@@ -83,7 +82,7 @@ impl peerRESTClientRoot for peerRESTClient {
         values.Set(peerRESTDryRun, &dryRun.to_string());
         values.Set(peerRESTSubSys, subSys);
         if let Some(execAt) = execAt {
-            values.Set(peerRESTExecAt, &execAt.Format(time::RFC3339Nano));
+            values.Set(peerRESTExecAt, &execAt.to_rfc3339_nano());
         }
         let conn = (self.gridConn)();
         signalServiceRPC.Call(grid::Ctx::default(), asRequester(&conn), values).await?;

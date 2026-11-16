@@ -9,7 +9,6 @@ use s3lite_ctx::Ctx;
 use crate::vendor::xml;
 use crate::vendor::io;
 use crate::vendor::net_http as http;
-use crate::vendor::time;
 use xxhash_rust::xxh3::xxh3_64;
 use crate::madmin;
 use crate::s3_client::pkg::tags;
@@ -223,7 +222,7 @@ pub fn auditTierActions(ctx: &Ctx, tier: &str, bytes: i64) -> Box<dyn Fn(Option<
         };
 
         if err.is_none() {
-            let since = time::Since(startTime);
+            let since = startTime.elapsed();
             op.TimeToResponseNS = since.as_nanos() as i64;
             globalTierMetrics.Observe(&tier, since);
             globalTierMetrics.logSuccess(&tier);

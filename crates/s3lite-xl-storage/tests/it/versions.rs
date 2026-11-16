@@ -1,7 +1,6 @@
 //! Versions: xl.meta written, read, updated and deleted through the StorageAPI, with the on-disk layout asserted.
 use crate::common::*;
-use s3lite_gostd::prelude::GoTime;
-use s3lite_gostd::vendor::time::Unix;
+use s3lite_time::Timestamp;
 use s3lite_ports::ports::storage::{DeleteVersionOpts, FileSource, RenameMove, StoragePath, VersionLoc};
 use s3lite_types::cmd::{newFileInfo, FileInfo, ObjectPartInfo, RenameOptions, StorageError as SE, UpdateMetadataOpts};
 use s3lite_types::reloc::xl_consts::ReadOptions;
@@ -23,7 +22,7 @@ fn version(object: &str, version_id: &str, secs: i64) -> FileInfo {
     fi.VersionID = version_id.to_string();
     fi.DataDir = Uuid::new_v4().to_string();
     fi.Size = 1000;
-    fi.ModTime = Unix(secs, 0);
+    fi.ModTime = Timestamp::from_secs_nanos(secs, 0);
     fi.Erasure.Index = 1;
     fi.Parts = vec![ObjectPartInfo {
         Number: 1,
@@ -127,7 +126,7 @@ async fn a_delete_marker_is_a_version_of_its_own() {
     marker.Name = "obj".into();
     marker.VersionID = m.clone();
     marker.Deleted = true;
-    marker.ModTime = Unix(1_700_000_200, 0);
+    marker.ModTime = Timestamp::from_secs_nanos(1_700_000_200, 0);
     write(&d, "obj", marker).await;
 
     let latest = read(&d, "obj", "").await.unwrap();

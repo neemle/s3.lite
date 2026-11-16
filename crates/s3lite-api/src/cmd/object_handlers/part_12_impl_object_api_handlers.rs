@@ -30,7 +30,6 @@ use crate::internal::ioutil as xioutil;
 use crate::internal::kms;
 use crate::internal::logger;
 use crate::internal::s3select;
-use crate::vendor::time;
 use super::*;
 
 impl objectAPIHandlers {
@@ -154,7 +153,7 @@ impl objectAPIHandlers {
         }
 
         let dsc = mustReplicate(&ctx, &bucket, &object, getMustReplicateOptions(&objInfo.UserDefined, &tagsStr, objInfo.ReplicationStatus.clone(), replication::MetadataReplicationType, &opts)).await;
-        let stamp = UTCNow().Format(time::RFC3339Nano);
+        let stamp = UTCNow().to_rfc3339_nano();
         let mut opts = opts;
         opts.UserDefined = HashMap::new();
         opts.UserDefined.insert(format!("{}{}", ReservedMetadataPrefixLower, TaggingTimestamp), stamp.clone());
@@ -300,7 +299,7 @@ impl objectAPIHandlers {
         }
 
         let dsc = mustReplicate(&ctx, &bucket, &object, oi.getMustReplicateOptions(replication::MetadataReplicationType, &opts)).await;
-        let stamp = UTCNow().Format(time::RFC3339Nano);
+        let stamp = UTCNow().to_rfc3339_nano();
         opts.UserDefined = HashMap::new();
         opts.UserDefined.insert(format!("{}{}", ReservedMetadataPrefixLower, TaggingTimestamp), stamp.clone());
         if dsc.ReplicateAny() {

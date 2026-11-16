@@ -16,7 +16,6 @@ use crate::pkg::policy;
 use crate::pkg::sync::errgroup;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
-use crate::vendor::time;
 use super::*;
 
 /// The identity map a cleanup pass works on: regular users and service accounts (0) or STS accounts (1).
@@ -249,7 +248,7 @@ impl IAMStoreSys {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
-        let ttl = cred.Expiration.Sub(&UTCNow()).as_secs_f64() as i64;
+        let ttl = cred.Expiration.saturating_duration_since(&UTCNow()).as_secs_f64() as i64;
 
         let mut cache = self.lock();
 

@@ -30,7 +30,6 @@ use crate::internal::ioutil as xioutil;
 use crate::internal::kms;
 use crate::internal::logger;
 use crate::internal::s3select;
-use crate::vendor::time;
 use super::*;
 
 impl objectAPIHandlers {
@@ -344,7 +343,7 @@ impl objectAPIHandlers {
                         extractReplicationMetadataFromMime(&entryCtx, Some(&entryReq.Header), &mut metadata)?;
                         metadata.insert(xhttp::AmzBucketReplicationStatus.to_string(), replication::Replica.to_string());
                         metadata.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicaStatus), replication::Replica.to_string());
-                        metadata.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicaTimestamp), UTCNow().Format(time::RFC3339Nano));
+                        metadata.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicaTimestamp), UTCNow().to_rfc3339_nano());
                     }
 
                     let mut versionID: String = String::new();
@@ -404,7 +403,7 @@ impl objectAPIHandlers {
 
                     let dsc = mustReplicate(&ctx, &bucket, &object, getMustReplicateOptions(&metadata, "", replication::StatusType(String::new()), replication::ObjectReplicationType, &opts)).await;
                     if dsc.ReplicateAny() {
-                        metadata.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicationTimestamp), UTCNow().Format(time::RFC3339Nano));
+                        metadata.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicationTimestamp), UTCNow().to_rfc3339_nano());
                         metadata.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicationStatus), dsc.PendingStatus());
                     }
 

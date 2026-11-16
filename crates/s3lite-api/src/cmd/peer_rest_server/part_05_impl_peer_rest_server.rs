@@ -15,7 +15,6 @@ use crate::vendor::io;
 use crate::vendor::mux;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
-use crate::vendor::time;
 use crate::madmin;
 use crate::madmin::logger::log;
 use crate::internal::bucket::bandwidth;
@@ -314,7 +313,7 @@ impl peerRESTServer {
                 if !s3lite_errkit::is_stream_end(err) {
                     // If there is a disconnection before globalNetPerfMinDuration (we give a margin of error of 1 sec)
                     // would mean the network is not stable. Logging here will help in debugging network issues.
-                    if time::Since(connectTime) < (globalNetPerfMinDuration - Duration::from_secs(1)) {
+                    if connectTime.elapsed() < (globalNetPerfMinDuration - Duration::from_secs(1)) {
                         peersLogIf(&ctx, Some(err), &[]);
                     }
                 }

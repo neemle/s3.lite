@@ -1,6 +1,5 @@
 //! `healingTracker`: the heal progress of a replaced drive that `StorageAPI::Healing` hands out.
 use crate::common::*;
-use s3lite_gostd::prelude::GoTime;
 use s3lite_kernel::domain::kernel::objnames::sysMetaBucket;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_ports::cmd::healing_tracker::{

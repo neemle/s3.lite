@@ -5,7 +5,6 @@ use super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use crate::vendor::json; // encoding/json
-use crate::vendor::time;
 use crate::s3_client::pkg::tags;
 use crate::internal::bucket::encryption as bucketsse;
 use crate::internal::bucket::object::lock as objectlock;
@@ -243,7 +242,7 @@ pub fn compareBucketConfigStates(a: &bucketConfigState, b: &bucketConfigState) -
         return -1;
     }
     if a.real {
-        let n = a.at.Compare(b.at);
+        let n = a.at.cmp(&b.at) as i32;
         if n != 0 {
             return n;
         }
@@ -266,7 +265,7 @@ pub fn localBucketConfigUpdatedAt(meta: impl std::borrow::Borrow<BucketMetadata>
     let mut now = now;
     for lower in [created, at] {
         if !now.is_after(lower) {
-            now = lower.Add(time::Nanosecond);
+            now = (lower + std::time::Duration::from_nanos(1));
         }
     }
     return now;

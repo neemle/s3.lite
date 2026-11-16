@@ -5,7 +5,6 @@ use crate::prelude::*;
 use std::sync::atomic::Ordering;
 use tokio::sync::mpsc;
 use crate::vendor::gob;
-use crate::vendor::time;
 use crate::vendor::net_url as url;
 use crate::madmin;
 use crate::internal::bucket::bandwidth;
@@ -134,7 +133,7 @@ impl peerRESTClient {
         // if ti, ok := info.Config["time-info"].(madmin.TimeInfo); ok {
         if let Some(v) = info.Config.get_mut("time-info") {
             if let Ok(mut ti) = serde_json::from_value::<madmin::TimeInfo>(v.clone()) {
-                let rt = time::Since(sent).as_millis() as i32;
+                let rt = sent.elapsed().as_millis() as i32;
                 ti.RoundtripDuration = rt;
                 if let Ok(nv) = serde_json::to_value(&ti) {
                     *v = nv;

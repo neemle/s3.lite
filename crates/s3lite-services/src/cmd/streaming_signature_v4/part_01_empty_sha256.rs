@@ -93,7 +93,7 @@ impl s3ChunkedReader {
         // Calculate string to sign.
         let alg = format!("{}\n", signV4ChunkedAlgorithm);
         let stringToSign = alg
-            + &self.seedDate.Format(iso8601Format)
+            + &self.seedDate.format("%Y%m%dT%H%M%SZ").to_string()
             + "\n"
             + &getScope(self.seedDate, &self.region)
             + "\n"
@@ -119,7 +119,7 @@ impl s3ChunkedReader {
         // Calculate string to sign.
         let alg = format!("{}\n", signV4ChunkedAlgorithmTrailer);
         let stringToSign = alg
-            + &self.seedDate.Format(iso8601Format)
+            + &self.seedDate.format("%Y%m%dT%H%M%SZ").to_string()
             + "\n"
             + &getScope(self.seedDate, &self.region)
             + "\n"
@@ -203,7 +203,7 @@ pub async fn calculateSeedSignature(r: &mut nethttp::Request, trailers: bool) ->
         Err(_) => return (cred, String::new(), String::new(), epoch, ErrMalformedDate),
         Ok(d) => Timestamp(d.and_utc()),
     };
-    if signV4Values.Credential.scope.date.Format(yyyymmdd) != date.Format(yyyymmdd) {
+    if signV4Values.Credential.scope.date.format("%Y%m%d").to_string() != date.format("%Y%m%d").to_string() {
         return (cred, String::new(), String::new(), epoch, ErrSignatureDoesNotMatch);
     }
 

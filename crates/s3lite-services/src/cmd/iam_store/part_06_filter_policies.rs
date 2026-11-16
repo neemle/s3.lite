@@ -16,7 +16,6 @@ use crate::pkg::policy;
 use crate::pkg::sync::errgroup;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
-use crate::vendor::time;
 use crate::vendor::xsync;
 use super::*;
 
@@ -80,7 +79,7 @@ impl IAMStoreSys {
                     p = found.clone();
                 }
                 None => {
-                    let ctx = Ctx::background().with_timeout(5 * time::Second);
+                    let ctx = Ctx::background().with_timeout(5 * std::time::Duration::from_secs(1));
                     // Retain writeMu to serialize cache revisions, but let cached
                     // authorization readers proceed while storage is unavailable.
                     cache.unlockCache();

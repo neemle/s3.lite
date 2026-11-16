@@ -28,7 +28,6 @@ use crate::internal::ioutil as xioutil;
 use crate::internal::kms;
 use crate::internal::logger;
 use crate::internal::s3select;
-use crate::vendor::time;
 use super::*;
 
 impl objectAPIHandlers {
@@ -110,11 +109,11 @@ impl objectAPIHandlers {
                     Box::pin(async move {
                         oi.UserDefined.insert(xhttp::AmzObjectLockLegalHold.to_lowercase(), legalHoldC.Status.to_string().to_uppercase());
                         let prev = oi.UserDefined.get(&format!("{}{}", ReservedMetadataPrefixLower, ObjectLockLegalHoldTimestamp)).cloned().unwrap_or_default();
-                        oi.UserDefined.insert(format!("{}{}", ReservedMetadataPrefixLower, ObjectLockLegalHoldTimestamp), monotonicMetadataTimestamp(&UTCNow().Format(time::RFC3339Nano), &prev));
+                        oi.UserDefined.insert(format!("{}{}", ReservedMetadataPrefixLower, ObjectLockLegalHoldTimestamp), monotonicMetadataTimestamp(&UTCNow().to_rfc3339_nano(), &prev));
 
                         let dsc = mustReplicate(&ctxC, &bucketC, &objectC, oi.getMustReplicateOptions(replication::MetadataReplicationType, &optsC)).await;
                         if dsc.ReplicateAny() {
-                            oi.UserDefined.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicationTimestamp), UTCNow().Format(time::RFC3339Nano));
+                            oi.UserDefined.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicationTimestamp), UTCNow().to_rfc3339_nano());
                             oi.UserDefined.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicationStatus), dsc.PendingStatus());
                         }
                         (oi, dsc, None)
@@ -326,10 +325,10 @@ impl objectAPIHandlers {
                             oi.UserDefined.insert(xhttp::AmzObjectLockRetainUntilDate.to_lowercase(), String::new());
                         }
                         let prev = oi.UserDefined.get(&format!("{}{}", ReservedMetadataPrefixLower, ObjectLockRetentionTimestamp)).cloned().unwrap_or_default();
-                        oi.UserDefined.insert(format!("{}{}", ReservedMetadataPrefixLower, ObjectLockRetentionTimestamp), monotonicMetadataTimestamp(&UTCNow().Format(time::RFC3339Nano), &prev));
+                        oi.UserDefined.insert(format!("{}{}", ReservedMetadataPrefixLower, ObjectLockRetentionTimestamp), monotonicMetadataTimestamp(&UTCNow().to_rfc3339_nano(), &prev));
                         dsc = mustReplicate(&ctxC, &bucketC, &objectC, oi.getMustReplicateOptions(replication::MetadataReplicationType, &optsC)).await;
                         if dsc.ReplicateAny() {
-                            oi.UserDefined.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicationTimestamp), UTCNow().Format(time::RFC3339Nano));
+                            oi.UserDefined.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicationTimestamp), UTCNow().to_rfc3339_nano());
                             oi.UserDefined.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicationStatus), dsc.PendingStatus());
                         }
                         (oi, dsc, None)

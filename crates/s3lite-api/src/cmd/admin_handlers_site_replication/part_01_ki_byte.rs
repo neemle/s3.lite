@@ -5,7 +5,6 @@ use std::io::Read;
 use std::sync::atomic::Ordering;
 use crate::vendor::mux;
 use crate::vendor::net_http::{self, Request};
-use crate::vendor::time as gotime;
 use crate::madmin;
 use s3lite_ctx::Ctx;
 use crate::internal::http as xhttp;
@@ -114,7 +113,7 @@ impl adminAPIHandlers {
 
         let mut err: Option<Error> = None;
         if operation == madmin::MakeWithVersioningBktOp {
-            let createdAt = match gotime::Parse(gotime::RFC3339Nano, r.Form.Get("createdAt").trim()) {
+            let createdAt = match s3lite_time::Timestamp::parse_rfc3339(r.Form.Get("createdAt").trim()) {
                 Ok(t) => t,
                 Err(cerr) => timeSentinel.clone(),
             };

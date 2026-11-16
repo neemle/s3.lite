@@ -11,7 +11,6 @@ use s3lite_ports::cmd::object_api_interface::{
 };
 use s3lite_types::reloc::replication::{newReplicateTargetDecision, ReplicateDecision};
 use s3lite_types::reloc::xl_consts::nullVersionID;
-use s3lite_gostd::prelude::GoTime;
 use s3lite_types::cmd::{FileInfo, ObjectInfo};
 use std::sync::Arc;
 

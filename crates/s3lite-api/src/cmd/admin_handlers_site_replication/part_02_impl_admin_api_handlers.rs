@@ -6,7 +6,6 @@ use std::sync::atomic::Ordering;
 use crate::vendor::gob;
 use crate::vendor::mux;
 use crate::vendor::net_http::{self, Request};
-use crate::vendor::time as gotime;
 use crate::madmin;
 use crate::internal::http as xhttp;
 use crate::internal::ioutil as xioutil;

@@ -1,7 +1,6 @@
 //! Malformed or unusual server answers: every parser reports garbage as an error, optional parts may be missing.
 use crate::common::*;
 use crate::fake::{Fake, Resp};
-use s3lite_gostd::vendor::time::GoTime as _;
 use s3lite_s3client::{credentials, GetObjectOptions, ListObjectsOptions, Options, PutObjectOptions, ToErrorResponse};
 use tokio::io::AsyncReadExt;
 

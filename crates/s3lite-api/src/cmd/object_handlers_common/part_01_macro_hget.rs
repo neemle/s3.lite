@@ -16,7 +16,6 @@ use crate::internal::hash;
 use crate::internal::http as xhttp;
 use s3lite_ctx::Ctx;
 use crate::vendor::net_http;
-use crate::vendor::time;
 use super::*;
 
 // Go: http.Header.Get(key) -> "" when missing.
@@ -67,7 +66,7 @@ impl federatedWriteTransport {
                 if let Ok(resp) = &resp {
                     if resp.StatusCode == net_http::StatusOK {
                         *modified.lock() =
-                            time::Parse(time::RFC3339Nano, hget!(resp.Header, federatedLastModified)).unwrap_or_default();
+                            s3lite_time::Timestamp::parse_rfc3339(hget!(resp.Header, federatedLastModified)).unwrap_or_default();
                     }
                 }
             }
@@ -78,7 +77,7 @@ impl federatedWriteTransport {
 
 pub fn setFederatedWriteTime(w: &mut dyn net_http::ResponseWriter, r: &net_http::Request, modified: Timestamp) {
     if isFederatedInternalRequest(&r.UserAgent()) && !modified.is_zero() {
-        hset!(w.Header(), federatedLastModified, modified.Format(time::RFC3339Nano));
+        hset!(w.Header(), federatedLastModified, modified.to_rfc3339_nano());
     }
 }
 
@@ -116,7 +115,7 @@ pub fn checkCopyObjectPreconditions(
     // If the object doesn't have a modtime (IsZero), or the modtime
     // is obviously garbage (Unix time == 0), then ignore modtimes
     // and don't process the If-Modified-Since header.
-    if objInfo.ModTime.is_zero() || objInfo.ModTime.is_equal(time::Unix(0, 0)) {
+    if objInfo.ModTime.is_zero() || objInfo.ModTime.is_equal(s3lite_time::Timestamp::from_secs_nanos(0, 0)) {
         return false;
     }
 
@@ -126,7 +125,7 @@ pub fn checkCopyObjectPreconditions(
         setCommonHeaders(w);
 
         // set object-related metadata headers
-        hset!(w.Header(), xhttp::LastModified, objInfo.ModTime.Format(net_http::TimeFormat));
+        hset!(w.Header(), xhttp::LastModified, objInfo.ModTime.to_http_date());
 
         if objInfo.ETag != "" {
             hset!(w.Header(), xhttp::ETag, format!("\"{}\"", objInfo.ETag));
@@ -205,7 +204,7 @@ pub fn checkPreconditionsPUT(
     // If the object doesn't have a modtime (IsZero), or the modtime
     // is obviously garbage (Unix time == 0), then ignore modtimes
     // and don't process the If-Modified-Since header.
-    if objInfo.ModTime.is_zero() || objInfo.ModTime.is_equal(time::Unix(0, 0)) {
+    if objInfo.ModTime.is_zero() || objInfo.ModTime.is_equal(s3lite_time::Timestamp::from_secs_nanos(0, 0)) {
         return false;
     }
 
@@ -220,7 +219,7 @@ pub fn checkPreconditionsPUT(
         setCommonHeaders(w);
 
         // set object-related metadata headers
-        hset!(w.Header(), xhttp::LastModified, objInfo.ModTime.Format(net_http::TimeFormat));
+        hset!(w.Header(), xhttp::LastModified, objInfo.ModTime.to_http_date());
 
         if objInfo.ETag != "" {
             hset!(w.Header(), xhttp::ETag, format!("\"{}\"", objInfo.ETag));
@@ -288,7 +287,7 @@ pub fn writeHeadersPrecondition(w: &mut dyn net_http::ResponseWriter, objInfo: &
     setCommonHeaders(w);
 
     // set object-related metadata headers
-    hset!(w.Header(), xhttp::LastModified, objInfo.ModTime.Format(net_http::TimeFormat));
+    hset!(w.Header(), xhttp::LastModified, objInfo.ModTime.to_http_date());
 
     if objInfo.ETag != "" {
         hset!(w.Header(), xhttp::ETag, format!("\"{}\"", objInfo.ETag));
@@ -299,7 +298,7 @@ pub fn writeHeadersPrecondition(w: &mut dyn net_http::ResponseWriter, objInfo: &
     }
 
     if !objInfo.Expires.is_zero() {
-        hset!(w.Header(), xhttp::Expires, objInfo.Expires.Format(net_http::TimeFormat));
+        hset!(w.Header(), xhttp::Expires, objInfo.Expires.to_http_date());
     }
 
     if objInfo.CacheControl != "" {

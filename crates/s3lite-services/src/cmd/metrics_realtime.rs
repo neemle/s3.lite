@@ -3,7 +3,6 @@
 use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
-use crate::vendor::time;
 use crate::vendor::net_http as http;
 use crate::madmin;
 use crate::internal::disk;

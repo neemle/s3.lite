@@ -2,7 +2,6 @@
 #![allow(dead_code)]
 use async_trait::async_trait;
 use s3lite_ctx::Ctx;
-use s3lite_gostd::vendor::time;
 use s3lite_metacache::cmd::metacache::metacache;
 use s3lite_metacache::cmd::*;
 use s3lite_metacache::{set_env, BucketListingMeta, DeleteAllSupport, MetacacheEnv, MetacachePeer};
@@ -103,7 +102,7 @@ fn file_info(name: &str, v: Ver) -> FileInfo {
         Volume: "bucket".to_string(),
         Name: name.to_string(),
         VersionID: vid(n),
-        ModTime: time::Unix(mt, 0),
+        ModTime: s3lite_time::Timestamp::from_secs_nanos(mt, 0),
         Deleted: del,
         ..Default::default()
     };

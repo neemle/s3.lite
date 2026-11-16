@@ -11,7 +11,6 @@ use crate::internal::auth;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::vendor::net_http as http;
-use crate::vendor::time;
 use crate::vendor::etcd::concurrency;
 use futures::FutureExt;
 use super::*;
@@ -132,7 +131,7 @@ impl SiteReplicationSys {
         let mut err: Result<()> = Ok(());
         // TODO(port): Go uses a deferred closure to record metrics on every return; emulated by running body in an inner async block
         let res = self.healIAMDeletions_inner(ctx).await;
-        self.iamRevisionMetrics.healDurationMillis.store(time::Since(&started).as_millis() as i64, Ordering::SeqCst);
+        self.iamRevisionMetrics.healDurationMillis.store(started.elapsed().as_millis() as i64, Ordering::SeqCst);
         if res.is_err() {
             self.iamRevisionMetrics.healFailures.fetch_add(1, Ordering::SeqCst);
         } else {
@@ -271,7 +270,7 @@ pub fn iamReplicationMarker(item: &iamReplicationItem) -> (String, String) {
     if let Some(g) = &item.GroupRevocation {
         path = getGroupInfoPath(&g.Group);
     }
-    (path, item.Type.clone() + ":" + &item.UpdatedAt.Format(time::RFC3339Nano))
+    (path, item.Type.clone() + ":" + &item.UpdatedAt.to_rfc3339_nano())
 }
 
 impl IAMStoreSys {
@@ -339,7 +338,7 @@ pub async fn bestEffortIAMExpiration(ctx: &Ctx, store: &dyn IAMStorageAPI, path:
     if ctx.err().is_some() || (state.is_some() && state.as_ref().unwrap().failed.load(Ordering::SeqCst)) {
         return;
     }
-    let ctx = ctx.with_timeout(time::Second);
+    let ctx = ctx.with_timeout(std::time::Duration::from_secs(1));
     let _cancel = scopeguard::guard((), |_| ctx.cancel());
     // Failure leaves the expired record and its existing version intact.
     // Stop optional reclamation for this load, while still loading healthy

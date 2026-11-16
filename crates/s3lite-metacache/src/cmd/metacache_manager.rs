@@ -5,7 +5,6 @@ use crate::prelude::*;
 use s3lite_rt::supervisor::spawn_supervised;
 use s3lite_ctx::Ctx;
 use crate::internal::logger;
-use crate::vendor::time;
 use super::metacache::metacache;
 use once_cell::sync::Lazy;
 use tokio::sync::RwLock;
@@ -74,7 +73,7 @@ impl metacacheManager {
                         let keys: Vec<String> = g.trash.keys().cloned().collect();
                         for k in keys {
                             let v = g.trash.get(&k).unwrap().clone();
-                            if time::Since(v.lastUpdate) > metacacheMaxRunningAge {
+                            if v.lastUpdate.elapsed() > metacacheMaxRunningAge {
                                 v.delete(&Ctx::background()).await;
                                 g.trash.remove(&k);
                             }
@@ -155,7 +154,7 @@ impl metacacheManager {
         let keys: Vec<String> = caches.keys().cloned().collect();
         for k in keys {
             let mut v = caches.get(&k).unwrap().clone();
-            if time::Since(v.lastUpdate) > metacacheMaxRunningAge {
+            if v.lastUpdate.elapsed() > metacacheMaxRunningAge {
                 v.delete(&Ctx::background()).await;
                 continue;
             }
@@ -197,7 +196,7 @@ impl listPathOptions {
             return Err(anyhow::Error::new(StorageError::FileNotFound));
         }
         if cache.status == scanStateSuccess || cache.status == scanStateStarted {
-            if time::Since(cache.lastUpdate) > metacacheMaxRunningAge {
+            if cache.lastUpdate.elapsed() > metacacheMaxRunningAge {
                 // We got a stale entry, mark error on handling server.
                 let err = anyhow!("timeout: list {} not updated", cache.id);
                 cache.error = err.to_string();

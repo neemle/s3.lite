@@ -14,7 +14,6 @@ use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::vendor::net_http as http;
 use crate::vendor::net_url as url;
-use crate::vendor::time;
 use super::*;
 
 pub const iamRevisionProtocol: i64 = 1;
@@ -139,7 +138,7 @@ pub fn iamRevisionDigest(items: &HashMap<String, iamRevision>) -> String {
     for path in paths.iter() {
         let r = &items[path];
         // fmt.Fprintf(h, "%q %s %t %s\n", ...)
-        let line = format!("{:?} {} {} {}\n", path, r.timestamp().Format(time::RFC3339Nano), r.Deleted, r.RevokedBefore.Format(time::RFC3339Nano));
+        let line = format!("{:?} {} {} {}\n", path, r.timestamp().to_rfc3339_nano(), r.Deleted, r.RevokedBefore.to_rfc3339_nano());
         h.update(line.as_bytes());
     }
     return hex::encode(h.finalize());

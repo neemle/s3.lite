@@ -82,8 +82,6 @@ use crate::vendor::net_http as nethttp;
 use crate::vendor::net_http;
 use crate::vendor::net_textproto as textproto;
 use crate::vendor::net_url as url;
-use crate::vendor::time;
-use crate::vendor::time as gotime;
 use crate::vendor::xml;
 use crate::vendor::xsync;
 use crate::vendor::yaml;

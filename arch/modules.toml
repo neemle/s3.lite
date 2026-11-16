@@ -1508,7 +1508,7 @@ s3lite-gostd = [
   "vendor::option", "vendor::os", "vendor::procfs", "vendor::prometheus", "vendor::readahead",
   "vendor::reedsolomon", "vendor::s2", "vendor::selfupdate", "vendor::sftp", "vendor::singleflight",
   "vendor::sio_go", "vendor::ssh", "vendor::storage", "vendor::syscall", "vendor::tar",
-  "vendor::time", "vendor::x509", "vendor::xml", "vendor::xsync", "vendor::xxml",
+  "vendor::x509", "vendor::xml", "vendor::xsync", "vendor::xxml",
   "vendor::yaml", "vendor::zip", "vendor::zipindex",
 ]
 s3lite-gateway-ftp = [
@@ -1561,7 +1561,7 @@ s3lite-s3client = [
   "s3_client", "s3_client::pkg::policy", "s3_client::pkg::set", "s3_client::pkg::tags",
 ]
 s3lite-s3select = [
-  "internal::s3select",
+  "internal::s3select", "vendor::time",
 ]
 s3lite-services = [
   "cmd::admin_handler_utils", "cmd::admin_heal_ops", "cmd::admin_server_info", "cmd::api_datatypes",

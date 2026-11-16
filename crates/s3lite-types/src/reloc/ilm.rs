@@ -5,16 +5,12 @@ use crate::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;
-use s3lite_gostd::vendor::time::GoTime as _;
-use s3lite_gostd::vendor::{io, net_http as http, time, xml};
+use s3lite_gostd::vendor::{io, net_http as http, xml};
 use s3lite_kernel::domain::kernel::amztime;
 use s3lite_bucket_rules::internal::bucket::{encryption as sse, lifecycle};
 use s3lite_http::internal::http as xhttp;
 use s3lite_s3client::pkg::tags;
 use s3lite_s3select::internal::s3select;
-
-// Go layout of the ISO 8601 basic format (`signature_v4::iso8601Format`, which stays with the signature code).
-const iso8601Format: &str = "20060102T150405Z";
 
 // TransitionStatus status of transition
 pub const TransitionStatus: &str = "transition-status";
@@ -212,7 +208,7 @@ impl restoreObjStatus {
         if self.Ongoing() {
             return "ongoing-request=\"true\"".to_string();
         }
-        return format!("ongoing-request=\"false\", expiry-date=\"{}\"", self.expiry.Format(http::TimeFormat));
+        return format!("ongoing-request=\"false\", expiry-date=\"{}\"", self.expiry.to_http_date());
     }
 
     // Expiry returns expiry of restored object and true if restore-object has completed.
@@ -359,7 +355,7 @@ impl lcAuditEvent {
         tags.insert(ilmRuleID.to_string(), event.RuleID.clone());
 
         if !event.Due.is_zero() {
-            tags.insert(ilmDue.to_string(), event.Due.Format(iso8601Format));
+            tags.insert(ilmDue.to_string(), event.Due.format("%Y%m%dT%H%M%SZ").to_string());
         }
 
         // rule with Transition/NoncurrentVersionTransition in effect

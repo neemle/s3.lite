@@ -6,7 +6,6 @@ use crate::vendor::json;
 use crate::vendor::mux;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
-use crate::vendor::time;
 use crate::s3_client as s3c;
 use crate::internal::bucket::object::lock as objectlock;
 use crate::internal::bucket::replication;
@@ -50,7 +49,7 @@ impl objectAPIHandlers {
             }
         }
         // NOTE: 1:1 with Go, int(days/24) divides a time.Duration (nanoseconds) by 24
-        let resetBeforeDate = time::AddDate(UTCNow(), 0, 0, -1 * ((days / 24) as i64));
+        let resetBeforeDate = UTCNow().add_date(0, 0, -1 * ((days / 24) as i64));
 
         let objectAPI = self.ObjectAPI();
         if objectAPI.is_none() {
@@ -115,7 +114,7 @@ impl objectAPIHandlers {
         }
         let mut rinfo = ResyncTargetsInfo::default();
         let mut target = globalBucketTargetSys.GetRemoteBucketTargetByArn(&ctx, &bucket, &tgtArns[0]);
-        target.ResetBeforeDate = time::AddDate(UTCNow(), 0, 0, -1 * ((days / 24) as i64));
+        target.ResetBeforeDate = UTCNow().add_date(0, 0, -1 * ((days / 24) as i64));
         target.ResetID = resetID.clone();
         rinfo.Targets.push(ResyncTarget { Arn: tgtArns[0].clone(), ResetID: target.ResetID.clone(), ..Default::default() });
         if let Err(err) = globalBucketTargetSys.SetTarget(&ctx, &bucket, &mut target, true).await {

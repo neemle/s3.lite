@@ -10,6 +10,7 @@
 //! the zero time as `0001-01-01T00:00:00Z`).
 use chrono::{DateTime, Datelike as _, Duration as CDuration, TimeZone, Timelike as _, Utc};
 use std::ops::{Add, AddAssign, Deref, Sub, SubAssign};
+use std::time::Duration;
 
 /// Seconds between the unix epoch and Go's zero time (0001-01-01T00:00:00Z).
 pub const ZERO_TIME_UNIX: i64 = -62135596800;
@@ -62,6 +63,100 @@ impl Timestamp {
     /// Seconds since the Unix epoch.
     pub fn unix(&self) -> i64 {
         self.0.timestamp()
+    }
+    /// The instant `sec` seconds and `nsec` nanoseconds after the Unix epoch; `nsec` may lie outside `0..1e9` (it carries
+    /// into the seconds, like Go's `time.Unix`). Out of range values give the zero time.
+    pub fn from_secs_nanos(sec: i64, nsec: i64) -> Timestamp {
+        let secs = sec.saturating_add(nsec.div_euclid(1_000_000_000));
+        Timestamp::from_unix(secs, nsec.rem_euclid(1_000_000_000) as u32).unwrap_or_default()
+    }
+    /// The instant `ms` milliseconds after the Unix epoch.
+    pub fn from_unix_millis(ms: i64) -> Timestamp {
+        Timestamp::from_secs_nanos(ms.div_euclid(1000), ms.rem_euclid(1000) * 1_000_000)
+    }
+    /// Time elapsed since this instant (zero if it lies in the future; saturates at about 292 years like Go).
+    pub fn elapsed(&self) -> Duration {
+        Timestamp::now().saturating_duration_since(*self)
+    }
+    /// Time left until this instant (zero if it has passed).
+    pub fn until_now(&self) -> Duration {
+        self.saturating_duration_since(Timestamp::now())
+    }
+    /// `self - earlier`, zero when `earlier` is later; saturates at `i64::MAX` nanoseconds (about 292 years) like Go's `Sub`.
+    pub fn saturating_duration_since(&self, earlier: impl Into<Timestamp>) -> Duration {
+        let d = (self.nanos() - earlier.into().nanos()).clamp(0, i64::MAX as i128);
+        Duration::from_nanos(d as u64)
+    }
+    /// Rounds down to a multiple of `d` counted from the zero time (year 1), not from the Unix epoch, like Go's `Truncate`.
+    pub fn truncate(&self, d: Duration) -> Timestamp {
+        let m = d.as_nanos() as i128;
+        if m == 0 {
+            return *self;
+        }
+        let n = self.nanos() - ZERO_TIME_UNIX as i128 * 1_000_000_000;
+        Timestamp::from_nanos(n - n.rem_euclid(m) + ZERO_TIME_UNIX as i128 * 1_000_000_000)
+    }
+    /// Rounds to the nearest multiple of `d` counted from the zero time (halves round up), like Go's `Round`.
+    pub fn round(&self, d: Duration) -> Timestamp {
+        let m = d.as_nanos() as i128;
+        if m == 0 {
+            return *self;
+        }
+        let z = ZERO_TIME_UNIX as i128 * 1_000_000_000;
+        let n = self.nanos() - z;
+        let r = n.rem_euclid(m);
+        Timestamp::from_nanos(if r + r < m { n - r + z } else { n + m - r + z })
+    }
+    /// Go's `AddDate`: the year, month and day are advanced and out-of-range days carry into the next month.
+    pub fn add_date(&self, years: i64, months: i64, days: i64) -> Timestamp {
+        let total = (self.0.year() as i64 + years) * 12 + self.0.month0() as i64 + months;
+        let (y, m) = (total.div_euclid(12) as i32, total.rem_euclid(12) as u32 + 1);
+        let first = chrono::NaiveDate::from_ymd_opt(y, m, 1).unwrap_or_default();
+        let date = first + CDuration::days(self.0.day() as i64 - 1 + days);
+        Timestamp(Utc.from_utc_datetime(&date.and_time(self.0.time())))
+    }
+    /// `YYYY-MM-DDTHH:MM:SSZ` (Go's `time.RFC3339` of a UTC time).
+    pub fn to_rfc3339_secs(&self) -> String {
+        self.0.format("%Y-%m-%dT%H:%M:%SZ").to_string()
+    }
+    /// `Mon, 02 Jan 2006 15:04:05 GMT` (Go's `http.TimeFormat`).
+    pub fn to_http_date(&self) -> String {
+        self.0.format("%a, %d %b %Y %H:%M:%S GMT").to_string()
+    }
+    /// Parses RFC 3339 text (fraction and zone offset optional); the result is the UTC instant.
+    pub fn parse_rfc3339(s: &str) -> Result<Timestamp, chrono::ParseError> {
+        DateTime::parse_from_rfc3339(s).map(|t| Timestamp(t.with_timezone(&Utc)))
+    }
+    /// `YYYYMMDDTHHMMSSZ` (the `X-Amz-Date` of a signed request).
+    pub fn to_iso8601_basic(&self) -> String {
+        self.0.format("%Y%m%dT%H%M%SZ").to_string()
+    }
+    /// `YYYYMMDD` (the date of a signature scope).
+    pub fn to_date_stamp(&self) -> String {
+        self.0.format("%Y%m%d").to_string()
+    }
+    /// Parses exactly `YYYYMMDDTHHMMSSZ`.
+    pub fn parse_iso8601_basic(s: &str) -> Result<Timestamp, chrono::ParseError> {
+        let t = chrono::NaiveDateTime::parse_from_str(s, "%Y%m%dT%H%M%SZ")?;
+        Self::exact(Timestamp(Utc.from_utc_datetime(&t)), s, Timestamp::to_iso8601_basic)
+    }
+    /// Parses exactly `YYYYMMDD` (midnight UTC).
+    pub fn parse_date_stamp(s: &str) -> Result<Timestamp, chrono::ParseError> {
+        let t = chrono::NaiveDate::parse_from_str(s, "%Y%m%d")?.and_time(chrono::NaiveTime::MIN);
+        Self::exact(Timestamp(Utc.from_utc_datetime(&t)), s, Timestamp::to_date_stamp)
+    }
+    // chrono accepts short fields ("2006011"): the text must be what the layout prints, like Go's strict parse.
+    fn exact(t: Timestamp, s: &str, print: fn(&Timestamp) -> String) -> Result<Timestamp, chrono::ParseError> {
+        match print(&t) == s {
+            true => Ok(t),
+            false => Err(chrono::NaiveDate::parse_from_str("", "%Y").unwrap_err()),
+        }
+    }
+    fn nanos(&self) -> i128 {
+        self.0.timestamp() as i128 * 1_000_000_000 + self.0.timestamp_subsec_nanos() as i128
+    }
+    fn from_nanos(n: i128) -> Timestamp {
+        Timestamp::from_secs_nanos(n.div_euclid(1_000_000_000) as i64, n.rem_euclid(1_000_000_000) as i64)
     }
     /// Nanoseconds since the Unix epoch; wraps outside 1678..2262 like Go's `UnixNano`.
     pub fn unix_nanos(&self) -> i64 {
@@ -187,6 +282,40 @@ impl Add<CDuration> for Timestamp {
     type Output = Timestamp;
     fn add(self, d: CDuration) -> Timestamp {
         Timestamp(self.0 + d)
+    }
+}
+impl Add<Duration> for Timestamp {
+    type Output = Timestamp;
+    fn add(self, d: Duration) -> Timestamp {
+        Timestamp::from_nanos(self.nanos() + d.as_nanos() as i128)
+    }
+}
+impl Sub<Duration> for Timestamp {
+    type Output = Timestamp;
+    fn sub(self, d: Duration) -> Timestamp {
+        Timestamp::from_nanos(self.nanos() - d.as_nanos() as i128)
+    }
+}
+impl Add<Duration> for &Timestamp {
+    type Output = Timestamp;
+    fn add(self, d: Duration) -> Timestamp {
+        *self + d
+    }
+}
+impl Sub<Duration> for &Timestamp {
+    type Output = Timestamp;
+    fn sub(self, d: Duration) -> Timestamp {
+        *self - d
+    }
+}
+impl AddAssign<Duration> for Timestamp {
+    fn add_assign(&mut self, d: Duration) {
+        *self = *self + d;
+    }
+}
+impl SubAssign<Duration> for Timestamp {
+    fn sub_assign(&mut self, d: Duration) {
+        *self = *self - d;
     }
 }
 impl AddAssign<CDuration> for Timestamp {

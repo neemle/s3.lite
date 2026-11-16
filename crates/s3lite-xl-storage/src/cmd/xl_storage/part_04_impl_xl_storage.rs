@@ -12,7 +12,6 @@ use crate::vendor::errors;
 use crate::domain::kernel::pathx;
 use crate::domain::kernel::units;
 use crate::vendor::jsoniter;
-use crate::vendor::time;
 use crate::madmin;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::replication;
@@ -65,7 +64,7 @@ impl xlStorage {
             lastCheck = g.formatLastCheck.clone();
 
             // check if we have a valid disk ID that is less than 1 seconds old.
-            if fileInfo.is_some() && diskID != "" && time::Since(&lastCheck) <= Duration::from_secs(1) {
+            if fileInfo.is_some() && diskID != "" && lastCheck.elapsed() <= Duration::from_secs(1) {
                 return Ok(diskID);
             }
         }

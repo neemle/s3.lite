@@ -16,7 +16,6 @@ use crate::pkg::policy;
 use crate::pkg::sync::errgroup;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
-use crate::vendor::time;
 use crate::vendor::singleflight;
 use super::*;
 
@@ -233,8 +232,8 @@ pub fn validateSvcExpirationInUTC(ctx: &Ctx, expirationInUTC: Timestamp) -> Resu
     }
 
     let currentTime = Timestamp::now();
-    let minExpiration = currentTime.Add(*minServiceAccountExpiry);
-    let maxExpiration = currentTime.Add(*maxServiceAccountExpiry);
+    let minExpiration = (currentTime + *minServiceAccountExpiry);
+    let maxExpiration = (currentTime + *maxServiceAccountExpiry);
     if expirationInUTC.is_before(&minExpiration) || expirationInUTC.is_after(&maxExpiration) {
         return Err(anyhow::Error::new(SvcAcctError::InvalidExpiration));
     }

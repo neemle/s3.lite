@@ -5,7 +5,6 @@ use super::*;
 use crate::prelude::*;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request; // net/http (http.Request); w is `&mut dyn xhttp::ResponseWriter`
-use crate::vendor::time;
 use crate::internal::bucket::lifecycle;
 use crate::internal::http as xhttp;
 use crate::internal::logger;
@@ -189,7 +188,7 @@ impl objectAPIHandlers {
         };
 
         if withUpdatedAt {
-            w.Header().Set(xhttp::SrvLifecycleCfgUpdatedAt, &updatedAt.Format(iso8601Format));
+            w.Header().Set(xhttp::SrvLifecycleCfgUpdatedAt, &updatedAt.to_iso8601_basic());
         }
         // Write lifecycle configuration to client.
         writeSuccessResponseXML(w, configData);

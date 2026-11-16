@@ -4,7 +4,6 @@ use super::*;
 use crate::prelude::*;
 use parking_lot::RwLock as PLRwLock;
 use crate::internal::auth;
-use crate::vendor::time;
 
 pub use s3lite_types::reloc::iam::{iamParentRevision, iamRevisionIndex, iamRevisionIndexState};
 

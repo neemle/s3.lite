@@ -1,7 +1,6 @@
 //! Bucket level calls against the scripted endpoint.
 use crate::common::*;
 use crate::fake::{Fake, Resp};
-use s3lite_gostd::vendor::time::GoTime as _;
 use s3lite_s3client::{credentials, tags, MakeBucketOptions, RetentionMode, ToErrorResponse};
 
 #[tokio::test]

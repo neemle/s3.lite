@@ -10,7 +10,6 @@ use tokio::sync::mpsc;
 use s3lite_ctx::Ctx;
 use crate::vendor::json;
 use crate::vendor::net_http::Request;
-use crate::vendor::time;
 use crate::madmin;
 use crate::madmin::logger::log;
 use crate::internal::bucket::bandwidth;
@@ -40,14 +39,14 @@ impl peerRESTServer {
         // Wait until the specified time before executing the signal.
         let t = vars.Get(peerRESTExecAt);
         if t != "" {
-            let execAt = match time::Parse(time::RFC3339Nano, &vars.Get(peerRESTExecAt)) {
+            let execAt = match s3lite_time::Timestamp::parse_rfc3339(&vars.Get(peerRESTExecAt)) {
                 Ok(v) => v,
                 Err(err) => {
-                    logger::LogIf(&GlobalContext, "signalservice", Some(&err), &[]);
-                    Timestamp::now().Add(restartUpdateDelay)
+                    logger::LogIf(&GlobalContext, "signalservice", Some(&anyhow::Error::from(err)), &[]);
+                    (Timestamp::now() + restartUpdateDelay)
                 }
             };
-            let d = time::Until(execAt);
+            let d = execAt.until_now();
             if d > Duration::ZERO {
                 tokio::time::sleep(d).await;
             }

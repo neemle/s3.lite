@@ -13,7 +13,6 @@ use crate::pkg::sync::errgroup;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::domain::kernel::pathx;
-use crate::vendor::time;
 use crate::vendor::xsync;
 use super::*;
 
@@ -90,7 +89,7 @@ impl IAMObjectStore {
             Ok(l) => l,
             Err(err) => return Err(err.context("unable to list IAM data")),
         };
-        let took = time::Since(listStartTime);
+        let took = listStartTime.elapsed();
         if took > maxIAMLoadOpTime {
             let mut s = String::new();
             for (k, v) in listedConfigItems.iter() {
@@ -132,7 +131,7 @@ impl IAMObjectStore {
             policiesList = policiesList[count..].to_vec();
         }
 
-        let took = time::Since(policyLoadStartTime);
+        let took = policyLoadStartTime.elapsed();
         if took > maxIAMLoadOpTime {
             logger::Info(&format!("Policy docs load took {:.2}s (for {} items)", took.as_secs_f64(), policiesList.len()), &[]);
         }
@@ -168,7 +167,7 @@ impl IAMObjectStore {
                 regUsersList = regUsersList[count..].to_vec();
             }
 
-            let took = time::Since(regUsersLoadStartTime);
+            let took = regUsersLoadStartTime.elapsed();
             if took > maxIAMLoadOpTime {
                 let actualLoaded = cache.iamUsersMap.len() as isize;
                 logger::Info(&format!("Reg. users load took {:.2}s (for {} items with {} expired items)", took.as_secs_f64(),
@@ -186,7 +185,7 @@ impl IAMObjectStore {
                     }
                 }
             }
-            let took = time::Since(groupsLoadStartTime);
+            let took = groupsLoadStartTime.elapsed();
             if took > maxIAMLoadOpTime {
                 logger::Info(&format!("Groups load took {:.2}s (for {} items)", took.as_secs_f64(), groupsList.len()), &[]);
             }
@@ -223,7 +222,7 @@ impl IAMObjectStore {
             userPolicyMappingsList = userPolicyMappingsList[count..].to_vec();
         }
 
-        let took = time::Since(userPolicyMappingLoadStartTime);
+        let took = userPolicyMappingLoadStartTime.elapsed();
         if took > maxIAMLoadOpTime {
             logger::Info(&format!("User policy mappings load took {:.2}s (for {} items)", took.as_secs_f64(), userPolicyMappingsList.len()), &[]);
         }
@@ -239,7 +238,7 @@ impl IAMObjectStore {
                 }
             }
         }
-        let took = time::Since(groupPolicyMappingLoadStartTime);
+        let took = groupPolicyMappingLoadStartTime.elapsed();
         if took > maxIAMLoadOpTime {
             logger::Info(&format!("Group policy mappings load took {:.2}s (for {} items)", took.as_secs_f64(), groupPolicyMappingsList.len()), &[]);
         }
@@ -256,7 +255,7 @@ impl IAMObjectStore {
                 }
             }
         }
-        let took = time::Since(svcAccLoadStartTime);
+        let took = svcAccLoadStartTime.elapsed();
         if took > maxIAMLoadOpTime {
             logger::Info(&format!("Service accounts load took {:.2}s (for {} items with {} expired items)", took.as_secs_f64(),
                 svcAccList.len(), svcAccList.len() as isize - svcUsersMap.len() as isize), &[]);
@@ -288,7 +287,7 @@ impl IAMObjectStore {
                 }
             }
         }
-        let took = time::Since(stsPolicyMappingLoadStartTime);
+        let took = stsPolicyMappingLoadStartTime.elapsed();
         if took > maxIAMLoadOpTime {
             logger::Info(&format!("STS policy mappings load took {:.2}s (for {} items)", took.as_secs_f64(), stsPolicyMappingsCount), &[]);
         }

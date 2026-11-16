@@ -8,3 +8,4 @@ pub use s3lite_gostd::vendor::*;
 pub mod parquetgo;
 pub mod participle;
 pub mod simdjson;
+pub mod time;

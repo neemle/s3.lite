@@ -7,7 +7,6 @@ use crate::prelude::*;
 use std::sync::atomic::{AtomicBool, Ordering};
 use base64::Engine as _;
 use s3lite_ctx::Ctx;
-use crate::vendor::time;
 use crate::madmin;
 use crate::internal::logger;
 
@@ -36,8 +35,8 @@ pub fn logBucketConfigReplication(ctx: &Ctx, bucket: &str, file: &str, reason: &
     // times and peer errors belong in ReqInfo, not in the error's message.
     let req = logger::ReqInfo { API: "SiteReplicationMetadata".to_string(), BucketName: bucket.to_string().into(), ..Default::default() };
     req.AppendTags("field", file);
-    req.AppendTags("sourceTime", &at.Format(time::RFC3339Nano));
-    req.AppendTags("created", &created.Format(time::RFC3339Nano));
+    req.AppendTags("sourceTime", &at.to_rfc3339_nano());
+    req.AppendTags("created", &created.to_rfc3339_nano());
     req.AppendTags("detail", detail);
     replLogOnceIf(&logger::SetReqInfo(ctx, Arc::new(req)), Some(&anyhow!("{}", "bucket metadata replication: ".to_string() + reason)),
         &("bucket-metadata/".to_string() + bucket + "/" + file + "/" + reason), &[logger::WarningKind]);

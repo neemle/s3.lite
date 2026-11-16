@@ -32,7 +32,6 @@ use crate::internal::ioutil as xioutil;
 use crate::internal::kms;
 use crate::internal::logger;
 use crate::internal::s3select;
-use crate::vendor::time;
 use super::*;
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -958,7 +957,7 @@ impl objectAPIHandlers {
             if !srcTimestamp.is_zero() {
                 // An empty value with a timestamp is an ordered deletion. Recheck
                 // the captured state even if metadata REPLACE rebuilt the map.
-                srcInfo.UserDefined.insert(format!("{}{}", ReservedMetadataPrefixLower, TaggingTimestamp), srcTimestamp.Format(time::RFC3339Nano));
+                srcInfo.UserDefined.insert(format!("{}{}", ReservedMetadataPrefixLower, TaggingTimestamp), srcTimestamp.to_rfc3339_nano());
                 srcInfo.UserDefined.insert(xhttp::AmzObjectTagging.to_string(), objTags.clone());
                 reconcileStoredObjectTags(&mut srcInfo.UserDefined, &storedInfo.UserTags, &storedTagTimestamp);
             } else {
@@ -971,7 +970,7 @@ impl objectAPIHandlers {
             }
         } else {
             srcInfo.UserDefined.insert(xhttp::AmzObjectTagging.to_string(), objTags.clone());
-            srcInfo.UserDefined.insert(format!("{}{}", ReservedMetadataPrefixLower, TaggingTimestamp), monotonicMetadataTimestamp(&UTCNow().Format(time::RFC3339Nano), &localTagTimestamp));
+            srcInfo.UserDefined.insert(format!("{}{}", ReservedMetadataPrefixLower, TaggingTimestamp), monotonicMetadataTimestamp(&UTCNow().to_rfc3339_nano(), &localTagTimestamp));
         }
         if !isDirectiveReplace(&r.Header.Get(xhttp::AmzTagDirective)) {
             let finalDstTags = srcInfo.UserDefined.get(xhttp::AmzObjectTagging).cloned().unwrap_or_default();
@@ -1030,7 +1029,7 @@ impl objectAPIHandlers {
         }
         if allowReplicationMetadata {
             srcInfo.UserDefined.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicaStatus), replication::Replica.to_string());
-            srcInfo.UserDefined.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicaTimestamp), UTCNow().Format(time::RFC3339Nano));
+            srcInfo.UserDefined.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicaTimestamp), UTCNow().to_rfc3339_nano());
             srcInfo.UserDefined.insert(xhttp::AmzBucketReplicationStatus.to_string(), replication::Replica.to_string());
         }
 
@@ -1041,7 +1040,7 @@ impl objectAPIHandlers {
         let dsc = mustReplicate(&ctx, &dstBucket, &dstObject, srcInfo.getMustReplicateOptions(op, &dstOpts)).await;
         if dsc.ReplicateAny() {
             srcInfo.UserDefined.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicationStatus), dsc.PendingStatus());
-            srcInfo.UserDefined.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicationTimestamp), UTCNow().Format(time::RFC3339Nano));
+            srcInfo.UserDefined.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicationTimestamp), UTCNow().to_rfc3339_nano());
         }
         // srcInfo.metadataOnly is still cleared below for legacy sources and for
         // server-side checksum recomputation; both of those rewrite the object data.

@@ -15,7 +15,6 @@ use crate::pkg::policy;
 use crate::pkg::sync::errgroup;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
-use crate::vendor::time;
 use crate::vendor::xsync;
 use crate::vendor::jsoniter;
 use super::*;
@@ -27,8 +26,8 @@ pub const iamFormatFile: &str = "format.json";
 
 pub const iamFormatVersion1: i64 = 1;
 
-pub static minServiceAccountExpiry: Lazy<time::Duration> = Lazy::new(|| 15 * time::Minute);
-pub static maxServiceAccountExpiry: Lazy<time::Duration> = Lazy::new(|| 365 * 24 * time::Hour);
+pub static minServiceAccountExpiry: Lazy<std::time::Duration> = Lazy::new(|| 15 * std::time::Duration::from_secs(60));
+pub static maxServiceAccountExpiry: Lazy<std::time::Duration> = Lazy::new(|| 365 * 24 * std::time::Duration::from_secs(3600));
 
 #[derive(Default, Clone, Serialize, Deserialize)]
 pub struct iamFormat {

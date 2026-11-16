@@ -2,7 +2,6 @@
 use s3lite_time::Timestamp;
 use crate::common::clean;
 use parking_lot::Mutex;
-use s3lite_gostd::vendor::time::GoTime;
 use s3lite_logsink::internal::logger::target::console;
 use s3lite_logsink::internal::logger::{self as logger};
 use s3lite_madmin::logger::log;

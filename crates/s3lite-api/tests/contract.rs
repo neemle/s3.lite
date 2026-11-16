@@ -2,7 +2,6 @@
 //! POST policy condition operators, the copy-part range rules (S3 UploadPartCopy) and the update release-time static.
 #![allow(non_snake_case)]
 use s3lite_api::cmd::*;
-use s3lite_api::vendor::time::GoTime;
 
 #[test]
 fn health_endpoint_paths_are_the_documented_ones() {

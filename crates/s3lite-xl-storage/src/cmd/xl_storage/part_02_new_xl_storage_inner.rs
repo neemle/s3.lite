@@ -14,7 +14,6 @@ use crate::domain::kernel::pathx;
 use crate::vendor::syscall;
 use crate::domain::kernel::units;
 use crate::vendor::jsoniter;
-use crate::vendor::time;
 use crate::madmin;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::replication;

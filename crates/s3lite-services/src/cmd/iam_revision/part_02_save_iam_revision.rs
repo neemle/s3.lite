@@ -10,7 +10,6 @@ use crate::madmin;
 use crate::internal::auth;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
-use crate::vendor::time;
 use crate::vendor::etcd;
 use crate::vendor::etcd::concurrency;
 use super::*;
@@ -158,7 +157,7 @@ pub async fn saveIAMRevision(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str, i
         item = &mut op.UserIdentity;
         if path.starts_with(iamConfigSTSPrefix) {
             // Keep the record expiring with its token, as SetTempUser stores it.
-            opts = vec![options { ttl: std::cmp::max(1, time::Until(&current.Credentials.Expiration).as_secs_f64() as i64) }];
+            opts = vec![options { ttl: std::cmp::max(1, current.Credentials.Expiration.until_now().as_secs_f64() as i64) }];
         }
     }
     if item.is::<iamExpireIdentity>() {
@@ -324,7 +323,7 @@ pub async fn saveIAMRevision(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str, i
             setIAMRecordUpdatedAt(item, &at);
         }
         if !at.is_after(&previous.timestamp()) {
-            at = previous.timestamp().Add(time::Nanosecond);
+            at = (previous.timestamp() + std::time::Duration::from_nanos(1));
             setIAMRecordUpdatedAt(item, &at);
         }
     }
@@ -337,14 +336,14 @@ pub async fn saveIAMRevision(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str, i
                 // Carry expiry when a revocation arrives before the token itself.
                 // It is safe to forget this key only after its signed lifetime.
                 let expiration = previous.Credentials.Expiration.clone();
-                if !expiration.is_zero() && !expiration.is_equal(&*timeSentinel) && expiration.Add(globalMaxSkewTime).is_after(&v.ExpiresAt) {
-                    v.ExpiresAt = expiration.Add(globalMaxSkewTime);
+                if !expiration.is_zero() && !expiration.is_equal(&*timeSentinel) && (expiration + globalMaxSkewTime).is_after(&v.ExpiresAt) {
+                    v.ExpiresAt = (expiration + globalMaxSkewTime);
                 }
                 if previous.ExpiresAt.is_after(&v.ExpiresAt) {
                     v.ExpiresAt = previous.ExpiresAt.clone();
                 }
                 if !v.ExpiresAt.is_zero() {
-                    opts = vec![options { ttl: std::cmp::max(1, time::Until(&v.ExpiresAt).as_secs_f64() as i64 + 1) }];
+                    opts = vec![options { ttl: std::cmp::max(1, v.ExpiresAt.until_now().as_secs_f64() as i64 + 1) }];
                 }
             }
         } else {
@@ -374,7 +373,7 @@ pub async fn saveIAMRevision(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str, i
                 if replicated {
                     return Err(anyhow::Error::new(IamRevisionError::StaleUpdate));
                 }
-                at = parent.RevokedBefore.Add(time::Nanosecond);
+                at = (parent.RevokedBefore + std::time::Duration::from_nanos(1));
                 setIAMRecordUpdatedAt(item, &at);
             }
         }

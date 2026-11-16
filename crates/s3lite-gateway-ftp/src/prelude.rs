@@ -9,4 +9,3 @@ pub use anyhow::{anyhow, bail, Result as AResult};
 pub type Error = anyhow::Error;
 pub type Result<T> = std::result::Result<T, Error>;
 // Go `time.Time` / `time.Duration` methods (IsZero, After, Round, Seconds, ...) on the gostd time types.
-pub use s3lite_gostd::prelude::GoTime;

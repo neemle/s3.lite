@@ -10,7 +10,6 @@ pub use anyhow::{anyhow, bail, Result as AResult};
 pub type Error = anyhow::Error;
 pub type Result<T> = std::result::Result<T, Error>;
 // Go `time.Time` methods (IsZero, After, UTC, Format, ...) on `s3lite_time::Timestamp`.
-pub use s3lite_gostd::vendor::time::GoTime;
 // base64 engine encode/decode methods in scope everywhere.
 pub use base64::Engine as _;
 // internal/store Store trait (Open / Put / Get / Del ...) methods in scope everywhere.

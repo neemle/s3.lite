@@ -163,7 +163,6 @@ fn mimedb_table_is_the_real_one() {
 #[test]
 fn durations_match_go() {
     use s3lite_kernel::domain::kernel::xtime;
-    use s3lite_gostd::vendor::time as gotime;
     let fx = fixture(include_str!("../fixtures/go_pkgdiff/duration.json"));
     let mut bad = Vec::new();
     for r in fx["parse"].as_array().unwrap() {

@@ -6,7 +6,6 @@ use crate::prelude::*;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::LazyLock;
 use s3lite_sysio::fsops::{self, oflag};
-use crate::vendor::time;
 use crate::madmin;
 use crate::internal::disk;
 use crate::internal::ioutil as ioutilx;
@@ -72,7 +71,7 @@ impl osMetrics {
     pub fn time(&self, s: osMetric) -> Box<dyn FnOnce() + Send + '_> {
         let startTime = Timestamp::now();
         Box::new(move || {
-            let duration = time::Since(startTime);
+            let duration = startTime.elapsed();
 
             self.operations[s.0 as usize].fetch_add(1, Ordering::SeqCst);
             self.latency[s.0 as usize].add(duration);
@@ -112,7 +111,7 @@ pub fn updateOSMetrics(s: osMetric, paths: &[&str]) -> Box<dyn FnOnce(Option<&Er
     let startTime = Timestamp::now();
     let paths: Vec<String> = paths.iter().map(|p| p.to_string()).collect();
     Box::new(move |err: Option<&Error>| {
-        let duration = time::Since(startTime);
+        let duration = startTime.elapsed();
         globalOSMetrics.incTime(s, duration);
         env().trace().Publish(osTrace(s, startTime, duration, &paths.join(" -> "), err));
     })

@@ -5,7 +5,6 @@ use crate::pkg::credentials;
 use crate::request::*;
 use crate::snowball::*;
 use crate::types::*;
-use crate::vendor::time::GoTime;
 use std::time::Duration;
 
 fn utc(s: &str) -> Timestamp {

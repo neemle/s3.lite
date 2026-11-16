@@ -8,7 +8,6 @@ pub use serde::{Serialize, Deserialize};
 pub use anyhow::{anyhow, bail, Result as AResult};
 pub type Error = anyhow::Error;
 pub type Result<T> = std::result::Result<T, Error>;
-pub use s3lite_gostd::vendor::time::GoTime;
 pub use base64::Engine as _;
 pub use s3lite_logger::internal::store::Store as _;
 pub use s3lite_logger::internal::logger::ReqInfoPtr as _;

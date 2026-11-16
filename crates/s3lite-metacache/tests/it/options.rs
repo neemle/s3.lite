@@ -2,7 +2,6 @@
 //! `gatherResults` limits and the block index lookups.
 use super::common::*;
 use s3lite_ctx::Ctx;
-use s3lite_gostd::prelude::GoTime as _;
 use s3lite_metacache::cmd::*;
 use s3lite_types::cmd::FileInfo;
 use std::sync::Arc;

@@ -64,7 +64,6 @@ pub mod ssh;
 pub mod storage;
 pub mod syscall;
 pub mod tar;
-pub mod time;
 pub mod x509;
 pub mod xml;
 pub mod xsync;

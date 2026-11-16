@@ -248,7 +248,7 @@ impl erasureObjects {
         tags.insert("derrs".to_string(), format!("{:?}", dataErrsByPart));
         if m.IsValid() {
             tags.insert("sz".to_string(), m.Size.to_string());
-            tags.insert("mt".to_string(), m.ModTime.format(iso8601Format).to_string());
+            tags.insert("mt".to_string(), m.ModTime.to_iso8601_basic());
             tags.insert("d:p".to_string(), format!("{}:{}", m.Erasure.DataBlocks, m.Erasure.ParityBlocks));
         } else {
             tags.insert("invalid".to_string(), "1".to_string());
