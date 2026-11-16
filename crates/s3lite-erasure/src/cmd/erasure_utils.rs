@@ -57,23 +57,15 @@ pub async fn writeDataBlocks(ctx: &Ctx, dst: &mut (dyn AsyncWrite + Unpin + Send
         // from subsequent blocks.
         offset = 0;
 
-        // We have written all the blocks, write the last remaining block.
-        if write < block.len() as i64 {
-            // io.Writer contract: all of it or an error (AsyncWrite::write may take less; a bounded pipe does).
-            dst.write_all(&block[..write as usize]).await?;
-            totalWritten += write;
+        // Copy the block, or the part of it that is left to write. io.Writer contract: all of it or an error
+        // (AsyncWrite::write may take less, a bounded pipe does).
+        let n = std::cmp::min(write, block.len() as i64);
+        dst.write_all(&block[..n as usize]).await?;
+        write -= n;
+        totalWritten += n;
+        if write == 0 {
             break;
         }
-
-        // Copy the block.
-        dst.write_all(block).await?;
-        let n = block.len();
-
-        // Decrement output size.
-        write -= n as i64;
-
-        // Increment written.
-        totalWritten += n as i64;
     }
 
     // Success.
