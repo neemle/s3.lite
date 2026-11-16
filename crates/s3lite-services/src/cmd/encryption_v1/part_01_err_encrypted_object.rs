@@ -189,130 +189,124 @@ pub async fn rotateKey(ctx: &Ctx, oldKey: &[u8], newKeyID: &str, newKey: &[u8], 
     rotateKeyWithTarget(&s3lite_ctx::Ctx::from(ctx), oldKey, kind, newKeyID, newKey, bucket, object, metadata, cryptoCtx, replaceContext).await
 }
 
-impl ConfigState {
-    pub async fn rotateKeyWithTarget(&self, ctx: &Ctx, oldKey: &[u8], targetKind: Option<&'static dyn crypto::Type>, newKeyID: &str, newKey: &[u8], bucket: &str, object: &str, metadata: &mut HashMap<String, String>, cryptoCtx: kms::Context, replaceContext: bool) -> Result<()> {
-            let ctx__c = ctx.clone();
-            let ctx: &tokio_util::sync::CancellationToken = &ctx__c.to_token();
-        let mut cryptoCtx = cryptoCtx;
-        let mut targetKind = targetKind;
-        let (kind, _) = crypto::IsEncrypted(metadata);
-        if targetKind.is_none() {
-            targetKind = kind;
-        }
-        let mut objectKey = crypto::ObjectKey([0u8; 32]);
-        if kindIs(kind, &crypto::S3) {
-            if self.kms.is_none() {
-                return Err(anyhow::Error::new(EncryptionError::KMSNotConfigured));
-            }
-            let (keyID, kmsKey, sealedKey) = crypto::S3.ParseMetadata(metadata)?;
-            let unsealKey = self.kms
-                .as_ref()
-                .unwrap()
-                .Decrypt(
-                    &kms::DecryptRequest {
-                        Name: keyID,
-                        Ciphertext: kmsKey,
-                        AssociatedData: kms::Context::from([(bucket.to_string(), pathx::join(&[bucket, object]))]),
-                        ..Default::default()
-                    },
-                )
-                .await?;
-            objectKey.Unseal(&unsealKey, &sealedKey, &crypto::S3.String(), bucket, object)?;
-        } else if kindIs(kind, &crypto::S3KMS) {
-            if self.kms.is_none() {
-                return Err(anyhow::Error::new(EncryptionError::KMSNotConfigured));
-            }
-            objectKey = crypto::S3KMS.UnsealObjectKey(self.kms.as_ref().as_deref(), metadata, bucket, object).await?;
-            if kindIs(targetKind, &crypto::S3KMS) && !replaceContext && cryptoCtx.len() == 0 {
-                let (_, _, _, c) = crypto::S3KMS.ParseMetadata(metadata)?;
-                cryptoCtx = c.unwrap_or_default();
-            }
-        } else if kindIs(kind, &crypto::SSEC) {
-            let mut sealedKey = crypto::SSEC.ParseMetadata(metadata)?;
-
-            if let Err(_) = objectKey.Unseal(oldKey, &sealedKey, &crypto::SSEC.String(), bucket, object) {
-                if constantTimeEq(oldKey, newKey) {
-                    return Err(anyhow::Error::new(EncryptionError::InvalidSSEParameters)); // AWS returns special error for equal but invalid keys.
-                }
-                return Err(anyhow::Error::new(crypto::SseError::InvalidCustomerKey)); // To provide strict AWS S3 compatibility we return: access denied.
-            }
-
-            if constantTimeEq(oldKey, newKey) && sealedKey.Algorithm == crypto::SealAlgorithm {
-                return Ok(()); // don't rotate on equal keys if seal algorithm is latest
-            }
-            sealedKey = objectKey.Seal(newKey, sealedKey.IV, &crypto::SSEC.String(), bucket, object);
-            *metadata = crypto::SSEC.CreateMetadata(Some(std::mem::take(metadata)), &sealedKey);
-            return Ok(());
-        } else {
-            return Err(anyhow::Error::new(TamperError::ObjectTampered));
-        }
-
-        if kindIs(targetKind, &crypto::S3) {
-            let genKey = self.kms
-                .as_ref()
-                .unwrap()
-                .GenerateKey(
-                    &mut kms::GenerateKeyRequest {
-                        Name: self.kms.as_ref().unwrap().DefaultKey.clone(),
-                        AssociatedData: kms::Context::from([(bucket.to_string(), pathx::join(&[bucket, object]))]),
-                        ..Default::default()
-                    },
-                )
-                .await?;
-            metadata.remove(crypto::MetaSealedKeyKMS);
-            metadata.remove(crypto::MetaKeyID);
-            metadata.remove(crypto::MetaDataEncryptionKey);
-            metadata.remove(crypto::MetaContext);
-            let sealedKey = objectKey.Seal(&genKey.Plaintext, crypto::GenerateIV(None), &crypto::S3.String(), bucket, object);
-            *metadata = crypto::S3.CreateMetadata(Some(std::mem::take(metadata)), &genKey.KeyID, &genKey.Ciphertext, &sealedKey);
-            Ok(())
-        } else if kindIs(targetKind, &crypto::S3KMS) {
-            // If the context does not contain the bucket key
-            // we must add it for key generation. However,
-            // the context must be stored exactly like the
-            // client provided it. Therefore, we create a copy
-            // of the client provided context and add the bucket
-            // key, if not present.
-            let mut kmsCtx = kms::Context::default();
-            kmsCtx.extend(cryptoCtx.iter().map(|(k, v)| (k.clone(), v.clone())));
-            if !kmsCtx.contains_key(bucket) {
-                kmsCtx.insert(bucket.to_string(), pathx::join(&[bucket, object]));
-            }
-            let genKey = match self.kms
-                .as_ref()
-                .unwrap()
-                .GenerateKey(
-                    &mut kms::GenerateKeyRequest {
-                        Name: newKeyID.to_string(),
-                        AssociatedData: kmsCtx,
-                        ..Default::default()
-                    },
-                )
-                .await
-            {
-                Ok(g) => g,
-                Err(err) => {
-                    if s3lite_errkit::has(&err, &kes::ErrKeyNotFound) {
-                        return Err(anyhow::Error::new(EncryptionError::KMSKeyNotFound));
-                    }
-                    return Err(err);
-                }
-            };
-            metadata.remove(crypto::MetaSealedKeyS3);
-            metadata.remove(crypto::MetaKeyID);
-            metadata.remove(crypto::MetaDataEncryptionKey);
-            metadata.remove(crypto::MetaContext);
-            let sealedKey = objectKey.Seal(&genKey.Plaintext, crypto::GenerateIV(None), &crypto::S3KMS.String(), bucket, object);
-            *metadata = crypto::S3KMS.CreateMetadata(Some(std::mem::take(metadata)), &genKey.KeyID, &genKey.Ciphertext, &sealedKey, &cryptoCtx);
-            Ok(())
-        } else {
-            Err(anyhow::Error::new(EncryptionError::InvalidEncryptionParameters))
-        }
-    }
-}
-
 pub async fn rotateKeyWithTarget(ctx: &Ctx, oldKey: &[u8], targetKind: Option<&'static dyn crypto::Type>, newKeyID: &str, newKey: &[u8], bucket: &str, object: &str, metadata: &mut HashMap<String, String>, cryptoCtx: kms::Context, replaceContext: bool) -> Result<()> {
-    app().cfg.rotateKeyWithTarget(ctx, oldKey, targetKind, newKeyID, newKey, bucket, object, metadata, cryptoCtx, replaceContext).await
+        let ctx__c = ctx.clone();
+        let ctx: &tokio_util::sync::CancellationToken = &ctx__c.to_token();
+    let mut cryptoCtx = cryptoCtx;
+    let mut targetKind = targetKind;
+    let (kind, _) = crypto::IsEncrypted(metadata);
+    if targetKind.is_none() {
+        targetKind = kind;
+    }
+    let mut objectKey = crypto::ObjectKey([0u8; 32]);
+    if kindIs(kind, &crypto::S3) {
+        if app().cfg.kms.is_none() {
+            return Err(anyhow::Error::new(EncryptionError::KMSNotConfigured));
+        }
+        let (keyID, kmsKey, sealedKey) = crypto::S3.ParseMetadata(metadata)?;
+        let unsealKey = app().cfg.kms
+            .as_ref()
+            .unwrap()
+            .Decrypt(
+                &kms::DecryptRequest {
+                    Name: keyID,
+                    Ciphertext: kmsKey,
+                    AssociatedData: kms::Context::from([(bucket.to_string(), pathx::join(&[bucket, object]))]),
+                    ..Default::default()
+                },
+            )
+            .await?;
+        objectKey.Unseal(&unsealKey, &sealedKey, &crypto::S3.String(), bucket, object)?;
+    } else if kindIs(kind, &crypto::S3KMS) {
+        if app().cfg.kms.is_none() {
+            return Err(anyhow::Error::new(EncryptionError::KMSNotConfigured));
+        }
+        objectKey = crypto::S3KMS.UnsealObjectKey(app().cfg.kms.as_ref().as_deref(), metadata, bucket, object).await?;
+        if kindIs(targetKind, &crypto::S3KMS) && !replaceContext && cryptoCtx.len() == 0 {
+            let (_, _, _, c) = crypto::S3KMS.ParseMetadata(metadata)?;
+            cryptoCtx = c.unwrap_or_default();
+        }
+    } else if kindIs(kind, &crypto::SSEC) {
+        let mut sealedKey = crypto::SSEC.ParseMetadata(metadata)?;
+
+        if let Err(_) = objectKey.Unseal(oldKey, &sealedKey, &crypto::SSEC.String(), bucket, object) {
+            if constantTimeEq(oldKey, newKey) {
+                return Err(anyhow::Error::new(EncryptionError::InvalidSSEParameters)); // AWS returns special error for equal but invalid keys.
+            }
+            return Err(anyhow::Error::new(crypto::SseError::InvalidCustomerKey)); // To provide strict AWS S3 compatibility we return: access denied.
+        }
+
+        if constantTimeEq(oldKey, newKey) && sealedKey.Algorithm == crypto::SealAlgorithm {
+            return Ok(()); // don't rotate on equal keys if seal algorithm is latest
+        }
+        sealedKey = objectKey.Seal(newKey, sealedKey.IV, &crypto::SSEC.String(), bucket, object);
+        *metadata = crypto::SSEC.CreateMetadata(Some(std::mem::take(metadata)), &sealedKey);
+        return Ok(());
+    } else {
+        return Err(anyhow::Error::new(TamperError::ObjectTampered));
+    }
+
+    if kindIs(targetKind, &crypto::S3) {
+        let genKey = app().cfg.kms
+            .as_ref()
+            .unwrap()
+            .GenerateKey(
+                &mut kms::GenerateKeyRequest {
+                    Name: app().cfg.kms.as_ref().unwrap().DefaultKey.clone(),
+                    AssociatedData: kms::Context::from([(bucket.to_string(), pathx::join(&[bucket, object]))]),
+                    ..Default::default()
+                },
+            )
+            .await?;
+        metadata.remove(crypto::MetaSealedKeyKMS);
+        metadata.remove(crypto::MetaKeyID);
+        metadata.remove(crypto::MetaDataEncryptionKey);
+        metadata.remove(crypto::MetaContext);
+        let sealedKey = objectKey.Seal(&genKey.Plaintext, crypto::GenerateIV(None), &crypto::S3.String(), bucket, object);
+        *metadata = crypto::S3.CreateMetadata(Some(std::mem::take(metadata)), &genKey.KeyID, &genKey.Ciphertext, &sealedKey);
+        Ok(())
+    } else if kindIs(targetKind, &crypto::S3KMS) {
+        // If the context does not contain the bucket key
+        // we must add it for key generation. However,
+        // the context must be stored exactly like the
+        // client provided it. Therefore, we create a copy
+        // of the client provided context and add the bucket
+        // key, if not present.
+        let mut kmsCtx = kms::Context::default();
+        kmsCtx.extend(cryptoCtx.iter().map(|(k, v)| (k.clone(), v.clone())));
+        if !kmsCtx.contains_key(bucket) {
+            kmsCtx.insert(bucket.to_string(), pathx::join(&[bucket, object]));
+        }
+        let genKey = match app().cfg.kms
+            .as_ref()
+            .unwrap()
+            .GenerateKey(
+                &mut kms::GenerateKeyRequest {
+                    Name: newKeyID.to_string(),
+                    AssociatedData: kmsCtx,
+                    ..Default::default()
+                },
+            )
+            .await
+        {
+            Ok(g) => g,
+            Err(err) => {
+                if s3lite_errkit::has(&err, &kes::ErrKeyNotFound) {
+                    return Err(anyhow::Error::new(EncryptionError::KMSKeyNotFound));
+                }
+                return Err(err);
+            }
+        };
+        metadata.remove(crypto::MetaSealedKeyS3);
+        metadata.remove(crypto::MetaKeyID);
+        metadata.remove(crypto::MetaDataEncryptionKey);
+        metadata.remove(crypto::MetaContext);
+        let sealedKey = objectKey.Seal(&genKey.Plaintext, crypto::GenerateIV(None), &crypto::S3KMS.String(), bucket, object);
+        *metadata = crypto::S3KMS.CreateMetadata(Some(std::mem::take(metadata)), &genKey.KeyID, &genKey.Ciphertext, &sealedKey, &cryptoCtx);
+        Ok(())
+    } else {
+        Err(anyhow::Error::new(EncryptionError::InvalidEncryptionParameters))
+    }
 }
 pub use s3lite_types::reloc::misc::kmsKeyIDFromMetadata;
 

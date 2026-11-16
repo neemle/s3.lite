@@ -141,59 +141,57 @@ pub fn isValidRegion(reqRegion: &str, confRegion: &str) -> bool {
     reqRegion == confRegion
 }
 
-impl AuthCtx<'_> {
-    // check if the access key is valid and recognized, additionally
-    // also returns if the access key is owner/admin.
-    pub async fn checkKeyValid(&self, r: &http::Request, accessKey: &str) -> (auth::Credentials, bool, APIErrorCode) {
-        let mut cred = self.iam.active_cred.read().clone();
-        if cred.AccessKey != accessKey {
-            let iamSys = self.iam.iam_sys.read().clone().unwrap();
-            if !iamSys.Initialized() {
-                // Check if server has initialized, then only proceed
-                // to check for IAM users otherwise its okay for clients
-                // to retry with 503 errors when server is coming up.
-                return (auth::Credentials::default(), false, ErrIAMNotInitialized);
+// check if the access key is valid and recognized, additionally
+// also returns if the access key is owner/admin.
+pub async fn checkKeyValidWith(auth: &AuthCtx<'_>, r: &http::Request, accessKey: &str) -> (auth::Credentials, bool, APIErrorCode) {
+    let mut cred = auth.iam.active_cred.read().clone();
+    if cred.AccessKey != accessKey {
+        let iamSys = auth.iam.iam_sys.read().clone().unwrap();
+        if !iamSys.Initialized() {
+            // Check if server has initialized, then only proceed
+            // to check for IAM users otherwise its okay for clients
+            // to retry with 503 errors when server is coming up.
+            return (auth::Credentials::default(), false, ErrIAMNotInitialized);
+        }
+
+        // Check if the access key is part of users credentials.
+        let res = iamSys.CheckKey(&r.Context(), accessKey).await;
+        let (u, ok) = match res {
+            Ok(v) => v,
+            Err(_) => return (auth::Credentials::default(), false, ErrIAMNotInitialized),
+        };
+        if !ok {
+            // Credentials could be valid but disabled - return a different
+            // error in such a scenario.
+            if u.Credentials.Status == auth::AccountOff {
+                return (cred, false, ErrAccessKeyDisabled);
             }
-
-            // Check if the access key is part of users credentials.
-            let res = iamSys.CheckKey(&r.Context(), accessKey).await;
-            let (u, ok) = match res {
-                Ok(v) => v,
-                Err(_) => return (auth::Credentials::default(), false, ErrIAMNotInitialized),
-            };
-            if !ok {
-                // Credentials could be valid but disabled - return a different
-                // error in such a scenario.
-                if u.Credentials.Status == auth::AccountOff {
-                    return (cred, false, ErrAccessKeyDisabled);
-                }
-                return (cred, false, ErrInvalidAccessKeyID);
-            }
-            cred = u.Credentials.clone();
+            return (cred, false, ErrInvalidAccessKeyID);
         }
-
-        let (claims, s3Err) = self.checkClaimsFromToken(r, &cred);
-        if s3Err != ErrNone {
-            return (cred, false, s3Err);
-        }
-        cred.Claims = claims.clone().unwrap_or_default();
-
-        let mut owner = cred.AccessKey == self.iam.active_cred.read().AccessKey || (cred.ParentUser == self.iam.active_cred.read().AccessKey && cred.AccessKey != siteReplicatorSvcAcc);
-        if owner && !self.cfg.api_config.permitRootAccess() {
-            // We disable root access and its service accounts if asked for.
-            return (cred, owner, ErrAccessKeyDisabled);
-        }
-
-        if claims.as_ref().map_or(false, |c| c.contains_key(policy::SessionPolicyName)) {
-            owner = false;
-        }
-
-        (cred, owner, ErrNone)
+        cred = u.Credentials.clone();
     }
+
+    let (claims, s3Err) = checkClaimsFromTokenWith(auth, r, &cred);
+    if s3Err != ErrNone {
+        return (cred, false, s3Err);
+    }
+    cred.Claims = claims.clone().unwrap_or_default();
+
+    let mut owner = cred.AccessKey == auth.iam.active_cred.read().AccessKey || (cred.ParentUser == auth.iam.active_cred.read().AccessKey && cred.AccessKey != siteReplicatorSvcAcc);
+    if owner && !auth.cfg.api_config.permitRootAccess() {
+        // We disable root access and its service accounts if asked for.
+        return (cred, owner, ErrAccessKeyDisabled);
+    }
+
+    if claims.as_ref().map_or(false, |c| c.contains_key(policy::SessionPolicyName)) {
+        owner = false;
+    }
+
+    (cred, owner, ErrNone)
 }
 
 pub async fn checkKeyValid(r: &http::Request, accessKey: &str) -> (auth::Credentials, bool, APIErrorCode) {
-    AuthCtx::global().checkKeyValid(r, accessKey).await
+    checkKeyValidWith(&AuthCtx::global(), r, accessKey).await
 }
 
 // sumHMAC calculate hmac between two input byte array.

@@ -271,12 +271,12 @@ pub async fn checkAssumeRoleAuth(auth: &AuthCtx<'_>, ctx: &Ctx, r: &mut Request)
     }
 
     let siteRegion = auth.cfg.site.read().Region();
-    let s3Err = auth.isReqAuthenticated(ctx, r, &siteRegion, serviceSTS).await;
+    let s3Err = isReqAuthenticatedWith(auth, ctx, r, &siteRegion, serviceSTS).await;
     if s3Err != ErrNone {
         return (auth::Credentials::default(), s3Err);
     }
 
-    let (user, _, s3Err) = auth.getReqAccessKeyV4(r, &auth.cfg.site.read().Region(), serviceSTS).await;
+    let (user, _, s3Err) = getReqAccessKeyV4With(auth, r, &auth.cfg.site.read().Region(), serviceSTS).await;
     if s3Err != ErrNone {
         return (auth::Credentials::default(), s3Err);
     }

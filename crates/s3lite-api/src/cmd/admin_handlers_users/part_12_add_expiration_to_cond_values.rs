@@ -96,7 +96,7 @@ pub async fn commonAddServiceAccount(
         return (ctx, auth::Credentials::default(), newServiceAccountOpts::default(), madmin::AddServiceAccountReq::default(), String::new(), errorCodes.ToAPIErr(ErrServerNotInitialized));
     }
 
-    let (cred, owner, s3Err) = auth.validateAdminSignature(&ctx, r, "").await;
+    let (cred, owner, s3Err) = validateAdminSignatureWith(auth, &ctx, r, "").await;
     if s3Err != ErrNone {
         return (ctx, auth::Credentials::default(), newServiceAccountOpts::default(), madmin::AddServiceAccountReq::default(), String::new(), errorCodes.ToAPIErr(s3Err));
     }

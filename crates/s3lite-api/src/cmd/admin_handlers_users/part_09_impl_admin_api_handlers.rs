@@ -125,7 +125,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        let (cred, owner, s3Err) = self.auth().validateAdminSignature(&ctx, r, "").await;
+        let (cred, owner, s3Err) = validateAdminSignatureWith(&self.auth(), &ctx, r, "").await;
         if s3Err != ErrNone {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(s3Err), r.URL());
             return;
@@ -138,7 +138,7 @@ impl adminAPIHandlers {
         let fullRevoke = r.Form().Get("fullRevoke") == "true";
         let isTokenSelfRevoke = user == "";
         if !isTokenSelfRevoke {
-            user = match self.auth().getUserWithProvider(&ctx, &userProvider, &user, false).await {
+            user = match getUserWithProviderWith(&self.auth(), &ctx, &userProvider, &user, false).await {
                 Ok(v) => v,
                 Err(err) => {
                     writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());
@@ -217,7 +217,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        let (cred, owner, s3Err) = self.auth().validateAdminSignature(&ctx, r, "").await;
+        let (cred, owner, s3Err) = validateAdminSignatureWith(&self.auth(), &ctx, r, "").await;
         if s3Err != ErrNone {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(s3Err), r.URL());
             return;

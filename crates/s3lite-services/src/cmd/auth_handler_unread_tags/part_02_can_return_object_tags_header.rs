@@ -75,75 +75,73 @@ pub async fn authorizeRequestWithTagCandidates(ctx: &Ctx, r: &Request, action: p
 // one costs an authorization.
 pub const maxExistingTagCandidates: usize = 64;
 
-impl AuthCtx<'_> {
-    // policyExistingObjectTags returns tag sets under which the policies that
-    // authorize the request may let action through on its object: the bucket
-    // policy for an anonymous request, else the cached IAM policies and, as a
-    // second policy set, the session policy of the credential. A tag set passes
-    // the s3:ExistingObjectTag tests of one Allow statement of each policy set and,
-    // as far as the same tags allow, keeps the Deny statements that test tags from
-    // matching. The tag sets are only candidates; the regular authorization
-    // decides what they allow.
-    pub async fn policyExistingObjectTags(&self, ctx: &Ctx, r: &Request, action: policy::Action) -> Vec<String> {
-        let reqInfo = logger::GetReqInfo(ctx);
-        if reqInfo.is_none() {
-            return Vec::new();
+// policyExistingObjectTags returns tag sets under which the policies that
+// authorize the request may let action through on its object: the bucket
+// policy for an anonymous request, else the cached IAM policies and, as a
+// second policy set, the session policy of the credential. A tag set passes
+// the s3:ExistingObjectTag tests of one Allow statement of each policy set and,
+// as far as the same tags allow, keeps the Deny statements that test tags from
+// matching. The tag sets are only candidates; the regular authorization
+// decides what they allow.
+pub async fn policyExistingObjectTagsWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Request, action: policy::Action) -> Vec<String> {
+    let reqInfo = logger::GetReqInfo(ctx);
+    if reqInfo.is_none() {
+        return Vec::new();
+    }
+    let reqInfo = reqInfo.unwrap();
+    let (bucket, object) = (reqInfo.BucketName.get(), reqInfo.ObjectName.get());
+    let mut allows: Vec<Vec<HashMap<String, String>>> = Vec::new(); // per policy set, the tags its Allow statements ask for
+    let mut denies: Vec<Vec<HashMap<String, String>>> = Vec::new(); // per Deny statement, alternative tags that keep it from matching
+    // add collects the tags of a statement that applies to action on the
+    // object, whatever its conditions.
+    let mut add = |denies: &mut Vec<Vec<HashMap<String, String>>>, effect: policy::Effect, conditions: &condition::Functions, values: &HashMap<String, Vec<String>>, fromSet: &mut Vec<HashMap<String, String>>| {
+        let candidates = existingObjectTagsCandidatesFor(effect, conditions, values);
+        if effect == policy::Allow {
+            fromSet.extend(candidates);
+        } else if candidates.len() > 0 {
+            denies.push(candidates);
         }
-        let reqInfo = reqInfo.unwrap();
-        let (bucket, object) = (reqInfo.BucketName.get(), reqInfo.ObjectName.get());
-        let mut allows: Vec<Vec<HashMap<String, String>>> = Vec::new(); // per policy set, the tags its Allow statements ask for
-        let mut denies: Vec<Vec<HashMap<String, String>>> = Vec::new(); // per Deny statement, alternative tags that keep it from matching
-        // add collects the tags of a statement that applies to action on the
-        // object, whatever its conditions.
-        let mut add = |denies: &mut Vec<Vec<HashMap<String, String>>>, effect: policy::Effect, conditions: &condition::Functions, values: &HashMap<String, Vec<String>>, fromSet: &mut Vec<HashMap<String, String>>| {
-            let candidates = existingObjectTagsCandidatesFor(effect, conditions, values);
-            if effect == policy::Allow {
-                fromSet.extend(candidates);
-            } else if candidates.len() > 0 {
-                denies.push(candidates);
-            }
+    };
+    if reqInfo.Cred.read().AccessKey == "" {
+        let p = match app().buckets.policy_sys.Get(&bucket).await {
+            Ok(p) => p,
+            Err(err) => return Vec::new(),
         };
-        if reqInfo.Cred.read().AccessKey == "" {
-            let p = match app().buckets.policy_sys.Get(&bucket).await {
-                Ok(p) => p,
-                Err(err) => return Vec::new(),
-            };
-            let values = getConditionValues(r, &reqInfo.Region.get(), &auth::AnonymousCredentials());
+        let values = getConditionValues(r, &reqInfo.Region.get(), &auth::AnonymousCredentials());
+        let mut fromSet: Vec<HashMap<String, String>> = Vec::new();
+        for st in p.Statements.iter() {
+            let mut matchSt = st.clone();
+            matchSt.Effect = policy::Allow;
+            matchSt.Conditions = Default::default();
+            if matchSt.IsAllowed(&policy::BucketPolicyArgs { Action: action, BucketName: bucket.clone(), ObjectName: object.clone(), ConditionValues: values.clone(), ..Default::default() }) {
+                add(&mut denies, st.Effect, &st.Conditions, &values, &mut fromSet);
+            }
+        }
+        allows.push(fromSet);
+    } else if auth.iam.authz_plugin().is_none() && auth.iam.iam_sys.Initialized() {
+        let values = getConditionValues(r, "", &reqInfo.Cred.get());
+        let policySets = auth.iam.iam_sys.unreadTagPolicySets(&reqInfo.Cred.get()).await;
+        for policies in policySets.iter() {
             let mut fromSet: Vec<HashMap<String, String>> = Vec::new();
-            for st in p.Statements.iter() {
-                let mut matchSt = st.clone();
-                matchSt.Effect = policy::Allow;
-                matchSt.Conditions = Default::default();
-                if matchSt.IsAllowed(&policy::BucketPolicyArgs { Action: action, BucketName: bucket.clone(), ObjectName: object.clone(), ConditionValues: values.clone(), ..Default::default() }) {
-                    add(&mut denies, st.Effect, &st.Conditions, &values, &mut fromSet);
+            for p in policies.iter() {
+                for st in p.Statements.iter() {
+                    let mut matchSt = st.clone();
+                    matchSt.Effect = policy::Allow;
+                    matchSt.Conditions = Default::default();
+                    if matchSt.IsAllowed(&policy::Args { Action: action, BucketName: bucket.clone(), ObjectName: object.clone(), ConditionValues: values.clone(), ..Default::default() }) {
+                        add(&mut denies, st.Effect, &st.Conditions, &values, &mut fromSet);
+                    }
                 }
             }
             allows.push(fromSet);
-        } else if self.iam.authz_plugin().is_none() && self.iam.iam_sys.Initialized() {
-            let values = getConditionValues(r, "", &reqInfo.Cred.get());
-            let policySets = self.iam.iam_sys.unreadTagPolicySets(&reqInfo.Cred.get()).await;
-            for policies in policySets.iter() {
-                let mut fromSet: Vec<HashMap<String, String>> = Vec::new();
-                for p in policies.iter() {
-                    for st in p.Statements.iter() {
-                        let mut matchSt = st.clone();
-                        matchSt.Effect = policy::Allow;
-                        matchSt.Conditions = Default::default();
-                        if matchSt.IsAllowed(&policy::Args { Action: action, BucketName: bucket.clone(), ObjectName: object.clone(), ConditionValues: values.clone(), ..Default::default() }) {
-                            add(&mut denies, st.Effect, &st.Conditions, &values, &mut fromSet);
-                        }
-                    }
-                }
-                allows.push(fromSet);
-            }
         }
-        allows.extend(denies);
-        combineExistingObjectTags(allows)
     }
+    allows.extend(denies);
+    combineExistingObjectTags(allows)
 }
 
 pub async fn policyExistingObjectTags(ctx: &Ctx, r: &Request, action: policy::Action) -> Vec<String> {
-    AuthCtx::global().policyExistingObjectTags(ctx, r, action).await
+    policyExistingObjectTagsWith(&AuthCtx::global(), ctx, r, action).await
 }
 
 // unreadTagMappings reuses the normal user/group mapping lookup without lazy

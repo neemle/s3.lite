@@ -58,7 +58,7 @@ impl IAMObjectStore {
             Ok(v) => v,
             Err(err) => return (Vec::new(), ObjectInfo::default(), Err(err)),
         };
-        let data = match iamOS.auth.decryptData(ctx, &data, objPath).await {
+        let data = match decryptDataWith(&iamOS.auth, ctx, &data, objPath).await {
             Ok(d) => d,
             Err(err) => return (Vec::new(), meta, Err(err)),
         };

@@ -35,16 +35,16 @@ fn claims_are_checked_against_the_secret_of_the_given_state() {
     let b = ctx_of(state_with_root("root-b", "secret-BBBBBBBB"));
     let token = session_token_signed_with("secret-AAAAAAAA");
     // a wrong candidate secret falls back to the active credential of the state
-    let claims = a.getClaimsFromTokenWithSecret(&token, "not-the-secret").expect("verified by A's root secret");
+    let claims = getClaimsFromTokenWithSecretWith(&a, &token, "not-the-secret").expect("verified by A's root secret");
     assert_eq!(claims.Map().get("foo"), Some(&serde_json::json!("bar")));
-    assert!(b.getClaimsFromTokenWithSecret(&token, "not-the-secret").is_err(), "B does not know A's secret");
+    assert!(getClaimsFromTokenWithSecretWith(&b, &token, "not-the-secret").is_err(), "B does not know A's secret");
 }
 
 #[test]
 fn the_token_of_the_state_is_decoded_without_a_candidate_secret() {
     let a = ctx_of(state_with_root("root-a", "secret-AAAAAAAA"));
     let token = session_token_signed_with("secret-AAAAAAAA");
-    let claims = a.getClaimsFromToken(&token).expect("decoded");
+    let claims = getClaimsFromTokenWith(&a, &token).expect("decoded");
     assert_eq!(claims.get("foo"), Some(&serde_json::json!("bar")));
 }
 

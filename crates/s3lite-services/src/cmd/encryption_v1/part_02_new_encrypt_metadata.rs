@@ -21,82 +21,76 @@ use crate::internal::kms;
 use crate::internal::logger;
 use super::*;
 
-impl ConfigState {
-    pub async fn newEncryptMetadata(&self, ctx: &CancellationToken, kind: Option<&'static dyn crypto::Type>, keyID: &str, key: &[u8], bucket: &str, object: &str, metadata: &mut HashMap<String, String>, cryptoCtx: kms::Context) -> Result<crypto::ObjectKey> {
-        let sealedKey: crypto::SealedKey;
-        if kindIs(kind, &crypto::S3) {
-            if self.kms.is_none() {
-                return Err(anyhow::Error::new(EncryptionError::KMSNotConfigured));
-            }
-            let key = self.kms
-                .as_ref()
-                .unwrap()
-                .GenerateKey(
-                    &mut kms::GenerateKeyRequest {
-                        AssociatedData: kms::Context::from([(bucket.to_string(), pathx::join(&[bucket, object]))]),
-                        ..Default::default()
-                    },
-                )
-                .await?;
-
-            let objectKey = crypto::GenerateKey(&key.Plaintext, None);
-            sealedKey = objectKey.Seal(&key.Plaintext, crypto::GenerateIV(None), &crypto::S3.String(), bucket, object);
-            *metadata = crypto::S3.CreateMetadata(Some(std::mem::take(metadata)), &key.KeyID, &key.Ciphertext, &sealedKey);
-            Ok(objectKey)
-        } else if kindIs(kind, &crypto::S3KMS) {
-            if self.kms.is_none() {
-                return Err(anyhow::Error::new(EncryptionError::KMSNotConfigured));
-            }
-
-            // If the context does not contain the bucket key
-            // we must add it for key generation. However,
-            // the context must be stored exactly like the
-            // client provided it. Therefore, we create a copy
-            // of the client provided context and add the bucket
-            // key, if not present.
-            let mut kmsCtx = kms::Context::default();
-            kmsCtx.extend(cryptoCtx.iter().map(|(k, v)| (k.clone(), v.clone())));
-            if !kmsCtx.contains_key(bucket) {
-                kmsCtx.insert(bucket.to_string(), pathx::join(&[bucket, object]));
-            }
-            let key = match self.kms
-                .as_ref()
-                .unwrap()
-                .GenerateKey(
-                    &mut kms::GenerateKeyRequest {
-                        Name: keyID.to_string(),
-                        AssociatedData: kmsCtx,
-                        ..Default::default()
-                    },
-                )
-                .await
-            {
-                Ok(k) => k,
-                Err(err) => {
-                    if s3lite_errkit::has(&err, &kes::ErrKeyNotFound) {
-                        return Err(anyhow::Error::new(EncryptionError::KMSKeyNotFound));
-                    }
-                    return Err(err);
-                }
-            };
-
-            let objectKey = crypto::GenerateKey(&key.Plaintext, None);
-            sealedKey = objectKey.Seal(&key.Plaintext, crypto::GenerateIV(None), &crypto::S3KMS.String(), bucket, object);
-            *metadata = crypto::S3KMS.CreateMetadata(Some(std::mem::take(metadata)), &key.KeyID, &key.Ciphertext, &sealedKey, &cryptoCtx);
-            Ok(objectKey)
-        } else if kindIs(kind, &crypto::SSEC) {
-            let objectKey = crypto::GenerateKey(key, None);
-            sealedKey = objectKey.Seal(key, crypto::GenerateIV(None), &crypto::SSEC.String(), bucket, object);
-            *metadata = crypto::SSEC.CreateMetadata(Some(std::mem::take(metadata)), &sealedKey);
-            Ok(objectKey)
-        } else {
-            Err(anyhow!("encryption type '{}' not supported", kind.map(|k| k.String()).unwrap_or_default()))
-        }
-    }
-}
-
 pub async fn newEncryptMetadata(ctx: &CancellationToken, kind: Option<&'static dyn crypto::Type>, keyID: &str, key: &[u8], bucket: &str, object: &str, metadata: &mut HashMap<String, String>, cryptoCtx: kms::Context) -> Result<crypto::ObjectKey> {
-    app().cfg.newEncryptMetadata(ctx, kind, keyID, key, bucket, object, metadata, cryptoCtx).await
+    let sealedKey: crypto::SealedKey;
+    if kindIs(kind, &crypto::S3) {
+        if app().cfg.kms.is_none() {
+            return Err(anyhow::Error::new(EncryptionError::KMSNotConfigured));
+        }
+        let key = app().cfg.kms
+            .as_ref()
+            .unwrap()
+            .GenerateKey(
+                &mut kms::GenerateKeyRequest {
+                    AssociatedData: kms::Context::from([(bucket.to_string(), pathx::join(&[bucket, object]))]),
+                    ..Default::default()
+                },
+            )
+            .await?;
+
+        let objectKey = crypto::GenerateKey(&key.Plaintext, None);
+        sealedKey = objectKey.Seal(&key.Plaintext, crypto::GenerateIV(None), &crypto::S3.String(), bucket, object);
+        *metadata = crypto::S3.CreateMetadata(Some(std::mem::take(metadata)), &key.KeyID, &key.Ciphertext, &sealedKey);
+        Ok(objectKey)
+    } else if kindIs(kind, &crypto::S3KMS) {
+        if app().cfg.kms.is_none() {
+            return Err(anyhow::Error::new(EncryptionError::KMSNotConfigured));
+        }
+
+        // If the context does not contain the bucket key
+        // we must add it for key generation. However,
+        // the context must be stored exactly like the
+        // client provided it. Therefore, we create a copy
+        // of the client provided context and add the bucket
+        // key, if not present.
+        let mut kmsCtx = kms::Context::default();
+        kmsCtx.extend(cryptoCtx.iter().map(|(k, v)| (k.clone(), v.clone())));
+        if !kmsCtx.contains_key(bucket) {
+            kmsCtx.insert(bucket.to_string(), pathx::join(&[bucket, object]));
+        }
+        let key = match app().cfg.kms
+            .as_ref()
+            .unwrap()
+            .GenerateKey(
+                &mut kms::GenerateKeyRequest {
+                    Name: keyID.to_string(),
+                    AssociatedData: kmsCtx,
+                    ..Default::default()
+                },
+            )
+            .await
+        {
+            Ok(k) => k,
+            Err(err) => {
+                if s3lite_errkit::has(&err, &kes::ErrKeyNotFound) {
+                    return Err(anyhow::Error::new(EncryptionError::KMSKeyNotFound));
+                }
+                return Err(err);
+            }
+        };
+
+        let objectKey = crypto::GenerateKey(&key.Plaintext, None);
+        sealedKey = objectKey.Seal(&key.Plaintext, crypto::GenerateIV(None), &crypto::S3KMS.String(), bucket, object);
+        *metadata = crypto::S3KMS.CreateMetadata(Some(std::mem::take(metadata)), &key.KeyID, &key.Ciphertext, &sealedKey, &cryptoCtx);
+        Ok(objectKey)
+    } else if kindIs(kind, &crypto::SSEC) {
+        let objectKey = crypto::GenerateKey(key, None);
+        sealedKey = objectKey.Seal(key, crypto::GenerateIV(None), &crypto::SSEC.String(), bucket, object);
+        *metadata = crypto::SSEC.CreateMetadata(Some(std::mem::take(metadata)), &sealedKey);
+        Ok(objectKey)
+    } else {
+        Err(anyhow!("encryption type '{}' not supported", kind.map(|k| k.String()).unwrap_or_default()))
+    }
 }
 
 pub async fn newEncryptReader(ctx: &CancellationToken, content: Box<dyn Read + Send>, kind: Option<&'static dyn crypto::Type>, keyID: &str, key: &[u8], bucket: &str, object: &str, metadata: &mut HashMap<String, String>, cryptoCtx: kms::Context) -> Result<(Box<dyn Read + Send>, crypto::ObjectKey)> {
@@ -154,34 +148,28 @@ pub async fn EncryptRequest(content: Box<dyn Read + Send>, r: &Request, bucket: 
     newEncryptReader(&r.Context().to_token(), content, kind, &keyID, &key, bucket, object, metadata, ctx).await
 }
 
-impl ConfigState {
-    pub async fn decryptObjectMeta(&self, key: &[u8], bucket: &str, object: &str, metadata: &HashMap<String, String>) -> Result<Vec<u8>> {
-        let (kind, _) = crypto::IsEncrypted(metadata);
-        if kindIs(kind, &crypto::S3) {
-            if self.kms.is_none() {
-                return Err(anyhow::Error::new(EncryptionError::KMSNotConfigured));
-            }
-            let objectKey = crypto::S3.UnsealObjectKey(self.kms.as_ref().as_deref(), metadata, bucket, object).await?;
-            Ok(objectKey.0[..].to_vec())
-        } else if kindIs(kind, &crypto::S3KMS) {
-            if self.kms.is_none() {
-                return Err(anyhow::Error::new(EncryptionError::KMSNotConfigured));
-            }
-            let objectKey = crypto::S3KMS.UnsealObjectKey(self.kms.as_ref().as_deref(), metadata, bucket, object).await?;
-            Ok(objectKey.0[..].to_vec())
-        } else if kindIs(kind, &crypto::SSEC) {
-            let sealedKey = crypto::SSEC.ParseMetadata(metadata)?;
-            let mut objectKey = crypto::ObjectKey([0u8; 32]);
-            objectKey.Unseal(key, &sealedKey, &crypto::SSEC.String(), bucket, object)?;
-            Ok(objectKey.0[..].to_vec())
-        } else {
-            Err(anyhow::Error::new(TamperError::ObjectTampered))
-        }
-    }
-}
-
 pub async fn decryptObjectMeta(key: &[u8], bucket: &str, object: &str, metadata: &HashMap<String, String>) -> Result<Vec<u8>> {
-    app().cfg.decryptObjectMeta(key, bucket, object, metadata).await
+    let (kind, _) = crypto::IsEncrypted(metadata);
+    if kindIs(kind, &crypto::S3) {
+        if app().cfg.kms.is_none() {
+            return Err(anyhow::Error::new(EncryptionError::KMSNotConfigured));
+        }
+        let objectKey = crypto::S3.UnsealObjectKey(app().cfg.kms.as_ref().as_deref(), metadata, bucket, object).await?;
+        Ok(objectKey.0[..].to_vec())
+    } else if kindIs(kind, &crypto::S3KMS) {
+        if app().cfg.kms.is_none() {
+            return Err(anyhow::Error::new(EncryptionError::KMSNotConfigured));
+        }
+        let objectKey = crypto::S3KMS.UnsealObjectKey(app().cfg.kms.as_ref().as_deref(), metadata, bucket, object).await?;
+        Ok(objectKey.0[..].to_vec())
+    } else if kindIs(kind, &crypto::SSEC) {
+        let sealedKey = crypto::SSEC.ParseMetadata(metadata)?;
+        let mut objectKey = crypto::ObjectKey([0u8; 32]);
+        objectKey.Unseal(key, &sealedKey, &crypto::SSEC.String(), bucket, object)?;
+        Ok(objectKey.0[..].to_vec())
+    } else {
+        Err(anyhow::Error::new(TamperError::ObjectTampered))
+    }
 }
 
 // Adding support for reader based interface

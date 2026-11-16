@@ -78,28 +78,26 @@ pub(super) fn subtle_ConstantTimeCompare(x: &[u8], y: &[u8]) -> i32 {
     if bool::from(x.ct_eq(y)) { 1 } else { 0 }
 }
 
-impl AuthCtx<'_> {
-    // AWS S3 Signature V2 calculation rule is give here:
-    // http://docs.aws.amazon.com/AmazonS3/latest/dev/RESTAuthentication.html#RESTAuthenticationStringToSign
-    pub async fn doesPolicySignatureV2Match(&self, formValues: &http::Header) -> (auth::Credentials, APIErrorCode) {
-        let accessKey = formValues.Get(xhttp::AmzAccessKeyID);
+// AWS S3 Signature V2 calculation rule is give here:
+// http://docs.aws.amazon.com/AmazonS3/latest/dev/RESTAuthentication.html#RESTAuthenticationStringToSign
+pub async fn doesPolicySignatureV2MatchWith(auth: &AuthCtx<'_>, formValues: &http::Header) -> (auth::Credentials, APIErrorCode) {
+    let accessKey = formValues.Get(xhttp::AmzAccessKeyID);
 
-        let r = http::Request { Header: formValues.clone(), ..Default::default() };
-        let (cred, _, s3Err) = self.checkKeyValid(&r, &accessKey).await;
-        if s3Err != ErrNone {
-            return (cred, s3Err);
-        }
-        let policy = formValues.Get("Policy");
-        let signature = formValues.Get(xhttp::AmzSignatureV2);
-        if !compareSignatureV2(&signature, &calculateSignatureV2(&policy, &cred.SecretKey)) {
-            return (cred, ErrSignatureDoesNotMatch);
-        }
-        (cred, ErrNone)
+    let r = http::Request { Header: formValues.clone(), ..Default::default() };
+    let (cred, _, s3Err) = checkKeyValidWith(auth, &r, &accessKey).await;
+    if s3Err != ErrNone {
+        return (cred, s3Err);
     }
+    let policy = formValues.Get("Policy");
+    let signature = formValues.Get(xhttp::AmzSignatureV2);
+    if !compareSignatureV2(&signature, &calculateSignatureV2(&policy, &cred.SecretKey)) {
+        return (cred, ErrSignatureDoesNotMatch);
+    }
+    (cred, ErrNone)
 }
 
 pub async fn doesPolicySignatureV2Match(formValues: &http::Header) -> (auth::Credentials, APIErrorCode) {
-    AuthCtx::global().doesPolicySignatureV2Match(formValues).await
+    doesPolicySignatureV2MatchWith(&AuthCtx::global(), formValues).await
 }
 
 // Escape encodedQuery string into unescaped list of query params, returns error
@@ -113,120 +111,116 @@ pub fn unescapeQueries(encodedQuery: &str) -> Result<Vec<String>> {
     Ok(unescapedQueries)
 }
 
-impl AuthCtx<'_> {
-    // doesPresignV2SignatureMatch - Verify query headers with presigned signature
-    //   - http://docs.aws.amazon.com/AmazonS3/latest/dev/RESTAuthentication.html#RESTAuthenticationQueryStringAuth
-    //
-    // returns ErrNone if matches. S3 errors otherwise.
-    pub async fn doesPresignV2SignatureMatch(&self, r: &http::Request) -> APIErrorCode {
-        // r.RequestURI will have raw encoded URI as sent by the client.
-        let tokens: Vec<&str> = r.RequestURI.splitn(2, "?").collect();
-        let mut encodedResource = tokens[0].to_string();
-        let mut encodedQuery = "";
-        if tokens.len() == 2 {
-            encodedQuery = tokens[1];
-        }
+// doesPresignV2SignatureMatch - Verify query headers with presigned signature
+//   - http://docs.aws.amazon.com/AmazonS3/latest/dev/RESTAuthentication.html#RESTAuthenticationQueryStringAuth
+//
+// returns ErrNone if matches. S3 errors otherwise.
+pub async fn doesPresignV2SignatureMatchWith(auth: &AuthCtx<'_>, r: &http::Request) -> APIErrorCode {
+    // r.RequestURI will have raw encoded URI as sent by the client.
+    let tokens: Vec<&str> = r.RequestURI.splitn(2, "?").collect();
+    let mut encodedResource = tokens[0].to_string();
+    let mut encodedQuery = "";
+    if tokens.len() == 2 {
+        encodedQuery = tokens[1];
+    }
 
-        let mut filteredQueries: Vec<String> = Vec::new();
-        let mut gotSignature = String::new();
-        let mut expires = String::new();
-        let mut accessKey = String::new();
+    let mut filteredQueries: Vec<String> = Vec::new();
+    let mut gotSignature = String::new();
+    let mut expires = String::new();
+    let mut accessKey = String::new();
 
-        let unescapedQueries = match unescapeQueries(encodedQuery) {
-            Ok(q) => q,
-            Err(_) => return ErrInvalidQueryParams,
-        };
+    let unescapedQueries = match unescapeQueries(encodedQuery) {
+        Ok(q) => q,
+        Err(_) => return ErrInvalidQueryParams,
+    };
 
-        // Extract the necessary values from presigned query, construct a list of new filtered queries.
-        for query in unescapedQueries.iter() {
-            let keyval: Vec<&str> = query.splitn(2, "=").collect();
-            if keyval.len() != 2 {
-                return ErrInvalidQueryParams;
-            }
-            match keyval[0] {
-                xhttp::AmzAccessKeyID => {
-                    accessKey = keyval[1].to_string();
-                }
-                xhttp::AmzSignatureV2 => {
-                    gotSignature = keyval[1].to_string();
-                }
-                xhttp::Expires => {
-                    expires = keyval[1].to_string();
-                }
-                _ => {
-                    filteredQueries.push(query.clone());
-                }
-            }
-        }
-
-        // Invalid values returns error.
-        if accessKey == "" || gotSignature == "" || expires == "" {
+    // Extract the necessary values from presigned query, construct a list of new filtered queries.
+    for query in unescapedQueries.iter() {
+        let keyval: Vec<&str> = query.splitn(2, "=").collect();
+        if keyval.len() != 2 {
             return ErrInvalidQueryParams;
         }
-
-        let (cred, _, s3Err) = self.checkKeyValid(r, &accessKey).await;
-        if s3Err != ErrNone {
-            return s3Err;
+        match keyval[0] {
+            xhttp::AmzAccessKeyID => {
+                accessKey = keyval[1].to_string();
+            }
+            xhttp::AmzSignatureV2 => {
+                gotSignature = keyval[1].to_string();
+            }
+            xhttp::Expires => {
+                expires = keyval[1].to_string();
+            }
+            _ => {
+                filteredQueries.push(query.clone());
+            }
         }
-
-        // Make sure the request has not expired.
-        let expiresInt = match expires.parse::<i64>() {
-            Ok(v) => v,
-            Err(_) => return ErrMalformedExpires,
-        };
-
-        // Check if the presigned URL has expired.
-        if expiresInt < UTCNow().timestamp() {
-            return ErrExpiredPresignRequest;
-        }
-
-        encodedResource = match getResource(&encodedResource, &r.Host, &app().rt.domain_names.read()) {
-            Ok(v) => v,
-            Err(_) => return ErrInvalidRequest,
-        };
-
-        let expectedSignature = preSignatureV2(&cred, &r.Method, &encodedResource, &filteredQueries.join("&"), &r.Header, &expires);
-        if !compareSignatureV2(&gotSignature, &expectedSignature) {
-            return ErrSignatureDoesNotMatch;
-        }
-
-        // TODO(compile): Go does r.Form.Del(xhttp::Expires) here; r is &Request (shared) in the Rust port so the delete is skipped.
-
-        ErrNone
     }
+
+    // Invalid values returns error.
+    if accessKey == "" || gotSignature == "" || expires == "" {
+        return ErrInvalidQueryParams;
+    }
+
+    let (cred, _, s3Err) = checkKeyValidWith(auth, r, &accessKey).await;
+    if s3Err != ErrNone {
+        return s3Err;
+    }
+
+    // Make sure the request has not expired.
+    let expiresInt = match expires.parse::<i64>() {
+        Ok(v) => v,
+        Err(_) => return ErrMalformedExpires,
+    };
+
+    // Check if the presigned URL has expired.
+    if expiresInt < UTCNow().timestamp() {
+        return ErrExpiredPresignRequest;
+    }
+
+    encodedResource = match getResource(&encodedResource, &r.Host, &app().rt.domain_names.read()) {
+        Ok(v) => v,
+        Err(_) => return ErrInvalidRequest,
+    };
+
+    let expectedSignature = preSignatureV2(&cred, &r.Method, &encodedResource, &filteredQueries.join("&"), &r.Header, &expires);
+    if !compareSignatureV2(&gotSignature, &expectedSignature) {
+        return ErrSignatureDoesNotMatch;
+    }
+
+    // TODO(compile): Go does r.Form.Del(xhttp::Expires) here; r is &Request (shared) in the Rust port so the delete is skipped.
+
+    ErrNone
 }
 
 pub async fn doesPresignV2SignatureMatch(r: &http::Request) -> APIErrorCode {
-    AuthCtx::global().doesPresignV2SignatureMatch(r).await
+    doesPresignV2SignatureMatchWith(&AuthCtx::global(), r).await
 }
 
-impl AuthCtx<'_> {
-    pub async fn getReqAccessKeyV2(&self, r: &http::Request) -> (auth::Credentials, bool, APIErrorCode) {
-        let accessKey = r.Form.Get(xhttp::AmzAccessKeyID);
-        if accessKey != "" {
-            return self.checkKeyValid(r, &accessKey).await;
-        }
-
-        // below is V2 Signed Auth header format, splitting on `space` (after the `AWS` string).
-        // Authorization = "AWS" + " " + AWSAccessKeyId + ":" + Signature
-        let authHeader = r.Header.Get(xhttp::Authorization);
-        let authFields: Vec<&str> = authHeader.split(" ").collect();
-        if authFields.len() != 2 {
-            return (auth::Credentials::default(), false, ErrMissingFields);
-        }
-
-        // Then will be splitting on ":", this will separate `AWSAccessKeyId` and `Signature` string.
-        let keySignFields: Vec<&str> = authFields[1].trim().split(":").collect();
-        if keySignFields.len() != 2 {
-            return (auth::Credentials::default(), false, ErrMissingFields);
-        }
-
-        self.checkKeyValid(r, keySignFields[0]).await
+pub async fn getReqAccessKeyV2With(auth: &AuthCtx<'_>, r: &http::Request) -> (auth::Credentials, bool, APIErrorCode) {
+    let accessKey = r.Form.Get(xhttp::AmzAccessKeyID);
+    if accessKey != "" {
+        return checkKeyValidWith(auth, r, &accessKey).await;
     }
+
+    // below is V2 Signed Auth header format, splitting on `space` (after the `AWS` string).
+    // Authorization = "AWS" + " " + AWSAccessKeyId + ":" + Signature
+    let authHeader = r.Header.Get(xhttp::Authorization);
+    let authFields: Vec<&str> = authHeader.split(" ").collect();
+    if authFields.len() != 2 {
+        return (auth::Credentials::default(), false, ErrMissingFields);
+    }
+
+    // Then will be splitting on ":", this will separate `AWSAccessKeyId` and `Signature` string.
+    let keySignFields: Vec<&str> = authFields[1].trim().split(":").collect();
+    if keySignFields.len() != 2 {
+        return (auth::Credentials::default(), false, ErrMissingFields);
+    }
+
+    checkKeyValidWith(auth, r, keySignFields[0]).await
 }
 
 pub async fn getReqAccessKeyV2(r: &http::Request) -> (auth::Credentials, bool, APIErrorCode) {
-    AuthCtx::global().getReqAccessKeyV2(r).await
+    getReqAccessKeyV2With(&AuthCtx::global(), r).await
 }
 
 // Authorization = "AWS" + " " + AWSAccessKeyId + ":" + Signature;
@@ -249,73 +243,69 @@ pub async fn getReqAccessKeyV2(r: &http::Request) -> (auth::Credentials, bool, A
 //     - http://docs.aws.amazon.com/AmazonS3/latest/dev/auth-request-sig-v2.html
 // returns true if matches, false otherwise. if error is not nil then it is always false
 
-impl AuthCtx<'_> {
-    pub async fn validateV2AuthHeader(&self, r: &http::Request) -> (auth::Credentials, APIErrorCode) {
-        let mut cred = auth::Credentials::default();
-        let v2Auth = r.Header.Get(xhttp::Authorization);
-        if v2Auth == "" {
-            return (cred, ErrAuthHeaderEmpty);
-        }
-
-        // Verify if the header algorithm is supported or not.
-        if !v2Auth.starts_with(signV2Algorithm) {
-            return (cred, ErrSignatureVersionNotSupported);
-        }
-
-        let (cred, _, apiErr) = self.getReqAccessKeyV2(r).await;
-        if apiErr != ErrNone {
-            return (cred, apiErr);
-        }
-
-        (cred, ErrNone)
+pub async fn validateV2AuthHeaderWith(auth: &AuthCtx<'_>, r: &http::Request) -> (auth::Credentials, APIErrorCode) {
+    let mut cred = auth::Credentials::default();
+    let v2Auth = r.Header.Get(xhttp::Authorization);
+    if v2Auth == "" {
+        return (cred, ErrAuthHeaderEmpty);
     }
+
+    // Verify if the header algorithm is supported or not.
+    if !v2Auth.starts_with(signV2Algorithm) {
+        return (cred, ErrSignatureVersionNotSupported);
+    }
+
+    let (cred, _, apiErr) = getReqAccessKeyV2With(auth, r).await;
+    if apiErr != ErrNone {
+        return (cred, apiErr);
+    }
+
+    (cred, ErrNone)
 }
 
 pub async fn validateV2AuthHeader(r: &http::Request) -> (auth::Credentials, APIErrorCode) {
-    AuthCtx::global().validateV2AuthHeader(r).await
+    validateV2AuthHeaderWith(&AuthCtx::global(), r).await
 }
 
-impl AuthCtx<'_> {
-    pub async fn doesSignV2Match(&self, r: &http::Request) -> APIErrorCode {
-        let mut v2Auth = r.Header.Get(xhttp::Authorization);
-        let (cred, apiError) = self.validateV2AuthHeader(r).await;
-        if apiError != ErrNone {
-            return apiError;
-        }
-
-        // r.RequestURI will have raw encoded URI as sent by the client.
-        let tokens: Vec<&str> = r.RequestURI.splitn(2, "?").collect();
-        let mut encodedResource = tokens[0].to_string();
-        let mut encodedQuery = "";
-        if tokens.len() == 2 {
-            encodedQuery = tokens[1];
-        }
-
-        let unescapedQueries = match unescapeQueries(encodedQuery) {
-            Ok(q) => q,
-            Err(_) => return ErrInvalidQueryParams,
-        };
-
-        encodedResource = match getResource(&encodedResource, &r.Host, &app().rt.domain_names.read()) {
-            Ok(v) => v,
-            Err(_) => return ErrInvalidRequest,
-        };
-
-        let prefix = format!("{} {}:", signV2Algorithm, cred.AccessKey);
-        if !v2Auth.starts_with(&prefix) {
-            return ErrSignatureDoesNotMatch;
-        }
-        v2Auth = v2Auth[prefix.len()..].to_string();
-        let expectedAuth = signatureV2(&cred, &r.Method, &encodedResource, &unescapedQueries.join("&"), &r.Header);
-        if !compareSignatureV2(&v2Auth, &expectedAuth) {
-            return ErrSignatureDoesNotMatch;
-        }
-        ErrNone
+pub async fn doesSignV2MatchWith(auth: &AuthCtx<'_>, r: &http::Request) -> APIErrorCode {
+    let mut v2Auth = r.Header.Get(xhttp::Authorization);
+    let (cred, apiError) = validateV2AuthHeaderWith(auth, r).await;
+    if apiError != ErrNone {
+        return apiError;
     }
+
+    // r.RequestURI will have raw encoded URI as sent by the client.
+    let tokens: Vec<&str> = r.RequestURI.splitn(2, "?").collect();
+    let mut encodedResource = tokens[0].to_string();
+    let mut encodedQuery = "";
+    if tokens.len() == 2 {
+        encodedQuery = tokens[1];
+    }
+
+    let unescapedQueries = match unescapeQueries(encodedQuery) {
+        Ok(q) => q,
+        Err(_) => return ErrInvalidQueryParams,
+    };
+
+    encodedResource = match getResource(&encodedResource, &r.Host, &app().rt.domain_names.read()) {
+        Ok(v) => v,
+        Err(_) => return ErrInvalidRequest,
+    };
+
+    let prefix = format!("{} {}:", signV2Algorithm, cred.AccessKey);
+    if !v2Auth.starts_with(&prefix) {
+        return ErrSignatureDoesNotMatch;
+    }
+    v2Auth = v2Auth[prefix.len()..].to_string();
+    let expectedAuth = signatureV2(&cred, &r.Method, &encodedResource, &unescapedQueries.join("&"), &r.Header);
+    if !compareSignatureV2(&v2Auth, &expectedAuth) {
+        return ErrSignatureDoesNotMatch;
+    }
+    ErrNone
 }
 
 pub async fn doesSignV2Match(r: &http::Request) -> APIErrorCode {
-    AuthCtx::global().doesSignV2Match(r).await
+    doesSignV2MatchWith(&AuthCtx::global(), r).await
 }
 
 pub fn calculateSignatureV2(stringToSign: &str, secret: &str) -> String {

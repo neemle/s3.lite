@@ -57,30 +57,28 @@ impl credentialHeader {
     }
 }
 
-impl AuthCtx<'_> {
-    pub async fn getReqAccessKeyV4(&self, r: &http::Request, region: &str, stype: serviceType) -> (auth::Credentials, bool, APIErrorCode) {
-        let (mut ch, mut s3Err) = parseCredentialHeader(&("Credential=".to_string() + &r.Form.Get(xhttp::AmzCredential)), region, stype);
-        if s3Err != ErrNone {
-            // Strip off the Algorithm prefix.
-            let authz = r.Header.Get("Authorization");
-            let v4Auth = authz.strip_prefix(signV4Algorithm).unwrap_or(&authz);
-            let authFields: Vec<&str> = v4Auth.trim().split(",").collect();
-            if authFields.len() != 3 {
-                return (auth::Credentials::default(), false, ErrMissingFields);
-            }
-            let (ch2, s3Err2) = parseCredentialHeader(authFields[0], region, stype);
-            ch = ch2;
-            s3Err = s3Err2;
-            if s3Err != ErrNone {
-                return (auth::Credentials::default(), false, s3Err);
-            }
+pub async fn getReqAccessKeyV4With(auth: &AuthCtx<'_>, r: &http::Request, region: &str, stype: serviceType) -> (auth::Credentials, bool, APIErrorCode) {
+    let (mut ch, mut s3Err) = parseCredentialHeader(&("Credential=".to_string() + &r.Form.Get(xhttp::AmzCredential)), region, stype);
+    if s3Err != ErrNone {
+        // Strip off the Algorithm prefix.
+        let authz = r.Header.Get("Authorization");
+        let v4Auth = authz.strip_prefix(signV4Algorithm).unwrap_or(&authz);
+        let authFields: Vec<&str> = v4Auth.trim().split(",").collect();
+        if authFields.len() != 3 {
+            return (auth::Credentials::default(), false, ErrMissingFields);
         }
-        self.checkKeyValid(r, &ch.accessKey).await
+        let (ch2, s3Err2) = parseCredentialHeader(authFields[0], region, stype);
+        ch = ch2;
+        s3Err = s3Err2;
+        if s3Err != ErrNone {
+            return (auth::Credentials::default(), false, s3Err);
+        }
     }
+    checkKeyValidWith(auth, r, &ch.accessKey).await
 }
 
 pub async fn getReqAccessKeyV4(r: &http::Request, region: &str, stype: serviceType) -> (auth::Credentials, bool, APIErrorCode) {
-    AuthCtx::global().getReqAccessKeyV4(r, region, stype).await
+    getReqAccessKeyV4With(&AuthCtx::global(), r, region, stype).await
 }
 
 // parse credentialHeader string into its structured form.

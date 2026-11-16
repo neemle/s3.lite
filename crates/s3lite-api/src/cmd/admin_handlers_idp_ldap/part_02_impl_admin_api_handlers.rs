@@ -23,7 +23,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        let (cred, owner, s3Err) = self.auth().validateAdminSignature(&ctx, r, "").await;
+        let (cred, owner, s3Err) = validateAdminSignatureWith(&self.auth(), &ctx, r, "").await;
         if s3Err != ErrNone {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(s3Err), &r.URL);
             return;
@@ -165,7 +165,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        let (cred, owner, s3Err) = self.auth().validateAdminSignature(&ctx, r, "").await;
+        let (cred, owner, s3Err) = validateAdminSignatureWith(&self.auth(), &ctx, r, "").await;
         if s3Err != ErrNone {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(s3Err), &r.URL);
             return;

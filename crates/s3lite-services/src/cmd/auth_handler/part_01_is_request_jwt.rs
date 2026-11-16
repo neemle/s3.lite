@@ -169,66 +169,62 @@ pub fn getRequestAuthType(r: &mut http::Request) -> authType {
     authTypeUnknown
 }
 
-impl AuthCtx<'_> {
-    pub async fn validateAdminSignature(&self, ctx: &Ctx, r: &mut http::Request, region: &str) -> (auth::Credentials, bool, APIErrorCode) {
-        let mut cred = auth::Credentials::default();
-        let mut owner = false;
-        let mut s3Err = ErrAccessDenied;
-        if r.Header.contains_key(xhttp::AmzContentSha256) &&
-            getRequestAuthType(r) == authTypeSigned {
-            // Get credential information from the request.
-            (cred, owner, s3Err) = self.getReqAccessKeyV4(r, region, serviceS3).await;
-            if s3Err != ErrNone {
-                return (cred, owner, s3Err);
-            }
-
-            // we only support V4 (no presign) with auth body
-            s3Err = self.isReqAuthenticated(ctx, r, region, serviceS3).await;
-        }
+pub async fn validateAdminSignatureWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &mut http::Request, region: &str) -> (auth::Credentials, bool, APIErrorCode) {
+    let mut cred = auth::Credentials::default();
+    let mut owner = false;
+    let mut s3Err = ErrAccessDenied;
+    if r.Header.contains_key(xhttp::AmzContentSha256) &&
+        getRequestAuthType(r) == authTypeSigned {
+        // Get credential information from the request.
+        (cred, owner, s3Err) = getReqAccessKeyV4With(auth, r, region, serviceS3).await;
         if s3Err != ErrNone {
             return (cred, owner, s3Err);
         }
 
-        logger::GetReqInfo(ctx).unwrap().set_cred(cred.clone());
-        logger::GetReqInfo(ctx).unwrap().set_owner(owner);
-        logger::GetReqInfo(ctx).unwrap().set_region(self.cfg.site.read().Region());
-
-        (cred, owner, ErrNone)
+        // we only support V4 (no presign) with auth body
+        s3Err = isReqAuthenticatedWith(auth, ctx, r, region, serviceS3).await;
     }
+    if s3Err != ErrNone {
+        return (cred, owner, s3Err);
+    }
+
+    logger::GetReqInfo(ctx).unwrap().set_cred(cred.clone());
+    logger::GetReqInfo(ctx).unwrap().set_owner(owner);
+    logger::GetReqInfo(ctx).unwrap().set_region(auth.cfg.site.read().Region());
+
+    (cred, owner, ErrNone)
 }
 
 pub async fn validateAdminSignature(ctx: &Ctx, r: &mut http::Request, region: &str) -> (auth::Credentials, bool, APIErrorCode) {
-    AuthCtx::global().validateAdminSignature(ctx, r, region).await
+    validateAdminSignatureWith(&AuthCtx::global(), ctx, r, region).await
 }
 
-impl AuthCtx<'_> {
-    // checkAdminRequestAuth checks for authentication and authorization for the incoming
-    // request. It only accepts V2 and V4 requests. Presigned, JWT and anonymous requests
-    // are automatically rejected.
-    pub async fn checkAdminRequestAuth(&self, ctx: &Ctx, r: &mut http::Request, action: policy::AdminAction, region: &str) -> (auth::Credentials, APIErrorCode) {
-        let (cred, owner, s3Err) = self.validateAdminSignature(ctx, r, region).await;
-        if s3Err != ErrNone {
-            return (cred, s3Err);
-        }
-        if self.iam.iam_sys.IsAllowed(policy::Args {
-            AccountName: cred.AccessKey.clone(),
-            Groups: cred.Groups.clone(),
-            Action: policy::Action::from(action),
-            ConditionValues: getConditionValues(r, "", &cred),
-            IsOwner: owner,
-            Claims: cred.Claims.clone(),
-            ..Default::default()
-        }).await {
-            // Request is allowed return the appropriate access key.
-            return (cred, ErrNone);
-        }
-
-        (cred, ErrAccessDenied)
+// checkAdminRequestAuth checks for authentication and authorization for the incoming
+// request. It only accepts V2 and V4 requests. Presigned, JWT and anonymous requests
+// are automatically rejected.
+pub async fn checkAdminRequestAuthWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &mut http::Request, action: policy::AdminAction, region: &str) -> (auth::Credentials, APIErrorCode) {
+    let (cred, owner, s3Err) = validateAdminSignatureWith(auth, ctx, r, region).await;
+    if s3Err != ErrNone {
+        return (cred, s3Err);
     }
+    if auth.iam.iam_sys.IsAllowed(policy::Args {
+        AccountName: cred.AccessKey.clone(),
+        Groups: cred.Groups.clone(),
+        Action: policy::Action::from(action),
+        ConditionValues: getConditionValues(r, "", &cred),
+        IsOwner: owner,
+        Claims: cred.Claims.clone(),
+        ..Default::default()
+    }).await {
+        // Request is allowed return the appropriate access key.
+        return (cred, ErrNone);
+    }
+
+    (cred, ErrAccessDenied)
 }
 
 pub async fn checkAdminRequestAuth(ctx: &Ctx, r: &mut http::Request, action: policy::AdminAction, region: &str) -> (auth::Credentials, APIErrorCode) {
-    AuthCtx::global().checkAdminRequestAuth(ctx, r, action, region).await
+    checkAdminRequestAuthWith(&AuthCtx::global(), ctx, r, action, region).await
 }
 
 // Fetch the security token set by the client.
@@ -240,183 +236,163 @@ pub fn getSessionToken(r: &http::Request) -> String {
     r.Form.Get(xhttp::AmzSecurityToken)
 }
 
-impl AuthCtx<'_> {
-    // Fetch claims in the security token returned by the client, doesn't return
-    // errors - upon errors the returned claims map will be empty.
-    pub fn mustGetClaimsFromToken(&self, r: &http::Request) -> HashMap<String, serde_json::Value> {
-        match self.getClaimsFromToken(&getSessionToken(r)) {
-            Ok(claims) => claims,
-            Err(_) => HashMap::new(),
-        }
+// Fetch claims in the security token returned by the client, doesn't return
+// errors - upon errors the returned claims map will be empty.
+pub fn mustGetClaimsFromTokenWith(auth: &AuthCtx<'_>, r: &http::Request) -> HashMap<String, serde_json::Value> {
+    match getClaimsFromTokenWith(auth, &getSessionToken(r)) {
+        Ok(claims) => claims,
+        Err(_) => HashMap::new(),
     }
 }
 
 pub fn mustGetClaimsFromToken(r: &http::Request) -> HashMap<String, serde_json::Value> {
-    AuthCtx::global().mustGetClaimsFromToken(r)
+    mustGetClaimsFromTokenWith(&AuthCtx::global(), r)
 }
 
-impl AuthCtx<'_> {
-    pub fn getClaimsFromTokenWithSecret(&self, token: &str, secret: &str) -> Result<xjwt::MapClaims> {
-        // JWT token for x-amz-security-token is signed with admin
-        // secret key, temporary credentials become invalid if
-        // server admin credentials change. This is done to ensure
-        // that clients cannot decode the token using the temp
-        // secret keys and generate an entirely new claim by essentially
-        // hijacking the policies. We need to make sure that this is
-        // based on admin credential such that token cannot be decoded
-        // on the client side and is treated like an opaque value.
-        let mut claims = match auth::ExtractClaims(token, secret) {
-            Ok(c) => c,
+pub fn getClaimsFromTokenWithSecretWith(auth: &AuthCtx<'_>, token: &str, secret: &str) -> Result<xjwt::MapClaims> {
+    // JWT token for x-amz-security-token is signed with admin
+    // secret key, temporary credentials become invalid if
+    // server admin credentials change. This is done to ensure
+    // that clients cannot decode the token using the temp
+    // secret keys and generate an entirely new claim by essentially
+    // hijacking the policies. We need to make sure that this is
+    // based on admin credential such that token cannot be decoded
+    // on the client side and is treated like an opaque value.
+    let mut claims = match auth::ExtractClaims(token, secret) {
+        Ok(c) => c,
+        Err(err) => {
+            use subtle::ConstantTimeEq;
+            if secret.as_bytes().ct_eq(auth.iam.active_cred.read().SecretKey.as_bytes()).unwrap_u8() == 1 {
+                return Err(AuthTokenError::Authentication.into());
+            }
+            match auth::ExtractClaims(token, &auth.iam.active_cred.read().SecretKey) {
+                Ok(c) => c,
+                Err(err) => return Err(AuthTokenError::Authentication.into()),
+            }
+        }
+    };
+
+    // If AuthZPlugin is set, return without any further checks.
+    if newGlobalAuthZPluginFn().is_some() {
+        return Ok(claims);
+    }
+
+    // Check if a session policy is set. If so, decode it here.
+    let (sp, spok) = claims.Lookup(policy::SessionPolicyName);
+    if spok {
+        // Looks like subpolicy is set and is a string, if set then its
+        // base64 encoded, decode it. Decoding fails reject such
+        // requests.
+        let spBytes = match base64::engine::general_purpose::STANDARD.decode(sp) {
+            Ok(b) => b,
             Err(err) => {
-                use subtle::ConstantTimeEq;
-                if secret.as_bytes().ct_eq(self.iam.active_cred.read().SecretKey.as_bytes()).unwrap_u8() == 1 {
-                    return Err(AuthTokenError::Authentication.into());
-                }
-                match auth::ExtractClaims(token, &self.iam.active_cred.read().SecretKey) {
-                    Ok(c) => c,
-                    Err(err) => return Err(AuthTokenError::Authentication.into()),
-                }
+                // Base64 decoding fails, we should log to indicate
+                // something is malforming the request sent by client.
+                authNLogIf(&GlobalContext, anyhow::Error::from(err), &[logger::ErrorKind]);
+                return Err(AuthTokenError::Authentication.into());
             }
         };
-
-        // If AuthZPlugin is set, return without any further checks.
-        if newGlobalAuthZPluginFn().is_some() {
-            return Ok(claims);
-        }
-
-        // Check if a session policy is set. If so, decode it here.
-        let (sp, spok) = claims.Lookup(policy::SessionPolicyName);
-        if spok {
-            // Looks like subpolicy is set and is a string, if set then its
-            // base64 encoded, decode it. Decoding fails reject such
-            // requests.
-            let spBytes = match base64::engine::general_purpose::STANDARD.decode(sp) {
-                Ok(b) => b,
-                Err(err) => {
-                    // Base64 decoding fails, we should log to indicate
-                    // something is malforming the request sent by client.
-                    authNLogIf(&GlobalContext, anyhow::Error::from(err), &[logger::ErrorKind]);
-                    return Err(AuthTokenError::Authentication.into());
-                }
-            };
-            claims.MapClaims.insert(sessionPolicyNameExtracted.to_string(), serde_json::Value::String(String::from_utf8_lossy(&spBytes).to_string()));
-        }
-
-        Ok(claims)
+        claims.MapClaims.insert(sessionPolicyNameExtracted.to_string(), serde_json::Value::String(String::from_utf8_lossy(&spBytes).to_string()));
     }
+
+    Ok(claims)
 }
 
 pub fn getClaimsFromTokenWithSecret(token: &str, secret: &str) -> Result<xjwt::MapClaims> {
-    AuthCtx::global().getClaimsFromTokenWithSecret(token, secret)
+    getClaimsFromTokenWithSecretWith(&AuthCtx::global(), token, secret)
 }
 
-impl AuthCtx<'_> {
-    // Fetch claims in the security token returned by the client.
-    pub fn getClaimsFromToken(&self, token: &str) -> Result<HashMap<String, serde_json::Value>> {
-        let jwtClaims = self.getClaimsFromTokenWithSecret(token, &self.iam.active_cred.read().SecretKey)?;
-        Ok(jwtClaims.Map().into_iter().collect())
-    }
+// Fetch claims in the security token returned by the client.
+pub fn getClaimsFromTokenWith(auth: &AuthCtx<'_>, token: &str) -> Result<HashMap<String, serde_json::Value>> {
+    let jwtClaims = getClaimsFromTokenWithSecretWith(auth, token, &auth.iam.active_cred.read().SecretKey)?;
+    Ok(jwtClaims.Map().into_iter().collect())
 }
 
 pub fn getClaimsFromToken(token: &str) -> Result<HashMap<String, serde_json::Value>> {
-    AuthCtx::global().getClaimsFromToken(token)
+    getClaimsFromTokenWith(&AuthCtx::global(), token)
 }
 
-impl AuthCtx<'_> {
-    // Fetch claims in the security token returned by the client and validate the token.
-    pub fn checkClaimsFromToken(&self, r: &http::Request, cred: &auth::Credentials) -> (Option<HashMap<String, serde_json::Value>>, APIErrorCode) {
-        use subtle::ConstantTimeEq;
-        let mut token = getSessionToken(r);
-        if token != "" && cred.AccessKey == "" {
-            // x-amz-security-token is not allowed for anonymous access.
-            return (None, ErrNoAccessKey);
-        }
-
-        if token == "" && cred.IsTemp() && !cred.IsServiceAccount() {
-            // Temporary credentials should always have x-amz-security-token
-            return (None, ErrInvalidToken);
-        }
-
-        if token != "" && !cred.IsTemp() {
-            // x-amz-security-token should not present for static credentials.
-            return (None, ErrInvalidToken);
-        }
-
-        if !cred.IsServiceAccount() && cred.IsTemp() && token.as_bytes().ct_eq(cred.SessionToken.as_bytes()).unwrap_u8() != 1 {
-            // validate token for temporary credentials only.
-            return (None, ErrInvalidToken);
-        }
-
-        // Expired credentials must return error right away.
-        if cred.IsTemp() && cred.IsExpired() {
-            return (None, toAPIErrorCode(&r.Context(), anyhow::Error::new(AuthTokenError::InvalidAccessKeyID)));
-        }
-        let mut secret = self.iam.active_cred.read().SecretKey.clone();
-        if app().repl.site_replication_sys.isEnabled() && cred.AccessKey != siteReplicatorSvcAcc {
-            let nsecret = match getTokenSigningKey() {
-                Ok(n) => n,
-                Err(err) => return (None, toAPIErrorCode(&r.Context(), err)),
-            };
-            // sign root's temporary accounts also with site replicator creds
-            if cred.ParentUser != self.iam.active_cred.read().AccessKey || cred.IsTemp() {
-                secret = nsecret;
-            }
-        }
-        if cred.IsServiceAccount() {
-            token = cred.SessionToken.clone();
-            secret = cred.SecretKey.clone();
-        }
-
-        if token != "" {
-            let claims = match self.getClaimsFromTokenWithSecret(&token, &secret) {
-                Ok(c) => c,
-                Err(err) => return (None, toAPIErrorCode(&r.Context(), err)),
-            };
-            return (Some(claims.Map().into_iter().collect()), ErrNone);
-        }
-
-        let claims = xjwt::NewMapClaims();
-        (Some(claims.Map().into_iter().collect()), ErrNone)
+// Fetch claims in the security token returned by the client and validate the token.
+pub fn checkClaimsFromTokenWith(auth: &AuthCtx<'_>, r: &http::Request, cred: &auth::Credentials) -> (Option<HashMap<String, serde_json::Value>>, APIErrorCode) {
+    use subtle::ConstantTimeEq;
+    let mut token = getSessionToken(r);
+    if token != "" && cred.AccessKey == "" {
+        // x-amz-security-token is not allowed for anonymous access.
+        return (None, ErrNoAccessKey);
     }
+
+    if token == "" && cred.IsTemp() && !cred.IsServiceAccount() {
+        // Temporary credentials should always have x-amz-security-token
+        return (None, ErrInvalidToken);
+    }
+
+    if token != "" && !cred.IsTemp() {
+        // x-amz-security-token should not present for static credentials.
+        return (None, ErrInvalidToken);
+    }
+
+    if !cred.IsServiceAccount() && cred.IsTemp() && token.as_bytes().ct_eq(cred.SessionToken.as_bytes()).unwrap_u8() != 1 {
+        // validate token for temporary credentials only.
+        return (None, ErrInvalidToken);
+    }
+
+    // Expired credentials must return error right away.
+    if cred.IsTemp() && cred.IsExpired() {
+        return (None, toAPIErrorCode(&r.Context(), anyhow::Error::new(AuthTokenError::InvalidAccessKeyID)));
+    }
+    let mut secret = auth.iam.active_cred.read().SecretKey.clone();
+    if app().repl.site_replication_sys.isEnabled() && cred.AccessKey != siteReplicatorSvcAcc {
+        let nsecret = match getTokenSigningKey() {
+            Ok(n) => n,
+            Err(err) => return (None, toAPIErrorCode(&r.Context(), err)),
+        };
+        // sign root's temporary accounts also with site replicator creds
+        if cred.ParentUser != auth.iam.active_cred.read().AccessKey || cred.IsTemp() {
+            secret = nsecret;
+        }
+    }
+    if cred.IsServiceAccount() {
+        token = cred.SessionToken.clone();
+        secret = cred.SecretKey.clone();
+    }
+
+    if token != "" {
+        let claims = match getClaimsFromTokenWithSecretWith(auth, &token, &secret) {
+            Ok(c) => c,
+            Err(err) => return (None, toAPIErrorCode(&r.Context(), err)),
+        };
+        return (Some(claims.Map().into_iter().collect()), ErrNone);
+    }
+
+    let claims = xjwt::NewMapClaims();
+    (Some(claims.Map().into_iter().collect()), ErrNone)
 }
 
 pub fn checkClaimsFromToken(r: &http::Request, cred: &auth::Credentials) -> (Option<HashMap<String, serde_json::Value>>, APIErrorCode) {
-    AuthCtx::global().checkClaimsFromToken(r, cred)
+    checkClaimsFromTokenWith(&AuthCtx::global(), r, cred)
 }
 
-impl AuthCtx<'_> {
-    // Check request auth type verifies the incoming http request
-    //   - validates the request signature
-    //   - validates the policy action if anonymous tests bucket policies if any,
-    //     for authenticated requests validates IAM policies.
-    //
-    // returns APIErrorCode if any to be replied to the client.
-    pub async fn checkRequestAuthType(&self, ctx: &Ctx, r: &mut http::Request, action: policy::Action, bucketName: &str, objectName: &str) -> APIErrorCode {
-        logger::GetReqInfo(ctx).unwrap().set_bucket_name(bucketName.to_string());
-        logger::GetReqInfo(ctx).unwrap().set_object_name(objectName.to_string());
-
-        let (_, _, s3Err) = self.checkRequestAuthTypeCredential(ctx, r, action).await;
-        s3Err
-    }
-}
-
+// Check request auth type verifies the incoming http request
+//   - validates the request signature
+//   - validates the policy action if anonymous tests bucket policies if any,
+//     for authenticated requests validates IAM policies.
+//
+// returns APIErrorCode if any to be replied to the client.
 pub async fn checkRequestAuthType(ctx: &Ctx, r: &mut http::Request, action: policy::Action, bucketName: &str, objectName: &str) -> APIErrorCode {
-    AuthCtx::global().checkRequestAuthType(ctx, r, action, bucketName, objectName).await
-}
+    logger::GetReqInfo(ctx).unwrap().set_bucket_name(bucketName.to_string());
+    logger::GetReqInfo(ctx).unwrap().set_object_name(objectName.to_string());
 
-impl AuthCtx<'_> {
-    pub async fn checkRequestAuthTypeWithRequestTags(&self, ctx: &Ctx, r: &mut http::Request, action: policy::Action, bucketName: &str, objectName: &str, requestTags: Option<&str>) -> APIErrorCode {
-        logger::GetReqInfo(ctx).unwrap().set_bucket_name(bucketName.to_string());
-        logger::GetReqInfo(ctx).unwrap().set_object_name(objectName.to_string());
-
-        let s3Err = self.authenticateRequest(ctx, r, action).await;
-        if s3Err != ErrNone {
-            return s3Err;
-        }
-        self.authorizeRequestWithTags(ctx, r, action, "", requestTags).await
-    }
+    let (_, _, s3Err) = checkRequestAuthTypeCredential(ctx, r, action).await;
+    s3Err
 }
 
 pub async fn checkRequestAuthTypeWithRequestTags(ctx: &Ctx, r: &mut http::Request, action: policy::Action, bucketName: &str, objectName: &str, requestTags: Option<&str>) -> APIErrorCode {
-    AuthCtx::global().checkRequestAuthTypeWithRequestTags(ctx, r, action, bucketName, objectName, requestTags).await
+    logger::GetReqInfo(ctx).unwrap().set_bucket_name(bucketName.to_string());
+    logger::GetReqInfo(ctx).unwrap().set_object_name(objectName.to_string());
+
+    let s3Err = authenticateRequest(ctx, r, action).await;
+    if s3Err != ErrNone {
+        return s3Err;
+    }
+    authorizeRequestWithTags(ctx, r, action, "", requestTags).await
 }

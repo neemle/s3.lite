@@ -38,7 +38,7 @@ impl IAMEtcdStore {
     }
 
     pub async fn decodeIAMConfig(&self, ctx: &Ctx, item: &mut (dyn Any + Send + Sync), data: &[u8], path: &str) -> Result<()> {
-        let data = self.auth.decryptData(ctx, data, path).await?;
+        let data = decryptDataWith(&self.auth, ctx, data, path).await?;
         self.index.observe(path, &data);
         registerIamAnyTypes();
         return json::UnmarshalAny(&data, item);
@@ -52,7 +52,7 @@ impl IAMEtcdStore {
 
     pub async fn loadIAMConfigBytes(&self, ctx: &Ctx, path: &str) -> Result<Vec<u8>> {
         let data = readKeyEtcd(ctx, &self.client, path).await?;
-        let data = self.auth.decryptData(ctx, &data, path).await;
+        let data = decryptDataWith(&self.auth, ctx, &data, path).await;
         if let Ok(data) = &data {
             self.index.observe(path, data);
         }
@@ -92,7 +92,7 @@ impl IAMEtcdStore {
 
     pub async fn getPolicyDocKV(&self, ctx: &Ctx, kvs: &mvccpb::KeyValue, m: &mut HashMap<String, PolicyDoc>) -> Result<()> {
         let key = String::from_utf8_lossy(&kvs.Key).to_string();
-        let data = match self.auth.decryptData(ctx, &kvs.Value, &key).await {
+        let data = match decryptDataWith(&self.auth, ctx, &kvs.Value, &key).await {
             Ok(d) => d,
             Err(err) => {
                 if s3lite_errkit::has(&err, &ConfigError::NotFound) {
