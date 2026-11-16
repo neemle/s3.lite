@@ -85,7 +85,7 @@ axum = { workspace = true }
 # io, json, ...) depend on this crate with `default-features = false` and never build the heavy client stacks.
 default = ["full"]
 full = ["cloud", "ssh", "ftp", "httptest", "zstd", "reedsolomon"]
-# Azure / GCS / OIDC / OAuth2 / self-update clients: vendor::{azblob, azcore, azidentity, storage, option, googleapi, oauth2, oidc, selfupdate}
+# OIDC / OAuth2 / self-update clients: vendor::{oauth2, oidc, selfupdate}
 cloud = ["dep:jsonwebtoken", "dep:ed25519-dalek", "dep:blake2", "dep:rsa"]
 # golang.org/x/crypto/ssh: vendor::ssh
 ssh = ["dep:russh", "dep:rsa", "dep:ed25519-dalek", "dep:p256", "dep:p384", "dep:p521"]

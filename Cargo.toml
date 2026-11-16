@@ -116,6 +116,8 @@ jsonwebtoken = "9"
 blake2 = "0.10"
 rustls-native-certs = "0.8"
 russh = "=0.63.1"
+object_store = { version = "=0.14.2", default-features = false, features = ["azure", "gcp"] }
+rskafka = { version = "=0.6.0", default-features = false, features = ["transport-tls", "compression-gzip", "compression-lz4", "compression-snappy", "compression-zstd"] }
 nix = "0.29"
 windows-sys = "0.59"
 procfs = "0.17"

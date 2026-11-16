@@ -1,0 +1,22 @@
+[package]
+name = "s3lite-kafka"
+description = "Kafka producer of the event and log targets: rskafka with the sarama hash partitioner, TLS, SASL PLAIN / SCRAM and compression; rank R0"
+license.workspace = true
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+rskafka = { workspace = true }
+rustls = { workspace = true }
+rustls-pemfile = { workspace = true }
+rustls-native-certs = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["sync", "time"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt", "macros"] }
+
+[lints]
+workspace = true

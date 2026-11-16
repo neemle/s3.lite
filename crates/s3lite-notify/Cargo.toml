@@ -17,7 +17,7 @@ nats = ["dep:async-nats"]
 mysql = ["dep:mysql"]
 postgres = ["dep:tokio-postgres"]
 redis = ["dep:redis"]
-kafka = []
+kafka = ["dep:s3lite-kafka"]
 elasticsearch = []
 nsq = []
 
@@ -32,29 +32,22 @@ s3lite-config = { path = "../s3lite-config" }
 s3lite-http = { path = "../s3lite-http" }
 s3lite-logger = { path = "../s3lite-logger" }
 s3lite-bucket-rules = { path = "../s3lite-bucket-rules" }
+s3lite-kafka = { path = "../s3lite-kafka", optional = true }
 
 anyhow = { workspace = true }
 async-trait = { workspace = true }
 base64 = { workspace = true }
 bytes = { workspace = true }
 chrono = { workspace = true, features = ["serde"] }
-crc32c = { workspace = true }
-flate2 = { workspace = true }
 futures = { workspace = true }
 highway = { workspace = true }
 libc = { workspace = true }
 once_cell = { workspace = true }
 parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
-rand = { workspace = true }
 regex = { workspace = true }
 reqwest = { workspace = true, features = ["rustls-tls", "stream", "json"] }
-rustls = { workspace = true }
-rustls-pemfile = { workspace = true }
-rustls-native-certs = { workspace = true }
 serde = { workspace = true, features = ["derive", "rc"] }
 serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
-sha2 = { workspace = true, features = ["oid"] }
-stringprep = { workspace = true }
 tokio = { workspace = true, features = ["full"] }
 tokio-util = { workspace = true, features = ["io", "codec"] }
 url = { workspace = true }

@@ -2,5 +2,3 @@
 mod csv_writer_quote;
 mod errors_shared_copy;
 mod golden_s2;
-#[cfg(feature = "cloud")]
-mod vendor_cloud_clients;

@@ -12,9 +12,7 @@ use super::*;
  // xnet "pkg/net"
 
 
-// github.com/IBM/sarama is replaced by the pure Rust producer of part_03_wire.rs (Metadata v1 + Produce v3, TLS, SASL PLAIN/SCRAM);
-// Go's sarama.Config is mirrored by SaramaConfig below (only the fields kafka.go touches).
-// Go blocking calls -> async rdkafka; bridge with block_on.
+// The producer is `s3lite-kafka` (rskafka); the target traits are blocking, so the async calls are bridged with block_on.
 pub(super) fn kafkaBlock<F: std::future::Future>(f: F) -> F::Output {
     s3lite_rt::block_on(f)
 }
@@ -59,109 +57,13 @@ pub const EnvKafkaBatchCommitTimeout: &str = "MINIO_NOTIFY_KAFKA_BATCH_COMMIT_TI
 pub const EnvKafkaProducerCompressionCodec: &str = "MINIO_NOTIFY_KAFKA_PRODUCER_COMPRESSION_CODEC";
 pub const EnvKafkaProducerCompressionLevel: &str = "MINIO_NOTIFY_KAFKA_PRODUCER_COMPRESSION_LEVEL";
 
-// sarama.CompressionCodec (values are the librdkafka `compression.codec` names)
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct CompressionCodec(pub &'static str);
-pub const CompressionNone: CompressionCodec = CompressionCodec("none");
-pub const CompressionGZIP: CompressionCodec = CompressionCodec("gzip");
-pub const CompressionSnappy: CompressionCodec = CompressionCodec("snappy");
-pub const CompressionLZ4: CompressionCodec = CompressionCodec("lz4");
-pub const CompressionZSTD: CompressionCodec = CompressionCodec("zstd");
-
-pub fn codecs() -> HashMap<&'static str, CompressionCodec> {
-    // var codecs = map[string]sarama.CompressionCodec{...}
-    let mut m = HashMap::new();
-    m.insert("none", CompressionNone);
-    m.insert("gzip", CompressionGZIP);
-    m.insert("snappy", CompressionSnappy);
-    m.insert("lz4", CompressionLZ4);
-    m.insert("zstd", CompressionZSTD);
-    m
-}
-
-// sarama.KafkaVersion
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct KafkaVersionT(pub String);
-pub const V2_1_0_0_STR: &str = "2.1.0";
-
-// sarama.ParseKafkaVersion
-pub fn ParseKafkaVersion(s: &str) -> Result<KafkaVersionT> {
+// The Kafka version setting is only validated: the producer negotiates the protocol versions with the broker.
+pub fn ParseKafkaVersion(s: &str) -> Result<()> {
     let parts: Vec<&str> = s.split('.').collect();
     if (parts.len() != 3 && parts.len() != 4) || parts.iter().any(|p| p.is_empty() || !p.chars().all(|c| c.is_ascii_digit())) {
         return Err(anyhow!("invalid version `{}`", s));
     }
-    Ok(KafkaVersionT(s.to_string()))
-}
-
-// subset of sarama.Config used by this file
-#[derive(Clone, Default)]
-pub struct SaramaConfig {
-    pub Version: KafkaVersionT,
-    pub Net: SaramaNet,
-    pub Producer: SaramaProducer,
-    pub Metadata: SaramaMetadata,
-}
-
-#[derive(Clone, Default)]
-pub struct SaramaNet {
-    pub KeepAlive: Duration,
-    pub SASL: SaramaSASL,
-    pub TLS: SaramaTLS,
-    pub ReadTimeout: Duration,
-    pub DialTimeout: Duration,
-    pub WriteTimeout: Duration,
-}
-
-#[derive(Clone, Default)]
-pub struct SaramaSASL {
-    pub Enable: bool,
-    pub User: String,
-    pub Password: String,
-    pub Mechanism: String,
-    pub SCRAMClientGeneratorFunc: Option<Arc<dyn Fn() -> Box<dyn SCRAMClient> + Send + Sync>>,
-}
-
-#[derive(Clone, Default)]
-pub struct SaramaTLS {
-    pub Enable: bool,
-    pub Config: SaramaTLSConfig, // *tls.Config
-}
-
-#[derive(Clone, Default)]
-pub struct SaramaTLSConfig {
-    pub InsecureSkipVerify: bool,
-    pub ClientAuth: i32,
-    pub RootCAs: Option<Vec<u8>>, // *x509.CertPool (PEM)
-    pub ClientTLSCert: String,
-    pub ClientTLSKey: String,
-}
-
-#[derive(Clone, Default)]
-pub struct SaramaProducerRetry {
-    pub Max: i32,
-    pub Backoff: Duration,
-}
-
-#[derive(Clone, Default)]
-pub struct SaramaProducerReturn {
-    pub Successes: bool,
-    pub Errors: bool,
-}
-
-#[derive(Clone, Default)]
-pub struct SaramaProducer {
-    pub Retry: SaramaProducerRetry,
-    pub Return: SaramaProducerReturn,
-    pub RequiredAcks: i16,
-    pub Timeout: Duration,
-    pub Compression: CompressionCodec,
-    pub CompressionLevel: i32,
-}
-
-#[derive(Clone, Default)]
-pub struct SaramaMetadata {
-    pub Retry: SaramaProducerRetry,
-    pub RefreshFrequency: Duration,
+    Ok(())
 }
 
 // KafkaArgs - Kafka target arguments.

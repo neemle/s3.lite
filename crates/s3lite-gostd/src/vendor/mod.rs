@@ -1,10 +1,4 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
-#[cfg(feature = "cloud")]
-pub mod azblob;
-#[cfg(feature = "cloud")]
-pub mod azcore;
-#[cfg(feature = "cloud")]
-pub mod azidentity;
 pub mod bytesink;
 pub mod cli;
 pub mod client_model;
@@ -20,14 +14,11 @@ pub mod expfmt;
 pub mod ftp;
 pub mod go_metrics;
 pub mod gob;
-#[cfg(feature = "cloud")]
-pub mod googleapi;
 pub mod gopsutil;
 pub mod gzhttp;
 #[cfg(feature = "httptest")]
 pub mod httptest;
 pub mod io;
-pub mod iterator;
 pub mod jwtgo;
 pub mod jwtreq;
 pub mod klauspost_zip;
@@ -41,16 +32,12 @@ pub mod net_url;
 pub mod oauth2;
 #[cfg(feature = "cloud")]
 pub mod oidc;
-#[cfg(feature = "cloud")]
-pub mod option;
 pub mod procfs;
 pub mod prometheus;
 pub mod readahead;
 #[cfg(feature = "reedsolomon")]
 pub mod reedsolomon;
 pub mod s2;
-pub mod sarama;
-pub mod scram;
 #[cfg(feature = "cloud")]
 pub mod selfupdate;
 pub mod sftp;
@@ -58,8 +45,6 @@ pub mod singleflight;
 pub mod sio_go;
 #[cfg(feature = "ssh")]
 pub mod ssh;
-#[cfg(feature = "cloud")]
-pub mod storage;
 pub mod syscall;
 pub mod tar;
 pub mod x509;

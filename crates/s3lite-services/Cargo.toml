@@ -48,6 +48,7 @@ s3lite-erasure = { path = "../s3lite-erasure" }
 tokio = { workspace = true, features = ["full"] }
 tokio-util = { workspace = true, features = ["io", "codec", "rt"] }
 futures = { workspace = true }
+object_store = { workspace = true }
 async-trait = { workspace = true }
 bytes = { workspace = true }
 anyhow = { workspace = true }

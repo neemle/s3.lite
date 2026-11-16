@@ -7,76 +7,75 @@ use crate::internal::logger;
 use crate::internal::once;
 use crate::internal::store;
 use crate::pkg::net as xnet;
+use s3lite_kafka as sk;
 use std::path::Path;
 use super::*;
 
 pub(super) mod kafka_target_impl {
 use super::*;
 
-// sarama.Client (the part used here)
-pub struct KafkaClient {
-    pub producer: Arc<KafkaWireClient>,
-}
-
-impl KafkaClient {
-    // Brokers returns the current set of active brokers as retrieved from cluster metadata.
-    pub fn Brokers(&self) -> Vec<String> {
-        self.producer.Brokers()
-    }
-
-    pub fn Close(&self) -> Result<()> {
-        self.producer.Close();
-        Ok(())
-    }
-}
-
-// KafkaTarget - Kafka target.
 pub struct KafkaTarget {
     pub initOnce: once::Init,
 
     pub id: event::TargetID,
     pub args: KafkaArgs,
-    pub client: std::sync::Mutex<Option<Arc<KafkaClient>>>,
-    pub producer: std::sync::Mutex<Option<Arc<KafkaWireClient>>>, // sarama.SyncProducer
-    pub config: std::sync::Mutex<Option<SaramaConfig>>,
+    pub producer: std::sync::Mutex<Option<Arc<sk::Producer>>>,
     pub store: Option<Arc<dyn store::Store<event::Event>>>,
     pub batch: Option<Arc<store::Batch<event::Event>>>,
     pub loggerOnce: logger::LogOnce,
     pub quitCh: tokio_util::sync::CancellationToken,
 }
 
+// the settings of the producer: SASL, TLS and compression from the target arguments
+fn producerConfig(args: &KafkaArgs) -> sk::KafkaConfig {
+    let mut cfg = sk::KafkaConfig::new(args.Brokers.iter().map(|b| b.String()).collect());
+    if args.SASL.Enable {
+        cfg.sasl = Some(sk::SaslConfig {
+            mechanism: sk::SaslMechanism::from_setting(&args.SASL.Mechanism),
+            username: args.SASL.User.clone(),
+            password: args.SASL.Password.clone(),
+        });
+    }
+    if args.TLS.Enable {
+        cfg.tls = Some(sk::TlsSettings {
+            skip_verify: args.TLS.SkipVerify,
+            root_cas_pem: args.TLS.RootCAs.clone(),
+            client_cert_file: args.TLS.ClientTLSCert.clone(),
+            client_key_file: args.TLS.ClientTLSKey.clone(),
+        });
+    }
+    cfg.compression = sk::Compression::from_setting(&args.Producer.Compression).unwrap_or_default();
+    cfg.deadline = Duration::from_secs(5);
+    cfg
+}
+
 impl KafkaTarget {
-    // ID - returns target ID.
     pub fn ID(&self) -> event::TargetID {
         self.id.clone()
     }
 
-    // Name - returns the Name of the target.
     pub fn Name(&self) -> String {
         self.ID().String()
     }
 
-    // Store returns any underlying store if set.
     pub fn Store(&self) -> Option<&dyn store::Store<event::Event>> {
         self.store.as_deref().map(|s| s as &dyn store::Store<event::Event>)
     }
 
-    // IsActive - Return true if target is up and active
     pub fn IsActive(&self) -> Result<bool> {
         self.init()?;
         self.isActive()
     }
 
     pub fn isActive(&self) -> Result<bool> {
-        // Refer https://github.com/IBM/sarama/issues/1341
-        let brokers = self.client.lock().unwrap().as_ref().unwrap().Brokers();
-        if brokers.len() == 0 {
+        if self.producer.lock().unwrap().is_none() {
             return Err(store::StoreError::NotConnected.into());
         }
         Ok(true)
     }
 
-    // Save - saves the events to the store which will be replayed when the Kafka connection is active.
+    // Save - saves the events to the store if queuestore is configured, which will be replayed when the kafka connection
+    // is active.
     pub fn Save(&self, eventData: event::Event) -> Result<()> {
         if let Some(st) = &self.store {
             if let Some(batch) = &self.batch {
@@ -89,29 +88,30 @@ impl KafkaTarget {
         self.send(eventData)
     }
 
+    fn producerOrOffline(&self) -> Result<Arc<sk::Producer>> {
+        match self.producer.lock().unwrap().clone() {
+            Some(p) => Ok(p),
+            None => Err(store::StoreError::NotConnected.into()),
+        }
+    }
+
     // send - sends an event to the kafka.
     pub fn send(&self, eventData: event::Event) -> Result<()> {
-        let producer = match self.producer.lock().unwrap().clone() {
-            Some(p) => p,
-            None => return Err(store::StoreError::NotConnected.into()),
-        };
+        let producer = self.producerOrOffline()?;
         let (key, data) = self.toProducerMessage(eventData)?;
-        producer.SendMessage(&self.args.Topic, key.as_bytes(), &data).map(|_| ())
+        kafkaBlock(producer.send(&self.args.Topic, key.as_bytes(), data))?;
+        Ok(())
     }
 
     // sendMultiple sends multiple messages to the kafka.
     pub fn sendMultiple(&self, events: Vec<event::Event>) -> Result<()> {
-        let producer = match self.producer.lock().unwrap().clone() {
-            Some(p) => p,
-            None => return Err(store::StoreError::NotConnected.into()),
-        };
+        let producer = self.producerOrOffline()?;
         let mut msgs: Vec<(String, Vec<u8>)> = vec![];
         for event in events {
-            let msg = self.toProducerMessage(event)?;
-            msgs.push(msg);
+            msgs.push(self.toProducerMessage(event)?);
         }
-        for (key, data) in msgs.iter() {
-            producer.SendMessage(&self.args.Topic, key.as_bytes(), data)?;
+        for (key, data) in msgs {
+            kafkaBlock(producer.send(&self.args.Topic, key.as_bytes(), data))?;
         }
         Ok(())
     }
@@ -124,8 +124,6 @@ impl KafkaTarget {
             let event = match self.store.as_ref().unwrap().Get(&key) {
                 Ok(e) => e,
                 Err(e) => {
-                    // The last event key in a successful batch will be sent in the channel atmost once by the replayEvents()
-                    // Such events will not exist and wouldve been already been sent successfully.
                     if crate::pkg::os::IsNotExist(&e) {
                         return Ok(());
                     }
@@ -151,11 +149,10 @@ impl KafkaTarget {
             }
             return Err(err);
         }
-        // Delete the event from store.
         self.store.as_ref().unwrap().Del(&key)
     }
 
-    // TODO(port): returns (key, value) instead of *sarama.ProducerMessage
+    // the message key (bucket/object) and the JSON payload of an event
     pub fn toProducerMessage(&self, eventData: event::Event) -> Result<(String, Vec<u8>)> {
         let objectName = crate::pkg::url::QueryUnescape(&eventData.S3.Object.Key)?;
 
@@ -173,18 +170,7 @@ impl KafkaTarget {
             let _ = batch.Close(); // Go's batch.Close() has no result
         }
 
-        if let Some(producer) = self.producer.lock().unwrap().as_ref() {
-            if self.store.is_some() {
-                // It is safe to abort the current transaction if
-                // queue_dir is configured
-                // TODO(port): producer.AbortTxn()
-            } else {
-                // TODO(port): producer.CommitTxn()
-            }
-            // producer.Close()
-            return self.client.lock().unwrap().as_ref().unwrap().Close();
-        }
-
+        self.producer.lock().unwrap().take();
         Ok(())
     }
 
@@ -193,89 +179,26 @@ impl KafkaTarget {
     }
 
     pub fn initKafka(&self) -> Result<()> {
-        if std::env::var("_MINIO_KAFKA_DEBUG").unwrap_or_default() != "" {
-            // sarama.DebugLogger = log.Default()
-        }
-
         let args = &self.args;
-
-        let mut config = SaramaConfig::default(); // sarama.NewConfig()
-        // Preserve s3.lite's default broker protocol when no version is configured.
-        config.Version = KafkaVersionT(V2_1_0_0_STR.to_string());
         if args.Version != "" {
-            let kafkaVersion = match ParseKafkaVersion(&args.Version) {
-                Ok(v) => v,
-                Err(err) => {
-                    (self.loggerOnce)(&Ctx::background(), Some(&crate::internal::ioutil::OwnedError(&err)), &self.ID().String(), &[]);
-                    return Err(err);
-                }
-            };
-            config.Version = kafkaVersion;
-        }
-
-        config.Net.KeepAlive = Duration::from_secs(60);
-        config.Net.SASL.User = args.SASL.User.clone();
-        config.Net.SASL.Password = args.SASL.Password.clone();
-        initScramClient(args, &mut config); // initializes configured scram client.
-        config.Net.SASL.Enable = args.SASL.Enable;
-
-        // saramatls.NewConfig(args.TLS.ClientTLSCert, args.TLS.ClientTLSKey)
-        // TODO(port): sarama/tools/tls NewConfig loads the client key pair; here the paths are passed to librdkafka.
-        let tlsConfig = SaramaTLSConfig {
-            ClientTLSCert: args.TLS.ClientTLSCert.clone(),
-            ClientTLSKey: args.TLS.ClientTLSKey.clone(),
-            ..Default::default()
-        };
-
-        config.Net.TLS.Enable = args.TLS.Enable;
-        config.Net.TLS.Config = tlsConfig;
-        config.Net.TLS.Config.InsecureSkipVerify = args.TLS.SkipVerify;
-        config.Net.TLS.Config.ClientAuth = args.TLS.ClientAuth;
-        config.Net.TLS.Config.RootCAs = args.TLS.RootCAs.clone();
-
-        // These settings are needed to ensure that kafka client doesn't hang on brokers
-        // refer https://github.com/IBM/sarama/issues/765#issuecomment-254333355
-        config.Producer.Retry.Max = 2;
-        config.Producer.Retry.Backoff = Duration::from_secs(1);
-        config.Producer.Return.Successes = true;
-        config.Producer.Return.Errors = true;
-        config.Producer.RequiredAcks = 1;
-        config.Producer.Timeout = Duration::from_secs(5);
-        // Set Producer Compression
-        if let Some(cc) = codecs().get(args.Producer.Compression.to_lowercase().as_str()) {
-            config.Producer.Compression = *cc;
-            config.Producer.CompressionLevel = args.Producer.CompressionLevel;
-        }
-
-        config.Net.ReadTimeout = Duration::from_secs(5);
-        config.Net.DialTimeout = Duration::from_secs(5);
-        config.Net.WriteTimeout = Duration::from_secs(5);
-        config.Metadata.Retry.Max = 1;
-        config.Metadata.Retry.Backoff = Duration::from_secs(1);
-        config.Metadata.RefreshFrequency = Duration::from_secs(15 * 60);
-
-        *self.config.lock().unwrap() = Some(config.clone());
-
-        let mut brokers: Vec<String> = vec![];
-        for broker in args.Brokers.iter() {
-            brokers.push(broker.String());
-        }
-
-        // sarama.NewClient(brokers, config) + sarama.NewSyncProducerFromClient(client)
-        let producer: KafkaWireClient = match KafkaWireClient::connect(&brokers, &config) {
-            Ok(p) => p,
-            Err(err) => {
-                // !errors.Is(err, sarama.ErrOutOfBrokers)
-                if !err.to_string().contains("out of available brokers") {
-                    (self.loggerOnce)(&Ctx::background(), Some(&crate::internal::ioutil::OwnedError(&err)), &self.ID().String(), &[]);
-                }
+            if let Err(err) = ParseKafkaVersion(&args.Version) {
+                (self.loggerOnce)(&Ctx::background(), Some(&crate::internal::ioutil::OwnedError(&err)), &self.ID().String(), &[]);
                 return Err(err);
             }
+        }
+
+        let producer = match kafkaBlock(sk::Producer::connect(&producerConfig(args))) {
+            Ok(p) => p,
+            Err(err) => {
+                // a broker that cannot be reached is the normal "target offline" case and not logged
+                if !err.is_connection() {
+                    let err = anyhow!("{}", err);
+                    (self.loggerOnce)(&Ctx::background(), Some(&crate::internal::ioutil::OwnedError(&err)), &self.ID().String(), &[]);
+                }
+                return Err(err.into());
+            }
         };
-        let producer = Arc::new(producer);
-        let client = Arc::new(KafkaClient { producer: producer.clone() });
-        *self.client.lock().unwrap() = Some(client);
-        *self.producer.lock().unwrap() = Some(producer);
+        *self.producer.lock().unwrap() = Some(Arc::new(producer));
 
         let yes = self.isActive()?;
         if !yes {
@@ -286,7 +209,7 @@ impl KafkaTarget {
     }
 }
 
-// NewKafkaTarget - creates new Kafka target with auth credentials.
+// NewKafkaTarget - creates new Kafka target.
 pub fn NewKafkaTarget(id: &str, args: KafkaArgs, loggerOnce: logger::LogOnce) -> Result<Arc<KafkaTarget>> {
     let mut queueStore: Option<Arc<dyn store::Store<event::Event>>> = None;
     if args.QueueDir != "" {
@@ -315,9 +238,7 @@ pub fn NewKafkaTarget(id: &str, args: KafkaArgs, loggerOnce: logger::LogOnce) ->
         initOnce: Default::default(),
         id: event::TargetID { ID: id.to_string(), Name: "kafka".to_string() },
         args,
-        client: std::sync::Mutex::new(None),
         producer: std::sync::Mutex::new(None),
-        config: std::sync::Mutex::new(None),
         store: queueStore,
         batch,
         loggerOnce,
@@ -339,11 +260,10 @@ impl store::Target for KafkaTarget {
     }
 }
 
+// isKafkaConnErr - a produce error that means the broker is (still) unavailable.
 pub fn isKafkaConnErr(err: &Error) -> bool {
-    // Sarama opens the circuit breaker after 3 consecutive connection failures.
-    // err == sarama.ErrLeaderNotAvailable
     let s = err.to_string();
-    s.contains("LeaderNotAvailable") || s.contains("leadership election") || s == "circuit breaker is open"
+    s.contains("LeaderNotAvailable") || s.contains("Connection error") || s.contains("Retry exceeded deadline")
 }
 
 } // mod kafka_target_impl

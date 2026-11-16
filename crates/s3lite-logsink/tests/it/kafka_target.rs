@@ -71,19 +71,17 @@ fn the_log_sink_interface_rejects_foreign_entries() {
 
 #[test]
 fn the_sasl_mechanism_selects_the_scram_client_and_defaults_to_plain() {
-    use s3lite_gostd::vendor::sarama;
-    let mut cfg = config(&["k:9092"]);
-    let mut sc = sarama::NewConfig();
-    cfg.SASL.Mechanism = "SHA512".into();
-    kafka::initScramClient(&cfg, &mut sc);
-    assert_eq!(sc.Net.SASL.Mechanism.0, sarama::SASLTypeSCRAMSHA512);
-    assert!(sc.Net.SASL.SCRAMClientGeneratorFunc.is_some());
-    cfg.SASL.Mechanism = "sha256".into();
-    kafka::initScramClient(&cfg, &mut sc);
-    assert_eq!(sc.Net.SASL.Mechanism.0, sarama::SASLTypeSCRAMSHA256);
-    let mut plain = sarama::NewConfig();
-    cfg.SASL.Mechanism = "plain".into();
-    kafka::initScramClient(&cfg, &mut plain);
-    assert_eq!(plain.Net.SASL.Mechanism.0, sarama::SASLTypePlaintext);
-    assert!(plain.Net.SASL.SCRAMClientGeneratorFunc.is_none());
+    use s3lite_kafka::SaslMechanism;
+    assert_eq!(kafka::sasl_mechanism("SHA512"), SaslMechanism::ScramSha512);
+    assert_eq!(kafka::sasl_mechanism("sha256"), SaslMechanism::ScramSha256);
+    assert_eq!(kafka::sasl_mechanism("plain"), SaslMechanism::Plain);
+    assert_eq!(kafka::sasl_mechanism(""), SaslMechanism::Plain);
+}
+
+#[test]
+fn the_version_setting_is_validated() {
+    kafka::validate_kafka_version("2.1.0").unwrap();
+    kafka::validate_kafka_version("3.6.1.2").unwrap();
+    assert!(kafka::validate_kafka_version("3.6").is_err());
+    assert!(kafka::validate_kafka_version("a.b.c").is_err());
 }

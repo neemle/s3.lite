@@ -19,11 +19,9 @@ use crate::madmin;
 use crate::s3_client as s3c;
 use crate::s3_client::pkg::tags;
 use crate::pkg::policy;
-use crate::vendor::azcore;
 use s3lite_ctx::Ctx;
 use s3lite_xmlio as xml;
 use crate::vendor::errors;
-use crate::vendor::googleapi;
 use crate::vendor::net_http as http;
 use crate::vendor::net_url as url;
 use super::*;
@@ -185,26 +183,6 @@ pub fn toAPIError(ctx: &Ctx, err: impl std::borrow::Borrow<Error>) -> APIError {
                         ..Default::default()
                     };
                 }
-            } else if let Some(e) = s3lite_errkit::find::<_, googleapi::Error>(&err) {
-                apiErr = APIError {
-                    Code: "XGCSInternalError".to_string(),
-                    Description: e.Message.clone(),
-                    HTTPStatusCode: e.Code,
-                    ..Default::default()
-                };
-                // GCS may send multiple errors, just pick the first one
-                // since S3 only sends one Error XML response.
-                if e.Errors.len() >= 1 {
-                    apiErr.Code = e.Errors[0].Reason.clone();
-                }
-            } else if let Some(e) = s3lite_errkit::find::<_, azcore::ResponseError>(&err) {
-                apiErr = APIError {
-                    Code: e.ErrorCode.clone(),
-                    Description: e.to_string(),
-                    HTTPStatusCode: e.StatusCode,
-                    ..Default::default()
-                };
-                // Add more other SDK related errors here if any in future.
             } else {
                 //nolint:gocritic
                 if s3lite_errkit::has(err, &ChunkedError::MalformedEncoding) || s3lite_errkit::has(err, &ChunkedError::ChunkTooBig) || isRangeError(err) {

@@ -7,9 +7,6 @@ mod elasticsearch;
 pub use elasticsearch::*;
 mod kafka;
 pub use kafka::*;
-// kafka.rs: config surface plus the producer target (pure Rust wire client, kafka/part_03_wire.rs).
-mod kafka_scram_client_contrib;
-pub use kafka_scram_client_contrib::*;
 mod mqtt;
 pub use mqtt::*;
 mod mysql;

@@ -7,7 +7,6 @@ use std::sync::atomic::{AtomicI32, AtomicI64, Ordering};
 use crossbeam_channel::{bounded, Receiver, Sender};
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
-use crate::vendor::sarama;
 use crate::vendor::crypto_tls as tls;
 use tokio_util::task::TaskTracker;
 use crate::internal::ioutil as xioutil;
@@ -137,88 +136,45 @@ impl Target {
     pub fn send(&self, entry: Value) -> Result<()> {
         self.initKafkaOnce.Do(|| self.init())?;
         let logJSON = serde_json::to_vec(&entry)?;
-        let msg = sarama::ProducerMessage {
-            Topic: self.kconfig.Topic.clone(),
-            Value: sarama::ByteEncoder(logJSON),
-            ..Default::default()
-        };
-        let producer = self.producer.lock().clone().unwrap();
-        let r = producer.SendMessage(&msg);
-        if r.is_err() {
-            self.status.store(statusOffline, Ordering::SeqCst);
-        } else {
-            self.status.store(statusOnline, Ordering::SeqCst);
-        }
-        r.map(|_| ())
+        let producer = self.producer.lock().clone().ok_or_else(|| anyhow!("kafka: the producer is not connected"))?;
+        let r = s3lite_rt::block_on(producer.send_unkeyed(&self.kconfig.Topic, logJSON));
+        self.status.store(if r.is_err() { statusOffline } else { statusOnline }, Ordering::SeqCst);
+        Ok(r?)
     }
 
-    // Init initialize kafka target
+    // the producer settings: SASL, TLS and the dial / produce deadline of the target configuration
+    fn producerConfig(&self) -> s3lite_kafka::KafkaConfig {
+        let k = &self.kconfig;
+        let mut cfg = s3lite_kafka::KafkaConfig::new(k.Brokers.iter().map(|b| b.String()).collect());
+        if k.SASL.Enable {
+            cfg.sasl = Some(s3lite_kafka::SaslConfig {
+                mechanism: sasl_mechanism(&k.SASL.Mechanism),
+                username: k.SASL.User.clone(),
+                password: k.SASL.Password.clone(),
+            });
+        }
+        if k.TLS.Enable {
+            cfg.tls = Some(s3lite_kafka::TlsSettings {
+                skip_verify: k.TLS.SkipVerify,
+                root_cas_pem: None,
+                client_cert_file: k.TLS.ClientTLSCert.clone(),
+                client_key_file: k.TLS.ClientTLSKey.clone(),
+            });
+        }
+        cfg.deadline = Duration::from_secs(10);
+        cfg
+    }
+
     pub fn init(&self) -> Result<()> {
-        if std::env::var("_MINIO_KAFKA_DEBUG").unwrap_or_default() != "" {
-            // TODO(port): sarama.DebugLogger = log.Default()
-            sarama::SetDebugLogger_Default();
-        }
-
-        let mut sconfig = sarama::NewConfig();
-        // Preserve s3.lite's default broker protocol when no version is configured.
-        sconfig.Version = sarama::V2_1_0_0;
         if self.kconfig.Version != "" {
-            let kafkaVersion = sarama::ParseKafkaVersion(&self.kconfig.Version)?;
-            sconfig.Version = kafkaVersion;
+            validate_kafka_version(&self.kconfig.Version)?;
         }
-
-        sconfig.Net.KeepAlive = Duration::from_secs(60);
-        sconfig.Net.SASL.User = self.kconfig.SASL.User.clone();
-        sconfig.Net.SASL.Password = self.kconfig.SASL.Password.clone();
-        initScramClient(&self.kconfig, &mut sconfig); // initializes configured scram client.
-        sconfig.Net.SASL.Enable = self.kconfig.SASL.Enable;
-
-        let mut tlsConfig = newKafkaTlsConfig(&self.kconfig.TLS.ClientTLSCert, &self.kconfig.TLS.ClientTLSKey)?;
-
-        sconfig.Net.TLS.Enable = self.kconfig.TLS.Enable;
-        tlsConfig.InsecureSkipVerify = self.kconfig.TLS.SkipVerify;
-        tlsConfig.ClientAuth = self.kconfig.TLS.ClientAuth;
-        tlsConfig.RootCAs = self.kconfig.TLS.RootCAs.clone();
-        sconfig.Net.TLS.Config = Some(tlsConfig);
-
-        // These settings are needed to ensure that kafka client doesn't hang on brokers
-        // refer https://github.com/IBM/sarama/issues/765#issuecomment-254333355
-        sconfig.Producer.Retry.Max = 2;
-        sconfig.Producer.Retry.Backoff = Duration::from_secs(10);
-        sconfig.Producer.Return.Successes = true;
-        sconfig.Producer.Return.Errors = true;
-        sconfig.Producer.RequiredAcks = 1;
-        sconfig.Producer.Timeout = Duration::from_secs(10);
-        sconfig.Net.ReadTimeout = Duration::from_secs(10);
-        sconfig.Net.DialTimeout = Duration::from_secs(10);
-        sconfig.Net.WriteTimeout = Duration::from_secs(10);
-        sconfig.Metadata.Retry.Max = 1;
-        sconfig.Metadata.Retry.Backoff = Duration::from_secs(10);
-        sconfig.Metadata.RefreshFrequency = Duration::from_secs(15 * 60);
-
-        *self.config.lock() = Some(sconfig.clone());
-
-        let mut brokers: Vec<String> = Vec::new();
-        for broker in self.kconfig.Brokers.iter() {
-            brokers.push(broker.String());
-        }
-
-        let client = sarama::NewClient(&brokers, &sconfig)?;
-
-        let producer = sarama::NewSyncProducerFromClient(&client)?;
-        let client = Arc::new(client);
-        *self.client.lock() = Some(client.clone());
+        let producer = s3lite_rt::block_on(s3lite_kafka::Producer::connect(&self.producerConfig()))?;
         *self.producer.lock() = Some(Arc::new(producer));
-
-        if client.Brokers().len() > 0 {
-            // Refer https://github.com/IBM/sarama/issues/1341
-            self.status.store(statusOnline, Ordering::SeqCst);
-        }
-
+        self.status.store(statusOnline, Ordering::SeqCst);
         Ok(())
     }
 
-    // IsOnline returns true if the target is online.
     pub fn IsOnline(&self, _ctx: CancellationToken) -> bool {
         self.status.load(Ordering::SeqCst) == statusOnline
     }
@@ -296,10 +252,7 @@ impl Target {
             *g = None;
         }
 
-        if let Some(producer) = self.producer.lock().clone() {
-            let _ = producer.Close(); // Go ignores the returned error
-            let _ = self.client.lock().clone().unwrap().Close(); // Go ignores the returned error
-        }
+        self.producer.lock().take();
 
         // Wait for messages to be sent...
         s3lite_rt::close_and_wait(&self.tracker);
@@ -333,10 +286,8 @@ pub fn New(config: Config) -> Arc<Target> {
         storeCtxCancel: parking_lot::Mutex::new(None),
         initKafkaOnce: once::Init::default(),
         initQueueStoreOnce: once::Init::default(),
-        client: parking_lot::Mutex::new(None),
         producer: parking_lot::Mutex::new(None),
         kconfig: config,
-        config: parking_lot::Mutex::new(None),
         selfRef: std::sync::OnceLock::new(),
     });
     let _ = target.selfRef.set(Arc::downgrade(&target));
@@ -393,11 +344,3 @@ fn entryToValue(entry: &dyn std::any::Any) -> Result<Value> {
     Err(anyhow!("unexpected log entry structure"))
 }
 
-/// Client TLS config for the Kafka target: loads the client certificate/key pair when both files are configured.
-fn newKafkaTlsConfig(clientCert: &str, clientKey: &str) -> Result<tls::Config> {
-    let mut tlsConfig = tls::Config::default();
-    if !clientCert.is_empty() && !clientKey.is_empty() {
-        tlsConfig.Certificates = vec![tls::LoadX509KeyPair(clientCert, clientKey)?];
-    }
-    Ok(tlsConfig)
-}

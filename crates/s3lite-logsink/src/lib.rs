@@ -43,7 +43,7 @@
 //!   `AssignMigrateTarget`. `CreateOrAdjustGlobalBuffer` sizes the process-wide hand-over buffer of a re-configured
 //!   target (queue size + batch size x workers).
 //! * `kafka::New(Config)` (`Target`, a `LogSink`): the same queue model towards a Kafka topic (SASL plain/SCRAM,
-//!   TLS); `validate`, `Init`, `Send`, `Cancel`, `Stats`; `initScramClient` selects the SCRAM mechanism.
+//!   TLS); `validate`, `Init`, `Send`, `Cancel`, `Stats`; `sasl_mechanism` selects the SCRAM mechanism; the producer is `s3lite-kafka` (rskafka).
 //! * `testlogger`: an auto-registering sink that forwards log entries to a test's output (tests only).
 //!
 //! ## Registry updates (`internal::logger::targets`)

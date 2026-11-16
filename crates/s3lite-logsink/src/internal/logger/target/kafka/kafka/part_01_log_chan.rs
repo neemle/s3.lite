@@ -6,7 +6,6 @@ use std::sync::atomic::{AtomicI32, AtomicI64, Ordering};
 use crossbeam_channel::{bounded, Receiver, Sender};
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
-use crate::vendor::sarama;
 use crate::vendor::crypto_tls as tls;
 use tokio_util::task::TaskTracker;
 use crate::internal::ioutil as xioutil;
@@ -116,10 +115,8 @@ pub struct Target {
     pub(super) initKafkaOnce: once::Init,
     pub(super) initQueueStoreOnce: once::Init,
 
-    pub(super) client: parking_lot::Mutex<Option<Arc<sarama::Client>>>,
-    pub(super) producer: parking_lot::Mutex<Option<Arc<sarama::SyncProducer>>>,
+    pub(super) producer: parking_lot::Mutex<Option<Arc<s3lite_kafka::Producer>>>,
     pub(super) kconfig: Config,
-    pub(super) config: parking_lot::Mutex<Option<sarama::Config>>,
 
     // weak handle on the owning Arc (set by New); lets the logger::Target interface reach Init(self: &Arc<Self>).
     pub(super) selfRef: std::sync::OnceLock<std::sync::Weak<Target>>,

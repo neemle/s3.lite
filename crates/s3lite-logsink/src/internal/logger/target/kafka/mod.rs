@@ -3,5 +3,5 @@
 
 mod kafka;
 pub use kafka::*;
-mod kafka_scram_client_contrib;
-pub use kafka_scram_client_contrib::*;
+mod kafka_settings;
+pub use kafka_settings::*;

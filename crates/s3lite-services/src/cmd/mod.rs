@@ -416,6 +416,8 @@ pub mod user_provider_utils;
 pub use user_provider_utils::*;
 pub mod utils;
 pub use utils::*;
+pub mod warm_backend_objstore;
+pub use warm_backend_objstore::*;
 pub mod warm_backend_azure;
 pub use warm_backend_azure::*;
 pub mod warm_backend_gcs;

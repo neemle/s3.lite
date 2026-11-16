@@ -4,13 +4,9 @@
 mod part_01_kafka_block;
 #[cfg(feature = "kafka")]
 mod part_02_kafka_target_impl;
-#[cfg(feature = "kafka")]
-mod part_03_wire;
 pub use part_01_kafka_block::*;
 #[cfg(feature = "kafka")]
 pub use part_02_kafka_target_impl::*;
-#[cfg(feature = "kafka")]
-pub use part_03_wire::*;
 
 
 #[cfg(feature = "kafka")]
