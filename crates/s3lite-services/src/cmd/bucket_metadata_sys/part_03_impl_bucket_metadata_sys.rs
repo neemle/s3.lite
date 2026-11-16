@@ -229,7 +229,7 @@ impl BucketMetadataSys {
 
     // Loads bucket metadata for all buckets into BucketMetadataSys.
     pub async fn init(&self, ctx: &Ctx, mut buckets: Vec<String>) {
-        let count = globalEndpoints.read().ESCount() * 10;
+        let count = app().rt.endpoints.read().ESCount() * 10;
         loop {
             if buckets.len() < count {
                 self.concurrentLoad(ctx, &buckets).await;
@@ -244,7 +244,7 @@ impl BucketMetadataSys {
             sys.initialized = true;
         }
 
-        if globalIsDistErasure.load(std::sync::atomic::Ordering::SeqCst) {
+        if app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
             // TODO(port): needs Arc<Self> receiver to spawn; Go uses `go sys.refreshBucketsMetadataLoop(ctx)`
             spawnMetadataRefresh(globalBucketMetadataSys.clone().unwrap(), ctx.clone());
         }

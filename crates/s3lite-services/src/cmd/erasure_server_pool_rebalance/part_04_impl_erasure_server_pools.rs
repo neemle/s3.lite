@@ -250,7 +250,7 @@ impl erasureServerPools {
                 continue;
             }
             // nothing to do if this node is not pool's first node (i.e pool's rebalance 'leader').
-            if !globalEndpoints.read()[poolIdx].Endpoints[0].IsLocal {
+            if !app().rt.endpoints.read()[poolIdx].Endpoints[0].IsLocal {
                 continue;
             }
 
@@ -303,7 +303,7 @@ pub fn rebalanceTrace(r: rebalanceMetric, poolIdx: usize, startTime: Timestamp, 
     madmin::TraceInfo {
         TraceType: madmin::TraceRebalance,
         Time: startTime,
-        NodeName: globalLocalNodeName.read().clone(),
+        NodeName: app().rt.local_node_name.read().clone(),
         FuncName: format!("rebalance.{} (pool-id={})", r.String(), poolIdx),
         Duration: duration,
         Path: path.to_string(),

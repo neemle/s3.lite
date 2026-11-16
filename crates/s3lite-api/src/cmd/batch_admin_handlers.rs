@@ -292,7 +292,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        job.ID = format!("{}-{}{}{}", job.Type(), crate::domain::kernel::ids::short_uuid(), getKeySeparator(), GetProxyEndpointLocalIndex(&globalProxyEndpoints.read()));
+        job.ID = format!("{}-{}{}{}", job.Type(), crate::domain::kernel::ids::short_uuid(), getKeySeparator(), GetProxyEndpointLocalIndex(&app().rt.proxy_endpoints.read()));
         job.User = user;
         job.Started = Timestamp::now();
 

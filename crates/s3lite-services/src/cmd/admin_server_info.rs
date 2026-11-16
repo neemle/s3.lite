@@ -18,12 +18,12 @@ fn residentSetBytes() -> u64 {
 // getLocalServerProperty - returns madmin.ServerProperties for only the
 // local endpoints from given list of endpoints
 pub async fn getLocalServerProperty(endpointServerPools: EndpointServerPools, r: Option<&http::Request>, metrics: bool) -> madmin::ServerProperties {
-    let mut addr = globalLocalNodeName.read().clone();
+    let mut addr = app().rt.local_node_name.read().clone();
     if let Some(r) = r {
         addr = r.Host.clone();
     }
-    if globalIsDistErasure.load(std::sync::atomic::Ordering::SeqCst) {
-        addr = globalLocalNodeName.read().clone();
+    if app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
+        addr = app().rt.local_node_name.read().clone();
     }
     let mut poolNumbers: HashSet<i64> = HashSet::new();
     let mut network: HashMap<String, String> = HashMap::new();
@@ -131,7 +131,7 @@ pub async fn getLocalServerProperty(endpointServerPools: EndpointServerPools, r:
         props.Disks = storageInfo.Disks;
     } else {
         props.State = madmin::ItemInitializing.to_string();
-        props.Disks = getOfflineDisks("", &globalEndpoints.read());
+        props.Disks = getOfflineDisks("", &app().rt.endpoints.read());
     }
 
     props

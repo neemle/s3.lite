@@ -129,7 +129,7 @@ pub fn configureServerHandler(endpointServerPools: EndpointServerPools) -> Resul
     let mut router = mux::NewRouter().SkipClean(true).UseEncodedPath();
 
     // Initialize distributed NS lock.
-    if globalIsDistErasure.load(Ordering::SeqCst) {
+    if app().rt.is_dist_erasure.load(Ordering::SeqCst) {
         registerDistErasureRouters(&mut router, endpointServerPools);
     }
 

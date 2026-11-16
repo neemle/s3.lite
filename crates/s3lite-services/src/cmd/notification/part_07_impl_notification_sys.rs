@@ -204,7 +204,7 @@ impl NotificationSys {
         let results: Arc<Mutex<Vec<madmin::NetperfNodeResult>>> = Arc::new(Mutex::new((0..length).map(|_| madmin::NetperfNodeResult::default()).collect()));
 
         let mut scheme = "http";
-        if globalIsTLS.load(std::sync::atomic::Ordering::SeqCst) {
+        if app().rt.is_tls.load(std::sync::atomic::Ordering::SeqCst) {
             scheme = "https";
         }
 
@@ -239,7 +239,7 @@ impl NotificationSys {
             let r = netperf(&ctx2, duration).await;
             let u = url::URL {
                 Scheme: scheme.to_string(),
-                Host: globalLocalNodeName.read().clone(),
+                Host: app().rt.local_node_name.read().clone(),
                 ..Default::default()
             };
             let mut results = results2.lock().unwrap();
@@ -265,7 +265,7 @@ impl NotificationSys {
         let results: Arc<Mutex<Vec<SpeedTestResult>>> = Arc::new(Mutex::new((0..length).map(|_| SpeedTestResult::default()).collect()));
 
         let mut scheme = "http";
-        if globalIsTLS.load(std::sync::atomic::Ordering::SeqCst) {
+        if app().rt.is_tls.load(std::sync::atomic::Ordering::SeqCst) {
             scheme = "https";
         }
 
@@ -300,7 +300,7 @@ impl NotificationSys {
             let rr = selfSpeedTest(&ctx2, sopts2).await;
             let u = url::URL {
                 Scheme: scheme.to_string(),
-                Host: globalLocalNodeName.read().clone(),
+                Host: app().rt.local_node_name.read().clone(),
                 ..Default::default()
             };
             let mut results = results2.lock().unwrap();

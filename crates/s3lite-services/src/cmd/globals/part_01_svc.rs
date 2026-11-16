@@ -111,20 +111,10 @@ pub use s3lite_types::reloc::layout::{disksLayout, poolDisksLayout, serverCtxt};
 // NOTE(port): Go package-level `var`s become `Lazy<PLRwLock<T>>` statics (interior mutability);
 // pointer-typed globals become `Option<Arc<T>>`.
 
-// Global user opts context
-pub static globalServerCtxt: Lazy<PLRwLock<serverCtxt>> = Lazy::new(|| PLRwLock::new(serverCtxt::default()));
 
-// Indicates whether the running s3.lite server is a distributed setup.
-pub static globalIsDistErasure: AtomicBool = AtomicBool::new(false);
 
-// Indicates whether the running s3.lite server is an erasure-code backend.
-pub static globalIsErasure: AtomicBool = AtomicBool::new(false);
 
-// Indicates whether the running s3.lite server is in single-drive XL mode.
-pub static globalIsErasureSD: AtomicBool = AtomicBool::new(false);
 
-// Indicates if server code should go through testing path.
-pub static globalIsTesting: AtomicBool = AtomicBool::new(false);
 
 // This flag is set to 'true' by default
 pub static globalBrowserEnabled: AtomicBool = AtomicBool::new(true);
@@ -139,27 +129,13 @@ pub static globalBrowserRedirect: AtomicBool = AtomicBool::new(false);
 // globalBrowserConfig Browser user configurable settings
 pub static globalBrowserConfig: Lazy<PLRwLock<browser::Config>> = Lazy::new(|| PLRwLock::new(Default::default()));
 
-// s3.lite permanently disables inherited in-place updates.
-pub static globalInplaceUpdateDisabled: AtomicBool = AtomicBool::new(true);
 
 // Captures site name and region
 pub static globalSite: Lazy<PLRwLock<config::Site>> = Lazy::new(|| PLRwLock::new(Default::default()));
 
-// s3.lite local server address (in `host:port` format)
-pub static globalSrvAddr: Lazy<PLRwLock<String>> = Lazy::new(|| PLRwLock::new(String::new()));
 
-// s3.lite default port, can be changed through command line.
-pub static globalSrvPort: Lazy<PLRwLock<String>> = Lazy::new(|| PLRwLock::new(GlobalSrvDefaultPort.to_string()));
-pub static globalSrvConsolePort: Lazy<PLRwLock<String>> = Lazy::new(|| PLRwLock::new("13333".to_string()));
 
-// Holds the host that was passed using --address
-pub static globalSrvHost: Lazy<PLRwLock<String>> = Lazy::new(|| PLRwLock::new(String::new()));
-// Holds the host that was passed using --console-address
-pub static globalSrvConsoleHost: Lazy<PLRwLock<String>> = Lazy::new(|| PLRwLock::new(String::new()));
 
-// Holds the possible host endpoint.
-pub static globalSrvEndpoint: Lazy<PLRwLock<String>> = Lazy::new(|| PLRwLock::new(String::new()));
-pub static globalSrvEndpointURL: Svc<xnet::URL> = Svc::new();
 
 // globalConfigSys server config system.
 pub static globalConfigSys: Svc<ConfigSys> = Svc::new();
@@ -196,30 +172,16 @@ pub static globalStorageClass: Lazy<PLRwLock<storageclass::Config>> = Lazy::new(
 
 pub static globalAuthNPlugin: Svc<idplugin::AuthNPlugin> = Svc::new();
 
-// CA root certificates, a nil value means system certs pool will be used
-pub static globalRootCAs: Svc<Vec<Vec<u8>>> = Svc::new(); // *x509.CertPool
 
-// IsSSL indicates if the server is configured with SSL.
-pub static globalIsTLS: AtomicBool = AtomicBool::new(false);
 
-pub static globalTLSCerts: Svc<certs::Manager> = Svc::new();
 
-pub static globalTCPOptions: Lazy<PLRwLock<xhttp::TCPOptions>> = Lazy::new(|| PLRwLock::new(Default::default()));
 
 
 // global Listen system to send S3 API events to registered listeners
 pub static globalHTTPListen: Lazy<Arc<pubsub::PubSub<event::Event, pubsub::Mask>>> = Lazy::new(|| pubsub::New::<event::Event, pubsub::Mask>(0));
 
 
-// All unique drives for this deployment
-pub static globalEndpoints: Lazy<PLRwLock<EndpointServerPools>> = Lazy::new(|| PLRwLock::new(Default::default()));
-// All unique nodes for this deployment
-pub static globalNodes: Lazy<PLRwLock<Vec<Node>>> = Lazy::new(|| PLRwLock::new(Vec::new()));
 
-// The name of this local node, fetched from arguments
-pub static globalLocalNodeName: Lazy<PLRwLock<String>> = Lazy::new(|| PLRwLock::new(String::new()));
-pub static globalLocalNodeNameHex: Lazy<PLRwLock<String>> = Lazy::new(|| PLRwLock::new(String::new()));
-pub static globalNodeNamesHex: Lazy<PLRwLock<HashMap<String, ()>>> = Lazy::new(|| PLRwLock::new(HashMap::new()));
 
 // The global subnet config
 pub static globalSubnetConfig: Lazy<PLRwLock<subnet::Config>> = Lazy::new(|| PLRwLock::new(Default::default()));
@@ -243,10 +205,7 @@ pub static globalSiteReplicatorCred: Lazy<siteReplicatorCred> = Lazy::new(|| Def
 // Captures if root credentials are set via ENV.
 pub static globalCredViaEnv: AtomicBool = AtomicBool::new(false);
 
-pub static globalPublicCerts: Lazy<PLRwLock<Vec<Vec<u8>>>> = Lazy::new(|| PLRwLock::new(Vec::new())); // []*x509.Certificate
 
-pub static globalDomainNames: Lazy<PLRwLock<Vec<String>>> = Lazy::new(|| PLRwLock::new(Vec::new())); // Root domains for virtual host style requests
-pub static globalDomainIPs: Lazy<PLRwLock<set::StringSet>> = Lazy::new(|| PLRwLock::new(Default::default())); // Root domain IP address(s) for a distributed s3.lite deployment
 
 pub static globalOperationTimeout: Lazy<Arc<dynamicTimeout>> = Lazy::new(|| newDynamicTimeout(Duration::from_secs(10 * 60), Duration::from_secs(5 * 60))); // default timeout for general ops
 pub static globalDeleteOperationTimeout: Lazy<Arc<dynamicTimeout>> = Lazy::new(|| newDynamicTimeout(Duration::from_secs(5 * 60), Duration::from_secs(1 * 60))); // default time for delete ops

@@ -105,11 +105,11 @@ pub fn fetchHealthInfo(healthCtx: Ctx, objectAPI: Arc<dyn ObjectLayer>, query: u
                 return cmdLine.to_string();
             }
 
-            if !globalIsDistErasure.load(std::sync::atomic::Ordering::SeqCst) {
+            if !app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
                 // FS mode - single server - hard code to `server1`
-                let mut anonCmdLine = cmdLine.replace(globalLocalNodeName.read().as_str(), "server1");
-                if globalSrvConsoleHost.read().len() > 0 {
-                    anonCmdLine = anonCmdLine.replace(globalSrvConsoleHost.read().as_str(), "server1");
+                let mut anonCmdLine = cmdLine.replace(app().rt.local_node_name.read().as_str(), "server1");
+                if app().rt.srv_console_host.read().len() > 0 {
+                    anonCmdLine = anonCmdLine.replace(app().rt.srv_console_host.read().as_str(), "server1");
                 }
                 return anonCmdLine;
             }
@@ -210,7 +210,7 @@ pub fn fetchHealthInfo(healthCtx: Ctx, objectAPI: Arc<dyn ObjectLayer>, query: u
     tokio::spawn(async move {
         let mut healthInfo = healthInfo;
         // Snapshot the node name so no (non-Send) lock guard is held across await points.
-        let localNodeName = globalLocalNodeName.read().clone();
+        let localNodeName = app().rt.local_node_name.read().clone();
         // defer xioutil.SafeClose(healthInfoCh) -- channel is closed when the sender is dropped at task end
 
         partialWrite(&healthInfoCh, &healthCtx, healthInfo.clone()).await; // Write first message with only version and deployment id populated

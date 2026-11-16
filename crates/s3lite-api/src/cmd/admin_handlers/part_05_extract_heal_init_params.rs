@@ -215,8 +215,8 @@ impl adminAPIHandlers {
             if exists && !nh.as_ref().unwrap().hasEnded() && nh.as_ref().unwrap().mutex.read().currentStatus.Items.len() > 0 {
                 let nh = nh.unwrap();
                 let mut clientToken = nh.clientToken.clone();
-                if globalIsDistErasure.load(std::sync::atomic::Ordering::SeqCst) {
-                    clientToken = format!("{}{}{}", nh.clientToken, getKeySeparator(), GetProxyEndpointLocalIndex(&globalProxyEndpoints.read()));
+                if app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
+                    clientToken = format!("{}{}{}", nh.clientToken, getKeySeparator(), GetProxyEndpointLocalIndex(&app().rt.proxy_endpoints.read()));
                 }
                 let b = match serde_json::to_vec(&madmin::HealStartSuccess {
                     ClientToken: clientToken,
@@ -284,7 +284,7 @@ pub async fn getAggregatedBackgroundHealState(ctx: &Ctx, o: Option<Arc<dyn Objec
         return (bgHealStates, Err(anyhow::Error::new(PeerError::ServerNotInitialized)));
     }
 
-    if globalIsDistErasure.load(std::sync::atomic::Ordering::SeqCst) {
+    if app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
         // Get heal status from other peers
         let (peersHealStates, nerrs) = globalNotificationSys.BackgroundHealStatus(ctx).await;
         let mut errCount = 0;

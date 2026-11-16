@@ -67,7 +67,7 @@ impl ReplicateObjectInfoObject for ReplicateObjectInfo {
                 BucketName: bucket.clone(),
                 Object: ri.ToObjectInfo(),
                 UserAgent: "Internal: [Replication]".to_string(),
-                Host: globalLocalNodeName.read().clone(),
+                Host: app().rt.local_node_name.read().clone(),
                 ..Default::default()
             });
             return rinfo;
@@ -92,7 +92,7 @@ impl ReplicateObjectInfoObject for ReplicateObjectInfo {
                         BucketName: bucket.clone(),
                         Object: objInfo.clone(),
                         UserAgent: "Internal: [Replication]".to_string(),
-                        Host: globalLocalNodeName.read().clone(),
+                        Host: app().rt.local_node_name.read().clone(),
                         ..Default::default()
                     });
                     replLogOnceIf(ctx, anyhow!("unable to read source object {}/{}({}): {}", bucket, object, objInfo.VersionID, err), &format!("{}:{}", object, objInfo.VersionID), &[]);
@@ -126,7 +126,7 @@ impl ReplicateObjectInfoObject for ReplicateObjectInfo {
                             BucketName: bucket.clone(),
                             Object: objInfo.clone(),
                             UserAgent: "Internal: [Replication]".to_string(),
-                            Host: globalLocalNodeName.read().clone(),
+                            Host: app().rt.local_node_name.read().clone(),
                             ..Default::default()
                         });
                         return;
@@ -141,7 +141,7 @@ impl ReplicateObjectInfoObject for ReplicateObjectInfo {
                     BucketName: bucket.clone(),
                     Object: objInfo.clone(),
                     UserAgent: "Internal: [Replication]".to_string(),
-                    Host: globalLocalNodeName.read().clone(),
+                    Host: app().rt.local_node_name.read().clone(),
                     ..Default::default()
                 });
                 return;
@@ -165,7 +165,7 @@ impl ReplicateObjectInfoObject for ReplicateObjectInfo {
                         BucketName: bucket.clone(),
                         Object: objInfo.clone(),
                         UserAgent: "Internal: [Replication]".to_string(),
-                        Host: globalLocalNodeName.read().clone(),
+                        Host: app().rt.local_node_name.read().clone(),
                         ..Default::default()
                     });
                     return;

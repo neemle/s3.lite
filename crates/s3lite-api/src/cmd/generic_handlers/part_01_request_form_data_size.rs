@@ -171,7 +171,7 @@ pub static redirectPrefixes: Lazy<HashSet<&'static str>> = Lazy::new(|| HashSet:
 // serves only limited purpose on redirect-handler for
 // browser requests.
 pub fn getRedirectLocation(r: &http::Request) -> Option<xnet::URL> {
-    let resource = match getResource(&r.URL.Path, &r.Host, &globalDomainNames.read()) {
+    let resource = match getResource(&r.URL.Path, &r.Host, &app().rt.domain_names.read()) {
         Ok(res) => res,
         Err(_) => return None,
     };
@@ -186,7 +186,7 @@ pub fn getRedirectLocation(r: &http::Request) -> Option<xnet::URL> {
             Err(_) => return None,
         };
         return Some(xnet::URL {
-            Host: crate::domain::kernel::net::join_host_port(&xhost.Name, &globalSrvConsolePort.read()),
+            Host: crate::domain::kernel::net::join_host_port(&xhost.Name, &app().rt.srv_console_port.read()),
             Scheme: (|| -> String {
                 let mut scheme = "http";
                 if r.TLS.is_some() {
@@ -265,7 +265,7 @@ pub fn isKMSReq(r: &http::Request) -> bool {
 
 
 pub fn hasBadHost(host: &str) -> Result<()> {
-    if globalIsCICD.load(std::sync::atomic::Ordering::SeqCst) && host.trim() == "" {
+    if app().rt.is_cicd.load(std::sync::atomic::Ordering::SeqCst) && host.trim() == "" {
         // under CI/CD test setups ignore empty hosts as invalid hosts
         return Ok(());
     }

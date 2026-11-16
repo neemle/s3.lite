@@ -105,7 +105,7 @@ pub fn setRequestValidityMiddleware(h: http::Handler) -> http::Handler {
             }
         }
         // Deny SSE-C requests if not made over TLS
-        if !globalIsTLS.load(Ordering::SeqCst) && (crypto::SSEC.IsRequested(&r.Header) || crypto::SSECopy.IsRequested(&r.Header)) {
+        if !app().rt.is_tls.load(Ordering::SeqCst) && (crypto::SSEC.IsRequested(&r.Header) || crypto::SSECopy.IsRequested(&r.Header)) {
             if r.Method == http::MethodHead {
                 if ok {
                     setTraceFuncName(tc.as_ref().unwrap(), "handler.ValidRequest", false);
@@ -194,9 +194,9 @@ pub fn setBucketForwardingMiddleware(h: http::Handler) -> http::Handler {
                 return;
             }
         };
-        if globalDomainIPs.read().Intersection(&set::CreateStringSet(getHostsSlice(&sr))).IsEmpty() {
+        if app().rt.domain_i_ps.read().Intersection(&set::CreateStringSet(getHostsSlice(&sr))).IsEmpty() {
             r.URL.Scheme = "http".to_string();
-            if globalIsTLS.load(Ordering::SeqCst) {
+            if app().rt.is_tls.load(Ordering::SeqCst) {
                 r.URL.Scheme = "https".to_string();
             }
             r.URL.Host = getHostFromSrv(&sr).await;
@@ -228,8 +228,8 @@ pub fn addCustomHeadersMiddleware(h: http::Handler) -> http::Handler {
         // part of the log entry, Error response XML and auditing.
         // Set custom headers such as x-amz-request-id for each request.
         w.Header().Set(xhttp::AmzRequestID, &mustGetRequestID(UTCNow()));
-        if *globalLocalNodeName.read() != "" {
-            w.Header().Set(xhttp::AmzRequestHostID, globalLocalNodeNameHex.read().as_str());
+        if *app().rt.local_node_name.read() != "" {
+            w.Header().Set(xhttp::AmzRequestHostID, app().rt.local_node_name_hex.read().as_str());
         }
         h.ServeHTTP(w, r);
     }).into()

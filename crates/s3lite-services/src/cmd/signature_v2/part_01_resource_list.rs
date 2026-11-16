@@ -173,7 +173,7 @@ pub async fn doesPresignV2SignatureMatch(r: &http::Request) -> APIErrorCode {
         return ErrExpiredPresignRequest;
     }
 
-    encodedResource = match getResource(&encodedResource, &r.Host, &globalDomainNames.read()) {
+    encodedResource = match getResource(&encodedResource, &r.Host, &app().rt.domain_names.read()) {
         Ok(v) => v,
         Err(_) => return ErrInvalidRequest,
     };
@@ -271,7 +271,7 @@ pub async fn doesSignV2Match(r: &http::Request) -> APIErrorCode {
         Err(_) => return ErrInvalidQueryParams,
     };
 
-    encodedResource = match getResource(&encodedResource, &r.Host, &globalDomainNames.read()) {
+    encodedResource = match getResource(&encodedResource, &r.Host, &app().rt.domain_names.read()) {
         Ok(v) => v,
         Err(_) => return ErrInvalidRequest,
     };

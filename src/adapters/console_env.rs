@@ -25,7 +25,7 @@ impl ConsoleEnv for RootConsoleEnv {
     }
 
     fn server_endpoint(&self) -> String {
-        globalSrvEndpoint.read().clone()
+        app().rt.srv_endpoint.read().clone()
     }
 
     fn build_info(&self) -> (String, String) {

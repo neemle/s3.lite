@@ -1,0 +1,134 @@
+//! AppState context `rt`: Topology, listener addresses, server mode flags, TLS material, config directories (design: RuntimeInfo).
+#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use super::super::*;
+use crate::prelude::*;
+use once_cell::sync::Lazy;
+use parking_lot::RwLock as PLRwLock;
+use std::sync::atomic::AtomicU64;
+use std::sync::atomic::AtomicBool;
+use crate::pkg::certs;
+use crate::pkg::net as xnet;
+use crate::pkg::set;
+use crate::internal::config;
+use crate::internal::config::drive;
+use crate::internal::http as xhttp;
+use crate::s3_client as s3c;
+
+s3lite_state::state_struct! {
+    /// Topology, listener addresses, server mode flags, TLS material, config directories (design: RuntimeInfo).
+    pub struct RuntimeState {
+        /// Points to relative path to certs directory and is <value-of-certs-dir>/CAs
+        /// Was `static globalCertsCADir`.
+        pub certs_ca_dir: Lazy<PLRwLock<Arc<ConfigDir>>> = Lazy::new(|| PLRwLock::new(app().rt.default_certs_ca_dir.clone()));
+        /// Points to current certs directory set by user with --certs-dir
+        /// Was `static globalCertsDir`.
+        pub certs_dir: Lazy<PLRwLock<Arc<ConfigDir>>> = Lazy::new(|| PLRwLock::new(app().rt.default_certs_dir.clone()));
+        /// Points to current configuration directory -- deprecated, to be removed in future.
+        /// Was `static globalConfigDir`.
+        pub config_dir: Lazy<PLRwLock<Arc<ConfigDir>>> = Lazy::new(|| PLRwLock::new(app().rt.default_config_dir.clone()));
+        /// Was `static defaultCertsCADir`.
+        pub default_certs_ca_dir: Lazy<Arc<ConfigDir>> = Lazy::new(|| Arc::new(ConfigDir { path: filepath_Join(&filepath_Join(&defaultConfigDirPath, certsDir), certsCADir) }));
+        /// Was `static defaultCertsDir`.
+        pub default_certs_dir: Lazy<Arc<ConfigDir>> = Lazy::new(|| Arc::new(ConfigDir { path: filepath_Join(&defaultConfigDirPath, certsDir) }));
+        /// Default config, certs and CA directories.
+        /// Was `static defaultConfigDir`.
+        pub default_config_dir: Lazy<Arc<ConfigDir>> = Lazy::new(|| Arc::new(ConfigDir { path: defaultConfigDirPath.clone() }));
+        /// Was `static defaultConfigDirWarningOnce`.
+        pub default_config_dir_warning_once: std::sync::Once = std::sync::Once::new();
+        /// Was `static globalDomainIPs`.
+        pub domain_i_ps: Lazy<PLRwLock<set::StringSet>> = Lazy::new(|| PLRwLock::new(Default::default()));
+        /// Was `static globalDomainNames`.
+        pub domain_names: Lazy<PLRwLock<Vec<String>>> = Lazy::new(|| PLRwLock::new(Vec::new()));
+        /// All unique drives for this deployment
+        /// Was `static globalEndpoints`.
+        pub endpoints: Lazy<PLRwLock<EndpointServerPools>> = Lazy::new(|| PLRwLock::new(Default::default()));
+        /// s3.lite permanently disables inherited in-place updates.
+        /// Was `static globalInplaceUpdateDisabled`.
+        pub inplace_update_disabled: AtomicBool = AtomicBool::new(true);
+        /// Indicates whether the running s3.lite server is a distributed setup.
+        /// Was `static globalIsDistErasure`.
+        pub is_dist_erasure: AtomicBool = AtomicBool::new(false);
+        /// Indicates whether the running s3.lite server is an erasure-code backend.
+        /// Was `static globalIsErasure`.
+        pub is_erasure: AtomicBool = AtomicBool::new(false);
+        /// Indicates whether the running s3.lite server is in single-drive XL mode.
+        /// Was `static globalIsErasureSD`.
+        pub is_erasure_sd: AtomicBool = AtomicBool::new(false);
+        /// Indicates if server code should go through testing path.
+        /// Was `static globalIsTesting`.
+        pub is_testing: AtomicBool = AtomicBool::new(false);
+        /// IsSSL indicates if the server is configured with SSL.
+        /// Was `static globalIsTLS`.
+        pub is_tls: AtomicBool = AtomicBool::new(false);
+        /// The name of this local node, fetched from arguments
+        /// Was `static globalLocalNodeName`.
+        pub local_node_name: Lazy<PLRwLock<String>> = Lazy::new(|| PLRwLock::new(String::new()));
+        /// Was `static globalLocalNodeNameHex`.
+        pub local_node_name_hex: Lazy<PLRwLock<String>> = Lazy::new(|| PLRwLock::new(String::new()));
+        /// Was `static globalNodeNamesHex`.
+        pub node_names_hex: Lazy<PLRwLock<HashMap<String, ()>>> = Lazy::new(|| PLRwLock::new(HashMap::new()));
+        /// All unique nodes for this deployment
+        /// Was `static globalNodes`.
+        pub nodes: Lazy<PLRwLock<Vec<Node>>> = Lazy::new(|| PLRwLock::new(Vec::new()));
+        /// Was `static globalPublicCerts`.
+        pub public_certs: Lazy<PLRwLock<Vec<Vec<u8>>>> = Lazy::new(|| PLRwLock::new(Vec::new()));
+        /// CA root certificates, a nil value means system certs pool will be used
+        /// Was `static globalRootCAs`.
+        pub root_c_as: Svc<Vec<Vec<u8>>> = Svc::new();
+        /// Global user opts context
+        /// Was `static globalServerCtxt`.
+        pub server_ctxt: Lazy<PLRwLock<serverCtxt>> = Lazy::new(|| PLRwLock::new(serverCtxt::default()));
+        /// s3.lite local server address (in `host:port` format)
+        /// Was `static globalSrvAddr`.
+        pub srv_addr: Lazy<PLRwLock<String>> = Lazy::new(|| PLRwLock::new(String::new()));
+        /// Holds the host that was passed using --console-address
+        /// Was `static globalSrvConsoleHost`.
+        pub srv_console_host: Lazy<PLRwLock<String>> = Lazy::new(|| PLRwLock::new(String::new()));
+        /// Was `static globalSrvConsolePort`.
+        pub srv_console_port: Lazy<PLRwLock<String>> = Lazy::new(|| PLRwLock::new("13333".to_string()));
+        /// Holds the possible host endpoint.
+        /// Was `static globalSrvEndpoint`.
+        pub srv_endpoint: Lazy<PLRwLock<String>> = Lazy::new(|| PLRwLock::new(String::new()));
+        /// Was `static globalSrvEndpointURL`.
+        pub srv_endpoint_url: Svc<xnet::URL> = Svc::new();
+        /// Holds the host that was passed using --address
+        /// Was `static globalSrvHost`.
+        pub srv_host: Lazy<PLRwLock<String>> = Lazy::new(|| PLRwLock::new(String::new()));
+        /// s3.lite default port, can be changed through command line.
+        /// Was `static globalSrvPort`.
+        pub srv_port: Lazy<PLRwLock<String>> = Lazy::new(|| PLRwLock::new(GlobalSrvDefaultPort.to_string()));
+        /// Was `static globalTCPOptions`.
+        pub tcp_options: Lazy<PLRwLock<xhttp::TCPOptions>> = Lazy::new(|| PLRwLock::new(Default::default()));
+        /// Was `static globalTLSCerts`.
+        pub tls_certs: Svc<certs::Manager> = Svc::new();
+        /// Deployment ID - unique per deployment
+        /// Was `static globalDeploymentIDPtr`.
+        pub deployment_id_ptr: arc_swap::ArcSwapOption<String> = arc_swap::ArcSwapOption::const_empty();
+        /// Indicates if server was started as `--address ":0"`
+        /// Was `static globalDynamicAPIPort`.
+        pub dynamic_api_port: AtomicBool = AtomicBool::new(false);
+        /// Is MINIO_SYNC_BOOT set?
+        /// Was `static globalEnableSyncBoot`.
+        pub enable_sync_boot: AtomicBool = AtomicBool::new(false);
+        /// If writes to FS backend should be O_SYNC.
+        /// Was `static globalFSOSync`.
+        pub fso_sync: AtomicBool = AtomicBool::new(false);
+        /// Is MINIO_CI_CD set?
+        /// Was `static globalIsCICD`.
+        pub is_cicd: AtomicBool = AtomicBool::new(false);
+        /// Was `static globalProxyEndpoints`.
+        pub proxy_endpoints: Lazy<PLRwLock<Vec<ProxyEndpoint>>> = Lazy::new(|| PLRwLock::new(Vec::new()));
+        /// Was `static globalRootDiskThreshold`.
+        pub root_disk_threshold: AtomicU64 = AtomicU64::new(0);
+        /// s3.lite client
+        /// Was `static globalSrvClient`.
+        pub srv_client: Svc<s3c::Client> = Svc::new();
+        /// s3.lite version unix timestamp
+        /// Was `static globalVersionUnix`.
+        pub version_unix: AtomicU64 = AtomicU64::new(0);
+        /// printEndpointError state: `mutex` + `printOnce` captured by the Go closure.
+        /// keyed by Endpoint.String() (Endpoint is a map key in Go).
+        /// Was `static printEndpointErrorState`.
+        pub print_endpoint_error_state: Lazy<parking_lot::Mutex<HashMap<String, HashMap<String, i64>>>> = Lazy::new(|| parking_lot::Mutex::new(HashMap::new()));
+    }
+}

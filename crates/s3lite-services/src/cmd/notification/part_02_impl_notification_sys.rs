@@ -279,7 +279,7 @@ impl NotificationSys {
             }
 
             // Local host
-            let thisAddr = match xnet::ParseHost(&globalLocalNodeName.read()) {
+            let thisAddr = match xnet::ParseHost(&app().rt.local_node_name.read()) {
                 Ok(h) => h,
                 Err(err) => {
                     bugLogIf(ctx, Some(&err), &[]);

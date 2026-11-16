@@ -19,11 +19,11 @@ struct RootGatewayEnv;
 #[async_trait]
 impl GatewayEnv for RootGatewayEnv {
     fn srv_port(&self) -> String {
-        globalSrvPort.read().clone()
+        app().rt.srv_port.read().clone()
     }
 
     fn is_tls(&self) -> bool {
-        globalIsTLS.load(std::sync::atomic::Ordering::SeqCst)
+        app().rt.is_tls.load(std::sync::atomic::Ordering::SeqCst)
     }
 
     fn region(&self) -> String {
@@ -31,7 +31,7 @@ impl GatewayEnv for RootGatewayEnv {
     }
 
     fn local_node_name(&self) -> String {
-        globalLocalNodeName.read().clone()
+        app().rt.local_node_name.read().clone()
     }
 
     fn debug_log(&self) -> bool {

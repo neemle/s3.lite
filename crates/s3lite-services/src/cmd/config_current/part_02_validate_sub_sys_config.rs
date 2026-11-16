@@ -36,7 +36,7 @@ use super::*;
 
 // globalRootCertStore converts globalRootCAs (DER list) into a rustls root store.
 pub fn globalRootCertStore() -> Option<Arc<rustls::RootCertStore>> {
-    let cas = globalRootCAs.read().clone()?;
+    let cas = app().rt.root_c_as.read().clone()?;
     let mut store = rustls::RootCertStore::empty();
     let ders: Vec<rustls::pki_types::CertificateDer<'static>> = cas.iter().map(|d| rustls::pki_types::CertificateDer::from(d.clone())).collect();
     store.add_parsable_certificates(ders);
@@ -46,7 +46,7 @@ pub fn globalRootCertStore() -> Option<Arc<rustls::RootCertStore>> {
 // cfgHTTPClient is the HTTP client (Go: NewHTTPTransport()) handed to config lookups.
 pub fn cfgHTTPClient() -> Option<reqwest::Client> {
     let mut b = reqwest::Client::builder().connect_timeout(Duration::from_secs(5)).pool_idle_timeout(Duration::from_secs(60));
-    if let Some(cas) = globalRootCAs.read().as_ref() {
+    if let Some(cas) = app().rt.root_c_as.read().as_ref() {
         for der in cas.iter() {
             if let Ok(c) = reqwest::Certificate::from_der(der) {
                 b = b.add_root_certificate(c);
@@ -256,15 +256,15 @@ pub async fn lookupConfigs(s: &mut config::Config, objAPI: Option<&dyn ObjectLay
             }
         }
 
-        if globalDomainNames.read().len() != 0 && !globalDomainIPs.read().IsEmpty() && globalEtcdClient.read().is_some() {
+        if app().rt.domain_names.read().len() != 0 && !app().rt.domain_i_ps.read().IsEmpty() && globalEtcdClient.read().is_some() {
             if globalDNSConfig.read().is_some() {
                 // if global DNS is already configured, indicate with a warning, in case
                 // users are confused.
                 configLogIf(ctx, Some(&anyhow!("DNS store is already configured with {:?}, etcd is not used for DNS store", globalDNSConfig.read().as_ref().map(|d| "<dns store>"))), &[]);
             } else {
-                let domainNames = globalDomainNames.read().clone();
-                let domainIPs: std::collections::HashSet<String> = globalDomainIPs.read().iter().cloned().collect();
-                let srvPort = globalSrvPort.read().clone();
+                let domainNames = app().rt.domain_names.read().clone();
+                let domainIPs: std::collections::HashSet<String> = app().rt.domain_i_ps.read().iter().cloned().collect();
+                let srvPort = app().rt.srv_port.read().clone();
                 match dns::NewCoreDNS(
                     etcdCfg.Config.clone(),
                     vec![

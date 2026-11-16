@@ -21,7 +21,7 @@ pub fn collectAPIStats(api: &str, f: http::HandlerFunc) -> http::HandlerFunc {
         let f = f.clone();
         let api = api.clone();
         Box::pin(async move {
-            let resource = match getResource(&r.URL.Path, &r.Host, &globalDomainNames.read()) {
+            let resource = match getResource(&r.URL.Path, &r.Host, &app().rt.domain_names.read()) {
                 Ok(resource) => resource,
                 Err(err) => {
                     let mut apiErr = errorCodes.ToAPIErr(ErrUnsupportedHostHeader);
@@ -170,8 +170,8 @@ pub async fn errorResponseHandler(w: &mut dyn xhttp::ResponseWriter, r: &mut htt
 // gets host name for current node
 pub fn getHostName(r: &http::Request) -> String {
     let hostName: String;
-    if globalIsDistErasure.load(Ordering::SeqCst) {
-        hostName = globalLocalNodeName.read().clone();
+    if app().rt.is_dist_erasure.load(Ordering::SeqCst) {
+        hostName = app().rt.local_node_name.read().clone();
     } else {
         hostName = r.Host.clone();
     }
@@ -188,7 +188,7 @@ pub async fn proxyRequest(ctx: &Ctx, w: &mut dyn xhttp::ResponseWriter, r: &mut 
     }
 
     r.URL.Scheme = "http".to_string();
-    if globalIsTLS.load(Ordering::SeqCst) {
+    if app().rt.is_tls.load(Ordering::SeqCst) {
         r.URL.Scheme = "https".to_string();
     }
 

@@ -70,10 +70,10 @@ pub fn init() {
 
     // t, _ := srvVersionToReleaseTime(Version); if !t.IsZero()
     if let Ok(t) = srvVersionToReleaseTime(Version) {
-        globalVersionUnix.store(t.timestamp() as u64, Ordering::SeqCst);
+        app().rt.version_unix.store(t.timestamp() as u64, Ordering::SeqCst);
     }
 
-    globalIsCICD.store(env::Get("MINIO_CI_CD", "") != "" || env::Get("CI", "") != "", Ordering::SeqCst);
+    app().rt.is_cicd.store(env::Get("MINIO_CI_CD", "") != "" || env::Get("CI", "") != "", Ordering::SeqCst);
 
     console::SetColor("Debug", ""); // fcolor.New() (no attributes) == empty SGR prefix
 
@@ -112,7 +112,7 @@ pub fn consoleSrvServerEnv(endpoint: &str, isTLS: bool, port: &str) -> (String, 
 pub fn sysConfigToConsoleFeatures() {
     std::env::set_var("CONSOLE_PBKDF_SALT", globalDeploymentID());
     std::env::set_var("CONSOLE_PBKDF_PASSPHRASE", globalDeploymentID());
-    let (consoleServer, skipVerify) = consoleSrvServerEnv(&globalSrvEndpoint.read(), globalIsTLS.load(Ordering::SeqCst), &globalSrvPort.read());
+    let (consoleServer, skipVerify) = consoleSrvServerEnv(&app().rt.srv_endpoint.read(), app().rt.is_tls.load(Ordering::SeqCst), &app().rt.srv_port.read());
     std::env::set_var("CONSOLE_MINIO_SERVER", consoleServer);
     if skipVerify {
         // The embedded Console reaches the loopback S3/STS endpoint above, whose
@@ -277,16 +277,16 @@ pub fn initConsoleServer() -> Result<consoleapi::Server> {
 
     // set certs dir to s3.lite directory
     *consolecerts::GlobalCertsDir.write() = Some(consolecerts::ConfigDir {
-        Path: globalCertsDir.read().Get(),
+        Path: app().rt.certs_dir.read().Get(),
     });
     *consolecerts::GlobalCertsCADir.write() = Some(consolecerts::ConfigDir {
-        Path: globalCertsCADir.read().Get(),
+        Path: app().rt.certs_ca_dir.read().Get(),
     });
 
     // set certs before other console initialization
-    *consoleapi::GlobalRootCAs.write() = globalRootCAs.read().clone();
-    *consoleapi::GlobalPublicCerts.write() = globalPublicCerts.read().clone();
-    *consoleapi::GlobalTLSCertsManager.write() = globalTLSCerts.read().clone();
+    *consoleapi::GlobalRootCAs.write() = app().rt.root_c_as.read().clone();
+    *consoleapi::GlobalPublicCerts.write() = app().rt.public_certs.read().clone();
+    *consoleapi::GlobalTLSCertsManager.write() = app().rt.tls_certs.read().clone();
 
     let swaggerSpec = consoleapi::FlatSwaggerJSON;
 
@@ -316,20 +316,20 @@ pub fn initConsoleServer() -> Result<consoleapi::Server> {
     // register all APIs
     server.ConfigureAPI();
 
-    let consolePort: i32 = globalSrvConsolePort.read().parse::<i32>().unwrap_or(0);
+    let consolePort: i32 = app().rt.srv_console_port.read().parse::<i32>().unwrap_or(0);
 
-    server.Host = globalSrvConsoleHost.read().clone();
+    server.Host = app().rt.srv_console_host.read().clone();
     server.Port = consolePort;
-    *consoleapi::Port.write() = globalSrvConsolePort.read().clone();
-    *consoleapi::Hostname.write() = globalSrvConsoleHost.read().clone();
+    *consoleapi::Port.write() = app().rt.srv_console_port.read().clone();
+    *consoleapi::Hostname.write() = app().rt.srv_console_host.read().clone();
 
-    if globalIsTLS.load(Ordering::SeqCst) {
+    if app().rt.is_tls.load(Ordering::SeqCst) {
         // If TLS certificates are provided enforce the HTTPS.
         server.EnabledListeners = vec!["https".to_string()];
         server.TLSPort = consolePort;
         // Need to store tls-port, tls-host un config variables so secure.middleware can read from there
-        *consoleapi::TLSPort.write() = globalSrvConsolePort.read().clone();
-        *consoleapi::Hostname.write() = globalSrvConsoleHost.read().clone();
+        *consoleapi::TLSPort.write() = app().rt.srv_console_port.read().clone();
+        *consoleapi::Hostname.write() = app().rt.srv_console_host.read().clone();
     }
 
     Ok(server)

@@ -129,7 +129,7 @@ pub fn getUpdateTransport(timeout: Duration) -> reqwest::Client {
         .no_gzip()
         .no_brotli()
         .no_deflate();
-    if let Some(cas) = globalRootCAs.read().as_ref() {
+    if let Some(cas) = app().rt.root_c_as.read().as_ref() {
         for der in cas.iter() {
             if let Ok(c) = reqwest::Certificate::from_der(der) {
                 b = b.add_root_certificate(c);
@@ -233,7 +233,7 @@ pub const defaultMinisignPubkey: &str = "";
 
 pub async fn verifyBinary(u: &url::URL, sha256Sum: &[u8], releaseInfo: &str, mode: impl AsRef<str>, reader: impl Read + Send) -> Result<()> {
     let mode: &str = mode.as_ref();
-    if globalInplaceUpdateDisabled.load(Ordering::SeqCst) {
+    if app().rt.inplace_update_disabled.load(Ordering::SeqCst) {
         return Err(anyhow::Error::new(UpdateError::InplaceDisabled));
     }
     if updateInProgress.compare_exchange(0, 1, Ordering::SeqCst, Ordering::SeqCst).is_err() {
@@ -311,7 +311,7 @@ impl Drop for scopeGuardStore0Guard {
 }
 
 pub fn commitBinary() -> Result<()> {
-    if globalInplaceUpdateDisabled.load(Ordering::SeqCst) {
+    if app().rt.inplace_update_disabled.load(Ordering::SeqCst) {
         return Err(anyhow::Error::new(UpdateError::InplaceDisabled));
     }
     if updateInProgress.compare_exchange(0, 1, Ordering::SeqCst, Ordering::SeqCst).is_err() {

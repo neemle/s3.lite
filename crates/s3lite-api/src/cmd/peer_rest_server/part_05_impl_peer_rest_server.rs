@@ -111,7 +111,7 @@ impl peerRESTServer {
         let groups = app().tele.resource_metrics_groups.read().clone();
         let mut res: Vec<MetricV2> = Vec::with_capacity(groups.len());
         populateAndPublish(&groups, |mut m: MetricV2| {
-            m.VariableLabels.insert(serverName.to_string(), globalLocalNodeName.read().clone());
+            m.VariableLabels.insert(serverName.to_string(), app().rt.local_node_name.read().clone());
             res.push(m);
             std::future::ready(true)
         }).await;
@@ -123,7 +123,7 @@ impl peerRESTServer {
         let groups = app().tele.peer_metrics_groups.read().clone();
         let mut res: Vec<MetricV2> = Vec::with_capacity(groups.len());
         populateAndPublish(&groups, |mut m: MetricV2| {
-            m.VariableLabels.insert(serverName.to_string(), globalLocalNodeName.read().clone());
+            m.VariableLabels.insert(serverName.to_string(), app().rt.local_node_name.read().clone());
             res.push(m);
             std::future::ready(true)
         }).await;
@@ -135,7 +135,7 @@ impl peerRESTServer {
         let groups = app().tele.bucket_peer_metrics_groups.read().clone();
         let mut res: Vec<MetricV2> = Vec::with_capacity(groups.len());
         populateAndPublish(&groups, |mut m: MetricV2| {
-            m.VariableLabels.insert(serverName.to_string(), globalLocalNodeName.read().clone());
+            m.VariableLabels.insert(serverName.to_string(), app().rt.local_node_name.read().clone());
             res.push(m);
             std::future::ready(true)
         }).await;

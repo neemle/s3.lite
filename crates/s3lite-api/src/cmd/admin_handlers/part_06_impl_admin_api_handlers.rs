@@ -179,7 +179,7 @@ impl adminAPIHandlers {
         }
         let objectAPI = objectAPI.unwrap();
 
-        if !globalIsDistErasure.load(std::sync::atomic::Ordering::SeqCst) {
+        if !app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrNotImplemented), &r.URL);
             return;
         }

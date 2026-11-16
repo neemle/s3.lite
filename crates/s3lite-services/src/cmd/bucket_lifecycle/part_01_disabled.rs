@@ -73,7 +73,7 @@ pub fn ilmTrace(startTime: Timestamp, duration: std::time::Duration, oi: &Object
     return madmin::TraceInfo {
         TraceType: madmin::TraceILM,
         Time: startTime,
-        NodeName: globalLocalNodeName.read().clone(),
+        NodeName: app().rt.local_node_name.read().clone(),
         FuncName: event.to_string(),
         Duration: duration,
         Path: pathJoin(&[&oi.Bucket, &oi.Name]),

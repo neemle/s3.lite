@@ -121,8 +121,8 @@ pub async fn initFederatorBackend(buckets: Vec<String>, objLayer: Arc<dyn Object
                 continue;
             }
             let r = r.unwrap();
-            if !globalDomainIPs.read().Intersection(set::CreateStringSet(getHostsSlice(r))).IsEmpty() {
-                if globalDomainIPs.read().Difference(set::CreateStringSet(getHostsSlice(r))).IsEmpty() && !domainMissing {
+            if !app().rt.domain_i_ps.read().Intersection(set::CreateStringSet(getHostsSlice(r))).IsEmpty() {
+                if app().rt.domain_i_ps.read().Difference(set::CreateStringSet(getHostsSlice(r))).IsEmpty() && !domainMissing {
                     // No difference in terms of domainIPs and nothing
                     // has changed so we don't change anything on the etcd.
                     //
@@ -170,7 +170,7 @@ pub async fn initFederatorBackend(buckets: Vec<String>, objLayer: Arc<dyn Object
     }
 
     for bucket in bucketsInConflict.ToSlice() {
-        dnsLogIf(&ctx, anyhow!("Unable to add bucket DNS entry for bucket {}, an entry exists for the same bucket by a different tenant. This local bucket will be ignored. Bucket names are globally unique in federated deployments. Use path style requests on following addresses '{:?}' to access this bucket", bucket, globalDomainIPs.read().ToSlice()), &[]);
+        dnsLogIf(&ctx, anyhow!("Unable to add bucket DNS entry for bucket {}, an entry exists for the same bucket by a different tenant. This local bucket will be ignored. Bucket names are globally unique in federated deployments. Use path style requests on following addresses '{:?}' to access this bucket", bucket, app().rt.domain_i_ps.read().ToSlice()), &[]);
     }
 
     let tasks = tokio_util::task::TaskTracker::new();
@@ -181,7 +181,7 @@ pub async fn initFederatorBackend(buckets: Vec<String>, objLayer: Arc<dyn Object
                 continue;
             }
 
-            if globalDomainIPs.read().Intersection(set::CreateStringSet(getHostsSlice(records))).IsEmpty() {
+            if app().rt.domain_i_ps.read().Intersection(set::CreateStringSet(getHostsSlice(records))).IsEmpty() {
                 // This is not for our server, so we can continue
                 continue;
             }

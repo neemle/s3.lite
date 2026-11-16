@@ -26,10 +26,10 @@ pub async fn collectLocalMetrics(types: madmin::MetricType, opts: &collectMetric
         return m;
     }
 
-    let mut byHostName = globalSrvAddr.read().clone();
+    let mut byHostName = app().rt.srv_addr.read().clone();
     if opts.hosts.len() > 0 {
-        let endpoints = globalEndpoints.read().clone();
-        let localNodeName = globalLocalNodeName.read().clone();
+        let endpoints = app().rt.endpoints.read().clone();
+        let localNodeName = app().rt.local_node_name.read().clone();
         let server = getLocalServerProperty(endpoints, Some(&http::Request { Host: localNodeName, ..Default::default() }), false).await;
         if opts.hosts.contains(&server.Endpoint) {
             byHostName = server.Endpoint.clone();
@@ -38,8 +38,8 @@ pub async fn collectLocalMetrics(types: madmin::MetricType, opts: &collectMetric
         }
     }
 
-    if byHostName.starts_with(":") && !globalLocalNodeName.read().starts_with(":") {
-        byHostName = globalLocalNodeName.read().clone();
+    if byHostName.starts_with(":") && !app().rt.local_node_name.read().starts_with(":") {
+        byHostName = app().rt.local_node_name.read().clone();
     }
 
     if types.Contains(madmin::MetricsDisk) {
@@ -222,7 +222,7 @@ pub async fn collectLocalDisksMetrics(disks: &HashSet<String>) -> HashMap<String
 
 pub async fn collectRemoteMetrics(ctx: &Ctx, types: madmin::MetricType, opts: &collectMetricsOpts) -> realtimeMetrics {
     let mut m = realtimeMetrics::default();
-    if !globalIsDistErasure.load(std::sync::atomic::Ordering::SeqCst) {
+    if !app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
         return m;
     }
     let all = globalNotificationSys.getMetrics(ctx, types, opts.clone()).await;

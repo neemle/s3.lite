@@ -152,7 +152,7 @@ pub fn getObjectLocation(r: &http::Request, domains: &[String], bucket: &str, ob
     }
     let mut proto = handlers::GetSourceScheme(r);
     if proto == "" {
-        proto = getURLScheme(globalIsTLS.load(std::sync::atomic::Ordering::SeqCst));
+        proto = getURLScheme(app().rt.is_tls.load(std::sync::atomic::Ordering::SeqCst));
     }
     let mut u = url::URL {
         Host: r.Host.clone(),

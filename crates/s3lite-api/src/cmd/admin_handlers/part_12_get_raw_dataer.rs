@@ -240,7 +240,7 @@ impl adminAPIHandlers {
             let mut sb = String::new();
             sb += &format!("Inspect path: {}{}{}\n", volume, slashSeparator, file);
             sb += "Server command line args:";
-            for pool in globalEndpoints.read().iter() {
+            for pool in app().rt.endpoints.read().iter() {
                 sb += " ";
                 sb += &pool.CmdLine;
             }
@@ -271,7 +271,7 @@ impl adminAPIHandlers {
             }
 
             let mut scheme = "https";
-            if !globalIsTLS.load(std::sync::atomic::Ordering::SeqCst) {
+            if !app().rt.is_tls.load(std::sync::atomic::Ordering::SeqCst) {
                 scheme = "http";
             }
 
@@ -338,7 +338,7 @@ pub fn addInspectDataKey(stream: &mut estream::Writer, publicKey: &rsa::RsaPubli
 
 pub fn createHostAnonymizerForFSMode() -> HashMap<String, String> {
     let mut hostAnonymizer: HashMap<String, String> = HashMap::from([
-        (globalLocalNodeName.read().clone(), "server1".to_string()),
+        (app().rt.local_node_name.read().clone(), "server1".to_string()),
     ]);
 
     let apiEndpoints = getAPIEndpoints();

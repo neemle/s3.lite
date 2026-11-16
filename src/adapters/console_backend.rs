@@ -17,7 +17,7 @@ pub fn NewObjectLayerBackend() -> Arc<dyn ConsoleBackend> {
         let c = globalActiveCred.read();
         (c.AccessKey.clone(), c.SecretKey.clone())
     });
-    let endpoint = globalSrvEndpoint.read().clone();
+    let endpoint = app().rt.srv_endpoint.read().clone();
     Arc::new(console_objects::ObjectLayerBackend::new(objects, creds, endpoint, GlobalContext.clone()))
 }
 
@@ -30,12 +30,12 @@ pub fn NewIamBackend() -> Arc<dyn IamBackend> {
 /// and S3 APIs with the credentials of the logged-in user, like the Go console.
 pub fn NewServerApi() -> Arc<dyn ServerApi> {
     let listener: console_objects::ListenerFn = Arc::new(|| {
-        let host = globalSrvHost.read().clone();
+        let host = app().rt.srv_host.read().clone();
         let host = if host.is_empty() || host == "0.0.0.0" || host == "::" { "127.0.0.1".to_string() } else { host };
         let host = if host.contains(':') && !host.starts_with('[') { format!("[{}]", host) } else { host };
         console_objects::Listener {
-            host_port: format!("{}:{}", host, globalSrvPort.read().clone()),
-            secure: globalIsTLS.load(std::sync::atomic::Ordering::SeqCst),
+            host_port: format!("{}:{}", host, app().rt.srv_port.read().clone()),
+            secure: app().rt.is_tls.load(std::sync::atomic::Ordering::SeqCst),
             region: globalSite.read().region.clone(),
         }
     });

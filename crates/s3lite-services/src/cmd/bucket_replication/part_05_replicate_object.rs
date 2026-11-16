@@ -52,7 +52,7 @@ pub async fn replicateObject(ctx: &Ctx, mut ri: ReplicateObjectInfo, objectAPI: 
                     BucketName: bucket.clone(),
                     Object: ri.ToObjectInfo(),
                     UserAgent: "Internal: [Replication]".to_string(),
-                    Host: globalLocalNodeName.read().clone(),
+                    Host: app().rt.local_node_name.read().clone(),
                     ..Default::default()
                 });
                 return replicatedInfos::default();
@@ -74,7 +74,7 @@ pub async fn replicateObject(ctx: &Ctx, mut ri: ReplicateObjectInfo, objectAPI: 
                     BucketName: bucket.clone(),
                     Object: ri.ToObjectInfo(),
                     UserAgent: "Internal: [Replication]".to_string(),
-                    Host: globalLocalNodeName.read().clone(),
+                    Host: app().rt.local_node_name.read().clone(),
                     ..Default::default()
                 });
                 globalReplicationPool.Get().await.unwrap().queueMRFSave(ri.ToMRFEntry());
@@ -98,7 +98,7 @@ pub async fn replicateObject(ctx: &Ctx, mut ri: ReplicateObjectInfo, objectAPI: 
                         BucketName: bucket.clone(),
                         Object: ri.ToObjectInfo(),
                         UserAgent: "Internal: [Replication]".to_string(),
-                        Host: globalLocalNodeName.read().clone(),
+                        Host: app().rt.local_node_name.read().clone(),
                         ..Default::default()
                     });
                     continue;
@@ -177,7 +177,7 @@ pub async fn replicateObject(ctx: &Ctx, mut ri: ReplicateObjectInfo, objectAPI: 
             BucketName: bucket.clone(),
             Object: objInfo,
             UserAgent: "Internal: [Replication]".to_string(),
-            Host: globalLocalNodeName.read().clone(),
+            Host: app().rt.local_node_name.read().clone(),
             ..Default::default()
         });
 

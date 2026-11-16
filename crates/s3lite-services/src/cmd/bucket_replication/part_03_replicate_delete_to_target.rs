@@ -65,7 +65,7 @@ pub async fn replicateDeleteToTarget(ctx: &Ctx, dobj: &DeletedObjectReplicationI
                     ..Default::default()
                 },
                 UserAgent: "Internal: [Replication]".to_string(),
-                Host: globalLocalNodeName.read().clone(),
+                Host: app().rt.local_node_name.read().clone(),
                 EventName: event::ObjectReplicationNotTracked,
                 ..Default::default()
             });

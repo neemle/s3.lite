@@ -22,38 +22,38 @@ pub fn getConsoleEndpoints() -> Vec<String> {
         return vec![u.String()];
     }
     let ipList: Vec<String>;
-    if globalSrvConsoleHost.read().as_str() == "" {
+    if app().rt.srv_console_host.read().as_str() == "" {
         let mut l = sortIPs(localIP4.ToSlice());
         l.extend(localIP6.ToSlice());
         ipList = l;
     } else {
-        ipList = vec![globalSrvConsoleHost.read().clone()];
+        ipList = vec![app().rt.srv_console_host.read().clone()];
     }
 
     let mut consoleEndpoints: Vec<String> = Vec::with_capacity(ipList.len());
     for ip in &ipList {
-        consoleEndpoints.push(getURLScheme(globalIsTLS.load(std::sync::atomic::Ordering::SeqCst)) + "://" + &net::join_host_port(ip, &globalSrvConsolePort.read()));
+        consoleEndpoints.push(getURLScheme(app().rt.is_tls.load(std::sync::atomic::Ordering::SeqCst)) + "://" + &net::join_host_port(ip, &app().rt.srv_console_port.read()));
     }
 
     consoleEndpoints
 }
 
 pub fn getAPIEndpoints() -> Vec<String> {
-    if globalSrvEndpoint.read().as_str() != "" {
-        return vec![globalSrvEndpoint.read().clone()];
+    if app().rt.srv_endpoint.read().as_str() != "" {
+        return vec![app().rt.srv_endpoint.read().clone()];
     }
     let ipList: Vec<String>;
-    if globalSrvHost.read().as_str() == "" {
+    if app().rt.srv_host.read().as_str() == "" {
         let mut l = sortIPs(localIP4.ToSlice());
         l.extend(localIP6.ToSlice());
         ipList = l;
     } else {
-        ipList = vec![globalSrvHost.read().clone()];
+        ipList = vec![app().rt.srv_host.read().clone()];
     }
 
     let mut apiEndpoints: Vec<String> = Vec::with_capacity(ipList.len());
     for ip in &ipList {
-        apiEndpoints.push(getURLScheme(globalIsTLS.load(std::sync::atomic::Ordering::SeqCst)) + "://" + &net::join_host_port(ip, &globalSrvPort.read()));
+        apiEndpoints.push(getURLScheme(app().rt.is_tls.load(std::sync::atomic::Ordering::SeqCst)) + "://" + &net::join_host_port(ip, &app().rt.srv_port.read()));
     }
 
     apiEndpoints

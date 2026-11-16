@@ -59,10 +59,8 @@ pub static standardExcludeCompressContentTypes: Lazy<Vec<String>> = Lazy::new(||
 // AuthZ Plugin system.
 pub static globalAuthZPlugin: Svc<polplugin::AuthZPlugin> = Svc::new();
 
-// Deployment ID - unique per deployment
-pub static globalDeploymentIDPtr: arc_swap::ArcSwapOption<String> = arc_swap::ArcSwapOption::const_empty();
 pub fn globalDeploymentID() -> String {
-    let ptr = globalDeploymentIDPtr.load_full();
+    let ptr = app().rt.deployment_id_ptr.load_full();
     match ptr {
         None => return String::new(),
         Some(p) => return (*p).clone(),
@@ -77,10 +75,7 @@ pub static globalBackgroundHealState: Lazy<Arc<allHealState>> = Lazy::new(|| new
 
 pub static globalMRFState: Lazy<Arc<mrfState>> = Lazy::new(|| Arc::new(newMRFState()));
 
-// If writes to FS backend should be O_SYNC.
-pub static globalFSOSync: AtomicBool = AtomicBool::new(false);
 
-pub static globalProxyEndpoints: Lazy<PLRwLock<Vec<ProxyEndpoint>>> = Lazy::new(|| PLRwLock::new(Vec::new()));
 
 pub static globalInternodeTransport: Svc<dyn crate::internal::http::RoundTripper> = Svc::new(); // http.RoundTripper (internal::http; adapt with xhttp::restAdapter / net_http::IntoRoundTripper)
 
@@ -102,10 +97,7 @@ pub static globalLocalDrivesMu: PLRwLock<()> = PLRwLock::new(());
 
 pub static globalDriveMonitoring: Lazy<bool> = Lazy::new(|| env::Get("_MINIO_DRIVE_ACTIVE_MONITORING", config::EnableOn) == config::EnableOn);
 
-// Is MINIO_CI_CD set?
-pub static globalIsCICD: AtomicBool = AtomicBool::new(false);
 
-pub static globalRootDiskThreshold: AtomicU64 = AtomicU64::new(0);
 
 // Used for collecting stats for netperf
 pub static globalNetPerfMinDuration: Duration = Duration::from_secs(10);
@@ -114,11 +106,7 @@ pub static globalSiteNetPerfRX: Lazy<netPerfRX> = Lazy::new(|| Default::default(
 pub static globalObjectPerfBucket: &str = "minio-perf-test-tmp-bucket";
 pub static globalObjectPerfUserMetadata: &str = "X-Amz-Meta-Minio-Object-Perf"; // Clients can set this to bypass S3 API service freeze. Used by object pref tests.
 
-// s3.lite version unix timestamp
-pub static globalVersionUnix: AtomicU64 = AtomicU64::new(0);
 
-// s3.lite client
-pub static globalSrvClient: Svc<s3c::Client> = Svc::new();
 
 // dynamic sleeper to avoid thundering herd for trash folder expunge routine
 pub static deleteCleanupSleeper: Lazy<Arc<dynamicSleeper>> = Lazy::new(|| newDynamicSleeper(5.0, Duration::from_millis(25), false));
@@ -126,8 +114,6 @@ pub static deleteCleanupSleeper: Lazy<Arc<dynamicSleeper>> = Lazy::new(|| newDyn
 // dynamic sleeper for multipart expiration routine
 pub static deleteMultipartCleanupSleeper: Lazy<Arc<dynamicSleeper>> = Lazy::new(|| newDynamicSleeper(5.0, Duration::from_millis(25), false));
 
-// Is MINIO_SYNC_BOOT set?
-pub static globalEnableSyncBoot: AtomicBool = AtomicBool::new(false);
 
 // Contains NIC interface name used for internode communication
 pub static globalInternodeInterface: Lazy<PLRwLock<String>> = Lazy::new(|| PLRwLock::new(String::new()));
@@ -139,8 +125,6 @@ pub static globalLastClientPerfExtraTime: AtomicI64 = AtomicI64::new(0);
 // Captures all batch jobs metrics globally
 pub static globalBatchJobsMetrics: Lazy<batchJobMetrics> = Lazy::new(|| Default::default());
 
-// Indicates if server was started as `--address ":0"`
-pub static globalDynamicAPIPort: AtomicBool = AtomicBool::new(false);
 
 // Add new variable global values here.
 

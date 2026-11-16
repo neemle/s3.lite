@@ -232,7 +232,7 @@ impl objectAPIHandlers {
         }
 
         // Get object location.
-        let location = getObjectLocation(r, &globalDomainNames.read(), &bucket, &object);
+        let location = getObjectLocation(r, &app().rt.domain_names.read(), &bucket, &object);
         // Generate complete multipart response.
         let response = generateCompleteMultipartUploadResponse(&bucket, &object, &location, &objInfo, &r.Header).await;
         let encodedSuccessResponse = encodeResponse(&response);

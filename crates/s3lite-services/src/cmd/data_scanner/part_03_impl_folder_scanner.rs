@@ -170,7 +170,7 @@ impl folderScanner {
                     return Err(err);
                 }
 
-                if foundObjects && globalIsErasure.load(std::sync::atomic::Ordering::SeqCst) {
+                if foundObjects && app().rt.is_erasure.load(std::sync::atomic::Ordering::SeqCst) {
                     // If we found an object in erasure mode, we skip subdirs (only datadirs)...
                     break;
                 }
@@ -192,7 +192,7 @@ impl folderScanner {
                             ..Default::default()
                         },
                         UserAgent: "Scanner".to_string(),
-                        Host: globalSrvHost.read().clone(),
+                        Host: app().rt.srv_host.read().clone(),
                         ..Default::default()
                     });
                     auditLogInternal(

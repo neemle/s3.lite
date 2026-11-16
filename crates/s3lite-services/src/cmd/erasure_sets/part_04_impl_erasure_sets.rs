@@ -165,7 +165,7 @@ impl erasureSets {
 
                     if disk.IsLocal() {
                         let _lg = globalLocalDrivesMu.write();
-                        if globalIsDistErasure.load(std::sync::atomic::Ordering::SeqCst) {
+                        if app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
                             globalLocalSetDrives.write()[s.poolIndex][m][n] = Some(disk.clone());
                         }
                         globalLocalDrivesMap.write().insert(disk.Endpoint().String(), disk.clone());

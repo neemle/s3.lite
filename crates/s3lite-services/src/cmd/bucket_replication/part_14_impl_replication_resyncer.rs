@@ -339,7 +339,7 @@ pub fn replicationResyncTrace(resyncID: &str, startTime: Timestamp, duration: Du
     madmin::TraceInfo {
         TraceType: madmin::TraceReplicationResync,
         Time: startTime,
-        NodeName: globalLocalNodeName.read().clone(),
+        NodeName: app().rt.local_node_name.read().clone(),
         FuncName: funcName,
         Duration: duration,
         Path: path.to_string(),

@@ -115,7 +115,7 @@ impl objectAPIHandlers {
 
         // Listen Publisher and peer-listen-client uses nonblocking send and hence does not wait for slow receivers.
         // Use buffered channel to take care of burst sends or slow w.Write()
-        let (mergeChTx, mut mergeCh) = mpsc::channel::<Vec<u8>>((globalAPIConfig.getRequestsPoolCapacity() as usize * globalEndpoints.read().Hostnames().len()).max(1));
+        let (mergeChTx, mut mergeCh) = mpsc::channel::<Vec<u8>>((globalAPIConfig.getRequestsPoolCapacity() as usize * app().rt.endpoints.read().Hostnames().len()).max(1));
         let (localChTx, mut localCh) = mpsc::channel::<event::Event>((globalAPIConfig.getRequestsPoolCapacity() as usize).max(1));
 
         // Convert local messages to JSON and send to mergeCh
@@ -150,7 +150,7 @@ impl objectAPIHandlers {
                 }
             });
         }
-        let (peers, _) = newPeerRestClients(&globalEndpoints.read());
+        let (peers, _) = newPeerRestClients(&app().rt.endpoints.read());
         let bucketNameF = bucketName.clone();
         let err = globalHTTPListen.Subscribe(mask, localChTx, ctx.to_token().clone(), Some(Arc::new(move |ev: &event::Event| -> bool {
             if ev.S3.Bucket.Name != "" && bucketNameF != "" {

@@ -88,7 +88,7 @@ impl localLocker {
     }
 
     pub fn String(&self) -> String {
-        globalEndpoints.read().Localhost()
+        app().rt.endpoints.read().Localhost()
     }
 
     pub fn canTakeLock(&self, st: &localLockerState, resources: &[String]) -> bool {

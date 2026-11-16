@@ -165,13 +165,13 @@ impl adminAPIHandlers {
 
 pub fn getTLSInfo() -> madmin::TLSInfo {
     let mut tlsInfo = madmin::TLSInfo {
-        TLSEnabled: globalIsTLS.load(std::sync::atomic::Ordering::SeqCst),
+        TLSEnabled: app().rt.is_tls.load(std::sync::atomic::Ordering::SeqCst),
         Certs: Vec::new(),
         ..Default::default()
     };
 
-    if globalIsTLS.load(std::sync::atomic::Ordering::SeqCst) {
-        for der in globalPublicCerts.read().iter() {
+    if app().rt.is_tls.load(std::sync::atomic::Ordering::SeqCst) {
+        for der in app().rt.public_certs.read().iter() {
             let c = match crate::vendor::crypto_x509::ParseCertificate(der) {
                 Ok(c) => c,
                 Err(_) => continue,

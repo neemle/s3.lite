@@ -147,7 +147,7 @@ impl adminAPIHandlers {
 
         let vars = mux::Vars(r);
         let profiles: Vec<String> = vars.get("profilerType").cloned().unwrap_or_default().split(',').map(|s| s.to_string()).collect();
-        let thisAddr = match xnet::ParseHost(&globalLocalNodeName.read()) {
+        let thisAddr = match xnet::ParseHost(&app().rt.local_node_name.read()) {
             Ok(a) => a,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);

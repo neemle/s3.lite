@@ -95,7 +95,7 @@ pub async fn getServerInfo(ctx: &Ctx, pools: bool, metrics: bool, r: Option<&Req
     // Get the notification target info
     let notifyTarget = fetchLambdaInfo();
 
-    let endpointsSnap = globalEndpoints.read().clone();
+    let endpointsSnap = app().rt.endpoints.read().clone();
     let local = getLocalServerProperty(endpointsSnap, r, metrics).await;
     let mut servers = globalNotificationSys.ServerInfo(ctx, metrics).await;
     servers.push(local);
@@ -162,7 +162,7 @@ pub async fn getServerInfo(ctx: &Ctx, pools: bool, metrics: bool, r: Option<&Req
         }
     }
 
-    let domain = globalDomainNames.read().clone();
+    let domain = app().rt.domain_names.read().clone();
     let mut services = madmin::Services {
         LDAP: ldap,
         Logger: log,

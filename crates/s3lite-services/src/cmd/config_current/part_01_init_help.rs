@@ -67,7 +67,7 @@ pub fn initHelp() {
     for (k, v) in lambda::DefaultLambdaKVS.iter() {
         kvs.insert(k.clone(), v.clone());
     }
-    if globalIsErasure.load(Ordering::SeqCst) {
+    if app().rt.is_erasure.load(Ordering::SeqCst) {
         kvs.insert(config::StorageClassSubSys.to_string(), storageclass::DefaultKVS.clone());
         kvs.insert(config::HealSubSys.to_string(), heal::DefaultKVS.clone());
     }
@@ -248,7 +248,7 @@ pub fn initHelp() {
         },
     ]);
 
-    if globalIsErasure.load(Ordering::SeqCst) {
+    if app().rt.is_erasure.load(Ordering::SeqCst) {
         helpSubSys.0.push(config::HelpKV {
             Key: config::StorageClassSubSys.to_string(),
             Description: "define object level redundancy".to_string(),

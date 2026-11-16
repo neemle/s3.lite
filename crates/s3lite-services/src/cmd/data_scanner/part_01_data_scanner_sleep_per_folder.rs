@@ -112,7 +112,7 @@ pub struct backgroundHealInfo {
 }
 
 pub async fn readBackgroundHealInfo(ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>) -> backgroundHealInfo {
-    if globalIsErasureSD.load(std::sync::atomic::Ordering::SeqCst) {
+    if app().rt.is_erasure_sd.load(std::sync::atomic::Ordering::SeqCst) {
         return backgroundHealInfo::default();
     }
 
@@ -137,7 +137,7 @@ pub async fn readBackgroundHealInfo(ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>) -> 
 }
 
 pub async fn saveBackgroundHealInfo(ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, info: backgroundHealInfo) {
-    if globalIsErasureSD.load(std::sync::atomic::Ordering::SeqCst) {
+    if app().rt.is_erasure_sd.load(std::sync::atomic::Ordering::SeqCst) {
         return;
     }
 

@@ -160,7 +160,7 @@ pub fn loadProcessMetrics(ctx: &Ctx, m: &mut MetricValues, c: &metricsCache) -> 
         }
     }
 
-    if globalIsDistErasure.load(std::sync::atomic::Ordering::SeqCst) {
+    if app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
         if let Some(lockServer) = globalLockServer.read().as_ref() {
             let st = lockServer.stats();
             m.Set(processLocksReadTotal, st.Reads as f64, &[]);

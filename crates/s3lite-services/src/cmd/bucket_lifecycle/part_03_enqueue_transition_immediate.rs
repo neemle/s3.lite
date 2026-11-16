@@ -140,7 +140,7 @@ pub async fn expireTransitionedObject(ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>
         BucketName: oi.Bucket.clone(),
         Object: objInfo,
         UserAgent: "Internal: [ILM-Expiry]".to_string(),
-        Host: globalLocalNodeName.read().clone(),
+        Host: app().rt.local_node_name.read().clone(),
         ..Default::default()
     });
 

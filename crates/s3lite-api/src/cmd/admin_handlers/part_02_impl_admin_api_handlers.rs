@@ -43,7 +43,7 @@ impl adminAPIHandlers {
         }
 
         let curReleaseTime = *currentReleaseTime.read();
-        if globalInplaceUpdateDisabled.load(std::sync::atomic::Ordering::SeqCst) || curReleaseTime.is_zero() {
+        if app().rt.inplace_update_disabled.load(std::sync::atomic::Ordering::SeqCst) || curReleaseTime.is_zero() {
             // MINIO_UPDATE is retained, but s3.lite permanently disables in-place updates.
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrMethodNotAllowed), &r.URL);
             return;
@@ -323,8 +323,8 @@ impl adminAPIHandlers {
 
         let process = act == madmin::ServiceActionRestart || act == madmin::ServiceActionStop;
         if process {
-            let mut localhost = globalLocalNodeName.read().clone();
-            if *globalLocalNodeName.read() == "" {
+            let mut localhost = app().rt.local_node_name.read().clone();
+            if *app().rt.local_node_name.read() == "" {
                 localhost = "127.0.0.1".to_string();
             }
             let waitingDrives = waitingDrivesNode().await;
@@ -335,7 +335,7 @@ impl adminAPIHandlers {
             });
         }
 
-        if globalIsDistErasure.load(std::sync::atomic::Ordering::SeqCst) {
+        if app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
             for nerr in globalNotificationSys.SignalServiceV2(serviceSig, dryRun, execAt).await {
                 if nerr.Err.is_some() && process {
                     let jerr = serde_json::from_str::<HashMap<String, madmin::DiskMetrics>>(&nerr.Err.as_ref().unwrap().to_string());

@@ -119,8 +119,8 @@ impl allHealState {
         } else {
             let he = he.unwrap();
             let mut clientToken = he.clientToken.clone();
-            if globalIsDistErasure.load(std::sync::atomic::Ordering::SeqCst) {
-                clientToken = format!("{}{}{}", he.clientToken, getKeySeparator(), GetProxyEndpointLocalIndex(&globalProxyEndpoints.read()));
+            if app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
+                clientToken = format!("{}{}{}", he.clientToken, getKeySeparator(), GetProxyEndpointLocalIndex(&app().rt.proxy_endpoints.read()));
             }
 
             hsp = madmin::HealStopSuccess {
@@ -198,8 +198,8 @@ impl allHealState {
         ahs.healSeqMap.insert(hpath.clone(), h.clone());
 
         let mut clientToken = h.clientToken.clone();
-        if globalIsDistErasure.load(std::sync::atomic::Ordering::SeqCst) {
-            clientToken = format!("{}{}{}", h.clientToken, getKeySeparator(), GetProxyEndpointLocalIndex(&globalProxyEndpoints.read()));
+        if app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
+            clientToken = format!("{}{}{}", h.clientToken, getKeySeparator(), GetProxyEndpointLocalIndex(&app().rt.proxy_endpoints.read()));
         }
 
         if h.clientToken == bgHealingUUID {

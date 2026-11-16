@@ -43,7 +43,7 @@ pub fn registerAdminRouter(router: &mut mux::Router, enableConfigOps: bool) {
 		// Metrics operation
 		adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/metrics")).HandlerFunc(adminMiddleware(h!(adminAPI, MetricsHandler), &[traceHdrsS3HFlag]));
 
-		if globalIsDistErasure.load(std::sync::atomic::Ordering::SeqCst) || globalIsErasure.load(std::sync::atomic::Ordering::SeqCst) {
+		if app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) || app().rt.is_erasure.load(std::sync::atomic::Ordering::SeqCst) {
 			// Heal operations
 
 			// Heal processing endpoint.
@@ -272,7 +272,7 @@ pub fn registerAdminRouter(router: &mut mux::Router, enableConfigOps: bool) {
 		adminRouter.Methods(&[http::MethodPut]).Path(&format!("{}{}", adminVersion, "/site-replication/resync/op")).HandlerFunc(adminMiddleware(h!(adminAPI, SiteReplicationResyncOp), &[])).Queries(&["operation", "{operation:.*}"]);
 		adminRouter.Methods(&[http::MethodPut]).Path(&format!("{}{}", adminVersion, "/site-replication/state/edit")).HandlerFunc(adminMiddleware(h!(adminAPI, SRStateEdit), &[]));
 
-		if globalIsDistErasure.load(std::sync::atomic::Ordering::SeqCst) {
+		if app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
 			// Top locks
 			adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/top/locks")).HandlerFunc(adminMiddleware(h!(adminAPI, TopLocksHandler), &[]));
 			// Force unlocks paths

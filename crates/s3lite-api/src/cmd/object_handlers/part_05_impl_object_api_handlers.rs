@@ -168,7 +168,7 @@ pub async fn getRemoteInstanceClient(r: &Request, host: &str) -> Result<s3client
     // and hence expected to have same credentials.
     let core = s3client::NewCore(host, s3client::Options {
         Creds: credentials::NewStaticV4(&cred.AccessKey, &cred.SecretKey, ""),
-        Secure: globalIsTLS.load(std::sync::atomic::Ordering::SeqCst),
+        Secure: app().rt.is_tls.load(std::sync::atomic::Ordering::SeqCst),
         Transport: Some(Arc::new(federatedWriteTransport { RoundTripper: Box::new(ArcRoundTripper(transport)) }) as Arc<dyn http::RoundTripper>),
         ..Default::default()
     })?;

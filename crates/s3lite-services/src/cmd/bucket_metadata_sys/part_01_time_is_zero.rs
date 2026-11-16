@@ -173,7 +173,7 @@ impl BucketMetadataSys {
             let mut meta = match loadBucketMetadataParse(&ctx, &objAPI, bucket, parse).await {
                 Ok(m) => m,
                 Err(err) => {
-                    if !globalIsErasure.load(std::sync::atomic::Ordering::SeqCst) && !globalIsDistErasure.load(std::sync::atomic::Ordering::SeqCst) && s3lite_errkit::has(&err, &StorageError::VolumeNotFound) {
+                    if !app().rt.is_erasure.load(std::sync::atomic::Ordering::SeqCst) && !app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) && s3lite_errkit::has(&err, &StorageError::VolumeNotFound) {
                         // Only single drive mode needs this fallback.
                         newBucketMetadata(bucket)
                     } else {

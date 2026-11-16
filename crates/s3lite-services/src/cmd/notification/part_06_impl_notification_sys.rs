@@ -36,7 +36,7 @@ impl NotificationSys {
                         Ok(info) => info,
                         Err(_) => {
                             let mut info = StorageInfo::default();
-                            info.Disks = getOfflineDisks(&client.host.String(), &globalEndpoints.read());
+                            info.Disks = getOfflineDisks(&client.host.String(), &app().rt.endpoints.read());
                             info
                         }
                     };
@@ -79,7 +79,7 @@ impl NotificationSys {
                             let mut info = madmin::ServerProperties::default();
                             info.Endpoint = client.host.String();
                             info.State = madmin::ItemOffline.to_string();
-                            info.Disks = getOfflineDisks(&info.Endpoint, &globalEndpoints.read());
+                            info.Disks = getOfflineDisks(&info.Endpoint, &app().rt.endpoints.read());
                             info
                         }
                     };

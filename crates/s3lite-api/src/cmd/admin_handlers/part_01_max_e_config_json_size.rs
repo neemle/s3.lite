@@ -85,7 +85,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        if globalInplaceUpdateDisabled.load(std::sync::atomic::Ordering::SeqCst) {
+        if app().rt.inplace_update_disabled.load(std::sync::atomic::Ordering::SeqCst) {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrMethodNotAllowed), &r.URL);
             return;
         }
@@ -110,7 +110,7 @@ impl adminAPIHandlers {
             }
         }
 
-        let mut local = globalLocalNodeName.read().clone();
+        let mut local = app().rt.local_node_name.read().clone();
         if local == "" {
             local = "127.0.0.1".to_string();
         }
@@ -188,7 +188,7 @@ impl adminAPIHandlers {
             }
         };
 
-        if globalIsDistErasure.load(std::sync::atomic::Ordering::SeqCst) {
+        if app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
             // Push binary to other servers
             for (idx, nerr) in globalNotificationSys.VerifyBinary(&ctx, &u, &sha256Sum, &releaseInfo, &binC).await.into_iter().enumerate() {
                 if let Some(nerrErr) = &nerr.Err {
@@ -227,7 +227,7 @@ impl adminAPIHandlers {
         }
 
         if !dryRun {
-            if globalIsDistErasure.load(std::sync::atomic::Ordering::SeqCst) {
+            if app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
                 let mut ng = WithNPeers(globalNotificationSys.peerClients.len());
                 for (idx, client) in globalNotificationSys.peerClients.iter().enumerate() {
                     if failedClients.get(&idx).copied().unwrap_or(false) {
@@ -278,7 +278,7 @@ impl adminAPIHandlers {
             prs.WaitingDrives = waitingDrivesNode().await;
         }
 
-        if globalIsDistErasure.load(std::sync::atomic::Ordering::SeqCst) {
+        if app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
             // Notify all other s3.lite peers signal service.
             let startTime = Timestamp::now() + chrono::Duration::from_std(restartUpdateDelay).unwrap();
             let mut ng = WithNPeers(globalNotificationSys.peerClients.len());

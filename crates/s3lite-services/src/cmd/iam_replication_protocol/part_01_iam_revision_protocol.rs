@@ -147,7 +147,7 @@ pub fn iamRevisionDigest(items: &HashMap<String, iamRevision>) -> String {
 impl IAMStoreSys {
     pub fn iamRevisionStatus(&self) -> iamRevisionStatus {
         let store = self;
-        let mut node = globalLocalNodeName.read().clone();
+        let mut node = app().rt.local_node_name.read().clone();
         if node == "" {
             node = "local".to_string();
         }

@@ -38,7 +38,7 @@ pub fn ReportMetrics(ctx: &Ctx, metricsGroups: Vec<Arc<MetricsGroupV2>>) -> mpsc
             let ctx = ctx.clone();
             async move {
                 // Go: if m.VariableLabels == nil { make }
-                m.VariableLabels.insert(serverName.to_string(), globalLocalNodeName.read().clone());
+                m.VariableLabels.insert(serverName.to_string(), app().rt.local_node_name.read().clone());
                 loop {
                     tokio::select! {
                         r = ch.send(m.clone()) => {
@@ -95,7 +95,7 @@ impl prometheus::Collector for srvNodeCollector {
             let ch = ch.clone();
             async move {
                 let (mut labels, mut values) = getOrderedLabelValueArrays(&metric.VariableLabels);
-                values.push(globalLocalNodeName.read().clone());
+                values.push(app().rt.local_node_name.read().clone());
                 labels.push(serverName.to_string());
 
                 if metric.Description.Type == histogramMetric {

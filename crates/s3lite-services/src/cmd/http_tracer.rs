@@ -108,8 +108,8 @@ pub fn httpTracerMiddleware(h: http::Handler) -> http::Handler {
 
             // Calculate node name
             let mut nodeName = r.Host.clone();
-            if globalIsDistErasure.load(std::sync::atomic::Ordering::SeqCst) {
-                nodeName = globalLocalNodeName.read().clone();
+            if app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
+                nodeName = app().rt.local_node_name.read().clone();
             }
             // net.SplitHostPort(nodeName)
             if let Some((host, port)) = nodeName.clone().rsplit_once(':') {

@@ -170,7 +170,7 @@ pub fn bootstrapTraceMsg(msg: &str) {
     let info = madmin::TraceInfo {
         TraceType: madmin::TraceBootstrap,
         Time: UTCNow(),
-        NodeName: globalLocalNodeName.read().clone(),
+        NodeName: app().rt.local_node_name.read().clone(),
         FuncName: "BOOTSTRAP".to_string(),
         Message: format!("{} {}", logger::getSource(2), msg),
         ..Default::default()
@@ -201,7 +201,7 @@ pub async fn bootstrapTrace<T>(msg: &str, worker: impl std::future::Future<Outpu
     let info = madmin::TraceInfo {
         TraceType: madmin::TraceBootstrap,
         Time: UTCNow(),
-        NodeName: globalLocalNodeName.read().clone(),
+        NodeName: app().rt.local_node_name.read().clone(),
         FuncName: "BOOTSTRAP".to_string(),
         Message: format!("{} {} (duration: {:?})", logger::getSource(2), msg, dur),
         ..Default::default()
@@ -552,7 +552,7 @@ pub async fn deleteObjectVersions(
                     ..Default::default()
                 },
                 UserAgent: "Internal: [ILM-Expiry]".to_string(),
-                Host: globalLocalNodeName.read().clone(),
+                Host: app().rt.local_node_name.read().clone(),
                 ..Default::default()
             };
             if let Some(err) = errs[i].as_ref() {
@@ -1180,7 +1180,7 @@ pub async fn getClusterMetaInfo(ctx: &Ctx) -> Vec<u8> {
             // defer xioutil.SafeClose(resultCh) -- closed when resultTx drops
 
             let mut ci = madmin::ClusterRegistrationInfo::default();
-            ci.Info.NoOfServerPools = globalEndpoints.read().len() as i64;
+            ci.Info.NoOfServerPools = app().rt.endpoints.read().len() as i64;
             ci.Info.NoOfServers = totalNodeCount();
             ci.Info.SrvVersion = Version.to_string();
 
@@ -1310,13 +1310,13 @@ pub const adminAPIVersion: &str = madmin::AdminAPIVersion;
 pub async fn proxyRequestByNodeIndex(ctx: &Ctx, w: &mut dyn xhttp::ResponseWriter, r: &mut Request, index: i32, returnErr: bool) -> (bool, bool) {
     let proxied = false;
     let success = false;
-    if globalProxyEndpoints.read().len() == 0 {
+    if app().rt.proxy_endpoints.read().len() == 0 {
         return (proxied, success);
     }
-    if index < 0 || index as usize >= globalProxyEndpoints.read().len() {
+    if index < 0 || index as usize >= app().rt.proxy_endpoints.read().len() {
         return (proxied, success);
     }
-    let ep = globalProxyEndpoints.read()[index as usize].clone();
+    let ep = app().rt.proxy_endpoints.read()[index as usize].clone();
     if ep.IsLocal {
         return (proxied, success);
     }

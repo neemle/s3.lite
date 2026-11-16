@@ -46,7 +46,7 @@ pub fn NewHTTPTransportWithTimeout(timeout: Duration) -> xhttp::Transport {
         LookupHost: globalDNSCache_LookupHost(),
         DialTimeout: defaultDialTimeout,
         RootCAs: globalRootCertStore().map(|a| (*a).clone()),
-        TCPOptions: globalTCPOptions.read().clone(),
+        TCPOptions: app().rt.tcp_options.read().clone(),
         CipherSuites: crypto::TLSCiphersBackwardCompatible(),
         EnableHTTP2: false,
         ..Default::default()
@@ -61,7 +61,7 @@ pub fn NewRemoteTargetHTTPTransport(insecure: bool) -> Box<dyn Fn() -> Arc<xhttp
         LookupHost: globalDNSCache_LookupHost(),
         RootCAs: globalRootCertStore().map(|a| (*a).clone()),
         CipherSuites: crypto::TLSCiphersBackwardCompatible(),
-        TCPOptions: globalTCPOptions.read().clone(),
+        TCPOptions: app().rt.tcp_options.read().clone(),
         EnableHTTP2: false,
         ..Default::default()
     }
@@ -242,11 +242,11 @@ pub fn lcp(strs: &[String], pre: bool) -> String {
 // Returns the mode in which s3.lite is running
 pub fn getSrvMode() -> String {
     use std::sync::atomic::Ordering::SeqCst;
-    if globalIsDistErasure.load(SeqCst) {
+    if app().rt.is_dist_erasure.load(SeqCst) {
         globalSrvModeDistErasure.to_string()
-    } else if globalIsErasure.load(SeqCst) {
+    } else if app().rt.is_erasure.load(SeqCst) {
         globalSrvModeErasure.to_string()
-    } else if globalIsErasureSD.load(SeqCst) {
+    } else if app().rt.is_erasure_sd.load(SeqCst) {
         globalSrvModeErasureSD.to_string()
     } else {
         globalSrvModeFS.to_string()
@@ -263,7 +263,7 @@ pub fn iamPolicyClaimNameSA() -> String {
 
 // Helper method to return total number of nodes in cluster
 pub fn totalNodeCount() -> usize {
-    let mut totalNodesCount = globalEndpoints.read().Hostnames().len();
+    let mut totalNodesCount = app().rt.endpoints.read().Hostnames().len();
     if totalNodesCount == 0 {
         totalNodesCount = 1; // For standalone erasure coding
     }

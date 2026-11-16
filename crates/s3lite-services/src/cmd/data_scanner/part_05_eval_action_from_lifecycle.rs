@@ -165,7 +165,7 @@ pub async fn applyExpiryOnNonTransitionedObjects(ctx: &Ctx, objLayer: Arc<dyn Ob
             BucketName: dobj.Bucket.clone(),
             Object: dobj.clone(),
             UserAgent: "Internal: [ILM-Expiry]".to_string(),
-            Host: globalLocalNodeName.read().clone(),
+            Host: app().rt.local_node_name.read().clone(),
             ..Default::default()
         });
 

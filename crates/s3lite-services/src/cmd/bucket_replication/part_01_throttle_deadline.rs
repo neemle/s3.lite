@@ -137,7 +137,7 @@ pub async fn validateReplicationDestination(ctx: &Ctx, bucket: &str, rCfg: &repl
             }
         }
         // validate replication ARN against target endpoint
-        let selfTarget = isLocalHost(&clnt.EndpointURL().Hostname(), &clnt.EndpointURL().Port(), &globalSrvPort.read()).unwrap_or(false);
+        let selfTarget = isLocalHost(&clnt.EndpointURL().Hostname(), &clnt.EndpointURL().Port(), &app().rt.srv_port.read()).unwrap_or(false);
         if !sameTarget {
             sameTarget = selfTarget;
         }
@@ -172,7 +172,7 @@ pub async fn checkRemoteEndpoint(ctx: &Ctx, epURL: &url::URL) -> Result<()> {
     // Drain the connection.
     xhttp::DrainBody(Some(Box::new(resp.Body)));
     let amzid = resp.Header.Get(xhttp::AmzRequestHostID);
-    if globalNodeNamesHex.read().contains_key(&amzid) {
+    if app().rt.node_names_hex.read().contains_key(&amzid) {
         return Err(anyhow::Error::new(BucketRemoteIdenticalToSource {
             Endpoint: epURL.String(),
             ..Default::default()

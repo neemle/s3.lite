@@ -97,7 +97,7 @@ impl scannerItem {
                     ..Default::default()
                 },
                 UserAgent: "Scanner".to_string(),
-                Host: globalLocalNodeName.read().clone(),
+                Host: app().rt.local_node_name.read().clone(),
                 RespElements: HashMap::from([("x-minio-versions".to_string(), remainingVersions.to_string())]),
                 ..Default::default()
             });
@@ -126,7 +126,7 @@ impl scannerItem {
                     ..Default::default()
                 },
                 UserAgent: "Scanner".to_string(),
-                Host: globalLocalNodeName.read().clone(),
+                Host: app().rt.local_node_name.read().clone(),
                 RespElements: HashMap::from([
                     ("x-minio-versions-count".to_string(), remainingVersions.to_string()),
                     ("x-minio-versions-size".to_string(), cumulativeSize.to_string()),

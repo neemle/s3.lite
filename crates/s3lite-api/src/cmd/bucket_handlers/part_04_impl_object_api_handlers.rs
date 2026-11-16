@@ -173,7 +173,7 @@ impl objectAPIHandlers {
                 }
                 Ok(sr) => {
                     let mut apiErr = ErrBucketAlreadyExists;
-                    if !globalDomainIPs.read().Intersection(set::CreateStringSet(getHostsSlice(&sr))).IsEmpty() {
+                    if !app().rt.domain_i_ps.read().Intersection(set::CreateStringSet(getHostsSlice(&sr))).IsEmpty() {
                         apiErr = ErrBucketAlreadyOwnedByYou;
                     }
                     // No IPs seem to intersect, this means that bucket exists but has

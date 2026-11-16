@@ -22,7 +22,7 @@ pub fn registerAPIRouter(router: &mux::Router) {
     let apiRouter = router.PathPrefix(SlashSeparator).Subrouter();
 
     let mut routers: Vec<mux::Router> = Vec::new();
-    for domainName in globalDomainNames.read().iter() {
+    for domainName in app().rt.domain_names.read().iter() {
         if IsKubernetes() {
             let domainNameC = domainName.clone();
             routers.push(apiRouter.MatcherFunc(move |r: &http::Request, m: &mut mux::RouteMatch| -> bool {

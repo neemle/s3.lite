@@ -307,50 +307,50 @@ impl peerRESTServer {
 
     // ServerInfoHandler - returns Server Info
     pub async fn ServerInfoHandler(&self, params: &mut grid::MSS) -> (grid::JSON<madmin::ServerProperties>, Option<grid::RemoteErr>) {
-        let r = Request { Host: globalLocalNodeName.read().clone(), ..Default::default() };
+        let r = Request { Host: app().rt.local_node_name.read().clone(), ..Default::default() };
         let metrics = match crate::domain::kernel::parse::parse_bool(&params.Get(peerRESTMetrics)) {
             Ok(v) => v,
             Err(err) => {
                 return (madminServerProperties.NewJSON(), grid::NewRemoteErr(Some(&anyhow::Error::from(err))));
             }
         };
-        let info = getLocalServerProperty(globalEndpoints.read().clone(), Some(&r), metrics).await;
+        let info = getLocalServerProperty(app().rt.endpoints.read().clone(), Some(&r), metrics).await;
         (madminServerProperties.NewJSONWith(Box::new(info)), None)
     }
 
     // GetCPUsHandler - returns CPU info.
     pub async fn GetCPUsHandler(&self, _: &mut grid::MSS) -> (grid::JSON<madmin::CPUs>, Option<grid::RemoteErr>) {
-        let info = madmin::GetCPUs(&Ctx::background(), &globalLocalNodeName.read()).await;
+        let info = madmin::GetCPUs(&Ctx::background(), &app().rt.local_node_name.read()).await;
         (madminCPUs.NewJSONWith(Box::new(info)), None)
     }
 
     // GetNetInfoHandler - returns network information.
     pub async fn GetNetInfoHandler(&self, _: &mut grid::MSS) -> (grid::JSON<madmin::NetInfo>, Option<grid::RemoteErr>) {
-        let info = madmin::GetNetInfo(&globalLocalNodeName.read(), &globalInternodeInterface.read());
+        let info = madmin::GetNetInfo(&app().rt.local_node_name.read(), &globalInternodeInterface.read());
         (madminNetInfo.NewJSONWith(Box::new(info)), None)
     }
 
     // GetPartitionsHandler - returns disk partition information.
     pub async fn GetPartitionsHandler(&self, _: &mut grid::MSS) -> (grid::JSON<madmin::Partitions>, Option<grid::RemoteErr>) {
-        let info = madmin::GetPartitions(&Ctx::background(), &globalLocalNodeName.read()).await;
+        let info = madmin::GetPartitions(&Ctx::background(), &app().rt.local_node_name.read()).await;
         (madminPartitions.NewJSONWith(Box::new(info)), None)
     }
 
     // GetOSInfoHandler - returns operating system's information.
     pub async fn GetOSInfoHandler(&self, _: &mut grid::MSS) -> (grid::JSON<madmin::OSInfo>, Option<grid::RemoteErr>) {
-        let info = madmin::GetOSInfo(&Ctx::background(), &globalLocalNodeName.read()).await;
+        let info = madmin::GetOSInfo(&Ctx::background(), &app().rt.local_node_name.read()).await;
         (madminOSInfo.NewJSONWith(Box::new(info)), None)
     }
 
     // GetProcInfoHandler - returns this s3.lite process information.
     pub async fn GetProcInfoHandler(&self, _: &mut grid::MSS) -> (grid::JSON<madmin::ProcInfo>, Option<grid::RemoteErr>) {
-        let info = madmin::GetProcInfo(&Ctx::background(), &globalLocalNodeName.read()).await;
+        let info = madmin::GetProcInfo(&Ctx::background(), &app().rt.local_node_name.read()).await;
         (madminProcInfo.NewJSONWith(Box::new(info)), None)
     }
 
     // GetMemInfoHandler - returns memory information.
     pub async fn GetMemInfoHandler(&self, _: &mut grid::MSS) -> (grid::JSON<madmin::MemInfo>, Option<grid::RemoteErr>) {
-        let info = madmin::GetMemInfo(&Ctx::background(), &globalLocalNodeName.read()).await;
+        let info = madmin::GetMemInfo(&Ctx::background(), &app().rt.local_node_name.read()).await;
         (madminMemInfo.NewJSONWith(Box::new(info)), None)
     }
 

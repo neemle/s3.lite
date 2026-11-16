@@ -86,7 +86,7 @@ pub async fn newErasureServerPools(ctx: &Ctx, endpointServerPools: EndpointServe
     // Maximum number of reusable buffers per node at any given point in time.
     let mut n = 1024u64; // single node single/multiple drives set this to 1024 entries
 
-    if globalIsDistErasure.load(std::sync::atomic::Ordering::SeqCst) {
+    if app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
         n = 2048;
     }
 
@@ -96,7 +96,7 @@ pub async fn newErasureServerPools(ctx: &Ctx, endpointServerPools: EndpointServe
         n = maxN;
     }
 
-    if globalIsCICD.load(std::sync::atomic::Ordering::SeqCst) || usize::BITS == 32 {
+    if app().rt.is_cicd.load(std::sync::atomic::Ordering::SeqCst) || usize::BITS == 32 {
         n = 256; // 256MiB for CI/CD environments is sufficient or on 32bit platforms.
     }
 
@@ -168,7 +168,7 @@ pub async fn newErasureServerPools(ctx: &Ctx, endpointServerPools: EndpointServe
 
     let serverPools: Vec<Arc<erasureSets>> = serverPools.into_iter().map(|p| p.unwrap()).collect();
 
-    if !globalIsDistErasure.load(std::sync::atomic::Ordering::SeqCst) {
+    if !app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
         let _guard = globalLocalDrivesMu.write();
         let mut m: HashMap<String, Arc<dyn StorageAPI>> = HashMap::with_capacity(localDrives.len());
         for drive in &localDrives {

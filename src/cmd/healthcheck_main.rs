@@ -269,7 +269,7 @@ pub fn healthcheckCertsDir(ctx: &cli::Context) -> String {
     } else if ctx.GlobalIsSet("config-dir") {
         return s3lite_api::domain::kernel::pathx::join_os(&[ctx.GlobalString("config-dir").as_str(), certsDir]);
     }
-    return defaultCertsDir.Get();
+    return app().rt.default_certs_dir.Get();
 }
 
 pub fn healthcheckMain(ctx: &cli::Context) {

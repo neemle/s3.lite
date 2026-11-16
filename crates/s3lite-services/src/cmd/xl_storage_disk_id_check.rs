@@ -11,7 +11,7 @@ pub fn scannerTrace(s: scannerMetric, startTime: std::time::SystemTime, duration
     madmin::TraceInfo {
         TraceType: madmin::TraceScanner,
         Time: startTime.into(),
-        NodeName: globalLocalNodeName.read().to_string(),
+        NodeName: app().rt.local_node_name.read().to_string(),
         FuncName: "scanner.".to_string() + &s.String(),
         Duration: duration,
         Path: path.to_string(),

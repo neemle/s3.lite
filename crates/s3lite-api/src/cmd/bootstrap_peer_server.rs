@@ -123,9 +123,9 @@ pub fn getServerSystemCfg() -> ServerSystemConfig {
         }
         envValues.insert(envK.clone(), logger::HashString(&env::Get(envK, "")));
     }
-    let mut scfg = ServerSystemConfig { NEndpoints: globalEndpoints.read().NEndpoints() as i64, SrvEnv: envValues, Checksum: binaryChecksum.clone(), ..Default::default() };
+    let mut scfg = ServerSystemConfig { NEndpoints: app().rt.endpoints.read().NEndpoints() as i64, SrvEnv: envValues, Checksum: binaryChecksum.clone(), ..Default::default() };
     let mut cmdLines: Vec<String> = Vec::new();
-    for ep in globalEndpoints.read().iter() {
+    for ep in app().rt.endpoints.read().iter() {
         cmdLines.push(ep.CmdLine.clone());
     }
     scfg.CmdLines = cmdLines;

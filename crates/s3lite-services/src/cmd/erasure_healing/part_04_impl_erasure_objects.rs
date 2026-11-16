@@ -79,7 +79,7 @@ pub fn healTrace(funcName: healingMetric, startTime: Timestamp, bucket: &str, ob
     let mut tr = madmin::TraceInfo {
         TraceType: madmin::TraceHealing,
         Time: startTime,
-        NodeName: globalLocalNodeName.read().clone(),
+        NodeName: app().rt.local_node_name.read().clone(),
         FuncName: format!("heal.{}", healingMetric_String(funcName)),
         Duration: (Timestamp::now() - startTime).to_std().unwrap_or_default(),
         Path: pathJoin(&[bucket, &decodeDirObject(object)]),

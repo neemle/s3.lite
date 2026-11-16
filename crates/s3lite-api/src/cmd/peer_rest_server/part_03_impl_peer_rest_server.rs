@@ -30,20 +30,20 @@ impl peerRESTServer {
     // GetSysConfigHandler - returns system config information.
     // (only the config that are of concern to s3.lite)
     pub async fn GetSysConfigHandler(&self, _: &mut grid::MSS) -> (grid::JSON<madmin::SysConfig>, Option<grid::RemoteErr>) {
-        let info = madmin::GetSysConfig(&Ctx::background(), &globalLocalNodeName.read()).await;
+        let info = madmin::GetSysConfig(&Ctx::background(), &app().rt.local_node_name.read()).await;
         (madminSysConfig.NewJSONWith(Box::new(info)), None)
     }
 
     // GetSysServicesHandler - returns system services information.
     // (only the services that are of concern to s3.lite)
     pub async fn GetSysServicesHandler(&self, _: &mut grid::MSS) -> (grid::JSON<madmin::SysServices>, Option<grid::RemoteErr>) {
-        let info = madmin::GetSysServices(&Ctx::background(), &globalLocalNodeName.read()).await;
+        let info = madmin::GetSysServices(&Ctx::background(), &app().rt.local_node_name.read()).await;
         (madminSysServices.NewJSONWith(Box::new(info)), None)
     }
 
     // GetSysErrorsHandler - returns system level errors
     pub async fn GetSysErrorsHandler(&self, _: &mut grid::MSS) -> (grid::JSON<madmin::SysErrors>, Option<grid::RemoteErr>) {
-        let info = madmin::GetSysErrors(&Ctx::background(), &globalLocalNodeName.read()).await;
+        let info = madmin::GetSysErrors(&Ctx::background(), &app().rt.local_node_name.read()).await;
         (madminSysErrors.NewJSONWith(Box::new(info)), None)
     }
 
@@ -213,7 +213,7 @@ impl peerRESTServer {
             self.writeErrorResponse(w, &anyhow!("Invalid request"));
             return;
         }
-        if globalInplaceUpdateDisabled.load(Ordering::SeqCst) {
+        if app().rt.inplace_update_disabled.load(Ordering::SeqCst) {
             self.writeErrorResponse(w, &anyhow::Error::new(UpdateError::InplaceDisabled));
             return;
         }
@@ -273,7 +273,7 @@ impl peerRESTServer {
             self.writeErrorResponse(w, &anyhow!("Invalid request"));
             return;
         }
-        if globalInplaceUpdateDisabled.load(Ordering::SeqCst) {
+        if app().rt.inplace_update_disabled.load(Ordering::SeqCst) {
             self.writeErrorResponse(w, &anyhow::Error::new(UpdateError::InplaceDisabled));
             return;
         }

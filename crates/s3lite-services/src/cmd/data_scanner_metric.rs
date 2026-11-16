@@ -202,7 +202,7 @@ impl scannerMetrics {
     pub fn getCurrentPaths(&self) -> Vec<String> {
         let p = self;
         let mut res: Vec<String> = Vec::new();
-        let prefix = format!("{}/", globalLocalNodeName.read());
+        let prefix = format!("{}/", app().rt.local_node_name.read());
         for (name, obj) in p.currentPaths.lock().iter() {
             // We are a bit paranoid, but better miss an entry than crash.
             let strptr = obj.name.load_full();

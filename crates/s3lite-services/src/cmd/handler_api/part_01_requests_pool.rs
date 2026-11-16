@@ -134,7 +134,7 @@ impl apiConfig {
             let maxSetDrives = *setDriveCounts.iter().max().unwrap() as i64; // slices.Max panics on empty
 
             // Returns 75% of max memory allowed
-            let maxMem = globalServerCtxt.read().MemLimit;
+            let maxMem = app().rt.server_ctxt.read().MemLimit;
 
             // max requests per node is calculated as
             // total_ram / ram_per_request
@@ -157,7 +157,7 @@ impl apiConfig {
             apiRequestsMaxPerNode = n_;
         }
 
-        if globalIsDistErasure.load(std::sync::atomic::Ordering::SeqCst) {
+        if app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
             logger::Info(&format!("Configured max API requests per node based on available memory: {}", apiRequestsMaxPerNode), &[]);
         }
 

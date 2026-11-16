@@ -86,14 +86,14 @@ pub fn mergeServerCtxtFromConfigFile(configFile: &str, ctxt: &mut serverCtxt) ->
 pub fn serverHandleCmdArgs(ctxt: serverCtxt) {
     handleCommonArgs(ctxt.clone());
 
-    logger::FatalIf(CheckLocalServerAddr(&globalSrvAddr.read()).err().as_ref(), "Unable to validate passed arguments", &[]);
+    logger::FatalIf(CheckLocalServerAddr(&app().rt.srv_addr.read()).err().as_ref(), "Unable to validate passed arguments", &[]);
 
     // Check and load TLS certificates.
     match getTLSConfig() {
         Ok((publicCerts, tlsCerts, isTLS)) => {
-            *globalPublicCerts.write() = publicCerts;
-            *globalTLSCerts.write() = tlsCerts.map(Arc::new);
-            globalIsTLS.store(isTLS, Ordering::SeqCst);
+            *app().rt.public_certs.write() = publicCerts;
+            *app().rt.tls_certs.write() = tlsCerts.map(Arc::new);
+            app().rt.is_tls.store(isTLS, Ordering::SeqCst);
         }
         Err(err) => {
             logger::FatalIf(Some(&err), "Unable to load the TLS configuration", &[]);
@@ -101,7 +101,7 @@ pub fn serverHandleCmdArgs(ctxt: serverCtxt) {
     }
 
     // Check and load Root CAs.
-    let mut rootCAs = match certs::GetRootCAs(&globalCertsCADir.read().Get()) {
+    let mut rootCAs = match certs::GetRootCAs(&app().rt.certs_ca_dir.read().Get()) {
         Ok(r) => r,
         Err(err) => {
             logger::FatalIf(Some(&err), "Failed to read root CAs (%v)", &[&err]);
@@ -110,18 +110,18 @@ pub fn serverHandleCmdArgs(ctxt: serverCtxt) {
     };
 
     // Add the global public crts as part of global root CAs
-    for publicCrt in globalPublicCerts.read().iter() {
+    for publicCrt in app().rt.public_certs.read().iter() {
         rootCAs.AddCert(publicCrt);
     }
-    *globalRootCAs.write() = Some(Arc::new(rootCAs.0.clone()));
+    *app().rt.root_c_as.write() = Some(Arc::new(rootCAs.0.clone()));
 
     // Register root CAs for remote ENVs
     env::RegisterGlobalCAs(&rootCAs.0);
 
     let setupType: SetupType;
-    match createServerEndpoints(&globalSrvAddr.read(), &ctxt.Layout.pools, ctxt.Layout.legacy) {
+    match createServerEndpoints(&app().rt.srv_addr.read(), &ctxt.Layout.pools, ctxt.Layout.legacy) {
         Ok((endpoints, st)) => {
-            *globalEndpoints.write() = endpoints;
+            *app().rt.endpoints.write() = endpoints;
             setupType = st;
         }
         Err(err) => {
@@ -129,26 +129,26 @@ pub fn serverHandleCmdArgs(ctxt: serverCtxt) {
             unreachable!()
         }
     }
-    *globalNodes.write() = globalEndpoints.read().GetNodes();
+    *app().rt.nodes.write() = app().rt.endpoints.read().GetNodes();
 
-    globalIsErasure.store(setupType == ErasureSetupType, Ordering::SeqCst);
-    globalIsDistErasure.store(setupType == DistErasureSetupType, Ordering::SeqCst);
-    if globalIsDistErasure.load(Ordering::SeqCst) {
-        globalIsErasure.store(true, Ordering::SeqCst);
+    app().rt.is_erasure.store(setupType == ErasureSetupType, Ordering::SeqCst);
+    app().rt.is_dist_erasure.store(setupType == DistErasureSetupType, Ordering::SeqCst);
+    if app().rt.is_dist_erasure.load(Ordering::SeqCst) {
+        app().rt.is_erasure.store(true, Ordering::SeqCst);
     }
-    globalIsErasureSD.store(setupType == ErasureSDSetupType, Ordering::SeqCst);
-    if globalDynamicAPIPort.load(Ordering::SeqCst) && globalIsDistErasure.load(Ordering::SeqCst) {
+    app().rt.is_erasure_sd.store(setupType == ErasureSDSetupType, Ordering::SeqCst);
+    if app().rt.dynamic_api_port.load(Ordering::SeqCst) && app().rt.is_dist_erasure.load(Ordering::SeqCst) {
         logger::FatalIf(Some(&anyhow::Error::new(RequestError::InvalidArgument)), "Invalid --address=\"%s\", port '0' is not allowed in a distributed erasure coded setup", &[&ctxt.Addr]);
     }
 
-    *globalLocalNodeName.write() = GetLocalPeer(&globalEndpoints.read(), &globalSrvHost.read(), &globalSrvPort.read());
-    let nodeNameSum = Sha256::digest(globalLocalNodeName.read().as_bytes());
-    *globalLocalNodeNameHex.write() = hex::encode(nodeNameSum);
+    *app().rt.local_node_name.write() = GetLocalPeer(&app().rt.endpoints.read(), &app().rt.srv_host.read(), &app().rt.srv_port.read());
+    let nodeNameSum = Sha256::digest(app().rt.local_node_name.read().as_bytes());
+    *app().rt.local_node_name_hex.write() = hex::encode(nodeNameSum);
 
     // Initialize, see which NIC the service is running on, and save it as global value
     setGlobalInternodeInterface(&ctxt.Interface);
 
-    *globalTCPOptions.write() = xhttp::TCPOptions {
+    *app().rt.tcp_options.write() = xhttp::TCPOptions {
         UserTimeout: ctxt.UserTimeout.as_millis() as i32,
         // FIXME: Bring this back when we have valid way to handle deadlines
         //		DriveOPTimeout: globalDriveConfig.read().GetOPTimeout,
@@ -162,7 +162,7 @@ pub fn serverHandleCmdArgs(ctxt: serverCtxt) {
     // allow transport to be HTTP/1.1 for proxying.
     *globalInternodeTransport.write() = Some(NewInternodeHTTPTransport(ctxt.MaxIdleConnsPerHost as i32)());
     *globalRemoteTargetTransport.write() = Some(NewRemoteTargetHTTPTransport(false)());
-    *globalProxyEndpoints.write() = GetProxyEndpoints(&globalEndpoints.read(), globalRemoteTargetTransport.read().clone());
+    *app().rt.proxy_endpoints.write() = GetProxyEndpoints(&app().rt.endpoints.read(), globalRemoteTargetTransport.read().clone());
 
     *globalForwarder.write() = Some(Arc::new(handlers::NewForwarder(handlers::Forwarder {
         PassHost: true,
@@ -179,12 +179,12 @@ pub fn serverHandleCmdArgs(ctxt: serverCtxt) {
     // to IPv6 address ie s3.lite will start listening on IPv6 address whereas another
     // (non-)s3.lite process is listening on IPv4 of given port.
     // To avoid this error situation we check for port availability.
-    logger::FatalIf(xhttp::CheckPortAvailability(&globalSrvHost.read(), &globalSrvPort.read(), globalTCPOptions.read().clone()).err().as_ref(), "Unable to start the server", &[]);
+    logger::FatalIf(xhttp::CheckPortAvailability(&app().rt.srv_host.read(), &app().rt.srv_port.read(), app().rt.tcp_options.read().clone()).err().as_ref(), "Unable to start the server", &[]);
 }
 
 pub fn initAllSubsystems(ctx: Ctx) {
     // Initialize notification peer targets
-    *globalNotificationSys.write() = Some(Arc::new(NewNotificationSys(globalEndpoints.read().clone())));
+    *globalNotificationSys.write() = Some(Arc::new(NewNotificationSys(app().rt.endpoints.read().clone())));
 
     // Create new notification system
     if globalEventNotifier.read().is_none() {
@@ -259,7 +259,7 @@ pub async fn initServerConfig(ctx: Ctx, newObject: Arc<dyn ObjectLayer>) -> Resu
         }
 
         // These messages only meant primarily for distributed setup, so only log during distributed setup.
-        if globalIsDistErasure.load(Ordering::SeqCst) {
+        if app().rt.is_dist_erasure.load(Ordering::SeqCst) {
             logger::Info("Waiting for all s3.lite subsystems to initialize...", &[]);
         }
 
@@ -269,7 +269,7 @@ pub async fn initServerConfig(ctx: Ctx, newObject: Arc<dyn ObjectLayer>) -> Resu
         let err = match err {
             Ok(()) => {
                 // All successful return.
-                if globalIsDistErasure.load(Ordering::SeqCst) {
+                if app().rt.is_dist_erasure.load(Ordering::SeqCst) {
                     // These messages only meant primarily for distributed setup, so only log during distributed setup.
                     logger::Info("All s3.lite subsystems initialized successfully in %s", &[&format!("{:?}", t1.elapsed())]);
                 }

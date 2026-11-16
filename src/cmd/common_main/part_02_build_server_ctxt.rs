@@ -154,10 +154,10 @@ pub fn handleCommonArgs(ctxt: serverCtxt) {
 
     {
         let (h, p) = mustSplitHostPort(&addr);
-        *globalSrvHost.write() = h;
-        *globalSrvPort.write() = p;
+        *app().rt.srv_host.write() = h;
+        *app().rt.srv_port.write() = p;
     }
-    if *globalSrvPort.read() == "0" {
+    if *app().rt.srv_port.read() == "0" {
         let p = match xnet::GetFreePort() {
             Ok(p) => p,
             Err(err) => {
@@ -165,54 +165,54 @@ pub fn handleCommonArgs(ctxt: serverCtxt) {
                 unreachable!()
             }
         };
-        *globalSrvPort.write() = p.String();
-        globalDynamicAPIPort.store(true, Ordering::SeqCst);
+        *app().rt.srv_port.write() = p.String();
+        app().rt.dynamic_api_port.store(true, Ordering::SeqCst);
     }
 
     if globalBrowserEnabled.load(Ordering::SeqCst) {
         let (h, p) = mustSplitHostPort(&consoleAddr);
-        *globalSrvConsoleHost.write() = h;
-        *globalSrvConsolePort.write() = p;
+        *app().rt.srv_console_host.write() = h;
+        *app().rt.srv_console_port.write() = p;
     }
 
-    if *globalSrvPort.read() == *globalSrvConsolePort.read() {
+    if *app().rt.srv_port.read() == *app().rt.srv_console_port.read() {
         logger::Fatal(&anyhow::Error::msg("--console-address port cannot be same as --address port"), "Unable to start the server", &[]);
     }
 
-    *globalSrvAddr.write() = addr.clone();
+    *app().rt.srv_addr.write() = addr.clone();
 
     // Set all config, certs and CAs directories.
-    let r = newConfigDir(&configDir, configSet, || defaultConfigDir.Get());
+    let r = newConfigDir(&configDir, configSet, || app().rt.default_config_dir.Get());
     match r {
         Ok(d) => {
-            *globalConfigDir.write() = d;
+            *app().rt.config_dir.write() = d;
         }
         Err(err) => {
             logger::FatalIf(Some(&err), "Unable to initialize the (deprecated) config directory", &[]);
         }
     }
     if !configSet {
-        defaultConfigDirWarningOnce.call_once(|| {
+        app().rt.default_config_dir_warning_once.call_once(|| {
             match *defaultConfigDirSelection {
                 defaultConfigDirLegacy => {
                     logger::Info(
                         "Using legacy s3.lite configuration directory %s because %s does not exist; no files were moved",
-                        &[&defaultConfigDir.Get(), &std::path::Path::new(&std::path::Path::new(&defaultConfigDir.Get()).parent().map(|p| p.to_string_lossy().to_string()).unwrap_or_default()).join(defaultNativeConfigDir).to_string_lossy().to_string()],
+                        &[&app().rt.default_config_dir.Get(), &std::path::Path::new(&std::path::Path::new(&app().rt.default_config_dir.Get()).parent().map(|p| p.to_string_lossy().to_string()).unwrap_or_default()).join(defaultNativeConfigDir).to_string_lossy().to_string()],
                     );
                 }
                 defaultConfigDirAmbiguous => {
                     logger::Warning(
                         "Both s3.lite and legacy s3.lite configuration directories exist; using %s. Set --config-dir explicitly before changing either directory",
-                        &[&defaultConfigDir.Get()],
+                        &[&app().rt.default_config_dir.Get()],
                     );
                 }
                 _ => {}
             }
         });
     }
-    match newConfigDir(&certsDir_, certsSet, || defaultCertsDir.Get()) {
+    match newConfigDir(&certsDir_, certsSet, || app().rt.default_certs_dir.Get()) {
         Ok(d) => {
-            *globalCertsDir.write() = d;
+            *app().rt.certs_dir.write() = d;
         }
         Err(err) => {
             logger::FatalIf(Some(&err), "Unable to initialize the certs directory", &[]);
@@ -223,13 +223,13 @@ pub fn handleCommonArgs(ctxt: serverCtxt) {
     // This code is to make sure we inherit from the config-dir
     // option if certs-dir is not provided.
     if !certsSet && configSet {
-        *globalCertsDir.write() = Arc::new(ConfigDir { path: std::path::Path::new(&globalConfigDir.read().Get()).join(&certsDir_).to_string_lossy().to_string() });
+        *app().rt.certs_dir.write() = Arc::new(ConfigDir { path: std::path::Path::new(&app().rt.config_dir.read().Get()).join(&certsDir_).to_string_lossy().to_string() });
     }
 
-    *globalCertsCADir.write() = Arc::new(ConfigDir { path: std::path::Path::new(&globalCertsDir.read().Get()).join(certsCADir).to_string_lossy().to_string() });
+    *app().rt.certs_ca_dir.write() = Arc::new(ConfigDir { path: std::path::Path::new(&app().rt.certs_dir.read().Get()).join(certsCADir).to_string_lossy().to_string() });
 
-    let caerr = mkdirAllIgnorePerm(&globalCertsCADir.read().Get());
-    logger::FatalIf(caerr.as_ref().err(), "Unable to create certs CA directory at %s", &[&globalCertsCADir.read().Get()]);
+    let caerr = mkdirAllIgnorePerm(&app().rt.certs_ca_dir.read().Get());
+    logger::FatalIf(caerr.as_ref().err(), "Unable to create certs CA directory at %s", &[&app().rt.certs_ca_dir.read().Get()]);
 }
 
 pub fn runDNSCache(ctx: &cli::Context) {

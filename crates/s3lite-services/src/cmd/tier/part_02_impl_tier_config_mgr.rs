@@ -349,7 +349,7 @@ impl TierConfigMgr {
     // Init initializes tier configuration reading from objAPI
     pub async fn Init(self: &Arc<Self>, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>) -> Result<()> {
         let err = self.Reload(ctx, &*objAPI).await;
-        if globalIsDistErasure.load(std::sync::atomic::Ordering::SeqCst) {
+        if app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
             self.spawnRefresh(ctx, objAPI);
         }
         err

@@ -34,7 +34,7 @@ pub fn setGlobalInternodeInterface(interfaceName: &str) {
             return;
         }
         let mut ip = "127.0.0.1".to_string();
-        let (host, _) = mustSplitHostPort(&globalLocalNodeName.read());
+        let (host, _) = mustSplitHostPort(&app().rt.local_node_name.read());
         if host != "" {
             if host.parse::<std::net::IpAddr>().is_ok() {
                 ip = host.clone();
@@ -68,9 +68,9 @@ pub fn getServerListenAddrs() -> Vec<String> {
     let mut addrs = set::NewStringSet();
     // Listen on local interface to receive requests from Console
     for ip in localLoopbacks.ToSlice() {
-        addrs.Add(&net_JoinHostPort(&ip, &globalSrvPort.read()));
+        addrs.Add(&net_JoinHostPort(&ip, &app().rt.srv_port.read()));
     }
-    let (host, _) = mustSplitHostPort(&globalSrvAddr.read());
+    let (host, _) = mustSplitHostPort(&app().rt.srv_addr.read());
     if host != "" {
         let ctx = Ctx::background().with_timeout(Duration::from_secs(2));
         let _cancel = scopeguard::guard((), |_| { ctx.cancel(); });
@@ -80,16 +80,16 @@ pub fn getServerListenAddrs() -> Vec<String> {
         match haddrs {
             Ok(haddrs) => {
                 for addr in haddrs.iter() {
-                    addrs.Add(&net_JoinHostPort(addr, &globalSrvPort.read()));
+                    addrs.Add(&net_JoinHostPort(addr, &app().rt.srv_port.read()));
                 }
             }
             Err(_) => {
                 // Unable to lookup host in 2-secs, let it fail later anyways.
-                addrs.Add(globalSrvAddr.read().clone());
+                addrs.Add(app().rt.srv_addr.read().clone());
             }
         }
     } else {
-        addrs.Add(globalSrvAddr.read().clone());
+        addrs.Add(app().rt.srv_addr.read().clone());
     }
     addrs.ToSlice()
 }

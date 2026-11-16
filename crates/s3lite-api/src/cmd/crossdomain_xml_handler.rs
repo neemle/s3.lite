@@ -18,8 +18,8 @@ pub const crossDomainXMLEntity: &str = "/crossdomain.xml";
 pub fn setCrossDomainPolicyMiddleware(h: http::Handler) -> http::Handler {
     http::HandlerFunc::new(move |w: http::ResponseWriterHandle, r: http::Request| {
         let mut cxml = crossDomainXML.to_string();
-        if globalServerCtxt.read().CrossDomainXML != "" {
-            cxml = globalServerCtxt.read().CrossDomainXML.clone();
+        if app().rt.server_ctxt.read().CrossDomainXML != "" {
+            cxml = app().rt.server_ctxt.read().CrossDomainXML.clone();
         }
         // Look for 'crossdomain.xml' in the incoming request.
         if r.URL.Path == crossDomainXMLEntity {

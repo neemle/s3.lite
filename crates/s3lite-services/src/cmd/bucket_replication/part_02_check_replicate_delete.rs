@@ -141,7 +141,7 @@ pub async fn replicateDelete(ctx: &Ctx, mut dobj: DeletedObjectReplicationInfo, 
                         ..Default::default()
                     },
                     UserAgent: "Internal: [Replication]".to_string(),
-                    Host: globalLocalNodeName.read().clone(),
+                    Host: app().rt.local_node_name.read().clone(),
                     EventName: event::ObjectReplicationNotTracked,
                     ..Default::default()
                 });
@@ -162,7 +162,7 @@ pub async fn replicateDelete(ctx: &Ctx, mut dobj: DeletedObjectReplicationInfo, 
                     ..Default::default()
                 },
                 UserAgent: "Internal: [Replication]".to_string(),
-                Host: globalLocalNodeName.read().clone(),
+                Host: app().rt.local_node_name.read().clone(),
                 EventName: event::ObjectReplicationNotTracked,
                 ..Default::default()
             });
@@ -186,7 +186,7 @@ pub async fn replicateDelete(ctx: &Ctx, mut dobj: DeletedObjectReplicationInfo, 
                         ..Default::default()
                     },
                     UserAgent: "Internal: [Replication]".to_string(),
-                    Host: globalLocalNodeName.read().clone(),
+                    Host: app().rt.local_node_name.read().clone(),
                     EventName: event::ObjectReplicationNotTracked,
                     ..Default::default()
                 });
@@ -222,7 +222,7 @@ pub async fn replicateDelete(ctx: &Ctx, mut dobj: DeletedObjectReplicationInfo, 
                         ..Default::default()
                     },
                     UserAgent: "Internal: [Replication]".to_string(),
-                    Host: globalLocalNodeName.read().clone(),
+                    Host: app().rt.local_node_name.read().clone(),
                     EventName: event::ObjectReplicationNotTracked,
                     ..Default::default()
                 });
@@ -258,7 +258,7 @@ pub async fn replicateDelete(ctx: &Ctx, mut dobj: DeletedObjectReplicationInfo, 
                             ..Default::default()
                         },
                         UserAgent: "Internal: [Replication]".to_string(),
-                        Host: globalLocalNodeName.read().clone(),
+                        Host: app().rt.local_node_name.read().clone(),
                         ..Default::default()
                     });
                     continue;
@@ -338,7 +338,7 @@ pub async fn replicateDelete(ctx: &Ctx, mut dobj: DeletedObjectReplicationInfo, 
                         ..Default::default()
                     },
                     UserAgent: "Internal: [Replication]".to_string(),
-                    Host: globalLocalNodeName.read().clone(),
+                    Host: app().rt.local_node_name.read().clone(),
                     EventName: eventName,
                     ..Default::default()
                 });
@@ -349,7 +349,7 @@ pub async fn replicateDelete(ctx: &Ctx, mut dobj: DeletedObjectReplicationInfo, 
                     BucketName: bucket.clone(),
                     Object: dobjInfo,
                     UserAgent: "Internal: [Replication]".to_string(),
-                    Host: globalLocalNodeName.read().clone(),
+                    Host: app().rt.local_node_name.read().clone(),
                     EventName: eventName,
                     ..Default::default()
                 });

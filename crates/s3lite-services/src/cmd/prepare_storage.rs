@@ -10,16 +10,13 @@ use crate::vendor::net_url as url;
 use crate::internal::http as xhttp;
 use crate::internal::logger;
 
-// printEndpointError state: `mutex` + `printOnce` captured by the Go closure.
-// keyed by Endpoint.String() (Endpoint is a map key in Go).
-static printEndpointErrorState: Lazy<parking_lot::Mutex<HashMap<String, HashMap<String, i64>>>> = Lazy::new(|| parking_lot::Mutex::new(HashMap::new()));
 
 // var printEndpointError = func() func(Endpoint, error, bool) { ... }()
 pub fn printEndpointError(endpoint: &Endpoint, err: &Error, once: bool) {
     let reqInfo = Arc::new(logger::ReqInfo::default());
     reqInfo.AppendTags("endpoint", &endpoint.String());
     let ctx = logger::SetReqInfo(&GlobalContext, reqInfo);
-    let mut printOnce = printEndpointErrorState.lock();
+    let mut printOnce = app().rt.print_endpoint_error_state.lock();
 
     let epKey = endpoint.String();
     let ok = printOnce.contains_key(&epKey);
@@ -152,13 +149,13 @@ pub async fn connectLoadInitFormats(verboseLogging: bool, firstDisk: bool, stora
         if let Some(err) = err {
             if !s3lite_errkit::has(err, &StorageError::XLBackend) && !s3lite_errkit::has(err, &StorageError::UnformattedDisk) {
                 if s3lite_errkit::has(err, &StorageError::DiskNotFound) && verboseLogging {
-                    if globalEndpoints.read().NEndpoints() > 1 {
+                    if app().rt.endpoints.read().NEndpoints() > 1 {
                         logger::Info("Unable to connect to %s: %v, will be retried", &[&endpoints[i].String(), &format!("{:?}", isServerResolvable(&endpoints[i], Duration::from_secs(1)).await.err())]);
                     } else {
                         logger::Fatal(err, "Unable to connect to %s: %v", &[&endpoints[i].String(), &format!("{:?}", isServerResolvable(&endpoints[i], Duration::from_secs(1)).await.err())]);
                     }
                 } else {
-                    if globalEndpoints.read().NEndpoints() > 1 {
+                    if app().rt.endpoints.read().NEndpoints() > 1 {
                         logger::Info("Unable to use the drive %s: %v, will be retried", &[&endpoints[i].String(), err]);
                     } else {
                         logger::Fatal(&anyhow::Error::new(RequestError::InvalidArgument), "Unable to use the drive %s: %v", &[&endpoints[i].String(), err]);
@@ -312,7 +309,7 @@ pub async fn waitForFormatErasure(firstDisk: bool, endpoints: &Endpoints, poolCo
         Ok(format) => {
             // Assign globalDeploymentID() on first run for the
             // s3.lite server managing the first disk
-            globalDeploymentIDPtr.store(Some(Arc::new(format.ID.clone())));
+            app().rt.deployment_id_ptr.store(Some(Arc::new(format.ID.clone())));
 
             // Set the deployment ID here to avoid races.
             xhttp::SetDeploymentID(&format.ID);

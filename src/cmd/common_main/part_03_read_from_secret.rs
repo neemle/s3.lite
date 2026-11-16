@@ -177,12 +177,12 @@ pub async fn serverHandleEnvVars() {
             logger::Fatal(&err, "Invalid MINIO_SERVER_URL value is environment variable", &[]);
         }
         u.Path = String::new(); // remove any path component such as `/`
-        *globalSrvEndpoint.write() = u.String();
-        *globalSrvEndpointURL.write() = Some(Arc::new(u));
+        *app().rt.srv_endpoint.write() = u.String();
+        *app().rt.srv_endpoint_url.write() = Some(Arc::new(u));
     }
 
     match config::ParseBool(&env::Get(config::EnvFSOSync, config::EnableOff)) {
-        Ok(b) => globalFSOSync.store(b, Ordering::SeqCst),
+        Ok(b) => app().rt.fso_sync.store(b, Ordering::SeqCst),
         Err(err) => {
             logger::Fatal(&Error::from(config::ErrInvalidFSOSyncValue(Some(&err))), "Invalid MINIO_FS_OSYNC value in environment variable", &[]);
         }
@@ -194,7 +194,7 @@ pub async fn serverHandleEnvVars() {
     }
     if rootDiskSize != "" {
         match units::parse_bytes(&rootDiskSize) {
-            Ok(size) => globalRootDiskThreshold.store(size, Ordering::SeqCst),
+            Ok(size) => app().rt.root_disk_threshold.store(size, Ordering::SeqCst),
             Err(err) => {
                 logger::Fatal(&err, &format!("Invalid {} value in root drive threshold environment variable", rootDiskSize), &[]);
             }
@@ -208,11 +208,11 @@ pub async fn serverHandleEnvVars() {
                 logger::Fatal(&Error::from(config::ErrInvalidDomainValue(None).Msgf(&format!("Unknown value `{}`", domainName))),
                     "Invalid MINIO_DOMAIN value in environment variable", &[]);
             }
-            globalDomainNames.write().push(domainName.to_string());
+            app().rt.domain_names.write().push(domainName.to_string());
         }
-        globalDomainNames.write().sort();
-        let lcpSuf = lcpSuffix(&globalDomainNames.read());
-        let names = globalDomainNames.read().clone();
+        app().rt.domain_names.write().sort();
+        let lcpSuf = lcpSuffix(&app().rt.domain_names.read());
+        let names = app().rt.domain_names.read().clone();
         for domainName in names.iter() {
             if *domainName == lcpSuf && names.len() > 1 {
                 logger::Fatal(&Error::from(config::ErrOverlappingDomainValue(None).Msgf(&format!("Overlapping domains `[{}]` not allowed", names.join(" ")))),
@@ -246,7 +246,7 @@ pub async fn serverHandleEnvVars() {
         // Add found interfaces IP address to global domain IPS,
         // loopback addresses will be naturally dropped.
         let mut domainIPs = mustGetLocalIP4();
-        for host in globalEndpoints.read().Hostnames() {
+        for host in app().rt.endpoints.read().Hostnames() {
             domainIPs.Add(&host);
         }
         updateDomainIPs(domainIPs);
@@ -259,7 +259,7 @@ pub async fn serverHandleEnvVars() {
     if !updateSetting.eq_ignore_ascii_case(config::EnableOff) {
         logger::Warning("%s=%s is ignored: s3.lite in-place updates are permanently disabled", &[&config::EnvUpdate, &updateSetting]);
     }
-    globalInplaceUpdateDisabled.store(true, Ordering::SeqCst);
+    app().rt.inplace_update_disabled.store(true, Ordering::SeqCst);
     if env::IsSet(api::EnvAPIMultipartListing) {
         logger::Warning("%s is ignored: multipart listing uses the legacy cache/exact-key behavior; persistent listing is deferred", &[&api::EnvAPIMultipartListing]);
     }
@@ -282,7 +282,7 @@ pub async fn serverHandleEnvVars() {
         }
     }
 
-    globalEnableSyncBoot.store(env::Get("MINIO_SYNC_BOOT", config::EnableOff) == config::EnableOn, Ordering::SeqCst);
+    app().rt.enable_sync_boot.store(env::Get("MINIO_SYNC_BOOT", config::EnableOff) == config::EnableOn, Ordering::SeqCst);
     globalSiteReplicationMetadataTombstones.store(env::Get("MINIO_SITE_REPLICATION_METADATA_TOMBSTONES", config::EnableOff) == config::EnableOn, Ordering::SeqCst);
 }
 
@@ -301,9 +301,9 @@ pub fn loadRootCredentials() -> auth::Credentials {
         user = env::Get(config::EnvAccessKey, "");
         password = env::Get(config::EnvSecretKey, "");
         legacyCredentials = true;
-    } else if globalServerCtxt.read().RootUser != "" && globalServerCtxt.read().RootPwd != "" {
-        user = globalServerCtxt.read().RootUser.clone();
-        password = globalServerCtxt.read().RootPwd.clone();
+    } else if app().rt.server_ctxt.read().RootUser != "" && app().rt.server_ctxt.read().RootPwd != "" {
+        user = app().rt.server_ctxt.read().RootUser.clone();
+        password = app().rt.server_ctxt.read().RootPwd.clone();
     }
     if user == "" || password == "" {
         return auth::Credentials::default();

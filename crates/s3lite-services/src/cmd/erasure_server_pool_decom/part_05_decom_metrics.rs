@@ -42,7 +42,7 @@ pub fn decomTrace(d: decomMetric, poolIdx: usize, startTime: Timestamp, duration
     madmin::TraceInfo {
         TraceType: madmin::TraceDecommission,
         Time: startTime,
-        NodeName: globalLocalNodeName.read().clone(),
+        NodeName: app().rt.local_node_name.read().clone(),
         FuncName: format!("decommission.{} (pool-id={})", d.String(), poolIdx),
         Duration: duration,
         Path: path.to_string(),

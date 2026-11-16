@@ -21,7 +21,7 @@ impl XlStorageEnv for RootXlStorageEnv {
     }
 
     fn local_node_name(&self) -> String {
-        globalLocalNodeName.read().clone()
+        app().rt.local_node_name.read().clone()
     }
 
     fn trace(&self) -> TraceBus {
@@ -29,23 +29,23 @@ impl XlStorageEnv for RootXlStorageEnv {
     }
 
     fn is_testing(&self) -> bool {
-        globalIsTesting.load(Ordering::SeqCst)
+        app().rt.is_testing.load(Ordering::SeqCst)
     }
 
     fn is_cicd(&self) -> bool {
-        globalIsCICD.load(Ordering::SeqCst)
+        app().rt.is_cicd.load(Ordering::SeqCst)
     }
 
     fn is_erasure_sd(&self) -> bool {
-        globalIsErasureSD.load(Ordering::SeqCst)
+        app().rt.is_erasure_sd.load(Ordering::SeqCst)
     }
 
     fn fs_osync(&self) -> bool {
-        globalFSOSync.load(Ordering::SeqCst)
+        app().rt.fso_sync.load(Ordering::SeqCst)
     }
 
     fn root_disk_threshold(&self) -> u64 {
-        globalRootDiskThreshold.load(Ordering::SeqCst)
+        app().rt.root_disk_threshold.load(Ordering::SeqCst)
     }
 
     fn drive_active_monitoring(&self) -> bool {

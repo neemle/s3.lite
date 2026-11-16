@@ -59,7 +59,7 @@ pub async fn getLocalDisksToHeal() -> Endpoints {
             }
         }
     }
-    if disksToHeal.len() == globalEndpoints.read().NEndpoints() {
+    if disksToHeal.len() == app().rt.endpoints.read().NEndpoints() {
         // When all disks == all command line endpoints
         // this is a fresh setup, no need to trigger healing.
         return Endpoints::default();

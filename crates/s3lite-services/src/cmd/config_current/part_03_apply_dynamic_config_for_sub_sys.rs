@@ -51,7 +51,7 @@ pub fn configLogOnceFn() -> Arc<dyn Fn(tokio_util::sync::CancellationToken, Erro
 
 // globalRootCertPool converts globalRootCAs (DER list) into an x509 CertPool.
 pub fn globalRootCertPool() -> Option<crate::vendor::x509::CertPool> {
-    let cas = globalRootCAs.read().clone()?;
+    let cas = app().rt.root_c_as.read().clone()?;
     Some(crate::vendor::x509::CertPool::from(&cas))
 }
 
@@ -211,7 +211,7 @@ pub async fn applyDynamicConfigForSubSys(ctx: &Ctx, objAPI: Option<&dyn ObjectLa
                     configLogIf(ctx, Some(&anyhow!("Unable to parse subnet configuration: {}", err)), &[]);
                 }
                 Ok(subnetConfig) => {
-                    globalSubnetConfig.write().Update(subnetConfig, globalIsCICD.load(Ordering::SeqCst));
+                    globalSubnetConfig.write().Update(subnetConfig, app().rt.is_cicd.load(Ordering::SeqCst));
                     globalSubnetConfig.read().ApplyEnv(); // update environment settings for Console UI
                 }
             }

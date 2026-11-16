@@ -147,7 +147,7 @@ impl IAMSys {
 
         if firstTime {
             bootstrapTraceMsg(&format!("globalIAMSys.Load(): (duration: {:?})", loadDuration));
-            if globalIsDistErasure.load(std::sync::atomic::Ordering::SeqCst) {
+            if app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
                 logger::Info("IAM load(startup) finished. (duration: %s)", &[&format!("{:?}", loadDuration)]);
             }
         }

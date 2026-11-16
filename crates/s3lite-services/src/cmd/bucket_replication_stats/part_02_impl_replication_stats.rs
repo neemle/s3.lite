@@ -166,7 +166,7 @@ impl ReplicationStats {
     pub fn getNodeQueueStats(&self, bucket: &str) -> ReplQNodeStats {
         let r = self;
         let mut qs = ReplQNodeStats::default();
-        qs.NodeName = globalLocalNodeName.read().clone();
+        qs.NodeName = app().rt.local_node_name.read().clone();
         qs.Uptime = UTCNow().timestamp() - chrono::DateTime::<chrono::Utc>::from(*globalBootTime).timestamp();
         if let Some(grs) = globalReplicationStats.load_full() {
             qs.ActiveWorkers = grs.ActiveWorkers();
@@ -276,7 +276,7 @@ impl ReplicationStats {
     pub fn getNodeQueueStatsSummary(&self) -> ReplQNodeStats {
         let r = self;
         let mut qs = ReplQNodeStats::default();
-        qs.NodeName = globalLocalNodeName.read().clone();
+        qs.NodeName = app().rt.local_node_name.read().clone();
         qs.Uptime = UTCNow().timestamp() - chrono::DateTime::<chrono::Utc>::from(*globalBootTime).timestamp();
         qs.ActiveWorkers = currentReplicationStats().ActiveWorkers();
         qs.XferStats = HashMap::new();

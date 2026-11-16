@@ -81,7 +81,7 @@ impl MetricsGroupV2 {
                         }
                     }
                     if metricsGroupOpts.dependGlobalIsDistErasure {
-                        if !globalIsDistErasure.load(Ordering::SeqCst) {
+                        if !app().rt.is_dist_erasure.load(Ordering::SeqCst) {
                             return Ok(vec![]);
                         }
                     }

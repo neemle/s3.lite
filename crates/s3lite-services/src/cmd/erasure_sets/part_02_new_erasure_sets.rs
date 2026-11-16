@@ -32,7 +32,7 @@ pub async fn newErasureSets(ctx: &Ctx, endpoints: PoolEndpoints, storageDisks: V
     let mut erasureDisks: Vec<Vec<Option<Arc<dyn StorageAPI>>>> = vec![vec![]; setCount];
     let mut erasureLockers: setsDsyncLockers = vec![vec![]; setCount];
 
-    let mutex = newNSLock(globalIsDistErasure.load(std::sync::atomic::Ordering::SeqCst));
+    let mutex = newNSLock(app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst));
 
     for i in 0..setCount {
         erasureDisks[i] = vec![None; setDriveCount];
@@ -69,7 +69,7 @@ pub async fn newErasureSets(ctx: &Ctx, endpoints: PoolEndpoints, storageDisks: V
                 continue;
             }
 
-            if disk.as_ref().unwrap().IsLocal() && globalIsDistErasure.load(std::sync::atomic::Ordering::SeqCst) {
+            if disk.as_ref().unwrap().IsLocal() && app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
                 let _lg = globalLocalDrivesMu.read();
                 let ldisk = globalLocalSetDrives.read()[poolIdx][i][j].clone();
                 if ldisk.is_none() {
@@ -134,7 +134,7 @@ pub async fn newErasureSets(ctx: &Ctx, endpoints: PoolEndpoints, storageDisks: V
             erasureDisksMu: RWMutex::new(()),
             erasureDisks: RWMutex::new(erasureDisks),
             erasureLockers: erasureLockers,
-            erasureLockOwner: globalLocalNodeName.read().clone(),
+            erasureLockOwner: app().rt.local_node_name.read().clone(),
             endpoints: endpoints,
             endpointStrings: endpointStrings,
             setCount: setCount,
@@ -169,7 +169,7 @@ pub async fn newErasureSets(ctx: &Ctx, endpoints: PoolEndpoints, storageDisks: V
     }
 
     // Start the disk monitoring and connect routine.
-    if !globalIsTesting.load(std::sync::atomic::Ordering::SeqCst) {
+    if !app().rt.is_testing.load(std::sync::atomic::Ordering::SeqCst) {
         let s = s.clone();
         let ctx = ctx.clone();
         spawn_supervised("monitor and connect endpoints", ctx.to_token().clone(), move || {

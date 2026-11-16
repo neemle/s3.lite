@@ -45,7 +45,7 @@ pub fn batchJobTrace(d: batchJobMetric, job: &str, startTime: std::time::SystemT
     madmin::TraceInfo {
         TraceType: traceType,
         Time: startTime.into(),
-        NodeName: globalLocalNodeName.read().to_string(),
+        NodeName: app().rt.local_node_name.read().to_string(),
         FuncName: funcName,
         Duration: duration,
         Path: format!("{} (versionID={})", info.TraceObjName(), info.TraceVersionID()),

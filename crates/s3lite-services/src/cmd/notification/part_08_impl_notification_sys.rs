@@ -119,7 +119,7 @@ impl NotificationSys {
         wg.spawn(async move {
             // func(ch chan madmin.ReplicationMRF) error
             let res: Result<()> = async {
-                if node2 != "all" && node2 != globalLocalNodeName.read().as_str() {
+                if node2 != "all" && node2 != app().rt.local_node_name.read().as_str() {
                     return Ok(());
                 }
                 let mut mCh = globalReplicationPool.Get().await.unwrap().getMRF(&ctx2, &bucket2).await?;

@@ -90,7 +90,7 @@ pub async fn serverMain(ctx: &cli::Context) {
         let _ = logger::AddSystemTarget(&GlobalContext, app().tele.console_sys.read().clone().unwrap()).await;
 
         // Set node name, only set for distributed setup.
-        app().tele.console_sys.read().as_ref().unwrap().SetNodeName(&globalLocalNodeName.read());
+        app().tele.console_sys.read().as_ref().unwrap().SetNodeName(&app().rt.local_node_name.read());
         if let Err(err) = &output {
             // We can only log here since we need globalConsoleSys initialized
             logger::Fatal(err, "invalid --logrorate-dir option", &[]);
@@ -105,10 +105,10 @@ pub async fn serverMain(ctx: &cli::Context) {
 
     // Handle all server command args and build the disks layout
     bootstrapTrace("serverHandleCmdArgs", async {
-        let err = buildServerCtxt(ctx, &mut globalServerCtxt.write());
+        let err = buildServerCtxt(ctx, &mut app().rt.server_ctxt.write());
         logger::FatalIf(err.as_ref().err(), "Unable to prepare the list of endpoints", &[]);
 
-        serverHandleCmdArgs(globalServerCtxt.read().clone());
+        serverHandleCmdArgs(app().rt.server_ctxt.read().clone());
     }).await;
 
     // DNS cache subsystem to reduce outgoing DNS requests
@@ -169,23 +169,23 @@ pub async fn serverMain(ctx: &cli::Context) {
     }).await;
 
     // Is distributed setup, error out if no certificates are found for HTTPS endpoints.
-    if globalIsDistErasure.load(Ordering::SeqCst) {
-        if globalEndpoints.read().HTTPS() && !globalIsTLS.load(Ordering::SeqCst) {
+    if app().rt.is_dist_erasure.load(Ordering::SeqCst) {
+        if app().rt.endpoints.read().HTTPS() && !app().rt.is_tls.load(Ordering::SeqCst) {
             logger::Fatal(&Error::from(config::ErrNoCertsAndHTTPSEndpoints(None)), "Unable to start the server", &[]);
         }
-        if !globalEndpoints.read().HTTPS() && globalIsTLS.load(Ordering::SeqCst) {
+        if !app().rt.endpoints.read().HTTPS() && app().rt.is_tls.load(Ordering::SeqCst) {
             logger::Fatal(&Error::from(config::ErrCertsAndHTTPEndpoints(None)), "Unable to start the server", &[]);
         }
     }
 
     let mut getCert: Option<certs::GetCertificateFunc> = None;
-    if let Some(tlsCerts) = globalTLSCerts.read().clone() {
+    if let Some(tlsCerts) = app().rt.tls_certs.read().clone() {
         getCert = Some(tlsCerts.GetCertificate());
     }
 
     // Set system resources to maximum.
     bootstrapTrace("setMaxResources", async {
-        let _ = setMaxResources(&globalServerCtxt.read());
+        let _ = setMaxResources(&app().rt.server_ctxt.read());
     }).await;
 
     // Verify kernel release and version.
@@ -203,17 +203,17 @@ pub async fn serverMain(ctx: &cli::Context) {
 
     // Initialize grid
     bootstrapTrace("initGrid", async {
-        logger::FatalIf(initGlobalGrid(&GlobalContext, &globalEndpoints.read()).await.err().as_ref(), "Unable to configure server grid RPC services", &[]);
+        logger::FatalIf(initGlobalGrid(&GlobalContext, &app().rt.endpoints.read()).await.err().as_ref(), "Unable to configure server grid RPC services", &[]);
     }).await;
 
     // Initialize lock grid
     bootstrapTrace("initLockGrid", async {
-        logger::FatalIf(initGlobalLockGrid(&GlobalContext, &globalEndpoints.read()).await.err().as_ref(), "Unable to configure server lock grid RPC services", &[]);
+        logger::FatalIf(initGlobalLockGrid(&GlobalContext, &app().rt.endpoints.read()).await.err().as_ref(), "Unable to configure server lock grid RPC services", &[]);
     }).await;
 
     // Configure server.
     bootstrapTrace("configureServer", async {
-        let handler = match configureServerHandler(globalEndpoints.read().clone()) {
+        let handler = match configureServerHandler(app().rt.endpoints.read().clone()) {
             Ok(h) => h,
             Err(err) => {
                 logger::Fatal(&Error::from(config::ErrUnexpectedError(Some(&err))), "Unable to configure one of server's RPC services", &[]);
@@ -227,8 +227,8 @@ pub async fn serverMain(ctx: &cli::Context) {
         // The HTTP/1 listener preserves absolute header deadlines and renews the
         // body read/write idle limits, so transfers may outlast IdleTimeout.
         let mut httpServer = xhttp::NewServer(getServerListenAddrs());
-        let idleTimeout = globalServerCtxt.read().IdleTimeout;
-        let readHeaderTimeout = globalServerCtxt.read().ReadHeaderTimeout;
+        let idleTimeout = app().rt.server_ctxt.read().IdleTimeout;
+        let readHeaderTimeout = app().rt.server_ctxt.read().ReadHeaderTimeout;
         httpServer
             .UseHandler(setCriticalErrorHandler(corsHandler(handler)))
             .UseTLSConfig(newTLSConfig(getCert))
@@ -238,7 +238,7 @@ pub async fn serverMain(ctx: &cli::Context) {
             .UseReadHeaderTimeout(readHeaderTimeout)
             .UseBaseContext(&GlobalContext.clone())
             .UseCustomLogger(Arc::new(|_: &str| {})) // Turn-off random logging by Go stdlib: log.New(io.Discard, "", 0)
-            .UseTCPOptions(globalTCPOptions.read().clone());
+            .UseTCPOptions(app().rt.tcp_options.read().clone());
 
         httpServer.TCPOptions.Trace = Some(Arc::new(|msg: &str| bootstrapTraceMsg(msg)));
         let httpServer = Arc::new(httpServer);
@@ -265,22 +265,22 @@ pub async fn serverMain(ctx: &cli::Context) {
         setHTTPServer(Some(httpServer));
     }).await;
 
-    if globalIsDistErasure.load(Ordering::SeqCst) {
+    if app().rt.is_dist_erasure.load(Ordering::SeqCst) {
         bootstrapTrace("verifying system configuration", async {
             // Additionally in distributed setup, validate the setup and configuration.
-            if let Err(err) = verifyServerSystemConfig(&GlobalContext, &globalEndpoints.read(), globalGrid.load_full().as_ref().unwrap()).await {
+            if let Err(err) = verifyServerSystemConfig(&GlobalContext, &app().rt.endpoints.read(), globalGrid.load_full().as_ref().unwrap()).await {
                 logger::Fatal(&err, "Unable to start the server", &[]);
             }
         }).await;
     }
 
-    if globalEnableSyncBoot.load(Ordering::SeqCst) {
+    if app().rt.enable_sync_boot.load(Ordering::SeqCst) {
         // Freeze the services until the bucket notification subsystem gets initialized.
         bootstrapTrace("freezeServices", async { freezeServices(); }).await;
     }
 
     let newObject: Arc<dyn ObjectLayer> = bootstrapTrace("newObjectLayer", async {
-        match newObjectLayer(&GlobalContext, globalEndpoints.read().clone()).await {
+        match newObjectLayer(&GlobalContext, app().rt.endpoints.read().clone()).await {
             Ok(o) => o,
             Err(err) => {
                 logFatalErrs(&err, &Endpoint::default(), true);
@@ -289,13 +289,13 @@ pub async fn serverMain(ctx: &cli::Context) {
         }
     }).await;
 
-    for n in globalNodes.read().iter() {
+    for n in app().rt.nodes.read().iter() {
         let mut nodeName = n.Host.clone();
         if n.IsLocal {
-            nodeName = globalLocalNodeName.read().clone();
+            nodeName = app().rt.local_node_name.read().clone();
         }
         let nodeNameSum = Sha256::digest((nodeName + &globalDeploymentID()).as_bytes());
-        globalNodeNamesHex.write().insert(hex::encode(nodeNameSum), ());
+        app().rt.node_names_hex.write().insert(hex::encode(nodeNameSum), ());
     }
 
     bootstrapTrace("waitForQuorum", async {
@@ -332,7 +332,7 @@ pub async fn serverMain(ctx: &cli::Context) {
             err = Some(e);
         }
 
-        if !globalServerCtxt.read().StrictS3Compat {
+        if !app().rt.server_ctxt.read().StrictS3Compat {
             warnings.lock().push(color::YellowBold("Strict AWS S3 compatible incoming PUT, POST content payload validation is turned off, caution is advised do not use in production"));
         }
         err
@@ -382,17 +382,17 @@ pub async fn serverMain(ctx: &cli::Context) {
             }
 
             // if we see FTP args, start FTP if possible
-            if globalServerCtxt.read().FTP.len() > 0 {
+            if app().rt.server_ctxt.read().FTP.len() > 0 {
                 bootstrapTrace("go startFTPServer", async {
-                    let ftp = globalServerCtxt.read().FTP.clone();
+                    let ftp = app().rt.server_ctxt.read().FTP.clone();
                     tokio::spawn(async move { startFTPServer(ftp).await });
                 }).await;
             }
 
             // If we see SFTP args, start SFTP if possible
-            if globalServerCtxt.read().SFTP.len() > 0 {
+            if app().rt.server_ctxt.read().SFTP.len() > 0 {
                 bootstrapTrace("go startSFTPServer", async {
-                    let sftp = globalServerCtxt.read().SFTP.clone();
+                    let sftp = app().rt.server_ctxt.read().SFTP.clone();
                     tokio::spawn(async move { startSFTPServer(sftp).await });
                 }).await;
             }
@@ -405,7 +405,7 @@ pub async fn serverMain(ctx: &cli::Context) {
         tokio::spawn(async move {
             // defer bootstrapTrace("unfreezeServices", unfreezeServices) / defer t.Stop()
             let mut afterFunc: Option<tokio::task::JoinHandle<()>> = None;
-            if globalEnableSyncBoot.load(Ordering::SeqCst) {
+            if app().rt.enable_sync_boot.load(Ordering::SeqCst) {
                 let warnings = warnings.clone();
                 afterFunc = Some(tokio::spawn(async move {
                     tokio::time::sleep(Duration::from_secs(5 * 60)).await;
@@ -521,7 +521,7 @@ pub async fn serverMain(ctx: &cli::Context) {
             printStartupMessage(getAPIEndpoints(), err);
 
             // Print a warning at the end of the startup banner so it is more noticeable
-            if newObject.BackendInfo().StandardSCParity == 0 && !globalIsErasureSD.load(Ordering::SeqCst) {
+            if newObject.BackendInfo().StandardSCParity == 0 && !app().rt.is_erasure_sd.load(Ordering::SeqCst) {
                 warnings.lock().push(color::YellowBold("The standard parity is set to 0. This can lead to data loss."));
             }
 
@@ -533,7 +533,7 @@ pub async fn serverMain(ctx: &cli::Context) {
             if let Some(t) = afterFunc {
                 t.abort();
             }
-            if globalEnableSyncBoot.load(Ordering::SeqCst) {
+            if app().rt.enable_sync_boot.load(Ordering::SeqCst) {
                 bootstrapTrace("unfreezeServices", async { unfreezeServices(); }).await;
             }
         });
@@ -544,15 +544,15 @@ pub async fn serverMain(ctx: &cli::Context) {
         region = "us-east-1".to_string();
     }
     bootstrapTrace("globalSrvClient", async {
-        let r = s3c::New(&globalLocalNodeName.read(), s3c::Options {
+        let r = s3c::New(&app().rt.local_node_name.read(), s3c::Options {
             Creds: credentials::NewStaticV4(&globalActiveCred.read().AccessKey, &globalActiveCred.read().SecretKey, ""),
-            Secure: globalIsTLS.load(Ordering::SeqCst),
+            Secure: app().rt.is_tls.load(Ordering::SeqCst),
             Transport: globalRemoteTargetTransport.read().clone(),
             Region: region.clone(),
             ..Default::default()
         });
         logger::FatalIf(r.as_ref().err(), "Unable to initialize the internal S3 client", &[]);
-        *globalSrvClient.write() = r.ok().map(Arc::new);
+        *app().rt.srv_client.write() = r.ok().map(Arc::new);
     }).await;
 
     spawn_supervised("resource metrics collection", GlobalContext.to_token().clone(), || async {
@@ -562,7 +562,7 @@ pub async fn serverMain(ctx: &cli::Context) {
     });
 
     // Add User-Agent to differentiate the requests.
-    globalSrvClient.read().as_ref().unwrap().SetAppInfo("s3lite-perf-test", ReleaseTag);
+    app().rt.srv_client.read().as_ref().unwrap().SetAppInfo("s3lite-perf-test", ReleaseTag);
 
     if *serverDebugLog {
         println!("== DEBUG Mode enabled ==");

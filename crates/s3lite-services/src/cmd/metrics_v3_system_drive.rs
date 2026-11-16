@@ -121,7 +121,7 @@ pub fn getCurrentDriveIOStats() -> HashMap<String, madmin::DiskIOStats> {
     let driveRealtimeMetrics = crate::vendor::prometheus::block_on_any(collectLocalMetrics(
         types,
         &collectMetricsOpts {
-            hosts: HashSet::from([globalLocalNodeName.read().clone()]),
+            hosts: HashSet::from([app().rt.local_node_name.read().clone()]),
             ..Default::default()
         },
     ));

@@ -64,7 +64,7 @@ pub fn getFormatStr(strLen: usize, padding: usize) -> String {
 // Prints the formatted startup message.
 pub fn printStartupMessage(apiEndpoints: Vec<String>, err: Option<Error>) {
     let banner = "-".repeat(SrvBannerName.len());
-    if globalIsDistErasure.load(Ordering::SeqCst) {
+    if app().rt.is_dist_erasure.load(Ordering::SeqCst) {
         logger::Startup(&color::Bold(&banner), &[]);
     }
     logger::Startup(&color::Bold(SrvBannerName), &[]);
@@ -82,7 +82,7 @@ pub fn printStartupMessage(apiEndpoints: Vec<String>, err: Option<Error>) {
         logger::Startup(&String::from_utf8_lossy(&builder), &[]);
     }
 
-    let strippedAPIEndpoints = stripStandardPorts(apiEndpoints, &globalSrvHost.read());
+    let strippedAPIEndpoints = stripStandardPorts(apiEndpoints, &app().rt.srv_host.read());
 
     // Prints credential, region and browser access.
     printServerCommonMsg(strippedAPIEndpoints.clone());
@@ -93,7 +93,7 @@ pub fn printStartupMessage(apiEndpoints: Vec<String>, err: Option<Error>) {
 
     // Prints documentation message.
     printObjectAPIMsg();
-    if globalIsDistErasure.load(Ordering::SeqCst) {
+    if app().rt.is_dist_erasure.load(Ordering::SeqCst) {
         logger::Startup(&color::Bold(&banner), &[]);
     }
 }
@@ -157,7 +157,7 @@ pub fn printServerCommonMsg(apiEndpoints: Vec<String>) {
     let apiEndpointStr = apiEndpoints.join("  ").trim().to_string();
     // Colorize the message and print.
     logger::Startup(&(color::Blue("API: ") + &color::Bold(&format!("{} ", apiEndpointStr))), &[]);
-    if color::IsTerminal() && (!globalServerCtxt.read().Anonymous && !globalServerCtxt.read().JSON && globalAPIConfig.permitRootAccess()) {
+    if color::IsTerminal() && (!app().rt.server_ctxt.read().Anonymous && !app().rt.server_ctxt.read().JSON && globalAPIConfig.permitRootAccess()) {
         logger::Startup(&(color::Blue("   RootUser: ") + &color::Bold(&format!("{} ", cred.AccessKey))), &[]);
         logger::Startup(&(color::Blue("   RootPass: ") + &color::Bold(&format!("{} \n", cred.SecretKey))), &[]);
         if region != "" {
@@ -166,9 +166,9 @@ pub fn printServerCommonMsg(apiEndpoints: Vec<String>) {
     }
 
     if globalBrowserEnabled.load(Ordering::SeqCst) {
-        let consoleEndpointStr = stripStandardPorts(getConsoleEndpoints(), &globalSrvConsoleHost.read()).join(" ");
+        let consoleEndpointStr = stripStandardPorts(getConsoleEndpoints(), &app().rt.srv_console_host.read()).join(" ");
         logger::Startup(&(color::Blue("WebUI: ") + &color::Bold(&format!("{} ", consoleEndpointStr))), &[]);
-        if color::IsTerminal() && (!globalServerCtxt.read().Anonymous && !globalServerCtxt.read().JSON && globalAPIConfig.permitRootAccess()) {
+        if color::IsTerminal() && (!app().rt.server_ctxt.read().Anonymous && !app().rt.server_ctxt.read().JSON && globalAPIConfig.permitRootAccess()) {
             logger::Startup(&(color::Blue("   RootUser: ") + &color::Bold(&format!("{} ", cred.AccessKey))), &[]);
             logger::Startup(&(color::Blue("   RootPass: ") + &color::Bold(&format!("{} ", cred.SecretKey))), &[]);
         }
@@ -225,7 +225,7 @@ pub fn printCLIAccessMsg(endPoint: &str, alias: &str) {
     const mcQuickStartGuide: &str = "https://s3.lite/docs/reference/s3.lite-mc/#quickstart";
 
     // Configure mc and print platform-specific connection information.
-    if color::IsTerminal() && (!globalServerCtxt.read().Anonymous && globalAPIConfig.permitRootAccess()) {
+    if color::IsTerminal() && (!app().rt.server_ctxt.read().Anonymous && globalAPIConfig.permitRootAccess()) {
         logger::Startup(&(color::Blue("\nCLI: ") + mcQuickStartGuide), &[]);
         let mcMessage = format!("$ mc alias set '{}' '{}' '{}' '{}'", alias,
             endPoint, cred.AccessKey, cred.SecretKey);

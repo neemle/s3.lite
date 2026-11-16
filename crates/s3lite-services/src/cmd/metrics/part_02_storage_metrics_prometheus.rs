@@ -24,8 +24,8 @@ pub fn storageMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
     };
 
     let server = s3lite_rt::block_on(getLocalServerProperty(
-        globalEndpoints.read().clone(),
-        Some(&http::Request { Host: globalLocalNodeName.read().clone(), ..Default::default() }),
+        app().rt.endpoints.read().clone(),
+        Some(&http::Request { Host: app().rt.local_node_name.read().clone(), ..Default::default() }),
         true,
     ));
 

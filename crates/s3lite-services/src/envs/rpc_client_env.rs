@@ -14,7 +14,7 @@ struct RootRpcClientEnv;
 
 impl RpcClientEnv for RootRpcClientEnv {
     fn is_tls(&self) -> bool {
-        globalIsTLS.load(Ordering::SeqCst)
+        app().rt.is_tls.load(Ordering::SeqCst)
     }
 
     fn internode_transport(&self) -> Option<Arc<dyn crate::internal::http::RoundTripper>> {
@@ -38,7 +38,7 @@ impl RpcClientEnv for RootRpcClientEnv {
     }
 
     fn is_dist_erasure(&self) -> bool {
-        globalIsDistErasure.load(Ordering::SeqCst)
+        app().rt.is_dist_erasure.load(Ordering::SeqCst)
     }
 }
 

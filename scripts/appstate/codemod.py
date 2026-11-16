@@ -30,6 +30,7 @@ import rsscan as R  # noqa: E402
 ROOT = os.path.dirname(os.path.dirname(HERE))
 MAP = os.path.join(HERE, "map.json")
 APP_DIR = "crates/s3lite-services/src/cmd/app_state"
+SCOPE_CRATES = ("s3lite-services", "s3lite-api", "root")  # the crates that can name a services static
 IDENT = re.compile(r"[A-Za-z_]\w*")
 HEADER = "#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]"
 PATH_SEG = re.compile(r"((?:[a-z_]\w*|crate|self|super)::)+$")
@@ -220,9 +221,9 @@ def rewrite_text(rel, text, targets, stats, dry=False):
             continue
         if any(a <= m.start() < b for a, b in uses):
             continue
+        if crate not in SCOPE_CRATES:
+            continue
         if is_generic(name):
-            if crate not in ("s3lite-services", "s3lite-api", "root"):
-                continue
             before = code[max(0, m.start() - 12):m.start()]
             after = code[m.end():m.end() + 2]
             if GENERIC_BAD_PREV.search(before) or (after[:1] == ":" and after[:2] != "::") or re.match(r"\s*=[^=]", code[m.end():m.end() + 3]):
@@ -238,7 +239,7 @@ def rewrite_text(rel, text, targets, stats, dry=False):
     # use items: drop the names
     for a, b in uses:
         item = code[a:b]
-        hit = [n for n in targets if re.search(r"\b%s\b" % re.escape(n), item) and (not is_generic(n) or crate in ("s3lite-services", "s3lite-api", "root"))]
+        hit = [n for n in targets if crate in SCOPE_CRATES and re.search(r"\b%s\b" % re.escape(n), item)]
         if hit:
             edits.append((a, b, strip_from_use(text[a:b], hit), "use"))
     if not edits:

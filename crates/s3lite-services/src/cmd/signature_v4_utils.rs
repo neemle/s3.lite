@@ -72,7 +72,7 @@ pub fn skipContentSha256Cksum(r: &http::Request) -> bool {
         // We return true only in situations when
         // deployment has asked s3.lite to allow for
         // such broken clients and content-length > 0.
-        return r.ContentLength > 0 && !globalServerCtxt.read().StrictS3Compat;
+        return r.ContentLength > 0 && !app().rt.server_ctxt.read().StrictS3Compat;
     }
     false
 }

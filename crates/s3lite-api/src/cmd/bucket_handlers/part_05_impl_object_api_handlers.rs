@@ -58,7 +58,7 @@ impl objectAPIHandlers {
         }
 
         let bucket = mux::Vars(r).get("bucket").cloned().unwrap_or_default();
-        let resource = match getResource(&r.URL.Path, &r.Host, &globalDomainNames.read()) {
+        let resource = match getResource(&r.URL.Path, &r.Host, &app().rt.domain_names.read()) {
             Ok(v) => v,
             Err(err) => {
                 writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrInvalidRequest), &r.URL);
@@ -363,7 +363,7 @@ impl objectAPIHandlers {
         // Optimization: If SSE-KMS and SSE-C did not request Content-Md5. Use uuid as etag. Optionally enable this also
         // for server that is started with `--no-compat`.
         let (kind, _) = crypto::IsRequested(&formValues);
-        if !etag::ContentMD5Requested(&formValues) && (kind == crypto::SSEC || kind == crypto::S3KMS || !globalServerCtxt.read().StrictS3Compat) {
+        if !etag::ContentMD5Requested(&formValues) && (kind == crypto::SSEC || kind == crypto::S3KMS || !app().rt.server_ctxt.read().StrictS3Compat) {
             forceMD5 = mustGetUUIDBytes();
         }
 
@@ -721,7 +721,7 @@ impl objectAPIHandlers {
             w.Header().insert(xhttp::AmzVersionID.to_string(), vec![objInfo.VersionID.clone()]);
         }
 
-        let obj = getObjectLocation(r, &globalDomainNames.read(), &bucket, &object);
+        let obj = getObjectLocation(r, &app().rt.domain_names.read(), &bucket, &object);
         if obj != "" {
             w.Header().Set(xhttp::Location, &obj);
         }

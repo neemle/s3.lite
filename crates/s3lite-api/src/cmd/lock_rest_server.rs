@@ -170,7 +170,7 @@ pub const lockValidityDuration: Duration = Duration::from_secs(60);
 // lockMaintenance loops over all locks and discards locks
 // that have not been refreshed for some time.
 pub async fn lockMaintenance(ctx: CancellationToken) {
-    if !globalIsDistErasure.load(std::sync::atomic::Ordering::SeqCst) {
+    if !app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
         return;
     }
 

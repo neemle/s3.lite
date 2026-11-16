@@ -27,7 +27,7 @@ pub fn prepareUpdateMessage(downloadURL: &str, older: Duration) -> String {
     // difference between newer and current release.
     let newerThan = units::duration_text(older, "before the latest release");
 
-    if globalServerCtxt.read().JSON {
+    if app().rt.server_ctxt.read().JSON {
         return format!("You are running an older version of s3.lite released {}, update: {}", newerThan, downloadURL);
     }
 

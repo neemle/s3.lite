@@ -130,7 +130,7 @@ impl ReplicationPool {
 
         for localDrive in localDrives.iter().flatten() {
             let mut r = newReader();
-            let err = localDrive.CreateFile(ctx, String::new(), StoragePath::new(sysMetaBucket.to_string(), pathJoin(&[&replicationMRFDir, &format!("{}.bin", globalLocalNodeNameHex.read())])), FileSource { size: -1, reader: &mut r }).await;
+            let err = localDrive.CreateFile(ctx, String::new(), StoragePath::new(sysMetaBucket.to_string(), pathJoin(&[&replicationMRFDir, &format!("{}.bin", app().rt.local_node_name_hex.read())])), FileSource { size: -1, reader: &mut r }).await;
             if err.is_ok() {
                 break;
             }
@@ -201,7 +201,7 @@ impl ReplicationPool {
         };
 
         for localDrive in localDrives.iter().flatten() {
-            let rc = match localDrive.ReadFileStream(&p.ctx, StoragePath::new(sysMetaBucket.to_string(), pathJoin(&[&replicationMRFDir, &format!("{}.bin", globalLocalNodeNameHex.read())])), 0, -1).await {
+            let rc = match localDrive.ReadFileStream(&p.ctx, StoragePath::new(sysMetaBucket.to_string(), pathJoin(&[&replicationMRFDir, &format!("{}.bin", app().rt.local_node_name_hex.read())])), 0, -1).await {
                 Err(_) => continue,
                 Ok(rc) => rc,
             };
@@ -212,7 +212,7 @@ impl ReplicationPool {
             };
 
             // finally delete the file after processing mrf entries
-            let _ = localDrive.Delete(&p.ctx, sysMetaBucket.to_string(), pathJoin(&[&replicationMRFDir, &format!("{}.bin", globalLocalNodeNameHex.read())]), DeleteOptions::default()).await;
+            let _ = localDrive.Delete(&p.ctx, sysMetaBucket.to_string(), pathJoin(&[&replicationMRFDir, &format!("{}.bin", app().rt.local_node_name_hex.read())]), DeleteOptions::default()).await;
             break;
         }
 
@@ -319,7 +319,7 @@ impl ReplicationPool {
                 }
                 tokio::select! {
                     _ = mrfCh.send(madmin::ReplicationMRF {
-                        NodeName: globalLocalNodeName.read().clone(),
+                        NodeName: app().rt.local_node_name.read().clone(),
                         Object: e.Object.clone(),
                         VersionID: vID.clone(),
                         Bucket: e.Bucket.clone(),

@@ -98,17 +98,17 @@ pub async fn selfSpeedTest(ctx: &Ctx, opts: speedTestOpts) -> Result<SpeedTestRe
         ..Default::default()
     };
 
-    let mut clnt = globalSrvClient.read().clone().unwrap();
+    let mut clnt = app().rt.srv_client.read().clone().unwrap();
     if !globalAPIConfig.permitRootAccess() {
         let mut region = globalSite.read().Region();
         if region == "" {
             region = "us-east-1".to_string();
         }
         clnt = Arc::new(s3c::New(
-            &globalLocalNodeName.read(),
+            &app().rt.local_node_name.read(),
             &s3c::Options {
                 Creds: credentials::NewStaticV4(&opts.creds.AccessKey, &opts.creds.SecretKey, &opts.creds.SessionToken),
-                Secure: globalIsTLS.load(Ordering::SeqCst),
+                Secure: app().rt.is_tls.load(Ordering::SeqCst),
                 Transport: globalRemoteTargetTransport.read().clone(),
                 Region: region,
                 ..Default::default()

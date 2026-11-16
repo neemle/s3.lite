@@ -18,7 +18,7 @@ use futures::future::BoxFuture;
 fn gridTLSConfig() -> Option<Arc<rustls::ClientConfig>> {
     // TODO(port): CipherSuites: crypto::TLSCiphers() has no direct rustls equivalent here
     let mut roots = rustls::RootCertStore::empty();
-    if let Some(cas) = globalRootCAs.read().clone() {
+    if let Some(cas) = app().rt.root_c_as.read().clone() {
         for der in cas.iter() {
             let _ = roots.add(rustls::pki_types::CertificateDer::from(der.clone()));
         }
@@ -64,7 +64,7 @@ fn gridLookupHost() -> xhttp::LookupHost {
 fn gridContextDialer() -> grid::ContextDialer {
     let dc = xhttp::DialContextWithLookupHost(
         Some(gridLookupHost()),
-        Some(xhttp::NewInternodeDialContext(rest::DefaultTimeout, globalTCPOptions.read().ForWebsocket())),
+        Some(xhttp::NewInternodeDialContext(rest::DefaultTimeout, app().rt.tcp_options.read().ForWebsocket())),
     );
     grid::ContextDialer(Arc::new(move |ctx: Ctx, network: String, addr: String| {
         let dc = dc.clone();

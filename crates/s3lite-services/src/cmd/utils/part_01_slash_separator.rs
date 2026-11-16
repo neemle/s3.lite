@@ -245,7 +245,7 @@ pub fn hasSpaceBE(s: &str) -> bool {
 }
 
 pub fn request2BucketObjectName(r: &http::Request) -> (String, String) {
-    let path = match getResource(&r.URL.Path, &r.Host, &globalDomainNames.read()) {
+    let path = match getResource(&r.URL.Path, &r.Host, &app().rt.domain_names.read()) {
         Ok(p) => p,
         Err(err) => {
             logger::CriticalIf(&GlobalContext, Some(&err), &[]);

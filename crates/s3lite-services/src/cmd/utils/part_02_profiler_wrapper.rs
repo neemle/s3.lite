@@ -186,7 +186,7 @@ pub fn GetDefaultConnSettings() -> xhttp::ConnSettings {
         LookupHost: globalDNSCache_LookupHost(),
         DialTimeout: rest::DefaultTimeout,
         RootCAs: globalRootCertStore().map(|a| (*a).clone()),
-        TCPOptions: globalTCPOptions.read().clone(),
+        TCPOptions: app().rt.tcp_options.read().clone(),
         ..Default::default()
     }
 }
@@ -200,7 +200,7 @@ pub fn NewInternodeHTTPTransport(maxIdleConnsPerHost: i32) -> Box<dyn Fn() -> Ar
         RootCAs: globalRootCertStore().map(|a| (*a).clone()),
         CipherSuites: crypto::TLSCiphers(),
         EnableHTTP2: false,
-        TCPOptions: globalTCPOptions.read().clone(),
+        TCPOptions: app().rt.tcp_options.read().clone(),
         ..Default::default()
     }
     .NewInternodeHTTPTransport(maxIdleConnsPerHost)
@@ -214,7 +214,7 @@ pub async fn NewHTTPTransportWithClientCerts(clientCert: &str, clientKey: &str) 
         DialTimeout: defaultDialTimeout,
         RootCAs: globalRootCertStore().map(|a| (*a).clone()),
         CipherSuites: crypto::TLSCiphersBackwardCompatible(),
-        TCPOptions: globalTCPOptions.read().clone(),
+        TCPOptions: app().rt.tcp_options.read().clone(),
         EnableHTTP2: false,
         ..Default::default()
     };

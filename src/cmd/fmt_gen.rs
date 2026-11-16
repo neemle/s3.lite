@@ -69,12 +69,12 @@ fn fatal(msg: impl std::fmt::Display) -> ! {
 pub fn fmtGenMain(ctxt: &cli::Context) {
     let deploymentID = ctxt.String("deployment-id");
     // TODO(port): globalServerCtxt is a mutable global (Go passes &globalServerCtxt)
-    let err = buildServerCtxt(ctxt, &mut globalServerCtxt.write());
+    let err = buildServerCtxt(ctxt, &mut app().rt.server_ctxt.write());
     if let Err(err) = err {
         fatal(err);
     }
-    handleCommonArgs(globalServerCtxt.read().clone());
-    let (pools, _) = match createServerEndpoints(&globalSrvAddr.read(), &globalServerCtxt.read().Layout.pools, globalServerCtxt.read().Layout.legacy) {
+    handleCommonArgs(app().rt.server_ctxt.read().clone());
+    let (pools, _) = match createServerEndpoints(&app().rt.srv_addr.read(), &app().rt.server_ctxt.read().Layout.pools, app().rt.server_ctxt.read().Layout.legacy) {
         Ok(v) => v,
         Err(err) => {
             fatal(err);

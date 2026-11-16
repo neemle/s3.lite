@@ -81,12 +81,12 @@ impl HTTPConsoleLoggerSys {
     /// SetNodeName - sets the node name if any after distributed setup has initialized
     pub fn SetNodeName(&self, nodeName: &str) {
         let sys = self;
-        if !globalIsDistErasure.load(Ordering::SeqCst) {
+        if !app().rt.is_dist_erasure.load(Ordering::SeqCst) {
             *sys.nodeName.lock() = String::new();
             return;
         }
 
-        let host = match xnet::ParseHost(&globalLocalNodeName.read()) {
+        let host = match xnet::ParseHost(&app().rt.local_node_name.read()) {
             Ok(h) => h,
             Err(err) => {
                 logger::FatalIf(Some(&err), "Unable to start console logging subsystem", &[]);

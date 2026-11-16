@@ -210,7 +210,7 @@ pub fn getNetworkMetrics() -> Arc<MetricsGroupV2> {
         let mut metrics: Vec<MetricV2> = Vec::with_capacity(10);
         let connStats = app().tele.conn_stats.toServerConnStats();
         let rpcStats = rest::GetRPCStats();
-        if globalIsDistErasure.load(Ordering::SeqCst) {
+        if app().rt.is_dist_erasure.load(Ordering::SeqCst) {
             metrics.push(MetricV2 {
                 Description: getInternodeFailedRequests(),
                 Value: rpcStats.Errs as f64,

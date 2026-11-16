@@ -20,14 +20,14 @@ pub static GlobalFlags: Lazy<Vec<cli::Flag>> = Lazy::new(|| vec![
     // Deprecated flag, so its hidden now - existing deployments will keep working.
     cli::Flag::String(cli::StringFlag {
         Name: "config-dir, C".to_string(),
-        Value: defaultConfigDir.Get(),
+        Value: app().rt.default_config_dir.Get(),
         Usage: "[DEPRECATED] path to legacy configuration directory".to_string(),
         Hidden: true,
         ..Default::default()
     }),
     cli::Flag::String(cli::StringFlag {
         Name: "certs-dir, S".to_string(),
-        Value: defaultCertsDir.Get(),
+        Value: app().rt.default_certs_dir.Get(),
         Usage: "path to certs directory".to_string(),
         ..Default::default()
     }),

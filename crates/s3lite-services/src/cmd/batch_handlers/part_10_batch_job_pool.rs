@@ -60,7 +60,7 @@ pub fn newBatchJobPool(ctx: Ctx, o: Arc<dyn ObjectLayer>, workers: i64) -> Arc<B
 
     let randomWait: Arc<dyn Fn() -> Duration + Send + Sync> = Arc::new(|| {
         // randomWait depends on the number of nodes to avoid triggering resume and cleanups at the same time.
-        Duration::from_secs_f64(rand::random::<f64>() * (globalEndpoints.read().NEndpoints() as f64) * 3600.0)
+        Duration::from_secs_f64(rand::random::<f64>() * (app().rt.endpoints.read().NEndpoints() as f64) * 3600.0)
     });
 
     spawnResumeAndCleanup(&jpool, randomWait);
@@ -238,7 +238,7 @@ impl BatchJobPool {
                 continue;
             }
             let (_, nodeIdx) = parseRequestToken(&req.ID);
-            if nodeIdx > -1 && GetProxyEndpointLocalIndex(&globalProxyEndpoints.read()) != nodeIdx as i64 {
+            if nodeIdx > -1 && GetProxyEndpointLocalIndex(&app().rt.proxy_endpoints.read()) != nodeIdx as i64 {
                 // This job doesn't belong on this node.
                 continue;
             }

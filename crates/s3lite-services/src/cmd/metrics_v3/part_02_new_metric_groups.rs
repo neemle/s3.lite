@@ -390,7 +390,7 @@ pub fn newMetricGroups(r: &prometheus::Registry) -> metricsV3Collection {
         if !mg.CollectorPath.0.starts_with(clusterBasePath) {
             mg.AddExtraLabels(&[
                 serverName,
-                &globalLocalNodeName.read(),
+                &app().rt.local_node_name.read(),
                 // poolIndex, strconv.Itoa(globalLocalPoolIdx),
             ]);
         }

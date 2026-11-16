@@ -82,7 +82,7 @@ pub fn hasSpaceFor(di: &[Option<DiskInfo>], mut size: i64) -> Result<bool> {
             Some(d) if d.Total != 0 => d,
             _ => continue,
         };
-        if !globalIsErasureSD.load(std::sync::atomic::Ordering::SeqCst) && disk.FreeInodes < diskMinInodes as u64 && disk.UsedInodes > 0 {
+        if !app().rt.is_erasure_sd.load(std::sync::atomic::Ordering::SeqCst) && disk.FreeInodes < diskMinInodes as u64 && disk.UsedInodes > 0 {
             // We have an inode count, but not enough inodes.
             return Ok(false);
         }

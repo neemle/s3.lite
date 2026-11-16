@@ -130,7 +130,7 @@ pub fn getDistLockMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
         ..Default::default()
     };
     mg.RegisterRead(|ctx: Ctx| async move {
-        if !globalIsDistErasure.load(Ordering::SeqCst) {
+        if !app().rt.is_dist_erasure.load(Ordering::SeqCst) {
             return vec![];
         }
 

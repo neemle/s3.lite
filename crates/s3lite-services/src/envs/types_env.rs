@@ -11,15 +11,15 @@ struct RootServerEnv;
 
 impl ServerEnv for RootServerEnv {
     fn srv_port(&self) -> String {
-        globalSrvPort.read().clone()
+        app().rt.srv_port.read().clone()
     }
 
     fn srv_host(&self) -> String {
-        globalSrvHost.read().clone()
+        app().rt.srv_host.read().clone()
     }
 
     fn is_tls(&self) -> bool {
-        globalIsTLS.load(Ordering::SeqCst)
+        app().rt.is_tls.load(Ordering::SeqCst)
     }
 
     fn os_signal_pending(&self) -> bool {
@@ -27,7 +27,7 @@ impl ServerEnv for RootServerEnv {
     }
 
     fn version_unix(&self) -> u64 {
-        globalVersionUnix.load(Ordering::SeqCst)
+        app().rt.version_unix.load(Ordering::SeqCst)
     }
 
     fn object_max_versions(&self) -> i64 {
@@ -39,11 +39,11 @@ impl ServerEnv for RootServerEnv {
     }
 
     fn pool_cmd_lines(&self) -> Vec<String> {
-        globalEndpoints.read().iter().map(|ep| ep.CmdLine.clone()).collect()
+        app().rt.endpoints.read().iter().map(|ep| ep.CmdLine.clone()).collect()
     }
 
     fn set_domain_ips(&self, ips: crate::domain::kernel::set::StringSet) {
-        *globalDomainIPs.write() = ips;
+        *app().rt.domain_i_ps.write() = ips;
     }
 
     fn decrypt_object_meta(&self, oi: &ObjectInfo, base_key: &str, input: Vec<u8>) -> anyhow::Result<Vec<u8>> {

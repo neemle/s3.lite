@@ -39,7 +39,7 @@ pub struct ConfigDir {
     pub path: String,
 }
 
-fn filepath_Join(a: &str, b: &str) -> String {
+pub(crate) fn filepath_Join(a: &str, b: &str) -> String {
     Path::new(a).join(b).to_string_lossy().to_string()
 }
 
@@ -78,19 +78,8 @@ pub fn getDefaultConfigDir() -> (String, defaultConfigDirState) {
 static defaultConfigDirPathAndSelection: Lazy<(String, defaultConfigDirState)> = Lazy::new(|| getDefaultConfigDir());
 pub static defaultConfigDirPath: Lazy<String> = Lazy::new(|| defaultConfigDirPathAndSelection.0.clone());
 pub static defaultConfigDirSelection: Lazy<defaultConfigDirState> = Lazy::new(|| defaultConfigDirPathAndSelection.1);
-pub static defaultConfigDirWarningOnce: std::sync::Once = std::sync::Once::new();
 
-// Default config, certs and CA directories.
-pub static defaultConfigDir: Lazy<Arc<ConfigDir>> = Lazy::new(|| Arc::new(ConfigDir { path: defaultConfigDirPath.clone() }));
-pub static defaultCertsDir: Lazy<Arc<ConfigDir>> = Lazy::new(|| Arc::new(ConfigDir { path: filepath_Join(&defaultConfigDirPath, certsDir) }));
-pub static defaultCertsCADir: Lazy<Arc<ConfigDir>> = Lazy::new(|| Arc::new(ConfigDir { path: filepath_Join(&filepath_Join(&defaultConfigDirPath, certsDir), certsCADir) }));
 
-// Points to current configuration directory -- deprecated, to be removed in future.
-pub static globalConfigDir: Lazy<PLRwLock<Arc<ConfigDir>>> = Lazy::new(|| PLRwLock::new(defaultConfigDir.clone()));
-// Points to current certs directory set by user with --certs-dir
-pub static globalCertsDir: Lazy<PLRwLock<Arc<ConfigDir>>> = Lazy::new(|| PLRwLock::new(defaultCertsDir.clone()));
-// Points to relative path to certs directory and is <value-of-certs-dir>/CAs
-pub static globalCertsCADir: Lazy<PLRwLock<Arc<ConfigDir>>> = Lazy::new(|| PLRwLock::new(defaultCertsCADir.clone()));
 
 impl ConfigDir {
     /// Get - returns current directory.
@@ -121,13 +110,13 @@ pub fn mkdirAllIgnorePerm(path: &str) -> Result<()> {
 }
 
 pub fn getConfigFile() -> String {
-    filepath_Join(&globalConfigDir.read().Get(), sysConfigFile)
+    filepath_Join(&app().rt.config_dir.read().Get(), sysConfigFile)
 }
 
 pub fn getPublicCertFile() -> String {
-    filepath_Join(&globalCertsDir.read().Get(), publicCertFile)
+    filepath_Join(&app().rt.certs_dir.read().Get(), publicCertFile)
 }
 
 pub fn getPrivateKeyFile() -> String {
-    filepath_Join(&globalCertsDir.read().Get(), privateKeyFile)
+    filepath_Join(&app().rt.certs_dir.read().Get(), privateKeyFile)
 }

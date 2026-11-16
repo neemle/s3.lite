@@ -215,7 +215,7 @@ pub fn newCPUMetricsCache() -> Arc<cachevalue::Cache<madmin::CPUMetrics>> {
         let m = crate::vendor::prometheus::block_on_any(collectLocalMetrics(
             types,
             &collectMetricsOpts {
-                hosts: HashSet::from([globalLocalNodeName.read().clone()]),
+                hosts: HashSet::from([app().rt.local_node_name.read().clone()]),
                 ..Default::default()
             },
         ));
@@ -245,7 +245,7 @@ pub fn newMemoryMetricsCache() -> Arc<cachevalue::Cache<madmin::MemInfo>> {
         let m = crate::vendor::prometheus::block_on_any(collectLocalMetrics(
             types,
             &collectMetricsOpts {
-                hosts: HashSet::from([globalLocalNodeName.read().clone()]),
+                hosts: HashSet::from([app().rt.local_node_name.read().clone()]),
                 ..Default::default()
             },
         ));
