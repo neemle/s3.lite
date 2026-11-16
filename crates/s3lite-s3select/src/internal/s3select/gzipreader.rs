@@ -34,6 +34,18 @@ fn read_byte(r: &mut Br) -> Result<u8, CompErr> {
     super::flate::read_byte(r).map_err(comp_err)
 }
 
+// The FEXTRA field is read and dropped in fixed chunks (same io.ReadFull errors as one big read, no buffer of n bytes).
+fn skip_extra(r: &mut Br, n: usize) -> Result<(), CompErr> {
+    let mut chunk = [0u8; 4096];
+    let mut left = n;
+    while left > 0 {
+        let k = left.min(chunk.len());
+        read_full(r, &mut chunk[..k])?;
+        left -= k;
+    }
+    Ok(())
+}
+
 // readString: a NUL terminated string of at most 512 bytes
 fn skip_string(r: &mut Br) -> Result<(), CompErr> {
     for _ in 0..512 {
@@ -62,9 +74,9 @@ fn read_header(r: &mut Br) -> Result<(), CompErr> {
     let mut crc = flate2::Crc::new();
     crc.update(&hdr);
     if flg & 4 != 0 {
+        // the extra field is skipped through a small buffer: its 16 bit length never sizes an allocation
         let n = read2(r)?;
-        let mut extra = vec![0u8; n as usize];
-        read_full(r, &mut extra)?;
+        skip_extra(r, n as usize)?;
     }
     if flg & 8 != 0 {
         skip_string(r)?;

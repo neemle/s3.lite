@@ -81,15 +81,14 @@ impl<R: Read> Decoder<R> {
         if l > maxFrame {
             return Err(anyhow!("gob: message too large"));
         }
-        let mut body = vec![0u8; l];
-        self.r.read_exact(&mut body).map_err(|e| {
+        // `l` is the sender's claim (up to maxFrame): the buffer grows only as bytes arrive
+        s3lite_rt::bounded::read_exact_vec(&mut self.r, l).map_err(|e| {
             if e.kind() == std::io::ErrorKind::UnexpectedEof {
                 anyhow!("unexpected EOF")
             } else {
                 Error::from(e)
             }
-        })?;
-        Ok(body)
+        })
     }
 
     /// Decode reads the next value from the input stream (T is inferred from the call site).

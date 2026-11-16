@@ -12,6 +12,9 @@ use std::io::{Read, Write};
 use std::path::Path;
 
 // NSQ constants
+/// Largest response frame accepted from an nsqd (the answer to a PUB is "OK" or a short error text).
+pub const MAX_RESPONSE_FRAME: usize = 16 << 20;
+
 pub const NSQAddress: &str = "nsqd_address";
 pub const NSQTopic: &str = "topic";
 pub const NSQTLS: &str = "tls";
@@ -143,8 +146,11 @@ impl NSQProducer {
             c.read_exact(&mut hdr)?;
             let size = u32::from_be_bytes(hdr[0..4].try_into().unwrap()) as usize;
             let frameType = u32::from_be_bytes(hdr[4..8].try_into().unwrap());
-            let mut data = vec![0u8; size.saturating_sub(4)];
-            c.read_exact(&mut data)?;
+            // the frame size is the server's claim: bounded, and the buffer grows only as bytes arrive
+            if size > MAX_RESPONSE_FRAME {
+                return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "nsq: response frame too large"));
+            }
+            let data = s3lite_rt::bounded::read_exact_vec(c, size.saturating_sub(4))?;
             if frameType == 1 {
                 return Ok(Err(anyhow!("E_{}", String::from_utf8_lossy(&data))));
             }

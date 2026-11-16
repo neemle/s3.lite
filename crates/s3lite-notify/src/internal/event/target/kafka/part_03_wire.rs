@@ -12,6 +12,9 @@ use std::net::{TcpStream, ToSocketAddrs};
 use std::sync::Mutex;
 use std::time::Duration;
 
+/// Largest response frame accepted from a broker (metadata, produce and SASL answers are a few KiB).
+pub const MAX_RESPONSE_LEN: i32 = 32 << 20;
+
 const API_PRODUCE: i16 = 0;
 const API_METADATA: i16 = 3;
 const API_SASL_HANDSHAKE: i16 = 17;
@@ -129,11 +132,11 @@ impl Conn {
         let mut l = [0u8; 4];
         self.s.read_exact(&mut l)?;
         let n = i32::from_be_bytes(l);
-        if n < 4 || n > 100 << 20 {
+        if n < 4 || n > MAX_RESPONSE_LEN {
             return Err(anyhow!("kafka: invalid response length {}", n));
         }
-        let mut resp = vec![0u8; n as usize];
-        self.s.read_exact(&mut resp)?;
+        // the length is the broker's claim: the buffer grows only as response bytes arrive
+        let resp = s3lite_rt::bounded::read_exact_vec(&mut *self.s, n as usize)?;
         let corr = i32::from_be_bytes(resp[..4].try_into().unwrap());
         if corr != self.corr {
             return Err(anyhow!("kafka: correlation id mismatch ({} != {})", corr, self.corr));
