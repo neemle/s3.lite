@@ -5,7 +5,7 @@ use crate::fake::{Fake, Resp};
 use crate::memstore::MemS3;
 use base64::Engine as _;
 use bytes::Bytes;
-use s3lite_s3client::{credentials, PutObjectFanOutEntry, Options, SetSnowballContentResolver, SnowballObject, SnowballOptions, ToErrorResponse};
+use s3lite_s3client::{credentials, PutObjectFanOutEntry, Options, SnowballObject, SnowballOptions, ToErrorResponse};
 use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::Arc;
 use tokio::sync::mpsc;
@@ -183,29 +183,29 @@ fn resolve_marker(c: &(dyn std::any::Any + Send)) -> Option<Box<dyn tokio::io::A
 }
 
 #[tokio::test]
-async fn custom_content_types_are_resolved_through_the_registered_hook() {
-    SetSnowballContentResolver(resolve_marker);
+async fn custom_content_types_are_resolved_through_the_resolver_of_the_call() {
+    let hooked = SnowballOptions { Resolver: Some(resolve_marker), ..Default::default() };
     let s3 = MemS3::start().await;
     let c = client(&s3.fake);
     let rx = feed(vec![obj("custom", Box::new(Marker(b"hook".to_vec())), 4), obj("other", Box::new(7u8), 1)]).await;
-    let e = c.PutObjectsSnowball(&(), "bucket", SnowballOptions::default(), rx).await.unwrap_err();
+    let e = c.PutObjectsSnowball(&(), "bucket", hooked.clone(), rx).await.unwrap_err();
     assert_eq!(ToErrorResponse(&e).Code, "InvalidArgument", "types the hook does not know stay unsupported");
     let rx = feed(vec![obj("custom", Box::new(Marker(b"hook".to_vec())), 4)]).await;
-    c.PutObjectsSnowball(&(), "bucket", SnowballOptions::default(), rx).await.unwrap();
+    c.PutObjectsSnowball(&(), "bucket", hooked.clone(), rx).await.unwrap();
     assert_eq!(archive_of(&s3)[0].2, b"hook");
 }
 
 #[tokio::test]
 async fn a_failing_content_reader_aborts_or_poisons_the_archive() {
-    SetSnowballContentResolver(resolve_marker);
+    let hooked = SnowballOptions { Resolver: Some(resolve_marker), ..Default::default() };
     let s3 = MemS3::start().await;
     let c = client(&s3.fake);
     let rx = feed(vec![obj("bad", Box::new(FailMarker { ok: 2 }), 10)]).await;
-    let e = c.PutObjectsSnowball(&(), "bucket", SnowballOptions::default(), rx).await.unwrap_err();
+    let e = c.PutObjectsSnowball(&(), "bucket", hooked.clone(), rx).await.unwrap_err();
     assert_eq!(e.to_string(), "content source failed");
     // skipping the error leaves the tar stream short by the unread bytes: the next object is refused
     let rx = feed(vec![obj("bad", Box::new(FailMarker { ok: 2 }), 10), obj("next", Box::new(b"x".to_vec()), 1)]).await;
-    let e = c.PutObjectsSnowball(&(), "bucket", SnowballOptions { SkipErrs: true, ..Default::default() }, rx).await.unwrap_err();
+    let e = c.PutObjectsSnowball(&(), "bucket", SnowballOptions { SkipErrs: true, ..hooked.clone() }, rx).await.unwrap_err();
     assert!(e.to_string().contains("missed writing 8 bytes"), "{}", e);
     assert_eq!(s3.fake.count(), 0);
 }

@@ -99,9 +99,6 @@ pub const stsLDAPLoginBurst: i32 = 10;
 pub const stsLDAPLoginEntryTTL: Duration = Duration::from_secs(15 * 60);
 pub const stsLDAPLoginRetryAfterSec: i32 = (60 / stsLDAPLoginBurst) as i32; // int((time.Minute / stsLDAPLoginBurst) / time.Second)
 
-pub static globalSTSLDAPLoginRateLimiter: LazyLock<stsLDAPLoginRateLimiter> =
-    LazyLock::new(|| newSTSLDAPLoginRateLimiter(Duration::from_secs(60) / (stsLDAPLoginBurst as u32), stsLDAPLoginBurst, stsLDAPLoginEntryTTL));
-
 // zero time.Time{}
 pub(super) fn time_Zero() -> Timestamp {
     use chrono::TimeZone;
@@ -176,9 +173,18 @@ impl stsClaims {
 pub struct stsAPIHandlers {
     /// The process state the handlers read (an explicit dependency instead of the `app()` accessor).
     pub app: &'static AppState,
+    /// The per-source limiter of the LDAP login attempts of this handler set (Go: `globalSTSLDAPLoginRateLimiter`).
+    pub ldapLoginLimiter: &'static stsLDAPLoginRateLimiter,
 }
 
 impl stsAPIHandlers {
+    /// The handlers of one router: they own a fresh LDAP login limiter (it lives as long as the router, which is the
+    /// process).
+    pub fn new(app: &'static AppState) -> stsAPIHandlers {
+        let limiter = newSTSLDAPLoginRateLimiter(Duration::from_secs(60) / (stsLDAPLoginBurst as u32), stsLDAPLoginBurst, stsLDAPLoginEntryTTL);
+        stsAPIHandlers { app, ldapLoginLimiter: Box::leak(Box::new(limiter)) }
+    }
+
     /// What authentication and authorization read: the IAM and configuration state of this handler set.
     pub fn auth(&self) -> AuthCtx<'static> {
         AuthCtx::new(&self.app.iam, &self.app.cfg)
@@ -188,7 +194,7 @@ impl stsAPIHandlers {
 // registerSTSRouter - registers AWS STS compatible APIs.
 pub fn registerSTSRouter(router: &mut mux::Router) {
     // Initialize STS.
-    let sts = stsAPIHandlers { app: app() };
+    let sts = stsAPIHandlers::new(app());
 
     // STS Router
     let mut stsRouter = router.NewRoute().PathPrefix(SlashSeparator).Subrouter();

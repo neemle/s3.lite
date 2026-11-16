@@ -49,14 +49,6 @@ pub fn core(fake: &Fake) -> Core {
     s3lite_s3client::NewCore(&fake.host(), o).expect("core")
 }
 
-/// Secure clients read the process wide root certificate list: tests that create them (or change the list)
-/// serialise on this lock.
-static TLS: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
-pub fn tls_guard() -> std::sync::MutexGuard<'static, ()> {
-    TLS.lock().unwrap_or_else(|e| e.into_inner())
-}
-
 /// Every upload of the tests reads from this one reader type so that the generic upload code of the client is
 /// instantiated once.
 pub type Rd = Box<dyn tokio::io::AsyncRead + Send + Unpin>;

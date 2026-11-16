@@ -21,8 +21,6 @@ pub static DefaultKVS: once_cell::sync::Lazy<config::KVS> = once_cell::sync::Laz
     ])
 });
 
-pub static configLk: parking_lot::RwLock<()> = parking_lot::RwLock::new(());
-
 // Config represents the subnet related configuration
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Config {
@@ -34,7 +32,6 @@ pub struct Config {
 impl Config {
     // Update - updates the config with latest values
     pub fn Update(&mut self, updated: Config) -> Result<()> {
-        let _g = configLk.write();
         self.MaxTimeout = getMaxTimeout(updated.MaxTimeout);
         Ok(())
     }
@@ -46,8 +43,6 @@ impl Config {
 
     // GetOPTimeout - returns the per call drive operation timeout
     pub fn GetOPTimeout(&self) -> Duration {
-        let _g = configLk.read();
-
         getMaxTimeout(self.MaxTimeout)
     }
 }

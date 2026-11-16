@@ -111,6 +111,7 @@ pub async fn selfSpeedTest(ctx: &Ctx, opts: speedTestOpts) -> Result<SpeedTestRe
                 Secure: app().rt.is_tls.load(Ordering::SeqCst),
                 Transport: app().repl.remote_target_transport.read().clone(),
                 Region: region,
+                MaxRetries: s3c::NoRetries,
                 ..Default::default()
             },
         )?);

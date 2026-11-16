@@ -25,6 +25,7 @@ pub fn NewTargetList(ctx: &Ctx) -> Arc<TargetList> {
         ctx: ctx,
         statLock: PlRwLock::new(()),
         targetStats: PlRwLock::new(HashMap::new()),
+        startOnce: std::sync::Once::new(),
     });
     list
 }

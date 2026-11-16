@@ -159,6 +159,7 @@ impl sftpDriver {
             Creds: mcreds,
             Secure: f.gw.env().is_tls(),
             Transport: Some(tr),
+            MaxRetries: s3c::NoRetries,
             ..Default::default()
         })?))
     }

@@ -170,6 +170,7 @@ pub async fn getRemoteInstanceClient(r: &Request, host: &str) -> Result<s3client
         Creds: credentials::NewStaticV4(&cred.AccessKey, &cred.SecretKey, ""),
         Secure: app().rt.is_tls.load(std::sync::atomic::Ordering::SeqCst),
         Transport: Some(Arc::new(federatedWriteTransport { RoundTripper: Box::new(ArcRoundTripper(transport)) }) as Arc<dyn http::RoundTripper>),
+        MaxRetries: s3client::NoRetries,
         ..Default::default()
     })?;
     core.SetAppInfo(federatedInternalAppName, &ReleaseTag);

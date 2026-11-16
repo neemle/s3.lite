@@ -60,8 +60,9 @@
 //!   value against the originals. The public names are `config::Default`, `config::SubSystems`, ... as before.
 //!
 //! # Global state
-//! The registries named above, the per-sub-system locks (`configLock`, `configMu`, ...), `siteLK`, the console
-//! theme and color switch, and the storage-class log hook. None of it is reachable from another crate except
+//! The registries named above, the console theme and color switch, and the storage-class log hook. (The Go
+//! per-sub-system locks `configLock`, `configMu`, ... and `siteLK` guarded no data of their own; `Update` takes
+//! `&mut self`, so the borrow rules replace them and they are gone.) None of it is reachable from another crate except
 //! through the items named here. Tests that read the environment hold `s3lite_kernel::pkg::env::LockSetEnv()`.
 //!
 //! # Known behaviours kept from the ported code

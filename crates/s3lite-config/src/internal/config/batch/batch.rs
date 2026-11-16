@@ -15,8 +15,6 @@ pub const EnvReplicationWorkersWait: &str = "MINIO_BATCH_REPLICATION_WORKERS_WAI
 pub const EnvKeyRotationWorkersWait: &str = "MINIO_BATCH_KEYROTATION_WORKERS_WAIT";
 pub const EnvKeyExpirationWorkersWait: &str = "MINIO_BATCH_EXPIRATION_WORKERS_WAIT";
 
-pub static configMu: parking_lot::RwLock<()> = parking_lot::RwLock::new(());
-
 // Config represents the batch job settings.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Config {
@@ -32,31 +30,23 @@ impl Config {
     // ExpirationWait returns the duration for which a batch expiration worker
     // would wait before working on next object.
     pub fn ExpirationWait(&self) -> Duration {
-        let _g = configMu.read();
-
         self.ExpirationWorkersWait
     }
 
     // ReplicationWait returns the duration for which a batch replication worker
     // would wait before working on next object.
     pub fn ReplicationWait(&self) -> Duration {
-        let _g = configMu.read();
-
         self.ReplicationWorkersWait
     }
 
     // KeyRotationWait returns the duration for which a batch key-rotation worker
     // would wait before working on next object.
     pub fn KeyRotationWait(&self) -> Duration {
-        let _g = configMu.read();
-
         self.KeyRotationWorkersWait
     }
 
     // Clone returns a copy of Config value
     pub fn Clone(&self) -> Config {
-        let _g = configMu.read();
-
         Config {
             ReplicationWorkersWait: self.ReplicationWorkersWait,
             KeyRotationWorkersWait: self.KeyRotationWorkersWait,
@@ -66,8 +56,6 @@ impl Config {
 
     // Update updates opts with nopts
     pub fn Update(&mut self, nopts: Config) {
-        let _g = configMu.write();
-
         self.ReplicationWorkersWait = nopts.ReplicationWorkersWait;
         self.KeyRotationWorkersWait = nopts.KeyRotationWorkersWait;
         self.ExpirationWorkersWait = nopts.ExpirationWorkersWait;

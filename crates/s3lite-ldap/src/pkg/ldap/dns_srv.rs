@@ -8,7 +8,6 @@
 use anyhow::{anyhow, Result};
 use std::time::Duration;
 use std::io::{Read, Write};
-use std::sync::RwLock;
 use std::net::{SocketAddr, TcpStream, ToSocketAddrs, UdpSocket};
 
 /// SRV - an SRV record (net.SRV).
@@ -138,28 +137,15 @@ fn ensureRooted(s: &str) -> String {
     }
 }
 
-static RESOLVER_OVERRIDE: RwLock<Option<DnsConf>> = RwLock::new(None);
-
-/// SetResolverConf replaces the resolver configuration `LookupSRV` uses (`None` restores the system one,
-/// /etc/resolv.conf). Process-wide; meant for hermetic setups (tests, containers without a usable resolv.conf).
-pub fn SetResolverConf(conf: Option<DnsConf>) {
-    // the lock is only held for a plain assignment or clone, so it can't be poisoned
-    if let Ok(mut slot) = RESOLVER_OVERRIDE.write() {
-        *slot = conf;
-    }
-}
-
-// resolverConf - the override when one is set, otherwise the system configuration.
+// resolverConf - the system configuration (/etc/resolv.conf). A hermetic setup (tests, containers without a usable
+// resolv.conf) names its own through `Config::Resolver` and `LookupSRVWith`.
 fn resolverConf() -> DnsConf {
-    if let Some(c) = RESOLVER_OVERRIDE.read().ok().and_then(|slot| slot.clone()) {
-        return c;
-    }
     let text = std::fs::read_to_string("/etc/resolv.conf").unwrap_or_default();
     let host = std::fs::read_to_string("/proc/sys/kernel/hostname").unwrap_or_default();
     DnsConf::parse(&text, host.trim())
 }
 
-/// LookupSRV - net.LookupSRV with the resolver configuration (see `SetResolverConf`): the cname of the first record
+/// LookupSRV - net.LookupSRV with the system resolver configuration: the cname of the first record
 /// and the records ordered by priority (random by weight within a priority).
 pub fn LookupSRV(service: &str, proto: &str, name: &str) -> Result<(String, Vec<SRV>)> {
     LookupSRVWith(&resolverConf(), service, proto, name)

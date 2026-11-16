@@ -36,6 +36,7 @@ pub fn getLambdaEventData(bucket: &str, object: &str, cred: auth::Credentials, r
         Secure: secure,
         Transport: app().repl.remote_target_transport.clone(),
         Region: app().cfg.site.read().Region(),
+        MaxRetries: s3client::NoRetries,
         ..Default::default()
     })?;
 

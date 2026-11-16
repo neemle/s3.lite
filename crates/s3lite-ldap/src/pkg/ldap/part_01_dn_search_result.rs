@@ -293,6 +293,7 @@ pub struct Config {
     pub ServerInsecure: bool, // allows plain text connection to LDAP server
     pub ServerStartTLS: bool, // allows using StartTLS connection to LDAP server
     pub TLS: Option<TlsConfig>, // TLS client config
+    pub Resolver: Option<super::dns_srv::DnsConf>, // resolver of the SRV lookup (None: the system one, /etc/resolv.conf)
 
     // Lookup bind LDAP service account
     pub LookupBindDN: String,

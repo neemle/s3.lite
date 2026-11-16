@@ -16,7 +16,7 @@
 //! | Module | Items |
 //! |---|---|
 //! | [`pkg::go_ldap`] | the client: [`Conn`](pkg::go_ldap::Conn) (`Bind`, `UnauthenticatedBind`, `Search`, `SearchWithPaging`, `StartTLS`, `SetTimeout`, `Close`, `IsClosing`), `DialURL` / `Dial` / `DialTLS` with [`DialOpt`](pkg::go_ldap::DialOpt) (`TLSConfig`, `InsecureSkipVerify`, `Timeout`); requests and results: `SearchRequest`, `NewSearchRequest`, `SearchResult`, `Entry`, `EntryAttribute`, `Control` / `ControlString`, the `Scope*` / `*DerefAliases` constants; DNs: `ParseDN` -> [`DN`](pkg::go_ldap::DN) / `RelativeDN` / `AttributeTypeAndValue` (`Equal`, `EqualFold`, `AncestorOf`, `AncestorOfFold`, `String`), `EscapeDN`, `EscapeFilter`, `CompileFilter` (string filter to BER); errors: `Error` inside `anyhow::Error` (`GetLDAPError`, `IsErrorWithCode`, `IsErrorAnyOf`, `NewError`, the `LDAPResult*` / `Error*` codes, `LDAPResultCodeMap`) |
-//! | [`pkg::ldap`] | everything of `go_ldap` (re-exported, callers reach it through here) plus the configuration layer: [`Config`](pkg::ldap::Config) (`Connect`, `LookupBind`, `LookupUsername`, `SearchForUserGroups`, `Validate`, `ValidateOffline`, `ValidateLookup`, the `Get*` accessors of the computed lists), `TlsConfig` (`ToRustls`), `Validation` / `ResultKind` (`ConfigOk`, `ConnectivityError`, ...), `UserLookupResult`, `DNSearchResult`, `BaseDNInfo`, `NormalizeDN`, `DecodeDN`, `LookupDN`, and [`dns_srv`](pkg::ldap::dns_srv) (`LookupSRV`, `LookupSRVWith`, `DnsConf`, `SRV`, `DNSError`, `SetResolverConf`) |
+//! | [`pkg::ldap`] | everything of `go_ldap` (re-exported, callers reach it through here) plus the configuration layer: [`Config`](pkg::ldap::Config) (`Connect`, `LookupBind`, `LookupUsername`, `SearchForUserGroups`, `Validate`, `ValidateOffline`, `ValidateLookup`, the `Get*` accessors of the computed lists), `TlsConfig` (`ToRustls`), `Validation` / `ResultKind` (`ConfigOk`, `ConnectivityError`, ...), `UserLookupResult`, `DNSearchResult`, `BaseDNInfo`, `NormalizeDN`, `DecodeDN`, `LookupDN`, and [`dns_srv`](pkg::ldap::dns_srv) (`LookupSRV`, `LookupSRVWith`, `DnsConf`, `SRV`, `DNSError`) |
 //!
 //! # Behaviour worth knowing
 //!
@@ -35,7 +35,7 @@
 //!
 //! # Process-wide state
 //!
-//! Exactly one: the resolver override of `dns_srv::SetResolverConf` (default: none, `/etc/resolv.conf` is used).
+//! None. The SRV resolver is `Config::Resolver` (default: none, `/etc/resolv.conf` is used).
 //! The rustls provider is aws-lc-rs and is passed explicitly, no process default provider is required.
 //!
 //! Internals (the BER codec, `LDAPResult`, `ConnStream`, the DN decoder helpers) are private.

@@ -2,7 +2,7 @@
 use crate::common::*;
 use crate::memstore::MemS3;
 use s3lite_gostd::vendor::net_url::Values;
-use s3lite_s3client::{credentials, GetObjectOptions, Options, PutObjectOptions};
+use s3lite_s3client::{credentials, GetObjectOptions, Options, PutObjectOptions, TlsOptions};
 use tokio::io::AsyncReadExt;
 
 fn ca_der() -> Vec<u8> {
@@ -11,18 +11,15 @@ fn ca_der() -> Vec<u8> {
     certs[0].as_ref().to_vec()
 }
 
-fn secure_client(host: &str) -> s3lite_s3client::Client {
-    let o = Options::<()> { Creds: credentials::NewStaticV4(AK, SK, ""), Secure: true, Region: "us-east-1".into(), MaxRetries: 1, ..Default::default() };
+fn secure_client(host: &str, tls: TlsOptions) -> s3lite_s3client::Client {
+    let o = Options::<()> { Creds: credentials::NewStaticV4(AK, SK, ""), Secure: true, Region: "us-east-1".into(), MaxRetries: 1, TLS: tls, ..Default::default() };
     s3lite_s3client::New(host, o).unwrap()
 }
 
 #[tokio::test]
 async fn trusted_roots_allow_https_and_payloads_are_sent_unsigned() {
-    let _tls = tls_guard();
     let s3 = MemS3::start_tls().await;
-    s3lite_s3client::SetRootCAs(vec![ca_der()]);
-    let c = secure_client(&s3.fake.host());
-    s3lite_s3client::SetRootCAs(Vec::new());
+    let c = secure_client(&s3.fake.host(), TlsOptions { RootCAs: vec![ca_der()], ..Default::default() });
     assert_eq!(c.EndpointURL().Scheme, "https");
     let data = vec![7u8; 100_000];
     // streaming put: no aws-chunked framing over https
@@ -51,15 +48,11 @@ async fn trusted_roots_allow_https_and_payloads_are_sent_unsigned() {
 
 #[tokio::test]
 async fn untrusted_certificates_are_rejected_unless_verification_is_disabled() {
-    let _tls = tls_guard();
     let s3 = MemS3::start_tls().await;
-    s3lite_s3client::SetRootCAs(Vec::new());
-    let strict = secure_client(&s3.fake.host());
+    let strict = secure_client(&s3.fake.host(), TlsOptions::default());
     let e = strict.BucketExists(&(), "bucket").await.unwrap_err();
     assert!(format!("{:#}", e).to_lowercase().contains("certificate") || format!("{:#}", e).to_lowercase().contains("error sending request"), "{:#}", e);
-    s3lite_s3client::SetInsecureSkipVerify(true);
-    let lax = secure_client(&s3.fake.host());
-    s3lite_s3client::SetInsecureSkipVerify(false);
+    let lax = secure_client(&s3.fake.host(), TlsOptions { InsecureSkipVerify: true, ..Default::default() });
     assert!(lax.BucketExists(&(), "bucket").await.unwrap());
     // the verification mode is captured when the client is built
     assert!(strict.BucketExists(&(), "bucket").await.is_err());

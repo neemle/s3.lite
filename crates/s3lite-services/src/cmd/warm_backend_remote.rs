@@ -118,6 +118,7 @@ pub fn newWarmBackendSrv(conf: madmin::TierSrv, tier: &str) -> Result<warmBacken
         Secure: u.scheme() == "https",
         Transport: app().repl.remote_target_transport.clone(),
         TrailingHeaders: true,
+        MaxRetries: s3c::NoRetries,
         ..Default::default()
     };
     let host = match u.port() {

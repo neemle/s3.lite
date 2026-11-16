@@ -30,16 +30,9 @@ fn srvData(prio: u16, weight: u16, port: u16, target: &[u8]) -> Vec<u8> {
 const NAME: &[u8] = &[4, b'l', b'd', b'a', b'p', 3, b'o', b'r', b'g', 0];
 
 #[test]
-fn theOverrideReplacesTheSystemConfiguration() {
-    SetResolverConf(None);
+fn theSystemConfigurationIsRead() {
     let system = resolverConf();
     assert!(!system.servers.is_empty() && system.attempts >= 1 && system.timeout >= Duration::from_secs(1));
-    let custom = DnsConf { servers: vec!["127.0.0.1:5353".into()], search: vec!["x.".into()], ndots: 3, timeout: Duration::from_secs(1), attempts: 7 };
-    SetResolverConf(Some(custom));
-    let got = resolverConf();
-    assert_eq!((got.servers, got.search, got.ndots, got.attempts), (vec!["127.0.0.1:5353".to_string()], vec!["x.".to_string()], 3, 7));
-    SetResolverConf(None);
-    assert_eq!(resolverConf().ndots, system.ndots, "back to the system file");
 }
 
 #[test]

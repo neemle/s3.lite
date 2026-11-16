@@ -15,6 +15,11 @@ What is counted (non-test source only: files under tests/, tests.rs, code after 
 The ratchet: `statics`, `global_uses` and `statics + global_uses + accessor_uses` ("refs") may only go down, in total and
 per file (a file that had no static or reference may not get one).  Steps B and C of the AppState migration lower the
 numbers; a new `static` that needs a process-wide cell is a violation until the owner lists it in the baseline by hand.
+
+The allow-list (scripts/appstate/allowlist.json, design section 7 of the AppState spec) names the statics that may stay
+process-wide for good, each group with the one-line reason: logging, process hooks, registries filled once, pure caches,
+buffer pools.  An allowed static and the references to it are not counted by the ratchet (they are listed in the
+printout as `allowed`); an entry that matches no static is stale and fails `--check`.
 """
 import argparse
 import collections
@@ -31,6 +36,7 @@ import rsscan as R  # noqa: E402
 ROOT = os.path.dirname(os.path.dirname(HERE))
 BASELINE = os.path.join(ROOT, "arch", "globals_baseline.json")
 MAPFILE = os.path.join(HERE, "map.json")
+ALLOWFILE = os.path.join(HERE, "allowlist.json")
 
 SYNC = re.compile(r"\b(RwLock|Mutex|Atomic\w*|ArcSwap\w*|Svc|OnceCell|OnceLock|Once|mpsc|oneshot|watch|broadcast|Semaphore|"
                   r"Notify|PubSub|Cell|Singleton|CancellationToken)\b")
@@ -62,6 +68,29 @@ def load_map():
         return json.load(f).get("statics", {})
 
 
+def load_allow():
+    """{(file, name): reason} of the allow-list."""
+    if not os.path.exists(ALLOWFILE):
+        return {}
+    with open(ALLOWFILE, encoding="utf-8") as f:
+        doc = json.load(f)
+    out = {}
+    for g in doc.get("allow", []):
+        for rel, names in g["files"].items():
+            for n in names:
+                out[(rel, n)] = g["reason"]
+    return out
+
+
+def split_allowed(statics, allow=None):
+    """(counted, allowed, stale): the statics split by the allow-list, and the allow-list keys that match no static."""
+    allow = load_allow() if allow is None else allow
+    found = {(s["file"], s["name"]) for s in statics}
+    counted = [s for s in statics if (s["file"], s["name"]) not in allow]
+    allowed = [s for s in statics if (s["file"], s["name"]) in allow]
+    return counted, allowed, sorted(k for k in allow if k not in found)
+
+
 def non_test_text(rel, text):
     """The code of a source file that is not test code (blanked: comments and strings removed)."""
     code = R.blank(text)
@@ -83,8 +112,11 @@ def collect(root=ROOT):
     return sources, statics
 
 
-def count_uses(sources, statics):
-    """{file: n} of references to state statics (old names), and {file: n} of `app()` calls."""
+def count_uses(sources, statics, allowed=()):
+    """{file: n} of references to state statics (old names), and {file: n} of `app()` calls.
+
+    A name that an allowed static of the same file also carries (`globalRootCAs` of the kernel env) is not counted there."""
+    own = {(a["file"], a["name"]) for a in allowed}
     names = {s["name"]: R.crate_of(s["file"]) for s in statics}
     for n, v in load_map().items():
         names[n] = "*"
@@ -98,6 +130,8 @@ def count_uses(sources, statics):
         acc[rel] += len(app_re.findall(code))
         for m in IDENT.finditer(code):
             owner = names.get(m.group())
+            if (rel, m.group()) in own:
+                continue
             if owner is None or (owner not in ("*", crate) and not m.group().startswith(("global", "Global"))):
                 continue
             if any(a <= m.start() < b for a, b in spans.get(rel, ())):
@@ -108,8 +142,9 @@ def count_uses(sources, statics):
 
 
 def summarize(root=ROOT):
-    sources, statics = collect(root)
-    uses, acc, per_name = count_uses(sources, statics)
+    sources, every = collect(root)
+    statics, allowed, stale = split_allowed(every)
+    uses, acc, per_name = count_uses(sources, statics, allowed)
     st = collections.Counter(s["file"] for s in statics)
     refs = collections.Counter()
     for c in (st, uses, acc):
@@ -117,7 +152,7 @@ def summarize(root=ROOT):
     out = dict(
         statics=_block(st), global_uses=_block(uses), accessor_uses=_block(acc), refs=_block(refs),
     )
-    return out, statics, per_name
+    return out, statics, per_name, allowed, stale
 
 
 def _block(c):
@@ -149,7 +184,7 @@ def main(argv=None):
     ap.add_argument("--csv")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
-    cur, statics, per_name = summarize(a.root)
+    cur, statics, per_name, allowed, stale = summarize(a.root)
     if a.csv:
         with open(a.csv, "w", newline="", encoding="utf-8") as f:
             w = csv.writer(f)
@@ -159,9 +194,15 @@ def main(argv=None):
     if a.json:
         print(json.dumps({k: v["total"] for k, v in cur.items()}))
     else:
-        print("statics %d, global_uses %d, accessor_uses %d, refs %d" % tuple(cur[k]["total"] for k in ("statics", "global_uses", "accessor_uses", "refs")))
+        print("statics %d, global_uses %d, accessor_uses %d, refs %d (allowed statics: %d)"
+              % (tuple(cur[k]["total"] for k in ("statics", "global_uses", "accessor_uses", "refs")) + (len(allowed),)))
         print("by crate (statics/uses):", {c: (cur["statics"]["by_crate"].get(c, 0), cur["global_uses"]["by_crate"].get(c, 0))
                                           for c in sorted(set(cur["statics"]["by_crate"]) | set(cur["global_uses"]["by_crate"]))})
+    if stale and (a.check or a.write_baseline):
+        print("stale allow-list entries (no such static):")
+        for k in stale:
+            print("  %s %s" % k)
+        return 1
     return _gate(a, cur)
 
 

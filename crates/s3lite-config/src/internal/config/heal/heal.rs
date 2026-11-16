@@ -16,8 +16,6 @@ pub const EnvSleep: &str = "MINIO_HEAL_MAX_SLEEP";
 pub const EnvIOCount: &str = "MINIO_HEAL_MAX_IO";
 pub const EnvDriveWorkers: &str = "MINIO_HEAL_DRIVE_WORKERS";
 
-pub static configMutex: parking_lot::RwLock<()> = parking_lot::RwLock::new(());
-
 // Cached value from Bitrot field (Go: anonymous struct)
 #[derive(Clone, Debug, Default)]
 pub struct Config_cache {
@@ -54,26 +52,21 @@ impl Config {
     // - '> 0' interval duration between cycles
     // (signed nanoseconds, see Config_cache)
     pub fn BitrotScanCycle(&self) -> i64 {
-        let _g = configMutex.read();
         self.cache.bitrotCycle
     }
 
     // Clone safely the heal configuration
     pub fn Clone(&self) -> (i64, Duration, String) {
-        let _g = configMutex.read();
         (self.IOCount, self.Sleep, self.Bitrot.clone())
     }
 
     // GetWorkers returns the number of workers, -1 is none configured
     pub fn GetWorkers(&self) -> i64 {
-        let _g = configMutex.read();
         self.DriveWorkers
     }
 
     // Update updates opts with nopts
     pub fn Update(&mut self, nopts: Config) {
-        let _g = configMutex.write();
-
         self.Bitrot = nopts.Bitrot.clone();
         self.IOCount = nopts.IOCount;
         self.Sleep = nopts.Sleep;

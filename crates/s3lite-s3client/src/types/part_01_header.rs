@@ -15,8 +15,13 @@ pub type Header = crate::vendor::net_http::Header;
 // ---------------------------------------------------------------------------------------------
 // Package level knobs.
 
-/// MaxRetry is the maximum number of retries before stopping.
-pub static MaxRetry: AtomicI32 = AtomicI32::new(10);
+/// DefaultMaxRetry is the maximum number of attempts of a client that sets no `MaxRetries` (Go: the package
+/// variable `MaxRetry`, which the server lowered to 1 for the whole process; here the server passes `NoRetries`
+/// in the options of every client it creates).
+pub const DefaultMaxRetry: i32 = 10;
+
+/// NoRetries is the `MaxRetries` of a client whose operations shall be performed only once.
+pub const NoRetries: i32 = 1;
 
 pub const absMinPartSize: i64 = 1024 * 1024 * 5;
 pub const minPartSize: i64 = 1024 * 1024 * 16;
@@ -384,6 +389,17 @@ pub struct Options<T = ()> {
     pub MaxRetries: i32,
     pub CustomMD5: bool,
     pub CustomSHA256: bool,
+    pub TLS: TlsOptions,
+}
+
+/// TlsOptions are the TLS knobs of one client (Go: the `TLSClientConfig` of `Options.Transport`); they apply to
+/// `https` endpoints only.
+#[derive(Debug, Clone, Default)]
+pub struct TlsOptions {
+    /// Additional trusted root certificates (DER).
+    pub RootCAs: Vec<Vec<u8>>,
+    /// Disables the verification of the server certificate.
+    pub InsecureSkipVerify: bool,
 }
 
 impl<T: Default> Default for Options<T> {
@@ -399,6 +415,7 @@ impl<T: Default> Default for Options<T> {
             MaxRetries: 0,
             CustomMD5: false,
             CustomSHA256: false,
+            TLS: TlsOptions::default(),
         }
     }
 }
@@ -412,6 +429,7 @@ pub struct ClientOptions {
     pub BucketLookup: BucketLookupType,
     pub TrailingHeaders: bool,
     pub MaxRetries: i32,
+    pub TLS: TlsOptions,
 }
 
 /// Accepts both `Options{..}` and `&Options{..}` (Go passes `*Options`).

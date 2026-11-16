@@ -53,8 +53,6 @@ pub struct Config {
     pub BaseURL: String,
 }
 
-static configLock: parking_lot::RwLock<()> = parking_lot::RwLock::new(());
-
 impl Config {
     // Registered reports false because s3.lite does not use s3.lite SUBNET. The
     // inherited credentials remain parseable for configuration compatibility.
@@ -75,8 +73,6 @@ impl Config {
 
     // Update - in-place update with new license and registration information.
     pub fn Update(&mut self, ncfg: Config, isDevEnv: bool) {
-        let _g = configLock.write();
-
         self.License = ncfg.License;
         self.APIKey = ncfg.APIKey;
         self.Proxy = ncfg.Proxy;

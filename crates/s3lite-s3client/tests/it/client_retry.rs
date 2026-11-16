@@ -199,12 +199,9 @@ async fn truncated_response_bodies_surface_as_errors() {
 }
 
 #[tokio::test]
-async fn max_retry_default_applies_without_a_client_setting() {
-    let before = s3lite_s3client::MaxRetry.load(Ordering::SeqCst);
-    s3lite_s3client::MaxRetry.store(2, Ordering::SeqCst);
+async fn no_retries_option_sends_the_request_once() {
     let fake = constant(Resp::error(500, "InternalError", "x")).await;
-    let c = client_with(&fake, |o| o.MaxRetries = 0);
+    let c = client_with(&fake, |o| o.MaxRetries = s3lite_s3client::NoRetries);
     assert!(c.BucketExists(&(), "bucket").await.is_err());
-    s3lite_s3client::MaxRetry.store(before, Ordering::SeqCst);
-    assert_eq!(fake.count(), 2);
+    assert_eq!(fake.count(), 1);
 }

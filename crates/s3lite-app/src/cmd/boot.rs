@@ -697,6 +697,7 @@ async fn init_server_client(app: App) {
             Secure: app.rt.is_tls.load(Ordering::SeqCst),
             Transport: app.repl.remote_target_transport.read().clone(),
             Region: region.clone(),
+            MaxRetries: s3c::NoRetries,
             ..Default::default()
         });
         logger::FatalIf(r.as_ref().err(), "Unable to initialize the internal S3 client", &[]);

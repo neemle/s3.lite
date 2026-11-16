@@ -251,7 +251,7 @@ async fn regions_come_from_options_the_endpoint_or_the_cache() {
     assert_eq!(open.bucketRegion("bkt").await.unwrap(), "cached-1");
     assert_eq!(open.bucketRegionCached("bkt"), "cached-1");
     assert_eq!(open.bucketRegionCached("other"), "us-east-1");
-    assert_eq!(open.maxRetries(), crate::types::MaxRetry.load(std::sync::atomic::Ordering::SeqCst).max(1));
+    assert_eq!(open.maxRetries(), crate::types::DefaultMaxRetry);
     assert!(open.userAgent().contains("s3client/v7.0.0"));
 }
 
@@ -337,11 +337,11 @@ fn tar_building_blocks() {
 
 #[test]
 fn snowball_content_readers() {
-    assert!(contentReader(&42u8).is_none());
-    assert!(contentReader(&String::from("s")).is_some());
-    assert!(contentReader(&std::io::Cursor::new(vec![1u8])).is_some());
-    assert!(contentReader(&bytes::Bytes::from_static(b"b")).is_some());
-    assert!(contentReader(&vec![1u8]).is_some());
+    assert!(contentReader(&42u8, None).is_none());
+    assert!(contentReader(&String::from("s"), None).is_some());
+    assert!(contentReader(&std::io::Cursor::new(vec![1u8]), None).is_some());
+    assert!(contentReader(&bytes::Bytes::from_static(b"b"), None).is_some());
+    assert!(contentReader(&vec![1u8], None).is_some());
 }
 
 #[test]

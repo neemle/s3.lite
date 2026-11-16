@@ -22,8 +22,6 @@ use super::signer;
 use super::types::*;
 use super::xml::{self, el, escape, XML_HEADER};
 
-pub use super::request::{SetInsecureSkipVerify, SetRootCAs};
-
 const s3Namespace: &str = "http://s3.amazonaws.com/doc/2006-03-01/";
 
 /// Client implements Amazon S3 compatible methods. Cheap to clone (shared state).
@@ -75,7 +73,7 @@ pub fn New<O: IntoOptions>(endpoint: &str, opts: O) -> Result<Client> {
 /// but with additional param DisableCompression is set to true to avoid
 /// decompressing content with 'gzip' encoding.
 pub fn DefaultTransport(secure: bool) -> Result<Arc<dyn std::any::Any + Send + Sync>> {
-    Ok(Arc::new(newHTTPClient(secure)?))
+    Ok(Arc::new(newHTTPClient(secure, &TlsOptions::default())?))
 }
 
 /// Query parameters accepted by the presign calls (Go: url.Values).
@@ -107,10 +105,9 @@ impl Client {
     }
 
     /// SetCustomTransport - set new custom transport. The transport type of the Go API cannot be
-    /// represented here; the call rebuilds the HTTP stack with the process wide TLS settings
-    /// (`SetRootCAs`, `SetInsecureSkipVerify`).
+    /// represented here; the call rebuilds the HTTP stack with the TLS options of the client (`Options::TLS`).
     pub fn SetCustomTransport<T>(&self, customHTTPTransport: T) {
-        if let Ok(c) = newHTTPClient(self.inner.secure()) {
+        if let Ok(c) = newHTTPClient(self.inner.secure(), &self.inner.opts.TLS) {
             *self.inner.http.lock() = c;
         }
     }

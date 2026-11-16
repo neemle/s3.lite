@@ -55,6 +55,7 @@ impl adminAPIHandlers {
         if let Err(err) = self.app.tele.trace.SubscribeJSON(traceOpts.TraceTypes(), traceTx.clone(), ctx.to_token().clone(), crate::internal::pubsub::SubscribeJSONOpts {
             filter: Some(Arc::new(move |entry: &madmin::TraceInfo| -> bool { shouldTrace(entry, &traceOpts2) })),
             tracker: None,
+            byteBuffer: Some(grid::GetByteBuffer),
         }) {
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
             return;

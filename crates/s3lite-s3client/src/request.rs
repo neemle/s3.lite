@@ -25,31 +25,18 @@ pub(super) const healthOffline: i32 = 0;
 pub(super) const healthOnline: i32 = 1;
 
 // ---------------------------------------------------------------------------------------------
-// Process wide TLS knobs (Go: the `Transport` of `s3c.Options`).
+// The HTTP stack of a client (Go: the `Transport` of `s3c.Options`); its TLS knobs are `Options::TLS`.
 
-static TLS_ROOTS: once_cell::sync::Lazy<parking_lot::RwLock<Vec<Vec<u8>>>> = once_cell::sync::Lazy::new(|| parking_lot::RwLock::new(Vec::new()));
-static TLS_INSECURE: AtomicBool = AtomicBool::new(false);
-
-/// SetRootCAs sets additional trusted root certificates (DER) used by clients created afterwards.
-pub fn SetRootCAs(der: Vec<Vec<u8>>) {
-    *TLS_ROOTS.write() = der;
+pub(super) fn newHTTPClient(secure: bool, tls: &TlsOptions) -> Result<reqwest::Client> {
+    newHTTPClientBuilder(secure, tls)?.build().map_err(anyhow::Error::new)
 }
 
-/// SetInsecureSkipVerify disables TLS verification for clients created afterwards.
-pub fn SetInsecureSkipVerify(insecure: bool) {
-    TLS_INSECURE.store(insecure, Ordering::SeqCst);
-}
-
-pub(super) fn newHTTPClient(secure: bool) -> Result<reqwest::Client> {
-    newHTTPClientBuilder(secure)?.build().map_err(anyhow::Error::new)
-}
-
-/// Same HTTP stack with an overall request timeout (credential providers).
+/// Same HTTP stack with an overall request timeout (credential providers, which have no client options).
 pub(super) fn newHTTPClientWithTimeout(secure: bool, timeout: Duration) -> Result<reqwest::Client> {
-    newHTTPClientBuilder(secure)?.timeout(timeout).build().map_err(anyhow::Error::new)
+    newHTTPClientBuilder(secure, &TlsOptions::default())?.timeout(timeout).build().map_err(anyhow::Error::new)
 }
 
-fn newHTTPClientBuilder(secure: bool) -> Result<reqwest::ClientBuilder> {
+fn newHTTPClientBuilder(secure: bool, tls: &TlsOptions) -> Result<reqwest::ClientBuilder> {
     let mut b = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(Duration::from_secs(30))
@@ -57,12 +44,12 @@ fn newHTTPClientBuilder(secure: bool) -> Result<reqwest::ClientBuilder> {
         .tcp_keepalive(Duration::from_secs(30))
         .pool_max_idle_per_host(16);
     if secure {
-        for der in TLS_ROOTS.read().iter() {
+        for der in tls.RootCAs.iter() {
             if let Ok(c) = reqwest::Certificate::from_der(der) {
                 b = b.add_root_certificate(c);
             }
         }
-        if TLS_INSECURE.load(Ordering::SeqCst) {
+        if tls.InsecureSkipVerify {
             b = b.danger_accept_invalid_certs(true);
         }
     }
@@ -85,12 +72,13 @@ pub(super) struct ClientInner {
 impl ClientInner {
     pub fn new(endpointURL: URL, opts: ClientOptions) -> Result<ClientInner> {
         let secure = endpointURL.Scheme == "https";
+        let http = newHTTPClient(secure, &opts.TLS)?;
         Ok(ClientInner {
             endpointURL,
             opts,
             appName: Mutex::new(String::new()),
             appVersion: Mutex::new(String::new()),
-            http: Mutex::new(newHTTPClient(secure)?),
+            http: Mutex::new(http),
             bucketLoc: Mutex::new(HashMap::new()),
             healthStatus: AtomicI32::new(healthUnknown),
             hcStop: Mutex::new(None),
@@ -105,7 +93,7 @@ impl ClientInner {
         if self.opts.MaxRetries > 0 {
             self.opts.MaxRetries
         } else {
-            MaxRetry.load(Ordering::SeqCst).max(1)
+            DefaultMaxRetry
         }
     }
 

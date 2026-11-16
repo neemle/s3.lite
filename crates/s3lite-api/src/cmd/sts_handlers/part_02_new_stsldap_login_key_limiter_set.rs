@@ -277,8 +277,8 @@ pub fn getSTSLDAPLoginCanonicalIP(addr: &str) -> String {
 // reserveSTSLDAPLogin acquires an immediate token from the per-source limiter
 // before contacting LDAP. Call Commit on auth failures and Cancel when the
 // attempt should not count as an authentication failure.
-pub fn reserveSTSLDAPLogin(iam: &IamState, r: &Request) -> Option<stsLDAPLoginReservation> {
-    globalSTSLDAPLoginRateLimiter.Reserve(&getSTSLDAPLoginSourceIP(iam, r))
+pub fn reserveSTSLDAPLogin(limiter: &stsLDAPLoginRateLimiter, iam: &IamState, r: &Request) -> Option<stsLDAPLoginReservation> {
+    limiter.Reserve(&getSTSLDAPLoginSourceIP(iam, r))
 }
 
 pub fn ldapBindErrorToSTS(err: &Error) -> (STSErrorCode, Option<Error>) {

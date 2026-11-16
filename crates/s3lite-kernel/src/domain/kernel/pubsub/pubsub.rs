@@ -9,8 +9,10 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::task_tracker::TaskTrackerToken;
 use tokio_util::task::TaskTracker;
 
-// GetByteBuffer returns a byte buffer from the pool.
-pub static GetByteBuffer: parking_lot::RwLock<fn() -> Vec<u8>> = parking_lot::RwLock::new(|| Vec::with_capacity(4096));
+// defaultByteBuffer - the byte buffer source of a subscription that names none (`SubscribeJSONOpts::byteBuffer`).
+fn defaultByteBuffer() -> Vec<u8> {
+    Vec::with_capacity(4096)
+}
 
 // Sub - subscriber entity.
 pub struct Sub<T: Maskable> {
@@ -22,11 +24,14 @@ pub struct Sub<T: Maskable> {
 // SubFilter - optional per-subscriber filter applied before an item is delivered.
 pub type SubFilter<T> = Option<Arc<dyn Fn(&T) -> bool + Send + Sync>>;
 
-// SubscribeJSONOpts - the optional parts of a SubscribeJSON subscription: an item filter and a task tracker
-// that stays non-empty until the subscriber has been de-registered (`close()` + `wait()` waits for it).
+// SubscribeJSONOpts - the optional parts of a SubscribeJSON subscription: an item filter, a task tracker
+// that stays non-empty until the subscriber has been de-registered (`close()` + `wait()` waits for it) and the
+// source of the byte buffers the encoded items are sent in (Go: `pubsub.GetByteBuffer`, injected by the grid
+// package to break an import cycle; here the caller names it).
 pub struct SubscribeJSONOpts<T> {
     pub filter: SubFilter<T>,
     pub tracker: Option<TaskTracker>,
+    pub byteBuffer: Option<fn() -> Vec<u8>>,
 }
 
 // JSONPump - the task state of one SubscribeJSON subscriber: reads items, writes them JSON encoded.
@@ -36,6 +41,7 @@ struct JSONPump<T: Maskable, M: Maskable> {
     rx: mpsc::Receiver<T>,
     out: mpsc::Sender<Vec<u8>>,
     done: CancellationToken,
+    byteBuffer: fn() -> Vec<u8>,
     // dropped with the pump, after the subscriber is removed: releases `SubscribeJSONOpts::tracker`
     _tracked: Option<TaskTrackerToken>,
 }
@@ -67,7 +73,7 @@ impl<T: Maskable + Clone + Send + Sync + Serialize + 'static, M: Maskable + 'sta
         }
         buf.push(b'\n');
 
-        let mut out = (GetByteBuffer.read())();
+        let mut out = (self.byteBuffer)();
         out.clear();
         out.extend_from_slice(buf);
         tokio::select! {
@@ -147,6 +153,7 @@ impl<T: Maskable + Clone + Send + Sync + 'static, M: Maskable + 'static> PubSub<
             rx: subChT,
             out: subCh,
             done: doneCh,
+            byteBuffer: opts.byteBuffer.unwrap_or(defaultByteBuffer),
             _tracked: tracked,
         };
         tokio::spawn(pump.run());

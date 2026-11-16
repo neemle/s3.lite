@@ -61,7 +61,7 @@
 //!
 //! # Global state
 //! The only process-wide state is: the color switch (`color::TurnOn/TurnOff`), the environment switch and
-//! root CAs of `pkg::env`, the pubsub byte-buffer source `pubsub::GetByteBuffer`, the O_DIRECT block pools
+//! root CAs of `pkg::env`, the O_DIRECT block pools
 //! of `ioutil`, and the panic counter of `ioutil::WithDeadline`. None of it is reachable from another crate
 //! except through the items named here.
 //!

@@ -143,6 +143,7 @@ impl BatchJobReplicateV1 {
                 Secure: u.Scheme == "https",
                 Transport: getRemoteInstanceTransport(),
                 BucketLookup: lookupStyle(&r.Target.Path),
+                MaxRetries: s3c::NoRetries,
                 ..Default::default()
             },
         )?);
@@ -185,6 +186,7 @@ impl BatchJobReplicateV1 {
                             Secure: secure,
                             Transport: getRemoteInstanceTransport(),
                             BucketLookup: lookupStyle(&r.Target.Path),
+                            MaxRetries: s3c::NoRetries,
                             ..Default::default()
                         },
                     ) {

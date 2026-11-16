@@ -19,14 +19,9 @@ use super::types::*;
 /// crate into a reader. The server registers one for its own object reader type.
 pub type SnowballContentResolver = fn(&(dyn Any + Send)) -> Option<Box<dyn tokio::io::AsyncRead + Send + Unpin>>;
 
-static RESOLVER: Lazy<parking_lot::RwLock<Option<SnowballContentResolver>>> = Lazy::new(|| parking_lot::RwLock::new(None));
-
-/// SetSnowballContentResolver registers a resolver for custom `SnowballObject.Content` types.
-pub fn SetSnowballContentResolver(f: SnowballContentResolver) {
-    *RESOLVER.write() = Some(f);
-}
-
-pub(crate) fn contentReader(content: &(dyn Any + Send)) -> Option<Box<dyn tokio::io::AsyncRead + Send + Unpin>> {
+/// contentReader opens the `Content` of a snowball object: the plain in-memory types it knows itself, any other
+/// type through the `resolver` of the call (`SnowballOptions::Resolver`).
+pub(crate) fn contentReader(content: &(dyn Any + Send), resolver: Option<SnowballContentResolver>) -> Option<Box<dyn tokio::io::AsyncRead + Send + Unpin>> {
     if let Some(v) = content.downcast_ref::<Vec<u8>>() {
         return Some(Box::new(std::io::Cursor::new(v.clone())));
     }
@@ -39,10 +34,7 @@ pub(crate) fn contentReader(content: &(dyn Any + Send)) -> Option<Box<dyn tokio:
     if let Some(v) = content.downcast_ref::<std::io::Cursor<Vec<u8>>>() {
         return Some(Box::new(std::io::Cursor::new(v.get_ref().clone())));
     }
-    if let Some(r) = *RESOLVER.read() {
-        return r(content);
-    }
-    None
+    resolver.and_then(|r| r(content))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -163,13 +155,13 @@ pub(super) async fn putObjectsSnowball(client: &Client, bucketName: &str, opts: 
         let versionID = obj.VersionID.clone();
         let modTime = obj.ModTime;
         let headers = obj.Headers.clone();
-        let reader = contentReader(&*obj.Content);
+        let reader = contentReader(&*obj.Content, opts.Resolver);
         let closeFn = obj.Close.take();
         drop(obj);
         let res: Result<()> = async {
             let mut reader = match reader {
                 Some(r) => r,
-                None => return Err(errInvalidArgument("unsupported snowball object content type (register SetSnowballContentResolver)")),
+                None => return Err(errInvalidArgument("unsupported snowball object content type (set SnowballOptions::Resolver)")),
             };
             let mut data = vec![0u8; std::cmp::max(size, 0) as usize];
             let mut got = 0usize;

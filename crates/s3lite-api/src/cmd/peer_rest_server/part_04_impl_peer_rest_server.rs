@@ -228,6 +228,7 @@ impl peerRESTServer {
         let err = self.app.tele.trace.SubscribeJSON(traceOpts.TraceTypes(), out, ctx.to_token().clone(), crate::internal::pubsub::SubscribeJSONOpts {
             filter: Some(Arc::new(move |entry: &madmin::TraceInfo| -> bool { shouldTrace(entry, &opts2) })),
             tracker: Some(tracker.clone()),
+            byteBuffer: Some(grid::GetByteBuffer),
         });
         if let Err(err) = err {
             return grid::NewRemoteErr(Some(&err));

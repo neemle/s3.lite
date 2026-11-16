@@ -66,6 +66,30 @@ class CompareTest(unittest.TestCase):
         self.assertTrue(G.compare(b, self.doc({}, {"a.rs": 2}, {"a.rs": 2})))
 
 
+class AllowListTest(unittest.TestCase):
+    def st(self, file, name):
+        return dict(file=file, name=name, ty="AtomicBool", kind="Atomic", span=(0, 1))
+
+    def test_allowed_statics_are_split_off_and_stale_entries_found(self):
+        statics = [self.st("a.rs", "X"), self.st("b.rs", "Y")]
+        counted, allowed, stale = G.split_allowed(statics, {("a.rs", "X"): "why", ("c.rs", "Z"): "gone"})
+        self.assertEqual([s["name"] for s in counted], ["Y"])
+        self.assertEqual([s["name"] for s in allowed], ["X"])
+        self.assertEqual(stale, [("c.rs", "Z")])
+
+    def test_allowed_name_is_not_counted_as_a_use_in_its_own_file(self):
+        src = {"crates/k/src/env.rs": "static globalRootCAs: RwLock<u8> = x; fn f() { globalRootCAs.read(); }"}
+        allowed = [self.st("crates/k/src/env.rs", "globalRootCAs")]
+        uses, acc, per = G.count_uses(src, [], allowed)
+        self.assertEqual(sum(uses.values()), 0)
+
+    def test_the_checked_in_allow_list_is_complete(self):
+        allow = G.load_allow()
+        self.assertTrue(allow and all(r.strip() for r in allow.values()), "every entry has a reason")
+        _, statics = G.collect()
+        self.assertEqual(G.split_allowed(statics)[2], [], "no stale entry")
+
+
 class RepoRatchetTest(unittest.TestCase):
     def test_repo_is_within_the_baseline(self):
         self.assertEqual(G.main(["--check"]), 0)

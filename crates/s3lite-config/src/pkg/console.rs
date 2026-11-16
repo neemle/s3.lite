@@ -7,7 +7,6 @@ use once_cell::sync::Lazy;
 use parking_lot::RwLock as PLRwLock;
 use std::fmt::Display;
 use std::io::{IsTerminal, Write};
-use std::sync::atomic::{AtomicBool, Ordering};
 
 // extra crates: none
 
@@ -24,15 +23,16 @@ static Theme: Lazy<PLRwLock<HashMap<String, String>>> = Lazy::new(|| {
 
 const ansiReset: &str = "\x1b[0m";
 
-static colorEnabled: Lazy<AtomicBool> = Lazy::new(|| {
+// Decided once from the environment and never changed afterwards.
+static colorEnabled: Lazy<bool> = Lazy::new(|| {
     // NO_COLOR convention, and only colorize terminals.
     let off = std::env::var_os("NO_COLOR").is_some() || !std::io::stdout().is_terminal();
-    AtomicBool::new(!off)
+    !off
 });
 
 /// IsColorOn - reports whether colored output is enabled.
 pub fn IsColorOn() -> bool {
-    colorEnabled.load(Ordering::Relaxed)
+    *colorEnabled
 }
 
 /// Color is a stand-in for fatih/color.Color: an ANSI SGR prefix.

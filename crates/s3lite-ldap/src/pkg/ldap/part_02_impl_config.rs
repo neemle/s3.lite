@@ -85,7 +85,11 @@ impl Config {
             "ldap" | "ldaps" => (self.SRVRecordName.as_str(), "tcp"),
             _ => ("", ""),
         };
-        let (_, addrs) = super::dns_srv::LookupSRV(srvService, srvProto, srvName)
+        let lookup = match &self.Resolver {
+            Some(conf) => super::dns_srv::LookupSRVWith(conf, srvService, srvProto, srvName),
+            None => super::dns_srv::LookupSRV(srvService, srvProto, srvName),
+        };
+        let (_, addrs) = lookup
             .map_err(|err| anyhow!("DNS SRV Record lookup error: {}", err))?;
 
         let mut errs: Vec<anyhow::Error> = Vec::new();

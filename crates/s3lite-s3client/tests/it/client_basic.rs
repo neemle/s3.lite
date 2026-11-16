@@ -2,12 +2,11 @@
 use crate::common::*;
 use crate::fake::{Fake, Resp};
 use s3lite_gostd::vendor::net_url::Values;
-use s3lite_s3client::{credentials, BucketLookupDNS, BucketLookupPath, Client, Header, Options, ToErrorResponse};
+use s3lite_s3client::{credentials, BucketLookupDNS, BucketLookupPath, Client, Header, Options, TlsOptions, ToErrorResponse};
 use std::time::Duration;
 
 #[test]
 fn endpoint_is_split_into_scheme_host_and_path_prefix() {
-    let _tls = tls_guard();
     let c = s3lite_s3client::New("http://example.com:9000/some/prefix/", Options::<()>::default()).unwrap();
     let u = c.EndpointURL();
     assert_eq!((u.Scheme.as_str(), u.Host.as_str(), u.Path.as_str()), ("http", "example.com:9000", "/some/prefix"));
@@ -38,20 +37,16 @@ fn empty_endpoint_is_an_error_response() {
 
 #[test]
 fn default_transport_and_tls_knobs() {
-    let _tls = tls_guard();
     assert!(s3lite_s3client::DefaultTransport(false).is_ok());
     assert!(s3lite_s3client::DefaultTransport(true).is_ok());
     // the root list only matters for secure clients: a broken certificate is rejected when the client is built
-    s3lite_s3client::SetRootCAs(vec![vec![1, 2, 3]]);
-    assert!(s3lite_s3client::DefaultTransport(false).is_ok(), "plain http ignores the root list");
-    assert!(s3lite_s3client::DefaultTransport(true).is_err());
-    let e = s3lite_s3client::New("example.com", Options::<()> { Secure: true, ..Default::default() }).unwrap_err();
+    let broken = || TlsOptions { RootCAs: vec![vec![1, 2, 3]], ..Default::default() };
+    assert!(s3lite_s3client::New("example.com", Options::<()> { TLS: broken(), ..Default::default() }).is_ok(), "plain http ignores the root list");
+    let e = s3lite_s3client::New("example.com", Options::<()> { Secure: true, TLS: broken(), ..Default::default() }).unwrap_err();
     assert!(format!("{:#}", e).contains("certificate"), "{:#}", e);
-    s3lite_s3client::SetRootCAs(Vec::new());
-    // insecure mode only applies to clients created afterwards
-    s3lite_s3client::SetInsecureSkipVerify(true);
-    let c = s3lite_s3client::New("example.com", Options::<()> { Secure: true, ..Default::default() }).unwrap();
-    s3lite_s3client::SetInsecureSkipVerify(false);
+    // the knobs belong to the client that was given them
+    let lax = TlsOptions { InsecureSkipVerify: true, ..Default::default() };
+    let c = s3lite_s3client::New("example.com", Options::<()> { Secure: true, TLS: lax, ..Default::default() }).unwrap();
     c.SetCustomTransport(());
 }
 
@@ -135,7 +130,6 @@ async fn presign_with_v2_and_anonymous_credentials() {
 
 #[tokio::test]
 async fn bucket_lookup_selects_path_or_virtual_host_style() {
-    let _tls = tls_guard();
     let fake = constant(Resp::ok()).await;
     let dns = client_with(&fake, |o| o.BucketLookup = BucketLookupDNS);
     let u = dns.PresignedGetObject(&(), "bucket", "o", Duration::from_secs(5), &Values::default()).unwrap();

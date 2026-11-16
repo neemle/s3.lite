@@ -70,9 +70,10 @@ impl ftpDriver {
                     Region: String::new(),
                     BucketLookup: s3_client::BucketLookupAuto,
                     TrailingHeaders: true,
-                    MaxRetries: 0,
+                    MaxRetries: s3_client::NoRetries,
                     CustomMD5: false,
                     CustomSHA256: false,
+                    TLS: Default::default(),
                 })?));
             }
         };
@@ -91,9 +92,10 @@ impl ftpDriver {
             Region: String::new(),
             BucketLookup: s3_client::BucketLookupAuto,
             TrailingHeaders: true,
-            MaxRetries: 0,
+            MaxRetries: s3_client::NoRetries,
             CustomMD5: false,
             CustomSHA256: false,
+            TLS: Default::default(),
         }).map(Arc::new)
     }
 }

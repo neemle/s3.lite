@@ -29,7 +29,7 @@
 //!
 //! # Global state and platform notes
 //!
-//! The only process-wide state is `client::MaxRetry` (an atomic that the client reads per request) and the
+//! The only process-wide state is the
 //! never-freed strings of unknown enum values read from the wire (`BatchJobType`, `ItemState`, `ProfilerType`: a
 //! handful of bytes per distinct value). The collectors are compiled for Linux (`libc`, procfs paths); their unit
 //! tests read fixture trees (`info/sysroot.rs`), their integration tests the real machine.

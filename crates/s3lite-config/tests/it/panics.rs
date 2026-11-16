@@ -1,6 +1,6 @@
 //! Panic paths: a callback or a holder of a config lock that panics must not poison the shared configuration state.
 use crate::common::{clean, kvs, log_capture};
-use s3lite_config::internal::config::{self, batch, browser, callhome, drive, heal, storageclass as sc};
+use s3lite_config::internal::config::{self, storageclass as sc};
 use s3lite_testkit::catch_panic;
 use std::sync::atomic::Ordering;
 
@@ -18,48 +18,6 @@ fn a_panicking_log_hook_surfaces_to_the_caller_and_leaves_the_lookup_usable() {
     let c = sc::LookupConfig(&k, 8).unwrap();
     assert_eq!(c.Standard.Parity, 4, "8 drives default to 4 parity");
     assert_eq!(log.lines.lock().len(), n + 1);
-}
-
-#[test]
-fn panics_while_holding_a_config_lock_do_not_poison_it() {
-    let _e = clean();
-    macro_rules! check {
-        ($lock:expr, $then:expr) => {{
-            let r = catch_panic(|| {
-                let _g = $lock.write();
-                panic!("holder failed");
-            });
-            assert_eq!(r.unwrap_err(), "holder failed");
-            $then
-        }};
-    }
-    let mut b = batch::Config::default();
-    check!(batch::configMu, assert_eq!(b.Clone().ReplicationWait(), std::time::Duration::ZERO));
-    let mut br = browser::Config::default();
-    check!(browser::configLock, {
-        br.Update(browser::Config { HSTSSeconds: 3, ..Default::default() });
-        assert_eq!(br.GetHSTSSeconds(), 3);
-    });
-    let c = callhome::Config::default();
-    check!(callhome::configLock, assert!(!c.Enabled()));
-    let mut d = drive::Config::default();
-    check!(drive::configLk, {
-        d.Update(drive::Config { MaxTimeout: std::time::Duration::from_secs(5) }).unwrap();
-        assert_eq!(d.GetMaxTimeout(), std::time::Duration::from_secs(5));
-    });
-    let mut h = heal::Config::default();
-    check!(heal::configMutex, {
-        h.Update(heal::Config { Bitrot: "on".into(), ..Default::default() });
-        assert_eq!(h.BitrotScanCycle(), 0);
-    });
-    let s = sc::Config::default();
-    check!(sc::ConfigLock, assert_eq!(s.GetParityForSC(""), -1));
-    let mut site = config::Site::default();
-    check!(config::siteLK, {
-        site.Update(config::Site { name: "n".into(), region: "r".into() });
-        assert_eq!(site.Name(), "n");
-    });
-    b.Update(batch::Config::default());
 }
 
 #[test]

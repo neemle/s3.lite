@@ -22,7 +22,7 @@
 //! # Behaviour worth knowing
 //!
 //! * The leading `ctx: &C` argument of every call accepts any type and is ignored; cancel by dropping the future.
-//! * Buffered requests are retried up to `MaxRetries` (or the process wide [`MaxRetry`]) times with jittered exponential
+//! * Buffered requests are retried up to `MaxRetries` (or [`DefaultMaxRetry`]) times with jittered exponential
 //!   back-off (200 ms unit, 1 s cap) on throttling codes, 408/429/499/5xx statuses and dropped connections; refused
 //!   connections, 4xx answers and cancelled contexts are not retried. A region mismatch error moves the cached bucket
 //!   region and retries once for free; `ExpiredToken` expires the credentials.
@@ -30,7 +30,7 @@
 //!   chunk signature chain (`aws-chunked`); over HTTPS the payload is sent as `UNSIGNED-PAYLOAD`.
 //! * Putting an object of unknown size (`-1`) is always a multipart upload; a failed multipart upload is aborted.
 //! * `GetObject` is lazy: the first read or `Stat` issues the request; `Seek` / `ReadAt` use range requests.
-//! * [`SetRootCAs`] and [`SetInsecureSkipVerify`] are process wide and affect clients created afterwards. Clients for
+//! * The TLS knobs of a client are `Options::TLS` ([`TlsOptions`]: extra root CAs, skip verification). Clients for
 //!   `https` endpoints need a process level rustls `CryptoProvider` (the server installs aws-lc-rs at startup; rustls
 //!   cannot choose one itself when several backends are linked).
 //!
@@ -58,7 +58,7 @@ pub use pkg::{credentials, encrypt, policy, replication, s3utils, set, tags};
 pub use types::*;
 pub use client::*;
 pub use object::Object;
-pub use snowball::{SetSnowballContentResolver, SnowballContentResolver};
+pub use snowball::SnowballContentResolver;
 
 #[cfg(test)]
 mod tests;

@@ -41,20 +41,14 @@ pub struct Config {
     pub Frequency: SignedDuration,
 }
 
-pub static configLock: parking_lot::RwLock<()> = parking_lot::RwLock::new(());
-
 impl Config {
     // Enabled - indicates if callhome is enabled or not
     pub fn Enabled(&self) -> bool {
-        let _g = configLock.read();
-
         self.Enable
     }
 
     // FrequencyDur - returns the currently configured callhome frequency
     pub fn FrequencyDur(&self) -> Duration {
-        let _g = configLock.read();
-
         if self.Frequency == SignedDuration::ZERO {
             return callhomeCycleDefault;
         }
@@ -65,8 +59,6 @@ impl Config {
 
     // Update updates new callhome frequency
     pub fn Update(&mut self, ncfg: Config) {
-        let _g = configLock.write();
-
         self.Enable = ncfg.Enable;
         self.Frequency = ncfg.Frequency;
     }

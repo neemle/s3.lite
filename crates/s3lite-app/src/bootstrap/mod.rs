@@ -7,7 +7,7 @@
 //! fills a variable are forced here so a bad env value fails at boot, not later.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 
-use s3lite_api::cmd::{registerSnowballContentResolver, SRError};
+use s3lite_api::cmd::SRError;
 use s3lite_types::cmd::{registerCloneableTyped, registerErrorCloners};
 use s3lite_api::{internal, pkg, s3_client};
 
@@ -67,15 +67,12 @@ fn install_envs() {
     s3lite_services::envs::install_lower_envs();
 }
 
-/// Typed errors that must survive &Error -> Error re-wrapping (anyhow::Error is not Clone), and the object-reader
-/// resolver of the batch-replicate snowball writer.
+/// Typed errors that must survive &Error -> Error re-wrapping (anyhow::Error is not Clone).
 fn register_typed_errors() {
     registerErrorCloners();
     // site-replication errors (the type lives in the services, the registry in s3lite-types).
     registerCloneableTyped::<SRError>();
     register_typed_error_cloners();
-    // batch replicate: lets the S3 client snowball writer read the object readers of the job (was never registered, small objects were dropped).
-    registerSnowballContentResolver();
 }
 
 /// The Go `init()` of every package and of the `cmd` files, in the order Go runs them.
@@ -104,10 +101,9 @@ fn init_cmd_files(app: App) {
     use s3lite_types::cmd::xlVersionCurrent;
     use s3lite_types::reloc::usage_cache::hashPathCutSet;
     use s3lite_xl_storage::cmd::alignedBuf;
-    use s3lite_services::cmd::{globals, metrics, metrics_resource, metrics_v2};
+    use s3lite_services::cmd::{metrics, metrics_resource, metrics_v2};
     crate::cmd::common_main::init(app); // common-main.go
     let _ = &*hashPathCutSet; // data-usage-cache.go
-    globals::init(); // globals.go
     // metacache-set.go: gob.Register -- not applicable in Rust.
     metrics_resource::init_metrics_resource(&app.tele); // metrics-resource.go
     metrics_v2::init_metrics_v2(&app.tele); // metrics-v2.go

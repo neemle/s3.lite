@@ -83,7 +83,7 @@ impl BatchJobReplicateV1 {
             InMemory: *r.Source.Snowball.InMemory.as_ref().unwrap(),
             Compress: *r.Source.Snowball.Compress.as_ref().unwrap(),
             SkipErrs: *r.Source.Snowball.SkipErrs.as_ref().unwrap(),
-            ..Default::default()
+            Resolver: Some(snowballContentResolver),
         };
 
         let uploadCtx = ctx.child(); let cancelUpload = uploadCtx.clone();
@@ -347,8 +347,8 @@ impl tokio::io::AsyncRead for snowballGR {
     }
 }
 
-// registerSnowballContentResolver teaches the S3 client how to read the `Content` values the batch
-// replication job hands to PutObjectsSnowball (Go: any io.Reader). Called once at startup (bootstrap).
-pub fn registerSnowballContentResolver() {
-    s3c::SetSnowballContentResolver(|c| c.downcast_ref::<Arc<parking_lot::Mutex<GetObjectReader>>>().map(|a| Box::new(snowballGR(a.clone())) as Box<dyn tokio::io::AsyncRead + Send + Unpin>));
+// snowballContentResolver teaches the S3 client how to read the `Content` values the batch replication job hands
+// to PutObjectsSnowball (Go: any io.Reader); it is the `Resolver` of the job's `SnowballOptions`.
+pub fn snowballContentResolver(c: &(dyn std::any::Any + Send)) -> Option<Box<dyn tokio::io::AsyncRead + Send + Unpin>> {
+    c.downcast_ref::<Arc<parking_lot::Mutex<GetObjectReader>>>().map(|a| Box::new(snowballGR(a.clone())) as Box<dyn tokio::io::AsyncRead + Send + Unpin>)
 }

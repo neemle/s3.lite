@@ -99,13 +99,6 @@ pub const diskMinInodes: i64 = 1000;
 // tlsClientSessionCacheSize is the cache size for client sessions.
 pub const tlsClientSessionCacheSize: usize = 100;
 
-// func init()
-pub fn init() {
-    // Injected to prevent circular dependency.
-    // TODO(port): pubsub.GetByteBuffer = grid.GetByteBuffer
-    *pubsub::GetByteBuffer.write() = grid::GetByteBuffer;
-}
-
 pub use s3lite_types::reloc::layout::{disksLayout, poolDisksLayout, serverCtxt};
 
 // NOTE(port): Go package-level `var`s become `Lazy<PLRwLock<T>>` statics (interior mutability);

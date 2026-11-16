@@ -153,30 +153,24 @@ fn tls_config_converts_to_rustls() {
 // DNS SRV
 // ------------------------------------------------------------------------------------------------
 
-static RESOLVER: Mutex<()> = Mutex::new(());
-
-// The resolver override is process wide: tests that use it run one at a time.
-fn with_resolver<R>(server: String, f: impl FnOnce() -> R) -> R {
-    let _guard = RESOLVER.lock().unwrap_or_else(|e| e.into_inner());
-    dns_srv::SetResolverConf(Some(dns_srv::DnsConf { servers: vec![server], search: vec![], ndots: 1, timeout: Duration::from_secs(2), attempts: 1 }));
-    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f));
-    dns_srv::SetResolverConf(None);
-    r.unwrap_or_else(|p| std::panic::resume_unwind(p))
+// The resolver of a Config is its own: the tests no longer serialize on a process-wide override.
+fn with_resolver<R>(server: String, f: impl FnOnce(Option<dns_srv::DnsConf>) -> R) -> R {
+    f(Some(dns_srv::DnsConf { servers: vec![server], search: vec![], ndots: 1, timeout: Duration::from_secs(2), attempts: 1 }))
 }
 
-fn srv_cfg(mode: &str) -> Config {
-    Config { Enabled: true, ServerAddr: "example.com".into(), SRVRecordName: mode.into(), ServerInsecure: true, LookupBindDN: SVC_DN.into(), LookupBindPassword: SVC_PW.into(), ..Default::default() }
+fn srv_cfg(mode: &str, resolver: &Option<dns_srv::DnsConf>) -> Config {
+    Config { Enabled: true, ServerAddr: "example.com".into(), SRVRecordName: mode.into(), ServerInsecure: true, LookupBindDN: SVC_DN.into(), LookupBindPassword: SVC_PW.into(), Resolver: resolver.clone(), ..Default::default() }
 }
 
 #[test]
 fn connect_through_srv_records() {
     let srv = Server::dir(testdir::standard());
     let (stub, log) = dnsstub::logged_stub(vec![(1, 1, srv.port, "localhost.".into())], 0);
-    with_resolver(stub, || {
-        let c = srv_cfg("ldap");
+    with_resolver(stub, |r| {
+        let c = srv_cfg("ldap", &r);
         let mut conn = c.Connect().expect("the SRV target is dialed on its own port");
         c.LookupBind(&mut conn).unwrap();
-        let mut c = srv_cfg("on");
+        let mut c = srv_cfg("on", &r);
         c.Connect().expect("service-less lookup of the name itself");
         c.SRVRecordName = "ldaps".into();
         c.Connect().expect("the service name only selects the DNS name, TLS comes from the configuration");
@@ -189,8 +183,8 @@ fn connect_through_srv_records() {
 fn srv_targets_work_with_tls_names() {
     let srv = Server::dir_ldaps(testdir::standard());
     let stub = dnsstub::stub(vec![(1, 1, srv.port, "localhost.".into())], 0);
-    with_resolver(stub, || {
-        let mut c = srv_cfg("ldaps");
+    with_resolver(stub, |r| {
+        let mut c = srv_cfg("ldaps", &r);
         c.ServerInsecure = false;
         c.TLS = Some(trusting());
         let mut conn = c.Connect().expect("the SRV target `localhost.` is dialed and verified as `localhost`");
@@ -204,8 +198,8 @@ fn srv_failover_and_failures() {
     let dead: u16 = closed_addr().rsplit(':').next().unwrap().parse().unwrap();
     // priority order decides: the dead server is tried first, the live one second
     let stub = dnsstub::stub(vec![(2, 1, live.port, "localhost.".into()), (1, 1, dead, "localhost.".into())], 0);
-    with_resolver(stub, || {
-        let c = srv_cfg("ldap");
+    with_resolver(stub, |r| {
+        let c = srv_cfg("ldap", &r);
         let mut conn = c.Connect().expect("falls through to the second record");
         c.LookupBind(&mut conn).unwrap();
     });
@@ -213,13 +207,13 @@ fn srv_failover_and_failures() {
 
     let dead2: u16 = closed_addr().rsplit(':').next().unwrap().parse().unwrap();
     let stub = dnsstub::stub(vec![(1, 1, dead, "localhost.".into()), (2, 1, dead2, "localhost.".into())], 0);
-    let e = with_resolver(stub, || srv_cfg("ldap").Connect().unwrap_err());
+    let e = with_resolver(stub, |r| srv_cfg("ldap", &r).Connect().unwrap_err());
     let text = e.to_string();
     assert!(text.starts_with("could not connect to any LDAP server: Connect err to localhost.:"), "{}", text);
     assert!(text.contains(&format!("localhost.:{} - ", dead)) && text.contains(&format!("; Connect err to localhost.:{} - ", dead2)), "{}", text);
 
     let stub = dnsstub::stub(vec![], 3);
-    let e = with_resolver(stub.clone(), || srv_cfg("ldap").Connect().unwrap_err());
+    let e = with_resolver(stub.clone(), |r| srv_cfg("ldap", &r).Connect().unwrap_err());
     assert_eq!(e.to_string(), format!("DNS SRV Record lookup error: lookup _ldap._tcp.example.com on {}: no such host", stub));
 }
 

@@ -301,8 +301,6 @@ pub static DefaultRegionKVS: Lazy<KVS> = Lazy::new(|| {
     ])
 });
 
-pub static siteLK: Lazy<RwLock<()>> = Lazy::new(|| RwLock::new(()));
-
 /// Site - holds site info - name and region.
 #[derive(Debug, Clone, Default)]
 pub struct Site {
@@ -313,22 +311,17 @@ pub struct Site {
 impl Site {
     /// Update safe update the new site name and region
     pub fn Update(&mut self, n: Site) {
-        let _g = siteLK.write();
         self.name = n.name;
         self.region = n.region;
     }
 
     /// Name returns currently configured site name
     pub fn Name(&self) -> String {
-        let _g = siteLK.read();
-
         self.name.clone()
     }
 
     /// Region returns currently configured site region
     pub fn Region(&self) -> String {
-        let _g = siteLK.read();
-
         self.region.clone()
     }
 }

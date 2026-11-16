@@ -19,6 +19,7 @@ impl<T> IntoOptions for Options<T> {
             BucketLookup: self.BucketLookup,
             TrailingHeaders: self.TrailingHeaders,
             MaxRetries: self.MaxRetries,
+            TLS: self.TLS,
         }
     }
 }
@@ -32,6 +33,7 @@ impl<'a, T> IntoOptions for &'a Options<T> {
             BucketLookup: self.BucketLookup,
             TrailingHeaders: self.TrailingHeaders,
             MaxRetries: self.MaxRetries,
+            TLS: self.TLS.clone(),
         }
     }
 }

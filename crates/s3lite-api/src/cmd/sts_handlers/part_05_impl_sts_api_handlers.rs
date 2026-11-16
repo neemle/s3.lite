@@ -65,7 +65,7 @@ impl stsAPIHandlers {
             return;
         }
 
-        let loginReservation = reserveSTSLDAPLogin(&self.app.iam, r);
+        let loginReservation = reserveSTSLDAPLogin(self.ldapLoginLimiter, &self.app.iam, r);
         let loginReservation = match loginReservation {
             None => {
                 writeSTSThrottledResponse(w);

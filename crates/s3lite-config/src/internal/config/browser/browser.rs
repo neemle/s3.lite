@@ -54,9 +54,6 @@ pub static DefaultKVS: once_cell::sync::Lazy<config::KVS> = once_cell::sync::Laz
     ])
 });
 
-// configLock is a global lock for browser config
-pub static configLock: parking_lot::RwLock<()> = parking_lot::RwLock::new(());
-
 // Config storage class configuration
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Config {
@@ -75,7 +72,6 @@ pub struct Config {
 impl Config {
     // Update Updates browser with new config
     pub fn Update(&mut self, newCfg: Config) {
-        let _g = configLock.write();
         self.CSPPolicy = newCfg.CSPPolicy;
         self.HSTSSeconds = newCfg.HSTSSeconds;
         self.HSTSIncludeSubdomains = newCfg.HSTSIncludeSubdomains;
@@ -85,19 +81,16 @@ impl Config {
 
     // GetCSPolicy - Get the Content security Policy
     pub fn GetCSPolicy(&self) -> String {
-        let _g = configLock.read();
         self.CSPPolicy.clone()
     }
 
     // GetHSTSSeconds - Get the Content security Policy
     pub fn GetHSTSSeconds(&self) -> i64 {
-        let _g = configLock.read();
         self.HSTSSeconds
     }
 
     // IsHSTSIncludeSubdomains - is HSTS 'includeSubdomains' directive enabled
     pub fn IsHSTSIncludeSubdomains(&self) -> String {
-        let _g = configLock.read();
         if self.HSTSSeconds > 0 && self.HSTSIncludeSubdomains {
             return config::EnableOn.to_string();
         }
@@ -106,7 +99,6 @@ impl Config {
 
     // IsHSTSPreload - is HSTS 'preload' directive enabled
     pub fn IsHSTSPreload(&self) -> String {
-        let _g = configLock.read();
         if self.HSTSSeconds > 0 && self.HSTSPreload {
             return config::EnableOn.to_string();
         }
@@ -115,7 +107,6 @@ impl Config {
 
     // GetReferPolicy - Get the ReferPolicy
     pub fn GetReferPolicy(&self) -> String {
-        let _g = configLock.read();
         self.ReferrerPolicy.clone()
     }
 }

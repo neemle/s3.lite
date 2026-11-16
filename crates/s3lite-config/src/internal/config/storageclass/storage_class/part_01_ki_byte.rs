@@ -94,9 +94,6 @@ impl<'de> Deserialize<'de> for StorageClass {
     }
 }
 
-// ConfigLock is a global lock for storage-class config
-pub static ConfigLock: parking_lot::RwLock<()> = parking_lot::RwLock::new(());
-
 // Config storage class configuration
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]
 #[serde(default)]
@@ -259,7 +256,6 @@ impl Config {
     //	is returned, the caller is expected to choose the right parity
     //	at that point.
     pub fn GetParityForSC(&self, sc: &str) -> i32 {
-        let _g = ConfigLock.read();
         match sc.trim() {
             RRS => {
                 if !self.initialized {
@@ -286,7 +282,6 @@ impl Config {
 
         let mut inlineBlock: i64;
         {
-            let _g = ConfigLock.read();
             inlineBlock = (128 * KiByte) as i64;
             if self.initialized {
                 inlineBlock = self.inlineBlock;
@@ -304,7 +299,6 @@ impl Config {
     // bucket this value is automatically chosen to 1/8th of the this value, make
     // sure to put this into consideration when choosing this value.
     pub fn InlineBlock(&self) -> i64 {
-        let _g = ConfigLock.read();
         if !self.initialized {
             return (128 * KiByte) as i64;
         }
@@ -316,7 +310,6 @@ impl Config {
     //
     // Default is "availability" optimized, unless this is configured.
     pub fn CapacityOptimized(&self) -> bool {
-        let _g = ConfigLock.read();
         if !self.initialized {
             return false;
         }
@@ -329,7 +322,6 @@ impl Config {
     //
     // Default is "availability" optimized.
     pub fn AvailabilityOptimized(&self) -> bool {
-        let _g = ConfigLock.read();
         if !self.initialized {
             return true;
         }
@@ -338,7 +330,6 @@ impl Config {
 
     // Update update storage-class with new config
     pub fn Update(&mut self, newCfg: Config) {
-        let _g = ConfigLock.write();
         self.RRS = newCfg.RRS;
         self.Standard = newCfg.Standard;
         self.Optimize = newCfg.Optimize;

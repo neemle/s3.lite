@@ -21,9 +21,6 @@ pub(super) const adminAPIPrefix: &str = "/v3";
 pub(super) const libraryName: &str = "madmin-go";
 pub(super) const libraryVersion: &str = "3.0.0";
 
-/// MaxRetry is the maximum number of retries before stopping.
-pub static MaxRetry: AtomicIsize = AtomicIsize::new(10);
-
 pub(super) const defaultRegion: &str = "us-east-1";
 
 pub(super) const awsEncodeSet: &AsciiSet = &NON_ALPHANUMERIC.remove(b'-').remove(b'_').remove(b'.').remove(b'~');

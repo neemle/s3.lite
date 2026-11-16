@@ -1,0 +1,148 @@
+{
+ "schema": "globals-allowlist/1",
+ "note": "what may stay process-global for good (AppState design section 7); counted separately by globals_census.py",
+ "allow": [
+  {
+   "reason": "logging is process-wide by owner directive (design section 7): output, targets, flags, formatters, hooks, exit hook",
+   "files": {
+    "crates/s3lite-logger/src/internal/logger/console.rs": [
+     "ExitFunc"
+    ],
+    "crates/s3lite-logger/src/internal/logger/hooks.rs": [
+     "hooks"
+    ],
+    "crates/s3lite-logger/src/internal/logger/logger/part_01_magic_highway_hash256_key.rs": [
+     "DisableLog",
+     "Output",
+     "anonFlag",
+     "errorFmtFunc",
+     "jsonFlag",
+     "quietFlag",
+     "trimStrings"
+    ],
+    "crates/s3lite-logger/src/internal/logger/targets.rs": [
+     "consoleTgt",
+     "systemTargetInitMu"
+    ]
+   }
+  },
+  {
+   "reason": "log-sink hook a lower crate cannot name the logger for; installed once by the composition root (design section 7)",
+   "files": {
+    "crates/s3lite-config/src/internal/config/storageclass/storage_class/part_02_lookup_config.rs": [
+     "LOG_ONCE_HOOK"
+    ],
+    "crates/s3lite-hash/src/internal/hash/checksum/part_01_hash_log_if.rs": [
+     "LOG_IF_HOOK"
+    ],
+    "crates/s3lite-http/src/internal/rest/log_hook.rs": [
+     "LOG_EVENT_HOOK",
+     "LOG_ONCE_HOOK"
+    ],
+    "crates/s3lite-rt/src/supervisor.rs": [
+     "SINK"
+    ]
+   }
+  },
+  {
+   "reason": "tokio runtime handle of the process (design section 7)",
+   "files": {
+    "crates/s3lite-rt/src/lib.rs": [
+     "RT_HANDLE"
+    ]
+   }
+  },
+  {
+   "reason": "process-wide root cancellation token; stays until the optional step D (design section 7, owner decision 2)",
+   "files": {
+    "crates/s3lite-kernel/src/domain/kernel/global_context.rs": [
+     "GlobalContext"
+    ]
+   }
+  },
+  {
+   "reason": "registry filled once at start (help text of deprecated sub-systems, JWT/OpenID signing methods) and the buffer pool of the JWT parser (design section 7)",
+   "files": {
+    "crates/s3lite-config/src/internal/config/config/part_01_error_config.rs": [
+     "HelpDeprecatedSubSysMap"
+    ],
+    "crates/s3lite-auth/src/jwt/parser/part_01_jwtgo.rs": [
+     "SigningMethodHS256",
+     "SigningMethodHS384",
+     "SigningMethodHS512",
+     "base64BufPool",
+     "hmacSigners"
+    ],
+    "crates/s3lite-auth/src/jwt_v4/part_01_validation_error_malformed.rs": [
+     "signingMethods"
+    ],
+    "crates/s3lite-idp/src/internal/config/identity/openid/ecdsa_sha3_contrib.rs": [
+     "SigningMethodES3256",
+     "SigningMethodES3384",
+     "SigningMethodES3512"
+    ],
+    "crates/s3lite-idp/src/internal/config/identity/openid/rsa_sha3_contrib.rs": [
+     "SigningMethodRS3256",
+     "SigningMethodRS3384",
+     "SigningMethodRS3512"
+    ]
+   }
+  },
+  {
+   "reason": "pure cache that cannot change behaviour: DNS answers, interned policy strings, mount point probes (design section 7)",
+   "files": {
+    "crates/s3lite-kernel/src/domain/kernel/hostaddr.rs": [
+     "globalDNSCache"
+    ],
+    "crates/s3lite-policy/src/domain/policy/types.rs": [
+     "INTERNED"
+    ],
+    "crates/s3lite-sysio/src/mountinfo/mountinfo_windows.rs": [
+     "mountPointCache"
+    ]
+   }
+  },
+  {
+   "reason": "terminal colour switch of the console output (Go color.NoColor), part of process-wide logging output",
+   "files": {
+    "crates/s3lite-kernel/src/domain/kernel/color/color.rs": [
+     "NoColor"
+    ]
+   }
+  },
+  {
+   "reason": "mirror of the process environment itself: the Get/Lookup on/off switch, its test lock and the trust roots of env+tls lookups set once at boot",
+   "files": {
+    "crates/s3lite-kernel/src/pkg/env.rs": [
+     "envOff",
+     "setEnvMutex",
+     "globalRootCAs"
+    ]
+   }
+  },
+  {
+   "reason": "diagnostic limiter of the stack dumps written to stderr over the process lifetime",
+   "files": {
+    "crates/s3lite-kernel/src/internal/ioutil/ioutil/part_01_io_closer.rs": [
+     "deadlineWorkPanics"
+    ]
+   }
+  },
+  {
+   "reason": "OS signal registration itself (design section 7): whether SIGHUP is taken by the certificate reloader",
+   "files": {
+    "crates/s3lite-http/src/pkg/certs/part_01_cert_pool.rs": [
+     "SIGHUP_RELOADS"
+    ]
+   }
+  },
+  {
+   "reason": "compat switch read once from MINIO_API_LEGACY_BUCKET_RESOURCE_MATCH (an env constant); the setter is only used by its own test",
+   "files": {
+    "crates/s3lite-policy/src/domain/policy/statement.rs": [
+     "LEGACY_BUCKET_RESOURCE_MATCH"
+    ]
+   }
+  }
+ ]
+}

@@ -72,6 +72,8 @@ pub struct TargetList {
 
     pub statLock: PlRwLock<()>,
     pub targetStats: PlRwLock<HashMap<TargetID, targetStat>>,
+    // the send workers are started once per list (Go: the `startOnce sync.Once` field)
+    pub startOnce: std::sync::Once,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -395,12 +397,10 @@ impl TargetList {
     }
 }
 
-pub static startOnce: std::sync::Once = std::sync::Once::new();
-
 impl TargetList {
     // Init initialize target send workers.
     pub fn Init(self: &Arc<Self>, workers: usize) -> Arc<Self> {
-        startOnce.call_once(|| {
+        self.startOnce.call_once(|| {
             let list = self.clone();
             tokio::spawn(async move { list.startSendWorkers(workers).await });
         });

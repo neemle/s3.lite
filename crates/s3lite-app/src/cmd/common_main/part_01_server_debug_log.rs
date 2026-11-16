@@ -83,10 +83,8 @@ pub fn init(app: App) {
     // TODO(port): gob.Register(map[string]string{})
     // TODO(port): gob.Register(map[string]any{})
 
-    // All S3 client and madmin-go API operations shall be performed only once,
-    // another way to look at this is we are turning off retries.
-    s3c::MaxRetry.store(1, Ordering::SeqCst);
-    madmin::MaxRetry.store(1, Ordering::SeqCst);
+    // All S3 client and madmin-go API operations shall be performed only once, another way to look at this is we
+    // are turning off retries: every s3c client is built with `MaxRetries: s3c::NoRetries` (madmin has no retries).
 
     *app.life.current_release_time.write() = GetCurrentReleaseTime().unwrap_or_default();
 }

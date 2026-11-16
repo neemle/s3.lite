@@ -155,7 +155,7 @@ async fn the_subscriber_limit_is_enforced_and_released() {
     assert_eq!(ps.Subscribers(), 1, "a refused subscription does not leak a slot");
     let (txj, _rxj) = mpsc::channel(1);
     let err = ps
-        .SubscribeJSON(MaskAll, txj, CancellationToken::new(), SubscribeJSONOpts { filter: None, tracker: None })
+        .SubscribeJSON(MaskAll, txj, CancellationToken::new(), SubscribeJSONOpts { filter: None, tracker: None, byteBuffer: None })
         .unwrap_err();
     assert!(err.to_string().contains("limit"));
     done.cancel();
@@ -171,7 +171,7 @@ async fn subscribe_json_pumps_newline_terminated_json_and_releases_the_tracker()
     let done = CancellationToken::new();
     let tracker = TaskTracker::new();
     let filter: SubFilter<Ev> = Some(Arc::new(|e: &Ev| e.msg != "skip"));
-    ps.SubscribeJSON(Mask(1), tx, done.clone(), SubscribeJSONOpts { filter, tracker: Some(tracker.clone()) }).unwrap();
+    ps.SubscribeJSON(Mask(1), tx, done.clone(), SubscribeJSONOpts { filter, tracker: Some(tracker.clone()), byteBuffer: None }).unwrap();
     assert_eq!(ps.Subscribers(), 1);
     ps.Publish(ev(1, "skip"));
     ps.Publish(ev(2, "other type"));
@@ -191,12 +191,10 @@ async fn subscribe_json_uses_the_configurable_buffer_source() {
     let ps = New::<Ev, Mask>(0);
     let (tx, mut rx) = mpsc::channel(8);
     let done = CancellationToken::new();
-    let old = *GetByteBuffer.read();
-    *GetByteBuffer.write() = || Vec::with_capacity(16 * 1024);
-    ps.SubscribeJSON(MaskAll, tx, done.clone(), SubscribeJSONOpts { filter: None, tracker: None }).unwrap();
+    let big: fn() -> Vec<u8> = || Vec::with_capacity(16 * 1024);
+    ps.SubscribeJSON(MaskAll, tx, done.clone(), SubscribeJSONOpts { filter: None, tracker: None, byteBuffer: Some(big) }).unwrap();
     ps.Publish(ev(1, "x"));
     let line = rx.recv().await.unwrap();
-    *GetByteBuffer.write() = old;
     assert!(line.capacity() >= 16 * 1024);
     assert_eq!(line, b"{\"kind\":1,\"msg\":\"x\"}\n");
     done.cancel();
@@ -207,7 +205,7 @@ async fn subscribe_json_stops_when_an_item_cannot_be_serialized() {
     let ps = New::<Ev, Mask>(0);
     let (tx, mut rx) = mpsc::channel(8);
     let tracker = TaskTracker::new();
-    ps.SubscribeJSON(MaskAll, tx, CancellationToken::new(), SubscribeJSONOpts { filter: None, tracker: Some(tracker.clone()) }).unwrap();
+    ps.SubscribeJSON(MaskAll, tx, CancellationToken::new(), SubscribeJSONOpts { filter: None, tracker: Some(tracker.clone()), byteBuffer: None }).unwrap();
     ps.Publish(ev(1, "poison"));
     eventually("pump gave up", || ps.Subscribers() == 0).await;
     assert!(rx.try_recv().is_err());
@@ -221,7 +219,7 @@ async fn subscribe_json_stops_when_done_fires_while_the_output_is_blocked() {
     let ps = New::<Ev, Mask>(0);
     let (tx, _rx_kept_full) = mpsc::channel(1);
     let done = CancellationToken::new();
-    ps.SubscribeJSON(MaskAll, tx, done.clone(), SubscribeJSONOpts { filter: None, tracker: None }).unwrap();
+    ps.SubscribeJSON(MaskAll, tx, done.clone(), SubscribeJSONOpts { filter: None, tracker: None, byteBuffer: None }).unwrap();
     // the first line fills the one-slot output, the second one blocks inside send
     ps.Publish(ev(1, "a"));
     ps.Publish(ev(1, "b"));

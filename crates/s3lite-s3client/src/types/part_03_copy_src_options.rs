@@ -119,6 +119,8 @@ pub struct SnowballOptions {
     // SkipErrs if enabled will skip any errors while reading the
     // object content while creating the snowball archive
     pub SkipErrs: bool,
+    // Resolver turns the `Content` of an object of a type the client does not know into a reader.
+    pub Resolver: Option<crate::snowball::SnowballContentResolver>,
 }
 
 /// SnowballObject contains information about a single object to be added to the snowball.

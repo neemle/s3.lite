@@ -151,18 +151,6 @@ fn child_entry() {
 }
 
 #[test]
-fn a_panic_inside_a_locked_section_leaves_the_accessors_usable() {
-    let _e = clean();
-    let c = sc::Config::default();
-    let r = catch_panic(|| {
-        let _g = sc::ConfigLock.write();
-        panic!("boom while holding the config lock");
-    });
-    assert_eq!(r.unwrap_err(), "boom while holding the config lock");
-    assert_eq!(c.GetParityForSC("STANDARD"), -1, "parking_lot locks are not poisoned");
-}
-
-#[test]
 fn config_accessors_before_and_after_update() {
     let c = sc::Config::default();
     assert_eq!(c.GetParityForSC("REDUCED_REDUNDANCY"), -1);
