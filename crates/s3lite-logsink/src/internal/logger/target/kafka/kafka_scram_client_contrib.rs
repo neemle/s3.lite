@@ -4,19 +4,19 @@ use super::*;
 use crate::prelude::*;
 
 use crate::vendor::sarama;
-use super::scram;
+use rsasl::prelude::{Mechname, SASLClient, SASLConfig, Session, State};
 
 pub fn initScramClient(cfg: &Config, config: &mut sarama::Config) {
     match cfg.SASL.Mechanism.to_lowercase().as_str() {
         "sha512" => {
             config.Net.SASL.SCRAMClientGeneratorFunc = Some(Box::new(|| -> Box<dyn sarama::SCRAMClient> {
-                Box::new(XDGSCRAMClient { Client: None, ClientConversation: None, HashGeneratorFcn: KafkaSHA512 })
+                Box::new(XDGSCRAMClient::new(SCRAM_SHA_512))
             }));
             config.Net.SASL.Mechanism = sarama::SASLMechanism(sarama::SASLTypeSCRAMSHA512.to_string());
         }
         "sha256" => {
             config.Net.SASL.SCRAMClientGeneratorFunc = Some(Box::new(|| -> Box<dyn sarama::SCRAMClient> {
-                Box::new(XDGSCRAMClient { Client: None, ClientConversation: None, HashGeneratorFcn: KafkaSHA256 })
+                Box::new(XDGSCRAMClient::new(SCRAM_SHA_256))
             }));
             config.Net.SASL.Mechanism = sarama::SASLMechanism(sarama::SASLTypeSCRAMSHA256.to_string());
         }
@@ -27,48 +27,46 @@ pub fn initScramClient(cfg: &Config, config: &mut sarama::Config) {
     }
 }
 
-// KafkaSHA256 is a function that returns a crypto/sha256 hasher and should be used
-// to create Client objects configured for SHA-256 hashing.
-pub static KafkaSHA256: scram::HashGeneratorFcn = scram::HashGeneratorFcn(|| Box::new(<sha2::Sha256 as Default>::default()));
+const SCRAM_SHA_256: &[u8] = b"SCRAM-SHA-256";
+const SCRAM_SHA_512: &[u8] = b"SCRAM-SHA-512";
 
-// KafkaSHA512 is a function that returns a crypto/sha512 hasher and should be used
-// to create Client objects configured for SHA-512 hashing.
-pub static KafkaSHA512: scram::HashGeneratorFcn = scram::HashGeneratorFcn(|| Box::new(<sha2::Sha512 as Default>::default()));
-
-// XDGSCRAMClient implements the client-side of an authentication
-// conversation with a server.  A new conversation must be created for
-// each authentication attempt.
+/// XDGSCRAMClient is the client side of one SCRAM authentication conversation (RFC 5802 / 7677), on top of `rsasl`.
+/// A new client must be created for each authentication attempt.
 pub struct XDGSCRAMClient {
-    pub Client: Option<scram::Client>,
-    pub ClientConversation: Option<scram::ClientConversation>,
-    pub HashGeneratorFcn: scram::HashGeneratorFcn,
+    mechanism: &'static [u8],
+    session: Option<Session>,
+    done: bool,
 }
 
 impl XDGSCRAMClient {
-    // Begin constructs a SCRAM client component based on a given hash.Hash
-    // factory receiver.  This constructor will normalize the username, password
-    // and authzID via the SASLprep algorithm, as recommended by RFC-5802.  If
-    // SASLprep fails, the method returns an error.
+    pub fn new(mechanism: &'static [u8]) -> XDGSCRAMClient {
+        XDGSCRAMClient { mechanism, session: None, done: false }
+    }
+
+    /// Begin constructs the SCRAM conversation for the user name, the password and the optional authorization id.
     pub fn Begin(&mut self, userName: &str, password: &str, authzID: &str) -> Result<()> {
-        let client = scram::HashGeneratorFcn::NewClient(&self.HashGeneratorFcn, userName, password, authzID)?;
-        self.ClientConversation = Some(client.NewConversation());
-        self.Client = Some(client);
+        let authz = Some(authzID.to_string()).filter(|a| !a.is_empty());
+        let config = SASLConfig::with_credentials(authz, userName.to_string(), password.to_string())?;
+        let mech = Mechname::parse(self.mechanism)?;
+        self.session = Some(SASLClient::new(config).start_suggested(&[mech])?);
+        self.done = false;
         Ok(())
     }
 
-    // Step takes a string provided from a server (or just an empty string for the
-    // very first conversation step) and attempts to move the authentication
-    // conversation forward.  It returns a string to be sent to the server or an
-    // error if the server message is invalid.  Calling Step after a conversation
-    // completes is also an error.
+    /// Step takes the message of the server (empty for the first step) and returns the message for the server.
     pub fn Step(&mut self, challenge: &str) -> Result<String> {
-        let response = self.ClientConversation.as_mut().unwrap().Step(challenge)?;
-        Ok(response)
+        let session = self.session.as_mut().ok_or_else(|| anyhow!("scram: Step before Begin"))?;
+        let input = if challenge.is_empty() { None } else { Some(challenge.as_bytes()) };
+        let mut out = std::io::Cursor::new(Vec::new());
+        if let State::Finished(_) = session.step(input, &mut out)? {
+            self.done = true;
+        }
+        Ok(String::from_utf8(out.into_inner())?)
     }
 
-    // Done returns true if the conversation is completed or has errored.
+    /// Done returns true if the conversation is completed.
     pub fn Done(&self) -> bool {
-        self.ClientConversation.as_ref().unwrap().Done()
+        self.done
     }
 }
 
@@ -81,5 +79,27 @@ impl sarama::SCRAMClient for XDGSCRAMClient {
     }
     fn Done(&self) -> bool {
         XDGSCRAMClient::Done(self)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn both_mechanisms_start_with_the_gs2_header_and_the_user_name() {
+        for mech in [SCRAM_SHA_256, SCRAM_SHA_512] {
+            let mut c = XDGSCRAMClient::new(mech);
+            c.Begin("us=er,x", "pencil", "").unwrap();
+            let first = c.Step("").unwrap();
+            assert!(first.starts_with("n,,n=us=3Der=2Cx,r="), "{first}");
+            assert!(!c.Done());
+            assert!(c.Step("not a server-first message").is_err());
+        }
+    }
+
+    #[test]
+    fn a_step_before_begin_is_an_error() {
+        assert!(XDGSCRAMClient::new(SCRAM_SHA_256).Step("").is_err());
     }
 }

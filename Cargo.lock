@@ -4727,6 +4727,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "rsasl"
+version = "2.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ed828a88913fd477c73bc3768b05d4b335ee775e29f2397bb59b9a4dd69ffb83"
+dependencies = [
+ "base64 0.22.1",
+ "digest 0.10.7",
+ "hmac 0.12.1",
+ "pbkdf2 0.12.2",
+ "rand 0.8.8",
+ "serde_json",
+ "sha2 0.10.9",
+ "stringprep",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "rumqttc"
 version = "0.24.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5931,10 +5948,9 @@ dependencies = [
  "bytes",
  "chrono",
  "crossbeam-channel",
- "digest 0.10.7",
  "once_cell",
  "parking_lot 0.12.5",
- "rand 0.8.8",
+ "rsasl",
  "s3lite-config",
  "s3lite-ctx",
  "s3lite-gostd",
