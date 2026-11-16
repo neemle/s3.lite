@@ -237,9 +237,9 @@ impl adminAPIHandlers {
         writeSuccessResponseHeadersOnly(w);
 
         if serviceSig == serviceFreeze {
-            freezeServices();
+            self.app.life.freezeServices();
         } else if serviceSig == serviceUnFreeze {
-            unfreezeServices();
+            self.app.life.unfreezeServices();
         } else if serviceSig == serviceRestart || serviceSig == serviceStop {
             let _ = self.app.life.service_signal_ch.send(serviceSig).await;
         }
@@ -374,9 +374,9 @@ impl adminAPIHandlers {
         writeSuccessResponseJSON(w, &buf);
 
         if serviceSig == serviceFreeze {
-            freezeServices();
+            self.app.life.freezeServices();
         } else if serviceSig == serviceUnFreeze {
-            unfreezeServices();
+            self.app.life.unfreezeServices();
         } else if serviceSig == serviceRestart || serviceSig == serviceStop {
             if !dryRun {
                 let _ = self.app.life.service_signal_ch.send(serviceSig).await;

@@ -70,9 +70,9 @@ impl peerRESTServer {
                 let _ = self.app.life.service_signal_ch.send(sig).await;
             }
         } else if signal == serviceFreeze as i64 {
-            freezeServices();
+            self.app.life.freezeServices();
         } else if signal == serviceUnFreeze as i64 {
-            unfreezeServices();
+            self.app.life.unfreezeServices();
         } else if signal == serviceReloadDynamic as i64 {
             let objAPI = newObjectLayerFn();
             if objAPI.is_none() {
