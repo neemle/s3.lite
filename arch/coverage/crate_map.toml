@@ -178,6 +178,8 @@ wave = "W4"
 status = "extracted"
 paths = []
 
+# W4 phase 1 landed: bitrot*, erasure_coding/decode/encode/utils, erasure_metadata*, erasure_healing_common and format_erasure live in
+# crates/s3lite-erasure (coverage: arch/coverage/s3lite-erasure.json); the object/pool engine stems below are still root files.
 [crates.s3lite-erasure]
 wave = "W4"
 status = "provisional"
