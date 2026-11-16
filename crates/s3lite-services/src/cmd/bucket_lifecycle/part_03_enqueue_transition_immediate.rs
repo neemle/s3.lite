@@ -224,7 +224,7 @@ pub fn auditTierActions(ctx: &Ctx, tier: &str, bytes: i64) -> Box<dyn Fn(Option<
 
         if err.is_none() {
             let since = time::Since(startTime);
-            op.TimeToResponseNS = since.Nanoseconds();
+            op.TimeToResponseNS = since.as_nanos() as i64;
             globalTierMetrics.Observe(&tier, since);
             globalTierMetrics.logSuccess(&tier);
         } else {

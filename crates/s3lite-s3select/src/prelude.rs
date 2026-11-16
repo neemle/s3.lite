@@ -4,7 +4,7 @@
 pub use anyhow::{anyhow, bail, Result as AResult};
 pub use base64::Engine as _;
 pub use bytes::Bytes;
-pub use s3lite_gostd::vendor::time::{GoDuration, GoTime};
+pub use s3lite_gostd::vendor::time::GoTime;
 pub use serde::{Deserialize, Serialize};
 pub use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 pub use std::sync::{Arc, Mutex, RwLock};

@@ -249,7 +249,7 @@ impl IAMStoreSys {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
-        let ttl = cred.Expiration.Sub(&UTCNow()).Seconds() as i64;
+        let ttl = cred.Expiration.Sub(&UTCNow()).as_secs_f64() as i64;
 
         let mut cache = self.lock();
 

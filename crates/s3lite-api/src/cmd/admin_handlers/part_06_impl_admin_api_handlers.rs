@@ -89,7 +89,7 @@ impl adminAPIHandlers {
             duration = globalNetPerfMinDuration;
         }
 
-        duration = time::Round(duration, Duration::from_secs(1));
+        duration = Duration::from_secs(duration.as_secs_f64().round() as u64);
 
         let results = match globalSiteReplicationSys.Netperf(duration).await {
             Ok(r) => r,
@@ -220,7 +220,7 @@ impl adminAPIHandlers {
             duration = globalNetPerfMinDuration;
         }
 
-        duration = time::Round(duration, Duration::from_secs(1));
+        duration = Duration::from_secs(duration.as_secs_f64().round() as u64);
 
         let results = globalNotificationSys.Netperf(&ctx, duration).await;
         if let Ok(mut b) = serde_json::to_vec(&madmin::NetperfResult { NodeResults: results, ..Default::default() }) {

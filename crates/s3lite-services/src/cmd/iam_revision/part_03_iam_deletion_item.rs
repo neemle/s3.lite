@@ -132,7 +132,7 @@ impl SiteReplicationSys {
         let mut err: Result<()> = Ok(());
         // TODO(port): Go uses a deferred closure to record metrics on every return; emulated by running body in an inner async block
         let res = self.healIAMDeletions_inner(ctx).await;
-        self.iamRevisionMetrics.healDurationMillis.store(time::Since(&started).Milliseconds(), Ordering::SeqCst);
+        self.iamRevisionMetrics.healDurationMillis.store(time::Since(&started).as_millis() as i64, Ordering::SeqCst);
         if res.is_err() {
             self.iamRevisionMetrics.healFailures.fetch_add(1, Ordering::SeqCst);
         } else {

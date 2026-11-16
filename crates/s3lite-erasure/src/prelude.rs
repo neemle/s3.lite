@@ -9,7 +9,7 @@ pub use anyhow::{anyhow, bail, Result as AResult};
 pub type Error = anyhow::Error;
 pub type Result<T> = std::result::Result<T, Error>;
 // Go `time.Time` / `time.Duration` methods (IsZero, After, Round, Seconds, ...) on the gostd time types.
-pub use s3lite_gostd::prelude::{GoDuration, GoTime};
+pub use s3lite_gostd::prelude::GoTime;
 // crypto::Type (SSEC / S3 / S3KMS: IsRequested, IsEncrypted, String) trait methods in scope everywhere.
 pub use s3lite_crypto::internal::crypto::Type as _;
 // base64 engine encode/decode methods in scope everywhere.

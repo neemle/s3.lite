@@ -158,7 +158,7 @@ pub async fn saveIAMRevision(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str, i
         item = &mut op.UserIdentity;
         if path.starts_with(iamConfigSTSPrefix) {
             // Keep the record expiring with its token, as SetTempUser stores it.
-            opts = vec![options { ttl: std::cmp::max(1, time::Until(&current.Credentials.Expiration).Seconds() as i64) }];
+            opts = vec![options { ttl: std::cmp::max(1, time::Until(&current.Credentials.Expiration).as_secs_f64() as i64) }];
         }
     }
     if item.is::<iamExpireIdentity>() {
@@ -344,7 +344,7 @@ pub async fn saveIAMRevision(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str, i
                     v.ExpiresAt = previous.ExpiresAt.clone();
                 }
                 if !v.ExpiresAt.is_zero() {
-                    opts = vec![options { ttl: std::cmp::max(1, time::Until(&v.ExpiresAt).Seconds() as i64 + 1) }];
+                    opts = vec![options { ttl: std::cmp::max(1, time::Until(&v.ExpiresAt).as_secs_f64() as i64 + 1) }];
                 }
             }
         } else {

@@ -12,4 +12,3 @@ pub use s3lite_gostd::vendor::time::GoTime;
 pub use base64::Engine as _;
 pub use s3lite_logger::internal::store::Store as _;
 pub use s3lite_logger::internal::logger::ReqInfoPtr as _;
-pub use s3lite_gostd::vendor::time::GoDuration;

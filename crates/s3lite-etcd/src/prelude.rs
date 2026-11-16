@@ -14,4 +14,3 @@ pub use s3lite_gostd::vendor::time::GoTime;
 // base64 engine encode/decode methods in scope everywhere.
 pub use base64::Engine as _;
 // Go `time.Duration` methods (Seconds, Milliseconds, ...) on std/chrono durations.
-pub use s3lite_gostd::vendor::time::GoDuration;

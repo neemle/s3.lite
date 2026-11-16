@@ -12,7 +12,6 @@ pub type Result<T> = std::result::Result<T, Error>;
 // Go `time.Time` methods (IsZero, After, UTC, Format, ...) on `s3lite_time::Timestamp`.
 pub use s3lite_gostd::vendor::time::GoTime;
 // Go `time.Duration` methods (Seconds, Milliseconds, ...) on std/chrono durations.
-pub use s3lite_gostd::vendor::time::GoDuration;
 // crypto::Type (SSEC / S3 / S3KMS: IsRequested, IsEncrypted, String) trait methods in scope everywhere.
 pub use crate::internal::crypto::Type as _;
 // base64 engine encode/decode methods in scope everywhere.

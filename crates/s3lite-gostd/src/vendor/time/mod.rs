@@ -4,9 +4,8 @@
 //! * `time::Duration` = `std::time::Duration`    (so `Duration::from_secs(..)` and `15 * time::Minute` interoperate)
 //!
 //! Go methods that don't exist on those types (`IsZero`, `Equal`, `Before`, `After`, `Add`, `Sub`, `UTC`,
-//! `Format`, `Unix`, `UnixNano`, `Truncate`, `Round`, ... and `Seconds`, `Milliseconds`, `String`, ... on
-//! durations) are provided by the extension traits `GoTime` and `GoDuration` (import them, or add
-//! `pub use crate::vendor::time::{GoTime, GoDuration};` to the prelude).
+//! `Format`, `Truncate`, `Round`, ...) are provided by the extension trait `GoTime` (import it, or add
+//! `pub use crate::vendor::time::GoTime;` to the prelude); durations use the `std` / `chrono` methods.
 //!
 //! Durations are unsigned (std); `Since`/`Until`/`Sub` saturate at zero.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]

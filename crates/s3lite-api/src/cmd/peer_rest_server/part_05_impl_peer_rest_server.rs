@@ -337,7 +337,7 @@ impl peerRESTServer {
             Ok(v) if v.as_secs_f64() != 0.0 => v.to_std(),
             _ => Duration::from_secs(10),
         };
-        let result = netperf(&r.Context(), time::Round(duration, Duration::from_secs(1))).await;
+        let result = netperf(&r.Context(), Duration::from_secs(duration.as_secs_f64().round() as u64)).await;
         peersLogIf(&r.Context(), gob::NewEncoder(w).Encode(&result).err().as_ref(), &[]);
     }
 

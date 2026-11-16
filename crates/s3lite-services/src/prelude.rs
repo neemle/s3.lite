@@ -20,4 +20,3 @@ pub use crate::internal::logger::ReqInfoPtr as _;
 // hash::Reader nil-pointer method forwards (Option<Arc<Reader>>.Size() / .ActualSize()).
 pub use crate::internal::hash::ReaderPtr as _;
 // Go `time.Duration` methods (Seconds, Milliseconds, ...) on std/chrono durations.
-pub use crate::vendor::time::GoDuration;

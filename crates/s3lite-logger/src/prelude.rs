@@ -18,4 +18,3 @@ pub use crate::internal::store::Store as _;
 // logger::GetReqInfo(ctx).SetTags(..) / AppendTags(..) on the Option<Arc<ReqInfo>> pointer.
 pub use crate::internal::logger::ReqInfoPtr as _;
 // Go `time.Duration` methods (Seconds, Milliseconds, ...) on std/chrono durations.
-pub use s3lite_gostd::vendor::time::GoDuration;

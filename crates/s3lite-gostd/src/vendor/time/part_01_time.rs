@@ -128,72 +128,6 @@ impl DurationLike for i64 {
     }
 }
 
-/// Go `Duration` methods.
-pub trait GoDuration: DurationLike {
-    fn Nanoseconds(&self) -> i64 {
-        self.to_nanos().clamp(i64::MIN as i128, i64::MAX as i128) as i64
-    }
-    fn Microseconds(&self) -> i64 {
-        (self.to_nanos() / 1_000) as i64
-    }
-    fn Milliseconds(&self) -> i64 {
-        (self.to_nanos() / 1_000_000) as i64
-    }
-    fn Seconds(&self) -> f64 {
-        let n = self.to_nanos();
-        let sec = n / 1_000_000_000;
-        let nsec = n % 1_000_000_000;
-        sec as f64 + nsec as f64 / 1e9
-    }
-    fn Minutes(&self) -> f64 {
-        let n = self.to_nanos();
-        let min = n / 60_000_000_000;
-        let nsec = n % 60_000_000_000;
-        min as f64 + nsec as f64 / (60.0 * 1e9)
-    }
-    fn Hours(&self) -> f64 {
-        let n = self.to_nanos();
-        let h = n / 3_600_000_000_000;
-        let nsec = n % 3_600_000_000_000;
-        h as f64 + nsec as f64 / (60.0 * 60.0 * 1e9)
-    }
-    fn Abs(&self) -> Self {
-        Self::from_nanos_i128(self.to_nanos().abs())
-    }
-    fn Truncate<M: DurationLike>(&self, m: M) -> Self {
-        let m = m.to_nanos();
-        if m <= 0 {
-            return *self;
-        }
-        let d = self.to_nanos();
-        Self::from_nanos_i128(d - d % m)
-    }
-    fn Round<M: DurationLike>(&self, m: M) -> Self {
-        let m = m.to_nanos();
-        if m <= 0 {
-            return *self;
-        }
-        let d = self.to_nanos();
-        let mut r = d % m;
-        if d < 0 {
-            r = -r;
-            if r + r < m {
-                return Self::from_nanos_i128(d + r);
-            }
-            return Self::from_nanos_i128(d - m + r);
-        }
-        if r + r < m {
-            return Self::from_nanos_i128(d - r);
-        }
-        Self::from_nanos_i128(d + m - r)
-    }
-    fn String(&self) -> String {
-        duration_string_nanos(self.to_nanos())
-    }
-}
-impl GoDuration for std::time::Duration {}
-impl GoDuration for chrono::Duration {}
-
 pub(super) fn duration_string_nanos(n: i128) -> String {
     let neg = n < 0;
     let u: u128 = n.unsigned_abs();
@@ -253,16 +187,6 @@ pub(super) fn fmt_frac(v: u128, div: u128) -> String {
     };
     let f = format!("{:0width$}", rem, width = digits);
     format!("{}.{}", whole, f.trim_end_matches('0'))
-}
-
-/// time.Duration.Round as a free function (`time::Round(d, m)`).
-pub fn Round<D: GoDuration, M: DurationLike>(d: D, m: M) -> D {
-    GoDuration::Round(&d, m)
-}
-
-/// time.Duration.Truncate as a free function.
-pub fn Truncate<D: GoDuration, M: DurationLike>(d: D, m: M) -> D {
-    GoDuration::Truncate(&d, m)
 }
 
 // ---------------------------------------------------------------------------------------------
