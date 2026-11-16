@@ -152,7 +152,7 @@ pub static globalRestoreCapability: Lazy<restoreCapabilityGate> = Lazy::new(|| r
 });
 
 pub fn notificationRestorePeers() -> Vec<Arc<dyn restoreCapabilityPeer>> {
-    let sys = match globalNotificationSys.as_ref() {
+    let sys = match app().notify.notification_sys.as_ref() {
         None => return Vec::new(),
         Some(s) => s,
     };

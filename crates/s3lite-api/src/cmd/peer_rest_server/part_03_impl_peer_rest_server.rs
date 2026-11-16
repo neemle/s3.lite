@@ -59,7 +59,7 @@ impl peerRESTServer {
         currentReplicationStats().Delete(&bucketName);
         app().buckets.bucket_metadata_sys.Remove(&[bucketName.clone()]);
         globalBucketTargetSys.Delete(&bucketName);
-        globalEventNotifier.RemoveNotification(&bucketName);
+        app().notify.event_notifier.RemoveNotification(&bucketName);
         app().tele.bucket_conn_stats.delete(&bucketName);
         app().tele.bucket_http_stats.delete(&bucketName);
         // if localMetacacheMgr != nil
@@ -148,7 +148,7 @@ impl peerRESTServer {
         app().buckets.bucket_metadata_sys.Set(&bucketName, meta.clone());
 
         if meta.notificationConfig.is_some() {
-            globalEventNotifier.AddRulesMap(&bucketName, meta.notificationConfig.as_ref().unwrap().ToRulesMap());
+            app().notify.event_notifier.AddRulesMap(&bucketName, meta.notificationConfig.as_ref().unwrap().ToRulesMap());
         }
 
         if meta.bucketTargetConfig.is_some() {
@@ -199,7 +199,7 @@ impl peerRESTServer {
             return;
         }
 
-        globalEventNotifier.AddRulesMap(&bucketName, rulesMap);
+        app().notify.event_notifier.AddRulesMap(&bucketName, rulesMap);
     }
 
     // HealthHandler - returns true of health

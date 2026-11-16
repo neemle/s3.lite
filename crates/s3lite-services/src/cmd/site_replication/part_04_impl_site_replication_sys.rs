@@ -69,7 +69,7 @@ impl SiteReplicationSys {
         }
 
         // Load updated bucket metadata into memory as new metadata updated.
-        globalNotificationSys.LoadBucketMetadata(&GlobalContext, bucket).await;
+        app().notify.notification_sys.LoadBucketMetadata(&GlobalContext, bucket).await;
         Ok(())
     }
 
@@ -297,7 +297,7 @@ impl SiteReplicationSys {
             return Err(err);
         }
 
-        globalNotificationSys.DeleteBucketMetadata(&GlobalContext, bucket).await;
+        app().notify.notification_sys.DeleteBucketMetadata(&GlobalContext, bucket).await;
 
         Ok(())
     }

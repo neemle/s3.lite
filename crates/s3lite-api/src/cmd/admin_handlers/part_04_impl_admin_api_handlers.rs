@@ -89,7 +89,7 @@ impl adminAPIHandlers {
         }
         let stale = r.Form.Get("stale") == "true"; // list also stale locks
 
-        let peerLocks = globalNotificationSys.GetLocks(&ctx, r).await;
+        let peerLocks = app().notify.notification_sys.GetLocks(&ctx, r).await;
 
         let mut topLocks = topLockEntries(&peerLocks, stale);
 
@@ -140,7 +140,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        if globalNotificationSys.is_none() {
+        if app().notify.notification_sys.is_none() {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrServerNotInitialized), &r.URL);
             return;
         }
@@ -176,7 +176,7 @@ impl adminAPIHandlers {
         // Start profiling on remote servers.
         let mut hostErrs: Vec<NotificationPeerErr> = Vec::new();
         for profiler in profiles.iter() {
-            hostErrs.extend(globalNotificationSys.StartProfiling(&ctx, profiler).await);
+            hostErrs.extend(app().notify.notification_sys.StartProfiling(&ctx, profiler).await);
 
             // Start profiling locally as well.
             match startProfiler(profiler) {
@@ -233,7 +233,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        if globalNotificationSys.is_none() {
+        if app().notify.notification_sys.is_none() {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrServerNotInitialized), &r.URL);
             return;
         }
@@ -270,7 +270,7 @@ impl adminAPIHandlers {
             for profiler in profiles.iter() {
                 // Limit start time to max 10s.
                 let ctx = ctx.with_timeout(Duration::from_secs(10));
-                globalNotificationSys.StartProfiling(&ctx, profiler).await;
+                app().notify.notification_sys.StartProfiling(&ctx, profiler).await;
                 // StartProfiling blocks, so we can cancel now.
                 ctx.cancel();
 
@@ -287,7 +287,7 @@ impl adminAPIHandlers {
             tokio::select! {
                 _ = ctx.cancelled() => {
                     // Stop remote profiles
-                    tokio::spawn(async move { globalNotificationSys.DownloadProfilingData(&GlobalContext, Box::new(std::io::sink())).await });
+                    tokio::spawn(async move { app().notify.notification_sys.DownloadProfilingData(&GlobalContext, Box::new(std::io::sink())).await });
 
                     // Stop local
                     let mut guard = app().tele.profiler_mu.lock();
@@ -300,7 +300,7 @@ impl adminAPIHandlers {
                     return;
                 }
                 _ = &mut timer => {
-                    if !globalNotificationSys.DownloadProfilingData(&ctx, Box::new(ZipResponseWriter(crate::vendor::net_http::ResponseWriterHandle::wrap(&mut *w)))).await {
+                    if !app().notify.notification_sys.DownloadProfilingData(&ctx, Box::new(ZipResponseWriter(crate::vendor::net_http::ResponseWriterHandle::wrap(&mut *w)))).await {
                         writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrAdminProfilerNotEnabled), &r.URL);
                         return;
                     }
@@ -326,12 +326,12 @@ impl adminAPIHandlers {
             return;
         }
 
-        if globalNotificationSys.is_none() {
+        if app().notify.notification_sys.is_none() {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrServerNotInitialized), &r.URL);
             return;
         }
 
-        if !globalNotificationSys.DownloadProfilingData(&ctx, Box::new(ZipResponseWriter(crate::vendor::net_http::ResponseWriterHandle::wrap(&mut *w)))).await {
+        if !app().notify.notification_sys.DownloadProfilingData(&ctx, Box::new(ZipResponseWriter(crate::vendor::net_http::ResponseWriterHandle::wrap(&mut *w)))).await {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrAdminProfilerNotEnabled), &r.URL);
             return;
         }

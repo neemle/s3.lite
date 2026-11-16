@@ -247,7 +247,7 @@ impl adminAPIHandlers {
             }
             match fileName {
                 bucketNotificationConfig => {
-                    let config = match event::ParseConfig(reader.take(sz as u64), &app().cfg.site.read().Region(), &globalEventNotifier.targetList) {
+                    let config = match event::ParseConfig(reader.take(sz as u64), &app().cfg.site.read().Region(), &app().notify.event_notifier.targetList) {
                         Ok(c) => c,
                         Err(err) => {
                             rpt.SetStatus(bucket, fileName, Some(&anyhow!("{} ({})", errorCodes[&ErrMalformedXML].Description, err)));
@@ -508,7 +508,7 @@ impl adminAPIHandlers {
                 continue;
             }
             *meta = merged;
-            globalNotificationSys.LoadBucketMetadata(&bgContext(&ctx), bucket).await;
+            app().notify.notification_sys.LoadBucketMetadata(&bgContext(&ctx), bucket).await;
             let mut hook = madmin::SRBucketMeta { Bucket: bucket.clone(), UpdatedAt: commitAt, ..Default::default() };
             let mut hookNeeded = false;
             if fields.0.contains_key(bucketQuotaConfigFile) {

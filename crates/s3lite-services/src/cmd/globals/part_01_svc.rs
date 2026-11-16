@@ -127,11 +127,7 @@ pub use s3lite_types::reloc::layout::{disksLayout, poolDisksLayout, serverCtxt};
 
 
 
-pub static globalNotificationSys: Svc<NotificationSys> = Svc::new();
 
-pub static globalEventNotifier: Svc<EventNotifier> = Svc::new();
-pub static globalNotifyTargetList: Svc<event::TargetList> = Svc::new();
-pub static globalLambdaTargetList: Svc<levent::TargetList> = Svc::new();
 
 pub static globalBucketMonitor: Svc<bandwidth::Monitor> = Svc::new();
 // globalBytePoolCap lives in s3lite-erasure (cmd::erasure_coding): only the engine reads and fills it.
@@ -146,8 +142,6 @@ pub static globalBucketTargetSys: Svc<BucketTargetSys> = Svc::new();
 
 
 
-// global Listen system to send S3 API events to registered listeners
-pub static globalHTTPListen: Lazy<Arc<pubsub::PubSub<event::Event, pubsub::Mask>>> = Lazy::new(|| pubsub::New::<event::Event, pubsub::Mask>(0));
 
 
 

@@ -227,7 +227,7 @@ pub fn fetchHealthInfo(healthCtx: Ctx, objectAPI: Arc<dyn ObjectLayer>, query: u
             anonymizeAddr(&mut localCPUInfo);
             healthInfo.Sys.CPUInfo.push(localCPUInfo);
 
-            let peerCPUInfo = globalNotificationSys.GetCPUs(&healthCtx).await;
+            let peerCPUInfo = app().notify.notification_sys.GetCPUs(&healthCtx).await;
             for mut cpuInfo in peerCPUInfo {
                 anonymizeAddr(&mut cpuInfo);
                 healthInfo.Sys.CPUInfo.push(cpuInfo);
@@ -242,7 +242,7 @@ pub fn fetchHealthInfo(healthCtx: Ctx, objectAPI: Arc<dyn ObjectLayer>, query: u
             anonymizeAddr(&mut localPartitions);
             healthInfo.Sys.Partitions.push(localPartitions);
 
-            let peerPartitions = globalNotificationSys.GetPartitions(&healthCtx).await;
+            let peerPartitions = app().notify.notification_sys.GetPartitions(&healthCtx).await;
             for mut p in peerPartitions {
                 anonymizeAddr(&mut p);
                 healthInfo.Sys.Partitions.push(p);
@@ -255,7 +255,7 @@ pub fn fetchHealthInfo(healthCtx: Ctx, objectAPI: Arc<dyn ObjectLayer>, query: u
             let localNetInfo = madmin::GetNetInfo(&localNodeName, &globalInternodeInterface.read());
             healthInfo.Sys.NetInfo.push(localNetInfo);
 
-            let peerNetInfos = globalNotificationSys.GetNetInfo(&healthCtx).await;
+            let peerNetInfos = app().notify.notification_sys.GetNetInfo(&healthCtx).await;
             for mut n in peerNetInfos {
                 anonymizeAddr(&mut n);
                 healthInfo.Sys.NetInfo.push(n);
@@ -269,7 +269,7 @@ pub fn fetchHealthInfo(healthCtx: Ctx, objectAPI: Arc<dyn ObjectLayer>, query: u
             anonymizeAddr(&mut localOSInfo);
             healthInfo.Sys.OSInfo.push(localOSInfo);
 
-            let peerOSInfos = globalNotificationSys.GetOSInfo(&healthCtx).await;
+            let peerOSInfos = app().notify.notification_sys.GetOSInfo(&healthCtx).await;
             for mut o in peerOSInfos {
                 anonymizeAddr(&mut o);
                 healthInfo.Sys.OSInfo.push(o);
@@ -283,7 +283,7 @@ pub fn fetchHealthInfo(healthCtx: Ctx, objectAPI: Arc<dyn ObjectLayer>, query: u
             anonymizeAddr(&mut localMemInfo);
             healthInfo.Sys.MemInfo.push(localMemInfo);
 
-            let peerMemInfos = globalNotificationSys.GetMemInfo(&healthCtx).await;
+            let peerMemInfos = app().notify.notification_sys.GetMemInfo(&healthCtx).await;
             for mut m in peerMemInfos {
                 anonymizeAddr(&mut m);
                 healthInfo.Sys.MemInfo.push(m);
@@ -296,7 +296,7 @@ pub fn fetchHealthInfo(healthCtx: Ctx, objectAPI: Arc<dyn ObjectLayer>, query: u
             let mut localProcInfo = madmin::GetProcInfo(&healthCtx, &localNodeName).await;
             anonymizeProcInfo(&mut localProcInfo);
             healthInfo.Sys.ProcInfo.push(localProcInfo);
-            let peerProcInfos = globalNotificationSys.GetProcInfo(&healthCtx).await;
+            let peerProcInfos = app().notify.notification_sys.GetProcInfo(&healthCtx).await;
             for mut p in peerProcInfos {
                 anonymizeProcInfo(&mut p);
                 healthInfo.Sys.ProcInfo.push(p);
@@ -330,7 +330,7 @@ pub fn fetchHealthInfo(healthCtx: Ctx, objectAPI: Arc<dyn ObjectLayer>, query: u
             healthInfo.Sys.SysErrs.push(localSysErrors);
             partialWrite(&healthInfoCh, &healthCtx, healthInfo.clone()).await;
 
-            let peerSysErrs = globalNotificationSys.GetSysErrors(&healthCtx).await;
+            let peerSysErrs = app().notify.notification_sys.GetSysErrors(&healthCtx).await;
             for mut se in peerSysErrs {
                 anonymizeAddr(&mut se);
                 healthInfo.Sys.SysErrs.push(se);
@@ -345,7 +345,7 @@ pub fn fetchHealthInfo(healthCtx: Ctx, objectAPI: Arc<dyn ObjectLayer>, query: u
             healthInfo.Sys.SysServices.push(localSysServices);
             partialWrite(&healthInfoCh, &healthCtx, healthInfo.clone()).await;
 
-            let peerSysServices = globalNotificationSys.GetSysServices(&healthCtx).await;
+            let peerSysServices = app().notify.notification_sys.GetSysServices(&healthCtx).await;
             for mut ss in peerSysServices {
                 anonymizeAddr(&mut ss);
                 healthInfo.Sys.SysServices.push(ss);
@@ -360,7 +360,7 @@ pub fn fetchHealthInfo(healthCtx: Ctx, objectAPI: Arc<dyn ObjectLayer>, query: u
             healthInfo.Sys.SysConfig.push(localSysConfig);
             partialWrite(&healthInfoCh, &healthCtx, healthInfo.clone()).await;
 
-            let peerSysConfig = globalNotificationSys.GetSysConfig(&healthCtx).await;
+            let peerSysConfig = app().notify.notification_sys.GetSysConfig(&healthCtx).await;
             for mut sc in peerSysConfig {
                 anonymizeAddr(&mut sc);
                 healthInfo.Sys.SysConfig.push(sc);

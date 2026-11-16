@@ -60,7 +60,7 @@ impl EventNotifier {
         let region = app().cfg.site.read().Region();
         let mut config = (**config).clone();
         config.SetRegion(&region);
-        if let Err(err) = config.Validate(&region, &globalEventNotifier.targetList) {
+        if let Err(err) = config.Validate(&region, &app().notify.event_notifier.targetList) {
             // TODO(port): err.(*event.ErrARNNotFound) type assertion
             if s3lite_errkit::find::<_, event::ErrARNNotFound>(&err).is_none() {
                 internalLogIf(&GlobalContext, &err, &[]);
@@ -82,7 +82,7 @@ impl EventNotifier {
             return Err(PeerError::ServerNotInitialized.into());
         }
 
-        evnot.targetList.Add(globalNotifyTargetList.Targets())?;
+        evnot.targetList.Add(app().notify.notify_target_list.Targets())?;
         let _ = evnot.targetList.Init(std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1)); // TODO: make this configurable (y4m4)
         Ok(())
     }
@@ -247,9 +247,9 @@ pub fn sendEvent(mut args: eventArgs) {
     crypto::RemoveSensitiveEntries(&mut args.Object.UserDefined);
     crypto::RemoveInternalEntries(&mut args.Object.UserDefined);
 
-    if globalHTTPListen.NumSubscribers(pubsub::MaskFromMaskable(&args.EventName)) > 0 {
-        globalHTTPListen.Publish(args.ToEvent(false));
+    if app().notify.http_listen.NumSubscribers(pubsub::MaskFromMaskable(&args.EventName)) > 0 {
+        app().notify.http_listen.Publish(args.ToEvent(false));
     }
 
-    globalEventNotifier.Send(args);
+    app().notify.event_notifier.Send(args);
 }

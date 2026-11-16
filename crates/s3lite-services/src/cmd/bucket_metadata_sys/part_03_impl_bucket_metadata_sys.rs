@@ -141,7 +141,7 @@ impl BucketMetadataSys {
                 continue;
             }
             let meta = meta.as_ref().unwrap();
-            globalEventNotifier.set(&buckets[i], meta);   // set notification targets
+            app().notify.event_notifier.set(&buckets[i], meta);   // set notification targets
             globalBucketTargetSys.set(&buckets[i], meta); // set remote replication targets
         }
     }
@@ -208,7 +208,7 @@ impl BucketMetadataSys {
                             }
 
                             if updated {
-                                globalEventNotifier.set(&bucket, &meta);
+                                app().notify.event_notifier.set(&bucket, &meta);
                                 globalBucketTargetSys.set(&bucket, &meta);
                             }
 

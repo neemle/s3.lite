@@ -101,7 +101,7 @@ pub fn adminMiddleware(f: http::HandlerFunc, flags: &[hFlag]) -> http::HandlerFu
             // Check if object layer is available, if not return error early.
             if !hFlag_Has(handlerFlags, noObjLayerFlag) {
                 let objectAPI = newObjectLayerFn();
-                if objectAPI.is_none() || globalNotificationSys.is_none() {
+                if objectAPI.is_none() || app().notify.notification_sys.is_none() {
                     writeErrorResponseJSON(&r.Context(), &mut w, errorCodes.ToAPIErr(ErrServerNotInitialized), r.URL());
                     return;
                 }

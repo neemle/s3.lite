@@ -149,7 +149,7 @@ impl objectAPIHandlers {
                         }
 
                         // Load updated bucket metadata into memory.
-                        globalNotificationSys.LoadBucketMetadata(&GlobalContext, &bucket).await;
+                        app().notify.notification_sys.LoadBucketMetadata(&GlobalContext, &bucket).await;
 
                         // Make sure to add Location information here only for bucket
                         w.Header().Set(xhttp::Location, &pathJoin(&[SlashSeparator, &bucket]));
@@ -200,7 +200,7 @@ impl objectAPIHandlers {
         }
 
         // Load updated bucket metadata into memory.
-        globalNotificationSys.LoadBucketMetadata(&GlobalContext, &bucket).await;
+        app().notify.notification_sys.LoadBucketMetadata(&GlobalContext, &bucket).await;
 
         // Call site replication hook
         replLogIf(&ctx, globalSiteReplicationSys.MakeBucketHook(&bucket, opts.clone()).await, &[]);

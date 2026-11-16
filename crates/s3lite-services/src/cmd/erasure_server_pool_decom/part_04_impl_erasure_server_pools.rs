@@ -380,7 +380,7 @@ impl erasureServerPools {
                                 };
                                 decomLogIf(&ctx, err.as_ref(), &[]);
                                 if ok {
-                                    globalNotificationSys.ReloadPoolMeta(&ctx).await;
+                                    app().notify.notification_sys.ReloadPoolMeta(&ctx).await;
                                 }
                             }
                         }).await;

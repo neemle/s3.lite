@@ -78,7 +78,7 @@ pub async fn applyBucketCORSMetadata(
         if let Some(u) = unlock.take() {
             u();
         }
-        globalNotificationSys.LoadBucketMetadata(&GlobalContext, bucket).await;
+        app().notify.notification_sys.LoadBucketMetadata(&GlobalContext, bucket).await;
         Ok(updatedAt)
     }
     .await;

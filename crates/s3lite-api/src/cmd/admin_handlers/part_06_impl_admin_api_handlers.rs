@@ -197,14 +197,14 @@ impl adminAPIHandlers {
         let _unlock = scopeguard::guard(lkctx.clone(), |lk| { nsLock.Unlock(lk); });
 
         // Freeze all incoming S3 API calls before running speedtest.
-        globalNotificationSys.ServiceFreeze(&ctx, true).await;
+        app().notify.notification_sys.ServiceFreeze(&ctx, true).await;
 
         // Unfreeze as soon as request context is canceled or when the function returns.
         {
             let ctx = ctx.clone();
             tokio::spawn(async move {
                 ctx.cancelled().await;
-                globalNotificationSys.ServiceFreeze(&ctx, false).await;
+                app().notify.notification_sys.ServiceFreeze(&ctx, false).await;
             });
         }
 
@@ -221,7 +221,7 @@ impl adminAPIHandlers {
 
         duration = Duration::from_secs(duration.as_secs_f64().round() as u64);
 
-        let results = globalNotificationSys.Netperf(&ctx, duration).await;
+        let results = app().notify.notification_sys.Netperf(&ctx, duration).await;
         if let Ok(mut b) = serde_json::to_vec(&madmin::NetperfResult { NodeResults: results, ..Default::default() }) {
             b.push(b'\n');
             let _ = w.Write(&b);

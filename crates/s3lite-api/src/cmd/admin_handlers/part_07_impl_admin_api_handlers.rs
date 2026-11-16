@@ -126,14 +126,14 @@ impl adminAPIHandlers {
         };
 
         // Freeze all incoming S3 API calls before running speedtest.
-        globalNotificationSys.ServiceFreeze(&ctx, true).await;
+        app().notify.notification_sys.ServiceFreeze(&ctx, true).await;
 
         // Unfreeze as soon as request context is canceled or when the function returns.
         {
             let ctx = ctx.clone();
             tokio::spawn(async move {
                 ctx.cancelled().await;
-                globalNotificationSys.ServiceFreeze(&ctx, false).await;
+                app().notify.notification_sys.ServiceFreeze(&ctx, false).await;
             });
         }
 
@@ -261,14 +261,14 @@ impl adminAPIHandlers {
         }
 
         // Freeze all incoming S3 API calls before running speedtest.
-        globalNotificationSys.ServiceFreeze(&ctx, true).await;
+        app().notify.notification_sys.ServiceFreeze(&ctx, true).await;
 
         // Unfreeze as soon as request context is canceled or when the function returns.
         {
             let ctx = ctx.clone();
             tokio::spawn(async move {
                 ctx.cancelled().await;
-                globalNotificationSys.ServiceFreeze(&ctx, false).await;
+                app().notify.notification_sys.ServiceFreeze(&ctx, false).await;
             });
         }
 
@@ -290,7 +290,7 @@ impl adminAPIHandlers {
         let mut keepAliveTicker = tokio::time::interval(Duration::from_millis(500));
         keepAliveTicker.tick().await;
 
-        let mut ch = globalNotificationSys.DriveSpeedTest(&ctx, opts).await;
+        let mut ch = app().notify.notification_sys.DriveSpeedTest(&ctx, opts).await;
 
         loop {
             tokio::select! {

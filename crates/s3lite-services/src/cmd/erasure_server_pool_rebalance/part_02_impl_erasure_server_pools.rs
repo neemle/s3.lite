@@ -124,7 +124,7 @@ impl erasureServerPools {
                     let err = z.saveRebalanceStats(&GlobalContext, poolIdx, rebalSaveStats).await;
                     stopFn(0, err.as_ref().err());
                     if err.is_ok() && notify {
-                        globalNotificationSys.LoadRebalanceMeta(&GlobalContext, false).await;
+                        app().notify.notification_sys.LoadRebalanceMeta(&GlobalContext, false).await;
                     }
                     rebalanceLogIf(&GlobalContext, err.as_ref().err(), &[]);
 

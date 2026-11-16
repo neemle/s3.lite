@@ -160,7 +160,7 @@ impl erasureServerPools {
         let res = self.AbortMultipartUpload_locked(ctx, bucket, object, uploadID, opts).await;
         if res.is_ok() {
             self.mpCache.remove(uploadID);
-            globalNotificationSys.DeleteUploadID(ctx, uploadID).await;
+            app().notify.notification_sys.DeleteUploadID(ctx, uploadID).await;
         }
         res
     }
@@ -199,7 +199,7 @@ impl erasureServerPools {
         // defer func() { if err == nil { z.mpCache.Delete(uploadID); globalNotificationSys.DeleteUploadID(ctx, uploadID) } }()
         if res.is_ok() {
             self.mpCache.remove(uploadID);
-            globalNotificationSys.DeleteUploadID(ctx, uploadID).await;
+            app().notify.notification_sys.DeleteUploadID(ctx, uploadID).await;
         }
         res
     }

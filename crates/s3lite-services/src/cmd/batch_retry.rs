@@ -97,7 +97,7 @@ impl batchJobInfo {
 // the authorization step so submission returns 503, not a permanent 403.
 pub async fn validateBatchJobAdminReq(ctx: &Ctx, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) -> (Option<Arc<dyn ObjectLayer>>, auth::Credentials) {
     let api = newObjectLayerFn();
-    if api.is_none() || globalNotificationSys.is_none() || !batchIAMReady() {
+    if api.is_none() || app().notify.notification_sys.is_none() || !batchIAMReady() {
         writeErrorResponseJSON(ctx, w, errorCodes.ToAPIErr(ErrServerNotInitialized), &r.URL);
         return (None, auth::Credentials::default());
     }

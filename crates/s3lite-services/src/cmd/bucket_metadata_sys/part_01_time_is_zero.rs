@@ -247,7 +247,7 @@ impl BucketMetadataSys {
             return (result, Some(err));
         }
         if result.changed {
-            globalNotificationSys.LoadBucketMetadata(&bgContext(&notifyCtx), bucket).await;
+            app().notify.notification_sys.LoadBucketMetadata(&bgContext(&notifyCtx), bucket).await;
         }
         (result, None)
     }
@@ -265,7 +265,7 @@ impl BucketMetadataSys {
 
         self.saveMetadata(ctx, &objAPI, &mut meta).await?;
 
-        globalNotificationSys.LoadBucketMetadata(&bgContext(ctx), &meta.Name).await; // Do not use caller context here
+        app().notify.notification_sys.LoadBucketMetadata(&bgContext(ctx), &meta.Name).await; // Do not use caller context here
         Ok(())
     }
 

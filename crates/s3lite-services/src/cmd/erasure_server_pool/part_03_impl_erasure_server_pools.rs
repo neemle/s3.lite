@@ -272,6 +272,6 @@ impl erasureServerPools {
     }
 
     pub async fn StorageInfo(&self, ctx: &Ctx, metrics: bool) -> StorageInfo {
-        globalNotificationSys.StorageInfo(ctx, self, metrics).await
+        app().notify.notification_sys.StorageInfo(ctx, self, metrics).await
     }
 }

@@ -31,7 +31,7 @@ pub fn getNodeHealthMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     };
     mg.RegisterRead(|_ctx: Ctx| async move {
         let mut metrics: Vec<MetricV2> = Vec::with_capacity(16);
-        let (nodesUp, nodesDown) = globalNotificationSys.read().clone().unwrap().GetPeerOnlineCount();
+        let (nodesUp, nodesDown) = app().notify.notification_sys.read().clone().unwrap().GetPeerOnlineCount();
         metrics.push(MetricV2 {
             Description: getNodeOnlineTotalMD(),
             Value: nodesUp as f64,
@@ -184,7 +184,7 @@ pub fn getNotificationMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     mg.RegisterRead(|ctx: Ctx| async move {
         let mut metrics: Vec<MetricV2> = Vec::with_capacity(3);
 
-        if let Some(eventNotifier) = globalEventNotifier.read().clone() {
+        if let Some(eventNotifier) = app().notify.event_notifier.read().clone() {
             let nstats = eventNotifier.targetList.Stats();
             metrics.push(MetricV2 {
                 Description: MetricDescription {
@@ -282,7 +282,7 @@ pub fn getNotificationMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
             }
         }
 
-        let lstats = globalLambdaTargetList.read().clone().unwrap().Stats();
+        let lstats = app().notify.lambda_target_list.read().clone().unwrap().Stats();
         for (_, st) in lstats.TargetStats.iter() {
             metrics.push(MetricV2 {
                 Description: MetricDescription {

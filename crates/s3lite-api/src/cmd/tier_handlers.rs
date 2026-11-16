@@ -84,7 +84,7 @@ impl adminAPIHandlers {
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
             return;
         }
-        globalNotificationSys.LoadTransitionTierConfig(&ctx).await;
+        app().notify.notification_sys.LoadTransitionTierConfig(&ctx).await;
 
         writeSuccessNoContent(w);
     }
@@ -155,7 +155,7 @@ impl adminAPIHandlers {
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
             return;
         }
-        globalNotificationSys.LoadTransitionTierConfig(&ctx).await;
+        app().notify.notification_sys.LoadTransitionTierConfig(&ctx).await;
 
         writeSuccessNoContent(w);
     }
@@ -187,7 +187,7 @@ impl adminAPIHandlers {
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
             return;
         }
-        globalNotificationSys.LoadTransitionTierConfig(&ctx).await;
+        app().notify.notification_sys.LoadTransitionTierConfig(&ctx).await;
 
         writeSuccessNoContent(w);
     }
@@ -228,7 +228,7 @@ impl adminAPIHandlers {
         };
 
         let mut tierStats = dui.tierStats();
-        let dailyStats = globalNotificationSys.GetLastDayTierStats(&ctx).await;
+        let dailyStats = app().notify.notification_sys.GetLastDayTierStats(&ctx).await;
         tierStats = dailyStats.addToTierInfo(tierStats);
 
         // Go: a nil slice (no tier stats) marshals as `null`

@@ -137,7 +137,7 @@ pub fn objectSpeedTest(ctx: &Ctx, opts: speedTestOpts) -> mpsc::Receiver<madmin:
 
                 result.Size = opts.objectSize;
                 result.Disks = app().rt.endpoints.read().NEndpoints();
-                result.Servers = (globalNotificationSys.peerClients.len() + 1) as isize;
+                result.Servers = (app().notify.notification_sys.peerClients.len() + 1) as isize;
                 result.Version = Version.to_string();
                 result.Concurrent = concurrency;
 
@@ -168,7 +168,7 @@ pub fn objectSpeedTest(ctx: &Ctx, opts: speedTestOpts) -> mpsc::Receiver<madmin:
                 ..Default::default()
             };
 
-            let mut results = globalNotificationSys.SpeedTest(&Ctx::from(&ctx), sopts).await;
+            let mut results = app().notify.notification_sys.SpeedTest(&Ctx::from(&ctx), sopts).await;
             results.sort_by(|a, b| a.Endpoint.cmp(&b.Endpoint));
 
             let mut totalPut = 0u64;

@@ -56,7 +56,7 @@ impl MetricsGroupV2 {
                         }
                     }
                     if metricsGroupOpts.dependGlobalNotificationSys {
-                        if globalNotificationSys.read().is_none() {
+                        if app().notify.notification_sys.read().is_none() {
                             return Ok(vec![]);
                         }
                     }
@@ -66,7 +66,7 @@ impl MetricsGroupV2 {
                         }
                     }
                     if metricsGroupOpts.dependGlobalLambdaTargetList {
-                        if globalLambdaTargetList.read().is_none() {
+                        if app().notify.lambda_target_list.read().is_none() {
                             return Ok(vec![]);
                         }
                     }

@@ -313,10 +313,10 @@ pub async fn lookupConfigs(s: &mut config::Config, objAPI: Option<&dyn ObjectLay
     bootstrapTraceMsg("initialize the event notification targets");
     match notify::FetchEnabledTargets(&GlobalContext.to_token(), s, transport.clone()).await {
         Ok(l) => {
-            *globalNotifyTargetList.write() = Some(l);
+            *app().notify.notify_target_list.write() = Some(l);
         }
         Err(e) => {
-            *globalNotifyTargetList.write() = None;
+            *app().notify.notify_target_list.write() = None;
             configLogIf(ctx, Some(&anyhow!("Unable to initialize notification target(s): {}", e)), &[]);
         }
     }
@@ -324,10 +324,10 @@ pub async fn lookupConfigs(s: &mut config::Config, objAPI: Option<&dyn ObjectLay
     bootstrapTraceMsg("initialize the lambda targets");
     match lambda::FetchEnabledTargets(&GlobalContext.to_token(), s, transport.clone()).await {
         Ok(l) => {
-            *globalLambdaTargetList.write() = Some(Arc::new(l));
+            *app().notify.lambda_target_list.write() = Some(Arc::new(l));
         }
         Err(e) => {
-            *globalLambdaTargetList.write() = None;
+            *app().notify.lambda_target_list.write() = None;
             configLogIf(ctx, Some(&anyhow!("Unable to initialize lambda target(s): {}", e)), &[]);
         }
     }

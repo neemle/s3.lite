@@ -121,7 +121,7 @@ impl adminAPIHandlers {
 
         let mut keepAliveTicker = tokio::time::interval(Duration::from_millis(500));
 
-        let mut mrfCh = match globalNotificationSys.GetReplicationMRF(&ctx, &bucket, &node).await {
+        let mut mrfCh = match app().notify.notification_sys.GetReplicationMRF(&ctx, &bucket, &node).await {
             Ok(ch) => ch,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);

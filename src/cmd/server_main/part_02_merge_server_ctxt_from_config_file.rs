@@ -184,11 +184,11 @@ pub fn serverHandleCmdArgs(ctxt: serverCtxt) {
 
 pub fn initAllSubsystems(ctx: Ctx) {
     // Initialize notification peer targets
-    *globalNotificationSys.write() = Some(Arc::new(NewNotificationSys(app().rt.endpoints.read().clone())));
+    *app().notify.notification_sys.write() = Some(Arc::new(NewNotificationSys(app().rt.endpoints.read().clone())));
 
     // Create new notification system
-    if globalEventNotifier.read().is_none() {
-        *globalEventNotifier.write() = Some(Arc::new(NewEventNotifier(&GlobalContext)));
+    if app().notify.event_notifier.read().is_none() {
+        *app().notify.event_notifier.write() = Some(Arc::new(NewEventNotifier(&GlobalContext)));
     }
 
     // Create new bucket metadata system.

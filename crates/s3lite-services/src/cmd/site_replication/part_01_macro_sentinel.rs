@@ -338,7 +338,7 @@ impl SiteReplicationSys {
 
         saveConfig(&GlobalContext, &objAPI, &getSRStateFilePath(), &buf).await?;
 
-        for err in globalNotificationSys.ReloadSiteReplicationConfig(&GlobalContext).await {
+        for err in app().notify.notification_sys.ReloadSiteReplicationConfig(&GlobalContext).await {
             replLogIf(&GlobalContext, err, &[]);
         }
 
@@ -356,7 +356,7 @@ impl SiteReplicationSys {
 
         deleteConfig(&GlobalContext, &objAPI, &getSRStateFilePath()).await?;
 
-        for err in globalNotificationSys.ReloadSiteReplicationConfig(&GlobalContext).await {
+        for err in app().notify.notification_sys.ReloadSiteReplicationConfig(&GlobalContext).await {
             replLogIf(&GlobalContext, err, &[]);
         }
 

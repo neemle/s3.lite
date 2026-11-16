@@ -18,7 +18,7 @@ pub static notificationEventsSkippedTotalMD: LazyLock<MetricDescriptor> = LazyLo
 
 /// loadClusterNotificationMetrics - `MetricsLoaderFn` for cluster notification metrics.
 pub fn loadClusterNotificationMetrics(_: &Ctx, m: &mut MetricValues, _c: &metricsCache) -> Result<()> {
-    let notifier = match globalEventNotifier.read().clone() {
+    let notifier = match app().notify.event_notifier.read().clone() {
         None => return Ok(()),
         Some(n) => n,
     };

@@ -57,7 +57,7 @@ impl objectAPIHandlers {
         };
         let region = app().cfg.site.read().Region();
         config.SetRegion(&region);
-        if let Err(err) = config.Validate(&region, &globalEventNotifier.targetList) {
+        if let Err(err) = config.Validate(&region, &app().notify.event_notifier.targetList) {
             let arnErr = s3lite_errkit::find::<_, event::ErrARNNotFound>(&err);
             if let Some(arnErr) = arnErr {
                 let mut i = 0;
@@ -132,7 +132,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        let config = match event::ParseConfig(std::io::Read::take(&mut r.Body, r.ContentLength.max(0) as u64), &app().cfg.site.read().Region(), &globalEventNotifier.targetList) {
+        let config = match event::ParseConfig(std::io::Read::take(&mut r.Body, r.ContentLength.max(0) as u64), &app().cfg.site.read().Region(), &app().notify.event_notifier.targetList) {
             Ok(c) => c,
             Err(err) => {
                 let mut apiErr = errorCodes.ToAPIErr(ErrMalformedXML);
@@ -158,7 +158,7 @@ impl objectAPIHandlers {
         }
 
         let rulesMap = config.ToRulesMap();
-        globalEventNotifier.AddRulesMap(&bucketName, rulesMap);
+        app().notify.event_notifier.AddRulesMap(&bucketName, rulesMap);
 
         writeSuccessResponseHeadersOnly(w);
     }

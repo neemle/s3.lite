@@ -141,11 +141,11 @@ impl adminAPIHandlers {
 
         let mut updateStatus = madmin::ServerUpdateStatusV2 {
             DryRun: dryRun,
-            Results: Vec::with_capacity(globalNotificationSys.allPeerClients.len()),
+            Results: Vec::with_capacity(app().notify.notification_sys.allPeerClients.len()),
             ..Default::default()
         };
-        let mut peerResults: HashMap<String, madmin::ServerPeerUpdateStatus> = HashMap::with_capacity(globalNotificationSys.allPeerClients.len());
-        let mut failedClients: HashMap<usize, bool> = HashMap::with_capacity(globalNotificationSys.allPeerClients.len());
+        let mut peerResults: HashMap<String, madmin::ServerPeerUpdateStatus> = HashMap::with_capacity(app().notify.notification_sys.allPeerClients.len());
+        let mut failedClients: HashMap<usize, bool> = HashMap::with_capacity(app().notify.notification_sys.allPeerClients.len());
 
         if (lrTime - curReleaseTime).num_nanoseconds().unwrap_or(0) <= 0 {
             updateStatus.Results.push(madmin::ServerPeerUpdateStatus {
@@ -155,7 +155,7 @@ impl adminAPIHandlers {
                 ..Default::default()
             });
 
-            for client in globalNotificationSys.peerClients.iter() {
+            for client in app().notify.notification_sys.peerClients.iter() {
                 updateStatus.Results.push(madmin::ServerPeerUpdateStatus {
                     Host: client.as_ref().map(|c| c.String()).unwrap_or_default(),
                     Err: format!("server is running the latest version: {}", Version),
@@ -190,7 +190,7 @@ impl adminAPIHandlers {
 
         if app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
             // Push binary to other servers
-            for (idx, nerr) in globalNotificationSys.VerifyBinary(&ctx, &u, &sha256Sum, &releaseInfo, &binC).await.into_iter().enumerate() {
+            for (idx, nerr) in app().notify.notification_sys.VerifyBinary(&ctx, &u, &sha256Sum, &releaseInfo, &binC).await.into_iter().enumerate() {
                 if let Some(nerrErr) = &nerr.Err {
                     peerResults.insert(nerr.Host.String(), madmin::ServerPeerUpdateStatus {
                         Host: nerr.Host.String(),
@@ -228,8 +228,8 @@ impl adminAPIHandlers {
 
         if !dryRun {
             if app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
-                let mut ng = WithNPeers(globalNotificationSys.peerClients.len());
-                for (idx, client) in globalNotificationSys.peerClients.iter().enumerate() {
+                let mut ng = WithNPeers(app().notify.notification_sys.peerClients.len());
+                for (idx, client) in app().notify.notification_sys.peerClients.iter().enumerate() {
                     if failedClients.get(&idx).copied().unwrap_or(false) {
                         continue;
                     }
@@ -281,8 +281,8 @@ impl adminAPIHandlers {
         if app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
             // Notify all other s3.lite peers signal service.
             let startTime = Timestamp::now() + chrono::Duration::from_std(restartUpdateDelay).unwrap();
-            let mut ng = WithNPeers(globalNotificationSys.peerClients.len());
-            for (idx, client) in globalNotificationSys.peerClients.iter().enumerate() {
+            let mut ng = WithNPeers(app().notify.notification_sys.peerClients.len());
+            for (idx, client) in app().notify.notification_sys.peerClients.iter().enumerate() {
                 if failedClients.get(&idx).copied().unwrap_or(false) {
                     continue;
                 }

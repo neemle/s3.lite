@@ -234,7 +234,7 @@ impl objectAPIHandlers {
             }
         }
 
-        globalNotificationSys.DeleteBucketMetadata(&ctx, &bucket).await;
+        app().notify.notification_sys.DeleteBucketMetadata(&ctx, &bucket).await;
         globalReplicationPool.Get().await.unwrap().deleteResyncMetadata(&ctx, &bucket).await;
 
         // Call site replication hook.

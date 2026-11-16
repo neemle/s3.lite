@@ -80,7 +80,7 @@ impl NotificationSys {
         currentReplicationStats().Delete(bucketName);
         app().buckets.bucket_metadata_sys.Remove(&[bucketName.to_string()]);
         globalBucketTargetSys.Delete(bucketName);
-        globalEventNotifier.RemoveNotification(bucketName);
+        app().notify.event_notifier.RemoveNotification(bucketName);
         app().tele.bucket_conn_stats.delete(bucketName);
         app().tele.bucket_http_stats.delete(bucketName);
         localMetacacheMgr.deleteBucketCache(bucketName).await;

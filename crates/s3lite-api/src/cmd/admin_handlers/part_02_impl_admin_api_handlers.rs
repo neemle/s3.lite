@@ -116,7 +116,7 @@ impl adminAPIHandlers {
         };
 
         // Push binary to other servers
-        for nerr in globalNotificationSys.VerifyBinary(&ctx, &u, &sha256Sum, &releaseInfo, &binC).await {
+        for nerr in app().notify.notification_sys.VerifyBinary(&ctx, &u, &sha256Sum, &releaseInfo, &binC).await {
             if let Some(nerrErr) = &nerr.Err {
                 let err = AdminError {
                     Code: AdminUpdateApplyFailure.to_string(),
@@ -136,7 +136,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        for nerr in globalNotificationSys.CommitBinary(&ctx).await {
+        for nerr in app().notify.notification_sys.CommitBinary(&ctx).await {
             if let Some(nerrErr) = &nerr.Err {
                 let err = AdminError {
                     Code: AdminUpdateApplyFailure.to_string(),
@@ -174,7 +174,7 @@ impl adminAPIHandlers {
         writeSuccessResponseJSON(w, &jsonBytes);
 
         // Notify all other s3.lite peers signal service.
-        for nerr in globalNotificationSys.SignalService(serviceRestart).await {
+        for nerr in app().notify.notification_sys.SignalService(serviceRestart).await {
             if let Some(nerrErr) = &nerr.Err {
                 logger::GetReqInfo(&ctx).SetTags("peerAddress", &nerr.Host.String());
                 adminLogIf(&ctx, nerrErr, &[]);
@@ -226,7 +226,7 @@ impl adminAPIHandlers {
         }
 
         // Notify all other s3.lite peers signal service.
-        for nerr in globalNotificationSys.SignalService(serviceSig).await {
+        for nerr in app().notify.notification_sys.SignalService(serviceSig).await {
             if let Some(nerrErr) = &nerr.Err {
                 logger::GetReqInfo(&ctx).SetTags("peerAddress", &nerr.Host.String());
                 adminLogIf(&ctx, nerrErr, &[]);
@@ -336,7 +336,7 @@ impl adminAPIHandlers {
         }
 
         if app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
-            for nerr in globalNotificationSys.SignalServiceV2(serviceSig, dryRun, execAt).await {
+            for nerr in app().notify.notification_sys.SignalServiceV2(serviceSig, dryRun, execAt).await {
                 if nerr.Err.is_some() && process {
                     let jerr = serde_json::from_str::<HashMap<String, madmin::DiskMetrics>>(&nerr.Err.as_ref().unwrap().to_string());
                     if let Ok(waitingDrives) = jerr {

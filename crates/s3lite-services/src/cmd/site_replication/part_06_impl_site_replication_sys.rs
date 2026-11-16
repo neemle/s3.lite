@@ -133,7 +133,7 @@ impl SiteReplicationSys {
             if let Some(u) = unlock.take() {
                 u();
             }
-            globalNotificationSys.LoadBucketMetadata(&GlobalContext, &item.Bucket).await;
+            app().notify.notification_sys.LoadBucketMetadata(&GlobalContext, &item.Bucket).await;
             Ok(())
         }
         .await;

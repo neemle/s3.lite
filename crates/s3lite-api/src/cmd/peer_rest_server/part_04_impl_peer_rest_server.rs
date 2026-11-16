@@ -162,7 +162,7 @@ impl peerRESTServer {
         // Use buffered channel to take care of burst sends or slow w.Write()
         let (chTx, mut ch) = mpsc::channel::<event::Event>(app().cfg.api_config.getRequestsPoolCapacity() as usize);
         let listenBucket = values.Get(peerRESTListenBucket);
-        let err = globalHTTPListen.Subscribe(mask, chTx, ctx.to_token().clone(), Some(Arc::new(move |ev: &event::Event| -> bool {
+        let err = app().notify.http_listen.Subscribe(mask, chTx, ctx.to_token().clone(), Some(Arc::new(move |ev: &event::Event| -> bool {
             if ev.S3.Bucket.Name != "" && listenBucket != "" {
                 if ev.S3.Bucket.Name != listenBucket {
                     return false;

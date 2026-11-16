@@ -108,7 +108,7 @@ impl erasureServerPools {
         // If we don't have a list id we must ask the server if it has a cache or create a new.
         if o.ID != "" && !o.Transient {
             // Create or ping with handout...
-            let rpc = globalNotificationSys.restClientFromHash(&pathJoin(&[&o.Bucket, &o.Prefix]));
+            let rpc = app().notify.notification_sys.restClientFromHash(&pathJoin(&[&o.Bucket, &o.Prefix]));
             let mut c: Option<metacache> = None;
             err = None;
             match &rpc {
@@ -201,7 +201,7 @@ impl erasureServerPools {
                 return (entries, lerr);
             }
             entries.truncate(0);
-            let rpc = globalNotificationSys.restClientFromHash(&pathJoin(&[&o.Bucket, &o.Prefix]));
+            let rpc = app().notify.notification_sys.restClientFromHash(&pathJoin(&[&o.Bucket, &o.Prefix]));
             let o2 = o.clone();
             tokio::spawn(async move {
                 if let Some(rpc) = rpc {

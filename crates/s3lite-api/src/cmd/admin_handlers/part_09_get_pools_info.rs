@@ -97,7 +97,7 @@ pub async fn getServerInfo(ctx: &Ctx, pools: bool, metrics: bool, r: Option<&Req
 
     let endpointsSnap = app().rt.endpoints.read().clone();
     let local = getLocalServerProperty(endpointsSnap, r, metrics).await;
-    let mut servers = globalNotificationSys.ServerInfo(ctx, metrics).await;
+    let mut servers = app().notify.notification_sys.ServerInfo(ctx, metrics).await;
     servers.push(local);
 
     let mut poolsInfo: HashMap<i64, HashMap<i64, madmin::ErasureSetInfo>> = HashMap::new();
@@ -180,7 +180,7 @@ pub async fn getServerInfo(ctx: &Ctx, pools: bool, metrics: bool, r: Option<&Req
         Mode: mode.to_string(),
         Domain: domain,
         Region: app().cfg.site.read().Region(),
-        SQSARN: globalEventNotifier.GetARNList(),
+        SQSARN: app().notify.event_notifier.GetARNList(),
         DeploymentID: globalDeploymentID(),
         Buckets: buckets,
         Objects: objects,

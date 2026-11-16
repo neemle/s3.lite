@@ -127,7 +127,7 @@ impl BootstrapPorts for ServerPorts {
         };
         match self.obj.MakeBucket(&GlobalContext, &b.name, opts).await {
             Ok(()) => {
-                globalNotificationSys.LoadBucketMetadata(&GlobalContext, &b.name).await;
+                app().notify.notification_sys.LoadBucketMetadata(&GlobalContext, &b.name).await;
                 Ok(BucketOutcome::Created)
             }
             Err(e) if s3lite_errkit::find::<_, BucketExists>(&e).is_some() => Ok(BucketOutcome::AlreadyExists),

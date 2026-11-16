@@ -184,7 +184,7 @@ pub fn printObjectAPIMsg() {
 }
 
 pub fn printLambdaTargets() {
-    let list = globalLambdaTargetList.read().clone();
+    let list = app().notify.lambda_target_list.read().clone();
     let list = match list {
         Some(l) if !l.Empty() => l,
         _ => return,
@@ -199,11 +199,11 @@ pub fn printLambdaTargets() {
 
 // Prints bucket notification configurations.
 pub fn printEventNotifiers() {
-    if globalNotificationSys.read().is_none() {
+    if app().notify.notification_sys.read().is_none() {
         return;
     }
 
-    let arns = globalEventNotifier.read().clone().unwrap().GetARNList();
+    let arns = app().notify.event_notifier.read().clone().unwrap().GetARNList();
     if arns.len() == 0 {
         return;
     }

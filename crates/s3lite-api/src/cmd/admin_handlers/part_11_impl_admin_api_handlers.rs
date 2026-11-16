@@ -236,7 +236,7 @@ impl adminAPIHandlers {
 pub fn fetchLambdaInfo() -> Vec<HashMap<String, Vec<madmin::TargetIDStatus>>> {
     let mut lambdaMap: HashMap<String, Vec<madmin::TargetIDStatus>> = HashMap::new();
 
-    for tgt in globalEventNotifier.Targets().iter() {
+    for tgt in app().notify.event_notifier.Targets().iter() {
         let mut targetIDStatus: HashMap<String, madmin::Status> = HashMap::new();
         let active = tgt.IsActive().unwrap_or(false);
         let tgtID = tgt.ID();

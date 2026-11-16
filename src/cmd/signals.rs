@@ -109,7 +109,7 @@ pub async fn handleSignals() {
             }
         }
 
-        if let Some(n) = globalEventNotifier.read().clone() {
+        if let Some(n) = app().notify.event_notifier.read().clone() {
             n.RemoveAllBucketTargets();
         }
 

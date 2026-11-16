@@ -248,7 +248,7 @@ impl objectAPIHandlers {
 
         let mut enc = json::NewEncoder(&mut *w as &mut dyn xhttp::ResponseWriter);
         let mut stats = currentReplicationStats().getLatestReplicationStats(&bucket).await;
-        let bwRpt = globalNotificationSys.GetBandwidthReports(&ctx, &[bucket.clone()]).await;
+        let bwRpt = app().notify.notification_sys.GetBandwidthReports(&ctx, &[bucket.clone()]).await;
         let bwMap = &bwRpt.BucketStats;
         let arns: Vec<String> = stats.ReplicationStats.Stats.keys().cloned().collect();
         for arn in arns {
@@ -308,7 +308,7 @@ impl objectAPIHandlers {
 
         let mut enc = json::NewEncoder(&mut *w as &mut dyn xhttp::ResponseWriter);
         let mut stats = currentReplicationStats().getLatestReplicationStats(&bucket).await;
-        let bwRpt = globalNotificationSys.GetBandwidthReports(&ctx, &[bucket.clone()]).await;
+        let bwRpt = app().notify.notification_sys.GetBandwidthReports(&ctx, &[bucket.clone()]).await;
         let bwMap = &bwRpt.BucketStats;
         let arns: Vec<String> = stats.ReplicationStats.Stats.keys().cloned().collect();
         for arn in arns {

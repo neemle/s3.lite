@@ -145,7 +145,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        let target = match globalLambdaTargetList.Lookup(&r.Form.Get("lambdaArn")) {
+        let target = match app().notify.lambda_target_list.Lookup(&r.Form.Get("lambdaArn")) {
             Ok(t) => t,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);

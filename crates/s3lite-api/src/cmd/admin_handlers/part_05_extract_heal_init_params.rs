@@ -286,7 +286,7 @@ pub async fn getAggregatedBackgroundHealState(ctx: &Ctx, o: Option<Arc<dyn Objec
 
     if app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
         // Get heal status from other peers
-        let (peersHealStates, nerrs) = globalNotificationSys.BackgroundHealStatus(ctx).await;
+        let (peersHealStates, nerrs) = app().notify.notification_sys.BackgroundHealStatus(ctx).await;
         let mut errCount = 0;
         for nerr in nerrs.iter() {
             if let Some(e) = &nerr.Err {

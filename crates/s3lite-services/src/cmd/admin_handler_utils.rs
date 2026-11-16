@@ -57,7 +57,7 @@ pub async fn validateAdminReq(ctx: &Ctx, w: &mut dyn xhttp::ResponseWriter, r: &
     let actions = actions.into_actions();
     // Get current object layer instance.
     let objectAPI = newObjectLayerFn();
-    if objectAPI.is_none() || globalNotificationSys.is_none() {
+    if objectAPI.is_none() || app().notify.notification_sys.is_none() {
         writeErrorResponseJSON(ctx, w, errorCodes.ToAPIErr(ErrServerNotInitialized), &r.URL);
         return (None, auth::Credentials::default());
     }

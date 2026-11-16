@@ -225,7 +225,7 @@ pub async fn collectRemoteMetrics(ctx: &Ctx, types: madmin::MetricType, opts: &c
     if !app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
         return m;
     }
-    let all = globalNotificationSys.getMetrics(ctx, types, opts.clone()).await;
+    let all = app().notify.notification_sys.getMetrics(ctx, types, opts.clone()).await;
     for remote in all.iter() {
         m.Merge(Some(remote));
     }

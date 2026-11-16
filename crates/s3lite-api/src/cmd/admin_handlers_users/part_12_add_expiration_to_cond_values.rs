@@ -90,7 +90,7 @@ pub async fn commonAddServiceAccount(
 
     // Get current object layer instance.
     let objectAPI = newObjectLayerFn();
-    if objectAPI.is_none() || globalNotificationSys.is_none() {
+    if objectAPI.is_none() || app().notify.notification_sys.is_none() {
         return (ctx, auth::Credentials::default(), newServiceAccountOpts::default(), madmin::AddServiceAccountReq::default(), String::new(), errorCodes.ToAPIErr(ErrServerNotInitialized));
     }
 

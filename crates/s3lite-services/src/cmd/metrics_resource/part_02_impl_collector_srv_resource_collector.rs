@@ -34,7 +34,7 @@ impl prometheus::Collector for srvResourceCollector {
         };
 
         // Call peer api to fetch metrics
-        let notifSys = globalNotificationSys.read().clone().unwrap();
+        let notifSys = app().notify.notification_sys.read().clone().unwrap();
         let peerRx = match notifSys.GetResourceMetrics(&GlobalContext).await {
             Some(rx) => rx,
             None => mpsc::channel::<MetricV2>(1).1,

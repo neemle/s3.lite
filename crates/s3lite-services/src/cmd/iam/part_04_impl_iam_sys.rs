@@ -334,7 +334,7 @@ impl IAMSys {
     pub async fn notifyForServiceAccount(&self, ctx: &Ctx, accessKey: &str) {
         // Notify all other s3.lite peers to reload the service account
         if !self.HasWatcher() {
-            for nerr in globalNotificationSys.LoadServiceAccount(ctx, accessKey).await.iter() {
+            for nerr in app().notify.notification_sys.LoadServiceAccount(ctx, accessKey).await.iter() {
                 if let Some(e) = &nerr.Err {
                     logger::GetReqInfo(ctx).SetTags("peerAddress", &nerr.Host.String());
                     iamLogIf(ctx, Some(e), &[]);

@@ -11,7 +11,7 @@ impl ReplicationStats {
     pub async fn getAllLatest(&self, bucketsUsage: &HashMap<String, BucketUsageInfo>) -> Option<HashMap<String, BucketStats>> {
         let r = self;
         // if r == nil { return nil }
-        let peerBucketStatsList = globalNotificationSys.GetClusterAllBucketStats(&GlobalContext).await;
+        let peerBucketStatsList = app().notify.notification_sys.GetClusterAllBucketStats(&GlobalContext).await;
         let mut bucketsReplicationStats: HashMap<String, BucketStats> = HashMap::with_capacity(bucketsUsage.len());
 
         for bucket in bucketsUsage.keys() {
@@ -117,7 +117,7 @@ impl ReplicationStats {
     pub async fn getLatestReplicationStats(&self, bucket: &str) -> BucketStats {
         let r = self;
         // if r == nil { return s }
-        let bucketStats = globalNotificationSys.GetClusterBucketStats(&GlobalContext, bucket).await;
+        let bucketStats = app().notify.notification_sys.GetClusterBucketStats(&GlobalContext, bucket).await;
         r.calculateBucketReplicationStats(bucket, bucketStats)
     }
 

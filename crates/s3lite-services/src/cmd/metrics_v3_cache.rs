@@ -42,7 +42,7 @@ pub struct nodesOnline {
 pub fn newNodesUpDownCache() -> Arc<cachevalue::Cache<nodesOnline>> {
     let loadNodesUpDown = move || -> Result<nodesOnline> {
         let mut v = nodesOnline::default();
-        let (online, offline) = globalNotificationSys.GetPeerOnlineCount();
+        let (online, offline) = app().notify.notification_sys.GetPeerOnlineCount();
         v.Online = online as isize;
         v.Offline = offline as isize;
         Ok(v)

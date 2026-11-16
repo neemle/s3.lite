@@ -451,7 +451,7 @@ pub async fn serverMain(ctx: &cli::Context) {
 
             // Initialize bucket notification system.
             bootstrapTrace("initBucketTargets", async {
-                let eventNotifier = globalEventNotifier.read().clone().unwrap();
+                let eventNotifier = app().notify.event_notifier.read().clone().unwrap();
                 let r = eventNotifier.InitBucketTargets(&GlobalContext, Some(newObject.clone())).await;
                 bootLogIf(&GlobalContext, r.as_ref().err(), &[]);
             }).await;

@@ -138,7 +138,7 @@ pub(super) fn constMetric(ns: &str, sub: &str, name: &str, help: &str, labels: &
 }
 
 pub fn nodeHealthMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
-    let (nodesUp, nodesDown) = globalNotificationSys.GetPeerOnlineCount();
+    let (nodesUp, nodesDown) = app().notify.notification_sys.GetPeerOnlineCount();
     let _ = ch.send(constMetric(
         srvNamespace, "nodes", "online",
         "Total number of s3.lite nodes online",

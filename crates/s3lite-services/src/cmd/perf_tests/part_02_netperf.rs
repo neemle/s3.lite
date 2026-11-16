@@ -27,15 +27,15 @@ pub async fn netperf(ctx: &Ctx, duration: Duration) -> madmin::NetperfNodeResult
 
     let mut connectionsPerPeer = 16;
 
-    if globalNotificationSys.peerClients.len() > 16 {
+    if app().notify.notification_sys.peerClients.len() > 16 {
         // For a large cluster it's enough to have 1 connection per peer to saturate the network.
         connectionsPerPeer = 1;
     }
 
     let errStr: Arc<parking_lot::Mutex<String>> = Arc::new(parking_lot::Mutex::new(String::new()));
     let mut wg: Vec<tokio::task::JoinHandle<()>> = Vec::new();
-    for index in 0..globalNotificationSys.peerClients.len() {
-        if globalNotificationSys.peerClients[index].is_none() {
+    for index in 0..app().notify.notification_sys.peerClients.len() {
+        if app().notify.notification_sys.peerClients[index].is_none() {
             continue;
         }
         // go func(index int) { ... }(index)
@@ -44,9 +44,9 @@ pub async fn netperf(ctx: &Ctx, duration: Duration) -> madmin::NetperfNodeResult
             let r = r.clone();
             let errStr = errStr.clone();
             wg.push(tokio::spawn(async move {
-                let err = globalNotificationSys.peerClients[index].as_ref().unwrap().DevNull(&ctx, crate::internal::rest::RequestBody::Reader(Box::new(netperfArcReader(r.clone())))).await;
+                let err = app().notify.notification_sys.peerClients[index].as_ref().unwrap().DevNull(&ctx, crate::internal::rest::RequestBody::Reader(Box::new(netperfArcReader(r.clone())))).await;
                 if let Err(err) = err {
-                    *errStr.lock() = format!("error with {}: {}", globalNotificationSys.peerClients[index].as_ref().unwrap().String(), err);
+                    *errStr.lock() = format!("error with {}: {}", app().notify.notification_sys.peerClients[index].as_ref().unwrap().String(), err);
                 }
             }));
         }

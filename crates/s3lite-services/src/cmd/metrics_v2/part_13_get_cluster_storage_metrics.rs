@@ -347,7 +347,7 @@ impl prometheus::Collector for srvBucketCollector {
         };
 
         // Call peer api to fetch metrics
-        let notifSys = globalNotificationSys.read().clone().unwrap();
+        let notifSys = app().notify.notification_sys.read().clone().unwrap();
         tokio::join!(
             publish(Some(ReportMetrics(&GlobalContext.clone(), self.metricsGroups.clone()))),
             publish(notifSys.GetBucketMetrics(&GlobalContext).await),
@@ -389,7 +389,7 @@ impl prometheus::Collector for srvClusterCollector {
         };
 
         // Call peer api to fetch metrics
-        let notifSys = globalNotificationSys.read().clone().unwrap();
+        let notifSys = app().notify.notification_sys.read().clone().unwrap();
         tokio::join!(
             publish(Some(ReportMetrics(&GlobalContext.clone(), self.metricsGroups.clone()))),
             publish(notifSys.GetClusterMetrics(&GlobalContext).await),

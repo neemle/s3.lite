@@ -152,7 +152,7 @@ impl objectAPIHandlers {
         }
         let (peers, _) = newPeerRestClients(&app().rt.endpoints.read());
         let bucketNameF = bucketName.clone();
-        let err = globalHTTPListen.Subscribe(mask, localChTx, ctx.to_token().clone(), Some(Arc::new(move |ev: &event::Event| -> bool {
+        let err = app().notify.http_listen.Subscribe(mask, localChTx, ctx.to_token().clone(), Some(Arc::new(move |ev: &event::Event| -> bool {
             if ev.S3.Bucket.Name != "" && bucketNameF != "" {
                 if ev.S3.Bucket.Name != bucketNameF {
                     return false;
