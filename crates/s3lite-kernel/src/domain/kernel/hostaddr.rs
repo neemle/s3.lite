@@ -101,6 +101,23 @@ pub fn isHostIP(ipAddress: &str) -> bool {
     host.parse::<IpAddr>().is_ok()
 }
 
+// isDomainName reports whether s is a usable DNS name the way miekg/dns IsDomainName is liberal about it: only
+// the label lengths (1..=63 bytes) and the packed length (at most 256 bytes) are checked; "." is the root.
+pub fn isDomainName(s: &str) -> bool {
+    let name = s.strip_suffix('.').unwrap_or(s);
+    if name.is_empty() {
+        return true;
+    }
+    let mut packed = 0;
+    for label in name.split('.') {
+        if label.is_empty() || label.len() > 63 {
+            return false;
+        }
+        packed += 1 + label.len();
+    }
+    packed <= 256
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

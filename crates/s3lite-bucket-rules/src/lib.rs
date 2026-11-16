@@ -7,7 +7,7 @@
 //! `s3lite-logger` and `s3lite-crypto` (`Requested`, `ARNPrefix` for the default-encryption headers).
 //!
 //! # Public contract
-//! The tree mirrors the monolith, so the root crate keeps every old path alive with one-line facades
+//! The tree mirrors the monolith, so the application crate `s3lite-services` keeps every old path alive with one-line re-exports
 //! (`pub use s3lite_bucket_rules::domain::bucket_rules;`, `pub use s3lite_bucket_rules::internal::bucket::{..};`,
 //! `pub use s3lite_bucket_rules::internal::event::*;`). Names keep the spelling of the ported Go packages. Documents
 //! follow the AWS S3 XML formats; the XML written by `Serialize` / `MarshalXML` is what the bucket metadata files on

@@ -2,7 +2,7 @@
 //!
 //! Environment lookup helpers, a 1:1 port. The real package has NO `MINIO_*`/`S3LITE_*` alias handling: only the exact
 //! key is looked up (the first-start bootstrap variables resolve their `S3LITE_` alias themselves, see
-//! bootstrap/env_server.rs). Values returned by `Get` are whitespace trimmed, an empty value counts as unset
+//! first_start/server.rs). Values returned by `Get` are whitespace trimmed, an empty value counts as unset
 //! (`IsSet`), `LookupEnv` follows `env://` / `env+tls://` values to a remote server.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;

@@ -4,8 +4,8 @@
 //!
 //! # Public contract
 //!
-//! Downstream crates may import exactly the three modules below. The root crate keeps the old paths alive
-//! with a one-line facade (`pub use s3lite_auth as auth;` in `domain`, which `internal::{auth, jwt,
+//! Downstream crates may import exactly the three modules below. The application crate `s3lite-services` keeps the old paths alive
+//! with a one-line re-export (`pub use s3lite_auth as auth;` in its `domain`, which `internal::{auth, jwt,
 //! jwt_v4}` re-export again). Names keep the spelling of the ported Go packages; fallible functions return
 //! `anyhow::Result`. Signature V2/V4 request verification and the HTTP-facing JWT glue still live in the
 //! root crate (`cmd`), they build on the items listed here.

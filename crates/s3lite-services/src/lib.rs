@@ -22,8 +22,9 @@
 //! # What lives in `s3lite-api` and the root (the inbound side, W6)
 //! The S3 handlers (`object_*`, `bucket_*_handlers`, ...), the admin handlers and router, STS, the internode servers
 //! (`peer_rest_server`, `storage_rest_server`, `lock_rest_server`, `peer_s3_server`, `bootstrap_peer_server`, grid
-//! registration), the metrics/health routers, the middleware (`generic_handlers`), `main`/`server_main`/`common_main`
-//! and the console. The few `impl adminAPIHandlers` / `impl storageRESTServer` blocks that sat inside service files
+//! registration), the metrics/health routers and the middleware (`generic_handlers`) live in `s3lite-api`; the process
+//! entry (`main`/`server_main`/`common_main`), the console and gateway adapters and the installers are the root package
+//! (a binary-only composition root since W7). The few `impl adminAPIHandlers` / `impl storageRESTServer` blocks that sat inside service files
 //! moved the other way (`batch_admin_handlers`, `iam_replication_admin_handlers`, `erasure_multipart_admin_handlers`,
 //! `metacache_walk_rest`).
 //!
@@ -36,18 +37,24 @@
 //! # Environment and back edges
 //! None of the services reaches into the root crate: the 957 references into `globals` and the ~100 other symbols that
 //! used to live in inbound stems were resolved by moving the symbol or the stem down. The one hook that remains is the
-//! installation of the lower crates' environments ([`envs::install_lower_envs`], called from `bootstrap::init_all`):
+//! installation of the lower crates' environments ([`envs::install_lower_envs`], called from the root `bootstrap::init_all`):
 //! the `*Env` traits of `s3lite-types`, `s3lite-rpc-client`, `s3lite-metacache`, `s3lite-xl-storage` and
 //! `s3lite-erasure` read the statics of this crate, so the installers live here too.
 //!
 //! # Facades
-//! Every moved root stem is a one-line `pub use s3lite_services::cmd::<stem>::*;` in `src/cmd/`, so the `crate::cmd::x`
-//! paths of the root and of the integration tests keep resolving. Items that the root needs were widened from
-//! `pub(crate)`/`pub(super)` to `pub`.
+//! None: the root package has no facade modules since W7. The binary and the integration tests import this crate's
+//! `cmd` namespace (reached through `s3lite_api::cmd::*`, which re-exports it) and the lower crates directly. Items that
+//! the root needs were widened from `pub(crate)`/`pub(super)` to `pub`.
+//!
+//! # First-start bootstrap
+//! [`first_start`] (DOS-81): the `MINIO_DEFAULT_BUCKETS` / `MINIO_DEFAULT_ACCESS_KEY` bootstrap of a fresh deployment (spec
+//! parser, idempotent applier, and the server half over the object layer, IAM and the namespace lock); `serverMain` calls
+//! `first_start::server::run_server_bootstrap`.
 //! s3lite-services (rank R7): the application/service layer of the server.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 pub mod prelude;
 pub mod envs;
+pub mod first_start;
 pub mod cmd;
 pub mod internal;
 pub mod vendor;

@@ -27,9 +27,9 @@
 //! | port | owner | implemented by |
 //! |---|---|---|
 //! | [`ConsoleBackend`] (buckets, objects, admin info, root login) | this crate ([`console::backend`]) | [`console_objects::ObjectLayerBackend`] over `s3lite_ports::ports::object::ObjectLayer` |
-//! | [`IamBackend`] (login, authorization, users, groups, policies, service accounts) | this crate ([`console::iam_port`]) | the root crate (`vendor::console_objects::IamSysBackend`, over the IAM system) |
+//! | [`IamBackend`] (login, authorization, users, groups, policies, service accounts) | this crate ([`console::iam_port`]) | the root crate (`adapters::console_iam::IamSysBackend`, over the IAM system) |
 //! | [`console::server_port::ServerApi`] (admin / S3 calls signed with the session user's keys) | this crate | [`console_objects::Loopback`], an HTTP client of the server's own listener |
-//! | [`env::ConsoleEnv`] | this crate ([`env`]) | the root crate (`bootstrap::console_env`) |
+//! | [`env::ConsoleEnv`] | this crate ([`env`]) | the root crate (`adapters::console_env`) |
 //!
 //! # The env trait
 //! [`env::ConsoleEnv`] carries the little process-wide state the console reads: the S3 error mapper (`toAPIError`), the

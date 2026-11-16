@@ -42,7 +42,7 @@
 //! Go source; the glob is the contract, the per-file layout is not. Items that were private in the files stay
 //! private; new helpers are at most `pub(super)` and only exist so the unit tests can reach them.
 //!
-//! The root crate keeps the old paths (`crate::internal::{disk, lock, mountinfo}`, `crate::pkg::sys`) with a
+//! The application crate `s3lite-services` keeps the old paths (`crate::internal::{disk, lock, mountinfo}`, `crate::pkg::sys`) with a
 //! one-line `pub use s3lite_sysio::<module>;` facade each.
 //!
 //! # Platform coverage

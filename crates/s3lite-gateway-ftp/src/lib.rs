@@ -26,7 +26,7 @@
 //! # Ports consumed
 //! The gateways do not use the `ObjectLayer` port: they are S3 clients (`s3lite-s3client`) of the listener, which keeps
 //! authorization, trace, replication and quota on the one request path. What they need from the server comes through
-//! [`env::GatewayEnv`] (owned here, implemented by the root in `bootstrap::gateway_env`):
+//! [`env::GatewayEnv`] (owned here, implemented by the root in `adapters::gateway_env`):
 //! * listener facts: port, TLS, region, node name, TLS key / certificate files, the welcome banner, the HTTP transport;
 //! * the trace pipe (`publish_trace`): every FTP / SFTP call is published as a `TraceInfo` of type FTP;
 //! * the identity store: `ldap_enabled`, `user`, `service_account`, `ldap_bind`, `ldap_lookup`, `ldap_policy_count`,

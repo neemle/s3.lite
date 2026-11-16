@@ -3,8 +3,8 @@
 //!
 //! # Public contract
 //!
-//! Names are frozen: ported application code uses them as spelled here, through the root facade
-//! (`s3lite::madmin` is this crate). Every item below is reachable at the crate root unless a module is named.
+//! Names are frozen: ported application code uses them as spelled here, through the re-export of `s3lite-services`
+//! (`s3lite_services::madmin` and `s3lite_api::madmin` are this crate). Every item below is reachable at the crate root unless a module is named.
 //!
 //! | Area | Items |
 //! |---|---|

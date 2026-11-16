@@ -3,7 +3,7 @@
 //! The gateways are S3 clients of the server's own listener: they need the listener's port and TLS mode, the identity
 //! store for the login flows (users, service accounts, LDAP bind, temporary credentials), the trace pipe, the TLS key
 //! files and the build banner. Statics and the IAM system do not move into a library crate: the code calls [`env`] and
-//! the root installs one implementation of [`GatewayEnv`] at bootstrap (`bootstrap::gateway_env::install_gateway_env`),
+//! the root installs one implementation of [`GatewayEnv`] at bootstrap (`adapters::gateway_env::install_gateway_env`),
 //! the same way `s3lite-types` does with `ServerEnv`.
 //!
 //! Before an environment is installed (library use, unit tests) every method answers with a safe default: port `9000`,

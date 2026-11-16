@@ -4,10 +4,10 @@
 //! `vendor::*` (about 250 modules: Go `net/http`, `io`, `json`, `time` layouts, `sync`, `x509`, `crypto/tls`
 //! data model, `msgp`, `s2`, Azure/GCS/OIDC clients, ...).
 //! The module tree mirrors the root crate (`crate::vendor::*`, `crate::prelude`), so the
-//! moved files keep their `crate::...` paths; the root crate re-exports this tree as a facade
+//! moved files keep their `crate::...` paths; the application crate `s3lite-services` re-exports this tree
 //! (`pub use s3lite_gostd::vendor::*`), so old paths keep resolving.
 //! Not in this crate: the console family and `participle` / `simdjson` / `parquetgo` (they go with the console and
-//! `s3lite-s3select`), and the root facade modules that carry impls tied to root types (`vendor::{crypto_tls, jwtgo,
+//! `s3lite-s3select`), and the facade modules of `s3lite-services` that carry impls tied to its types (`vendor::{crypto_tls, jwtgo,
 //! zip}`: certificate manager, JWKS key verification, admin profile `FileInfo`).
 //!
 //! # Contract

@@ -3,7 +3,7 @@
 //! or an error message. Rank R3: the crate depends on `s3lite-gostd` (io, xml, csv parser, S2, net/http shims),
 //! `s3lite-kernel` (ioutil, byte pools, env) and `s3lite-config` (the `on`/`off` switch constants) only. It knows
 //! nothing about HTTP routing, IAM or storage: the caller hands in the request body, a seekable object reader and a
-//! response writer. The root crate keeps the old paths alive with one-line facades
+//! response writer. The application crate `s3lite-services` keeps the old paths alive with one-line re-exports
 //! (`internal::s3select`, `vendor::{parquetgo, participle, simdjson}`).
 //!
 //! # Public contract

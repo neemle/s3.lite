@@ -1,6 +1,6 @@
 //! IAM port of the console: identities, users, groups, policies and service accounts as the console
 //! REST adapter sees them. The adapter (`console::*_api`) depends on this trait only; the implementation
-//! over the server's IAM system lives in `vendor::console_objects` and is wired by the composition root.
+//! over the server's IAM system lives in the root (`adapters::console_iam`) and is wired by the composition root.
 use super::backend::BackendResult;
 use async_trait::async_trait;
 use std::collections::BTreeMap;

@@ -6,7 +6,7 @@
 //!
 //! # Public contract
 //!
-//! The tree mirrors the monolith (`internal::config::{identity, policy}`), so the root crate keeps the old paths
+//! The tree mirrors the monolith (`internal::config::{identity, policy}`), so the application crate `s3lite-services` keeps the old paths
 //! alive with `pub use s3lite_idp::internal::config::{identity, policy};`. Item names keep the spelling of the ported
 //! Go packages. Every `LookupConfig` / `Lookup` merges the stored KVS with the environment (environment first).
 //!

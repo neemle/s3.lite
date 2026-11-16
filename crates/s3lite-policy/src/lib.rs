@@ -5,7 +5,7 @@
 //! # Public contract
 //!
 //! Downstream crates import exactly the items below from `domain::policy`. The tree mirrors the layout the code
-//! had in the monolith, so the root crate keeps the old path alive with one line
+//! had in the monolith, so the application crate `s3lite-services` keeps the old path alive with one line
 //! (`pub use s3lite_policy::domain::policy;`). Item names keep the spelling of the Go package (`IsAllowed`,
 //! `ParseConfig`, `NewActionSet`, ...); fallible functions return `anyhow::Result` whose error downcasts to
 //! [`Error`](domain::policy::Error) (`Errorf`), and the error texts follow Go.

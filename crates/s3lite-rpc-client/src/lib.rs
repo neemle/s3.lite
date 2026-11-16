@@ -8,7 +8,7 @@
 //! these clients produce and accept are spoken between nodes (also with the Go build) and are frozen; they are defined
 //! in `s3lite-rpc-proto`, `s3lite-types` and `s3lite-grid`, and pinned by the root goldens (`golden_peer_vectors`,
 //! storage / peer REST parity). Tier 2 for the Rust surface: the Go spelling of every type and method is kept so the
-//! root crate and its tests compile unchanged through the facades.
+//! services crate and the root tests compile unchanged through its `cmd` namespace.
 //!
 //! # What each client implements
 //! | client | implements | transport |

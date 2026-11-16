@@ -7,7 +7,7 @@
 //! # Public contract
 //!
 //! The tree mirrors the monolith, and `internal::logger` of this crate **glob re-exports the whole core** of
-//! `s3lite-logger`, so the root crate keeps every old path alive with one line
+//! `s3lite-logger`, so the application crate `s3lite-services` keeps every old path alive with one line
 //! (`pub use s3lite_logsink::internal::logger::*;`): `logger::LogIf`, `logger::Config`, `logger::target::http::New`, ...
 //!
 //! ## Configuration (`internal::logger::{config, help, legacy}`)

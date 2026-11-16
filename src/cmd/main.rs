@@ -1,19 +1,19 @@
 //! PORT OF go-src/cmd/main.go (229 lines)
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
-use crate::prelude::*;
+use s3lite_api::prelude::*;
 
 use std::io::{Read, Write};
 
 use once_cell::sync::Lazy;
 
-use crate::internal::color;
-use crate::internal::logger;
-use crate::pkg::console;
-use crate::pkg::env;
-use crate::pkg::trie;
-use crate::pkg::words;
-use crate::vendor::cli; // cli
+use s3lite_api::internal::color;
+use s3lite_api::internal::logger;
+use s3lite_api::pkg::console;
+use s3lite_api::pkg::env;
+use s3lite_api::pkg::trie;
+use s3lite_api::pkg::words;
+use s3lite_api::vendor::cli; // cli
 
 // GlobalFlags - global flags for s3.lite.
 pub static GlobalFlags: Lazy<Vec<cli::Flag>> = Lazy::new(|| vec![

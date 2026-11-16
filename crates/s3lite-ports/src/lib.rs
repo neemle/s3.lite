@@ -13,7 +13,7 @@
 //!
 //! # Public contract
 //! Downstream crates import from [`ports`] (one module per port family) and from [`cmd`] (the layered `cmd` namespace of
-//! this crate; the root crate re-exports every module with `pub use s3lite_ports::ports::<m>::*;` /
+//! this crate; the application crate `s3lite-services` re-exports every module with `pub use s3lite_ports::ports::<m>::*;` /
 //! `pub use s3lite_ports::cmd::<stem>::*;`, so all old `crate::ports::` and `crate::cmd::` paths keep resolving).
 //!
 //! | port (module) | trait | implementers today (all in the root crate unless noted) |

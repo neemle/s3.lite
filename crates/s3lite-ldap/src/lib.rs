@@ -10,7 +10,7 @@
 //!
 //! # Public contract
 //!
-//! Downstream crates import exactly these two modules (the root crate re-exports them as `pkg::ldap` and
+//! Downstream crates import exactly these two modules (the application crate `s3lite-services` re-exports them as `pkg::ldap` and
 //! `pkg::go_ldap`):
 //!
 //! | Module | Items |

@@ -5,7 +5,7 @@
 //!
 //! # Public contract
 //!
-//! The tree mirrors the monolith (`internal::logger`, `internal::store`), so the root crate keeps the old paths alive
+//! The tree mirrors the monolith (`internal::logger`, `internal::store`), so the application crate `s3lite-services` keeps the old paths alive
 //! with `pub use s3lite_logger::internal::logger::*;` and `pub use s3lite_logger::internal::store;`. Item names keep
 //! the spelling of the ported Go packages. Everything is process-global (Go package state).
 //!

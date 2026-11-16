@@ -24,19 +24,20 @@
 //! storage/peer/lock/bootstrap REST payloads and grid handler ids, the wire-carried error sentinel strings. The Rust API
 //! of the crate is tier 2: it keeps the Go shape (`&Ctx` first, `anyhow::Result`, Go spelling).
 //!
-//! # What stays in the root crate (the composition root, W7)
-//! The process entry and its start-up glue: `main`, `server_main`, `common_main`, `signals`, `server_rlimit`,
-//! `server_startup_msg`, the `healthcheck_main` and `fmt_gen` sub-commands, `console_globals` (the handle of the console
-//! server; the console crate has the same rank, so the api crate cannot name it), and `bootstrap/` (installation of the
-//! lower crates' environments, console and gateway wiring).
+//! # What stays in the root package (the composition root, W7)
+//! A binary-only package with no application logic: the process entry and its start-up glue (`cmd/`: `main`,
+//! `server_main`, `common_main`, `signals`, `server_rlimit`, `server_startup_msg`, the `healthcheck_main` and `fmt_gen`
+//! sub-commands, `console_globals`, the handle of the console server: the console crate has the same rank, so the api
+//! crate cannot name it), `bootstrap/` (the installers `init_all` calls, in Go init order) and `adapters/` (the
+//! implementations of the console and gateway ports over the process-wide state).
 //!
 //! # Environment and back edges
 //! No hook towards the root: the api crate compiles on its own; the three symbols it used to reach in the root
 //! (`currentReleaseTime`, the update helpers, `globalConsoleSrv`) were moved into the crate or out of the handlers.
 //!
 //! # Facades
-//! Every moved root stem is a one-line `pub use s3lite_api::cmd::<stem>::*;` in `src/cmd/`, so the `crate::cmd::x`
-//! paths of the root and of the integration tests keep resolving.
+//! None: since W7 the root package has no facade stems. The binary and the integration tests import
+//! `s3lite_api::cmd::*` (the whole application and inbound `cmd` namespace) or the owning lower crate directly.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 pub mod cmd;
 

@@ -6,7 +6,7 @@
 //! seal/unseal driver that needs `ObjectInfo`) stays in the root crate until W5.
 //!
 //! # Public contract
-//! The tree mirrors the monolith, so the root crate keeps every old path alive with one-line facades
+//! The tree mirrors the monolith, so the application crate `s3lite-services` keeps every old path alive with one-line re-exports
 //! (`pub use s3lite_crypto::internal::{crypto, kms}; pub use s3lite_crypto::kms_go;`). Names keep the spelling of the
 //! ported Go packages.
 //!
@@ -62,7 +62,7 @@
 //! Nothing. The crate has no hooks. Fatal conditions are reported through `logger::CriticalIf` with
 //! `s3lite_kernel::domain::kernel::global_context::GlobalContext` (the server shutdown context); the sinks are the
 //! ones the logger crate has registered. `internal::config::crypto` (`EncryptBytes` / `DecryptBytes`, IAM and config
-//! encryption with a `KMS`) is root glue and uses this crate through the facade.
+//! encryption with a `KMS`) is application glue and uses this crate through the re-export of `s3lite-services`.
 //!
 //! # Panics
 //! The crate spawns one task (the KES keep-alive) and catches no panics. Documented panics, all raised by

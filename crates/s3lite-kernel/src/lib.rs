@@ -5,8 +5,8 @@
 //! # Public contract
 //!
 //! Downstream crates may import exactly the modules below. The tree mirrors the layout the code had in the
-//! monolith (`domain::kernel`, `internal`, `pkg`), so the root crate keeps the old paths alive with one-line
-//! facades (`pub use s3lite_kernel::domain::kernel;`, `pub use s3lite_kernel::internal::ioutil;`, ...). Item
+//! monolith (`domain::kernel`, `internal`, `pkg`), so the application crate `s3lite-services` keeps the old paths alive with one-line
+//! re-exports (`pub use s3lite_kernel::domain::kernel;`, `pub use s3lite_kernel::internal::ioutil;`, ...). Item
 //! names keep the spelling of the ported packages (`ParseHost`, `IoCloser`, ...); fallible functions return `anyhow::Result`; the error
 //! texts of the ported functions are part of the behaviour (tests pin them). Nothing here is `async` unless
 //! the item says so, and nothing spawns a task unless the item says so.

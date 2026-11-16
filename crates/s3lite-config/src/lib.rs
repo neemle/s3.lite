@@ -5,7 +5,7 @@
 //! # Public contract
 //!
 //! Downstream crates import exactly the modules below. The tree mirrors the monolith (`internal::config`, `pkg`), so
-//! the root crate keeps the old paths alive with `pub use s3lite_config::internal::config::*;` (plus the sub-trees
+//! the application crate `s3lite-services` keeps the old paths alive with `pub use s3lite_config::internal::config::*;` (plus the sub-trees
 //! that stayed in the root, see below) and `pub use s3lite_config::pkg::{console, quick};`. Item names keep the
 //! spelling of the ported packages (`LookupConfig`, `SetKVS`, `DefaultKVS`, ...); fallible functions return
 //! `anyhow::Result`; user-facing errors are [`Err`](internal::config::Err) values (message, action, hint) wrapped in
@@ -47,7 +47,7 @@
 //! # What stayed in the root crate, and why
 //! `internal::config::{dns, etcd, identity, lambda, notify, policy}` and `internal::config::crypto` import higher
 //! crates (HTTP, the logger, KMS, events, the identity providers, etcd) and move with them in later waves; they use
-//! this crate through the root facade (`crate::internal::config::...`). `config::crypto` needs the KMS, so it stays
+//! this crate through the re-export of `s3lite-services` (`crate::internal::config::...`). `config::crypto` needs the KMS, so it stays
 //! with `s3lite-crypto`'s wave.
 //!
 //! # Cut edges

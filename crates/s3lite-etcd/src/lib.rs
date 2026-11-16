@@ -5,7 +5,7 @@
 //!
 //! # Public contract
 //!
-//! The tree mirrors the monolith, so the root crate keeps every old path alive with one-line facades
+//! The tree mirrors the monolith, so the application crate `s3lite-services` keeps every old path alive with one-line re-exports
 //! (`pub use s3lite_etcd::pkg::etcd;`, `pub use s3lite_etcd::internal::config::{dns, etcd};`,
 //! `pub use s3lite_etcd::cmd::*;`). Item names keep the spelling of the ported Go packages; fallible functions return
 //! `anyhow::Result`; error texts are not a wire contract, the stored keys and values are.

@@ -13,7 +13,7 @@
 //! with payloads captured from a live Go node pair) must stay green and are never weakened.
 //!
 //! # Public contract
-//! Everything is exported from [`internal::grid`] (the module tree of the Go package; the root crate keeps the path
+//! Everything is exported from [`internal::grid`] (the module tree of the Go package; the application crate `s3lite-services` keeps the path
 //! alive with `pub use s3lite_grid::internal::grid;`). Names keep the Go spelling; fallible functions return
 //! `anyhow::Result`.
 //!

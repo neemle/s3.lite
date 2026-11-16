@@ -3,7 +3,7 @@
 //! The console adapter used to read a handful of statics of the root crate: the S3 error mapper (`toAPIError`), the
 //! boot time, `globalSrvEndpoint`, the build constants (`ReleaseTag`, `CommitID`), the data-usage loader and the S3
 //! listener's TLS settings (`newTLSConfig`). Statics do not move into a library crate: the code calls [`env`] and the
-//! root installs one implementation of [`ConsoleEnv`] at bootstrap (`bootstrap::console_env::install_console_env`),
+//! root installs one implementation of [`ConsoleEnv`] at bootstrap (`adapters::console_env::install_console_env`),
 //! the same way `s3lite-types` does with `ServerEnv`.
 //!
 //! Before an environment is installed (library use, unit tests) every method answers with a safe default: errors map

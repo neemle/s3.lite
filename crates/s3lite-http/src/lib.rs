@@ -5,8 +5,8 @@
 //! # Public contract
 //!
 //! Downstream crates import exactly the modules below. The tree mirrors the monolith (`internal::{http, rest,
-//! mcontext, handlers, deadlineconn}`, `pkg::certs`), so the root crate keeps the old paths alive with one-line
-//! facades (`pub use s3lite_http::internal::http;`, ..., `pub use s3lite_http::pkg::certs;`). Item names keep the
+//! mcontext, handlers, deadlineconn}`, `pkg::certs`), so the application crate `s3lite-services` keeps the old paths alive with one-line
+//! re-exports (`pub use s3lite_http::internal::http;`, ..., `pub use s3lite_http::pkg::certs;`). Item names keep the
 //! spelling of the ported packages; fallible functions return `anyhow::Result`. Error texts are not a wire
 //! contract; header names, status codes, the `Retry-After`/`Connection` answers of a draining server and the
 //! environment variable names are.

@@ -5,7 +5,7 @@
 //! trait (the REST client of a remote node and the in-process local locker implement it in the root crate).
 //!
 //! # Public contract
-//! Downstream crates import exactly the items below (the module tree is flat; the root crate keeps the old path
+//! Downstream crates import exactly the items below (the module tree is flat; the application crate `s3lite-services` keeps the old path
 //! `crate::internal::dsync` with `pub use s3lite_dsync as dsync;`, and `ports::locking::NetLocker` re-exports the
 //! trait). Names keep the Go spelling.
 //!

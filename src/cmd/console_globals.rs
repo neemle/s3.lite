@@ -3,7 +3,7 @@
 use super::*;
 use std::sync::Arc;
 
-pub type ConsoleServer = crate::vendor::console::api::Server;
+pub type ConsoleServer = s3lite_console::shims::console::api::Server;
 
 pub static globalConsoleSrv: Svc<ConsoleServer> = Svc::new();
 

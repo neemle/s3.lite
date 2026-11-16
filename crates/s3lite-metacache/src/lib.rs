@@ -17,8 +17,8 @@
 //!   spelling) so the engine and the handlers of the root crate compile unchanged.
 //!
 //! # Where things live
-//! The root crate keeps one-line facades (`pub use s3lite_metacache::cmd::<stem>::*;`), so every old `crate::cmd::` path
-//! still resolves; [`cmd`] is the layered `cmd` namespace of this crate (technique E3 of the workspace split plan).
+//! The services and api crates reach it through `use s3lite_metacache::cmd::*;` in their layered `cmd` namespace, so every old `crate::cmd::` path
+//! still resolves there; [`cmd`] is the layered `cmd` namespace of this crate (technique E3 of the workspace split plan).
 //!
 //! | stem | content |
 //! |---|---|

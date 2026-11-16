@@ -1,11 +1,11 @@
 //! PORT OF go-src/cmd/healthcheck-main.go (304 lines)
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
-use crate::prelude::*;
+use s3lite_api::prelude::*;
 use once_cell::sync::Lazy;
-use crate::vendor::cli; // cli
-use crate::vendor::net_http as http;
-use crate::internal::http as xhttp;
+use s3lite_api::vendor::cli; // cli
+use s3lite_api::vendor::net_http as http;
+use s3lite_api::internal::http as xhttp;
 
 // Default probe deadlines. Cluster checks are evaluated server-side under the
 // (default 10s) cluster_deadline, so their client deadline must be longer or
@@ -168,7 +168,7 @@ pub fn healthcheckTarget(rawURL: &str, address: &str, certsDirArg: &str) -> Resu
         host = "127.0.0.1".to_string();
     }
     let mut scheme = "http";
-    if isFile(&crate::domain::kernel::pathx::join_os(&[certsDirArg, publicCertFile])) && isFile(&crate::domain::kernel::pathx::join_os(&[certsDirArg, privateKeyFile])) {
+    if isFile(&s3lite_api::domain::kernel::pathx::join_os(&[certsDirArg, publicCertFile])) && isFile(&s3lite_api::domain::kernel::pathx::join_os(&[certsDirArg, privateKeyFile])) {
         scheme = "https";
     }
     return Ok(format!("{}://{}", scheme, net_JoinHostPort(&host, &port)));
@@ -265,9 +265,9 @@ pub fn healthcheckCertsDir(ctx: &cli::Context) -> String {
     } else if ctx.GlobalIsSet("certs-dir") {
         return ctx.GlobalString("certs-dir");
     } else if ctx.IsSet("config-dir") {
-        return crate::domain::kernel::pathx::join_os(&[ctx.String("config-dir").as_str(), certsDir]);
+        return s3lite_api::domain::kernel::pathx::join_os(&[ctx.String("config-dir").as_str(), certsDir]);
     } else if ctx.GlobalIsSet("config-dir") {
-        return crate::domain::kernel::pathx::join_os(&[ctx.GlobalString("config-dir").as_str(), certsDir]);
+        return s3lite_api::domain::kernel::pathx::join_os(&[ctx.GlobalString("config-dir").as_str(), certsDir]);
     }
     return defaultCertsDir.Get();
 }

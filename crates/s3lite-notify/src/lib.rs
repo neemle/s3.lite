@@ -4,7 +4,7 @@
 //! configuration model), `s3lite-kernel` and `s3lite-gostd`.
 //!
 //! The tree mirrors the monolith (`internal::event::{target, targetlist}`, `internal::config::{notify, lambda}`), and
-//! the root crate keeps every old path alive with glob re-exports (`pub use s3lite_notify::internal::event::*;`,
+//! the application crate `s3lite-services` keeps every old path alive with glob re-exports (`pub use s3lite_notify::internal::event::*;`,
 //! `pub use s3lite_notify::internal::config::{lambda, notify};`).
 //!
 //! # Public contract

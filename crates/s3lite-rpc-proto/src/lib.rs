@@ -9,7 +9,7 @@
 //! constant and a mixed-cluster test; golden vectors pinning the current values live in `tests/it`.
 //!
 //! # Public contract
-//! Downstream crates import from [`cmd`] (the layered `cmd` namespace; the root crate re-exports every stem
+//! Downstream crates import from [`cmd`] (the layered `cmd` namespace; the application crate `s3lite-services` re-exports every stem
 //! with `pub use s3lite_rpc_proto::cmd::<stem>::*;` so the old `crate::cmd::` paths keep resolving). Names keep the Go
 //! spelling.
 //!
