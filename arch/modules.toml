@@ -9,17 +9,17 @@
 #
 # Module identity = Rust module path (from the crate root) of a top-level file/dir stem:
 #   src/cmd/<stem>[.rs|/]       -> cmd::<stem>        (part_NN_*.rs files belong to their dir)
-#   src/internal/<pkg>/...      -> internal::<pkg> (or the declared deeper sub-package)
-#   src/vendor/<x>, src/pkg/<x> -> vendor::<x>, pkg::<x>;  src/madmin, s3_client, sio, kms_go as is
+#   src/bootstrap, src/adapters -> bootstrap, adapters (composition root; since W7 the root package is binary-only and
+#                                  src/ holds nothing else, the old internal/vendor/pkg/domain/ports seams are deleted)
 # A file maps to the LONGEST declared identity that is a prefix of its module path.  A file
 # that matches nothing, or that reaches only a glob seam listed in meta.exact, is an `unmapped`
 # error: every new file/stem must be added here (that is the "frozen" part).
 #
-# Workspace crates (W0-W2): most lower-stack modules now live in crates/s3lite-* and reach the root crate through
-# re-export seams (`pub use s3lite_x::...` in src/{lib,internal/mod,pkg/mod,vendor/mod,domain/mod}.rs), so the old
-# `crate::internal::x` / `crate::vendor::y` paths still resolve and archlint still sees them.  An identity that has no
-# file under src/ and no edge from any file is stale and is deleted (modules deleted by the gostd rewrite, paths that
-# moved into a crate and are no longer used).  `cargo = "<crate>"` on a [crates.*] entry names the real workspace crate
+# Workspace crates: the modules live in crates/s3lite-* (archlint scans src/ only, the real crate edges are checked by
+# `--cargo`).  Before W7 the root crate reached them through re-export seams; those seams are deleted and the root
+# files import the crates directly.  An identity that has no file under src/ and no edge from any file is stale and is
+# deleted (modules deleted by the gostd rewrite, paths that moved into a crate and are no longer used); the logical
+# per-context entries below stay as the declaration of the crates' module identities ([cargo.owns]).  `cargo = "<crate>"` on a [crates.*] entry names the real workspace crate
 # that holds its modules; [cargo.owns] lists, per real crate, the identities it physically contains (checked against
 # the declared modules).  Real crate edges are checked by `archlint --cargo` against [cargo.ranks].
 #
@@ -34,7 +34,7 @@ version = 1
 schema = "archlint-modules/1"
 spec_root = "c470274d-9395-4512-a050-a7f592b1bf60"
 exact = [
-  "cmd", "internal", "vendor", "pkg", "internal::bucket", "lib", "main", "domain",
+  "cmd", "internal", "vendor", "pkg", "internal::bucket", "main", "domain",
 ]
 
 [zones.kernel]
@@ -301,7 +301,7 @@ zone = "application"
 cargo = "s3lite-services"
 description = "relocated shared symbols: items the Go package keeps in handler files (per-bucket-config names, trace helpers, object-layer accessors, grid payload codecs of service types, ...) that the services need (crates/s3lite-services/src/cmd/shared_with_handlers.rs)"
 modules = [
-  "cmd::shared_with_handlers",
+  "cmd::shared_with_handlers", "cmd::build_constants", "cmd::config_dir", "cmd::globals",
 ]
 
 [crates.s3lite-objsvc]
@@ -735,12 +735,10 @@ modules = [
 
 [crates.s3lite-app]
 zone = "root"
-description = "composition root: AppState, build_app(), stages, routers assembly, globals"
+description = "composition root (binary-only package s3lite): process entry (main, server_main, common_main, signals, ...), bootstrap installers and the adapters that implement the library crates' ports over the process-wide state"
 modules = [
-  "cmd::build_constants", "cmd::common_main", "cmd::config_dir", "cmd::globals", "cmd::healthcheck_main",
-  "cmd::main", "cmd::server_main", "cmd::server_rlimit", "cmd::server_startup_msg",
-  "cmd::signals", "lib", "main", "bootstrap",
-  "cmd::console_globals",
+  "cmd::common_main", "cmd::healthcheck_main", "cmd::main", "cmd::server_main", "cmd::server_rlimit",
+  "cmd::server_startup_msg", "cmd::signals", "cmd::console_globals", "main", "bootstrap", "adapters",
 ]
 
 [crates.shim-deleted]

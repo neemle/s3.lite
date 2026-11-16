@@ -3,11 +3,11 @@
  "note": "ratchet: violations may only shrink; regenerate with scripts/archlint.py --write-baseline after fixing",
  "summary": {
   "modules_declared": 529,
-  "modules_with_files": 368,
-  "modules_in_graph": 94,
-  "files_scanned": 404,
-  "edges": 132,
-  "references": 314,
+  "modules_with_files": 13,
+  "modules_in_graph": 5,
+  "files_scanned": 32,
+  "edges": 4,
+  "references": 8,
   "violating_pairs": 0,
   "violating_refs": 0,
   "by_kind": {
@@ -17,47 +17,20 @@
   },
   "by_zone_pair": {},
   "shim_use": {
-   "edges": 29,
-   "refs": 56,
-   "keys": 26
+   "edges": 0,
+   "refs": 0,
+   "keys": 0
   },
   "shim_out": {
-   "edges": 28,
-   "refs": 53
+   "edges": 0,
+   "refs": 0
   },
   "blind_spot": {
-   "seam_globs": 21,
-   "files_with_seam_glob": 21,
-   "unattributed_refs": 46
+   "seam_globs": 16,
+   "files_with_seam_glob": 16,
+   "unattributed_refs": 0
   }
  },
  "violations": {},
- "shim_use": {
-  "cmd::common_main->shim-deleted": 4,
-  "cmd::common_main->shim-kernel-helper": 3,
-  "cmd::common_main->shim-prelude": 4,
-  "cmd::common_main->shim-sdk-app": 1,
-  "cmd::common_main->shim-sdk-console": 16,
-  "cmd::common_main->shim-stdlib": 1,
-  "cmd::console_globals->shim-sdk-console": 1,
-  "cmd::fmt_gen->shim-prelude": 1,
-  "cmd::fmt_gen->shim-real-crate": 1,
-  "cmd::fmt_gen->shim-sdk-app": 1,
-  "cmd::fmt_gen->shim-stdlib": 1,
-  "cmd::healthcheck_main->shim-prelude": 1,
-  "cmd::healthcheck_main->shim-sdk-app": 1,
-  "cmd::healthcheck_main->shim-web": 1,
-  "cmd::main->shim-deleted": 1,
-  "cmd::main->shim-prelude": 1,
-  "cmd::main->shim-sdk-app": 1,
-  "cmd::server_main->shim-prelude": 5,
-  "cmd::server_main->shim-real-crate": 1,
-  "cmd::server_main->shim-sdk-app": 3,
-  "cmd::server_rlimit->shim-prelude": 1,
-  "cmd::server_startup_msg->shim-prelude": 1,
-  "cmd::signals->shim-prelude": 1,
-  "domain::types::last_minute_gen->shim-prelude": 1,
-  "prelude->shim-stdlib": 2,
-  "vendor::consoleapi->shim-sdk-console": 1
- }
+ "shim_use": {}
 }

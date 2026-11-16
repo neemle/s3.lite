@@ -3,8 +3,7 @@
 #
 #   scripts/cov_run.sh slice <crate> [opts] [-- <libtest filter/args>]   one future crate's modules as a slice crate
 #   scripts/cov_run.sh pkg   <package> [opts]                            a workspace package (after the split)
-#   scripts/cov_run.sh lib   <crate> --whole-crate [opts]                instrument the WHOLE s3lite lib, tests filtered
-#                                                                        by crate_map test_filter (6-9 GB: guarded)
+#   scripts/cov_run.sh lib   <crate> --whole-crate [opts]                retired in W7 (the root package has no library)
 # <crate> is an entry of arch/coverage/crate_map.toml (s3lite-sio, ...).  Options:
 #   --update          write/lower arch/coverage/<crate>.json from this run (cov_ratchet.py update)
 #   --no-ratchet      only measure, skip `cov_ratchet.py check`
@@ -67,7 +66,8 @@ case "$MODE" in
   pkg)
     WORKDIR=/work; SEL=(-p "$NAME"); [[ $UNIT == 1 ]] && SEL+=(--lib) ;;
   lib)
-    if [[ $WHOLE != 1 ]]; then echo "cov_run: lib mode instruments the whole s3lite crate (6-9 GB, 10+ min); pass --whole-crate to confirm" >&2; exit 2; fi
+    # Since W7 the root package s3lite is a binary-only composition root (no lib target): every crate is a workspace package.
+    echo "cov_run: lib mode is gone (the root package has no library); use 'pkg <package>' for a workspace crate" >&2; exit 2
     WORKDIR=/work; SEL=(--lib)
     FILTER="$("$PY" - "$NAME" <<'EOF'
 import sys; sys.path.insert(0, "scripts")

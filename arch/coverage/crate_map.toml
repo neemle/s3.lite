@@ -18,9 +18,8 @@
 #           compiles alone; their files are NOT attributed to this crate (they belong to another entry).
 #   slice_deps   (optional) extra root dependency names for the slice Cargo.toml (auto-detection covers `name::` uses).
 #   test_filter  (optional) libtest name filter for a whole-crate `--lib` run (cov_run.sh lib).
-# Files that match no stem fall back to meta.fallback: the root package (src/cmd stems not yet assigned, bootstrap/,
-# main.rs, lib.rs, prelude.rs) and the thin re-export seams that keep the old module paths alive (src/internal/*,
-# src/pkg/*, src/domain/mod.rs, src/vendor/{mod,zip,crypto_tls}.rs, src/cmd/{etcd,storage_rest_common*,...}.rs).
+# Files that match no stem fall back to meta.fallback: the root package, which since W7 is the binary-only composition
+# root (src/main.rs, src/cmd/ process entry, src/bootstrap/, src/adapters/); the old re-export seams are deleted.
 
 [meta]
 version = 1
@@ -165,8 +164,8 @@ paths = []
 # ----------------------------------------------------------------------------- not extracted yet (W3..W4)
 [crates.s3lite-types]
 wave = "W3"
-status = "mapped"
-paths = ["src/domain/types"]
+status = "extracted"
+paths = []
 
 [crates.s3lite-grid]
 wave = "W4"
@@ -213,8 +212,7 @@ wave = "W6"
 status = "extracted"
 paths = []
 
-# ----------------------------------------------------------------------------- W7: not path-separable yet
-# The remaining src/cmd stems (main, server_main, common_main, signals, ... the process entry) and bootstrap/,
-# main.rs, lib.rs, prelude.rs stay in the root package (meta.fallback) until W6 assigns them; their per-stem split lands as
-# new entries here.
-# Not owned by any crate in the plan (fall back to the root): src/vendor/{zip,crypto_tls}, the seam modules.
+# ----------------------------------------------------------------------------- W7: the composition root
+# What stays in the root package (meta.fallback) is the binary-only composition root: src/main.rs, the process entry
+# stems of src/cmd (main, server_main, common_main, signals, ...), src/bootstrap/ (installers) and src/adapters/ (the
+# implementations of the console and gateway ports over the process-wide state).  It has no crate entry of its own.
