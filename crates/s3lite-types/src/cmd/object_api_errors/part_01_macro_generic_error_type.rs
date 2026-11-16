@@ -42,6 +42,12 @@ macro_rules! genericErrorType {
                 write!(f, "{}", self.Error())
             }
         }
+        // identity of a failure is where it happened; the wrapped cause is not part of it (`s3lite_errkit::has`)
+        impl PartialEq for $name {
+            fn eq(&self, other: &Self) -> bool {
+                self.Bucket == other.Bucket && self.Object == other.Object && self.VersionID == other.VersionID
+            }
+        }
         impl std::error::Error for $name {
             // Go: only GenericError and InsufficientRead/WriteQuorum have an Unwrap method; the other types are
             // defined as `type X GenericError` and do not inherit it, so errors.Unwrap / unwrapAll stop at them.

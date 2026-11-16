@@ -67,7 +67,7 @@ impl BucketObjectLockSys {
         let (config, _) = match globalBucketMetadataSys.GetObjectLockConfig(bucketName).await {
             Ok(v) => v,
             Err(err) => {
-                if errors::Is(&err, &BucketObjectLockConfigNotFound { Bucket: bucketName.to_string(), ..Default::default() }) {
+                if s3lite_errkit::has(&err, &BucketObjectLockConfigNotFound { Bucket: bucketName.to_string(), ..Default::default() }) {
                     return Ok(r);
                 }
                 if s3lite_errkit::has(&err, &RequestError::InvalidArgument) {

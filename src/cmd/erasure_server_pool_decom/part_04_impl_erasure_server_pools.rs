@@ -65,7 +65,7 @@ impl erasureServerPools {
                     lifecycleUpdatedAt = t;
                 }
                 Err(err) => {
-                    if !errors::Is(&err, &BucketLifecycleNotFound { Bucket: bi.Name.clone(), ..Default::default() }) {
+                    if !s3lite_errkit::has(&err, &BucketLifecycleNotFound { Bucket: bi.Name.clone(), ..Default::default() }) {
                         return Err(err);
                     }
                 }

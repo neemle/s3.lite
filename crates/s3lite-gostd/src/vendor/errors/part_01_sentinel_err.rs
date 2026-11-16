@@ -350,16 +350,12 @@ impl<T: ErrSource> ErrSource for once_cell::sync::Lazy<T> {
 // Is
 // ---------------------------------------------------------------------------------------------
 
-/// Go messages of the os / io sentinels an `std::io::ErrorKind` is equivalent to.
+/// Go messages of the io sentinels an `std::io::ErrorKind` is equivalent to.
 pub(super) fn kind_messages(kind: std::io::ErrorKind) -> &'static [&'static str] {
     use std::io::ErrorKind::*;
     match kind {
-        NotFound => &["file does not exist"],
-        AlreadyExists => &["file already exists"],
-        PermissionDenied => &["permission denied"],
         TimedOut => &["i/o timeout", "context deadline exceeded"],
         UnexpectedEof => &["EOF", "unexpected EOF"],
-        InvalidInput | InvalidData => &["invalid argument"],
         BrokenPipe => &["io: read/write on closed pipe"],
         WriteZero => &["short write"],
         _ => &[],

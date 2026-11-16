@@ -99,7 +99,7 @@ impl adminAPIHandlers {
                         let config = match globalBucketMetadataSys.GetBucketPolicy(&bucket).await {
                             Ok((config, _)) => config,
                             Err(err) => {
-                                if errors::Is(&err, &BucketPolicyNotFound { Bucket: bucket.clone(), ..Default::default() }) {
+                                if s3lite_errkit::has(&err, &BucketPolicyNotFound { Bucket: bucket.clone(), ..Default::default() }) {
                                     continue;
                                 }
                                 writeErrorResponse(&ctx, w, exportError(&ctx, err, cfgFile, &bucket), &r.URL);
@@ -137,7 +137,7 @@ impl adminAPIHandlers {
                         let config = match globalBucketMetadataSys.GetLifecycleConfig(&bucket).await {
                             Ok((config, _)) => config,
                             Err(err) => {
-                                if errors::Is(&err, &BucketLifecycleNotFound { Bucket: bucket.clone(), ..Default::default() }) {
+                                if s3lite_errkit::has(&err, &BucketLifecycleNotFound { Bucket: bucket.clone(), ..Default::default() }) {
                                     continue;
                                 }
                                 adminLogIf(&ctx, &err, &[]);
@@ -158,7 +158,7 @@ impl adminAPIHandlers {
                         let config = match globalBucketMetadataSys.GetQuotaConfig(&ctx, &bucket).await {
                             Ok((config, _)) => config,
                             Err(err) => {
-                                if errors::Is(&err, &BucketQuotaConfigNotFound { Bucket: bucket.clone(), ..Default::default() }) {
+                                if s3lite_errkit::has(&err, &BucketQuotaConfigNotFound { Bucket: bucket.clone(), ..Default::default() }) {
                                     continue;
                                 }
                                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
@@ -178,7 +178,7 @@ impl adminAPIHandlers {
                         let config = match globalBucketMetadataSys.GetSSEConfig(&bucket).await {
                             Ok((config, _)) => config,
                             Err(err) => {
-                                if errors::Is(&err, &BucketSSEConfigNotFound { Bucket: bucket.clone(), ..Default::default() }) {
+                                if s3lite_errkit::has(&err, &BucketSSEConfigNotFound { Bucket: bucket.clone(), ..Default::default() }) {
                                     continue;
                                 }
                                 writeErrorResponse(&ctx, w, exportError(&ctx, err, cfgFile, &bucket), &r.URL);
@@ -198,7 +198,7 @@ impl adminAPIHandlers {
                         let config = match globalBucketMetadataSys.GetTaggingConfig(&bucket).await {
                             Ok((config, _)) => config,
                             Err(err) => {
-                                if errors::Is(&err, &BucketTaggingNotFound { Bucket: bucket.clone(), ..Default::default() }) {
+                                if s3lite_errkit::has(&err, &BucketTaggingNotFound { Bucket: bucket.clone(), ..Default::default() }) {
                                     continue;
                                 }
                                 writeErrorResponse(&ctx, w, exportError(&ctx, err, cfgFile, &bucket), &r.URL);
@@ -234,7 +234,7 @@ impl adminAPIHandlers {
                         let config = match globalBucketMetadataSys.GetObjectLockConfig(&bucket).await {
                             Ok((config, _)) => config,
                             Err(err) => {
-                                if errors::Is(&err, &BucketObjectLockConfigNotFound { Bucket: bucket.clone(), ..Default::default() }) {
+                                if s3lite_errkit::has(&err, &BucketObjectLockConfigNotFound { Bucket: bucket.clone(), ..Default::default() }) {
                                     continue;
                                 }
                                 writeErrorResponse(&ctx, w, exportError(&ctx, err, cfgFile, &bucket), &r.URL);
@@ -276,7 +276,7 @@ impl adminAPIHandlers {
                         let config = match globalBucketMetadataSys.GetReplicationConfig(&ctx, &bucket).await {
                             Ok((config, _)) => config,
                             Err(err) => {
-                                if errors::Is(&err, &BucketReplicationConfigNotFound { Bucket: bucket.clone(), ..Default::default() }) {
+                                if s3lite_errkit::has(&err, &BucketReplicationConfigNotFound { Bucket: bucket.clone(), ..Default::default() }) {
                                     continue;
                                 }
                                 writeErrorResponse(&ctx, w, exportError(&ctx, err, cfgFile, &bucket), &r.URL);
@@ -296,7 +296,7 @@ impl adminAPIHandlers {
                         let config = match globalBucketMetadataSys.GetBucketTargetsConfig(&bucket).await {
                             Ok(c) => c,
                             Err(err) => {
-                                if errors::Is(&err, &BucketRemoteTargetNotFound { Bucket: bucket.clone(), ..Default::default() }) {
+                                if s3lite_errkit::has(&err, &BucketRemoteTargetNotFound { Bucket: bucket.clone(), ..Default::default() }) {
                                     continue;
                                 }
 

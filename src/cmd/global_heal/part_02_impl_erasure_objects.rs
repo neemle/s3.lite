@@ -223,7 +223,7 @@ impl erasureObjects {
                     match globalLifecycleSys.Get(bucket).await {
                         Ok(l) => { lc = Some(Arc::new(l)); }
                         Err(err) => {
-                            if !errors::Is(&err, &BucketLifecycleNotFound { Bucket: bucket.clone(), ..Default::default() }) {
+                            if !s3lite_errkit::has(&err, &BucketLifecycleNotFound { Bucket: bucket.clone(), ..Default::default() }) {
                                 healingLogIf(ctx, &err, &[]);
                                 *retErr.lock() = Some(err);
                                 continue;

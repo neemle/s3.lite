@@ -60,7 +60,7 @@ impl objectAPIHandlers {
         let lcfg = match globalBucketMetadataSys.GetObjectLockConfig(&bucket).await {
             Ok((c, _)) => Some(c),
             Err(err) => {
-                if !errors::Is(&err, &BucketObjectLockConfigNotFound { Bucket: bucket.clone(), ..Default::default() }) {
+                if !s3lite_errkit::has(&err, &BucketObjectLockConfigNotFound { Bucket: bucket.clone(), ..Default::default() }) {
                     writeErrorResponse(&ctx, w, errorCodes.ToAPIErrWithErr(ErrReplicationValidationError, Some(&err)), &r.URL);
                     return;
                 }

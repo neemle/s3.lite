@@ -42,7 +42,7 @@ pub async fn getReplicationConfig(ctx: &Ctx, bucketName: &str) -> Result<Option<
     let (rCfg, _) = match globalBucketMetadataSys.GetReplicationConfig(ctx, bucketName).await {
         Ok(v) => v,
         Err(err) => {
-            if !errors::Is(&err, &BucketReplicationConfigNotFound { Bucket: bucketName.to_string(), ..Default::default() }) {
+            if !s3lite_errkit::has(&err, &BucketReplicationConfigNotFound { Bucket: bucketName.to_string(), ..Default::default() }) {
                 return Err(err);
             }
             return Ok(None);

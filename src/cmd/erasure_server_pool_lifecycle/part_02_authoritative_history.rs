@@ -155,7 +155,7 @@ impl erasureServerPools {
         let lc = match globalLifecycleSys.Get(bucket).await {
             Ok(lc) => lc,
             Err(err) => {
-                if errors::Is(&err, &BucketLifecycleNotFound { Bucket: bucket.to_string(), ..Default::default() }) {
+                if s3lite_errkit::has(&err, &BucketLifecycleNotFound { Bucket: bucket.to_string(), ..Default::default() }) {
                     return (Vec::new(), Vec::new(), Some(anyhow::Error::new(LifecycleError::LifecycleNotApplicable)));
                 }
                 return (Vec::new(), Vec::new(), Some(err));
