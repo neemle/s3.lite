@@ -37,5 +37,5 @@ fn copy_part_range_needs_explicit_first_and_last_bytes() {
 
 #[test]
 fn the_release_time_is_unset_until_start_up_reads_it() {
-    assert!(currentReleaseTime.read().is_zero());
+    assert!(app().life.current_release_time.read().is_zero());
 }

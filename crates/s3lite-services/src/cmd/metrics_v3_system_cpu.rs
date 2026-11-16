@@ -25,7 +25,7 @@ pub static sysCPUSystemMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaug
 pub static sysCPUUserMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(sysCPUUser, "CPU user time", &[]));
 
 /// loadCPUMetrics - `MetricsLoaderFn` for system CPU metrics.
-pub fn loadCPUMetrics(ctx: &Ctx, m: &mut MetricValues, c: &metricsCache) -> Result<()> {
+pub fn loadCPUMetrics(tele: &'static TeleState, ctx: &Ctx, m: &mut MetricValues, c: &metricsCache) -> Result<()> {
     let cpuMetrics = c.cpuMetrics.Get().unwrap_or_default();
 
     if let Some(LoadStat) = &cpuMetrics.LoadStat {
@@ -49,8 +49,8 @@ pub fn loadCPUMetrics(ctx: &Ctx, m: &mut MetricValues, c: &metricsCache) -> Resu
 
     // metrics-resource.go runs a job to collect resource metrics including their Avg values and
     // stores them in resourceMetricsMap. We can use it to get the Avg values of CPU idle and IOWait.
-    let _g = app().tele.resource_metrics_map_mu.read();
-    let rmm = app().tele.resource_metrics_map.read();
+    let _g = tele.resource_metrics_map_mu.read();
+    let rmm = tele.resource_metrics_map.read();
     let cpuResourceMetrics = rmm.get(&cpuSubsystem);
     if let Some(cpuResourceMetrics) = cpuResourceMetrics {
         if let Some(cpuIdleMetric) = cpuResourceMetrics.get(&getResourceKey(&cpuIdle, &HashMap::new())) {

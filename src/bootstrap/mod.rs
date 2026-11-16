@@ -121,7 +121,7 @@ fn init_cmd_files() {
     // metacache-set.go: gob.Register -- not applicable in Rust.
     metrics_resource::init_metrics_resource(&app().tele); // metrics-resource.go
     metrics_v2::init_metrics_v2(&app().tele); // metrics-v2.go
-    metrics::init_metrics(); // metrics.go
+    metrics::init_metrics(&app().tele); // metrics.go
     let _ = &*compressOpts; // object-api-utils.go
     s3lite_xl_storage::cmd::os_instrumented::init(); // os-instrumented.go
     let _ = &*xlVersionCurrent; // xl-storage-format-v2.go

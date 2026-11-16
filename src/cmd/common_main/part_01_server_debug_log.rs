@@ -88,7 +88,7 @@ pub fn init() {
     s3c::MaxRetry.store(1, Ordering::SeqCst);
     madmin::MaxRetry.store(1, Ordering::SeqCst);
 
-    *currentReleaseTime.write() = GetCurrentReleaseTime().unwrap_or_default();
+    *app().life.current_release_time.write() = GetCurrentReleaseTime().unwrap_or_default();
 }
 
 pub const consolePrefix: &str = "CONSOLE_";

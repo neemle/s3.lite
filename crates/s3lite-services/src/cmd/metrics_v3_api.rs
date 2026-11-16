@@ -70,9 +70,9 @@ pub static apiTrafficRecvBytesMD: Lazy<MetricDescriptor> = Lazy::new(|| NewCount
 // This includes node level S3 HTTP metrics.
 //
 // This function currently ignores `opts`.
-pub fn loadAPIRequestsHTTPMetrics(ctx: &Ctx, m: &mut MetricValues, _c: &metricsCache) -> Result<()> {
+pub fn loadAPIRequestsHTTPMetrics(tele: &'static TeleState, ctx: &Ctx, m: &mut MetricValues, _c: &metricsCache) -> Result<()> {
     // Collect node level S3 HTTP metrics.
-    let httpStats = app().tele.http_stats.toServerHTTPStats(false);
+    let httpStats = tele.http_stats.toServerHTTPStats(false);
 
     // Currently we only collect S3 API related stats, so we set the "type"
     // label to "s3".
@@ -119,8 +119,8 @@ pub fn loadAPIRequestsTTFBMetrics(ctx: &Ctx, m: &mut MetricValues, _c: &metricsC
 // loadAPIRequestsNetworkMetrics - loads S3 network metrics.
 //
 // This is a `MetricsLoaderFn`.
-pub fn loadAPIRequestsNetworkMetrics(ctx: &Ctx, m: &mut MetricValues, _c: &metricsCache) -> Result<()> {
-    let connStats = app().tele.conn_stats.toServerConnStats();
+pub fn loadAPIRequestsNetworkMetrics(tele: &'static TeleState, ctx: &Ctx, m: &mut MetricValues, _c: &metricsCache) -> Result<()> {
+    let connStats = tele.conn_stats.toServerConnStats();
     m.Set(apiTrafficSentBytes, connStats.s3OutputBytes as f64, &["type", "s3"]);
     m.Set(apiTrafficRecvBytes, connStats.s3InputBytes as f64, &["type", "s3"]);
     Ok(())
@@ -152,11 +152,11 @@ pub static bucketAPIRequestsTTFBSecondsDistributionMD: Lazy<MetricDescriptor> = 
 // This is a `MetricsLoaderFn`.
 //
 // This includes bucket level S3 HTTP metrics and S3 network in/out metrics.
-pub fn loadBucketAPIHTTPMetrics(ctx: &Ctx, m: &mut MetricValues, _c: &metricsCache, buckets: &[String]) -> Result<()> {
+pub fn loadBucketAPIHTTPMetrics(tele: &'static TeleState, ctx: &Ctx, m: &mut MetricValues, _c: &metricsCache, buckets: &[String]) -> Result<()> {
     if buckets.len() == 0 {
         return Ok(());
     }
-    for (bucket, inOut) in app().tele.bucket_conn_stats.getBucketS3InOutBytes(buckets).unwrap_or_default().iter() {
+    for (bucket, inOut) in tele.bucket_conn_stats.getBucketS3InOutBytes(buckets).unwrap_or_default().iter() {
         let recvBytes = inOut.In;
         if recvBytes > 0 {
             m.Set(apiTrafficSentBytes, recvBytes as f64, &["bucket", bucket.as_str(), "type", "s3"]);
@@ -166,7 +166,7 @@ pub fn loadBucketAPIHTTPMetrics(ctx: &Ctx, m: &mut MetricValues, _c: &metricsCac
             m.Set(apiTrafficRecvBytes, sentBytes_ as f64, &["bucket", bucket.as_str(), "type", "s3"]);
         }
 
-        let httpStats = app().tele.bucket_http_stats.load(bucket);
+        let httpStats = tele.bucket_http_stats.load(bucket);
         for (k, v) in httpStats.currentS3Requests.Load(false).iter() {
             m.Set(apiRequestsInFlightTotal, *v as f64, &["bucket", bucket.as_str(), "name", k.as_str(), "type", "s3"]);
         }

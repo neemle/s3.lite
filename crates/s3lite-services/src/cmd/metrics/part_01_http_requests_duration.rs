@@ -60,9 +60,9 @@ pub const diskNamespace: &str = "disk";
 pub const interNodeNamespace: &str = "internode";
 
 // Go `func init()` of metrics.go. TODO(port): must be called once at startup.
-pub fn init_metrics() {
+pub fn init_metrics(tele: &'static TeleState) {
     prometheus::MustRegister(Arc::new(httpRequestsDuration.clone()));
-    prometheus::MustRegister(Arc::new(newSrvCollector()));
+    prometheus::MustRegister(Arc::new(newSrvCollector(tele)));
     prometheus::MustRegister(Arc::new(srvVersionInfo.clone()));
 }
 
@@ -70,14 +70,16 @@ pub fn init_metrics() {
 // and returns reference of srvCollector
 // It creates the Prometheus Description which is used
 // to define metric and  help string
-pub fn newSrvCollector() -> srvCollector {
+pub fn newSrvCollector(tele: &'static TeleState) -> srvCollector {
     srvCollector {
+        tele,
         desc: prometheus::NewDesc("minio_stats".to_string(), "Statistics exposed by s3.lite server".to_string(), vec![], HashMap::new()),
     }
 }
 
 // srvCollector is the Custom Collector
 pub struct srvCollector {
+    pub tele: &'static TeleState,
     pub desc: Arc<prometheus::Desc>,
 }
 
@@ -95,8 +97,8 @@ impl srvCollector {
         storageMetricsPrometheus(ch);
         nodeHealthMetricsPrometheus(ch);
         bucketUsageMetricsPrometheus(ch);
-        networkMetricsPrometheus(ch);
-        httpMetricsPrometheus(ch);
+        networkMetricsPrometheus(self.tele, ch);
+        httpMetricsPrometheus(self.tele, ch);
         healingMetricsPrometheus(ch);
     }
 }
@@ -213,8 +215,8 @@ pub fn healingMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
 
 // collects http metrics for s3.lite server in Prometheus specific format
 // and sends to given channel
-pub fn httpMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
-    let httpStats = app().tele.http_stats.toServerHTTPStats(true);
+pub fn httpMetricsPrometheus(tele: &TeleState, ch: &Sender<prometheus::Metric>) {
+    let httpStats = tele.http_stats.toServerHTTPStats(true);
 
     for (api, value) in &httpStats.CurrentS3Requests.APIStats {
         let _ = ch.send(constMetric(
@@ -263,8 +265,8 @@ pub fn httpMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
 
 // collects network metrics for s3.lite server in Prometheus specific format
 // and sends to given channel
-pub fn networkMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
-    let connStats = app().tele.conn_stats.toServerConnStats();
+pub fn networkMetricsPrometheus(tele: &TeleState, ch: &Sender<prometheus::Metric>) {
+    let connStats = tele.conn_stats.toServerConnStats();
 
     // Network Sent/Received Bytes (internode)
     let _ = ch.send(constMetric(

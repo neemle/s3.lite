@@ -248,7 +248,7 @@ impl peerRESTServer {
             }
         };
 
-        if lrTime.saturating_duration_since(*currentReleaseTime.read()) <= Duration::ZERO {
+        if lrTime.saturating_duration_since(*self.app.life.current_release_time.read()) <= Duration::ZERO {
             self.writeErrorResponse(w, &anyhow!("server is running the latest version: {}", Version));
             return;
         }

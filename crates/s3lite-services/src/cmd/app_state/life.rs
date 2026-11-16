@@ -4,8 +4,9 @@ use super::super::*;
 use crate::prelude::*;
 use once_cell::sync::Lazy;
 use parking_lot::{Mutex as PLMutex, RwLock as PLRwLock};
-use std::sync::atomic::{AtomicI32, AtomicI64, AtomicU64, AtomicBool};
+use std::sync::atomic::{AtomicI32, AtomicI64, AtomicU32, AtomicU64, AtomicBool};
 use crate::internal::http as xhttp;
+use s3lite_time::Timestamp;
 
 s3lite_state::state_struct! {
     /// HTTP server handle, signal channels, service freeze gate.
@@ -27,6 +28,12 @@ s3lite_state::state_struct! {
         /// Veeam client is detected by its User Agent (read once from the environment).
         /// Was `static globalVeeamForceSC`.
         pub veeam_force_sc: Lazy<String> = Lazy::new(|| std::env::var("_MINIO_VEEAM_FORCE_SC").unwrap_or_default());
+        /// The release time of the running binary (written once by `common_main::init`, read by the update handlers).
+        /// Was `static currentReleaseTime` of s3lite-api.
+        pub current_release_time: Lazy<PLRwLock<Timestamp>> = Lazy::new(|| PLRwLock::new(Default::default()));
+        /// 1 while a server update is being applied (the update handlers admit one at a time).
+        /// Was `static updateInProgress` of s3lite-api.
+        pub update_in_progress: AtomicU32 = AtomicU32::new(0);
         /// Was `static globalOSSignalCh`.
         pub os_signal_ch: Lazy<(tokio::sync::mpsc::Sender<i32>, tokio::sync::Mutex<tokio::sync::mpsc::Receiver<i32>>)> = Lazy::new(|| {
     let (tx, rx) = tokio::sync::mpsc::channel(1);

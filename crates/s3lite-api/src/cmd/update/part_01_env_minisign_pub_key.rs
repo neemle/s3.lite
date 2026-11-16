@@ -96,9 +96,6 @@ pub fn getModTime(path: &str) -> Result<Timestamp> {
     Ok(fi.modified().map(Timestamp::from).unwrap_or_default())
 }
 
-/// The release time of the running binary (written once by `common_main::init`, read by the update handlers).
-pub static currentReleaseTime: once_cell::sync::Lazy<parking_lot::RwLock<Timestamp>> = once_cell::sync::Lazy::new(|| parking_lot::RwLock::new(Default::default()));
-
 // GetCurrentReleaseTime - returns this process's release time.  If it
 // is official s3.lite version, parsed version is returned else s3.lite
 // binary's mod time is returned.

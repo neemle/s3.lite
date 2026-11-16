@@ -36,14 +36,14 @@ pub fn registerMetricsRouter(app: &'static AppState, router: &mut mux::Router) {
         auth = NoAuthMiddleware;
     }
 
-    metricsRouter.Handle(prometheusMetricsPathLegacy, auth(metricsHandler()));
+    metricsRouter.Handle(prometheusMetricsPathLegacy, auth(metricsHandler(tele)));
     metricsRouter.Handle(prometheusMetricsV2ClusterPath, auth(metricsServerHandler(tele)));
     metricsRouter.Handle(prometheusMetricsV2BucketPath, auth(metricsBucketHandler(tele)));
     metricsRouter.Handle(prometheusMetricsV2NodePath, auth(metricsNodeHandler(tele)));
     metricsRouter.Handle(prometheusMetricsV2ResourcePath, auth(metricsResourceHandler(tele)));
 
     // Metrics v3
-    let metricsV3Server = newMetricsV3Server(Arc::new(auth));
+    let metricsV3Server = newMetricsV3Server(tele, Arc::new(auth));
     let metricsV3Server = Arc::new(metricsV3Server);
 
     // Register metrics v3 handler. It also accepts an optional query

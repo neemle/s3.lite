@@ -208,8 +208,6 @@ pub async fn getUpdateReaderFromURL(u: &url::URL, transport: reqwest::Client, mo
     Ok(resp)
 }
 
-pub static updateInProgress: AtomicU32 = AtomicU32::new(0);
-
 // Function to get the reader from an architecture
 pub async fn downloadBinary(u: &url::URL, mode: &str) -> Result<(Vec<u8>, Vec<u8>)> {
     let transport = getUpdateTransport(Duration::from_secs(30));
@@ -236,7 +234,7 @@ pub async fn verifyBinary(u: &url::URL, sha256Sum: &[u8], releaseInfo: &str, mod
     if app().rt.inplace_update_disabled.load(Ordering::SeqCst) {
         return Err(anyhow::Error::new(UpdateError::InplaceDisabled));
     }
-    if updateInProgress.compare_exchange(0, 1, Ordering::SeqCst, Ordering::SeqCst).is_err() {
+    if app().life.update_in_progress.compare_exchange(0, 1, Ordering::SeqCst, Ordering::SeqCst).is_err() {
         return Err(anyhow!("update already in progress"));
     }
     // defer updateInProgress.Store(0)
@@ -306,7 +304,7 @@ pub(super) fn scopeGuardStore0() -> scopeGuardStore0Guard {
 }
 impl Drop for scopeGuardStore0Guard {
     fn drop(&mut self) {
-        updateInProgress.store(0, Ordering::SeqCst);
+        app().life.update_in_progress.store(0, Ordering::SeqCst);
     }
 }
 
@@ -314,7 +312,7 @@ pub fn commitBinary() -> Result<()> {
     if app().rt.inplace_update_disabled.load(Ordering::SeqCst) {
         return Err(anyhow::Error::new(UpdateError::InplaceDisabled));
     }
-    if updateInProgress.compare_exchange(0, 1, Ordering::SeqCst, Ordering::SeqCst).is_err() {
+    if app().life.update_in_progress.compare_exchange(0, 1, Ordering::SeqCst, Ordering::SeqCst).is_err() {
         return Err(anyhow!("update already in progress"));
     }
     // defer updateInProgress.Store(0)

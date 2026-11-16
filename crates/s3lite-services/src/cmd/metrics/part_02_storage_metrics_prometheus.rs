@@ -127,12 +127,12 @@ pub fn storageMetricsPrometheus(ch: &Sender<prometheus::Metric>) {
     }
 }
 
-pub fn metricsHandler() -> http::Handler {
+pub fn metricsHandler(tele: &'static TeleState) -> http::Handler {
     let registry = prometheus::NewRegistry();
 
     logger::CriticalIf(&GlobalContext, registry.Register(Arc::new(srvVersionInfo.clone())).err().as_ref(), &[]);
 
-    logger::CriticalIf(&GlobalContext, registry.Register(Arc::new(newSrvCollector())).err().as_ref(), &[]);
+    logger::CriticalIf(&GlobalContext, registry.Register(Arc::new(newSrvCollector(tele))).err().as_ref(), &[]);
 
     let gatherers = prometheus::Gatherers(vec![
         prometheus::DefaultGatherer(),

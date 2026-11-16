@@ -1169,6 +1169,12 @@
    "field": "veeam_force_sc",
    "crate": "s3lite-services",
    "file": "crates/s3lite-services/src/cmd/veeam_sos_api.rs"
+  },
+  "currentReleaseTime": {
+   "ctx": "life",
+   "field": "current_release_time",
+   "crate": "s3lite-api",
+   "file": "crates/s3lite-api/src/cmd/update/part_01_env_minisign_pub_key.rs"
   }
  }
 }

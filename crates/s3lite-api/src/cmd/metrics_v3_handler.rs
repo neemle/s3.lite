@@ -34,9 +34,9 @@ pub struct metricsV3Server {
     pub metricsData: Arc<metricsV3Collection>,
 }
 
-pub fn newMetricsV3Server(auth: Arc<dyn Fn(http::Handler) -> http::Handler + Send + Sync>) -> metricsV3Server {
+pub fn newMetricsV3Server(tele: &'static TeleState, auth: Arc<dyn Fn(http::Handler) -> http::Handler + Send + Sync>) -> metricsV3Server {
     let registry = Arc::new(prometheus::NewRegistry());
-    let metricGroups = Arc::new(newMetricGroups(&registry));
+    let metricGroups = Arc::new(newMetricGroups(tele, &registry));
     metricsV3Server {
         registry: registry.clone(),
         opts: promhttp::HandlerOpts {

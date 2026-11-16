@@ -6,7 +6,7 @@ use crate::vendor::prometheus;
 use crate::vendor::prometheus::collectors;
 use super::*;
 
-pub fn newMetricGroups(r: &prometheus::Registry) -> metricsV3Collection {
+pub fn newMetricGroups(tele: &'static TeleState, r: &prometheus::Registry) -> metricsV3Collection {
     // Create all metric groups.
     let apiRequestsMG = NewMetricsGroup(
         apiRequestsCollectorPath,
@@ -28,9 +28,9 @@ pub fn newMetricGroups(r: &prometheus::Registry) -> metricsV3Collection {
             apiTrafficRecvBytesMD.clone(),
         ],
         JoinLoaders(vec![
-            Arc::new(loadAPIRequestsHTTPMetrics) as MetricsLoaderFn,
+            Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &metricsCache| loadAPIRequestsHTTPMetrics(tele, ctx, m, c)) as MetricsLoaderFn,
             Arc::new(loadAPIRequestsTTFBMetrics) as MetricsLoaderFn,
-            Arc::new(loadAPIRequestsNetworkMetrics) as MetricsLoaderFn,
+            Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &metricsCache| loadAPIRequestsNetworkMetrics(tele, ctx, m, c)) as MetricsLoaderFn,
         ]),
     );
 
@@ -47,7 +47,7 @@ pub fn newMetricGroups(r: &prometheus::Registry) -> metricsV3Collection {
             bucketAPIRequestsTTFBSecondsDistributionMD.clone(),
         ],
         JoinBucketLoaders(vec![
-            Arc::new(loadBucketAPIHTTPMetrics) as BucketMetricsLoaderFn,
+            Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &metricsCache, b: &[String]| loadBucketAPIHTTPMetrics(tele, ctx, m, c, b)) as BucketMetricsLoaderFn,
             Arc::new(loadBucketAPITTFBMetrics) as BucketMetricsLoaderFn,
         ]),
     );
@@ -87,7 +87,7 @@ pub fn newMetricGroups(r: &prometheus::Registry) -> metricsV3Collection {
             internodeSentBytesTotalMD.clone(),
             internodeRecvBytesTotalMD.clone(),
         ],
-        Arc::new(loadNetworkInternodeMetrics),
+        Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &metricsCache| loadNetworkInternodeMetrics(tele, ctx, m, c)),
     );
 
     let systemMemoryMG = NewMetricsGroup(
@@ -117,7 +117,7 @@ pub fn newMetricGroups(r: &prometheus::Registry) -> metricsV3Collection {
             sysCPUSystemMD.clone(),
             sysCPUUserMD.clone(),
         ],
-        Arc::new(loadCPUMetrics),
+        Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &metricsCache| loadCPUMetrics(tele, ctx, m, c)),
     );
 
     let systemProcessMG = NewMetricsGroup(
