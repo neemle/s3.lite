@@ -21,7 +21,7 @@ impl objectAPIHandlers {
     // ValidateBucketReplicationCredsHandler - validate replication credentials for a bucket.
     // ----------
     pub async fn ValidateBucketReplicationCredsHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
-        let repl = &app().repl;
+        let repl = &self.app.repl;
         let ctx = newContext(r, w, "ValidateBucketReplicationCreds");
         let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);
 
@@ -44,12 +44,12 @@ impl objectAPIHandlers {
             return;
         }
 
-        let versioned = app().buckets.bucket_versioning_sys.Enabled(&bucket).await;
+        let versioned = self.app.buckets.bucket_versioning_sys.Enabled(&bucket).await;
         if !versioned {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrReplicationNeedsVersioningError), &r.URL);
             return;
         }
-        let (replicationConfig, _) = match app().buckets.bucket_metadata_sys.GetReplicationConfig(&ctx, &bucket).await {
+        let (replicationConfig, _) = match self.app.buckets.bucket_metadata_sys.GetReplicationConfig(&ctx, &bucket).await {
             Ok(v) => v,
             Err(err) => {
                 writeErrorResponse(&ctx, w, errorCodes.ToAPIErrWithErr(ErrReplicationConfigurationNotFoundError, Some(&err)), &r.URL);
@@ -58,7 +58,7 @@ impl objectAPIHandlers {
         };
 
         let mut lockEnabled = false;
-        let lcfg = match app().buckets.bucket_metadata_sys.GetObjectLockConfig(&bucket).await {
+        let lcfg = match self.app.buckets.bucket_metadata_sys.GetObjectLockConfig(&bucket).await {
             Ok((c, _)) => Some(c),
             Err(err) => {
                 if !s3lite_errkit::has(&err, &BucketObjectLockConfigNotFound { Bucket: bucket.clone(), ..Default::default() }) {
@@ -137,7 +137,7 @@ impl objectAPIHandlers {
                 },
                 ..Default::default()
             };
-            let obj = replicationValidationObject(rule);
+            let obj = replicationValidationObject(self.app, rule);
             let (ui, err) = match c.PutObject(&ctx, &clnt.Bucket, &obj, reader, buf.len() as i64, "", "", putOpts).await {
                 Ok(ui) => (ui, None),
                 Err(err) => (s3c::UploadInfo::default(), Some(err)),
@@ -193,6 +193,6 @@ impl objectAPIHandlers {
     }
 }
 
-pub fn replicationValidationObject(rule: &replication::Rule) -> String {
-    pathx::join(&[rule.Prefix().as_str(), sysReservedBucket, app().rt.local_node_name_hex.read().as_str(), "deleteme"])
+pub fn replicationValidationObject(app: &'static AppState, rule: &replication::Rule) -> String {
+    pathx::join(&[rule.Prefix().as_str(), sysReservedBucket, app.rt.local_node_name_hex.read().as_str(), "deleteme"])
 }

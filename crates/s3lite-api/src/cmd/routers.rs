@@ -140,7 +140,7 @@ pub fn configureServerHandlerFor(app: &'static AppState, endpointServerPools: En
     }
 
     // Add Admin router, all APIs are enabled in server mode.
-    registerAdminRouter(&mut router, true);
+    registerAdminRouter(app, &mut router, true);
 
     // Add healthCheck router
     registerHealthCheckRouter(&mut router);

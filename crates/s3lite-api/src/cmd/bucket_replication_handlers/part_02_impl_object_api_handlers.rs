@@ -22,7 +22,7 @@ impl objectAPIHandlers {
     // remote target is entirely lost,and previously replicated objects need to be re-synced. If resync is
     // already in progress it returns an error
     pub async fn ResetBucketReplicationStartHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
-        let repl = &app().repl;
+        let repl = &self.app.repl;
         let ctx = newContext(r, w, "ResetBucketReplicationStart");
         let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);
 
@@ -71,7 +71,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        let (config, _) = match app().buckets.bucket_metadata_sys.GetReplicationConfig(&ctx, &bucket).await {
+        let (config, _) = match self.app.buckets.bucket_metadata_sys.GetReplicationConfig(&ctx, &bucket).await {
             Ok(v) => v,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
@@ -140,7 +140,7 @@ impl objectAPIHandlers {
                 return;
             }
         };
-        if let Err(err) = app().buckets.bucket_metadata_sys.Update(&ctx, &bucket, bucketTargetsFile, tgtBytes).await {
+        if let Err(err) = self.app.buckets.bucket_metadata_sys.Update(&ctx, &bucket, bucketTargetsFile, tgtBytes).await {
             writeErrorResponseJSON(&ctx, w, toAPIError(&ctx, err), &r.URL);
             return;
         }
@@ -199,7 +199,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        if let Err(err) = app().buckets.bucket_metadata_sys.GetReplicationConfig(&ctx, &bucket).await {
+        if let Err(err) = self.app.buckets.bucket_metadata_sys.GetReplicationConfig(&ctx, &bucket).await {
             writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
             return;
         }

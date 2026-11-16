@@ -39,7 +39,7 @@ impl objectAPIHandlers {
     // ----------
     // Add a replication configuration on the specified bucket as specified in https://docs.aws.amazon.com/AmazonS3/latest/API/API_PutBucketReplication.html
     pub async fn PutBucketReplicationConfigHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
-        let repl = &app().repl;
+        let repl = &self.app.repl;
         let ctx = newContext(r, w, "PutBucketReplicationConfig");
         let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);
 
@@ -61,11 +61,11 @@ impl objectAPIHandlers {
             writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
             return;
         }
-        if repl.site_replication_sys.isEnabled() && logger::GetReqInfo(&ctx).unwrap().Cred.read().AccessKey != app().iam.active_cred.read().AccessKey {
+        if repl.site_replication_sys.isEnabled() && logger::GetReqInfo(&ctx).unwrap().Cred.read().AccessKey != self.app.iam.active_cred.read().AccessKey {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrReplicationDenyEditError), &r.URL);
             return;
         }
-        let versioned = app().buckets.bucket_versioning_sys.Enabled(&bucket).await;
+        let versioned = self.app.buckets.bucket_versioning_sys.Enabled(&bucket).await;
         if !versioned {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrReplicationNeedsVersioningError), &r.URL);
             return;
@@ -96,7 +96,7 @@ impl objectAPIHandlers {
                 return;
             }
         };
-        if let Err(err) = app().buckets.bucket_metadata_sys.Update(&ctx, &bucket, bucketReplicationConfig, configData).await {
+        if let Err(err) = self.app.buckets.bucket_metadata_sys.Update(&ctx, &bucket, bucketReplicationConfig, configData).await {
             writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
             return;
         }
@@ -135,7 +135,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        let (config, _) = match app().buckets.bucket_metadata_sys.GetReplicationConfig(&ctx, &bucket).await {
+        let (config, _) = match self.app.buckets.bucket_metadata_sys.GetReplicationConfig(&ctx, &bucket).await {
             Ok(v) => v,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
@@ -157,7 +157,7 @@ impl objectAPIHandlers {
     // DeleteBucketReplicationConfigHandler - DELETE Bucket replication config.
     // ----------
     pub async fn DeleteBucketReplicationConfigHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
-        let repl = &app().repl;
+        let repl = &self.app.repl;
         let ctx = newContext(r, w, "DeleteBucketReplicationConfig");
         let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, |r| mustGetClaimsFromToken(r), &[]);
         let vars = mux::Vars(r);
@@ -184,7 +184,7 @@ impl objectAPIHandlers {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrReplicationDenyEditError), &r.URL);
             return;
         }
-        if let Err(err) = app().buckets.bucket_metadata_sys.Delete(&ctx, &bucket, bucketReplicationConfig).await {
+        if let Err(err) = self.app.buckets.bucket_metadata_sys.Delete(&ctx, &bucket, bucketReplicationConfig).await {
             writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
             return;
         }
@@ -202,7 +202,7 @@ impl objectAPIHandlers {
                 return;
             }
         }
-        if let Err(err) = app().buckets.bucket_metadata_sys.Delete(&ctx, &bucket, bucketTargetsFile).await {
+        if let Err(err) = self.app.buckets.bucket_metadata_sys.Delete(&ctx, &bucket, bucketTargetsFile).await {
             writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
             return;
         }
@@ -241,7 +241,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        if let Err(err) = app().buckets.bucket_metadata_sys.GetReplicationConfig(&ctx, &bucket).await {
+        if let Err(err) = self.app.buckets.bucket_metadata_sys.GetReplicationConfig(&ctx, &bucket).await {
             writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
             return;
         }
@@ -250,7 +250,7 @@ impl objectAPIHandlers {
 
         let mut enc = json::NewEncoder(&mut *w as &mut dyn xhttp::ResponseWriter);
         let mut stats = currentReplicationStats().getLatestReplicationStats(&bucket).await;
-        let bwRpt = app().notify.notification_sys.GetBandwidthReports(&ctx, &[bucket.clone()]).await;
+        let bwRpt = self.app.notify.notification_sys.GetBandwidthReports(&ctx, &[bucket.clone()]).await;
         let bwMap = &bwRpt.BucketStats;
         let arns: Vec<String> = stats.ReplicationStats.Stats.keys().cloned().collect();
         for arn in arns {
@@ -301,7 +301,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        if let Err(err) = app().buckets.bucket_metadata_sys.GetReplicationConfig(&ctx, &bucket).await {
+        if let Err(err) = self.app.buckets.bucket_metadata_sys.GetReplicationConfig(&ctx, &bucket).await {
             writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
             return;
         }
@@ -310,7 +310,7 @@ impl objectAPIHandlers {
 
         let mut enc = json::NewEncoder(&mut *w as &mut dyn xhttp::ResponseWriter);
         let mut stats = currentReplicationStats().getLatestReplicationStats(&bucket).await;
-        let bwRpt = app().notify.notification_sys.GetBandwidthReports(&ctx, &[bucket.clone()]).await;
+        let bwRpt = self.app.notify.notification_sys.GetBandwidthReports(&ctx, &[bucket.clone()]).await;
         let bwMap = &bwRpt.BucketStats;
         let arns: Vec<String> = stats.ReplicationStats.Stats.keys().cloned().collect();
         for arn in arns {
@@ -323,7 +323,7 @@ impl objectAPIHandlers {
                 }
             }
         }
-        stats.Uptime = UTCNow().timestamp() - chrono::DateTime::<Utc>::from(*app().life.boot_time).timestamp();
+        stats.Uptime = UTCNow().timestamp() - chrono::DateTime::<Utc>::from(*self.app.life.boot_time).timestamp();
 
         if let Err(err) = enc.Encode(&stats) {
             writeErrorResponseJSON(&ctx, w, toAPIError(&ctx, err), &r.URL);

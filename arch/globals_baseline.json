@@ -340,9 +340,9 @@
   }
  },
  "accessor_uses": {
-  "total": 1133,
+  "total": 1107,
   "by_crate": {
-   "s3lite-api": 180,
+   "s3lite-api": 154,
    "s3lite-app": 1,
    "s3lite-services": 952
   },
@@ -364,14 +364,10 @@
    "crates/s3lite-api/src/cmd/admin_handlers_users/part_11_impl_admin_api_handlers.rs": 1,
    "crates/s3lite-api/src/cmd/admin_handlers_users/part_12_add_expiration_to_cond_values.rs": 1,
    "crates/s3lite-api/src/cmd/admin_router/part_01_macro_h.rs": 1,
-   "crates/s3lite-api/src/cmd/admin_router/part_02_register_admin_router.rs": 4,
    "crates/s3lite-api/src/cmd/api_router/part_03_apply_bucket_cors.rs": 3,
    "crates/s3lite-api/src/cmd/bootstrap_peer_server.rs": 2,
    "crates/s3lite-api/src/cmd/bucket_encryption_handlers.rs": 7,
    "crates/s3lite-api/src/cmd/bucket_handlers/part_01_object_lock_config.rs": 7,
-   "crates/s3lite-api/src/cmd/bucket_replication_handlers/part_01_impl_object_api_handlers.rs": 13,
-   "crates/s3lite-api/src/cmd/bucket_replication_handlers/part_02_impl_object_api_handlers.rs": 4,
-   "crates/s3lite-api/src/cmd/bucket_replication_handlers/part_03_impl_object_api_handlers.rs": 5,
    "crates/s3lite-api/src/cmd/crossdomain_xml_handler.rs": 2,
    "crates/s3lite-api/src/cmd/generic_handlers/part_01_request_form_data_size.rs": 6,
    "crates/s3lite-api/src/cmd/generic_handlers/part_02_set_request_validity_middleware.rs": 11,
@@ -645,9 +641,9 @@
   }
  },
  "refs": {
-  "total": 1983,
+  "total": 1957,
   "by_crate": {
-   "s3lite-api": 210,
+   "s3lite-api": 184,
    "s3lite-app": 52,
    "s3lite-auth": 19,
    "s3lite-bucket-rules": 2,
@@ -691,15 +687,11 @@
    "crates/s3lite-api/src/cmd/admin_handlers_users/part_11_impl_admin_api_handlers.rs": 1,
    "crates/s3lite-api/src/cmd/admin_handlers_users/part_12_add_expiration_to_cond_values.rs": 2,
    "crates/s3lite-api/src/cmd/admin_router/part_01_macro_h.rs": 1,
-   "crates/s3lite-api/src/cmd/admin_router/part_02_register_admin_router.rs": 4,
    "crates/s3lite-api/src/cmd/api_router/part_03_apply_bucket_cors.rs": 3,
    "crates/s3lite-api/src/cmd/bootstrap_peer_server.rs": 2,
    "crates/s3lite-api/src/cmd/bucket_encryption_handlers.rs": 7,
    "crates/s3lite-api/src/cmd/bucket_handlers/part_01_object_lock_config.rs": 10,
    "crates/s3lite-api/src/cmd/bucket_handlers/part_04_impl_object_api_handlers.rs": 2,
-   "crates/s3lite-api/src/cmd/bucket_replication_handlers/part_01_impl_object_api_handlers.rs": 13,
-   "crates/s3lite-api/src/cmd/bucket_replication_handlers/part_02_impl_object_api_handlers.rs": 4,
-   "crates/s3lite-api/src/cmd/bucket_replication_handlers/part_03_impl_object_api_handlers.rs": 5,
    "crates/s3lite-api/src/cmd/crossdomain_xml_handler.rs": 2,
    "crates/s3lite-api/src/cmd/generic_handlers/part_01_request_form_data_size.rs": 6,
    "crates/s3lite-api/src/cmd/generic_handlers/part_02_set_request_validity_middleware.rs": 11,
