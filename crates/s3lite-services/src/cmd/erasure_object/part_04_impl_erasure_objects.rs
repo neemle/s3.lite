@@ -22,7 +22,6 @@ use crate::sio;
 use crate::pkg::mimedb;
 use crate::pkg::sync::errgroup;
 use crate::vendor::errors;
-use crate::vendor::io::ReaderAt;
 use super::*;
 
 impl erasureObjects {

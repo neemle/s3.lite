@@ -65,19 +65,44 @@ pub static compressOpts: Lazy<Vec<s2::WriterOption>> = Lazy::new(|| {
 
 // (The S2 stream aliases and constructors of the persisted listings moved with cmd/metacache-stream.go to s3lite-metacache.)
 
-// newS2CompressReader will read data from r, compress it and return the compressed data as a Reader.
-// Use Close to ensure resources are released on incomplete streams.
+// The compressed stream of `newS2CompressStream`: the read half of the pipe plus the way to close it from elsewhere.
+pub struct S2Compressed {
+    pub reader: s3lite_rt::io::PipeReader,
+    pub pipe: s3lite_rt::io::PipeHandle,
+    pub index: Box<dyn FnMut() -> Vec<u8> + Send>,
+}
+
+// newS2CompressStream compresses what is read from `r` on a background task and returns the compressed bytes as a
+// pipe (the compressor fails the pipe when `r` fails or fewer than `on` bytes arrive).
 //
 // input 'on' is always recommended such that this function works
 // properly, because we do not wish to create an object even if
 // client closed the stream prematurely.
-pub fn newS2CompressReader(
-    r: Box<dyn tokio::io::AsyncRead + Send + Unpin>,
-    on: i64,
-    encrypted: bool,
-) -> (Box<dyn io::ReadCloser>, Box<dyn FnMut() -> Vec<u8> + Send>) {
-    let (pr, pw) = io::Pipe();
-    // Copy input to compressor
+pub fn newS2CompressStream(r: Box<dyn tokio::io::AsyncRead + Send + Unpin>, on: i64, encrypted: bool) -> S2Compressed {
+    let (pr, pw) = s3lite_rt::io::pipe(8);
+    let finisher = pw.finisher();
+    let mut comp = s2::NewWriter(pw, compressWriterOptions(encrypted));
+    let (indexCh_tx, indexCh_rx) = std::sync::mpsc::sync_channel::<Vec<u8>>(1);
+    let mut r = r;
+    tokio::spawn(async move {
+        // the index sender is dropped on exit (xioutil.SafeClose(indexCh))
+        let res = compressStream(&mut comp, &mut *r, on, &indexCh_tx).await;
+        finisher.finish(res.err().map(s3lite_errkit::Shared::into_io)).await;
+    });
+    let mut gotIdx: Option<Vec<u8>> = None;
+    let index = Box::new(move || {
+        if let Some(g) = gotIdx.as_ref() {
+            return g.clone();
+        }
+        // Will get index or nil if closed.
+        let v = indexCh_rx.recv().unwrap_or_default();
+        gotIdx = Some(v.clone());
+        v
+    });
+    S2Compressed { pipe: pr.handle(), reader: pr, index }
+}
+
+fn compressWriterOptions(encrypted: bool) -> Vec<s2::WriterOption> {
     let mut opts: Vec<s2::WriterOption> = compressOpts.clone();
     if encrypted {
         // The values used for padding are not a security concern,
@@ -92,63 +117,62 @@ pub fn newS2CompressReader(
         o.extend(compressOpts.iter().cloned());
         opts = o;
     }
-    let mut comp = s2::NewWriter(pw.clone(), opts);
-    let (indexCh_tx, indexCh_rx) = std::sync::mpsc::sync_channel::<Vec<u8>>(1);
-    let mut r = r;
-    tokio::spawn(async move {
-        // defer xioutil.SafeClose(indexCh): sender dropped on exit
-        let indexCh = indexCh_tx;
-        let cn = match io::Copy(&mut comp, &mut r).await {
-            Err(err) => {
-                let _ = comp.Close(); // Go ignores the returned error
-                let _ = pw.CloseWithError(Some(err)); // Go ignores the returned error
-                return;
-            }
-            Ok(cn) => cn,
-        };
-        if on > 0 && on != cn {
-            // if client didn't sent all data
-            // from the client verify here.
-            let _ = comp.Close(); // Go ignores the returned error
-            let _ = pw.CloseWithError(Some(IncompleteBody { ..Default::default() }.into())); // Go ignores the returned error
-            return;
-        }
-        // Close the stream.
-        // If more than compMinIndexSize was written, generate index.
-        if cn > compMinIndexSize {
-            let (idx, err) = comp.CloseIndex();
-            let idx = s2::RemoveIndexHeaders(&idx);
-            let _ = indexCh.send(idx);
-            let _ = pw.CloseWithError(err.err()); // Go ignores the returned error
-            return;
-        }
-        let _ = pw.CloseWithError(comp.Close().err()); // Go ignores the returned error
-    });
-    let mut gotIdx: Option<Vec<u8>> = None;
-    (
-        Box::new(pr),
-        Box::new(move || {
-            if let Some(g) = gotIdx.as_ref() {
-                return g.clone();
-            }
-            // Will get index or nil if closed.
-            let v = indexCh_rx.recv().unwrap_or_default();
-            gotIdx = Some(v.clone());
-            v
-        }),
-    )
+    opts
 }
 
-// Everything a (blocking) ReadCloser yields until its end.
-fn read_all_sync(r: &dyn io::ReadCloser) -> Result<Vec<u8>> {
-    let mut out = Vec::new();
-    let mut buf = vec![0u8; 32 * 1024];
-    loop {
-        match r.Read(&mut buf)? {
-            0 => return Ok(out),
-            n => out.extend_from_slice(&buf[..n]),
+// compressStream runs the compressor over the whole input; the index goes to `index` when one was generated.
+async fn compressStream(comp: &mut s2::Writer, r: &mut (dyn tokio::io::AsyncRead + Send + Unpin), on: i64, index: &std::sync::mpsc::SyncSender<Vec<u8>>) -> Result<()> {
+    let cn = match comp.copy_from(r).await {
+        Ok(cn) => cn,
+        Err(err) => {
+            let _ = comp.Close().await; // Go ignores the returned error
+            return Err(err);
         }
+    };
+    if on > 0 && on != cn {
+        // if client didn't sent all data
+        // from the client verify here.
+        let _ = comp.Close().await; // Go ignores the returned error
+        return Err(IncompleteBody { ..Default::default() }.into());
     }
+    // Close the stream.
+    // If more than compMinIndexSize was written, generate index.
+    if cn > compMinIndexSize {
+        let (idx, res) = comp.CloseIndex().await;
+        let _ = index.send(s2::RemoveIndexHeaders(&idx));
+        return res;
+    }
+    comp.Close().await
+}
+
+// S2ReadCloser is the blocking `ReadCloser` view of an S2Compressed stream (what the object handlers hold on to).
+struct S2ReadCloser {
+    reader: std::sync::Mutex<s3lite_rt::io::PipeReader>,
+    pipe: s3lite_rt::io::PipeHandle,
+}
+
+impl io::ReadCloser for S2ReadCloser {
+    fn Read(&self, p: &mut [u8]) -> Result<usize> {
+        use tokio::io::AsyncReadExt;
+        let mut rd = self.reader.lock().unwrap();
+        Ok(s3lite_rt::block_on(rd.read(p))?)
+    }
+
+    fn Close(&self) -> Result<()> {
+        self.pipe.close();
+        Ok(())
+    }
+}
+
+// newS2CompressReader is newS2CompressStream as a blocking ReadCloser; Close ends the compression of an incomplete
+// stream and releases its resources.
+pub fn newS2CompressReader(
+    r: Box<dyn tokio::io::AsyncRead + Send + Unpin>,
+    on: i64,
+    encrypted: bool,
+) -> (Box<dyn io::ReadCloser>, Box<dyn FnMut() -> Vec<u8> + Send>) {
+    let S2Compressed { reader, pipe, index } = newS2CompressStream(r, on, encrypted);
+    (Box::new(S2ReadCloser { reader: std::sync::Mutex::new(reader), pipe }), index)
 }
 
 // compressSelfTest performs a self-test to ensure that compression
@@ -172,11 +196,11 @@ pub async fn compressSelfTest() {
         }
     };
     const skip: usize = (2 << 20) + 511;
-    let (mut r, _) = newS2CompressReader(Box::new(std::io::Cursor::new(data.clone())), data.len() as i64, true);
-    let b = read_all_sync(&*r);
+    let mut stream = newS2CompressStream(Box::new(std::io::Cursor::new(data.clone())), data.len() as i64, true);
+    let b = s3lite_rt::io::read_all(&mut stream.reader).await.map_err(anyhow::Error::from);
     failOnErr(b.as_ref().map(|_| ()).map_err(|e| OwnedErr(&e)));
     let b = b.unwrap_or_default();
-    failOnErr(r.Close());
+    stream.pipe.close();
     // Decompression reader.
     let mut s2Reader = s2::NewReader(Box::new(std::io::Cursor::new(b)), Vec::new());
     // Apply the skipLen on the decompressed stream.

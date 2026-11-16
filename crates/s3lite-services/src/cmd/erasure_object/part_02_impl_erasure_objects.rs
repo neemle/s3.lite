@@ -22,12 +22,11 @@ use crate::sio;
 use crate::pkg::mimedb;
 use crate::pkg::sync::errgroup;
 use crate::vendor::errors;
-use crate::vendor::io::ReaderAt;
 use super::*;
 
 impl erasureObjects {
 
-    pub async fn getObjectWithFileInfo(&self, bucket: &str, object: &str, startOffset: i64, mut length: i64, writer: &mut dyn crate::vendor::io::Writer, fi: &FileInfo, metaArr: Vec<FileInfo>, onlineDisks: Vec<Option<Arc<dyn StorageAPI>>>) -> Result<()> {
+    pub async fn getObjectWithFileInfo(&self, bucket: &str, object: &str, startOffset: i64, mut length: i64, writer: &mut (dyn tokio::io::AsyncWrite + Send + Unpin), fi: &FileInfo, metaArr: Vec<FileInfo>, onlineDisks: Vec<Option<Arc<dyn StorageAPI>>>) -> Result<()> {
         // Reorder online disks based on erasure distribution order.
         // Reorder parts metadata based on erasure distribution order.
         let (onlineDisks, metaArr) = shuffleDisksAndPartsMetadataByIndex(&onlineDisks, &metaArr, fi);
@@ -113,9 +112,7 @@ impl erasureObjects {
             // we return from this function.
             for r in readers.iter().flatten() {
                 let mut g = r.lock().await;
-                if let Some(c) = g.as_closer() {
-                    let _ = c.Close().await;
-                }
+                g.close().await;
             }
             let mut err = derr;
             if err.is_some() {

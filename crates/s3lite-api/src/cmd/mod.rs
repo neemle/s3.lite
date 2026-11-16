@@ -155,3 +155,19 @@ pub mod erasure_multipart_admin_handlers;
 pub use erasure_multipart_admin_handlers::*;
 pub mod metacache_walk_rest;
 pub use metacache_walk_rest::*;
+
+/// io.CopyN for the request-body drains: how many bytes were copied and why the copy stopped early (`StreamEnd` when
+/// the source ended before `n` bytes, otherwise the read or write error); `None` when all `n` bytes were copied.
+pub(crate) async fn copy_n_end<W, R>(dst: &mut W, src: &mut R, n: i64) -> (i64, Option<anyhow::Error>)
+where
+    W: tokio::io::AsyncWrite + Unpin + ?Sized,
+    R: tokio::io::AsyncRead + Unpin + ?Sized,
+{
+    let (copied, res) = s3lite_rt::io::copy_n(dst, src, n.max(0) as u64).await;
+    let err = match res {
+        Ok(true) => None,
+        Ok(false) => Some(anyhow::Error::new(s3lite_errkit::StreamEnd)),
+        Err(e) => Some(e.into()),
+    };
+    (copied as i64, err)
+}

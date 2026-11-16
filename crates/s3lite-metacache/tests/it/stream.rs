@@ -1,7 +1,6 @@
 //! The persisted cache stream (S2 compressed msgp: version, then `true, name, metadata` per entry, `false` at the end):
 //! writer and reader contract, truncation and corruption, the block writer, and the Go-written golden stream.
 use super::common::*;
-use s3lite_gostd::vendor::io::Writer as _;
 use s3lite_gostd::vendor::s2;
 use s3lite_metacache::cmd::*;
 use s3lite_testkit::catch_panic;
@@ -16,7 +15,7 @@ fn s2_of(raw: &[u8]) -> Vec<u8> {
             let sink = MemSink::default();
             let mut w = s2::NewWriter(sink.clone(), vec![]);
             w.Write(&raw).await.unwrap();
-            w.CloseAsync().await.unwrap();
+            w.Close().await.unwrap();
             let b = sink.0.lock().unwrap().clone();
             b
         })

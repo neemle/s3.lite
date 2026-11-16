@@ -407,13 +407,6 @@ impl std::io::Write for BitrotHash {
     }
 }
 
-#[async_trait::async_trait]
-impl io::Writer for BitrotHash {
-    async fn Write(&mut self, p: &[u8]) -> Result<usize> {
-        BitrotHash::Write(self, p)
-    }
-}
-
 pub static bitrotAlgorithms: Lazy<HashMap<BitrotAlgorithm, &'static str>> = Lazy::new(|| {
     let mut m = HashMap::new();
     m.insert(SHA256, "sha256");

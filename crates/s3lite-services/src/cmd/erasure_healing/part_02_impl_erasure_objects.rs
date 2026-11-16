@@ -347,7 +347,7 @@ impl erasureObjects {
                                 checksumInfo.Hash.clone(), erasure.ShardSize()))));
                             prefer[i] = disk.Hostname() == "";
                         }
-                        let mut writers: Vec<Option<Box<dyn io::Writer>>> = (0..outDatedDisks.len()).map(|_| None).collect();
+                        let mut writers: Vec<Option<ShardWriter>> = (0..outDatedDisks.len()).map(|_| None).collect();
                         for (i, disk) in outDatedDisks.iter().enumerate() {
                             if disk.is_none() {
                                 continue;
@@ -360,7 +360,7 @@ impl erasureObjects {
                                 inlineBuffers[i] = Some(Arc::new(std::sync::Mutex::new(buf.into())));
                                 // TODO(port): Go defers grid.PutByteBuffer(buf) here (buffer aliases bytes.Buffer)
 
-                                writers[i] = Some(newStreamingBitrotWriterBuffer(Box::new(g14SharedBufWriter(inlineBuffers[i].clone().unwrap())), DefaultBitrotAlgorithm, erasure.ShardSize()));
+                                writers[i] = Some(newStreamingBitrotWriterBuffer(inlineBuffers[i].clone().unwrap(), DefaultBitrotAlgorithm, erasure.ShardSize()));
                             } else {
                                 writers[i] = Some(newBitrotWriter(disk.clone(), bucket, sysMetaTmpBucket, &partPath,
                                     tillOffset, DefaultBitrotAlgorithm, erasure.ShardSize()));
@@ -371,7 +371,7 @@ impl erasureObjects {
                         // part to .minio.sys/tmp/uuid/ which needs to be renamed
                         // later to the final location.
                         let herr = erasure.Heal(ctx, &mut writers, readers.clone(), partSize, &prefer).await;
-                        let mut rs: Vec<Option<Box<dyn io::ReaderAt>>> = readers.into_iter().map(|r| r.and_then(|a| Arc::try_unwrap(a).ok()).map(|m| m.into_inner())).collect();
+                        let mut rs: Vec<Option<Box<dyn ReadAt>>> = readers.into_iter().map(|r| r.and_then(|a| Arc::try_unwrap(a).ok()).map(|m| m.into_inner())).collect();
                         closeBitrotReaders(&mut rs).await;
                         let closeErrs = closeBitrotWriters(&mut writers).await;
                         if let Err(err) = herr {

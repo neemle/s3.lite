@@ -2,14 +2,13 @@
 use super::super::*;
 use crate::prelude::*;
 use crate::vendor::errors;
-use crate::vendor::io;
 use crate::internal::ioutil as xioutil;
 use futures::stream::{FuturesUnordered, StreamExt};
 use super::*;
 
-// Shared handle to an io.ReaderAt (Go slices of interface values alias; here the
+// Shared handle to a ReadAt (Go slices of interface values alias; here the
 // readers are shared behind a mutex so the parallel reads can borrow them).
-pub type ReaderAtShared = Arc<tokio::sync::Mutex<Box<dyn io::ReaderAt>>>;
+pub type ReaderAtShared = Arc<tokio::sync::Mutex<Box<dyn ReadAt>>>;
 
 // Reads in parallel from readers.
 pub struct parallelReader {
@@ -162,9 +161,7 @@ impl parallelReader {
                         self.orgReaders[bufIdx] = None;
                         if let Some(br) = self.readers[i].as_ref() {
                             let mut g = br.lock().await;
-                            if let Some(c) = g.as_closer() {
-                                let _ = c.Close().await; // Go ignores the returned error
-                            }
+                            g.close().await;
                         }
                         self.readers[i] = None;
 
@@ -237,7 +234,7 @@ impl parallelReader {
                 // For the last shard, the shardsize might be less than previous shard sizes.
                 // Hence the following statement ensures that the buffer size is reset to the right size.
                 buf.resize(shardSize, 0);
-                let res = rr.lock().await.ReadAt(&mut buf, offset).await;
+                let res = rr.lock().await.read_at(&mut buf, offset).await;
                 (i, bufIdx, buf, Some(res))
             }));
             readerIndex += 1;

@@ -402,7 +402,7 @@ pub fn WriterAddIndex() -> WriterOption {
 
 // Writer is an io.Writer that can write Snappy-compressed bytes.
 pub struct Writer {
-    pub(super) w: Box<dyn io::Writer>,
+    pub(super) w: Box<dyn tokio::io::AsyncWrite + Send + Unpin>,
     pub(super) blockSize: usize,
     pub(super) pad: usize,
     pub(super) randSrc: StdRng,

@@ -4,12 +4,11 @@ use super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
-use crate::vendor::io;
 use tokio::io::AsyncRead;
 
 // Writes to multiple writers
 pub struct multiWriter {
-    pub writers: Vec<Option<Box<dyn io::Writer>>>,
+    pub writers: Vec<Option<ShardWriter>>,
     pub writeQuorum: i64,
     pub errs: Vec<Option<Error>>,
 }
@@ -25,7 +24,7 @@ impl multiWriter {
                 self.errs[i] = Some(StorageError::DiskNotFound.into());
                 continue;
             }
-            let res = self.writers[i].as_mut().unwrap().Write(&blocks[i]).await;
+            let res = self.writers[i].as_mut().unwrap().write(&blocks[i]).await;
             match res {
                 Ok(n) => {
                     self.errs[i] = None;
@@ -83,7 +82,7 @@ impl std::error::Error for wrappedErr {
 
 impl Erasure {
     // Encode reads from the reader, erasure-encodes the data and writes to the writers.
-    pub async fn Encode(&self, ctx: &Ctx, src: &mut (dyn AsyncRead + Send + Unpin), writers: &mut Vec<Option<Box<dyn io::Writer>>>, buf: &mut [u8], quorum: i64) -> Result<i64> {
+    pub async fn Encode(&self, ctx: &Ctx, src: &mut (dyn AsyncRead + Send + Unpin), writers: &mut Vec<Option<ShardWriter>>, buf: &mut [u8], quorum: i64) -> Result<i64> {
         let mut total_: i64 = 0;
         let nw = writers.len();
         let mut writer = multiWriter {

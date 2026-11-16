@@ -305,9 +305,9 @@ impl peerRESTServer {
 
         let connectTime = Timestamp::now();
         let ctx = newContext(r, w, "DevNull");
-        let mut sink = xioutil::Discard;
+        let mut sink = tokio::io::sink();
         loop {
-            let (n, err) = io::CopyN(&mut sink, &mut r.Body, 128 * units::KIB as i64).await;
+            let (n, err) = copy_n_end(&mut sink, &mut r.Body, 128 * units::KIB as i64).await;
             globalNetPerfRX.RX.fetch_add(n as u64, Ordering::SeqCst);
             if let Some(err) = &err {
                 if !s3lite_errkit::is_stream_end(err) {

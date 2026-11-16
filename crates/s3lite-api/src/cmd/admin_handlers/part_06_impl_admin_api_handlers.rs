@@ -151,7 +151,7 @@ impl adminAPIHandlers {
         let mut totalRx: i64 = 0;
         let connectTime = std::time::Instant::now();
         loop {
-            let (n, err) = io::CopyN(&mut io::Discard, &mut r.Body, 128 * units::KIB).await;
+            let (n, err) = copy_n_end(&mut tokio::io::sink(), &mut r.Body, 128 * units::KIB).await;
             if let Some(e) = &err {
                 if !s3lite_errkit::is_stream_end(e) && !s3lite_errkit::is_unexpected_eof(e) {
                     // would mean the network is not stable. Logging here will help in debugging network issues.

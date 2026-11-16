@@ -103,7 +103,7 @@ impl erasureObjects {
             if buffer.len() > fi.Erasure.BlockSize as usize {
                 buffer.truncate(fi.Erasure.BlockSize as usize);
             }
-            let mut writers: Vec<Option<Box<dyn crate::vendor::io::Writer>>> = Vec::with_capacity(onlineDisks.len());
+            let mut writers: Vec<Option<ShardWriter>> = Vec::with_capacity(onlineDisks.len());
             for (i, disk) in onlineDisks.iter().enumerate() {
                 match disk {
                     None => {

@@ -75,7 +75,7 @@ pub type S2StreamWriter = s2::Writer;
 pub type S2StreamReader<R> = s2::ReaderSync<R>;
 
 // newS2StreamWriter is s2.NewWriter(w, s2.WriterBlockSize(blockSize), s2.WriterConcurrency(2)).
-pub fn newS2StreamWriter<W: io::Writer + 'static>(w: W, blockSize: usize) -> S2StreamWriter {
+pub fn newS2StreamWriter<W: tokio::io::AsyncWrite + Send + Unpin + 'static>(w: W, blockSize: usize) -> S2StreamWriter {
     s2::NewWriter(w, vec![s2::WriterBlockSize(blockSize), s2::WriterConcurrency(2)])
 }
 
@@ -105,16 +105,7 @@ impl tokio::io::AsyncWrite for bytesBufferWriter {
 }
 
 // MemSink is the in-memory sink the s2 writer compresses into; drain() forwards it to the output.
-#[derive(Clone, Default)]
-pub struct MemSink(pub Arc<std::sync::Mutex<Vec<u8>>>);
-
-#[async_trait::async_trait]
-impl io::Writer for MemSink {
-    async fn Write(&mut self, p: &[u8]) -> Result<usize> {
-        self.0.lock().unwrap().extend_from_slice(p);
-        Ok(p.len())
-    }
-}
+pub type MemSink = bytesBufferWriter;
 
 // metacacheWriterInner is the s2 writer + msgp writer pair (w.mw) together with the output.
 pub struct metacacheWriterInner {
@@ -135,7 +126,6 @@ impl metacacheWriterInner {
 
     // put encodes one msgp element and feeds it to the s2 writer.
     pub(super) async fn put(&mut self, b: &[u8]) -> Result<()> {
-        use io::Writer as _;
         self.enc.as_mut().ok_or_else(|| anyhow!("metacacheWriter: closed"))?.Write(b).await?;
         self.drain().await
     }
@@ -246,7 +236,7 @@ impl metacacheWriter {
         // defer: cerr := s2w.Close()
         let mut cerr: Option<Error> = None;
         if let Some(mut enc) = g.enc.take() {
-            if let Err(e) = enc.CloseAsync().await {
+            if let Err(e) = enc.Close().await {
                 cerr = Some(e);
             }
             if let Err(e) = g.drain().await {

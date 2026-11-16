@@ -24,7 +24,6 @@ use crate::pkg::mimedb;
 use crate::pkg::sync::errgroup;
 use crate::vendor::readahead;
 use crate::vendor::errors;
-use crate::vendor::io::ReaderAt;
 use super::*;
 
 // g14_getObjectInfoFn builds the GetObjectInfoFn bound to this erasure set (Go method value `er.getObjectInfo`).
@@ -217,7 +216,7 @@ impl erasureObjects {
             }
 
             let shardFileSize = erasure.ShardFileSize(data.Size());
-            let mut writers: Vec<Option<Box<dyn crate::vendor::io::Writer>>> = (0..onlineDisks.len()).map(|_| None).collect();
+            let mut writers: Vec<Option<ShardWriter>> = (0..onlineDisks.len()).map(|_| None).collect();
             for (i, disk) in onlineDisks.iter().enumerate() {
                 let Some(disk) = disk else {
                     continue;
@@ -231,7 +230,7 @@ impl erasureObjects {
                     // TODO(port): grid.GetByteBufferCap / grid.PutByteBuffer pooling is not mirrored
                     let buf = grid::GetByteBufferCap(shardFileSize as usize + 64);
                     inlineBuffers[i] = Some(Arc::new(Mutex::new(Vec::with_capacity(buf.capacity()))));
-                    writers[i] = Some(newStreamingBitrotWriterBuffer(Box::new(g14SharedBufWriter(inlineBuffers[i].clone().unwrap())), DefaultBitrotAlgorithm, erasure.ShardSize()));
+                    writers[i] = Some(newStreamingBitrotWriterBuffer(inlineBuffers[i].clone().unwrap(), DefaultBitrotAlgorithm, erasure.ShardSize()));
                     continue;
                 }
 

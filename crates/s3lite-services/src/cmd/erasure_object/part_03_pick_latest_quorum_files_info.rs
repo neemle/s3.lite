@@ -21,7 +21,6 @@ use crate::sio;
 use crate::pkg::mimedb;
 use crate::pkg::sync::errgroup;
 use crate::vendor::errors;
-use crate::vendor::io::ReaderAt;
 use super::*;
 
 // NOTE(port): Go mutates the `errs` slice in place and returns it; here `errs` is `&mut` and only the FileInfo slice is returned.

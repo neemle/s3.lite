@@ -204,13 +204,4 @@ impl tokio::io::AsyncWrite for PipeWriter {
     }
 }
 
-// io.Writer view of the pipe's writer side (Go: *io.PipeWriter).
-#[async_trait::async_trait]
-impl crate::vendor::io::Writer for PipeWriter {
-    async fn Write(&mut self, p: &[u8]) -> Result<usize> {
-        Ok(tokio::io::AsyncWriteExt::write(self, p).await?)
-    }
-    fn as_any_mut(&mut self) -> &mut dyn std::any::Any { self }
-}
-
 // (streamState, the closure state of streamMetadataParts, moved to the root with the erasureObjects half of this file.)

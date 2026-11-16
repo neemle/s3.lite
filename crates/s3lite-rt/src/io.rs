@@ -2,7 +2,10 @@
 use std::io;
 use std::pin::Pin;
 use std::task::{Context, Poll};
-use tokio::io::{AsyncRead, AsyncReadExt, ReadBuf};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf};
+
+mod pipe;
+pub use pipe::{pipe, PipeFinisher, PipeHandle, PipeReader, PipeWriter};
 
 /// A blocking `std::io::Read` as an `AsyncRead`: the read runs inline in `poll_read` (never `Pending`). It is meant for
 /// sources that are in memory, file backed or an already blocking pipe, which block the same way when read directly.
@@ -35,4 +38,46 @@ pub async fn read_full_or_end<R: AsyncRead + Unpin + ?Sized>(r: &mut R, buf: &mu
         }
     }
     Ok(n)
+}
+
+/// A blocking `std::io::Write` as an `AsyncWrite`: the write runs inline in `poll_write` (never `Pending`), the mirror
+/// of `BlockingRead`. It is meant for sinks that are in memory, file backed or an already blocking pipe.
+pub struct BlockingWrite<W>(pub W);
+
+impl<W: io::Write + Unpin> AsyncWrite for BlockingWrite<W> {
+    fn poll_write(self: Pin<&mut Self>, _cx: &mut Context<'_>, buf: &[u8]) -> Poll<io::Result<usize>> {
+        Poll::Ready(self.get_mut().0.write(buf))
+    }
+
+    fn poll_flush(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Poll::Ready(self.get_mut().0.flush())
+    }
+
+    fn poll_shutdown(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        self.poll_flush(cx)
+    }
+}
+
+/// Copies up to `n` bytes from `src` to `dst`: the number copied and whether all `n` arrived (`Ok(false)`: the source
+/// ended first). Unlike `tokio::io::copy` the count survives a failing read or write.
+pub async fn copy_n<R, W>(dst: &mut W, src: &mut R, n: u64) -> (u64, io::Result<bool>)
+where
+    R: AsyncRead + Unpin + ?Sized,
+    W: AsyncWrite + Unpin + ?Sized,
+{
+    let mut buf = vec![0u8; 32 * 1024];
+    let mut copied = 0u64;
+    while copied < n {
+        let want = buf.len().min((n - copied) as usize);
+        let got = match src.read(&mut buf[..want]).await {
+            Ok(0) => return (copied, Ok(false)),
+            Ok(got) => got,
+            Err(e) => return (copied, Err(e)),
+        };
+        if let Err(e) = dst.write_all(&buf[..got]).await {
+            return (copied, Err(e));
+        }
+        copied += got as u64;
+    }
+    (copied, Ok(true))
 }

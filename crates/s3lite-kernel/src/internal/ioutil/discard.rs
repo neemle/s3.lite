@@ -31,8 +31,6 @@ impl Write for discard {
 
 impl IoWriter for discard {}
 
-s3lite_gostd::impl_io_Writer_std!(discard);
-
 // DiscardReader discarded reader
 pub fn DiscardReader(r: &mut dyn Read) {
     let mut d = Discard;

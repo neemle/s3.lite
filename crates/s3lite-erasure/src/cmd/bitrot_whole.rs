@@ -3,7 +3,6 @@
 use super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
-use crate::vendor::io;
 
 // Implementation to calculate bitrot for the whole file.
 pub struct wholeBitrotWriter {
@@ -23,26 +22,6 @@ impl wholeBitrotWriter {
 
     pub async fn Close(&mut self) -> Result<()> {
         Ok(())
-    }
-}
-
-#[async_trait::async_trait]
-impl io::Writer for wholeBitrotWriter {
-    async fn Write(&mut self, p: &[u8]) -> Result<usize> {
-        wholeBitrotWriter::Write(self, p).await
-    }
-    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
-        self
-    }
-    fn as_closer(&mut self) -> Option<&mut dyn io::Closer> {
-        Some(self)
-    }
-}
-
-#[async_trait::async_trait]
-impl io::Closer for wholeBitrotWriter {
-    async fn Close(&mut self) -> Result<()> {
-        wholeBitrotWriter::Close(self).await
     }
 }
 
@@ -80,12 +59,9 @@ impl wholeBitrotReader {
 }
 
 #[async_trait::async_trait]
-impl io::ReaderAt for wholeBitrotReader {
-    async fn ReadAt(&mut self, buf: &mut [u8], offset: i64) -> Result<usize> {
+impl ReadAt for wholeBitrotReader {
+    async fn read_at(&mut self, buf: &mut [u8], offset: i64) -> Result<usize> {
         wholeBitrotReader::ReadAt(self, buf, offset).await
-    }
-    fn as_closer(&mut self) -> Option<&mut dyn io::Closer> {
-        None
     }
 }
 

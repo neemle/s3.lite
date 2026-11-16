@@ -23,7 +23,6 @@ use crate::sio;
 use crate::pkg::mimedb;
 use crate::pkg::sync::errgroup;
 use crate::vendor::errors;
-use crate::vendor::io::ReaderAt;
 use super::*;
 
 // Port notes: `ctx context.Context` params are dropped (PORTING.md). Sentinel errors are called as
@@ -368,7 +367,7 @@ impl erasureObjects {
                 let (fi, metaArr, onlineDisks) = (fi.clone(), metaArr.clone(), onlineDisks.clone());
                 let mut pw = pw;
                 tokio::spawn(async move {
-                    let e = er.getObjectWithFileInfo(&bucket, &object, off, length, &mut pw, &fi, metaArr, onlineDisks).await;
+                    let e = er.getObjectWithFileInfo(&bucket, &object, off, length, &mut s3lite_rt::io::BlockingWrite(&mut pw), &fi, metaArr, onlineDisks).await;
                     let _ = pw.CloseWithError(e.err()); // Go ignores the returned error
                 });
             }

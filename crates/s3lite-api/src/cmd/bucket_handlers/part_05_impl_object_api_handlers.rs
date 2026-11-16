@@ -173,7 +173,7 @@ impl objectAPIHandlers {
 
                 let mut buf: Vec<u8> = Vec::new();
                 // value, store as string in memory
-                let (n, err) = io::CopyN(&mut buf, &mut s3lite_rt::io::BlockingRead(&mut part), maxMemoryBytes + 1).await;
+                let (n, err) = copy_n_end(&mut buf, &mut s3lite_rt::io::BlockingRead(&mut part), maxMemoryBytes + 1).await;
                 let value = String::from_utf8_lossy(&buf).into_owned();
                 let _ = part.Close(); // Go ignores the returned error
 
@@ -212,7 +212,7 @@ impl objectAPIHandlers {
             let possibleShardSize = r.ContentLength - headerLen;
             if globalStorageClass.read().ShouldInline(possibleShardSize, false) { // keep versioned false for this check
                 let mut b: Vec<u8> = Vec::new();
-                match io::Copy(&mut b, &mut rd).await {
+                match tokio::io::copy(&mut rd, &mut b).await.map(|n| n as i64) {
                     Err(err) => {
                         let mut apiErr = errorCodes.ToAPIErr(ErrMalformedPOSTRequest);
                         apiErr.Description = format!("{} ({})", apiErr.Description, err);

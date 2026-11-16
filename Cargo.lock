@@ -5921,6 +5921,7 @@ dependencies = [
 name = "s3lite-rt"
 version = "0.0.1"
 dependencies = [
+ "bytes",
  "futures",
  "parking_lot 0.12.5",
  "tokio",

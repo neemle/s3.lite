@@ -1,0 +1,182 @@
+//! The one in-process byte pipe: a bounded channel of chunks. The write half is an `AsyncWrite`, the read half an
+//! `AsyncRead` (`tokio_util::io::StreamReader` over the channel). A writer that fails hands the error to the reader as
+//! the last item (`PipeWriter::finish(Some(err))`); a reader that goes away (dropped or closed through its
+//! `PipeHandle`) makes the next write fail with `BrokenPipe`.
+use bytes::Bytes;
+use futures::Stream;
+use std::io;
+use std::pin::Pin;
+use std::sync::{Arc, Condvar, Mutex};
+use std::task::{Context, Poll};
+use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
+use tokio::sync::mpsc;
+use tokio_util::io::StreamReader;
+use tokio_util::sync::PollSender;
+
+type Item = io::Result<Bytes>;
+/// The receiver and the waker of the reader that is waiting on it: `close` takes the receiver away and wakes that reader
+/// (a dropped receiver would never wake it).
+struct ReadSide {
+    rx: Option<mpsc::Receiver<Item>>,
+    waker: Option<std::task::Waker>,
+}
+
+type SharedRx = Arc<Mutex<ReadSide>>;
+
+/// Set once the writer is finished (`finish`, or dropped); `PipeHandle::close_and_wait` blocks on it.
+#[derive(Default)]
+struct Done {
+    flag: Mutex<bool>,
+    cv: Condvar,
+}
+
+impl Done {
+    fn set(&self) {
+        *self.flag.lock().unwrap() = true;
+        self.cv.notify_all();
+    }
+
+    fn wait(&self) {
+        let mut g = self.flag.lock().unwrap();
+        while !*g {
+            g = self.cv.wait(g).unwrap();
+        }
+    }
+}
+
+/// The chunks of the channel as a `Stream`; the receiver can be taken away by `PipeHandle::close`.
+struct Chunks(SharedRx);
+
+impl Stream for Chunks {
+    type Item = Item;
+
+    fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Item>> {
+        let mut side = self.0.lock().unwrap();
+        let poll = match side.rx.as_mut() {
+            Some(rx) => rx.poll_recv(cx),
+            None => return Poll::Ready(Some(Err(io::Error::new(io::ErrorKind::BrokenPipe, "pipe closed")))),
+        };
+        if poll.is_pending() {
+            side.waker = Some(cx.waker().clone());
+        }
+        poll
+    }
+}
+
+/// Read half.
+pub struct PipeReader {
+    inner: StreamReader<Chunks, Bytes>,
+    rx: SharedRx,
+    done: Arc<Done>,
+}
+
+impl AsyncRead for PipeReader {
+    fn poll_read(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut ReadBuf<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.inner).poll_read(cx, buf)
+    }
+}
+
+impl PipeReader {
+    /// A handle that closes the read half from elsewhere (a cleanup callback) and can wait for the writer.
+    pub fn handle(&self) -> PipeHandle {
+        PipeHandle { rx: self.rx.clone(), done: self.done.clone() }
+    }
+}
+
+/// Closes a pipe from the reader side without owning the reader.
+#[derive(Clone)]
+pub struct PipeHandle {
+    rx: SharedRx,
+    done: Arc<Done>,
+}
+
+impl PipeHandle {
+    /// Drops the receiver: the writer's next write (or a write blocked on a full channel) fails with `BrokenPipe`.
+    pub fn close(&self) {
+        let mut side = self.rx.lock().unwrap();
+        side.rx.take();
+        if let Some(w) = side.waker.take() {
+            w.wake();
+        }
+    }
+
+    /// `close`, then blocks until the writer has finished, so the producer has stopped touching its sources.
+    pub fn close_and_wait(&self) {
+        self.close();
+        crate::blocking(|| self.done.wait());
+    }
+}
+
+/// Write half.
+pub struct PipeWriter {
+    tx: PollSender<Item>,
+    done: Arc<Done>,
+}
+
+impl PipeWriter {
+    /// Ends the stream: a clean end for `None`, otherwise the reader fails with `err` after the data written so far.
+    pub async fn finish(self, err: Option<io::Error>) {
+        self.finisher().finish(err).await;
+    }
+
+    /// The part of the writer that can end the stream while something else (a compressor) owns the `AsyncWrite`.
+    pub fn finisher(&self) -> PipeFinisher {
+        PipeFinisher { tx: self.tx.get_ref().cloned(), done: self.done.clone() }
+    }
+}
+
+/// Ends a pipe on behalf of its writer; the reader sees the end once every writer handle is gone.
+pub struct PipeFinisher {
+    tx: Option<mpsc::Sender<Item>>,
+    done: Arc<Done>,
+}
+
+impl PipeFinisher {
+    pub async fn finish(self, err: Option<io::Error>) {
+        if let (Some(err), Some(tx)) = (err, &self.tx) {
+            let _ = tx.send(Err(err)).await;
+        }
+        self.done.set();
+    }
+}
+
+impl Drop for PipeWriter {
+    fn drop(&mut self) {
+        self.done.set();
+    }
+}
+
+impl AsyncWrite for PipeWriter {
+    fn poll_write(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &[u8]) -> Poll<io::Result<usize>> {
+        if buf.is_empty() {
+            return Poll::Ready(Ok(0));
+        }
+        match self.tx.poll_reserve(cx) {
+            Poll::Pending => return Poll::Pending,
+            Poll::Ready(Err(_)) => return Poll::Ready(Err(io::ErrorKind::BrokenPipe.into())),
+            Poll::Ready(Ok(())) => {}
+        }
+        match self.tx.send_item(Ok(Bytes::copy_from_slice(buf))) {
+            Ok(()) => Poll::Ready(Ok(buf.len())),
+            Err(_) => Poll::Ready(Err(io::ErrorKind::BrokenPipe.into())),
+        }
+    }
+
+    fn poll_flush(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Poll::Ready(Ok(()))
+    }
+
+    fn poll_shutdown(mut self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        self.tx.close();
+        Poll::Ready(Ok(()))
+    }
+}
+
+/// A pipe that buffers up to `chunks` writes.
+pub fn pipe(chunks: usize) -> (PipeReader, PipeWriter) {
+    let (tx, rx) = mpsc::channel(chunks.max(1));
+    let rx: SharedRx = Arc::new(Mutex::new(ReadSide { rx: Some(rx), waker: None }));
+    let done = Arc::new(Done::default());
+    let reader = PipeReader { inner: StreamReader::new(Chunks(rx.clone())), rx, done: done.clone() };
+    (reader, PipeWriter { tx: PollSender::new(tx), done })
+}

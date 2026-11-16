@@ -218,7 +218,7 @@ impl erasureObjects {
                 let r3: Result<()> = async {
                     for part in fi.Parts.iter() {
                         let partPath = pathJoin(&[&st.tmpID, &st.dataDir, &format!("part.{}", part.Number)]);
-                        let mut writers: Vec<Option<Box<dyn io::Writer>>> = (0..slots.len()).map(|_| None).collect();
+                        let mut writers: Vec<Option<ShardWriter>> = (0..slots.len()).map(|_| None).collect();
                         for (s, disk) in slots.iter().enumerate() {
                             if let Some(disk) = disk {
                                 writers[s] = Some(newBitrotWriter(disk.clone(), bucket, sysMetaTmpBucket, &partPath,

@@ -252,5 +252,3 @@ pub fn WaitPipe() -> (PipeReader, PipeWriter) {
     let pw = PipeWriter { PipeWriter: w, once: std::sync::Once::new(), done: Box::new(move || wg_done.Done()) };
     (pr, pw)
 }
-
-s3lite_gostd::impl_io_Writer_std!(PipeWriter);

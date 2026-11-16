@@ -2,9 +2,8 @@
 //! lost and corrupted shards) and `Heal` of a lost shard.
 use crate::common::*;
 use s3lite_erasure::cmd::{
-    closeBitrotReaders, closeBitrotWriters, newBitrotReader, newBitrotWriter, Erasure, NewErasure, ReaderAtShared,
+    closeBitrotReaders, closeBitrotWriters, newBitrotReader, newBitrotWriter, newStreamingBitrotWriterBuffer, Erasure, NewErasure, ReaderAtShared, ShardWriter,
 };
-use s3lite_gostd::vendor::io;
 use s3lite_types::reloc::erasure::HighwayHash256S;
 use std::sync::Arc;
 
@@ -14,7 +13,7 @@ const BLOCK: i64 = 128;
 const DATA: usize = 4;
 const PARITY: usize = 2;
 
-type Writers = Vec<Option<Box<dyn io::Writer>>>;
+type Writers = Vec<Option<ShardWriter>>;
 
 fn payload(n: usize) -> Vec<u8> {
     (0..n).map(|i| ((i * 7 + i / 3) % 251) as u8).collect()
@@ -235,4 +234,86 @@ async fn an_empty_object_encodes_to_nothing() {
     assert_eq!(encode(&ds, &e, &[], &[], 5).await.unwrap(), 0);
     let (out, err) = decode(&ds, &e, 0, 0, 0, &[]).await;
     assert!(err.is_none() && out.is_empty());
+}
+
+/// Encodes `data` into in-memory streaming shard writers (the inline-data path).
+async fn encode_to_memory(e: &Erasure, data: &[u8], n: usize) -> (Vec<Arc<std::sync::Mutex<Vec<u8>>>>, anyhow::Result<i64>) {
+    let bufs: Vec<_> = (0..n).map(|_| Arc::new(std::sync::Mutex::new(Vec::new()))).collect();
+    let mut ws: Writers =
+        bufs.iter().map(|b| Some(newStreamingBitrotWriterBuffer(b.clone(), HighwayHash256S, e.ShardSize()))).collect();
+    let mut src = std::io::Cursor::new(data.to_vec());
+    let mut buf = vec![0u8; BLOCK as usize];
+    let res = e.Encode(&ctx(), &mut src, &mut ws, &mut buf, 5).await;
+    closeBitrotWriters(&mut ws).await;
+    (bufs, res)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn memory_shard_writers_produce_the_bytes_of_the_drive_shard_files() {
+    let ds = drives().await;
+    let e = erasure();
+    let data = payload(1000);
+    encode(&ds, &e, &data, &[], 5).await.unwrap();
+    let (bufs, res) = encode_to_memory(&e, &data, ds.len()).await;
+    assert_eq!(res.unwrap(), 1000);
+    for (i, d) in ds.iter().enumerate() {
+        let on_disk = std::fs::read(d.path("bucket/obj/part.1")).unwrap();
+        assert_eq!(*bufs[i].lock().unwrap(), on_disk, "shard {i}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn decode_into_a_blocking_std_sink_returns_the_payload() {
+    let ds = drives().await;
+    let e = erasure();
+    let data = payload(777);
+    encode(&ds, &e, &data, &[], 5).await.unwrap();
+    let rs = readers(&ds, &e, 100, 500, 777, &[1]);
+    let mut sink = s3lite_rt::io::BlockingWrite(Vec::<u8>::new());
+    let prefer = vec![false; ds.len()];
+    let (n, err) = e.Decode(&ctx(), &mut sink, rs, 100, 500, 777, &prefer).await;
+    assert!(err.is_none(), "{err:?}");
+    assert_eq!(n, 500);
+    assert_eq!(sink.0, &data[100..600]);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn decode_into_a_pipe_streams_while_the_reader_consumes() {
+    use tokio::io::AsyncReadExt;
+    let ds = drives().await;
+    let e = erasure();
+    let data = payload(3000);
+    encode(&ds, &e, &data, &[], 5).await.unwrap();
+    let rs = readers(&ds, &e, 0, 3000, 3000, &[]);
+    let (mut pr, mut pw) = s3lite_rt::io::pipe(2);
+    let prefer = vec![false; ds.len()];
+    let writer = tokio::spawn(async move {
+        let res = e.Decode(&ctx(), &mut pw, rs, 0, 3000, 3000, &prefer).await;
+        pw.finish(res.1.as_ref().map(|e| std::io::Error::other(e.to_string()))).await;
+        res.0
+    });
+    let mut got = Vec::new();
+    pr.read_to_end(&mut got).await.unwrap();
+    assert_eq!(writer.await.unwrap(), 3000);
+    assert_eq!(got, data);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn decode_failure_reaches_the_pipe_reader_after_the_good_blocks() {
+    use tokio::io::AsyncReadExt;
+    let ds = drives().await;
+    let e = erasure();
+    let data = payload(1000);
+    encode(&ds, &e, &data, &[], 5).await.unwrap();
+    // three of six shards gone: below the four data shards, nothing can be reconstructed
+    let rs = readers(&ds, &e, 0, 1000, 1000, &[0, 1, 2]);
+    let (mut pr, mut pw) = s3lite_rt::io::pipe(2);
+    let prefer = vec![false; ds.len()];
+    let writer = tokio::spawn(async move {
+        let res = e.Decode(&ctx(), &mut pw, rs, 0, 1000, 1000, &prefer).await;
+        pw.finish(res.1.as_ref().map(|e| std::io::Error::other(e.to_string()))).await;
+    });
+    let mut got = Vec::new();
+    assert!(pr.read_to_end(&mut got).await.is_err(), "the decode error is delivered to the reader");
+    writer.await.unwrap();
 }

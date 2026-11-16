@@ -3,7 +3,6 @@ use super::super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
-use crate::vendor::io;
 use crate::vendor::reedsolomon;
 use crate::internal::ioutil as xioutil;
 use futures::stream::{FuturesUnordered, StreamExt};
@@ -12,7 +11,7 @@ use super::*;
 impl Erasure {
     // Decode reads from readers, reconstructs data if needed and writes the data to the writer.
     // A set of preferred drives can be supplied. In that case they will be used and the data reconstructed.
-    pub async fn Decode(&self, ctx: &Ctx, writer: &mut dyn io::Writer, readers: Vec<Option<ReaderAtShared>>, offset: i64, length: i64, totalLength: i64, prefer: &[bool]) -> (i64, Option<Error>) {
+    pub async fn Decode(&self, ctx: &Ctx, writer: &mut (dyn tokio::io::AsyncWrite + Send + Unpin), readers: Vec<Option<ReaderAtShared>>, offset: i64, length: i64, totalLength: i64, prefer: &[bool]) -> (i64, Option<Error>) {
         let mut derr: Option<Error> = None;
         if offset < 0 || length < 0 {
             return (-1, Some(RequestError::InvalidArgument.into()));
@@ -46,7 +45,7 @@ impl Erasure {
     }
 
     // body of Decode between newParallelReader and the final length check
-    pub(super) async fn decode_inner(&self, ctx: &Ctx, writer: &mut dyn io::Writer, reader: &mut parallelReader, offset: i64, length: i64, derr: &mut Option<Error>) -> std::result::Result<i64, (i64, Option<Error>)> {
+    pub(super) async fn decode_inner(&self, ctx: &Ctx, writer: &mut (dyn tokio::io::AsyncWrite + Send + Unpin), reader: &mut parallelReader, offset: i64, length: i64, derr: &mut Option<Error>) -> std::result::Result<i64, (i64, Option<Error>)> {
         let startBlock = offset / self.blockSize;
         let endBlock = (offset + length) / self.blockSize;
 
@@ -94,7 +93,7 @@ impl Erasure {
                 return Err((-1, Some(err)));
             }
 
-            let n = match writeDataBlocksTo(ctx, writer, &bufs, self.dataBlocks, blockOffset, blockLength).await {
+            let n = match writeDataBlocks(ctx, writer, &bufs, self.dataBlocks, blockOffset, blockLength).await {
                 Ok(n) => n,
                 Err(err) => return Err((-1, Some(err))),
             };
@@ -106,7 +105,7 @@ impl Erasure {
     }
 
     // Heal reads from readers, reconstruct shards and writes the data to the writers.
-    pub async fn Heal(&self, ctx: &Ctx, writers: &mut Vec<Option<Box<dyn io::Writer>>>, readers: Vec<Option<ReaderAtShared>>, totalLength: i64, prefer: &[bool]) -> Result<()> {
+    pub async fn Heal(&self, ctx: &Ctx, writers: &mut Vec<Option<ShardWriter>>, readers: Vec<Option<ReaderAtShared>>, totalLength: i64, prefer: &[bool]) -> Result<()> {
         let mut derr: Option<Error> = None;
         if writers.len() != self.parityBlocks + self.dataBlocks {
             return Err(RequestError::InvalidArgument.into());
@@ -170,47 +169,4 @@ impl Erasure {
             None => Ok(()),
         }
     }
-}
-
-// writeDataBlocks (erasure_utils.rs) for an `io.Writer` destination (the shared one takes a tokio AsyncWrite).
-async fn writeDataBlocksTo(ctx: &Ctx, dst: &mut dyn io::Writer, enBlocks: &[Vec<u8>], dataBlocks: usize, mut offset: i64, length: i64) -> Result<i64> {
-    // Offset and out size cannot be negative.
-    if offset < 0 || length < 0 {
-        return Err(StorageError::Unexpected.into());
-    }
-
-    // Do we have enough blocks?
-    if enBlocks.len() < dataBlocks {
-        return Err(anyhow::Error::new(reedsolomon::ShardError::TooFewShards));
-    }
-
-    // Do we have enough data?
-    if (getDataBlockLen(enBlocks, dataBlocks) as i64) < length {
-        return Err(anyhow::Error::new(reedsolomon::ShardError::ShortData));
-    }
-
-    let mut write = length;
-    let mut totalWritten: i64 = 0;
-
-    for block in &enBlocks[..dataBlocks] {
-        // Skip blocks until we have reached our offset.
-        if offset >= block.len() as i64 {
-            offset -= block.len() as i64;
-            continue;
-        }
-        let block = &block[offset as usize..];
-        offset = 0;
-
-        // We have written all the blocks, write the last remaining block.
-        if write < block.len() as i64 {
-            let n = dst.Write(&block[..write as usize]).await?;
-            totalWritten += n as i64;
-            break;
-        }
-
-        let n = dst.Write(block).await?;
-        write -= n as i64;
-        totalWritten += n as i64;
-    }
-    Ok(totalWritten)
 }

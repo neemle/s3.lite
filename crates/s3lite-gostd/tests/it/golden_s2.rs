@@ -162,23 +162,27 @@ fn sha(b: &[u8]) -> String {
 #[derive(Clone, Default)]
 struct Sink(Arc<Mutex<Vec<u8>>>);
 
-#[async_trait::async_trait]
-impl io::Writer for Sink {
-    async fn Write(&mut self, p: &[u8]) -> anyhow::Result<usize> {
+impl tokio::io::AsyncWrite for Sink {
+    fn poll_write(self: std::pin::Pin<&mut Self>, _cx: &mut std::task::Context<'_>, p: &[u8]) -> std::task::Poll<std::io::Result<usize>> {
         self.0.lock().unwrap().extend_from_slice(p);
-        Ok(p.len())
+        std::task::Poll::Ready(Ok(p.len()))
+    }
+    fn poll_flush(self: std::pin::Pin<&mut Self>, _cx: &mut std::task::Context<'_>) -> std::task::Poll<std::io::Result<()>> {
+        std::task::Poll::Ready(Ok(()))
+    }
+    fn poll_shutdown(self: std::pin::Pin<&mut Self>, _cx: &mut std::task::Context<'_>) -> std::task::Poll<std::io::Result<()>> {
+        std::task::Poll::Ready(Ok(()))
     }
 }
 
 /// Compress like s3.lite's newS2CompressReader: io.Copy in 32KiB writes, then CloseIndex.
 fn rust_compress(plain: &[u8], opts: Vec<s2::WriterOption>, chunk: usize) -> (Vec<u8>, Vec<u8>) {
-    use io::Writer as _;
     let sink = Sink::default();
     let mut w = s2::NewWriter(sink.clone(), opts);
     for c in plain.chunks(chunk.max(1)) {
         block_on(w.Write(c)).expect("write");
     }
-    let (idx, r) = w.CloseIndex();
+    let (idx, r) = block_on(w.CloseIndex());
     r.expect("close");
     let out = sink.0.lock().unwrap().clone();
     (out, idx)
@@ -420,7 +424,6 @@ fn rust_writer_matches_go_semantics() {
     ix2.LoadStream(&out2).unwrap();
     assert_eq!(ix2.TotalUncompressed, plain.len() as i64);
     // block size bounds follow Go (>= 4KiB, <= 4MiB, snappy <= 64KiB) and are reported on first use
-    use io::Writer as _;
     let mut w = s2::NewWriter(Sink::default(), vec![s2::WriterBlockSize(1024)]);
     assert!(block_on(w.Write(b"x")).is_err());
     let mut w = s2::NewWriter(Sink::default(), vec![s2::WriterSnappyCompat(), s2::WriterBlockSize(1 << 20)]);

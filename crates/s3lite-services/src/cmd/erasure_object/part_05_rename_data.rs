@@ -21,19 +21,7 @@ use crate::sio;
 use crate::pkg::mimedb;
 use crate::pkg::sync::errgroup;
 use crate::vendor::errors;
-use crate::vendor::io::ReaderAt;
 use super::*;
-
-// g14SharedBufWriter adapts a shared in-memory buffer (Go bytes.Buffer) to io::Writer.
-pub struct g14SharedBufWriter(pub Arc<Mutex<Vec<u8>>>);
-
-#[async_trait::async_trait]
-impl crate::vendor::io::Writer for g14SharedBufWriter {
-    async fn Write(&mut self, p: &[u8]) -> Result<usize> {
-        self.0.lock().unwrap().extend_from_slice(p);
-        Ok(p.len())
-    }
-}
 
 // Similar to rename but renames data from srcEntry to dstEntry at dataDir
 pub async fn renameData(disks: &Vec<Option<Arc<dyn StorageAPI>>>, srcBucket: &str, srcEntry: &str, metadata: &Vec<FileInfo>, dstBucket: &str, dstEntry: &str, writeQuorum: isize) -> Result<(Vec<Option<Arc<dyn StorageAPI>>>, Vec<u8>, String)> {
@@ -202,7 +190,7 @@ impl erasureObjects {
             buffer.truncate(fi.Erasure.BlockSize as usize);
         }
 
-        let mut writers: Vec<Option<Box<dyn crate::vendor::io::Writer>>> = (0..onlineDisks.len()).map(|_| None).collect();
+        let mut writers: Vec<Option<ShardWriter>> = (0..onlineDisks.len()).map(|_| None).collect();
         let mut inlineBuffers: Vec<Option<Arc<Mutex<Vec<u8>>>>> = (0..onlineDisks.len()).map(|_| None).collect();
         for (i, disk) in onlineDisks.iter().enumerate() {
             let Some(disk) = disk else {
@@ -212,7 +200,7 @@ impl erasureObjects {
                 // TODO(port): grid.GetByteBufferCap / grid.PutByteBuffer pooling is not mirrored
                 let buf = grid::GetByteBufferCap(erasure.ShardFileSize(data.Size()) as usize + 64);
                 inlineBuffers[i] = Some(Arc::new(Mutex::new(Vec::with_capacity(buf.capacity()))));
-                writers[i] = Some(newStreamingBitrotWriterBuffer(Box::new(g14SharedBufWriter(inlineBuffers[i].clone().unwrap())), DefaultBitrotAlgorithm, erasure.ShardSize()));
+                writers[i] = Some(newStreamingBitrotWriterBuffer(inlineBuffers[i].clone().unwrap(), DefaultBitrotAlgorithm, erasure.ShardSize()));
             }
         }
 

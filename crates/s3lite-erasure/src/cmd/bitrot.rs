@@ -4,7 +4,6 @@ use super::*;
 use crate::prelude::*;
 use once_cell::sync::Lazy;
 use digest::DynDigest;
-use crate::vendor::io;
 use crate::internal::hash::sha256;
 use crate::internal::ioutil as xioutil;
 use crate::internal::logger;
@@ -12,14 +11,55 @@ use crate::internal::logger;
 pub use s3lite_types::reloc::erasure::{bitrotAlgorithms, magicHighwayHash256Key, BitrotAlgorithmFromString, BitrotHash, BitrotVerifier, NewBitrotVerifier};
 
 
-pub fn newBitrotWriter(disk: Arc<dyn StorageAPI>, origvolume: &str, volume: &str, filePath: &str, length: i64, algo: BitrotAlgorithm, shardSize: i64) -> Box<dyn io::Writer> {
-    if algo == HighwayHash256S {
-        return Box::new(newStreamingBitrotWriter(disk, origvolume, volume, filePath, length, algo, shardSize));
-    }
-    Box::new(newWholeBitrotWriter(disk, volume, filePath, algo, shardSize))
+/// One shard file being written during an erasure encode or heal: bitrot hashes inline in the stream (`Streaming`,
+/// HighwayHash256S) or one hash over the whole file (`Whole`, the other algorithms).
+pub enum ShardWriter {
+    Streaming(streamingBitrotWriter),
+    Whole(wholeBitrotWriter),
 }
 
-pub fn newBitrotReader(disk: Arc<dyn StorageAPI>, data: Vec<u8>, bucket: &str, filePath: &str, tillOffset: i64, algo: BitrotAlgorithm, sum: Vec<u8>, shardSize: i64) -> Box<dyn io::ReaderAt> {
+impl ShardWriter {
+    pub async fn write(&mut self, p: &[u8]) -> Result<usize> {
+        match self {
+            ShardWriter::Streaming(w) => w.Write(p).await,
+            ShardWriter::Whole(w) => w.Write(p).await,
+        }
+    }
+
+    pub async fn close(&mut self) -> Result<()> {
+        match self {
+            ShardWriter::Streaming(w) => w.Close().await,
+            ShardWriter::Whole(w) => w.Close().await,
+        }
+    }
+
+    /// The hash of the whole file for whole-file bitrot, `None` for streaming bitrot.
+    pub fn whole_sum(&mut self) -> Option<Vec<u8>> {
+        match self {
+            ShardWriter::Whole(w) => Some(w.Hash.Sum(&[])),
+            ShardWriter::Streaming(_) => None,
+        }
+    }
+}
+
+/// Random access to one shard file (bitrot verified). `read_at` may return fewer bytes than asked (`Ok(0)` at or
+/// after the end), like `FileExt::read_at`.
+#[async_trait::async_trait]
+pub trait ReadAt: Send {
+    async fn read_at(&mut self, buf: &mut [u8], offset: i64) -> Result<usize>;
+
+    /// Releases the underlying stream; reading afterwards reopens it.
+    async fn close(&mut self) {}
+}
+
+pub fn newBitrotWriter(disk: Arc<dyn StorageAPI>, origvolume: &str, volume: &str, filePath: &str, length: i64, algo: BitrotAlgorithm, shardSize: i64) -> ShardWriter {
+    if algo == HighwayHash256S {
+        return ShardWriter::Streaming(newStreamingBitrotWriter(disk, origvolume, volume, filePath, length, algo, shardSize));
+    }
+    ShardWriter::Whole(newWholeBitrotWriter(disk, volume, filePath, algo, shardSize))
+}
+
+pub fn newBitrotReader(disk: Arc<dyn StorageAPI>, data: Vec<u8>, bucket: &str, filePath: &str, tillOffset: i64, algo: BitrotAlgorithm, sum: Vec<u8>, shardSize: i64) -> Box<dyn ReadAt> {
     if algo == HighwayHash256S {
         return Box::new(newStreamingBitrotReader(disk, data, bucket, filePath, tillOffset, algo, shardSize));
     }
@@ -27,18 +67,14 @@ pub fn newBitrotReader(disk: Arc<dyn StorageAPI>, data: Vec<u8>, bucket: &str, f
 }
 
 // Close all the readers.
-pub async fn closeBitrotReaders(rs: &mut [Option<Box<dyn io::ReaderAt>>]) {
-    for r in rs.iter_mut() {
-        if let Some(r) = r {
-            if let Some(br) = r.as_closer() {
-                let _ = br.Close().await; // Go ignores the returned error
-            }
-        }
+pub async fn closeBitrotReaders(rs: &mut [Option<Box<dyn ReadAt>>]) {
+    for r in rs.iter_mut().flatten() {
+        r.close().await;
     }
 }
 
 // Close all the writers.
-pub async fn closeBitrotWriters(ws: &mut [Option<Box<dyn io::Writer>>]) -> Vec<Option<Error>> {
+pub async fn closeBitrotWriters(ws: &mut [Option<ShardWriter>]) -> Vec<Option<Error>> {
     let mut errs: Vec<Option<Error>> = Vec::with_capacity(ws.len());
     for _ in 0..ws.len() {
         errs.push(None);
@@ -51,21 +87,14 @@ pub async fn closeBitrotWriters(ws: &mut [Option<Box<dyn io::Writer>>]) -> Vec<O
             }
             Some(w) => w,
         };
-        if let Some(bw) = w.as_closer() {
-            errs[i] = bw.Close().await.err();
-        } else {
-            errs[i] = None;
-        }
+        errs[i] = w.close().await.err();
     }
     errs
 }
 
 // Returns hash sum for whole-bitrot, nil for streaming-bitrot.
-pub fn bitrotWriterSum(w: &mut dyn io::Writer) -> Option<Vec<u8>> {
-    if let Some(bw) = w.as_any_mut().downcast_mut::<wholeBitrotWriter>() {
-        return Some(bw.Hash.Sum(&[]));
-    }
-    None
+pub fn bitrotWriterSum(w: &mut ShardWriter) -> Option<Vec<u8>> {
+    w.whole_sum()
 }
 
 // bitrotShardFileSize / bitrotVerify moved down into s3lite-types (reloc::erasure): the local drive verifies parts with them.

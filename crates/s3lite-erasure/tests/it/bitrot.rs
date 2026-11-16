@@ -3,7 +3,7 @@
 use crate::common::*;
 use s3lite_erasure::cmd::{
     bitrotSelfTest, bitrotWriterSum, closeBitrotReaders, closeBitrotWriters, erasureSelfTest, newBitrotReader,
-    newBitrotWriter,
+    newBitrotWriter, ReadAt, ShardWriter,
 };
 use s3lite_types::cmd::StorageError as SE;
 use s3lite_types::reloc::erasure::{bitrotShardFileSize, HighwayHash256S, SHA256};
@@ -27,7 +27,7 @@ async fn write_streaming(d: &Drive, data: &[u8]) {
     let len = data.len() as i64;
     let mut w = newBitrotWriter(d.api(), BUCKET, BUCKET, FILE, len, HighwayHash256S, SHARD);
     for chunk in data.chunks(SHARD as usize) {
-        w.Write(chunk).await.unwrap();
+        w.write(chunk).await.unwrap();
     }
     let mut ws = vec![Some(w)];
     let errs = closeBitrotWriters(&mut ws).await;
@@ -64,7 +64,7 @@ async fn streaming_files_carry_one_hash_per_shard_block_and_read_back() {
     let mut got = Vec::new();
     for (i, chunk) in data.chunks(SHARD as usize).enumerate() {
         let mut buf = vec![0u8; chunk.len()];
-        let n = r.ReadAt(&mut buf, i as i64 * SHARD).await.unwrap();
+        let n = r.read_at(&mut buf, i as i64 * SHARD).await.unwrap();
         assert_eq!(n, chunk.len());
         got.extend_from_slice(&buf);
     }
@@ -95,8 +95,8 @@ async fn a_flipped_byte_is_reported_as_file_corrupt_in_its_block_only() {
         SHARD,
     );
     let mut buf = vec![0u8; SHARD as usize];
-    r.ReadAt(&mut buf, 0).await.expect("block 0 is intact");
-    let err = r.ReadAt(&mut buf, SHARD).await.expect_err("block 1 is corrupt");
+    r.read_at(&mut buf, 0).await.expect("block 0 is intact");
+    let err = r.read_at(&mut buf, SHARD).await.expect_err("block 1 is corrupt");
     assert!(s3lite_errkit::has(&err, &SE::FileCorrupt), "{err:?}");
 }
 
@@ -121,7 +121,7 @@ async fn a_flipped_hash_byte_is_detected_too() {
     );
     let mut buf = vec![0u8; SHARD as usize];
     assert!(s3lite_errkit::has(
-        &r.ReadAt(&mut buf, 0).await.unwrap_err(),
+        &r.read_at(&mut buf, 0).await.unwrap_err(),
         &SE::FileCorrupt
     ));
 }
@@ -143,12 +143,12 @@ async fn unaligned_or_out_of_order_reads_are_refused() {
     );
     let mut buf = vec![0u8; SHARD as usize];
     assert!(
-        s3lite_errkit::has(&r.ReadAt(&mut buf, 7).await.unwrap_err(), &SE::Unexpected),
+        s3lite_errkit::has(&r.read_at(&mut buf, 7).await.unwrap_err(), &SE::Unexpected),
         "unaligned offset"
     );
-    r.ReadAt(&mut buf, 0).await.unwrap();
+    r.read_at(&mut buf, 0).await.unwrap();
     assert!(
-        s3lite_errkit::has(&r.ReadAt(&mut buf, 0).await.unwrap_err(), &SE::Unexpected),
+        s3lite_errkit::has(&r.read_at(&mut buf, 0).await.unwrap_err(), &SE::Unexpected),
         "re-reading block 0"
     );
 }
@@ -167,7 +167,7 @@ async fn a_missing_file_is_an_error_not_a_panic() {
         SHARD,
     );
     let mut buf = vec![0u8; SHARD as usize];
-    assert!(r.ReadAt(&mut buf, 0).await.is_err());
+    assert!(r.read_at(&mut buf, 0).await.is_err());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -188,7 +188,7 @@ async fn inline_data_is_read_without_touching_the_drive() {
         SHARD,
     );
     let mut buf = vec![0u8; SHARD as usize];
-    r.ReadAt(&mut buf, 0).await.unwrap();
+    r.read_at(&mut buf, 0).await.unwrap();
     assert_eq!(buf, &data[..SHARD as usize]);
 }
 
@@ -197,13 +197,13 @@ async fn the_streaming_writer_refuses_oversize_chunks_and_writes_after_the_short
     let d = drive().await;
     let mut w = newBitrotWriter(d.api(), BUCKET, BUCKET, FILE, SHARD + 4, HighwayHash256S, SHARD);
     assert!(
-        w.Write(&payload(SHARD as usize + 1)).await.is_err(),
+        w.write(&payload(SHARD as usize + 1)).await.is_err(),
         "larger than the shard size"
     );
-    assert_eq!(w.Write(&[]).await.unwrap(), 0, "an empty write is a no-op");
-    w.Write(&payload(SHARD as usize)).await.unwrap();
-    w.Write(&payload(4)).await.unwrap(); // the short tail finishes the stream
-    assert!(w.Write(&payload(1)).await.is_err(), "nothing may follow the short tail");
+    assert_eq!(w.write(&[]).await.unwrap(), 0, "an empty write is a no-op");
+    w.write(&payload(SHARD as usize)).await.unwrap();
+    w.write(&payload(4)).await.unwrap(); // the short tail finishes the stream
+    assert!(w.write(&payload(1)).await.is_err(), "nothing may follow the short tail");
     let errs = closeBitrotWriters(&mut [Some(w)]).await;
     assert!(errs[0].is_none());
 }
@@ -213,8 +213,8 @@ async fn whole_file_bitrot_verifies_against_the_recorded_sum() {
     let d = drive().await;
     let data = payload(200);
     let mut w = newBitrotWriter(d.api(), BUCKET, BUCKET, FILE, data.len() as i64, SHA256, SHARD);
-    w.Write(&data).await.unwrap();
-    let sum = bitrotWriterSum(&mut *w).expect("whole-file writers know their sum");
+    w.write(&data).await.unwrap();
+    let sum = bitrotWriterSum(&mut w).expect("whole-file writers know their sum");
     assert_eq!(sum.len(), 32);
     let errs = closeBitrotWriters(&mut [Some(w)]).await;
     assert!(errs[0].is_none());
@@ -235,7 +235,7 @@ async fn whole_file_bitrot_verifies_against_the_recorded_sum() {
         SHARD,
     );
     let mut buf = vec![0u8; data.len()];
-    assert_eq!(r.ReadAt(&mut buf, 0).await.unwrap(), data.len());
+    assert_eq!(r.read_at(&mut buf, 0).await.unwrap(), data.len());
     assert_eq!(buf, data);
 
     let mut wrong = sum;
@@ -251,14 +251,14 @@ async fn whole_file_bitrot_verifies_against_the_recorded_sum() {
         SHARD,
     );
     assert!(s3lite_errkit::has(
-        &r.ReadAt(&mut buf, 0).await.unwrap_err(),
+        &r.read_at(&mut buf, 0).await.unwrap_err(),
         &SE::FileCorrupt
     ));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn closing_a_missing_writer_reports_disk_not_found() {
-    let mut ws: Vec<Option<Box<dyn s3lite_gostd::vendor::io::Writer>>> = vec![None];
+    let mut ws: Vec<Option<ShardWriter>> = vec![None];
     let errs = closeBitrotWriters(&mut ws).await;
     assert!(s3lite_errkit::has(errs[0].as_ref().unwrap(), &SE::DiskNotFound));
 }

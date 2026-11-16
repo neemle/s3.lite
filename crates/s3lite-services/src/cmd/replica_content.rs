@@ -273,7 +273,7 @@ impl erasureObjects {
                         let fi = fi.clone();
                         tokio::spawn(async move {
                             // pw.CloseWithError(er.getObjectWithFileInfo(ctx, stageBucket, stageObject, off, length, pw, fi, readMeta, readDisks))
-                            let res = er.getObjectWithFileInfo(&stageBucket, &stageObject, off, length, &mut pw, &fi, readMeta, readDisks).await;
+                            let res = er.getObjectWithFileInfo(&stageBucket, &stageObject, off, length, &mut s3lite_rt::io::BlockingWrite(&mut pw), &fi, readMeta, readDisks).await;
                             let _ = pw.CloseWithError(res.err()); // Go ignores the returned error
                         });
                     }

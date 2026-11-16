@@ -3,16 +3,41 @@
 use super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
-use crate::vendor::io;
 use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio_util::task::TaskTracker;
 use crate::internal::http as xhttp;
 use crate::internal::ioutil;
 use crate::internal::ringbuffer;
 
+// Where a streaming bitrot writer puts its bytes: the ring buffer a drive writer drains (with a per-write deadline),
+// or a shared in-memory buffer (inline data).
+pub enum ShardSink {
+    Ring(ioutil::DeadlineWriter),
+    Memory(Arc<std::sync::Mutex<Vec<u8>>>),
+}
+
+impl ShardSink {
+    async fn write(&mut self, p: &[u8]) -> Result<usize> {
+        match self {
+            ShardSink::Ring(w) => w.Write(p).await,
+            ShardSink::Memory(buf) => {
+                buf.lock().unwrap().extend_from_slice(p);
+                Ok(p.len())
+            }
+        }
+    }
+
+    async fn close(&mut self) -> Result<()> {
+        match self {
+            ShardSink::Ring(w) => w.Close(),
+            ShardSink::Memory(_) => Ok(()),
+        }
+    }
+}
+
 // Calculates bitrot in chunks and writes the hash into the stream.
 pub struct streamingBitrotWriter {
-    pub iow: Box<dyn io::WriteCloser>,
+    pub iow: ShardSink,
     pub closeWithErr: Box<dyn Fn(&Error) + Send + Sync>,
     pub h: BitrotHash,
     pub shardSize: i64,
@@ -38,11 +63,11 @@ impl streamingBitrotWriter {
         self.h.Reset();
         let _ = self.h.Write(p); // Go ignores the returned error
         let hashBytes = self.h.Sum(&[]);
-        if let Err(err) = self.iow.Write(&hashBytes).await {
+        if let Err(err) = self.iow.write(&hashBytes).await {
             (self.closeWithErr)(&err);
             return Err(err);
         }
-        let n = match self.iow.Write(p).await {
+        let n = match self.iow.write(p).await {
             Ok(n) => n,
             Err(err) => {
                 (self.closeWithErr)(&err);
@@ -60,7 +85,7 @@ impl streamingBitrotWriter {
     pub async fn Close(&mut self) -> Result<()> {
         // Close the underlying writer.
         // This will also flush the ring buffer if used.
-        let err = self.iow.Close().await;
+        let err = self.iow.close().await;
 
         // Wait for all data to be written before returning else it causes race conditions.
         // Race condition is because of io.PipeWriter implementation. i.e consider the following
@@ -82,31 +107,11 @@ impl streamingBitrotWriter {
     }
 }
 
-#[async_trait::async_trait]
-impl io::Writer for streamingBitrotWriter {
-    async fn Write(&mut self, p: &[u8]) -> Result<usize> {
-        streamingBitrotWriter::Write(self, p).await
-    }
-    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
-        self
-    }
-    fn as_closer(&mut self) -> Option<&mut dyn io::Closer> {
-        Some(self)
-    }
-}
-
-#[async_trait::async_trait]
-impl io::Closer for streamingBitrotWriter {
-    async fn Close(&mut self) -> Result<()> {
-        streamingBitrotWriter::Close(self).await
-    }
-}
-
 // newStreamingBitrotWriterBuffer returns streaming bitrot writer implementation.
-// The output is written to the supplied writer w.
-pub fn newStreamingBitrotWriterBuffer(w: Box<dyn io::Writer>, algo: BitrotAlgorithm, shardSize: i64) -> Box<dyn io::Writer> {
-    Box::new(streamingBitrotWriter {
-        iow: Box::new(bitrotNopWriteCloser(w)),
+// The output is appended to the supplied shared buffer.
+pub fn newStreamingBitrotWriterBuffer(buf: Arc<std::sync::Mutex<Vec<u8>>>, algo: BitrotAlgorithm, shardSize: i64) -> ShardWriter {
+    ShardWriter::Streaming(streamingBitrotWriter {
+        iow: ShardSink::Memory(buf),
         h: algo.New(),
         shardSize: shardSize,
         canClose: None,
@@ -126,7 +131,7 @@ pub fn newStreamingBitrotWriter(disk: Arc<dyn StorageAPI>, origvolume: &str, vol
     let canClose = TaskTracker::new();
     let hsize = h.Size();
     let bw = streamingBitrotWriter {
-        iow: Box::new(bitrotDeadlineWriter(ioutil::NewDeadlineWriter(rb.WriteCloser(), env().drive_max_timeout()))),
+        iow: ShardSink::Ring(ioutil::NewDeadlineWriter(rb.WriteCloser(), env().drive_max_timeout())),
         closeWithErr: Box::new(move |err: &Error| rbClose.CloseWithError(Some(ringbuffer::RbErr::Other(err.to_string())))),
         h: h,
         shardSize: shardSize,
@@ -166,12 +171,6 @@ pub struct streamingBitrotReader {
 }
 
 impl streamingBitrotReader {
-    pub async fn Close(&mut self) -> Result<()> {
-        // the stream is released by dropping it
-        self.rc = None;
-        Ok(())
-    }
-
     pub async fn ReadAt(&mut self, buf: &mut [u8], offset: i64) -> Result<usize> {
         if offset % self.shardSize != 0 {
             // Offset should always be aligned to b.shardSize
@@ -208,19 +207,14 @@ impl streamingBitrotReader {
 }
 
 #[async_trait::async_trait]
-impl io::ReaderAt for streamingBitrotReader {
-    async fn ReadAt(&mut self, buf: &mut [u8], offset: i64) -> Result<usize> {
+impl ReadAt for streamingBitrotReader {
+    async fn read_at(&mut self, buf: &mut [u8], offset: i64) -> Result<usize> {
         streamingBitrotReader::ReadAt(self, buf, offset).await
     }
-    fn as_closer(&mut self) -> Option<&mut dyn io::Closer> {
-        Some(self)
-    }
-}
 
-#[async_trait::async_trait]
-impl io::Closer for streamingBitrotReader {
-    async fn Close(&mut self) -> Result<()> {
-        streamingBitrotReader::Close(self).await
+    // the stream is released by dropping it
+    async fn close(&mut self) {
+        self.rc = None;
     }
 }
 
@@ -239,52 +233,6 @@ pub fn newStreamingBitrotReader(disk: Arc<dyn StorageAPI>, data: Vec<u8>, volume
         h: h,
         shardSize: shardSize,
         hashBytes: vec![0u8; hsize],
-    }
-}
-
-// bitrotNopWriteCloser is ioutil.NopCloser(w) for an io::Writer: Close is a no-op.
-pub struct bitrotNopWriteCloser(pub Box<dyn io::Writer>);
-
-#[async_trait::async_trait]
-impl io::Writer for bitrotNopWriteCloser {
-    async fn Write(&mut self, p: &[u8]) -> Result<usize> {
-        self.0.Write(p).await
-    }
-    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
-        self
-    }
-    fn as_closer(&mut self) -> Option<&mut dyn io::Closer> {
-        Some(self)
-    }
-}
-
-#[async_trait::async_trait]
-impl io::Closer for bitrotNopWriteCloser {
-    async fn Close(&mut self) -> Result<()> {
-        Ok(())
-    }
-}
-
-// bitrotDeadlineWriter exposes an ioutil::DeadlineWriter as an io::WriteCloser.
-pub struct bitrotDeadlineWriter(pub ioutil::DeadlineWriter);
-
-#[async_trait::async_trait]
-impl io::Writer for bitrotDeadlineWriter {
-    async fn Write(&mut self, p: &[u8]) -> Result<usize> {
-        self.0.Write(p).await
-    }
-    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
-        self
-    }
-    fn as_closer(&mut self) -> Option<&mut dyn io::Closer> {
-        Some(self)
-    }
-}
-
-#[async_trait::async_trait]
-impl io::Closer for bitrotDeadlineWriter {
-    async fn Close(&mut self) -> Result<()> {
-        self.0.Close()
     }
 }
 
