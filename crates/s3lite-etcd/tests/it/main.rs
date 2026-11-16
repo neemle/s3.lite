@@ -1,6 +1,6 @@
 //! Integration tests of s3lite-etcd: public contract only (`s3lite_etcd::{pkg::etcd, internal::config::{etcd, dns},
-//! cmd}`). The etcd transport is the real gateway client of `s3lite-gostd`; the server side is an in-process fake of
-//! the etcd v3 gRPC gateway (`gateway.rs`), so every assertion is about bytes that crossed a socket.
+//! cmd}`). The client logic runs over an in-memory etcd (`gateway.rs`, a `KvBackend`); `real_etcd.rs` runs the gRPC
+//! backend against a real etcd when `S3LITE_TEST_ETCD` names one.
 #![allow(clippy::cognitive_complexity)] // assertion tables: every assert! macro counts as a branch
 
 mod client;
@@ -12,3 +12,4 @@ mod dns_operator;
 mod dns_path;
 mod gateway;
 mod panics;
+mod real_etcd;
