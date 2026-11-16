@@ -75,11 +75,11 @@ impl erasureObjects {
 }
 
 // healTrace sends healing results to trace output.
-pub fn healTrace(funcName: healingMetric, startTime: Timestamp, bucket: &str, object: &str, opts: Option<&madmin::HealOpts>, err: Option<&Error>, result: Option<&madmin::HealResultItem>) {
+pub fn healTrace(deps: &ObjectLayerDeps, funcName: healingMetric, startTime: Timestamp, bucket: &str, object: &str, opts: Option<&madmin::HealOpts>, err: Option<&Error>, result: Option<&madmin::HealResultItem>) {
     let mut tr = madmin::TraceInfo {
         TraceType: madmin::TraceHealing,
         Time: startTime,
-        NodeName: app().rt.local_node_name.read().clone(),
+        NodeName: deps.rt.local_node_name.read().clone(),
         FuncName: format!("heal.{}", healingMetric_String(funcName)),
         Duration: (Timestamp::now() - startTime).to_std().unwrap_or_default(),
         Path: pathJoin(&[bucket, &decodeDirObject(object)]),
@@ -101,5 +101,5 @@ pub fn healTrace(funcName: healingMetric, startTime: Timestamp, bucket: &str, ob
         tr.Error = err.to_string();
     }
     tr.HealResult = result.cloned();
-    app().tele.trace.Publish(tr);
+    deps.tele.trace.Publish(tr);
 }

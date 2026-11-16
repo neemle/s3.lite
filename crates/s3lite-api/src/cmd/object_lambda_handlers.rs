@@ -17,10 +17,10 @@ use crate::vendor::net_http::{self as http, Request};
 use crate::vendor::net_url as url;
 
 // var getLambdaEventData = func(...)
-pub fn getLambdaEventData(bucket: &str, object: &str, cred: auth::Credentials, r: &Request) -> Result<levent::Event> {
-    let mut host = app().rt.local_node_name.read().clone();
-    let mut secure = app().rt.is_tls.load(std::sync::atomic::Ordering::SeqCst);
-    if let Some(u) = app().rt.srv_endpoint_url.as_ref() {
+pub fn getLambdaEventData(app: &AppState, bucket: &str, object: &str, cred: auth::Credentials, r: &Request) -> Result<levent::Event> {
+    let mut host = app.rt.local_node_name.read().clone();
+    let mut secure = app.rt.is_tls.load(std::sync::atomic::Ordering::SeqCst);
+    if let Some(u) = app.rt.srv_endpoint_url.as_ref() {
         host = u.Host.clone();
         secure = u.Scheme == "https";
     }
@@ -34,8 +34,8 @@ pub fn getLambdaEventData(bucket: &str, object: &str, cred: auth::Credentials, r
     let clnt = s3client::New(&host, s3client::Options {
         Creds: credentials::NewStaticV4(&cred.AccessKey, &cred.SecretKey, &cred.SessionToken),
         Secure: secure,
-        Transport: app().repl.remote_target_transport.clone(),
-        Region: app().cfg.site.read().Region(),
+        Transport: app.repl.remote_target_transport.clone(),
+        Region: app.cfg.site.read().Region(),
         MaxRetries: s3client::NoRetries,
         ..Default::default()
     })?;
@@ -154,7 +154,7 @@ impl objectAPIHandlers {
             }
         };
 
-        let eventData = match getLambdaEventData(&bucket, &object, cred, r) {
+        let eventData = match getLambdaEventData(self.app, &bucket, &object, cred, r) {
             Ok(e) => e,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);

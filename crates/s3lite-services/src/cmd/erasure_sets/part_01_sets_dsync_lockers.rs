@@ -280,7 +280,7 @@ impl erasureSets {
                 erasureDisks[setIndex][diskIndex] = Some(disk.clone());
 
                 if disk.IsLocal() {
-                    let dist = app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst);
+                    let dist = s.deps.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst);
                     s.deps.drives.register(DrivePos { pool: s.poolIndex, set: setIndex, drive: diskIndex }, &disk, dist);
                 }
             }));

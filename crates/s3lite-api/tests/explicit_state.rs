@@ -39,7 +39,7 @@ fn max_clients_counts_incoming_requests_on_the_given_state() {
 fn request_validity_middleware_counts_rejections_on_the_given_state() {
     let st = fresh();
     let before = app().tele.http_stats.rejectedRequestsInvalid.load(Ordering::SeqCst);
-    let h = setRequestValidityMiddleware(&st.tele, ok_handler());
+    let h = setRequestValidityMiddleware(st, ok_handler());
     assert_eq!(serve(&h, "/bucket/../object"), 400);
     assert_eq!(st.tele.http_stats.rejectedRequestsInvalid.load(Ordering::SeqCst), 1);
     assert_eq!(app().tele.http_stats.rejectedRequestsInvalid.load(Ordering::SeqCst), before);

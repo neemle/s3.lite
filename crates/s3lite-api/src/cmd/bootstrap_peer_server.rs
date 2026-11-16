@@ -12,7 +12,9 @@ use crate::internal::logger;
 use crate::pkg::env;
 
 // To abstract a node over network.
-pub struct bootstrapRESTServer {}
+pub struct bootstrapRESTServer {
+    pub rt: &'static RuntimeState,
+}
 
 //go:generate msgp -file=$GOFILE
 
@@ -110,7 +112,7 @@ pub static skipEnvs: Lazy<HashSet<&'static str>> = Lazy::new(|| {
     m
 });
 
-pub fn getServerSystemCfg() -> ServerSystemConfig {
+pub fn getServerSystemCfg(endpoints: &EndpointServerPools) -> ServerSystemConfig {
     let envs = env::List("MINIO_");
     let mut envValues: HashMap<String, String> = HashMap::with_capacity(envs.len());
     for envK in envs.iter() {
@@ -123,9 +125,9 @@ pub fn getServerSystemCfg() -> ServerSystemConfig {
         }
         envValues.insert(envK.clone(), logger::HashString(&env::Get(envK, "")));
     }
-    let mut scfg = ServerSystemConfig { NEndpoints: app().rt.endpoints.read().NEndpoints() as i64, SrvEnv: envValues, Checksum: binaryChecksum.clone(), ..Default::default() };
+    let mut scfg = ServerSystemConfig { NEndpoints: endpoints.NEndpoints() as i64, SrvEnv: envValues, Checksum: binaryChecksum.clone(), ..Default::default() };
     let mut cmdLines: Vec<String> = Vec::new();
-    for ep in app().rt.endpoints.read().iter() {
+    for ep in endpoints.iter() {
         cmdLines.push(ep.CmdLine.clone());
     }
     scfg.CmdLines = cmdLines;
@@ -134,7 +136,7 @@ pub fn getServerSystemCfg() -> ServerSystemConfig {
 
 impl bootstrapRESTServer {
     pub fn VerifyHandler(&self, params: &mut grid::MSS) -> (ServerSystemConfig, Option<grid::RemoteErr>) {
-        (getServerSystemCfg(), None)
+        (getServerSystemCfg(&self.rt.endpoints.read()), None)
     }
 }
 
@@ -147,8 +149,8 @@ pub static serverVerifyHandler: Lazy<grid::SingleHandler<grid::MSS, ServerSystem
 });
 
 // registerBootstrapRESTHandlers - register bootstrap rest router.
-pub fn registerBootstrapRESTHandlers(gm: &grid::Manager) {
-    let server = Arc::new(bootstrapRESTServer {});
+pub fn registerBootstrapRESTHandlers(rt: &'static RuntimeState, gm: &grid::Manager) {
+    let server = Arc::new(bootstrapRESTServer { rt });
     logger::FatalIf(
         serverVerifyHandler.Register(gm, Arc::new(move |params: &mut grid::MSS| server.VerifyHandler(params)), &[]),
         "unable to register handler", &[],
@@ -241,7 +243,7 @@ pub fn getBinaryChecksum() -> String {
 }
 
 pub async fn verifyServerSystemConfig(ctx: &Ctx, endpointServerPools: &EndpointServerPools, gm: &grid::Manager) -> Result<()> {
-    let srcCfg = getServerSystemCfg();
+    let srcCfg = getServerSystemCfg(endpointServerPools);
     let clnts = newBootstrapRESTClients(endpointServerPools, gm);
     struct state {
         onlineServers: usize,

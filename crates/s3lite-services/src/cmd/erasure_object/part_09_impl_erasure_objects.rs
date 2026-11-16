@@ -379,7 +379,7 @@ impl erasureObjects {
                 BucketName: bucket.to_string(),
                 Object: objInfo.clone(),
                 UserAgent: "Internal: [ILM-Transition]".to_string(),
-                Host: app().rt.local_node_name.read().clone(),
+                Host: self.deps.rt.local_node_name.read().clone(),
                 ..Default::default()
             });
             let ltags = opts.LifecycleAuditEvent.Tags();

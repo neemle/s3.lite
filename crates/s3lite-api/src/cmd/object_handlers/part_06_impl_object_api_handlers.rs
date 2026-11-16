@@ -371,7 +371,7 @@ impl objectAPIHandlers {
         // forward ciphertext under the destination's own SSE option, which either
         // fails the length check or, for SSE to SSE, has the remote encrypt the
         // ciphertext a second time and store an unreadable object (#158).
-        let remoteCallRequired = isRemoteCopyRequired(&ctx, &srcBucket, &dstBucket, objectAPI.clone()).await;
+        let remoteCallRequired = isRemoteCopyRequired(&self.app.cfg, &ctx, &srcBucket, &dstBucket, objectAPI.clone()).await;
 
         // Apply the destination bucket's default encryption only when this
         // deployment writes the destination. For a remote destination the proxy
@@ -1105,7 +1105,7 @@ impl objectAPIHandlers {
             };
 
             // Send PutObject request to appropriate instance (in federated deployment)
-            let core = match getRemoteInstanceClient(r, &getHostFromSrv(&dstRecords).await).await {
+            let core = match getRemoteInstanceClient(self.app, r, &getHostFromSrv(&dstRecords).await).await {
                 Ok(c) => c,
                 Err(rerr) => {
                     writeErrorResponse(&ctx, w, toAPIError(&ctx, &rerr), &r.URL);

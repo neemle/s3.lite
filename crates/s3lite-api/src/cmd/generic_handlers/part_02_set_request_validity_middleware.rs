@@ -19,12 +19,12 @@ use super::*;
 
 // requestValidityHandler validates all the incoming paths for
 // any malicious requests.
-pub fn setRequestValidityMiddleware(tele: &'static TeleState, h: http::Handler) -> http::Handler {
+pub fn setRequestValidityMiddleware(app: &'static AppState, h: http::Handler) -> http::Handler {
     http::HandlerFunc::new(move |mut w: http::ResponseWriterHandle, mut r: http::Request| {
         let tc = traceCtxtOf(&r);
         let ok = tc.is_some();
 
-        if let Err(err) = hasBadHost(&r.Host) {
+        if let Err(err) = hasBadHost(&app.rt, &r.Host) {
             if ok {
                 setTraceFuncName(tc.as_ref().unwrap(), "handler.ValidRequest", true);
             }
@@ -34,7 +34,7 @@ pub fn setRequestValidityMiddleware(tele: &'static TeleState, h: http::Handler) 
             let mut invalidReq = errorCodes.ToAPIErr(ErrInvalidRequest);
             invalidReq.Description = format!("{} ({})", invalidReq.Description, err);
             writeErrorResponse(&r.Context(), &mut w, invalidReq, &r.URL);
-            tele.http_stats.rejectedRequestsInvalid.fetch_add(1, Ordering::SeqCst);
+            app.tele.http_stats.rejectedRequestsInvalid.fetch_add(1, Ordering::SeqCst);
             return;
         }
 
@@ -47,7 +47,7 @@ pub fn setRequestValidityMiddleware(tele: &'static TeleState, h: http::Handler) 
             let (wd, rd) = (w.clone(), r.clone());
             scopeguard::defer! { logger::AuditLog(&rd.Context(), Some(&wd), Some(&rd), mustGetClaimsFromToken(&rd), &[]); }
             writeErrorResponse(&r.Context(), &mut w, errorCodes.ToAPIErr(ErrInvalidResourceName), &r.URL);
-            tele.http_stats.rejectedRequestsInvalid.fetch_add(1, Ordering::SeqCst);
+            app.tele.http_stats.rejectedRequestsInvalid.fetch_add(1, Ordering::SeqCst);
             return;
         }
         // Check for bad components in URL query values.
@@ -63,7 +63,7 @@ pub fn setRequestValidityMiddleware(tele: &'static TeleState, h: http::Handler) 
                 let (wd, rd) = (w.clone(), r.clone());
                 scopeguard::defer! { logger::AuditLog(&rd.Context(), Some(&wd), Some(&rd), mustGetClaimsFromToken(&rd), &[]); }
                 writeErrorResponse(&r.Context(), &mut w, errorCodes.ToAPIErr(ErrInvalidResourceName), &r.URL);
-                tele.http_stats.rejectedRequestsInvalid.fetch_add(1, Ordering::SeqCst);
+                app.tele.http_stats.rejectedRequestsInvalid.fetch_add(1, Ordering::SeqCst);
                 return;
             }
         }
@@ -77,13 +77,13 @@ pub fn setRequestValidityMiddleware(tele: &'static TeleState, h: http::Handler) 
             let mut invalidReq = errorCodes.ToAPIErr(ErrInvalidRequest);
             invalidReq.Description = format!("{} (request has multiple authentication types, please use one)", invalidReq.Description);
             writeErrorResponse(&r.Context(), &mut w, invalidReq, &r.URL);
-            tele.http_stats.rejectedRequestsInvalid.fetch_add(1, Ordering::SeqCst);
+            app.tele.http_stats.rejectedRequestsInvalid.fetch_add(1, Ordering::SeqCst);
             return;
         }
         // For all other requests reject access to reserved buckets
         let (bucketName, _) = request2BucketObjectName(&r);
         if isSysReservedBucket(&bucketName) || isSysMetaBucket(&bucketName) {
-            if !guessIsRPCReq(Some(&r)) && !guessIsBrowserReq(&mut r) && !guessIsHealthCheckReq(Some(&mut r)) && !guessIsMetricsReq(Some(&mut r)) && !isAdminReq(&r) && !isKMSReq(&r) {
+            if !guessIsRPCReq(Some(&r)) && !guessIsBrowserReqWith(&app.cfg, &mut r) && !guessIsHealthCheckReq(Some(&mut r)) && !guessIsMetricsReq(Some(&mut r)) && !isAdminReq(&r) && !isKMSReq(&r) {
                 if ok {
                     setTraceFuncName(tc.as_ref().unwrap(), "handler.ValidRequest", true);
                 }
@@ -105,7 +105,7 @@ pub fn setRequestValidityMiddleware(tele: &'static TeleState, h: http::Handler) 
             }
         }
         // Deny SSE-C requests if not made over TLS
-        if !app().rt.is_tls.load(Ordering::SeqCst) && (crypto::SSEC.IsRequested(&r.Header) || crypto::SSECopy.IsRequested(&r.Header)) {
+        if !app.rt.is_tls.load(Ordering::SeqCst) && (crypto::SSEC.IsRequested(&r.Header) || crypto::SSECopy.IsRequested(&r.Header)) {
             if r.Method == http::MethodHead {
                 if ok {
                     setTraceFuncName(tc.as_ref().unwrap(), "handler.ValidRequest", false);
@@ -132,7 +132,7 @@ pub fn setRequestValidityMiddleware(tele: &'static TeleState, h: http::Handler) 
 // setBucketForwardingMiddleware middleware forwards the path style requests
 // on a bucket to the right bucket location, bucket to IP configuration
 // is obtained from centralized etcd configuration service.
-pub fn setBucketForwardingMiddleware(cfg: &'static ConfigState, h: http::Handler) -> http::Handler {
+pub fn setBucketForwardingMiddleware(app: &'static AppState, h: http::Handler) -> http::Handler {
     http::HandlerFunc::new(move |mut w: http::ResponseWriterHandle, mut r: http::Request| {
         let h = h.clone();
         async move {
@@ -143,7 +143,7 @@ pub fn setBucketForwardingMiddleware(cfg: &'static ConfigState, h: http::Handler
             // Per-bucket CORS preserves an explicitly allowed "null" origin.
             w.Header().Set("Access-Control-Allow-Origin", "*");
         }
-        if cfg.dns_config.is_none() || !cfg.bucket_federation.load(Ordering::SeqCst)
+        if app.cfg.dns_config.is_none() || !app.cfg.bucket_federation.load(Ordering::SeqCst)
             || guessIsHealthCheckReq(Some(&mut r)) || guessIsMetricsReq(Some(&mut r))
             || guessIsRPCReq(Some(&r)) || guessIsLoginSTSReq(Some(&r)) || isAdminReq(&r) || isKMSReq(&r)
         {
@@ -181,7 +181,7 @@ pub fn setBucketForwardingMiddleware(cfg: &'static ConfigState, h: http::Handler
                 return;
             }
         }
-        let sr = match cfg.dns_config.as_ref().unwrap().Get(&bucket).await {
+        let sr = match app.cfg.dns_config.as_ref().unwrap().Get(&bucket).await {
             Ok(sr) => sr,
             Err(err) => {
                 let (wd, rd) = (w.clone(), r.clone());
@@ -194,9 +194,9 @@ pub fn setBucketForwardingMiddleware(cfg: &'static ConfigState, h: http::Handler
                 return;
             }
         };
-        if app().rt.domain_i_ps.read().Intersection(&set::CreateStringSet(getHostsSlice(&sr))).IsEmpty() {
+        if app.rt.domain_i_ps.read().Intersection(&set::CreateStringSet(getHostsSlice(&sr))).IsEmpty() {
             r.URL.Scheme = "http".to_string();
-            if app().rt.is_tls.load(Ordering::SeqCst) {
+            if app.rt.is_tls.load(Ordering::SeqCst) {
                 r.URL.Scheme = "https".to_string();
             }
             r.URL.Host = getHostFromSrv(&sr).await;
@@ -205,7 +205,7 @@ pub fn setBucketForwardingMiddleware(cfg: &'static ConfigState, h: http::Handler
             for k in w.Header().keys().cloned().collect::<Vec<_>>() {
                 w.Header().Del(&k);
             }
-            forwardRequest(&mut w, &mut r).await;
+            forwardRequest(&app.infra, &mut w, &mut r).await;
             return;
         }
         h.ServeHTTP(w, r).await;
@@ -215,7 +215,7 @@ pub fn setBucketForwardingMiddleware(cfg: &'static ConfigState, h: http::Handler
 
 // addCustomHeadersMiddleware adds various HTTP(S) response headers.
 // Security Headers enable various security protections behaviors in the client's browser.
-pub fn addCustomHeadersMiddleware(h: http::Handler) -> http::Handler {
+pub fn addCustomHeadersMiddleware(rt: &'static RuntimeState, h: http::Handler) -> http::Handler {
     http::HandlerFunc::new(move |w: http::ResponseWriterHandle, r: http::Request| {
         let header = w.Header();
         header.Set("X-XSS-Protection", "1; mode=block");                                // Prevents against XSS attacks
@@ -228,8 +228,8 @@ pub fn addCustomHeadersMiddleware(h: http::Handler) -> http::Handler {
         // part of the log entry, Error response XML and auditing.
         // Set custom headers such as x-amz-request-id for each request.
         w.Header().Set(xhttp::AmzRequestID, &mustGetRequestID(UTCNow()));
-        if *app().rt.local_node_name.read() != "" {
-            w.Header().Set(xhttp::AmzRequestHostID, app().rt.local_node_name_hex.read().as_str());
+        if *rt.local_node_name.read() != "" {
+            w.Header().Set(xhttp::AmzRequestHostID, rt.local_node_name_hex.read().as_str());
         }
         h.ServeHTTP(w, r);
     }).into()
@@ -277,11 +277,11 @@ fn answerPanickedRequest(w: &mut http::ResponseWriterHandle, r: &http::Request, 
 
 // setUploadForwardingMiddleware middleware forwards multiparts requests
 // in a site replication setup to peer that initiated the upload
-pub fn setUploadForwardingMiddleware(repl: &'static ReplState, h: http::Handler) -> http::Handler {
+pub fn setUploadForwardingMiddleware(app: &'static AppState, h: http::Handler) -> http::Handler {
     http::HandlerFunc::new(move |mut w: http::ResponseWriterHandle, mut r: http::Request| {
         let h = h.clone();
         async move {
-        if !repl.site_replication_sys.isEnabled()
+        if !app.repl.site_replication_sys.isEnabled()
             || guessIsHealthCheckReq(Some(&mut r)) || guessIsMetricsReq(Some(&mut r))
             || guessIsRPCReq(Some(&r)) || guessIsLoginSTSReq(Some(&r)) || isAdminReq(&r)
         {
@@ -300,7 +300,7 @@ pub fn setUploadForwardingMiddleware(repl: &'static ReplState, h: http::Handler)
                     return;
                 }
             };
-            let (remote, selfPeer) = repl.site_replication_sys.getPeerForUpload(&deplID).await;
+            let (remote, selfPeer) = app.repl.site_replication_sys.getPeerForUpload(&deplID).await;
             if selfPeer {
                 h.ServeHTTP(w, r).await;
                 return;
@@ -321,7 +321,7 @@ pub fn setUploadForwardingMiddleware(repl: &'static ReplState, h: http::Handler)
             let ctx = newContext(&mut r, &mut w, "SiteReplicationUploadForwarding");
             let (wd, rd) = (w.clone(), r.clone());
             scopeguard::defer! { logger::AuditLog(&ctx, Some(&wd), Some(&rd), mustGetClaimsFromToken(&rd), &[]); }
-            forwardRequest(&mut w, &mut r).await;
+            forwardRequest(&app.infra, &mut w, &mut r).await;
             return;
         }
         h.ServeHTTP(w, r).await;
@@ -331,7 +331,7 @@ pub fn setUploadForwardingMiddleware(repl: &'static ReplState, h: http::Handler)
 
 // Go: `globalForwarder.ServeHTTP(w, r)` -- bridges our request/response writer to the `http::Request<Bytes>` based Forwarder.
 // TODO(port): the request body is buffered (the Forwarder is not streaming yet).
-pub async fn forwardRequest(w: &mut http::ResponseWriterHandle, r: &mut http::Request) {
+pub async fn forwardRequest(infra: &InfraState, w: &mut http::ResponseWriterHandle, r: &mut http::Request) {
     let mut body: Vec<u8> = Vec::new();
     {
         let b = r.Body.clone();
@@ -357,7 +357,7 @@ pub async fn forwardRequest(w: &mut http::ResponseWriterHandle, r: &mut http::Re
             return;
         }
     };
-    let resp = app().infra.forwarder.ServeHTTP(req).await;
+    let resp = infra.forwarder.ServeHTTP(req).await;
     let (parts, rbody) = resp.into_parts();
     for (k, v) in parts.headers.iter() {
         if let Ok(vs) = v.to_str() {

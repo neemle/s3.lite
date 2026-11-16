@@ -20,7 +20,7 @@ pub fn registerDistErasureRouters(app: &'static AppState, router: &mut mux::Rout
     registerPeerRESTHandlers(router, commonGrid.as_ref().unwrap());
 
     // Register bootstrap REST router for distributed setups.
-    registerBootstrapRESTHandlers(commonGrid.as_ref().unwrap());
+    registerBootstrapRESTHandlers(&app.rt, commonGrid.as_ref().unwrap());
 
     // Register distributed namespace lock routers.
     registerLockRESTHandlers(app, lockGrid.as_ref().unwrap());
@@ -92,10 +92,10 @@ fn gridHandlerFunc(h: grid::HttpHandlerFunc) -> http::HandlerFunc {
 
 // List of some generic middlewares which are applied for all incoming requests.
 pub fn genericMiddlewares(app: &'static AppState) -> Vec<mux::MiddlewareFunc> {
-    let (tele, cfg) = (&app.tele, &app.cfg);
+    let (tele, rt) = (&app.tele, &app.rt);
     vec![
         // set x-amz-request-id header and others
-        Arc::new(addCustomHeadersMiddleware) as mux::MiddlewareFunc,
+        Arc::new(move |h: http::Handler| addCustomHeadersMiddleware(rt, h)) as mux::MiddlewareFunc,
         // The generic tracer needs to be the first middleware to catch all requests
         // returned early by any other middleware (but after the middleware that
         // sets the amz request id).
@@ -110,15 +110,15 @@ pub fn genericMiddlewares(app: &'static AppState) -> Vec<mux::MiddlewareFunc> {
         // prefix.
         Arc::new(move |h: http::Handler| setBrowserRedirectMiddleware(app, h)),
         // Adds 'crossdomain.xml' policy middleware to serve legacy flash clients.
-        Arc::new(setCrossDomainPolicyMiddleware),
+        Arc::new(move |h: http::Handler| setCrossDomainPolicyMiddleware(rt, h)),
         // Limits all body and header sizes to a maximum fixed limit
         Arc::new(move |h: http::Handler| setRequestLimitMiddleware(tele, h)),
         // Validate all the incoming requests.
-        Arc::new(move |h: http::Handler| setRequestValidityMiddleware(tele, h)),
+        Arc::new(move |h: http::Handler| setRequestValidityMiddleware(app, h)),
         // Add upload forwarding middleware for site replication
-        Arc::new(move |h: http::Handler| setUploadForwardingMiddleware(&app.repl, h)),
+        Arc::new(move |h: http::Handler| setUploadForwardingMiddleware(app, h)),
         // Add bucket forwarding middleware
-        Arc::new(move |h: http::Handler| setBucketForwardingMiddleware(cfg, h)),
+        Arc::new(move |h: http::Handler| setBucketForwardingMiddleware(app, h)),
         // Add new middlewares here.
     ]
 }

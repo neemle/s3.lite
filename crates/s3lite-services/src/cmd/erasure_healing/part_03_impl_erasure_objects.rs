@@ -23,7 +23,7 @@ impl erasureObjects {
         }
 
         let startTime = Timestamp::now();
-        let tracing = app().tele.trace.NumSubscribers(madmin::TraceHealing) > 0;
+        let tracing = self.deps.tele.trace.NumSubscribers(madmin::TraceHealing) > 0;
         let res: Result<()> = async {
             let mut ctx = ctx.clone();
             let mut locked: Option<(Arc<dyn RWLocker>, LockContext)> = None;
@@ -49,7 +49,7 @@ impl erasureObjects {
             Ok(())
         }.await;
         if tracing {
-            healTrace(healingMetricCheckAbandonedParts, startTime, bucket, object, None, res.as_ref().err(), None);
+            healTrace(&self.deps, healingMetricCheckAbandonedParts, startTime, bucket, object, None, res.as_ref().err(), None);
         }
         res
     }

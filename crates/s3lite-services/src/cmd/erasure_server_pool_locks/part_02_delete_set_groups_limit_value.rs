@@ -8,13 +8,6 @@ use s3lite_ctx::Ctx;
 use crate::s3_client::pkg::set;
 use super::*;
 
-pub fn deleteSetGroupsLimitValue() -> usize {
-    let n = app().infra.delete_set_groups_limit.load(Ordering::SeqCst) as i32;
-    if n > 0 {
-        return n as usize;
-    }
-    deleteSetGroupsDefault as usize
-}
 
 impl erasureServerPools {
     // deleteObjectsInSet deletes the members of objects, which all hash to er,

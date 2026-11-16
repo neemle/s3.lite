@@ -273,14 +273,14 @@ impl erasureServerPools {
         let pools = meta.returnResumablePools();
         let mut poolIndices: Vec<i32> = Vec::with_capacity(pools.len());
         for pool in &pools {
-            let idx = app().rt.endpoints.read().GetPoolIdx(&pool.CmdLine);
+            let idx = self.deps.rt.endpoints.read().GetPoolIdx(&pool.CmdLine);
             if idx == -1 {
                 return Err(anyhow!("unexpected state present for decommission status pool({}) not found", pool.CmdLine));
             }
             poolIndices.push(idx as i32);
         }
 
-        if poolIndices.len() > 0 && app().rt.endpoints.read().0[poolIndices[0] as usize].Endpoints[0].IsLocal {
+        if poolIndices.len() > 0 && self.deps.rt.endpoints.read().0[poolIndices[0] as usize].Endpoints[0].IsLocal {
             let ctx = ctx.clone();
             spawn_supervised("decommission resume", ctx.to_token().clone(), move || {
               let (z, ctx, poolIndices, pools) = (z.clone(), ctx.clone(), poolIndices.clone(), pools.clone());

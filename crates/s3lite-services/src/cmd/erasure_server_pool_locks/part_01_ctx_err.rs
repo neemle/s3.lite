@@ -150,13 +150,6 @@ pub const nsLockTryTimeout: Duration = Duration::from_secs(2);
 // nsLockRetryWait is the longest random pause before a new attempt.
 pub const nsLockRetryWait: Duration = Duration::from_millis(250);
 
-
-pub fn nsLocksEvent(event: &str, index: usize) {
-    if let Some(f) = app().infra.get_ns_locks_event.load_full() {
-        (*f)(event, index);
-    }
-}
-
 // getNSLocks acquires every lock of locks, in their order, or none. While it
 // holds a lock it waits for the next one only up to nsLockTryTimeout; then it
 // releases what it holds in reverse order. It then waits for the lock that
@@ -233,7 +226,6 @@ pub async fn getNSLocks(ctx: &Ctx, locks: Vec<nsLockRequest<'_>>, timeout: &dyna
                 Err(e) => {
                     if hs.len() > 0 && l.atomic && s3lite_errkit::find::<_, OperationTimedOut>(&e).is_some() {
                         blocked = k as i64;
-                        nsLocksEvent("bounded-timeout", k);
                     }
                     err = Some(e);
                     break;
@@ -272,7 +264,6 @@ pub async fn getNSLocks(ctx: &Ctx, locks: Vec<nsLockRequest<'_>>, timeout: &dyna
                 timeout.LogFailure();
                 return Err(Error::from(OperationTimedOut {}));
             }
-            nsLocksEvent("idle-wait", blocked);
             let lk = (l.newLock)();
             let r#try = newDynamicTimeout(wait, wait);
             let res = if l.write {
@@ -297,7 +288,6 @@ pub async fn getNSLocks(ctx: &Ctx, locks: Vec<nsLockRequest<'_>>, timeout: &dyna
             } else {
                 lk.RUnlock(lkctx);
             }
-            nsLocksEvent("idle-acquired", blocked);
         }
         let pause = Duration::from_nanos(rand::thread_rng().gen_range(0..nsLockRetryWait.as_nanos() as u64)) + Duration::from_millis(1);
         if deadline.saturating_duration_since(std::time::Instant::now()) <= pause {
@@ -361,7 +351,7 @@ impl erasureServerPools {
         // Each result is written only by the group of its object: the shared
         // slices are guarded by a mutex that is held only to write.
         let shared = parking_lot::Mutex::new((std::mem::take(dobjects), std::mem::take(derrs)));
-        let sem = tokio::sync::Semaphore::new(std::cmp::min(order.len(), deleteSetGroupsLimitValue()));
+        let sem = tokio::sync::Semaphore::new(std::cmp::min(order.len(), deleteSetGroupsDefault as usize));
         futures::future::join_all(order.iter().map(|idx| {
             let members = &groups[idx];
             let sem = &sem;

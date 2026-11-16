@@ -90,13 +90,13 @@ pub const postPolicyBucketTagging: &str = "tagging";
 // -- If IP of the entry doesn't match, this means entry is
 //
 //	for another instance. Log an error to console.
-pub async fn initFederatorBackend(buckets: Vec<String>, objLayer: Arc<dyn ObjectLayer>) {
+pub async fn initFederatorBackend(app: &'static AppState, buckets: Vec<String>, objLayer: Arc<dyn ObjectLayer>) {
     if buckets.len() == 0 {
         return;
     }
 
     // Get buckets in the DNS
-    let (dnsBuckets, err) = match app().cfg.dns_config.List().await {
+    let (dnsBuckets, err) = match app.cfg.dns_config.List().await {
         Ok(v) => (Some(v), None),
         Err(e) => (None, Some(e)),
     };
@@ -121,8 +121,8 @@ pub async fn initFederatorBackend(buckets: Vec<String>, objLayer: Arc<dyn Object
                 continue;
             }
             let r = r.unwrap();
-            if !app().rt.domain_i_ps.read().Intersection(set::CreateStringSet(getHostsSlice(r))).IsEmpty() {
-                if app().rt.domain_i_ps.read().Difference(set::CreateStringSet(getHostsSlice(r))).IsEmpty() && !domainMissing {
+            if !app.rt.domain_i_ps.read().Intersection(set::CreateStringSet(getHostsSlice(r))).IsEmpty() {
+                if app.rt.domain_i_ps.read().Difference(set::CreateStringSet(getHostsSlice(r))).IsEmpty() && !domainMissing {
                     // No difference in terms of domainIPs and nothing
                     // has changed so we don't change anything on the etcd.
                     //
@@ -157,7 +157,7 @@ pub async fn initFederatorBackend(buckets: Vec<String>, objLayer: Arc<dyn Object
     for index in 0..bucketsToBeUpdatedSlice.len() {
         let bucketsToBeUpdatedSlice = bucketsToBeUpdatedSlice.clone();
         g.Go(async move {
-            return app().cfg.dns_config.Put(&bucketsToBeUpdatedSlice[index]).await;
+            return app.cfg.dns_config.Put(&bucketsToBeUpdatedSlice[index]).await;
         }, index);
     }
 
@@ -170,7 +170,7 @@ pub async fn initFederatorBackend(buckets: Vec<String>, objLayer: Arc<dyn Object
     }
 
     for bucket in bucketsInConflict.ToSlice() {
-        dnsLogIf(&ctx, anyhow!("Unable to add bucket DNS entry for bucket {}, an entry exists for the same bucket by a different tenant. This local bucket will be ignored. Bucket names are globally unique in federated deployments. Use path style requests on following addresses '{:?}' to access this bucket", bucket, app().rt.domain_i_ps.read().ToSlice()), &[]);
+        dnsLogIf(&ctx, anyhow!("Unable to add bucket DNS entry for bucket {}, an entry exists for the same bucket by a different tenant. This local bucket will be ignored. Bucket names are globally unique in federated deployments. Use path style requests on following addresses '{:?}' to access this bucket", bucket, app.rt.domain_i_ps.read().ToSlice()), &[]);
     }
 
     let tasks = tokio_util::task::TaskTracker::new();
@@ -181,7 +181,7 @@ pub async fn initFederatorBackend(buckets: Vec<String>, objLayer: Arc<dyn Object
                 continue;
             }
 
-            if app().rt.domain_i_ps.read().Intersection(set::CreateStringSet(getHostsSlice(records))).IsEmpty() {
+            if app.rt.domain_i_ps.read().Intersection(set::CreateStringSet(getHostsSlice(records))).IsEmpty() {
                 // This is not for our server, so we can continue
                 continue;
             }
@@ -190,7 +190,7 @@ pub async fn initFederatorBackend(buckets: Vec<String>, objLayer: Arc<dyn Object
             tasks.spawn(async move {
                 // We go to here, so we know the bucket no longer exists,
                 // but is registered in DNS to this server
-                if let Err(err) = app().cfg.dns_config.Delete(&bucket).await {
+                if let Err(err) = app.cfg.dns_config.Delete(&bucket).await {
                     dnsLogIf(&GlobalContext, anyhow!("Failed to remove DNS entry for {} due to {}",
                         bucket, err), &[]);
                 }

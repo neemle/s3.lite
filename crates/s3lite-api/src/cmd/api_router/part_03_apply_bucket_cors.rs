@@ -103,7 +103,7 @@ pub fn splitAndTrim(s: &str) -> Vec<String> {
 }
 
 // corsHandler handler for CORS (Cross Origin Resource Sharing)
-pub fn corsHandler(handler: Handler) -> Handler {
+pub fn corsHandler(cfg: &'static ConfigState, handler: Handler) -> Handler {
     let commonS3Headers: Vec<String> = vec![
         xhttp::Date.to_string(),
         xhttp::ETag.to_string(),
@@ -127,7 +127,7 @@ pub fn corsHandler(handler: Handler) -> Handler {
     ];
     let opts = cors::Options {
         AllowOriginFunc: Some(Arc::new(|origin: &str| -> bool {
-            for allowedOrigin in app().cfg.api_config.getCorsAllowOrigins().iter() {
+            for allowedOrigin in cfg.api_config.getCorsAllowOrigins().iter() {
                 if wildcard::MatchSimple(allowedOrigin, origin) {
                     return true;
                 }

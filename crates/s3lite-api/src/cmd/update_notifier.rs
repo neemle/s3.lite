@@ -17,7 +17,7 @@ use crate::domain::kernel::units;
 
 // prepareUpdateMessage - prepares the update message, only if a
 // newer version is available.
-pub fn prepareUpdateMessage(downloadURL: &str, older: Duration) -> String {
+pub fn prepareUpdateMessage(rt: &RuntimeState, downloadURL: &str, older: Duration) -> String {
     // older <= 0 : std Duration is unsigned, so only zero is covered
     if downloadURL == "" || older.is_zero() {
         return String::new();
@@ -27,7 +27,7 @@ pub fn prepareUpdateMessage(downloadURL: &str, older: Duration) -> String {
     // difference between newer and current release.
     let newerThan = units::duration_text(older, "before the latest release");
 
-    if app().rt.server_ctxt.read().JSON {
+    if rt.server_ctxt.read().JSON {
         return format!("You are running an older version of s3.lite released {}, update: {}", newerThan, downloadURL);
     }
 

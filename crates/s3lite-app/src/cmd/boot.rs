@@ -317,7 +317,7 @@ fn new_http_server(app: App, handler: s3lite_api::vendor::net_http::Handler, get
     let idleTimeout = app.rt.server_ctxt.read().IdleTimeout;
     let readHeaderTimeout = app.rt.server_ctxt.read().ReadHeaderTimeout;
     httpServer
-        .UseHandler(setCriticalErrorHandler(corsHandler(handler)))
+        .UseHandler(setCriticalErrorHandler(corsHandler(&app.cfg, handler)))
         .UseTLSConfig(newTLSConfig(getCert))
         .UseIdleTimeout(idleTimeout)
         .UseReadTimeout(idleTimeout)
@@ -653,7 +653,7 @@ async fn init_bucket_services(app: App, newObject: &Obj, buckets: &[String]) {
         bootstrapTrace("go initFederatorBackend", async {
             let buckets = buckets.to_vec();
             let newObject = newObject.clone();
-            tokio::spawn(async move { initFederatorBackend(buckets, newObject).await });
+            tokio::spawn(async move { initFederatorBackend(app, buckets, newObject).await });
         }).await;
     }
 }

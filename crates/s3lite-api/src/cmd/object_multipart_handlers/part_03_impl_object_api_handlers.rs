@@ -306,7 +306,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        if isRemoteCopyRequired(&ctx, &srcBucket, &dstBucket, objectAPI.clone()).await {
+        if isRemoteCopyRequired(&self.app.cfg, &ctx, &srcBucket, &dstBucket, objectAPI.clone()).await {
             let dstRecords: Vec<dns::SrvRecord>;
             dstRecords = match self.app.cfg.dns_config.Get(&dstBucket).await {
                 Ok(v) => v,
@@ -317,7 +317,7 @@ impl objectAPIHandlers {
             };
 
             // Send PutObject request to appropriate instance (in federated deployment)
-            let core = match getRemoteInstanceClient(r, &getHostFromSrv(&dstRecords).await).await {
+            let core = match getRemoteInstanceClient(self.app, r, &getHostFromSrv(&dstRecords).await).await {
                 Ok(c) => c,
                 Err(rerr) => {
                     writeErrorResponse(&ctx, w, toAPIError(&ctx, &rerr), &r.URL);

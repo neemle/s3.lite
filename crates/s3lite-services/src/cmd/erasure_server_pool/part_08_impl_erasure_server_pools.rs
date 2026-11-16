@@ -192,7 +192,7 @@ impl erasureServerPools {
             Limit: maxKeysPlusOne(maxKeys, marker != ""),
             Marker: marker.to_string(),
             InclDeleted: true,
-            AskDisks: app().cfg.api_config.getListQuorum(),
+            AskDisks: self.deps.cfg.api_config.getListQuorum(),
             Versioned: true,
             host: Some(self.deps.metacache.host()),
             ..Default::default()

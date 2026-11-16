@@ -33,7 +33,7 @@ pub const decomMetricDecommissionBucket: decomMetric = decomMetric(0);
 pub const decomMetricDecommissionObject: decomMetric = decomMetric(1);
 pub const decomMetricDecommissionRemoveObject: decomMetric = decomMetric(2);
 
-pub fn decomTrace(d: decomMetric, poolIdx: usize, startTime: Timestamp, duration: Duration, path: &str, err: Option<&Error>, sz: i64) -> madmin::TraceInfo {
+pub fn decomTrace(rt: &RuntimeState, d: decomMetric, poolIdx: usize, startTime: Timestamp, duration: Duration, path: &str, err: Option<&Error>, sz: i64) -> madmin::TraceInfo {
     let mut errStr = String::new();
     if let Some(err) = err {
         errStr = err.to_string();
@@ -41,7 +41,7 @@ pub fn decomTrace(d: decomMetric, poolIdx: usize, startTime: Timestamp, duration
     madmin::TraceInfo {
         TraceType: madmin::TraceDecommission,
         Time: startTime,
-        NodeName: app().rt.local_node_name.read().clone(),
+        NodeName: rt.local_node_name.read().clone(),
         FuncName: format!("decommission.{} (pool-id={})", d.String(), poolIdx),
         Duration: duration,
         Path: path.to_string(),
@@ -52,13 +52,14 @@ pub fn decomTrace(d: decomMetric, poolIdx: usize, startTime: Timestamp, duration
 }
 
 impl decomMetrics {
-    pub fn log(&self, d: decomMetric, poolIdx: usize, paths: &[String]) -> Box<dyn Fn(i64, Option<&Error>) + Send + Sync> {
+    pub fn log(&self, deps: &ObjectLayerDeps, d: decomMetric, poolIdx: usize, paths: &[String]) -> Box<dyn Fn(i64, Option<&Error>) + Send + Sync> {
         let startTime = Timestamp::now();
         let paths: Vec<String> = paths.to_vec();
+        let (rt, tele) = (deps.rt, deps.tele);
         Box::new(move |sz: i64, err: Option<&Error>| {
             let duration = (Timestamp::now() - startTime).to_std().unwrap_or_default();
-            if app().tele.trace.NumSubscribers(madmin::TraceDecommission) > 0 {
-                app().tele.trace.Publish(decomTrace(d, poolIdx, startTime, duration, &paths.join(" "), err, sz));
+            if tele.trace.NumSubscribers(madmin::TraceDecommission) > 0 {
+                tele.trace.Publish(decomTrace(rt, d, poolIdx, startTime, duration, &paths.join(" "), err, sz));
             }
         })
     }
@@ -116,7 +117,7 @@ impl erasureServerPools {
             if *serverDebugLog {
                 console::Debugln(&format!("decommission: currently on bucket {}", bucket.Name));
             }
-            let stopFn = decomMetrics {}.log(decomMetricDecommissionBucket, idx, &[bucket.Name.clone()]);
+            let stopFn = decomMetrics {}.log(&self.deps, decomMetricDecommissionBucket, idx, &[bucket.Name.clone()]);
             if let Err(err) = self.decommissionPool(ctx, idx, &pool, bucket).await {
                 stopFn(0, Some(&err));
                 if contextCanceled(ctx) {

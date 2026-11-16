@@ -24,23 +24,7 @@ use tokio_util::sync::CancellationToken;
 s3lite_state::state_struct! {
     /// Object layer slot, local drives, locks, grid, transports, operation timeouts, pool metrics.
     pub struct InfraState {
-        /// deleteAllBeforePlacement, when a test sets it, runs after a purge approved
-        /// the versions of a key and before it reads their placement, with the bucket
-        /// and the encoded key: a write that reaches the key then, as one that
-        /// bypasses the object lock would, must refuse the purge.
-        /// Was `static deleteAllBeforePlacement`.
-        pub delete_all_before_placement: parking_lot::RwLock<Option<Box<dyn Fn(&str, &str) + Send + Sync>>> = parking_lot::const_rwlock(None);
-        /// migrationHistoryLoaded, when a test sets it, is told each time a migration
-        /// walk reads the history of a key.
-        /// Was `static migrationHistoryLoaded`.
-        pub migration_history_loaded: parking_lot::RwLock<Option<Box<dyn Fn(&str) + Send + Sync>>> = parking_lot::const_rwlock(None);
-        /// Was `static deleteSetGroupsLimit`.
-        pub delete_set_groups_limit: AtomicI32 = AtomicI32::new(0);
-        /// getNSLocksEvent, when a test sets it, is told when getNSLocks gives up a
-        /// bounded wait ("bounded-timeout"), starts to wait for that lock alone
-        /// ("idle-wait") and got it ("idle-acquired"), with the index of the lock.
-        /// Was `static getNSLocksEvent`.
-        pub get_ns_locks_event: Lazy<arc_swap::ArcSwapOption<Box<dyn Fn(&str, usize) + Send + Sync>>> = Lazy::new(|| arc_swap::ArcSwapOption::empty());
+
         /// Was `static staleUploadsCleanupIntervalChangedCh`.
         pub stale_uploads_cleanup_interval_changed_ch: Lazy<(mpsc::Sender<()>, Arc<tokio::sync::Mutex<mpsc::Receiver<()>>>)> = Lazy::new(|| {
     let (tx, rx) = mpsc::channel::<()>(1);
