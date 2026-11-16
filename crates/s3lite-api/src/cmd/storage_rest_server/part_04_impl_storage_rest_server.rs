@@ -57,7 +57,7 @@ impl storageRESTServer {
         if volume == "" || filePath == "" {
             return; // Ignore
         }
-        let mut done = keepHTTPResponseAlive(&mut w);
+        let mut done = keepHTTPResponseAlive(w.clone());
         done.call(self.getStorage().unwrap().CleanAbandonedData(&r.Context(), volume, filePath).await.err()).await;
     }
 }
@@ -159,12 +159,12 @@ impl keepAliveDone {
 // An optional error can be sent which will be picked as text only error,
 // without its original type by the receiver.
 // waitForHTTPResponse should be used to the receiving side.
-pub fn keepHTTPReqResponseAlive(w: &mut dyn nethttp::ResponseWriter, r: &mut nethttp::Request) -> (keepAliveDone, Box<closeNotifier>) {
+// `w` is a handle clone: the keep-alive task outlives the call and must not point into a caller temporary.
+pub fn keepHTTPReqResponseAlive(w: nethttp::ResponseWriterHandle, r: &mut nethttp::Request) -> (keepAliveDone, Box<closeNotifier>) {
     let bodyDoneCh = CancellationToken::new();
     let (doneTx, mut doneRx) = mpsc::channel::<Option<String>>(1);
     let (finTx, finRx) = oneshot::channel::<()>();
     let ctx = r.Context();
-    let w = nethttp::ResponseWriterHandle::wrap(w);
     let bodyDone = bodyDoneCh.clone();
     tokio::spawn(async move {
         let mut canWrite = true;
@@ -250,10 +250,10 @@ pub fn keepHTTPReqResponseAlive(w: &mut dyn nethttp::ResponseWriter, r: &mut net
 // An optional error can be sent which will be picked as text only error,
 // without its original type by the receiver.
 // waitForHTTPResponse should be used to the receiving side.
-pub fn keepHTTPResponseAlive(w: &mut dyn nethttp::ResponseWriter) -> keepAliveDone {
+// `w` is a handle clone: the keep-alive task outlives the call and must not point into a caller temporary.
+pub fn keepHTTPResponseAlive(w: nethttp::ResponseWriterHandle) -> keepAliveDone {
     let (doneTx, mut doneRx) = mpsc::channel::<Option<String>>(1);
     let (finTx, finRx) = oneshot::channel::<()>();
-    let w = nethttp::ResponseWriterHandle::wrap(w);
     tokio::spawn(async move {
         let mut canWrite = true;
         macro_rules! write {
@@ -342,7 +342,7 @@ impl storageRESTServer {
             Ok(fi) => fi,
         };
 
-        let mut done = keepHTTPResponseAlive(&mut w);
+        let mut done = keepHTTPResponseAlive(w.clone());
         let resp = self.getStorage().unwrap().VerifyFile(&r.Context(), volume, filePath, fi).await;
         match resp {
             Err(err) => {

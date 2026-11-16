@@ -252,7 +252,7 @@ impl storageRESTServer {
             Ok(n) => n,
         };
 
-        let (mut done, mut body) = keepHTTPReqResponseAlive(&mut w.clone(), r);
+        let (mut done, mut body) = keepHTTPReqResponseAlive(w.clone(), r);
         let res = self
             .getStorage()
             .unwrap()

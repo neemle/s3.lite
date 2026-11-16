@@ -124,7 +124,7 @@ impl storageRESTServer {
         let volume = r.Form.Get(storageRESTVolume);
         let filePath = r.Form.Get(storageRESTFilePath);
         let glob = r.Form.Get(storageRESTGlob);
-        let mut done = keepHTTPResponseAlive(&mut w);
+        let mut done = keepHTTPResponseAlive(w.clone());
         let stats = self.getStorage().unwrap().StatInfoFile(&r.Context(), volume, filePath, glob == "true").await;
         match stats {
             Err(err) => {
@@ -169,7 +169,7 @@ impl storageRESTServer {
         readMsgpReaderPoolPut(Some(mr));
 
         let volume = r.Form.Get(storageRESTVolume);
-        let mut done = keepHTTPResponseAlive(&mut w);
+        let mut done = keepHTTPResponseAlive(w.clone());
         done.call(self.getStorage().unwrap().DeleteBulk(&r.Context(), volume, req.Paths).await.err()).await;
     }
 }

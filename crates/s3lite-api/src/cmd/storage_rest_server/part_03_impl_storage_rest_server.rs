@@ -123,7 +123,7 @@ impl storageRESTServer {
             Ok(p) => p,
         };
 
-        let mut done = keepHTTPResponseAlive(&mut w.clone());
+        let mut done = keepHTTPResponseAlive(w.clone());
         let infos = match self.getStorage().unwrap().ReadParts(&r.Context(), volume, preq.Paths).await {
             Err(err) => {
                 // The keep-alive stream owns the response body from here on, so the
@@ -341,7 +341,7 @@ impl storageRESTServer {
         }
         readMsgpReaderPoolPut(Some(decoder));
 
-        let mut done = keepHTTPResponseAlive(&mut w.clone());
+        let mut done = keepHTTPResponseAlive(w.clone());
         let opts = DeleteOptions::default();
         let errs = self.getStorage().unwrap().DeleteVersions(&r.Context(), volume, versions.clone(), opts).await;
         done.call(None).await;

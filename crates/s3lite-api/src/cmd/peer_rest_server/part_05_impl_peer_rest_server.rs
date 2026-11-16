@@ -184,7 +184,7 @@ impl peerRESTServer {
             Err(_) => Duration::from_secs(10),
         };
 
-        let mut done = keepHTTPResponseAlive(w);
+        let mut done = keepHTTPResponseAlive(crate::vendor::net_http::ResponseWriterHandle::wrap(&mut *w));
 
         // TODO(port): selfSpeedTest returns (SpeedTestResult, error) in Go
         let (mut result, err) = match selfSpeedTest(&r.Context(), speedTestOpts {
@@ -253,7 +253,7 @@ impl peerRESTServer {
             ..Default::default()
         };
 
-        let mut done = keepHTTPResponseAlive(w);
+        let mut done = keepHTTPResponseAlive(crate::vendor::net_http::ResponseWriterHandle::wrap(&mut *w));
         let result = driveSpeedTest(&r.Context(), opts).await;
         done.call(None).await;
 
