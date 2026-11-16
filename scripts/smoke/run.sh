@@ -292,7 +292,7 @@ scenario_interop() {
 }
 
 scenario_mixed() {
-  echo "### mixed cluster attempt: one Rust node and one Go node (upstream server from go install, not the Silo oracle binary) in ONE erasure set"
+  echo "### mixed cluster attempt: one Rust node and one Go node (upstream server from go install, not the Go oracle binary) in ONE erasure set"
   [ -f "$SMOKE_MC/minio" ] || { echo "SKIP mixed: no $SMOKE_MC/minio"; return; }
   sm_net; SM_ENV=($KMS)
   local n1="$SMOKE_PREFIX-m1" n2="$SMOKE_PREFIX-m2" args="http://$SMOKE_PREFIX-m{1...2}/data{1...2}"
