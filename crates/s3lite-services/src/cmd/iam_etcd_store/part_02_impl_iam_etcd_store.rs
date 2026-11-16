@@ -10,7 +10,6 @@ use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::domain::kernel::pathx;
 use crate::vendor::xsync;
-use crate::vendor::etcd;
 use s3lite_etcd::KeyValue;
 use super::*;
 

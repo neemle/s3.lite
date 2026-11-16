@@ -12,9 +12,43 @@ use anyhow::{anyhow, bail, Result};
 use russh::client::{self, Handler};
 use russh::keys::{decode_secret_key, load_openssh_certificate, PrivateKeyWithHashAlg};
 use sha2::{Digest, Sha256};
-use s3lite_api::vendor::sftp::wire::Cur;
 use std::sync::Arc;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+// a cursor over the body of a response packet
+struct Cur<'a>(&'a [u8]);
+
+impl<'a> Cur<'a> {
+    fn new(b: &'a [u8]) -> Cur<'a> {
+        Cur(b)
+    }
+
+    fn u32(&mut self) -> Result<u32> {
+        let (h, t) = self.0.split_at_checked(4).ok_or_else(|| anyhow!("short packet"))?;
+        self.0 = t;
+        Ok(u32::from_be_bytes([h[0], h[1], h[2], h[3]]))
+    }
+
+    fn u64(&mut self) -> Result<u64> {
+        let hi = self.u32()? as u64;
+        Ok((hi << 32) | self.u32()? as u64)
+    }
+
+    fn bytes(&mut self) -> Result<&'a [u8]> {
+        let n = self.u32()? as usize;
+        let (h, t) = self.0.split_at_checked(n).ok_or_else(|| anyhow!("short packet"))?;
+        self.0 = t;
+        Ok(h)
+    }
+
+    fn string(&mut self) -> Result<String> {
+        Ok(String::from_utf8_lossy(self.bytes()?).into_owned())
+    }
+
+    fn rest(&mut self) -> Vec<u8> {
+        std::mem::take(&mut self.0).to_vec()
+    }
+}
 
 struct Accept;
 
