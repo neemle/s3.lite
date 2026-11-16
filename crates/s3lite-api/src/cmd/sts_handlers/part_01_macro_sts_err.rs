@@ -187,7 +187,7 @@ impl stsAPIHandlers {
 
     /// What authentication and authorization read: the IAM and configuration state of this handler set.
     pub fn auth(&self) -> AuthCtx<'static> {
-        AuthCtx::new(&self.app.iam, &self.app.cfg)
+        AuthCtx::of(self.app)
     }
 }
 

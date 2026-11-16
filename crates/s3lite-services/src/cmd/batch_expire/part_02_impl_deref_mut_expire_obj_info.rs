@@ -84,8 +84,8 @@ impl BatchJobExpire {
     // leaves a version that Object Lock protects (ObjectLocked) and refuses one
     // that the submitter may not delete (batchJobAuthzError). An unreadable
     // version is not deleted.
-    pub async fn expireVersion(&self, ctx: &Ctx, api: Arc<dyn ObjectLayer>, vc: &versioning::Versioning, job: &BatchJobRequest, exp: &expireObjInfo) -> Result<()> {
-        let p = job.Submitter.principal(ctx).await?;
+    pub async fn expireVersion(&self, ctx: &Ctx, api: Arc<dyn ObjectLayer>, vc: &versioning::Versioning, job: &BatchJobRequest, exp: &expireObjInfo, app: &'static AppState) -> Result<()> {
+        let p = job.Submitter.principal(AuthCtx::of(app), ctx).await?;
         let mut versionID = exp.VersionID.clone();
         if versionID == "" {
             // An empty version ID would add a delete marker instead.
@@ -127,14 +127,14 @@ impl BatchJobExpire {
 
     // expireVersions deletes the versions of one batch entry and records the
     // outcome in res. It returns an error that ends the job.
-    pub async fn expireVersions(&self, ctx: &Ctx, api: Arc<dyn ObjectLayer>, vc: &versioning::Versioning, job: &BatchJobRequest, ri: batchJobInfoRef, exp: &expireObjInfo, retryAttempts: i64, delay: Duration, res: &mut batchCounts, batchState: &'static BatchState) -> Result<()> {
+    pub async fn expireVersions(&self, ctx: &Ctx, api: Arc<dyn ObjectLayer>, vc: &versioning::Versioning, job: &BatchJobRequest, ri: batchJobInfoRef, exp: &expireObjInfo, retryAttempts: i64, delay: Duration, res: &mut batchCounts, app: &'static AppState) -> Result<()> {
         let mut attempts = 1;
         while attempts <= retryAttempts {
             if ctx.is_cancelled() {
                 return Err(anyhow!("context canceled"));
             }
-            let stopFn = batchState.batch_jobs_metrics.trace(batchJobMetricExpire, &ri.get().JobID, attempts);
-            let result = self.expireVersion(ctx, api.clone(), vc, job, exp).await;
+            let stopFn = app.batch.batch_jobs_metrics.trace(batchJobMetricExpire, &ri.get().JobID, attempts);
+            let result = self.expireVersion(ctx, api.clone(), vc, job, exp, app).await;
             stopFn(exp, result.as_ref().err());
             match result {
                 Ok(()) => {
@@ -187,7 +187,7 @@ impl BatchJobExpire {
     // removing versions continues without spending an attempt. A key whose
     // latest version changed since the walk is not expired. It returns an error
     // that ends the job: an authorization failure or the end of ctx.
-    pub async fn expireAllVersions(&self, ctx: &Ctx, api: Arc<dyn ObjectLayer>, job: &BatchJobRequest, ri: batchJobInfoRef, exp: &expireObjInfo, retryAttempts: i64, res: &mut batchCounts, batchState: &'static BatchState) -> Result<()> {
+    pub async fn expireAllVersions(&self, ctx: &Ctx, api: Arc<dyn ObjectLayer>, job: &BatchJobRequest, ri: batchJobInfoRef, exp: &expireObjInfo, retryAttempts: i64, res: &mut batchCounts, app: &'static AppState) -> Result<()> {
         let (mut objects, mut markers): (i64, i64) = (0, 0);
         let matched = deleteAllMatch { VersionID: exp.VersionID.clone(), ModTime: exp.ModTime, ..Default::default() };
         let mut attempts = 1;
@@ -195,11 +195,11 @@ impl BatchJobExpire {
             if ctx.is_cancelled() {
                 return Err(anyhow!("context canceled"));
             }
-            let stopFn = batchState.batch_jobs_metrics.trace(batchJobMetricExpire, &ri.get().JobID, attempts);
+            let stopFn = app.batch.batch_jobs_metrics.trace(batchJobMetricExpire, &ri.get().JobID, attempts);
             let latest = matched.clone();
             let purge = Arc::new(parking_lot::Mutex::new(deleteAllResult::default()));
             let mut result: Result<()> = Ok(());
-            match job.Submitter.principal(ctx).await {
+            match job.Submitter.principal(AuthCtx::of(app), ctx).await {
                 Err(e) => result = Err(e),
                 Ok(p) => {
                     result = ObjectLayer::DeleteObject(&api, ctx, &exp.Bucket, &encodeDirObject(&exp.Name), ObjectOptions {
@@ -286,8 +286,8 @@ impl batchCounts {
 // batchObjsForDelete expires the batches of expireCh. walkDone reports, once
 // expireCh is closed, whether the walk reached its end: only then is its last
 // key known to be complete.
-pub async fn batchObjsForDelete(ctx: Ctx, refuse: Arc<dyn Fn(Error) + Send + Sync>, walkDone: Arc<dyn Fn() -> bool + Send + Sync>, r: Arc<BatchJobExpire>, ri: batchJobInfoRef, job: Arc<BatchJobRequest>, api: Arc<dyn ObjectLayer>, wk: Arc<workers::Workers>, mut expireCh: mpsc::Receiver<Vec<expireObjInfo>>, batchState: &'static BatchState) {
-    let vc: Arc<versioning::Versioning> = Arc::new(app().buckets.bucket_versioning_sys.Get(&r.Bucket).await.unwrap_or_default());
+pub async fn batchObjsForDelete(ctx: Ctx, refuse: Arc<dyn Fn(Error) + Send + Sync>, walkDone: Arc<dyn Fn() -> bool + Send + Sync>, r: Arc<BatchJobExpire>, ri: batchJobInfoRef, job: Arc<BatchJobRequest>, api: Arc<dyn ObjectLayer>, wk: Arc<workers::Workers>, mut expireCh: mpsc::Receiver<Vec<expireObjInfo>>, app: &'static AppState) {
+    let vc: Arc<versioning::Versioning> = Arc::new(app.buckets.bucket_versioning_sys.Get(&r.Bucket).await.unwrap_or_default());
     let mut retryAttempts = job.Expire.as_ref().unwrap().Retry.Attempts;
     if retryAttempts <= 0 {
         retryAttempts = batchExpireJobDefaultRetries;
@@ -303,7 +303,7 @@ pub async fn batchObjsForDelete(ctx: Ctx, refuse: Arc<dyn Fn(Error) + Send + Syn
         }
         let seq = progress.begin();
         if seq > 0 {
-            let wait = batchState.batch_config.read().ExpirationWait();
+            let wait = app.batch.batch_config.read().ExpirationWait();
             if wait > Duration::ZERO {
                 tokio::time::sleep(wait).await;
             }
@@ -316,16 +316,16 @@ pub async fn batchObjsForDelete(ctx: Ctx, refuse: Arc<dyn Fn(Error) + Send + Syn
             let mut failedOut = false;
             for exp in toExpire.iter() {
                 let err = if exp.ExpireAll {
-                    r.expireAllVersions(&ctx, api.clone(), &job, ri, exp, retryAttempts, &mut res, batchState).await
+                    r.expireAllVersions(&ctx, api.clone(), &job, ri, exp, retryAttempts, &mut res, app).await
                 } else {
-                    r.expireVersions(&ctx, api.clone(), &vc, &job, ri, exp, retryAttempts, delay, &mut res, batchState).await
+                    r.expireVersions(&ctx, api.clone(), &vc, &job, ri, exp, retryAttempts, delay, &mut res, app).await
                 };
                 if let Err(err) = err {
                     // The batch is not done; a later run does it again.
                     if isBatchJobStopped(&err) {
                         refuse(err);
                     }
-                    batchState.batch_jobs_metrics.save(&ri.get().JobID, ri.get());
+                    app.batch.batch_jobs_metrics.save(&ri.get().JobID, ri.get());
                     failedOut = true;
                     break;
                 }
@@ -335,7 +335,7 @@ pub async fn batchObjsForDelete(ctx: Ctx, refuse: Arc<dyn Fn(Error) + Send + Syn
                 if n > 0 {
                     progress.done(seq, toExpire[n - 1].Name.clone(), res);
                 }
-                batchState.batch_jobs_metrics.save(&ri.get().JobID, ri.get());
+                app.batch.batch_jobs_metrics.save(&ri.get().JobID, ri.get());
             }
             wk.Give();
         });

@@ -83,6 +83,11 @@ pub fn batchKeySupplied(supplied: &HashMap<String, bool>, name: &str) -> bool {
 }
 
 impl batchJobPrincipal {
+    // authCtx is what this principal is evaluated against.
+    pub fn authCtx(&self) -> AuthCtx<'static> {
+        self.auth.unwrap_or_else(AuthCtx::global)
+    }
+
     // conditionValues are the values a request with the same identity would
     // carry, without any value taken from the request itself.
     pub fn conditionValues(&self, req: &batchAuthzRequest) -> HashMap<String, Vec<String>> {
@@ -95,7 +100,7 @@ impl batchJobPrincipal {
         if self.claims.len() > 0 {
             principalType = "AssumedRole";
         }
-        if username == app().iam.active_cred.read().AccessKey {
+        if username == self.authCtx().iam.active_cred.read().AccessKey {
             principalType = "Account";
         }
         // Identity and time, then the claims over them, as a request has them
@@ -182,12 +187,13 @@ impl batchJobPrincipal {
             Some(c) => c.clone(),
             None => GlobalContext.clone(),
         };
-        let plugin = newGlobalAuthZPluginFn();
+        let auth = self.authCtx();
+        let plugin = auth.iam.authz_plugin();
         let mut snap: Option<batchPolicySnapshot> = None;
         if plugin.is_none() && !args.IsOwner {
-            snap = Some(app().iam.iam_sys.store().batchSnapshot(&ctx));
+            snap = Some(auth.iam.iam_sys.store().batchSnapshot(&ctx));
         }
-        let (mut mapped, mut session) = match app().iam.iam_sys.batchLocalPolicies(self, &args, plugin.is_none(), snap.as_ref()).await {
+        let (mut mapped, mut session) = match auth.iam.iam_sys.batchLocalPolicies(self, &args, plugin.is_none(), snap.as_ref()).await {
             Ok(r) => r,
             Err(err) => {
                 let is = |target: &Error| err.chain().any(|e| e.to_string() == target.to_string());
@@ -251,7 +257,7 @@ impl batchJobPrincipal {
         if sessionDenies() {
             return Err(denied.into());
         }
-        let ownerDerived = (self.temp || self.service) && self.parentUser == app().iam.active_cred.read().AccessKey;
+        let ownerDerived = (self.temp || self.service) && self.parentUser == auth.iam.active_cred.read().AccessKey;
         if !ownerDerived {
             if self.service {
                 args.AccountName = self.parentUser.clone();

@@ -124,7 +124,7 @@ pub async fn readServerConfig(ctx: &Ctx, objAPI: &dyn ObjectLayer, data: &[u8]) 
 }
 
 pub async fn readServerConfigWith(app: &AppState, ctx: &Ctx, objAPI: &dyn ObjectLayer, data: &[u8]) -> Result<config::Config> {
-    let auth = AuthCtx::new(&app.iam, &app.cfg);
+    let auth = AuthCtx::of(app);
     let mut srvCfg = config::New();
     let mut data: Vec<u8> = data.to_vec();
     if data.len() == 0 {

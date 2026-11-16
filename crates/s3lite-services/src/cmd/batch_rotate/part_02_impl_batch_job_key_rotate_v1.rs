@@ -46,7 +46,8 @@ impl BatchJobKeyRotateV1 {
 
     // KeyRotate rotates encryption key of an object. A version that Object Lock
     // protects is not rewritten: it returns ObjectLocked.
-    pub async fn KeyRotate(&self, ctx: &Ctx, api: &dyn ObjectLayer, objInfo: ObjectInfo, sub: &batchJobSubmitter) -> Result<()> {
+    pub async fn KeyRotate(&self, ctx: &Ctx, api: &dyn ObjectLayer, objInfo: ObjectInfo, who: BatchActor<'_>) -> Result<()> {
+        let BatchActor { app, sub } = who;
         let r = self;
         let srcBucket = r.Bucket.clone();
         let srcObject = objInfo.Name.clone();
@@ -64,12 +65,12 @@ impl BatchJobKeyRotateV1 {
             // previously encrypted with sse-kms, now sse-s3 disallowed
             return Err(EncryptionError::InvalidEncryptionParameters.into());
         }
-        let versioned = app().buckets.bucket_versioning_sys.PrefixEnabled(&srcBucket, &srcObject).await;
-        let versionSuspended = app().buckets.bucket_versioning_sys.PrefixSuspended(&srcBucket, &srcObject).await;
+        let versioned = app.buckets.bucket_versioning_sys.PrefixEnabled(&srcBucket, &srcObject).await;
+        let versionSuspended = app.buckets.bucket_versioning_sys.PrefixSuspended(&srcBucket, &srcObject).await;
 
         // Lock the name writers lock: the stored name of a directory object.
         let lock = api.NewObjectNSLock(&r.Bucket, &encodeDirObject(&objInfo.Name));
-        let lkctx = lock.GetLock(ctx, &app().infra.operation_timeout).await?;
+        let lkctx = lock.GetLock(ctx, &app.infra.operation_timeout).await?;
         let ctx = &lkctx.Context();
         // defer lock.Unlock(lkctx) -- done after the body below
 
@@ -88,7 +89,7 @@ impl BatchJobKeyRotateV1 {
             if enforceRetentionForDeletion(ctx, &logical) {
                 return Err(ObjectLocked { Bucket: r.Bucket.clone(), Object: obj.Name.clone(), VersionID: obj.VersionID.clone(), ..Default::default() }.into());
             }
-            let p = Some(sub.clone()).principal(ctx).await?;
+            let p = Some(sub.clone()).principal(AuthCtx::of(app), ctx).await?;
             // Authorize the copy that is read and rewritten, and the version as all
             // its copies describe it.
             for v in [&obj, &logical] {

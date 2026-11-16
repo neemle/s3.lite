@@ -166,7 +166,7 @@ impl stsAPIHandlers {
         // Call hook for site replication.
         replLogIf(
             &ctx,
-            app().repl.site_replication_sys
+            self.app.repl.site_replication_sys
                 .IAMChangeHook(
                     madmin::SRIAMItem {
                         Type: madmin::SRIAMItemSTSAcc.to_string(),

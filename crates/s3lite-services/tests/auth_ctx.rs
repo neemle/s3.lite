@@ -13,7 +13,7 @@ fn state_with_root(access: &str, secret: &str) -> &'static AppState {
 }
 
 fn ctx_of(state: &'static AppState) -> AuthCtx<'static> {
-    AuthCtx::new(&state.iam, &state.cfg)
+    AuthCtx::of(state)
 }
 
 fn session_token_signed_with(secret: &str) -> String {

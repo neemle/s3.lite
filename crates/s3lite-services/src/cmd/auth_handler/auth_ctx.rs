@@ -1,7 +1,7 @@
 //! AuthCtx: what authentication and authorization read (AppState design, lane 2).
 //!
-//! It borrows the two contexts every check needs, the IAM state (IAM system, active credentials, auth plugins) and the
-//! reloadable configuration (site region, API config, KMS). Functions below the handlers take an `AuthCtx` instead of
+//! It borrows the contexts every check needs: the IAM state (IAM system, active credentials, auth plugins), the
+//! reloadable configuration (site region, API config, KMS) and the bucket systems (bucket policy). Functions below the handlers take an `AuthCtx` instead of
 //! reading the process state; `AuthCtx::global()` is the bridge for callers that do not hold one yet.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::super::*;
@@ -10,11 +10,17 @@ use super::super::*;
 pub struct AuthCtx<'a> {
     pub iam: &'a IamState,
     pub cfg: &'a ConfigState,
+    pub buckets: &'a BucketsState,
 }
 
 impl<'a> AuthCtx<'a> {
-    pub fn new(iam: &'a IamState, cfg: &'a ConfigState) -> Self {
-        AuthCtx { iam, cfg }
+    pub fn new(iam: &'a IamState, cfg: &'a ConfigState, buckets: &'a BucketsState) -> Self {
+        AuthCtx { iam, cfg, buckets }
+    }
+
+    /// The three contexts of one state.
+    pub fn of(app: &'a AppState) -> Self {
+        AuthCtx { iam: &app.iam, cfg: &app.cfg, buckets: &app.buckets }
     }
 }
 
@@ -22,7 +28,7 @@ impl AuthCtx<'static> {
     /// The process-wide contexts (until the callers are converted and `app()` is removed).
     pub fn global() -> AuthCtx<'static> {
         let a = app();
-        AuthCtx { iam: &a.iam, cfg: &a.cfg }
+        AuthCtx::of(a)
     }
 }
 

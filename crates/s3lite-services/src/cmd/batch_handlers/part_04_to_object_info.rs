@@ -68,7 +68,8 @@ pub fn toObjectInfo(bucket: &str, object: &str, objInfo: s3c::ObjectInfo) -> Obj
 }
 
 impl BatchJobReplicateV1 {
-    pub async fn writeAsArchive(&self, ctx: &Ctx, objAPI: &dyn ObjectLayer, remoteClnt: &s3c::Client, entries: Vec<ObjectInfo>, prefix: &str, sub: &batchJobSubmitter) -> Result<()> {
+    pub async fn writeAsArchive(&self, ctx: &Ctx, objAPI: &dyn ObjectLayer, remoteClnt: &s3c::Client, entries: Vec<ObjectInfo>, prefix: &str, who: BatchActor<'_>) -> Result<()> {
+        let BatchActor { app, sub } = who;
         let r = self;
         // An entry the submitter may not read ends the archive and the job; an
         // entry whose metadata cannot be read ends the archive.
@@ -125,7 +126,7 @@ impl BatchJobReplicateV1 {
                     };
                     let mut authzReqs = r.pushAuthzRequests(&grInfo);
                     authzReqs.extend(r.pushAuthzRequests(&logical));
-                    *refused = sub.authorize(uploadCtx, &authzReqs).await.err();
+                    *refused = sub.authorize(AuthCtx::of(app), uploadCtx, &authzReqs).await.err();
                     if refused.is_some() {
                         let _ = gr.lock().Close();
                         return;
@@ -223,7 +224,8 @@ impl BatchJobReplicateV1 {
     }
 
     // ReplicateToTarget read from source and replicate to configured target
-    pub async fn ReplicateToTarget(&self, ctx: &Ctx, api: &dyn ObjectLayer, c: &s3c::Core, srcObjInfo: ObjectInfo, retry: bool, sub: &batchJobSubmitter) -> Result<()> {
+    pub async fn ReplicateToTarget(&self, ctx: &Ctx, api: &dyn ObjectLayer, c: &s3c::Core, srcObjInfo: ObjectInfo, retry: bool, who: BatchActor<'_>) -> Result<()> {
+        let BatchActor { app, sub } = who;
         let r = self;
         let srcBucket = r.Source.Bucket.clone();
         let tgtBucket = r.Target.Bucket.clone();
@@ -231,7 +233,7 @@ impl BatchJobReplicateV1 {
         let srcObject = srcObjInfo.Name.clone();
         let s3Type = r.Target.Type == BatchJobReplicateResourceS3 || r.Source.Type == BatchJobReplicateResourceS3;
 
-        let p = sub.principal(ctx).await?;
+        let p = sub.principal(AuthCtx::of(app), ctx).await?;
         if srcObjInfo.DeleteMarker || !srcObjInfo.VersionPurgeStatus.Empty() {
             for req in r.pushAuthzRequests(&srcObjInfo) {
                 p.authorize(req).await?;
@@ -294,8 +296,8 @@ impl BatchJobReplicateV1 {
             }
         }
 
-        let versioned = app().buckets.bucket_versioning_sys.PrefixEnabled(&srcBucket, &srcObject).await;
-        let versionSuspended = app().buckets.bucket_versioning_sys.PrefixSuspended(&srcBucket, &srcObject).await;
+        let versioned = app.buckets.bucket_versioning_sys.PrefixEnabled(&srcBucket, &srcObject).await;
+        let versionSuspended = app.buckets.bucket_versioning_sys.PrefixSuspended(&srcBucket, &srcObject).await;
 
         let opts = ObjectOptions {
             VersionID: srcObjInfo.VersionID.clone(),

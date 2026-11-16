@@ -143,10 +143,10 @@ impl BatchJobReplicateV1 {
 // destination's clock. Outside a lock-enabled bucket the metadata has no
 // meaning and is not written. It reports the retention and legal hold that
 // the pull copies from the source.
-pub async fn batchPullObjectLock(bucket: &str, meta: &mut HashMap<String, String>) -> Result<(bool, bool)> {
+pub async fn batchPullObjectLock(buckets: &BucketsState, bucket: &str, meta: &mut HashMap<String, String>) -> Result<(bool, bool)> {
     let mut retention = false;
     let mut legalHold = false;
-    let cfg = app().buckets.bucket_object_lock_sys.Get(bucket).await?;
+    let cfg = buckets.bucket_object_lock_sys.Get(bucket).await?;
     let mut h = http::Header::default();
     let entries: Vec<(String, String)> = meta.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
     for (k, v) in entries {

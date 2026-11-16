@@ -36,18 +36,18 @@ pub struct BatchJobPool {
     pub workerKillCh: tokio::sync::mpsc::Sender<()>,
     pub workerKillRx: Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<()>>>,
     pub workerSize: std::sync::atomic::AtomicI64,
-    // The batch context (job metrics, batch config) the jobs of this pool report to.
-    pub batch: &'static BatchState,
+    // The state the jobs of this pool report to and read (batch metrics and config, bucket systems, IAM).
+    pub app: &'static AppState,
 }
 
 
 // newBatchJobPool creates a pool of job manifest workers of specified size; the pool of the process: its jobs report to the process batch context.
 pub fn newBatchJobPool(ctx: Ctx, o: Arc<dyn ObjectLayer>, workers: i64) -> Arc<BatchJobPool> {
-    newBatchJobPoolIn(ctx, o, workers, &app().batch)
+    newBatchJobPoolIn(ctx, o, workers, app())
 }
 
-// newBatchJobPoolIn creates a pool whose jobs report to the given batch context.
-pub fn newBatchJobPoolIn(ctx: Ctx, o: Arc<dyn ObjectLayer>, workers: i64, batch: &'static BatchState) -> Arc<BatchJobPool> {
+// newBatchJobPoolIn creates a pool whose jobs work on the given state.
+pub fn newBatchJobPoolIn(ctx: Ctx, o: Arc<dyn ObjectLayer>, workers: i64, app: &'static AppState) -> Arc<BatchJobPool> {
     let (jobCh, jobChRx) = tokio::sync::mpsc::channel::<Arc<BatchJobRequest>>(10000);
     let (workerKillCh, workerKillRx) = tokio::sync::mpsc::channel::<()>(std::cmp::max(workers, 1) as usize);
     let jpool = Arc::new(BatchJobPool {
@@ -60,14 +60,14 @@ pub fn newBatchJobPoolIn(ctx: Ctx, o: Arc<dyn ObjectLayer>, workers: i64, batch:
         workerKillCh: workerKillCh,
         workerKillRx: Arc::new(tokio::sync::Mutex::new(workerKillRx)),
         workerSize: std::sync::atomic::AtomicI64::new(0),
-        batch,
+        app,
     });
     jpool.ResizeWorkers(workers);
     spawnRetryLoop(&jpool);
 
     let randomWait: Arc<dyn Fn() -> Duration + Send + Sync> = Arc::new(|| {
         // randomWait depends on the number of nodes to avoid triggering resume and cleanups at the same time.
-        Duration::from_secs_f64(rand::random::<f64>() * (app().rt.endpoints.read().NEndpoints() as f64) * 3600.0)
+        Duration::from_secs_f64(rand::random::<f64>() * (app.rt.endpoints.read().NEndpoints() as f64) * 3600.0)
     });
 
     spawnResumeAndCleanup(&jpool, randomWait);
@@ -282,14 +282,14 @@ impl BatchJobPool {
                     let mut err: Option<Error> = None;
                     if job.Replicate.is_some() {
                         if job.Replicate.as_ref().unwrap().RemoteToLocal() {
-                            err = job.Replicate.as_ref().unwrap().StartFromSource(&job.ctx, j.objLayer.clone(), (*job).clone(), j.batch).await.err();
+                            err = job.Replicate.as_ref().unwrap().StartFromSource(&job.ctx, j.objLayer.clone(), (*job).clone(), j.app).await.err();
                         } else {
-                            err = job.Replicate.as_ref().unwrap().Start(&job.ctx, j.objLayer.clone(), (*job).clone(), j.batch).await.err();
+                            err = job.Replicate.as_ref().unwrap().Start(&job.ctx, j.objLayer.clone(), (*job).clone(), j.app).await.err();
                         }
                     } else if job.KeyRotate.is_some() {
-                        err = job.KeyRotate.as_ref().unwrap().Start(&job.ctx, j.objLayer.clone(), (*job).clone(), j.batch).await.err();
+                        err = job.KeyRotate.as_ref().unwrap().Start(&job.ctx, j.objLayer.clone(), (*job).clone(), j.app).await.err();
                     } else if job.Expire.is_some() {
-                        err = job.Expire.as_ref().unwrap().Start(&job.ctx, j.objLayer.clone(), &job, j.batch).await.err();
+                        err = job.Expire.as_ref().unwrap().Start(&job.ctx, j.objLayer.clone(), &job, j.app).await.err();
                     }
                     if let Some(e) = &err {
                         batchLogIf(&j.ctx, Some(e), &[]);

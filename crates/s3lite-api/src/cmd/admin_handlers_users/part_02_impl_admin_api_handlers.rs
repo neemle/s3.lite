@@ -66,7 +66,7 @@ impl adminAPIHandlers {
 
         replLogIf(
             &ctx,
-            app().repl.site_replication_sys.IAMChangeHook(
+            self.app.repl.site_replication_sys.IAMChangeHook(
                 madmin::SRIAMItem {
                     Type: madmin::SRIAMItemIAMUser.to_string(),
                     IAMUser: Some(madmin::SRIAMUser {
@@ -183,7 +183,7 @@ impl adminAPIHandlers {
 
         // Get current object layer instance.
         let objectAPI = newObjectLayerFn();
-        if objectAPI.is_none() || app().notify.notification_sys.is_none() {
+        if objectAPI.is_none() || self.app.notify.notification_sys.is_none() {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrServerNotInitialized), r.URL());
             return;
         }
@@ -315,7 +315,7 @@ impl adminAPIHandlers {
 
         replLogIf(
             &ctx,
-            app().repl.site_replication_sys.IAMChangeHook(
+            self.app.repl.site_replication_sys.IAMChangeHook(
                 madmin::SRIAMItem {
                     Type: madmin::SRIAMItemGroupInfo.to_string(),
                     GroupInfo: Some(madmin::SRGroupInfo {

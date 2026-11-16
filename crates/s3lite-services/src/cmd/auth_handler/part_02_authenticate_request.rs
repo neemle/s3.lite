@@ -183,7 +183,7 @@ pub async fn authorizeRequestWithTagsWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &htt
 
     if action != policy::ListAllMyBucketsAction && cred.AccessKey == "" {
         // Anonymous checks are not meant for ListAllBuckets action
-        if app().buckets.policy_sys.IsAllowed(policy::BucketPolicyArgs {
+        if auth.buckets.policy_sys.IsAllowed(policy::BucketPolicyArgs {
             AccountName: cred.AccessKey.clone(),
             Groups: cred.Groups.clone(),
             Action: action,
@@ -200,7 +200,7 @@ pub async fn authorizeRequestWithTagsWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &htt
         if action == policy::ListBucketVersionsAction {
             // In AWS S3 s3:ListBucket permission is same as s3:ListBucketVersions permission
             // verify as a fallback.
-            if app().buckets.policy_sys.IsAllowed(policy::BucketPolicyArgs {
+            if auth.buckets.policy_sys.IsAllowed(policy::BucketPolicyArgs {
                 AccountName: cred.AccessKey.clone(),
                 Groups: cred.Groups.clone(),
                 Action: policy::ListBucketAction,

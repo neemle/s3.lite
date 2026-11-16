@@ -28,7 +28,7 @@ use super::*;
 impl BatchJobReplicateV1 {
 
     // StartFromSource starts the batch replication job from remote source, resumes if there was a pending job via "job.ID"
-    pub async fn StartFromSource(&self, ctx: &Ctx, apiArc: Arc<dyn ObjectLayer>, job: BatchJobRequest, batchState: &'static BatchState) -> Result<()> {
+    pub async fn StartFromSource(&self, ctx: &Ctx, apiArc: Arc<dyn ObjectLayer>, job: BatchJobRequest, app: &'static AppState) -> Result<()> {
         let api: &dyn ObjectLayer = &*apiArc;
         let r = Arc::new(self.clone());
         let mut riBox = Box::new(batchJobInfo {
@@ -44,7 +44,7 @@ impl BatchJobReplicateV1 {
         if ri.get().Complete {
             return Ok(());
         }
-        let (done, err) = ri.get().startAuthorized(ctx, api, &job).await;
+        let (done, err) = ri.get().startAuthorized(app, ctx, api, &job).await;
         if let Some(err) = err {
             return Err(err);
         }
@@ -52,7 +52,7 @@ impl BatchJobReplicateV1 {
             return Ok(());
         }
         ri.get().resetReplicationAttempt();
-        batchState.batch_jobs_metrics.save(&job.ID, ri.get());
+        app.batch.batch_jobs_metrics.save(&job.ID, ri.get());
 
         let mut retryAttempts = job.Replicate.as_ref().unwrap().Flags.Retry.Attempts;
         if retryAttempts <= 0 {
@@ -280,9 +280,9 @@ impl BatchJobReplicateV1 {
                 let stop = stop.clone();
                 tokio::spawn(async move {
                     // defer wk.Give() -- called at each exit below
-                    let stopFn = batchState.batch_jobs_metrics.trace(batchJobMetricReplication, &job.ID, attempts);
+                    let stopFn = app.batch.batch_jobs_metrics.trace(batchJobMetricReplication, &job.ID, attempts);
                     let mut success = true;
-                    match r.ReplicateFromSource(&ctx, &*api, &core, oi.clone(), retry, job.Submitter.as_ref().unwrap()).await {
+                    match r.ReplicateFromSource(&ctx, &*api, &core, oi.clone(), retry, BatchActor { app, sub: job.Submitter.as_ref().unwrap() }).await {
                         Err(err) => {
                             if isBatchJobStopped(&err) {
                                 stop(err);
@@ -298,7 +298,7 @@ impl BatchJobReplicateV1 {
                             if isErrObjectLocked(&err) {
                                 stopFn(&oi, Some(&err));
                                 ri.get().countSkipped();
-                                batchState.batch_jobs_metrics.save(&job.ID, ri.get());
+                                app.batch.batch_jobs_metrics.save(&job.ID, ri.get());
                                 wk.Give();
                                 return;
                             }
@@ -316,13 +316,13 @@ impl BatchJobReplicateV1 {
                         }
                     }
                     ri.get().trackCurrentBucketObject(&r.Target.Bucket, &oi, success);
-                    batchState.batch_jobs_metrics.save(&job.ID, ri.get());
+                    app.batch.batch_jobs_metrics.save(&job.ID, ri.get());
                     // persist in-memory state to disk after every 10secs.
                     if let Err(e) = ri.get().updateAfter(&ctx, &*api, Duration::from_secs(10), &job).await {
                         batchLogIf(&ctx, Some(&e), &[]);
                     }
 
-                    let wait = batchState.batch_config.read().ReplicationWait();
+                    let wait = app.batch.batch_config.read().ReplicationWait();
                     if wait > Duration::from_secs(0) {
                         tokio::time::sleep(wait).await;
                     }
@@ -333,7 +333,7 @@ impl BatchJobReplicateV1 {
 
             if ri.get().refused() {
                 cancelCause.cancel_with_cause(None);
-                batchState.batch_jobs_metrics.save(&job.ID, ri.get());
+                app.batch.batch_jobs_metrics.save(&job.ID, ri.get());
                 if let Err(e) = ri.get().updateAfter(&GlobalContext, api, Duration::from_secs(0), &job).await {
                     batchLogIf(&ctx, Some(&e), &[]);
                 }
@@ -346,7 +346,7 @@ impl BatchJobReplicateV1 {
                 cancelCause.cancel_with_cause(None);
                 if isBatchJobUnavailable(&cause) {
                     ri.get().resetReplicationAttempt();
-                    return ri.get().savePaused(&ctx, api, &job, cause).await;
+                    return ri.get().savePaused(app, BatchRun { ctx: &ctx, api: api, job: &job }, cause).await;
                 }
                 return Err(cause);
             }
@@ -355,7 +355,7 @@ impl BatchJobReplicateV1 {
             ri.get().Complete = ri.get().ObjectsFailed == 0 && ri.get().DeleteMarkersFailed == 0;
             ri.get().Failed = !ri.get().Complete;
 
-            batchState.batch_jobs_metrics.save(&job.ID, ri.get());
+            app.batch.batch_jobs_metrics.save(&job.ID, ri.get());
             // persist in-memory state to disk.
             if let Err(e) = ri.get().updateAfter(&ctx, api, Duration::from_secs(0), &job).await {
                 batchLogIf(&ctx, Some(&e), &[]);

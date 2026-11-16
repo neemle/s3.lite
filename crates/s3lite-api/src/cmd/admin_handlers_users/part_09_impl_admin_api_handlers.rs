@@ -120,7 +120,7 @@ impl adminAPIHandlers {
 
         // Get current object layer instance.
         let objectAPI = newObjectLayerFn();
-        if objectAPI.is_none() || app().notify.notification_sys.is_none() {
+        if objectAPI.is_none() || self.app.notify.notification_sys.is_none() {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrServerNotInitialized), r.URL());
             return;
         }
@@ -212,7 +212,7 @@ impl adminAPIHandlers {
 
         // Get current object layer instance.
         let objectAPI = newObjectLayerFn();
-        if objectAPI.is_none() || app().notify.notification_sys.is_none() {
+        if objectAPI.is_none() || self.app.notify.notification_sys.is_none() {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrServerNotInitialized), r.URL());
             return;
         }

@@ -22,7 +22,7 @@ impl adminAPIHandlers {
 
         // Get current object layer instance.
         let objectAPI = newObjectLayerFn();
-        if objectAPI.is_none() || app().notify.notification_sys.is_none() {
+        if objectAPI.is_none() || self.app.notify.notification_sys.is_none() {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrServerNotInitialized), r.URL());
             return;
         }
@@ -145,7 +145,7 @@ impl adminAPIHandlers {
 
         // Get current object layer instance.
         let objectAPI = newObjectLayerFn();
-        if objectAPI.is_none() || app().notify.notification_sys.is_none() {
+        if objectAPI.is_none() || self.app.notify.notification_sys.is_none() {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrServerNotInitialized), r.URL());
             return;
         }
@@ -238,7 +238,7 @@ impl adminAPIHandlers {
 
         // Get current object layer instance.
         let objectAPI = newObjectLayerFn();
-        if objectAPI.is_none() || app().notify.notification_sys.is_none() || !self.app.iam.iam_sys.Initialized() {
+        if objectAPI.is_none() || self.app.notify.notification_sys.is_none() || !self.app.iam.iam_sys.Initialized() {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrServerNotInitialized), r.URL());
             return;
         }
@@ -255,7 +255,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        if serviceAccount == siteReplicatorSvcAcc && app().repl.site_replication_sys.isEnabled() {
+        if serviceAccount == siteReplicatorSvcAcc && self.app.repl.site_replication_sys.isEnabled() {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrInvalidArgument), r.URL());
             return;
         }
@@ -310,7 +310,7 @@ impl adminAPIHandlers {
         if svcAccount.ParentUser != "" && svcAccount.ParentUser != self.app.iam.active_cred.read().AccessKey {
             replLogIf(
                 &ctx,
-                app().repl.site_replication_sys.IAMChangeHook(
+                self.app.repl.site_replication_sys.IAMChangeHook(
                     madmin::SRIAMItem {
                         Type: madmin::SRIAMItemSvcAcc.to_string(),
                         SvcAccChange: Some(madmin::SRSvcAccChange {

@@ -90,7 +90,7 @@ impl objectAPIHandlers {
         };
 
         // Store the bucket encryption configuration in the object layer
-        let updatedAt = match app().buckets.bucket_metadata_sys.Update(&ctx, &bucket, bucketSSEConfig, configData.clone()).await {
+        let updatedAt = match self.app.buckets.bucket_metadata_sys.Update(&ctx, &bucket, bucketSSEConfig, configData.clone()).await {
             Ok(t) => t,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
@@ -103,7 +103,7 @@ impl objectAPIHandlers {
         // We encode the xml bytes as base64 to ensure there are no encoding
         // errors.
         let cfgStr = base64::engine::general_purpose::STANDARD.encode(&configData);
-        replLogIf(&ctx, app().repl.site_replication_sys.BucketMetaHook(madmin::SRBucketMeta {
+        replLogIf(&ctx, self.app.repl.site_replication_sys.BucketMetaHook(madmin::SRBucketMeta {
             Type: madmin::SRBucketMetaTypeSSEConfig.to_string(),
             Bucket: bucket.clone(),
             SSEConfig: Some(cfgStr),
@@ -143,7 +143,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        let (config, _) = match app().buckets.bucket_metadata_sys.GetSSEConfig(&bucket).await {
+        let (config, _) = match self.app.buckets.bucket_metadata_sys.GetSSEConfig(&bucket).await {
             Ok(v) => v,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
@@ -192,7 +192,7 @@ impl objectAPIHandlers {
         }
 
         // Delete bucket encryption config from object layer
-        let updatedAt = match app().buckets.bucket_metadata_sys.Delete(&ctx, &bucket, bucketSSEConfig).await {
+        let updatedAt = match self.app.buckets.bucket_metadata_sys.Delete(&ctx, &bucket, bucketSSEConfig).await {
             Ok(t) => t,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
@@ -201,7 +201,7 @@ impl objectAPIHandlers {
         };
 
         // Call site replication hook.
-        replLogIf(&ctx, app().repl.site_replication_sys.BucketMetaHook(madmin::SRBucketMeta {
+        replLogIf(&ctx, self.app.repl.site_replication_sys.BucketMetaHook(madmin::SRBucketMeta {
             Type: madmin::SRBucketMetaTypeSSEConfig.to_string(),
             Bucket: bucket.clone(),
             SSEConfig: None,

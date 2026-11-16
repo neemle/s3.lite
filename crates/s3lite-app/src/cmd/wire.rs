@@ -47,7 +47,7 @@ fn wire_cluster_systems(app: App, ctx: &Ctx) {
     *app.cfg.config_sys.write() = Some(Arc::new(NewConfigSysWith(app)));
 
     // Create new IAM system.
-    *app.iam.iam_sys.write() = Some(Arc::new(NewIAMSysWith(AuthCtx::new(&app.iam, &app.cfg))));
+    *app.iam.iam_sys.write() = Some(Arc::new(NewIAMSysWith(AuthCtx::of(app))));
 }
 
 /// Policy, lifecycle, encryption, object lock, quota and versioning subsystems.

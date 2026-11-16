@@ -175,7 +175,7 @@ pub async fn isActionExplicitlyDeniedWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Req
     };
 
     if cred.AccessKey == "" {
-        let p = match app().buckets.policy_sys.Get(&bucket).await {
+        let p = match auth.buckets.policy_sys.Get(&bucket).await {
             Ok(p) => p,
             Err(err) => return false,
         };
@@ -349,7 +349,7 @@ pub async fn canPotentiallyAllowActionWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Re
     }
     let cred = reqInfo.Cred.get();
     if cred.AccessKey == "" {
-        let p = match app().buckets.policy_sys.Get(bucket).await {
+        let p = match auth.buckets.policy_sys.Get(bucket).await {
             Ok(p) => p,
             Err(err) => return false,
         };

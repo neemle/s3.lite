@@ -66,6 +66,21 @@ pub fn batchListingError(err: Error) -> Option<Error> {
     batchUnavailable("object listing unavailable", Some(err))
 }
 
+/// Who a batch job acts as: the submitter, evaluated against the state the job runs on.
+#[derive(Clone, Copy)]
+pub struct BatchActor<'a> {
+    pub app: &'static AppState,
+    pub sub: &'a batchJobSubmitter,
+}
+
+/// The run a job state is saved for: its context, the object layer and the job request.
+#[derive(Clone, Copy)]
+pub struct BatchRun<'a> {
+    pub ctx: &'a Ctx,
+    pub api: &'a dyn ObjectLayer,
+    pub job: &'a BatchJobRequest,
+}
+
 impl batchJobInfo {
     pub fn pause(&mut self, err: &Error) {
         let _g = self.mu.write();
@@ -78,9 +93,10 @@ impl batchJobInfo {
         self.PausedReason = err.to_string();
     }
 
-    pub async fn savePaused(&mut self, ctx: &Ctx, api: &dyn ObjectLayer, job: &BatchJobRequest, err: Error) -> Result<()> {
+    pub async fn savePaused(&mut self, app: &AppState, run: BatchRun<'_>, err: Error) -> Result<()> {
+        let BatchRun { ctx, api, job } = run;
         self.pause(&err);
-        app().batch.batch_jobs_metrics.save(&job.ID, self);
+        app.batch.batch_jobs_metrics.save(&job.ID, self);
         let saveCtx = ctx.without_cancel().with_timeout(Duration::from_secs(30));
         let saveErr = self.updateAfter(&saveCtx, api, Duration::from_secs(0), job).await;
         saveCtx.cancel();
@@ -95,24 +111,24 @@ impl batchJobInfo {
 
 // Authenticate the HTTP request normally, but keep dependency errors through
 // the authorization step so submission returns 503, not a permanent 403.
-pub async fn validateBatchJobAdminReq(ctx: &Ctx, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) -> (Option<Arc<dyn ObjectLayer>>, auth::Credentials) {
+pub async fn validateBatchJobAdminReq(app: &'static AppState, ctx: &Ctx, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) -> (Option<Arc<dyn ObjectLayer>>, auth::Credentials) {
     let api = newObjectLayerFn();
-    if api.is_none() || app().notify.notification_sys.is_none() || !batchIAMReady() {
+    if api.is_none() || app.notify.notification_sys.is_none() || !batchIAMReady(&app.iam) {
         writeErrorResponseJSON(ctx, w, errorCodes.ToAPIErr(ErrServerNotInitialized), &r.URL);
         return (None, auth::Credentials::default());
     }
-    let (cred, owner, code) = validateAdminSignature(ctx, r, "").await;
+    let (cred, owner, code) = validateAdminSignatureWith(&AuthCtx::of(app), ctx, r, "").await;
     if code != ErrNone {
         writeErrorResponseJSON(ctx, w, errorCodes.ToAPIErr(code), &r.URL);
         return (None, cred);
     }
     let mut err: Option<Error> = None;
-    match newBatchJobSubmitter(&cred) {
+    match newBatchJobSubmitterWith(&AuthCtx::of(app), &cred) {
         Err(e) => {
             err = Some(e);
         }
         Ok(submitter) => {
-            match Some(submitter).principal(ctx).await {
+            match Some(submitter).principal(AuthCtx::of(app), ctx).await {
                 Err(e) => {
                     err = Some(e);
                 }
@@ -270,8 +286,8 @@ pub fn batchServiceUnavailable(err: &Error) -> APIError {
 
 // initStore precedes the first successful cache load. During that interval a
 // missing identity or policy is not a revocation decision, including for root.
-pub fn batchIAMReady() -> bool {
-    let sys = match app().iam.iam_sys.as_ref() {
+pub fn batchIAMReady(iam: &IamState) -> bool {
+    let sys = match iam.iam_sys.as_ref() {
         None => return false,
         Some(sys) => sys,
     };

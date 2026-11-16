@@ -40,10 +40,10 @@ impl batchJobInfo {
     // returns done for a job that must not run now: one refused before, which
     // stays refused, or one refused now, which is persisted as failed first.
     // An error that is not a decision leaves the job to a later start.
-    pub async fn startAuthorized(&mut self, ctx: &Ctx, api: &dyn ObjectLayer, job: &BatchJobRequest) -> (bool, Option<Error>) {
+    pub async fn startAuthorized(&mut self, app: &'static AppState, ctx: &Ctx, api: &dyn ObjectLayer, job: &BatchJobRequest) -> (bool, Option<Error>) {
         if !self.refused() {
             let reqs = job.startAuthzRequests();
-            let mut err: Option<Error> = job.Submitter.authorize(ctx, &reqs).await.err();
+            let mut err: Option<Error> = job.Submitter.authorize(AuthCtx::of(app), ctx, &reqs).await.err();
             if err.is_none() && job.jobSections() != 1 {
                 err = Some((*errBatchJobSections).clone().into());
             }
@@ -61,7 +61,7 @@ impl batchJobInfo {
             }
             let err = err.unwrap();
             if isBatchJobUnavailable(&err) {
-                return (true, self.savePaused(ctx, api, job, err).await.err());
+                return (true, self.savePaused(app, BatchRun { ctx, api, job }, err).await.err());
             }
             if !isBatchJobAuthzError(&err) {
                 return (true, Some(err));
@@ -69,7 +69,7 @@ impl batchJobInfo {
             self.refuse(&err);
             batchLogIf(ctx, anyhow!("batch job {} refused: {}", job.ID, err), &[]);
         }
-        app().batch.batch_jobs_metrics.save(&job.ID, self);
+        app.batch.batch_jobs_metrics.save(&job.ID, self);
         if let Err(err) = self.updateAfter(ctx, api, Duration::ZERO, job).await {
             return (true, batchUnavailable("saving job refusal", Some(err)));
         }

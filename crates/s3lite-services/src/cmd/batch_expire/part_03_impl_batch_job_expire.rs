@@ -24,7 +24,7 @@ use super::*;
 
 impl BatchJobExpire {
     // Start the batch expiration job, resumes if there was a pending job via "job.ID"
-    pub async fn Start(&self, ctx: &Ctx, api: Arc<dyn ObjectLayer>, job: &BatchJobRequest, batchState: &'static BatchState) -> Result<()> {
+    pub async fn Start(&self, ctx: &Ctx, api: Arc<dyn ObjectLayer>, job: &BatchJobRequest, app: &'static AppState) -> Result<()> {
         let r = Arc::new(self.clone());
         let mut riBox = Box::new(batchJobInfo {
             JobID: job.ID.clone(),
@@ -43,7 +43,7 @@ impl BatchJobExpire {
         if ri.get().Complete {
             return Ok(());
         }
-        let (done, err) = ri.get().startAuthorized(ctx, &*api, job).await;
+        let (done, err) = ri.get().startAuthorized(app, ctx, &*api, job).await;
         if done || err.is_some() {
             return match err {
                 Some(e) => Err(e),
@@ -51,7 +51,7 @@ impl BatchJobExpire {
             };
         }
 
-        batchState.batch_jobs_metrics.save(&job.ID, ri.get());
+        app.batch.batch_jobs_metrics.save(&job.ID, ri.get());
         let lastObject = ri.get().Object.clone();
         let job = Arc::new(job.clone());
 
@@ -184,7 +184,7 @@ impl BatchJobExpire {
         let expireDoneCh = {
             let (ctx, refuse, r, ri, job, api, wk, walkDone) = (ctx.clone(), refuse.clone(), r.clone(), ri, job.clone(), api.clone(), wk.clone(), walkDone.clone());
             tokio::spawn(async move {
-                batchObjsForDelete(ctx, refuse, Arc::new(move || walkDone.load(Ordering::SeqCst)), r, ri, job, api, wk, expireCh, batchState).await;
+                batchObjsForDelete(ctx, refuse, Arc::new(move || walkDone.load(Ordering::SeqCst)), r, ri, job, api, wk, expireCh, app).await;
             })
         };
 
@@ -344,7 +344,7 @@ impl BatchJobExpire {
         if cause.is_some() && !refused {
             let cause = cause.unwrap();
             if isBatchJobUnavailable(&cause) {
-                return ri.get().savePaused(&ctx, &*api, &job, cause).await;
+                return ri.get().savePaused(app, BatchRun { ctx: &ctx, api: &*api, job: &job }, cause).await;
             }
             if isErrBucketNotFound(&cause) {
                 let mu = ri.get().mu.clone();
@@ -358,7 +358,7 @@ impl BatchJobExpire {
                 _ => {}
             }
             saveCtx.cancel();
-            batchState.batch_jobs_metrics.save(&job.ID, ri.get());
+            app.batch.batch_jobs_metrics.save(&job.ID, ri.get());
             return Err(cause);
         }
 
@@ -369,7 +369,7 @@ impl BatchJobExpire {
             ri.get().Complete = !refused && !failed && !itemsFailed;
             ri.get().Failed = refused || failed || itemsFailed;
         }
-        batchState.batch_jobs_metrics.save(&job.ID, ri.get());
+        app.batch.batch_jobs_metrics.save(&job.ID, ri.get());
         let saveCtx = Ctx::from(GlobalContext.to_token());
         match tokio::time::timeout(Duration::from_secs(30), ri.get().updateAfter(&saveCtx, &*api, Duration::ZERO, &job)).await {
             Ok(Err(e)) => batchLogIf(&saveCtx, e, &[]),

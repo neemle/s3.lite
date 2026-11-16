@@ -37,7 +37,7 @@ impl adminAPIHandlers {
         // other s3.lite clusters.
         replLogIf(
             &ctx,
-            app().repl.site_replication_sys.IAMChangeHook(
+            self.app.repl.site_replication_sys.IAMChangeHook(
                 madmin::SRIAMItem {
                     Type: madmin::SRIAMItemPolicy.to_string(),
                     Name: policyName.clone(),
@@ -119,7 +119,7 @@ impl adminAPIHandlers {
         // other s3.lite clusters.
         replLogIf(
             &ctx,
-            app().repl.site_replication_sys.IAMChangeHook(
+            self.app.repl.site_replication_sys.IAMChangeHook(
                 madmin::SRIAMItem {
                     Type: madmin::SRIAMItemPolicy.to_string(),
                     Name: policyName.clone(),
@@ -244,7 +244,7 @@ impl adminAPIHandlers {
 
         replLogIf(
             &ctx,
-            app().repl.site_replication_sys.IAMChangeHook(
+            self.app.repl.site_replication_sys.IAMChangeHook(
                 madmin::SRIAMItem {
                     Type: madmin::SRIAMItemPolicyMapping.to_string(),
                     PolicyMapping: Some(madmin::SRPolicyMapping {

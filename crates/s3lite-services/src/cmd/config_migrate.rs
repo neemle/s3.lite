@@ -41,7 +41,7 @@ pub async fn readConfigWithoutMigrate(ctx: &Ctx, objAPI: &dyn ObjectLayer) -> Re
 }
 
 pub async fn readConfigWithoutMigrateWith(app: &AppState, ctx: &Ctx, objAPI: &dyn ObjectLayer) -> Result<config::Config> {
-    let auth = AuthCtx::new(&app.iam, &app.cfg);
+    let auth = AuthCtx::of(app);
     // Construct path to config.json for the given bucket.
     let configFile = pathx::join(&[sysConfigPrefix, sysConfigFile]);
 

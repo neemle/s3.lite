@@ -20,7 +20,7 @@ use super::*;
 
 impl BatchJobKeyRotateV1 {
     // Start the batch key rottion job, resumes if there was a pending job via "job.ID"
-    pub async fn Start(&self, ctx: &Ctx, apiArc: Arc<dyn ObjectLayer>, job: BatchJobRequest, batchState: &'static BatchState) -> Result<()> {
+    pub async fn Start(&self, ctx: &Ctx, apiArc: Arc<dyn ObjectLayer>, job: BatchJobRequest, app: &'static AppState) -> Result<()> {
         let api: &dyn ObjectLayer = &*apiArc;
         let r = Arc::new(self.clone());
         let mut riBox = Box::new(batchJobInfo {
@@ -36,7 +36,7 @@ impl BatchJobKeyRotateV1 {
         if ri.get().Complete {
             return Ok(());
         }
-        let (done, err) = ri.get().startAuthorized(ctx, api, &job).await;
+        let (done, err) = ri.get().startAuthorized(app, ctx, api, &job).await;
         if let Some(err) = err {
             return Err(err);
         }
@@ -44,7 +44,7 @@ impl BatchJobKeyRotateV1 {
             return Ok(());
         }
 
-        batchState.batch_jobs_metrics.save(&job.ID, ri.get());
+        app.batch.batch_jobs_metrics.save(&job.ID, ri.get());
         let lastObject = ri.get().Object.clone();
 
         let mut retryAttempts = job.KeyRotate.as_ref().unwrap().Flags.Retry.Attempts;
@@ -157,7 +157,7 @@ impl BatchJobKeyRotateV1 {
         {
             let cause = batchListingError(err).unwrap();
             if isBatchJobUnavailable(&cause) {
-                let res = ri.get().savePaused(&ctx, api, &job, cause).await;
+                let res = ri.get().savePaused(app, BatchRun { ctx: &ctx, api: api, job: &job }, cause).await;
                 cancelCause.cancel_with_cause(None);
                 return res;
             }
@@ -202,8 +202,8 @@ impl BatchJobKeyRotateV1 {
                 let mut counts = batchCounts::default();
                 let mut attempts: i64 = 1;
                 while attempts <= retryAttempts {
-                    let stopFn = batchState.batch_jobs_metrics.trace(batchJobMetricKeyRotation, &job.ID, attempts);
-                    let mut err = r.KeyRotate(&ctx, &*apiArc, result.clone(), job.Submitter.as_ref().unwrap()).await.err();
+                    let stopFn = app.batch.batch_jobs_metrics.trace(batchJobMetricKeyRotation, &job.ID, attempts);
+                    let mut err = r.KeyRotate(&ctx, &*apiArc, result.clone(), BatchActor { app, sub: job.Submitter.as_ref().unwrap() }).await.err();
                     if let Some(e) = &err {
                         if s3lite_errkit::has(e, &errBatchRotateMoving) {
                             err = batchUnavailable("object is being moved", err);
@@ -254,13 +254,13 @@ impl BatchJobKeyRotateV1 {
                     attempts += 1;
                 }
                 progress.done(seq, result.Name.clone(), counts);
-                batchState.batch_jobs_metrics.save(&job.ID, ri.get());
+                app.batch.batch_jobs_metrics.save(&job.ID, ri.get());
                 // persist in-memory state to disk after every 10secs.
                 if let Err(e) = ri.get().updateAfter(&ctx, &*apiArc, Duration::from_secs(10), &job).await {
                     batchLogIf(&ctx, Some(&e), &[]);
                 }
 
-                let wait = batchState.batch_config.read().KeyRotationWait();
+                let wait = app.batch.batch_config.read().KeyRotationWait();
                 if wait > Duration::from_secs(0) {
                     tokio::time::sleep(wait).await;
                 }
@@ -276,12 +276,12 @@ impl BatchJobKeyRotateV1 {
         if let Some(cause) = cause {
             if !ri.get().refused() {
                 if isBatchJobUnavailable(&cause) {
-                    let res = ri.get().savePaused(&ctx, api, &job, cause).await;
+                    let res = ri.get().savePaused(app, BatchRun { ctx: &ctx, api: api, job: &job }, cause).await;
                     cancelCause.cancel_with_cause(None);
                     return res;
                 }
                 // Stopped before the end: keep the work after the cursor pending.
-                batchState.batch_jobs_metrics.save(&job.ID, ri.get());
+                app.batch.batch_jobs_metrics.save(&job.ID, ri.get());
                 if let Err(e) = ri.get().updateAfter(&GlobalContext, api, Duration::from_secs(0), &job).await {
                     batchLogIf(&ctx, Some(&e), &[]);
                 }
@@ -297,7 +297,7 @@ impl BatchJobKeyRotateV1 {
             rin.Failed = failed || rin.ObjectsFailed > 0;
             drop(mu);
         }
-        batchState.batch_jobs_metrics.save(&job.ID, ri.get());
+        app.batch.batch_jobs_metrics.save(&job.ID, ri.get());
         // persist in-memory state to disk.
         if let Err(e) = ri.get().updateAfter(&GlobalContext, api, Duration::from_secs(0), &job).await {
             batchLogIf(&ctx, Some(&e), &[]);

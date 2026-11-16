@@ -205,7 +205,7 @@ impl adminAPIHandlers {
     pub async fn StartBatchJob(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let ctx = r.Context();
 
-        let (objectAPI, creds) = validateBatchJobAdminReq(&ctx, w, r).await;
+        let (objectAPI, creds) = validateBatchJobAdminReq(self.app, &ctx, w, r).await;
         let objectAPI = match objectAPI {
             None => return,
             Some(o) => o,
@@ -265,11 +265,11 @@ impl adminAPIHandlers {
         // The job acts as the credential that submits it, and only as far as
         // that credential may act on the job's buckets.
         let mut serr: Option<Error> = None;
-        match newBatchJobSubmitter(&creds) {
+        match newBatchJobSubmitterWith(&AuthCtx::of(self.app), &creds) {
             Ok(submitter) => {
                 let submitter = Arc::new(submitter);
                 job.Submitter = Some(submitter.clone());
-                serr = submitter.authorize(&ctx, &job.startAuthzRequests()).await.err();
+                serr = submitter.authorize(AuthCtx::of(self.app), &ctx, &job.startAuthzRequests()).await.err();
             }
             Err(err) => {
                 serr = Some(err);

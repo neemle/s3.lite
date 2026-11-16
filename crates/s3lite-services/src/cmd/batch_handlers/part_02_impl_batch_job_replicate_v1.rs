@@ -29,7 +29,8 @@ impl BatchJobReplicateV1 {
     // ReplicateFromSource copies one version from the remote source to the local
     // target. A write that would replace a version protected by Object Lock
     // returns ObjectLocked and leaves it.
-    pub async fn ReplicateFromSource(&self, ctx: &Ctx, api: &dyn ObjectLayer, core: &s3c::Core, srcObjInfo: ObjectInfo, retry: bool, sub: &batchJobSubmitter) -> Result<()> {
+    pub async fn ReplicateFromSource(&self, ctx: &Ctx, api: &dyn ObjectLayer, core: &s3c::Core, srcObjInfo: ObjectInfo, retry: bool, who: BatchActor<'_>) -> Result<()> {
+        let BatchActor { app, sub } = who;
         let r = self;
         let srcBucket = r.Source.Bucket.clone();
         let tgtBucket = r.Target.Bucket.clone();
@@ -39,7 +40,7 @@ impl BatchJobReplicateV1 {
             tgtObject = pathJoin(&[&r.Target.Prefix, &srcObjInfo.Name]);
         }
 
-        let p = sub.principal(ctx).await?;
+        let p = sub.principal(AuthCtx::of(app), ctx).await?;
         let mut versionID = srcObjInfo.VersionID.clone();
         if r.Target.Type == BatchJobReplicateResourceS3 || r.Source.Type == BatchJobReplicateResourceS3 {
             versionID = String::new();
@@ -80,11 +81,11 @@ impl BatchJobReplicateV1 {
         }
 
         let mut userDefined = cloneMSS(&srcObjInfo.UserDefined);
-        let (retention, legalHold) = batchPullObjectLock(&tgtBucket, &mut userDefined).await?;
+        let (retention, legalHold) = batchPullObjectLock(&app.buckets, &tgtBucket, &mut userDefined).await?;
         let mut opts = ObjectOptions {
             VersionID: versionID.clone(),
-            Versioned: app().buckets.bucket_versioning_sys.PrefixEnabled(&tgtBucket, &tgtObject).await,
-            VersionSuspended: app().buckets.bucket_versioning_sys.PrefixSuspended(&tgtBucket, &tgtObject).await,
+            Versioned: app.buckets.bucket_versioning_sys.PrefixEnabled(&tgtBucket, &tgtObject).await,
+            VersionSuspended: app.buckets.bucket_versioning_sys.PrefixSuspended(&tgtBucket, &tgtObject).await,
             MTime: srcObjInfo.ModTime,
             PreserveETag: srcObjInfo.ETag.clone(),
             UserDefined: userDefined,

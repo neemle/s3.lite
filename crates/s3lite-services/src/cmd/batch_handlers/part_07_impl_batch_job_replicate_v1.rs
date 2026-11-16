@@ -27,7 +27,7 @@ use super::*;
 
 impl BatchJobReplicateV1 {
     // Start start the batch replication job, resumes if there was a pending job via "job.ID"
-    pub async fn Start(&self, ctx: &Ctx, apiArc: Arc<dyn ObjectLayer>, job: BatchJobRequest, batchState: &'static BatchState) -> Result<()> {
+    pub async fn Start(&self, ctx: &Ctx, apiArc: Arc<dyn ObjectLayer>, job: BatchJobRequest, app: &'static AppState) -> Result<()> {
         let api: &dyn ObjectLayer = &*apiArc;
         let r = Arc::new(self.clone());
         let mut riBox = Box::new(batchJobInfo {
@@ -43,7 +43,7 @@ impl BatchJobReplicateV1 {
         if ri.get().Complete {
             return Ok(());
         }
-        let (done, err) = ri.get().startAuthorized(ctx, api, &job).await;
+        let (done, err) = ri.get().startAuthorized(app, ctx, api, &job).await;
         if let Some(err) = err {
             return Err(err);
         }
@@ -51,7 +51,7 @@ impl BatchJobReplicateV1 {
             return Ok(());
         }
         ri.get().resetReplicationAttempt();
-        batchState.batch_jobs_metrics.save(&job.ID, ri.get());
+        app.batch.batch_jobs_metrics.save(&job.ID, ri.get());
 
         let mut retryAttempts = job.Replicate.as_ref().unwrap().Flags.Retry.Attempts;
         if retryAttempts <= 0 {
@@ -212,7 +212,7 @@ impl BatchJobReplicateV1 {
                         let slowTx = slowTx.clone();
                         async move {
                             if batch.len() > 0 {
-                                match r.writeAsArchive(&ctx, &*api, &cl, batch.clone(), &r.Target.Prefix, job.Submitter.as_ref().unwrap()).await {
+                                match r.writeAsArchive(&ctx, &*api, &cl, batch.clone(), &r.Target.Prefix, BatchActor { app, sub: job.Submitter.as_ref().unwrap() }).await {
                                     Err(err) => {
                                         if isBatchJobStopped(&err) {
                                             stop(err);
@@ -228,7 +228,7 @@ impl BatchJobReplicateV1 {
                                     }
                                     Ok(()) => {
                                         ri.get().trackCurrentBucketBatch(&r.Source.Bucket, &batch);
-                                        batchState.batch_jobs_metrics.save(&job.ID, ri.get());
+                                        app.batch.batch_jobs_metrics.save(&job.ID, ri.get());
                                         // persist in-memory state to disk after every 10secs.
                                         let e = ri.get().updateAfter(&ctx, &*api, Duration::from_secs(10), &job).await.err();
                                         batchLogOnceIf(&ctx, e.as_ref(), &format!("{}updateAfter", job.ID), &[]);
@@ -338,9 +338,9 @@ impl BatchJobReplicateV1 {
                 tokio::spawn(async move {
                     // defer wk.Give() -- called at each exit below
 
-                    let stopFn = batchState.batch_jobs_metrics.trace(batchJobMetricReplication, &job.ID, attempts);
+                    let stopFn = app.batch.batch_jobs_metrics.trace(batchJobMetricReplication, &job.ID, attempts);
                     let mut success = true;
-                    match r.ReplicateToTarget(&ctx, &*api, &c, result.clone(), retry, job.Submitter.as_ref().unwrap()).await {
+                    match r.ReplicateToTarget(&ctx, &*api, &c, result.clone(), retry, BatchActor { app, sub: job.Submitter.as_ref().unwrap() }).await {
                         Err(err) => {
                             if isBatchJobStopped(&err) {
                                 stop(err);
@@ -370,12 +370,12 @@ impl BatchJobReplicateV1 {
                         }
                     }
                     ri.get().trackCurrentBucketObject(&r.Source.Bucket, &result, success);
-                    batchState.batch_jobs_metrics.save(&job.ID, ri.get());
+                    app.batch.batch_jobs_metrics.save(&job.ID, ri.get());
                     // persist in-memory state to disk after every 10secs.
                     let e = ri.get().updateAfter(&ctx, &*api, Duration::from_secs(10), &job).await.err();
                     batchLogOnceIf(&ctx, e.as_ref(), &format!("{}updateAfter2", job.ID), &[]);
 
-                    let wait = batchState.batch_config.read().ReplicationWait();
+                    let wait = app.batch.batch_config.read().ReplicationWait();
                     if wait > Duration::from_secs(0) {
                         tokio::time::sleep(wait).await;
                     }
@@ -385,7 +385,7 @@ impl BatchJobReplicateV1 {
             wk.Wait().await;
             if ri.get().refused() {
                 cancelCause.cancel_with_cause(None);
-                batchState.batch_jobs_metrics.save(&job.ID, ri.get());
+                app.batch.batch_jobs_metrics.save(&job.ID, ri.get());
                 let e = ri.get().updateAfter(&GlobalContext, api, Duration::from_secs(0), &job).await.err();
                 batchLogOnceIf(&ctx, e.as_ref(), &format!("{}updateAfter3", job.ID), &[]);
                 if let Err(err) = r.Notify(&GlobalContext, ri.get()).await {
@@ -397,7 +397,7 @@ impl BatchJobReplicateV1 {
                 cancelCause.cancel_with_cause(None);
                 if isBatchJobUnavailable(&cause) {
                     ri.get().resetReplicationAttempt();
-                    return ri.get().savePaused(&ctx, api, &job, cause).await;
+                    return ri.get().savePaused(app, BatchRun { ctx: &ctx, api: api, job: &job }, cause).await;
                 }
                 return Err(cause);
             }
@@ -405,7 +405,7 @@ impl BatchJobReplicateV1 {
             ri.get().Complete = ri.get().ObjectsFailed == 0 && ri.get().DeleteMarkersFailed == 0;
             ri.get().Failed = !ri.get().Complete;
 
-            batchState.batch_jobs_metrics.save(&job.ID, ri.get());
+            app.batch.batch_jobs_metrics.save(&job.ID, ri.get());
             // persist in-memory state to disk.
             let e = ri.get().updateAfter(&ctx, api, Duration::from_secs(0), &job).await.err();
             batchLogOnceIf(&ctx, e.as_ref(), &format!("{}updateAfter3", job.ID), &[]);

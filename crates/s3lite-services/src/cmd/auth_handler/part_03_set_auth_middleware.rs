@@ -182,7 +182,7 @@ pub async fn isPutActionAllowedCallerWith(auth: &AuthCtx<'_>, r: &http::Request,
     }
 
     if cred.AccessKey == "" {
-        if app().buckets.policy_sys.IsAllowed(policy::BucketPolicyArgs {
+        if auth.buckets.policy_sys.IsAllowed(policy::BucketPolicyArgs {
             AccountName: cred.AccessKey.clone(),
             Groups: cred.Groups.clone(),
             Action: action,

@@ -331,7 +331,7 @@ impl adminAPIHandlers {
         writeSuccessResponseJSON(w, &b);
         // Notify peers to load rebalance.bin and start rebalance routine if they happen to be
         // participating pool's leader node
-        app().notify.notification_sys.LoadRebalanceMeta(&ctx, true).await;
+        self.app.notify.notification_sys.LoadRebalanceMeta(&ctx, true).await;
     }
 
     pub async fn RebalanceStatus(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
