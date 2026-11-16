@@ -7,22 +7,32 @@ use s3lite_services::cmd::*;
 use s3lite_ports::cmd::ObjectOptions;
 use s3lite_types::cmd::{Endpoint, ListMultipartsInfo, NewEndpoint};
 use s3lite_xl_storage::cmd::{newXLStorage, newXLStorageDiskIDCheck};
-use s3lite_xl_storage::env::{set_env, XlStorageEnv};
+use s3lite_xl_storage::cmd::osMetrics;
+use s3lite_xl_storage::host::{DefaultXlStorageHost, TraceBus, XlStorageHost};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-struct DriveEnv;
-impl XlStorageEnv for DriveEnv {
+// The drive host: CI mode, so the temporary directory may sit on the root disk.
+struct DriveHost(DefaultXlStorageHost);
+impl XlStorageHost for DriveHost {
     fn is_cicd(&self) -> bool {
         true
     }
+    fn trace(&self) -> TraceBus {
+        self.0.trace()
+    }
+    fn os_metrics(&self) -> &osMetrics {
+        self.0.os_metrics()
+    }
 }
-static DRIVE_ENV: DriveEnv = DriveEnv;
+
+fn drive_host() -> Arc<dyn XlStorageHost> {
+    Arc::new(DriveHost(DefaultXlStorageHost::new()))
+}
 
 fn ctx() -> Ctx {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
-        set_env(&DRIVE_ENV);
         s3lite_types::cmd::registerErrorCloners();
     });
     Ctx::background()
@@ -64,7 +74,7 @@ async fn four_drive_set(tag: &str) -> (Fixture, Arc<erasureObjects>) {
         );
         std::fs::create_dir_all(dir.join(".minio.sys")).unwrap();
         std::fs::write(dir.join(".minio.sys").join("format.json"), format).unwrap();
-        let disk = newXLStorageDiskIDCheck(newXLStorage(endpoint(&dir, i as i64), false).expect("newXLStorage"), false);
+        let disk = newXLStorageDiskIDCheck(newXLStorage(endpoint(&dir, i as i64), false, drive_host()).expect("newXLStorage"), false);
         disk.SetDiskID(&format!("disk-{i}")); // a drive is online once its ID is known
         for volume in ["bkt", "other", sysMetaMultipartBucket] {
             let _ = disk.MakeVol(&ctx(), volume).await; // the meta volume may exist already
