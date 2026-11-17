@@ -5021,6 +5021,7 @@ version = "0.0.1"
 dependencies = [
  "anyhow",
  "async-trait",
+ "axum",
  "base64 0.23.1",
  "blake2",
  "bytes",
@@ -5034,6 +5035,7 @@ dependencies = [
  "glob",
  "hex",
  "http",
+ "hyper",
  "md-5 0.11.0",
  "mime",
  "mime_guess",
@@ -5041,6 +5043,7 @@ dependencies = [
  "multer",
  "parking_lot 0.13.0",
  "pem 4.0.0",
+ "percent-encoding",
  "procfs 0.18.0",
  "rand 0.10.3",
  "regex",
@@ -5082,6 +5085,8 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tokio-util",
+ "tower",
+ "tower-http",
  "tracing",
  "url",
  "uuid",
@@ -5637,6 +5642,7 @@ version = "0.0.1"
 dependencies = [
  "anyhow",
  "async-trait",
+ "axum",
  "base64 0.23.1",
  "bytes",
  "chrono",
@@ -7590,10 +7596,12 @@ dependencies = [
  "futures-util",
  "http",
  "http-body",
+ "http-body-util",
  "pin-project-lite",
  "tower",
  "tower-layer",
  "tower-service",
+ "tracing",
  "url",
 ]
 
