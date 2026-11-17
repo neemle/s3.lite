@@ -251,7 +251,7 @@ impl MetricValues {
         let metricsV2 = getHistogramMetrics(hist, dummyDesc, false, false);
         'mainLoop: for metric in metricsV2 {
             for (label, allowedValues) in filterByLabels {
-                if !allowedValues.Contains(metric.VariableLabels.get(label).map(std::string::String::as_str).unwrap_or("")) {
+                if !allowedValues.Contains(metric.VariableLabels.get(label).map_or("", std::string::String::as_str)) {
                     continue 'mainLoop;
                 }
             }

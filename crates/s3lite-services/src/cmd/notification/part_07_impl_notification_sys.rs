@@ -354,7 +354,7 @@ impl NotificationSys {
         }
 
         let app = self.app;
-        let (ctx2, opts2, ch2) = (ctx.clone(), opts.clone(), ch.clone());
+        let (ctx2, opts2, ch2) = (ctx.clone(), opts, ch.clone());
         wg.spawn(async move {
             tokio::select! {
                 _ = ctx2.cancelled() => {}

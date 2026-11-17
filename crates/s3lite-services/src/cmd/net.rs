@@ -21,14 +21,13 @@ pub fn getConsoleEndpoints(app: &AppState) -> Vec<String> {
     if let Some(u) = app.cfg.browser_redirect_url.read().as_ref() {
         return vec![u.String()];
     }
-    let ipList: Vec<String>;
-    if app.rt.srv_console_host.read().as_str() == "" {
+    let ipList: Vec<String> = if app.rt.srv_console_host.read().as_str() == "" {
         let mut l = sortIPs(localIP4.ToSlice());
         l.extend(localIP6.ToSlice());
-        ipList = l;
+        l
     } else {
-        ipList = vec![app.rt.srv_console_host.read().clone()];
-    }
+        vec![app.rt.srv_console_host.read().clone()]
+    };
 
     let mut consoleEndpoints: Vec<String> = Vec::with_capacity(ipList.len());
     for ip in &ipList {
@@ -42,14 +41,13 @@ pub fn getAPIEndpoints(app: &AppState) -> Vec<String> {
     if app.rt.srv_endpoint.read().as_str() != "" {
         return vec![app.rt.srv_endpoint.read().clone()];
     }
-    let ipList: Vec<String>;
-    if app.rt.srv_host.read().as_str() == "" {
+    let ipList: Vec<String> = if app.rt.srv_host.read().as_str() == "" {
         let mut l = sortIPs(localIP4.ToSlice());
         l.extend(localIP6.ToSlice());
-        ipList = l;
+        l
     } else {
-        ipList = vec![app.rt.srv_host.read().clone()];
-    }
+        vec![app.rt.srv_host.read().clone()]
+    };
 
     let mut apiEndpoints: Vec<String> = Vec::with_capacity(ipList.len());
     for ip in &ipList {
@@ -79,12 +77,12 @@ pub fn extractHostPort(hostAddr: &str) -> Result<(String, String)> {
     let u = url::Parse(&hostAddr)?;
 
     addr = u.Host.clone();
-    scheme = u.Scheme.clone();
+    scheme = u.Scheme;
 
     // Use the given parameter again if url.Parse()
     // didn't return any useful result.
     if addr == "" {
-        addr = hostAddr.clone();
+        addr = hostAddr;
         scheme = "http".to_string();
     }
 
@@ -133,24 +131,22 @@ pub fn sameLocalAddrs(addr1: &str, addr2: &str) -> Result<bool> {
     let (host1, port1) = extractHostPort(addr1)?;
     let (host2, port2) = extractHostPort(addr2)?;
 
-    let addr1Local: bool;
-    let addr2Local: bool;
 
-    if host1 == "" {
+    let addr1Local: bool = if host1 == "" {
         // If empty host means it is localhost
-        addr1Local = true;
+        true
     } else {
         // Host not empty, check if it is local
-        addr1Local = isLocalHost(&host1, &port1, &port1)?;
-    }
+        isLocalHost(&host1, &port1, &port1)?
+    };
 
-    if host2 == "" {
+    let addr2Local: bool = if host2 == "" {
         // If empty host means it is localhost
-        addr2Local = true;
+        true
     } else {
         // Host not empty, check if it is local
-        addr2Local = isLocalHost(&host2, &port2, &port2)?;
-    }
+        isLocalHost(&host2, &port2, &port2)?
+    };
 
     // If both of addresses point to the same machine, check if
     // have the same port

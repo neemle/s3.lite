@@ -57,7 +57,7 @@ impl SiteReplicationSys {
                 latestExpLCConfig = ss.meta.ExpiryLCConfig.clone();
             }
         }
-        let latestPeerName = info.Sites.get(&latestID).map(|p| p.Name.clone()).unwrap_or_default();
+        let latestPeerName = info.Sites.get(&latestID).map_or_default(|p| p.Name.clone());
         if let Some(l) = &latestExpLCConfig {
             base64::engine::general_purpose::STANDARD.decode(l)?;
         }
@@ -82,7 +82,7 @@ impl SiteReplicationSys {
                 Ok(c) => c,
                 Err(err) => return Err(wrapSRErr(err).into()),
             };
-            let peerName = info.Sites.get(dID).map(|p| p.Name.clone()).unwrap_or_default();
+            let peerName = info.Sites.get(dID).map_or_default(|p| p.Name.clone());
             if let Err(err) = admClient
                 .SRPeerReplicateBucketMeta(madmin::SRBucketMeta {
                     Type: madmin::SRBucketMetaLCConfig.to_string(),

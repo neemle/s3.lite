@@ -61,7 +61,7 @@ pub fn putOptsFromHeaders(ctx: &Ctx, hdr: &http::Header, metadata: Option<HashMa
         // nothing when no context was requested.
         let mut sdkContext: Option<HashMap<String, String>> = None;
         if let Some(context) = context {
-            sdkContext = Some(context.0.clone());
+            sdkContext = Some(context.0);
         }
         let sseKms = encrypt::NewSSEKMS(&keyID, sdkContext)?;
         let op = ObjectOptions {

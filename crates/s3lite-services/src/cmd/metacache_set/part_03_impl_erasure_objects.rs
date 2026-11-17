@@ -42,7 +42,7 @@ impl erasureObjects {
             }
             // A failed producer cannot publish another block. Check on the first
             // failure, then at most once per retry interval while it is still running.
-            if st.lastStateCheck.map(|t| t.elapsed() >= retryDelay250).unwrap_or(true) {
+            if st.lastStateCheck.is_none_or(|t| t.elapsed() >= retryDelay250) {
                 st.lastStateCheck = Some(std::time::Instant::now());
                 if let Err(err) = o.checkMetacacheState(ctx, rpc).await {
                     return Err(anyhow!("remote listing canceled: {}", err));

@@ -40,12 +40,12 @@ pub fn withReplicationTrust(ctx: &Ctx, trusted: bool, replicaTrusted: bool) -> C
 }
 
 pub fn isTrustedReplication(ctx: &Ctx) -> bool {
-    let trusted: bool = ctx.value::<replicationTrust>().map(|v| v.0).unwrap_or(false);
+    let trusted: bool = ctx.value::<replicationTrust>().is_some_and(|v| v.0);
     trusted
 }
 
 pub fn isReplicaTrusted(ctx: &Ctx) -> bool {
-    let trusted: bool = ctx.value::<replicaTrust>().map(|v| v.0).unwrap_or(false);
+    let trusted: bool = ctx.value::<replicaTrust>().is_some_and(|v| v.0);
     trusted
 }
 

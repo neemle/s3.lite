@@ -57,7 +57,7 @@ impl srState {
         let mut success = 0;
         let mut msgs: Vec<String> = Vec::new();
         for d in keys.iter() {
-            let name = self.Peers.get(d).map(|p| p.Name.clone()).unwrap_or_default();
+            let name = self.Peers.get(d).map_or_default(|p| p.Name.clone());
             let err = &errMap[d];
             match err {
                 Ok(()) => {

@@ -202,16 +202,15 @@ impl SiteReplicationSys {
             if current.is_ok() && compareBucketConfigStates(&incoming, &currentOk) <= 0 {
                 continue;
             }
-            let err: Option<Error>;
-            if *id == globalDeploymentID() {
+            let err: Option<Error> = if *id == globalDeploymentID() {
                 let (_, e) = self.deps().buckets.bucket_metadata_sys.read().clone().unwrap().updateAndParseMetadata(ctx, bucket, file, latest.data.clone(), false, false, Some(latest.at.clone())).await;
-                err = e;
+                e
             } else {
-                err = match state.getAdminClient(self.deps(), id) {
+                match state.getAdminClient(self.deps(), id) {
                     Ok(client) => client.SRPeerReplicateBucketMeta(newBucketConfigReplicationEvent(bucket, file, &incoming)).await.err(),
                     Err(e) => Some(e),
-                };
-            }
+                }
+            };
             if let Some(err) = err {
                 // A missing credential or unreachable peer must not abandon the other
                 // targets simply because it happened to be visited first in this map.

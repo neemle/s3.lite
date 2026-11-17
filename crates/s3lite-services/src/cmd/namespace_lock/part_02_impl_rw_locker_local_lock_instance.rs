@@ -102,8 +102,7 @@ pub fn getSource(n: usize) -> String {
     let funcName = "";
     let filename = std::path::Path::new(loc.file())
         .file_name()
-        .map(|f| f.to_string_lossy().to_string())
-        .unwrap_or_else(|| "<unknown>".to_string());
+        .map_or_else(|| "<unknown>".to_string(), |f| f.to_string_lossy().to_string());
     let lineNum = loc.line();
 
     format!("[{}:{}:{}()]", filename, lineNum, funcName)

@@ -352,7 +352,7 @@ impl TierConfigMgr {
     /// The periodic refresh of the tier config of a distributed setup, supervised: a panic restarts it.
     fn spawnRefresh(self: &Arc<Self>, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>) {
         let (config, c) = (self.clone(), ctx.clone());
-        spawn_supervised("tier config refresh", ctx.to_token().clone(), move || {
+        spawn_supervised("tier config refresh", ctx.to_token(), move || {
             let (config, c, objAPI) = (config.clone(), c.clone(), objAPI.clone());
             async move { config.refreshTierConfig(&c, &*objAPI).await }
         });

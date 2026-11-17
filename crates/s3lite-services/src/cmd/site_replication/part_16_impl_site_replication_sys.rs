@@ -241,7 +241,7 @@ impl SiteReplicationSys {
                 latestPeers = ps.Peers.clone().into_iter().collect();
             }
         }
-        let latestPeerName = info.Sites.get(&latestID).map(|p| p.Name.clone()).unwrap_or_default();
+        let latestPeerName = info.Sites.get(&latestID).map_or_default(|p| p.Name.clone());
 
         for (dID, ps) in info.PeerStates.iter() {
             // If latest peers ILM expiry flags are equal to current peer, no need to heal

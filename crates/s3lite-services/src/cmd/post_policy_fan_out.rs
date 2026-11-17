@@ -45,7 +45,7 @@ pub async fn fanOutPutObject(buckets: &BucketsState, ctx: &Ctx, bucket: &str, ob
                     DisableMD5: true,
                     ..Default::default()
                 };
-                let hr = hash::NewReaderWithOpts(&s3lite_ctx::Ctx::from(ctx.to_token().clone()), Box::new(hash::PlainReader(Box::new(std::io::Cursor::new(fanOutBuf.to_vec())))), hopts);
+                let hr = hash::NewReaderWithOpts(&s3lite_ctx::Ctx::from(ctx.to_token()), Box::new(hash::PlainReader(Box::new(std::io::Cursor::new(fanOutBuf.to_vec())))), hopts);
                 let mut hr = match hr {
                     Err(err) => {
                         errI = Some(err);
@@ -85,7 +85,7 @@ pub async fn fanOutPutObject(buckets: &BucketsState, ctx: &Ctx, bucket: &str, ob
                     };
 
                     // do not try to verify encrypted content/
-                    let nhr = hash::NewReader(&s3lite_ctx::Ctx::from(ctx.to_token().clone()), Box::new(hash::PlainReader(encrd)), -1, "", "", -1);
+                    let nhr = hash::NewReader(&s3lite_ctx::Ctx::from(ctx.to_token()), Box::new(hash::PlainReader(encrd)), -1, "", "", -1);
                     hr = match nhr {
                         Err(err) => {
                             errI = Some(err);

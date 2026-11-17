@@ -35,7 +35,7 @@ pub fn getLocalStorageMetrics(app: &'static AppState, opts: MetricsGroupOpts) ->
         let mut metrics: Vec<MetricV2> = Vec::with_capacity(50);
         let storageInfo = objLayer.LocalStorageInfo(&ctx, true).await;
         let (onlineDrives, offlineDrives) = getOnlineOfflineDisksStats(&storageInfo.Disks);
-        let totalDrives = onlineDrives.clone().Merge(&offlineDrives);
+        let totalDrives = onlineDrives.Merge(&offlineDrives);
 
         for disk in storageInfo.Disks.iter() {
             metrics.push(MetricV2 {
@@ -282,7 +282,7 @@ pub fn getClusterHealthMetrics(app: &'static AppState, opts: MetricsGroupOpts) -
 
             metrics.push(MetricV2 {
                 Description: getClusterErasureSetHealthStatusMD(),
-                VariableLabels: labels.clone(),
+                VariableLabels: labels,
                 Value: health as f64,
                 ..Default::default()
             });
@@ -366,7 +366,7 @@ pub fn getBatchJobsMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Ar
                         Type: counterMetric,
                     },
                     Value: objectsFailed,
-                    VariableLabels: HashMap::from([("bucket".to_string(), bucket.clone()), ("jobId".to_string(), mj.JobMetric.JobID.clone())]),
+                    VariableLabels: HashMap::from([("bucket".to_string(), bucket), ("jobId".to_string(), mj.JobMetric.JobID.clone())]),
                     ..Default::default()
                 },
             );

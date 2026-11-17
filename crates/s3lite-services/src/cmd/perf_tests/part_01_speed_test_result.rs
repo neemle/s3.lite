@@ -241,7 +241,7 @@ pub async fn selfSpeedTest(app: &AppState, ctx: &Ctx, opts: speedTestOpts) -> Re
                 // r.Close() -- dropped with fbr
                 if let Ok(n) = &n {
                     let response = t.elapsed();
-                    let ttfb = fbr.t.map(|ft| ft.duration_since(t)).unwrap_or_default(); // Go: fbr.t.Sub(t)
+                    let ttfb = fbr.t.map_or_default(|ft| ft.duration_since(t)); // Go: fbr.t.Sub(t)
                     // Only capture success criteria - do not
                     // have to capture failed reads, truncated
                     // reads etc.

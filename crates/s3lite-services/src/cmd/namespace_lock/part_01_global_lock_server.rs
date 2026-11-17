@@ -69,12 +69,11 @@ impl nsLockMap {
         };
 
         // Locking here will block (until timeout).
-        let locked: bool;
-        if readLock {
-            locked = nsLk.LRWMutex.GetRLock(ctx.clone().into(), opsID, lockSource, timeout).await;
+        let locked: bool = if readLock {
+            nsLk.LRWMutex.GetRLock(ctx.clone().into(), opsID, lockSource, timeout).await
         } else {
-            locked = nsLk.LRWMutex.GetLock(ctx.clone().into(), opsID, lockSource, timeout).await;
-        }
+            nsLk.LRWMutex.GetLock(ctx.clone().into(), opsID, lockSource, timeout).await
+        };
 
         if !locked {
             // We failed to get the lock
@@ -211,7 +210,7 @@ impl RWLocker for distLockInstance {
         if let Some(cancel) = &lc.cancel {
             cancel();
         }
-        di.rwMutex.RUnlock(lc.ctx.clone().into());
+        di.rwMutex.RUnlock(lc.ctx.into());
     }
 }
 

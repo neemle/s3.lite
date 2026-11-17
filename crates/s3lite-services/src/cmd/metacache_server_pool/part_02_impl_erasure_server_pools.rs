@@ -295,7 +295,7 @@ pub fn triggerExpiryAndRepl(app: &'static AppState, ctx: &Ctx, o: &listPathOptio
         let Ok(fi) = obj.fileInfo(&o.Bucket) else { return skip };
         let objInfo = fi.ToObjectInfo(&o.Bucket, &obj.name, versioned);
         if let Some(lc) = &o.Lifecycle {
-            let act = triggerBlockOn(evalActionFromLifecycle(ctx, (**lc).clone(), o.Retention.clone(), o.Replication.Config.as_ref(), objInfo.clone())).Action;
+            let act = triggerBlockOn(evalActionFromLifecycle(ctx, (**lc).clone(), o.Retention.clone(), o.Replication.Config.as_ref(), objInfo)).Action;
             skip = act.Delete() && !act.DeleteRestored();
         }
     }
@@ -318,7 +318,7 @@ pub fn triggerExpiryAndRepl(app: &'static AppState, ctx: &Ctx, o: &listPathOptio
             }
         }
 
-        triggerBlockOn(queueReplicationHeal(app, ctx, &o.Bucket, objInfo.clone(), o.Replication.clone(), 0));
+        triggerBlockOn(queueReplicationHeal(app, ctx, &o.Bucket, objInfo, o.Replication.clone(), 0));
     }
     skip
 }

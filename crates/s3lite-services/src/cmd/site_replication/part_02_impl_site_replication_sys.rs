@@ -165,7 +165,7 @@ impl SiteReplicationSys {
                 };
             }
             Ok((sa, _)) => {
-                svcCred = sa.Credentials.clone();
+                svcCred = sa.Credentials;
                 secretKey = svcCred.SecretKey.clone();
             }
             Err(err) => return Err(errSRBackendIssue(err).into()),
@@ -188,16 +188,15 @@ impl SiteReplicationSys {
             }
         }
         for v in &sites {
-            let peerReplicateILMExpiry: bool;
             // if peers already exist and for one of them ReplicateILMExpiry
             // set true, that means earlier replication of ILM expiry was set
             // for the site replication. All new sites added to the setup should
             // get this enabled as well
-            if replicateILMExpirySet {
-                peerReplicateILMExpiry = replicateILMExpirySet;
+            let peerReplicateILMExpiry: bool = if replicateILMExpirySet {
+                replicateILMExpirySet
             } else {
-                peerReplicateILMExpiry = opts.ReplicateILMExpiry;
-            }
+                opts.ReplicateILMExpiry
+            };
             joinReq.Peers.insert(
                 v.DeploymentID.clone(),
                 madmin::PeerInfo {

@@ -68,7 +68,7 @@ pub async fn newWarmBackendGCS(conf: madmin::TierGCS, tier: &str) -> Result<warm
             store: Arc::new(store),
             Bucket: conf.Bucket.clone(),
             Prefix: conf.Prefix.clone(),
-            StorageClass: conf.StorageClass.clone(),
+            StorageClass: conf.StorageClass,
         },
     })
 }

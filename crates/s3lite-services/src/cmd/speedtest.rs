@@ -65,7 +65,7 @@ pub fn objectSpeedTest(app: &'static AppState, ctx: &Ctx, opts: speedTestOpts) -
 
             // if GOMAXPROCS is set to a lower value then choose to use
             // concurrency == GOMAXPROCS instead.
-            let gomaxprocs = std::thread::available_parallelism().map(|n| n.get() as isize).unwrap_or(1);
+            let gomaxprocs = std::thread::available_parallelism().map_or(1, |n| n.get() as isize);
             if gomaxprocs < concurrency {
                 concurrency = gomaxprocs;
             }

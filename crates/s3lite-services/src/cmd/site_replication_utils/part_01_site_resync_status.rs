@@ -215,7 +215,7 @@ impl siteResyncMetrics {
                                         continue;
                                     }
                                     rs.LastSaved = UTCNow();
-                                    g.peerResyncMap.insert(dID.clone(), rs);
+                                    g.peerResyncMap.insert(dID, rs);
                                     handles.push(tokio::spawn(async move {
                                         if let Some(objAPI) = newObjectLayerFn() {
                                             let _ = saveSiteResyncMetadata(&st, &objAPI).await;

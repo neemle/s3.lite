@@ -68,7 +68,6 @@ pub fn mergeContext(ctx1: &Ctx, ctx2: &Ctx) -> Ctx {
         let ctx1 = ctx1.clone();
         let ctx2 = ctx2.clone();
         let ctx = ctx.clone();
-        let cancel = cancel.clone();
         tokio::spawn(async move {
             tokio::select! {
                 _ = ctx1.cancelled() => {}
@@ -99,7 +98,7 @@ pub fn newSharedLock(ctx: Ctx, objAPI: Arc<dyn ObjectLayer>, lockName: String, t
     });
     {
         let l = l.clone();
-        spawn_supervised("shared lock", ctx.to_token().clone(), move || {
+        spawn_supervised("shared lock", ctx.to_token(), move || {
             let (l, ctx, objAPI, lockName) = (l.clone(), ctx.clone(), objAPI.clone(), lockName.clone());
             async move { l.backgroundRoutine(ctx, objAPI, lockName).await }
         });

@@ -21,7 +21,7 @@ impl localLocker {
                 st.lockMap.remove(&k);
                 continue;
             }
-            lockCopy.insert(k, v.clone());
+            lockCopy.insert(k, v);
         }
         lockCopy
     }

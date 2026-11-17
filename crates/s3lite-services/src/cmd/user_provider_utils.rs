@@ -45,7 +45,7 @@ pub async fn getUserWithProviderWith(auth: &AuthCtx<'_>, ctx: &Ctx, userProvider
                 return Err(anyhow::Error::new(IamError::NoSuchUser));
             }
         }
-        Ok(res.unwrap().NormDN.clone())
+        Ok(res.unwrap().NormDN)
     } else {
         Err(anyhow::Error::new(IamError::IAMActionNotAllowed))
     }

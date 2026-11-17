@@ -126,7 +126,7 @@ pub fn mergeExpiryWithLCConfig(bucket: &str, meta: &BucketMetadata, expLCCfg: Op
         for rl in lcCfg.Rules.iter() {
             rMap.insert(rl.ID.clone(), rl.clone());
         }
-        xmlName = lcCfg.XMLName.clone();
+        xmlName = lcCfg.XMLName;
     }
 
     // get latest expiry rules
@@ -137,7 +137,7 @@ pub fn mergeExpiryWithLCConfig(bucket: &str, meta: &BucketMetadata, expLCCfg: Op
         for rl in cfg.Rules.iter() {
             newRMap.insert(rl.ID.clone(), rl.clone());
         }
-        xmlName = cfg.XMLName.clone();
+        xmlName = cfg.XMLName;
     }
 
     // check if current expiry rules are there in new one. if not remove the expiration
@@ -169,7 +169,7 @@ pub fn mergeExpiryWithLCConfig(bucket: &str, meta: &BucketMetadata, expLCCfg: Op
         if let Some(existingRl) = rMap.get(id).cloned() {
             let mut clonedRl = rl.CloneNonTransition();
             clonedRl.Transition = existingRl.Transition.clone();
-            clonedRl.NoncurrentVersionTransition = existingRl.NoncurrentVersionTransition.clone();
+            clonedRl.NoncurrentVersionTransition = existingRl.NoncurrentVersionTransition;
             rMap.insert(id.clone(), clonedRl);
         } else {
             rMap.insert(id.clone(), rl.clone());

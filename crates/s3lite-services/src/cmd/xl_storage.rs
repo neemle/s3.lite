@@ -164,7 +164,7 @@ pub async fn xlStorageNSScanner(app: &'static AppState, s: &Arc<xlStorage>, ctx:
             if sizeS.tiers.is_empty() {
                 sizeS.tiers = HashMap::new();
             }
-            sizeS.tiers.insert(tier.Name.clone(), tierStats::default());
+            sizeS.tiers.insert(tier.Name, tierStats::default());
         }
         if !sizeS.tiers.is_empty() {
             sizeS.tiers.insert(storageclass::STANDARD.to_string(), tierStats::default());

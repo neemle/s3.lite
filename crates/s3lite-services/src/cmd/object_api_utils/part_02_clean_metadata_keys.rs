@@ -64,7 +64,7 @@ pub fn getHostsSlice(records: &[dns::SrvRecord]) -> Vec<String> {
     let mut hosts: Vec<String> = vec![String::new(); records.len()];
     for (i, r) in records.iter().enumerate() {
         // NOTE: Go does string(r.Port) (rune conversion); we use the decimal port.
-        hosts[i] = net::join_host_port(&r.Host, &r.Port.as_ref().map(std::string::ToString::to_string).unwrap_or_default());
+        hosts[i] = net::join_host_port(&r.Host, &r.Port.as_ref().map_or_default(std::string::ToString::to_string));
     }
     hosts
 }
@@ -76,8 +76,7 @@ pub async fn getHostFromSrv(records: &[dns::SrvRecord]) -> String {
     let mut rng = rand::rngs::StdRng::seed_from_u64(
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos() as u64)
-            .unwrap_or(0),
+            .map_or(0, |d| d.as_nanos() as u64),
     );
     let mut retry = 0usize;
     while retry < hosts.len() {

@@ -205,21 +205,20 @@ impl SiteReplicationSys {
     /// causes the named policy to be deleted.
     pub async fn PeerAddPolicyHandler(&self, policyName: &str, p: Option<policy::Policy>, updatedAt: Timestamp) -> Result<()> {
         let ctx = withIAMReplicationTime(&GlobalContext, updatedAt);
-        let err: Result<()>;
         // skip overwrite of local update if peer sent stale info
         if !timeIsZero(&updatedAt)
             && let Ok(p) = self.deps().iam.iam_sys.store().GetPolicyDoc(policyName)
                 && p.UpdateDate > updatedAt {
                     return Ok(());
                 }
-        match p {
+        let err: Result<()> = match p {
             None => {
-                err = self.deps().iam.iam_sys.DeletePolicy(&ctx, policyName, true).await;
+                self.deps().iam.iam_sys.DeletePolicy(&ctx, policyName, true).await
             }
             Some(p) => {
-                err = self.deps().iam.iam_sys.SetPolicy(&ctx, policyName, p).await.map(|_| ());
+                self.deps().iam.iam_sys.SetPolicy(&ctx, policyName, p).await.map(|_| ())
             }
-        }
+        };
         if let Err(err) = err {
             return match iamReplicationError(err) {
                 Some(e) => Err(e),
@@ -281,7 +280,7 @@ async fn configurePeerFn(&self, bucket: &str, d: &str, peer: &madmin::PeerInfo) 
     let ep = url::Url::parse(&peer.Endpoint).unwrap();
     let mut targets: Vec<madmin::BucketTarget> = Vec::new();
     if let Ok(targetsPtr) = repl.bucket_target_sys.ListBucketTargets(&GlobalContext, bucket) {
-        targets = targetsPtr.Targets.clone();
+        targets = targetsPtr.Targets;
     }
     let mut targetARN = String::new();
     let mut updateTgt = false;

@@ -25,7 +25,7 @@ pub fn renameAllBucketMetacache(host: RootXlStorageHost, epPath: &str, sys: &Sys
                         "unable to rename ({} -> {}) {}",
                         pathJoin(&[epPath, &(sys.meta().to_string() + &metacachePrefixForID(sys.meta(), slashSeparator))]),
                         tmpMetacacheOld,
-                        osErrToFileErr(err).map(|e| e.to_string()).unwrap_or_else(|| "<nil>".to_string())
+                        osErrToFileErr(err).map_or_else(|| "<nil>".to_string(), |e| e.to_string())
                     ));
                 }
         }
@@ -172,7 +172,7 @@ impl erasureServerPools {
                 let (e, er) = z.listAndSave(ctx, o).await;
                 entries = e;
                 lerr = er;
-                if lerr.is_none() || lerr.as_ref().map(s3lite_errkit::is_stream_end).unwrap_or(false) {
+                if lerr.is_none() || lerr.as_ref().is_some_and(s3lite_errkit::is_stream_end) {
                     return (entries, lerr);
                 }
                 entries.truncate(0);

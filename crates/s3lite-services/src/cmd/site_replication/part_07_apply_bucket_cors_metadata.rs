@@ -197,6 +197,6 @@ impl srState {
         if !ok {
             return Err(anyhow!("site replication service account not found"));
         }
-        Ok(u.Credentials.clone())
+        Ok(u.Credentials)
     }
 }

@@ -814,7 +814,7 @@ impl ZipIn {
     }
 
     pub fn size(&mut self, name: &str) -> i64 {
-        self.open(name).map(|f| f.size() as i64).unwrap_or(0)
+        self.open(name).map_or(0, |f| f.size() as i64)
     }
 }
 

@@ -328,7 +328,7 @@ impl NotificationSys {
         // doing below. However the changes that are needed here are a bit involved,
         // further discussion advised. Remove this comment and remove the worker model
         // for this function in future.
-        let maxWorkers = std::thread::available_parallelism().map(std::num::NonZero::get).unwrap_or(1) / 2; // runtime.GOMAXPROCS(0) / 2
+        let maxWorkers = std::thread::available_parallelism().map_or(1, std::num::NonZero::get) / 2; // runtime.GOMAXPROCS(0) / 2
         let ng = WithNPeersThrottled(sys.peerClients.len(), maxWorkers);
         for (idx, client) in sys.peerClients.iter().enumerate() {
             let Some(client) = client else {

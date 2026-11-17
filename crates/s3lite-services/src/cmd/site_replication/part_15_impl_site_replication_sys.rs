@@ -156,12 +156,11 @@ impl SiteReplicationSys {
             // if individual deployment change like mode, endpoint, default bandwidth
             // send it to all sites. Else send the current node details to all sites
             // for ILM expiry flag update
-            let p: madmin::PeerInfo;
-            if peer.DeploymentID != "" {
-                p = pi.clone();
+            let p: madmin::PeerInfo = if peer.DeploymentID != "" {
+                pi.clone()
             } else {
-                p = v.clone();
-            }
+                v.clone()
+            };
             let state = &state;
             let peer = &peer;
             let dID = dID.clone();
@@ -304,7 +303,7 @@ impl SiteReplicationSys {
                 state.Peers.insert(arg.DeploymentID.clone(), p.clone());
             }
             if p.DeploymentID == globalDeploymentID() {
-                ourName = p.Name.clone();
+                ourName = p.Name;
             }
         }
         if let Err(err) = self.saveToDisk(state).await {

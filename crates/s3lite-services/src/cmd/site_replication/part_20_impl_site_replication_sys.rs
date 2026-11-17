@@ -54,7 +54,7 @@ impl SiteReplicationSys {
             // heal only from the site with latest info.
             return Ok(());
         }
-        let latestPeerName = info.Sites.get(&latestID).map(|p| p.Name.clone()).unwrap_or_default();
+        let latestPeerName = info.Sites.get(&latestID).map_or_default(|p| p.Name.clone());
         for (dID, gStatus) in gs.iter() {
             if *dID == globalDeploymentID() {
                 continue;
@@ -66,7 +66,7 @@ impl SiteReplicationSys {
             if isGroupDescEqual(&latestGroupStat.groupDesc.GroupDesc, &gStatus.groupDesc.GroupDesc) {
                 continue;
             }
-            let peerName = info.Sites.get(dID).map(|p| p.Name.clone()).unwrap_or_default();
+            let peerName = info.Sites.get(dID).map_or_default(|p| p.Name.clone());
             if let Err(err) = self
                 .IAMChangeHook(madmin::SRIAMItem {
                     Type: madmin::SRIAMItemGroupInfo.to_string(),

@@ -212,10 +212,9 @@ pub async fn NewGetObjectReader(
 
     let mut off: i64;
     let mut length: i64;
-    let fn_: ObjReaderFn;
 
     // Calculate range to read (different for encrypted/compressed objects)
-    if isCompressed {
+    let fn_: ObjReaderFn = if isCompressed {
         let mut firstPart: usize = 0;
         if opts.PartNumber > 0 {
             // firstPart is an index to Parts slice,
@@ -258,7 +257,7 @@ pub async fn NewGetObjectReader(
             }
         }
         let oi = oi.clone();
-        fn_ = Box::new(move |inputReader: Box<dyn tokio::io::AsyncRead + Send + Unpin>, h: &HeaderMap, cFns: Vec<Box<dyn FnOnce() + Send>>| {
+        Box::new(move |inputReader: Box<dyn tokio::io::AsyncRead + Send + Unpin>, h: &HeaderMap, cFns: Vec<Box<dyn FnOnce() + Send>>| {
             let h = h.clone();
             let mut oi = oi.clone();
             let fut: futures::future::BoxFuture<'static, Result<GetObjectReader>> = Box::pin(async move {
@@ -319,11 +318,8 @@ pub async fn NewGetObjectReader(
                 Ok(r)
             });
             fut
-        });
+        })
     } else if isEncrypted {
-        let seqNumber: u32;
-        let partStart: usize;
-        let skipLen: i64;
 
         let (a, b, c, d, e, derr) = oi.GetDecryptedRange(rs.as_ref());
         if let Some(err) = derr {
@@ -331,9 +327,9 @@ pub async fn NewGetObjectReader(
         }
         off = a;
         length = b;
-        skipLen = c;
-        seqNumber = d;
-        partStart = e;
+        let skipLen: i64 = c;
+        let seqNumber: u32 = d;
+        let partStart: usize = e;
         let (decSize, derr) = oi.DecryptedSize();
         if let Some(err) = derr {
             return Err(err);
@@ -345,7 +341,7 @@ pub async fn NewGetObjectReader(
         // encrypted bytes. The header parameter is used to
         // provide encryption parameters.
         let oi = oi.clone();
-        fn_ = Box::new(move |inputReader: Box<dyn tokio::io::AsyncRead + Send + Unpin>, h: &HeaderMap, cFns: Vec<Box<dyn FnOnce() + Send>>| {
+        Box::new(move |inputReader: Box<dyn tokio::io::AsyncRead + Send + Unpin>, h: &HeaderMap, cFns: Vec<Box<dyn FnOnce() + Send>>| {
             let h = h.clone();
             let mut oi = oi.clone();
             let fut: futures::future::BoxFuture<'static, Result<GetObjectReader>> = Box::pin(async move {
@@ -384,13 +380,13 @@ pub async fn NewGetObjectReader(
                 Ok(r)
             });
             fut
-        });
+        })
     } else {
         let (o, l) = rs.GetOffsetLength(oi.Size)?;
         off = o;
         length = l;
         let oi = oi.clone();
-        fn_ = Box::new(move |inputReader: Box<dyn tokio::io::AsyncRead + Send + Unpin>, _: &HeaderMap, cFns: Vec<Box<dyn FnOnce() + Send>>| {
+        Box::new(move |inputReader: Box<dyn tokio::io::AsyncRead + Send + Unpin>, _: &HeaderMap, cFns: Vec<Box<dyn FnOnce() + Send>>| {
             let r = GetObjectReader {
                 ObjInfo: oi.clone(),
                 Reader: inputReader,
@@ -399,7 +395,7 @@ pub async fn NewGetObjectReader(
             };
             let fut: futures::future::BoxFuture<'static, Result<GetObjectReader>> = Box::pin(futures::future::ready(Ok(r)));
             fut
-        });
-    }
+        })
+    };
     Ok((fn_, off, length))
 }

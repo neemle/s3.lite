@@ -109,15 +109,14 @@ pub fn newWarmBackendS3(repl: &ReplState, conf: madmin::TierS3, tier: &str) -> R
     }
 
     // Credentials initialization
-    let creds: credentials::Credentials;
-    if conf.AWSRole {
-        creds = credentials::New(Box::new(credentials::IAM {
+    let creds: credentials::Credentials = if conf.AWSRole {
+        credentials::New(Box::new(credentials::IAM {
             Client: nethttp::Client {
                 // TODO(port): Go uses NewHTTPTransport() (custom DNS/TLS); xhttp::Transport is not a net_http::RoundTripper yet.
                 Transport: Some(nethttp::DefaultTransport.clone() as Arc<dyn nethttp::RoundTripper>), ..Default::default()
             },
             ..Default::default()
-        }));
+        }))
     } else if conf.AWSRoleWebIdentityTokenFile != "" && conf.AWSRoleARN != "" {
         let mut sessionName = conf.AWSRoleSessionName.clone();
         if sessionName == "" {
@@ -136,12 +135,12 @@ pub fn newWarmBackendS3(repl: &ReplState, conf: madmin::TierS3, tier: &str) -> R
             },
             ..Default::default()
         };
-        creds = credentials::New(Box::new(s3WebIdentityIAM));
+        credentials::New(Box::new(s3WebIdentityIAM))
     } else if conf.AccessKey != "" && conf.SecretKey != "" {
-        creds = credentials::NewStaticV4(&conf.AccessKey, &conf.SecretKey, "");
+        credentials::NewStaticV4(&conf.AccessKey, &conf.SecretKey, "")
     } else {
         return Err(anyhow::anyhow!("insufficient parameters for S3 backend authentication"));
-    }
+    };
     let opts = s3_client::Options {
         Creds: creds,
         Secure: u.scheme() == "https",

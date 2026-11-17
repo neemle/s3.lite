@@ -173,8 +173,7 @@ pub async fn veeamSOSAPIHeadObject(host: VeeamHost<'_>, ctx: &Ctx, obj: ObjRef<'
 
 pub async fn veeamSOSAPIGetObject(host: VeeamHost<'_>, ctx: &Ctx, obj: ObjRef<'_>, rs: Option<&HTTPRangeSpec>, opts: ObjectOptions) -> Result<GetObjectReader> {
     let ObjRef { bucket, object } = obj;
-    let buf: Vec<u8>;
-    match object {
+    let buf: Vec<u8> = match object {
         systemXMLObject => {
             let mut si = systemInfo {
                 ProtocolVersion: "\"1.0\"".to_string(),
@@ -186,7 +185,7 @@ pub async fn veeamSOSAPIGetObject(host: VeeamHost<'_>, ctx: &Ctx, obj: ObjRef<'_
             // Default recommended block size with s3.lite.
             si.SystemRecommendations.KBBlockSize = 4096;
 
-            buf = encodeResponse(&si);
+            encodeResponse(&si)
         }
         capacityXMLObject => {
             let objAPI = host.api;
@@ -210,12 +209,12 @@ pub async fn veeamSOSAPIGetObject(host: VeeamHost<'_>, ctx: &Ctx, obj: ObjRef<'_
             }
             ci.Available = ci.Capacity - ci.Used;
 
-            buf = encodeResponse(&ci);
+            encodeResponse(&ci)
         }
         _ => {
             return Err(anyhow::Error::new(StorageError::FileNotFound));
         }
-    }
+    };
 
     let etag = getMD5Hash(&buf);
     let mut r = std::io::Cursor::new(buf);

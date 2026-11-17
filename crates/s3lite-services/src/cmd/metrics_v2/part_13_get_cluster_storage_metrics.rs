@@ -37,7 +37,7 @@ pub fn getClusterStorageMetrics(app: &'static AppState, opts: MetricsGroupOpts) 
         let mut metrics: Vec<MetricV2> = Vec::with_capacity(10);
         let storageInfo = objLayer.StorageInfo(&ctx, true).await;
         let (onlineDrives, offlineDrives) = getOnlineOfflineDisksStats(&storageInfo.Disks);
-        let totalDrives = onlineDrives.clone().Merge(&offlineDrives);
+        let totalDrives = onlineDrives.Merge(&offlineDrives);
 
         metrics.push(MetricV2 {
             Description: getClusterCapacityTotalBytesMD(),
@@ -183,7 +183,7 @@ pub fn getWebhookMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
                     Help: "Number of messages that failed to send".to_string(),
                     Type: counterMetric,
                 },
-                VariableLabels: labels.clone(),
+                VariableLabels: labels,
                 Value: t.Stats().FailedMessages as f64,
                 ..Default::default()
             });

@@ -95,7 +95,7 @@ impl SiteReplicationSys {
         if updReq.IsRemove {
             err = self.deps().iam.iam_sys.RemoveUsersFromGroup(&ctx, &updReq.Group, updReq.Members.clone()).await.1;
         } else {
-            let snapshot: bool = ctx.value::<iamGroupSnapshot>().map(|_| true).unwrap_or(false);
+            let snapshot: bool = ctx.value::<iamGroupSnapshot>().is_some();
             if !snapshot && updReq.Status != "" && updReq.Members.len() == 0 {
                 err = self.deps().iam.iam_sys.SetGroupStatus(&ctx, &updReq.Group, updReq.Status == madmin::GroupEnabled).await.map(|_| ());
             } else {
@@ -226,7 +226,7 @@ impl SiteReplicationSys {
                     Ok((foundGroupDN, underBaseDN)) => {
                         match foundGroupDN {
                             Some(f) if underBaseDN => {
-                                entityName = f.NormDN.clone();
+                                entityName = f.NormDN;
                             }
                             _ => return Err(wrapSRErr(sentinel!(IamError::NoSuchGroup)).into()),
                         }
@@ -240,7 +240,7 @@ impl SiteReplicationSys {
                     }
                     Ok(None) => return Err(wrapSRErr(sentinel!(IamError::NoSuchUser)).into()),
                     Ok(Some(f)) => {
-                        entityName = f.NormDN.clone();
+                        entityName = f.NormDN;
                     }
                 }
             }

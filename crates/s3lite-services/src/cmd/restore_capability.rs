@@ -106,7 +106,7 @@ impl restoreCapabilityPeer for restorePeerClient {
             return (String::new(), false);
         }
         // Keys are compared by the position of their server.
-        let nanos = st.LastConnectTime.duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as i64).unwrap_or(0);
+        let nanos = st.LastConnectTime.duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as i64);
         (format!("{}/{}", nanos, st.ReconnectCount), true)
     }
 

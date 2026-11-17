@@ -179,7 +179,7 @@ impl mrfState {
 
         for localDrive in localDrives {
             let Some(localDrive) = localDrive else { continue };
-            let path = StoragePath::new(sys.meta().to_string(), pathJoin(&[&healMRFDir, "list.bin"]).to_string());
+            let path = StoragePath::new(sys.meta().to_string(), pathJoin(&[&healMRFDir, "list.bin"]));
             let Ok(mut rc) = localDrive.ReadFileStream(&Ctx::background(), path, 0, -1).await else {
                 continue;
             };

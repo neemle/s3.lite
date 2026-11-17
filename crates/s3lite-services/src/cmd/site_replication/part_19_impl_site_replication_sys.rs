@@ -57,7 +57,7 @@ impl SiteReplicationSys {
             // heal only from the site with latest info.
             return Ok(());
         }
-        let latestPeerName = info.Sites.get(&latestID).map(|p| p.Name.clone()).unwrap_or_default();
+        let latestPeerName = info.Sites.get(&latestID).map_or_default(|p| p.Name.clone());
         // heal policy of peers if peer does not have it.
         for (dID, pStatus) in ps.iter() {
             if *dID == globalDeploymentID() {
@@ -66,7 +66,7 @@ impl SiteReplicationSys {
             if !pStatus.PolicyMismatch && pStatus.HasPolicy {
                 continue;
             }
-            let peerName = info.Sites.get(dID).map(|p| p.Name.clone()).unwrap_or_default();
+            let peerName = info.Sites.get(dID).map_or_default(|p| p.Name.clone());
             let err = self
                 .IAMChangeHook(madmin::SRIAMItem {
                     Type: madmin::SRIAMItemPolicy.to_string(),
@@ -114,7 +114,7 @@ impl SiteReplicationSys {
             // heal only from the site with latest info.
             return Ok(());
         }
-        let latestPeerName = info.Sites.get(&latestID).map(|p| p.Name.clone()).unwrap_or_default();
+        let latestPeerName = info.Sites.get(&latestID).map_or_default(|p| p.Name.clone());
         // heal policy of peers if peer does not have it.
         for (dID, pStatus) in us.iter() {
             if *dID == globalDeploymentID() {
@@ -126,7 +126,7 @@ impl SiteReplicationSys {
             if isPolicyMappingEqual(&pStatus.userPolicy, &latestUserStat.userPolicy) {
                 continue;
             }
-            let peerName = info.Sites.get(dID).map(|p| p.Name.clone()).unwrap_or_default();
+            let peerName = info.Sites.get(dID).map_or_default(|p| p.Name.clone());
             let err = self
                 .IAMChangeHook(madmin::SRIAMItem {
                     Type: madmin::SRIAMItemPolicyMapping.to_string(),
@@ -180,7 +180,7 @@ impl SiteReplicationSys {
             // heal only from the site with latest info.
             return Ok(());
         }
-        let latestPeerName = info.Sites.get(&latestID).map(|p| p.Name.clone()).unwrap_or_default();
+        let latestPeerName = info.Sites.get(&latestID).map_or_default(|p| p.Name.clone());
         // heal policy of peers if peer does not have it.
         for (dID, pStatus) in gs.iter() {
             if *dID == globalDeploymentID() {
@@ -192,7 +192,7 @@ impl SiteReplicationSys {
             if isPolicyMappingEqual(&pStatus.groupPolicy, &latestGroupStat.groupPolicy) {
                 continue;
             }
-            let peerName = info.Sites.get(dID).map(|p| p.Name.clone()).unwrap_or_default();
+            let peerName = info.Sites.get(dID).map_or_default(|p| p.Name.clone());
 
             let err = self
                 .IAMChangeHook(madmin::SRIAMItem {
@@ -247,7 +247,7 @@ impl SiteReplicationSys {
             // heal only from the site with latest info.
             return Ok(());
         }
-        let latestPeerName = info.Sites.get(&latestID).map(|p| p.Name.clone()).unwrap_or_default();
+        let latestPeerName = info.Sites.get(&latestID).map_or_default(|p| p.Name.clone());
         for (dID, uStatus) in us.iter() {
             if *dID == globalDeploymentID() {
                 continue;
@@ -260,7 +260,7 @@ impl SiteReplicationSys {
                 continue;
             }
 
-            let peerName = info.Sites.get(dID).map(|p| p.Name.clone()).unwrap_or_default();
+            let peerName = info.Sites.get(dID).map_or_default(|p| p.Name.clone());
 
             // Disabled identities are valid replication sources. CheckKey returns
             // their stored record even though authentication is denied.
@@ -308,7 +308,7 @@ impl SiteReplicationSys {
                         }
                     }
                     Ok(u) => {
-                        parentPolicy = u.PolicyName.clone();
+                        parentPolicy = u.PolicyName;
                     }
                 }
                 // Call hook for site replication.
