@@ -27,8 +27,8 @@ def admin(method, path, body=b"", creds=(AK, SK)):
 
 
 for name, path in [("info", "/api/v1/info"), ("storageinfo", "/api/v1/storage"),
-                   ("datausageinfo", "/api/v1/usage"), ("list-users", "/minio/admin/v3/list-users"),
-                   ("list-canned-policies", "/minio/admin/v3/list-canned-policies"),                    ("config-help", "/api/v1/config/help?subSys=api&key=")]:
+                   ("datausageinfo", "/api/v1/usage"), ("list-users", "/api/v1/users"),
+                   ("list-canned-policies", "/api/v1/policies"), ("config-help", "/api/v1/config/help?subSys=api&key=")]:
     r = admin("GET", path)
     res(f"admin-{name}", r.status_code == 200, f"{r.status_code} {r.text[:150]}")
 r = admin("GET", "/api/v1/info")
@@ -40,19 +40,19 @@ for p in ["/minio/health/live", "/minio/health/ready", "/minio/health/cluster", 
 for p in ["/minio/v2/metrics/cluster", "/minio/v2/metrics/node", "/minio/prometheus/metrics"]:
     r = requests.get(EP + p, timeout=10)
     res(f"metrics-unauth-{p.rsplit('/', 1)[-1]}", r.status_code in (200, 403), r.status_code)
-# typed IAM errors must keep their API code (a flattened copy turned them into 500 InternalError)
-for name, method, path, code in [("no-such-user", "GET", "/minio/admin/v3/user-info?accessKey=nosuchuser", "XMinioAdminNoSuchUser"),
-                                 ("no-such-policy", "GET", "/minio/admin/v3/info-canned-policy?name=nosuchpolicy", "XMinioAdminNoSuchPolicy"),
-                                 ("no-such-group", "GET", "/minio/admin/v3/group?group=nosuchgroup", "XMinioAdminNoSuchGroup")]:
+# typed IAM errors keep their HTTP status (a flattened copy turned them into 500) and answer {"error": "<message>"}
+for name, method, path in [("no-such-user", "GET", "/api/v1/users/nosuchuser"), ("no-such-policy", "GET", "/api/v1/policies/nosuchpolicy"),
+                           ("no-such-group", "GET", "/api/v1/groups/nosuchgroup")]:
     r = admin(method, path)
-    res(f"typed-error-{name}", r.status_code == 404 and code in r.text, f"{r.status_code} {r.text[:160]}")
+    msg = r.json().get("error", "") if r.headers.get("Content-Type", "").startswith("application/json") else ""
+    res(f"typed-error-{name}", r.status_code == 404 and "exist" in msg, f"{r.status_code} {r.text[:160]}")
 # the surfaces that are routers of their own: KMS (admin signed), STS AssumeRole (SigV4, form body on the S3 root path), and
 # the fallback of a path nothing serves
 r = admin("GET", "/api/v1/kms/status")
 res("kms-status", r.status_code == 200, f"{r.status_code} {r.text[:160]}")
 r = admin("POST", "/api/v1/kms/status")
 res("kms-wrong-method-405", r.status_code == 405, r.status_code)
-r = admin("GET", "/minio/admin/v3/no-such-api")
+r = admin("GET", "/api/v1/no-such-api")
 res("admin-unknown-path-404", r.status_code == 404, r.status_code)
 import boto3
 sts = boto3.client("sts", endpoint_url=EP, aws_access_key_id=AK, aws_secret_access_key=SK, region_name="us-east-1")
