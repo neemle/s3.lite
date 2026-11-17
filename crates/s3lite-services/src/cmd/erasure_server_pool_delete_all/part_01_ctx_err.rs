@@ -133,10 +133,8 @@ impl erasureServerPools {
                 Err(e) => { poolVersions.push(Vec::new()); errs.push(Some(e)); }
             }
         }
-        for err in errs {
-            if let Some(err) = err {
-                return Err(err);
-            }
+        for err in errs.into_iter().flatten() {
+            return Err(err);
         }
 
         let mut all: Vec<deleteAllCopy> = Vec::new();

@@ -99,10 +99,8 @@ impl SiteReplicationSys {
                 .boxed(),
             );
         }
-        for r in futures::future::join_all(wg).await {
-            if let Some((k, e)) = r {
-                errs.insert(k, e);
-            }
+        for (k, e) in futures::future::join_all(wg).await.into_iter().flatten() {
+            errs.insert(k, e);
         }
 
         let mut errdID = String::new();

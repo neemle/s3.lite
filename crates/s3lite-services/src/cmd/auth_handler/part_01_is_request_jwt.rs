@@ -234,10 +234,7 @@ pub fn getSessionToken(r: &http::Request) -> String {
 // Fetch claims in the security token returned by the client, doesn't return
 // errors - upon errors the returned claims map will be empty.
 pub fn mustGetClaimsFromTokenWith(auth: &AuthCtx<'_>, r: &http::Request) -> HashMap<String, serde_json::Value> {
-    match getClaimsFromTokenWith(auth, &getSessionToken(r)) {
-        Ok(claims) => claims,
-        Err(_) => HashMap::new(),
-    }
+    getClaimsFromTokenWith(auth, &getSessionToken(r)).unwrap_or_default()
 }
 
 pub fn mustGetClaimsFromToken(r: &http::Request) -> HashMap<String, serde_json::Value> {

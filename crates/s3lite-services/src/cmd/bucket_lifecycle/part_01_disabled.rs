@@ -71,10 +71,7 @@ pub fn NewLifecycleSys() -> Box<LifecycleSys> {
 
 pub fn ilmTrace(startTime: Timestamp, duration: std::time::Duration, oi: &ObjectInfo, event: &str, metadata: Option<HashMap<String, String>>, err: &str) -> madmin::TraceInfo {
     let sz = oi.GetActualSize().unwrap_or_default();
-    let mut metadata = match metadata {
-        None => HashMap::new(),
-        Some(m) => m,
-    };
+    let mut metadata = metadata.unwrap_or_default();
     metadata.insert("version-id".to_string(), oi.VersionID.clone());
     return madmin::TraceInfo {
         TraceType: madmin::TraceILM,

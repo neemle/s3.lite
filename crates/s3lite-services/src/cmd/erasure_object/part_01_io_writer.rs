@@ -68,11 +68,9 @@ impl std::io::Read for HashReaderSrc {
 
 pub fn countOnlineDisks(onlineDisks: &Vec<Option<Arc<dyn StorageAPI>>>) -> usize {
     let mut online = 0;
-    for onlineDisk in onlineDisks.iter() {
-        if let Some(d) = onlineDisk {
-            if d.IsOnline() {
-                online += 1;
-            }
+    for d in onlineDisks.iter().flatten() {
+        if d.IsOnline() {
+            online += 1;
         }
     }
     online

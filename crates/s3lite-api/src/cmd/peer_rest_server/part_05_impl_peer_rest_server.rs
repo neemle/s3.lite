@@ -174,10 +174,7 @@ impl peerRESTServer {
             Err(_) => (64 * units::MIB) as isize,
         };
 
-        let concurrent = match concurrentStr.parse::<isize>() {
-            Ok(v) => v,
-            Err(_) => 32,
-        };
+        let concurrent = concurrentStr.parse::<isize>().unwrap_or(32);
 
         let duration = match s3lite_time::parse_signed_duration(&durationStr) {
             Ok(v) => v.to_std(),

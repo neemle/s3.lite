@@ -369,11 +369,8 @@ impl erasureObjects {
         }
         // Save success
         g.status = scanStateSuccess;
-        match o.updateMetacacheListing(g.clone(), rpc).await {
-            Ok(meta) => {
-                *g = meta;
-            }
-            Err(_) => {}
+        if let Ok(meta) = o.updateMetacacheListing(g.clone(), rpc).await {
+            *g = meta;
         }
         Ok(())
     }

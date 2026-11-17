@@ -298,13 +298,10 @@ impl Decoder {
 
     /// Err returns the most recent decoder error if any, or nil
     pub fn Err(&self) -> Option<Error> {
-        match &*self.err.lock() {
-            None => None,
-            Some(e) => Some(match e.downcast_ref::<DecoderError>() {
+        (*self.err.lock()).as_ref().map(|e| match e.downcast_ref::<DecoderError>() {
                 Some(de) => Error::new(de.clone()),
                 None => crate::internal::ioutil::OwnedError(e),
-            }),
-        }
+            })
     }
 
     /// MaxDepth will set the maximum recursion depth.

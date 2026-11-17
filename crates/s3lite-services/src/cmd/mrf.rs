@@ -90,10 +90,7 @@ impl mrfState {
             return;
         }
 
-        match self.opCh.try_send(op) {
-            Ok(()) => {}
-            Err(_) => {}
-        }
+        if let Ok(()) = self.opCh.try_send(op) {}
     }
 
     /// Do not accept new MRF operations anymore and start to save

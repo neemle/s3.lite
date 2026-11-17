@@ -39,10 +39,7 @@ impl dataUsageCache {
     // Returns nil if not found.
     pub fn find(&self, path: &str) -> Option<dataUsageEntry> {
         let due = self.Cache.get(&hashPath(path).Key());
-        match due {
-            None => None,
-            Some(due) => Some(due.clone()),
-        }
+        due.map(|due| due.clone())
     }
 
     // isCompacted returns whether an entry is compacted.

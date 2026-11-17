@@ -142,8 +142,8 @@ pub(super) fn tokenize(layout: &str) -> Vec<Tok> {
                     emit!(Tok::ISO8601ShortTZ, 3);
                 }
             }
-            b'.' | b',' => {
-                if b.len() >= i + 2 && (b[i + 1] == b'0' || b[i + 1] == b'9') {
+            b'.' | b','
+                if b.len() >= i + 2 && (b[i + 1] == b'0' || b[i + 1] == b'9') => {
                     let ch = b[i + 1];
                     let mut j = i + 1;
                     while j < b.len() && b[j] == ch {
@@ -160,7 +160,6 @@ pub(super) fn tokenize(layout: &str) -> Vec<Tok> {
                         }
                     }
                 }
-            }
             _ => {}
         }
         // literal char (may be multi-byte)

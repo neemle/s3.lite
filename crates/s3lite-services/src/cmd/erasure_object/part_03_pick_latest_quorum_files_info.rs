@@ -137,11 +137,9 @@ pub fn g14_ignoredTargets() -> Vec<&'static dyn s3lite_errkit::ErrMatch> {
 // in getObjectFileInfo; unreachable ones return StorageError::DiskNotFound or a
 // transport error.
 pub fn allDrivesAnswered(errs: &Vec<Option<Error>>) -> bool {
-    for err in errs.iter() {
-        if let Some(err) = err {
-            if !IsErr(err, &[&StorageError::FileNotFound, &StorageError::FileVersionNotFound, &StorageError::FileCorrupt, &StorageError::VolumeNotFound]) {
-                return false;
-            }
+    for err in errs.iter().flatten() {
+        if !IsErr(err, &[&StorageError::FileNotFound, &StorageError::FileVersionNotFound, &StorageError::FileCorrupt, &StorageError::VolumeNotFound]) {
+            return false;
         }
     }
     true

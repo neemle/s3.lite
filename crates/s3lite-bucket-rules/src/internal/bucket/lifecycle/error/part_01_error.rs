@@ -274,11 +274,10 @@ impl xml_Decoder {
                     }
                     depth -= 1;
                 }
-                xml_Token::CharData(c) => {
-                    if depth == 0 {
+                xml_Token::CharData(c)
+                    if depth == 0 => {
                         s.push_str(&c);
                     }
-                }
                 _ => {}
             }
         }

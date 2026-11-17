@@ -162,11 +162,9 @@ pub async fn initFederatorBackend(app: &'static AppState, buckets: Vec<String>, 
     }
 
     let ctx = GlobalContext.clone();
-    for err in g.Wait().await {
-        if let Some(err) = err {
-            dnsLogIf(&ctx, err, &[]);
-            return;
-        }
+    for err in g.Wait().await.into_iter().flatten() {
+        dnsLogIf(&ctx, err, &[]);
+        return;
     }
 
     for bucket in bucketsInConflict.ToSlice() {

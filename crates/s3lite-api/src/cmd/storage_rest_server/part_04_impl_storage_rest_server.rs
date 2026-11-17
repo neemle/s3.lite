@@ -212,12 +212,9 @@ pub fn keepHTTPReqResponseAlive(w: nethttp::ResponseWriterHandle, r: &mut nethtt
                     // The done() might have been called
                     // concurrently, check for it before we
                     // write the filler byte.
-                    match doneRx.try_recv() {
-                        Ok(err) => {
-                            writeResult!(err);
-                            return;
-                        }
-                        Err(_) => {}
+                    if let Ok(err) = doneRx.try_recv() {
+                        writeResult!(err);
+                        return;
                     }
 
                     // Response not ready, write a filler byte.
@@ -287,12 +284,9 @@ pub fn keepHTTPResponseAlive(w: nethttp::ResponseWriterHandle) -> keepAliveDone 
                     // The done() might have been called
                     // concurrently, check for it before we
                     // write the filler byte.
-                    match doneRx.try_recv() {
-                        Ok(err) => {
-                            writeResult!(err);
-                            return;
-                        }
-                        Err(_) => {}
+                    if let Ok(err) = doneRx.try_recv() {
+                        writeResult!(err);
+                        return;
                     }
 
                     // Response not ready, write a filler byte.

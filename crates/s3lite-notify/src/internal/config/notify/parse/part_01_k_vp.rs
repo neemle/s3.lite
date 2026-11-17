@@ -68,10 +68,7 @@ pub async fn TestSubSysNotificationTargets(
 
     let targetList = fetchSubSysTargets(ctx, cfg, subSys, transport).await?;
 
-    let tgts = match ctxTargets {
-        Some(t) => t,
-        None => HashMap::new(),
-    };
+    let tgts = ctxTargets.unwrap_or_default();
     // for _, target := range targetList { defer target.Close() } -- run after loop below
     let res: Result<()> = async {
         for target in targetList.iter() {

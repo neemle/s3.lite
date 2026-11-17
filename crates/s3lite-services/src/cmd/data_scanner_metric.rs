@@ -275,10 +275,7 @@ impl scannerMetrics {
     pub fn getCycle(&self) -> Option<currentScannerCycle> {
         let p = self;
         let _g = p.cycleInfoMu.lock();
-        match &*p.cycleInfo.lock() {
-            None => None,
-            Some(ci) => Some(ci.clone()),
-        }
+        (*p.cycleInfo.lock()).as_ref().map(|ci| ci.clone())
     }
 
     pub fn report(&self) -> madmin::ScannerMetrics {

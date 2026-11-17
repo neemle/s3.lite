@@ -16,11 +16,9 @@ impl erasureObjects {
         let disks = er.getDisks();
         let (_, errs) = readAllFileInfo(ctx, &disks, "", bucket, object, versionID, false, false).await;
         let mut absent = 0;
-        for err in &errs {
-            if let Some(err) = err {
-                if s3lite_errkit::has(err, &StorageError::FileNotFound) || s3lite_errkit::has(err, &StorageError::FileVersionNotFound) {
-                    absent += 1;
-                }
+        for err in errs.iter().flatten() {
+            if s3lite_errkit::has(err, &StorageError::FileNotFound) || s3lite_errkit::has(err, &StorageError::FileVersionNotFound) {
+                absent += 1;
             }
         }
         if absent < disks.len() / 2 + 1 {

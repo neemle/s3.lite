@@ -34,13 +34,11 @@ impl erasureObjects {
                 locked = Some((lk, lkctx));
             }
             let mut wg = Vec::new();
-            for disk in (self.getDisks)() {
-                if let Some(disk) = disk {
-                    let ctx = &ctx;
-                    wg.push(async move {
-                        let _ = disk.CleanAbandonedData(ctx, bucket.to_string(), object.to_string()).await;
-                    });
-                }
+            for disk in (self.getDisks)().into_iter().flatten() {
+                let ctx = &ctx;
+                wg.push(async move {
+                    let _ = disk.CleanAbandonedData(ctx, bucket.to_string(), object.to_string()).await;
+                });
             }
             futures::future::join_all(wg).await;
             if let Some((lk, lkctx)) = locked {
@@ -247,13 +245,11 @@ pub fn isAllBucketsNotFound(errs: &[Option<Error>]) -> bool {
         return false;
     }
     let mut notFoundCount = 0;
-    for err in errs {
-        if let Some(err) = err {
-            if s3lite_errkit::has(err, &StorageError::VolumeNotFound) {
-                notFoundCount += 1;
-            } else if isErrBucketNotFound(err) {
-                notFoundCount += 1;
-            }
+    for err in errs.iter().flatten() {
+        if s3lite_errkit::has(err, &StorageError::VolumeNotFound) {
+            notFoundCount += 1;
+        } else if isErrBucketNotFound(err) {
+            notFoundCount += 1;
         }
     }
     errs.len() == notFoundCount

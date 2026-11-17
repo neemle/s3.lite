@@ -96,10 +96,7 @@ pub async fn readConfigWithoutMigrateWith(app: &AppState, ctx: &Ctx, objAPI: &dy
 
         data = decryptDataWith(&auth, ctx, &data, &configFile).await?;
 
-        match readServerConfigWith(app, &GlobalContext, objAPI, &data).await {
-            Ok(newCfg) => return Ok(newCfg),
-            Err(_) => {}
-        }
+        if let Ok(newCfg) = readServerConfigWith(app, &GlobalContext, objAPI, &data).await { return Ok(newCfg) }
 
         // Read older `.minio.sys/config/config.json`, if not
         // possible just fail.

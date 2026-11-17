@@ -244,48 +244,45 @@ pub fn newReader(ctx: CancellationToken, src: Box<dyn AnyReader>, size: i64, md5
 
     // Merge the size, MD5 and SHA256 values if src is a Reader.
     // The size may be set to -1 by callers if unknown.
-    match src.takeHashReader() {
-        Some(mut taken) => {
-            // `taken` is owned here (not yet shared), so its state is reached without locking.
-            let rsize = taken.size;
-            let ractual = taken.actualSize;
-            let r = taken.state.get_mut();
-            if r.bytesRead > 0 {
-                return Err(anyhow!("hash: already read from hash reader"));
-            }
-            if r.checksum.0.len() != 0 && MD5.len() != 0 && !etag::Equal(&r.checksum, &etag::ETag(MD5.clone())) {
-                return Err(Error::from(BadDigest {
-                    ExpectedMD5: r.checksum.String(),
-                    CalculatedMD5: md5Hex.to_string(),
-                }));
-            }
-            if r.contentSHA256.len() != 0 && SHA256.len() != 0 && r.contentSHA256 != SHA256 {
-                return Err(Error::from(SHA256Mismatch {
-                    ExpectedSHA256: hex::encode(&r.contentSHA256),
-                    CalculatedSHA256: sha256Hex.to_string(),
-                }));
-            }
-            if rsize >= 0 && size >= 0 && rsize != size {
-                return Err(Error::from(SizeMismatch { Want: rsize, Got: size }));
-            }
-
-            r.checksum = etag::ETag(MD5.clone());
-            r.contentSHA256 = SHA256.clone();
-            if rsize < 0 && size >= 0 {
-                let old = std::mem::replace(&mut r.src, Box::new(PlainReader(Box::new(std::io::empty()))));
-                let shared = Arc::new(PMutex::new(old));
-                r.src = Box::new(EtagWrapReader(etag::Wrap(
-                    Box::new(AsyncAdapter(ioutil::HardLimitReader(Box::new(SharedAny(shared.clone())), size))),
-                    Some(Arc::new(SharedAny(shared))),
-                )));
-                taken.size = size;
-            }
-            if ractual <= 0 && actualSize >= 0 {
-                taken.actualSize = actualSize;
-            }
-            return Ok(taken);
+    if let Some(mut taken) = src.takeHashReader() {
+        // `taken` is owned here (not yet shared), so its state is reached without locking.
+        let rsize = taken.size;
+        let ractual = taken.actualSize;
+        let r = taken.state.get_mut();
+        if r.bytesRead > 0 {
+            return Err(anyhow!("hash: already read from hash reader"));
         }
-        None => {}
+        if r.checksum.0.len() != 0 && MD5.len() != 0 && !etag::Equal(&r.checksum, &etag::ETag(MD5.clone())) {
+            return Err(Error::from(BadDigest {
+                ExpectedMD5: r.checksum.String(),
+                CalculatedMD5: md5Hex.to_string(),
+            }));
+        }
+        if r.contentSHA256.len() != 0 && SHA256.len() != 0 && r.contentSHA256 != SHA256 {
+            return Err(Error::from(SHA256Mismatch {
+                ExpectedSHA256: hex::encode(&r.contentSHA256),
+                CalculatedSHA256: sha256Hex.to_string(),
+            }));
+        }
+        if rsize >= 0 && size >= 0 && rsize != size {
+            return Err(Error::from(SizeMismatch { Want: rsize, Got: size }));
+        }
+
+        r.checksum = etag::ETag(MD5.clone());
+        r.contentSHA256 = SHA256.clone();
+        if rsize < 0 && size >= 0 {
+            let old = std::mem::replace(&mut r.src, Box::new(PlainReader(Box::new(std::io::empty()))));
+            let shared = Arc::new(PMutex::new(old));
+            r.src = Box::new(EtagWrapReader(etag::Wrap(
+                Box::new(AsyncAdapter(ioutil::HardLimitReader(Box::new(SharedAny(shared.clone())), size))),
+                Some(Arc::new(SharedAny(shared))),
+            )));
+            taken.size = size;
+        }
+        if ractual <= 0 && actualSize >= 0 {
+            taken.actualSize = actualSize;
+        }
+        return Ok(taken);
     }
 
     if size >= 0 {

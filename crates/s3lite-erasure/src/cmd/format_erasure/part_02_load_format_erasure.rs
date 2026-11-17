@@ -272,10 +272,8 @@ pub async fn fixFormatErasureV3(storageDisks: &[Option<Arc<dyn StorageAPI>>], en
         }.await;
         errs.push(err);
     }
-    for err in errs {
-        if let Some(err) = err {
-            return Err(err);
-        }
+    for err in errs.into_iter().flatten() {
+        return Err(err);
     }
     Ok(())
 }

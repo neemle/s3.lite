@@ -72,10 +72,7 @@ impl Config {
         self.Sleep = nopts.Sleep;
         self.DriveWorkers = nopts.DriveWorkers;
 
-        self.cache.bitrotCycle = match parseBitrotConfig(&nopts.Bitrot) {
-            Ok(v) => v,
-            Err(_) => -1,
-        };
+        self.cache.bitrotCycle = parseBitrotConfig(&nopts.Bitrot).unwrap_or(-1);
     }
 }
 

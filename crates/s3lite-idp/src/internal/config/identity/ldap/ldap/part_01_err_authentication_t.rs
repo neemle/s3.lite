@@ -62,10 +62,7 @@ impl authError {
 }
 
 pub fn wrapAuthError(err: Option<Error>) -> Option<Error> {
-    match err {
-        None => None,
-        Some(err) => Some(anyhow::Error::new(authError { err })),
-    }
+    err.map(|err| anyhow::Error::new(authError { err }))
 }
 
 /// IsAuthError reports whether err is an LDAP authentication failure.

@@ -138,11 +138,9 @@ pub async fn newErasureServerPools(ctx: &Ctx, endpointServerPools: EndpointServe
             zDeploymentID = *uuid::Uuid::parse_str(&deploymentID).unwrap().as_bytes();
         }
 
-        for storageDisk in storageDisks[i].iter() {
-            if let Some(storageDisk) = storageDisk {
-                if storageDisk.IsLocal() {
-                    localDrives.push(storageDisk.clone());
-                }
+        for storageDisk in storageDisks[i].iter().flatten() {
+            if storageDisk.IsLocal() {
+                localDrives.push(storageDisk.clone());
             }
         }
     }

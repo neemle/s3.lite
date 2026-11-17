@@ -97,10 +97,8 @@ pub async fn newErasureSets(ctx: &Ctx, endpoints: PoolEndpoints, storageDisks: V
             });
         }
 
-        for r in futures::future::join_all(innerFuts).await {
-            if let Some((j, disk)) = r {
-                erasureDisks[i][j] = Some(disk);
-            }
+        for (j, disk) in futures::future::join_all(innerFuts).await.into_iter().flatten() {
+            erasureDisks[i][j] = Some(disk);
         }
     }
 

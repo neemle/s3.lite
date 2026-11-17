@@ -248,11 +248,8 @@ impl BatchJobPool {
                 continue;
             }
             // select { case j.jobCh <- o.req: ... default: }
-            match self.jobCh.try_send(o.req.clone().unwrap()) {
-                Ok(()) => {
-                    o.state = "queued".to_string();
-                }
-                Err(_) => {}
+            if let Ok(()) = self.jobCh.try_send(o.req.clone().unwrap()) {
+                o.state = "queued".to_string();
             }
         }
     }

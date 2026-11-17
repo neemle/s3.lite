@@ -185,10 +185,8 @@ impl erasureServerPools {
                 Err(e) => { poolVersions.push(Vec::new()); errs.push(Some(e)); }
             }
         }
-        for err in errs {
-            if let Some(err) = err {
-                return (Vec::new(), Vec::new(), Some(err));
-            }
+        for err in errs.into_iter().flatten() {
+            return (Vec::new(), Vec::new(), Some(err));
         }
 
         let vc = self.deps.buckets.bucket_versioning_sys.Get(bucket).await.ok();

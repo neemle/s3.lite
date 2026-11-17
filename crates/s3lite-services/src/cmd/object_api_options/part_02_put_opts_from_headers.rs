@@ -50,10 +50,7 @@ pub fn putOptsFromHeaders(ctx: &Ctx, hdr: &http::Header, metadata: Option<HashMa
         };
     }
 
-    let metadata = match metadata {
-        Some(m) => m,
-        None => HashMap::new(),
-    };
+    let metadata = metadata.unwrap_or_default();
 
     if crypto::S3KMS.IsRequested(hdr) {
         let (keyID, context) = crypto::S3KMS.ParseHTTP(Some(hdr))?;

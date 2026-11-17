@@ -62,14 +62,11 @@ pub async fn xlStorageNSScanner(app: &'static AppState, s: &Arc<xlStorage>, ctx:
         Ok((r, _)) => {
             err = None;
             if r.HasActiveRules("", true) {
-                match app.repl.bucket_target_sys.ListBucketTargets(ctx, &cache.Info.Name) {
-                    Ok(tgts) => {
-                        cache.Info.replication = replicationConfig {
-                            Config: Some((*r).clone()),
-                            remotes: Some(tgts),
-                        };
-                    }
-                    Err(_) => {}
+                if let Ok(tgts) = app.repl.bucket_target_sys.ListBucketTargets(ctx, &cache.Info.Name) {
+                    cache.Info.replication = replicationConfig {
+                        Config: Some((*r).clone()),
+                        remotes: Some(tgts),
+                    };
                 }
             }
             rcfg = Some(r);

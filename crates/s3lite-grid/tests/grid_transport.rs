@@ -248,10 +248,7 @@ async fn stream_cancel_reaches_the_server() {
     ctx.cancel();
     tokio::time::timeout(Duration::from_secs(5), rx.recv()).await.expect("server handler context was not canceled").unwrap();
     let r = stream.responses.recv().await;
-    match r {
-        Some(resp) => assert!(resp.Err.is_some()),
-        None => {}
-    }
+    if let Some(resp) = r { assert!(resp.Err.is_some()) }
     eventually("muxes released", Duration::from_secs(3), || conn.outgoing.Size() == 0 && grid.Managers[1].Connection(&grid.Hosts[0]).unwrap().inStream.Size() == 0).await;
     grid.Cleanup();
 }

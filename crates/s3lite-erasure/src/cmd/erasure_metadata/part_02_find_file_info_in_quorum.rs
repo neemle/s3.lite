@@ -45,10 +45,10 @@ pub fn findFileInfoInQuorum(ctx: &Ctx, metaArr: &[FileInfo], modTime: &Timestamp
 
             if meta.IsRemote() {
                 // ILM transition fields
-                h.update(format!("{}", meta.TransitionStatus).as_bytes());
-                h.update(format!("{}", meta.TransitionTier).as_bytes());
-                h.update(format!("{}", meta.TransitionedObjName).as_bytes());
-                h.update(format!("{}", meta.TransitionVersionID).as_bytes());
+                h.update(meta.TransitionStatus.to_string().as_bytes());
+                h.update(meta.TransitionTier.to_string().as_bytes());
+                h.update(meta.TransitionedObjName.to_string().as_bytes());
+                h.update(meta.TransitionVersionID.to_string().as_bytes());
             }
 
             // If metadata says encrypted, ask for it in quorum.

@@ -161,7 +161,7 @@ pub fn printServerCommonMsg(app: App, apiEndpoints: Vec<String>) {
         logger::Startup(&(color::Blue("   RootUser: ") + &color::Bold(&format!("{} ", cred.AccessKey))), &[]);
         logger::Startup(&(color::Blue("   RootPass: ") + &color::Bold(&format!("{} \n", cred.SecretKey))), &[]);
         if region != "" {
-            logger::Startup(&(color::Blue("   Region: ") + &color::Bold(&format!("{}", sprintf_s(&getFormatStr(region.len(), 2), &region)))), &[]);
+            logger::Startup(&(color::Blue("   Region: ") + &color::Bold(&sprintf_s(&getFormatStr(region.len(), 2), &region).to_string())), &[]);
         }
     }
 

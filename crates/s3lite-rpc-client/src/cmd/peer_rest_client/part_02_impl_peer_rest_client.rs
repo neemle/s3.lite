@@ -22,10 +22,7 @@ impl peerRESTClient {
     // after verifying format.json
     // NOTE: Go checks `client == nil` => errPeerNotReachable; callers hold Option<Arc<peerRESTClient>> here, see callWithContextOpt.
     pub async fn callWithContext(&self, ctx: &grid::Ctx, method: &str, values: Option<url::Values>, body: Option<rest::RequestBody>, length: i64) -> Result<Box<dyn xioutil::IoReadCloser + Send>> {
-        let values = match values {
-            None => url::Values::default(),
-            Some(v) => v,
-        };
+        let values = values.unwrap_or_default();
 
         let respBody = self.restClient.Call(&ctx.to_token(), method, &values, body, length).await;
         match respBody {

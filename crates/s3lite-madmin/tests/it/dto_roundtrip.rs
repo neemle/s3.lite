@@ -201,10 +201,8 @@ pub fn check_with<T: Serialize + DeserializeOwned + Default + std::fmt::Debug>(d
 fn positional_form<T: Serialize + DeserializeOwned>(filled: &Value) -> Result<(), String> {
     let Some(fields) = filled.as_object() else { return Ok(()) };
     let array = Value::Array(fields.values().cloned().collect());
-    for decoded in [serde_json::from_value::<T>(array.clone()), serde_json::from_str::<T>(&array.to_string())] {
-        if let Ok(t) = decoded {
-            to_v(&t)?;
-        }
+    for t in [serde_json::from_value::<T>(array.clone()), serde_json::from_str::<T>(&array.to_string())].into_iter().flatten() {
+        to_v(&t)?;
     }
     Ok(())
 }
