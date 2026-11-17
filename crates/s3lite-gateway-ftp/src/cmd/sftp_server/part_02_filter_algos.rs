@@ -107,7 +107,7 @@ pub async fn startSFTPServer(gw: Arc<GatewayCtx>, args: Vec<String>) {
                         unreachable!()
                     }
                 };
-                if port < 1 || port > 65535 {
+                if !(1..=65535).contains(&port) {
                     logger::Fatal(&anyhow!("invalid arguments passed to --sftp={}, (port number must be between 1 to 65535)", arg), "unable to start SFTP server", &[]);
                 }
                 publicIP = host.to_string();

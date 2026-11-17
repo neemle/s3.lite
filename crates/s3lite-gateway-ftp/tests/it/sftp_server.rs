@@ -397,6 +397,6 @@ async fn dropped_connection_aborts_the_upload() {
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     }
     let ev = srv.mem.events.lock().unwrap().clone();
-    assert!(ev.iter().any(|e| e.starts_with("transfer-error /b/partial.bin")), "{:?}", ev);
+    assert!(ev.iter().any(|e| e.starts_with("transfer-error /b/partial.bin")), "{ev:?}");
     srv.task.abort();
 }

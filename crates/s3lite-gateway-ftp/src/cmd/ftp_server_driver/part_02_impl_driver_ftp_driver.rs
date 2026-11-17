@@ -14,7 +14,7 @@ use super::*;
 // the path of a libunftp call as the S3 path `/bucket/key`
 fn objPath(p: impl AsRef<Path>) -> String {
     let s = p.as_ref().to_string_lossy().replace('\\', "/");
-    if s.starts_with('/') { s } else { format!("/{}", s) }
+    if s.starts_with('/') { s } else { format!("/{s}") }
 }
 
 // the FTP status of a failed gateway call: an access failure, a missing command, or any other failure as a permanent
@@ -368,9 +368,6 @@ pub async fn checkPasswd(gw: &GatewayCtx, username: &str, password: &str) -> Res
         return Ok(subtle_ConstantTimeCompare(sa.SecretKey.as_bytes(), password.as_bytes()) == 1);
     }
 
-    let ui = match env.user(username).await {
-        Some(ui) => ui,
-        None => return Ok(false),
-    };
+    let Some(ui) = env.user(username).await else { return Ok(false) };
     Ok(subtle_ConstantTimeCompare(ui.SecretKey.as_bytes(), password.as_bytes()) == 1)
 }

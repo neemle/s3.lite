@@ -89,7 +89,7 @@ impl GatewayEnv for LdapEnv {
         Ok(if norm_dn.contains("uid=dave,") { 0 } else { 2 })
     }
     fn ldap_expiry(&self) -> anyhow::Result<Duration> {
-        Ok(Duration::from_secs(3600))
+        Ok(Duration::from_hours(1))
     }
     async fn issue_ldap_credentials(&self, claims: serde_json::Map<String, serde_json::Value>, parent: &str, groups: Vec<String>) -> anyhow::Result<auth::Credentials> {
         self.0.issued.lock().push(Issued { claims, parent: parent.to_string(), groups: groups.clone() });
@@ -215,7 +215,7 @@ async fn ftp_requests_of_an_ldap_user_are_signed_with_the_issued_credentials() {
         assert_eq!(s.access_key, ISSUED_AK, "{s:?}");
         assert_eq!(s.session_token, "ldap-issued-token", "{s:?}");
     }
-    let issued = f.issued.lock().iter().rev().find(|i| i.claims.get("ldapUsername").map(|v| v == "carol").unwrap_or(false) && i.claims.contains_key("ldapActualUser")).cloned().expect("issued by the FTP flow");
+    let issued = f.issued.lock().iter().rev().find(|i| i.claims.get("ldapUsername").is_some_and(|v| v == "carol") && i.claims.contains_key("ldapActualUser")).cloned().expect("issued by the FTP flow");
     assert_eq!(issued.claims["ldapActualUser"], "uid=carol,ou=People,dc=example,dc=org");
     assert_eq!(issued.claims["ldapAttrib_memberOf"], serde_json::json!(["a", "b"]), "the FTP flow keeps multi-valued attributes");
 

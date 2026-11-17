@@ -98,9 +98,9 @@ pub struct Server {
 // net.JoinHostPort
 fn joinHostPort(host: &str, port: i32) -> String {
     if host.contains(':') {
-        format!("[{}]:{}", host, port)
+        format!("[{host}]:{port}")
     } else {
-        format!("{}:{}", host, port)
+        format!("{host}:{port}")
     }
 }
 
@@ -110,7 +110,7 @@ fn listenTCP(host: &str, port: i32, keepAlive: Duration) -> std::io::Result<std:
     let (domain, addr): (Domain, std::net::SocketAddr) = if host.is_empty() {
         (Domain::IPV6, std::net::SocketAddr::from(([0u16; 8], port as u16)))
     } else {
-        let ip: std::net::IpAddr = host.parse().map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidInput, format!("lookup {}: no such host", host)))?;
+        let ip: std::net::IpAddr = host.parse().map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidInput, format!("lookup {host}: no such host")))?;
         (if ip.is_ipv4() { Domain::IPV4 } else { Domain::IPV6 }, std::net::SocketAddr::new(ip, port as u16))
     };
     let sock = match Socket::new(domain, Type::STREAM, Some(Protocol::TCP)) {
@@ -152,7 +152,7 @@ pub fn NewServer(mut options: Options) -> Result<Server> {
         return Err(ErrInvalidPort());
     }
     if options.SSHHandshakeDeadline.is_zero() {
-        options.SSHHandshakeDeadline = Duration::from_secs(2 * 60);
+        options.SSHHandshakeDeadline = Duration::from_mins(2);
     }
     let listener = listenTCP(&options.PublicIP, options.Port, options.ConnectionKeepAlive)
         .map_err(|e| {
@@ -191,10 +191,7 @@ impl Server {
     /// Listen - starts the SFTP server: accepts connections until the server is shut down or the listener fails.
     pub async fn Listen(&self) -> Result<()> {
         self.logger.Info(ServerStarted, &format!("SFTP Server listening on {}", joinHostPort(&self.publicIP, self.port)));
-        let std_l = match self.listener.lock().take() {
-            Some(l) => l,
-            None => return Ok(()),
-        };
+        let Some(std_l) = self.listener.lock().take() else { return Ok(()) };
         let listener = tokio::net::TcpListener::from_std(std_l)?;
         // One `Notified` for the whole loop, enabled before the `closed` check: `notify_waiters` only wakes futures that
         // exist, so a ShutDown that lands between two loop iterations (right after an accept) must not be lost, or
@@ -220,7 +217,7 @@ impl Server {
                         return Ok(());
                     }
                     if err.kind() == std::io::ErrorKind::TimedOut {
-                        self.logger.Error(AcceptNetworkError, &anyhow!("error accepting connections: {}", err));
+                        self.logger.Error(AcceptNetworkError, &anyhow!("error accepting connections: {err}"));
                         continue;
                     }
                     return Err(err.into());
@@ -231,13 +228,10 @@ impl Server {
 
     // BeforeHandle hook: false drops the accepted connection (Go closes it and continues).
     fn admit(&self, accepted: &std::io::Result<(tokio::net::TcpStream, std::net::SocketAddr)>) -> bool {
-        match &self.beforeHandle {
-            None => true,
-            Some(f) => match accepted {
+        self.beforeHandle.as_ref().is_none_or(|f| match accepted {
                 Ok((_, remote)) => f(Some(remote), None),
                 Err(e) => f(None, Some(e)),
-            },
-        }
+            })
     }
 
     fn spawnConn(&self, stream: tokio::net::TcpStream, remote: std::net::SocketAddr) {

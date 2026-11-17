@@ -165,7 +165,7 @@ async fn handle(st: Arc<Mutex<State>>, req: Request<Incoming>) -> Response<Full<
     route(&st, method, &bucket, &key, &query, &range, body, &path)
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "the stub takes the request already split into its parts")]
 fn route(st: &Arc<Mutex<State>>, method: Method, bucket: &str, key: &str, query: &HashMap<String, String>, range: &str, body: Vec<u8>, path: &str) -> Response<Full<Bytes>> {
     let mut s = st.lock();
     if bucket.is_empty() {
@@ -235,7 +235,7 @@ fn list_objects(s: &State, bucket: &str, query: &HashMap<String, String>) -> Res
     xml(200, format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListBucketResult xmlns=\"{XMLNS}\"><Name>{bucket}</Name><Prefix>{prefix}</Prefix><KeyCount>0</KeyCount><MaxKeys>1000</MaxKeys><Delimiter>{delimiter}</Delimiter><IsTruncated>false</IsTruncated>{contents}{common}</ListBucketResult>"))
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "the stub takes the request already split into its parts")]
 fn object_route(s: &mut State, method: Method, bucket: &str, key: &str, query: &HashMap<String, String>, range: &str, body: Vec<u8>, path: &str) -> Response<Full<Bytes>> {
     if !s.buckets.contains_key(bucket) {
         return if method == Method::HEAD { empty(404) } else { s3_error(404, "NoSuchBucket", "no such bucket", path) };

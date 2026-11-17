@@ -180,10 +180,7 @@ pub async fn authenticateSSHConnection(gw: &GatewayCtx, login: &str, key: Option
 
 // the login of a built-in user: its secret key by password, or a certificate of the trusted user CA
 async fn internalAuth(gw: &GatewayCtx, user: &str, login: &str, key: Option<LoginKey<'_>>, pass: Option<&[u8]>) -> Result<SessionCreds> {
-    let ui = match gw.env().user(user).await {
-        Some(ui) => ui,
-        None => return Err(IamError::NoSuchUser.into()),
-    };
+    let Some(ui) = gw.env().user(user).await else { return Err(IamError::NoSuchUser.into()) };
 
     if gw.trusted_ca().is_some() && pass.is_none() {
         let verified = key.map(|key| validateClientKeyIsTrusted(gw, login, key));
@@ -207,7 +204,7 @@ async fn serviceAccountLogin(gw: &GatewayCtx, user: &str, pass: &[u8]) -> Result
     if subtle_ConstantTimeCompare(sa.SecretKey.as_bytes(), pass) != 1 {
         return Err(authentication_failed());
     }
-    Ok(Some(SessionCreds { access_key: sa.AccessKey.clone(), secret_key: sa.SecretKey.clone(), session_token: String::new() }))
+    Ok(Some(SessionCreds { access_key: sa.AccessKey.clone(), secret_key: sa.SecretKey, session_token: String::new() }))
 }
 
 // with a public key login, the `sshPublicKey` attribute has to hold the key the client logged in with

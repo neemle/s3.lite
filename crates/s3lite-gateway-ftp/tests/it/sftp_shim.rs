@@ -10,10 +10,10 @@ struct Rec(Mutex<Vec<String>>);
 
 impl Logger for Rec {
     fn Info(&self, tag: LogType, msg: &str) {
-        self.0.lock().unwrap().push(format!("info {} {}", tag, msg));
+        self.0.lock().unwrap().push(format!("info {tag} {msg}"));
     }
     fn Error(&self, tag: LogType, err: &anyhow::Error) {
-        self.0.lock().unwrap().push(format!("error {} {}", tag, err));
+        self.0.lock().unwrap().push(format!("error {tag} {err}"));
     }
 }
 
@@ -49,7 +49,7 @@ fn option_validation_texts() {
     o.Logger = None;
     assert_eq!(err_of(o), "logger interface is not defined");
     for port in [0, -1, 65536, 100000] {
-        assert_eq!(err_of(opts(port).0), "port must not be 0 or bigger then 65535", "port {}", port);
+        assert_eq!(err_of(opts(port).0), "port must not be 0 or bigger then 65535", "port {port}");
     }
 }
 

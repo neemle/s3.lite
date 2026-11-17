@@ -39,7 +39,7 @@ async fn defaults_refuse_every_login_and_contexts_do_not_share_an_environment() 
     assert!(!checkPasswd(&gw, "alice", "secret").await.unwrap());
     let d = NewFTPDriver(gw.clone());
     let stat = d.metadata(&user, "/bucket/key").await.err().expect("no client without a user");
-    assert!(stat.get_io_error().map(|e| e.to_string().to_lowercase().contains("user")).unwrap_or(false), "{stat}");
+    assert!(stat.get_io_error().is_some_and(|e| e.to_string().to_lowercase().contains("user")), "{stat}");
     let ssh = authenticateSSHConnection(&gw, "alice", None, Some(b"secret")).await.unwrap_err();
     assert!(ssh.to_string().to_lowercase().contains("user"), "{ssh}");
 

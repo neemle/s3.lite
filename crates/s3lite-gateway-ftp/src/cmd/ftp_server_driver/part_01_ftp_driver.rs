@@ -45,7 +45,7 @@ impl UserDetail for FtpUser {}
 // the principal of a login carries the client address in front of the login name: libunftp hands only the principal to the
 // user detail provider
 fn principalName(ip: IpAddr, user: &str) -> String {
-    format!("{}|{}", ip, user)
+    format!("{ip}|{user}")
 }
 
 /// Turns the principal the authenticator returned into the [`FtpUser`] of the session.

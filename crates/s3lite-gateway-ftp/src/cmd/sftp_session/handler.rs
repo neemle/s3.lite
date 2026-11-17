@@ -59,7 +59,7 @@ fn clean_slashes(p: &str) -> String {
     }
     let body = out.join("/");
     match (rooted, body.is_empty()) {
-        (true, _) => format!("/{}", body),
+        (true, _) => format!("/{body}"),
         (false, true) => ".".to_string(),
         (false, false) => body,
     }
@@ -71,7 +71,7 @@ fn abs_path(p: &str) -> String {
     if c.starts_with('/') {
         c
     } else {
-        clean_slashes(&format!("/{}", c))
+        clean_slashes(&format!("/{c}"))
     }
 }
 
