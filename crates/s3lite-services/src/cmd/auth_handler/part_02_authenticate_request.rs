@@ -124,16 +124,23 @@ pub fn deleteObjectAction(versionID: &str) -> policy::Action {
 }
 
 pub fn actionUsesObjectVersion(action: policy::Action) -> bool {
-    match action {
-        policy::DeleteObjectAction | policy::DeleteObjectVersionAction |
-        policy::ReplicateDeleteAction | policy::BypassGovernanceRetentionAction |
-        policy::GetObjectAction | policy::GetObjectVersionAction |
-        policy::GetObjectAttributesAction | policy::GetObjectVersionAttributesAction |
-        policy::GetObjectTaggingAction | policy::GetObjectVersionTaggingAction |
-        policy::PutObjectTaggingAction | policy::PutObjectVersionTaggingAction |
-        policy::DeleteObjectTaggingAction | policy::DeleteObjectVersionTaggingAction => true,
-        _ => false,
-    }
+    matches!(
+        action,
+        policy::DeleteObjectAction
+            | policy::DeleteObjectVersionAction
+            | policy::ReplicateDeleteAction
+            | policy::BypassGovernanceRetentionAction
+            | policy::GetObjectAction
+            | policy::GetObjectVersionAction
+            | policy::GetObjectAttributesAction
+            | policy::GetObjectVersionAttributesAction
+            | policy::GetObjectTaggingAction
+            | policy::GetObjectVersionTaggingAction
+            | policy::PutObjectTaggingAction
+            | policy::PutObjectVersionTaggingAction
+            | policy::DeleteObjectTaggingAction
+            | policy::DeleteObjectVersionTaggingAction
+    )
 }
 
 pub async fn authorizeRequestWithExistingTagsWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &http::Request, action: policy::Action, existingTags: &str) -> APIErrorCode {

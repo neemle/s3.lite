@@ -180,10 +180,7 @@ pub struct BatchJobReplicateSource {
 impl BatchJobReplicateSource {
     // ValidPath returns true if path is valid
     pub fn ValidPath(&self) -> bool {
-        match self.Path.as_str() {
-            "on" | "off" | "auto" | "" => true,
-            _ => false,
-        }
+        matches!(self.Path.as_str(), "on" | "off" | "auto" | "")
     }
 }
 
