@@ -109,9 +109,8 @@ pub async fn getHealReplicateObjectInfo(app: &'static AppState, mut oi: ObjectIn
     let tgtStatuses = replicationStatusesMap(&oi.ReplicationStatusInternal);
     let purgeStatuses = versionPurgeStatusesMap(&oi.VersionPurgeStatusInternal);
     let existingObjResync = rcfg.Resync(app, &oi, &dsc, &tgtStatuses).await;
-    let tm = DateTime::parse_from_rfc3339(userDefined.get(&format!("{}{}", ReservedMetadataPrefixLower, ReplicationTimestamp)).map(std::string::String::as_str).unwrap_or(""))
-        .map(|t| t.with_timezone(&Utc))
-        .unwrap_or_default();
+    let tm = DateTime::parse_from_rfc3339(userDefined.get(&format!("{}{}", ReservedMetadataPrefixLower, ReplicationTimestamp)).map_or("", std::string::String::as_str))
+        .map_or_default(|t| t.with_timezone(&Utc));
     let mut rstate = oi.ReplicationState();
     rstate.ReplicateDecisionStr = dsc.String();
     let asz = oi.GetActualSize().unwrap_or_default();

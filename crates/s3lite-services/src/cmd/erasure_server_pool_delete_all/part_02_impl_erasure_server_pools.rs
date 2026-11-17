@@ -59,7 +59,7 @@ impl erasureServerPools {
             all.versions = versions;
             all.events = events;
             all.err = err.map(s3lite_errkit::Shared::new);
-            if (all.err.is_some() || all.versions.len() > 0)
+            if (all.err.is_some() || !all.versions.is_empty())
                 && let Err(mut err) = all.expiryApplies(bucket, object, &ObjectOptions { DeletePrefix: true, ..Default::default() }) {
                     if let Some(aerr) = all.err.take() {
                         // The history refused, not the rule: fail with it, which
@@ -79,7 +79,7 @@ impl erasureServerPools {
         if opts.Expiration.Expire && !deleteAllApproved(&history, &approved) {
             return Err(fail(Error::new(InsufficientWriteQuorum { ..Default::default() })));
         }
-        if history.len() == 0 {
+        if history.is_empty() {
             res.lock().Complete = true;
             return Ok(ObjectInfo { Bucket: bucket.to_string(), Name: name, ..Default::default() });
         }
@@ -176,10 +176,7 @@ pub trait deleteAllWritesAdd {
 
 impl deleteAllWritesAdd for Option<deleteAllWrites> {
     fn add(&mut self, fi: &FileInfo) {
-        let w = match self {
-            None => return,
-            Some(w) => w,
-        };
+        let Some(w) = self else { return };
         let key = (deleteAllVersionID(&fi.VersionID), fi.Metadata.get(xhttp::AmzObjectTagging).cloned().unwrap_or_default());
         if w.seen.get(&key).copied().unwrap_or(false) {
             return;
@@ -239,9 +236,8 @@ impl erasureObjects {
                 }
                 return Err(errDeleteAllHistoryUnavailable());
             }
-            let versions = match xl.ListVersions(bucket, object, false) {
-                Ok(v) => v,
-                Err(_) => return Err(errDeleteAllHistoryUnavailable()),
+            let Ok(versions) = xl.ListVersions(bucket, object, false) else {
+                return Err(errDeleteAllHistoryUnavailable());
             };
             for fi in &versions {
                 // A minority-drive or other-pool revision can be hidden by the

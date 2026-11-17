@@ -58,7 +58,7 @@ impl erasureObjects {
             if !opts.Transition.ExpireRestored {
                 return Err(anyhow::Error::new(LifecycleError::LifecycleNotApplicable));
             }
-            if opts.VersionID != "" {
+            if !opts.VersionID.is_empty() {
                 return Err(VersionNotFound {
                     Bucket: bucket.to_string(),
                     Object: object.to_string(),
@@ -79,7 +79,7 @@ impl erasureObjects {
                 // must not proceed further for safety reasons. attempt a MRF heal
                 // while we see such quorum errors.
                 let (goi, _, gerr) = self.getObjectInfoAndQuorum(bucket, object, &opts).await;
-                if gerr.is_some() && goi.Name == "" {
+                if gerr.is_some() && goi.Name.is_empty() {
                     let gerr = gerr.unwrap();
                     if s3lite_errkit::find::<_, InsufficientReadQuorum>(&gerr).is_some() {
                         // Add an MRF heal for next time.
@@ -106,7 +106,7 @@ impl erasureObjects {
                         if !opts.Transition.ExpireRestored {
                             return Err(anyhow::Error::new(LifecycleError::LifecycleNotApplicable));
                         }
-                        if goi.VersionID != "" {
+                        if !goi.VersionID.is_empty() {
                             return Err(VersionNotFound {
                                 Bucket: bucket.to_string(),
                                 Object: object.to_string(),
@@ -131,14 +131,14 @@ impl erasureObjects {
         // An ILM version expiry that the pools checked with the versions in all
         // pools; the set still guards the protection it reads, see
         // checkedExpiryRefused.
-        let checkedExpiry = opts.Expiration.Expire && opts.Expiration.CheckedAllPools && opts.VersionID != "" && !opts.Transition.ExpireRestored;
+        let checkedExpiry = opts.Expiration.Expire && opts.Expiration.CheckedAllPools && !opts.VersionID.is_empty() && !opts.Transition.ExpireRestored;
 
         let storageDisks = self.getDisks();
         let mut versionFound = true;
         let mut objInfo = ObjectInfo { VersionID: opts.VersionID.clone(), ..Default::default() }; // version id needed in Delete API response.
         let (mut goi, _, gerr) = self.getObjectInfoAndQuorum(bucket, object, &opts).await;
         let mut tryDel = false;
-        if gerr.is_some() && goi.Name == "" {
+        if gerr.is_some() && goi.Name.is_empty() {
             let gerr_ref = gerr.as_ref().unwrap();
             if s3lite_errkit::find::<_, InsufficientReadQuorum>(&gerr_ref).is_some() {
                 // A restored-copy expiry needs fresh metadata to confirm its target
@@ -202,8 +202,8 @@ impl erasureObjects {
         // version is returned as latest by getObjectInfoAndQuorum above.
         let mut retOI = goi.clone();
         let mut retErr: Option<s3lite_errkit::Shared> = gerr.clone();
-        if !opts.Versioned && !opts.DeleteMarker && opts.VersionID == "" && (opts.EvalRetentionBypassFn.is_some() || opts.RefuseLockedOverwrite)
-            && gerr.is_none() && goi.VersionID != "" && goi.VersionID != nullVersionID {
+        if !opts.Versioned && !opts.DeleteMarker && opts.VersionID.is_empty() && (opts.EvalRetentionBypassFn.is_some() || opts.RefuseLockedOverwrite)
+            && gerr.is_none() && !goi.VersionID.is_empty() && goi.VersionID != nullVersionID {
                 let mut nullOpts = opts.clone();
                 nullOpts.VersionID = nullVersionID.to_string();
                 let (a, _, c) = self.getObjectInfoAndQuorum(bucket, object, &nullOpts).await;
@@ -217,12 +217,12 @@ impl erasureObjects {
 
         if let Some(f) = &opts.EvalRetentionBypassFn {
             f(retOI.clone(), retErr.as_ref().map(s3lite_errkit::Shared::error)).await?;
-        } else if opts.RefuseLockedOverwrite && !opts.Versioned && !opts.DeleteMarker && opts.VersionID == "" {
+        } else if opts.RefuseLockedOverwrite && !opts.Versioned && !opts.DeleteMarker && opts.VersionID.is_empty() {
             refuseLockedMarkerOverwrite(&GlobalContext, bucket, object, nullVersionID, &retOI, retErr.as_ref())?;
         }
 
         // A delete marker that names a stored version replaces it.
-        if opts.RefuseLockedOverwrite && opts.DeleteMarker && opts.VersionID != "" {
+        if opts.RefuseLockedOverwrite && opts.DeleteMarker && !opts.VersionID.is_empty() {
             refuseLockedMarkerOverwrite(&GlobalContext, bucket, object, &opts.VersionID, &goi, gerr.as_ref())?;
         }
 
@@ -239,7 +239,7 @@ impl erasureObjects {
                     if !opts.Transition.ExpireRestored {
                         return Err(anyhow::Error::new(LifecycleError::LifecycleNotApplicable));
                     }
-                    if goi.VersionID != "" {
+                    if !goi.VersionID.is_empty() {
                         return Err(VersionNotFound {
                             Bucket: bucket.to_string(),
                             Object: object.to_string(),
@@ -258,12 +258,12 @@ impl erasureObjects {
         }
 
         //  Determine whether to mark object deleted for replication
-        let mut markDelete = goi.VersionID != "";
+        let mut markDelete = !goi.VersionID.is_empty();
 
         // Default deleteMarker to true if object is under versioning
         let mut deleteMarker = opts.Versioned;
 
-        if opts.VersionID != "" {
+        if !opts.VersionID.is_empty() {
             // case where replica version needs to be deleted on target cluster
             if versionFound && opts.DeleteMarkerReplicationStatus() == *replication::Replica {
                 markDelete = false;
@@ -320,7 +320,7 @@ impl erasureObjects {
                 if !deleteMarker {
                     // versioning suspended means we add `null` version as
                     // delete marker, if its not decided already.
-                    deleteMarker = opts.VersionSuspended && opts.VersionID == "";
+                    deleteMarker = opts.VersionSuspended && opts.VersionID.is_empty();
                 }
                 let mut fi = FileInfo {
                     Name: object.to_string(),
@@ -336,7 +336,7 @@ impl erasureObjects {
                 if opts.SkipFreeVersion {
                     fi.SetSkipTierFreeVersion();
                 }
-                if opts.VersionID != "" {
+                if !opts.VersionID.is_empty() {
                     fi.VersionID = opts.VersionID.clone();
                 } else if opts.Versioned {
                     fi.VersionID = mustGetUUID();

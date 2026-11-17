@@ -94,7 +94,7 @@ pub async fn replicateObject(app: &'static AppState, ctx: &Ctx, mut ri: Replicat
             let Some(tgt) = tgt else {
                 replLogOnceIf(
                     &ctx,
-                    anyhow!("failed to get target for bucket:{} arn:{}", bucket, tgtArn),
+                    anyhow!("failed to get target for bucket:{bucket} arn:{tgtArn}"),
                     tgtArn,
                     &[],
                 );

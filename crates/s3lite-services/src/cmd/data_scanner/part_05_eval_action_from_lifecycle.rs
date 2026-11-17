@@ -36,12 +36,12 @@ pub async fn evalActionFromLifecycle(ctx: &Ctx, lc: lifecycle::Lifecycle, lr: lo
 
         lifecycle::DeleteVersionAction | lifecycle::DeleteRestoredVersionAction => {
             // Defensive code, should never happen
-            if obj.VersionID == "" {
+            if obj.VersionID.is_empty() {
                 return lifecycle::Event { Action: lifecycle::NoneAction, ..Default::default() };
             }
             if lr.LockEnabled && enforceRetentionForDeletion(ctx, &obj) {
                 if *serverDebugLog {
-                    if obj.VersionID != "" {
+                    if !obj.VersionID.is_empty() {
                         console::Debugf(&format!("{} lifecycle: {} v({}) is locked, not deleting\n", *applyActionsLogPrefix, obj.Name, obj.VersionID));
                     } else {
                         console::Debugf(&format!("{} lifecycle: {} is locked, not deleting\n", *applyActionsLogPrefix, obj.Name));
@@ -143,7 +143,7 @@ pub async fn applyExpiryOnNonTransitionedObjects(app: &'static AppState, ctx: &C
         }
         dobj = dres.unwrap();
         scheduleILMExpiryReplication(app, ctx, objLayer.clone(), &obj, &dobj);
-        if dobj.Name == "" {
+        if dobj.Name.is_empty() {
             dobj = obj.clone();
         }
 
@@ -281,7 +281,7 @@ impl scannerItem {
     // healReplication will heal a scanned item that has failed replication.
     pub async fn healReplication(&self, app: &'static AppState, ctx: &Ctx, oi: ObjectInfo, sizeS: &mut sizeSummary) {
         let i = self;
-        if oi.VersionID == "" {
+        if oi.VersionID.is_empty() {
             return;
         }
         if i.replication.Config.is_none() {
@@ -292,7 +292,7 @@ impl scannerItem {
             return;
         }
 
-        if sizeS.replTargetStats.is_empty() && roi.TargetStatuses.len() > 0 {
+        if sizeS.replTargetStats.is_empty() && !roi.TargetStatuses.is_empty() {
             sizeS.replTargetStats = HashMap::new();
         }
 

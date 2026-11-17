@@ -66,7 +66,7 @@ pub async fn renameData(disks: &Vec<Option<Arc<dyn StorageAPI>>>, srcBucket: &st
     let mut errs = g.Wait().await;
 
     let mut err = reduceWriteQuorumErrs(&GlobalContext, &mut errs, &g14_ignoredTargets(), writeQuorum);
-    if err.as_ref().map(|e| s3lite_errkit::has(e, &StorageError::CommitMetaMissing)).unwrap_or(false) {
+    if err.as_ref().is_some_and(|e| s3lite_errkit::has(e, &StorageError::CommitMetaMissing)) {
         // Commit metadata went missing on a quorum of drives; the write
         // did not commit. Return a 503 class error so clients retry
         // instead of treating the object as absent (404).
