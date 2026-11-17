@@ -19,7 +19,7 @@ pub struct MonitoredReader {
     pub r: Box<dyn AsyncRead + Send + Unpin>,
     pub throttle: Option<Arc<parking_lot::RwLock<bucketThrottle>>>,
     pub ctx: CancellationToken, // request context
-    pub lastErr: Option<anyhow::Error>, // last error reported, if this non-nil all reads will fail.
+    pub lastErr: Option<s3lite_errkit::Shared>, // last error reported, if this non-nil all reads will fail.
     pub m: Arc<Monitor>,
     pub opts: MonitorReaderOptions,
     phase: Phase,
@@ -88,7 +88,7 @@ impl MonitoredReader {
         let polled = Pin::new(&mut self.r).poll_read(cx, &mut sub);
         let n = sub.filled().len();
         if let Err(e) = ready!(polled) {
-            self.lastErr = Some(crate::internal::ioutil::OwnedError(&e));
+            self.lastErr = Some(s3lite_errkit::Shared::new(anyhow::Error::new(s3lite_errkit::dup_io(&e))));
             return Poll::Ready(Err(e));
         }
         buf.advance(n);
@@ -98,7 +98,7 @@ impl MonitoredReader {
     /// Idle -> Waiting: works out the budget of this read and starts waiting for its tokens.
     fn start_wait(&mut self, throttle: &Arc<parking_lot::RwLock<bucketThrottle>>, want: usize) -> std::io::Result<()> {
         if let Some(e) = &self.lastErr {
-            return Err(std::io::Error::other(crate::internal::ioutil::OwnedError(e)));
+            return Err(std::io::Error::other(e.error()));
         }
         let limiter = throttle.read().Limiter.clone().unwrap();
         let (need, tokens) = self.budget(&limiter, want);
