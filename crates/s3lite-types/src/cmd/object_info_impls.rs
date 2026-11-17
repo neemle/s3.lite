@@ -130,50 +130,60 @@ impl ObjectInfo {
         Err(anyhow::anyhow!("unknown compression scheme: {}", scheme))
     }
 
+    // storedActualSizeValue - the actual size recorded in the metadata, empty when there is none.
+    fn storedActualSizeValue(&self) -> String {
+        self.UserDefined
+            .get(&format!("{}actual-size", ReservedMetadataPrefix))
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    // compressedActualSize - the actual size of a compressed object.
+    fn compressedActualSize(&self) -> Result<i64> {
+        let sizeStr = self.storedActualSizeValue();
+        if sizeStr != "" {
+            return sizeStr
+                .parse::<i64>()
+                .map_err(|_| anyhow::Error::new(RequestError::InvalidDecompressedSize));
+        }
+        let mut actualSize: i64 = 0;
+        for part in self.Parts.iter() {
+            actualSize += part.ActualSize;
+        }
+        if (actualSize == 0) && (actualSize != self.Size) {
+            return Err(anyhow::Error::new(RequestError::InvalidDecompressedSize));
+        }
+        Ok(actualSize)
+    }
+
+    // encryptedActualSize - the actual size of an encrypted object.
+    fn encryptedActualSize(&self) -> Result<i64> {
+        let sizeStr = self.storedActualSizeValue();
+        if sizeStr != "" {
+            return sizeStr
+                .parse::<i64>()
+                .map_err(|_| anyhow::Error::new(TamperError::ObjectTampered));
+        }
+        let (actualSize, derr) = self.DecryptedSize();
+        if let Some(e) = derr {
+            return Err(e);
+        }
+        if (actualSize == 0) && (actualSize != self.Size) {
+            return Err(anyhow::Error::new(TamperError::ObjectTampered));
+        }
+        Ok(actualSize)
+    }
+
     // GetActualSize - returns the actual size of the stored object
     pub fn GetActualSize(&self) -> Result<i64> {
         if let Some(actualSize) = self.ActualSize {
             return Ok(actualSize);
         }
         if self.IsCompressed() {
-            let sizeStr = self
-                .UserDefined
-                .get(&format!("{}actual-size", ReservedMetadataPrefix))
-                .cloned()
-                .unwrap_or_default();
-            if sizeStr != "" {
-                return sizeStr
-                    .parse::<i64>()
-                    .map_err(|_| anyhow::Error::new(RequestError::InvalidDecompressedSize));
-            }
-            let mut actualSize: i64 = 0;
-            for part in self.Parts.iter() {
-                actualSize += part.ActualSize;
-            }
-            if (actualSize == 0) && (actualSize != self.Size) {
-                return Err(anyhow::Error::new(RequestError::InvalidDecompressedSize));
-            }
-            return Ok(actualSize);
+            return self.compressedActualSize();
         }
         if let (_, true) = crypto::IsEncrypted(&self.UserDefined) {
-            let sizeStr = self
-                .UserDefined
-                .get(&format!("{}actual-size", ReservedMetadataPrefix))
-                .cloned()
-                .unwrap_or_default();
-            if sizeStr != "" {
-                return sizeStr
-                    .parse::<i64>()
-                    .map_err(|_| anyhow::Error::new(TamperError::ObjectTampered));
-            }
-            let (actualSize, derr) = self.DecryptedSize();
-            if let Some(e) = derr {
-                return Err(e);
-            }
-            if (actualSize == 0) && (actualSize != self.Size) {
-                return Err(anyhow::Error::new(TamperError::ObjectTampered));
-            }
-            return Ok(actualSize);
+            return self.encryptedActualSize();
         }
         Ok(self.Size)
     }
@@ -186,22 +196,19 @@ impl ObjectInfo {
     pub fn isMultipart(&self) -> bool {
         let o = self;
         let (_, encrypted) = crypto::IsEncrypted(&o.UserDefined);
-        if encrypted {
-            if !crypto::IsMultiPart(&o.UserDefined) {
-                return false;
-            }
-            for part in o.Parts.iter() {
-                let r = sio::DecryptedSize(part.Size as u64);
-                if r.is_err() {
-                    return false;
-                }
-            }
+        if encrypted && !(crypto::IsMultiPart(&o.UserDefined) && o.hasDecryptablePartSizes()) {
+            return false;
         }
 
         // Further check if this object is uploaded using multipart mechanism
         // by the user and it is not about Erasure internally splitting the
         // object into parts in PutObject()
         o.ETag.len() != 32
+    }
+
+    // hasDecryptablePartSizes - every part size is a valid encrypted size.
+    fn hasDecryptablePartSizes(&self) -> bool {
+        self.Parts.iter().all(|part| sio::DecryptedSize(part.Size as u64).is_ok())
     }
 }
 
@@ -280,9 +287,7 @@ impl ObjectInfo {
             data = match dec.decrypt_object_meta(o, ssecKey, "object-checksum", data) {
                 Ok(d) => d,
                 Err(err) => {
-                    if !s3lite_errkit::has(&err, &crypto::SseError::SecretKeyMismatch) {
-                        encLogIf(&GlobalContext, err, &[]);
-                    }
+                    logChecksumDecryptError(err);
                     return;
                 }
             };
@@ -293,5 +298,13 @@ impl ObjectInfo {
                 o.Parts[i].Checksums = cs[i].clone();
             }
         }
+    }
+}
+
+// logChecksumDecryptError - logs why the object checksum could not be opened, a mismatching
+// secret key is the caller's mistake and not logged.
+fn logChecksumDecryptError(err: Error) {
+    if !s3lite_errkit::has(&err, &crypto::SseError::SecretKeyMismatch) {
+        encLogIf(&GlobalContext, err, &[]);
     }
 }

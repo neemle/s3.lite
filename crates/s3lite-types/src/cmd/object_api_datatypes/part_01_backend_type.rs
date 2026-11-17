@@ -201,25 +201,30 @@ impl ObjectInfo {
             StorageClass: o.StorageClass.clone(),
             ReplicationStatus: o.ReplicationStatus.clone(),
             UserTags: o.UserTags.clone(),
-            Parts: o.Parts.clone(),
-            Writer: o.Writer.clone(),
-            Reader: o.Reader.clone(),
-            PutObjReader: o.PutObjReader.clone(),
-            metadataOnly: o.metadataOnly,
-            versionOnly: o.versionOnly,
-            keyRotation: o.keyRotation,
-            AccTime: o.AccTime,
-            Legacy: o.Legacy,
-            VersionPurgeStatus: o.VersionPurgeStatus.clone(),
-            NumVersions: o.NumVersions,
-            SuccessorModTime: o.SuccessorModTime,
-            ReplicationStatusInternal: o.ReplicationStatusInternal.clone(),
-            VersionPurgeStatusInternal: o.VersionPurgeStatusInternal.clone(),
             ..Default::default()
         };
+        cinfo.copyPartsAndStateFrom(o);
         cinfo.UserDefined = HashMap::with_capacity(o.UserDefined.len());
         cinfo.UserDefined.extend(o.UserDefined.iter().map(|(k, v)| (k.clone(), v.clone())));
         cinfo
+    }
+
+    // copyPartsAndStateFrom - the parts, the streams and the internal state fields of `Clone`.
+    fn copyPartsAndStateFrom(&mut self, o: &ObjectInfo) {
+        self.Parts = o.Parts.clone();
+        self.Writer = o.Writer.clone();
+        self.Reader = o.Reader.clone();
+        self.PutObjReader = o.PutObjReader.clone();
+        self.metadataOnly = o.metadataOnly;
+        self.versionOnly = o.versionOnly;
+        self.keyRotation = o.keyRotation;
+        self.AccTime = o.AccTime;
+        self.Legacy = o.Legacy;
+        self.VersionPurgeStatus = o.VersionPurgeStatus.clone();
+        self.NumVersions = o.NumVersions;
+        self.SuccessorModTime = o.SuccessorModTime;
+        self.ReplicationStatusInternal = o.ReplicationStatusInternal.clone();
+        self.VersionPurgeStatusInternal = o.VersionPurgeStatusInternal.clone();
     }
 
     pub fn tierStats(&self) -> tierStats {

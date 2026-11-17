@@ -15,10 +15,21 @@ use crate::internal::http as xhttp;
 use crate::internal::hash;
 use s3lite_kernel::domain::kernel::amztime;
 
+// ObjectInfoTarget - what `FileInfo::ToObjectInfoFor` needs to know about the object it converts to.
+pub struct ObjectInfoTarget<'a> {
+    // opens the sealed part checksums of an encrypted object
+    pub dec: &'a dyn MetaDecrypter,
+    pub bucket: &'a str,
+    pub object: &'a str,
+    pub versioned: bool,
+    // the SSE-C customer key, empty when the caller does not hold it
+    pub ssecKey: &'a [u8],
+}
+
 impl FileInfo {
     // AddObjectPart - add a new object part in order.
     pub fn AddObjectPart(&mut self, partNumber: i64, partETag: &str, partSize: i64, actualSize: i64, modTime: Timestamp, idx: Vec<u8>, checksums: HashMap<String, String>) {
-        let partInfo = ObjectPartInfo {
+        self.AddObjectPartInfo(ObjectPartInfo {
             Number: partNumber as usize,
             ETag: partETag.to_string(),
             Size: partSize,
@@ -27,14 +38,15 @@ impl FileInfo {
             Index: idx,
             Checksums: if checksums.is_empty() { None } else { Some(checksums) },
             ..Default::default()
-        };
+        });
+    }
 
+    // AddObjectPartInfo - add a new object part in order, a part with the same number is replaced.
+    pub fn AddObjectPartInfo(&mut self, partInfo: ObjectPartInfo) {
         // Update part info if it already exists.
-        for i in 0..self.Parts.len() {
-            if partNumber == self.Parts[i].Number as i64 {
-                self.Parts[i] = partInfo;
-                return;
-            }
+        if let Some(existing) = self.Parts.iter_mut().find(|p| p.Number == partInfo.Number) {
+            *existing = partInfo;
+            return;
         }
 
         // Proceed to include new part info.
@@ -110,39 +122,20 @@ impl FileInfo {
     // SSE-C object keeps its part checksums sealed (the customer key is not known here): use `ToObjectInfoWithKey` when
     // the caller has it, or `decryptPartsChecksums(headers)`.
     pub fn ToObjectInfo(&self, dec: &dyn MetaDecrypter, bucket: &str, object: &str, versioned: bool) -> ObjectInfo {
-        self.ToObjectInfoWithKey(dec, bucket, object, versioned, &[])
+        self.ToObjectInfoFor(&ObjectInfoTarget { dec, bucket, object, versioned, ssecKey: &[] })
     }
 
     // ToObjectInfoWithKey is ToObjectInfo for a caller that holds the SSE-C customer key `ssecKey`: the part checksums
     // of an SSE-C object are decrypted with it instead of being dropped.
     pub fn ToObjectInfoWithKey(&self, dec: &dyn MetaDecrypter, bucket: &str, object: &str, versioned: bool, ssecKey: &[u8]) -> ObjectInfo {
-        let fi = self;
-        let md = |k: &str| -> String { fi.Metadata.get(k).cloned().unwrap_or_default() };
-        let object = decodeDirObject(object);
-        let mut versionID = fi.VersionID.clone();
-        if versioned && versionID == "" {
-            versionID = nullVersionID.to_string();
-        }
+        self.ToObjectInfoFor(&ObjectInfoTarget { dec, bucket, object, versioned, ssecKey })
+    }
 
-        let mut objInfo = ObjectInfo {
-            IsDir: HasSuffix(&object, SlashSeparator),
-            Bucket: bucket.to_string(),
-            Name: object.clone(),
-            ParityBlocks: fi.Erasure.ParityBlocks as i32,
-            DataBlocks: fi.Erasure.DataBlocks as i32,
-            VersionID: versionID,
-            IsLatest: fi.IsLatest,
-            DeleteMarker: fi.Deleted,
-            Size: fi.Size,
-            ModTime: fi.ModTime.clone(),
-            Legacy: fi.XLV1,
-            ContentType: md("content-type"),
-            ContentEncoding: md("content-encoding"),
-            NumVersions: fi.NumVersions as i32,
-            SuccessorModTime: fi.SuccessorModTime.clone(),
-            CacheControl: md("cache-control"),
-            ..Default::default()
-        };
+    // ToObjectInfoFor is ToObjectInfoWithKey with its arguments gathered in an ObjectInfoTarget.
+    pub fn ToObjectInfoFor(&self, target: &ObjectInfoTarget<'_>) -> ObjectInfo {
+        let fi = self;
+        let object = decodeDirObject(target.object);
+        let mut objInfo = fi.baseObjectInfo(target.bucket, &object, target.versioned);
 
         if let Some(exp) = fi.Metadata.get("expires")
             && let Ok(t) = amztime::ParseHeader(exp) {
@@ -153,23 +146,12 @@ impl FileInfo {
         objInfo.ETag = extractETag(&fi.Metadata);
 
         // Add user tags to the object info
-        let tags = md(xhttp::AmzObjectTagging);
+        let tags = fi.metadataValue(xhttp::AmzObjectTagging);
         if tags.len() != 0 {
             objInfo.UserTags = tags;
         }
 
-        // Add replication status to the object info
-        objInfo.ReplicationStatusInternal = fi.ReplicationState.ReplicationStatusInternal.clone();
-        objInfo.VersionPurgeStatusInternal = fi.ReplicationState.VersionPurgeStatusInternal.clone();
-        objInfo.ReplicationStatus = fi.ReplicationStatus();
-        if objInfo.ReplicationStatus.Empty() {
-            // overlay x-amx-replication-status if present for replicas
-            if let Some(st) = fi.Metadata.get(xhttp::AmzBucketReplicationStatus)
-                && *st == replication::Replica.to_string() {
-                    objInfo.ReplicationStatus = replication::StatusType(st.clone());
-                }
-        }
-        objInfo.VersionPurgeStatus = fi.VersionPurgeStatus();
+        fi.fillReplicationInfo(&mut objInfo);
 
         objInfo.TransitionedObject = TransitionedObject {
             Name: fi.TransitionedObjName.clone(),
@@ -188,26 +170,83 @@ impl FileInfo {
         // All the parts per object.
         objInfo.Parts = fi.Parts.clone();
 
-        // Update storage class
-        if fi.TransitionTier != "" {
-            objInfo.StorageClass = fi.TransitionTier.clone();
-        } else if let Some(sc) = fi.Metadata.get(xhttp::AmzStorageClass) {
-            objInfo.StorageClass = sc.clone();
-        } else {
-            objInfo.StorageClass = globalSrvDefaultStorageClass.to_string();
+        objInfo.StorageClass = fi.objectStorageClass();
+
+        fi.fillRestoreStatus(&mut objInfo);
+        objInfo.Checksum = fi.Checksum.clone().unwrap_or_default();
+        objInfo.decryptStoredPartsChecksumsWith(target.dec, target.ssecKey);
+        objInfo.Inlined = fi.InlineData();
+        // Success.
+        objInfo
+    }
+
+    // metadataValue - the metadata value of key `k`, empty when it is not set.
+    fn metadataValue(&self, k: &str) -> String {
+        self.Metadata.get(k).cloned().unwrap_or_default()
+    }
+
+    // baseObjectInfo - the object info fields that are copied straight from the file info.
+    fn baseObjectInfo(&self, bucket: &str, object: &str, versioned: bool) -> ObjectInfo {
+        let fi = self;
+        let mut versionID = fi.VersionID.clone();
+        if versioned && versionID == "" {
+            versionID = nullVersionID.to_string();
         }
 
-        // set restore status for transitioned object
-        if let Some(restoreHdr) = fi.Metadata.get(xhttp::AmzRestore)
+        ObjectInfo {
+            IsDir: HasSuffix(object, SlashSeparator),
+            Bucket: bucket.to_string(),
+            Name: object.to_string(),
+            ParityBlocks: fi.Erasure.ParityBlocks as i32,
+            DataBlocks: fi.Erasure.DataBlocks as i32,
+            VersionID: versionID,
+            IsLatest: fi.IsLatest,
+            DeleteMarker: fi.Deleted,
+            Size: fi.Size,
+            ModTime: fi.ModTime.clone(),
+            Legacy: fi.XLV1,
+            ContentType: fi.metadataValue("content-type"),
+            ContentEncoding: fi.metadataValue("content-encoding"),
+            NumVersions: fi.NumVersions as i32,
+            SuccessorModTime: fi.SuccessorModTime.clone(),
+            CacheControl: fi.metadataValue("cache-control"),
+            ..Default::default()
+        }
+    }
+
+    // fillReplicationInfo - adds the replication and version purge status to the object info.
+    fn fillReplicationInfo(&self, objInfo: &mut ObjectInfo) {
+        let fi = self;
+        objInfo.ReplicationStatusInternal = fi.ReplicationState.ReplicationStatusInternal.clone();
+        objInfo.VersionPurgeStatusInternal = fi.ReplicationState.VersionPurgeStatusInternal.clone();
+        objInfo.ReplicationStatus = fi.ReplicationStatus();
+        // overlay x-amx-replication-status if present for replicas
+        if objInfo.ReplicationStatus.Empty()
+            && let Some(st) = fi.Metadata.get(xhttp::AmzBucketReplicationStatus)
+            && *st == replication::Replica.to_string() {
+                objInfo.ReplicationStatus = replication::StatusType(st.clone());
+            }
+        objInfo.VersionPurgeStatus = fi.VersionPurgeStatus();
+    }
+
+    // fillRestoreStatus - set restore status for transitioned object
+    fn fillRestoreStatus(&self, objInfo: &mut ObjectInfo) {
+        if let Some(restoreHdr) = self.Metadata.get(xhttp::AmzRestore)
             && let Ok(restoreStatus) = parseRestoreObjStatus(restoreHdr) {
                 objInfo.RestoreOngoing = restoreStatus.Ongoing();
                 objInfo.RestoreExpires = restoreStatus.Expiry().0;
             }
-        objInfo.Checksum = fi.Checksum.clone().unwrap_or_default();
-        objInfo.decryptStoredPartsChecksumsWith(dec, ssecKey);
-        objInfo.Inlined = fi.InlineData();
-        // Success.
-        objInfo
+    }
+
+    // objectStorageClass - the storage class: the transition tier, else the stored one, else the default.
+    fn objectStorageClass(&self) -> String {
+        if self.TransitionTier != "" {
+            self.TransitionTier.clone()
+        } else if let Some(sc) = self.Metadata.get(xhttp::AmzStorageClass) {
+            sc.clone()
+        } else {
+            globalSrvDefaultStorageClass.to_string()
+        }
     }
 
     // TransitionInfoEquals returns true if transition related information are equal, false otherwise.

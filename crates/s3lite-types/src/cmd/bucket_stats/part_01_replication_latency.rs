@@ -136,32 +136,27 @@ impl BucketReplicationStats {
             FailedCount: self.FailedCount,
         };
         // We need to copy the map, so we do not reference the one in `brs`.
-        c.Stats = HashMap::with_capacity(self.Stats.len());
-        for (arn, st) in self.Stats.iter() {
-            // make a copy of `*st`
-            let mut s = BucketReplicationStat {
-                ReplicatedSize: st.ReplicatedSize,
-                ReplicaSize: st.ReplicaSize,
-                Latency: st.Latency.clone(),
-                BandWidthLimitInBytesPerSecond: st.BandWidthLimitInBytesPerSecond,
-                CurrentBandwidthInBytesPerSecond: st.CurrentBandwidthInBytesPerSecond,
-                XferRateLrg: Box::new(st.XferRateLrg.Clone()),
-                XferRateSml: Box::new(st.XferRateSml.Clone()),
-                ReplicatedCount: st.ReplicatedCount,
-                Failed: st.Failed.clone(),
-                FailStats: st.FailStats.clone(),
-                ..Default::default()
-            };
-            // TODO(port): Go checks ErrCounts == nil (nil map); Rust HashMap has no nil, use is_empty
-            if s.Failed.ErrCounts.is_empty() {
-                s.Failed.ErrCounts = HashMap::new();
-                for (k, v) in st.Failed.ErrCounts.iter() {
-                    s.Failed.ErrCounts.insert(k.clone(), *v);
-                }
-            }
-            c.Stats.insert(arn.clone(), s);
-        }
+        c.Stats = self.Stats.iter().map(|(arn, st)| (arn.clone(), st.copyStat())).collect();
         c
+    }
+}
+
+impl BucketReplicationStat {
+    // copyStat - a deep copy of the target stat (the ErrCounts map of `Failed` is copied by its clone).
+    fn copyStat(&self) -> BucketReplicationStat {
+        BucketReplicationStat {
+            ReplicatedSize: self.ReplicatedSize,
+            ReplicaSize: self.ReplicaSize,
+            Latency: self.Latency.clone(),
+            BandWidthLimitInBytesPerSecond: self.BandWidthLimitInBytesPerSecond,
+            CurrentBandwidthInBytesPerSecond: self.CurrentBandwidthInBytesPerSecond,
+            XferRateLrg: Box::new(self.XferRateLrg.Clone()),
+            XferRateSml: Box::new(self.XferRateSml.Clone()),
+            ReplicatedCount: self.ReplicatedCount,
+            Failed: self.Failed.clone(),
+            FailStats: self.FailStats.clone(),
+            ..Default::default()
+        }
     }
 }
 

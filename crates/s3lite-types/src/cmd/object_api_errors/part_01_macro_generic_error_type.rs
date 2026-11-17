@@ -91,6 +91,132 @@ pub fn objectInfoOfErr(err: &Error) -> Option<ObjectInfo> {
     s3lite_errkit::find::<_, ObjectInfoError>(err).map(|e| (*e.Info).clone())
 }
 
+// ObjectErrBuilder - builds the object layer error out of the positional params of toObjectErr
+// (bucket, object, version or upload id) and the original error.
+type ObjectErrBuilder = fn(&[&str], &Error) -> Error;
+
+// ObjectErrRule - the storage error texts that toObjectErr maps to one object layer error.
+struct ObjectErrRule {
+    texts: Vec<String>,
+    build: ObjectErrBuilder,
+}
+
+fn objectErrRule(texts: impl IntoIterator<Item = String>, build: ObjectErrBuilder) -> ObjectErrRule {
+    ObjectErrRule { texts: texts.into_iter().collect(), build }
+}
+
+// bucketParam - the bucket positional param, empty when it is not given.
+fn bucketParam(params: &[&str]) -> String {
+    params.first().map_or_else(String::new, |bucket| bucket.to_string())
+}
+
+// objectParam - the object positional param, empty when it is not given.
+fn objectParam(params: &[&str]) -> String {
+    params.get(1).map_or_else(String::new, |object| decodeDirObject(object))
+}
+
+// versionParam - the third positional param (version or upload id), empty when it is not given.
+fn versionParam(params: &[&str]) -> String {
+    params.get(2).map_or_else(String::new, |id| id.to_string())
+}
+
+// paramErr - an object layer error of type `$T` with the given fields set from the positional params.
+macro_rules! paramErr {
+    ($T:ident, $params:ident, $($field:ident = $param:ident),*) => {{
+        let mut apiErr = $T::default();
+        $(apiErr.$field = $param($params);)*
+        Error::new(apiErr)
+    }};
+}
+
+fn insufficientReadQuorumErr(params: &[&str], oerr: &Error) -> Error {
+    let mut apiErr = InsufficientReadQuorum::default();
+    apiErr.Bucket = bucketParam(params);
+    apiErr.Object = objectParam(params);
+    if let Some(v) = s3lite_errkit::find::<_, InsufficientReadQuorum>(oerr) {
+        apiErr.Type = v.Type;
+    }
+    Error::new(apiErr)
+}
+
+// bucketErrRules - the storage errors of buckets and of a busy or full drive.
+fn bucketErrRules() -> Vec<ObjectErrRule> {
+    vec![
+        objectErrRule([StorageError::VolumeNotFound.to_string()], |p, _| {
+            paramErr!(BucketNotFound, p, Bucket = bucketParam)
+        }),
+        objectErrRule([StorageError::VolumeNotEmpty.to_string()], |p, _| {
+            paramErr!(BucketNotEmpty, p, Bucket = bucketParam)
+        }),
+        objectErrRule([StorageError::VolumeExists.to_string()], |p, _| {
+            paramErr!(BucketExists, p, Bucket = bucketParam)
+        }),
+        objectErrRule([StorageError::DiskFull.to_string()], |_, _| Error::new(StorageFull {})),
+        objectErrRule([StorageError::TooManyOpenFiles.to_string()], |_, _| Error::new(SlowDown {})),
+    ]
+}
+
+// objectErrRules - the storage and request errors of single objects, versions and uploads.
+fn objectErrRules() -> Vec<ObjectErrRule> {
+    vec![
+        objectErrRule([StorageError::FileAccessDenied.to_string()], |p, _| {
+            paramErr!(PrefixAccessDenied, p, Bucket = bucketParam, Object = objectParam)
+        }),
+        objectErrRule([StorageError::IsNotRegular.to_string()], |p, _| {
+            paramErr!(ObjectExistsAsDirectory, p, Bucket = bucketParam, Object = objectParam)
+        }),
+        objectErrRule([StorageError::FileVersionNotFound.to_string()], |p, _| {
+            paramErr!(VersionNotFound, p, Bucket = bucketParam, Object = objectParam, VersionID = versionParam)
+        }),
+        objectErrRule([RequestError::MethodNotAllowed.to_string()], |p, _| {
+            paramErr!(MethodNotAllowed, p, Bucket = bucketParam, Object = objectParam)
+        }),
+        objectErrRule([StorageError::FileNotFound.to_string()], |p, _| {
+            paramErr!(ObjectNotFound, p, Bucket = bucketParam, Object = objectParam)
+        }),
+        objectErrRule([PeerError::UploadIDNotFound.to_string()], |p, _| {
+            paramErr!(InvalidUploadID, p, Bucket = bucketParam, Object = objectParam, UploadID = versionParam)
+        }),
+        objectErrRule([StorageError::FileNameTooLong.to_string()], |p, _| {
+            paramErr!(ObjectNameInvalid, p, Bucket = bucketParam, Object = objectParam)
+        }),
+        objectErrRule([RequestError::DataTooLarge.to_string()], |p, _| {
+            paramErr!(ObjectTooLarge, p, Bucket = bucketParam, Object = objectParam)
+        }),
+        objectErrRule([RequestError::DataTooSmall.to_string()], |p, _| {
+            paramErr!(ObjectTooSmall, p, Bucket = bucketParam, Object = objectParam)
+        }),
+    ]
+}
+
+// quorumErrRules - the quorum errors and the errors of a body that ended early.
+fn quorumErrRules() -> Vec<ObjectErrRule> {
+    vec![
+        objectErrRule([ErasureError::ReadQuorum.to_string()], insufficientReadQuorumErr),
+        objectErrRule(
+            [ErasureError::WriteQuorum.to_string(), StorageError::CommitMetaMissing.to_string()],
+            |p, _| paramErr!(InsufficientWriteQuorum, p, Bucket = bucketParam, Object = objectParam),
+        ),
+        objectErrRule(
+            [
+                s3lite_errkit::UNEXPECTED_EOF_TEXT.to_string(),
+                s3lite_errkit::SHORT_WRITE_TEXT.to_string(),
+                s3lite_ctx::CtxError::Canceled.to_string(),
+                s3lite_ctx::CtxError::DeadlineExceeded.to_string(),
+            ],
+            |p, _| paramErr!(IncompleteBody, p, Bucket = bucketParam, Object = objectParam),
+        ),
+    ]
+}
+
+// The storage errors toObjectErr converts, in the order they are matched.
+static OBJECT_ERR_RULES: std::sync::LazyLock<Vec<ObjectErrRule>> = std::sync::LazyLock::new(|| {
+    let mut rules = bucketErrRules();
+    rules.extend(objectErrRules());
+    rules.extend(quorumErrRules());
+    rules
+});
+
 // Converts underlying storage error. Convenience function written to
 // handle all cases where we have known types of errors returned by
 // underlying storage layer.
@@ -104,151 +230,10 @@ pub fn toObjectErr(oerr: Error, params: &[&str]) -> Error {
     }
 
     // switch err.Error() {
-    if errStr == StorageError::VolumeNotFound.to_string() {
-        let mut apiErr = BucketNotFound::default();
-        if params.len() >= 1 {
-            apiErr.Bucket = params[0].to_string();
-        }
-        return Error::new(apiErr);
-    } else if errStr == StorageError::VolumeNotEmpty.to_string() {
-        let mut apiErr = BucketNotEmpty::default();
-        if params.len() >= 1 {
-            apiErr.Bucket = params[0].to_string();
-        }
-        return Error::new(apiErr);
-    } else if errStr == StorageError::VolumeExists.to_string() {
-        let mut apiErr = BucketExists::default();
-        if params.len() >= 1 {
-            apiErr.Bucket = params[0].to_string();
-        }
-        return Error::new(apiErr);
-    } else if errStr == StorageError::DiskFull.to_string() {
-        return Error::new(StorageFull {});
-    } else if errStr == StorageError::TooManyOpenFiles.to_string() {
-        return Error::new(SlowDown {});
-    } else if errStr == StorageError::FileAccessDenied.to_string() {
-        let mut apiErr = PrefixAccessDenied::default();
-        if params.len() >= 1 {
-            apiErr.Bucket = params[0].to_string();
-        }
-        if params.len() >= 2 {
-            apiErr.Object = decodeDirObject(params[1]);
-        }
-        return Error::new(apiErr);
-    } else if errStr == StorageError::IsNotRegular.to_string() {
-        let mut apiErr = ObjectExistsAsDirectory::default();
-        if params.len() >= 1 {
-            apiErr.Bucket = params[0].to_string();
-        }
-        if params.len() >= 2 {
-            apiErr.Object = decodeDirObject(params[1]);
-        }
-        return Error::new(apiErr);
-    } else if errStr == StorageError::FileVersionNotFound.to_string() {
-        let mut apiErr = VersionNotFound::default();
-        if params.len() >= 1 {
-            apiErr.Bucket = params[0].to_string();
-        }
-        if params.len() >= 2 {
-            apiErr.Object = decodeDirObject(params[1]);
-        }
-        if params.len() >= 3 {
-            apiErr.VersionID = params[2].to_string();
-        }
-        return Error::new(apiErr);
-    } else if errStr == RequestError::MethodNotAllowed.to_string() {
-        let mut apiErr = MethodNotAllowed::default();
-        if params.len() >= 1 {
-            apiErr.Bucket = params[0].to_string();
-        }
-        if params.len() >= 2 {
-            apiErr.Object = decodeDirObject(params[1]);
-        }
-        return Error::new(apiErr);
-    } else if errStr == StorageError::FileNotFound.to_string() {
-        let mut apiErr = ObjectNotFound::default();
-        if params.len() >= 1 {
-            apiErr.Bucket = params[0].to_string();
-        }
-        if params.len() >= 2 {
-            apiErr.Object = decodeDirObject(params[1]);
-        }
-        return Error::new(apiErr);
-    } else if errStr == PeerError::UploadIDNotFound.to_string() {
-        let mut apiErr = InvalidUploadID::default();
-        if params.len() >= 1 {
-            apiErr.Bucket = params[0].to_string();
-        }
-        if params.len() >= 2 {
-            apiErr.Object = decodeDirObject(params[1]);
-        }
-        if params.len() >= 3 {
-            apiErr.UploadID = params[2].to_string();
-        }
-        return Error::new(apiErr);
-    } else if errStr == StorageError::FileNameTooLong.to_string() {
-        let mut apiErr = ObjectNameInvalid::default();
-        if params.len() >= 1 {
-            apiErr.Bucket = params[0].to_string();
-        }
-        if params.len() >= 2 {
-            apiErr.Object = decodeDirObject(params[1]);
-        }
-        return Error::new(apiErr);
-    } else if errStr == RequestError::DataTooLarge.to_string() {
-        let mut apiErr = ObjectTooLarge::default();
-        if params.len() >= 1 {
-            apiErr.Bucket = params[0].to_string();
-        }
-        if params.len() >= 2 {
-            apiErr.Object = decodeDirObject(params[1]);
-        }
-        return Error::new(apiErr);
-    } else if errStr == RequestError::DataTooSmall.to_string() {
-        let mut apiErr = ObjectTooSmall::default();
-        if params.len() >= 1 {
-            apiErr.Bucket = params[0].to_string();
-        }
-        if params.len() >= 2 {
-            apiErr.Object = decodeDirObject(params[1]);
-        }
-        return Error::new(apiErr);
-    } else if errStr == ErasureError::ReadQuorum.to_string() {
-        let mut apiErr = InsufficientReadQuorum::default();
-        if params.len() >= 1 {
-            apiErr.Bucket = params[0].to_string();
-        }
-        if params.len() >= 2 {
-            apiErr.Object = decodeDirObject(params[1]);
-        }
-        if let Some(v) = s3lite_errkit::find::<_, InsufficientReadQuorum>(&oerr) {
-            apiErr.Type = v.Type;
-        }
-        return Error::new(apiErr);
-    } else if errStr == ErasureError::WriteQuorum.to_string() || errStr == StorageError::CommitMetaMissing.to_string() {
-        let mut apiErr = InsufficientWriteQuorum::default();
-        if params.len() >= 1 {
-            apiErr.Bucket = params[0].to_string();
-        }
-        if params.len() >= 2 {
-            apiErr.Object = decodeDirObject(params[1]);
-        }
-        return Error::new(apiErr);
-    } else if errStr == s3lite_errkit::UNEXPECTED_EOF_TEXT
-        || errStr == s3lite_errkit::SHORT_WRITE_TEXT
-        || errStr == s3lite_ctx::CtxError::Canceled.to_string()
-        || errStr == s3lite_ctx::CtxError::DeadlineExceeded.to_string()
-    {
-        let mut apiErr = IncompleteBody::default();
-        if params.len() >= 1 {
-            apiErr.Bucket = params[0].to_string();
-        }
-        if params.len() >= 2 {
-            apiErr.Object = decodeDirObject(params[1]);
-        }
-        return Error::new(apiErr);
+    match OBJECT_ERR_RULES.iter().find(|rule| rule.texts.contains(&errStr)) {
+        Some(rule) => (rule.build)(params, &oerr),
+        None => oerr,
     }
-    oerr
 }
 
 // SignatureDoesNotMatch - when content md5 does not match with what was sent from client.

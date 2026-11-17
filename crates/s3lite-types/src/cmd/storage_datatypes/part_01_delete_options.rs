@@ -186,21 +186,9 @@ impl FileInfoVersions {
         if v == "" {
             return -1;
         }
-        if v == nullVersionID {
-            for (i, ver) in self.Versions.iter().enumerate() {
-                if ver.VersionID == "" {
-                    return i as isize;
-                }
-            }
-            return -1;
-        }
-
-        for (i, ver) in self.Versions.iter().enumerate() {
-            if ver.VersionID == v {
-                return i as isize;
-            }
-        }
-        -1
+        // The null version is stored with an empty version id.
+        let wanted = if v == nullVersionID { "" } else { v };
+        self.Versions.iter().position(|ver| ver.VersionID == wanted).map_or(-1, |i| i as isize)
     }
 }
 
