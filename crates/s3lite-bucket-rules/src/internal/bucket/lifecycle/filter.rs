@@ -235,9 +235,8 @@ impl Filter {
             return true;
         }
 
-        let tagsMap = match tags_ParseObjectTags(userTags) {
-            Ok(m) => m,
-            Err(_) => return false,
+        let Ok(tagsMap) = tags_ParseObjectTags(userTags) else {
+            return false;
         };
 
         // Not enough tags on object to satisfy the rule filter's tags

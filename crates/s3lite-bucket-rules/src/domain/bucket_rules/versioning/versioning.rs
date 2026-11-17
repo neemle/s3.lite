@@ -90,7 +90,7 @@ impl Versioning {
         if prefix == "" {
             return true;
         }
-        if v.ExcludeFolders && prefix.ends_with("/") {
+        if v.ExcludeFolders && prefix.ends_with('/') {
             return false;
         }
 
@@ -122,7 +122,7 @@ impl Versioning {
         if v.Status != Enabled || prefix == "" {
             return false;
         }
-        if v.ExcludeFolders && prefix.ends_with("/") {
+        if v.ExcludeFolders && prefix.ends_with('/') {
             return true;
         }
 

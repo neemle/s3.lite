@@ -152,15 +152,12 @@ pub struct ErrDuplicateQueueConfiguration {
 
 impl ErrDuplicateQueueConfiguration {
     pub fn Error(&self) -> String {
-        let message: String;
-        match quick_xml::se::to_string_with_root("QueueConfiguration", &self.Queue) {
+        let message: String = match quick_xml::se::to_string_with_root("QueueConfiguration", &self.Queue) {
             Err(_xerr) => {
-                message = format!("{:?}", self.Queue);
+                format!("{:?}", self.Queue)
             }
-            Ok(data) => {
-                message = data;
-            }
-        }
+            Ok(data) => data,
+        };
 
         format!("duplicate queue configuration {}", message)
     }

@@ -77,7 +77,7 @@ fn target_id_json_round_trips() {
 fn target_id_sets_union_and_subtract() {
     let (a, b, c) = (tid("1", "x"), tid("2", "x"), tid("3", "x"));
     let left = NewTargetIDSet(&[a.clone(), b.clone()]);
-    let right = NewTargetIDSet(&[b.clone(), c.clone()]);
+    let right = NewTargetIDSet(&[b, c]);
     let union = left.Union(&right);
     assert_eq!(union.len(), 3);
     let diff = left.Difference(&right);

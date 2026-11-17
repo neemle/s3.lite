@@ -322,9 +322,8 @@ pub fn parseCORSRuleXML(parsed: &ruleXML) -> Result<Rule> {
     if parsed.MaxAgeSeconds.len() == 1 {
         let value = corsXMLText("MaxAgeSeconds", &parsed.MaxAgeSeconds[0])?;
         // strconv.ParseInt(.., 10, 32)
-        let age = match value.trim().parse::<i32>() {
-            Ok(a) => a,
-            Err(_) => return Err(anyhow!("invalid MaxAgeSeconds value")),
+        let Ok(age) = value.trim().parse::<i32>() else {
+            return Err(anyhow!("invalid MaxAgeSeconds value"));
         };
         rule.MaxAgeSeconds = age as i64;
         rule.maxAgeSecondsSet = true;

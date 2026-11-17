@@ -45,9 +45,8 @@ impl Evaluator {
 
     /// IsPendingReplication checks if the object is pending replication.
     pub fn IsPendingReplication(&self, obj: &ObjectOpts) -> bool {
-        let replCfg = match &self.replCfg {
-            None => return false,
-            Some(c) => c,
+        let Some(replCfg) = &self.replCfg else {
+            return false;
         };
         if replCfg.HasActiveRules(&obj.Name, true) && !obj.VersionPurgeStatus.Empty() {
             return true;
@@ -74,7 +73,7 @@ impl Evaluator {
             return true;
         }
 
-        let ret = objlock::GetObjectRetentionMeta(&obj.UserDefined).clone();
+        let ret = objlock::GetObjectRetentionMeta(&obj.UserDefined);
         if ret.Mode.Valid() && (ret.Mode == *objlock::RetCompliance || ret.Mode == *objlock::RetGovernance) {
             let t = match objlock::UTCNowNTP() {
                 Ok(t) => t,

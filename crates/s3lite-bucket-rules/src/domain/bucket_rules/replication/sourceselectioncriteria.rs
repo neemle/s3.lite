@@ -70,7 +70,7 @@ impl Serialize for SourceSelectionCriteria {
     fn serialize<S: serde::Serializer>(&self, ser: S) -> std::result::Result<S::Ok, S::Error> {
         use serde::ser::SerializeStruct;
         let s = self;
-        let n = if s.IsValid() { 1 } else { 0 };
+        let n = usize::from(s.IsValid());
         let mut st = ser.serialize_struct("SourceSelectionCriteria", n)?;
         if s.IsValid() {
             st.serialize_field("ReplicaModifications", &s.ReplicaModifications)?;

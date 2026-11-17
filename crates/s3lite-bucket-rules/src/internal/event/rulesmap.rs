@@ -61,7 +61,7 @@ impl RulesMap {
 
     // Remove - removes given rules map.
     pub fn Remove(&mut self, rulesMap2: &RulesMap) {
-        let keys: Vec<Name> = self.0.keys().cloned().collect();
+        let keys: Vec<Name> = self.0.keys().copied().collect();
         for eventName in keys {
             let rules = self.0.get(&eventName).cloned().unwrap_or_default();
             let other = rulesMap2.0.get(&eventName).cloned().unwrap_or_default();

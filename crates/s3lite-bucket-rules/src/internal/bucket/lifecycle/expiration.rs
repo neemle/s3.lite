@@ -86,9 +86,8 @@ impl xml_Unmarshaler for ExpirationDate {
         // While AWS documentation mentions that the date specified
         // must be present in ISO 8601 format, in reality they allow
         // users to provide RFC 3339 compliant dates.
-        let expDate = match DateTime::parse_from_rfc3339(&dateStr) {
-            Ok(t) => t,
-            Err(_) => return Err(errLifecycleInvalidDate()),
+        let Ok(expDate) = DateTime::parse_from_rfc3339(&dateStr) else {
+            return Err(errLifecycleInvalidDate());
         };
         // Allow only date timestamp specifying midnight GMT
         let (hr, m, sec) = (expDate.hour(), expDate.minute(), expDate.second());

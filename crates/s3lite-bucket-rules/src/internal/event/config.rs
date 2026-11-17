@@ -53,7 +53,7 @@ impl FilterRule {
         let rule: FilterRule = quick_xml::de::from_str(xml)?;
 
         if rule.Name != "prefix" && rule.Name != "suffix" {
-            return Err(ErrInvalidFilterName { FilterName: rule.Name.clone() }.into());
+            return Err(ErrInvalidFilterName { FilterName: rule.Name }.into());
         }
 
         ValidateFilterRuleValue(&self.Value)?;
@@ -321,7 +321,7 @@ impl Config {
                     let mut q2 = q2.clone();
                     // Removes the region from ARN if server region is not set
                     if q2.ARN.region != "" && q1.ARN.region == "" {
-                        q2.ARN.region = "".to_string();
+                        q2.ARN.region = String::new();
                     }
                     if *q1 == q2 {
                         return Err(ErrDuplicateQueueConfiguration { Queue: q1.clone() }.into());

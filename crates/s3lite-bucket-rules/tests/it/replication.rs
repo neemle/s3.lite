@@ -99,7 +99,7 @@ fn replicate_follows_the_operation_type_and_the_first_enabled_rule() {
     assert!(!cfg.Replicate(&opts("img/a", "")));
     let marker = ObjectOpts { OpType: DeleteReplicationType, DeleteMarker: true, ..opts("docs/a", "") };
     assert!(cfg.Replicate(&marker), "delete marker replication is enabled");
-    let purge = ObjectOpts { VersionID: "v1".into(), ..marker.clone() };
+    let purge = ObjectOpts { VersionID: "v1".into(), ..marker };
     assert!(!cfg.Replicate(&purge), "versioned deletes are off by default");
     let replica = ObjectOpts { Replica: true, ..opts("docs/a", "") };
     assert!(cfg.Replicate(&replica), "replica modifications default on");

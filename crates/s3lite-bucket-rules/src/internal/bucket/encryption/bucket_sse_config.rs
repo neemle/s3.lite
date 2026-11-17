@@ -148,14 +148,11 @@ impl BucketSSEConfig {
         if crypto::Requested(headers) {
             return;
         }
-        let b = match b {
-            None => {
-                if opts.AutoEncrypt {
-                    header_set(headers, xhttp::AmzServerSideEncryption, xhttp::AmzEncryptionKMS);
-                }
-                return;
+        let Some(b) = b else {
+            if opts.AutoEncrypt {
+                header_set(headers, xhttp::AmzServerSideEncryption, xhttp::AmzEncryptionKMS);
             }
-            Some(b) => b,
+            return;
         };
 
         match b.Algo().0.as_str() {

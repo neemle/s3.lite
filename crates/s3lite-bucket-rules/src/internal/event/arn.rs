@@ -34,7 +34,7 @@ impl ARN {
     // String - returns string representation.
     pub fn String(&self) -> String {
         if self.TargetID.ID == "" && self.TargetID.Name == "" && self.region == "" {
-            return "".to_string();
+            return String::new();
         }
 
         "arn:minio:sqs:".to_string() + &self.region + ":" + &self.TargetID.String()

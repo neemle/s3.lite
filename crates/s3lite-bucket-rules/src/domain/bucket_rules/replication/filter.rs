@@ -64,9 +64,8 @@ impl Filter {
             return true;
         }
 
-        let parsedTags = match tags::ParseObjectTags(userTags) {
-            Ok(t) => t,
-            Err(_) => return false,
+        let Ok(parsedTags) = tags::ParseObjectTags(userTags) else {
+            return false;
         };
 
         let tagsMap = parsedTags.ToMap();

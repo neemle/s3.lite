@@ -39,10 +39,10 @@ impl Error {
 
     /// Error 'error' compatible method.
     pub fn Error(&self) -> String {
-        match &self.err {
-            None => "lifecycle: cause <nil>".to_string(),
-            Some(e) => e.to_string(),
-        }
+        self.err.as_ref().map_or_else(
+            || "lifecycle: cause <nil>".to_string(),
+            std::string::ToString::to_string,
+        )
     }
 }
 
@@ -170,7 +170,7 @@ pub fn xml_NewDecoder<R: std::io::Read>(r: R) -> xml_Decoder {
             },
             Ok(Event::CData(c)) => tokens.push(xml_Token::CharData(c.into_inner().into_owned())),
             Ok(Event::Comment(_)) => tokens.push(xml_Token::Comment(String::new())),
-            Ok(Event::Decl(_)) | Ok(Event::PI(_)) => tokens.push(xml_Token::ProcInst),
+            Ok(Event::Decl(_) | Event::PI(_)) => tokens.push(xml_Token::ProcInst),
             Ok(Event::DocType(_)) => tokens.push(xml_Token::Directive),
         }
     }

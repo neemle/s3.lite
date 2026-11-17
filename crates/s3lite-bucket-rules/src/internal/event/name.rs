@@ -178,7 +178,7 @@ impl Name {
             _ => {}
         }
 
-        "".to_string()
+        String::new()
     }
 
     // MarshalXML - encodes to XML data.

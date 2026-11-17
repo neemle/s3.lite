@@ -125,9 +125,8 @@ pub fn ParseObjectLockRetentionHeaders(h: &crate::vendor::net_http::Header, allo
     // While AWS documentation mentions that the date specified
     // must be present in ISO 8601 format, in reality they allow
     // users to provide RFC 3339 compliant dates.
-    let retDate = match amztime::ISO8601Parse(&dateStr) {
-        Ok(d) => d,
-        Err(_) => return Err(errOf(&ObjectLockError::InvalidRetentionDate)),
+    let Ok(retDate) = amztime::ISO8601Parse(&dateStr) else {
+        return Err(errOf(&ObjectLockError::InvalidRetentionDate));
     };
     let t = match UTCNowNTP() {
         Ok(t) => t,
@@ -161,15 +160,15 @@ pub fn lookupMetaFold(meta: &HashMap<String, String>, key: &str) -> (String, boo
 
 /// GetObjectRetentionMeta constructs ObjectRetention from metadata
 pub fn GetObjectRetentionMeta(meta: &HashMap<String, String>) -> ObjectRetention {
-    let mode: RetMode;
+    
     let mut retainTill = RetentionDate::default();
 
     let (modeStr, ok) = lookupMetaFold(meta, AmzObjectLockMode);
-    if ok {
-        mode = parseRetMode(&modeStr);
+    let mode: RetMode = if ok {
+        parseRetMode(&modeStr)
     } else {
         return ObjectRetention::default();
-    }
+    };
 
     let (tillStr, ok) = lookupMetaFold(meta, AmzObjectLockRetainUntilDate);
     if ok

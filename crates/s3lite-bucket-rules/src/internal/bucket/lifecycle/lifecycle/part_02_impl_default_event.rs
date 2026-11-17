@@ -61,7 +61,7 @@ impl Lifecycle {
                     // Date in a Lifecycle Expiration Policy.
                     events.push(Event {
                         Action: DeleteVersionAction,
-                        RuleID: rule.ID.clone(),
+                        RuleID: rule.ID,
                         Due: now,
                         ..Default::default()
                     });
@@ -77,7 +77,7 @@ impl Lifecycle {
                     if isZeroTime(&now) || now > expectedExpiry {
                         events.push(Event {
                             Action: DeleteVersionAction,
-                            RuleID: rule.ID.clone(),
+                            RuleID: rule.ID,
                             Due: expectedExpiry,
                             ..Default::default()
                         });
@@ -93,7 +93,7 @@ impl Lifecycle {
                 if ok && (isZeroTime(&now) || now > due) {
                     events.push(Event {
                         Action: DelMarkerDeleteAllVersionsAction,
-                        RuleID: rule.ID.clone(),
+                        RuleID: rule.ID,
                         Due: due,
                         ..Default::default()
                     });
@@ -181,7 +181,7 @@ impl Lifecycle {
                             Action: TransitionAction,
                             RuleID: rule.ID.clone(),
                             Due: due,
-                            StorageClass: rule.Transition.StorageClass.clone(),
+                            StorageClass: rule.Transition.StorageClass,
                             ..Default::default()
                         });
                     }

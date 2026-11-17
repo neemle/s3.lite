@@ -71,7 +71,7 @@ fn header_patterns_are_case_insensitive_with_one_wildcard() {
     let cfg = parse(&rule(&["*"], &["GET"], "<AllowedHeader>X-Amz-*</AllowedHeader>")).unwrap();
     let r = &cfg.CORSRules[0];
     let (allowed, ok) =
-        r.FilterAllowedHeaders(&["x-amz-meta-a".to_string(), " X-AMZ-Date ".to_string(), "".to_string()]);
+        r.FilterAllowedHeaders(&["x-amz-meta-a".to_string(), " X-AMZ-Date ".to_string(), String::new()]);
     assert!(ok);
     assert_eq!(allowed.unwrap(), vec!["x-amz-meta-a", "X-AMZ-Date"]);
     assert_eq!(r.FilterAllowedHeaders(&["authorization".to_string()]), (None, false));

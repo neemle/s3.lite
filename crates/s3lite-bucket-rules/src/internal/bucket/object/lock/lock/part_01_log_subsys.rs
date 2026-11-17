@@ -34,10 +34,7 @@ pub static RetCompliance: LazyLock<RetMode> = LazyLock::new(|| RetMode("COMPLIAN
 impl RetMode {
     /// Valid - returns if retention mode is valid
     pub fn Valid(&self) -> bool {
-        match self.0.as_str() {
-            "GOVERNANCE" | "COMPLIANCE" => true,
-            _ => false,
-        }
+        matches!(self.0.as_str(), "GOVERNANCE" | "COMPLIANCE")
     }
 }
 
@@ -74,10 +71,7 @@ pub static LegalHoldOff: LazyLock<LegalHoldStatus> = LazyLock::new(|| LegalHoldS
 impl LegalHoldStatus {
     /// Valid - returns true if legal hold status has valid values
     pub fn Valid(&self) -> bool {
-        match self.0.as_str() {
-            "ON" | "OFF" => true,
-            _ => false,
-        }
+        matches!(self.0.as_str(), "ON" | "OFF")
     }
 }
 
@@ -170,7 +164,7 @@ fn ntpTime(server: &str, timeout: Duration) -> Result<(Duration, bool)> {
     let (t1, t4) = (ns(t1), ns(t4));
     let (t2, t3) = (fromNtp(&resp[32..40]), fromNtp(&resp[40..48]));
     // offset = ((T2 - T1) + (T3 - T4)) / 2
-    let offset = ((t2 - t1) + (t3 - t4)) / 2;
+    let offset = i128::midpoint(t2 - t1, t3 - t4);
     Ok((Duration::from_nanos(offset.unsigned_abs().min(u64::MAX as u128) as u64), offset >= 0))
 }
 
@@ -416,10 +410,7 @@ impl RetentionDate {
     }
 
     pub fn Before(&self, t: Timestamp) -> bool {
-        match self.Time {
-            Some(x) => x < t,
-            None => true,
-        }
+        self.Time.is_none_or(|x| x < t)
     }
 
     /// UnmarshalXML parses date from Retention and validates date format
@@ -427,9 +418,8 @@ impl RetentionDate {
         // While AWS documentation mentions that the date specified
         // must be present in ISO 8601 format, in reality they allow
         // users to provide RFC 3339 compliant dates.
-        let retDate = match amztime::ISO8601Parse(dateStr) {
-            Ok(d) => d,
-            Err(_) => return Err(errOf(&ObjectLockError::InvalidRetentionDate)),
+        let Ok(retDate) = amztime::ISO8601Parse(dateStr) else {
+            return Err(errOf(&ObjectLockError::InvalidRetentionDate));
         };
 
         *self = RetentionDate { Time: Some(retDate) };

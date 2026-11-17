@@ -38,10 +38,10 @@ impl Error {
 
     /// Error 'error' compatible method.
     pub fn Error(&self) -> String {
-        match &self.err {
-            None => "replication: cause <nil>".to_string(),
-            Some(e) => e.to_string(),
-        }
+        self.err.as_ref().map_or_else(
+            || "replication: cause <nil>".to_string(),
+            std::string::ToString::to_string,
+        )
     }
 }
 
