@@ -122,7 +122,7 @@ pub static skipEnvs: Lazy<HashSet<&'static str>> = Lazy::new(|| {
     m
 });
 
-// The compared environment travels with the upstream spelling of the names (`MINIO_X`, `envname::wire_name`): a Go peer
+// The compared environment travels with the upstream spelling of the names (`envname::wire_name`): a Go peer
 // compares by that name whichever spelling an operator used on a node.
 pub fn getServerSystemCfg(endpoints: &EndpointServerPools, sys: &SysDirs) -> ServerSystemConfig {
     let envs = env::List(envname::PRIMARY_PREFIX);

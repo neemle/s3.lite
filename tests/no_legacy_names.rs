@@ -288,7 +288,6 @@ fn allowlist_accepts_contracts_and_rejects_brand_text() {
     let rules_for = |p: &str| allow.rules.iter().filter(|r| r.path.is_match(p)).collect::<Vec<_>>();
     let good = [
         format!("x-{m}-source-mtime"),
-        format!("{}_ROOT_USER", m.to_uppercase()),
         format!("GET /{m}/admin/v3/info"),
         format!(".{m}.sys/format.json"),
         format!("arn:{m}:sqs::1:webhook"),
@@ -297,6 +296,10 @@ fn allowlist_accepts_contracts_and_rejects_brand_text() {
     for line in &good {
         assert_eq!(residual(line, &rules_for("src/cmd/x.rs"), &w), 0, "{} must pass", line);
     }
+    // the legacy variable names are an allowed contract in the ops scripts only, never in the sources
+    let var = format!("{}_ROOT_USER", m.to_uppercase());
+    assert_eq!(residual(&var, &rules_for("scripts/ops_smoke.sh"), &w), 0, "{} must pass in scripts", var);
+    assert!(residual(&var, &rules_for("crates/s3lite-api/src/x.rs"), &w) > 0, "{} must fail in sources", var);
     let bad = [
         format!("// {} server", concat!("Mi", "nIO")),
         format!("{m}MetaBucket"),

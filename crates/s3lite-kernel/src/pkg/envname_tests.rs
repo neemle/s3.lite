@@ -18,7 +18,7 @@ fn legacy_spellings_map_to_the_primary_one() {
 
 #[test]
 fn other_names_are_left_alone() {
-    for name in ["PATH", "CONSOLE_MINIO_SERVER", "AWS_REGION", "XMINIO_X", "MINIO", "_PLAIN"] {
+    for name in ["PATH", "CONSOLE_SERVER", "AWS_REGION", "X_S3LITE_Y", "S3LITE", "_PLAIN"] {
         assert_eq!(canonical(name), name);
         assert!(!is_legacy(name), "{name}");
         assert_eq!(spellings(name), vec![name.to_string()]);

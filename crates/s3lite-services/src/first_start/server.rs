@@ -25,7 +25,7 @@ const KEY_NAME: &str = "env-bootstrap";
 const KEY_DESCRIPTION: &str = "created at first start from S3LITE_DEFAULT_ACCESS_KEY / S3LITE_DEFAULT_SECRET_KEY";
 
 // Every bootstrap variable is an `S3LITE_` name; `pkg::env` also reads its legacy spellings (the first non-blank one of
-// `S3LITE_`, `MINIO_`, `SILO_` wins, see s3lite_kernel::pkg::envname).
+// the primary and the legacy spellings wins, see s3lite_kernel::pkg::envname).
 fn process_env(key: &str) -> Option<String> {
     Some(env::Get(key, "")).filter(|v| !v.is_empty())
 }
