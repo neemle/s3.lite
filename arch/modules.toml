@@ -482,7 +482,6 @@ modules = [
   "cmd::batch_handlers_gen", "cmd::consolelogger", "cmd::kms_handlers", "cmd::kms_router", "cmd::perf_tests",
   "cmd::rebalance_admin", "cmd::speedtest", "cmd::tier_handlers",
   "cmd::batch_admin_handlers",
-  "cmd::erasure_multipart_admin_handlers",
   "cmd::iam_replication_admin_handlers",
 ]
 
@@ -1456,7 +1455,7 @@ s3lite-api = [
   "cmd::bucket_encryption_handlers", "cmd::bucket_handlers", "cmd::bucket_lifecycle_handlers",
   "cmd::bucket_listobjects_handlers", "cmd::bucket_notification_handlers", "cmd::bucket_policy_handlers",
   "cmd::bucket_replication_handlers", "cmd::bucket_versioning_handler", "cmd::copy_part_range",
-  "cmd::crossdomain_xml_handler", "cmd::dummy_handlers", "cmd::erasure_multipart_admin_handlers",
+  "cmd::crossdomain_xml_handler", "cmd::dummy_handlers",
   "cmd::generic_handlers", "cmd::generic_handlers_contrib", "cmd::grid", "cmd::healthcheck_handler",
   "cmd::healthcheck_router", "cmd::iam_replication_admin_handlers", "cmd::kms_handlers", "cmd::kms_router",
   "cmd::listen_notification_handlers", "cmd::lock_rest_server", "cmd::metacache_walk_rest", "cmd::metrics_router",

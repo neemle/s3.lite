@@ -26,73 +26,6 @@ use crate::pkg::policy;
 use super::super::rest_kit::{AdminCall, AdminErr, AdminResult};
 use super::*;
 
-impl adminAPIHandlers {
-    /// The peer error of an update step as the failure of the update, with the peer in the log tags.
-    fn peerUpdateFailed(&self, c: &AdminCall, nerr: &NotificationPeerErr, cause: &Error) -> AdminErr {
-        let err = AdminError { Code: AdminUpdateApplyFailure.to_string(), Message: cause.to_string(), StatusCode: 500 };
-        logger::GetReqInfo(&c.ctx).SetTags("peerAddress", &nerr.Host.String());
-        self.updateFailed(c, &Error::from(err))
-    }
-
-    /// The first failure of the peers in an update step.
-    fn firstPeerFailure(&self, c: &AdminCall, nerrs: &[NotificationPeerErr]) -> std::result::Result<(), AdminErr> {
-        match nerrs.iter().find_map(|nerr| nerr.Err.as_ref().map(|cause| (nerr, cause))) {
-            Some((nerr, cause)) => Err(self.peerUpdateFailed(c, nerr, cause)),
-            None => Ok(()),
-        }
-    }
-
-    /// Has every peer restart, then this node (once the reply of the update is on its way).
-    fn restartAfterUpdate(&self, c: &AdminCall) {
-        let (app, ctx) = (self.app, c.ctx.clone());
-        tokio::spawn(async move {
-            // Notify all other s3.lite peers signal service.
-            for nerr in app.notify.notification_sys.SignalService(serviceRestart).await {
-                if let Some(err) = &nerr.Err {
-                    logger::GetReqInfo(&ctx).SetTags("peerAddress", &nerr.Host.String());
-                    adminLogIf(&ctx, err, &[]);
-                }
-            }
-            let _ = app.life.service_signal_ch.send(serviceRestart).await;
-        });
-    }
-
-    // ServerUpdateHandler - POST /minio/admin/v3/update?updateURL={updateURL}
-    // ----------
-    // Updates all s3.lite servers to the release of the update URL (default: the release location).
-    pub async fn ServerUpdateHandler(&self, c: AdminCall) -> AdminResult {
-        c.auth(policy::ServerUpdateAdminAction).await?;
-        let curReleaseTime = *self.app.life.current_release_time.read();
-        if self.app.rt.inplace_update_disabled.load(std::sync::atomic::Ordering::SeqCst) || curReleaseTime.is_zero() {
-            // S3LITE_UPDATE is retained, but s3.lite permanently disables in-place updates.
-            return Err(c.fail(ErrMethodNotAllowed));
-        }
-        let mut rel = self.fetchRelease(&c).await?;
-        if (rel.lrTime - curReleaseTime).num_nanoseconds().unwrap_or(0) <= 0 {
-            return c.ok_json(&madmin::ServerUpdateStatus { CurrentVersion: Version.to_string(), UpdatedVersion: Version.to_string() });
-        }
-        rel.u.Path = pathx::dir(&rel.u.Path) + SlashSeparator + &rel.releaseInfo;
-        // Download Binary Once
-        let (binC, bin) = downloadBinary(self.app, &rel.u, &rel.mode).await.map_err(|err| self.updateFailed(&c, &err))?;
-        self.installUpdate(&c, &rel, (&binC, bin)).await?;
-        let resp = c.ok_json(&madmin::ServerUpdateStatus { CurrentVersion: Version.to_string(), UpdatedVersion: rel.lrTime.format(SrvReleaseTagTimeLayout).to_string() });
-        self.restartAfterUpdate(&c);
-        resp
-    }
-
-    /// Pushes the binary to the peers, verifies it and commits it everywhere; the first failure ends the update.
-    async fn installUpdate(&self, c: &AdminCall, rel: &updateRelease, binary: (&[u8], Vec<u8>)) -> std::result::Result<(), AdminErr> {
-        let (binC, bin) = binary;
-        // Push binary to other servers
-        let nerrs = self.app.notify.notification_sys.VerifyBinary(&c.ctx, &rel.u, &rel.sha256Sum, &rel.releaseInfo, binC).await;
-        self.firstPeerFailure(c, &nerrs)?;
-        verifyBinary(self.app, &rel.u, (&rel.sha256Sum, &rel.releaseInfo), &rel.mode, std::io::Cursor::new(bin)).await.map_err(|err| self.updateFailed(c, &err))?;
-        let nerrs = self.app.notify.notification_sys.CommitBinary(&c.ctx).await;
-        self.firstPeerFailure(c, &nerrs)?;
-        commitBinary(self.app).map_err(|err| self.updateFailed(c, &err))
-    }
-}
-
 /// The signal of a service action and the admin action that allows it; `None` for an action nobody knows.
 pub fn serviceActionSignal(action: &str) -> Option<(madmin::ServiceAction, serviceSignal, policy::AdminAction)> {
     let act = madmin::ServiceAction::from(action);
@@ -113,7 +46,7 @@ pub fn serviceActionSignal(action: &str) -> Option<(madmin::ServiceAction, servi
 impl adminAPIHandlers {
     /// The action of the request (`action` variable) with its signal; an unknown action is a malformed request.
     fn serviceRequest(&self, c: &AdminCall) -> std::result::Result<(madmin::ServiceAction, serviceSignal, policy::AdminAction), AdminErr> {
-        let action = c.var("action");
+        let action = c.form("action");
         serviceActionSignal(&action).ok_or_else(|| {
             adminLogIf(&c.ctx, &anyhow!("Unrecognized service action {} requested", action), &[logger::ErrorKind]);
             c.fail(ErrMalformedPOSTRequest)
@@ -130,28 +63,6 @@ impl adminAPIHandlers {
         } else if (sig == serviceRestart || sig == serviceStop) && !dryRun {
             signalAfterReply(self.app, sig);
         }
-    }
-
-    // ServiceHandler - POST /minio/admin/v3/service?action={action}
-    // ----------
-    // Supports following actions:
-    // - restart (restarts all the s3.lite instances in a setup)
-    // - stop (stops all the s3.lite instances in a setup)
-    // - freeze (freezes all incoming S3 API calls)
-    // - unfreeze (unfreezes previously frozen S3 API calls)
-    pub async fn ServiceHandler(&self, c: AdminCall) -> AdminResult {
-        let (_, sig, allowed) = self.serviceRequest(&c)?;
-        c.auth(allowed).await?;
-        // Notify all other s3.lite peers signal service.
-        for nerr in self.app.notify.notification_sys.SignalService(sig).await {
-            if let Some(err) = &nerr.Err {
-                logger::GetReqInfo(&c.ctx).SetTags("peerAddress", &nerr.Host.String());
-                adminLogIf(&c.ctx, err, &[]);
-            }
-        }
-        // Reply to the client before restarting, stopping s3.lite server.
-        self.applyService(sig, false);
-        c.ok()
     }
 }
 
@@ -186,7 +97,7 @@ pub fn peerServiceResult(nerr: &NotificationPeerErr, process: bool) -> servicePe
 }
 
 impl adminAPIHandlers {
-    // ServiceV2Handler - POST /minio/admin/v3/service?action={action}&type=2
+    // ServiceV2Handler - POST /api/v1/service/{action}
     // ----------
     // Supports following actions:
     // - restart (restarts all the s3.lite instances in a setup)

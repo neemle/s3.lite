@@ -55,6 +55,7 @@ impl adminAPIHandlers {
         });
     }
 
+    // BackgroundHealStatusHandler - GET /api/v1/heal-status
     pub async fn BackgroundHealStatusHandler(&self, c: AdminCall) -> AdminResult {
         let (objectAPI, _) = c.auth(policy::HealAdminAction).await?;
         let (state, err) = getAggregatedBackgroundHealState(self.app, &c.ctx, Some(objectAPI)).await;
@@ -74,37 +75,6 @@ impl adminAPIHandlers {
         ok_json_line(&c, &results)
     }
 
-    // ClientDevNullExtraTime - return extratime for last devnull
-    // [POST] /minio/admin/v3/speedtest/client/devnull/extratime
-    pub async fn ClientDevNullExtraTime(&self, c: AdminCall) -> AdminResult {
-        c.auth(policy::BandwidthMonitorAction).await?;
-        ok_json_line(&c, &madmin::ClientPerfExtraTime { TimeSpent: self.app.infra.last_client_perf_extra_time.load(Ordering::SeqCst) })
-    }
-
-    // ClientDevNull - everything goes to io.Discard
-    // [POST] /minio/admin/v3/speedtest/client/devnull
-    pub async fn ClientDevNull(&self, mut c: AdminCall) -> AdminResult {
-        let timeStart = std::time::Instant::now();
-        let (objectAPI, _) = c.auth(policy::BandwidthMonitorAction).await?;
-        let lock = self.perf_lock(&c, &objectAPI, "client-perf").await?;
-        self.app.infra.last_client_perf_extra_time.swap(timeStart.elapsed().as_nanos() as i64, Ordering::SeqCst);
-
-        let ctx = lock.ctx().with_timeout(madmin::MaxClientPerfTimeout);
-        let _cancel = scopeguard::guard(ctx.clone(), |ctx| ctx.cancel());
-        let mut body = c.r.body_reader();
-        let (mut totalRx, connectTime) = (0, std::time::Instant::now());
-        loop {
-            let (n, err) = copy_n_end(&mut tokio::io::sink(), &mut body, 128 * units::KIB).await;
-            totalRx += n;
-            if let Some(e) = &err {
-                logDevNullErr(&ctx, e, connectTime);
-            }
-            if err.is_some() || ctx.err().is_some() || totalRx > 100 * units::GIB {
-                return c.ok();
-            }
-        }
-    }
-
     // NetperfHandler - perform mesh style network throughput test
     pub async fn NetperfHandler(&self, c: AdminCall) -> AdminResult {
         let (objectAPI, _) = c.auth(policy::HealthInfoAdminAction).await?;
@@ -119,15 +89,6 @@ impl adminAPIHandlers {
         let duration = net_perf_duration(&c.form(peerRESTDuration));
         let results = self.app.notify.notification_sys.Netperf(&ctx, duration).await;
         ok_json_line(&c, &madmin::NetperfResult { NodeResults: results, ..Default::default() })
-    }
-}
-
-/// A failed read of the body of a devnull call: what is not the end of the stream means the network is not stable, which
-/// helps debugging network issues when it happens early.
-fn logDevNullErr(ctx: &Ctx, err: &Error, connectTime: std::time::Instant) {
-    let ended = s3lite_errkit::is_stream_end(err) || s3lite_errkit::is_unexpected_eof(err);
-    if !ended && connectTime.elapsed() < (globalNetPerfMinDuration - Duration::from_secs(1)) {
-        adminLogIf(ctx, err, &[]);
     }
 }
 

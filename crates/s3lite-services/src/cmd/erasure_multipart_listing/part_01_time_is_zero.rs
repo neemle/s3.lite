@@ -56,22 +56,6 @@ pub struct multipartScanSet {
     pub Error: String,
 }
 
-#[derive(Clone, Default, Serialize, Deserialize)]
-pub struct multipartPreflightReport {
-    #[serde(rename = "ready")]
-    pub Ready: bool,
-    #[serde(rename = "complete")]
-    pub Complete: bool,
-    #[serde(rename = "mode")]
-    pub Mode: String,
-    #[serde(rename = "scannedEntries")]
-    pub ScannedEntries: i64,
-    #[serde(rename = "legacyUploads")]
-    pub LegacyUploads: i64,
-    #[serde(rename = "sets")]
-    pub Sets: Vec<multipartScanSet>,
-}
-
 pub async fn startMultipartScan(slots: &'static tokio::sync::Semaphore, ctx: &Ctx, preflight: bool) -> Result<Arc<multipartScan>> {
     // select { case multipartScanSlots <- struct{}{}: ... case <-ctx.Done(): ... default: ... }
     match slots.try_acquire() {

@@ -47,7 +47,7 @@ impl adminAPIHandlers {
         let Some(lockers) = forceUnlockLockers(objectAPI.as_ref()) else {
             return Err(c.fail(ErrNotImplemented));
         };
-        let resources = c.var("paths").split(',').filter(|path| !path.is_empty()).map(std::string::ToString::to_string).collect();
+        let resources = c.form("paths").split(',').filter(|path| !path.is_empty()).map(std::string::ToString::to_string).collect();
         let args = dsync::LockArgs { Resources: resources, ..Default::default() };
         for locker in lockers.iter() {
             let _ = locker.ForceUnlock(c.ctx.to_token().clone(), args.clone()).await; // Go ignores the returned error
@@ -77,7 +77,7 @@ impl adminAPIHandlers {
 }
 
 // StartProfilingResult contains the status of the starting
-// profiling action in a given server - deprecated API
+// profiling action in a given server
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct StartProfilingResult {
     #[serde(rename = "nodeName")]
@@ -187,12 +187,12 @@ impl adminAPIHandlers {
         Ok(resp)
     }
 
-    // StartProfilingHandler - POST /minio/admin/v3/profiling/start?profilerType={profilerType}
+    // StartProfilingHandler - POST /api/v1/profiling?profilerType={profilerType}
     // ----------
     // Enable server profiling
     pub async fn StartProfilingHandler(&self, c: AdminCall) -> AdminResult {
         self.authProfiling(&c).await?;
-        let profiles = splitProfilers(&c.var("profilerType"));
+        let profiles = splitProfilers(&c.form("profilerType"));
         let thisAddr = xnet::ParseHost(&self.app.rt.local_node_name.read()).map_err(|err| c.fail_err(&err))?;
         // Stop profiler of all types if already running
         stopProfilers(self.app, Some(&profiles));
@@ -211,7 +211,7 @@ impl adminAPIHandlers {
         c.ok_json(&results)
     }
 
-    // ProfileHandler - POST /minio/admin/v3/profile/?profilerType={profilerType}
+    // ProfileHandler - POST /api/v1/profile?profilerType={profilerType}&duration={duration}
     // ----------
     // Enable server profiling
     pub async fn ProfileHandler(&self, c: AdminCall) -> AdminResult {
@@ -240,9 +240,9 @@ impl adminAPIHandlers {
         }
     }
 
-    // DownloadProfilingHandler - POST /minio/admin/v3/profiling/download
+    // DownloadProfilingHandler - GET /api/v1/profiling
     // ----------
-    // Download profiling information of all nodes in a zip format - deprecated API
+    // Download profiling information of all nodes in a zip format
     pub async fn DownloadProfilingHandler(&self, c: AdminCall) -> AdminResult {
         self.authProfiling(&c).await?;
         self.profilingZip(&c).await

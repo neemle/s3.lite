@@ -14,11 +14,11 @@ async fn send(router: axum::Router, method: &str, uri: &str) -> u16 {
 async fn admin_routes_answer_by_method_and_query() {
     let router = || adminRoutes(app(), true);
     // served: the handler answers (no object layer yet, or no credentials), never the router
-    for (m, uri) in [("GET", "/minio/admin/v3/info"), ("POST", "/minio/admin/v3/service?action=restart"), ("POST", "/minio/admin/v3/service?action=restart&type=2")] {
+    for (m, uri) in [("GET", "/api/v1/info"), ("POST", "/api/v1/service/restart"), ("POST", "/api/v1/service/restart?dry-run=true")] {
         let status = send(router(), m, uri).await;
         assert!(status != 404 && status != 405, "{m} {uri}: {status}");
     }
-    assert_eq!(send(router(), "DELETE", "/minio/admin/v3/info").await, 405, "known path, other method");
+    assert_eq!(send(router(), "DELETE", "/api/v1/info").await, 405, "known path, other method");
     assert_eq!(send(router(), "GET", "/minio/admin/v3/nothing-here").await, 404, "unknown path");
     // the route needs its query: without it the path does not serve the request
     assert_eq!(send(router(), "GET", "/minio/admin/v3/get-config-kv").await, 404, "query pattern missing");

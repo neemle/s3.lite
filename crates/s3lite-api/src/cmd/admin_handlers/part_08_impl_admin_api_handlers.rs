@@ -43,7 +43,7 @@ fn spawnConsoleEncoder(ctx: Ctx, node: String, kind: madmin::LogMask, mut entrie
 }
 
 impl adminAPIHandlers {
-    // TraceHandler - POST /minio/admin/v3/trace
+    // TraceHandler - GET /api/v1/trace
     // ----------
     // The handler sends http trace to the connected HTTP client.
     pub async fn TraceHandler(&self, c: AdminCall) -> AdminResult {
@@ -113,36 +113,6 @@ impl adminAPIHandlers {
         // This is needed to make the request context end as expected in case of read timeout
         set_header(&mut resp, "connection", "close");
         Ok(resp)
-    }
-
-    /// The KMS of the server, or the reply that says there is none.
-    fn kmsOrFail(&self, c: &AdminCall) -> std::result::Result<Arc<kms::KMS>, AdminErr> {
-        self.app.cfg.kms.read().clone().ok_or_else(|| c.fail(ErrKMSNotConfigured))
-    }
-
-    // KMSCreateKeyHandler - POST /minio/admin/v3/kms/key/create?key-id=<master-key-id>
-    pub async fn KMSCreateKeyHandler(&self, c: AdminCall) -> AdminResult {
-        c.auth(policy::KMSCreateKeyAdminAction).await?;
-        let gkms = self.kmsOrFail(&c)?;
-        gkms.CreateKey(&kms::CreateKeyRequest { Name: c.form("key-id"), ..Default::default() }).await.map_err(|err| c.fail_err(&err))?;
-        c.ok()
-    }
-
-    // KMSStatusHandler - GET /minio/admin/v3/kms/status
-    pub async fn KMSStatusHandler(&self, c: AdminCall) -> AdminResult {
-        c.auth(policy::KMSKeyStatusAdminAction).await?;
-        let stat = self.kmsOrFail(&c)?.Status().await.map_err(|err| c.fail_text(ErrInternalError, &err.to_string()))?;
-        c.ok_json(&stat)
-    }
-
-    // KMSKeyStatusHandler - GET /minio/admin/v3/kms/key/status?key-id=<master-key-id>
-    pub async fn KMSKeyStatusHandler(&self, c: AdminCall) -> AdminResult {
-        c.auth(policy::KMSKeyStatusAdminAction).await?;
-        let gkms = self.kmsOrFail(&c)?;
-        let keyID = Some(c.form("key-id")).filter(|key| !key.is_empty()).unwrap_or_else(|| gkms.DefaultKey.clone());
-        let mut response = madmin::KMSKeyStatus { KeyID: keyID.clone(), ..Default::default() };
-        probeKMSKey(&gkms, &keyID, &mut response).await;
-        c.ok_json(&response)
     }
 }
 

@@ -247,34 +247,6 @@ impl erasureObjects {
     }
 }
 
-impl erasureServerPools {
-    // multipartPreflight scans all pools, sets and drives, independent of caches.
-    // A majority suffices for normal listing; a complete diagnosis requires every
-    // drive to have been inspected. Ready describes the absence of legacy copies,
-    // not whether listing is enabled.
-    pub async fn multipartPreflight(&self, ctx: &Ctx) -> Result<multipartPreflightReport> {
-        let s = startMultipartScan(&self.deps.scanner.multipart_scan_slots, ctx, true).await?;
-        // defer s.close()
-        let mut report = multipartPreflightReport { Complete: true, Mode: "legacy".to_string(), ..Default::default() };
-        for (p, pool) in self.serverPools.iter().enumerate() {
-            for (i, set) in pool.sets.iter().enumerate() {
-                let _ = set.scanMultipartUploads(&s, "", p as i64, i as i64).await;
-            }
-        }
-        report.Sets = s.sets.lock().clone();
-        for set in s.sets.lock().iter() {
-            report.LegacyUploads += set.LegacyUploads;
-            if !set.Error.is_empty() || set.ScannedDrives != set.Drives {
-                report.Complete = false;
-            }
-        }
-        report.ScannedEntries = multipartScanEntryLimit - s.remaining.load(Ordering::SeqCst);
-        report.Ready = report.Complete && report.LegacyUploads == 0;
-        s.close();
-        Ok(report)
-    }
-}
-
 // scanStoredMultipartUploads reads the open uploads of `bucket` from the drives of the given sets (pool, set index and
 // the set). The scan budget and the admission slot are those of one request (see startMultipartScan).
 pub async fn scanStoredMultipartUploads(slots: &'static tokio::sync::Semaphore, ctx: &Ctx, bucket: &str, sets: &[(i64, i64, &erasureObjects)]) -> Result<Vec<MultipartInfo>> {

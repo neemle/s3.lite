@@ -26,14 +26,14 @@ def admin(method, path, body=b"", creds=(AK, SK)):
     return requests.request(method, EP + path, headers=dict(req.headers), data=body, timeout=60)
 
 
-for name, path in [("info", "/minio/admin/v3/info"), ("storageinfo", "/minio/admin/v3/storageinfo"),
-                   ("datausageinfo", "/minio/admin/v3/datausageinfo"), ("list-users", "/minio/admin/v3/list-users"),
+for name, path in [("info", "/api/v1/info"), ("storageinfo", "/api/v1/storage"),
+                   ("datausageinfo", "/api/v1/usage"), ("list-users", "/minio/admin/v3/list-users"),
                    ("list-canned-policies", "/minio/admin/v3/list-canned-policies"),                    ("config-help", "/minio/admin/v3/help-config-kv?subSys=api&key=")]:
     r = admin("GET", path)
     res(f"admin-{name}", r.status_code == 200, f"{r.status_code} {r.text[:150]}")
-r = admin("GET", "/minio/admin/v3/info")
+r = admin("GET", "/api/v1/info")
 res("admin-info-json", r.status_code == 200 and "servers" in r.json(), r.text[:200])
-r = admin("GET", "/minio/admin/v3/info", creds=(AK, "wrong-secret-1234"))
+r = admin("GET", "/api/v1/info", creds=(AK, "wrong-secret-1234"))
 res("admin-wrong-secret-403", r.status_code == 403, r.status_code)
 for p in ["/minio/health/live", "/minio/health/ready", "/minio/health/cluster", "/minio/health/cluster/read"]:
     res(f"health-{p.rsplit('/', 1)[-1]}", requests.get(EP + p, timeout=10).status_code == 200, p)

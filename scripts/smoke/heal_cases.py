@@ -81,7 +81,7 @@ elif mode == "after-wipe":
     verify_all("wiped-after-put")
 elif mode == "heal":
     # `mc admin heal` of the whole deployment first (heals the format of a replaced drive), then the bucket
-    for path in ("/minio/admin/v3/heal/", f"/minio/admin/v3/heal/{B}"):
+    for path in ("/api/v1/heal", f"/api/v1/heal/{B}"):
         r = admin("POST", path, json.dumps({"recursive": True, "dryRun": False, "remove": False, "scanMode": 2}).encode())
         print("heal", path, r.status_code, r.text[:200], flush=True)
         res(f"admin-heal-accepted {path}", r.status_code == 200, r.text)

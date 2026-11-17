@@ -26,11 +26,11 @@ def signed(ep, method, path):
     return requests.request(method, ep + path, headers=dict(req.headers), timeout=60)
 
 
-r = signed(EPA, "GET", "/minio/admin/v3/info")
+r = signed(EPA, "GET", "/api/v1/info")
 res("admin-info-on-admin-listener", r.status_code == 200 and "mode" in r.text, f"{r.status_code} {r.text[:120]}")
 r = signed(EPA, "GET", "/minio/kms/v1/status")
 res("kms-status-on-admin-listener", r.status_code == 200, f"{r.status_code} {r.text[:120]}")
-r = signed(EP, "GET", "/minio/admin/v3/info")
+r = signed(EP, "GET", "/api/v1/info")
 res("admin-info-not-on-s3-listener", r.status_code != 200, r.status_code)
 r = signed(EPA, "GET", "/")
 res("s3-not-on-admin-listener", r.status_code == 404, f"{r.status_code} {r.text[:120]}")

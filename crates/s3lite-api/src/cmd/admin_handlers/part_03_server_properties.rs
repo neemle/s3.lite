@@ -117,7 +117,7 @@ impl MetricsStream {
 }
 
 impl adminAPIHandlers {
-    // StorageInfoHandler - GET /minio/admin/v3/storageinfo
+    // StorageInfoHandler - GET /api/v1/storage
     // ----------
     // Get server information
     pub async fn StorageInfoHandler(&self, c: AdminCall) -> AdminResult {
@@ -134,7 +134,7 @@ impl adminAPIHandlers {
         c.ok_json(&storageInfo)
     }
 
-    // MetricsHandler - GET /minio/admin/v3/metrics
+    // MetricsHandler - GET /api/v1/metrics
     // ----------
     // Get realtime server metrics
     pub async fn MetricsHandler(&self, c: AdminCall) -> AdminResult {
@@ -149,7 +149,7 @@ impl adminAPIHandlers {
         Ok(resp)
     }
 
-    // DataUsageInfoHandler - GET /minio/admin/v3/datausageinfo?capacity={true}
+    // DataUsageInfoHandler - GET /api/v1/usage?capacity={true}
     // ----------
     // Get server/cluster data usage info
     pub async fn DataUsageInfoHandler(&self, c: AdminCall) -> AdminResult {

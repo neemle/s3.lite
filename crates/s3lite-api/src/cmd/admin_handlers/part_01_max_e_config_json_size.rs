@@ -116,10 +116,10 @@ impl adminAPIHandlers {
         Some(self.app.rt.local_node_name.read().clone()).filter(|l| !l.is_empty()).unwrap_or_else(|| "127.0.0.1".to_string())
     }
 
-    /// Reads and checks the release information of the update URL (the `updateURL` variable, or the default location).
+    /// Reads and checks the release information of the update URL (the `updateURL` query, or the default location).
     pub async fn fetchRelease(&self, c: &AdminCall) -> std::result::Result<updateRelease, AdminErr> {
         let mode = getSrvMode(&self.app.rt);
-        let updateURL = Some(c.var("updateURL")).filter(|u| !u.is_empty()).unwrap_or_else(|| srvReleaseInfoURL.to_string());
+        let updateURL = Some(c.form("updateURL")).filter(|u| !u.is_empty()).unwrap_or_else(|| srvReleaseInfoURL.to_string());
         let u = url::Parse(&updateURL).map_err(|err| c.fail_err(&err))?;
         let content = downloadReleaseURL(self.app, &u, updateTimeout, &mode).await.map_err(|err| c.fail_err(&err))?;
         let (sha256Sum, lrTime, releaseInfo) = parseReleaseData(&content).map_err(|err| c.fail_err(&err))?;
@@ -158,7 +158,7 @@ impl adminAPIHandlers {
         madmin::ServerUpdateStatusV2 { DryRun: dryRun, Results: results }
     }
 
-    // ServerUpdateV2Handler - POST /minio/admin/v3/update?updateURL={updateURL}&type=2
+    // ServerUpdateV2Handler - POST /api/v1/update?updateURL={updateURL}
     // ----------
     // Retained for Admin API compatibility. s3.lite always returns MethodNotAllowed.
     pub async fn ServerUpdateV2Handler(&self, c: AdminCall) -> AdminResult {

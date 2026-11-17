@@ -166,14 +166,14 @@ def usage_quota():
         s3.put_object(Bucket="usage-b", Key=f"o{i}", Body=b"u" * 200_000)
 
     def usage():
-        r = admin("GET", "/minio/admin/v3/datausageinfo")
+        r = admin("GET", "/api/v1/usage")
         if r.status_code != 200:
             return None
         d = r.json()
         b = (d.get("bucketsUsageInfo") or {}).get("usage-b")
         return d if b and b.get("objectsCount", 0) >= 5 else None
     d = wait_for(usage, timeout=180, every=3)
-    res("usage-datausageinfo-sees-bucket", d is not None, admin("GET", "/minio/admin/v3/datausageinfo").text[:300])
+    res("usage-datausageinfo-sees-bucket", d is not None, admin("GET", "/api/v1/usage").text[:300])
     if d:
         b = d["bucketsUsageInfo"]["usage-b"]
         res("usage-bytes-match", b.get("size") == 1_000_000, b)

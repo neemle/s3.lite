@@ -207,7 +207,7 @@ impl adminAPIHandlers {
         }
     }
 
-    // HealHandler - POST /minio/admin/v3/heal/
+    // HealHandler - POST /api/v1/heal[/{bucket}[/{prefix}]]
     // -----------
     // Start heal processing and return heal status items.
     //

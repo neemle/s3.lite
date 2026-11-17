@@ -65,7 +65,7 @@ def stable_listing(tag):
 
 
 def pools():
-    r = admin("GET", "/minio/admin/v3/info")
+    r = admin("GET", "/api/v1/info")
     j = r.json() if r.status_code == 200 else {}
     return j
 

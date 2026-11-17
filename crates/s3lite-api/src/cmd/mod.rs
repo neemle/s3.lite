@@ -153,8 +153,6 @@ pub mod batch_admin_handlers;
 pub use batch_admin_handlers::*;
 pub mod iam_replication_admin_handlers;
 pub use iam_replication_admin_handlers::*;
-pub mod erasure_multipart_admin_handlers;
-pub use erasure_multipart_admin_handlers::*;
 pub mod metacache_walk_rest;
 pub use metacache_walk_rest::*;
 

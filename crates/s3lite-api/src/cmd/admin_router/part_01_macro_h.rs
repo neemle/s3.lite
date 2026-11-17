@@ -35,9 +35,6 @@ macro_rules! nx {
     }};
 }
 
-pub const adminAPIClientDevNull: &str = "/speedtest/client/devnull";
-pub const adminAPIClientDevExtraTime: &str = "/speedtest/client/devnull/extratime";
-
 // TODO(port): gzhttp.NewWrapper(gzhttp.MinSize(1000), gzhttp.CompressionLevel(gzip.BestSpeed)) -- klauspost/compress/gzhttp has no direct Rust crate
 pub static gzipHandler: LazyLock<Box<dyn Fn(http::Handler) -> http::HandlerFunc + Send + Sync>> = LazyLock::new(|| {
     let gz = match gzhttp::NewWrapper(&[gzhttp::MinSize(1000), gzhttp::CompressionLevel(flate2::Compression::fast().level())]) {

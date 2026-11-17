@@ -6,7 +6,6 @@ use std::sync::LazyLock;
 use std::sync::atomic::AtomicI32;
 use crate::s3_client::pkg::set;
 use parking_lot::RwLock as PLRwLock;
-use std::sync::atomic::AtomicI64;
 use crate::internal::grid;
 use crate::internal::handlers;
 use crate::internal::config::drive;
@@ -48,9 +47,6 @@ s3lite_state::state_struct! {
         pub internode_interface_once: std::sync::Once = std::sync::Once::new();
         /// Was `static globalInternodeTransport`.
         pub internode_transport: Svc<dyn crate::internal::http::RoundTripper> = Svc::new();
-        /// Set last client perf extra time (get lock, and validate)
-        /// Was `static globalLastClientPerfExtraTime`.
-        pub last_client_perf_extra_time: AtomicI64 = AtomicI64::new(0);
         /// Common lock for various subsystems performing the leader tasks
         /// Was `static globalLeaderLock`.
         pub leader_lock: Svc<sharedLock> = Svc::new();

@@ -3,14 +3,15 @@ use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
+use bytes::Bytes;
+use s3lite_urlkit as url;
+use super::super::rest_kit::{AdminCall, AdminResult, Frame, StreamKind, json_line, pump, stream_reply};
 use std::io::{Read, Write};
 use std::sync::atomic::{AtomicU64, AtomicI64, AtomicBool, Ordering};
 use base64::Engine as _;
 use chrono::{DateTime, Utc};
 use std::sync::LazyLock;
 use tokio::sync::mpsc;
-use crate::vendor::net_http::Request;
-use crate::vendor::net_http as http;
 use xxhash_rust::xxh3::xxh3_64;
 use crate::madmin;
 use crate::madmin::estream;
@@ -20,7 +21,6 @@ use crate::internal::auth;
 use crate::internal::dsync;
 use crate::internal::grid;
 use crate::internal::handlers;
-use crate::internal::http as xhttp;
 use crate::internal::ioutil as xioutil;
 use crate::internal::kms;
 use crate::internal::logger;
@@ -49,116 +49,59 @@ pub fn healthInfoFirstMessage(mut msg: Vec<u8>) -> Vec<u8> {
     msg
 }
 
+/// How long the health diagnostics may take: ten seconds, or what the `deadline` parameter says.
+pub fn healthDeadline(raw: &str) -> Result<Duration> {
+    if raw.is_empty() {
+        return Ok(Duration::from_secs(10));
+    }
+    s3lite_time::parse_signed_duration(raw).map(|d| d.to_std())
+}
+
+/// The first message of a health report: only the version and the deployment id.
+fn initialHealthInfo() -> madmin::HealthInfo {
+    madmin::HealthInfo {
+        TimeStamp: Timestamp::now(),
+        Version: madmin::HealthInfoVersion.to_string(),
+        Srv: madmin::SrvHealthInfo { Info: madmin::SrvInfo { DeploymentID: globalDeploymentID(), ..Default::default() }, ..Default::default() },
+        ..Default::default()
+    }
+}
+
+/// The encoder of the health stream: every report is a line (the first one padded), the filler is a space.
+pub fn healthInfoFrames() -> impl FnMut(Frame<madmin::HealthInfo>) -> Option<Bytes> {
+    let mut first = true;
+    move |frame| match frame {
+        Frame::Idle => Some(Bytes::from_static(b" ")),
+        Frame::Item(info) => {
+            let line = json_line(&info)?;
+            Some(Bytes::from(if std::mem::take(&mut first) { healthInfoFirstMessage(line) } else { line }))
+        }
+    }
+}
+
 impl adminAPIHandlers {
-    // HealthInfoHandler - GET /minio/admin/v3/healthinfo
+    // HealthInfoHandler - GET /api/v1/health-info
     // ----------
     // Get server health info
-    pub async fn HealthInfoHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
-        let ctx = r.Context();
-
-        let (objectAPI, _) = validateAdminReq(&ctx, w, r, policy::HealthInfoAdminAction).await;
-        if objectAPI.is_none() {
-            return;
-        }
-        let objectAPI = objectAPI.unwrap();
-
-        let query = r.Form.clone();
-        let (healthInfoTx, mut healthInfoCh) = mpsc::channel::<madmin::HealthInfo>(1); // TODO(port): unbuffered Go channel
-
-        let mut healthInfo = madmin::HealthInfo {
-            TimeStamp: Timestamp::now(),
-            Version: madmin::HealthInfoVersion.to_string(),
-            Srv: madmin::SrvHealthInfo {
-                Info: madmin::SrvInfo {
-                    DeploymentID: globalDeploymentID(),
-                    ..Default::default()
-                },
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-
-        macro_rules! errResp {
-            ($err:expr_2021) => {{
-                let err: Error = $err;
-                let errorResponse = getAPIErrorResponse(&ctx, toAdminAPIErr(&ctx, err), &r.URL.String(),
-                    &w.Header().Get(xhttp::AmzRequestID), &w.Header().Get(xhttp::AmzRequestHostID));
-                let encodedErrorResponse = encodeResponse(&errorResponse);
-                healthInfo.Error = String::from_utf8_lossy(&encodedErrorResponse).to_string();
-                let mut b = serde_json::to_vec(&healthInfo).unwrap_or_default();
-                b.push(b'\n');
-                if let Err(e) = w.WriteAsync(&b).await {
-                    adminLogIf(&ctx, &anyhow::Error::from(e), &[]);
-                }
-            }};
-        }
-
-        let mut deadline = Duration::from_secs(10); // Default deadline is 10secs for health diagnostics.
-        let dstr = query.Get("deadline");
-        if dstr != "" {
-            match s3lite_time::parse_signed_duration(&dstr) {
-                Ok(d) => deadline = d.to_std(),
-                Err(err) => {
-                    errResp!(err);
-                    return;
-                }
-            }
-        }
-
+    pub async fn HealthInfoHandler(&self, c: AdminCall) -> AdminResult {
+        let (objectAPI, _) = c.auth(policy::HealthInfoAdminAction).await?;
+        let deadline = healthDeadline(&c.form("deadline")).map_err(|err| c.fail_err(&err))?;
         let nsLock = objectAPI.NewNSLock(objectAPI.sys_dirs().meta(), &["health-check-in-progress"]);
-        let lkctx = match nsLock.GetLock(&ctx, &*newDynamicTimeout(deadline, deadline)).await {
-            Ok(l) => l,
-            Err(err) => { // returns a locked lock
-                errResp!(err);
-                return;
-            }
-        };
-
-        let _unlock = scopeguard::guard((), |_| { nsLock.Unlock(lkctx.clone()); });
-        let healthCtx = lkctx.Context().with_timeout(deadline);
-        let _healthCancel = scopeguard::guard((), |_| { healthCtx.cancel(); });
-
-        fetchHealthInfo(self.app, healthCtx.clone(), objectAPI.clone(), query.clone(), (healthInfoTx, healthInfo.clone()));
-
-        setCommonHeaders(w);
-        setEventStreamHeaders(w);
-        w.WriteHeader(http::StatusOK);
-
-        let mut ticker = tokio::time::interval(Duration::from_secs(5));
-        ticker.tick().await;
-        let mut firstSent = false;
-
-        loop {
+        // returns a locked lock
+        let lkctx = nsLock.GetLock(&c.ctx, &*newDynamicTimeout(deadline, deadline)).await.map_err(|err| c.fail_err(&err))?;
+        let query = url::ParseQuery(c.r.uri.query().unwrap_or_default()).unwrap_or_default();
+        let app = self.app;
+        Ok(stream_reply(&c, StreamKind::Event, move |out, ctx| async move {
+            let healthCtx = lkctx.Context().with_timeout(deadline);
+            let _unlock = scopeguard::guard((nsLock, lkctx), |(lock, held)| lock.Unlock(held));
+            let _cancel = scopeguard::guard(healthCtx.clone(), |ctx| ctx.cancel());
+            let (healthInfoTx, healthInfoCh) = mpsc::channel::<madmin::HealthInfo>(1);
+            fetchHealthInfo(app, healthCtx.clone(), objectAPI, query, (healthInfoTx, initialHealthInfo()));
             tokio::select! {
-                oinfo = healthInfoCh.recv() => {
-                    let oinfo = match oinfo {
-                        None => return,
-                        Some(o) => o,
-                    };
-                    let mut b = serde_json::to_vec(&oinfo).unwrap_or_default();
-                    b.push(b'\n');
-                    if !firstSent {
-                        firstSent = true;
-                        b = healthInfoFirstMessage(b);
-                    }
-                    if let Err(err) = w.WriteAsync(&b).await {
-                        return;
-                    }
-                    // Go's healthInfoCh is unbuffered, so len(healthInfoCh) is always 0 and every message is flushed on
-                    // its own. This channel has one slot, hence the flush is unconditional.
-                    xhttp::Flush(w);
-                }
-                _ = ticker.tick() => {
-                    if let Err(err) = w.WriteAsync(b" ").await {
-                        return;
-                    }
-                    xhttp::Flush(w);
-                }
-                _ = healthCtx.cancelled() => {
-                    return;
-                }
+                () = pump(&out, &ctx, healthInfoCh, Duration::from_secs(5), healthInfoFrames()) => {}
+                () = healthCtx.cancelled() => {}
             }
-        }
+        }))
     }
 }
 
@@ -196,33 +139,13 @@ pub fn getTLSInfo(app: &'static AppState) -> madmin::TLSInfo {
 }
 
 impl adminAPIHandlers {
-    // ServerInfoHandler - GET /minio/admin/v3/info
+    // ServerInfoHandler - GET /api/v1/info
     // ----------
-    // Get server information
-    pub async fn ServerInfoHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
-        let ctx = r.Context();
-
-        // Validate request signature.
-        let (_, adminAPIErr) = checkAdminRequestAuthWith(&self.auth(), &ctx, r, policy::ServerInfoAdminAction, "").await;
-        if adminAPIErr != ErrNone {
-            writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(adminAPIErr), &r.URL);
-            return;
-        }
-
-        let metrics = r.Form.Get(peerRESTMetrics) == "true";
-
-        // Marshal API response
-        let jsonBytes = match serde_json::to_vec(&getServerInfo(self.app, &ctx, true, metrics, Some(r.Host.as_str())).await) {
-            Ok(b) => b,
-            Err(err) => {
-                writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, anyhow::Error::from(err)), &r.URL);
-                return;
-            }
-        };
-
-        // Reply with storage information (across nodes in a
-        // distributed setup) as json.
-        writeSuccessResponseJSON(w, &jsonBytes);
+    // Get server information, across nodes in a distributed setup.
+    pub async fn ServerInfoHandler(&self, c: AdminCall) -> AdminResult {
+        c.auth_cred(policy::ServerInfoAdminAction).await?;
+        let metrics = c.form(peerRESTMetrics) == "true";
+        c.ok_json(&getServerInfo(self.app, &c.ctx, true, metrics, Some(c.r.header("host"))).await)
     }
 }
 
@@ -304,17 +227,4 @@ pub async fn fetchLoggerInfo(ctx: &Ctx) -> (Vec<madmin::Logger>, Vec<madmin::Aud
     }
 
     (loggerInfo, auditloggerInfo)
-}
-
-
-
-pub fn bytesToPublicKey(pub_: &[u8]) -> Result<rsa::RsaPublicKey> {
-    // TODO(port): pem.Decode + x509.ParsePKCS1PublicKey (rsa crate: RsaPublicKey::from_pkcs1_der)
-    let mut pub_ = pub_.to_vec();
-    if let Ok(block) = pem::parse(&pub_) {
-        pub_ = block.contents().to_vec();
-    }
-    use rsa::pkcs1::DecodeRsaPublicKey;
-    let key = rsa::RsaPublicKey::from_pkcs1_der(&pub_)?;
-    Ok(key)
 }
