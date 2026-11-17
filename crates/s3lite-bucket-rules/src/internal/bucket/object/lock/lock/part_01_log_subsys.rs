@@ -123,31 +123,44 @@ pub fn UTCNowNTP() -> Result<Timestamp> {
     Ok(Timestamp::now() + if serverAhead { d } else { -d })
 }
 
-// ntpTime - one SNTP (RFC 4330) exchange; returns |offset| and whether the server clock is ahead.
-fn ntpTime(server: &str, timeout: Duration) -> Result<(Duration, bool)> {
+// NTP era 0 starts at 1900-01-01: 2208988800 s before the Unix epoch
+const ntpEpochOffset: i128 = 2_208_988_800;
+
+fn toNtp(t: std::time::SystemTime) -> [u8; 8] {
+    let d = t.duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+    let secs = (d.as_secs() as u128 + ntpEpochOffset as u128) as u32;
+    let frac = ((d.subsec_nanos() as u64) << 32) / 1_000_000_000;
+    let mut b = [0u8; 8];
+    b[..4].copy_from_slice(&secs.to_be_bytes());
+    b[4..].copy_from_slice(&(frac as u32).to_be_bytes());
+    b
+}
+
+// nanoseconds since the Unix epoch
+fn fromNtp(b: &[u8]) -> i128 {
+    let secs = u32::from_be_bytes([b[0], b[1], b[2], b[3]]) as i128 - ntpEpochOffset;
+    let frac = u32::from_be_bytes([b[4], b[5], b[6], b[7]]) as i128;
+    secs * 1_000_000_000 + ((frac * 1_000_000_000) >> 32)
+}
+
+fn unixNanos(t: std::time::SystemTime) -> i128 {
+    t.duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos() as i128
+}
+
+// ntpConnect - a UDP socket with the given timeouts and the resolved address of the NTP server.
+fn ntpConnect(server: &str, timeout: Duration) -> Result<(std::net::UdpSocket, std::net::SocketAddr)> {
     use std::net::{ToSocketAddrs, UdpSocket};
-    // NTP era 0 starts at 1900-01-01: 2208988800 s before the Unix epoch
-    const ntpEpochOffset: i128 = 2_208_988_800;
     let addr = if server.starts_with('[') || server.matches(':').count() == 1 { server.to_string() } else { format!("{}:123", server) };
     let remote = addr.to_socket_addrs()?.next().ok_or_else(|| anyhow!("ntp: cannot resolve {}", server))?;
     let sock = UdpSocket::bind(if remote.is_ipv4() { "0.0.0.0:0" } else { "[::]:0" })?;
     sock.set_read_timeout(Some(timeout))?;
     sock.set_write_timeout(Some(timeout))?;
-    let toNtp = |t: std::time::SystemTime| -> [u8; 8] {
-        let d = t.duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
-        let secs = (d.as_secs() as u128 + ntpEpochOffset as u128) as u32;
-        let frac = ((d.subsec_nanos() as u64) << 32) / 1_000_000_000;
-        let mut b = [0u8; 8];
-        b[..4].copy_from_slice(&secs.to_be_bytes());
-        b[4..].copy_from_slice(&(frac as u32).to_be_bytes());
-        b
-    };
-    let fromNtp = |b: &[u8]| -> i128 {
-        // nanoseconds since the Unix epoch
-        let secs = u32::from_be_bytes([b[0], b[1], b[2], b[3]]) as i128 - ntpEpochOffset;
-        let frac = u32::from_be_bytes([b[4], b[5], b[6], b[7]]) as i128;
-        secs * 1_000_000_000 + ((frac * 1_000_000_000) >> 32)
-    };
+    Ok((sock, remote))
+}
+
+// ntpTime - one SNTP (RFC 4330) exchange; returns |offset| and whether the server clock is ahead.
+fn ntpTime(server: &str, timeout: Duration) -> Result<(Duration, bool)> {
+    let (sock, remote) = ntpConnect(server, timeout)?;
     let mut req = [0u8; 48];
     req[0] = 0x23; // LI 0, version 4, mode 3 (client)
     let t1 = std::time::SystemTime::now();
@@ -160,8 +173,7 @@ fn ntpTime(server: &str, timeout: Duration) -> Result<(Duration, bool)> {
     if n < 48 || (mode != 4 && mode != 5) || resp[1] == 0 {
         return Err(anyhow!("ntp: invalid response from {}", server));
     }
-    let ns = |t: std::time::SystemTime| t.duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos() as i128;
-    let (t1, t4) = (ns(t1), ns(t4));
+    let (t1, t4) = (unixNanos(t1), unixNanos(t4));
     let (t2, t3) = (fromNtp(&resp[32..40]), fromNtp(&resp[40..48]));
     // offset = ((T2 - T1) + (T3 - T4)) / 2
     let offset = i128::midpoint(t2 - t1, t3 - t4);

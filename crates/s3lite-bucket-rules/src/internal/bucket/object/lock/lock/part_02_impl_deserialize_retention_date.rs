@@ -215,40 +215,53 @@ pub(super) fn is_empty_status(m: &LegalHoldStatus) -> bool {
     m.0.is_empty()
 }
 
+/// The next start element of the document; `None` at its end.
+fn nextStartElement<'a>(reader: &mut quick_xml::Reader<&'a [u8]>) -> Result<Option<quick_xml::events::BytesStart<'a>>> {
+    loop {
+        match reader.read_event()? {
+            quick_xml::events::Event::Eof => return Ok(None),
+            quick_xml::events::Event::Start(se) => return Ok(Some(se)),
+            _ => {}
+        }
+    }
+}
+
+fn checkLegalHoldRoot(name: &str) -> Result<()> {
+    match name {
+        "LegalHold" | "ObjectLockLegalHold" => Ok(()),
+        _ => Err(anyhow!("expected element type <LegalHold>/<ObjectLockLegalHold> but have <{}>", name)),
+    }
+}
+
 impl ObjectLegalHold {
     /// UnmarshalXML - decodes XML data.
     pub fn UnmarshalXML(&mut self, xmlStr: &str) -> Result<()> {
         // TODO(port): streaming xml.Decoder token loop; emulated with quick_xml Reader
         let mut reader = quick_xml::Reader::from_str(xmlStr);
         let mut first = true;
-        loop {
-            match reader.read_event()? {
-                quick_xml::events::Event::Eof => break,
-                quick_xml::events::Event::Start(se) => {
-                    let name = se.local_name().as_ref().to_string();
-                    if first {
-                        first = false;
-                        match name.as_str() {
-                            "LegalHold" | "ObjectLockLegalHold" => {}
-                            _ => {
-                                return Err(anyhow!("expected element type <LegalHold>/<ObjectLockLegalHold> but have <{}>", name));
-                            }
-                        }
-                        continue;
-                    }
-                    match name.as_str() {
-                        "Status" => {
-                            let st = reader.read_text(se.name())?;
-                            self.Status = LegalHoldStatus(st.to_string());
-                        }
-                        _ => {
-                            return Err(anyhow!("expected element type <Status> but have <{}>", name));
-                        }
-                    }
-                }
-                _ => {}
+        while let Some(se) = nextStartElement(&mut reader)? {
+            let name = se.local_name().as_ref().to_string();
+            if std::mem::take(&mut first) {
+                checkLegalHoldRoot(&name)?;
+                continue;
             }
+            self.decodeChild(&mut reader, &se, &name)?;
         }
+        Ok(())
+    }
+
+    /// Decodes the child element `se` (named `name`) of the legal hold.
+    fn decodeChild(
+        &mut self,
+        reader: &mut quick_xml::Reader<&[u8]>,
+        se: &quick_xml::events::BytesStart,
+        name: &str,
+    ) -> Result<()> {
+        if name != "Status" {
+            return Err(anyhow!("expected element type <Status> but have <{}>", name));
+        }
+        let st = reader.read_text(se.name())?;
+        self.Status = LegalHoldStatus(st.to_string());
         Ok(())
     }
 

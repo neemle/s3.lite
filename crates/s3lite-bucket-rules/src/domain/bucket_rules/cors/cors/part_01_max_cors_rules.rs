@@ -104,6 +104,16 @@ pub(super) struct XElem {
     pub(super) children: Vec<XElem>,
 }
 
+impl XElem {
+    fn leaf(name: String) -> XElem {
+        XElem {
+            name,
+            text: String::new(),
+            children: Vec::new(),
+        }
+    }
+}
+
 /// Deepest element nesting accepted in a CORS document. A valid document is three levels deep
 /// (CORSConfiguration, CORSRule, AllowedOrigin); the bound keeps a hostile body from exhausting the stack.
 pub(super) const maxXMLDepth: usize = 16;
@@ -112,11 +122,7 @@ pub(super) fn read_elem<R: std::io::BufRead>(reader: &mut Reader<R>, name: Strin
     if depth > maxXMLDepth {
         return Err(anyhow!("XML syntax error: elements nested deeper than {} levels", maxXMLDepth));
     }
-    let mut el = XElem {
-        name,
-        text: String::new(),
-        children: Vec::new(),
-    };
+    let mut el = XElem::leaf(name);
     loop {
         buf.clear();
         match reader.read_event_into(buf)? {
@@ -127,11 +133,7 @@ pub(super) fn read_elem<R: std::io::BufRead>(reader: &mut Reader<R>, name: Strin
             }
             Event::Empty(e) => {
                 let n = e.local_name().as_ref().to_string();
-                el.children.push(XElem {
-                    name: n,
-                    text: String::new(),
-                    children: Vec::new(),
-                });
+                el.children.push(XElem::leaf(n));
             }
             Event::End(_) => return Ok(el),
             Event::Text(t) => el.text.push_str(&t.into_inner()),
