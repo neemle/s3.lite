@@ -205,6 +205,10 @@ impl SiteReplicationSys {
         if timeIsZero(&createdAt) {
             createdAt = opts.CreatedAt;
         }
+        if timeIsZero(&createdAt) {
+            // Never send a create without a time: peers holding a deletion tombstone could not order it (upstream #241).
+            createdAt = UTCNow();
+        }
         optsMap.insert("createdAt".to_string(), createdAt.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true));
         opts.CreatedAt = createdAt;
 
