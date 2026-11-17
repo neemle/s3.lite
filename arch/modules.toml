@@ -1469,8 +1469,8 @@ R9 = ["s3lite-app", "s3lite"]
 # vendor::zip, vendor::crypto_tls, prelude) are still files of the root package.
 [cargo.owns]
 s3lite-app = [
-  "adapters", "bootstrap", "cmd::common_main", "cmd::console_globals", "cmd::healthcheck_main", "cmd::main",
-  "cmd::server_main", "cmd::server_rlimit", "cmd::server_startup_msg", "cmd::signals",
+  "adapters", "bootstrap", "cmd::boot", "cmd::common_main", "cmd::healthcheck_main", "cmd::main",
+  "cmd::process_handles", "cmd::server_main", "cmd::server_rlimit", "cmd::server_startup_msg", "cmd::signals", "cmd::wire",
 ]
 s3lite-api = [
   "cmd::acl_handlers", "cmd::admin_bucket_handlers", "cmd::admin_handlers", "cmd::admin_handlers_config_kv",
