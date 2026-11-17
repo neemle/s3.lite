@@ -60,5 +60,5 @@ async fn kms_native_handlers_answer_json_errors() {
     assert!(resp.headers().contains_key("x-amz-request-id"), "standard headers");
     let body = axum::body::to_bytes(resp.into_body(), 1 << 20).await.unwrap();
     let text = String::from_utf8_lossy(&body);
-    assert!(text.contains("XMinioServerNotInitialized"), "{text}");
+    assert!(text.contains("Server not initialized"), "{text}");
 }

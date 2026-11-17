@@ -90,12 +90,12 @@ pub fn set_header(resp: &mut Response, name: &str, value: &str) {
     }
 }
 
-/// The error reply of the non-S3 endpoints: the status of the error and its JSON description (`Code`, `Message`,
-/// `Resource`, ...). The S3 endpoints answer in XML, administration does not.
-pub fn json_error(ctx: &s3lite_ctx::Ctx, err: APIError, resource: &str) -> Response {
+/// The error reply of the non-S3 endpoints: the status of the error and the body `{"error":"<message>"}`. The S3 endpoints
+/// answer in XML, administration does not.
+pub fn json_error(_ctx: &s3lite_ctx::Ctx, err: APIError, _resource: &str) -> Response {
     let status = u16::try_from(err.HTTPStatusCode).ok().filter(|s| (100..=999).contains(s)).unwrap_or(500);
     let retry = status == 503 || status == 429;
-    let body = encodeResponseJSON(&getAPIErrorResponse(ctx, err, resource, "", &globalDeploymentID()));
+    let body = serde_json::json!({ "error": err.Description }).to_string();
     let mut resp = (StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR), body).into_response();
     set_header(&mut resp, "content-type", "application/json");
     if retry {

@@ -97,7 +97,7 @@ async fn without_object_layer_the_reply_is_the_json_not_initialized_error() {
         assert_eq!(resp.headers().get("content-type").map(|v| v.to_str().unwrap()), Some("application/json"), "{uri}");
         assert!(resp.headers().contains_key("x-amz-request-id"), "{uri}: standard headers");
         let body = axum::body::to_bytes(resp.into_body(), 1 << 20).await.unwrap();
-        assert!(String::from_utf8_lossy(&body).contains("XMinioServerNotInitialized"), "{uri}");
+        assert!(String::from_utf8_lossy(&body).contains("Server not initialized"), "{uri}");
     }
 }
 
@@ -165,7 +165,7 @@ async fn handlers_that_need_the_object_layer_answer_not_initialized() {
     ];
     for (status, body) in replies {
         assert_eq!(status, 503, "{body}");
-        assert!(body.contains("XMinioServerNotInitialized"), "{body}");
+        assert!(body.contains("Server not initialized"), "{body}");
     }
 }
 

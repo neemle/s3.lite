@@ -45,9 +45,9 @@ pub struct AdminCall {
 }
 
 impl AdminCall {
-    /// A query parameter (first value) or "".
+    /// A query parameter (first value), else the route variable of that name, else "".
     pub fn form(&self, key: &str) -> String {
-        self.r.form(key)
+        Some(self.r.form(key)).filter(|v| !v.is_empty()).unwrap_or_else(|| self.var(key))
     }
 
     /// A route variable or "".

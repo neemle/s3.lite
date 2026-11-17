@@ -80,7 +80,7 @@ async fn routes_without_object_layer_answer_server_not_initialized() {
         assert_eq!(resp.headers().get("content-type").map(|v| v.to_str().unwrap()), Some("application/json"), "{uri}");
         assert!(resp.headers().contains_key("x-amz-request-id"), "{uri}: standard headers");
         let body = axum::body::to_bytes(resp.into_body(), 1 << 20).await.unwrap();
-        assert!(String::from_utf8_lossy(&body).contains("XMinioServerNotInitialized"), "{uri}");
+        assert!(String::from_utf8_lossy(&body).contains("Server not initialized"), "{uri}");
     }
 }
 
@@ -91,7 +91,7 @@ async fn trace_answers_the_authentication_error_without_object_layer() {
     assert!(resp.status().as_u16() >= 400);
     assert_eq!(resp.headers().get("content-type").map(|v| v.to_str().unwrap()), Some("application/json"));
     let body = axum::body::to_bytes(resp.into_body(), 1 << 20).await.unwrap();
-    assert!(!String::from_utf8_lossy(&body).contains("XMinioServerNotInitialized"));
+    assert!(!String::from_utf8_lossy(&body).contains("Server not initialized"));
 }
 
 fn form(pairs: &[(&str, &str)]) -> impl Fn(&str) -> String {

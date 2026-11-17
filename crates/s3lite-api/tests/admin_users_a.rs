@@ -89,7 +89,7 @@ async fn without_an_object_layer_the_reply_is_the_json_error() {
             assert!(resp.headers().contains_key("x-amz-request-id"), "{method} {path}: standard headers");
             let body = axum::body::to_bytes(resp.into_body(), 1 << 20).await.unwrap();
             let text = String::from_utf8_lossy(&body);
-            assert!(text.contains("XMinioServerNotInitialized"), "{method} {path}: {text}");
+            assert!(text.contains("Server not initialized"), "{method} {path}: {text}");
         }
     }
 }
