@@ -53,85 +53,60 @@ pub fn readFromSecret(sp: &str) -> Result<String> {
 /// Loads the credentials from secret files and the config environment file into the process environment. Returns the keys of the
 /// config environment file (the caller reports the legacy spellings among them, see `warnLegacyEnvNames`).
 pub fn loadEnvVarsFromFiles() -> Vec<String> {
-    if env::IsSet(config::EnvAccessKeyFile) {
-        match readFromSecret(&env::Get(config::EnvAccessKeyFile, "")) {
-            Err(err) => {
-                logger::Fatal(&Error::from(config::ErrInvalidCredentials(Some(&err))),
-                    "Unable to validate credentials inherited from the secret file(s)", &[]);
-            }
-            Ok(accessKey) => {
-                if accessKey != "" {
-                    // FIXME: Audit that the environment access only happens in single-threaded code.
-                    unsafe { std::env::set_var(config::EnvRootUser, &accessKey) };
-                }
-            }
-        }
-    }
-
-    if env::IsSet(config::EnvSecretKeyFile) {
-        match readFromSecret(&env::Get(config::EnvSecretKeyFile, "")) {
-            Err(err) => {
-                logger::Fatal(&Error::from(config::ErrInvalidCredentials(Some(&err))),
-                    "Unable to validate credentials inherited from the secret file(s)", &[]);
-            }
-            Ok(secretKey) => {
-                if secretKey != "" {
-                    // FIXME: Audit that the environment access only happens in single-threaded code.
-                    unsafe { std::env::set_var(config::EnvRootPassword, &secretKey) };
-                }
-            }
-        }
-    }
-
-    if env::IsSet(config::EnvRootUserFile) {
-        match readFromSecret(&env::Get(config::EnvRootUserFile, "")) {
-            Err(err) => {
-                logger::Fatal(&Error::from(config::ErrInvalidCredentials(Some(&err))),
-                    "Unable to validate credentials inherited from the secret file(s)", &[]);
-            }
-            Ok(rootUser) => {
-                if rootUser != "" {
-                    // FIXME: Audit that the environment access only happens in single-threaded code.
-                    unsafe { std::env::set_var(config::EnvRootUser, &rootUser) };
-                }
-            }
-        }
-    }
-
-    if env::IsSet(config::EnvRootPasswordFile) {
-        match readFromSecret(&env::Get(config::EnvRootPasswordFile, "")) {
-            Err(err) => {
-                logger::Fatal(&Error::from(config::ErrInvalidCredentials(Some(&err))),
-                    "Unable to validate credentials inherited from the secret file(s)", &[]);
-            }
-            Ok(rootPassword) => {
-                if rootPassword != "" {
-                    // FIXME: Audit that the environment access only happens in single-threaded code.
-                    unsafe { std::env::set_var(config::EnvRootPassword, &rootPassword) };
-                }
-            }
-        }
+    // Each secret file variable names the file that holds the value of the environment variable beside it.
+    let secretFiles = [
+        (config::EnvAccessKeyFile, config::EnvRootUser),
+        (config::EnvSecretKeyFile, config::EnvRootPassword),
+        (config::EnvRootUserFile, config::EnvRootUser),
+        (config::EnvRootPasswordFile, config::EnvRootPassword),
+    ];
+    for (fileEnv, valueEnv) in secretFiles {
+        loadEnvVarFromSecretFile(fileEnv, valueEnv);
     }
 
     if env::IsSet(config::EnvConfigEnvFile) {
-        let envConfigFile = env::Get(config::EnvConfigEnvFile, "");
-        let ekvs = match srvEnvironFromFile(&envConfigFile) {
-            Ok(e) => e,
-            Err(err) => {
-                if !osIsNotExist(&err) {
-                    logger::Fatal(&err, "Unable to read the config environment file", &[]);
-                }
-                Vec::new()
-            }
-        };
-        for ekv in ekvs.iter() {
-            // os.Setenv fails only for invalid names / NUL bytes (validated in parsEnvEntry). The entry is stored under the
-            // primary spelling: a file overrides the process environment whichever spelling either side used.
-            envname::set_var(&ekv.Key, &ekv.Value);
-        }
-        return ekvs.iter().map(|e| e.Key.clone()).collect();
+        return loadConfigEnvFile(&env::Get(config::EnvConfigEnvFile, ""));
     }
     Vec::new()
+}
+
+/// Sets the environment variable `valueEnv` to the content of the secret file named by the variable `fileEnv`
+/// (when it is set and the file holds a value).
+fn loadEnvVarFromSecretFile(fileEnv: &str, valueEnv: &str) {
+    if !env::IsSet(fileEnv) {
+        return;
+    }
+    match readFromSecret(&env::Get(fileEnv, "")) {
+        Err(err) => {
+            logger::Fatal(&Error::from(config::ErrInvalidCredentials(Some(&err))),
+                "Unable to validate credentials inherited from the secret file(s)", &[]);
+        }
+        Ok(value) => {
+            if value != "" {
+                // FIXME: Audit that the environment access only happens in single-threaded code.
+                unsafe { std::env::set_var(valueEnv, &value) };
+            }
+        }
+    }
+}
+
+/// Loads the config environment file into the process environment and returns its keys.
+fn loadConfigEnvFile(envConfigFile: &str) -> Vec<String> {
+    let ekvs = match srvEnvironFromFile(envConfigFile) {
+        Ok(e) => e,
+        Err(err) => {
+            if !osIsNotExist(&err) {
+                logger::Fatal(&err, "Unable to read the config environment file", &[]);
+            }
+            Vec::new()
+        }
+    };
+    for ekv in ekvs.iter() {
+        // os.Setenv fails only for invalid names / NUL bytes (validated in parsEnvEntry). The entry is stored under the
+        // primary spelling: a file overrides the process environment whichever spelling either side used.
+        envname::set_var(&ekv.Key, &ekv.Value);
+    }
+    ekvs.iter().map(|e| e.Key.clone()).collect()
 }
 
 /// Logs the deprecation notice for the legacy environment variable names (the prefixes of the upstream and the older product)
@@ -198,103 +173,115 @@ pub async fn serverHandleEnvVars(app: App) {
     }
 
     if app.cfg.browser_enabled.load(Ordering::SeqCst) {
-        let redirectURL = env::Get(config::EnvBrowserRedirectURL, "");
-        if redirectURL != "" {
-            let u = match xnet::ParseHTTPURL(&redirectURL) {
-                Ok(u) => u,
-                Err(err) => {
-                    logger::Fatal(&err, "Invalid S3LITE_BROWSER_REDIRECT_URL value in environment variable", &[]);
-                    unreachable!()
-                }
-            };
-            // Look for if URL has invalid values and return error.
-            if !isValidXnetURLEndpoint(&u) {
-                let err = anyhow!("URL contains unexpected resources, expected URL to be one of http(s)://console.example.com or a /minio subpath on an API endpoint such as http(s)://s3.lite.example.com/s3.lite: {}", u.String());
-                logger::Fatal(&err, "Invalid S3LITE_BROWSER_REDIRECT_URL value is environment variable", &[]);
-            }
-            *app.cfg.browser_redirect_url.write() = Some(Arc::new(u));
-        }
-        app.cfg.browser_redirect.store(env::Get(config::EnvBrowserRedirect, config::EnableOn) == config::EnableOn, Ordering::SeqCst);
+        handleBrowserRedirectEnv(app);
     }
+    handleServerURLEnv(app);
+    handleFSOSyncEnv(app);
+    handleRootDiskThresholdEnv(app);
+    handleDomainEnv(app);
+    handlePublicIPsEnv(app).await;
+    handleUpdateEnv(app);
+    checkRootCredentialEnv();
 
-    let serverURL = env::Get(config::EnvSrvServerURL, "");
-    if serverURL != "" {
-        let mut u = match xnet::ParseHTTPURL(&serverURL) {
-            Ok(u) => u,
-            Err(err) => {
-                logger::Fatal(&err, "Invalid S3LITE_SERVER_URL value in environment variable", &[]);
-                unreachable!()
-            }
-        };
+    app.rt.enable_sync_boot.store(env::Get("S3LITE_SYNC_BOOT", config::EnableOff) == config::EnableOn, Ordering::SeqCst);
+    app.repl.site_replication_metadata_tombstones.store(env::Get("S3LITE_SITE_REPLICATION_METADATA_TOMBSTONES", config::EnableOff) == config::EnableOn, Ordering::SeqCst);
+}
+
+/// The value of `res`; an error stops the server with `msg`.
+fn fatalIfErr<T>(res: Result<T>, msg: &str) -> T {
+    match res {
+        Ok(v) => v,
+        Err(err) => {
+            logger::Fatal(&err, msg, &[]);
+            unreachable!()
+        }
+    }
+}
+
+fn handleBrowserRedirectEnv(app: App) {
+    let redirectURL = env::Get(config::EnvBrowserRedirectURL, "");
+    if redirectURL != "" {
+        let u = fatalIfErr(xnet::ParseHTTPURL(&redirectURL), "Invalid S3LITE_BROWSER_REDIRECT_URL value in environment variable");
         // Look for if URL has invalid values and return error.
         if !isValidXnetURLEndpoint(&u) {
-            let err = anyhow!("URL contains unexpected resources, expected a URL such as http(s)://s3.lite.example.com: {}", u.String());
-            logger::Fatal(&err, "Invalid S3LITE_SERVER_URL value is environment variable", &[]);
+            let err = anyhow!("URL contains unexpected resources, expected URL to be one of http(s)://console.example.com or a /minio subpath on an API endpoint such as http(s)://s3.lite.example.com/s3.lite: {}", u.String());
+            logger::Fatal(&err, "Invalid S3LITE_BROWSER_REDIRECT_URL value is environment variable", &[]);
         }
-        u.Path = String::new(); // remove any path component such as `/`
-        *app.rt.srv_endpoint.write() = u.String();
-        *app.rt.srv_endpoint_url.write() = Some(Arc::new(u));
+        *app.cfg.browser_redirect_url.write() = Some(Arc::new(u));
     }
+    app.cfg.browser_redirect.store(env::Get(config::EnvBrowserRedirect, config::EnableOn) == config::EnableOn, Ordering::SeqCst);
+}
 
+fn handleServerURLEnv(app: App) {
+    let serverURL = env::Get(config::EnvSrvServerURL, "");
+    if serverURL == "" {
+        return;
+    }
+    let mut u = fatalIfErr(xnet::ParseHTTPURL(&serverURL), "Invalid S3LITE_SERVER_URL value in environment variable");
+    // Look for if URL has invalid values and return error.
+    if !isValidXnetURLEndpoint(&u) {
+        let err = anyhow!("URL contains unexpected resources, expected a URL such as http(s)://s3.lite.example.com: {}", u.String());
+        logger::Fatal(&err, "Invalid S3LITE_SERVER_URL value is environment variable", &[]);
+    }
+    u.Path = String::new(); // remove any path component such as `/`
+    *app.rt.srv_endpoint.write() = u.String();
+    *app.rt.srv_endpoint_url.write() = Some(Arc::new(u));
+}
+
+fn handleFSOSyncEnv(app: App) {
     match config::ParseBool(&env::Get(config::EnvFSOSync, config::EnableOff)) {
         Ok(b) => app.rt.fso_sync.store(b, Ordering::SeqCst),
         Err(err) => {
             logger::Fatal(&Error::from(config::ErrInvalidFSOSyncValue(Some(&err))), "Invalid S3LITE_FS_OSYNC value in environment variable", &[]);
         }
     }
+}
 
+fn handleRootDiskThresholdEnv(app: App) {
     let mut rootDiskSize = env::Get(config::EnvRootDriveThresholdSize, "");
     if rootDiskSize == "" {
         rootDiskSize = env::Get(config::EnvRootDiskThresholdSize, "");
     }
-    if rootDiskSize != "" {
-        match units::parse_bytes(&rootDiskSize) {
-            Ok(size) => app.rt.root_disk_threshold.store(size, Ordering::SeqCst),
-            Err(err) => {
-                logger::Fatal(&err, &format!("Invalid {rootDiskSize} value in root drive threshold environment variable"), &[]);
-            }
+    if rootDiskSize == "" {
+        return;
+    }
+    match units::parse_bytes(&rootDiskSize) {
+        Ok(size) => app.rt.root_disk_threshold.store(size, Ordering::SeqCst),
+        Err(err) => {
+            logger::Fatal(&err, &format!("Invalid {rootDiskSize} value in root drive threshold environment variable"), &[]);
         }
     }
+}
 
+fn handleDomainEnv(app: App) {
     let domains = env::Get(config::EnvDomain, "");
-    if !domains.is_empty() {
-        for domainName in domains.split(config::ValueSeparator) {
-            if !isDomainName(domainName) {
-                logger::Fatal(&Error::from(config::ErrInvalidDomainValue(None).Msgf(&format!("Unknown value `{domainName}`"))),
-                    "Invalid S3LITE_DOMAIN value in environment variable", &[]);
-            }
-            app.rt.domain_names.write().push(domainName.to_string());
+    if domains.is_empty() {
+        return;
+    }
+    for domainName in domains.split(config::ValueSeparator) {
+        if !isDomainName(domainName) {
+            logger::Fatal(&Error::from(config::ErrInvalidDomainValue(None).Msgf(&format!("Unknown value `{domainName}`"))),
+                "Invalid S3LITE_DOMAIN value in environment variable", &[]);
         }
-        app.rt.domain_names.write().sort();
-        let lcpSuf = lcpSuffix(&app.rt.domain_names.read());
-        let names = app.rt.domain_names.read().clone();
-        for domainName in names.iter() {
-            if *domainName == lcpSuf && names.len() > 1 {
-                logger::Fatal(&Error::from(config::ErrOverlappingDomainValue(None).Msgf(&format!("Overlapping domains `[{}]` not allowed", names.join(" ")))),
-                    "Invalid S3LITE_DOMAIN value in environment variable", &[]);
-            }
+        app.rt.domain_names.write().push(domainName.to_string());
+    }
+    app.rt.domain_names.write().sort();
+    let lcpSuf = lcpSuffix(&app.rt.domain_names.read());
+    let names = app.rt.domain_names.read().clone();
+    for domainName in names.iter() {
+        if *domainName == lcpSuf && names.len() > 1 {
+            logger::Fatal(&Error::from(config::ErrOverlappingDomainValue(None).Msgf(&format!("Overlapping domains `[{}]` not allowed", names.join(" ")))),
+                "Invalid S3LITE_DOMAIN value in environment variable", &[]);
         }
     }
+}
 
+async fn handlePublicIPsEnv(app: App) {
     let publicIPs = env::Get(config::EnvPublicIPs, "");
     if !publicIPs.is_empty() {
-        let srvEndpoints: Vec<&str> = publicIPs.split(config::ValueSeparator).collect();
         let mut domainIPs = set::NewStringSet();
-        for endpoint in srvEndpoints.iter() {
-            if endpoint.parse::<std::net::IpAddr>().is_err() {
-                // Checking if the IP is a DNS entry.
-                match globalDNSCache.lookup_host(endpoint).await {
-                    Ok(addrs) => {
-                        for addr in addrs.iter() {
-                            domainIPs.Add(addr);
-                        }
-                    }
-                    Err(err) => {
-                        logger::FatalIf(Some(&err), "Unable to initialize s3.lite server with [%s] invalid entry found in S3LITE_PUBLIC_IPS", &[endpoint]);
-                    }
-                }
-            }
-            domainIPs.Add(*endpoint);
+        for endpoint in publicIPs.split(config::ValueSeparator) {
+            addPublicIP(&mut domainIPs, endpoint).await;
         }
         s3lite_services::envs::types_env::withEndpointCtx(app, |srv| updateDomainIPs(domainIPs, srv));
     } else {
@@ -306,7 +293,27 @@ pub async fn serverHandleEnvVars(app: App) {
         }
         s3lite_services::envs::types_env::withEndpointCtx(app, |srv| updateDomainIPs(domainIPs, srv));
     }
+}
 
+/// Adds an entry of S3LITE_PUBLIC_IPS to the domain IPs; a DNS entry adds the addresses it resolves to as well.
+async fn addPublicIP(domainIPs: &mut set::StringSet, endpoint: &str) {
+    if endpoint.parse::<std::net::IpAddr>().is_err() {
+        // Checking if the IP is a DNS entry.
+        match globalDNSCache.lookup_host(endpoint).await {
+            Ok(addrs) => {
+                for addr in addrs.iter() {
+                    domainIPs.Add(addr);
+                }
+            }
+            Err(err) => {
+                logger::FatalIf(Some(&err), "Unable to initialize s3.lite server with [%s] invalid entry found in S3LITE_PUBLIC_IPS", &[&endpoint]);
+            }
+        }
+    }
+    domainIPs.Add(endpoint);
+}
+
+fn handleUpdateEnv(app: App) {
     // S3LITE_UPDATE remains accepted for configuration compatibility, but s3.lite is
     // upgraded only through packages, images, or an orchestrator. It cannot
     // re-enable the inherited in-place updater.
@@ -318,48 +325,37 @@ pub async fn serverHandleEnvVars(app: App) {
     if env::IsSet(api::EnvAPIMultipartListing) {
         logger::Warning("%s is ignored: multipart listing uses the legacy cache/exact-key behavior; persistent listing is deferred", &[&api::EnvAPIMultipartListing]);
     }
+}
 
-    // Check if the supported credential env vars,
-    // "S3LITE_ROOT_USER" and "S3LITE_ROOT_PASSWORD" are provided
-    // Warn user if deprecated environment variables,
-    // "S3LITE_ACCESS_KEY" and "S3LITE_SECRET_KEY", are defined
-    // Check all error conditions first
+// Check if the supported credential env vars,
+// "S3LITE_ROOT_USER" and "S3LITE_ROOT_PASSWORD" are provided
+// Warn user if deprecated environment variables,
+// "S3LITE_ACCESS_KEY" and "S3LITE_SECRET_KEY", are defined
+// Check all error conditions first
+fn checkRootCredentialEnv() {
     //nolint:gocritic
     if !env::IsSet(config::EnvRootUser) && env::IsSet(config::EnvRootPassword) {
         logger::Fatal(&Error::from(config::ErrMissingEnvCredentialRootUser(None)), "Unable to start s3.lite", &[]);
     } else if env::IsSet(config::EnvRootUser) && !env::IsSet(config::EnvRootPassword) {
         logger::Fatal(&Error::from(config::ErrMissingEnvCredentialRootPassword(None)), "Unable to start s3.lite", &[]);
     } else if !env::IsSet(config::EnvRootUser) && !env::IsSet(config::EnvRootPassword) {
-        if !env::IsSet(config::EnvAccessKey) && env::IsSet(config::EnvSecretKey) {
-            logger::Fatal(&Error::from(config::ErrMissingEnvCredentialAccessKey(None)), "Unable to start s3.lite", &[]);
-        } else if env::IsSet(config::EnvAccessKey) && !env::IsSet(config::EnvSecretKey) {
-            logger::Fatal(&Error::from(config::ErrMissingEnvCredentialSecretKey(None)), "Unable to start s3.lite", &[]);
-        }
+        checkLegacyCredentialEnv();
     }
+}
 
-    app.rt.enable_sync_boot.store(env::Get("S3LITE_SYNC_BOOT", config::EnableOff) == config::EnableOn, Ordering::SeqCst);
-    app.repl.site_replication_metadata_tombstones.store(env::Get("S3LITE_SITE_REPLICATION_METADATA_TOMBSTONES", config::EnableOff) == config::EnableOn, Ordering::SeqCst);
+fn checkLegacyCredentialEnv() {
+    if !env::IsSet(config::EnvAccessKey) && env::IsSet(config::EnvSecretKey) {
+        logger::Fatal(&Error::from(config::ErrMissingEnvCredentialAccessKey(None)), "Unable to start s3.lite", &[]);
+    } else if env::IsSet(config::EnvAccessKey) && !env::IsSet(config::EnvSecretKey) {
+        logger::Fatal(&Error::from(config::ErrMissingEnvCredentialSecretKey(None)), "Unable to start s3.lite", &[]);
+    }
 }
 
 pub fn loadRootCredentials(app: App) -> auth::Credentials {
     // At this point, either both environment variables
     // are defined or both are not defined.
     // Check both cases and authenticate them if correctly defined
-    let mut user = String::new();
-    let mut password = String::new();
-    let mut legacyCredentials = false;
-    //nolint:gocritic
-    if env::IsSet(config::EnvRootUser) && env::IsSet(config::EnvRootPassword) {
-        user = env::Get(config::EnvRootUser, "");
-        password = env::Get(config::EnvRootPassword, "");
-    } else if env::IsSet(config::EnvAccessKey) && env::IsSet(config::EnvSecretKey) {
-        user = env::Get(config::EnvAccessKey, "");
-        password = env::Get(config::EnvSecretKey, "");
-        legacyCredentials = true;
-    } else if app.rt.server_ctxt.read().RootUser != "" && app.rt.server_ctxt.read().RootPwd != "" {
-        user = app.rt.server_ctxt.read().RootUser.clone();
-        password = app.rt.server_ctxt.read().RootPwd.clone();
-    }
+    let (user, password, legacyCredentials) = rootCredentialSource(app);
     if user == "" || password == "" {
         return auth::Credentials::default();
     }
@@ -386,6 +382,21 @@ pub fn loadRootCredentials(app: App) -> auth::Credentials {
     cred
 }
 
+/// The user, the password and whether they come from the legacy (access key / secret key) variables: the root user
+/// variables first, then the legacy ones, then the config file.
+fn rootCredentialSource(app: App) -> (String, String, bool) {
+    //nolint:gocritic
+    if env::IsSet(config::EnvRootUser) && env::IsSet(config::EnvRootPassword) {
+        (env::Get(config::EnvRootUser, ""), env::Get(config::EnvRootPassword, ""), false)
+    } else if env::IsSet(config::EnvAccessKey) && env::IsSet(config::EnvSecretKey) {
+        (env::Get(config::EnvAccessKey, ""), env::Get(config::EnvSecretKey, ""), true)
+    } else if app.rt.server_ctxt.read().RootUser != "" && app.rt.server_ctxt.read().RootPwd != "" {
+        (app.rt.server_ctxt.read().RootUser.clone(), app.rt.server_ctxt.read().RootPwd.clone(), false)
+    } else {
+        (String::new(), String::new(), false)
+    }
+}
+
 /// autoGenerateRootCredentials generates root credentials deterministically if
 /// a KMS is configured, no manual credentials have been specified and if root
 /// access is disabled.
@@ -404,29 +415,16 @@ pub async fn autoGenerateRootCredentials(app: App) -> auth::Credentials {
         }
     };
 
-    let sKey = match kmsInst.MAC(&mut kms::MACRequest { Message: b"root secret key".to_vec(), ..Default::default() }).await {
-        Ok(k) => k,
-        Err(err) => {
-            // Here, we must have permission. Otherwise, we would have failed earlier.
-            logger::Fatal(&err, "Unable to generate root secret key using KMS", &[]);
-            unreachable!()
-        }
-    };
+    // Here, we must have permission. Otherwise, we would have failed earlier.
+    let sKey = fatalIfErr(
+        kmsInst.MAC(&mut kms::MACRequest { Message: b"root secret key".to_vec(), ..Default::default() }).await,
+        "Unable to generate root secret key using KMS",
+    );
 
-    let accessKey = match auth::GenerateAccessKey(20, Some(&mut std::io::Cursor::new(aKey))) {
-        Ok(k) => k,
-        Err(err) => {
-            logger::Fatal(&err, "Unable to generate root access key", &[]);
-            unreachable!()
-        }
-    };
-    let secretKey = match auth::GenerateSecretKey(32, Some(&mut std::io::Cursor::new(sKey))) {
-        Ok(k) => k,
-        Err(err) => {
-            logger::Fatal(&err, "Unable to generate root secret key", &[]);
-            unreachable!()
-        }
-    };
+    let accessKey = auth::GenerateAccessKey(20, Some(&mut std::io::Cursor::new(aKey)));
+    let accessKey = fatalIfErr(accessKey, "Unable to generate root access key");
+    let secretKey = auth::GenerateSecretKey(32, Some(&mut std::io::Cursor::new(sKey)));
+    let secretKey = fatalIfErr(secretKey, "Unable to generate root secret key");
 
     logger::Info("Automatically generated root access key and secret key with the KMS", &[]);
     auth::Credentials {

@@ -47,21 +47,32 @@ pub async fn build(app: App, args: BootArgs<'_>) -> AppRunner {
     let warnings: Warnings = Arc::new(PLMutex::new(Vec::new()));
     let handles = RootHandles::default();
     start_signals(app, &handles);
-    init_console_logger(app, args.server, &handles).await;
-    handle_env_and_args(app, args.server).await;
+    let env_bootstrap = boot_configuration(app, args.server, &handles).await;
+    boot_listener(app, &warnings).await;
+    AppRunner { app, warnings, handles, env_bootstrap }
+}
+
+/// Stages S1-S7: the logger, the environment and arguments, the self tests, the KMS and the root credentials; the
+/// bootstrap spec the environment asks for on the first start.
+async fn boot_configuration(app: App, server: &StartArgs, handles: &RootHandles) -> Option<BootstrapSpec> {
+    init_console_logger(app, server, handles).await;
+    handle_env_and_args(app, server).await;
     run_self_tests(app).await;
     bootstrapTrace(app, "handleKMSConfig", handleKMSConfig(app)).await;
     init_root_credentials(app).await;
-    let env_bootstrap = first_start_spec(app);
+    first_start_spec(app)
+}
+
+/// Stages S8-S14: the subsystems, the host, the grids and the HTTP listener.
+async fn boot_listener(app: App, warnings: &Warnings) {
     init_subsystems(app).await;
     check_tls_consistency(app);
     let getCert = app.rt.tls_certs.read().clone().map(|tlsCerts| tlsCerts.GetCertificate());
-    prepare_host(app, &warnings).await;
+    prepare_host(app, warnings).await;
     init_grids(app).await;
     configure_server(app, getCert).await;
     verify_system_config(app).await;
     freeze_for_sync_boot(app).await;
-    AppRunner { app, warnings, handles, env_bootstrap }
 }
 
 impl AppRunner {

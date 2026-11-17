@@ -167,31 +167,34 @@ pub fn probeHealth(baseURL: &str, check: &str, maintenance: bool, timeout: Durat
 
     // ctx, cancel := context.WithTimeout(context.Background(), timeout) -> client timeout above
     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-    rt.block_on(async {
-        let started = std::time::Instant::now();
-        let resp = client.get(&probeURL)
-            .header("User-Agent", format!("s3lite-healthcheck/{ReleaseTag}"))
-            .send().await;
-        res.DurationMS = started.elapsed().as_millis() as i64;
-        let resp = match resp {
-            Ok(r) => r,
-            Err(err) => {
-                res.Err = err.to_string();
-                return;
-            }
-        };
-        // io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
-        let status = resp.status().as_u16() as i64;
-        let hdr = |k: &str| resp.headers().get(k).and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-        res.StatusCode = status;
-        res.Healthy = status == ::http::StatusCode::OK.as_u16() as i64;
-        res.ServerStatus = hdr(xhttp::SrvServerStatus);
-        res.WriteQuorum = hdr(xhttp::SrvWriteQuorum);
-        res.ReadQuorum = hdr(xhttp::SrvReadQuorum);
-        res.HealingDrives = hdr(xhttp::SrvHealingDrives);
-        let _ = resp.bytes().await;
-    });
+    rt.block_on(fetchProbe(&client, &probeURL, &mut res));
     res
+}
+
+// fetchProbe sends the probe request and records the answer of the server in res.
+async fn fetchProbe(client: &reqwest::Client, probeURL: &str, res: &mut healthcheckResult) {
+    let started = std::time::Instant::now();
+    let resp = client.get(probeURL)
+        .header("User-Agent", format!("s3lite-healthcheck/{ReleaseTag}"))
+        .send().await;
+    res.DurationMS = started.elapsed().as_millis() as i64;
+    let resp = match resp {
+        Ok(r) => r,
+        Err(err) => {
+            res.Err = err.to_string();
+            return;
+        }
+    };
+    // io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+    let status = resp.status().as_u16() as i64;
+    let hdr = |k: &str| resp.headers().get(k).and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    res.StatusCode = status;
+    res.Healthy = status == ::http::StatusCode::OK.as_u16() as i64;
+    res.ServerStatus = hdr(xhttp::SrvServerStatus);
+    res.WriteQuorum = hdr(xhttp::SrvWriteQuorum);
+    res.ReadQuorum = hdr(xhttp::SrvReadQuorum);
+    res.HealingDrives = hdr(xhttp::SrvHealingDrives);
+    let _ = resp.bytes().await;
 }
 
 // healthcheckCertsDir mirrors the server's certs-dir resolution without its
@@ -207,46 +210,57 @@ pub fn healthcheckCertsDir(app: App, global: &GlobalArgs) -> String {
     app.rt.default_certs_dir.Get()
 }
 
-pub fn healthcheckMain(app: App, global: &GlobalArgs, args: &HealthcheckArgs) {
-    let fail = |msg: String| -> ! {
-        eprint!("healthcheck: {msg}\n");
-        std::process::exit(1);
-    };
+// healthcheckFail reports a failure of the command line and exits.
+fn healthcheckFail(msg: &str) -> ! {
+    eprint!("healthcheck: {msg}\n");
+    std::process::exit(1);
+}
 
+// healthcheckCheckName is the check the command line selects; an invalid command line stops the command.
+fn healthcheckCheckName(args: &HealthcheckArgs) -> String {
     if args.check.len() > 1 {
-        fail("too many arguments, expected at most one CHECK".to_string());
+        healthcheckFail("too many arguments, expected at most one CHECK");
     }
     let check = args.check.first().cloned().unwrap_or_else(|| "live".to_string());
     if !healthcheckChecks.contains_key(&check) {
-        fail(format!("unknown check {check:?}, expected one of: live, ready, cluster, cluster-read"));
+        healthcheckFail(&format!("unknown check {check:?}, expected one of: live, ready, cluster, cluster-read"));
     }
     if args.maintenance && check != "cluster" {
-        fail("--maintenance applies to the cluster check only".to_string());
+        healthcheckFail("--maintenance applies to the cluster check only");
     }
+    check
+}
+
+pub fn healthcheckMain(app: App, global: &GlobalArgs, args: &HealthcheckArgs) {
+    let check = healthcheckCheckName(args);
 
     let timeout = args.timeout.unwrap_or(if check.starts_with("cluster") { healthcheckClusterTimeout } else { healthcheckLocalTimeout });
 
     let baseURL = match healthcheckTarget(&args.url, &args.address, &healthcheckCertsDir(app, global)) {
         Ok(b) => b,
-        Err(err) => fail(format!("{err}")),
+        Err(err) => healthcheckFail(&format!("{err}")),
     };
 
     let res = probeHealth(&baseURL, &check, args.maintenance, timeout);
 
-    let quiet = global.quiet;
+    printHealthcheckResult(&res, global);
+
+    if !res.Healthy {
+        std::process::exit(1);
+    }
+}
+
+// printHealthcheckResult writes the outcome of the probe: the JSON document, or the one line (an unhealthy one to stderr).
+fn printHealthcheckResult(res: &healthcheckResult, global: &GlobalArgs) {
     if global.json {
-        let buf = match serde_json::to_vec(&res) {
+        let buf = match serde_json::to_vec(res) {
             Ok(b) => b,
-            Err(jerr) => fail(format!("{jerr}")),
+            Err(jerr) => healthcheckFail(&format!("{jerr}")),
         };
         println!("{}", String::from_utf8_lossy(&buf));
     } else if !res.Healthy {
         eprintln!("{}", res.line());
-    } else if !quiet {
+    } else if !global.quiet {
         println!("{}", res.line());
-    }
-
-    if !res.Healthy {
-        std::process::exit(1);
     }
 }

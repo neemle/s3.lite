@@ -32,18 +32,7 @@ pub fn setGlobalInternodeInterface(app: App, interfaceName: &str) {
             *app.infra.internode_interface.write() = interfaceName.to_string();
             return;
         }
-        let mut ip = "127.0.0.1".to_string();
-        let (host, _) = mustSplitHostPort(&app.rt.local_node_name.read());
-        if host != "" {
-            if host.parse::<std::net::IpAddr>().is_ok() {
-                ip = host;
-            } else {
-                let haddrs = s3lite_rt::block_on(globalDNSCache.lookup_host_within(&host, Duration::from_secs(2)));
-                if let Ok(haddrs) = haddrs {
-                    ip = haddrs[0].clone();
-                }
-            }
-        }
+        let ip = localNodeIP(app);
         // TODO(port): net.Interfaces() / interf.Addrs() -- needs a crate such as `if-addrs`
         let ifs = if_addrs::get_if_addrs().unwrap_or_default();
         for interf in ifs.iter() {
@@ -52,6 +41,23 @@ pub fn setGlobalInternodeInterface(app: App, interfaceName: &str) {
             }
         }
     });
+}
+
+/// The IP address of the local node: its host when that is an address, else the first address the host resolves to.
+fn localNodeIP(app: App) -> String {
+    let mut ip = "127.0.0.1".to_string();
+    let (host, _) = mustSplitHostPort(&app.rt.local_node_name.read());
+    if host == "" {
+        return ip;
+    }
+    if host.parse::<std::net::IpAddr>().is_ok() {
+        return host;
+    }
+    let haddrs = s3lite_rt::block_on(globalDNSCache.lookup_host_within(&host, Duration::from_secs(2)));
+    if let Ok(haddrs) = haddrs {
+        ip = haddrs[0].clone();
+    }
+    ip
 }
 
 // Return the list of address that s3.lite server needs to listen on:

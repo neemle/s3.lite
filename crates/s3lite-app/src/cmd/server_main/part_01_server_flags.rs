@@ -65,34 +65,13 @@ use super::*;
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 pub fn serverCmdArgs(ctx: &StartArgs) -> Vec<String> {
-    let mut v = match env::LookupEnv(config::EnvArgs) {
-        Ok((v, _, _)) => v,
-        Err(err) => {
-            logger::FatalIf(Some(&err), "Unable to validate passed arguments in %s:%s",
-                &[&config::EnvArgs, &s3lite_kernel::pkg::envname::var(config::EnvArgs).unwrap_or_default()]);
-            String::new()
-        }
-    };
+    let mut v = lookupArgsEnv(config::EnvArgs);
     if v == "" {
-        v = match env::LookupEnv(config::EnvVolumes) {
-            Ok((v, _, _)) => v,
-            Err(err) => {
-                logger::FatalIf(Some(&err), "Unable to validate passed arguments in %s:%s",
-                    &[&config::EnvVolumes, &s3lite_kernel::pkg::envname::var(config::EnvVolumes).unwrap_or_default()]);
-                String::new()
-            }
-        };
+        v = lookupArgsEnv(config::EnvVolumes);
     }
     if v == "" {
         // Fall back to older environment value S3LITE_ENDPOINTS
-        v = match env::LookupEnv(config::EnvEndpoints) {
-            Ok((v, _, _)) => v,
-            Err(err) => {
-                logger::FatalIf(Some(&err), "Unable to validate passed arguments in %s:%s",
-                    &[&config::EnvEndpoints, &s3lite_kernel::pkg::envname::var(config::EnvEndpoints).unwrap_or_default()]);
-                String::new()
-            }
-        };
+        v = lookupArgsEnv(config::EnvEndpoints);
     }
     if v == "" {
         if ctx.dirs.is_empty() || ctx.dirs[0] == "help" {
@@ -102,6 +81,18 @@ pub fn serverCmdArgs(ctx: &StartArgs) -> Vec<String> {
         return ctx.dirs.clone();
     }
     v.split_whitespace().map(std::string::ToString::to_string).collect()
+}
+
+/// The value of the environment variable `name` that holds the server arguments; an invalid one is reported.
+fn lookupArgsEnv(name: &str) -> String {
+    match env::LookupEnv(name) {
+        Ok((v, _, _)) => v,
+        Err(err) => {
+            logger::FatalIf(Some(&err), "Unable to validate passed arguments in %s:%s",
+                &[&name, &s3lite_kernel::pkg::envname::var(name).unwrap_or_default()]);
+            String::new()
+        }
+    }
 }
 
 pub fn configCommonToSrvCtx(cf: config::ServerConfigCommon, ctxt: &mut serverCtxt) {

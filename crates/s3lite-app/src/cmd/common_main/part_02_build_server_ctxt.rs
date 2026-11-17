@@ -28,20 +28,7 @@ use s3lite_api::pkg::net as xnet;
 use super::*;
 
 pub fn buildServerCtxt(ctx: &StartArgs, ctxt: &mut serverCtxt) -> Result<()> {
-    // Get "json" flag from command line argument and
-    ctxt.JSON = ctx.json;
-    // Get quiet flag from command line argument.
-    ctxt.Quiet = ctx.quiet;
-    // Get anonymous flag from command line argument.
-    ctxt.Anonymous = ctx.anonymous;
-    // Fetch address option
-    ctxt.Addr = ctx.address.clone();
-
-    // Fetch console address option
-    ctxt.ConsoleAddr = ctx.console_address.clone();
-
-    // Fetch the address of the management APIs: empty serves them on the S3 address.
-    ctxt.AdminAddr = ctx.admin_address.clone();
+    setServerCtxtAddrs(ctx, ctxt);
 
     let cxml = ctx.crossdomain_xml.clone();
     if cxml != "" {
@@ -62,23 +49,7 @@ pub fn buildServerCtxt(ctx: &StartArgs, ctxt: &mut serverCtxt) -> Result<()> {
         ctxt.certsDirSet = true;
     }
 
-    let memAvail = availableMemory();
-    if let Some(memlimit) = ctx.memlimit.clone() {
-        let mlimit = units::parse_bytes(&memlimit)?;
-        if mlimit > memAvail {
-            logger::Info(
-                "WARNING: maximum memory available (%s) smaller than specified --memlimit=%s, ignoring --memlimit value",
-                &[&units::ibytes(memAvail), &memlimit],
-            );
-        }
-        ctxt.MemLimit = mlimit;
-    } else {
-        ctxt.MemLimit = memAvail;
-    }
-
-    if memAvail < ctxt.MemLimit {
-        ctxt.MemLimit = memAvail;
-    }
+    setServerCtxtMemLimit(ctx, ctxt)?;
 
     ctxt.FTP = ctx.ftp.clone();
     ctxt.SFTP = ctx.sftp.clone();
@@ -96,6 +67,46 @@ pub fn buildServerCtxt(ctx: &StartArgs, ctxt: &mut serverCtxt) -> Result<()> {
     }
 }
 
+/// The flags of the command line that select the output mode and the listen addresses.
+fn setServerCtxtAddrs(ctx: &StartArgs, ctxt: &mut serverCtxt) {
+    // Get "json" flag from command line argument and
+    ctxt.JSON = ctx.json;
+    // Get quiet flag from command line argument.
+    ctxt.Quiet = ctx.quiet;
+    // Get anonymous flag from command line argument.
+    ctxt.Anonymous = ctx.anonymous;
+    // Fetch address option
+    ctxt.Addr = ctx.address.clone();
+
+    // Fetch console address option
+    ctxt.ConsoleAddr = ctx.console_address.clone();
+
+    // Fetch the address of the management APIs: empty serves them on the S3 address.
+    ctxt.AdminAddr = ctx.admin_address.clone();
+}
+
+/// The memory limit: `--memlimit` capped by the available memory.
+fn setServerCtxtMemLimit(ctx: &StartArgs, ctxt: &mut serverCtxt) -> Result<()> {
+    let memAvail = availableMemory();
+    if let Some(memlimit) = ctx.memlimit.clone() {
+        let mlimit = units::parse_bytes(&memlimit)?;
+        if mlimit > memAvail {
+            logger::Info(
+                "WARNING: maximum memory available (%s) smaller than specified --memlimit=%s, ignoring --memlimit value",
+                &[&units::ibytes(memAvail), &memlimit],
+            );
+        }
+        ctxt.MemLimit = mlimit;
+    } else {
+        ctxt.MemLimit = memAvail;
+    }
+
+    if memAvail < ctxt.MemLimit {
+        ctxt.MemLimit = memAvail;
+    }
+    Ok(())
+}
+
 pub fn handleCommonArgs(app: App, ctxt: serverCtxt) {
     if ctxt.JSON {
         logger::EnableJSON();
@@ -107,55 +118,17 @@ pub fn handleCommonArgs(app: App, ctxt: serverCtxt) {
         logger::EnableAnonymous();
     }
 
-    let mut consoleAddr = ctxt.ConsoleAddr.clone();
     let addr = ctxt.Addr.clone();
-    let configDir = ctxt.ConfigDir.clone();
-    let configSet = ctxt.configDirSet;
-    let certsDir_ = ctxt.CertsDir.clone();
-    let certsSet = ctxt.certsDirSet;
+    let mut consoleAddr = ctxt.ConsoleAddr.clone();
 
     if app.cfg.browser_enabled.load(Ordering::SeqCst) {
-        if consoleAddr == "" {
-            let p = match xnet::GetFreePort() {
-                Ok(p) => p,
-                Err(err) => {
-                    logger::Fatal(&err, "Unable to get free port for Console UI on the host", &[]);
-                    unreachable!()
-                }
-            };
-            consoleAddr = net::join_host_port("", &p.String());
-        }
-
-        if let Err(err) = net::split_host_port(&consoleAddr) {
-            logger::Fatal(&anyhow::Error::from(err), "Unable to start listening on console port", &[]);
-        }
-
-        if consoleAddr == addr {
-            logger::Fatal(&anyhow::Error::msg("--console-address cannot be same as --address"), "Unable to start the server", &[]);
-        }
+        consoleAddr = checkedConsoleAddr(consoleAddr, &addr);
     }
 
-    {
-        let (h, p) = mustSplitHostPort(&addr);
-        *app.rt.srv_host.write() = h;
-        *app.rt.srv_port.write() = p;
-    }
-    if *app.rt.srv_port.read() == "0" {
-        let p = match xnet::GetFreePort() {
-            Ok(p) => p,
-            Err(err) => {
-                logger::Fatal(&err, "Unable to get free port for S3 API on the host", &[]);
-                unreachable!()
-            }
-        };
-        *app.rt.srv_port.write() = p.String();
-        app.rt.dynamic_api_port.store(true, Ordering::SeqCst);
-    }
+    setServerHostPort(app, &addr);
 
     if app.cfg.browser_enabled.load(Ordering::SeqCst) {
-        let (h, p) = mustSplitHostPort(&consoleAddr);
-        *app.rt.srv_console_host.write() = h;
-        *app.rt.srv_console_port.write() = p;
+        setConsoleHostPort(app, &consoleAddr);
     }
 
     if *app.rt.srv_port.read() == *app.rt.srv_console_port.read() {
@@ -164,8 +137,61 @@ pub fn handleCommonArgs(app: App, ctxt: serverCtxt) {
 
     *app.rt.srv_addr.write() = addr;
 
-    // Set all config, certs and CAs directories.
-    let r = newConfigDir(&configDir, configSet, || app.rt.default_config_dir.Get());
+    initConfigDir(app, &ctxt.ConfigDir, ctxt.configDirSet);
+    initCertsDirs(app, &ctxt.CertsDir, ctxt.certsDirSet, ctxt.configDirSet);
+
+    let caerr = mkdirAllIgnorePerm(&app.rt.certs_ca_dir.read().Get());
+    logger::FatalIf(caerr.as_ref().err(), "Unable to create certs CA directory at %s", &[&app.rt.certs_ca_dir.read().Get()]);
+}
+
+/// The host and the port of the S3 address; port 0 selects a free port.
+fn setServerHostPort(app: App, addr: &str) {
+    let (h, p) = mustSplitHostPort(addr);
+    *app.rt.srv_host.write() = h;
+    *app.rt.srv_port.write() = p;
+    if *app.rt.srv_port.read() == "0" {
+        *app.rt.srv_port.write() = mustGetFreePort("Unable to get free port for S3 API on the host");
+        app.rt.dynamic_api_port.store(true, Ordering::SeqCst);
+    }
+}
+
+/// The host and the port of the Console address.
+fn setConsoleHostPort(app: App, consoleAddr: &str) {
+    let (h, p) = mustSplitHostPort(consoleAddr);
+    *app.rt.srv_console_host.write() = h;
+    *app.rt.srv_console_port.write() = p;
+}
+
+/// A free port of the host; none stops the server with `failure`.
+fn mustGetFreePort(failure: &str) -> String {
+    match xnet::GetFreePort() {
+        Ok(p) => p.String(),
+        Err(err) => {
+            logger::Fatal(&err, failure, &[]);
+            unreachable!()
+        }
+    }
+}
+
+/// The address of the Console: a free port when none is given. It must be a host:port pair other than the S3 address.
+fn checkedConsoleAddr(mut consoleAddr: String, addr: &str) -> String {
+    if consoleAddr == "" {
+        consoleAddr = net::join_host_port("", &mustGetFreePort("Unable to get free port for Console UI on the host"));
+    }
+
+    if let Err(err) = net::split_host_port(&consoleAddr) {
+        logger::Fatal(&anyhow::Error::from(err), "Unable to start listening on console port", &[]);
+    }
+
+    if consoleAddr == addr {
+        logger::Fatal(&anyhow::Error::msg("--console-address cannot be same as --address"), "Unable to start the server", &[]);
+    }
+    consoleAddr
+}
+
+/// Set the config directory.
+fn initConfigDir(app: App, configDir: &str, configSet: bool) {
+    let r = newConfigDir(configDir, configSet, || app.rt.default_config_dir.Get());
     match r {
         Ok(d) => {
             *app.rt.config_dir.write() = d;
@@ -175,25 +201,32 @@ pub fn handleCommonArgs(app: App, ctxt: serverCtxt) {
         }
     }
     if !configSet {
-        app.rt.default_config_dir_warning_once.call_once(|| {
-            match *defaultConfigDirSelection {
-                defaultConfigDirLegacy => {
-                    logger::Info(
-                        "Using legacy s3.lite configuration directory %s because %s does not exist; no files were moved",
-                        &[&app.rt.default_config_dir.Get(), &std::path::Path::new(&std::path::Path::new(&app.rt.default_config_dir.Get()).parent().map(|p| p.to_string_lossy().to_string()).unwrap_or_default()).join(defaultNativeConfigDir).to_string_lossy().to_string()],
-                    );
-                }
-                defaultConfigDirAmbiguous => {
-                    logger::Warning(
-                        "Both s3.lite and legacy s3.lite configuration directories exist; using %s. Set --config-dir explicitly before changing either directory",
-                        &[&app.rt.default_config_dir.Get()],
-                    );
-                }
-                _ => {}
-            }
-        });
+        app.rt.default_config_dir_warning_once.call_once(|| warnDefaultConfigDirSelection(app));
     }
-    match newConfigDir(&certsDir_, certsSet, || app.rt.default_certs_dir.Get()) {
+}
+
+/// Tells which of the s3.lite and the legacy configuration directories the default selection fell on.
+fn warnDefaultConfigDirSelection(app: App) {
+    match *defaultConfigDirSelection {
+        defaultConfigDirLegacy => {
+            logger::Info(
+                "Using legacy s3.lite configuration directory %s because %s does not exist; no files were moved",
+                &[&app.rt.default_config_dir.Get(), &std::path::Path::new(&std::path::Path::new(&app.rt.default_config_dir.Get()).parent().map(|p| p.to_string_lossy().to_string()).unwrap_or_default()).join(defaultNativeConfigDir).to_string_lossy().to_string()],
+            );
+        }
+        defaultConfigDirAmbiguous => {
+            logger::Warning(
+                "Both s3.lite and legacy s3.lite configuration directories exist; using %s. Set --config-dir explicitly before changing either directory",
+                &[&app.rt.default_config_dir.Get()],
+            );
+        }
+        _ => {}
+    }
+}
+
+/// Set the certs and CAs directories.
+fn initCertsDirs(app: App, certsDir_: &str, certsSet: bool, configSet: bool) {
+    match newConfigDir(certsDir_, certsSet, || app.rt.default_certs_dir.Get()) {
         Ok(d) => {
             *app.rt.certs_dir.write() = d;
         }
@@ -206,13 +239,10 @@ pub fn handleCommonArgs(app: App, ctxt: serverCtxt) {
     // This code is to make sure we inherit from the config-dir
     // option if certs-dir is not provided.
     if !certsSet && configSet {
-        *app.rt.certs_dir.write() = Arc::new(ConfigDir { path: std::path::Path::new(&app.rt.config_dir.read().Get()).join(&certsDir_).to_string_lossy().to_string() });
+        *app.rt.certs_dir.write() = Arc::new(ConfigDir { path: std::path::Path::new(&app.rt.config_dir.read().Get()).join(certsDir_).to_string_lossy().to_string() });
     }
 
     *app.rt.certs_ca_dir.write() = Arc::new(ConfigDir { path: std::path::Path::new(&app.rt.certs_dir.read().Get()).join(certsCADir).to_string_lossy().to_string() });
-
-    let caerr = mkdirAllIgnorePerm(&app.rt.certs_ca_dir.read().Get());
-    logger::FatalIf(caerr.as_ref().err(), "Unable to create certs CA directory at %s", &[&app.rt.certs_ca_dir.read().Get()]);
 }
 
 pub fn runDNSCache(ctx: &StartArgs) {
@@ -288,15 +318,8 @@ pub fn trimExportPrefix(envEntry: &str) -> String {
 
 pub fn parsEnvEntry(envEntry: &str) -> Result<envKV> {
     let envEntry = envEntry.trim();
-    if envEntry == "" {
-        // Skip all empty lines
-        return Ok(envKV {
-            Skip: true,
-            ..Default::default()
-        });
-    }
-    if envEntry.starts_with('#') {
-        // Skip commented lines
+    // Skip all empty and commented lines
+    if envEntry == "" || envEntry.starts_with('#') {
         return Ok(envKV {
             Skip: true,
             ..Default::default()
@@ -308,7 +331,7 @@ pub fn parsEnvEntry(envEntry: &str) -> Result<envKV> {
     }
 
     let key = envTokens[0].trim().to_string();
-    let mut val = envTokens[1].trim().to_string();
+    let val = envTokens[1].trim().to_string();
     if !isValidEnvName(&key) {
         return Err(anyhow!("invalid environment variable name {key:?}"));
     }
@@ -316,19 +339,22 @@ pub fn parsEnvEntry(envEntry: &str) -> Result<envKV> {
         return Err(anyhow!("environment variable value contains NUL"));
     }
 
-    // Remove quotes from the value if found
+    Ok(envKV {
+        Key: key,
+        Value: unquoteEnvValue(val),
+        ..Default::default()
+    })
+}
+
+/// Remove quotes from the value if found
+fn unquoteEnvValue(val: String) -> String {
     if val.len() >= 2 {
         let quote = val.as_bytes()[0];
         if (quote == b'"' || quote == b'\'') && val.as_bytes()[val.len() - 1] == quote {
-            val = val[1..val.len() - 1].to_string();
+            return val[1..val.len() - 1].to_string();
         }
     }
-
-    Ok(envKV {
-        Key: key,
-        Value: val,
-        ..Default::default()
-    })
+    val
 }
 
 /// Similar to os.Environ returns a copy of strings representing

@@ -58,95 +58,112 @@ pub async fn shutdownHealMRFWithTimeout(app: App) {
     }
 }
 
-pub async fn handleSignals(app: App, handles: RootHandles) {
-    // Custom exit function
-    let exit = |success: bool| {
-        if let Some(out) = handles.logger_output() {
-            let _ = out.Close(); // Go ignores the returned error
-        }
+// exitProcess closes the logger output and stops the profilers, then ends the process.
+fn exitProcess(app: App, handles: &RootHandles, success: bool) -> ! {
+    if let Some(out) = handles.logger_output() {
+        let _ = out.Close(); // Go ignores the returned error
+    }
 
-        // If global profiler is set stop before we exit.
-        let _g = app.tele.profiler_mu.lock();
-        for (_, p) in app.tele.profiler.lock().iter() {
-            let _ = p.Stop(); // Go ignores the returned error
-        }
+    // If global profiler is set stop before we exit.
+    let _g = app.tele.profiler_mu.lock();
+    for (_, p) in app.tele.profiler.lock().iter() {
+        let _ = p.Stop(); // Go ignores the returned error
+    }
 
-        if success {
-            std::process::exit(0);
-        }
+    std::process::exit(if success { 0 } else { 1 });
+}
 
-        std::process::exit(1);
-    };
+// stopProcess shuts the server down; whether it did so cleanly.
+async fn stopProcess(app: App, handles: &RootHandles) -> bool {
+    shutdownHealMRFWithTimeout(app).await; // this can take time sometimes, it needs to be executed
+    // before stopping s3 operations
 
-    let stopProcess = || async {
-        shutdownHealMRFWithTimeout(app).await; // this can take time sometimes, it needs to be executed
-        // before stopping s3 operations
+    // send signal to various go-routines that they need to quit.
+    cancelGlobalContext();
 
-        // send signal to various go-routines that they need to quit.
-        cancelGlobalContext();
+    if let Some(httpServer) = newHTTPServerOf(app)
+        && let Err(err) = httpServer.Shutdown()
+            && err.to_string() != "http: Server closed" {
+                shutdownLogIf(&Ctx::background(), Some(&err), &[]);
+            }
 
-        if let Some(httpServer) = newHTTPServerOf(app)
-            && let Err(err) = httpServer.Shutdown()
-                && err.to_string() != "http: Server closed" {
-                    shutdownLogIf(&Ctx::background(), Some(&err), &[]);
-                }
+    if let Some(objAPI) = app.infra.object_layer() {
+        let r = objAPI.Shutdown(&Ctx::background()).await;
+        shutdownLogIf(&Ctx::background(), r.as_ref().err(), &[]);
+    }
 
-        if let Some(objAPI) = app.infra.object_layer() {
-            let r = objAPI.Shutdown(&Ctx::background()).await;
+    if app.cfg.browser_enabled.load(std::sync::atomic::Ordering::SeqCst)
+        && let Some(srv) = handles.console() {
+            let r = srv.Shutdown();
             shutdownLogIf(&Ctx::background(), r.as_ref().err(), &[]);
         }
 
-        if app.cfg.browser_enabled.load(std::sync::atomic::Ordering::SeqCst)
-            && let Some(srv) = handles.console() {
-                let r = srv.Shutdown();
-                shutdownLogIf(&Ctx::background(), r.as_ref().err(), &[]);
-            }
+    if let Some(n) = app.notify.event_notifier.read().clone() {
+        n.RemoveAllBucketTargets();
+    }
 
-        if let Some(n) = app.notify.event_notifier.read().clone() {
-            n.RemoveAllBucketTargets();
-        }
+    true
+}
 
-        true
-    };
-
+pub async fn handleSignals(app: App, handles: RootHandles) {
     loop {
         tokio::select! {
-            err = async { app.life.http_server_error_ch.1.lock().await.recv().await } => {
-                if let Some(err) = err {
-                    shutdownLogIf(&Ctx::background(), Some(&err), &[]);
-                }
-                exit(stopProcess().await);
-            }
-            osSignal = async { app.life.os_signal_ch.1.lock().await.recv().await } => {
-                if let Some(osSignal) = osSignal {
-                    logger::Info("Exiting on signal: %s", &[&osSignal_String(osSignal).to_uppercase()]);
-                }
-                let _ = sd_notify::notify(&[sd_notify::NotifyState::Stopping]);
-                exit(stopProcess().await);
-            }
+            err = recvHTTPServerError(app) => stopOnHTTPServerError(app, &handles, err).await,
+            osSignal = recvOSSignal(app) => stopOnOSSignal(app, &handles, osSignal).await,
             signal = app.life.service_signal_ch.recv() => {
                 match signal {
-                    Some(serviceRestart) => {
-                        logger::Info("Restarting on service signal", &[]);
-                        let _ = sd_notify::notify(&[sd_notify::NotifyState::Reloading]);
-                        let stop = stopProcess().await;
-                        let rerr = restartProcess();
-                        if rerr.is_ok() {
-                            let _ = sd_notify::notify(&[sd_notify::NotifyState::Ready]);
-                        }
-                        shutdownLogIf(&Ctx::background(), rerr.as_ref().err(), &[]);
-                        exit(stop && rerr.is_ok());
-                    }
-                    Some(serviceStop) => {
-                        logger::Info("Stopping on service signal", &[]);
-                        let _ = sd_notify::notify(&[sd_notify::NotifyState::Stopping]);
-                        exit(stopProcess().await);
-                    }
+                    Some(serviceRestart) => restartOnServiceSignal(app, &handles).await,
+                    Some(serviceStop) => stopOnServiceSignal(app, &handles).await,
                     _ => {}
                 }
             }
         }
     }
+}
+
+async fn recvHTTPServerError(app: App) -> Option<Error> {
+    app.life.http_server_error_ch.1.lock().await.recv().await
+}
+
+async fn recvOSSignal(app: App) -> Option<i32> {
+    app.life.os_signal_ch.1.lock().await.recv().await
+}
+
+// stopOnHTTPServerError logs the error of the HTTP server, stops the server and ends the process.
+async fn stopOnHTTPServerError(app: App, handles: &RootHandles, err: Option<Error>) {
+    if let Some(err) = err {
+        shutdownLogIf(&Ctx::background(), Some(&err), &[]);
+    }
+    exitProcess(app, handles, stopProcess(app, handles).await);
+}
+
+// stopOnOSSignal stops the server and ends the process on a signal of the operating system.
+async fn stopOnOSSignal(app: App, handles: &RootHandles, osSignal: Option<i32>) {
+    if let Some(osSignal) = osSignal {
+        logger::Info("Exiting on signal: %s", &[&osSignal_String(osSignal).to_uppercase()]);
+    }
+    let _ = sd_notify::notify(&[sd_notify::NotifyState::Stopping]);
+    exitProcess(app, handles, stopProcess(app, handles).await);
+}
+
+// restartOnServiceSignal stops the server and starts the process again.
+async fn restartOnServiceSignal(app: App, handles: &RootHandles) {
+    logger::Info("Restarting on service signal", &[]);
+    let _ = sd_notify::notify(&[sd_notify::NotifyState::Reloading]);
+    let stop = stopProcess(app, handles).await;
+    let rerr = restartProcess();
+    if rerr.is_ok() {
+        let _ = sd_notify::notify(&[sd_notify::NotifyState::Ready]);
+    }
+    shutdownLogIf(&Ctx::background(), rerr.as_ref().err(), &[]);
+    exitProcess(app, handles, stop && rerr.is_ok());
+}
+
+// stopOnServiceSignal stops the server and ends the process.
+async fn stopOnServiceSignal(app: App, handles: &RootHandles) {
+    logger::Info("Stopping on service signal", &[]);
+    let _ = sd_notify::notify(&[sd_notify::NotifyState::Stopping]);
+    exitProcess(app, handles, stopProcess(app, handles).await);
 }
 
 // os.Signal.String() for the signals delivered on globalOSSignalCh (i32 signal numbers).

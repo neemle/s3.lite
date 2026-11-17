@@ -28,8 +28,6 @@ use super::*;
 pub fn mergeServerCtxtFromConfigFile(configFile: &str, ctxt: &mut serverCtxt) -> Result<()> {
     let rd = xioutil::ReadFile(configFile)?;
 
-    let mut cfReader = std::io::Cursor::new(rd.clone());
-
     let cv: config::ServerConfigVersion = serde_yaml_ng::from_slice(&rd)?;
 
     match cv.Version.as_str() {
@@ -46,40 +44,45 @@ pub fn mergeServerCtxtFromConfigFile(configFile: &str, ctxt: &mut serverCtxt) ->
     let v = env::GetInt(EnvErasureSetDriveCount, 0)?;
     let setDriveCount = v as u64;
 
-    let mut pools: Vec<poolArgs> = Vec::new();
-    match cv.Version.as_str() {
-        "v1" => {
-            let cfV1: config::ServerConfigV1 = serde_yaml_ng::from_slice(&rd)?;
-
-            pools = Vec::with_capacity(cfV1.Pools.len());
-            for list in cfV1.Pools.iter() {
-                pools.push(poolArgs {
-                    args: list.clone(),
-                    setDriveCount: setDriveCount,
-                });
-            }
-        }
-        "v2" => {
-            use std::io::Seek;
-            let _ = cfReader.seek(std::io::SeekFrom::Start(0)); // Go ignores the returned error
-            let cf: config::ServerConfig = serde_yaml_ng::from_slice(&rd)?;
-
-            pools = Vec::with_capacity(cf.Pools.len());
-            for list in cf.Pools.iter() {
-                let mut driveCount_ = list.SetDriveCount;
-                if setDriveCount > 0 {
-                    driveCount_ = setDriveCount;
-                }
-                pools.push(poolArgs {
-                    args: list.Args.clone(),
-                    setDriveCount: driveCount_,
-                });
-            }
-        }
-        _ => {}
-    }
+    let pools = match cv.Version.as_str() {
+        "v1" => poolsOfConfigV1(&rd, setDriveCount)?,
+        "v2" => poolsOfConfigV2(&rd, setDriveCount)?,
+        _ => Vec::new(),
+    };
     ctxt.Layout = buildDisksLayoutFromConfFile(&pools)?;
     Ok(())
+}
+
+/// The pools of a version 1 config file: the list of arguments of each pool.
+fn poolsOfConfigV1(rd: &[u8], setDriveCount: u64) -> Result<Vec<poolArgs>> {
+    let cfV1: config::ServerConfigV1 = serde_yaml_ng::from_slice(rd)?;
+
+    let mut pools = Vec::with_capacity(cfV1.Pools.len());
+    for list in cfV1.Pools.iter() {
+        pools.push(poolArgs {
+            args: list.clone(),
+            setDriveCount: setDriveCount,
+        });
+    }
+    Ok(pools)
+}
+
+/// The pools of a version 2 config file: the arguments and the set drive count of each pool (the environment wins).
+fn poolsOfConfigV2(rd: &[u8], setDriveCount: u64) -> Result<Vec<poolArgs>> {
+    let cf: config::ServerConfig = serde_yaml_ng::from_slice(rd)?;
+
+    let mut pools = Vec::with_capacity(cf.Pools.len());
+    for list in cf.Pools.iter() {
+        let mut driveCount_ = list.SetDriveCount;
+        if setDriveCount > 0 {
+            driveCount_ = setDriveCount;
+        }
+        pools.push(poolArgs {
+            args: list.Args.clone(),
+            setDriveCount: driveCount_,
+        });
+    }
+    Ok(pools)
 }
 
 pub fn serverHandleCmdArgs(app: App, ctxt: serverCtxt) {
@@ -87,6 +90,38 @@ pub fn serverHandleCmdArgs(app: App, ctxt: serverCtxt) {
 
     logger::FatalIf(CheckLocalServerAddr(&app.rt.srv_addr.read()).err().as_ref(), "Unable to validate passed arguments", &[]);
 
+    loadTLSAndRootCAs(app);
+    setupServerEndpoints(app, &ctxt);
+
+    *app.rt.local_node_name.write() = GetLocalPeer(&app.rt.endpoints.read(), &app.rt.srv_host.read(), &app.rt.srv_port.read());
+    let nodeNameSum = Sha256::digest(app.rt.local_node_name.read().as_bytes());
+    *app.rt.local_node_name_hex.write() = hex::encode(nodeNameSum);
+
+    // Initialize, see which NIC the service is running on, and save it as global value
+    setGlobalInternodeInterface(app, &ctxt.Interface);
+
+    *app.rt.tcp_options.write() = xhttp::TCPOptions {
+        UserTimeout: ctxt.UserTimeout.as_millis() as i32,
+        // FIXME: Bring this back when we have valid way to handle deadlines
+        //		DriveOPTimeout: globalDriveConfig.read().GetOPTimeout,
+        Interface: ctxt.Interface.clone(),
+        SendBufSize: ctxt.SendBufSize as i32,
+        RecvBufSize: ctxt.RecvBufSize as i32,
+        IdleTimeout: ctxt.IdleTimeout,
+        ..Default::default()
+    };
+
+    setupTransports(app, &ctxt);
+
+    // If a process already listens on LOCALIPADDR:PORT, net.Listen() may fall back
+    // to IPv6 address ie s3.lite will start listening on IPv6 address whereas another
+    // (non-)s3.lite process is listening on IPv4 of given port.
+    // To avoid this error situation we check for port availability.
+    logger::FatalIf(xhttp::CheckPortAvailability(&app.rt.srv_host.read(), &app.rt.srv_port.read(), app.rt.tcp_options.read().clone()).err().as_ref(), "Unable to start the server", &[]);
+}
+
+/// Check and load the TLS certificates and the Root CAs.
+fn loadTLSAndRootCAs(app: App) {
     // Check and load TLS certificates.
     match getTLSConfig(app) {
         Ok((publicCerts, tlsCerts, isTLS)) => {
@@ -116,7 +151,10 @@ pub fn serverHandleCmdArgs(app: App, ctxt: serverCtxt) {
 
     // Register root CAs for remote ENVs
     env::RegisterGlobalCAs(&rootCAs.0);
+}
 
+/// Create the endpoints of the layout and record the setup type they make.
+fn setupServerEndpoints(app: App, ctxt: &serverCtxt) {
     let setupType: SetupType;
     match s3lite_services::envs::types_env::withEndpointCtx(app, |srv| createServerEndpoints(&app.rt.srv_addr.read(), &ctxt.Layout.pools, ctxt.Layout.legacy, srv)) {
         Ok((endpoints, st)) => {
@@ -139,25 +177,10 @@ pub fn serverHandleCmdArgs(app: App, ctxt: serverCtxt) {
     if app.rt.dynamic_api_port.load(Ordering::SeqCst) && app.rt.is_dist_erasure.load(Ordering::SeqCst) {
         logger::FatalIf(Some(&anyhow::Error::new(RequestError::InvalidArgument)), "Invalid --address=\"%s\", port '0' is not allowed in a distributed erasure coded setup", &[&ctxt.Addr]);
     }
+}
 
-    *app.rt.local_node_name.write() = GetLocalPeer(&app.rt.endpoints.read(), &app.rt.srv_host.read(), &app.rt.srv_port.read());
-    let nodeNameSum = Sha256::digest(app.rt.local_node_name.read().as_bytes());
-    *app.rt.local_node_name_hex.write() = hex::encode(nodeNameSum);
-
-    // Initialize, see which NIC the service is running on, and save it as global value
-    setGlobalInternodeInterface(app, &ctxt.Interface);
-
-    *app.rt.tcp_options.write() = xhttp::TCPOptions {
-        UserTimeout: ctxt.UserTimeout.as_millis() as i32,
-        // FIXME: Bring this back when we have valid way to handle deadlines
-        //		DriveOPTimeout: globalDriveConfig.read().GetOPTimeout,
-        Interface: ctxt.Interface.clone(),
-        SendBufSize: ctxt.SendBufSize as i32,
-        RecvBufSize: ctxt.RecvBufSize as i32,
-        IdleTimeout: ctxt.IdleTimeout,
-        ..Default::default()
-    };
-
+/// The transports to the other nodes and to the remote targets, the proxy endpoints and the forwarder over them.
+fn setupTransports(app: App, ctxt: &serverCtxt) {
     // allow transport to be HTTP/1.1 for proxying.
     *app.infra.internode_transport.write() = Some(NewInternodeHTTPTransport(&app.rt, ctxt.MaxIdleConnsPerHost as i32)());
     *app.repl.remote_target_transport.write() = Some(NewRemoteTargetHTTPTransport(&app.rt, false)());
@@ -173,12 +196,6 @@ pub fn serverHandleCmdArgs(app: App, ctxt: serverCtxt) {
         })),
         ..Default::default()
     })));
-
-    // If a process already listens on LOCALIPADDR:PORT, net.Listen() may fall back
-    // to IPv6 address ie s3.lite will start listening on IPv6 address whereas another
-    // (non-)s3.lite process is listening on IPv4 of given port.
-    // To avoid this error situation we check for port availability.
-    logger::FatalIf(xhttp::CheckPortAvailability(&app.rt.srv_host.read(), &app.rt.srv_port.read(), app.rt.tcp_options.read().clone()).err().as_ref(), "Unable to start the server", &[]);
 }
 
 pub fn fatalServerConfigError(err: &Error) -> bool {

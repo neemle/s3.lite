@@ -50,6 +50,12 @@ pub async fn handleKMSConfig(app: App) {
         }
     };
 
+    ensureKMSDefaultKey(&KMS).await;
+    *app.cfg.kms.write() = Some(Arc::new(*KMS));
+}
+
+/// Checks that the KMS can generate keys and creates its default key when it does not exist yet.
+async fn ensureKMSDefaultKey(KMS: &kms::KMS) {
     let mut err = KMS.GenerateKey(&mut kms::GenerateKeyRequest::default()).await.err();
     if let Some(e) = &err
         && s3lite_errkit::has(e, &kms::ErrKeyNotFound) {
@@ -59,7 +65,6 @@ pub async fn handleKMSConfig(app: App) {
         && !s3lite_errkit::has(e, &kms::ErrKeyExists) && !s3lite_errkit::has(e, &kms::ErrPermission) {
             logger::Fatal(e, "Failed to connect to KMS", &[]);
         }
-    *app.cfg.kms.write() = Some(Arc::new(*KMS));
 }
 
 pub fn getTLSConfig(app: App) -> Result<(Vec<Vec<u8>>, Option<certs::Manager>, bool)> {
@@ -104,29 +109,13 @@ pub fn getTLSConfig(app: App) -> Result<(Vec<Vec<u8>>, Option<certs::Manager>, b
         if ftype.is_file() || fname == "CAs" || fname.starts_with("..") {
             continue;
         }
-        if ftype.is_symlink() {
-            match std::fs::metadata(std::path::Path::new(&rootName).join(&fname)) {
-                Err(_) => {
-                    // not accessible ignore
-                    continue;
-                }
-                Ok(m) => {
-                    if !m.is_dir() {
-                        continue;
-                    }
-                }
-            }
-        }
-
-        let certFile = std::path::Path::new(&rootName).join(&fname).join(publicCertFile).to_string_lossy().to_string();
-        let keyFile = std::path::Path::new(&rootName).join(&fname).join(privateKeyFile).to_string_lossy().to_string();
-        if !isFile(&certFile) || !isFile(&keyFile) {
+        // A symlink that is not accessible, or does not point to a directory, is ignored.
+        let isDir = |path: std::path::PathBuf| std::fs::metadata(path).is_ok_and(|m| m.is_dir());
+        if ftype.is_symlink() && !isDir(std::path::Path::new(&rootName).join(&fname)) {
             continue;
         }
-        if let Err(err) = manager.AddCertificate(&certFile, &keyFile) {
-            let err = anyhow!("Unable to load TLS certificate '{certFile},{keyFile}': {err}");
-            bootLogIf(&GlobalContext, Some(&err), &[logger::ErrorKind]);
-        }
+
+        addCertDirectory(&manager, &rootName, &fname);
     }
     let secureConn = true;
 
@@ -137,6 +126,19 @@ pub fn getTLSConfig(app: App) -> Result<(Vec<Vec<u8>>, Option<certs::Manager>, b
     manager.ReloadOnSignal(s3lite_http::pkg::certs::SIGHUP);
 
     Ok((x509Certs, Some(manager), secureConn))
+}
+
+/// Adds the certificate of the directory `rootName/fname` to the manager when the directory holds a public.crt and a private.key.
+fn addCertDirectory(manager: &certs::Manager, rootName: &str, fname: &str) {
+    let certFile = std::path::Path::new(rootName).join(fname).join(publicCertFile).to_string_lossy().to_string();
+    let keyFile = std::path::Path::new(rootName).join(fname).join(privateKeyFile).to_string_lossy().to_string();
+    if !isFile(&certFile) || !isFile(&keyFile) {
+        return;
+    }
+    if let Err(err) = manager.AddCertificate(&certFile, &keyFile) {
+        let err = anyhow!("Unable to load TLS certificate '{certFile},{keyFile}': {err}");
+        bootLogIf(&GlobalContext, Some(&err), &[logger::ErrorKind]);
+    }
 }
 
 
