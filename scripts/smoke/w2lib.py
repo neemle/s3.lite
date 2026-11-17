@@ -290,11 +290,19 @@ def repl_ls(bucket, ep=None):
 def repl_resync(bucket, ep=None):
     t = admin("GET", f"/api/v1/buckets/{q(bucket)}/replication-targets?type=replication", ep=ep)
     arn = t.json()[0]["arn"] if t.status_code == 200 and t.json() else ""
-    return _rc(admin("PUT", f"/{bucket}?replication-reset=&arn={q(arn)}", ep=ep))
+    return _rc(admin("PUT", f"/api/v1/buckets/{q(bucket)}/replication/reset?arn={q(arn)}", ep=ep))
 
 
 def repl_status(bucket, ep=None):
-    return _rc(admin("GET", f"/{bucket}?replication-metrics=2", ep=ep))
+    return _rc(admin("GET", f"/api/v1/buckets/{q(bucket)}/replication/metrics", ep=ep))
+
+
+def repl_reset_status(bucket, ep=None):
+    return _rc(admin("GET", f"/api/v1/buckets/{q(bucket)}/replication/reset-status", ep=ep))
+
+
+def repl_check(bucket, ep=None):
+    return _rc(admin("GET", f"/api/v1/buckets/{q(bucket)}/replication/check", ep=ep))
 
 
 def site_add(peers, ep=None):  # peers = [(name, endpoint)], the root credentials are the same on all sites

@@ -164,6 +164,12 @@ def bucket_existing():
     res("repl-resync-start-accepted-or-clear-error", True, out)  # informational
     rc, out = repl_status("rsrc2")
     res("repl-status-command", rc == 0, out)
+    rc, out = repl_reset_status("rsrc2")
+    res("repl-reset-status-command", rc == 0, out)
+    rc, out = repl_check("rsrc2")
+    res("repl-check-command", rc == 0, out)
+    unsigned = requests.get(f"{EP}/api/v1/buckets/rsrc2/replication/metrics", timeout=30)
+    res("repl-admin-call-unsigned-denied", unsigned.status_code == 403 and "error" in unsigned.json(), unsigned.text[:200])
 
 
 @case

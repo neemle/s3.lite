@@ -12,6 +12,14 @@ macro_rules! n {
     }};
 }
 
+/// A native route handler that authorizes the caller before it asks for the object layer (`AdminCall::auth_bucket`).
+macro_rules! na {
+    ($app:expr, $api:expr, $name:ident) => {{
+        let api = $api;
+        rest_kit::native($app, concat!("adminAPIHandlers.", stringify!($name)), move |c| Box::pin(async move { api.$name(c).await }))
+    }};
+}
+
 /// Registers the routes of the family.
 pub fn register(table: &mut RouteTable, app: &'static AppState) {
     register_replication(table, app);
@@ -31,6 +39,10 @@ fn register_replication(table: &mut RouteTable, app: &'static AppState) {
     table.route(&[Method::DELETE], "/buckets/{bucket}/replication-targets").native(n!(app, adminAPI, RemoveRemoteTargetHandler)).queries(&["arn", "{arn:.*}"]);
     table.route(&[Method::POST], "/buckets/{bucket}/replication/diff").native(n!(app, adminAPI, ReplicationDiffHandler)).no_compress();
     table.route(&[Method::GET], "/buckets/{bucket}/replication/mrf").native(n!(app, adminAPI, ReplicationMRFHandler)).no_compress();
+    table.route(&[Method::PUT], "/buckets/{bucket}/replication/reset").native(na!(app, adminAPI, ResetBucketReplicationStartHandler));
+    table.route(&[Method::GET], "/buckets/{bucket}/replication/reset-status").native(na!(app, adminAPI, ResetBucketReplicationStatusHandler));
+    table.route(&[Method::GET], "/buckets/{bucket}/replication/metrics").native(na!(app, adminAPI, GetBucketReplicationMetricsHandler));
+    table.route(&[Method::GET], "/buckets/{bucket}/replication/check").native(na!(app, adminAPI, ValidateBucketReplicationCredsHandler));
     table.route(&[Method::GET], "/bucket-metadata").native(n!(app, adminAPI, ExportBucketMetadataHandler)).no_compress();
     table.route(&[Method::PUT], "/bucket-metadata").native(n!(app, adminAPI, ImportBucketMetadataHandler)).no_compress();
 }

@@ -176,13 +176,6 @@ pub fn writeResponse(w: &mut dyn http::ResponseWriter, statusCode: i32, response
 }
 
 
-// writeSuccessResponseJSON writes success headers and response if any,
-// with content-type set to `application/json`.
-pub fn writeSuccessResponseJSON(w: &mut dyn http::ResponseWriter, response: impl AsRef<[u8]>) {
-    let response: &[u8] = response.as_ref();
-    writeResponse(w, http::StatusOK, response, mimeJSON);
-}
-
 // writeSuccessResponseXML writes success headers and response if any,
 // with content-type set to `application/xml`.
 pub fn writeSuccessResponseXML(w: &mut dyn http::ResponseWriter, response: impl AsRef<[u8]>) {

@@ -63,8 +63,6 @@ pub mod bootstrap_peer_server_gen;
 pub use bootstrap_peer_server_gen::*;
 pub mod bucket_handlers;
 pub use bucket_handlers::*;
-pub mod bucket_replication_handlers;
-pub use bucket_replication_handlers::*;
 pub mod crossdomain_xml_handler;
 pub use crossdomain_xml_handler::*;
 pub mod generic_handlers;

@@ -137,7 +137,7 @@ impl adminAPIHandlers {
     }
 
     /// Saves the targets of the bucket in its metadata.
-    async fn saveBucketTargets(&self, c: &AdminCall, bucket: &str) -> std::result::Result<(), AdminErr> {
+    pub(super) async fn saveBucketTargets(&self, c: &AdminCall, bucket: &str) -> std::result::Result<(), AdminErr> {
         let targets = self.app.repl.bucket_target_sys.ListBucketTargets(&c.ctx, bucket).map_err(|err| c.fail_api(toAPIError(&c.ctx, err)))?;
         let tgtBytes = serde_json::to_vec(&targets).map_err(|err| c.fail_api(errorCodes.ToAPIErrWithErr(ErrAdminConfigBadJSON, Some(&Error::from(err)))))?;
         self.app.buckets.bucket_metadata_sys.Update(&c.ctx, bucket, bucketTargetsFile, tgtBytes).await.map_err(|err| c.fail_api(toAPIError(&c.ctx, err)))?;

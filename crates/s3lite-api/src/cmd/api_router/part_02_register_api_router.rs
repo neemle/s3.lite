@@ -61,36 +61,10 @@ pub fn registerAPIRouter(app: &'static AppState, router: &mux::Router) {
 
         // Bucket operations
 
-        // ResetBucketReplicationStatus - s3.lite extension API
-        router.Methods(&[http::MethodGet]).
-            HandlerFunc(api.s3APIMiddleware(mv!(api, ResetBucketReplicationStatusHandler), &[])).
-            Queries(&["replication-reset-status", ""]);
-
         // Dummy Bucket Calls
 
 
 
-
-        // ResetBucketReplicationStart - s3.lite extension API
-        router.Methods(&[http::MethodPut]).
-            HandlerFunc(api.s3APIMiddleware(mv!(api, ResetBucketReplicationStartHandler), &[])).
-            Queries(&["replication-reset", ""]);
-
-
-        // s3.lite extension API for replication.
-        //
-        router.Methods(&[http::MethodGet]).
-            HandlerFunc(api.s3APIMiddleware(mv!(api, GetBucketReplicationMetricsV2Handler), &[])).
-            Queries(&["replication-metrics", "2"]);
-        // deprecated handler
-        router.Methods(&[http::MethodGet]).
-            HandlerFunc(api.s3APIMiddleware(mv!(api, GetBucketReplicationMetricsHandler), &[])).
-            Queries(&["replication-metrics", ""]);
-
-        // ValidateBucketReplicationCreds
-        router.Methods(&[http::MethodGet]).
-            HandlerFunc(api.s3APIMiddleware(mv!(api, ValidateBucketReplicationCredsHandler), &[])).
-            Queries(&["replication-check", ""]);
 
         // Register rejected bucket APIs
         for r in rejectedBucketAPIs.iter() {

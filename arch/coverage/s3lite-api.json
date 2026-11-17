@@ -399,24 +399,6 @@
    "regions": [0, 89],
    "branches": [0, 0]
   },
-  "crates/s3lite-api/src/cmd/bucket_replication_handlers/part_01_impl_object_api_handlers.rs": {
-   "lines": [0, 247],
-   "functions": [0, 15],
-   "regions": [0, 183],
-   "branches": [0, 0]
-  },
-  "crates/s3lite-api/src/cmd/bucket_replication_handlers/part_02_impl_object_api_handlers.rs": {
-   "lines": [0, 194],
-   "functions": [0, 6],
-   "regions": [0, 103],
-   "branches": [0, 0]
-  },
-  "crates/s3lite-api/src/cmd/bucket_replication_handlers/part_03_impl_object_api_handlers.rs": {
-   "lines": [0, 155],
-   "functions": [0, 4],
-   "regions": [0, 98],
-   "branches": [0, 0]
-  },
   "crates/s3lite-api/src/cmd/bucket_versioning_handler.rs": {
    "lines": [0, 120],
    "functions": [0, 6],
