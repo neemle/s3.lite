@@ -19,8 +19,9 @@ use s3s::dto::{
 };
 use s3s::{S3Request, S3Response, S3Result};
 
-/// The elements of the stored document that are ours (s3s' replication documents do not know them).
-const OURS: [&str; 1] = ["DeleteReplication"];
+/// The elements of the stored document that s3s' replication documents do not know (none: the `minio` feature of s3s
+/// carries `DeleteReplication`, the switch that replicates deletes of versions).
+const OURS: [&str; 0] = [];
 
 pub(crate) async fn put_bucket_replication(
     req: S3Request<PutBucketReplicationInput>,
