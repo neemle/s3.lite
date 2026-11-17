@@ -2,7 +2,7 @@
 use super::super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
-use crate::vendor::io;
+use s3lite_rt::io;
 use crate::domain::kernel::pathx;
 use crate::s3_client;
 use crate::pkg::mimedb;
@@ -187,7 +187,7 @@ impl ftpDriver {
         let clnt = self.getSrvClient(user).await?;
 
         let mut obj = clnt.GetObject(&Ctx::background(), &bucket, &object, s3_client::GetObjectOptions::default()).await?;
-        obj.Seek(offset as i64, io::SeekStart).await?;
+        obj.Seek(offset as i64, 0i64).await?; // whence 0: from the start of the object
         obj.Stat().await?;
         Ok(obj)
     }

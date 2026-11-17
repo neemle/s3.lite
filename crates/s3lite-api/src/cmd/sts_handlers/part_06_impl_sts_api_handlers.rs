@@ -85,7 +85,7 @@ impl stsAPIHandlers {
             let res = certificate.Verify(x509::VerifyOptions {
                 KeyUsages: vec![x509::ExtKeyUsageClientAuth],
                 Intermediates: intermediates,
-                Roots: app().rt.root_c_as.read().clone(),
+                Roots: self.app.rt.root_c_as.read().clone(),
                 ..Default::default()
             });
             if let Err(err) = res {

@@ -3,7 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU64, Ordering};
 use crate::vendor::errors;
-use crate::vendor::io;
+use s3lite_rt::io;
 use crate::vendor::httptest;
 use crate::vendor::net_http::{self as http, Request};
 use crate::vendor::mux;
@@ -88,7 +88,7 @@ impl objectAPIHandlers {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrEmptyRequestBody), &r.URL);
             return;
         }
-        let mut opts = match postRestoreOpts(&ctx, r, &bucket, &object).await {
+        let mut opts = match postRestoreOpts(&self.app.buckets, &ctx, r, &bucket, &object).await {
             Ok(o) => o,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
@@ -145,7 +145,7 @@ impl objectAPIHandlers {
             // Native restore needs every server to follow the restore lock and
             // the staged commit; refuse it, writing nothing, while that is not
             // established.
-            if let Err(err) = nativeRestoreAvailable(&ctx).await {
+            if let Err(err) = nativeRestoreAvailable(&self.app.ilm, &ctx).await {
                 let mut apiErr = errorCodes.ToAPIErr(ErrBusy);
                 apiErr.Code = "ServiceUnavailable".to_string();
                 apiErr.Description = err.to_string();

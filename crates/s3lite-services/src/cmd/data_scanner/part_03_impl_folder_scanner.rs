@@ -67,7 +67,7 @@ impl folderScanner {
                 let mut existingFolders: Vec<cachedFolder> = Vec::new();
                 let mut newFolders: Vec<cachedFolder> = Vec::new();
                 let mut foundObjects = false;
-                let err = readDirFn(&RootXlStorageHost, &pathJoin(&[&f.root, &folder.name]), |entName: String, typ: FileMode| -> Result<()> {
+                let err = readDirFn(&f.svc.host, &pathJoin(&[&f.root, &folder.name]), |entName: String, typ: FileMode| -> Result<()> {
                     // Parse
                     let entName = pathClean(&pathJoin(&[&folder.name, &entName]));
                     if entName == "" || entName == folder.name {
@@ -170,7 +170,7 @@ impl folderScanner {
                     return Err(err);
                 }
 
-                if foundObjects && app().rt.is_erasure.load(std::sync::atomic::Ordering::SeqCst) {
+                if foundObjects && f.svc.rt.is_erasure.load(std::sync::atomic::Ordering::SeqCst) {
                     // If we found an object in erasure mode, we skip subdirs (only datadirs)...
                     break;
                 }
@@ -192,7 +192,7 @@ impl folderScanner {
                             ..Default::default()
                         },
                         UserAgent: "Scanner".to_string(),
-                        Host: app().rt.srv_host.read().clone(),
+                        Host: f.svc.rt.srv_host.read().clone(),
                         ..Default::default()
                     });
                     auditLogInternal(
@@ -276,7 +276,7 @@ impl folderScanner {
                         }
                     }
                     (f.updateCurrentPath)(&folder.name);
-                    let stopFn = f.svc.scanner.scanner_metrics.log(scannerMetricScanFolder, &[&f.root, &folder.name]);
+                    let stopFn = f.svc.scanner.scanner_metrics.log(f.svc.tele, scannerMetricScanFolder, &[&f.root, &folder.name]);
                     scanFolder!(folder.clone());
                     stopFn(HashMap::from([("type".to_string(), "new".to_string())]));
 
@@ -311,7 +311,7 @@ impl folderScanner {
                         folder.objectHealProbDiv = dataUsageUpdateDirCycles as u32;
                     }
                     (f.updateCurrentPath)(&folder.name);
-                    let stopFn = f.svc.scanner.scanner_metrics.log(scannerMetricScanFolder, &[&f.root, &folder.name]);
+                    let stopFn = f.svc.scanner.scanner_metrics.log(f.svc.tele, scannerMetricScanFolder, &[&f.root, &folder.name]);
                     scanFolder!(folder.clone());
                     stopFn(HashMap::from([("type".to_string(), "existing".to_string())]));
                 }
@@ -445,7 +445,7 @@ impl folderScanner {
                                     Box::pin(async move {
                                     // defer wait()
                                     updateCurrentPath(&entry.name);
-                                    let stopFn = svc.scanner.scanner_metrics.log(scannerMetricHealAbandonedObject, &[&froot, &entry.name]);
+                                    let stopFn = svc.scanner.scanner_metrics.log(svc.tele, scannerMetricHealAbandonedObject, &[&froot, &entry.name]);
                                     let mut custom: HashMap<String, String> = HashMap::new();
                                     // defer stopFn(custom) -- body below is an immediately-invoked closure so early returns still run the defers
                                     async {
@@ -531,7 +531,7 @@ impl folderScanner {
                     // Add unless healing returned an error.
                     if foundObjs.load(Ordering::SeqCst) {
                         let this = cachedFolder { name: k.clone(), parent: Some(thisHash.clone()), objectHealProbDiv: 1 };
-                        let stopFn = f.svc.scanner.scanner_metrics.log(scannerMetricScanFolder, &[&f.root, &this.name, "HEALED"]);
+                        let stopFn = f.svc.scanner.scanner_metrics.log(f.svc.tele, scannerMetricScanFolder, &[&f.root, &this.name, "HEALED"]);
                         scanFolder!(this);
                         stopFn(HashMap::from([("type".to_string(), "healed".to_string())]));
                     }
@@ -562,7 +562,7 @@ impl folderScanner {
                 }
 
                 if compact {
-                    let stop = f.svc.scanner.scanner_metrics.log(scannerMetricCompactFolder, &[&folder.name]);
+                    let stop = f.svc.scanner.scanner_metrics.log(f.svc.tele, scannerMetricCompactFolder, &[&folder.name]);
                     f.newCache.deleteRecursive(&thisHash);
                     f.newCache.replaceHashed(&thisHash, folder.parent.as_ref(), flat.clone());
                     let mut totalM: HashMap<String, String> = HashMap::from([

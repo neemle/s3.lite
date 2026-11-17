@@ -263,18 +263,29 @@ impl ObjectInfo {
 }
 
 impl ObjectInfo {
-    // decryptStoredPartsChecksums is `decryptPartsChecksums` of the encryption stem for a request without headers (the
-    // only way `FileInfo::ToObjectInfo` calls it): decrypts the object checksum through the installed
-    // `ServerEnv::decrypt_object_meta` when the object is encrypted, then saves the part checksum values on the parts.
+    // decryptStoredPartsChecksums is `decryptPartsChecksums` of the encryption stem for a caller without request
+    // headers: no customer key, so an SSE-C object keeps its checksum sealed (see `decryptStoredPartsChecksumsWith`).
     pub fn decryptStoredPartsChecksums(&mut self) {
+        self.decryptStoredPartsChecksumsWith(&[]);
+    }
+
+    // decryptStoredPartsChecksumsWith decrypts the object checksum through the installed
+    // `ServerEnv::decrypt_object_meta` when the object is encrypted, then saves the part checksum values on the parts.
+    // `ssecKey` is the SSE-C customer key. An SSE-C object cannot be opened without it: with an empty key the sealed
+    // `Checksum` stays on the object (no doomed unseal, no log line) and `decryptPartsChecksums(headers)` of the request
+    // path fills the parts later.
+    pub fn decryptStoredPartsChecksumsWith(&mut self, ssecKey: &[u8]) {
         let o = self;
         let mut data = o.Checksum.clone();
         if data.len() == 0 {
             return;
         }
         let (_, encrypted) = crypto::IsEncrypted(&o.UserDefined);
+        if encrypted && ssecKey.is_empty() && crypto::Type::IsEncrypted(&crypto::SSEC, &o.UserDefined) {
+            return;
+        }
         if encrypted {
-            data = match serverEnv().decrypt_object_meta(o, "object-checksum", data) {
+            data = match serverEnv().decrypt_object_meta(o, ssecKey, "object-checksum", data) {
                 Ok(d) => d,
                 Err(err) => {
                     if !s3lite_errkit::has(&err, &crypto::SseError::SecretKeyMismatch) {

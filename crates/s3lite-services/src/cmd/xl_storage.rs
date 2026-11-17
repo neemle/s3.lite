@@ -18,17 +18,13 @@ use s3lite_xl_storage::host::NsScanRequest;
 use std::sync::atomic::{AtomicBool, Ordering};
 use super::*;
 
-pub async fn xlStorageNSScanner(s: &Arc<xlStorage>, ctx: &Ctx, req: NsScanRequest) -> Result<dataUsageCache> {
-    xlStorageNSScannerWith(app(), s, ctx, req).await
-}
-
-pub async fn xlStorageNSScannerWith(app: &'static AppState, s: &Arc<xlStorage>, ctx: &Ctx, req: NsScanRequest) -> Result<dataUsageCache> {
+pub async fn xlStorageNSScanner(app: &'static AppState, s: &Arc<xlStorage>, ctx: &Ctx, req: NsScanRequest) -> Result<dataUsageCache> {
     let svc = ScannerService::of(app);
     let NsScanRequest { cache, updates, scanMode, weSleep } = req;
     let mut cache = cache;
 
     let mut err: Option<Error> = None;
-    let stopFn = svc.scanner.scanner_metrics.log(scannerMetricScanBucketDrive, &[&s.drivePath, &cache.Info.Name]);
+    let stopFn = svc.scanner.scanner_metrics.log(svc.tele, scannerMetricScanBucketDrive, &[&s.drivePath, &cache.Info.Name]);
     // defer func() { res := ...; stopFn(res) }()
     // NOTE: err is reported through `finish` below on every return path.
     let finish = |err: &Option<Error>| {
@@ -131,7 +127,7 @@ pub async fn xlStorageNSScannerWith(app: &'static AppState, s: &Arc<xlStorage>, 
             // if no xl.meta/xl.json found, skip the file.
             return Err(StorageError::SkipFile.into());
         }
-        let stopFn = svc.scanner.scanner_metrics.log(scannerMetricScanObject, &[&s.drivePath, &pathJoin(&[&item.bucket, &item.objectPath()])]);
+        let stopFn = svc.scanner.scanner_metrics.log(svc.tele, scannerMetricScanObject, &[&s.drivePath, &pathJoin(&[&item.bucket, &item.objectPath()])]);
         let mut res: HashMap<String, String> = HashMap::with_capacity(8);
         // defer func() { stopFn(res) }()
         let res = std::cell::RefCell::new(res);

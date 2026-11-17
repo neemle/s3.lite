@@ -8,7 +8,7 @@ use std::path::PathBuf;
 
 // "github.com/klauspost/compress/s2" -> placeholder vendor module.
 // TODO(port): assumes s2::Encode(&[u8]) -> Vec<u8> and s2::Decode(&[u8]) -> Result<Vec<u8>> (dst arg dropped).
-use crate::vendor::s2;
+use s3lite_s2 as s2;
 
 pub const defaultLimit: u64 = 100000; // Default store limit.
 pub const defaultExt: &str = ".unknown";

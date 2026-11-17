@@ -232,7 +232,7 @@ impl Object {
 }
 
 /// Sync `io.ReadCloser` view of an object handle (the handle shares its state across clones).
-impl crate::vendor::io::ReadCloser for Object {
+impl s3lite_rt::io::ReadCloser for Object {
     fn Read(&self, p: &mut [u8]) -> Result<usize> {
         let mut o = self.clone();
         Ok(std::io::Read::read(&mut o, p)?)

@@ -3,7 +3,6 @@
 use super::*;
 use crate::prelude::*;
 use s3lite_xmlio as xml;
-use crate::vendor::io;
 use crate::vendor::mux;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request; // net/http (http.Request); w is `&mut dyn xhttp::ResponseWriter`

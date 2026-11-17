@@ -4,7 +4,7 @@ use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU64, Ordering};
 use crate::vendor::errors;
-use crate::vendor::io;
+use s3lite_rt::io;
 use crate::vendor::net_http::{self as http, Request};
 use crate::s3_client as s3client;
 use crate::s3_client::pkg::credentials;

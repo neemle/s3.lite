@@ -6,7 +6,7 @@ use crate::prelude::*;
 
 use chrono::{DateTime, Utc};
 use crate::vendor::net_http as http;
-use crate::vendor::net_url as url; // net/url
+use s3lite_urlkit as url; // net/url
 use crate::internal::auth;
 use crate::internal::http as xhttp;
 

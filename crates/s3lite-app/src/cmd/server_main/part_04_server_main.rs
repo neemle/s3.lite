@@ -7,7 +7,6 @@ use std::sync::atomic::Ordering;
 use once_cell::sync::Lazy;
 use parking_lot::{Mutex as PLMutex, RwLock as PLRwLock};
 use sha2::{Digest, Sha256};
-use s3lite_api::vendor::cli;
 use s3lite_ctx::Ctx;
 use s3lite_api::madmin;
 use s3lite_api::s3_client as s3c;
@@ -28,6 +27,6 @@ use s3lite_api::pkg::env;
 use super::*;
 
 // serverMain handles the 's3lite server' command: boot (stages S0-S14), then run (S15-S21) until a termination signal.
-pub async fn serverMain(app: App, ctx: &cli::Context) {
+pub async fn serverMain(app: App, ctx: &StartArgs) {
     build(app, BootArgs { server: ctx }).await.run().await;
 }

@@ -240,7 +240,7 @@ impl erasureSets {
                             s.deps.heal.background_heal_state.pushHealLocalDisks(&[endpoint.clone()]);
                         } else if !s3lite_errkit::has(&err, &StorageError::DriveIsRoot) {
                             if log {
-                                printEndpointError(&endpoint, &err, true);
+                                printEndpointError(s.deps.rt, &endpoint, &err, true);
                             }
                         }
                         return;
@@ -258,7 +258,7 @@ impl erasureSets {
                 let (setIndex, diskIndex) = match findDiskIndex(&s.format, &format) {
                     Ok(v) => (v.0 as usize, v.1 as usize),
                     Err(err) => {
-                        printEndpointError(&endpoint, &err, false);
+                        printEndpointError(s.deps.rt, &endpoint, &err, false);
                         let _ = disk.Close(); // Go ignores the returned error
                         return;
                     }
@@ -269,7 +269,7 @@ impl erasureSets {
                     if currentDisk.Endpoint() != disk.Endpoint() { // !reflect.DeepEqual
                         let err = anyhow!("Detected unexpected drive ordering refusing to use the drive: expecting {}, found {}, refusing to use the drive",
                             currentDisk.Endpoint(), disk.Endpoint());
-                        printEndpointError(&endpoint, &err, false);
+                        printEndpointError(s.deps.rt, &endpoint, &err, false);
                         let _ = disk.Close(); // Go ignores the returned error
                         return;
                     }
@@ -280,7 +280,7 @@ impl erasureSets {
                 erasureDisks[setIndex][diskIndex] = Some(disk.clone());
 
                 if disk.IsLocal() {
-                    let dist = app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst);
+                    let dist = s.deps.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst);
                     s.deps.drives.register(DrivePos { pool: s.poolIndex, set: setIndex, drive: diskIndex }, &disk, dist);
                 }
             }));

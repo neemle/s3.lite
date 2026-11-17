@@ -4,7 +4,7 @@ use super::*;
 use crate::prelude::*;
 use crate::internal::http as xhttp;
 use crate::vendor::errors; // Go stdlib errors: Is
-use crate::vendor::net_url as url; // net/url
+use s3lite_urlkit as url; // net/url
 use s3lite_ctx::Ctx;
 
 /// Writes S3 compatible copy part range error.

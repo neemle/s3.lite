@@ -200,12 +200,12 @@ impl BucketTarget {
     }
 
     /// URL returns target url
-    pub fn URL(&self) -> crate::vendor::net_url::URL {
+    pub fn URL(&self) -> s3lite_urlkit::URL {
         let mut scheme = "http";
         if self.Secure {
             scheme = "https";
         }
-        crate::vendor::net_url::URL {
+        s3lite_urlkit::URL {
             Scheme: scheme.to_string(),
             Host: self.Endpoint.clone(),
             ..Default::default()
@@ -288,7 +288,7 @@ impl std::fmt::Display for TargetUpdateType {
 }
 
 /// GetTargetUpdateOps returns the update operations requested in the query values.
-pub fn GetTargetUpdateOps(values: &crate::vendor::net_url::Values) -> Vec<TargetUpdateType> {
+pub fn GetTargetUpdateOps(values: &s3lite_urlkit::Values) -> Vec<TargetUpdateType> {
     let mut ops: Vec<TargetUpdateType> = Vec::new();
     for op in [
         CredentialsUpdateType,

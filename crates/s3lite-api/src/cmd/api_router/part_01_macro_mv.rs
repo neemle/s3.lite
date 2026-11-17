@@ -229,12 +229,12 @@ impl objectAPIHandlers {
             // Skip wrapping with throttling middleware if specified.
             let mut throttledHandler = gzippedHandler;
             if !handlerFlags.has(noThrottleS3HFlag) {
-                throttledHandler = maxClients(&app.tele, &app.life, throttledHandler);
+                throttledHandler = maxClients(app, throttledHandler);
             }
 
             // Collect API stats using the API name got from reflection in
             // `getHandlerName`.
-            let statsCollectedHandler = collectAPIStats(&app.tele, &handlerName, throttledHandler);
+            let statsCollectedHandler = collectAPIStats(app, &handlerName, throttledHandler);
 
             // Call the final handler.
             statsCollectedHandler.ServeHTTP(w, r);

@@ -26,7 +26,7 @@ use s3lite_api::pkg::env;
 use super::*;
 
 // Initialize object layer with the supplied disks, objectLayer is nil upon any error.
-pub async fn newObjectLayer(ctx: &Ctx, endpointServerPools: EndpointServerPools) -> Result<Arc<dyn ObjectLayer>> {
-    let parts = newErasureServerPools(ctx, endpointServerPools, ObjectLayerDeps::from_app()).await?;
-    Ok(parts.install())
+pub async fn newObjectLayer(app: &'static AppState, ctx: &Ctx, endpointServerPools: EndpointServerPools) -> Result<Arc<dyn ObjectLayer>> {
+    let parts = newErasureServerPools(ctx, endpointServerPools, ObjectLayerDeps::from_state(app)).await?;
+    Ok(parts.install(app))
 }

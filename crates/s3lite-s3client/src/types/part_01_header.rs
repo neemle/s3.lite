@@ -355,8 +355,8 @@ impl URL {
     }
 
     /// Converts to the vendored net/url URL (Go: the same *url.URL type).
-    pub fn to_net_url(&self) -> crate::vendor::net_url::URL {
-        crate::vendor::net_url::URL {
+    pub fn to_net_url(&self) -> s3lite_urlkit::URL {
+        s3lite_urlkit::URL {
             Scheme: self.Scheme.clone(),
             Host: self.Host.clone(),
             Path: self.Path.clone(),
@@ -366,7 +366,7 @@ impl URL {
     }
 }
 
-impl From<&URL> for crate::vendor::net_url::URL {
+impl From<&URL> for s3lite_urlkit::URL {
     fn from(u: &URL) -> Self {
         u.to_net_url()
     }
@@ -430,6 +430,8 @@ pub struct ClientOptions {
     pub TrailingHeaders: bool,
     pub MaxRetries: i32,
     pub TLS: TlsOptions,
+    /// The custom HTTP transport (`Options::Transport`); the default reqwest stack when empty.
+    pub Transport: crate::transport::TransportHandle,
 }
 
 /// Accepts both `Options{..}` and `&Options{..}` (Go passes `*Options`).

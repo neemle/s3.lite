@@ -14,7 +14,6 @@ use crate::pkg::env;
 use crate::pkg::policy;
 use crate::pkg::sync::errgroup;
 use s3lite_ctx::Ctx;
-use crate::vendor::xsync;
 use super::*;
 
 impl IAMStoreSys {
@@ -108,18 +107,17 @@ impl IAMStoreSys {
         let cache = self.rlock();
 
         let mut stsMap: HashMap<String, String> = HashMap::new();
-        let m = xsync::NewMapOf::<String, MappedPolicy>();
+        let m = MappedPolicyMap::new();
         self.loadMappedPolicies(&Ctx::background(), stsUser, false, &m).await?;
 
-        m.Range(|user: String, mappedPolicy: MappedPolicy| -> bool {
+        for (user, mappedPolicy) in snapshot(&m) {
             if let Some(p) = userPredicate {
                 if !p(&user) {
-                    return true;
+                    continue;
                 }
             }
             stsMap.insert(user, mappedPolicy.Policies.clone());
-            true
-        });
+        }
 
         for (user, _) in self.getParentUsers(&cache) {
             if !stsMap.contains_key(&user) {
@@ -138,7 +136,7 @@ impl IAMStoreSys {
     pub async fn listUserPolicyMappings(&self, cache: &iamCache, userMap: &HashMap<String, set::StringSet>,
         userPredicate: Option<&(dyn Fn(&str) -> bool + Send + Sync)>, decodeFunc: Option<&(dyn Fn(&str) -> String + Send + Sync)>,
     ) -> Vec<madmin::UserPolicyEntities> {
-        let stsMap = xsync::NewMapOf::<String, MappedPolicy>();
+        let stsMap = MappedPolicyMap::new();
         let mut resMap: HashMap<String, madmin::UserPolicyEntities> = HashMap::with_capacity(userMap.len());
 
         for (user, groupSet) in userMap {
@@ -156,10 +154,10 @@ impl IAMStoreSys {
         }
 
         let mut r: Vec<madmin::UserPolicyEntities> = Vec::new();
-        cache.iamUserPolicyMap.Range(|user: String, mappedPolicy: MappedPolicy| -> bool {
+        for (user, mappedPolicy) in snapshot(&cache.iamUserPolicyMap) {
             if let Some(p) = userPredicate {
                 if !p(&user) {
-                    return true;
+                    continue;
                 }
             }
 
@@ -167,7 +165,7 @@ impl IAMStoreSys {
                 Some(e) => e.clone(),
                 None => {
                     if userMap.len() > 0 {
-                        return true;
+                        continue;
                     }
                     let mut decodeUser = user.clone();
                     if let Some(f) = decodeFunc {
@@ -181,13 +179,12 @@ impl IAMStoreSys {
             ps.sort();
             entitiesWithMemberOf.Policies = Some(ps);
             resMap.insert(user, entitiesWithMemberOf);
-            true
-        });
+        }
 
-        stsMap.Range(|user: String, mappedPolicy: MappedPolicy| -> bool {
+        for (user, mappedPolicy) in snapshot(&stsMap) {
             if let Some(p) = userPredicate {
                 if !p(&user) {
-                    return true;
+                    continue;
                 }
             }
 
@@ -197,8 +194,7 @@ impl IAMStoreSys {
             ps.sort();
             entitiesWithMemberOf.Policies = Some(ps);
             resMap.insert(user, entitiesWithMemberOf);
-            true
-        });
+        }
 
         for (_, v) in &resMap {
             if v.Policies.is_some() || v.MemberOfMappings.is_some() {
@@ -217,15 +213,15 @@ impl IAMStoreSys {
     ) -> Vec<madmin::GroupPolicyEntities> {
         let mut r: Vec<madmin::GroupPolicyEntities> = Vec::new();
 
-        cache.iamGroupPolicyMap.Range(|group: String, mappedPolicy: MappedPolicy| -> bool {
+        for (group, mappedPolicy) in snapshot(&cache.iamGroupPolicyMap) {
             if let Some(p) = groupPredicate {
                 if !p(&group) {
-                    return true;
+                    continue;
                 }
             }
 
             if !groupsSet.IsEmpty() && !groupsSet.Contains(&group) {
-                return true;
+                continue;
             }
 
             let mut decodeGroup = group.clone();
@@ -240,8 +236,7 @@ impl IAMStoreSys {
                 Policies: ps,
                 ..Default::default()
             });
-            true
-        });
+        }
 
         r.sort_by(|a, b| a.Group.cmp(&b.Group));
 

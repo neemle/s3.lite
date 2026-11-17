@@ -6,7 +6,7 @@ use rand::Rng as _;
 use s3lite_ctx::Ctx;
 use crate::vendor::net_http::Request;
 use crate::domain::kernel::units;
-use crate::vendor::io;
+use s3lite_rt::io;
 use crate::madmin;
 use crate::s3_client as s3c;
 use crate::s3_client::pkg::credentials;

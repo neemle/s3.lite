@@ -45,6 +45,13 @@ impl GatewayEnv for TestEnv {
     fn banner(&self) -> (String, String, String) {
         ("s3.lite".to_string(), "AGPLv3".to_string(), "test-build".to_string())
     }
+    // The fixture is shared by tests that each run on their own runtime: a pooled keep-alive connection would stay bound
+    // to the runtime of the test that opened it ("dispatch task is gone"), so every request opens its own connection.
+    fn client_transport(&self) -> std::sync::Arc<dyn s3lite_gostd::vendor::net_http::RoundTripper> {
+        let mut t = s3lite_gostd::vendor::net_http::Transport::default();
+        t.DisableKeepAlives = true;
+        std::sync::Arc::new(t)
+    }
     fn publish_trace(&self, info: madmin::TraceInfo) {
         self.0.traces.lock().push(info);
     }

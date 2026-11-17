@@ -48,6 +48,7 @@ tokio-util = { workspace = true, features = ["io", "codec", "rt"] }
 url = { workspace = true }
 
 [dev-dependencies]
+s3lite-urlkit = { path = "../s3lite-urlkit" }
 s3lite-dsync = { path = "../s3lite-dsync" }
 s3lite-etcd = { path = "../s3lite-etcd" }
 s3lite-testkit = { path = "../s3lite-testkit" }

@@ -18,7 +18,7 @@ use crate::vendor::errors;
 use crate::vendor::mux;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
-use crate::vendor::net_url as url;
+use s3lite_urlkit as url;
 use super::*;
 
 // writeSTSErrorResponse(ctx, w, code, err) with a by-value Context
@@ -192,9 +192,9 @@ impl stsAPIHandlers {
 }
 
 // registerSTSRouter - registers AWS STS compatible APIs.
-pub fn registerSTSRouter(router: &mut mux::Router) {
+pub fn registerSTSRouter(app: &'static AppState, router: &mut mux::Router) {
     // Initialize STS.
-    let sts = stsAPIHandlers::new(app());
+    let sts = stsAPIHandlers::new(app);
 
     // STS Router
     let mut stsRouter = router.NewRoute().PathPrefix(SlashSeparator).Subrouter();

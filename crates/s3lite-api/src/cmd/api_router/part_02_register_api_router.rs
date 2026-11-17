@@ -54,7 +54,7 @@ pub fn registerAPIRouter(app: &'static AppState, router: &mux::Router) {
         // Register all rejected object APIs
         for r in rejectedObjAPIs.iter() {
             let t = router.Methods(&r.methods).
-                HandlerFunc(collectAPIStats(&app.tele, &r.api, httpTraceAll(HandlerFunc::from_fn(notImplementedHandler)))).
+                HandlerFunc(collectAPIStats(app, &r.api, httpTraceAll(HandlerFunc::from_fn(notImplementedHandler)))).
                 Queries(&r.queries);
             t.Path(&r.path);
         }
@@ -154,7 +154,7 @@ pub fn registerAPIRouter(app: &'static AppState, router: &mux::Router) {
         // AppendObject to be rejected
         router.Methods(&[http::MethodPut]).Path("/{object:.+}").
             HeadersRegexp(xhttp::AmzWriteOffsetBytes, "").
-            HandlerFunc(api.s3APIMiddleware(HandlerFunc::from_async(|w, r| Box::pin(errorResponseHandler(w, r))), &[]));
+            HandlerFunc(api.s3APIMiddleware(HandlerFunc::from_async(move |w, r| Box::pin(errorResponseHandler(app, w, r))), &[]));
 
         // PutObject
         router.Methods(&[http::MethodPut]).Path("/{object:.+}").
@@ -380,7 +380,7 @@ pub fn registerAPIRouter(app: &'static AppState, router: &mux::Router) {
         // Register rejected bucket APIs
         for r in rejectedBucketAPIs.iter() {
             router.Methods(&r.methods).
-                HandlerFunc(collectAPIStats(&app.tele, &r.api, httpTraceAll(HandlerFunc::from_fn(notImplementedHandler)))).
+                HandlerFunc(collectAPIStats(app, &r.api, httpTraceAll(HandlerFunc::from_fn(notImplementedHandler)))).
                 Queries(&r.queries);
         }
 
@@ -406,6 +406,6 @@ pub fn registerAPIRouter(app: &'static AppState, router: &mux::Router) {
         HandlerFunc(api.s3APIMiddleware(mv!(api, ListBucketsHandler), &[]));
 
     // If none of the routes match add default error handler routes
-    apiRouter.SetNotFoundHandler(collectAPIStats(&app.tele, "notfound", httpTraceAll(HandlerFunc::from_async(|w, r| Box::pin(errorResponseHandler(w, r))))));
-    apiRouter.SetMethodNotAllowedHandler(collectAPIStats(&app.tele, "methodnotallowed", httpTraceAll(methodNotAllowedHandler("S3"))));
+    apiRouter.SetNotFoundHandler(collectAPIStats(app, "notfound", httpTraceAll(HandlerFunc::from_async(move |w, r| Box::pin(errorResponseHandler(app, w, r))))));
+    apiRouter.SetMethodNotAllowedHandler(collectAPIStats(app, "methodnotallowed", httpTraceAll(methodNotAllowedHandler(app, "S3"))));
 }

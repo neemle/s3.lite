@@ -6,48 +6,8 @@ use parking_lot::Mutex as PMutex;
 use crate::internal::bpool;
 use super::*;
 
-// url.QueryEscape
-pub fn url_QueryEscape(s: &str) -> String {
-    let mut out = String::new();
-    for c in s.bytes() {
-        match c {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => out.push(c as char),
-            b' ' => out.push('+'),
-            _ => out.push_str(&format!("%{:02X}", c)),
-        }
-    }
-    out
-}
-
-// url.Values
-#[derive(Clone, Debug, Default)]
-pub struct url_Values(pub HashMap<String, Vec<String>>);
-
-impl url_Values {
-    // Get gets the first value associated with the given key ("" if there are none).
-    pub fn Get(&self, key: &str) -> String {
-        self.0.get(key).and_then(|v| v.first()).cloned().unwrap_or_default()
-    }
-
-    // Encode encodes the values into "URL encoded" form sorted by key.
-    pub fn Encode(&self) -> String {
-        let mut keys: Vec<&String> = self.0.keys().collect();
-        keys.sort();
-        let mut buf = String::new();
-        for k in keys {
-            let keyEscaped = url_QueryEscape(k);
-            for v in &self.0[k] {
-                if buf.len() > 0 {
-                    buf.push('&');
-                }
-                buf.push_str(&keyEscaped);
-                buf.push('=');
-                buf.push_str(&url_QueryEscape(v));
-            }
-        }
-        buf
-    }
-}
+// url.QueryEscape and url.Values: the s3lite-urlkit ones
+pub use s3lite_urlkit::{s3_escape as url_QueryEscape, Values as url_Values};
 
 // ---------------------------------------------------------------------------
 // RoundTripper implementations (Go: msgp-generated Marshaler/Unmarshaler/Sizer).

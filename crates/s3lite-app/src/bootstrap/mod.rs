@@ -17,7 +17,7 @@ use crate::cmd::App;
 pub fn init_all(app: App) {
     install_process_hooks();
     install_log_sinks();
-    install_envs();
+    install_envs(app);
     register_typed_errors();
     run_package_inits(app);
 }
@@ -60,11 +60,11 @@ fn install_log_sinks() {
 }
 
 /// The environments of the library crates (adapters of their ports) that read the process-wide state.
-fn install_envs() {
+fn install_envs(app: App) {
     // s3lite-types (server state), s3lite-rpc-client (transport, grid), s3lite-metacache (debug switch, object layer,
     // bucket config), s3lite-xl-storage (drive config, trace bus, walker) and s3lite-erasure (drive timeout, storage
     // adapters, tracker store) read the statics of s3lite-services: installed by the crate that owns the statics.
-    s3lite_services::envs::install_lower_envs();
+    s3lite_services::envs::install_lower_envs(app);
 }
 
 /// Typed errors that must survive &Error -> Error re-wrapping (anyhow::Error is not Clone).
@@ -105,9 +105,9 @@ fn init_cmd_files(app: App) {
     crate::cmd::common_main::init(app); // common-main.go
     let _ = &*hashPathCutSet; // data-usage-cache.go
     // metacache-set.go: gob.Register -- not applicable in Rust.
-    metrics_resource::init_metrics_resource(&app.tele); // metrics-resource.go
-    metrics_v2::init_metrics_v2(&app.tele); // metrics-v2.go
-    metrics::init_metrics(&app.tele); // metrics.go
+    metrics_resource::init_metrics_resource(app); // metrics-resource.go
+    metrics_v2::init_metrics_v2(app); // metrics-v2.go
+    metrics::init_metrics(app); // metrics.go
     let _ = &*compressOpts; // object-api-utils.go
     s3lite_xl_storage::cmd::os_instrumented::init(); // os-instrumented.go
     let _ = &*xlVersionCurrent; // xl-storage-format-v2.go

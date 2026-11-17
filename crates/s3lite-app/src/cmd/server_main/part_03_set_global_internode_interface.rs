@@ -7,7 +7,6 @@ use std::sync::atomic::Ordering;
 use once_cell::sync::Lazy;
 use parking_lot::{Mutex as PLMutex, RwLock as PLRwLock};
 use sha2::{Digest, Sha256};
-use s3lite_api::vendor::cli;
 use s3lite_ctx::Ctx;
 use s3lite_api::madmin;
 use s3lite_api::s3_client as s3c;
@@ -141,17 +140,16 @@ impl std::io::Write for WriteCloserWriter {
     }
 }
 
-pub fn initializeLogRotate(ctx: &cli::Context) -> Result<Arc<dyn io_WriteCloser>> {
-    let lgDir = ctx.String("log-dir");
+pub fn initializeLogRotate(ctx: &StartArgs) -> Result<Arc<dyn io_WriteCloser>> {
+    let lgDir = ctx.log_dir.clone();
     if lgDir == "" {
         return Ok(Arc::new(osStderr));
     }
     let lgDirAbs = std::path::absolute(&lgDir)?.to_string_lossy().to_string();
-    let lgSize = ctx.Int("log-size");
+    let lgSize = ctx.log_size;
 
     let mut fileNameFunc: Option<Arc<dyn Fn() -> String + Send + Sync>> = None;
-    if ctx.IsSet("log-prefix") {
-        let prefix = ctx.String("log-prefix");
+    if let Some(prefix) = ctx.log_prefix.clone() {
         fileNameFunc = Some(Arc::new(move || {
             format!("{}-{}.log", prefix, format!("{:X}", Timestamp::now().timestamp_nanos_opt().unwrap_or(0)))
         }));
@@ -160,7 +158,7 @@ pub fn initializeLogRotate(ctx: &cli::Context) -> Result<Arc<dyn io_WriteCloser>
     let output = logger::NewDir(logger::Options {
         Directory: lgDirAbs,
         MaximumFileSize: lgSize as i64,
-        Compress: ctx.Bool("log-compress"),
+        Compress: ctx.log_compress,
         FileNameFunc: fileNameFunc,
         ..Default::default()
     })?;

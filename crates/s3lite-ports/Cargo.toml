@@ -31,6 +31,7 @@ s3lite-notify = { path = "../s3lite-notify" }
 s3lite-types = { path = "../s3lite-types" }
 
 anyhow = { workspace = true }
+dashmap = { workspace = true }
 async-trait = { workspace = true }
 base64 = { workspace = true }
 bytes = { workspace = true }
@@ -44,6 +45,7 @@ tokio-util = { workspace = true }
 uuid = { workspace = true, features = ["v4", "v7", "serde"] }
 
 [dev-dependencies]
+s3lite-urlkit = { path = "../s3lite-urlkit" }
 tokio-util = { workspace = true }
 parking_lot = { workspace = true }
 s3lite-testkit = { path = "../s3lite-testkit" }

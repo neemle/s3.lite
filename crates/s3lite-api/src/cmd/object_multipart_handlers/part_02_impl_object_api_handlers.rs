@@ -214,7 +214,7 @@ impl objectAPIHandlers {
         // Ensure that metadata does not contain sensitive information
         crypto::RemoveSensitiveEntries(&mut metadata);
 
-        if !rawSSECReplica && isCompressible(&r.Header, &object) {
+        if !rawSSECReplica && isCompressible(&self.app.cfg, &r.Header, &object) {
             // Storing the compression metadata.
             metadata.insert(format!("{}compression", ReservedMetadataPrefix), compressionAlgorithmV2.to_string());
         }

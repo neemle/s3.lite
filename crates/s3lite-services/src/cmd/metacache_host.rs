@@ -1,17 +1,25 @@
 //! The host of the listing cache (`s3lite_metacache::MetacacheHost`): the debug switch, the object layer, the bucket
-//! configuration systems and the lifecycle / replication trigger of the process, read from the process state on every
-//! call, because statics and services do not move into a library crate. One stateless value serves every manager and
-//! every listing; nothing is installed process-wide. The node's manager is built over [`rootMetacacheHost`]
-//! (`infra.metacache`); tests build their own manager over their own host.
+//! configuration systems and the lifecycle / replication trigger of the process, read from the state the host was
+//! built over on every call, because statics and services do not move into a library crate. One value serves every
+//! manager and every listing; nothing is installed process-wide. The node's manager is built over
+//! [`rootMetacacheHost`] (`infra.metacache`, the initial value of the process state itself); tests build their own
+//! manager over their own host.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use s3lite_metacache::{BucketListingMeta, DeleteAllSupport, MetacacheHost};
 
-/// The host of the listing cache of the running server.
+/// The host of the listing cache of the running server: reads the live state it was built over on every call.
 pub struct RootMetacacheHost {
     app: &'static AppState,
+}
+
+impl RootMetacacheHost {
+    /// The host over a process state.
+    pub fn of(app: &'static AppState) -> Self {
+        Self { app }
+    }
 }
 
 #[async_trait::async_trait]
@@ -21,11 +29,11 @@ impl MetacacheHost for RootMetacacheHost {
     }
 
     fn object_layer_ready(&self) -> bool {
-        newObjectLayerFn().is_some()
+        self.app.infra.objects.clone().is_some()
     }
 
     fn delete_all_support(&self) -> DeleteAllSupport {
-        match newObjectLayerFn() {
+        match self.app.infra.objects.clone() {
             None => DeleteAllSupport::NoObjectLayer,
             Some(objAPI) => {
                 if objAPI.as_any().downcast_ref::<erasureServerPools>().is_some() {
@@ -38,7 +46,7 @@ impl MetacacheHost for RootMetacacheHost {
     }
 
     async fn delete_all(&self, ctx: &Ctx, bucket: &str, prefix: &str) {
-        if let Some(objAPI) = newObjectLayerFn() {
+        if let Some(objAPI) = self.app.infra.objects.clone() {
             if let Some(ez) = objAPI.as_any().downcast_ref::<erasureServerPools>() {
                 ez.deleteAll(ctx, bucket, prefix).await;
             }
@@ -76,5 +84,5 @@ impl MetacacheHost for RootMetacacheHost {
 
 /// The host of the listing cache of the running server.
 pub fn rootMetacacheHost() -> Arc<dyn MetacacheHost> {
-    Arc::new(RootMetacacheHost { app: app() })
+    Arc::new(RootMetacacheHost::of(app()))
 }

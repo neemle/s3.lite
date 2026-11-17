@@ -2,7 +2,7 @@
 //! implementation of secure-io/sio-go v0.3.1 (nonce || LE seqnum, seqnum 0 = associated-data tag, AD = flag || tag).
 use super::*;
 use sha2::Digest;
-use std::io::Read;
+use std::io::{Read, Write};
 
 fn enc(ad: Option<&[u8]>, data: &[u8]) -> Vec<u8> {
     let key: Vec<u8> = (0u8..32).collect();
@@ -141,5 +141,27 @@ mod internals {
         let other = ioErr(NotAuthentic);
         assert_eq!(other.kind(), std::io::ErrorKind::InvalidData);
         assert_eq!(other.get_ref().unwrap().downcast_ref::<SioError>(), Some(&NotAuthentic));
+    }
+
+    #[test]
+    fn the_stream_writer_produces_the_bytes_of_the_stream_reader() {
+        let stream = AES_256_GCM.Stream(&[7; 32]).unwrap();
+        let nonce = [3u8; 8];
+        for n in [0usize, 1, DefaultBufSize - 1, DefaultBufSize, DefaultBufSize + 1, 3 * DefaultBufSize, 3 * DefaultBufSize + 5] {
+            let plain: Vec<u8> = (0..n).map(|i| (i * 31 % 251) as u8).collect();
+            let mut want = Vec::new();
+            stream.EncryptReader(&plain[..], &nonce, Some(b"ad")).read_to_end(&mut want).unwrap();
+            let mut w = stream.EncryptWriter(Vec::new(), &nonce, Some(b"ad"));
+            for part in plain.chunks(1000) {
+                w.write_all(part).unwrap();
+            }
+            w.Close().unwrap();
+            w.Close().unwrap();
+            assert!(w.write(b"x").is_err());
+            assert_eq!(w.dst, want, "n={}", n);
+            let mut back = Vec::new();
+            stream.DecryptReader(&want[..], &nonce, Some(b"ad")).read_to_end(&mut back).unwrap();
+            assert_eq!(back, plain, "n={}", n);
+        }
     }
 }

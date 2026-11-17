@@ -3,7 +3,7 @@ use super::super::*;
 use crate::domain::kernel::pathx;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
-use crate::vendor::{errors, io};
+use crate::vendor::errors;
 use super::super::metacache::metacache;
 use crate::internal::grid;
 use crate::internal::ioutil as xioutil;
@@ -12,14 +12,14 @@ use tokio::sync::mpsc::{Receiver, Sender};
 use tokio_util::sync::CancellationToken;
 use super::*;
 
-pub fn renameAllBucketMetacache(epPath: &str) -> Result<()> {
+pub fn renameAllBucketMetacache(host: RootXlStorageHost, epPath: &str) -> Result<()> {
     // Rename all previous `.minio.sys/buckets/<bucketname>/.metacache` to
     // to `.minio.sys/tmp/` for deletion.
-    readDirFn(&RootXlStorageHost, &pathJoin(&[epPath, sysMetaBucket, bucketMetaPrefix]), |name: String, typ: FileMode| -> Result<()> {
+    readDirFn(&host, &pathJoin(&[epPath, sysMetaBucket, bucketMetaPrefix]), |name: String, typ: FileMode| -> Result<()> {
         let name = name.as_str();
         if typ == FileMode::DIR {
             let tmpMetacacheOld = pathx::join(&[epPath, sysMetaTmpDeletedBucket, &mustGetUUID()]);
-            if let Err(err) = renameAll(&RootXlStorageHost, &pathJoin(&[epPath, sysMetaBucket, &metacachePrefixForID(name, slashSeparator)]), &tmpMetacacheOld, epPath) {
+            if let Err(err) = renameAll(&host, &pathJoin(&[epPath, sysMetaBucket, &metacachePrefixForID(name, slashSeparator)]), &tmpMetacacheOld, epPath) {
                 if !s3lite_errkit::has(&err, &StorageError::FileNotFound) {
                     return Err(anyhow!(
                         "unable to rename ({} -> {}) {}",

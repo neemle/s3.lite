@@ -24,7 +24,7 @@ fn wire_notifications(app: App) {
 
     // Create new notification system
     if app.notify.event_notifier.read().is_none() {
-        *app.notify.event_notifier.write() = Some(Arc::new(NewEventNotifier(&GlobalContext)));
+        *app.notify.event_notifier.write() = Some(Arc::new(NewEventNotifier(&GlobalContext, &app.notify)));
     }
 }
 
@@ -41,7 +41,7 @@ fn wire_bucket_metadata(app: App) {
 /// The bucket bandwidth monitor, the config system and the IAM system.
 fn wire_cluster_systems(app: App, ctx: &Ctx) {
     // Create the bucket bandwidth monitor
-    *app.repl.bucket_monitor.write() = Some(bandwidth::NewMonitor(ctx.to_token().clone(), totalNodeCount() as u64));
+    *app.repl.bucket_monitor.write() = Some(bandwidth::NewMonitor(ctx.to_token().clone(), totalNodeCount(&app.rt) as u64));
 
     // Create a new config system.
     *app.cfg.config_sys.write() = Some(Arc::new(NewConfigSysWith(app)));

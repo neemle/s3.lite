@@ -26,7 +26,7 @@ use crate::pkg::env;
 use crate::pkg::net as xnet;
 use crate::vendor::mux;
 use crate::vendor::net_http as http;
-use crate::vendor::net_url as url;
+use s3lite_urlkit as url;
 use crate::domain::kernel::pathx;
 use crate::vendor::crypto_tls as tls;
 use super::*;
@@ -156,7 +156,7 @@ pub fn newContext(r: &mut http::Request, w: &mut dyn xhttp::ResponseWriter, api:
         DeploymentID: globalDeploymentID(),
         RequestID: reqID,
         RemoteHost: handlers::GetSourceIP(r),
-        Host: getHostName(r),
+        Host: getHostName(&app().rt, r),
         UserAgent: r.UserAgent(),
         API: api.to_string(),
         BucketName: bucket.into(),
@@ -240,13 +240,13 @@ pub fn lcp(strs: &[String], pre: bool) -> String {
 }
 
 // Returns the mode in which s3.lite is running
-pub fn getSrvMode() -> String {
+pub fn getSrvMode(rt: &RuntimeState) -> String {
     use std::sync::atomic::Ordering::SeqCst;
-    if app().rt.is_dist_erasure.load(SeqCst) {
+    if rt.is_dist_erasure.load(SeqCst) {
         globalSrvModeDistErasure.to_string()
-    } else if app().rt.is_erasure.load(SeqCst) {
+    } else if rt.is_erasure.load(SeqCst) {
         globalSrvModeErasure.to_string()
-    } else if app().rt.is_erasure_sd.load(SeqCst) {
+    } else if rt.is_erasure_sd.load(SeqCst) {
         globalSrvModeErasureSD.to_string()
     } else {
         globalSrvModeFS.to_string()
@@ -262,8 +262,8 @@ pub fn iamPolicyClaimNameSA() -> String {
 }
 
 // Helper method to return total number of nodes in cluster
-pub fn totalNodeCount() -> usize {
-    let mut totalNodesCount = app().rt.endpoints.read().Hostnames().len();
+pub fn totalNodeCount(rt: &RuntimeState) -> usize {
+    let mut totalNodesCount = rt.endpoints.read().Hostnames().len();
     if totalNodesCount == 0 {
         totalNodesCount = 1; // For standalone erasure coding
     }

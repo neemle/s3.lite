@@ -156,7 +156,7 @@ impl erasureServerPools {
                             // The key's history in all pools, read once for its versions.
                             let history = Arc::new(tokio::sync::Mutex::new(migrationHistory::default()));
                             for version in fivs.Versions.iter() {
-                                let stopFn = decomMetrics {}.log(decomMetricDecommissionObject, idx, &[bi.Name.clone(), version.Name.clone(), version.VersionID.clone()]);
+                                let stopFn = decomMetrics {}.log(&z.deps, decomMetricDecommissionObject, idx, &[bi.Name.clone(), version.Name.clone(), version.VersionID.clone()]);
                                 // Apply lifecycle rules on the objects that are expired.
                                 let action = filterLifecycle(bi.Name.clone(), version.Name.clone(), version.clone(), history.clone()).await;
                                 if action.Delete() {
@@ -330,7 +330,7 @@ impl erasureServerPools {
                             // deleted or failed sibling must not strand the successful copies.
                             // Skipped versions are checked for absence, never purged here.
                             {
-                                let stopFn = decomMetrics {}.log(decomMetricDecommissionRemoveObject, idx, &[bi.Name.clone(), entry.name.clone()]);
+                                let stopFn = decomMetrics {}.log(&z.deps, decomMetricDecommissionRemoveObject, idx, &[bi.Name.clone(), entry.name.clone()]);
                                 let mut err = z.retireMovedVersions(&ctx, &bi.Name, &entry.name, idx, &candidates, &expired).await.err();
                                 if err.is_none() {
                                     err = z.removeFreeVersions(&ctx, &bi.Name, &entry.name, idx, &fivs.FreeVersions).await.err();

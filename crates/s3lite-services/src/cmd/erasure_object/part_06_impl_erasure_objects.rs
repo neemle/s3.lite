@@ -110,14 +110,14 @@ impl erasureObjects {
             let storageDisks = self.getDisks();
 
             // Get parity and data drive count based on storage class metadata
-            let mut parityDrives = app().cfg.storage_class.read().GetParityForSC(&userDefined.get(xhttp::AmzStorageClass).cloned().unwrap_or_default()) as isize;
+            let mut parityDrives = self.deps.cfg.storage_class.read().GetParityForSC(&userDefined.get(xhttp::AmzStorageClass).cloned().unwrap_or_default()) as isize;
             if parityDrives < 0 {
                 parityDrives = self.defaultParityCount as isize;
             }
             if opts.MaxParity {
                 parityDrives = storageDisks.len() as isize / 2;
             }
-            if !opts.MaxParity && app().cfg.storage_class.read().AvailabilityOptimized() {
+            if !opts.MaxParity && self.deps.cfg.storage_class.read().AvailabilityOptimized() {
                 // If we have offline disks upgrade the number of erasure codes for this object.
                 let parityOrig = parityDrives;
 
@@ -211,7 +211,7 @@ impl erasureObjects {
             deferDeleteTmp = Some(tempObj.clone());
 
             let mut inlineBuffers: Vec<Option<Arc<Mutex<Vec<u8>>>>> = Vec::new();
-            if app().cfg.storage_class.read().ShouldInline(erasure.ShardFileSize(data.ActualSize()), opts.Versioned) {
+            if self.deps.cfg.storage_class.read().ShouldInline(erasure.ShardFileSize(data.ActualSize()), opts.Versioned) {
                 inlineBuffers = (0..onlineDisks.len()).map(|_| None).collect();
             }
 

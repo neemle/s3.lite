@@ -72,7 +72,7 @@ async fn a_dropped_connection_is_a_transport_error() {
 #[tokio::test]
 async fn execute_method_sends_headers_query_and_body_and_returns_the_response() {
     let f = Fake::start(|_| Resp::status(207).body("answer")).await;
-    let mut q = s3lite_gostd::vendor::net_url::Values::new();
+    let mut q = s3lite_urlkit::Values::new();
     q.Add("b", "2 3");
     q.Add("a", "1");
     q.Add("flag", "");
@@ -323,7 +323,7 @@ async fn anonymous_client_accepts_transports_and_app_info() {
 #[tokio::test]
 async fn query_keys_without_values_are_sent_as_flags() {
     let f = Fake::start(|_| Resp::ok()).await;
-    let mut q = s3lite_gostd::vendor::net_url::Values::new();
+    let mut q = s3lite_urlkit::Values::new();
     q.0.insert("flag".to_string(), Vec::new());
     q.Add("a", "1");
     let req = RequestData { QueryValues: q, RelPath: "/v3/x".into(), ..Default::default() };

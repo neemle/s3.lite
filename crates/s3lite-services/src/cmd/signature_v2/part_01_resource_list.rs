@@ -6,7 +6,7 @@ use hmac::{Hmac, Mac};
 use sha1::Sha1;
 use subtle::ConstantTimeEq;
 use crate::vendor::net_http as http;
-use crate::vendor::net_url as url;
+use s3lite_urlkit as url;
 use crate::internal::auth;
 use crate::internal::http as xhttp;
 use super::*;
@@ -94,10 +94,6 @@ pub async fn doesPolicySignatureV2MatchWith(auth: &AuthCtx<'_>, formValues: &htt
         return (cred, ErrSignatureDoesNotMatch);
     }
     (cred, ErrNone)
-}
-
-pub async fn doesPolicySignatureV2Match(formValues: &http::Header) -> (auth::Credentials, APIErrorCode) {
-    doesPolicySignatureV2MatchWith(&AuthCtx::global(), formValues).await
 }
 
 // Escape encodedQuery string into unescaped list of query params, returns error
@@ -192,10 +188,6 @@ pub async fn doesPresignV2SignatureMatchWith(auth: &AuthCtx<'_>, r: &http::Reque
     ErrNone
 }
 
-pub async fn doesPresignV2SignatureMatch(r: &http::Request) -> APIErrorCode {
-    doesPresignV2SignatureMatchWith(&AuthCtx::global(), r).await
-}
-
 pub async fn getReqAccessKeyV2With(auth: &AuthCtx<'_>, r: &http::Request) -> (auth::Credentials, bool, APIErrorCode) {
     let accessKey = r.Form.Get(xhttp::AmzAccessKeyID);
     if accessKey != "" {
@@ -263,10 +255,6 @@ pub async fn validateV2AuthHeaderWith(auth: &AuthCtx<'_>, r: &http::Request) -> 
     (cred, ErrNone)
 }
 
-pub async fn validateV2AuthHeader(r: &http::Request) -> (auth::Credentials, APIErrorCode) {
-    validateV2AuthHeaderWith(&AuthCtx::global(), r).await
-}
-
 pub async fn doesSignV2MatchWith(auth: &AuthCtx<'_>, r: &http::Request) -> APIErrorCode {
     let mut v2Auth = r.Header.Get(xhttp::Authorization);
     let (cred, apiError) = validateV2AuthHeaderWith(auth, r).await;
@@ -302,10 +290,6 @@ pub async fn doesSignV2MatchWith(auth: &AuthCtx<'_>, r: &http::Request) -> APIEr
         return ErrSignatureDoesNotMatch;
     }
     ErrNone
-}
-
-pub async fn doesSignV2Match(r: &http::Request) -> APIErrorCode {
-    doesSignV2MatchWith(&AuthCtx::global(), r).await
 }
 
 pub fn calculateSignatureV2(stringToSign: &str, secret: &str) -> String {

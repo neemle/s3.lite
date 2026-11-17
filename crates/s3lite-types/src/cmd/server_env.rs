@@ -24,9 +24,10 @@ pub trait ServerEnv: Send + Sync + 'static {
     fn object_max_versions(&self) -> i64 {
         i64::MAX
     }
-    /// `ObjectInfo::metadataDecrypter` for a request without headers: decrypts `input` (sealed under `base_key`) with the
-    /// object key of `oi`. Without an installed environment encrypted metadata cannot be decrypted.
-    fn decrypt_object_meta(&self, oi: &ObjectInfo, base_key: &str, input: Vec<u8>) -> anyhow::Result<Vec<u8>> {
+    /// `ObjectInfo::metadataDecrypter`: decrypts `input` (sealed under `base_key`) with the object key of `oi`.
+    /// `ssec_key` is the customer key of an SSE-C object (empty for SSE-S3 / SSE-KMS and for a caller that has no key).
+    /// Without an installed environment encrypted metadata cannot be decrypted.
+    fn decrypt_object_meta(&self, oi: &ObjectInfo, ssec_key: &[u8], base_key: &str, input: Vec<u8>) -> anyhow::Result<Vec<u8>> {
         Err(anyhow::anyhow!("no object metadata decrypter installed"))
     }
 }

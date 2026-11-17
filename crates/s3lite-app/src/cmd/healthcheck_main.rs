@@ -3,7 +3,7 @@
 use super::*;
 use s3lite_api::prelude::*;
 use once_cell::sync::Lazy;
-use s3lite_api::vendor::cli; // cli
+use super::cli::{GlobalArgs, HealthcheckArgs};
 use s3lite_api::vendor::net_http as http;
 use s3lite_api::internal::http as xhttp;
 
@@ -23,71 +23,6 @@ pub static healthcheckChecks: Lazy<HashMap<String, String>> = Lazy::new(|| HashM
     ("cluster".to_string(), healthCheckClusterPath.to_string()),
     ("cluster-read".to_string(), healthCheckClusterReadPath.to_string()),
 ]));
-
-pub static healthcheckFlags: Lazy<Vec<cli::Flag>> = Lazy::new(|| vec![
-    cli::Flag::StringFlag(cli::StringFlag {
-        Name: "address".to_string(),
-        Value: ":".to_string() + GlobalSrvDefaultPort,
-        Usage: "probe the server bound to a specific ADDRESS:PORT, an empty ADDRESS is probed as 127.0.0.1".to_string(),
-        EnvVar: "MINIO_ADDRESS".to_string(),
-        ..Default::default()
-    }),
-    cli::Flag::StringFlag(cli::StringFlag {
-        Name: "url".to_string(),
-        Usage: "probe this base URL (http[s]://HOST:PORT) instead of deriving one from --address and the certs directory".to_string(),
-        EnvVar: "MINIO_HEALTHCHECK_URL".to_string(),
-        ..Default::default()
-    }),
-    cli::Flag::BoolFlag(cli::BoolFlag {
-        Name: "maintenance".to_string(),
-        Usage: "with the cluster check only: ask whether taking this node down would lose quorum (HTTP 412 means it would)".to_string(),
-        ..Default::default()
-    }),
-    cli::Flag::DurationFlag(cli::DurationFlag {
-        Name: "timeout".to_string(),
-        Usage: "overall probe deadline (default: 5s for live/ready, 15s for cluster checks)".to_string(),
-        ..Default::default()
-    }),
-]);
-
-const HEALTHCHECK_HELP: &str = r#"NAME:
-  {{.HelpName}} - {{.Usage}}
-
-USAGE:
-  {{.HelpName}} {{if .VisibleFlags}}[FLAGS] {{end}}[CHECK]
-
-CHECK:
-  live          the process is serving requests (default); touches no external system
-  ready         live, plus KMS and etcd reachability when they are configured
-  cluster       cluster-wide write quorum across every erasure set
-  cluster-read  cluster-wide read quorum across every erasure set
-{{if .VisibleFlags}}
-FLAGS:
-  {{range .VisibleFlags}}{{.}}
-  {{end}}{{end}}
-EXIT CODE:
-  0 - healthy (with --maintenance: safe to take the node down)
-  1 - anything else
-
-EXAMPLES:
-  1. Probe local liveness, e.g. as a container HEALTHCHECK:
-     {{.Prompt}} {{.HelpName}}
-  2. Probe readiness of a server on a non-default port:
-     {{.Prompt}} {{.HelpName}} --address :9010 ready
-  3. Ask whether this node can be taken down without losing HA:
-     {{.Prompt}} {{.HelpName}} --maintenance cluster
-"#;
-
-pub fn healthcheckCmd(app: App) -> cli::Command {
-    cli::Command {
-    Name: "healthcheck".to_string(),
-    Usage: "Probe the health of a s3.lite server and report it as the exit code".to_string(),
-    Flags: { let mut f = healthcheckFlags.clone(); f.extend(globalFlags(app)); f },
-    Action: Some(Box::new(move |ctxt: &cli::Context| healthcheckMain(app, ctxt))),
-    CustomHelpTemplate: HEALTHCHECK_HELP.to_string(),
-    ..Default::default()
-    }
-}
 
 // healthcheckResult is the outcome of a single probe. It doubles as the
 // --json output schema, so field changes are compatibility-relevant.
@@ -263,57 +198,44 @@ pub fn probeHealth(baseURL: &str, check: &str, maintenance: bool, timeout: Durat
 // healthcheckCertsDir mirrors the server's certs-dir resolution without its
 // side effects: an explicit --certs-dir wins, an explicit --config-dir
 // implies <config-dir>/certs, and the shared default applies otherwise.
-pub fn healthcheckCertsDir(app: App, ctx: &cli::Context) -> String {
-    if ctx.IsSet("certs-dir") {
-        return ctx.String("certs-dir");
-    } else if ctx.GlobalIsSet("certs-dir") {
-        return ctx.GlobalString("certs-dir");
-    } else if ctx.IsSet("config-dir") {
-        return s3lite_api::domain::kernel::pathx::join_os(&[ctx.String("config-dir").as_str(), certsDir]);
-    } else if ctx.GlobalIsSet("config-dir") {
-        return s3lite_api::domain::kernel::pathx::join_os(&[ctx.GlobalString("config-dir").as_str(), certsDir]);
+pub fn healthcheckCertsDir(app: App, global: &GlobalArgs) -> String {
+    if let Some(dir) = &global.certs_dir {
+        return dir.clone();
     }
-    return app.rt.default_certs_dir.Get();
+    if let Some(dir) = &global.config_dir {
+        return s3lite_api::domain::kernel::pathx::join_os(&[dir.as_str(), certsDir]);
+    }
+    app.rt.default_certs_dir.Get()
 }
 
-pub fn healthcheckMain(app: App, ctx: &cli::Context) {
+pub fn healthcheckMain(app: App, global: &GlobalArgs, args: &HealthcheckArgs) {
     let fail = |msg: String| -> ! {
         eprint!("healthcheck: {}\n", msg);
         std::process::exit(1);
     };
 
-    if ctx.Args().len() > 1 {
+    if args.check.len() > 1 {
         fail("too many arguments, expected at most one CHECK".to_string());
     }
-    let mut check = "live".to_string();
-    let arg = ctx.Args().First();
-    if arg != "" {
-        check = arg;
-    }
+    let check = args.check.first().cloned().unwrap_or_else(|| "live".to_string());
     if !healthcheckChecks.contains_key(&check) {
         fail(format!("unknown check {:?}, expected one of: live, ready, cluster, cluster-read", check));
     }
-    if ctx.Bool("maintenance") && check != "cluster" {
+    if args.maintenance && check != "cluster" {
         fail("--maintenance applies to the cluster check only".to_string());
     }
 
-    let mut timeout = ctx.Duration("timeout");
-    if !ctx.IsSet("timeout") {
-        timeout = healthcheckLocalTimeout;
-        if check.starts_with("cluster") {
-            timeout = healthcheckClusterTimeout;
-        }
-    }
+    let timeout = args.timeout.unwrap_or(if check.starts_with("cluster") { healthcheckClusterTimeout } else { healthcheckLocalTimeout });
 
-    let baseURL = match healthcheckTarget(&ctx.String("url"), &ctx.String("address"), &healthcheckCertsDir(app, ctx)) {
+    let baseURL = match healthcheckTarget(&args.url, &args.address, &healthcheckCertsDir(app, global)) {
         Ok(b) => b,
         Err(err) => fail(format!("{}", err)),
     };
 
-    let res = probeHealth(&baseURL, &check, ctx.Bool("maintenance"), timeout);
+    let res = probeHealth(&baseURL, &check, args.maintenance, timeout);
 
-    let quiet = ctx.Bool("quiet") || ctx.GlobalBool("quiet");
-    if ctx.Bool("json") || ctx.GlobalBool("json") {
+    let quiet = global.quiet;
+    if global.json {
         let buf = match serde_json::to_vec(&res) {
             Ok(b) => b,
             Err(jerr) => fail(format!("{}", jerr)),

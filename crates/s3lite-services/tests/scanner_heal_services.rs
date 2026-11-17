@@ -15,11 +15,7 @@ fn partial(bucket: &str) -> PartialOperation {
 
 /// A scanner service over its own state: no process state is read or written.
 fn own_scanner() -> ScannerService {
-    ScannerService {
-        scanner: Box::leak(Box::new(ScannerState::new())),
-        heal: Box::leak(Box::new(HealState::new())),
-        leader_lock: Box::leak(Box::new(Svc::new())),
-    }
+    ScannerService::of(Box::leak(Box::new(AppState::new())))
 }
 
 fn yields(svc: &ScannerService) -> u64 {
@@ -42,7 +38,7 @@ fn standalone_deps_own_their_heal_scanner_and_lock_handles() {
 
 #[test]
 fn the_deps_of_the_running_server_share_the_heal_scanner_and_lock_handles() {
-    let d = ObjectLayerDeps::from_app();
+    let d = ObjectLayerDeps::from_state(app());
     assert!(std::ptr::eq(d.heal, &app().heal));
     assert!(std::ptr::eq(d.scanner, &app().scanner));
     assert!(std::ptr::eq(d.lock_server, &app().infra.lock_server));

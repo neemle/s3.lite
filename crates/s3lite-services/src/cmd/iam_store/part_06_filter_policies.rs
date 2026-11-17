@@ -16,7 +16,6 @@ use crate::pkg::policy;
 use crate::pkg::sync::errgroup;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
-use crate::vendor::xsync;
 use super::*;
 
 // helper function - does not take locks.
@@ -196,14 +195,12 @@ impl IAMStoreSys {
         let cache = self.rlock();
 
         let mut result: HashMap<String, String> = HashMap::new();
-        cache.iamUserPolicyMap.Range(|k: String, v: MappedPolicy| -> bool {
+        for (k, v) in snapshot(&cache.iamUserPolicyMap) {
             result.insert(k, v.Policies.clone());
-            true
-        });
-        cache.iamSTSPolicyMap.Range(|k: String, v: MappedPolicy| -> bool {
+        }
+        for (k, v) in snapshot(&cache.iamSTSPolicyMap) {
             result.insert(k, v.Policies.clone());
-            true
-        });
+        }
         result
     }
 
@@ -283,7 +280,7 @@ impl IAMStoreSys {
 
         let mut cache = self.lock();
 
-        let m: Arc<xsync::MapOf<String, MappedPolicy>>;
+        let m: Arc<MappedPolicyMap>;
         if isGroup {
             m = cache.iamGroupPolicyMap.clone();
         } else if userType == stsUser {
@@ -296,7 +293,7 @@ impl IAMStoreSys {
             if s3lite_errkit::has(e, &IamError::NoSuchPolicy) {
                 // This means that the policy mapping was deleted, so we update
                 // the cache.
-                m.Delete(userOrGroup);
+                m.remove(userOrGroup);
                 cache.updatedAt = Timestamp::now();
 
                 err = Ok(());

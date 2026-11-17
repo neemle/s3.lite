@@ -101,7 +101,7 @@ pub async fn scanDataFolder(
     };
 
     let skipHeal = Arc::new(AtomicBool::new(false));
-    if !app().rt.is_erasure.load(std::sync::atomic::Ordering::SeqCst) || cache.Info.SkipHealing {
+    if !svc.rt.is_erasure.load(std::sync::atomic::Ordering::SeqCst) || cache.Info.SkipHealing {
         skipHeal.store(true, Ordering::SeqCst);
     }
 
@@ -131,7 +131,7 @@ pub async fn scanDataFolder(
     }
 
     // Enable healing in XL mode.
-    if app().rt.is_erasure.load(std::sync::atomic::Ordering::SeqCst) && !cache.Info.SkipHealing {
+    if svc.rt.is_erasure.load(std::sync::atomic::Ordering::SeqCst) && !cache.Info.SkipHealing {
         // Do a heal check on an object once every n cycles. Must divide into healFolderInclude
         s.healObjectSelect = healObjectSelectProb;
         healObjectSelectShared.store(healObjectSelectProb, Ordering::SeqCst);

@@ -9,7 +9,7 @@ use once_cell::sync::Lazy;
 use tokio::sync::mpsc;
 use crate::vendor::net_http::Request;
 use crate::vendor::net_http as http;
-use crate::vendor::io;
+use s3lite_rt::io;
 use crate::domain::kernel::units;
 use crate::madmin;
 use crate::madmin::estream;

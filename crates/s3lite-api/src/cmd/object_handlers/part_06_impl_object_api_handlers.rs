@@ -4,9 +4,9 @@ use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU64, Ordering};
 use crate::vendor::errors;
-use crate::vendor::io;
+use s3lite_rt::io;
 use crate::vendor::net_http::{self as http, Request};
-use crate::vendor::net_url as url;
+use s3lite_urlkit as url;
 use crate::vendor::mux;
 use crate::s3_client as s3client;
 use crate::s3_client::pkg::credentials;
@@ -371,7 +371,7 @@ impl objectAPIHandlers {
         // forward ciphertext under the destination's own SSE option, which either
         // fails the length check or, for SSE to SSE, has the remote encrypt the
         // ciphertext a second time and store an unreadable object (#158).
-        let remoteCallRequired = isRemoteCopyRequired(&ctx, &srcBucket, &dstBucket, objectAPI.clone()).await;
+        let remoteCallRequired = isRemoteCopyRequired(&self.app.cfg, &ctx, &srcBucket, &dstBucket, objectAPI.clone()).await;
 
         // Apply the destination bucket's default encryption only when this
         // deployment writes the destination. For a remote destination the proxy
@@ -623,7 +623,7 @@ impl objectAPIHandlers {
         let mut compressMetadata: HashMap<String, String> = HashMap::new();
         // No need to compress for remote etcd calls
         // Pass the decompressed stream to such calls.
-        let isDstCompressed = isCompressible(&r.Header, &dstObject) &&
+        let isDstCompressed = isCompressible(&self.app.cfg, &r.Header, &dstObject) &&
             length > minCompressibleSize &&
             !remoteCallRequired;
         if isDstCompressed {
@@ -1105,7 +1105,7 @@ impl objectAPIHandlers {
             };
 
             // Send PutObject request to appropriate instance (in federated deployment)
-            let core = match getRemoteInstanceClient(r, &getHostFromSrv(&dstRecords).await).await {
+            let core = match getRemoteInstanceClient(self.app, r, &getHostFromSrv(&dstRecords).await).await {
                 Ok(c) => c,
                 Err(rerr) => {
                     writeErrorResponse(&ctx, w, toAPIError(&ctx, &rerr), &r.URL);

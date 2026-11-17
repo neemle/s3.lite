@@ -66,13 +66,13 @@ pub async fn handleKMSConfig(app: App) {
 }
 
 pub fn getTLSConfig(app: App) -> Result<(Vec<Vec<u8>>, Option<certs::Manager>, bool)> {
-    if !isFile(&getPublicCertFile()) || !isFile(&getPrivateKeyFile()) {
+    if !isFile(&getPublicCertFile(&app.rt)) || !isFile(&getPrivateKeyFile(&app.rt)) {
         return Ok((Vec::new(), None, false));
     }
 
-    let x509Certs = config::ParsePublicCertFile(&getPublicCertFile())?;
+    let x509Certs = config::ParsePublicCertFile(&getPublicCertFile(&app.rt))?;
 
-    let manager = certs::NewManager(&GlobalContext, &getPublicCertFile(), &getPrivateKeyFile(), config::LoadX509KeyPair)?;
+    let manager = certs::NewManager(&GlobalContext, &getPublicCertFile(&app.rt), &getPrivateKeyFile(&app.rt), config::LoadX509KeyPair)?;
 
     // s3.lite has support for multiple certificates. It expects the following structure:
     //  certs/
@@ -137,7 +137,7 @@ pub fn getTLSConfig(app: App) -> Result<(Vec<Vec<u8>>, Option<certs::Manager>, b
     manager.UpdateReloadDuration(Duration::from_secs(10));
 
     // syscall.SIGHUP to reload the certs.
-    manager.ReloadOnSignal(s3lite_api::vendor::syscall::SIGHUP);
+    manager.ReloadOnSignal(s3lite_http::pkg::certs::SIGHUP);
 
     Ok((x509Certs, Some(manager), secureConn))
 }

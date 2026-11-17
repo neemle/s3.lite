@@ -7,7 +7,6 @@ use rand::Rng as _;
 use crate::vendor::net_http::Request;
 use crate::vendor::errors;
 use crate::domain::kernel::units;
-use crate::vendor::io;
 use crate::vendor::net_http as http;
 use crate::madmin;
 use crate::s3_client as s3c;
@@ -348,7 +347,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        let (_, proxied, _) = proxyRequestByToken(&ctx, w, r, &jobID, true).await;
+        let (_, proxied, _) = proxyRequestByToken(&ProxyCtx { rt: &self.app.rt, ctx: &ctx }, w, r, &jobID, true).await;
         if proxied {
             return;
         }

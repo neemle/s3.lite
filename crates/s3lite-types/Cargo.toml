@@ -8,6 +8,7 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
+s3lite-urlkit = { path = "../s3lite-urlkit" }
 s3lite-rt = { path = "../s3lite-rt" }
 s3lite-errkit = { path = "../s3lite-errkit" }
 s3lite-xmlio = { path = "../s3lite-xmlio" }
@@ -31,6 +32,7 @@ s3lite-s3select = { path = "../s3lite-s3select", default-features = false }
 s3lite-http = { path = "../s3lite-http" }
 
 anyhow = { workspace = true }
+dashmap = { workspace = true }
 base64 = { workspace = true }
 chrono = { workspace = true, features = ["serde"] }
 const_format = { workspace = true }

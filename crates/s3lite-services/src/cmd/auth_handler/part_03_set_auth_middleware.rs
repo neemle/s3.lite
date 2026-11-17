@@ -92,13 +92,6 @@ pub fn setAuthMiddleware(tele: &'static TeleState, h: http::Handler) -> http::Ha
     }).into()
 }
 
-// isPutActionAllowed - check if PUT operation is allowed on the resource, this
-// call verifies bucket policies and IAM policies, supports multi user
-// checks etc.
-pub async fn isPutActionAllowed(ctx: &Ctx, atype: authType, bucketName: &str, objectName: &str, r: &http::Request, action: policy::Action) -> APIErrorCode {
-    isPutActionAllowedWithRequestTags(ctx, atype, bucketName, objectName, r, action, None).await
-}
-
 pub async fn isPutActionAllowedWithRequestTags(ctx: &Ctx, atype: authType, bucketName: &str, objectName: &str, r: &http::Request, action: policy::Action, requestTags: Option<&str>) -> APIErrorCode {
     let put = PutTarget { atype, bucketName, objectName, requestTags };
     isPutActionAllowedTaggedWith(&AuthCtx::global(), ctx, r, action, put).await
@@ -163,10 +156,6 @@ pub async fn isPutActionAllowedTaggedWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &htt
     }
 
     isPutActionAllowedCallerWith(auth, r, action, PutCaller { bucketName, objectName, requestTags, cred: &cred, owner }).await
-}
-
-pub async fn isPutActionAllowedWithCred(bucketName: &str, objectName: &str, r: &http::Request, action: policy::Action, requestTags: Option<&str>, cred: &auth::Credentials, owner: bool) -> APIErrorCode {
-    isPutActionAllowedCallerWith(&AuthCtx::global(), r, action, PutCaller { bucketName, objectName, requestTags, cred, owner }).await
 }
 
 pub async fn isPutActionAllowedCallerWith(auth: &AuthCtx<'_>, r: &http::Request, action: policy::Action, who: PutCaller<'_>) -> APIErrorCode {

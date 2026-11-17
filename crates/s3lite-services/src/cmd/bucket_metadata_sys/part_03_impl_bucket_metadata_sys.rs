@@ -7,7 +7,6 @@ use once_cell::sync::Lazy;
 use parking_lot::RwLock as RWMutex;
 use rand::Rng;
 use s3lite_ctx::Ctx;
-use crate::vendor::singleflight;
 use crate::madmin;
 use crate::s3_client::pkg::set;
 use crate::s3_client::pkg::tags;
@@ -25,6 +24,18 @@ use crate::pkg::sync::errgroup;
 use super::*;
 
 impl BucketMetadataSys {
+    // loadShared loads the metadata of a bucket for the callers that wait on one load (the error is shared with them).
+    async fn loadShared(&self, ctx: &Ctx, objAPI: &Arc<dyn ObjectLayer>, bucket: &str) -> (BucketMetadata, Option<s3lite_errkit::Shared>) {
+        match loadBucketMetadata(ctx, objAPI, bucket).await {
+            Ok(meta) => (meta, None),
+            Err(err) => {
+                // bucket metadata not yet initialized
+                let err = if self.Initialized() { err } else { BucketMetadataError::BucketMetadataNotInitialized.into() };
+                (newBucketMetadata(bucket), Some(s3lite_errkit::Shared::new(err)))
+            }
+        }
+    }
+
     // GetConfig returns a specific configuration from the bucket metadata.
     // The returned object may not be modified.
     // reloaded will be true if metadata refreshed from disk
@@ -47,19 +58,7 @@ impl BucketMetadataSys {
             }
         }
 
-        // TODO(port): singleflight.Group.Do shape; closure returns (BucketMetadata, Option<Error>)
-        let ((meta, err), _) = self.group.Do(bucket, async {
-            match loadBucketMetadata(ctx, &objAPI, bucket).await {
-                Ok(meta) => (meta, None),
-                Err(err) => {
-                    if !self.Initialized() {
-                        // bucket metadata not yet initialized
-                        return (newBucketMetadata(bucket), Some(BucketMetadataError::BucketMetadataNotInitialized.into()));
-                    }
-                    (newBucketMetadata(bucket), Some(err))
-                }
-            }
-        }).await;
+        let ((meta, err), _) = self.group.work(bucket, || self.loadShared(ctx, &objAPI, bucket)).await;
         let mut sys = self.RWMutex.write();
         // A writer may have published a newer configuration while the disk read
         // was in flight. Never replace that publication with the older load.
@@ -67,7 +66,7 @@ impl BucketMetadataSys {
             return (current.clone(), false, Ok(()));
         }
         if let Some(err) = err {
-            return (meta, false, Err(err));
+            return (meta, false, Err(err.error()));
         }
         sys.metadataMap.insert(bucket.to_string(), meta.clone());
         sys.clearLoadFailure(bucket);
@@ -142,7 +141,7 @@ impl BucketMetadataSys {
             }
             let meta = meta.as_ref().unwrap();
             self.notify.event_notifier.set(&buckets[i], meta);   // set notification targets
-            app().repl.bucket_target_sys.set(&buckets[i], meta); // set remote replication targets
+            self.repl.bucket_target_sys.set(&buckets[i], meta); // set remote replication targets
         }
     }
 
@@ -209,7 +208,7 @@ impl BucketMetadataSys {
 
                             if updated {
                                 self.notify.event_notifier.set(&bucket, &meta);
-                                app().repl.bucket_target_sys.set(&bucket, &meta);
+                                self.repl.bucket_target_sys.set(&bucket, &meta);
                             }
 
                             wait.await; // wait to proceed to next entry.
@@ -260,11 +259,11 @@ impl BucketMetadataSys {
 
 // NewBucketMetadataSys - creates the bucket metadata system of the process; it reports to the process notifiers.
 pub fn NewBucketMetadataSys() -> BucketMetadataSys {
-    NewBucketMetadataSysOver(&app().notify)
+    NewBucketMetadataSysOver(&app().notify, &app().repl)
 }
 
 // NewBucketMetadataSysOver - creates a bucket metadata system that reports to the given notification context.
-pub fn NewBucketMetadataSysOver(notify: &'static NotifyState) -> BucketMetadataSys {
+pub fn NewBucketMetadataSysOver(notify: &'static NotifyState, repl: &'static ReplState) -> BucketMetadataSys {
     BucketMetadataSys {
         objAPI: RWMutex::new(None),
         RWMutex: RWMutex::new(BucketMetadataSysData {
@@ -272,8 +271,9 @@ pub fn NewBucketMetadataSysOver(notify: &'static NotifyState) -> BucketMetadataS
             metadataMap: HashMap::new(),
             loadFailed: HashMap::new(),
         }),
-        group: Arc::new(singleflight::Group::default()),
+        group: Arc::new(BucketLoads::default()),
         notify,
+        repl,
     }
 }
 

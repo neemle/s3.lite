@@ -161,8 +161,8 @@ pub fn notificationRestorePeers() -> Vec<Arc<dyn restoreCapabilityPeer>> {
 // nativeRestoreAvailable returns an error that wraps
 // errNativeRestoreUnavailable, and says why, unless every other server of
 // the cluster supports native restore.
-pub async fn nativeRestoreAvailable(ctx: &Ctx) -> Result<()> {
-    app().ilm.restore_capability.check(ctx).await
+pub async fn nativeRestoreAvailable(ilm: &IlmState, ctx: &Ctx) -> Result<()> {
+    ilm.restore_capability.check(ctx).await
 }
 
 impl restoreCapabilityGate {

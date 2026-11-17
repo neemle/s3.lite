@@ -32,7 +32,7 @@ pub async fn newErasureSets(ctx: &Ctx, endpoints: PoolEndpoints, storageDisks: V
     let mut erasureDisks: Vec<Vec<Option<Arc<dyn StorageAPI>>>> = vec![vec![]; setCount];
     let mut erasureLockers: setsDsyncLockers = vec![vec![]; setCount];
 
-    let mutex = newNSLock(app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst));
+    let mutex = newNSLock(deps.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst));
 
     for i in 0..setCount {
         erasureDisks[i] = vec![None; setDriveCount];
@@ -69,7 +69,7 @@ pub async fn newErasureSets(ctx: &Ctx, endpoints: PoolEndpoints, storageDisks: V
                 continue;
             }
 
-            if disk.as_ref().unwrap().IsLocal() && app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
+            if disk.as_ref().unwrap().IsLocal() && deps.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
                 let ldisk = deps.drives.at(DrivePos { pool: poolIdx, set: i, drive: j });
                 if ldisk.is_none() {
                     continue;
@@ -134,7 +134,7 @@ pub async fn newErasureSets(ctx: &Ctx, endpoints: PoolEndpoints, storageDisks: V
             erasureDisksMu: RWMutex::new(()),
             erasureDisks: RWMutex::new(erasureDisks),
             erasureLockers: erasureLockers,
-            erasureLockOwner: app().rt.local_node_name.read().clone(),
+            erasureLockOwner: deps.rt.local_node_name.read().clone(),
             endpoints: endpoints,
             endpointStrings: endpointStrings,
             setCount: setCount,
@@ -170,7 +170,7 @@ pub async fn newErasureSets(ctx: &Ctx, endpoints: PoolEndpoints, storageDisks: V
     }
 
     // Start the disk monitoring and connect routine.
-    if !app().rt.is_testing.load(std::sync::atomic::Ordering::SeqCst) {
+    if !deps.rt.is_testing.load(std::sync::atomic::Ordering::SeqCst) {
         let s = s.clone();
         let ctx = ctx.clone();
         spawn_supervised("monitor and connect endpoints", ctx.to_token().clone(), move || {
@@ -188,7 +188,7 @@ impl erasureSets {
     // deletes to be 2 seconds.
     pub async fn cleanupDeletedObjects(&self, ctx: &Ctx) {
         let s = self;
-        let mut timer = Box::pin(tokio::time::sleep(app().cfg.api_config.getDeleteCleanupInterval()));
+        let mut timer = Box::pin(tokio::time::sleep(self.deps.cfg.api_config.getDeleteCleanupInterval()));
 
         loop {
             tokio::select! {
@@ -207,7 +207,7 @@ impl erasureSets {
                     futures::future::join_all(futs).await;
 
                     // Reset for the next interval
-                    timer = Box::pin(tokio::time::sleep(app().cfg.api_config.getDeleteCleanupInterval()));
+                    timer = Box::pin(tokio::time::sleep(self.deps.cfg.api_config.getDeleteCleanupInterval()));
                 }
             }
         }
@@ -215,8 +215,8 @@ impl erasureSets {
 
     pub async fn cleanupStaleUploads(&self, ctx: &Ctx) {
         let s = self;
-        let mut timer = Box::pin(tokio::time::sleep(app().cfg.api_config.getStaleUploadsCleanupInterval()));
-        let changed = app().infra.stale_uploads_cleanup_interval_changed_ch.1.clone();
+        let mut timer = Box::pin(tokio::time::sleep(self.deps.cfg.api_config.getStaleUploadsCleanupInterval()));
+        let changed = self.deps.infra.stale_uploads_cleanup_interval_changed_ch.1.clone();
 
         loop {
             let mut rx = changed.lock().await;
@@ -240,7 +240,7 @@ impl erasureSets {
             }
 
             // Reset for the next interval
-            timer = Box::pin(tokio::time::sleep(app().cfg.api_config.getStaleUploadsCleanupInterval()));
+            timer = Box::pin(tokio::time::sleep(self.deps.cfg.api_config.getStaleUploadsCleanupInterval()));
         }
     }
 }

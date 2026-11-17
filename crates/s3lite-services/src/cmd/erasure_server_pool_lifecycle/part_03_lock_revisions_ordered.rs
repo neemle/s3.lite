@@ -268,9 +268,6 @@ impl erasureServerPools {
             h.all.events = events;
             h.all.err = err;
             h.loaded = true;
-            if let Some(f) = app().infra.migration_history_loaded.read().as_ref() {
-                f(&oi.Name);
-            }
         }
         h.all.expiryApplies(&oi.Bucket, &object, &opts).is_ok()
     }

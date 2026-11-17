@@ -17,15 +17,18 @@ pub struct EventNotifier {
     pub RWMutex: RWMutex<()>,
     pub targetList: Arc<event::TargetList>,
     pub bucketRulesMap: RWMutex<HashMap<String, event::RulesMap>>,
+    // The notification context holding the configured notification targets.
+    pub notify: &'static NotifyState,
 }
 
 // NewEventNotifier - creates new event notification object.
-pub fn NewEventNotifier(ctx: &Ctx) -> EventNotifier {
+pub fn NewEventNotifier(ctx: &Ctx, notify: &'static NotifyState) -> EventNotifier {
     // targetList/bucketRulesMap/bucketRemoteTargetRulesMap are populated by NotificationSys.InitBucketTargets()
     EventNotifier {
         RWMutex: RWMutex::new(()),
         targetList: event::NewTargetList(ctx),
         bucketRulesMap: RWMutex::new(HashMap::new()),
+        notify,
     }
 }
 
@@ -82,7 +85,7 @@ impl EventNotifier {
             return Err(PeerError::ServerNotInitialized.into());
         }
 
-        evnot.targetList.Add(app().notify.notify_target_list.Targets())?;
+        evnot.targetList.Add(evnot.notify.notify_target_list.Targets())?;
         let _ = evnot.targetList.Init(std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1)); // TODO: make this configurable (y4m4)
         Ok(())
     }
@@ -165,10 +168,11 @@ impl eventArgs {
             ("x-amz-request-id".to_string(), get(&args.RespElements, "requestId")),
             ("x-amz-id-2".to_string(), get(&args.RespElements, "nodeId")),
             ("x-minio-origin-endpoint".to_string(), (|| -> String {
-                if *app().rt.srv_endpoint.read() != "" {
-                    return app().rt.srv_endpoint.read().clone();
+                let app = app();
+                if *app.rt.srv_endpoint.read() != "" {
+                    return app.rt.srv_endpoint.read().clone();
                 }
-                getAPIEndpoints()[0].clone()
+                getAPIEndpoints(app)[0].clone()
             })()), // s3.lite specific custom elements.
         ]);
 
@@ -180,7 +184,7 @@ impl eventArgs {
 
         let mut keyName = args.Object.Name.clone();
         if escape {
-            keyName = url::form_urlencoded::byte_serialize(args.Object.Name.as_bytes()).collect::<String>(); // url.QueryEscape
+            keyName = s3lite_urlkit::s3_escape(&args.Object.Name); // url.QueryEscape: the S3 escaping (byte_serialize leaves `*` and escapes `~`)
         }
 
         let mut newEvent = event::Event {

@@ -309,7 +309,7 @@ impl BucketMetadataSys {
             return Err(BucketReplicationConfigNotFound { Bucket: bucket.to_string(), ..Default::default() }.into());
         }
         if reloaded {
-            app().repl.bucket_target_sys.set(bucket, &meta);
+            self.repl.bucket_target_sys.set(bucket, &meta);
         }
         Ok((meta.replicationConfig.clone().unwrap(), meta.ReplicationConfigUpdatedAt))
     }
@@ -328,7 +328,7 @@ impl BucketMetadataSys {
             return Err(BucketRemoteTargetNotFound { Bucket: bucket.to_string(), ..Default::default() }.into());
         }
         if reloaded {
-            app().repl.bucket_target_sys.set(bucket, &meta);
+            self.repl.bucket_target_sys.set(bucket, &meta);
         }
         Ok(meta.bucketTargetConfig.clone().unwrap())
     }

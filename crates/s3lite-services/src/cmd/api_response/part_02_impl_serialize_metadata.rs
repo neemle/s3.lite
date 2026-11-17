@@ -13,7 +13,7 @@ use crate::pkg::policy;
 use s3lite_ctx::Ctx;
 use s3lite_xmlio as xml;
 use crate::vendor::net_http as http;
-use crate::vendor::net_url as url;
+use s3lite_urlkit as url;
 use crate::domain::kernel::pathx;
 use super::*;
 

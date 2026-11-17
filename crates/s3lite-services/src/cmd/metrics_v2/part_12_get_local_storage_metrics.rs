@@ -23,13 +23,13 @@ use crate::internal::mcontext;
 use crate::internal::rest;
 use super::*;
 
-pub fn getLocalStorageMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub fn getLocalStorageMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(60),
         metricsGroupOpts: opts,
         ..Default::default()
     };
-    mg.RegisterRead(|ctx: Ctx| async move {
+    mg.RegisterRead(app, move |ctx: Ctx| async move {
         let objLayer = newObjectLayerFn().unwrap();
 
         let mut metrics: Vec<MetricV2> = Vec::with_capacity(50);
@@ -214,13 +214,13 @@ pub fn getClusterErasureSetHealingDrivesMD() -> MetricDescription {
 
 
 
-pub fn getClusterHealthMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub fn getClusterHealthMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(10),
         metricsGroupOpts: opts,
         ..Default::default()
     };
-    mg.RegisterRead(|ctx: Ctx| async move {
+    mg.RegisterRead(app, move |ctx: Ctx| async move {
         let objLayer = newObjectLayerFn().unwrap();
 
         let opts = HealthOptions::default();
@@ -294,20 +294,20 @@ pub fn getClusterHealthMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     Arc::new(mg)
 }
 
-pub fn getBatchJobsMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub fn getBatchJobsMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(10),
         metricsGroupOpts: opts,
         ..Default::default()
     };
 
-    mg.RegisterRead(|ctx: Ctx| async move {
+    mg.RegisterRead(app, move |ctx: Ctx| async move {
         let mut metrics: Vec<MetricV2> = Vec::new();
         let mut m = realtimeMetrics::default();
-        let mLocal = collectLocalMetrics(madmin::MetricsBatchJobs, &collectMetricsOpts::default()).await;
+        let mLocal = collectLocalMetrics(app, madmin::MetricsBatchJobs, &collectMetricsOpts::default()).await;
         m.Merge(Some(&mLocal));
 
-        let mRemote = collectRemoteMetrics(&ctx, madmin::MetricsBatchJobs, &collectMetricsOpts::default()).await;
+        let mRemote = collectRemoteMetrics(app, &ctx, madmin::MetricsBatchJobs, &collectMetricsOpts::default()).await;
         m.Merge(Some(&mRemote));
 
         if m.Aggregated.BatchJobs.is_none() {

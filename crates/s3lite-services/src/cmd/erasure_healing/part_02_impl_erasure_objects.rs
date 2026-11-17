@@ -6,7 +6,6 @@ use once_cell::sync::Lazy;
 use chrono::{DateTime, Utc};
 use crate::madmin;
 use s3lite_ctx::Ctx;
-use crate::vendor::io;
 use crate::internal::grid;
 use crate::internal::logger;
 use crate::pkg::sync::errgroup;
@@ -23,7 +22,7 @@ impl erasureObjects {
         let storageEndpoints = (self.getEndpoints)();
 
         // defer er.auditHealObject(...) and healTrace(...) run after the body (see below)
-        let traceStart: Option<Timestamp> = if app().tele.trace.NumSubscribers(madmin::TraceHealing) > 0 {
+        let traceStart: Option<Timestamp> = if self.deps.tele.trace.NumSubscribers(madmin::TraceHealing) > 0 {
             Some(Timestamp::now())
         } else {
             None
@@ -465,7 +464,7 @@ impl erasureObjects {
             lk.Unlock(lkctx);
         }
         if let Some(startTime) = traceStart {
-            healTrace(healingMetricObject, startTime, bucket, object, Some(&opts), err.as_ref(), Some(&result));
+            healTrace(&self.deps, healingMetricObject, startTime, bucket, object, Some(&opts), err.as_ref(), Some(&result));
         }
         self.auditHealObject(ctx, bucket, object, versionID, &result, err.as_ref());
         (result, err)

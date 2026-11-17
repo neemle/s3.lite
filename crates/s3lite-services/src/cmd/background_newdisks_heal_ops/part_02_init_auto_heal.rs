@@ -22,9 +22,9 @@ pub async fn initAutoHeal(ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>) {
     };
 
     let heal = z.deps.heal;
-    initBackgroundHealing(heal, ctx, objAPI.clone()).await; // start quick background healing
+    initBackgroundHealing(heal, z.deps.rt, ctx, objAPI.clone()).await; // start quick background healing
     if env::Get("_MINIO_AUTO_DRIVE_HEALING", config::EnableOn) == config::EnableOn {
-        heal.background_heal_state.pushHealLocalDisks(&getLocalDisksToHeal(&z.deps.drives).await);
+        heal.background_heal_state.pushHealLocalDisks(&getLocalDisksToHeal(&z.deps.drives, z.deps.rt).await);
         let (c, z) = (ctx.clone(), objAPI.clone());
         spawn_supervised("monitor local disks and heal", ctx.to_token().clone(), move || {
             let (c, z) = (c.clone(), z.clone());
@@ -44,7 +44,7 @@ pub async fn initAutoHeal(ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>) {
     });
 }
 
-pub async fn getLocalDisksToHeal(drives: &LocalDrives) -> Endpoints {
+pub async fn getLocalDisksToHeal(drives: &LocalDrives, rt: &RuntimeState) -> Endpoints {
     let mut disksToHeal: Vec<Endpoint> = Vec::new();
     let localDrives = drives.snapshot();
     for disk in localDrives.iter().flatten() {
@@ -61,7 +61,7 @@ pub async fn getLocalDisksToHeal(drives: &LocalDrives) -> Endpoints {
             }
         }
     }
-    if disksToHeal.len() == app().rt.endpoints.read().NEndpoints() {
+    if disksToHeal.len() == rt.endpoints.read().NEndpoints() {
         // When all disks == all command line endpoints
         // this is a fresh setup, no need to trigger healing.
         return Endpoints::default();
@@ -262,7 +262,7 @@ pub async fn monitorLocalDisksAndHeal(ctx: &Ctx, z: &erasureServerPools) {
                             let timedout = s3lite_errkit::find::<_, OperationTimedOut>(&err).is_some();
                             let canceled = err.chain().any(|e| e.to_string() == "context canceled");
                             if !canceled && !timedout && !s3lite_errkit::has(&err, &AutoHealError::RetryHealing) {
-                                printEndpointError(&disk, &err, false);
+                                printEndpointError(z.deps.rt, &disk, &err, false);
                             }
                             return;
                         }

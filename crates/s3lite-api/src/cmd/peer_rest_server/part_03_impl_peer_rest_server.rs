@@ -9,11 +9,11 @@ use std::sync::atomic::Ordering;
 use tokio::sync::mpsc;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
-use crate::vendor::gob;
+use s3lite_rpc_client::gob;
 use crate::vendor::mux;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
-use crate::vendor::net_url as url;
+use s3lite_urlkit as url;
 use crate::madmin;
 use crate::madmin::logger::log;
 use crate::internal::bucket::bandwidth;
@@ -261,7 +261,7 @@ impl peerRESTServer {
             }
         };
 
-        if let Err(err) = verifyBinary(self.app, &u, (&sha256Sum, &releaseInfo), getSrvMode(), &mut zr).await {
+        if let Err(err) = verifyBinary(self.app, &u, (&sha256Sum, &releaseInfo), getSrvMode(&self.app.rt), &mut zr).await {
             self.writeErrorResponse(w, &err);
             return;
         }

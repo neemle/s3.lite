@@ -104,7 +104,7 @@ pub struct S3PeerSys {
 // NewS3PeerSys - creates new S3 peer calls.
 pub fn NewS3PeerSys(endpoints: &EndpointServerPools, deps: &ObjectLayerDeps) -> S3PeerSys {
     S3PeerSys {
-        peerClients: newPeerS3Clients(endpoints, &deps.drives),
+        peerClients: newPeerS3Clients(endpoints, deps),
         poolsCount: endpoints.len(),
         heal: deps.heal,
     }
@@ -433,14 +433,14 @@ impl S3PeerSys {
 }
 
 // newPeerS3Clients creates new peer clients.
-pub fn newPeerS3Clients(endpoints: &EndpointServerPools, drives: &Arc<LocalDrives>) -> Vec<Option<Arc<dyn peerS3Client>>> {
+pub fn newPeerS3Clients(endpoints: &EndpointServerPools, deps: &ObjectLayerDeps) -> Vec<Option<Arc<dyn peerS3Client>>> {
     let nodes = endpoints.GetNodes();
     let mut peers: Vec<Option<Arc<dyn peerS3Client>>> = Vec::with_capacity(nodes.len());
     for (i, node) in nodes.iter().enumerate() {
         if node.IsLocal {
-            peers.push(Some(Arc::new(localPeerS3Client { node: node.clone(), pools: parking_lot::Mutex::new(Vec::new()), drives: drives.clone() })));
+            peers.push(Some(Arc::new(localPeerS3Client { node: node.clone(), pools: parking_lot::Mutex::new(Vec::new()), drives: deps.drives.clone() })));
         } else {
-            peers.push(Some(newPeerS3Client(node.clone(), rootRpcHost())));
+            peers.push(Some(newPeerS3Client(node.clone(), deps.rpc.clone())));
         }
         peers[i].as_ref().unwrap().SetPools(node.Pools.clone());
     }

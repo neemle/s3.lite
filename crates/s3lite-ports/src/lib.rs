@@ -83,7 +83,8 @@
 //! # Panics
 //! The traits define no panicking behaviour. The helpers of this crate do not panic on their inputs: the msgp decoders return
 //! `Err` on truncated or malformed input, `checkWarmBackend` maps every backend error to a value, `restoreOwner::release`
-//! runs its unlock exactly once even when called repeatedly or from several threads. `healingTracker::update_prepare` and
+//! runs its unlock exactly once even when called repeatedly or from several threads; a panicking unlock reaches the caller
+//! and does not poison the owner (a later release retries). `healingTracker::update_prepare` and
 //! `delete` unwrap `disk`, which `initHealingTracker` / `loadHealingTracker` always set; a hand-built tracker without a
 //! disk panics there (documented, pre-existing).
 //!

@@ -20,7 +20,7 @@ pub struct Reader {
 
     // err will only be returned after decoded has been closed.
     pub err: Option<Arc<Mutex<Option<Error>>>>,
-    pub readCloser: Option<Arc<dyn crate::vendor::io::ReadCloser>>,
+    pub readCloser: Option<Arc<dyn s3lite_rt::io::ReadCloser>>,
     pub onReaderExit: Option<Box<dyn FnOnce() + Send>>,
 
     // dropping the Sender closes the channel (Go: close(r.exitReader))
@@ -177,7 +177,7 @@ fn scopeguard_call(f: Box<dyn FnOnce() + Send>) -> scopeguard_call_t {
 }
 
 // NewReader - creates new JSON reader using readCloser.
-pub fn NewReader(readCloser: Arc<dyn crate::vendor::io::ReadCloser>, args: Option<json::ReaderArgs>) -> Reader {
+pub fn NewReader(readCloser: Arc<dyn s3lite_rt::io::ReadCloser>, args: Option<json::ReaderArgs>) -> Reader {
     let (decodedTx, decodedRx) = bounded::<simdjson::Object>(1000);
     let (inputTx, inputRx) = bounded::<simdjson::Stream>(2);
     let (exitTx, exitRx) = bounded::<()>(0);
@@ -238,11 +238,11 @@ pub fn NewElementReader(ch: Receiver<simdjson::Object>, err: Option<Arc<Mutex<Op
 // It is safe to call Close while the reader is being used.
 pub struct safeCloser {
     pub closed: AtomicU32,
-    pub r: Arc<dyn crate::vendor::io::ReadCloser>,
+    pub r: Arc<dyn s3lite_rt::io::ReadCloser>,
 }
 
 impl safeCloser {
-    pub fn new(r: Arc<dyn crate::vendor::io::ReadCloser>) -> safeCloser {
+    pub fn new(r: Arc<dyn s3lite_rt::io::ReadCloser>) -> safeCloser {
         safeCloser { closed: AtomicU32::new(0), r }
     }
 
@@ -264,7 +264,7 @@ impl safeCloser {
     }
 }
 
-impl crate::vendor::io::ReadCloser for safeCloser {
+impl s3lite_rt::io::ReadCloser for safeCloser {
     fn Read(&self, p: &mut [u8]) -> Result<usize> {
         safeCloser::Read(self, p)
     }

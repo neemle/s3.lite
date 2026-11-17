@@ -4,7 +4,7 @@ use super::*;
 use crate::prelude::*;
 use crate::internal::hash;
 use s3lite_ctx::Ctx;
-use crate::vendor::io;
+use s3lite_rt::io;
 use crate::vendor::net_http as http;
 
 // ConfigError::NotFound lives in crate s3lite-etcd (re-exported by cmd::etcd).

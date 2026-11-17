@@ -9,7 +9,7 @@ use crate::internal::crypto;
 use crate::internal::hash;
 use crate::internal::kms;
 use crate::madmin;
-use crate::vendor::prometheus;
+use s3lite_promkit as prom;
 use base64::Engine;
 use super::*;
 
@@ -68,15 +68,15 @@ pub struct tierRequestsStat {
 pub struct tierMetrics {
     pub RWMutex: PLRwLock<()>, // protects requestsCount only
     pub requestsCount: PLRwLock<HashMap<String, tierRequestsStat>>,
-    pub histogram: prometheus::HistogramVec,
+    pub histogram: prom::HistogramVec,
 }
 
 
 impl tierMetrics {
     pub fn Observe(&self, tier: &str, dur: Duration) {
         self.histogram
-            .With(&prometheus::Labels::from([("tier".to_string(), tier.to_string())]))
-            .Observe(dur.as_secs_f64());
+            .with_label_values(&[tier])
+            .observe(dur.as_secs_f64());
     }
 
     pub fn logSuccess(&self, tier: &str) {
@@ -126,7 +126,7 @@ pub static tierRequestsFailureMD: LazyLock<MetricDescription> = LazyLock::new(||
 
 impl tierMetrics {
     pub async fn Report(&self) -> Vec<MetricV2> {
-        let mut metrics = getHistogramMetrics(&self.histogram, tierTTLBMD.clone(), true, true).await;
+        let mut metrics = getHistogramMetrics(&self.histogram, tierTTLBMD.clone(), true, true);
         let _g = self.RWMutex.read();
         for (tier, stat) in self.requestsCount.read().iter() {
             metrics.push(MetricV2 {

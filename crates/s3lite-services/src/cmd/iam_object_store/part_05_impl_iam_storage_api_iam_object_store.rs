@@ -9,7 +9,6 @@ use crate::internal::kms;
 use crate::internal::logger;
 use crate::pkg::sync::errgroup;
 use s3lite_ctx::Ctx;
-use crate::vendor::xsync;
 use super::*;
 
 // NOTE(port): impl IAMStorageAPI for IAMObjectStore delegating to the inherent methods above.
@@ -26,15 +25,15 @@ impl IAMStorageAPI for IAMObjectStore {
     async fn loadUsers(&self, ctx: &Ctx, userType: IAMUserType, m: &mut HashMap<String, UserIdentity>) -> Result<()> { IAMObjectStore::loadUsers(self, ctx, userType, m).await }
     async fn loadGroup(&self, ctx: &Ctx, group: &str, m: &mut HashMap<String, GroupInfo>) -> Result<()> { IAMObjectStore::loadGroup(self, ctx, group, m).await }
     async fn loadGroups(&self, ctx: &Ctx, m: &mut HashMap<String, GroupInfo>) -> Result<()> { IAMObjectStore::loadGroups(self, ctx, m).await }
-    async fn loadMappedPolicy(&self, ctx: &Ctx, key: MappedPolicyKey<'_>, m: &xsync::MapOf<String, MappedPolicy>) -> Result<()> {
+    async fn loadMappedPolicy(&self, ctx: &Ctx, key: MappedPolicyKey<'_>, m: &MappedPolicyMap) -> Result<()> {
         let name = key.name;
         let userType = key.userType;
         let isGroup = key.isGroup; IAMObjectStore::loadMappedPolicy(self, ctx, name, userType, isGroup, m).await }
-    async fn loadMappedPolicyWithRetry(&self, ctx: &Ctx, key: MappedPolicyKey<'_>, m: &xsync::MapOf<String, MappedPolicy>, retries: i64) -> Result<()> {
+    async fn loadMappedPolicyWithRetry(&self, ctx: &Ctx, key: MappedPolicyKey<'_>, m: &MappedPolicyMap, retries: i64) -> Result<()> {
         let name = key.name;
         let userType = key.userType;
         let isGroup = key.isGroup; IAMObjectStore::loadMappedPolicyWithRetry(self, ctx, name, userType, isGroup, m, retries).await }
-    async fn loadMappedPolicies(&self, ctx: &Ctx, userType: IAMUserType, isGroup: bool, m: &xsync::MapOf<String, MappedPolicy>) -> Result<()> { IAMObjectStore::loadMappedPolicies(self, ctx, userType, isGroup, m).await }
+    async fn loadMappedPolicies(&self, ctx: &Ctx, userType: IAMUserType, isGroup: bool, m: &MappedPolicyMap) -> Result<()> { IAMObjectStore::loadMappedPolicies(self, ctx, userType, isGroup, m).await }
     async fn saveIAMConfig(&self, ctx: &Ctx, item: &(dyn Any + Send + Sync), path: &str, opts: Vec<options>) -> Result<()> { IAMObjectStore::saveIAMConfig(self, ctx, item, path, opts).await }
     async fn loadIAMConfig(&self, ctx: &Ctx, item: &mut (dyn Any + Send + Sync), path: &str) -> Result<()> { IAMObjectStore::loadIAMConfig(self, ctx, item, path).await }
     async fn deleteIAMConfig(&self, ctx: &Ctx, path: &str) -> Result<()> { IAMObjectStore::deleteIAMConfig(self, ctx, path).await }

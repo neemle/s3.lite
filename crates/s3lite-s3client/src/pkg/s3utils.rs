@@ -113,30 +113,13 @@ pub fn EncodePath(pathName: &str) -> String {
 // addition to the percent encoding performed by urlEncodePath() used
 // here, it also percent encodes '/' (forward slash)
 pub fn QueryEncode(v: &HashMap<String, Vec<String>>) -> String {
-    if v.is_empty() {
-        return String::new();
-    }
-    let mut keys: Vec<&String> = v.keys().collect();
-    keys.sort();
-    let mut buf = String::new();
-    for k in keys {
-        let vs = &v[k];
-        let prefix = format!("{}=", QueryEscape(k));
-        for v in vs {
-            if buf.len() > 0 {
-                buf.push('&');
-            }
-            buf.push_str(&prefix);
-            buf.push_str(&QueryEscape(v));
-        }
-    }
-    buf
+    s3lite_urlkit::Values::from(v).Encode().replace('+', "%20")
 }
 
 // QueryEscape escapes the string so it can be safely placed
-// inside a URL query.
+// inside a URL query (the S3 escaping with %20 for a space).
 pub fn QueryEscape(s: &str) -> String {
-    EncodePath(s).replace('/', "%2F")
+    s3lite_urlkit::s3_escape(s).replace('+', "%20")
 }
 
 // Bucket-name validation lives in s3lite-kernel (domain::kernel::bucketname) so that callers below the S3 client

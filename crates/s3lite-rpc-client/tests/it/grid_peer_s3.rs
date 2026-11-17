@@ -20,7 +20,7 @@ async fn pair() -> (TestGrid, remotePeerS3Client) {
 fn client_with(conn: Option<Arc<grid::Connection>>) -> remotePeerS3Client {
     remotePeerS3Client {
         node: Node {
-            URL: s3lite_gostd::vendor::net_url::URL {
+            URL: s3lite_urlkit::URL {
                 Host: "peer-1:9000".into(),
                 ..Default::default()
             },

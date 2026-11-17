@@ -85,12 +85,12 @@ impl recordReader for parquet::Reader {
 
 // newParquetReader opens the Parquet input; builds without the `parquet` feature reject it.
 #[cfg(feature = "parquet")]
-pub(crate) fn newParquetReader(rsc: Box<dyn crate::vendor::io::ReadSeekCloser>, args: &parquet::ReaderArgs) -> Result<Box<dyn recordReader>> {
+pub(crate) fn newParquetReader(rsc: Box<dyn ReadSeekCloser>, args: &parquet::ReaderArgs) -> Result<Box<dyn recordReader>> {
     Ok(Box::new(parquet::NewParquetReader(rsc, Some(args))?))
 }
 
 #[cfg(not(feature = "parquet"))]
-pub(crate) fn newParquetReader(_: Box<dyn crate::vendor::io::ReadSeekCloser>, _: &parquet::ReaderArgs) -> Result<Box<dyn recordReader>> {
+pub(crate) fn newParquetReader(_: Box<dyn ReadSeekCloser>, _: &parquet::ReaderArgs) -> Result<Box<dyn recordReader>> {
     Err(anyhow!("parquet format parsing is not compiled into this build"))
 }
 

@@ -116,12 +116,13 @@ pub static drivePercUtilMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     NewGaugeMD(drivePercUtil, "Percentage of time the disk was busy", &allDriveLabels)
 });
 
-pub fn getCurrentDriveIOStats() -> HashMap<String, madmin::DiskIOStats> {
+pub fn getCurrentDriveIOStats(app: &AppState) -> HashMap<String, madmin::DiskIOStats> {
     let types = madmin::MetricsDisk;
-    let driveRealtimeMetrics = crate::vendor::prometheus::block_on_any(collectLocalMetrics(
+    let driveRealtimeMetrics = s3lite_rt::block_on(collectLocalMetrics(
+        app,
         types,
         &collectMetricsOpts {
-            hosts: HashSet::from([app().rt.local_node_name.read().clone()]),
+            hosts: HashSet::from([app.rt.local_node_name.read().clone()]),
             ..Default::default()
         },
     ));

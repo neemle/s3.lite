@@ -48,7 +48,22 @@ wave = "W8"
 status = "extracted"
 paths = []
 
+[crates.s3lite-s2]
+wave = "W8"
+status = "extracted"
+paths = []
+
+[crates.s3lite-urlkit]
+wave = "W9"
+status = "extracted"
+paths = []
+
 [crates.s3lite-xmlio]
+wave = "W9"
+status = "extracted"
+paths = []
+
+[crates.s3lite-promkit]
 wave = "W9"
 status = "extracted"
 paths = []

@@ -3,7 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU64, Ordering};
-use crate::vendor::io;
+use s3lite_rt::io;
 use crate::vendor::net_http::{self as http, Request};
 use crate::vendor::mux;
 use crate::s3_client as s3client;
@@ -260,7 +260,7 @@ impl objectAPIHandlers {
         let s2cHolder: Arc<Mutex<Option<Arc<dyn io::ReadCloser>>>> = Arc::new(Mutex::new(None));
         let s2cHolderGuard = s2cHolder.clone();
         scopeguard::defer! { if let Some(s) = s2cHolderGuard.lock().unwrap().as_ref() { let _ = s.Close(); } }
-        if !rawSSECReplica && isCompressible(&r.Header, &object) && size > minCompressibleSize {
+        if !rawSSECReplica && isCompressible(&self.app.cfg, &r.Header, &object) && size > minCompressibleSize {
             // Storing the compression metadata.
             metadata.insert(format!("{}compression", ReservedMetadataPrefix), compressionAlgorithmV2.to_string());
             metadata.insert(format!("{}actual-size", ReservedMetadataPrefix), size.to_string());

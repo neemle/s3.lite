@@ -142,7 +142,7 @@ impl adminAPIHandlers {
         let mut keepAliveTicker = tokio::time::interval(Duration::from_millis(500));
         keepAliveTicker.tick().await;
 
-        let mut ch = objectSpeedTest(&ctx, speedTestOpts {
+        let mut ch = objectSpeedTest(self.app, &ctx, speedTestOpts {
             objectSize: size as isize,
             concurrencyStart: concurrent as isize,
             duration: duration,

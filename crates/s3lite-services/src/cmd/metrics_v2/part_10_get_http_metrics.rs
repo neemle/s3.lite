@@ -23,7 +23,8 @@ use crate::internal::mcontext;
 use crate::internal::rest;
 use super::*;
 
-pub fn getHTTPMetrics(tele: &'static TeleState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub fn getHTTPMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+    let tele: &'static TeleState = &app.tele;
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(10),
         metricsGroupOpts: opts,
@@ -31,7 +32,7 @@ pub fn getHTTPMetrics(tele: &'static TeleState, opts: MetricsGroupOpts) -> Arc<M
     };
     // Go closure reads mg.metricsGroupOpts.bucketOnly
     let mgMetricsGroupOpts = opts;
-    mg.RegisterRead(move |ctx: Ctx| async move {
+    mg.RegisterRead(app, move |ctx: Ctx| async move {
         let mut metrics: Vec<MetricV2> = Vec::new();
         if !mgMetricsGroupOpts.bucketOnly {
             let httpStats = tele.http_stats.toServerHTTPStats(true);
@@ -201,16 +202,17 @@ pub fn getHTTPMetrics(tele: &'static TeleState, opts: MetricsGroupOpts) -> Arc<M
     Arc::new(mg)
 }
 
-pub fn getNetworkMetrics(tele: &'static TeleState) -> Arc<MetricsGroupV2> {
+pub fn getNetworkMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
+    let tele: &'static TeleState = &app.tele;
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(10),
         ..Default::default()
     };
-    mg.RegisterRead(move |ctx: Ctx| async move {
+    mg.RegisterRead(app, move |ctx: Ctx| async move {
         let mut metrics: Vec<MetricV2> = Vec::with_capacity(10);
         let connStats = tele.conn_stats.toServerConnStats();
         let rpcStats = rest::GetRPCStats();
-        if app().rt.is_dist_erasure.load(Ordering::SeqCst) {
+        if app.rt.is_dist_erasure.load(Ordering::SeqCst) {
             metrics.push(MetricV2 {
                 Description: getInternodeFailedRequests(),
                 Value: rpcStats.Errs as f64,
@@ -252,13 +254,13 @@ pub fn getNetworkMetrics(tele: &'static TeleState) -> Arc<MetricsGroupV2> {
     Arc::new(mg)
 }
 
-pub fn getClusterUsageMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub fn getClusterUsageMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(60),
         metricsGroupOpts: opts,
         ..Default::default()
     };
-    mg.RegisterRead(|ctx: Ctx| async move {
+    mg.RegisterRead(app, move |ctx: Ctx| async move {
         let mut metrics: Vec<MetricV2> = Vec::new();
         let objLayer = match newObjectLayerFn() {
             Some(objLayer) => objLayer,

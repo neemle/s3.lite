@@ -8,7 +8,7 @@ use crate::internal::logger;
 use crate::s3_client::pkg::set;
 use crate::pkg::net as xnet;
 use crate::domain::kernel::net;
-use crate::vendor::net_url as url;
+use s3lite_urlkit as url;
 use once_cell::sync::Lazy;
 use std::net::IpAddr;
 
@@ -17,43 +17,43 @@ pub use crate::domain::kernel::hostaddr::{ipTo4, isHostIP, sortIPs};
 // Local-address helpers (moved down into s3lite-types, W3 relocation R1).
 pub use s3lite_types::reloc::hostnet::*;
 
-pub fn getConsoleEndpoints() -> Vec<String> {
-    if let Some(u) = app().cfg.browser_redirect_url.read().as_ref() {
+pub fn getConsoleEndpoints(app: &AppState) -> Vec<String> {
+    if let Some(u) = app.cfg.browser_redirect_url.read().as_ref() {
         return vec![u.String()];
     }
     let ipList: Vec<String>;
-    if app().rt.srv_console_host.read().as_str() == "" {
+    if app.rt.srv_console_host.read().as_str() == "" {
         let mut l = sortIPs(localIP4.ToSlice());
         l.extend(localIP6.ToSlice());
         ipList = l;
     } else {
-        ipList = vec![app().rt.srv_console_host.read().clone()];
+        ipList = vec![app.rt.srv_console_host.read().clone()];
     }
 
     let mut consoleEndpoints: Vec<String> = Vec::with_capacity(ipList.len());
     for ip in &ipList {
-        consoleEndpoints.push(getURLScheme(app().rt.is_tls.load(std::sync::atomic::Ordering::SeqCst)) + "://" + &net::join_host_port(ip, &app().rt.srv_console_port.read()));
+        consoleEndpoints.push(getURLScheme(app.rt.is_tls.load(std::sync::atomic::Ordering::SeqCst)) + "://" + &net::join_host_port(ip, &app.rt.srv_console_port.read()));
     }
 
     consoleEndpoints
 }
 
-pub fn getAPIEndpoints() -> Vec<String> {
-    if app().rt.srv_endpoint.read().as_str() != "" {
-        return vec![app().rt.srv_endpoint.read().clone()];
+pub fn getAPIEndpoints(app: &AppState) -> Vec<String> {
+    if app.rt.srv_endpoint.read().as_str() != "" {
+        return vec![app.rt.srv_endpoint.read().clone()];
     }
     let ipList: Vec<String>;
-    if app().rt.srv_host.read().as_str() == "" {
+    if app.rt.srv_host.read().as_str() == "" {
         let mut l = sortIPs(localIP4.ToSlice());
         l.extend(localIP6.ToSlice());
         ipList = l;
     } else {
-        ipList = vec![app().rt.srv_host.read().clone()];
+        ipList = vec![app.rt.srv_host.read().clone()];
     }
 
     let mut apiEndpoints: Vec<String> = Vec::with_capacity(ipList.len());
     for ip in &ipList {
-        apiEndpoints.push(getURLScheme(app().rt.is_tls.load(std::sync::atomic::Ordering::SeqCst)) + "://" + &net::join_host_port(ip, &app().rt.srv_port.read()));
+        apiEndpoints.push(getURLScheme(app.rt.is_tls.load(std::sync::atomic::Ordering::SeqCst)) + "://" + &net::join_host_port(ip, &app.rt.srv_port.read()));
     }
 
     apiEndpoints

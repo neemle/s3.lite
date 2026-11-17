@@ -20,7 +20,7 @@ pub const replaceDirective: &str = "REPLACE";
 // accessDirective (moved down into s3lite-types, W3 relocation R3).
 pub use s3lite_types::reloc::reserved::accessDirective;
 // Parses location constraint from the incoming reader.
-pub fn parseLocationConstraint(r: &mut http::Request) -> (String, APIErrorCode) {
+pub fn parseLocationConstraint(cfg: &ConfigState, r: &mut http::Request) -> (String, APIErrorCode) {
     let mut location: String;
     // If the request has no body with content-length set to 0,
     // we do not have to validate location constraint. Bucket will
@@ -37,9 +37,9 @@ pub fn parseLocationConstraint(r: &mut http::Request) -> (String, APIErrorCode) 
     } // else for both err as nil or io.EOF
     location = locationConstraint.Location.clone();
     if location == "" {
-        location = app().cfg.site.read().Region();
+        location = cfg.site.read().Region();
     }
-    if !isValidLocation(&location) {
+    if !isValidLocation(cfg, &location) {
         return (location, ErrInvalidRegion);
     }
 
@@ -48,8 +48,8 @@ pub fn parseLocationConstraint(r: &mut http::Request) -> (String, APIErrorCode) 
 
 // Validates input location is same as configured region
 // of s3.lite server.
-pub fn isValidLocation(location: &str) -> bool {
-    let region = app().cfg.site.read().Region();
+pub fn isValidLocation(cfg: &ConfigState, location: &str) -> bool {
+    let region = cfg.site.read().Region();
     return region == "" || region == location;
 }
 
@@ -360,7 +360,7 @@ pub fn trimAwsChunkedContentEncoding(contentEnc: &str) -> String {
     return newEncs.join(",");
 }
 
-pub fn collectInternodeStats(f: http::HandlerFunc) -> http::HandlerFunc {
+pub fn collectInternodeStats(tele: &'static TeleState, f: http::HandlerFunc) -> http::HandlerFunc {
     // TODO(port): http.HandlerFunc closure shape assumed: Fn(&mut dyn xhttp::ResponseWriter, &mut http::Request) -> BoxFuture<()>
     return http::HandlerFunc::from_async(move |w: &mut dyn xhttp::ResponseWriter, r: &mut http::Request| {
         let f = f.clone();
@@ -373,8 +373,8 @@ pub fn collectInternodeStats(f: http::HandlerFunc) -> http::HandlerFunc {
                 Some(tc) => tc,
             };
 
-            app().tele.conn_stats.incInternodeInputBytes(tc.RequestRecorder.as_ref().unwrap().Size() as i64);
-            app().tele.conn_stats.incInternodeOutputBytes(tc.ResponseRecorder.as_ref().unwrap().Size() as i64);
+            tele.conn_stats.incInternodeInputBytes(tc.RequestRecorder.as_ref().unwrap().Size() as i64);
+            tele.conn_stats.incInternodeOutputBytes(tc.ResponseRecorder.as_ref().unwrap().Size() as i64);
         })
     });
 }

@@ -116,7 +116,7 @@ impl Token {
 }
 
 fn queryEscape(s: &str) -> String {
-    super::net_url::QueryEscape(s)
+    s3lite_urlkit::QueryEscape(s)
 }
 
 impl Config {
@@ -224,7 +224,7 @@ impl Config {
             Ok(v) => v,
             Err(_) => {
                 // application/x-www-form-urlencoded fallback
-                let vals = super::net_url::ParseQuery(&String::from_utf8_lossy(&body))?;
+                let vals = s3lite_urlkit::ParseQuery(&String::from_utf8_lossy(&body))?;
                 let mut m = serde_json::Map::new();
                 for (k, v) in vals.0.iter() {
                     m.insert(k.clone(), serde_json::Value::String(v.get(0).cloned().unwrap_or_default()));

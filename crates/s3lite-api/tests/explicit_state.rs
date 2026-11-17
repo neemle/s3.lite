@@ -27,7 +27,7 @@ fn ok_handler() -> http::HandlerFunc {
 fn max_clients_counts_incoming_requests_on_the_given_state() {
     let st = fresh();
     let before = app().tele.http_stats.s3RequestsIncoming.load(Ordering::SeqCst);
-    let h = maxClients(&st.tele, &st.life, ok_handler());
+    let h = maxClients(st, ok_handler());
     assert_eq!(serve(&h, "/bucket/object"), 200);
     assert_eq!(serve(&h, "/bucket/object"), 200);
     assert_eq!(st.tele.http_stats.s3RequestsIncoming.load(Ordering::SeqCst), 2);
@@ -39,7 +39,7 @@ fn max_clients_counts_incoming_requests_on_the_given_state() {
 fn request_validity_middleware_counts_rejections_on_the_given_state() {
     let st = fresh();
     let before = app().tele.http_stats.rejectedRequestsInvalid.load(Ordering::SeqCst);
-    let h = setRequestValidityMiddleware(&st.tele, ok_handler());
+    let h = setRequestValidityMiddleware(st, ok_handler());
     assert_eq!(serve(&h, "/bucket/../object"), 400);
     assert_eq!(st.tele.http_stats.rejectedRequestsInvalid.load(Ordering::SeqCst), 1);
     assert_eq!(app().tele.http_stats.rejectedRequestsInvalid.load(Ordering::SeqCst), before);
@@ -72,8 +72,8 @@ fn the_whole_router_serves_over_the_given_state() {
     // that the validity middleware rejects is counted on that state's telemetry and not on the process state.
     let st = fresh();
     // The metrics routes take their collectors from the telemetry they are given: a fresh state builds its own.
-    metrics_v2::init_metrics_v2(&st.tele);
-    metrics_resource::init_metrics_resource(&st.tele);
+    metrics_v2::init_metrics_v2(st);
+    metrics_resource::init_metrics_resource(st);
     let before = app().tele.http_stats.rejectedRequestsInvalid.load(Ordering::SeqCst);
     let h = configureServerHandlerFor(st, Default::default()).expect("router");
     let mut w = httptest::NewRecorder();

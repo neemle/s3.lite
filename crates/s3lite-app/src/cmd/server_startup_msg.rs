@@ -166,7 +166,7 @@ pub fn printServerCommonMsg(app: App, apiEndpoints: Vec<String>) {
     }
 
     if app.cfg.browser_enabled.load(Ordering::SeqCst) {
-        let consoleEndpointStr = stripStandardPorts(getConsoleEndpoints(), &app.rt.srv_console_host.read()).join(" ");
+        let consoleEndpointStr = stripStandardPorts(getConsoleEndpoints(app), &app.rt.srv_console_host.read()).join(" ");
         logger::Startup(&(color::Blue("WebUI: ") + &color::Bold(&format!("{} ", consoleEndpointStr))), &[]);
         if color::IsTerminal() && (!app.rt.server_ctxt.read().Anonymous && !app.rt.server_ctxt.read().JSON && app.cfg.api_config.permitRootAccess()) {
             logger::Startup(&(color::Blue("   RootUser: ") + &color::Bold(&format!("{} ", cred.AccessKey))), &[]);

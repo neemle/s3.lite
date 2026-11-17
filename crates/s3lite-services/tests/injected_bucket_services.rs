@@ -16,7 +16,7 @@ fn run<F: std::future::Future>(f: F) -> F::Output {
 #[test]
 fn the_bucket_metadata_system_reports_to_the_notification_context_it_was_given() {
     let st = leaked_state();
-    let sys = NewBucketMetadataSysOver(&st.notify);
+    let sys = NewBucketMetadataSysOver(&st.notify, &st.repl);
     assert!(std::ptr::eq(sys.notify, &st.notify));
     assert!(!std::ptr::eq(sys.notify, &app().notify));
 }
@@ -24,7 +24,7 @@ fn the_bucket_metadata_system_reports_to_the_notification_context_it_was_given()
 #[test]
 fn a_view_reads_the_slot_it_was_given_and_never_the_process_slot() {
     let st = leaked_state();
-    st.buckets.bucket_metadata_sys.svc_set(Some(Arc::new(NewBucketMetadataSysOver(&st.notify))));
+    st.buckets.bucket_metadata_sys.svc_set(Some(Arc::new(NewBucketMetadataSysOver(&st.notify, &st.repl))));
     let versioning = NewBucketVersioningSysOver(&st.buckets.bucket_metadata_sys);
     // the process has no object layer: the bucket's configuration cannot be loaded, the answer is an error, not a panic
     assert!(run(versioning.Get("a-bucket")).is_err());
@@ -33,7 +33,7 @@ fn a_view_reads_the_slot_it_was_given_and_never_the_process_slot() {
 
     // a view over an empty slot names the missing service even when the process has one installed
     let other = leaked_state();
-    app().buckets.bucket_metadata_sys.svc_set(Some(Arc::new(NewBucketMetadataSysOver(&app().notify))));
+    app().buckets.bucket_metadata_sys.svc_set(Some(Arc::new(NewBucketMetadataSysOver(&app().notify, &app().repl))));
     let versioning = NewBucketVersioningSysOver(&other.buckets.bucket_metadata_sys);
     let payload = catch_unwind(AssertUnwindSafe(|| run(versioning.Get("a-bucket")))).unwrap_err();
     let ni = NotInitialized::from_payload(payload.as_ref()).expect("a typed NotInitialized payload");
@@ -53,7 +53,7 @@ fn an_event_goes_to_the_listeners_of_the_notification_context_it_is_sent_to() {
     use s3lite_services::internal::{event, pubsub};
     run(async {
         let st = leaked_state();
-        st.notify.event_notifier.svc_set(Some(Arc::new(NewEventNotifier(&s3lite_ctx::Ctx::background()))));
+        st.notify.event_notifier.svc_set(Some(Arc::new(NewEventNotifier(&s3lite_ctx::Ctx::background(), &st.notify))));
         let (tx, mut rx) = tokio::sync::mpsc::channel(4);
         let mask = pubsub::MaskFromMaskable(&event::ObjectCreatedPut);
         st.notify.http_listen.Subscribe(mask, tx, tokio_util::sync::CancellationToken::new(), None).unwrap();

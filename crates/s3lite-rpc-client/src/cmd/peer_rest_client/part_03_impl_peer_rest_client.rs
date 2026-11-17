@@ -5,7 +5,7 @@ use std::sync::atomic::Ordering;
 use tokio::sync::mpsc;
 use s3lite_ctx::Ctx;
 use s3lite_kernel::domain::kernel::gojson;
-use crate::vendor::net_url as url;
+use s3lite_urlkit as url;
 use crate::madmin;
 use crate::internal::bucket::bandwidth;
 use crate::internal::grid;

@@ -1,8 +1,8 @@
 //! The host of the inter-node clients of `s3lite-rpc-client` (`RpcClientHost`): reads the TLS flag, the internode
 //! transport, the node auth token, the drive timeout, the two grid managers and the distributed-mode flag from the
-//! process state on every call (the state is set late in the boot sequence and the drive config is reloadable), so one
-//! stateless value serves every client. The clients keep the host they are built with; nothing is installed
-//! process-wide. Composition code passes [`rootRpcHost`]; tests build their own host.
+//! state it was built over on every call (the state is set late in the boot sequence and the drive config is
+//! reloadable), so one value serves every client. The clients keep the host they are built with; nothing is installed
+//! process-wide. Composition code passes [`rpcHostOf`]; tests build their own host.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
@@ -56,7 +56,12 @@ impl RpcClientHost for RootRpcClientHost {
     }
 }
 
-/// The host of the inter-node clients of the running server.
+/// The host of the inter-node clients of the running server over a process state.
+pub fn rpcHostOf(app: &'static AppState) -> Arc<dyn RpcClientHost> {
+    Arc::new(RootRpcClientHost::new(app))
+}
+
+/// The host of the inter-node clients over the process state (the legacy accessor of step C).
 pub fn rootRpcHost() -> Arc<dyn RpcClientHost> {
-    Arc::new(RootRpcClientHost::new(app()))
+    rpcHostOf(app())
 }

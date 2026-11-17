@@ -83,7 +83,7 @@ impl IAMStoreSys {
                 }
 
                 // 3. Delete any mapped policy
-                cache.iamUserPolicyMap.Delete(accessKey);
+                cache.iamUserPolicyMap.remove(accessKey);
 
                 return Ok(());
             }
@@ -175,7 +175,7 @@ impl IAMStoreSys {
         }
         cache.updatedAt = Timestamp::now();
         if let Some(g) = &self.group {
-            g.Forget(accessKey);
+            g.forget(accessKey);
         }
         let mut boundary = identity.RevokedBefore.clone();
         if boundary.is_zero() {
@@ -200,7 +200,7 @@ impl IAMStoreSys {
                     }
                     identityMap(&mut cache, which).remove(&key);
                     if let Some(g) = &self.group {
-                        g.Forget(&key);
+                        g.forget(&key);
                     }
                     // The durable parent boundary suffices for STS. Avoid one
                     // permanent tombstone per short-lived random access key.
@@ -227,9 +227,8 @@ impl IAMStoreSys {
                 }
             }
         }
-        let (mp, ok) = cache.iamUserPolicyMap.Load(accessKey);
-        if ok && !mp.UpdatedAt.is_after(&boundary) {
-            cache.iamUserPolicyMap.Delete(accessKey);
+        if cache.iamUserPolicyMap.get(accessKey).is_some_and(|mp| !mp.UpdatedAt.is_after(&boundary)) {
+            cache.iamUserPolicyMap.remove(accessKey);
         }
         if let Some(err) = errors::Join(cleanupErrors) {
             return Err(iamCommittedCleanupError { err: err, retained: retained }.into());
@@ -268,7 +267,7 @@ impl IAMStoreSys {
 
             self.saveMappedPolicy(ctx, &mut cache, MappedPolicyKey { name: &cred.ParentUser, userType: stsUser, isGroup: false }, &mut mp, vec![options { ttl: ttl }]).await?;
 
-            cache.iamSTSPolicyMap.Store(cred.ParentUser.clone(), mp);
+            cache.iamSTSPolicyMap.insert(cred.ParentUser.clone(), mp);
         }
 
         self.saveUserIdentity(ctx, &mut cache, accessKey, stsUser, &mut u, vec![options { ttl: ttl }]).await?;
@@ -337,7 +336,7 @@ impl IAMStoreSys {
         cache.iamSTSAccountsMap.remove(key);
         cache.updatedAt = Timestamp::now();
         if let Some(g) = &self.group {
-            g.Forget(key);
+            g.forget(key);
         }
         Ok(())
     }

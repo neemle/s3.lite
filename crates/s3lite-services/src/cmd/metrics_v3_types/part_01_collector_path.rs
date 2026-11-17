@@ -4,7 +4,7 @@ use crate::prelude::*;
 use crate::internal::logger;
 use crate::s3_client::pkg::set;
 use s3lite_ctx::Ctx;
-use crate::vendor::prometheus;
+use s3lite_promkit as prom;
 use super::*;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -66,11 +66,11 @@ pub fn MetricType_String(mt: MetricType) -> String {
     }
 }
 
-pub fn MetricType_toProm(mt: MetricType) -> prometheus::ValueType {
+pub fn MetricType_toProm(mt: MetricType) -> prom::Kind {
     match mt {
-        CounterMT => prometheus::CounterValue,
-        GaugeMT => prometheus::GaugeValue,
-        HistogramMT => prometheus::CounterValue,
+        CounterMT => prom::Kind::Counter,
+        GaugeMT => prom::Kind::Gauge,
+        HistogramMT => prom::Kind::Counter,
         _ => panic!("{}", format!("unknown metric type: {}", mt)),
     }
 }
@@ -101,16 +101,12 @@ impl MetricDescriptor {
     }
 
     pub fn toPromName(&self, namePrefix: &str) -> String {
-        prometheus::BuildFQName(namePrefix, "", &self.Name.to_string())
+        prom::fq_name(namePrefix, "", &self.Name.to_string())
     }
 
-    pub fn toPromDesc(&self, namePrefix: &str, extraLabels: &HashMap<String, String>) -> Arc<prometheus::Desc> {
-        prometheus::NewDesc(
-            self.toPromName(namePrefix),
-            self.Help.clone(),
-            self.VariableLabels.clone(),
-            extraLabels.clone(),
-        )
+    pub fn toPromDesc(&self, namePrefix: &str, extraLabels: &HashMap<String, String>) -> prom::Desc {
+        prom::Desc::new(self.toPromName(namePrefix), self.Help.clone(), self.VariableLabels.clone(), extraLabels.clone())
+            .expect("metric descriptor")
     }
 }
 
@@ -161,24 +157,20 @@ impl MetricValues {
     /// ToPromMetrics - converts the internal metric values to Prometheus
     /// adding the given name prefix. The extraLabels are added to each metric as
     /// constant labels.
-    pub fn ToPromMetrics(&self, namePrefix: &str, extraLabels: &HashMap<String, String>) -> Vec<prometheus::Metric> {
-        let mut metrics: Vec<prometheus::Metric> = Vec::with_capacity(self.values.len());
+    pub fn ToPromMetrics(&self, namePrefix: &str, extraLabels: &HashMap<String, String>) -> Vec<prom::Sample> {
+        let mut metrics: Vec<prom::Sample> = Vec::with_capacity(self.values.len());
         for (metricName, mv) in &self.values {
             let desc = self.descriptors.get(metricName).cloned().unwrap_or_default();
-            let promDesc = desc.toPromDesc(namePrefix, extraLabels);
+            let promName = desc.toPromName(namePrefix);
             for v in mv {
                 // labelValues is in the same order as the variable labels in the
                 // descriptor.
-                let mut labelValues: Vec<String> = Vec::with_capacity(v.Labels.len());
-                for k in &desc.VariableLabels {
-                    labelValues.push(v.Labels.get(k).cloned().unwrap_or_default());
-                }
-                metrics.push(prometheus::MustNewConstMetric(
-                    promDesc.clone(),
-                    MetricType_toProm(desc.Type),
-                    v.Value,
-                    labelValues,
-                ));
+                let labelValues: Vec<String> = desc.VariableLabels.iter().map(|k| v.Labels.get(k).cloned().unwrap_or_default()).collect();
+                metrics.push(
+                    prom::Sample::new(promName.clone(), desc.Help.clone(), MetricType_toProm(desc.Type), v.Value)
+                        .labels(&desc.VariableLabels, &labelValues)
+                        .const_labels(extraLabels),
+                );
             }
         }
         metrics
@@ -245,7 +237,7 @@ impl MetricValues {
     pub fn SetHistogram(
         &mut self,
         name: impl Into<MetricName>,
-        hist: &prometheus::HistogramVec,
+        hist: &prom::HistogramVec,
         filterByLabels: &HashMap<String, set::StringSet>,
         renameLabels: &HashMap<String, String>,
         bucketFilter: &[String],
@@ -256,7 +248,7 @@ impl MetricValues {
             panic!("{}", format!("metric has no description: {}", name));
         }
         let dummyDesc = MetricDescription::default();
-        let metricsV2 = prometheus::block_on_any(getHistogramMetrics(hist, dummyDesc, false, false));
+        let metricsV2 = getHistogramMetrics(hist, dummyDesc, false, false);
         'mainLoop: for metric in metricsV2 {
             for (label, allowedValues) in filterByLabels {
                 if !allowedValues.Contains(metric.VariableLabels.get(label).map(|s| s.as_str()).unwrap_or("")) {
@@ -382,4 +374,7 @@ pub struct MetricsGroup {
     /// Collect() call. This is protected by the `bucketsLock`.
     pub bucketsLock: parking_lot::Mutex<()>,
     pub buckets: parking_lot::RwLock<Vec<String>>,
+
+    /// The Prometheus descriptors of the group, built on first use (after `AddExtraLabels`).
+    pub descs: std::sync::OnceLock<Vec<prom::Desc>>,
 }

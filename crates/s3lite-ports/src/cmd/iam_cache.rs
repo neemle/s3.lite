@@ -9,10 +9,9 @@ use crate::prelude::*;
 use crate::s3_client::pkg::set;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
-use crate::vendor::xsync;
 use s3lite_auth::jwt;
 use s3lite_types::reloc::iam::{
-    iamRevisionIndex, iamStorageWatcher, statusDisabled, GroupInfo, IAMUserType, MappedPolicy, PolicyDoc, UserIdentity,
+    iamRevisionIndex, iamStorageWatcher, statusDisabled, GroupInfo, IAMUserType, MappedPolicy, MappedPolicyMap, PolicyDoc, UserIdentity,
     UsersSysType,
 };
 
@@ -27,20 +26,20 @@ pub struct iamCache {
     // map of regular username to credentials
     pub iamUsersMap: HashMap<String, UserIdentity>,
     // map of regular username to policy names
-    pub iamUserPolicyMap: Arc<xsync::MapOf<String, MappedPolicy>>,
+    pub iamUserPolicyMap: Arc<MappedPolicyMap>,
 
     // STS accounts are loaded on demand and not via the periodic IAM reload.
     // map of STS access key to credentials
     pub iamSTSAccountsMap: HashMap<String, UserIdentity>,
     // map of STS access key to policy names
-    pub iamSTSPolicyMap: Arc<xsync::MapOf<String, MappedPolicy>>,
+    pub iamSTSPolicyMap: Arc<MappedPolicyMap>,
 
     // map of group names to group info
     pub iamGroupsMap: HashMap<String, GroupInfo>,
     // map of user names to groups they are a member of
     pub iamUserGroupMemberships: HashMap<String, set::StringSet>,
     // map of group names to policy names
-    pub iamGroupPolicyMap: Arc<xsync::MapOf<String, MappedPolicy>>,
+    pub iamGroupPolicyMap: Arc<MappedPolicyMap>,
 }
 
 pub fn newIamCache() -> iamCache {
@@ -49,12 +48,12 @@ pub fn newIamCache() -> iamCache {
         revisions: None,
         iamPolicyDocsMap: HashMap::new(),
         iamUsersMap: HashMap::new(),
-        iamUserPolicyMap: Arc::new(xsync::NewMapOf::<String, MappedPolicy>()),
+        iamUserPolicyMap: Arc::new(MappedPolicyMap::new()),
         iamSTSAccountsMap: HashMap::new(),
-        iamSTSPolicyMap: Arc::new(xsync::NewMapOf::<String, MappedPolicy>()),
+        iamSTSPolicyMap: Arc::new(MappedPolicyMap::new()),
         iamGroupsMap: HashMap::new(),
         iamUserGroupMemberships: HashMap::new(),
-        iamGroupPolicyMap: Arc::new(xsync::NewMapOf::<String, MappedPolicy>()),
+        iamGroupPolicyMap: Arc::new(MappedPolicyMap::new()),
     }
 }
 
@@ -114,7 +113,7 @@ impl iamCache {
 pub trait iamMappingLoader: Send + Sync {
     fn getUsersSysType(&self) -> UsersSysType;
     async fn loadGroup(&self, ctx: &Ctx, group: &str, m: &mut HashMap<String, GroupInfo>) -> Result<()>;
-    async fn loadMappedPolicy(&self, ctx: &Ctx, name: &str, userType: IAMUserType, isGroup: bool, m: &xsync::MapOf<String, MappedPolicy>) -> Result<()>;
+    async fn loadMappedPolicy(&self, ctx: &Ctx, name: &str, userType: IAMUserType, isGroup: bool, m: &MappedPolicyMap) -> Result<()>;
 }
 
 impl iamCache {
@@ -523,18 +522,17 @@ impl iamCache {
     // completed. The map namespace is part of the authorization record's identity.
     pub fn cachedMappedPolicy(&self, name: &str, userType: IAMUserType, isGroup: bool) -> (MappedPolicy, bool) {
         let c = self;
-        let (mp, ok): (MappedPolicy, bool);
-        if isGroup {
-            (mp, ok) = c.iamGroupPolicyMap.Load(&name.to_string());
+        let policies = if isGroup {
+            &c.iamGroupPolicyMap
         } else if userType == stsUser {
-            (mp, ok) = c.iamSTSPolicyMap.Load(&name.to_string());
+            &c.iamSTSPolicyMap
         } else {
-            (mp, ok) = c.iamUserPolicyMap.Load(&name.to_string());
+            &c.iamUserPolicyMap
+        };
+        match policies.get(name).map(|r| r.value().clone()) {
+            Some(mp) if c.mappingAllowed(&getMappedPolicyPath(name, userType, isGroup), &mp) => (mp, true),
+            _ => (MappedPolicy::default(), false),
         }
-        if !ok || !c.mappingAllowed(&getMappedPolicyPath(name, userType, isGroup), &mp) {
-            return (MappedPolicy::default(), false);
-        }
-        return (mp, true);
     }
 }
 

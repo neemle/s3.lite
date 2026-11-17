@@ -202,15 +202,12 @@ impl S3Select {
 
     /// Open - opens S3 object by using callback for SQL selection query.
     /// Currently CSV, JSON and Apache Parquet formats are supported.
-    pub fn Open(&mut self, mut rsc: Box<dyn crate::vendor::io::ReadSeekCloser>) -> Result<()> {
+    pub fn Open(&mut self, mut rsc: Box<dyn ReadSeekCloser>) -> Result<()> {
         let (offset, length) = self.ScanRange.StartLen()?;
-        let mut seekDirection = crate::vendor::io::SeekStart;
-        if offset < 0 {
-            seekDirection = crate::vendor::io::SeekEnd;
-        }
+        let start = scanStart(offset);
         match self.Input.format.as_str() {
             csvFormat => {
-                rsc.Seek(offset, seekDirection)?;
+                std::io::Seek::seek(&mut rsc, start)?;
                 let shared = Arc::new(PMutex::new(rsc));
                 let mut rc: Box<dyn IoReadCloser + Send> = Box::new(sharedReadSeekCloser(shared.clone()));
                 if length != -1 {
@@ -251,7 +248,7 @@ impl S3Select {
                 Ok(())
             }
             jsonFormat => {
-                rsc.Seek(offset, seekDirection)?;
+                std::io::Seek::seek(&mut rsc, start)?;
                 let shared = Arc::new(PMutex::new(rsc));
                 let mut rc: Box<dyn IoReadCloser + Send> = Box::new(sharedReadSeekCloser(shared.clone()));
                 if length != -1 {

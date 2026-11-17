@@ -1,7 +1,7 @@
 //! The persisted cache stream (S2 compressed msgp: version, then `true, name, metadata` per entry, `false` at the end):
 //! writer and reader contract, truncation and corruption, the block writer, and the Go-written golden stream.
 use super::common::*;
-use s3lite_gostd::vendor::s2;
+use s3lite_s2 as s2;
 use s3lite_metacache::cmd::*;
 use s3lite_testkit::catch_panic;
 use std::sync::Arc;

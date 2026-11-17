@@ -279,7 +279,7 @@ pub async fn Connect(ctx: CancellationToken, opts: Option<&ConnectionOptions>) -
             };
 
             let certificate = certs::NewCertificate(&env::Get(EnvKESClientCert, ""), &env::Get(EnvKESClientKey, ""), loadX509KeyPair)?;
-            certificate.Watch(&s3lite_ctx::Ctx::from(ctx.clone()), Duration::from_secs(15 * 60), crate::vendor::syscall::SIGHUP);
+            certificate.Watch(&s3lite_ctx::Ctx::from(ctx.clone()), Duration::from_secs(15 * 60), certs::SIGHUP);
 
             let certificate = Arc::new(certificate);
             conf.GetClientCertificate = Some(Box::new(move |_: &tls::CertificateRequestInfo| {

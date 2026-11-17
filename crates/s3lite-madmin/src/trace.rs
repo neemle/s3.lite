@@ -371,7 +371,7 @@ impl ServiceTraceOpts {
     }
 
     // AddParams will add parameters to a URL.
-    pub fn AddParams(&self, u: &mut crate::vendor::net_url::Values) {
+    pub fn AddParams(&self, u: &mut s3lite_urlkit::Values) {
         u.Set("err", &self.OnlyErrors.to_string());
         u.Set("s3", &self.S3.to_string());
         u.Set("internal", &self.Internal.to_string());

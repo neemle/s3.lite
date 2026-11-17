@@ -2,7 +2,6 @@
 use super::super::*;
 use crate::prelude::*;
 use crate::vendor::errors;
-use crate::vendor::io;
 use super::*;
 
 // Go `type X GenericError` + `func (e X) Error() string`: every such type gets

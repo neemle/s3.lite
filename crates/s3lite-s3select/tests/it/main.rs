@@ -1,5 +1,6 @@
 //! Integration tests of s3lite-s3select: public contract only (`s3lite_s3select::*`).
 mod codecs_go;
+mod csv_writer_quote;
 mod contract;
 mod e2e_go;
 mod go_pkgdiff_time;

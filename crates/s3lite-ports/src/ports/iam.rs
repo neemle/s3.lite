@@ -3,10 +3,9 @@ pub use s3lite_types::reloc::iam::iamStorageWatcher;
 use crate::cmd::iam_cache::iamCache;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
-use crate::vendor::xsync;
 use s3lite_etcd::cmd::options;
 use s3lite_types::reloc::iam::{
-    iamRevisionIndex, iamWatchEvent, GroupInfo, IAMUserType, MappedPolicy, PolicyDoc, UserIdentity, UsersSysType,
+    iamRevisionIndex, iamWatchEvent, GroupInfo, IAMUserType, MappedPolicy, MappedPolicyMap, PolicyDoc, UserIdentity, UsersSysType,
 };
 use std::any::Any;
 
@@ -60,13 +59,13 @@ pub trait IAMStorageAPI: Send + Sync {
         &self,
         ctx: &Ctx,
         key: MappedPolicyKey<'_>,
-        m: &xsync::MapOf<String, MappedPolicy>,
+        m: &MappedPolicyMap,
     ) -> Result<()>;
     async fn loadMappedPolicyWithRetry(
         &self,
         ctx: &Ctx,
         key: MappedPolicyKey<'_>,
-        m: &xsync::MapOf<String, MappedPolicy>,
+        m: &MappedPolicyMap,
         retries: i64,
     ) -> Result<()>;
     async fn loadMappedPolicies(
@@ -74,7 +73,7 @@ pub trait IAMStorageAPI: Send + Sync {
         ctx: &Ctx,
         userType: IAMUserType,
         isGroup: bool,
-        m: &xsync::MapOf<String, MappedPolicy>,
+        m: &MappedPolicyMap,
     ) -> Result<()>;
     async fn saveIAMConfig(
         &self,

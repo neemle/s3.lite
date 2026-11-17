@@ -102,8 +102,8 @@ pub async fn newErasureServerPools(ctx: &Ctx, endpointServerPools: EndpointServe
             return Err(anyhow!("parity validation returned an error: {} <- ({}, {}), for pool({})", e, commonParityDrives, ep.DrivesPerSet, units::ordinal(i + 1)));
         }
 
-        let r = bootstrapTrace("waitForFormatErasure: loading disks", async {
-            waitForFormatErasure(local, &ep.Endpoints, i + 1, ep.SetCount, ep.DrivesPerSet, &deploymentID, deps.engine.as_ref()).await
+        let r = bootstrapTrace(&*deps, "waitForFormatErasure: loading disks", async {
+            waitForFormatErasure(&deps, &FormatPool { firstDisk: local, endpoints: &ep.Endpoints, poolCount: i + 1, setCount: ep.SetCount, setDriveCount: ep.DrivesPerSet, deploymentID: &deploymentID }).await
         }).await;
         match r {
             Ok((d, f)) => {
@@ -123,7 +123,7 @@ pub async fn newErasureServerPools(ctx: &Ctx, endpointServerPools: EndpointServe
             return Err(anyhow!("all pools must have same deployment ID - expected {}, got {} for pool({})", deploymentID, formats[i].as_ref().unwrap().ID, units::ordinal(i + 1)));
         }
 
-        let r = bootstrapTrace(&format!("newErasureSets: initializing {} pool", units::ordinal(i + 1)), async {
+        let r = bootstrapTrace(&*deps, &format!("newErasureSets: initializing {} pool", units::ordinal(i + 1)), async {
             newErasureSets(ctx, ep.clone(), storageDisks[i].clone(), formats[i].clone().unwrap(), commonParityDrives, i, deps.clone()).await
         }).await;
         serverPools[i] = Some(r?);
@@ -144,7 +144,7 @@ pub async fn newErasureServerPools(ctx: &Ctx, endpointServerPools: EndpointServe
 
     let serverPools: Vec<Arc<erasureSets>> = serverPools.into_iter().map(|p| p.unwrap()).collect();
 
-    if !app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
+    if !deps.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
         let mut m: HashMap<String, Arc<dyn StorageAPI>> = HashMap::with_capacity(localDrives.len());
         for drive in &localDrives {
             m.insert(drive.Endpoint().String(), drive.clone());
@@ -175,13 +175,13 @@ pub async fn newErasureServerPools(ctx: &Ctx, endpointServerPools: EndpointServe
     *z.poolMeta.write() = newPoolMeta(&z, &poolMeta::default());
     z.poolMeta.write().dontSave = true;
 
-    let leader_lock = bootstrapTrace("newSharedLock", async {
+    let leader_lock = bootstrapTrace(&*deps, "newSharedLock", async {
         newSharedLock(GlobalContext.clone(), z.clone(), "leader.lock".to_string(), deps.shared_lock_timeout.clone())
     }).await;
 
     // Start self healing after the object initialization
     // so various tasks will be useful
-    bootstrapTrace("initAutoHeal", async {
+    bootstrapTrace(&*deps, "initAutoHeal", async {
         initAutoHeal(&GlobalContext, z.clone()).await;
     }).await;
 
@@ -190,7 +190,7 @@ pub async fn newErasureServerPools(ctx: &Ctx, endpointServerPools: EndpointServe
 
     let mut attempt = 1;
     loop {
-        let err = bootstrapTrace(&format!("poolMeta.Init: loading pool metadata, attempt: {}", attempt), async {
+        let err = bootstrapTrace(&*deps, &format!("poolMeta.Init: loading pool metadata, attempt: {}", attempt), async {
             z.Init(ctx).await // Initializes all pools.
         }).await;
         if let Err(err) = err {
@@ -223,7 +223,7 @@ pub async fn newErasureServerPools(ctx: &Ctx, endpointServerPools: EndpointServe
 
 impl erasureServerPools {
     pub async fn cleanupStaleMPCache(&self, ctx: &Ctx) {
-        let timer = tokio::time::sleep(app().cfg.api_config.getStaleUploadsCleanupInterval());
+        let timer = tokio::time::sleep(self.deps.cfg.api_config.getStaleUploadsCleanupInterval());
         tokio::pin!(timer);
 
         loop {
@@ -234,7 +234,7 @@ impl erasureServerPools {
                 _ = &mut timer => {
                     // z.mpCache.Range(...)
                     self.mpCache.retain(|id, info| {
-                        if Timestamp::now().signed_duration_since(*info.Initiated).to_std().unwrap_or_default() >= app().cfg.api_config.getStaleUploadsExpiry() {
+                        if Timestamp::now().signed_duration_since(*info.Initiated).to_std().unwrap_or_default() >= self.deps.cfg.api_config.getStaleUploadsExpiry() {
                             // z.mpCache.Delete(id)
                             // No need to notify to peers, each node will delete its own cache.
                             return false;
@@ -243,7 +243,7 @@ impl erasureServerPools {
                     });
 
                     // Reset for the next interval
-                    timer.as_mut().reset(tokio::time::Instant::now() + app().cfg.api_config.getStaleUploadsCleanupInterval());
+                    timer.as_mut().reset(tokio::time::Instant::now() + self.deps.cfg.api_config.getStaleUploadsCleanupInterval());
                 }
             }
         }

@@ -64,3 +64,11 @@ fn check_local_server_addr_accepts_wildcard_and_rejects_garbage() {
     hostnet::CheckLocalServerAddr("0.0.0.0:9000").unwrap();
     assert!(hostnet::CheckLocalServerAddr("not an address").is_err());
 }
+
+#[test]
+fn get_host_ip_works_outside_any_tokio_runtime() {
+    // A plain #[test] has no runtime: the lookup used to panic with "no reactor running" (tokio's lookup_host).
+    let ips = hostnet::getHostIP("localhost").expect("localhost resolves");
+    assert!(ips.Contains("127.0.0.1") || ips.Contains("::1"), "{ips:?}");
+    assert!(hostnet::getHostIP("no-such-host.invalid").is_err());
+}

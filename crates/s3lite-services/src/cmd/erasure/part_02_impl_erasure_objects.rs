@@ -390,7 +390,7 @@ async fn cleanupDeletedOnDisk(ctx: Ctx, xl: Arc<dyn XlStorageHost>, sleeper: Arc
         Ok(())
     });
     for ddir in ddirs {
-        let w = xioutil::NewDeadlineWorker(app().cfg.drive_config.read().GetMaxTimeout());
+        let w = xioutil::NewDeadlineWorker(xl.drive_max_timeout());
         let (ctx, drivePath, xl, sleeper) = (ctx.clone(), drivePath.clone(), xl.clone(), sleeper.clone());
         let _ = w.Run(move || -> Result<()> {
             let wait = sleeper.Timer(&ctx);

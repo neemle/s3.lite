@@ -115,13 +115,13 @@ pub async fn getHostFromSrv(records: &[dns::SrvRecord]) -> String {
 // Disabling compression for encrypted enabled requests.
 // Using compression and encryption together enables room for side channel attacks.
 // Eliminate non-compressible objects by extensions/content-types.
-pub fn isCompressible(header: &HeaderMap, object: &str) -> bool {
-    let cfg = {
-        let _g = app().cfg.compress_config_mu.lock();
-        app().cfg.compress_config.read().clone()
+pub fn isCompressible(cfg: &ConfigState, header: &HeaderMap, object: &str) -> bool {
+    let compress = {
+        let _g = cfg.compress_config_mu.lock();
+        cfg.compress_config.read().clone()
     };
 
-    !excludeForCompression(header, object, &cfg)
+    !excludeForCompression(header, object, &compress)
 }
 
 // Eliminate the non-compressible objects.

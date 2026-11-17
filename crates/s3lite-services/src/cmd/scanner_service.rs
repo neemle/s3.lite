@@ -20,12 +20,19 @@ pub struct ScannerService {
     pub heal: &'static HealState,
     /// The cluster-wide leader lock slot (`app().infra.leader_lock`), read when a scan run starts.
     pub leader_lock: &'static Svc<sharedLock>,
+    /// The host of the local drives, for the directory reads of the scan.
+    pub host: RootXlStorageHost,
+    /// The topology and mode flags of the node (erasure mode, node name, host).
+    pub rt: &'static RuntimeState,
+    /// The trace bus the scan publishes to.
+    pub tele: &'static TeleState,
 }
 
 impl ScannerService {
     /// The service over a process state.
     pub fn of(app: &'static AppState) -> Self {
-        Self { scanner: &app.scanner, heal: &app.heal, leader_lock: &app.infra.leader_lock }
+        Self { scanner: &app.scanner, heal: &app.heal, leader_lock: &app.infra.leader_lock,
+            host: RootXlStorageHost::of(app), rt: &app.rt, tele: &app.tele }
     }
 
     /// Sleeps `base` times the scanner sleeper factor and records the time the scanner yielded.

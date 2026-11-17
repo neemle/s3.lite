@@ -181,6 +181,7 @@ impl erasureObjects {
         let drivePath = disk.Endpoint().Path.clone();
         let sleeper = self.deps.scanner.delete_multipart_cleanup_sleeper.clone();
         let xl = self.deps.xl.clone();
+        let cfg = self.deps.cfg;
 
         // readDirFn's filter is synchronous: list the entries first, then run the (async) deadline workers.
         for shaDir in readDirNames(&*xl, &pathJoin(&[&drivePath, sysMetaMultipartBucket])) {
@@ -201,11 +202,11 @@ impl erasureObjects {
                     modTime = fi.ModTime;
                     wait.await;
                 }
-                if time_Since(&modTime) < app().cfg.api_config.getStaleUploadsExpiry() {
+                if time_Since(&modTime) < cfg.api_config.getStaleUploadsExpiry() {
                     hasSkippedUploads = true;
                     continue;
                 }
-                let w = xioutil::NewDeadlineWorker(app().cfg.drive_config.read().GetMaxTimeout());
+                let w = xioutil::NewDeadlineWorker(xl.drive_max_timeout());
                 let drivePath = drivePath.clone();
                 let sleeper = sleeper.clone();
                 let xl = xl.clone();
@@ -221,7 +222,7 @@ impl erasureObjects {
             if hasSkippedUploads {
                 continue;
             }
-            let w = xioutil::NewDeadlineWorker(app().cfg.drive_config.read().GetMaxTimeout());
+            let w = xioutil::NewDeadlineWorker(xl.drive_max_timeout());
             let drivePath = drivePath.clone();
             let sleeper = sleeper.clone();
             let xl = xl.clone();
@@ -244,13 +245,13 @@ impl erasureObjects {
                 Ok(vi) => vi,
                 Err(err) => continue,
             };
-            let w = xioutil::NewDeadlineWorker(app().cfg.drive_config.read().GetMaxTimeout());
+            let w = xioutil::NewDeadlineWorker(xl.drive_max_timeout());
             let drivePath = drivePath.clone();
             let sleeper = sleeper.clone();
             let xl = xl.clone();
             let _ = w.Run(move || -> Result<()> {
                 let wait = sleeper.Timer(&GlobalContext);
-                if time_Since(&vi.Created) > app().cfg.api_config.getStaleUploadsExpiry() {
+                if time_Since(&vi.Created) > cfg.api_config.getStaleUploadsExpiry() {
                     let pathUUID = mustGetUUID();
                     let targetPath = pathJoin(&[&drivePath, sysMetaTmpDeletedBucket, &pathUUID]);
 

@@ -40,16 +40,16 @@ impl adminAPIHandlers {
     }
 }
 
-pub async fn proxyDecommissionRequest(ctx: &Ctx, defaultEndPoint: &Endpoint, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) -> bool {
+pub async fn proxyDecommissionRequest(rt: &RuntimeState, ctx: &Ctx, defaultEndPoint: &Endpoint, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) -> bool {
     let proxy = false;
     let host = env::Get("_MINIO_DECOM_ENDPOINT_HOST", &defaultEndPoint.Host);
     if host == "" {
         return proxy;
     }
-    let proxyEps = app().rt.proxy_endpoints.read().clone();
+    let proxyEps = rt.proxy_endpoints.read().clone();
     for (nodeIdx, proxyEp) in proxyEps.iter().enumerate() {
         if proxyEp.Host == host && !proxyEp.IsLocal {
-            let (proxied, success) = proxyRequestByNodeIndex(ctx, w, r, nodeIdx as i32, false).await;
+            let (proxied, success) = proxyRequestByNodeIndex(&ProxyCtx { rt, ctx }, w, r, nodeIdx as i32, false).await;
             if proxied && success {
                 return true;
             }

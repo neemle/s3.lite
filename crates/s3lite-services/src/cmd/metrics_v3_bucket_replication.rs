@@ -105,7 +105,7 @@ pub fn loadBucketReplicationMetrics(app: &AppState, ctx: &Ctx, m: &mut MetricVal
     };
 
     let replStats = currentReplicationStats();
-    let bucketReplStats = crate::vendor::prometheus::block_on_any(replStats.getAllLatest(&dataUsageInfo.BucketsUsage)).unwrap_or_default();
+    let bucketReplStats = s3lite_rt::block_on(replStats.getAllLatest(&dataUsageInfo.BucketsUsage)).unwrap_or_default();
     for bucket in buckets.iter() {
         if let Some(s) = bucketReplStats.get(bucket) {
             let stats = &s.ReplicationStats;

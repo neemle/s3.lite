@@ -23,15 +23,15 @@ use crate::internal::mcontext;
 use crate::internal::rest;
 use super::*;
 
-pub fn getNodeHealthMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub fn getNodeHealthMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(60),
         metricsGroupOpts: opts,
         ..Default::default()
     };
-    mg.RegisterRead(|_ctx: Ctx| async move {
+    mg.RegisterRead(app, move |_ctx: Ctx| async move {
         let mut metrics: Vec<MetricV2> = Vec::with_capacity(16);
-        let (nodesUp, nodesDown) = app().notify.notification_sys.read().clone().unwrap().GetPeerOnlineCount();
+        let (nodesUp, nodesDown) = app.notify.notification_sys.read().clone().unwrap().GetPeerOnlineCount();
         metrics.push(MetricV2 {
             Description: getNodeOnlineTotalMD(),
             Value: nodesUp as f64,
@@ -47,15 +47,15 @@ pub fn getNodeHealthMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     Arc::new(mg)
 }
 
-pub fn getSrvHealingMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub fn getSrvHealingMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(10),
         metricsGroupOpts: opts,
         ..Default::default()
     };
-    mg.RegisterRead(|_ctx: Ctx| async move {
+    mg.RegisterRead(app, move |_ctx: Ctx| async move {
         let mut metrics: Vec<MetricV2> = Vec::new();
-        let bgSeq = match app().heal.background_heal_state.getHealSequenceByToken(bgHealingUUID) {
+        let bgSeq = match app.heal.background_heal_state.getHealSequenceByToken(bgHealingUUID) {
             (Some(bgSeq), true) => bgSeq,
             _ => {
                 return metrics;
@@ -123,18 +123,18 @@ pub fn getObjectsScanned(seq: &healSequence) -> Vec<MetricV2> {
     return m;
 }
 
-pub fn getDistLockMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub fn getDistLockMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(1),
         metricsGroupOpts: opts,
         ..Default::default()
     };
-    mg.RegisterRead(|ctx: Ctx| async move {
-        if !app().rt.is_dist_erasure.load(Ordering::SeqCst) {
+    mg.RegisterRead(app, move |ctx: Ctx| async move {
+        if !app.rt.is_dist_erasure.load(Ordering::SeqCst) {
             return vec![];
         }
 
-        let st = app().infra.lock_server.read().clone().unwrap().stats();
+        let st = app.infra.lock_server.read().clone().unwrap().stats();
 
         let mut metrics: Vec<MetricV2> = Vec::with_capacity(3);
         metrics.push(MetricV2 {
@@ -175,16 +175,16 @@ pub fn getDistLockMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     Arc::new(mg)
 }
 
-pub fn getNotificationMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub fn getNotificationMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(10),
         metricsGroupOpts: opts,
         ..Default::default()
     };
-    mg.RegisterRead(|ctx: Ctx| async move {
+    mg.RegisterRead(app, move |ctx: Ctx| async move {
         let mut metrics: Vec<MetricV2> = Vec::with_capacity(3);
 
-        if let Some(eventNotifier) = app().notify.event_notifier.read().clone() {
+        if let Some(eventNotifier) = app.notify.event_notifier.read().clone() {
             let nstats = eventNotifier.targetList.Stats();
             metrics.push(MetricV2 {
                 Description: MetricDescription {
@@ -282,7 +282,7 @@ pub fn getNotificationMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
             }
         }
 
-        let lstats = app().notify.lambda_target_list.read().clone().unwrap().Stats();
+        let lstats = app.notify.lambda_target_list.read().clone().unwrap().Stats();
         for (_, st) in lstats.TargetStats.iter() {
             metrics.push(MetricV2 {
                 Description: MetricDescription {

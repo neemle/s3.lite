@@ -7,6 +7,19 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf};
 mod pipe;
 pub use pipe::{pipe, spawn_pipe, PipeFinisher, PipeHandle, PipeReader, PipeWriter};
 
+/// A synchronous reader that is closed explicitly and may be closed from another thread while a read is running (`&self`
+/// on both methods): what an object stream owned by several holders needs. The native form is an `AsyncRead` that is
+/// closed by dropping it; this trait is what is left of Go's `io.ReadCloser` until the holders are rewritten.
+pub trait ReadCloser: Send + Sync {
+    fn Read(&self, p: &mut [u8]) -> anyhow::Result<usize>;
+    fn Close(&self) -> anyhow::Result<()>;
+}
+
+/// An explicit close (Go's `io.Closer`) for the readers and writers of the ioutil helpers; the native form is `Drop`.
+pub trait IoCloser {
+    fn Close(&mut self) -> anyhow::Result<()>;
+}
+
 /// A blocking `std::io::Read` as an `AsyncRead`: the read runs inline in `poll_read` (never `Pending`). It is meant for
 /// sources that are in memory, file backed or an already blocking pipe, which block the same way when read directly.
 pub struct BlockingRead<R>(pub R);

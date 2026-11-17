@@ -24,7 +24,7 @@ use crate::internal::rest;
 use super::*;
 
 // replication metrics for each node - published to the cluster endpoint with nodename as label
-pub fn getReplicationNodeMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub fn getReplicationNodeMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(60),
         metricsGroupOpts: opts,
@@ -33,11 +33,11 @@ pub fn getReplicationNodeMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> 
     const Online: i32 = 1;
     const Offline: i32 = 0;
 
-    mg.RegisterRead(|_ctx: Ctx| async move {
+    mg.RegisterRead(app, move |_ctx: Ctx| async move {
         let mut ml: Vec<MetricV2> = Vec::new();
         // common operational metrics for bucket replication and site replication - published
         // at cluster level
-        if let Some(rStats) = app().repl.replication_stats.load_full() {
+        if let Some(rStats) = app.repl.replication_stats.load_full() {
             let qs = rStats.getNodeQueueStatsSummary();
             let mut activeWorkersCount = MetricV2 {
                 Description: getClusterReplActiveWorkersCountMD(),
@@ -131,7 +131,7 @@ pub fn getReplicationNodeMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> 
                 MetricV2 { Description: getClusterReplMRFDroppedBytesMD(), Value: qs.MRFStats.TotalDroppedBytes as f64, ..Default::default() },
             ];
         }
-        for (ep, health) in app().repl.bucket_target_sys.read().clone().unwrap().healthStats().iter() {
+        for (ep, health) in app.repl.bucket_target_sys.read().clone().unwrap().healthStats().iter() {
             // link latency current
             let mut m = MetricV2 {
                 Description: getClusterRepLinkLatencyCurrMD(),
@@ -209,18 +209,18 @@ pub fn getReplicationNodeMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> 
 }
 
 // replication metrics for site replication
-pub fn getReplicationSiteMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub fn getReplicationSiteMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(60),
         metricsGroupOpts: opts,
         ..Default::default()
     };
-    mg.RegisterRead(|_ctx: Ctx| async move {
+    mg.RegisterRead(app, move |_ctx: Ctx| async move {
         let mut ml: Vec<MetricV2> = vec![];
 
         // metrics pertinent to site replication - overall roll up.
-        if app().repl.site_replication_sys.isEnabled() {
-            let m = match app().repl.site_replication_sys.getSiteMetrics().await {
+        if app.repl.site_replication_sys.isEnabled() {
+            let m = match app.repl.site_replication_sys.getSiteMetrics().await {
                 Ok(m) => m,
                 Err(err) => {
                     metricsLogIf(&GlobalContext, err, &[]);
@@ -355,12 +355,12 @@ pub fn getReplicationSiteMetrics(opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> 
     Arc::new(mg)
 }
 
-pub fn getSrvVersionMetrics() -> Arc<MetricsGroupV2> {
+pub fn getSrvVersionMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(10),
         ..Default::default()
     };
-    mg.RegisterRead(|_ctx: Ctx| async move {
+    mg.RegisterRead(app, move |_ctx: Ctx| async move {
         let mut metrics: Vec<MetricV2> = Vec::new();
         metrics.push(MetricV2 {
             Description: getSrvCommitMD(),

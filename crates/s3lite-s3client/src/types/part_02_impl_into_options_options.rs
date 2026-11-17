@@ -9,8 +9,9 @@ use super::super::pkg::credentials::Credentials;
 use super::super::pkg::encrypt::ServerSide;
 use super::super::pkg::tags::Tags;
 use super::*;
+use crate::transport::{IntoClientTransport, TransportHandle};
 
-impl<T> IntoOptions for Options<T> {
+impl<T: IntoClientTransport> IntoOptions for Options<T> {
     fn into_options(self) -> ClientOptions {
         ClientOptions {
             Creds: self.Creds,
@@ -20,11 +21,12 @@ impl<T> IntoOptions for Options<T> {
             TrailingHeaders: self.TrailingHeaders,
             MaxRetries: self.MaxRetries,
             TLS: self.TLS,
+            Transport: TransportHandle(self.Transport.into_client_transport()),
         }
     }
 }
 
-impl<'a, T> IntoOptions for &'a Options<T> {
+impl<'a, T: IntoClientTransport + Clone> IntoOptions for &'a Options<T> {
     fn into_options(self) -> ClientOptions {
         ClientOptions {
             Creds: self.Creds.clone(),
@@ -34,6 +36,7 @@ impl<'a, T> IntoOptions for &'a Options<T> {
             TrailingHeaders: self.TrailingHeaders,
             MaxRetries: self.MaxRetries,
             TLS: self.TLS.clone(),
+            Transport: TransportHandle(self.Transport.clone().into_client_transport()),
         }
     }
 }

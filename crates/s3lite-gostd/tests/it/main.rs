@@ -1,4 +1,3 @@
 //! Integration tests of the gostd shims that need nothing but this crate (moved from the root `tests/`).
-mod csv_writer_quote;
+mod dnscache_no_runtime;
 mod errors_shared_copy;
-mod golden_s2;

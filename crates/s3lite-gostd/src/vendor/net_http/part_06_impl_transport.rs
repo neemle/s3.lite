@@ -8,7 +8,7 @@ use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::task::{Context as TaskContext, Poll};
 use super::super::net_textproto::{self as textproto, MIMEHeader};
-use super::super::net_url as url;
+use s3lite_urlkit as url;
 use super::*;
 
 impl Transport {

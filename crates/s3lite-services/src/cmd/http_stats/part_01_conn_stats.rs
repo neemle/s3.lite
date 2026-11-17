@@ -4,7 +4,6 @@ use crate::prelude::*;
 use parking_lot::RwLock as PLRwLock;
 use std::sync::atomic::{AtomicI32, AtomicU64, Ordering};
 use crate::vendor::net_http as http;
-use crate::vendor::prometheus;
 use crate::internal::http as xhttp;
 use super::*;
 
@@ -119,10 +118,7 @@ impl bucketHTTPStats {
 
         if let Some(w) = w {
             // Increment the prometheus http request response histogram with API, Bucket
-            bucketHTTPRequestsDuration.With(&prometheus::Labels::from([
-                ("api".to_string(), api.to_string()),
-                ("bucket".to_string(), bucket.to_string()),
-            ])).Observe(w.TTFB().as_secs_f64());
+            bucketHTTPRequestsDuration.with_label_values(&[api, bucket]).observe(w.TTFB().as_secs_f64());
         }
 
         let mut httpStats = self.httpStats.write();

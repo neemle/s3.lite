@@ -36,51 +36,52 @@ pub const probeObject: &str = "probeobject";
 
 /// checkWarmBackend checks if tier config credentials have sufficient privileges
 /// to perform all operations defined in the WarmBackend interface.
+///
+/// The probe object is removed again whenever the put succeeded, also when the get fails (upstream leaves it behind
+/// on the tier in that case). The removal after a failed get is best effort: the error of the get is the one reported.
 pub async fn checkWarmBackend(w: &dyn WarmBackend) -> Result<()> {
     let remoteVersionIDv = match w.Put(probeObject, Box::new(std::io::Cursor::new(b"s3.lite!".to_vec())), 5).await {
         Ok(v) => v,
-        Err(err) => {
-            if s3lite_errkit::find::<_, BackendDown>(&err).is_some() {
-                return Err(err);
-            }
-            return Err(anyhow::Error::new(tierPermErr {
-                Op: tierPut,
-                Err: err,
-            }));
-        }
+        Err(err) => return Err(probeError(err, tierPut)),
     };
-
     match w.Get(probeObject, remoteVersionID("".to_string()), WarmBackendGetOpts::default()).await {
         Ok(mut r) => {
             // xhttp.DrainBody(r): discard remaining bytes, then drop (close).
             let _ = tokio::io::copy(&mut r, &mut tokio::io::sink()).await;
         }
         Err(err) => {
-            if s3lite_errkit::find::<_, BackendDown>(&err).is_some() {
-                return Err(err);
+            if s3lite_errkit::find::<_, BackendDown>(&err).is_none() {
+                // The put went through: do not leave the probe object on the tier.
+                let _ = w.Remove(probeObject, remoteVersionIDv).await;
             }
-            if isErrBucketNotFound(&err) {
-                return Err(anyhow::Error::new(errTierBucketNotFound.clone()));
-            } else if isErrSignatureDoesNotMatch(&err) {
-                return Err(anyhow::Error::new(errTierInvalidCredentials.clone()));
-            } else {
-                return Err(anyhow::Error::new(tierPermErr {
-                    Op: tierGet,
-                    Err: err,
-                }));
-            }
+            return Err(probeGetError(err));
         }
     }
-    if let Err(err) = w.Remove(probeObject, remoteVersionIDv).await {
-        if s3lite_errkit::find::<_, BackendDown>(&err).is_some() {
-            return Err(err);
-        }
-        return Err(anyhow::Error::new(tierPermErr {
-            Op: tierDelete,
-            Err: err,
-        }));
+    match w.Remove(probeObject, remoteVersionIDv).await {
+        Ok(()) => Ok(()),
+        Err(err) => Err(probeError(err, tierDelete)),
     }
-    Ok(())
+}
+
+// probeError maps a failed probe operation: a down backend is reported as is, anything else as missing privileges.
+fn probeError(err: anyhow::Error, op: tierOp) -> anyhow::Error {
+    if s3lite_errkit::find::<_, BackendDown>(&err).is_some() {
+        return err;
+    }
+    anyhow::Error::new(tierPermErr { Op: op, Err: err })
+}
+
+// probeGetError is probeError for the get, which also tells a missing bucket and bad credentials apart.
+fn probeGetError(err: anyhow::Error) -> anyhow::Error {
+    if s3lite_errkit::find::<_, BackendDown>(&err).is_some() {
+        err
+    } else if isErrBucketNotFound(&err) {
+        anyhow::Error::new(errTierBucketNotFound.clone())
+    } else if isErrSignatureDoesNotMatch(&err) {
+        anyhow::Error::new(errTierInvalidCredentials.clone())
+    } else {
+        anyhow::Error::new(tierPermErr { Op: tierGet, Err: err })
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]

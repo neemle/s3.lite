@@ -2,8 +2,8 @@
 use super::super::*;
 use crate::prelude::*;
 use crate::vendor::errors;
-use crate::vendor::io;
-use crate::vendor::s2;
+use s3lite_rt::io;
+use s3lite_s2 as s2;
 use crate::internal::bpool;
 use crate::internal::ioutil as xioutil;
 use futures::future::BoxFuture;

@@ -25,7 +25,7 @@ fn pre_start_defaults() {
     let pre = serverEnv();
     assert_eq!(pre.version_unix(), 0);
     assert_eq!(pre.object_max_versions(), i64::MAX);
-    assert!(pre.decrypt_object_meta(&Default::default(), "k", vec![1]).is_err(), "no decrypter before install");
+    assert!(pre.decrypt_object_meta(&Default::default(), &[], "k", vec![1]).is_err(), "no decrypter before install");
 }
 
 fn install_once() {

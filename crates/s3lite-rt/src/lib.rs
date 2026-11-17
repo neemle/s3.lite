@@ -16,6 +16,7 @@ use std::sync::Arc;
 use std::task::{Context, Poll, Wake, Waker};
 
 pub mod io;
+pub mod singleflight;
 pub mod supervisor;
 
 /// Handle of the server runtime, remembered by `block_on` calls made on a multi-thread runtime thread. Sync

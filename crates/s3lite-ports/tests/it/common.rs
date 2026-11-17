@@ -28,7 +28,7 @@ use s3lite_types::cmd::{
 };
 use s3lite_types::reloc::erasure::{copyObjectPlan, objectLockRequest, BitrotVerifier, HealObjectFn, HealthOptions, HealthResult, WalkDirOptions};
 use s3lite_types::reloc::iam::{
-    iamRevisionIndex, iamWatchEvent, GroupInfo, IAMUserType, MappedPolicy, PolicyDoc, UserIdentity, UsersSysType,
+    iamRevisionIndex, iamWatchEvent, GroupInfo, IAMUserType, MappedPolicy, MappedPolicyMap, PolicyDoc, UserIdentity, UsersSysType,
 };
 use s3lite_types::reloc::locking::LockContext;
 use s3lite_types::reloc::readers::{GetObjectReader, PutObjReader};
@@ -40,7 +40,6 @@ use std::sync::{Arc, Mutex};
 use tokio::io::{AsyncRead, AsyncWrite};
 use s3lite_madmin as madmin;
 use s3lite_etcd::cmd::options;
-use s3lite_gostd::vendor::xsync;
 use std::any::Any;
 use s3lite_s3client::pkg::tags;
 
@@ -98,7 +97,7 @@ impl StorageAPI for FakeStorage {
         String::new()
     }
     fn Endpoint(&self) -> Endpoint {
-        Endpoint { URL: s3lite_gostd::vendor::net_url::URL { Path: self.name.clone(), ..Default::default() }, IsLocal: true, ..Default::default() }
+        Endpoint { URL: s3lite_urlkit::URL { Path: self.name.clone(), ..Default::default() }, IsLocal: true, ..Default::default() }
     }
     fn Close(&self) -> Result<()> {
         Ok(())
@@ -569,13 +568,13 @@ impl IAMStorageAPI for FakeIamStore {
     async fn loadGroups(&self, ctx: &Ctx, m: &mut HashMap<String, GroupInfo>) -> Result<()> {
         unsupported("loadGroups")
     }
-    async fn loadMappedPolicy(     &self,     ctx: &Ctx,     key: MappedPolicyKey<'_>,     m: &xsync::MapOf<String, MappedPolicy>,   ) -> Result<()> {
+    async fn loadMappedPolicy(     &self,     ctx: &Ctx,     key: MappedPolicyKey<'_>,     m: &MappedPolicyMap,   ) -> Result<()> {
         unsupported("loadMappedPolicy")
     }
-    async fn loadMappedPolicyWithRetry(     &self,     ctx: &Ctx,     key: MappedPolicyKey<'_>,     m: &xsync::MapOf<String, MappedPolicy>,     retries: i64,   ) -> Result<()> {
+    async fn loadMappedPolicyWithRetry(     &self,     ctx: &Ctx,     key: MappedPolicyKey<'_>,     m: &MappedPolicyMap,     retries: i64,   ) -> Result<()> {
         unsupported("loadMappedPolicyWithRetry")
     }
-    async fn loadMappedPolicies(     &self,     ctx: &Ctx,     userType: IAMUserType,     isGroup: bool,     m: &xsync::MapOf<String, MappedPolicy>,   ) -> Result<()> {
+    async fn loadMappedPolicies(     &self,     ctx: &Ctx,     userType: IAMUserType,     isGroup: bool,     m: &MappedPolicyMap,   ) -> Result<()> {
         unsupported("loadMappedPolicies")
     }
     async fn saveIAMConfig(     &self,     ctx: &Ctx,     item: &(dyn Any + Send + Sync),     path: &str,     opts: Vec<options>,   ) -> Result<()> {

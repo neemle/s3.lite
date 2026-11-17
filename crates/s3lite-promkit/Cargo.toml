@@ -1,0 +1,16 @@
+[package]
+name = "s3lite-promkit"
+description = "Prometheus text exposition for the metrics v2/v3 trees: const-metric samples, unchecked collectors, gatherer merge (tikv prometheus plain model); rank R0"
+license.workspace = true
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+prometheus = { version = "=0.14.0", default-features = false, features = ["process"] }
+
+[lints]
+workspace = true

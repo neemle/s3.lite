@@ -51,8 +51,3 @@ impl IoCloser for ObjectReadSeekCloser {
     }
 }
 
-impl crate::vendor::io::ReadSeekCloser for ObjectReadSeekCloser {
-    fn Seek(&mut self, offset: i64, whence: i32) -> Result<i64> {
-        ObjectReadSeekCloser::Seek(self, offset, whence)
-    }
-}

@@ -250,7 +250,7 @@ impl erasureServerPools {
                 continue;
             }
             // nothing to do if this node is not pool's first node (i.e pool's rebalance 'leader').
-            if !app().rt.endpoints.read()[poolIdx].Endpoints[0].IsLocal {
+            if !self.deps.rt.endpoints.read()[poolIdx].Endpoints[0].IsLocal {
                 continue;
             }
 
@@ -294,7 +294,7 @@ pub const rebalanceMetricSaveMetadata: rebalanceMetric = rebalanceMetric(4);
 
 pub use s3lite_types::reloc::erasure::DataMovementError;
 
-pub fn rebalanceTrace(r: rebalanceMetric, poolIdx: usize, startTime: Timestamp, duration: Duration, err: Option<&Error>, path: &str, sz: i64) -> madmin::TraceInfo {
+pub fn rebalanceTrace(rt: &RuntimeState, r: rebalanceMetric, poolIdx: usize, startTime: Timestamp, duration: Duration, err: Option<&Error>, path: &str, sz: i64) -> madmin::TraceInfo {
     let mut errStr = String::new();
     if let Some(err) = err {
         errStr = err.to_string();
@@ -302,7 +302,7 @@ pub fn rebalanceTrace(r: rebalanceMetric, poolIdx: usize, startTime: Timestamp, 
     madmin::TraceInfo {
         TraceType: madmin::TraceRebalance,
         Time: startTime,
-        NodeName: app().rt.local_node_name.read().clone(),
+        NodeName: rt.local_node_name.read().clone(),
         FuncName: format!("rebalance.{} (pool-id={})", r.String(), poolIdx),
         Duration: duration,
         Path: path.to_string(),
@@ -313,13 +313,14 @@ pub fn rebalanceTrace(r: rebalanceMetric, poolIdx: usize, startTime: Timestamp, 
 }
 
 impl rebalanceMetrics {
-    pub fn log(&self, r: rebalanceMetric, poolIdx: usize, paths: &[String]) -> Box<dyn Fn(i64, Option<&Error>) + Send + Sync> {
+    pub fn log(&self, deps: &ObjectLayerDeps, r: rebalanceMetric, poolIdx: usize, paths: &[String]) -> Box<dyn Fn(i64, Option<&Error>) + Send + Sync> {
         let startTime = Timestamp::now();
         let paths: Vec<String> = paths.to_vec();
+        let (rt, tele) = (deps.rt, deps.tele);
         Box::new(move |sz: i64, err: Option<&Error>| {
             let duration = (Timestamp::now() - startTime).to_std().unwrap_or_default();
-            if app().tele.trace.NumSubscribers(madmin::TraceRebalance) > 0 {
-                app().tele.trace.Publish(rebalanceTrace(r, poolIdx, startTime, duration, err, &paths.join(" "), sz));
+            if tele.trace.NumSubscribers(madmin::TraceRebalance) > 0 {
+                tele.trace.Publish(rebalanceTrace(rt, r, poolIdx, startTime, duration, err, &paths.join(" "), sz));
             }
         })
     }
@@ -367,7 +368,7 @@ fn spawnRebalancePool(z: Arc<erasureServerPools>, ctx: Ctx, poolIdx: usize) {
     spawn_supervised("rebalance pool", ctx.to_token().clone(), move || {
         let (z, ctx) = (z.clone(), ctx.clone());
         async move {
-            let stopfn = rebalanceMetrics {}.log(rebalanceMetricRebalanceBuckets, poolIdx, &[]);
+            let stopfn = rebalanceMetrics {}.log(&z.deps, rebalanceMetricRebalanceBuckets, poolIdx, &[]);
             let err = z.rebalanceBuckets(&ctx, poolIdx).await;
             stopfn(0, err.as_ref().err());
         }

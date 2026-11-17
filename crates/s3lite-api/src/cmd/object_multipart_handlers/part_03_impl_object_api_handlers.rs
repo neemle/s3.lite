@@ -3,10 +3,10 @@ use super::super::*;
 use crate::prelude::*;
 use std::sync::atomic::Ordering;
 use futures::FutureExt;
-use crate::vendor::io;
+use s3lite_rt::io;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
-use crate::vendor::net_url as url;
+use s3lite_urlkit as url;
 use crate::vendor::mux;
 use crate::s3_client as s3client;
 use crate::s3_client::pkg::encrypt;
@@ -306,7 +306,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        if isRemoteCopyRequired(&ctx, &srcBucket, &dstBucket, objectAPI.clone()).await {
+        if isRemoteCopyRequired(&self.app.cfg, &ctx, &srcBucket, &dstBucket, objectAPI.clone()).await {
             let dstRecords: Vec<dns::SrvRecord>;
             dstRecords = match self.app.cfg.dns_config.Get(&dstBucket).await {
                 Ok(v) => v,
@@ -317,7 +317,7 @@ impl objectAPIHandlers {
             };
 
             // Send PutObject request to appropriate instance (in federated deployment)
-            let core = match getRemoteInstanceClient(r, &getHostFromSrv(&dstRecords).await).await {
+            let core = match getRemoteInstanceClient(self.app, r, &getHostFromSrv(&dstRecords).await).await {
                 Ok(c) => c,
                 Err(rerr) => {
                     writeErrorResponse(&ctx, w, toAPIError(&ctx, &rerr), &r.URL);

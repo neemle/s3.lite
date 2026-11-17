@@ -4,7 +4,7 @@
 use serde_json::Value;
 use s3lite_api::cmd::SpeedTestResult;
 use s3lite_madmin::{DriveSpeedTestResult, NetperfNodeResult, ReplicationMRF, SiteNetPerfNodeResult};
-use s3lite_api::vendor::gob;
+use s3lite_rpc_client::gob;
 use std::collections::HashMap;
 
 const VECTORS: &str = include_str!("fixtures/go_oracle/gob_vectors.json");

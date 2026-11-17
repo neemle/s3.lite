@@ -12,7 +12,7 @@ use crate::internal::logger;
 use crate::vendor::mux;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request; // net/http (http.Request); w is `&mut dyn xhttp::ResponseWriter`
-use crate::vendor::io;
+use s3lite_rt::io;
 use crate::vendor::errors;
 use crate::pkg::policy;
 

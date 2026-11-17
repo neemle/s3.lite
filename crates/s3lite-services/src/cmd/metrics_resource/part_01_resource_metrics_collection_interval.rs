@@ -9,7 +9,6 @@ use parking_lot::RwLock as PLRwLock;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use crate::madmin;
-use crate::vendor::prometheus;
 use super::*;
 
  // github.com/prometheus/client_golang/prometheus
@@ -88,7 +87,8 @@ pub struct ResourceMetric {
 }
 
 // Go: func init()
-pub fn init_metrics_resource(tele: &'static TeleState) {
+pub fn init_metrics_resource(app: &'static AppState) {
+    let tele: &'static TeleState = &app.tele;
     let interval = format!("{}s", resourceMetricsCollectionInterval.as_secs() as i64);
     *tele.resource_metrics_help_map.write() = HashMap::from([
         (interfaceRxBytes, format!("Bytes received on the interface in {}", interval)),
@@ -128,10 +128,10 @@ pub fn init_metrics_resource(tele: &'static TeleState) {
         (cpuLoad15Perc, "CPU load average 15min (percentage)".to_string()),
     ]);
     *tele.resource_metrics_groups.write() = vec![
-        getResourceMetrics(tele),
+        getResourceMetrics(app),
     ];
 
-    *tele.resource_collector.write() = Some(newSrvResourceCollector(tele.resource_metrics_groups.read().clone()));
+    *tele.resource_collector.write() = Some(newSrvResourceCollector(app, tele.resource_metrics_groups.read().clone()));
 }
 
 pub fn getResourceKey(name: &MetricName, labels: &HashMap<String, String>) -> String {
@@ -217,7 +217,8 @@ pub fn updateDriveIOStats(tele: &TeleState, currentStats: madmin::DiskIOStats, l
     updateResourceMetrics(tele, (driveSubsystem, percUtil), diffStats.TotalTicks as f64 / (diffInSeconds * 10.0), labels, false);
 }
 
-pub async fn collectDriveMetrics(tele: &TeleState, m: &realtimeMetrics) {
+pub async fn collectDriveMetrics(app: &AppState, m: &realtimeMetrics) {
+    let tele = &app.tele;
     {
         let _g = tele.latest_drive_stats_mu.write();
         let mut lds = tele.latest_drive_stats.write();
@@ -236,7 +237,7 @@ pub async fn collectDriveMetrics(tele: &TeleState, m: &realtimeMetrics) {
         *tele.last_drive_stats_refresh.write() = SystemTime::now();
     }
 
-    let localDrives = app().infra.drives.snapshot();
+    let localDrives = app.infra.drives.snapshot();
 
     for d in localDrives.iter() {
         let d = match d {
@@ -257,10 +258,11 @@ pub async fn collectDriveMetrics(tele: &TeleState, m: &realtimeMetrics) {
     }
 }
 
-pub async fn collectLocalResourceMetrics(tele: &TeleState) {
+pub async fn collectLocalResourceMetrics(app: &AppState) {
+    let tele = &app.tele;
     let types = madmin::MetricsDisk | madmin::MetricNet | madmin::MetricsMem | madmin::MetricsCPU;
 
-    let m = collectLocalMetrics(types, &collectMetricsOpts::default()).await;
+    let m = collectLocalMetrics(app, types, &collectMetricsOpts::default()).await;
     for (_, hm) in m.ByHost.iter() {
         if let Some(net) = &hm.Metrics.Net {
             if net.NetStats.Name.len() > 0 {
@@ -323,11 +325,12 @@ pub async fn collectLocalResourceMetrics(tele: &TeleState) {
         break; // only one host expected
     }
 
-    collectDriveMetrics(tele, &m).await;
+    collectDriveMetrics(app, &m).await;
 }
 
-pub async fn initLatestValues(tele: &TeleState) {
-    let m = collectLocalMetrics(madmin::MetricsDisk, &collectMetricsOpts::default()).await;
+pub async fn initLatestValues(app: &AppState) {
+    let tele = &app.tele;
+    let m = collectLocalMetrics(app, madmin::MetricsDisk, &collectMetricsOpts::default()).await;
     let _g = tele.latest_drive_stats_mu.write();
     let mut lds = tele.latest_drive_stats.write();
     *lds = HashMap::new();
@@ -338,8 +341,9 @@ pub async fn initLatestValues(tele: &TeleState) {
 }
 
 // startResourceMetricsCollection - starts the job for collecting resource metrics
-pub async fn startResourceMetricsCollection(tele: &TeleState) {
-    initLatestValues(tele).await;
+pub async fn startResourceMetricsCollection(app: &AppState) {
+    let tele = &app.tele;
+    initLatestValues(app).await;
 
     {
         let _g = tele.resource_metrics_map_mu.write();
@@ -347,7 +351,7 @@ pub async fn startResourceMetricsCollection(tele: &TeleState) {
     }
     let mut metricsTimer = Box::pin(tokio::time::sleep(resourceMetricsCollectionInterval));
 
-    collectLocalResourceMetrics(tele).await;
+    collectLocalResourceMetrics(app).await;
 
     loop {
         tokio::select! {
@@ -355,7 +359,7 @@ pub async fn startResourceMetricsCollection(tele: &TeleState) {
                 return;
             }
             _ = &mut metricsTimer => {
-                collectLocalResourceMetrics(tele).await;
+                collectLocalResourceMetrics(app).await;
 
                 // Reset the timer for next cycle.
                 metricsTimer.as_mut().reset(tokio::time::Instant::now() + resourceMetricsCollectionInterval);
@@ -366,6 +370,6 @@ pub async fn startResourceMetricsCollection(tele: &TeleState) {
 
 // srvResourceCollector is the Collector for resource metrics
 pub struct srvResourceCollector {
+    pub app: &'static AppState,
     pub metricsGroups: Vec<Arc<MetricsGroupV2>>,
-    pub desc: Arc<prometheus::Desc>,
 }

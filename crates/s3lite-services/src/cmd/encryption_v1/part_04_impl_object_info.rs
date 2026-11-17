@@ -51,9 +51,7 @@ impl ObjectInfoMetaCrypt for ObjectInfo {
                         key = k[..].to_vec();
                     }
                 }
-                let key = decryptObjectMeta(&key, &o.Bucket, &o.Name, &o.UserDefined).await?;
-                let macSum = hmacSha256(&key, baseKey.as_bytes());
-                sio::DecryptBuffer(None, &input, sio::Config { Key: macSum, ..Default::default() })
+                decryptSealedMeta(&o, &key, &baseKey, &input).await
             }) as futures::future::BoxFuture<'static, Result<Vec<u8>>>
         })
     }
@@ -205,9 +203,20 @@ impl ObjectInfoArchive for ObjectInfo {
     }
 }
 
-// decryptObjectMetaNoHeader: `ObjectInfo::metadataDecrypter` for a request without headers, run to completion (the hook
-// `ServerEnv::decrypt_object_meta` of s3lite-types is synchronous, see `ObjectInfo::decryptStoredPartsChecksums`).
-pub fn decryptObjectMetaNoHeader(oi: &ObjectInfo, baseKey: &str, input: Vec<u8>) -> Result<Vec<u8>> {
-    let decrypt = oi.metadataDecrypter(&http::Header::new());
-    s3lite_rt::block_on(decrypt(baseKey.to_string(), input))
+// decryptSealedMeta unseals the object key of `o` (with the SSE-C customer key `key`, empty for the other kinds) and
+// decrypts `input`, which was sealed by `metadataEncrypter` under `baseKey`.
+async fn decryptSealedMeta(o: &ObjectInfo, key: &[u8], baseKey: &str, input: &[u8]) -> Result<Vec<u8>> {
+    let key = decryptObjectMeta(key, &o.Bucket, &o.Name, &o.UserDefined).await?;
+    let macSum = hmacSha256(&key, baseKey.as_bytes());
+    sio::DecryptBuffer(None, input, sio::Config { Key: macSum, ..Default::default() })
+}
+
+// decryptObjectMetaNoHeader: `ObjectInfo::metadataDecrypter` for a caller that holds no request header, run to completion
+// (the hook `ServerEnv::decrypt_object_meta` of s3lite-types is synchronous, see `ObjectInfo::decryptStoredPartsChecksums`).
+// `ssecKey` is the customer key of an SSE-C object or empty.
+pub fn decryptObjectMetaNoHeader(oi: &ObjectInfo, ssecKey: &[u8], baseKey: &str, input: Vec<u8>) -> Result<Vec<u8>> {
+    if input.is_empty() {
+        return Ok(input);
+    }
+    s3lite_rt::block_on(decryptSealedMeta(oi, ssecKey, baseKey, &input))
 }

@@ -85,7 +85,7 @@ impl erasureServerPools {
         }
 
         let mut usingDefaults = false;
-        if app().cfg.storage_class.read().GetParityForSC(storageclass::STANDARD) < 0 {
+        if self.deps.cfg.storage_class.read().GetParityForSC(storageclass::STANDARD) < 0 {
             usingDefaults = true;
         }
 

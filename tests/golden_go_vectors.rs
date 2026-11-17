@@ -335,7 +335,7 @@ fn go_vectors_file_info_bucket_metadata_pool_meta() {
 #[test]
 fn go_vectors_xl_meta_containers() {
     // The xl.meta stems live in s3lite-types and read the version stamp through the server-environment hook.
-    s3lite_services::envs::types_env::install_server_env();
+    s3lite_services::envs::types_env::install_server_env(s3lite_services::cmd::app());
     app().rt.version_unix.store(1_700_000_000, Ordering::SeqCst);
     let vid1 = "11111111-2222-3333-4444-555555555555";
     let vid2 = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";

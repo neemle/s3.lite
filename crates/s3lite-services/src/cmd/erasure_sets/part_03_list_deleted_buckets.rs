@@ -4,7 +4,6 @@ use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::vendor::net_http as http;
-use crate::vendor::xsync;
 use crate::madmin;
 use crate::internal::dsync;
 use crate::internal::logger;
@@ -20,7 +19,7 @@ use std::hash::Hasher;
 use super::*;
 
 // listDeletedBuckets lists deleted buckets from all disks.
-pub async fn listDeletedBuckets(ctx: &Ctx, storageDisks: &[Option<Arc<dyn StorageAPI>>], delBuckets: &xsync::MapOf<String, VolInfo>, readQuorum: usize) -> Result<()> {
+pub async fn listDeletedBuckets(ctx: &Ctx, storageDisks: &[Option<Arc<dyn StorageAPI>>], delBuckets: &dashmap::DashMap<String, VolInfo>, readQuorum: usize) -> Result<()> {
     // TODO(port): errgroup.WithNErrs + g.Go emulated with join_all
     let futs = (0..storageDisks.len()).map(|index| async move {
         let disk = match &storageDisks[index] {
@@ -42,7 +41,7 @@ pub async fn listDeletedBuckets(ctx: &Ctx, storageDisks: &[Option<Arc<dyn Storag
         for volName in &volsInfo {
             if let Ok(mut vi) = disk.StatVol(ctx, (pathJoin(&[sysMetaBucket, bucketMetaPrefix, deletedBucketsPrefix, volName])).to_string()).await {
                 vi.Name = volName.strip_suffix(SlashSeparator).unwrap_or(volName).to_string();
-                delBuckets.Store(volName.clone(), vi);
+                delBuckets.insert(volName.clone(), vi);
             }
         }
         None

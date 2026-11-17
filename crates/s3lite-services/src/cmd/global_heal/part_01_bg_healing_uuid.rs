@@ -66,7 +66,7 @@ pub fn newBgHealSequence(heal: &'static HealState) -> Arc<healSequence> {
 }
 
 // getLocalBackgroundHealStatus will return the heal status of the local node
-pub async fn getLocalBackgroundHealStatus(heal: &HealState, drives: &LocalDrives, ctx: &Ctx, o: Option<Arc<dyn ObjectLayer>>) -> (madmin::BgHealState, bool) {
+pub async fn getLocalBackgroundHealStatus(heal: &HealState, drives: &LocalDrives, rt: &RuntimeState, ctx: &Ctx, o: Option<Arc<dyn ObjectLayer>>) -> (madmin::BgHealState, bool) {
     let bgSeq = match heal.background_heal_state.getHealSequenceByToken(bgHealingUUID).0 {
         Some(s) => s,
         None => return (madmin::BgHealState::default(), false),
@@ -78,7 +78,7 @@ pub async fn getLocalBackgroundHealStatus(heal: &HealState, drives: &LocalDrives
     };
 
     let mut healDisksMap: HashSet<String> = HashSet::new();
-    for ep in getLocalDisksToHeal(drives).await.iter() {
+    for ep in getLocalDisksToHeal(drives, rt).await.iter() {
         healDisksMap.insert(ep.String());
     }
 

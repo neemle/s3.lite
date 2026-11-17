@@ -136,10 +136,9 @@ impl IAMSys {
         let store = self.store();
         let cache = store.rlock();
         let cachedPolicyMap = if isGroup { &cache.iamGroupPolicyMap } else { &cache.iamSTSPolicyMap };
-        cachedPolicyMap.Range(|k: &String, v: &MappedPolicy| -> bool {
+        for (k, v) in snapshot(&cachedPolicyMap) {
             entityKeysInStorage.Add(k);
-            true
-        });
+        }
         drop(cache);
 
         entityKeysInStorage

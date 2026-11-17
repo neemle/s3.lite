@@ -58,7 +58,7 @@ parking_lot = "0.12"
 dashmap = "6"
 arc-swap = "1"
 tracing = "0.1"
-clap = "4"
+clap = { version = "4", features = ["derive", "env", "string"] }
 reed-solomon-erasure = "6"
 zstd = "0.13"
 flate2 = "1"
@@ -148,8 +148,11 @@ s3lite-errkit = { path = "crates/s3lite-errkit" }
 s3lite-ctx = { path = "crates/s3lite-ctx" }
 s3lite-time = { path = "crates/s3lite-time" }
 s3lite-xmlio = { path = "crates/s3lite-xmlio" }
+s3lite-promkit = { path = "crates/s3lite-promkit" }
+s3lite-urlkit = { path = "crates/s3lite-urlkit" }
 s3lite-sio = { path = "crates/s3lite-sio" }
 s3lite-gostd = { path = "crates/s3lite-gostd" }
+s3lite-s2 = { path = "crates/s3lite-s2" }
 s3lite-msgp = { path = "crates/s3lite-msgp" }
 s3lite-kernel = { path = "crates/s3lite-kernel" }
 s3lite-s3client = { path = "crates/s3lite-s3client" }

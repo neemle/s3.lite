@@ -11,50 +11,31 @@ use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use crate::madmin;
 use crate::vendor::net_http as http;
-use crate::vendor::prometheus;
+use s3lite_promkit as prom;
 use super::*;
 
-// Describe sends the super-set of all possible descriptors of metrics
 #[async_trait]
-impl prometheus::Collector for srvResourceCollector {
-    async fn Describe(&self, ch: mpsc::Sender<Arc<prometheus::Desc>>) {
-        let _ = ch.send(self.desc.clone()).await;
-    }
-
-    // Collect is called by the Prometheus registry when collecting metrics.
-    async fn Collect(&self, out: mpsc::Sender<prometheus::Metric>) {
-        let publish = |mut rx: mpsc::Receiver<MetricV2>| {
-            let out = out.clone();
-            async move {
-                while let Some(metric) = rx.recv().await {
-                    let (labels, values) = getOrderedLabelValueArrays(&metric.VariableLabels);
-                    collectMetric(metric, labels, values, "resource", &out).await;
-                }
-            }
-        };
-
+impl prom::SampleSource for srvResourceCollector {
+    // samples is called on every scrape.
+    async fn samples(&self) -> Vec<prom::Sample> {
         // Call peer api to fetch metrics
-        let notifSys = app().notify.notification_sys.read().clone().unwrap();
+        let notifSys = self.app.notify.notification_sys.read().clone().unwrap();
         let peerRx = match notifSys.GetResourceMetrics(&GlobalContext).await {
             Some(rx) => rx,
             None => mpsc::channel::<MetricV2>(1).1,
         };
-        tokio::join!(
-            publish(ReportMetrics(&GlobalContext.clone(), self.metricsGroups.clone())),
-            publish(peerRx),
+        let (local, peers) = tokio::join!(
+            drainSamples(Some(ReportMetrics(self.app, &GlobalContext.clone(), self.metricsGroups.clone()))),
+            drainSamples(Some(peerRx)),
         );
+        [local, peers].concat()
     }
 }
 
 // newSrvResourceCollector describes the collector
 // and returns reference of s3.lite resource Collector
-// It creates the Prometheus Description which is used
-// to define Metric and  help string
-pub fn newSrvResourceCollector(metricsGroups: Vec<Arc<MetricsGroupV2>>) -> Arc<srvResourceCollector> {
-    Arc::new(srvResourceCollector {
-        metricsGroups: metricsGroups,
-        desc: prometheus::NewDesc("minio_resource_stats", "Resource statistics exposed by s3.lite server", vec![], HashMap::new()),
-    })
+pub fn newSrvResourceCollector(app: &'static AppState, metricsGroups: Vec<Arc<MetricsGroupV2>>) -> Arc<srvResourceCollector> {
+    Arc::new(srvResourceCollector { app, metricsGroups })
 }
 
 pub fn prepareResourceMetrics(tele: &TeleState, rm: &ResourceMetric, subSys: MetricSubsystem, requireAvgMax: bool) -> Vec<MetricV2> {
@@ -101,12 +82,13 @@ pub fn getResourceMetricDescription(subSys: MetricSubsystem, name: MetricName, h
     }
 }
 
-pub fn getResourceMetrics(tele: &'static TeleState) -> Arc<MetricsGroupV2> {
+pub fn getResourceMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
+    let tele: &'static TeleState = &app.tele;
     let mut mg = MetricsGroupV2 {
         cacheInterval: resourceMetricsCacheInterval,
         ..Default::default()
     };
-    mg.RegisterRead(move |ctx: Ctx| async move {
+    mg.RegisterRead(app, move |ctx: Ctx| async move {
         let mut metrics: Vec<MetricV2> = vec![];
 
         let subSystems: Vec<MetricSubsystem> = vec![interfaceSubsystem, memSubsystem, driveSubsystem, cpuSubsystem];
@@ -131,5 +113,5 @@ pub fn getResourceMetrics(tele: &'static TeleState) -> Arc<MetricsGroupV2> {
 
 // metricsResourceHandler is the prometheus handler for resource metrics
 pub fn metricsResourceHandler(tele: &'static TeleState) -> http::Handler {
-    return metricsHTTPHandler(tele.resource_collector.read().clone().unwrap(), "handler.MetricsResource");
+    return metricsHTTPHandler(tele, |t| t.resource_collector.read().clone().map(|c| c as Arc<dyn prom::SampleSource>), "handler.MetricsResource");
 }

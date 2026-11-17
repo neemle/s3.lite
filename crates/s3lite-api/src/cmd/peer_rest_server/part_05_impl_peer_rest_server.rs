@@ -9,9 +9,9 @@ use std::sync::atomic::Ordering;
 use tokio::sync::mpsc;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
-use crate::vendor::gob;
+use s3lite_rpc_client::gob;
 use crate::domain::kernel::units;
-use crate::vendor::io;
+use s3lite_rt::io;
 use crate::vendor::mux;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
@@ -187,7 +187,7 @@ impl peerRESTServer {
         let mut done = keepHTTPResponseAlive(crate::vendor::net_http::ResponseWriterHandle::wrap(&mut *w));
 
         // TODO(port): selfSpeedTest returns (SpeedTestResult, error) in Go
-        let (mut result, err) = match selfSpeedTest(&r.Context(), speedTestOpts {
+        let (mut result, err) = match selfSpeedTest(self.app, &r.Context(), speedTestOpts {
             objectSize: size,
             concurrency: concurrent,
             duration: duration,
@@ -206,7 +206,7 @@ impl peerRESTServer {
         }
 
         done.call(None).await;
-        peersLogIf(&r.Context(), gob::NewEncoder(w).Encode(&result).err().as_ref(), &[]);
+        peersLogIf(&r.Context(), gob::NewEncoder(ResponseIo(&mut *w)).Encode(&result).err().as_ref(), &[]);
     }
 
     // GetLastDayTierStatsHandler - returns per-tier stats in the last 24hrs for this server
@@ -254,10 +254,10 @@ impl peerRESTServer {
         };
 
         let mut done = keepHTTPResponseAlive(crate::vendor::net_http::ResponseWriterHandle::wrap(&mut *w));
-        let result = driveSpeedTest(&r.Context(), opts).await;
+        let result = driveSpeedTest(self.app, &r.Context(), opts).await;
         done.call(None).await;
 
-        peersLogIf(&r.Context(), gob::NewEncoder(w).Encode(&result).err().as_ref(), &[]);
+        peersLogIf(&r.Context(), gob::NewEncoder(ResponseIo(&mut *w)).Encode(&result).err().as_ref(), &[]);
     }
 
     // GetReplicationMRFHandler - returns replication MRF for bucket
@@ -280,7 +280,7 @@ impl peerRESTServer {
         let mut encErr: Option<Error> = None;
         {
             let wr: &mut dyn xhttp::ResponseWriter = &mut *w;
-            let mut enc = gob::NewEncoder(wr);
+            let mut enc = gob::NewEncoder(ResponseIo(&mut *wr));
             while let Some(m) = re.recv().await {
                 if let Err(err) = enc.Encode(&m) {
                     encErr = Some(err);
@@ -337,8 +337,8 @@ impl peerRESTServer {
             Ok(v) if v.as_secs_f64() != 0.0 => v.to_std(),
             _ => Duration::from_secs(10),
         };
-        let result = netperf(&r.Context(), Duration::from_secs(duration.as_secs_f64().round() as u64)).await;
-        peersLogIf(&r.Context(), gob::NewEncoder(w).Encode(&result).err().as_ref(), &[]);
+        let result = netperf(self.app, &r.Context(), Duration::from_secs(duration.as_secs_f64().round() as u64)).await;
+        peersLogIf(&r.Context(), gob::NewEncoder(ResponseIo(&mut *w)).Encode(&result).err().as_ref(), &[]);
     }
 
     pub async fn HealBucketHandler(&self, mss: &mut grid::MSS) -> (grid::JSON<madmin::HealResultItem>, Option<grid::RemoteErr>) {

@@ -157,8 +157,8 @@ pub const federatedInternalAppName: &str = "minio-federated";
 // Returns a S3 client Client configured to access remote host described by destDNSRecord
 // Applicable only in a federated deployment
 // var getRemoteInstanceClient = func(...)
-pub async fn getRemoteInstanceClient(r: &Request, host: &str) -> Result<s3client::Core> {
-    let cred = getReqAccessCred(r, &app().cfg.site.read().Region()).await;
+pub async fn getRemoteInstanceClient(app: &AppState, r: &Request, host: &str) -> Result<s3client::Core> {
+    let cred = getReqAccessCred(r, &app.cfg.site.read().Region()).await;
     let mut transport = getRemoteInstanceTransport();
     if transport.is_none() {
         transport = Some(http::DefaultTransport.clone() as Arc<dyn http::RoundTripper>);
@@ -168,7 +168,7 @@ pub async fn getRemoteInstanceClient(r: &Request, host: &str) -> Result<s3client
     // and hence expected to have same credentials.
     let core = s3client::NewCore(host, s3client::Options {
         Creds: credentials::NewStaticV4(&cred.AccessKey, &cred.SecretKey, ""),
-        Secure: app().rt.is_tls.load(std::sync::atomic::Ordering::SeqCst),
+        Secure: app.rt.is_tls.load(std::sync::atomic::Ordering::SeqCst),
         Transport: Some(Arc::new(federatedWriteTransport { RoundTripper: Box::new(ArcRoundTripper(transport)) }) as Arc<dyn http::RoundTripper>),
         MaxRetries: s3client::NoRetries,
         ..Default::default()
@@ -220,19 +220,19 @@ pub fn federatedChecksumValue(t: hash::ChecksumType, info: &s3client::UploadInfo
 // This function is similar to isRemoteCallRequired but specifically for COPY object API
 // if destination and source are same we do not need to check for destination bucket
 // to exist locally.
-pub async fn isRemoteCopyRequired(ctx: &Ctx, srcBucket: &str, dstBucket: &str, objAPI: Arc<dyn ObjectLayer>) -> bool {
+pub async fn isRemoteCopyRequired(cfg: &ConfigState, ctx: &Ctx, srcBucket: &str, dstBucket: &str, objAPI: Arc<dyn ObjectLayer>) -> bool {
     if srcBucket == dstBucket {
         return false;
     }
-    isRemoteCallRequired(ctx, dstBucket, objAPI).await
+    isRemoteCallRequired(cfg, ctx, dstBucket, objAPI).await
 }
 
 // Check if the bucket is on a remote site, this code only gets executed when federation is enabled.
-pub async fn isRemoteCallRequired(ctx: &Ctx, bucket: &str, objAPI: Arc<dyn ObjectLayer>) -> bool {
-    if app().cfg.dns_config.is_none() {
+pub async fn isRemoteCallRequired(cfg: &ConfigState, ctx: &Ctx, bucket: &str, objAPI: Arc<dyn ObjectLayer>) -> bool {
+    if cfg.dns_config.is_none() {
         return false;
     }
-    if app().cfg.bucket_federation.load(std::sync::atomic::Ordering::SeqCst) {
+    if cfg.bucket_federation.load(std::sync::atomic::Ordering::SeqCst) {
         let res = objAPI.GetBucketInfo(ctx, bucket, BucketOptions::default()).await;
         return match res {
             Err(err) => s3lite_errkit::has(&err, &BucketNotFound { Bucket: bucket.to_string(), ..Default::default() }),

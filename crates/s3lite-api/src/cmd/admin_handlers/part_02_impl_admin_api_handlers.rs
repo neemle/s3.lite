@@ -11,7 +11,7 @@ use tokio::sync::mpsc;
 use crate::vendor::mux;
 use crate::vendor::net_http::Request;
 use crate::vendor::net_http as http;
-use crate::vendor::net_url as url;
+use s3lite_urlkit as url;
 use crate::domain::kernel::pathx;
 use crate::madmin;
 use crate::madmin::estream;
@@ -51,7 +51,7 @@ impl adminAPIHandlers {
 
         let vars = mux::Vars(r);
         let mut updateURL = vars.get("updateURL").cloned().unwrap_or_default();
-        let mode = getSrvMode();
+        let mode = getSrvMode(&self.app.rt);
         if updateURL == "" {
             updateURL = srvReleaseInfoURL.to_string();
             if std::env::consts::OS == globalWindowsOSName {

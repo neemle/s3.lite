@@ -18,8 +18,8 @@ use crate::internal::logger;
 use crate::pkg::trie;
 use crate::pkg::wildcard;
 use crate::sio;
-use crate::vendor::io;
-use crate::vendor::s2;
+use s3lite_rt::io;
+use s3lite_s2 as s2;
 use super::*;
 
 // compressionIndexEncrypter returns a function that will read data from input,

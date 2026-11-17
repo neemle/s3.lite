@@ -93,7 +93,7 @@ impl adminAPIHandlers {
         }
 
         // freshly retrieve the config so that default values are loaded for reset config
-        let cfg = match getValidConfig(&*objectAPI).await {
+        let cfg = match getValidConfigWith(self.app, &*objectAPI).await {
             Ok(c) => c,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);

@@ -99,7 +99,7 @@ async fn iam_without_imds_token_support_still_reads_the_role() {
 async fn an_elb_style_amazon_host_has_no_region_to_derive() {
     // the host looks like an amazon endpoint but carries no region: signing falls back to the default region
     let c = s3lite_s3client::New("s3.lb.elb.amazonaws.com", Options::<()> { Creds: credentials::NewStaticV4(AK, SK, ""), Secure: true, MaxRetries: 1, ..Default::default() }).unwrap();
-    let u = c.PresignedGetObject(&(), "bucket", "o", std::time::Duration::from_secs(5), &s3lite_gostd::vendor::net_url::Values::default()).unwrap();
+    let u = c.PresignedGetObject(&(), "bucket", "o", std::time::Duration::from_secs(5), &s3lite_urlkit::Values::default()).unwrap();
     assert!(u.RawQuery.contains("us-east-1%2Fs3%2Faws4_request"), "{}", u.RawQuery);
     // the lookup path gives up quickly when the host does not resolve
     let e = c.BucketExists(&(), "bucket").await.unwrap_err();

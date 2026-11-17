@@ -6,7 +6,6 @@ use chrono::{DateTime, Utc};
 use crate::madmin;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
-use crate::vendor::xsync;
 use crate::internal::grid;
 use crate::internal::logger;
 use crate::pkg::sync::errgroup;
@@ -135,7 +134,7 @@ impl erasureObjects {
 
 // listAllBuckets lists all buckets from all disks. It also
 // returns the occurrence of each buckets in all disks
-pub async fn listAllBuckets(ctx: &Ctx, storageDisks: &[Option<Arc<dyn StorageAPI>>], healBuckets: &xsync::MapOf<String, VolInfo>, readQuorum: i64) -> Result<()> {
+pub async fn listAllBuckets(ctx: &Ctx, storageDisks: &[Option<Arc<dyn StorageAPI>>], healBuckets: &dashmap::DashMap<String, VolInfo>, readQuorum: i64) -> Result<()> {
     // TODO(port): Go uses errgroup.WithNErrs + g.Go; emulated with join_all
     let mut futs = Vec::with_capacity(storageDisks.len());
     for index in 0..storageDisks.len() {
@@ -157,19 +156,10 @@ pub async fn listAllBuckets(ctx: &Ctx, storageDisks: &[Option<Arc<dyn StorageAPI
                     continue;
                 }
 
-                healBuckets.Compute(volInfo.Name.clone(), |oldValue: VolInfo, loaded: bool| -> (VolInfo, bool) {
-                    if loaded {
-                        let mut newValue = oldValue.clone();
-                        newValue.count = oldValue.count + 1;
-                        return (newValue, false);
-                    }
-                    (VolInfo {
-                        Name: volInfo.Name.clone(),
-                        Created: volInfo.Created.clone(),
-                        count: 1,
-                        ..Default::default()
-                    }, false)
-                });
+                healBuckets
+                    .entry(volInfo.Name.clone())
+                    .and_modify(|v| v.count += 1)
+                    .or_insert_with(|| VolInfo { Name: volInfo.Name.clone(), Created: volInfo.Created.clone(), count: 1, ..Default::default() });
             }
 
             None
@@ -181,12 +171,7 @@ pub async fn listAllBuckets(ctx: &Ctx, storageDisks: &[Option<Arc<dyn StorageAPI
         return Err(err);
     }
 
-    healBuckets.Range(|volName: String, volInfo: VolInfo| -> bool {
-        if (volInfo.count as i64) < readQuorum {
-            healBuckets.Delete(&volName);
-        }
-        true
-    });
+    healBuckets.retain(|_, volInfo| (volInfo.count as i64) >= readQuorum);
 
     Ok(())
 }

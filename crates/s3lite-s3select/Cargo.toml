@@ -10,7 +10,9 @@ publish = false
 [dependencies]
 s3lite-errkit = { path = "../s3lite-errkit" }
 s3lite-xmlio = { path = "../s3lite-xmlio" }
+s3lite-rt = { path = "../s3lite-rt" }
 s3lite-gostd = { path = "../s3lite-gostd", default-features = false }
+s3lite-s2 = { path = "../s3lite-s2" }
 s3lite-msgp = { path = "../s3lite-msgp" }
 s3lite-time = { path = "../s3lite-time" }
 s3lite-kernel = { path = "../s3lite-kernel" }

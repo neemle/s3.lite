@@ -3,7 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use crate::internal::logger;
 use crate::s3_client::pkg::set;
-use crate::vendor::prometheus;
+use s3lite_promkit as prom;
 use super::*;
 
 /// NewMetricsGroup creates a new MetricsGroup. To create a metrics group for
@@ -21,6 +21,7 @@ pub fn NewMetricsGroup(path: collectorPath, descriptors: Vec<MetricDescriptor>, 
         descriptorMap: HashMap::new(),
         bucketsLock: parking_lot::Mutex::new(()),
         buckets: parking_lot::RwLock::new(Vec::new()),
+        descs: std::sync::OnceLock::new(),
     };
     mg.validate();
     mg
@@ -42,6 +43,7 @@ pub fn NewBucketMetricsGroup(path: collectorPath, descriptors: Vec<MetricDescrip
         descriptorMap: HashMap::new(),
         bucketsLock: parking_lot::Mutex::new(()),
         buckets: parking_lot::RwLock::new(Vec::new()),
+        descs: std::sync::OnceLock::new(),
     };
     mg.validate();
     mg
@@ -68,15 +70,14 @@ impl MetricsGroup {
         self.bucketLoader.is_some()
     }
 
-    /// Describe - implements prometheus.Collector interface.
-    pub fn Describe(&self, ch: &std::sync::mpsc::Sender<Arc<prometheus::Desc>>) {
-        for desc in &self.Descriptors {
-            let _ = ch.send(desc.toPromDesc(&self.CollectorPath.metricPrefix(), &self.ExtraLabels));
-        }
+    /// Describe - the descriptors of all metrics of the group.
+    pub fn Describe(&self) -> Vec<prom::Desc> {
+        let prefix = self.CollectorPath.metricPrefix();
+        self.Descriptors.iter().map(|d| d.toPromDesc(&prefix, &self.ExtraLabels)).collect()
     }
 
-    /// Collect - implements prometheus.Collector interface.
-    pub fn Collect(&self, ch: &std::sync::mpsc::Sender<prometheus::Metric>) {
+    /// Collect - loads the metrics of the group.
+    pub fn Collect(&self) -> Vec<prom::Sample> {
         let mut metricValues = newMetricValues(self.descriptorMap.clone());
 
         let cache = self.cache.as_ref().expect("metrics cache not set");
@@ -92,10 +93,7 @@ impl MetricsGroup {
         let werr = err.err().map(|e| e.context("failed to get metrics"));
         logger::CriticalIf(&GlobalContext, werr.as_ref(), &[]);
 
-        let promMetrics = metricValues.ToPromMetrics(&self.CollectorPath.metricPrefix(), &self.ExtraLabels);
-        for metric in promMetrics {
-            let _ = ch.send(metric);
-        }
+        metricValues.ToPromMetrics(&self.CollectorPath.metricPrefix(), &self.ExtraLabels)
     }
 
     /// LockAndSetBuckets - locks the buckets and sets the given buckets. It returns
@@ -150,12 +148,12 @@ impl MetricsGroup {
 pub(super) struct SendPtr(pub(super) *const parking_lot::Mutex<()>);
 unsafe impl Send for SendPtr {}
 
-// TODO(port): vendor::prometheus::Collector trait shape is a placeholder.
-impl prometheus::SyncCollector for MetricsGroup {
-    fn Describe(&self, ch: &std::sync::mpsc::Sender<Arc<prometheus::Desc>>) {
-        MetricsGroup::Describe(self, ch)
+impl prom::Collector for MetricsGroup {
+    fn desc(&self) -> Vec<&prom::Desc> {
+        self.descs.get_or_init(|| self.Describe()).iter().collect()
     }
-    fn Collect(&self, ch: &std::sync::mpsc::Sender<prometheus::Metric>) {
-        MetricsGroup::Collect(self, ch)
+
+    fn collect(&self) -> Vec<prom::MetricFamily> {
+        prom::families(self.Collect())
     }
 }

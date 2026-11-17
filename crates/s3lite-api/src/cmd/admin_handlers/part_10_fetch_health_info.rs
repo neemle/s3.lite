@@ -9,7 +9,7 @@ use chrono::{DateTime, Utc};
 use once_cell::sync::Lazy;
 use tokio::sync::mpsc;
 use crate::vendor::net_http::Request;
-use crate::vendor::net_url as url;
+use s3lite_urlkit as url;
 use crate::madmin;
 use crate::madmin::estream;
 use crate::madmin::logger::log;
@@ -78,10 +78,10 @@ pub fn fetchHealthInfo(app: &'static AppState, healthCtx: Ctx, objectAPI: Arc<dy
             async move {
                 let mut m = realtimeMetrics::default();
                 let types = madmin::MetricType(madmin::MetricsAll.0 & !madmin::MetricsDisk.0);
-                let mLocal = collectLocalMetrics(types.clone(), &collectMetricsOpts::default()).await;
+                let mLocal = collectLocalMetrics(app, types.clone(), &collectMetricsOpts::default()).await;
                 m.Merge(Some(&mLocal));
                 let cctx = healthCtx.with_timeout(Duration::from_secs(1) / 2);
-                let mRemote = collectRemoteMetrics(&cctx, types.clone(), &collectMetricsOpts::default()).await;
+                let mRemote = collectRemoteMetrics(app, &cctx, types.clone(), &collectMetricsOpts::default()).await;
                 cctx.cancel();
                 m.Merge(Some(&mRemote));
                 for idx in 0..m.RealtimeMetrics.Hosts.len() {

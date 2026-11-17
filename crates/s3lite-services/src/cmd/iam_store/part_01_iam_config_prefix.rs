@@ -15,7 +15,6 @@ use crate::pkg::policy;
 use crate::pkg::sync::errgroup;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
-use crate::vendor::xsync;
 use s3lite_kernel::domain::kernel::gojson;
 use super::*;
 
@@ -46,7 +45,7 @@ pub fn getIAMFormatFilePath() -> String {
 pub use s3lite_types::reloc::iam::getUserIdentityPath;
 
 pub async fn saveIAMFormat(ctx: &Ctx, store: &dyn IAMStorageAPI) -> Result<()> {
-    bootstrapTraceMsg("Load IAM format file");
+    bootstrapTraceMsgLegacy("Load IAM format file");
     let mut iamFmt = iamFormat::default();
     let path = getIAMFormatFilePath();
     if let Err(err) = store.loadIAMConfig(ctx, &mut iamFmt, &path).await {
@@ -61,7 +60,7 @@ pub async fn saveIAMFormat(ctx: &Ctx, store: &dyn IAMStorageAPI) -> Result<()> {
         return Ok(());
     }
 
-    bootstrapTraceMsg("Write IAM format file");
+    bootstrapTraceMsgLegacy("Write IAM format file");
     // Save iam format to version 1.
     store.saveIAMConfig(ctx, &newIAMFormatVersion1(), &path, vec![]).await
 }

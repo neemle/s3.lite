@@ -120,7 +120,7 @@ impl erasureServerPools {
                         }
                     }
 
-                    let stopFn = rebalanceMetrics {}.log(rebalanceMetricSaveMetadata, poolIdx, &[traceMsg.clone()]);
+                    let stopFn = rebalanceMetrics {}.log(&z.deps, rebalanceMetricSaveMetadata, poolIdx, &[traceMsg.clone()]);
                     let err = z.saveRebalanceStats(&GlobalContext, poolIdx, rebalSaveStats).await;
                     stopFn(0, err.as_ref().err());
                     if err.is_ok() && notify {
@@ -151,7 +151,7 @@ impl erasureServerPools {
                 break;
             }
 
-            let stopFn = rebalanceMetrics {}.log(rebalanceMetricRebalanceBucket, poolIdx, &[bucket.clone()]);
+            let stopFn = rebalanceMetrics {}.log(&z.deps, rebalanceMetricRebalanceBucket, poolIdx, &[bucket.clone()]);
             if let Err(err) = z.rebalanceBucket(ctx, &bucket, poolIdx).await {
                 stopFn(0, Some(&err));
                 if s3lite_errkit::has(&err, &PeerError::ServerNotInitialized) || s3lite_errkit::has(&err, &BucketMetadataError::BucketMetadataNotInitialized) {

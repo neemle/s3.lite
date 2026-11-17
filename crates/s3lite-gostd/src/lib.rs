@@ -1,7 +1,7 @@
 //! s3lite-gostd: Go-stdlib / SDK mimic layer (frozen shim API consumed by ported code); rank R0, interim shim crate.
 //!
 //! # What lives here
-//! `vendor::*` (about 250 modules: Go `net/http`, `io`, `json`, `time` layouts, `sync`, `x509`, `crypto/tls`
+//! `vendor::*` (Go `net/http`, `x509`, `crypto/tls`
 //! data model, `msgp`, `s2`, Azure/GCS/OIDC clients, ...).
 //! The module tree mirrors the root crate (`crate::vendor::*`, `crate::prelude`), so the
 //! moved files keep their `crate::...` paths; the application crate `s3lite-services` re-exports this tree
@@ -13,7 +13,7 @@
 //! # Contract
 //! The public surface is the frozen shim API ported code was written against (Go names, `anyhow` errors). It does not
 //! change except to remove items. Crates that only need the small shims depend on it with `default-features = false`:
-//! the heavy client stacks sit behind features (`cloud`, `httptest`, `zstd`, `reedsolomon`), and
+//! the heavy client stacks sit behind features (`cloud`, `httptest`), and
 //! `default = ["full"]` keeps the root's behaviour unchanged.
 //!
 //! # Shrinking plan (coverage class C, outside the 100% gate; arch/coverage/exempt.toml)

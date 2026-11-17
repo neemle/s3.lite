@@ -3,7 +3,6 @@ use super::super::*;
 use crate::prelude::*;
 use base64::Engine as _;
 use s3lite_xmlio as xml;
-use crate::vendor::io;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
 use crate::vendor::mux;

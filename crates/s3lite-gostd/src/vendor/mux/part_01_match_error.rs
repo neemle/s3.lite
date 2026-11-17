@@ -295,9 +295,9 @@ pub(super) fn findFirstQueryKey(rawQuery: &str, key: &str) -> Option<String> {
             value = &foundKey[i + 1..];
             foundKey = &foundKey[..i];
         }
-        let fk = super::super::net_url::QueryUnescape(foundKey).unwrap_or_else(|_| foundKey.to_string());
+        let fk = s3lite_urlkit::QueryUnescape(foundKey).unwrap_or_else(|_| foundKey.to_string());
         if fk == key {
-            let v = super::super::net_url::QueryUnescape(value).unwrap_or_else(|_| value.to_string());
+            let v = s3lite_urlkit::QueryUnescape(value).unwrap_or_else(|_| value.to_string());
             return Some(v);
         }
     }
@@ -312,7 +312,7 @@ impl RouteRegexp {
             return String::new();
         }
         let templateKey = self.template.splitn(2, '=').next().unwrap_or("");
-        let key = super::super::net_url::QueryUnescape(templateKey).unwrap_or_else(|_| templateKey.to_string());
+        let key = s3lite_urlkit::QueryUnescape(templateKey).unwrap_or_else(|_| templateKey.to_string());
         match findFirstQueryKey(&req.URL.RawQuery, &key) {
             Some(val) => format!("{}={}", key, val),
             None => String::new(),

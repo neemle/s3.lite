@@ -4,7 +4,6 @@ use super::*;
 use crate::prelude::*;
 use base64::Engine as _;
 use s3lite_xmlio as xml; // encoding/xml
-use crate::vendor::io;
 use crate::vendor::errors;
 use crate::kms_go::kes;
 use crate::madmin;

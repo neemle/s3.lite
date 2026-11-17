@@ -11,7 +11,7 @@ use crate::internal::logger;
 use crate::pkg::env;
 use crate::pkg::net as xnet;
 use crate::vendor::gopsutil::cpu as gopsutilcpu;
-use crate::vendor::net_url as url;
+use s3lite_urlkit as url;
 use crate::domain::kernel::pathx;
 use crate::vendor::selfupdate;
 use super::*;
@@ -239,7 +239,7 @@ pub async fn verifyBinary(app: &'static AppState, u: &url::URL, expected: (&[u8]
         return Err(anyhow!("update already in progress"));
     }
     // defer updateInProgress.Store(0)
-    let _guard = scopeGuardStore0();
+    let _guard = scopeGuardStore0(&app.life);
 
     let mut u = u.clone();
     let transport = getUpdateTransport(app, Duration::from_secs(30));
@@ -299,13 +299,13 @@ fn binaryIoError(err: &Error) -> Option<Error> {
 }
 
 // defer updateInProgress.Store(0)
-pub(super) struct scopeGuardStore0Guard;
-pub(super) fn scopeGuardStore0() -> scopeGuardStore0Guard {
-    scopeGuardStore0Guard
+pub(super) struct scopeGuardStore0Guard(&'static LifeState);
+pub(super) fn scopeGuardStore0(life: &'static LifeState) -> scopeGuardStore0Guard {
+    scopeGuardStore0Guard(life)
 }
 impl Drop for scopeGuardStore0Guard {
     fn drop(&mut self) {
-        app().life.update_in_progress.store(0, Ordering::SeqCst);
+        self.0.update_in_progress.store(0, Ordering::SeqCst);
     }
 }
 
@@ -317,7 +317,7 @@ pub fn commitBinary(app: &'static AppState) -> Result<()> {
         return Err(anyhow!("update already in progress"));
     }
     // defer updateInProgress.Store(0)
-    let _guard = scopeGuardStore0();
+    let _guard = scopeGuardStore0(&app.life);
 
     let opts = selfupdate::Options::default();
 

@@ -7,7 +7,6 @@ use once_cell::sync::Lazy;
 use parking_lot::RwLock as RWMutex;
 use rand::Rng;
 use s3lite_ctx::Ctx;
-use crate::vendor::singleflight;
 use crate::vendor::errors;
 use crate::madmin;
 use crate::s3_client::pkg::set;
@@ -47,6 +46,9 @@ pub struct BucketMetadataSysData {
 
 // The slot of the bucket metadata system: what the per-config views (versioning, object lock, policy, quota,
 // lifecycle) read their bucket configuration through.
+// The loads of bucket metadata in flight: concurrent readers of one bucket share the load of the first.
+pub type BucketLoads = s3lite_rt::singleflight::Group<(BucketMetadata, Option<s3lite_errkit::Shared>)>;
+
 pub type BucketMetaSlot = &'static Svc<BucketMetadataSys>;
 
 // BucketMetadataSys captures all bucket metadata for a given cluster.
@@ -54,9 +56,11 @@ pub struct BucketMetadataSys {
     pub objAPI: RWMutex<Option<Arc<dyn ObjectLayer>>>,
 
     pub RWMutex: RWMutex<BucketMetadataSysData>,
-    pub group: Arc<singleflight::Group>,
+    pub group: Arc<BucketLoads>,
     // The notification context: the peer fan-out and the event notifier this system reports bucket changes to.
     pub notify: &'static NotifyState,
+    // The replication context: the bucket targets and the bandwidth monitor a bucket's metadata change updates.
+    pub repl: &'static ReplState,
 }
 
 impl BucketMetadataSysData {
@@ -85,10 +89,10 @@ impl BucketMetadataSys {
     pub fn Remove(&self, buckets: &[String]) {
         let mut sys = self.RWMutex.write();
         for bucket in buckets {
-            self.group.Forget(bucket);
+            self.group.forget(bucket);
             sys.metadataMap.remove(bucket);
             sys.clearLoadFailure(bucket);
-            app().repl.bucket_monitor.DeleteBucket(bucket);
+            self.repl.bucket_monitor.DeleteBucket(bucket);
         }
         drop(sys);
     }
@@ -103,7 +107,7 @@ impl BucketMetadataSys {
                 continue;
             } // doesn't exist on disk remove from memory.
             sys.metadataMap.remove(&bucket);
-            app().repl.bucket_monitor.DeleteBucket(&bucket);
+            self.repl.bucket_monitor.DeleteBucket(&bucket);
         }
         let failed: Vec<String> = sys.loadFailed.keys().cloned().collect();
         for bucket in failed {

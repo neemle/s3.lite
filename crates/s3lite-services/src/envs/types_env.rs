@@ -25,25 +25,25 @@ pub fn withEndpointCtx<R>(app: &AppState, f: impl FnOnce(&EndpointCtx) -> R) -> 
     f(&ctx)
 }
 
-struct RootServerEnv;
+struct RootServerEnv {
+    app: &'static AppState,
+}
 
 impl ServerEnv for RootServerEnv {
     fn version_unix(&self) -> u64 {
-        app().rt.version_unix.load(Ordering::SeqCst)
+        self.app.rt.version_unix.load(Ordering::SeqCst)
     }
 
     fn object_max_versions(&self) -> i64 {
-        app().cfg.api_config.getObjectMaxVersions()
+        self.app.cfg.api_config.getObjectMaxVersions()
     }
 
-    fn decrypt_object_meta(&self, oi: &ObjectInfo, base_key: &str, input: Vec<u8>) -> anyhow::Result<Vec<u8>> {
-        decryptObjectMetaNoHeader(oi, base_key, input)
+    fn decrypt_object_meta(&self, oi: &ObjectInfo, ssec_key: &[u8], base_key: &str, input: Vec<u8>) -> anyhow::Result<Vec<u8>> {
+        decryptObjectMetaNoHeader(oi, ssec_key, base_key, input)
     }
 }
 
-static ROOT_SERVER_ENV: RootServerEnv = RootServerEnv;
-
-/// Hands the root's process-wide state to `s3lite-types`; false when an environment was installed before.
-pub fn install_server_env() -> bool {
-    SetServerEnv(&ROOT_SERVER_ENV)
+/// Hands the given process state to `s3lite-types`; false when an environment was installed before.
+pub fn install_server_env(app: &'static AppState) -> bool {
+    SetServerEnv(Box::leak(Box::new(RootServerEnv { app })))
 }

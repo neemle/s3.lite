@@ -126,8 +126,8 @@ impl<'a> ConfigApplier<'a> {
 
     async fn apply_logging(&self, a: &ApplyArgs<'_>, subSys: &str) {
         match subSys {
-            config::LoggerWebhookSubSys => apply_logger_webhook(a).await,
-            config::AuditWebhookSubSys => apply_audit_webhook(a).await,
+            config::LoggerWebhookSubSys => apply_logger_webhook(self.app, a).await,
+            config::AuditWebhookSubSys => apply_audit_webhook(self.app, a).await,
             _ => apply_audit_kafka(a).await,
         }
     }
@@ -152,7 +152,7 @@ impl<'a> ConfigApplier<'a> {
         self.app.cfg.bucket_federation.store(etcdCfg.PathPrefix == "" && etcdCfg.Enabled, Ordering::SeqCst);
         self.lookup_site_and_crypto(ctx, s);
         self.lookup_targets(ctx, s).await;
-        bootstrapTraceMsg("applying the dynamic configuration");
+        bootstrapTraceMsg(self.app, "applying the dynamic configuration");
         // Apply dynamic config values
         if let Err(err) = self.applyDynamicConfig(ctx, objAPI, s).await {
             configLogIf(ctx, Some(&err), &[]);
@@ -168,7 +168,7 @@ impl<'a> ConfigApplier<'a> {
             configLogIf(ctx, Some(&anyhow!("Unable to initialize remote webhook DNS config {}", e)), &[]);
         }
         if err.is_none() && dnsURL != "" {
-            bootstrapTraceMsg("initialize remote bucket DNS store");
+            bootstrapTraceMsg(self.app, "initialize remote bucket DNS store");
             let mut opts = vec![dns::Authentication(dnsUser.clone(), dnsPass.clone())];
             if let Some(rc) = globalRootCertStore() {
                 opts.push(dns::RootCAs(rc));
@@ -194,7 +194,7 @@ impl<'a> ConfigApplier<'a> {
             }
         };
         if etcdCfg.Enabled {
-            bootstrapTraceMsg("initialize etcd store");
+            bootstrapTraceMsg(self.app, "initialize etcd store");
             match etcd::New(etcdCfg.clone()).await {
                 Ok(c) => {
                     *self.app.cfg.etcd_client.write() = c.map(Arc::new);
@@ -260,7 +260,7 @@ impl<'a> ConfigApplier<'a> {
     async fn lookup_targets(&self, ctx: &Ctx, s: &config::Config) {
         let transport = cfgHTTPClient();
 
-        bootstrapTraceMsg("initialize the event notification targets");
+        bootstrapTraceMsg(self.app, "initialize the event notification targets");
         match notify::FetchEnabledTargets(&GlobalContext.to_token(), s, transport.clone()).await {
             Ok(l) => {
                 *self.app.notify.notify_target_list.write() = Some(l);
@@ -271,7 +271,7 @@ impl<'a> ConfigApplier<'a> {
             }
         }
 
-        bootstrapTraceMsg("initialize the lambda targets");
+        bootstrapTraceMsg(self.app, "initialize the lambda targets");
         match lambda::FetchEnabledTargets(&GlobalContext.to_token(), s, transport.clone()).await {
             Ok(l) => {
                 *self.app.notify.lambda_target_list.write() = Some(Arc::new(l));
@@ -298,7 +298,7 @@ impl<'a> ConfigApplier<'a> {
             }
         };
         let counts: Vec<isize> = a.driveCounts.iter().map(|x| *x as isize).collect();
-        self.app.cfg.api_config.init(apiConfig.clone(), &counts, a.legacy);
+        self.app.cfg.api_config.init(self.app, apiConfig.clone(), &counts, a.legacy);
         setRemoteInstanceTransport(Arc::new(NewHTTPTransportWithTimeout(apiConfig.RemoteTransportDeadline.to_std_deadline())));
     }
 
@@ -429,7 +429,7 @@ impl<'a> ConfigApplier<'a> {
     }
 }
 
-async fn apply_logger_webhook(a: &ApplyArgs<'_>) {
+async fn apply_logger_webhook(app: &AppState, a: &ApplyArgs<'_>) {
     let mut loggerCfg = match logger::LookupConfigForSubSys(a.ctx, a.s, config::LoggerWebhookSubSys) {
         Ok(c) => c,
         Err(err) => {
@@ -437,7 +437,7 @@ async fn apply_logger_webhook(a: &ApplyArgs<'_>) {
             Default::default()
         }
     };
-    let userAgent = getUserAgent(getSrvMode());
+    let userAgent = getUserAgent(getSrvMode(&app.rt));
     for (n, l) in loggerCfg.HTTP.iter_mut() {
         if l.Enabled {
             l.LogOnceIf = Some(configLogOnceConsoleFn());
@@ -452,7 +452,7 @@ async fn apply_logger_webhook(a: &ApplyArgs<'_>) {
     }
 }
 
-async fn apply_audit_webhook(a: &ApplyArgs<'_>) {
+async fn apply_audit_webhook(app: &AppState, a: &ApplyArgs<'_>) {
     let mut loggerCfg = match logger::LookupConfigForSubSys(a.ctx, a.s, config::AuditWebhookSubSys) {
         Ok(c) => c,
         Err(err) => {
@@ -460,7 +460,7 @@ async fn apply_audit_webhook(a: &ApplyArgs<'_>) {
             Default::default()
         }
     };
-    let userAgent = getUserAgent(getSrvMode());
+    let userAgent = getUserAgent(getSrvMode(&app.rt));
     for (n, l) in loggerCfg.AuditWebhook.iter_mut() {
         if l.Enabled {
             l.LogOnceIf = Some(configLogOnceConsoleFn());

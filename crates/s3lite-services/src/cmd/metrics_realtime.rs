@@ -20,17 +20,17 @@ pub struct collectMetricsOpts {
 }
 
 // TODO(port): async because getLocalServerProperty is async in the Rust port.
-pub async fn collectLocalMetrics(types: madmin::MetricType, opts: &collectMetricsOpts) -> realtimeMetrics {
+pub async fn collectLocalMetrics(app: &AppState, types: madmin::MetricType, opts: &collectMetricsOpts) -> realtimeMetrics {
     let mut m = realtimeMetrics::default();
     if types == madmin::MetricsNone {
         return m;
     }
 
-    let mut byHostName = app().rt.srv_addr.read().clone();
+    let mut byHostName = app.rt.srv_addr.read().clone();
     if opts.hosts.len() > 0 {
-        let endpoints = app().rt.endpoints.read().clone();
-        let localNodeName = app().rt.local_node_name.read().clone();
-        let server = getLocalServerProperty(endpoints, Some(&http::Request { Host: localNodeName, ..Default::default() }), false).await;
+        let endpoints = app.rt.endpoints.read().clone();
+        let localNodeName = app.rt.local_node_name.read().clone();
+        let server = getLocalServerProperty(app, endpoints, Some(&http::Request { Host: localNodeName, ..Default::default() }), false).await;
         if opts.hosts.contains(&server.Endpoint) {
             byHostName = server.Endpoint.clone();
         } else {
@@ -38,8 +38,8 @@ pub async fn collectLocalMetrics(types: madmin::MetricType, opts: &collectMetric
         }
     }
 
-    if byHostName.starts_with(":") && !app().rt.local_node_name.read().starts_with(":") {
-        byHostName = app().rt.local_node_name.read().clone();
+    if byHostName.starts_with(":") && !app.rt.local_node_name.read().starts_with(":") {
+        byHostName = app.rt.local_node_name.read().clone();
     }
 
     if types.Contains(madmin::MetricsDisk) {
@@ -56,26 +56,26 @@ pub async fn collectLocalMetrics(types: madmin::MetricType, opts: &collectMetric
     }
 
     if types.Contains(madmin::MetricsScanner) {
-        let metrics = app().scanner.scanner_metrics.report();
+        let metrics = app.scanner.scanner_metrics.report();
         m.Aggregated.Metrics.Scanner = Some(metrics);
     }
     if types.Contains(madmin::MetricsOS) {
-        let metrics = app().tele.os_metrics.report();
+        let metrics = app.tele.os_metrics.report();
         m.Aggregated.Metrics.OS = Some(metrics);
     }
     if types.Contains(madmin::MetricsBatchJobs) {
-        m.Aggregated.BatchJobs = Some(app().batch.batch_jobs_metrics.report(&opts.jobID));
+        m.Aggregated.BatchJobs = Some(app.batch.batch_jobs_metrics.report(&opts.jobID));
     }
     if types.Contains(madmin::MetricsSiteResync) {
-        m.Aggregated.Metrics.SiteResync = app().repl.site_resync_metrics.report(&opts.depID);
+        m.Aggregated.Metrics.SiteResync = app.repl.site_resync_metrics.report(&opts.depID);
     }
     if types.Contains(madmin::MetricNet) {
         m.Aggregated.Metrics.Net = Some(madmin::NetMetrics {
             CollectedAt: UTCNow(),
-            InterfaceName: app().infra.internode_interface.read().clone(),
+            InterfaceName: app.infra.internode_interface.read().clone(),
             ..Default::default()
         });
-        match net::GetInterfaceNetStats(&app().infra.internode_interface.read()) {
+        match net::GetInterfaceNetStats(&app.infra.internode_interface.read()) {
             Err(err) => {
                 m.RealtimeMetrics.Errors.push(format!("{}: {}  (nicstats)", byHostName, err.to_string()));
             }
@@ -128,7 +128,7 @@ pub async fn collectLocalMetrics(types: madmin::MetricType, opts: &collectMetric
         }
     }
     if types.Contains(madmin::MetricsRPC) {
-        let gr = app().infra.grid.load();
+        let gr = app.infra.grid.load();
         match &*gr {
             None => {
                 m.RealtimeMetrics.Errors.push(format!("{}: Grid not initialized", byHostName));
@@ -220,12 +220,12 @@ pub async fn collectLocalDisksMetrics(disks: &HashSet<String>) -> HashMap<String
     metrics
 }
 
-pub async fn collectRemoteMetrics(ctx: &Ctx, types: madmin::MetricType, opts: &collectMetricsOpts) -> realtimeMetrics {
+pub async fn collectRemoteMetrics(app: &AppState, ctx: &Ctx, types: madmin::MetricType, opts: &collectMetricsOpts) -> realtimeMetrics {
     let mut m = realtimeMetrics::default();
-    if !app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
+    if !app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
         return m;
     }
-    let all = app().notify.notification_sys.getMetrics(ctx, types, opts.clone()).await;
+    let all = app.notify.notification_sys.getMetrics(ctx, types, opts.clone()).await;
     for remote in all.iter() {
         m.Merge(Some(remote));
     }

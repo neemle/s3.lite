@@ -297,6 +297,14 @@ modules = [
   "msgp",
 ]
 
+[crates.s3lite-s2]
+zone = "kernel"
+cargo = "s3lite-s2"
+description = "klauspost S2/Snappy stream and block codec with the S2 index (compressed object data, persisted metacache stream)"
+modules = [
+  "s2",
+]
+
 [crates.s3lite-ports]
 zone = "ports"
 description = "traits the core owns; today: the files that define them (trait parts to be moved by M1.3)"
@@ -763,7 +771,6 @@ zone = "shim"
 description = "deleted outright (spec 5): in-place update is permanently disabled, profilers behind a feature"
 modules = [
   "cmd::fmt_gen", "cmd::update", "cmd::update_notifier", "pkg::console", "vendor::selfupdate",
-  "vendor::sio_go",
 ]
 
 [crates.shim-prelude]
@@ -777,9 +784,9 @@ modules = [
 zone = "shim"
 description = "Go stdlib mimics: delete by rewriting call sites to Rust idioms"
 modules = [
-  "vendor::crypto_tls", "vendor::crypto_x509", "vendor::gob", "vendor::httptest", "vendor::io",
+  "vendor::crypto_tls", "vendor::crypto_x509", "vendor::httptest",
   "vendor::json", "vendor::mime", "vendor::multipart", "vendor::os",
-  "vendor::syscall", "vendor::time", "vendor::x509", "vendor::xml", "vendor::xxml",
+  "vendor::time", "vendor::x509", "vendor::xml", "vendor::xxml",
 ]
 
 [crates.shim-kernel-helper]
@@ -794,16 +801,14 @@ zone = "shim"
 description = "net/http, mux, url, gzip, dns mimics -> http+url crates behind s3lite-web / s3lite-http"
 modules = [
   "vendor::dnscache", "vendor::gzhttp", "vendor::mux", "vendor::net_http", "vendor::net_textproto",
-  "vendor::net_url",
 ]
 
 [crates.shim-real-crate]
 zone = "shim"
 description = "equivalents of real crates already in Cargo.toml: delete, use the crate"
 modules = [
-  "vendor::cors", "vendor::klauspost_zip", "vendor::readahead", "vendor::reedsolomon",
-  "vendor::s2", "vendor::singleflight", "vendor::tar", "vendor::xsync", "vendor::yaml", "vendor::zip",
-  "vendor::zipindex",
+  "vendor::cors", "vendor::klauspost_zip", "vendor::readahead",
+  "vendor::tar", "vendor::yaml", "vendor::zip",
 ]
 
 [crates.shim-sdk-tier]
@@ -872,7 +877,6 @@ modules = [
 zone = "shim"
 description = "third-party SDK shims that move into the app adapter/crate"
 modules = [
-  "vendor::cli",
 ]
 
 [crates.shim-glob-seams]
@@ -1452,7 +1456,7 @@ no_lateral = ["R7", "R8"]
 dev_only = ["s3lite-testkit"]
 
 [cargo.ranks]
-R0 = ["s3lite-sysio", "s3lite-sio", "s3lite-kafka", "s3lite-rt", "s3lite-errkit", "s3lite-ctx", "s3lite-time", "s3lite-msgp", "s3lite-xmlio", "s3lite-gostd"]
+R0 = ["s3lite-sysio", "s3lite-sio", "s3lite-kafka", "s3lite-rt", "s3lite-errkit", "s3lite-ctx", "s3lite-time", "s3lite-msgp", "s3lite-s2", "s3lite-xmlio", "s3lite-promkit", "s3lite-urlkit", "s3lite-gostd"]
 R1 = ["s3lite-kernel", "s3lite-s3client"]
 R2 = ["s3lite-policy", "s3lite-ldap", "s3lite-auth", "s3lite-config", "s3lite-dsync", "s3lite-madmin"]
 R3 = ["s3lite-http", "s3lite-logger", "s3lite-hash", "s3lite-s3select"]
@@ -1516,18 +1520,18 @@ s3lite-etcd = [
   "internal::config::dns", "internal::config::etcd",
 ]
 s3lite-gostd = [
-  "domain::kernel::time", "pkg::time", "vendor::cli",
+  "domain::kernel::time", "pkg::time",
   "vendor::client_model", "vendor::cors", "vendor::crypto_tls", "vendor::crypto_x509",
   "vendor::dnscache", "vendor::errors", "vendor::expfmt", "vendor::go_metrics",
-  "vendor::gob", "vendor::gopsutil", "vendor::gzhttp", "vendor::httptest", "vendor::io",
+  "vendor::gopsutil", "vendor::gzhttp", "vendor::httptest",
   "vendor::json", "vendor::jsoniter", "vendor::jwtgo", "vendor::jwtreq",
   "vendor::klauspost_zip", "vendor::mime", "vendor::multipart", "vendor::mux",
-  "vendor::net_http", "vendor::net_textproto", "vendor::net_url", "vendor::oauth2", "vendor::oidc",
+  "vendor::net_http", "vendor::net_textproto", "vendor::oauth2", "vendor::oidc",
   "vendor::os", "vendor::procfs", "vendor::prometheus", "vendor::readahead",
-  "vendor::reedsolomon", "vendor::s2", "vendor::selfupdate", "vendor::singleflight",
-  "vendor::sio_go", "vendor::syscall", "vendor::tar",
-  "vendor::x509", "vendor::xml", "vendor::xsync", "vendor::xxml",
-  "vendor::yaml", "vendor::zip", "vendor::zipindex",
+  "vendor::selfupdate",
+  "vendor::tar",
+  "vendor::x509", "vendor::xml", "vendor::xxml",
+  "vendor::yaml", "vendor::zip",
 ]
 s3lite-gateway-ftp = [
   "cmd::ftp_server", "cmd::ftp_server_driver", "cmd::sftp_server", "cmd::sftp_server_driver", "pkg::sftp",
@@ -1577,6 +1581,9 @@ s3lite-notify = [
 ]
 s3lite-policy = [
   "domain::policy", "pkg::policy",
+]
+s3lite-s2 = [
+  "s2",
 ]
 s3lite-s3client = [
   "s3_client", "s3_client::pkg::policy", "s3_client::pkg::set", "s3_client::pkg::tags",

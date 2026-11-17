@@ -9,7 +9,6 @@ use crate::internal::auth;
 use crate::internal::logger;
 use crate::pkg::policy;
 use crate::pkg::policy::condition;
-use crate::vendor::xsync;
 use s3lite_ctx::Ctx;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
@@ -164,7 +163,7 @@ impl iamMappingLoader for unreadTagMappings {
         self.IAMStoreSys.IAMStorageAPI.getUsersSysType()
     }
 
-    async fn loadMappedPolicy(&self, _ctx: &Ctx, _name: &str, _userType: IAMUserType, _isGroup: bool, _m: &xsync::MapOf<String, MappedPolicy>) -> Result<()> {
+    async fn loadMappedPolicy(&self, _ctx: &Ctx, _name: &str, _userType: IAMUserType, _isGroup: bool, _m: &MappedPolicyMap) -> Result<()> {
         Err(IamError::NoSuchPolicy.into())
     }
 

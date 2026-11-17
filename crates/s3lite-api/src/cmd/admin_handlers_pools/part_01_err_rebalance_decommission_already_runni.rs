@@ -25,7 +25,7 @@ impl adminAPIHandlers {
         let objectAPI = objectAPI.unwrap();
 
         // Legacy args style such as non-ellipses style is not supported with this API.
-        if app().rt.endpoints.read().Legacy() {
+        if self.app.rt.endpoints.read().Legacy() {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrNotImplemented), &r.URL);
             return;
         }
@@ -67,7 +67,7 @@ impl adminAPIHandlers {
                     }
                 }
             } else {
-                idx = app().rt.endpoints.read().GetPoolIdx(pool) as i32;
+                idx = self.app.rt.endpoints.read().GetPoolIdx(pool) as i32;
                 if idx == -1 {
                     // We didn't find any matching pools, invalid input
                     writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, anyhow::Error::new(RequestError::InvalidArgument)), &r.URL);
@@ -90,8 +90,8 @@ impl adminAPIHandlers {
             poolIndices.push(idx);
         }
 
-        let decomEp0: Option<Endpoint> = if poolIndices.len() == 0 { None } else { Some(app().rt.endpoints.read()[poolIndices[0] as usize].Endpoints[0].clone()) };
-        if decomEp0.is_none() || !proxyDecommissionRequest(&ctx, decomEp0.as_ref().unwrap(), w, r).await {
+        let decomEp0: Option<Endpoint> = if poolIndices.len() == 0 { None } else { Some(self.app.rt.endpoints.read()[poolIndices[0] as usize].Endpoints[0].clone()) };
+        if decomEp0.is_none() || !proxyDecommissionRequest(&self.app.rt, &ctx, decomEp0.as_ref().unwrap(), w, r).await {
             if let Err(err) = z.Decommission(&r.Context(), &poolIndices).await {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
                 return;
@@ -109,7 +109,7 @@ impl adminAPIHandlers {
         let objectAPI = objectAPI.unwrap();
 
         // Legacy args style such as non-ellipses style is not supported with this API.
-        if app().rt.endpoints.read().Legacy() {
+        if self.app.rt.endpoints.read().Legacy() {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrNotImplemented), &r.URL);
             return;
         }
@@ -128,12 +128,12 @@ impl adminAPIHandlers {
 
         if byID {
             if let Ok(i) = v.parse::<i32>() {
-                if i >= 0 && (i as usize) < app().rt.endpoints.read().len() {
+                if i >= 0 && (i as usize) < self.app.rt.endpoints.read().len() {
                     idx = i;
                 }
             }
         } else {
-            idx = app().rt.endpoints.read().GetPoolIdx(&v) as i32;
+            idx = self.app.rt.endpoints.read().GetPoolIdx(&v) as i32;
         }
 
         if idx == -1 {
@@ -142,8 +142,8 @@ impl adminAPIHandlers {
             return;
         }
 
-        let decomEp = app().rt.endpoints.read()[idx as usize].Endpoints[0].clone();
-        if !proxyDecommissionRequest(&ctx, &decomEp, w, r).await {
+        let decomEp = self.app.rt.endpoints.read()[idx as usize].Endpoints[0].clone();
+        if !proxyDecommissionRequest(&self.app.rt, &ctx, &decomEp, w, r).await {
             if let Err(err) = pools.DecommissionCancel(&ctx, idx).await {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
                 return;
@@ -161,7 +161,7 @@ impl adminAPIHandlers {
         let objectAPI = objectAPI.unwrap();
 
         // Legacy args style such as non-ellipses style is not supported with this API.
-        if app().rt.endpoints.read().Legacy() {
+        if self.app.rt.endpoints.read().Legacy() {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrNotImplemented), &r.URL);
             return;
         }
@@ -180,12 +180,12 @@ impl adminAPIHandlers {
 
         if byID {
             if let Ok(i) = v.parse::<i32>() {
-                if i >= 0 && (i as usize) < app().rt.endpoints.read().len() {
+                if i >= 0 && (i as usize) < self.app.rt.endpoints.read().len() {
                     idx = i;
                 }
             }
         } else {
-            idx = app().rt.endpoints.read().GetPoolIdx(&v) as i32;
+            idx = self.app.rt.endpoints.read().GetPoolIdx(&v) as i32;
         }
 
         if idx == -1 {
@@ -221,7 +221,7 @@ impl adminAPIHandlers {
         let objectAPI = objectAPI.unwrap();
 
         // Legacy args style such as non-ellipses style is not supported with this API.
-        if app().rt.endpoints.read().Legacy() {
+        if self.app.rt.endpoints.read().Legacy() {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrNotImplemented), &r.URL);
             return;
         }
@@ -233,7 +233,7 @@ impl adminAPIHandlers {
         }
         let pools = pools.unwrap();
 
-        let nPools = app().rt.endpoints.read().len();
+        let nPools = self.app.rt.endpoints.read().len();
         let mut poolsStatus: Vec<PoolStatus> = vec![PoolStatus::default(); nPools];
         for idx in 0..nPools {
             let status = match pools.Status(&r.Context(), idx as i32).await {
@@ -265,12 +265,12 @@ impl adminAPIHandlers {
         // NB rebalance-start admin API is always coordinated from first pool's
         // first node. The following is required to serialize (the effects of)
         // concurrent rebalance-start commands.
-        let ep = &app().rt.endpoints.read()[0].Endpoints[0].clone();
+        let ep = &self.app.rt.endpoints.read()[0].Endpoints[0].clone();
         if !ep.IsLocal {
-            let proxyEps = app().rt.proxy_endpoints.read().clone();
+            let proxyEps = self.app.rt.proxy_endpoints.read().clone();
             for (nodeIdx, proxyEp) in proxyEps.iter().enumerate() {
                 if proxyEp.Host == ep.Host {
-                    let (proxied, success) = proxyRequestByNodeIndex(&ctx, w, r, nodeIdx as i32, false).await;
+                    let (proxied, success) = proxyRequestByNodeIndex(&ProxyCtx { rt: &self.app.rt, ctx: &ctx }, w, r, nodeIdx as i32, false).await;
                     if proxied && success {
                         return;
                     }
@@ -346,12 +346,12 @@ impl adminAPIHandlers {
         // Proxy rebalance-status to first pool first node, so that users see a
         // consistent view of rebalance progress even though different rebalancing
         // pools may temporarily have out of date info on the others.
-        let ep = &app().rt.endpoints.read()[0].Endpoints[0].clone();
+        let ep = &self.app.rt.endpoints.read()[0].Endpoints[0].clone();
         if !ep.IsLocal {
-            let proxyEps = app().rt.proxy_endpoints.read().clone();
+            let proxyEps = self.app.rt.proxy_endpoints.read().clone();
             for (nodeIdx, proxyEp) in proxyEps.iter().enumerate() {
                 if proxyEp.Host == ep.Host {
-                    let (proxied, success) = proxyRequestByNodeIndex(&ctx, w, r, nodeIdx as i32, false).await;
+                    let (proxied, success) = proxyRequestByNodeIndex(&ProxyCtx { rt: &self.app.rt, ctx: &ctx }, w, r, nodeIdx as i32, false).await;
                     if proxied && success {
                         return;
                     }

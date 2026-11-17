@@ -48,8 +48,22 @@ pub struct Resolver {
     pub cacheAddr: RwLock<HashMap<String, Vec<String>>>,
 }
 
+/// The system resolver (`getaddrinfo`) is a blocking call. Inside a tokio runtime it runs on the blocking pool; with no
+/// runtime at all (a library caller, a plain `#[test]`, `s3lite_rt::block_on` on a park/unpark executor) it runs on the
+/// calling thread, because there is no reactor to starve. `tokio::net::lookup_host` panics in that case ("no reactor
+/// running"), which is why it is not used.
+async fn resolveBlocking(host: &str) -> std::io::Result<Vec<std::net::SocketAddr>> {
+    use std::net::ToSocketAddrs;
+    let owned = host.to_string();
+    let resolve = move || (owned.as_str(), 0u16).to_socket_addrs().map(|it| it.collect::<Vec<_>>());
+    match tokio::runtime::Handle::try_current() {
+        Ok(h) => h.spawn_blocking(resolve).await.map_err(std::io::Error::other)?,
+        Err(_) => resolve(),
+    }
+}
+
 async fn doLookupHost(host: &str) -> Result<Vec<String>> {
-    let addrs = tokio::net::lookup_host((host, 0)).await?;
+    let addrs = resolveBlocking(host).await?;
     let mut out: Vec<String> = Vec::new();
     for a in addrs {
         let s = a.ip().to_string();

@@ -3,7 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
-use crate::vendor::io;
+use s3lite_rt::io;
 use crate::internal::grid;
 use crate::internal::ioutil as xioutil;
 use futures::future::BoxFuture;
@@ -316,7 +316,7 @@ impl<'a> walkDirState<'a> {
                         // If dirObject, but no metadata (which is unexpected) we skip it.
                         if !isDirObj {
                             // TODO(compile): needs isDirEmpty on non-unix (see requests.txt)
-                            if !isDirEmpty(&RootXlStorageHost, &pathJoin(&[&self.volumeDir, &meta.name]), self.legacyFS) {
+                            if !isDirEmpty(&*self.s.host, &pathJoin(&[&self.volumeDir, &meta.name]), self.legacyFS) {
                                 dirStack.push(meta.name.clone() + slashSeparator);
                             }
                         }

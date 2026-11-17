@@ -232,8 +232,11 @@ where
 }
 
 // registerStorageRESTHandlers - register storage rpc router.
-pub fn registerStorageRESTHandlers(router: &mut mux::Router, endpointServerPools: EndpointServerPools, gm: &grid::Manager, drives: &Arc<LocalDrives>) {
-    let h = |f: nethttp::HandlerFunc| -> nethttp::HandlerFunc { collectInternodeStats(httpTraceHdrs(f)) };
+pub fn registerStorageRESTHandlers(app: &'static AppState, router: &mut mux::Router, endpointServerPools: EndpointServerPools, gm: &grid::Manager) {
+    let tele = &app.tele;
+    let drives: &Arc<LocalDrives> = &app.infra.drives;
+    let host = RootXlStorageHost::of(app);
+    let h = |f: nethttp::HandlerFunc| -> nethttp::HandlerFunc { collectInternodeStats(tele, httpTraceHdrs(f)) };
 
     drives.reset(&endpointServerPools.iter().map(|p| (p.SetCount, p.DrivesPerSet)).collect::<Vec<_>>());
     for serverPool in endpointServerPools.iter() {
@@ -342,8 +345,8 @@ pub fn registerStorageRESTHandlers(router: &mut mux::Router, endpointServerPools
                 "unable to register handler", &[],
             );
 
-            async fn createStorage(endpoint: Endpoint, drives: Arc<LocalDrives>) -> bool {
-                let xl = newXLStorage(endpoint.clone(), false, rootXlStorageHost());
+            async fn createStorage(endpoint: Endpoint, drives: Arc<LocalDrives>, host: RootXlStorageHost) -> bool {
+                let xl = newXLStorage(endpoint.clone(), false, Arc::new(host));
                 if let Err(err) = &xl {
                     // if supported errors don't fail, we proceed to
                     // printing message and moving forward.
@@ -363,7 +366,7 @@ pub fn registerStorageRESTHandlers(router: &mut mux::Router, endpointServerPools
             }
 
             // NOTE(port): createStorage is async (storage layer is async); first attempt is blocking-run.
-            if s3lite_rt::block_on(createStorage(endpoint.clone(), drives.clone())) {
+            if s3lite_rt::block_on(createStorage(endpoint.clone(), drives.clone(), host)) {
                 continue;
             }
 
@@ -373,7 +376,7 @@ pub fn registerStorageRESTHandlers(router: &mut mux::Router, endpointServerPools
             tokio::spawn(async move {
                 loop {
                     tokio::time::sleep(Duration::from_secs(3)).await;
-                    if createStorage(endpoint.clone(), drives.clone()).await {
+                    if createStorage(endpoint.clone(), drives.clone(), host).await {
                         return;
                     }
                 }

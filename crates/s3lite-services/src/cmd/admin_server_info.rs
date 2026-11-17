@@ -17,13 +17,13 @@ fn residentSetBytes() -> u64 {
 
 // getLocalServerProperty - returns madmin.ServerProperties for only the
 // local endpoints from given list of endpoints
-pub async fn getLocalServerProperty(endpointServerPools: EndpointServerPools, r: Option<&http::Request>, metrics: bool) -> madmin::ServerProperties {
-    let mut addr = app().rt.local_node_name.read().clone();
+pub async fn getLocalServerProperty(app: &AppState, endpointServerPools: EndpointServerPools, r: Option<&http::Request>, metrics: bool) -> madmin::ServerProperties {
+    let mut addr = app.rt.local_node_name.read().clone();
     if let Some(r) = r {
         addr = r.Host.clone();
     }
-    if app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
-        addr = app().rt.local_node_name.read().clone();
+    if app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
+        addr = app.rt.local_node_name.read().clone();
     }
     let mut poolNumbers: HashSet<i64> = HashSet::new();
     let mut network: HashMap<String, String> = HashMap::new();
@@ -43,7 +43,7 @@ pub async fn getLocalServerProperty(endpointServerPools: EndpointServerPools, r:
             }
             let present = network.contains_key(&nodeName);
             if !present {
-                match isServerResolvable(endpoint, Duration::from_secs(5)).await {
+                match isServerResolvable(&app.infra, endpoint, Duration::from_secs(5)).await {
                     Ok(()) => {
                         network.insert(nodeName.clone(), madmin::ItemOnline.to_string());
                     }
@@ -65,7 +65,7 @@ pub async fn getLocalServerProperty(endpointServerPools: EndpointServerPools, r:
 
     let mut props = madmin::ServerProperties {
         Endpoint: addr.clone(),
-        Uptime: UTCNow().timestamp() - chrono::DateTime::<chrono::Utc>::from(*app().life.boot_time).timestamp(),
+        Uptime: UTCNow().timestamp() - chrono::DateTime::<chrono::Utc>::from(*app.life.boot_time).timestamp(),
         Version: Version.to_string(),
         CommitID: CommitID.to_string(),
         Network: network,
@@ -131,7 +131,7 @@ pub async fn getLocalServerProperty(endpointServerPools: EndpointServerPools, r:
         props.Disks = storageInfo.Disks;
     } else {
         props.State = madmin::ItemInitializing.to_string();
-        props.Disks = getOfflineDisks("", &app().rt.endpoints.read());
+        props.Disks = getOfflineDisks("", &app.rt.endpoints.read());
     }
 
     props

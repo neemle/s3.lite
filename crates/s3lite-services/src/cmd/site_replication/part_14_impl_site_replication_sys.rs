@@ -22,7 +22,6 @@ use crate::internal::bucket::versioning;
 use crate::internal::logger;
 use crate::pkg::ldap as xldap;
 use crate::pkg::policy;
-use crate::vendor::xsync;
 use futures::future::BoxFuture;
 use futures::FutureExt;
 use super::*;
@@ -259,13 +258,13 @@ impl SiteReplicationSys {
 
         if opts.Users || opts.Entity == madmin::SRUserEntity {
             // Replicate policy mappings on local to all peers.
-            let userPolicyMap = xsync::NewMapOf::<String, MappedPolicy>();
-            let stsPolicyMap = xsync::NewMapOf::<String, MappedPolicy>();
-            let svcPolicyMap = xsync::NewMapOf::<String, MappedPolicy>();
+            let userPolicyMap = MappedPolicyMap::new();
+            let stsPolicyMap = MappedPolicyMap::new();
+            let svcPolicyMap = MappedPolicyMap::new();
             if opts.Entity == madmin::SRUserEntity {
                 let (mp, ok) = self.deps().iam.iam_sys.store().GetMappedPolicy(&opts.EntityValue, false);
                 if ok {
-                    userPolicyMap.Store(opts.EntityValue.clone(), mp);
+                    userPolicyMap.insert(opts.EntityValue.clone(), mp);
                 }
             } else {
                 if let Err(stsErr) = self.deps().iam.iam_sys.store().loadMappedPolicies(&GlobalContext, stsUser, false, &stsPolicyMap).await {
@@ -279,8 +278,8 @@ impl SiteReplicationSys {
                 }
             }
             info.UserPolicies = GoMap::make();
-            let mut addPolicy = |t: IAMUserType, mp: &xsync::MapOf<String, MappedPolicy>| {
-                mp.Range(|k: String, mp: MappedPolicy| {
+            let mut addPolicy = |t: IAMUserType, mp: &MappedPolicyMap| {
+                for (k, mp) in snapshot(&mp) {
                     info.UserPolicies.insert(
                         k.clone(),
                         madmin::SRPolicyMapping {
@@ -291,8 +290,7 @@ impl SiteReplicationSys {
                             UpdatedAt: mp.UpdatedAt,
                         },
                     );
-                    true
-                });
+                }
             };
             addPolicy(regUser, &userPolicyMap);
             addPolicy(stsUser, &stsPolicyMap);
@@ -343,11 +341,11 @@ impl SiteReplicationSys {
 
         if opts.Groups || opts.Entity == madmin::SRGroupEntity {
             // Replicate policy mappings on local to all peers.
-            let groupPolicyMap = xsync::NewMapOf::<String, MappedPolicy>();
+            let groupPolicyMap = MappedPolicyMap::new();
             if opts.Entity == madmin::SRGroupEntity {
                 let (mp, ok) = self.deps().iam.iam_sys.store().GetMappedPolicy(&opts.EntityValue, true);
                 if ok {
-                    groupPolicyMap.Store(opts.EntityValue.clone(), mp);
+                    groupPolicyMap.insert(opts.EntityValue.clone(), mp);
                 }
             } else {
                 if let Err(stsErr) = self.deps().iam.iam_sys.store().loadMappedPolicies(&GlobalContext, stsUser, true, &groupPolicyMap).await {
@@ -359,7 +357,7 @@ impl SiteReplicationSys {
             }
 
             info.GroupPolicies = GoMap::make();
-            groupPolicyMap.Range(|group: String, mp: MappedPolicy| {
+            for (group, mp) in snapshot(&groupPolicyMap) {
                 info.GroupPolicies.insert(
                     group.clone(),
                     madmin::SRPolicyMapping {
@@ -370,8 +368,7 @@ impl SiteReplicationSys {
                         ..Default::default()
                     },
                 );
-                true
-            });
+            }
             info.GroupDescMap = GoMap::make();
             if opts.Entity == madmin::SRGroupEntity {
                 if let Ok(gd) = self.deps().iam.iam_sys.GetGroupDescription(&opts.EntityValue).await {

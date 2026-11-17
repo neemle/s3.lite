@@ -135,10 +135,6 @@ pub use crate::domain::kernel::objnames::hasBadPathComponent;
 
 pub const loginPathPrefix: &str = "/login"; // SlashSeparator + "login"
 
-pub fn guessIsBrowserReq(r: &mut http::Request) -> bool {
-    guessIsBrowserReqWith(&app().cfg, r)
-}
-
 pub fn guessIsBrowserReqWith(cfg: &ConfigState, r: &mut http::Request) -> bool {
     let aType = getRequestAuthType(r);
     r.Header.Get("User-Agent").contains("Mozilla")
@@ -268,8 +264,8 @@ pub fn isKMSReq(r: &http::Request) -> bool {
 
 
 
-pub fn hasBadHost(host: &str) -> Result<()> {
-    if app().rt.is_cicd.load(std::sync::atomic::Ordering::SeqCst) && host.trim() == "" {
+pub fn hasBadHost(rt: &RuntimeState, host: &str) -> Result<()> {
+    if rt.is_cicd.load(std::sync::atomic::Ordering::SeqCst) && host.trim() == "" {
         // under CI/CD test setups ignore empty hosts as invalid hosts
         return Ok(());
     }

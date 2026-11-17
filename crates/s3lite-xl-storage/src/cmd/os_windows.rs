@@ -5,7 +5,41 @@ use crate::prelude::*;
 use crate::host::XlStorageHost;
 use crate::vendor::errors; // Go stdlib errors: Is
 use crate::domain::kernel::pathx;
-use crate::vendor::syscall;
+use windows_sys::Win32::Foundation::{ERROR_ACCESS_DENIED, ERROR_FILE_NOT_FOUND, ERROR_NO_MORE_FILES};
+use windows_sys::Win32::Storage::FileSystem::{FindClose, FindFirstFileW, FindNextFileW, FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT, WIN32_FIND_DATAW};
+
+// A NUL-terminated UTF-16 string for the Win32 API.
+fn utf16Nul(s: &str) -> Result<Vec<u16>> {
+    if s.contains('\0') {
+        return Err(anyhow::Error::new(RequestError::InvalidArgument));
+    }
+    Ok(s.encode_utf16().chain(std::iter::once(0)).collect())
+}
+
+// The text of a NUL-terminated UTF-16 buffer.
+fn utf16ToString(s: &[u16]) -> String {
+    let end = s.iter().position(|&c| c == 0).unwrap_or(s.len());
+    String::from_utf16_lossy(&s[..end])
+}
+
+fn findFirst(name: &[u16], data: &mut WIN32_FIND_DATAW) -> Result<isize> {
+    let h = unsafe { FindFirstFileW(name.as_ptr(), data) } as isize;
+    if h == -1 {
+        return Err(std::io::Error::last_os_error().into());
+    }
+    Ok(h)
+}
+
+fn findNext(h: isize, data: &mut WIN32_FIND_DATAW) -> Result<()> {
+    if unsafe { FindNextFileW(h as _, data) } == 0 {
+        return Err(std::io::Error::last_os_error().into());
+    }
+    Ok(())
+}
+
+fn findClose(h: isize) {
+    unsafe { FindClose(h as _) };
+}
 
 pub fn access(host: &dyn XlStorageHost, name: &str) -> Result<()> {
     Lstat(host, name)?;
@@ -28,12 +62,12 @@ pub fn readDirFn(host: &dyn XlStorageHost, dirPath: &str, mut filter: impl FnMut
     if globAll.len() >= 248 && !globAll.starts_with("\\\\") && globAll.as_bytes().get(1) == Some(&b':') {
         globAll = format!("\\\\?\\{}", globAll);
     }
-    let globAllP = match syscall::UTF16PtrFromString(&globAll) {
+    let globAllP = match utf16Nul(&globAll) {
         Ok(p) => p,
         Err(_) => return Err(anyhow::Error::new(RequestError::InvalidArgument)),
     };
-    let mut data = syscall::Win32finddata::default();
-    let handle = match syscall::FindFirstFile(globAllP, &mut data) {
+    let mut data = unsafe { std::mem::zeroed::<WIN32_FIND_DATAW>() };
+    let handle = match findFirst(&globAllP, &mut data) {
         Ok(h) => h,
         Err(err) => {
             let err = syscallErrToFileErr(dirPath, Some(err)).unwrap();
@@ -44,13 +78,13 @@ pub fn readDirFn(host: &dyn XlStorageHost, dirPath: &str, mut filter: impl FnMut
         }
     };
     let _closeHandle = scopeguard::guard(handle, |h| {
-        syscall::FindClose(h);
+        findClose(h);
     });
 
     let mut err: Option<Error> = None;
     loop {
         if let Some(e) = err.take() {
-            if s3lite_errkit::has_os_error(&e, syscall::ERROR_NO_MORE_FILES.0) {
+            if s3lite_errkit::has_os_error(&e, ERROR_NO_MORE_FILES as i32) {
                 break;
             }
             if isSysErrPathNotFound(&e) {
@@ -62,15 +96,15 @@ pub fn readDirFn(host: &dyn XlStorageHost, dirPath: &str, mut filter: impl FnMut
             }
             return Err(e);
         }
-        let name = syscall::UTF16ToString(&data.FileName[0..]);
+        let name = utf16ToString(&data.cFileName);
         if name == "" || name == "." || name == ".." {
             // Useless names
-            err = syscall::FindNextFile(handle, &mut data).err();
+            err = findNext(handle, &mut data).err();
             continue;
         }
 
         let mut typ: FileMode = FileMode(0); // regular file
-        if data.FileAttributes & syscall::FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+        if data.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
             // Reparse point is a symlink
             let fi = match Stat(host, &pathJoin(&[dirPath, &name])) {
                 Ok(fi) => fi,
@@ -79,7 +113,7 @@ pub fn readDirFn(host: &dyn XlStorageHost, dirPath: &str, mut filter: impl FnMut
                     // or returns too many symlinks ignore this
                     // file/directory.
                     if osIsNotExist(&e) || isSysErrPathNotFound(&e) || isSysErrTooManySymlinks(&e) {
-                        err = syscall::FindNextFile(handle, &mut data).err();
+                        err = findNext(handle, &mut data).err();
                         continue;
                     }
                     return Err(e);
@@ -88,12 +122,12 @@ pub fn readDirFn(host: &dyn XlStorageHost, dirPath: &str, mut filter: impl FnMut
 
             if fi.is_dir() {
                 // Ignore symlinked directories.
-                err = syscall::FindNextFile(handle, &mut data).err();
+                err = findNext(handle, &mut data).err();
                 continue;
             }
 
             typ = FileMode::from_metadata(&fi);
-        } else if data.FileAttributes & syscall::FILE_ATTRIBUTE_DIRECTORY != 0 {
+        } else if data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY != 0 {
             typ = FileMode::DIR;
         }
 
@@ -103,7 +137,7 @@ pub fn readDirFn(host: &dyn XlStorageHost, dirPath: &str, mut filter: impl FnMut
                 return Ok(());
             }
         }
-        err = syscall::FindNextFile(handle, &mut data).err();
+        err = findNext(handle, &mut data).err();
     }
 
     Ok(())
@@ -119,12 +153,12 @@ pub fn readDirWithOpts(host: &dyn XlStorageHost, dirPath: &str, opts: readDirOpt
     if globAll.len() >= 248 && !globAll.starts_with("\\\\") && globAll.as_bytes().get(1) == Some(&b':') {
         globAll = format!("\\\\?\\{}", globAll);
     }
-    let globAllP = match syscall::UTF16PtrFromString(&globAll) {
+    let globAllP = match utf16Nul(&globAll) {
         Ok(p) => p,
         Err(_) => return Err(anyhow::Error::new(RequestError::InvalidArgument)),
     };
-    let mut data = syscall::Win32finddata::default();
-    let handle = match syscall::FindFirstFile(globAllP, &mut data) {
+    let mut data = unsafe { std::mem::zeroed::<WIN32_FIND_DATAW>() };
+    let handle = match findFirst(&globAllP, &mut data) {
         Ok(h) => h,
         Err(err) => {
             return Err(syscallErrToFileErr(dirPath, Some(err)).unwrap());
@@ -132,27 +166,27 @@ pub fn readDirWithOpts(host: &dyn XlStorageHost, dirPath: &str, opts: readDirOpt
     };
 
     let _closeHandle = scopeguard::guard(handle, |h| {
-        syscall::FindClose(h);
+        findClose(h);
     });
 
     let mut count = opts.count;
     let mut err: Option<Error> = None;
     while count != 0 {
         if let Some(e) = err.take() {
-            if s3lite_errkit::has_os_error(&e, syscall::ERROR_NO_MORE_FILES.0) {
+            if s3lite_errkit::has_os_error(&e, ERROR_NO_MORE_FILES as i32) {
                 break;
             }
             return Err(osErrToFileErr(e.context(format!("FindNextFile {dirPath}"))).unwrap());
         }
 
-        let mut name = syscall::UTF16ToString(&data.FileName[0..]);
+        let mut name = utf16ToString(&data.cFileName);
         if name == "" || name == "." || name == ".." {
             // Useless names
-            err = syscall::FindNextFile(handle, &mut data).err();
+            err = findNext(handle, &mut data).err();
             continue;
         }
 
-        if data.FileAttributes & syscall::FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+        if data.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
             // Reparse point is a symlink
             let fi = match Stat(host, &pathJoin(&[dirPath, &name])) {
                 Ok(fi) => fi,
@@ -161,7 +195,7 @@ pub fn readDirWithOpts(host: &dyn XlStorageHost, dirPath: &str, opts: readDirOpt
                     // or returns too many symlinks ignore this
                     // file/directory.
                     if osIsNotExist(&e) || isSysErrPathNotFound(&e) || isSysErrTooManySymlinks(&e) {
-                        err = syscall::FindNextFile(handle, &mut data).err();
+                        err = findNext(handle, &mut data).err();
                         continue;
                     }
                     return Err(e);
@@ -170,16 +204,16 @@ pub fn readDirWithOpts(host: &dyn XlStorageHost, dirPath: &str, opts: readDirOpt
 
             if !opts.followDirSymlink && fi.is_dir() {
                 // directory symlinks are ignored.
-                err = syscall::FindNextFile(handle, &mut data).err();
+                err = findNext(handle, &mut data).err();
                 continue;
             }
-        } else if data.FileAttributes & syscall::FILE_ATTRIBUTE_DIRECTORY != 0 {
+        } else if data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY != 0 {
             name += SlashSeparator;
         }
 
         count -= 1;
         entries.push(name);
-        err = syscall::FindNextFile(handle, &mut data).err();
+        err = findNext(handle, &mut data).err();
     }
 
     Ok(entries)
@@ -193,9 +227,9 @@ pub fn syscallErrToFileErr(dirPath: &str, err: Option<Error>) -> Option<Error> {
     match err {
         None => None,
         Some(err) => {
-            if s3lite_errkit::has_os_error(&err, syscall::ERROR_FILE_NOT_FOUND.0) {
+            if s3lite_errkit::has_os_error(&err, ERROR_FILE_NOT_FOUND as i32) {
                 Some(anyhow::Error::new(StorageError::FileNotFound))
-            } else if s3lite_errkit::has_os_error(&err, syscall::ERROR_ACCESS_DENIED.0) {
+            } else if s3lite_errkit::has_os_error(&err, ERROR_ACCESS_DENIED as i32) {
                 Some(anyhow::Error::new(StorageError::FileAccessDenied))
             } else {
                 // Fails on file not found and when not a directory.

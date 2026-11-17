@@ -71,8 +71,7 @@ use crate::s3_client::pkg::set;
 use crate::s3_client::pkg::tags;
 use crate::vendor::errors;
 use crate::vendor::gzhttp;
-use crate::vendor::io;
-use crate::vendor::io as io_;
+use s3lite_rt::io;
 use crate::vendor::jwtreq;
 use crate::vendor::klauspost_zip as zip;
 use crate::vendor::mime;
@@ -81,11 +80,9 @@ use crate::vendor::net_http as http;
 use crate::vendor::net_http as nethttp;
 use crate::vendor::net_http;
 use crate::vendor::net_textproto as textproto;
-use crate::vendor::net_url as url;
+use s3lite_urlkit as url;
 use s3lite_xmlio as xml;
-use crate::vendor::xsync;
 use crate::vendor::yaml;
-use crate::vendor::zipindex;
 use crate::vendor::gopsutil::cpu as gopsutilcpu;
 use crate::vendor::net_http::Handler;
 use crate::vendor::net_http::HandlerFunc;
@@ -164,30 +161,58 @@ pub fn bgContext(parent: &Ctx) -> Ctx {
 // serverDebugLog will enable debug printing
 pub static serverDebugLog: Lazy<bool> = Lazy::new(|| env::Get("_MINIO_SERVER_DEBUG", config::EnableOff) == config::EnableOn);
 
-pub fn bootstrapTraceMsg(msg: &str) {
+/// What a bootstrap trace event needs: the node name and the places the event goes to. Built from the process state
+/// (`app`) or from the handles of an object layer (`&ObjectLayerDeps`).
+#[derive(Clone, Copy)]
+pub struct BootTrace<'a> {
+    pub tele: &'a TeleState,
+    pub rt: &'a RuntimeState,
+}
+
+impl<'a> From<&'a AppState> for BootTrace<'a> {
+    fn from(app: &'a AppState) -> Self {
+        Self { tele: &app.tele, rt: &app.rt }
+    }
+}
+
+impl<'a> From<&'a ObjectLayerDeps> for BootTrace<'a> {
+    fn from(deps: &'a ObjectLayerDeps) -> Self {
+        Self { tele: deps.tele, rt: deps.rt }
+    }
+}
+
+/// `bootstrapTraceMsg` over the process state, for the IAM stores that hold no state handle yet (the legacy accessor
+/// of step C).
+pub fn bootstrapTraceMsgLegacy(msg: &str) {
+    bootstrapTraceMsg(app(), msg)
+}
+
+pub fn bootstrapTraceMsg<'a>(bt: impl Into<BootTrace<'a>>, msg: &str) {
+    let app = bt.into();
     let info = madmin::TraceInfo {
         TraceType: madmin::TraceBootstrap,
         Time: UTCNow(),
-        NodeName: app().rt.local_node_name.read().clone(),
+        NodeName: app.rt.local_node_name.read().clone(),
         FuncName: "BOOTSTRAP".to_string(),
         Message: format!("{} {}", logger::getSource(2), msg),
         ..Default::default()
     };
-    app().tele.bootstrap_tracer.Record(info.clone());
+    app.tele.bootstrap_tracer.Record(info.clone());
 
     if *serverDebugLog {
         println!("{}  bootstrap:  {}", chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false), msg);
     }
 
-    let noSubs = app().tele.trace.NumSubscribers(madmin::TraceBootstrap) == 0;
+    let noSubs = app.tele.trace.NumSubscribers(madmin::TraceBootstrap) == 0;
     if noSubs {
         return;
     }
 
-    app().tele.trace.Publish(info);
+    app.tele.trace.Publish(info);
 }
 
-pub async fn bootstrapTrace<T>(msg: &str, worker: impl std::future::Future<Output = T>) -> T {
+pub async fn bootstrapTrace<'a, T>(bt: impl Into<BootTrace<'a>>, msg: &str, worker: impl std::future::Future<Output = T>) -> T {
+    let app = bt.into();
     if *serverDebugLog {
         println!("{}  bootstrap:  {}", chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false), msg);
     }
@@ -199,18 +224,18 @@ pub async fn bootstrapTrace<T>(msg: &str, worker: impl std::future::Future<Outpu
     let info = madmin::TraceInfo {
         TraceType: madmin::TraceBootstrap,
         Time: UTCNow(),
-        NodeName: app().rt.local_node_name.read().clone(),
+        NodeName: app.rt.local_node_name.read().clone(),
         FuncName: "BOOTSTRAP".to_string(),
         Message: format!("{} {} (duration: {:?})", logger::getSource(2), msg, dur),
         ..Default::default()
     };
-    app().tele.bootstrap_tracer.Record(info.clone());
+    app.tele.bootstrap_tracer.Record(info.clone());
 
-    if app().tele.trace.NumSubscribers(madmin::TraceBootstrap) == 0 {
+    if app.tele.trace.NumSubscribers(madmin::TraceBootstrap) == 0 {
         return ret;
     }
 
-    app().tele.trace.Publish(info);
+    app.tele.trace.Publish(info);
     ret
 }
 
@@ -775,43 +800,34 @@ pub async fn listBucketsLocal(drives: &LocalDrives, ctx: &Ctx, opts: BucketOptio
     let quorum = localDrives.len() / 2;
 
     let mut buckets: Vec<BucketInfo> = Vec::with_capacity(32);
-    let healBuckets = xsync::NewMapOf::<String, VolInfo>();
+    let healBuckets = dashmap::DashMap::<String, VolInfo>::new();
 
     // lists all unique buckets across drives.
     listAllBuckets(ctx, &localDrives, &healBuckets, quorum as i64).await?;
 
     // include deleted buckets in listBuckets output
-    let deletedBuckets = xsync::NewMapOf::<String, VolInfo>();
+    let deletedBuckets = dashmap::DashMap::<String, VolInfo>::new();
 
     if opts.Deleted {
         // lists all deleted buckets across drives.
         listDeletedBuckets(ctx, &localDrives, &deletedBuckets, quorum).await?;
     }
 
-    healBuckets.Range(|_: &String, volInfo: &VolInfo| -> bool {
-        let mut bi = BucketInfo {
-            Name: volInfo.Name.clone(),
-            Created: volInfo.Created,
-            ..Default::default()
-        };
-        let (vi, ok) = deletedBuckets.Load(&volInfo.Name);
-        if ok {
+    for entry in healBuckets.iter() {
+        let volInfo = entry.value();
+        let mut bi = BucketInfo { Name: volInfo.Name.clone(), Created: volInfo.Created, ..Default::default() };
+        if let Some(vi) = deletedBuckets.get(&volInfo.Name) {
             bi.Deleted = vi.Created;
         }
         buckets.push(bi);
-        true
-    });
+    }
 
-    deletedBuckets.Range(|_: &String, v: &VolInfo| -> bool {
-        if !healBuckets.Load(&v.Name).1 {
-            buckets.push(BucketInfo {
-                Name: v.Name.clone(),
-                Deleted: v.Created,
-                ..Default::default()
-            });
+    for entry in deletedBuckets.iter() {
+        let v = entry.value();
+        if !healBuckets.contains_key(&v.Name) {
+            buckets.push(BucketInfo { Name: v.Name.clone(), Deleted: v.Created, ..Default::default() });
         }
-        true
-    });
+    }
 
     Ok(buckets)
 }
@@ -1086,9 +1102,9 @@ pub fn newHTTPServerFn() -> Option<Arc<xhttp::Server>> {
     app().life.http_server.read().clone()
 }
 
-pub fn setHTTPServer(h: Option<Arc<xhttp::Server>>) {
-    let _g = app().infra.obj_layer_mutex.write();
-    *app().life.http_server.write() = h;
+pub fn setHTTPServer(app: &AppState, h: Option<Arc<xhttp::Server>>) {
+    let _g = app.infra.obj_layer_mutex.write();
+    *app.life.http_server.write() = h;
 }
 
 pub fn parseJSONBody<T: serde::de::DeserializeOwned>(ctx: &Ctx, body: &mut dyn Read, v: &mut T, encryptionKey: &str) -> Result<()> {
@@ -1153,8 +1169,9 @@ pub async fn getClusterMetaInfo(ctx: &Ctx) -> Vec<u8> {
             // defer xioutil.SafeClose(resultCh) -- closed when resultTx drops
 
             let mut ci = madmin::ClusterRegistrationInfo::default();
-            ci.Info.NoOfServerPools = app().rt.endpoints.read().len() as i64;
-            ci.Info.NoOfServers = totalNodeCount();
+            let rt = &app().rt;
+            ci.Info.NoOfServerPools = rt.endpoints.read().len() as i64;
+            ci.Info.NoOfServers = totalNodeCount(rt);
             ci.Info.SrvVersion = Version.to_string();
 
             // `si` is scoped so it is not kept alive across the later await points.
@@ -1215,12 +1232,18 @@ pub const AdminUpdateURLNotReachable: &str = "XMinioAdminUpdateURLNotReachable";
 
 pub const AdminUpdateApplyFailure: &str = "XMinioAdminUpdateApplyFailure";
 
-pub async fn proxyRequestByToken(ctx: &Ctx, w: &mut dyn xhttp::ResponseWriter, r: &mut Request, token: &str, returnErr: bool) -> (String, bool, bool) {
+/// What a proxied request needs from the node it runs on: the proxy endpoints (`rt`) and the context of the request.
+pub struct ProxyCtx<'a> {
+    pub rt: &'a RuntimeState,
+    pub ctx: &'a Ctx,
+}
+
+pub async fn proxyRequestByToken(pc: &ProxyCtx<'_>, w: &mut dyn xhttp::ResponseWriter, r: &mut Request, token: &str, returnErr: bool) -> (String, bool, bool) {
     let mut proxied = false;
     let mut success = false;
     let (subToken, nodeIndex) = parseRequestToken(token);
     if nodeIndex >= 0 {
-        (proxied, success) = proxyRequestByNodeIndex(ctx, w, r, nodeIndex, returnErr).await;
+        (proxied, success) = proxyRequestByNodeIndex(pc, w, r, nodeIndex, returnErr).await;
     }
     return (subToken, proxied, success);
 }
@@ -1270,20 +1293,20 @@ pub struct dummyFileInfo {
 
 pub const adminAPIVersion: &str = madmin::AdminAPIVersion;
 
-pub async fn proxyRequestByNodeIndex(ctx: &Ctx, w: &mut dyn xhttp::ResponseWriter, r: &mut Request, index: i32, returnErr: bool) -> (bool, bool) {
+pub async fn proxyRequestByNodeIndex(pc: &ProxyCtx<'_>, w: &mut dyn xhttp::ResponseWriter, r: &mut Request, index: i32, returnErr: bool) -> (bool, bool) {
     let proxied = false;
     let success = false;
-    if app().rt.proxy_endpoints.read().len() == 0 {
+    if pc.rt.proxy_endpoints.read().len() == 0 {
         return (proxied, success);
     }
-    if index < 0 || index as usize >= app().rt.proxy_endpoints.read().len() {
+    if index < 0 || index as usize >= pc.rt.proxy_endpoints.read().len() {
         return (proxied, success);
     }
-    let ep = app().rt.proxy_endpoints.read()[index as usize].clone();
+    let ep = pc.rt.proxy_endpoints.read()[index as usize].clone();
     if ep.IsLocal {
         return (proxied, success);
     }
-    return (true, proxyRequest(ctx, w, r, ep, returnErr).await);
+    return (true, proxyRequest(pc, w, r, ep, returnErr).await);
 }
 
 // IsDocker - returns if the environment s3.lite is running in docker or
@@ -1355,7 +1378,7 @@ pub fn IsBOSH() -> bool {
 // Check if this is Helm package installation and report helm chart version
 pub fn getHelmVersion(helmInfoFilePath: &str) -> String {
     // Read the file exists.
-    let helmInfoFile = match Open(&RootXlStorageHost, helmInfoFilePath) {
+    let helmInfoFile = match Open(&RootXlStorageHost::process(), helmInfoFilePath) {
         Ok(f) => f,
         Err(err) => {
             // Log errors and return "" as s3.lite can be deployed

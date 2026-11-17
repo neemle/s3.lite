@@ -9,7 +9,7 @@ use tokio_util::sync::CancellationToken;
 use base64::Engine as _;
 use s3lite_ctx::Ctx;
 use crate::vendor::net_http as http;
-use crate::vendor::io;
+use s3lite_rt::io;
 use crate::madmin;
 use crate::s3_client as s3c;
 use crate::s3_client::pkg::encrypt;

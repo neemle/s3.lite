@@ -85,9 +85,9 @@ impl scannerItem {
         0
     }
 
-    pub fn alertExcessiveVersions(&self, scanner: &ScannerState, remainingVersions: usize, cumulativeSize: i64) {
+    pub fn alertExcessiveVersions(&self, svc: ScannerService, remainingVersions: usize, cumulativeSize: i64) {
         let i = self;
-        if remainingVersions >= scanner.scanner_excess_object_versions.load(Ordering::SeqCst) as usize {
+        if remainingVersions >= svc.scanner.scanner_excess_object_versions.load(Ordering::SeqCst) as usize {
             // Notify object accessed via a GET request.
             sendEvent(eventArgs {
                 EventName: event::ObjectManyVersions,
@@ -97,7 +97,7 @@ impl scannerItem {
                     ..Default::default()
                 },
                 UserAgent: "Scanner".to_string(),
-                Host: app().rt.local_node_name.read().clone(),
+                Host: svc.rt.local_node_name.read().clone(),
                 RespElements: HashMap::from([("x-minio-versions".to_string(), remainingVersions.to_string())]),
                 ..Default::default()
             });
@@ -116,7 +116,7 @@ impl scannerItem {
         }
 
         // Check if the cumulative size of all versions of this object is high.
-        if cumulativeSize >= scanner.scanner_excess_object_versions_total_size.load(Ordering::SeqCst) {
+        if cumulativeSize >= svc.scanner.scanner_excess_object_versions_total_size.load(Ordering::SeqCst) {
             // Notify object accessed via a GET request.
             sendEvent(eventArgs {
                 EventName: event::ObjectLargeVersions,
@@ -126,7 +126,7 @@ impl scannerItem {
                     ..Default::default()
                 },
                 UserAgent: "Scanner".to_string(),
-                Host: app().rt.local_node_name.read().clone(),
+                Host: svc.rt.local_node_name.read().clone(),
                 RespElements: HashMap::from([
                     ("x-minio-versions-count".to_string(), remainingVersions.to_string()),
                     ("x-minio-versions-size".to_string(), cumulativeSize.to_string()),
@@ -220,7 +220,7 @@ impl scannerItem {
             }
             // end ILM check timer
             done(objInfos.len() as i32);
-            i.alertExcessiveVersions(svc.scanner, objInfos.len(), cumulativeSize);
+            i.alertExcessiveVersions(svc, objInfos.len(), cumulativeSize);
             return;
         }
         let mut objOpts: Vec<lifecycle::ObjectOpts> = Vec::with_capacity(objInfos.len());
@@ -329,6 +329,6 @@ impl scannerItem {
                 es.enqueueNoncurrentVersions(&i.bucket, toDel, noncurrentEvents);
             }
         }
-        i.alertExcessiveVersions(svc.scanner, remainingVersions as usize, cumulativeSize);
+        i.alertExcessiveVersions(svc, remainingVersions as usize, cumulativeSize);
     }
 }
