@@ -20,20 +20,6 @@ use crate::internal::s3select::sql;
 // This file is part of the s3.lite object storage server
 // (GNU AGPLv3, see original source header)
 
-/// cloneError - Go errors are shared values, anyhow errors are not Clone.
-fn cloneError(err: &Error) -> Error {
-    if isEOF(err) {
-        return io_EOF();
-    }
-    if let Some(e) = s3lite_errkit::find::<_, s3Error>(&err) {
-        return Error::new(e.clone());
-    }
-    if let Some(e) = s3lite_errkit::find::<_, std::io::Error>(&err) {
-        return Error::new(std::io::Error::new(e.kind(), e.to_string()));
-    }
-    crate::internal::ioutil::OwnedError(&err)
-}
-
 /// Shared handle to the raw input.
 struct SharedRC(Arc<PMutex<Box<dyn IoReadCloser + Send>>>);
 
@@ -53,7 +39,7 @@ pub struct PReader {
     recordsRead: usize,                                     // number of records read in current slice
     input: Option<Receiver<Arc<queueItem>>>,                // input for workers
     queue: Option<Receiver<Arc<queueItem>>>,                // output from workers in order
-    err: Option<Error>,                                     // global error state, only touched by Reader.Read
+    err: Option<s3lite_errkit::Shared>,                     // global error state, only touched by Reader.Read
     bufferPool: Arc<bpool::Pool<Vec<u8>>>,                  // pool of []byte objects for input
     kvDstPool: Arc<bpool::Pool<Vec<jstream::KVS>>>,         // pool of []jstream.KVS used for output
     close: Option<Sender<()>>,                              // used for shutting down the splitter before end of stream
@@ -77,19 +63,19 @@ impl PReader {
         // If we have have any records left, return these before any error.
         while r.current.len() <= r.recordsRead {
             if let Some(e) = &r.err {
-                return Err(cloneError(e));
+                return Err(e.error());
             }
             // Move to next block
             let item = match r.queue.as_ref().unwrap().recv() {
                 Ok(item) => item,
                 Err(_) => {
-                    r.err = Some(io_EOF());
+                    r.err = Some(s3lite_errkit::Shared::new(io_EOF()));
                     return Err(io_EOF());
                 }
             };
             r.kvDstPool.Put(std::mem::take(&mut r.current));
             r.current = item.dst.1.recv().unwrap_or_default();
-            r.err = item.err.lock().take();
+            r.err = item.err.lock().take().map(s3lite_errkit::Shared::new);
             r.recordsRead = 0;
         }
         let kvRecord = std::mem::take(&mut r.current[r.recordsRead]);
@@ -119,7 +105,7 @@ impl PReader {
         }
         r.recordsRead = r.current.len();
         if r.err.is_none() {
-            r.err = Some(io_EOF());
+            r.err = Some(s3lite_errkit::Shared::new(io_EOF()));
         }
         r.readCloser.lock().Close()
     }

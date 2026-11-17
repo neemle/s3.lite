@@ -18,7 +18,7 @@ impl decoderCore {
             let (_, err) = self.emitAny();
             self.posShared.store(self.pos, Ordering::SeqCst);
             if let Some(err) = err {
-                *self.err.lock() = Some(std::sync::Arc::new(err));
+                *self.err.lock() = Some(s3lite_errkit::Shared::new(err));
                 break;
             }
             self.skipSpaces();

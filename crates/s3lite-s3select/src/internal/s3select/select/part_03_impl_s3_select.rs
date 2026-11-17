@@ -365,7 +365,7 @@ pub struct ObjectReadSeekCloser {
     // reader can be closed idempotently multiple times
     pub closerOnce: std::sync::Once,
     // Error storing reader.Close()
-    pub closerErr: Option<Error>,
+    pub closerErr: Option<s3lite_errkit::Shared>,
 }
 
 /// NewObjectReadSeekCloser creates a new ObjectReadSeekCloser.

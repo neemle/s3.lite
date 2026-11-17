@@ -92,9 +92,8 @@ pub fn ParseSelectStatement(s: &str) -> Result<SelectStatement> {
     // Analyze main select expression
     stmt.selectQProp = selectAST.Expression.as_ref().unwrap().analyze(&selectAST);
     let mut err: Option<Error> = None;
-    if stmt.selectQProp.err.is_some() {
-        // err = stmt.selectQProp.err (the Error is not Clone: re-create from its message)
-        err = Some(errQueryAnalysisFailure(crate::internal::ioutil::OwnedError(stmt.selectQProp.err.as_ref().unwrap())).into());
+    if let Some(qerr) = stmt.selectQProp.err.take() {
+        err = Some(errQueryAnalysisFailure(qerr).into());
     }
 
     // Set table alias

@@ -19,7 +19,7 @@ pub struct Reader {
     pub decoded: Receiver<simdjson::Object>,
 
     // err will only be returned after decoded has been closed.
-    pub err: Option<Arc<Mutex<Option<Error>>>>,
+    pub err: Option<Arc<Mutex<Option<s3lite_errkit::Shared>>>>,
     pub readCloser: Option<Arc<dyn s3lite_rt::io::ReadCloser>>,
     pub onReaderExit: Option<Box<dyn FnOnce() + Send>>,
 
@@ -38,7 +38,7 @@ impl Reader {
             Err(_) => {
                 if let Some(e) = &self.err
                     && let Some(err) = e.lock().unwrap().as_ref() {
-                        return Err(errJSONParsingError(crate::internal::ioutil::OwnedError(&err)).into());
+                        return Err(errJSONParsingError(err.error()).into());
                     }
                 return Err(anyhow::Error::new(s3lite_errkit::StreamEnd));
             }
@@ -79,7 +79,7 @@ impl Reader {
         input: Receiver<simdjson::Stream>,
         exitReader: Receiver<()>,
         decoded: Sender<simdjson::Object>,
-        err: Arc<Mutex<Option<Error>>>,
+        err: Arc<Mutex<Option<s3lite_errkit::Shared>>>,
         onReaderExit: Box<dyn FnOnce() + Send>,
     ) {
         let _guard = scopeguard_call(onReaderExit);
@@ -98,7 +98,7 @@ impl Reader {
                 },
             }
             if inn.Error.is_some() && !s3lite_errkit::is_stream_end(inn.Error.as_ref().unwrap()) {
-                *err.lock().unwrap() = Some(crate::internal::ioutil::OwnedError(inn.Error.as_ref().unwrap()));
+                *err.lock().unwrap() = inn.Error.map(s3lite_errkit::Shared::new);
                 return;
             }
             if inn.Value.is_none() {
@@ -113,7 +113,7 @@ impl Reader {
                 let typ = match i.AdvanceIter(&mut next) {
                     Ok(t) => t,
                     Err(e) => {
-                        *err.lock().unwrap() = Some(e);
+                        *err.lock().unwrap() = Some(e.into());
                         return;
                     }
                 };
@@ -123,7 +123,7 @@ impl Reader {
                         let (typ, obj) = match next.Root(None) {
                             Ok(v) => v,
                             Err(e) => {
-                                *err.lock().unwrap() = Some(e);
+                                *err.lock().unwrap() = Some(e.into());
                                 return;
                             }
                         };
@@ -131,14 +131,14 @@ impl Reader {
                             if typ == simdjson::Type::None {
                                 continue;
                             }
-                            *err.lock().unwrap() = Some(anyhow!("unexpected json type below root :{}", typ.String()));
+                            *err.lock().unwrap() = Some(anyhow!("unexpected json type below root :{}", typ.String()).into());
                             return;
                         }
 
                         let o = match obj.unwrap().Object(Some(&mut tmpObj)) {
                             Ok(o) => o,
                             Err(e) => {
-                                *err.lock().unwrap() = Some(e);
+                                *err.lock().unwrap() = Some(e.into());
                                 return;
                             }
                         };
@@ -150,7 +150,7 @@ impl Reader {
                         }
                     }
                     _ => {
-                        *err.lock().unwrap() = Some(anyhow!("unexpected root json type:{}", typ.String()));
+                        *err.lock().unwrap() = Some(anyhow!("unexpected root json type:{}", typ.String()).into());
                         return;
                     }
                 }
@@ -180,7 +180,7 @@ pub fn NewReader(readCloser: Arc<dyn s3lite_rt::io::ReadCloser>, args: Option<js
     let (decodedTx, decodedRx) = bounded::<simdjson::Object>(1000);
     let (inputTx, inputRx) = bounded::<simdjson::Stream>(2);
     let (exitTx, exitRx) = bounded::<()>(0);
-    let err: Arc<Mutex<Option<Error>>> = Arc::new(Mutex::new(None));
+    let err: Arc<Mutex<Option<s3lite_errkit::Shared>>> = Arc::new(Mutex::new(None));
     let mut r = Reader {
         args,
         readCloser: Some(Arc::new(safeCloser::new(readCloser.clone()))),
@@ -218,7 +218,7 @@ pub fn NewReader(readCloser: Arc<dyn s3lite_rt::io::ReadCloser>, args: Option<js
 }
 
 // NewElementReader - creates new JSON reader using readCloser.
-pub fn NewElementReader(ch: Receiver<simdjson::Object>, err: Option<Arc<Mutex<Option<Error>>>>, args: Option<json::ReaderArgs>) -> Reader {
+pub fn NewElementReader(ch: Receiver<simdjson::Object>, err: Option<Arc<Mutex<Option<s3lite_errkit::Shared>>>>, args: Option<json::ReaderArgs>) -> Reader {
     Reader {
         args,
         decoded: ch,

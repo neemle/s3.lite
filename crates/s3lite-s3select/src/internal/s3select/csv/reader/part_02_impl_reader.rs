@@ -4,6 +4,7 @@ use crate::prelude::*;
 use std::io::Read;
 use std::sync::Arc;
 use crossbeam_channel::{bounded, select, Receiver, Sender};
+use s3lite_errkit::Shared;
 use parking_lot::Mutex as PMutex;
 use crate::internal::bpool;
 use crate::internal::ioutil::IoReadCloser;
@@ -19,20 +20,20 @@ impl Reader {
         // If we have have any records left, return these before any error.
         while r.current.len() <= r.recordsRead {
             if let Some(e) = &r.err {
-                return Err(cloneError(e));
+                return Err(e.error());
             }
             // Move to next block
             let item = match r.queue.as_ref().unwrap().recv() {
                 Ok(item) => item,
                 Err(_) => {
-                    r.err = Some(io_EOF());
+                    r.err = Some(Shared::new(io_EOF()));
                     return Err(io_EOF());
                 }
             };
 
             r.csvDstPool.Put(std::mem::take(&mut r.current));
             r.current = item.dst.1.recv().unwrap_or_default();
-            r.err = item.err.lock().take();
+            r.err = item.err.lock().take().map(Shared::new);
             r.recordsRead = 0;
         }
         let csvRecord = std::mem::take(&mut r.current[r.recordsRead]);
@@ -82,7 +83,7 @@ impl Reader {
         }
         r.recordsRead = r.current.len();
         if r.err.is_none() {
-            r.err = Some(io_EOF());
+            r.err = Some(Shared::new(io_EOF()));
         }
         r.readCloser.lock().Close()
     }
@@ -104,8 +105,9 @@ impl Reader {
             // Get one line.
             let (b, err) = r.nextSplit(0, Vec::new());
             if let Some(err) = err {
-                r.err = Some(cloneError(&err));
-                return Err(err);
+                let shared = Shared::new(err);
+                r.err = Some(shared.clone());
+                return Err(shared.error());
             }
             if std::str::from_utf8(&b).is_err() {
                 return Err(Error::new(errInvalidTextEncodingError()));
@@ -114,13 +116,14 @@ impl Reader {
             let record = match reader.Read() {
                 Ok(record) => record,
                 Err(err) => {
-                    r.err = Some(cloneError(&err));
                     if !isEOF(&err) {
                         let e = errCSVParsingError(err);
-                        r.err = Some(Error::new(e.clone()));
+                        r.err = Some(Shared::new(Error::new(e.clone())));
                         return Err(Error::new(e));
                     }
-                    return Err(err);
+                    let shared = Shared::new(err);
+                    r.err = Some(shared.clone());
+                    return Err(shared.error());
                 }
             };
 

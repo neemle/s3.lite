@@ -41,12 +41,12 @@ impl IoCloser for ObjectReadSeekCloser {
         let closerErr = &mut rsc.closerErr;
         rsc.closerOnce.call_once(|| {
             if let Some(mut r) = reader.take() {
-                *closerErr = r.Close().err();
+                *closerErr = r.Close().err().map(s3lite_errkit::Shared::new);
             }
         });
         match &rsc.closerErr {
             None => Ok(()),
-            Some(e) => Err(crate::internal::ioutil::OwnedError(e)),
+            Some(e) => Err(e.error()),
         }
     }
 }

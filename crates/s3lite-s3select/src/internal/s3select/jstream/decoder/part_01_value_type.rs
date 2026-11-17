@@ -182,7 +182,7 @@ pub(super) fn numValue(f: f64) -> serde_json::Value {
 pub struct Decoder {
     pub(super) core: Option<Box<decoderCore>>,
     pub(super) metaCh: Receiver<Box<MetaValue>>,
-    pub(super) err: Arc<PMutex<Option<std::sync::Arc<Error>>>>,
+    pub(super) err: Arc<PMutex<Option<s3lite_errkit::Shared>>>,
     pub(super) pos: Arc<AtomicI64>,
 }
 
@@ -197,7 +197,7 @@ pub struct decoderCore {
     pub(super) depth: isize,
     pub(super) scratch: scratch,
     pub(super) metaCh: Sender<Box<MetaValue>>,
-    pub(super) err: Arc<PMutex<Option<std::sync::Arc<Error>>>>,
+    pub(super) err: Arc<PMutex<Option<s3lite_errkit::Shared>>>,
     pub(super) posShared: Arc<AtomicI64>,
 
     // follow line position to add context to errors
@@ -298,9 +298,9 @@ impl Decoder {
 
     /// Err returns the most recent decoder error if any, or nil
     pub fn Err(&self) -> Option<Error> {
-        (*self.err.lock()).as_ref().map(|e| match e.downcast_ref::<DecoderError>() {
+        (*self.err.lock()).as_ref().map(|e| match s3lite_errkit::find::<_, DecoderError>(&**e) {
                 Some(de) => Error::new(de.clone()),
-                None => crate::internal::ioutil::OwnedError(e),
+                None => e.error(),
             })
     }
 

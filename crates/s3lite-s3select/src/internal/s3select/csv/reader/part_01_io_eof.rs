@@ -34,23 +34,6 @@ pub fn isEOF(err: &Error) -> bool {
     }
 }
 
-/// cloneError - Go errors are shared values, anyhow errors are not Clone.
-pub fn cloneError(err: &Error) -> Error {
-    if isEOF(err) {
-        return io_EOF();
-    }
-    if let Some(e) = s3lite_errkit::find::<_, s3Error>(&err) {
-        return Error::new(e.clone());
-    }
-    if let Some(e) = s3lite_errkit::find::<_, std::io::Error>(&err) {
-        if let Some(ce) = crate::internal::s3select::CompErr::from_io(e) {
-            return Error::new(ce.clone().into_io());
-        }
-        return Error::new(std::io::Error::new(e.kind(), e.to_string()));
-    }
-    crate::internal::ioutil::OwnedError(&err)
-}
-
 /// Shared handle to the raw input: used by the splitter (through buf) and by Close.
 pub(super) struct SharedRC(pub(super) Arc<PMutex<Box<dyn IoReadCloser + Send>>>);
 
@@ -208,7 +191,7 @@ pub struct Reader {
     pub(super) recordsRead: usize,                                     // number of records read in current slice
     pub(super) input: Option<Receiver<Arc<queueItem>>>,                // input for workers
     pub(super) queue: Option<Receiver<Arc<queueItem>>>,                // output from workers in order
-    pub(super) err: Option<Error>,                                     // global error state, only touched by Reader.Read
+    pub(super) err: Option<s3lite_errkit::Shared>,                    // global error state, only touched by Reader.Read
     pub(super) bufferPool: Arc<bpool::Pool<Vec<u8>>>,                  // pool of []byte objects for input
     pub(super) csvDstPool: Arc<bpool::Pool<Vec<Vec<String>>>>,         // pool of [][]string used for output
     pub(super) close: Option<Sender<()>>,                              // used for shutting down the splitter before end of stream
