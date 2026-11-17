@@ -62,13 +62,7 @@ impl sql::Record for Record {
     /// Clone the record and if possible use the destination provided.
     fn Clone(&self, dst: Option<Box<dyn sql::Record>>) -> Box<dyn sql::Record> {
         let r = self;
-        let mut other: Box<Record> = match dst {
-            Some(dst) => match dst.into_any().downcast::<Record>() {
-                Ok(other) => other,
-                Err(_) => Box::new(Record::default()),
-            },
-            None => Box::new(Record::default()),
-        };
+        let mut other = reuseRecord(dst);
         if !other.KVS.0.is_empty() {
             other.KVS.0.truncate(0);
         }
@@ -78,48 +72,13 @@ impl sql::Record for Record {
 
     /// Set - sets the value for a column name.
     fn Set(mut self: Box<Self>, name: &str, value: Box<sql::Value>) -> Result<Box<dyn sql::Record>> {
-        let r = &mut *self;
-        let value = &*value;
-        let v: serde_json::Value;
-        if let Some(b) = value.ToBool() {
-            v = serde_json::Value::Bool(b);
-        } else if let Some(f) = value.ToFloat() {
-            v = match serde_json::Number::from_f64(f) {
-                Some(n) => serde_json::Value::Number(n),
-                None => serde_json::Value::Null,
-            };
-        } else if let Some(i) = value.ToInt() {
-            v = serde_json::Value::from(i);
-        } else if let Some(t) = value.ToTimestamp() {
-            v = serde_json::Value::String(sql::FormatSQLTimestamp(t));
-        } else if let Some(s) = value.ToString() {
-            v = serde_json::Value::String(s);
-        } else if value.IsNull() {
-            v = serde_json::Value::Null;
-        } else if value.IsMissing() {
+        let Some(v) = sqlToJSONValue(&value)? else {
             // Go returns r itself.
             return Ok(self);
-        } else if let Some(b) = value.ToBytes() {
-            // This can either be raw json or a CSV value.
-            // Only treat objects and arrays as JSON.
-            if !b.is_empty() && (b[0] == b'{' || b[0] == b'[') {
-                // v = RawJSON(b)
-                // TODO(port): RawJSON is kept verbatim in Go; here it is parsed into a serde_json::Value
-                v = match serde_json::from_slice::<serde_json::Value>(&b) {
-                    Ok(v) => v,
-                    Err(_) => serde_json::Value::String(String::from_utf8_lossy(&b).into_owned()),
-                };
-            } else {
-                v = serde_json::Value::String(String::from_utf8_lossy(&b).into_owned());
-            }
-        } else if let Some(arr) = value.ToArray() {
-            v = serde_json::Value::Array(arr.iter().map(sqlValueToJSON).collect());
-        } else {
-            return Err(anyhow!("unsupported sql value {:?} and type {}", value, value.GetTypeString()));
-        }
+        };
 
         let name = name.replace('*', "__ALL__");
-        r.KVS.0.push(jstream::KV { Key: name, Value: v });
+        self.KVS.0.push(jstream::KV { Key: name, Value: v });
         Ok(self)
     }
 
@@ -172,6 +131,59 @@ impl sql::Record for Record {
     fn into_any(self: Box<Self>) -> Box<dyn Any> {
         self
     }
+}
+
+/// reuseRecord - the record handed back by the caller when it is a json Record, a new one otherwise.
+pub fn reuseRecord(dst: Option<Box<dyn sql::Record>>) -> Box<Record> {
+    dst.and_then(|dst| dst.into_any().downcast::<Record>().ok()).unwrap_or_default()
+}
+
+/// sqlToJSONValue - the JSON value of a sql.Value; None for a missing value (nothing is set then).
+fn sqlToJSONValue(value: &sql::Value) -> Result<Option<serde_json::Value>> {
+    if let Some(v) = scalarToJSON(value) {
+        return Ok(Some(v));
+    }
+    if value.IsMissing() {
+        return Ok(None);
+    }
+    if let Some(b) = value.ToBytes() {
+        return Ok(Some(bytesToJSON(&b)));
+    }
+    if let Some(arr) = value.ToArray() {
+        return Ok(Some(serde_json::Value::Array(arr.iter().map(sqlValueToJSON).collect())));
+    }
+    Err(anyhow!("unsupported sql value {:?} and type {}", value, value.GetTypeString()))
+}
+
+// the JSON value of the scalar sql values (bool, number, timestamp, string, null)
+fn scalarToJSON(value: &sql::Value) -> Option<serde_json::Value> {
+    if let Some(b) = value.ToBool() {
+        return Some(serde_json::Value::Bool(b));
+    }
+    if let Some(f) = value.ToFloat() {
+        return Some(serde_json::Number::from_f64(f).map_or(serde_json::Value::Null, serde_json::Value::Number));
+    }
+    if let Some(i) = value.ToInt() {
+        return Some(serde_json::Value::from(i));
+    }
+    if let Some(t) = value.ToTimestamp() {
+        return Some(serde_json::Value::String(sql::FormatSQLTimestamp(t)));
+    }
+    if let Some(s) = value.ToString() {
+        return Some(serde_json::Value::String(s));
+    }
+    value.IsNull().then_some(serde_json::Value::Null)
+}
+
+// Raw bytes can either be raw json or a CSV value. Only objects and arrays are treated as JSON.
+fn bytesToJSON(b: &[u8]) -> serde_json::Value {
+    let text = || serde_json::Value::String(String::from_utf8_lossy(b).into_owned());
+    if !b.starts_with(b"{") && !b.starts_with(b"[") {
+        return text();
+    }
+    // v = RawJSON(b)
+    // TODO(port): RawJSON is kept verbatim in Go; here it is parsed into a serde_json::Value
+    serde_json::from_slice::<serde_json::Value>(b).unwrap_or_else(|_| text())
 }
 
 /// sqlValueToJSON converts a sql.Value (as found in an array) to the JSON value json.Marshal would produce for it.
