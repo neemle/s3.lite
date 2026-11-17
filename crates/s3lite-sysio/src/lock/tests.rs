@@ -112,7 +112,7 @@ fn blocking_lock_waits_for_the_holder_to_let_go() {
     let d = TempDir::new("blocking");
     let p = d.join("f");
     let held = LockedOpenFile(&p, RW_CREATE, 0o644).unwrap();
-    let path = p.clone();
+    let path = p;
     let waiter = std::thread::spawn(move || {
         let t = std::time::Instant::now();
         LockedOpenFile(&path, RW_CREATE, 0o644).map(|_| t.elapsed())

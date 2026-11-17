@@ -53,7 +53,7 @@ pub(super) fn statfsInfo(path: &str) -> Result<Info> {
 
 // infoFromStatfs - the Go arithmetic on unsigned 64 bit values: it wraps instead of trapping, and
 // checkFreeSpace rejects the nonsense that a corrupted filesystem can produce.
-#[allow(clippy::unnecessary_cast)] // the statfs field types differ per target
+#[expect(clippy::unnecessary_cast, reason = "the statfs field types differ per target")]
 pub(super) fn infoFromStatfs(s: &libc::statfs) -> Info {
     let reservedBlocks = (s.f_bfree as u64).wrapping_sub(s.f_bavail as u64);
     Info {
@@ -79,9 +79,8 @@ pub(super) fn checkFreeSpace(info: &Info, path: &str) -> Result<()> {
 
 // fillDeviceInfo - device name, request queue depth and rotational flag from /proc/diskstats and sysfs.
 pub(super) fn fillDeviceInfo(info: &mut Info, diskstats: &[(String, u32, u32)], sysRoot: &Path) {
-    let devName = match findDevice(diskstats, info.Major, info.Minor) {
-        Some(n) => n,
-        None => return,
+    let Some(devName) = findDevice(diskstats, info.Major, info.Minor) else {
+        return;
     };
     info.Name = devName.clone();
     if let Ok((nrRequests, rotational)) = queueStatsWithParentFallback(sysRoot, &devName) {

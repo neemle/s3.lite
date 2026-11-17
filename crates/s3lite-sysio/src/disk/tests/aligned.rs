@@ -40,7 +40,7 @@ fn clone_copies_the_bytes_into_a_new_aligned_block() {
     assert_eq!(b.as_ptr() as usize % 4096, 0);
     a[0] = 255;
     assert_eq!(b[0], 0, "writes to the original do not show in the clone");
-    assert_eq!(AlignedBuf::new(0).clone().len(), 0);
+    assert_eq!(AlignedBuf::new(0).len(), 0);
 }
 
 #[test]

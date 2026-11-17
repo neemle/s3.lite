@@ -15,9 +15,8 @@ pub const procMountsPath: &str = "/proc/mounts";
 
 // IsLikelyMountPoint determines if a directory is a mountpoint.
 pub fn IsLikelyMountPoint(path: &str) -> bool {
-    let s1 = match std::fs::symlink_metadata(path) {
-        Ok(m) => m,
-        Err(_) => return false,
+    let Ok(s1) = std::fs::symlink_metadata(path) else {
+        return false;
     };
 
     // A symlink can never be a mount point
@@ -31,9 +30,8 @@ pub fn IsLikelyMountPoint(path: &str) -> bool {
         Some(p) => p,
         None => Path::new(trimmed),
     };
-    let s2 = match std::fs::symlink_metadata(dir) {
-        Ok(m) => m,
-        Err(_) => return false,
+    let Ok(s2) = std::fs::symlink_metadata(dir) else {
+        return false;
     };
 
     // If the directory has a different device as parent, then it is a mountpoint.

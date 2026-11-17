@@ -24,12 +24,12 @@ fn mount_info_prints_its_path() {
     let m = mountInfo { Device: "/dev/sda1".into(), Path: "/data".into(), ..Default::default() };
     assert_eq!(m.String(), "/data");
     assert_eq!(m.to_string(), "/data");
-    assert_eq!(format!("{}", m.clone()), "/data");
+    assert_eq!(format!("{}", m), "/data");
     assert!(format!("{:?}", m).contains("Device: \"/dev/sda1\""));
     assert_eq!(mountInfo::default().Path, "");
     assert!(mountInfos::default().0.is_empty());
     let all = mountInfos(vec![m.clone(), m]);
-    assert_eq!(all.clone().0.len(), 2);
+    assert_eq!(all.0.len(), 2);
     assert!(format!("{:?}", all).starts_with("mountInfos([mountInfo {"));
 }
 
