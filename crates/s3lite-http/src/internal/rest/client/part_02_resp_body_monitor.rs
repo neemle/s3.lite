@@ -441,7 +441,7 @@ pub fn NewClient(uu: &url::Url, tr: Arc<dyn RoundTripper>, auth: Option<Arc<dyn 
         lastErrTime: parking_lot::Mutex::new(SystemTime::UNIX_EPOCH),
     };
     if let Some(err) = err {
-        *clnt.lastErr.lock() = Some(Arc::new(err));
+        *clnt.lastErr.lock() = Some(err.to_string());
         *clnt.lastErrTime.lock() = SystemTime::now();
     }
 

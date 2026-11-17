@@ -202,7 +202,7 @@ pub struct Client {
     pub auth: Option<Arc<dyn Fn() -> String + Send + Sync>>,
 
     pub RWMutex: parking_lot::RwLock<()>, // mutex for lastErr
-    pub lastErr: parking_lot::Mutex<Option<Arc<Error>>>,
+    pub lastErr: parking_lot::Mutex<Option<String>>, // text of the last error: LastError only prints it
     pub lastErrTime: parking_lot::Mutex<SystemTime>,
 }
 

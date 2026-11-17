@@ -62,7 +62,7 @@ impl Client {
     pub fn MarkOffline(self: &Arc<Self>, err: &Error) -> bool {
         {
             let _g = self.RWMutex.write();
-            *self.lastErr.lock() = Some(Arc::new(crate::internal::ioutil::OwnedError(err)));
+            *self.lastErr.lock() = Some(err.to_string());
             *self.lastErrTime.lock() = SystemTime::now();
             self.lastConn.store(unixNano(SystemTime::now()), Ordering::SeqCst);
         }
