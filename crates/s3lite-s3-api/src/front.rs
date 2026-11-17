@@ -2,6 +2,7 @@
 //! chain adds to every reply (request id, security headers).
 use crate::access::{IamAccess, IamAuth};
 use crate::ctx::RequestId;
+use crate::reply::StatusOverride;
 use crate::s3::Adapter;
 use crate::{post_fields, slice};
 use futures::future::BoxFuture;
@@ -42,6 +43,7 @@ impl FrontService for S3Front {
                 Ok(resp) => {
                     let (mut head, body) = resp.into_parts();
                     decorate(&mut head.headers, &id);
+                    apply_status_override(&mut head);
                     let body = body.map_err(std::io::Error::other).boxed_unsync();
                     hyper::Response::from_parts(head, body)
                 }
@@ -59,6 +61,13 @@ async fn dispatch(mut service: S3Service, req: Incoming) -> Reply {
     match post_fields::boundary_of(&req) {
         Some(boundary) => tower::Service::call(&mut service, post_fields::capture(req, &boundary).await).await,
         None => <S3Service as hyper::service::Service<Incoming>>::call(&service, req).await,
+    }
+}
+
+/// The status the operation asked for through `Sink::apply` (the typed outputs of s3s cannot carry it).
+fn apply_status_override(head: &mut http::response::Parts) {
+    if let Some(StatusOverride(status)) = head.extensions.get::<StatusOverride>().copied() {
+        head.status = status;
     }
 }
 

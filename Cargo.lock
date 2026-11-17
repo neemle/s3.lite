@@ -6289,6 +6289,7 @@ dependencies = [
  "http-body-util",
  "hyper",
  "multer",
+ "parking_lot 0.13.0",
  "s3lite-ctx",
  "s3lite-errkit",
  "s3lite-http",

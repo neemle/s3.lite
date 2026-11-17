@@ -60,7 +60,8 @@ def presigned_put_get():
     url = s3.generate_presigned_url("get_object", Params={"Bucket": B, "Key": "pre/put"}, ExpiresIn=1)
     time.sleep(2.5)
     check("presigned-expired-403", requests.get(url).status_code == 403)
-    bad_url = s3.generate_presigned_url("get_object", Params={"Bucket": B, "Key": "pre/put"}, ExpiresIn=60).replace("Signature=", "Signature=00")
+    good_url = s3.generate_presigned_url("get_object", Params={"Bucket": B, "Key": "pre/put"}, ExpiresIn=60)
+    bad_url = good_url[:-1] + ("0" if good_url[-1] != "0" else "1")  # a well-formed signature that does not match
     check("presigned-bad-sig-403", requests.get(bad_url).status_code == 403)
 
 
@@ -160,6 +161,63 @@ def checksums():
 
 
 @case
+def select_object_content():
+    csv = "id,name,score\n1,alice,10\n2,bob,20\n3,carol,30\n".encode()
+    s3.put_object(Bucket=B, Key="sel/data.csv", Body=csv)
+    s3.put_object(Bucket=B, Key="sel/data.json", Body='{"a": 1}\n{"a": 2}\n{"a": 3}\n'.encode())
+
+    def run(key, expr, inp, out, **extra):
+        r = s3.select_object_content(Bucket=B, Key=key, Expression=expr, ExpressionType="SQL", InputSerialization=inp,
+                                     OutputSerialization=out, **extra)
+        recs, stats, progress, end = b"", None, None, False
+        for ev in r["Payload"]:
+            if "Records" in ev:
+                recs += ev["Records"]["Payload"]
+            elif "Stats" in ev:
+                stats = ev["Stats"]["Details"]
+            elif "Progress" in ev:
+                progress = ev["Progress"]["Details"]
+            elif "End" in ev:
+                end = True
+        return recs, stats, progress, end
+
+    q = "SELECT s.name FROM S3Object s WHERE CAST(s.score AS INT) > 10"
+    recs, stats, _, end = run("sel/data.csv", q, {"CSV": {"FileHeaderInfo": "USE"}}, {"CSV": {}})
+    check("select-csv-records", recs.decode().split() == ["bob", "carol"], recs)
+    check("select-csv-stats", bool(stats) and stats["BytesScanned"] > 0 and stats["BytesReturned"] == len(recs), stats)
+    check("select-csv-end", end)
+    recs, _, _, _ = run("sel/data.json", "SELECT s.a FROM S3Object s WHERE s.a >= 2", {"JSON": {"Type": "LINES"}}, {"JSON": {}})
+    check("select-json-records", [l.replace(" ", "") for l in recs.decode().split()] == ['{"a":2}', '{"a":3}'], recs)
+    recs, _, _, _ = run("sel/data.csv", "SELECT COUNT(*) FROM S3Object", {"CSV": {"FileHeaderInfo": "USE"}}, {"CSV": {}},
+                        RequestProgress={"Enabled": True})
+    check("select-aggregate", recs.decode().strip() == "3", recs)
+    s3.put_object(Bucket=B, Key="sel/sse.csv", Body=csv, ServerSideEncryption="AES256")
+    recs, _, _, _ = run("sel/sse.csv", q, {"CSV": {"FileHeaderInfo": "USE"}}, {"CSV": {}})
+    check("select-sse-s3", recs.decode().split() == ["bob", "carol"], recs)
+    if EP.startswith("https"):  # SSE-C needs TLS
+        ckey = os.urandom(32)
+        s3.put_object(Bucket=B, Key="sel/ssec.csv", Body=csv, SSECustomerAlgorithm="AES256", SSECustomerKey=ckey)
+        sse_c = {"SSECustomerAlgorithm": "AES256", "SSECustomerKey": ckey}
+        recs, _, _, _ = run("sel/ssec.csv", q, {"CSV": {"FileHeaderInfo": "USE"}}, {"CSV": {}}, **sse_c)
+        check("select-sse-c", recs.decode().split() == ["bob", "carol"], recs)
+        try:
+            run("sel/ssec.csv", q, {"CSV": {"FileHeaderInfo": "USE"}}, {"CSV": {}})
+            bad("select-sse-c-without-key", "accepted")
+        except ClientError as e:
+            check("select-sse-c-without-key", e.response["ResponseMetadata"]["HTTPStatusCode"] == 400, e)
+    try:
+        run("sel/data.csv", "SELECT FROM WHERE", {"CSV": {}}, {"CSV": {}})
+        bad("select-bad-sql", "accepted")
+    except ClientError as e:
+        check("select-bad-sql", e.response["ResponseMetadata"]["HTTPStatusCode"] == 400, e)
+    try:
+        run("sel/missing.csv", "SELECT * FROM S3Object", {"CSV": {}}, {"CSV": {}})
+        bad("select-nosuchkey", "accepted")
+    except ClientError as e:
+        check("select-nosuchkey", e.response["Error"]["Code"] == "NoSuchKey", e)
+
+
+@case
 def multipart_checksum_and_copy_part():
     parts = [os.urandom(5 * 1024 * 1024) for _ in range(3)] + [b"tail"]
     u = s3.create_multipart_upload(Bucket=B, Key="mp/ck", ChecksumAlgorithm="SHA256")["UploadId"]
@@ -177,6 +235,56 @@ def multipart_checksum_and_copy_part():
     check("upload-part-copy", s3.get_object(Bucket=B, Key="mp/copy")["Body"].read() == parts[0])
     pn = s3.get_object(Bucket=B, Key="mp/ck", PartNumber=2)["Body"].read()
     check("get-by-partnumber", pn == parts[1])
+
+
+@case
+def read_semantics():
+    rb = B + "-read"
+    s3.create_bucket(Bucket=rb)
+    parts = [os.urandom(5 * 1024 * 1024), b"tail"]
+    u = s3.create_multipart_upload(Bucket=rb, Key="mp")["UploadId"]
+    done = []
+    for i, p in enumerate(parts, 1):
+        done.append({"PartNumber": i, "ETag": s3.upload_part(Bucket=rb, Key="mp", UploadId=u, PartNumber=i, Body=p)["ETag"]})
+    s3.complete_multipart_upload(Bucket=rb, Key="mp", UploadId=u, MultipartUpload={"Parts": done})
+    h = s3.head_object(Bucket=rb, Key="mp", PartNumber=2)
+    check("head-partnumber-206", h["ResponseMetadata"]["HTTPStatusCode"] == 206 and h["ContentLength"] == 4 and h["PartsCount"] == 2, h)
+    g = s3.get_object(Bucket=rb, Key="mp", PartNumber=1)
+    check("get-partnumber-range", g["PartsCount"] == 2 and g["ContentRange"].startswith("bytes 0-") and len(g["Body"].read()) == 5 * 1024 * 1024, g["ResponseMetadata"])
+    url = s3.generate_presigned_url("get_object", Params={"Bucket": rb, "Key": "mp", "ResponseContentType": "text/x-over",
+                                                          "ResponseContentDisposition": "attachment; filename=a.bin"}, ExpiresIn=60)
+    r = requests.get(url, headers={"Range": "bytes=0-9"})
+    check("response-overrides", r.status_code == 206 and r.headers.get("Content-Type") == "text/x-over"
+          and "attachment" in r.headers.get("Content-Disposition", "") and len(r.content) == 10, f"{r.status_code} {r.headers}")
+    etag = s3.head_object(Bucket=rb, Key="mp")["ETag"]
+    for name, call, code in [("get-if-none-match-304", lambda: s3.get_object(Bucket=rb, Key="mp", IfNoneMatch=etag), 304),
+                             ("head-if-match-412", lambda: s3.head_object(Bucket=rb, Key="mp", IfMatch='"nope"'), 412),
+                             ("get-range-416", lambda: s3.get_object(Bucket=rb, Key="mp", Range="bytes=999999999-"), 416),
+                             ("head-range-partnumber-400", lambda: s3.head_object(Bucket=rb, Key="mp", Range="bytes=0-1", PartNumber=1), 400)]:
+        try:
+            call()
+            bad(name, "no error")
+        except ClientError as e:
+            check(name, e.response["ResponseMetadata"]["HTTPStatusCode"] == code, e.response["ResponseMetadata"])
+    s3.put_object(Bucket=rb, Key="tagged", Body=b"x", Tagging="a=1&b=2")
+    check("tag-count-header", s3.get_object(Bucket=rb, Key="tagged").get("TagCount") == 2)
+    a = s3.get_object_attributes(Bucket=rb, Key="mp", ObjectAttributes=["ObjectParts", "ObjectSize", "ETag", "StorageClass"], MaxParts=1)
+    op = a.get("ObjectParts", {})
+    check("attributes-parts", a.get("ObjectSize") == 5 * 1024 * 1024 + 4 and op.get("TotalPartsCount") == 2 and op.get("IsTruncated") is True
+          and op["Parts"][0]["Size"] == 5 * 1024 * 1024 and "Checksum" not in a, a)
+    s3.put_bucket_versioning(Bucket=rb, VersioningConfiguration={"Status": "Enabled"})
+    v1 = s3.put_object(Bucket=rb, Key="v", Body=b"1")["VersionId"]
+    dm = s3.delete_object(Bucket=rb, Key="v")
+    try:
+        s3.get_object(Bucket=rb, Key="v")
+        bad("get-delete-marker-404", "found")
+    except ClientError as e:
+        hh = e.response["ResponseMetadata"]["HTTPHeaders"]
+        check("get-delete-marker-404", e.response["ResponseMetadata"]["HTTPStatusCode"] == 404 and hh.get("x-amz-delete-marker") == "true"
+              and hh.get("x-amz-version-id") == dm["VersionId"], e.response["ResponseMetadata"])
+    check("get-old-version", s3.get_object(Bucket=rb, Key="v", VersionId=v1)["Body"].read() == b"1")
+    anon = requests.get(f"{EP}/{rb}/mp")
+    check("anonymous-get-403", anon.status_code == 403 and "AccessDenied" in anon.text, anon.text[:200])
 
 
 @case
@@ -483,6 +591,22 @@ def stress_parallel_multipart():
     with ThreadPoolExecutor(4) as ex:
         res = list(ex.map(mp, range(4)))
     check("stress-parallel-multipart", all(res), res)
+
+
+@case
+def restore_object_answers():
+    """RestoreObject without a tier backend: the error answers of the handler (a plain object cannot be restored)."""
+    s3.put_object(Bucket=B, Key="restore/plain", Body=b"x")
+
+    def answer(key, **kw):
+        try:
+            s3.restore_object(Bucket=B, Key=key, **kw)
+            return "accepted", 200
+        except ClientError as e:
+            return e.response["Error"]["Code"], e.response["ResponseMetadata"]["HTTPStatusCode"]
+    check("restore-not-tiered", answer("restore/plain", RestoreRequest={"Days": 1}) == ("InvalidObjectState", 403))
+    check("restore-missing-key", answer("restore/missing", RestoreRequest={"Days": 1}) == ("NoSuchKey", 404))
+    check("restore-empty-body", answer("restore/plain")[1] == 400, answer("restore/plain"))
 
 
 @case

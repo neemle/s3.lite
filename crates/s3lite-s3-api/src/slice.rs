@@ -19,6 +19,12 @@ const NOT_YET: [&str; 7] = [
 /// What stays on the old router even for the operations that serve SSE, tagging, object lock and the replication sentinels
 /// themselves (the write pipeline): copies and the snowball extract.
 const OLD_ROUTER_ONLY: [&str; 2] = ["x-amz-copy-source", "x-amz-snowball"];
+/// The sub-resources of an object that GetObject and HeadObject do not serve (tagging, ACL, retention, legal hold, lambda,
+/// torrent, parts listing, select); any other query parameter is ignored by a read, like S3 does.
+const OBJECT_SUBRESOURCES: [&str; 8] = ["acl", "tagging", "retention", "legal-hold", "lambdaArn", "torrent", "uploadId", "select"];
+
+/// A read of a file inside a zip archive stays on the old router (the extension is not part of the S3 surface).
+const ARCHIVE_EXTRACT: [&str; 2] = ["x-minio-extract", "x-s3lite-extract"];
 
 enum Kind {
     Root,
@@ -33,7 +39,9 @@ pub(crate) fn claims(m: &Method, uri: &Uri, h: &HeaderMap) -> bool {
     if matches!(kind, Kind::Object) && is_write(m, &keys) {
         return !carries_old_router_only(h); // the write path serves SSE, tagging, object lock and replication headers itself
     }
-    if carries_unported_feature(h) {
+    // A restore request is answered whatever other headers it carries (the old handler ignored them as well).
+    let restore = *m == Method::POST && keys.contains("restore");
+    if carries_unported_feature(m, &keys, h) && !restore {
         return false;
     }
     match kind {
@@ -60,11 +68,12 @@ fn carries_old_router_only(h: &HeaderMap) -> bool {
     })
 }
 
-fn carries_unported_feature(h: &HeaderMap) -> bool {
-    h.keys().any(|k| {
-        let n = k.as_str();
-        NOT_YET.iter().any(|p| n.starts_with(p))
-    })
+fn carries_unported_feature(m: &Method, keys: &HashSet<String>, h: &HeaderMap) -> bool {
+    let read = matches!(*m, Method::GET | Method::HEAD) || (*m == Method::POST && keys.contains("select"));
+    if read {
+        return ARCHIVE_EXTRACT.iter().any(|name| h.contains_key(*name));
+    }
+    h.keys().any(|k| NOT_YET.iter().any(|p| k.as_str().starts_with(p)))
 }
 
 fn kind_of(path: &str) -> Kind {
@@ -129,11 +138,13 @@ fn list_parts(keys: &HashSet<String>) -> bool {
 
 fn object_op(m: &Method, keys: &HashSet<String>) -> bool {
     match *m {
-        Method::GET => only(keys, &["versionId"]) || list_parts(keys),
-        Method::HEAD => only(keys, &["versionId"]),
+        Method::GET if keys.contains("attributes") => only(keys, &["attributes", "versionId"]),
+        Method::GET if keys.contains("uploadId") => list_parts(keys),
+        Method::GET | Method::HEAD => !keys.iter().any(|k| OBJECT_SUBRESOURCES.contains(&k.as_str())),
         Method::PUT => keys.is_empty() || exactly(keys, &["partNumber", "uploadId"]),
         Method::DELETE => only(keys, &["versionId"]) || exactly(keys, &["uploadId"]),
-        Method::POST => exactly(keys, &["uploads"]) || exactly(keys, &["uploadId"]),
+        Method::POST if keys.contains("restore") => only(keys, &["restore", "versionId"]),
+        Method::POST => exactly(keys, &["uploads"]) || exactly(keys, &["uploadId"]) || exactly(keys, &["select", "select-type"]),
         _ => false,
     }
 }

@@ -12,26 +12,33 @@
 #![allow(non_snake_case)]
 #![recursion_limit = "512"]
 mod access;
+mod attrs;
 mod bucket;
 mod chain;
 mod convert;
 mod ctx;
 mod errors;
+mod frames;
 mod front;
 mod get;
+mod head;
 mod list;
 mod multipart;
 mod multipart_list;
 mod part;
 mod post;
 mod post_fields;
+mod precond;
 mod put;
 mod put_enc;
 mod put_lock;
 mod put_pre;
 mod put_reply;
+mod read;
 mod reply;
+mod restore;
 mod s3;
+mod select;
 mod slice;
 mod write;
 

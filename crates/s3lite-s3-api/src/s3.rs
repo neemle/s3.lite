@@ -1,6 +1,6 @@
 //! The `S3` trait of s3s over the object layer: one line per operation of the slice, the rest answers NotImplemented
 //! (the default of the trait).
-use crate::{bucket, get, list, multipart, multipart_list, part, post, put};
+use crate::{attrs, bucket, get, head, list, multipart, multipart_list, part, post, put, restore, select};
 use s3s::dto::*;
 use s3s::{S3Request, S3Response, S3Result, S3};
 
@@ -30,7 +30,22 @@ impl S3 for Adapter {
         get::get_object(req).await
     }
     async fn head_object(&self, req: S3Request<HeadObjectInput>) -> S3Result<S3Response<HeadObjectOutput>> {
-        get::head_object(req).await
+        head::head_object(req).await
+    }
+    async fn get_object_attributes(
+        &self,
+        req: S3Request<GetObjectAttributesInput>,
+    ) -> S3Result<S3Response<GetObjectAttributesOutput>> {
+        attrs::get_object_attributes(req).await
+    }
+    async fn restore_object(&self, req: S3Request<RestoreObjectInput>) -> S3Result<S3Response<RestoreObjectOutput>> {
+        restore::restore_object(req).await
+    }
+    async fn select_object_content(
+        &self,
+        req: S3Request<SelectObjectContentInput>,
+    ) -> S3Result<S3Response<SelectObjectContentOutput>> {
+        select::select_object_content(req).await
     }
     async fn delete_object(&self, req: S3Request<DeleteObjectInput>) -> S3Result<S3Response<DeleteObjectOutput>> {
         get::delete_object(req).await

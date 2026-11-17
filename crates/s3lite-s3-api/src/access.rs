@@ -40,8 +40,16 @@ impl S3Auth for IamAuth {
 }
 
 /// Operations that authorize inside, at the point the old handler did (request tags of the write, existing tags, versioned
-/// actions ...): the access hook only identifies the caller for them. Each lane adds its operations here.
-const SELF_AUTHORIZING: [&str; 2] = ["PutObject", "CreateMultipartUpload"];
+/// actions, the answer for an anonymous caller that depends on whether the key exists ...): the access hook only
+/// identifies the caller for them. Each lane adds its operations here.
+const SELF_AUTHORIZING: [&str; 6] = [
+    "PutObject",
+    "CreateMultipartUpload",
+    "GetObject",
+    "HeadObject",
+    "GetObjectAttributes",
+    "SelectObjectContent",
+];
 
 pub(crate) struct IamAccess;
 
@@ -110,8 +118,8 @@ fn action_of(op: &str, version_id: &str) -> Option<policy::Action> {
         "DeleteBucket" => policy::DeleteBucketAction,
         "HeadBucket" | "ListObjects" | "ListObjectsV2" => policy::ListBucketAction,
         "PutObject" | "CreateMultipartUpload" | "UploadPart" | "CompleteMultipartUpload" => policy::PutObjectAction,
-        "GetObject" | "HeadObject" => policy::GetObjectAction,
         "DeleteObject" => deleteObjectAction(version_id),
+        "RestoreObject" => policy::RestoreObjectAction,
         "AbortMultipartUpload" => policy::AbortMultipartUploadAction,
         "ListParts" => policy::ListMultipartUploadPartsAction,
         "ListMultipartUploads" => policy::ListBucketMultipartUploadsAction,

@@ -64,11 +64,6 @@ pub fn registerAPIRouter(app: &'static AppState, router: &mux::Router) {
         router.Methods(&[http::MethodHead]).Path("/{object:.+}").
             HandlerFunc(api.s3APIMiddleware(mv!(api, HeadObjectHandler), &[]));
 
-        // GetObjectAttributes
-        router.Methods(&[http::MethodGet]).Path("/{object:.+}").
-            HandlerFunc(api.s3APIMiddleware(mv!(api, GetObjectAttributesHandler), &[traceHdrsS3HFlag])).
-            Queries(&["attributes", ""]);
-
         // CopyObjectPart
         router.Methods(&[http::MethodPut]).Path("/{object:.+}").
             HeadersRegexp(xhttp::AmzCopySource, ".*?(\\/|%2F).*?").
@@ -94,10 +89,6 @@ pub fn registerAPIRouter(app: &'static AppState, router: &mux::Router) {
         router.Methods(&[http::MethodDelete]).Path("/{object:.+}").
             HandlerFunc(api.s3APIMiddleware(mv!(api, DeleteObjectTaggingHandler), &[traceHdrsS3HFlag])).
             Queries(&["tagging", ""]);
-        // SelectObjectContent
-        router.Methods(&[http::MethodPost]).Path("/{object:.+}").
-            HandlerFunc(api.s3APIMiddleware(mv!(api, SelectObjectContentHandler), &[traceHdrsS3HFlag])).
-            Queries(&["select", ""]).Queries(&["select-type", "2"]);
         // GetObjectRetention
         router.Methods(&[http::MethodGet]).Path("/{object:.+}").
             HandlerFunc(api.s3APIMiddleware(mv!(api, GetObjectRetentionHandler), &[])).
@@ -134,11 +125,6 @@ pub fn registerAPIRouter(app: &'static AppState, router: &mux::Router) {
         // DeleteObject
         router.Methods(&[http::MethodDelete]).Path("/{object:.+}").
             HandlerFunc(api.s3APIMiddleware(mv!(api, DeleteObjectHandler), &[]));
-
-        // PostRestoreObject
-        router.Methods(&[http::MethodPost]).Path("/{object:.+}").
-            HandlerFunc(api.s3APIMiddleware(mv!(api, PostRestoreObjectHandler), &[])).
-            Queries(&["restore", ""]);
 
         // Bucket operations
 

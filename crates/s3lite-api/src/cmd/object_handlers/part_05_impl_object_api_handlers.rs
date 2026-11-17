@@ -34,9 +34,7 @@ use super::*;
 
 impl objectAPIHandlers {
 
-    // HeadObjectHandler - HEAD Object
-    // -----------
-    // The HEAD operation retrieves metadata from an object without returning the object itself.
+    // HeadObjectHandler - the zip-archive extension of HEAD Object (x-minio-extract); plain reads are served by the s3s adapter.
     pub async fn HeadObjectHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let ctx = newContext(r, w, "HeadObject");
         let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let auth = self.auth(); move |r| mustGetClaimsFromTokenWith(&auth, r) }, &[]);
@@ -61,7 +59,8 @@ impl objectAPIHandlers {
         if r.Header.Get(xSrvExtract) == "true" && object.contains(archivePattern) {
             self.headObjectInArchiveFileHandler(&ctx, objectAPI, &bucket, &object, w, r).await;
         } else {
-            self.headObjectHandler(&ctx, objectAPI, &bucket, &object, w, r).await;
+            // Reads are served by the s3s adapter; this route only answers the zip-archive extension.
+            writeErrorResponseHeadersOnly(w, errorCodes.ToAPIErr(ErrNotImplemented));
         }
     }
 }
