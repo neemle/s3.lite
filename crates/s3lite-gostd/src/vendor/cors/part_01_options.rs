@@ -212,13 +212,13 @@ pub fn New(options: Options) -> Cors {
     };
 
     // Allowed Origins
-    if let Some(f) = options.AllowOriginVaryRequestFunc.clone() {
+    match options.AllowOriginVaryRequestFunc.clone() { Some(f) => {
         c.allowOriginFunc = Some(f);
-    } else if let Some(f) = options.AllowOriginRequestFunc.clone() {
+    } _ => { match options.AllowOriginRequestFunc.clone() { Some(f) => {
         c.allowOriginFunc = Some(Arc::new(move |r: &Request, origin: &str| (f(r, origin), vec![])));
-    } else if let Some(f) = options.AllowOriginFunc.clone() {
+    } _ => { match options.AllowOriginFunc.clone() { Some(f) => {
         c.allowOriginFunc = Some(Arc::new(move |_r: &Request, origin: &str| (f(origin), vec![])));
-    } else if options.AllowedOrigins.len() == 0 {
+    } _ => if options.AllowedOrigins.len() == 0 {
         // Default is all origins
         c.allowedOriginsAll = true;
     } else {
@@ -241,7 +241,7 @@ pub fn New(options: Options) -> Cors {
                 c.allowedOrigins.push(origin);
             }
         }
-    }
+    }}}}}}
 
     // Allowed Headers
     // Note: the Origin header is NOT appended (v1.11 dropped it): browsers do not send it as a request header name.

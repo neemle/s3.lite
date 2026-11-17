@@ -115,7 +115,7 @@ pub fn registerLockRESTHandlers(app: &'static AppState, gm: &grid::Manager) {
     // TODO(port): grid handlers are sync closures in the Rust grid port while the localLocker methods are async;
     // bridge with block_in_place + block_on for now.
     macro_rules! reg {
-        ($h:expr, $m:ident) => {{
+        ($h:expr_2021, $m:ident) => {{
             let ls = lockServer.clone();
             logger::FatalIf(
                 $h.Register(gm, Arc::new(move |args: &mut dsync::LockArgs| {

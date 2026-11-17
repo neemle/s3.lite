@@ -26,7 +26,7 @@ use super::*;
 // Go method values (e.g. `opts.replicaObjectInfo = z.replicaObjectInfo`) are bound
 // through this macro: it closes over an Arc<erasureServerPools> and forwards.
 macro_rules! method_value {
-    ($z:expr, $m:ident, ($($p:ident),*), ($($arg:expr),*)) => {{
+    ($z:expr_2021, $m:ident, ($($p:ident),*), ($($arg:expr_2021),*)) => {{
         let zc = $z;
         Arc::new(move |$($p),*| {
             let z = zc.clone();

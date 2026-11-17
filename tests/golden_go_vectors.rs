@@ -44,7 +44,7 @@ fn first_diff(a: &[u8], b: &[u8]) -> String {
 }
 
 macro_rules! msgp_vector {
-    ($name:expr, $t:ty, $value:expr) => {{
+    ($name:expr_2021, $t:ty, $value:expr_2021) => {{
         let go = vec_bytes($name);
         // 1. decode what Go wrote, re-encode
         let mut dec = <$t>::default();

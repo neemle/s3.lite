@@ -223,7 +223,8 @@ pub fn LookupEnv(key: &str) -> Result<(String, String, String)> {
             Ok((val, user, pwd)) => {
                 // Set the ENV value to _env value, this value is a fallback in-case of
                 // server restarts when webhook server is down.
-                std::env::set_var(format!("_{}", key), &val);
+                // FIXME: Audit that the environment access only happens in single-threaded code.
+                unsafe { std::env::set_var(format!("_{}", key), &val) };
                 Ok((val, user, pwd))
             }
         };

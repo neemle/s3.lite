@@ -227,11 +227,11 @@ impl metacacheWriter {
         if let Some(se) = se {
             err = Some(se);
         } else {
-            if let Err(e) = g.WriteBool(false).await {
+            match g.WriteBool(false).await { Err(e) => {
                 err = Some(e);
-            } else if let Err(e) = g.Flush().await {
+            } _ => { match g.Flush().await { Err(e) => {
                 err = Some(e);
-            }
+            } _ => {}}}}
         }
         // defer: cerr := s2w.Close()
         let mut cerr: Option<Error> = None;

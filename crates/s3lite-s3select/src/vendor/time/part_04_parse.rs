@@ -26,7 +26,7 @@ pub fn Parse(layout: &str, value: &str) -> Result<Time> {
         idx += 1;
         let before = v;
         macro_rules! bad {
-            ($e:expr) => {
+            ($e:expr_2021) => {
                 return Err(parse_err(layout, value, $e, before))
             };
         }

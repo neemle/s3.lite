@@ -79,7 +79,7 @@ impl adminAPIHandlers {
         };
 
         macro_rules! errResp {
-            ($err:expr) => {{
+            ($err:expr_2021) => {{
                 let err: Error = $err;
                 let errorResponse = getAPIErrorResponse(&ctx, toAdminAPIErr(&ctx, err), &r.URL.String(),
                     &w.Header().Get(xhttp::AmzRequestID), &w.Header().Get(xhttp::AmzRequestHostID));

@@ -111,11 +111,11 @@ impl conn for kesConn {
                 };
 
                 let item: madmin::ItemState;
-                if let Ok(_) = client.Status().await {
+                match client.Status().await { Ok(_) => {
                     item = madmin::ItemOnline;
-                } else {
+                } _ => {
                     item = madmin::ItemOffline;
-                }
+                }}
                 (i, Result_ { Endpoint: endpoint, ItemState: item })
             });
         }

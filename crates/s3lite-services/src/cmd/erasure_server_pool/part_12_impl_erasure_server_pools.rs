@@ -198,7 +198,7 @@ impl erasureServerPools {
                 let mut sentErr = false;
                 // sendErr: select on results<- or parentCtx.Done()
                 macro_rules! sendErr {
-                    ($err:expr) => {{
+                    ($err:expr_2021) => {{
                         let err: Error = $err;
                         if !sentErr {
                             tokio::select! {
@@ -214,7 +214,7 @@ impl erasureServerPools {
                 }
                 // send returns false when the context was cancelled
                 macro_rules! send {
-                    ($oi:expr) => {{
+                    ($oi:expr_2021) => {{
                         let oi: ObjectInfo = $oi;
                         let mut ok = true;
                         tokio::select! {

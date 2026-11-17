@@ -110,7 +110,7 @@ pub fn SetContentType(b: bool) -> GzOption {
 }
 
 /// NewWrapper returns a reusable wrapper with the supplied options, which wraps a Handler into a compressing one.
-pub fn NewWrapper(opts: &[GzOption]) -> Result<impl Fn(Handler) -> HandlerFunc + Clone + Send + Sync + 'static> {
+pub fn NewWrapper(opts: &[GzOption]) -> Result<impl Fn(Handler) -> HandlerFunc + Clone + Send + Sync + 'static + use<>> {
     let mut c = Config::default();
     for o in opts {
         (o.0)(&mut c)?;

@@ -290,14 +290,14 @@ impl transitionState {
                         Some(t) => t,
                     };
                     t.activeTasks.fetch_add(1, Ordering::SeqCst);
-                    if let Err(err) = transitionObject(t.app, &t.ctx, objectAPI.clone(), &task.objInfo, newLifecycleAuditEvent(task.src, task.event.clone())).await {
+                    match transitionObject(t.app, &t.ctx, objectAPI.clone(), &task.objInfo, newLifecycleAuditEvent(task.src, task.event.clone())).await { Err(err) => {
                         if !isErrVersionNotFound(&err) && !isErrObjectNotFound(&err) && !xnet::IsNetworkOrHostDown(&err, false) {
                             if !err.to_string().contains("use of closed network connection") {
                                 transitionLogIf(&t.ctx, Err::<(), Error>(anyhow!("Transition to {} failed for {}/{} version:{} with {}",
                                     task.event.StorageClass, task.objInfo.Bucket, task.objInfo.Name, task.objInfo.VersionID, err)), &[]);
                             }
                         }
-                    } else {
+                    } _ => {
                         let mut ts = tierStats {
                             TotalSize: task.objInfo.Size as u64,
                             NumVersions: 1,
@@ -307,7 +307,7 @@ impl transitionState {
                             ts.NumObjects = 1;
                         }
                         t.addLastDayStats(&task.event.StorageClass, ts);
-                    }
+                    }}
                     t.activeTasks.fetch_add(-1, Ordering::SeqCst);
                 }
             }

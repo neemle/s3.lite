@@ -180,11 +180,11 @@ impl replicationResyncer {
                             updt = true;
                         }
                         if updt {
-                            if let Err(err) = saveResyncStatus(ctx, bucket, brs, objectAPI.clone()).await {
+                            match saveResyncStatus(ctx, bucket, brs, objectAPI.clone()).await { Err(err) => {
                                 replLogIf(ctx, anyhow!("could not save resync metadata to drive for {} - {}", bucket, err), &[]);
-                            } else {
+                            } _ => {
                                 lastResyncStatusSave.insert(bucket.clone(), brs.LastUpdate);
-                            }
+                            }}
                         }
                     }
                     drop(_g);

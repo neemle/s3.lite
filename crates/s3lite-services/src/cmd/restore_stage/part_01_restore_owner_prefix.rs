@@ -145,16 +145,16 @@ impl erasureObjects {
             None => return Err(RequestError::InvalidArgument.to_string()).map_err(|e| anyhow!(e)),
             Some(r) => r.clone(),
         };
-        let gen = match er.readRestoreGeneration(ctx, bucket, object, &opts.VersionID).await {
+        let r#gen = match er.readRestoreGeneration(ctx, bucket, object, &opts.VersionID).await {
             Err(err) => return Err(toObjectErr(err, &[bucket, object, &opts.VersionID])),
             Ok(g) => g,
         };
-        let fi = gen.fi.clone();
+        let fi = r#gen.fi.clone();
         if fi.Deleted {
             return Err(toObjectErr(RequestError::MethodNotAllowed.into(), &[bucket, object]));
         }
         if let Some(a) = &opts.Transition.attempt {
-            if !a.ownsGeneration(&gen, bucket, object) {
+            if !a.ownsGeneration(&r#gen, bucket, object) {
                 // A later POST took the version over, or it was replaced.
                 return Err(anyhow::Error::new(RestoreError::RestoreSuperseded));
             }

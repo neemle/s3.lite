@@ -384,10 +384,14 @@ fn subnet_transport_is_built_when_given() {
 #[test]
 fn subnet_update_and_apply_env_clear_console_variables() {
     let _e = clean();
-    std::env::set_var("CONSOLE_SUBNET_LICENSE", "x");
-    std::env::set_var("CONSOLE_SUBNET_API_KEY", "x");
-    std::env::set_var("CONSOLE_SUBNET_PROXY", "x");
-    std::env::set_var("CONSOLE_SUBNET_URL", "x");
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var("CONSOLE_SUBNET_LICENSE", "x") };
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var("CONSOLE_SUBNET_API_KEY", "x") };
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var("CONSOLE_SUBNET_PROXY", "x") };
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var("CONSOLE_SUBNET_URL", "x") };
     let mut c = subnet::Config::default();
     let mut n = subnet::Config::default();
     (n.License, n.APIKey, n.Proxy) = ("l".into(), "k".into(), "p".into());

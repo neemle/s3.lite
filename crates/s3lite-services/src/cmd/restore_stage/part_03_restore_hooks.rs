@@ -279,9 +279,9 @@ impl erasureServerPools {
         if owner.is_none() {
             if opts.VersionID == "" {
                 // Restore the version that is latest now, by its own ID.
-                let gen = er.readRestoreGeneration(ctx, bucket, object, "").await
+                let r#gen = er.readRestoreGeneration(ctx, bucket, object, "").await
                     .map_err(|err| toObjectErr(err, &[bucket, object]))?;
-                opts.VersionID = restoreVersionID(&gen.fi.VersionID);
+                opts.VersionID = restoreVersionID(&r#gen.fi.VersionID);
             }
             *owner = Some(z.takeRestoreOwner(ctx, bucket, object, &opts.VersionID, None).await?);
         }

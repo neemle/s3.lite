@@ -55,7 +55,7 @@ fn header(body: &[u8]) -> Vec<u8> {
 // ---- bucket configs: parse the client document, marshal what the handler stores ----
 
 macro_rules! config_case {
-    ($test:ident, $name:expr, |$input:ident| $body:expr) => {
+    ($test:ident, $name:expr_2021, |$input:ident| $body:expr_2021) => {
         #[test]
         fn $test() {
             let (in_, out) = go($name);
@@ -211,7 +211,7 @@ fn owned_obj() -> Object {
 }
 
 macro_rules! resp_case {
-    ($test:ident, $name:expr, $enc:ident, $value:expr) => {
+    ($test:ident, $name:expr_2021, $enc:ident, $value:expr_2021) => {
         #[test]
         fn $test() {
             let (_, out) = go($name);

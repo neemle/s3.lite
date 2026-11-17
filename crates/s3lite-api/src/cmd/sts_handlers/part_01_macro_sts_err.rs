@@ -23,14 +23,14 @@ use super::*;
 
 // writeSTSErrorResponse(ctx, w, code, err) with a by-value Context
 macro_rules! sts_err {
-    ($ctx:expr, $w:expr, $code:expr, $err:expr) => {
+    ($ctx:expr_2021, $w:expr_2021, $code:expr_2021, $err:expr_2021) => {
         writeSTSErrorResponse(&$ctx.clone(), $w, $code, Some(&$err))
     };
 }
 
 // h! turns a method value `sts.Name` into an http::HandlerFunc that remembers its name.
 macro_rules! h {
-    ($api:expr, $name:ident) => {{
+    ($api:expr_2021, $name:ident) => {{
         let api = $api;
         http::HandlerFunc::named(
             concat!("stsAPIHandlers.", stringify!($name)),

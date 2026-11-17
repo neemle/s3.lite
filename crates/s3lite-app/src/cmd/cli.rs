@@ -460,21 +460,31 @@ mod tests {
     fn flags_fall_back_to_their_environment_variable_and_an_empty_one_is_absent() {
         let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let _restore = UnsetOnDrop(["S3LITE_ADDRESS", "S3LITE_LOG_COMPRESS", "S3LITE_IDLE_TIMEOUT", "S3LITE_CONSOLE_ADDRESS", "S3LITE_SHUTDOWN_TIMEOUT"]);
-        std::env::set_var("S3LITE_ADDRESS", ":9200");
-        std::env::set_var("S3LITE_LOG_COMPRESS", "true");
-        std::env::set_var("S3LITE_IDLE_TIMEOUT", "45s");
-        std::env::set_var("S3LITE_CONSOLE_ADDRESS", "");
-        std::env::set_var("S3LITE_SHUTDOWN_TIMEOUT", "");
+        // FIXME: Audit that the environment access only happens in single-threaded code.
+        unsafe { std::env::set_var("S3LITE_ADDRESS", ":9200") };
+        // FIXME: Audit that the environment access only happens in single-threaded code.
+        unsafe { std::env::set_var("S3LITE_LOG_COMPRESS", "true") };
+        // FIXME: Audit that the environment access only happens in single-threaded code.
+        unsafe { std::env::set_var("S3LITE_IDLE_TIMEOUT", "45s") };
+        // FIXME: Audit that the environment access only happens in single-threaded code.
+        unsafe { std::env::set_var("S3LITE_CONSOLE_ADDRESS", "") };
+        // FIXME: Audit that the environment access only happens in single-threaded code.
+        unsafe { std::env::set_var("S3LITE_SHUTDOWN_TIMEOUT", "") };
         let parsed = parse("s3lite", &args("server /d")).expect("parses").expect("not a help text");
         let s = match parsed.command {
             Some(Commands::Server(s)) => s,
             other => panic!("not the server command: {other:?}"),
         };
-        std::env::remove_var("S3LITE_ADDRESS");
-        std::env::remove_var("S3LITE_LOG_COMPRESS");
-        std::env::remove_var("S3LITE_IDLE_TIMEOUT");
-        std::env::remove_var("S3LITE_CONSOLE_ADDRESS");
-        std::env::remove_var("S3LITE_SHUTDOWN_TIMEOUT");
+        // FIXME: Audit that the environment access only happens in single-threaded code.
+        unsafe { std::env::remove_var("S3LITE_ADDRESS") };
+        // FIXME: Audit that the environment access only happens in single-threaded code.
+        unsafe { std::env::remove_var("S3LITE_LOG_COMPRESS") };
+        // FIXME: Audit that the environment access only happens in single-threaded code.
+        unsafe { std::env::remove_var("S3LITE_IDLE_TIMEOUT") };
+        // FIXME: Audit that the environment access only happens in single-threaded code.
+        unsafe { std::env::remove_var("S3LITE_CONSOLE_ADDRESS") };
+        // FIXME: Audit that the environment access only happens in single-threaded code.
+        unsafe { std::env::remove_var("S3LITE_SHUTDOWN_TIMEOUT") };
         assert_eq!((s.address.as_str(), s.log_compress, s.idle_timeout), (":9200", true, Some(Duration::from_secs(45))));
         assert!(s.console_address.is_none() || s.console_address.as_deref() == Some(""), "an empty variable is no address");
         assert_eq!(s.shutdown_timeout, None, "an empty variable is not a duration");
@@ -491,13 +501,17 @@ mod tests {
     fn a_legacy_spelling_of_the_variable_feeds_the_flag_and_the_primary_one_wins() {
         let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let _restore = UnsetOnDrop(["S3LITE_ADDRESS", "MINIO_ADDRESS", "SILO_ADDRESS"]);
-        std::env::set_var("SILO_ADDRESS", ":9300");
+        // FIXME: Audit that the environment access only happens in single-threaded code.
+        unsafe { std::env::set_var("SILO_ADDRESS", ":9300") };
         assert_eq!(server_address(), ":9300", "the oldest spelling works");
-        std::env::set_var("MINIO_ADDRESS", ":9301");
+        // FIXME: Audit that the environment access only happens in single-threaded code.
+        unsafe { std::env::set_var("MINIO_ADDRESS", ":9301") };
         assert_eq!(server_address(), ":9301", "the upstream spelling beats the oldest one");
-        std::env::set_var("S3LITE_ADDRESS", ":9302");
+        // FIXME: Audit that the environment access only happens in single-threaded code.
+        unsafe { std::env::set_var("S3LITE_ADDRESS", ":9302") };
         assert_eq!(server_address(), ":9302", "the primary spelling wins");
-        std::env::set_var("S3LITE_ADDRESS", "");
+        // FIXME: Audit that the environment access only happens in single-threaded code.
+        unsafe { std::env::set_var("S3LITE_ADDRESS", "") };
         assert_eq!(server_address(), ":9301", "an empty primary value does not shadow a legacy one");
     }
 
@@ -507,7 +521,8 @@ mod tests {
     impl<const N: usize> Drop for UnsetOnDrop<N> {
         fn drop(&mut self) {
             for name in self.0 {
-                std::env::remove_var(name);
+                // FIXME: Audit that the environment access only happens in single-threaded code.
+                unsafe { std::env::remove_var(name) };
             }
         }
     }

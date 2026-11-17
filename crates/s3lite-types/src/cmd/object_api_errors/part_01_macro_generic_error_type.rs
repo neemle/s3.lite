@@ -8,7 +8,7 @@ use super::*;
 // the same four fields as GenericError, a manual Clone (anyhow::Error is not Clone),
 // Display, std::error::Error (source == Go Unwrap() of the embedded GenericError).
 macro_rules! genericErrorType {
-    ($name:ident, |$e:ident| $msg:expr) => {
+    ($name:ident, |$e:ident| $msg:expr_2021) => {
         #[derive(Debug, Default)]
         pub struct $name {
             pub Bucket: String,

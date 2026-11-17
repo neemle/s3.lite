@@ -159,14 +159,14 @@ impl S3Select {
                     // The type of these should not change.
                     // The queue should always have at least one entry left for this to work.
                     queueLen += 1;
-                    if let Some(mut t) = outputQueue[queueLen - 1].take() {
+                    match outputQueue[queueLen - 1].take() { Some(mut t) => {
                         // If the output record is already set, we reuse it.
                         t.Reset();
                         outputRecord = Some(t);
-                    } else {
+                    } _ => {
                         // Create new one
                         outputRecord = Some(self.outputRecord());
-                    }
+                    }}
                     match self.statement.as_mut().unwrap().get_mut().Eval(inputRecord.as_ref(), outputRecord.take().unwrap()) {
                         Ok(r) => {
                             outputRecord = r;

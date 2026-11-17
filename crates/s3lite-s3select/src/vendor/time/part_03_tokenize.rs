@@ -16,7 +16,7 @@ pub(super) fn tokenize(layout: &str) -> Vec<Tok> {
         };
     }
     macro_rules! emit {
-        ($t:expr, $n:expr) => {{
+        ($t:expr_2021, $n:expr_2021) => {{
             flush!();
             out.push($t);
             i += $n;

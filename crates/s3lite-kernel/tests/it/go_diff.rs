@@ -212,28 +212,37 @@ fn env_semantics_match_s3lite_pkg_env() {
     use std::io::{Read, Write};
     // empty = unset; Get trims. Deliberate deviation from the Go package: a name of the S3LITE_ family is also looked up under
     // its legacy spellings (tests/it/envname.rs); every other name is looked up verbatim.
-    std::env::set_var("PKGDIFF_ENV_A", "");
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var("PKGDIFF_ENV_A", "") };
     assert!(!env::IsSet("PKGDIFF_ENV_A"));
-    std::env::set_var("PKGDIFF_ENV_A", "  v 1 \t");
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var("PKGDIFF_ENV_A", "  v 1 \t") };
     assert!(env::IsSet("PKGDIFF_ENV_A"));
     assert_eq!(env::Get("PKGDIFF_ENV_A", "d"), "v 1");
     assert_eq!(env::Get("PKGDIFF_ENV_UNSET", "  d  "), "d");
-    std::env::set_var("PKGDIFF_ENV_B", "x");
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var("PKGDIFF_ENV_B", "x") };
     assert_eq!(env::Get("PKGDIFF_ENV_B_OTHER", ""), "", "no prefix games for names outside the family");
     // ints and durations
-    std::env::set_var("PKGDIFF_ENV_I", " 42 ");
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var("PKGDIFF_ENV_I", " 42 ") };
     assert_eq!(env::GetInt("PKGDIFF_ENV_I", 7).unwrap(), 42);
     assert_eq!(env::GetInt("PKGDIFF_ENV_UNSET", 7).unwrap(), 7);
-    std::env::set_var("PKGDIFF_ENV_I", "x");
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var("PKGDIFF_ENV_I", "x") };
     assert_eq!(env::GetInt("PKGDIFF_ENV_I", 7).unwrap_err().to_string(), "strconv.Atoi: parsing \"x\": invalid syntax");
-    std::env::set_var("PKGDIFF_ENV_D", "1h30m");
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var("PKGDIFF_ENV_D", "1h30m") };
     assert_eq!(env::GetDuration("PKGDIFF_ENV_D", std::time::Duration::from_secs(1)).unwrap(), std::time::Duration::from_secs(5400));
-    std::env::set_var("PKGDIFF_ENV_D", "1d");
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var("PKGDIFF_ENV_D", "1d") };
     assert_eq!(env::GetDuration("PKGDIFF_ENV_D", std::time::Duration::from_secs(1)).unwrap_err().to_string(), "time: unknown unit \"d\" in duration \"1d\"");
     assert_eq!(env::GetDuration("PKGDIFF_ENV_UNSET", std::time::Duration::from_secs(3)).unwrap(), std::time::Duration::from_secs(3));
     // List: names with the prefix (value must contain '=' split, empty values are listed too)
-    std::env::set_var("PKGDIFF_ENV_LIST_1", "");
-    std::env::set_var("PKGDIFF_ENV_LIST_2", "v");
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var("PKGDIFF_ENV_LIST_1", "") };
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var("PKGDIFF_ENV_LIST_2", "v") };
     let mut l = env::List("PKGDIFF_ENV_LIST_");
     l.sort();
     assert_eq!(l, vec!["PKGDIFF_ENV_LIST_1".to_string(), "PKGDIFF_ENV_LIST_2".to_string()]);
@@ -250,7 +259,8 @@ fn env_semantics_match_s3lite_pkg_env() {
         let _ = write!(s, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body);
         req
     });
-    std::env::set_var("PKGDIFF_ENV_WEB", format!("env://s3.lite:srv123@127.0.0.1:{}/webhook/v1/getenv/default/s3.lite", port));
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var("PKGDIFF_ENV_WEB", format!("env://s3.lite:srv123@127.0.0.1:{}/webhook/v1/getenv/default/s3.lite", port)) };
     let (v, user, pwd) = env::LookupEnv("PKGDIFF_ENV_WEB").unwrap();
     assert_eq!((v.as_str(), user.as_str(), pwd.as_str()), ("http://127.0.0.{1..4}:9000/data{1...4}", "s3.lite", "srv123"));
     let req = srv.join().unwrap();
@@ -269,6 +279,7 @@ fn env_semantics_match_s3lite_pkg_env() {
     let (v, user, pwd) = env::LookupEnv("PKGDIFF_ENV_WEB").unwrap(); // server is gone now
     assert_eq!((v.as_str(), user.as_str(), pwd.as_str()), ("http://127.0.0.{1..4}:9000/data{1...4}", "", ""));
     // no cache and no server: error
-    std::env::set_var("PKGDIFF_ENV_WEB2", format!("env://s3.lite:srv123@127.0.0.1:{}/x", port));
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var("PKGDIFF_ENV_WEB2", format!("env://s3.lite:srv123@127.0.0.1:{}/x", port)) };
     assert!(env::LookupEnv("PKGDIFF_ENV_WEB2").is_err());
 }

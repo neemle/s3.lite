@@ -91,7 +91,7 @@ impl<'de> Visitor<'de> for KeysOnly {
 }
 
 macro_rules! kind {
-    ($name:ident, |$d:ident| $call:expr) => {
+    ($name:ident, |$d:ident| $call:expr_2021) => {
         #[derive(Debug, Default, PartialEq)]
         pub struct $name;
         impl Serialize for $name {

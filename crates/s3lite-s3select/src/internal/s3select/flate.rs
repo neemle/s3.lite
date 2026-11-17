@@ -207,7 +207,7 @@ impl Huff {
     }
 
     fn fill(&mut self, lengths: &[i32], nextcode: &mut [i32; 16]) {
-        for (i, &n) in lengths.iter().enumerate().filter(|(_, &n)| n != 0) {
+        for (i, &n) in lengths.iter().enumerate().filter(|&(_, &n)| n != 0) {
             let n = n as u32;
             let code = nextcode[n as usize];
             nextcode[n as usize] += 1;

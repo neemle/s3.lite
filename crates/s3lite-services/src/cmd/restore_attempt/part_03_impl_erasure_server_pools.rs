@@ -133,10 +133,10 @@ impl erasureServerPools {
         let ctx = ctx.with_timeout(restoreTakeoverWait);
         let res: Result<bool> = async {
             for pool in z.serverPools.iter() {
-                let gen = pool.getHashedSet(object).readRestoreGeneration(&ctx, bucket, object, versionID).await;
+                let r#gen = pool.getHashedSet(object).readRestoreGeneration(&ctx, bucket, object, versionID).await;
                 let mut err: Option<Error> = None;
                 let mut genv: Option<restoreGeneration> = None;
-                match gen {
+                match r#gen {
                     Err(e) => {
                         if s3lite_errkit::has(&e, &StorageError::FileVersionNotFound) || s3lite_errkit::has(&e, &StorageError::FileNotFound) {
                             continue;
@@ -153,8 +153,8 @@ impl erasureServerPools {
                 if let Some(err) = err {
                     return Err(toObjectErr(err, &[bucket, object, versionID]));
                 }
-                let gen = genv.unwrap();
-                if gen.ongoing.len() > 0 || !gen.split && gen.fi.ToObjectInfo(bucket, object, false).RestoreOngoing {
+                let r#gen = genv.unwrap();
+                if r#gen.ongoing.len() > 0 || !r#gen.split && r#gen.fi.ToObjectInfo(bucket, object, false).RestoreOngoing {
                     return Ok(true);
                 }
             }
@@ -188,7 +188,7 @@ impl erasureServerPools {
         };
         let mut found = false;
         for (idx, pool) in z.serverPools.iter().enumerate() {
-            let gen = match pool.getHashedSet(object).readRestoreGeneration(ctx, bucket, object, &a.VersionID).await {
+            let r#gen = match pool.getHashedSet(object).readRestoreGeneration(ctx, bucket, object, &a.VersionID).await {
                 Err(err) => {
                     if s3lite_errkit::has(&err, &StorageError::FileVersionNotFound) || s3lite_errkit::has(&err, &StorageError::FileNotFound) {
                         continue;
@@ -198,7 +198,7 @@ impl erasureServerPools {
                 Ok(g) => g,
             };
             found = true;
-            if !z.IsSuspended(idx) && a.ownsGeneration(&gen, bucket, object) {
+            if !z.IsSuspended(idx) && a.ownsGeneration(&r#gen, bucket, object) {
                 return (idx as i64, None);
             }
         }

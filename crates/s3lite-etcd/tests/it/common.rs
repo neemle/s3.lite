@@ -15,7 +15,8 @@ pub struct Env {
 impl Drop for Env {
     fn drop(&mut self) {
         for k in &self.keys {
-            std::env::remove_var(k);
+            // FIXME: Audit that the environment access only happens in single-threaded code.
+            unsafe { std::env::remove_var(k) };
         }
     }
 }
@@ -29,7 +30,8 @@ pub fn env_with(pairs: &[(&str, &str)]) -> Env {
         keys: Vec::new(),
     };
     for (k, v) in pairs {
-        std::env::set_var(k, v);
+        // FIXME: Audit that the environment access only happens in single-threaded code.
+        unsafe { std::env::set_var(k, v) };
         e.keys.push(k.to_string());
     }
     e

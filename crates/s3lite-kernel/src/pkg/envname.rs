@@ -72,12 +72,14 @@ pub fn var(name: &str) -> Option<String> {
 
 /// Sets the variable under its primary spelling (so it wins over a legacy spelling inherited from the shell).
 pub fn set_var(name: &str, value: impl AsRef<std::ffi::OsStr>) {
-    std::env::set_var(canonical(name).as_ref(), value);
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var(canonical(name).as_ref(), value) };
 }
 
 /// Removes the variable under every spelling.
 pub fn remove_var(name: &str) {
-    spellings(name).iter().for_each(|n| std::env::remove_var(n));
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    spellings(name).iter().for_each(|n| unsafe { std::env::remove_var(n) });
 }
 
 /// The legacy variables in use: `used` are read, `shadowed` are set but ignored because the primary spelling is set too.

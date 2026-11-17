@@ -8,7 +8,7 @@ fn text<T: serde::Serialize>(v: &T) -> String {
 
 /// One owned-string newtype: every conversion and comparison the contract offers.
 macro_rules! owned_newtype {
-    ($t:ty, $known:expr) => {{
+    ($t:ty, $known:expr_2021) => {{
         let k: $t = <$t>::from_static($known);
         assert_eq!(k.as_str(), $known);
         assert_eq!(k.String(), $known);
@@ -45,7 +45,7 @@ fn owned_string_newtypes() {
 
 /// One `&'static str` newtype with known values.
 macro_rules! static_newtype {
-    ($t:ty, $k:expr) => {{
+    ($t:ty, $k:expr_2021) => {{
         let k: $t = $k;
         let known: &str = k.as_str();
         assert_eq!(k.String(), known);

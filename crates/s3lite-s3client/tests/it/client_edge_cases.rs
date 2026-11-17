@@ -38,9 +38,11 @@ async fn make_bucket_without_any_region_signs_for_the_default() {
 #[tokio::test]
 async fn trace_output_can_be_switched_on_through_the_environment() {
     let fake = constant(Resp::ok()).await;
-    std::env::set_var("S3LITE_S3CLIENT_TRACE", "1");
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var("S3LITE_S3CLIENT_TRACE", "1") };
     let r = client(&fake).BucketExists(&(), "bucket").await;
-    std::env::remove_var("S3LITE_S3CLIENT_TRACE");
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::remove_var("S3LITE_S3CLIENT_TRACE") };
     assert!(r.unwrap());
 }
 

@@ -13,7 +13,8 @@ use support::{request, run, CSV_OUT};
 
 fn switch_on() {
     static ONCE: Once = Once::new();
-    ONCE.call_once(|| std::env::set_var("S3LITE_API_SELECT_PARQUET", "on"));
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    ONCE.call_once(|| unsafe { std::env::set_var("S3LITE_API_SELECT_PARQUET", "on") });
 }
 
 fn parquet_object() -> Vec<u8> {

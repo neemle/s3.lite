@@ -3,7 +3,7 @@ use std::io::{Read, Write};
 use super::*;
 
 macro_rules! wr {
-    ($self:ident, $f:ident ( $($a:expr),* )) => {{
+    ($self:ident, $f:ident ( $($a:expr_2021),* )) => {{
         let b = std::mem::take(&mut $self.buf);
         $self.buf = $f(b, $($a),*);
         $self.maybe_flush()

@@ -80,30 +80,30 @@ impl erasureObjects {
                 return (None, Some(err));
             }
         }
-        let gen = match er.readRestoreGeneration(ctx, bucket, object, &st.versionID).await {
+        let r#gen = match er.readRestoreGeneration(ctx, bucket, object, &st.versionID).await {
             Err(err) => return (None, Some(toObjectErr(err, &[bucket, object, &st.versionID]))),
             Ok(g) => g,
         };
-        if gen.fi.Deleted {
+        if r#gen.fi.Deleted {
             return (None, Some(toObjectErr(RequestError::MethodNotAllowed.into(), &[bucket, object])));
         }
         let a = opts.Transition.attempt.clone();
         if let Some(a) = &a {
-            if !a.ownsGeneration(&gen, bucket, object) {
+            if !a.ownsGeneration(&r#gen, bucket, object) {
                 return (None, Some(anyhow::Error::new(RestoreError::RestoreSuperseded)));
             }
         }
-        if !restoreSameContent(&st.fi, &gen.fi) {
+        if !restoreSameContent(&st.fi, &r#gen.fi) {
             // Replaced, or its tier copy or layout changed since the download.
             return (None, Some(InvalidObjectState { Bucket: bucket.to_string(), Object: object.to_string(), ..Default::default() }.into()));
         }
         let disks = er.getDisks();
-        let dist: Vec<usize> = gen.fi.Erasure.Distribution.iter().map(|d| *d as usize).collect();
-        if dist.len() != disks.len() || gen.revs.len() != disks.len() {
+        let dist: Vec<usize> = r#gen.fi.Erasure.Distribution.iter().map(|d| *d as usize).collect();
+        if dist.len() != disks.len() || r#gen.revs.len() != disks.len() {
             return (None, Some(InvalidObjectState { Bucket: bucket.to_string(), Object: object.to_string(), ..Default::default() }.into()));
         }
         let n = disks.len();
-        let writeQuorum = gen.fi.WriteQuorum(er.defaultWQuorum() as isize) as usize;
+        let writeQuorum = r#gen.fi.WriteQuorum(er.defaultWQuorum() as isize) as usize;
 
         let mut pubn = restorePublication {
             bucket: bucket.to_string(),
@@ -135,11 +135,11 @@ impl erasureObjects {
                 return (None, Some(InvalidObjectState { Bucket: bucket.to_string(), Object: object.to_string(), ..Default::default() }.into()));
             }
             let s = s as usize;
-            if let Some(rev) = &gen.revs[i] {
+            if let Some(rev) = &r#gen.revs[i] {
                 pubn.before[s] = Some(rev.clone());
                 pubn.anyBefore.insert(rev.clone());
             }
-            let v = restoreUnrestored(&gen.fi, s);
+            let v = restoreUnrestored(&r#gen.fi, s);
             let mut keys = match fileInfoRevisions(&v) {
                 Err(err) => return (None, Some(toObjectErr(err, &[bucket, object]))),
                 Ok(k) => k,
@@ -147,10 +147,10 @@ impl erasureObjects {
             pubn.conv[s] = v;
             // The unrestored entry has no restore header: its flag never varies.
             pubn.convKeys.insert(keys[0].clone());
-            if gen.disks[i].is_none() || !st.staged[s] {
+            if r#gen.disks[i].is_none() || !st.staged[s] {
                 continue;
             }
-            let fi = restorePublished(&gen.drives[i], &gen.fi, st, s);
+            let fi = restorePublished(&r#gen.drives[i], &r#gen.fi, st, s);
             keys = match fileInfoRevisions(&fi) {
                 Err(err) => return (None, Some(toObjectErr(err, &[bucket, object]))),
                 Ok(k) => k,
@@ -158,7 +158,7 @@ impl erasureObjects {
             for key in keys {
                 pubn.published.insert(key);
             }
-            targets[s] = gen.disks[i].clone();
+            targets[s] = r#gen.disks[i].clone();
             files[s] = fi;
         }
         if countOnlineDisks(&targets) < writeQuorum {

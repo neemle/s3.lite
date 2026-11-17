@@ -65,10 +65,14 @@ impl Config {
         // Do not expose inherited commercial-service credentials or an endpoint to
         // the embedded Console. These names are outputs, not the input
         // compatibility surface.
-        std::env::remove_var("CONSOLE_SUBNET_LICENSE");
-        std::env::remove_var("CONSOLE_SUBNET_API_KEY");
-        std::env::remove_var("CONSOLE_SUBNET_PROXY");
-        std::env::remove_var("CONSOLE_SUBNET_URL");
+        // FIXME: Audit that the environment access only happens in single-threaded code.
+        unsafe { std::env::remove_var("CONSOLE_SUBNET_LICENSE") };
+        // FIXME: Audit that the environment access only happens in single-threaded code.
+        unsafe { std::env::remove_var("CONSOLE_SUBNET_API_KEY") };
+        // FIXME: Audit that the environment access only happens in single-threaded code.
+        unsafe { std::env::remove_var("CONSOLE_SUBNET_PROXY") };
+        // FIXME: Audit that the environment access only happens in single-threaded code.
+        unsafe { std::env::remove_var("CONSOLE_SUBNET_URL") };
     }
 
     // Update - in-place update with new license and registration information.

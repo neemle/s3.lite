@@ -142,7 +142,7 @@ impl parallelReader {
 
         // Completion handler for one finished goroutine (the body of the Go goroutine after ReadAt).
         macro_rules! handle {
-            ($res:expr) => {{
+            ($res:expr_2021) => {{
                 let (i, bufIdx, buf, res): (usize, usize, Vec<u8>, Option<Result<usize>>) = $res;
                 self.buf[bufIdx] = buf;
                 match res {

@@ -21,20 +21,24 @@ fn websocket_limits_must_be_positive_integers_when_set() {
         consoleapi::ConsoleWSMaxAnonymousConnectionsPerClient,
     ];
     for n in names {
-        std::env::remove_var(n);
+        // FIXME: Audit that the environment access only happens in single-threaded code.
+        unsafe { std::env::remove_var(n) };
     }
     assert!(consoleapi::ConfigureWebSocketLimits().is_ok(), "unset limits are fine");
     for n in names {
         for good in ["1", " 20 ", ""] {
-            std::env::set_var(n, good);
+            // FIXME: Audit that the environment access only happens in single-threaded code.
+            unsafe { std::env::set_var(n, good) };
             assert!(consoleapi::ConfigureWebSocketLimits().is_ok(), "{n}={good:?}");
         }
         for bad in ["0", "-3", "many", "1.5"] {
-            std::env::set_var(n, bad);
+            // FIXME: Audit that the environment access only happens in single-threaded code.
+            unsafe { std::env::set_var(n, bad) };
             let e = consoleapi::ConfigureWebSocketLimits().expect_err(bad);
             assert!(e.to_string().contains(n), "{e}");
         }
-        std::env::remove_var(n);
+        // FIXME: Audit that the environment access only happens in single-threaded code.
+        unsafe { std::env::remove_var(n) };
     }
 }
 

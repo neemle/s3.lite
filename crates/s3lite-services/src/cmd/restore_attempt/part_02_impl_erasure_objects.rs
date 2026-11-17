@@ -93,7 +93,7 @@ impl erasureObjects {
             };
             (bestKey, ok)
         };
-        let mut gen = restoreGeneration {
+        let mut r#gen = restoreGeneration {
             drives: vec![FileInfo::default(); n],
             disks: vec![None; n],
             revs: keys.clone(),
@@ -111,8 +111,8 @@ impl erasureObjects {
                 return Err(ErasureError::ReadQuorum.into());
             }
             keys = neutral;
-            gen.split = true;
-            gen.ongoing = HashMap::new();
+            r#gen.split = true;
+            r#gen.ongoing = HashMap::new();
         }
         for i in 0..disks.len() {
             if keys[i].is_none() || *keys[i].as_ref().unwrap() != bestKey {
@@ -122,28 +122,28 @@ impl erasureObjects {
                 Err(_) => continue,
                 Ok(fi) => fi,
             };
-            gen.drives[i] = fi.clone();
-            gen.disks[i] = disks[i].clone();
-            if gen.split {
+            r#gen.drives[i] = fi.clone();
+            r#gen.disks[i] = disks[i].clone();
+            if r#gen.split {
                 if let Ok(st) = parseRestoreObjStatus(&fi.Metadata.get(xhttp::AmzRestore).cloned().unwrap_or_default()) {
                     if st.Ongoing() {
-                        gen.ongoing.insert(fi.Metadata.get(restoreAttemptKey).cloned().unwrap_or_default(), true);
+                        r#gen.ongoing.insert(fi.Metadata.get(restoreAttemptKey).cloned().unwrap_or_default(), true);
                     }
                 }
             }
-            if !gen.fi.IsValid() {
-                gen.fi = fi;
+            if !r#gen.fi.IsValid() {
+                r#gen.fi = fi;
             }
         }
-        if !gen.fi.IsValid() && !gen.fi.Deleted {
+        if !r#gen.fi.IsValid() && !r#gen.fi.Deleted {
             return Err(ErasureError::ReadQuorum.into());
         }
-        if gen.split {
+        if r#gen.split {
             for k in restoreFieldKeys.iter() {
-                gen.fi.Metadata.remove(*k);
+                r#gen.fi.Metadata.remove(*k);
             }
         }
-        Ok(gen)
+        Ok(r#gen)
     }
 
     // updateRestoreStatus rewrites the restore fields of one stored version. It
@@ -157,28 +157,28 @@ impl erasureObjects {
     // write puts the generation it read back.
     pub async fn updateRestoreStatus(&self, ctx: &Ctx, bucket: &str, object: &str, versionID: &str, update: &mut (dyn FnMut(&ObjectInfo, &mut HashMap<String, String>, &HashMap<String, bool>) -> Result<()> + Send)) -> (ObjectInfo, Option<Error>) {
         let er = self;
-        let gen = match er.readRestoreGeneration(ctx, bucket, object, versionID).await {
+        let r#gen = match er.readRestoreGeneration(ctx, bucket, object, versionID).await {
             Err(err) => return (ObjectInfo::default(), Some(toObjectErr(err, &[bucket, object, versionID]))),
             Ok(g) => g,
         };
-        let mut fi = gen.fi.clone();
+        let mut fi = r#gen.fi.clone();
         let oi = fi.ToObjectInfo(bucket, object, false);
         if fi.Deleted {
             return (oi, Some(toObjectErr(RequestError::MethodNotAllowed.into(), &[bucket, object])));
         }
-        let mut ongoing = gen.ongoing.clone();
-        if !gen.split && oi.RestoreOngoing {
+        let mut ongoing = r#gen.ongoing.clone();
+        if !r#gen.split && oi.RestoreOngoing {
             ongoing = HashMap::from([(oi.UserDefined.get(restoreAttemptKey).cloned().unwrap_or_default(), true)]);
         }
         let mut meta = fi.Metadata.clone();
         if let Err(err) = update(&oi, &mut meta, &ongoing) {
             return (oi, Some(err));
         }
-        if let Some(err) = restoreWriteGeneration(ctx, er, &gen, &fi, bucket, object, &|_: &FileInfo| meta.clone()).await {
+        if let Some(err) = restoreWriteGeneration(ctx, er, &r#gen, &fi, bucket, object, &|_: &FileInfo| meta.clone()).await {
             // Without the read generation back, its drives could hold two
             // revisions and no quorum for either. A split that stays differs
             // only in restore fields, which the next write or reset resolves.
-            if let Some(rerr) = restoreWriteGeneration(ctx, er, &gen, &fi, bucket, object, &|d: &FileInfo| d.Metadata.clone()).await {
+            if let Some(rerr) = restoreWriteGeneration(ctx, er, &r#gen, &fi, bucket, object, &|d: &FileInfo| d.Metadata.clone()).await {
                 storageLogIf(ctx, Some(&anyhow!("Unable to put back the restore status of {}/{}({}): {}", bucket, object, versionID, rerr)), &[]);
             }
             return (oi, Some(toObjectErr(err, &[bucket, object])));
@@ -225,10 +225,10 @@ impl erasureObjects {
 }
 
 // write := func(meta func(FileInfo) map[string]string) error { ... } of updateRestoreStatus
-pub(super) async fn restoreWriteGeneration(ctx: &Ctx, er: &erasureObjects, gen: &restoreGeneration, fi: &FileInfo, bucket: &str, object: &str, meta: &(dyn Fn(&FileInfo) -> HashMap<String, String> + Sync)) -> Option<Error> {
-    let mut metaArr: Vec<FileInfo> = vec![FileInfo::default(); gen.drives.len()];
-    for (i, d) in gen.drives.iter().enumerate() {
-        if gen.disks[i].is_none() {
+pub(super) async fn restoreWriteGeneration(ctx: &Ctx, er: &erasureObjects, r#gen: &restoreGeneration, fi: &FileInfo, bucket: &str, object: &str, meta: &(dyn Fn(&FileInfo) -> HashMap<String, String> + Sync)) -> Option<Error> {
+    let mut metaArr: Vec<FileInfo> = vec![FileInfo::default(); r#gen.drives.len()];
+    for (i, d) in r#gen.drives.iter().enumerate() {
+        if r#gen.disks[i].is_none() {
             continue;
         }
         let mut d = d.clone();
@@ -240,7 +240,7 @@ pub(super) async fn restoreWriteGeneration(ctx: &Ctx, er: &erasureObjects, gen: 
     }
     // The write assigns each drive its slot as erasure index: order the
     // drives by the version's distribution first.
-    let (disks, metaArr) = shuffleDisksAndPartsMetadata(&gen.disks, &metaArr, fi);
+    let (disks, metaArr) = shuffleDisksAndPartsMetadata(&r#gen.disks, &metaArr, fi);
     let (_, err) = writeUniqueFileInfo(ctx, &disks, "", bucket, object, &metaArr, fi.WriteQuorum(er.defaultWQuorum() as isize) as i64).await;
     err
 }

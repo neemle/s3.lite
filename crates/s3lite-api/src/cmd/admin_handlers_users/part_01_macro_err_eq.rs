@@ -42,7 +42,7 @@ use super::*;
 
 // err == errX / errors.Is(err, errX) helper (sentinel errors compared by message)
 macro_rules! err_eq {
-    ($e:expr, $s:expr) => {
+    ($e:expr_2021, $s:expr_2021) => {
         ($e).to_string() == ($s).to_string()
     };
 }

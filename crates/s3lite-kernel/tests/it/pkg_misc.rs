@@ -163,7 +163,8 @@ async fn errgroup_accepts_plain_futures_and_closures_too() {
 
 #[test]
 fn init_sets_the_process_time_zone_to_utc() {
-    std::env::set_var("TZ", "Europe/Paris");
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var("TZ", "Europe/Paris") };
     s3lite_kernel::internal::init::init();
     assert_eq!(std::env::var("TZ").unwrap(), "UTC");
 }

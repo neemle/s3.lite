@@ -92,15 +92,15 @@ impl IAMSys {
                     // Load all IAM items (except STS creds) periodically.
                     let refreshStart = std::time::Instant::now();
                     let refreshStartWall: Timestamp = Timestamp::now();
-                    if let Err(err) = self.Load(ctx, false).await {
+                    match self.Load(ctx, false).await { Err(err) => {
                         iamLogIf(ctx, Some(&anyhow!("Failure in periodic refresh for IAM (duration: {:?}): {}", refreshStart.elapsed(), err)), &[logger::WarningKind]);
-                    } else {
+                    } _ => {
                         let took = refreshStart.elapsed().as_secs_f64();
                         if took > maxDurationSecondsForLog {
                             // Log if we took a lot of time to load.
                             logger::Info("IAM refresh took (duration: %.2fs)", &[&format!("{:.2}", took)]);
                         }
-                    }
+                    }}
 
                     // Run purge routines once in each hour.
                     if refreshStartWall.hour() as i64 != lastPurgeHour {

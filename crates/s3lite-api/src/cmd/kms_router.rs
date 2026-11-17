@@ -29,7 +29,7 @@ impl kmsAPIHandlers {
 
 // h! turns a method value `kmsAPI.Name` into an http::HandlerFunc that remembers its name.
 macro_rules! h {
-    ($api:expr, $name:ident) => {{
+    ($api:expr_2021, $name:ident) => {{
         let api = $api;
         http::HandlerFunc::named(
             concat!("kmsAPIHandlers.", stringify!($name)),

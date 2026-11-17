@@ -12,7 +12,7 @@ use super::*;
 // Helper (no Go counterpart): turns the Go method value `api.Name` into a http.HandlerFunc
 // carrying its name (Go recovers the name through reflection in getHandlerName).
 macro_rules! mv {
-    ($api:expr, $name:ident) => {{
+    ($api:expr_2021, $name:ident) => {{
         let api = $api.clone();
         HandlerFunc::from_method(concat!("cmd.objectAPIHandlers.", stringify!($name), "-fm"), move |w, r| {
             let api = api.clone();

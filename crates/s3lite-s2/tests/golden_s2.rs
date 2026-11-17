@@ -84,7 +84,7 @@ fn gen_mixed(n: usize, seed: u64) -> Vec<u8> {
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 struct Plain {
-    gen: String,
+    r#gen: String,
     size: usize,
     seed: u64,
     #[serde(default, skip_serializing_if = "is_zero")]
@@ -97,7 +97,7 @@ fn is_zero(v: &usize) -> bool {
 
 impl Plain {
     fn bytes(&self) -> Vec<u8> {
-        match self.gen.as_str() {
+        match self.r#gen.as_str() {
             "random" => gen_random(self.size, self.seed),
             "text" => gen_text_v(self.size, self.seed, 64),
             "repeat" => gen_repeat(self.size, self.seed, self.seg),
@@ -404,7 +404,7 @@ fn rust_streams_roundtrip_all_variants() {
 
 #[test]
 fn rust_writer_matches_go_semantics() {
-    let plain = Plain { gen: "mixed".into(), size: 1_100_000, seed: 7, seg: 0 }.bytes();
+    let plain = Plain { r#gen: "mixed".into(), size: 1_100_000, seed: 7, seg: 0 }.bytes();
     // padding: output is a multiple of 256, index says TotalCompressed = -1, padding is a skippable chunk
     let (out, idx) = rust_compress(&plain, vec![s2::WriterPadding(256), s2::WriterBetterCompression()], 32 << 10);
     assert_eq!(out.len() % 256, 0);
@@ -474,7 +474,7 @@ fn queue_store_block_roundtrip_with_go_block() {
 type OptsFn = Box<dyn Fn() -> Vec<s2::WriterOption>>;
 
 fn variants() -> Vec<(String, Vec<u8>, OptsFn, bool)> {
-    let mixed = |n| Plain { gen: "mixed".into(), size: n, seed: 7, seg: 0 }.bytes();
+    let mixed = |n| Plain { r#gen: "mixed".into(), size: n, seed: 7, seg: 0 }.bytes();
     let mut v: Vec<(String, Vec<u8>, OptsFn, bool)> = Vec::new();
     let s3c: OptsFn = Box::new(|| vec![s2::WriterBetterCompression()]);
     v.push(("srv_text100k".into(), gen_text_v(100_000, 5, 64), s3c, false));
@@ -520,22 +520,22 @@ fn rust_outputs_for_go_verification() {
 
     // plain specs by variant name (mirror of variants())
     let spec = |name: &str| -> Plain {
-        let m = |n: usize| Plain { gen: "mixed".into(), size: n, seed: 7, seg: 0 };
+        let m = |n: usize| Plain { r#gen: "mixed".into(), size: n, seed: 7, seg: 0 };
         match name {
-            "srv_text100k" | "flushonwrite_text100k" => Plain { gen: "text".into(), size: 100_000, seed: 5, seg: 0 },
+            "srv_text100k" | "flushonwrite_text100k" => Plain { r#gen: "text".into(), size: 100_000, seed: 5, seg: 0 },
             "srv_mixed2200k" => m(2_200_000),
             "fast_mixed1200k" => m(1_200_000),
             "best_mixed900k" | "snappycompat_mixed900k" => m(900_000),
             "pad256_mixed1100k" | "addindex_mixed1100k" => m(1_100_000),
-            "pad256_tiny100" => Plain { gen: "text".into(), size: 100, seed: 4, seg: 0 },
+            "pad256_tiny100" => Plain { r#gen: "text".into(), size: 100, seed: 4, seg: 0 },
             "uncompressed_mixed300k" => m(300_000),
             "meta128k_mixed1m" => m(1_000_000),
             "blk4k_mixed200k" => m(200_000),
-            "repeat_long_offsets" => Plain { gen: "repeat".into(), size: 1_000_000, seed: 8, seg: 70_000 },
-            "repeat_period1000_4mblock" => Plain { gen: "repeat".into(), size: 3_000_000, seed: 9, seg: 1000 },
-            "random66k" => Plain { gen: "random".into(), size: 66_000, seed: 6, seg: 0 },
-            "tiny1" => Plain { gen: "random".into(), size: 1, seed: 2, seg: 0 },
-            "tiny31_32_33" => Plain { gen: "text".into(), size: 33, seed: 3, seg: 0 },
+            "repeat_long_offsets" => Plain { r#gen: "repeat".into(), size: 1_000_000, seed: 8, seg: 70_000 },
+            "repeat_period1000_4mblock" => Plain { r#gen: "repeat".into(), size: 3_000_000, seed: 9, seg: 1000 },
+            "random66k" => Plain { r#gen: "random".into(), size: 66_000, seed: 6, seg: 0 },
+            "tiny1" => Plain { r#gen: "random".into(), size: 1, seed: 2, seg: 0 },
+            "tiny31_32_33" => Plain { r#gen: "text".into(), size: 33, seed: 3, seg: 0 },
             n => panic!("no spec for {}", n),
         }
     };
@@ -558,13 +558,13 @@ fn rust_outputs_for_go_verification() {
     }
     // blocks
     for (i, p) in [
-        Plain { gen: "text".into(), size: 0, seed: 1, seg: 0 },
-        Plain { gen: "text".into(), size: 100, seed: 16, seg: 0 },
-        Plain { gen: "random".into(), size: 5000, seed: 17, seg: 0 },
-        Plain { gen: "text".into(), size: 100_000, seed: 18, seg: 0 },
-        Plain { gen: "repeat".into(), size: 1_000_000, seed: 19, seg: 70_000 },
-        Plain { gen: "repeat".into(), size: 3_000_000, seed: 19, seg: 1000 },
-        Plain { gen: "mixed".into(), size: 200_000, seed: 20, seg: 0 },
+        Plain { r#gen: "text".into(), size: 0, seed: 1, seg: 0 },
+        Plain { r#gen: "text".into(), size: 100, seed: 16, seg: 0 },
+        Plain { r#gen: "random".into(), size: 5000, seed: 17, seg: 0 },
+        Plain { r#gen: "text".into(), size: 100_000, seed: 18, seg: 0 },
+        Plain { r#gen: "repeat".into(), size: 1_000_000, seed: 19, seg: 70_000 },
+        Plain { r#gen: "repeat".into(), size: 3_000_000, seed: 19, seg: 1000 },
+        Plain { r#gen: "mixed".into(), size: 200_000, seed: 20, seg: 0 },
     ]
     .iter()
     .enumerate()
@@ -580,7 +580,7 @@ fn rust_outputs_for_go_verification() {
         }
     }
     // zstd as written by the data usage cache (level 1) and the update path (level 0 = default), gzip
-    for (i, (p, level)) in [(Plain { gen: "mixed".into(), size: 300_000, seed: 21, seg: 0 }, 1), (Plain { gen: "text".into(), size: 100_000, seed: 22, seg: 0 }, 0), (Plain { gen: "text".into(), size: 0, seed: 24, seg: 0 }, 1)].iter().enumerate() {
+    for (i, (p, level)) in [(Plain { r#gen: "mixed".into(), size: 300_000, seed: 21, seg: 0 }, 1), (Plain { r#gen: "text".into(), size: 100_000, seed: 22, seg: 0 }, 0), (Plain { r#gen: "text".into(), size: 0, seed: 24, seg: 0 }, 1)].iter().enumerate() {
         let name = format!("rust_zstd_{}", i);
         let mut enc = zstd::stream::write::Encoder::new(Vec::new(), *level).unwrap();
         std::io::Write::write_all(&mut enc, &p.bytes()).unwrap();
@@ -588,7 +588,7 @@ fn rust_outputs_for_go_verification() {
         cases.push(RustCase { name: name.clone(), kind: "zstd".into(), file: format!("{}.zst", name), plain: p.clone(), opts: format!("rust zstd level {}", level), index_file: None });
     }
     {
-        let p = Plain { gen: "text".into(), size: 100_000, seed: 25, seg: 0 };
+        let p = Plain { r#gen: "text".into(), size: 100_000, seed: 25, seg: 0 };
         let mut enc = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
         std::io::Write::write_all(&mut enc, &p.bytes()).unwrap();
         write("rust_gzip.gz", &enc.finish().unwrap());

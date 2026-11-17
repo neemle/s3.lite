@@ -168,11 +168,11 @@ impl ReplicationStats {
         let mut qs = ReplQNodeStats::default();
         qs.NodeName = app().rt.local_node_name.read().clone();
         qs.Uptime = UTCNow().timestamp() - chrono::DateTime::<chrono::Utc>::from(*app().life.boot_time).timestamp();
-        if let Some(grs) = app().repl.replication_stats.load_full() {
+        match app().repl.replication_stats.load_full() { Some(grs) => {
             qs.ActiveWorkers = grs.ActiveWorkers();
-        } else {
+        } _ => {
             qs.ActiveWorkers = ActiveWorkerStat::default();
-        }
+        }}
         qs.XferStats = HashMap::new();
         qs.QStats = r.qCache.getBucketStats(bucket);
         qs.TgtXferStats = HashMap::new();

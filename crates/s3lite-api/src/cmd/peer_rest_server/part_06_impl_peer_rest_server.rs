@@ -128,7 +128,7 @@ pub fn registerPeerRESTHandlers(app: &'static AppState, router: &mut mux::Router
 
     // Register a Req -> Resp handler (grid handlers are sync closures, see peerBlockOn).
     macro_rules! reg {
-        ($rpc:expr, $m:ident) => {{
+        ($rpc:expr_2021, $m:ident) => {{
             let s = server.clone();
             logger::FatalIf(
                 $rpc.Register(gm, Arc::new(move |p: &mut _| peerBlockOn(s.$m(p))), &[]).err().as_ref(),

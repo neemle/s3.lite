@@ -147,11 +147,11 @@ impl adminAPIHandlers {
                             return;
                         }
 
-                        if let Err(err) = self.app.iam.iam_sys.CreateUser(&ctx, accessKey, ureq.clone()).await {
+                        match self.app.iam.iam_sys.CreateUser(&ctx, accessKey, ureq.clone()).await { Err(err) => {
                             failed.Users.push(madmin::IAMErrEntity { Name: accessKey.clone(), Error: err, ..Default::default() });
-                        } else {
+                        } _ => {
                             added.Users.push(accessKey.clone());
-                        }
+                        }}
                     }
                 }
             }
@@ -301,11 +301,11 @@ impl adminAPIHandlers {
                             ..Default::default()
                         };
 
-                        if let Err(err) = self.app.iam.iam_sys.NewServiceAccount(&ctx, &svcAcctReq.Parent, svcAcctReq.Groups.clone(), opts).await {
+                        match self.app.iam.iam_sys.NewServiceAccount(&ctx, &svcAcctReq.Parent, svcAcctReq.Groups.clone(), opts).await { Err(err) => {
                             failed.ServiceAccounts.push(madmin::IAMErrEntity { Name: user.clone(), Error: err, ..Default::default() });
-                        } else {
+                        } _ => {
                             added.ServiceAccounts.push(user.clone());
-                        }
+                        }}
                     }
                 }
             }
@@ -350,16 +350,16 @@ impl adminAPIHandlers {
                             writeErrorResponseJSON(&ctx, w, importError(&ctx, &IamError::IAMActionNotAllowed, userPolicyMappingsFile, u), r.URL());
                             return;
                         }
-                        if let Err(err) = self.app.iam.iam_sys.PolicyDBSet(&ctx, u, &pm.Policies, regUser, false).await {
+                        match self.app.iam.iam_sys.PolicyDBSet(&ctx, u, &pm.Policies, regUser, false).await { Err(err) => {
                             failed.UserPolicies.push(madmin::IAMErrPolicyEntity {
                                 Name: u.clone(),
                                 Policies: pm.Policies.split(",").map(|s| s.to_string()).collect(),
                                 Error: err,
                                 ..Default::default()
                             });
-                        } else {
+                        } _ => {
                             added.UserPolicies.push(HashMap::from([(u.clone(), pm.Policies.split(",").map(|s| s.to_string()).collect::<Vec<String>>())]));
-                        }
+                        }}
                     }
                 }
             }
@@ -406,16 +406,16 @@ impl adminAPIHandlers {
                         if skipped.Groups.contains(g) {
                             continue;
                         }
-                        if let Err(err) = self.app.iam.iam_sys.PolicyDBSet(&ctx, g, &pm.Policies, unknownIAMUserType, true).await {
+                        match self.app.iam.iam_sys.PolicyDBSet(&ctx, g, &pm.Policies, unknownIAMUserType, true).await { Err(err) => {
                             failed.GroupPolicies.push(madmin::IAMErrPolicyEntity {
                                 Name: g.clone(),
                                 Policies: pm.Policies.split(",").map(|s| s.to_string()).collect(),
                                 Error: err,
                                 ..Default::default()
                             });
-                        } else {
+                        } _ => {
                             added.GroupPolicies.push(HashMap::from([(g.clone(), pm.Policies.split(",").map(|s| s.to_string()).collect::<Vec<String>>())]));
-                        }
+                        }}
                     }
                 }
             }
@@ -477,16 +477,16 @@ impl adminAPIHandlers {
                             return;
                         }
 
-                        if let Err(err) = self.app.iam.iam_sys.PolicyDBSet(&ctx, u, &pm.Policies, stsUser, false).await {
+                        match self.app.iam.iam_sys.PolicyDBSet(&ctx, u, &pm.Policies, stsUser, false).await { Err(err) => {
                             failed.STSPolicies.push(madmin::IAMErrPolicyEntity {
                                 Name: u.clone(),
                                 Policies: pm.Policies.split(",").map(|s| s.to_string()).collect(),
                                 Error: err,
                                 ..Default::default()
                             });
-                        } else {
+                        } _ => {
                             added.STSPolicies.push(HashMap::from([(u.clone(), pm.Policies.split(",").map(|s| s.to_string()).collect::<Vec<String>>())]));
-                        }
+                        }}
                     }
                 }
             }

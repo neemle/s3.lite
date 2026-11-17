@@ -207,21 +207,21 @@ impl adminAPIHandlers {
             }
         }
 
-        if let Err(err) = verifyBinary(self.app, &u, (&sha256Sum, &releaseInfo), &mode, std::io::Cursor::new(bin)).await {
+        match verifyBinary(self.app, &u, (&sha256Sum, &releaseInfo), &mode, std::io::Cursor::new(bin)).await { Err(err) => {
             peerResults.insert(local.clone(), madmin::ServerPeerUpdateStatus {
                 Host: local.clone(),
                 Err: err.to_string(),
                 CurrentVersion: Version.to_string(),
                 ..Default::default()
             });
-        } else {
+        } _ => {
             peerResults.insert(local.clone(), madmin::ServerPeerUpdateStatus {
                 Host: local.clone(),
                 CurrentVersion: Version.to_string(),
                 UpdatedVersion: lrTime.format(SrvReleaseTagTimeLayout).to_string(),
                 ..Default::default()
             });
-        }
+        }}
 
         if !dryRun {
             if self.app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {

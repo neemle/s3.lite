@@ -11,7 +11,7 @@ use super::*;
 
 /// A `Copy` string-valued enum (Go: `type X string` with constants).
 macro_rules! static_str_newtype {
-    ($name:ident, [$($known:expr),*]) => {
+    ($name:ident, [$($known:expr_2021),*]) => {
         #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
         pub struct $name(pub &'static str);
 

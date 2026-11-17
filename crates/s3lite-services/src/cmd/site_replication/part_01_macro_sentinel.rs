@@ -29,7 +29,7 @@ use futures::FutureExt;
 use super::*;
 
 macro_rules! sentinel {
-    ($e:expr) => {
+    ($e:expr_2021) => {
         anyhow::anyhow!("{}", $e)
     };
 }

@@ -451,7 +451,7 @@ pub fn checkDiskFatalErrs(errs: &[Option<anyhow::Error>]) -> Option<anyhow::Erro
     // same errors, then there is no point starting
     // the server.
     macro_rules! chk {
-        ($e:expr) => {
+        ($e:expr_2021) => {
             if countErrs(errs, Some(&$e as &dyn s3lite_errkit::ErrMatch)) == errs.len() {
                 return Some($e.into());
             }

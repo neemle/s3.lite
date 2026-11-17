@@ -20,7 +20,7 @@
 /// `Default` is the same value, which makes a fresh, independent state for a test one call away.
 #[macro_export]
 macro_rules! state_struct {
-    ($(#[$smeta:meta])* $svis:vis struct $name:ident { $($(#[$fmeta:meta])* $fvis:vis $field:ident : $ty:ty = $init:expr ;)* }) => {
+    ($(#[$smeta:meta])* $svis:vis struct $name:ident { $($(#[$fmeta:meta])* $fvis:vis $field:ident : $ty:ty = $init:expr_2021 ;)* }) => {
         $(#[$smeta])*
         $svis struct $name {
             $($(#[$fmeta])* $fvis $field: $ty,)*

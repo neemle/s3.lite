@@ -62,7 +62,8 @@ pub fn loadEnvVarsFromFiles() -> Vec<String> {
             }
             Ok(accessKey) => {
                 if accessKey != "" {
-                    std::env::set_var(config::EnvRootUser, &accessKey);
+                    // FIXME: Audit that the environment access only happens in single-threaded code.
+                    unsafe { std::env::set_var(config::EnvRootUser, &accessKey) };
                 }
             }
         }
@@ -76,7 +77,8 @@ pub fn loadEnvVarsFromFiles() -> Vec<String> {
             }
             Ok(secretKey) => {
                 if secretKey != "" {
-                    std::env::set_var(config::EnvRootPassword, &secretKey);
+                    // FIXME: Audit that the environment access only happens in single-threaded code.
+                    unsafe { std::env::set_var(config::EnvRootPassword, &secretKey) };
                 }
             }
         }
@@ -90,7 +92,8 @@ pub fn loadEnvVarsFromFiles() -> Vec<String> {
             }
             Ok(rootUser) => {
                 if rootUser != "" {
-                    std::env::set_var(config::EnvRootUser, &rootUser);
+                    // FIXME: Audit that the environment access only happens in single-threaded code.
+                    unsafe { std::env::set_var(config::EnvRootUser, &rootUser) };
                 }
             }
         }
@@ -104,7 +107,8 @@ pub fn loadEnvVarsFromFiles() -> Vec<String> {
             }
             Ok(rootPassword) => {
                 if rootPassword != "" {
-                    std::env::set_var(config::EnvRootPassword, &rootPassword);
+                    // FIXME: Audit that the environment access only happens in single-threaded code.
+                    unsafe { std::env::set_var(config::EnvRootPassword, &rootPassword) };
                 }
             }
         }

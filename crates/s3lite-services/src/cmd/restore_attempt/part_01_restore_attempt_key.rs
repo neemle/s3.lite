@@ -16,7 +16,7 @@ use super::*;
 pub use s3lite_types::cmd::restore_attempt::*;
 
 pub trait RestoreAttemptGeneration {
-    fn ownsGeneration(&self, gen: &restoreGeneration, bucket: &str, object: &str) -> bool;
+    fn ownsGeneration(&self, r#gen: &restoreGeneration, bucket: &str, object: &str) -> bool;
 }
 
 impl RestoreAttemptGeneration for restoreAttempt {
@@ -24,13 +24,13 @@ impl RestoreAttemptGeneration for restoreAttempt {
     // generation of the version. Where the drives disagree only in their restore
     // fields, see restoreGeneration, it owns the version only when its marker is
     // the only ongoing marker there: holding one of several is not enough.
-    fn ownsGeneration(&self, gen: &restoreGeneration, bucket: &str, object: &str) -> bool {
+    fn ownsGeneration(&self, r#gen: &restoreGeneration, bucket: &str, object: &str) -> bool {
         let a = self;
-        let oi = gen.fi.ToObjectInfo(bucket, object, false);
-        if !gen.split {
+        let oi = r#gen.fi.ToObjectInfo(bucket, object, false);
+        if !r#gen.split {
             return a.owns(&oi);
         }
-        a.targets(&oi) && gen.ongoing.len() == 1 && gen.ongoing.get(&a.ID).copied().unwrap_or(false)
+        a.targets(&oi) && r#gen.ongoing.len() == 1 && r#gen.ongoing.get(&a.ID).copied().unwrap_or(false)
     }
 }
 

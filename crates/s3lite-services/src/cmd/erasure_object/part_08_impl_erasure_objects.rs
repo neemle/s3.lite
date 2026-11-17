@@ -173,12 +173,12 @@ impl erasureObjects {
         // disagree on the restore status. Another lifecycle deletion falling due,
         // or the all-pools check of an ordinary expiry, does not stand in for it.
         if opts.Transition.ExpireRestored {
-            let gen = self.readRestoreGeneration(&GlobalContext, bucket, object, &opts.VersionID).await;
-            let gen = match gen {
+            let r#gen = self.readRestoreGeneration(&GlobalContext, bucket, object, &opts.VersionID).await;
+            let r#gen = match r#gen {
                 Ok(g) if !g.split && !g.fi.Deleted && lc.is_some() => g,
                 _ => return Err(anyhow::Error::new(LifecycleError::LifecycleNotApplicable)),
             };
-            if !restoredCopyExpires(&GlobalContext, lc.as_ref().unwrap(), rcfg.clone(), replcfg.as_ref(), &gen.fi.ToObjectInfo(bucket, object, opts.Versioned || opts.VersionSuspended)).await {
+            if !restoredCopyExpires(&GlobalContext, lc.as_ref().unwrap(), rcfg.clone(), replcfg.as_ref(), &r#gen.fi.ToObjectInfo(bucket, object, opts.Versioned || opts.VersionSuspended)).await {
                 return Err(anyhow::Error::new(LifecycleError::LifecycleNotApplicable));
             }
         }

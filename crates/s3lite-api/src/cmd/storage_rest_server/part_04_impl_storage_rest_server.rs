@@ -169,7 +169,7 @@ pub fn keepHTTPReqResponseAlive(w: nethttp::ResponseWriterHandle, r: &mut nethtt
     tokio::spawn(async move {
         let mut canWrite = true;
         macro_rules! write {
-            ($b:expr) => {
+            ($b:expr_2021) => {
                 if canWrite {
                     match w.Write($b) {
                         Ok(n) if n == $b.len() => {}
@@ -179,7 +179,7 @@ pub fn keepHTTPReqResponseAlive(w: nethttp::ResponseWriterHandle, r: &mut nethtt
             };
         }
         macro_rules! writeResult {
-            ($err:expr) => {
+            ($err:expr_2021) => {
                 match $err {
                     Some(e) => {
                         write!(&[1u8]);
@@ -257,7 +257,7 @@ pub fn keepHTTPResponseAlive(w: nethttp::ResponseWriterHandle) -> keepAliveDone 
     tokio::spawn(async move {
         let mut canWrite = true;
         macro_rules! write {
-            ($b:expr) => {
+            ($b:expr_2021) => {
                 if canWrite {
                     match w.Write($b) {
                         Ok(n) if n == $b.len() => {}
@@ -267,7 +267,7 @@ pub fn keepHTTPResponseAlive(w: nethttp::ResponseWriterHandle) -> keepAliveDone 
             };
         }
         macro_rules! writeResult {
-            ($err:expr) => {
+            ($err:expr_2021) => {
                 match $err {
                     Some(e) => {
                         write!(&[1u8]);

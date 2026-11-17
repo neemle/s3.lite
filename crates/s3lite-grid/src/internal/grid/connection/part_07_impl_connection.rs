@@ -32,13 +32,13 @@ impl Connection {
             self.LastPong.store(unix_nano_now(), Ordering::SeqCst);
             return;
         }
-        if let Some(v) = self.outgoing.Load(&m.MuxID) {
+        match self.outgoing.Load(&m.MuxID) { Some(v) => {
             v.pong(pong);
-        } else {
+        } _ => {
             // We don't care if the client was removed in the meantime,
             // but we send a disconnect message to the server just in case.
             gridLogIf(ctx, self.queueMsg(message { Op: OpDisconnectClientMux, MuxID: m.MuxID, ..Default::default() }, None).await);
-        }
+        }}
     }
 
     pub async fn handlePing(&self, ctx: &Ctx, m: message) {
@@ -56,14 +56,14 @@ impl Connection {
             return;
         }
         // Single calls do not support pinging.
-        if let Some(v) = self.inStream.Load(&m.MuxID) {
+        match self.inStream.Load(&m.MuxID) { Some(v) => {
             let mut pong = v.ping(m.Seq);
             pong.T = ping.T;
             gridLogIf(ctx, self.queueMsg(m, Some(&pong)).await);
-        } else {
+        } _ => {
             let pong = pongMsg { NotFound: true, T: ping.T, ..Default::default() };
             gridLogIf(ctx, self.queueMsg(m, Some(&pong)).await);
-        }
+        }}
     }
 
     pub fn handleDisconnectClientMux(&self, m: message) {

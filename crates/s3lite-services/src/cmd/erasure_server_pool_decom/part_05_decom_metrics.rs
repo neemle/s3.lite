@@ -85,7 +85,7 @@ impl erasureServerPools {
         for bucket in &pending {
             // failed := func(bucket, err) -- inlined below as a local macro
             macro_rules! failed {
-                ($bucket:expr, $err:expr) => {{
+                ($bucket:expr_2021, $err:expr_2021) => {{
                     let err: Error = $err;
                     if firstErr.is_none() {
                         firstErr = Some(err);

@@ -110,16 +110,16 @@ impl NATSTarget {
             }
             Ok(())
         } else {
-            if let Some(jstream) = self.jstream.lock().unwrap().clone() {
+            match self.jstream.lock().unwrap().clone() { Some(jstream) => {
                 // _, err = target.jstream.Publish(subject, data)
                 let ack = natsBlock(jstream.publish(subject, data.into()))?;
                 natsBlock(ack)?;
                 Ok(())
-            } else {
+            } _ => {
                 let natsConn = self.natsConn.lock().unwrap().clone().unwrap();
                 natsBlock(natsConn.publish(subject, data.into()))?;
                 Ok(())
-            }
+            }}
         }
     }
 

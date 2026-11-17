@@ -60,7 +60,7 @@ impl metaCacheEntry {
     // If strict is false we allow signatures to mismatch.
     // TODO(port): Go uses *metaCacheEntry for receiver/other/prefer (nil-able); raw pointers kept for 1:1 semantics.
     // `other` may be null; the receiver is never null in Rust. The returned prefer is null for Go's nil.
-    pub unsafe fn matches(&mut self, other: *mut metaCacheEntry, strict: bool) -> (*mut metaCacheEntry, bool) {
+    pub unsafe fn matches(&mut self, other: *mut metaCacheEntry, strict: bool) -> (*mut metaCacheEntry, bool) { unsafe {
         let e: *mut metaCacheEntry = self as *mut metaCacheEntry;
         let mut prefer: *mut metaCacheEntry = std::ptr::null_mut();
         // if e == nil && other == nil { return nil, true }  (e can't be nil here)
@@ -149,7 +149,7 @@ impl metaCacheEntry {
             prefer = e;
         }
         (prefer, true)
-    }
+    }}
 
     // isInDir returns whether the entry is in the dir when considering the separator.
     pub fn isInDir(&self, dir: &str, separator: &str) -> bool {

@@ -36,7 +36,7 @@ mod part_01_data_usage_hash;
 mod part_02_impl_data_usage_entry;
 mod part_03_impl_size_histogram;
 mod part_04_impl_data_usage_cache;
-mod gen;
+mod r#gen;
 pub use part_00_vocabulary::*;
 pub use part_01_data_usage_hash::*;
 pub use part_02_impl_data_usage_entry::*;

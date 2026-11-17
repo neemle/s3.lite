@@ -33,13 +33,17 @@ fn ellipses_expand_order_is_go_order() {
 #[test]
 fn bootstrap_declared_checksum_env() {
     let md5 = "0123456789abcdef0123456789ABCDEF";
-    std::env::set_var(bootstrapGoChecksumEnv, md5);
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var(bootstrapGoChecksumEnv, md5) };
     assert_eq!(declaredBinaryChecksum().as_deref(), Some("0123456789abcdef0123456789abcdef"));
-    std::env::set_var(bootstrapGoChecksumEnv, "  ");
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var(bootstrapGoChecksumEnv, "  ") };
     assert_eq!(declaredBinaryChecksum(), None);
-    std::env::set_var(bootstrapGoChecksumEnv, "not-an-md5");
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var(bootstrapGoChecksumEnv, "not-an-md5") };
     assert_eq!(declaredBinaryChecksum(), None);
-    std::env::remove_var(bootstrapGoChecksumEnv);
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::remove_var(bootstrapGoChecksumEnv) };
     assert_eq!(declaredBinaryChecksum(), None);
     // the variable must not be part of the compared environment: it is a node-local setting, listed in skipEnvs
     assert!(skipEnvs.contains(bootstrapGoChecksumEnv));

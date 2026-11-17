@@ -218,7 +218,7 @@ impl folderScanner {
 
                 // local closure `scanFolder := func(folder cachedFolder)` expanded as a macro
                 macro_rules! scanFolder {
-                    ($folder:expr) => {{
+                    ($folder:expr_2021) => {{
                         let folder: cachedFolder = $folder;
                         if ctx.is_cancelled() {
                             // return

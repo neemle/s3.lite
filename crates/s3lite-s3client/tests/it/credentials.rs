@@ -33,7 +33,8 @@ const VARS2: [&str; 4] = ["AWS_CONTAINER_CREDENTIALS_FULL_URI", "AWS_CONTAINER_A
 
 fn clear_env() {
     for v in VARS.iter().chain(VARS2.iter()) {
-        std::env::remove_var(v);
+        // FIXME: Audit that the environment access only happens in single-threaded code.
+        unsafe { std::env::remove_var(v) };
     }
 }
 
@@ -130,33 +131,44 @@ fn chain_picks_the_first_provider_with_a_key() {
 fn environment_providers_read_aws_and_server_variables() {
     let _g = env_guard();
     clear_env();
-    std::env::set_var("AWS_ACCESS_KEY_ID", "A1");
-    std::env::set_var("AWS_SECRET_ACCESS_KEY", "S1");
-    std::env::set_var("AWS_SESSION_TOKEN", "T1");
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var("AWS_ACCESS_KEY_ID", "A1") };
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var("AWS_SECRET_ACCESS_KEY", "S1") };
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var("AWS_SESSION_TOKEN", "T1") };
     let v = NewEnvAWS().Get().unwrap();
     assert_eq!((v.AccessKeyID.as_str(), v.SecretAccessKey.as_str(), v.SessionToken.as_str()), ("A1", "S1", "T1"));
     assert!(!EnvAWS.IsExpired());
     clear_env();
-    std::env::set_var("AWS_ACCESS_KEY", "A2");
-    std::env::set_var("AWS_SECRET_KEY", "S2");
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var("AWS_ACCESS_KEY", "A2") };
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var("AWS_SECRET_KEY", "S2") };
     let v = NewEnvAWS().Get().unwrap();
     assert_eq!((v.AccessKeyID.as_str(), v.SecretAccessKey.as_str(), v.SessionToken.as_str()), ("A2", "S2", ""));
     clear_env();
     assert_eq!(NewEnvAWS().Get().unwrap().AccessKeyID, "");
-    std::env::set_var("S3LITE_ROOT_USER", "RU");
-    std::env::set_var("S3LITE_ROOT_PASSWORD", "RP");
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var("S3LITE_ROOT_USER", "RU") };
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var("S3LITE_ROOT_PASSWORD", "RP") };
     let v = NewEnvSrv().Get().unwrap();
     assert_eq!((v.AccessKeyID.as_str(), v.SecretAccessKey.as_str()), ("RU", "RP"));
     clear_env();
-    std::env::set_var("S3LITE_ACCESS_KEY", "LA");
-    std::env::set_var("S3LITE_SECRET_KEY", "LS");
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var("S3LITE_ACCESS_KEY", "LA") };
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var("S3LITE_SECRET_KEY", "LS") };
     let v = NewEnvSrv().Get().unwrap();
     assert_eq!((v.AccessKeyID.as_str(), v.SecretAccessKey.as_str()), ("LA", "LS"));
     assert!(!EnvServer.IsExpired());
     // a chain over both prefers the first provider that has a key
     clear_env();
-    std::env::set_var("S3LITE_ROOT_USER", "RU");
-    std::env::set_var("S3LITE_ROOT_PASSWORD", "RP");
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var("S3LITE_ROOT_USER", "RU") };
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var("S3LITE_ROOT_PASSWORD", "RP") };
     let chain = NewChainCredentials(vec![Box::new(EnvAWS), Box::new(EnvServer)]);
     assert_eq!(chain.Get().unwrap().AccessKeyID, "RU");
     clear_env();
@@ -409,11 +421,15 @@ async fn iam_container_credentials_use_the_configured_uri_and_token() {
     let p = IAM::<()> { Container: Container { CredentialsFullURI: uri.clone(), AuthorizationToken: "wrong".into(), ..Default::default() }, ..Default::default() };
     assert_eq!(s3lite_errkit::find::<_, ErrorResponse>(&New(Box::new(p)).Get().unwrap_err()).unwrap().StatusCode, 403);
     // everything from the environment
-    std::env::set_var("AWS_CONTAINER_CREDENTIALS_FULL_URI", &uri);
-    std::env::set_var("AWS_CONTAINER_AUTHORIZATION_TOKEN", "secret-token");
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var("AWS_CONTAINER_CREDENTIALS_FULL_URI", &uri) };
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var("AWS_CONTAINER_AUTHORIZATION_TOKEN", "secret-token") };
     assert_eq!(NewIAM("").Get().unwrap().AccessKeyID, "IAMAK");
-    std::env::remove_var("AWS_CONTAINER_AUTHORIZATION_TOKEN");
-    std::env::set_var("AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE", &tok);
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::remove_var("AWS_CONTAINER_AUTHORIZATION_TOKEN") };
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var("AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE", &tok) };
     assert_eq!(NewIAM("").Get().unwrap().AccessKeyID, "IAMAK");
     // relative uri addresses the fixed link-local address: only the failure is observable
     clear_env();
@@ -443,10 +459,14 @@ async fn iam_web_identity_file_errors_are_reported() {
         };
         assert!(New(Box::new(p)).Get().is_err(), "region {:?}", region);
     }
-    std::env::set_var("AWS_REGION", "invalid.test");
-    std::env::set_var("AWS_WEB_IDENTITY_TOKEN_FILE", &tok);
-    std::env::set_var("AWS_ROLE_ARN", "arn:role");
-    std::env::set_var("AWS_ROLE_SESSION_NAME", "s");
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var("AWS_REGION", "invalid.test") };
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var("AWS_WEB_IDENTITY_TOKEN_FILE", &tok) };
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var("AWS_ROLE_ARN", "arn:role") };
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var("AWS_ROLE_SESSION_NAME", "s") };
     assert!(NewIAM("").Get().is_err());
     clear_env();
     let _ = std::fs::remove_dir_all(&dir);

@@ -109,7 +109,7 @@ impl<'n> GoDe<'n> {
 }
 
 macro_rules! ints {
-    ($($method:ident => ($go:expr, $signed:expr)),* $(,)?) => {$(
+    ($($method:ident => ($go:expr_2021, $signed:expr_2021)),* $(,)?) => {$(
         fn $method<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, DeErr> {
             self.int(visitor, $go, $signed)
         }
@@ -363,7 +363,7 @@ impl<'a> Probe<'a> {
 }
 
 macro_rules! probes {
-    ($($method:ident => $go:expr),* $(,)?) => {$(
+    ($($method:ident => $go:expr_2021),* $(,)?) => {$(
         fn $method<V: Visitor<'de>>(self, _visitor: V) -> Result<V::Value, DeErr> {
             self.say($go)
         }

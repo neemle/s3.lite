@@ -20,14 +20,14 @@ use super::*;
 
 // Go: http.Header.Get(key) -> "" when missing.
 macro_rules! hget {
-    ($h:expr, $k:expr) => {
+    ($h:expr_2021, $k:expr_2021) => {
         $h.0.get(&crate::vendor::net_http::CanonicalHeaderKey($k)).and_then(|v| v.first()).map(|s| s.as_str()).unwrap_or("")
     };
 }
 
 // Go: w.Header()[key] = []string{v}
 macro_rules! hset {
-    ($h:expr, $k:expr, $v:expr) => {
+    ($h:expr_2021, $k:expr_2021, $v:expr_2021) => {
         $h.Set($k, &$v)
     };
 }

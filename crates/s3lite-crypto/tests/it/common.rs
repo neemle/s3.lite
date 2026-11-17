@@ -47,7 +47,8 @@ pub struct Env {
 
 fn clear() {
     for k in KMS_VARS {
-        std::env::remove_var(k);
+        // FIXME: Audit that the environment access only happens in single-threaded code.
+        unsafe { std::env::remove_var(k) };
     }
 }
 
@@ -57,7 +58,8 @@ pub fn env_with(pairs: &[(&str, &str)]) -> Env {
     s3lite_kernel::pkg::env::SetEnvOn();
     clear();
     for (k, v) in pairs {
-        std::env::set_var(k, v);
+        // FIXME: Audit that the environment access only happens in single-threaded code.
+        unsafe { std::env::set_var(k, v) };
     }
     Env { _guard: guard }
 }

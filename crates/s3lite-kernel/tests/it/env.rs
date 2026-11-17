@@ -12,7 +12,8 @@ fn guard() -> parking_lot::MutexGuard<'static, ()> {
 }
 
 fn set(k: &str, v: &str) {
-    std::env::set_var(k, v);
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var(k, v) };
 }
 
 #[test]

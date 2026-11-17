@@ -108,10 +108,13 @@ pub fn consoleSrvServerEnv(endpoint: &str, isTLS: bool, port: &str) -> (String, 
 }
 
 pub fn sysConfigToConsoleFeatures(app: App) {
-    std::env::set_var("CONSOLE_PBKDF_SALT", globalDeploymentID());
-    std::env::set_var("CONSOLE_PBKDF_PASSPHRASE", globalDeploymentID());
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var("CONSOLE_PBKDF_SALT", globalDeploymentID()) };
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var("CONSOLE_PBKDF_PASSPHRASE", globalDeploymentID()) };
     let (consoleServer, skipVerify) = consoleSrvServerEnv(&app.rt.srv_endpoint.read(), app.rt.is_tls.load(Ordering::SeqCst), &app.rt.srv_port.read());
-    std::env::set_var("CONSOLE_S3LITE_SERVER", consoleServer);
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var("CONSOLE_S3LITE_SERVER", consoleServer) };
     if skipVerify {
         // The embedded Console reaches the loopback S3/STS endpoint above, whose
         // certificate is not expected to carry a 127.0.0.1 SAN. Console verifies
@@ -120,99 +123,123 @@ pub fn sysConfigToConsoleFeatures(app: App) {
         // bypass; every other HTTPS peer (IdP, Prometheus, webhooks, ...) stays
         // verified. initConsoleServer unsets CONSOLE_* before calling this, so the
         // switch cannot be supplied by the operator on the embedded path.
-        std::env::set_var("CONSOLE_S3LITE_SERVER_TLS_SKIP_VERIFY", "on");
+        // FIXME: Audit that the environment access only happens in single-threaded code.
+        unsafe { std::env::set_var("CONSOLE_S3LITE_SERVER_TLS_SKIP_VERIFY", "on") };
     } else {
         // An explicitly configured endpoint is reached under its own verified name;
         // never let a loopback exemption apply to it.
-        std::env::remove_var("CONSOLE_S3LITE_SERVER_TLS_SKIP_VERIFY");
+        // FIXME: Audit that the environment access only happens in single-threaded code.
+        unsafe { std::env::remove_var("CONSOLE_S3LITE_SERVER_TLS_SKIP_VERIFY") };
     }
     let value = env::Get(config::EnvSrvLogQueryURL, "");
     if value != "" {
-        std::env::set_var("CONSOLE_LOG_QUERY_URL", &value);
+        // FIXME: Audit that the environment access only happens in single-threaded code.
+        unsafe { std::env::set_var("CONSOLE_LOG_QUERY_URL", &value) };
         let value = env::Get(config::EnvSrvLogQueryAuthToken, "");
         if value != "" {
-            std::env::set_var("CONSOLE_LOG_QUERY_AUTH_TOKEN", &value);
+            // FIXME: Audit that the environment access only happens in single-threaded code.
+            unsafe { std::env::set_var("CONSOLE_LOG_QUERY_AUTH_TOKEN", &value) };
         }
     }
     let value = env::Get(config::EnvBrowserRedirectURL, "");
     if value != "" {
-        std::env::set_var("CONSOLE_BROWSER_REDIRECT_URL", &value);
+        // FIXME: Audit that the environment access only happens in single-threaded code.
+        unsafe { std::env::set_var("CONSOLE_BROWSER_REDIRECT_URL", &value) };
     }
     let value = env::Get(config::EnvConsoleDebugLogLevel, "");
     if value != "" {
-        std::env::set_var("CONSOLE_DEBUG_LOGLEVEL", &value);
+        // FIXME: Audit that the environment access only happens in single-threaded code.
+        unsafe { std::env::set_var("CONSOLE_DEBUG_LOGLEVEL", &value) };
     }
     // pass the console subpath configuration
     if let Some(u) = app.cfg.browser_redirect_url.read().as_ref() {
         let subPath = pathx::clean(&pathJoin(&[u.Path.trim(), SlashSeparator]));
         if subPath != SlashSeparator {
-            std::env::set_var("CONSOLE_SUBPATH", &subPath);
+            // FIXME: Audit that the environment access only happens in single-threaded code.
+            unsafe { std::env::set_var("CONSOLE_SUBPATH", &subPath) };
         }
     }
     // Enable if prometheus URL is set.
     let value = env::Get(config::EnvSrvPrometheusURL, "");
     if value != "" {
-        std::env::set_var("CONSOLE_PROMETHEUS_URL", &value);
+        // FIXME: Audit that the environment access only happens in single-threaded code.
+        unsafe { std::env::set_var("CONSOLE_PROMETHEUS_URL", &value) };
         let value = env::Get(config::EnvSrvPrometheusJobID, "minio-job");
         if value != "" {
-            std::env::set_var("CONSOLE_PROMETHEUS_JOB_ID", &value);
+            // FIXME: Audit that the environment access only happens in single-threaded code.
+            unsafe { std::env::set_var("CONSOLE_PROMETHEUS_JOB_ID", &value) };
             // Support additional labels for more granular filtering.
             let value = env::Get(config::EnvSrvPrometheusExtraLabels, "");
             if value != "" {
-                std::env::set_var("CONSOLE_PROMETHEUS_EXTRA_LABELS", &value);
+                // FIXME: Audit that the environment access only happens in single-threaded code.
+                unsafe { std::env::set_var("CONSOLE_PROMETHEUS_EXTRA_LABELS", &value) };
             }
         }
         // Support Prometheus Auth Token
         let value = env::Get(config::EnvSrvPrometheusAuthToken, "");
         if value != "" {
-            std::env::set_var("CONSOLE_PROMETHEUS_AUTH_TOKEN", &value);
+            // FIXME: Audit that the environment access only happens in single-threaded code.
+            unsafe { std::env::set_var("CONSOLE_PROMETHEUS_AUTH_TOKEN", &value) };
         }
     }
     // Enable if LDAP is enabled.
     if app.iam.iam_sys.read().as_ref().unwrap().LDAPConfig.read().Enabled() {
-        std::env::set_var("CONSOLE_LDAP_ENABLED", config::EnableOn);
+        // FIXME: Audit that the environment access only happens in single-threaded code.
+        unsafe { std::env::set_var("CONSOLE_LDAP_ENABLED", config::EnableOn) };
     }
     // Handle animation in welcome page
     let value = env::Get(config::EnvBrowserLoginAnimation, "on");
     if value != "" {
-        std::env::set_var("CONSOLE_ANIMATED_LOGIN", &value);
+        // FIXME: Audit that the environment access only happens in single-threaded code.
+        unsafe { std::env::set_var("CONSOLE_ANIMATED_LOGIN", &value) };
     }
 
     // Pass on the session duration environment variable, else we will default to 12 hours
     let valueSts = env::Get(config::EnvSrvStsDuration, "");
     if valueSts != "" {
-        std::env::set_var("CONSOLE_STS_DURATION", &valueSts);
+        // FIXME: Audit that the environment access only happens in single-threaded code.
+        unsafe { std::env::set_var("CONSOLE_STS_DURATION", &valueSts) };
     } else {
         let valueSession = env::Get(config::EnvBrowserSessionDuration, "");
         if valueSession != "" {
-            std::env::set_var("CONSOLE_STS_DURATION", &valueSession);
+            // FIXME: Audit that the environment access only happens in single-threaded code.
+            unsafe { std::env::set_var("CONSOLE_STS_DURATION", &valueSession) };
         }
     }
 
-    std::env::set_var("CONSOLE_S3LITE_SITE_NAME", app.cfg.site.read().Name());
-    std::env::set_var("CONSOLE_S3LITE_SITE_REGION", app.cfg.site.read().Region());
-    std::env::set_var("CONSOLE_S3LITE_REGION", app.cfg.site.read().Region());
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var("CONSOLE_S3LITE_SITE_NAME", app.cfg.site.read().Name()) };
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var("CONSOLE_S3LITE_SITE_REGION", app.cfg.site.read().Region()) };
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var("CONSOLE_S3LITE_REGION", app.cfg.site.read().Region()) };
 
-    std::env::set_var("CONSOLE_CERT_PASSWD", env::Get("S3LITE_CERT_PASSWD", ""));
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var("CONSOLE_CERT_PASSWD", env::Get("S3LITE_CERT_PASSWD", "")) };
 
     // This section sets Browser (console) stored config
     let valueSCP = app.cfg.browser_config.read().GetCSPolicy();
     if valueSCP != "" {
-        std::env::set_var("CONSOLE_SECURE_CONTENT_SECURITY_POLICY", &valueSCP);
+        // FIXME: Audit that the environment access only happens in single-threaded code.
+        unsafe { std::env::set_var("CONSOLE_SECURE_CONTENT_SECURITY_POLICY", &valueSCP) };
     }
 
     let hstsSeconds = app.cfg.browser_config.read().GetHSTSSeconds();
     if hstsSeconds > 0 {
         let isubdom = app.cfg.browser_config.read().IsHSTSIncludeSubdomains();
         let isprel = app.cfg.browser_config.read().IsHSTSPreload();
-        std::env::set_var("CONSOLE_SECURE_STS_SECONDS", hstsSeconds.to_string());
-        std::env::set_var("CONSOLE_SECURE_STS_INCLUDE_SUB_DOMAINS", &isubdom);
-        std::env::set_var("CONSOLE_SECURE_STS_PRELOAD", &isprel);
+        // FIXME: Audit that the environment access only happens in single-threaded code.
+        unsafe { std::env::set_var("CONSOLE_SECURE_STS_SECONDS", hstsSeconds.to_string()) };
+        // FIXME: Audit that the environment access only happens in single-threaded code.
+        unsafe { std::env::set_var("CONSOLE_SECURE_STS_INCLUDE_SUB_DOMAINS", &isubdom) };
+        // FIXME: Audit that the environment access only happens in single-threaded code.
+        unsafe { std::env::set_var("CONSOLE_SECURE_STS_PRELOAD", &isprel) };
     }
 
     let valueRefer = app.cfg.browser_config.read().GetReferPolicy();
     if valueRefer != "" {
-        std::env::set_var("CONSOLE_SECURE_REFERRER_POLICY", &valueRefer);
+        // FIXME: Audit that the environment access only happens in single-threaded code.
+        unsafe { std::env::set_var("CONSOLE_SECURE_REFERRER_POLICY", &valueRefer) };
     }
 
     app.cfg.subnet_config.read().ApplyEnv();
@@ -229,7 +256,8 @@ pub fn resetConsoleEnvironment() {
         {
             continue;
         }
-        std::env::remove_var(&cenv);
+        // FIXME: Audit that the environment access only happens in single-threaded code.
+        unsafe { std::env::remove_var(&cenv) };
     }
 }
 

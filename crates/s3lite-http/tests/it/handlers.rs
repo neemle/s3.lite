@@ -18,9 +18,11 @@ impl Policy {
         let guard = env::LockSetEnv();
         env::SetEnvOn();
         if value.is_empty() {
-            std::env::remove_var(h::EnvTrustedProxies);
+            // FIXME: Audit that the environment access only happens in single-threaded code.
+            unsafe { std::env::remove_var(h::EnvTrustedProxies) };
         } else {
-            std::env::set_var(h::EnvTrustedProxies, value);
+            // FIXME: Audit that the environment access only happens in single-threaded code.
+            unsafe { std::env::set_var(h::EnvTrustedProxies, value) };
         }
         let verdict = h::ConfigureSourceIPTrust();
         (Policy { _guard: guard }, verdict)
@@ -29,7 +31,8 @@ impl Policy {
 
 impl Drop for Policy {
     fn drop(&mut self) {
-        std::env::remove_var(h::EnvTrustedProxies);
+        // FIXME: Audit that the environment access only happens in single-threaded code.
+        unsafe { std::env::remove_var(h::EnvTrustedProxies) };
         let _ = h::ConfigureSourceIPTrust();
     }
 }
