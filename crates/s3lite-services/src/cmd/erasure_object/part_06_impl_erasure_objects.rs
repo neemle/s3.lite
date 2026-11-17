@@ -68,10 +68,10 @@ impl erasureObjects {
                     Err(err) if !isErrVersionNotFound(&err) && !isErrObjectNotFound(&err) => return Err(err),
                     other => other,
                 };
-                if opts.CheckPrecondFn.is_some() {
+                if let Some(check) = &opts.CheckPrecondFn {
                     match &objres {
                         Ok(obj) => {
-                            if (opts.CheckPrecondFn.as_ref().unwrap())(obj.clone()).await {
+                            if check(obj.clone()).await {
                                 return Err(PreConditionFailed {}.into());
                             }
                         }

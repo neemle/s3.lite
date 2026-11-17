@@ -225,14 +225,14 @@ pub fn auditTierActions(tiers: &'static TiersState, ctx: &Ctx, tier: &str, bytes
             ..Default::default()
         };
 
-        if err.is_none() {
+        if let Some(err) = err {
+            op.Error = err.to_string();
+            tiers.tier_metrics.logFailure(&tier);
+        } else {
             let since = startTime.elapsed();
             op.TimeToResponseNS = since.as_nanos() as i64;
             tiers.tier_metrics.Observe(&tier, since);
             tiers.tier_metrics.logSuccess(&tier);
-        } else {
-            op.Error = err.unwrap().to_string();
-            tiers.tier_metrics.logFailure(&tier);
         }
 
         logger::GetReqInfo(&ctx).unwrap().AppendTags("tierStats", &op.String());

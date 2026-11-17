@@ -205,13 +205,15 @@ impl BucketMetadataSys {
                     logBucketConfigReplication(&ctx, bucket, configFile, "indeterminate", at, meta.Created, &err.to_string());
                     return Err(err);
                 }
-                if sourceTime.is_none() || time_IsZero(&sourceTime.unwrap()) {
+                if let Some(st) = sourceTime
+                    && !time_IsZero(&st)
+                {
+                    updatedAt = st;
+                } else {
                     updatedAt = localBucketConfigUpdatedAt(&meta, configFile, updatedAt);
                     if let Some(st) = sourceTime {
                         logBucketConfigReplication(&ctx, bucket, configFile, "legacy-zero", st, meta.Created, "assigned local source time");
                     }
-                } else {
-                    updatedAt = sourceTime.unwrap();
                 }
                 if updatedAt < meta.Created {
                     logBucketConfigReplication(&ctx, bucket, configFile, "before-created", updatedAt, meta.Created, "peer event");
