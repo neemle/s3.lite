@@ -206,6 +206,20 @@ impl stsLDAPLoginKeyReservation {
     }
 }
 
+/// ldapOffRuntime runs a blocking LDAP exchange (bind, user and group lookup: network round trips that wait for the
+/// directory) on the blocking pool with the LDAP configuration read-locked, so a slow directory parks a pool thread and
+/// never an async worker of the runtime that serves every other request.
+pub async fn ldapOffRuntime<T, F>(cfg: &'static parking_lot::RwLock<idldap::Config>, f: F) -> anyhow::Result<T>
+where
+    T: Send + 'static,
+    F: FnOnce(&idldap::Config) -> anyhow::Result<T> + Send + 'static,
+{
+    match tokio::task::spawn_blocking(move || f(&cfg.read())).await {
+        Ok(res) => res,
+        Err(join) => Err(anyhow::anyhow!("LDAP task failed: {}", join)),
+    }
+}
+
 pub fn getSTSLDAPLoginSourceIP(iam: &IamState, r: &Request) -> String {
     let peerIP = getSTSLDAPLoginCanonicalIP(&r.RemoteAddr);
     let mut sourceIP = peerIP.clone();
