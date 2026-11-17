@@ -122,16 +122,8 @@ impl adminAPIHandlers {
         let mut p = ObjectSpeedParams::parse(|key| c.form(key));
         let dropPerfBucket = self.prepareObjectSpeedTest(&c, &objectAPI, &mut p).await?;
         let (api, app) = (*self, self.app);
-        // Go runs the prefix clear first and the bucket delete after it (LIFO defers), so both happen in one task, in that order.
         let cleanup = scopeguard::guard((objectAPI, p.bucket.clone(), p.noClear), move |(objectAPI, bucket, noClear)| {
-            tokio::spawn(async move {
-                if !noClear {
-                    let _ = ObjectLayer::DeleteObject(&*objectAPI, &Ctx::background(), &bucket, &(speedTest.to_string() + SlashSeparator), ObjectOptions { DeletePrefix: true, ..Default::default() }).await;
-                }
-                if dropPerfBucket {
-                    deleteObjectPerfBucket(app, &*objectAPI).await;
-                }
-            });
+            tokio::spawn(cleanupObjectPerfBucket(app, objectAPI, bucket, noClear, dropPerfBucket));
         });
         Ok(stream_reply(&c, StreamKind::JsonLines, move |out, ctx| async move {
             let _cleanup = cleanup;
@@ -168,6 +160,18 @@ impl adminAPIHandlers {
             let results = api.app.notify.notification_sys.DriveSpeedTest(&ctx, opts).await;
             pump(&out, &ctx, results, SPEED_TEST_BEAT, driveSpeedFrames()).await;
         }))
+    }
+}
+
+/// What runs when the speed test is over: Go runs the prefix clear first and the bucket delete after it (LIFO defers), so
+/// both happen in one task, in that order.
+pub async fn cleanupObjectPerfBucket(app: &'static AppState, objectAPI: Arc<dyn ObjectLayer>, bucket: String, noClear: bool, dropPerfBucket: bool) {
+    if !noClear {
+        let prefix = speedTest.to_string() + SlashSeparator;
+        let _ = ObjectLayer::DeleteObject(&*objectAPI, &Ctx::background(), &bucket, &prefix, ObjectOptions { DeletePrefix: true, ..Default::default() }).await;
+    }
+    if dropPerfBucket {
+        deleteObjectPerfBucket(app, &*objectAPI).await;
     }
 }
 
