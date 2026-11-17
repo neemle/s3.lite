@@ -83,7 +83,8 @@ fn is_write(m: &Method, keys: &HashSet<String>) -> bool {
     match *m {
         // `?versionId` on a PUT is what a replication target receives: the version is written under that id
         Method::PUT => keys.is_empty() || exactly(keys, &["versionId"]) || exactly(keys, &["partNumber", "uploadId"]),
-        Method::POST => exactly(keys, &["uploads"]) || exactly(keys, &["uploadId"]),
+        // a replicated multipart upload keeps the version id of its source: `?uploads&versionId=`
+        Method::POST => exactly(keys, &["uploads"]) || exactly(keys, &["uploads", "versionId"]) || exactly(keys, &["uploadId"]),
         _ => false,
     }
 }
@@ -192,7 +193,12 @@ fn object_op(m: &Method, keys: &HashSet<String>) -> bool {
         Method::PUT => keys.is_empty() || exactly(keys, &["versionId"]) || exactly(keys, &["partNumber", "uploadId"]),
         Method::DELETE => exactly(keys, &["uploadId"]),
         Method::POST if keys.contains("restore") => only(keys, &["restore", "versionId"]),
-        Method::POST => exactly(keys, &["uploads"]) || exactly(keys, &["uploadId"]) || exactly(keys, &["select", "select-type"]),
+        Method::POST => {
+            exactly(keys, &["uploads"])
+                || exactly(keys, &["uploads", "versionId"])
+                || exactly(keys, &["uploadId"])
+                || exactly(keys, &["select", "select-type"])
+        }
         _ => false,
     }
 }

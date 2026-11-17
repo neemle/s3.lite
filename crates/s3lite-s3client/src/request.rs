@@ -644,7 +644,10 @@ impl ReqMeta {
         self
     }
 
+    /// Sets a header (Go `Header.Set`: an earlier value of the same name is replaced; a request with the same header
+    /// twice is refused by the S3 servers that parse headers into typed fields, e.g. a second Content-Type).
     pub fn h(mut self, k: &str, v: &str) -> ReqMeta {
+        self.headers.retain(|(name, _)| !name.eq_ignore_ascii_case(k));
         self.headers.push((k.to_string(), v.to_string()));
         self
     }
@@ -661,6 +664,7 @@ impl ReqMeta {
         let mut keys: Vec<&String> = h.keys().collect();
         keys.sort();
         for k in keys {
+            self.headers.retain(|(name, _)| !name.eq_ignore_ascii_case(k));
             for v in h[k].iter() {
                 self.headers.push((k.clone(), v.clone()));
             }
