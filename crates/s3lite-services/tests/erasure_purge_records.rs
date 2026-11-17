@@ -78,3 +78,10 @@ fn a_confirmed_record_is_kept_for_the_retention_and_then_reclaimed() {
     assert_eq!(r.action(1_000 + 29 * DAY), sweepAction::Keep);
     assert_eq!(r.action(1_000 + 31 * DAY), sweepAction::Reclaim);
 }
+
+#[test]
+fn a_target_without_a_replication_configuration_still_records_a_purge_it_received() {
+    assert!(keepsBarrier(true, false), "a configured bucket records its own purges");
+    assert!(keepsBarrier(false, true), "the receiver of a replicated purge is the side a late creation arrives at");
+    assert!(!keepsBarrier(false, false), "an unreplicated bucket pays nothing");
+}

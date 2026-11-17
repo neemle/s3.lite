@@ -221,8 +221,10 @@ impl Config {
             return false;
         }
         if obj.OpType == DeleteReplicationType {
-            if obj.VersionID != "" {
-                // check s3.lite extension for versioned deletes
+            // A delete marker, new or named by its version id (the purge that removes it, the heal or resync of a
+            // marker that exists), follows the marker switch: the purge undoes the marker the same rule replicated.
+            // Only the removal of a data version needs the s3.lite extension for versioned deletes.
+            if obj.VersionID != "" && !obj.DeleteMarker {
                 return rule.DeleteReplication.Status == Enabled;
             }
             return rule.DeleteMarkerReplication.Status == Enabled;

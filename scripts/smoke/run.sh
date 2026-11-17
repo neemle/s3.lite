@@ -198,7 +198,7 @@ scenario_repl() {
   for n in ra rb rc rd; do sm_ready_api $n || { FAILED=1; return; }; done
   SM_PYENV=(-e BEP=http://$rb:9000 -e HOSTB=$rb)
   [ "${REPL_ONLY:-}" = site ] || scenario_repl_bucket "$ra" "$rb"
-  scenario_repl_site "$rc" "$rd"
+  [ "${REPL_ONLY:-}" = bucket ] || scenario_repl_site "$rc" "$rd"
   docker kill -s TERM "$ra" "$rb" "$rc" "$rd" >/dev/null; timeout 90 docker wait "$ra" "$rb" "$rc" "$rd" >/dev/null
   for n in ra rb rc rd; do sm_logs $n repl_$n; sm_scan "$SMOKE_OUT/repl_$n.log" || FAILED=1; done
 }
@@ -214,7 +214,7 @@ scenario_repl_bucket() { # ra rb
   sm_w2 w2_repl.py "http://$ra:9000" bucket_down_verify > "$SMOKE_OUT/repl_down_verify.txt" 2>&1; summary "repl/target-back" "$SMOKE_OUT/repl_down_verify.txt"
 }
 
-# site replication C <-> D (REPL_ONLY=site runs only this part)
+# site replication C <-> D (REPL_ONLY=site runs only this part, REPL_ONLY=bucket only the bucket part)
 scenario_repl_site() { # rc rd
   SM_PYENV=(-e BEP=http://$2:9000 -e HOSTB=$2)
   sm_w2 w2_repl.py "http://$1:9000" site > "$SMOKE_OUT/repl_site.txt" 2>&1; summary "repl/site" "$SMOKE_OUT/repl_site.txt"

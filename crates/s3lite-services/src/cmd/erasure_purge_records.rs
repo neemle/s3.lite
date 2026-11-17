@@ -96,6 +96,12 @@ pub fn recordsPurge(purge: bool, res: &ObjectInfo) -> bool {
     purge && res.DeleteMarker && !pending
 }
 
+/// keepsBarrier reports whether a purge is recorded: the bucket is configured for replication, or the purge came in
+/// as a replication request (its sender may create the marker again).
+pub fn keepsBarrier(configured: bool, received: bool) -> bool {
+    configured || received
+}
+
 fn unixNanos() -> i64 {
     chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0)
 }
@@ -110,11 +116,11 @@ impl erasureServerPools {
                 Err(err) => return Err(err),
             }
         }
-        let (purge, versionID) = (opts.isVersionPurge(), opts.VersionID.clone());
+        let (purge, versionID, received) = (opts.isVersionPurge(), opts.VersionID.clone(), opts.ReplicationRequest);
         let res = self.DeleteObject_locked(ctx, bucket, object, opts).await;
         if let Ok(oi) = &res
             && recordsPurge(purge, oi) {
-                self.writePurgeRecord(ctx, bucket, object, &versionID).await;
+                self.writePurgeRecord(ctx, bucket, object, (&versionID, received)).await;
             }
         res
     }
@@ -127,12 +133,15 @@ impl erasureServerPools {
         }
     }
 
-    /// writePurgeRecord remembers the purge of a marker of a replicated bucket. The purge is committed already, so a
-    /// failure is logged, not returned.
-    async fn writePurgeRecord(&self, ctx: &Ctx, bucket: &str, object: &str, versionID: &str) {
+    /// writePurgeRecord remembers the purge of a marker of a replicated bucket: one with a replication configuration,
+    /// or one that received the purge as a replication request (the target of a one-way bucket replication has no
+    /// configuration, yet it is the side a late creation arrives at). The purge is committed already, so a failure is
+    /// logged, not returned.
+    async fn writePurgeRecord(&self, ctx: &Ctx, bucket: &str, object: &str, purged: (&str, bool)) {
+        let (versionID, received) = purged;
         match getReplicationConfig(self.deps.buckets, ctx, bucket).await {
-            Ok(Some(_)) => {}
-            Ok(None) => return,
+            Ok(cfg) if keepsBarrier(cfg.is_some(), received) => {}
+            Ok(_) => return,
             Err(err) => return replLogIf(ctx, err, &[]),
         }
         let rec = purgeRecord::new(object, versionID, unixNanos());

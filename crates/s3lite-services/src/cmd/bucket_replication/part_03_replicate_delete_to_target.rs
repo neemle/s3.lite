@@ -154,6 +154,15 @@ pub async fn replicateDeleteToTarget(app: &'static AppState, ctx: &Ctx, dobj: &D
     rinfo
 }
 
+/// Sets `name` in a header map that goes onto the wire as it is: every entry that names the same header in another
+/// case (the object keeps `content-type`, the replication code writes `Content-Type`) goes first. HTTP header names
+/// are case-insensitive, so two spellings would be sent as two values and the target refuses the request with
+/// `duplicate header: content-type`.
+pub(super) fn setHeaderOnce(meta: &mut HashMap<String, String>, name: &str, value: String) {
+    meta.retain(|k, _| !k.eq_ignore_ascii_case(name));
+    meta.insert(name.to_string(), value);
+}
+
 pub fn getCopyObjMetadata(oi: &ObjectInfo, sc: &str) -> HashMap<String, String> {
     let mut sc = sc.to_string();
     let mut meta: HashMap<String, String> = HashMap::with_capacity(oi.UserDefined.len());
@@ -174,27 +183,27 @@ pub fn getCopyObjMetadata(oi: &ObjectInfo, sc: &str) -> HashMap<String, String> 
     }
 
     if !oi.ContentEncoding.is_empty() {
-        meta.insert(xhttp::ContentEncoding.to_string(), oi.ContentEncoding.clone());
+        setHeaderOnce(&mut meta, xhttp::ContentEncoding, oi.ContentEncoding.clone());
     }
 
     if !oi.ContentType.is_empty() {
-        meta.insert(xhttp::ContentType.to_string(), oi.ContentType.clone());
+        setHeaderOnce(&mut meta, xhttp::ContentType, oi.ContentType.clone());
     }
 
-    meta.insert(xhttp::AmzObjectTagging.to_string(), oi.UserTags.clone());
-    meta.insert(xhttp::AmzTagDirective.to_string(), "REPLACE".to_string());
+    setHeaderOnce(&mut meta, xhttp::AmzObjectTagging, oi.UserTags.clone());
+    setHeaderOnce(&mut meta, xhttp::AmzTagDirective, "REPLACE".to_string());
 
     if sc.is_empty() {
         sc = oi.StorageClass.clone();
     }
     // drop non standard storage classes for tiering from replication
     if !sc.is_empty() && (sc == storageclass::RRS || sc == storageclass::STANDARD) {
-        meta.insert(xhttp::AmzStorageClass.to_string(), sc);
+        setHeaderOnce(&mut meta, xhttp::AmzStorageClass, sc);
     }
 
-    meta.insert(xhttp::SrvSourceETag.to_string(), oi.ETag.clone());
-    meta.insert(xhttp::SrvSourceMTime.to_string(), rfc3339Nano(&oi.ModTime));
-    meta.insert(xhttp::AmzBucketReplicationStatus.to_string(), replication::Replica.String());
+    setHeaderOnce(&mut meta, xhttp::SrvSourceETag, oi.ETag.clone());
+    setHeaderOnce(&mut meta, xhttp::SrvSourceMTime, rfc3339Nano(&oi.ModTime));
+    setHeaderOnce(&mut meta, xhttp::AmzBucketReplicationStatus, replication::Replica.String());
     meta
 }
 

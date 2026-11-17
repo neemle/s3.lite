@@ -99,10 +99,21 @@ fn replicate_follows_the_operation_type_and_the_first_enabled_rule() {
     assert!(!cfg.Replicate(&opts("img/a", "")));
     let marker = ObjectOpts { OpType: DeleteReplicationType, DeleteMarker: true, ..opts("docs/a", "") };
     assert!(cfg.Replicate(&marker), "delete marker replication is enabled");
-    let purge = ObjectOpts { VersionID: "v1".into(), ..marker };
-    assert!(!cfg.Replicate(&purge), "versioned deletes are off by default");
+    let marker_purge = ObjectOpts { VersionID: "v1".into(), ..marker };
+    assert!(cfg.Replicate(&marker_purge), "the purge of a delete marker follows the marker switch");
+    let version_purge = ObjectOpts { DeleteMarker: false, ..marker_purge };
+    assert!(!cfg.Replicate(&version_purge), "versioned deletes of data versions are off by default");
     let replica = ObjectOpts { Replica: true, ..opts("docs/a", "") };
     assert!(cfg.Replicate(&replica), "replica modifications default on");
+}
+
+#[test]
+fn a_delete_marker_purge_is_not_replicated_when_markers_are_not() {
+    let off = rule("r", 1, "<Prefix></Prefix>", "").replace(
+        "<DeleteMarkerReplication><Status>Enabled", "<DeleteMarkerReplication><Status>Disabled");
+    let cfg = parse(&off).unwrap();
+    let purge = ObjectOpts { OpType: DeleteReplicationType, DeleteMarker: true, VersionID: "v1".into(), ..opts("a", "") };
+    assert!(!cfg.Replicate(&purge));
 }
 
 #[test]
