@@ -41,14 +41,11 @@ fn bootstrap_declared_checksum_env() {
     assert_eq!(declaredBinaryChecksum(), None);
     std::env::remove_var(bootstrapGoChecksumEnv);
     assert_eq!(declaredBinaryChecksum(), None);
-    // the variable must not be part of the compared MINIO_* environment (SILO_X is an alias of MINIO_X)
-    assert!(!bootstrapGoChecksumEnv.starts_with("MINIO_") && !bootstrapGoChecksumEnv.starts_with("SILO_"));
-    std::env::set_var(bootstrapGoChecksumEnv, md5);
-    assert!(s3lite_api::pkg::env::List("MINIO_").iter().all(|k| !k.contains("BOOTSTRAP_GO_CHECKSUM")), "{:?}", s3lite_api::pkg::env::List("MINIO_"));
-    std::env::remove_var(bootstrapGoChecksumEnv);
+    // the variable must not be part of the compared environment: it is a node-local setting, listed in skipEnvs
+    assert!(skipEnvs.contains(bootstrapGoChecksumEnv));
 }
 
-/// Go compares the checksum first, then the endpoint count, the command lines and the MINIO_* environment.
+/// Go compares the checksum first, then the endpoint count, the command lines and the environment.
 #[test]
 fn bootstrap_diff_order_and_messages() {
     let a = ServerSystemConfig { NEndpoints: 4, CmdLines: vec!["http://node{1...2}/data{1...2}".into()], SrvEnv: Default::default(), Checksum: "aa".into() };

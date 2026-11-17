@@ -20,6 +20,6 @@ fn bootstrap_diff_accepts_identical_and_rejects_mixed_binaries() {
     other.CmdLines = vec!["http://node{1...3}/data{1...2}".to_string()];
     assert!(a.Diff(&other).unwrap_err().to_string().starts_with("Expected command line argument"));
     let mut other = a.clone();
-    other.SrvEnv.insert("MINIO_STORAGE_CLASS_STANDARD".to_string(), "x".to_string());
+    other.SrvEnv.insert(s3lite_kernel::pkg::envname::wire_name("S3LITE_STORAGE_CLASS_STANDARD"), "x".to_string());
     assert!(a.Diff(&other).unwrap_err().to_string().contains("Extra environment values"));
 }

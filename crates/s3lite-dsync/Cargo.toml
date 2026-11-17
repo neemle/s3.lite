@@ -8,6 +8,7 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
+s3lite-kernel = { path = "../s3lite-kernel" }
 anyhow = { workspace = true }
 async-trait = { workspace = true }
 futures = { workspace = true }

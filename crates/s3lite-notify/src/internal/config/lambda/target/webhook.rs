@@ -21,11 +21,11 @@ pub const WebhookAuthToken: &str = "auth_token";
 pub const WebhookClientCert: &str = "client_cert";
 pub const WebhookClientKey: &str = "client_key";
 
-pub const EnvWebhookEnable: &str = "MINIO_LAMBDA_WEBHOOK_ENABLE";
-pub const EnvWebhookEndpoint: &str = "MINIO_LAMBDA_WEBHOOK_ENDPOINT";
-pub const EnvWebhookAuthToken: &str = "MINIO_LAMBDA_WEBHOOK_AUTH_TOKEN";
-pub const EnvWebhookClientCert: &str = "MINIO_LAMBDA_WEBHOOK_CLIENT_CERT";
-pub const EnvWebhookClientKey: &str = "MINIO_LAMBDA_WEBHOOK_CLIENT_KEY";
+pub const EnvWebhookEnable: &str = "S3LITE_LAMBDA_WEBHOOK_ENABLE";
+pub const EnvWebhookEndpoint: &str = "S3LITE_LAMBDA_WEBHOOK_ENDPOINT";
+pub const EnvWebhookAuthToken: &str = "S3LITE_LAMBDA_WEBHOOK_AUTH_TOKEN";
+pub const EnvWebhookClientCert: &str = "S3LITE_LAMBDA_WEBHOOK_CLIENT_CERT";
+pub const EnvWebhookClientKey: &str = "S3LITE_LAMBDA_WEBHOOK_CLIENT_KEY";
 
 // WebhookArgs - Webhook target arguments.
 #[derive(Clone, Default, Serialize, Deserialize)]

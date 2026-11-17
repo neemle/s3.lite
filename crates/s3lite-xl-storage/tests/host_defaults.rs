@@ -24,7 +24,7 @@ fn defaults_match_the_pre_start_statics() {
     assert!(e.scanner_should_sleep(), "the scanner is throttled by default");
     assert!(
         e.drive_active_monitoring(),
-        "active monitoring is on unless _MINIO_DRIVE_ACTIVE_MONITORING says off"
+        "active monitoring is on unless _S3LITE_DRIVE_ACTIVE_MONITORING says off"
     );
     let b = e.get_byte_buffer(1000);
     assert!(

@@ -263,7 +263,7 @@ function main() {{
 	S3LITE_OPTS=$(grep "Server command line args" <./inspect-input.txt | sed "s/Server command line args: //g" | sed -r "s#{}:\/\/#\.\/#g")
 
 	# Start s3.lite using the options
-	START_CMD="CI=on _MINIO_AUTO_DRIVE_HEALING=off s3lite server ${{S3LITE_OPTS}} &"
+	START_CMD="CI=on _S3LITE_AUTO_DRIVE_HEALING=off s3lite server ${{S3LITE_OPTS}} &"
 	echo
 	echo "Starting s3.lite: ${{START_CMD}}"
 	echo

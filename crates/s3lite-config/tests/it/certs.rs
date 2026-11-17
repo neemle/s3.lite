@@ -207,11 +207,11 @@ fn key_pair_loads_a_plain_key() {
 fn key_pair_loads_a_legacy_encrypted_key_with_the_password_env() {
     let dir = scratch("certs_enc");
     let key = write(&dir, "enc.key", ENCRYPTED_KEY);
-    let _e = env_with(&[("MINIO_CERT_PASSWD", "secret")]);
+    let _e = env_with(&[("S3LITE_CERT_PASSWD", "secret")]);
     let pair = cfg::LoadX509KeyPair(&fixture("leaf.crt"), &key).unwrap();
     assert!(pair.PrivateKey.is_some());
     drop(_e);
-    let _e = env_with(&[("MINIO_CERT_PASSWD", "wrong")]);
+    let _e = env_with(&[("S3LITE_CERT_PASSWD", "wrong")]);
     let err = fails(&fixture("leaf.crt"), &key);
     assert!(err.contains("Wrong") || err.contains("password"), "{err}");
     drop(_e);
@@ -223,7 +223,7 @@ fn key_pair_loads_a_legacy_encrypted_key_with_the_password_env() {
 #[test]
 fn key_pair_failures() {
     let dir = scratch("certs_pair");
-    let _e = env_with(&[("MINIO_CERT_PASSWD", "pw")]);
+    let _e = env_with(&[("S3LITE_CERT_PASSWD", "pw")]);
     let absent = dir.join("absent").to_string_lossy().to_string();
     let err = fails(&absent, &fixture("leaf.p8"));
     assert!(err.contains("Unable to read the public key"), "{err}");
@@ -251,7 +251,7 @@ fn key_pair_failures() {
 fn legacy_encrypted_key_that_decrypts_to_nothing_valid() {
     // DEK-Info present and pem-parsable, but the cipher name is unknown
     let dir = scratch("certs_unknown");
-    let _e = env_with(&[("MINIO_CERT_PASSWD", "secret")]);
+    let _e = env_with(&[("S3LITE_CERT_PASSWD", "secret")]);
     let body = ENCRYPTED_KEY.replace("AES-128-CBC", "ROT13");
     let key = write(&dir, "rot.key", &body);
     assert!(cfg::LoadX509KeyPair(&fixture("leaf.crt"), &key).is_err());
@@ -263,7 +263,7 @@ fn cert_and_key_must_come_as_a_pair() {
     cfg::EnsureCertAndKey("c", "k").unwrap();
     assert!(cfg::EnsureCertAndKey("c", "").is_err());
     assert!(cfg::EnsureCertAndKey("", "k").is_err());
-    assert_eq!(cfg::EnvCertPassword, "MINIO_CERT_PASSWD");
+    assert_eq!(cfg::EnvCertPassword, "S3LITE_CERT_PASSWD");
 }
 
 #[test]

@@ -33,11 +33,11 @@ fn backoff_subtracts_a_random_share_of_the_delay() {
 
 #[test]
 fn the_process_wide_retry_settings_follow_the_environment() {
-    let env = std::env::var("_MINIO_LOCK_RETRY_INTERVAL").unwrap_or_default();
+    let env = std::env::var("_S3LITE_LOCK_RETRY_INTERVAL").unwrap_or_default();
     assert_eq!(*lockRetryMinInterval, retryIntervalFromEnv(&env));
     let mut zero = StepRng::new(0, 0);
     assert_eq!((*lockRetryBackOff)(&mut zero, 0), *lockRetryMinInterval);
-    assert_eq!(*dsyncLog, std::env::var("_MINIO_DSYNC_TRACE").as_deref() == Ok("1"));
+    assert_eq!(*dsyncLog, std::env::var("_S3LITE_DSYNC_TRACE").as_deref() == Ok("1"));
 }
 
 #[test]
@@ -54,7 +54,7 @@ fn tracing_writes_only_when_enabled() {
     assert!(out.is_empty());
     logTo(true, &mut out, "dsync: shown\n".to_string());
     assert_eq!(String::from_utf8(out).unwrap(), "dsync: shown\n");
-    log("goes to stdout only when _MINIO_DSYNC_TRACE=1\n".to_string());
+    log("goes to stdout only when _S3LITE_DSYNC_TRACE=1\n".to_string());
 }
 
 #[test]

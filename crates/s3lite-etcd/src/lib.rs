@@ -22,8 +22,8 @@
 //!
 //! ## `internal::config::etcd` (the `etcd` configuration sub-system)
 //! Keys `endpoints`, `path_prefix`, `coredns_path` (default `/skydns`), `client_cert`, `client_cert_key`; environment
-//! `MINIO_ETCD_ENDPOINTS`, `MINIO_ETCD_PATH_PREFIX`, `MINIO_ETCD_COREDNS_PATH`, `MINIO_ETCD_CLIENT_CERT`,
-//! `MINIO_ETCD_CLIENT_CERT_KEY` (environment beats stored values). `DefaultKVS`, `Help`, `Enabled(kvs)`,
+//! `S3LITE_ETCD_ENDPOINTS`, `S3LITE_ETCD_PATH_PREFIX`, `S3LITE_ETCD_COREDNS_PATH`, `S3LITE_ETCD_CLIENT_CERT`,
+//! `S3LITE_ETCD_CLIENT_CERT_KEY` (environment beats stored values). `DefaultKVS`, `Help`, `Enabled(kvs)`,
 //! `LookupConfig(kvs, root_cas)` (unknown keys are an error; no endpoints means disabled; https endpoints get a TLS
 //! configuration that speaks HTTP/1.1 with the server's backward-compatible cipher list, a client certificate is
 //! installed only when both the certificate and its key are set), `parseEndpoints`, `New(Config)` (no client when
@@ -41,7 +41,7 @@
 //! * `NewOperatorDNS(endpoint, options)`: the Kubernetes operator webhook. `Put` / `Delete` POST to the endpoint with
 //!   the query parameters `bucket` and `delete` added (keys sorted); the answer 409 is `ErrBucketConflict`, a text
 //!   containing "invalid bucket name" is `ErrInvalidBucketName`, anything else but 200 is `Error`. `Authentication`
-//!   adds an HS512 bearer token (issuer = user name, subject = `MINIO_DNS_WEBHOOK_ENDPOINT`, signed with the password);
+//!   adds an HS512 bearer token (issuer = user name, subject = `S3LITE_DNS_WEBHOOK_ENDPOINT`, signed with the password);
 //!   `RootCAs` sets the trust anchors. `Get` / `List` / `DeleteRecord` are not implemented by design.
 //! * `msgPath` / `msgUnPath` / `dnsJoin`: the key layout helpers.
 //!

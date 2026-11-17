@@ -115,7 +115,7 @@ pub const maxRecordSize: usize = 1 << 20; // 1 MiB
 
 pub static parquetSupport: LazyLock<bool> = LazyLock::new(|| {
     // func init()
-    cfg!(feature = "parquet") && env::Get("MINIO_API_SELECT_PARQUET", config::EnableOff) == config::EnableOn
+    cfg!(feature = "parquet") && env::Get("S3LITE_API_SELECT_PARQUET", config::EnableOff) == config::EnableOn
 });
 
 pub static bufPool: LazyLock<bpool::Pool<BytesBuffer>> = LazyLock::new(|| bpool::Pool {

@@ -73,7 +73,7 @@ pub fn init(app: App) {
         app.rt.version_unix.store(t.timestamp() as u64, Ordering::SeqCst);
     }
 
-    app.rt.is_cicd.store(env::Get("MINIO_CI_CD", "") != "" || env::Get("CI", "") != "", Ordering::SeqCst);
+    app.rt.is_cicd.store(env::Get("S3LITE_CI_CD", "") != "" || env::Get("CI", "") != "", Ordering::SeqCst);
 
     console::SetColor("Debug", ""); // fcolor.New() (no attributes) == empty SGR prefix
 
@@ -91,7 +91,7 @@ pub fn init(app: App) {
 
 pub const consolePrefix: &str = "CONSOLE_";
 
-/// consoleSrvServerEnv derives the CONSOLE_MINIO_SERVER value the embedded
+/// consoleSrvServerEnv derives the CONSOLE_S3LITE_SERVER value the embedded
 /// Console uses to reach the S3/STS API, and whether TLS verification of that
 /// endpoint must be skipped. With no explicit endpoint configured the Console
 /// reaches the API over the loopback address, whose TLS certificate is not
@@ -111,7 +111,7 @@ pub fn sysConfigToConsoleFeatures(app: App) {
     std::env::set_var("CONSOLE_PBKDF_SALT", globalDeploymentID());
     std::env::set_var("CONSOLE_PBKDF_PASSPHRASE", globalDeploymentID());
     let (consoleServer, skipVerify) = consoleSrvServerEnv(&app.rt.srv_endpoint.read(), app.rt.is_tls.load(Ordering::SeqCst), &app.rt.srv_port.read());
-    std::env::set_var("CONSOLE_MINIO_SERVER", consoleServer);
+    std::env::set_var("CONSOLE_S3LITE_SERVER", consoleServer);
     if skipVerify {
         // The embedded Console reaches the loopback S3/STS endpoint above, whose
         // certificate is not expected to carry a 127.0.0.1 SAN. Console verifies
@@ -120,11 +120,11 @@ pub fn sysConfigToConsoleFeatures(app: App) {
         // bypass; every other HTTPS peer (IdP, Prometheus, webhooks, ...) stays
         // verified. initConsoleServer unsets CONSOLE_* before calling this, so the
         // switch cannot be supplied by the operator on the embedded path.
-        std::env::set_var("CONSOLE_MINIO_SERVER_TLS_SKIP_VERIFY", "on");
+        std::env::set_var("CONSOLE_S3LITE_SERVER_TLS_SKIP_VERIFY", "on");
     } else {
         // An explicitly configured endpoint is reached under its own verified name;
         // never let a loopback exemption apply to it.
-        std::env::remove_var("CONSOLE_MINIO_SERVER_TLS_SKIP_VERIFY");
+        std::env::remove_var("CONSOLE_S3LITE_SERVER_TLS_SKIP_VERIFY");
     }
     let value = env::Get(config::EnvSrvLogQueryURL, "");
     if value != "" {
@@ -189,11 +189,11 @@ pub fn sysConfigToConsoleFeatures(app: App) {
         }
     }
 
-    std::env::set_var("CONSOLE_MINIO_SITE_NAME", app.cfg.site.read().Name());
-    std::env::set_var("CONSOLE_MINIO_SITE_REGION", app.cfg.site.read().Region());
-    std::env::set_var("CONSOLE_MINIO_REGION", app.cfg.site.read().Region());
+    std::env::set_var("CONSOLE_S3LITE_SITE_NAME", app.cfg.site.read().Name());
+    std::env::set_var("CONSOLE_S3LITE_SITE_REGION", app.cfg.site.read().Region());
+    std::env::set_var("CONSOLE_S3LITE_REGION", app.cfg.site.read().Region());
 
-    std::env::set_var("CONSOLE_CERT_PASSWD", env::Get("MINIO_CERT_PASSWD", ""));
+    std::env::set_var("CONSOLE_CERT_PASSWD", env::Get("S3LITE_CERT_PASSWD", ""));
 
     // This section sets Browser (console) stored config
     let valueSCP = app.cfg.browser_config.read().GetCSPolicy();

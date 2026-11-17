@@ -1,4 +1,4 @@
-//! Parquet input with the server switch on (`MINIO_API_SELECT_PARQUET=on`). The engine reads the switch once per
+//! Parquet input with the server switch on (`S3LITE_API_SELECT_PARQUET=on`). The engine reads the switch once per
 //! process, so these tests have their own test binary: the `it` binary pins the switch-off behaviour.
 #![cfg(feature = "parquet")]
 #[path = "it/support.rs"]
@@ -13,7 +13,7 @@ use support::{request, run, CSV_OUT};
 
 fn switch_on() {
     static ONCE: Once = Once::new();
-    ONCE.call_once(|| std::env::set_var("MINIO_API_SELECT_PARQUET", "on"));
+    ONCE.call_once(|| std::env::set_var("S3LITE_API_SELECT_PARQUET", "on"));
 }
 
 fn parquet_object() -> Vec<u8> {

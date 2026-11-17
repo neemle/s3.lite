@@ -25,7 +25,7 @@
 //!   and its claims are added without overwriting token claims.
 //! * **Queries**: `GetConfigList`, `GetConfigInfo`, `GetSettings` (hashed client secrets), `GetRoleInfo`,
 //!   `GetIAMPolicyClaimName`, `GetUserIDClaim`, `GetUserReadableClaim`, `ProviderEnabled`, `LookupUser`,
-//!   `GetDefaultExpiration` (`MINIO_STS_DURATION` wins over the requested seconds).
+//!   `GetDefaultExpiration` (`S3LITE_STS_DURATION` wins over the requested seconds).
 //! * **Keys**: `JWKS::DecodePublicKey` (RSA, EC P-224/256/384/521, Ed25519 as `OKP` + `alg: EdDSA`), `crypto_PublicKey`
 //!   (`to_jwt_key` feeds the `jwt_v4` verifiers). `ecdsa_sha3_contrib::init` / `rsa_sha3_contrib::init` register
 //!   the SHA3 signing methods (called by the root at start-up).
@@ -48,13 +48,13 @@
 //! query parameter and the `Authorization` header: 200 gives user, validity (900 s to 365 d) and claims, 403 the
 //! failure reason, anything else an error. `Metrics` reports the last whole minute plus reachability; the periodic
 //! health check (HEAD every 60 s) ends with the shutdown token. `tls::Lookup` reads the STS TLS switches (disabled
-//! unless `MINIO_IDENTITY_TLS_ENABLE` is set).
+//! unless `S3LITE_IDENTITY_TLS_ENABLE` is set).
 //!
 //! ## `policy::{plugin, opa}`
 //! `plugin::LookupConfig(config, closeRespFn)` (the AuthZ plugin, `enable_http2`) and `opa::LookupConfig(kvs, transport,
 //! closeRespFn)` validate the endpoint; `IsAllowed` POSTs `{"input": <policy args>}` and reads a boolean `result` or a
 //! nested `{"result": {"allow": bool}}`. The plugin treats a non-2xx status, a response over 1 MiB and a missing
-//! decision as errors; `opa` reads the legacy `MINIO_IAM_OPA_*` variables before the current ones.
+//! decision as errors; `opa` reads the legacy `S3LITE_IAM_OPA_*` variables before the current ones.
 //!
 //! # Cut edges
 //! * `identity::ldap` -> crypto: the TLS cipher lists `TLSCiphers*` live in `s3lite_tlskit` (the crypto crate re-exports

@@ -35,14 +35,14 @@ pub const RedisKey: &str = "key";
 pub const RedisQueueDir: &str = "queue_dir";
 pub const RedisQueueLimit: &str = "queue_limit";
 
-pub const EnvRedisEnable: &str = "MINIO_NOTIFY_REDIS_ENABLE";
-pub const EnvRedisFormat: &str = "MINIO_NOTIFY_REDIS_FORMAT";
-pub const EnvRedisAddress: &str = "MINIO_NOTIFY_REDIS_ADDRESS";
-pub const EnvRedisPassword: &str = "MINIO_NOTIFY_REDIS_PASSWORD";
-pub const EnvRedisUser: &str = "MINIO_NOTIFY_REDIS_USER";
-pub const EnvRedisKey: &str = "MINIO_NOTIFY_REDIS_KEY";
-pub const EnvRedisQueueDir: &str = "MINIO_NOTIFY_REDIS_QUEUE_DIR";
-pub const EnvRedisQueueLimit: &str = "MINIO_NOTIFY_REDIS_QUEUE_LIMIT";
+pub const EnvRedisEnable: &str = "S3LITE_NOTIFY_REDIS_ENABLE";
+pub const EnvRedisFormat: &str = "S3LITE_NOTIFY_REDIS_FORMAT";
+pub const EnvRedisAddress: &str = "S3LITE_NOTIFY_REDIS_ADDRESS";
+pub const EnvRedisPassword: &str = "S3LITE_NOTIFY_REDIS_PASSWORD";
+pub const EnvRedisUser: &str = "S3LITE_NOTIFY_REDIS_USER";
+pub const EnvRedisKey: &str = "S3LITE_NOTIFY_REDIS_KEY";
+pub const EnvRedisQueueDir: &str = "S3LITE_NOTIFY_REDIS_QUEUE_DIR";
+pub const EnvRedisQueueLimit: &str = "S3LITE_NOTIFY_REDIS_QUEUE_LIMIT";
 
 // RedisArgs - Redis target arguments.
 #[derive(Clone, Default, Serialize, Deserialize)]

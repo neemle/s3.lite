@@ -56,7 +56,7 @@
 //! * `lock::ParseObjectLockConfig` (bucket, `ObjectLockEnabled` must be `Enabled`, default retention in `Days` up to
 //!   36500 or `Years` up to 100), `ParseObjectRetention`, `ParseObjectLegalHold`, and the request header parsers
 //!   `ParseObjectLockRetentionHeaders` / `ParseObjectLockLegalHoldHeaders`. Retention dates are compared with
-//!   `UTCNowNTP()`: the local clock, or the NTP server named by `MINIO_NTP_SERVER`; when the clock cannot be read the
+//!   `UTCNowNTP()`: the local clock, or the NTP server named by `S3LITE_NTP_SERVER`; when the clock cannot be read the
 //!   check logs through `s3lite-logger` and fails closed (the object stays retained).
 //! * `encryption::ParseBucketSSEConfig` reads `ServerSideEncryptionConfiguration` (exactly one rule, `AES256` without a
 //!   key or `aws:kms` with a key); `BucketSSEConfig::Apply` adds the default SSE headers to a request unless it
@@ -75,7 +75,7 @@
 //!   (`Exists(&TargetID)`); the notify layer's target list implements it (blanket impls cover `&T` and `Arc<T>`).
 //!
 //! # What the root must install
-//! Nothing. The crate has no hooks and no process-wide state beyond the lazily read `MINIO_NTP_SERVER`. Lock errors are
+//! Nothing. The crate has no hooks and no process-wide state beyond the lazily read `S3LITE_NTP_SERVER`. Lock errors are
 //! logged with `s3lite_kernel::domain::kernel::global_context::GlobalContext`.
 //!
 //! # Panics

@@ -109,7 +109,7 @@ pub fn printSrvVersion(appName: &str) {
     let _ = std::io::copy(&mut r, &mut std::io::stdout());
 }
 
-pub static debugNoExit: Lazy<bool> = Lazy::new(|| env::Get("_MINIO_DEBUG_NO_EXIT", "") != "");
+pub static debugNoExit: Lazy<bool> = Lazy::new(|| env::Get("_S3LITE_DEBUG_NO_EXIT", "") != "");
 
 // Main is the s3.lite server entry point.
 pub fn Main(app: App, args: Vec<String>) {

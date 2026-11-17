@@ -96,6 +96,8 @@ pub fn genericMiddlewares(app: &'static AppState) -> Vec<mux::MiddlewareFunc> {
     vec![
         // set x-amz-request-id header and others
         Arc::new(move |h: http::Handler| addCustomHeadersMiddleware(rt, h)) as mux::MiddlewareFunc,
+        // accept the neutral x-s3lite-* spelling of the client-facing request headers
+        Arc::new(aliasRequestHeadersMiddleware),
         // The generic tracer needs to be the first middleware to catch all requests
         // returned early by any other middleware (but after the middleware that
         // sets the amz request id).

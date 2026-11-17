@@ -35,11 +35,11 @@ fn the_default_kvs_list_the_five_keys_with_the_coredns_default_path() {
 
 #[test]
 fn the_environment_variable_names_are_the_documented_ones() {
-    assert_eq!(etcd::EnvEtcdEndpoints, "MINIO_ETCD_ENDPOINTS");
-    assert_eq!(etcd::EnvEtcdPathPrefix, "MINIO_ETCD_PATH_PREFIX");
-    assert_eq!(etcd::EnvEtcdCoreDNSPath, "MINIO_ETCD_COREDNS_PATH");
-    assert_eq!(etcd::EnvEtcdClientCert, "MINIO_ETCD_CLIENT_CERT");
-    assert_eq!(etcd::EnvEtcdClientCertKey, "MINIO_ETCD_CLIENT_CERT_KEY");
+    assert_eq!(etcd::EnvEtcdEndpoints, "S3LITE_ETCD_ENDPOINTS");
+    assert_eq!(etcd::EnvEtcdPathPrefix, "S3LITE_ETCD_PATH_PREFIX");
+    assert_eq!(etcd::EnvEtcdCoreDNSPath, "S3LITE_ETCD_COREDNS_PATH");
+    assert_eq!(etcd::EnvEtcdClientCert, "S3LITE_ETCD_CLIENT_CERT");
+    assert_eq!(etcd::EnvEtcdClientCertKey, "S3LITE_ETCD_CLIENT_CERT_KEY");
 }
 
 #[test]

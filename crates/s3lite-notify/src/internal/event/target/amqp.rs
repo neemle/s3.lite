@@ -151,22 +151,22 @@ pub const AmqpAutoDeleted: &str = "auto_deleted";
 pub const AmqpArguments: &str = "arguments";
 pub const AmqpPublisherConfirms: &str = "publisher_confirms";
 
-pub const EnvAMQPEnable: &str = "MINIO_NOTIFY_AMQP_ENABLE";
-pub const EnvAMQPURL: &str = "MINIO_NOTIFY_AMQP_URL";
-pub const EnvAMQPExchange: &str = "MINIO_NOTIFY_AMQP_EXCHANGE";
-pub const EnvAMQPRoutingKey: &str = "MINIO_NOTIFY_AMQP_ROUTING_KEY";
-pub const EnvAMQPExchangeType: &str = "MINIO_NOTIFY_AMQP_EXCHANGE_TYPE";
-pub const EnvAMQPDeliveryMode: &str = "MINIO_NOTIFY_AMQP_DELIVERY_MODE";
-pub const EnvAMQPMandatory: &str = "MINIO_NOTIFY_AMQP_MANDATORY";
-pub const EnvAMQPImmediate: &str = "MINIO_NOTIFY_AMQP_IMMEDIATE";
-pub const EnvAMQPDurable: &str = "MINIO_NOTIFY_AMQP_DURABLE";
-pub const EnvAMQPInternal: &str = "MINIO_NOTIFY_AMQP_INTERNAL";
-pub const EnvAMQPNoWait: &str = "MINIO_NOTIFY_AMQP_NO_WAIT";
-pub const EnvAMQPAutoDeleted: &str = "MINIO_NOTIFY_AMQP_AUTO_DELETED";
-pub const EnvAMQPArguments: &str = "MINIO_NOTIFY_AMQP_ARGUMENTS";
-pub const EnvAMQPPublisherConfirms: &str = "MINIO_NOTIFY_AMQP_PUBLISHING_CONFIRMS";
-pub const EnvAMQPQueueDir: &str = "MINIO_NOTIFY_AMQP_QUEUE_DIR";
-pub const EnvAMQPQueueLimit: &str = "MINIO_NOTIFY_AMQP_QUEUE_LIMIT";
+pub const EnvAMQPEnable: &str = "S3LITE_NOTIFY_AMQP_ENABLE";
+pub const EnvAMQPURL: &str = "S3LITE_NOTIFY_AMQP_URL";
+pub const EnvAMQPExchange: &str = "S3LITE_NOTIFY_AMQP_EXCHANGE";
+pub const EnvAMQPRoutingKey: &str = "S3LITE_NOTIFY_AMQP_ROUTING_KEY";
+pub const EnvAMQPExchangeType: &str = "S3LITE_NOTIFY_AMQP_EXCHANGE_TYPE";
+pub const EnvAMQPDeliveryMode: &str = "S3LITE_NOTIFY_AMQP_DELIVERY_MODE";
+pub const EnvAMQPMandatory: &str = "S3LITE_NOTIFY_AMQP_MANDATORY";
+pub const EnvAMQPImmediate: &str = "S3LITE_NOTIFY_AMQP_IMMEDIATE";
+pub const EnvAMQPDurable: &str = "S3LITE_NOTIFY_AMQP_DURABLE";
+pub const EnvAMQPInternal: &str = "S3LITE_NOTIFY_AMQP_INTERNAL";
+pub const EnvAMQPNoWait: &str = "S3LITE_NOTIFY_AMQP_NO_WAIT";
+pub const EnvAMQPAutoDeleted: &str = "S3LITE_NOTIFY_AMQP_AUTO_DELETED";
+pub const EnvAMQPArguments: &str = "S3LITE_NOTIFY_AMQP_ARGUMENTS";
+pub const EnvAMQPPublisherConfirms: &str = "S3LITE_NOTIFY_AMQP_PUBLISHING_CONFIRMS";
+pub const EnvAMQPQueueDir: &str = "S3LITE_NOTIFY_AMQP_QUEUE_DIR";
+pub const EnvAMQPQueueLimit: &str = "S3LITE_NOTIFY_AMQP_QUEUE_LIMIT";
 
 impl AMQPArgs {
     // Validate AMQP arguments

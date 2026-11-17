@@ -8,27 +8,27 @@ use crate::pkg::env;
 
 // Compression environment variables
 pub const Speed: &str = "speed";
-pub const EnvSpeed: &str = "MINIO_SCANNER_SPEED";
+pub const EnvSpeed: &str = "S3LITE_SCANNER_SPEED";
 
 pub const IdleSpeed: &str = "idle_speed";
-pub const EnvIdleSpeed: &str = "MINIO_SCANNER_IDLE_SPEED";
+pub const EnvIdleSpeed: &str = "S3LITE_SCANNER_IDLE_SPEED";
 
 pub const ExcessVersions: &str = "alert_excess_versions";
-pub const EnvExcessVersions: &str = "MINIO_SCANNER_ALERT_EXCESS_VERSIONS";
+pub const EnvExcessVersions: &str = "S3LITE_SCANNER_ALERT_EXCESS_VERSIONS";
 
 pub const ExcessFolders: &str = "alert_excess_folders";
-pub const EnvExcessFolders: &str = "MINIO_SCANNER_ALERT_EXCESS_FOLDERS";
+pub const EnvExcessFolders: &str = "S3LITE_SCANNER_ALERT_EXCESS_FOLDERS";
 
 // All below are deprecated in October 2022 and
 // replaced them with a single speed parameter
 pub const Delay: &str = "delay";
 pub const MaxWait: &str = "max_wait";
 pub const Cycle: &str = "cycle";
-pub const EnvDelay: &str = "MINIO_SCANNER_DELAY";
-pub const EnvCycle: &str = "MINIO_SCANNER_CYCLE";
-pub const EnvDelayLegacy: &str = "MINIO_CRAWLER_DELAY";
-pub const EnvMaxWait: &str = "MINIO_SCANNER_MAX_WAIT";
-pub const EnvMaxWaitLegacy: &str = "MINIO_CRAWLER_MAX_WAIT";
+pub const EnvDelay: &str = "S3LITE_SCANNER_DELAY";
+pub const EnvCycle: &str = "S3LITE_SCANNER_CYCLE";
+pub const EnvDelayLegacy: &str = "S3LITE_CRAWLER_DELAY";
+pub const EnvMaxWait: &str = "S3LITE_SCANNER_MAX_WAIT";
+pub const EnvMaxWaitLegacy: &str = "S3LITE_CRAWLER_MAX_WAIT";
 
 // Config represents the heal settings.
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]

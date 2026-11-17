@@ -53,20 +53,20 @@ pub const ServerInsecure: &str = "server_insecure";
 pub const ServerStartTLS: &str = "server_starttls";
 pub const STSTrustedProxies: &str = "sts_trusted_proxies";
 
-pub const EnvServerAddr: &str = "MINIO_IDENTITY_LDAP_SERVER_ADDR";
-pub const EnvSRVRecordName: &str = "MINIO_IDENTITY_LDAP_SRV_RECORD_NAME";
-pub const EnvTLSSkipVerify: &str = "MINIO_IDENTITY_LDAP_TLS_SKIP_VERIFY";
-pub const EnvServerInsecure: &str = "MINIO_IDENTITY_LDAP_SERVER_INSECURE";
-pub const EnvServerStartTLS: &str = "MINIO_IDENTITY_LDAP_SERVER_STARTTLS";
-pub const EnvUsernameFormat: &str = "MINIO_IDENTITY_LDAP_USERNAME_FORMAT";
-pub const EnvUserDNSearchBaseDN: &str = "MINIO_IDENTITY_LDAP_USER_DN_SEARCH_BASE_DN";
-pub const EnvUserDNSearchFilter: &str = "MINIO_IDENTITY_LDAP_USER_DN_SEARCH_FILTER";
-pub const EnvUserDNAttributes: &str = "MINIO_IDENTITY_LDAP_USER_DN_ATTRIBUTES";
-pub const EnvGroupSearchFilter: &str = "MINIO_IDENTITY_LDAP_GROUP_SEARCH_FILTER";
-pub const EnvGroupSearchBaseDN: &str = "MINIO_IDENTITY_LDAP_GROUP_SEARCH_BASE_DN";
-pub const EnvLookupBindDN: &str = "MINIO_IDENTITY_LDAP_LOOKUP_BIND_DN";
-pub const EnvLookupBindPassword: &str = "MINIO_IDENTITY_LDAP_LOOKUP_BIND_PASSWORD";
-pub const EnvSTSTrustedProxies: &str = "MINIO_IDENTITY_LDAP_STS_TRUSTED_PROXIES";
+pub const EnvServerAddr: &str = "S3LITE_IDENTITY_LDAP_SERVER_ADDR";
+pub const EnvSRVRecordName: &str = "S3LITE_IDENTITY_LDAP_SRV_RECORD_NAME";
+pub const EnvTLSSkipVerify: &str = "S3LITE_IDENTITY_LDAP_TLS_SKIP_VERIFY";
+pub const EnvServerInsecure: &str = "S3LITE_IDENTITY_LDAP_SERVER_INSECURE";
+pub const EnvServerStartTLS: &str = "S3LITE_IDENTITY_LDAP_SERVER_STARTTLS";
+pub const EnvUsernameFormat: &str = "S3LITE_IDENTITY_LDAP_USERNAME_FORMAT";
+pub const EnvUserDNSearchBaseDN: &str = "S3LITE_IDENTITY_LDAP_USER_DN_SEARCH_BASE_DN";
+pub const EnvUserDNSearchFilter: &str = "S3LITE_IDENTITY_LDAP_USER_DN_SEARCH_FILTER";
+pub const EnvUserDNAttributes: &str = "S3LITE_IDENTITY_LDAP_USER_DN_ATTRIBUTES";
+pub const EnvGroupSearchFilter: &str = "S3LITE_IDENTITY_LDAP_GROUP_SEARCH_FILTER";
+pub const EnvGroupSearchBaseDN: &str = "S3LITE_IDENTITY_LDAP_GROUP_SEARCH_BASE_DN";
+pub const EnvLookupBindDN: &str = "S3LITE_IDENTITY_LDAP_LOOKUP_BIND_DN";
+pub const EnvLookupBindPassword: &str = "S3LITE_IDENTITY_LDAP_LOOKUP_BIND_PASSWORD";
+pub const EnvSTSTrustedProxies: &str = "S3LITE_IDENTITY_LDAP_STS_TRUSTED_PROXIES";
 
 pub static removedKeys: &[&str] = &[
     "sts_expiry",

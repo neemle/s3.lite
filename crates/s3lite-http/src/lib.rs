@@ -50,7 +50,7 @@
 //! (orphan rule: the trait is this crate's).
 //!
 //! ## `internal::handlers`
-//! Source-address trust and reverse proxying: `ConfigureSourceIPTrust()` reads `MINIO_API_TRUSTED_PROXIES` (unset:
+//! Source-address trust and reverse proxying: `ConfigureSourceIPTrust()` reads `S3LITE_API_TRUSTED_PROXIES` (unset:
 //! forwarded headers from any peer are believed; `none`/`off`: from nobody; a list of addresses and CIDR blocks: only
 //! from listed peers and loopback, read right to left; a malformed list fails closed with an error). `GetSourceIP`,
 //! `GetSourceIPRaw`, `GetSourceIPFromHeaders`, `GetSourceScheme`, `TrustsForwardedHeaders`; `Forwarder`

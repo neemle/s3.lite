@@ -51,7 +51,7 @@ async fn credentials_become_an_hs512_bearer_token_signed_with_the_password() {
     assert_eq!(header["typ"], "JWT");
     let claims: serde_json::Value = serde_json::from_slice(&url_b64(parts[1])).unwrap();
     assert_eq!(claims["iss"], "operator");
-    assert_eq!(claims["sub"], "MINIO_DNS_WEBHOOK_ENDPOINT");
+    assert_eq!(claims["sub"], "S3LITE_DNS_WEBHOOK_ENDPOINT");
     let mut mac = Hmac::<Sha512>::new_from_slice(b"s3cr3t").unwrap();
     mac.update(format!("{}.{}", parts[0], parts[1]).as_bytes());
     assert_eq!(

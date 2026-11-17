@@ -2,7 +2,7 @@
 //! switch). tests/fixtures/go_iam/vol_plain.tgz and vol_kms.tgz are two 4-drive deployments (EC 2+2)
 //! created by scripts/gen_go_iam.sh with the Go binary built from go-src: users, groups, policies,
 //! service accounts, STS, bucket configuration, config.json, config history, tier config. vol_kms was
-//! created with MINIO_KMS_SECRET_KEY so every IAM/config file is encrypted with config.EncryptBytes.
+//! created with S3LITE_KMS_SECRET_KEY so every IAM/config file is encrypted with config.EncryptBytes.
 //!
 //! Each file is read back through xl.meta + bitrot + Reed-Solomon (inline data), decoded with the Rust
 //! types and re-encoded: JSON files must come out byte identical to what Go wrote (so Go reads what

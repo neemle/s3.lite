@@ -154,7 +154,7 @@ pub fn bgContext(parent: &Ctx) -> Ctx {
 }
 
 // serverDebugLog will enable debug printing
-pub static serverDebugLog: Lazy<bool> = Lazy::new(|| env::Get("_MINIO_SERVER_DEBUG", config::EnableOff) == config::EnableOn);
+pub static serverDebugLog: Lazy<bool> = Lazy::new(|| env::Get("_S3LITE_SERVER_DEBUG", config::EnableOff) == config::EnableOn);
 
 /// What a bootstrap trace event needs: the node name and the places the event goes to. Built from the process state
 /// (`app`) or from the handles of an object layer (`&ObjectLayerDeps`).
@@ -639,18 +639,18 @@ pub fn getUserAgent(mode: impl AsRef<str>) -> String {
             uaAppend(" helm-", &helmChartVersion);
         }
         // In Kubernetes environment, try to fetch the Operator, VSPHERE plugin version
-        let opVersion = env::Get("MINIO_OPERATOR_VERSION", "");
+        let opVersion = env::Get("S3LITE_OPERATOR_VERSION", "");
         if opVersion != "" {
             uaAppend(" operator-", &opVersion);
         }
-        let vsphereVersion = env::Get("MINIO_VSPHERE_PLUGIN_VERSION", "");
+        let vsphereVersion = env::Get("S3LITE_VSPHERE_PLUGIN_VERSION", "");
         if vsphereVersion != "" {
             uaAppend(" vsphere-plugin-", &vsphereVersion);
         }
     }
 
     if IsPCFTile() {
-        let pcfTileVersion = env::Get("MINIO_PCF_TILE_VERSION", "");
+        let pcfTileVersion = env::Get("S3LITE_PCF_TILE_VERSION", "");
         if pcfTileVersion != "" {
             uaAppend(" pcf-tile-", &pcfTileVersion);
         }
@@ -1361,7 +1361,7 @@ pub fn IsDocker() -> bool {
         // if none of the files are present we may be running inside
         // CRI-O, Containerd etc..
         // Fallback to our container specific ENVs if they are set.
-        return env::IsSet("MINIO_ACCESS_KEY_FILE");
+        return env::IsSet("S3LITE_ACCESS_KEY_FILE");
     }
 
     // Log error, as we will not propagate it to caller
@@ -1446,7 +1446,7 @@ pub fn IsSourceBuild() -> bool {
 
 // IsPCFTile returns if server is running in PCF
 pub fn IsPCFTile() -> bool {
-    env::Get("MINIO_PCF_TILE_VERSION", "") != ""
+    env::Get("S3LITE_PCF_TILE_VERSION", "") != ""
 }
 
 pub static getLocksRPC: Lazy<grid::SingleHandler<grid::MSS, localLockMap>> = Lazy::new(|| grid::NewSingleHandler::<grid::MSS, localLockMap>(grid::HandlerGetLocks, Arc::new(grid::NewMSS), Arc::new(|| localLockMap::default())));

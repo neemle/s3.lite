@@ -10,6 +10,7 @@ use crate::kms_go::kms as kmsgo;
 use crate::internal::pkg::certs;
 use crate::internal::pkg::ellipses;
 use crate::internal::pkg::env;
+use s3lite_kernel::pkg::envname;
 use tls::x509;
 use super::*;
 
@@ -21,7 +22,7 @@ pub fn IsPresent() -> Result<bool> {
     // given env. variables is present.
     let isPresent = |vars: &[&str]| -> bool {
         for v in vars {
-            if std::env::var_os(v).is_some() {
+            if envname::var_os(v).is_some() {
                 return true;
             }
         }
@@ -41,28 +42,28 @@ pub fn IsPresent() -> Result<bool> {
         EnvKESClientPassword,
         EnvKESServerCA,
     ]);
-    // We have to handle a special case for MINIO_KMS_SECRET_KEY and
-    // MINIO_KMS_SECRET_KEY_FILE. The docker image always sets the
-    // MINIO_KMS_SECRET_KEY_FILE - either to the argument passed to
+    // We have to handle a special case for S3LITE_KMS_SECRET_KEY and
+    // S3LITE_KMS_SECRET_KEY_FILE. The docker image always sets the
+    // S3LITE_KMS_SECRET_KEY_FILE - either to the argument passed to
     // the container or to a default string (e.g. "srv_master_key").
     //
     // We have to distinguish a explicit config from an implicit. Hence,
     // we unset the env. vars if they are set but empty or contain a path
     // which does not exist. The downside of this check is that if
-    // MINIO_KMS_SECRET_KEY_FILE is set to a path that does not exist,
+    // S3LITE_KMS_SECRET_KEY_FILE is set to a path that does not exist,
     // the server does not complain and start without a KMS config.
     //
     // Until the container image changes, this behavior has to be preserved.
-    if isPresent(&[EnvKMSSecretKey]) && std::env::var(EnvKMSSecretKey).unwrap_or_default() == "" {
-        std::env::remove_var(EnvKMSSecretKey);
+    if isPresent(&[EnvKMSSecretKey]) && envname::var(EnvKMSSecretKey).unwrap_or_default() == "" {
+        envname::remove_var(EnvKMSSecretKey);
     }
     if isPresent(&[EnvKMSSecretKeyFile]) {
-        let filename = std::env::var(EnvKMSSecretKeyFile).unwrap_or_default();
+        let filename = envname::var(EnvKMSSecretKeyFile).unwrap_or_default();
         if filename == "" {
-            std::env::remove_var(EnvKMSSecretKeyFile);
+            envname::remove_var(EnvKMSSecretKeyFile);
         } else if let Err(err) = std::fs::metadata(&filename) {
             if err.kind() == std::io::ErrorKind::NotFound {
-                std::env::remove_var(EnvKMSSecretKeyFile);
+                envname::remove_var(EnvKMSSecretKeyFile);
             }
         }
     }

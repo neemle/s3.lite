@@ -13,7 +13,7 @@ use crate::pkg::env;
 
 // EnvIdentityTLSEnabled is an environment variable that controls whether the X.509
 // TLS STS API is enabled. By default, if not set, it is enabled.
-pub const EnvIdentityTLSEnabled: &str = "MINIO_IDENTITY_TLS_ENABLE";
+pub const EnvIdentityTLSEnabled: &str = "S3LITE_IDENTITY_TLS_ENABLE";
 
 // EnvIdentityTLSSkipVerify is an environment variable that controls whether
 // s3.lite verifies the client certificate present by the client
@@ -24,7 +24,7 @@ pub const EnvIdentityTLSEnabled: &str = "MINIO_IDENTITY_TLS_ENABLE";
 // when debugging or testing a setup since it allows arbitrary
 // clients to obtain temp. credentials with arbitrary policy
 // permissions - including admin permissions.
-pub const EnvIdentityTLSSkipVerify: &str = "MINIO_IDENTITY_TLS_SKIP_VERIFY";
+pub const EnvIdentityTLSSkipVerify: &str = "S3LITE_IDENTITY_TLS_SKIP_VERIFY";
 
 // Config contains the STS TLS configuration for generating temp.
 // credentials and mapping client certificates to S3 policies.

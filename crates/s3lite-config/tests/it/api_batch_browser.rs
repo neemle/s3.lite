@@ -69,16 +69,16 @@ fn api_values_from_the_kvs() {
 #[test]
 fn api_env_overrides_the_kvs() {
     let _e = env_with(&[
-        ("MINIO_API_REQUESTS_MAX", "8"),
-        ("MINIO_API_CLUSTER_DEADLINE", "3s"),
-        ("MINIO_API_CORS_ALLOW_ORIGIN", "https://x"),
-        ("MINIO_API_OBJECT_MAX_VERSIONS", "5"),
-        ("MINIO_API_STALE_UPLOADS_EXPIRY", "1h"),
-        ("MINIO_API_SYNC_EVENTS", "on"),
-        ("MINIO_API_ROOT_ACCESS", "off"),
-        ("MINIO_API_GZIP_OBJECTS", "on"),
-        ("MINIO_API_ODIRECT", "off"),
-        ("MINIO_API_DISABLE_ODIRECT", "on"),
+        ("S3LITE_API_REQUESTS_MAX", "8"),
+        ("S3LITE_API_CLUSTER_DEADLINE", "3s"),
+        ("S3LITE_API_CORS_ALLOW_ORIGIN", "https://x"),
+        ("S3LITE_API_OBJECT_MAX_VERSIONS", "5"),
+        ("S3LITE_API_STALE_UPLOADS_EXPIRY", "1h"),
+        ("S3LITE_API_SYNC_EVENTS", "on"),
+        ("S3LITE_API_ROOT_ACCESS", "off"),
+        ("S3LITE_API_GZIP_OBJECTS", "on"),
+        ("S3LITE_API_ODIRECT", "off"),
+        ("S3LITE_API_DISABLE_ODIRECT", "on"),
     ]);
     let c = api::LookupConfig(&api::DefaultKVS).unwrap();
     assert_eq!(c.RequestsMax, 8);
@@ -90,16 +90,26 @@ fn api_env_overrides_the_kvs() {
 }
 
 #[test]
+fn api_env_names_follow_the_primary_prefix_with_the_legacy_ones_as_aliases() {
+    let mut e = env_with(&[("MINIO_API_REQUESTS_MAX", "8")]);
+    assert_eq!(api::LookupConfig(&api::DefaultKVS).unwrap().RequestsMax, 8, "the legacy spelling is read");
+    e.set("SILO_API_REQUESTS_MAX", "7");
+    assert_eq!(api::LookupConfig(&api::DefaultKVS).unwrap().RequestsMax, 8, "MINIO_ beats SILO_");
+    e.set("S3LITE_API_REQUESTS_MAX", "9");
+    assert_eq!(api::LookupConfig(&api::DefaultKVS).unwrap().RequestsMax, 9, "the primary spelling wins");
+}
+
+#[test]
 fn api_legacy_env_names() {
     // the legacy variable is only read when the key has no value in the KVS
-    let _e = env_with(&[("MINIO_DELETE_CLEANUP_INTERVAL", "2m"), ("_MINIO_OBJECT_MAX_VERSIONS", "11")]);
+    let _e = env_with(&[("S3LITE_DELETE_CLEANUP_INTERVAL", "2m"), ("_S3LITE_OBJECT_MAX_VERSIONS", "11")]);
     assert_eq!(api::LookupConfig(&api::DefaultKVS).unwrap().DeleteCleanupInterval, SignedDuration(300 * SEC));
     let c = api::LookupConfig(&with(&api::DefaultKVS, &[("delete_cleanup_interval", ""), ("object_max_versions", "")])).unwrap();
     assert_eq!(c.DeleteCleanupInterval, SignedDuration(120 * SEC));
     assert_eq!(c.ObjectMaxVersions, 11);
     drop(_e);
     // the new variable beats the legacy one
-    let _e = env_with(&[("MINIO_API_DELETE_CLEANUP_INTERVAL", "4m"), ("MINIO_DELETE_CLEANUP_INTERVAL", "2m")]);
+    let _e = env_with(&[("S3LITE_API_DELETE_CLEANUP_INTERVAL", "4m"), ("S3LITE_DELETE_CLEANUP_INTERVAL", "2m")]);
     let c = api::LookupConfig(&with(&api::DefaultKVS, &[("delete_cleanup_interval", "")])).unwrap();
     assert_eq!(c.DeleteCleanupInterval, SignedDuration(240 * SEC));
 }
@@ -130,11 +140,11 @@ fn api_rejects_invalid_values() {
         assert!(err.contains(want), "{pairs:?}: {err}");
     }
     drop(_e);
-    let _e = env_with(&[("MINIO_API_OBJECT_MAX_VERSIONS", "0")]);
+    let _e = env_with(&[("S3LITE_API_OBJECT_MAX_VERSIONS", "0")]);
     let err = api::LookupConfig(&api::DefaultKVS).unwrap_err().to_string();
     assert!(err.contains("invalid object max versions value: 0"), "{err}");
     drop(_e);
-    let _e = env_with(&[("MINIO_API_OBJECT_MAX_VERSIONS", "lots")]);
+    let _e = env_with(&[("S3LITE_API_OBJECT_MAX_VERSIONS", "lots")]);
     assert!(api::LookupConfig(&api::DefaultKVS).is_err());
 }
 
@@ -187,7 +197,7 @@ fn batch_defaults_values_and_env() {
     assert_eq!(c.KeyRotationWait(), Duration::from_secs(2));
     assert_eq!(c.ExpirationWait(), Duration::from_secs(60));
     drop(_e);
-    let _e = env_with(&[("MINIO_BATCH_REPLICATION_WORKERS_WAIT", "5s")]);
+    let _e = env_with(&[("S3LITE_BATCH_REPLICATION_WORKERS_WAIT", "5s")]);
     assert_eq!(batch::LookupConfig(&batch::DefaultKVS).unwrap().ReplicationWait(), Duration::from_secs(5));
 }
 
@@ -244,7 +254,7 @@ fn browser_defaults_values_and_env() {
     assert_eq!((c.IsHSTSIncludeSubdomains().as_str(), c.IsHSTSPreload().as_str()), ("on", "on"));
     assert_eq!((c.GetReferPolicy().as_str(), c.GetCSPolicy().as_str()), ("no-referrer", "default-src 'none'"));
     drop(_e);
-    let _e = env_with(&[("MINIO_BROWSER_HSTS_SECONDS", "60"), ("MINIO_BROWSER_REFERRER_POLICY", "origin"), ("MINIO_BROWSER_CONTENT_SECURITY_POLICY", "x")]);
+    let _e = env_with(&[("S3LITE_BROWSER_HSTS_SECONDS", "60"), ("S3LITE_BROWSER_REFERRER_POLICY", "origin"), ("S3LITE_BROWSER_CONTENT_SECURITY_POLICY", "x")]);
     let c = browser::LookupConfig(&browser::DefaultKVS).unwrap();
     assert_eq!((c.HSTSSeconds, c.ReferrerPolicy.as_str(), c.CSPPolicy.as_str()), (60, "origin", "x"));
 }

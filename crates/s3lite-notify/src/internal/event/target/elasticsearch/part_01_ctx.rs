@@ -36,14 +36,14 @@ pub const ElasticQueueLimit: &str = "queue_limit";
 pub const ElasticUsername: &str = "username";
 pub const ElasticPassword: &str = "password";
 
-pub const EnvElasticEnable: &str = "MINIO_NOTIFY_ELASTICSEARCH_ENABLE";
-pub const EnvElasticFormat: &str = "MINIO_NOTIFY_ELASTICSEARCH_FORMAT";
-pub const EnvElasticURL: &str = "MINIO_NOTIFY_ELASTICSEARCH_URL";
-pub const EnvElasticIndex: &str = "MINIO_NOTIFY_ELASTICSEARCH_INDEX";
-pub const EnvElasticQueueDir: &str = "MINIO_NOTIFY_ELASTICSEARCH_QUEUE_DIR";
-pub const EnvElasticQueueLimit: &str = "MINIO_NOTIFY_ELASTICSEARCH_QUEUE_LIMIT";
-pub const EnvElasticUsername: &str = "MINIO_NOTIFY_ELASTICSEARCH_USERNAME";
-pub const EnvElasticPassword: &str = "MINIO_NOTIFY_ELASTICSEARCH_PASSWORD";
+pub const EnvElasticEnable: &str = "S3LITE_NOTIFY_ELASTICSEARCH_ENABLE";
+pub const EnvElasticFormat: &str = "S3LITE_NOTIFY_ELASTICSEARCH_FORMAT";
+pub const EnvElasticURL: &str = "S3LITE_NOTIFY_ELASTICSEARCH_URL";
+pub const EnvElasticIndex: &str = "S3LITE_NOTIFY_ELASTICSEARCH_INDEX";
+pub const EnvElasticQueueDir: &str = "S3LITE_NOTIFY_ELASTICSEARCH_QUEUE_DIR";
+pub const EnvElasticQueueLimit: &str = "S3LITE_NOTIFY_ELASTICSEARCH_QUEUE_LIMIT";
+pub const EnvElasticUsername: &str = "S3LITE_NOTIFY_ELASTICSEARCH_USERNAME";
+pub const EnvElasticPassword: &str = "S3LITE_NOTIFY_ELASTICSEARCH_PASSWORD";
 
 // ESSupportStatus is a typed string representing the support status for
 // Elasticsearch

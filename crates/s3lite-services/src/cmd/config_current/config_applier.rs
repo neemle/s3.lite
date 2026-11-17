@@ -253,7 +253,7 @@ impl<'a> ConfigApplier<'a> {
 
         self.app.cfg.auto_encryption.store(crypto::LookupAutoEncryption(), Ordering::SeqCst); // Enable auto-encryption if enabled
         if self.app.cfg.auto_encryption.load(Ordering::SeqCst) && self.app.cfg.kms.read().is_none() {
-            logger::Fatal(&anyhow!("no KMS configured"), "MINIO_KMS_AUTO_ENCRYPTION requires a valid KMS configuration", &[]);
+            logger::Fatal(&anyhow!("no KMS configured"), "S3LITE_KMS_AUTO_ENCRYPTION requires a valid KMS configuration", &[]);
         }
     }
 

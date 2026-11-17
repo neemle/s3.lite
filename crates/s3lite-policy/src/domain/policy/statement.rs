@@ -18,9 +18,9 @@ pub struct Statement {
 /// legacyBucketResourceMatch, when true, restores the historical behavior in which a bucket-level request (empty
 /// object name) is matched against policy resources as "bucket/", so an object-only pattern such as
 /// "arn:aws:s3:::bucket/*" also matches bucket-level actions. It is read once from
-/// MINIO_API_LEGACY_BUCKET_RESOURCE_MATCH=on and can be set with SetLegacyBucketResourceMatch.
+/// S3LITE_API_LEGACY_BUCKET_RESOURCE_MATCH=on and can be set with SetLegacyBucketResourceMatch.
 static LEGACY_BUCKET_RESOURCE_MATCH: Lazy<AtomicBool> =
-    Lazy::new(|| AtomicBool::new(std::env::var("MINIO_API_LEGACY_BUCKET_RESOURCE_MATCH").map_or(false, |v| v == "on")));
+    Lazy::new(|| AtomicBool::new(s3lite_kernel::pkg::envname::var("S3LITE_API_LEGACY_BUCKET_RESOURCE_MATCH").map_or(false, |v| v == "on")));
 
 /// SetLegacyBucketResourceMatch toggles the compatibility shim documented on legacyBucketResourceMatch. Call it
 /// once during startup, before serving requests.

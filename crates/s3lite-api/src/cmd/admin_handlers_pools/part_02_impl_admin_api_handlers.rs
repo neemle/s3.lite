@@ -42,7 +42,7 @@ impl adminAPIHandlers {
 
 pub async fn proxyDecommissionRequest(rt: &RuntimeState, ctx: &Ctx, defaultEndPoint: &Endpoint, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) -> bool {
     let proxy = false;
-    let host = env::Get("_MINIO_DECOM_ENDPOINT_HOST", &defaultEndPoint.Host);
+    let host = env::Get("_S3LITE_DECOM_ENDPOINT_HOST", &defaultEndPoint.Host);
     if host == "" {
         return proxy;
     }

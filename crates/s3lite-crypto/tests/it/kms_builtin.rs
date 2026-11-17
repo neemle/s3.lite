@@ -1,4 +1,4 @@
-//! The static-key KMS (`MINIO_KMS_SECRET_KEY`): data keys, legacy ciphertexts, key management calls, metrics.
+//! The static-key KMS (`S3LITE_KMS_SECRET_KEY`): data keys, legacy ciphertexts, key management calls, metrics.
 use super::common::*;
 use aes_gcm::aead::{Aead, KeyInit, Payload};
 use hmac::{Hmac, Mac};

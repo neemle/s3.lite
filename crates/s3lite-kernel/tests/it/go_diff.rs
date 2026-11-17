@@ -210,18 +210,16 @@ fn env_semantics_match_s3lite_pkg_env() {
     let _g = env::LockSetEnv(); // the on/off switch and the process environment are shared with the other env tests
     env::SetEnvOn();
     use std::io::{Read, Write};
-    // empty = unset; Get trims; no MINIO_/S3LITE_ alias handling in pkg/env.
+    // empty = unset; Get trims. Deliberate deviation from the Go package: a name of the S3LITE_ family is also looked up under
+    // its legacy spellings (tests/it/envname.rs); every other name is looked up verbatim.
     std::env::set_var("PKGDIFF_ENV_A", "");
     assert!(!env::IsSet("PKGDIFF_ENV_A"));
     std::env::set_var("PKGDIFF_ENV_A", "  v 1 \t");
     assert!(env::IsSet("PKGDIFF_ENV_A"));
     assert_eq!(env::Get("PKGDIFF_ENV_A", "d"), "v 1");
     assert_eq!(env::Get("PKGDIFF_ENV_UNSET", "  d  "), "d");
-    std::env::set_var("SILO_PKGDIFF_ENV_B", "x");
-    assert_eq!(env::Get("MINIO_PKGDIFF_ENV_B", ""), "");
-    assert!(!env::IsSet("MINIO_PKGDIFF_ENV_B"));
-    std::env::set_var("MINIO_PKGDIFF_ENV_C", "y");
-    assert_eq!(env::Get("SILO_PKGDIFF_ENV_C", ""), "");
+    std::env::set_var("PKGDIFF_ENV_B", "x");
+    assert_eq!(env::Get("PKGDIFF_ENV_B_OTHER", ""), "", "no prefix games for names outside the family");
     // ints and durations
     std::env::set_var("PKGDIFF_ENV_I", " 42 ");
     assert_eq!(env::GetInt("PKGDIFF_ENV_I", 7).unwrap(), 42);

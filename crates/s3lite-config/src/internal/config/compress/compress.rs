@@ -24,10 +24,10 @@ pub const Extensions: &str = "extensions";
 pub const AllowEncrypted: &str = "allow_encryption";
 pub const MimeTypes: &str = "mime_types";
 
-pub const EnvCompressState: &str = "MINIO_COMPRESSION_ENABLE";
-pub const EnvCompressAllowEncryption: &str = "MINIO_COMPRESSION_ALLOW_ENCRYPTION";
-pub const EnvCompressExtensions: &str = "MINIO_COMPRESSION_EXTENSIONS";
-pub const EnvCompressMimeTypes: &str = "MINIO_COMPRESSION_MIME_TYPES";
+pub const EnvCompressState: &str = "S3LITE_COMPRESSION_ENABLE";
+pub const EnvCompressAllowEncryption: &str = "S3LITE_COMPRESSION_ALLOW_ENCRYPTION";
+pub const EnvCompressExtensions: &str = "S3LITE_COMPRESSION_EXTENSIONS";
+pub const EnvCompressMimeTypes: &str = "S3LITE_COMPRESSION_MIME_TYPES";
 
 // Include-list for compression.
 pub const DefaultExtensions: &str = ".txt,.log,.csv,.json,.tar,.xml,.bin";
@@ -115,7 +115,7 @@ pub fn LookupConfig(kvs: &config::KVS) -> Result<Config> {
     if compressExtensions != "" {
         let extensions = match parseCompressIncludes(&compressExtensions) {
             Ok(v) => v,
-            Err(err) => return Err(anyhow!("{}: Invalid MINIO_COMPRESSION_EXTENSIONS value (`{:?}`)", err, Vec::<String>::new())),
+            Err(err) => return Err(anyhow!("{}: Invalid S3LITE_COMPRESSION_EXTENSIONS value (`{:?}`)", err, Vec::<String>::new())),
         };
         cfg.Extensions = extensions;
     }
@@ -123,7 +123,7 @@ pub fn LookupConfig(kvs: &config::KVS) -> Result<Config> {
     if compressExtensionsLegacy != "" {
         let extensions = match parseCompressIncludes(&compressExtensionsLegacy) {
             Ok(v) => v,
-            Err(err) => return Err(anyhow!("{}: Invalid MINIO_COMPRESS_EXTENSIONS value (`{:?}`)", err, Vec::<String>::new())),
+            Err(err) => return Err(anyhow!("{}: Invalid S3LITE_COMPRESS_EXTENSIONS value (`{:?}`)", err, Vec::<String>::new())),
         };
         cfg.Extensions = extensions;
     }
@@ -131,7 +131,7 @@ pub fn LookupConfig(kvs: &config::KVS) -> Result<Config> {
     if compressMimeTypes != "" {
         let mimeTypes = match parseCompressIncludes(&compressMimeTypes) {
             Ok(v) => v,
-            Err(err) => return Err(anyhow!("{}: Invalid MINIO_COMPRESSION_MIME_TYPES value (`{:?}`)", err, Vec::<String>::new())),
+            Err(err) => return Err(anyhow!("{}: Invalid S3LITE_COMPRESSION_MIME_TYPES value (`{:?}`)", err, Vec::<String>::new())),
         };
         cfg.MimeTypes = mimeTypes;
     }
@@ -139,7 +139,7 @@ pub fn LookupConfig(kvs: &config::KVS) -> Result<Config> {
     if compressMimeTypesLegacy1 != "" {
         let mimeTypes = match parseCompressIncludes(&compressMimeTypesLegacy1) {
             Ok(v) => v,
-            Err(err) => return Err(anyhow!("{}: Invalid MINIO_COMPRESS_MIMETYPES value (`{:?}`)", err, Vec::<String>::new())),
+            Err(err) => return Err(anyhow!("{}: Invalid S3LITE_COMPRESS_MIMETYPES value (`{:?}`)", err, Vec::<String>::new())),
         };
         cfg.MimeTypes = mimeTypes;
     }
@@ -147,7 +147,7 @@ pub fn LookupConfig(kvs: &config::KVS) -> Result<Config> {
     if compressMimeTypesLegacy2 != "" {
         let mimeTypes = match parseCompressIncludes(&compressMimeTypesLegacy2) {
             Ok(v) => v,
-            Err(err) => return Err(anyhow!("{}: Invalid MINIO_COMPRESS_MIME_TYPES value (`{:?}`)", err, Vec::<String>::new())),
+            Err(err) => return Err(anyhow!("{}: Invalid S3LITE_COMPRESS_MIME_TYPES value (`{:?}`)", err, Vec::<String>::new())),
         };
         cfg.MimeTypes = mimeTypes;
     }

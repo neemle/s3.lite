@@ -19,11 +19,11 @@ pub const CoreDNSPath: &str = "coredns_path";
 pub const ClientCert: &str = "client_cert";
 pub const ClientCertKey: &str = "client_cert_key";
 
-pub const EnvEtcdEndpoints: &str = "MINIO_ETCD_ENDPOINTS";
-pub const EnvEtcdPathPrefix: &str = "MINIO_ETCD_PATH_PREFIX";
-pub const EnvEtcdCoreDNSPath: &str = "MINIO_ETCD_COREDNS_PATH";
-pub const EnvEtcdClientCert: &str = "MINIO_ETCD_CLIENT_CERT";
-pub const EnvEtcdClientCertKey: &str = "MINIO_ETCD_CLIENT_CERT_KEY";
+pub const EnvEtcdEndpoints: &str = "S3LITE_ETCD_ENDPOINTS";
+pub const EnvEtcdPathPrefix: &str = "S3LITE_ETCD_PATH_PREFIX";
+pub const EnvEtcdCoreDNSPath: &str = "S3LITE_ETCD_COREDNS_PATH";
+pub const EnvEtcdClientCert: &str = "S3LITE_ETCD_CLIENT_CERT";
+pub const EnvEtcdClientCertKey: &str = "S3LITE_ETCD_CLIENT_CERT_KEY";
 
 // DefaultKVS - default KV settings for etcd.
 pub static DefaultKVS: once_cell::sync::Lazy<config::KVS> = once_cell::sync::Lazy::new(|| {

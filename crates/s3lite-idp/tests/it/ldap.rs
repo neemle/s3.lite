@@ -52,9 +52,9 @@ fn lookup_builds_an_enabled_configuration_from_the_stored_values() {
 fn lookup_applies_the_environment_and_the_skip_verify_flag() {
     let srv = Server::dir(testdir::standard());
     let _e = env_with(&[
-        ("MINIO_IDENTITY_LDAP_TLS_SKIP_VERIFY", "on"),
-        ("MINIO_IDENTITY_LDAP_STS_TRUSTED_PROXIES", "10.0.0.0/8,192.168.1.5"),
-        ("MINIO_IDENTITY_LDAP_SERVER_ADDR", &srv.addr()),
+        ("S3LITE_IDENTITY_LDAP_TLS_SKIP_VERIFY", "on"),
+        ("S3LITE_IDENTITY_LDAP_STS_TRUSTED_PROXIES", "10.0.0.0/8,192.168.1.5"),
+        ("S3LITE_IDENTITY_LDAP_SERVER_ADDR", &srv.addr()),
     ]);
     let mut c = cfg(&[&lines("127.0.0.1:1")]);
     let (l, err) = ldap::Lookup(&mut c, None);

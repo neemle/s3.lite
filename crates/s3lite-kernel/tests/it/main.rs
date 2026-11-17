@@ -10,6 +10,7 @@ mod ellipses;
 mod go_diff;
 mod host_port;
 mod env;
+mod envname;
 mod ioutil;
 mod lsync;
 mod net;

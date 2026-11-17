@@ -118,15 +118,15 @@ fn site_lookup_rejects_invalid_values() {
 
 #[test]
 fn site_lookup_reads_the_env_overrides() {
-    let _e = env_with(&[("MINIO_SITE_NAME", "from-env"), ("MINIO_SITE_REGION", "eu-north-1")]);
+    let _e = env_with(&[("S3LITE_SITE_NAME", "from-env"), ("S3LITE_SITE_REGION", "eu-north-1")]);
     let s = config::LookupSite(&kvs(&[("name", "stored"), ("region", "stored-region")]), &kvs(&[])).unwrap();
     assert_eq!((s.Name().as_str(), s.Region().as_str()), ("from-env", "eu-north-1"));
     drop(_e);
-    // MINIO_REGION and the legacy MINIO_REGION_NAME win over the site region
-    let _e = env_with(&[("MINIO_REGION", "us-east-2")]);
+    // S3LITE_REGION and the legacy S3LITE_REGION_NAME win over the site region
+    let _e = env_with(&[("S3LITE_REGION", "us-east-2")]);
     assert_eq!(config::LookupSite(&kvs(&[("region", "other")]), &kvs(&[])).unwrap().Region(), "us-east-2");
     drop(_e);
-    let _e = env_with(&[("MINIO_REGION_NAME", "legacy-env-1")]);
+    let _e = env_with(&[("S3LITE_REGION_NAME", "legacy-env-1")]);
     assert_eq!(config::LookupSite(&kvs(&[("region", "other")]), &kvs(&[])).unwrap().Region(), "legacy-env-1");
 }
 
@@ -142,10 +142,10 @@ fn worm_lookup_reads_env() {
     let _e = clean();
     assert!(!config::LookupWorm().unwrap());
     drop(_e);
-    let _e = env_with(&[("MINIO_WORM", "on")]);
+    let _e = env_with(&[("S3LITE_WORM", "on")]);
     assert!(config::LookupWorm().unwrap());
     drop(_e);
-    let _e = env_with(&[("MINIO_WORM", "sometimes")]);
+    let _e = env_with(&[("S3LITE_WORM", "sometimes")]);
     assert!(config::LookupWorm().is_err());
 }
 
@@ -174,13 +174,13 @@ fn constants_are_the_contract_with_mc() {
     assert_eq!(config::SubSystemSeparator, ":");
     assert_eq!(config::KvSeparator, "=");
     assert_eq!(config::KvNewline, "\n");
-    assert_eq!(config::EnvPrefix, "MINIO_");
+    assert_eq!(config::EnvPrefix, "S3LITE_");
     assert_eq!(config::EnvWordDelimiter, "_");
     assert_eq!(config::ValueSeparator, ",");
     assert_eq!(config::MinExpiration, 900);
     assert_eq!(config::MaxExpiration, 31_536_000);
-    assert_eq!(config::EnvRootUser, "MINIO_ROOT_USER");
-    assert_eq!(config::EnvRootPassword, "MINIO_ROOT_PASSWORD");
+    assert_eq!(config::EnvRootUser, "S3LITE_ROOT_USER");
+    assert_eq!(config::EnvRootPassword, "S3LITE_ROOT_PASSWORD");
 }
 
 #[test]

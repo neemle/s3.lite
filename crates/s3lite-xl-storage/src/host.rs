@@ -17,7 +17,7 @@
 //!
 //! [`DefaultXlStorageHost`] (library use, unit tests) answers with the value the static has before the server starts:
 //! the default drive timeout, no node name, a bus and OS counters of its own, no CI / single-drive / sync mode, root
-//! disk threshold `0`, active monitoring as the `_MINIO_DRIVE_ACTIVE_MONITORING` variable says (on by default), the
+//! disk threshold `0`, active monitoring as the `_S3LITE_DRIVE_ACTIVE_MONITORING` variable says (on by default), the
 //! default inline block, no O_DIRECT, a plain heap buffer, a throttled scanner, a scanner and a walker that report
 //! "not installed", a `format.json` that is read as it is (no migration) and no temporary-area cleanup.
 use crate::cmd::{osMetrics, xlStorage};
@@ -86,7 +86,7 @@ pub trait XlStorageHost: Send + Sync + 'static {
     }
     /// `globalDriveMonitoring`: actively probe drive writability in the background.
     fn drive_active_monitoring(&self) -> bool {
-        s3lite_kernel::pkg::env::Get("_MINIO_DRIVE_ACTIVE_MONITORING", "on") == "on"
+        s3lite_kernel::pkg::env::Get("_S3LITE_DRIVE_ACTIVE_MONITORING", "on") == "on"
     }
     /// `globalStorageClass.InlineBlock()`: objects up to this size are stored inline in xl.meta.
     fn inline_block(&self) -> i64 {

@@ -17,9 +17,9 @@
 //!   `retry_interval=3s`, `http_timeout=5s`, `sasl_mechanism=plain`, everything else empty/off).
 //! * `LookupConfigForSubSys(ctx, scfg, subsys)` builds the `Config` of one sub-system (`logger_webhook`,
 //!   `audit_webhook`, `audit_kafka`; any other name yields an empty `Config`). Precedence per key: environment
-//!   (`MINIO_LOGGER_WEBHOOK_<KEY>[_<TARGET>]`, `MINIO_AUDIT_WEBHOOK_...`, `MINIO_AUDIT_KAFKA_...`) over the stored
-//!   key/value set over the default. The legacy `MINIO_LOGGER_HTTP_ENDPOINT[_<TARGET>]` and
-//!   `MINIO_AUDIT_LOGGER_HTTP_ENDPOINT[_<TARGET>]` variables enable a target and win over a stored one of the same
+//!   (`S3LITE_LOGGER_WEBHOOK_<KEY>[_<TARGET>]`, `S3LITE_AUDIT_WEBHOOK_...`, `S3LITE_AUDIT_KAFKA_...`) over the stored
+//!   key/value set over the default. The legacy `S3LITE_LOGGER_HTTP_ENDPOINT[_<TARGET>]` and
+//!   `S3LITE_AUDIT_LOGGER_HTTP_ENDPOINT[_<TARGET>]` variables enable a target and win over a stored one of the same
 //!   name; an unparsable legacy endpoint is skipped and reported once through `LogOnceIf`. Validation errors:
 //!   `queue_size`/`batch_size` must be positive, `max_retry` not negative, `retry_interval` at most 1 minute,
 //!   `http_timeout` at least 1 second, the endpoint an http(s) URL, a client certificate needs its key, unknown keys

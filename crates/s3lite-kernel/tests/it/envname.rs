@@ -1,0 +1,126 @@
+//! Environment names: `S3LITE_` is the primary spelling, `MINIO_` and `SILO_` are legacy aliases of the same variable.
+//! The process environment is shared, so every test holds `LockSetEnv()` and uses names of its own.
+use s3lite_kernel::pkg::env::{self, Get, IsSet, List};
+use s3lite_kernel::pkg::envname;
+
+fn guard() -> parking_lot::MutexGuard<'static, ()> {
+    let g = env::LockSetEnv();
+    env::SetEnvOn();
+    g
+}
+
+fn clear(stem: &str) {
+    ["S3LITE_", "MINIO_", "SILO_", "_S3LITE_", "_MINIO_"].iter().for_each(|p| std::env::remove_var(format!("{p}{stem}")));
+}
+
+#[test]
+fn the_primary_name_wins_over_the_aliases() {
+    let _g = guard();
+    clear("ENVNAME_WIN");
+    std::env::set_var("SILO_ENVNAME_WIN", "oldest");
+    assert_eq!(Get("S3LITE_ENVNAME_WIN", ""), "oldest", "the oldest alias is read");
+    std::env::set_var("MINIO_ENVNAME_WIN", "upstream");
+    assert_eq!(Get("S3LITE_ENVNAME_WIN", ""), "upstream", "MINIO_ beats SILO_");
+    std::env::set_var("S3LITE_ENVNAME_WIN", "primary");
+    assert_eq!(Get("S3LITE_ENVNAME_WIN", ""), "primary", "S3LITE_ beats both");
+    assert_eq!(Get("MINIO_ENVNAME_WIN", ""), "primary", "a legacy key resolves to the same variable");
+    std::env::set_var("S3LITE_ENVNAME_WIN", "  ");
+    assert_eq!(Get("S3LITE_ENVNAME_WIN", ""), "upstream", "a blank primary value does not shadow an alias");
+    clear("ENVNAME_WIN");
+    assert!(!IsSet("S3LITE_ENVNAME_WIN"));
+}
+
+#[test]
+fn an_alias_alone_is_enough_for_every_reader() {
+    let _g = guard();
+    clear("ENVNAME_ALIAS");
+    std::env::set_var("MINIO_ENVNAME_ALIAS", "7");
+    assert!(IsSet("S3LITE_ENVNAME_ALIAS"));
+    assert_eq!(env::GetInt("S3LITE_ENVNAME_ALIAS", 1).unwrap(), 7);
+    assert_eq!(envname::var("S3LITE_ENVNAME_ALIAS").as_deref(), Some("7"));
+    assert!(envname::var_os("S3LITE_ENVNAME_ALIAS").is_some());
+    clear("ENVNAME_ALIAS");
+    std::env::set_var("_MINIO_ENVNAME_ALIAS", "dbg");
+    assert_eq!(envname::var("_S3LITE_ENVNAME_ALIAS").as_deref(), Some("dbg"), "debug switches follow the same rule");
+    clear("ENVNAME_ALIAS");
+}
+
+#[test]
+fn dynamic_target_names_work_with_both_prefixes() {
+    let _g = guard();
+    clear("ENVNAME_NOTIFY_ENABLE_primary");
+    clear("ENVNAME_NOTIFY_ENABLE_legacy");
+    std::env::set_var("S3LITE_ENVNAME_NOTIFY_ENABLE_primary", "on");
+    std::env::set_var("MINIO_ENVNAME_NOTIFY_ENABLE_legacy", "on");
+    std::env::set_var("SILO_ENVNAME_NOTIFY_ENABLE_primary", "off");
+    let mut names = List("S3LITE_ENVNAME_NOTIFY_ENABLE_");
+    names.sort();
+    assert_eq!(names, ["S3LITE_ENVNAME_NOTIFY_ENABLE_legacy", "S3LITE_ENVNAME_NOTIFY_ENABLE_primary"], "one entry per variable, primary spelling");
+    assert_eq!(List("MINIO_ENVNAME_NOTIFY_ENABLE_").len(), 2, "the prefix may be given in a legacy spelling");
+    assert_eq!(Get("S3LITE_ENVNAME_NOTIFY_ENABLE_legacy", ""), "on");
+    assert_eq!(Get("S3LITE_ENVNAME_NOTIFY_ENABLE_primary", ""), "on", "the primary spelling beats the SILO_ one");
+    clear("ENVNAME_NOTIFY_ENABLE_primary");
+    clear("ENVNAME_NOTIFY_ENABLE_legacy");
+}
+
+#[test]
+fn set_var_stores_the_primary_spelling_and_remove_var_clears_all() {
+    let _g = guard();
+    clear("ENVNAME_SET");
+    std::env::set_var("MINIO_ENVNAME_SET", "from-shell");
+    envname::set_var("MINIO_ENVNAME_SET", "from-file");
+    assert_eq!(std::env::var("S3LITE_ENVNAME_SET").unwrap(), "from-file");
+    assert_eq!(Get("S3LITE_ENVNAME_SET", ""), "from-file", "what was stored wins over the inherited alias");
+    envname::remove_var("S3LITE_ENVNAME_SET");
+    assert!(std::env::var_os("MINIO_ENVNAME_SET").is_none() && std::env::var_os("S3LITE_ENVNAME_SET").is_none());
+}
+
+#[test]
+fn a_remote_value_is_requested_under_the_spelling_that_carries_it() {
+    use std::io::{Read, Write};
+    let _g = guard();
+    clear("ENVNAME_REMOTE");
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = l.local_addr().unwrap().port();
+    let srv = std::thread::spawn(move || {
+        let (mut s, _) = l.accept().unwrap();
+        let mut buf = vec![0u8; 8192];
+        let n = s.read(&mut buf).unwrap();
+        let body = "remote-value";
+        write!(s, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body).unwrap();
+        String::from_utf8_lossy(&buf[..n]).to_string()
+    });
+    std::env::set_var("MINIO_ENVNAME_REMOTE", format!("env://u:p@127.0.0.1:{port}/v1/getenv"));
+    assert_eq!(Get("S3LITE_ENVNAME_REMOTE", ""), "remote-value");
+    let req = srv.join().unwrap();
+    assert!(req.contains("key=MINIO_ENVNAME_REMOTE"), "the remote server is asked for the name the operator set: {req}");
+    clear("ENVNAME_REMOTE");
+    std::env::remove_var("_MINIO_ENVNAME_REMOTE");
+}
+
+#[test]
+fn the_deprecation_notice_lists_names_and_never_a_value() {
+    let _g = guard();
+    clear("ENVNAME_WARN_A");
+    clear("ENVNAME_WARN_B");
+    std::env::set_var("MINIO_ENVNAME_WARN_A", "secret-value-a");
+    std::env::set_var("MINIO_ENVNAME_WARN_B", "secret-value-b");
+    std::env::set_var("S3LITE_ENVNAME_WARN_B", "secret-value-c");
+    let text = envname::legacy_warning(&[]).expect("legacy names are set");
+    assert!(text.contains("MINIO_ENVNAME_WARN_A") && text.contains("S3LITE_ENVNAME_WARN_A"), "{text}");
+    assert!(text.contains("ignored because the S3LITE_ name is set too") && text.contains("MINIO_ENVNAME_WARN_B"), "{text}");
+    assert!(!text.contains("secret-value"), "values never reach the notice: {text}");
+    clear("ENVNAME_WARN_A");
+    clear("ENVNAME_WARN_B");
+}
+
+#[test]
+fn legacy_names_seen_in_an_env_file_are_reported_as_used() {
+    let _g = guard();
+    clear("ENVNAME_FILE");
+    envname::set_var("MINIO_ENVNAME_FILE", "v"); // stored under the primary spelling, as the env file loader does
+    let u = envname::legacy_use(&["MINIO_ENVNAME_FILE".to_string()]);
+    assert!(u.used.contains(&"MINIO_ENVNAME_FILE".to_string()), "{u:?}");
+    assert!(!u.shadowed.contains(&"MINIO_ENVNAME_FILE".to_string()));
+    clear("ENVNAME_FILE");
+}

@@ -17,11 +17,11 @@ pub const browserHSTSPreload: &str = "hsts_preload";
 // browserReferrerPolicy setting name for Referrer-Policy response header
 pub const browserReferrerPolicy: &str = "referrer_policy";
 
-pub const EnvBrowserCSPPolicy: &str = "MINIO_BROWSER_CONTENT_SECURITY_POLICY";
-pub const EnvBrowserHSTSSeconds: &str = "MINIO_BROWSER_HSTS_SECONDS";
-pub const EnvBrowserHSTSIncludeSubdomains: &str = "MINIO_BROWSER_HSTS_INCLUDE_SUB_DOMAINS";
-pub const EnvBrowserHSTSPreload: &str = "MINIO_BROWSER_HSTS_PRELOAD";
-pub const EnvBrowserReferrerPolicy: &str = "MINIO_BROWSER_REFERRER_POLICY";
+pub const EnvBrowserCSPPolicy: &str = "S3LITE_BROWSER_CONTENT_SECURITY_POLICY";
+pub const EnvBrowserHSTSSeconds: &str = "S3LITE_BROWSER_HSTS_SECONDS";
+pub const EnvBrowserHSTSIncludeSubdomains: &str = "S3LITE_BROWSER_HSTS_INCLUDE_SUB_DOMAINS";
+pub const EnvBrowserHSTSPreload: &str = "S3LITE_BROWSER_HSTS_PRELOAD";
+pub const EnvBrowserReferrerPolicy: &str = "S3LITE_BROWSER_REFERRER_POLICY";
 
 // DefaultKVS - default storage class config
 pub static DefaultKVS: once_cell::sync::Lazy<config::KVS> = once_cell::sync::Lazy::new(|| {

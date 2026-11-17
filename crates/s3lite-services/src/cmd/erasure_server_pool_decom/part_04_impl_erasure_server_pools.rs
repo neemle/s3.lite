@@ -31,7 +31,7 @@ impl erasureServerPools {
         let ctx = logger::SetReqInfo(ctx, logger::ReqInfo::default());
         let ctx = &ctx;
 
-        const envDecomWorkers: &str = "_MINIO_DECOMMISSION_WORKERS";
+        const envDecomWorkers: &str = "_S3LITE_DECOMMISSION_WORKERS";
         let mut workerSize = match env::GetInt(envDecomWorkers, pool.sets.len() as i64) {
             Ok(v) => v as usize,
             Err(err) => {

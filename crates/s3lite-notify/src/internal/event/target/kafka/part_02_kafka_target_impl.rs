@@ -193,7 +193,7 @@ impl KafkaTarget {
     }
 
     pub fn initKafka(&self) -> Result<()> {
-        if std::env::var("_MINIO_KAFKA_DEBUG").unwrap_or_default() != "" {
+        if s3lite_kernel::pkg::envname::var("_S3LITE_KAFKA_DEBUG").unwrap_or_default() != "" {
             // sarama.DebugLogger = log.Default()
         }
 

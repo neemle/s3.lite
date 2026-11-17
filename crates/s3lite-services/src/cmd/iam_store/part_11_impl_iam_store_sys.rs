@@ -22,7 +22,7 @@ impl IAMStoreSys {
 
     // LoadUser - attempts to load user info from storage and updates cache.
     pub async fn LoadUser(&self, ctx: &Ctx, accessKey: &str) -> Result<()> {
-        let groupLoad = env::Get("_MINIO_IAM_GROUP_REFRESH", config::EnableOff) == config::EnableOn;
+        let groupLoad = env::Get("_S3LITE_IAM_GROUP_REFRESH", config::EnableOff) == config::EnableOn;
 
         async fn newCachePopulate(store: &IAMStoreSys, accessKey: &str, groupLoad: bool, ctx: &Ctx) -> (Option<iamCache>, Option<Error>) {
             let mut newCache = newIamCache();

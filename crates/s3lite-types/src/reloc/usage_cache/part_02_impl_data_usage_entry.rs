@@ -180,7 +180,7 @@ impl dataUsageCache {
             return;
         }
 
-        // Appears to be printed with _MINIO_SERVER_DEBUG=off
+        // Appears to be printed with _S3LITE_SERVER_DEBUG=off
         // console.Debugf(" %d children found, compacting %v\n", total_, path)
 
         struct leaf {
@@ -223,7 +223,7 @@ impl dataUsageCache {
                 continue;
             }
             let mut flat = flat.unwrap();
-            // Appears to be printed with _MINIO_SERVER_DEBUG=off
+            // Appears to be printed with _S3LITE_SERVER_DEBUG=off
             // console.Debugf("compacting %v, removing %d children\n", candidate, removing)
 
             flat.Compacted = true;

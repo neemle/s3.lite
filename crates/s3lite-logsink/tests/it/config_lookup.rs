@@ -69,9 +69,9 @@ fn a_disabled_or_unparsable_enable_value_skips_the_target() {
 #[test]
 fn environment_variables_override_the_stored_values() {
     let _e = env_with(&[
-        ("MINIO_LOGGER_WEBHOOK_ENDPOINT", "http://env.local/in"),
-        ("MINIO_LOGGER_WEBHOOK_BATCH_SIZE", "10"),
-        ("MINIO_LOGGER_WEBHOOK_HTTP_TIMEOUT", "9s"),
+        ("S3LITE_LOGGER_WEBHOOK_ENDPOINT", "http://env.local/in"),
+        ("S3LITE_LOGGER_WEBHOOK_BATCH_SIZE", "10"),
+        ("S3LITE_LOGGER_WEBHOOK_HTTP_TIMEOUT", "9s"),
     ]);
     let c = lookup(config::LoggerWebhookSubSys, &webhook(&[])).unwrap();
     let t = &c.HTTP["_"];
@@ -81,7 +81,7 @@ fn environment_variables_override_the_stored_values() {
 
 #[test]
 fn a_target_that_only_exists_in_the_environment_is_found() {
-    let _e = env_with(&[("MINIO_LOGGER_WEBHOOK_ENABLE_T1", "on"), ("MINIO_LOGGER_WEBHOOK_ENDPOINT_T1", "http://t1.local/x")]);
+    let _e = env_with(&[("S3LITE_LOGGER_WEBHOOK_ENABLE_T1", "on"), ("S3LITE_LOGGER_WEBHOOK_ENDPOINT_T1", "http://t1.local/x")]);
     let c = logger::LookupConfigForSubSys(&ctx(), &config::Config::default(), config::LoggerWebhookSubSys).unwrap();
     assert_eq!(c.HTTP.keys().collect::<Vec<_>>(), vec!["T1"]);
     assert_eq!(c.HTTP["T1"].Name, "logger-T1");
@@ -89,7 +89,7 @@ fn a_target_that_only_exists_in_the_environment_is_found() {
 
 #[test]
 fn the_legacy_endpoint_variables_enable_a_default_and_a_named_target() {
-    let _e = env_with(&[("MINIO_LOGGER_HTTP_ENDPOINT", "http://legacy.local/a"), ("MINIO_LOGGER_HTTP_ENDPOINT_NAMED", "http://legacy.local/b")]);
+    let _e = env_with(&[("S3LITE_LOGGER_HTTP_ENDPOINT", "http://legacy.local/a"), ("S3LITE_LOGGER_HTTP_ENDPOINT_NAMED", "http://legacy.local/b")]);
     let c = logger::LookupConfigForSubSys(&ctx(), &config::Config::default(), config::LoggerWebhookSubSys).unwrap();
     assert_eq!(c.HTTP["_"].Endpoint.as_ref().unwrap().String(), "http://legacy.local/a");
     assert_eq!(c.HTTP["NAMED"].Endpoint.as_ref().unwrap().String(), "http://legacy.local/b");
@@ -98,14 +98,14 @@ fn the_legacy_endpoint_variables_enable_a_default_and_a_named_target() {
 
 #[test]
 fn a_legacy_target_wins_over_the_stored_one_of_the_same_name() {
-    let _e = env_with(&[("MINIO_LOGGER_HTTP_ENDPOINT", "http://legacy.local/a")]);
+    let _e = env_with(&[("S3LITE_LOGGER_HTTP_ENDPOINT", "http://legacy.local/a")]);
     let c = lookup(config::LoggerWebhookSubSys, &webhook(&[("endpoint", "http://stored.local/x".into())])).unwrap();
     assert_eq!(c.HTTP["_"].Endpoint.as_ref().unwrap().String(), "http://legacy.local/a");
 }
 
 #[test]
 fn an_unparsable_legacy_endpoint_is_skipped_and_reported_once() {
-    let _e = env_with(&[("MINIO_AUDIT_LOGGER_HTTP_ENDPOINT", "ftp://nope")]);
+    let _e = env_with(&[("S3LITE_AUDIT_LOGGER_HTTP_ENDPOINT", "ftp://nope")]);
     let c = logger::LookupConfigForSubSys(&ctx(), &config::Config::default(), config::AuditWebhookSubSys).unwrap();
     assert!(c.AuditWebhook.is_empty());
 }
@@ -134,7 +134,7 @@ fn an_unknown_key_is_rejected() {
 
 #[test]
 fn the_audit_webhook_has_its_own_names_and_environment() {
-    let _e = env_with(&[("MINIO_AUDIT_WEBHOOK_QUEUE_SIZE", "50")]);
+    let _e = env_with(&[("S3LITE_AUDIT_WEBHOOK_QUEUE_SIZE", "50")]);
     let c = lookup(config::AuditWebhookSubSys, &webhook(&[])).unwrap();
     let t = &c.AuditWebhook["_"];
     assert_eq!(t.Name, "audit-_");

@@ -63,7 +63,7 @@ impl Config {
     // ApplyEnv - applies the current subnet config to Console UI specific environment variables.
     pub fn ApplyEnv(&self) {
         // Do not expose inherited commercial-service credentials or an endpoint to
-        // the embedded Console. These names are outputs, not the MINIO_* input
+        // the embedded Console. These names are outputs, not the input
         // compatibility surface.
         std::env::remove_var("CONSOLE_SUBNET_LICENSE");
         std::env::remove_var("CONSOLE_SUBNET_API_KEY");
@@ -80,7 +80,7 @@ impl Config {
         self.BaseURL = "".to_string();
 
         // Retain the hidden compatibility input but deliberately ignore its value.
-        let _ = std::env::var("_MINIO_SUBNET_URL");
+        let _ = s3lite_kernel::pkg::envname::var("_S3LITE_SUBNET_URL");
         let _ = isDevEnv;
     }
 }
