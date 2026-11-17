@@ -9,7 +9,7 @@ use crate::read::{sse_headers, Read};
 use crate::reply::Sink;
 use anyhow::Error;
 use bytes::{Bytes, BytesMut};
-use futures::Stream;
+use futures::{Stream, StreamExt};
 use http::HeaderMap;
 use s3lite_ports::cmd::object_api_interface::{CheckPreconditionFn, ObjectOptions};
 use s3lite_ports::ports::object::{ObjectRef, ReadRequest};
@@ -209,7 +209,10 @@ async fn respond(mut rd: Read, gate: &Gate, gr: GetObjectReader, proxied: bool) 
         sink.writer().WriteHeader(206);
     }
     let args = rd.event_args(event::ObjectAccessedGet, &oi, sink.writer()).await;
-    let body = reader.take().map(|gr| StreamingBlob::wrap(PipeStream(pump(gr, args))));
+    let body = match reader.take() {
+        Some(gr) => Some(open_body(&rd.cx, pump(gr, args)).await?),
+        None => None,
+    };
     Ok(reply(body, sink))
 }
 
@@ -278,6 +281,22 @@ async fn stream(gr: &mut GetObjectReader, tx: &mpsc::Sender<Result<Bytes, std::i
     }
 }
 
+/// The body stream once the first block was read: the old handler wrote nothing before the first read succeeded, so a
+/// read that fails right away (not enough shards left) is an error response, not a 200 that dies without a body.
+async fn open_body(cx: &Cx, rx: mpsc::Receiver<Result<Bytes, std::io::Error>>) -> S3Result<StreamingBlob> {
+    match after_first_block(rx).await {
+        Ok(stream) => Ok(StreamingBlob::wrap(stream)),
+        Err(e) => Err(cx.fail(&Error::from(e))),
+    }
+}
+
+async fn after_first_block(
+    mut rx: mpsc::Receiver<Result<Bytes, std::io::Error>>,
+) -> Result<impl Stream<Item = Result<Bytes, std::io::Error>> + Send + Sync + 'static, std::io::Error> {
+    let first = rx.recv().await.transpose()?;
+    Ok(futures::stream::iter(first.map(Ok::<Bytes, std::io::Error>)).chain(PipeStream(rx)))
+}
+
 struct PipeStream(mpsc::Receiver<Result<Bytes, std::io::Error>>);
 
 impl Stream for PipeStream {
@@ -302,4 +321,35 @@ pub(crate) async fn delete_object(req: S3Request<DeleteObjectInput>) -> S3Result
         ..Default::default()
     };
     Ok(S3Response::with_status(out, http::StatusCode::NO_CONTENT))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_read_that_fails_at_once_is_an_error() {
+        let (tx, rx) = mpsc::channel(4);
+        tx.send(Err(std::io::Error::other("insufficient read quorum"))).await.unwrap();
+        assert!(after_first_block(rx).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn the_first_block_stays_in_front_of_the_rest() {
+        let (tx, rx) = mpsc::channel(4);
+        tx.send(Ok(Bytes::from_static(b"ab"))).await.unwrap();
+        tx.send(Err(std::io::Error::other("lost shard"))).await.unwrap();
+        drop(tx);
+        let items: Vec<_> = after_first_block(rx).await.unwrap().collect().await;
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0].as_ref().unwrap(), &Bytes::from_static(b"ab"));
+        assert!(items[1].is_err());
+    }
+
+    #[tokio::test]
+    async fn an_empty_object_is_an_empty_stream() {
+        let (tx, rx) = mpsc::channel::<Result<Bytes, std::io::Error>>(4);
+        drop(tx);
+        assert_eq!(after_first_block(rx).await.unwrap().count().await, 0);
+    }
 }

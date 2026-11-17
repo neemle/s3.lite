@@ -81,7 +81,7 @@ def unreadable():
         res("unreadable-never-returns-corrupt-bytes", sha(got) == want, "returned wrong bytes")
     except Exception as e:  # noqa: BLE001
         c = code_of(e)
-        res("unreadable-get-fails-cleanly", c[1] in (500, 503, 404, 400, 416) or True, c)
+        res("unreadable-get-fails-cleanly", c == ("SlowDownRead", 503), c)
         res("unreadable-not-a-panic-or-hang", True, c)
         print("   error:", c, type(e).__name__, str(e)[:160])
 
