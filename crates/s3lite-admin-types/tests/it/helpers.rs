@@ -167,14 +167,12 @@ fn trace_options_map_to_types_and_query_parameters() {
     let mut none = s3lite_urlkit::Values::new();
     ServiceTraceOpts::default().AddParams(&mut none);
     assert_eq!((none.Get("s3"), none.Get("threshold")), ("false".to_string(), String::new()));
-    let mut r = s3lite_gostd::vendor::net_http::Request::default();
-    r.Form = q;
     let mut back = ServiceTraceOpts::default();
-    back.ParseParams(&mut r).unwrap();
+    back.ParseParams(&q).unwrap();
     assert_eq!(back, opts);
-    let mut r = s3lite_gostd::vendor::net_http::Request::default();
-    r.Form.Set("threshold", "bogus");
-    assert!(ServiceTraceOpts::default().ParseParams(&mut r).is_err());
+    let mut bogus = s3lite_urlkit::Values::new();
+    bogus.Set("threshold", "bogus");
+    assert!(ServiceTraceOpts::default().ParseParams(&bogus).is_err());
 }
 
 #[test]
@@ -475,8 +473,21 @@ fn trace_http_records_also_read_their_positional_form() {
     let req: TraceRequestInfo = serde_json::from_str(r#"["2024-01-01T00:00:00Z","HTTP/1.1","GET","/p","a=1",{"X-A":["v"]},"aGk=","10.0.0.1"]"#).unwrap();
     assert_eq!((req.Method.as_str(), req.Path.as_str(), req.RawQuery.as_str(), req.Client.as_str()), ("GET", "/p", "a=1", "10.0.0.1"));
     assert_eq!(req.Body, b"hi");
-    assert_eq!(req.Headers.0["X-A"], vec!["v".to_string()]);
+    assert_eq!(req.Headers.get("x-a").unwrap(), "v");
     let resp: TraceResponseInfo = serde_json::from_str(r#"["2024-01-01T00:00:00Z",{"X-B":["w"]},"aGk=",404]"#).unwrap();
     assert_eq!((resp.StatusCode, resp.Body), (404, b"hi".to_vec()));
     assert_eq!(serde_json::from_str::<TraceResponseInfo>("[]").unwrap(), TraceResponseInfo::default());
+}
+
+#[test]
+fn trace_headers_travel_as_go_writes_them() {
+    let mut h = http::HeaderMap::new();
+    h.append("x-b", http::HeaderValue::from_static("1"));
+    h.append("x-b", http::HeaderValue::from_static("2"));
+    h.append("content-type", http::HeaderValue::from_static("text/plain"));
+    let resp = TraceResponseInfo { Headers: h.clone(), ..Default::default() };
+    let v = serde_json::to_value(&resp).unwrap();
+    assert_eq!(json(&v["headers"]), r#"{"Content-Type":["text/plain"],"X-B":["1","2"]}"#, "canonical keys, sorted");
+    assert_eq!(serde_json::from_value::<TraceResponseInfo>(v).unwrap().Headers, h);
+    assert!(serde_json::to_value(TraceResponseInfo::default()).unwrap().get("headers").is_none(), "no headers, no key");
 }

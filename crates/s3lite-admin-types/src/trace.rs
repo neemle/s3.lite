@@ -4,8 +4,6 @@ use s3lite_time::Timestamp;
 use crate::prelude::*;
 use chrono::{DateTime, Utc};
 use crate::internal::pubsub::Maskable;
-use crate::vendor::net_http as http;
-use crate::vendor::net_http::Request;
 
 // serde helper: std::time::Duration <-> Go time.Duration (int64 nanoseconds).
 pub mod go_duration {
@@ -36,6 +34,35 @@ pub mod go_bytes {
             None => Ok(Vec::new()),
             Some(s) => base64::engine::general_purpose::STANDARD.decode(s.as_bytes()).map_err(serde::de::Error::custom),
         }
+    }
+}
+
+// serde helper: Go `http.Header` (name to values, canonical keys, sorted) <-> `http::HeaderMap`.
+pub mod go_headers {
+    use http::{HeaderMap, HeaderName, HeaderValue};
+    use s3lite_kernel::domain::kernel::headerkey::canonical_mime_key;
+    use serde::{Deserialize, Deserializer, Serializer};
+    use std::collections::{BTreeMap, HashMap};
+
+    pub fn serialize<S: Serializer>(h: &HeaderMap, s: S) -> Result<S::Ok, S::Error> {
+        let mut m: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for name in h.keys() {
+            let values = h.get_all(name).iter().map(|v| String::from_utf8_lossy(v.as_bytes()).into_owned());
+            m.entry(canonical_mime_key(name.as_str())).or_default().extend(values);
+        }
+        s.collect_map(m)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<HeaderMap, D::Error> {
+        let m = Option::<HashMap<String, Option<Vec<String>>>>::deserialize(d)?.unwrap_or_default();
+        let mut h = HeaderMap::new();
+        for (name, values) in m {
+            let name = HeaderName::from_bytes(name.as_bytes()).map_err(serde::de::Error::custom)?;
+            for v in values.unwrap_or_default() {
+                h.append(name.clone(), HeaderValue::from_bytes(v.as_bytes()).map_err(serde::de::Error::custom)?);
+            }
+        }
+        Ok(h)
     }
 }
 
@@ -291,8 +318,8 @@ pub struct TraceRequestInfo {
     pub Path: String,
     #[serde(rename = "rawquery", default, skip_serializing_if = "String::is_empty")]
     pub RawQuery: String,
-    #[serde(rename = "headers", default, skip_serializing_if = "header_is_empty")]
-    pub Headers: http::Header,
+    #[serde(rename = "headers", default, skip_serializing_if = "http::HeaderMap::is_empty", with = "go_headers")]
+    pub Headers: http::HeaderMap,
     #[serde(rename = "body", default, skip_serializing_if = "Vec::is_empty", with = "go_bytes")]
     pub Body: Vec<u8>,
     #[serde(rename = "client", default)]
@@ -304,16 +331,12 @@ pub struct TraceRequestInfo {
 pub struct TraceResponseInfo {
     #[serde(rename = "time", default)]
     pub Time: Timestamp,
-    #[serde(rename = "headers", default, skip_serializing_if = "header_is_empty")]
-    pub Headers: http::Header,
+    #[serde(rename = "headers", default, skip_serializing_if = "http::HeaderMap::is_empty", with = "go_headers")]
+    pub Headers: http::HeaderMap,
     #[serde(rename = "body", default, skip_serializing_if = "Vec::is_empty", with = "go_bytes")]
     pub Body: Vec<u8>,
     #[serde(rename = "statuscode", default, skip_serializing_if = "is_zero_i32")]
     pub StatusCode: i32,
-}
-
-fn header_is_empty(h: &http::Header) -> bool {
-    h.0.is_empty()
 }
 
 fn is_zero_i32(v: &i32) -> bool {
@@ -394,9 +417,9 @@ impl ServiceTraceOpts {
         }
     }
 
-    // ParseParams will parse parameters from a request.
-    pub fn ParseParams(&mut self, r: &mut Request) -> Result<()> {
-        self.ParseForm(&|key: &str| r.Form.Get(key))
+    // ParseParams will parse parameters from the form values of a request.
+    pub fn ParseParams(&mut self, form: &s3lite_urlkit::Values) -> Result<()> {
+        self.ParseForm(&|key: &str| form.Get(key))
     }
 
     // ParseForm parses the parameters with the lookup of a query value ("" when absent).

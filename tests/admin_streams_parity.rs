@@ -91,9 +91,9 @@ fn realtime_metrics_null_members_decode() {
 #[test]
 fn trace_info_body_is_base64_and_headers_sorted() {
     let mut t = admin_types::TraceInfo::default();
-    let mut h = s3lite_api::vendor::net_http::Header::default();
-    for k in ["X-Zed", "Accept-Ranges", "ETag"] {
-        h.0.insert(k.to_string(), vec!["v".to_string()]);
+    let mut h = http::HeaderMap::new();
+    for k in ["x-zed", "accept-ranges", "etag"] {
+        h.insert(http::HeaderName::from_static(k), http::HeaderValue::from_static("v"));
     }
     let mut http = admin_types::TraceHTTPStats::default();
     http.RespInfo.Body = b"<BLOB>".to_vec();
@@ -101,7 +101,7 @@ fn trace_info_body_is_base64_and_headers_sorted() {
     t.HTTP = Some(http);
     let s = serde_json::to_string(&t).unwrap();
     assert!(s.contains("\"body\":\"PEJMT0I+\""), "{}", s);
-    let (a, e, z) = (s.find("Accept-Ranges").unwrap(), s.find("ETag").unwrap(), s.find("X-Zed").unwrap());
+    let (a, e, z) = (s.find("Accept-Ranges").unwrap(), s.find("Etag").unwrap(), s.find("X-Zed").unwrap());
     assert!(a < e && e < z, "{}", s);
     let back: admin_types::TraceInfo = serde_json::from_str(&s).unwrap();
     assert_eq!(back.HTTP.unwrap().RespInfo.Body, b"<BLOB>");

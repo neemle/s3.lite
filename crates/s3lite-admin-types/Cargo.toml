@@ -10,7 +10,6 @@ publish = false
 [dependencies]
 s3lite-urlkit = { path = "../s3lite-urlkit" }
 thiserror = { workspace = true }
-s3lite-gostd = { path = "../s3lite-gostd", default-features = false }
 s3lite-msgp = { path = "../s3lite-msgp" }
 s3lite-time = { path = "../s3lite-time" }
 s3lite-kernel = { path = "../s3lite-kernel" }
@@ -25,6 +24,7 @@ bytes = { workspace = true }
 chrono = { workspace = true, features = ["serde"] }
 hex = { workspace = true }
 hmac = { workspace = true }
+http = { workspace = true }
 libc = { workspace = true }
 parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
 percent-encoding = { workspace = true }

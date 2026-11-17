@@ -1,5 +1,4 @@
 //! Remaining hand written helpers of the info, site replication, tier and trace families.
-use s3lite_gostd::vendor::net_http::Request;
 use s3lite_admin_types::*;
 use std::collections::HashMap;
 use std::time::Duration;
@@ -108,14 +107,14 @@ fn tier_credentials_carry_base64_json() {
 
 #[test]
 fn trace_threshold_parameter_is_parsed_like_a_go_duration() {
-    let mut r = Request::default();
-    r.Form.Set("threshold", "1500ms");
-    r.Form.Set("s3", "true");
+    let mut form = s3lite_urlkit::Values::new();
+    form.Set("threshold", "1500ms");
+    form.Set("s3", "true");
     let mut o = ServiceTraceOpts::default();
-    o.ParseParams(&mut r).unwrap();
+    o.ParseParams(&form).unwrap();
     assert!(o.S3);
     assert_eq!(o.Threshold, Duration::from_millis(1500));
     let mut none = ServiceTraceOpts::default();
-    none.ParseParams(&mut Request::default()).unwrap();
+    none.ParseParams(&s3lite_urlkit::Values::new()).unwrap();
     assert_eq!(none.Threshold, Duration::ZERO);
 }

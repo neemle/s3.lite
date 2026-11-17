@@ -1,5 +1,5 @@
 //! s3lite-admin-types: the management API vocabulary of s3.lite (the madmin-go v3 wire DTOs) and the admin REST client.
-//! Rank R2: the crate depends only on `s3lite-gostd`, `s3lite-kernel`, `s3lite-sio` and `s3lite-s3client`.
+//! Rank R2: the crate depends only on `s3lite-kernel`, `s3lite-sio` and `s3lite-s3client`.
 //!
 //! # Public contract
 //!
@@ -40,7 +40,6 @@
 
 // Lower crates this crate consumes; the moved files keep their `crate::domain::kernel::..`, `crate::vendor::..`,
 // `crate::internal::ioutil`, `crate::pkg::set`, `crate::sio::..`, `crate::s3_client::..` paths.
-pub(crate) use s3lite_gostd::vendor;
 pub(crate) use s3lite_kernel::domain;
 pub(crate) use s3lite_s3client as s3_client;
 pub(crate) use s3lite_sio as sio;

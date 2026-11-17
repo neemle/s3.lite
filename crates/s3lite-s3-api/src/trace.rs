@@ -29,7 +29,7 @@ fn info(call: &Call, resp_headers: &HeaderMap, ended: &Ended) -> admin_types::Tr
     let latency = call.clock.elapsed();
     let path = if shim.URL.RawPath.is_empty() { shim.URL.Path.clone() } else { shim.URL.RawPath.clone() };
     let http = admin_types::TraceHTTPStats {
-        ReqInfo: request_info(call, req_headers, &path),
+        ReqInfo: request_info(call, logger::header_map(&req_headers), &path),
         RespInfo: response_info(resp_headers, ended),
         CallStats: call_stats(in_bytes, ended, latency),
     };
@@ -46,7 +46,7 @@ fn info(call: &Call, resp_headers: &HeaderMap, ended: &Ended) -> admin_types::Tr
     }
 }
 
-fn request_info(call: &Call, headers: Header, path: &str) -> admin_types::TraceRequestInfo {
+fn request_info(call: &Call, headers: HeaderMap, path: &str) -> admin_types::TraceRequestInfo {
     let shim = &call.shim;
     admin_types::TraceRequestInfo {
         Time: call.started,
@@ -63,7 +63,7 @@ fn request_info(call: &Call, headers: Header, path: &str) -> admin_types::TraceR
 fn response_info(headers: &HeaderMap, ended: &Ended) -> admin_types::TraceResponseInfo {
     admin_types::TraceResponseInfo {
         Time: s3lite_time::Timestamp::now(),
-        Headers: shim_headers(headers),
+        Headers: headers.clone(),
         StatusCode: i32::from(ended.status),
         ..Default::default()
     }
@@ -81,14 +81,6 @@ fn call_stats(in_bytes: isize, ended: &Ended, latency: Duration) -> admin_types:
 
 fn header_bytes(h: &Header) -> isize {
     h.iter().map(|(k, v)| (k.len() + v.len()) as isize).sum()
-}
-
-fn shim_headers(h: &HeaderMap) -> Header {
-    let mut out = Header::new();
-    for (name, value) in h {
-        out.AddBytes(name.as_str(), value.as_bytes());
-    }
-    out
 }
 
 /// The node the request arrived at: the host of the request, the local node name in a distributed deployment.
