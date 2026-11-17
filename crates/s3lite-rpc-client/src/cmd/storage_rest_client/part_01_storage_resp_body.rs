@@ -202,7 +202,7 @@ pub async fn waitForHTTPResponse(respBody: Box<dyn AsyncRead + Unpin + Send>) ->
                 return Err(anyhow::anyhow!("{}", String::from_utf8_lossy(&errorText)));
             }
             32 => continue,
-            _ => return Err(anyhow::anyhow!("unexpected filler byte: {}", b)),
+            _ => return Err(anyhow::anyhow!("unexpected filler byte: {b}")),
         }
     }
 }

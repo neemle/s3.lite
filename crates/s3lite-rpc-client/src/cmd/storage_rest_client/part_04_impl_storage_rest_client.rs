@@ -251,7 +251,7 @@ impl storageRESTClient {
     pub async fn DeleteVersions(&self, ctx: &Ctx, volume: String, versions: Vec<FileInfoVersions>, opts: DeleteOptions) -> Vec<Option<anyhow::Error>> {
         let ctx: Ctx = ctx.clone();
         let mut errs: Vec<Option<anyhow::Error>> = Vec::new();
-        if versions.len() == 0 {
+        if versions.is_empty() {
             return errs;
         }
 
@@ -302,7 +302,7 @@ impl storageRESTClient {
             Ok(d) => d,
             Err(err) => {
                 for i in 0..errs.len() {
-                    errs[i] = Some(toStorageErr(anyhow::anyhow!("{}", err)));
+                    errs[i] = Some(toStorageErr(anyhow::anyhow!("{err}")));
                 }
                 return errs;
             }
@@ -311,7 +311,7 @@ impl storageRESTClient {
 
         for (i, dErr) in dErrResp.Errs.iter().enumerate() {
             if dErr != "" {
-                errs[i] = Some(toStorageErr(anyhow::anyhow!("{}", dErr)));
+                errs[i] = Some(toStorageErr(anyhow::anyhow!("{dErr}")));
             } else {
                 errs[i] = None;
             }
