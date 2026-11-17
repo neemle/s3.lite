@@ -3,7 +3,6 @@ use super::super::*;
 use crate::prelude::*;
 use chrono::{DateTime, Utc, Timelike};
 use std::io::{Read, Write};
-use crate::vendor::net_http::{Request, ResponseWriter};
 use crate::internal::auth;
 use crate::internal::config::dns;
 use crate::internal::logger;

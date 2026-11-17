@@ -106,22 +106,22 @@ pub fn adminRoutes(app: &'static AppState, enableConfigOps: bool) -> axum::Route
 		// Add user IAM
 		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/accountinfo")).handler(adminMiddleware(h!(adminAPI, AccountInfoHandler), &[traceAllFlag]));
 
-		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/add-user")).handler(adminMiddleware(h!(adminAPI, AddUser), &[])).queries(&["accessKey", "{accessKey:.*}"]);
+		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/add-user")).native(n!(app, adminAPI, AddUser)).queries(&["accessKey", "{accessKey:.*}"]);
 
-		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/set-user-status")).handler(adminMiddleware(h!(adminAPI, SetUserStatus), &[])).queries(&["accessKey", "{accessKey:.*}"]).queries(&["status", "{status:.*}"]);
+		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/set-user-status")).native(n!(app, adminAPI, SetUserStatus)).queries(&["accessKey", "{accessKey:.*}"]).queries(&["status", "{status:.*}"]);
 
 		// Service accounts ops
-		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/add-service-account")).handler(adminMiddleware(h!(adminAPI, AddServiceAccount), &[]));
-		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/update-service-account")).handler(adminMiddleware(h!(adminAPI, UpdateServiceAccount), &[])).queries(&["accessKey", "{accessKey:.*}"]);
-		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/info-service-account")).handler(adminMiddleware(h!(adminAPI, InfoServiceAccount), &[])).queries(&["accessKey", "{accessKey:.*}"]);
-		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/list-service-accounts")).handler(adminMiddleware(h!(adminAPI, ListServiceAccounts), &[]));
-		adminRouter.route(&[Method::DELETE], &format!("{}{}", adminVersion, "/delete-service-account")).handler(adminMiddleware(h!(adminAPI, DeleteServiceAccount), &[])).queries(&["accessKey", "{accessKey:.*}"]);
+		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/add-service-account")).native(n!(app, adminAPI, AddServiceAccount));
+		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/update-service-account")).native(n!(app, adminAPI, UpdateServiceAccount)).queries(&["accessKey", "{accessKey:.*}"]);
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/info-service-account")).native(n!(app, adminAPI, InfoServiceAccount)).queries(&["accessKey", "{accessKey:.*}"]);
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/list-service-accounts")).native(n!(app, adminAPI, ListServiceAccounts));
+		adminRouter.route(&[Method::DELETE], &format!("{}{}", adminVersion, "/delete-service-account")).native(n!(app, adminAPI, DeleteServiceAccount)).queries(&["accessKey", "{accessKey:.*}"]);
 
 		// STS accounts ops
-		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/temporary-account-info")).handler(adminMiddleware(h!(adminAPI, TemporaryAccountInfo), &[])).queries(&["accessKey", "{accessKey:.*}"]);
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/temporary-account-info")).native(n!(app, adminAPI, TemporaryAccountInfo)).queries(&["accessKey", "{accessKey:.*}"]);
 
 		// Access key (service account/STS) operations
-		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/list-access-keys-bulk")).handler(adminMiddleware(h!(adminAPI, ListAccessKeysBulk), &[])).queries(&["listType", "{listType:.*}"]);
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/list-access-keys-bulk")).native(n!(app, adminAPI, ListAccessKeysBulk)).queries(&["listType", "{listType:.*}"]);
 		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/info-access-key")).handler(adminMiddleware(h!(adminAPI, InfoAccessKey), &[])).queries(&["accessKey", "{accessKey:.*}"]);
 
 		// Info policy IAM latest
@@ -143,25 +143,25 @@ pub fn adminRoutes(app: &'static AppState, enableConfigOps: bool) -> axum::Route
 		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/idp/builtin/policy/{operation}")).handler(adminMiddleware(h!(adminAPI, AttachDetachPolicyBuiltin), &[]));
 
 		// Remove user IAM
-		adminRouter.route(&[Method::DELETE], &format!("{}{}", adminVersion, "/remove-user")).handler(adminMiddleware(h!(adminAPI, RemoveUser), &[])).queries(&["accessKey", "{accessKey:.*}"]);
+		adminRouter.route(&[Method::DELETE], &format!("{}{}", adminVersion, "/remove-user")).native(n!(app, adminAPI, RemoveUser)).queries(&["accessKey", "{accessKey:.*}"]);
 
 		// List users
-		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/list-users")).handler(adminMiddleware(h!(adminAPI, ListBucketUsers), &[])).queries(&["bucket", "{bucket:.*}"]);
-		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/list-users")).handler(adminMiddleware(h!(adminAPI, ListUsers), &[]));
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/list-users")).native(n!(app, adminAPI, ListBucketUsers)).queries(&["bucket", "{bucket:.*}"]);
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/list-users")).native(n!(app, adminAPI, ListUsers));
 
 		// User info
-		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/user-info")).handler(adminMiddleware(h!(adminAPI, GetUserInfo), &[])).queries(&["accessKey", "{accessKey:.*}"]);
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/user-info")).native(n!(app, adminAPI, GetUserInfo)).queries(&["accessKey", "{accessKey:.*}"]);
 		// Add/Remove members from group
-		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/update-group-members")).handler(adminMiddleware(h!(adminAPI, UpdateGroupMembers), &[]));
+		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/update-group-members")).native(n!(app, adminAPI, UpdateGroupMembers));
 
 		// Get Group
-		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/group")).handler(adminMiddleware(h!(adminAPI, GetGroup), &[])).queries(&["group", "{group:.*}"]);
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/group")).native(n!(app, adminAPI, GetGroup)).queries(&["group", "{group:.*}"]);
 
 		// List Groups
-		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/groups")).handler(adminMiddleware(h!(adminAPI, ListGroups), &[]));
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/groups")).native(n!(app, adminAPI, ListGroups));
 
 		// Set Group Status
-		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/set-group-status")).handler(adminMiddleware(h!(adminAPI, SetGroupStatus), &[])).queries(&["group", "{group:.*}"]).queries(&["status", "{status:.*}"]);
+		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/set-group-status")).native(n!(app, adminAPI, SetGroupStatus)).queries(&["group", "{group:.*}"]).queries(&["status", "{status:.*}"]);
 
 		// Export IAM info to zipped file
 		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/export-iam")).handler(adminMiddleware(h!(adminAPI, ExportIAM), &[noGZFlag])).no_compress();
