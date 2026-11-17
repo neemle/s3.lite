@@ -1,7 +1,7 @@
 //! s3lite-notify (rank R4): the bucket-notification delivery side. It depends on `s3lite-bucket-rules` (the event
 //! vocabulary: `Event`, `Name`, `TargetID`, `TargetIDSet`, `TargetLookup`), `s3lite-logger` (the retrying queue store and
 //! the log-once sink), `s3lite-http` (TLS client configuration, certificate manager), `s3lite-config` (the key/value
-//! configuration model), `s3lite-kernel` and `s3lite-gostd`.
+//! configuration model), and `s3lite-kernel`.
 //!
 //! The tree mirrors the monolith (`internal::event::{target, targetlist}`, `internal::config::{notify, lambda}`), and
 //! the application crate `s3lite-services` keeps every old path alive with glob re-exports (`pub use s3lite_notify::internal::event::*;`,
@@ -63,5 +63,4 @@
 pub mod internal;
 pub mod pkg;
 mod prelude;
-pub(crate) use s3lite_gostd::vendor;
 pub(crate) use s3lite_kernel::domain;

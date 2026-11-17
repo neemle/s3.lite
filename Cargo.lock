@@ -6132,7 +6132,6 @@ dependencies = [
  "s3lite-config",
  "s3lite-ctx",
  "s3lite-errkit",
- "s3lite-gostd",
  "s3lite-http",
  "s3lite-kafka",
  "s3lite-kernel",
