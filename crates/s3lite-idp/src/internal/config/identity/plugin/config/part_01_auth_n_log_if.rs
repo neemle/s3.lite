@@ -6,7 +6,7 @@ use s3lite_ctx::Ctx;
 use std::sync::atomic::{AtomicBool, Ordering};
 use base64::Engine;
 use chrono::{DateTime, DurationRound, TimeZone, Utc};
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use sha1::Digest;
 use tokio_util::sync::CancellationToken;
 use crate::internal::arn;
@@ -37,7 +37,7 @@ pub const EnvIdentityPluginRolePolicy: &str = "S3LITE_IDENTITY_PLUGIN_ROLE_POLIC
 pub const EnvIdentityPluginRoleID: &str = "S3LITE_IDENTITY_PLUGIN_ROLE_ID";
 
 // DefaultKVS - default config for AuthN plugin config
-pub static DefaultKVS: Lazy<KVS> = Lazy::new(|| {
+pub static DefaultKVS: LazyLock<KVS> = LazyLock::new(|| {
     KVS(vec![
         KV {
             Key: URL.to_string(),
@@ -62,11 +62,11 @@ pub static DefaultKVS: Lazy<KVS> = Lazy::new(|| {
     ])
 });
 
-pub static defaultHelpPostfix: Lazy<Box<dyn Fn(&str) -> String + Send + Sync>> =
-    Lazy::new(|| Box::new(|key: &str| config::DefaultHelpPostfix(&DefaultKVS, key)));
+pub static defaultHelpPostfix: LazyLock<Box<dyn Fn(&str) -> String + Send + Sync>> =
+    LazyLock::new(|| Box::new(|key: &str| config::DefaultHelpPostfix(&DefaultKVS, key)));
 
 // Help for Identity Plugin
-pub static Help: Lazy<HelpKVS> = Lazy::new(|| {
+pub static Help: LazyLock<HelpKVS> = LazyLock::new(|| {
     HelpKVS(vec![
         HelpKV {
             Key: URL.to_string(),
@@ -111,7 +111,7 @@ pub static Help: Lazy<HelpKVS> = Lazy::new(|| {
 });
 
 // Allows only Base64 URL encoding characters.
-pub static validRoleIDRegex: Lazy<regex::Regex> = Lazy::new(|| regex::Regex::new(r"^[A-Za-z0-9_-]+$").unwrap());
+pub static validRoleIDRegex: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"^[A-Za-z0-9_-]+$").unwrap());
 
 // Args for authentication plugin.
 #[derive(Clone, Default)]

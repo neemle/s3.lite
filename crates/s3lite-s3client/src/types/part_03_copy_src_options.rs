@@ -2,7 +2,7 @@
 use s3lite_time::Timestamp;
 use crate::prelude::*;
 use chrono::{DateTime, Utc};
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use std::borrow::Cow;
 use std::sync::atomic::AtomicI32;
 use super::super::pkg::credentials::Credentials;

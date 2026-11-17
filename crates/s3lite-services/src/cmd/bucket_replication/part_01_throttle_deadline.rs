@@ -4,7 +4,7 @@ use super::super::*;
 use crate::prelude::*;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU64, AtomicUsize, Ordering};
 use chrono::{DateTime, Utc};
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use tokio_util::sync::CancellationToken;
 use base64::Engine as _;
 use s3lite_ctx::Ctx;
@@ -294,7 +294,7 @@ pub async fn mustReplicate(ctx: &Ctx, bucket: &str, object: &str, mopts: mustRep
 }
 
 /// Standard headers that needs to be extracted from User metadata.
-pub static standardHeaders: Lazy<Vec<&'static str>> = Lazy::new(|| vec![
+pub static standardHeaders: LazyLock<Vec<&'static str>> = LazyLock::new(|| vec![
     xhttp::ContentType,
     xhttp::CacheControl,
     xhttp::ContentEncoding,

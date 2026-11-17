@@ -3,7 +3,7 @@ use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
 use chrono::{DateTime, Utc};
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use regex::Regex;
 use tokio_util::sync::CancellationToken;
 use crate::madmin;
@@ -104,7 +104,7 @@ pub fn newBucketResyncStatus(bucket: &str) -> BucketReplicationResyncStatus {
     }
 }
 
-pub static contentRangeRegexp: Lazy<Regex> = Lazy::new(|| Regex::new(r"bytes ([0-9]+)-([0-9]+)/([0-9]+|\\*)").unwrap());
+pub static contentRangeRegexp: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"bytes ([0-9]+)-([0-9]+)/([0-9]+|\\*)").unwrap());
 
 /// parse size from content-range header
 pub fn parseSizeFromContentRange(h: &http::Header) -> Result<i64> {
@@ -134,7 +134,7 @@ pub fn extractReplicateDiffOpts(q: &url::Values) -> madmin::ReplDiffOpts {
     opts
 }
 
-pub static replicationMRFDir: Lazy<String> = Lazy::new(|| format!("{}{}{}{}{}", bucketMetaPrefix, SlashSeparator, replicationDir, SlashSeparator, "mrf"));
+pub static replicationMRFDir: LazyLock<String> = LazyLock::new(|| format!("{}{}{}{}{}", bucketMetaPrefix, SlashSeparator, replicationDir, SlashSeparator, "mrf"));
 pub const mrfMetaFormat: i32 = 1;
 pub const mrfMetaVersionV1: i32 = 1;
 pub const mrfMetaVersion: i32 = mrfMetaVersionV1;

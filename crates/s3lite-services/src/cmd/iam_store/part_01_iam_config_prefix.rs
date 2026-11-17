@@ -2,7 +2,7 @@
 use super::super::*;
 use crate::prelude::*;
 use std::any::Any;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use const_format::concatcp;
 use crate::madmin;
 use crate::s3_client::pkg::set;
@@ -25,8 +25,8 @@ pub const iamFormatFile: &str = "format.json";
 
 pub const iamFormatVersion1: i64 = 1;
 
-pub static minServiceAccountExpiry: Lazy<std::time::Duration> = Lazy::new(|| 15 * std::time::Duration::from_secs(60));
-pub static maxServiceAccountExpiry: Lazy<std::time::Duration> = Lazy::new(|| 365 * 24 * std::time::Duration::from_secs(3600));
+pub static minServiceAccountExpiry: LazyLock<std::time::Duration> = LazyLock::new(|| 15 * std::time::Duration::from_secs(60));
+pub static maxServiceAccountExpiry: LazyLock<std::time::Duration> = LazyLock::new(|| 365 * 24 * std::time::Duration::from_secs(3600));
 
 #[derive(Default, Clone, Serialize, Deserialize)]
 pub struct iamFormat {

@@ -4,7 +4,7 @@ use crate::prelude::*;
 use std::io::Read;
 use std::fmt::Write as _;
 use std::sync::atomic::{AtomicI64, AtomicU64};
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use sha2::{Digest, Sha256};
 use crate::madmin;
 use crate::internal::http as xhttp;

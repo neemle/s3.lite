@@ -2,7 +2,7 @@
 use super::super::*;
 use crate::prelude::*;
 use std::sync::atomic::{AtomicI32, Ordering};
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use rand::RngExt;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;

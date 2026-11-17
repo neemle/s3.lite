@@ -3,7 +3,7 @@ use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
 use std::any::Any;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use const_format::concatcp;
 use crate::madmin;
 use crate::s3_client::pkg::set;

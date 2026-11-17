@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use const_format::concatcp;
 use crate::vendor::net_http::{Header, HeaderMap};
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use rand::{RngExt, Rng, SeedableRng};
 use crate::internal::config::compress;
 use crate::internal::config::dns;

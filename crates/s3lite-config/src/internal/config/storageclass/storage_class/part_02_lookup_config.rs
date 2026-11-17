@@ -2,7 +2,7 @@
 use super::super::*;
 use crate::prelude::*;
 use crate::internal::config;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use crate::pkg::env;
 use super::*;
 

@@ -2,7 +2,7 @@
 use super::super::*;
 use crate::prelude::*;
 use std::io::{BufRead, Read};
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use parking_lot::RwLock;
 use regex::Regex;
 use crate::madmin;
@@ -159,7 +159,7 @@ impl std::ops::DerefMut for Config {
 }
 
 static EMPTY_KVS: KVS = KVS(Vec::new());
-static EMPTY_SUBSYS: once_cell::sync::Lazy<HashMap<String, KVS>> = once_cell::sync::Lazy::new(HashMap::new);
+static EMPTY_SUBSYS: std::sync::LazyLock<HashMap<String, KVS>> = std::sync::LazyLock::new(HashMap::new);
 
 impl Config {
     /// Go `c[subSys][tgt]`: reading a missing sub-system or target of a Go map yields the zero value (nil map /
@@ -261,7 +261,7 @@ impl Config {
 }
 
 // Default KV configs for worm and region
-pub static DefaultCredentialKVS: Lazy<KVS> = Lazy::new(|| {
+pub static DefaultCredentialKVS: LazyLock<KVS> = LazyLock::new(|| {
     KVS(vec![
         KV {
             Key: AccessKey.to_string(),
@@ -276,7 +276,7 @@ pub static DefaultCredentialKVS: Lazy<KVS> = Lazy::new(|| {
     ])
 });
 
-pub static DefaultSiteKVS: Lazy<KVS> = Lazy::new(|| {
+pub static DefaultSiteKVS: LazyLock<KVS> = LazyLock::new(|| {
     KVS(vec![
         KV {
             Key: NameKey.to_string(),
@@ -291,7 +291,7 @@ pub static DefaultSiteKVS: Lazy<KVS> = Lazy::new(|| {
     ])
 });
 
-pub static DefaultRegionKVS: Lazy<KVS> = Lazy::new(|| {
+pub static DefaultRegionKVS: LazyLock<KVS> = LazyLock::new(|| {
     KVS(vec![
         KV {
             Key: RegionName.to_string(),
@@ -326,11 +326,11 @@ impl Site {
     }
 }
 
-pub static validRegionRegex: Lazy<Regex> = Lazy::new(|| Regex::new("^[a-zA-Z][a-zA-Z0-9-_-]+$").unwrap());
+pub static validRegionRegex: LazyLock<Regex> = LazyLock::new(|| Regex::new("^[a-zA-Z][a-zA-Z0-9-_-]+$").unwrap());
 
 /// validSiteNameRegex - allows lowercase letters, digits and '-', starts with
 /// letter. At least 2 characters long.
-pub static validSiteNameRegex: Lazy<Regex> = Lazy::new(|| Regex::new("^[a-z][a-z0-9-]+$").unwrap());
+pub static validSiteNameRegex: LazyLock<Regex> = LazyLock::new(|| Regex::new("^[a-z][a-z0-9-]+$").unwrap());
 
 /// LookupSite - get site related configuration. Loads configuration from legacy
 /// region sub-system as well.

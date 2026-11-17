@@ -357,7 +357,7 @@ mod etcd_store {
         r.run(move || {
             let shared: Option<Arc<Mem>> = Some(c.clone());
             let locked = parking_lot::RwLock::new(Some(c.clone()));
-            let lazy = once_cell::sync::Lazy::new({
+            let lazy = std::sync::LazyLock::new({
                 let c = c.clone();
                 move || Some(c.clone())
             });

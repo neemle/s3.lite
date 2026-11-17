@@ -3,7 +3,7 @@ use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
 use std::sync::atomic::Ordering;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use s3lite_msgp as msgp;
 use crate::internal::bpool;
 use crate::internal::bucket::lifecycle;
@@ -356,7 +356,7 @@ impl xlMetaV2Object {
 // metaTierVersionID = ReservedMetadataPrefixLower + TransitionedVersionID
 // metaTierName      = ReservedMetadataPrefixLower + TransitionTier
 // TODO(port): Go constant string concatenation; `concatcp!` (const_format) would make these true consts.
-pub static metaTierStatus: Lazy<String> = Lazy::new(|| format!("{}{}", ReservedMetadataPrefixLower, TransitionStatus));
-pub static metaTierObjName: Lazy<String> = Lazy::new(|| format!("{}{}", ReservedMetadataPrefixLower, TransitionedObjectName));
-pub static metaTierVersionID: Lazy<String> = Lazy::new(|| format!("{}{}", ReservedMetadataPrefixLower, TransitionedVersionID));
-pub static metaTierName: Lazy<String> = Lazy::new(|| format!("{}{}", ReservedMetadataPrefixLower, TransitionTier));
+pub static metaTierStatus: LazyLock<String> = LazyLock::new(|| format!("{}{}", ReservedMetadataPrefixLower, TransitionStatus));
+pub static metaTierObjName: LazyLock<String> = LazyLock::new(|| format!("{}{}", ReservedMetadataPrefixLower, TransitionedObjectName));
+pub static metaTierVersionID: LazyLock<String> = LazyLock::new(|| format!("{}{}", ReservedMetadataPrefixLower, TransitionedVersionID));
+pub static metaTierName: LazyLock<String> = LazyLock::new(|| format!("{}{}", ReservedMetadataPrefixLower, TransitionTier));

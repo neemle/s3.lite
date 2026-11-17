@@ -3,7 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use crate::madmin;
 use crate::internal::grid;
 use crate::pkg::sync::errgroup;

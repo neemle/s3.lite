@@ -3,7 +3,7 @@
 use super::*;
 use crate::prelude::*;
 
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 
 use crate::internal::config;
 use crate::internal::config::{HelpKV, HelpKVS};
@@ -21,7 +21,7 @@ pub fn defaultHelpPostfix(key: &str) -> String {
 
 // Help holds configuration keys and their default values for the ILM
 // subsystem
-pub static Help: Lazy<HelpKVS> = Lazy::new(|| {
+pub static Help: LazyLock<HelpKVS> = LazyLock::new(|| {
     HelpKVS(vec![
         HelpKV {
             Key: transitionWorkers.to_string(),

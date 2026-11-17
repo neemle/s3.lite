@@ -4,7 +4,7 @@ use crate::prelude::*;
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
 use base64::Engine as _;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use crate::internal::auth;
 use crate::internal::etag;
 use crate::internal::hash;

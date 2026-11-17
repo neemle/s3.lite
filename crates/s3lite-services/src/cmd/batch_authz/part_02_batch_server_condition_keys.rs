@@ -6,7 +6,7 @@ use std::time::Duration;
 use base64::Engine as _;
 use chrono::{DateTime, Utc};
 use hmac::{Hmac, Mac};
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use sha2::Sha256;
 use subtle::ConstantTimeEq;
 use tokio_util::sync::CancellationToken;
@@ -22,7 +22,7 @@ use super::*;
 // time, the addressed version and the stored tags. Keys a request takes from
 // itself are provided only when the job sets them (see batchAuthzRequest
 // values); every other key is request context the job does not have.
-pub static batchServerConditionKeys: Lazy<HashMap<String, bool>> = Lazy::new(|| {
+pub static batchServerConditionKeys: LazyLock<HashMap<String, bool>> = LazyLock::new(|| {
     let mut m = HashMap::new();
     m.insert(condition::AWSCurrentTime.ToKey().String(), true);
     m.insert(condition::AWSEpochTime.ToKey().String(), true);
@@ -36,7 +36,7 @@ pub static batchServerConditionKeys: Lazy<HashMap<String, bool>> = Lazy::new(|| 
 });
 
 // Request keys a job may supply, by the name they have in condition values.
-pub static batchRequestConditionKeys: Lazy<HashMap<String, condition::KeyName>> = Lazy::new(|| {
+pub static batchRequestConditionKeys: LazyLock<HashMap<String, condition::KeyName>> = LazyLock::new(|| {
     let mut m = HashMap::new();
     m.insert(condition::S3Prefix.Name(), condition::S3Prefix);
     m.insert(condition::S3XAmzServerSideEncryption.Name(), condition::S3XAmzServerSideEncryption);

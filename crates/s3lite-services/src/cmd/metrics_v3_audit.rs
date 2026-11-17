@@ -3,7 +3,7 @@
 use super::*;
 use crate::prelude::*;
 use std::borrow::Cow;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use tokio_util::sync::CancellationToken;
 use crate::internal::logger;
 
@@ -12,13 +12,13 @@ pub const auditTargetQueueLength: MetricName = Cow::Borrowed("target_queue_lengt
 pub const auditTotalMessages: MetricName = Cow::Borrowed("total_messages");
 pub const targetID: &str = "target_id";
 
-pub static auditFailedMessagesMD: Lazy<MetricDescriptor> = Lazy::new(|| NewCounterMD(auditFailedMessages,
+pub static auditFailedMessagesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(auditFailedMessages,
     "Total number of messages that failed to send since start",
     &[targetID]));
-pub static auditTargetQueueLengthMD: Lazy<MetricDescriptor> = Lazy::new(|| NewGaugeMD(auditTargetQueueLength,
+pub static auditTargetQueueLengthMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(auditTargetQueueLength,
     "Number of unsent messages in queue for target",
     &[targetID]));
-pub static auditTotalMessagesMD: Lazy<MetricDescriptor> = Lazy::new(|| NewCounterMD(auditTotalMessages,
+pub static auditTotalMessagesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(auditTotalMessages,
     "Total number of messages sent since start",
     &[targetID]));
 

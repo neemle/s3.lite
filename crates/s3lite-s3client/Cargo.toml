@@ -29,7 +29,6 @@ http-body-util = { workspace = true }
 hex = { workspace = true }
 hmac = { workspace = true }
 md-5 = { workspace = true }
-once_cell = { workspace = true }
 parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
 percent-encoding = { workspace = true }
 quick-xml = { workspace = true, features = ["serialize"] }

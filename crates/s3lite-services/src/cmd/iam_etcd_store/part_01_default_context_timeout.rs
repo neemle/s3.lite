@@ -2,7 +2,7 @@
 use super::super::*;
 use crate::prelude::*;
 use std::any::Any;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use crate::s3_client::pkg::set;
 use crate::internal::config;
 use crate::internal::kms;

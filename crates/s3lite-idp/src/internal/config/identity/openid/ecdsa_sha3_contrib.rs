@@ -8,9 +8,9 @@ use crate::internal::jwt_v4 as jwt; // github.com/golang-jwt/jwt/v4
 // (golang.org/x/crypto/sha3 -> sha3 crate)
 
 // Specific instances for EC256 and company
-pub static SigningMethodES3256: once_cell::sync::OnceCell<Arc<jwt::SigningMethodECDSA>> = once_cell::sync::OnceCell::new();
-pub static SigningMethodES3384: once_cell::sync::OnceCell<Arc<jwt::SigningMethodECDSA>> = once_cell::sync::OnceCell::new();
-pub static SigningMethodES3512: once_cell::sync::OnceCell<Arc<jwt::SigningMethodECDSA>> = once_cell::sync::OnceCell::new();
+pub static SigningMethodES3256: std::sync::OnceLock<Arc<jwt::SigningMethodECDSA>> = std::sync::OnceLock::new();
+pub static SigningMethodES3384: std::sync::OnceLock<Arc<jwt::SigningMethodECDSA>> = std::sync::OnceLock::new();
+pub static SigningMethodES3512: std::sync::OnceLock<Arc<jwt::SigningMethodECDSA>> = std::sync::OnceLock::new();
 
 // TODO(port): call at startup (Go init())
 pub fn init() {

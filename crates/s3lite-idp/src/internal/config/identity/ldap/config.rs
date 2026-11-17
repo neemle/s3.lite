@@ -77,7 +77,7 @@ pub static removedKeys: &[&str] = &[
 ];
 
 // DefaultKVS - default config for LDAP config
-pub static DefaultKVS: once_cell::sync::Lazy<config::KVS> = once_cell::sync::Lazy::new(|| {
+pub static DefaultKVS: std::sync::LazyLock<config::KVS> = std::sync::LazyLock::new(|| {
     config::KVS(vec![
         config::KV { Key: config::Enable.to_string(), Value: "".to_string(), ..Default::default() },
         config::KV { Key: ServerAddr.to_string(), Value: "".to_string(), ..Default::default() },

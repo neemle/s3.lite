@@ -3,9 +3,9 @@
 //! Compares what a request-path read cost with the old statics against the AppState design:
 //!   * the old `Svc` (a parking_lot read lock plus a raw-pointer deref) with the safe lock-free `Svc`;
 //!   * a `static AtomicBool` with the same flag as a field of a context struct reached through `app()`;
-//!   * a `Lazy<RwLock<String>>` static with the same cell as a field.
+//!   * a `LazyLock<RwLock<String>>` static with the same cell as a field.
 use s3lite_state::{state_struct, Svc};
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use parking_lot::RwLock;
 use std::hint::black_box;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -27,12 +27,12 @@ impl<T> OldSvc<T> {
 
 static OLD_SVC: OldSvc<AtomicU64> = OldSvc(RwLock::new(None));
 static OLD_FLAG: AtomicBool = AtomicBool::new(false);
-static OLD_NAME: Lazy<RwLock<String>> = Lazy::new(|| RwLock::new("node-1".to_string()));
+static OLD_NAME: LazyLock<RwLock<String>> = LazyLock::new(|| RwLock::new("node-1".to_string()));
 
 state_struct! {
     pub struct Ctx {
         pub flag: AtomicBool = AtomicBool::new(false);
-        pub name: Lazy<RwLock<String>> = Lazy::new(|| RwLock::new("node-1".to_string()));
+        pub name: LazyLock<RwLock<String>> = LazyLock::new(|| RwLock::new("node-1".to_string()));
         pub svc: Svc<AtomicU64> = Svc::new();
     }
 }
@@ -68,7 +68,7 @@ fn hot_path_cost() {
         per_op("new Svc deref (lock-free chain)", |_| app().ctx.svc.load(Ordering::Relaxed));
         per_op("old static AtomicBool load", |_| OLD_FLAG.load(Ordering::Relaxed) as u64);
         per_op("new app().ctx.flag load", |_| app().ctx.flag.load(Ordering::Relaxed) as u64);
-        per_op("old Lazy<RwLock<String>> read().len()", |_| OLD_NAME.read().len() as u64);
+        per_op("old LazyLock<RwLock<String>> read().len()", |_| OLD_NAME.read().len() as u64);
         per_op("new app().ctx.name read().len()", |_| app().ctx.name.read().len() as u64);
     }
 }

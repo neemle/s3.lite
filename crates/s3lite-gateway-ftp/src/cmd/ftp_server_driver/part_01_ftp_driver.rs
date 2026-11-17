@@ -5,7 +5,7 @@ use crate::prelude::*;
 use crate::madmin;
 use crate::s3_client;
 use async_trait::async_trait;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use std::net::IpAddr;
 use std::time::Instant;
 use unftp_core::auth::{Authenticator, AuthenticationError, Credentials, Principal, UserDetail, UserDetailError, UserDetailProvider};
@@ -121,7 +121,7 @@ impl srvFileInfo {
     }
 }
 
-pub static minFileDate: Lazy<Timestamp> = Lazy::new(|| Timestamp(chrono::TimeZone::with_ymd_and_hms(&chrono::Utc, 1980, 1, 1, 0, 0, 0).unwrap())); // Workaround for Filezilla
+pub static minFileDate: LazyLock<Timestamp> = LazyLock::new(|| Timestamp(chrono::TimeZone::with_ymd_and_hms(&chrono::Utc, 1980, 1, 1, 0, 0, 0).unwrap())); // Workaround for Filezilla
 
 impl srvFileInfo {
     pub fn ModTime(&self) -> Timestamp {

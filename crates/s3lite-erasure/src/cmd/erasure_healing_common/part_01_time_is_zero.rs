@@ -2,7 +2,7 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use chrono::{DateTime, Utc};
 use crate::madmin;
 use super::*;
@@ -119,7 +119,7 @@ pub fn commonETag(etags: &[String], quorum: i64) -> String {
 }
 
 // Beginning of unix time is treated as sentinel value here.
-pub static timeSentinel: Lazy<Timestamp> = Lazy::new(|| Timestamp::epoch());
+pub static timeSentinel: LazyLock<Timestamp> = LazyLock::new(|| Timestamp::epoch());
 pub use s3lite_types::reloc::erasure::timeSentinel1970;
 
 // Boot modTimes up to disk count, setting the value to time sentinel.

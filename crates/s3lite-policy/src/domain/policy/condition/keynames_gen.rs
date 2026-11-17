@@ -69,7 +69,7 @@ pub const LDAPGroups: KeyName = kn("ldap:groups");
 pub const STSDurationSeconds: KeyName = kn("sts:DurationSeconds");
 pub const SVCDurationSeconds: KeyName = kn("svc:DurationSeconds");
 
-pub static JWTKeys: Lazy<Vec<KeyName>> = Lazy::new(|| {
+pub static JWTKeys: LazyLock<Vec<KeyName>> = LazyLock::new(|| {
     vec![
         JWTSub,
         JWTIss,
@@ -96,7 +96,7 @@ pub static JWTKeys: Lazy<Vec<KeyName>> = Lazy::new(|| {
     ]
 });
 
-pub static AllSupportedKeys: Lazy<Vec<KeyName>> = Lazy::new(|| {
+pub static AllSupportedKeys: LazyLock<Vec<KeyName>> = LazyLock::new(|| {
     vec![
         S3SignatureVersion,
         S3AuthType,
@@ -166,7 +166,7 @@ pub static AllSupportedKeys: Lazy<Vec<KeyName>> = Lazy::new(|| {
     ]
 });
 
-pub static CommonKeys: Lazy<Vec<KeyName>> = Lazy::new(|| {
+pub static CommonKeys: LazyLock<Vec<KeyName>> = LazyLock::new(|| {
     vec![
         S3SignatureVersion,
         S3AuthType,
@@ -212,7 +212,7 @@ pub static CommonKeys: Lazy<Vec<KeyName>> = Lazy::new(|| {
     ]
 });
 
-pub static AllSupportedAdminKeys: Lazy<Vec<KeyName>> = Lazy::new(|| {
+pub static AllSupportedAdminKeys: LazyLock<Vec<KeyName>> = LazyLock::new(|| {
     vec![
         AWSReferer,
         AWSSourceIP,
@@ -253,7 +253,7 @@ pub static AllSupportedAdminKeys: Lazy<Vec<KeyName>> = Lazy::new(|| {
     ]
 });
 
-pub static AllSupportedSTSKeys: Lazy<Vec<KeyName>> = Lazy::new(|| {
+pub static AllSupportedSTSKeys: LazyLock<Vec<KeyName>> = LazyLock::new(|| {
     vec![
         AWSPrincipalType,
         AWSSecureTransport,

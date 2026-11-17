@@ -3,7 +3,7 @@
 use super::*;
 use crate::prelude::*;
 
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 
 /// HelpKV - implements help messages for keys
 /// with value as description of the keys.
@@ -67,7 +67,7 @@ impl HelpKVS {
 pub const DefaultComment: &str = "optionally add a comment to this setting";
 
 // Region help is documented in default config
-pub static SiteHelp: Lazy<HelpKVS> = Lazy::new(|| {
+pub static SiteHelp: LazyLock<HelpKVS> = LazyLock::new(|| {
     HelpKVS(vec![
         HelpKV {
             Key: NameKey.to_string(),
@@ -93,7 +93,7 @@ pub static SiteHelp: Lazy<HelpKVS> = Lazy::new(|| {
     ])
 });
 
-pub static RegionHelp: Lazy<HelpKVS> = Lazy::new(|| {
+pub static RegionHelp: LazyLock<HelpKVS> = LazyLock::new(|| {
     HelpKVS(vec![
         HelpKV {
             Key: RegionName.to_string(),

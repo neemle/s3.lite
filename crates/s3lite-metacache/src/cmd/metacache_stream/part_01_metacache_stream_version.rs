@@ -7,7 +7,7 @@ use s3lite_s2 as s2;
 use crate::internal::bpool;
 use crate::internal::ioutil as xioutil;
 use futures::future::BoxFuture;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use std::io::{Read, Write};
 use tokio::io::AsyncWriteExt;
 use tokio::sync::mpsc::{Receiver, Sender};
@@ -371,7 +371,7 @@ impl metacacheWriter {
 }
 
 // TODO(port): bpool.Pool[*s2.Reader]; the s2 decoder is allocated per reader instead.
-pub static s2DecPool: Lazy<bpool::Pool<Option<()>>> = Lazy::new(|| bpool::Pool::default());
+pub static s2DecPool: LazyLock<bpool::Pool<Option<()>>> = LazyLock::new(|| bpool::Pool::default());
 
 // metacacheMsgpReader is the msgp.Reader (over an s2 reader) stand-in.
 pub struct metacacheMsgpReader {

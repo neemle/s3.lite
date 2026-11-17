@@ -3,7 +3,7 @@
 use super::*;
 use crate::prelude::*;
 
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 
 use crate::internal::auth;
 use crate::internal::config;
@@ -87,7 +87,7 @@ pub const skipVerify: &str = "skip_verify";
 
 // DefaultKVS is the default K/V config system for
 // the STS TLS API.
-pub static DefaultKVS: Lazy<KVS> = Lazy::new(|| {
+pub static DefaultKVS: LazyLock<KVS> = LazyLock::new(|| {
     KVS(vec![KV {
         Key: skipVerify.to_string(),
         Value: "off".to_string(),
@@ -96,7 +96,7 @@ pub static DefaultKVS: Lazy<KVS> = Lazy::new(|| {
 });
 
 // Help is the help and description for the STS API K/V configuration.
-pub static Help: Lazy<HelpKVS> = Lazy::new(|| {
+pub static Help: LazyLock<HelpKVS> = LazyLock::new(|| {
     HelpKVS(vec![HelpKV {
         Key: skipVerify.to_string(),
         Description: r#"trust client certificates without verification (default: 'off')"#.to_string(),

@@ -4,7 +4,7 @@ use super::super::*;
 use crate::prelude::*;
 use std::io::Read;
 use chrono::{DateTime, Utc, Datelike};
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use crate::internal::amztime;
 use crate::internal::logger;
 use crate::pkg::env;

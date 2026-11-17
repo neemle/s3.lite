@@ -8,7 +8,7 @@ use crate::internal::config;
 pub static MaxTimeout: &str = "max_timeout";
 
 // HelpDrive is help for drive
-pub static HelpDrive: once_cell::sync::Lazy<config::HelpKVS> = once_cell::sync::Lazy::new(|| {
+pub static HelpDrive: std::sync::LazyLock<config::HelpKVS> = std::sync::LazyLock::new(|| {
     config::HelpKVS(vec![
         config::HelpKV {
             Key: MaxTimeout.to_string(),

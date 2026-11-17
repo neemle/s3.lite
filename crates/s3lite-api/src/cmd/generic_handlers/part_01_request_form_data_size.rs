@@ -13,7 +13,7 @@ use crate::internal::crypto;
 use crate::internal::http as xhttp;
 use crate::internal::logger;
 use crate::internal::mcontext;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use std::sync::atomic::Ordering;
 use chrono::{DateTime, Utc};
 use super::*;
@@ -159,7 +159,7 @@ pub fn setBrowserRedirectMiddleware(app: &'static AppState, h: http::Handler) ->
     }).into()
 }
 
-pub static redirectPrefixes: Lazy<HashSet<&'static str>> = Lazy::new(|| HashSet::from([
+pub static redirectPrefixes: LazyLock<HashSet<&'static str>> = LazyLock::new(|| HashSet::from([
     "favicon-16x16.png",
     "favicon-32x32.png",
     "favicon-96x96.png",

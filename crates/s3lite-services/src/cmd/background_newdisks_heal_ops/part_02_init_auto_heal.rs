@@ -4,7 +4,7 @@ use crate::prelude::*;
 use std::io::Write;
 use std::time::Duration;
 use chrono::{DateTime, Utc};
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use tokio_util::sync::CancellationToken;
 use s3lite_ctx::Ctx;
 use crate::madmin;

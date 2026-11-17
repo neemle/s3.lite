@@ -2,7 +2,7 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use rand::RngExt;
 use md5::Digest;
 use s3lite_ctx::Ctx;
@@ -100,7 +100,7 @@ impl ServerSystemConfig {
 
 // skipEnvs lists the variables (primary spelling) that are not compared between the nodes: credentials, per-node settings
 // and the variables that only s3.lite knows (a Go peer never sends them, so comparing them would reject every Go peer).
-pub static skipEnvs: Lazy<HashSet<&'static str>> = Lazy::new(|| {
+pub static skipEnvs: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
     let mut m = HashSet::new();
     m.insert("S3LITE_OPTS");
     m.insert("S3LITE_CERT_PASSWD");
@@ -170,7 +170,7 @@ impl bootstrapRESTServer {
     }
 }
 
-pub static serverVerifyHandler: Lazy<grid::SingleHandler<grid::MSS, ServerSystemConfig>> = Lazy::new(|| {
+pub static serverVerifyHandler: LazyLock<grid::SingleHandler<grid::MSS, ServerSystemConfig>> = LazyLock::new(|| {
     grid::NewSingleHandler::<grid::MSS, ServerSystemConfig>(
         grid::HandlerServerVerify,
         Arc::new(grid::NewMSS),
@@ -232,7 +232,7 @@ impl std::fmt::Display for bootstrapRESTClient {
 // 4 node mixed run: every Go peer was then rejected with "Missing environment values").
 pub const bootstrapGoChecksumEnv: &str = "S3LITE_BOOTSTRAP_GO_CHECKSUM";
 
-pub static binaryChecksum: Lazy<String> = Lazy::new(|| declaredBinaryChecksum().unwrap_or_else(getBinaryChecksum));
+pub static binaryChecksum: LazyLock<String> = LazyLock::new(|| declaredBinaryChecksum().unwrap_or_else(getBinaryChecksum));
 
 // declaredBinaryChecksum returns the MD5 declared by bootstrapGoChecksumEnv (32 hex digits, lower-cased) or None.
 pub fn declaredBinaryChecksum() -> Option<String> {

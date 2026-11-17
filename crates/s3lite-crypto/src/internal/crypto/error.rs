@@ -2,7 +2,7 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 
 // Error is the generic type for any error happening during decrypting
 // an object. It indicates that the object itself or its metadata was

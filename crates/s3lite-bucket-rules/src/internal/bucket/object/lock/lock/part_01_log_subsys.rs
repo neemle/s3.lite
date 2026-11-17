@@ -4,7 +4,7 @@ use super::super::*;
 use crate::prelude::*;
 use std::io::Read;
 use chrono::{DateTime, Utc, Datelike};
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use crate::internal::amztime;
 use crate::internal::logger;
 use crate::pkg::env;
@@ -26,10 +26,10 @@ pub const Enabled: &str = "Enabled";
 pub struct RetMode(pub String);
 
 /// RetGovernance - governance mode.
-pub static RetGovernance: Lazy<RetMode> = Lazy::new(|| RetMode("GOVERNANCE".to_string()));
+pub static RetGovernance: LazyLock<RetMode> = LazyLock::new(|| RetMode("GOVERNANCE".to_string()));
 
 /// RetCompliance - compliance mode.
-pub static RetCompliance: Lazy<RetMode> = Lazy::new(|| RetMode("COMPLIANCE".to_string()));
+pub static RetCompliance: LazyLock<RetMode> = LazyLock::new(|| RetMode("COMPLIANCE".to_string()));
 
 impl RetMode {
     /// Valid - returns if retention mode is valid
@@ -66,10 +66,10 @@ pub fn parseRetMode(modeStr: &str) -> RetMode {
 pub struct LegalHoldStatus(pub String);
 
 /// LegalHoldOn - legal hold is on.
-pub static LegalHoldOn: Lazy<LegalHoldStatus> = Lazy::new(|| LegalHoldStatus("ON".to_string()));
+pub static LegalHoldOn: LazyLock<LegalHoldStatus> = LazyLock::new(|| LegalHoldStatus("ON".to_string()));
 
 /// LegalHoldOff - legal hold is off.
-pub static LegalHoldOff: Lazy<LegalHoldStatus> = Lazy::new(|| LegalHoldStatus("OFF".to_string()));
+pub static LegalHoldOff: LazyLock<LegalHoldStatus> = LazyLock::new(|| LegalHoldStatus("OFF".to_string()));
 
 impl LegalHoldStatus {
     /// Valid - returns true if legal hold status has valid values
@@ -113,7 +113,7 @@ pub(super) fn errOf(e: &ObjectLockError) -> Error {
 
 pub const ntpServerEnv: &str = "S3LITE_NTP_SERVER";
 
-pub static ntpServer: Lazy<String> = Lazy::new(|| env::Get(ntpServerEnv, ""));
+pub static ntpServer: LazyLock<String> = LazyLock::new(|| env::Get(ntpServerEnv, ""));
 
 /// UTCNowNTP - is similar in functionality to UTCNow()
 /// but only used when we do not wish to rely on system

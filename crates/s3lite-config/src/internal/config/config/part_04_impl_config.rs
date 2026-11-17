@@ -2,7 +2,7 @@
 use super::super::*;
 use crate::prelude::*;
 use std::io::{BufRead, Read};
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use parking_lot::RwLock;
 use regex::Regex;
 use crate::madmin;
@@ -243,7 +243,7 @@ pub fn getEnvVarName(subSys: &str, target: &str, param: &str) -> String {
         Default, target)
 }
 
-pub static resolvableSubsystems: Lazy<set::StringSet> = Lazy::new(|| {
+pub static resolvableSubsystems: LazyLock<set::StringSet> = LazyLock::new(|| {
     set::CreateStringSet(vec![
         IdentityOpenIDSubSys.to_string(),
         IdentityLDAPSubSys.to_string(),

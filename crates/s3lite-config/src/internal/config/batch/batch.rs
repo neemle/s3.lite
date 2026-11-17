@@ -63,7 +63,7 @@ impl Config {
 }
 
 // DefaultKVS - default KV config for batch job settings
-pub static DefaultKVS: once_cell::sync::Lazy<config::KVS> = once_cell::sync::Lazy::new(|| {
+pub static DefaultKVS: std::sync::LazyLock<config::KVS> = std::sync::LazyLock::new(|| {
     config::KVS(vec![
         config::KV {
             Key: ReplicationWorkersWait.to_string(),

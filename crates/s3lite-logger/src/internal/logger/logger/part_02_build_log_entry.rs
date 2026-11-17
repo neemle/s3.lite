@@ -5,7 +5,7 @@ use crate::prelude::*;
 use std::io::Write;
 use std::sync::atomic::{AtomicBool, Ordering};
 use highway::HighwayHash;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use crate::madmin;
 use crate::madmin::logger::log;
 use crate::internal::color;

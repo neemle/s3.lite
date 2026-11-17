@@ -7,7 +7,7 @@ use crate::internal::lsync;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use async_trait::async_trait;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use parking_lot::{Mutex as PLMutex, RwLock as PLRwLock};
 use std::sync::atomic::{AtomicI32, Ordering};
 use tokio_util::sync::CancellationToken;

@@ -4,7 +4,7 @@ use super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
 
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use tokio_util::sync::CancellationToken;
 
 use crate::internal::config;
@@ -105,14 +105,14 @@ pub async fn FetchEnabledTargets(
 }
 
 // DefaultLambdaKVS - default notification list of kvs.
-pub static DefaultLambdaKVS: Lazy<HashMap<String, KVS>> = Lazy::new(|| {
+pub static DefaultLambdaKVS: LazyLock<HashMap<String, KVS>> = LazyLock::new(|| {
     let mut m = HashMap::new();
     m.insert(config::LambdaWebhookSubSys.to_string(), DefaultWebhookKVS.clone());
     m
 });
 
 // DefaultWebhookKVS - default KV for webhook config
-pub static DefaultWebhookKVS: Lazy<KVS> = Lazy::new(|| {
+pub static DefaultWebhookKVS: LazyLock<KVS> = LazyLock::new(|| {
     KVS(vec![
         KV {
             Key: config::Enable.to_string(),

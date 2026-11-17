@@ -2,7 +2,7 @@
 use super::super::*;
 use crate::prelude::*;
 use chrono::{DateTime, Utc};
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use s3lite_ctx::Ctx;
 use s3lite_xmlio as xml;
 use s3lite_kernel::domain::kernel::gojson;

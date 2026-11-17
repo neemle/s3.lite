@@ -2,7 +2,7 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::super::*;
 use crate::prelude::*;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use std::sync::atomic::AtomicI32;
 use crate::s3_client::pkg::set;
 use parking_lot::RwLock as PLRwLock;
@@ -16,7 +16,6 @@ use parking_lot::RwLock;
 use s3lite_rpc_proto::cmd::peer_s3_common::*;
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::sync::LazyLock;
 use std::time::Duration;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
@@ -26,25 +25,25 @@ s3lite_state::state_struct! {
     pub struct InfraState {
 
         /// Was `static staleUploadsCleanupIntervalChangedCh`.
-        pub stale_uploads_cleanup_interval_changed_ch: Lazy<(mpsc::Sender<()>, Arc<tokio::sync::Mutex<mpsc::Receiver<()>>>)> = Lazy::new(|| {
+        pub stale_uploads_cleanup_interval_changed_ch: LazyLock<(mpsc::Sender<()>, Arc<tokio::sync::Mutex<mpsc::Receiver<()>>>)> = LazyLock::new(|| {
     let (tx, rx) = mpsc::channel::<()>(1);
     (tx, Arc::new(tokio::sync::Mutex::new(rx)))
 });
         /// The listing cache manager of this node, over the host that reads the process state.
         /// Was `static localMetacacheMgr` (of the metacache crate).
-        pub metacache: Lazy<Arc<metacacheManager>> = Lazy::new(|| metacacheManager::new(rootMetacacheHost()));
+        pub metacache: LazyLock<Arc<metacacheManager>> = LazyLock::new(|| metacacheManager::new(rootMetacacheHost()));
         /// Was `static globalDeleteOperationTimeout`.
-        pub delete_operation_timeout: Lazy<Arc<dynamicTimeout>> = Lazy::new(newDeleteOperationTimeout);
+        pub delete_operation_timeout: LazyLock<Arc<dynamicTimeout>> = LazyLock::new(newDeleteOperationTimeout);
         /// Listing recovery has its own failure history and a five-second caller budget.
         /// Was `static globalListingOperationTimeout`.
-        pub listing_operation_timeout: Lazy<Arc<dynamicTimeout>> = Lazy::new(newListingOperationTimeout);
+        pub listing_operation_timeout: LazyLock<Arc<dynamicTimeout>> = LazyLock::new(newListingOperationTimeout);
         /// Was `static globalOperationTimeout`.
-        pub operation_timeout: Lazy<Arc<dynamicTimeout>> = Lazy::new(newOperationTimeout);
+        pub operation_timeout: LazyLock<Arc<dynamicTimeout>> = LazyLock::new(newOperationTimeout);
         /// Was `static globalForwarder`.
         pub forwarder: Svc<handlers::Forwarder> = Svc::new();
         /// Contains NIC interface name used for internode communication
         /// Was `static globalInternodeInterface`.
-        pub internode_interface: Lazy<PLRwLock<String>> = Lazy::new(|| PLRwLock::new(String::new()));
+        pub internode_interface: LazyLock<PLRwLock<String>> = LazyLock::new(|| PLRwLock::new(String::new()));
         /// Was `static globalInternodeInterfaceOnce`.
         pub internode_interface_once: std::sync::Once = std::sync::Once::new();
         /// Was `static globalInternodeTransport`.
@@ -57,11 +56,11 @@ s3lite_state::state_struct! {
         pub leader_lock: Svc<sharedLock> = Svc::new();
         /// The drives local to this node: endpoint map, set matrix and the mutex that serialises their updates.
         /// Was `static globalLocalDrivesMap`, `static globalLocalDrivesMu` and `static globalLocalSetDrives`.
-        pub drives: Lazy<Arc<LocalDrives>> = Lazy::new(|| Arc::new(LocalDrives::new()));
+        pub drives: LazyLock<Arc<LocalDrives>> = LazyLock::new(|| Arc::new(LocalDrives::new()));
         /// Was `static globalNetPerfRX`.
-        pub net_perf_rx: Lazy<netPerfRX> = Lazy::new(|| Default::default());
+        pub net_perf_rx: LazyLock<netPerfRX> = LazyLock::new(|| Default::default());
         /// Was `static globalSiteNetPerfRX`.
-        pub site_net_perf_rx: Lazy<netPerfRX> = Lazy::new(|| Default::default());
+        pub site_net_perf_rx: LazyLock<netPerfRX> = LazyLock::new(|| Default::default());
         /// local lock servers
         /// Was `static globalLockServer`.
         pub lock_server: Svc<localLocker> = Svc::new();
@@ -72,18 +71,18 @@ s3lite_state::state_struct! {
         /// Was `static globalObjectAPI`.
         pub objects: Svc<dyn ObjectLayer> = Svc::new();
         /// Was `static sharedLockTimeout`.
-        pub shared_lock_timeout: Lazy<Arc<dynamicTimeout>> = Lazy::new(newSharedLockTimeout);
+        pub shared_lock_timeout: LazyLock<Arc<dynamicTimeout>> = LazyLock::new(newSharedLockTimeout);
         /// globalGrid is the global grid manager.
         /// Was `static globalGrid`.
         pub grid: arc_swap::ArcSwapOption<grid::Manager> = arc_swap::ArcSwapOption::const_empty();
         /// globalGridStart is a channel that will block startup of grid connections until closed.
         /// Was `static globalGridStart`.
-        pub grid_start: Lazy<tokio_util::sync::CancellationToken> = Lazy::new(|| tokio_util::sync::CancellationToken::new());
+        pub grid_start: LazyLock<tokio_util::sync::CancellationToken> = LazyLock::new(|| tokio_util::sync::CancellationToken::new());
         /// globalLockGrid is the global lock grid manager.
         /// Was `static globalLockGrid`.
         pub lock_grid: arc_swap::ArcSwapOption<grid::Manager> = arc_swap::ArcSwapOption::const_empty();
         /// globalLockGridStart is a channel that will block startup of lock grid connections until closed.
         /// Was `static globalLockGridStart`.
-        pub lock_grid_start: Lazy<tokio_util::sync::CancellationToken> = Lazy::new(|| tokio_util::sync::CancellationToken::new());
+        pub lock_grid_start: LazyLock<tokio_util::sync::CancellationToken> = LazyLock::new(|| tokio_util::sync::CancellationToken::new());
     }
 }

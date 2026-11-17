@@ -1,6 +1,6 @@
 //! ActionSet (actionset.go).
 use super::*;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use std::collections::BTreeSet;
 use std::ops::{Deref, DerefMut};
 
@@ -95,7 +95,7 @@ pub fn NewActionStrings(actions: &[&str]) -> ActionSet {
 }
 
 /// implicitActions - actions an action of a statement allows implicitly.
-static IMPLICIT: Lazy<HashMap<&'static str, HashSet<&'static str>>> = Lazy::new(|| {
+static IMPLICIT: LazyLock<HashMap<&'static str, HashSet<&'static str>>> = LazyLock::new(|| {
     IMPLICIT_ACTIONS.iter().map(|(k, v)| (*k, v.iter().copied().collect())).collect()
 });
 

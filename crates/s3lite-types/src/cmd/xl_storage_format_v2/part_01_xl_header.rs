@@ -3,7 +3,7 @@ use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
 use std::sync::atomic::Ordering;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 pub use s3lite_msgp as msgp;
 use crate::internal::bpool;
 use crate::internal::bucket::lifecycle;
@@ -17,7 +17,7 @@ use indexmap::IndexMap;
 pub static xlHeader: [u8; 4] = [b'X', b'L', b'2', b' '];
 
 // Current version being written.
-pub static xlVersionCurrent: Lazy<[u8; 4]> = Lazy::new(|| {
+pub static xlVersionCurrent: LazyLock<[u8; 4]> = LazyLock::new(|| {
     // func init() { binary.LittleEndian.PutUint16(xlVersionCurrent[0:2], xlVersionMajor) ... }
     let mut v = [0u8; 4];
     v[0..2].copy_from_slice(&xlVersionMajor.to_le_bytes());

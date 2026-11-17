@@ -5,7 +5,7 @@ use std::io::{Read, Write};
 use std::sync::atomic::{AtomicU64, AtomicI64, AtomicBool, Ordering};
 use base64::Engine as _;
 use chrono::{DateTime, Utc};
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use tokio::sync::mpsc;
 use crate::vendor::net_http::Request;
 use crate::vendor::net_http as http;

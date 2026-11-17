@@ -4,7 +4,7 @@ use crate::prelude::*;
 use std::io::Write;
 use std::sync::atomic::{AtomicBool, Ordering};
 use highway::HighwayHash;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use crate::madmin;
 use crate::madmin::logger::log;
 use crate::internal::color;
@@ -27,9 +27,9 @@ pub const InfoKind: &str = madmin::LogKindInfo;
 // DisableLog avoids printing error/event/info kind of logs
 pub static DisableLog: AtomicBool = AtomicBool::new(false);
 // Output allows configuring custom writer, defaults to os.Stderr
-pub static Output: Lazy<parking_lot::Mutex<Box<dyn Write + Send>>> = Lazy::new(|| parking_lot::Mutex::new(Box::new(std::io::stderr())));
+pub static Output: LazyLock<parking_lot::Mutex<Box<dyn Write + Send>>> = LazyLock::new(|| parking_lot::Mutex::new(Box::new(std::io::stderr())));
 
-pub static trimStrings: Lazy<parking_lot::RwLock<Vec<String>>> = Lazy::new(|| parking_lot::RwLock::new(Vec::new()));
+pub static trimStrings: LazyLock<parking_lot::RwLock<Vec<String>>> = LazyLock::new(|| parking_lot::RwLock::new(Vec::new()));
 
 // TimeFormat - logging time format.
 // (Go layout "15:04:05 MST 01/02/2006", expressed as a chrono format string)
@@ -49,7 +49,7 @@ pub static anonFlag: AtomicBool = AtomicBool::new(false);
 
 // Custom function to format error
 // can be registered by RegisterError
-pub static errorFmtFunc: Lazy<parking_lot::RwLock<Arc<dyn Fn(&str, &Error, bool) -> String + Send + Sync>>> = Lazy::new(|| {
+pub static errorFmtFunc: LazyLock<parking_lot::RwLock<Arc<dyn Fn(&str, &Error, bool) -> String + Send + Sync>>> = LazyLock::new(|| {
     parking_lot::RwLock::new(Arc::new(|introMsg: &str, err: &Error, _jsonFlag: bool| {
         format!("msg: {}\n err:{}", introMsg, err)
     }))

@@ -3,7 +3,7 @@ use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
 use chrono::{DateTime, Utc};
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::domain::kernel::pathx;
@@ -35,8 +35,8 @@ pub const bucketMetadataFile: &str = ".metadata.bin";
 pub const bucketMetadataFormat: u16 = 1;
 pub const bucketMetadataVersion: u16 = 1;
 
-pub static enabledBucketObjectLockConfig: Lazy<Vec<u8>> = Lazy::new(|| br#"<ObjectLockConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><ObjectLockEnabled>Enabled</ObjectLockEnabled></ObjectLockConfiguration>"#.to_vec());
-pub static enabledBucketVersioningConfig: Lazy<Vec<u8>> = Lazy::new(|| br#"<VersioningConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Status>Enabled</Status></VersioningConfiguration>"#.to_vec());
+pub static enabledBucketObjectLockConfig: LazyLock<Vec<u8>> = LazyLock::new(|| br#"<ObjectLockConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><ObjectLockEnabled>Enabled</ObjectLockEnabled></ObjectLockConfiguration>"#.to_vec());
+pub static enabledBucketVersioningConfig: LazyLock<Vec<u8>> = LazyLock::new(|| br#"<VersioningConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Status>Enabled</Status></VersioningConfiguration>"#.to_vec());
 
 // Bucket CORS configuration file.
 pub const bucketCorsConfig: &str = "cors.xml";

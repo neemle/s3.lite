@@ -4,7 +4,7 @@ use super::*;
 use crate::prelude::*;
 use base64::Engine as _;
 use chrono::{DateTime, TimeZone, Utc};
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use serde_json::{Map, Value};
 use std::any::Any;
 

@@ -2,7 +2,7 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::super::*;
 use crate::prelude::*;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use crate::internal::cachevalue;
 use crate::pkg::set;
 
@@ -10,7 +10,7 @@ s3lite_state::state_struct! {
     /// Bucket metadata and per-bucket configuration systems.
     pub struct BucketsState {
         /// Was `static bucketMetadataMigrationTimeout`.
-        pub bucket_metadata_migration_timeout: Lazy<Arc<dynamicTimeout>> = Lazy::new(|| newDynamicTimeout(Duration::from_secs(5), Duration::from_secs(1)));
+        pub bucket_metadata_migration_timeout: LazyLock<Arc<dynamicTimeout>> = LazyLock::new(|| newDynamicTimeout(Duration::from_secs(5), Duration::from_secs(1)));
         /// lockBucketMetadataAcquireHook, when set, is invoked at the start of every
         /// metadata.lock acquisition, immediately before the blocking Lock() call. It is
         /// nil in production (a single atomic load, no behavior change) and exists only
@@ -18,9 +18,9 @@ s3lite_state::state_struct! {
         /// notably DeleteBucket, whose lock is taken through its erasureServerPools
         /// receiver and is therefore invisible to an injected object layer.
         /// Was `static lockBucketMetadataAcquireHook`.
-        pub lock_bucket_metadata_acquire_hook: Lazy<arc_swap::ArcSwapOption<Box<dyn Fn(&str) + Send + Sync>>> = Lazy::new(|| arc_swap::ArcSwapOption::empty());
+        pub lock_bucket_metadata_acquire_hook: LazyLock<arc_swap::ArcSwapOption<Box<dyn Fn(&str) + Send + Sync>>> = LazyLock::new(|| arc_swap::ArcSwapOption::empty());
         /// Was `static bucketStorageCache`.
-        pub bucket_storage_cache: Lazy<Arc<cachevalue::Cache<DataUsageInfo>>> = Lazy::new(|| cachevalue::New::<DataUsageInfo>());
+        pub bucket_storage_cache: LazyLock<Arc<cachevalue::Cache<DataUsageInfo>>> = LazyLock::new(|| cachevalue::New::<DataUsageInfo>());
         /// Was `static globalBucketMetadataSys`.
         pub bucket_metadata_sys: Svc<BucketMetadataSys> = Svc::new();
         /// Was `static globalBucketObjectLockSys`.

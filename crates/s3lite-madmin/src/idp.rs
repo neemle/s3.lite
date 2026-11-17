@@ -14,7 +14,7 @@ pub const LDAPIDPCfg: &str = "ldap";
 
 /// ValidIDPConfigTypes - set of valid IDP configs.
 // TODO(port): set::CreateStringSet argument shape (Vec by value vs slice ref) depends on the pkg::set shim.
-pub static ValidIDPConfigTypes: once_cell::sync::Lazy<crate::pkg::set::StringSet> = once_cell::sync::Lazy::new(|| {
+pub static ValidIDPConfigTypes: std::sync::LazyLock<crate::pkg::set::StringSet> = std::sync::LazyLock::new(|| {
     crate::pkg::set::CreateStringSet(vec![OpenidIDPCfg.to_string(), LDAPIDPCfg.to_string()])
 });
 

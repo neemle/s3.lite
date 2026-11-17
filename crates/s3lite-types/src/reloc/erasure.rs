@@ -21,7 +21,7 @@ use s3lite_kernel::domain::kernel::amztime;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as RawURLEncoding;
 use base64::Engine as _;
 use chrono::{TimeZone, Utc};
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use s3lite_msgp as msgp;
 use s3lite_madmin as madmin;
 use serde::{Deserialize, Serialize};
@@ -34,7 +34,7 @@ pub const tierSkipFVID: &str = "tier-skip-fvid";
 
 pub const erasureAlgorithm: &str = "rs-vandermonde";
 
-pub static timeSentinel1970: Lazy<Timestamp> = Lazy::new(|| Timestamp::from_unix(0, 1).unwrap_or_default()); // 1970 used for special cases when xlmeta.version == 0
+pub static timeSentinel1970: LazyLock<Timestamp> = LazyLock::new(|| Timestamp::from_unix(0, 1).unwrap_or_default()); // 1970 used for special cases when xlmeta.version == 0
 
 // hashOrder - hashes input key to return consistent
 // hashed integer slice. Returned integer order is salted
@@ -279,8 +279,8 @@ impl WalkDirOptions {
     }
 }
 
-pub static xSrvHealing: Lazy<String> = Lazy::new(|| format!("{}{}", ReservedMetadataPrefix, "healing"));
-pub static xSrvDataMov: Lazy<String> = Lazy::new(|| format!("{}{}", ReservedMetadataPrefix, "data-mov"));
+pub static xSrvHealing: LazyLock<String> = LazyLock::new(|| format!("{}{}", ReservedMetadataPrefix, "healing"));
+pub static xSrvDataMov: LazyLock<String> = LazyLock::new(|| format!("{}{}", ReservedMetadataPrefix, "data-mov"));
 
 // getInternalReplicationState fetches internal replication state from the map m
 pub fn getInternalReplicationState(m: &HashMap<String, String>) -> ReplicationState {
@@ -406,7 +406,7 @@ impl std::io::Write for BitrotHash {
     }
 }
 
-pub static bitrotAlgorithms: Lazy<HashMap<BitrotAlgorithm, &'static str>> = Lazy::new(|| {
+pub static bitrotAlgorithms: LazyLock<HashMap<BitrotAlgorithm, &'static str>> = LazyLock::new(|| {
     let mut m = HashMap::new();
     m.insert(SHA256, "sha256");
     m.insert(BLAKE2b512, "blake2b");

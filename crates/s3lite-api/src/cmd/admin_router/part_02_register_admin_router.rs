@@ -5,7 +5,7 @@ use crate::madmin;
 use crate::internal::logger;
 use crate::vendor::mux;
 use crate::vendor::net_http as http;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use super::*;
 
 // registerAdminRouter - Add handler functions for each service REST API routes.

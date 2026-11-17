@@ -5,7 +5,7 @@ use crate::prelude::*;
 use std::io::Read;
 use std::fmt::Write as _;
 use std::sync::atomic::{AtomicI64, AtomicU64};
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use sha2::{Digest, Sha256};
 use crate::madmin;
 use crate::internal::http as xhttp;
@@ -23,7 +23,7 @@ pub const iamGroupBoundaryType: &str = "silo-group-revocation";
 pub const iamSTSDeleteType: &str = "silo-sts-revocation";
 pub const maxIAMRevisionBatch: usize = 128;
 
-pub static iamRevisionInstance: Lazy<String> = Lazy::new(|| mustGetUUID());
+pub static iamRevisionInstance: LazyLock<String> = LazyLock::new(|| mustGetUUID());
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct iamUserBoundary {

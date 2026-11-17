@@ -9,7 +9,7 @@ pub fn defaultHelpPostfix(key: &str) -> String {
 }
 
 // HelpCallhome - provides help for callhome config
-pub static HelpCallhome: once_cell::sync::Lazy<config::HelpKVS> = once_cell::sync::Lazy::new(|| {
+pub static HelpCallhome: std::sync::LazyLock<config::HelpKVS> = std::sync::LazyLock::new(|| {
     config::HelpKVS(vec![
         config::HelpKV {
             Key: Enable.to_string(),

@@ -2,7 +2,7 @@
 use super::super::*;
 use crate::prelude::*;
 use std::io::{BufRead, Read};
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use parking_lot::RwLock;
 use regex::Regex;
 use crate::madmin;
@@ -48,7 +48,7 @@ pub fn LookupWorm() -> Result<bool> {
 
 /// Carries all the renamed sub-systems from their
 /// previously known names
-pub static renamedSubsys: Lazy<HashMap<String, String>> = Lazy::new(|| {
+pub static renamedSubsys: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
     let mut m = HashMap::new();
     m.insert(CrawlerSubSys.to_string(), ScannerSubSys.to_string());
     // Add future sub-system renames
@@ -60,7 +60,7 @@ pub const apiReplicationWorkers: &str = "replication_workers";
 pub const apiReplicationFailedWorkers: &str = "replication_failed_workers";
 
 /// map of subsystem to deleted keys
-pub static deletedSubSysKeys: Lazy<HashMap<String, Vec<String>>> = Lazy::new(|| {
+pub static deletedSubSysKeys: LazyLock<HashMap<String, Vec<String>>> = LazyLock::new(|| {
     let mut m = HashMap::new();
     m.insert(APISubSys.to_string(), vec![apiReplicationWorkers.to_string(), apiReplicationFailedWorkers.to_string()]);
     // Add future sub-system deleted keys

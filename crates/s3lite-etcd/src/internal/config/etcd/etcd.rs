@@ -25,7 +25,7 @@ pub const EnvEtcdClientCert: &str = "S3LITE_ETCD_CLIENT_CERT";
 pub const EnvEtcdClientCertKey: &str = "S3LITE_ETCD_CLIENT_CERT_KEY";
 
 // DefaultKVS - default KV settings for etcd.
-pub static DefaultKVS: once_cell::sync::Lazy<config::KVS> = once_cell::sync::Lazy::new(|| {
+pub static DefaultKVS: std::sync::LazyLock<config::KVS> = std::sync::LazyLock::new(|| {
     config::KVS(vec![
         config::KV {
             Key: Endpoints.to_string(),

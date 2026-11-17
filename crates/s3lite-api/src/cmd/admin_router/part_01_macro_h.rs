@@ -5,7 +5,7 @@ use crate::madmin;
 use crate::internal::logger;
 use crate::vendor::net_http as http;
 use crate::vendor::gzhttp;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use super::*;
 
 // h! turns a method value `adminAPI.Name` into an http::HandlerFunc that remembers its name.
@@ -23,7 +23,7 @@ pub const adminAPIClientDevNull: &str = "/speedtest/client/devnull";
 pub const adminAPIClientDevExtraTime: &str = "/speedtest/client/devnull/extratime";
 
 // TODO(port): gzhttp.NewWrapper(gzhttp.MinSize(1000), gzhttp.CompressionLevel(gzip.BestSpeed)) -- klauspost/compress/gzhttp has no direct Rust crate
-pub static gzipHandler: Lazy<Box<dyn Fn(http::Handler) -> http::HandlerFunc + Send + Sync>> = Lazy::new(|| {
+pub static gzipHandler: LazyLock<Box<dyn Fn(http::Handler) -> http::HandlerFunc + Send + Sync>> = LazyLock::new(|| {
     let gz = match gzhttp::NewWrapper(&[gzhttp::MinSize(1000), gzhttp::CompressionLevel(flate2::Compression::fast().level())]) {
         Ok(gz) => gz,
         Err(err) => {

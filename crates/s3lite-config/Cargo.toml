@@ -29,7 +29,6 @@ hex = { workspace = true }
 ipnet = { workspace = true }
 libc = { workspace = true }
 md-5 = { workspace = true }
-once_cell = { workspace = true }
 pem = { workspace = true }
 parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
 regex = { workspace = true }

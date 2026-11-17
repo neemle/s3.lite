@@ -5,7 +5,7 @@ use s3lite_api::prelude::*;
 
 use std::io::{Read, Write};
 
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 
 use s3lite_api::internal::color;
 use s3lite_api::internal::logger;
@@ -109,7 +109,7 @@ pub fn printSrvVersion(appName: &str) {
     let _ = std::io::copy(&mut r, &mut std::io::stdout());
 }
 
-pub static debugNoExit: Lazy<bool> = Lazy::new(|| env::Get("_S3LITE_DEBUG_NO_EXIT", "") != "");
+pub static debugNoExit: LazyLock<bool> = LazyLock::new(|| env::Get("_S3LITE_DEBUG_NO_EXIT", "") != "");
 
 // Main is the s3.lite server entry point.
 pub fn Main(app: App, args: Vec<String>) {

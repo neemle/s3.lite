@@ -3,7 +3,7 @@
 use super::*;
 use crate::prelude::*;
 
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 
 use crate::internal::config;
 use crate::internal::config::{HelpKV, HelpKVS};
@@ -22,7 +22,7 @@ fn hkv(Key: &str, Description: &str, Optional: bool, Type: &str, Sensitive: bool
 }
 
 // Help template for logger http and audit
-pub static Help: Lazy<HelpKVS> = Lazy::new(|| {
+pub static Help: LazyLock<HelpKVS> = LazyLock::new(|| {
     HelpKVS(vec![
         hkv(Endpoint, r#"HTTP(s) endpoint e.g. "http://localhost:8080/minio/logs/server""#, false, "url", true, false),
         hkv(AuthToken, "opaque string or JWT authorization token", true, "string", true, true),
@@ -39,7 +39,7 @@ pub static Help: Lazy<HelpKVS> = Lazy::new(|| {
     ])
 });
 
-pub static HelpWebhook: Lazy<HelpKVS> = Lazy::new(|| {
+pub static HelpWebhook: LazyLock<HelpKVS> = LazyLock::new(|| {
     HelpKVS(vec![
         hkv(Endpoint, r#"HTTP(s) endpoint e.g. "http://localhost:8080/minio/logs/audit""#, false, "url", true, false),
         hkv(AuthToken, "opaque string or JWT authorization token", true, "string", true, true),
@@ -55,7 +55,7 @@ pub static HelpWebhook: Lazy<HelpKVS> = Lazy::new(|| {
     ])
 });
 
-pub static HelpKafka: Lazy<HelpKVS> = Lazy::new(|| {
+pub static HelpKafka: LazyLock<HelpKVS> = LazyLock::new(|| {
     HelpKVS(vec![
         hkv(KafkaBrokers, "comma separated list of Kafka broker addresses", false, "csv", false, false),
         hkv(KafkaTopic, "Kafka topic used for bucket notifications", true, "string", false, false),

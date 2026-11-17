@@ -5,7 +5,7 @@ use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use std::borrow::Cow;
 use std::sync::atomic::Ordering;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use tokio_util::sync::CancellationToken;
 
 pub const bucketReplLastHrFailedBytes: MetricName = Cow::Borrowed("last_hour_failed_bytes");
@@ -31,61 +31,61 @@ pub const bucketL: &str = "bucket";
 pub const operationL: &str = "operation";
 pub const targetArnL: &str = "targetArn";
 
-pub static bucketReplLastHrFailedBytesMD: Lazy<MetricDescriptor> = Lazy::new(|| NewGaugeMD(bucketReplLastHrFailedBytes,
+pub static bucketReplLastHrFailedBytesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(bucketReplLastHrFailedBytes,
     "Total number of bytes failed at least once to replicate in the last hour on a bucket",
     &[bucketL, targetArnL]));
-pub static bucketReplLastHrFailedCountMD: Lazy<MetricDescriptor> = Lazy::new(|| NewGaugeMD(bucketReplLastHrFailedCount,
+pub static bucketReplLastHrFailedCountMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(bucketReplLastHrFailedCount,
     "Total number of objects which failed replication in the last hour on a bucket",
     &[bucketL, targetArnL]));
-pub static bucketReplLastMinFailedBytesMD: Lazy<MetricDescriptor> = Lazy::new(|| NewGaugeMD(bucketReplLastMinFailedBytes,
+pub static bucketReplLastMinFailedBytesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(bucketReplLastMinFailedBytes,
     "Total number of bytes failed at least once to replicate in the last full minute on a bucket",
     &[bucketL, targetArnL]));
-pub static bucketReplLastMinFailedCountMD: Lazy<MetricDescriptor> = Lazy::new(|| NewGaugeMD(bucketReplLastMinFailedCount,
+pub static bucketReplLastMinFailedCountMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(bucketReplLastMinFailedCount,
     "Total number of objects which failed replication in the last full minute on a bucket",
     &[bucketL, targetArnL]));
-pub static bucketReplLatencyMsMD: Lazy<MetricDescriptor> = Lazy::new(|| NewGaugeMD(bucketReplLatencyMs,
+pub static bucketReplLatencyMsMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(bucketReplLatencyMs,
     "Replication latency on a bucket in milliseconds",
     &[bucketL, operationL, rangeL, targetArnL]));
-pub static bucketReplProxiedDeleteTaggingRequestsTotalMD: Lazy<MetricDescriptor> = Lazy::new(|| NewCounterMD(bucketReplProxiedDeleteTaggingRequestsTotal,
+pub static bucketReplProxiedDeleteTaggingRequestsTotalMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(bucketReplProxiedDeleteTaggingRequestsTotal,
     "Number of DELETE tagging requests proxied to replication target",
     &[bucketL, targetArnL]));
-pub static bucketReplProxiedGetRequestsFailuresMD: Lazy<MetricDescriptor> = Lazy::new(|| NewCounterMD(bucketReplProxiedGetRequestsFailures,
+pub static bucketReplProxiedGetRequestsFailuresMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(bucketReplProxiedGetRequestsFailures,
     "Number of failures in GET requests proxied to replication target",
     &[bucketL, targetArnL]));
-pub static bucketReplProxiedGetRequestsTotalMD: Lazy<MetricDescriptor> = Lazy::new(|| NewCounterMD(bucketReplProxiedGetRequestsTotal,
+pub static bucketReplProxiedGetRequestsTotalMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(bucketReplProxiedGetRequestsTotal,
     "Number of GET requests proxied to replication target",
     &[bucketL, targetArnL]));
-pub static bucketReplProxiedGetTaggingRequestsFailuresMD: Lazy<MetricDescriptor> = Lazy::new(|| NewCounterMD(bucketReplProxiedGetTaggingRequestsFailures,
+pub static bucketReplProxiedGetTaggingRequestsFailuresMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(bucketReplProxiedGetTaggingRequestsFailures,
     "Number of failures in GET tagging requests proxied to replication target",
     &[bucketL, targetArnL]));
-pub static bucketReplProxiedGetTaggingRequestsTotalMD: Lazy<MetricDescriptor> = Lazy::new(|| NewCounterMD(bucketReplProxiedGetTaggingRequestsTotal,
+pub static bucketReplProxiedGetTaggingRequestsTotalMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(bucketReplProxiedGetTaggingRequestsTotal,
     "Number of GET tagging requests proxied to replication target",
     &[bucketL, targetArnL]));
-pub static bucketReplProxiedHeadRequestsFailuresMD: Lazy<MetricDescriptor> = Lazy::new(|| NewCounterMD(bucketReplProxiedHeadRequestsFailures,
+pub static bucketReplProxiedHeadRequestsFailuresMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(bucketReplProxiedHeadRequestsFailures,
     "Number of failures in HEAD requests proxied to replication target",
     &[bucketL, targetArnL]));
-pub static bucketReplProxiedHeadRequestsTotalMD: Lazy<MetricDescriptor> = Lazy::new(|| NewCounterMD(bucketReplProxiedHeadRequestsTotal,
+pub static bucketReplProxiedHeadRequestsTotalMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(bucketReplProxiedHeadRequestsTotal,
     "Number of HEAD requests proxied to replication target",
     &[bucketL, targetArnL]));
-pub static bucketReplProxiedPutTaggingRequestsFailuresMD: Lazy<MetricDescriptor> = Lazy::new(|| NewCounterMD(bucketReplProxiedPutTaggingRequestsFailures,
+pub static bucketReplProxiedPutTaggingRequestsFailuresMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(bucketReplProxiedPutTaggingRequestsFailures,
     "Number of failures in PUT tagging requests proxied to replication target",
     &[bucketL, targetArnL]));
-pub static bucketReplProxiedPutTaggingRequestsTotalMD: Lazy<MetricDescriptor> = Lazy::new(|| NewCounterMD(bucketReplProxiedPutTaggingRequestsTotal,
+pub static bucketReplProxiedPutTaggingRequestsTotalMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(bucketReplProxiedPutTaggingRequestsTotal,
     "Number of PUT tagging requests proxied to replication target",
     &[bucketL, targetArnL]));
-pub static bucketReplSentBytesMD: Lazy<MetricDescriptor> = Lazy::new(|| NewCounterMD(bucketReplSentBytes,
+pub static bucketReplSentBytesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(bucketReplSentBytes,
     "Total number of bytes replicated to the target",
     &[bucketL, targetArnL]));
-pub static bucketReplSentCountMD: Lazy<MetricDescriptor> = Lazy::new(|| NewCounterMD(bucketReplSentCount,
+pub static bucketReplSentCountMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(bucketReplSentCount,
     "Total number of objects replicated to the target",
     &[bucketL, targetArnL]));
-pub static bucketReplTotalFailedBytesMD: Lazy<MetricDescriptor> = Lazy::new(|| NewCounterMD(bucketReplTotalFailedBytes,
+pub static bucketReplTotalFailedBytesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(bucketReplTotalFailedBytes,
     "Total number of bytes failed at least once to replicate since server start",
     &[bucketL, targetArnL]));
-pub static bucketReplTotalFailedCountMD: Lazy<MetricDescriptor> = Lazy::new(|| NewCounterMD(bucketReplTotalFailedCount,
+pub static bucketReplTotalFailedCountMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(bucketReplTotalFailedCount,
     "Total number of objects which failed replication since server start",
     &[bucketL, targetArnL]));
-pub static bucketReplProxiedDeleteTaggingRequestsFailuresMD: Lazy<MetricDescriptor> = Lazy::new(|| NewCounterMD(bucketReplProxiedDeleteTaggingRequestsFailures,
+pub static bucketReplProxiedDeleteTaggingRequestsFailuresMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(bucketReplProxiedDeleteTaggingRequestsFailures,
     "Number of failures in DELETE tagging requests proxied to replication target",
     &[bucketL, targetArnL]));
 

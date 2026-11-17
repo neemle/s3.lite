@@ -3,16 +3,16 @@
 use super::*;
 use crate::prelude::*;
 
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 
 use crate::internal::logger;
 use crate::vendor::gzhttp; // github.com/klauspost/compress/gzhttp
 use crate::vendor::mux;
 use crate::vendor::net_http as http;
 
-pub static kmsPathPrefix: Lazy<String> = Lazy::new(|| format!("{}{}", sysReservedBucketPath, "/kms"));
+pub static kmsPathPrefix: LazyLock<String> = LazyLock::new(|| format!("{}{}", sysReservedBucketPath, "/kms"));
 pub const kmsAPIVersion: &str = "v1";
-pub static kmsAPIVersionPrefix: Lazy<String> = Lazy::new(|| format!("{}{}", SlashSeparator, kmsAPIVersion));
+pub static kmsAPIVersionPrefix: LazyLock<String> = LazyLock::new(|| format!("{}{}", SlashSeparator, kmsAPIVersion));
 
 #[derive(Clone, Copy)]
 pub struct kmsAPIHandlers {

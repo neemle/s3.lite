@@ -2,19 +2,19 @@
 //! (action.go, admin-action.go, kms-action.go, sts-action.go, table-action.go, vectors-action.go).
 use super::*;
 use crate::domain::kernel::wildcard;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 
 /// set_of - a lookup set of the generated name tables.
 fn set_of(names: &'static [&'static str]) -> HashSet<&'static str> {
     names.iter().copied().collect()
 }
 
-static SUPPORTED_ADMIN_SET: Lazy<HashSet<&'static str>> = Lazy::new(|| set_of(SUPPORTED_ADMIN_ACTIONS));
-static ADMIN_WITH_RESOURCE_SET: Lazy<HashSet<&'static str>> = Lazy::new(|| set_of(ADMIN_ACTIONS_WITH_RESOURCE));
-static SUPPORTED_KMS_SET: Lazy<HashSet<&'static str>> = Lazy::new(|| set_of(SUPPORTED_KMS_ACTIONS));
-static SUPPORTED_STS_SET: Lazy<HashSet<&'static str>> = Lazy::new(|| set_of(SUPPORTED_STS_ACTIONS));
-static SUPPORTED_TABLE_SET: Lazy<HashSet<&'static str>> = Lazy::new(|| set_of(SUPPORTED_TABLE_ACTIONS));
-static SUPPORTED_VECTORS_SET: Lazy<HashSet<&'static str>> = Lazy::new(|| set_of(SUPPORTED_VECTORS_ACTIONS));
+static SUPPORTED_ADMIN_SET: LazyLock<HashSet<&'static str>> = LazyLock::new(|| set_of(SUPPORTED_ADMIN_ACTIONS));
+static ADMIN_WITH_RESOURCE_SET: LazyLock<HashSet<&'static str>> = LazyLock::new(|| set_of(ADMIN_ACTIONS_WITH_RESOURCE));
+static SUPPORTED_KMS_SET: LazyLock<HashSet<&'static str>> = LazyLock::new(|| set_of(SUPPORTED_KMS_ACTIONS));
+static SUPPORTED_STS_SET: LazyLock<HashSet<&'static str>> = LazyLock::new(|| set_of(SUPPORTED_STS_ACTIONS));
+static SUPPORTED_TABLE_SET: LazyLock<HashSet<&'static str>> = LazyLock::new(|| set_of(SUPPORTED_TABLE_ACTIONS));
+static SUPPORTED_VECTORS_SET: LazyLock<HashSet<&'static str>> = LazyLock::new(|| set_of(SUPPORTED_VECTORS_ACTIONS));
 
 /// SupportedActions - list of all supported actions.
 pub fn SupportedActions() -> Vec<Action> {
@@ -196,7 +196,7 @@ impl ActionConditionKeyMap {
 }
 
 /// IAMActionConditionKeyMap - holds mapping of supported condition key for an action.
-pub static IAMActionConditionKeyMap: Lazy<ActionConditionKeyMap> = Lazy::new(|| {
+pub static IAMActionConditionKeyMap: LazyLock<ActionConditionKeyMap> = LazyLock::new(|| {
     let mut m = BTreeMap::new();
     for (act, extras) in IAM_ACTION_CONDITION_KEY_EXTRAS.iter() {
         let set = if *act == AllActions.0 { all_keys(&condition::AllSupportedKeys) } else { keyset(extras) };
@@ -206,12 +206,12 @@ pub static IAMActionConditionKeyMap: Lazy<ActionConditionKeyMap> = Lazy::new(|| 
 });
 
 /// VectorsActionConditionKeyMap - the condition keys of each S3 Vectors action (the common keys).
-pub static VectorsActionConditionKeyMap: Lazy<BTreeMap<Action, condition::KeySet>> = Lazy::new(|| {
+pub static VectorsActionConditionKeyMap: LazyLock<BTreeMap<Action, condition::KeySet>> = LazyLock::new(|| {
     SUPPORTED_VECTORS_ACTIONS.iter().map(|a| (Action(a), keyset(&[]))).collect()
 });
 
 /// tableActionConditionKeyMap - the condition keys of each S3 Tables action.
-pub(super) static TABLE_ACTION_CONDITION_KEY_MAP: Lazy<BTreeMap<Action, condition::KeySet>> = Lazy::new(|| {
+pub(super) static TABLE_ACTION_CONDITION_KEY_MAP: LazyLock<BTreeMap<Action, condition::KeySet>> = LazyLock::new(|| {
     TABLE_ACTION_CONDITION_KEY_EXTRAS.iter().map(|(a, extras)| (Action(a), keyset(extras))).collect()
 });
 

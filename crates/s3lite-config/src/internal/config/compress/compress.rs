@@ -34,7 +34,7 @@ pub const DefaultExtensions: &str = ".txt,.log,.csv,.json,.tar,.xml,.bin";
 pub const DefaultMimeTypes: &str = "text/*,application/json,application/xml,binary/octet-stream";
 
 // DefaultKVS - default KV config for compression settings
-pub static DefaultKVS: once_cell::sync::Lazy<config::KVS> = once_cell::sync::Lazy::new(|| {
+pub static DefaultKVS: std::sync::LazyLock<config::KVS> = std::sync::LazyLock::new(|| {
     config::KVS(vec![
         config::KV {
             Key: config::Enable.to_string(),

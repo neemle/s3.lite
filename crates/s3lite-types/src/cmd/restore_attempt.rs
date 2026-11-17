@@ -7,7 +7,7 @@ use super::*;
 use crate::prelude::*;
 use chrono::{DateTime, Utc};
 use const_format::concatcp;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use crate::vendor::errors;
 use crate::internal::bucket::lifecycle;
 use crate::internal::http as xhttp;
@@ -31,7 +31,7 @@ pub const restoreCleanupTimeout: Duration = Duration::from_secs(60);
 // restoreRecoveryDelays are the in-memory retries that clear the ongoing
 // marker of a restore that failed before it could clear the marker itself.
 // A restart loses them; a later POST then takes the marker over.
-pub static restoreRecoveryDelays: Lazy<Vec<Duration>> = Lazy::new(|| {
+pub static restoreRecoveryDelays: LazyLock<Vec<Duration>> = LazyLock::new(|| {
     vec![Duration::ZERO, Duration::from_millis(100), Duration::from_secs(1), Duration::from_secs(5), Duration::from_secs(30), Duration::from_secs(2 * 60)]
 });
 

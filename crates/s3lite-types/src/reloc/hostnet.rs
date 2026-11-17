@@ -7,7 +7,7 @@
 //! `s3lite_kernel::domain::kernel::hostaddr`.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use s3lite_config::internal::config;
 use s3lite_kernel::domain::kernel::global_context::GlobalContext;
 use s3lite_kernel::domain::kernel::hostaddr::globalDNSCache;
@@ -17,13 +17,13 @@ use s3lite_s3client::pkg::set;
 use std::net::IpAddr;
 
 // IPv4 addresses of localhost.
-pub static localIP4: Lazy<set::StringSet> = Lazy::new(|| mustGetLocalIP4());
+pub static localIP4: LazyLock<set::StringSet> = LazyLock::new(|| mustGetLocalIP4());
 
 // IPv6 addresses of localhost.
-pub static localIP6: Lazy<set::StringSet> = Lazy::new(|| mustGetLocalIP6());
+pub static localIP6: LazyLock<set::StringSet> = LazyLock::new(|| mustGetLocalIP6());
 
 // List of all local loopback addresses.
-pub static localLoopbacks: Lazy<set::StringSet> = Lazy::new(|| mustGetLocalLoopbacks());
+pub static localLoopbacks: LazyLock<set::StringSet> = LazyLock::new(|| mustGetLocalLoopbacks());
 
 /// mustSplitHostPort is a wrapper to net.SplitHostPort() where error is assumed to be a fatal.
 pub fn mustSplitHostPort(hostPort: &str) -> (String, String) {

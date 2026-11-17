@@ -6,7 +6,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicI32, AtomicI64, Ordering};
 use std::time::Instant;
 use crossbeam_channel::{bounded, select, tick, Receiver, Sender, TryRecvError, TrySendError};
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 use crate::internal::ioutil as xioutil;
@@ -64,9 +64,9 @@ pub const statusOffline: i32 = 0;
 pub const statusOnline: i32 = 1;
 pub const statusClosed: i32 = 2;
 
-pub static logChBuffers: Lazy<parking_lot::Mutex<HashMap<String, LogChan>>> = Lazy::new(|| parking_lot::Mutex::new(HashMap::new()));
+pub static logChBuffers: LazyLock<parking_lot::Mutex<HashMap<String, LogChan>>> = LazyLock::new(|| parking_lot::Mutex::new(HashMap::new()));
 // Lock order: logChLock first, then logChBuffers.
-pub static logChLock: Lazy<parking_lot::Mutex<()>> = Lazy::new(|| parking_lot::Mutex::new(()));
+pub static logChLock: LazyLock<parking_lot::Mutex<()>> = LazyLock::new(|| parking_lot::Mutex::new(()));
 
 // Config http logger target
 #[derive(Default, Clone, Serialize, Deserialize)]

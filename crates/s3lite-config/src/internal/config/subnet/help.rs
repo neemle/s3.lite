@@ -3,14 +3,14 @@
 use super::*;
 use crate::prelude::*;
 use crate::internal::config;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 
 pub fn defaultHelpPostfix(key: &str) -> String {
     config::DefaultHelpPostfix(&DefaultKVS, key)
 }
 
 // HelpSubnet - provides help for subnet api key config
-pub static HelpSubnet: Lazy<config::HelpKVS> = Lazy::new(|| {
+pub static HelpSubnet: LazyLock<config::HelpKVS> = LazyLock::new(|| {
     config::HelpKVS(vec![
         config::HelpKV {
             Key: config::License.to_string(),

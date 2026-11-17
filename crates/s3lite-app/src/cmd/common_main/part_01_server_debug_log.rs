@@ -4,7 +4,7 @@ use super::super::*;
 use s3lite_api::prelude::*;
 use std::io::{BufRead, IsTerminal};
 use std::sync::atomic::Ordering;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use parking_lot::RwLock as PLRwLock;
 use crate::adapters::console_backend as consoleapi;
 use s3lite_console::shims::console_operations as operations;

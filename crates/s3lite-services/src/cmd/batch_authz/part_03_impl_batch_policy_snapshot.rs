@@ -6,7 +6,7 @@ use std::time::Duration;
 use base64::Engine as _;
 use chrono::{DateTime, Utc};
 use hmac::{Hmac, Mac};
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use sha2::Sha256;
 use subtle::ConstantTimeEq;
 use tokio_util::sync::CancellationToken;
@@ -84,7 +84,7 @@ impl IAMSys {
             return Ok((None, None));
         }
         if withMapped {
-            // The caller holds snap through evaluation. Lazy mapping loads and
+            // The caller holds snap through evaluation. LazyLock mapping loads and
             // selected documents therefore belong to one cache revision.
             let snap = snap.unwrap();
             let cache = snap.cache();
@@ -337,4 +337,4 @@ impl BatchJobRequest {
     }
 }
 
-pub static errBatchJobSections: Lazy<batchJobAuthzError> = Lazy::new(|| batchJobAuthzError { reason: "a batch job must define exactly one job type".to_string() });
+pub static errBatchJobSections: LazyLock<batchJobAuthzError> = LazyLock::new(|| batchJobAuthzError { reason: "a batch job must define exactly one job type".to_string() });

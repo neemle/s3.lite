@@ -1,7 +1,7 @@
 //! pkg shim `ellipses` (owner: G5) -- pkg/ellipses
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use regex::Regex;
 use std::ops::{Deref, DerefMut};
 
@@ -11,10 +11,10 @@ pub const closeBraces: &str = "}";
 pub const ellipses: &str = "...";
 
 // Ellipses regex - (.*)({[0-9a-z]*\.\.\.[0-9a-z]*})(.*)
-static regexpEllipses: Lazy<Regex> = Lazy::new(|| Regex::new(r"(.*)(\{[0-9a-z]*\.\.\.[0-9a-z]*\})(.*)").unwrap());
+static regexpEllipses: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(.*)(\{[0-9a-z]*\.\.\.[0-9a-z]*\})(.*)").unwrap());
 // List regex - (.*)({[0-9a-z]+[,[0-9a-z]+]?})(.*), verbatim from pkg (note: `[,[0-9a-z]` is ONE character class
 // containing ',', '[' and the alphanumerics; `]?` is an optional literal).
-static regexpList: Lazy<Regex> = Lazy::new(|| Regex::new(r"(.*)(\{[0-9a-z]+[,\[0-9a-z]+\]?\})(.*)").unwrap());
+static regexpList: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(.*)(\{[0-9a-z]+[,\[0-9a-z]+\]?\})(.*)").unwrap());
 
 /// ErrInvalidEllipsesFormatFn - invalid ellipsis format.
 pub fn ErrInvalidEllipsesFormatFn(arg: &str) -> Error {

@@ -4,7 +4,7 @@ use super::*;
 use crate::prelude::*;
 use base64::Engine as _;
 use chrono::{DateTime, TimeZone, Utc};
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use serde_json::{Map, Value};
 use std::any::Any;
 
@@ -232,19 +232,19 @@ pub struct SigningMethodECDSA {
     pub CurveBits: usize,
 }
 
-pub static SigningMethodES256: Lazy<SigningMethodECDSA> = Lazy::new(|| SigningMethodECDSA {
+pub static SigningMethodES256: LazyLock<SigningMethodECDSA> = LazyLock::new(|| SigningMethodECDSA {
     Name: "ES256".to_string(),
     Hash: crypto::SHA256,
     KeySize: 32,
     CurveBits: 256,
 });
-pub static SigningMethodES384: Lazy<SigningMethodECDSA> = Lazy::new(|| SigningMethodECDSA {
+pub static SigningMethodES384: LazyLock<SigningMethodECDSA> = LazyLock::new(|| SigningMethodECDSA {
     Name: "ES384".to_string(),
     Hash: crypto::SHA384,
     KeySize: 48,
     CurveBits: 384,
 });
-pub static SigningMethodES512: Lazy<SigningMethodECDSA> = Lazy::new(|| SigningMethodECDSA {
+pub static SigningMethodES512: LazyLock<SigningMethodECDSA> = LazyLock::new(|| SigningMethodECDSA {
     Name: "ES512".to_string(),
     Hash: crypto::SHA512,
     KeySize: 66,

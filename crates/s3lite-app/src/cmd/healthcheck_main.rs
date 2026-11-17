@@ -2,7 +2,7 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use s3lite_api::prelude::*;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use super::cli::{GlobalArgs, HealthcheckArgs};
 use s3lite_api::vendor::net_http as http;
 use s3lite_api::internal::http as xhttp;
@@ -17,7 +17,7 @@ pub const healthcheckClusterTimeout: Duration = Duration::from_secs(15);
 // healthcheckChecks maps the CLI check vocabulary 1:1 onto the server's
 // /minio/health/<path> endpoints. The path literals are shared with the
 // health router; the semantics live server-side only.
-pub static healthcheckChecks: Lazy<HashMap<String, String>> = Lazy::new(|| HashMap::from([
+pub static healthcheckChecks: LazyLock<HashMap<String, String>> = LazyLock::new(|| HashMap::from([
     ("live".to_string(), healthCheckLivenessPath.to_string()),
     ("ready".to_string(), healthCheckReadinessPath.to_string()),
     ("cluster".to_string(), healthCheckClusterPath.to_string()),

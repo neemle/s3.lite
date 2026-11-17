@@ -5,7 +5,7 @@ use std::future::Future;
 use std::io::{Read, Write};
 use std::sync::atomic::{AtomicI64, Ordering};
 use futures::FutureExt;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use tokio_util::sync::CancellationToken;
 use crate::domain::kernel::bpool;
 use s3lite_sysio::disk;
@@ -89,9 +89,9 @@ pub fn NewAlignedBytePool(sz: usize) -> AlignedBytePool {
 }
 
 // aligned sync.Pool's
-pub static ODirectPoolLarge: Lazy<AlignedBytePool> = Lazy::new(|| NewAlignedBytePool(LargeBlock));
-pub static ODirectPoolMedium: Lazy<AlignedBytePool> = Lazy::new(|| NewAlignedBytePool(MediumBlock));
-pub static ODirectPoolSmall: Lazy<AlignedBytePool> = Lazy::new(|| NewAlignedBytePool(SmallBlock));
+pub static ODirectPoolLarge: LazyLock<AlignedBytePool> = LazyLock::new(|| NewAlignedBytePool(LargeBlock));
+pub static ODirectPoolMedium: LazyLock<AlignedBytePool> = LazyLock::new(|| NewAlignedBytePool(MediumBlock));
+pub static ODirectPoolSmall: LazyLock<AlignedBytePool> = LazyLock::new(|| NewAlignedBytePool(SmallBlock));
 
 impl AlignedBytePool {
     // Get a block.

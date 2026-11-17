@@ -9,7 +9,7 @@
 //! of Go's sorted keys, and YAML files use serde_yaml_ng (the texts of yaml.v3 are not reproduced).
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use parking_lot::RwLock as PLRwLock;
 use serde::de::DeserializeOwned;
 use std::fmt;
@@ -57,7 +57,7 @@ impl<S: ConfigStore + 'static> EtcdClientRef for PLRwLock<Option<Arc<S>>> {
         self.read().clone().map(|c| c as Arc<dyn ConfigStore>)
     }
 }
-impl<T: EtcdClientRef, F> EtcdClientRef for Lazy<T, F>
+impl<T: EtcdClientRef, F> EtcdClientRef for LazyLock<T, F>
 where
     F: FnOnce() -> T,
 {

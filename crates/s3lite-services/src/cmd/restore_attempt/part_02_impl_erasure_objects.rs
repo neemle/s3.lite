@@ -2,7 +2,7 @@
 use super::super::*;
 use crate::prelude::*;
 use chrono::{DateTime, Utc};
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use const_format::concatcp;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;

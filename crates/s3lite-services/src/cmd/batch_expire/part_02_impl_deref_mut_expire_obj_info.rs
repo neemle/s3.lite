@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use chrono::{DateTime, Utc};
 use futures::future::BoxFuture;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use s3lite_ctx::Ctx;

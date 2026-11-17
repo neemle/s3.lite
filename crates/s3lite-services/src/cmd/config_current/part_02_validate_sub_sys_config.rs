@@ -2,7 +2,7 @@
 use super::super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use parking_lot::RwLock as PLRwLock;
 use std::sync::atomic::Ordering;
 use crate::internal::config::browser;

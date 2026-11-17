@@ -406,4 +406,4 @@ pub struct DefaultPolicy {
 }
 
 /// DefaultPolicies - list of canned policies available in s3.lite.
-pub static DefaultPolicies: once_cell::sync::Lazy<Vec<DefaultPolicy>> = once_cell::sync::Lazy::new(defaultPolicies);
+pub static DefaultPolicies: std::sync::LazyLock<Vec<DefaultPolicy>> = std::sync::LazyLock::new(defaultPolicies);

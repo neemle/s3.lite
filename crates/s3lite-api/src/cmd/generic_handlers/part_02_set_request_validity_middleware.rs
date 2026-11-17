@@ -12,7 +12,7 @@ use crate::internal::crypto;
 use crate::internal::http as xhttp;
 use crate::internal::logger;
 use crate::internal::mcontext;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use std::sync::atomic::Ordering;
 use chrono::{DateTime, Utc};
 use super::*;

@@ -3,7 +3,7 @@ use rustls_pki_types::{pem::PemObject as _, CertificateDer, PrivateKeyDer};
 use super::super::*;
 use crate::prelude::*;
 use std::sync::atomic::AtomicU64;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use tokio_util::sync::CancellationToken;
 use crate::kms_go::mtls;
 use crate::kms_go::kes;
@@ -124,7 +124,7 @@ pub const EnvKMSReplicateKeyID: &str = "S3LITE_KMS_REPLICATE_KEYID";
 
 pub const tlsClientSessionCacheSize: usize = 100;
 
-pub static replicateKeyID: Lazy<bool> = Lazy::new(|| {
+pub static replicateKeyID: LazyLock<bool> = LazyLock::new(|| {
     if let Some(v) = s3lite_kernel::pkg::envname::var(EnvKMSReplicateKeyID) {
         if v.to_lowercase() == "off" {
             return false;

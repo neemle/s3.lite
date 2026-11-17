@@ -3,7 +3,7 @@
 use super::*;
 use crate::prelude::*;
 
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 
 /// And - a tag to combine a prefix and multiple tags for replication configuration rule.
 // XMLName `xml:"And" json:"And"` is expressed with serde rename.

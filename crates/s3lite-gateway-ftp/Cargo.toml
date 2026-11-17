@@ -32,7 +32,6 @@ russh-sftp = { workspace = true }
 async-trait = { workspace = true }
 bytes = { workspace = true }
 chrono = { workspace = true, features = ["serde"] }
-once_cell = { workspace = true }
 parking_lot = { workspace = true }
 scopeguard = { workspace = true }
 socket2 = { workspace = true, features = ["all"] }

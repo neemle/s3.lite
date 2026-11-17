@@ -71,7 +71,7 @@ pub(crate) const NotifyRedisSubSys: &str = "notify_redis";
 pub(crate) const LambdaWebhookSubSys: &str = "lambda_webhook";
 
 // SubSystems - all supported sub-systems
-pub(crate) static SubSystems: once_cell::sync::Lazy<set::StringSet> = once_cell::sync::Lazy::new(|| {
+pub(crate) static SubSystems: std::sync::LazyLock<set::StringSet> = std::sync::LazyLock::new(|| {
     set::CreateStringSet(vec![
         CredentialsSubSys.to_string(),
         CacheSubSys.to_string(),

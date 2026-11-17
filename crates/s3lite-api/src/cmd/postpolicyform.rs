@@ -4,7 +4,7 @@ use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 use std::io::Read;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use chrono::{DateTime, Utc};
 use crate::vendor::net_http as http;
 use crate::s3_client::pkg::encrypt;
@@ -13,7 +13,7 @@ use crate::internal::http as xhttp;
 use crate::internal::s3select::jstream;
 
 // startWithConds - map which indicates if a given condition supports starts-with policy operator
-pub static startsWithConds: Lazy<HashMap<&'static str, bool>> = Lazy::new(|| {
+pub static startsWithConds: LazyLock<HashMap<&'static str, bool>> = LazyLock::new(|| {
     HashMap::from([
         ("$acl", true),
         ("$bucket", false),
@@ -284,7 +284,7 @@ pub fn checkPolicyCond(op: &str, input1: &str, input2: &str) -> bool {
 // that have an x-ignore- prefix) must appear in the list of conditions."
 // https://docs.aws.amazon.com/AmazonS3/latest/API/sigv4-HTTPPOSTConstructPolicy.html
 // keyInPolicyExceptions - list of keys that, when present in the form, can be missing in the conditions of the policy.
-pub static keyInPolicyExceptions: Lazy<HashMap<&'static str, bool>> = Lazy::new(|| {
+pub static keyInPolicyExceptions: LazyLock<HashMap<&'static str, bool>> = LazyLock::new(|| {
     HashMap::from([
         (xhttp::AmzSignature, true),
         ("File", true),

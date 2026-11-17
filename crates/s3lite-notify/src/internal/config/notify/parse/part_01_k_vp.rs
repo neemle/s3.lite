@@ -2,7 +2,7 @@
 use super::super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use tokio_util::sync::CancellationToken;
 use crate::internal::config;
 use crate::internal::config::{KV, KVS};
@@ -314,7 +314,7 @@ pub async fn FetchEnabledTargets(
 }
 
 // DefaultNotificationKVS - default notification list of kvs.
-pub static DefaultNotificationKVS: Lazy<HashMap<String, KVS>> = Lazy::new(|| {
+pub static DefaultNotificationKVS: LazyLock<HashMap<String, KVS>> = LazyLock::new(|| {
     let mut m = HashMap::new();
     m.insert(config::NotifyAMQPSubSys.to_string(), DefaultAMQPKVS.clone());
     m.insert(config::NotifyKafkaSubSys.to_string(), DefaultKafkaKVS.clone());
@@ -369,7 +369,7 @@ pub fn checkValidNotificationKeysForSubSys(subSys: &str, tgt: &HashMap<String, K
 }
 
 // DefaultKafkaKVS - default KV for kafka target
-pub static DefaultKafkaKVS: Lazy<KVS> = Lazy::new(|| {
+pub static DefaultKafkaKVS: LazyLock<KVS> = LazyLock::new(|| {
     KVS(vec![
         KVp(config::Enable, config::EnableOff),
         KVp(target::KafkaTopic, ""),

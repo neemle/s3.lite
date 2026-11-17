@@ -78,7 +78,6 @@ hex = { workspace = true }
 uuid = { workspace = true, features = ["v4", "v7", "serde"] }
 chrono = { workspace = true, features = ["serde"] }
 regex = { workspace = true }
-once_cell = { workspace = true }
 parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
 dashmap = { workspace = true }
 arc-swap = { workspace = true }

@@ -3,14 +3,14 @@
 use super::*;
 use crate::prelude::*;
 use crate::internal::config;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 
 // Help template for Access Management Plugin policy feature.
 pub fn defaultHelpPostfix(key: &str) -> String {
     config::DefaultHelpPostfix(&DefaultKVS, key)
 }
 
-pub static Help: Lazy<config::HelpKVS> = Lazy::new(|| {
+pub static Help: LazyLock<config::HelpKVS> = LazyLock::new(|| {
     config::HelpKVS(vec![
         config::HelpKV {
             Key: URL.to_string(),

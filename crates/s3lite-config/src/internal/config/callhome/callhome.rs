@@ -11,7 +11,7 @@ pub const Enable: &str = "enable";
 pub const Frequency: &str = "frequency";
 
 // DefaultKVS - default KV config for subnet settings
-pub static DefaultKVS: once_cell::sync::Lazy<config::KVS> = once_cell::sync::Lazy::new(|| {
+pub static DefaultKVS: std::sync::LazyLock<config::KVS> = std::sync::LazyLock::new(|| {
     config::KVS(vec![
         config::KV {
             Key: Enable.to_string(),

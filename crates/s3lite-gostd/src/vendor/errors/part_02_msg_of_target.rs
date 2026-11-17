@@ -106,11 +106,6 @@ impl<T: ErrCopy> ErrCopy for std::sync::LazyLock<T> {
         (**self).copy_err()
     }
 }
-impl<T: ErrCopy> ErrCopy for once_cell::sync::Lazy<T> {
-    fn copy_err(&self) -> Error {
-        (**self).copy_err()
-    }
-}
 
 /// Typed copy of an error value (`errors.OwnedErr(&err)`): the replacement for `anyhow!("{}", err)` /
 /// `anyhow!(err.to_string())` wherever the source is an existing error value.

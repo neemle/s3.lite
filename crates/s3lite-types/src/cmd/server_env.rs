@@ -12,7 +12,7 @@
 //! every call).
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::ObjectInfo;
-use once_cell::sync::OnceCell;
+use std::sync::OnceLock;
 
 /// What the type stems need from the running server. Every method has the pre-start default documented in the module.
 pub trait ServerEnv: Send + Sync + 'static {
@@ -35,7 +35,7 @@ pub trait ServerEnv: Send + Sync + 'static {
 struct PreStartEnv;
 impl ServerEnv for PreStartEnv {}
 
-static SERVER_ENV: OnceCell<&'static dyn ServerEnv> = OnceCell::new();
+static SERVER_ENV: OnceLock<&'static dyn ServerEnv> = OnceLock::new();
 static PRE_START: PreStartEnv = PreStartEnv;
 
 /// Installs the server environment; returns false (and keeps the first one) when one is already installed.

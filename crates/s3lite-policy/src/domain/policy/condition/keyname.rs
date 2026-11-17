@@ -57,7 +57,7 @@ impl KeyName {
 }
 
 /// CommonKeysMap - CommonKeys as a lookup map.
-pub static CommonKeysMap: Lazy<HashMap<KeyName, bool>> = Lazy::new(|| {
+pub static CommonKeysMap: LazyLock<HashMap<KeyName, bool>> = LazyLock::new(|| {
     let mut m = HashMap::new();
     for k in CommonKeys.iter() {
         m.insert(k.clone(), true);

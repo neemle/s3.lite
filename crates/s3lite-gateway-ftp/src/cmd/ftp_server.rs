@@ -6,7 +6,7 @@ use crate::prelude::*;
 use crate::internal::logger;
 use libunftp::options::{ActivePassiveMode, FtpsRequired, PassiveHost};
 use libunftp::ServerBuilder;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 
 // srvLogger use an instance of this to log in a standard format
 pub async fn startFTPServer(gw: Arc<GatewayCtx>, args: Vec<String>) {

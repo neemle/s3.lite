@@ -2,7 +2,7 @@
 use super::super::*;
 use crate::prelude::*;
 use crate::internal::config;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use crate::pkg::env;
 use super::*;
 
@@ -46,7 +46,7 @@ pub const minParityDrives: i32 = 0;
 pub const defaultRRSParity: i32 = 1;
 
 // DefaultKVS - default storage class config
-pub static DefaultKVS: Lazy<config::KVS> = Lazy::new(|| {
+pub static DefaultKVS: LazyLock<config::KVS> = LazyLock::new(|| {
     config::KVS(vec![
         config::KV {
             Key: ClassStandard.to_string(),

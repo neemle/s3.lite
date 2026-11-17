@@ -3,7 +3,7 @@ use s3lite_time::Timestamp;
 use super::super::*;
 use super::super::metacache::metacache;
 use crate::prelude::*;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use futures::FutureExt;
 use std::sync::atomic::Ordering;
 use tokio::sync::mpsc;

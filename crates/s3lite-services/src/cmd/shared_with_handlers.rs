@@ -86,7 +86,7 @@ use crate::vendor::net_http::Request;
 use crate::vendor::net_http::StatusBadRequest;
 use futures::FutureExt;
 use futures::future::BoxFuture;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use parking_lot::Mutex as PLMutex;
 use parking_lot::Mutex;
 use parking_lot::RwLock as PLRwLock;
@@ -113,7 +113,6 @@ use std::io::Write as _;
 use std::io::Write;
 use std::pin::Pin;
 use std::sync::Arc;
-use std::sync::LazyLock;
 use std::sync::atomic::AtomicBool;
 use std::sync::atomic::AtomicI32;
 use std::sync::atomic::AtomicI64;
@@ -154,7 +153,7 @@ pub fn bgContext(parent: &Ctx) -> Ctx {
 }
 
 // serverDebugLog will enable debug printing
-pub static serverDebugLog: Lazy<bool> = Lazy::new(|| env::Get("_S3LITE_SERVER_DEBUG", config::EnableOff) == config::EnableOn);
+pub static serverDebugLog: LazyLock<bool> = LazyLock::new(|| env::Get("_S3LITE_SERVER_DEBUG", config::EnableOff) == config::EnableOn);
 
 /// What a bootstrap trace event needs: the node name and the places the event goes to. Built from the process state
 /// (`app`) or from the handles of an object layer (`&ObjectLayerDeps`).
@@ -825,9 +824,9 @@ impl ZipIn {
     }
 }
 
-pub static adminPathPrefix: Lazy<String> = Lazy::new(|| format!("{}{}", sysReservedBucketPath, "/admin"));
+pub static adminPathPrefix: LazyLock<String> = LazyLock::new(|| format!("{}{}", sysReservedBucketPath, "/admin"));
 
-pub static adminAPIVersionPrefix: Lazy<String> = Lazy::new(|| format!("{}{}", SlashSeparator, adminAPIVersion));
+pub static adminAPIVersionPrefix: LazyLock<String> = LazyLock::new(|| format!("{}{}", SlashSeparator, adminAPIVersion));
 
 pub const adminAPISiteReplicationNetPerf: &str = "/site-replication/netperf";
 
@@ -1317,7 +1316,7 @@ pub static amzDateHeaders: [&str; 2] = [
     "date",
 ];
 
-pub static etagRegex: Lazy<Regex> = Lazy::new(|| Regex::new("\"*?([^\"]*?)\"*?$").unwrap());
+pub static etagRegex: LazyLock<Regex> = LazyLock::new(|| Regex::new("\"*?([^\"]*?)\"*?$").unwrap());
 
 pub const adminAPIVersion: &str = madmin::AdminAPIVersion;
 
@@ -1449,31 +1448,31 @@ pub fn IsPCFTile() -> bool {
     env::Get("S3LITE_PCF_TILE_VERSION", "") != ""
 }
 
-pub static getLocksRPC: Lazy<grid::SingleHandler<grid::MSS, localLockMap>> = Lazy::new(|| grid::NewSingleHandler::<grid::MSS, localLockMap>(grid::HandlerGetLocks, Arc::new(grid::NewMSS), Arc::new(|| localLockMap::default())));
+pub static getLocksRPC: LazyLock<grid::SingleHandler<grid::MSS, localLockMap>> = LazyLock::new(|| grid::NewSingleHandler::<grid::MSS, localLockMap>(grid::HandlerGetLocks, Arc::new(grid::NewMSS), Arc::new(|| localLockMap::default())));
 
-pub static getMetricsRPC: Lazy<grid::SingleHandler<grid::URLValues, grid::JSON<realtimeMetrics>>> = Lazy::new(|| grid::NewSingleHandler::<grid::URLValues, grid::JSON<realtimeMetrics>>(grid::HandlerGetMetrics, Arc::new(grid::NewURLValues), Arc::new(|| madminRealtimeMetrics.NewJSON())));
+pub static getMetricsRPC: LazyLock<grid::SingleHandler<grid::URLValues, grid::JSON<realtimeMetrics>>> = LazyLock::new(|| grid::NewSingleHandler::<grid::URLValues, grid::JSON<realtimeMetrics>>(grid::HandlerGetMetrics, Arc::new(grid::NewURLValues), Arc::new(|| madminRealtimeMetrics.NewJSON())));
 
-pub static getSRMetricsRPC: Lazy<grid::SingleHandler<grid::MSS, SRMetricsSummary>> = Lazy::new(|| grid::NewSingleHandler::<grid::MSS, SRMetricsSummary>(grid::HandlerGetSRMetrics, Arc::new(grid::NewMSS), Arc::new(|| SRMetricsSummary::default())));
+pub static getSRMetricsRPC: LazyLock<grid::SingleHandler<grid::MSS, SRMetricsSummary>> = LazyLock::new(|| grid::NewSingleHandler::<grid::MSS, SRMetricsSummary>(grid::HandlerGetSRMetrics, Arc::new(grid::NewMSS), Arc::new(|| SRMetricsSummary::default())));
 
-pub static getMetacacheListingRPC: Lazy<grid::SingleHandler<listPathOptions, metacache>> = Lazy::new(|| grid::NewSingleHandler::<listPathOptions, metacache>(grid::HandlerGetMetacacheListing, Arc::new(|| listPathOptions::default()), Arc::new(|| metacache::default())));
+pub static getMetacacheListingRPC: LazyLock<grid::SingleHandler<listPathOptions, metacache>> = LazyLock::new(|| grid::NewSingleHandler::<listPathOptions, metacache>(grid::HandlerGetMetacacheListing, Arc::new(|| listPathOptions::default()), Arc::new(|| metacache::default())));
 
-pub static updateMetacacheListingRPC: Lazy<grid::SingleHandler<metacache, metacache>> = Lazy::new(|| grid::NewSingleHandler::<metacache, metacache>(grid::HandlerUpdateMetacacheListing, Arc::new(|| metacache::default()), Arc::new(|| metacache::default())));
+pub static updateMetacacheListingRPC: LazyLock<grid::SingleHandler<metacache, metacache>> = LazyLock::new(|| grid::NewSingleHandler::<metacache, metacache>(grid::HandlerUpdateMetacacheListing, Arc::new(|| metacache::default()), Arc::new(|| metacache::default())));
 
-pub static getResourceMetricsRPC: Lazy<grid::SingleHandler<grid::MSS, grid::Array<MetricV2>>> = Lazy::new(|| grid::NewSingleHandler::<grid::MSS, grid::Array<MetricV2>>(grid::HandlerGetResourceMetrics, Arc::new(grid::NewMSS), Arc::new(|| aoMetricsGroup.New())));
+pub static getResourceMetricsRPC: LazyLock<grid::SingleHandler<grid::MSS, grid::Array<MetricV2>>> = LazyLock::new(|| grid::NewSingleHandler::<grid::MSS, grid::Array<MetricV2>>(grid::HandlerGetResourceMetrics, Arc::new(grid::NewMSS), Arc::new(|| aoMetricsGroup.New())));
 
-pub static getPeerMetricsRPC: Lazy<grid::SingleHandler<grid::MSS, grid::Array<MetricV2>>> = Lazy::new(|| grid::NewSingleHandler::<grid::MSS, grid::Array<MetricV2>>(grid::HandlerGetPeerMetrics, Arc::new(grid::NewMSS), Arc::new(|| aoMetricsGroup.New())));
+pub static getPeerMetricsRPC: LazyLock<grid::SingleHandler<grid::MSS, grid::Array<MetricV2>>> = LazyLock::new(|| grid::NewSingleHandler::<grid::MSS, grid::Array<MetricV2>>(grid::HandlerGetPeerMetrics, Arc::new(grid::NewMSS), Arc::new(|| aoMetricsGroup.New())));
 
-pub static getPeerBucketMetricsRPC: Lazy<grid::SingleHandler<grid::MSS, grid::Array<MetricV2>>> = Lazy::new(|| grid::NewSingleHandler::<grid::MSS, grid::Array<MetricV2>>(grid::HandlerGetPeerBucketMetrics, Arc::new(grid::NewMSS), Arc::new(|| aoMetricsGroup.New())));
+pub static getPeerBucketMetricsRPC: LazyLock<grid::SingleHandler<grid::MSS, grid::Array<MetricV2>>> = LazyLock::new(|| grid::NewSingleHandler::<grid::MSS, grid::Array<MetricV2>>(grid::HandlerGetPeerBucketMetrics, Arc::new(grid::NewMSS), Arc::new(|| aoMetricsGroup.New())));
 
 // Request -> Response RPC calls
-pub static getLastDayTierStatsRPC: Lazy<grid::SingleHandler<grid::MSS, DailyAllTierStats>> = Lazy::new(|| grid::NewSingleHandler::<grid::MSS, DailyAllTierStats>(grid::HandlerGetLastDayTierStats, Arc::new(grid::NewMSS), Arc::new(|| DailyAllTierStats::default())));
+pub static getLastDayTierStatsRPC: LazyLock<grid::SingleHandler<grid::MSS, DailyAllTierStats>> = LazyLock::new(|| grid::NewSingleHandler::<grid::MSS, DailyAllTierStats>(grid::HandlerGetLastDayTierStats, Arc::new(grid::NewMSS), Arc::new(|| DailyAllTierStats::default())));
 
-pub static madminRealtimeMetrics: Lazy<Arc<grid::JSONPool<realtimeMetrics>>> = Lazy::new(|| grid::NewJSONPool::<realtimeMetrics>());
+pub static madminRealtimeMetrics: LazyLock<Arc<grid::JSONPool<realtimeMetrics>>> = LazyLock::new(|| grid::NewJSONPool::<realtimeMetrics>());
 
 // The typed handler definitions whose payload types live in s3lite-types / s3lite-madmin moved to s3lite-rpc-client
 // (cmd::peer_rest_client::part_00_handlers, re-exported through the cmd namespace); the ones below name root-only types.
 // Types & Wrappers
-pub static aoMetricsGroup: Lazy<Arc<grid::ArrayOf<MetricV2>>> = Lazy::new(|| grid::NewArrayOf(|| MetricV2::default()));
+pub static aoMetricsGroup: LazyLock<Arc<grid::ArrayOf<MetricV2>>> = LazyLock::new(|| grid::NewArrayOf(|| MetricV2::default()));
 
 // srvVersionToReleaseTime - parses a standard official release
 // s3.lite version string.
@@ -1498,4 +1497,4 @@ crate::impl_RoundTripper_serde!(realtimeMetrics);
 
 pub use s3lite_types::reloc::misc::getURLScheme;
 
-pub static orchestrated: Lazy<bool> = Lazy::new(|| IsKubernetes() || IsDocker());
+pub static orchestrated: LazyLock<bool> = LazyLock::new(|| IsKubernetes() || IsDocker());

@@ -7,7 +7,7 @@ use crate::prelude::*;
 use std::io::Write;
 use std::sync::atomic::Ordering;
 
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 
 use crate::madmin::logger::log;
 use crate::internal::color;
@@ -16,8 +16,8 @@ use crate::internal::color;
 pub const ConsoleLoggerTgt: &str = "console+http";
 
 // ExitFunc is called by Fatal() class functions, by default it calls os.Exit()
-pub static ExitFunc: Lazy<parking_lot::RwLock<Arc<dyn Fn(i32) + Send + Sync>>> =
-    Lazy::new(|| parking_lot::RwLock::new(Arc::new(|code: i32| std::process::exit(code))));
+pub static ExitFunc: LazyLock<parking_lot::RwLock<Arc<dyn Fn(i32) + Send + Sync>>> =
+    LazyLock::new(|| parking_lot::RwLock::new(Arc::new(|code: i32| std::process::exit(code))));
 
 // exitProcess calls ExitFunc without holding its lock (an exit callback may replace it).
 fn exitProcess(code: i32) {
@@ -174,8 +174,8 @@ impl Logger for fatalMsg {
 }
 
 pub const logTag: &str = "FATAL";
-pub static logBanner: Lazy<String> = Lazy::new(|| color::BgRed(&color::FgWhite(&color::Bold(logTag))) + " ");
-pub static emptyBanner: Lazy<String> = Lazy::new(|| color::BgRed(&logTag.chars().map(|_| ' ').collect::<String>()) + " ");
+pub static logBanner: LazyLock<String> = LazyLock::new(|| color::BgRed(&color::FgWhite(&color::Bold(logTag))) + " ");
+pub static emptyBanner: LazyLock<String> = LazyLock::new(|| color::BgRed(&logTag.chars().map(|_| ' ').collect::<String>()) + " ");
 pub const bannerWidth: usize = logTag.len() + 1;
 
 pub struct infoMsg;

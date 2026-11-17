@@ -74,7 +74,7 @@ use super::*;
 
 
 // supportedHeadGetReqParams - supported request parameters for GET and HEAD presigned request.
-pub static supportedHeadGetReqParams: once_cell::sync::Lazy<HashMap<String, String>> = once_cell::sync::Lazy::new(|| {
+pub static supportedHeadGetReqParams: std::sync::LazyLock<HashMap<String, String>> = std::sync::LazyLock::new(|| {
     let mut m = HashMap::new();
     m.insert("response-expires".to_string(), xhttp::Expires.to_string());
     m.insert("response-content-type".to_string(), xhttp::ContentType.to_string());

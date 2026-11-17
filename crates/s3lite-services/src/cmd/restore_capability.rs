@@ -3,7 +3,7 @@
 use super::*;
 use crate::prelude::*;
 use async_trait::async_trait;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::internal::grid;

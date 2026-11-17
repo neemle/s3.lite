@@ -2,7 +2,7 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::super::*;
 use crate::prelude::*;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use parking_lot::{Mutex as PLMutex, RwLock as PLRwLock};
 use std::sync::atomic::{AtomicI32, AtomicI64, AtomicU32, AtomicU64, AtomicBool};
 use crate::internal::http as xhttp;
@@ -14,28 +14,28 @@ s3lite_state::state_struct! {
         /// Was `static globalHTTPServer`.
         pub http_server: Svc<xhttp::Server> = Svc::new();
         /// Was `static globalHTTPServerErrorCh`.
-        pub http_server_error_ch: Lazy<(tokio::sync::mpsc::UnboundedSender<Error>, tokio::sync::Mutex<tokio::sync::mpsc::UnboundedReceiver<Error>>)> = Lazy::new(|| {
+        pub http_server_error_ch: LazyLock<(tokio::sync::mpsc::UnboundedSender<Error>, tokio::sync::Mutex<tokio::sync::mpsc::UnboundedReceiver<Error>>)> = LazyLock::new(|| {
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
     (tx, tokio::sync::Mutex::new(rx))
 });
         /// Time when the server is started.
         /// Was `static globalBootTime`.
-        pub boot_time: Lazy<SystemTime> = Lazy::new(|| SystemTime::from(UTCNow()));
+        pub boot_time: LazyLock<SystemTime> = LazyLock::new(|| SystemTime::from(UTCNow()));
         /// `_S3LITE_DRIVE_ACTIVE_MONITORING`: probe drive writability in the background (read once from the environment).
         /// Was `static globalDriveMonitoring`.
-        pub drive_monitoring: Lazy<bool> = Lazy::new(|| crate::pkg::env::Get("_S3LITE_DRIVE_ACTIVE_MONITORING", crate::internal::config::EnableOn) == crate::internal::config::EnableOn);
+        pub drive_monitoring: LazyLock<bool> = LazyLock::new(|| crate::pkg::env::Get("_S3LITE_DRIVE_ACTIVE_MONITORING", crate::internal::config::EnableOn) == crate::internal::config::EnableOn);
         /// `_S3LITE_VEEAM_FORCE_SC` overrides the storage class returned by the backend if it is non-standard and a
         /// Veeam client is detected by its User Agent (read once from the environment).
         /// Was `static globalVeeamForceSC`.
-        pub veeam_force_sc: Lazy<String> = Lazy::new(|| std::env::var("_S3LITE_VEEAM_FORCE_SC").unwrap_or_default());
+        pub veeam_force_sc: LazyLock<String> = LazyLock::new(|| std::env::var("_S3LITE_VEEAM_FORCE_SC").unwrap_or_default());
         /// The release time of the running binary (written once by `common_main::init`, read by the update handlers).
         /// Was `static currentReleaseTime` of s3lite-api.
-        pub current_release_time: Lazy<PLRwLock<Timestamp>> = Lazy::new(|| PLRwLock::new(Default::default()));
+        pub current_release_time: LazyLock<PLRwLock<Timestamp>> = LazyLock::new(|| PLRwLock::new(Default::default()));
         /// 1 while a server update is being applied (the update handlers admit one at a time).
         /// Was `static updateInProgress` of s3lite-api.
         pub update_in_progress: AtomicU32 = AtomicU32::new(0);
         /// Was `static globalOSSignalCh`.
-        pub os_signal_ch: Lazy<(tokio::sync::mpsc::Sender<i32>, tokio::sync::Mutex<tokio::sync::mpsc::Receiver<i32>>)> = Lazy::new(|| {
+        pub os_signal_ch: LazyLock<(tokio::sync::mpsc::Sender<i32>, tokio::sync::Mutex<tokio::sync::mpsc::Receiver<i32>>)> = LazyLock::new(|| {
     let (tx, rx) = tokio::sync::mpsc::channel(1);
     (tx, tokio::sync::Mutex::new(rx))
 });
@@ -48,7 +48,7 @@ s3lite_state::state_struct! {
         /// Was `static globalServiceFreezeMu`.
         pub service_freeze_mu: PLMutex<()> = PLMutex::new(());
         /// Was `static globalServiceSignalCh`.
-        pub service_signal_ch: Lazy<serviceSignalCh> = Lazy::new(|| {
+        pub service_signal_ch: LazyLock<serviceSignalCh> = LazyLock::new(|| {
     let (tx, rx) = tokio::sync::mpsc::channel(1);
     serviceSignalCh { tx, rx: tokio::sync::Mutex::new(rx) }
 });

@@ -41,7 +41,6 @@ digest = { workspace = true }
 futures = { workspace = true }
 async-trait = { workspace = true }
 if-addrs = { workspace = true }
-once_cell = { workspace = true }
 rand = { workspace = true }
 blake2 = { workspace = true }
 hex = { workspace = true }

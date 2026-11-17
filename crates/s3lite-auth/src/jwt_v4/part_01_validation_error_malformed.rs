@@ -3,7 +3,7 @@ use super::*;
 use crate::prelude::*;
 use base64::Engine as _;
 use chrono::{DateTime, TimeZone, Utc};
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use serde_json::{Map, Value};
 use std::any::Any;
 
@@ -269,7 +269,7 @@ pub trait SigningMethod: Send + Sync {
 
 pub(super) type SigningMethodFn = Box<dyn Fn() -> Arc<dyn SigningMethod> + Send + Sync>;
 
-pub(super) static signingMethods: Lazy<parking_lot::RwLock<HashMap<String, SigningMethodFn>>> = Lazy::new(|| {
+pub(super) static signingMethods: LazyLock<parking_lot::RwLock<HashMap<String, SigningMethodFn>>> = LazyLock::new(|| {
     let mut m: HashMap<String, SigningMethodFn> = HashMap::new();
     for (name, hash) in [
         ("HS256", crypto::SHA256),
@@ -351,15 +351,15 @@ pub struct SigningMethodHMAC {
 }
 
 /// Specific instances for HS256 and company
-pub static SigningMethodHS256: Lazy<SigningMethodHMAC> = Lazy::new(|| SigningMethodHMAC {
+pub static SigningMethodHS256: LazyLock<SigningMethodHMAC> = LazyLock::new(|| SigningMethodHMAC {
     Name: "HS256".to_string(),
     Hash: crypto::SHA256,
 });
-pub static SigningMethodHS384: Lazy<SigningMethodHMAC> = Lazy::new(|| SigningMethodHMAC {
+pub static SigningMethodHS384: LazyLock<SigningMethodHMAC> = LazyLock::new(|| SigningMethodHMAC {
     Name: "HS384".to_string(),
     Hash: crypto::SHA384,
 });
-pub static SigningMethodHS512: Lazy<SigningMethodHMAC> = Lazy::new(|| SigningMethodHMAC {
+pub static SigningMethodHS512: LazyLock<SigningMethodHMAC> = LazyLock::new(|| SigningMethodHMAC {
     Name: "HS512".to_string(),
     Hash: crypto::SHA512,
 });
@@ -440,15 +440,15 @@ pub struct SigningMethodRSA {
     pub Hash: crypto::Hash,
 }
 
-pub static SigningMethodRS256: Lazy<SigningMethodRSA> = Lazy::new(|| SigningMethodRSA {
+pub static SigningMethodRS256: LazyLock<SigningMethodRSA> = LazyLock::new(|| SigningMethodRSA {
     Name: "RS256".to_string(),
     Hash: crypto::SHA256,
 });
-pub static SigningMethodRS384: Lazy<SigningMethodRSA> = Lazy::new(|| SigningMethodRSA {
+pub static SigningMethodRS384: LazyLock<SigningMethodRSA> = LazyLock::new(|| SigningMethodRSA {
     Name: "RS384".to_string(),
     Hash: crypto::SHA384,
 });
-pub static SigningMethodRS512: Lazy<SigningMethodRSA> = Lazy::new(|| SigningMethodRSA {
+pub static SigningMethodRS512: LazyLock<SigningMethodRSA> = LazyLock::new(|| SigningMethodRSA {
     Name: "RS512".to_string(),
     Hash: crypto::SHA512,
 });

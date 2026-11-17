@@ -25,7 +25,6 @@ crc32fast = { workspace = true }
 crossbeam-channel = { workspace = true }
 flate2 = { workspace = true }
 http = { workspace = true }
-once_cell = { workspace = true }
 parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
 parquet = { workspace = true, features = ["snap", "zstd", "flate2-rust_backend"], optional = true }
 regex = { workspace = true }

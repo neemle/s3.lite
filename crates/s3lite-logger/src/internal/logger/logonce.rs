@@ -3,7 +3,7 @@
 use super::*;
 use crate::prelude::*;
 
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 
 // LogOnce provides the function type for logger.LogOnceIf() function
 pub type LogOnce = Arc<dyn Fn(&Ctx, Option<&Error>, &str, &[&str]) + Send + Sync>;
@@ -133,7 +133,7 @@ pub fn newLogOnceType() -> Arc<logOnceType> {
     l
 }
 
-pub static logOnce: Lazy<Arc<logOnceType>> = Lazy::new(newLogOnceType);
+pub static logOnce: LazyLock<Arc<logOnceType>> = LazyLock::new(newLogOnceType);
 
 // LogOnceIf - Logs notification errors - once per error.
 // id is a unique identifier for related log messages, refer to cmd/notification.go

@@ -2,7 +2,7 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use rand::RngExt as _;
 use s3lite_ctx::Ctx;
 use crate::vendor::net_http::Request;

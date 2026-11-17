@@ -10,7 +10,7 @@
 //! nobody (every login is refused, nothing is issued).
 use crate::prelude::*;
 use async_trait::async_trait;
-use once_cell::sync::OnceCell;
+use std::sync::OnceLock;
 use s3lite_auth::auth;
 use s3lite_ctx::Ctx;
 use s3lite_gostd::vendor::net_http::RoundTripper;
@@ -108,7 +108,7 @@ impl GatewayEnv for DetachedEnv {}
 /// is built by the composition root and passed to `startFTPServer` / `startSFTPServer`; nothing is process-wide.
 pub struct GatewayCtx {
     env: Arc<dyn GatewayEnv>,
-    transport: OnceCell<Arc<dyn RoundTripper>>,
+    transport: OnceLock<Arc<dyn RoundTripper>>,
     trusted_ca: parking_lot::RwLock<Option<Arc<russh::keys::PublicKey>>>,
 }
 
@@ -120,7 +120,7 @@ impl std::fmt::Debug for GatewayCtx {
 
 impl GatewayCtx {
     pub fn new(env: Arc<dyn GatewayEnv>) -> Arc<GatewayCtx> {
-        Arc::new(GatewayCtx { env, transport: OnceCell::new(), trusted_ca: parking_lot::RwLock::new(None) })
+        Arc::new(GatewayCtx { env, transport: OnceLock::new(), trusted_ca: parking_lot::RwLock::new(None) })
     }
 
     /// A gateway that is not attached to a server (see [`DetachedEnv`]).

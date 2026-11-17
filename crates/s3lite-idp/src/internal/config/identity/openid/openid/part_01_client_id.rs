@@ -39,7 +39,7 @@ pub const JwksURL: &str = "jwks_url";
 pub const ClaimPrefix: &str = "claim_prefix";
 
 // DefaultKVS - default config for OpenID config
-pub static DefaultKVS: once_cell::sync::Lazy<config::KVS> = once_cell::sync::Lazy::new(|| {
+pub static DefaultKVS: std::sync::LazyLock<config::KVS> = std::sync::LazyLock::new(|| {
     config::KVS(vec![
         config::KV { Key: config::Enable.to_string(), Value: "".to_string(), ..Default::default() },
         config::KV { Key: DisplayName.to_string(), Value: "".to_string(), ..Default::default() },
@@ -67,7 +67,7 @@ pub fn errSingleProvider() -> Error {
 
 /// DummyRoleARN is used to indicate that the user associated with it was
 /// authenticated via policy-claim based OpenID provider.
-pub static DummyRoleARN: once_cell::sync::Lazy<arn::ARN> = once_cell::sync::Lazy::new(|| {
+pub static DummyRoleARN: std::sync::LazyLock<arn::ARN> = std::sync::LazyLock::new(|| {
     match arn::NewIAMRoleARN("dummy-internal", "") {
         Ok(v) => v,
         Err(_) => panic!("should not happen!"),

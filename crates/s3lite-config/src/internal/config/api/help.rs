@@ -9,7 +9,7 @@ pub fn defaultHelpPostfix(key: &str) -> String {
 }
 
 // Help holds configuration keys and their default values for api subsystem.
-pub static Help: once_cell::sync::Lazy<config::HelpKVS> = once_cell::sync::Lazy::new(|| {
+pub static Help: std::sync::LazyLock<config::HelpKVS> = std::sync::LazyLock::new(|| {
     config::HelpKVS(vec![
         config::HelpKV {
             Key: apiRequestsMax.to_string(),

@@ -3,7 +3,7 @@
 use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::pkg::sync::errgroup;

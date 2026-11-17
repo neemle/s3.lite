@@ -13,7 +13,6 @@ s3lite-kernel = { path = "../s3lite-kernel" }
 anyhow = { workspace = true }
 base64 = { workspace = true }
 bytes = { workspace = true }
-once_cell = { workspace = true }
 parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
 regex = { workspace = true }
 serde = { workspace = true, features = ["derive", "rc"] }

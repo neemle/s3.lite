@@ -25,14 +25,14 @@ use super::conn::conn;
 use super::Error; // kms::Error (shadows prelude::Error)
 use std::sync::atomic::AtomicU64;
 use chrono::TimeZone;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use parking_lot::Mutex as PLMutex;
 use crate::internal::madmin;
 use crate::internal::pkg::wildcard;
 
 // StubCreatedAt is a constant timestamp for testing
-pub static StubCreatedAt: Lazy<Timestamp> =
-    Lazy::new(|| Timestamp(chrono::Utc.with_ymd_and_hms(2024, 1, 1, 15, 0, 0).unwrap()));
+pub static StubCreatedAt: LazyLock<Timestamp> =
+    LazyLock::new(|| Timestamp(chrono::Utc.with_ymd_and_hms(2024, 1, 1, 15, 0, 0).unwrap()));
 // StubCreatedBy is a constant created identity for testing
 pub static StubCreatedBy: &str = "s3.lite";
 

@@ -3,7 +3,7 @@
 use super::*;
 use crate::prelude::*;
 
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 
 use crate::internal::config;
 use crate::internal::config::{HelpKV, HelpKVS};
@@ -27,7 +27,7 @@ fn HKV(Key: &str, Description: &str, Optional: bool, Type: &str, Sensitive: bool
 }
 
 // Help template inputs for all notification targets
-pub static HelpWebhook: Lazy<HelpKVS> = Lazy::new(|| {
+pub static HelpWebhook: LazyLock<HelpKVS> = LazyLock::new(|| {
     HelpKVS(vec![
         HKV(target::WebhookEndpoint, "webhook server endpoint e.g. http://localhost:8080/minio/events", false, "url", true, false),
         HKV(target::WebhookAuthToken, "opaque string or JWT authorization token", true, "string", true, true),
@@ -39,7 +39,7 @@ pub static HelpWebhook: Lazy<HelpKVS> = Lazy::new(|| {
     ])
 });
 
-pub static HelpAMQP: Lazy<HelpKVS> = Lazy::new(|| {
+pub static HelpAMQP: LazyLock<HelpKVS> = LazyLock::new(|| {
     HelpKVS(vec![
         HKV(target::AmqpURL, "AMQP server endpoint e.g. `amqp://myuser:mypassword@localhost:5672`", false, "url", true, false),
         HKV(target::AmqpExchange, "name of the AMQP exchange", true, "string", false, false),
@@ -59,7 +59,7 @@ pub static HelpAMQP: Lazy<HelpKVS> = Lazy::new(|| {
     ])
 });
 
-pub static HelpKafka: Lazy<HelpKVS> = Lazy::new(|| {
+pub static HelpKafka: LazyLock<HelpKVS> = LazyLock::new(|| {
     HelpKVS(vec![
         HKV(target::KafkaBrokers, "comma separated list of Kafka broker addresses", false, "csv", false, false),
         HKV(target::KafkaTopic, "Kafka topic used for bucket notifications", true, "string", false, false),
@@ -83,7 +83,7 @@ pub static HelpKafka: Lazy<HelpKVS> = Lazy::new(|| {
     ])
 });
 
-pub static HelpMQTT: Lazy<HelpKVS> = Lazy::new(|| {
+pub static HelpMQTT: LazyLock<HelpKVS> = LazyLock::new(|| {
     HelpKVS(vec![
         HKV(target::MqttBroker, "MQTT server endpoint e.g. `tcp://localhost:1883`", false, "uri", true, false),
         HKV(target::MqttTopic, "name of the MQTT topic to publish", false, "string", false, false),
@@ -98,7 +98,7 @@ pub static HelpMQTT: Lazy<HelpKVS> = Lazy::new(|| {
     ])
 });
 
-pub static HelpPostgres: Lazy<HelpKVS> = Lazy::new(|| {
+pub static HelpPostgres: LazyLock<HelpKVS> = LazyLock::new(|| {
     HelpKVS(vec![
         HKV(target::PostgresConnectionString, r#"Postgres server connection-string e.g. "host=localhost port=5432 dbname=minio_events user=postgres password=password sslmode=disable""#, false, "string", true, false),
         HKV(target::PostgresTable, "DB table name to store/update events, table is auto-created", false, "string", false, false),
@@ -110,7 +110,7 @@ pub static HelpPostgres: Lazy<HelpKVS> = Lazy::new(|| {
     ])
 });
 
-pub static HelpMySQL: Lazy<HelpKVS> = Lazy::new(|| {
+pub static HelpMySQL: LazyLock<HelpKVS> = LazyLock::new(|| {
     HelpKVS(vec![
         HKV(target::MySQLDSNString, r#"MySQL data-source-name connection string e.g. "<user>:<password>@tcp(<host>:<port>)/<database>""#, true, "string", true, false),
         HKV(target::MySQLTable, "DB table name to store/update events, table is auto-created", false, "string", false, false),
@@ -122,7 +122,7 @@ pub static HelpMySQL: Lazy<HelpKVS> = Lazy::new(|| {
     ])
 });
 
-pub static HelpNATS: Lazy<HelpKVS> = Lazy::new(|| {
+pub static HelpNATS: LazyLock<HelpKVS> = LazyLock::new(|| {
     HelpKVS(vec![
         HKV(target::NATSAddress, "NATS server address e.g. '0.0.0.0:4222'", false, "address", true, false),
         HKV(target::NATSSubject, "NATS subscription subject", false, "string", false, false),
@@ -149,7 +149,7 @@ pub static HelpNATS: Lazy<HelpKVS> = Lazy::new(|| {
     ])
 });
 
-pub static HelpNSQ: Lazy<HelpKVS> = Lazy::new(|| {
+pub static HelpNSQ: LazyLock<HelpKVS> = LazyLock::new(|| {
     HelpKVS(vec![
         HKV(target::NSQAddress, "NSQ server address e.g. '127.0.0.1:4150'", false, "address", true, false),
         HKV(target::NSQTopic, "NSQ topic", false, "string", false, false),
@@ -161,7 +161,7 @@ pub static HelpNSQ: Lazy<HelpKVS> = Lazy::new(|| {
     ])
 });
 
-pub static HelpES: Lazy<HelpKVS> = Lazy::new(|| {
+pub static HelpES: LazyLock<HelpKVS> = LazyLock::new(|| {
     HelpKVS(vec![
         HKV(target::ElasticURL, "Elasticsearch server's address, with optional authentication info", false, "url", true, false),
         HKV(target::ElasticIndex, r#"Elasticsearch index to store/update events, index is auto-created"#, false, "string", false, false),
@@ -174,7 +174,7 @@ pub static HelpES: Lazy<HelpKVS> = Lazy::new(|| {
     ])
 });
 
-pub static HelpRedis: Lazy<HelpKVS> = Lazy::new(|| {
+pub static HelpRedis: LazyLock<HelpKVS> = LazyLock::new(|| {
     HelpKVS(vec![
         HKV(target::RedisAddress, "Redis server's address. For example: `localhost:6379`", false, "address", true, false),
         HKV(target::RedisKey, "Redis key to store/update events, key is auto-created", false, "string", true, false),

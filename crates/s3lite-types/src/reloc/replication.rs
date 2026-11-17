@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use std::sync::atomic::{AtomicU64, Ordering};
 use parking_lot::Mutex;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use regex::Regex;
 use s3lite_msgp as msgp;
 use s3lite_kernel::domain::kernel::{units};
@@ -61,7 +61,7 @@ pub fn equals(k1: &str, keys: &[&str]) -> bool {
 
 pub const minLargeObjSize: i64 = 128 * units::MIB as i64; // 128MiB
 
-pub static replStatusRegex: Lazy<Regex> = Lazy::new(|| Regex::new(r"([^=].*?)=([^,].*?);").unwrap());
+pub static replStatusRegex: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"([^=].*?)=([^,].*?);").unwrap());
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct replicateTargetDecision {

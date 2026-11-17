@@ -24,7 +24,7 @@ pub const EnvBrowserHSTSPreload: &str = "S3LITE_BROWSER_HSTS_PRELOAD";
 pub const EnvBrowserReferrerPolicy: &str = "S3LITE_BROWSER_REFERRER_POLICY";
 
 // DefaultKVS - default storage class config
-pub static DefaultKVS: once_cell::sync::Lazy<config::KVS> = once_cell::sync::Lazy::new(|| {
+pub static DefaultKVS: std::sync::LazyLock<config::KVS> = std::sync::LazyLock::new(|| {
     config::KVS(vec![
         config::KV {
             Key: browserCSPPolicy.to_string(),

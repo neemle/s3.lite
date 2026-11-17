@@ -10,7 +10,7 @@ pub fn defaultHelpPostfix(key: &str) -> String {
 }
 
 // Help provides help for config values
-pub static Help: once_cell::sync::Lazy<config::HelpKVS> = once_cell::sync::Lazy::new(|| {
+pub static Help: std::sync::LazyLock<config::HelpKVS> = std::sync::LazyLock::new(|| {
     config::HelpKVS(vec![
         config::HelpKV {
             Key: ReplicationWorkersWait.to_string(),

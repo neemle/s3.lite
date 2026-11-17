@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use http::HeaderValue;
 use crate::vendor::net_http::HeaderMap;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use regex::Regex;
 use crate::internal::amztime;
 use crate::internal::bucket::lifecycle;

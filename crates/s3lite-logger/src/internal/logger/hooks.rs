@@ -10,7 +10,7 @@ use super::*;
 use crate::prelude::*;
 
 use crate::vendor::net_http as http;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 
 /// What the audit log needs to know about the response of a request (Go `mcontext.TraceCtxt.ResponseRecorder`).
 #[derive(Debug, Clone)]
@@ -47,7 +47,7 @@ fn noResponse(_r: &http::Request) -> Option<ResponseInfo> {
     None
 }
 
-static hooks: Lazy<parking_lot::RwLock<HttpHooks>> = Lazy::new(|| {
+static hooks: LazyLock<parking_lot::RwLock<HttpHooks>> = LazyLock::new(|| {
     parking_lot::RwLock::new(HttpHooks { DeploymentID: noDeploymentID, ServerVersion: noDeploymentID, SourceIP: remoteAddrSourceIP, Response: noResponse })
 });
 

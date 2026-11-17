@@ -7,7 +7,7 @@ use crate::madmin;
 use crate::internal::dsync;
 use crate::internal::ioutil as xioutil;
 use crate::pkg::sync::errgroup;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use rand::seq::SliceRandom;
 use rand::RngExt;
 use tokio::sync::mpsc;

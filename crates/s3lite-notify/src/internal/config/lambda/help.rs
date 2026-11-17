@@ -3,14 +3,14 @@
 use super::*;
 use crate::prelude::*;
 
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 
 use crate::internal::config;
 use crate::internal::config::{HelpKV, HelpKVS};
 use crate::internal::event::target;
 
 // Help template inputs for all lambda targets
-pub static HelpWebhook: Lazy<HelpKVS> = Lazy::new(|| {
+pub static HelpWebhook: LazyLock<HelpKVS> = LazyLock::new(|| {
     HelpKVS(vec![
         HelpKV {
             Key: target::WebhookEndpoint.to_string(),

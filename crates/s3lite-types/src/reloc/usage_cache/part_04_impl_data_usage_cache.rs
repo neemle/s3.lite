@@ -206,7 +206,7 @@ impl dataUsageCache {
 }
 
 // Trim this from start+end of hashes.
-pub static hashPathCutSet: once_cell::sync::Lazy<String> = once_cell::sync::Lazy::new(|| {
+pub static hashPathCutSet: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
     // func init()
     let mut cutset = dataUsageRoot.to_string();
     if dataUsageRoot != std::path::MAIN_SEPARATOR.to_string() {

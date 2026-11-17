@@ -2,7 +2,7 @@
 use super::super::*;
 use crate::prelude::*;
 use std::sync::atomic::AtomicU64;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use tokio_util::sync::CancellationToken;
 use crate::kms_go::mtls;
 use crate::kms_go::kes;

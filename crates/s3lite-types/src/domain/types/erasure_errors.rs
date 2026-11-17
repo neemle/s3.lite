@@ -3,7 +3,7 @@
 use super::*;
 use crate::prelude::*;
 use crate::vendor::errors;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 
 // ErasureError - an erasure-coded operation that cannot meet its quorum or has nothing to do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]

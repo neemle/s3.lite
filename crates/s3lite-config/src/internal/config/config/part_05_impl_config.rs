@@ -2,7 +2,7 @@
 use super::super::*;
 use crate::prelude::*;
 use std::io::{BufRead, Read};
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use parking_lot::RwLock;
 use regex::Regex;
 use crate::madmin;

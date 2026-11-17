@@ -42,7 +42,6 @@ chrono = { workspace = true, features = ["serde"] }
 futures = { workspace = true }
 highway = { workspace = true }
 libc = { workspace = true }
-once_cell = { workspace = true }
 parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
 regex = { workspace = true }
 reqwest = { workspace = true, features = ["rustls", "stream", "json"] }

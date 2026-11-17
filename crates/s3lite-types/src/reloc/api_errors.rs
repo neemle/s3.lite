@@ -6,7 +6,7 @@
 //! [`errorCodeMap::ToAPIErrWithRegion`].
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use s3lite_gostd::vendor::net_http as http;
 use s3lite_xmlio as xml;
 use serde::{Deserialize, Serialize};
@@ -468,7 +468,7 @@ pub const maxEConfigJSONSize: usize = 262272;
 
 // error code to APIError structure, these fields carry respective
 // descriptions for all the error responses.
-pub static errorCodes: Lazy<errorCodeMap> = Lazy::new(|| {
+pub static errorCodes: LazyLock<errorCodeMap> = LazyLock::new(|| {
     let mut m: HashMap<APIErrorCode, APIError> = HashMap::new();
     m.insert(ErrInvalidCopyDest, APIError {
         Code: "InvalidRequest".to_string(),

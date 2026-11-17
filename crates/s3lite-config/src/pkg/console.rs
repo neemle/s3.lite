@@ -3,7 +3,7 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
 
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use parking_lot::RwLock as PLRwLock;
 use std::fmt::Display;
 use std::io::{IsTerminal, Write};
@@ -11,7 +11,7 @@ use std::io::{IsTerminal, Write};
 // extra crates: none
 
 /// Theme: key -> ANSI SGR prefix (e.g. "\x1b[1;31m"); empty = no color.
-static Theme: Lazy<PLRwLock<HashMap<String, String>>> = Lazy::new(|| {
+static Theme: LazyLock<PLRwLock<HashMap<String, String>>> = LazyLock::new(|| {
     let mut m = HashMap::new();
     m.insert("Debug".to_string(), "\x1b[37m".to_string()); // FgWhite
     m.insert("Fatal".to_string(), "\x1b[31m".to_string()); // FgRed
@@ -24,7 +24,7 @@ static Theme: Lazy<PLRwLock<HashMap<String, String>>> = Lazy::new(|| {
 const ansiReset: &str = "\x1b[0m";
 
 // Decided once from the environment and never changed afterwards.
-static colorEnabled: Lazy<bool> = Lazy::new(|| {
+static colorEnabled: LazyLock<bool> = LazyLock::new(|| {
     // NO_COLOR convention, and only colorize terminals.
     let off = std::env::var_os("NO_COLOR").is_some() || !std::io::stdout().is_terminal();
     !off

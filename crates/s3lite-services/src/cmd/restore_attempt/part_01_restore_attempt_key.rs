@@ -2,7 +2,7 @@
 use super::super::*;
 use crate::prelude::*;
 use chrono::{DateTime, Utc};
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use const_format::concatcp;
 use crate::vendor::errors;
 use crate::internal::bucket::lifecycle;
@@ -63,7 +63,7 @@ pub struct restoreGeneration {
 }
 
 // restoreFieldKeys are the metadata keys a restore status write sets.
-pub static restoreFieldKeys: Lazy<Vec<&'static str>> = Lazy::new(|| vec![xhttp::AmzRestore, xhttp::AmzRestoreExpiryDays, xhttp::AmzRestoreRequestDate, restoreAttemptKey]);
+pub static restoreFieldKeys: LazyLock<Vec<&'static str>> = LazyLock::new(|| vec![xhttp::AmzRestore, xhttp::AmzRestoreExpiryDays, xhttp::AmzRestoreRequestDate, restoreAttemptKey]);
 
 // restoreHealMeta returns latest, the metadata heal copies to drives that
 // lack the version, with the restore fields that at least quorum drives of

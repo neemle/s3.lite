@@ -3,7 +3,7 @@ use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
 use chrono::{DateTime, Utc};
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use parking_lot::RwLock as RWMutex;
 use rand::RngExt;
 use s3lite_ctx::Ctx;

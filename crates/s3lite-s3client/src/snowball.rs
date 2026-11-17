@@ -5,7 +5,7 @@ use s3lite_time::Timestamp;
 use super::base::*;
 use base64::Engine as _;
 use chrono::{DateTime, Utc};
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use std::any::Any;
 use std::pin::Pin;
 use tokio::sync::mpsc;

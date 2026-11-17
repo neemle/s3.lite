@@ -3,11 +3,11 @@
 use super::*;
 use crate::prelude::*;
 
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 
 use crate::internal::color;
 
-pub static ansiRE: Lazy<regex::Regex> = Lazy::new(|| regex::Regex::new("(\x1b[^m]*m)").unwrap());
+pub static ansiRE: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new("(\x1b[^m]*m)").unwrap());
 
 // Print ANSI Control escape
 pub fn ansiEscape(format: &str, args: &[&dyn std::fmt::Display]) {

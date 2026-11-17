@@ -2,7 +2,7 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::super::*;
 use crate::prelude::*;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use std::sync::atomic::AtomicBool;
 use crate::internal::bucket::bandwidth;
 use crate::vendor::net_http as http;
@@ -18,7 +18,7 @@ s3lite_state::state_struct! {
     /// Bucket and site replication, bucket targets, bandwidth monitor, transports.
     pub struct ReplState {
         /// Was `static globalReplicationPool`.
-        pub replication_pool: Lazy<once::Singleton<ReplicationPool>> = Lazy::new(|| once::NewSingleton::<ReplicationPool>());
+        pub replication_pool: LazyLock<once::Singleton<ReplicationPool>> = LazyLock::new(|| once::NewSingleton::<ReplicationPool>());
         /// Was `static globalReplicationStats`.
         pub replication_stats: arc_swap::ArcSwapOption<ReplicationStats> = arc_swap::ArcSwapOption::const_empty();
         /// Was `static globalBucketMonitor`.
@@ -27,9 +27,9 @@ s3lite_state::state_struct! {
         pub bucket_target_sys: Svc<BucketTargetSys> = Svc::new();
         /// Cluster replication manager.
         /// Was `static globalSiteReplicationSys`.
-        pub site_replication_sys: Lazy<Arc<SiteReplicationSys>> = Lazy::new(|| Arc::new(Default::default()));
+        pub site_replication_sys: LazyLock<Arc<SiteReplicationSys>> = LazyLock::new(|| Arc::new(Default::default()));
         /// Was `static globalSiteReplicatorCred`.
-        pub site_replicator_cred: Lazy<siteReplicatorCred> = Lazy::new(|| Default::default());
+        pub site_replicator_cred: LazyLock<siteReplicatorCred> = LazyLock::new(|| Default::default());
         /// Cluster replication resync metrics
         /// Was `static globalSiteResyncMetrics`.
         pub site_resync_metrics: Svc<siteResyncMetrics> = Svc::new();
@@ -37,7 +37,7 @@ s3lite_state::state_struct! {
         pub remote_target_transport: Svc<dyn crate::vendor::net_http::RoundTripper> = Svc::new();
         /// getRemoteInstanceTransport contains a roundtripper for external (not peers) servers
         /// Was `static remoteInstanceTransport`.
-        pub remote_instance_transport: once_cell::sync::Lazy<std::sync::RwLock<Option<Arc<dyn http::RoundTripper>>>> = once_cell::sync::Lazy::new(|| std::sync::RwLock::new(None));
+        pub remote_instance_transport: std::sync::LazyLock<std::sync::RwLock<Option<Arc<dyn http::RoundTripper>>>> = std::sync::LazyLock::new(|| std::sync::RwLock::new(None));
         /// Read once at startup. Enable only after every participating node is fixed.
         /// Was `static globalSiteReplicationMetadataTombstones`.
         pub site_replication_metadata_tombstones: AtomicBool = AtomicBool::new(false);

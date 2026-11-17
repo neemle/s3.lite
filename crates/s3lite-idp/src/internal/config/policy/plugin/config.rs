@@ -3,7 +3,7 @@
 use super::*;
 use crate::prelude::*;
 use crate::internal::config;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use crate::pkg::net as xnet;
 use crate::pkg::policy;
 
@@ -17,7 +17,7 @@ pub const EnvPolicyPluginAuthToken: &str = "S3LITE_POLICY_PLUGIN_AUTH_TOKEN";
 pub const EnvPolicyPluginEnableHTTP2: &str = "S3LITE_POLICY_PLUGIN_ENABLE_HTTP2";
 
 // DefaultKVS - default config for Authz plugin config
-pub static DefaultKVS: Lazy<config::KVS> = Lazy::new(|| {
+pub static DefaultKVS: LazyLock<config::KVS> = LazyLock::new(|| {
     config::KVS(vec![
         config::KV {
             Key: URL.to_string(),

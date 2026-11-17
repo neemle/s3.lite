@@ -4,7 +4,7 @@ use crate::prelude::*;
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
 use base64::Engine as _;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use crate::internal::auth;
 use crate::internal::etag;
 use crate::internal::hash;
@@ -367,7 +367,7 @@ pub async fn isReqAuthenticatedWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &mut http:
 }
 
 // List of all support S3 auth types.
-pub static supportedS3AuthTypes: Lazy<HashMap<authType, ()>> = Lazy::new(|| {
+pub static supportedS3AuthTypes: LazyLock<HashMap<authType, ()>> = LazyLock::new(|| {
     let mut m = HashMap::new();
     m.insert(authTypeAnonymous, ());
     m.insert(authTypePresigned, ());

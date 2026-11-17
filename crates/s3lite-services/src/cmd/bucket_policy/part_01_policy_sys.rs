@@ -2,7 +2,7 @@
 use super::super::*;
 use crate::prelude::*;
 use chrono::{DateTime, SecondsFormat, Utc};
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
 use crate::s3_client::pkg::policy as s3clientpolicy;
@@ -90,7 +90,7 @@ pub const conditionValueFromQuery: conditionValueSource = 1 << 1;
 // value actually comes from. Most x-amz-* values are headers, list parameters
 // are query-only, and storage class retains the compatible query form consumed
 // by object operations.
-pub static clientSuppliedConditionKeys: Lazy<HashMap<&'static str, conditionValueSource>> = Lazy::new(|| {
+pub static clientSuppliedConditionKeys: LazyLock<HashMap<&'static str, conditionValueSource>> = LazyLock::new(|| {
     let mut m: HashMap<&'static str, conditionValueSource> = HashMap::new();
     m.insert("prefix", conditionValueFromQuery);
     m.insert("delimiter", conditionValueFromQuery);
@@ -137,7 +137,7 @@ pub fn acceptsConditionValueSource(key: &str, source: conditionValueSource) -> b
 //
 // aws:SourceIp is still only as trustworthy as the forwarding headers it is
 // computed from, see the note on GetSourceIPFromHeaders.
-pub static internalConditionKeys: Lazy<HashSet<String>> = Lazy::new(|| {
+pub static internalConditionKeys: LazyLock<HashSet<String>> = LazyLock::new(|| {
     let mut keys: HashSet<String> = HashSet::with_capacity(2 * condition::AllSupportedKeys.len());
     for keyName in condition::AllSupportedKeys.iter() {
         let name = keyName.ToKey().Name();

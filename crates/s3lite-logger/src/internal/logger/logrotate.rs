@@ -6,7 +6,7 @@ use crate::prelude::*;
 
 use std::io::{Read, Write};
 
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 
 use crate::madmin::logger::log;
 use crate::internal::ioutil as xioutil;

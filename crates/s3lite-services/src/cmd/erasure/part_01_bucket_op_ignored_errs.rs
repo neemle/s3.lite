@@ -7,7 +7,7 @@ use crate::madmin;
 use crate::internal::dsync;
 use crate::internal::ioutil as xioutil;
 use crate::pkg::sync::errgroup;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use rand::seq::SliceRandom;
 use rand::RngExt;
 use tokio::sync::mpsc;
@@ -15,7 +15,7 @@ use chrono::{DateTime, Utc};
 use super::*;
 
 // list all errors that can be ignore in a bucket operation.
-pub static bucketOpIgnoredErrs: Lazy<Vec<StorageError>> = Lazy::new(|| {
+pub static bucketOpIgnoredErrs: LazyLock<Vec<StorageError>> = LazyLock::new(|| {
     let mut v: Vec<StorageError> = baseIgnoredErrs.to_vec();
     v.push(StorageError::DiskAccessDenied);
     v.push(StorageError::UnformattedDisk);
@@ -23,7 +23,7 @@ pub static bucketOpIgnoredErrs: Lazy<Vec<StorageError>> = Lazy::new(|| {
 });
 
 // list all errors that can be ignored in a bucket metadata operation.
-pub static bucketMetadataOpIgnoredErrs: Lazy<Vec<StorageError>> = Lazy::new(|| {
+pub static bucketMetadataOpIgnoredErrs: LazyLock<Vec<StorageError>> = LazyLock::new(|| {
     let mut v: Vec<StorageError> = bucketOpIgnoredErrs.clone();
     v.push(StorageError::VolumeNotFound);
     v

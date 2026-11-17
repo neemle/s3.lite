@@ -8,7 +8,7 @@ use std::time::Duration;
 use base64::Engine as _;
 use chrono::{DateTime, Utc};
 use hmac::{Hmac, Mac};
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use sha2::Sha256;
 use subtle::ConstantTimeEq;
 use tokio_util::sync::CancellationToken;
@@ -134,9 +134,9 @@ pub fn isBatchJobAuthzError(err: &Error) -> bool {
     err.chain().any(|e| s3lite_errkit::find::<_, batchJobAuthzError>(&e).is_some())
 }
 
-pub static errBatchJobResubmit: Lazy<batchJobAuthzError> = Lazy::new(|| batchJobAuthzError { reason: "the batch job does not record who submitted it; submit it again".to_string() });
-pub static errBatchJobChanged: Lazy<batchJobAuthzError> = Lazy::new(|| batchJobAuthzError { reason: "the credential that submitted the batch job has changed since submission; submit it again".to_string() });
-pub static errBatchJobInvalid: Lazy<batchJobAuthzError> = Lazy::new(|| batchJobAuthzError { reason: "the credential that submitted the batch job is no longer valid".to_string() });
+pub static errBatchJobResubmit: LazyLock<batchJobAuthzError> = LazyLock::new(|| batchJobAuthzError { reason: "the batch job does not record who submitted it; submit it again".to_string() });
+pub static errBatchJobChanged: LazyLock<batchJobAuthzError> = LazyLock::new(|| batchJobAuthzError { reason: "the credential that submitted the batch job has changed since submission; submit it again".to_string() });
+pub static errBatchJobInvalid: LazyLock<batchJobAuthzError> = LazyLock::new(|| batchJobAuthzError { reason: "the credential that submitted the batch job is no longer valid".to_string() });
 
 pub fn batchSubmitterType(cred: &auth::Credentials) -> String {
     if cred.IsTemp() {

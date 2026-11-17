@@ -4,7 +4,7 @@ use crate::prelude::*;
 use super::super::Error;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use crate::kms_go::kms as kmsgo;
 use super::super::conn::conn;
 use crate::vendor::net_http::StatusInternalServerError;

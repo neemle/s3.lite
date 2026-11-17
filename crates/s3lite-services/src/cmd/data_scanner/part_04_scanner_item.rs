@@ -57,7 +57,7 @@ impl scannerItem {
     }
 }
 
-pub static applyActionsLogPrefix: once_cell::sync::Lazy<String> = once_cell::sync::Lazy::new(|| color::Green("applyActions:"));
+pub static applyActionsLogPrefix: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| color::Green("applyActions:"));
 
 impl scannerItem {
     pub async fn applyHealing(&self, ctx: &Ctx, o: Arc<dyn ObjectLayer>, oi: ObjectInfo) -> i64 {

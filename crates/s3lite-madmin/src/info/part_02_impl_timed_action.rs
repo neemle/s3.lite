@@ -292,7 +292,7 @@ pub const HealthDataTypeSysServices: &str = "sysservices";
 pub const HealthDataTypeSysConfig: &str = "sysconfig";
 
 /// HealthDataTypesMap - Map of Health datatypes
-pub static HealthDataTypesMap: once_cell::sync::Lazy<HashMap<&'static str, HealthDataType>> = once_cell::sync::Lazy::new(|| {
+pub static HealthDataTypesMap: std::sync::LazyLock<HashMap<&'static str, HealthDataType>> = std::sync::LazyLock::new(|| {
     HashMap::from([
         ("minioinfo", HealthDataTypeSrvInfo),
         ("minioconfig", HealthDataTypeSrvConfig),
@@ -309,7 +309,7 @@ pub static HealthDataTypesMap: once_cell::sync::Lazy<HashMap<&'static str, Healt
 });
 
 /// HealthDataTypesList - List of Health datatypes
-pub static HealthDataTypesList: once_cell::sync::Lazy<Vec<HealthDataType>> = once_cell::sync::Lazy::new(|| {
+pub static HealthDataTypesList: std::sync::LazyLock<Vec<HealthDataType>> = std::sync::LazyLock::new(|| {
     vec![
         HealthDataTypeSrvInfo,
         HealthDataTypeSrvConfig,

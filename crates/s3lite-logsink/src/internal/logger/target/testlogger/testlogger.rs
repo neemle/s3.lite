@@ -35,7 +35,7 @@ pub const errorMessage: i32 = 1;
 pub const fatalMessage: i32 = 2;
 
 // T is the test logger.
-pub static T: once_cell::sync::Lazy<Arc<testLogger>> = once_cell::sync::Lazy::new(|| Arc::new(testLogger::default()));
+pub static T: std::sync::LazyLock<Arc<testLogger>> = std::sync::LazyLock::new(|| Arc::new(testLogger::default()));
 
 // func init() — Go runs this automatically at package load; call testlogger::init() from test setup.
 pub async fn init() {

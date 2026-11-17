@@ -4,7 +4,7 @@ use s3lite_ctx::Ctx;
 use super::*;
 use crate::prelude::*;
 
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 
 use super::target::loggertypes as types;
 
@@ -81,16 +81,16 @@ impl targetsList {
 }
 
 // systemTargets is the set of enabled loggers.
-pub static systemTargets: Lazy<targetsList> = Lazy::new(newTargetsList);
+pub static systemTargets: LazyLock<targetsList> = LazyLock::new(newTargetsList);
 
 // auditTargets is the list of enabled audit loggers
-pub static auditTargets: Lazy<targetsList> = Lazy::new(newTargetsList);
+pub static auditTargets: LazyLock<targetsList> = LazyLock::new(newTargetsList);
 
 // This is always set represent /dev/console target
-pub static consoleTgt: Lazy<parking_lot::RwLock<Option<Arc<dyn Target>>>> = Lazy::new(|| parking_lot::RwLock::new(None));
+pub static consoleTgt: LazyLock<parking_lot::RwLock<Option<Arc<dyn Target>>>> = LazyLock::new(|| parking_lot::RwLock::new(None));
 
 // Init may emit logs, so serialize registration without holding the list lock.
-pub static systemTargetInitMu: Lazy<tokio::sync::Mutex<()>> = Lazy::new(|| tokio::sync::Mutex::new(()));
+pub static systemTargetInitMu: LazyLock<tokio::sync::Mutex<()>> = LazyLock::new(|| tokio::sync::Mutex::new(()));
 
 // SystemTargets returns active targets.
 // Returned slice may not be modified in any way.

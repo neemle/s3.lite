@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use const_format::concatcp;
 use crate::vendor::net_http::{Header, HeaderMap};
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use rand::{RngExt, Rng, SeedableRng};
 use crate::internal::config::compress;
 use crate::internal::config::dns;
@@ -54,7 +54,7 @@ impl ObjectInfoCompressionIndex for ObjectInfo {
 
 // compressOpts are the options for writing compressed data.
 // func init(): on amd64 we have assembly and can use stronger compression.
-pub static compressOpts: Lazy<Vec<s2::WriterOption>> = Lazy::new(|| {
+pub static compressOpts: LazyLock<Vec<s2::WriterOption>> = LazyLock::new(|| {
     let mut opts: Vec<s2::WriterOption> = Vec::new();
     if std::env::consts::ARCH == "x86_64" {
         // On amd64 we have assembly and can use stronger compression.

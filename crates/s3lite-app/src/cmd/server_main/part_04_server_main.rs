@@ -4,7 +4,7 @@ use s3lite_api::prelude::*;
 use s3lite_rt::supervisor::spawn_supervised;
 use std::io::Write as _;
 use std::sync::atomic::Ordering;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use parking_lot::{Mutex as PLMutex, RwLock as PLRwLock};
 use sha2::{Digest, Sha256};
 use s3lite_ctx::Ctx;

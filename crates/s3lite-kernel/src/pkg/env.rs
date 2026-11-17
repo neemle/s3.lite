@@ -8,7 +8,7 @@
 use hmac::KeyInit as _;
 use crate::prelude::*;
 use super::envname;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
@@ -120,7 +120,7 @@ fn fetchHTTPConstituentParts(u: &url::Url) -> (String, String, String) {
     let mut envURL = u.to_string();
     let mut username = String::new();
     let mut password = String::new();
-    static hostKeys: Lazy<regex::Regex> = Lazy::new(|| regex::Regex::new("^(https?://)(.*?):(.*?)@(.*?)$").unwrap());
+    static hostKeys: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new("^(https?://)(.*?):(.*?)@(.*?)$").unwrap());
     if let Some(parts) = hostKeys.captures(&envURL) {
         username = parts[2].to_string();
         password = parts[3].to_string();

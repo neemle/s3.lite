@@ -11,7 +11,7 @@ pub const EnvMaxDriveTimeoutLegacy: &str = "_S3LITE_DRIVE_MAX_TIMEOUT";
 pub const EnvMaxDiskTimeoutLegacy: &str = "_S3LITE_DISK_MAX_TIMEOUT";
 
 // DefaultKVS - default KVS for drive
-pub static DefaultKVS: once_cell::sync::Lazy<config::KVS> = once_cell::sync::Lazy::new(|| {
+pub static DefaultKVS: std::sync::LazyLock<config::KVS> = std::sync::LazyLock::new(|| {
     config::KVS(vec![
         config::KV {
             Key: MaxTimeout.to_string(),

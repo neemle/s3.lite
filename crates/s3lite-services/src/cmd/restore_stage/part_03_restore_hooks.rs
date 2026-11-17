@@ -4,7 +4,7 @@ use crate::prelude::*;
 use chrono::{DateTime, Utc};
 use const_format::concatcp;
 use futures::future::BoxFuture;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use std::io::Read;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;

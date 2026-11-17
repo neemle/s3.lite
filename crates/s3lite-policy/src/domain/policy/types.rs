@@ -1,7 +1,7 @@
 //! policy.Error, ID, Effect, the string-typed Action newtypes and the small Go helpers (path.Clean,
 //! http.CanonicalHeaderKey) the policy engine needs.
 use super::*;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use serde::de::Deserializer;
 use serde::ser::Serializer;
 use std::fmt;
@@ -62,8 +62,8 @@ macro_rules! str_newtype {
     };
 }
 
-pub(super) static INTERNED: Lazy<parking_lot::Mutex<HashSet<&'static str>>> =
-    Lazy::new(|| parking_lot::Mutex::new(HashSet::new()));
+pub(super) static INTERNED: LazyLock<parking_lot::Mutex<HashSet<&'static str>>> =
+    LazyLock::new(|| parking_lot::Mutex::new(HashSet::new()));
 
 /// intern - returns a `&'static str` equal to `s` (leaks each distinct string once).
 pub fn intern(s: &str) -> &'static str {

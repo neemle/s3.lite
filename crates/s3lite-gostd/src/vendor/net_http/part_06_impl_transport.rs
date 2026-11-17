@@ -139,7 +139,7 @@ impl RoundTripper for Transport {
 }
 
 /// DefaultTransport is the default implementation of Transport (environment proxies, like Go).
-pub static DefaultTransport: once_cell::sync::Lazy<Arc<Transport>> = once_cell::sync::Lazy::new(|| {
+pub static DefaultTransport: std::sync::LazyLock<Arc<Transport>> = std::sync::LazyLock::new(|| {
     Arc::new(Transport {
         Proxy: ProxyFromEnvironment(),
         ForceAttemptHTTP2: true,
@@ -166,7 +166,7 @@ impl fmt::Debug for Client {
 }
 
 /// DefaultClient is the default Client and is used by Get, Head, and Post.
-pub static DefaultClient: once_cell::sync::Lazy<Client> = once_cell::sync::Lazy::new(Client::default);
+pub static DefaultClient: std::sync::LazyLock<Client> = std::sync::LazyLock::new(Client::default);
 
 impl Client {
     pub(super) fn transport(&self) -> Arc<dyn RoundTripper> {

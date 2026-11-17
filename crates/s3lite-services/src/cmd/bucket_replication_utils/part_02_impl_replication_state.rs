@@ -4,7 +4,7 @@ use s3lite_ctx::Ctx;
 use super::super::*;
 use crate::prelude::*;
 use chrono::{DateTime, Utc};
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use regex::Regex;
 use tokio_util::sync::CancellationToken;
 use crate::madmin;

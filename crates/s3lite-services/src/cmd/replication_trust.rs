@@ -2,7 +2,7 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use s3lite_ctx::Ctx;
 use crate::vendor::net_http as http;
 use crate::internal::bucket::replication as objectreplication;
@@ -110,7 +110,7 @@ pub async fn evaluateReplicationTrust(ctx: &Ctx, r: &http::Request, bucket: &str
 // only after signature verification when a request has not earned replication
 // trust. Public S3/SSE/checksum headers, proxy loop guards, and replication
 // validity/readiness probes are intentionally not listed here.
-pub static replicationRequestHeaders: Lazy<Vec<&'static str>> = Lazy::new(|| {
+pub static replicationRequestHeaders: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
     vec![
         xhttp::SrvSourceReplicationRequest,
         xhttp::SrvSourceETag,
@@ -133,7 +133,7 @@ pub static replicationRequestHeaders: Lazy<Vec<&'static str>> = Lazy::new(|| {
 // ssecReplicaSealHeaders are the internal headers a source site attaches to a
 // raw SSE-C replica write. Their presence means the body is source ciphertext
 // that the destination can neither decrypt nor re-frame.
-pub static ssecReplicaSealHeaders: Lazy<Vec<&'static str>> = Lazy::new(|| {
+pub static ssecReplicaSealHeaders: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
     vec![
         "X-Minio-Replication-Server-Side-Encryption-Seal-Algorithm",
         "X-Minio-Replication-Server-Side-Encryption-Sealed-Key",

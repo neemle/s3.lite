@@ -5,7 +5,7 @@ use crate::prelude::*;
 use std::sync::atomic::{AtomicBool, Ordering};
 use base64::Engine;
 use chrono::{DateTime, DurationRound, TimeZone, Utc};
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use sha1::Digest;
 use tokio_util::sync::CancellationToken;
 use crate::internal::arn;

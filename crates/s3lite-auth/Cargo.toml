@@ -20,7 +20,6 @@ chrono = { workspace = true, features = ["serde"] }
 digest = { workspace = true, features = ["alloc"] }
 ed25519-dalek = { workspace = true }
 hmac = { workspace = true }
-once_cell = { workspace = true }
 p256 = { workspace = true, features = ["ecdsa", "std"] }
 p384 = { workspace = true, features = ["ecdsa", "std"] }
 p521 = { workspace = true, features = ["ecdsa", "std", "getrandom"] }

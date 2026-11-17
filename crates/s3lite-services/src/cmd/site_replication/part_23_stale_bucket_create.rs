@@ -2,13 +2,13 @@
 //! resurrect it. Hand-written, not part of the Go split.
 use super::super::*;
 use crate::prelude::*;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use s3lite_time::Timestamp;
 use std::sync::Arc;
 use super::*;
 
 /// errSRStaleBucketCreate: the create request is older than the bucket's deletion tombstone on this site.
-pub static errSRStaleBucketCreate: Lazy<SRError> = Lazy::new(|| SRError {
+pub static errSRStaleBucketCreate: LazyLock<SRError> = LazyLock::new(|| SRError {
     Cause: sr_cause(anyhow!("bucket create is older than the bucket deletion on this site")),
     Code: ErrSiteReplicationInvalidRequest,
 });

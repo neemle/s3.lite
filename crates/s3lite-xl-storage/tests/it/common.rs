@@ -2,7 +2,7 @@
 #![allow(dead_code, unused_imports)]
 use async_trait::async_trait;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use s3lite_ctx::Ctx;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_types::cmd::{Endpoint, NewEndpoint};
@@ -85,7 +85,7 @@ impl XlStorageHost for TestEnv {
     }
 }
 
-pub static TEST_ENV: Lazy<Arc<TestEnv>> = Lazy::new(|| Arc::new(TestEnv {
+pub static TEST_ENV: LazyLock<Arc<TestEnv>> = LazyLock::new(|| Arc::new(TestEnv {
     bus: s3lite_kernel::domain::kernel::pubsub::New(8),
     os: osMetrics::default(),
     scans: AtomicUsize::new(0),

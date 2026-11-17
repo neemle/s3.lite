@@ -6,7 +6,7 @@ use std::future::Future;
 use std::sync::atomic::{AtomicI32, AtomicI64, AtomicU64, Ordering};
 use arc_swap::{ArcSwap, ArcSwapOption};
 use rand::{RngExt, SeedableRng};
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use crate::madmin;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
@@ -79,7 +79,7 @@ impl xlStorageDiskIDCheck {
     }
 }
 
-pub static toWrite: Lazy<Vec<u8>> = Lazy::new(|| {
+pub static toWrite: LazyLock<Vec<u8>> = LazyLock::new(|| {
     let mut b = vec![0u8; 2049];
     b[2048] = 42;
     b

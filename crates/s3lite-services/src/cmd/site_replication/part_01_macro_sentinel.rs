@@ -7,7 +7,7 @@ use s3lite_rt::supervisor::spawn_supervised;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use parking_lot::{Mutex, RwLock};
 use serde::{Deserialize, Serialize};
 use crate::madmin;
@@ -50,43 +50,43 @@ pub const srStateFile: &str = "state.json";
 
 pub const srStateFormatVersion1: i32 = 1;
 
-pub static errSRCannotJoin: Lazy<SRError> = Lazy::new(|| SRError {
+pub static errSRCannotJoin: LazyLock<SRError> = LazyLock::new(|| SRError {
     Cause: sr_cause(anyhow!("this site is already configured for site-replication")),
     Code: ErrSiteReplicationInvalidRequest,
 });
-pub static errSRDuplicateSites: Lazy<SRError> = Lazy::new(|| SRError {
+pub static errSRDuplicateSites: LazyLock<SRError> = LazyLock::new(|| SRError {
     Cause: sr_cause(anyhow!("duplicate sites provided for site-replication")),
     Code: ErrSiteReplicationInvalidRequest,
 });
-pub static errSRSelfNotFound: Lazy<SRError> = Lazy::new(|| SRError {
+pub static errSRSelfNotFound: LazyLock<SRError> = LazyLock::new(|| SRError {
     Cause: sr_cause(anyhow!("none of the given sites correspond to the current one")),
     Code: ErrSiteReplicationInvalidRequest,
 });
-pub static errSRPeerNotFound: Lazy<SRError> = Lazy::new(|| SRError {
+pub static errSRPeerNotFound: LazyLock<SRError> = LazyLock::new(|| SRError {
     Cause: sr_cause(anyhow!("peer not found")),
     Code: ErrSiteReplicationInvalidRequest,
 });
-pub static errSRRequestorNotFound: Lazy<SRError> = Lazy::new(|| SRError {
+pub static errSRRequestorNotFound: LazyLock<SRError> = LazyLock::new(|| SRError {
     Cause: sr_cause(anyhow!("requesting site not found in site replication config")),
     Code: ErrSiteReplicationInvalidRequest,
 });
-pub static errSRNotEnabled: Lazy<SRError> = Lazy::new(|| SRError {
+pub static errSRNotEnabled: LazyLock<SRError> = LazyLock::new(|| SRError {
     Cause: sr_cause(anyhow!("site replication is not enabled")),
     Code: ErrSiteReplicationInvalidRequest,
 });
-pub static errSRResyncStarted: Lazy<SRError> = Lazy::new(|| SRError {
+pub static errSRResyncStarted: LazyLock<SRError> = LazyLock::new(|| SRError {
     Cause: sr_cause(anyhow!("site replication resync is already in progress")),
     Code: ErrSiteReplicationInvalidRequest,
 });
-pub static errSRResyncCanceled: Lazy<SRError> = Lazy::new(|| SRError {
+pub static errSRResyncCanceled: LazyLock<SRError> = LazyLock::new(|| SRError {
     Cause: sr_cause(anyhow!("site replication resync is already canceled")),
     Code: ErrSiteReplicationInvalidRequest,
 });
-pub static errSRNoResync: Lazy<SRError> = Lazy::new(|| SRError {
+pub static errSRNoResync: LazyLock<SRError> = LazyLock::new(|| SRError {
     Cause: sr_cause(anyhow!("no resync in progress")),
     Code: ErrSiteReplicationInvalidRequest,
 });
-pub static errSRResyncToSelf: Lazy<SRError> = Lazy::new(|| SRError {
+pub static errSRResyncToSelf: LazyLock<SRError> = LazyLock::new(|| SRError {
     Cause: sr_cause(anyhow!("invalid peer specified - cannot resync to self")),
     Code: ErrSiteReplicationInvalidRequest,
 });
@@ -154,7 +154,7 @@ pub fn errSRIAMConfigMismatch(peer1: &str, peer2: &str, s1: madmin::IDPSettings,
     })
 }
 
-pub static errSRObjectLayerNotReady: Lazy<SRError> = Lazy::new(|| SRError {
+pub static errSRObjectLayerNotReady: LazyLock<SRError> = LazyLock::new(|| SRError {
     Cause: sr_cause(anyhow!("object layer not ready")),
     Code: ErrServerNotInitialized,
 });

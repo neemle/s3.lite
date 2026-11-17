@@ -5,11 +5,11 @@ use crate::prelude::*;
 
 use std::io::IsTerminal as _;
 use std::sync::atomic::{AtomicBool, Ordering};
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 
 // TODO(port): github.com/fatih/color replaced by raw ANSI escapes.
 // color.NoColor global
-static NoColor: Lazy<AtomicBool> = Lazy::new(|| {
+static NoColor: LazyLock<AtomicBool> = LazyLock::new(|| {
     AtomicBool::new(noColorAtStartup(
         std::env::var("TERM").ok().as_deref(),
         std::env::var_os("NO_COLOR").is_some(),
@@ -35,7 +35,7 @@ const BgRed_: u8 = 41;
 const BgYellow_: u8 = 43;
 
 // Evaluated once, like the Go package-level var initializers.
-static initialIsTerminal: Lazy<bool> = Lazy::new(|| !NoColor.load(Ordering::SeqCst));
+static initialIsTerminal: LazyLock<bool> = LazyLock::new(|| !NoColor.load(Ordering::SeqCst));
 
 /// Check if we stderr, stdout are dumb terminals, we do not apply
 /// ansi coloring on dumb terminals.

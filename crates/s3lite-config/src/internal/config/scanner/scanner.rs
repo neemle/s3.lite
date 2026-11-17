@@ -3,7 +3,7 @@
 use super::*;
 use crate::prelude::*;
 use crate::internal::config;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use crate::pkg::env;
 
 // Compression environment variables
@@ -53,7 +53,7 @@ pub struct Config {
 }
 
 // DefaultKVS - default KV config for heal settings
-pub static DefaultKVS: Lazy<config::KVS> = Lazy::new(|| {
+pub static DefaultKVS: LazyLock<config::KVS> = LazyLock::new(|| {
     config::KVS(vec![
         config::KV {
             Key: Speed.to_string(),

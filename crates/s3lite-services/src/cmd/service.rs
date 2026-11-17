@@ -4,7 +4,7 @@ use super::*;
 use crate::prelude::*;
 
 use std::sync::atomic::Ordering;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use crate::internal::ioutil as xioutil;
 
 // Copyright (c) 2015-2021 MinIO, Inc.

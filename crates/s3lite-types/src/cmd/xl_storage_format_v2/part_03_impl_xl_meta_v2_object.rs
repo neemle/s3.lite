@@ -2,7 +2,7 @@
 use super::super::*;
 use crate::prelude::*;
 use std::sync::atomic::Ordering;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use s3lite_msgp as msgp;
 use crate::internal::bpool;
 use crate::internal::bucket::lifecycle;
@@ -176,7 +176,7 @@ impl xlMetaV2Object {
 pub const metaDataReadDefault: usize = 4 << 10;
 
 // Return used metadata byte slices here.
-pub static metaDataPool: Lazy<bpool::Pool<Vec<u8>>> = Lazy::new(|| bpool::Pool {
+pub static metaDataPool: LazyLock<bpool::Pool<Vec<u8>>> = LazyLock::new(|| bpool::Pool {
     New: Some(Box::new(|| Vec::with_capacity(metaDataReadDefault))),
     p: parking_lot::Mutex::new(Vec::new()),
 });

@@ -3,7 +3,7 @@
 use super::*;
 use crate::prelude::*;
 use crate::internal::config;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use crate::pkg::env;
 use crate::pkg::net as xnet;
 use crate::pkg::policy;
@@ -16,7 +16,7 @@ pub const EnvPolicyOpaURL: &str = "S3LITE_POLICY_OPA_URL";
 pub const EnvPolicyOpaAuthToken: &str = "S3LITE_POLICY_OPA_AUTH_TOKEN";
 
 // DefaultKVS - default config for OPA config
-pub static DefaultKVS: Lazy<config::KVS> = Lazy::new(|| {
+pub static DefaultKVS: LazyLock<config::KVS> = LazyLock::new(|| {
     config::KVS(vec![
         config::KV {
             Key: URL.to_string(),

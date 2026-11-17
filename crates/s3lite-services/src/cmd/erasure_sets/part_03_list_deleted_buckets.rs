@@ -9,7 +9,7 @@ use crate::internal::dsync;
 use crate::internal::logger;
 use crate::pkg::console;
 use crate::pkg::sync::errgroup;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use parking_lot::RwLock as RWMutex;
 use rand::RngExt;
 use tokio::sync::mpsc;

@@ -4,7 +4,7 @@ use super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use crate::client::EtcdClient;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 
 pub fn etcdErrToErr(err: Option<Error>, etcdEndpoints: &[String]) -> Result<()> {
     let err = match err {

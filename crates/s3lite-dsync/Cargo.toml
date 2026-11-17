@@ -12,7 +12,6 @@ s3lite-kernel = { path = "../s3lite-kernel" }
 anyhow = { workspace = true }
 async-trait = { workspace = true }
 futures = { workspace = true }
-once_cell = { workspace = true }
 parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
 rand = { workspace = true }
 serde = { workspace = true, features = ["derive", "rc"] }

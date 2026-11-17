@@ -3,7 +3,7 @@
 //! the config errors or the `StringSet` of the S3 client live in `s3lite-types` (`reloc::hostnet`).
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::domain::kernel::net;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use anyhow::{anyhow, Result};
 use parking_lot::RwLock;
 use std::collections::HashMap;
@@ -81,7 +81,7 @@ async fn resolve(host: &str, timeout: Duration) -> Result<Vec<String>> {
 }
 
 /// The process-wide caching DNS resolver (5 s lookup timeout).
-pub static globalDNSCache: Lazy<Arc<DnsCache>> = Lazy::new(|| Arc::new(DnsCache::new(Duration::from_secs(5))));
+pub static globalDNSCache: LazyLock<Arc<DnsCache>> = LazyLock::new(|| Arc::new(DnsCache::new(Duration::from_secs(5))));
 
 // To4 - returns the 4 byte form of an IPv4 (or IPv4-mapped) address.
 pub fn ipTo4(ip: &IpAddr) -> Option<[u8; 4]> {

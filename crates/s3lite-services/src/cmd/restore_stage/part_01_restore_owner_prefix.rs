@@ -5,7 +5,7 @@ use crate::prelude::*;
 use chrono::{DateTime, Utc};
 use const_format::concatcp;
 use futures::future::BoxFuture;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use std::io::Read;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
@@ -38,7 +38,7 @@ pub const restoreOwnerPrefix: &str = "restore";
 
 // restorePublicationDelays are the in-memory retries of a convergence after
 // the one under the commit's own lock hold, see recoverRestorePublication.
-pub static restorePublicationDelays: Lazy<Vec<Duration>> = Lazy::new(|| {
+pub static restorePublicationDelays: LazyLock<Vec<Duration>> = LazyLock::new(|| {
     vec![Duration::from_millis(100), Duration::from_secs(1), Duration::from_secs(5), Duration::from_secs(30), Duration::from_secs(2 * 60)]
 });
 

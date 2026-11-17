@@ -33,7 +33,6 @@ base64 = { workspace = true }
 bytes = { workspace = true }
 glob = { workspace = true }
 libc = { workspace = true }
-once_cell = { workspace = true }
 parking_lot = { workspace = true }
 rand = { workspace = true }
 scopeguard = { workspace = true }

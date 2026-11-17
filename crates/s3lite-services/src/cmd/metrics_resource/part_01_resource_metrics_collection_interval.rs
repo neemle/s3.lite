@@ -4,7 +4,7 @@ use crate::prelude::*;
 use std::borrow::Cow;
 use std::time::Instant;
 use async_trait::async_trait;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use parking_lot::RwLock as PLRwLock;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;

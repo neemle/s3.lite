@@ -5,7 +5,7 @@
 use super::*;
 use crate::domain::kernel::{set, wildcard};
 use crate::prelude::*;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::fmt;

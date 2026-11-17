@@ -4,7 +4,7 @@ use crate::prelude::*;
 use crate::internal::bpool;
 use crate::internal::ioutil as xioutil;
 use futures::future::BoxFuture;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use std::io::{Read, Write};
 use tokio::io::AsyncWriteExt;
 use tokio::sync::mpsc::{Receiver, Sender};

@@ -3,7 +3,7 @@
 use super::*;
 use crate::prelude::*;
 
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 
 use crate::internal::config;
 use crate::internal::config::{KV, KVS};
@@ -11,7 +11,7 @@ use crate::internal::config::{KV, KVS};
 use crate::pkg::env;
 
 // DefaultKVS default configuration values for ILM subsystem
-pub static DefaultKVS: Lazy<KVS> = Lazy::new(|| {
+pub static DefaultKVS: LazyLock<KVS> = LazyLock::new(|| {
     KVS(vec![
         KV {
             Key: transitionWorkers.to_string(),
@@ -34,7 +34,7 @@ pub struct Config {
 }
 
 // Accept stored access-tier settings without re-enabling the retired feature.
-pub static deprecatedKeys: Lazy<Vec<&'static str>> = Lazy::new(|| {
+pub static deprecatedKeys: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
     vec![
         "access_tiering",
         "access_pools",

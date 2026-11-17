@@ -2,7 +2,7 @@
 use super::super::*;
 use crate::prelude::*;
 use chrono::{DateTime, SecondsFormat, Utc};
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use s3lite_kernel::domain::kernel::gojson;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;

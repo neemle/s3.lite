@@ -5,7 +5,7 @@ use std::future::Future;
 use std::io::{Read, Write};
 use std::sync::atomic::{AtomicI64, Ordering};
 use futures::FutureExt;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use tokio_util::sync::CancellationToken;
 use crate::domain::kernel::bpool;
 use s3lite_sysio::disk;

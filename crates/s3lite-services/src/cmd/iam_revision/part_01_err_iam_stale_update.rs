@@ -4,7 +4,7 @@ use super::super::*;
 use crate::prelude::*;
 use std::any::Any;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use sha2::{Digest, Sha256};
 use crate::madmin;
 use crate::internal::auth;

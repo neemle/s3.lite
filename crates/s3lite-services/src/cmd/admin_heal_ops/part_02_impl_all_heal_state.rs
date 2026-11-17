@@ -7,7 +7,7 @@ use s3lite_ctx::Ctx;
 use crate::internal::ioutil as xioutil;
 use crate::internal::logger;
 use chrono::{DateTime, Utc};
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use tokio::sync::mpsc;
 use parking_lot::RwLock as RWMutex;
 use crate::vendor::net_http as http;

@@ -3,12 +3,12 @@
 use super::*;
 use crate::prelude::*;
 use crate::internal::config;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use crate::pkg::env;
 use crate::pkg::net as xnet;
 
 // DefaultKVS - default KV config for subnet settings
-pub static DefaultKVS: Lazy<config::KVS> = Lazy::new(|| {
+pub static DefaultKVS: LazyLock<config::KVS> = LazyLock::new(|| {
     config::KVS(vec![
         config::KV {
             Key: config::License.to_string(), // Deprecated Dec 2021

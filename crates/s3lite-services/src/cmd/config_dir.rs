@@ -2,7 +2,7 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use parking_lot::RwLock as PLRwLock;
 use std::path::Path;
 use std::path::PathBuf;
@@ -75,9 +75,9 @@ pub fn getDefaultConfigDir() -> (String, defaultConfigDirState) {
 }
 
 // var ( defaultConfigDirPath, defaultConfigDirSelection = getDefaultConfigDir() )
-static defaultConfigDirPathAndSelection: Lazy<(String, defaultConfigDirState)> = Lazy::new(|| getDefaultConfigDir());
-pub static defaultConfigDirPath: Lazy<String> = Lazy::new(|| defaultConfigDirPathAndSelection.0.clone());
-pub static defaultConfigDirSelection: Lazy<defaultConfigDirState> = Lazy::new(|| defaultConfigDirPathAndSelection.1);
+static defaultConfigDirPathAndSelection: LazyLock<(String, defaultConfigDirState)> = LazyLock::new(|| getDefaultConfigDir());
+pub static defaultConfigDirPath: LazyLock<String> = LazyLock::new(|| defaultConfigDirPathAndSelection.0.clone());
+pub static defaultConfigDirSelection: LazyLock<defaultConfigDirState> = LazyLock::new(|| defaultConfigDirPathAndSelection.1);
 
 
 

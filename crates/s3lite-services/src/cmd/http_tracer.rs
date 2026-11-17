@@ -3,7 +3,7 @@
 use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use s3lite_ctx::Ctx;
 use crate::vendor::net_http as http;
 use crate::madmin;
@@ -11,7 +11,7 @@ use crate::internal::handlers;
 use crate::internal::http as xhttp;
 use crate::internal::mcontext;
 
-pub static ldapPwdRegex: Lazy<regex::Regex> = Lazy::new(|| regex::Regex::new("(?s)(^.*?)LDAPPassword=([^&]*?)(&(.*?))?$").unwrap());
+pub static ldapPwdRegex: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new("(?s)(^.*?)LDAPPassword=([^&]*?)(&(.*?))?$").unwrap());
 
 // redact LDAP password if part of string
 pub fn redactLDAPPwd(s: &str) -> String {

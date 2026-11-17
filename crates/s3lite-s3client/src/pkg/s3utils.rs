@@ -1,14 +1,14 @@
 //! s3client/pkg/s3utils
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use regex::Regex;
 
-static reservedObjectNames: Lazy<Regex> = Lazy::new(|| Regex::new(r"^[a-zA-Z0-9\-_.~/]+$").unwrap());
-static amazonS3Host: Lazy<Regex> = Lazy::new(|| Regex::new(r"^s3[.-]?(.*?)\.amazonaws\.com$").unwrap());
-static amazonS3ChinaHost: Lazy<Regex> = Lazy::new(|| Regex::new(r"^s3\.(cn.*?)\.amazonaws\.com\.cn$").unwrap());
-static elbAmazonRegex: Lazy<Regex> = Lazy::new(|| Regex::new(r"elb(.*?)\.amazonaws\.com$").unwrap());
-static elbAmazonCnRegex: Lazy<Regex> = Lazy::new(|| Regex::new(r"elb(.*?)\.amazonaws\.com\.cn$").unwrap());
+static reservedObjectNames: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[a-zA-Z0-9\-_.~/]+$").unwrap());
+static amazonS3Host: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^s3[.-]?(.*?)\.amazonaws\.com$").unwrap());
+static amazonS3ChinaHost: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^s3\.(cn.*?)\.amazonaws\.com\.cn$").unwrap());
+static elbAmazonRegex: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"elb(.*?)\.amazonaws\.com$").unwrap());
+static elbAmazonCnRegex: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"elb(.*?)\.amazonaws\.com\.cn$").unwrap());
 
 // Regions that are unreachable: the rest are inferred from the endpoint name.
 fn regionFromEndpointHost(host: &str) -> String {

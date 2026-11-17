@@ -2,7 +2,7 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use super::super::*;
 use crate::prelude::*;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use parking_lot::RwLock as PLRwLock;
 use std::sync::atomic::AtomicU64;
 use std::sync::atomic::AtomicBool;
@@ -37,29 +37,29 @@ s3lite_state::state_struct! {
     pub struct RuntimeState {
         /// Points to relative path to certs directory and is <value-of-certs-dir>/CAs
         /// Was `static globalCertsCADir`.
-        pub certs_ca_dir: Lazy<PLRwLock<Arc<ConfigDir>>> = Lazy::new(|| PLRwLock::new(default_certs_ca_dir()));
+        pub certs_ca_dir: LazyLock<PLRwLock<Arc<ConfigDir>>> = LazyLock::new(|| PLRwLock::new(default_certs_ca_dir()));
         /// Points to current certs directory set by user with --certs-dir
         /// Was `static globalCertsDir`.
-        pub certs_dir: Lazy<PLRwLock<Arc<ConfigDir>>> = Lazy::new(|| PLRwLock::new(default_certs_dir()));
+        pub certs_dir: LazyLock<PLRwLock<Arc<ConfigDir>>> = LazyLock::new(|| PLRwLock::new(default_certs_dir()));
         /// Points to current configuration directory -- deprecated, to be removed in future.
         /// Was `static globalConfigDir`.
-        pub config_dir: Lazy<PLRwLock<Arc<ConfigDir>>> = Lazy::new(|| PLRwLock::new(default_config_dir()));
+        pub config_dir: LazyLock<PLRwLock<Arc<ConfigDir>>> = LazyLock::new(|| PLRwLock::new(default_config_dir()));
         /// Was `static defaultCertsCADir`.
-        pub default_certs_ca_dir: Lazy<Arc<ConfigDir>> = Lazy::new(default_certs_ca_dir);
+        pub default_certs_ca_dir: LazyLock<Arc<ConfigDir>> = LazyLock::new(default_certs_ca_dir);
         /// Was `static defaultCertsDir`.
-        pub default_certs_dir: Lazy<Arc<ConfigDir>> = Lazy::new(default_certs_dir);
+        pub default_certs_dir: LazyLock<Arc<ConfigDir>> = LazyLock::new(default_certs_dir);
         /// Default config, certs and CA directories.
         /// Was `static defaultConfigDir`.
-        pub default_config_dir: Lazy<Arc<ConfigDir>> = Lazy::new(default_config_dir);
+        pub default_config_dir: LazyLock<Arc<ConfigDir>> = LazyLock::new(default_config_dir);
         /// Was `static defaultConfigDirWarningOnce`.
         pub default_config_dir_warning_once: std::sync::Once = std::sync::Once::new();
         /// Was `static globalDomainIPs`.
-        pub domain_i_ps: Lazy<PLRwLock<set::StringSet>> = Lazy::new(|| PLRwLock::new(Default::default()));
+        pub domain_i_ps: LazyLock<PLRwLock<set::StringSet>> = LazyLock::new(|| PLRwLock::new(Default::default()));
         /// Was `static globalDomainNames`.
-        pub domain_names: Lazy<PLRwLock<Vec<String>>> = Lazy::new(|| PLRwLock::new(Vec::new()));
+        pub domain_names: LazyLock<PLRwLock<Vec<String>>> = LazyLock::new(|| PLRwLock::new(Vec::new()));
         /// All unique drives for this deployment
         /// Was `static globalEndpoints`.
-        pub endpoints: Lazy<PLRwLock<EndpointServerPools>> = Lazy::new(|| PLRwLock::new(Default::default()));
+        pub endpoints: LazyLock<PLRwLock<EndpointServerPools>> = LazyLock::new(|| PLRwLock::new(Default::default()));
         /// s3.lite permanently disables inherited in-place updates.
         /// Was `static globalInplaceUpdateDisabled`.
         pub inplace_update_disabled: AtomicBool = AtomicBool::new(true);
@@ -80,43 +80,43 @@ s3lite_state::state_struct! {
         pub is_tls: AtomicBool = AtomicBool::new(false);
         /// The name of this local node, fetched from arguments
         /// Was `static globalLocalNodeName`.
-        pub local_node_name: Lazy<PLRwLock<String>> = Lazy::new(|| PLRwLock::new(String::new()));
+        pub local_node_name: LazyLock<PLRwLock<String>> = LazyLock::new(|| PLRwLock::new(String::new()));
         /// Was `static globalLocalNodeNameHex`.
-        pub local_node_name_hex: Lazy<PLRwLock<String>> = Lazy::new(|| PLRwLock::new(String::new()));
+        pub local_node_name_hex: LazyLock<PLRwLock<String>> = LazyLock::new(|| PLRwLock::new(String::new()));
         /// Was `static globalNodeNamesHex`.
-        pub node_names_hex: Lazy<PLRwLock<HashMap<String, ()>>> = Lazy::new(|| PLRwLock::new(HashMap::new()));
+        pub node_names_hex: LazyLock<PLRwLock<HashMap<String, ()>>> = LazyLock::new(|| PLRwLock::new(HashMap::new()));
         /// All unique nodes for this deployment
         /// Was `static globalNodes`.
-        pub nodes: Lazy<PLRwLock<Vec<Node>>> = Lazy::new(|| PLRwLock::new(Vec::new()));
+        pub nodes: LazyLock<PLRwLock<Vec<Node>>> = LazyLock::new(|| PLRwLock::new(Vec::new()));
         /// Was `static globalPublicCerts`.
-        pub public_certs: Lazy<PLRwLock<Vec<Vec<u8>>>> = Lazy::new(|| PLRwLock::new(Vec::new()));
+        pub public_certs: LazyLock<PLRwLock<Vec<Vec<u8>>>> = LazyLock::new(|| PLRwLock::new(Vec::new()));
         /// CA root certificates, a nil value means system certs pool will be used
         /// Was `static globalRootCAs`.
         pub root_c_as: Svc<Vec<Vec<u8>>> = Svc::new();
         /// Global user opts context
         /// Was `static globalServerCtxt`.
-        pub server_ctxt: Lazy<PLRwLock<serverCtxt>> = Lazy::new(|| PLRwLock::new(serverCtxt::default()));
+        pub server_ctxt: LazyLock<PLRwLock<serverCtxt>> = LazyLock::new(|| PLRwLock::new(serverCtxt::default()));
         /// s3.lite local server address (in `host:port` format)
         /// Was `static globalSrvAddr`.
-        pub srv_addr: Lazy<PLRwLock<String>> = Lazy::new(|| PLRwLock::new(String::new()));
+        pub srv_addr: LazyLock<PLRwLock<String>> = LazyLock::new(|| PLRwLock::new(String::new()));
         /// Holds the host that was passed using --console-address
         /// Was `static globalSrvConsoleHost`.
-        pub srv_console_host: Lazy<PLRwLock<String>> = Lazy::new(|| PLRwLock::new(String::new()));
+        pub srv_console_host: LazyLock<PLRwLock<String>> = LazyLock::new(|| PLRwLock::new(String::new()));
         /// Was `static globalSrvConsolePort`.
-        pub srv_console_port: Lazy<PLRwLock<String>> = Lazy::new(|| PLRwLock::new("13333".to_string()));
+        pub srv_console_port: LazyLock<PLRwLock<String>> = LazyLock::new(|| PLRwLock::new("13333".to_string()));
         /// Holds the possible host endpoint.
         /// Was `static globalSrvEndpoint`.
-        pub srv_endpoint: Lazy<PLRwLock<String>> = Lazy::new(|| PLRwLock::new(String::new()));
+        pub srv_endpoint: LazyLock<PLRwLock<String>> = LazyLock::new(|| PLRwLock::new(String::new()));
         /// Was `static globalSrvEndpointURL`.
         pub srv_endpoint_url: Svc<xnet::URL> = Svc::new();
         /// Holds the host that was passed using --address
         /// Was `static globalSrvHost`.
-        pub srv_host: Lazy<PLRwLock<String>> = Lazy::new(|| PLRwLock::new(String::new()));
+        pub srv_host: LazyLock<PLRwLock<String>> = LazyLock::new(|| PLRwLock::new(String::new()));
         /// s3.lite default port, can be changed through command line.
         /// Was `static globalSrvPort`.
-        pub srv_port: Lazy<PLRwLock<String>> = Lazy::new(|| PLRwLock::new(GlobalSrvDefaultPort.to_string()));
+        pub srv_port: LazyLock<PLRwLock<String>> = LazyLock::new(|| PLRwLock::new(GlobalSrvDefaultPort.to_string()));
         /// Was `static globalTCPOptions`.
-        pub tcp_options: Lazy<PLRwLock<xhttp::TCPOptions>> = Lazy::new(|| PLRwLock::new(Default::default()));
+        pub tcp_options: LazyLock<PLRwLock<xhttp::TCPOptions>> = LazyLock::new(|| PLRwLock::new(Default::default()));
         /// Was `static globalTLSCerts`.
         pub tls_certs: Svc<certs::Manager> = Svc::new();
         /// Deployment ID - unique per deployment
@@ -135,7 +135,7 @@ s3lite_state::state_struct! {
         /// Was `static globalIsCICD`.
         pub is_cicd: AtomicBool = AtomicBool::new(false);
         /// Was `static globalProxyEndpoints`.
-        pub proxy_endpoints: Lazy<PLRwLock<Vec<ProxyEndpoint>>> = Lazy::new(|| PLRwLock::new(Vec::new()));
+        pub proxy_endpoints: LazyLock<PLRwLock<Vec<ProxyEndpoint>>> = LazyLock::new(|| PLRwLock::new(Vec::new()));
         /// Was `static globalRootDiskThreshold`.
         pub root_disk_threshold: AtomicU64 = AtomicU64::new(0);
         /// s3.lite client
@@ -147,7 +147,7 @@ s3lite_state::state_struct! {
         /// printEndpointError state: `mutex` + `printOnce` captured by the Go closure.
         /// keyed by Endpoint.String() (Endpoint is a map key in Go).
         /// Was `static printEndpointErrorState`.
-        pub print_endpoint_error_state: Lazy<parking_lot::Mutex<HashMap<String, HashMap<String, i64>>>> = Lazy::new(|| parking_lot::Mutex::new(HashMap::new()));
+        pub print_endpoint_error_state: LazyLock<parking_lot::Mutex<HashMap<String, HashMap<String, i64>>>> = LazyLock::new(|| parking_lot::Mutex::new(HashMap::new()));
         /// The system directory name of this deployment, set once at boot from `S3LITE_SYS_DIR` (see `SysDirs`).
         pub sys_dirs_cell: std::sync::OnceLock<SysDirs> = std::sync::OnceLock::new();
         /// The prefix of internal metadata keys in `xl.meta` and between nodes, set once at boot from `S3LITE_INTERNAL_META_PREFIX`.

@@ -2,7 +2,7 @@
 use super::super::*;
 use crate::prelude::*;
 use std::io::{BufRead, Read};
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use parking_lot::RwLock;
 use regex::Regex;
 use crate::madmin;
@@ -154,7 +154,7 @@ pub const NotifyWebhookSubSys: &str = madmin::NotifyWebhookSubSys;
 pub const LambdaWebhookSubSys: &str = madmin::LambdaWebhookSubSys;
 
 /// NotifySubSystems - all notification sub-systems
-pub static NotifySubSystems: Lazy<set::StringSet> = Lazy::new(|| {
+pub static NotifySubSystems: LazyLock<set::StringSet> = LazyLock::new(|| {
     set::CreateStringSet(vec![
         NotifyKafkaSubSys.to_string(),
         NotifyMQTTSubSys.to_string(),
@@ -170,14 +170,14 @@ pub static NotifySubSystems: Lazy<set::StringSet> = Lazy::new(|| {
 });
 
 /// LambdaSubSystems - all lambda sub-systems
-pub static LambdaSubSystems: Lazy<set::StringSet> = Lazy::new(|| {
+pub static LambdaSubSystems: LazyLock<set::StringSet> = LazyLock::new(|| {
     set::CreateStringSet(vec![
         LambdaWebhookSubSys.to_string(),
     ])
 });
 
 /// LoggerSubSystems - all sub-systems related to logger
-pub static LoggerSubSystems: Lazy<set::StringSet> = Lazy::new(|| {
+pub static LoggerSubSystems: LazyLock<set::StringSet> = LazyLock::new(|| {
     set::CreateStringSet(vec![
         LoggerWebhookSubSys.to_string(),
         AuditWebhookSubSys.to_string(),
@@ -186,10 +186,10 @@ pub static LoggerSubSystems: Lazy<set::StringSet> = Lazy::new(|| {
 });
 
 /// SubSystems - all supported sub-systems
-pub static SubSystems: Lazy<set::StringSet> = Lazy::new(|| set::CreateStringSet(madmin::SubSystems.ToSlice()));
+pub static SubSystems: LazyLock<set::StringSet> = LazyLock::new(|| set::CreateStringSet(madmin::SubSystems.ToSlice()));
 
 /// SubSystemsDynamic - all sub-systems that have dynamic config.
-pub static SubSystemsDynamic: Lazy<set::StringSet> = Lazy::new(|| {
+pub static SubSystemsDynamic: LazyLock<set::StringSet> = LazyLock::new(|| {
     set::CreateStringSet(vec![
         APISubSys.to_string(),
         CompressionSubSys.to_string(),
@@ -209,7 +209,7 @@ pub static SubSystemsDynamic: Lazy<set::StringSet> = Lazy::new(|| {
 });
 
 /// SubSystemsSingleTargets - subsystems which only support single target.
-pub static SubSystemsSingleTargets: Lazy<set::StringSet> = Lazy::new(|| {
+pub static SubSystemsSingleTargets: LazyLock<set::StringSet> = LazyLock::new(|| {
     set::CreateStringSet(vec![
         SiteSubSys.to_string(),
         RegionSubSys.to_string(),
@@ -247,7 +247,7 @@ pub const EnvPrefix: &str = madmin::EnvPrefix;
 pub const EnvWordDelimiter: &str = madmin::EnvWordDelimiter;
 
 /// DefaultKVS - default kvs for all sub-systems
-pub static DefaultKVS: Lazy<RwLock<HashMap<String, KVS>>> = Lazy::new(|| RwLock::new(HashMap::new()));
+pub static DefaultKVS: LazyLock<RwLock<HashMap<String, KVS>>> = LazyLock::new(|| RwLock::new(HashMap::new()));
 
 /// RegisterDefaultKVS - this function saves input kvsMap
 /// globally, this should be called only once preferably
@@ -259,7 +259,7 @@ pub fn RegisterDefaultKVS(kvsMap: HashMap<String, KVS>) {
 /// HelpSubSysMap - help for all individual KVS for each sub-systems
 /// also carries a special empty sub-system which dumps
 /// help for each sub-system key.
-pub static HelpSubSysMap: Lazy<RwLock<HashMap<String, HelpKVS>>> = Lazy::new(|| RwLock::new(HashMap::new()));
+pub static HelpSubSysMap: LazyLock<RwLock<HashMap<String, HelpKVS>>> = LazyLock::new(|| RwLock::new(HashMap::new()));
 
 /// RegisterHelpSubSys - this function saves
 /// input help KVS for each sub-system globally,
@@ -271,7 +271,7 @@ pub fn RegisterHelpSubSys(helpKVSMap: HashMap<String, HelpKVS>) {
 
 /// HelpDeprecatedSubSysMap - help for all deprecated sub-systems, that may be
 /// removed in the future.
-pub static HelpDeprecatedSubSysMap: Lazy<RwLock<HashMap<String, HelpKV>>> = Lazy::new(|| RwLock::new(HashMap::new()));
+pub static HelpDeprecatedSubSysMap: LazyLock<RwLock<HashMap<String, HelpKV>>> = LazyLock::new(|| RwLock::new(HashMap::new()));
 
 /// RegisterHelpDeprecatedSubSys - saves input help KVS for deprecated
 /// sub-systems globally. Should be called only once at init.

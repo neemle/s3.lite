@@ -6,7 +6,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicI32, AtomicI64, Ordering};
 use std::time::Instant;
 use crossbeam_channel::{bounded, select, tick, Receiver, Sender, TryRecvError, TrySendError};
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 use crate::internal::ioutil as xioutil;
