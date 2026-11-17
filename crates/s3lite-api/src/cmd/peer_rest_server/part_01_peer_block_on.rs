@@ -51,7 +51,7 @@ pub(super) fn peerBlockOn<F: std::future::Future>(f: F) -> F::Output {
 
 // To abstract a node over network.
 pub struct peerRESTServer {
-    /// The process state this server reads (an explicit dependency instead of the `app()` accessor).
+    /// The process state this server reads (an explicit dependency, not a process-wide accessor).
     pub app: &'static AppState,
 }
 

@@ -174,7 +174,7 @@ impl stsClaims {
 // stsAPIHandlers implements and provides http handlers for AWS STS API.
 #[derive(Clone, Copy)]
 pub struct stsAPIHandlers {
-    /// The process state the handlers read (an explicit dependency instead of the `app()` accessor).
+    /// The process state the handlers read (an explicit dependency, not a process-wide accessor).
     pub app: &'static AppState,
     /// The per-source limiter of the LDAP login attempts of this handler set (Go: `globalSTSLDAPLoginRateLimiter`).
     pub ldapLoginLimiter: &'static stsLDAPLoginRateLimiter,

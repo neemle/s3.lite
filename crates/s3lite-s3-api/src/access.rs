@@ -7,7 +7,7 @@ use s3lite_types::reloc::api_errors::{
 use crate::access_table::{actions_of, api_name};
 use crate::call::{Call, SharedCall};
 use crate::ctx::{new_ctx, Prepared};
-use crate::errors::from_code;
+use crate::errors::{from_code, from_code_in};
 use s3lite_ctx::Ctx;
 use s3lite_services::cmd::{authorizeRequestWith, sigv4_verify, AppState, AuthCtx, ReqHead};
 use s3lite_services::internal::{auth, logger};
@@ -154,7 +154,7 @@ async fn authorize(state: &AppState, ctx: &Ctx, shim: &nh::Request, op: &str) ->
 pub(crate) fn check_form_region(state: &AppState, credential: &str) -> S3Result<()> {
     let site = state.cfg.site.read().Region();
     match sigv4_verify::credential_region(credential) {
-        Some(region) if !sigv4_verify::region_matches(&region, &site) => Err(from_code(ErrAuthorizationHeaderMalformed)),
+        Some(region) if !sigv4_verify::region_matches(&region, &site) => Err(from_code_in(&site, ErrAuthorizationHeaderMalformed)),
         _ => Ok(()),
     }
 }
@@ -164,7 +164,7 @@ pub(crate) fn check_form_region(state: &AppState, credential: &str) -> S3Result<
 fn check_region(state: &AppState, head: &ReqHead, op: &str) -> S3Result<()> {
     let site = if matches!(op, "ListBuckets" | "GetBucketLocation") { String::new() } else { state.cfg.site.read().Region() };
     match sigv4_verify::signed_region(head) {
-        Some(region) if !sigv4_verify::region_matches(&region, &site) => Err(from_code(ErrAuthorizationHeaderMalformed)),
+        Some(region) if !sigv4_verify::region_matches(&region, &site) => Err(from_code_in(&site, ErrAuthorizationHeaderMalformed)),
         _ => Ok(()),
     }
 }

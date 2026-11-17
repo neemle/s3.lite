@@ -33,7 +33,7 @@ where
         Box::pin(async move {
             let (started, clock) = (Timestamp::now(), Instant::now());
             let requestID = mustGetRequestID(started);
-            let ctx = request_context(api, &r, &vars, &requestID);
+            let ctx = request_context(app, api, &r, &vars, &requestID);
             let shim = logger_request(&r, &vars, &ctx);
             let call = AdminCall::new(app, api, r, (ctx.clone(), vars));
             let (result, claims) = f(call).await;

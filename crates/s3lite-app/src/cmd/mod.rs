@@ -28,7 +28,7 @@ use s3lite_kernel::domain::kernel::global_context::GlobalContext;
 // The application and inbound layers (the whole `cmd` namespace of s3lite-services is part of s3lite-api's).
 use s3lite_api::cmd::*;
 
-/// The process state the boot code works on: handed down from `main` so no function below reaches for `app()`.
+/// The process state the boot code works on: handed down from `main` so no function below reaches for a process-wide accessor.
 pub type App = &'static AppState;
 
 pub mod cli;

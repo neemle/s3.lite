@@ -53,6 +53,8 @@ pub struct storageRESTServer {
     pub drives: Arc<LocalDrives>,
     // the prefix of internal metadata keys on the wire (S3LITE_INTERNAL_META_PREFIX)
     pub meta: s3lite_kernel::domain::kernel::metaprefix::MetaPrefix,
+    // the process state the requests are authenticated against (the root credentials)
+    pub app: &'static AppState,
 }
 
 
@@ -84,13 +86,13 @@ impl storageRESTServer {
 pub const DefaultSkewTime: Duration = Duration::from_secs(15 * 60);
 
 // validateStorageRequestToken will validate the token against the provided audience.
-pub fn validateStorageRequestToken(token: &str) -> Result<()> {
+pub fn validateStorageRequestToken(iam: &IamState, token: &str) -> Result<()> {
     let mut claims = xjwt::NewStandardClaims();
-    if let Err(_) = xjwt::ParseWithStandardClaims(token, &mut claims, Some(app().iam.active_cred.read().SecretKey.as_bytes())) {
+    if let Err(_) = xjwt::ParseWithStandardClaims(token, &mut claims, Some(iam.active_cred.read().SecretKey.as_bytes())) {
         return Err(AuthTokenError::Authentication.into());
     }
 
-    let owner = claims.AccessKey == app().iam.active_cred.read().AccessKey || claims.StandardClaims.Subject == app().iam.active_cred.read().AccessKey;
+    let owner = claims.AccessKey == iam.active_cred.read().AccessKey || claims.StandardClaims.Subject == iam.active_cred.read().AccessKey;
     if !owner {
         return Err(AuthTokenError::Authentication.into());
     }

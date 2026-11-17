@@ -20,7 +20,8 @@ use crate::s3_client::pkg::tags;
 use crate::pkg::policy;
 use super::*;
 
-// The region-dependent lookups of the `errorCodes` table (the table and its pure lookup live in s3lite-types).
+// The lookups of the `errorCodes` table (the table and its pure lookup live in s3lite-types). They name no region: a
+// caller that answers a malformed authorization header with the expected region calls `ToAPIErrWithRegion` itself.
 pub trait errorCodeMapExt {
     fn ToAPIErrWithErr(&self, errCode: APIErrorCode, err: Option<&Error>) -> APIError;
     fn ToAPIErr(&self, errCode: APIErrorCode) -> APIError;
@@ -28,8 +29,7 @@ pub trait errorCodeMapExt {
 
 impl errorCodeMapExt for errorCodeMap {
     fn ToAPIErrWithErr(&self, errCode: APIErrorCode, err: Option<&Error>) -> APIError {
-        let region = app().cfg.site.read().Region();
-        self.ToAPIErrWithRegion(errCode, err, &region)
+        self.ToAPIErrWithRegion(errCode, err, "")
     }
 
     fn ToAPIErr(&self, errCode: APIErrorCode) -> APIError {

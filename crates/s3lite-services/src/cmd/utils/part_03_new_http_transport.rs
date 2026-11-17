@@ -116,7 +116,7 @@ pub fn updateReqContext(ctx: &Ctx, objects: &[ObjectV]) -> Ctx {
 }
 
 // Returns context with ReqInfo details set in the context.
-pub fn newContext(r: &mut http::Request, w: &mut dyn xhttp::ResponseWriter, api: &str) -> Ctx {
+pub fn newContext(app: &AppState, r: &mut http::Request, w: &mut dyn xhttp::ResponseWriter, api: &str) -> Ctx {
     let reqID = w.Header().Get(xhttp::AmzRequestID);
 
     let vars = mux::Vars(r);
@@ -126,7 +126,8 @@ pub fn newContext(r: &mut http::Request, w: &mut dyn xhttp::ResponseWriter, api:
         DeploymentID: globalDeploymentID(),
         RequestID: reqID,
         RemoteHost: handlers::GetSourceIP(r),
-        Host: getHostName(&app().rt, &r.Host),
+        Host: getHostName(&app.rt, &r.Host),
+        SiteRegion: app.cfg.site.read().Region(),
         UserAgent: r.UserAgent(),
         API: api.to_string(),
         BucketName: bucket.into(),

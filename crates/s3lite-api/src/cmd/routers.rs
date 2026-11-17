@@ -12,10 +12,10 @@ use axum::response::{IntoResponse, Response};
 use ::http::StatusCode;
 
 // gridAuthReq adapts storageRequestValidate to the grid manager's AuthReqFn.
-fn gridAuthReq() -> grid::AuthReqFn {
-    Arc::new(|r: &grid::HttpRequest| -> Result<()> {
+fn gridAuthReq(app: &'static AppState) -> grid::AuthReqFn {
+    Arc::new(move |r: &grid::HttpRequest| -> Result<()> {
         let header = |name: &str| r.Header.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str()).unwrap_or_default();
-        storageRequestValidate(header("authorization"), header("x-minio-time"))
+        storageRequestValidate(&app.iam, header("authorization"), header("x-minio-time"))
     })
 }
 
@@ -124,8 +124,8 @@ pub fn internodeSurface(app: &'static AppState, endpointServerPools: EndpointSer
     registerLockRESTHandlers(app, lockGrid);
     let router = storage
         .merge(peer)
-        .merge(gridRoute(grid::RouteLockPath, lockGrid.Handler(gridAuthReq())))
-        .merge(gridRoute(grid::RoutePath, commonGrid.Handler(gridAuthReq())));
+        .merge(gridRoute(grid::RouteLockPath, lockGrid.Handler(gridAuthReq(app))))
+        .merge(gridRoute(grid::RoutePath, commonGrid.Handler(gridAuthReq(app))));
     xhttp::Surface::new("internode", &[storageRESTPrefix, peerRESTPrefix, "/minio/grid/"], surfaceLayers(router, app, true))
 }
 

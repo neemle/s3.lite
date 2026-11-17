@@ -122,6 +122,9 @@ pub struct ReqInfo {
     pub Cred: ReqField<auth::Credentials>,
     #[serde(skip)]
     pub Region: ReqField<String>,
+    /// The region of the site (the `Region` of the error documents), set once with the request.
+    #[serde(skip)]
+    pub SiteRegion: String,
     #[serde(skip)]
     pub Owner: ReqField<bool>,
     #[serde(skip)]
@@ -146,6 +149,7 @@ impl Clone for ReqInfo {
             Objects: self.Objects.clone(),
             Cred: self.Cred.clone(),
             Region: self.Region.clone(),
+            SiteRegion: self.SiteRegion.clone(),
             Owner: self.Owner.clone(),
             AuthType: self.AuthType.clone(),
             tags: parking_lot::RwLock::new(self.tags.read().clone()),

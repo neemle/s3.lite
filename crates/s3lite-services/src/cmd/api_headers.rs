@@ -21,15 +21,14 @@ pub fn mustGetRequestID(t: Timestamp) -> String {
 }
 
 // Write http common headers
-pub fn setCommonHeaders(w: &mut dyn xhttp::ResponseWriter) {
+pub fn setCommonHeaders(w: &mut dyn xhttp::ResponseWriter, region: &str) {
     // Set the "Server" http header.
     w.Header().Set(xhttp::ServerInfo, SrvStoreName);
 
     // Set `x-amz-bucket-region` only if region is set on the server
     // by default s3.lite uses an empty region.
-    let region = app().cfg.site.read().Region();
     if region != "" {
-        w.Header().Set(xhttp::AmzBucketRegion, &region);
+        w.Header().Set(xhttp::AmzBucketRegion, region);
     }
     w.Header().Set(xhttp::AcceptRanges, "bytes");
 
@@ -96,11 +95,19 @@ pub fn setPartsCountHeaders(w: &mut dyn xhttp::ResponseWriter, objInfo: &ObjectI
     }
 }
 
+/// What the object headers read besides the object: the process state (site region, lifecycle system, Veeam switch)
+/// and the request context (the client the reply goes to).
+#[derive(Clone, Copy)]
+pub struct HeaderEnv<'a> {
+    pub app: &'a AppState,
+    pub ctx: &'a Ctx,
+}
+
 // Write object header
-pub async fn setObjectHeaders(ctx: &Ctx, w: &mut dyn xhttp::ResponseWriter, objInfo: ObjectInfo, rs: Option<HTTPRangeSpec>, opts: ObjectOptions) -> Result<()> {
+pub async fn setObjectHeaders(env: &HeaderEnv<'_>, w: &mut dyn xhttp::ResponseWriter, objInfo: ObjectInfo, rs: Option<HTTPRangeSpec>, opts: ObjectOptions) -> Result<()> {
     let mut rs = rs;
     // set common headers
-    setCommonHeaders(w);
+    setCommonHeaders(w, &env.app.cfg.site.read().Region());
 
     // Set last modified time.
     let lastModified = objInfo.ModTime.to_http_date();
@@ -233,10 +240,10 @@ pub async fn setObjectHeaders(ctx: &Ctx, w: &mut dyn xhttp::ResponseWriter, objI
     if objInfo.IsRemote() {
         // Check if object is being restored. For more information on x-amz-restore header see
         // https://docs.aws.amazon.com/AmazonS3/latest/API/API_HeadObject.html#API_HeadObject_ResponseSyntax
-        w.Header().insert(xhttp::AmzStorageClass.to_string(), vec![filterStorageClass(ctx, &objInfo.TransitionedObject.Tier)]);
+        w.Header().insert(xhttp::AmzStorageClass.to_string(), vec![filterStorageClass(&env.app.life, env.ctx, &objInfo.TransitionedObject.Tier)]);
     }
 
-    if let Ok(lc) = app().ilm.lifecycle_sys.Get(&objInfo.Bucket).await {
+    if let Ok(lc) = env.app.ilm.lifecycle_sys.Get(&objInfo.Bucket).await {
         http::set_headers(w, |h| lc.SetPredictionHeaders(h, &objInfo.ToLifecycleOpts()));
     }
 

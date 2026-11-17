@@ -1,4 +1,4 @@
-//! `ScannerService`: what the data scanner reads from the process, as explicit handles instead of `app()` reads.
+//! `ScannerService`: what the data scanner reads from the process, as explicit handles instead of process-wide reads.
 //!
 //! The scanner runs on the drives of every node but takes the cluster-wide leader lock first, so only one runs per
 //! cluster. It counts, times and throttles itself through the scanner state (metrics, sleeper, excess limits) and looks
@@ -14,11 +14,11 @@ use std::time::Duration;
 /// The handles of the data scanner (see the module comment).
 #[derive(Clone, Copy)]
 pub struct ScannerService {
-    /// Counters, metrics, sleepers and limits of the scanner (`app().scanner`).
+    /// Counters, metrics, sleepers and limits of the scanner (`AppState::scanner`).
     pub scanner: &'static ScannerState,
-    /// The background heal state the scanner queues heal work on (`app().heal`).
+    /// The background heal state the scanner queues heal work on (`AppState::heal`).
     pub heal: &'static HealState,
-    /// The cluster-wide leader lock slot (`app().infra.leader_lock`), read when a scan run starts.
+    /// The cluster-wide leader lock slot (`InfraState::leader_lock`), read when a scan run starts.
     pub leader_lock: &'static Svc<sharedLock>,
     /// The host of the local drives, for the directory reads of the scan.
     pub host: RootXlStorageHost,

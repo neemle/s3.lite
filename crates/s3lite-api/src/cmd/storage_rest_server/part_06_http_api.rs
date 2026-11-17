@@ -30,11 +30,11 @@ pub struct StorageHttp {
 }
 
 /// The authentication of a storage REST request: a valid token of the root credentials and a time within the skew.
-pub fn storageRequestValidate(authorization: &str, peerTime: &str) -> Result<()> {
+pub fn storageRequestValidate(iam: &IamState, authorization: &str, peerTime: &str) -> Result<()> {
     let Some(token) = bearer_token(authorization) else {
         return Err(AuthTokenError::NoAuthToken.into());
     };
-    validateStorageRequestToken(&token)?;
+    validateStorageRequestToken(iam, &token)?;
     let Ok(remoteNanos) = peerTime.parse::<i64>() else {
         return Err(AuthTokenError::MalformedAuth.into());
     };
@@ -45,8 +45,8 @@ pub fn storageRequestValidate(authorization: &str, peerTime: &str) -> Result<()>
     Ok(())
 }
 
-fn validateHeaders(r: &RestReq) -> Result<()> {
-    storageRequestValidate(r.header("authorization"), r.header("x-minio-time"))
+fn validateHeaders(iam: &IamState, r: &RestReq) -> Result<()> {
+    storageRequestValidate(iam, r.header("authorization"), r.header("x-minio-time"))
 }
 
 impl storageRESTServer {
@@ -55,7 +55,7 @@ impl storageRESTServer {
         let Some(storage) = self.getStorage() else {
             return Err(StorageError::DiskNotFound.into());
         };
-        validateHeaders(r)?;
+        validateHeaders(&self.app.iam, r)?;
         let diskID = r.form(storageRESTDiskID);
         // An empty disk-id is allowed: the peer might be coming up and trying to read or create format.json.
         if !diskID.is_empty() && diskID != storage.GetDiskID()? {

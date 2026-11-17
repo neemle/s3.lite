@@ -14,10 +14,10 @@ use crate::errors::from_code;
 use crate::post_fields::FormFields;
 use crate::put::{put_object_as, Origin};
 use http::{HeaderMap, HeaderName, HeaderValue};
-use s3lite_services::cmd::{app, getObjectLocation, trimLeadingSlash, ReqHead};
+use s3lite_services::cmd::{getObjectLocation, trimLeadingSlash, ReqHead};
 use s3lite_services::internal::http as xhttp;
 use s3lite_services::s3_client::pkg::tags;
-use s3lite_types::reloc::api_errors::{ErrMalformedPOSTRequest, ErrNotImplemented};
+use s3lite_types::reloc::api_errors::{ErrMalformedPOSTRequest, ErrNotImplemented, ErrServerNotInitialized};
 use s3s::dto::{ETag, PostObjectInput, PostObjectOutput, PutObjectInput, PutObjectOutput};
 use s3s::{S3Error, S3Request, S3Response, S3Result};
 use std::collections::BTreeMap;
@@ -145,7 +145,7 @@ async fn sign_in(req: &mut S3Request<PostObjectInput>) -> S3Result<()> {
     let id = req.extensions.get::<RequestId>().map(|r| r.0.clone());
     let mut shim = shim_request(&req.method, &req.uri, &req.headers, &conn_of(&req.extensions));
     xhttp::alias_request_headers(&mut shim.Header);
-    let state = app();
+    let state = req.extensions.get::<SharedCall>().map(|call| call.state).ok_or_else(|| from_code(ErrServerNotInitialized))?;
     if let Some(credential) = req.extensions.get::<FormFields>().and_then(|f| f.0.get("x-amz-credential")) {
         check_form_region(state, credential)?; // the form is signed for the region of the site
     }

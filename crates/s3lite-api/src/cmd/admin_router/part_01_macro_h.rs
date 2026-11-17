@@ -9,7 +9,7 @@ use super::*;
 // adminAPIHandlers provides HTTP handlers for s3.lite admin API.
 #[derive(Clone, Copy)]
 pub struct adminAPIHandlers {
-    /// The process state the admin handlers read (an explicit dependency instead of the `app()` accessor).
+    /// The process state the admin handlers read (an explicit dependency, not a process-wide accessor).
     pub app: &'static AppState,
 }
 

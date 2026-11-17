@@ -5,7 +5,7 @@
 //! of the AppState design (spec node ad933013): the order is the Go order, it encodes real constraints (the HTTP listener
 //! is up before the object layer exists; services are shells until `Init(objAPI)`).
 //!
-//! Every stage takes the process state explicitly ([`App`]); nothing below `main` reaches for the `app()` accessor.
+//! Every stage takes the process state explicitly ([`App`]); nothing below `main` reaches for a process-wide accessor.
 #![allow(unused, dead_code)] #![warn(unused_must_use)]
 use super::*;
 use parking_lot::Mutex as PLMutex;

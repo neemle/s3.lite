@@ -5,7 +5,7 @@ use crate::access::Caller;
 use crate::ctx::Cx;
 use crate::errors::from_code;
 use s3lite_services::cmd::{
-    app, AppState, applyReplicationTrust, enforceBucketQuotaHard, evaluateReplicationTrust, extractReplicationMetadataFromMime, hasReplicationRequestHeaders,
+    AppState, applyReplicationTrust, enforceBucketQuotaHard, evaluateReplicationTrust, extractReplicationMetadataFromMime, hasReplicationRequestHeaders,
     isPutActionAllowedCallerWith, AuthCtx, PutCaller,
 };
 use s3lite_services::internal::auth;
@@ -57,7 +57,7 @@ impl Write {
     pub(crate) fn open<T>(api: &str, req: &S3Request<T>, bucket: &str, key: &str) -> S3Result<Write> {
         let cx = Cx::of(api, req, bucket, key)?;
         let shim = cx.shim.clone();
-        let state = app();
+        let state = cx.state;
         refuse_insecure_ssec(state, &shim)?;
         let caller = req.extensions.get::<Caller>().cloned().unwrap_or_else(|| Caller { cred: auth::Credentials::default(), owner: false });
         Ok(Write { cx, shim, caller, bucket: bucket.to_string(), key: key.to_string(), trust: Trust::default(), state })

@@ -84,7 +84,7 @@ pub(crate) fn storage_class(cx: &Cx, o: &ObjectInfo) -> String {
     if o.StorageClass.is_empty() {
         return globalSrvDefaultStorageClass.to_string();
     }
-    filterStorageClass(&cx.ctx, &o.StorageClass)
+    filterStorageClass(&cx.state.life, &cx.ctx, &o.StorageClass)
 }
 
 /// One stored object as an entry of a (v1 or v2) listing.

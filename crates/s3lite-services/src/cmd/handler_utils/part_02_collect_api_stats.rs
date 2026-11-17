@@ -101,7 +101,7 @@ fn writeProxyError(ctx: &Ctx, w: &mut dyn xhttp::ResponseWriter, err: APIError, 
     }
     let (reqID, hostID) = (w.Header().Get(xhttp::AmzRequestID), w.Header().Get(xhttp::AmzRequestHostID));
     let body = encodeResponse(&getAPIErrorResponse(ctx, err, &reqURL.Path, &reqID, &hostID));
-    setCommonHeaders(w);
+    setCommonHeaders(w, &logger::GetReqInfo(ctx).map(|info| info.SiteRegion.clone()).unwrap_or_default());
     w.Header().Set(xhttp::ContentType, "application/xml");
     w.Header().Set(xhttp::ContentLength, &body.len().to_string());
     w.WriteHeader(status);

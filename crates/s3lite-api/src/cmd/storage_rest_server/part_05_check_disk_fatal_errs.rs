@@ -187,7 +187,7 @@ pub fn registerStorageRESTHandlers(app: &'static AppState, endpointServerPools: 
                 continue;
             }
 
-            let server = Arc::new(storageRESTServer { endpoint: endpoint.clone(), drives: drives.clone(), meta: app.rt.meta_prefix() });
+            let server = Arc::new(storageRESTServer { endpoint: endpoint.clone(), drives: drives.clone(), meta: app.rt.meta_prefix(), app });
 
             servers.insert(pathJoin(&[storageRESTPrefix, endpoint.Path.as_str()]), server.clone());
 

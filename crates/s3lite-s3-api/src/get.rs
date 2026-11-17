@@ -101,7 +101,7 @@ async fn judge(cx: &Cx, opts: &ObjectOptions, mut oi: ObjectInfo) -> Option<S3Er
     if let (_, Some(err)) = DecryptObjectInfo(&mut oi, Some(&cx.shim)).await {
         return Some(from_err(&cx.ctx, &err));
     }
-    precond::verdict(&cx.shim.Header, &oi, opts)
+    precond::verdict(cx, &oi, opts)
 }
 
 /// A read that failed: replication may serve it from a target, else the error is the answer (after the authorization

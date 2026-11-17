@@ -20,6 +20,12 @@ pub(crate) fn from_code(code: APIErrorCode) -> S3Error {
     from_api(errorCodes.ToAPIErr(code))
 }
 
+/// The table entry of `code` worded with the region of the site where the table does (a malformed authorization header
+/// names the expected region).
+pub(crate) fn from_code_in(region: &str, code: APIErrorCode) -> S3Error {
+    from_api(errorCodes.ToAPIErrWithRegion(code, None, region))
+}
+
 /// An error of the object layer or of a helper, mapped through the table; the request id of `ctx` goes into the document.
 pub(crate) fn from_err(ctx: &Ctx, err: &anyhow::Error) -> S3Error {
     let mut e = match chunked_failure(err) {

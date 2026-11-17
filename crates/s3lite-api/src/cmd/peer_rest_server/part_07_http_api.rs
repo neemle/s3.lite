@@ -60,7 +60,7 @@ fn gob_bytes<T: serde::Serialize>(v: &T) -> Result<Vec<u8>> {
 impl peerRESTServer {
     /// Authenticates the request: a valid token of the root credentials and a time within the skew.
     fn valid(&self, r: &RestReq) -> std::result::Result<(), PeerErr> {
-        storageRequestValidate(r.header("authorization"), r.header("x-minio-time"))?;
+        storageRequestValidate(&self.app.iam, r.header("authorization"), r.header("x-minio-time"))?;
         Ok(())
     }
 

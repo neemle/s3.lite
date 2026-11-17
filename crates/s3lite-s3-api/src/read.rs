@@ -12,7 +12,7 @@ use s3lite_services::cmd::{
     authorizeVersionedRequestWithExistingTags, authorizeVersionedRequestWithPotentialTags,
     authorizeVersionedRequestWithUnreadTags, canReturnObjectTagsHeader,
     evalActionFromLifecycle, getConditionValues, getOpts, getReplicationConfig, hasReplicationMarker,
-    hasReplicationMarkerHeader, lcEventSrc, recheckReadExpiry, replicationPermissionAllowed, setObjectHeaders,
+    hasReplicationMarkerHeader, lcEventSrc, HeaderEnv, recheckReadExpiry, replicationPermissionAllowed, setObjectHeaders,
     setPartsCountHeaders, toAPIError, AuthCtx, ObjectInfoMetaCrypt, QueueReplicationHeal,
 };
 use s3lite_services::internal::bucket::object::lock as objectlock;
@@ -212,7 +212,7 @@ impl Read {
         }
         let tagged = !oi.UserTags.is_empty();
         self.opts.TaggingCount = tagged && canReturnObjectTagsHeader(&cx.ctx, &cx.shim, &self.opts.VersionID, &oi.UserTags).await;
-        setObjectHeaders(&cx.ctx, w, oi.clone(), self.rs.clone(), self.opts.clone()).await.map_err(|e| cx.fail(&e))?;
+        setObjectHeaders(&HeaderEnv { app: cx.state, ctx: &cx.ctx }, w, oi.clone(), self.rs.clone(), self.opts.clone()).await.map_err(|e| cx.fail(&e))?;
         if self.opts.PartNumber > 0 && !oi.Parts.is_empty() {
             setPartsCountHeaders(w, oi);
         }

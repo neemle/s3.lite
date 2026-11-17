@@ -137,7 +137,7 @@ async fn check_object(cx: &Cx, i: &GetObjectAttributesInput, oi: &mut ObjectInfo
     if let (_, Some(err)) = DecryptObjectInfo(oi, Some(&cx.shim)).await {
         return Err(cx.fail(&err));
     }
-    if let Some(verdict) = precond::verdict(&cx.shim.Header, oi, opts) {
+    if let Some(verdict) = precond::verdict(cx, oi, opts) {
         return Err(verdict);
     }
     if crypto::SSEC.IsEncrypted(&oi.UserDefined) && !isReplicaTrusted(&cx.ctx) {
@@ -159,7 +159,7 @@ async fn describe(
     out.checksum = if has(ObjectAttributes::CHECKSUM) { checksum_attr(cx, &oi).await } else { None };
     out.e_tag = if has(ObjectAttributes::ETAG) { etag(&oi.ETag) } else { None };
     out.object_size = has(ObjectAttributes::OBJECT_SIZE).then(|| oi.GetActualSize().unwrap_or_default());
-    out.storage_class = has(ObjectAttributes::STORAGE_CLASS).then(|| StorageClass::from(filterStorageClass(&cx.ctx, &oi.StorageClass)));
+    out.storage_class = has(ObjectAttributes::STORAGE_CLASS).then(|| StorageClass::from(filterStorageClass(&cx.state.life, &cx.ctx, &oi.StorageClass)));
     oi.decryptPartsChecksums(&cx.shim.Header).await;
     if has(ObjectAttributes::OBJECT_PARTS) {
         out.object_parts = Some(parts_attr(cx, &oi, &opts)?);

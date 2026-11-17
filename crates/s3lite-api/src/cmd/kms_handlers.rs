@@ -13,7 +13,7 @@ use subtle::ConstantTimeEq;
 /// The handlers of the KMS API.
 #[derive(Clone, Copy)]
 pub struct kmsAPIHandlers {
-    /// The process state the handlers read (an explicit dependency instead of the `app()` accessor).
+    /// The process state the handlers read (an explicit dependency, not a process-wide accessor).
     pub app: &'static AppState,
 }
 

@@ -39,7 +39,8 @@ pub fn toAPIError(ctx: &Ctx, err: impl std::borrow::Borrow<Error>) -> APIError {
     let err: &Error = std::borrow::Borrow::borrow(&err);
     // TODO(port): `if err == nil { return noError }` -- err is never nil in Rust
 
-    let mut apiErr = errorCodes.ToAPIErr(toAPIErrorCode(ctx, err));
+    let region = logger::GetReqInfo(ctx).map(|info| info.SiteRegion.clone()).unwrap_or_default();
+    let mut apiErr = errorCodes.ToAPIErrWithRegion(toAPIErrorCode(ctx, err), None, &region);
     if s3lite_errkit::has(err, &MultipartChecksumError::CompleteMultipartChecksumMismatch) {
         apiErr.Description = err.to_string().trim_start_matches(&format!("{}: ", MultipartChecksumError::CompleteMultipartChecksumMismatch.to_string())).to_string();
     } else if s3lite_errkit::has(err, &MultipartChecksumError::CompleteMultipartChecksumTypeMismatch) {
@@ -230,7 +231,7 @@ pub fn getAPIErrorResponse(ctx: &Ctx, err: APIError, resource: &str, requestID: 
         BucketName: reqInfo.BucketName.get(),
         Key: reqInfo.ObjectName.get(),
         Resource: resource.to_string(),
-        Region: app().cfg.site.read().Region(),
+        Region: reqInfo.SiteRegion.clone(),
         RequestID: requestID.to_string(),
         HostID: hostID.to_string(),
         ActualObjectSize: err.ObjectSize.clone(),

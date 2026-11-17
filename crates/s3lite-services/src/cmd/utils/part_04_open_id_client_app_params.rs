@@ -49,10 +49,10 @@ pub async fn sleepContext(ctx: &Ctx, d: Duration) -> Result<()> {
     Ok(())
 }
 
-pub fn filterStorageClass(ctx: &Ctx, s: &str) -> String {
+pub fn filterStorageClass(life: &LifeState, ctx: &Ctx, s: &str) -> String {
     // Veeam 14.0 and later clients are not compatible with custom storage classes.
-    if !(*app().life.veeam_force_sc).is_empty() && s != storageclass::STANDARD && s != storageclass::RRS && isVeeamClient(ctx) {
-        return app().life.veeam_force_sc.clone();
+    if !(*life.veeam_force_sc).is_empty() && s != storageclass::STANDARD && s != storageclass::RRS && isVeeamClient(ctx) {
+        return life.veeam_force_sc.clone();
     }
     s.to_string()
 }

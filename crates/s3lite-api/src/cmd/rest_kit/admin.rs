@@ -97,7 +97,13 @@ impl AdminCall {
 
     /// The JSON error reply of an API error code.
     pub fn fail(&self, code: APIErrorCode) -> AdminErr {
-        self.fail_api(errorCodes.ToAPIErr(code))
+        self.fail_api(self.api_error(code))
+    }
+
+    /// The table entry of an API error code, worded with the region of the site where the table does (a malformed
+    /// authorization header names the expected region).
+    fn api_error(&self, code: APIErrorCode) -> APIError {
+        errorCodes.ToAPIErrWithRegion(code, None, &self.app.cfg.site.read().Region())
     }
 
     pub fn fail_api(&self, err: APIError) -> AdminErr {
@@ -106,7 +112,7 @@ impl AdminCall {
 
     /// An API error code with a message of its own.
     pub fn fail_text(&self, code: APIErrorCode, text: &str) -> AdminErr {
-        let mut err = errorCodes.ToAPIErr(code);
+        let mut err = self.api_error(code);
         err.Description = text.to_string();
         self.fail_api(err)
     }
@@ -201,7 +207,7 @@ where
             let requestID = mustGetRequestID(started);
             let api = name.rsplit('.').next().unwrap_or(name);
             let api = api.strip_suffix("Handler").unwrap_or(api);
-            let ctx = request_context(api, &r, &vars, &requestID);
+            let ctx = request_context(app, api, &r, &vars, &requestID);
             let shim = logger_request(&r, &vars, &ctx);
             let call = AdminCall::new(app, api, r, (ctx.clone(), vars));
             let claims = mustGetClaimsFromHeadWith(&AuthCtx::of(app), &call.head);
@@ -227,10 +233,10 @@ pub(super) fn logger_request(r: &RestReq, vars: &StdHashMap<String, String>, ctx
 
 /// The request context of a call: the request info (API name, request id, caller address, host, bucket and object of the
 /// route) that the loggers and the audit read.
-pub(super) fn request_context(name: &str, r: &RestReq, vars: &StdHashMap<String, String>, requestID: &str) -> Ctx {
+pub(super) fn request_context(app: &AppState, name: &str, r: &RestReq, vars: &StdHashMap<String, String>, requestID: &str) -> Ctx {
     let mut shim = r.to_shim();
     shim.muxVars = vars.clone().into_iter().collect();
     let mut w = crate::vendor::net_http::BufferedResponseWriter { HeaderMap: crate::vendor::net_http::Header::new(), Code: 0, Body: Vec::new(), wroteHeader: false, Flushed: false };
     w.HeaderMap.Set(crate::internal::http::AmzRequestID, requestID);
-    newContext(&mut shim, &mut w, name)
+    newContext(app, &mut shim, &mut w, name)
 }

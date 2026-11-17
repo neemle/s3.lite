@@ -102,7 +102,7 @@ pub async fn initGlobalGrid(app: &'static AppState, ctx: &Ctx, eps: &EndpointSer
             gridTLSConfig(app))),
         Local: local,
         Hosts: hosts,
-        AuthToken: Some(Arc::new(validateStorageRequestToken)),
+        AuthToken: Some(Arc::new(move |token: &str| validateStorageRequestToken(&app.iam, token))),
         AuthFn: Some(authFn),
         BlockConnect: Some(gridBlockConnect(&app.infra.grid_start)),
         // Record incoming and outgoing bytes.
@@ -131,7 +131,7 @@ pub async fn initGlobalLockGrid(app: &'static AppState, ctx: &Ctx, eps: &Endpoin
             grid::RouteLockPath)),
         Local: local,
         Hosts: hosts,
-        AuthToken: Some(Arc::new(validateStorageRequestToken)),
+        AuthToken: Some(Arc::new(move |token: &str| validateStorageRequestToken(&app.iam, token))),
         AuthFn: Some(authFn),
         BlockConnect: Some(gridBlockConnect(&app.infra.lock_grid_start)),
         // Record incoming and outgoing bytes.

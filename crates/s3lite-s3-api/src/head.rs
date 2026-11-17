@@ -118,7 +118,7 @@ async fn respond(mut rd: Read, mut oi: ObjectInfo) -> S3Result<S3Response<HeadOb
     if let (_, Some(err)) = DecryptObjectInfo(&mut oi, Some(&rd.cx.shim)).await {
         return Err(rd.cx.fail(&err));
     }
-    if let Some(verdict) = precond::verdict(&rd.cx.shim.Header, &oi, &rd.opts) {
+    if let Some(verdict) = precond::verdict(&rd.cx, &oi, &rd.opts) {
         return Err(verdict);
     }
     let mut sink = Sink::default();

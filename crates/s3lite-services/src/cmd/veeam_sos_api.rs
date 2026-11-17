@@ -78,7 +78,7 @@ pub struct apiEndpoints {
     pub STSEndpoint: String,
 }
 
-// globalVeeamForceSC (now `app().life.veeam_force_sc`) is set by the environment variable _S3LITE_VEEAM_FORCE_SC
+// globalVeeamForceSC (now `LifeState::veeam_force_sc`) is set by the environment variable _S3LITE_VEEAM_FORCE_SC
 // anonymous struct in systemInfo.ProtocolCapabilities
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct systemInfoProtocolCapabilities {
