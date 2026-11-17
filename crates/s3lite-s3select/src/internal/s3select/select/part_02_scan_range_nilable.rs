@@ -201,98 +201,107 @@ impl S3Select {
 
     /// Open - opens S3 object by using callback for SQL selection query.
     /// Currently CSV, JSON and Apache Parquet formats are supported.
-    pub fn Open(&mut self, mut rsc: Box<dyn ReadSeekCloser>) -> Result<()> {
+    pub fn Open(&mut self, rsc: Box<dyn ReadSeekCloser>) -> Result<()> {
         let (offset, length) = self.ScanRange.StartLen()?;
         let start = scanStart(offset);
         match self.Input.format.as_str() {
-            csvFormat => {
-                std::io::Seek::seek(&mut rsc, start)?;
-                let shared = Arc::new(PMutex::new(rsc));
-                let mut rc: Box<dyn IoReadCloser + Send> = Box::new(sharedReadSeekCloser(shared.clone()));
-                if length != -1 {
-                    rc = Box::new(newLimitedReadCloser(rc, length));
-                }
-
-                match newProgressReader(Some(rc), self.Input.CompressionType) {
-                    Ok(pr) => self.progressReader = Some(pr),
-                    Err(err) => {
-                        self.progressReader = None;
-                        let _ = shared.lock().Close();
-                        return Err(err);
-                    }
-                }
-
-                match csv::NewReader(Box::new(progressReaderHandle(self.progressReader.clone().unwrap())), &self.Input.CSVArgs) {
-                    Ok(r) => self.recordReader = Some(PMutex::new(Box::new(r))),
-                    Err(err) => {
-                        self.recordReader = None;
-                        // Close all reader resources opened so far.
-                        let _ = self.progressReader.as_ref().unwrap().Close();
-
-                        // var stErr bzip2.StructuralError
-                        // if errors.As(err, &stErr) {
-                        // the compressor sentinels can only come from a compressor: never for CompressionType NONE
-                        if self.Input.CompressionType != noneType && errors_Is_compressorErr(&err, self.Input.CompressionType) {
-                            return Err(errInvalidCompression(Some(err), self.Input.CompressionType).into());
-                        }
-                        // Test these compressor errors
-                        // errs := []error{gzip.ErrHeader, gzip.ErrChecksum, s2.ErrCorrupt, s2.ErrUnsupported, s2.ErrCRC,
-                        //  zstd.ErrBlockTooSmall, zstd.ErrMagicMismatch, zstd.ErrWindowSizeExceeded, zstd.ErrUnknownDictionary, zstd.ErrWindowSizeTooSmall,
-                        //  lz4.ErrInvalidFrame, lz4.ErrInvalidBlockChecksum, lz4.ErrInvalidFrameChecksum, lz4.ErrInvalidFrameChecksum,
-                        //  lz4.ErrInvalidHeaderChecksum, lz4.ErrInvalidSourceShortBuffer, lz4.ErrInternalUnhandledState}
-                        // for _, e := range errs { if errors.Is(err, e) { return errInvalidCompression } }
-                        return Err(err);
-                    }
-                }
-                Ok(())
-            }
-            jsonFormat => {
-                std::io::Seek::seek(&mut rsc, start)?;
-                let shared = Arc::new(PMutex::new(rsc));
-                let mut rc: Box<dyn IoReadCloser + Send> = Box::new(sharedReadSeekCloser(shared.clone()));
-                if length != -1 {
-                    rc = Box::new(newLimitedReadCloser(rc, length));
-                }
-
-                match newProgressReader(Some(rc), self.Input.CompressionType) {
-                    Ok(pr) => self.progressReader = Some(pr),
-                    Err(err) => {
-                        self.progressReader = None;
-                        let _ = shared.lock().Close();
-                        return Err(err);
-                    }
-                }
-
-                if self.Input.JSONArgs.ContentType.eq_ignore_ascii_case("lines") {
-                    // PReader enforces the S3 Select per-record size limit while splitting lines.
-                    self.recordReader = Some(PMutex::new(Box::new(json::NewPReader(Box::new(progressReaderHandle(self.progressReader.clone().unwrap())), &self.Input.JSONArgs))));
-                } else {
-                    // Document mode.
-                    self.recordReader = Some(PMutex::new(Box::new(json::NewReader(Box::new(progressReaderHandle(self.progressReader.clone().unwrap())), &self.Input.JSONArgs))));
-                }
-
-                Ok(())
-            }
-            parquetFormat => {
-                if !*parquetSupport {
-                    return Err(anyhow!("parquet format parsing not enabled on server"));
-                }
-                if offset != 0 || length != -1 {
-                    // Offsets do not make sense in parquet files.
-                    return Err(anyhow!("parquet format does not support offsets"));
-                }
-                match newParquetReader(rsc, &self.Input.ParquetArgs) {
-                    Ok(r) => {
-                        self.recordReader = Some(PMutex::new(r));
-                        Ok(())
-                    }
-                    Err(err) => {
-                        self.recordReader = None;
-                        Err(err)
-                    }
-                }
-            }
+            csvFormat => self.openCSV(rsc, start, length),
+            jsonFormat => self.openJSON(rsc, start, length),
+            parquetFormat => self.openParquet(rsc, offset, length),
             _ => Err(anyhow!("unknown input format '{}'", self.Input.format)),
+        }
+    }
+
+    // the scan range of the input, decompressed and counted for the progress statistics
+    fn openProgressReader(&mut self, mut rsc: Box<dyn ReadSeekCloser>, start: std::io::SeekFrom, length: i64) -> Result<()> {
+        std::io::Seek::seek(&mut rsc, start)?;
+        let shared = Arc::new(PMutex::new(rsc));
+        let mut rc: Box<dyn IoReadCloser + Send> = Box::new(sharedReadSeekCloser(shared.clone()));
+        if length != -1 {
+            rc = Box::new(newLimitedReadCloser(rc, length));
+        }
+
+        match newProgressReader(Some(rc), self.Input.CompressionType) {
+            Ok(pr) => self.progressReader = Some(pr),
+            Err(err) => {
+                self.progressReader = None;
+                let _ = shared.lock().Close();
+                return Err(err);
+            }
+        }
+        Ok(())
+    }
+
+    // the progress reader as the input of a record reader
+    fn progressInput(&self) -> Box<dyn IoReadCloser + Send> {
+        Box::new(progressReaderHandle(self.progressReader.clone().unwrap()))
+    }
+
+    fn openCSV(&mut self, rsc: Box<dyn ReadSeekCloser>, start: std::io::SeekFrom, length: i64) -> Result<()> {
+        self.openProgressReader(rsc, start, length)?;
+
+        match csv::NewReader(self.progressInput(), &self.Input.CSVArgs) {
+            Ok(r) => self.recordReader = Some(PMutex::new(Box::new(r))),
+            Err(err) => {
+                self.recordReader = None;
+                return Err(self.closeAfterCSVReaderError(err));
+            }
+        }
+        Ok(())
+    }
+
+    // The CSV reader could not be created: closes all reader resources opened so far and returns
+    // the error to report (compressor errors become InvalidCompressionFormat errors).
+    fn closeAfterCSVReaderError(&self, err: Error) -> Error {
+        // Close all reader resources opened so far.
+        let _ = self.progressReader.as_ref().unwrap().Close();
+
+        // var stErr bzip2.StructuralError
+        // if errors.As(err, &stErr) {
+        // the compressor sentinels can only come from a compressor: never for CompressionType NONE
+        if self.Input.CompressionType != noneType && errors_Is_compressorErr(&err, self.Input.CompressionType) {
+            return errInvalidCompression(Some(err), self.Input.CompressionType).into();
+        }
+        // Test these compressor errors
+        // errs := []error{gzip.ErrHeader, gzip.ErrChecksum, s2.ErrCorrupt, s2.ErrUnsupported, s2.ErrCRC,
+        //  zstd.ErrBlockTooSmall, zstd.ErrMagicMismatch, zstd.ErrWindowSizeExceeded, zstd.ErrUnknownDictionary, zstd.ErrWindowSizeTooSmall,
+        //  lz4.ErrInvalidFrame, lz4.ErrInvalidBlockChecksum, lz4.ErrInvalidFrameChecksum, lz4.ErrInvalidFrameChecksum,
+        //  lz4.ErrInvalidHeaderChecksum, lz4.ErrInvalidSourceShortBuffer, lz4.ErrInternalUnhandledState}
+        // for _, e := range errs { if errors.Is(err, e) { return errInvalidCompression } }
+        err
+    }
+
+    fn openJSON(&mut self, rsc: Box<dyn ReadSeekCloser>, start: std::io::SeekFrom, length: i64) -> Result<()> {
+        self.openProgressReader(rsc, start, length)?;
+
+        if self.Input.JSONArgs.ContentType.eq_ignore_ascii_case("lines") {
+            // PReader enforces the S3 Select per-record size limit while splitting lines.
+            self.recordReader = Some(PMutex::new(Box::new(json::NewPReader(self.progressInput(), &self.Input.JSONArgs))));
+        } else {
+            // Document mode.
+            self.recordReader = Some(PMutex::new(Box::new(json::NewReader(self.progressInput(), &self.Input.JSONArgs))));
+        }
+
+        Ok(())
+    }
+
+    fn openParquet(&mut self, rsc: Box<dyn ReadSeekCloser>, offset: i64, length: i64) -> Result<()> {
+        if !*parquetSupport {
+            return Err(anyhow!("parquet format parsing not enabled on server"));
+        }
+        if offset != 0 || length != -1 {
+            // Offsets do not make sense in parquet files.
+            return Err(anyhow!("parquet format does not support offsets"));
+        }
+        match newParquetReader(rsc, &self.Input.ParquetArgs) {
+            Ok(r) => {
+                self.recordReader = Some(PMutex::new(r));
+                Ok(())
+            }
+            Err(err) => {
+                self.recordReader = None;
+                Err(err)
+            }
         }
     }
 
@@ -310,46 +319,52 @@ impl S3Select {
 
     fn marshal_record(&self, buf: &mut BytesBuffer, record: &dyn sql::Record) -> Result<()> {
         match self.Output.format.as_str() {
-            csvFormat => {
-                // Use bufio Writer to prevent csv.Writer from allocating a new buffer.
-                let mut bufioWriter = bufioWriterPool.Get();
-
-                let res = (|| -> Result<()> {
-                    bufioWriter.Reset();
-                    // Go indexes []rune(arg)[0] here: an empty delimiter is a runtime panic (index out of range)
-                    let first = |s: &str| s.chars().next().ok_or_else(|| Error::new(GoPanic("runtime error: index out of range [0] with length 0".to_string())));
-                    let opts = sql::WriteCSVOpts {
-                        FieldDelimiter: first(&self.Output.CSVArgs.FieldDelimiter)?,
-                        Quote: first(&self.Output.CSVArgs.QuoteCharacter)?,
-                        QuoteEscape: first(&self.Output.CSVArgs.QuoteEscapeCharacter)?,
-                        AlwaysQuote: self.Output.CSVArgs.QuoteFields.eq_ignore_ascii_case("always"),
-                    };
-                    record.WriteCSV(&mut bufioWriter, opts)?;
-                    bufioWriter.Flush(buf)?;
-                    if buf.Bytes()[buf.Len() - 1] == b'\n' {
-                        buf.Truncate(buf.Len() - 1);
-                    }
-                    buf.WriteString(&self.Output.CSVArgs.RecordDelimiter);
-
-                    Ok(())
-                })();
-                bufioWriter.Reset();
-                bufioWriterPool.Put(bufioWriter);
-                return res;
-            }
-            jsonFormat => {
-                record.WriteJSON(buf)?;
-                // Trim trailing newline from non-simd output
-                if buf.Bytes()[buf.Len() - 1] == b'\n' {
-                    buf.Truncate(buf.Len() - 1);
-                }
-                buf.WriteString(&self.Output.JSONArgs.RecordDelimiter);
-
-                return Ok(());
-            }
-            _ => {}
+            csvFormat => self.marshalCSV(buf, record),
+            jsonFormat => self.marshalJSON(buf, record),
+            _ => panic!("unknown output format '{}'", self.Output.format),
         }
+    }
 
-        panic!("unknown output format '{}'", self.Output.format);
+    fn marshalCSV(&self, buf: &mut BytesBuffer, record: &dyn sql::Record) -> Result<()> {
+        // Use bufio Writer to prevent csv.Writer from allocating a new buffer.
+        let mut bufioWriter = bufioWriterPool.Get();
+        let res = self.writeCSVRecord(&mut bufioWriter, buf, record);
+        bufioWriter.Reset();
+        bufioWriterPool.Put(bufioWriter);
+        res
+    }
+
+    fn writeCSVRecord(&self, bufioWriter: &mut bufioWriter, buf: &mut BytesBuffer, record: &dyn sql::Record) -> Result<()> {
+        bufioWriter.Reset();
+        record.WriteCSV(bufioWriter, self.csvWriteOpts()?)?;
+        bufioWriter.Flush(buf)?;
+        if buf.Bytes()[buf.Len() - 1] == b'\n' {
+            buf.Truncate(buf.Len() - 1);
+        }
+        buf.WriteString(&self.Output.CSVArgs.RecordDelimiter);
+
+        Ok(())
+    }
+
+    fn csvWriteOpts(&self) -> Result<sql::WriteCSVOpts> {
+        // Go indexes []rune(arg)[0] here: an empty delimiter is a runtime panic (index out of range)
+        let first = |s: &str| s.chars().next().ok_or_else(|| Error::new(GoPanic("runtime error: index out of range [0] with length 0".to_string())));
+        Ok(sql::WriteCSVOpts {
+            FieldDelimiter: first(&self.Output.CSVArgs.FieldDelimiter)?,
+            Quote: first(&self.Output.CSVArgs.QuoteCharacter)?,
+            QuoteEscape: first(&self.Output.CSVArgs.QuoteEscapeCharacter)?,
+            AlwaysQuote: self.Output.CSVArgs.QuoteFields.eq_ignore_ascii_case("always"),
+        })
+    }
+
+    fn marshalJSON(&self, buf: &mut BytesBuffer, record: &dyn sql::Record) -> Result<()> {
+        record.WriteJSON(buf)?;
+        // Trim trailing newline from non-simd output
+        if buf.Bytes()[buf.Len() - 1] == b'\n' {
+            buf.Truncate(buf.Len() - 1);
+        }
+        buf.WriteString(&self.Output.JSONArgs.RecordDelimiter);
+
+        Ok(())
     }
 }

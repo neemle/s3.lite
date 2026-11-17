@@ -17,6 +17,89 @@ use crate::internal::s3select::sql;
 use crate::pkg::env;
 use super::*;
 
+/// What the evaluation does after one pass of its main loop.
+enum Step {
+    /// go on with the next record
+    Continue,
+    /// leave the loop; a pending error is reported to the client
+    Break,
+    /// the evaluation is complete
+    Return,
+}
+
+/// What the evaluation does after one input row.
+enum RowFlow {
+    /// go on with the next row
+    Next,
+    /// skip the rest of the rows of this input record
+    SkipRows,
+    /// leave the main loop
+    StopAll,
+    /// the evaluation is complete
+    Return,
+}
+
+/// The output records waiting to be sent (Go keeps a slice with len/cap; the records beyond len are
+/// reused later, so this is a fixed-size Vec of `cap` slots plus an explicit length), the message
+/// writer they go to and the error the evaluation ends with.
+struct EvalQueue {
+    writer: Arc<messageWriter>,
+    records: Vec<Option<Box<dyn sql::Record>>>,
+    len: usize,
+    cap: usize,
+    err: Option<Error>,
+}
+
+impl EvalQueue {
+    fn new(writer: Arc<messageWriter>, cap: usize) -> EvalQueue {
+        EvalQueue { writer, records: (0..cap).map(|_| None).collect(), len: 0, cap, err: None }
+    }
+
+    fn push(&mut self, record: Box<dyn sql::Record>) {
+        self.records[self.len] = Some(record);
+        self.len += 1;
+    }
+
+    /// Marshals the queued records and sends them as one message; false when the evaluation has to stop
+    /// (the reason is in `err` or the client was told already).
+    async fn flush(&mut self, s3Select: &S3Select) -> Result<bool> {
+        let mut buf = bufPool.Get();
+        buf.Reset();
+
+        // Index loop: a slice iterator over `dyn Record` (Send, not Sync) must not live across the await below.
+        for qi in 0..self.len {
+            let Some(outputRecord) = &self.records[qi] else { continue };
+            let before = buf.Len();
+            if let Err(e) = s3Select.marshal(&mut buf, outputRecord.as_ref()) {
+                bufPool.Put(buf);
+                return self.marshalFailed(e);
+            }
+            if buf.Len() - before > maxRecordSize {
+                let _ = self.writer.FinishWithError("OverMaxRecordSize", "The length of a record in the input or result is greater than maxCharsPerRecord of 1 MB.").await;
+                bufPool.Put(buf);
+                return Ok(false);
+            }
+        }
+
+        if self.writer.SendRecord(buf).await.is_err() {
+            // FIXME: log this error.
+            self.err = None;
+            return Ok(false);
+        }
+        self.len = 0;
+        Ok(true)
+    }
+
+    // a record could not be marshaled: a Go panic is returned as it is, other errors end the evaluation
+    fn marshalFailed(&mut self, e: Error) -> Result<bool> {
+        if s3lite_errkit::find::<_, GoPanic>(&e).is_some() {
+            return Err(e);
+        }
+        self.err = Some(e);
+        Ok(false)
+    }
+}
+
 impl S3Select {
 
     /// Evaluate - filters and sends records read from opened reader as per select statement to http response writer.
@@ -24,207 +107,184 @@ impl S3Select {
     /// Returns the Go runtime panic the evaluation hit, if any: Go's recover handler answers it with a 500 before the
     /// response stream started, which the caller has to do here.
     pub async fn Evaluate(&mut self, w: Arc<PMutex<ResponseSink>>) -> Result<()> {
-        let pr = self.progressReader.clone();
-        let mut getProgressFunc: Option<Box<dyn Fn() -> (i64, i64) + Send + Sync>> = Some(Box::new(move || {
-            if let Some(pr) = &pr {
-                return pr.Stats();
-            }
-
-            (-1, -1)
-        }));
-        if !self.Progress.Enabled {
-            getProgressFunc = None;
-        }
-        let writer = newMessageWriter(w, getProgressFunc);
+        let writer = newMessageWriter(w, self.progressFunc());
 
         // Create queue based on the type.
-        // (Go keeps a slice with len/cap; the records beyond len are reused later, so keep a
-        // fixed-size Vec of `cap` slots plus an explicit length.)
         let queueCap: usize = if self.statement.as_ref().unwrap().lock().IsAggregated() { 1 } else { 100 };
-        let mut outputQueue: Vec<Option<Box<dyn sql::Record>>> = (0..queueCap).map(|_| None).collect();
-        let mut queueLen: usize = 0;
-        let mut err: Option<Error> = None;
+        let mut queue = EvalQueue::new(writer, queueCap);
 
-        async fn sendRecord(
-            s3Select: &S3Select,
-            writer: &Arc<messageWriter>,
-            outputQueue: &mut Vec<Option<Box<dyn sql::Record>>>,
-            queueLen: &mut usize,
-            err: &mut Option<Error>,
-        ) -> Result<bool> {
-            let mut buf = bufPool.Get();
-            buf.Reset();
-
-            // Index loop: a slice iterator over `dyn Record` (Send, not Sync) must not live across the await below.
-            for qi in 0..*queueLen {
-                let outputRecord = match &outputQueue[qi] {
-                    Some(outputRecord) => outputRecord,
-                    None => continue,
-                };
-                let before = buf.Len();
-                if let Err(e) = s3Select.marshal(&mut buf, outputRecord.as_ref()) {
-                    bufPool.Put(buf);
-                    if s3lite_errkit::find::<_, GoPanic>(&e).is_some() {
-                        return Err(e);
-                    }
-                    *err = Some(e);
-                    return Ok(false);
-                }
-                if buf.Len() - before > maxRecordSize {
-                    let _ = writer.FinishWithError("OverMaxRecordSize", "The length of a record in the input or result is greater than maxCharsPerRecord of 1 MB.").await;
-                    bufPool.Put(buf);
-                    return Ok(false);
-                }
+        loop {
+            match self.evalStep(&mut queue).await? {
+                Step::Continue => {}
+                Step::Break => break,
+                Step::Return => return Ok(()),
             }
+        }
+        self.finishWithPendingError(&mut queue).await
+    }
 
-            if let Err(_) = writer.SendRecord(buf).await {
-                // FIXME: log this error.
-                *err = None;
-                return Ok(false);
+    // the function that reports the bytes scanned and processed so far (None when progress is not requested)
+    fn progressFunc(&self) -> Option<Box<dyn Fn() -> (i64, i64) + Send + Sync>> {
+        if !self.Progress.Enabled {
+            return None;
+        }
+        let pr = self.progressReader.clone();
+        Some(Box::new(move || pr.as_ref().map_or((-1, -1), |pr| pr.Stats())))
+    }
+
+    // one pass of the evaluation loop: reads a record, evaluates it and sends the output when the queue is full
+    async fn evalStep(&mut self, queue: &mut EvalQueue) -> Result<Step> {
+        if self.statement.as_ref().unwrap().lock().LimitReached() {
+            if queue.flush(self).await? {
+                self.finishWriter(queue).await;
             }
-            *queueLen = 0;
-            Ok(true)
+            return Ok(Step::Break);
         }
 
-        let mut rec: Option<Box<dyn sql::Record>> = None;
-        'OuterLoop: loop {
-            if self.statement.as_ref().unwrap().lock().LimitReached() {
-                if !sendRecord(self, &writer, &mut outputQueue, &mut queueLen, &mut err).await? {
-                    break;
-                }
-                let (scanned, processed) = self.getProgress();
-                if let Err(_) = writer.Finish(scanned, processed).await {
-                    // FIXME: log this error.
-                    err = None;
-                }
-                break;
-            }
+        let rec = match self.recordReader.as_mut().unwrap().get_mut().Read(None) {
+            Err(e) => return self.finishAtEndOfInput(queue, e).await,
+            Ok(r) => r,
+        };
+        queue.err = None;
 
-            match self.recordReader.as_mut().unwrap().get_mut().Read(rec.take()) {
+        let inputRecords = match self.statement.as_mut().unwrap().get_mut().EvalFrom(&self.Input.format, rec) {
+            Ok(v) => v,
+            Err(e) => {
+                queue.err = Some(e);
+                return Ok(Step::Break);
+            }
+        };
+
+        for inputRecord in inputRecords.into_iter() {
+            match self.evalRow(queue, inputRecord.as_ref()).await? {
+                RowFlow::Next => {}
+                RowFlow::SkipRows => break,
+                RowFlow::StopAll => return Ok(Step::Break),
+                RowFlow::Return => return Ok(Step::Return),
+            }
+        }
+        Ok(Step::Continue)
+    }
+
+    // reading failed: at the end of the input the aggregated result (if any) and the remaining
+    // records are sent and the stream is finished, any other error ends the evaluation.
+    async fn finishAtEndOfInput(&mut self, queue: &mut EvalQueue, e: Error) -> Result<Step> {
+        queue.err = Some(e);
+        if !s3lite_errkit::is_stream_end(queue.err.as_ref().unwrap()) {
+            return Ok(Step::Break);
+        }
+
+        if self.statement.as_ref().unwrap().lock().IsAggregated() {
+            let outputRecord = self.outputRecord();
+            match self.statement.as_mut().unwrap().get_mut().AggregateResult(outputRecord) {
+                Ok(r) => queue.push(r),
                 Err(e) => {
-                    err = Some(e);
-                    if !s3lite_errkit::is_stream_end(err.as_ref().unwrap()) {
-                        break;
-                    }
-
-                    if self.statement.as_ref().unwrap().lock().IsAggregated() {
-                        let outputRecord = self.outputRecord();
-                        match self.statement.as_mut().unwrap().get_mut().AggregateResult(outputRecord) {
-                            Ok(r) => {
-                                outputQueue[queueLen] = Some(r);
-                                queueLen += 1;
-                            }
-                            Err(e) => {
-                                err = Some(e);
-                                break;
-                            }
-                        }
-                    }
-
-                    if !sendRecord(self, &writer, &mut outputQueue, &mut queueLen, &mut err).await? {
-                        break;
-                    }
-
-                    let (scanned, processed) = self.getProgress();
-                    err = writer.Finish(scanned, processed).await.err();
-                    if err.is_some() {
-                        // FIXME: log this error.
-                        err = None;
-                    }
-                    break;
-                }
-                Ok(r) => {
-                    err = None;
-                    rec = Some(r);
-                }
-            }
-
-            let inputRecords = match self.statement.as_mut().unwrap().get_mut().EvalFrom(&self.Input.format, rec.take().unwrap()) {
-                Ok(v) => v,
-                Err(e) => {
-                    err = Some(e);
-                    break;
-                }
-            };
-
-            for inputRecord in inputRecords.into_iter() {
-                if self.statement.as_ref().unwrap().lock().IsAggregated() {
-                    if let Err(e) = self.statement.as_mut().unwrap().get_mut().AggregateRow(inputRecord.as_ref()) {
-                        err = Some(e);
-                        break 'OuterLoop;
-                    }
-                } else {
-                    let mut outputRecord: Option<Box<dyn sql::Record>>;
-                    // We will attempt to reuse the records in the table.
-                    // The type of these should not change.
-                    // The queue should always have at least one entry left for this to work.
-                    queueLen += 1;
-                    match outputQueue[queueLen - 1].take() { Some(mut t) => {
-                        // If the output record is already set, we reuse it.
-                        t.Reset();
-                        outputRecord = Some(t);
-                    } _ => {
-                        // Create new one
-                        outputRecord = Some(self.outputRecord());
-                    }}
-                    match self.statement.as_mut().unwrap().get_mut().Eval(inputRecord.as_ref(), outputRecord.take().unwrap()) {
-                        Ok(r) => {
-                            outputRecord = r;
-                            err = None;
-                        }
-                        Err(e) => {
-                            outputRecord = None;
-                            err = Some(e);
-                        }
-                    }
-                    if outputRecord.is_none() || err.is_some() {
-                        // This should not be written.
-                        // Remove it from the queue.
-                        queueLen -= 1;
-                        if err.is_some() {
-                            break 'OuterLoop;
-                        }
-                        continue;
-                    }
-
-                    outputQueue[queueLen - 1] = outputRecord;
-                    if self.statement.as_ref().unwrap().lock().LimitReached() {
-                        if !sendRecord(self, &writer, &mut outputQueue, &mut queueLen, &mut err).await? {
-                            break;
-                        }
-                        let (scanned, processed) = self.getProgress();
-                        if let Err(_) = writer.Finish(scanned, processed).await {
-                            // FIXME: log this error.
-                            err = None;
-                        }
-                        return Ok(());
-                    }
-
-                    if queueLen < queueCap {
-                        continue;
-                    }
-
-                    if !sendRecord(self, &writer, &mut outputQueue, &mut queueLen, &mut err).await? {
-                        break 'OuterLoop;
-                    }
+                    queue.err = Some(e);
+                    return Ok(Step::Break);
                 }
             }
         }
 
-        if err.is_some() {
-            let selectErr = err.take().unwrap();
-            if queueLen > 0
-                && !sendRecord(self, &writer, &mut outputQueue, &mut queueLen, &mut err).await? {
-                    return Ok(());
-                }
-
-            // var serr SelectError; errors.As(selectErr, &serr)
-            if let Some((code, message, _)) = AsSelectError(&selectErr) {
-                let _ = writer.FinishWithError(&code, &message).await;
-                return Ok(());
-            }
-            let _ = writer.FinishWithError("InternalError", &selectErr.to_string()).await;
+        if queue.flush(self).await? {
+            let (scanned, processed) = self.getProgress();
+            // FIXME: log the error of Finish.
+            let _ = queue.writer.Finish(scanned, processed).await;
+            queue.err = None;
         }
+        Ok(Step::Break)
+    }
+
+    // finishes the response stream with the statistics so far
+    async fn finishWriter(&self, queue: &mut EvalQueue) {
+        let (scanned, processed) = self.getProgress();
+        if queue.writer.Finish(scanned, processed).await.is_err() {
+            // FIXME: log this error.
+            queue.err = None;
+        }
+    }
+
+    // evaluates one input row: aggregates it, or adds its output record to the queue (sent once the queue is full)
+    async fn evalRow(&mut self, queue: &mut EvalQueue, inputRecord: &dyn sql::Record) -> Result<RowFlow> {
+        if self.statement.as_ref().unwrap().lock().IsAggregated() {
+            if let Err(e) = self.statement.as_mut().unwrap().get_mut().AggregateRow(inputRecord) {
+                queue.err = Some(e);
+                return Ok(RowFlow::StopAll);
+            }
+            return Ok(RowFlow::Next);
+        }
+
+        // We will attempt to reuse the records in the table.
+        // The type of these should not change.
+        // The queue should always have at least one entry left for this to work.
+        let outputRecord = self.nextOutputRecord(queue);
+        let outputRecord = match self.statement.as_mut().unwrap().get_mut().Eval(inputRecord, outputRecord) {
+            Ok(r) => {
+                queue.err = None;
+                r
+            }
+            Err(e) => {
+                queue.err = Some(e);
+                None
+            }
+        };
+        let Some(outputRecord) = outputRecord else {
+            // This should not be written.
+            // Remove it from the queue.
+            queue.len -= 1;
+            return Ok(if queue.err.is_some() { RowFlow::StopAll } else { RowFlow::Next });
+        };
+
+        queue.records[queue.len - 1] = Some(outputRecord);
+        self.sendFullQueue(queue).await
+    }
+
+    // takes the next slot of the queue: its record is reused when it has one, a new one is created otherwise
+    fn nextOutputRecord(&self, queue: &mut EvalQueue) -> Box<dyn sql::Record> {
+        queue.len += 1;
+        match queue.records[queue.len - 1].take() {
+            Some(mut t) => {
+                // If the output record is already set, we reuse it.
+                t.Reset();
+                t
+            }
+            // Create new one
+            None => self.outputRecord(),
+        }
+    }
+
+    // sends the queue when the limit of the statement is reached (ending the evaluation) or the queue is full
+    async fn sendFullQueue(&mut self, queue: &mut EvalQueue) -> Result<RowFlow> {
+        if self.statement.as_ref().unwrap().lock().LimitReached() {
+            if !queue.flush(self).await? {
+                return Ok(RowFlow::SkipRows);
+            }
+            self.finishWriter(queue).await;
+            return Ok(RowFlow::Return);
+        }
+
+        if queue.len < queue.cap {
+            return Ok(RowFlow::Next);
+        }
+
+        if !queue.flush(self).await? {
+            return Ok(RowFlow::StopAll);
+        }
+        Ok(RowFlow::Next)
+    }
+
+    // the evaluation ended with an error: send the records that are left, then the error to the client
+    async fn finishWithPendingError(&self, queue: &mut EvalQueue) -> Result<()> {
+        let Some(selectErr) = queue.err.take() else { return Ok(()) };
+        if queue.len > 0 && !queue.flush(self).await? {
+            return Ok(());
+        }
+
+        // var serr SelectError; errors.As(selectErr, &serr)
+        if let Some((code, message, _)) = AsSelectError(&selectErr) {
+            let _ = queue.writer.FinishWithError(&code, &message).await;
+            return Ok(());
+        }
+        let _ = queue.writer.FinishWithError("InternalError", &selectErr.to_string()).await;
         Ok(())
     }
 

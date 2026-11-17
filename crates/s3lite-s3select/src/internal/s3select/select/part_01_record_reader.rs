@@ -248,27 +248,7 @@ impl InputSerialization {
             parsedInput.CompressionType = noneType;
         }
 
-        let mut found = 0;
-        if !parsedInput.CSVArgs.IsEmpty() {
-            parsedInput.format = csvFormat.to_string();
-            found += 1;
-        }
-        if !parsedInput.JSONArgs.IsEmpty() {
-            parsedInput.format = jsonFormat.to_string();
-            found += 1;
-        }
-        if !parsedInput.ParquetArgs.IsEmpty() {
-            if parsedInput.CompressionType.0 != "" && parsedInput.CompressionType != noneType {
-                return Err(errInvalidRequestParameter(Some(anyhow!("CompressionType must be NONE for Parquet format"))).into());
-            }
-
-            parsedInput.format = parquetFormat.to_string();
-            found += 1;
-        }
-
-        if found != 1 {
-            return Err(errInvalidDataSource(None).into());
-        }
+        parsedInput.format = parsedInput.detectFormat()?;
 
         *self = InputSerialization {
             CompressionType: parsedInput.CompressionType,
@@ -280,6 +260,31 @@ impl InputSerialization {
         };
         self.unmarshaled = true;
         Ok(())
+    }
+}
+
+impl subInputSerialization {
+    // the format of the one data source the input serialization names
+    fn detectFormat(&self) -> Result<String> {
+        let mut found = Vec::new();
+        if !self.CSVArgs.IsEmpty() {
+            found.push(csvFormat);
+        }
+        if !self.JSONArgs.IsEmpty() {
+            found.push(jsonFormat);
+        }
+        if !self.ParquetArgs.IsEmpty() {
+            if self.CompressionType.0 != "" && self.CompressionType != noneType {
+                return Err(errInvalidRequestParameter(Some(anyhow!("CompressionType must be NONE for Parquet format"))).into());
+            }
+
+            found.push(parquetFormat);
+        }
+
+        let [format] = found[..] else {
+            return Err(errInvalidDataSource(None).into());
+        };
+        Ok(format.to_string())
     }
 }
 

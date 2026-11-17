@@ -27,10 +27,10 @@ impl messageWriter {
         let mut errRx = self.errChRx.lock().take().expect("messageWriter.start called twice");
 
         let mut keepAliveTicker = interval_at(Instant::now() + Duration::from_secs(1), Duration::from_secs(1));
-        let mut progressTicker: Option<tokio::time::Interval> = None;
-        if self.getProgressFunc.is_some() {
-            progressTicker = Some(interval_at(Instant::now() + Duration::from_mins(1), Duration::from_mins(1)));
-        }
+        let mut progressTicker = self
+            .getProgressFunc
+            .is_some()
+            .then(|| interval_at(Instant::now() + Duration::from_mins(1), Duration::from_mins(1)));
         let mut recordStagingTicker = interval_at(Instant::now() + Duration::from_millis(500), Duration::from_millis(500));
 
         // Exit conditions:
@@ -47,73 +47,16 @@ impl messageWriter {
 
         let mut quitFlag = false;
         while !quitFlag {
-            tokio::select! {
+            quitFlag = tokio::select! {
                 data = errRx.recv() => {
-                    quitFlag = true;
-                    if let Some(data) = data {
-                        // A record accepted by SendRecord may still be queued when the
-                        // error arrives, because select picks between the two channels
-                        // at random. Stage it first so every record produced before the
-                        // error precedes the error message instead of being dropped.
-                        while let Ok(p) = payloadRx.try_recv() {
-                            if !self.stageRecord(p) {
-                                break;
-                            }
-                        }
-                        if self.flushRecords() {
-                            self.write(&data);
-                        }
-                    }
+                    self.writeErrorMessage(data, &mut payloadRx);
+                    true
                 }
-
-                payload = payloadRx.recv() => {
-                    match payload {
-                        None => {
-                            // payloadCh is closed by caller to
-                            // indicate finish with success
-                            quitFlag = true;
-
-                            if self.flushRecords() {
-                                // Write Stats message, then End message
-                                let bytesReturned = self.bytesReturned.load(Ordering::SeqCst);
-                                if self.write(&newStatsMessage(self.finBytesScanned.load(Ordering::SeqCst), self.finBytesProcessed.load(Ordering::SeqCst), bytesReturned)) {
-                                    self.write(endMessage);
-                                }
-                            }
-                        }
-                        Some(payload) => {
-                            if !self.stageRecord(payload) {
-                                quitFlag = true;
-                            }
-                        }
-                    }
-                }
-
-                _ = recordStagingTicker.tick() => {
-                    if !self.flushRecords() {
-                        quitFlag = true;
-                    }
-                }
-
-                _ = keepAliveTicker.tick() => {
-                    if !self.write(continuationMessage) {
-                        quitFlag = true;
-                    }
-                }
-
-                _ = async {
-                    match progressTicker.as_mut() {
-                        Some(t) => { t.tick().await; }
-                        None => std::future::pending::<()>().await,
-                    }
-                } => {
-                    let (bytesScanned, bytesProcessed) = (self.getProgressFunc.as_ref().unwrap())();
-                    let bytesReturned = self.bytesReturned.load(Ordering::SeqCst);
-                    if !self.write(&newProgressMessage(bytesScanned, bytesProcessed, bytesReturned)) {
-                        quitFlag = true;
-                    }
-                }
-            }
+                payload = payloadRx.recv() => self.handlePayload(payload),
+                _ = recordStagingTicker.tick() => !self.flushRecords(),
+                _ = keepAliveTicker.tick() => !self.write(continuationMessage),
+                _ = nextProgressTick(&mut progressTicker) => !self.writeProgress(),
+            };
         }
         self.doneCh.cancel();
 
@@ -125,6 +68,60 @@ impl messageWriter {
         while let Ok(payload) = payloadRx.try_recv() {
             bufPool.Put(payload);
         }
+    }
+
+    // The caller's error message (if it did send one) goes out after the records produced before it.
+    fn writeErrorMessage(&self, data: Option<Vec<u8>>, payloadRx: &mut mpsc::Receiver<BytesBuffer>) {
+        let Some(data) = data else { return };
+        // A record accepted by SendRecord may still be queued when the
+        // error arrives, because select picks between the two channels
+        // at random. Stage it first so every record produced before the
+        // error precedes the error message instead of being dropped.
+        while let Ok(p) = payloadRx.try_recv() {
+            if !self.stageRecord(p) {
+                break;
+            }
+        }
+        if self.flushRecords() {
+            self.write(&data);
+        }
+    }
+
+    // A record from the caller, or (None) the caller's signal that it finished with success;
+    // reports whether the writer must quit.
+    fn handlePayload(&self, payload: Option<BytesBuffer>) -> bool {
+        match payload {
+            // payloadCh is closed by caller to
+            // indicate finish with success
+            None => {
+                self.writeStatsAndEnd();
+                true
+            }
+            Some(payload) => !self.stageRecord(payload),
+        }
+    }
+
+    // flushes the staged records, then writes the Stats message and the End message
+    fn writeStatsAndEnd(&self) {
+        if !self.flushRecords() {
+            return;
+        }
+        let bytesReturned = self.bytesReturned.load(Ordering::SeqCst);
+        let stats = newStatsMessage(
+            self.finBytesScanned.load(Ordering::SeqCst),
+            self.finBytesProcessed.load(Ordering::SeqCst),
+            bytesReturned,
+        );
+        if self.write(&stats) {
+            self.write(endMessage);
+        }
+    }
+
+    // writes a Progress message; false when the write failed
+    fn writeProgress(&self) -> bool {
+        let (bytesScanned, bytesProcessed) = (self.getProgressFunc.as_ref().unwrap())();
+        let bytesReturned = self.bytesReturned.load(Ordering::SeqCst);
+        self.write(&newProgressMessage(bytesScanned, bytesProcessed, bytesReturned))
     }
 
     /// stageRecord copies a record into the payload buffer, flushing whenever
@@ -219,6 +216,16 @@ impl messageWriter {
                 Ok(())
             }
         }
+    }
+}
+
+// waits for the next tick of the progress ticker; never when there is none
+async fn nextProgressTick(ticker: &mut Option<tokio::time::Interval>) {
+    match ticker.as_mut() {
+        Some(t) => {
+            t.tick().await;
+        }
+        None => std::future::pending::<()>().await,
     }
 }
 

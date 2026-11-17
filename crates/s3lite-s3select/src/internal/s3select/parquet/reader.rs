@@ -43,34 +43,30 @@ impl Reader {
     pub fn Read(&mut self, dst: Option<Box<dyn sql::Record>>) -> Result<Box<dyn sql::Record>> {
         let nextRow = match self.r.NextRow() {
             Ok(r) => r,
-            Err(err) => {
-                if s3lite_errkit::is_stream_end(&err) {
-                    return Err(err);
-                }
-                return Err(errParquetParsingError(err).into());
-            }
+            Err(err) if s3lite_errkit::is_stream_end(&err) => return Err(err),
+            Err(err) => return Err(errParquetParsingError(err).into()),
         };
 
+        let kvs = self.rowToKVS(&nextRow)?;
+
+        // Reuse destination if we can.
+        let mut dstRec = jsonfmt::reuseRecord(dst);
+        dstRec.SelectFormat = sql::SelectFmtParquet;
+        dstRec.KVS = kvs;
+        Ok(dstRec)
+    }
+
+    // the record of one row: every column in schema order, null for the columns the row has no value for
+    fn rowToKVS(&self, nextRow: &HashMap<String, parquetgo::Value>) -> Result<jstream::KVS> {
         let mut kvs = jstream::KVS::default();
         for col in self.r.Columns() {
             let mut value: sql::any = None;
             if let Some(v) = nextRow.get(&col.FlatName()) {
-                value = match convertFromAnnotation(col.Element(), v) {
-                    Ok(v) => v,
-                    Err(err) => return Err(errParquetParsingError(err).into()),
-                };
+                value = convertFromAnnotation(col.Element(), v).map_err(errParquetParsingError)?;
             }
             kvs.0.push(jstream::KV { Key: col.FlatName(), Value: sql::AnyToJSON(&value) });
         }
-
-        // Reuse destination if we can.
-        let mut dstRec = match dst.and_then(|d| d.into_any().downcast::<jsonfmt::Record>().ok()) {
-            Some(r) => r,
-            None => Box::new(jsonfmt::Record::default()),
-        };
-        dstRec.SelectFormat = sql::SelectFmtParquet;
-        dstRec.KVS = kvs;
-        Ok(dstRec)
+        Ok(kvs)
     }
 }
 
@@ -81,63 +77,75 @@ impl Reader {
 pub fn convertFromAnnotation(se: Option<&parquettypes::SchemaElement>, v: &parquetgo::Value) -> Result<sql::any> {
     let Some(se) = se else { return Ok(v.to_any()) };
 
-    let mut value: sql::any;
     match v {
-        parquetgo::Value::Bytes(val) => {
-            // TODO: only strings are supported in s3select output (not
-            // binary arrays) - perhaps we need to check the annotation to
-            // ensure it's UTF8 encoded.
-            value = Some(Arc::new(String::from_utf8_lossy(val).into_owned()));
-        }
-        parquetgo::Value::Int96(val) => {
-            // TODO: This is returned for the parquet INT96 type. We just
-            // treat it same as []byte (but AWS S3 treats it as a large int)
-            // - fix this later.
-            value = Some(Arc::new(String::from_utf8_lossy(&val[..]).into_owned()));
-        }
-        parquetgo::Value::Int32(val) => {
-            value = Some(Arc::new(*val as i64));
-            if let Some(logicalType) = se.GetLogicalType() {
-                if logicalType.IsSetDATE() {
-                    value = Some(Arc::new(sql::FormatSQLTimestamp(chrono::DateTime::from_timestamp(60 * 60 * 24 * (*val as i64), 0).unwrap().fixed_offset())));
-                }
-            } else if se.GetConvertedType() == parquettypes::ConvertedType_DATE {
-                value = Some(Arc::new(sql::FormatSQLTimestamp(chrono::DateTime::from_timestamp(60 * 60 * 24 * (*val as i64), 0).unwrap().fixed_offset())));
-            }
-        }
-        parquetgo::Value::Int64(val) => {
-            value = Some(Arc::new(*val));
-            if let Some(logicalType) = se.GetLogicalType() {
-                if let Some(ts) = logicalType.GetTIMESTAMP() {
-                    let duration: chrono::Duration;
-                    // Only support UTC normalized timestamps.
-                    if ts.IsAdjustedToUTC {
-                        if ts.Unit.IsSetNANOS() {
-                            duration = chrono::Duration::nanoseconds(*val);
-                        } else if ts.Unit.IsSetMILLIS() {
-                            duration = chrono::Duration::milliseconds(*val);
-                        } else if ts.Unit.IsSetMICROS() {
-                            duration = chrono::Duration::microseconds(*val);
-                        } else {
-                            return Err(anyhow!("Invalid LogicalType annotation found"));
-                        }
-                        value = Some(Arc::new(sql::FormatSQLTimestamp((chrono::DateTime::from_timestamp(0, 0).unwrap() + duration).fixed_offset())));
-                    }
-                } else if se.GetConvertedType() == parquettypes::ConvertedType_TIMESTAMP_MILLIS {
-                    let duration = chrono::Duration::milliseconds(*val);
-                    value = Some(Arc::new(sql::FormatSQLTimestamp((chrono::DateTime::from_timestamp(0, 0).unwrap() + duration).fixed_offset())));
-                } else if se.GetConvertedType() == parquettypes::ConvertedType_TIMESTAMP_MICROS {
-                    let duration = chrono::Duration::microseconds(*val);
-                    value = Some(Arc::new(sql::FormatSQLTimestamp((chrono::DateTime::from_timestamp(0, 0).unwrap() + duration).fixed_offset())));
-                }
-            }
-        }
-        parquetgo::Value::Float32(val) => {
-            value = Some(Arc::new(*val as f64));
-        }
-        _ => {
-            value = v.to_any();
-        }
+        // TODO: only strings are supported in s3select output (not
+        // binary arrays) - perhaps we need to check the annotation to
+        // ensure it's UTF8 encoded.
+        parquetgo::Value::Bytes(val) => Ok(Some(Arc::new(String::from_utf8_lossy(val).into_owned()))),
+        // TODO: This is returned for the parquet INT96 type. We just
+        // treat it same as []byte (but AWS S3 treats it as a large int)
+        // - fix this later.
+        parquetgo::Value::Int96(val) => Ok(Some(Arc::new(String::from_utf8_lossy(&val[..]).into_owned()))),
+        parquetgo::Value::Int32(val) => Ok(convertInt32(se, *val as i64)),
+        parquetgo::Value::Int64(val) => convertInt64(se, *val),
+        parquetgo::Value::Float32(val) => Ok(Some(Arc::new(*val as f64))),
+        _ => Ok(v.to_any()),
     }
-    Ok(value)
+}
+
+// an INT32 column: a DATE annotation makes it a timestamp (days since the epoch), otherwise it stays an integer
+fn convertInt32(se: &parquettypes::SchemaElement, val: i64) -> sql::any {
+    let isDate = match se.GetLogicalType() {
+        Some(logicalType) => logicalType.IsSetDATE(),
+        None => se.GetConvertedType() == parquettypes::ConvertedType_DATE,
+    };
+    if !isDate {
+        return Some(Arc::new(val));
+    }
+    let date = chrono::DateTime::from_timestamp(60 * 60 * 24 * val, 0).unwrap().fixed_offset();
+    Some(Arc::new(sql::FormatSQLTimestamp(date)))
+}
+
+// an INT64 column: a timestamp annotation makes it a timestamp, otherwise it stays an integer
+fn convertInt64(se: &parquettypes::SchemaElement, val: i64) -> Result<sql::any> {
+    let Some(logicalType) = se.GetLogicalType() else { return Ok(Some(Arc::new(val))) };
+    match logicalType.GetTIMESTAMP() {
+        Some(ts) => logicalTimestamp(&ts, val),
+        None => Ok(convertedTimestamp(se, val)),
+    }
+}
+
+// the timestamp (since the epoch) after `duration`, in the SQL timestamp format
+fn timestampAfterEpoch(duration: chrono::Duration) -> sql::any {
+    let at = (chrono::DateTime::from_timestamp(0, 0).unwrap() + duration).fixed_offset();
+    Some(Arc::new(sql::FormatSQLTimestamp(at)))
+}
+
+// a TIMESTAMP logical type; only UTC normalized timestamps are supported, others stay integers.
+fn logicalTimestamp(ts: &parquettypes::TimestampType, val: i64) -> Result<sql::any> {
+    if !ts.IsAdjustedToUTC {
+        return Ok(Some(Arc::new(val)));
+    }
+    let duration = if ts.Unit.IsSetNANOS() {
+        chrono::Duration::nanoseconds(val)
+    } else if ts.Unit.IsSetMILLIS() {
+        chrono::Duration::milliseconds(val)
+    } else if ts.Unit.IsSetMICROS() {
+        chrono::Duration::microseconds(val)
+    } else {
+        return Err(anyhow!("Invalid LogicalType annotation found"));
+    };
+    Ok(timestampAfterEpoch(duration))
+}
+
+// the deprecated TIMESTAMP_MILLIS / TIMESTAMP_MICROS converted types
+fn convertedTimestamp(se: &parquettypes::SchemaElement, val: i64) -> sql::any {
+    let converted = se.GetConvertedType();
+    if converted == parquettypes::ConvertedType_TIMESTAMP_MILLIS {
+        return timestampAfterEpoch(chrono::Duration::milliseconds(val));
+    }
+    if converted == parquettypes::ConvertedType_TIMESTAMP_MICROS {
+        return timestampAfterEpoch(chrono::Duration::microseconds(val));
+    }
+    Some(Arc::new(val))
 }
