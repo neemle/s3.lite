@@ -182,8 +182,13 @@ async fn serveConn(cfg: Arc<serveCfg>, accepted: AcceptedConn) {
     let upgradeSlotConn = upgradeSlot.clone();
     let cancelOnDrop = cancelConn.clone();
     let r: Result<bool> = async {
+        let mut h2c = false;
         let (io, tlsState): (Conn, Option<TlsConnInfo>) = match &cfg.tls {
-            None => (conn, None),
+            None => {
+                let (io, prior) = sniffH2c(conn).await?;
+                h2c = prior;
+                (io, None)
+            }
             Some(t) => {
                 let start = acceptTls(conn).await?;
                 let sni = start.client_hello().server_name().unwrap_or("").to_string();
@@ -193,7 +198,7 @@ async fn serveConn(cfg: Arc<serveCfg>, accepted: AcceptedConn) {
                 (Box::new(stream) as Conn, Some(state))
             }
         };
-        let h2 = tlsState.as_ref().map(|s| s.negotiated_protocol == "h2").unwrap_or(false);
+        let h2 = h2c || tlsState.as_ref().map(|s| s.negotiated_protocol == "h2").unwrap_or(false);
         if h2 {
             // HTTP/2 owns its stream deadlines: do not pin the connection to the HTTP/1 absolute read deadline.
             idle.SetReadDeadlineStrict(false);
@@ -256,6 +261,69 @@ async fn serveConn(cfg: Arc<serveCfg>, accepted: AcceptedConn) {
             log(&format!("http: serve error from {}: {}", remoteAddr, e));
         }
     cfg.state(&idle, StateClosed);
+}
+
+// The preface a client opens an HTTP/2 connection with (RFC 9113 3.4).
+const H2_PREFACE: &[u8; 24] = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n";
+
+// sniffH2c - tells HTTP/2 with prior knowledge (h2c, what gRPC clients speak on a plain connection) from HTTP/1 on a plain
+// connection: the first bytes are read until they differ from the preface (HTTP/1) or complete it (h2c). A short HTTP/1
+// request is not waited for beyond its first differing byte. What was read is put back in front of the connection, both
+// protocols read it again from the start.
+async fn sniffH2c(mut conn: Conn) -> std::io::Result<(Conn, bool)> {
+    use tokio::io::AsyncReadExt;
+    let mut buf = [0u8; H2_PREFACE.len()];
+    let mut have = 0;
+    let h2c = loop {
+        if buf[..have] != H2_PREFACE[..have] {
+            break false;
+        }
+        if have == buf.len() {
+            break true;
+        }
+        match conn.read(&mut buf[have..]).await? {
+            0 => break false,
+            n => have += n,
+        }
+    };
+    Ok((Box::new(Rewind { head: buf[..have].to_vec(), at: 0, inner: conn }), h2c))
+}
+
+// Rewind - a connection with bytes that were read from it put back in front.
+struct Rewind {
+    head: Vec<u8>,
+    at: usize,
+    inner: Conn,
+}
+
+impl tokio::io::AsyncRead for Rewind {
+    fn poll_read(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buf: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
+        if self.at < self.head.len() {
+            let n = (self.head.len() - self.at).min(buf.remaining());
+            buf.put_slice(&self.head[self.at..self.at + n]);
+            self.at += n;
+            return std::task::Poll::Ready(Ok(()));
+        }
+        std::pin::Pin::new(&mut self.inner).poll_read(cx, buf)
+    }
+}
+
+impl tokio::io::AsyncWrite for Rewind {
+    fn poll_write(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buf: &[u8]) -> std::task::Poll<std::io::Result<usize>> {
+        std::pin::Pin::new(&mut self.inner).poll_write(cx, buf)
+    }
+    fn poll_flush(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<std::io::Result<()>> {
+        std::pin::Pin::new(&mut self.inner).poll_flush(cx)
+    }
+    fn poll_shutdown(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<std::io::Result<()>> {
+        std::pin::Pin::new(&mut self.inner).poll_shutdown(cx)
+    }
+    fn poll_write_vectored(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, bufs: &[std::io::IoSlice<'_>]) -> std::task::Poll<std::io::Result<usize>> {
+        std::pin::Pin::new(&mut self.inner).poll_write_vectored(cx, bufs)
+    }
+    fn is_write_vectored(&self) -> bool {
+        self.inner.is_write_vectored()
+    }
 }
 
 // lingerClose - shutdown(write), then discard incoming data until the peer closes (bounded).

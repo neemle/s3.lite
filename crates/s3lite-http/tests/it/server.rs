@@ -253,3 +253,56 @@ fn the_use_methods_configure_the_embedded_server() {
     assert_eq!(g.MaxHeaderBytes, xhttp::DefaultMaxHeaderBytes);
     assert_eq!(srv.Addrs, vec!["a:1".to_string(), "b:2".to_string()]);
 }
+
+// ---- h2c: HTTP/2 with prior knowledge on a plain connection (gRPC) next to HTTP/1 on the same listener ----
+
+async fn h2c_get(addr: std::net::SocketAddr, path: &str, header: &str) -> (hyper::Version, u16, String) {
+    use http_body_util::BodyExt;
+    let io = hyper_util::rt::TokioIo::new(tokio::net::TcpStream::connect(addr).await.unwrap());
+    let (mut send, conn) = hyper::client::conn::http2::handshake::<_, _, http_body_util::Empty<bytes::Bytes>>(hyper_util::rt::TokioExecutor::new(), io).await.unwrap();
+    tokio::spawn(conn);
+    let req = hyper::Request::builder().uri(format!("http://h{path}")).header("X-In", header).body(http_body_util::Empty::new()).unwrap();
+    let resp = send.send_request(req).await.unwrap();
+    let (version, status) = (resp.version(), resp.status().as_u16());
+    let body = resp.into_body().collect().await.unwrap().to_bytes();
+    (version, status, String::from_utf8_lossy(&body).into_owned())
+}
+
+#[tokio::test]
+async fn http2_with_prior_knowledge_is_served_on_a_plain_connection() {
+    let (_srv, addr) = serve(echo_handler()).await;
+    let (version, status, body) = h2c_get(addr, "/echo", "h2").await;
+    assert_eq!((version, status, body.as_str()), (hyper::Version::HTTP_2, 200, "GET /echo in=h2 remote_ok=true"));
+    let (_, status, body) = h2c_get(addr, "/nothing", "h2").await;
+    assert_eq!((status, body.as_str()), (404, "no"));
+}
+
+#[tokio::test]
+async fn http1_on_the_same_listener_is_served_as_before_h2c_was_enabled() {
+    let (_srv, addr) = serve(echo_handler()).await;
+    // the HTTP/2 client first, then plain HTTP/1 requests, the one that starts like the preface ("P") and a request shorter than
+    // the preface (HTTP/1.0 without headers, 22 bytes) included
+    assert_eq!(h2c_get(addr, "/echo", "x").await.1, 200);
+    let r = get(addr, "/echo").await;
+    assert_eq!((r.status, r.text().as_str()), (200, "GET /echo in= remote_ok=true"));
+    let mut s = tokio::net::TcpStream::connect(addr).await.unwrap();
+    s.write_all(b"POST /echo HTTP/1.1\r\nHost: h\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await.unwrap();
+    assert_eq!(read_reply(&mut s).await.text(), "POST /echo in= remote_ok=true");
+    let mut s = tokio::net::TcpStream::connect(addr).await.unwrap();
+    s.write_all(b"GET /echo HTTP/1.0\r\n\r\n").await.unwrap();
+    assert_eq!(read_reply(&mut s).await.status, 200);
+}
+
+#[tokio::test]
+async fn a_preface_that_arrives_in_pieces_is_still_h2c() {
+    let (_srv, addr) = serve(echo_handler()).await;
+    let mut s = tokio::net::TcpStream::connect(addr).await.unwrap();
+    for piece in [&b"PRI * HT"[..], b"TP/2.0\r\n\r\nSM", b"\r\n\r\n"] {
+        s.write_all(piece).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(30)).await;
+    }
+    // the server answers the preface with its SETTINGS frame (type 4, no flags, stream 0)
+    let mut head = [0u8; 9];
+    tokio::time::timeout(Duration::from_secs(5), s.read_exact(&mut head)).await.expect("no SETTINGS from the server").unwrap();
+    assert_eq!((head[3], head[5..9].to_vec()), (4, vec![0; 4]));
+}
