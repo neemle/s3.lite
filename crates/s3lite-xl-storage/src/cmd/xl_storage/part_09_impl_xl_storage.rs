@@ -40,7 +40,14 @@ impl xlStorage {
 
         for (i, part) in fi.Parts.iter().enumerate() {
             resp.Results[i] = withDeadlineBorrowed(ctx, s.host.drive_max_timeout(), |ctx| async {
-                Ok(s.checkPart(&volumeDir, path, &fi.DataDir, part.Number as isize, fi.Erasure.ShardFileSize(part.Size), s.skipAccessChecks(volume)))
+                Ok(s.checkPart(&PartCheck {
+                    volumeDir: &volumeDir,
+                    path,
+                    dataDir: &fi.DataDir,
+                    partNum: part.Number as isize,
+                    expectedSize: fi.Erasure.ShardFileSize(part.Size),
+                    skipAccessCheck: s.skipAccessChecks(volume),
+                }))
             }).await?;
         }
 
@@ -64,34 +71,9 @@ impl xlStorage {
             return Ok(());
         }
 
-        let r: Result<()>;
-        if recursive {
-            r = s.moveToTrash(deletePath, true, immediate).await;
-        } else {
-            r = Remove(&*s.host, deletePath);
-        }
+        let r = if recursive { s.moveToTrash(deletePath, true, immediate).await } else { Remove(&*s.host, deletePath) };
         if let Err(err) = r {
-            if isSysErrNotEmpty(&err) {
-                // if object is a directory, but if its not empty
-                // return FileNotFound to indicate its an empty prefix.
-                if HasSuffix(deletePath, SlashSeparator) {
-                    return Err(StorageError::FileNotFound.into());
-                }
-                // Ignore errors if the directory is not empty. The server relies on
-                // this functionality, and sometimes uses recursion that should not
-                // error on parent directories.
-                return Ok(());
-            } else if osIsNotExist(&err) {
-                return Ok(());
-            } else if s3lite_errkit::has(&err, &StorageError::FileNotFound) {
-                return Ok(());
-            } else if osIsPermission(&err) {
-                return Err(StorageError::FileAccessDenied.into());
-            } else if isSysErrIO(&err) {
-                return Err(StorageError::FaultyDisk.into());
-            } else {
-                return Err(err);
-            }
+            return deleteFileError(err, deletePath);
         }
 
         // Delete parent directory obviously not recursively. Errors for
@@ -113,12 +95,8 @@ impl xlStorage {
         let s = self;
         let volumeDir = s.getVolDir(volume)?;
 
-        if !s.skipAccessChecks(volume) {
-            // Stat a volume entry.
-            if let Err(err) = Access(&*s.host, &volumeDir) {
-                return Err(convertAccessError(err, StorageError::VolumeAccessDenied.into()));
-            }
-        }
+        // Stat a volume entry.
+        s.checkVolumeAccess(volume, &volumeDir, StorageError::VolumeAccessDenied)?;
 
         for fp in paths.iter() {
             // Following code is needed so that we retain SlashSeparator suffix if any in
@@ -137,12 +115,8 @@ impl xlStorage {
         let s = self;
         let volumeDir = s.getVolDir(volume)?;
 
-        if !s.skipAccessChecks(volume) {
-            // Stat a volume entry.
-            if let Err(err) = Access(&*s.host, &volumeDir) {
-                return Err(convertAccessError(err, StorageError::VolumeAccessDenied.into()));
-            }
-        }
+        // Stat a volume entry.
+        s.checkVolumeAccess(volume, &volumeDir, StorageError::VolumeAccessDenied)?;
 
         // Following code is needed so that we retain SlashSeparator suffix if any in
         // path argument.
@@ -152,6 +126,32 @@ impl xlStorage {
         // Delete file and delete parent directory as well if it's empty.
         s.deleteFile(&volumeDir, &filePath, deleteOpts.Recursive, deleteOpts.Immediate).await
     }
+}
+
+/// deleteFileError is the outcome of deleteFile for a failed removal: a non-empty directory or a missing file is not an
+/// error (a non-empty directory with a trailing slash means an empty prefix), anything else maps to a storage error.
+fn deleteFileError(err: Error, deletePath: &str) -> Result<()> {
+    if isSysErrNotEmpty(&err) {
+        // if object is a directory, but if its not empty
+        // return FileNotFound to indicate its an empty prefix.
+        if HasSuffix(deletePath, SlashSeparator) {
+            return Err(StorageError::FileNotFound.into());
+        }
+        // Ignore errors if the directory is not empty. The server relies on
+        // this functionality, and sometimes uses recursion that should not
+        // error on parent directories.
+        return Ok(());
+    }
+    if osIsNotExist(&err) || s3lite_errkit::has(&err, &StorageError::FileNotFound) {
+        return Ok(());
+    }
+    if osIsPermission(&err) {
+        return Err(StorageError::FileAccessDenied.into());
+    }
+    if isSysErrIO(&err) {
+        return Err(StorageError::FaultyDisk.into());
+    }
+    Err(err)
 }
 
 impl xlStorage {

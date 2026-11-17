@@ -18,398 +18,505 @@ use crate::internal::ioutil as xioutil;
 use crate::internal::logger;
 use super::*;
 
+/// RenameState is what the stages of RenameData share: the resolved paths, the destination's current xl.meta and
+/// the legacy (xl.json era) data that has to survive the rename.
+struct RenameState<'a> {
+    mv: &'a RenameMove,
+    srcVolumeDir: String,
+    dstVolumeDir: String,
+    srcFilePath: String,
+    dstFilePath: String,
+    srcDataPath: String,
+    dstDataPath: String,
+    // directory of the destination object
+    dstObjectDir: String,
+    // current xl.meta of the destination, empty when there is none
+    dstBuf: Vec<u8>,
+    skipParent: String,
+    legacyDataPath: String,
+    legacyEntries: Vec<String>,
+    legacyPreserved: bool,
+    // indicates if RenameData() is called by healing.
+    healing: bool,
+    // renameAll only for objects that have xl.meta not saved inline.
+    dataNotInline: bool,
+    // data dir of the replaced version that the caller purges, empty if none
+    oldDataDir: String,
+}
+
+impl RenameState<'_> {
+    /// setDstBuf records the destination's current xl.meta together with the parent directory below which no
+    /// directories have to be created.
+    fn setDstBuf(&mut self, dstBuf: Vec<u8>) {
+        // Set skipParent to skip mkdirAll() calls for deeply nested objects
+        // - if its an overwrite
+        // - if its a versioned object
+        //
+        // This can potentiall reduce syscalls by strings.Split(path, "/")
+        // times relative to the object name.
+        self.skipParent = if dstBuf.is_empty() { self.dstVolumeDir.clone() } else { pathx::dir(&self.dstFilePath) };
+        self.dstBuf = dstBuf;
+    }
+}
+
+/// dataPaths are the source and destination data dirs of a rename, empty when the version has no data dir to move.
+fn dataPaths(fi: &FileInfo, srcDir: &str, dstDir: &str, mv: &RenameMove) -> (String, String) {
+    let dataDir = if fi.IsRemote() { String::new() } else { retainSlash(&fi.DataDir) };
+    if dataDir == "" {
+        return (String::new(), String::new());
+    }
+    (
+        retainSlash(&pathJoin(&[srcDir, &mv.src.path, &dataDir])),
+        // make sure to always use path.Join here, do not use pathJoin as
+        // it would additionally add `/` at the end and it comes in the
+        // way of renameAll(), parentDir creation.
+        pathx::join(&[dstDir, &mv.dst.path, &dataDir]),
+    )
+}
+
+/// ctxCanceledErr is the error of a canceled context.
+fn ctxCanceledErr(ctx: &Ctx) -> Error {
+    anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled))
+}
+
+/// replaceVersionData drops the data of the version that `reqVID` replaces, when no other version shares it, and
+/// reports its data dir in `res.OldDataDir` unless healing.
+fn replaceVersionData(xlMeta: &mut xlMetaV2, reqVID: &str, healing: bool, res: &mut RenameDataResp) {
+    // Replace the data of null version or any other existing version-id
+    let Ok((_, ver)) = xlMeta.findVersionStr(reqVID) else {
+        return;
+    };
+    let dataDir = ver.getDataDir();
+    if dataDir == "" || xlMeta.SharedDataDirCountStr(reqVID, &dataDir) != 0 {
+        return;
+    }
+    // Purge the destination path as we are not preserving anything
+    // versioned object was not requested.
+    // If healing, the old destination path is same as new destination path
+    // there is nothing to purge, avoid setting OldDataDir at that point.
+    if !healing {
+        res.OldDataDir = dataDir.clone();
+        xlMeta.data.remove(&[reqVID, &dataDir]);
+    }
+}
+
+/// addRenamedVersion adds `fi` to the destination's xl.meta, replacing the data of the version it overwrites.
+fn addRenamedVersion(xlMeta: &mut xlMetaV2, fi: &FileInfo, healing: bool, res: &mut RenameDataResp) -> Result<()> {
+    let reqVID = if fi.VersionID == "" { nullVersionID.to_string() } else { fi.VersionID.clone() };
+
+    // Empty fi.VersionID indicates that versioning is either
+    // suspended or disabled on this bucket. RenameData will replace
+    // the 'null' version. We add a free-version to track its tiered
+    // content for asynchronous deletion.
+    //
+    // Note: RestoreObject and HealObject requests don't end up replacing the
+    // null version and therefore don't require the free-version to track
+    // anything
+    if fi.VersionID == "" && !fi.IsRestoreObjReq() && !fi.Healing() {
+        // Note: Restore object request reuses PutObject/Multipart
+        // upload to copy back its data from the remote tier. This
+        // doesn't replace the existing version, so we don't need to add
+        // a free-version.
+        let _ = xlMeta.AddFreeVersion(fi.clone());
+    }
+
+    replaceVersionData(xlMeta, &reqVID, healing, res);
+    xlMeta.AddVersion(fi.clone())
+}
+
 impl xlStorage {
     // RenameData - rename source path to destination path atomically, metadata and data directory.
-    pub async fn RenameData(&self, ctx: &Ctx, srcVolume: &str, srcPath: &str, fi: FileInfo, dstVolume: &str, dstPath: &str, opts: RenameOptions) -> Result<RenameDataResp> {
+    pub async fn RenameData(&self, ctx: &Ctx, mv: &RenameMove, fi: FileInfo, opts: RenameOptions) -> Result<RenameDataResp> {
         let s = self;
         let mut res = RenameDataResp::default();
         // The body of the Go function; the deferred closure runs on `err` afterwards.
-        let r: Result<()> = async {
-            let srcVolumeDir = s.getVolDir(srcVolume)?;
-
-            let dstVolumeDir = s.getVolDir(dstVolume)?;
-
-            if !s.skipAccessChecks(srcVolume) {
-                // Stat a volume entry.
-                if let Err(err) = Access(&*s.host, &srcVolumeDir) {
-                    return Err(convertAccessError(err, StorageError::VolumeAccessDenied.into()));
-                }
-            }
-
-            if !s.skipAccessChecks(dstVolume)
-                && let Err(err) = Access(&*s.host, &dstVolumeDir) {
-                    return Err(convertAccessError(err, StorageError::VolumeAccessDenied.into()));
-                }
-
-            let srcFilePath = pathx::join(&[srcVolumeDir.as_str(), &pathJoin(&[srcPath, xlStorageFormatFile])]);
-            let dstFilePath = pathx::join(&[dstVolumeDir.as_str(), &pathJoin(&[dstPath, xlStorageFormatFile])]);
-
-            let mut srcDataPath = String::new();
-            let mut dstDataPath = String::new();
-            let mut dataDir = String::new();
-            if !fi.IsRemote() {
-                dataDir = retainSlash(&fi.DataDir);
-            }
-            if dataDir != "" {
-                srcDataPath = retainSlash(&pathJoin(&[&srcVolumeDir, srcPath, &dataDir]));
-                // make sure to always use path.Join here, do not use pathJoin as
-                // it would additionally add `/` at the end and it comes in the
-                // way of renameAll(), parentDir creation.
-                dstDataPath = pathx::join(&[dstVolumeDir.as_str(), dstPath, &dataDir]);
-            }
-
-            checkPathLength(&srcFilePath)?;
-
-            checkPathLength(&dstFilePath)?;
-
-            let formatLegacy = {
-                let g = s.RLock();
-                g.formatLegacy
-            };
-
-            let mut dstBuf: Vec<u8> = Vec::new();
-            match xioutil::ReadFile(&dstFilePath) {
-                Ok(b) => dstBuf = b,
-                Err(err) => {
-                    // handle situations when dstFilePath is 'file'
-                    // for example such as someone is trying to
-                    // upload an object such as `prefix/object/xl.meta`
-                    // where `prefix/object` is already an object
-                    if isSysErrNotDir(&err) {
-                        return Err(StorageError::FileAccessDenied.into());
-                    }
-                    if !osIsNotExist(&err) {
-                        return Err(osErrToFileErr(Some(err)).unwrap());
-                    }
-                    if formatLegacy {
-                        // StorageError::FileNotFound comes here.
-                        match s.renameLegacyMetadata(&dstVolumeDir, dstPath) {
-                            Err(e) => {
-                                if !s3lite_errkit::has(&e, &StorageError::FileNotFound) {
-                                    return Err(e);
-                                }
-                            }
-                            Ok(()) => {
-                                match xioutil::ReadFile(&dstFilePath) {
-                                    Ok(b) => dstBuf = b,
-                                    Err(e) => {
-                                        if !osIsNotExist(&e) {
-                                            return Err(osErrToFileErr(Some(e)).unwrap());
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Preserve all the legacy data, could be slow, but at max there can be 10,000 parts.
-            let currentDataPath = pathJoin(&[&dstVolumeDir, dstPath]);
-
-            let mut xlMeta = xlMetaV2::with_settings(self.host.xl_meta_settings());
-            let mut legacyPreserved = false;
-            let mut legacyEntries: Vec<String> = Vec::new();
-            if !dstBuf.is_empty() {
-                if isXL2V1Format(&dstBuf) {
-                    if let Err(_) = xlMeta.Load(&dstBuf) {
-                        // Data appears corrupt. Drop data.
-                        xlMeta = xlMetaV2::with_settings(self.host.xl_meta_settings());
-                    }
-                } else {
-                    // This code-path is to preserve the legacy data.
-                    let r: Result<xlMetaV1Object> = serde_json::from_slice(&dstBuf).map_err(Into::into);
-                    match r {
-                        Err(err) => {
-                            storageLogOnceIf(ctx, Some(&err), &("read-data-unmarshal-".to_string() + &dstFilePath), &[]);
-                            // Data appears corrupt. Drop data.
-                        }
-                        Ok(mut xlMetaLegacy) => {
-                            xlMetaLegacy.DataDir = legacyDataDir.to_string();
-                            if let Err(err) = xlMeta.AddLegacy(xlMetaLegacy) {
-                                storageLogOnceIf(ctx, Some(&err), &("read-data-add-legacy-".to_string() + &dstFilePath), &[]);
-                            }
-                            legacyPreserved = true;
-                        }
-                    }
-                }
-            } else {
-                // It is possible that some drives may not have `xl.meta` file
-                // in such scenarios verify if at least `part.1` files exist
-                // to verify for legacy version.
-                if formatLegacy {
-                    // We only need this code if we are moving
-                    // from `xl.json` to `xl.meta`, we can avoid
-                    // one extra readdir operation here for all
-                    // new deployments.
-                    let entries = match readDir(&*s.host, &currentDataPath) {
-                        Ok(e) => e,
-                        Err(err) => {
-                            if !s3lite_errkit::has(&err, &StorageError::FileNotFound) {
-                                return Err(osErrToFileErr(Some(err)).unwrap());
-                            }
-                            Vec::new()
-                        }
-                    };
-                    for entry in entries.iter() {
-                        if entry == xlStorageFormatFile || entry.ends_with(slashSeparator) {
-                            continue;
-                        }
-                        if entry.starts_with("part.") {
-                            legacyPreserved = true;
-                            legacyEntries = entries.clone();
-                            break;
-                        }
-                    }
-                }
-            }
-
-            let mut legacyDataPath = String::new();
-            if formatLegacy {
-                legacyDataPath = pathJoin(&[&dstVolumeDir, dstPath, legacyDataDir]);
-                if legacyPreserved {
-                    if contextCanceled(ctx) {
-                        return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into());
-                    }
-
-                    if !legacyEntries.is_empty() {
-                        // legacy data dir means its old content, honor system umask.
-                        if let Err(err) = mkdirAll(&*s.host, &legacyDataPath, FileMode(0o777), &dstVolumeDir) {
-                            // any failed mkdir-calls delete them.
-                            let _ = s.deleteFile(&dstVolumeDir, &legacyDataPath, true, false).await;
-                            return Err(osErrToFileErr(Some(err)).unwrap());
-                        }
-                        for entry in legacyEntries.iter() {
-                            // Skip xl.meta renames further, also ignore any directories such as `legacyDataDir`
-                            if entry == xlStorageFormatFile || entry.ends_with(slashSeparator) {
-                                continue;
-                            }
-
-                            if let Err(err) = Rename(&*s.host, &pathJoin(&[&currentDataPath, entry]), &pathJoin(&[&legacyDataPath, entry])) {
-                                // Any failed rename calls un-roll previous transaction.
-                                let _ = s.deleteFile(&dstVolumeDir, &legacyDataPath, true, false).await;
-
-                                return Err(osErrToFileErr(Some(err)).unwrap());
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Set skipParent to skip mkdirAll() calls for deeply nested objects
-            // - if its an overwrite
-            // - if its a versioned object
-            //
-            // This can potentiall reduce syscalls by strings.Split(path, "/")
-            // times relative to the object name.
-            let mut skipParent = dstVolumeDir.clone();
-            if !dstBuf.is_empty() {
-                skipParent = pathx::dir(&dstFilePath);
-            }
-
-            let reqVID: String;
-            if fi.VersionID == "" {
-                reqVID = nullVersionID.to_string();
-            } else {
-                reqVID = fi.VersionID.clone();
-            }
-
-            // Empty fi.VersionID indicates that versioning is either
-            // suspended or disabled on this bucket. RenameData will replace
-            // the 'null' version. We add a free-version to track its tiered
-            // content for asynchronous deletion.
-            //
-            // Note: RestoreObject and HealObject requests don't end up replacing the
-            // null version and therefore don't require the free-version to track
-            // anything
-            if fi.VersionID == "" && !fi.IsRestoreObjReq() && !fi.Healing() {
-                // Note: Restore object request reuses PutObject/Multipart
-                // upload to copy back its data from the remote tier. This
-                // doesn't replace the existing version, so we don't need to add
-                // a free-version.
-                let _ = xlMeta.AddFreeVersion(fi.clone());
-            }
-
-            // indicates if RenameData() is called by healing.
-            let healing = fi.Healing();
-
-            // Replace the data of null version or any other existing version-id
-            if let Ok((_, ver)) = xlMeta.findVersionStr(&reqVID) {
-                let dataDir = ver.getDataDir();
-                if dataDir != "" && (xlMeta.SharedDataDirCountStr(&reqVID, &dataDir) == 0) {
-                    // Purge the destination path as we are not preserving anything
-                    // versioned object was not requested.
-                    res.OldDataDir = dataDir.clone();
-                    if healing {
-                        // if old destination path is same as new destination path
-                        // there is nothing to purge, this is true in case of healing
-                        // avoid setting OldDataDir at that point.
-                        res.OldDataDir = String::new();
-                    } else {
-                        xlMeta.data.remove(&[&reqVID, &dataDir]);
-                    }
-                }
-            }
-
-            if let Err(err) = xlMeta.AddVersion(fi.clone()) {
-                if legacyPreserved {
-                    // Any failed rename calls un-roll previous transaction.
-                    let _ = s.deleteFile(&dstVolumeDir, &legacyDataPath, true, false).await;
-                }
-                return Err(err);
-            }
-
-            if xlMeta.versions.len() <= 10 {
-                // any number of versions beyond this is excessive
-                // avoid healing such objects in this manner, let
-                // it heal during the regular scanner cycle.
-                // Go: `dst = slices.Grow(dst, 16); copy(dst[len(dst):], ver.header.VersionID[:])` copies into a
-                // zero-length slice, so Go's Sign is always empty on the wire. Mirrored bug for bug: a non-empty Sign
-                // from a Rust drive next to empty ones from Go drives makes Go's reduceCommonVersions index an empty
-                // slice (binary.BigEndian.Uint64 panics) in a mixed cluster.
-                let dst: Vec<u8> = Vec::new();
-                res.Sign = dst;
-            }
-
-            let Ok(newDstBuf) = xlMeta.AppendTo(metaDataPoolGet()) else {
-                if legacyPreserved {
-                    let _ = s.deleteFile(&dstVolumeDir, &legacyDataPath, true, false).await;
-                }
-                return Err(StorageError::FileCorrupt.into());
-            };
-            // defer metaDataPoolPut(newDstBuf) -- the buffer is simply dropped on error paths below
-            let inner: Result<()> = async {
-                if contextCanceled(ctx) {
-                    return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)));
-                }
-
-                if let Err(err) = s.WriteAll(ctx, srcVolume, &pathJoin(&[srcPath, xlStorageFormatFile]), newDstBuf.clone()).await {
-                    if legacyPreserved {
-                        let _ = s.deleteFile(&dstVolumeDir, &legacyDataPath, true, false).await;
-                    }
-                    return Err(osErrToFileErr(Some(err)).unwrap());
-                }
-                diskHealthCheckOK(ctx, None);
-
-                let notInline = srcDataPath != "" && fi.Data.as_ref().map_or(0, std::vec::Vec::len) == 0 && fi.Size > 0;
-                if notInline {
-                    if healing {
-                        // renameAll only for objects that have xl.meta not saved inline.
-                        // this must be done in healing only, otherwise it is expected
-                        // that for fresh PutObject() call dstDataPath can never exist.
-                        // if its an overwrite then the caller deletes the DataDir
-                        // in a separate RPC call.
-                        let _ = s.moveToTrash(&dstDataPath, true, false).await;
-
-                        // If we are healing we should purge any legacyDataPath content,
-                        // that was previously preserved during PutObject() call
-                        // on a versioned bucket.
-                        let _ = s.moveToTrash(&legacyDataPath, true, false).await;
-                    }
-                    if contextCanceled(ctx) {
-                        return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)));
-                    }
-                    if let Err(err) = renameAll(&*s.host, &srcDataPath, &dstDataPath, &skipParent) {
-                        if legacyPreserved {
-                            // Any failed rename calls un-roll previous transaction.
-                            let _ = s.deleteFile(&dstVolumeDir, &legacyDataPath, true, false).await;
-                        }
-                        // if its a partial rename() do not attempt to delete recursively.
-                        let _ = s.deleteFile(&dstVolumeDir, &dstDataPath, false, false).await;
-                        // renameAll() creates the object directory before the rename; if the
-                        // staged data was already gone, drop it and its parents while empty,
-                        // otherwise they outlive the other objects there and are listed as an
-                        // empty prefix. The trailing slash removes only an empty directory.
-                        let _ = s.deleteFile(&dstVolumeDir, &(pathx::dir(&dstFilePath) + SlashSeparator), false, false).await;
-                        return Err(osErrToFileErr(Some(err)).unwrap());
-                    }
-                    diskHealthCheckOK(ctx, None);
-                }
-
-                // If we have oldDataDir then we must preserve current xl.meta
-                // as backup, in-case needing renames().
-                if res.OldDataDir != "" {
-                    if contextCanceled(ctx) {
-                        return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)));
-                    }
-
-                    // preserve current xl.meta inside the oldDataDir.
-                    if let Err(err) = s.writeAll(ctx, dstVolume, &pathJoin(&[dstPath, &res.OldDataDir, xlStorageFormatFileBackup]), &dstBuf, true, &skipParent).await {
-                        if legacyPreserved {
-                            let _ = s.deleteFile(&dstVolumeDir, &legacyDataPath, true, false).await;
-                        }
-                        return Err(osErrToFileErr(Some(err)).unwrap());
-                    }
-                    diskHealthCheckOK(ctx, None);
-                }
-
-                if contextCanceled(ctx) {
-                    return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)));
-                }
-
-                // Commit meta-file
-                if let Err(err) = renameAll(&*s.host, &srcFilePath, &dstFilePath, &skipParent) {
-                    if legacyPreserved {
-                        // Any failed rename calls un-roll previous transaction.
-                        let _ = s.deleteFile(&dstVolumeDir, &legacyDataPath, true, false).await;
-                    }
-                    // if its a partial rename() do not attempt to delete recursively.
-                    // this can be healed since all parts are available.
-                    let _ = s.deleteFile(&dstVolumeDir, &dstDataPath, false, false).await;
-                    // As with the data rename above, renameAll() may have created the
-                    // object directory; drop it and its parents while empty. A moved
-                    // data directory keeps it, since the trailing slash removes only an
-                    // empty directory.
-                    let _ = s.deleteFile(&dstVolumeDir, &(pathx::dir(&dstFilePath) + SlashSeparator), false, false).await;
-                    let mut err = osErrToFileErr(Some(err)).unwrap();
-                    if s3lite_errkit::has(&err, &StorageError::FileNotFound) {
-                        // The staged xl.meta disappeared between staging and commit.
-                        // This is a write-quorum failure, not a missing object; use a
-                        // dedicated error so the object layer returns 503 instead of
-                        // mapping it to ObjectNotFound (404).
-                        err = StorageError::CommitMetaMissing.into();
-                    }
-                    return Err(err);
-                }
-
-                if srcVolume != s.sys.multipart() {
-                    // srcFilePath is some-times the tmp volume, an attempt to
-                    // remove the temporary folder is enough since at this point
-                    // ideally all transaction should be complete.
-                    let _ = Remove(&*s.host, &pathx::dir(&srcFilePath));
-                } else {
-                    let _ = s.deleteFile(&srcVolumeDir, &pathx::dir(&srcFilePath), true, false).await;
-                }
-                Ok(())
-            }.await;
-            metaDataPoolPut(newDstBuf);
-            inner
-        }.await;
+        let r = s.renameDataBody(ctx, mv, &fi, &mut res).await;
 
         // defer func() { ... }()
         if let Err(err) = &r {
-            let ignoredErrs: Vec<StorageError> = vec![
-                StorageError::FileNotFound,
-                StorageError::VolumeNotFound,
-                StorageError::FileVersionNotFound,
-                StorageError::DiskNotFound,
-                StorageError::UnformattedDisk,
-                StorageError::MaxVersionsExceeded,
-                StorageError::FileAccessDenied,
-            ];
-            if !ignoredErrs.iter().any(|e| s3lite_errkit::has(err, e)) && !contextCanceled(ctx) {
-                // Only log these errors if context is not yet canceled.
-                storageLogOnceIf(ctx, Some(&anyhow!("drive:{}, srcVolume: {}, srcPath: {}, dstVolume: {}:, dstPath: {} - error {}",
-                    s.drivePath,
-                    srcVolume, srcPath,
-                    dstVolume, dstPath,
-                    err)), &("xl-storage-rename-data-".to_string() + dstVolume), &[]);
-            }
+            s.logRenameDataError(ctx, mv, err);
         }
         if s.globalSync {
             globalSync(&*s.host);
         }
         r?;
         Ok(res)
+    }
+
+    async fn renameDataBody(&self, ctx: &Ctx, mv: &RenameMove, fi: &FileInfo, res: &mut RenameDataResp) -> Result<()> {
+        let s = self;
+        let mut st = s.planRename(mv, fi)?;
+
+        let formatLegacy = {
+            let g = s.RLock();
+            g.formatLegacy
+        };
+
+        let dstBuf = s.readDstMeta(&st, formatLegacy)?;
+        st.setDstBuf(dstBuf);
+
+        let mut xlMeta = s.loadDstMeta(ctx, &mut st, formatLegacy).await?;
+
+        if let Err(err) = addRenamedVersion(&mut xlMeta, fi, st.healing, res) {
+            s.rollbackLegacy(&st).await;
+            return Err(err);
+        }
+        st.oldDataDir = res.OldDataDir.clone();
+
+        if xlMeta.versions.len() <= 10 {
+            // any number of versions beyond this is excessive
+            // avoid healing such objects in this manner, let
+            // it heal during the regular scanner cycle.
+            // Go: `dst = slices.Grow(dst, 16); copy(dst[len(dst):], ver.header.VersionID[:])` copies into a
+            // zero-length slice, so Go's Sign is always empty on the wire. Mirrored bug for bug: a non-empty Sign
+            // from a Rust drive next to empty ones from Go drives makes Go's reduceCommonVersions index an empty
+            // slice (binary.BigEndian.Uint64 panics) in a mixed cluster.
+            res.Sign = Vec::new();
+        }
+
+        let Ok(newDstBuf) = xlMeta.AppendTo(metaDataPoolGet()) else {
+            s.rollbackLegacy(&st).await;
+            return Err(StorageError::FileCorrupt.into());
+        };
+        // defer metaDataPoolPut(newDstBuf) -- the buffer is simply dropped on error paths below
+        let committed = s.commitRename(ctx, &st, &newDstBuf).await;
+        metaDataPoolPut(newDstBuf);
+        committed
+    }
+
+    /// planRename resolves the paths of a rename and checks both volumes.
+    fn planRename<'a>(&self, mv: &'a RenameMove, fi: &FileInfo) -> Result<RenameState<'a>> {
+        let s = self;
+        let (srcPath, dstPath) = (mv.src.path.as_str(), mv.dst.path.as_str());
+        let srcVolumeDir = s.getVolDir(&mv.src.volume)?;
+
+        let dstVolumeDir = s.getVolDir(&mv.dst.volume)?;
+
+        // Stat a volume entry.
+        s.checkVolumeAccess(&mv.src.volume, &srcVolumeDir, StorageError::VolumeAccessDenied)?;
+        s.checkVolumeAccess(&mv.dst.volume, &dstVolumeDir, StorageError::VolumeAccessDenied)?;
+
+        let srcFilePath = pathx::join(&[srcVolumeDir.as_str(), &pathJoin(&[srcPath, xlStorageFormatFile])]);
+        let dstFilePath = pathx::join(&[dstVolumeDir.as_str(), &pathJoin(&[dstPath, xlStorageFormatFile])]);
+
+        let (srcDataPath, dstDataPath) = dataPaths(fi, &srcVolumeDir, &dstVolumeDir, mv);
+
+        checkPathLength(&srcFilePath)?;
+
+        checkPathLength(&dstFilePath)?;
+
+        let dataNotInline = srcDataPath != "" && fi.Data.as_ref().map_or(0, std::vec::Vec::len) == 0 && fi.Size > 0;
+        Ok(RenameState {
+            mv,
+            dstObjectDir: pathJoin(&[&dstVolumeDir, dstPath]),
+            srcVolumeDir,
+            dstVolumeDir,
+            srcFilePath,
+            dstFilePath,
+            srcDataPath,
+            dstDataPath,
+            dstBuf: Vec::new(),
+            skipParent: String::new(),
+            legacyDataPath: String::new(),
+            legacyEntries: Vec::new(),
+            legacyPreserved: false,
+            healing: fi.Healing(),
+            dataNotInline,
+            oldDataDir: String::new(),
+        })
+    }
+
+    /// readDstMeta reads the current xl.meta of the destination; none yet gives an empty buffer. With the legacy
+    /// format enabled a legacy xl.json is renamed into place first.
+    fn readDstMeta(&self, st: &RenameState<'_>, formatLegacy: bool) -> Result<Vec<u8>> {
+        let err = match xioutil::ReadFile(&st.dstFilePath) {
+            Ok(b) => return Ok(b),
+            Err(err) => err,
+        };
+        // handle situations when dstFilePath is 'file'
+        // for example such as someone is trying to
+        // upload an object such as `prefix/object/xl.meta`
+        // where `prefix/object` is already an object
+        if isSysErrNotDir(&err) {
+            return Err(StorageError::FileAccessDenied.into());
+        }
+        if !osIsNotExist(&err) {
+            return Err(osErrToFileErr(Some(err)).unwrap());
+        }
+        if !formatLegacy {
+            return Ok(Vec::new());
+        }
+        // StorageError::FileNotFound comes here.
+        match self.renameLegacyMetadata(&st.dstVolumeDir, &st.mv.dst.path) {
+            Err(e) if s3lite_errkit::has(&e, &StorageError::FileNotFound) => return Ok(Vec::new()),
+            Err(e) => return Err(e),
+            Ok(()) => {}
+        }
+        match xioutil::ReadFile(&st.dstFilePath) {
+            Ok(b) => Ok(b),
+            Err(e) if osIsNotExist(&e) => Ok(Vec::new()),
+            Err(e) => Err(osErrToFileErr(Some(e)).unwrap()),
+        }
+    }
+
+    /// loadDstMeta loads the destination's xl.meta and moves the legacy data that has to be preserved (could be slow,
+    /// but at max there can be 10,000 parts).
+    async fn loadDstMeta(&self, ctx: &Ctx, st: &mut RenameState<'_>, formatLegacy: bool) -> Result<xlMetaV2> {
+        let xlMeta = self.parseDstMetaOrLegacy(ctx, st, formatLegacy)?;
+        if formatLegacy {
+            st.legacyDataPath = pathJoin(&[&st.dstVolumeDir, &st.mv.dst.path, legacyDataDir]);
+            if st.legacyPreserved {
+                self.moveLegacyEntries(ctx, st).await?;
+            }
+        }
+        Ok(xlMeta)
+    }
+
+    /// parseDstMetaOrLegacy loads the destination's xl.meta and notes in `st` which legacy data has to be preserved.
+    fn parseDstMetaOrLegacy(&self, ctx: &Ctx, st: &mut RenameState<'_>, formatLegacy: bool) -> Result<xlMetaV2> {
+        if !st.dstBuf.is_empty() {
+            let (xlMeta, legacyPreserved) = self.parseDstMeta(ctx, &st.dstBuf, &st.dstFilePath);
+            st.legacyPreserved = legacyPreserved;
+            return Ok(xlMeta);
+        }
+        // It is possible that some drives may not have `xl.meta` file
+        // in such scenarios verify if at least `part.1` files exist
+        // to verify for legacy version.
+        if formatLegacy {
+            // We only need this code if we are moving
+            // from `xl.json` to `xl.meta`, we can avoid
+            // one extra readdir operation here for all
+            // new deployments.
+            st.legacyEntries = self.legacyPartEntries(&st.dstObjectDir)?;
+            st.legacyPreserved = !st.legacyEntries.is_empty();
+        }
+        Ok(xlMetaV2::with_settings(self.host.xl_meta_settings()))
+    }
+
+    /// parseDstMeta parses a non-empty xl.meta of the destination; corrupt content is dropped. The flag tells that
+    /// the content was a legacy xl.json whose data has to be preserved.
+    fn parseDstMeta(&self, ctx: &Ctx, dstBuf: &[u8], dstFilePath: &str) -> (xlMetaV2, bool) {
+        let mut xlMeta = xlMetaV2::with_settings(self.host.xl_meta_settings());
+        if isXL2V1Format(dstBuf) {
+            if xlMeta.Load(dstBuf).is_err() {
+                // Data appears corrupt. Drop data.
+                xlMeta = xlMetaV2::with_settings(self.host.xl_meta_settings());
+            }
+            return (xlMeta, false);
+        }
+        // This code-path is to preserve the legacy data.
+        let legacy: Result<xlMetaV1Object> = serde_json::from_slice(dstBuf).map_err(Into::into);
+        let mut xlMetaLegacy = match legacy {
+            Ok(l) => l,
+            Err(err) => {
+                storageLogOnceIf(ctx, Some(&err), &("read-data-unmarshal-".to_string() + dstFilePath), &[]);
+                // Data appears corrupt. Drop data.
+                return (xlMeta, false);
+            }
+        };
+        xlMetaLegacy.DataDir = legacyDataDir.to_string();
+        if let Err(err) = xlMeta.AddLegacy(xlMetaLegacy) {
+            storageLogOnceIf(ctx, Some(&err), &("read-data-add-legacy-".to_string() + dstFilePath), &[]);
+        }
+        (xlMeta, true)
+    }
+
+    /// legacyPartEntries lists the entries of an object directory that holds legacy `part.N` files, none otherwise.
+    fn legacyPartEntries(&self, objectDir: &str) -> Result<Vec<String>> {
+        let entries = match readDir(&*self.host, objectDir) {
+            Ok(e) => e,
+            Err(err) if s3lite_errkit::has(&err, &StorageError::FileNotFound) => Vec::new(),
+            Err(err) => return Err(osErrToFileErr(Some(err)).unwrap()),
+        };
+        let hasLegacyPart = entries.iter().any(|entry| {
+            entry != xlStorageFormatFile && !entry.ends_with(slashSeparator) && entry.starts_with("part.")
+        });
+        Ok(if hasLegacyPart { entries } else { Vec::new() })
+    }
+
+    /// moveLegacyEntries moves the legacy data of the destination into its legacy data dir.
+    async fn moveLegacyEntries(&self, ctx: &Ctx, st: &RenameState<'_>) -> Result<()> {
+        let s = self;
+        if contextCanceled(ctx) {
+            return Err(ctxCanceledErr(ctx));
+        }
+        if st.legacyEntries.is_empty() {
+            return Ok(());
+        }
+        // legacy data dir means its old content, honor system umask.
+        if let Err(err) = mkdirAll(&*s.host, &st.legacyDataPath, FileMode(0o777), &st.dstVolumeDir) {
+            // any failed mkdir-calls delete them.
+            s.rollbackLegacy(st).await;
+            return Err(osErrToFileErr(Some(err)).unwrap());
+        }
+        for entry in st.legacyEntries.iter() {
+            // Skip xl.meta renames further, also ignore any directories such as `legacyDataDir`
+            if entry == xlStorageFormatFile || entry.ends_with(slashSeparator) {
+                continue;
+            }
+
+            let from = pathJoin(&[&st.dstObjectDir, entry]);
+            if let Err(err) = Rename(&*s.host, &from, &pathJoin(&[&st.legacyDataPath, entry])) {
+                // Any failed rename calls un-roll previous transaction.
+                s.rollbackLegacy(st).await;
+
+                return Err(osErrToFileErr(Some(err)).unwrap());
+            }
+        }
+        Ok(())
+    }
+
+    /// rollbackLegacy un-rolls the preserved legacy data after a failed step.
+    async fn rollbackLegacy(&self, st: &RenameState<'_>) {
+        if st.legacyPreserved {
+            let _ = self.deleteFile(&st.dstVolumeDir, &st.legacyDataPath, true, false).await;
+        }
+    }
+
+    /// commitRename writes the new xl.meta next to the source, moves the data dir and commits the meta file.
+    async fn commitRename(&self, ctx: &Ctx, st: &RenameState<'_>, newDstBuf: &[u8]) -> Result<()> {
+        let s = self;
+        if contextCanceled(ctx) {
+            return Err(ctxCanceledErr(ctx));
+        }
+
+        s.stageNewMeta(ctx, st, newDstBuf).await?;
+
+        if st.dataNotInline {
+            s.renameDataDir(ctx, st).await?;
+        }
+
+        // If we have oldDataDir then we must preserve current xl.meta
+        // as backup, in-case needing renames().
+        if st.oldDataDir != "" {
+            s.backupOldMeta(ctx, st).await?;
+        }
+
+        if contextCanceled(ctx) {
+            return Err(ctxCanceledErr(ctx));
+        }
+
+        // Commit meta-file
+        s.commitMetaFile(st).await?;
+
+        if st.mv.src.volume != s.sys.multipart() {
+            // srcFilePath is some-times the tmp volume, an attempt to
+            // remove the temporary folder is enough since at this point
+            // ideally all transaction should be complete.
+            let _ = Remove(&*s.host, &pathx::dir(&st.srcFilePath));
+        } else {
+            let _ = s.deleteFile(&st.srcVolumeDir, &pathx::dir(&st.srcFilePath), true, false).await;
+        }
+        Ok(())
+    }
+
+    /// stageNewMeta writes the new xl.meta into the source volume.
+    async fn stageNewMeta(&self, ctx: &Ctx, st: &RenameState<'_>, newDstBuf: &[u8]) -> Result<()> {
+        let metaPath = pathJoin(&[&st.mv.src.path, xlStorageFormatFile]);
+        if let Err(err) = self.WriteAll(ctx, &st.mv.src.volume, &metaPath, newDstBuf.to_vec()).await {
+            self.rollbackLegacy(st).await;
+            return Err(osErrToFileErr(Some(err)).unwrap());
+        }
+        diskHealthCheckOK(ctx, None);
+        Ok(())
+    }
+
+    /// renameDataDir moves the data dir of an object that has its xl.meta not saved inline.
+    async fn renameDataDir(&self, ctx: &Ctx, st: &RenameState<'_>) -> Result<()> {
+        let s = self;
+        if st.healing {
+            // renameAll only for objects that have xl.meta not saved inline.
+            // this must be done in healing only, otherwise it is expected
+            // that for fresh PutObject() call dstDataPath can never exist.
+            // if its an overwrite then the caller deletes the DataDir
+            // in a separate RPC call.
+            let _ = s.moveToTrash(&st.dstDataPath, true, false).await;
+
+            // If we are healing we should purge any legacyDataPath content,
+            // that was previously preserved during PutObject() call
+            // on a versioned bucket.
+            let _ = s.moveToTrash(&st.legacyDataPath, true, false).await;
+        }
+        if contextCanceled(ctx) {
+            return Err(ctxCanceledErr(ctx));
+        }
+        if let Err(err) = renameAll(&*s.host, &st.srcDataPath, &st.dstDataPath, &st.skipParent) {
+            // renameAll() creates the object directory before the rename; if the
+            // staged data was already gone, drop it and its parents while empty,
+            // otherwise they outlive the other objects there and are listed as an
+            // empty prefix. The trailing slash removes only an empty directory.
+            s.cleanupFailedRename(st).await;
+            return Err(osErrToFileErr(Some(err)).unwrap());
+        }
+        diskHealthCheckOK(ctx, None);
+        Ok(())
+    }
+
+    /// backupOldMeta preserves the current xl.meta inside the oldDataDir.
+    async fn backupOldMeta(&self, ctx: &Ctx, st: &RenameState<'_>) -> Result<()> {
+        if contextCanceled(ctx) {
+            return Err(ctxCanceledErr(ctx));
+        }
+
+        let backupPath = pathJoin(&[&st.mv.dst.path, &st.oldDataDir, xlStorageFormatFileBackup]);
+        let w = WriteSpec { b: &st.dstBuf, sync: true, skipParent: &st.skipParent };
+        if let Err(err) = self.writeAll(ctx, &st.mv.dst.volume, &backupPath, w).await {
+            self.rollbackLegacy(st).await;
+            return Err(osErrToFileErr(Some(err)).unwrap());
+        }
+        diskHealthCheckOK(ctx, None);
+        Ok(())
+    }
+
+    /// commitMetaFile renames the staged xl.meta over the destination's.
+    async fn commitMetaFile(&self, st: &RenameState<'_>) -> Result<()> {
+        let Err(err) = renameAll(&*self.host, &st.srcFilePath, &st.dstFilePath, &st.skipParent) else {
+            return Ok(());
+        };
+        // As with the data rename, renameAll() may have created the
+        // object directory; drop it and its parents while empty. A moved
+        // data directory keeps it, since the trailing slash removes only an
+        // empty directory.
+        self.cleanupFailedRename(st).await;
+        let err = osErrToFileErr(Some(err)).unwrap();
+        if s3lite_errkit::has(&err, &StorageError::FileNotFound) {
+            // The staged xl.meta disappeared between staging and commit.
+            // This is a write-quorum failure, not a missing object; use a
+            // dedicated error so the object layer returns 503 instead of
+            // mapping it to ObjectNotFound (404).
+            return Err(StorageError::CommitMetaMissing.into());
+        }
+        Err(err)
+    }
+
+    /// cleanupFailedRename un-rolls the preserved legacy data and drops what a failed renameAll() left behind.
+    async fn cleanupFailedRename(&self, st: &RenameState<'_>) {
+        // Any failed rename calls un-roll previous transaction.
+        self.rollbackLegacy(st).await;
+        // if its a partial rename() do not attempt to delete recursively.
+        let _ = self.deleteFile(&st.dstVolumeDir, &st.dstDataPath, false, false).await;
+        let _ = self.deleteFile(&st.dstVolumeDir, &(pathx::dir(&st.dstFilePath) + SlashSeparator), false, false).await;
+    }
+
+    /// logRenameDataError logs a failed RenameData once, unless the failure is an expected one.
+    fn logRenameDataError(&self, ctx: &Ctx, mv: &RenameMove, err: &Error) {
+        let ignoredErrs = [
+            StorageError::FileNotFound,
+            StorageError::VolumeNotFound,
+            StorageError::FileVersionNotFound,
+            StorageError::DiskNotFound,
+            StorageError::UnformattedDisk,
+            StorageError::MaxVersionsExceeded,
+            StorageError::FileAccessDenied,
+        ];
+        if ignoredErrs.iter().any(|e| s3lite_errkit::has(err, e)) || contextCanceled(ctx) {
+            return;
+        }
+        // Only log these errors if context is not yet canceled.
+        storageLogOnceIf(ctx, Some(&anyhow!("drive:{}, srcVolume: {}, srcPath: {}, dstVolume: {}:, dstPath: {} - error {}",
+            self.drivePath,
+            mv.src.volume, mv.src.path,
+            mv.dst.volume, mv.dst.path,
+            err)), &("xl-storage-rename-data-".to_string() + &mv.dst.volume), &[]);
     }
 }

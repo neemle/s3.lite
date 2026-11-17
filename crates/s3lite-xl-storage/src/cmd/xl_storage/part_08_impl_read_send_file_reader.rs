@@ -34,10 +34,56 @@ impl sendFileReader {
     }
 }
 
+/// ByteRange is the window of a file read as a stream: `length` bytes from `offset` (negative length reads to the end).
+#[derive(Clone, Copy, Debug)]
+pub struct ByteRange {
+    pub offset: i64,
+    pub length: i64,
+}
+
+/// SyncFileSource is the content of the blocking CreateFile: `size` bytes read from `reader`.
+pub struct SyncFileSource<'a> {
+    pub size: i64,
+    pub reader: &'a mut (dyn std::io::Read + Send),
+}
+
+/// DirectWrite describes where and how writeAllDirect writes: the file, its expected size, the open flags, the
+/// topmost parent directory that is not created ("" is the drive root) and whether a size mismatch truncates the file.
+#[derive(Clone, Copy, Debug)]
+pub struct DirectWrite<'a> {
+    pub filePath: &'a str,
+    pub fileSize: i64,
+    pub flags: i32,
+    pub skipParent: &'a str,
+    pub truncate: bool,
+}
+
+/// WriteSpec is the content of writeAll and friends: the bytes, whether to fdatasync them and the topmost parent
+/// directory that is not created ("" is the drive root; writeAllMeta stages in the tmp volume and ignores it).
+#[derive(Clone, Copy, Debug)]
+pub struct WriteSpec<'a> {
+    pub b: &'a [u8],
+    pub sync: bool,
+    pub skipParent: &'a str,
+}
+
+/// PartCheck names the part file checkPart looks at: part `partNum` below `path`/`dataDir` of `volumeDir`, expected
+/// to hold `expectedSize` bytes.
+#[derive(Clone, Copy, Debug)]
+pub struct PartCheck<'a> {
+    pub volumeDir: &'a str,
+    pub path: &'a str,
+    pub dataDir: &'a str,
+    pub partNum: isize,
+    pub expectedSize: i64,
+    pub skipAccessCheck: bool,
+}
+
 impl xlStorage {
     // ReadFileStream - Returns the read stream of the file.
-    pub async fn ReadFileStream(&self, ctx: &Ctx, volume: &str, path: &str, offset: i64, length: i64) -> Result<Box<dyn std::io::Read + Send>> {
+    pub async fn ReadFileStream(&self, ctx: &Ctx, volume: &str, path: &str, range: ByteRange) -> Result<Box<dyn std::io::Read + Send>> {
         let s = self;
+        let ByteRange { offset, length } = range;
         if offset < 0 {
             return Err(RequestError::InvalidArgument.into());
         }
@@ -48,31 +94,8 @@ impl xlStorage {
         let filePath = pathJoin(&[&volumeDir, path]);
         checkPathLength(&filePath)?;
 
-        let mut file = match OpenFile(&*s.host, &filePath, readMode, FileMode(0o666)) {
-            Ok(f) => f,
-            Err(err) => {
-                if osIsNotExist(&err) {
-                    if !s.skipAccessChecks(volume)
-                        && let Err(err) = Access(&*s.host, &volumeDir)
-                            && osIsNotExist(&err) {
-                                return Err(StorageError::VolumeNotFound.into());
-                            }
-                    return Err(StorageError::FileNotFound.into());
-                } else if osIsPermission(&err) {
-                    return Err(StorageError::FileAccessDenied.into());
-                } else if isSysErrNotDir(&err) {
-                    return Err(StorageError::FileAccessDenied.into());
-                } else if isSysErrIO(&err) {
-                    return Err(StorageError::FaultyDisk.into());
-                } else if isSysErrTooManyFiles(&err) {
-                    return Err(StorageError::TooManyOpenFiles.into());
-                } else if isSysErrInvalidArg(&err) {
-                    return Err(StorageError::UnsupportedDisk.into());
-                } else {
-                    return Err(err);
-                }
-            }
-        };
+        let mut file = OpenFile(&*s.host, &filePath, readMode, FileMode(0o666))
+            .map_err(|err| s.streamOpenError(err, volume, &volumeDir))?;
 
         if length < 0 {
             return Ok(Box::new(file));
@@ -98,30 +121,36 @@ impl xlStorage {
         Ok(Box::new(sendFileReader { Reader: Box::new(std::io::Read::take(file, length.max(0) as u64)), Closer: None }))
     }
 
-    // CreateFile - creates the file.
-    pub async fn CreateFile(&self, ctx: &Ctx, origvolume: &str, volume: &str, path: &str, fileSize: i64, r: &mut (dyn std::io::Read + Send)) -> Result<()> {
-        let s = self;
-        if origvolume != "" {
-            let origvolumeDir = s.getVolDir(origvolume)?;
-
-            if !s.skipAccessChecks(origvolume) {
-                // Stat a volume entry.
-                if let Err(err) = Access(&*s.host, &origvolumeDir) {
-                    return Err(convertAccessError(err, StorageError::VolumeAccessDenied.into()));
-                }
-            }
+    /// streamOpenError maps the error of opening the file of ReadFileStream.
+    fn streamOpenError(&self, err: Error, volume: &str, volumeDir: &str) -> Error {
+        if osIsNotExist(&err) {
+            self.notFoundOrVolumeMissing(volume, volumeDir)
+        } else if isSysErrNotDir(&err) {
+            StorageError::FileAccessDenied.into()
+        } else if isSysErrInvalidArg(&err) {
+            StorageError::UnsupportedDisk.into()
+        } else {
+            commonOpenError(err)
         }
+    }
 
-        let volumeDir = s.getVolDir(volume)?;
+    // CreateFile - creates the file.
+    pub async fn CreateFile(&self, ctx: &Ctx, origvolume: &str, p: &StoragePath, src: SyncFileSource<'_>) -> Result<()> {
+        let s = self;
+        s.checkOrigVolume(origvolume)?;
 
-        let filePath = pathJoin(&[&volumeDir, path]);
+        let volumeDir = s.getVolDir(&p.volume)?;
+
+        let filePath = pathJoin(&[&volumeDir, &p.path]);
         checkPathLength(&filePath)?;
 
         let parentFilePath = pathx::dir(&filePath);
-        let err = s.writeAllDirect(ctx, &filePath, fileSize, r, oflag::CREATE | oflag::WRONLY | oflag::EXCL, &volumeDir, false);
+        let flags = oflag::CREATE | oflag::WRONLY | oflag::EXCL;
+        let target = DirectWrite { filePath: &filePath, fileSize: src.size, flags, skipParent: &volumeDir, truncate: false };
+        let err = s.writeAllDirect(ctx, target, src.reader);
         // defer func() { if err != nil { if volume == sysMetaTmpBucket { removeAll(parentFilePath) } } }()
         if err.is_err()
-            && volume == s.sys.tmp() {
+            && p.volume == s.sys.tmp() {
                 // only cleanup parent path if the
                 // parent volume name is the tmp volume
                 let _ = removeAll(&*s.host, &parentFilePath);
@@ -129,58 +158,40 @@ impl xlStorage {
         err
     }
 
-    pub fn writeAllDirect(&self, ctx: &Ctx, filePath: &str, fileSize: i64, r: &mut dyn std::io::Read, flags: i32, skipParent: &str, truncate: bool) -> Result<()> {
+    pub fn writeAllDirect(&self, ctx: &Ctx, target: DirectWrite<'_>, r: &mut dyn std::io::Read) -> Result<()> {
         let s = self;
         if contextCanceled(ctx) {
             return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into());
         }
 
-        let mut skipParent = skipParent.to_string();
-        if skipParent == "" {
-            skipParent = s.drivePath.clone();
-        }
+        let skipParent = if target.skipParent == "" { s.drivePath.as_str() } else { target.skipParent };
 
+        let fileSize = target.fileSize;
         let odirectEnabled = s.host.odirect_enabled() && s.oDirect && fileSize > 0;
 
         // Create top level directories if they don't exist, then open the file.
-        let mut w = match openFileAll(&*s.host, filePath, flags, odirectEnabled, &skipParent) {
+        let mut w = match openFileAll(&*s.host, target.filePath, target.flags, odirectEnabled, skipParent) {
             Ok(w) => w,
             Err(err) => return Err(osErrToFileErr(Some(err)).unwrap()),
         };
 
-        let mut bufp: Box<disk::AlignedBuf>;
         let small = fileSize <= xioutil::SmallBlock as i64;
-        if small {
-            bufp = xioutil::ODirectPoolSmall.Get();
-        } else {
-            bufp = xioutil::ODirectPoolLarge.Get();
-        }
+        let mut bufp: Box<disk::AlignedBuf> = if small { xioutil::ODirectPoolSmall.Get() } else { xioutil::ODirectPoolLarge.Get() };
 
         let res: Result<()> = (|| {
-            let written: i64;
             // diskHealthWriter takes ownership of a writer, so hand it a dup of the descriptor.
             let mut hw = diskHealthWriter(ctx, Box::new(w.try_clone()?));
-            if odirectEnabled {
-                written = xioutil::CopyAligned(&mut hw, r, &mut bufp[..], fileSize, &w)?;
+            let written = if odirectEnabled {
+                xioutil::CopyAligned(&mut hw, r, &mut bufp[..], fileSize, &w)?
             } else {
-                written = xioutil::io_CopyBuffer(&mut hw, r, &mut bufp[..])?;
-            }
+                xioutil::io_CopyBuffer(&mut hw, r, &mut bufp[..])?
+            };
 
             // (Go closes w and returns err on copy failure; w closes on drop here.)
-            if written < fileSize && fileSize >= 0 {
-                if truncate {
-                    let _ = w.set_len(0); // zero-in the file size to indicate that its unreadable
-                }
-                return Err(StorageError::LessData.into());
-            } else if written > fileSize && fileSize >= 0 {
-                if truncate {
-                    let _ = w.set_len(0); // zero-in the file size to indicate that its unreadable
-                }
-                return Err(StorageError::MoreData.into());
-            }
+            checkWritten(&w, written, &target)?;
 
             // Only interested in flushing the size_t not mtime/atime
-            Fdatasync(&*s.host, &w, filePath)?;
+            Fdatasync(&*s.host, &w, target.filePath)?;
 
             // Dealing with error returns from close() - 'man 2 close'
             //
@@ -202,7 +213,7 @@ impl xlStorage {
     }
 
     // writeAllMeta - writes all metadata to a temp file and then links it to the final destination.
-    pub async fn writeAllMeta(&self, ctx: &Ctx, volume: &str, path: &str, b: &[u8], sync: bool) -> Result<()> {
+    pub async fn writeAllMeta(&self, ctx: &Ctx, volume: &str, path: &str, w: WriteSpec<'_>) -> Result<()> {
         let s = self;
         if contextCanceled(ctx) {
             return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into());
@@ -217,7 +228,7 @@ impl xlStorage {
 
         let tmpFilePath = pathJoin(&[&tmpVolumeDir, &mustGetUUID()]);
         let err: Result<()> = (|| {
-            s.writeAllInternal(ctx, &tmpFilePath, b, sync, &tmpVolumeDir)?;
+            s.writeAllInternal(ctx, &tmpFilePath, WriteSpec { skipParent: &tmpVolumeDir, ..w })?;
 
             renameAll(&*s.host, &tmpFilePath, &filePath, &volumeDir)
         })();
@@ -229,8 +240,9 @@ impl xlStorage {
     }
 
     // Create or truncate an existing file before writing
-    pub fn writeAllInternal(&self, ctx: &Ctx, filePath: &str, b: &[u8], sync: bool, skipParent: &str) -> Result<()> {
+    pub fn writeAllInternal(&self, ctx: &Ctx, filePath: &str, w: WriteSpec<'_>) -> Result<()> {
         let s = self;
+        let WriteSpec { b, sync, skipParent } = w;
         let flags = oflag::CREATE | oflag::WRONLY | oflag::TRUNC;
 
         let mut w: std::fs::File;
@@ -242,7 +254,8 @@ impl xlStorage {
             // This is an optimization mainly to ensure faster I/O.
             if b.len() > xioutil::DirectioAlignSize as usize {
                 let mut r = std::io::Cursor::new(b);
-                return s.writeAllDirect(ctx, filePath, b.len() as i64, &mut r, flags, skipParent, true);
+                let target = DirectWrite { filePath, fileSize: b.len() as i64, flags, skipParent, truncate: true };
+                return s.writeAllDirect(ctx, target, &mut r);
             }
             w = s.openFileSync(filePath, flags, skipParent)?;
         } else {
@@ -265,7 +278,7 @@ impl xlStorage {
         fsops::close(w).map_err(Into::into)
     }
 
-    pub async fn writeAll(&self, ctx: &Ctx, volume: &str, path: &str, b: &[u8], sync: bool, skipParent: &str) -> Result<()> {
+    pub async fn writeAll(&self, ctx: &Ctx, volume: &str, path: &str, w: WriteSpec<'_>) -> Result<()> {
         let s = self;
         if contextCanceled(ctx) {
             return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into());
@@ -276,7 +289,7 @@ impl xlStorage {
         let filePath = pathJoin(&[&volumeDir, path]);
         checkPathLength(&filePath)?;
 
-        s.writeAllInternal(ctx, &filePath, b, sync, skipParent)
+        s.writeAllInternal(ctx, &filePath, w)
     }
 
     pub async fn WriteAll(&self, ctx: &Ctx, volume: &str, path: &str, b: Vec<u8>) -> Result<()> {
@@ -290,7 +303,7 @@ impl xlStorage {
 
         let volumeDir = s.getVolDir(volume)?;
 
-        s.writeAll(ctx, volume, path, &b, true, &volumeDir).await
+        s.writeAll(ctx, volume, path, WriteSpec { b: &b, sync: true, skipParent: &volumeDir }).await
     }
 
     // AppendFile - append a byte array at path, if file doesn't exist at
@@ -299,12 +312,8 @@ impl xlStorage {
         let s = self;
         let volumeDir = s.getVolDir(volume)?;
 
-        if !s.skipAccessChecks(volume) {
-            // Stat a volume entry.
-            if let Err(err) = Access(&*s.host, &volumeDir) {
-                return Err(convertAccessError(err, StorageError::VolumeAccessDenied.into()));
-            }
-        }
+        // Stat a volume entry.
+        s.checkVolumeAccess(volume, &volumeDir, StorageError::VolumeAccessDenied)?;
 
         let filePath = pathJoin(&[&volumeDir, path]);
         checkPathLength(&filePath)?;
@@ -321,40 +330,47 @@ impl xlStorage {
 
     // checkPart is a light check of an existing and size of a part, without doing a bitrot operation
     // For any unexpected error, return checkPartUnknown (zero)
-    pub fn checkPart(&self, volumeDir: &str, path: &str, dataDir: &str, partNum: isize, expectedSize: i64, skipAccessCheck: bool) -> i32 {
+    pub fn checkPart(&self, c: &PartCheck<'_>) -> i32 {
         let s = self;
-        let mut resp: i32 = 0;
-        let partPath = pathJoin(&[path, dataDir, &format!("part.{partNum}")]);
-        let filePath = pathJoin(&[volumeDir, &partPath]);
+        let partPath = pathJoin(&[c.path, c.dataDir, &format!("part.{}", c.partNum)]);
+        let filePath = pathJoin(&[c.volumeDir, &partPath]);
         let st = match Lstat(&*s.host, &filePath) {
             Ok(st) => st,
-            Err(err) => {
-                if osIsNotExist(&err)
-                    && !skipAccessCheck {
-                        // Stat a volume entry.
-                        if let Err(verr) = Access(&*s.host, volumeDir) {
-                            if osIsNotExist(&verr) {
-                                resp = checkPartVolumeNotFound;
-                            }
-                            return resp;
-                        }
-                    }
-                if let Some(e) = osErrToFileErr(Some(err))
-                    && s3lite_errkit::has(&e, &StorageError::FileNotFound) {
-                        resp = checkPartFileNotFound;
-                    }
-                return resp;
-            }
+            Err(err) => return s.checkPartLstatError(c, err),
         };
         if st.is_dir() {
-            resp = checkPartFileNotFound;
-            return resp;
+            return checkPartFileNotFound;
         }
         // Check if shard is truncated.
-        if (st.len() as i64) < expectedSize {
-            resp = checkPartFileCorrupt;
-            return resp;
+        if (st.len() as i64) < c.expectedSize {
+            return checkPartFileCorrupt;
         }
         checkPartSuccess
     }
+
+    /// checkPartLstatError classifies why the part file could not be stat'ed.
+    fn checkPartLstatError(&self, c: &PartCheck<'_>, err: Error) -> i32 {
+        // Stat a volume entry.
+        if osIsNotExist(&err) && !c.skipAccessCheck && let Err(verr) = Access(&*self.host, c.volumeDir) {
+            return if osIsNotExist(&verr) { checkPartVolumeNotFound } else { checkPartUnknown };
+        }
+        match osErrToFileErr(Some(err)) {
+            Some(e) if s3lite_errkit::has(&e, &StorageError::FileNotFound) => checkPartFileNotFound,
+            _ => checkPartUnknown,
+        }
+    }
+}
+
+/// checkWritten verifies that exactly `target.fileSize` bytes were written (a negative size accepts any amount); a
+/// mismatch zeroes the file when `target.truncate` is set so that it reads as unreadable.
+fn checkWritten(file: &std::fs::File, written: i64, target: &DirectWrite<'_>) -> Result<()> {
+    let fileSize = target.fileSize;
+    if fileSize < 0 || written == fileSize {
+        return Ok(());
+    }
+    if target.truncate {
+        let _ = file.set_len(0); // zero-in the file size to indicate that its unreadable
+    }
+    let err = if written < fileSize { StorageError::LessData } else { StorageError::MoreData };
+    Err(err.into())
 }

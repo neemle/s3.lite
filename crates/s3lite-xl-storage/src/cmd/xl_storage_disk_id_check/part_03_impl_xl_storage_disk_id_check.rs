@@ -46,54 +46,46 @@ impl xlStorageDiskIDCheck {
     pub async fn DeleteVersions(&self, ctx: &Ctx, volume: &str, versions: Vec<FileInfoVersions>, opts: DeleteOptions) -> Vec<Option<Error>> {
         let p = self;
         // Merely for tracing storage
-        let mut path = String::new();
-        if !versions.is_empty() {
-            path = versions[0].Name.clone();
-        }
-        let mut errs: Vec<Option<Error>> = (0..versions.len()).map(|_| None).collect();
-        let (ctx, done) = match p.TrackDiskHealth(ctx, storageMetricDeleteVersions, &[volume, &path]).await {
-            Ok(v) => v,
-            Err(err) => {
-                // NOTE: Go uses ctx.Err() here (nil unless the ctx itself was canceled).
-                for i in 0..errs.len() {
-                    errs[i] = ctx.err().map(Into::into);
-                }
-                return errs;
-            }
+        let path = versions.first().map(|v| v.Name.clone()).unwrap_or_default();
+        let Ok((ctx, done)) = p.TrackDiskHealth(ctx, storageMetricDeleteVersions, &[volume, &path]).await else {
+            // NOTE: Go uses ctx.Err() here (nil unless the ctx itself was canceled).
+            return versions.iter().map(|_| ctx.err().map(Into::into)).collect();
         };
 
         let nversions = versions.clone();
-        errs = p.storage.DeleteVersions(&ctx, volume, versions, opts).await;
+        let errs = p.storage.DeleteVersions(&ctx, volume, versions, opts).await;
         let err = errs.iter().find_map(Option::as_ref);
 
         // defer func() { ... }()
         if !p.storage.skipAccessChecks(volume) {
-            let mut permanentDeletes: u64 = 0;
-            let mut deleteMarkers: u64 = 0;
-
-            for (i, nerr) in errs.iter().enumerate() {
-                if nerr.is_some() {
-                    continue;
-                }
-                for fi in nversions[i].Versions.iter() {
-                    if fi.Deleted {
-                        // Delete markers are a write operation not a permanent delete.
-                        deleteMarkers += 1;
-                        continue;
-                    }
-                    permanentDeletes += 1;
-                }
-            }
-            if deleteMarkers > 0 {
-                let _ = p.storage.setWriteAttribute(p.totalWrites.fetch_add(deleteMarkers, Ordering::SeqCst) + deleteMarkers); // Go ignores the returned error
-            }
-            if permanentDeletes > 0 {
-                let _ = p.storage.setDeleteAttribute(p.totalDeletes.fetch_add(permanentDeletes, Ordering::SeqCst) + permanentDeletes); // Go ignores the returned error
-            }
+            p.countDeletedVersions(&errs, &nversions);
         }
         done(0, err);
 
         errs
+    }
+
+    // countDeletedVersions adds the successfully deleted versions to the write (delete markers) and delete counters.
+    fn countDeletedVersions(&self, errs: &[Option<Error>], versions: &[FileInfoVersions]) {
+        let p = self;
+        let mut permanentDeletes: u64 = 0;
+        let mut deleteMarkers: u64 = 0;
+
+        let succeeded = errs.iter().zip(versions).filter(|(nerr, _)| nerr.is_none());
+        for fi in succeeded.flat_map(|(_, v)| v.Versions.iter()) {
+            if fi.Deleted {
+                // Delete markers are a write operation not a permanent delete.
+                deleteMarkers += 1;
+            } else {
+                permanentDeletes += 1;
+            }
+        }
+        if deleteMarkers > 0 {
+            let _ = p.storage.setWriteAttribute(p.totalWrites.fetch_add(deleteMarkers, Ordering::SeqCst) + deleteMarkers); // Go ignores the returned error
+        }
+        if permanentDeletes > 0 {
+            let _ = p.storage.setDeleteAttribute(p.totalDeletes.fetch_add(permanentDeletes, Ordering::SeqCst) + permanentDeletes); // Go ignores the returned error
+        }
     }
 
     pub async fn VerifyFile(&self, ctx: &Ctx, volume: &str, path: &str, fi: FileInfo) -> Result<Box<CheckPartsResp>> {
@@ -119,60 +111,65 @@ impl xlStorageDiskIDCheck {
         r
     }
 
-    pub async fn DeleteVersion(&self, ctx: &Ctx, volume: &str, path: &str, fi: FileInfo, forceDelMarker: bool, opts: DeleteOptions) -> Result<()> {
+    pub async fn DeleteVersion(&self, ctx: &Ctx, sp: StoragePath, fi: FileInfo, del: DeleteVersionOpts) -> Result<()> {
         let p = self;
-        let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricDeleteVersion, &[volume, path]).await?;
+        let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricDeleteVersion, &[&sp.volume, &sp.path]).await?;
 
         let w = xioutil::NewDeadlineWorker(p.storage.host.drive_max_timeout());
         let storage = p.storage.clone();
-        let (volume_, path_) = (volume.to_string(), path.to_string());
         let fiDeleted = fi.Deleted;
-        let undoWrite = opts.UndoWrite;
+        let undoWrite = del.opts.UndoWrite;
+        let writesData = !p.storage.skipAccessChecks(&sp.volume);
         let r = workerRun(&ctx, w, move |ctx| async move {
-            let req = DeleteVersionReq { volume: &volume_, path: &path_, fi, forceDelMarker, opts };
+            let req = DeleteVersionReq { volume: &sp.volume, path: &sp.path, fi, forceDelMarker: del.forceDelMarker, opts: del.opts };
             storage.DeleteVersion(&ctx, req).await
         }).await;
 
         // defer func() { ... }()
-        if r.is_ok() && !p.storage.skipAccessChecks(volume) {
-            if undoWrite {
-                let _ = p.storage.setWriteAttribute(p.totalWrites.fetch_add(u64::MAX, Ordering::SeqCst).wrapping_add(u64::MAX)); // Go ignores the returned error
-            } else if fiDeleted {
-                // Delete markers are a write operation not a permanent delete.
-                let _ = p.storage.setWriteAttribute(p.totalWrites.fetch_add(1, Ordering::SeqCst) + 1); // Go ignores the returned error
-            } else {
-                let _ = p.storage.setDeleteAttribute(p.totalDeletes.fetch_add(1, Ordering::SeqCst) + 1); // Go ignores the returned error
-            }
+        if r.is_ok() && writesData {
+            p.countDeleteVersion(undoWrite, fiDeleted);
         }
         let err = errOf(&r);
         done(0, err);
         r
     }
 
-    pub async fn UpdateMetadata(&self, ctx: &Ctx, volume: &str, path: &str, fi: FileInfo, opts: UpdateMetadataOpts) -> Result<()> {
+    // countDeleteVersion updates the write or delete counter for one successful DeleteVersion.
+    fn countDeleteVersion(&self, undoWrite: bool, fiDeleted: bool) {
         let p = self;
-        let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricUpdateMetadata, &[volume, path]).await?;
+        if undoWrite {
+            let _ = p.storage.setWriteAttribute(p.totalWrites.fetch_add(u64::MAX, Ordering::SeqCst).wrapping_add(u64::MAX)); // Go ignores the returned error
+        } else if fiDeleted {
+            // Delete markers are a write operation not a permanent delete.
+            let _ = p.storage.setWriteAttribute(p.totalWrites.fetch_add(1, Ordering::SeqCst) + 1); // Go ignores the returned error
+        } else {
+            let _ = p.storage.setDeleteAttribute(p.totalDeletes.fetch_add(1, Ordering::SeqCst) + 1); // Go ignores the returned error
+        }
+    }
+
+    pub async fn UpdateMetadata(&self, ctx: &Ctx, sp: StoragePath, fi: FileInfo, opts: UpdateMetadataOpts) -> Result<()> {
+        let p = self;
+        let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricUpdateMetadata, &[&sp.volume, &sp.path]).await?;
 
         let w = xioutil::NewDeadlineWorker(p.storage.host.drive_max_timeout());
         let storage = p.storage.clone();
-        let (volume, path) = (volume.to_string(), path.to_string());
         let r = workerRun(&ctx, w, move |ctx| async move {
-            storage.UpdateMetadata(&ctx, VolumePath { volume: &volume, path: &path }, fi, opts).await
+            storage.UpdateMetadata(&ctx, VolumePath { volume: &sp.volume, path: &sp.path }, fi, opts).await
         }).await;
         let err = errOf(&r);
         done(0, err);
         r
     }
 
-    pub async fn WriteMetadata(&self, ctx: &Ctx, origvolume: &str, volume: &str, path: &str, fi: FileInfo) -> Result<()> {
+    pub async fn WriteMetadata(&self, ctx: &Ctx, origvolume: &str, sp: StoragePath, fi: FileInfo) -> Result<()> {
         let p = self;
-        let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricWriteMetadata, &[volume, path]).await?;
+        let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricWriteMetadata, &[&sp.volume, &sp.path]).await?;
 
         let w = xioutil::NewDeadlineWorker(p.storage.host.drive_max_timeout());
         let storage = p.storage.clone();
-        let (origvolume, volume, path) = (origvolume.to_string(), volume.to_string(), path.to_string());
+        let origvolume = origvolume.to_string();
         let r = workerRun(&ctx, w, move |ctx| async move {
-            let target = MetaTarget { origvolume: &origvolume, volume: &volume, path: &path };
+            let target = MetaTarget { origvolume: &origvolume, volume: &sp.volume, path: &sp.path };
             storage.WriteMetadata(&ctx, target, fi).await
         }).await;
         let err = errOf(&r);
@@ -180,15 +177,14 @@ impl xlStorageDiskIDCheck {
         r
     }
 
-    pub async fn ReadVersion(&self, ctx: &Ctx, origvolume: &str, volume: &str, path: &str, versionID: &str, opts: ReadOptions) -> Result<FileInfo> {
+    pub async fn ReadVersion(&self, ctx: &Ctx, loc: VersionLoc, opts: ReadOptions) -> Result<FileInfo> {
         let p = self;
-        let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricReadVersion, &[volume, path]).await?;
+        let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricReadVersion, &[&loc.path.volume, &loc.path.path]).await?;
 
         let storage = p.storage.clone();
-        let (origvolume, volume, path, versionID) = (origvolume.to_string(), volume.to_string(), path.to_string(), versionID.to_string());
         let c = ctx.clone();
         let r = xioutil::WithDeadline::<FileInfo, _, _>(ctx.to_token().clone(), {  p.storage.host.drive_max_timeout() }, move |_| async move {
-            storage.ReadVersion(&c, &origvolume, &volume, &path, &versionID, opts).await
+            storage.ReadVersion(&c, &loc, opts).await
         }).await;
         let err = errOf(&r);
         done(0, err);
@@ -270,17 +266,29 @@ impl xlStorageDiskIDCheck {
     }
 }
 
-pub fn storageTrace(nodeName: String, s: storageMetric, startTime: std::time::SystemTime, duration: Duration, path: &str, size: i64, err: &str, custom: HashMap<String, String>) -> admin_types::TraceInfo {
+// StorageTrace is one finished storage call as reported to the trace subscribers.
+pub struct StorageTrace<'a> {
+    pub nodeName: String,
+    pub s: storageMetric,
+    pub startTime: std::time::SystemTime,
+    pub duration: Duration,
+    pub path: &'a str,
+    pub size: i64,
+    pub err: &'a str,
+    pub custom: HashMap<String, String>,
+}
+
+pub fn storageTrace(t: StorageTrace<'_>) -> admin_types::TraceInfo {
     admin_types::TraceInfo {
         TraceType: admin_types::TraceStorage,
-        Time: startTime.into(),
-        NodeName: nodeName,
-        FuncName: "storage.".to_string() + &storageMetric_String(s as i64),
-        Duration: duration,
-        Bytes: size,
-        Path: path.to_string(),
-        Error: err.to_string(),
-        Custom: custom,
+        Time: t.startTime.into(),
+        NodeName: t.nodeName,
+        FuncName: "storage.".to_string() + &storageMetric_String(t.s as i64),
+        Duration: t.duration,
+        Bytes: t.size,
+        Path: t.path.to_string(),
+        Error: t.err.to_string(),
+        Custom: t.custom,
         ..Default::default()
     }
 }
@@ -297,31 +305,47 @@ impl xlStorageDiskIDCheck {
             let duration = startInstant.elapsed();
 
             p.apiCalls[s as usize].fetch_add(1, Ordering::SeqCst);
-            if let Some(e) = err
-                && (s3lite_errkit::has(e, &StorageError::FaultyDisk) ||
-                    s3lite_errkit::has(e, &StorageError::FaultyRemoteDisk) ||
-                    s3lite_ctx::is_deadline_exceeded(e)) {
-                    p.totalErrsAvailability.fetch_add(1, Ordering::SeqCst);
-                    if s3lite_ctx::is_deadline_exceeded(e) {
-                        p.totalErrsTimeout.fetch_add(1, Ordering::SeqCst);
-                    }
-                }
-
+            p.countAvailabilityErr(err);
             p.apiLatencies[s as usize].add(duration);
 
             if trace {
-                let mut custom: HashMap<String, String> = HashMap::with_capacity(2);
-                let mut paths2: Vec<String> = vec![p.String()];
-                paths2.extend(paths.iter().cloned());
-                let mut errStr = String::new();
-                if let Some(e) = err {
-                    errStr = e.to_string();
-                }
-                custom.insert("total-errs-timeout".to_string(), p.totalErrsTimeout.load(Ordering::SeqCst).to_string());
-                custom.insert("total-errs-availability".to_string(), p.totalErrsAvailability.load(Ordering::SeqCst).to_string());
-                p.storage.host.trace().Publish(storageTrace(p.storage.host.local_node_name(), s, startTime, duration, &paths2.join(" "), sz, &errStr, custom));
+                let errStr = err.map(std::string::ToString::to_string).unwrap_or_default();
+                p.storage.host.trace().Publish(storageTrace(StorageTrace {
+                    nodeName: p.storage.host.local_node_name(), s, startTime, duration,
+                    path: &p.tracePath(&paths), size: sz, err: &errStr, custom: p.traceCustom(),
+                }));
             }
         })
+    }
+
+    // countAvailabilityErr counts a faulty-drive or deadline error in the availability (and timeout) error counters.
+    fn countAvailabilityErr(&self, err: Option<&Error>) {
+        let p = self;
+        if let Some(e) = err
+            && (s3lite_errkit::has(e, &StorageError::FaultyDisk) ||
+                s3lite_errkit::has(e, &StorageError::FaultyRemoteDisk) ||
+                s3lite_ctx::is_deadline_exceeded(e)) {
+                p.totalErrsAvailability.fetch_add(1, Ordering::SeqCst);
+                if s3lite_ctx::is_deadline_exceeded(e) {
+                    p.totalErrsTimeout.fetch_add(1, Ordering::SeqCst);
+                }
+            }
+    }
+
+    // tracePath is the drive and the paths of a call as one space separated trace path.
+    fn tracePath(&self, paths: &[String]) -> String {
+        let mut all: Vec<String> = vec![self.String()];
+        all.extend(paths.iter().cloned());
+        all.join(" ")
+    }
+
+    // traceCustom is the error counters attached to every storage trace.
+    fn traceCustom(&self) -> HashMap<String, String> {
+        let p = self;
+        let mut custom: HashMap<String, String> = HashMap::with_capacity(2);
+        custom.insert("total-errs-timeout".to_string(), p.totalErrsTimeout.load(Ordering::SeqCst).to_string());
+        custom.insert("total-errs-availability".to_string(), p.totalErrsAvailability.load(Ordering::SeqCst).to_string());
+        custom
     }
 }
 

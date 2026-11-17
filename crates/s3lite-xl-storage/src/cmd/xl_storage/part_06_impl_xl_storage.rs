@@ -165,7 +165,7 @@ impl xlStorage {
             // xl.meta must still exist for other versions, dataDir is purged.
             let wbuf = xlMeta.AppendTo(metaDataPoolGet())?;
             // defer metaDataPoolPut(buf)
-            let r = s.writeAllMeta(ctx, volume, &pathJoin(&[path, xlStorageFormatFile]), &wbuf, true).await;
+            let r = s.writeAllMeta(ctx, volume, &pathJoin(&[path, xlStorageFormatFile]), WriteSpec { b: &wbuf, sync: true, skipParent: "" }).await;
             metaDataPoolPut(wbuf);
             return r;
         }
@@ -218,7 +218,7 @@ impl xlStorage {
         let wbuf = xlMeta.AppendTo(metaDataPoolGet())?;
         // defer metaDataPoolPut(wbuf)
 
-        let r = s.writeAllMeta(ctx, volume, &pathJoin(&[path, xlStorageFormatFile]), &wbuf, !opts.NoPersistence).await;
+        let r = s.writeAllMeta(ctx, volume, &pathJoin(&[path, xlStorageFormatFile]), WriteSpec { b: &wbuf, sync: !opts.NoPersistence, skipParent: "" }).await;
         metaDataPoolPut(wbuf);
         metaDataPoolPut(buf);
         r
@@ -246,7 +246,7 @@ impl xlStorage {
         // this is currently used by
         // - emphemeral objects such as objects created during listObjects() calls
         let ok = volume == s.sys.multipart(); // - newMultipartUpload() call must be synced to drives.
-        let r = s.writeAll(ctx, volume, &pathJoin(&[path, xlStorageFormatFile]), &buf, ok, "").await;
+        let r = s.writeAll(ctx, volume, &pathJoin(&[path, xlStorageFormatFile]), WriteSpec { b: &buf, sync: ok, skipParent: "" }).await;
         metaDataPoolPut(buf);
         r
     }

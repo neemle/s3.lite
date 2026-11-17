@@ -30,8 +30,7 @@ impl xlStorage {
         }
 
         let volumeDir = s.getVolDir(volume)?;
-        let baseDir = pathJoin(&[&volumeDir, &(path.to_string() + slashSeparator)]);
-        let metaPath = pathx::join(&[baseDir.as_str(), xlStorageFormatFile]);
+        let metaPath = pathx::join(&[abandonedBaseDir(&volumeDir, path).as_str(), xlStorageFormatFile]);
         let buf = s.readAllData(ctx, volume, &volumeDir, &metaPath).await?;
         // defer metaDataPoolPut(buf)
 
@@ -40,6 +39,36 @@ impl xlStorage {
         }
         let mut xl = xlMetaV2::with_settings(self.host.xl_meta_settings());
         xl.LoadOrConvert(&buf)?;
+        let wantDirs = s.deleteStrayDataDirs(ctx, &volumeDir, path, &xl).await?;
+
+        // Do the same for inline data
+        let staleInline = staleInlineEntries(&xl, &wantDirs)?;
+
+        // Nothing to delete
+        if staleInline.is_empty() {
+            return Ok(());
+        }
+
+        // Delete excessive inline entries.
+        let dirRefs: Vec<&str> = staleInline.iter().map(std::string::String::as_str).collect();
+        if xl.data.remove(&dirRefs)
+            && let Ok(newBuf) = xl.AppendTo(metaDataPoolGet()) {
+                // defer metaDataPoolPut(newBuf)
+                // NOTE: Go writes `buf` (not newBuf) here; kept 1:1.
+                let r = s.WriteAll(ctx, volume, &pathJoin(&[path, xlStorageFormatFile]), buf.clone()).await;
+                metaDataPoolPut(newBuf);
+                metaDataPoolPut(buf);
+                return r;
+            }
+        metaDataPoolPut(buf);
+        Ok(())
+    }
+
+    /// deleteStrayDataDirs deletes the UUID-named directories of an object that its metadata does not reference and
+    /// returns the data directories the metadata does reference.
+    async fn deleteStrayDataDirs(&self, ctx: &Ctx, volumeDir: &str, path: &str, xl: &xlMetaV2) -> Result<Vec<String>> {
+        let s = self;
+        let baseDir = abandonedBaseDir(volumeDir, path);
         let mut foundDirs: HashSet<String> = HashSet::with_capacity(xl.versions.len());
         readDirFn(&*s.host, &baseDir, |name: String, typ: FileMode| -> Result<()> {
             if !typ.is_dir() {
@@ -62,53 +91,31 @@ impl xlStorage {
         // Delete excessive directories.
         // Do not abort on context errors.
         for dir in foundDirs.iter() {
-            let toRemove = pathJoin(&[&volumeDir, path, &(dir.clone() + SlashSeparator)]);
-            let err = s.deleteFile(&volumeDir, &toRemove, true, true).await;
+            let toRemove = pathJoin(&[volumeDir, path, &(dir.clone() + SlashSeparator)]);
+            let err = s.deleteFile(volumeDir, &toRemove, true, true).await;
             diskHealthCheckOK(ctx, err.as_ref().err());
             err?;
         }
-
-        // Do the same for inline data
-        let (mut dirs, lerr) = xl.data.list();
-        lerr?;
-
-        // Clear and repopulate
-        foundDirs.clear();
-
-        // Populate into map
-        for k in dirs.iter() {
-            foundDirs.insert(k.clone());
-        }
-
-        // Delete all directories we expect to be there.
-        for dir in wantDirs.iter() {
-            foundDirs.remove(dir);
-        }
-
-        // Nothing to delete
-        if foundDirs.is_empty() {
-            return Ok(());
-        }
-
-        // Delete excessive inline entries.
-        // Convert to slice.
-        dirs.clear();
-        for dir in foundDirs.iter() {
-            dirs.push(dir.clone());
-        }
-        let dirRefs: Vec<&str> = dirs.iter().map(std::string::String::as_str).collect();
-        if xl.data.remove(&dirRefs)
-            && let Ok(newBuf) = xl.AppendTo(metaDataPoolGet()) {
-                // defer metaDataPoolPut(newBuf)
-                // NOTE: Go writes `buf` (not newBuf) here; kept 1:1.
-                let r = s.WriteAll(ctx, volume, &pathJoin(&[path, xlStorageFormatFile]), buf.clone()).await;
-                metaDataPoolPut(newBuf);
-                metaDataPoolPut(buf);
-                return r;
-            }
-        metaDataPoolPut(buf);
-        Ok(())
+        Ok(wantDirs)
     }
+}
+
+/// abandonedBaseDir is the directory of an object below its volume directory, with a trailing slash.
+fn abandonedBaseDir(volumeDir: &str, path: &str) -> String {
+    pathJoin(&[volumeDir, &(path.to_string() + slashSeparator)])
+}
+
+/// staleInlineEntries lists the inline data entries of `xl` that no data directory in `wantDirs` refers to.
+fn staleInlineEntries(xl: &xlMetaV2, wantDirs: &[String]) -> Result<Vec<String>> {
+    let (keys, lerr) = xl.data.list();
+    lerr?;
+
+    // Populate into map, then drop all directories we expect to be there.
+    let mut found: HashSet<String> = keys.into_iter().collect();
+    for dir in wantDirs {
+        found.remove(dir);
+    }
+    Ok(found.into_iter().collect())
 }
 
 pub fn convertAccessError(err: Error, permErr: Error) -> Error {

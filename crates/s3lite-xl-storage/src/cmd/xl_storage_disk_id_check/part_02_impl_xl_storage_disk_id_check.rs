@@ -51,8 +51,9 @@ impl xlStorageDiskIDCheck {
         p.storage.Healing()
     }
 
-    pub async fn NSScanner(&self, ctx: &Ctx, cache: dataUsageCache, updates: Option<tokio::sync::mpsc::Sender<dataUsageEntry>>, scanMode: admin_types::HealScanMode, _: Box<dyn Fn() -> bool + Send + Sync>) -> Result<dataUsageCache> {
+    pub async fn NSScanner(&self, ctx: &Ctx, cache: dataUsageCache, opts: NSScannerOpts) -> Result<dataUsageCache> {
         let p = self;
+        let NSScannerOpts { updates, scanMode, .. } = opts;
         if contextCanceled(ctx) {
             xioutil::SafeClose(updates);
             return Err(ctxErr(ctx));
@@ -125,6 +126,38 @@ impl xlStorageDiskIDCheck {
         Err(StorageError::DiskNotFound.into())
     }
 
+    // fillMetrics sets the per-drive counters (and, when asked for, the API metrics) of a DiskInfo.
+    fn fillMetrics(&self, info: &mut DiskInfo, withMetrics: bool) {
+        let p = self;
+        if withMetrics {
+            info.Metrics = p.getMetrics();
+        }
+        info.Metrics.TotalWrites = p.totalWrites.load(Ordering::SeqCst);
+        info.Metrics.TotalDeletes = p.totalDeletes.load(Ordering::SeqCst);
+        info.Metrics.TotalWaiting = p.health.waiting.load(Ordering::SeqCst) as u32;
+        info.Metrics.TotalErrorsTimeout = p.totalErrsTimeout.load(Ordering::SeqCst);
+        info.Metrics.TotalErrorsAvailability = p.totalErrsAvailability.load(Ordering::SeqCst);
+    }
+
+    // backendDiskInfo reads the DiskInfo of the backend and checks it against the cached disk ID.
+    async fn backendDiskInfo(&self, ctx: &Ctx, opts: &DiskInfoOptions, info: &mut DiskInfo) -> Result<()> {
+        let p = self;
+        if p.health.isFaulty() {
+            // if disk is already faulty return faulty for the server info output and prometheus alerts.
+            return Err(StorageError::FaultyDisk.into());
+        }
+
+        *info = p.storage.DiskInfo(ctx, opts.clone()).await?;
+
+        // check cached diskID against backend
+        // only if its non-empty.
+        let cachedID = (**p.diskID.load()).clone();
+        if cachedID != "" && cachedID != info.ID {
+            return Err(StorageError::DiskNotFound.into());
+        }
+        Ok(())
+    }
+
     pub async fn DiskInfo(&self, ctx: &Ctx, opts: DiskInfoOptions) -> Result<DiskInfo> {
         let p = self;
         if contextCanceled(ctx) {
@@ -135,62 +168,20 @@ impl xlStorageDiskIDCheck {
         let mut info = DiskInfo::default();
 
         if opts.NoOp {
-            if opts.Metrics {
-                info.Metrics = p.getMetrics();
-            }
-            info.Metrics.TotalWrites = p.totalWrites.load(Ordering::SeqCst);
-            info.Metrics.TotalDeletes = p.totalDeletes.load(Ordering::SeqCst);
-            info.Metrics.TotalWaiting = p.health.waiting.load(Ordering::SeqCst) as u32;
-            info.Metrics.TotalErrorsTimeout = p.totalErrsTimeout.load(Ordering::SeqCst);
-            info.Metrics.TotalErrorsAvailability = p.totalErrsAvailability.load(Ordering::SeqCst);
-            if p.health.isFaulty() {
-                // if disk is already faulty return faulty for the server info output and prometheus alerts.
-                let err: Error = StorageError::FaultyDisk.into();
-                si(0, Some(&err));
-                return Err(StorageError::FaultyDisk.into());
-            }
-            si(0, None);
-            return Ok(info);
+            p.fillMetrics(&mut info, opts.Metrics);
+            // if disk is already faulty return faulty for the server info output and prometheus alerts.
+            let res: Result<()> = if p.health.isFaulty() { Err(StorageError::FaultyDisk.into()) } else { Ok(()) };
+            si(0, errOf(&res));
+            return res.map(|_| info);
         }
 
-        let mut res: Result<()> = Ok(());
-        'body: {
-            if p.health.isFaulty() {
-                // if disk is already faulty return faulty for the server info output and prometheus alerts.
-                res = Err(StorageError::FaultyDisk.into());
-                break 'body;
-            }
-
-            match p.storage.DiskInfo(ctx, opts.clone()).await {
-                Ok(i) => info = i,
-                Err(err) => {
-                    res = Err(err);
-                    break 'body;
-                }
-            }
-
-            // check cached diskID against backend
-            // only if its non-empty.
-            let cachedID = (**p.diskID.load()).clone();
-            if cachedID != "" && cachedID != info.ID {
-                res = Err(StorageError::DiskNotFound.into());
-                break 'body;
-            }
-        }
+        let res = p.backendDiskInfo(ctx, &opts, &mut info).await;
 
         // defer func() { ... }()
-        if opts.Metrics {
-            info.Metrics = p.getMetrics();
-        }
-        info.Metrics.TotalWrites = p.totalWrites.load(Ordering::SeqCst);
-        info.Metrics.TotalDeletes = p.totalDeletes.load(Ordering::SeqCst);
-        info.Metrics.TotalWaiting = p.health.waiting.load(Ordering::SeqCst) as u32;
-        info.Metrics.TotalErrorsTimeout = p.totalErrsTimeout.load(Ordering::SeqCst);
-        info.Metrics.TotalErrorsAvailability = p.totalErrsAvailability.load(Ordering::SeqCst);
+        p.fillMetrics(&mut info, opts.Metrics);
 
         // defer si(0, &err)
-        let err = errOf(&res);
-        si(0, err);
+        si(0, errOf(&res));
         res.map(|_| info)
     }
 
@@ -259,23 +250,23 @@ impl xlStorageDiskIDCheck {
         r
     }
 
-    pub async fn ListDir(&self, ctx: &Ctx, origvolume: &str, volume: &str, dirPath: &str, count: isize) -> Result<Vec<String>> {
+    pub async fn ListDir(&self, ctx: &Ctx, origvolume: &str, dir: &StoragePath, count: isize) -> Result<Vec<String>> {
         let p = self;
-        let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricListDir, &[volume, dirPath]).await?;
+        let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricListDir, &[&dir.volume, &dir.path]).await?;
 
-        let r = p.storage.ListDir(&ctx, origvolume, volume, dirPath, count).await;
+        let r = p.storage.ListDir(&ctx, origvolume, &dir.volume, &dir.path, count).await;
         let err = errOf(&r);
         done(0, err);
         r
     }
 
     /// Legacy API - does not have any deadlines
-    pub async fn ReadFile(&self, ctx: &Ctx, volume: &str, path: &str, offset: i64, buf: &mut [u8], verifier: Option<&mut BitrotVerifier>) -> Result<i64> {
+    pub async fn ReadFile(&self, ctx: &Ctx, sp: &StoragePath, dst: FileSlice<'_>, verifier: Option<&mut BitrotVerifier>) -> Result<i64> {
         let p = self;
-        let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricReadFile, &[volume, path]).await?;
+        let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricReadFile, &[&sp.volume, &sp.path]).await?;
 
         let maxTimeout = p.storage.host.drive_max_timeout();
-        let r = match tokio::time::timeout(maxTimeout, p.storage.ReadFile(&ctx, volume, path, offset, buf, verifier)).await {
+        let r = match tokio::time::timeout(maxTimeout, p.storage.ReadFile(&ctx, sp, dst, verifier)).await {
             Ok(r) => r,
             Err(_) => Err(anyhow!("context deadline exceeded")),
         };
@@ -300,26 +291,28 @@ impl xlStorageDiskIDCheck {
         r
     }
 
-    pub async fn CreateFile(&self, ctx: &Ctx, origvolume: &str, volume: &str, path: &str, size: i64, reader: &mut (dyn tokio::io::AsyncRead + Unpin + Send)) -> Result<()> {
+    pub async fn CreateFile(&self, ctx: &Ctx, origvolume: &str, sp: &StoragePath, src: FileSource<'_>) -> Result<()> {
         let p = self;
-        let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricCreateFile, &[volume, path]).await?;
+        let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricCreateFile, &[&sp.volume, &sp.path]).await?;
 
         // io.NopCloser(reader)
-        let r = p.storage.CreateFile(&ctx, origvolume, volume, path, size, &mut AsyncReadToRead(reader)).await;
+        let size = src.size;
+        let mut reader = AsyncReadToRead(src.reader);
+        let r = p.storage.CreateFile(&ctx, origvolume, sp, SyncFileSource { size, reader: &mut reader }).await;
         let err = errOf(&r);
         done(size, err);
         r
     }
 
-    pub async fn ReadFileStream(&self, ctx: &Ctx, volume: &str, path: &str, offset: i64, length: i64) -> Result<Box<dyn tokio::io::AsyncRead + Unpin + Send>> {
+    pub async fn ReadFileStream(&self, ctx: &Ctx, sp: &StoragePath, offset: i64, length: i64) -> Result<Box<dyn tokio::io::AsyncRead + Unpin + Send>> {
         let p = self;
-        let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricReadFileStream, &[volume, path]).await?;
+        let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricReadFileStream, &[&sp.volume, &sp.path]).await?;
 
         let storage = p.storage.clone();
-        let (volume_, path_) = (volume.to_string(), path.to_string());
+        let (volume_, path_) = (sp.volume.clone(), sp.path.clone());
         let c = ctx.clone();
         let r = xioutil::WithDeadline::<Box<dyn tokio::io::AsyncRead + Unpin + Send>, _, _>(ctx.to_token().clone(), p.storage.host.drive_max_timeout(), move |_| async move {
-            storage.ReadFileStream(&c, &volume_, &path_, offset, length).await
+            storage.ReadFileStream(&c, &volume_, &path_, ByteRange { offset, length }).await
                 .map(|r| Box::new(ReadToAsyncRead(r)) as Box<dyn tokio::io::AsyncRead + Unpin + Send>)
         }).await;
         let err = errOf(&r);
@@ -327,38 +320,38 @@ impl xlStorageDiskIDCheck {
         r
     }
 
-    pub async fn RenamePart(&self, ctx: &Ctx, srcVolume: &str, srcPath: &str, dstVolume: &str, dstPath: &str, meta: &[u8], skipParent: &str) -> Result<()> {
+    pub async fn RenamePart(&self, ctx: &Ctx, mv: RenameMove, meta: Vec<u8>, skipParent: &str) -> Result<()> {
         let p = self;
-        let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricRenamePart, &[srcVolume, srcPath, dstVolume, dstPath]).await?;
+        let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricRenamePart, &mv.paths()).await?;
 
         let w = xioutil::NewDeadlineWorker(p.storage.host.drive_max_timeout());
         let storage = p.storage.clone();
-        let (srcVolume, srcPath, dstVolume, dstPath, meta, skipParent) = (srcVolume.to_string(), srcPath.to_string(), dstVolume.to_string(), dstPath.to_string(), meta.to_vec(), skipParent.to_string());
+        let skipParent = skipParent.to_string();
         let r = workerRun(&ctx, w, move |ctx| async move {
-            storage.RenamePart(&ctx, &srcVolume, &srcPath, &dstVolume, &dstPath, meta, &skipParent).await
+            storage.RenamePart(&ctx, &mv, meta, &skipParent).await
         }).await;
         let err = errOf(&r);
         done(0, err);
         r
     }
 
-    pub async fn RenameFile(&self, ctx: &Ctx, srcVolume: &str, srcPath: &str, dstVolume: &str, dstPath: &str) -> Result<()> {
+    pub async fn RenameFile(&self, ctx: &Ctx, mv: RenameMove) -> Result<()> {
         let p = self;
-        let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricRenameFile, &[srcVolume, srcPath, dstVolume, dstPath]).await?;
+        let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricRenameFile, &mv.paths()).await?;
 
         let w = xioutil::NewDeadlineWorker(p.storage.host.drive_max_timeout());
         let storage = p.storage.clone();
-        let (srcVolume, srcPath, dstVolume, dstPath) = (srcVolume.to_string(), srcPath.to_string(), dstVolume.to_string(), dstPath.to_string());
-        let r = workerRun(&ctx, w, move |ctx| async move { storage.RenameFile(&ctx, &srcVolume, &srcPath, &dstVolume, &dstPath).await }).await;
+        let r = workerRun(&ctx, w, move |ctx| async move { storage.RenameFile(&ctx, &mv).await }).await;
         let err = errOf(&r);
         done(0, err);
         r
     }
 
-    pub async fn RenameData(&self, ctx: &Ctx, srcVolume: &str, srcPath: &str, fi: FileInfo, dstVolume: &str, dstPath: &str, opts: RenameOptions) -> Result<RenameDataResp> {
+    pub async fn RenameData(&self, ctx: &Ctx, mv: RenameMove, fi: FileInfo, opts: RenameOptions) -> Result<RenameDataResp> {
         let p = self;
         let mut fi = fi;
-        let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricRenameData, &[srcPath, &fi.DataDir, dstVolume, dstPath]).await?;
+        let tracked = [mv.src.path.as_str(), &fi.DataDir, &mv.dst.volume, &mv.dst.path];
+        let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricRenameData, &tracked).await?;
 
         // Copy inline data to a new buffer to function with deadlines.
         if fi.Data.as_ref().map_or(0, std::vec::Vec::len) > 0 {
@@ -369,14 +362,14 @@ impl xlStorageDiskIDCheck {
             fi.Data = Some(nb);
         }
         let storage = p.storage.clone();
-        let (srcVolume_, srcPath_, dstVolume_, dstPath_) = (srcVolume.to_string(), srcPath.to_string(), dstVolume.to_string(), dstPath.to_string());
+        let writesData = !p.storage.skipAccessChecks(&mv.dst.volume);
         let c = ctx.clone();
         let r = xioutil::WithDeadline::<RenameDataResp, _, _>(ctx.to_token().clone(), p.storage.host.drive_max_timeout(), move |_| async move {
             // TODO(port): Go defers grid.PutByteBuffer(fi.Data) here; fi is moved into RenameData so the buffer is not returned to the pool.
-            storage.RenameData(&c, &srcVolume_, &srcPath_, fi, &dstVolume_, &dstPath_, opts).await
+            storage.RenameData(&c, &mv, fi, opts).await
         }).await;
         // defer func() { ... }()
-        if r.is_ok() && !p.storage.skipAccessChecks(dstVolume) {
+        if r.is_ok() && writesData {
             let _ = p.storage.setWriteAttribute(p.totalWrites.fetch_add(1, Ordering::SeqCst) + 1); // Go ignores the returned error
         }
         let err = errOf(&r);
@@ -392,6 +385,17 @@ impl xlStorageDiskIDCheck {
         let err = errOf(&r);
         done(0, err);
         r
+    }
+}
+
+// RenameMovePaths lists the four path components of a RenameMove for the health tracker.
+trait RenameMovePaths {
+    fn paths(&self) -> [&str; 4];
+}
+
+impl RenameMovePaths for RenameMove {
+    fn paths(&self) -> [&str; 4] {
+        [&self.src.volume, &self.src.path, &self.dst.volume, &self.dst.path]
     }
 }
 
