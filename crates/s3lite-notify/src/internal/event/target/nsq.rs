@@ -22,13 +22,13 @@ pub const NSQTLSSkipVerify: &str = "tls_skip_verify";
 pub const NSQQueueDir: &str = "queue_dir";
 pub const NSQQueueLimit: &str = "queue_limit";
 
-pub const EnvNSQEnable: &str = "MINIO_NOTIFY_NSQ_ENABLE";
-pub const EnvNSQAddress: &str = "MINIO_NOTIFY_NSQ_NSQD_ADDRESS";
-pub const EnvNSQTopic: &str = "MINIO_NOTIFY_NSQ_TOPIC";
-pub const EnvNSQTLS: &str = "MINIO_NOTIFY_NSQ_TLS";
-pub const EnvNSQTLSSkipVerify: &str = "MINIO_NOTIFY_NSQ_TLS_SKIP_VERIFY";
-pub const EnvNSQQueueDir: &str = "MINIO_NOTIFY_NSQ_QUEUE_DIR";
-pub const EnvNSQQueueLimit: &str = "MINIO_NOTIFY_NSQ_QUEUE_LIMIT";
+pub const EnvNSQEnable: &str = "S3LITE_NOTIFY_NSQ_ENABLE";
+pub const EnvNSQAddress: &str = "S3LITE_NOTIFY_NSQ_NSQD_ADDRESS";
+pub const EnvNSQTopic: &str = "S3LITE_NOTIFY_NSQ_TOPIC";
+pub const EnvNSQTLS: &str = "S3LITE_NOTIFY_NSQ_TLS";
+pub const EnvNSQTLSSkipVerify: &str = "S3LITE_NOTIFY_NSQ_TLS_SKIP_VERIFY";
+pub const EnvNSQQueueDir: &str = "S3LITE_NOTIFY_NSQ_QUEUE_DIR";
+pub const EnvNSQQueueLimit: &str = "S3LITE_NOTIFY_NSQ_QUEUE_LIMIT";
 
 // anonymous struct in Go: TLS struct {...} `json:"tls"`
 #[derive(Clone, Default, Serialize, Deserialize)]

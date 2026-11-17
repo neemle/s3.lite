@@ -58,7 +58,7 @@ impl erasureServerPools {
 
         let pool = z.serverPools[poolIdx].clone();
 
-        const envRebalanceWorkers: &str = "_MINIO_REBALANCE_WORKERS";
+        const envRebalanceWorkers: &str = "_S3LITE_REBALANCE_WORKERS";
         let mut workerSize = match env::GetInt(envRebalanceWorkers, pool.sets.len() as i64) {
             Ok(v) => v as usize,
             Err(err) => {

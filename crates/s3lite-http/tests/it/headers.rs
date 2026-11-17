@@ -115,3 +115,20 @@ fn server_defaults() {
     assert_eq!(x::DefaultReadHeaderTimeout.as_secs(), 30);
     assert_eq!(x::DefaultMaxHeaderBytes, 1 << 20);
 }
+
+#[test]
+fn neutral_request_headers_are_copied_to_the_upstream_names() {
+    use s3lite_gostd::vendor::net_textproto::MIMEHeader;
+    let mut h = MIMEHeader::new();
+    h.Set("x-s3lite-extract", "true");
+    h.Set("x-minio-force-delete", "false");
+    h.Set("x-s3lite-force-delete", "true");
+    x::alias_request_headers(&mut h);
+    assert_eq!(h.Get("x-minio-extract"), "true");
+    assert_eq!(h.Get(x::SrvForceDelete), "true", "the neutral spelling wins when both are sent");
+    assert_eq!(h.Get("x-s3lite-extract"), "true", "the neutral header stays: a signed request lists it");
+    assert!(!h.Has(x::SrvForceCreate), "an absent header stays absent");
+    for (neutral, upstream) in x::NEUTRAL_REQUEST_HEADERS {
+        assert!(neutral.starts_with("x-s3lite-") && upstream.starts_with("x-minio-"), "{neutral} -> {upstream}");
+    }
+}

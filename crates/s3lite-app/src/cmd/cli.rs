@@ -1,10 +1,11 @@
 //! The command line of the `s3lite` binary (clap): the global flags, the `server`, `fmt-gen` (hidden) and `healthcheck`
-//! sub-commands, the `MINIO_*` environment fallbacks of their flags and the [`StartArgs`] the boot code reads.
+//! sub-commands, the `S3LITE_*` environment fallbacks of their flags (the legacy `MINIO_*` and `SILO_*` spellings are accepted too) and the [`StartArgs`] the boot code reads.
 //!
 //! Surface kept from the Go server: global flags are accepted before and after the sub-command, long flags take
 //! `--name value` and `--name=value`, a flag with an environment variable uses it when the flag is absent (an empty
 //! value counts as absent), durations use the Go syntax (`30s`, `1h30m`).
 use clap::{ArgAction, CommandFactory, Args, FromArgMatches, Parser, Subcommand};
+use s3lite_kernel::pkg::envname;
 use std::time::Duration;
 
 /// The default port of the server (the `address` default `:9000`).
@@ -47,37 +48,37 @@ pub struct GlobalArgs {
 #[derive(Args, Debug, Clone)]
 pub struct ServerArgs {
     /// specify server configuration via YAML configuration
-    #[arg(long, env = "MINIO_CONFIG", value_name = "FILE")]
+    #[arg(long, env = "S3LITE_CONFIG", value_name = "FILE")]
     pub config: Option<String>,
     /// bind to a specific ADDRESS:PORT, ADDRESS can be an IP or hostname
-    #[arg(long, env = "MINIO_ADDRESS", default_value = DEFAULT_ADDRESS)]
+    #[arg(long, env = "S3LITE_ADDRESS", default_value = DEFAULT_ADDRESS)]
     pub address: String,
     /// bind N number of listeners per ADDRESS:PORT (deprecated)
-    #[arg(long, env = "MINIO_LISTENERS", hide = true)]
+    #[arg(long, env = "S3LITE_LISTENERS", hide = true)]
     pub listeners: Option<i64>,
     /// bind to a specific ADDRESS:PORT for embedded Console UI, ADDRESS can be an IP or hostname
-    #[arg(long = "console-address", env = "MINIO_CONSOLE_ADDRESS")]
+    #[arg(long = "console-address", env = "S3LITE_CONSOLE_ADDRESS")]
     pub console_address: Option<String>,
     /// shutdown timeout to gracefully shutdown server (DEPRECATED)
-    #[arg(long = "shutdown-timeout", env = "MINIO_SHUTDOWN_TIMEOUT", hide = true, value_parser = go_duration)]
+    #[arg(long = "shutdown-timeout", env = "S3LITE_SHUTDOWN_TIMEOUT", hide = true, value_parser = go_duration)]
     pub shutdown_timeout: Option<Duration>,
     /// idle timeout is the maximum amount of time to wait for the next request when keep-alive are enabled
-    #[arg(long = "idle-timeout", env = "MINIO_IDLE_TIMEOUT", hide = true, value_parser = go_duration)]
+    #[arg(long = "idle-timeout", env = "S3LITE_IDLE_TIMEOUT", hide = true, value_parser = go_duration)]
     pub idle_timeout: Option<Duration>,
     /// read header timeout is the amount of time allowed to read request headers
-    #[arg(long = "read-header-timeout", env = "MINIO_READ_HEADER_TIMEOUT", hide = true, value_parser = go_duration)]
+    #[arg(long = "read-header-timeout", env = "S3LITE_READ_HEADER_TIMEOUT", hide = true, value_parser = go_duration)]
     pub read_header_timeout: Option<Duration>,
     /// custom TCP_USER_TIMEOUT for socket buffers
-    #[arg(long = "conn-user-timeout", env = "MINIO_CONN_USER_TIMEOUT", hide = true, value_parser = go_duration)]
+    #[arg(long = "conn-user-timeout", env = "S3LITE_CONN_USER_TIMEOUT", hide = true, value_parser = go_duration)]
     pub conn_user_timeout: Option<Duration>,
     /// bind to the VRF device used by s3.lite services
-    #[arg(long, env = "MINIO_INTERFACE", hide = true)]
+    #[arg(long, env = "S3LITE_INTERFACE", hide = true)]
     pub interface: Option<String>,
     /// custom DNS cache TTL
-    #[arg(long = "dns-cache-ttl", env = "MINIO_DNS_CACHE_TTL", hide = true, value_parser = go_duration)]
+    #[arg(long = "dns-cache-ttl", env = "S3LITE_DNS_CACHE_TTL", hide = true, value_parser = go_duration)]
     pub dns_cache_ttl: Option<Duration>,
     /// set a custom max idle connections per host value
-    #[arg(long = "max-idle-conns-per-host", env = "MINIO_MAX_IDLE_CONNS_PER_HOST", hide = true)]
+    #[arg(long = "max-idle-conns-per-host", env = "S3LITE_MAX_IDLE_CONNS_PER_HOST", hide = true)]
     pub max_idle_conns_per_host: Option<i64>,
     /// enable and configure an FTP(Secure) server
     #[arg(long, action = ArgAction::Append, value_name = "OPTION")]
@@ -86,26 +87,26 @@ pub struct ServerArgs {
     #[arg(long, action = ArgAction::Append, value_name = "OPTION")]
     pub sftp: Vec<String>,
     /// provide a custom crossdomain-xml configuration to report at http://endpoint/crossdomain.xml
-    #[arg(long = "crossdomain-xml", env = "MINIO_CROSSDOMAIN_XML", hide = true)]
+    #[arg(long = "crossdomain-xml", env = "S3LITE_CROSSDOMAIN_XML", hide = true)]
     pub crossdomain_xml: Option<String>,
     /// set global memory limit per server
-    #[arg(long, env = "MINIO_MEMLIMIT", hide = true)]
+    #[arg(long, env = "S3LITE_MEMLIMIT", hide = true)]
     pub memlimit: Option<String>,
-    #[arg(long = "send-buf-size", env = "MINIO_SEND_BUF_SIZE", hide = true)]
+    #[arg(long = "send-buf-size", env = "S3LITE_SEND_BUF_SIZE", hide = true)]
     pub send_buf_size: Option<i64>,
-    #[arg(long = "recv-buf-size", env = "MINIO_RECV_BUF_SIZE", hide = true)]
+    #[arg(long = "recv-buf-size", env = "S3LITE_RECV_BUF_SIZE", hide = true)]
     pub recv_buf_size: Option<i64>,
     /// specify the directory to save the server log
-    #[arg(long = "log-dir", env = "MINIO_LOG_DIR", hide = true)]
+    #[arg(long = "log-dir", env = "S3LITE_LOG_DIR", hide = true)]
     pub log_dir: Option<String>,
     /// specify the maximum server log file size in bytes before its rotated
-    #[arg(long = "log-size", env = "MINIO_LOG_SIZE", hide = true)]
+    #[arg(long = "log-size", env = "S3LITE_LOG_SIZE", hide = true)]
     pub log_size: Option<i64>,
     /// specify if we want the rotated logs to be gzip compressed or not
-    #[arg(long = "log-compress", env = "MINIO_LOG_COMPRESS", hide = true)]
+    #[arg(long = "log-compress", env = "S3LITE_LOG_COMPRESS", hide = true)]
     pub log_compress: bool,
     /// specify the log prefix name for the server log
-    #[arg(long = "log-prefix", env = "MINIO_LOG_PREFIX", hide = true)]
+    #[arg(long = "log-prefix", env = "S3LITE_LOG_PREFIX", hide = true)]
     pub log_prefix: Option<String>,
     /// directories (or endpoints) of the drives
     #[arg(value_name = "DIR")]
@@ -122,7 +123,7 @@ pub struct FmtGenArgs {
     #[arg(long = "deployment-id", default_value = "")]
     pub deployment_id: String,
     /// bind to a specific ADDRESS:PORT, ADDRESS can be an IP or hostname
-    #[arg(long, env = "MINIO_ADDRESS", default_value = DEFAULT_ADDRESS)]
+    #[arg(long, env = "S3LITE_ADDRESS", default_value = DEFAULT_ADDRESS)]
     pub address: String,
     /// directories (or endpoints) of the drives
     #[arg(value_name = "DIR")]
@@ -133,10 +134,10 @@ pub struct FmtGenArgs {
 #[derive(Args, Debug, Clone)]
 pub struct HealthcheckArgs {
     /// probe the server bound to a specific ADDRESS:PORT, an empty ADDRESS is probed as 127.0.0.1
-    #[arg(long, env = "MINIO_ADDRESS", default_value = DEFAULT_ADDRESS)]
+    #[arg(long, env = "S3LITE_ADDRESS", default_value = DEFAULT_ADDRESS)]
     pub address: String,
     /// probe this base URL (http[s]://HOST:PORT) instead of deriving one from --address and the certs directory
-    #[arg(long, env = "MINIO_HEALTHCHECK_URL", default_value = "")]
+    #[arg(long, env = "S3LITE_HEALTHCHECK_URL", default_value = "")]
     pub url: String,
     /// with the cluster check only: ask whether taking this node down would lose quorum (HTTP 412 means it would)
     #[arg(long)]
@@ -314,13 +315,15 @@ pub fn appBinaryName() -> String {
 /// An environment variable that is never set: the stand-in for the variable of a flag whose variable is empty.
 const NO_ENV: &str = "S3LITE_NO_SUCH_VARIABLE";
 
-// An empty environment variable is no value (clap would parse it, and fail on a duration or a number).
-fn ignore_empty_env(arg: clap::Arg) -> clap::Arg {
-    let empty = arg.get_env().is_some_and(|name| std::env::var_os(name).is_some_and(|v| v.is_empty()));
-    if empty {
-        arg.env(NO_ENV)
-    } else {
-        arg
+// The variable of a flag is declared with its primary name; clap reads one name only, so the flag is pointed at the spelling
+// that carries the value (`S3LITE_X`, else the legacy `MINIO_X` / `SILO_X`, see `envname`). An empty environment variable
+// is no value (clap would parse it, and fail on a duration or a number).
+fn resolve_env(arg: clap::Arg) -> clap::Arg {
+    let Some(name) = arg.get_env().map(|n| n.to_string_lossy().into_owned()) else { return arg };
+    match envname::resolve(&name) {
+        Some((spelling, v)) if !v.is_empty() => arg.env(spelling),
+        Some(_) => arg.env(NO_ENV),
+        None => arg,
     }
 }
 
@@ -328,7 +331,7 @@ fn ignore_empty_env(arg: clap::Arg) -> clap::Arg {
 pub fn command(name: &str) -> clap::Command {
     let mut cmd = Cli::command().name(name.to_string()).bin_name(name.to_string());
     for sub in COMMAND_NAMES {
-        cmd = cmd.mut_subcommand(sub, |s| s.mut_args(ignore_empty_env));
+        cmd = cmd.mut_subcommand(sub, |s| s.mut_args(resolve_env));
     }
     cmd
 }
@@ -456,25 +459,46 @@ mod tests {
     #[test]
     fn flags_fall_back_to_their_environment_variable_and_an_empty_one_is_absent() {
         let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let _restore = UnsetOnDrop(["MINIO_ADDRESS", "MINIO_LOG_COMPRESS", "MINIO_IDLE_TIMEOUT", "MINIO_CONSOLE_ADDRESS", "MINIO_SHUTDOWN_TIMEOUT"]);
-        std::env::set_var("MINIO_ADDRESS", ":9200");
-        std::env::set_var("MINIO_LOG_COMPRESS", "true");
-        std::env::set_var("MINIO_IDLE_TIMEOUT", "45s");
-        std::env::set_var("MINIO_CONSOLE_ADDRESS", "");
-        std::env::set_var("MINIO_SHUTDOWN_TIMEOUT", "");
+        let _restore = UnsetOnDrop(["S3LITE_ADDRESS", "S3LITE_LOG_COMPRESS", "S3LITE_IDLE_TIMEOUT", "S3LITE_CONSOLE_ADDRESS", "S3LITE_SHUTDOWN_TIMEOUT"]);
+        std::env::set_var("S3LITE_ADDRESS", ":9200");
+        std::env::set_var("S3LITE_LOG_COMPRESS", "true");
+        std::env::set_var("S3LITE_IDLE_TIMEOUT", "45s");
+        std::env::set_var("S3LITE_CONSOLE_ADDRESS", "");
+        std::env::set_var("S3LITE_SHUTDOWN_TIMEOUT", "");
         let parsed = parse("s3lite", &args("server /d")).expect("parses").expect("not a help text");
         let s = match parsed.command {
             Some(Commands::Server(s)) => s,
             other => panic!("not the server command: {other:?}"),
         };
-        std::env::remove_var("MINIO_ADDRESS");
-        std::env::remove_var("MINIO_LOG_COMPRESS");
-        std::env::remove_var("MINIO_IDLE_TIMEOUT");
-        std::env::remove_var("MINIO_CONSOLE_ADDRESS");
-        std::env::remove_var("MINIO_SHUTDOWN_TIMEOUT");
+        std::env::remove_var("S3LITE_ADDRESS");
+        std::env::remove_var("S3LITE_LOG_COMPRESS");
+        std::env::remove_var("S3LITE_IDLE_TIMEOUT");
+        std::env::remove_var("S3LITE_CONSOLE_ADDRESS");
+        std::env::remove_var("S3LITE_SHUTDOWN_TIMEOUT");
         assert_eq!((s.address.as_str(), s.log_compress, s.idle_timeout), (":9200", true, Some(Duration::from_secs(45))));
         assert!(s.console_address.is_none() || s.console_address.as_deref() == Some(""), "an empty variable is no address");
         assert_eq!(s.shutdown_timeout, None, "an empty variable is not a duration");
+    }
+
+    fn server_address() -> String {
+        match parse("s3lite", &args("server /d")).expect("parses").expect("not a help text").command {
+            Some(Commands::Server(s)) => s.address,
+            other => panic!("not the server command: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_legacy_spelling_of_the_variable_feeds_the_flag_and_the_primary_one_wins() {
+        let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _restore = UnsetOnDrop(["S3LITE_ADDRESS", "MINIO_ADDRESS", "SILO_ADDRESS"]);
+        std::env::set_var("SILO_ADDRESS", ":9300");
+        assert_eq!(server_address(), ":9300", "the oldest spelling works");
+        std::env::set_var("MINIO_ADDRESS", ":9301");
+        assert_eq!(server_address(), ":9301", "the upstream spelling beats the oldest one");
+        std::env::set_var("S3LITE_ADDRESS", ":9302");
+        assert_eq!(server_address(), ":9302", "the primary spelling wins");
+        std::env::set_var("S3LITE_ADDRESS", "");
+        assert_eq!(server_address(), ":9301", "an empty primary value does not shadow a legacy one");
     }
 
     // Removes the variables of the environment test, also when it fails.

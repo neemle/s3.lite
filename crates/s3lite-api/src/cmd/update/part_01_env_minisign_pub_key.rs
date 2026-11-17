@@ -26,7 +26,7 @@ use super::*;
 // "pkg/env"
 // xnet "pkg/net"
 
-pub const envMinisignPubKey: &str = "MINIO_UPDATE_MINISIGN_PUBKEY";
+pub const envMinisignPubKey: &str = "S3LITE_UPDATE_MINISIGN_PUBKEY";
 pub const updateTimeout: Duration = Duration::from_secs(10);
 
 // Newer official download info URLs appear earlier below.

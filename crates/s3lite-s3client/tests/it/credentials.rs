@@ -19,10 +19,10 @@ const VARS: [&str; 14] = [
     "AWS_SECRET_ACCESS_KEY",
     "AWS_SECRET_KEY",
     "AWS_SESSION_TOKEN",
-    "MINIO_ROOT_USER",
-    "MINIO_ACCESS_KEY",
-    "MINIO_ROOT_PASSWORD",
-    "MINIO_SECRET_KEY",
+    "S3LITE_ROOT_USER",
+    "S3LITE_ACCESS_KEY",
+    "S3LITE_ROOT_PASSWORD",
+    "S3LITE_SECRET_KEY",
     "AWS_REGION",
     "AWS_WEB_IDENTITY_TOKEN_FILE",
     "AWS_ROLE_ARN",
@@ -143,20 +143,20 @@ fn environment_providers_read_aws_and_server_variables() {
     assert_eq!((v.AccessKeyID.as_str(), v.SecretAccessKey.as_str(), v.SessionToken.as_str()), ("A2", "S2", ""));
     clear_env();
     assert_eq!(NewEnvAWS().Get().unwrap().AccessKeyID, "");
-    std::env::set_var("MINIO_ROOT_USER", "RU");
-    std::env::set_var("MINIO_ROOT_PASSWORD", "RP");
+    std::env::set_var("S3LITE_ROOT_USER", "RU");
+    std::env::set_var("S3LITE_ROOT_PASSWORD", "RP");
     let v = NewEnvSrv().Get().unwrap();
     assert_eq!((v.AccessKeyID.as_str(), v.SecretAccessKey.as_str()), ("RU", "RP"));
     clear_env();
-    std::env::set_var("MINIO_ACCESS_KEY", "LA");
-    std::env::set_var("MINIO_SECRET_KEY", "LS");
+    std::env::set_var("S3LITE_ACCESS_KEY", "LA");
+    std::env::set_var("S3LITE_SECRET_KEY", "LS");
     let v = NewEnvSrv().Get().unwrap();
     assert_eq!((v.AccessKeyID.as_str(), v.SecretAccessKey.as_str()), ("LA", "LS"));
     assert!(!EnvServer.IsExpired());
     // a chain over both prefers the first provider that has a key
     clear_env();
-    std::env::set_var("MINIO_ROOT_USER", "RU");
-    std::env::set_var("MINIO_ROOT_PASSWORD", "RP");
+    std::env::set_var("S3LITE_ROOT_USER", "RU");
+    std::env::set_var("S3LITE_ROOT_PASSWORD", "RP");
     let chain = NewChainCredentials(vec![Box::new(EnvAWS), Box::new(EnvServer)]);
     assert_eq!(chain.Get().unwrap().AccessKeyID, "RU");
     clear_env();

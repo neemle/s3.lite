@@ -69,7 +69,7 @@ pub fn serverCmdArgs(ctx: &StartArgs) -> Vec<String> {
         Ok((v, _, _)) => v,
         Err(err) => {
             logger::FatalIf(Some(&err), "Unable to validate passed arguments in %s:%s",
-                &[&config::EnvArgs, &std::env::var(config::EnvArgs).unwrap_or_default()]);
+                &[&config::EnvArgs, &s3lite_kernel::pkg::envname::var(config::EnvArgs).unwrap_or_default()]);
             String::new()
         }
     };
@@ -78,18 +78,18 @@ pub fn serverCmdArgs(ctx: &StartArgs) -> Vec<String> {
             Ok((v, _, _)) => v,
             Err(err) => {
                 logger::FatalIf(Some(&err), "Unable to validate passed arguments in %s:%s",
-                    &[&config::EnvVolumes, &std::env::var(config::EnvVolumes).unwrap_or_default()]);
+                    &[&config::EnvVolumes, &s3lite_kernel::pkg::envname::var(config::EnvVolumes).unwrap_or_default()]);
                 String::new()
             }
         };
     }
     if v == "" {
-        // Fall back to older environment value MINIO_ENDPOINTS
+        // Fall back to older environment value S3LITE_ENDPOINTS
         v = match env::LookupEnv(config::EnvEndpoints) {
             Ok((v, _, _)) => v,
             Err(err) => {
                 logger::FatalIf(Some(&err), "Unable to validate passed arguments in %s:%s",
-                    &[&config::EnvEndpoints, &std::env::var(config::EnvEndpoints).unwrap_or_default()]);
+                    &[&config::EnvEndpoints, &s3lite_kernel::pkg::envname::var(config::EnvEndpoints).unwrap_or_default()]);
                 String::new()
             }
         };

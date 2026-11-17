@@ -16,8 +16,8 @@ pub const prometheusMetricsV2ResourcePath: &str = "/v2/metrics/resource";
 pub const metricsV3Path: &str = "/metrics/v3";
 
 // Standard env prometheus auth type
-pub const EnvPrometheusAuthType: &str = "MINIO_PROMETHEUS_AUTH_TYPE";
-pub const EnvPrometheusOpenMetrics: &str = "MINIO_PROMETHEUS_OPEN_METRICS";
+pub const EnvPrometheusAuthType: &str = "S3LITE_PROMETHEUS_AUTH_TYPE";
+pub const EnvPrometheusOpenMetrics: &str = "S3LITE_PROMETHEUS_OPEN_METRICS";
 
 pub type prometheusAuthType = String;
 

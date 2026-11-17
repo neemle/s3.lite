@@ -48,7 +48,7 @@
 //! the root needs were widened from `pub(crate)`/`pub(super)` to `pub`.
 //!
 //! # First-start bootstrap
-//! [`first_start`] (DOS-81): the `MINIO_DEFAULT_BUCKETS` / `MINIO_DEFAULT_ACCESS_KEY` bootstrap of a fresh deployment (spec
+//! [`first_start`] (DOS-81): the `S3LITE_DEFAULT_BUCKETS` / `S3LITE_DEFAULT_ACCESS_KEY` bootstrap of a fresh deployment (spec
 //! parser, idempotent applier, and the server half over the object layer, IAM and the namespace lock); `serverMain` calls
 //! `first_start::server::run_server_bootstrap`.
 //! s3lite-services (rank R7): the application/service layer of the server.

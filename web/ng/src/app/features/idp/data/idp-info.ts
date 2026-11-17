@@ -12,7 +12,7 @@ export interface ParsedIdp {
 /** Environment variable that would set an OpenID key of the named configuration. */
 export function openIdEnvName(key: string, name: string): string {
   const suffix = isDefaultIdp(name) ? '' : `_${name}`;
-  return `MINIO_IDENTITY_OPENID_${key.toUpperCase()}${suffix}`;
+  return `S3LITE_IDENTITY_OPENID_${key.toUpperCase()}${suffix}`;
 }
 
 export function parseIdpInfo(

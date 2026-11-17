@@ -11,9 +11,9 @@ use crate::internal::config::{HelpKV, HelpKVS};
 pub const transitionWorkers: &str = "transition_workers";
 pub const expirationWorkers: &str = "expiration_workers";
 // EnvILMTransitionWorkers env variable to configure number of transition workers
-pub const EnvILMTransitionWorkers: &str = "MINIO_ILM_TRANSITION_WORKERS";
+pub const EnvILMTransitionWorkers: &str = "S3LITE_ILM_TRANSITION_WORKERS";
 // EnvILMExpirationWorkers env variable to configure number of expiration workers
-pub const EnvILMExpirationWorkers: &str = "MINIO_ILM_EXPIRATION_WORKERS";
+pub const EnvILMExpirationWorkers: &str = "S3LITE_ILM_EXPIRATION_WORKERS";
 
 pub fn defaultHelpPostfix(key: &str) -> String {
     config::DefaultHelpPostfix(&DefaultKVS, key)

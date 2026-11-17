@@ -159,7 +159,7 @@ impl kmsAPIHandlers {
 
     // KMSCreateKeyHandler - POST /minio/kms/v1/key/create?key-id=<master-key-id>
     pub async fn KMSCreateKeyHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
-        // If env variable MINIO_KMS_SECRET_KEY is populated, prevent creation of new keys
+        // If env variable S3LITE_KMS_SECRET_KEY is populated, prevent creation of new keys
         let ctx = newContext(r, w, "KMSCreateKey");
         let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let a = self.auth(); move |r| mustGetClaimsFromTokenWith(&a, r) }, &[]);
 

@@ -1,11 +1,12 @@
 //! pkg shim `env` (owner: G5) -- pkg/env (env.go + web_env.go, v3.16.1)
 //!
-//! Environment lookup helpers, a 1:1 port. The real package has NO `MINIO_*`/`S3LITE_*` alias handling: only the exact
-//! key is looked up (the first-start bootstrap variables resolve their `S3LITE_` alias themselves, see
-//! first_start/server.rs). Values returned by `Get` are whitespace trimmed, an empty value counts as unset
+//! Environment lookup helpers, a port with one deliberate extension: the key is a variable of the `S3LITE_*` family and
+//! every spelling of it is looked up (the primary one, then the legacy aliases, see `envname`; the first non-blank one
+//! wins). Values returned by `Get` are whitespace trimmed, an empty value counts as unset
 //! (`IsSet`), `LookupEnv` follows `env://` / `env+tls://` values to a remote server.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
+use super::envname;
 use once_cell::sync::Lazy;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -84,13 +85,16 @@ pub fn GetDuration(key: &str, defaultValue: Duration) -> Result<Duration> {
     Ok(Duration::new((ns / 1_000_000_000) as u64, (ns % 1_000_000_000) as u32))
 }
 
-/// List all envs with a given prefix.
+/// List all envs with a given prefix. The names are reported under their primary spelling (once, however many spellings are
+/// set) and the prefix may be given in any spelling; `Get` then finds the value under whichever spelling carries it.
 pub fn List(prefix: &str) -> Vec<String> {
-    let mut envs = Vec::new();
+    let prefix = envname::canonical(prefix);
+    let mut envs: Vec<String> = Vec::new();
     for (k, v) in Environ_pairs() {
+        let name = envname::canonical(&k).into_owned();
         // env entries are "key=value"; strings.SplitN(env, "=", 2) must give two parts.
-        if format!("{}={}", k, v).starts_with(prefix) {
-            envs.push(k);
+        if format!("{}={}", name, v).starts_with(prefix.as_ref()) && !envs.contains(&name) {
+            envs.push(name);
         }
     }
     envs
@@ -202,13 +206,14 @@ pub fn getEnvValueFromHTTP(urlStr: &str, envKey: &str) -> Result<(String, String
 /// For regular environment variables the value is returned as-is with empty
 /// credentials. An unset variable gives an empty value.
 pub fn LookupEnv(key: &str) -> Result<(String, String, String)> {
-    let v = match std::env::var_os(key) {
+    // `key` is quoted to the remote server and cached under the spelling that carries the value.
+    let (key, v) = match envname::resolve(key) {
         None => return Ok((String::new(), String::new(), String::new())),
-        Some(v) => v.to_string_lossy().into_owned(),
+        Some((name, v)) => (name, v.to_string_lossy().into_owned()),
     };
     if v.starts_with(&format!("{}://", webEnvScheme)) || v.starts_with(&format!("{}://", webEnvSchemeSecure)) {
         // If env value starts with `env*://` continue to parse and fetch from remote
-        return match getEnvValueFromHTTP(goTrimSpace(&v), key) {
+        return match getEnvValueFromHTTP(goTrimSpace(&v), &key) {
             Err(err) => match std::env::var_os(format!("_{}", key)) {
                 // fallback to cached value if-any.
                 Some(cached) => Ok((cached.to_string_lossy().into_owned(), String::new(), String::new())),

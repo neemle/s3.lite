@@ -57,7 +57,7 @@ impl BatchJobExpire {
 
         let now = Timestamp::now();
 
-        let workerSize: usize = env::Get("_MINIO_BATCH_EXPIRATION_WORKERS", &(std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1) / 2).to_string()).parse::<usize>()?;
+        let workerSize: usize = env::Get("_S3LITE_BATCH_EXPIRATION_WORKERS", &(std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1) / 2).to_string()).parse::<usize>()?;
 
         let wk = Arc::new(workers::New(workerSize)?);
 

@@ -28,6 +28,7 @@ use s3lite_api::pkg::env;
 use s3lite_api::pkg::net as xnet;
 use super::*;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
+use s3lite_kernel::pkg::envname;
 
 pub fn readFromSecret(sp: &str) -> Result<String> {
     let mut sp = sp.to_string();
@@ -49,7 +50,9 @@ pub fn readFromSecret(sp: &str) -> Result<String> {
     Ok(String::from_utf8_lossy(&credBuf).trim().to_string())
 }
 
-pub fn loadEnvVarsFromFiles() {
+/// Loads the credentials from secret files and the config environment file into the process environment. Returns the keys of the
+/// config environment file (the caller reports the legacy spellings among them, see `warnLegacyEnvNames`).
+pub fn loadEnvVarsFromFiles() -> Vec<String> {
     if env::IsSet(config::EnvAccessKeyFile) {
         match readFromSecret(&env::Get(config::EnvAccessKeyFile, "")) {
             Err(err) => {
@@ -118,9 +121,21 @@ pub fn loadEnvVarsFromFiles() {
             }
         };
         for ekv in ekvs.iter() {
-            // os.Setenv fails only for invalid names / NUL bytes (validated in parsEnvEntry)
-            std::env::set_var(&ekv.Key, &ekv.Value);
+            // os.Setenv fails only for invalid names / NUL bytes (validated in parsEnvEntry). The entry is stored under the
+            // primary spelling: a file overrides the process environment whichever spelling either side used.
+            envname::set_var(&ekv.Key, &ekv.Value);
         }
+        return ekvs.iter().map(|e| e.Key.clone()).collect();
+    }
+    Vec::new()
+}
+
+/// Logs the deprecation notice for the legacy environment variable names (the prefixes of the upstream and the older product)
+/// once, after the environment files are loaded; `from_files` are the keys of the config environment file. Names only: the notice
+/// never carries a value.
+pub fn warnLegacyEnvNames(from_files: &[String]) {
+    if let Some(text) = envname::legacy_warning(from_files) {
+        logger::Warning(&text, &[]);
     }
 }
 
@@ -145,7 +160,7 @@ pub fn serverHandleEarlyEnvVars(app: App) {
     match config::ParseBool(&env::Get(config::EnvBrowser, config::EnableOn)) {
         Ok(b) => app.cfg.browser_enabled.store(b, Ordering::SeqCst),
         Err(err) => {
-            logger::Fatal(&Error::from(config::ErrInvalidBrowserValue(Some(&err))), "Invalid MINIO_BROWSER value in environment variable", &[]);
+            logger::Fatal(&Error::from(config::ErrInvalidBrowserValue(Some(&err))), "Invalid S3LITE_BROWSER value in environment variable", &[]);
         }
     }
 }
@@ -153,7 +168,7 @@ pub fn serverHandleEarlyEnvVars(app: App) {
 pub async fn serverHandleEnvVars(app: App) {
     // Re-read the source-address trust policy now that loadEnvVarsFromFiles has
     // run: a policy taken at package initialisation would miss every deployment
-    // configured through MINIO_CONFIG_ENV_FILE. Refuse to start on a malformed
+    // configured through S3LITE_CONFIG_ENV_FILE. Refuse to start on a malformed
     // allow-list rather than resolve aws:SourceIp and every audit client address
     // by a rule the operator did not write.
     if let Err(err) = handlers::ConfigureSourceIPTrust() {
@@ -166,14 +181,14 @@ pub async fn serverHandleEnvVars(app: App) {
             let u = match xnet::ParseHTTPURL(&redirectURL) {
                 Ok(u) => u,
                 Err(err) => {
-                    logger::Fatal(&err, "Invalid MINIO_BROWSER_REDIRECT_URL value in environment variable", &[]);
+                    logger::Fatal(&err, "Invalid S3LITE_BROWSER_REDIRECT_URL value in environment variable", &[]);
                     unreachable!()
                 }
             };
             // Look for if URL has invalid values and return error.
             if !isValidXnetURLEndpoint(&u) {
                 let err = anyhow!("URL contains unexpected resources, expected URL to be one of http(s)://console.example.com or a /minio subpath on an API endpoint such as http(s)://s3.lite.example.com/s3.lite: {}", u.String());
-                logger::Fatal(&err, "Invalid MINIO_BROWSER_REDIRECT_URL value is environment variable", &[]);
+                logger::Fatal(&err, "Invalid S3LITE_BROWSER_REDIRECT_URL value is environment variable", &[]);
             }
             *app.cfg.browser_redirect_url.write() = Some(Arc::new(u));
         }
@@ -185,14 +200,14 @@ pub async fn serverHandleEnvVars(app: App) {
         let mut u = match xnet::ParseHTTPURL(&serverURL) {
             Ok(u) => u,
             Err(err) => {
-                logger::Fatal(&err, "Invalid MINIO_SERVER_URL value in environment variable", &[]);
+                logger::Fatal(&err, "Invalid S3LITE_SERVER_URL value in environment variable", &[]);
                 unreachable!()
             }
         };
         // Look for if URL has invalid values and return error.
         if !isValidXnetURLEndpoint(&u) {
             let err = anyhow!("URL contains unexpected resources, expected a URL such as http(s)://s3.lite.example.com: {}", u.String());
-            logger::Fatal(&err, "Invalid MINIO_SERVER_URL value is environment variable", &[]);
+            logger::Fatal(&err, "Invalid S3LITE_SERVER_URL value is environment variable", &[]);
         }
         u.Path = String::new(); // remove any path component such as `/`
         *app.rt.srv_endpoint.write() = u.String();
@@ -202,7 +217,7 @@ pub async fn serverHandleEnvVars(app: App) {
     match config::ParseBool(&env::Get(config::EnvFSOSync, config::EnableOff)) {
         Ok(b) => app.rt.fso_sync.store(b, Ordering::SeqCst),
         Err(err) => {
-            logger::Fatal(&Error::from(config::ErrInvalidFSOSyncValue(Some(&err))), "Invalid MINIO_FS_OSYNC value in environment variable", &[]);
+            logger::Fatal(&Error::from(config::ErrInvalidFSOSyncValue(Some(&err))), "Invalid S3LITE_FS_OSYNC value in environment variable", &[]);
         }
     }
 
@@ -224,7 +239,7 @@ pub async fn serverHandleEnvVars(app: App) {
         for domainName in domains.split(config::ValueSeparator) {
             if !isDomainName(domainName) {
                 logger::Fatal(&Error::from(config::ErrInvalidDomainValue(None).Msgf(&format!("Unknown value `{}`", domainName))),
-                    "Invalid MINIO_DOMAIN value in environment variable", &[]);
+                    "Invalid S3LITE_DOMAIN value in environment variable", &[]);
             }
             app.rt.domain_names.write().push(domainName.to_string());
         }
@@ -234,7 +249,7 @@ pub async fn serverHandleEnvVars(app: App) {
         for domainName in names.iter() {
             if *domainName == lcpSuf && names.len() > 1 {
                 logger::Fatal(&Error::from(config::ErrOverlappingDomainValue(None).Msgf(&format!("Overlapping domains `[{}]` not allowed", names.join(" ")))),
-                    "Invalid MINIO_DOMAIN value in environment variable", &[]);
+                    "Invalid S3LITE_DOMAIN value in environment variable", &[]);
             }
         }
     }
@@ -253,7 +268,7 @@ pub async fn serverHandleEnvVars(app: App) {
                         }
                     }
                     Err(err) => {
-                        logger::FatalIf(Some(&err), "Unable to initialize s3.lite server with [%s] invalid entry found in MINIO_PUBLIC_IPS", &[endpoint]);
+                        logger::FatalIf(Some(&err), "Unable to initialize s3.lite server with [%s] invalid entry found in S3LITE_PUBLIC_IPS", &[endpoint]);
                     }
                 }
             }
@@ -270,7 +285,7 @@ pub async fn serverHandleEnvVars(app: App) {
         s3lite_services::envs::types_env::withEndpointCtx(app, |srv| updateDomainIPs(domainIPs, srv));
     }
 
-    // MINIO_UPDATE remains accepted for configuration compatibility, but s3.lite is
+    // S3LITE_UPDATE remains accepted for configuration compatibility, but s3.lite is
     // upgraded only through packages, images, or an orchestrator. It cannot
     // re-enable the inherited in-place updater.
     let updateSetting = env::Get(config::EnvUpdate, config::EnableOff);
@@ -283,9 +298,9 @@ pub async fn serverHandleEnvVars(app: App) {
     }
 
     // Check if the supported credential env vars,
-    // "MINIO_ROOT_USER" and "MINIO_ROOT_PASSWORD" are provided
+    // "S3LITE_ROOT_USER" and "S3LITE_ROOT_PASSWORD" are provided
     // Warn user if deprecated environment variables,
-    // "MINIO_ACCESS_KEY" and "MINIO_SECRET_KEY", are defined
+    // "S3LITE_ACCESS_KEY" and "S3LITE_SECRET_KEY", are defined
     // Check all error conditions first
     //nolint:gocritic
     if !env::IsSet(config::EnvRootUser) && env::IsSet(config::EnvRootPassword) {
@@ -300,8 +315,8 @@ pub async fn serverHandleEnvVars(app: App) {
         }
     }
 
-    app.rt.enable_sync_boot.store(env::Get("MINIO_SYNC_BOOT", config::EnableOff) == config::EnableOn, Ordering::SeqCst);
-    app.repl.site_replication_metadata_tombstones.store(env::Get("MINIO_SITE_REPLICATION_METADATA_TOMBSTONES", config::EnableOff) == config::EnableOn, Ordering::SeqCst);
+    app.rt.enable_sync_boot.store(env::Get("S3LITE_SYNC_BOOT", config::EnableOff) == config::EnableOn, Ordering::SeqCst);
+    app.repl.site_replication_metadata_tombstones.store(env::Get("S3LITE_SITE_REPLICATION_METADATA_TOMBSTONES", config::EnableOff) == config::EnableOn, Ordering::SeqCst);
 }
 
 pub fn loadRootCredentials(app: App) -> auth::Credentials {

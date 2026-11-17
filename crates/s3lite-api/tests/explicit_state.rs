@@ -62,8 +62,8 @@ fn service_freeze_gate_is_per_state_and_counted() {
 
 #[test]
 fn generic_middlewares_are_built_over_the_given_telemetry() {
-    // Nine middlewares, the same list the router has always had.
-    assert_eq!(genericMiddlewares(fresh()).len(), 9);
+    // The nine middlewares the router has always had, plus the neutral request header aliases.
+    assert_eq!(genericMiddlewares(fresh()).len(), 10);
 }
 
 #[test]

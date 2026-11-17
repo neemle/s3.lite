@@ -37,25 +37,25 @@ pub const KafkaBatchCommitTimeout: &str = "batch_commit_timeout";
 pub const KafkaCompressionCodec: &str = "compression_codec";
 pub const KafkaCompressionLevel: &str = "compression_level";
 
-pub const EnvKafkaEnable: &str = "MINIO_NOTIFY_KAFKA_ENABLE";
-pub const EnvKafkaBrokers: &str = "MINIO_NOTIFY_KAFKA_BROKERS";
-pub const EnvKafkaTopic: &str = "MINIO_NOTIFY_KAFKA_TOPIC";
-pub const EnvKafkaQueueDir: &str = "MINIO_NOTIFY_KAFKA_QUEUE_DIR";
-pub const EnvKafkaQueueLimit: &str = "MINIO_NOTIFY_KAFKA_QUEUE_LIMIT";
-pub const EnvKafkaTLS: &str = "MINIO_NOTIFY_KAFKA_TLS";
-pub const EnvKafkaTLSSkipVerify: &str = "MINIO_NOTIFY_KAFKA_TLS_SKIP_VERIFY";
-pub const EnvKafkaTLSClientAuth: &str = "MINIO_NOTIFY_KAFKA_TLS_CLIENT_AUTH";
-pub const EnvKafkaSASLEnable: &str = "MINIO_NOTIFY_KAFKA_SASL";
-pub const EnvKafkaSASLUsername: &str = "MINIO_NOTIFY_KAFKA_SASL_USERNAME";
-pub const EnvKafkaSASLPassword: &str = "MINIO_NOTIFY_KAFKA_SASL_PASSWORD";
-pub const EnvKafkaSASLMechanism: &str = "MINIO_NOTIFY_KAFKA_SASL_MECHANISM";
-pub const EnvKafkaClientTLSCert: &str = "MINIO_NOTIFY_KAFKA_CLIENT_TLS_CERT";
-pub const EnvKafkaClientTLSKey: &str = "MINIO_NOTIFY_KAFKA_CLIENT_TLS_KEY";
-pub const EnvKafkaVersion: &str = "MINIO_NOTIFY_KAFKA_VERSION";
-pub const EnvKafkaBatchSize: &str = "MINIO_NOTIFY_KAFKA_BATCH_SIZE";
-pub const EnvKafkaBatchCommitTimeout: &str = "MINIO_NOTIFY_KAFKA_BATCH_COMMIT_TIMEOUT";
-pub const EnvKafkaProducerCompressionCodec: &str = "MINIO_NOTIFY_KAFKA_PRODUCER_COMPRESSION_CODEC";
-pub const EnvKafkaProducerCompressionLevel: &str = "MINIO_NOTIFY_KAFKA_PRODUCER_COMPRESSION_LEVEL";
+pub const EnvKafkaEnable: &str = "S3LITE_NOTIFY_KAFKA_ENABLE";
+pub const EnvKafkaBrokers: &str = "S3LITE_NOTIFY_KAFKA_BROKERS";
+pub const EnvKafkaTopic: &str = "S3LITE_NOTIFY_KAFKA_TOPIC";
+pub const EnvKafkaQueueDir: &str = "S3LITE_NOTIFY_KAFKA_QUEUE_DIR";
+pub const EnvKafkaQueueLimit: &str = "S3LITE_NOTIFY_KAFKA_QUEUE_LIMIT";
+pub const EnvKafkaTLS: &str = "S3LITE_NOTIFY_KAFKA_TLS";
+pub const EnvKafkaTLSSkipVerify: &str = "S3LITE_NOTIFY_KAFKA_TLS_SKIP_VERIFY";
+pub const EnvKafkaTLSClientAuth: &str = "S3LITE_NOTIFY_KAFKA_TLS_CLIENT_AUTH";
+pub const EnvKafkaSASLEnable: &str = "S3LITE_NOTIFY_KAFKA_SASL";
+pub const EnvKafkaSASLUsername: &str = "S3LITE_NOTIFY_KAFKA_SASL_USERNAME";
+pub const EnvKafkaSASLPassword: &str = "S3LITE_NOTIFY_KAFKA_SASL_PASSWORD";
+pub const EnvKafkaSASLMechanism: &str = "S3LITE_NOTIFY_KAFKA_SASL_MECHANISM";
+pub const EnvKafkaClientTLSCert: &str = "S3LITE_NOTIFY_KAFKA_CLIENT_TLS_CERT";
+pub const EnvKafkaClientTLSKey: &str = "S3LITE_NOTIFY_KAFKA_CLIENT_TLS_KEY";
+pub const EnvKafkaVersion: &str = "S3LITE_NOTIFY_KAFKA_VERSION";
+pub const EnvKafkaBatchSize: &str = "S3LITE_NOTIFY_KAFKA_BATCH_SIZE";
+pub const EnvKafkaBatchCommitTimeout: &str = "S3LITE_NOTIFY_KAFKA_BATCH_COMMIT_TIMEOUT";
+pub const EnvKafkaProducerCompressionCodec: &str = "S3LITE_NOTIFY_KAFKA_PRODUCER_COMPRESSION_CODEC";
+pub const EnvKafkaProducerCompressionLevel: &str = "S3LITE_NOTIFY_KAFKA_PRODUCER_COMPRESSION_LEVEL";
 
 // The Kafka version setting is only validated: the producer negotiates the protocol versions with the broker.
 pub fn ParseKafkaVersion(s: &str) -> Result<()> {

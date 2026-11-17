@@ -1,0 +1,144 @@
+//! Names of environment variables: one place that knows the spellings.
+//!
+//! `S3LITE_*` is the primary spelling of every variable the process reads. The spellings of the products s3.lite stays
+//! compatible with are legacy aliases of the same variable: `MINIO_X` and `SILO_X` are read as `S3LITE_X` (the
+//! underscore-led debug switches too: `_MINIO_X` is `_S3LITE_X`). When several spellings are set the first non-blank one in
+//! the order `S3LITE_`, `MINIO_`, `SILO_` wins; a blank value (empty or white space) counts as unset, as in `pkg::env`.
+//!
+//! Every reader goes through this module (`pkg::env::{Get, LookupEnv, List}` for the lookups of the config subsystems, the
+//! functions below for the code that cannot use `pkg::env`), so a new variable is spelled once, with the primary prefix, and
+//! the aliases follow without a table: the mapping is the prefix swap, it covers names that are only known at run time
+//! (`S3LITE_NOTIFY_WEBHOOK_ENABLE_<target>`) and the names derived from a subsystem and a key.
+//!
+//! The deprecation notice ([`legacy_warning`]) lists the NAMES of the legacy variables that are set, never a value.
+use std::borrow::Cow;
+use std::collections::BTreeSet;
+use std::ffi::OsString;
+
+/// The primary prefix of every variable of the process.
+pub const PRIMARY_PREFIX: &str = "S3LITE_";
+/// The legacy prefixes, consulted in this order after the primary one.
+const LEGACY_PREFIXES: [&str; 2] = ["MINIO_", "SILO_"];
+
+/// The part of `name` after the prefix of one of the spellings, and the `_` that leads a debug switch (`""` or `"_"`).
+fn split(name: &str) -> Option<(&str, &str)> {
+    let (lead, body) = name.strip_prefix('_').map_or(("", name), |b| ("_", b));
+    std::iter::once(PRIMARY_PREFIX).chain(LEGACY_PREFIXES).find_map(|p| body.strip_prefix(p)).map(|rest| (lead, rest))
+}
+
+/// The primary spelling of `name` (the name itself when it is not a legacy spelling or not a name of the family).
+pub fn canonical(name: &str) -> Cow<'_, str> {
+    match split(name) {
+        Some((lead, rest)) if is_legacy(name) => Cow::Owned(format!("{lead}{PRIMARY_PREFIX}{rest}")),
+        _ => Cow::Borrowed(name),
+    }
+}
+
+/// Whether `name` carries a legacy prefix.
+pub fn is_legacy(name: &str) -> bool {
+    let body = name.strip_prefix('_').unwrap_or(name);
+    LEGACY_PREFIXES.iter().any(|p| body.starts_with(p))
+}
+
+/// Every spelling of the variable `name` belongs to, primary first. A name of no family has only itself.
+pub fn spellings(name: &str) -> Vec<String> {
+    match split(name) {
+        Some((lead, rest)) => std::iter::once(PRIMARY_PREFIX).chain(LEGACY_PREFIXES).map(|p| format!("{lead}{p}{rest}")).collect(),
+        None => vec![name.to_string()],
+    }
+}
+
+fn is_blank(v: &OsString) -> bool {
+    v.to_string_lossy().trim().is_empty()
+}
+
+/// The spelling that carries the value of `name` and the value: the first non-blank one, else the first one that is set
+/// (blank). The returned name is the one to quote when the value is fetched from a remote server or cached.
+pub fn resolve(name: &str) -> Option<(String, OsString)> {
+    let set: Vec<(String, OsString)> = spellings(name).into_iter().filter_map(|n| std::env::var_os(&n).map(|v| (n, v))).collect();
+    let first_blank = set.first().cloned();
+    set.into_iter().find(|(_, v)| !is_blank(v)).or(first_blank)
+}
+
+/// The value of the variable `name` under any of its spellings.
+pub fn var_os(name: &str) -> Option<OsString> {
+    resolve(name).map(|(_, v)| v)
+}
+
+/// The value of the variable `name` under any of its spellings, when it is valid UTF-8.
+pub fn var(name: &str) -> Option<String> {
+    var_os(name).and_then(|v| v.into_string().ok())
+}
+
+/// Sets the variable under its primary spelling (so it wins over a legacy spelling inherited from the shell).
+pub fn set_var(name: &str, value: impl AsRef<std::ffi::OsStr>) {
+    std::env::set_var(canonical(name).as_ref(), value);
+}
+
+/// Removes the variable under every spelling.
+pub fn remove_var(name: &str) {
+    spellings(name).iter().for_each(|n| std::env::remove_var(n));
+}
+
+/// The legacy variables in use: `used` are read, `shadowed` are set but ignored because the primary spelling is set too.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct LegacyUse {
+    pub used: Vec<String>,
+    pub shadowed: Vec<String>,
+}
+
+/// Scans the process environment (names only) and `from_files`, the names of a config environment file: its entries are
+/// stored under their primary spelling, so the legacy name only survives in the caller's list.
+pub fn legacy_use(from_files: &[String]) -> LegacyUse {
+    let mut out = LegacyUse::default();
+    let noted: BTreeSet<String> = from_files.iter().filter(|n| is_legacy(n)).cloned().collect();
+    let names: BTreeSet<String> = std::env::vars_os().filter_map(|(k, _)| k.into_string().ok()).filter(|k| is_legacy(k)).collect();
+    for name in names.union(&noted) {
+        let primary = canonical(name);
+        let primary_set = std::env::var_os(primary.as_ref()).is_some_and(|v| !is_blank(&v));
+        if primary_set && !noted.contains(name) {
+            out.shadowed.push(name.clone());
+        } else {
+            out.used.push(name.clone());
+        }
+    }
+    out
+}
+
+fn primary_list(names: &[String]) -> String {
+    names.iter().map(|n| canonical(n).into_owned()).collect::<Vec<_>>().join(", ")
+}
+
+/// The text of the deprecation notice for `u`, `None` when no legacy variable is set. Names only, never values.
+pub fn legacy_warning_text(u: &LegacyUse) -> Option<String> {
+    if u.used.is_empty() && u.shadowed.is_empty() {
+        return None;
+    }
+    let mut msg = String::from("Deprecated environment variable names are in use");
+    if !u.used.is_empty() {
+        msg.push_str(&format!(": {} (rename to {})", u.used.join(", "), primary_list(&u.used)));
+    }
+    if !u.shadowed.is_empty() {
+        msg.push_str(&format!("; ignored because the {PRIMARY_PREFIX} name is set too: {}", u.shadowed.join(", ")));
+    }
+    msg.push_str(&format!(". The {PRIMARY_PREFIX} name wins when several spellings are set; the old names stay accepted as aliases."));
+    Some(msg)
+}
+
+/// The deprecation notice for the legacy variables in use (the startup logs it once), `None` when there is none.
+pub fn legacy_warning(from_files: &[String]) -> Option<String> {
+    legacy_warning_text(&legacy_use(from_files))
+}
+
+/// The name a variable carries on the wire to a peer that expects the upstream spelling (the bootstrap verification
+/// compares the environment of the nodes by name): the legacy spelling of the primary name.
+pub fn wire_name(name: &str) -> String {
+    match split(name) {
+        Some((lead, rest)) => format!("{lead}{}{rest}", LEGACY_PREFIXES[0]),
+        None => name.to_string(),
+    }
+}
+
+#[cfg(test)]
+#[path = "envname_tests.rs"]
+mod tests;

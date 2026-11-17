@@ -103,7 +103,7 @@ pub static Help: once_cell::sync::Lazy<config::HelpKVS> = once_cell::sync::Lazy:
         },
         config::HelpKV {
             Key: RedirectURI.to_string(),
-            Description: format!("{}{}", "[DEPRECATED use env 'MINIO_BROWSER_REDIRECT_URL'] Configure custom redirect_uri for OpenID login flow callback", defaultHelpPostfix(RedirectURI)),
+            Description: format!("{}{}", "[DEPRECATED use env 'S3LITE_BROWSER_REDIRECT_URL'] Configure custom redirect_uri for OpenID login flow callback", defaultHelpPostfix(RedirectURI)),
             Optional: true,
             Type: "string".to_string(),
             ..Default::default()

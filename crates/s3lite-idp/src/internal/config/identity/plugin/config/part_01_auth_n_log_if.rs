@@ -31,10 +31,10 @@ pub const AuthToken: &str = "auth_token";
 pub const RolePolicy: &str = "role_policy";
 pub const RoleID: &str = "role_id";
 
-pub const EnvIdentityPluginURL: &str = "MINIO_IDENTITY_PLUGIN_URL";
-pub const EnvIdentityPluginAuthToken: &str = "MINIO_IDENTITY_PLUGIN_AUTH_TOKEN";
-pub const EnvIdentityPluginRolePolicy: &str = "MINIO_IDENTITY_PLUGIN_ROLE_POLICY";
-pub const EnvIdentityPluginRoleID: &str = "MINIO_IDENTITY_PLUGIN_ROLE_ID";
+pub const EnvIdentityPluginURL: &str = "S3LITE_IDENTITY_PLUGIN_URL";
+pub const EnvIdentityPluginAuthToken: &str = "S3LITE_IDENTITY_PLUGIN_AUTH_TOKEN";
+pub const EnvIdentityPluginRolePolicy: &str = "S3LITE_IDENTITY_PLUGIN_ROLE_POLICY";
+pub const EnvIdentityPluginRoleID: &str = "S3LITE_IDENTITY_PLUGIN_ROLE_ID";
 
 // DefaultKVS - default config for AuthN plugin config
 pub static DefaultKVS: Lazy<KVS> = Lazy::new(|| {

@@ -23,7 +23,7 @@ pub async fn initAutoHeal(ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>) {
 
     let heal = z.deps.heal;
     initBackgroundHealing(heal, z.deps.rt, ctx, objAPI.clone()).await; // start quick background healing
-    if env::Get("_MINIO_AUTO_DRIVE_HEALING", config::EnableOn) == config::EnableOn {
+    if env::Get("_S3LITE_AUTO_DRIVE_HEALING", config::EnableOn) == config::EnableOn {
         heal.background_heal_state.pushHealLocalDisks(&getLocalDisksToHeal(&z.deps.drives, z.deps.rt).await);
         let (c, z) = (ctx.clone(), objAPI.clone());
         spawn_supervised("monitor local disks and heal", ctx.to_token().clone(), move || {

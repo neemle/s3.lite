@@ -1,22 +1,22 @@
 //! First-start bootstrap from environment variables (DOS-81): the pure half.
 //!
 //! `parse_env` turns the process environment (any lookup function, so tests use a fake map) into a
-//! validated [`BootstrapSpec`]; nothing here touches the object layer or IAM. Variables (every name also
-//! accepts the `S3LITE_` and `SILO_` aliases, resolved by the lookup function):
+//! validated [`BootstrapSpec`]; nothing here touches the object layer or IAM. Variables (every name is also
+//! read under the legacy spellings, resolved by the lookup function):
 //!
-//! * `MINIO_DEFAULT_BUCKETS`    comma separated bucket list, each entry `name` or `name:flag[+flag]`
+//! * `S3LITE_DEFAULT_BUCKETS`    comma separated bucket list, each entry `name` or `name:flag[+flag]`
 //!   with the flags `versioning` and `lock` (object lock, implies versioning).
-//! * `MINIO_DEFAULT_ACCESS_KEY` + `MINIO_DEFAULT_SECRET_KEY`  an extra access key pair (a service account of
+//! * `S3LITE_DEFAULT_ACCESS_KEY` + `S3LITE_DEFAULT_SECRET_KEY`  an extra access key pair (a service account of
 //!   the root user), both or none.
 //!
-//! The root credentials keep their existing variables (`MINIO_ROOT_USER`/`MINIO_ROOT_PASSWORD`, the legacy
-//! `MINIO_ACCESS_KEY`/`MINIO_SECRET_KEY`); they are not parsed here. Error text never contains a secret.
+//! The root credentials keep their existing variables (`S3LITE_ROOT_USER`/`S3LITE_ROOT_PASSWORD`, the legacy
+//! `S3LITE_ACCESS_KEY`/`S3LITE_SECRET_KEY`); they are not parsed here. Error text never contains a secret.
 use std::collections::HashSet;
 use std::fmt;
 
-pub const ENV_BUCKETS: &str = "MINIO_DEFAULT_BUCKETS";
-pub const ENV_ACCESS_KEY: &str = "MINIO_DEFAULT_ACCESS_KEY";
-pub const ENV_SECRET_KEY: &str = "MINIO_DEFAULT_SECRET_KEY";
+pub const ENV_BUCKETS: &str = "S3LITE_DEFAULT_BUCKETS";
+pub const ENV_ACCESS_KEY: &str = "S3LITE_DEFAULT_ACCESS_KEY";
+pub const ENV_SECRET_KEY: &str = "S3LITE_DEFAULT_SECRET_KEY";
 
 const ACCESS_KEY_MIN: usize = 3;
 const ACCESS_KEY_MAX: usize = 20;
@@ -75,7 +75,7 @@ impl BootstrapSpec {
         match &self.access_key {
             Some(k) if k.access_key == root_access_key => Err(SpecError::new(
                 ENV_ACCESS_KEY,
-                "must differ from the root access key (MINIO_ROOT_USER / MINIO_ACCESS_KEY)",
+                "must differ from the root access key (S3LITE_ROOT_USER / S3LITE_ACCESS_KEY)",
             )),
             _ => Ok(()),
         }
@@ -202,14 +202,14 @@ fn parse_access_key(ak: Option<String>, sk: Option<String>, errs: &mut Vec<SpecE
         (Some(_), None) => {
             errs.push(SpecError::new(
                 ENV_SECRET_KEY,
-                "must be set together with MINIO_DEFAULT_ACCESS_KEY",
+                "must be set together with S3LITE_DEFAULT_ACCESS_KEY",
             ));
             None
         }
         (None, Some(_)) => {
             errs.push(SpecError::new(
                 ENV_ACCESS_KEY,
-                "must be set together with MINIO_DEFAULT_SECRET_KEY",
+                "must be set together with S3LITE_DEFAULT_SECRET_KEY",
             ));
             None
         }
@@ -301,7 +301,7 @@ mod tests {
             "x".repeat(64).as_str(),
         ] {
             let m = msg(&[(ENV_BUCKETS, &format!("good-one,{}", bad))]);
-            assert!(m.starts_with("MINIO_DEFAULT_BUCKETS: entry 2"), "{bad}: {m}");
+            assert!(m.starts_with("S3LITE_DEFAULT_BUCKETS: entry 2"), "{bad}: {m}");
             assert!(m.contains("not a valid S3 bucket name"), "{bad}: {m}");
         }
     }
@@ -319,15 +319,15 @@ mod tests {
     fn all_problems_are_reported_in_one_pass() {
         let m = msg(&[(ENV_BUCKETS, "AB"), (ENV_ACCESS_KEY, "ak")]);
         assert!(
-            m.contains("MINIO_DEFAULT_BUCKETS") && m.contains("MINIO_DEFAULT_SECRET_KEY"),
+            m.contains("S3LITE_DEFAULT_BUCKETS") && m.contains("S3LITE_DEFAULT_SECRET_KEY"),
             "{m}"
         );
     }
 
     #[test]
     fn access_key_pair_is_both_or_none() {
-        assert!(msg(&[(ENV_ACCESS_KEY, "appkey")]).contains("MINIO_DEFAULT_SECRET_KEY: must be set together"));
-        assert!(msg(&[(ENV_SECRET_KEY, "appsecret")]).contains("MINIO_DEFAULT_ACCESS_KEY: must be set together"));
+        assert!(msg(&[(ENV_ACCESS_KEY, "appkey")]).contains("S3LITE_DEFAULT_SECRET_KEY: must be set together"));
+        assert!(msg(&[(ENV_SECRET_KEY, "appsecret")]).contains("S3LITE_DEFAULT_ACCESS_KEY: must be set together"));
         let s = parse(&[(ENV_ACCESS_KEY, "appkey"), (ENV_SECRET_KEY, "appsecret")]).unwrap();
         let k = s.access_key.unwrap();
         assert_eq!((k.access_key.as_str(), k.secret_key.expose()), ("appkey", "appsecret"));

@@ -11,9 +11,9 @@ pub const ReplicationWorkersWait: &str = "replication_workers_wait";
 pub const KeyRotationWorkersWait: &str = "keyrotation_workers_wait";
 pub const ExpirationWorkersWait: &str = "expiration_workers_wait";
 
-pub const EnvReplicationWorkersWait: &str = "MINIO_BATCH_REPLICATION_WORKERS_WAIT";
-pub const EnvKeyRotationWorkersWait: &str = "MINIO_BATCH_KEYROTATION_WORKERS_WAIT";
-pub const EnvKeyExpirationWorkersWait: &str = "MINIO_BATCH_EXPIRATION_WORKERS_WAIT";
+pub const EnvReplicationWorkersWait: &str = "S3LITE_BATCH_REPLICATION_WORKERS_WAIT";
+pub const EnvKeyRotationWorkersWait: &str = "S3LITE_BATCH_KEYROTATION_WORKERS_WAIT";
+pub const EnvKeyExpirationWorkersWait: &str = "S3LITE_BATCH_EXPIRATION_WORKERS_WAIT";
 
 // Config represents the batch job settings.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

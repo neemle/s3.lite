@@ -35,7 +35,7 @@ pub fn ErrOverlappingDomainValue(err: Option<&anyhow::Error>) -> Err {
     newErrFn(
         "Overlapping domain values",
         "Please check the passed value",
-        "MINIO_DOMAIN only accepts non-overlapping domain values",
+        "S3LITE_DOMAIN only accepts non-overlapping domain values",
     )(err)
 }
 
@@ -67,7 +67,7 @@ pub fn ErrInvalidConfigDecryptionKey(err: Option<&anyhow::Error>) -> Err {
     newErrFn(
         "Incorrect encryption key to decrypt internal data",
         "Please set the correct default KMS key value or the correct root credentials for older s3.lite versions.",
-        r#"Revert MINIO_KMS_KES_KEY_NAME or MINIO_ROOT_USER/MINIO_ROOT_PASSWORD (for older s3.lite versions) to be able to decrypt the internal data again."#,
+        r#"Revert S3LITE_KMS_KES_KEY_NAME or S3LITE_ROOT_USER/S3LITE_ROOT_PASSWORD (for older s3.lite versions) to be able to decrypt the internal data again."#,
     )(err)
 }
 
@@ -91,7 +91,7 @@ pub fn ErrMissingEnvCredentialRootUser(err: Option<&anyhow::Error>) -> Err {
     newErrFn(
         &format!("Missing credential environment variable, \"{}\"", EnvRootUser),
         &format!("Environment variable \"{}\" is missing", EnvRootUser),
-        r#"Root user name (access key) and root password (secret key) are expected to be specified via environment variables MINIO_ROOT_USER and MINIO_ROOT_PASSWORD respectively"#,
+        r#"Root user name (access key) and root password (secret key) are expected to be specified via environment variables S3LITE_ROOT_USER and S3LITE_ROOT_PASSWORD respectively"#,
     )(err)
 }
 
@@ -99,7 +99,7 @@ pub fn ErrMissingEnvCredentialRootPassword(err: Option<&anyhow::Error>) -> Err {
     newErrFn(
         &format!("Missing credential environment variable, \"{}\"", EnvRootPassword),
         &format!("Environment variable \"{}\" is missing", EnvRootPassword),
-        r#"Root user name (access key) and root password (secret key) are expected to be specified via environment variables MINIO_ROOT_USER and MINIO_ROOT_PASSWORD respectively"#,
+        r#"Root user name (access key) and root password (secret key) are expected to be specified via environment variables S3LITE_ROOT_USER and S3LITE_ROOT_PASSWORD respectively"#,
     )(err)
 }
 
@@ -107,7 +107,7 @@ pub fn ErrMissingEnvCredentialAccessKey(err: Option<&anyhow::Error>) -> Err {
     newErrFn(
         &format!("Missing credential environment variable, \"{}\"", EnvAccessKey),
         &format!("Environment variables \"{}\" and \"{}\" are deprecated", EnvAccessKey, EnvSecretKey),
-        r#"Root user name (access key) and root password (secret key) are expected to be specified via environment variables MINIO_ROOT_USER and MINIO_ROOT_PASSWORD respectively"#,
+        r#"Root user name (access key) and root password (secret key) are expected to be specified via environment variables S3LITE_ROOT_USER and S3LITE_ROOT_PASSWORD respectively"#,
     )(err)
 }
 
@@ -115,7 +115,7 @@ pub fn ErrMissingEnvCredentialSecretKey(err: Option<&anyhow::Error>) -> Err {
     newErrFn(
         &format!("Missing credential environment variable, \"{}\"", EnvSecretKey),
         &format!("Environment variables \"{}\" and \"{}\" are deprecated", EnvSecretKey, EnvAccessKey),
-        r#"Root user name (access key) and root password (secret key) are expected to be specified via environment variables MINIO_ROOT_USER and MINIO_ROOT_PASSWORD respectively"#,
+        r#"Root user name (access key) and root password (secret key) are expected to be specified via environment variables S3LITE_ROOT_USER and S3LITE_ROOT_PASSWORD respectively"#,
     )(err)
 }
 
@@ -139,8 +139,8 @@ pub fn ErrStorageClassValue(err: Option<&anyhow::Error>) -> Err {
     newErrFn(
         "Invalid storage class value",
         "Please check the value",
-        r#"MINIO_STORAGE_CLASS_STANDARD: Format "EC:<Default_Parity_Standard_Class>" (e.g. "EC:3"). This sets the number of parity drives for s3.lite in Standard mode. Objects are stored in Standard mode if no storage class is defined in the Put request.
-MINIO_STORAGE_CLASS_RRS: Format "EC:<Default_Parity_Reduced_Redundancy_Class>" (e.g. "EC:3"). This sets the number of parity drives for s3.lite in Reduced Redundancy mode. Objects are stored in Reduced Redundancy mode if the Put request specifies the RRS storage class.
+        r#"S3LITE_STORAGE_CLASS_STANDARD: Format "EC:<Default_Parity_Standard_Class>" (e.g. "EC:3"). This sets the number of parity drives for s3.lite in Standard mode. Objects are stored in Standard mode if no storage class is defined in the Put request.
+S3LITE_STORAGE_CLASS_RRS: Format "EC:<Default_Parity_Reduced_Redundancy_Class>" (e.g. "EC:3"). This sets the number of parity drives for s3.lite in Reduced Redundancy mode. Objects are stored in Reduced Redundancy mode if the Put request specifies the RRS storage class.
 See https://s3.lite/docs/operations/concepts/erasure-coding/ for more information."#,
     )(err)
 }
@@ -220,7 +220,7 @@ pub fn ErrTLSUnexpectedData(err: Option<&anyhow::Error>) -> Err {
 pub fn ErrTLSNoPassword(err: Option<&anyhow::Error>) -> Err {
     newErrFn(
         "Missing TLS password",
-        "Please set the password to environment variable `MINIO_CERT_PASSWD` so that the private key can be decrypted",
+        "Please set the password to environment variable `S3LITE_CERT_PASSWD` so that the private key can be decrypted",
         "",
     )(err)
 }
@@ -244,7 +244,7 @@ pub fn ErrCertsAndHTTPEndpoints(err: Option<&anyhow::Error>) -> Err {
 pub fn ErrTLSWrongPassword(err: Option<&anyhow::Error>) -> Err {
     newErrFn(
         "Unable to decrypt the private key using the provided password",
-        "Please set the correct password in environment variable `MINIO_CERT_PASSWD`",
+        "Please set the correct password in environment variable `S3LITE_CERT_PASSWD`",
         "",
     )(err)
 }
@@ -261,7 +261,7 @@ pub fn ErrInvalidCompressionIncludesValue(err: Option<&anyhow::Error>) -> Err {
     newErrFn(
         "Invalid compression include value",
         "Please check the passed value",
-        "Compress extensions/mime-types are delimited by `,`. For eg, MINIO_COMPRESS_MIME_TYPES=\"A,B,C\"",
+        "Compress extensions/mime-types are delimited by `,`. For eg, S3LITE_COMPRESS_MIME_TYPES=\"A,B,C\"",
     )(err)
 }
 
@@ -269,7 +269,7 @@ pub fn ErrInvalidReplicationWorkersValue(err: Option<&anyhow::Error>) -> Err {
     newErrFn(
         "Invalid value for replication workers",
         "",
-        "MINIO_API_REPLICATION_WORKERS: should be > 0",
+        "S3LITE_API_REPLICATION_WORKERS: should be > 0",
     )(err)
 }
 
@@ -277,7 +277,7 @@ pub fn ErrInvalidTransitionWorkersValue(err: Option<&anyhow::Error>) -> Err {
     newErrFn(
         "Invalid value for transition workers",
         "",
-        "MINIO_API_TRANSITION_WORKERS: should be >= GOMAXPROCS/2",
+        "S3LITE_API_TRANSITION_WORKERS: should be >= GOMAXPROCS/2",
     )(err)
 }
 

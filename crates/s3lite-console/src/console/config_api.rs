@@ -265,7 +265,7 @@ mod tests {
 
     #[test]
     fn parses_targets_and_env_overrides() {
-        let text = "# MINIO_API_REQUESTS_MAX=50\napi requests_max=0 cluster_deadline=10s\nnotify_webhook:x1 endpoint=http://h/\n";
+        let text = "# S3LITE_API_REQUESTS_MAX=50\napi requests_max=0 cluster_deadline=10s\nnotify_webhook:x1 endpoint=http://h/\n";
         let cfg = parse_config(text);
         assert_eq!(cfg.len(), 2);
         assert_eq!(cfg[0]["name"], "api");

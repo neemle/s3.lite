@@ -91,7 +91,7 @@ fn lookup_config_defaults_and_values() {
 
 #[test]
 fn lookup_config_env_overrides() {
-    let _e = env_with(&[("MINIO_STORAGE_CLASS_STANDARD", "EC:4"), ("MINIO_STORAGE_CLASS_RRS", "EC:1"), ("MINIO_STORAGE_CLASS_OPTIMIZE", "capacity"), ("MINIO_STORAGE_CLASS_INLINE_BLOCK", "32KiB")]);
+    let _e = env_with(&[("S3LITE_STORAGE_CLASS_STANDARD", "EC:4"), ("S3LITE_STORAGE_CLASS_RRS", "EC:1"), ("S3LITE_STORAGE_CLASS_OPTIMIZE", "capacity"), ("S3LITE_STORAGE_CLASS_INLINE_BLOCK", "32KiB")]);
     let c = sc::LookupConfig(&sc::DefaultKVS, 16).unwrap();
     assert_eq!((c.Standard.Parity, c.RRS.Parity, c.Optimize.as_str()), (4, 1, "capacity"));
 }

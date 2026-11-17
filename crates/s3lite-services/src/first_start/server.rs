@@ -22,24 +22,12 @@ use std::time::Duration;
 const LOCK_RESOURCE: &str = "bootstrap/env-bootstrap.lock";
 const LOCK_WAIT: Duration = Duration::from_secs(5 * 60);
 const KEY_NAME: &str = "env-bootstrap";
-const KEY_DESCRIPTION: &str = "created at first start from MINIO_DEFAULT_ACCESS_KEY / MINIO_DEFAULT_SECRET_KEY";
+const KEY_DESCRIPTION: &str = "created at first start from S3LITE_DEFAULT_ACCESS_KEY / S3LITE_DEFAULT_SECRET_KEY";
 
-// Every bootstrap variable also accepts the `S3LITE_` spelling of its `MINIO_` name (the documented one of this server) and the
-// older `SILO_` spelling (a feature of this server; the env package itself, like pkg/env, only looks up the exact key).
-// The exact `MINIO_` key wins, then `S3LITE_`, then `SILO_`.
-const ALIAS_PREFIXES: [&str; 2] = ["S3LITE_", "SILO_"];
-
-fn lookup_with_aliases(key: &str, get: &dyn Fn(&str) -> String) -> Option<String> {
-    let non_empty = |v: String| (!v.trim().is_empty()).then_some(v);
-    if let Some(v) = non_empty(get(key)) {
-        return Some(v);
-    }
-    let rest = key.strip_prefix("MINIO_")?;
-    ALIAS_PREFIXES.iter().find_map(|p| non_empty(get(&format!("{}{}", p, rest))))
-}
-
+// Every bootstrap variable is an `S3LITE_` name; `pkg::env` also reads its legacy spellings (the first non-blank one of
+// the primary and the legacy spellings wins, see s3lite_kernel::pkg::envname).
 fn process_env(key: &str) -> Option<String> {
-    lookup_with_aliases(key, &|k| env::Get(k, ""))
+    Some(env::Get(key, "")).filter(|v| !v.is_empty())
 }
 
 /// spec_from_process_env parses and validates the bootstrap variables. `None` means none of them is set,
@@ -62,7 +50,7 @@ fn fatal_start(err: &anyhow::Error) -> ! {
 
 /// What the bootstrap reads from the running server, built once by the composition root (`BootstrapEnv::of`).
 pub struct BootstrapEnv {
-    /// Bucket federation (etcd + MINIO_DOMAIN) is configured: the bootstrap buckets cannot be combined with it.
+    /// Bucket federation (etcd + S3LITE_DOMAIN) is configured: the bootstrap buckets cannot be combined with it.
     pub federated: bool,
     /// The access key of the root credentials (the parent of the created access key).
     pub root_access_key: String,
@@ -84,7 +72,7 @@ impl BootstrapEnv {
 /// run_server_bootstrap applies `spec` and logs one line per item; any failure aborts the startup.
 pub async fn run_server_bootstrap(spec: &BootstrapSpec, obj: Arc<dyn ObjectLayer>, iam: Arc<IAMSys>, env: BootstrapEnv) {
     if env.federated {
-        let msg = anyhow!("MINIO_DEFAULT_BUCKETS cannot be combined with bucket federation (etcd + MINIO_DOMAIN)");
+        let msg = anyhow!("S3LITE_DEFAULT_BUCKETS cannot be combined with bucket federation (etcd + S3LITE_DOMAIN)");
         fatal_start(&msg);
     }
     let ports = ServerPorts::new(obj, iam, env.notify);

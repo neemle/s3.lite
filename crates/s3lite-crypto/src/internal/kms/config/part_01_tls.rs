@@ -96,33 +96,33 @@ pub mod tls {
 }
 
 // Environment variables for s3.lite KMS.
-pub const EnvKMSEndpoint: &str = "MINIO_KMS_SERVER"; // List of s3.lite KMS endpoints, separated by ','
-pub const EnvKMSEnclave: &str = "MINIO_KMS_ENCLAVE"; // s3.lite KMS enclave in which the key and identity exists
-pub const EnvKMSDefaultKey: &str = "MINIO_KMS_SSE_KEY"; // Default key used for SSE-S3 or when no SSE-KMS key ID is specified
-pub const EnvKMSAPIKey: &str = "MINIO_KMS_API_KEY"; // Credential to access the s3.lite KMS.
+pub const EnvKMSEndpoint: &str = "S3LITE_KMS_SERVER"; // List of s3.lite KMS endpoints, separated by ','
+pub const EnvKMSEnclave: &str = "S3LITE_KMS_ENCLAVE"; // s3.lite KMS enclave in which the key and identity exists
+pub const EnvKMSDefaultKey: &str = "S3LITE_KMS_SSE_KEY"; // Default key used for SSE-S3 or when no SSE-KMS key ID is specified
+pub const EnvKMSAPIKey: &str = "S3LITE_KMS_API_KEY"; // Credential to access the s3.lite KMS.
 
 // Environment variables for s3.lite KES.
-pub const EnvKESEndpoint: &str = "MINIO_KMS_KES_ENDPOINT"; // One or multiple KES endpoints, separated by ','
-pub const EnvKESDefaultKey: &str = "MINIO_KMS_KES_KEY_NAME"; // The default key name used for IAM data and when no key ID is specified on a bucket
-pub const EnvKESAPIKey: &str = "MINIO_KMS_KES_API_KEY"; // Access credential for KES - API keys and private key / certificate are mutually exclusive
-pub const EnvKESClientKey: &str = "MINIO_KMS_KES_KEY_FILE"; // Path to TLS private key for authenticating to KES with mTLS - usually prefer API keys
-pub const EnvKESClientCert: &str = "MINIO_KMS_KES_CERT_FILE"; // Path to TLS certificate for authenticating to KES with mTLS - usually prefer API keys
-pub const EnvKESServerCA: &str = "MINIO_KMS_KES_CAPATH"; // Path to file/directory containing CA certificates to verify the KES server certificate
-pub const EnvKESClientPassword: &str = "MINIO_KMS_KES_KEY_PASSWORD"; // Optional password to decrypt an encrypt TLS private key
+pub const EnvKESEndpoint: &str = "S3LITE_KMS_KES_ENDPOINT"; // One or multiple KES endpoints, separated by ','
+pub const EnvKESDefaultKey: &str = "S3LITE_KMS_KES_KEY_NAME"; // The default key name used for IAM data and when no key ID is specified on a bucket
+pub const EnvKESAPIKey: &str = "S3LITE_KMS_KES_API_KEY"; // Access credential for KES - API keys and private key / certificate are mutually exclusive
+pub const EnvKESClientKey: &str = "S3LITE_KMS_KES_KEY_FILE"; // Path to TLS private key for authenticating to KES with mTLS - usually prefer API keys
+pub const EnvKESClientCert: &str = "S3LITE_KMS_KES_CERT_FILE"; // Path to TLS certificate for authenticating to KES with mTLS - usually prefer API keys
+pub const EnvKESServerCA: &str = "S3LITE_KMS_KES_CAPATH"; // Path to file/directory containing CA certificates to verify the KES server certificate
+pub const EnvKESClientPassword: &str = "S3LITE_KMS_KES_KEY_PASSWORD"; // Optional password to decrypt an encrypt TLS private key
 
 // Environment variables for static KMS key.
-pub const EnvKMSSecretKey: &str = "MINIO_KMS_SECRET_KEY"; // Static KMS key in the form "<key-name>:<base64-32byte-key>". Implements a subset of KMS/KES APIs
-pub const EnvKMSSecretKeyFile: &str = "MINIO_KMS_SECRET_KEY_FILE"; // Path to a file to read the static KMS key from
+pub const EnvKMSSecretKey: &str = "S3LITE_KMS_SECRET_KEY"; // Static KMS key in the form "<key-name>:<base64-32byte-key>". Implements a subset of KMS/KES APIs
+pub const EnvKMSSecretKeyFile: &str = "S3LITE_KMS_SECRET_KEY_FILE"; // Path to a file to read the static KMS key from
 
 // EnvKMSReplicateKeyID is an env. variable that controls whether s3.lite
 // replicates the KMS key ID. By default, KMS key ID replication is enabled
 // but can be turned off.
-pub const EnvKMSReplicateKeyID: &str = "MINIO_KMS_REPLICATE_KEYID";
+pub const EnvKMSReplicateKeyID: &str = "S3LITE_KMS_REPLICATE_KEYID";
 
 pub const tlsClientSessionCacheSize: usize = 100;
 
 pub static replicateKeyID: Lazy<bool> = Lazy::new(|| {
-    if let Ok(v) = std::env::var(EnvKMSReplicateKeyID) {
+    if let Some(v) = s3lite_kernel::pkg::envname::var(EnvKMSReplicateKeyID) {
         if v.to_lowercase() == "off" {
             return false;
         }
@@ -133,7 +133,7 @@ pub static replicateKeyID: Lazy<bool> = Lazy::new(|| {
 // ReplicateKeyID reports whether KMS key IDs should be included when
 // replicating objects. It's enabled by default. To disable it, set:
 //
-//	MINIO_KMS_REPLICATE_KEYID=off
+//	S3LITE_KMS_REPLICATE_KEYID=off
 //
 // Some deployments use different KMS clusters with destinct keys on
 // each site. Trying to replicate the KMS key ID can cause requests
@@ -152,10 +152,10 @@ pub struct ConnectionOptions {
 // Connect returns a new Conn to a KMS. It uses configuration from the
 // environment and returns a:
 //
-//   - connection to s3.lite KMS if the "MINIO_KMS_SERVER" variable is present.
-//   - connection to s3.lite KES if the "MINIO_KMS_KES_ENDPOINT" is present.
+//   - connection to s3.lite KMS if the "S3LITE_KMS_SERVER" variable is present.
+//   - connection to s3.lite KES if the "S3LITE_KMS_KES_ENDPOINT" is present.
 //   - connection to a "local" KMS implementation using a static key if the
-//     "MINIO_KMS_SECRET_KEY" or "MINIO_KMS_SECRET_KEY_FILE" is present.
+//     "S3LITE_KMS_SECRET_KEY" or "S3LITE_KMS_SECRET_KEY_FILE" is present.
 //
 // It returns an error if connecting to the KMS implementation fails,
 // e.g. due to incomplete config, or when configurations for multiple
@@ -172,7 +172,7 @@ pub async fn Connect(ctx: CancellationToken, opts: Option<&ConnectionOptions>) -
         return Err(anyhow!("kms: no KMS configuration specified"));
     }
 
-    let lookup = |key: &str| -> bool { std::env::var_os(key).is_some() };
+    let lookup = |key: &str| -> bool { s3lite_kernel::pkg::envname::var_os(key).is_some() };
     if lookup(EnvKMSEndpoint) {
         let rawEndpoint = env::Get(EnvKMSEndpoint, "");
         if rawEndpoint == "" {

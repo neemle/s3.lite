@@ -71,11 +71,11 @@ async fn config_from_the_environment_overrides_the_stored_values() {
     let idp = Idp::start();
     let url = idp.config_url();
     let _e = env_with(&[
-        ("MINIO_IDENTITY_OPENID_CONFIG_URL", &url),
-        ("MINIO_IDENTITY_OPENID_CLIENT_ID", "env-client"),
-        ("MINIO_IDENTITY_OPENID_CLAIM_NAME", "groups"),
-        ("MINIO_IDENTITY_OPENID_CLAIM_PREFIX", "idp:"),
-        ("MINIO_IDENTITY_OPENID_USER_ID_CLAIM", "email"),
+        ("S3LITE_IDENTITY_OPENID_CONFIG_URL", &url),
+        ("S3LITE_IDENTITY_OPENID_CLIENT_ID", "env-client"),
+        ("S3LITE_IDENTITY_OPENID_CLAIM_NAME", "groups"),
+        ("S3LITE_IDENTITY_OPENID_CLAIM_PREFIX", "idp:"),
+        ("S3LITE_IDENTITY_OPENID_USER_ID_CLAIM", "email"),
     ]);
     let c = lookup(&["identity_openid client_id=stored client_secret=s config_url=http://127.0.0.1:1/never"], "").await.unwrap();
     assert_eq!(c.ProviderCfgs["_"].ClientID, "env-client");
@@ -233,7 +233,7 @@ async fn the_close_hook_runs_after_every_response_body() {
 async fn config_info_reports_stored_and_env_values_sorted_by_key() {
     let idp = Idp::start();
     let url = idp.config_url();
-    let _e = env_with(&[("MINIO_IDENTITY_OPENID_DISPLAY_NAME_corp", "Corp SSO")]);
+    let _e = env_with(&[("S3LITE_IDENTITY_OPENID_DISPLAY_NAME_corp", "Corp SSO")]);
     let line = format!("identity_openid:corp config_url={url} client_id=cid client_secret=s role_policy=rw");
     let s = cfg(&[&line]);
     let c = lookup(&[&line], "us-east-1").await.unwrap();

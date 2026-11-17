@@ -5,6 +5,7 @@ use crate::prelude::*;
 use crate::madmin;
 use crate::internal::config;
 use crate::internal::kms;
+use s3lite_kernel::pkg::envname;
 use crate::pkg::net as xnet;
 use crate::vendor::net_http as http;
 
@@ -106,7 +107,8 @@ pub async fn getLocalServerProperty(app: &AppState, endpointServerPools: Endpoin
     ].into_iter().collect();
     for (key, value) in std::env::vars() {
         let v = format!("{}={}", key, value);
-        if !v.starts_with("MINIO") && !v.starts_with("_MINIO") {
+        // The variables of the server, under their primary or a legacy spelling.
+        if !envname::canonical(&key).trim_start_matches('_').starts_with("S3LITE_") {
             continue;
         }
         let split: Vec<&str> = v.splitn(2, "=").collect();
@@ -117,7 +119,7 @@ pub async fn getLocalServerProperty(app: &AppState, endpointServerPools: Endpoin
         }
 
         // Do not send sensitive creds.
-        if sensitive.contains(key) || key.to_lowercase().contains("password") || key.to_lowercase().ends_with("key") {
+        if sensitive.contains(envname::canonical(key).as_ref()) || key.to_lowercase().contains("password") || key.to_lowercase().ends_with("key") {
             props.SrvEnvVars.insert(key.to_string(), "*** EXISTS, REDACTED ***".to_string());
             continue;
         }

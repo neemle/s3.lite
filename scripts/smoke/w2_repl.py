@@ -113,6 +113,43 @@ def bucket_ilm_expiry():
     a.delete_bucket_lifecycle(Bucket="rsrc")
 
 
+def replay_marker_creation(cl, bkt, key, vid):
+    """Sends the replicated creation of delete marker `vid` to `cl` exactly as a source site does (signed internal headers)."""
+    stamp = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime())
+
+    def add(request, **kw):
+        for k, v in (("x-minio-source-replication-request", "true"), ("x-minio-source-deletemarker", "true"),
+                     ("x-minio-source-mtime", stamp), ("x-amz-bucket-replication-status", "REPLICA")):
+            request.headers[k] = v
+    cl.meta.events.register_first("before-sign.s3.DeleteObject", add)
+    try:
+        cl.delete_object(Bucket=bkt, Key=key, VersionId=vid)
+    finally:
+        cl.meta.events.unregister("before-sign.s3.DeleteObject", add)
+
+
+def marker_ids(cl, bkt, key):
+    return [m["VersionId"] for m in cl.list_object_versions(Bucket=bkt, Prefix=key).get("DeleteMarkers", []) if m["Key"] == key]
+
+
+@case
+def bucket_purge_barrier():
+    """upstream #217: a delete-marker creation that arrives after the marker was purged must not bring it back."""
+    if fails(lambda: a.head_bucket(Bucket="rsrc"))[0]:
+        setup_rule("rsrc", "rdst")
+    a.put_object(Bucket="rsrc", Key="pb/x", Body=b"pb")
+    wait_for(lambda: body(b, "rdst", "pb/x") == b"pb", timeout=90)
+    vid = a.delete_object(Bucket="rsrc", Key="pb/x")["VersionId"]
+    res("purge-barrier-marker-replicated", wait_for(lambda: vid in marker_ids(b, "rdst", "pb/x"), timeout=90), marker_ids(b, "rdst", "pb/x"))
+    a.delete_object(Bucket="rsrc", Key="pb/x", VersionId=vid)
+    res("purge-barrier-purge-replicated", wait_for(lambda: vid not in marker_ids(b, "rdst", "pb/x"), timeout=90), marker_ids(b, "rdst", "pb/x"))
+    time.sleep(8)  # the source finalizes its own purge after the target confirmed
+    for name, cl, bkt in (("target", b, "rdst"), ("source", a, "rsrc")):
+        replay_marker_creation(cl, bkt, "pb/x", vid)
+        time.sleep(2)
+        res(f"purge-barrier-late-creation-rejected-on-{name}", vid not in marker_ids(cl, bkt, "pb/x"), marker_ids(cl, bkt, "pb/x"))
+
+
 @case
 def bucket_existing():
     mkv(a, "rsrc2")

@@ -1,4 +1,4 @@
-//! `handlers`: the source-address trust policy (`MINIO_API_TRUSTED_PROXIES`), the X-Forwarded-* / Forwarded
+//! `handlers`: the source-address trust policy (`S3LITE_API_TRUSTED_PROXIES`), the X-Forwarded-* / Forwarded
 //! parsing, and the reverse-proxy `Forwarder` against an in-process upstream.
 use crate::common::{reply, serve};
 use bytes::Bytes;
@@ -13,7 +13,7 @@ struct Policy {
 }
 
 impl Policy {
-    /// Installs the policy for `MINIO_API_TRUSTED_PROXIES=value` ("" = unset) and returns it with the verdict.
+    /// Installs the policy for `S3LITE_API_TRUSTED_PROXIES=value` ("" = unset) and returns it with the verdict.
     fn set(value: &str) -> (Policy, anyhow::Result<()>) {
         let guard = env::LockSetEnv();
         env::SetEnvOn();

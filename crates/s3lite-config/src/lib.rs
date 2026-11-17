@@ -20,19 +20,19 @@
 //!   `GetKVS`, `DelKVS`, `ReadConfig`, `DelFrom`, `GetSubSys`, `ParseConfigTargetID`, `Merge`/`MergeWith` (defaults,
 //!   renamed sub-systems, deleted keys), `New`, `Clone`, `RedactSensitiveInfo`, `GetSubsysInfo` with
 //!   `SubsysInfo::{WriteTo, AddEnvString}`, `ResolveConfigParam` / `GetResolvedConfigParams` (env > store > default)
-//!   and `GetAvailableTargets` (store plus `MINIO_<SUBSYS>_<KEY>_<target>` environment variables).
+//!   and `GetAvailableTargets` (store plus `S3LITE_<SUBSYS>_<KEY>_<target>` environment variables).
 //! * Validation: `CheckValidKeys` (function and method), `LookupSite`, `LookupWorm`, `ParseBool`/`BoolFlag`,
 //!   `ParseTrustedProxies`, the UI errors `Err*` with `ErrorToErr` / `FmtError`.
 //! * Registries (process-wide, written once at start-up by the server): `RegisterDefaultKVS` / `DefaultKVS`,
 //!   `RegisterHelpSubSys` / `HelpSubSysMap`, `RegisterHelpDeprecatedSubSys`; the sub-system name sets `SubSystems`,
 //!   `SubSystemsDynamic`, `SubSystemsSingleTargets`, `NotifySubSystems`, `LambdaSubSystems`, `LoggerSubSystems`.
-//! * TLS material: `ParsePublicCertFile`, `LoadX509KeyPair` (legacy encrypted PEM keys via `MINIO_CERT_PASSWD`),
+//! * TLS material: `ParsePublicCertFile`, `LoadX509KeyPair` (legacy encrypted PEM keys via `S3LITE_CERT_PASSWD`),
 //!   `DecryptLegacyPEM`, `EnsureCertAndKey`, `CertificateText`.
 //! * File shapes: `ServerConfig`, `ServerConfigV1`, `ServerConfigCommon`, `Opts`.
 //!
 //! ## `internal::config::{api, batch, browser, callhome, compress, drive, heal, ilm, scanner, storageclass, subnet}`
 //! Each has `DefaultKVS`, `Help`, a `Config` value and `LookupConfig(&KVS)` that applies the environment overrides
-//! (`MINIO_API_REQUESTS_MAX`, ...) over the stored values over the defaults and validates the result. The runtime
+//! (`S3LITE_API_REQUESTS_MAX`, ...) over the stored values over the defaults and validates the result. The runtime
 //! `Config` values of the dynamic sub-systems have their own lock (`Update`, accessors). `storageclass` also owns
 //! parity validation (`ValidateParity`, `DefaultParityBlocks`), `SetLogOnceHook` (see below) and `SetStorageClass`;
 //! `compress` owns `SetCompressionConfig`. `subnet` is parsed for compatibility only: it never contacts a service.
@@ -67,7 +67,7 @@
 //!
 //! # Known behaviours kept from the ported code
 //! The deprecated scanner settings (`delay`, `max_wait`, `cycle`) are validated but the speed preset that follows
-//! overwrites them; `MINIO_DELETE_CLEANUP_INTERVAL` and `_MINIO_OBJECT_MAX_VERSIONS` are read only when the key has
+//! overwrites them; `S3LITE_DELETE_CLEANUP_INTERVAL` and `_S3LITE_OBJECT_MAX_VERSIONS` are read only when the key has
 //! no value in the stored KVS; std `Duration` fields of `Config` structs serialize as `{secs, nanos}`.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 #![warn(unused_must_use)]

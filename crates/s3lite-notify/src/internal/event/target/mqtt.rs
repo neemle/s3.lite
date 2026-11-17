@@ -26,16 +26,16 @@ pub const MqttKeepAliveInterval: &str = "keep_alive_interval";
 pub const MqttQueueDir: &str = "queue_dir";
 pub const MqttQueueLimit: &str = "queue_limit";
 
-pub const EnvMQTTEnable: &str = "MINIO_NOTIFY_MQTT_ENABLE";
-pub const EnvMQTTBroker: &str = "MINIO_NOTIFY_MQTT_BROKER";
-pub const EnvMQTTTopic: &str = "MINIO_NOTIFY_MQTT_TOPIC";
-pub const EnvMQTTQoS: &str = "MINIO_NOTIFY_MQTT_QOS";
-pub const EnvMQTTUsername: &str = "MINIO_NOTIFY_MQTT_USERNAME";
-pub const EnvMQTTPassword: &str = "MINIO_NOTIFY_MQTT_PASSWORD";
-pub const EnvMQTTReconnectInterval: &str = "MINIO_NOTIFY_MQTT_RECONNECT_INTERVAL";
-pub const EnvMQTTKeepAliveInterval: &str = "MINIO_NOTIFY_MQTT_KEEP_ALIVE_INTERVAL";
-pub const EnvMQTTQueueDir: &str = "MINIO_NOTIFY_MQTT_QUEUE_DIR";
-pub const EnvMQTTQueueLimit: &str = "MINIO_NOTIFY_MQTT_QUEUE_LIMIT";
+pub const EnvMQTTEnable: &str = "S3LITE_NOTIFY_MQTT_ENABLE";
+pub const EnvMQTTBroker: &str = "S3LITE_NOTIFY_MQTT_BROKER";
+pub const EnvMQTTTopic: &str = "S3LITE_NOTIFY_MQTT_TOPIC";
+pub const EnvMQTTQoS: &str = "S3LITE_NOTIFY_MQTT_QOS";
+pub const EnvMQTTUsername: &str = "S3LITE_NOTIFY_MQTT_USERNAME";
+pub const EnvMQTTPassword: &str = "S3LITE_NOTIFY_MQTT_PASSWORD";
+pub const EnvMQTTReconnectInterval: &str = "S3LITE_NOTIFY_MQTT_RECONNECT_INTERVAL";
+pub const EnvMQTTKeepAliveInterval: &str = "S3LITE_NOTIFY_MQTT_KEEP_ALIVE_INTERVAL";
+pub const EnvMQTTQueueDir: &str = "S3LITE_NOTIFY_MQTT_QUEUE_DIR";
+pub const EnvMQTTQueueLimit: &str = "S3LITE_NOTIFY_MQTT_QUEUE_LIMIT";
 
 // MQTTArgs - MQTT target arguments.
 #[derive(Clone, Default, Serialize, Deserialize)]

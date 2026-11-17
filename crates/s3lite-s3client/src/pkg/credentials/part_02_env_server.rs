@@ -8,8 +8,9 @@ pub struct EnvServer;
 
 impl Provider for EnvServer {
     fn Retrieve(&self) -> Result<Value> {
-        let id = std::env::var("MINIO_ROOT_USER").or_else(|_| std::env::var("MINIO_ACCESS_KEY")).unwrap_or_default();
-        let secret = std::env::var("MINIO_ROOT_PASSWORD").or_else(|_| std::env::var("MINIO_SECRET_KEY")).unwrap_or_default();
+        let get = s3lite_kernel::pkg::envname::var;
+        let id = get("S3LITE_ROOT_USER").or_else(|| get("S3LITE_ACCESS_KEY")).unwrap_or_default();
+        let secret = get("S3LITE_ROOT_PASSWORD").or_else(|| get("S3LITE_SECRET_KEY")).unwrap_or_default();
         Ok(Value { AccessKeyID: id, SecretAccessKey: secret, SessionToken: String::new(), SignerType: SignatureV4 })
     }
     fn IsExpired(&self) -> bool {

@@ -29,7 +29,7 @@
 //!
 //! | Direction | Formats |
 //! |---|---|
-//! | Input | CSV (`FileHeaderInfo` USE / IGNORE / NONE, field, record, quote, escape, comment characters, quoted record delimiter), JSON (`LINES` and `DOCUMENT`; nested objects and arrays are addressable by path), Parquet (flat and nested columns, lists and maps; needs the cargo feature `parquet` **and** the server switch `MINIO_API_SELECT_PARQUET=on`; an offset or scan range is rejected) |
+//! | Input | CSV (`FileHeaderInfo` USE / IGNORE / NONE, field, record, quote, escape, comment characters, quoted record delimiter), JSON (`LINES` and `DOCUMENT`; nested objects and arrays are addressable by path), Parquet (flat and nested columns, lists and maps; needs the cargo feature `parquet` **and** the server switch `S3LITE_API_SELECT_PARQUET=on`; an offset or scan range is rejected) |
 //! | Output | CSV (quote fields, delimiters, escape) and JSON (record delimiter) |
 //! | Compression | gzip, bzip2, zstd, lz4 frames, S2 and Snappy streams on input; results are never compressed |
 //!
@@ -64,7 +64,7 @@
 //!
 //! # Hooks, global state and panics
 //!
-//! * Process-wide state: the `MINIO_API_SELECT_PARQUET` switch is read once (lazy static), and a pool of 1 MiB
+//! * Process-wide state: the `S3LITE_API_SELECT_PARQUET` switch is read once (lazy static), and a pool of 1 MiB
 //!   output buffers is shared by all requests.
 //! * The crate spawns no tasks. `Evaluate` is async only because the response writer is.
 //! * Malformed input must not panic: bad SQL, CSV, JSON, compressed streams and Parquet files end in a request

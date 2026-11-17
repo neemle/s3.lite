@@ -21,13 +21,13 @@ s3lite_state::state_struct! {
         /// Time when the server is started.
         /// Was `static globalBootTime`.
         pub boot_time: Lazy<SystemTime> = Lazy::new(|| SystemTime::from(UTCNow()));
-        /// `_MINIO_DRIVE_ACTIVE_MONITORING`: probe drive writability in the background (read once from the environment).
+        /// `_S3LITE_DRIVE_ACTIVE_MONITORING`: probe drive writability in the background (read once from the environment).
         /// Was `static globalDriveMonitoring`.
-        pub drive_monitoring: Lazy<bool> = Lazy::new(|| crate::pkg::env::Get("_MINIO_DRIVE_ACTIVE_MONITORING", crate::internal::config::EnableOn) == crate::internal::config::EnableOn);
-        /// `_MINIO_VEEAM_FORCE_SC` overrides the storage class returned by the backend if it is non-standard and a
+        pub drive_monitoring: Lazy<bool> = Lazy::new(|| crate::pkg::env::Get("_S3LITE_DRIVE_ACTIVE_MONITORING", crate::internal::config::EnableOn) == crate::internal::config::EnableOn);
+        /// `_S3LITE_VEEAM_FORCE_SC` overrides the storage class returned by the backend if it is non-standard and a
         /// Veeam client is detected by its User Agent (read once from the environment).
         /// Was `static globalVeeamForceSC`.
-        pub veeam_force_sc: Lazy<String> = Lazy::new(|| std::env::var("_MINIO_VEEAM_FORCE_SC").unwrap_or_default());
+        pub veeam_force_sc: Lazy<String> = Lazy::new(|| std::env::var("_S3LITE_VEEAM_FORCE_SC").unwrap_or_default());
         /// The release time of the running binary (written once by `common_main::init`, read by the update handlers).
         /// Was `static currentReleaseTime` of s3lite-api.
         pub current_release_time: Lazy<PLRwLock<Timestamp>> = Lazy::new(|| PLRwLock::new(Default::default()));

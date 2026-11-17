@@ -60,32 +60,32 @@ pub const NATSStreamingMaxPubAcksInFlight: &str = "streaming_max_pub_acks_in_fli
 // JetStream constants
 pub const NATSJetStream: &str = "jetstream";
 
-pub const EnvNATSEnable: &str = "MINIO_NOTIFY_NATS_ENABLE";
-pub const EnvNATSAddress: &str = "MINIO_NOTIFY_NATS_ADDRESS";
-pub const EnvNATSSubject: &str = "MINIO_NOTIFY_NATS_SUBJECT";
-pub const EnvNATSUsername: &str = "MINIO_NOTIFY_NATS_USERNAME";
-pub const EnvNATSUserCredentials: &str = "MINIO_NOTIFY_NATS_USER_CREDENTIALS";
-pub const EnvNATSPassword: &str = "MINIO_NOTIFY_NATS_PASSWORD";
-pub const EnvNATSToken: &str = "MINIO_NOTIFY_NATS_TOKEN";
-pub const EnvNATSNKeySeed: &str = "MINIO_NOTIFY_NATS_NKEY_SEED";
-pub const EnvNATSTLS: &str = "MINIO_NOTIFY_NATS_TLS";
-pub const EnvNATSTLSSkipVerify: &str = "MINIO_NOTIFY_NATS_TLS_SKIP_VERIFY";
-pub const EnvNatsTLSHandshakeFirst: &str = "MINIO_NOTIFY_NATS_TLS_HANDSHAKE_FIRST";
-pub const EnvNATSPingInterval: &str = "MINIO_NOTIFY_NATS_PING_INTERVAL";
-pub const EnvNATSQueueDir: &str = "MINIO_NOTIFY_NATS_QUEUE_DIR";
-pub const EnvNATSQueueLimit: &str = "MINIO_NOTIFY_NATS_QUEUE_LIMIT";
-pub const EnvNATSCertAuthority: &str = "MINIO_NOTIFY_NATS_CERT_AUTHORITY";
-pub const EnvNATSClientCert: &str = "MINIO_NOTIFY_NATS_CLIENT_CERT";
-pub const EnvNATSClientKey: &str = "MINIO_NOTIFY_NATS_CLIENT_KEY";
+pub const EnvNATSEnable: &str = "S3LITE_NOTIFY_NATS_ENABLE";
+pub const EnvNATSAddress: &str = "S3LITE_NOTIFY_NATS_ADDRESS";
+pub const EnvNATSSubject: &str = "S3LITE_NOTIFY_NATS_SUBJECT";
+pub const EnvNATSUsername: &str = "S3LITE_NOTIFY_NATS_USERNAME";
+pub const EnvNATSUserCredentials: &str = "S3LITE_NOTIFY_NATS_USER_CREDENTIALS";
+pub const EnvNATSPassword: &str = "S3LITE_NOTIFY_NATS_PASSWORD";
+pub const EnvNATSToken: &str = "S3LITE_NOTIFY_NATS_TOKEN";
+pub const EnvNATSNKeySeed: &str = "S3LITE_NOTIFY_NATS_NKEY_SEED";
+pub const EnvNATSTLS: &str = "S3LITE_NOTIFY_NATS_TLS";
+pub const EnvNATSTLSSkipVerify: &str = "S3LITE_NOTIFY_NATS_TLS_SKIP_VERIFY";
+pub const EnvNatsTLSHandshakeFirst: &str = "S3LITE_NOTIFY_NATS_TLS_HANDSHAKE_FIRST";
+pub const EnvNATSPingInterval: &str = "S3LITE_NOTIFY_NATS_PING_INTERVAL";
+pub const EnvNATSQueueDir: &str = "S3LITE_NOTIFY_NATS_QUEUE_DIR";
+pub const EnvNATSQueueLimit: &str = "S3LITE_NOTIFY_NATS_QUEUE_LIMIT";
+pub const EnvNATSCertAuthority: &str = "S3LITE_NOTIFY_NATS_CERT_AUTHORITY";
+pub const EnvNATSClientCert: &str = "S3LITE_NOTIFY_NATS_CLIENT_CERT";
+pub const EnvNATSClientKey: &str = "S3LITE_NOTIFY_NATS_CLIENT_KEY";
 
 // Streaming constants - deprecated
-pub const EnvNATSStreaming: &str = "MINIO_NOTIFY_NATS_STREAMING";
-pub const EnvNATSStreamingClusterID: &str = "MINIO_NOTIFY_NATS_STREAMING_CLUSTER_ID";
-pub const EnvNATSStreamingAsync: &str = "MINIO_NOTIFY_NATS_STREAMING_ASYNC";
-pub const EnvNATSStreamingMaxPubAcksInFlight: &str = "MINIO_NOTIFY_NATS_STREAMING_MAX_PUB_ACKS_IN_FLIGHT";
+pub const EnvNATSStreaming: &str = "S3LITE_NOTIFY_NATS_STREAMING";
+pub const EnvNATSStreamingClusterID: &str = "S3LITE_NOTIFY_NATS_STREAMING_CLUSTER_ID";
+pub const EnvNATSStreamingAsync: &str = "S3LITE_NOTIFY_NATS_STREAMING_ASYNC";
+pub const EnvNATSStreamingMaxPubAcksInFlight: &str = "S3LITE_NOTIFY_NATS_STREAMING_MAX_PUB_ACKS_IN_FLIGHT";
 
 // Jetstream constants
-pub const EnvNATSJetStream: &str = "MINIO_NOTIFY_NATS_JETSTREAM";
+pub const EnvNATSJetStream: &str = "S3LITE_NOTIFY_NATS_JETSTREAM";
 
 // anonymous struct in Go: JetStream struct {...} `json:"jetStream"`
 #[derive(Clone, Default, Serialize, Deserialize)]

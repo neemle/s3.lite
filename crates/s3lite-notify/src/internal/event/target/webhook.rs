@@ -34,13 +34,13 @@ pub const WebhookQueueLimit: &str = "queue_limit";
 pub const WebhookClientCert: &str = "client_cert";
 pub const WebhookClientKey: &str = "client_key";
 
-pub const EnvWebhookEnable: &str = "MINIO_NOTIFY_WEBHOOK_ENABLE";
-pub const EnvWebhookEndpoint: &str = "MINIO_NOTIFY_WEBHOOK_ENDPOINT";
-pub const EnvWebhookAuthToken: &str = "MINIO_NOTIFY_WEBHOOK_AUTH_TOKEN";
-pub const EnvWebhookQueueDir: &str = "MINIO_NOTIFY_WEBHOOK_QUEUE_DIR";
-pub const EnvWebhookQueueLimit: &str = "MINIO_NOTIFY_WEBHOOK_QUEUE_LIMIT";
-pub const EnvWebhookClientCert: &str = "MINIO_NOTIFY_WEBHOOK_CLIENT_CERT";
-pub const EnvWebhookClientKey: &str = "MINIO_NOTIFY_WEBHOOK_CLIENT_KEY";
+pub const EnvWebhookEnable: &str = "S3LITE_NOTIFY_WEBHOOK_ENABLE";
+pub const EnvWebhookEndpoint: &str = "S3LITE_NOTIFY_WEBHOOK_ENDPOINT";
+pub const EnvWebhookAuthToken: &str = "S3LITE_NOTIFY_WEBHOOK_AUTH_TOKEN";
+pub const EnvWebhookQueueDir: &str = "S3LITE_NOTIFY_WEBHOOK_QUEUE_DIR";
+pub const EnvWebhookQueueLimit: &str = "S3LITE_NOTIFY_WEBHOOK_QUEUE_LIMIT";
+pub const EnvWebhookClientCert: &str = "S3LITE_NOTIFY_WEBHOOK_CLIENT_CERT";
+pub const EnvWebhookClientKey: &str = "S3LITE_NOTIFY_WEBHOOK_CLIENT_KEY";
 
 // WebhookArgs - Webhook target arguments.
 // TODO(port): Transport is Go *http.Transport; mapped to reqwest::Client builder-less handle

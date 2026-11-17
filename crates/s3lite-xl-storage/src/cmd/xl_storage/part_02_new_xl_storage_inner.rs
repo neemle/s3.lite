@@ -184,7 +184,7 @@ pub fn getDiskInfo(host: &dyn XlStorageHost, drivePath: &str) -> Result<(disk::I
 
         if !host.is_cicd() && !host.is_erasure_sd() {
             if host.root_disk_threshold() > 0 {
-                // Use MINIO_ROOTDISK_THRESHOLD_SIZE to figure out if
+                // Use S3LITE_ROOTDISK_THRESHOLD_SIZE to figure out if
                 // this disk is a root disk. treat those disks with
                 // size less than or equal to the threshold as rootDrives.
                 rootDrive = di.Total <= host.root_disk_threshold();

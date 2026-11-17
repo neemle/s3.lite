@@ -337,7 +337,7 @@ pub fn GetAllSets(setDriveCount: u64, args: &[String]) -> Result<Vec<Vec<String>
 }
 
 // Override set drive count for manual distribution.
-pub const EnvErasureSetDriveCount: &str = "MINIO_ERASURE_SET_DRIVE_COUNT";
+pub const EnvErasureSetDriveCount: &str = "S3LITE_ERASURE_SET_DRIVE_COUNT";
 
 #[derive(Debug, Clone, Default)]
 pub struct node {

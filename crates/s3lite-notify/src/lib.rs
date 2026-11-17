@@ -12,7 +12,7 @@
 //! ## Targets (`internal::event::target`)
 //! Ten kinds: `webhook`, `amqp`, `elasticsearch`, `kafka`, `mqtt`, `mysql`, `nats`, `nsq`, `postgresql`, `redis`. Each has
 //! an `*Args` type (serde names as in the stored config.json, `Validate()` with fixed error texts), its key and
-//! environment-variable constants (`MINIO_NOTIFY_<KIND>_<KEY>[_<TARGET>]`) and a `New*Target(id, args, logOnce)` constructor
+//! environment-variable constants (`S3LITE_NOTIFY_<KIND>_<KEY>[_<TARGET>]`) and a `New*Target(id, args, logOnce)` constructor
 //! returning a target whose `ID()` is `<id>:<kind>`.
 //! * `Save(event)`: with a queue directory the event is only stored (`<queue_dir>/<prefix>-<kind>-<id>`, one `.event`
 //!   file per event) and replayed in the background every 3 s until it is delivered; without one it is sent at once and a

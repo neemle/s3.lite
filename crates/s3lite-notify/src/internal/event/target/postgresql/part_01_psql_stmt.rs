@@ -52,13 +52,13 @@ pub const PostgresQueueDir: &str = "queue_dir";
 pub const PostgresQueueLimit: &str = "queue_limit";
 pub const PostgresMaxOpenConnections: &str = "max_open_connections";
 
-pub const EnvPostgresEnable: &str = "MINIO_NOTIFY_POSTGRES_ENABLE";
-pub const EnvPostgresFormat: &str = "MINIO_NOTIFY_POSTGRES_FORMAT";
-pub const EnvPostgresConnectionString: &str = "MINIO_NOTIFY_POSTGRES_CONNECTION_STRING";
-pub const EnvPostgresTable: &str = "MINIO_NOTIFY_POSTGRES_TABLE";
-pub const EnvPostgresQueueDir: &str = "MINIO_NOTIFY_POSTGRES_QUEUE_DIR";
-pub const EnvPostgresQueueLimit: &str = "MINIO_NOTIFY_POSTGRES_QUEUE_LIMIT";
-pub const EnvPostgresMaxOpenConnections: &str = "MINIO_NOTIFY_POSTGRES_MAX_OPEN_CONNECTIONS";
+pub const EnvPostgresEnable: &str = "S3LITE_NOTIFY_POSTGRES_ENABLE";
+pub const EnvPostgresFormat: &str = "S3LITE_NOTIFY_POSTGRES_FORMAT";
+pub const EnvPostgresConnectionString: &str = "S3LITE_NOTIFY_POSTGRES_CONNECTION_STRING";
+pub const EnvPostgresTable: &str = "S3LITE_NOTIFY_POSTGRES_TABLE";
+pub const EnvPostgresQueueDir: &str = "S3LITE_NOTIFY_POSTGRES_QUEUE_DIR";
+pub const EnvPostgresQueueLimit: &str = "S3LITE_NOTIFY_POSTGRES_QUEUE_LIMIT";
+pub const EnvPostgresMaxOpenConnections: &str = "S3LITE_NOTIFY_POSTGRES_MAX_OPEN_CONNECTIONS";
 
 // PostgreSQLArgs - PostgreSQL target arguments.
 #[derive(Clone, Default, Serialize, Deserialize)]

@@ -11,10 +11,10 @@ pub const Sleep: &str = "max_sleep";
 pub const IOCount: &str = "max_io";
 pub const DriveWorkers: &str = "drive_workers";
 
-pub const EnvBitrot: &str = "MINIO_HEAL_BITROTSCAN";
-pub const EnvSleep: &str = "MINIO_HEAL_MAX_SLEEP";
-pub const EnvIOCount: &str = "MINIO_HEAL_MAX_IO";
-pub const EnvDriveWorkers: &str = "MINIO_HEAL_DRIVE_WORKERS";
+pub const EnvBitrot: &str = "S3LITE_HEAL_BITROTSCAN";
+pub const EnvSleep: &str = "S3LITE_HEAL_MAX_SLEEP";
+pub const EnvIOCount: &str = "S3LITE_HEAL_MAX_IO";
+pub const EnvDriveWorkers: &str = "S3LITE_HEAL_DRIVE_WORKERS";
 
 // Cached value from Bitrot field (Go: anonymous struct)
 #[derive(Clone, Debug, Default)]

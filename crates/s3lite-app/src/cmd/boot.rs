@@ -158,7 +158,8 @@ async fn init_console_logger(app: App, ctx: &StartArgs, handles: &RootHandles) {
 /// and the DNS cache.
 async fn handle_env_and_args(app: App, ctx: &StartArgs) {
     // Always load ENV variables from files first.
-    loadEnvVarsFromFiles();
+    let fileKeys = loadEnvVarsFromFiles();
+    warnLegacyEnvNames(&fileKeys);
     // Handle early server environment vars
     serverHandleEarlyEnvVars(app);
 
@@ -214,7 +215,7 @@ async fn init_root_credentials(app: App) {
     }).await;
 }
 
-/// First-start bootstrap (DOS-81): validate MINIO_DEFAULT_BUCKETS / MINIO_DEFAULT_ACCESS_KEY / _SECRET_KEY now so a bad
+/// First-start bootstrap (DOS-81): validate S3LITE_DEFAULT_BUCKETS / S3LITE_DEFAULT_ACCESS_KEY / _SECRET_KEY now so a bad
 /// value fails the startup, and hold S3 requests until the buckets and the key exist (released by `run`).
 fn first_start_spec(app: App) -> Option<BootstrapSpec> {
     let spec = s3lite_services::first_start::server::spec_from_process_env(&app.iam.active_cred.read().AccessKey);
@@ -350,7 +351,7 @@ async fn verify_system_config(app: App) {
     }).await;
 }
 
-/// S14: freeze the services until the bucket notification subsystem gets initialized (MINIO_SYNC_BOOT).
+/// S14: freeze the services until the bucket notification subsystem gets initialized (S3LITE_SYNC_BOOT).
 async fn freeze_for_sync_boot(app: App) {
     if app.rt.enable_sync_boot.load(Ordering::SeqCst) {
         bootstrapTrace(app, "freezeServices", async { app.life.freezeServices(); }).await;
@@ -437,7 +438,7 @@ fn config_init_failure(e: Error) -> Error {
 
 fn warn_default_credentials(app: App, warnings: &Warnings) {
     if app.iam.active_cred.read().Equal(&auth::DefaultCredentials()) {
-        let msg = format!("Detected default credentials '{}', we recommend that you change these values with 'MINIO_ROOT_USER' and 'MINIO_ROOT_PASSWORD' environment variables",
+        let msg = format!("Detected default credentials '{}', we recommend that you change these values with 'S3LITE_ROOT_USER' and 'S3LITE_ROOT_PASSWORD' environment variables",
             app.iam.active_cred.read());
         warnings.lock().push(color::YellowBold(&msg));
     }
@@ -538,7 +539,7 @@ fn spawn_background_init(app: App, newObject: Obj, warnings: Warnings, err: Opti
     });
 }
 
-/// With MINIO_SYNC_BOOT the APIs stay frozen until the config subsystem is up; warn after five minutes.
+/// With S3LITE_SYNC_BOOT the APIs stay frozen until the config subsystem is up; warn after five minutes.
 fn sync_boot_warning_timer(app: App, warnings: &Warnings) -> Option<tokio::task::JoinHandle<()>> {
     if !app.rt.enable_sync_boot.load(Ordering::SeqCst) {
         return None;
@@ -547,14 +548,14 @@ fn sync_boot_warning_timer(app: App, warnings: &Warnings) -> Option<tokio::task:
     Some(tokio::spawn(async move {
         tokio::time::sleep(Duration::from_secs(5 * 60)).await;
         warnings.lock().push(
-            color::YellowBold("- Initializing the config subsystem is taking longer than 5 minutes. Please remove 'MINIO_SYNC_BOOT=on' to not freeze the APIs"));
+            color::YellowBold("- Initializing the config subsystem is taking longer than 5 minutes. Please remove 'S3LITE_SYNC_BOOT=on' to not freeze the APIs"));
     }))
 }
 
 /// Data scanner, background replication, the ILM worker pool, transition state and tier configuration.
 async fn init_background_services(app: App, newObject: &Obj) {
     bootstrapTrace(app, "initDataScanner", async {
-        let v = env::Get("_MINIO_SCANNER", config::EnableOn);
+        let v = env::Get("_S3LITE_SCANNER", config::EnableOn);
         if v == config::EnableOn {
             initDataScanner(ScannerService::of(app), GlobalContext.clone(), newObject.clone());
         }
@@ -708,8 +709,8 @@ fn print_debug_environment() {
         config::EnvRootPassword,
     ];
     for (k, v) in std::env::vars() {
-        // Do not print sensitive creds in debug.
-        if ks.contains(&k.as_str()) {
+        // Do not print sensitive creds in debug, under whichever spelling they are set.
+        if ks.contains(&s3lite_kernel::pkg::envname::canonical(&k).as_ref()) {
             continue;
         }
         println!("{}={}", k, v);

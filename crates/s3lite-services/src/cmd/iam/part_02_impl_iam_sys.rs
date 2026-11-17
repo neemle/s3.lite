@@ -102,7 +102,7 @@ impl IAMSys {
             None => {
                 let mut group: Option<Arc<Group<std::result::Result<(), Shared>>>> = None;
                 let mut policy: Option<Arc<Group<std::result::Result<Vec<String>, Shared>>>> = None;
-                if env::Get("_MINIO_IAM_SINGLE_FLIGHT", config::EnableOn) == config::EnableOn {
+                if env::Get("_S3LITE_IAM_SINGLE_FLIGHT", config::EnableOn) == config::EnableOn {
                     group = Some(Arc::default());
                     policy = Some(Arc::default());
                 }

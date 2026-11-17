@@ -262,28 +262,28 @@ fn check_valid_keys_method_validates_stored_keys_and_env() {
 
 #[test]
 fn check_valid_keys_method_rejects_unknown_env_vars() {
-    let _e = env_with(&[("MINIO_API_NOT_A_KEY", "1")]);
+    let _e = env_with(&[("S3LITE_API_NOT_A_KEY", "1")]);
     let c = config::New();
     let err = c.CheckValidKeys("api", &[]).unwrap_err().to_string();
-    assert!(err.contains("environment variables are unknown: MINIO_API_NOT_A_KEY"), "{err}");
+    assert!(err.contains("environment variables are unknown: S3LITE_API_NOT_A_KEY"), "{err}");
     drop(_e);
-    // multi-target: MINIO_NOTIFY_WEBHOOK_ENDPOINT_<target> is valid, a stray suffix on an unknown key is not
-    let _e = env_with(&[("MINIO_NOTIFY_WEBHOOK_ENDPOINT_primary", "http://x"), ("MINIO_NOTIFY_WEBHOOK_ENDPOINT", "http://d")]);
+    // multi-target: S3LITE_NOTIFY_WEBHOOK_ENDPOINT_<target> is valid, a stray suffix on an unknown key is not
+    let _e = env_with(&[("S3LITE_NOTIFY_WEBHOOK_ENDPOINT_primary", "http://x"), ("S3LITE_NOTIFY_WEBHOOK_ENDPOINT", "http://d")]);
     config::New().CheckValidKeys(MULTI, &[]).unwrap();
     drop(_e);
-    let _e = env_with(&[("MINIO_NOTIFY_WEBHOOK_BOGUS_primary", "x")]);
+    let _e = env_with(&[("S3LITE_NOTIFY_WEBHOOK_BOGUS_primary", "x")]);
     assert!(config::New().CheckValidKeys(MULTI, &[]).is_err());
 }
 
 #[test]
 fn env_var_names() {
-    assert_eq!(config::getEnvVarName("api", "_", "requests_max"), "MINIO_API_REQUESTS_MAX");
-    assert_eq!(config::getEnvVarName("notify_webhook", "one", "endpoint"), "MINIO_NOTIFY_WEBHOOK_ENDPOINT_one");
+    assert_eq!(config::getEnvVarName("api", "_", "requests_max"), "S3LITE_API_REQUESTS_MAX");
+    assert_eq!(config::getEnvVarName("notify_webhook", "one", "endpoint"), "S3LITE_NOTIFY_WEBHOOK_ENDPOINT_one");
 }
 
 #[test]
 fn available_targets_merge_store_and_env() {
-    let _e = env_with(&[("MINIO_NOTIFY_WEBHOOK_ENDPOINT_envone", "http://e"), ("MINIO_NOTIFY_WEBHOOK_AUTH_TOKEN_envtwo", "t")]);
+    let _e = env_with(&[("S3LITE_NOTIFY_WEBHOOK_ENDPOINT_envone", "http://e"), ("S3LITE_NOTIFY_WEBHOOK_AUTH_TOKEN_envtwo", "t")]);
     let mut c = config::New();
     c.get_mut(MULTI).unwrap().insert("stored".into(), kvs(&[("endpoint", "http://s")]));
     let t = c.GetAvailableTargets(MULTI).unwrap();
@@ -291,6 +291,17 @@ fn available_targets_merge_store_and_env() {
     assert_eq!(c.GetAvailableTargets("api").unwrap(), vec!["_"], "single-target sub-systems have only the default");
     let err = c.GetAvailableTargets("nosuch").unwrap_err().to_string();
     assert!(err.contains("Subsystem nosuch does not exist"));
+}
+
+#[test]
+fn targets_named_in_either_spelling_are_found_once() {
+    let _e = env_with(&[
+        ("MINIO_NOTIFY_WEBHOOK_ENDPOINT_legacy", "http://l"),
+        ("S3LITE_NOTIFY_WEBHOOK_ENDPOINT_both", "http://p"),
+        ("MINIO_NOTIFY_WEBHOOK_ENDPOINT_both", "http://l"),
+    ]);
+    let t = config::New().GetAvailableTargets(MULTI).unwrap();
+    assert_eq!(t, vec!["_", "both", "legacy"], "dynamic target names work with both prefixes, once each");
 }
 
 #[test]
@@ -306,7 +317,7 @@ fn resolve_config_param_precedence() {
     c.insert(SECRETS.to_string(), HashMap::from([("_".to_string(), kvs(&[("client_id", "from-store")]))]));
     assert_eq!(c.ResolveConfigParam(SECRETS, "_", "client_id", false), ("from-store".to_string(), config::ValueSourceCfg, false));
     drop(_e);
-    let _e = env_with(&[("MINIO_IDENTITY_OPENID_CLIENT_ID", "from-env")]);
+    let _e = env_with(&[("S3LITE_IDENTITY_OPENID_CLIENT_ID", "from-env")]);
     assert_eq!(c.ResolveConfigParam(SECRETS, "_", "client_id", false), ("from-env".to_string(), config::ValueSourceEnv, false));
     // the comment key is always resolvable
     assert_eq!(c.ResolveConfigParam(SECRETS, "_", "comment", false).1, config::ValueSourceDef);
@@ -335,7 +346,7 @@ fn resolved_params_list_sources_and_skip_redacted_secrets() {
 
 #[test]
 fn subsys_info_reports_config_defaults_and_env() {
-    let _e = env_with(&[("MINIO_NOTIFY_WEBHOOK_ENDPOINT", "http://env"), ("MINIO_NOTIFY_WEBHOOK_AUTH_TOKEN", "tok")]);
+    let _e = env_with(&[("S3LITE_NOTIFY_WEBHOOK_ENDPOINT", "http://env"), ("S3LITE_NOTIFY_WEBHOOK_AUTH_TOKEN", "tok")]);
     let mut c = config::New();
     c.get_mut(MULTI).unwrap().insert("t1".into(), kvs(&[("endpoint", "http://t1"), ("auth_token", "sec")]));
     let all = c.GetSubsysInfo(MULTI, "", false).unwrap();
@@ -345,7 +356,7 @@ fn subsys_info_reports_config_defaults_and_env() {
     assert!(t1.Defaults.Lookup("comment").1, "the comment key is added to the defaults");
     let def = all.iter().find(|i| i.Target == "_").unwrap();
     assert_eq!(def.EnvMap["endpoint"].Value, "http://env");
-    assert_eq!(def.EnvMap["endpoint"].Name, "MINIO_NOTIFY_WEBHOOK_ENDPOINT");
+    assert_eq!(def.EnvMap["endpoint"].Name, "S3LITE_NOTIFY_WEBHOOK_ENDPOINT");
     // redaction hides the secret in the store and in the env map
     let red = c.GetSubsysInfo(MULTI, "t1", true).unwrap();
     assert_eq!(red.len(), 1);
@@ -360,7 +371,7 @@ fn subsys_info_reports_config_defaults_and_env() {
 
 #[test]
 fn subsys_info_writes_the_config_text() {
-    let _e = env_with(&[("MINIO_NOTIFY_WEBHOOK_ENDPOINT", "http://env")]);
+    let _e = env_with(&[("S3LITE_NOTIFY_WEBHOOK_ENDPOINT", "http://env")]);
     let mut c = config::New();
     c.get_mut(MULTI).unwrap().insert("t1".into(), kvs(&[("enable", "on"), ("endpoint", "http://t1"), ("unknown", "x")]));
     let info = c.GetSubsysInfo(MULTI, "t1", false).unwrap();
@@ -373,10 +384,10 @@ fn subsys_info_writes_the_config_text() {
     let def = c.GetSubsysInfo(MULTI, "_", false).unwrap();
     let mut with_env = String::new();
     def[0].WriteTo(&mut with_env, false);
-    assert!(with_env.starts_with("# MINIO_NOTIFY_WEBHOOK_ENDPOINT=http://env\nnotify_webhook "), "{with_env}");
+    assert!(with_env.starts_with("# S3LITE_NOTIFY_WEBHOOK_ENDPOINT=http://env\nnotify_webhook "), "{with_env}");
     let mut envs = String::new();
     def[0].AddEnvString(&mut envs);
-    assert_eq!(envs, "# MINIO_NOTIFY_WEBHOOK_ENDPOINT=http://env\n");
+    assert_eq!(envs, "# S3LITE_NOTIFY_WEBHOOK_ENDPOINT=http://env\n");
 }
 
 #[test]

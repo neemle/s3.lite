@@ -342,7 +342,7 @@ pub static DefaultNotificationKVS: Lazy<HashMap<String, KVS>> = Lazy::new(|| {
 // config.Config.CheckValidKeys takes deprecatedKeys with the opposite meaning:
 // it subtracts them from the valid set, making them rejected. Switching this
 // call to the method form would therefore invert the tolerance into a ban.
-pub const legacyNATSUserCredentialsKey: &str = "MINIO_NOTIFY_NATS_USER_CREDENTIALS";
+pub const legacyNATSUserCredentialsKey: &str = "S3LITE_NOTIFY_NATS_USER_CREDENTIALS";
 
 pub fn checkValidNotificationKeysForSubSys(subSys: &str, tgt: &HashMap<String, KVS>) -> Result<()> {
     let validKVS = match DefaultNotificationKVS.get(subSys) {

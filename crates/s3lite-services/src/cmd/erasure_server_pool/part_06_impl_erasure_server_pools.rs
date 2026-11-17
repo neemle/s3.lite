@@ -23,7 +23,7 @@ use super::*;
 impl erasureServerPools {
 
     // body of DeleteObject after the (deferred) lock was taken
-    pub(super) async fn DeleteObject_locked(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
+    pub(crate) async fn DeleteObject_locked(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
         let mut opts = opts;
         let mut objInfo = ObjectInfo::default();
         let object = object.to_string();

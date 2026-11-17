@@ -39,21 +39,21 @@
 //!   found" counts as lost, an unreachable locker (error, timeout, `None`) counts as neither. When more than
 //!   `n - quorum` lockers lost the lock, the lock is force-unlocked everywhere and the lock-loss callback runs
 //!   once. `Unlock` stops the refresh. Lockers are expected to expire entries that are not refreshed.
-//! * Unlock: retried (with a random pause up to `_MINIO_LOCK_RETRY_INTERVAL` ms, default 250) until at most the
+//! * Unlock: retried (with a random pause up to `_S3LITE_LOCK_RETRY_INTERVAL` ms, default 250) until at most the
 //!   tolerance of lockers still hold the entry, and abandoned after `Timeouts.UnlockCall`; the entries then expire
 //!   at the lockers. Time is tokio's clock, so a paused test clock drives all of it.
 //! * Not representable (Go parity gap): a negative `RetryInterval` ("give up after the first attempt").
 //!
 //! # Panics
 //! `Unlock`/`RUnlock` without a held lock, [`backoffWait`] with a unit above one hour and an unparsable
-//! `_MINIO_LOCK_RETRY_INTERVAL` panic on purpose (run-time errors in Go too). The mutex state lives behind a
+//! `_S3LITE_LOCK_RETRY_INTERVAL` panic on purpose (run-time errors in Go too). The mutex state lives behind a
 //! `parking_lot` mutex and is never poisoned. A locker that panics while being asked for a lock or a refresh is
 //! isolated in its own task and counted as a refusal; a panic while releasing inside a failed `GetLock` reaches
 //! the caller of that call, and one inside the background unlock task ends that task (the entries then expire).
 //! A panicking lock-loss callback ends the refresh task after the locks were cleaned.
 //!
 //! # Global state
-//! Read once from the environment: `_MINIO_DSYNC_TRACE=1` (trace lines to stdout), `_MINIO_LOCK_RETRY_INTERVAL`
+//! Read once from the environment: `_S3LITE_DSYNC_TRACE=1` (trace lines to stdout), `_S3LITE_LOCK_RETRY_INTERVAL`
 //! (ms); the derived statics are `dsyncLog`, `lockRetryMinInterval`, `lockRetryBackOff`. No other process-wide state.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 

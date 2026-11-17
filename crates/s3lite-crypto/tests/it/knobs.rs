@@ -7,18 +7,18 @@ use s3lite_tlskit as tls;
 #[test]
 fn auto_encryption_follows_the_bool_variable() {
     for (value, want) in [("on", true), ("true", true), ("1", true), ("off", false), ("0", false), ("maybe", false)] {
-        let _env = env_with(&[("MINIO_KMS_AUTO_ENCRYPTION", value)]);
+        let _env = env_with(&[("S3LITE_KMS_AUTO_ENCRYPTION", value)]);
         assert_eq!(crypto::LookupAutoEncryption(), want, "{value}");
     }
     let _env = env_with(&[]);
     assert!(!crypto::LookupAutoEncryption(), "off by default");
-    assert_eq!(crypto::EnvKMSAutoEncryption, "MINIO_KMS_AUTO_ENCRYPTION");
+    assert_eq!(crypto::EnvKMSAutoEncryption, "S3LITE_KMS_AUTO_ENCRYPTION");
 }
 
 #[test]
 fn key_ids_are_replicated_unless_switched_off() {
     assert!(s3lite_crypto::internal::kms::ReplicateKeyID());
-    assert_eq!(s3lite_crypto::internal::kms::EnvKMSReplicateKeyID, "MINIO_KMS_REPLICATE_KEYID");
+    assert_eq!(s3lite_crypto::internal::kms::EnvKMSReplicateKeyID, "S3LITE_KMS_REPLICATE_KEYID");
 }
 
 #[test]

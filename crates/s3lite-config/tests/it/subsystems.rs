@@ -24,7 +24,7 @@ fn callhome_defaults_and_overrides() {
     assert!(c.Enabled());
     assert_eq!(c.FrequencyDur(), Duration::from_secs(90));
     drop(_e);
-    let _e = env_with(&[("MINIO_CALLHOME_ENABLE", "on"), ("MINIO_CALLHOME_FREQUENCY", "1h")]);
+    let _e = env_with(&[("S3LITE_CALLHOME_ENABLE", "on"), ("S3LITE_CALLHOME_FREQUENCY", "1h")]);
     let c = callhome::LookupConfig(&callhome::DefaultKVS).unwrap();
     assert!(c.Enabled());
     assert_eq!(c.FrequencyDur(), Duration::from_secs(3600));
@@ -74,17 +74,17 @@ fn compress_enabled_with_lists_from_the_kvs() {
 
 #[test]
 fn compress_env_names_current_and_legacy() {
-    let _e = env_with(&[("MINIO_COMPRESSION_ENABLE", "on"), ("MINIO_COMPRESSION_ALLOW_ENCRYPTION", "on"), ("MINIO_COMPRESSION_EXTENSIONS", ".a"), ("MINIO_COMPRESSION_MIME_TYPES", "x/y")]);
+    let _e = env_with(&[("S3LITE_COMPRESSION_ENABLE", "on"), ("S3LITE_COMPRESSION_ALLOW_ENCRYPTION", "on"), ("S3LITE_COMPRESSION_EXTENSIONS", ".a"), ("S3LITE_COMPRESSION_MIME_TYPES", "x/y")]);
     let c = compress::LookupConfig(&compress::DefaultKVS).unwrap();
     assert!(c.Enabled && c.AllowEncrypted);
     assert_eq!((c.Extensions, c.MimeTypes), (vec![".a".to_string()], vec!["x/y".to_string()]));
     drop(_e);
-    let _e = env_with(&[("MINIO_COMPRESS_ENABLE", "on"), ("MINIO_COMPRESS_ALLOW_ENCRYPTION", "on"), ("MINIO_COMPRESS_MIME_TYPES", "m/one")]);
+    let _e = env_with(&[("S3LITE_COMPRESS_ENABLE", "on"), ("S3LITE_COMPRESS_ALLOW_ENCRYPTION", "on"), ("S3LITE_COMPRESS_MIME_TYPES", "m/one")]);
     let c = compress::LookupConfig(&compress::DefaultKVS).unwrap();
     assert!(c.Enabled && c.AllowEncrypted);
     assert_eq!(c.MimeTypes, vec!["m/one"]);
     drop(_e);
-    let _e = env_with(&[("MINIO_COMPRESS", "on"), ("MINIO_COMPRESS_MIMETYPES", "m/two")]);
+    let _e = env_with(&[("S3LITE_COMPRESS", "on"), ("S3LITE_COMPRESS_MIMETYPES", "m/two")]);
     let c = compress::LookupConfig(&compress::DefaultKVS).unwrap();
     assert!(c.Enabled);
     assert_eq!(c.MimeTypes, vec!["m/two"]);
@@ -92,8 +92,8 @@ fn compress_env_names_current_and_legacy() {
 
 #[test]
 fn compress_legacy_extensions_env_is_honoured() {
-    // MINIO_COMPRESS_EXTENSIONS used to be parsed from the wrong variable and always failed
-    let _e = env_with(&[("MINIO_COMPRESS_ENABLE", "on"), ("MINIO_COMPRESS_EXTENSIONS", ".legacy,.old")]);
+    // S3LITE_COMPRESS_EXTENSIONS used to be parsed from the wrong variable and always failed
+    let _e = env_with(&[("S3LITE_COMPRESS_ENABLE", "on"), ("S3LITE_COMPRESS_EXTENSIONS", ".legacy,.old")]);
     let c = compress::LookupConfig(&compress::DefaultKVS).unwrap();
     assert_eq!(c.Extensions, vec![".legacy", ".old"]);
 }
@@ -108,18 +108,18 @@ fn compress_rejects_bad_lists_and_flags() {
         ("mime_types", "/", "cannot be '/'"),
     ] {
         let err = compress_with(&[("enable", "on"), (k, v)]).unwrap_err().to_string();
-        assert!(err.contains(want) && err.contains("Invalid MINIO_COMPRESSION_"), "{k}={v}: {err}");
+        assert!(err.contains(want) && err.contains("Invalid S3LITE_COMPRESSION_"), "{k}={v}: {err}");
     }
     assert!(compress_with(&[("enable", "maybe")]).is_err());
     assert!(compress_with(&[("enable", "on"), ("allow_encryption", "maybe")]).is_err());
     assert!(compress_with(&[("bogus", "1")]).is_err());
     drop(_e);
     for (var, want) in [
-        ("MINIO_COMPRESS_EXTENSIONS", "MINIO_COMPRESS_EXTENSIONS"),
-        ("MINIO_COMPRESS_MIMETYPES", "MINIO_COMPRESS_MIMETYPES"),
-        ("MINIO_COMPRESS_MIME_TYPES", "MINIO_COMPRESS_MIME_TYPES"),
+        ("S3LITE_COMPRESS_EXTENSIONS", "S3LITE_COMPRESS_EXTENSIONS"),
+        ("S3LITE_COMPRESS_MIMETYPES", "S3LITE_COMPRESS_MIMETYPES"),
+        ("S3LITE_COMPRESS_MIME_TYPES", "S3LITE_COMPRESS_MIME_TYPES"),
     ] {
-        let _e = env_with(&[("MINIO_COMPRESS_ENABLE", "on"), (var, "/")]);
+        let _e = env_with(&[("S3LITE_COMPRESS_ENABLE", "on"), (var, "/")]);
         let err = compress::LookupConfig(&compress::DefaultKVS).unwrap_err().to_string();
         assert!(err.contains(want), "{var}: {err}");
     }
@@ -162,18 +162,18 @@ fn drive_timeouts() {
 
 #[test]
 fn drive_env_names_and_get_max_timeout() {
-    let _e = env_with(&[("MINIO_DRIVE_MAX_TIMEOUT", "50s")]);
+    let _e = env_with(&[("S3LITE_DRIVE_MAX_TIMEOUT", "50s")]);
     assert_eq!(drive::LookupConfig(&drive::DefaultKVS).unwrap().MaxTimeout, Duration::from_secs(50));
     drop(_e);
-    let _e = env_with(&[("_MINIO_DRIVE_MAX_TIMEOUT", "70s")]);
+    let _e = env_with(&[("_S3LITE_DRIVE_MAX_TIMEOUT", "70s")]);
     assert_eq!(drive::LookupConfig(&drive::DefaultKVS).unwrap().MaxTimeout, Duration::from_secs(70));
     assert_eq!(drive::getMaxTimeout(Duration::from_millis(500)), Duration::from_secs(70), "small values use the legacy env default");
     assert_eq!(drive::getMaxTimeout(Duration::from_secs(5)), Duration::from_secs(5));
     drop(_e);
-    let _e = env_with(&[("_MINIO_DISK_MAX_TIMEOUT", "80s")]);
+    let _e = env_with(&[("_S3LITE_DISK_MAX_TIMEOUT", "80s")]);
     assert_eq!(drive::getMaxTimeout(Duration::ZERO), Duration::from_secs(80));
     drop(_e);
-    let _e = env_with(&[("_MINIO_DISK_MAX_TIMEOUT", "nonsense")]);
+    let _e = env_with(&[("_S3LITE_DISK_MAX_TIMEOUT", "nonsense")]);
     assert_eq!(drive::getMaxTimeout(Duration::ZERO), Duration::from_secs(30));
     drop(_e);
     let _e = clean();
@@ -200,7 +200,7 @@ fn heal_defaults_and_values() {
     assert_eq!((c.Bitrot.as_str(), c.IOCount, c.DriveWorkers, c.Sleep), ("on", 7, 4, Duration::from_secs(1)));
     assert_eq!(heal_with(&[("max_sleep", "-1s")]).unwrap().Sleep, Duration::ZERO, "a negative sleep is no sleep");
     drop(_e);
-    let _e = env_with(&[("MINIO_HEAL_BITROTSCAN", "6m"), ("MINIO_HEAL_MAX_SLEEP", "2s"), ("MINIO_HEAL_MAX_IO", "9"), ("MINIO_HEAL_DRIVE_WORKERS", "2")]);
+    let _e = env_with(&[("S3LITE_HEAL_BITROTSCAN", "6m"), ("S3LITE_HEAL_MAX_SLEEP", "2s"), ("S3LITE_HEAL_MAX_IO", "9"), ("S3LITE_HEAL_DRIVE_WORKERS", "2")]);
     let c = heal::LookupConfig(&heal::DefaultKVS).unwrap();
     assert_eq!((c.Bitrot.as_str(), c.IOCount, c.DriveWorkers, c.Sleep), ("6m", 9, 2, Duration::from_secs(2)));
 }
@@ -270,7 +270,7 @@ fn ilm_defaults_overrides_and_errors() {
     r.unwrap();
     assert!(ilm::Help.Lookup("transition_workers").1);
     drop(_e);
-    let _e = env_with(&[("MINIO_ILM_TRANSITION_WORKERS", "11"), ("MINIO_ILM_EXPIRATION_WORKERS", "12")]);
+    let _e = env_with(&[("S3LITE_ILM_TRANSITION_WORKERS", "11"), ("S3LITE_ILM_EXPIRATION_WORKERS", "12")]);
     let (c, r) = ilm::LookupConfig(&ilm::DefaultKVS);
     r.unwrap();
     assert_eq!((c.TransitionWorkers, c.ExpirationWorkers), (11, 12));
@@ -313,7 +313,7 @@ fn scanner_idle_speed_and_excess_alerts() {
     assert!(scanner_with(&[("alert_excess_folders", "x")]).is_err());
     assert!(scanner_with(&[("bogus", "1")]).is_err());
     drop(_e);
-    let _e = env_with(&[("MINIO_SCANNER_SPEED", "fast"), ("MINIO_SCANNER_IDLE_SPEED", "off"), ("MINIO_SCANNER_ALERT_EXCESS_VERSIONS", "9"), ("MINIO_SCANNER_ALERT_EXCESS_FOLDERS", "8")]);
+    let _e = env_with(&[("S3LITE_SCANNER_SPEED", "fast"), ("S3LITE_SCANNER_IDLE_SPEED", "off"), ("S3LITE_SCANNER_ALERT_EXCESS_VERSIONS", "9"), ("S3LITE_SCANNER_ALERT_EXCESS_FOLDERS", "8")]);
     let c = scanner::LookupConfig(&scanner::DefaultKVS).unwrap();
     assert_eq!((c.Delay, c.IdleMode, c.ExcessVersions, c.ExcessFolders), (1.0, 1, 9, 8));
 }
@@ -329,13 +329,13 @@ fn scanner_deprecated_settings_are_validated() {
     // a non-default speed skips them
     scanner_with(&[("speed", "fast"), ("delay", "x"), ("max_wait", "x")]).unwrap();
     drop(_e);
-    let _e = env_with(&[("MINIO_CRAWLER_DELAY", "4"), ("MINIO_CRAWLER_MAX_WAIT", "3s")]);
+    let _e = env_with(&[("S3LITE_CRAWLER_DELAY", "4"), ("S3LITE_CRAWLER_MAX_WAIT", "3s")]);
     scanner_with(&[("delay", "1"), ("max_wait", "1s")]).unwrap();
     let mut cfg = scanner::Config::default();
     scanner::lookupDeprecatedScannerConfig(&scanner_kvs_deprecated(), &mut cfg).unwrap();
     assert_eq!((cfg.Delay, cfg.MaxWait, cfg.Cycle), (4.0, Duration::from_secs(3), Duration::from_secs(60)));
     drop(_e);
-    let _e = env_with(&[("MINIO_SCANNER_DELAY", "6"), ("MINIO_SCANNER_MAX_WAIT", "7s"), ("MINIO_SCANNER_CYCLE", "2m")]);
+    let _e = env_with(&[("S3LITE_SCANNER_DELAY", "6"), ("S3LITE_SCANNER_MAX_WAIT", "7s"), ("S3LITE_SCANNER_CYCLE", "2m")]);
     let mut cfg = scanner::Config::default();
     scanner::lookupDeprecatedScannerConfig(&scanner::DefaultKVS, &mut cfg).unwrap();
     assert_eq!((cfg.Delay, cfg.MaxWait, cfg.Cycle), (6.0, Duration::from_secs(7), Duration::from_secs(120)));
@@ -367,7 +367,7 @@ fn subnet_rejects_bad_keys_and_proxy() {
     assert!(subnet::LookupConfig(&with(&subnet::DefaultKVS, &[("bogus", "1")]), None).is_err());
     assert!(subnet::LookupConfig(&with(&subnet::DefaultKVS, &[("proxy", "not a url")]), None).is_err());
     drop(_e);
-    let _e = env_with(&[("MINIO_SUBNET_API_KEY", "envkey"), ("MINIO_SUBNET_LICENSE", "envlic"), ("MINIO_SUBNET_PROXY", "http://envproxy:80")]);
+    let _e = env_with(&[("S3LITE_SUBNET_API_KEY", "envkey"), ("S3LITE_SUBNET_LICENSE", "envlic"), ("S3LITE_SUBNET_PROXY", "http://envproxy:80")]);
     let c = subnet::LookupConfig(&subnet::DefaultKVS, None).unwrap();
     assert_eq!((c.APIKey.as_str(), c.License.as_str(), c.Proxy.as_str()), ("envkey", "envlic", "http://envproxy:80"));
 }

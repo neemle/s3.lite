@@ -10,7 +10,7 @@ use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 /// EnvCertPassword is the environment variable which contains the password used
 /// to decrypt the TLS private key. It must be set if the TLS private key is
 /// password protected.
-pub const EnvCertPassword: &str = "MINIO_CERT_PASSWD";
+pub const EnvCertPassword: &str = "S3LITE_CERT_PASSWD";
 
 /// Rust stand-in for Go's `tls.Certificate` (defined in `s3lite-tlskit`).
 pub use s3lite_tlskit::TlsCertificate;
@@ -81,7 +81,7 @@ fn pemDecode(data: &[u8]) -> Option<(Vec<u8>, &[u8])> {
 
 /// LoadX509KeyPair - load an X509 key pair (private key , certificate)
 /// from the provided paths. The private key may be encrypted and is
-/// decrypted using the ENV_VAR: MINIO_CERT_PASSWD.
+/// decrypted using the ENV_VAR: S3LITE_CERT_PASSWD.
 pub fn LoadX509KeyPair(certFile: &str, keyFile: &str) -> Result<TlsCertificate> {
     let certPEMBlock = match std::fs::read(certFile) {
         Ok(b) => b,

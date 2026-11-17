@@ -5,8 +5,8 @@ use super::kes::{api_key, start_mock};
 use s3lite_crypto::internal::kms::{self, Context, CreateKeyRequest, DecryptRequest, GenerateKeyRequest, ListRequest};
 use tokio_util::sync::CancellationToken;
 
-const SECRET: &str = "MINIO_KMS_SECRET_KEY";
-const SECRET_FILE: &str = "MINIO_KMS_SECRET_KEY_FILE";
+const SECRET: &str = "S3LITE_KMS_SECRET_KEY";
+const SECRET_FILE: &str = "S3LITE_KMS_SECRET_KEY_FILE";
 
 fn secret_value() -> String {
     format!("my-key:{}", b64(&[7u8; 32]))
@@ -27,21 +27,21 @@ fn nothing_configured_means_no_kms() {
 #[test]
 fn a_complete_configuration_of_each_kind_is_present() {
     assert_eq!(present(&[(SECRET, "k:v")]), Ok(true));
-    let kms = [("MINIO_KMS_SERVER", "https://kms"), ("MINIO_KMS_ENCLAVE", "e"), ("MINIO_KMS_SSE_KEY", "k"), ("MINIO_KMS_API_KEY", "a")];
+    let kms = [("S3LITE_KMS_SERVER", "https://kms"), ("S3LITE_KMS_ENCLAVE", "e"), ("S3LITE_KMS_SSE_KEY", "k"), ("S3LITE_KMS_API_KEY", "a")];
     assert_eq!(present(&kms), Ok(true));
-    let kes = [("MINIO_KMS_KES_ENDPOINT", "https://kes"), ("MINIO_KMS_KES_KEY_NAME", "k"), ("MINIO_KMS_KES_API_KEY", "a")];
+    let kes = [("S3LITE_KMS_KES_ENDPOINT", "https://kes"), ("S3LITE_KMS_KES_KEY_NAME", "k"), ("S3LITE_KMS_KES_API_KEY", "a")];
     assert_eq!(present(&kes), Ok(true));
-    let mtls = [("MINIO_KMS_KES_ENDPOINT", "https://kes"), ("MINIO_KMS_KES_KEY_NAME", "k"), ("MINIO_KMS_KES_CERT_FILE", "c"), ("MINIO_KMS_KES_KEY_FILE", "k")];
+    let mtls = [("S3LITE_KMS_KES_ENDPOINT", "https://kes"), ("S3LITE_KMS_KES_KEY_NAME", "k"), ("S3LITE_KMS_KES_CERT_FILE", "c"), ("S3LITE_KMS_KES_KEY_FILE", "k")];
     assert_eq!(present(&mtls), Ok(true));
 }
 
 #[test]
 fn conflicting_configurations_are_errors() {
-    let both = [("MINIO_KMS_SERVER", "s"), ("MINIO_KMS_KES_ENDPOINT", "e")];
+    let both = [("S3LITE_KMS_SERVER", "s"), ("S3LITE_KMS_KES_ENDPOINT", "e")];
     assert!(present(&both).unwrap_err().contains("both KMS and KES"));
-    let kms_static = [("MINIO_KMS_SERVER", "s"), (SECRET, "k:v")];
+    let kms_static = [("S3LITE_KMS_SERVER", "s"), (SECRET, "k:v")];
     assert!(present(&kms_static).unwrap_err().contains("both KMS and static-key"));
-    let kes_static = [("MINIO_KMS_KES_ENDPOINT", "e"), (SECRET, "k:v")];
+    let kes_static = [("S3LITE_KMS_KES_ENDPOINT", "e"), (SECRET, "k:v")];
     assert!(present(&kes_static).unwrap_err().contains("both KES and static-key"));
     let file = temp_file("both", "x");
     let two = [(SECRET, "k:v"), (SECRET_FILE, file.to_str().unwrap())];
@@ -53,18 +53,18 @@ fn conflicting_configurations_are_errors() {
 #[test]
 fn incomplete_configurations_name_the_missing_variable() {
     let cases: [(&[(&str, &str)], &str); 6] = [
-        (&[("MINIO_KMS_SERVER", "s")], "missing 'MINIO_KMS_ENCLAVE'"),
-        (&[("MINIO_KMS_ENCLAVE", "e")], "missing 'MINIO_KMS_SERVER'"),
-        (&[("MINIO_KMS_KES_KEY_NAME", "k")], "missing 'MINIO_KMS_KES_ENDPOINT'"),
-        (&[("MINIO_KMS_KES_ENDPOINT", "e")], "missing 'MINIO_KMS_KES_KEY_NAME'"),
-        (&[("MINIO_KMS_KES_ENDPOINT", "e"), ("MINIO_KMS_KES_KEY_NAME", "k")], "missing authentication method"),
-        (&[("MINIO_KMS_KES_ENDPOINT", "e"), ("MINIO_KMS_KES_KEY_NAME", "k"), ("MINIO_KMS_KES_CERT_FILE", "c")], "missing 'MINIO_KMS_KES_KEY_FILE'"),
+        (&[("S3LITE_KMS_SERVER", "s")], "missing 'S3LITE_KMS_ENCLAVE'"),
+        (&[("S3LITE_KMS_ENCLAVE", "e")], "missing 'S3LITE_KMS_SERVER'"),
+        (&[("S3LITE_KMS_KES_KEY_NAME", "k")], "missing 'S3LITE_KMS_KES_ENDPOINT'"),
+        (&[("S3LITE_KMS_KES_ENDPOINT", "e")], "missing 'S3LITE_KMS_KES_KEY_NAME'"),
+        (&[("S3LITE_KMS_KES_ENDPOINT", "e"), ("S3LITE_KMS_KES_KEY_NAME", "k")], "missing authentication method"),
+        (&[("S3LITE_KMS_KES_ENDPOINT", "e"), ("S3LITE_KMS_KES_KEY_NAME", "k"), ("S3LITE_KMS_KES_CERT_FILE", "c")], "missing 'S3LITE_KMS_KES_KEY_FILE'"),
     ];
     for (pairs, want) in cases {
         let got = present(pairs).unwrap_err();
         assert!(got.contains(want), "{pairs:?}: wanted `{want}` in `{got}`");
     }
-    let api_and_cert = [("MINIO_KMS_KES_ENDPOINT", "e"), ("MINIO_KMS_KES_KEY_NAME", "k"), ("MINIO_KMS_KES_API_KEY", "a"), ("MINIO_KMS_KES_CERT_FILE", "c")];
+    let api_and_cert = [("S3LITE_KMS_KES_ENDPOINT", "e"), ("S3LITE_KMS_KES_KEY_NAME", "k"), ("S3LITE_KMS_KES_API_KEY", "a"), ("S3LITE_KMS_KES_CERT_FILE", "c")];
     assert!(present(&api_and_cert).unwrap_err().contains("client certificate are both present"));
 }
 
@@ -111,12 +111,12 @@ async fn connect_rejects_a_malformed_static_key() {
 
 #[tokio::test]
 async fn connect_to_the_minkms_validates_the_endpoint_and_key_but_has_no_client_yet() {
-    let base = [("MINIO_KMS_SERVER", "https://127.0.0.1:1"), ("MINIO_KMS_ENCLAVE", "e"), ("MINIO_KMS_SSE_KEY", "k")];
-    let empty_key = [base[0], base[1], base[2], ("MINIO_KMS_API_KEY", "")];
+    let base = [("S3LITE_KMS_SERVER", "https://127.0.0.1:1"), ("S3LITE_KMS_ENCLAVE", "e"), ("S3LITE_KMS_SSE_KEY", "k")];
+    let empty_key = [base[0], base[1], base[2], ("S3LITE_KMS_API_KEY", "")];
     let _env = env_with(&empty_key);
     assert!(text(&kms::Connect(CancellationToken::new(), None).await.err().unwrap()).contains("empty private key"));
     drop(_env);
-    let _env = env_with(&[base[0], base[1], base[2], ("MINIO_KMS_API_KEY", "k1:abc")]);
+    let _env = env_with(&[base[0], base[1], base[2], ("S3LITE_KMS_API_KEY", "k1:abc")]);
     let k = kms::Connect(CancellationToken::new(), None).await.unwrap();
     assert_eq!((k.Type, k.DefaultKey.as_str()), (kms::MinKMS, "k"));
     assert!(k.GenerateKey(&mut GenerateKeyRequest::default()).await.is_err(), "documented: the MinKMS client is not implemented");
@@ -125,7 +125,7 @@ async fn connect_to_the_minkms_validates_the_endpoint_and_key_but_has_no_client_
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn connect_to_kes_with_an_api_key_generates_and_decrypts_data_keys() {
     let endpoint = start_mock().await;
-    let _env = env_with(&[("MINIO_KMS_KES_ENDPOINT", &endpoint), ("MINIO_KMS_KES_KEY_NAME", "my-key"), ("MINIO_KMS_KES_API_KEY", &api_key())]);
+    let _env = env_with(&[("S3LITE_KMS_KES_ENDPOINT", &endpoint), ("S3LITE_KMS_KES_KEY_NAME", "my-key"), ("S3LITE_KMS_KES_API_KEY", &api_key())]);
     let cancel = CancellationToken::new();
     let k = kms::Connect(cancel.clone(), None).await.unwrap();
     assert_eq!((k.Type, k.DefaultKey.as_str()), (kms::MinKES, "my-key"));
@@ -142,7 +142,7 @@ async fn connect_to_kes_with_an_api_key_generates_and_decrypts_data_keys() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn kes_errors_map_to_kms_errors_and_count_in_the_metrics() {
     let endpoint = start_mock().await;
-    let _env = env_with(&[("MINIO_KMS_KES_ENDPOINT", &endpoint), ("MINIO_KMS_KES_KEY_NAME", "absent"), ("MINIO_KMS_KES_API_KEY", &api_key())]);
+    let _env = env_with(&[("S3LITE_KMS_KES_ENDPOINT", &endpoint), ("S3LITE_KMS_KES_KEY_NAME", "absent"), ("S3LITE_KMS_KES_API_KEY", &api_key())]);
     let cancel = CancellationToken::new();
     let k = kms::Connect(cancel.clone(), None).await.unwrap();
     let err = k.GenerateKey(&mut GenerateKeyRequest::default()).await.unwrap_err();
@@ -153,7 +153,7 @@ async fn kes_errors_map_to_kms_errors_and_count_in_the_metrics() {
 }
 
 async fn connect_kes(endpoints: &str) -> Box<kms::KMS> {
-    let _env = env_with(&[("MINIO_KMS_KES_ENDPOINT", endpoints), ("MINIO_KMS_KES_KEY_NAME", "my-key"), ("MINIO_KMS_KES_API_KEY", &api_key())]);
+    let _env = env_with(&[("S3LITE_KMS_KES_ENDPOINT", endpoints), ("S3LITE_KMS_KES_KEY_NAME", "my-key"), ("S3LITE_KMS_KES_API_KEY", &api_key())]);
     kms::Connect(CancellationToken::new(), None).await.unwrap()
 }
 

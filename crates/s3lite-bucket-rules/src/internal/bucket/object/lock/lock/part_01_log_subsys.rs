@@ -111,7 +111,7 @@ pub(super) fn errOf(e: &ObjectLockError) -> Error {
     anyhow::Error::new(*e)
 }
 
-pub const ntpServerEnv: &str = "MINIO_NTP_SERVER";
+pub const ntpServerEnv: &str = "S3LITE_NTP_SERVER";
 
 pub static ntpServer: Lazy<String> = Lazy::new(|| env::Get(ntpServerEnv, ""));
 

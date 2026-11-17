@@ -24,7 +24,7 @@
 //!   them, `CreateMultipartMetadata`/`IsMultiPart` mark multipart objects.
 //! * **Streams**: `EncryptSinglePart`, `EncryptMultiPart` (per part key `DerivePartKey(part)`), `DecryptSinglePart`
 //!   (range: skips `offset % 64 KiB` plaintext bytes and stops after `length`).
-//! * Knobs: `LookupAutoEncryption` (`MINIO_KMS_AUTO_ENCRYPTION`, default off), `DARECiphers`; `TLSCiphers` and
+//! * Knobs: `LookupAutoEncryption` (`S3LITE_KMS_AUTO_ENCRYPTION`, default off), `DARECiphers`; `TLSCiphers` and
 //!   `TLSCiphersBackwardCompatible` are re-exports of `s3lite_tlskit` (they moved down so that etcd,
 //!   idp and the HTTP transports do not need this crate).
 //!
@@ -44,11 +44,11 @@
 //!   `version`, base64 `ciphertext`).
 //! * **Configuration** (`IsPresent`, `Connect(ctx, ConnectionOptions)`): exactly one of the KMS families may be set,
 //!   otherwise `IsPresent` returns an error naming the conflict or the missing variable:
-//!   MinKMS `MINIO_KMS_SERVER`, `MINIO_KMS_ENCLAVE`, `MINIO_KMS_SSE_KEY`, `MINIO_KMS_API_KEY`;
-//!   KES `MINIO_KMS_KES_ENDPOINT`, `MINIO_KMS_KES_KEY_NAME`, then either `MINIO_KMS_KES_API_KEY` or
-//!   `MINIO_KMS_KES_CERT_FILE` + `MINIO_KMS_KES_KEY_FILE` (+ `MINIO_KMS_KES_KEY_PASSWORD`), optional
-//!   `MINIO_KMS_KES_CAPATH`; static key `MINIO_KMS_SECRET_KEY` or `MINIO_KMS_SECRET_KEY_FILE` (an empty value or a
-//!   missing file counts as unset: the docker image always sets the file variable). `MINIO_KMS_REPLICATE_KEYID=off`
+//!   MinKMS `S3LITE_KMS_SERVER`, `S3LITE_KMS_ENCLAVE`, `S3LITE_KMS_SSE_KEY`, `S3LITE_KMS_API_KEY`;
+//!   KES `S3LITE_KMS_KES_ENDPOINT`, `S3LITE_KMS_KES_KEY_NAME`, then either `S3LITE_KMS_KES_API_KEY` or
+//!   `S3LITE_KMS_KES_CERT_FILE` + `S3LITE_KMS_KES_KEY_FILE` (+ `S3LITE_KMS_KES_KEY_PASSWORD`), optional
+//!   `S3LITE_KMS_KES_CAPATH`; static key `S3LITE_KMS_SECRET_KEY` or `S3LITE_KMS_SECRET_KEY_FILE` (an empty value or a
+//!   missing file counts as unset: the docker image always sets the file variable). `S3LITE_KMS_REPLICATE_KEYID=off`
 //!   disables replicating key IDs (`ReplicateKeyID`, read once). `Connect` spawns a keep-alive task for KES that
 //!   stops when the passed token is cancelled, and watches a KES client certificate file (SIGHUP / 15 min).
 //!

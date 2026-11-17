@@ -123,9 +123,9 @@ fn methods_on_a_config_without_the_sub_system() {
 #[test]
 fn env_targets_with_overlapping_prefixes_pick_the_longest_one() {
     let _e = env_with(&[
-        ("MINIO_NOTIFY_WEBHOOK_TOK_EXT_t1", "x"),
-        ("MINIO_NOTIFY_WEBHOOK_ZZ_LONG_t2", "y"),
-        ("MINIO_NOTIFY_WEBHOOK_ENDPOINT_", "empty target names are ignored"),
+        ("S3LITE_NOTIFY_WEBHOOK_TOK_EXT_t1", "x"),
+        ("S3LITE_NOTIFY_WEBHOOK_ZZ_LONG_t2", "y"),
+        ("S3LITE_NOTIFY_WEBHOOK_ENDPOINT_", "empty target names are ignored"),
     ]);
     let targets = Config::default().GetAvailableTargets(MULTI).unwrap();
     assert_eq!(targets, vec!["_", "t1", "t2"]);

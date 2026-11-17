@@ -24,7 +24,7 @@ pub(crate) const EnableOn: &str = "on";
 pub(crate) const EnableOff: &str = "off";
 
 // Env prefix used for all envs in s3.lite
-pub(crate) const EnvPrefix: &str = "MINIO_";
+pub(crate) const EnvPrefix: &str = "S3LITE_";
 pub(crate) const EnvWordDelimiter: &str = "_";
 
 // ConfigApplied headers

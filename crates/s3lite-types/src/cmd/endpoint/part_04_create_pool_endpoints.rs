@@ -113,7 +113,7 @@ pub fn CreatePoolEndpoints(serverAddr: &str, poolsLayout: &[poolDisksLayout], sr
             }
         }
 
-        let reverseProxy = (env::Get("_MINIO_REVERSE_PROXY", "") != "") && ((env::Get("MINIO_CI_CD", "") != "") || (env::Get("CI", "") != ""));
+        let reverseProxy = (env::Get("_S3LITE_REVERSE_PROXY", "") != "") && ((env::Get("S3LITE_CI_CD", "") != "") || (env::Get("CI", "") != ""));
         // If not orchestrated
         // and not setup in reverse proxy
         if !srv.orchestrated && !reverseProxy {

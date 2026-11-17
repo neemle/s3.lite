@@ -125,13 +125,13 @@ s3lite_state::state_struct! {
         /// Indicates if server was started as `--address ":0"`
         /// Was `static globalDynamicAPIPort`.
         pub dynamic_api_port: AtomicBool = AtomicBool::new(false);
-        /// Is MINIO_SYNC_BOOT set?
+        /// Is S3LITE_SYNC_BOOT set?
         /// Was `static globalEnableSyncBoot`.
         pub enable_sync_boot: AtomicBool = AtomicBool::new(false);
         /// If writes to FS backend should be O_SYNC.
         /// Was `static globalFSOSync`.
         pub fso_sync: AtomicBool = AtomicBool::new(false);
-        /// Is MINIO_CI_CD set?
+        /// Is S3LITE_CI_CD set?
         /// Was `static globalIsCICD`.
         pub is_cicd: AtomicBool = AtomicBool::new(false);
         /// Was `static globalProxyEndpoints`.

@@ -245,7 +245,7 @@ impl PoolEndpointList {
                             continue;
                         }
 
-                        if endpoint.URL.Host == "" || (srv.orchestrated && env::Get("_MINIO_SERVER_LOCAL", "") == endpoint.URL.Host) {
+                        if endpoint.URL.Host == "" || (srv.orchestrated && env::Get("_S3LITE_SERVER_LOCAL", "") == endpoint.URL.Host) {
                             if !foundLocal {
                                 foundLocal = true;
                             }

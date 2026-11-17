@@ -136,7 +136,7 @@ impl EventNotifier {
             return;
         }
 
-        // If MINIO_API_SYNC_EVENTS is set, send events synchronously.
+        // If S3LITE_API_SYNC_EVENTS is set, send events synchronously.
         evnot.targetList.Send(args.ToEvent(true), targetIDSet, app().cfg.api_config.isSyncEventsEnabled());
     }
 }

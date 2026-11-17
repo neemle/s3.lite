@@ -52,14 +52,14 @@ pub static protoRegex: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^(;|,
 // unchanged: it is a parsing switch, not a trust boundary. Setting it to
 // "off" still leaves X-Real-IP and RFC 7239 Forwarded honored, so it is not
 // a way to stop a client naming its own address - EnvTrustedProxies is.
-pub const EnvXFFHeader: &str = "_MINIO_API_XFF_HEADER";
+pub const EnvXFFHeader: &str = "_S3LITE_API_XFF_HEADER";
 
 // EnvTrustedProxies selects the trust policy. Unset honors forwarded headers
 // from any peer, which is the historical behavior; TrustNoProxies believes
 // none of them; anything else is a list of peer addresses and CIDR blocks
 // whose headers are honored, which turns the source address from a claim any
 // client can make into one only a named proxy can make.
-pub const EnvTrustedProxies: &str = "MINIO_API_TRUSTED_PROXIES";
+pub const EnvTrustedProxies: &str = "S3LITE_API_TRUSTED_PROXIES";
 
 // TrustNoProxies is the EnvTrustedProxies value that believes no forwarded
 // source-address header from anyone, whichever of the three it arrives in.
@@ -113,7 +113,7 @@ pub(super) fn ensure_init() {
 }
 
 // ConfigureSourceIPTrust reads the trust policy out of the environment and
-// installs it. The server calls this after loading MINIO_CONFIG_ENV_FILE, which
+// installs it. The server calls this after loading S3LITE_CONFIG_ENV_FILE, which
 // happens long after package initialisation: a policy read only at init would
 // miss every deployment that configures s3.lite through an environment file and
 // would silently leave the historical trust-any-peer mode in place.

@@ -97,7 +97,7 @@ async fn authn_lookup_rejects_bad_settings() {
 async fn authn_lookup_reads_the_environment_first() {
     let srv = HttpServer::start(|_, _| Resp::empty(200));
     let url = format!("{}/env", srv.base());
-    let _e = env_with(&[("MINIO_IDENTITY_PLUGIN_URL", &url), ("MINIO_IDENTITY_PLUGIN_ROLE_POLICY", "envpol"), ("MINIO_IDENTITY_PLUGIN_AUTH_TOKEN", "envtok")]);
+    let _e = env_with(&[("S3LITE_IDENTITY_PLUGIN_URL", &url), ("S3LITE_IDENTITY_PLUGIN_ROLE_POLICY", "envpol"), ("S3LITE_IDENTITY_PLUGIN_AUTH_TOKEN", "envtok")]);
     let kv = authn_kv("http://127.0.0.1:1/stored", "role_policy=stored");
     let (args, r) = authn::LookupConfig(&kv, Some(client()), None, "").await;
     r.unwrap();
@@ -334,12 +334,12 @@ async fn opa_environment_variables_win_and_the_legacy_ones_win_over_those() {
     let srv = HttpServer::start(|_, _| Resp::empty(200));
     let cur = format!("{}/current", srv.base());
     let old = format!("{}/legacy", srv.base());
-    let _e = env_with(&[("MINIO_POLICY_OPA_URL", &cur), ("MINIO_POLICY_OPA_AUTH_TOKEN", "cur-tok")]);
+    let _e = env_with(&[("S3LITE_POLICY_OPA_URL", &cur), ("S3LITE_POLICY_OPA_AUTH_TOKEN", "cur-tok")]);
     let kv = cfg(&["policy_opa url=http://127.0.0.1:1/stored"]).kv(config::PolicyOPASubSys, "_").clone();
     let a = opa::LookupConfig(&kv, Some(client()), None).await.unwrap();
     assert_eq!((a.URL.as_ref().unwrap().String(), a.AuthToken.as_str()), (cur.clone(), "cur-tok"));
     drop(_e);
-    let _e = env_with(&[("MINIO_POLICY_OPA_URL", &cur), ("MINIO_IAM_OPA_URL", &old), ("MINIO_IAM_OPA_AUTHTOKEN", "old-tok")]);
+    let _e = env_with(&[("S3LITE_POLICY_OPA_URL", &cur), ("S3LITE_IAM_OPA_URL", &old), ("S3LITE_IAM_OPA_AUTHTOKEN", "old-tok")]);
     let a = opa::LookupConfig(&kv, Some(client()), None).await.unwrap();
     assert_eq!((a.URL.unwrap().String(), a.AuthToken.as_str()), (old, "old-tok"));
 }
@@ -368,22 +368,22 @@ fn tls_identity_is_off_unless_the_enable_variable_is_set() {
         assert!(!c.Enabled && !c.InsecureSkipVerify);
     }
     {
-        let _e = env_with(&[("MINIO_IDENTITY_TLS_ENABLE", "on")]);
+        let _e = env_with(&[("S3LITE_IDENTITY_TLS_ENABLE", "on")]);
         let c = tls::Lookup(&tls::DefaultKVS).unwrap();
         assert!(c.Enabled && !c.InsecureSkipVerify);
     }
     {
-        let _e = env_with(&[("MINIO_IDENTITY_TLS_ENABLE", "on"), ("MINIO_IDENTITY_TLS_SKIP_VERIFY", "on")]);
+        let _e = env_with(&[("S3LITE_IDENTITY_TLS_ENABLE", "on"), ("S3LITE_IDENTITY_TLS_SKIP_VERIFY", "on")]);
         assert!(tls::Lookup(&tls::DefaultKVS).unwrap().InsecureSkipVerify);
     }
     {
         // the stored key applies when the variable is absent
-        let _e = env_with(&[("MINIO_IDENTITY_TLS_ENABLE", "on")]);
+        let _e = env_with(&[("S3LITE_IDENTITY_TLS_ENABLE", "on")]);
         let kv = cfg(&["identity_tls skip_verify=on"]).kv(config::IdentityTLSSubSys, "_").clone();
         assert!(tls::Lookup(&kv).unwrap().InsecureSkipVerify);
     }
     {
-        let _e = env_with(&[("MINIO_IDENTITY_TLS_ENABLE", "perhaps")]);
+        let _e = env_with(&[("S3LITE_IDENTITY_TLS_ENABLE", "perhaps")]);
         assert!(tls::Lookup(&tls::DefaultKVS).is_err());
     }
 }

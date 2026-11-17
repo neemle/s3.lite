@@ -39,14 +39,14 @@ pub fn WithTimeout(parent: &CancellationToken, d: Duration) -> (CancellationToke
 }
 
 // Indicator if logging is enabled.
-// Check for MINIO_DSYNC_TRACE env variable, if set logging will be enabled for failed REST operations.
-// TODO(port): env.Get from pkg/env (handles MINIO_/S3LITE_ aliases); std::env::var used here.
+// Check for S3LITE_DSYNC_TRACE env variable, if set logging will be enabled for failed REST operations.
+// The name is read under every spelling (`_S3LITE_`, and the legacy aliases, see s3lite_kernel::pkg::envname).
 pub static dsyncLog: Lazy<bool> =
-    Lazy::new(|| std::env::var("_MINIO_DSYNC_TRACE").unwrap_or_else(|_| "0".to_string()) == "1");
+    Lazy::new(|| s3lite_kernel::pkg::envname::var("_S3LITE_DSYNC_TRACE").unwrap_or_else(|| "0".to_string()) == "1");
 
 // Retry unit interval
 pub static lockRetryMinInterval: Lazy<Duration> =
-    Lazy::new(|| retryIntervalFromEnv(&std::env::var("_MINIO_LOCK_RETRY_INTERVAL").unwrap_or_default()));
+    Lazy::new(|| retryIntervalFromEnv(&s3lite_kernel::pkg::envname::var("_S3LITE_LOCK_RETRY_INTERVAL").unwrap_or_default()));
 
 // init(): lockRetryMinInterval = 250 * time.Millisecond, overridden by a millisecond count in the environment.
 // Panics (like Go's init) when the value is not an unsigned integer.

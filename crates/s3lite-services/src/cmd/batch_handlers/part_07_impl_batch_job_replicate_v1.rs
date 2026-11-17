@@ -264,12 +264,12 @@ impl BatchJobReplicateV1 {
                 walkRx
             };
 
-            let workerSize: i64 = env::Get("_MINIO_BATCH_REPLICATION_WORKERS", &(std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1) / 2).to_string()).parse::<i64>()?;
+            let workerSize: i64 = env::Get("_S3LITE_BATCH_REPLICATION_WORKERS", &(std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1) / 2).to_string()).parse::<i64>()?;
 
             // invalid worker size.
             let wk = Arc::new(workers::New(workerSize)?);
 
-            let mut walkQuorum = env::Get("_MINIO_BATCH_REPLICATION_WALK_QUORUM", "strict");
+            let mut walkQuorum = env::Get("_S3LITE_BATCH_REPLICATION_WALK_QUORUM", "strict");
             if walkQuorum == "" {
                 walkQuorum = "strict".to_string();
             }

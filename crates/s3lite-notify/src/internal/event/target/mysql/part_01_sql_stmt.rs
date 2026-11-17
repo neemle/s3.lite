@@ -49,13 +49,13 @@ pub const MySQLQueueLimit: &str = "queue_limit";
 pub const MySQLQueueDir: &str = "queue_dir";
 pub const MySQLMaxOpenConnections: &str = "max_open_connections";
 
-pub const EnvMySQLEnable: &str = "MINIO_NOTIFY_MYSQL_ENABLE";
-pub const EnvMySQLFormat: &str = "MINIO_NOTIFY_MYSQL_FORMAT";
-pub const EnvMySQLDSNString: &str = "MINIO_NOTIFY_MYSQL_DSN_STRING";
-pub const EnvMySQLTable: &str = "MINIO_NOTIFY_MYSQL_TABLE";
-pub const EnvMySQLQueueLimit: &str = "MINIO_NOTIFY_MYSQL_QUEUE_LIMIT";
-pub const EnvMySQLQueueDir: &str = "MINIO_NOTIFY_MYSQL_QUEUE_DIR";
-pub const EnvMySQLMaxOpenConnections: &str = "MINIO_NOTIFY_MYSQL_MAX_OPEN_CONNECTIONS";
+pub const EnvMySQLEnable: &str = "S3LITE_NOTIFY_MYSQL_ENABLE";
+pub const EnvMySQLFormat: &str = "S3LITE_NOTIFY_MYSQL_FORMAT";
+pub const EnvMySQLDSNString: &str = "S3LITE_NOTIFY_MYSQL_DSN_STRING";
+pub const EnvMySQLTable: &str = "S3LITE_NOTIFY_MYSQL_TABLE";
+pub const EnvMySQLQueueLimit: &str = "S3LITE_NOTIFY_MYSQL_QUEUE_LIMIT";
+pub const EnvMySQLQueueDir: &str = "S3LITE_NOTIFY_MYSQL_QUEUE_DIR";
+pub const EnvMySQLMaxOpenConnections: &str = "S3LITE_NOTIFY_MYSQL_MAX_OPEN_CONNECTIONS";
 
 // fmt.Sprintf(tmpl, table) for the single-%s templates above
 pub(super) fn mysqlFmt(tmpl: &str, table: &str) -> String {

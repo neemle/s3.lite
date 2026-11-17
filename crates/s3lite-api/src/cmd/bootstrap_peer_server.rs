@@ -10,6 +10,7 @@ use crate::pkg::set;
 use crate::internal::grid;
 use crate::internal::logger;
 use crate::pkg::env;
+use s3lite_kernel::pkg::envname;
 
 // To abstract a node over network.
 pub struct bootstrapRESTServer {
@@ -81,7 +82,7 @@ impl ServerSystemConfig {
                 extra.push(k.clone());
             }
         }
-        let mut msg = String::from("Expected MINIO_* environment name and values across all servers to be same: ");
+        let mut msg = String::from("Expected environment names and values across all servers to be same: ");
         if missing.len() > 0 {
             msg += &format!("Missing environment values: {}. ", fmtSlice(&missing));
         }
@@ -96,24 +97,35 @@ impl ServerSystemConfig {
     }
 }
 
+// skipEnvs lists the variables (primary spelling) that are not compared between the nodes: credentials, per-node settings
+// and the variables that only s3.lite knows (a Go peer never sends them, so comparing them would reject every Go peer).
 pub static skipEnvs: Lazy<HashSet<&'static str>> = Lazy::new(|| {
     let mut m = HashSet::new();
-    m.insert("MINIO_OPTS");
-    m.insert("MINIO_CERT_PASSWD");
-    m.insert("MINIO_SERVER_DEBUG");
-    m.insert("MINIO_DSYNC_TRACE");
-    m.insert("MINIO_ROOT_USER");
-    m.insert("MINIO_ROOT_PASSWORD");
-    m.insert("MINIO_ACCESS_KEY");
-    m.insert("MINIO_SECRET_KEY");
-    m.insert("MINIO_OPERATOR_VERSION");
-    m.insert("MINIO_VSPHERE_PLUGIN_VERSION");
-    m.insert("MINIO_CI_CD");
+    m.insert("S3LITE_OPTS");
+    m.insert("S3LITE_CERT_PASSWD");
+    m.insert("S3LITE_SERVER_DEBUG");
+    m.insert("S3LITE_DSYNC_TRACE");
+    m.insert("S3LITE_ROOT_USER");
+    m.insert("S3LITE_ROOT_PASSWORD");
+    m.insert("S3LITE_ACCESS_KEY");
+    m.insert("S3LITE_SECRET_KEY");
+    m.insert("S3LITE_OPERATOR_VERSION");
+    m.insert("S3LITE_VSPHERE_PLUGIN_VERSION");
+    m.insert("S3LITE_CI_CD");
+    m.insert(bootstrapGoChecksumEnv);
+    m.insert(s3lite_kernel::domain::kernel::sysdirs::ENV_SYS_DIR); // travels under its own name, see getServerSystemCfg
+    m.insert("S3LITE_CONSOLE_DIR");
+    m.insert("S3LITE_S3CLIENT_TRACE");
+    m.insert("S3LITE_DEFAULT_BUCKETS");
+    m.insert("S3LITE_DEFAULT_ACCESS_KEY");
+    m.insert("S3LITE_DEFAULT_SECRET_KEY");
     m
 });
 
+// The compared environment travels with the upstream spelling of the names (`envname::wire_name`): a Go peer
+// compares by that name whichever spelling an operator used on a node.
 pub fn getServerSystemCfg(endpoints: &EndpointServerPools, sys: &SysDirs) -> ServerSystemConfig {
-    let envs = env::List("MINIO_");
+    let envs = env::List(envname::PRIMARY_PREFIX);
     let mut envValues: HashMap<String, String> = HashMap::with_capacity(envs.len());
     for envK in envs.iter() {
         // skip certain environment variables as part
@@ -123,7 +135,7 @@ pub fn getServerSystemCfg(endpoints: &EndpointServerPools, sys: &SysDirs) -> Ser
         if skipEnvs.contains(envK.as_str()) {
             continue;
         }
-        envValues.insert(envK.clone(), logger::HashString(&env::Get(envK, "")));
+        envValues.insert(envname::wire_name(envK), logger::HashString(&env::Get(envK, "")));
     }
     // The system directory name is part of the volume name of every inter-node storage call, so all nodes must use the
     // same one. It travels as an environment entry (the existing, compared map: no wire change) only when it is not
@@ -203,11 +215,10 @@ impl std::fmt::Display for bootstrapRESTClient {
 // implementation: Go needs len(peers)/2 verified peers). The operator declares the MD5 of the Go binary the deployment
 // is rolled over from (`md5sum $(which s3.lite)`): a Rust node then reports and expects exactly that checksum, i.e. it
 // is treated as "the same build" by the Go nodes (which compare against their own MD5) and by the other Rust nodes.
-// Everything else Diff compares (number of endpoints, endpoint command lines, MINIO_* environment) stays enforced.
-// Not set: the real MD5 of this executable is used, as in Go. The name deliberately does not start with MINIO_, those
-// variables are part of the compared environment, and neither does it start with SILO_: that prefix is an alias of
-// MINIO_ (env.List("MINIO_") reports SILO_X as MINIO_X), which made a Rust node report an extra MINIO_ variable that no Go
-// peer has (found by the 4 node mixed run: every Go peer was then rejected with "Missing environment values").
+// Everything else Diff compares (number of endpoints, endpoint command lines, environment) stays enforced.
+// Not set: the real MD5 of this executable is used, as in Go. The variable is listed in skipEnvs: the compared environment
+// is every variable of the family, and a variable that no Go peer has made a Rust node report an extra entry (found by the
+// 4 node mixed run: every Go peer was then rejected with "Missing environment values").
 pub const bootstrapGoChecksumEnv: &str = "S3LITE_BOOTSTRAP_GO_CHECKSUM";
 
 pub static binaryChecksum: Lazy<String> = Lazy::new(|| declaredBinaryChecksum().unwrap_or_else(getBinaryChecksum));

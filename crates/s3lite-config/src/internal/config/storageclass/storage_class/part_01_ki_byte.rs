@@ -22,11 +22,11 @@ pub const Optimize: &str = "optimize";
 pub const InlineBlock: &str = "inline_block";
 
 // Reduced redundancy storage class environment variable
-pub const RRSEnv: &str = "MINIO_STORAGE_CLASS_RRS";
+pub const RRSEnv: &str = "S3LITE_STORAGE_CLASS_RRS";
 // Standard storage class environment variable
-pub const StandardEnv: &str = "MINIO_STORAGE_CLASS_STANDARD";
+pub const StandardEnv: &str = "S3LITE_STORAGE_CLASS_STANDARD";
 // Optimize storage class environment variable
-pub const OptimizeEnv: &str = "MINIO_STORAGE_CLASS_OPTIMIZE";
+pub const OptimizeEnv: &str = "S3LITE_STORAGE_CLASS_OPTIMIZE";
 // Inline block indicates the size of the shard
 // that is considered for inlining, remember this
 // shard value is the value per drive shard it
@@ -34,7 +34,7 @@ pub const OptimizeEnv: &str = "MINIO_STORAGE_CLASS_OPTIMIZE";
 // for the STANDARD storage_class.
 // inlining means data and metadata are written
 // together in a single file i.e xl.meta
-pub const InlineBlockEnv: &str = "MINIO_STORAGE_CLASS_INLINE_BLOCK";
+pub const InlineBlockEnv: &str = "S3LITE_STORAGE_CLASS_INLINE_BLOCK";
 
 // Supported storage class scheme is EC
 pub const schemePrefix: &str = "EC";
@@ -240,8 +240,8 @@ pub fn validateParity(ssParity: i32, rrsParity: i32, setDriveCount: i32) -> Resu
 
 impl Config {
     // GetParityForSC - Returns the data and parity drive count based on storage class
-    // If storage class is set using the env vars MINIO_STORAGE_CLASS_RRS and
-    // MINIO_STORAGE_CLASS_STANDARD or server config fields corresponding values are
+    // If storage class is set using the env vars S3LITE_STORAGE_CLASS_RRS and
+    // S3LITE_STORAGE_CLASS_STANDARD or server config fields corresponding values are
     // returned.
     //
     // -- if input storage class is empty then standard is assumed
