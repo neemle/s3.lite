@@ -162,9 +162,13 @@ impl Probe {
         let (t, b) = self.recv().await?;
         let mut c = Cur::new(&b);
         let mut out = format!("version type={} v={}", t, c.u32()?);
+        // the extension list of the server is unordered (a map): sorted, the transcripts of servers compare
+        let mut exts = Vec::new();
         while let Ok(n) = c.string() {
-            out += &format!(" {}={}", n, c.string()?);
+            exts.push(format!(" {}={}", n, c.string()?));
         }
+        exts.sort();
+        out += &exts.concat();
         Ok(out)
     }
 

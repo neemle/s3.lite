@@ -40,10 +40,20 @@ pub fn filterAlgos(arg: &str, want: Vec<String>, allowed: &[String]) -> Vec<Stri
     filteredAlgos
 }
 
+// the text of a failed open of a key file, as the reference server words it
+fn openError(file: &str, err: &std::io::Error) -> String {
+    let why = match err.kind() {
+        std::io::ErrorKind::NotFound => "no such file or directory".to_string(),
+        std::io::ErrorKind::PermissionDenied => "permission denied".to_string(),
+        _ => err.to_string(),
+    };
+    format!("open {}: {}", file, why)
+}
+
 // the SSH host key of the server: a fatal startup error when the file is missing or no key
 fn loadHostKey(file: &str) -> russh::keys::PrivateKey {
     let privateBytes = std::fs::read(file).unwrap_or_else(|err| {
-        logger::Fatal(&anyhow!("invalid arguments passed, private key file is not accessible: {}", err), "unable to start SFTP server", &[]);
+        logger::Fatal(&anyhow!("invalid arguments passed, private key file is not accessible: {}", openError(file, &err)), "unable to start SFTP server", &[]);
         unreachable!()
     });
     russh::keys::decode_secret_key(&String::from_utf8_lossy(&privateBytes), None).unwrap_or_else(|err| {
@@ -55,7 +65,7 @@ fn loadHostKey(file: &str) -> russh::keys::PrivateKey {
 // the public key of the trusted user certificate authority (`trusted-user-ca-key`)
 fn loadTrustedCA(file: &str) -> PublicKey {
     let keyBytes = std::fs::read(file).unwrap_or_else(|err| {
-        logger::Fatal(&anyhow!("invalid arguments passed, trusted user certificate authority public key file is not accessible: {}", err), "unable to start SFTP server", &[]);
+        logger::Fatal(&anyhow!("invalid arguments passed, trusted user certificate authority public key file is not accessible: {}", openError(file, &err)), "unable to start SFTP server", &[]);
         unreachable!()
     });
     PublicKey::from_openssh(&String::from_utf8_lossy(&keyBytes)).unwrap_or_else(|err| {

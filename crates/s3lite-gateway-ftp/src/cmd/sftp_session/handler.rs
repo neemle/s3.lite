@@ -156,13 +156,14 @@ impl Handler for SftpSession {
 
     async fn open(&mut self, id: u32, filename: String, pflags: OpenFlags, _attrs: FileAttributes) -> SResult<Handle> {
         let path = abs_path(&filename);
-        let writing = pflags.intersects(OpenFlags::WRITE | OpenFlags::APPEND | OpenFlags::CREATE | OpenFlags::TRUNCATE);
-        let kind = if writing {
+        let kind = if pflags.contains(OpenFlags::WRITE) {
             Kind::Write(self.backend.file_write(&path).await.map_err(to_status)?)
         } else if pflags.contains(OpenFlags::READ) {
             Kind::Read(self.backend.file_read(&path).await.map_err(to_status)?)
         } else {
-            return Err(SftpError::new(StatusCode::Failure, "bad file flags"));
+            // neither read nor write: no flags at all and flags like append / create / truncate alone are told apart
+            let msg = if pflags.is_empty() { "bad file flags" } else { "invalid argument" };
+            return Err(SftpError::new(StatusCode::Failure, msg));
         };
         Ok(Handle { id, handle: self.register(Open { path, kind }) })
     }
@@ -272,9 +273,9 @@ impl Handler for SftpSession {
         self.command(id, CmdKind::Rename, &oldpath, &newpath).await
     }
 
-    async fn readlink(&mut self, id: u32, path: String) -> SResult<Name> {
-        let info = self.backend.file_stat(&abs_path(&path)).await.map_err(to_status)?;
-        Ok(Name { id, files: vec![bare_name(info.name.clone())] })
+    // there are no links: a failure without a message
+    async fn readlink(&mut self, _id: u32, _path: String) -> SResult<Name> {
+        Err(SftpError::new(StatusCode::Failure, ""))
     }
 
     async fn symlink(&mut self, id: u32, linkpath: String, targetpath: String) -> SResult<Status> {

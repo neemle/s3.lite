@@ -28,7 +28,7 @@ impl sftpDriver {
         let clnt = self.getSrvClient()?;
         let ok = clnt.BucketExists(&Ctx::background(), &bucket).await?;
         if !ok {
-            return Err(std::io::Error::from(std::io::ErrorKind::NotFound).into());
+            return Err(notExist());
         }
 
         let (pr, pw) = io_Pipe();
@@ -273,7 +273,7 @@ impl sftpDriver {
         if object == "" {
             let ok = clnt.BucketExists(&Ctx::background(), &bucket).await?;
             if !ok {
-                return Err(std::io::Error::from(std::io::ErrorKind::NotFound).into());
+                return Err(notExist());
             }
             return Ok(toSftpFileInfo(srvFileInfo {
                 p: pathClean(&bucket),
@@ -300,4 +300,9 @@ impl sftpDriver {
         let isDir = objInfo.Key.ends_with(SlashSeparator);
         Ok(toSftpFileInfo(srvFileInfo { p: pathClean(&object), info: objInfo, isDir: isDir }))
     }
+}
+
+// a missing bucket or object: the status text is the one of the reference server ("file does not exist")
+fn notExist() -> anyhow::Error {
+    std::io::Error::new(std::io::ErrorKind::NotFound, "file does not exist").into()
 }

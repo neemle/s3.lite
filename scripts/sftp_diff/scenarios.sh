@@ -4,7 +4,7 @@ SFTP_BASE=(--sftp=address=:8022 --sftp=ssh-private-key=/keys/host_ed25519)
 # probe <kind> <user> <auth> <script>: the raw SFTP client (examples/sftp_probe.rs) runs a script from /sd
 probe() {
   local kind=$1 user=$2 auth=$3 script=$4
-  "${CLIENT[@]}" bash -c "python3 /sd/genfiles.py; /cargo-target/debug/examples/sftp_probe s3lite-sftp-$kind:8022 '$user' '$auth' /sd/$script"
+  "${CLIENT[@]}" bash -c "python3 /sd/genfiles.py; /cargo-target/${S3LITE_TARGET_SUBDIR:+$S3LITE_TARGET_SUBDIR/}debug/examples/sftp_probe s3lite-sftp-$kind:8022 '$user' '$auth' /sd/$script"
 }
 
 scenario_probe() {
@@ -92,7 +92,7 @@ scenario_startup() {
         alpine timeout 12 /bin/gobin/silo-go server /data --address :9000 $args > "$OUT/startup.$kind.tmp" 2>&1
     else
       docker run --name s3lite-sftp-$kind --network $NET -e MINIO_ROOT_USER=$RK -e MINIO_ROOT_PASSWORD=$RS -v "$KEYS:/keys:ro" -v "$TARGET_VOL:/cargo-target:ro" \
-        silo-dev timeout 12 /cargo-target/debug/s3lite server /data --address :9000 $args > "$OUT/startup.$kind.tmp" 2>&1
+        silo-dev timeout 12 /cargo-target/${S3LITE_TARGET_SUBDIR:+$S3LITE_TARGET_SUBDIR/}debug/s3lite server /data --address :9000 $args > "$OUT/startup.$kind.tmp" 2>&1
     fi
     rc=$?; case $rc in 0|124|143) echo "exit=running (stopped by timeout)";; *) echo "exit=$rc";; esac; grep -E "FATAL|ERROR|SFTP Server listening" "$OUT/startup.$kind.tmp" | sed -E 's/^[0-9T:.Z-]+ //' | head -6
   done
@@ -157,7 +157,7 @@ scenario_large() {
   local kind=$1 t0
   start_server $kind "${SFTP_BASE[@]}" || return
   t0=$(date +%s)
-  "${CLIENT[@]}" bash -c "HUGE=1 python3 /sd/genfiles.py; PROBE_TIMES=1 /cargo-target/debug/examples/sftp_probe s3lite-sftp-$kind:8022 $RK pass:$RS /sd/large.probe" 2> "$OUT/large.$kind.time"
+  "${CLIENT[@]}" bash -c "HUGE=1 python3 /sd/genfiles.py; PROBE_TIMES=1 /cargo-target/${S3LITE_TARGET_SUBDIR:+$S3LITE_TARGET_SUBDIR/}debug/examples/sftp_probe s3lite-sftp-$kind:8022 $RK pass:$RS /sd/large.probe" 2> "$OUT/large.$kind.time"
   echo "elapsed $(( $(date +%s) - t0 ))s" >> "$OUT/large.$kind.time"
 }
 
@@ -165,7 +165,7 @@ scenario_large() {
 scenario_many() {
   local kind=$1 i
   start_server $kind "${SFTP_BASE[@]}" || return
-  "${CLIENT[@]}" bash -c "{ echo 'mkdir /many'; for i in \$(seq -w 1 250); do echo \"put /work/small.txt /many/f\$i.txt\"; done;     echo 'ls /many'; echo 'ls /many/'; } > /tmp/many.probe; python3 /sd/genfiles.py;     /cargo-target/debug/examples/sftp_probe s3lite-sftp-$kind:8022 $RK pass:$RS /tmp/many.probe"
+  "${CLIENT[@]}" bash -c "{ echo 'mkdir /many'; for i in \$(seq -w 1 250); do echo \"put /work/small.txt /many/f\$i.txt\"; done;     echo 'ls /many'; echo 'ls /many/'; } > /tmp/many.probe; python3 /sd/genfiles.py;     /cargo-target/${S3LITE_TARGET_SUBDIR:+$S3LITE_TARGET_SUBDIR/}debug/examples/sftp_probe s3lite-sftp-$kind:8022 $RK pass:$RS /tmp/many.probe"
   probe $kind $RK pass:$RS partial.probe
   sleep 2
   echo "--- objects"; dump $kind
