@@ -151,6 +151,50 @@ t put-lifecycle aws s3api put-bucket-lifecycle-configuration --bucket $B --lifec
 LC=$(aws s3api get-bucket-lifecycle-configuration --bucket $B --query 'Rules[].ID' --output text | tr '\t' ' '); eq lifecycle-roundtrip "$LC" "expire-tmp nc"
 t del-lifecycle aws s3api delete-bucket-lifecycle --bucket $B
 
+# --- bucket configuration operations (cfg_*.rs): policy and its status, CORS, lifecycle, object lock, encryption, notification, replication
+errcode() { local o; if o=$("$@" 2>&1); then echo OK; else echo "$o" | sed -n 's/.*An error occurred (\([A-Za-z0-9]*\)).*/\1/p' | head -1; fi; }
+C=smoke-cfg
+t mb-cfg aws s3 mb s3://$C
+eq cfg-policy-none "$(errcode aws s3api get-bucket-policy --bucket $C)" NoSuchBucketPolicy
+eq cfg-policy-status-private "$(aws s3api get-bucket-policy-status --bucket $C --query PolicyStatus.IsPublic --output text)" False
+cat > pubpol.json <<JSON
+{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":"*","Action":["s3:ListBucket","s3:PutObject"],"Resource":["arn:aws:s3:::$C","arn:aws:s3:::$C/*"]}]}
+JSON
+t cfg-put-public-policy aws s3api put-bucket-policy --bucket $C --policy file://pubpol.json
+eq cfg-policy-status-public "$(aws s3api get-bucket-policy-status --bucket $C --query PolicyStatus.IsPublic --output text)" True
+eq cfg-policy-roundtrip "$(aws s3api get-bucket-policy --bucket $C --query Policy --output text | grep -o 's3:PutObject' | wc -l | tr -d ' ')" 1
+eq cfg-policy-malformed "$(errcode aws s3api put-bucket-policy --bucket $C --policy 'not json')" MalformedPolicy
+t cfg-del-policy aws s3api delete-bucket-policy --bucket $C
+cat > cors.json <<'JSON'
+{"CORSRules":[{"ID":"r1","AllowedOrigins":["https://a.example"],"AllowedMethods":["GET","PUT"],"AllowedHeaders":["*"],"ExposeHeaders":["etag"],"MaxAgeSeconds":3000}]}
+JSON
+eq cfg-cors-none "$(errcode aws s3api get-bucket-cors --bucket $C)" NoSuchCORSConfiguration
+t cfg-put-cors aws s3api put-bucket-cors --bucket $C --cors-configuration file://cors.json
+eq cfg-cors-roundtrip "$(aws s3api get-bucket-cors --bucket $C --query 'CORSRules[0].[ID,MaxAgeSeconds,length(AllowedMethods)]' --output text | tr '\t' ' ')" "r1 3000 2"
+t cfg-del-cors aws s3api delete-bucket-cors --bucket $C
+eq cfg-cors-deleted "$(errcode aws s3api get-bucket-cors --bucket $C)" NoSuchCORSConfiguration
+eq cfg-lifecycle-none "$(errcode aws s3api get-bucket-lifecycle-configuration --bucket $C)" NoSuchLifecycleConfiguration
+t cfg-put-lifecycle aws s3api put-bucket-lifecycle-configuration --bucket $C --lifecycle-configuration file://lc.json
+eq cfg-lifecycle-roundtrip "$(aws s3api get-bucket-lifecycle-configuration --bucket $C --query 'Rules[].ID' --output text | tr '\t' ' ')" "expire-tmp nc"
+t cfg-del-lifecycle aws s3api delete-bucket-lifecycle --bucket $C
+O=smoke-cfg-lock
+t cfg-mb-lock aws s3api create-bucket --bucket $O --object-lock-enabled-for-bucket
+LOCK='{"ObjectLockEnabled":"Enabled","Rule":{"DefaultRetention":{"Mode":"GOVERNANCE","Days":1}}}'
+t cfg-put-lock aws s3api put-object-lock-configuration --bucket $O --object-lock-configuration "$LOCK"
+eq cfg-lock-roundtrip "$(aws s3api get-object-lock-configuration --bucket $O --query 'ObjectLockConfiguration.Rule.DefaultRetention.[Mode,Days]' --output text | tr '\t' ' ')" "GOVERNANCE 1"
+eq cfg-lock-not-allowed "$(errcode aws s3api put-object-lock-configuration --bucket $C --object-lock-configuration "$LOCK")" InvalidBucketState
+eq cfg-lock-none "$(errcode aws s3api get-object-lock-configuration --bucket $C)" ObjectLockConfigurationNotFoundError
+eq cfg-encryption-none "$(errcode aws s3api get-bucket-encryption --bucket $C)" ServerSideEncryptionConfigurationNotFoundError
+t cfg-put-encryption aws s3api put-bucket-encryption --bucket $C --server-side-encryption-configuration '{"Rules":[{"ApplyServerSideEncryptionByDefault":{"SSEAlgorithm":"AES256"}}]}'
+eq cfg-encryption-roundtrip "$(aws s3api get-bucket-encryption --bucket $C --query 'ServerSideEncryptionConfiguration.Rules[0].ApplyServerSideEncryptionByDefault.SSEAlgorithm' --output text)" AES256
+t cfg-del-encryption aws s3api delete-bucket-encryption --bucket $C
+t cfg-put-notification-empty aws s3api put-bucket-notification-configuration --bucket $C --notification-configuration '{}'
+t cfg-get-notification aws s3api get-bucket-notification-configuration --bucket $C
+eq cfg-notification-unknown-target "$(errcode aws s3api put-bucket-notification-configuration --bucket $C --notification-configuration '{"QueueConfigurations":[{"QueueArn":"arn:minio:sqs::1:webhook","Events":["s3:ObjectCreated:*"]}]}')" InvalidArgument
+REPL='{"Role":"arn:minio:replication::none:dest","Rules":[{"Status":"Enabled","Priority":1,"Filter":{"Prefix":""},"DeleteMarkerReplication":{"Status":"Disabled"},"Destination":{"Bucket":"arn:aws:s3:::dest"}}]}'
+eq cfg-replication-none "$(errcode aws s3api get-bucket-replication --bucket $C)" ReplicationConfigurationNotFoundError
+eq cfg-replication-needs-versioning "$(errcode aws s3api put-bucket-replication --bucket $C --replication-configuration "$REPL")" InvalidRequest
+
 # --- cleanup of buckets
 t rb-force aws s3 rb s3://$B --force
 echo "SUMMARY pass=$PASS fail=$FAIL"

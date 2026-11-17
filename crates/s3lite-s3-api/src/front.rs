@@ -4,7 +4,7 @@ use crate::access::{IamAccess, IamAuth};
 use crate::ctx::RequestId;
 use crate::reply::StatusOverride;
 use crate::s3::Adapter;
-use crate::{post_fields, slice};
+use crate::{post_fields, raw_body, slice};
 use futures::future::BoxFuture;
 use http::{HeaderMap, HeaderName, HeaderValue};
 use http_body_util::BodyExt;
@@ -56,12 +56,16 @@ impl FrontService for S3Front {
 type Reply = Result<s3s::HttpResponse, s3s::HttpError>;
 
 /// A browser form upload goes through `post_fields` first (the text fields of the form are parked in the request for the
-/// operation), every other request straight into s3s.
+/// operation), a lifecycle or CORS document through `raw_body` (its bytes are parked for the digest check), every other
+/// request straight into s3s.
 async fn dispatch(mut service: S3Service, req: Incoming) -> Reply {
-    match post_fields::boundary_of(&req) {
-        Some(boundary) => tower::Service::call(&mut service, post_fields::capture(req, &boundary).await).await,
-        None => <S3Service as hyper::service::Service<Incoming>>::call(&service, req).await,
+    if let Some(boundary) = post_fields::boundary_of(&req) {
+        return tower::Service::call(&mut service, post_fields::capture(req, &boundary).await).await;
     }
+    if raw_body::wants(&req) {
+        return tower::Service::call(&mut service, raw_body::capture(req).await).await;
+    }
+    <S3Service as hyper::service::Service<Incoming>>::call(&service, req).await
 }
 
 /// The status the operation asked for through `Sink::apply` (the typed outputs of s3s cannot carry it).

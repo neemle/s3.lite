@@ -123,34 +123,10 @@ pub fn registerAPIRouter(app: &'static AppState, router: &mux::Router) {
         router.Methods(&[http::MethodGet]).
             HandlerFunc(api.s3APIMiddleware(mv!(api, GetBucketLocationHandler), &[])).
             Queries(&["location", ""]);
-        // GetBucketPolicy
-        router.Methods(&[http::MethodGet]).
-            HandlerFunc(api.s3APIMiddleware(mv!(api, GetBucketPolicyHandler), &[])).
-            Queries(&["policy", ""]);
-        // GetBucketLifecycle
-        router.Methods(&[http::MethodGet]).
-            HandlerFunc(api.s3APIMiddleware(mv!(api, GetBucketLifecycleHandler), &[])).
-            Queries(&["lifecycle", ""]);
-        // GetBucketEncryption
-        router.Methods(&[http::MethodGet]).
-            HandlerFunc(api.s3APIMiddleware(mv!(api, GetBucketEncryptionHandler), &[])).
-            Queries(&["encryption", ""]);
-        // GetBucketObjectLockConfig
-        router.Methods(&[http::MethodGet]).
-            HandlerFunc(api.s3APIMiddleware(mv!(api, GetBucketObjectLockConfigHandler), &[])).
-            Queries(&["object-lock", ""]);
-        // GetBucketReplicationConfig
-        router.Methods(&[http::MethodGet]).
-            HandlerFunc(api.s3APIMiddleware(mv!(api, GetBucketReplicationConfigHandler), &[])).
-            Queries(&["replication", ""]);
         // GetBucketVersioning
         router.Methods(&[http::MethodGet]).
             HandlerFunc(api.s3APIMiddleware(mv!(api, GetBucketVersioningHandler), &[])).
             Queries(&["versioning", ""]);
-        // GetBucketNotification
-        router.Methods(&[http::MethodGet]).
-            HandlerFunc(api.s3APIMiddleware(mv!(api, GetBucketNotificationHandler), &[])).
-            Queries(&["notification", ""]);
         // ListenNotification
         router.Methods(&[http::MethodGet]).
             HandlerFunc(api.s3APIMiddleware(mv!(api, ListenNotificationHandler), &[noThrottleS3HFlag, traceHdrsS3HFlag])).
@@ -169,18 +145,6 @@ pub fn registerAPIRouter(app: &'static AppState, router: &mux::Router) {
         router.Methods(&[http::MethodPut]).
             HandlerFunc(api.s3APIMiddleware(mv!(api, PutBucketACLHandler), &[])).
             Queries(&["acl", ""]);
-        // GetBucketCors
-        router.Methods(&[http::MethodGet]).
-            HandlerFunc(api.s3APIMiddleware(mv!(api, GetBucketCorsHandler), &[])).
-            Queries(&["cors", ""]);
-        // PutBucketCors
-        router.Methods(&[http::MethodPut]).
-            HandlerFunc(api.s3APIMiddleware(mv!(api, PutBucketCorsHandler), &[])).
-            Queries(&["cors", ""]);
-        // DeleteBucketCors
-        router.Methods(&[http::MethodDelete]).
-            HandlerFunc(api.s3APIMiddleware(mv!(api, DeleteBucketCorsHandler), &[])).
-            Queries(&["cors", ""]);
         // GetBucketWebsiteHandler - this is a dummy call.
         router.Methods(&[http::MethodGet]).
             HandlerFunc(api.s3APIMiddleware(mv!(api, GetBucketWebsiteHandler), &[])).
@@ -227,32 +191,8 @@ pub fn registerAPIRouter(app: &'static AppState, router: &mux::Router) {
         router.Methods(&[http::MethodGet]).
             HandlerFunc(api.s3APIMiddleware(mv!(api, ListObjectVersionsHandler), &[])).
             Queries(&["versions", ""]);
-        // GetBucketPolicyStatus
-        router.Methods(&[http::MethodGet]).
-            HandlerFunc(api.s3APIMiddleware(mv!(api, GetBucketPolicyStatusHandler), &[])).
-            Queries(&["policyStatus", ""]);
-        // PutBucketLifecycle
-        router.Methods(&[http::MethodPut]).
-            HandlerFunc(api.s3APIMiddleware(mv!(api, PutBucketLifecycleHandler), &[])).
-            Queries(&["lifecycle", ""]);
-        // PutBucketReplicationConfig
-        router.Methods(&[http::MethodPut]).
-            HandlerFunc(api.s3APIMiddleware(mv!(api, PutBucketReplicationConfigHandler), &[])).
-            Queries(&["replication", ""]);
-        // PutBucketEncryption
-        router.Methods(&[http::MethodPut]).
-            HandlerFunc(api.s3APIMiddleware(mv!(api, PutBucketEncryptionHandler), &[])).
-            Queries(&["encryption", ""]);
 
-        // PutBucketPolicy
-        router.Methods(&[http::MethodPut]).
-            HandlerFunc(api.s3APIMiddleware(mv!(api, PutBucketPolicyHandler), &[])).
-            Queries(&["policy", ""]);
 
-        // PutBucketObjectLockConfig
-        router.Methods(&[http::MethodPut]).
-            HandlerFunc(api.s3APIMiddleware(mv!(api, PutBucketObjectLockConfigHandler), &[])).
-            Queries(&["object-lock", ""]);
         // PutBucketTaggingHandler
         router.Methods(&[http::MethodPut]).
             HandlerFunc(api.s3APIMiddleware(mv!(api, PutBucketTaggingHandler), &[])).
@@ -261,10 +201,6 @@ pub fn registerAPIRouter(app: &'static AppState, router: &mux::Router) {
         router.Methods(&[http::MethodPut]).
             HandlerFunc(api.s3APIMiddleware(mv!(api, PutBucketVersioningHandler), &[])).
             Queries(&["versioning", ""]);
-        // PutBucketNotification
-        router.Methods(&[http::MethodPut]).
-            HandlerFunc(api.s3APIMiddleware(mv!(api, PutBucketNotificationHandler), &[])).
-            Queries(&["notification", ""]);
         // ResetBucketReplicationStart - s3.lite extension API
         router.Methods(&[http::MethodPut]).
             HandlerFunc(api.s3APIMiddleware(mv!(api, ResetBucketReplicationStartHandler), &[])).
@@ -280,22 +216,6 @@ pub fn registerAPIRouter(app: &'static AppState, router: &mux::Router) {
         router.Methods(&[http::MethodPost]).
             HandlerFunc(api.s3APIMiddleware(mv!(api, DeleteMultipleObjectsHandler), &[])).
             Queries(&["delete", ""]);
-        // DeleteBucketPolicy
-        router.Methods(&[http::MethodDelete]).
-            HandlerFunc(api.s3APIMiddleware(mv!(api, DeleteBucketPolicyHandler), &[])).
-            Queries(&["policy", ""]);
-        // DeleteBucketReplication
-        router.Methods(&[http::MethodDelete]).
-            HandlerFunc(api.s3APIMiddleware(mv!(api, DeleteBucketReplicationConfigHandler), &[])).
-            Queries(&["replication", ""]);
-        // DeleteBucketLifecycle
-        router.Methods(&[http::MethodDelete]).
-            HandlerFunc(api.s3APIMiddleware(mv!(api, DeleteBucketLifecycleHandler), &[])).
-            Queries(&["lifecycle", ""]);
-        // DeleteBucketEncryption
-        router.Methods(&[http::MethodDelete]).
-            HandlerFunc(api.s3APIMiddleware(mv!(api, DeleteBucketEncryptionHandler), &[])).
-            Queries(&["encryption", ""]);
         // DeleteBucket
         router.Methods(&[http::MethodDelete]).
             HandlerFunc(api.s3APIMiddleware(mv!(api, DeleteBucketHandler), &[]));

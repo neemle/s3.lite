@@ -124,6 +124,6 @@ fn action_of(op: &str, version_id: &str) -> Option<policy::Action> {
         "AbortMultipartUpload" => policy::AbortMultipartUploadAction,
         "ListParts" => policy::ListMultipartUploadPartsAction,
         "ListMultipartUploads" => policy::ListBucketMultipartUploadsAction,
-        _ => return None,
+        _ => return crate::cfg_access::action_of(op),
     })
 }

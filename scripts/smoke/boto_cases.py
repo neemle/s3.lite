@@ -1,7 +1,7 @@
 """boto3 scenarios of the live smoke suite: presigned PUT/GET, checksums, tagging, ACL-less POST, odd keys, and the
 concurrent stress (8 parallel 10 MiB PUT/GET + multipart + list + delete). Env: EP, AK, SK. Args: [cases...] (default all).
 Prints PASS/FAIL lines and a SUMMARY; exit code 1 when anything failed."""
-import base64, hashlib, os, sys, time, threading, traceback, zlib
+import base64, hashlib, json, os, sys, time, threading, traceback, zlib
 from concurrent.futures import ThreadPoolExecutor
 import boto3, requests
 from botocore.config import Config
@@ -784,6 +784,136 @@ def upload_part_copy_pipeline():
         sse_c = dict(SSECustomerAlgorithm="AES256", SSECustomerKey="c" * 32)
         part_copy_upload("pc/sse-c", src, ranges, **sse_c)
         check("part-copy-sse-c-roundtrip", s3.get_object(Bucket=B, Key="pc/sse-c", **sse_c)["Body"].read() == data)
+
+
+def code_of(fn, **kw):
+    """The S3 error code of a call that is expected to fail ("OK" when it does not)."""
+    try:
+        fn(**kw)
+        return "OK"
+    except ClientError as e:
+        return e.response["Error"]["Code"]
+
+
+def public_policy(bucket):
+    """Anonymous list and put. The policy status asks both without an object name, so the bucket itself must be a resource."""
+    arn = f"arn:aws:s3:::{bucket}"
+    return {"Version": "2012-10-17", "Statement": [{"Effect": "Allow", "Principal": "*", "Resource": [arn, arn + "/*"],
+                                                    "Action": ["s3:ListBucket", "s3:PutObject"]}]}
+
+
+def policy_cases(cb):
+    check("policy-none", code_of(s3.get_bucket_policy, Bucket=cb) == "NoSuchBucketPolicy")
+    check("policy-status-private", s3.get_bucket_policy_status(Bucket=cb)["PolicyStatus"]["IsPublic"] is False)
+    s3.put_bucket_policy(Bucket=cb, Policy=json.dumps(public_policy(cb)))
+    got = json.loads(s3.get_bucket_policy(Bucket=cb)["Policy"])
+    check("policy-roundtrip", len(got["Statement"]) == 1, got)
+    check("policy-status-public", s3.get_bucket_policy_status(Bucket=cb)["PolicyStatus"]["IsPublic"] is True)
+    check("policy-malformed", code_of(s3.put_bucket_policy, Bucket=cb, Policy="not json") == "MalformedPolicy")
+    big = json.dumps({"Version": "2012-10-17", "Statement": [], "Id": "x" * 25000})
+    check("policy-too-large", code_of(s3.put_bucket_policy, Bucket=cb, Policy=big) == "PolicyTooLarge")
+    foreign = public_policy(cb + "-other")
+    check("policy-other-bucket", code_of(s3.put_bucket_policy, Bucket=cb, Policy=json.dumps(foreign)) == "MalformedPolicy")
+    s3.delete_bucket_policy(Bucket=cb)
+    check("policy-deleted", code_of(s3.get_bucket_policy, Bucket=cb) == "NoSuchBucketPolicy")
+
+
+def with_bad_md5(operation, fn, **kw):
+    """The call with a Content-MD5 that does not match its body."""
+    def flip(request, **_):
+        for name in [h for h in request.headers.keys() if h.lower().startswith("x-amz-checksum-") or h.lower() == "content-md5"]:
+            del request.headers[name]
+        request.headers.add_header("Content-MD5", "AAAAAAAAAAAAAAAAAAAAAA==")
+    event = f"before-sign.s3.{operation}"
+    s3.meta.events.register(event, flip)
+    try:
+        return code_of(fn, **kw)
+    finally:
+        s3.meta.events.unregister(event, flip)
+
+
+def cors_cases(cb):
+    check("cors-none", code_of(s3.get_bucket_cors, Bucket=cb) == "NoSuchCORSConfiguration")
+    rule = {"ID": "r1", "AllowedOrigins": ["https://a.example"], "AllowedMethods": ["GET", "PUT"], "AllowedHeaders": ["*"],
+            "ExposeHeaders": ["etag"], "MaxAgeSeconds": 3000}
+    s3.put_bucket_cors(Bucket=cb, CORSConfiguration={"CORSRules": [rule]})
+    got = s3.get_bucket_cors(Bucket=cb)["CORSRules"][0]
+    check("cors-roundtrip", got == rule, got)
+    check("cors-invalid-method", code_of(s3.put_bucket_cors, Bucket=cb, CORSConfiguration={
+        "CORSRules": [{"AllowedOrigins": ["*"], "AllowedMethods": ["FETCH"]}]}) == "MalformedXML")
+    check("cors-bad-digest", with_bad_md5("PutBucketCors", s3.put_bucket_cors, Bucket=cb,
+                                          CORSConfiguration={"CORSRules": [rule]}) == "BadDigest")
+    s3.delete_bucket_cors(Bucket=cb)
+    check("cors-deleted", code_of(s3.get_bucket_cors, Bucket=cb) == "NoSuchCORSConfiguration")
+
+
+def lifecycle_cases(cb):
+    check("lifecycle-none", code_of(s3.get_bucket_lifecycle_configuration, Bucket=cb) == "NoSuchLifecycleConfiguration")
+    rules = [{"ID": "a", "Status": "Enabled", "Filter": {"Prefix": "tmp/"}, "Expiration": {"Days": 7}},
+             {"ID": "b", "Status": "Enabled", "Filter": {"And": {"Prefix": "p/", "Tags": [{"Key": "k", "Value": "v"}]}},
+              "Expiration": {"Days": 30}}]
+    s3.put_bucket_lifecycle_configuration(Bucket=cb, LifecycleConfiguration={"Rules": rules})
+    got = s3.get_bucket_lifecycle_configuration(Bucket=cb)["Rules"]
+    check("lifecycle-roundtrip", [r["ID"] for r in got] == ["a", "b"] and got[0]["Expiration"]["Days"] == 7, got)
+    dup = [rules[0], dict(rules[0])]
+    check("lifecycle-duplicate-id", code_of(s3.put_bucket_lifecycle_configuration, Bucket=cb,
+                                            LifecycleConfiguration={"Rules": dup}) == "InvalidArgument")
+    check("lifecycle-bad-digest", with_bad_md5("PutBucketLifecycleConfiguration", s3.put_bucket_lifecycle_configuration,
+                                               Bucket=cb, LifecycleConfiguration={"Rules": rules}) == "BadDigest")
+    s3.delete_bucket_lifecycle(Bucket=cb)
+    check("lifecycle-deleted", code_of(s3.get_bucket_lifecycle_configuration, Bucket=cb) == "NoSuchLifecycleConfiguration")
+
+
+def lock_and_encryption_cases(cb):
+    check("lock-config-none", code_of(s3.get_object_lock_configuration, Bucket=cb) == "ObjectLockConfigurationNotFoundError")
+    lock = {"ObjectLockEnabled": "Enabled", "Rule": {"DefaultRetention": {"Mode": "GOVERNANCE", "Days": 1}}}
+    check("lock-config-not-allowed", code_of(s3.put_object_lock_configuration, Bucket=cb, ObjectLockConfiguration=lock)
+          == "InvalidBucketState")
+    lb = cb + "-lock"
+    s3.create_bucket(Bucket=lb, ObjectLockEnabledForBucket=True)
+    s3.put_object_lock_configuration(Bucket=lb, ObjectLockConfiguration=lock)
+    got = s3.get_object_lock_configuration(Bucket=lb)["ObjectLockConfiguration"]
+    check("lock-config-roundtrip", got == lock, got)
+    both = {"ObjectLockEnabled": "Enabled", "Rule": {"DefaultRetention": {"Mode": "GOVERNANCE", "Days": 1, "Years": 1}}}
+    check("lock-config-days-and-years", code_of(s3.put_object_lock_configuration, Bucket=lb, ObjectLockConfiguration=both)
+          == "InvalidArgument")
+    check("encryption-none", code_of(s3.get_bucket_encryption, Bucket=cb) == "ServerSideEncryptionConfigurationNotFoundError")
+    two = {"Rules": [{"ApplyServerSideEncryptionByDefault": {"SSEAlgorithm": "AES256"}}] * 2}
+    check("encryption-two-rules", code_of(s3.put_bucket_encryption, Bucket=cb, ServerSideEncryptionConfiguration=two) == "MalformedXML")
+    one = {"Rules": [{"ApplyServerSideEncryptionByDefault": {"SSEAlgorithm": "AES256"}}]}
+    s3.put_bucket_encryption(Bucket=cb, ServerSideEncryptionConfiguration=one)
+    got = s3.get_bucket_encryption(Bucket=cb)["ServerSideEncryptionConfiguration"]
+    check("encryption-roundtrip", got == one, got)
+    s3.delete_bucket_encryption(Bucket=cb)
+    check("encryption-deleted", code_of(s3.get_bucket_encryption, Bucket=cb) == "ServerSideEncryptionConfigurationNotFoundError")
+
+
+def notification_and_replication_cases(cb):
+    got = s3.get_bucket_notification_configuration(Bucket=cb)
+    check("notification-empty-get", not any(k in got for k in ("QueueConfigurations", "TopicConfigurations")), got)
+    queue = {"QueueConfigurations": [{"QueueArn": "arn:minio:sqs::1:webhook", "Events": ["s3:ObjectCreated:*"]}]}
+    check("notification-unknown-target", code_of(s3.put_bucket_notification_configuration, Bucket=cb,
+                                                 NotificationConfiguration=queue) == "InvalidArgument")
+    repl = {"Role": "arn:minio:replication::none:dest", "Rules": [{"Status": "Enabled", "Priority": 1, "Filter": {"Prefix": ""},
+            "DeleteMarkerReplication": {"Status": "Disabled"}, "Destination": {"Bucket": "arn:aws:s3:::dest"}}]}
+    check("replication-none", code_of(s3.get_bucket_replication, Bucket=cb) == "ReplicationConfigurationNotFoundError")
+    check("replication-needs-versioning", code_of(s3.put_bucket_replication, Bucket=cb, ReplicationConfiguration=repl)
+          == "InvalidRequest")
+    s3.put_bucket_versioning(Bucket=cb, VersioningConfiguration={"Status": "Enabled"})
+    check("replication-unknown-target", code_of(s3.put_bucket_replication, Bucket=cb, ReplicationConfiguration=repl) != "OK")
+
+
+@case
+def bucket_config_operations():
+    """The bucket configuration operations on s3s: the answers and the 4xx codes of policy (and its status), CORS, lifecycle,
+    object lock, encryption, notification and replication."""
+    cb = B + "-cfg"
+    s3.create_bucket(Bucket=cb)
+    policy_cases(cb)
+    cors_cases(cb)
+    lifecycle_cases(cb)
+    lock_and_encryption_cases(cb)
+    notification_and_replication_cases(cb)
 
 
 @case

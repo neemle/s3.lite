@@ -41,6 +41,9 @@ pub(crate) fn claims(m: &Method, uri: &Uri, h: &HeaderMap) -> bool {
     if matches!(kind, Kind::Object) && is_write(m, &keys) {
         return !carries_old_router_only(h); // the write path serves SSE, tagging, object lock and replication headers itself
     }
+    if matches!(kind, Kind::Bucket) && config_op(m, &keys) {
+        return true; // the bucket configuration operations carry no pipeline headers
+    }
     // A restore request is answered whatever other headers it carries (the old handler ignored them as well).
     let restore = *m == Method::POST && keys.contains("restore");
     if carries_unported_feature(m, &keys, h) && !restore {
@@ -108,6 +111,24 @@ fn query_keys(uri: &Uri) -> HashSet<String> {
 fn is_auth_param(k: &str) -> bool {
     let l = k.to_ascii_lowercase();
     l.starts_with("x-amz-") || l == "awsaccesskeyid" || l == "signature" || l == "expires" || l == "x-id"
+}
+
+/// The bucket sub-resources of the configuration operations (cfg_*.rs) per method.
+const CONFIG_GET: [&str; 8] = ["policy", "policyStatus", "lifecycle", "encryption", "object-lock", "replication", "notification", "cors"];
+const CONFIG_PUT: [&str; 7] = ["policy", "lifecycle", "encryption", "object-lock", "replication", "notification", "cors"];
+const CONFIG_DELETE: [&str; 5] = ["policy", "lifecycle", "encryption", "replication", "cors"];
+
+/// A bucket configuration operation: the sub-resource alone (a lifecycle read may carry the `withUpdatedAt` marker of the
+/// MinIO clients, which s3s ignores like any unknown parameter).
+fn config_op(m: &Method, keys: &HashSet<String>) -> bool {
+    let table: &[&str] = match *m {
+        Method::GET => &CONFIG_GET,
+        Method::PUT => &CONFIG_PUT,
+        Method::DELETE => &CONFIG_DELETE,
+        _ => return false,
+    };
+    let lifecycle_read = *m == Method::GET && keys.contains("lifecycle") && only(keys, &["lifecycle", "withUpdatedAt"]);
+    lifecycle_read || table.iter().any(|sub| exactly(keys, &[*sub]))
 }
 
 fn only(keys: &HashSet<String>, allowed: &[&str]) -> bool {

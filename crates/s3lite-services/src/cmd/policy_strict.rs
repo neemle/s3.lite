@@ -5,6 +5,12 @@ use crate::prelude::*;
 use serde_json::value::RawValue;
 use crate::pkg::policy;
 
+/// The largest bucket policy document (AWS: 20 KiB).
+pub const maxBucketPolicySize: i64 = 20 * crate::domain::kernel::units::KIB;
+
+/// The largest CORS configuration document.
+pub const maxBucketCorsSize: i64 = 64 * crate::domain::kernel::units::KIB;
+
 // json.RawMessage
 pub type RawMessage = Option<Box<RawValue>>;
 
