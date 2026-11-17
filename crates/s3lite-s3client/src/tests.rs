@@ -31,10 +31,10 @@ fn request_errors_are_classified_by_kind_and_message() {
     use std::io::ErrorKind::*;
     let io = |k| anyhow::Error::new(std::io::Error::new(k, "boom"));
     for k in [TimedOut, ConnectionReset, ConnectionAborted, BrokenPipe, UnexpectedEof] {
-        assert!(isRequestErrorRetryable(&io(k)), "{:?}", k);
+        assert!(isRequestErrorRetryable(&io(k)), "{k:?}");
     }
     for k in [ConnectionRefused, AddrNotAvailable, NotConnected] {
-        assert!(!isRequestErrorRetryable(&io(k)), "{:?}", k);
+        assert!(!isRequestErrorRetryable(&io(k)), "{k:?}");
     }
     assert!(!isRequestErrorRetryable(&io(PermissionDenied)));
     for m in ["connection closed before message completed", "Connection reset by peer", "unexpected EOF", "broken pipe", "request timed out", "TLS handshake timeout"] {
@@ -72,15 +72,15 @@ async fn retry_sleep_backs_off_with_jitter_and_a_cap() {
     let t0 = tokio::time::Instant::now();
     retrySleep(1).await;
     let first = t0.elapsed();
-    assert!(first >= Duration::from_millis(100) && first <= Duration::from_millis(200), "{:?}", first);
+    assert!(first >= Duration::from_millis(100) && first <= Duration::from_millis(200), "{first:?}");
     let t1 = tokio::time::Instant::now();
     retrySleep(3).await;
     let third = t1.elapsed();
-    assert!(third >= Duration::from_millis(400) && third <= Duration::from_millis(800), "{:?}", third);
+    assert!(third >= Duration::from_millis(400) && third <= Duration::from_millis(800), "{third:?}");
     let t2 = tokio::time::Instant::now();
     retrySleep(50).await;
     let capped = t2.elapsed();
-    assert!(capped >= Duration::from_millis(500) && capped <= Duration::from_secs(1), "{:?}", capped);
+    assert!(capped >= Duration::from_millis(500) && capped <= Duration::from_secs(1), "{capped:?}");
     retrySleep(0).await;
     retrySleep(i32::MIN).await;
 }
@@ -153,7 +153,7 @@ fn request_meta_builders_accumulate() {
     let m = ReqMeta::new("bucket", "obj").q("k", "v").h("H", "x").headerMap(&hm).xmlBody(b"<a/>".to_vec());
     assert_eq!((m.bucket.as_str(), m.object.as_str()), ("bucket", "obj"));
     assert_eq!(m.query, vec![("k".to_string(), "v".to_string())]);
-    assert_eq!(m.headers.iter().map(|(k, v)| format!("{}={}", k, v)).collect::<Vec<_>>(), ["H=x", "A=1", "B=2", "B=3"]);
+    assert_eq!(m.headers.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>(), ["H=x", "A=1", "B=2", "B=3"]);
     assert_eq!(m.md5, "8BnumgOXiv+fm3jQ3fPttw==");
     assert_eq!(m.sha256.len(), 64);
     assert_eq!(&m.body[..], b"<a/>");
@@ -162,7 +162,7 @@ fn request_meta_builders_accumulate() {
 fn inner(endpoint: &str, secure: bool, region: &str, lookup: BucketLookupType) -> ClientInner {
     let (scheme, host) = (if secure { "https" } else { "http" }, endpoint);
     let (host, path) = match host.split_once('/') {
-        Some((h, p)) => (h.to_string(), format!("/{}", p)),
+        Some((h, p)) => (h.to_string(), format!("/{p}")),
         None => (host.to_string(), String::new()),
     };
     ClientInner::new(
@@ -308,7 +308,7 @@ fn tar_building_blocks() {
     for n in [1usize, 5, 6, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 990, 991, 992, 993, 994] {
         let r = paxRecord("k", &"v".repeat(n));
         let text = String::from_utf8(r.clone()).unwrap();
-        assert_eq!(text.split(' ').next().unwrap().parse::<usize>().unwrap(), r.len(), "n={}", n);
+        assert_eq!(text.split(' ').next().unwrap().parse::<usize>().unwrap(), r.len(), "n={n}");
     }
     let mut out = Vec::new();
     tarAppend(&mut out, "a/b.txt", b"hello", 0, &[("minio.versionId".into(), "v1".into())]);
@@ -375,7 +375,7 @@ fn helper_thread_panics_become_errors() {
     let e = onHelperThread(Box::new(|| panic!("static message"))).unwrap_err();
     assert!(e.to_string().contains("helper thread panicked: static message"), "{}", e);
     let seven = std::hint::black_box(7);
-    let e = onHelperThread(Box::new(move || panic!("formatted {}", seven))).unwrap_err();
+    let e = onHelperThread(Box::new(move || panic!("formatted {seven}"))).unwrap_err();
     assert!(e.to_string().contains("formatted 7"), "{}", e);
     let e = onHelperThread(Box::new(|| std::panic::panic_any(42u8))).unwrap_err();
     assert!(e.to_string().contains("non-string panic payload"), "{}", e);

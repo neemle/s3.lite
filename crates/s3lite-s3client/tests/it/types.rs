@@ -83,7 +83,7 @@ fn user_metadata_is_prefixed_unless_it_is_a_known_header() {
     let h = o.Header();
     assert_eq!(first(&h, "X-Amz-Meta-Color").unwrap(), "v");
     for plain in ["x-amz-meta-already", "X-Amz-Acl", "x-amz-grant-read", "X-Amz-Server-Side-Encryption", "x-amz-storage-class", "X-Minio-Internal", "Cache-Control", "expires", "x-amz-tagging", "x-amz-metadata-directive", "Content-Disposition"] {
-        assert!(h.contains_key(plain), "{} passes through unprefixed", plain);
+        assert!(h.contains_key(plain), "{plain} passes through unprefixed");
     }
     assert!(!h.contains_key("X-Amz-Meta-x-amz-meta-already"));
     // content-type from the metadata overrides nothing silently: the map holds both spellings
@@ -170,7 +170,7 @@ fn xml_helpers_parse_escape_and_navigate() {
     assert_eq!(xml::escape("plain"), "plain");
     assert_eq!(xml::el("K", "a<b"), "<K>a&lt;b</K>");
     assert!(xml::XML_HEADER.starts_with("<?xml"));
-    let _ = format!("{:?}", n);
+    let _ = format!("{n:?}");
     assert!(xml::Node::default().children.is_empty());
 }
 

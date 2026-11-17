@@ -26,7 +26,7 @@ async fn retries_are_bounded_and_the_last_error_is_returned() {
     for status in [408u16, 429, 499, 502, 504, 520] {
         let f = constant(Resp::new(status)).await;
         let e = client_with(&f, |o| o.MaxRetries = 2).BucketExists(&(), "bucket").await.unwrap_err();
-        assert_eq!(f.count(), 2, "status {}", status);
+        assert_eq!(f.count(), 2, "status {status}");
         assert_eq!(ToErrorResponse(&e).StatusCode, status as i32);
     }
 }
@@ -49,7 +49,7 @@ async fn dropped_connections_are_retried() {
     assert_eq!(fake.count(), 2);
     let dead = constant(Resp::hang_up()).await;
     let e = client_with(&dead, |o| o.MaxRetries = 2).BucketExists(&(), "bucket").await.unwrap_err();
-    assert_eq!(dead.count(), 2, "{}", e);
+    assert_eq!(dead.count(), 2, "{e}");
 }
 
 #[tokio::test]
@@ -58,11 +58,11 @@ async fn refused_connections_fail_immediately_and_read_as_network_errors() {
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         l.local_addr().unwrap().port()
     };
-    let c = s3lite_s3client::New(&format!("127.0.0.1:{}", port), Options::<()> { Creds: credentials::NewStaticV4(AK, SK, ""), Region: "us-east-1".into(), MaxRetries: 5, ..Default::default() }).unwrap();
+    let c = s3lite_s3client::New(&format!("127.0.0.1:{port}"), Options::<()> { Creds: credentials::NewStaticV4(AK, SK, ""), Region: "us-east-1".into(), MaxRetries: 5, ..Default::default() }).unwrap();
     let t = std::time::Instant::now();
     let e = c.BucketExists(&(), "bucket").await.unwrap_err();
     assert!(t.elapsed() < std::time::Duration::from_secs(3), "no retry sleeps for a refused connection");
-    assert!(IsNetworkOrHostDown(&e, false), "{:#}", e);
+    assert!(IsNetworkOrHostDown(&e, false), "{e:#}");
     assert!(IsNetworkOrHostDown(&e, true));
 }
 
@@ -71,7 +71,7 @@ fn network_error_classification() {
     let io = |k| anyhow::Error::new(std::io::Error::new(k, "x"));
     use std::io::ErrorKind::*;
     for k in [ConnectionRefused, ConnectionReset, ConnectionAborted, NotConnected, BrokenPipe, AddrNotAvailable] {
-        assert!(IsNetworkOrHostDown(&io(k), false), "{:?}", k);
+        assert!(IsNetworkOrHostDown(&io(k), false), "{k:?}");
     }
     assert!(IsNetworkOrHostDown(&io(TimedOut), false));
     assert!(!IsNetworkOrHostDown(&io(TimedOut), true), "timeouts are expected");
@@ -143,7 +143,7 @@ async fn plain_status_codes_map_to_s3_error_codes() {
         let fake = constant(Resp::new(status)).await;
         let e = client(&fake).RemoveBucket(&(), "bucket").await.unwrap_err();
         let er = ToErrorResponse(&e);
-        assert_eq!((er.Code.as_str(), er.Message.as_str(), er.BucketName.as_str()), (code, msg, "bucket"), "status {}", status);
+        assert_eq!((er.Code.as_str(), er.Message.as_str(), er.BucketName.as_str()), (code, msg, "bucket"), "status {status}");
     }
     // with an object the 404 is NoSuchKey
     let fake = constant(Resp::new(404)).await;

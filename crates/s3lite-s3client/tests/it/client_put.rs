@@ -366,7 +366,7 @@ async fn core_multipart_primitives() {
     assert_eq!(s3.get("bucket/o").unwrap(), b"hello world!");
     assert!(done.ETag.ends_with("-3"));
     let body = s3.fake.last().body_str();
-    assert!(body.find("<PartNumber>1</PartNumber>").unwrap() < body.find("<PartNumber>2</PartNumber>").unwrap(), "parts are sorted: {}", body);
+    assert!(body.find("<PartNumber>1</PartNumber>").unwrap() < body.find("<PartNumber>2</PartNumber>").unwrap(), "parts are sorted: {body}");
     for part in ["<ChecksumSHA256>cs</ChecksumSHA256>", "<ChecksumCRC32>a</ChecksumCRC32>", "<ChecksumCRC32C>b</ChecksumCRC32C>", "<ChecksumSHA1>c</ChecksumSHA1>", "<ChecksumCRC64NVME>d</ChecksumCRC64NVME>"] {
         assert!(body.contains(part), "{}", part);
     }

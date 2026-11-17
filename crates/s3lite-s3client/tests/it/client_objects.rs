@@ -146,7 +146,7 @@ fn get_option_helpers_validate_ranges_and_times() {
     for (s, e) in [(5, 3), (-1, 4), (-3, -2), (3, -1)] {
         let err = o.SetRange(s, e).unwrap_err();
         let er = ToErrorResponse(&err);
-        assert_eq!((er.Code.as_str(), er.StatusCode), ("InvalidRange", 416), "{}-{}", s, e);
+        assert_eq!((er.Code.as_str(), er.StatusCode), ("InvalidRange", 416), "{s}-{e}");
     }
     assert!(o.SetModified(Timestamp::default()).is_err());
     assert!(o.SetUnmodified(Timestamp::default()).is_err());
@@ -184,7 +184,7 @@ async fn reading_an_object_streams_the_whole_body() {
     assert!(obj.Stat().await.is_err());
     assert!(obj.ReadAt(&mut buf, 0).await.is_err());
     assert!(obj.Seek(0, 0).await.is_err());
-    assert_eq!(format!("{:?}", obj), "Object{..}");
+    assert_eq!(format!("{obj:?}"), "Object{..}");
 }
 
 #[tokio::test]
@@ -239,7 +239,7 @@ async fn lazy_read_errors_surface_as_io_errors() {
     s3.put("bucket/o", b"hello world");
     let (mut body, info, headers) = core.GetObject(&(), "bucket", "o", GetObjectOptions::default()).await.unwrap();
     assert_eq!(info.Size, 11);
-    assert!(headers.Get("Etag").len() > 0);
+    assert!(!headers.Get("Etag").is_empty());
     assert_eq!(body.Stat().await.unwrap().Size, 11);
     assert!(body.Seek(3, 0).await.unwrap_err().to_string().contains("not seekable"));
     assert_eq!(body.Seek(0, 0).await.unwrap(), 0);

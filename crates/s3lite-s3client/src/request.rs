@@ -104,7 +104,7 @@ impl ClientInner {
         let mut ua = format!("s3.lite ({}; {}) s3client/v{}", std::env::consts::OS, std::env::consts::ARCH, libraryVersion);
         let (n, v) = (self.appName.lock().clone(), self.appVersion.lock().clone());
         if n != "" && v != "" {
-            ua.push_str(&format!(" {}/{}", n, v));
+            ua.push_str(&format!(" {n}/{v}"));
         }
         ua
     }
@@ -126,7 +126,7 @@ impl ClientInner {
         let host = self.endpointURL.Host.clone();
         let base = self.endpointURL.Path.trim_end_matches('/').to_string();
         if bucket == "" {
-            return (host, format!("{}/", base));
+            return (host, format!("{base}/"));
         }
         let virtualStyle = match self.opts.BucketLookup {
             BucketLookupDNS => true,
@@ -135,9 +135,9 @@ impl ClientInner {
         };
         let obj = signer::encodePath(object);
         if virtualStyle {
-            (format!("{}.{}", bucket, host), format!("{}/{}", base, obj))
+            (format!("{bucket}.{host}"), format!("{base}/{obj}"))
         } else {
-            (host, format!("{}/{}/{}", base, bucket, obj))
+            (host, format!("{base}/{bucket}/{obj}"))
         }
     }
 
@@ -211,7 +211,7 @@ impl ClientInner {
         let query = if anonymous {
             meta.query.clone()
         } else if creds.SignerType.IsV2() {
-            let mut r = req.clone();
+            let mut r = req;
             if creds.SessionToken != "" {
                 r.query.push(("X-Amz-Security-Token".into(), creds.SessionToken.clone()));
             }
@@ -309,9 +309,9 @@ impl ClientInner {
     pub fn requestBuilder(&self, method: &str, url: &str, headers: &[(String, String)]) -> Result<reqwest::RequestBuilder> {
         let m = reqwest::Method::from_bytes(method.as_bytes())?;
         if std::env::var_os("S3LITE_S3CLIENT_TRACE").is_some() {
-            eprintln!("s3client> {} {}", method, url);
+            eprintln!("s3client> {method} {url}");
             for (k, v) in headers {
-                eprintln!("s3client>   {}: {}", k, v);
+                eprintln!("s3client>   {k}: {v}");
             }
         }
         let client = self.http.lock().clone();
@@ -421,7 +421,7 @@ impl ClientInner {
             let enc = match meta.headers.iter().position(|(k, _)| k.eq_ignore_ascii_case("content-encoding")) {
                 Some(i) => {
                     let old = meta.headers.remove(i).1;
-                    format!("aws-chunked,{}", old)
+                    format!("aws-chunked,{old}")
                 }
                 None => "aws-chunked".to_string(),
             };
@@ -684,7 +684,7 @@ pub(super) fn isS3CodeRetryable(code: &str) -> bool {
 }
 
 pub(super) fn isRequestErrorRetryable(err: &anyhow::Error) -> bool {
-    let msg = format!("{:#}", err).to_lowercase();
+    let msg = format!("{err:#}").to_lowercase();
     if msg.contains("context canceled") || msg.contains("deadline exceeded") {
         return false;
     }
@@ -738,7 +738,7 @@ pub(super) fn ErrUnexpectedEOF(totalRead: i64, totalSize: i64, bucketName: &str,
     ErrorResponse {
         StatusCode: 400,
         Code: "UnexpectedEOF".to_string(),
-        Message: format!("Data read {} is not equal to the size {} of the input Reader.", totalRead, totalSize),
+        Message: format!("Data read {totalRead} is not equal to the size {totalSize} of the input Reader."),
         BucketName: bucketName.to_string(),
         Key: objectName.to_string(),
         ..Default::default()
@@ -822,13 +822,13 @@ pub(super) fn toObjectInfo(bucketName: &str, objectName: &str, h: &reqwest::head
     let mut size: i64 = -1;
     let cl = hv("content-length");
     if cl != "" {
-        size = cl.parse::<i64>().map_err(|e| mkErr(format!("Content-Length is not an integer, failed with {}", e)))?;
+        size = cl.parse::<i64>().map_err(|e| mkErr(format!("Content-Length is not an integer, failed with {e}")))?;
     }
     let lm = hv("last-modified");
     let mtime = if lm == "" {
         goTime0()
     } else {
-        parseHTTPTime(&lm).ok_or_else(|| mkErr(format!("Last-Modified time format is invalid, failed with parsing time {:?}", lm)))?
+        parseHTTPTime(&lm).ok_or_else(|| mkErr(format!("Last-Modified time format is invalid, failed with parsing time {lm:?}")))?
     };
     let contentType = hv("content-type").trim().to_string();
     let expires = parseHTTPTime(&hv("expires")).unwrap_or_else(goTime0);
@@ -846,7 +846,7 @@ pub(super) fn toObjectInfo(bucketName: &str, objectName: &str, h: &reqwest::head
         }
         if let Some(rest) = lk.strip_prefix("x-amz-meta-") {
             let name = &ck["X-Amz-Meta-".len()..];
-            userMetadata.entry(name.to_string()).or_insert(val.clone());
+            userMetadata.entry(name.to_string()).or_insert(val);
         }
     }
     let userTags = match hv("x-amz-tagging") {

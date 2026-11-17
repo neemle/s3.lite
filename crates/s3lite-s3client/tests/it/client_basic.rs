@@ -20,7 +20,7 @@ fn endpoint_is_split_into_scheme_host_and_path_prefix() {
     // options by reference
     let opts = Options::<()> { Region: "eu-west-1".into(), ..Default::default() };
     assert!(s3lite_s3client::New("example.com", &opts).is_ok());
-    assert!(format!("{:?}", plain).contains("example.com"));
+    assert!(format!("{plain:?}").contains("example.com"));
     assert!(Client::default().EndpointURL().Host.is_empty());
 }
 
@@ -43,7 +43,7 @@ fn default_transport_and_tls_knobs() {
     let broken = || TlsOptions { RootCAs: vec![vec![1, 2, 3]], ..Default::default() };
     assert!(s3lite_s3client::New("example.com", Options::<()> { TLS: broken(), ..Default::default() }).is_ok(), "plain http ignores the root list");
     let e = s3lite_s3client::New("example.com", Options::<()> { Secure: true, TLS: broken(), ..Default::default() }).unwrap_err();
-    assert!(format!("{:#}", e).contains("certificate"), "{:#}", e);
+    assert!(format!("{e:#}").contains("certificate"), "{e:#}");
     // the knobs belong to the client that was given them
     let lax = TlsOptions { InsecureSkipVerify: true, ..Default::default() };
     let c = s3lite_s3client::New("example.com", Options::<()> { Secure: true, TLS: lax, ..Default::default() }).unwrap();
@@ -72,7 +72,7 @@ async fn presigned_v4_urls_are_path_style_and_signed() {
     let c = client(&fake);
     let mut params = Values::default();
     params.Set("response-content-type", "text/plain");
-    let u = c.PresignedGetObject(&(), "bucket", "dir/my object.txt", Duration::from_secs(60), &params).unwrap();
+    let u = c.PresignedGetObject(&(), "bucket", "dir/my object.txt", Duration::from_mins(1), &params).unwrap();
     assert_eq!(u.Scheme, "http");
     assert_eq!(u.Host, fake.host());
     assert_eq!(u.Path, "/bucket/dir/my%20object.txt");
@@ -83,7 +83,7 @@ async fn presigned_v4_urls_are_path_style_and_signed() {
     assert_eq!(u.to_net_url().Host, u.Host);
     let n: s3lite_urlkit::URL = (&u).into();
     assert_eq!(n.Path, u.Path);
-    assert_eq!(format!("{}", u), u.String());
+    assert_eq!(format!("{u}"), u.String());
     let head = c.PresignedHeadObject(&(), "bucket", "o", Duration::from_secs(5), &Values::default()).unwrap();
     assert!(head.RawQuery.contains("X-Amz-Expires=5"));
     let put = c.PresignedPutObject(&(), "bucket", "o", Duration::from_secs(5)).unwrap();
@@ -118,13 +118,13 @@ async fn presign_argument_validation() {
 async fn presign_with_v2_and_anonymous_credentials() {
     let fake = constant(Resp::ok()).await;
     let v2 = client_with(&fake, |o| o.Creds = credentials::NewStaticV2(AK, SK, "tok"));
-    let u = v2.PresignedGetObject(&(), "bucket", "o", Duration::from_secs(60), &Values::default()).unwrap();
+    let u = v2.PresignedGetObject(&(), "bucket", "o", Duration::from_mins(1), &Values::default()).unwrap();
     assert!(u.RawQuery.contains("AWSAccessKeyId=") && u.RawQuery.contains("Signature=") && u.RawQuery.contains("Expires="), "{}", u.RawQuery);
     assert!(u.RawQuery.contains("X-Amz-Security-Token=tok"), "{}", u.RawQuery);
     let anon = client_with(&fake, |o| o.Creds = credentials::NewStaticV4("", "", ""));
     let mut params = Values::default();
     params.Set("a", "b");
-    let u = anon.PresignedGetObject(&(), "bucket", "o", Duration::from_secs(60), &params).unwrap();
+    let u = anon.PresignedGetObject(&(), "bucket", "o", Duration::from_mins(1), &params).unwrap();
     assert_eq!(u.RawQuery, "a=b");
 }
 
@@ -179,7 +179,7 @@ async fn health_check_marks_the_client_offline_and_recovers() {
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         l.local_addr().unwrap().port()
     };
-    let addr = format!("127.0.0.1:{}", port);
+    let addr = format!("127.0.0.1:{port}");
     let c = s3lite_s3client::New(&addr, Options::<()> { Creds: credentials::NewStaticV4(AK, SK, ""), MaxRetries: 1, ..Default::default() }).unwrap();
     assert!(c.IsOnline() && !c.IsOffline(), "unknown health counts as online");
     assert!(c.HealthCheck(Duration::from_millis(500)).is_err());

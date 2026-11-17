@@ -20,7 +20,7 @@ fn keys(v: &[ObjectInfo]) -> Vec<String> {
 async fn populated() -> MemS3 {
     let s3 = MemS3::start().await;
     for k in ["a.txt", "dir/b.txt", "dir/c.txt", "dir/sub/d.txt", "e.txt", "space key.txt", "z/"] {
-        s3.put(&format!("bucket/{}", k), k.as_bytes());
+        s3.put(&format!("bucket/{k}"), k.as_bytes());
     }
     s3
 }
@@ -67,7 +67,7 @@ async fn v1_listing_follows_markers() {
     let s3 = populated().await;
     s3.state.lock().unwrap().page_size = 3;
     let c = client(&s3.fake);
-    let got = collect(c.ListObjects(&(), "bucket", ListObjectsOptions { UseV1: true, Recursive: true, MaxKeys: 3, StartAfter: "".into(), ..Default::default() })).await;
+    let got = collect(c.ListObjects(&(), "bucket", ListObjectsOptions { UseV1: true, Recursive: true, MaxKeys: 3, StartAfter: String::new(), ..Default::default() })).await;
     assert_eq!(got.len(), 7);
     let reqs = s3.fake.requests();
     assert!(reqs[0].q("list-type").is_none());
@@ -240,7 +240,7 @@ async fn large_delete_batches_are_split_at_one_thousand_keys() {
     let (tx, rx) = mpsc::channel(64);
     let feeder = tokio::spawn(async move {
         for i in 0..1500 {
-            tx.send(ObjectInfo { Key: format!("k{}", i), ..Default::default() }).await.unwrap();
+            tx.send(ObjectInfo { Key: format!("k{i}"), ..Default::default() }).await.unwrap();
         }
     });
     let mut errs = c.RemoveObjects(&(), "bucket", rx, RemoveObjectsOptions::default());

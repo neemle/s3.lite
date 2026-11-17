@@ -348,7 +348,7 @@ impl Clone for ObjectInfo {
             ChecksumMode: self.ChecksumMode.clone(),
             Internal: None,
             // anyhow::Error is not Clone: keep the message.
-            Err: self.Err.as_ref().map(|e| anyhow::anyhow!("{}", e)),
+            Err: self.Err.as_ref().map(|e| anyhow::anyhow!("{e}")),
         }
     }
 }

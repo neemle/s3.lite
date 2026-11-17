@@ -100,7 +100,7 @@ fn streaming_seed_signature_binds_the_streaming_marker() {
     };
     let seed = StreamingSignV4(&mut req, AK, SK, "", "us-east-1", t());
     assert_eq!(seed.len(), 64);
-    assert!(req.header("Authorization").unwrap().ends_with(&format!("Signature={}", seed)));
+    assert!(req.header("Authorization").unwrap().ends_with(&format!("Signature={seed}")));
     assert_eq!(req.header("x-amz-content-sha256"), Some("STREAMING-AWS4-HMAC-SHA256-PAYLOAD"));
     let auth = req.header("Authorization").unwrap();
     assert!(auth.contains("SignedHeaders=content-encoding;host;x-amz-content-sha256;x-amz-date;x-amz-decoded-content-length;x-amz-storage-class,"), "{}", auth);
@@ -134,19 +134,19 @@ fn v2_signature_matches_an_independent_computation() {
     };
     SignV2(&mut req, "/johnsmith/photos/puppy.jpg", AK, SK, t());
     assert_eq!(req.header("Date"), Some(date));
-    let sts = format!("PUT\nmd5value\nimage/jpeg\n{}\nx-amz-meta-a:one,again\nx-amz-meta-b:two\n/johnsmith/photos/puppy.jpg?acl&versionId=3", date);
+    let sts = format!("PUT\nmd5value\nimage/jpeg\n{date}\nx-amz-meta-a:one,again\nx-amz-meta-b:two\n/johnsmith/photos/puppy.jpg?acl&versionId=3");
     let mut mac = <Hmac<sha1::Sha1> as hmac::KeyInit>::new_from_slice(SK.as_bytes()).unwrap();
     mac.update(sts.as_bytes());
     let sig = base64::engine::general_purpose::STANDARD.encode(mac.finalize().into_bytes());
-    assert_eq!(req.header("Authorization").unwrap(), format!("AWS {}:{}", AK, sig));
+    assert_eq!(req.header("Authorization").unwrap(), format!("AWS {AK}:{sig}"));
     // with an x-amz-date header the date slot of the string to sign is empty
     let mut req2 = SignRequest { method: "GET".into(), host: "h".into(), path: "/b/o".into(), query: vec![], headers: vec![("X-Amz-Date".into(), date.into())] };
     SignV2(&mut req2, "/b/o", AK, SK, t());
-    let sts = format!("GET\n\n\n\nx-amz-date:{}\n/b/o", date);
+    let sts = format!("GET\n\n\n\nx-amz-date:{date}\n/b/o");
     let mut mac = <Hmac<sha1::Sha1> as hmac::KeyInit>::new_from_slice(SK.as_bytes()).unwrap();
     mac.update(sts.as_bytes());
     let sig = base64::engine::general_purpose::STANDARD.encode(mac.finalize().into_bytes());
-    assert_eq!(req2.header("Authorization").unwrap(), format!("AWS {}:{}", AK, sig));
+    assert_eq!(req2.header("Authorization").unwrap(), format!("AWS {AK}:{sig}"));
 }
 
 #[test]

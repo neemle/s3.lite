@@ -24,9 +24,9 @@ pub async fn constant(resp: Resp) -> Fake {
 
 pub fn list_v2_xml(keys: &[&str], prefixes: &[&str], truncated: bool, next: &str) -> String {
     let mut s = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListBucketResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Name>bucket</Name><Prefix></Prefix><KeyCount>1</KeyCount><MaxKeys>1000</MaxKeys><EncodingType>url</EncodingType>");
-    s.push_str(&format!("<IsTruncated>{}</IsTruncated>", truncated));
+    s.push_str(&format!("<IsTruncated>{truncated}</IsTruncated>"));
     if next != "" {
-        s.push_str(&format!("<NextContinuationToken>{}</NextContinuationToken>", next));
+        s.push_str(&format!("<NextContinuationToken>{next}</NextContinuationToken>"));
     }
     for k in keys {
         s.push_str(&format!(
@@ -37,7 +37,7 @@ pub fn list_v2_xml(keys: &[&str], prefixes: &[&str], truncated: bool, next: &str
         ));
     }
     for p in prefixes {
-        s.push_str(&format!("<CommonPrefixes><Prefix>{}</Prefix></CommonPrefixes>", p));
+        s.push_str(&format!("<CommonPrefixes><Prefix>{p}</Prefix></CommonPrefixes>"));
     }
     s.push_str("</ListBucketResult>");
     s

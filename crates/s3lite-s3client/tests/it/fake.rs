@@ -89,8 +89,7 @@ impl Resp {
         Resp::xml(
             status,
             &format!(
-                "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>{}</Code><Message>{}</Message><RequestId>REQ1</RequestId><HostId>HOST1</HostId></Error>",
-                code, message
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>{code}</Code><Message>{message}</Message><RequestId>REQ1</RequestId><HostId>HOST1</HostId></Error>"
             ),
         )
     }
@@ -155,7 +154,7 @@ impl Fake {
                     }
                     let mut out = format!("HTTP/1.1 {} Status\r\n", resp.status);
                     for (k, v) in &resp.headers {
-                        out.push_str(&format!("{}: {}\r\n", k, v));
+                        out.push_str(&format!("{k}: {v}\r\n"));
                     }
                     out.push_str(&format!("Content-Length: {}\r\nConnection: close\r\n\r\n", resp.body.len()));
                     let _ = sock.write_all(out.as_bytes()).await;
@@ -286,7 +285,7 @@ async fn serve<S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin>(mut sock
         return Ok(());
     }
     if resp.stall {
-        tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
+        tokio::time::sleep(std::time::Duration::from_hours(1)).await;
         return Ok(());
     }
     let reason = match resp.status {
@@ -302,10 +301,10 @@ async fn serve<S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin>(mut sock
         if k.eq_ignore_ascii_case("content-length") {
             has_cl = true;
         }
-        out.push_str(&format!("{}: {}\r\n", k, v));
+        out.push_str(&format!("{k}: {v}\r\n"));
     }
     if !has_cl && !resp.no_length {
-        out.push_str(&format!("Content-Length: {}\r\n", advertised));
+        out.push_str(&format!("Content-Length: {advertised}\r\n"));
     }
     out.push_str("Connection: close\r\n\r\n");
     sock.write_all(out.as_bytes()).await?;

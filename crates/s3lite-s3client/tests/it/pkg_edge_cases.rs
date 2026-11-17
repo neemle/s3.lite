@@ -87,7 +87,7 @@ fn versioning_configuration_predicates() {
 #[test]
 fn snowball_objects_print_their_key_and_size() {
     let o = SnowballObject { Key: "dir/k".into(), Size: 12, ..Default::default() };
-    let text = format!("{:?}", o);
+    let text = format!("{o:?}");
     assert!(text.contains("dir/k") && text.contains("12"), "{}", text);
 }
 

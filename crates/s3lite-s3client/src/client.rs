@@ -63,7 +63,7 @@ pub fn New<O: IntoOptions>(endpoint: &str, opts: O) -> Result<Client> {
         // endpoint with a path prefix is kept in Path
     }
     let (host, path) = match host.split_once('/') {
-        Some((h, p)) => (h.to_string(), format!("/{}", p)),
+        Some((h, p)) => (h.to_string(), format!("/{p}")),
         None => (host, String::new()),
     };
     let endpointURL = URL { Scheme: scheme, Host: host, Path: path, RawQuery: String::new() };
@@ -312,7 +312,7 @@ impl Client {
 
     async fn setVersioning<C: ?Sized>(&self, ctx: &C, bucketName: &str, status: &str) -> Result<()> {
         checkBucket(bucketName)?;
-        let body = format!("{}<VersioningConfiguration xmlns=\"{}\"><Status>{}</Status></VersioningConfiguration>", XML_HEADER, s3Namespace, status);
+        let body = format!("{XML_HEADER}<VersioningConfiguration xmlns=\"{s3Namespace}\"><Status>{status}</Status></VersioningConfiguration>");
         self.inner.execute("PUT", ReqMeta::new(bucketName, "").q("versioning", "").xmlBody(body.into_bytes())).await?;
         Ok(())
     }
@@ -356,7 +356,7 @@ impl Client {
     /// are optional; unit is "DAYS" or "YEARS").
     pub async fn SetObjectLockConfig<C: ?Sized>(&self, ctx: &C, bucketName: &str, mode: Option<RetentionMode>, validity: Option<u32>, unit: Option<&str>) -> Result<()> {
         checkBucket(bucketName)?;
-        let mut body = format!("{}<ObjectLockConfiguration xmlns=\"{}\"><ObjectLockEnabled>Enabled</ObjectLockEnabled>", XML_HEADER, s3Namespace);
+        let mut body = format!("{XML_HEADER}<ObjectLockConfiguration xmlns=\"{s3Namespace}\"><ObjectLockEnabled>Enabled</ObjectLockEnabled>");
         if let (Some(m), Some(v), Some(u)) = (&mode, validity, unit) {
             let tag = if u.eq_ignore_ascii_case("YEARS") { "Years" } else { "Days" };
             body.push_str(&format!("<Rule><DefaultRetention><Mode>{}</Mode><{tag}>{}</{tag}></DefaultRetention></Rule>", escape(&m.0), v, tag = tag));
@@ -669,7 +669,7 @@ impl Client {
     pub async fn PutObjectRetention<C: ?Sized>(&self, ctx: &C, bucketName: &str, objectName: &str, versionID: &str, mode: Option<RetentionMode>, retainUntil: Option<Timestamp>, governanceBypass: bool) -> Result<()> {
         checkBucket(bucketName)?;
         checkObject(objectName)?;
-        let mut body = format!("{}<Retention xmlns=\"{}\">", XML_HEADER, s3Namespace);
+        let mut body = format!("{XML_HEADER}<Retention xmlns=\"{s3Namespace}\">");
         if let Some(m) = &mode {
             body.push_str(&el("Mode", &m.0));
         }
@@ -861,7 +861,7 @@ impl Core {
         for k in keys {
             meta = meta.h(k, &metadata[k]);
         }
-        meta = meta.h("x-amz-copy-source", &signer::encodePath(&format!("{}/{}", srcBucket, srcObject)));
+        meta = meta.h("x-amz-copy-source", &signer::encodePath(&format!("{srcBucket}/{srcObject}")));
         if startOffset < 0 {
             return Err(errInvalidArgument("startOffset must be non-negative"));
         }
@@ -1031,10 +1031,10 @@ fn partFromResponse(partID: i32, size: i64, h: &reqwest::header::HeaderMap) -> O
 }
 
 fn copySourceHeaders(mut meta: ReqMeta, srcBucket: &str, srcObject: &str, s: &CopySrcOptions) -> ReqMeta {
-    let mut src = signer::encodePath(&format!("{}/{}", srcBucket, srcObject));
+    let mut src = signer::encodePath(&format!("{srcBucket}/{srcObject}"));
     let versionID = if s.VersionID != "" { s.VersionID.clone() } else { String::new() };
     if versionID != "" {
-        src.push_str(&format!("?versionId={}", versionID));
+        src.push_str(&format!("?versionId={versionID}"));
     }
     meta = meta.h("x-amz-copy-source", &src);
     if s.MatchETag != "" {
@@ -1342,7 +1342,7 @@ impl ClientInner {
     pub(super) async fn completeMultipartUpload(&self, bucket: &str, object: &str, uploadID: &str, parts: &[CompletePart], opts: &PutObjectOptions) -> Result<UploadInfo> {
         let mut sorted: Vec<&CompletePart> = parts.iter().collect();
         sorted.sort_by_key(|p| p.PartNumber);
-        let mut body = format!("{}<CompleteMultipartUpload xmlns=\"{}\">", XML_HEADER, s3Namespace);
+        let mut body = format!("{XML_HEADER}<CompleteMultipartUpload xmlns=\"{s3Namespace}\">");
         for p in sorted {
             body.push_str("<Part>");
             body.push_str(&el("PartNumber", &p.PartNumber.to_string()));
@@ -1390,7 +1390,7 @@ impl ClientInner {
     // ---- delete multiple ---------------------------------------------------------------------
 
     async fn removeMultiObjects(&self, bucket: &str, batch: &[ObjectInfo], governanceBypass: bool) -> Vec<RemoveObjectError> {
-        let mut body = format!("{}<Delete><Quiet>true</Quiet>", XML_HEADER);
+        let mut body = format!("{XML_HEADER}<Delete><Quiet>true</Quiet>");
         for o in batch {
             body.push_str("<Object>");
             body.push_str(&el("Key", &o.Key));
@@ -1405,8 +1405,8 @@ impl ClientInner {
             meta = meta.h("X-Amz-Bypass-Governance-Retention", "true");
         }
         let fail = |e: anyhow::Error| -> Vec<RemoveObjectError> {
-            let msg = format!("{}", e);
-            batch.iter().map(|o| RemoveObjectError { ObjectName: o.Key.clone(), VersionID: o.VersionID.clone(), Err: Some(anyhow!("{}", msg)) }).collect()
+            let msg = format!("{e}");
+            batch.iter().map(|o| RemoveObjectError { ObjectName: o.Key.clone(), VersionID: o.VersionID.clone(), Err: Some(anyhow!("{msg}")) }).collect()
         };
         let resp = match self.execute("POST", meta).await {
             Ok(r) => r,
@@ -1610,7 +1610,7 @@ pub(crate) fn optimalPartInfo(objectSize: i64, configuredPartSize: u64) -> Resul
         return Err(anyhow::Error::new(ErrorResponse {
             StatusCode: 400,
             Code: "EntityTooLarge".into(),
-            Message: format!("Your proposed upload size {} exceeds the maximum allowed object size {} for single PUT operation.", objectSize, maxMultipartPutObjectSize),
+            Message: format!("Your proposed upload size {objectSize} exceeds the maximum allowed object size {maxMultipartPutObjectSize} for single PUT operation."),
             ..Default::default()
         }));
     }
@@ -1622,7 +1622,7 @@ pub(crate) fn optimalPartInfo(objectSize: i64, configuredPartSize: u64) -> Resul
             return Ok((1, objectSize, objectSize));
         }
         if objectSize > ps * maxPartsCount {
-            return Err(errInvalidArgument(&format!("Part size {} is too small for object size {} (max {} parts)", ps, objectSize, maxPartsCount)));
+            return Err(errInvalidArgument(&format!("Part size {ps} is too small for object size {objectSize} (max {maxPartsCount} parts)")));
         }
         partSize = ps;
     } else {

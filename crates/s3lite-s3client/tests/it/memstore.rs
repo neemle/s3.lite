@@ -87,7 +87,7 @@ fn parse_range(h: &str, len: usize) -> Option<(usize, usize)> {
 }
 
 fn xml_tag(s: &str, tag: &str) -> Vec<String> {
-    let (open, close) = (format!("<{}>", tag), format!("</{}>", tag));
+    let (open, close) = (format!("<{tag}>"), format!("</{tag}>"));
     let mut out = Vec::new();
     let mut rest = s;
     while let Some(i) = rest.find(&open) {
@@ -135,7 +135,7 @@ fn handle(st: &Arc<Mutex<State>>, req: &Req) -> Resp {
         Some((b, k)) => (b.to_string(), pct(k)),
         None => (path.to_string(), String::new()),
     };
-    let full = format!("{}/{}", bucket, key);
+    let full = format!("{bucket}/{key}");
     if key.is_empty() {
         return bucket_level(&mut s, req, &bucket);
     }
@@ -145,7 +145,7 @@ fn handle(st: &Arc<Mutex<State>>, req: &Req) -> Resp {
             let id = format!("upload-{}", s.next_upload);
             let content_type = req.header("content-type").unwrap_or("").to_string();
             s.uploads.insert(id.clone(), Upload { key: full, parts: Default::default(), content_type });
-            Resp::xml(200, &format!("<InitiateMultipartUploadResult><Bucket>{}</Bucket><Key>{}</Key><UploadId>{}</UploadId></InitiateMultipartUploadResult>", bucket, key, id))
+            Resp::xml(200, &format!("<InitiateMultipartUploadResult><Bucket>{bucket}</Bucket><Key>{key}</Key><UploadId>{id}</UploadId></InitiateMultipartUploadResult>"))
         }
         "POST" if req.has_query("uploadId") => {
             let id = req.q("uploadId").unwrap().to_string();
@@ -161,7 +161,7 @@ fn handle(st: &Arc<Mutex<State>>, req: &Req) -> Resp {
             }
             let etag = format!("{}-{}", md5_hex(&data), order.len());
             s.objects.insert(up.key.clone(), Stored { data, content_type: up.content_type, meta: vec![] });
-            Resp::xml(200, &format!("<CompleteMultipartUploadResult><Location>http://x/{}</Location><Bucket>{}</Bucket><Key>{}</Key><ETag>&quot;{}&quot;</ETag></CompleteMultipartUploadResult>", full, bucket, key, etag)).header("x-amz-version-id", "v-complete")
+            Resp::xml(200, &format!("<CompleteMultipartUploadResult><Location>http://x/{full}</Location><Bucket>{bucket}</Bucket><Key>{key}</Key><ETag>&quot;{etag}&quot;</ETag></CompleteMultipartUploadResult>")).header("x-amz-version-id", "v-complete")
         }
         "DELETE" if req.has_query("uploadId") => {
             let id = req.q("uploadId").unwrap().to_string();
@@ -190,7 +190,7 @@ fn handle(st: &Arc<Mutex<State>>, req: &Req) -> Resp {
             match s.uploads.get_mut(&id) {
                 Some(u) => {
                     u.parts.insert(n, data);
-                    Resp::ok().header("ETag", &format!("\"{}\"", etag))
+                    Resp::ok().header("ETag", &format!("\"{etag}\""))
                 }
                 None => Resp::error(404, "NoSuchUpload", "no such upload"),
             }
@@ -202,7 +202,7 @@ fn handle(st: &Arc<Mutex<State>>, req: &Req) -> Resp {
                 Some(o) => {
                     let etag = md5_hex(&o.data);
                     s.objects.insert(full, o);
-                    Resp::xml(200, &format!("<CopyObjectResult><ETag>&quot;{}&quot;</ETag><LastModified>2024-01-02T03:04:05.000Z</LastModified></CopyObjectResult>", etag)).header("x-amz-version-id", "v-copy")
+                    Resp::xml(200, &format!("<CopyObjectResult><ETag>&quot;{etag}&quot;</ETag><LastModified>2024-01-02T03:04:05.000Z</LastModified></CopyObjectResult>")).header("x-amz-version-id", "v-copy")
                 }
                 None => Resp::error(404, "NoSuchKey", "source missing"),
             }
@@ -214,7 +214,7 @@ fn handle(st: &Arc<Mutex<State>>, req: &Req) -> Resp {
             let meta = req.headers.iter().filter(|(k, _)| k.starts_with("x-amz-meta-")).cloned().collect();
             let content_type = req.header("content-type").unwrap_or("").to_string();
             s.objects.insert(full, Stored { data, content_type, meta });
-            Resp::ok().header("ETag", &format!("\"{}\"", etag))
+            Resp::ok().header("ETag", &format!("\"{etag}\""))
         }
         "GET" | "HEAD" => {
             let o = match s.objects.get(&full) {
@@ -263,12 +263,12 @@ fn bucket_level(s: &mut State, req: &Req, bucket: &str) -> Resp {
             let mut errors = String::new();
             for k in xml_tag(&body, "Key") {
                 if k.starts_with("fail-") {
-                    errors.push_str(&format!("<Error><Key>{}</Key><Code>AccessDenied</Code><Message>denied</Message></Error>", k));
+                    errors.push_str(&format!("<Error><Key>{k}</Key><Code>AccessDenied</Code><Message>denied</Message></Error>"));
                 } else {
-                    s.objects.remove(&format!("{}/{}", bucket, k));
+                    s.objects.remove(&format!("{bucket}/{k}"));
                 }
             }
-            Resp::xml(200, &format!("<DeleteResult>{}</DeleteResult>", errors))
+            Resp::xml(200, &format!("<DeleteResult>{errors}</DeleteResult>"))
         }
         "GET" if req.has_query("list-type") || req.has_query("prefix") || req.has_query("delimiter") || req.has_query("versions") => list(s, req, bucket),
         _ => Resp::error(405, "MethodNotAllowed", "unsupported in the fake"),
@@ -280,7 +280,7 @@ fn list(s: &State, req: &Req, bucket: &str) -> Resp {
     let delimiter = req.q("delimiter").unwrap_or("");
     let after = req.q("continuation-token").or(req.q("start-after")).or(req.q("marker")).unwrap_or("").to_string();
     let max = req.q("max-keys").and_then(|m| m.parse().ok()).unwrap_or(s.page_size).min(s.page_size);
-    let bprefix = format!("{}/", bucket);
+    let bprefix = format!("{bucket}/");
     let mut entries: Vec<(String, Option<&Stored>)> = Vec::new();
     for (full, o) in s.objects.range(format!("{}{}", bprefix, prefix)..) {
         let Some(key) = full.strip_prefix(&bprefix) else { break };
@@ -303,15 +303,15 @@ fn list(s: &State, req: &Req, bucket: &str) -> Resp {
     entries.truncate(max);
     let versions = req.has_query("versions");
     let mut x = String::from("<ListBucketResult><Name>b</Name><EncodingType>url</EncodingType>");
-    x.push_str(&format!("<IsTruncated>{}</IsTruncated>", truncated));
+    x.push_str(&format!("<IsTruncated>{truncated}</IsTruncated>"));
     if truncated {
         let last = &entries.last().unwrap().0;
         if req.has_query("versions") {
-            x.push_str(&format!("<NextKeyMarker>{}</NextKeyMarker><NextVersionIdMarker>v</NextVersionIdMarker>", last));
+            x.push_str(&format!("<NextKeyMarker>{last}</NextKeyMarker><NextVersionIdMarker>v</NextVersionIdMarker>"));
         } else if req.has_query("list-type") {
-            x.push_str(&format!("<NextContinuationToken>{}</NextContinuationToken>", last));
+            x.push_str(&format!("<NextContinuationToken>{last}</NextContinuationToken>"));
         } else {
-            x.push_str(&format!("<NextMarker>{}</NextMarker>", last));
+            x.push_str(&format!("<NextMarker>{last}</NextMarker>"));
         }
     }
     for (k, o) in &entries {
@@ -326,7 +326,7 @@ fn list(s: &State, req: &Req, bucket: &str) -> Resp {
                     n = o.data.len()
                 ));
             }
-            None => x.push_str(&format!("<CommonPrefixes><Prefix>{}</Prefix></CommonPrefixes>", k)),
+            None => x.push_str(&format!("<CommonPrefixes><Prefix>{k}</Prefix></CommonPrefixes>")),
         }
     }
     x.push_str("</ListBucketResult>");

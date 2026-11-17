@@ -133,13 +133,13 @@ impl GetObjectOptions {
 
     /// SetMatchETag - set match etag.
     pub fn SetMatchETag(&mut self, etag: &str) -> Result<()> {
-        self.Set("If-Match", &format!("\"{}\"", etag));
+        self.Set("If-Match", &format!("\"{etag}\""));
         Ok(())
     }
 
     /// SetMatchETagExcept - set match etag except.
     pub fn SetMatchETagExcept(&mut self, etag: &str) -> Result<()> {
-        self.Set("If-None-Match", &format!("\"{}\"", etag));
+        self.Set("If-None-Match", &format!("\"{etag}\""));
         Ok(())
     }
 
@@ -167,13 +167,13 @@ impl GetObjectOptions {
         // Set the start and end offsets.
         if start == 0 && end < 0 {
             // Read last '-end' bytes. `bytes=-N`.
-            self.Set("Range", &format!("bytes={}", end));
+            self.Set("Range", &format!("bytes={end}"));
         } else if 0 < start && end == 0 {
             // Read everything starting from offset 'start'. `bytes=N-`.
-            self.Set("Range", &format!("bytes={}-", start));
+            self.Set("Range", &format!("bytes={start}-"));
         } else if 0 <= start && start <= end {
             // Read everything starting at 'start' till the 'end'. `bytes=N-M`
-            self.Set("Range", &format!("bytes={}-{}", start, end));
+            self.Set("Range", &format!("bytes={start}-{end}"));
         } else {
             // All other cases such as
             // bytes=-3-
@@ -185,7 +185,7 @@ impl GetObjectOptions {
             return Err(anyhow::Error::new(ErrorResponse {
                 StatusCode: 416,
                 Code: "InvalidRange".to_string(),
-                Message: format!("Invalid range specified: start={} end={}", start, end),
+                Message: format!("Invalid range specified: start={start} end={end}"),
                 ..Default::default()
             }));
         }
@@ -289,7 +289,7 @@ impl PutObjectOptions {
             if isAmzHeader(&lk) || isStandardHeader(&lk) || isStorageClassHeader(&lk) || isSrvHeader(&lk) {
                 set(k, v);
             } else {
-                set(&format!("X-Amz-Meta-{}", k), v);
+                set(&format!("X-Amz-Meta-{k}"), v);
             }
         }
         // s3.lite internal (replication) headers, as S3 client PutObjectOptions.Header().

@@ -69,7 +69,7 @@ pub(crate) fn tarHeader(name: &str, size: u64, mtime: i64, typeflag: u8) -> [u8;
     h[257..263].copy_from_slice(b"ustar\0");
     h[263..265].copy_from_slice(b"00");
     let sum: u32 = h.iter().map(|b| *b as u32).sum();
-    let cs = format!("{:06o}\0 ", sum);
+    let cs = format!("{sum:06o}\0 ");
     h[148..156].copy_from_slice(cs.as_bytes());
     h
 }
@@ -88,7 +88,7 @@ pub(crate) fn paxRecord(key: &str, value: &str) -> Vec<u8> {
             break;
         }
     }
-    format!("{} {}={}\n", len, key, value).into_bytes()
+    format!("{len} {key}={value}\n").into_bytes()
 }
 
 pub(crate) fn pad512(out: &mut Vec<u8>, n: usize) {
@@ -120,7 +120,7 @@ pub(crate) fn tarAppend(out: &mut Vec<u8>, name: &str, data: &[u8], mtime: i64, 
             pax.extend(paxRecord(k, v));
         }
         let short: String = name.chars().take(60).collect();
-        out.extend_from_slice(&tarHeader(&format!("PaxHeaders.0/{}", short), pax.len() as u64, mtime, b'x'));
+        out.extend_from_slice(&tarHeader(&format!("PaxHeaders.0/{short}"), pax.len() as u64, mtime, b'x'));
         out.extend_from_slice(&pax);
         pad512(out, pax.len());
     }
@@ -148,7 +148,7 @@ pub(super) async fn putObjectsSnowball(client: &Client, bucketName: &str, opts: 
             if let Some(mut f) = obj.Close.take() {
                 f();
             }
-            return Err(anyhow!("archive/tar: missed writing {} bytes", missed));
+            return Err(anyhow!("archive/tar: missed writing {missed} bytes"));
         }
         let key = obj.Key.clone();
         let size = obj.Size;
@@ -190,7 +190,7 @@ pub(super) async fn putObjectsSnowball(client: &Client, bucketName: &str, opts: 
             let mut keys: Vec<&String> = headers.keys().collect();
             keys.sort();
             for k in keys {
-                records.push((format!("minio.metadata.{}", k), headers[k].join(",")));
+                records.push((format!("minio.metadata.{k}"), headers[k].join(",")));
             }
             let mtime = if modTime.is_go_zero() { Timestamp::now().timestamp() } else { modTime.timestamp() };
             tarAppend(&mut tar, &key, &data, mtime, &records);
@@ -210,7 +210,7 @@ pub(super) async fn putObjectsSnowball(client: &Client, bucketName: &str, opts: 
         }
     }
     if missed > 0 {
-        return Err(anyhow!("archive/tar: missed writing {} bytes", missed));
+        return Err(anyhow!("archive/tar: missed writing {missed} bytes"));
     }
     if count == 0 {
         return Ok(());
@@ -273,7 +273,7 @@ pub(super) async fn putObjectFanOut<R: tokio::io::AsyncRead + Unpin + Send>(clie
     let boundary = format!("{}", uuid::Uuid::new_v4().simple());
     let mut body: Vec<u8> = Vec::new();
     let mut field = |name: &str, value: &str| {
-        body.extend_from_slice(format!("--{}\r\nContent-Disposition: form-data; name=\"{}\"\r\n\r\n{}\r\n", boundary, name, value).as_bytes());
+        body.extend_from_slice(format!("--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n").as_bytes());
     };
     field("bucket", bucketName);
     field("key", &key);
@@ -286,13 +286,13 @@ pub(super) async fn putObjectFanOut<R: tokio::io::AsyncRead + Unpin + Send>(clie
     field("policy", &policyB64);
     field("x-amz-signature", &signature);
     field("x-minio-fanout-list", &list);
-    body.extend_from_slice(format!("--{}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"fanout-content\"\r\nContent-Type: application/octet-stream\r\n\r\n", boundary).as_bytes());
+    body.extend_from_slice(format!("--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"fanout-content\"\r\nContent-Type: application/octet-stream\r\n\r\n").as_bytes());
     body.extend_from_slice(&fileData);
-    body.extend_from_slice(format!("\r\n--{}--\r\n", boundary).as_bytes());
+    body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
 
     let (host, path) = c.target(bucketName, "");
     let url = c.makeURL(&host, &path, &[]);
-    let headers = vec![("Content-Type".to_string(), format!("multipart/form-data; boundary={}", boundary)), ("User-Agent".to_string(), c.userAgent())];
+    let headers = vec![("Content-Type".to_string(), format!("multipart/form-data; boundary={boundary}")), ("User-Agent".to_string(), c.userAgent())];
     let resp = c.send("POST", &url, &headers, Bytes::from(body)).await?;
     let status = resp.status().as_u16();
     let h = resp.headers().clone();

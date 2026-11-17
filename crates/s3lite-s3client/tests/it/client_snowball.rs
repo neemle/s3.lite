@@ -86,7 +86,7 @@ async fn objects_are_packed_into_one_tar_archive() {
     let pax: Vec<String> = entries.iter().filter(|(f, _, _)| *f == b'x').map(|(_, _, d)| String::from_utf8_lossy(d).to_string()).collect();
     assert_eq!(pax.len(), 2);
     assert!(pax[0].contains("minio.versionId=v1") && pax[0].contains("minio.metadata.Content-Type=text/plain"), "{}", pax[0]);
-    assert!(pax[1].contains(&format!("path={}", long_name)), "{}", pax[1]);
+    assert!(pax[1].contains(&format!("path={long_name}")), "{}", pax[1]);
     // the archive ends with two empty blocks
     let name = s3.state.lock().unwrap().objects.keys().find(|k| k.contains("snowball-")).cloned().unwrap();
     let tar = s3.get(&name).unwrap();
@@ -246,7 +246,7 @@ async fn fan_out_posts_a_signed_policy_form() {
     assert!(ct.starts_with("multipart/form-data; boundary="));
     let body = r.body_str();
     for field in ["bucket", "key", "x-amz-date", "x-amz-algorithm", "x-amz-credential", "x-amz-security-token", "policy", "x-amz-signature", "x-minio-fanout-list"] {
-        assert!(body.contains(&format!("name=\"{}\"", field)), "{}", field);
+        assert!(body.contains(&format!("name=\"{field}\"")), "{}", field);
     }
     assert!(body.contains("name=\"file\"; filename=\"fanout-content\""));
     assert!(body.contains("shared"));

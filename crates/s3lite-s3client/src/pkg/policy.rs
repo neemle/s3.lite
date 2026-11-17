@@ -96,7 +96,7 @@ impl<'de> Deserialize<'de> for User {
                 Ok(u)
             }
             serde_json::Value::Null => Ok(User::default()),
-            other => Err(serde::de::Error::custom(format!("invalid principal {}", other))),
+            other => Err(serde::de::Error::custom(format!("invalid principal {other}"))),
         }
     }
 }

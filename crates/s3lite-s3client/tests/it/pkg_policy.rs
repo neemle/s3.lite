@@ -10,7 +10,7 @@ fn canned_policies() {
     assert!(!BucketPolicy::default().IsValidBucketPolicy());
     assert!(!BucketPolicy::from("custom").IsValidBucketPolicy());
     assert_eq!(BucketPolicyReadOnly.String(), "readonly");
-    assert_eq!(format!("{}", BucketPolicyWriteOnly), "writeonly");
+    assert_eq!(format!("{BucketPolicyWriteOnly}"), "writeonly");
     assert_eq!(BucketPolicy::from("readwrite".to_string()), BucketPolicyReadWrite);
     assert_eq!(serde_json::to_string(&BucketPolicyNone).unwrap(), r#""none""#);
     assert_eq!(serde_json::from_str::<BucketPolicy>(r#""readonly""#).unwrap(), BucketPolicyReadOnly);

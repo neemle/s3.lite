@@ -76,7 +76,7 @@ fn encode(s: &str, encodeSlash: bool) -> String {
         if unreserved || (b == b'/' && !encodeSlash) {
             out.push(b as char);
         } else {
-            out.push_str(&format!("%{:02X}", b));
+            out.push_str(&format!("%{b:02X}"));
         }
     }
     out
@@ -86,7 +86,7 @@ fn encode(s: &str, encodeSlash: bool) -> String {
 pub fn canonicalQuery(query: &[(String, String)]) -> String {
     let mut q: Vec<(String, String)> = query.iter().map(|(k, v)| (encodeQueryValue(k), encodeQueryValue(v))).collect();
     q.sort();
-    q.iter().map(|(k, v)| format!("{}={}", k, v)).collect::<Vec<_>>().join("&")
+    q.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join("&")
 }
 
 /// Headers that are never signed (S3 client: v4IgnoredHeaders).
@@ -125,7 +125,7 @@ pub fn getScope(location: &str, t: &Timestamp, serviceType: &str) -> String {
 }
 
 pub fn getSigningKey(secret: &str, loc: &str, t: &Timestamp, serviceType: &str) -> Vec<u8> {
-    let date = sumHMAC(format!("AWS4{}", secret).as_bytes(), t.format(yyyymmdd).to_string().as_bytes());
+    let date = sumHMAC(format!("AWS4{secret}").as_bytes(), t.format(yyyymmdd).to_string().as_bytes());
     let location = sumHMAC(&date, loc.as_bytes());
     let service = sumHMAC(&location, serviceType.as_bytes());
     sumHMAC(&service, b"aws4_request")
@@ -249,7 +249,7 @@ impl StreamingChunker {
 /// Size of the aws-chunked encoding of `dataLen` bytes with `chunkSize` chunks.
 pub fn StreamingSize(dataLen: i64, chunkSize: i64) -> i64 {
     let sigLen = 64i64;
-    let hdr = |n: i64| -> i64 { format!("{:x}", n).len() as i64 + ";chunk-signature=".len() as i64 + sigLen + 2 + 2 };
+    let hdr = |n: i64| -> i64 { format!("{n:x}").len() as i64 + ";chunk-signature=".len() as i64 + sigLen + 2 + 2 };
     let full = dataLen / chunkSize;
     let rem = dataLen % chunkSize;
     let mut size = full * (hdr(chunkSize) + chunkSize);
@@ -310,7 +310,7 @@ fn stringToSignV2(req: &SignRequest, bucketPath: &str, expiresOrDate: &str) -> S
     sub.sort();
     if !sub.is_empty() {
         s.push('?');
-        let parts: Vec<String> = sub.iter().map(|(k, v)| if v.is_empty() { k.clone() } else { format!("{}={}", k, v) }).collect();
+        let parts: Vec<String> = sub.iter().map(|(k, v)| if v.is_empty() { k.clone() } else { format!("{k}={v}") }).collect();
         s.push_str(&parts.join("&"));
     }
     s
@@ -331,7 +331,7 @@ pub fn SignV2(req: &mut SignRequest, resourcePath: &str, accessKeyID: &str, secr
     let slot = if r.header("X-Amz-Date").is_some() { "" } else { date.as_str() };
     let sts = stringToSignV2(&r, resourcePath, slot);
     let sig = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, hmac_sha1(secretAccessKey.as_bytes(), sts.as_bytes()));
-    req.set_header("Authorization", &format!("{} {}:{}", signV2Algorithm, accessKeyID, sig));
+    req.set_header("Authorization", &format!("{signV2Algorithm} {accessKeyID}:{sig}"));
 }
 
 /// PreSignV2 returns the query pairs of a V2 presigned URL.
