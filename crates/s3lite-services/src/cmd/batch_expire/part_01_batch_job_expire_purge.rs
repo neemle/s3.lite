@@ -313,9 +313,8 @@ impl BatchJobExpire {
                 req.Header.Set("Authorization", self.NotificationCfg.Token.as_str());
             }
 
-            let clnt = match getRemoteInstanceTransport() {
-                Some(c) => c,
-                None => return Err(anyhow!("remote instance transport is not initialized")),
+            let Some(clnt) = getRemoteInstanceTransport() else {
+                return Err(anyhow!("remote instance transport is not initialized"));
             };
             let resp = clnt.RoundTrip(req).await?;
 

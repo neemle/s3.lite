@@ -46,12 +46,9 @@ pub async fn storeDataUsageInBackend(ctx: &CancellationToken, objAPI: Arc<dyn Ob
 //
 //	e.g.:  /testbucket/prefix => 355601334
 pub async fn loadPrefixUsageFromBackend(ctx: &CancellationToken, objAPI: Arc<dyn ObjectLayer>, bucket: &str) -> Result<HashMap<String, u64>> {
-    let z = match objAPI.as_any().downcast_ref::<erasureServerPools>() {
-        Some(z) => z,
-        None => {
-            // Prefix usage is empty
-            return Ok(HashMap::new());
-        }
+    let Some(z) = objAPI.as_any().downcast_ref::<erasureServerPools>() else {
+        // Prefix usage is empty
+        return Ok(HashMap::new());
     };
 
     let cache = Arc::new(tokio::sync::Mutex::new(dataUsageCache::default()));

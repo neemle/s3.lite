@@ -112,9 +112,8 @@ pub fn parseSizeFromContentRange(h: &http::Header) -> Result<i64> {
     if cr == "" {
         return Err(anyhow!("Content-Range not set"));
     }
-    let parts = match contentRangeRegexp.captures(&cr) {
-        Some(p) => p,
-        None => return Err(anyhow!("invalid Content-Range header {}", cr)),
+    let Some(parts) = contentRangeRegexp.captures(&cr) else {
+        return Err(anyhow!("invalid Content-Range header {}", cr));
     };
     if parts.len() != 4 {
         return Err(anyhow!("invalid Content-Range header {}", cr));

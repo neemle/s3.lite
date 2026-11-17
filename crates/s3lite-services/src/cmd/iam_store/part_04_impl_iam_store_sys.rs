@@ -36,9 +36,8 @@ impl IAMStoreSys {
 
         // Validate that all members exist.
         for member in &members {
-            let u = match cache.iamUsersMap.get(member) {
-                None => return Err(anyhow::Error::new(IamError::NoSuchUser)),
-                Some(u) => u,
+            let Some(u) = cache.iamUsersMap.get(member) else {
+                return Err(anyhow::Error::new(IamError::NoSuchUser));
             };
             let cr = &u.Credentials;
             if cr.IsTemp() || cr.IsServiceAccount() {

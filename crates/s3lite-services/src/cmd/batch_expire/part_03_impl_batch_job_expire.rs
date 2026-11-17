@@ -233,12 +233,9 @@ impl BatchJobExpire {
                     done = true;
                 }
                 Some(result) => 'sel: {
-                    let result = match result {
-                        None => {
-                            done = true;
-                            break 'sel;
-                        }
-                        Some(result) => result,
+                    let Some(result) = result else {
+                        done = true;
+                        break 'sel;
                     };
                     if let Some(rerr) = result.Err {
                         failed = true;

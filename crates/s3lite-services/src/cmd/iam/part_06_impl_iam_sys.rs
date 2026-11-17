@@ -278,18 +278,12 @@ impl IAMSys {
                     }
                     jwtClaims = r;
                 } else {
-                    let secretKey = match getTokenSigningKey() {
-                        Ok(k) => k,
-                        Err(_) => continue,
-                    };
+                    let Ok(secretKey) = getTokenSigningKey() else { continue };
                     jwtClaims = auth::ExtractClaims(&cred.SessionToken, &secretKey);
                 }
-                let jwtClaims = match jwtClaims {
-                    Ok(c) => c,
-                    Err(_) => {
-                        // skip this cred - session token seems invalid
-                        continue;
-                    }
+                let Ok(jwtClaims) = jwtClaims else {
+                    // skip this cred - session token seems invalid
+                    continue;
                 };
 
                 let (ldapUsername, okUserN) = jwtClaims.Lookup(ldapUserN);

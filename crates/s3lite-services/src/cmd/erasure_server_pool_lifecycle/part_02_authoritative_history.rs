@@ -131,9 +131,8 @@ impl erasureObjects {
         if let Err(_) = v.unmarshalV(metaV, &ver.meta) {
             return metaArr.len() + 1;
         }
-        let fi = match v.ToFileInfo(bucket, object, false) {
-            Ok(fi) => fi,
-            Err(_) => return metaArr.len() + 1,
+        let Ok(fi) = v.ToFileInfo(bucket, object, false) else {
+            return metaArr.len() + 1;
         };
         for i in 0..metaArr.len() {
             metaArr[i] = fi.clone();

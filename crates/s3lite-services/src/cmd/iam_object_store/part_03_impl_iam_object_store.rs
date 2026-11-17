@@ -107,13 +107,9 @@ pub const policyDBSTSUsersListKey: &str = "policydb/sts-users/";
 pub const policyDBGroupsListKey: &str = "policydb/groups/";
 
 pub fn findSecondIndex(s: &str, substr: &str) -> isize {
-    let first = match s.find(substr) {
-        None => return -1,
-        Some(f) => f,
-    };
-    let second = match s[first + 1..].find(substr) {
-        None => return -1,
-        Some(s2) => s2,
+    let Some(first) = s.find(substr) else { return -1 };
+    let Some(second) = s[first + 1..].find(substr) else {
+        return -1;
     };
     (first + second + 1) as isize
 }

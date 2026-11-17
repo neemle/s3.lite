@@ -207,10 +207,7 @@ pub async fn isRetentionActionAllowed(iam: &IamState, action: policy::Action, bu
     if cred.AccessKey == "" {
         return false;
     }
-    let t = match objectlock::UTCNowNTP() {
-        Ok(t) => t,
-        Err(_) => return false,
-    };
+    let Ok(t) = objectlock::UTCNowNTP() else { return false };
     let mut conditions = getConditionValues(r, "", cred);
     conditions.insert("object-lock-mode".to_string(), vec![objRetention.Mode.to_string()]);
     let until = objRetention.RetainUntilDate.Time.unwrap_or_else(goZeroTime);

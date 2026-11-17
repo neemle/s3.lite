@@ -266,10 +266,7 @@ impl erasureServerPools {
         for s in self.serverPools.iter() {
             for set in s.sets.iter() {
                 for disk in set.getDisks().iter() {
-                    let disk = match disk {
-                        None => continue, // disk == OfflineDisk
-                        Some(d) => d,
-                    };
+                    let Some(disk) = disk else { continue }; // disk == OfflineDisk
                     let id = disk.GetDiskID().unwrap_or_default();
                     if id != ""
                         && idMap.contains(&id) {
@@ -289,22 +286,20 @@ impl erasureServerPools {
         for s in self.serverPools.iter() {
             for set in s.sets.iter() {
                 for disk in set.getDisks().iter() {
-                    let disk = match disk {
-                        None => continue, // disk == OfflineDisk
-                        Some(d) => d,
-                    };
-                    let stats = match disk.StatInfoFile(ctx, volume.to_string(), file.to_string(), true).await {
-                        Ok(s) => s,
-                        Err(_) => continue,
+                    let Some(disk) = disk else { continue }; // disk == OfflineDisk
+                    let Ok(stats) = disk.StatInfoFile(ctx, volume.to_string(), file.to_string(), true).await else {
+                        continue;
                     };
                     for si in stats.iter() {
                         found += 1;
                         let mut r: Box<dyn std::io::Read + Send>;
                         if !si.Dir {
                             // The storage stream is async; the callback API is sync, so buffer the stream.
-                            let mut stream = match disk.ReadFileStream(ctx, StoragePath::new(volume.to_string(), si.Name.clone()), 0, si.Size).await {
-                                Ok(r) => r,
-                                Err(_) => continue,
+                            let Ok(mut stream) = disk
+                                .ReadFileStream(ctx, StoragePath::new(volume.to_string(), si.Name.clone()), 0, si.Size)
+                                .await
+                            else {
+                                continue;
                             };
                             let mut buf: Vec<u8> = Vec::new();
                             if tokio::io::AsyncReadExt::read_to_end(&mut stream, &mut buf).await.is_err() {

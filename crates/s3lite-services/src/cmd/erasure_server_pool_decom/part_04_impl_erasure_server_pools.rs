@@ -92,9 +92,8 @@ impl erasureServerPools {
                 Arc::new(move |bucket: String, object: String, fi: FileInfo, history: Arc<tokio::sync::Mutex<migrationHistory>>| {
                     let (z, ctx, lc, vc, lr, rcfg) = (z.clone(), ctx.clone(), lc.clone(), vc.clone(), lr.clone(), rcfg.clone());
                     async move {
-                        let lc = match lc.as_ref() {
-                            None => return lifecycle::NoneAction,
-                            Some(lc) => lc,
+                        let Some(lc) = lc.as_ref() else {
+                            return lifecycle::NoneAction;
                         };
                         let mut history = history.lock().await;
                         history.loadTier(&ctx, &z, &bucket, &object).await;
@@ -142,9 +141,8 @@ impl erasureServerPools {
                                 return;
                             }
 
-                            let mut fivs = match entry.fileInfoVersions(&bi.Name) {
-                                Ok(f) => f,
-                                Err(_) => return,
+                            let Ok(mut fivs) = entry.fileInfoVersions(&bi.Name) else {
+                                return;
                             };
 
                             // We need a reversed order for decommissioning,

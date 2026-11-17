@@ -80,11 +80,17 @@ pub async fn validateReplicationDestination(app: &'static AppState, ctx: &Ctx, b
             return (sameTarget, toAPIError(ctx, &anyhow::Error::new(BucketRemoteArnTypeInvalid { Bucket: bucket.to_string(), ..Default::default() })));
         }
         let clnt = repl.bucket_target_sys.GetRemoteTargetClient(bucket, arnStr);
-        let clnt = match clnt {
-            None => {
-                return (sameTarget, toAPIError(ctx, &anyhow::Error::new(BucketRemoteTargetNotFound { Bucket: bucket.to_string(), ..Default::default() })));
-            }
-            Some(c) => c,
+        let Some(clnt) = clnt else {
+            return (
+                sameTarget,
+                toAPIError(
+                    ctx,
+                    &anyhow::Error::new(BucketRemoteTargetNotFound {
+                        Bucket: bucket.to_string(),
+                        ..Default::default()
+                    }),
+                ),
+            );
         };
         let mut err: Option<Arc<Error>> = None;
         if opts.CheckRemoteBucket {

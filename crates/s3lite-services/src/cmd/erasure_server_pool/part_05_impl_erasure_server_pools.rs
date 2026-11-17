@@ -67,9 +67,8 @@ impl erasureServerPools {
 
         for res in results {
             let err = res.err;
-            let err = match err {
-                None => return (res.oi, res.zIdx, None),
-                Some(e) => e,
+            let Some(err) = err else {
+                return (res.oi, res.zIdx, None);
             };
             if !isErrObjectNotFound(&err) && !isErrVersionNotFound(&err) {
                 // some errors such as MethodNotAllowed for delete marker

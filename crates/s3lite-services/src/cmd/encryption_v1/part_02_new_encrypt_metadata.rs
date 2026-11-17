@@ -111,9 +111,15 @@ pub async fn newEncryptMetadataWith(cfg: &ConfigState, req: SealRequest<'_>, met
 pub async fn newEncryptReader(ctx: &CancellationToken, content: Box<dyn Read + Send>, kind: Option<&'static dyn crypto::Type>, keyID: &str, key: &[u8], bucket: &str, object: &str, metadata: &mut HashMap<String, String>, cryptoCtx: kms::Context) -> Result<(Box<dyn Read + Send>, crypto::ObjectKey)> {
     let objectEncryptionKey = newEncryptMetadata(ctx, kind, keyID, key, bucket, object, metadata, cryptoCtx).await?;
 
-    let reader = match sio::EncryptReader(content, sio::Config { Key: objectEncryptionKey.0[..].to_vec(), MinVersion: sio::Version20, ..Default::default() }) {
-        Ok(r) => r,
-        Err(_) => return Err(anyhow::Error::new(crypto::SseError::InvalidCustomerKey)),
+    let Ok(reader) = sio::EncryptReader(
+        content,
+        sio::Config {
+            Key: objectEncryptionKey.0[..].to_vec(),
+            MinVersion: sio::Version20,
+            ..Default::default()
+        },
+    ) else {
+        return Err(anyhow::Error::new(crypto::SseError::InvalidCustomerKey));
     };
 
     Ok((reader, objectEncryptionKey))

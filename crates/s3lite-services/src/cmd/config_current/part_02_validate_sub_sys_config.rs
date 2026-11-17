@@ -79,9 +79,8 @@ pub async fn validateSubSysConfig(cfg: &ConfigState, ctx: &Ctx, s: &config::Conf
             batch::LookupConfig(s.kv(config::BatchSubSys, config::Default))?;
         }
         config::StorageClassSubSys => {
-            let objAPI = match objAPI {
-                None => return Err(PeerError::ServerNotInitialized.into()),
-                Some(o) => o,
+            let Some(objAPI) = objAPI else {
+                return Err(PeerError::ServerNotInitialized.into());
             };
             for setDriveCount in objAPI.SetDriveCounts() {
                 storageclass::LookupConfig(s.kv(config::StorageClassSubSys, config::Default), setDriveCount)?;

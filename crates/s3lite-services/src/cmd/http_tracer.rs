@@ -181,13 +181,10 @@ pub fn httpTrace(f: http::HandlerFunc, logBody: bool) -> http::HandlerFunc {
         let f = f.clone();
         Box::pin(async move {
             let tc = getTraceCtxt(&r.Context());
-            let tc = match tc {
-                None => {
-                    // Tracing is not enabled for this request
-                    f.ServeHTTP(w, r).await;
-                    return;
-                }
-                Some(tc) => tc,
+            let Some(tc) = tc else {
+                // Tracing is not enabled for this request
+                f.ServeHTTP(w, r).await;
+                return;
             };
 
             // TODO(port): runtime.FuncForPC(reflect.ValueOf(f).Pointer()).Name() -> HandlerFunc carries its name

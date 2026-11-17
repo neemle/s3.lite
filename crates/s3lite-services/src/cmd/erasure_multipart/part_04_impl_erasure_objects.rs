@@ -172,11 +172,11 @@ impl erasureObjects {
                 // SSE-C replication and the data movement paths hand over the ciphertext
                 // length. Derive it with the arithmetic the read path applies to
                 // part.Size, so the stored value matches how the part is read back.
-                let decSize = match sio::DecryptedSize(n as u64) {
-                    Ok(d) => d,
-                    Err(_) => {
-                        return Err(toObjectErr(anyhow::Error::new(TamperError::ObjectTampered), &[bucket, object, uploadID]));
-                    }
+                let Ok(decSize) = sio::DecryptedSize(n as u64) else {
+                    return Err(toObjectErr(
+                        anyhow::Error::new(TamperError::ObjectTampered),
+                        &[bucket, object, uploadID],
+                    ));
                 };
                 actualSize = decSize as i64;
             } else if actualSize < 0 {

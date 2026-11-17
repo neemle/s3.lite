@@ -120,12 +120,12 @@ impl erasureServerPools {
         }
 
         for (i, zinfo) in storageInfos.iter().enumerate() {
-            let zinfo = match zinfo {
-                None => {
-                    serverPools[i] = poolAvailableSpace { Index: i, ..Default::default() };
-                    continue;
-                }
-                Some(z) => z,
+            let Some(zinfo) = zinfo else {
+                serverPools[i] = poolAvailableSpace {
+                    Index: i,
+                    ..Default::default()
+                };
+                continue;
             };
             let mut available = 0u64;
             if !self.sys().is_meta_bucket(bucket) {

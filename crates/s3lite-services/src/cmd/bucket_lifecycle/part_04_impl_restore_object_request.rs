@@ -159,9 +159,13 @@ pub async fn restoredCopyExpires(ctx: &Ctx, lc: &lifecycle::Lifecycle, lr: lock:
     if !evalActionFromLifecycle(ctx, lc.clone(), lr, rcfg, oi.clone()).await.Action.DeleteRestored() {
         return false;
     }
-    let status = match parseRestoreObjStatus(oi.UserDefined.get(xhttp::AmzRestore).map(std::string::String::as_str).unwrap_or("")) {
-        Ok(s) => s,
-        Err(_) => return false,
+    let Ok(status) = parseRestoreObjStatus(
+        oi.UserDefined
+            .get(xhttp::AmzRestore)
+            .map(std::string::String::as_str)
+            .unwrap_or(""),
+    ) else {
+        return false;
     };
     let (expiry, completed) = status.Expiry();
     completed && !expiry.is_zero() && UTCNow().is_after(expiry) &&

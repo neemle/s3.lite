@@ -183,10 +183,7 @@ impl erasureObjects {
                             let mut g = jobs_rx.lock().await;
                             g.recv().await
                         };
-                        let c = match c {
-                            Some(c) => c,
-                            None => break, // for c := range jobs
-                        };
+                        let Some(c) = c else { break }; // for c := range jobs
                         let stopped = {
                             let g = mu.lock();
                             g.0.is_some()

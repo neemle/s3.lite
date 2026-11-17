@@ -22,12 +22,9 @@ use super::*;
 pub async fn listDeletedBuckets(ctx: &Ctx, storageDisks: &[Option<Arc<dyn StorageAPI>>], delBuckets: &dashmap::DashMap<String, VolInfo>, readQuorum: usize, sys: &SysDirs) -> Result<()> {
     // TODO(port): errgroup.WithNErrs + g.Go emulated with join_all
     let futs = (0..storageDisks.len()).map(|index| async move {
-        let disk = match &storageDisks[index] {
-            None => {
-                // we ignore disk not found errors
-                return None;
-            }
-            Some(d) => d,
+        let Some(disk) = &storageDisks[index] else {
+            // we ignore disk not found errors
+            return None;
         };
         let volsInfo = match disk.ListDir(ctx, "".to_string(), StoragePath::new(sys.meta().to_string(), (pathJoin(&[bucketMetaPrefix, deletedBucketsPrefix])).to_string()), -1).await {
             Ok(v) => v,

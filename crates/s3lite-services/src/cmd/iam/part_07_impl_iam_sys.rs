@@ -93,12 +93,9 @@ impl IAMSys {
                         continue;
                     }
                 };
-                let validatedGroup = match validatedGroup {
-                    Some(v) => v,
-                    None => {
-                        // DN group was not found in the LDAP directory for access-key
-                        continue;
-                    }
+                let Some(validatedGroup) = validatedGroup else {
+                    // DN group was not found in the LDAP directory for access-key
+                    continue;
                 };
 
                 if &validatedGroup.NormDN != group {

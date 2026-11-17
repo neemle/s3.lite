@@ -175,9 +175,8 @@ pub struct batchJobOwner {
 impl BatchJobPool {
     pub fn beginJob(&self, job: &Arc<BatchJobRequest>) -> bool {
         let mut st = self.jmu.lock();
-        let o = match st.jobOwners.get_mut(&job.ID) {
-            Some(o) => o,
-            None => return false,
+        let Some(o) = st.jobOwners.get_mut(&job.ID) else {
+            return false;
         };
         let same = match &o.req {
             Some(req) => Arc::ptr_eq(req, job),
@@ -193,10 +192,7 @@ impl BatchJobPool {
     pub fn finishJob(&self, job: &Arc<BatchJobRequest>, err: Option<&Error>) {
         let mut st = self.jmu.lock();
         let discoveryDone = st.discoveryDone;
-        let o = match st.jobOwners.get_mut(&job.ID) {
-            Some(o) => o,
-            None => return,
-        };
+        let Some(o) = st.jobOwners.get_mut(&job.ID) else { return };
         let same = match &o.req {
             Some(req) => Arc::ptr_eq(req, job),
             None => false,
@@ -281,10 +277,7 @@ pub fn batchServiceUnavailable(err: &Error) -> APIError {
 // initStore precedes the first successful cache load. During that interval a
 // missing identity or policy is not a revocation decision, including for root.
 pub fn batchIAMReady(iam: &IamState) -> bool {
-    let sys = match iam.iam_sys.as_ref() {
-        None => return false,
-        Some(sys) => sys,
-    };
+    let Some(sys) = iam.iam_sys.as_ref() else { return false };
     let _g = sys.Lock();
     if sys.store.read().is_none() {
         return false;

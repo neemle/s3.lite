@@ -183,10 +183,7 @@ impl healSequence {
         tokio::select! {
             v = rx.recv() => {
                 // err, ok := <-h.traverseAndHealDoneCh
-                let err = match v {
-                    None => return, // !ok
-                    Some(err) => err,
-                };
+                let Some(err) = v else { return }; // !ok
                 let mut h = self.mutex.write();
                 h.endTime = Some(UTCNow());
                 // Heal traversal is complete.

@@ -83,9 +83,8 @@ impl BatchJobKeyRotateV1 {
                 let mut tagMap: HashMap<String, String> = HashMap::new();
                 let tagStr = info.Metadata.get(xhttp::AmzObjectTagging).cloned().unwrap_or_default();
                 if tagStr.len() != 0 {
-                    let t = match tags::ParseObjectTags(&tagStr) {
-                        Ok(t) => t,
-                        Err(_) => return false,
+                    let Ok(t) = tags::ParseObjectTags(&tagStr) else {
+                        return false;
                     };
                     tagMap = t.ToMap();
                 }
@@ -207,12 +206,9 @@ impl BatchJobKeyRotateV1 {
                             err = batchUnavailable("object is being moved", err);
                         }
                     stopFn(&result, err.as_ref());
-                    let err = match err {
-                        None => {
-                            counts.objects = 1;
-                            break;
-                        }
-                        Some(err) => err,
+                    let Some(err) = err else {
+                        counts.objects = 1;
+                        break;
                     };
                     if isBatchJobStopped(&err) {
                         refuse(err);

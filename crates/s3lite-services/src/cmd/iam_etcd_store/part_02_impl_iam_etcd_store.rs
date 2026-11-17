@@ -157,12 +157,9 @@ impl IAMEtcdStore {
             u.Credentials.AccessKey = user.to_string();
         }
         if u.Credentials.SessionToken != "" {
-            let jwtClaims = match extractJWTClaims(&u) {
-                Ok(c) => c,
-                Err(_) => {
-                    // A temporarily unavailable signing key is not proof of expiration.
-                    return Ok(());
-                }
+            let Ok(jwtClaims) = extractJWTClaims(&u) else {
+                // A temporarily unavailable signing key is not proof of expiration.
+                return Ok(());
             };
             u.Credentials.Claims = jwtClaims.Map().into_iter().collect();
         }

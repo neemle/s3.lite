@@ -130,10 +130,7 @@ impl ReplicationPool {
                     return;
                 }
                 oi = async { replicaRx.lock().await.recv().await } => {
-                    let oi = match oi {
-                        None => return,
-                        Some(oi) => oi,
-                    };
+                    let Some(oi) = oi else { return };
                     if let Some(v) = oi.as_any().downcast_ref::<ReplicateObjectInfo>() {
                         p.stats.incQ(&v.Bucket, v.Size, v.DeleteMarker, v.OpType);
                         p.activeMRFWorkers.fetch_add(1, Ordering::SeqCst);
@@ -162,10 +159,7 @@ impl ReplicationPool {
                     return;
                 }
                 oi = async { input.lock().await.recv().await } => {
-                    let oi = match oi {
-                        None => return,
-                        Some(oi) => oi,
-                    };
+                    let Some(oi) = oi else { return };
                     if let Some(v) = oi.as_any().downcast_ref::<ReplicateObjectInfo>() {
                         if let Some(t) = &opTracker {
                             t.fetch_add(1, Ordering::SeqCst);
@@ -205,10 +199,7 @@ impl ReplicationPool {
                     return;
                 }
                 oi = async { input.lock().await.recv().await } => {
-                    let oi = match oi {
-                        None => return,
-                        Some(oi) => oi,
-                    };
+                    let Some(oi) = oi else { return };
                     if let Some(v) = oi.as_any().downcast_ref::<ReplicateObjectInfo>() {
                         if let Some(t) = &opTracker {
                             t.fetch_add(1, Ordering::SeqCst);

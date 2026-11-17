@@ -292,10 +292,7 @@ impl batchJobPrincipal {
 // allow what a request with that context would not, so refuse reports one,
 // and the job refuses the action.
 pub fn batchContextFree(pol: Option<policy::Policy>, args: &policy::Args, supplied: &HashMap<String, bool>) -> (Option<policy::Policy>, bool, bool) {
-    let pol = match pol {
-        None => return (None, false, false),
-        Some(p) => p,
-    };
+    let Some(pol) = pol else { return (None, false, false) };
     let mut dropped = false;
     let mut kept: Vec<policy::Statement> = Vec::new();
     for (i, st) in pol.Statements.iter().enumerate() {

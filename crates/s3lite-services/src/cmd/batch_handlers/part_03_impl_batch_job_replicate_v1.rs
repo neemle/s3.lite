@@ -95,9 +95,8 @@ impl BatchJobReplicateV1 {
                     let mut tagMap: HashMap<String, String> = HashMap::new();
                     let tagStr = oi.UserTags.clone();
                     if tagStr.len() != 0 {
-                        let t = match tags::ParseObjectTags(&tagStr) {
-                            Ok(t) => t,
-                            Err(_) => return false,
+                        let Ok(t) = tags::ParseObjectTags(&tagStr) else {
+                            return false;
                         };
                         tagMap = t.ToMap();
                     }

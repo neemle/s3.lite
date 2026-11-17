@@ -70,10 +70,7 @@ pub fn cgroupMemLimit() -> u64 {
     if buf.is_err() {
         buf = std::fs::read(cgroupV1MemLimitFile);
     }
-    let buf = match buf {
-        Ok(b) => b,
-        Err(_) => return 0,
-    };
+    let Ok(buf) = buf else { return 0 };
     limit = match String::from_utf8_lossy(&buf).trim().parse::<u64>() {
         Ok(l) => l,
         Err(_) => {
@@ -322,13 +319,10 @@ pub fn maxClients(app: &'static AppState, f: http::HandlerFunc) -> http::Handler
 
             tele.http_stats.addRequestsInQueue(1);
             let pool = app.cfg.api_config.getRequestsPool();
-            let pool = match pool {
-                None => {
-                    tele.http_stats.addRequestsInQueue(-1);
-                    f.ServeHTTP(w, r).await;
-                    return;
-                }
-                Some(p) => p,
+            let Some(pool) = pool else {
+                tele.http_stats.addRequestsInQueue(-1);
+                f.ServeHTTP(w, r).await;
+                return;
             };
 
             if let Some(tc) = getTraceCtxt(&r.Context()) {

@@ -180,10 +180,7 @@ impl ReplicationStats {
 
         let cache = r.RWMutex.read();
 
-        let brs = match cache.get(bucket) {
-            Some(brs) => brs,
-            None => return qs,
-        };
+        let Some(brs) = cache.get(bucket) else { return qs };
         for (arn, _) in brs.Stats.iter() {
             qs.TgtXferStats.insert(arn.clone(), HashMap::new());
         }

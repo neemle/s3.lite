@@ -105,10 +105,7 @@ impl erasureObjects {
             Ok(m) => m,
             Err(err) => return Err(toObjectErr(err, &[bucket, object])),
         };
-        let merged = match merged {
-            None => return Ok(Vec::new()), // not in this set
-            Some(m) => m,
-        };
+        let Some(merged) = merged else { return Ok(Vec::new()) }; // not in this set
         let all = match (xlMetaV2 { versions: merged, metaV, ..Default::default() }).ListVersions(bucket, object, false) {
             Ok(all) => all,
             Err(err) => return Err(toObjectErr(err, &[bucket, object])),

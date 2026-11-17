@@ -85,14 +85,10 @@ impl replicationConfigResync for replicationConfig {
         let mut r = ResyncDecision {
             targets: Some(HashMap::with_capacity(dsc.targetsMap.len())),
         };
-        let remotes = match &c.remotes {
-            None => return r,
-            Some(remotes) => remotes,
-        };
+        let Some(remotes) = &c.remotes else { return r };
         for tgt in remotes.Targets.iter() {
-            let d = match dsc.targetsMap.get(&tgt.Arn) {
-                None => continue,
-                Some(d) => d,
+            let Some(d) = dsc.targetsMap.get(&tgt.Arn) else {
+                continue;
             };
             if !d.Replicate {
                 continue;
@@ -115,19 +111,16 @@ pub fn resyncTarget(oi: &ObjectInfo, arn: &str, resetID: &str, resetBeforeDate: 
         Some(rs) => Some(rs),
         None => oi.UserDefined.get(xhttp::SrvReplicationResetStatus), // for backward compatibility
     };
-    let rs = match rs {
-        Some(rs) => rs,
-        None => {
-            // existing object replication is enabled and object version is unreplicated so far.
-            if resetID != "" && oi.ModTime < resetBeforeDate {
-                // trigger replication if `mc replicate reset` requested
-                rd.Replicate = true;
-                return rd;
-            }
-            // For existing object reset - this condition is needed
-            rd.Replicate = tgtStatus.0 == "";
+    let Some(rs) = rs else {
+        // existing object replication is enabled and object version is unreplicated so far.
+        if resetID != "" && oi.ModTime < resetBeforeDate {
+            // trigger replication if `mc replicate reset` requested
+            rd.Replicate = true;
             return rd;
         }
+        // For existing object reset - this condition is needed
+        rd.Replicate = tgtStatus.0 == "";
+        return rd;
     };
     if resetID == "" || resetBeforeDate == *timeSentinel {
         // no reset in progress

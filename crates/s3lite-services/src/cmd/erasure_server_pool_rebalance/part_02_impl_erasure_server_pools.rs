@@ -25,10 +25,7 @@ impl erasureServerPools {
         let _g = self.rebalMu.read().await;
 
         let guard = self.rebalMeta.read();
-        let r = match guard.as_ref() {
-            None => return false,
-            Some(r) => r,
-        };
+        let Some(r) = guard.as_ref() else { return false };
         if !rebal_time_is_zero(&r.StoppedAt) {
             return false;
         }

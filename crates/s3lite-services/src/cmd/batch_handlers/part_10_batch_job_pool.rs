@@ -271,10 +271,7 @@ impl BatchJobPool {
                     return;
                 }
                 job = async { j.jobChRx.lock().await.recv().await } => {
-                    let job = match job {
-                        None => return,
-                        Some(job) => job,
-                    };
+                    let Some(job) = job else { return };
                     if !j.beginJob(&job) {
                         continue;
                     }

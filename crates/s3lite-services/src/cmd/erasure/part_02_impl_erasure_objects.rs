@@ -62,12 +62,9 @@ impl erasureObjects {
             let disk = disks[i].clone();
             handles.push(tokio::spawn(async move {
                 let mut info = DiskInfo::default();
-                let disk = match disk {
-                    None => {
-                        info.Error = StorageError::DiskNotFound.to_string();
-                        return (i, info);
-                    }
-                    Some(d) => d,
+                let Some(disk) = disk else {
+                    info.Error = StorageError::DiskNotFound.to_string();
+                    return (i, info);
                 };
 
                 match disk.DiskInfo(&Ctx::background(), DiskInfoOptions::default()).await {
@@ -272,9 +269,8 @@ impl erasureObjects {
                 let disk = disk.unwrap();
 
                 loop {
-                    let bucket = match bucketCh_rx.lock().await.recv().await {
-                        Some(b) => b,
-                        None => break,
+                    let Some(bucket) = bucketCh_rx.lock().await.recv().await else {
+                        break;
                     };
                     if ctx.err().is_some() {
                         return;

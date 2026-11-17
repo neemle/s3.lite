@@ -57,10 +57,7 @@ impl EventNotifier {
     pub fn set(&self, bucket: &str, meta: &BucketMetadata) {
         let evnot = self;
         let config = &meta.notificationConfig;
-        let config = match config {
-            None => return,
-            Some(c) => c,
-        };
+        let Some(config) = config else { return };
         let region = evnot.app.cfg.site.read().Region();
         let mut config = (**config).clone();
         config.SetRegion(&region);

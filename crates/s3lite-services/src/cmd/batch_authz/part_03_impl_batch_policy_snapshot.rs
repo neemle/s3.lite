@@ -203,15 +203,9 @@ pub fn batchStatementNeedsRequest(st: &policy::Statement, args: &policy::Args, s
 pub fn batchUnsuppliedVariable(s: &str, supplied: &HashMap<String, bool>) -> bool {
     let mut s = s;
     loop {
-        let i = match s.find("${") {
-            Some(i) => i,
-            None => return false,
-        };
+        let Some(i) = s.find("${") else { return false };
         s = &s[i + 2..];
-        let j = match s.find('}') {
-            Some(j) => j,
-            None => return false,
-        };
+        let Some(j) = s.find('}') else { return false };
         if condition::CommonKeysMap.get(&condition::KeyName::from(&s[..j])).copied().unwrap_or(false) && !batchKeySupplied(supplied, &s[..j]) {
             return true;
         }

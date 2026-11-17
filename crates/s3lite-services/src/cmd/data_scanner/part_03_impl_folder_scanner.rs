@@ -456,20 +456,29 @@ impl folderScanner {
                                         }
 
                                         // We got an entry which we should be able to heal.
-                                        let fiv = match entry.allFileInfoVersions(&bucket) {
-                                            Ok(fiv) => fiv,
-                                            Err(_) => {
-                                                let err = bgSeq.queueHealTask(
-                                                    healSource { bucket: bucket.clone(), object: entry.name.clone(), versionID: String::new(), ..Default::default() },
+                                        let Ok(fiv) = entry.allFileInfoVersions(&bucket) else {
+                                            let err = bgSeq
+                                                .queueHealTask(
+                                                    healSource {
+                                                        bucket: bucket.clone(),
+                                                        object: entry.name.clone(),
+                                                        versionID: String::new(),
+                                                        ..Default::default()
+                                                    },
                                                     madmin::HealItemObject,
-                                                ).await;
-                                                if let Err(e) = &err
-                                                    && !isErrObjectNotFound(e) && !isErrVersionNotFound(e) {
-                                                        scannerLogIf(&ctx, &e, &[]);
-                                                    }
-                                                foundObjs.store(foundObjs.load(Ordering::SeqCst) || err.is_ok(), Ordering::SeqCst);
-                                                return;
+                                                )
+                                                .await;
+                                            if let Err(e) = &err
+                                                && !isErrObjectNotFound(e)
+                                                && !isErrVersionNotFound(e)
+                                            {
+                                                scannerLogIf(&ctx, &e, &[]);
                                             }
+                                            foundObjs.store(
+                                                foundObjs.load(Ordering::SeqCst) || err.is_ok(),
+                                                Ordering::SeqCst,
+                                            );
+                                            return;
                                         };
 
                                         custom.insert("versions".to_string(), fiv.Versions.len().to_string());

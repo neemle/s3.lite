@@ -79,16 +79,10 @@ impl expiryState {
                     return;
                 }
                 v = async { input.lock().await.recv().await } => {
-                    let v = match v {
-                        None => return,
-                        Some(v) => v,
-                    };
-                    let v = match v {
-                        None => {
-                            // ResizeWorkers signaling worker to quit
-                            return;
-                        }
-                        Some(v) => v,
+                    let Some(v) = v else { return };
+                    let Some(v) = v else {
+                        // ResizeWorkers signaling worker to quit
+                        return;
                     };
                     if let Some(v) = v.as_any().downcast_ref::<expiryTask>() {
                         if v.objInfo.TransitionedObject.Status != "" {
@@ -283,10 +277,7 @@ impl transitionState {
                     return;
                 }
                 task = async { chRx.lock().await.recv().await } => {
-                    let task = match task {
-                        None => return,
-                        Some(t) => t,
-                    };
+                    let Some(task) = task else { return };
                     t.activeTasks.fetch_add(1, Ordering::SeqCst);
                     match transitionObject(t.app, &t.ctx, objectAPI.clone(), &task.objInfo, newLifecycleAuditEvent(task.src, task.event.clone())).await { Err(err) => {
                         if !isErrVersionNotFound(&err) && !isErrObjectNotFound(&err) && !xnet::IsNetworkOrHostDown(&err, false)

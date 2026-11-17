@@ -179,9 +179,8 @@ impl ObjectInfoArchive for ObjectInfo {
         if o.UserDefined.len() == 0 {
             return None;
         }
-        let z = match o.UserDefined.get(archiveInfoMetadataKey) {
-            Some(z) => z,
-            None => return None,
+        let Some(z) = o.UserDefined.get(archiveInfoMetadataKey) else {
+            return None;
         };
         let mut data = z.as_bytes().to_vec();
         if let Some(v) = o.UserDefined.get(archiveTypeMetadataKey)

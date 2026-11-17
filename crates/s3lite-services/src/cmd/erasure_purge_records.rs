@@ -172,9 +172,8 @@ async fn sweepBucketRecords(ctx: &Ctx, z: &erasureServerPools, bucket: &str) {
     let mut marker = String::new();
     loop {
         let args = ListObjectsArgs { bucket: ObjectLayer::sys_dirs(z).meta(), prefix: &prefix, marker: &marker, delimiter: "", maxKeys: maxObjectList as i32 };
-        let page = match ObjectLayer::ListObjects(z, ctx, args).await {
-            Ok(p) => p,
-            Err(_) => return,
+        let Ok(page) = ObjectLayer::ListObjects(z, ctx, args).await else {
+            return;
         };
         for o in page.Objects.iter() {
             sweepRecord(ctx, z, bucket, &o.Name).await;

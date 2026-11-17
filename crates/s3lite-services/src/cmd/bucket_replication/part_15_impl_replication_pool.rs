@@ -45,9 +45,8 @@ impl ReplicationPool {
     /// initResync - initializes bucket replication resync for all buckets.
     pub fn initResync(self: &Arc<Self>, ctx: &Ctx, buckets: Vec<String>, objAPI: Option<Arc<dyn ObjectLayer>>) -> Result<()> {
         let p = self;
-        let objAPI = match objAPI {
-            None => return Err(anyhow::Error::new(PeerError::ServerNotInitialized)),
-            Some(o) => o,
+        let Some(objAPI) = objAPI else {
+            return Err(anyhow::Error::new(PeerError::ServerNotInitialized));
         };
         // Load bucket metadata sys in background
         let (p, c) = (p.clone(), ctx.clone());

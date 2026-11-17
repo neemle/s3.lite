@@ -24,9 +24,11 @@ impl erasureObjects {
         if !opts.NoAuditLog {
             auditObjectErasureSet(&GlobalContext, "AbortMultipartUpload", object, self);
         }
-        let b = match RawURLEncoding.decode(uploadID) {
-            Ok(b) => b,
-            Err(_) => return Err(MalformedUploadID { UploadID: uploadID.to_string() }.into()),
+        let Ok(b) = RawURLEncoding.decode(uploadID) else {
+            return Err(MalformedUploadID {
+                UploadID: uploadID.to_string(),
+            }
+            .into());
         };
         let bs = String::from_utf8_lossy(&b).to_string();
         let internalID = match bs.split_once('.') {

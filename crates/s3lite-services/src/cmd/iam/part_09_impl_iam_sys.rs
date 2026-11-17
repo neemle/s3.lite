@@ -34,12 +34,9 @@ impl IAMSys {
         // Verify if the parent claim matches the parentUser.
         match args.Claims.get(parentClaim) {
             Some(p) => {
-                let parentInClaim = match p.as_str() {
-                    Some(s) => s,
-                    None => {
-                        // Reject malformed/malicious requests.
-                        return false;
-                    }
+                let Some(parentInClaim) = p.as_str() else {
+                    // Reject malformed/malicious requests.
+                    return false;
                 };
                 // The parent claim in the session token should be equal
                 // to the parent detected in the backend
@@ -114,18 +111,14 @@ impl IAMSys {
         let mut parentArgs = args.clone();
         parentArgs.AccountName = parentUser.to_string();
 
-        let saPolicyClaim = match args.Claims.get(&iamPolicyClaimNameSA()) {
-            Some(v) => v,
-            None => return false,
+        let Some(saPolicyClaim) = args.Claims.get(&iamPolicyClaimNameSA()) else {
+            return false;
         };
 
-        let saPolicyClaimStr = match saPolicyClaim.as_str() {
-            Some(s) => s,
-            None => {
-                // Sub policy if set, should be a string reject
-                // malformed/malicious requests.
-                return false;
-            }
+        let Some(saPolicyClaimStr) = saPolicyClaim.as_str() else {
+            // Sub policy if set, should be a string reject
+            // malformed/malicious requests.
+            return false;
         };
 
         if saPolicyClaimStr == inheritedPolicyType {
@@ -234,20 +227,16 @@ pub fn isAllowedBySessionPolicyForServiceAccount(args: &policy::Args) -> (bool, 
     let isAllowed = false;
 
     // Now check if we have a sessionPolicy.
-    let spolicy = match args.Claims.get(&*sessionPolicyNameExtracted) {
-        Some(v) => v,
-        None => return (hasSessionPolicy, isAllowed),
+    let Some(spolicy) = args.Claims.get(&*sessionPolicyNameExtracted) else {
+        return (hasSessionPolicy, isAllowed);
     };
 
     hasSessionPolicy = true;
 
-    let spolicyStr = match spolicy.as_str() {
-        Some(s) => s,
-        None => {
-            // Sub policy if set, should be a string reject
-            // malformed/malicious requests.
-            return (hasSessionPolicy, isAllowed);
-        }
+    let Some(spolicyStr) = spolicy.as_str() else {
+        // Sub policy if set, should be a string reject
+        // malformed/malicious requests.
+        return (hasSessionPolicy, isAllowed);
     };
 
     // Check if policy is parseable.
@@ -294,20 +283,16 @@ pub fn isAllowedBySessionPolicy(args: &policy::Args) -> (bool, bool) {
     let isAllowed = false;
 
     // Now check if we have a sessionPolicy.
-    let spolicy = match args.Claims.get(&*sessionPolicyNameExtracted) {
-        Some(v) => v,
-        None => return (hasSessionPolicy, isAllowed),
+    let Some(spolicy) = args.Claims.get(&*sessionPolicyNameExtracted) else {
+        return (hasSessionPolicy, isAllowed);
     };
 
     hasSessionPolicy = true;
 
-    let spolicyStr = match spolicy.as_str() {
-        Some(s) => s,
-        None => {
-            // Sub policy if set, should be a string reject
-            // malformed/malicious requests.
-            return (hasSessionPolicy, isAllowed);
-        }
+    let Some(spolicyStr) = spolicy.as_str() else {
+        // Sub policy if set, should be a string reject
+        // malformed/malicious requests.
+        return (hasSessionPolicy, isAllowed);
     };
 
     // Check if policy is parseable.

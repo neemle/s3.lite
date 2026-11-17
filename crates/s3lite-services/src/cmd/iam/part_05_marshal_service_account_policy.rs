@@ -32,10 +32,7 @@ use super::*;
 // marshalServiceAccountPolicy validates a supplied policy and normalizes its
 // version without changing the caller's policy. An empty policy means inheritance.
 pub fn marshalServiceAccountPolicy(sp: Option<&policy::Policy>) -> Result<Option<Vec<u8>>> {
-    let sp = match sp {
-        None => return Ok(None),
-        Some(sp) => sp,
-    };
+    let Some(sp) = sp else { return Ok(None) };
     let mut p = sp.clone();
     if p.Version == "" {
         p.Version = policy::DefaultVersion.to_string();

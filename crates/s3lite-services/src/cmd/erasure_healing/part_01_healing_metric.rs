@@ -101,10 +101,7 @@ impl erasureObjects {
                     } else {
                         entry
                     };
-                    let entry = match entry {
-                        Some(e) => e,
-                        None => return Box::pin(async {}),
-                    };
+                    let Some(entry) = entry else { return Box::pin(async {}) };
                     if !recursive && prefix != entry.name {
                         return Box::pin(async {});
                     }

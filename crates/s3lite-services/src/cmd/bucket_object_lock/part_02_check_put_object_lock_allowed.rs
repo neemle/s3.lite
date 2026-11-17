@@ -36,11 +36,8 @@ pub async fn checkPutObjectLockAllowed(buckets: &BucketsState, ctx: &Ctx, rq: &R
     retentionRequested = retentionRequested || replicaTrusted && rq.Header.Get(xhttp::SrvSourceObjectRetentionTimestamp) != "";
     let legalHoldRequested = objectlock::IsObjectLockLegalHoldRequested(&rq.Header);
 
-    let retentionCfg = match buckets.bucket_object_lock_sys.Get(bucket).await {
-        Ok(c) => c,
-        Err(_) => {
-            return (mode, retainDate, legalHold, ErrInvalidBucketObjectLockConfiguration);
-        }
+    let Ok(retentionCfg) = buckets.bucket_object_lock_sys.Get(bucket).await else {
+        return (mode, retainDate, legalHold, ErrInvalidBucketObjectLockConfiguration);
     };
 
     if !retentionCfg.LockEnabled {
@@ -315,9 +312,8 @@ impl objectLockStateOps for objectLockState {
         if s.mode != objectlock::RetCompliance.to_string() {
             return false;
         }
-        let until = match parseRFC3339Nano(&s.retainUntil) {
-            Ok(u) => u,
-            Err(_) => return true,
+        let Ok(until) = parseRFC3339Nano(&s.retainUntil) else {
+            return true;
         };
         if let Ok(now) = objectlock::UTCNowNTP()
             && !(until > now) {

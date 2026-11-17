@@ -85,9 +85,8 @@ impl proxyStatsCache {
 
     pub fn getBucketStats(&self, bucket: &str) -> ProxyMetric {
         let p = self.RWMutex.read();
-        let v = match p.bucketStats.get(bucket) {
-            Some(v) => v,
-            None => return ProxyMetric::default(),
+        let Some(v) = p.bucketStats.get(bucket) else {
+            return ProxyMetric::default();
         };
         ProxyMetric {
             PutTagTotal: v.PutTagTotal,

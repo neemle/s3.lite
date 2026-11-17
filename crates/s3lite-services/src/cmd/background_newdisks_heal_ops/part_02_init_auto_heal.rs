@@ -16,9 +16,8 @@ use s3lite_rt::supervisor::spawn_supervised;
 use super::*;
 
 pub async fn initAutoHeal(ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>) {
-    let z = match objAPI.as_any().downcast_ref::<erasureServerPools>() {
-        Some(z) => z,
-        None => return,
+    let Some(z) = objAPI.as_any().downcast_ref::<erasureServerPools>() else {
+        return;
     };
 
     let heal = z.deps.heal;

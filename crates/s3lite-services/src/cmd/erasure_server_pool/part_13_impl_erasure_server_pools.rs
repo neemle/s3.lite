@@ -58,11 +58,8 @@ impl erasureServerPools {
                             return Ok(());
                         }
                     }
-                    let fivs = match entry.allFileInfoVersions(&bucket) {
-                        Ok(f) => f,
-                        Err(_) => {
-                            return healObjectFn(bucket.clone(), entry.name.clone(), String::new(), scanMode).await;
-                        }
+                    let Ok(fivs) = entry.allFileInfoVersions(&bucket) else {
+                        return healObjectFn(bucket.clone(), entry.name.clone(), String::new(), scanMode).await;
                     };
                     if opts.Remove && !opts.DryRun
                         && let Err(err) = z.CheckAbandonedParts(&ctx, &bucket, &entry.name, opts.clone()).await {

@@ -161,10 +161,7 @@ impl erasureServerPools {
 
     pub fn findIndex(&self, index: i32) -> i32 {
         let guard = self.rebalMeta.read();
-        let rebalMeta = match guard.as_ref() {
-            None => return 0,
-            Some(m) => m,
-        };
+        let Some(rebalMeta) = guard.as_ref() else { return 0 };
         for i in 0..rebalMeta.PoolStats.len() {
             if i as i32 == index {
                 return index;
@@ -239,10 +236,7 @@ impl erasureServerPools {
     pub fn updatePoolStats(&self, poolIdx: usize, bucket: &str, fi: &FileInfo) {
         let mut guard = self.rebalMeta.write();
 
-        let r = match guard.as_mut() {
-            None => return,
-            Some(r) => r,
-        };
+        let Some(r) = guard.as_mut() else { return };
 
         r.PoolStats[poolIdx].as_mut().unwrap().update(bucket, fi);
     }
@@ -256,14 +250,12 @@ impl erasureServerPools {
     pub fn nextRebalBucket(&self, poolIdx: usize) -> (String, bool) {
         let guard = self.rebalMeta.read();
 
-        let r = match guard.as_ref() {
-            None => return (String::new(), false),
-            Some(r) => r,
+        let Some(r) = guard.as_ref() else {
+            return (String::new(), false);
         };
 
-        let ps = match &r.PoolStats[poolIdx] {
-            None => return (String::new(), false),
-            Some(ps) => ps,
+        let Some(ps) = &r.PoolStats[poolIdx] else {
+            return (String::new(), false);
         };
 
         if ps.Info.Status == rebalCompleted || !ps.Participating {
@@ -280,14 +272,10 @@ impl erasureServerPools {
     pub fn bucketRebalanceDone(&self, bucket: &str, poolIdx: usize) {
         let mut guard = self.rebalMeta.write();
 
-        let rebalMeta = match guard.as_mut() {
-            None => return,
-            Some(r) => r,
-        };
+        let Some(rebalMeta) = guard.as_mut() else { return };
 
-        let ps = match rebalMeta.PoolStats[poolIdx].as_mut() {
-            None => return,
-            Some(ps) => ps,
+        let Some(ps) = rebalMeta.PoolStats[poolIdx].as_mut() else {
+            return;
         };
 
         for i in 0..ps.Buckets.len() {

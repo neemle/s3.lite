@@ -327,10 +327,7 @@ impl BucketTargetSys {
         let sys = self;
         let arn = String::new();
         let exists = false;
-        let target = match target {
-            None => return (arn, exists),
-            Some(t) => t,
-        };
+        let Some(target) = target else { return (arn, exists) };
         let _g = sys.RLock();
         let tgts = sys.targetsMap.lock().get(bucket).cloned().unwrap_or_default();
         for tgt in tgts.iter() {

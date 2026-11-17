@@ -226,12 +226,9 @@ pub fn extractMetadata(ctx: &Ctx, mimesHeader: &[&textproto::MIMEHeader]) -> Res
 
 // extractMetadata extracts metadata from map values.
 pub fn extractMetadataFromMime(ctx: &Ctx, v: Option<&textproto::MIMEHeader>, m: &mut HashMap<String, String>) -> Result<()> {
-    let v = match v {
-        None => {
-            bugLogIf(ctx, anyhow::Error::new(RequestError::InvalidArgument), &[]);
-            return Err(anyhow::Error::new(RequestError::InvalidArgument));
-        }
-        Some(v) => v,
+    let Some(v) = v else {
+        bugLogIf(ctx, anyhow::Error::new(RequestError::InvalidArgument), &[]);
+        return Err(anyhow::Error::new(RequestError::InvalidArgument));
     };
 
     let mut nv: textproto::MIMEHeader = textproto::MIMEHeader::with_capacity(v.len());
@@ -268,12 +265,9 @@ pub fn extractMetadataFromMime(ctx: &Ctx, v: Option<&textproto::MIMEHeader>, m: 
 // extractReplicationMetadataFromMime restores replication-only metadata after the
 // caller has validated that the request is a trusted replication write.
 pub fn extractReplicationMetadataFromMime(ctx: &Ctx, v: Option<&textproto::MIMEHeader>, m: &mut HashMap<String, String>) -> Result<()> {
-    let v = match v {
-        None => {
-            bugLogIf(ctx, anyhow::Error::new(RequestError::InvalidArgument), &[]);
-            return Err(anyhow::Error::new(RequestError::InvalidArgument));
-        }
-        Some(v) => v,
+    let Some(v) = v else {
+        bugLogIf(ctx, anyhow::Error::new(RequestError::InvalidArgument), &[]);
+        return Err(anyhow::Error::new(RequestError::InvalidArgument));
     };
 
     let mut nv: textproto::MIMEHeader = textproto::MIMEHeader::with_capacity(v.len());
@@ -367,10 +361,7 @@ pub fn collectInternodeStats(tele: &'static TeleState, f: http::HandlerFunc) -> 
             f.ServeHTTP(&mut *w as &mut dyn xhttp::ResponseWriter, &mut *r).await;
 
             let tc = getTraceCtxt(&r.Context());
-            let tc = match tc {
-                None => return,
-                Some(tc) => tc,
-            };
+            let Some(tc) = tc else { return };
 
             tele.conn_stats.incInternodeInputBytes(tc.RequestRecorder.as_ref().unwrap().Size() as i64);
             tele.conn_stats.incInternodeOutputBytes(tc.ResponseRecorder.as_ref().unwrap().Size() as i64);

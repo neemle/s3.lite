@@ -236,15 +236,24 @@ pub async fn getNSLocks(ctx: &Ctx, locks: Vec<nsLockRequest<'_>>, timeout: &dyna
             lctx = lkctx.Context();
             hs.push(held { lock: lk, write: l.write, lkctx });
         }
-        let e = match err {
-            None => {
-                timeout.LogSuccess(start.elapsed());
-                if hs.len() == 0 {
-                    return Ok((LockContext { ctx: ctx.clone(), cancel: Some(Arc::new(|| {})) }, Box::new(|| {})));
-                }
-                return Ok((LockContext { ctx: lctx, cancel: Some(Arc::new(|| {})) }, Box::new(move || release(hs))));
+        let Some(e) = err else {
+            timeout.LogSuccess(start.elapsed());
+            if hs.len() == 0 {
+                return Ok((
+                    LockContext {
+                        ctx: ctx.clone(),
+                        cancel: Some(Arc::new(|| {})),
+                    },
+                    Box::new(|| {}),
+                ));
             }
-            Some(e) => e,
+            return Ok((
+                LockContext {
+                    ctx: lctx,
+                    cancel: Some(Arc::new(|| {})),
+                },
+                Box::new(move || release(hs)),
+            ));
         };
         release(hs);
         // A lost lease cancels the context of a later wait; only the

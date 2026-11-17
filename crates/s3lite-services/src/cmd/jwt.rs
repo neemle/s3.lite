@@ -92,9 +92,8 @@ async fn metricsSigningKey(token: &str, req: &http::Request) -> Result<Vec<u8>> 
 // Returns nil if the request is authenticated. AuthTokenError::NoAuthToken if token missing.
 // Returns AuthTokenError::Authentication for all other errors.
 pub async fn metricsRequestAuthenticateWith(auth: &AuthCtx<'_>, req: &http::Request) -> Result<(Option<xjwt::MapClaims>, Vec<String>, bool)> {
-    let token = match authorization_token(req) {
-        Some(token) => token,
-        None => return Err(AuthTokenError::NoAuthToken.into()),
+    let Some(token) = authorization_token(req) else {
+        return Err(AuthTokenError::NoAuthToken.into());
     };
     let mut claims = xjwt::NewMapClaims();
     // The parser's key lookup is a sync callback: the (async) lookup runs first, from the token's unverified access

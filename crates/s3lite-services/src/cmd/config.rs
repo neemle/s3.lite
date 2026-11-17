@@ -34,20 +34,14 @@ pub async fn listServerConfigHistory(ctx: &Ctx, objAPI: &dyn ObjectLayer, withDa
                 ..Default::default()
             };
             if withData {
-                let data = match readConfig(ctx, &objAPI, &obj.Name).await {
-                    Ok(d) => d,
-                    Err(_) => {
-                        // ignore history file if not readable.
-                        continue;
-                    }
+                let Ok(data) = readConfig(ctx, &objAPI, &obj.Name).await else {
+                    // ignore history file if not readable.
+                    continue;
                 };
 
-                let data = match decryptData(ctx, &data, &obj.Name).await {
-                    Ok(d) => d,
-                    Err(_) => {
-                        // ignore history file that cannot be loaded.
-                        continue;
-                    }
+                let Ok(data) = decryptData(ctx, &data, &obj.Name).await else {
+                    // ignore history file that cannot be loaded.
+                    continue;
                 };
 
                 cfgEntry.Data = String::from_utf8_lossy(&data).to_string();
@@ -160,9 +154,8 @@ pub struct ConfigSys {
 impl ConfigSys {
     /// Init - initializes config system from config.json.
     pub async fn Init(&self, objAPI: Option<&dyn ObjectLayer>) -> Result<()> {
-        let objAPI = match objAPI {
-            None => return Err(RequestError::InvalidArgument.into()),
-            Some(o) => o,
+        let Some(objAPI) = objAPI else {
+            return Err(RequestError::InvalidArgument.into());
         };
 
         initConfigWith(self.app, Some(objAPI)).await
@@ -179,9 +172,8 @@ pub fn NewConfigSysWith(app: &'static AppState) -> ConfigSys {
 pub async fn initConfigWith(app: &AppState, objAPI: Option<&dyn ObjectLayer>) -> Result<()> {
     bootstrapTraceMsg(app, "load the configuration");
     let res: Result<()> = async {
-        let objAPI = match objAPI {
-            None => return Err(PeerError::ServerNotInitialized.into()),
-            Some(o) => o,
+        let Some(objAPI) = objAPI else {
+            return Err(PeerError::ServerNotInitialized.into());
         };
 
         let mut srvCfg = readConfigWithoutMigrateWith(app, &GlobalContext, objAPI).await?;

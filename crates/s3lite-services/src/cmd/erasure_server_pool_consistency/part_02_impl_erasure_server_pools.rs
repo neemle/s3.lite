@@ -20,9 +20,9 @@ impl erasureServerPools {
             return Ok(());
         }
 
-        let (lc, lifecycleUpdatedAt) = match self.deps.buckets.bucket_metadata_sys.GetLifecycleConfig(bucket).await {
-            Ok(v) => v,
-            Err(_) => return Err(Error::new(PreConditionFailed {})),
+        let Ok((lc, lifecycleUpdatedAt)) = self.deps.buckets.bucket_metadata_sys.GetLifecycleConfig(bucket).await
+        else {
+            return Err(Error::new(PreConditionFailed {}));
         };
         for pending in expired {
             if pending.lifecycleUpdatedAt != lifecycleUpdatedAt {

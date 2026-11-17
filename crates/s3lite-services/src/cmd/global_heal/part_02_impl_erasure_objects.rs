@@ -29,9 +29,16 @@ impl erasureObjects {
         let heal = self.deps.heal;
         let ilm = self.deps.ilm;
         let app = self.deps.app;
-        let bgSeq = match self.deps.heal.background_heal_state.getHealSequenceByToken(bgHealingUUID).0 {
-            Some(s) => s,
-            None => return Err(anyhow!("no local healing sequence initialized, unable to heal the drive")),
+        let Some(bgSeq) = self
+            .deps
+            .heal
+            .background_heal_state
+            .getHealSequenceByToken(bgHealingUUID)
+            .0
+        else {
+            return Err(anyhow!(
+                "no local healing sequence initialized, unable to heal the drive"
+            ));
         };
 
         let scanMode = madmin::HealNormalScan;
@@ -40,9 +47,8 @@ impl erasureObjects {
         // is modified in place by tracker.
         let healBuckets: Vec<String> = buckets.to_vec();
 
-        let objAPI = match newObjectLayerFn() {
-            None => return Err(PeerError::ServerNotInitialized.into()),
-            Some(o) => o,
+        let Some(objAPI) = newObjectLayerFn() else {
+            return Err(PeerError::ServerNotInitialized.into());
         };
         let mut healInPool: Arc<dyn Fn(Ctx, String, String, String, madmin::HealOpts) -> BoxFuture<'static, Result<madmin::HealResultItem>> + Send + Sync> = {
             let er2 = er.clone();
@@ -391,35 +397,42 @@ impl erasureObjects {
                             let encodedEntryName = encodeDirObject(&entry.name);
 
                             let mut result: healEntryResult;
-                            let fivs = match entry.allFileInfoVersions(&bucket) {
-                                Err(_) => {
-                                    match healInPool(ctx.clone(), bucket.clone(), encodedEntryName.clone(), String::new(),
-                                        madmin::HealOpts {
-                                            ScanMode: scanMode,
-                                            Remove: healDeleteDangling,
-                                            ..Default::default()
-                                        }).await
-                                    {
-                                        Err(err) => {
-                                            if isErrObjectNotFound(&err) || isErrVersionNotFound(&err) {
-                                                // queueing happens across namespace, ignore
-                                                // objects that are not found.
-                                                return;
-                                            }
-                                            result = healEntryFailure(0);
-                                            bgSeq.countFailed(madmin::HealItemObject);
-                                            healingLogIf(&ctx, &anyhow!("unable to heal object {}/{}: {}", bucket, entry.name, err), &[]);
+                            let Ok(fivs) = entry.allFileInfoVersions(&bucket) else {
+                                match healInPool(
+                                    ctx.clone(),
+                                    bucket.clone(),
+                                    encodedEntryName.clone(),
+                                    String::new(),
+                                    madmin::HealOpts {
+                                        ScanMode: scanMode,
+                                        Remove: healDeleteDangling,
+                                        ..Default::default()
+                                    },
+                                )
+                                .await
+                                {
+                                    Err(err) => {
+                                        if isErrObjectNotFound(&err) || isErrVersionNotFound(&err) {
+                                            // queueing happens across namespace, ignore
+                                            // objects that are not found.
+                                            return;
                                         }
-                                        Ok(res) => {
-                                            bgSeq.countHealed(madmin::HealItemObject);
-                                            result = healEntrySuccess(res.ObjectSize as u64);
-                                        }
+                                        result = healEntryFailure(0);
+                                        bgSeq.countFailed(madmin::HealItemObject);
+                                        healingLogIf(
+                                            &ctx,
+                                            &anyhow!("unable to heal object {}/{}: {}", bucket, entry.name, err),
+                                            &[],
+                                        );
                                     }
-
-                                    send(result).await;
-                                    return;
+                                    Ok(res) => {
+                                        bgSeq.countHealed(madmin::HealItemObject);
+                                        result = healEntrySuccess(res.ObjectSize as u64);
+                                    }
                                 }
-                                Ok(f) => f,
+
+                                send(result).await;
+                                return;
                             };
 
                             let mut versionNotFound = 0;

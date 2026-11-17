@@ -282,10 +282,7 @@ pub fn danglingMetaErrsCount(cerrs: &[Option<Error>]) -> (i64, i64) {
     let mut notFoundCount: i64 = 0;
     let mut nonActionableCount: i64 = 0;
     for readErr in cerrs {
-        let readErr = match readErr {
-            None => continue,
-            Some(e) => e,
-        };
+        let Some(readErr) = readErr else { continue };
         if s3lite_errkit::has(readErr, &StorageError::FileNotFound) || s3lite_errkit::has(readErr, &StorageError::FileVersionNotFound) {
             notFoundCount += 1;
         } else {

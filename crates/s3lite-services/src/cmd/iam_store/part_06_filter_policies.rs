@@ -27,9 +27,8 @@ pub fn filterPolicies(cache: &iamCache, policyName: &str, bucketName: &str) -> (
         if policy == "" {
             continue;
         }
-        let p = match cache.iamPolicyDocsMap.get(&policy) {
-            None => continue,
-            Some(p) => p,
+        let Some(p) = cache.iamPolicyDocsMap.get(&policy) else {
+            continue;
         };
         if bucketName == "" || p.Policy.MatchResource(bucketName) {
             policies.push(policy.clone());
@@ -248,9 +247,8 @@ impl IAMStoreSys {
             });
         }
 
-        let ui = match cache.iamUsersMap.get(name) {
-            None => return Err(anyhow::Error::new(IamError::NoSuchUser)),
-            Some(ui) => ui,
+        let Some(ui) = cache.iamUsersMap.get(name) else {
+            return Err(anyhow::Error::new(IamError::NoSuchUser));
         };
         let cred = &ui.Credentials;
         if cred.IsTemp() || cred.IsServiceAccount() {

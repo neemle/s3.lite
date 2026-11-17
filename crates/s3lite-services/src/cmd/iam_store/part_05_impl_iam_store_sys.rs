@@ -216,9 +216,8 @@ impl IAMStoreSys {
             if policy == "" {
                 continue;
             }
-            let v = match cache.iamPolicyDocsMap.get(policy) {
-                None => return Err(anyhow::Error::new(IamError::NoSuchPolicy)),
-                Some(v) => v,
+            let Some(v) = cache.iamPolicyDocsMap.get(policy) else {
+                return Err(anyhow::Error::new(IamError::NoSuchPolicy));
             };
             toMerge.push(v.Policy.clone());
         }

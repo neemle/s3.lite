@@ -217,13 +217,10 @@ impl IAMObjectStore {
         }
 
         if u.Credentials.SessionToken != "" {
-            let jwtClaims = match extractJWTClaims(&u) {
-                Ok(c) => c,
-                Err(_) => {
-                    // During startup the site signing key may not be available yet.
-                    // Reject this load without deleting a credential that has not expired.
-                    return (UserIdentity::default(), Err(anyhow::Error::new(IamError::NoSuchUser)));
-                }
+            let Ok(jwtClaims) = extractJWTClaims(&u) else {
+                // During startup the site signing key may not be available yet.
+                // Reject this load without deleting a credential that has not expired.
+                return (UserIdentity::default(), Err(anyhow::Error::new(IamError::NoSuchUser)));
             };
             u.Credentials.Claims = jwtClaims.Map().into_iter().collect();
         }

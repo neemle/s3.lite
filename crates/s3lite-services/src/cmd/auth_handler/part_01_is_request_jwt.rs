@@ -85,9 +85,8 @@ pub fn isRequestPresignedSignatureV2(r: &http::Request) -> bool {
 
 // Verify if request has AWS Post policy Signature Version '4'.
 pub fn isRequestPostPolicySignatureV4(r: &http::Request) -> bool {
-    let mediaType = match r.Header.Get(xhttp::ContentType).parse::<mime::Mime>() {
-        Ok(mediaType) => mediaType,
-        Err(_) => return false,
+    let Ok(mediaType) = r.Header.Get(xhttp::ContentType).parse::<mime::Mime>() else {
+        return false;
     };
     mediaType.essence_str() == mime::MULTIPART_FORM_DATA.essence_str() && r.Method == http::MethodPost
 }

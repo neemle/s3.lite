@@ -77,10 +77,7 @@ impl ilmIncompleteStats {
 // ilmExpiryNotDone classifies the error of an ILM expiry that did not remove
 // what it addressed. A version that is already gone is not counted.
 pub fn ilmExpiryNotDone(err: Option<&Error>) -> (String, bool) {
-    let err = match err {
-        None => return ("".to_string(), false),
-        Some(e) => e,
-    };
+    let Some(err) = err else { return ("".to_string(), false) };
     if isErrObjectNotFound(err) || isErrVersionNotFound(err) {
         return ("".to_string(), false);
     } else if s3lite_errkit::has(err, &DeleteAllError::DeleteAllTiered) {

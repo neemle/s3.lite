@@ -42,9 +42,13 @@ impl erasureObjects {
         }
 
         // Get start part index and offset.
-        let (mut partIndex, mut partOffset) = match fi.ObjectToPartOffset(&GlobalContext, startOffset) {
-            Ok(v) => v,
-            Err(_) => return Err(InvalidRange { OffsetBegin: startOffset, OffsetEnd: length, ResourceSize: fi.Size }.into()),
+        let Ok((mut partIndex, mut partOffset)) = fi.ObjectToPartOffset(&GlobalContext, startOffset) else {
+            return Err(InvalidRange {
+                OffsetBegin: startOffset,
+                OffsetEnd: length,
+                ResourceSize: fi.Size,
+            }
+            .into());
         };
 
         // Calculate endOffset according to length
@@ -54,9 +58,13 @@ impl erasureObjects {
         }
 
         // Get last part index to read given length.
-        let (lastPartIndex, _) = match fi.ObjectToPartOffset(&GlobalContext, endOffset) {
-            Ok(v) => v,
-            Err(_) => return Err(InvalidRange { OffsetBegin: startOffset, OffsetEnd: length, ResourceSize: fi.Size }.into()),
+        let Ok((lastPartIndex, _)) = fi.ObjectToPartOffset(&GlobalContext, endOffset) else {
+            return Err(InvalidRange {
+                OffsetBegin: startOffset,
+                OffsetEnd: length,
+                ResourceSize: fi.Size,
+            }
+            .into());
         };
 
         let mut totalBytesRead: i64 = 0;

@@ -70,9 +70,8 @@ impl<'a> ConfigApplier<'a> {
     }
 
     pub async fn applyDynamicConfigForSubSys(&self, ctx: &Ctx, objAPI: Option<&dyn ObjectLayer>, s: &config::Config, subSys: &str) -> Result<()> {
-        let objAPI = match objAPI {
-            None => return Err(PeerError::ServerNotInitialized.into()),
-            Some(o) => o,
+        let Some(objAPI) = objAPI else {
+            return Err(PeerError::ServerNotInitialized.into());
         };
         let args = ApplyArgs { ctx, s, driveCounts: objAPI.SetDriveCounts(), legacy: objAPI.Legacy() };
         self.applyWith(&args, subSys).await

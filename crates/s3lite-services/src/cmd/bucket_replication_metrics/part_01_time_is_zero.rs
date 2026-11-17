@@ -64,9 +64,8 @@ impl queueCache {
 
     pub fn getBucketStats(&self, bucket: &str) -> InQueueMetric {
         let q = self.RWMutex.read();
-        let v = match q.bucketStats.get(bucket) {
-            Some(v) => v,
-            None => return InQueueMetric::default(),
+        let Some(v) = q.bucketStats.get(bucket) else {
+            return InQueueMetric::default();
         };
         InQueueMetric {
             Curr: QStat { Bytes: v.nowBytes.load(Ordering::SeqCst) as f64, Count: v.nowCount.load(Ordering::SeqCst) as f64 },

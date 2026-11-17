@@ -17,9 +17,8 @@ use super::*;
 pub fn reconcileStoredObjectTags(metadata: &mut HashMap<String, String>, storedTags: &str, storedTimestamp: impl AsRef<str>) {
     let storedTimestamp: &str = storedTimestamp.as_ref();
     let key = format!("{}{}", ReservedMetadataPrefixLower, TaggingTimestamp);
-    let stamp = match time_ParseRFC3339Nano(storedTimestamp) {
-        Ok(stamp) => stamp,
-        Err(_) => return,
+    let Ok(stamp) = time_ParseRFC3339Nano(storedTimestamp) else {
+        return;
     };
     let incoming = time_ParseRFC3339Nano(metadata.get(&key).map(std::string::String::as_str).unwrap_or(""));
     if incoming.is_err() || !(stamp < *incoming.as_ref().unwrap()) {
@@ -32,9 +31,8 @@ pub fn reconcileStoredObjectTags(metadata: &mut HashMap<String, String>, storedT
 // a request's clock or lock acquisition order is behind the stored revision.
 // Replica writes use reconcileStoredObjectTags instead of minting a revision.
 pub fn monotonicMetadataTimestamp(incoming: &str, stored: &str) -> String {
-    let requested = match time_ParseRFC3339Nano(incoming) {
-        Ok(t) => t,
-        Err(_) => return incoming.to_string(),
+    let Ok(requested) = time_ParseRFC3339Nano(incoming) else {
+        return incoming.to_string();
     };
     let current = time_ParseRFC3339Nano(stored);
     if current.is_err() || requested > *current.as_ref().unwrap() {

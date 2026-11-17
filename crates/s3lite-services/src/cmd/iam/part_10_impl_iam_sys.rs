@@ -73,27 +73,24 @@ impl IAMSys {
         }
 
         // If the credential is temporary, perform STS related checks.
-        let (ok, parentUser) = match self.IsTempUser(&args.AccountName) {
-            Ok(v) => v,
-            Err(_) => return false,
+        let Ok((ok, parentUser)) = self.IsTempUser(&args.AccountName) else {
+            return false;
         };
         if ok {
             return self.IsAllowedSTS(args, &parentUser).await;
         }
 
         // If the credential is for a service account, perform related check
-        let (ok, parentUser) = match self.IsServiceAccount(&args.AccountName) {
-            Ok(v) => v,
-            Err(_) => return false,
+        let Ok((ok, parentUser)) = self.IsServiceAccount(&args.AccountName) else {
+            return false;
         };
         if ok {
             return self.IsAllowedServiceAccount(args, &parentUser).await;
         }
 
         // Continue with the assumption of a regular user
-        let policies = match self.PolicyDBGet(&args.AccountName, &args.Groups).await {
-            Ok(p) => p,
-            Err(_) => return false,
+        let Ok(policies) = self.PolicyDBGet(&args.AccountName, &args.Groups).await else {
+            return false;
         };
 
         if policies.len() == 0 {

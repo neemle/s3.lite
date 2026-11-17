@@ -85,9 +85,10 @@ pub async fn getDecryptedETag(headers: &http::Header, objInfo: &ObjectInfo, copy
         return objInfo.ETag[objInfo.ETag.len() - 32..].to_string();
     }
 
-    let objectEncryptionKey = match decryptObjectMeta(&key[..], &objInfo.Bucket, &objInfo.Name, &objInfo.UserDefined).await {
-        Ok(k) => k,
-        Err(_) => return objInfo.ETag.clone(),
+    let Ok(objectEncryptionKey) =
+        decryptObjectMeta(&key[..], &objInfo.Bucket, &objInfo.Name, &objInfo.UserDefined).await
+    else {
+        return objInfo.ETag.clone();
     };
     tryDecryptETag(&objectEncryptionKey, &objInfo.ETag, true)
 }
@@ -103,13 +104,11 @@ pub fn tryDecryptETag(key: &[u8], encryptedETag: &str, isSSES3: bool) -> String 
     let mut objectKey = crypto::ObjectKey([0u8; 32]);
     let n = std::cmp::min(32, key.len());
     objectKey.0[..n].copy_from_slice(&key[..n]);
-    let encBytes = match hex::decode(encryptedETag) {
-        Ok(b) => b,
-        Err(_) => return encryptedETag.to_string(),
+    let Ok(encBytes) = hex::decode(encryptedETag) else {
+        return encryptedETag.to_string();
     };
-    let etagBytes = match objectKey.UnsealETag(&encBytes) {
-        Ok(b) => b,
-        Err(_) => return encryptedETag.to_string(),
+    let Ok(etagBytes) = objectKey.UnsealETag(&encBytes) else {
+        return encryptedETag.to_string();
     };
     hex::encode(etagBytes)
 }
@@ -152,24 +151,18 @@ impl ObjectInfoEncRange for ObjectInfo {
             sizes = vec![0i64; o.Parts.len()];
             let mut totalSize: i64 = 0;
             for (i, part) in o.Parts.iter().enumerate() {
-                let partSize = match sio::DecryptedSize(part.Size as u64) {
-                    Ok(s) => s,
-                    Err(_) => {
-                        let err = anyhow::Error::new(TamperError::ObjectTampered);
-                        return (encOff, encLength, skipLen, seqNumber, partStart, Some(err));
-                    }
+                let Ok(partSize) = sio::DecryptedSize(part.Size as u64) else {
+                    let err = anyhow::Error::new(TamperError::ObjectTampered);
+                    return (encOff, encLength, skipLen, seqNumber, partStart, Some(err));
                 };
                 sizes[i] = partSize as i64;
                 totalSize += partSize as i64;
             }
             decObjSize = totalSize;
         } else {
-            let partSize = match sio::DecryptedSize(o.Size as u64) {
-                Ok(s) => s,
-                Err(_) => {
-                    let err = anyhow::Error::new(TamperError::ObjectTampered);
-                    return (encOff, encLength, skipLen, seqNumber, partStart, Some(err));
-                }
+            let Ok(partSize) = sio::DecryptedSize(o.Size as u64) else {
+                let err = anyhow::Error::new(TamperError::ObjectTampered);
+                return (encOff, encLength, skipLen, seqNumber, partStart, Some(err));
             };
             sizes = vec![partSize as i64];
             decObjSize = sizes[0];
