@@ -7,15 +7,12 @@ use crate::client::EtcdClient;
 use std::sync::LazyLock;
 
 pub fn etcdErrToErr(err: Option<Error>, etcdEndpoints: &[String]) -> Result<()> {
-    let err = match err {
-        None => return Ok(()),
-        Some(e) => e,
-    };
+    let Some(err) = err else { return Ok(()) };
     // TODO(port): switch err { case context.DeadlineExceeded } -- compared by message
     if err.to_string() == s3lite_ctx::CtxError::DeadlineExceeded.to_string() {
         Err(anyhow!("{} {:?}", EtcdError::Unreachable, etcdEndpoints))
     } else {
-        Err(anyhow!("unexpected error {} from etcd, please check your endpoints {:?}", err, etcdEndpoints))
+        Err(anyhow!("unexpected error {err} from etcd, please check your endpoints {etcdEndpoints:?}"))
     }
 }
 
@@ -40,7 +37,7 @@ pub async fn saveKeyEtcdWithTTL(ctx: &Ctx, client: &EtcdClient, key: &str, data:
 }
 
 pub async fn saveKeyEtcd(ctx: &Ctx, client: &EtcdClient, key: &str, data: &[u8], opts: &[options]) -> Result<()> {
-    if opts.len() > 0 {
+    if !opts.is_empty() {
         return saveKeyEtcdWithTTL(ctx, client, key, data, opts[0].ttl).await;
     }
     let res = withTimeout(ctx, client.put(key, data, None)).await;

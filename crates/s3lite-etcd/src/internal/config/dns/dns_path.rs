@@ -30,7 +30,7 @@ fn path_Clean(p: &str) -> String {
     }
     let joined = out.join("/");
     if rooted {
-        format!("/{}", joined)
+        format!("/{joined}")
     } else if joined.is_empty() {
         ".".to_string()
     } else {
@@ -67,7 +67,7 @@ fn dns_Fqdn(s: &str) -> String {
     if dns_IsFqdn(s) {
         return s.to_string();
     }
-    format!("{}.", s)
+    format!("{s}.")
 }
 
 // miekg/dns SplitDomainName
@@ -111,8 +111,8 @@ pub fn msgPath(s: &str, prefix: &str) -> String {
 // dnsJoin joins labels to form a fully qualified domain name. If the last label is
 // the root label it is ignored. Not other syntax checks are performed.
 pub fn dnsJoin(labels: &[&str]) -> String {
-    if labels.len() == 0 {
-        return "".to_string();
+    if labels.is_empty() {
+        return String::new();
     }
     let ll = labels.len();
     if labels[ll - 1] == "." {

@@ -113,7 +113,7 @@ fn an_srv_record_round_trips_and_never_serialises_its_key() {
     );
     assert_eq!((r.TargetStrip, r.Group.as_str()), (1, "g"));
     assert_eq!(r.Port.as_ref().unwrap().as_i64(), Some(80));
-    let mut keyed = r.clone();
+    let mut keyed = r;
     keyed.Key = "ignored".into();
     let back: serde_json::Value = serde_json::to_value(&keyed).unwrap();
     assert!(back.get("Key").is_none() && back.get("key").is_none());

@@ -29,12 +29,12 @@ pub static DefaultKVS: std::sync::LazyLock<config::KVS> = std::sync::LazyLock::n
     config::KVS(vec![
         config::KV {
             Key: Endpoints.to_string(),
-            Value: "".to_string(),
+            Value: String::new(),
             ..Default::default()
         },
         config::KV {
             Key: PathPrefix.to_string(),
-            Value: "".to_string(),
+            Value: String::new(),
             ..Default::default()
         },
         config::KV {
@@ -44,12 +44,12 @@ pub static DefaultKVS: std::sync::LazyLock<config::KVS> = std::sync::LazyLock::n
         },
         config::KV {
             Key: ClientCert.to_string(),
-            Value: "".to_string(),
+            Value: String::new(),
             ..Default::default()
         },
         config::KV {
             Key: ClientCertKey.to_string(),
-            Value: "".to_string(),
+            Value: String::new(),
             ..Default::default()
         },
     ])
@@ -79,7 +79,7 @@ pub fn parseEndpoints(endpoints: &str) -> Result<(Vec<String>, bool)> {
     for endpoint in &etcdEndpoints {
         let u = xnet::ParseHTTPURL(endpoint)?;
         if etcdSecure && u.Scheme.as_str() == "http" {
-            return Err(config::Errorf(&format!("all endpoints should be https or http: {}", endpoint)).into());
+            return Err(config::Errorf(&format!("all endpoints should be https or http: {endpoint}")).into());
         }
         // If one of the endpoint is https, we will use https directly.
         etcdSecure = etcdSecure || u.Scheme.as_str() == "https";

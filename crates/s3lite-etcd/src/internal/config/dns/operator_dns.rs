@@ -91,7 +91,7 @@ impl Store for OperatorDNS {
             if status == reqwest::StatusCode::CONFLICT {
                 return Err(anyhow::Error::new(ErrBucketConflict(super::Error { Bucket: bucket.to_string(), Err: anyhow!(errorString) })));
             }
-            return Err(newError(bucket, anyhow!("service create for bucket {} failed with status {}, error {}", bucket, status, errorString)));
+            return Err(newError(bucket, anyhow!("service create for bucket {bucket} failed with status {status}, error {errorString}")));
         }
         // defer xhttp.DrainBody(resp.Body)
         let _ = resp.bytes().await; // drain body
@@ -108,7 +108,7 @@ impl Store for OperatorDNS {
         let status = resp.status();
         let _ = resp.bytes().await; // drain body
         if status != reqwest::StatusCode::OK {
-            return Err(anyhow!("request to delete the service for bucket {}, failed with status {}", bucket, status));
+            return Err(anyhow!("request to delete the service for bucket {bucket}, failed with status {status}"));
         }
         Ok(())
     }

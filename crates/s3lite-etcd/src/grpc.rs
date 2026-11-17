@@ -128,7 +128,7 @@ impl KvBackend for GrpcBackend {
         keeper.keep_alive().await?;
         match responses.message().await? {
             Some(r) if r.ttl() > 0 => Ok(()),
-            _ => Err(anyhow!("lease {} is gone", lease)),
+            _ => Err(anyhow!("lease {lease} is gone")),
         }
     }
 

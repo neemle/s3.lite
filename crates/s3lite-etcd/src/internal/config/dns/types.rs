@@ -5,7 +5,7 @@ use super::*;
 use crate::prelude::*;
 
 pub const defaultTTL: u32 = 30;
-pub const defaultContextTimeout: Duration = Duration::from_secs(5 * 60);
+pub const defaultContextTimeout: Duration = Duration::from_mins(5);
 
 // helper for serde: Go's `omitempty`
 pub fn omitempty<T: Default + PartialEq>(v: &T) -> bool {

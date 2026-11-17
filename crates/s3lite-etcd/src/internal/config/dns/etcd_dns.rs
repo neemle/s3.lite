@@ -90,7 +90,7 @@ impl Store for CoreDNS {
     async fn List(&self) -> Result<HashMap<String, Vec<SrvRecord>>> {
         let mut srvRecords: HashMap<String, Vec<SrvRecord>> = HashMap::new();
         for domainName in &self.domainNames {
-            let key = msgPath(&format!("{}.", domainName), &self.prefixPath);
+            let key = msgPath(&format!("{domainName}."), &self.prefixPath);
             let records = self.list(&(key + etcdPathSeparator), true).await?;
             for record in records {
                 if record.Key == "" {
@@ -106,7 +106,7 @@ impl Store for CoreDNS {
     async fn Get(&self, bucket: &str) -> Result<Vec<SrvRecord>> {
         let mut srvRecords: Vec<SrvRecord> = Vec::new();
         for domainName in &self.domainNames {
-            let key = msgPath(&format!("{}.{}.", bucket, domainName), &self.prefixPath);
+            let key = msgPath(&format!("{bucket}.{domainName}."), &self.prefixPath);
             let records = self.list(&key, false).await?;
             // Make sure we have record.Key is empty
             // this can only happen when record.Key
@@ -120,7 +120,7 @@ impl Store for CoreDNS {
                 srvRecords.push(record);
             }
         }
-        if srvRecords.len() == 0 {
+        if srvRecords.is_empty() {
             return Err(anyhow::Error::new(DnsError::NoEntriesFound));
         }
         Ok(srvRecords)
@@ -135,7 +135,7 @@ impl Store for CoreDNS {
         for ip in &self.domainIPs {
             let bucketMsg = newCoreDNSMsg(ip, &self.domainPort, defaultTTL, t)?;
             for domainName in &self.domainNames {
-                let mut key = msgPath(&format!("{}.{}", bucket, domainName), &self.prefixPath);
+                let mut key = msgPath(&format!("{bucket}.{domainName}"), &self.prefixPath);
                 key = key + etcdPathSeparator + ip;
                 let res = withDefaultTimeout(etcdClient.put(&key, &bucketMsg, None)).await;
                 if let Err(err) = res {
@@ -151,7 +151,7 @@ impl Store for CoreDNS {
     async fn Delete(&self, bucket: &str) -> Result<()> {
         let etcdClient = self.etcdClient.as_ref().ok_or_else(|| anyhow!("etcd client is nil"))?;
         for domainName in &self.domainNames {
-            let key = msgPath(&format!("{}.{}.", bucket, domainName), &self.prefixPath);
+            let key = msgPath(&format!("{bucket}.{domainName}."), &self.prefixPath);
             withDefaultTimeout(etcdClient.delete_prefix(&(key + etcdPathSeparator))).await?;
         }
         Ok(())
@@ -232,7 +232,7 @@ pub fn NewCoreDNSWith(etcdClient: EtcdClient, setters: Vec<EtcdOption>) -> Resul
         setter(&mut args);
     }
 
-    if args.domainNames.len() == 0 || args.domainIPs.is_empty() {
+    if args.domainNames.is_empty() || args.domainIPs.is_empty() {
         return Err(anyhow!("invalid argument"));
     }
 

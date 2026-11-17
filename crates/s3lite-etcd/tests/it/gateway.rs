@@ -114,10 +114,10 @@ impl Mem {
         let mut st = self.state.lock();
         st.log.push(Logged { path: path.to_string(), body });
         if let Some(m) = &st.fail {
-            return Err(anyhow!("{}", m));
+            return Err(anyhow!("{m}"));
         }
         match &st.fail_path {
-            Some((p, m)) if p == path => Err(anyhow!("{}", m)),
+            Some((p, m)) if p == path => Err(anyhow!("{m}")),
             _ => Ok(()),
         }
     }
@@ -200,7 +200,7 @@ impl KvBackend for Mem {
         if self.state.lock().leases.contains_key(&lease) {
             return Ok(());
         }
-        Err(anyhow!("lease {} is gone", lease))
+        Err(anyhow!("lease {lease} is gone"))
     }
 
     async fn watch(&self, prefix: Vec<u8>) -> Result<Box<dyn RawWatch>> {

@@ -120,7 +120,7 @@ async fn a_server_error_is_surfaced() {
 #[tokio::test]
 async fn endpoints_are_the_ones_of_the_backend() {
     let gw = Gateway::start().await;
-    assert_eq!(gw.client("").endpoints(), vec![gw.endpoint.clone()]);
+    assert_eq!(gw.client("").endpoints(), vec![gw.endpoint]);
 }
 
 #[tokio::test]
