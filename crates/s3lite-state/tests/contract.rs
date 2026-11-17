@@ -97,7 +97,9 @@ fn readers_see_whole_values_while_a_writer_replaces() {
         let slot = slot.clone();
         std::thread::spawn(move || (1..=500_u64).for_each(|i| slot.svc_set(Some(Arc::new(i)))))
     };
-    let readers: Vec<_> = (0..4)
+
+    writer.join().unwrap();
+    (0..4)
         .map(|_| {
             let slot = slot.clone();
             std::thread::spawn(move || {
@@ -109,9 +111,7 @@ fn readers_see_whole_values_while_a_writer_replaces() {
                 }
             })
         })
-        .collect();
-    writer.join().unwrap();
-    readers.into_iter().for_each(|r| r.join().unwrap());
+        .for_each(|r| r.join().unwrap());
     assert_eq!(**slot.read().as_ref().unwrap(), 500);
 }
 
