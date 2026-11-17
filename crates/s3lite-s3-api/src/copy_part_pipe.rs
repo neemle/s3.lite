@@ -53,7 +53,7 @@ impl Stage {
         if !crypto::IsEncrypted(ud).1 {
             return Ok(());
         }
-        let ssec = crypto::SSEC.IsRequested(&w.shim.Header);
+        let ssec = crypto::SSEC.IsRequested(&w.shim.Header.to_header_map());
         if (!ssec && crypto::SSEC.IsEncrypted(ud)) || (ssec && crypto::S3.IsEncrypted(ud)) {
             return Err(from_code(ErrSSEMultipartEncrypted));
         }
@@ -87,7 +87,7 @@ impl Stage {
 
 /// The compressor over the verified plain content; what it hands on is of unknown size, its ETag is the content's.
 fn compress(w: &Write, first: &Arc<hash::Reader>, span: &Span, encrypted: bool) -> S3Result<(Arc<hash::Reader>, Option<IndexFn>, CloseGuard)> {
-    let wants_encryption = crypto::Requested(&w.shim.Header) || encrypted;
+    let wants_encryption = crypto::Requested(&w.shim.Header.to_header_map()) || encrypted;
     let (s2c, cb) = newS2CompressReader(Box::new(hash::ArcReaderIo(first.clone())), span.length, wants_encryption);
     let s2c: Arc<dyn s3lite_rt::io::ReadCloser> = Arc::from(s2c);
     let stream = Chain::wrap(Box::new(CloserRead(s2c.clone())), first.clone()).boxed();

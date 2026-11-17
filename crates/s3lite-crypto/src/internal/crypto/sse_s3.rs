@@ -22,7 +22,7 @@ impl Type for sses3 {
         "SSE-S3".to_string()
     }
 
-    fn IsRequested(&self, h: &crate::vendor::net_http::Header) -> bool {
+    fn IsRequested(&self, h: &http::HeaderMap) -> bool {
         let ok = h.contains_key(xhttp::AmzServerSideEncryption);
         // Return only true if the SSE header is specified and does not contain the SSE-KMS value
         ok && !headerGet(h, xhttp::AmzServerSideEncryption).eq_ignore_ascii_case(xhttp::AmzEncryptionKMS)
@@ -41,7 +41,7 @@ impl Type for sses3 {
 impl sses3 {
     // ParseHTTP parses the SSE-S3 related HTTP headers and checks
     // whether they contain valid values.
-    pub fn ParseHTTP(&self, h: &crate::vendor::net_http::Header) -> Result<()> {
+    pub fn ParseHTTP(&self, h: &http::HeaderMap) -> Result<()> {
         if headerGet(h, xhttp::AmzServerSideEncryption) != xhttp::AmzEncryptionAES {
             return Err(anyhow::Error::new(SseError::InvalidEncryptionMethod).into());
         }

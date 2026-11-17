@@ -7,7 +7,6 @@ use std::time::Instant;
 use std::sync::LazyLock;
 use crate::kms_go::kms as kmsgo;
 use super::super::conn::conn;
-use crate::vendor::net_http::StatusInternalServerError;
 use crate::internal::admin_types;
 use super::*;
 
@@ -314,7 +313,7 @@ impl KMS {
         };
 
         if let Some(s3Err) = s3lite_errkit::find::<_, Error>(&err)
-            && s3Err.Code >= StatusInternalServerError {
+            && s3Err.Code >= i32::from(http::StatusCode::INTERNAL_SERVER_ERROR.as_u16()) {
                 k.reqFail.fetch_add(1, Ordering::SeqCst);
                 return;
             }

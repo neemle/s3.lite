@@ -86,7 +86,7 @@ impl Init {
 
     /// The encryption metadata of the upload (sealed key, algorithm); the parts and the completion read it back.
     async fn encryption(&mut self) -> S3Result<()> {
-        if !crypto::Requested(&self.w.shim.Header) {
+        if !crypto::Requested(&self.w.shim.Header.to_header_map()) {
             return Ok(());
         }
         put_enc::check_combination(&self.w)?;

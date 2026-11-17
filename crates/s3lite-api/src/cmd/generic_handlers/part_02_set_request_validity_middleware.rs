@@ -105,7 +105,7 @@ pub fn setRequestValidityMiddleware(app: &'static AppState, h: http::Handler) ->
             }
         }
         // Deny SSE-C requests if not made over TLS
-        if !app.rt.is_tls.load(Ordering::SeqCst) && (crypto::SSEC.IsRequested(&r.Header) || crypto::SSECopy.IsRequested(&r.Header)) {
+        if !app.rt.is_tls.load(Ordering::SeqCst) && (crypto::SSEC.IsRequested(&r.Header.to_header_map()) || crypto::SSECopy.IsRequested(&r.Header.to_header_map())) {
             if r.Method == http::MethodHead {
                 if ok {
                     setTraceFuncName(tc.as_ref().unwrap(), "handler.ValidRequest", false);

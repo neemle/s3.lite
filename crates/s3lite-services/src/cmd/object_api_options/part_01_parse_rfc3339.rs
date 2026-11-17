@@ -31,8 +31,8 @@ pub fn getDefaultOpts(header: &http::Header, copySource: bool, metadata: Option<
     opts.Speedtest = !header.Get(globalObjectPerfUserMetadata).is_empty();
 
     if copySource {
-        if crypto::SSECopy.IsRequested(header) {
-            clientKey = match crypto::SSECopy.ParseHTTP(header) {
+        if crypto::SSECopy.IsRequested(&header.to_header_map()) {
+            clientKey = match crypto::SSECopy.ParseHTTP(&header.to_header_map()) {
                 Ok(k) => k,
                 Err(e) => return (opts, Some(e)),
             };
@@ -46,8 +46,8 @@ pub fn getDefaultOpts(header: &http::Header, copySource: bool, metadata: Option<
         return (opts, err);
     }
 
-    if crypto::SSEC.IsRequested(header) {
-        clientKey = match crypto::SSEC.ParseHTTP(header) {
+    if crypto::SSEC.IsRequested(&header.to_header_map()) {
+        clientKey = match crypto::SSEC.ParseHTTP(&header.to_header_map()) {
             Ok(k) => k,
             Err(e) => return (opts, Some(e)),
         };
@@ -58,7 +58,7 @@ pub fn getDefaultOpts(header: &http::Header, copySource: bool, metadata: Option<
         opts.ServerSideEncryption = Some(sse);
         return (opts, err);
     }
-    if crypto::S3.IsRequested(header) || metadata.as_ref().is_some_and(|m| crypto::S3.IsEncrypted(m)) {
+    if crypto::S3.IsRequested(&header.to_header_map()) || metadata.as_ref().is_some_and(|m| crypto::S3.IsEncrypted(m)) {
         opts.ServerSideEncryption = Some(encrypt::NewSSE());
     }
 

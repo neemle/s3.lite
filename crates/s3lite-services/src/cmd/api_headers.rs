@@ -41,7 +41,17 @@ pub fn setCommonHeaders(w: &mut dyn xhttp::ResponseWriter) {
     w.Header().Set(xhttp::AcceptRanges, "bytes");
 
     // Remove sensitive information
-    crypto::RemoveSensitiveHeaders(w.Header());
+    removeSensitive(w.Header());
+}
+
+// crypto::RemoveSensitiveHeaders on a shim header: the names it removes from the converted map are deleted from `h`.
+fn removeSensitive(h: &mut http::Header) {
+    let mut map = h.to_header_map();
+    let before: Vec<::http::HeaderName> = map.keys().cloned().collect();
+    crypto::RemoveSensitiveHeaders(&mut map);
+    for name in before.iter().filter(|n| !map.contains_key(*n)) {
+        h.Del(name.as_str());
+    }
 }
 
 // Encodes the response headers into XML format.

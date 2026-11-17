@@ -23,7 +23,7 @@ impl Type for ssekms {
 
     // IsRequested returns true if the HTTP headers contains
     // at least one SSE-KMS header.
-    fn IsRequested(&self, h: &crate::vendor::net_http::Header) -> bool {
+    fn IsRequested(&self, h: &http::HeaderMap) -> bool {
         if h.contains_key(xhttp::AmzServerSideEncryptionKmsID) {
             return true;
         }
@@ -50,7 +50,7 @@ impl Type for ssekms {
 impl ssekms {
     // ParseHTTP parses the SSE-KMS headers and returns the SSE-KMS key ID
     // and the KMS context on success.
-    pub fn ParseHTTP(&self, h: Option<&crate::vendor::net_http::Header>) -> Result<(String, Option<kms::Context>)> {
+    pub fn ParseHTTP(&self, h: Option<&http::HeaderMap>) -> Result<(String, Option<kms::Context>)> {
         let Some(h) = h else {
             return Err(anyhow::Error::new(SseError::InvalidEncryptionMethod).into());
         };
@@ -61,7 +61,7 @@ impl ssekms {
         }
 
         let mut ctx: Option<kms::Context> = None;
-        let context: Vec<String> = h.Values(xhttp::AmzServerSideEncryptionKmsContext);
+        let context: Vec<&str> = h.get_all(xhttp::AmzServerSideEncryptionKmsContext).iter().filter_map(|v| v.to_str().ok()).collect();
         if h.contains_key(xhttp::AmzServerSideEncryptionKmsContext) {
             let invalidContext = || kms::Error {
                 Code: 400,

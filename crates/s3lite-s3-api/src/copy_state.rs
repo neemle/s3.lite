@@ -171,7 +171,7 @@ impl Job {
             self.info.metadataOnly = false;
         }
         let h = &self.w.shim.Header;
-        let changes = meta_replace(h) || tag_replace(h) || crypto::Requested(h) || crypto::IsSourceEncrypted(&self.info.UserDefined);
+        let changes = meta_replace(h) || tag_replace(h) || crypto::Requested(&h.to_header_map()) || crypto::IsSourceEncrypted(&self.info.UserDefined);
         if !changes && self.info.metadataOnly && self.src_opts.VersionID.is_empty() {
             return Err(from_code(ErrInvalidCopyDest));
         }

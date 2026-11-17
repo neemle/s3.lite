@@ -1,7 +1,7 @@
 //! Request header handling: which SSE type is requested and how the headers parse.
 use super::common::*;
 use s3lite_crypto::internal::crypto::*;
-use s3lite_gostd::vendor::net_http::Header;
+use http::HeaderMap;
 use s3lite_http::internal::http as xhttp;
 
 fn md5_b64(d: &[u8]) -> String {
@@ -9,7 +9,7 @@ fn md5_b64(d: &[u8]) -> String {
     b64(&Md5::digest(d))
 }
 
-fn ssec_headers(key: &[u8], md5_of: &[u8]) -> Header {
+fn ssec_headers(key: &[u8], md5_of: &[u8]) -> HeaderMap {
     hdr(&[
         (xhttp::AmzServerSideEncryptionCustomerAlgorithm, "AES256"),
         (xhttp::AmzServerSideEncryptionCustomerKey, &b64(key)),
@@ -17,7 +17,7 @@ fn ssec_headers(key: &[u8], md5_of: &[u8]) -> Header {
     ])
 }
 
-fn kind(h: Header) -> Option<String> {
+fn kind(h: HeaderMap) -> Option<String> {
     IsRequested(&h).0.map(s3lite_crypto::internal::crypto::Type::String)
 }
 
@@ -51,12 +51,12 @@ fn sse_c_parses_the_client_key_and_checks_its_md5() {
 #[test]
 fn sse_c_rejects_each_malformed_header_with_its_own_error() {
     let ok = ssec_headers(&[1u8; 32], &[1u8; 32]);
-    let mut wrong_alg = ok.Clone();
-    wrong_alg.Set(xhttp::AmzServerSideEncryptionCustomerAlgorithm, "AES128");
-    let mut no_key = ok.Clone();
-    no_key.Del(xhttp::AmzServerSideEncryptionCustomerKey);
-    let mut no_md5 = ok.Clone();
-    no_md5.Del(xhttp::AmzServerSideEncryptionCustomerKeyMD5);
+    let mut wrong_alg = ok.clone();
+    wrong_alg.insert(xhttp::AmzServerSideEncryptionCustomerAlgorithm, "AES128".parse().unwrap());
+    let mut no_key = ok.clone();
+    no_key.remove(xhttp::AmzServerSideEncryptionCustomerKey);
+    let mut no_md5 = ok.clone();
+    no_md5.remove(xhttp::AmzServerSideEncryptionCustomerKeyMD5);
     let short = ssec_headers(&[1u8; 16], &[1u8; 16]);
     let cases = [
         (wrong_alg, "algorithm is not supported"),
@@ -114,6 +114,6 @@ fn sse_kms_rejects_bad_requests() {
 fn sensitive_headers_are_removed() {
     let mut h = hdr(&[(xhttp::AmzServerSideEncryptionCustomerKey, "k"), (xhttp::AmzServerSideEncryptionCopyCustomerKey, "k"), ("X-Keep", "1")]);
     RemoveSensitiveHeaders(&mut h);
-    assert!(!h.Has(xhttp::AmzServerSideEncryptionCustomerKey) && !h.Has(xhttp::AmzServerSideEncryptionCopyCustomerKey));
-    assert_eq!(h.Get("X-Keep"), "1");
+    assert!(!h.contains_key(xhttp::AmzServerSideEncryptionCustomerKey) && !h.contains_key(xhttp::AmzServerSideEncryptionCopyCustomerKey));
+    assert_eq!(h.get("X-Keep").unwrap(), "1");
 }

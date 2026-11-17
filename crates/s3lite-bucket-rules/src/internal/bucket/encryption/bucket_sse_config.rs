@@ -145,7 +145,7 @@ impl BucketSSEConfig {
     /// is nil.
     // Go receiver may be nil; Rust: `b` is Option<&Self>.
     pub fn Apply(b: Option<&BucketSSEConfig>, headers: &mut crate::vendor::net_http::Header, opts: ApplyOptions) {
-        if crypto::Requested(headers) {
+        if crypto::Requested(&headers.to_header_map()) {
             return;
         }
         let Some(b) = b else {

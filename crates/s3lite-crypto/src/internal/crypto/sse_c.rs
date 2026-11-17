@@ -23,7 +23,7 @@ impl Type for ssec {
 
     // IsRequested returns true if the HTTP headers contains
     // at least one SSE-C header. SSE-C copy headers are ignored.
-    fn IsRequested(&self, h: &crate::vendor::net_http::Header) -> bool {
+    fn IsRequested(&self, h: &http::HeaderMap) -> bool {
         if h.contains_key(xhttp::AmzServerSideEncryptionCustomerAlgorithm) {
             return true;
         }
@@ -50,7 +50,7 @@ impl Type for ssec {
 impl ssec {
     // ParseHTTP parses the SSE-C headers and returns the SSE-C client key
     // on success. SSE-C copy headers are ignored.
-    pub fn ParseHTTP(&self, h: &crate::vendor::net_http::Header) -> Result<[u8; 32]> {
+    pub fn ParseHTTP(&self, h: &http::HeaderMap) -> Result<[u8; 32]> {
         let mut key = [0u8; 32];
         if headerGet(h, xhttp::AmzServerSideEncryptionCustomerAlgorithm) != xhttp::AmzEncryptionAES {
             return Err(anyhow::Error::new(SseError::InvalidCustomerAlgorithm).into());
@@ -80,7 +80,7 @@ impl ssec {
     // UnsealObjectKey extracts and decrypts the sealed object key
     // from the metadata using the SSE-C client key of the HTTP headers
     // and returns the decrypted object key.
-    pub fn UnsealObjectKey(&self, h: &crate::vendor::net_http::Header, metadata: &HashMap<String, String>, bucket: &str, object: &str) -> Result<ObjectKey> {
+    pub fn UnsealObjectKey(&self, h: &http::HeaderMap, metadata: &HashMap<String, String>, bucket: &str, object: &str) -> Result<ObjectKey> {
         let clientKey = self.ParseHTTP(h)?;
         unsealObjectKey(&clientKey[..], metadata, bucket, object)
     }

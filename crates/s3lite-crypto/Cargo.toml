@@ -10,7 +10,6 @@ publish = false
 [dependencies]
 s3lite-errkit = { path = "../s3lite-errkit" }
 thiserror = { workspace = true }
-s3lite-gostd = { path = "../s3lite-gostd", default-features = false }
 s3lite-time = { path = "../s3lite-time" }
 s3lite-tlskit = { path = "../s3lite-tlskit" }
 s3lite-ctx = { path = "../s3lite-ctx" }
@@ -34,6 +33,7 @@ chrono = { workspace = true, features = ["serde"] }
 ed25519-dalek = { workspace = true }
 hex = { workspace = true }
 hmac = { workspace = true }
+http = { workspace = true }
 md-5 = { workspace = true }
 parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
 pem = { workspace = true }

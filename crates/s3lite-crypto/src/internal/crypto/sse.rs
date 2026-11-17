@@ -26,7 +26,7 @@ pub trait Type: Send + Sync {
     // fmt.Stringer
     fn String(&self) -> String;
 
-    fn IsRequested(&self, h: &crate::vendor::net_http::Header) -> bool;
+    fn IsRequested(&self, h: &http::HeaderMap) -> bool;
     fn IsEncrypted(&self, metadata: &HashMap<String, String>) -> bool;
 }
 
@@ -35,7 +35,7 @@ pub trait Type: Send + Sync {
 //
 // If no SSE headers are present then IsRequested returns false
 // and no Type.
-pub fn IsRequested(h: &crate::vendor::net_http::Header) -> (Option<&'static dyn Type>, bool) {
+pub fn IsRequested(h: &http::HeaderMap) -> (Option<&'static dyn Type>, bool) {
     if S3.IsRequested(h) {
         (Some(&S3), true)
     } else if S3KMS.IsRequested(h) {
@@ -48,7 +48,7 @@ pub fn IsRequested(h: &crate::vendor::net_http::Header) -> (Option<&'static dyn 
 }
 
 // Requested returns whether any type of encryption is requested.
-pub fn Requested(h: &crate::vendor::net_http::Header) -> bool {
+pub fn Requested(h: &http::HeaderMap) -> bool {
     S3.IsRequested(h) || S3KMS.IsRequested(h) || SSEC.IsRequested(h)
 }
 
@@ -56,7 +56,7 @@ impl ssecCopy {
     // UnsealObjectKey extracts and decrypts the sealed object key
     // from the metadata using the SSE-Copy client key of the HTTP headers
     // and returns the decrypted object key.
-    pub fn UnsealObjectKey(&self, h: &crate::vendor::net_http::Header, metadata: &HashMap<String, String>, bucket: &str, object: &str) -> Result<ObjectKey> {
+    pub fn UnsealObjectKey(&self, h: &http::HeaderMap, metadata: &HashMap<String, String>, bucket: &str, object: &str) -> Result<ObjectKey> {
         let clientKey = self.ParseHTTP(h)?;
         unsealObjectKey(&clientKey[..], metadata, bucket, object)
     }

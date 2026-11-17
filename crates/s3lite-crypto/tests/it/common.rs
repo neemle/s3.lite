@@ -1,15 +1,15 @@
 //! Shared helpers: header builders, the static-key KMS, the environment lock.
 use s3lite_crypto::internal::kms::{self, KMS};
-use s3lite_gostd::vendor::net_http::Header;
+use http::{HeaderMap, HeaderName, HeaderValue};
 use std::collections::HashMap;
 
 pub const EXT_KEY: [u8; 32] = [9u8; 32];
 
 /// A header with the given (name, value) pairs, set the way the HTTP server stores request headers.
-pub fn hdr(pairs: &[(&str, &str)]) -> Header {
-    let mut h = Header::new();
+pub fn hdr(pairs: &[(&str, &str)]) -> HeaderMap {
+    let mut h = HeaderMap::new();
     for (k, v) in pairs {
-        h.Set(*k, *v);
+        h.insert(HeaderName::from_bytes(k.as_bytes()).unwrap(), HeaderValue::from_str(v).unwrap());
     }
     h
 }

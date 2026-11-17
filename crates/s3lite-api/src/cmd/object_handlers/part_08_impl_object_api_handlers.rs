@@ -51,7 +51,7 @@ impl objectAPIHandlers {
         }
         let objectAPI = objectAPI.unwrap();
 
-        if crypto::S3KMS.IsRequested(&r.Header) { // SSE-KMS is not supported
+        if crypto::S3KMS.IsRequested(&r.Header.to_header_map()) { // SSE-KMS is not supported
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrNotImplemented), &r.URL);
             return;
         }
@@ -327,7 +327,7 @@ impl objectAPIHandlers {
                         let actualReader = Arc::new(hash::NewReader(&ctx, reader.boxed(), size, "", "", actualSize)?);
 
                         // Set compression metrics.
-                        let wantEncryption = crypto::Requested(&entryReq.Header);
+                        let wantEncryption = crypto::Requested(&entryReq.Header.to_header_map());
                         let (s2c, cb) = newS2CompressReader(Box::new(hash::ArcReaderIo(actualReader.clone())), actualSize, wantEncryption);
                         let s2c: Arc<dyn io::ReadCloser> = Arc::from(s2c);
                         *s2cHolder.lock().unwrap() = Some(s2c.clone());
@@ -410,8 +410,8 @@ impl objectAPIHandlers {
                     }
 
                     let mut objectEncryptionKey = crypto::ObjectKey::default();
-                    if crypto::Requested(&entryReq.Header) {
-                        if crypto::SSECopy.IsRequested(&entryReq.Header) {
+                    if crypto::Requested(&entryReq.Header.to_header_map()) {
+                        if crypto::SSECopy.IsRequested(&entryReq.Header.to_header_map()) {
                             return Err(EncryptionError::InvalidEncryptionParameters.into());
                         }
 

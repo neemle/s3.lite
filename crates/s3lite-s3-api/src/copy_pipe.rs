@@ -82,26 +82,26 @@ impl Job {
     /// What the request and the source say about encryption; contradictions are refused.
     fn encryption_plan(&self) -> S3Result<EncPlan> {
         let (h, ud) = (&self.w.shim.Header, &self.info.UserDefined);
-        if !crypto::IsEncrypted(ud).1 && crypto::SSECopy.IsRequested(h) {
+        if !crypto::IsEncrypted(ud).1 && crypto::SSECopy.IsRequested(&h.to_header_map()) {
             return Err(self.w.fail(&anyhow::Error::new(EncryptionError::InvalidEncryptionParameters)));
         }
-        if crypto::SSEC.IsEncrypted(ud) && !crypto::SSECopy.IsRequested(h) && !self.w.trust.replica {
+        if crypto::SSEC.IsEncrypted(ud) && !crypto::SSECopy.IsRequested(&h.to_header_map()) && !self.w.trust.replica {
             return Err(from_code(ErrInvalidSSECustomerAlgorithm));
         }
-        let source_ssec = crypto::SSEC.IsEncrypted(ud) && crypto::SSECopy.IsRequested(h);
+        let source_ssec = crypto::SSEC.IsEncrypted(ud) && crypto::SSECopy.IsRequested(&h.to_header_map());
         let source = source_ssec || crypto::S3KMS.IsEncrypted(ud) || crypto::S3.IsEncrypted(ud);
-        let target_ssec = crypto::SSEC.IsRequested(h);
-        let target = target_ssec || crypto::S3.IsRequested(h) || crypto::S3KMS.IsRequested(h);
+        let target_ssec = crypto::SSEC.IsRequested(&h.to_header_map());
+        let target = target_ssec || crypto::S3.IsRequested(&h.to_header_map()) || crypto::S3KMS.IsRequested(&h.to_header_map());
         let new_key = if target_ssec { ParseSSECustomerRequest(&self.w.shim).map_err(|e| self.w.fail(&e))? } else { Vec::new() };
         let (new_key_id, kms_ctx) = self.kms_parameters()?;
         Ok(EncPlan { source, target, source_ssec, target_ssec, new_key, new_key_id, kms_ctx })
     }
 
     fn kms_parameters(&self) -> S3Result<(String, kms::Context)> {
-        if !crypto::S3KMS.IsRequested(&self.w.shim.Header) {
+        if !crypto::S3KMS.IsRequested(&self.w.shim.Header.to_header_map()) {
             return Ok((String::new(), kms::Context::default()));
         }
-        let (id, context) = crypto::S3KMS.ParseHTTP(Some(&self.w.shim.Header)).map_err(|e| self.w.fail(&e))?;
+        let (id, context) = crypto::S3KMS.ParseHTTP(Some(&self.w.shim.Header.to_header_map())).map_err(|e| self.w.fail(&e))?;
         Ok((id, context.unwrap_or_default()))
     }
 
@@ -225,7 +225,7 @@ impl Job {
         (current, preader): (&Arc<hash::Reader>, &mut PutObjReader),
         size: i64,
     ) -> S3Result<Arc<hash::Reader>> {
-        let (kind, _) = crypto::IsRequested(&self.w.shim.Header);
+        let (kind, _) = crypto::IsRequested(&self.w.shim.Header.to_header_map());
         let token = lock.ctx.to_token();
         let content = Box::new(ArcHashRead(current.clone()));
         let (w, key) = (&self.w, &enc.new_key);

@@ -57,7 +57,7 @@ impl objectAPIHandlers {
     // headObjectInArchiveFileHandler - HEAD Object in an archive file
     pub async fn headObjectInArchiveFileHandler(&self, ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>, bucket: &str, object: &str, w: &mut dyn xhttp::ResponseWriter, r: &mut http::Request) {
         let api = self;
-        if crypto::S3.IsRequested(&r.Header) || crypto::S3KMS.IsRequested(&r.Header) {
+        if crypto::S3.IsRequested(&r.Header.to_header_map()) || crypto::S3KMS.IsRequested(&r.Header.to_header_map()) {
             // If SSE-S3 or SSE-KMS present -> AWS fails with undefined error
             writeErrorResponseHeadersOnly(w, errorCodes.ToAPIErr(ErrBadRequest));
             return;

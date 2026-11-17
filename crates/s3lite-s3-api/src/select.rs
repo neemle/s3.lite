@@ -113,7 +113,7 @@ async fn read_failure(rd: &Read, err: &Error) -> S3Error {
 fn encryption_headers(rd: &Read, oi: &ObjectInfo, w: &mut dyn nh::ResponseWriter) -> S3Result<()> {
     let cx = &rd.cx;
     if crypto::SSEC.IsEncrypted(&oi.UserDefined) {
-        crypto::SSEC.UnsealObjectKey(&cx.shim.Header, &oi.UserDefined, &rd.bucket, &rd.key).map_err(|e| cx.fail(&e))?;
+        crypto::SSEC.UnsealObjectKey(&cx.shim.Header.to_header_map(), &oi.UserDefined, &rd.bucket, &rd.key).map_err(|e| cx.fail(&e))?;
     }
     sse_headers(w, &cx.shim.Header, oi);
     Ok(())

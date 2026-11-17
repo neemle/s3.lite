@@ -57,7 +57,7 @@ impl Job {
     async fn prepare(req: &S3Request<UploadPartCopyInput>) -> S3Result<Job> {
         let i = &req.input;
         let mut w = Write::open("CopyObjectPart", req, &i.bucket, &i.key)?;
-        if crypto::S3KMS.IsRequested(&w.shim.Header) {
+        if crypto::S3KMS.IsRequested(&w.shim.Header.to_header_map()) {
             return Err(from_code(ErrNotImplemented)); // SSE-KMS is not supported on parts
         }
         let src = Source::parse(&w.cx, &w.shim.Header.Get(xhttp::AmzCopySource), false)?;
@@ -149,7 +149,7 @@ impl Job {
         }
         let mut scratch = ObjectInfo { ETag: stored.to_string(), UserDefined: mi.UserDefined.clone(), ..Default::default() };
         put_enc::echo(&self.w, &mut scratch, key, sink.writer());
-        let sse_s3 = crypto::S3.IsRequested(&self.w.shim.Header) || crypto::S3.IsEncrypted(&mi.UserDefined);
+        let sse_s3 = crypto::S3.IsRequested(&self.w.shim.Header.to_header_map()) || crypto::S3.IsEncrypted(&mi.UserDefined);
         tryDecryptETag(&key.0[..], stored, sse_s3)
     }
 }

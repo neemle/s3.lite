@@ -126,7 +126,7 @@ pub fn excludeForCompression(header: &HeaderMap, object: &str, cfg: &compress::C
 
     // SSE-C replication sends raw ciphertext without compression metadata.
     // Exclude new SSE-C data from compression; other modes follow allow_encryption.
-    if crypto::SSEC.IsRequested(header) || (crypto::Requested(header) && !cfg.AllowEncrypted) {
+    if crypto::SSEC.IsRequested(&header.to_header_map()) || (crypto::Requested(&header.to_header_map()) && !cfg.AllowEncrypted) {
         return true;
     }
 

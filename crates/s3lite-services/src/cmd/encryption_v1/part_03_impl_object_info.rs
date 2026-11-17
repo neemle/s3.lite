@@ -70,8 +70,8 @@ pub async fn getDecryptedETag(headers: &http::Header, objInfo: &ObjectInfo, copy
         return objInfo.ETag.clone();
     }
 
-    if crypto::SSECopy.IsRequested(headers) {
-        match crypto::SSECopy.ParseHTTP(headers) {
+    if crypto::SSECopy.IsRequested(&headers.to_header_map()) {
+        match crypto::SSECopy.ParseHTTP(&headers.to_header_map()) {
             Ok(k) => key = k,
             Err(_) => return objInfo.ETag.clone(),
         }
@@ -279,29 +279,29 @@ pub async fn DecryptObjectInfo(info: &mut ObjectInfo, r: Option<&Request>) -> (b
 
     // disallow X-Amz-Server-Side-Encryption header on HEAD and GET
     if (r.Method == http::MethodGet || r.Method == http::MethodHead)
-        && (crypto::S3.IsRequested(headers) || crypto::S3KMS.IsRequested(headers)) {
+        && (crypto::S3.IsRequested(&headers.to_header_map()) || crypto::S3KMS.IsRequested(&headers.to_header_map())) {
             return (false, Some(anyhow::Error::new(EncryptionError::InvalidEncryptionParameters)));
         }
 
     let (_, encrypted) = crypto::IsEncrypted(&info.UserDefined);
-    if !encrypted && crypto::SSEC.IsRequested(headers) && r.Header.Get(xhttp::AmzCopySource).is_empty() {
+    if !encrypted && crypto::SSEC.IsRequested(&headers.to_header_map()) && r.Header.Get(xhttp::AmzCopySource).is_empty() {
         return (false, Some(anyhow::Error::new(EncryptionError::InvalidEncryptionParameters)));
     }
 
     if encrypted {
         if crypto::SSEC.IsEncrypted(&info.UserDefined)
-            && !crypto::SSEC.IsRequested(headers) && !crypto::SSECopy.IsRequested(headers)
+            && !crypto::SSEC.IsRequested(&headers.to_header_map()) && !crypto::SSECopy.IsRequested(&headers.to_header_map())
                 && !isReplicaTrusted(&r.Context()) {
                     return (encrypted, Some(anyhow::Error::new(EncryptionError::EncryptedObject)));
                 }
 
         if crypto::S3.IsEncrypted(&info.UserDefined) && r.Header.Get(xhttp::AmzCopySource).is_empty()
-            && (crypto::SSEC.IsRequested(headers) || crypto::SSECopy.IsRequested(headers)) {
+            && (crypto::SSEC.IsRequested(&headers.to_header_map()) || crypto::SSECopy.IsRequested(&headers.to_header_map())) {
                 return (encrypted, Some(anyhow::Error::new(EncryptionError::EncryptedObject)));
             }
 
         if crypto::S3KMS.IsEncrypted(&info.UserDefined) && r.Header.Get(xhttp::AmzCopySource).is_empty()
-            && (crypto::SSEC.IsRequested(headers) || crypto::SSECopy.IsRequested(headers)) {
+            && (crypto::SSEC.IsRequested(&headers.to_header_map()) || crypto::SSECopy.IsRequested(&headers.to_header_map())) {
                 return (encrypted, Some(anyhow::Error::new(EncryptionError::EncryptedObject)));
             }
 

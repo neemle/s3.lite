@@ -110,7 +110,7 @@ impl PartJob {
         if !crypto::IsEncrypted(&meta).1 {
             return Ok(key);
         }
-        if !crypto::SSEC.IsRequested(&self.w.shim.Header) && crypto::SSEC.IsEncrypted(&meta) && !self.w.trust.replica {
+        if !crypto::SSEC.IsRequested(&self.w.shim.Header.to_header_map()) && crypto::SSEC.IsEncrypted(&meta) && !self.w.trust.replica {
             return Err(from_code(ErrSSEMultipartEncrypted));
         }
         let target = ObjRef { bucket: &self.w.bucket, object: &self.w.key };
@@ -194,7 +194,7 @@ pub(crate) fn check_part_number(part: i32) -> S3Result<()> {
 
 /// The upload record; an SSE-C upload is addressed with the client key.
 async fn multipart_info(w: &Write, upload_id: &str) -> S3Result<(ObjectOptions, MultipartInfo)> {
-    let opts = if crypto::SSEC.IsRequested(&w.shim.Header) {
+    let opts = if crypto::SSEC.IsRequested(&w.shim.Header.to_header_map()) {
         getOpts(&w.state.buckets, &w.cx.ctx, &w.shim, &w.bucket, &w.key).await.map_err(|e| w.fail(&e))?
     } else {
         ObjectOptions::default()
@@ -224,7 +224,7 @@ fn seal_index(job: &mut PartJob, key: &crypto::ObjectKey) {
 
 /// The object key of an encrypted upload: unsealed with the client key (SSE-C) or the KMS (SSE-S3).
 pub(crate) async fn object_key(w: &Write, meta: &std::collections::HashMap<String, String>) -> S3Result<crypto::ObjectKey> {
-    let client = if crypto::SSEC.IsRequested(&w.shim.Header) {
+    let client = if crypto::SSEC.IsRequested(&w.shim.Header.to_header_map()) {
         ParseSSECustomerRequest(&w.shim).map_err(|e| w.fail(&e))?
     } else {
         Vec::new()

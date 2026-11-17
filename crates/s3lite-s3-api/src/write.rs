@@ -46,7 +46,7 @@ pub(crate) struct Write {
 
 /// SSE-C keys travel in request headers: they are accepted over TLS only.
 fn refuse_insecure_ssec(state: &AppState, shim: &nh::Request) -> S3Result<()> {
-    let ssec = crypto::SSEC.IsRequested(&shim.Header) || crypto::SSECopy.IsRequested(&shim.Header);
+    let ssec = crypto::SSEC.IsRequested(&shim.Header.to_header_map()) || crypto::SSECopy.IsRequested(&shim.Header.to_header_map());
     if ssec && !state.rt.is_tls.load(Ordering::SeqCst) {
         return Err(from_code(ErrInsecureSSECustomerRequest));
     }

@@ -42,10 +42,10 @@ impl ObjectInfoMetaCrypt for ObjectInfo {
                     return Ok(input);
                 }
                 let mut key: Vec<u8> = Vec::new();
-                if crypto::SSECopy.IsRequested(&h) {
-                    let sseCopyKey = crypto::SSECopy.ParseHTTP(&h)?;
+                if crypto::SSECopy.IsRequested(&h.to_header_map()) {
+                    let sseCopyKey = crypto::SSECopy.ParseHTTP(&h.to_header_map())?;
                     key = sseCopyKey[..].to_vec();
-                } else if let Ok(k) = crypto::SSEC.ParseHTTP(&h) {
+                } else if let Ok(k) = crypto::SSEC.ParseHTTP(&h.to_header_map()) {
                     key = k[..].to_vec();
                 }
                 decryptSealedMeta(&o, &key, &baseKey, &input).await
@@ -105,8 +105,8 @@ impl ObjectInfoMetaCrypt for ObjectInfo {
         let o = self;
         let (kind, _) = crypto::IsEncrypted(&o.UserDefined);
         if kindIs(kind, &crypto::SSEC) {
-            if crypto::SSECopy.IsRequested(headers) {
-                let key = crypto::SSECopy.ParseHTTP(headers)?;
+            if crypto::SSECopy.IsRequested(&headers.to_header_map()) {
+                let key = crypto::SSECopy.ParseHTTP(&headers.to_header_map())?;
                 let objectEncryptionKey = decryptObjectMeta(&key[..], &o.Bucket, &o.Name, &o.UserDefined).await?;
                 if objectEncryptionKey.len() == 32 {
                     let mut key = crypto::ObjectKey([0u8; 32]);

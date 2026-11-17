@@ -139,7 +139,7 @@ fn check_customer_key(rd: &Read, oi: &ObjectInfo) -> S3Result<()> {
     if !crypto::SSEC.IsEncrypted(&oi.UserDefined) || isReplicaTrusted(&cx.ctx) {
         return Ok(());
     }
-    crypto::SSEC.UnsealObjectKey(&cx.shim.Header, &oi.UserDefined, &rd.bucket, &rd.key).map_err(|e| cx.fail(&e))?;
+    crypto::SSEC.UnsealObjectKey(&cx.shim.Header.to_header_map(), &oi.UserDefined, &rd.bucket, &rd.key).map_err(|e| cx.fail(&e))?;
     Ok(())
 }
 

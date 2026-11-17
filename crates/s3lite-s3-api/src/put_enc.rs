@@ -23,7 +23,7 @@ pub(crate) async fn encrypt(
 ) -> S3Result<crypto::ObjectKey> {
     let none = crypto::ObjectKey::default();
     let raw_ssec = s3lite_services::cmd::isRawSSECReplica(&w.shim.Header, w.trust.replica);
-    if raw_ssec || !crypto::Requested(&w.shim.Header) {
+    if raw_ssec || !crypto::Requested(&w.shim.Header.to_header_map()) {
         return Ok(none);
     }
     check_combination(w)?;
@@ -43,10 +43,10 @@ pub(crate) async fn encrypt(
 /// SSE-C cannot be combined with SSE-S3 / SSE-KMS, and the copy-source variant is not valid on a write.
 pub(crate) fn check_combination(w: &Write) -> S3Result<()> {
     let h = &w.shim.Header;
-    if crypto::SSECopy.IsRequested(h) {
+    if crypto::SSECopy.IsRequested(&h.to_header_map()) {
         return Err(w.fail(&anyhow::Error::new(EncryptionError::InvalidEncryptionParameters)));
     }
-    let incompatible = crypto::SSEC.IsRequested(h) && (crypto::S3.IsRequested(h) || crypto::S3KMS.IsRequested(h));
+    let incompatible = crypto::SSEC.IsRequested(&h.to_header_map()) && (crypto::S3.IsRequested(&h.to_header_map()) || crypto::S3KMS.IsRequested(&h.to_header_map()));
     if incompatible {
         return Err(w.fail(&anyhow::Error::new(crypto::SseError::IncompatibleEncryptionMethod)));
     }

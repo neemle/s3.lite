@@ -140,7 +140,7 @@ async fn check_object(cx: &Cx, i: &GetObjectAttributesInput, oi: &mut ObjectInfo
         return Err(verdict);
     }
     if crypto::SSEC.IsEncrypted(&oi.UserDefined) && !isReplicaTrusted(&cx.ctx) {
-        crypto::SSEC.UnsealObjectKey(&cx.shim.Header, &oi.UserDefined, &i.bucket, &i.key).map_err(|e| cx.fail(&e))?;
+        crypto::SSEC.UnsealObjectKey(&cx.shim.Header.to_header_map(), &oi.UserDefined, &i.bucket, &i.key).map_err(|e| cx.fail(&e))?;
     }
     Ok(())
 }

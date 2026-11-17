@@ -80,7 +80,6 @@
 #![allow(unused, dead_code)] #![warn(unused_must_use)]
 #![warn(unused_must_use)]
 
-pub(crate) use s3lite_gostd::vendor;
 pub(crate) use s3lite_kernel::domain;
 pub(crate) use s3lite_sio as sio;
 pub(crate) mod pkg {

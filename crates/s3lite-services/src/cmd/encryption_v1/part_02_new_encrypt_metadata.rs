@@ -130,11 +130,11 @@ pub async fn setEncryptionMetadata(r: &Request, bucket: &str, object: &str, meta
     let mut key: Vec<u8> = Vec::new();
     let mut keyID = String::new();
     let mut kmsCtx = kms::Context::default();
-    let (kind, _) = crypto::IsRequested(&r.Header);
+    let (kind, _) = crypto::IsRequested(&r.Header.to_header_map());
     if kindIs(kind, &crypto::SSEC) {
         key = ParseSSECustomerRequest(r)?;
     } else if kindIs(kind, &crypto::S3KMS) {
-        let (k, c) = crypto::S3KMS.ParseHTTP(Some(&r.Header))?;
+        let (k, c) = crypto::S3KMS.ParseHTTP(Some(&r.Header.to_header_map()))?;
         keyID = k;
         kmsCtx = c.unwrap_or_default();
     }
@@ -156,12 +156,12 @@ pub async fn EncryptRequest(content: Box<dyn Read + Send>, r: &Request, bucket: 
     let mut key: Vec<u8> = Vec::new();
     let mut keyID = String::new();
     let mut ctx = kms::Context::default();
-    let (kind, _) = crypto::IsRequested(&r.Header);
+    let (kind, _) = crypto::IsRequested(&r.Header.to_header_map());
     if kindIs(kind, &crypto::SSEC) {
         key = ParseSSECustomerRequest(r)?;
     }
     if kindIs(kind, &crypto::S3KMS) {
-        let (k, c) = crypto::S3KMS.ParseHTTP(Some(&r.Header))?;
+        let (k, c) = crypto::S3KMS.ParseHTTP(Some(&r.Header.to_header_map()))?;
         keyID = k;
         ctx = c.unwrap_or_default();
     }
@@ -212,7 +212,7 @@ pub async fn DecryptRequestWithSequenceNumberR(client: Box<dyn Read + Send>, h: 
 // Reader
 pub async fn DecryptCopyRequestR(client: Box<dyn Read + Send>, h: &http::Header, bucket: &str, object: &str, seqNumber: u32, metadata: &HashMap<String, String>) -> Result<Box<dyn Read + Send>> {
     let mut key: Vec<u8> = Vec::new();
-    if crypto::SSECopy.IsRequested(h) {
+    if crypto::SSECopy.IsRequested(&h.to_header_map()) {
         key = ParseSSECopyCustomerRequest(h, metadata)?;
     }
     newDecryptReader(client, &key, bucket, object, seqNumber, metadata).await
@@ -224,11 +224,11 @@ pub fn checkSSECReadKey(h: &http::Header, oi: &ObjectInfo, opts: &ObjectOptions)
     if opts.NoDecryption || opts.Transition.RestoreRequest.is_some() || !crypto::SSEC.IsEncrypted(&oi.UserDefined) {
         return Ok(());
     }
-    if crypto::SSECopy.IsRequested(h) {
-        crypto::SSECopy.UnsealObjectKey(h, &oi.UserDefined, &oi.Bucket, &oi.Name)?;
+    if crypto::SSECopy.IsRequested(&h.to_header_map()) {
+        crypto::SSECopy.UnsealObjectKey(&h.to_header_map(), &oi.UserDefined, &oi.Bucket, &oi.Name)?;
         Ok(())
-    } else if crypto::SSEC.IsRequested(h) {
-        crypto::SSEC.UnsealObjectKey(h, &oi.UserDefined, &oi.Bucket, &oi.Name)?;
+    } else if crypto::SSEC.IsRequested(&h.to_header_map()) {
+        crypto::SSEC.UnsealObjectKey(&h.to_header_map(), &oi.UserDefined, &oi.Bucket, &oi.Name)?;
         Ok(())
     } else {
         Ok(())
@@ -281,11 +281,11 @@ pub async fn DecryptBlocksRequestR(inputReader: Box<dyn Read + Send>, h: &http::
     // one for the source and one for the target. This reader is the source.
     let mut ssecClientKey: Vec<u8> = Vec::new();
     if crypto::SSEC.IsEncrypted(&oi.UserDefined) {
-        if copySource && crypto::SSECopy.IsRequested(h) {
-            let key = crypto::SSECopy.ParseHTTP(h)?;
+        if copySource && crypto::SSECopy.IsRequested(&h.to_header_map()) {
+            let key = crypto::SSECopy.ParseHTTP(&h.to_header_map())?;
             ssecClientKey = key[..].to_vec();
         } else {
-            let key = crypto::SSEC.ParseHTTP(h)?;
+            let key = crypto::SSEC.ParseHTTP(&h.to_header_map())?;
             ssecClientKey = key[..].to_vec();
         }
     }

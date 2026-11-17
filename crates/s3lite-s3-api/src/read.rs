@@ -63,7 +63,7 @@ impl Read {
     pub(crate) async fn open<T>(api: &str, req: &S3Request<T>, target: (&str, &str), potential: bool) -> S3Result<Read> {
         let (bucket, key) = target;
         let cx = Cx::of(api, req, bucket, key)?;
-        if crypto::S3.IsRequested(&cx.shim.Header) || crypto::S3KMS.IsRequested(&cx.shim.Header) {
+        if crypto::S3.IsRequested(&cx.shim.Header.to_header_map()) || crypto::S3KMS.IsRequested(&cx.shim.Header.to_header_map()) {
             return Err(cx.deny(ErrBadRequest));
         }
         let opts = getOpts(&cx.state.buckets, &cx.ctx, &cx.shim, bucket, key).await.map_err(|e| cx.fail(&e))?;

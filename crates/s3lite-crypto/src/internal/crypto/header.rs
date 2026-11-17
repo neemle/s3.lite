@@ -6,15 +6,15 @@ use crate::internal::http as xhttp;
 use base64::Engine as _;
 use md5::{Digest as _, Md5};
 
-// h.Get(key) for an crate::vendor::net_http::Header (Go: http.Header.Get); returns "" if missing.
-pub fn headerGet(h: &crate::vendor::net_http::Header, key: &str) -> String {
-    h.Get(key)
+// h.Get(key) (Go: http.Header.Get): the first value of the header; "" if missing (or not visible ASCII).
+pub fn headerGet(h: &http::HeaderMap, key: &str) -> String {
+    h.get(key).and_then(|v| v.to_str().ok()).unwrap_or("").to_string()
 }
 
 // RemoveSensitiveHeaders removes confidential encryption
 // information - e.g. the SSE-C key - from the HTTP headers.
 // It has the same semantics as RemoveSensitiveEntries.
-pub fn RemoveSensitiveHeaders(h: &mut crate::vendor::net_http::Header) {
+pub fn RemoveSensitiveHeaders(h: &mut http::HeaderMap) {
     h.remove(xhttp::AmzServerSideEncryptionCustomerKey);
     h.remove(xhttp::AmzServerSideEncryptionCopyCustomerKey);
     h.remove(xhttp::AmzMetaUnencryptedContentLength);
@@ -31,7 +31,7 @@ impl ssecCopy {
     // IsRequested returns true if the HTTP headers contains
     // at least one SSE-C copy header. Regular SSE-C headers
     // are ignored.
-    pub fn IsRequested(&self, h: &crate::vendor::net_http::Header) -> bool {
+    pub fn IsRequested(&self, h: &http::HeaderMap) -> bool {
         if h.contains_key(xhttp::AmzServerSideEncryptionCopyCustomerAlgorithm) {
             return true;
         }
@@ -46,7 +46,7 @@ impl ssecCopy {
 
     // ParseHTTP parses the SSE-C copy headers and returns the SSE-C client key
     // on success. Regular SSE-C headers are ignored.
-    pub fn ParseHTTP(&self, h: &crate::vendor::net_http::Header) -> Result<[u8; 32]> {
+    pub fn ParseHTTP(&self, h: &http::HeaderMap) -> Result<[u8; 32]> {
         let mut key = [0u8; 32];
         if headerGet(h, xhttp::AmzServerSideEncryptionCopyCustomerAlgorithm) != xhttp::AmzEncryptionAES {
             return Err(anyhow::Error::new(SseError::InvalidCustomerAlgorithm).into());

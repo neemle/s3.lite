@@ -161,7 +161,7 @@ fn multiple_auth(shim: &nh::Request) -> Result<(), Reject> {
 /// SSE-C keys travel in headers: a connection without TLS must not carry them.
 fn insecure_ssec(call: &Call) -> Result<(), Reject> {
     let header = &call.shim.Header;
-    let requested = crypto::SSEC.IsRequested(header) || crypto::SSECopy.IsRequested(header);
+    let requested = crypto::SSEC.IsRequested(&header.to_header_map()) || crypto::SSECopy.IsRequested(&header.to_header_map());
     if requested && !call.state.rt.is_tls.load(Ordering::SeqCst) {
         return Err(Reject::of(ErrInsecureSSECustomerRequest, Counter::None));
     }

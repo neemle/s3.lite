@@ -117,7 +117,7 @@ impl Job {
         let (input, comp) = if self.compress() { compress(&self.w, input, &mut self.metadata, &self.trailers)? } else { (input, Compression::none()) };
         self.opts.IndexCB = comp.index;
         self.opts.WantChecksum = comp.checksum;
-        let mode = HashMode { ignore_checksum_value: false, kms: crypto::S3KMS.IsRequested(&self.w.shim.Header) };
+        let mode = HashMode { ignore_checksum_value: false, kms: crypto::S3KMS.IsRequested(&self.w.shim.Header.to_header_map()) };
         let hash = hashed(&self.w, input, mode, &self.trailers)?;
         if hash.Size() >= 0 {
             self.opts.WantChecksum = hash.Checksum();
@@ -296,7 +296,7 @@ fn compress(w: &Write, input: Input, metadata: &mut HashMap<String, String>, tra
 /// The compressor over the verified plaintext reader; what it hands on is of unknown size.
 pub(crate) fn compressed(w: &Write, actual: Arc<hash::Reader>, size: i64) -> (Input, Compression) {
     let checksum = actual.Checksum();
-    let wants_encryption = crypto::Requested(&w.shim.Header);
+    let wants_encryption = crypto::Requested(&w.shim.Header.to_header_map());
     let (s2c, cb) = newS2CompressReader(Box::new(hash::ArcReaderIo(actual.clone())), size, wants_encryption);
     let s2c: Arc<dyn s3lite_rt::io::ReadCloser> = Arc::from(s2c);
     let stream = Chain::wrap(Box::new(crate::chain::CloserRead(s2c.clone())), actual).boxed();
@@ -333,7 +333,7 @@ pub(crate) fn hashed(w: &Write, input: Input, mode: HashMode, trailers: &Trailer
 /// A random UUID replaces the MD5 ETag for SSE-KMS and SSE-C requests (and outside strict S3 compatibility) unless the
 /// client asked for MD5 verification.
 fn force_md5(state: &AppState, h: &nh::Header, kms: bool) -> Vec<u8> {
-    let random = kms || crypto::SSEC.IsRequested(h) || !state.rt.server_ctxt.read().StrictS3Compat;
+    let random = kms || crypto::SSEC.IsRequested(&h.to_header_map()) || !state.rt.server_ctxt.read().StrictS3Compat;
     if !etagpkg::ContentMD5Requested(&h.to_header_map()) && random { mustGetUUIDBytes() } else { Vec::new() }
 }
 

@@ -52,8 +52,8 @@ pub fn putOptsFromHeaders(ctx: &Ctx, hdr: &http::Header, metadata: Option<HashMa
 
     let metadata = metadata.unwrap_or_default();
 
-    if crypto::S3KMS.IsRequested(hdr) {
-        let (keyID, context) = crypto::S3KMS.ParseHTTP(Some(hdr))?;
+    if crypto::S3KMS.IsRequested(&hdr.to_header_map()) {
+        let (keyID, context) = crypto::S3KMS.ParseHTTP(Some(&hdr.to_header_map()))?;
         // kms.Context implements encoding.TextMarshaler, so handing it to the
         // SDK's interface{} parameter would serialize the context as a JSON
         // string, which the receiving ParseHTTP rejects; a nil Context is a
@@ -147,7 +147,7 @@ pub fn completeMultipartOpts(ctx: &Ctx, r: &http::Request, bucket: &str, object:
     opts.MTime = mtime;
     opts.UserDefined = HashMap::new();
     // Transfer SSEC key in opts.EncryptFn
-    if crypto::SSEC.IsRequested(&r.Header)
+    if crypto::SSEC.IsRequested(&r.Header.to_header_map())
         && let Ok(key) = ParseSSECustomerRequest(r) {
             // Set EncryptFn to return SSEC key
             opts.EncryptFn = Some(Arc::new(move |baseKey: &str, data: &[u8]| -> Vec<u8> { key.clone() }));

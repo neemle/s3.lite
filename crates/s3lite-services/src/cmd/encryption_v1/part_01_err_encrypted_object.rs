@@ -156,10 +156,10 @@ pub async fn DecryptETags(ctx: &CancellationToken, k: Option<&kms::KMS>, objects
 // ParseSSECopyCustomerRequest parses the SSE-C header fields of the provided request.
 // It returns the client provided key on success.
 pub fn ParseSSECopyCustomerRequest(h: &http::Header, metadata: &HashMap<String, String>) -> Result<Vec<u8>> {
-    if crypto::S3.IsEncrypted(metadata) && crypto::SSECopy.IsRequested(h) {
+    if crypto::S3.IsEncrypted(metadata) && crypto::SSECopy.IsRequested(&h.to_header_map()) {
         return Err(anyhow::Error::new(crypto::SseError::IncompatibleEncryptionMethod));
     }
-    let k = crypto::SSECopy.ParseHTTP(h)?;
+    let k = crypto::SSECopy.ParseHTTP(&h.to_header_map())?;
     Ok(k[..].to_vec())
 }
 
@@ -172,11 +172,11 @@ pub fn ParseSSECustomerRequest(r: &Request) -> Result<Vec<u8>> {
 // ParseSSECustomerHeader parses the SSE-C header fields and returns
 // the client provided key on success.
 pub fn ParseSSECustomerHeader(header: &http::Header) -> Result<Vec<u8>> {
-    if crypto::S3.IsRequested(header) && crypto::SSEC.IsRequested(header) {
+    if crypto::S3.IsRequested(&header.to_header_map()) && crypto::SSEC.IsRequested(&header.to_header_map()) {
         return Err(anyhow::Error::new(crypto::SseError::IncompatibleEncryptionMethod)); // Go also returns the (nil) key here
     }
 
-    let k = crypto::SSEC.ParseHTTP(header)?;
+    let k = crypto::SSEC.ParseHTTP(&header.to_header_map())?;
     Ok(k[..].to_vec())
 }
 

@@ -23,7 +23,6 @@ use crate::prelude::*;
 use super::Error; // kms::Error (shadows prelude::Error)
 use crate::kms_go::kes; // kms-go/kes
 use super::conn::conn;
-use crate::vendor::net_http::{StatusInternalServerError, StatusNotImplemented};
 use crate::internal::admin_types;
 
 // NOTE: context.Context parameters are dropped (see PORTING.md).
@@ -47,7 +46,7 @@ impl conn for kesConn {
                     return Err(ErrPermission.into());
                 }
                 return Err(Error {
-                    Code: StatusInternalServerError,
+                    Code: i32::from(http::StatusCode::INTERNAL_SERVER_ERROR.as_u16()),
                     APICode: "kms:InternalError",
                     Err: "failed to list KMS APIs",
                     Cause: Some(err.to_string()),
@@ -242,7 +241,7 @@ impl conn for kesConn {
                     return Err(ErrPermission.into());
                 }
                 if let Some(kErr) = s3lite_errkit::find::<_, kes::Error>(&err)
-                    && kErr.Status() == StatusNotImplemented {
+                    && kErr.Status() == i32::from(http::StatusCode::NOT_IMPLEMENTED.as_u16()) {
                         return Err(ErrNotSupported.into());
                     }
                 // Go falls through and returns (nil mac, nil error) here.
