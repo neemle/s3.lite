@@ -38,6 +38,16 @@ enum Kind {
 pub(crate) fn claims(m: &Method, uri: &Uri, h: &HeaderMap) -> bool {
     let keys = query_keys(uri);
     let kind = kind_of(uri.path());
+    let place = match kind {
+        Kind::Object => Some(true),
+        Kind::Bucket => Some(false),
+        _ => None,
+    };
+    if let Some(on_object) = place
+        && let Some(claimed) = crate::slice_del::claims(m, on_object, &keys)
+    {
+        return claimed;
+    }
     if matches!(kind, Kind::Object) && is_write(m, &keys) {
         return !carries_old_router_only(h); // the write path serves SSE, tagging, object lock and replication headers itself
     }
@@ -167,7 +177,7 @@ fn object_op(m: &Method, keys: &HashSet<String>) -> bool {
         Method::GET if keys.contains("uploadId") => list_parts(keys),
         Method::GET | Method::HEAD => !keys.iter().any(|k| OBJECT_SUBRESOURCES.contains(&k.as_str())),
         Method::PUT => keys.is_empty() || exactly(keys, &["partNumber", "uploadId"]),
-        Method::DELETE => only(keys, &["versionId"]) || exactly(keys, &["uploadId"]),
+        Method::DELETE => exactly(keys, &["uploadId"]),
         Method::POST if keys.contains("restore") => only(keys, &["restore", "versionId"]),
         Method::POST => exactly(keys, &["uploads"]) || exactly(keys, &["uploadId"]) || exactly(keys, &["select", "select-type"]),
         _ => false,

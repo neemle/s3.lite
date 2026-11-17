@@ -95,6 +95,27 @@ TG=$(aws s3api get-object-tagging --bucket $B --key o1024 --query 'length(TagSet
 t put-with-tagging aws s3api put-object --bucket $B --key tagged --body f1024 --tagging 'x=y&z=w'
 TG=$(aws s3api get-object-tagging --bucket $B --key tagged --query 'TagSet[?Key==`z`].Value' --output text); eq tagged-put "$TG" w
 t del-tagging aws s3api delete-object-tagging --bucket $B --key o1024
+TG=$(aws s3api get-object-tagging --bucket $B --key o1024 --query 'length(TagSet)' --output text); eq del-tagging-empty "$TG" 0
+# object lock through aws-cli: retention, legal hold, delete refusals, governance bypass, DeleteObjects quiet and errors
+L=smoke-lock
+t mb-lock aws s3api create-bucket --bucket $L --object-lock-enabled-for-bucket
+LV=$(aws s3api put-object --bucket $L --key held --body f1024 --query VersionId --output text)
+t put-retention aws s3api put-object-retention --bucket $L --key held --version-id "$LV" --retention 'Mode=GOVERNANCE,RetainUntilDate=2099-01-01T00:00:00Z'
+RM=$(aws s3api get-object-retention --bucket $L --key held --version-id "$LV" --query Retention.Mode --output text); eq retention-mode "$RM" GOVERNANCE
+t delete-locked-refused bash -c "! aws s3api delete-object --bucket $L --key held --version-id $LV"
+DE=$(aws s3api delete-objects --bucket $L --delete "Objects=[{Key=held,VersionId=$LV}]" --query 'Errors[0].Code' --output text); eq delete-objects-locked-error "$DE" InvalidRequest
+t delete-bypass-governance aws s3api delete-object --bucket $L --key held --version-id "$LV" --bypass-governance-retention
+LV=$(aws s3api put-object --bucket $L --key hold2 --body f1024 --query VersionId --output text)
+t put-legal-hold aws s3api put-object-legal-hold --bucket $L --key hold2 --version-id "$LV" --legal-hold Status=ON
+HS=$(aws s3api get-object-legal-hold --bucket $L --key hold2 --version-id "$LV" --query LegalHold.Status --output text); eq legal-hold-status "$HS" ON
+t delete-held-refused bash -c "! aws s3api delete-object --bucket $L --key hold2 --version-id $LV"
+t legal-hold-off aws s3api put-object-legal-hold --bucket $L --key hold2 --version-id "$LV" --legal-hold Status=OFF
+t delete-after-hold-off aws s3api delete-object --bucket $L --key hold2 --version-id "$LV"
+for k in q1 q2 q3; do aws s3api put-object --bucket $B --key quiet/$k --body f1024 >/dev/null; done
+QD=$(aws s3api delete-objects --bucket $B --delete 'Objects=[{Key=quiet/q1},{Key=quiet/q2},{Key=quiet/q3}],Quiet=true' --query 'length(Deleted || `[]`)' --output text); eq delete-objects-quiet "$QD" 0
+QN=$(aws s3api list-objects-v2 --bucket $B --prefix quiet/ --query 'length(Contents || `[]`)' --output text); eq delete-objects-quiet-removed "$QN" 0
+AC=$(aws s3api get-object-acl --bucket $B --key o1024 --query 'Grants[0].Permission' --output text); eq object-acl-full-control "$AC" FULL_CONTROL
+t put-object-acl-private aws s3api put-object-acl --bucket $B --key o1024 --acl private
 cat > pol.json <<JSON
 {"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"AWS":["*"]},"Action":["s3:GetObject"],"Resource":["arn:aws:s3:::$B/pub/*"]}]}
 JSON

@@ -916,6 +916,145 @@ def bucket_config_operations():
     notification_and_replication_cases(cb)
 
 
+def error_of(fn):
+    """The error code and HTTP status of a call that must fail (None, 0 when it succeeded)."""
+    try:
+        fn()
+    except ClientError as e:
+        return e.response["Error"]["Code"], e.response["ResponseMetadata"]["HTTPStatusCode"]
+    return None, 0
+
+
+@case
+def delete_object_versions_and_markers():
+    """DeleteObject: delete markers, version ids, the null version, a missing key, conditional delete."""
+    vb = B + "-del"
+    s3.create_bucket(Bucket=vb)
+    s3.put_bucket_versioning(Bucket=vb, VersioningConfiguration={"Status": "Enabled"})
+    v1 = s3.put_object(Bucket=vb, Key="d/k", Body=b"1")["VersionId"]
+    v2 = s3.put_object(Bucket=vb, Key="d/k", Body=b"2")["VersionId"]
+    dm = s3.delete_object(Bucket=vb, Key="d/k")
+    check("delete-creates-marker", dm.get("DeleteMarker") is True and dm.get("VersionId") and dm["ResponseMetadata"]["HTTPStatusCode"] == 204, dm)
+    check("delete-marker-hides-object", error_of(lambda: s3.get_object(Bucket=vb, Key="d/k"))[1] == 404)
+    listed = s3.list_object_versions(Bucket=vb, Prefix="d/k")
+    check("delete-marker-listed", [m["VersionId"] for m in listed.get("DeleteMarkers", [])] == [dm["VersionId"]], listed)
+    gone = s3.delete_object(Bucket=vb, Key="d/k", VersionId=dm["VersionId"])
+    check("delete-marker-removed", gone.get("DeleteMarker") is True and gone.get("VersionId") == dm["VersionId"], gone)
+    check("object-visible-again", s3.get_object(Bucket=vb, Key="d/k")["Body"].read() == b"2")
+    purged = s3.delete_object(Bucket=vb, Key="d/k", VersionId=v1)
+    check("delete-version-echoes-id", purged.get("VersionId") == v1 and "DeleteMarker" not in purged, purged)
+    check("delete-version-gone", error_of(lambda: s3.get_object(Bucket=vb, Key="d/k", VersionId=v1))[1] == 404)
+    missing = s3.delete_object(Bucket=vb, Key="d/never-there", VersionId=v2.replace(v2[0], "0" if v2[0] != "0" else "1", 1))
+    check("delete-missing-version-204", missing["ResponseMetadata"]["HTTPStatusCode"] == 204, missing)
+    check("delete-bad-version-id", error_of(lambda: s3.delete_object(Bucket=vb, Key="d/k", VersionId="not-a-uuid"))[1] == 400)
+    check("delete-missing-key-204", s3.delete_object(Bucket=vb, Key="d/none")["ResponseMetadata"]["HTTPStatusCode"] == 204)
+    check("delete-missing-bucket", error_of(lambda: s3.delete_object(Bucket=B + "-nobucket", Key="k"))[0] == "NoSuchBucket")
+    s3.put_object(Bucket=B, Key="d/cond", Body=b"conditional")
+    cond = s3.head_object(Bucket=B, Key="d/cond")["ETag"]
+    try:
+        wrong = error_of(lambda: s3.delete_object(Bucket=B, Key="d/cond", IfMatch='"00000000000000000000000000000000"'))
+        check("delete-if-match-mismatch", wrong[1] == 412, wrong)
+        s3.delete_object(Bucket=B, Key="d/cond", IfMatch=cond)
+        check("delete-if-match-match", error_of(lambda: s3.head_object(Bucket=B, Key="d/cond"))[1] == 404)
+    except Exception as e:  # noqa: BLE001 - boto3 too old for IfMatch on delete
+        if "IfMatch" not in str(e):
+            raise
+
+
+@case
+def delete_objects_quiet_errors_and_versions():
+    """DeleteObjects: Deleted and Error entries, quiet mode, versions, a bad version id, the 1000 limit."""
+    vb = B + "-delm"
+    s3.create_bucket(Bucket=vb)
+    s3.put_bucket_versioning(Bucket=vb, VersioningConfiguration={"Status": "Enabled"})
+    ids = {k: s3.put_object(Bucket=vb, Key=k, Body=b"x")["VersionId"] for k in ("a", "b", "c")}
+    r = s3.delete_objects(Bucket=vb, Delete={"Objects": [{"Key": "a"}, {"Key": "never"}, {"Key": "a"}]})
+    marks = [d for d in r.get("Deleted", []) if d.get("DeleteMarker")]
+    check("delete-objects-markers", len(r.get("Deleted", [])) == 3 and len(marks) == 3 and not r.get("Errors"), r)
+    check("delete-objects-duplicate-same-answer", r["Deleted"][0] == r["Deleted"][2], r)
+    r = s3.delete_objects(Bucket=vb, Delete={"Objects": [{"Key": "b", "VersionId": ids["b"]}], "Quiet": True})
+    check("delete-objects-quiet", not r.get("Deleted") and not r.get("Errors"), r)
+    check("delete-objects-quiet-removed", error_of(lambda: s3.get_object(Bucket=vb, Key="b", VersionId=ids["b"]))[1] == 404)
+    r = s3.delete_objects(Bucket=vb, Delete={"Objects": [{"Key": "c", "VersionId": "bad-version"}, {"Key": "c", "VersionId": ids["c"]}]})
+    errs = r.get("Errors", [])
+    check("delete-objects-bad-version-entry", len(errs) == 1 and errs[0]["Code"] == "NoSuchVersion" and errs[0]["VersionId"] == "bad-version", r)
+    check("delete-objects-good-version-entry", [d["VersionId"] for d in r.get("Deleted", [])] == [ids["c"]], r)
+    code, status = error_of(lambda: s3.delete_objects(Bucket=vb, Delete={"Objects": [{"Key": f"k{i}"} for i in range(1001)]}))
+    check("delete-objects-1001-malformed", (code, status) == ("MalformedXML", 400), (code, status))
+    check("delete-objects-missing-bucket", error_of(lambda: s3.delete_objects(Bucket=B + "-nobucket", Delete={"Objects": [{"Key": "a"}]}))[0] == "NoSuchBucket")
+
+
+@case
+def object_lock_retention_and_legal_hold():
+    """Retention and legal hold round trips, the refusals of delete under lock, the governance bypass, DeleteObjects errors."""
+    import datetime as dt
+    lb = B + "-lockrt"
+    s3.create_bucket(Bucket=lb, ObjectLockEnabledForBucket=True)
+    until = dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=1)
+    gov = s3.put_object(Bucket=lb, Key="gov", Body=b"1")["VersionId"]
+    s3.put_object_retention(Bucket=lb, Key="gov", VersionId=gov, Retention={"Mode": "GOVERNANCE", "RetainUntilDate": until})
+    ret = s3.get_object_retention(Bucket=lb, Key="gov", VersionId=gov)["Retention"]
+    check("retention-roundtrip", ret["Mode"] == "GOVERNANCE" and abs((ret["RetainUntilDate"] - until).total_seconds()) < 2, ret)
+    check("retention-blocks-delete", error_of(lambda: s3.delete_object(Bucket=lb, Key="gov", VersionId=gov))[1] == 400)
+    r = s3.delete_objects(Bucket=lb, Delete={"Objects": [{"Key": "gov", "VersionId": gov}]})
+    check("retention-blocks-delete-objects", [e["Code"] for e in r.get("Errors", [])] == ["InvalidRequest"] and not r.get("Deleted"), r.get("Errors"))
+    shorter = until - dt.timedelta(hours=2)
+    check("governance-shorten-refused", error_of(lambda: s3.put_object_retention(Bucket=lb, Key="gov", VersionId=gov, Retention={"Mode": "GOVERNANCE", "RetainUntilDate": shorter}))[1] == 400)
+    s3.put_object_retention(Bucket=lb, Key="gov", VersionId=gov, BypassGovernanceRetention=True, Retention={"Mode": "GOVERNANCE", "RetainUntilDate": shorter})
+    ok("governance-shorten-bypass")
+    comp = s3.put_object(Bucket=lb, Key="comp", Body=b"1")["VersionId"]
+    s3.put_object_retention(Bucket=lb, Key="comp", VersionId=comp, Retention={"Mode": "COMPLIANCE", "RetainUntilDate": until})
+    check("compliance-blocks-delete-even-with-bypass", error_of(lambda: s3.delete_object(Bucket=lb, Key="comp", VersionId=comp, BypassGovernanceRetention=True))[1] == 400)
+    hold = s3.put_object(Bucket=lb, Key="hold", Body=b"1")["VersionId"]
+    s3.put_object_legal_hold(Bucket=lb, Key="hold", VersionId=hold, LegalHold={"Status": "ON"})
+    check("legal-hold-roundtrip", s3.get_object_legal_hold(Bucket=lb, Key="hold", VersionId=hold)["LegalHold"]["Status"] == "ON")
+    check("legal-hold-blocks-delete", error_of(lambda: s3.delete_object(Bucket=lb, Key="hold", VersionId=hold))[1] == 400)
+    s3.put_object_legal_hold(Bucket=lb, Key="hold", VersionId=hold, LegalHold={"Status": "OFF"})
+    check("legal-hold-off-roundtrip", s3.get_object_legal_hold(Bucket=lb, Key="hold", VersionId=hold)["LegalHold"]["Status"] == "OFF")
+    s3.delete_object(Bucket=lb, Key="hold", VersionId=hold)
+    ok("legal-hold-off-allows-delete")
+    plain = s3.put_object(Bucket=lb, Key="plain", Body=b"1")["VersionId"]
+    check("no-retention-answers-404", error_of(lambda: s3.get_object_retention(Bucket=lb, Key="plain", VersionId=plain))[0] == "NoSuchObjectLockConfiguration")
+    check("no-legal-hold-answers-404", error_of(lambda: s3.get_object_legal_hold(Bucket=lb, Key="plain", VersionId=plain))[0] == "NoSuchObjectLockConfiguration")
+    check("lock-ops-on-plain-bucket", error_of(lambda: s3.put_object_retention(Bucket=B, Key="d/k", Retention={"Mode": "GOVERNANCE", "RetainUntilDate": until}))[1] == 400)
+    check("past-retention-refused", error_of(lambda: s3.put_object_retention(Bucket=lb, Key="plain", VersionId=plain, Retention={"Mode": "GOVERNANCE", "RetainUntilDate": dt.datetime(2001, 1, 1, tzinfo=dt.timezone.utc)}))[1] == 400)
+    s3.delete_object(Bucket=lb, Key="gov", VersionId=gov, BypassGovernanceRetention=True)
+    ok("governance-bypass-delete")
+    r = s3.delete_objects(Bucket=lb, BypassGovernanceRetention=True, Delete={"Objects": [{"Key": "plain", "VersionId": plain}]})
+    check("delete-objects-unlocked-version", [d["VersionId"] for d in r.get("Deleted", [])] == [plain] and not r.get("Errors"), r)
+
+
+@case
+def object_tagging_roundtrip_and_acl():
+    """Object tagging (sorted answer, versions, validation, missing key) and the dummy object ACL."""
+    s3.put_object(Bucket=B, Key="tg/k", Body=b"1")
+    s3.put_object_tagging(Bucket=B, Key="tg/k", Tagging={"TagSet": [{"Key": "b", "Value": "2"}, {"Key": "a", "Value": "1"}]})
+    check("tagging-roundtrip-sorted", s3.get_object_tagging(Bucket=B, Key="tg/k")["TagSet"] == [{"Key": "a", "Value": "1"}, {"Key": "b", "Value": "2"}])
+    check("tagging-count-header", s3.head_object(Bucket=B, Key="tg/k")["TagCount"] == 2)
+    check("tagging-too-many", error_of(lambda: s3.put_object_tagging(Bucket=B, Key="tg/k", Tagging={"TagSet": [{"Key": f"k{i}", "Value": "v"} for i in range(11)]}))[1] == 400)
+    check("tagging-bad-key", error_of(lambda: s3.put_object_tagging(Bucket=B, Key="tg/k", Tagging={"TagSet": [{"Key": "bad#key", "Value": "v"}]}))[0] == "InvalidTag")
+    check("tagging-duplicate-key", error_of(lambda: s3.put_object_tagging(Bucket=B, Key="tg/k", Tagging={"TagSet": [{"Key": "a", "Value": "1"}, {"Key": "a", "Value": "2"}]}))[0] == "InvalidTag")
+    check("tagging-missing-key", error_of(lambda: s3.get_object_tagging(Bucket=B, Key="tg/none"))[0] == "NoSuchKey")
+    check("tagging-put-missing-key", error_of(lambda: s3.put_object_tagging(Bucket=B, Key="tg/none", Tagging={"TagSet": [{"Key": "a", "Value": "1"}]}))[0] == "NoSuchKey")
+    d = s3.delete_object_tagging(Bucket=B, Key="tg/k")
+    check("tagging-delete-204", d["ResponseMetadata"]["HTTPStatusCode"] == 204, d)
+    check("tagging-deleted", s3.get_object_tagging(Bucket=B, Key="tg/k")["TagSet"] == [])
+    vb = B + "-del"
+    v1 = s3.put_object(Bucket=vb, Key="tg/v", Body=b"1")["VersionId"]
+    v2 = s3.put_object(Bucket=vb, Key="tg/v", Body=b"2")["VersionId"]
+    put = s3.put_object_tagging(Bucket=vb, Key="tg/v", VersionId=v1, Tagging={"TagSet": [{"Key": "ver", "Value": "one"}]})
+    check("tagging-version-echoed", put.get("VersionId") == v1, put)
+    got = s3.get_object_tagging(Bucket=vb, Key="tg/v", VersionId=v1)
+    check("tagging-version-roundtrip", got.get("VersionId") == v1 and got["TagSet"] == [{"Key": "ver", "Value": "one"}], got)
+    check("tagging-other-version-untouched", s3.get_object_tagging(Bucket=vb, Key="tg/v", VersionId=v2)["TagSet"] == [])
+    acl = s3.get_object_acl(Bucket=B, Key="tg/k")
+    check("object-acl-full-control", [g["Permission"] for g in acl["Grants"]] == ["FULL_CONTROL"], acl)
+    s3.put_object_acl(Bucket=B, Key="tg/k", ACL="private")
+    ok("object-acl-private-accepted")
+    check("object-acl-public-read-refused", error_of(lambda: s3.put_object_acl(Bucket=B, Key="tg/k", ACL="public-read"))[1] == 501)
+    check("object-acl-missing-key", error_of(lambda: s3.get_object_acl(Bucket=B, Key="tg/none"))[0] == "NoSuchKey")
+
+
 @case
 def cleanup():
     n = 0

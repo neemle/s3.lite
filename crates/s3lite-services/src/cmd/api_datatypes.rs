@@ -16,13 +16,3 @@ pub struct createBucketLocationConfiguration {
     pub Location: String,
 }
 
-// DeleteObjectsRequest - xml carrying the object key names which needs to be deleted.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct DeleteObjectsRequest {
-    // Element to enable quiet mode for the request
-    #[serde(rename = "Quiet", default)]
-    pub Quiet: bool,
-    // List of objects to be deleted
-    #[serde(rename = "Object", default)]
-    pub Objects: Vec<ObjectToDelete>,
-}

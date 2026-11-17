@@ -12,6 +12,7 @@
 #![allow(non_snake_case)]
 #![recursion_limit = "512"]
 mod access;
+mod acl_obj;
 mod attrs;
 mod bucket;
 mod cfg_access;
@@ -36,11 +37,17 @@ mod copy_reply;
 mod copy_src;
 mod copy_state;
 mod ctx;
+mod delete;
+mod delete_multi;
+mod delete_multi_reply;
+mod delete_multi_run;
+mod delete_scope;
 mod errors;
 mod frames;
 mod front;
 mod get;
 mod head;
+mod legal_hold;
 mod list;
 mod multipart;
 mod multipart_list;
@@ -57,9 +64,13 @@ mod raw_body;
 mod read;
 mod reply;
 mod restore;
+mod retention;
 mod s3;
 mod select;
 mod slice;
+mod slice_del;
+mod tagging;
+mod tagging_get;
 mod write;
 
 use s3lite_http::internal::http::FrontService;

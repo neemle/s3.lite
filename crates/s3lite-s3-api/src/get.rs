@@ -1,4 +1,4 @@
-//! GetObject (and DeleteObject for now): the object is opened with the conditions of the request checked inside the
+//! GetObject: the object is opened with the conditions of the request checked inside the
 //! object layer (`CheckPrecondFn`), the failure and success paths follow the old `getObjectHandler` step by step, the
 //! body streams from a task that owns the reader.
 use crate::convert::non_empty;
@@ -15,7 +15,7 @@ use s3lite_ports::cmd::object_api_interface::{CheckPreconditionFn, ObjectOptions
 use s3lite_ports::ports::object::{ObjectRef, ReadRequest};
 use s3lite_services::cmd::{
     authorizeVersionedRequestWithExistingTags, authorizeVersionedRequestWithPotentialTags, currentReplicationStats,
-    delOpts, eventArgs, getDecryptedETag, getObjectAPI, getProxyTargets, lcEventSrc_s3GetObject,
+    eventArgs, getDecryptedETag, getObjectAPI, getProxyTargets, lcEventSrc_s3GetObject,
     proxyGetToReplicationTarget, proxyResult, replLogIf, sendEvent, DecryptObjectInfo, ErrorRespToObjectError,
 };
 use s3lite_services::internal::{crypto, event};
@@ -27,7 +27,7 @@ use s3lite_types::cmd::{
 };
 use s3lite_types::reloc::api_errors::ErrNone;
 use s3lite_types::reloc::readers::GetObjectReader;
-use s3s::dto::{DeleteObjectInput, DeleteObjectOutput, GetObjectInput, GetObjectOutput, StreamingBlob};
+use s3s::dto::{GetObjectInput, GetObjectOutput, StreamingBlob};
 use s3s::{S3Error, S3Request, S3Response, S3Result};
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -304,23 +304,6 @@ impl Stream for PipeStream {
     fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
         self.0.poll_recv(cx)
     }
-}
-
-pub(crate) async fn delete_object(req: S3Request<DeleteObjectInput>) -> S3Result<S3Response<DeleteObjectOutput>> {
-    let i = &req.input;
-    let cx = Cx::of("DeleteObject", &req, &i.bucket, &i.key)?;
-    let opts: ObjectOptions = delOpts(&cx.state.buckets, &cx.ctx, &cx.shim, &i.bucket, &i.key).await.map_err(|e| cx.fail(&e))?;
-    let oi = match cx.objects.DeleteObject(&cx.ctx, &i.bucket, &i.key, opts).await {
-        Ok(oi) => oi,
-        Err(e) if isErrObjectNotFound(&e) || isErrVersionNotFound(&e) => ObjectInfo::default(),
-        Err(e) => return Err(cx.fail(&e)),
-    };
-    let out = DeleteObjectOutput {
-        delete_marker: oi.DeleteMarker.then_some(true),
-        version_id: non_empty(&oi.VersionID),
-        ..Default::default()
-    };
-    Ok(S3Response::with_status(out, http::StatusCode::NO_CONTENT))
 }
 
 #[cfg(test)]

@@ -1,7 +1,10 @@
 //! The `S3` trait of s3s over the object layer: one line per operation of the slice, the rest answers NotImplemented
 //! (the default of the trait).
-use crate::{attrs, bucket, copy, copy_part, get, head, list, multipart, multipart_list, part, post, put, restore, select};
-use crate::{cfg_cors, cfg_encryption, cfg_lifecycle, cfg_lock, cfg_notification, cfg_policy, cfg_replication};
+use crate::{
+    acl_obj, attrs, bucket, cfg_cors, cfg_encryption, cfg_lifecycle, cfg_lock, cfg_notification, cfg_policy, cfg_replication, copy,
+    copy_part, delete, delete_multi, get, head, legal_hold, list, multipart, multipart_list, part, post, put, restore, retention, select,
+    tagging, tagging_get,
+};
 use s3s::dto::*;
 use s3s::{S3Request, S3Response, S3Result, S3};
 
@@ -55,7 +58,10 @@ impl S3 for Adapter {
         select::select_object_content(req).await
     }
     async fn delete_object(&self, req: S3Request<DeleteObjectInput>) -> S3Result<S3Response<DeleteObjectOutput>> {
-        get::delete_object(req).await
+        delete::delete_object(req).await
+    }
+    async fn delete_objects(&self, req: S3Request<DeleteObjectsInput>) -> S3Result<S3Response<DeleteObjectsOutput>> {
+        delete_multi::delete_objects(req).await
     }
     async fn create_multipart_upload(
         &self,
@@ -196,5 +202,35 @@ impl S3 for Adapter {
     }
     async fn delete_bucket_cors(&self, req: S3Request<DeleteBucketCorsInput>) -> S3Result<S3Response<DeleteBucketCorsOutput>> {
         cfg_cors::delete_bucket_cors(req).await
+    }
+    async fn put_object_tagging(&self, req: S3Request<PutObjectTaggingInput>) -> S3Result<S3Response<PutObjectTaggingOutput>> {
+        tagging::put_object_tagging(req).await
+    }
+    async fn get_object_tagging(&self, req: S3Request<GetObjectTaggingInput>) -> S3Result<S3Response<GetObjectTaggingOutput>> {
+        tagging_get::get_object_tagging(req).await
+    }
+    async fn delete_object_tagging(
+        &self,
+        req: S3Request<DeleteObjectTaggingInput>,
+    ) -> S3Result<S3Response<DeleteObjectTaggingOutput>> {
+        tagging::delete_object_tagging(req).await
+    }
+    async fn put_object_retention(&self, req: S3Request<PutObjectRetentionInput>) -> S3Result<S3Response<PutObjectRetentionOutput>> {
+        retention::put_object_retention(req).await
+    }
+    async fn get_object_retention(&self, req: S3Request<GetObjectRetentionInput>) -> S3Result<S3Response<GetObjectRetentionOutput>> {
+        retention::get_object_retention(req).await
+    }
+    async fn put_object_legal_hold(&self, req: S3Request<PutObjectLegalHoldInput>) -> S3Result<S3Response<PutObjectLegalHoldOutput>> {
+        legal_hold::put_object_legal_hold(req).await
+    }
+    async fn get_object_legal_hold(&self, req: S3Request<GetObjectLegalHoldInput>) -> S3Result<S3Response<GetObjectLegalHoldOutput>> {
+        legal_hold::get_object_legal_hold(req).await
+    }
+    async fn put_object_acl(&self, req: S3Request<PutObjectAclInput>) -> S3Result<S3Response<PutObjectAclOutput>> {
+        acl_obj::put_object_acl(req).await
+    }
+    async fn get_object_acl(&self, req: S3Request<GetObjectAclInput>) -> S3Result<S3Response<GetObjectAclOutput>> {
+        acl_obj::get_object_acl(req).await
     }
 }

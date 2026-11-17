@@ -5,7 +5,7 @@ use crate::ctx::{new_ctx, shim_request, Prepared, RequestId};
 use crate::errors::from_code;
 use s3lite_ctx::Ctx;
 use s3lite_http::internal::http::RemoteAddr;
-use s3lite_services::cmd::{app, AppState, authorizeRequestWith, checkKeyValidWith, deleteObjectAction, AuthCtx};
+use s3lite_services::cmd::{app, AppState, authorizeRequestWith, checkKeyValidWith, AuthCtx};
 use s3lite_services::internal::{auth, logger};
 use s3lite_services::pkg::policy;
 use s3lite_services::vendor::net_http as nh;
@@ -42,7 +42,7 @@ impl S3Auth for IamAuth {
 /// Operations that authorize inside, at the point the old handler did (request tags of the write, existing tags, versioned
 /// actions, the answer for an anonymous caller that depends on whether the key exists ...): the access hook only
 /// identifies the caller for them. Each lane adds its operations here.
-const SELF_AUTHORIZING: [&str; 7] = [
+const SELF_AUTHORIZING: [&str; 15] = [
     "PutObject",
     "CreateMultipartUpload",
     "CopyObject",
@@ -50,6 +50,14 @@ const SELF_AUTHORIZING: [&str; 7] = [
     "HeadObject",
     "GetObjectAttributes",
     "SelectObjectContent",
+    "DeleteObject",
+    "DeleteObjects",
+    "PutObjectTagging",
+    "GetObjectTagging",
+    "DeleteObjectTagging",
+    "PutObjectRetention",
+    "GetObjectAcl",
+    "PutObjectAcl",
 ];
 
 pub(crate) struct IamAccess;
@@ -113,14 +121,16 @@ async fn authorize(state: &AppState, ctx: &Ctx, shim: &nh::Request, op: &str) ->
     }
 }
 
-fn action_of(op: &str, version_id: &str) -> Option<policy::Action> {
+fn action_of(op: &str, _version_id: &str) -> Option<policy::Action> {
     Some(match op {
         "CreateBucket" => policy::CreateBucketAction,
         "DeleteBucket" => policy::DeleteBucketAction,
         "HeadBucket" | "ListObjects" | "ListObjectsV2" => policy::ListBucketAction,
         "PutObject" | "CreateMultipartUpload" | "UploadPart" | "UploadPartCopy" | "CompleteMultipartUpload" => policy::PutObjectAction,
-        "DeleteObject" => deleteObjectAction(version_id),
         "RestoreObject" => policy::RestoreObjectAction,
+        "GetObjectRetention" => policy::GetObjectRetentionAction,
+        "GetObjectLegalHold" => policy::GetObjectLegalHoldAction,
+        "PutObjectLegalHold" => policy::PutObjectLegalHoldAction,
         "AbortMultipartUpload" => policy::AbortMultipartUploadAction,
         "ListParts" => policy::ListMultipartUploadPartsAction,
         "ListMultipartUploads" => policy::ListBucketMultipartUploadsAction,
