@@ -163,34 +163,38 @@ impl Opa {
 
         // Read the body to be saved later.
         let opaRespBytes = resp.bytes().await?;
+        decodeDecision(&opaRespBytes)
+    }
+}
 
-        // Handle large OPA responses when OPA URL is of
-        // form http://localhost:8181/v1/data/httpapi/authz
-        #[derive(Deserialize)]
-        struct opaResultAllow_Result {
-            #[serde(rename = "allow")]
-            Allow: bool,
-        }
-        #[derive(Deserialize)]
-        struct opaResultAllow {
-            #[serde(rename = "result")]
-            Result: opaResultAllow_Result,
-        }
+// Handle large OPA responses when OPA URL is of
+// form http://localhost:8181/v1/data/httpapi/authz
+#[derive(Deserialize)]
+struct opaResultAllow_Result {
+    #[serde(rename = "allow")]
+    Allow: bool,
+}
+#[derive(Deserialize)]
+struct opaResultAllow {
+    #[serde(rename = "result")]
+    Result: opaResultAllow_Result,
+}
 
-        // Handle simpler OPA responses when OPA URL is of
-        // form http://localhost:8181/v1/data/httpapi/authz/allow
-        #[derive(Deserialize)]
-        struct opaResult {
-            #[serde(rename = "result")]
-            Result: bool,
-        }
+// Handle simpler OPA responses when OPA URL is of
+// form http://localhost:8181/v1/data/httpapi/authz/allow
+#[derive(Deserialize)]
+struct opaResult {
+    #[serde(rename = "result")]
+    Result: bool,
+}
 
-        match serde_json::from_slice::<opaResult>(&opaRespBytes) {
-            Err(_) => {
-                let resultAllow: opaResultAllow = serde_json::from_slice(&opaRespBytes)?;
-                Ok(resultAllow.Result.Allow)
-            }
-            Ok(result) => Ok(result.Result),
+// decodeDecision - the decision of an OPA response, in either of the two forms.
+fn decodeDecision(opaRespBytes: &[u8]) -> Result<bool> {
+    match serde_json::from_slice::<opaResult>(opaRespBytes) {
+        Err(_) => {
+            let resultAllow: opaResultAllow = serde_json::from_slice(opaRespBytes)?;
+            Ok(resultAllow.Result.Allow)
         }
+        Ok(result) => Ok(result.Result),
     }
 }

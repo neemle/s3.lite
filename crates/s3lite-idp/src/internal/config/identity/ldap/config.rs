@@ -119,11 +119,8 @@ pub fn Enabled(kvs: &config::KVS) -> bool {
     kvs.Get(ServerAddr) != ""
 }
 
-/// Lookup - initializes LDAP config, overrides config, if any ENV values are set.
-pub fn Lookup(s: &mut config::Config, rootCAs: Option<Arc<rustls::RootCertStore>>) -> (Config, Option<Error>) {
-    let mut l = Config::default();
-
-    // Purge all removed keys first
+// purgeRemovedKeys - deletes the keys that are not supported anymore from the default target.
+fn purgeRemovedKeys(s: &mut config::Config) {
     let mut kvs = s.kv(config::IdentityLDAPSubSys, config::Default).clone();
     if kvs.len() > 0 {
         for k in removedKeys {
@@ -131,6 +128,77 @@ pub fn Lookup(s: &mut config::Config, rootCAs: Option<Arc<rustls::RootCertStore>
         }
         s.get_mut(config::IdentityLDAPSubSys).unwrap().insert(config::Default.to_string(), kvs);
     }
+}
+
+// connectionConfig - the LDAP connection config of a server address (the TLS settings are completed by the caller).
+fn connectionConfig(ldapServer: String, srvRecordName: String, rootCAs: Option<Arc<rustls::RootCertStore>>) -> ldap::Config {
+    // Set ServerName in TLS config for proper certificate validation
+    let host = match crate::pkg::net::SplitHostPort(&ldapServer) {
+        Ok((h, _)) => h,
+        Err(_) => ldapServer.clone(),
+    };
+
+    ldap::Config {
+        ServerAddr: ldapServer,
+        SRVRecordName: srvRecordName,
+        TLS: Some(ldap::TlsConfig {
+            ServerName: host,
+            // TODO(port): MinVersion TLS1.2, NextProtos h2/http1.1, ClientSessionCache LRU(100)
+            MinVersion: 0x0303,
+            NextProtos: vec!["h2".to_string(), "http/1.1".to_string()],
+            ClientSessionCache: 100,
+            CipherSuites: s3lite_tlskit::TLSCiphersBackwardCompatible(), // Contains RSA key exchange
+            RootCAs: rootCAs,
+            InsecureSkipVerify: false,
+        }),
+        ..Default::default()
+    }
+}
+
+// setBoolOpt - sets the flag from the value of a config parameter, if one is given.
+fn setBoolOpt(v: &str, flag: &mut bool) -> Result<()> {
+    if v != "" {
+        *flag = config::ParseBool(v)?;
+    }
+    Ok(())
+}
+
+// applySettings - fills the config from the values of the config parameters; returns whether the enable flag was
+// explicitly set.
+fn applySettings(l: &mut Config, getCfgVal: &dyn Fn(&str) -> String) -> Result<bool> {
+    // Parse explicitly set enable=on/off flag.
+    let v = getCfgVal(config::Enable);
+    setBoolOpt(&v, &mut l.LDAP.Enabled)?;
+
+    l.stsExpiryDuration = defaultLDAPExpiry;
+
+    // LDAP connection configuration
+    setBoolOpt(&getCfgVal(ServerInsecure), &mut l.LDAP.ServerInsecure)?;
+    setBoolOpt(&getCfgVal(ServerStartTLS), &mut l.LDAP.ServerStartTLS)?;
+    setBoolOpt(&getCfgVal(TLSSkipVerify), &mut l.LDAP.TLS.as_mut().unwrap().InsecureSkipVerify)?;
+
+    // Lookup bind user configuration
+    l.LDAP.LookupBindDN = getCfgVal(LookupBindDN);
+    l.LDAP.LookupBindPassword = getCfgVal(LookupBindPassword);
+
+    // User DN search configuration
+    l.LDAP.UserDNSearchFilter = getCfgVal(UserDNSearchFilter);
+    l.LDAP.UserDNSearchBaseDistName = getCfgVal(UserDNSearchBaseDN);
+    l.LDAP.UserDNAttributes = getCfgVal(UserDNAttributes);
+
+    // Group search params configuration
+    l.LDAP.GroupSearchFilter = getCfgVal(GroupSearchFilter);
+    l.LDAP.GroupSearchBaseDistName = getCfgVal(GroupSearchBaseDN);
+    l.SetSTSTrustedProxies(&getCfgVal(STSTrustedProxies))?;
+    Ok(v != "")
+}
+
+/// Lookup - initializes LDAP config, overrides config, if any ENV values are set.
+pub fn Lookup(s: &mut config::Config, rootCAs: Option<Arc<rustls::RootCertStore>>) -> (Config, Option<Error>) {
+    let mut l = Config::default();
+
+    // Purge all removed keys first
+    purgeRemovedKeys(s);
 
     if let Err(err) = s.CheckValidKeys(config::IdentityLDAPSubSys, &removedKeys.iter().map(std::string::ToString::to_string).collect::<Vec<String>>()) {
         return (l, Some(err));
@@ -147,80 +215,12 @@ pub fn Lookup(s: &mut config::Config, rootCAs: Option<Arc<rustls::RootCertStore>
     if ldapServer == "" {
         return (l, None);
     }
+    l.LDAP = connectionConfig(ldapServer, getCfgVal(SRVRecordName), rootCAs);
 
-    // Set ServerName in TLS config for proper certificate validation
-    let host = match crate::pkg::net::SplitHostPort(&ldapServer) {
-        Ok((h, _)) => h,
-        Err(_) => ldapServer.clone(),
+    let isEnableFlagExplicitlySet = match applySettings(&mut l, &getCfgVal) {
+        Ok(explicit) => explicit,
+        Err(err) => return (l, Some(err)),
     };
-
-    l.LDAP = ldap::Config {
-        ServerAddr: ldapServer,
-        SRVRecordName: getCfgVal(SRVRecordName),
-        TLS: Some(ldap::TlsConfig {
-            ServerName: host,
-            // TODO(port): MinVersion TLS1.2, NextProtos h2/http1.1, ClientSessionCache LRU(100)
-            MinVersion: 0x0303,
-            NextProtos: vec!["h2".to_string(), "http/1.1".to_string()],
-            ClientSessionCache: 100,
-            CipherSuites: s3lite_tlskit::TLSCiphersBackwardCompatible(), // Contains RSA key exchange
-            RootCAs: rootCAs,
-            InsecureSkipVerify: false,
-        }),
-        ..Default::default()
-    };
-
-    // Parse explicitly set enable=on/off flag.
-    let mut isEnableFlagExplicitlySet = false;
-    let v = getCfgVal(config::Enable);
-    if v != "" {
-        isEnableFlagExplicitlySet = true;
-        match config::ParseBool(&v) {
-            Ok(b) => l.LDAP.Enabled = b,
-            Err(err) => return (l, Some(err)),
-        }
-    }
-
-    l.stsExpiryDuration = defaultLDAPExpiry;
-
-    // LDAP connection configuration
-    let v = getCfgVal(ServerInsecure);
-    if v != "" {
-        match config::ParseBool(&v) {
-            Ok(b) => l.LDAP.ServerInsecure = b,
-            Err(err) => return (l, Some(err)),
-        }
-    }
-    let v = getCfgVal(ServerStartTLS);
-    if v != "" {
-        match config::ParseBool(&v) {
-            Ok(b) => l.LDAP.ServerStartTLS = b,
-            Err(err) => return (l, Some(err)),
-        }
-    }
-    let v = getCfgVal(TLSSkipVerify);
-    if v != "" {
-        match config::ParseBool(&v) {
-            Ok(b) => l.LDAP.TLS.as_mut().unwrap().InsecureSkipVerify = b,
-            Err(err) => return (l, Some(err)),
-        }
-    }
-
-    // Lookup bind user configuration
-    l.LDAP.LookupBindDN = getCfgVal(LookupBindDN);
-    l.LDAP.LookupBindPassword = getCfgVal(LookupBindPassword);
-
-    // User DN search configuration
-    l.LDAP.UserDNSearchFilter = getCfgVal(UserDNSearchFilter);
-    l.LDAP.UserDNSearchBaseDistName = getCfgVal(UserDNSearchBaseDN);
-    l.LDAP.UserDNAttributes = getCfgVal(UserDNAttributes);
-
-    // Group search params configuration
-    l.LDAP.GroupSearchFilter = getCfgVal(GroupSearchFilter);
-    l.LDAP.GroupSearchBaseDistName = getCfgVal(GroupSearchBaseDN);
-    if let Err(err) = l.SetSTSTrustedProxies(&getCfgVal(STSTrustedProxies)) {
-        return (l, Some(err));
-    }
 
     // If enable flag was not explicitly set, we treat it as implicitly set at
     // this point as necessary configuration is available.

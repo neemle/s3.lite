@@ -100,6 +100,17 @@ pub fn Enabled(kvs: &config::KVS) -> bool {
     kvs.Get(URL) != ""
 }
 
+// buildTransport - the HTTP client of the plugin.
+// Go starts from the server's default `ConnSettings` and overwrites `EnableHTTP2` from the config; the other
+// settings do not back a reqwest client, so the caller does not pass them (cut of the config::policy -> http edge).
+fn buildTransport(enableHTTP2: bool) -> Result<reqwest::Client> {
+    let mut transportBuilder = reqwest::Client::builder().connect_timeout(Duration::from_secs(60));
+    if !enableHTTP2 {
+        transportBuilder = transportBuilder.http1_only();
+    }
+    Ok(transportBuilder.build()?)
+}
+
 // LookupConfig lookup AuthZPlugin from config, override with any ENVs.
 pub async fn LookupConfig(s: &config::Config, closeRespFn: Option<Arc<dyn Fn(reqwest::Response) + Send + Sync>>) -> Result<Args> {
     let mut args = Args::default();
@@ -125,13 +136,7 @@ pub async fn LookupConfig(s: &config::Config, closeRespFn: Option<Arc<dyn Fn(req
     if v != "" {
         enableHTTP2 = config::ParseBool(&v)?;
     }
-    // Go starts from the server's default `ConnSettings` and overwrites `EnableHTTP2` from the config; the other
-    // settings do not back a reqwest client, so the caller does not pass them (cut of the config::policy -> http edge).
-    let mut transportBuilder = reqwest::Client::builder().connect_timeout(Duration::from_secs(60));
-    if !enableHTTP2 {
-        transportBuilder = transportBuilder.http1_only();
-    }
-    let transport = transportBuilder.build()?;
+    let transport = buildTransport(enableHTTP2)?;
 
     args = Args {
         URL: Some(u),
@@ -196,36 +201,49 @@ impl AuthZPlugin {
             return Err(anyhow!("authorization plugin returned HTTP {}", sc));
         }
         // Bound input and reject trailing data as well as absent/null decisions.
-        let mut data: Vec<u8> = Vec::new();
-        while let Some(chunk) = resp.chunk().await? {
-            data.extend_from_slice(&chunk);
-            if data.len() > (1 << 20) + 1 {
-                data.truncate((1 << 20) + 1);
-                break;
-            }
-        }
-        if data.len() > (1 << 20) {
-            return Err(anyhow!("authorization plugin response is too large"));
-        }
-        #[derive(Deserialize)]
-        struct resultT {
-            #[serde(rename = "result")]
-            Result: Box<serde_json::value::RawValue>,
-        }
-        let result: resultT = serde_json::from_slice(&data)?;
-        // TODO(port): needs serde_json "raw_value" feature; alternatively use serde_json::Value.
-        if let Ok(Some(allowed)) = serde_json::from_str::<Option<bool>>(result.Result.get()) {
-            return Ok(allowed);
-        }
-        #[derive(Deserialize)]
-        struct nestedT {
-            #[serde(rename = "allow")]
-            Allow: Option<bool>,
-        }
-        if let Ok(nested) = serde_json::from_str::<nestedT>(result.Result.get())
-            && let Some(a) = nested.Allow {
-                return Ok(a);
-            }
-        Err(anyhow!("authorization plugin response has no boolean decision"))
+        decodeDecision(&readBounded(&mut resp).await?)
     }
+}
+
+// readBounded - the body of the response, at most 1 MiB of it.
+async fn readBounded(resp: &mut reqwest::Response) -> Result<Vec<u8>> {
+    let mut data: Vec<u8> = Vec::new();
+    while let Some(chunk) = resp.chunk().await? {
+        data.extend_from_slice(&chunk);
+        if data.len() > (1 << 20) + 1 {
+            data.truncate((1 << 20) + 1);
+            break;
+        }
+    }
+    if data.len() > (1 << 20) {
+        return Err(anyhow!("authorization plugin response is too large"));
+    }
+    Ok(data)
+}
+
+#[derive(Deserialize)]
+struct resultT {
+    #[serde(rename = "result")]
+    Result: Box<serde_json::value::RawValue>,
+}
+
+#[derive(Deserialize)]
+struct nestedT {
+    #[serde(rename = "allow")]
+    Allow: Option<bool>,
+}
+
+// decodeDecision - the boolean decision of a plugin response: `{"result": true}` or `{"result": {"allow": true}}`.
+fn decodeDecision(data: &[u8]) -> Result<bool> {
+    let result: resultT = serde_json::from_slice(data)?;
+    // TODO(port): needs serde_json "raw_value" feature; alternatively use serde_json::Value.
+    if let Ok(Some(allowed)) = serde_json::from_str::<Option<bool>>(result.Result.get()) {
+        return Ok(allowed);
+    }
+    if let Ok(nested) = serde_json::from_str::<nestedT>(result.Result.get())
+        && let Some(a) = nested.Allow
+    {
+        return Ok(a);
+    }
+    Err(anyhow!("authorization plugin response has no boolean decision"))
 }

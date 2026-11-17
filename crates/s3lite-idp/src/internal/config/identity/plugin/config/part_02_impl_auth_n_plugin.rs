@@ -16,6 +16,23 @@ use crate::pkg::env;
 use crate::pkg::net as xnet;
 use super::*;
 
+// successOf - the success response of the plugin; its validity duration must be in range.
+async fn successOf(resp: reqwest::Response) -> Result<AuthNSuccessResponse> {
+    let result: AuthNSuccessResponse = resp.json().await?;
+
+    if result.MaxValiditySeconds < minValidityDurationSeconds
+        || result.MaxValiditySeconds > maxValidityDurationSeconds
+    {
+        return Err(anyhow!(
+            "Plugin returned an invalid validity duration ({}) - should be between {} and {}",
+            result.MaxValiditySeconds,
+            minValidityDurationSeconds,
+            maxValidityDurationSeconds
+        ));
+    }
+    Ok(result)
+}
+
 impl AuthNPlugin {
     // Authenticate authenticates the token with the external hook endpoint and
     // returns a parent user, max expiry duration for the authentication and a set
@@ -42,6 +59,12 @@ impl AuthNPlugin {
             req = req.header("Authorization", self.args.AuthToken.clone());
         }
 
+        let resp = self.sendTimed(req).await?;
+        self.decodeResponse(resp).await
+    }
+
+    // sendTimed - sends the request and records its round trip time in the service metrics.
+    async fn sendTimed(&self, req: reqwest::RequestBuilder) -> Result<reqwest::Response> {
         let reqStartTime = Timestamp::now();
         let t0 = std::time::Instant::now();
         let resp = match req.send().await {
@@ -54,28 +77,17 @@ impl AuthNPlugin {
         let reqDurNanos = t0.elapsed().as_nanos() as i64;
         self.serviceMetrics
             .accumRequestRTT(reqStartTime, reqDurNanos as f64 / 1e6, true);
+        Ok(resp)
+    }
 
+    // decodeResponse - the outcome of an authentication from the response of the plugin.
+    async fn decodeResponse(&self, resp: reqwest::Response) -> Result<AuthNResponse> {
         let status = resp.status().as_u16();
         // defer o.args.CloseRespFn(resp.Body) -- body is consumed below
         match status {
             200 => {
-                let result: AuthNSuccessResponse = resp.json().await?;
-
-                if result.MaxValiditySeconds < minValidityDurationSeconds
-                    || result.MaxValiditySeconds > maxValidityDurationSeconds
-                {
-                    return Err(anyhow!(
-                        "Plugin returned an invalid validity duration ({}) - should be between {} and {}",
-                        result.MaxValiditySeconds,
-                        minValidityDurationSeconds,
-                        maxValidityDurationSeconds
-                    ));
-                }
-
-                Ok(AuthNResponse {
-                    Success: Some(result),
-                    Failure: None,
-                })
+                let result = successOf(resp).await?;
+                Ok(AuthNResponse { Success: Some(result), Failure: None })
             }
 
             403 => {

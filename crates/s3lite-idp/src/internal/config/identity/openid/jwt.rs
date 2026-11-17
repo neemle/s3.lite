@@ -115,32 +115,72 @@ pub fn updateClaimsExpiry(dsecs: &str, claims: &mut serde_json::Map<String, serd
 pub const audClaim: &str = "aud";
 pub const azpClaim: &str = "azp";
 
+// newJwtParser - the parser of ID tokens: RSA and ECDSA signatures only.
+fn newJwtParser() -> jwtgo::Parser {
+    let mut jp = jwtgo::Parser::default();
+    jp.ValidMethods = [
+        "RS256", "RS384", "RS512",
+        "ES256", "ES384", "ES512",
+        "RS3256", "RS3384", "RS3512",
+        "ES3256", "ES3384", "ES3512",
+    ].into_iter().map(std::string::ToString::to_string).collect();
+    jp
+}
+
+// checkAudience - validates that the matching clientID appears in the aud or azp claims.
+fn checkAudience(claims: &serde_json::Map<String, serde_json::Value>, clientID: &String) -> Result<()> {
+    // REQUIRED. Audience(s) that this ID Token is intended for.
+    // It MUST contain the OAuth 2.0 client_id of the Relying Party
+    // as an audience value. It MAY also contain identifiers for
+    // other audiences. In the general case, the aud value is an
+    // array of case sensitive strings. In the common special case
+    // when there is one audience, the aud value MAY be a single
+    // case sensitive
+    let (audValues, ok) = policy::GetValuesFromClaims(claims, audClaim);
+    if !ok {
+        return Err(anyhow!("STS JWT Token has `aud` claim invalid, `aud` must match configured OpenID Client ID"));
+    }
+    if audValues.Contains(clientID) {
+        return Ok(());
+    }
+    // if audience claims is missing, look for "azp" claims.
+    // OPTIONAL. Authorized party - the party to which the ID
+    // Token was issued. If present, it MUST contain the OAuth
+    // 2.0 Client ID of this party. This Claim is only needed
+    // when the ID Token has a single audience value and that
+    // audience is different than the authorized party. It MAY
+    // be included even when the authorized party is the same
+    // as the sole audience. The azp value is a case sensitive
+    // string containing a StringOrURI value
+    let (azpValues, ok) = policy::GetValuesFromClaims(claims, azpClaim);
+    if !ok || !azpValues.Contains(clientID) {
+        return Err(anyhow!("STS JWT Token has `azp` claim invalid, `azp` must match configured OpenID Client ID"));
+    }
+    Ok(())
+}
+
 impl Config {
+    // publicKeyOf - the JWKS key (converted to jwtgo::PublicKey) the token header names with its kid.
+    // The jwt_v4 verifiers take the concrete key type (Go: *rsa.PublicKey / *ecdsa.PublicKey / ed25519.PublicKey
+    // behind `any`).
+    fn publicKeyOf(&self, jwtToken: &jwtgo::Token) -> Result<jwtgo::PublicKey> {
+        let kid = match jwtToken.Header.get("kid").and_then(|v| v.as_str()) {
+            Some(k) => k.to_string(),
+            None => {
+                return Err(anyhow!("Invalid kid value {}",
+                    jwtToken.Header.get("kid").map(std::string::ToString::to_string).unwrap_or_else(|| "<nil>".to_string())));
+            }
+        };
+        let pubkey = self.pubKeys.get(&kid);
+        pubkey
+            .map(|k| k.to_jwt_key())
+            .ok_or_else(|| anyhow!("No public key found for kid {}", kid))
+    }
+
     /// Validate - validates the id_token.
     pub async fn Validate(&self, arn: arn::ARN, token: &str, accessToken: &str, dsecs: &str, claims: &mut serde_json::Map<String, serde_json::Value>) -> Result<()> {
-        let mut jp = jwtgo::Parser::default();
-        jp.ValidMethods = vec![
-            "RS256", "RS384", "RS512",
-            "ES256", "ES384", "ES512",
-            "RS3256", "RS3384", "RS3512",
-            "ES3256", "ES3384", "ES3512",
-        ].into_iter().map(std::string::ToString::to_string).collect();
-
-        // The jwt_v4 verifiers take the concrete key type (Go: *rsa.PublicKey / *ecdsa.PublicKey / ed25519.PublicKey
-        // behind `any`): the JWKS keys are converted to jwtgo::PublicKey here.
-        let keyFuncCallback = |jwtToken: &jwtgo::Token| -> Result<jwtgo::PublicKey> {
-            let kid = match jwtToken.Header.get("kid").and_then(|v| v.as_str()) {
-                Some(k) => k.to_string(),
-                None => {
-                    return Err(anyhow!("Invalid kid value {}",
-                        jwtToken.Header.get("kid").map(std::string::ToString::to_string).unwrap_or_else(|| "<nil>".to_string())));
-                }
-            };
-            let pubkey = self.pubKeys.get(&kid);
-            pubkey
-                .map(|k| k.to_jwt_key())
-                .ok_or_else(|| anyhow!("No public key found for kid {}", kid))
-        };
+        let jp = newJwtParser();
+        let keyFuncCallback = |jwtToken: &jwtgo::Token| self.publicKeyOf(jwtToken);
 
         let pCfg = match self.arnProviderCfgsMap.get(&arn) {
             Some(p) => p.clone(),
@@ -167,57 +207,23 @@ impl Config {
         self.updateUserinfoClaims(arn.clone(), accessToken, claims).await?;
 
         // Validate that matching clientID appears in the aud or azp claims.
-
-        // REQUIRED. Audience(s) that this ID Token is intended for.
-        // It MUST contain the OAuth 2.0 client_id of the Relying Party
-        // as an audience value. It MAY also contain identifiers for
-        // other audiences. In the general case, the aud value is an
-        // array of case sensitive strings. In the common special case
-        // when there is one audience, the aud value MAY be a single
-        // case sensitive
-        let (audValues, ok) = policy::GetValuesFromClaims(claims, audClaim);
-        if !ok {
-            return Err(anyhow!("STS JWT Token has `aud` claim invalid, `aud` must match configured OpenID Client ID"));
-        }
-        if !audValues.Contains(&pCfg.ClientID) {
-            // if audience claims is missing, look for "azp" claims.
-            // OPTIONAL. Authorized party - the party to which the ID
-            // Token was issued. If present, it MUST contain the OAuth
-            // 2.0 Client ID of this party. This Claim is only needed
-            // when the ID Token has a single audience value and that
-            // audience is different than the authorized party. It MAY
-            // be included even when the authorized party is the same
-            // as the sole audience. The azp value is a case sensitive
-            // string containing a StringOrURI value
-            let (azpValues, ok) = policy::GetValuesFromClaims(claims, azpClaim);
-            if !ok {
-                return Err(anyhow!("STS JWT Token has `azp` claim invalid, `azp` must match configured OpenID Client ID"));
-            }
-            if !azpValues.Contains(&pCfg.ClientID) {
-                return Err(anyhow!("STS JWT Token has `azp` claim invalid, `azp` must match configured OpenID Client ID"));
-            }
-        }
-
-        Ok(())
+        checkAudience(claims, &pCfg.ClientID)
     }
 
     pub async fn updateUserinfoClaims(&self, arn: arn::ARN, accessToken: &str, claims: &mut serde_json::Map<String, serde_json::Value>) -> Result<()> {
-        let pCfg = self.arnProviderCfgsMap.get(&arn);
         // If claim user info is enabled, get claims from userInfo
         // and overwrite them with the claims from JWT.
-        if let Some(pCfg) = pCfg
-            && pCfg.ClaimUserinfo {
-                if accessToken == "" {
-                    return Err(anyhow!("access_token is mandatory if user_info claim is enabled"));
-                }
-                let uclaims = pCfg.UserInfo(accessToken, Some(self.transport.clone())).await?;
-                for (k, v) in uclaims {
-                    if !claims.contains_key(&k) {
-                        // only add to claims not update it.
-                        claims.insert(k, v);
-                    }
-                }
-            }
+        let Some(pCfg) = self.arnProviderCfgsMap.get(&arn).filter(|p| p.ClaimUserinfo) else {
+            return Ok(());
+        };
+        if accessToken == "" {
+            return Err(anyhow!("access_token is mandatory if user_info claim is enabled"));
+        }
+        let uclaims = pCfg.UserInfo(accessToken, Some(self.transport.clone())).await?;
+        for (k, v) in uclaims {
+            // only add to claims not update it.
+            claims.entry(k).or_insert(v);
+        }
         Ok(())
     }
 }

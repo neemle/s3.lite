@@ -112,35 +112,188 @@ impl Config {
     }
 }
 
-/// LookupConfig lookup jwks from config, override with any ENVs.
-pub async fn LookupConfig(s: &mut config::Config, transport: Option<reqwest::Client>, closeRespFn: Option<CloseRespFn>, serverRegion: &str) -> Result<Config> {
-    let openIDClientTransport = transport.as_ref().cloned().unwrap_or_else(reqwest::Client::new); // None: http.DefaultTransport
-    let mut c = Config {
-        Enabled: false,
-        arnProviderCfgsMap: HashMap::new(),
-        ProviderCfgs: HashMap::new(),
-        pubKeys: publicKeys {
-            pkMap: Arc::new(parking_lot::RwLock::new(HashMap::new())),
-        },
-        roleArnPolicyMap: HashMap::new(),
-        transport: openIDClientTransport,
-        closeRespFn: closeRespFn.clone(),
-    };
-
-    let mut seenClientIDs = set::NewStringSet();
-
-    let deprecatedKeys = vec![JwksURL.to_string()];
-
+/// removeDeprecatedKeys - deletes the keys that are not supported anymore from all targets.
+fn removeDeprecatedKeys(s: &mut config::Config, deprecatedKeys: &[String]) {
     // remove this since we have removed support for this already.
     let ks: Vec<String> = s[&config::IdentityOpenIDSubSys.to_string()].keys().cloned().collect();
     for k in ks {
-        for dk in &deprecatedKeys {
+        for dk in deprecatedKeys {
             let mut kvs = s[&config::IdentityOpenIDSubSys.to_string()][&k].clone();
             kvs.Delete(dk);
             s.get_mut(config::IdentityOpenIDSubSys).unwrap().insert(k.clone(), kvs);
         }
     }
+}
 
+// newEnabledProvider - the provider config of a target and its config URL; None if the target is not enabled.
+fn newEnabledProvider(getCfgVal: &dyn Fn(&str) -> String) -> Result<Option<(providerCfg, String)>> {
+    // In the past, when only one openID provider was allowed, there
+    // was no `enable` parameter - the configuration is turned off
+    // by clearing the values. With multiple providers, we support
+    // individually enabling/disabling provider configurations. If
+    // the enable parameter's value is non-empty, we use that
+    // setting, otherwise we treat it as enabled if some important
+    // parameters are non-empty.
+    let cfgEnableVal = getCfgVal(config::Enable);
+    let isExplicitlyEnabled = cfgEnableVal != "";
+
+    // No need to continue loading if the config is not enabled.
+    if isExplicitlyEnabled && !config::ParseBool(&cfgEnableVal)? {
+        return Ok(None);
+    }
+
+    let p = newProviderCfgFromConfig(getCfgVal);
+    let configURL = getCfgVal(ConfigURL);
+    if !isExplicitlyEnabled && p.ClientID == "" && p.ClientSecret == "" && configURL == "" {
+        return Ok(None);
+    }
+    Ok(Some((p, configURL)))
+}
+
+// parseScopes - the customized scopes of a comma separated list.
+fn parseScopes(scopeList: &str) -> Result<Vec<String>> {
+    let mut scopes: Vec<String> = Vec::new();
+    for scope in scopeList.split(',') {
+        let scope = scope.trim();
+        if scope == "" {
+            return Err(config::Errorf(format!("empty scope value is not allowed '{}', please refer to our documentation", scopeList)));
+        }
+        scopes.push(scope.to_string());
+    }
+    Ok(scopes)
+}
+
+// checkClaimNameWithRolePolicy - the claim name is the default one if a role policy is set.
+fn checkClaimNameWithRolePolicy(p: &providerCfg) -> Result<()> {
+    // Check if claim name is the non-default value and role policy is set.
+    if p.ClaimName != policy::PolicyName && p.RolePolicy != "" {
+        // In the unlikely event that the user specifies
+        // `policy.PolicyName` as the claim name explicitly and sets
+        // a role policy, this check is thwarted, but we will be using
+        // the role policy anyway.
+        return Err(config::Errorf(format!("Role Policy (=`{}`) and Claim Name (=`{}`) cannot both be set", p.RolePolicy, p.ClaimName)));
+    }
+    Ok(())
+}
+
+// loadDiscovery - fetches the discovery document of the provider and validates what it says; returns the domain of
+// the config URL.
+async fn loadDiscovery(
+    p: &mut providerCfg,
+    configURL: &str,
+    scopeList: &str,
+    transport: Option<reqwest::Client>,
+    closeRespFn: Option<CloseRespFn>,
+) -> Result<String> {
+    p.URL = Some(xnet::ParseHTTPURL(configURL)?);
+    let configURLDomain = p.URL.as_ref().unwrap().Hostname().to_string();
+    p.DiscoveryDoc = parseDiscoveryDoc(p.URL.as_ref().unwrap(), transport, closeRespFn).await?;
+
+    if p.ClaimUserinfo && configURL == "" {
+        return Err(anyhow!("please specify config_url to enable fetching claims from UserInfo endpoint"));
+    }
+
+    if scopeList != "" {
+        // Replace the discovery document scopes by client customized scopes.
+        p.DiscoveryDoc.ScopesSupported = parseScopes(scopeList)?;
+    }
+
+    checkClaimNameWithRolePolicy(p)?;
+
+    let jwksURL = p.DiscoveryDoc.JwksURI.clone();
+    if jwksURL == "" {
+        return Err(config::Errorf(format!("no JWKS URI found in your provider's discovery doc (config_url={})", configURL)));
+    }
+
+    p.JWKS.URL = Some(xnet::ParseHTTPURL(&jwksURL)?);
+    Ok(configURLDomain)
+}
+
+// roleARNOf - the role ARN of a provider with a role policy: provider domain and a hash of the client ID.
+fn roleARNOf(p: &providerCfg, configURLDomain: &str, serverRegion: &str) -> Result<arn::ARN> {
+    // RolePolicy is validated by IAM System during its
+    // initialization.
+
+    // Generate role ARN as combination of provider domain and
+    // prefix of client ID.
+    let mut domain = configURLDomain.to_string();
+    if domain == "" {
+        // Attempt to parse the JWKs URI.
+        domain = p.JWKS.URL.as_ref().unwrap().Hostname().to_string();
+        if domain == "" {
+            return Err(config::Errorf("unable to parse a domain from the OpenID config".to_string()));
+        }
+    }
+    if p.ClientID == "" {
+        return Err(config::Errorf("client ID must not be empty".to_string()));
+    }
+
+    // We set the resource ID of the role arn as a hash of client
+    // ID, so we can get a short roleARN that stays the same on
+    // restart.
+    let mut h = sha1::Sha1::new();
+    h.update(p.ClientID.as_bytes());
+    let resourceID = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(h.finalize());
+    arn::NewIAMRoleARN(&resourceID, serverRegion)
+        .map_err(|err| config::Errorf(format!("unable to generate ARN from the OpenID config: {}", err)))
+}
+
+impl Config {
+    // withoutProviders - a config with no providers (yet).
+    fn withoutProviders(transport: Option<&reqwest::Client>, closeRespFn: Option<CloseRespFn>) -> Config {
+        let openIDClientTransport = transport.cloned().unwrap_or_else(reqwest::Client::new); // None: http.DefaultTransport
+        Config {
+            Enabled: false,
+            arnProviderCfgsMap: HashMap::new(),
+            ProviderCfgs: HashMap::new(),
+            pubKeys: publicKeys {
+                pkMap: Arc::new(parking_lot::RwLock::new(HashMap::new())),
+            },
+            roleArnPolicyMap: HashMap::new(),
+            transport: openIDClientTransport,
+            closeRespFn,
+        }
+    }
+
+    // assignRole - a provider with a role policy gets a role ARN, one without must have a claim name.
+    fn assignRole(&mut self, p: &mut providerCfg, configURLDomain: &str, serverRegion: &str) -> Result<()> {
+        if p.RolePolicy != "" {
+            p.roleArn = roleARNOf(p, configURLDomain, serverRegion)?;
+            self.roleArnPolicyMap.insert(p.roleArn.clone(), p.RolePolicy.clone());
+        } else if p.ClaimName == "" {
+            return Err(config::Errorf("A role policy or claim name must be specified".to_string()));
+        }
+        Ok(())
+    }
+
+    // addProvider - registers the provider under its role ARN (the dummy one without a role policy) and its target
+    // name; returns the ARN.
+    fn addProvider(&mut self, cfgName: &str, p: providerCfg) -> Result<arn::ARN> {
+        let mut arnKey = p.roleArn.clone();
+        if p.RolePolicy == "" {
+            arnKey = DummyRoleARN.clone();
+            // Ensure that at most one JWT policy claim based provider may be
+            // defined.
+            if self.arnProviderCfgsMap.contains_key(&*DummyRoleARN) {
+                return Err(errSingleProvider());
+            }
+        }
+
+        let p = Arc::new(p);
+        self.arnProviderCfgsMap.insert(arnKey.clone(), p.clone());
+        self.ProviderCfgs.insert(cfgName.to_string(), p);
+        Ok(arnKey)
+    }
+}
+
+/// LookupConfig lookup jwks from config, override with any ENVs.
+pub async fn LookupConfig(s: &mut config::Config, transport: Option<reqwest::Client>, closeRespFn: Option<CloseRespFn>, serverRegion: &str) -> Result<Config> {
+    let mut c = Config::withoutProviders(transport.as_ref(), closeRespFn.clone());
+
+    let mut seenClientIDs = set::NewStringSet();
+
+    let deprecatedKeys = vec![JwksURL.to_string()];
+    removeDeprecatedKeys(s, &deprecatedKeys);
     s.CheckValidKeys(config::IdentityOpenIDSubSys, &deprecatedKeys)?;
 
     let openIDTargets = s.GetAvailableTargets(config::IdentityOpenIDSubSys)?;
@@ -152,40 +305,9 @@ pub async fn LookupConfig(s: &mut config::Config, transport: Option<reqwest::Cli
             let (val, _, _) = s.ResolveConfigParam(config::IdentityOpenIDSubSys, cfgName, cfgParam, false);
             val
         };
-
-        // In the past, when only one openID provider was allowed, there
-        // was no `enable` parameter - the configuration is turned off
-        // by clearing the values. With multiple providers, we support
-        // individually enabling/disabling provider configurations. If
-        // the enable parameter's value is non-empty, we use that
-        // setting, otherwise we treat it as enabled if some important
-        // parameters are non-empty.
-        let cfgEnableVal = getCfgVal(config::Enable);
-        let isExplicitlyEnabled = cfgEnableVal != "";
-
-        let mut enabled: bool = false;
-        if isExplicitlyEnabled {
-            enabled = config::ParseBool(&cfgEnableVal)?;
-            // No need to continue loading if the config is not enabled.
-            if !enabled {
-                continue;
-            }
-        }
-
-        let mut p = newProviderCfgFromConfig(&getCfgVal);
-        let configURL = getCfgVal(ConfigURL);
-
-        if !isExplicitlyEnabled {
-            enabled = true;
-            if p.ClientID == "" && p.ClientSecret == "" && configURL == "" {
-                enabled = false;
-            }
-        }
-
-        // No need to continue loading if the config is not enabled.
-        if !enabled {
+        let Some((mut p, configURL)) = newEnabledProvider(&getCfgVal)? else {
             continue;
-        }
+        };
 
         // Validate that client ID has not been duplicately specified.
         if seenClientIDs.Contains(&p.ClientID) {
@@ -193,98 +315,11 @@ pub async fn LookupConfig(s: &mut config::Config, transport: Option<reqwest::Cli
         }
         seenClientIDs.Add(&p.ClientID);
 
-        p.URL = Some(xnet::ParseHTTPURL(&configURL)?);
-        let configURLDomain = p.URL.as_ref().unwrap().Hostname();
-        p.DiscoveryDoc = parseDiscoveryDoc(p.URL.as_ref().unwrap(), transport.clone(), closeRespFn.clone()).await?;
+        let configURLDomain = loadDiscovery(&mut p, &configURL, &getCfgVal(Scopes), transport.clone(), closeRespFn.clone()).await?;
 
-        if p.ClaimUserinfo && configURL == "" {
-            return Err(anyhow!("please specify config_url to enable fetching claims from UserInfo endpoint"));
-        }
-
-        let scopeList = getCfgVal(Scopes);
-        if scopeList != "" {
-            let mut scopes: Vec<String> = Vec::new();
-            for scope in scopeList.split(',') {
-                let scope = scope.trim();
-                if scope == "" {
-                    return Err(config::Errorf(format!("empty scope value is not allowed '{}', please refer to our documentation", scopeList)));
-                }
-                scopes.push(scope.to_string());
-            }
-            // Replace the discovery document scopes by client customized scopes.
-            p.DiscoveryDoc.ScopesSupported = scopes;
-        }
-
-        // Check if claim name is the non-default value and role policy is set.
-        if p.ClaimName != policy::PolicyName && p.RolePolicy != "" {
-            // In the unlikely event that the user specifies
-            // `policy.PolicyName` as the claim name explicitly and sets
-            // a role policy, this check is thwarted, but we will be using
-            // the role policy anyway.
-            return Err(config::Errorf(format!("Role Policy (=`{}`) and Claim Name (=`{}`) cannot both be set", p.RolePolicy, p.ClaimName)));
-        }
-
-        let jwksURL = p.DiscoveryDoc.JwksURI.clone();
-        if jwksURL == "" {
-            return Err(config::Errorf(format!("no JWKS URI found in your provider's discovery doc (config_url={})", configURL)));
-        }
-
-        p.JWKS.URL = Some(xnet::ParseHTTPURL(&jwksURL)?);
-
-        if p.RolePolicy != "" {
-            // RolePolicy is validated by IAM System during its
-            // initialization.
-
-            // Generate role ARN as combination of provider domain and
-            // prefix of client ID.
-            let mut domain = configURLDomain;
-            if domain == "" {
-                // Attempt to parse the JWKs URI.
-                domain = p.JWKS.URL.as_ref().unwrap().Hostname();
-                if domain == "" {
-                    return Err(config::Errorf("unable to parse a domain from the OpenID config".to_string()));
-                }
-            }
-            if p.ClientID == "" {
-                return Err(config::Errorf("client ID must not be empty".to_string()));
-            }
-
-            // We set the resource ID of the role arn as a hash of client
-            // ID, so we can get a short roleARN that stays the same on
-            // restart.
-            let resourceID: String;
-            {
-                let mut h = sha1::Sha1::new();
-                h.update(p.ClientID.as_bytes());
-                let bs = h.finalize();
-                resourceID = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bs);
-            }
-            p.roleArn = match arn::NewIAMRoleARN(&resourceID, serverRegion) {
-                Ok(a) => a,
-                Err(err) => return Err(config::Errorf(format!("unable to generate ARN from the OpenID config: {}", err))),
-            };
-
-            c.roleArnPolicyMap.insert(p.roleArn.clone(), p.RolePolicy.clone());
-        } else if p.ClaimName == "" {
-            return Err(config::Errorf("A role policy or claim name must be specified".to_string()));
-        }
-
+        c.assignRole(&mut p, &configURLDomain, serverRegion)?;
         p.initializeProvider(&getCfgVal, Some(c.transport.clone()))?;
-
-        let mut arnKey = p.roleArn.clone();
-        if p.RolePolicy == "" {
-            arnKey = DummyRoleARN.clone();
-            // Ensure that at most one JWT policy claim based provider may be
-            // defined.
-            if c.arnProviderCfgsMap.contains_key(&*DummyRoleARN) {
-                return Err(errSingleProvider());
-            }
-        }
-
-        let p = Arc::new(p);
-        c.arnProviderCfgsMap.insert(arnKey.clone(), p.clone());
-        c.ProviderCfgs.insert(cfgName.clone(), p.clone());
-
+        let arnKey = c.addProvider(cfgName, p)?;
         c.PopulatePublicKey(arnKey).await?;
     }
 
@@ -299,6 +334,29 @@ pub fn ErrProviderConfigNotFound() -> Error {
 }
 
 impl Config {
+    // reportedValue - the value reported for a config parameter; None for a default value that is not reported (but
+    // for the enable key, which is set from the live configuration if one is present).
+    fn reportedValue(&self, cfgName: &str, key: &str, isDefault: bool, value: &str) -> Option<String> {
+        if !isDefault {
+            return Some(value.to_string());
+        }
+        if key != admin_types::EnableKey || !self.ProviderCfgs.contains_key(cfgName) {
+            return None;
+        }
+        Some(if self.Enabled { "on" } else { "off" }.to_string())
+    }
+
+    // roleARNInfo - the role ARN of the provider of a target that has a role policy.
+    fn roleARNInfo(&self, cfgName: &str) -> Option<admin_types::IDPCfgInfo> {
+        let provCfg = self.ProviderCfgs.get(cfgName).filter(|p| p.RolePolicy != "")?;
+        Some(admin_types::IDPCfgInfo {
+            Key: "roleARN".to_string(),
+            Value: provCfg.roleArn.String(),
+            IsCfg: false,
+            ..Default::default()
+        })
+    }
+
     /// GetConfigInfo - returns configuration and related info for the given IDP
     /// provider.
     pub fn GetConfigInfo(&self, s: &config::Config, cfgName: &str) -> Result<Vec<admin_types::IDPCfgInfo>> {
@@ -314,43 +372,21 @@ impl Config {
 
         let mut res: Vec<admin_types::IDPCfgInfo> = Vec::with_capacity(kvsrcs.len() + 1);
         for kvsrc in kvsrcs {
-            let mut kvsrc = kvsrc;
             // skip returning default config values.
-            if kvsrc.Src == config::ValueSourceDef {
-                if kvsrc.Key != admin_types::EnableKey {
-                    continue;
-                }
-                // for EnableKey we set an explicit on/off from live configuration
-                // if it is present.
-                if !self.ProviderCfgs.contains_key(cfgName) {
-                    // No live config is present
-                    continue;
-                }
-                if self.Enabled {
-                    kvsrc.Value = "on".to_string();
-                } else {
-                    kvsrc.Value = "off".to_string();
-                }
-            }
+            let Some(value) = self.reportedValue(cfgName, &kvsrc.Key, kvsrc.Src == config::ValueSourceDef, &kvsrc.Value) else {
+                continue;
+            };
             res.push(admin_types::IDPCfgInfo {
                 Key: kvsrc.Key.clone(),
-                Value: kvsrc.Value.clone(),
+                Value: value,
                 IsCfg: true,
                 IsEnv: kvsrc.Src == config::ValueSourceEnv,
                 ..Default::default()
             });
         }
 
-        if let Some(provCfg) = self.ProviderCfgs.get(cfgName)
-            && provCfg.RolePolicy != "" {
-                // Append roleARN
-                res.push(admin_types::IDPCfgInfo {
-                    Key: "roleARN".to_string(),
-                    Value: provCfg.roleArn.String(),
-                    IsCfg: false,
-                    ..Default::default()
-                });
-            }
+        // Append roleARN
+        res.extend(self.roleARNInfo(cfgName));
 
         // sort the structs by the key
         res.sort_by(|a, b| a.Key.cmp(&b.Key));
@@ -358,37 +394,32 @@ impl Config {
         Ok(res)
     }
 
+    // listItem - the entry of a target in the list of configurations.
+    fn listItem(&self, cfg: &str) -> admin_types::IDPListItem {
+        let Some(pcfg) = self.ProviderCfgs.get(cfg) else {
+            return admin_types::IDPListItem {
+                Type: "openid".to_string(),
+                Name: cfg.to_string(),
+                Enabled: false,
+                ..Default::default()
+            };
+        };
+        let mut roleARN = String::new();
+        if pcfg.RolePolicy != "" {
+            roleARN = pcfg.roleArn.String();
+        }
+        admin_types::IDPListItem {
+            Type: "openid".to_string(),
+            Name: cfg.to_string(),
+            Enabled: self.Enabled,
+            RoleARN: roleARN,
+            ..Default::default()
+        }
+    }
+
     /// GetConfigList - list openID configurations
     pub fn GetConfigList(&self, s: &config::Config) -> Result<Vec<admin_types::IDPListItem>> {
         let openIDConfigs = s.GetAvailableTargets(config::IdentityOpenIDSubSys)?;
-
-        let mut res: Vec<admin_types::IDPListItem> = Vec::new();
-        for cfg in &openIDConfigs {
-            match self.ProviderCfgs.get(cfg) {
-                None => {
-                    res.push(admin_types::IDPListItem {
-                        Type: "openid".to_string(),
-                        Name: cfg.clone(),
-                        Enabled: false,
-                        ..Default::default()
-                    });
-                }
-                Some(pcfg) => {
-                    let mut roleARN = String::new();
-                    if pcfg.RolePolicy != "" {
-                        roleARN = pcfg.roleArn.String();
-                    }
-                    res.push(admin_types::IDPListItem {
-                        Type: "openid".to_string(),
-                        Name: cfg.clone(),
-                        Enabled: self.Enabled,
-                        RoleARN: roleARN,
-                        ..Default::default()
-                    });
-                }
-            }
-        }
-
-        Ok(res)
+        Ok(openIDConfigs.iter().map(|cfg| self.listItem(cfg)).collect())
     }
 }

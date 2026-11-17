@@ -55,6 +55,27 @@ pub fn newProviderCfgFromConfig(getCfgVal: &dyn Fn(&str) -> String) -> providerC
 pub const keyCloakVendor: &str = "keycloak";
 
 impl providerCfg {
+    // keyCloakDiscoveryDoc - provider.DiscoveryDoc(p.DiscoveryDoc) -- struct conversion
+    fn keyCloakDiscoveryDoc(&self) -> provider::DiscoveryDoc {
+        let dd = &self.DiscoveryDoc;
+        provider::DiscoveryDoc {
+            Issuer: dd.Issuer.clone(),
+            AuthEndpoint: dd.AuthEndpoint.clone(),
+            TokenEndpoint: dd.TokenEndpoint.clone(),
+            EndSessionEndpoint: dd.EndSessionEndpoint.clone(),
+            UserInfoEndpoint: dd.UserInfoEndpoint.clone(),
+            RevocationEndpoint: dd.RevocationEndpoint.clone(),
+            JwksURI: dd.JwksURI.clone(),
+            ResponseTypesSupported: dd.ResponseTypesSupported.clone(),
+            SubjectTypesSupported: dd.SubjectTypesSupported.clone(),
+            IDTokenSigningAlgValuesSupported: dd.IDTokenSigningAlgValuesSupported.clone(),
+            ScopesSupported: dd.ScopesSupported.clone(),
+            TokenEndpointAuthMethods: dd.TokenEndpointAuthMethods.clone(),
+            ClaimsSupported: dd.ClaimsSupported.clone(),
+            CodeChallengeMethodsSupported: dd.CodeChallengeMethodsSupported.clone(),
+        }
+    }
+
     /// initializeProvider initializes if any additional vendor specific information
     /// was provided, initialization will return an error initial login fails.
     pub fn initializeProvider(&mut self, cfgGet: &dyn Fn(&str) -> String, transport: Option<reqwest::Client>) -> Result<()> {
@@ -66,23 +87,7 @@ impl providerCfg {
             keyCloakVendor => {
                 let adminURL = cfgGet(KeyCloakAdminURL);
                 let realm = cfgGet(KeyCloakRealm);
-                // provider.DiscoveryDoc(p.DiscoveryDoc) -- struct conversion
-                let dd = provider::DiscoveryDoc {
-                    Issuer: self.DiscoveryDoc.Issuer.clone(),
-                    AuthEndpoint: self.DiscoveryDoc.AuthEndpoint.clone(),
-                    TokenEndpoint: self.DiscoveryDoc.TokenEndpoint.clone(),
-                    EndSessionEndpoint: self.DiscoveryDoc.EndSessionEndpoint.clone(),
-                    UserInfoEndpoint: self.DiscoveryDoc.UserInfoEndpoint.clone(),
-                    RevocationEndpoint: self.DiscoveryDoc.RevocationEndpoint.clone(),
-                    JwksURI: self.DiscoveryDoc.JwksURI.clone(),
-                    ResponseTypesSupported: self.DiscoveryDoc.ResponseTypesSupported.clone(),
-                    SubjectTypesSupported: self.DiscoveryDoc.SubjectTypesSupported.clone(),
-                    IDTokenSigningAlgValuesSupported: self.DiscoveryDoc.IDTokenSigningAlgValuesSupported.clone(),
-                    ScopesSupported: self.DiscoveryDoc.ScopesSupported.clone(),
-                    TokenEndpointAuthMethods: self.DiscoveryDoc.TokenEndpointAuthMethods.clone(),
-                    ClaimsSupported: self.DiscoveryDoc.ClaimsSupported.clone(),
-                    CodeChallengeMethodsSupported: self.DiscoveryDoc.CodeChallengeMethodsSupported.clone(),
-                };
+                let dd = self.keyCloakDiscoveryDoc();
                 self.provider = Some(provider::KeyCloak(vec![
                     provider::WithAdminURL(adminURL),
                     provider::WithOpenIDConfig(dd),

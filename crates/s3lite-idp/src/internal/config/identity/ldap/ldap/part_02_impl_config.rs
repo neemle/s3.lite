@@ -7,6 +7,23 @@ use crate::internal::pkg::ldap as xldap;
 use crate::s3_client::pkg::set;
 use super::*;
 
+// isUserDNMissing - whether the directory has no entry `dn` that matches the filter.
+fn isUserDNMissing(conn: &mut ldap::Conn, dn: &str, filter: &str) -> Result<bool> {
+    // only the DN is needed, so no attributes are requested
+    let searchRequest = ldap::SearchRequest {
+        BaseDN: dn.to_string(),
+        Scope: ldap::ScopeBaseObject,
+        Filter: filter.to_string(),
+        ..Default::default()
+    };
+    match conn.Search(&searchRequest) {
+        Ok(r) => Ok(r.Entries.is_empty()),
+        // Object does not exist error?
+        Err(err) if ldap::IsErrorWithCode(&err, 32) => Ok(true),
+        Err(err) => Err(err),
+    }
+}
+
 impl Config {
     /// LookupUserDN searches for the full DN and groups of a given short/login
     /// username.
@@ -51,15 +68,7 @@ impl Config {
         if !self.ParsesAsDN(username) {
             // We consider it as a login username and attempt to check it exists in
             // the directory.
-            match self.LDAP.LookupUsername(&mut conn, username) {
-                Err(err) => {
-                    if isUserDNNotFoundError(Some(&err)) {
-                        return Ok(None);
-                    }
-                    return Err(anyhow!("Unable to find user DN: {}", err));
-                }
-                Ok(bindDN) => return Ok(Some(bindDN)),
-            }
+            return self.lookupLoginName(&mut conn, username);
         }
 
         // Since the username parses as a valid DN, check that it exists and is
@@ -70,6 +79,15 @@ impl Config {
             return Ok(None);
         }
         Ok(validDN)
+    }
+
+    // lookupLoginName - the user of a login (short) username; None if the directory has no such user.
+    fn lookupLoginName(&self, conn: &mut ldap::Conn, username: &str) -> Result<Option<xldap::DNSearchResult>> {
+        match self.LDAP.LookupUsername(conn, username) {
+            Ok(r) => Ok(Some(r)),
+            Err(err) if isUserDNNotFoundError(Some(&err)) => Ok(None),
+            Err(err) => Err(anyhow!("Unable to find user DN: {}", err)),
+        }
     }
 
     /// GetValidatedUserDN validates the given user DN. Will error out if conn is nil. The returned
@@ -158,34 +176,25 @@ impl Config {
         // Bind to the lookup user account
         self.LDAP.LookupBind(&mut conn)?;
 
-        let lookupRes: Option<xldap::DNSearchResult>;
-        let mut shortUsername = "";
         // Check if the passed in username is a valid DN.
-        if !self.ParsesAsDN(username) {
+        let (lookupRes, shortUsername) = if !self.ParsesAsDN(username) {
             // We consider it as a login username and attempt to check it exists in
             // the directory.
-            match self.LDAP.LookupUsername(&mut conn, username) {
-                Err(err) => {
-                    if isUserDNNotFoundError(Some(&err)) {
-                        return Ok(None);
-                    }
-                    return Err(anyhow!("Unable to find user DN: {}", err));
-                }
-                Ok(r) => lookupRes = Some(r),
-            }
-            shortUsername = username;
+            let Some(r) = self.lookupLoginName(&mut conn, username)? else {
+                return Ok(None);
+            };
+            (r, username)
         } else {
             // Since the username parses as a valid DN, check that it exists and is
             // under a configured base DN in the LDAP directory.
             let (r, isUnderBaseDN) = self.GetValidatedUserDN(&mut conn, username)?;
-            lookupRes = r;
             if !isUnderBaseDN {
                 // Go: fmt.Errorf("Unable to find user DN: %w", err) with err == nil
                 return Err(anyhow!("Unable to find user DN: %!w(<nil>)"));
             }
-        }
+            (r.unwrap(), "")
+        };
 
-        let lookupRes = lookupRes.unwrap();
         let groups = self.LDAP.SearchForUserGroups(&mut conn, shortUsername, &lookupRes.ActualDN)?;
         Ok(Some((lookupRes, groups)))
     }
@@ -291,29 +300,8 @@ impl Config {
 
         let mut nonExistentUsers: Vec<String> = vec![];
         for dn in userDistNames {
-            let searchRequest = ldap::NewSearchRequest(
-                dn,
-                ldap::ScopeBaseObject, ldap::NeverDerefAliases, 0, 0, false,
-                &filter,
-                vec![], // only need DN, so pass no attributes here
-                None,
-            );
-
-            let searchResult = match conn.Search(&searchRequest) {
-                Ok(r) => r,
-                Err(err) => {
-                    // Object does not exist error?
-                    if ldap::IsErrorWithCode(&err, 32) {
-                        let ndn = ldap::ParseDN(dn)?;
-                        nonExistentUsers.push(ndn.String());
-                        continue;
-                    }
-                    return Err(err);
-                }
-            };
-            if searchResult.Entries.len() == 0 {
-                // DN was not found - this means this user account is
-                // expired.
+            if isUserDNMissing(&mut conn, dn, &filter)? {
+                // DN was not found - this means this user account is expired.
                 let ndn = ldap::ParseDN(dn)?;
                 nonExistentUsers.push(ndn.String());
             }

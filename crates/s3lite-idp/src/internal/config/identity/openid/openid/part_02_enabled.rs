@@ -19,6 +19,17 @@ pub fn Enabled(kvs: &config::KVS) -> bool {
     kvs.Get(ConfigURL) != ""
 }
 
+// providerSettings - the settings of a provider as reported for site-replication related validation.
+fn providerSettings(provCfg: &providerCfg, hashedSecret: String) -> admin_types::OpenIDProviderSettings {
+    admin_types::OpenIDProviderSettings {
+        ClaimUserinfoEnabled: provCfg.ClaimUserinfo,
+        RolePolicy: provCfg.RolePolicy.clone(),
+        ClientID: provCfg.ClientID.clone(),
+        HashedClientSecret: hashedSecret,
+        ..Default::default()
+    }
+}
+
 impl Config {
     /// GetSettings - fetches OIDC settings for site-replication related validation.
     /// NOTE that region must be populated by caller as this package does not know.
@@ -30,29 +41,14 @@ impl Config {
         // h := sha256.New()  (internal/hash/sha256 -> sha2::Sha256)
         use sha2::Digest;
         let mut h = sha2::Sha256::new();
-        let mut hashedSecret = String::new();
         for (arn, provCfg) in &self.arnProviderCfgsMap {
             h.update(provCfg.ClientSecret.as_bytes());
-            hashedSecret = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(h.finalize_reset());
+            let hashedSecret = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(h.finalize_reset());
+            let settings = providerSettings(provCfg, hashedSecret);
             if *arn != *DummyRoleARN {
-                if res.Roles.is_none() {
-                    res.Roles = Some(HashMap::new());
-                }
-                res.Roles.as_mut().unwrap().insert(arn.String(), admin_types::OpenIDProviderSettings {
-                    ClaimUserinfoEnabled: provCfg.ClaimUserinfo,
-                    RolePolicy: provCfg.RolePolicy.clone(),
-                    ClientID: provCfg.ClientID.clone(),
-                    HashedClientSecret: hashedSecret.clone(),
-                    ..Default::default()
-                });
+                res.Roles.get_or_insert_with(HashMap::new).insert(arn.String(), settings);
             } else {
-                res.ClaimProvider = admin_types::OpenIDProviderSettings {
-                    ClaimUserinfoEnabled: provCfg.ClaimUserinfo,
-                    RolePolicy: provCfg.RolePolicy.clone(),
-                    ClientID: provCfg.ClientID.clone(),
-                    HashedClientSecret: hashedSecret.clone(),
-                    ..Default::default()
-                };
+                res.ClaimProvider = settings;
             }
         }
 
@@ -74,22 +70,19 @@ impl Config {
         // mapped.
         let arnVal = arn::Parse(roleArn).unwrap_or_default();
         // A role without a vendor provider has no user directory to ask (Go would call a nil interface).
-        if let Some((pCfg, prov)) = self.arnProviderCfgsMap.get(&arnVal).and_then(|p| p.provider.as_ref().map(|v| (p, v))) {
-            match prov.LookupUser(userid).await {
-                Ok(user) => return Ok(user),
-                Err(err) => {
-                    if !provider::IsErrAccessTokenExpired(&err) {
-                        return Err(err);
-                    }
-                }
-            }
-            // err == provider.ErrAccessTokenExpired
-            prov.LoginWithClientID(&pCfg.ClientID, &pCfg.ClientSecret).await?;
-            return prov.LookupUser(userid).await;
+        let Some((pCfg, prov)) = self.arnProviderCfgsMap.get(&arnVal).and_then(|p| p.provider.as_ref().map(|v| (p, v))) else {
+            // Without any specific logic for a provider, all accounts
+            // are always enabled.
+            return Ok(provider::User { ID: userid.to_string(), Enabled: true, ..Default::default() });
+        };
+        match prov.LookupUser(userid).await {
+            Ok(user) => return Ok(user),
+            Err(err) if !provider::IsErrAccessTokenExpired(&err) => return Err(err),
+            Err(_) => {}
         }
-        // Without any specific logic for a provider, all accounts
-        // are always enabled.
-        Ok(provider::User { ID: userid.to_string(), Enabled: true, ..Default::default() })
+        // err == provider.ErrAccessTokenExpired
+        prov.LoginWithClientID(&pCfg.ClientID, &pCfg.ClientSecret).await?;
+        prov.LookupUser(userid).await
     }
 
     /// ProviderEnabled returns true if any vendor specific provider is enabled.

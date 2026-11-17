@@ -77,57 +77,63 @@ pub fn errMalformedJWKECKey() -> Error {
 }
 
 impl JWKS {
+    fn decodeRsaKey(&self) -> Result<crypto_PublicKey> {
+        let b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD;
+        if self.N == "" || self.E == "" {
+            return Err(errMalformedJWKRSAKey());
+        }
+
+        // decode exponent
+        let ebuf = b64.decode(&self.E).map_err(|_| errMalformedJWKRSAKey())?;
+
+        let nbuf = b64.decode(&self.N).map_err(|_| errMalformedJWKRSAKey())?;
+
+        let n = BigUint::from_bytes_be(&nbuf);
+        let e = BigUint::from_bytes_be(&ebuf);
+
+        use num_traits::ToPrimitive;
+        Ok(crypto_PublicKey::Rsa {
+            E: e.to_i64().unwrap_or(0),
+            N: n,
+        })
+    }
+
+    fn decodeEcKey(&self) -> Result<crypto_PublicKey> {
+        let b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD;
+        if self.Crv == "" || self.X == "" || self.Y == "" {
+            return Err(errMalformedJWKECKey());
+        }
+
+        let curve: &str = match self.Crv.as_str() {
+            "P-224" => "P-224",
+            "P-256" => "P-256",
+            "P-384" => "P-384",
+            "P-521" => "P-521",
+            _ => return Err(anyhow!("Unknown curve type: {}", self.Crv)),
+        };
+
+        let xbuf = b64.decode(&self.X).map_err(|_| errMalformedJWKECKey())?;
+
+        let ybuf = b64.decode(&self.Y).map_err(|_| errMalformedJWKECKey())?;
+
+        let x = BigUint::from_bytes_be(&xbuf);
+        let y = BigUint::from_bytes_be(&ybuf);
+
+        Ok(crypto_PublicKey::Ecdsa {
+            Curve: curve.to_string(),
+            X: x,
+            Y: y,
+        })
+    }
+
     /// DecodePublicKey - decodes JSON Web Key (JWK) as public key
     pub fn DecodePublicKey(&self) -> Result<crypto_PublicKey> {
-        let b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD;
         match self.Kty.as_str() {
-            "RSA" => {
-                if self.N == "" || self.E == "" {
-                    return Err(errMalformedJWKRSAKey());
-                }
-
-                // decode exponent
-                let ebuf = b64.decode(&self.E).map_err(|_| errMalformedJWKRSAKey())?;
-
-                let nbuf = b64.decode(&self.N).map_err(|_| errMalformedJWKRSAKey())?;
-
-                let n = BigUint::from_bytes_be(&nbuf);
-                let e = BigUint::from_bytes_be(&ebuf);
-
-                use num_traits::ToPrimitive;
-                Ok(crypto_PublicKey::Rsa {
-                    E: e.to_i64().unwrap_or(0),
-                    N: n,
-                })
-            }
-            "EC" => {
-                if self.Crv == "" || self.X == "" || self.Y == "" {
-                    return Err(errMalformedJWKECKey());
-                }
-
-                let curve: &str = match self.Crv.as_str() {
-                    "P-224" => "P-224",
-                    "P-256" => "P-256",
-                    "P-384" => "P-384",
-                    "P-521" => "P-521",
-                    _ => return Err(anyhow!("Unknown curve type: {}", self.Crv)),
-                };
-
-                let xbuf = b64.decode(&self.X).map_err(|_| errMalformedJWKECKey())?;
-
-                let ybuf = b64.decode(&self.Y).map_err(|_| errMalformedJWKECKey())?;
-
-                let x = BigUint::from_bytes_be(&xbuf);
-                let y = BigUint::from_bytes_be(&ybuf);
-
-                Ok(crypto_PublicKey::Ecdsa {
-                    Curve: curve.to_string(),
-                    X: x,
-                    Y: y,
-                })
-            }
+            "RSA" => self.decodeRsaKey(),
+            "EC" => self.decodeEcKey(),
             _ => {
                 if self.Alg == "EdDSA" && self.Crv == "Ed25519" && self.X != "" {
+                    let b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD;
                     let pb = b64.decode(&self.X).map_err(|_| errMalformedJWKECKey())?;
                     return Ok(crypto_PublicKey::Ed25519(pb));
                 }

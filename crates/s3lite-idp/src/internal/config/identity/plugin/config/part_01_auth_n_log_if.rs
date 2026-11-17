@@ -253,38 +253,9 @@ pub fn Enabled(kvs: &KVS) -> bool {
     kvs.Get(URL) != ""
 }
 
-// LookupConfig lookup AuthNPlugin from config, override with any ENVs.
-pub async fn LookupConfig(
-    kv: &KVS,
-    transport: Option<reqwest::Client>,
-    closeRespFn: Option<Arc<dyn Fn(reqwest::Response) + Send + Sync>>,
-    serverRegion: &str,
-) -> (Args, Result<()>) {
-    let mut args = Args::default();
-
-    if let Err(err) = config::CheckValidKeys(config::IdentityPluginSubSys, kv, &DefaultKVS, &[]) {
-        return (args, Err(err));
-    }
-
-    let pluginURL = env::Get(EnvIdentityPluginURL, &kv.Get(URL));
-    if pluginURL == "" {
-        return (args, Ok(()));
-    }
-
-    let authToken = env::Get(EnvIdentityPluginAuthToken, &kv.Get(AuthToken));
-
-    let u = match xnet::ParseHTTPURL(&pluginURL) {
-        Ok(u) => u,
-        Err(err) => return (args, Err(err)),
-    };
-
-    let rolePolicy = env::Get(EnvIdentityPluginRolePolicy, &kv.Get(RolePolicy));
-    if rolePolicy == "" {
-        return (args, Err(config::Errorf("A role policy must be specified for Identity Management Plugin")));
-    }
-
+// pluginResourceID - the resource ID of the role ARN of a plugin: the given role ID or a hash of the plugin URL.
+fn pluginResourceID(pluginURL: &str, roleID: &str) -> Result<String> {
     let mut resourceID = String::from("idmp-");
-    let roleID = env::Get(EnvIdentityPluginRoleID, &kv.Get(RoleID));
     if roleID == "" {
         // We use a hash of the plugin URL so that the ARN remains
         // constant across restarts.
@@ -295,28 +266,68 @@ pub async fn LookupConfig(
     } else {
         // Check that the roleID is restricted to URL safe characters
         // (base64 URL encoding chars).
-        if !validRoleIDRegex.is_match(&roleID) {
-            return (args, Err(config::Errorf("Role ID must match the regexp `^[a-zA-Z0-9_-]+$`")));
+        if !validRoleIDRegex.is_match(roleID) {
+            return Err(config::Errorf("Role ID must match the regexp `^[a-zA-Z0-9_-]+$`"));
         }
 
         // Use the user provided ID here.
-        resourceID += &roleID;
+        resourceID += roleID;
+    }
+    Ok(resourceID)
+}
+
+// pluginArgs - the arguments of the plugin from the config and the environment (not validated yet); None if no
+// plugin URL is set.
+fn pluginArgs(
+    kv: &KVS,
+    transport: Option<reqwest::Client>,
+    closeRespFn: Option<Arc<dyn Fn(reqwest::Response) + Send + Sync>>,
+    serverRegion: &str,
+) -> Result<Option<Args>> {
+    let pluginURL = env::Get(EnvIdentityPluginURL, &kv.Get(URL));
+    if pluginURL == "" {
+        return Ok(None);
     }
 
-    let roleArn = match arn::NewIAMRoleARN(&resourceID, serverRegion) {
-        Ok(a) => a,
-        Err(err) => {
-            return (args, Err(config::Errorf(format!("unable to generate ARN from the plugin config: {}", err))));
-        }
-    };
+    let authToken = env::Get(EnvIdentityPluginAuthToken, &kv.Get(AuthToken));
 
-    args = Args {
+    let u = xnet::ParseHTTPURL(&pluginURL)?;
+
+    let rolePolicy = env::Get(EnvIdentityPluginRolePolicy, &kv.Get(RolePolicy));
+    if rolePolicy == "" {
+        return Err(config::Errorf("A role policy must be specified for Identity Management Plugin"));
+    }
+
+    let resourceID = pluginResourceID(&pluginURL, &env::Get(EnvIdentityPluginRoleID, &kv.Get(RoleID)))?;
+
+    let roleArn = arn::NewIAMRoleARN(&resourceID, serverRegion)
+        .map_err(|err| config::Errorf(format!("unable to generate ARN from the plugin config: {}", err)))?;
+
+    Ok(Some(Args {
         URL: Some(u),
         AuthToken: authToken,
         Transport: transport,
         CloseRespFn: closeRespFn,
         RolePolicy: rolePolicy,
         RoleARN: roleArn,
+    }))
+}
+
+// LookupConfig lookup AuthNPlugin from config, override with any ENVs.
+pub async fn LookupConfig(
+    kv: &KVS,
+    transport: Option<reqwest::Client>,
+    closeRespFn: Option<Arc<dyn Fn(reqwest::Response) + Send + Sync>>,
+    serverRegion: &str,
+) -> (Args, Result<()>) {
+    if let Err(err) = config::CheckValidKeys(config::IdentityPluginSubSys, kv, &DefaultKVS, &[]) {
+        return (Args::default(), Err(err));
+    }
+
+    let args = match pluginArgs(kv, transport, closeRespFn, serverRegion) {
+        Ok(Some(args)) => args,
+        Ok(None) => return (Args::default(), Ok(())),
+        Err(err) => return (Args::default(), Err(err)),
     };
     if let Err(err) = args.Validate().await {
         return (args, Err(err));
