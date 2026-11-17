@@ -22,37 +22,6 @@ pub fn adminRoutes(app: &'static AppState, enableConfigOps: bool) -> axum::Route
 
 	for adminVersion in adminVersions.iter() {
 
-		// GetBucketQuotaConfig
-		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/get-bucket-quota")).handler(
-			adminMiddleware(h!(adminAPI, GetBucketQuotaConfigHandler), &[])).queries(&["bucket", "{bucket:.*}"]);
-		// PutBucketQuotaConfig
-		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/set-bucket-quota")).handler(
-			adminMiddleware(h!(adminAPI, PutBucketQuotaConfigHandler), &[])).queries(&["bucket", "{bucket:.*}"]);
-
-		// Bucket replication operations
-		// GetBucketTargetHandler
-		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/list-remote-targets")).handler(
-			adminMiddleware(h!(adminAPI, ListRemoteTargetsHandler), &[])).queries(&["bucket", "{bucket:.*}", "type", "{type:.*}"]);
-		// SetRemoteTargetHandler
-		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/set-remote-target")).handler(
-			adminMiddleware(h!(adminAPI, SetRemoteTargetHandler), &[])).queries(&["bucket", "{bucket:.*}"]);
-		// RemoveRemoteTargetHandler
-		adminRouter.route(&[Method::DELETE], &format!("{}{}", adminVersion, "/remove-remote-target")).handler(
-			adminMiddleware(h!(adminAPI, RemoveRemoteTargetHandler), &[])).queries(&["bucket", "{bucket:.*}", "arn", "{arn:.*}"]);
-		// ReplicationDiff - s3.lite extension API
-		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/replication/diff")).handler(
-			adminMiddleware(h!(adminAPI, ReplicationDiffHandler), &[])).queries(&["bucket", "{bucket:.*}"]).no_compress();
-		// ReplicationMRFHandler - s3.lite extension API
-		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/replication/mrf")).handler(
-			adminMiddleware(h!(adminAPI, ReplicationMRFHandler), &[])).queries(&["bucket", "{bucket:.*}"]).no_compress();
-
-		// Bucket migration operations
-		// ExportBucketMetaHandler
-		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/export-bucket-metadata")).handler(
-			adminMiddleware(h!(adminAPI, ExportBucketMetadataHandler), &[]));
-		// ImportBucketMetaHandler
-		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/import-bucket-metadata")).handler(
-			adminMiddleware(h!(adminAPI, ImportBucketMetadataHandler), &[]));
 
 
 	}

@@ -14,9 +14,25 @@ macro_rules! n {
 
 /// Registers the routes of the family.
 pub fn register(table: &mut RouteTable, app: &'static AppState) {
+    register_replication(table, app);
     register_tiers(table, app);
     register_batch(table, app);
     register_pools(table, app);
+}
+
+// ---- quota, replication and bucket metadata ----
+
+fn register_replication(table: &mut RouteTable, app: &'static AppState) {
+    let adminAPI = adminAPIHandlers { app };
+    table.route(&[Method::GET], "/buckets/{bucket}/quota").native(n!(app, adminAPI, GetBucketQuotaConfigHandler));
+    table.route(&[Method::PUT], "/buckets/{bucket}/quota").native(n!(app, adminAPI, PutBucketQuotaConfigHandler));
+    table.route(&[Method::GET], "/buckets/{bucket}/replication-targets").native(n!(app, adminAPI, ListRemoteTargetsHandler));
+    table.route(&[Method::PUT], "/buckets/{bucket}/replication-targets").native(n!(app, adminAPI, SetRemoteTargetHandler));
+    table.route(&[Method::DELETE], "/buckets/{bucket}/replication-targets").native(n!(app, adminAPI, RemoveRemoteTargetHandler)).queries(&["arn", "{arn:.*}"]);
+    table.route(&[Method::POST], "/buckets/{bucket}/replication/diff").native(n!(app, adminAPI, ReplicationDiffHandler)).no_compress();
+    table.route(&[Method::GET], "/buckets/{bucket}/replication/mrf").native(n!(app, adminAPI, ReplicationMRFHandler)).no_compress();
+    table.route(&[Method::GET], "/bucket-metadata").native(n!(app, adminAPI, ExportBucketMetadataHandler)).no_compress();
+    table.route(&[Method::PUT], "/bucket-metadata").native(n!(app, adminAPI, ImportBucketMetadataHandler)).no_compress();
 }
 
 // ---- tiers, batch jobs, pools and rebalance ----
