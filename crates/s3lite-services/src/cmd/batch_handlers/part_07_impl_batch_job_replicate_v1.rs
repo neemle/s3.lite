@@ -125,7 +125,7 @@ impl BatchJobReplicateV1 {
                     return false;
                 }
 
-                // if one of source or target is non s3.lite, just replicate the top most version like `mc mirror`
+                // if one of source or target is non s3.lite, just replicate the top most version like a mirroring client
                 let isSourceOrTargetS3 = r.Target.Type == BatchJobReplicateResourceS3 || r.Source.Type == BatchJobReplicateResourceS3;
                 !isSourceOrTargetS3 || info.IsLatest
             })

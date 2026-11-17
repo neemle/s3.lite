@@ -275,7 +275,7 @@ impl BatchJobReplicateV1 {
                             ReplicationDeleteMarker: !dmVersionID.is_empty(),
                             ReplicationMTime: srcObjInfo.ModTime,
                             ReplicationStatus: s3c::ReplicationStatusReplica,
-                            ReplicationRequest: true, // always set this to distinguish between `mc mirror` replication and serverside
+                            ReplicationRequest: true, // always set this to distinguish between a mirroring client replication and serverside
                             ..Default::default()
                         },
                         ..Default::default()

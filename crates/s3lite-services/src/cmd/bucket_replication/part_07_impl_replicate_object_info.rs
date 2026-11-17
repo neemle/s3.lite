@@ -256,7 +256,7 @@ impl ReplicateObjectInfoAll for ReplicateObjectInfo {
                 let mut dstOpts = s3c::PutObjectOptions {
                     Internal: s3c::AdvancedPutOptions {
                         SourceVersionID: objInfo.VersionID.clone(),
-                        ReplicationRequest: true, // always set this to distinguish between `mc mirror` replication and serverside
+                        ReplicationRequest: true, // always set this to distinguish between a mirroring client replication and serverside
                         ..Default::default()
                     },
                     ..Default::default()

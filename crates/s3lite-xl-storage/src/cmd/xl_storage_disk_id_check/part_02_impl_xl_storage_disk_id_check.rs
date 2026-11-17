@@ -144,7 +144,7 @@ impl xlStorageDiskIDCheck {
             info.Metrics.TotalErrorsTimeout = p.totalErrsTimeout.load(Ordering::SeqCst);
             info.Metrics.TotalErrorsAvailability = p.totalErrsAvailability.load(Ordering::SeqCst);
             if p.health.isFaulty() {
-                // if disk is already faulty return faulty for 'mc admin info' output and prometheus alerts.
+                // if disk is already faulty return faulty for the server info output and prometheus alerts.
                 let err: Error = StorageError::FaultyDisk.into();
                 si(0, Some(&err));
                 return Err(StorageError::FaultyDisk.into());
@@ -156,7 +156,7 @@ impl xlStorageDiskIDCheck {
         let mut res: Result<()> = Ok(());
         'body: {
             if p.health.isFaulty() {
-                // if disk is already faulty return faulty for 'mc admin info' output and prometheus alerts.
+                // if disk is already faulty return faulty for the server info output and prometheus alerts.
                 res = Err(StorageError::FaultyDisk.into());
                 break 'body;
             }

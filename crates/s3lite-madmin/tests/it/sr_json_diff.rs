@@ -109,7 +109,7 @@ fn go_map_distinguishes_nil_from_empty_and_sorts_keys() {
     assert!(!serde_json::from_str::<GoMap<String, i32>>("{}").unwrap().is_nil());
 }
 
-// Live smoke: `mc admin replicate rm --all` sends Go's nil []string as `null`; the decode answered InternalError
+// Live smoke: a remove-all request sends Go's nil []string as `null`; the decode answered InternalError
 // ("invalid type: null, expected a sequence").
 #[test]
 fn remove_request_accepts_a_nil_site_list() {

@@ -5,7 +5,7 @@ use std::io::{BufRead, Read};
 use std::sync::LazyLock;
 use parking_lot::RwLock;
 use regex::Regex;
-use crate::madmin;
+use crate::consts;
 use s3lite_s3client::set;
 use crate::internal::auth;
 use crate::pkg::env;
@@ -89,15 +89,15 @@ pub fn Errorf(msg: impl AsRef<str>) -> anyhow::Error {
 }
 
 // Default keys
-pub const Default: &str = madmin::Default;
-pub const Enable: &str = madmin::EnableKey;
-pub const Comment: &str = madmin::CommentKey;
+pub const Default: &str = consts::Default;
+pub const Enable: &str = consts::EnableKey;
+pub const Comment: &str = consts::CommentKey;
 
 pub const EnvSeparator: &str = "=";
 
 // Enable values
-pub const EnableOn: &str = madmin::EnableOn;
-pub const EnableOff: &str = madmin::EnableOff;
+pub const EnableOn: &str = consts::EnableOn;
+pub const EnableOff: &str = consts::EnableOff;
 
 pub const RegionKey: &str = "region";
 pub const NameKey: &str = "name";
@@ -109,47 +109,47 @@ pub const APIKey: &str = "api_key";
 pub const Proxy: &str = "proxy";
 
 // Top level config constants.
-pub const PolicyOPASubSys: &str = madmin::PolicyOPASubSys;
-pub const PolicyPluginSubSys: &str = madmin::PolicyPluginSubSys;
-pub const IdentityOpenIDSubSys: &str = madmin::IdentityOpenIDSubSys;
-pub const IdentityLDAPSubSys: &str = madmin::IdentityLDAPSubSys;
-pub const IdentityTLSSubSys: &str = madmin::IdentityTLSSubSys;
-pub const IdentityPluginSubSys: &str = madmin::IdentityPluginSubSys;
-pub const SiteSubSys: &str = madmin::SiteSubSys;
-pub const RegionSubSys: &str = madmin::RegionSubSys;
-pub const EtcdSubSys: &str = madmin::EtcdSubSys;
-pub const StorageClassSubSys: &str = madmin::StorageClassSubSys;
-pub const APISubSys: &str = madmin::APISubSys;
-pub const CompressionSubSys: &str = madmin::CompressionSubSys;
-pub const LoggerWebhookSubSys: &str = madmin::LoggerWebhookSubSys;
-pub const AuditWebhookSubSys: &str = madmin::AuditWebhookSubSys;
-pub const AuditKafkaSubSys: &str = madmin::AuditKafkaSubSys;
-pub const HealSubSys: &str = madmin::HealSubSys;
-pub const ScannerSubSys: &str = madmin::ScannerSubSys;
-pub const CrawlerSubSys: &str = madmin::CrawlerSubSys;
-pub const DriveSubSys: &str = madmin::DriveSubSys;
-pub const BatchSubSys: &str = madmin::BatchSubSys;
-pub const BrowserSubSys: &str = madmin::BrowserSubSys;
-pub const ILMSubSys: &str = madmin::ILMSubsys;
+pub const PolicyOPASubSys: &str = consts::PolicyOPASubSys;
+pub const PolicyPluginSubSys: &str = consts::PolicyPluginSubSys;
+pub const IdentityOpenIDSubSys: &str = consts::IdentityOpenIDSubSys;
+pub const IdentityLDAPSubSys: &str = consts::IdentityLDAPSubSys;
+pub const IdentityTLSSubSys: &str = consts::IdentityTLSSubSys;
+pub const IdentityPluginSubSys: &str = consts::IdentityPluginSubSys;
+pub const SiteSubSys: &str = consts::SiteSubSys;
+pub const RegionSubSys: &str = consts::RegionSubSys;
+pub const EtcdSubSys: &str = consts::EtcdSubSys;
+pub const StorageClassSubSys: &str = consts::StorageClassSubSys;
+pub const APISubSys: &str = consts::APISubSys;
+pub const CompressionSubSys: &str = consts::CompressionSubSys;
+pub const LoggerWebhookSubSys: &str = consts::LoggerWebhookSubSys;
+pub const AuditWebhookSubSys: &str = consts::AuditWebhookSubSys;
+pub const AuditKafkaSubSys: &str = consts::AuditKafkaSubSys;
+pub const HealSubSys: &str = consts::HealSubSys;
+pub const ScannerSubSys: &str = consts::ScannerSubSys;
+pub const CrawlerSubSys: &str = consts::CrawlerSubSys;
+pub const DriveSubSys: &str = consts::DriveSubSys;
+pub const BatchSubSys: &str = consts::BatchSubSys;
+pub const BrowserSubSys: &str = consts::BrowserSubSys;
+pub const ILMSubSys: &str = consts::ILMSubsys;
 
 // Add new constants here (similar to above) if you add new fields to config.
 
 // Notification config constants.
-pub const NotifyKafkaSubSys: &str = madmin::NotifyKafkaSubSys;
-pub const NotifyMQTTSubSys: &str = madmin::NotifyMQTTSubSys;
-pub const NotifyMySQLSubSys: &str = madmin::NotifyMySQLSubSys;
-pub const NotifyNATSSubSys: &str = madmin::NotifyNATSSubSys;
-pub const NotifyNSQSubSys: &str = madmin::NotifyNSQSubSys;
-pub const NotifyESSubSys: &str = madmin::NotifyESSubSys;
-pub const NotifyAMQPSubSys: &str = madmin::NotifyAMQPSubSys;
-pub const NotifyPostgresSubSys: &str = madmin::NotifyPostgresSubSys;
-pub const NotifyRedisSubSys: &str = madmin::NotifyRedisSubSys;
-pub const NotifyWebhookSubSys: &str = madmin::NotifyWebhookSubSys;
+pub const NotifyKafkaSubSys: &str = consts::NotifyKafkaSubSys;
+pub const NotifyMQTTSubSys: &str = consts::NotifyMQTTSubSys;
+pub const NotifyMySQLSubSys: &str = consts::NotifyMySQLSubSys;
+pub const NotifyNATSSubSys: &str = consts::NotifyNATSSubSys;
+pub const NotifyNSQSubSys: &str = consts::NotifyNSQSubSys;
+pub const NotifyESSubSys: &str = consts::NotifyESSubSys;
+pub const NotifyAMQPSubSys: &str = consts::NotifyAMQPSubSys;
+pub const NotifyPostgresSubSys: &str = consts::NotifyPostgresSubSys;
+pub const NotifyRedisSubSys: &str = consts::NotifyRedisSubSys;
+pub const NotifyWebhookSubSys: &str = consts::NotifyWebhookSubSys;
 
 // Add new constants here (similar to above) if you add new fields to config.
 
 // Lambda config constants.
-pub const LambdaWebhookSubSys: &str = madmin::LambdaWebhookSubSys;
+pub const LambdaWebhookSubSys: &str = consts::LambdaWebhookSubSys;
 
 /// NotifySubSystems - all notification sub-systems
 pub static NotifySubSystems: LazyLock<set::StringSet> = LazyLock::new(|| {
@@ -184,7 +184,7 @@ pub static LoggerSubSystems: LazyLock<set::StringSet> = LazyLock::new(|| {
 });
 
 /// SubSystems - all supported sub-systems
-pub static SubSystems: LazyLock<set::StringSet> = LazyLock::new(|| set::CreateStringSet(madmin::SubSystems.ToSlice()));
+pub static SubSystems: LazyLock<set::StringSet> = LazyLock::new(|| set::CreateStringSet(consts::SubSystems.ToSlice()));
 
 /// SubSystemsDynamic - all sub-systems that have dynamic config.
 pub static SubSystemsDynamic: LazyLock<set::StringSet> = LazyLock::new(|| {
@@ -228,17 +228,17 @@ pub static SubSystemsSingleTargets: LazyLock<set::StringSet> = LazyLock::new(|| 
 });
 
 // Constant separators
-pub const SubSystemSeparator: &str = madmin::SubSystemSeparator;
-pub const KvSeparator: &str = madmin::KvSeparator;
-pub const KvSpaceSeparator: &str = madmin::KvSpaceSeparator;
-pub const KvComment: &str = madmin::KvComment;
-pub const KvNewline: &str = madmin::KvNewline;
-pub const KvDoubleQuote: &str = madmin::KvDoubleQuote;
-pub const KvSingleQuote: &str = madmin::KvSingleQuote;
+pub const SubSystemSeparator: &str = consts::SubSystemSeparator;
+pub const KvSeparator: &str = consts::KvSeparator;
+pub const KvSpaceSeparator: &str = consts::KvSpaceSeparator;
+pub const KvComment: &str = consts::KvComment;
+pub const KvNewline: &str = consts::KvNewline;
+pub const KvDoubleQuote: &str = consts::KvDoubleQuote;
+pub const KvSingleQuote: &str = consts::KvSingleQuote;
 
 // Env prefix used for all envs in s3.lite
-pub const EnvPrefix: &str = madmin::EnvPrefix;
-pub const EnvWordDelimiter: &str = madmin::EnvWordDelimiter;
+pub const EnvPrefix: &str = consts::EnvPrefix;
+pub const EnvWordDelimiter: &str = consts::EnvWordDelimiter;
 
 /// DefaultKVS - default kvs for all sub-systems
 pub static DefaultKVS: LazyLock<RwLock<HashMap<String, KVS>>> = LazyLock::new(|| RwLock::new(HashMap::new()));
@@ -291,7 +291,7 @@ impl KV {
         let mut s = String::new();
         s.push_str(&kv.Key);
         s.push_str(KvSeparator);
-        let spc = madmin::HasSpace(&kv.Value);
+        let spc = consts::HasSpace(&kv.Value);
         if spc {
             s.push_str(KvDoubleQuote);
         }

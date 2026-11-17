@@ -47,7 +47,7 @@ pub struct rebalancePoolStatus {
     pub Progress: rebalPoolProgress, // is empty when rebalance is not running
 }
 
-// rebalanceAdminStatus holds rebalance status related information exported to mc, console, etc.
+// rebalanceAdminStatus holds rebalance status related information exported to the admin API and the console.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct rebalanceAdminStatus {
     pub ID: String, // identifies the ongoing rebalance operation by a uuid

@@ -5,7 +5,7 @@ use crate::prelude::*;
 use chrono::{DateTime, Utc};
 use super::*;
 
-// ReplDiffOpts holds options for `mc replicate diff` command
+// ReplDiffOpts holds options for the replication diff call
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ReplDiffOpts {
     pub ARN: String,

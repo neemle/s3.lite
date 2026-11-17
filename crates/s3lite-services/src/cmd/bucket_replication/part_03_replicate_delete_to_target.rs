@@ -119,7 +119,7 @@ pub async fn replicateDeleteToTarget(app: &'static AppState, ctx: &Ctx, dobj: &D
                 ReplicationDeleteMarker: !isPurge && !dobj.DeletedObject.DeleteMarkerVersionID.is_empty(),
                 ReplicationMTime: dobj.DeletedObject.DeleteMarkerMTime.Time.unwrap_or_default(),
                 ReplicationStatus: s3c::ReplicationStatusReplica,
-                ReplicationRequest: true, // always set this to distinguish between `mc mirror` replication and serverside
+                ReplicationRequest: true, // always set this to distinguish between a mirroring client replication and serverside
                 ..Default::default()
             },
             ..Default::default()
@@ -314,7 +314,7 @@ pub async fn putReplicationOpts(ctx: &Ctx, sc: &str, objInfo: &ObjectInfo) -> Re
             ReplicationStatus: s3c::ReplicationStatusReplica,
             SourceMTime: objInfo.ModTime,
             SourceETag: objInfo.ETag.clone(),
-            ReplicationRequest: true, // always set this to distinguish between `mc mirror` replication and serverside
+            ReplicationRequest: true, // always set this to distinguish between a mirroring client replication and serverside
             ..Default::default()
         },
         ..Default::default()

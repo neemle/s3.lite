@@ -131,7 +131,7 @@ pub async fn replicateObjectWithMultipart(ctx: &Ctx, c: &s3c::Core, bucket: &str
             Internal: s3c::AdvancedPutOptions {
                 SourceMTime: objInfo.ModTime,
                 SourceETag: objInfo.ETag.clone(),
-                // always set this to distinguish between `mc mirror` replication and serverside
+                // always set this to distinguish between a mirroring client replication and serverside
                 ReplicationRequest: true,
                 ..Default::default()
             },

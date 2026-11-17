@@ -1,4 +1,4 @@
-//! encoding/gob wire compatibility with the Go peer REST handlers (DOS-83): `mc support perf` object / drive / net /
+//! encoding/gob wire compatibility with the Go peer REST handlers (DOS-83): the speed tests: object / drive / net /
 //! site speedtests, the replication MRF stream and the profiling data of a mixed Go / Rust cluster.
 //! tests/fixtures/go_oracle/gob_vectors.json was written by Go's encoding/gob (generator: gob_gen/main.go).
 use serde_json::Value;

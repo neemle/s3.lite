@@ -25,7 +25,7 @@
 //!   `http_timeout` at least 1 second, the endpoint an http(s) URL, a client certificate needs its key, unknown keys
 //!   are rejected, kafka needs brokers. A target whose `enable` value is off *or unparsable* is skipped silently.
 //!   `ValidateSubSysConfig` is the lookup without the result.
-//! * `Help`, `HelpWebhook`, `HelpKafka` (the `mc admin config` help tables) and the legacy migration helpers
+//! * `Help`, `HelpWebhook`, `HelpKafka` (the config help tables) and the legacy migration helpers
 //!   `SetLoggerHTTP` / `SetLoggerHTTPAudit` (enabled legacy targets become `enable/endpoint/auth_token` key/value sets).
 //!
 //! ## Sinks (`internal::logger::target`)

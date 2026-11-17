@@ -33,7 +33,7 @@ pub const MetricsNone: MetricType = MetricType(0);
 
 // Go: one const block with `MetricsScanner MetricType = 1 << iota` (iota = 0 here: MetricsNone is declared in
 // another block),
-// so MetricsScanner is bit 0. mc sends these bit values in `types=`.
+// so MetricsScanner is bit 0. the metrics call takes these bit values in `types=`.
 pub const MetricsScanner: MetricType = MetricType(1 << 0);
 pub const MetricsDisk: MetricType = MetricType(1 << 1);
 pub const MetricsOS: MetricType = MetricType(1 << 2);

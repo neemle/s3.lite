@@ -204,7 +204,7 @@ pub struct SRPeerJoinReq {
 pub struct SRRemoveReq {
     #[serde(rename = "requestingDepID")]
     pub RequestingDepID: String,
-    // Go: a nil []string, which is what `mc admin replicate rm --all` sends, encodes as `null`.
+    // Go: a nil []string, which is what a remove-all request sends, encodes as `null`.
     #[serde(rename = "sites", deserialize_with = "crate::gomap::vec_null_ok")]
     pub SiteNames: Vec<String>,
     #[serde(rename = "all")]

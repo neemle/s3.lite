@@ -17,11 +17,11 @@ for page in s3.get_paginator("list_objects_v2").paginate(Bucket=bucket):
 print("bucket", bucket, "listed size", size)
 quota = size + 1000
 body = json.dumps({"quota": quota, "quotatype": "hard"}).encode()
-url = f"{base}/minio/admin/v3/set-bucket-quota?bucket={bucket}"
+url = f"{base}/api/v1/buckets/{bucket}/quota"
 req = AWSRequest(method="PUT", url=url, data=body, headers={"x-amz-content-sha256": "UNSIGNED-PAYLOAD"})
 SigV4Auth(Credentials(ak, sk), "s3", "us-east-1").add_auth(req)
 r = requests.put(url, data=body, headers=dict(req.headers), verify=False)
-print("set-bucket-quota", r.status_code, r.text[:100])
+print("set quota", r.status_code, r.text[:100])
 for n, extra in [("small", 100), ("big", 4000)]:
     try:
         s3.put_object(Bucket=bucket, Key=f"quota-probe-{n}", Body=b"x" * extra)

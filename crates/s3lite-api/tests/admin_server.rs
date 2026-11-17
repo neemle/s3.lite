@@ -319,13 +319,11 @@ fn health_deadline_is_ten_seconds_unless_asked() {
 }
 
 #[test]
-fn health_info_stream_pads_the_first_report_and_fills_with_a_space() {
+fn health_info_stream_writes_a_line_per_report_and_fills_with_a_space() {
     let mut frames = healthInfoFrames();
     let first = frames(Frame::Item(madmin::HealthInfo::default())).unwrap();
-    assert!(first.len() >= 512 && first.len().is_power_of_two() && first.ends_with(b"\n"), "{}", first.len());
-    assert!(serde_json::from_slice::<serde_json::Value>(&first).is_ok(), "JSON followed by spaces");
-    let second = frames(Frame::Item(madmin::HealthInfo::default())).unwrap();
-    assert!(second.len() <= first.len() && second.ends_with(b"\n"), "only the first report is padded");
+    assert!(first.ends_with(b"\n") && first.iter().filter(|b| **b == b'\n').count() == 1, "one line");
+    assert!(serde_json::from_slice::<serde_json::Value>(&first).is_ok());
     assert_eq!(frames(Frame::Idle), Some(Bytes::from_static(b" ")));
 }
 
@@ -463,7 +461,7 @@ fn net_perf_duration_is_rounded_and_has_a_floor() {
 
 #[test]
 fn trace_and_log_parameters() {
-    let (opts, res) = extractTraceOptions(form(&[("all", "true"), ("err", "true")]));
+    let (opts, res) = extractTraceOptions(form(&[("s3", "true"), ("internal", "true"), ("storage", "true"), ("os", "true"), ("err", "true")]));
     assert!(res.is_ok() && opts.S3 && opts.Internal && opts.Storage && opts.OS && opts.OnlyErrors);
     assert!(extractTraceOptions(form(&[("threshold", "nonsense")])).1.is_err(), "a bad threshold is a bad request");
     assert_eq!(consoleLogKind(""), madmin::LogMaskAll);

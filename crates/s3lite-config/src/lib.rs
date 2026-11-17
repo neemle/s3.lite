@@ -16,7 +16,7 @@
 //! * [`KV`](internal::config::KV), [`KVS`](internal::config::KVS) (ordered key/value list, `Get`, `Set`, `Lookup`,
 //!   `Delete`, `Keys`, `String` in the `k=v k2="two words"` text form; JSON `[{"key","value"}]`, an empty list is
 //!   `null` like Go's nil slice) and [`Config`](internal::config::Config) (`sub-system -> target -> KVS`).
-//! * Parsing and printing: `SetKVS` (`mc admin config set` text, quoting, implicit `enable=on`, non-optional keys),
+//! * Parsing and printing: `SetKVS` (the config set text, quoting, implicit `enable=on`, non-optional keys),
 //!   `GetKVS`, `DelKVS`, `ReadConfig`, `DelFrom`, `GetSubSys`, `ParseConfigTargetID`, `Merge`/`MergeWith` (defaults,
 //!   renamed sub-systems, deleted keys), `New`, `Clone`, `RedactSensitiveInfo`, `GetSubsysInfo` with
 //!   `SubsysInfo::{WriteTo, AddEnvString}`, `ResolveConfigParam` / `GetResolvedConfigParams` (env > store > default)
@@ -54,10 +54,10 @@
 //! * `storageclass` logged through the logger. The logger sits above this crate, so [`LogOnceFn`] /
 //!   [`SetLogOnceHook`](internal::config::storageclass::SetLogOnceHook) is the injection point: the root installs the
 //!   logger's `LogOnceIf` in `bootstrap::init_all`; without a hook the message goes to stderr.
-//! * The sub-system name constants, `SanitizeValue`, `HasSpace` (from `s3lite-madmin`) and the two default
-//!   credential constants (from `s3lite-auth`) are private copies in this crate (`madmin.rs`, `internal/auth.rs`),
-//!   because `s3lite-madmin` is ranked after this crate. The root test `tests/config_madmin_parity.rs` pins every
-//!   value against the originals. The public names are `config::Default`, `config::SubSystems`, ... as before.
+//! * The sub-system name constants, `SanitizeValue` and `HasSpace` are defined here (`consts.rs`, re-exported by
+//!   `s3lite-madmin`); the two default credential constants (from `s3lite-auth`) are a private copy in
+//!   `internal/auth.rs`, pinned by the root test `tests/config_auth_defaults.rs`. The public names are
+//!   `config::Default`, `config::SubSystems`, ... as before.
 //!
 //! # Global state
 //! The registries named above, the console theme and color switch, and the storage-class log hook. (The Go
@@ -74,7 +74,7 @@
 
 pub mod internal;
 pub mod pkg;
-mod madmin;
+pub mod consts;
 mod prelude;
 pub(crate) use s3lite_gostd::vendor;
 pub(crate) use s3lite_kernel::domain;

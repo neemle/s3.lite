@@ -283,7 +283,7 @@ pub async fn selfSpeedTest(app: &AppState, ctx: &Ctx, opts: speedTestOpts) -> Re
     })
 }
 
-// To collect RX stats during "mc support perf net"
+// To collect RX stats during "the net speed test"
 // RXSample holds the RX bytes for the duration between
 // the last peer to connect and the first peer to disconnect.
 // This is to improve the RX throughput accuracy.

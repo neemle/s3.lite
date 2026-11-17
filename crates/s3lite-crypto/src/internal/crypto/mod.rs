@@ -9,6 +9,7 @@ mod doc;
 pub use doc::*;
 mod error;
 pub use error::*;
+pub mod legacy_payload;
 mod header;
 pub use header::*;
 mod key;

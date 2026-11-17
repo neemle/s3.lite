@@ -238,7 +238,7 @@ pub struct DefaultRetention {
 }
 
 // Maximum support retention days and years supported by AWS S3.
-// This tested by using `mc lock` command
+// This is tested through the object lock API
 pub const maximumRetentionDays: u64 = 36500;
 pub const maximumRetentionYears: u64 = 100;
 

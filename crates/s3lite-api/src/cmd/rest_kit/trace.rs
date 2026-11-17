@@ -1,5 +1,5 @@
 //! The trace layer of the REST surfaces: byte counters for the internode statistics and the trace events that
-//! `mc admin trace` shows (call type `internal`). The handler names its operation with [`named`].
+//! the trace stream shows (call type `internal`). The handler names its operation with [`named`].
 use super::super::*;
 use crate::internal::http::ConnMeta;
 use crate::madmin;

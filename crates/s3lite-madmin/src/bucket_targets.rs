@@ -259,7 +259,7 @@ impl BucketTargets {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Target update ops (`mc admin bucket remote edit`)
+// Target update ops (the remote target edit)
 // ---------------------------------------------------------------------------------------------
 
 /// TargetUpdateType - type of update being performed on a remote target.

@@ -266,14 +266,6 @@ pub fn extractTraceOptions(form: impl Fn(&str) -> String) -> (madmin::ServiceTra
     if let Err(err) = opts.ParseForm(&form) {
         return (opts, Err(err));
     }
-    // Support deprecated 'all' query
-    if form("all") == "true" {
-        opts.S3 = true;
-        opts.Internal = true;
-        opts.Storage = true;
-        opts.OS = true;
-        // Older mc - cannot deal with more types...
-    }
     (opts, Ok(()))
 }
 
@@ -336,12 +328,10 @@ mod tests {
     }
 
     #[test]
-    fn extract_trace_options_reads_flags_and_the_deprecated_all() {
+    fn extract_trace_options_reads_the_flags() {
         let (opts, res) = extractTraceOptions(form(&[("s3", "true"), ("err", "true"), ("threshold", "2s")]));
         assert!(res.is_ok() && opts.S3 && opts.OnlyErrors && !opts.Internal);
         assert_eq!(opts.Threshold, Duration::from_secs(2));
-        let (opts, res) = extractTraceOptions(form(&[("all", "true")]));
-        assert!(res.is_ok() && opts.S3 && opts.Internal && opts.Storage && opts.OS);
         assert!(extractTraceOptions(form(&[("threshold", "junk")])).1.is_err());
     }
 

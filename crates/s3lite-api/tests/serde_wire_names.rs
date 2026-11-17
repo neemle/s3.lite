@@ -1,4 +1,4 @@
-//! The Rust field names of these types are free to change, the names on the wire are not: madmin JSON keys read by `mc admin`,
+//! The Rust field names of these types are free to change, the names on the wire are not: admin JSON keys,
 //! the xl.json v1 key and the bootstrap peer system config (JSON and msgp). Each test pins the exact key of one field.
 use s3lite_types::cmd::xlMetaV1Object;
 use s3lite_api::cmd::ServerSystemConfig;

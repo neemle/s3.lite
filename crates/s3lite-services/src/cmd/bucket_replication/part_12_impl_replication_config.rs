@@ -112,7 +112,7 @@ pub fn resyncTarget(oi: &ObjectInfo, arn: &str, resetID: &str, resetBeforeDate: 
     let Some(rs) = rs else {
         // existing object replication is enabled and object version is unreplicated so far.
         if !resetID.is_empty() && oi.ModTime < resetBeforeDate {
-            // trigger replication if `mc replicate reset` requested
+            // trigger replication if a replication reset requested
             rd.Replicate = true;
             return rd;
         }

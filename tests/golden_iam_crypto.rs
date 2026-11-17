@@ -118,32 +118,32 @@ fn madmin_decrypts_go_ciphertexts() {
     let v = load();
     // 0x00 argon2id+AES-256-GCM, 0x01 argon2id+ChaCha20-Poly1305, 0x02 pbkdf2+AES-256-GCM (FIPS builds)
     for (name, ct) in [("aes", &v.madminAES), ("chacha", &v.madminChaCha), ("pbkdf2", &v.madminPBKDF2)] {
-        let pt = s3lite_madmin::DecryptData(&v.rootCred, std::io::Cursor::new(ct.clone())).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let pt = crypto::legacy_payload::DecryptData(&v.rootCred, std::io::Cursor::new(ct.clone())).unwrap_or_else(|e| panic!("{name}: {e}"));
         assert_eq!(String::from_utf8(pt).unwrap(), v.plain, "{name}");
     }
-    let pt = s3lite_madmin::DecryptData(&v.rootCred, std::io::Cursor::new(v.madminBig.clone())).unwrap();
+    let pt = crypto::legacy_payload::DecryptData(&v.rootCred, std::io::Cursor::new(v.madminBig.clone())).unwrap();
     assert_eq!(pt, big_plain(), "multi package stream");
 }
 
 #[test]
 fn madmin_rejects_wrong_password_and_truncation() {
     let v = load();
-    assert!(s3lite_madmin::DecryptData("rootuser:other", std::io::Cursor::new(v.madminAES.clone())).is_err());
+    assert!(crypto::legacy_payload::DecryptData("rootuser:other", std::io::Cursor::new(v.madminAES.clone())).is_err());
     let mut cut = v.madminBig.clone();
     cut.truncate(cut.len() - 20);
-    assert!(s3lite_madmin::DecryptData(&v.rootCred, std::io::Cursor::new(cut)).is_err(), "truncated stream must fail");
-    assert!(s3lite_madmin::DecryptData(&v.rootCred, std::io::Cursor::new(vec![0u8; 10])).is_err());
+    assert!(crypto::legacy_payload::DecryptData(&v.rootCred, std::io::Cursor::new(cut)).is_err(), "truncated stream must fail");
+    assert!(crypto::legacy_payload::DecryptData(&v.rootCred, std::io::Cursor::new(vec![0u8; 10])).is_err());
 }
 
 #[test]
 fn madmin_is_encrypted_matches_go() {
     // madmin.IsEncrypted: len > 32 and data[32] is one of 0x00,0x01,0x02
     let v = load();
-    assert!(s3lite_madmin::IsEncrypted(&v.madminAES));
-    assert!(s3lite_madmin::IsEncrypted(&v.madminChaCha));
-    assert!(s3lite_madmin::IsEncrypted(&v.madminPBKDF2));
-    assert!(!s3lite_madmin::IsEncrypted(v.plain.as_bytes()));
-    assert!(!s3lite_madmin::IsEncrypted(&[0u8; 32]));
+    assert!(crypto::legacy_payload::IsEncrypted(&v.madminAES));
+    assert!(crypto::legacy_payload::IsEncrypted(&v.madminChaCha));
+    assert!(crypto::legacy_payload::IsEncrypted(&v.madminPBKDF2));
+    assert!(!crypto::legacy_payload::IsEncrypted(v.plain.as_bytes()));
+    assert!(!crypto::legacy_payload::IsEncrypted(&[0u8; 32]));
 }
 
 #[test]

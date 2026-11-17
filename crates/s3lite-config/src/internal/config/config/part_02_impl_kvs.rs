@@ -5,7 +5,7 @@ use std::io::{BufRead, Read};
 use std::sync::LazyLock;
 use parking_lot::RwLock;
 use regex::Regex;
-use crate::madmin;
+use crate::consts;
 use s3lite_s3client::set;
 use crate::internal::auth;
 use crate::pkg::env;
@@ -37,14 +37,14 @@ impl KVS {
         let mut keys: Vec<String> = vec![String::new(); kvs.len()];
         let mut foundComment = false;
         for i in 0..kvs.len() {
-            if kvs[i].Key == madmin::CommentKey {
+            if kvs[i].Key == consts::CommentKey {
                 foundComment = true;
             }
             keys[i] = kvs[i].Key.clone();
         }
         // Comment KV not found, add it explicitly.
         if !foundComment {
-            keys.push(madmin::CommentKey.to_string());
+            keys.push(consts::CommentKey.to_string());
         }
         keys
     }
@@ -381,7 +381,7 @@ pub fn LookupSite(siteKV: &KVS, regionKV: &KVS) -> Result<Site> {
 /// invalidKeyNames returns a comma separated list of the key names in kvs.
 ///
 /// Only names are returned, never values: this list is embedded in errors that
-/// are written to the server log and printed by `mc`, and a rejected key may
+/// are written to the server log and printed by admin clients, and a rejected key may
 /// well be carrying a credential.
 pub fn invalidKeyNames(kvs: &KVS) -> String {
     let mut names: Vec<String> = Vec::with_capacity(kvs.len());

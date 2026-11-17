@@ -130,7 +130,7 @@ impl objectAPIHandlers {
                     SourceVersionID: mustGetUUID(),
                     ReplicationStatus: s3c::ReplicationStatusReplica,
                     SourceMTime: Timestamp::now(),
-                    ReplicationRequest: true, // always set this to distinguish between `mc mirror` replication and serverside
+                    ReplicationRequest: true, // always set this to distinguish between a mirroring client replication and serverside
                     ReplicationValidityCheck: true, // set this to validate the replication config
                     ..Default::default()
                 },
@@ -153,7 +153,7 @@ impl objectAPIHandlers {
                     ReplicationDeleteMarker: true,
                     ReplicationMTime: Timestamp::now(),
                     ReplicationStatus: s3c::ReplicationStatusReplica,
-                    ReplicationRequest: true, // always set this to distinguish between `mc mirror` replication and serverside
+                    ReplicationRequest: true, // always set this to distinguish between a mirroring client replication and serverside
                     ReplicationValidityCheck: true, // set this to validate the replication config
                     ..Default::default()
                 },
@@ -171,7 +171,7 @@ impl objectAPIHandlers {
                     ReplicationDeleteMarker: false,
                     ReplicationMTime: Timestamp::now(),
                     ReplicationStatus: s3c::ReplicationStatusReplica,
-                    ReplicationRequest: true, // always set this to distinguish between `mc mirror` replication and serverside
+                    ReplicationRequest: true, // always set this to distinguish between a mirroring client replication and serverside
                     ReplicationValidityCheck: true, // set this to validate the replication config
                     ..Default::default()
                 },

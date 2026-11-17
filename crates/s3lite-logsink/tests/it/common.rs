@@ -69,7 +69,7 @@ pub fn ctx() -> Ctx {
 }
 
 /// `config.Config` with one target of a sub-system: the sub-system defaults with `pairs` set on top (what the config
-/// store holds after `mc admin config set`).
+/// store holds after a config set).
 pub fn scfg(subsys: &str, target: &str, pairs: &[(&str, &str)]) -> config::Config {
     let defaults = match subsys {
         s if s == config::LoggerWebhookSubSys => logger::DefaultLoggerWebhookKVS.clone(),

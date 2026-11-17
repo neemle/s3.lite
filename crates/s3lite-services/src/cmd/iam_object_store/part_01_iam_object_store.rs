@@ -56,7 +56,7 @@ pub async fn decryptDataWith(auth: &AuthCtx<'_>, ctx: &Ctx, data: &[u8], objPath
         return Ok(data.to_vec());
     }
 
-    let mut err = match madmin::DecryptData(&auth.iam.active_cred.read().String(), std::io::Cursor::new(data.to_vec())) {
+    let mut err = match s3lite_crypto::internal::crypto::legacy_payload::DecryptData(&auth.iam.active_cred.read().String(), std::io::Cursor::new(data.to_vec())) {
         Ok(pdata) => return Ok(pdata),
         Err(e) => e,
     };

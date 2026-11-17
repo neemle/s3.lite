@@ -79,7 +79,7 @@ pub async fn checkReplicateDelete(app: &'static AppState, ctx: &Ctx, bucket: &st
                 dsc.Set(newReplicateTargetDecision(tgtArn, replicate, sync));
                 continue;
             }
-            // can be the case that other cluster is down and duplicate `mc rm --vid`
+            // can be the case that other cluster is down and duplicate a version delete
             // is issued - this still needs to be replicated back to the other target
             if !oi.VersionPurgeStatus.Empty() {
                 replicate = oi.VersionPurgeStatus == *replication::VersionPurgePending || oi.VersionPurgeStatus == *replication::VersionPurgeFailed;

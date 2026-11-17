@@ -25,7 +25,7 @@ pub fn redactLDAPPwd(s: &str) -> String {
     s.to_string()
 }
 
-// getOpName sanitizes the operation name for mc
+// getOpName sanitizes the operation name for the trace
 pub fn getOpName(name: &str) -> String {
     let mut op = name.strip_prefix("cmd.").unwrap_or(name).to_string();
     op = op.strip_suffix("Handler-fm").unwrap_or(&op).to_string();

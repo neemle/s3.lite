@@ -175,7 +175,7 @@ fn mkdir_all_creates_exactly_the_requested_chain() {
 
 #[test]
 fn os_metric_names_are_stable() {
-    // The names are part of the trace output (`os.<name>`) that operators and mc read.
+    // The names are part of the trace output (`os.<name>`) that operators read.
     let names: Vec<String> = (0..18u8).map(|i| osMetric(i).String()).collect();
     assert_eq!(
         names,
