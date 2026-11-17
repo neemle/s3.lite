@@ -16,12 +16,12 @@ pub struct warmBackendAzure {
     pub tier: CloudTier,
 }
 
-impl warmBackendAzure {
-    /// The configured storage class as an Azure access tier (`None` when unset or not a known tier).
-    pub fn accessTier(&self) -> Option<&'static str> {
-        AZURE_ACCESS_TIERS.iter().copied().find(|t| t.eq_ignore_ascii_case(&self.tier.StorageClass))
-    }
+// the configured storage class as an Azure access tier (empty when unset or not a known tier)
+fn accessTier(storageClass: &str) -> String {
+    AZURE_ACCESS_TIERS.iter().find(|t| t.eq_ignore_ascii_case(storageClass)).map(|t| t.to_string()).unwrap_or_default()
+}
 
+impl warmBackendAzure {
     pub fn getDest(&self, object: &str) -> String {
         self.tier.getDest(object)
     }
@@ -30,7 +30,7 @@ impl warmBackendAzure {
 #[async_trait]
 impl WarmBackend for warmBackendAzure {
     async fn PutWithMeta(&self, object: &str, r: Box<dyn tokio::io::AsyncRead + Unpin + Send>, length: i64, meta: HashMap<String, String>) -> Result<remoteVersionID> {
-        let vid = self.tier.put(object, r, length, meta, self.accessTier()).await?;
+        let vid = self.tier.put(object, r, length, meta).await?;
         Ok(remoteVersionID(vid))
     }
 
@@ -108,7 +108,7 @@ pub fn newWarmBackendAzure(conf: madmin::TierAzure, _: &str) -> Result<warmBacke
             store,
             Bucket: conf.Bucket.clone(),
             Prefix: conf.Prefix.trim_end_matches(slashSeparator).to_string(),
-            StorageClass: conf.StorageClass.clone(),
+            StorageClass: accessTier(&conf.StorageClass),
         },
     })
 }

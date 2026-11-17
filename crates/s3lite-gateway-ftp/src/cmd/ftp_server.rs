@@ -96,37 +96,10 @@ pub async fn startFTPServer(gw: Arc<GatewayCtx>, args: Vec<String>) {
         name = "s3.lite FTP(Secure) Server";
     }
 
-    let greeting = {
-        let (store, license, version) = gw.env().banner();
-        format!("Welcome to '{}' FTP Server Version='{}' License='{}'", store, license, version)
-    };
-    // the server lives as long as the process: the greeting is leaked once
-    let greeting: &'static str = Box::leak(greeting.into_boxed_str());
-
-    let mut builder = ServerBuilder::<ftpDriver, FtpUser>::with_user_detail_provider::<FtpUser>(
-        Box::new({
-            let gw = gw.clone();
-            move || NewFTPDriver(gw.clone())
-        }),
-        Arc::new(FtpUserProvider),
-    )
-    .authenticator(Arc::new(FtpAuthenticator { gw: gw.clone() }))
-    .greeting(greeting)
-    .active_passive_mode(ActivePassiveMode::ActiveAndPassive)
-    .passive_host(passiveHost(&publicIP))
-    .ftps_required(forceTLS, forceTLS);
-    if let Some(ports) = parsePassivePorts(&portRange) {
-        builder = builder.passive_ports(ports);
-    } else if portRange != "" {
-        logger::Fatal(anyhow!("invalid passive port range {:?}, want the form 30000-40000", portRange), "unable to initialize FTP server", &[]);
-    }
-    if tls {
-        builder = builder.ftps(tlsPublicCert, tlsPrivateKey);
-    }
-    let ftpServer = match builder.build() {
+    let ftpServer = match buildFTPServer(&gw, &publicIP, &portRange, forceTLS, tls.then(|| (tlsPublicCert, tlsPrivateKey))) {
         Ok(s) => s,
         Err(err) => {
-            logger::Fatal(anyhow!("{}", err), "unable to initialize FTP server", &[]);
+            logger::Fatal(err, "unable to initialize FTP server", &[]);
             return;
         }
     };
@@ -136,6 +109,38 @@ pub async fn startFTPServer(gw: Arc<GatewayCtx>, args: Vec<String>) {
     if let Err(err) = ftpServer.listen(listenAddress(port)).await {
         logger::Fatal(anyhow!("{}", err), "unable to start FTP server", &[]);
     }
+}
+
+// the FTP server of the gateway: libunftp over the S3 backend, the login against the identity store, passive and active
+// data connections, FTPS from the certificate and key files
+fn buildFTPServer(
+    gw: &Arc<GatewayCtx>,
+    publicIP: &str,
+    portRange: &str,
+    forceTLS: bool,
+    tlsFiles: Option<(String, String)>,
+) -> Result<libunftp::Server<ftpDriver, FtpUser>> {
+    let (store, license, version) = gw.env().banner();
+    // the server lives as long as the process: the greeting is leaked once
+    let greeting: &'static str = Box::leak(format!("Welcome to '{}' FTP Server Version='{}' License='{}'", store, license, version).into_boxed_str());
+    let driverGw = gw.clone();
+    let mut builder = ServerBuilder::<ftpDriver, FtpUser>::with_user_detail_provider::<FtpUser>(
+        Box::new(move || NewFTPDriver(driverGw.clone())),
+        Arc::new(FtpUserProvider),
+    )
+    .authenticator(Arc::new(FtpAuthenticator { gw: gw.clone() }))
+    .greeting(greeting)
+    .active_passive_mode(ActivePassiveMode::ActiveAndPassive)
+    .passive_host(passiveHost(publicIP))
+    .ftps_required(forceTLS, forceTLS);
+    if portRange != "" {
+        let ports = parsePassivePorts(portRange).ok_or_else(|| anyhow!("invalid passive port range {:?}, want the form 30000-40000", portRange))?;
+        builder = builder.passive_ports(ports);
+    }
+    if let Some((cert, key)) = tlsFiles {
+        builder = builder.ftps(cert, key);
+    }
+    builder.build().map_err(|err| anyhow!("{}", err))
 }
 
 // the address passive mode announces: the configured public IP, or the address of the control connection

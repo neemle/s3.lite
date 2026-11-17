@@ -24,7 +24,8 @@ const CHUNK: usize = 8 << 20;
 /// Parts of one upload that are in flight at the same time.
 const UPLOAD_CONCURRENCY: usize = 4;
 
-/// A tier bucket (container) of a cloud object store, below an optional prefix.
+/// A tier bucket (container) of a cloud object store, below an optional prefix. `StorageClass` is what uploads are stored as
+/// (empty: the default of the store).
 pub struct CloudTier {
     pub store: Arc<dyn ObjectStore>,
     pub Bucket: String,
@@ -61,13 +62,14 @@ impl CloudTier {
         StorePath::from(self.getDest(object))
     }
 
-    fn attributes(&self, meta: HashMap<String, String>, storageClass: Option<&str>) -> Attributes {
+    // the user metadata and the storage class (the Azure access tier) of an upload
+    fn attributes(&self, meta: HashMap<String, String>) -> Attributes {
         let mut attrs = Attributes::new();
         for (k, v) in meta {
             attrs.insert(Attribute::Metadata(k.into()), AttributeValue::from(v));
         }
-        if let Some(sc) = storageClass {
-            attrs.insert(Attribute::StorageClass, AttributeValue::from(sc.to_string()));
+        if !self.StorageClass.is_empty() {
+            attrs.insert(Attribute::StorageClass, AttributeValue::from(self.StorageClass.clone()));
         }
         attrs
     }
@@ -79,10 +81,9 @@ impl CloudTier {
         r: Box<dyn AsyncRead + Unpin + Send>,
         length: i64,
         meta: HashMap<String, String>,
-        storageClass: Option<&str>,
     ) -> Result<String> {
         let path = self.path(object);
-        let attributes = self.attributes(meta, storageClass);
+        let attributes = self.attributes(meta);
         let mut r = r.take(length.max(0) as u64);
         let first = readChunk(&mut r, CHUNK).await?;
         let res = if first.len() < CHUNK {

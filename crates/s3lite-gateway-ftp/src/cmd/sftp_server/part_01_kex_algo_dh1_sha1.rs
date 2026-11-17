@@ -211,6 +211,18 @@ async fn serviceAccountLogin(gw: &GatewayCtx, user: &str, pass: &[u8]) -> Result
     Ok(Some(SessionCreds { access_key: sa.AccessKey.clone(), secret_key: sa.SecretKey.clone(), session_token: String::new() }))
 }
 
+// with a public key login, the `sshPublicKey` attribute has to hold the key the client logged in with
+fn checkLoginKey(key: Option<LoginKey<'_>>, attribute: &str) -> Result<()> {
+    let Some(key) = key else {
+        return Ok(());
+    };
+    let key2 = PublicKey::from_openssh(attribute).map_err(|_| anyhow::Error::new(SftpKeyError::PublicKeyBadFormat))?;
+    match key {
+        LoginKey::Key(k) if k.key_data() == key2.key_data() => Ok(()),
+        _ => Err(authentication_failed()),
+    }
+}
+
 // the LDAP attributes of the user as claims of the temporary credentials; with a public key, the `sshPublicKey` attribute
 // must hold the key the client logged in with
 fn ldapClaims(lookupResult: &xldap::DNSearchResult, key: Option<LoginKey<'_>>) -> Result<serde_json::Map<String, serde_json::Value>> {
@@ -223,13 +235,7 @@ fn ldapClaims(lookupResult: &xldap::DNSearchResult, key: Option<LoginKey<'_>>) -
         }
 
         if attribKey == "sshPublicKey" {
-            if let Some(key) = key {
-                let key2 = PublicKey::from_openssh(&attribValue[0]).map_err(|_| anyhow::Error::new(SftpKeyError::PublicKeyBadFormat))?;
-                match key {
-                    LoginKey::Key(k) if k.key_data() == key2.key_data() => {}
-                    _ => return Err(authentication_failed()),
-                }
-            }
+            checkLoginKey(key, &attribValue[0])?;
         }
         // Save each attribute to claims.
         claims.insert(format!("{}{}", ldapAttribPrefix, attribKey), serde_json::Value::String(attribValue[0].clone()));

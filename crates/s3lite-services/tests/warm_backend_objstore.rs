@@ -30,7 +30,7 @@ async fn read_all(mut r: Box<dyn tokio::io::AsyncRead + Unpin + Send>) -> Vec<u8
 async fn small_object_round_trip_below_the_prefix() {
     let (t, mem) = tier("tier1");
     let body = data(1000);
-    t.put("a/b", Box::new(std::io::Cursor::new(body.clone())), body.len() as i64, HashMap::new(), None).await.unwrap();
+    t.put("a/b", Box::new(std::io::Cursor::new(body.clone())), body.len() as i64, HashMap::new()).await.unwrap();
     assert_eq!(mem.get(&Path::from("tier1/a/b")).await.unwrap().bytes().await.unwrap().to_vec(), body);
     assert_eq!(read_all(t.get("a/b", 0, 0).await.unwrap()).await, body);
 }
@@ -39,7 +39,7 @@ async fn small_object_round_trip_below_the_prefix() {
 async fn the_length_limits_what_is_uploaded() {
     let (t, _) = tier("");
     let body = data(100);
-    t.put("o", Box::new(std::io::Cursor::new(body.clone())), 40, HashMap::new(), None).await.unwrap();
+    t.put("o", Box::new(std::io::Cursor::new(body.clone())), 40, HashMap::new()).await.unwrap();
     assert_eq!(read_all(t.get("o", 0, 0).await.unwrap()).await, body[..40].to_vec());
 }
 
@@ -47,7 +47,7 @@ async fn the_length_limits_what_is_uploaded() {
 async fn large_object_goes_up_in_parts() {
     let (t, _) = tier("");
     let body = data((17 << 20) + 5);
-    t.put("big", Box::new(std::io::Cursor::new(body.clone())), body.len() as i64, HashMap::new(), None).await.unwrap();
+    t.put("big", Box::new(std::io::Cursor::new(body.clone())), body.len() as i64, HashMap::new()).await.unwrap();
     assert_eq!(read_all(t.get("big", 0, 0).await.unwrap()).await, body);
 }
 
@@ -55,7 +55,7 @@ async fn large_object_goes_up_in_parts() {
 async fn ranges_are_bounded_or_open_ended() {
     let (t, _) = tier("");
     let body = data(500);
-    t.put("r", Box::new(std::io::Cursor::new(body.clone())), 500, HashMap::new(), None).await.unwrap();
+    t.put("r", Box::new(std::io::Cursor::new(body.clone())), 500, HashMap::new()).await.unwrap();
     assert_eq!(read_all(t.get("r", 10, 20).await.unwrap()).await, body[10..30].to_vec());
     assert_eq!(read_all(t.get("r", 450, 0).await.unwrap()).await, body[450..].to_vec());
 }
@@ -64,7 +64,7 @@ async fn ranges_are_bounded_or_open_ended() {
 async fn remove_and_in_use() {
     let (t, _) = tier("p");
     assert!(!t.inUse().await.unwrap());
-    t.put("x", Box::new(std::io::Cursor::new(vec![1u8; 3])), 3, HashMap::new(), None).await.unwrap();
+    t.put("x", Box::new(std::io::Cursor::new(vec![1u8; 3])), 3, HashMap::new()).await.unwrap();
     assert!(t.inUse().await.unwrap());
     t.remove("x").await.unwrap();
     assert!(!t.inUse().await.unwrap());

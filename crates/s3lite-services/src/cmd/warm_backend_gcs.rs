@@ -16,10 +16,6 @@ impl warmBackendGCS {
     pub fn getDest(&self, object: &str) -> String {
         self.tier.getDest(object)
     }
-
-    fn storageClass(&self) -> Option<&str> {
-        (!self.tier.StorageClass.is_empty()).then_some(self.tier.StorageClass.as_str())
-    }
 }
 
 #[async_trait]
@@ -27,7 +23,7 @@ impl WarmBackend for warmBackendGCS {
     async fn PutWithMeta(&self, key: &str, data: Box<dyn tokio::io::AsyncRead + Unpin + Send>, length: i64, meta: HashMap<String, String>) -> Result<remoteVersionID> {
         // FIXME: add support for remote version ID in GCS remote tier and remove this.
         // Currently it's a no-op.
-        self.tier.put(key, data, length, meta, self.storageClass()).await?;
+        self.tier.put(key, data, length, meta).await?;
         Ok(remoteVersionID(String::new()))
     }
 

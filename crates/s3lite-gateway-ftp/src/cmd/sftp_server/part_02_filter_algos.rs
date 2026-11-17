@@ -40,6 +40,30 @@ pub fn filterAlgos(arg: &str, want: Vec<String>, allowed: &[String]) -> Vec<Stri
     filteredAlgos
 }
 
+// the SSH host key of the server: a fatal startup error when the file is missing or no key
+fn loadHostKey(file: &str) -> russh::keys::PrivateKey {
+    let privateBytes = std::fs::read(file).unwrap_or_else(|err| {
+        logger::Fatal(&anyhow!("invalid arguments passed, private key file is not accessible: {}", err), "unable to start SFTP server", &[]);
+        unreachable!()
+    });
+    russh::keys::decode_secret_key(&String::from_utf8_lossy(&privateBytes), None).unwrap_or_else(|err| {
+        logger::Fatal(&anyhow!("invalid arguments passed, private key file is not parseable: {}", err), "unable to start SFTP server", &[]);
+        unreachable!()
+    })
+}
+
+// the public key of the trusted user certificate authority (`trusted-user-ca-key`)
+fn loadTrustedCA(file: &str) -> PublicKey {
+    let keyBytes = std::fs::read(file).unwrap_or_else(|err| {
+        logger::Fatal(&anyhow!("invalid arguments passed, trusted user certificate authority public key file is not accessible: {}", err), "unable to start SFTP server", &[]);
+        unreachable!()
+    });
+    PublicKey::from_openssh(&String::from_utf8_lossy(&keyBytes)).unwrap_or_else(|err| {
+        logger::Fatal(&anyhow!("invalid arguments passed, trusted user certificate authority public key file is not parseable: {}", err), "unable to start SFTP server", &[]);
+        unreachable!()
+    })
+}
+
 pub async fn startSFTPServer(gw: Arc<GatewayCtx>, args: Vec<String>) {
     let mut port: i32 = 0;
     let mut publicIP = String::new();
@@ -111,39 +135,9 @@ pub async fn startSFTPServer(gw: Arc<GatewayCtx>, args: Vec<String>) {
         logger::Fatal(&anyhow!("invalid arguments passed, private key file is mandatory for --sftp='ssh-private-key=path/to/id_ecdsa'"), "unable to start SFTP server", &[]);
     }
 
-    let privateBytes = match std::fs::read(&sshPrivateKey) {
-        Ok(b) => b,
-        Err(err) => {
-            logger::Fatal(&anyhow!("invalid arguments passed, private key file is not accessible: {}", err), "unable to start SFTP server", &[]);
-            unreachable!()
-        }
-    };
-
-    let private = match russh::keys::decode_secret_key(&String::from_utf8_lossy(&privateBytes), None) {
-        Ok(p) => p,
-        Err(err) => {
-            logger::Fatal(&anyhow!("invalid arguments passed, private key file is not parseable: {}", err), "unable to start SFTP server", &[]);
-            unreachable!()
-        }
-    };
-
+    let private = loadHostKey(&sshPrivateKey);
     if userCaKeyFile != "" {
-        let keyBytes = match std::fs::read(&userCaKeyFile) {
-            Ok(b) => b,
-            Err(err) => {
-                logger::Fatal(&anyhow!("invalid arguments passed, trusted user certificate authority public key file is not accessible: {}", err), "unable to start SFTP server", &[]);
-                unreachable!()
-            }
-        };
-
-        match PublicKey::from_openssh(&String::from_utf8_lossy(&keyBytes)) {
-            Ok(k) => {
-                gw.set_trusted_ca(Some(Arc::new(k)));
-            }
-            Err(err) => {
-                logger::Fatal(&anyhow!("invalid arguments passed, trusted user certificate authority public key file is not parseable: {}", err), "unable to start SFTP server", &[]);
-            }
-        }
+        gw.set_trusted_ca(Some(Arc::new(loadTrustedCA(&userCaKeyFile))));
     }
 
     // An SSH server is represented by a SshConfig, which holds the host key, the accepted algorithms and the
