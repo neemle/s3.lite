@@ -23,6 +23,11 @@ pub(crate) struct Scope {
     pub key: String,
 }
 
+/// What the object layer read of the stored version: its info and the error of the read.
+type Read = (ObjectInfo, Option<anyhow::Error>);
+/// What an evaluation answers: the info to go on with, the replication decision and an error that stops the delete.
+type Evaluated = (ObjectInfo, ReplicateDecision, Option<anyhow::Error>);
+
 /// What the retention callback decides on.
 #[derive(Clone)]
 struct Guard {
@@ -51,18 +56,21 @@ impl Scope {
         let (scope, opts) = (self.clone(), opts.clone());
         Arc::new(move |oi: ObjectInfo, gerr: Option<anyhow::Error>| {
             let (scope, opts, sweeper) = (scope.clone(), opts.clone(), sweeper.clone());
-            Box::pin(async move {
-                if replica {
-                    return (oi, ReplicateDecision::default(), None); // no need to check replication on the receiver
-                }
-                let dsc = scope.decide(&opts, &oi, gerr.as_ref()).await;
-                if gerr.is_none() {
-                    // Mutations of objects on versioning suspended buckets affect their null version.
-                    sweeper.lock().unwrap_or_else(PoisonError::into_inner).SetTransitionState(oi.TransitionedObject.clone());
-                }
-                (oi, dsc, None)
-            })
+            Box::pin(async move { scope.evaluate(&opts, replica, &sweeper, (oi, gerr)).await })
         })
+    }
+
+    async fn evaluate(&self, opts: &ObjectOptions, replica: bool, sweeper: &Sweeper, stored: Read) -> Evaluated {
+        let (oi, gerr) = stored;
+        if replica {
+            return (oi, ReplicateDecision::default(), None); // no need to check replication on the receiver
+        }
+        let dsc = self.decide(opts, &oi, gerr.as_ref()).await;
+        if gerr.is_none() {
+            // Mutations of objects on versioning suspended buckets affect their null version.
+            sweeper.lock().unwrap_or_else(PoisonError::into_inner).SetTransitionState(oi.TransitionedObject.clone());
+        }
+        (oi, dsc, None)
     }
 
     pub(crate) async fn decide(&self, opts: &ObjectOptions, oi: &ObjectInfo, gerr: Option<&anyhow::Error>) -> ReplicateDecision {
@@ -94,48 +102,23 @@ impl Scope {
         let (scope, object, opts) = (self.clone(), object.clone(), opts.clone());
         Arc::new(move |oi: ObjectInfo, gerr: Option<anyhow::Error>| {
             let (scope, object, opts, slot) = (scope.clone(), object.clone(), opts.clone(), slot.clone());
-            Box::pin(async move {
-                let (replicate, sweepers, index) = slot;
-                if gerr.is_none() && let Some(sweeper) = sweepers.lock().unwrap_or_else(PoisonError::into_inner)[index].as_mut() {
-                    sweeper.SetTransitionState(oi.TransitionedObject.clone());
-                }
-                if !replicate {
-                    return (oi, ReplicateDecision::default(), None);
-                }
-                let dsc = scope.decide_for(&object, &opts, (&oi, gerr.as_ref())).await;
-                (oi, dsc, None)
-            })
+            Box::pin(async move { scope.evaluate_entry(&object, &opts, slot, (oi, gerr)).await })
         })
     }
 
-    /// Arms the retention check of the delete. An unaddressed delete of a locked bucket that does not version must not
-    /// replace a locked version (`RefuseLockedOverwrite`).
-    pub(crate) fn guard_retention(&self, opts: &mut ObjectOptions, version: &str, locked: bool) {
-        let unaddressed = version.is_empty() && !opts.Versioned && !opts.DeleteMarker && locked;
-        if unaddressed {
-            opts.RefuseLockedOverwrite = true;
+    async fn evaluate_entry(&self, object: &ObjectToDelete, opts: &ObjectOptions, slot: (bool, Sweepers, usize), stored: Read) -> Evaluated {
+        let (oi, gerr) = stored;
+        let (replicate, sweepers, index) = slot;
+        if gerr.is_none() {
+            let mut all = sweepers.lock().unwrap_or_else(PoisonError::into_inner);
+            if let Some(sweeper) = all[index].as_mut() {
+                sweeper.SetTransitionState(oi.TransitionedObject.clone());
+            }
         }
-        let guard = Guard { version: version.to_string(), unaddressed, versioned: opts.Versioned, marker: opts.DeleteMarker };
-        opts.SetEvalRetentionBypassFn(self.retention_fn(guard));
-    }
-
-    fn retention_fn(&self, guard: Guard) -> EvalRetentionBypassFn {
-        let scope = self.clone();
-        Arc::new(move |goi: ObjectInfo, gerr: Option<anyhow::Error>| {
-            let (scope, guard) = (scope.clone(), guard.clone());
-            Box::pin(async move { scope.check_retention(&guard, goi, gerr).await })
-        })
-    }
-
-    async fn check_retention(&self, guard: &Guard, goi: ObjectInfo, gerr: Option<anyhow::Error>) -> anyhow::Result<()> {
-        if !guard.applies(gerr.is_some()) {
-            return Ok(());
+        if !replicate {
+            return (oi, ReplicateDecision::default(), None);
         }
-        let version = if guard.version.is_empty() { nullVersionID } else { guard.version.as_str() };
-        let dobj = target(&self.key, version);
-        match enforceRetentionBypassForDelete(&self.ctx, &self.shim, &self.bucket, &dobj, &goi, gerr).await {
-            Err(err) if !isErrObjectNotFound(&err) => Err(err),
-            _ => Ok(()),
-        }
+        let dsc = self.decide_for(object, opts, (&oi, gerr.as_ref())).await;
+        (oi, dsc, None)
     }
 }

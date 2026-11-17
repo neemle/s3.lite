@@ -67,3 +67,20 @@ impl objectAPIHandlers {
         }
     }
 }
+
+// ObjectTagSet key value tags: the shape of the GetObjectTagging answer of the Go server, kept for the golden XML test
+// (the answer itself is made by the s3s adapter).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ObjectTagSet {
+    #[serde(rename = "Tag", default)]
+    pub Tags: Vec<tags::Tag>, // `xml:"Tag"`
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename = "Tagging")]
+pub struct objectTagging {
+    #[serde(skip)]
+    pub XMLName: s3lite_xmlio::Name, // `xml:"Tagging"`
+    #[serde(rename = "TagSet", default)]
+    pub TagSet: Option<ObjectTagSet>, // `xml:"TagSet"`
+}
