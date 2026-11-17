@@ -2,9 +2,10 @@
 //! With a TLS configuration (`--certs-dir`, Go: EnabledListeners=["https"]) every connection is wrapped in the same
 //! rustls server side as the S3 listener (`internal::http::serverTls`): certificates are picked per connection by
 //! SNI / local address through certs.Manager, so a certificate reload applies to the console as well.
-use super::router::ConsoleApp;
+use super::router::{ConsoleApp, PeerAddr};
 use crate::internal::http::serverTls;
 use hyper_util::rt::{TokioIo, TokioTimer};
+use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::net::{TcpListener, TcpStream};
@@ -37,8 +38,8 @@ async fn accept_loop(listener: TcpListener, app: Arc<ConsoleApp>, stop: Cancella
         tokio::select! {
             _ = stop.cancelled() => return,
             accepted = listener.accept() => match accepted {
-                Ok((stream, _)) => {
-                    tokio::spawn(serve_connection(stream, app.clone(), stop.clone(), tls.clone()));
+                Ok((stream, peer)) => {
+                    tokio::spawn(serve_connection(stream, peer.ip(), app.clone(), stop.clone(), tls.clone()));
                 }
                 Err(_) => tokio::time::sleep(ACCEPT_ERROR_BACKOFF).await,
             },
@@ -56,25 +57,26 @@ async fn handshake(stream: TcpStream, tls: &serverTls) -> anyhow::Result<tokio_r
     Ok(stream)
 }
 
-async fn serve_connection(stream: TcpStream, app: Arc<ConsoleApp>, stop: CancellationToken, tls: Option<Arc<serverTls>>) {
+async fn serve_connection(stream: TcpStream, peer: IpAddr, app: Arc<ConsoleApp>, stop: CancellationToken, tls: Option<Arc<serverTls>>) {
     match tls {
-        None => serve_io(TokioIo::new(stream), app, stop).await,
+        None => serve_io(TokioIo::new(stream), peer, app, stop).await,
         Some(t) => {
             let hs = tokio::time::timeout(HEADER_READ_TIMEOUT, handshake(stream, &t));
             match hs.await {
-                Ok(Ok(s)) => serve_io(TokioIo::new(s), app, stop).await,
+                Ok(Ok(s)) => serve_io(TokioIo::new(s), peer, app, stop).await,
                 _ => {} // failed or stalled handshake: drop the connection (Go logs nothing for the console either)
             }
         }
     }
 }
 
-async fn serve_io<I>(io: I, app: Arc<ConsoleApp>, stop: CancellationToken)
+async fn serve_io<I>(io: I, peer: IpAddr, app: Arc<ConsoleApp>, stop: CancellationToken)
 where
     I: hyper::rt::Read + hyper::rt::Write + Unpin + Send + 'static,
 {
-    let svc = hyper::service::service_fn(move |req| {
+    let svc = hyper::service::service_fn(move |mut req| {
         let app = app.clone();
+        req.extensions_mut().insert(PeerAddr(peer));
         async move { Ok::<_, std::convert::Infallible>(app.dispatch(req).await) }
     });
     let conn = hyper::server::conn::http1::Builder::new()

@@ -31,12 +31,17 @@ impl Answer {
 impl Console {
     /// start serves a fresh console over `backend` from a static directory holding one index.html.
     pub async fn start(backend: Arc<MemBackend>) -> Console {
+        Console::start_with(backend, |app| app).await
+    }
+
+    /// start_with is `start` over an app the caller adjusts (environment, login gate).
+    pub async fn start_with(backend: Arc<MemBackend>, adjust: impl FnOnce(ConsoleApp) -> ConsoleApp) -> Console {
         static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let n = N.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         let dir = std::env::temp_dir().join(format!("s3lite-console-it-{}-{n}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("static dir");
         std::fs::write(dir.join("index.html"), "<html>console</html>").expect("index.html");
-        let app = Arc::new(ConsoleApp::new(backend.clone(), Arc::new(MemIam), dir));
+        let app = Arc::new(adjust(ConsoleApp::new(backend.clone(), Arc::new(MemIam), dir)));
         let listener = server::bind("127.0.0.1:0").expect("bind");
         let addr = listener.local_addr().expect("addr");
         let stop = CancellationToken::new();
@@ -45,8 +50,16 @@ impl Console {
     }
 
     pub async fn call(&self, method: &str, path: &str, token: Option<&str>, body: Option<serde_json::Value>) -> Answer {
+        self.call_with(method, path, token, body, &[]).await
+    }
+
+    /// call_with is `call` with extra request headers.
+    pub async fn call_with(&self, method: &str, path: &str, token: Option<&str>, body: Option<serde_json::Value>, headers: &[(&str, &str)]) -> Answer {
         let m = reqwest::Method::from_bytes(method.as_bytes()).expect("method");
         let mut rb = self.client.request(m, format!("{}{}", self.base, path));
+        for (k, v) in headers {
+            rb = rb.header(*k, *v);
+        }
         if let Some(t) = token {
             rb = rb.header("Authorization", format!("Bearer {t}"));
         }

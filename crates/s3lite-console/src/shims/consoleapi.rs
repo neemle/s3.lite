@@ -148,7 +148,7 @@ impl Server {
     /// ConfigureAPI configures the API and handlers.
     pub fn ConfigureAPI(&mut self) {
         if let (Some(b), Some(iam)) = (&self.backend, &self.iam) {
-            let mut app = ConsoleApp::new(b.clone(), iam.clone(), static_files::resolve_console_dir());
+            let mut app = ConsoleApp::new(b.clone(), iam.clone(), static_files::resolve_console_dir()).with_env(self.env.clone());
             if let Some(s) = &self.server_api {
                 app = app.with_server(s.clone());
             }

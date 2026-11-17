@@ -2,6 +2,7 @@
 use super::backend::BackendError;
 use super::http::{self, Resp};
 use super::iam_port::{Identity, Permissions};
+use super::login_limiter::source_ip;
 use super::router::{Call, ConsoleApp};
 use super::server_port::DEFAULT_MESSAGE;
 use serde_json::json;
@@ -40,8 +41,27 @@ async fn authenticate(app: &ConsoleApp, access: &str, secret: &str) -> Result<Id
     Ok(who)
 }
 
-/// login answers `POST /login`: validates the credentials and sets the session cookie (204).
+/// throttled answers a login attempt of a source that used up its attempts (429 with `Retry-After`).
+fn throttled(retry_after_secs: u64) -> Resp {
+    let err = BackendError::new(429, "too many login attempts, try again later");
+    let mut resp = http::api_error(&err);
+    http::set_header(&mut resp, "Retry-After", &retry_after_secs.to_string());
+    resp
+}
+
+/// admit takes one login attempt of the request's source from the throttle (trusted-proxy aware).
+fn admit(app: &ConsoleApp, call: &Call) -> Result<(), Resp> {
+    let trusted = |ip: &str| app.env.is_trusted_proxy(ip);
+    let source = source_ip(call.peer, &call.headers, &trusted);
+    app.login_gate.admit(&source).map_err(throttled)
+}
+
+/// login answers `POST /login`: validates the credentials and sets the session cookie (204). Attempts are throttled per
+/// source address before the credentials are looked at; a failed login also waits [`FAILED_LOGIN_DELAY`].
 pub async fn login(app: &ConsoleApp, call: &mut Call) -> Resp {
+    if let Err(resp) = admit(app, call) {
+        return resp;
+    }
     let (access, secret) = match credentials(call).await {
         Ok(c) => c,
         Err(e) => return http::api_error(&e),

@@ -46,7 +46,7 @@
 //! # Panics and failure
 //! Each connection is one task and each request one future: a panicking port implementation or handler is caught per
 //! request ([`console::ConsoleApp::dispatch`]) and answers `500 {"message":"internal error"}`; the connection, the
-//! accept loop and the session store are unaffected. Failed logins sleep 300 ms before answering (brute-force brake).
+//! accept loop and the session store are unaffected. Failed logins sleep 300 ms before answering, and login attempts are throttled per source address (`console::login_limiter`, 20 attempts then 10 per minute, `429` + `Retry-After`; `X-Forwarded-For` / `X-Real-IP` only from the trusted proxies of the server).
 //! Request bodies are size-limited per route (`413` above the limit). Accept errors back off 100 ms and never stop the
 //! loop; `Server::Shutdown` cancels the accept loop.
 //!

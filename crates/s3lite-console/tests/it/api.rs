@@ -186,3 +186,59 @@ async fn static_paths_cannot_escape_the_static_directory() {
         assert!(!a.text().contains("root:") && !a.text().contains("[package]"), "{p} leaked a file");
     }
 }
+
+fn login_body(access: &str, secret: &str) -> Option<serde_json::Value> {
+    Some(json!({ "accessKey": access, "secretKey": secret }))
+}
+
+/// Fires `n` wrong-password logins at once and returns the statuses.
+async fn wrong_password_burst(c: &Console, n: usize, headers: &[(&str, &str)]) -> Vec<u16> {
+    let calls = (0..n).map(|_| c.call_with("POST", "/api/v1/login", None, login_body(ROOT_ACCESS, "wrong"), headers));
+    futures::future::join_all(calls).await.into_iter().map(|a| a.status).collect()
+}
+
+#[tokio::test]
+async fn a_burst_of_wrong_passwords_is_throttled_with_429_and_retry_after() {
+    let c = Console::start(MemBackend::new()).await;
+    let statuses = wrong_password_burst(&c, 30, &[]).await;
+    assert_eq!(statuses.iter().filter(|s| **s == 401).count(), 20, "the burst is refused as wrong credentials: {statuses:?}");
+    assert_eq!(statuses.iter().filter(|s| **s == 429).count(), 10, "the rest is throttled: {statuses:?}");
+    let a = c.call("POST", "/api/v1/login", None, login_body(ROOT_ACCESS, ROOT_SECRET)).await;
+    assert_eq!(a.status, 429, "a throttled source is refused even with the right password");
+    let retry: u64 = a.headers.get("retry-after").expect("Retry-After").to_str().unwrap().parse().unwrap();
+    assert!((1..=6).contains(&retry), "retry-after {retry}");
+    assert_eq!(a.json()["message"], "too many login attempts, try again later");
+}
+
+#[tokio::test]
+async fn correct_logins_work_until_the_source_is_throttled() {
+    let c = Console::start(MemBackend::new()).await;
+    for _ in 0..5 {
+        assert!(c.login(ROOT_ACCESS, ROOT_SECRET).await.is_some());
+    }
+}
+
+struct ProxyEnv;
+impl s3lite_console::env::ConsoleEnv for ProxyEnv {
+    fn is_trusted_proxy(&self, ip: &str) -> bool {
+        ip == "127.0.0.1"
+    }
+}
+
+#[tokio::test]
+async fn behind_a_trusted_proxy_every_forwarded_client_has_its_own_bucket() {
+    let c = Console::start_with(MemBackend::new(), |app| app.with_env(std::sync::Arc::new(ProxyEnv))).await;
+    let first = wrong_password_burst(&c, 30, &[("X-Forwarded-For", "198.51.100.1")]).await;
+    assert!(first.contains(&429), "the first client is throttled: {first:?}");
+    let other = wrong_password_burst(&c, 5, &[("X-Forwarded-For", "198.51.100.2")]).await;
+    assert!(other.iter().all(|s| *s == 401), "another client is not: {other:?}");
+}
+
+#[tokio::test]
+async fn forwarded_headers_of_an_untrusted_peer_cannot_dodge_the_throttle() {
+    let c = Console::start(MemBackend::new()).await;
+    let first = wrong_password_burst(&c, 30, &[("X-Forwarded-For", "198.51.100.1")]).await;
+    assert!(first.contains(&429), "{first:?}");
+    let spoofed = wrong_password_burst(&c, 3, &[("X-Forwarded-For", "198.51.100.77"), ("X-Real-IP", "198.51.100.78")]).await;
+    assert!(spoofed.iter().all(|s| *s == 429), "{spoofed:?}");
+}
