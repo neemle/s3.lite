@@ -18,18 +18,108 @@ use crate::internal::ioutil as xioutil;
 use crate::internal::logger;
 use super::*;
 
+// The target of DeleteVersion: the version `fi` of the object `path` in `volume`.
+pub struct DeleteVersionReq<'a> {
+    pub volume: &'a str,
+    pub path: &'a str,
+    pub fi: FileInfo,
+    // force creating a new `xl.meta` to create a new delete marker
+    pub forceDelMarker: bool,
+    pub opts: DeleteOptions,
+}
+
+// A path of a volume.
+pub struct VolumePath<'a> {
+    pub volume: &'a str,
+    pub path: &'a str,
+}
+
+// The target of WriteMetadata: `origvolume` is the optional volume to check for existence first.
+pub struct MetaTarget<'a> {
+    pub origvolume: &'a str,
+    pub volume: &'a str,
+    pub path: &'a str,
+}
+
+// A file of a volume: the volume, its directory on the drive and the path of the file on the drive.
+pub struct VolumeFile<'a> {
+    pub volume: &'a str,
+    pub volumeDir: &'a str,
+    pub filePath: &'a str,
+}
+
+// The error of DeleteVersion for an xl.meta without any version.
+fn versionNotFoundErr(fi: &FileInfo) -> Error {
+    if fi.VersionID != "" {
+        return StorageError::FileVersionNotFound.into();
+    }
+    StorageError::FileNotFound.into()
+}
+
+// The error of renameLegacyMetadata for an error of renaming xl.json to xl.meta.
+fn renameLegacyErr(err: Error, srcFilePath: &str, dstFilePath: &str) -> Error {
+    if isSysErrNotDir(&err) || isSysErrPathNotFound(&err) {
+        return StorageError::FileNotFound.into();
+    }
+    if isSysErrCrossDevice(&err) {
+        return anyhow!("{} ({})->({})", StorageError::CrossDeviceLink, srcFilePath, dstFilePath);
+    }
+    if osIsNotExist(&err) {
+        return StorageError::FileNotFound.into();
+    }
+    if osIsExist(&err) {
+        // This is returned only when destination is a directory and we
+        // are attempting a rename from file to directory.
+        return StorageError::IsNotRegular.into();
+    }
+    err
+}
+
 impl xlStorage {
+
+    // The xl.meta bytes (not empty) of the object of DeleteVersion and whether they are the legacy xl.json of an older
+    // drive format; None when there is none and a delete marker has to be created instead.
+    async fn readMetaForDeleteVersion(
+        &self, ctx: &Ctx, req: &DeleteVersionReq<'_>, volumeDir: &str,
+    ) -> Result<Option<(Vec<u8>, bool)>> {
+        let s = self;
+        let fi = &req.fi;
+        let filePath = pathJoin(&[volumeDir, req.path]);
+        let err = match s.readAllData(ctx, req.volume, volumeDir, &pathJoin(&[&filePath, xlStorageFormatFile])).await {
+            Ok(b) if b.is_empty() => return Err(versionNotFoundErr(fi)),
+            Ok(b) => return Ok(Some((b, false))),
+            Err(err) => err,
+        };
+        if !s3lite_errkit::has(&err, &StorageError::FileNotFound) {
+            return Err(err);
+        }
+        metaDataPoolPut(Vec::new()); // Never used, return it
+        if fi.Deleted && req.forceDelMarker {
+            return Ok(None);
+        }
+
+        let legacy = s.RLock().formatLegacy;
+        if !legacy {
+            return Err(versionNotFoundErr(fi));
+        }
+        match s.ReadAll(ctx, req.volume, &pathJoin(&[req.path, xlStorageFormatFileV1])).await {
+            Ok(b) if b.is_empty() => Err(versionNotFoundErr(fi)),
+            Ok(b) => Ok(Some((b, true))),
+            Err(err) if s3lite_errkit::has(&err, &StorageError::FileNotFound) && fi.VersionID != "" => {
+                Err(StorageError::FileVersionNotFound.into())
+            }
+            Err(err) => Err(err),
+        }
+    }
 
     // DeleteVersion - deletes FileInfo metadata for path at `xl.meta`. forceDelMarker
     // will force creating a new `xl.meta` to create a new delete marker
-    pub async fn DeleteVersion(&self, ctx: &Ctx, volume: &str, path: &str, fi: FileInfo, forceDelMarker: bool, opts: DeleteOptions) -> Result<()> {
+    pub async fn DeleteVersion(&self, ctx: &Ctx, req: DeleteVersionReq<'_>) -> Result<()> {
         let s = self;
+        let (volume, path) = (req.volume, req.path);
         if HasSuffix(path, SlashSeparator) {
-            return s.Delete(ctx, volume, path, DeleteOptions {
-                Recursive: false,
-                Immediate: false,
-                ..Default::default()
-            }).await;
+            // Not recursive and not immediate.
+            return s.Delete(ctx, volume, path, DeleteOptions::default()).await;
         }
 
         let volumeDir = s.getVolDir(volume)?;
@@ -38,49 +128,13 @@ impl xlStorage {
         let filePath = pathJoin(&[&volumeDir, path]);
         checkPathLength(&filePath)?;
 
-        let mut legacyJSON = false;
-        let mut buf: Vec<u8>;
-        match s.readAllData(ctx, volume, &volumeDir, &pathJoin(&[&filePath, xlStorageFormatFile])).await {
-            Ok(b) => buf = b,
-            Err(err) => {
-                if !s3lite_errkit::has(&err, &StorageError::FileNotFound) {
-                    return Err(err);
-                }
-                buf = Vec::new();
-                metaDataPoolPut(std::mem::take(&mut buf)); // Never used, return it
-                if fi.Deleted && forceDelMarker {
-                    // Create a new xl.meta with a delete marker in it
-                    return s.WriteMetadata(ctx, "", volume, path, fi).await;
-                }
-
-                let legacy = {
-                    let g = s.RLock();
-                    g.formatLegacy
-                };
-                if legacy {
-                    match s.ReadAll(ctx, volume, &pathJoin(&[path, xlStorageFormatFileV1])).await {
-                        Ok(b) => buf = b,
-                        Err(err) => {
-                            if s3lite_errkit::has(&err, &StorageError::FileNotFound) && fi.VersionID != "" {
-                                return Err(StorageError::FileVersionNotFound.into());
-                            }
-                            return Err(err);
-                        }
-                    }
-                    legacyJSON = true;
-                }
-            }
-        }
-
-        if buf.is_empty() {
-            if fi.VersionID != "" {
-                return Err(StorageError::FileVersionNotFound.into());
-            }
-            return Err(StorageError::FileNotFound.into());
-        }
+        let Some((buf, legacyJSON)) = s.readMetaForDeleteVersion(ctx, &req, &volumeDir).await? else {
+            // Create a new xl.meta with a delete marker in it
+            return s.WriteMetadata(ctx, MetaTarget { origvolume: "", volume, path }, req.fi).await;
+        };
 
         if legacyJSON {
-            if fi.ExpireRestored {
+            if req.fi.ExpireRestored {
                 return Ok(()); // Legacy objects cannot contain a completed transition.
             }
             // Delete the meta file, if there are no more versions the
@@ -91,29 +145,22 @@ impl xlStorage {
         let mut xlMeta = xlMetaV2::with_settings(self.host.xl_meta_settings());
         xlMeta.LoadOrConvert(&buf)?;
 
-        let dataDir = xlMeta.DeleteVersion(fi.clone())?;
+        let dataDir = xlMeta.DeleteVersion(req.fi.clone())?;
         if dataDir != "" {
-            let mut versionID = fi.VersionID.clone();
-            if versionID == "" {
-                versionID = nullVersionID.to_string();
-            }
-            // PR #11758 used DataDir, preserve it
-            // for users who might have used master
-            // branch
-            xlMeta.data.remove(&[&versionID, &dataDir]);
-
-            // We need to attempt delete "dataDir" on the disk
-            // due to a CopyObject() bug where it might have
-            // inlined the data incorrectly, to avoid a situation
-            // where we potentially leave "DataDir"
-            let filePath = pathJoin(&[&volumeDir, path, &dataDir]);
-            checkPathLength(&filePath)?;
-            if let Err(err) = s.moveToTrash(&filePath, true, false).await
-                && !s3lite_errkit::has(&err, &StorageError::FileNotFound) {
-                    return Err(err);
-                }
+            Self::dropInlineData(&mut xlMeta, &req.fi, &dataDir);
+            s.trashVersionDataDir(&pathJoin(&[&volumeDir, path, &dataDir])).await?;
         }
 
+        s.storeMetaAfterDeleteVersion(ctx, &req, &volumeDir, &xlMeta).await
+    }
+
+    // Stores the xl.meta of DeleteVersion after the version was removed from it: it stays for the other versions, an
+    // object without versions is removed (the backup xl.meta comes back for an undone write).
+    async fn storeMetaAfterDeleteVersion(
+        &self, ctx: &Ctx, req: &DeleteVersionReq<'_>, volumeDir: &str, xlMeta: &xlMetaV2,
+    ) -> Result<()> {
+        let s = self;
+        let (volume, path) = (req.volume, req.path);
         if !xlMeta.versions.is_empty() {
             // xl.meta must still exist for other versions, dataDir is purged.
             let wbuf = xlMeta.AppendTo(metaDataPoolGet())?;
@@ -123,16 +170,21 @@ impl xlStorage {
             return r;
         }
 
+        let opts = &req.opts;
         if opts.UndoWrite && opts.OldDataDir != "" {
+            let filePath = pathJoin(&[volumeDir, path]);
             return renameAll(&*s.host, &pathJoin(&[&filePath, &opts.OldDataDir, xlStorageFormatFileBackup]), &pathJoin(&[&filePath, xlStorageFormatFile]), &filePath);
         }
 
-        s.deleteFile(&volumeDir, &pathJoin(&[&volumeDir, path, xlStorageFormatFile]), true, false).await
+        s.deleteFile(volumeDir, &pathJoin(&[volumeDir, path, xlStorageFormatFile]), true, false).await
     }
 
     // Updates only metadata for a given version.
-    pub async fn UpdateMetadata(&self, ctx: &Ctx, volume: &str, path: &str, fi: FileInfo, opts: UpdateMetadataOpts) -> Result<()> {
+    pub async fn UpdateMetadata(
+        &self, ctx: &Ctx, at: VolumePath<'_>, fi: FileInfo, opts: UpdateMetadataOpts,
+    ) -> Result<()> {
         let s = self;
+        let VolumePath { volume, path } = at;
         if fi.Metadata.is_empty() {
             return Err(RequestError::InvalidArgument.into());
         }
@@ -172,65 +224,66 @@ impl xlStorage {
         r
     }
 
-    // WriteMetadata - writes FileInfo metadata for path at `xl.meta`
-    pub async fn WriteMetadata(&self, ctx: &Ctx, origvolume: &str, volume: &str, path: &str, fi: FileInfo) -> Result<()> {
+    // Writes the first xl.meta of an object that has only the version `fi`.
+    async fn writeFreshMetadata(&self, ctx: &Ctx, target: MetaTarget<'_>, fi: FileInfo) -> Result<()> {
         let s = self;
-        if fi.Fresh {
-            if origvolume != "" {
-                let origvolumeDir = s.getVolDir(origvolume)?;
+        let MetaTarget { origvolume, volume, path } = target;
+        if origvolume != "" {
+            let origvolumeDir = s.getVolDir(origvolume)?;
 
-                if !s.skipAccessChecks(origvolume) {
-                    // Stat a volume entry.
-                    if let Err(err) = Access(&*s.host, &origvolumeDir) {
-                        return Err(convertAccessError(err, StorageError::VolumeAccessDenied.into()));
-                    }
-                }
+            if !s.skipAccessChecks(origvolume) {
+                // Stat a volume entry.
+                Access(&*s.host, &origvolumeDir)
+                    .map_err(|err| convertAccessError(err, StorageError::VolumeAccessDenied.into()))?;
             }
-
-            let mut xlMeta = xlMetaV2::with_settings(self.host.xl_meta_settings());
-            xlMeta.AddVersion(fi)?;
-            let buf = xlMeta.AppendTo(metaDataPoolGet())?;
-            // defer metaDataPoolPut(buf)
-            // First writes for special situations do not write to stable storage.
-            // this is currently used by
-            // - emphemeral objects such as objects created during listObjects() calls
-            let ok = volume == s.sys.multipart(); // - newMultipartUpload() call must be synced to drives.
-            let r = s.writeAll(ctx, volume, &pathJoin(&[path, xlStorageFormatFile]), &buf, ok, "").await;
-            metaDataPoolPut(buf);
-            return r;
         }
 
-        let mut buf: Vec<u8> = match s.ReadAll(ctx, volume, &pathJoin(&[path, xlStorageFormatFile])).await {
+        let mut xlMeta = xlMetaV2::with_settings(self.host.xl_meta_settings());
+        xlMeta.AddVersion(fi)?;
+        let buf = xlMeta.AppendTo(metaDataPoolGet())?;
+        // defer metaDataPoolPut(buf)
+        // First writes for special situations do not write to stable storage.
+        // this is currently used by
+        // - emphemeral objects such as objects created during listObjects() calls
+        let ok = volume == s.sys.multipart(); // - newMultipartUpload() call must be synced to drives.
+        let r = s.writeAll(ctx, volume, &pathJoin(&[path, xlStorageFormatFile]), &buf, ok, "").await;
+        metaDataPoolPut(buf);
+        r
+    }
+
+    // Adds the version `fi` to the xl.meta in `buf` (a missing, legacy or corrupted one starts a new xl.meta) and
+    // returns the new xl.meta bytes.
+    fn addVersionToMetaBuf(&self, buf: Vec<u8>, fi: FileInfo) -> Result<Vec<u8>> {
+        let mut xlMeta = xlMetaV2::with_settings(self.host.xl_meta_settings());
+        // A legacy one is both legacy and without proper version.
+        if isXL2V1Format(&buf) && xlMeta.Load(&buf).is_err() {
+            // Corrupted data, reset and write.
+            xlMeta = xlMetaV2::with_settings(self.host.xl_meta_settings());
+        }
+
+        xlMeta.AddVersion(fi)?;
+
+        metaDataPoolPut(buf);
+        xlMeta.AppendTo(metaDataPoolGet())
+        // defer metaDataPoolPut(buf)
+    }
+
+    // WriteMetadata - writes FileInfo metadata for path at `xl.meta`
+    pub async fn WriteMetadata(&self, ctx: &Ctx, target: MetaTarget<'_>, fi: FileInfo) -> Result<()> {
+        let s = self;
+        if fi.Fresh {
+            return s.writeFreshMetadata(ctx, target, fi).await;
+        }
+        let MetaTarget { volume, path, .. } = target;
+
+        let buf: Vec<u8> = match s.ReadAll(ctx, volume, &pathJoin(&[path, xlStorageFormatFile])).await {
             Ok(b) => b,
-            Err(err) => {
-                if !s3lite_errkit::has(&err, &StorageError::FileNotFound) {
-                    return Err(err);
-                }
-                Vec::new()
-            }
+            Err(err) if s3lite_errkit::has(&err, &StorageError::FileNotFound) => Vec::new(),
+            Err(err) => return Err(err),
         };
         // defer metaDataPoolPut(buf)
 
-        let mut xlMeta = xlMetaV2::with_settings(self.host.xl_meta_settings());
-        if !isXL2V1Format(&buf) {
-            // This is both legacy and without proper version.
-            xlMeta.AddVersion(fi)?;
-
-            metaDataPoolPut(std::mem::take(&mut buf));
-            buf = xlMeta.AppendTo(metaDataPoolGet())?;
-            // defer metaDataPoolPut(buf)
-        } else {
-            if let Err(err) = xlMeta.Load(&buf) {
-                // Corrupted data, reset and write.
-                xlMeta = xlMetaV2::with_settings(self.host.xl_meta_settings());
-            }
-
-            xlMeta.AddVersion(fi)?;
-
-            metaDataPoolPut(std::mem::take(&mut buf));
-            buf = xlMeta.AppendTo(metaDataPoolGet())?;
-            // defer metaDataPoolPut(buf)
-        }
+        let buf = s.addVersionToMetaBuf(buf, fi)?;
 
         let r = s.WriteAll(ctx, volume, &pathJoin(&[path, xlStorageFormatFile]), buf.clone()).await;
         metaDataPoolPut(buf);
@@ -257,26 +310,8 @@ impl xlStorage {
         let dstFilePath = pathJoin(&[&filePath, xlStorageFormatFile]);
 
         // Renaming xl.json to xl.meta should be fully synced to disk.
-        let err: Result<()> = (|| {
-            if let Err(err) = Rename(&*s.host, &srcFilePath, &dstFilePath) {
-                if isSysErrNotDir(&err) {
-                    return Err(StorageError::FileNotFound.into());
-                } else if isSysErrPathNotFound(&err) {
-                    return Err(StorageError::FileNotFound.into());
-                } else if isSysErrCrossDevice(&err) {
-                    return Err(anyhow!("{} ({})->({})", StorageError::CrossDeviceLink, srcFilePath, dstFilePath));
-                } else if osIsNotExist(&err) {
-                    return Err(StorageError::FileNotFound.into());
-                } else if osIsExist(&err) {
-                    // This is returned only when destination is a directory and we
-                    // are attempting a rename from file to directory.
-                    return Err(StorageError::IsNotRegular.into());
-                } else {
-                    return Err(err);
-                }
-            }
-            Ok(())
-        })();
+        let err = Rename(&*s.host, &srcFilePath, &dstFilePath)
+            .map_err(|err| renameLegacyErr(err, &srcFilePath, &dstFilePath));
         // defer func() { if err == nil && s.globalSync { globalSync() } }()
         if err.is_ok() && s.globalSync {
             // Sync to disk only upon success.
@@ -285,8 +320,22 @@ impl xlStorage {
         err
     }
 
-    pub fn readRaw(&self, ctx: &Ctx, volume: &str, volumeDir: &str, filePath: &str, readData: bool) -> Result<(Vec<u8>, Timestamp)> {
+    // The error of readRaw for an error of reading xl.meta without its data: a missing xl.meta in a missing volume is
+    // told by the access error of the volume.
+    fn rawMetadataErr(&self, file: &VolumeFile<'_>, err: Error) -> Error {
         let s = self;
+        if osIsNotExist(&err)
+            && !s.skipAccessChecks(file.volume)
+            && let Err(aerr) = Access(&*s.host, file.volumeDir)
+            && osIsNotExist(&aerr) {
+                return StorageError::VolumeNotFound.into();
+            }
+        osErrToFileErr(err).unwrap()
+    }
+
+    pub fn readRaw(&self, ctx: &Ctx, file: &VolumeFile<'_>, readData: bool) -> Result<(Vec<u8>, Timestamp)> {
+        let s = self;
+        let VolumeFile { volume, volumeDir, filePath } = *file;
         if filePath == "" {
             return Err(StorageError::FileNotFound.into());
         }
@@ -296,17 +345,7 @@ impl xlStorage {
         if readData {
             r = s.readAllDataWithDMTime(ctx, volume, volumeDir, &xlPath);
         } else {
-            r = s.readMetadataWithDMTime(ctx, &xlPath);
-            if let Err(err) = &r {
-                if osIsNotExist(err)
-                    && !s.skipAccessChecks(volume)
-                        && let Err(aerr) = Access(&*s.host, volumeDir)
-                            && osIsNotExist(&aerr) {
-                                return Err(StorageError::VolumeNotFound.into());
-                            }
-                let e = osErrToFileErr(r.err());
-                r = Err(e.unwrap());
-            }
+            r = s.readMetadataWithDMTime(ctx, &xlPath).map_err(|err| s.rawMetadataErr(file, err));
         }
 
         let legacy = {
@@ -314,13 +353,9 @@ impl xlStorage {
             g.formatLegacy
         };
 
-        if let Err(err) = &r
-            && s3lite_errkit::has(err, &StorageError::FileNotFound) && legacy {
-                r = s.readAllDataWithDMTime(ctx, volume, volumeDir, &pathJoin(&[filePath, xlStorageFormatFileV1]));
-                if let Err(e) = r {
-                    return Err(e);
-                }
-            }
+        if legacy && r.as_ref().is_err_and(|err| s3lite_errkit::has(err, &StorageError::FileNotFound)) {
+            r = s.readAllDataWithDMTime(ctx, volume, volumeDir, &pathJoin(&[filePath, xlStorageFormatFileV1]));
+        }
 
         let (buf, dmTime) = r?;
         if buf.is_empty() {
@@ -340,7 +375,7 @@ impl xlStorage {
         let filePath = pathJoin(&[&volumeDir, path]);
         checkPathLength(&filePath)?;
 
-        let (buf, _) = s.readRaw(ctx, volume, &volumeDir, &filePath, readData)?;
+        let (buf, _) = s.readRaw(ctx, &VolumeFile { volume, volumeDir: &volumeDir, filePath: &filePath }, readData)?;
         Ok(RawFileInfo {
             Buf: Some(buf),
         })

@@ -88,84 +88,113 @@ impl xlStorage {
             return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into());
         }
 
-        if origvolume != ""
-            && !s.skipAccessChecks(origvolume) {
-                let origvolumeDir = s.getVolDir(origvolume)?;
-                if let Err(err) = Access(&*s.host, &origvolumeDir) {
-                    return Err(convertAccessError(err, StorageError::VolumeAccessDenied.into()));
-                }
-            }
+        s.checkOrigVolumeAccess(origvolume)?;
 
         // Verify if volume is valid and it exists.
         let volumeDir = s.getVolDir(volume)?;
 
         let dirPathAbs = pathJoin(&[&volumeDir, dirPath]);
-        let r: Result<Vec<String>>;
-        if count > 0 {
-            r = readDirN(&*s.host, &dirPathAbs, count);
-        } else {
-            r = readDir(&*s.host, &dirPathAbs);
-        }
-        let entries = match r {
-            Ok(e) => e,
-            Err(err) => {
-                if s3lite_errkit::has(&err, &StorageError::FileNotFound) && !s.skipAccessChecks(volume)
-                    && let Err(ierr) = Access(&*s.host, &volumeDir) {
-                        return Err(convertAccessError(ierr, StorageError::VolumeAccessDenied.into()));
-                    }
-                return Err(err);
-            }
-        };
+        let r = if count > 0 { readDirN(&*s.host, &dirPathAbs, count) } else { readDir(&*s.host, &dirPathAbs) };
+        r.map_err(|err| s.listDirErr(volume, &volumeDir, err))
+    }
 
-        Ok(entries)
+    // The original volume of a request, if there is one, must be accessible.
+    fn checkOrigVolumeAccess(&self, origvolume: &str) -> Result<()> {
+        let s = self;
+        if origvolume == "" || s.skipAccessChecks(origvolume) {
+            return Ok(());
+        }
+        let origvolumeDir = s.getVolDir(origvolume)?;
+        Access(&*s.host, &origvolumeDir).map_err(|err| convertAccessError(err, StorageError::VolumeAccessDenied.into()))
+    }
+
+    // The error of ListDir for an error of reading the directory: a missing directory in a missing volume is told by
+    // the access error of the volume.
+    fn listDirErr(&self, volume: &str, volumeDir: &str, err: Error) -> Error {
+        let s = self;
+        if s3lite_errkit::has(&err, &StorageError::FileNotFound) && !s.skipAccessChecks(volume)
+            && let Err(ierr) = Access(&*s.host, volumeDir) {
+                return convertAccessError(ierr, StorageError::VolumeAccessDenied.into());
+            }
+        err
+    }
+
+    // Reads xl.meta of an object for deleteVersions; `true` when it is the legacy xl.json of an older drive format
+    // (which is looked at only when the drive has the legacy format).
+    fn readMetaForDeleteVersions(
+        &self, ctx: &Ctx, volume: &str, volumeDir: &str, path: &str,
+    ) -> Result<(Vec<u8>, bool)> {
+        let s = self;
+        let legacy = s.RLock().formatLegacy;
+        match s.readAllDataWithDMTime(ctx, volume, volumeDir, &pathJoin(&[volumeDir, path, xlStorageFormatFile])) {
+            Ok((buf, _)) => Ok((buf, false)),
+            Err(e) if !s3lite_errkit::has(&e, &StorageError::FileNotFound) => Err(e),
+            Err(_) if legacy => {
+                let v1Path = pathJoin(&[volumeDir, path, xlStorageFormatFileV1]);
+                let (buf, _) = s.readAllDataWithDMTime(ctx, volume, volumeDir, &v1Path)?;
+                Ok((buf, true))
+            }
+            Err(_) if s.skipAccessChecks(volume) => Ok((Vec::new(), false)),
+            Err(_) => {
+                if let Err(aerr) = Access(&*s.host, volumeDir)
+                    && osIsNotExist(&aerr) {
+                        return Err(StorageError::VolumeNotFound.into());
+                    }
+                Err(StorageError::FileNotFound.into())
+            }
+        }
+    }
+
+    // Removes the version of fi from xlMeta; the data directory of the version, if it has one. A version that does not
+    // exist is ignored (None).
+    fn removeVersionFromMeta(xlMeta: &mut xlMetaV2, fi: &FileInfo) -> Result<Option<String>> {
+        match xlMeta.DeleteVersion(fi.clone()) {
+            Ok(dataDir) => Ok(Some(dataDir)),
+            Err(err) => {
+                let missing = s3lite_errkit::has(&err, &StorageError::FileNotFound)
+                    || s3lite_errkit::has(&err, &StorageError::FileVersionNotFound);
+                // Ignore these since they do not exist
+                if !fi.Deleted && missing { Ok(None) } else { Err(err) }
+            }
+        }
+    }
+
+    // Drops the inline data of a version that was removed from xlMeta.
+    pub(super) fn dropInlineData(xlMeta: &mut xlMetaV2, fi: &FileInfo, dataDir: &str) {
+        let mut versionID = fi.VersionID.clone();
+        if versionID == "" {
+            versionID = nullVersionID.to_string();
+        }
+
+        // PR #11758 used DataDir, preserve it
+        // for users who might have used master
+        // branch
+        xlMeta.data.remove(&[&versionID, dataDir]);
+    }
+
+    // Deletes the data directory of a version that was removed from xlMeta.
+    pub(super) async fn trashVersionDataDir(&self, filePath: &str) -> Result<()> {
+        // We need to attempt delete "dataDir" on the disk
+        // due to a CopyObject() bug where it might have
+        // inlined the data incorrectly, to avoid a situation
+        // where we potentially leave "DataDir"
+        checkPathLength(filePath)?;
+        match self.moveToTrash(filePath, true, false).await {
+            Err(err) if !s3lite_errkit::has(&err, &StorageError::FileNotFound) => Err(err),
+            _ => Ok(()),
+        }
     }
 
     pub async fn deleteVersions(&self, ctx: &Ctx, volume: &str, path: &str, fis: &[FileInfo]) -> Result<()> {
         let s = self;
         let volumeDir = s.getVolDir(volume)?;
 
-        let legacy = {
-            let g = s.RLock();
-            g.formatLegacy
-        };
+        let volumeDirRef = volumeDir.as_str();
+        let (buf, legacyJSON) = withDeadlineBorrowed(ctx, s.host.drive_max_timeout(), |ctx| async move {
+            s.readMetaForDeleteVersions(&ctx, volume, volumeDirRef, path)
+        }).await?;
 
-        let legacyJSON = Arc::new(AtomicBool::new(false));
-        let legacyJSONc = legacyJSON.clone();
-        let volumeDirC = volumeDir.clone();
-        let mut buf = withDeadlineBorrowed(ctx, {  s.host.drive_max_timeout() }, |ctx| { let volumeDir = volumeDirC.clone(); async move {
-            let r = s.readAllDataWithDMTime(&ctx, volume, &volumeDir, &pathJoin(&[&volumeDir, path, xlStorageFormatFile]));
-            let (mut buf, mut err): (Vec<u8>, Option<Error>) = match r {
-                Ok((b, _)) => (b, None),
-                Err(e) => (Vec::new(), Some(e)),
-            };
-            if let Some(e) = &err
-                && !s3lite_errkit::has(e, &StorageError::FileNotFound) {
-                    return Err(err.unwrap());
-                }
-
-            if err.as_ref().is_some_and(|e| s3lite_errkit::has(e, &StorageError::FileNotFound)) && legacy {
-                match s.readAllDataWithDMTime(&ctx, volume, &volumeDir, &pathJoin(&[&volumeDir, path, xlStorageFormatFileV1])) {
-                    Ok((b, _)) => {
-                        buf = b;
-                        err = None;
-                    }
-                    Err(e) => return Err(e),
-                }
-                legacyJSONc.store(true, Ordering::SeqCst);
-            }
-
-            if buf.is_empty()
-                && err.as_ref().is_some_and(|e| s3lite_errkit::has(e, &StorageError::FileNotFound)) && !s.skipAccessChecks(volume) {
-                    if let Err(aerr) = Access(&*s.host, &volumeDir)
-                        && osIsNotExist(&aerr) {
-                            return Err(StorageError::VolumeNotFound.into());
-                        }
-                    return Err(StorageError::FileNotFound.into());
-                }
-            Ok(buf)
-        }}).await?;
-
-        if legacyJSON.load(Ordering::SeqCst) {
+        if legacyJSON {
             // Delete the meta file, if there are no more versions the
             // top level parent is automatically removed.
             return s.deleteFile(&volumeDir, &pathJoin(&[&volumeDir, path]), true, false).await;
@@ -175,37 +204,12 @@ impl xlStorage {
         xlMeta.LoadOrConvert(&buf)?;
 
         for fi in fis.iter() {
-            let dataDir = match xlMeta.DeleteVersion(fi.clone()) {
-                Ok(d) => d,
-                Err(err) => {
-                    if !fi.Deleted && (s3lite_errkit::has(&err, &StorageError::FileNotFound) || s3lite_errkit::has(&err, &StorageError::FileVersionNotFound)) {
-                        // Ignore these since they do not exist
-                        continue;
-                    }
-                    return Err(err);
-                }
+            let Some(dataDir) = Self::removeVersionFromMeta(&mut xlMeta, fi)? else {
+                continue;
             };
             if dataDir != "" {
-                let mut versionID = fi.VersionID.clone();
-                if versionID == "" {
-                    versionID = nullVersionID.to_string();
-                }
-
-                // PR #11758 used DataDir, preserve it
-                // for users who might have used master
-                // branch
-                xlMeta.data.remove(&[&versionID, &dataDir]);
-
-                // We need to attempt delete "dataDir" on the disk
-                // due to a CopyObject() bug where it might have
-                // inlined the data incorrectly, to avoid a situation
-                // where we potentially leave "DataDir"
-                let filePath = pathJoin(&[&volumeDir, path, &dataDir]);
-                checkPathLength(&filePath)?;
-                if let Err(err) = s.moveToTrash(&filePath, true, false).await
-                    && !s3lite_errkit::has(&err, &StorageError::FileNotFound) {
-                        return Err(err);
-                    }
+                Self::dropInlineData(&mut xlMeta, fi, &dataDir);
+                s.trashVersionDataDir(&pathJoin(&[&volumeDir, path, &dataDir])).await?;
             }
         }
 
@@ -275,13 +279,13 @@ impl xlStorage {
 
     pub fn moveToTrashNoDeadline(&self, filePath: &str, recursive: bool, immediatePurge: bool) -> Result<()> {
         let s = self;
-        let mut immediatePurge = immediatePurge;
         let pathUUID = mustGetUUID();
         let targetPath = pathx::join(&[s.drivePath.as_str(), s.sys.trash(), &pathUUID]);
+        let metaDir = pathx::join(&[s.drivePath.as_str(), s.sys.meta()]);
 
-        let mut err: Result<()>;
+        let err: Result<()>;
         if recursive {
-            err = renameAll(&*s.host, filePath, &targetPath, &pathx::join(&[s.drivePath.as_str(), s.sys.meta()]));
+            err = renameAll(&*s.host, filePath, &targetPath, &metaDir);
         } else {
             err = Rename(&*s.host, filePath, &targetPath);
         }
@@ -290,43 +294,38 @@ impl xlStorage {
         if immediatePurge && HasSuffix(filePath, SlashSeparator) {
             // With immediate purge also attempt deleting for `__XL_DIR__` folder/directory objects.
             targetPath2 = pathx::join(&[s.drivePath.as_str(), s.sys.trash(), &mustGetUUID()]);
-            let _ = renameAll(&*s.host, &encodeDirObject(filePath), &targetPath2, &pathx::join(&[s.drivePath.as_str(), s.sys.meta()]));
+            let _ = renameAll(&*s.host, &encodeDirObject(filePath), &targetPath2, &metaDir);
         }
 
         // ENOSPC is a valid error from rename(); remove instead of rename in that case
         if let Err(e) = &err
             && (s3lite_errkit::has(e, &StorageError::DiskFull) || isSysErrNoSpace(e)) {
-                if recursive {
-                    err = removeAll(&*s.host, filePath);
-                } else {
-                    err = Remove(&*s.host, filePath);
-                }
-                return err; // Avoid the immediate purge since not needed
+                // Avoid the immediate purge since not needed
+                return if recursive { removeAll(&*s.host, filePath) } else { Remove(&*s.host, filePath) };
             }
 
         err?;
 
-        if !immediatePurge && s.diskAlmostFilled() {
-            immediatePurge = true;
-        }
-
         // immediately purge the target
-        if immediatePurge {
-            for target in [targetPath, targetPath2] {
-                if target == "" {
-                    continue;
-                }
-                match s.immediatePurge.try_send(target.clone()) {
-                    Ok(()) => {}
-                    Err(_) => {
-                        // Too much back pressure, we will perform the delete
-                        // blocking at this point we need to serialize operations.
-                        let _ = removeAll(&*s.host, &target);
-                    }
-                }
-            }
+        if immediatePurge || s.diskAlmostFilled() {
+            s.purgeTrashTargets([targetPath, targetPath2]);
         }
         Ok(())
+    }
+
+    // Hands the targets that were moved to the trash over to the immediate purge.
+    fn purgeTrashTargets(&self, targets: [String; 2]) {
+        let s = self;
+        for target in targets {
+            if target == "" {
+                continue;
+            }
+            if s.immediatePurge.try_send(target.clone()).is_err() {
+                // Too much back pressure, we will perform the delete
+                // blocking at this point we need to serialize operations.
+                let _ = removeAll(&*s.host, &target);
+            }
+        }
     }
 
     pub async fn readAllData(&self, ctx: &Ctx, volume: &str, volumeDir: &str, filePath: &str) -> Result<Vec<u8>> {

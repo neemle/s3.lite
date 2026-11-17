@@ -120,32 +120,22 @@ pub fn openFileAll(host: &dyn XlStorageHost, filePath: &str, flags: i32, direct:
 // Reliably retries os.MkdirAll if for some reason os.MkdirAll returns
 // syscall.ENOENT (parent does not exist).
 pub fn reliableMkdirAll(host: &dyn XlStorageHost, dirPath: &str, mode: FileMode, baseDir: &str) -> Result<()> {
-    let mut baseDir = baseDir.to_string();
-    let mut i = 0;
-    let mut err: Result<()>;
-    loop {
-        // Creates all the parent directories, with mode 0777 mkdir honors system umask.
-        err = osMkdirAll(host, dirPath, mode.clone(), &baseDir);
-        if let Err(e) = &err {
-            // Retry only for the first retryable error.
-            if osIsNotExist(e) && i == 0 {
-                i += 1;
-                // Determine if os.NotExist error is because of
-                // baseDir's parent being present, retry it once such
-                // that the MkdirAll is retried once for the parent
-                // of dirPath.
-                // Because it is worth a retry to skip a different
-                // baseDir which is slightly higher up the depth.
-                let nbaseDir = pathx::dir(&baseDir);
-                if baseDir != "" && nbaseDir != "" && nbaseDir != SlashSeparator {
-                    baseDir = nbaseDir;
-                }
-                continue;
-            }
-        }
-        break;
+    // Creates all the parent directories, with mode 0777 mkdir honors system umask.
+    let err = osMkdirAll(host, dirPath, mode.clone(), baseDir);
+    // Retry only for the first retryable error.
+    if !matches!(&err, Err(e) if osIsNotExist(e)) {
+        return err;
     }
-    err
+    // Determine if os.NotExist error is because of
+    // baseDir's parent being present, retry it once such
+    // that the MkdirAll is retried once for the parent
+    // of dirPath.
+    // Because it is worth a retry to skip a different
+    // baseDir which is slightly higher up the depth.
+    let nbaseDir = pathx::dir(baseDir);
+    let higher = baseDir != "" && nbaseDir != "" && nbaseDir != SlashSeparator;
+    let baseDir = if higher { nbaseDir.as_str() } else { baseDir };
+    osMkdirAll(host, dirPath, mode, baseDir)
 }
 
 // Wrapper function to os.Rename, which calls reliableMkdirAll

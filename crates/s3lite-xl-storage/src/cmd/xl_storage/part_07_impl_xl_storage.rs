@@ -45,7 +45,7 @@ impl xlStorage {
 
         let readData = opts.ReadData;
 
-        let buf = match s.readRaw(ctx, volume, &volumeDir, &filePath, readData) {
+        let buf = match s.readRaw(ctx, &VolumeFile { volume, volumeDir: &volumeDir, filePath: &filePath }, readData) {
             Ok((b, _)) => b,
             Err(err) => {
                 if s3lite_errkit::has(&err, &StorageError::FileNotFound)

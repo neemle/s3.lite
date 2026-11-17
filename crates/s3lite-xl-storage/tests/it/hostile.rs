@@ -235,10 +235,12 @@ async fn a_panicking_scanner_hook_unwinds_to_the_caller_and_keeps_the_scan_count
     let r = guarded(async {
         d.xl.NSScanner(
             &ctx(),
-            Default::default(),
-            None,
-            Default::default(),
-            std::sync::Arc::new(|| false),
+            s3lite_xl_storage::host::NsScanRequest {
+                cache: Default::default(),
+                updates: None,
+                scanMode: Default::default(),
+                weSleep: std::sync::Arc::new(|| false),
+            },
         )
         .await
     });

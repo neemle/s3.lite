@@ -9,7 +9,7 @@ use s3lite_types::reloc::erasure::WalkDirOptions;
 use s3lite_types::reloc::usage_cache::dataUsageCache;
 use s3lite_xl_storage::cmd::newXLStorage;
 use s3lite_xl_storage::cmd::osMetrics;
-use s3lite_xl_storage::host::{DefaultXlStorageHost, TraceBus, XlStorageHost};
+use s3lite_xl_storage::host::{DefaultXlStorageHost, NsScanRequest, TraceBus, XlStorageHost};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
@@ -51,10 +51,12 @@ async fn without_a_scanner_the_scan_fails_and_the_drive_stays_balanced() {
     let r = xl
         .NSScanner(
             &Ctx::background(),
-            cache,
-            Some(tx),
-            admin_types::HealScanMode::default(),
-            Arc::new(|| false),
+            NsScanRequest {
+                cache,
+                updates: Some(tx),
+                scanMode: admin_types::HealScanMode::default(),
+                weSleep: Arc::new(|| false),
+            },
         )
         .await;
     let err = r.unwrap_err();

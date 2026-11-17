@@ -68,7 +68,7 @@ impl xlStorageDiskIDCheck {
             host.scanner_should_sleep()
         };
 
-        p.storage.NSScanner(ctx, cache, updates, scanMode, Arc::new(weSleep)).await
+        p.storage.NSScanner(ctx, NsScanRequest { cache, updates, scanMode, weSleep: Arc::new(weSleep) }).await
     }
 
     pub async fn WalkDir(&self, ctx: &Ctx, opts: WalkDirOptions, wr: WalkDirWriter) -> Result<()> {

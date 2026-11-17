@@ -22,50 +22,60 @@ use super::*;
 
 impl xlStorage {
 
-    pub fn checkFormatJSON(&self) -> Result<std::fs::Metadata> {
+    // The storage error of an error of reading format.json of the drive.
+    fn formatFileErr(&self, err: Error) -> Error {
         let s = self;
-        let mut err = match Lstat(&*s.host, &s.formatFile) {
-            Ok(fi) => return Ok(fi),
-            Err(e) => e,
-        };
         // If the disk is still not initialized.
-        if osIsNotExist(&err) {
+        let err = if osIsNotExist(&err) {
             match Access(&*s.host, &s.drivePath) {
-                Ok(()) => {
-                    // Disk is present but missing `format.json`
-                    return Err(StorageError::UnformattedDisk.into());
-                }
-                Err(e) => err = e,
+                // Disk is present but missing `format.json`
+                Ok(()) => return StorageError::UnformattedDisk.into(),
+                Err(e) => e,
             }
-            if osIsNotExist(&err) {
-                return Err(StorageError::DiskNotFound.into());
-            } else if osIsPermission(&err) {
-                return Err(StorageError::DiskAccessDenied.into());
-            }
-            storageLogOnceIf(&GlobalContext, Some(&err), "check-format-json", &[]); // log unexpected errors
-            return Err(StorageError::CorruptedBackend.into());
-        } else if osIsPermission(&err) {
-            return Err(StorageError::DiskAccessDenied.into());
+        } else {
+            err
+        };
+        if osIsNotExist(&err) {
+            return StorageError::DiskNotFound.into();
+        }
+        if osIsPermission(&err) {
+            return StorageError::DiskAccessDenied.into();
         }
         storageLogOnceIf(&GlobalContext, Some(&err), "check-format-json", &[]); // log unexpected errors
-        Err(StorageError::CorruptedBackend.into())
+        StorageError::CorruptedBackend.into()
+    }
+
+    pub fn checkFormatJSON(&self) -> Result<std::fs::Metadata> {
+        let s = self;
+        Lstat(&*s.host, &s.formatFile).map_err(|err| s.formatFileErr(err))
+    }
+
+    // The drive found at (m, n) of the format must be at the place the endpoint says.
+    fn checkDriveOrdering(&self, m: i32, n: i32) -> Result<()> {
+        let s = self;
+        let ep = &s.endpoint;
+        if (m as i64) == ep.SetIdx && (n as i64) == ep.DiskIdx {
+            return Ok(());
+        }
+        let cachedDiskID = s.RLock().diskID.clone();
+        storageLogOnceIf(&GlobalContext,
+            Some(&anyhow!("unexpected drive ordering on pool: {}: found drive at (set={}, drive={}), expected at (set={}, drive={}): {}({}): {}",
+                units::ordinal(ep.PoolIdx + 1), units::ordinal(m + 1), units::ordinal(n + 1), units::ordinal(ep.SetIdx + 1), units::ordinal(ep.DiskIdx + 1),
+                s.String(), cachedDiskID, StorageError::InconsistentDisk)), "drive-order-format-json", &[]);
+        Err(StorageError::InconsistentDisk.into())
     }
 
     // GetDiskID - returns the cached disk uuid
     pub fn GetDiskID(&self) -> Result<String> {
         let s = self;
-        let (mut diskID, fileInfo, lastCheck);
-        {
+        let (diskID, fileInfo) = {
             let g = s.RLock();
-            diskID = g.diskID.clone();
-            fileInfo = g.formatFileInfo.clone();
-            lastCheck = g.formatLastCheck.clone();
-
             // check if we have a valid disk ID that is less than 1 seconds old.
-            if fileInfo.is_some() && diskID != "" && lastCheck.elapsed() <= Duration::from_secs(1) {
-                return Ok(diskID);
+            if g.formatFileInfo.is_some() && g.diskID != "" && g.formatLastCheck.elapsed() <= Duration::from_secs(1) {
+                return Ok(g.diskID.clone());
             }
-        }
+            (g.diskID.clone(), g.formatFileInfo.clone())
+        };
 
         let fi = s.checkFormatJSON()?;
 
@@ -76,54 +86,14 @@ impl xlStorage {
             return Ok(diskID);
         }
 
-        let b = match std::fs::read(&s.formatFile) {
-            Ok(b) => b,
-            Err(e) => {
-                let mut err: Error = e.into();
-                // If the disk is still not initialized.
-                if osIsNotExist(&err) {
-                    match Access(&*s.host, &s.drivePath) {
-                        Ok(()) => {
-                            // Disk is present but missing `format.json`
-                            return Err(StorageError::UnformattedDisk.into());
-                        }
-                        Err(e2) => err = e2,
-                    }
-                    if osIsNotExist(&err) {
-                        return Err(StorageError::DiskNotFound.into());
-                    } else if osIsPermission(&err) {
-                        return Err(StorageError::DiskAccessDenied.into());
-                    }
-                    storageLogOnceIf(&GlobalContext, Some(&err), "check-format-json", &[]); // log unexpected errors
-                    return Err(StorageError::CorruptedBackend.into());
-                } else if osIsPermission(&err) {
-                    return Err(StorageError::DiskAccessDenied.into());
-                }
-                storageLogOnceIf(&GlobalContext, Some(&err), "check-format-json", &[]); // log unexpected errors
-                return Err(StorageError::CorruptedBackend.into());
-            }
-        };
+        let b = std::fs::read(&s.formatFile).map_err(|e| s.formatFileErr(e.into()))?;
 
-        let format: diskFormat = match serde_json::from_slice(&b) {
-            Ok(f) => f,
-            Err(err) => {
-                bugLogIf(&GlobalContext, Some(&anyhow::Error::from(err)), &[]); // log unexpected errors
-                return Err(StorageError::CorruptedFormat.into());
-            }
-        };
+        let format = parseFormatFile(&b)?;
 
         let (m, n) = diskFormatIndexOf(&format, &format.Erasure.This)?;
 
-        diskID = format.Erasure.This.clone();
-        let cachedDiskID = s.RLock().diskID.clone();
-        let ep = &s.endpoint;
-        if (m as i64) != ep.SetIdx || (n as i64) != ep.DiskIdx {
-            storageLogOnceIf(&GlobalContext,
-                Some(&anyhow!("unexpected drive ordering on pool: {}: found drive at (set={}, drive={}), expected at (set={}, drive={}): {}({}): {}",
-                    units::ordinal(ep.PoolIdx + 1), units::ordinal(m + 1), units::ordinal(n + 1), units::ordinal(ep.SetIdx + 1), units::ordinal(ep.DiskIdx + 1),
-                    s.String(), cachedDiskID, StorageError::InconsistentDisk)), "drive-order-format-json", &[]);
-            return Err(StorageError::InconsistentDisk.into());
-        }
+        let diskID = format.Erasure.This.clone();
+        s.checkDriveOrdering(m, n)?;
         {
             let mut sm = s.Lock();
             sm.diskID = diskID.clone();
@@ -172,14 +142,7 @@ impl xlStorage {
             } else {
                 Err(err)
             };
-            if let Err(e) = &res {
-                if osIsPermission(e) {
-                    return Err(StorageError::DiskAccessDenied.into());
-                } else if isSysErrIO(e) {
-                    return Err(StorageError::FaultyDisk.into());
-                }
-            }
-            return res;
+            return res.map_err(makeVolErr);
         }
 
         // Stat succeeds we return StorageError::VolumeExists.
@@ -193,20 +156,40 @@ impl xlStorage {
     }
 }
 
+// The storage error of an error of reading the volumes of a drive.
+fn listVolsErr(err: Error) -> Error {
+    if s3lite_errkit::has(&err, &StorageError::FileAccessDenied) {
+        return StorageError::DiskAccessDenied.into();
+    }
+    if s3lite_errkit::has(&err, &StorageError::FileNotFound) {
+        return StorageError::DiskNotFound.into();
+    }
+    err
+}
+
+// Parses the content of format.json of a drive.
+fn parseFormatFile(b: &[u8]) -> Result<diskFormat> {
+    serde_json::from_slice(b).map_err(|err| {
+        bugLogIf(&GlobalContext, Some(&anyhow::Error::from(err)), &[]); // log unexpected errors
+        StorageError::CorruptedFormat.into()
+    })
+}
+
+// The storage error of an error of creating a volume.
+fn makeVolErr(err: Error) -> Error {
+    if osIsPermission(&err) {
+        return StorageError::DiskAccessDenied.into();
+    }
+    if isSysErrIO(&err) {
+        return StorageError::FaultyDisk.into();
+    }
+    err
+}
+
 // List all the volumes from drivePath.
 pub fn listVols(host: &dyn XlStorageHost, ctx: &Ctx, dirPath: &str) -> Result<Vec<VolInfo>> {
     checkPathLength(dirPath)?;
-    let entries = match readDir(host, dirPath) {
-        Ok(e) => e,
-        Err(err) => {
-            if s3lite_errkit::has(&err, &StorageError::FileAccessDenied) {
-                return Err(StorageError::DiskAccessDenied.into());
-            } else if s3lite_errkit::has(&err, &StorageError::FileNotFound) {
-                return Err(StorageError::DiskNotFound.into());
-            }
-            return Err(err);
-        }
-    };
+    let entries = readDir(host, dirPath).map_err(listVolsErr)?;
     let mut volsInfo: Vec<VolInfo> = Vec::with_capacity(entries.len());
     for entry in entries.iter() {
         if !HasSuffix(entry, SlashSeparator) || !isValidVolname(&pathx::clean(entry)) {

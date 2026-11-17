@@ -21,6 +21,98 @@ use crate::internal::ioutil as xioutil;
 use crate::internal::logger;
 use super::*;
 
+// The result of newXLStorageInner for an error of migrating/reading format.json; a missing one is not an error.
+fn formatMigrateErr(err: Error) -> Result<()> {
+    if osIsNotExist(&err) {
+        return Ok(());
+    }
+    if osIsPermission(&err) {
+        return Err(StorageError::DiskAccessDenied.into());
+    }
+    if isSysErrIO(&err) {
+        return Err(StorageError::FaultyDisk.into());
+    }
+    Err(err)
+}
+
+// Loads format.json of the drive into the state of s (empty when the drive is not formatted yet).
+fn loadFormatData(s: &mut xlStorage) -> Result<()> {
+    match s.host.format_migrate(&s.drivePath, &s.sys) {
+        Ok((formatData, formatFi)) => {
+            s.RWMutex.get_mut().formatData = formatData;
+            drop(formatFi);
+            s.RWMutex.get_mut().formatFileInfo = Lstat(&*s.host, &pathJoin(&[&s.drivePath, s.sys.meta(), formatConfigFile])).ok().map(Arc::new);
+        }
+        Err(err) => {
+            formatMigrateErr(err)?;
+            s.RWMutex.get_mut().formatData = Vec::new();
+            s.RWMutex.get_mut().formatFileInfo = None;
+        }
+    }
+    s.formatFile = pathJoin(&[&s.drivePath, s.sys.meta(), formatConfigFile]);
+    Ok(())
+}
+
+// A volume formatted under another system directory name is refused before anything is created on the drive.
+fn refuseForeignFormat(s: &mut xlStorage) -> Result<()> {
+    if !s.RWMutex.get_mut().formatData.is_empty() {
+        return Ok(());
+    }
+    let Some(found) = s3lite_kernel::domain::kernel::sysdirs::foreign_format(std::path::Path::new(&s.drivePath), &s.sys) else {
+        return Ok(());
+    };
+    let msg = s3lite_kernel::domain::kernel::sysdirs::foreign_format_message(std::path::Path::new(&s.drivePath), found, &s.sys);
+    Err(anyhow!(msg))
+}
+
+// Takes the disk ID and the format state of the loaded format.json, the drive must be at the place the endpoint says.
+fn applyFormatData(s: &mut xlStorage, ep: &Endpoint) -> Result<()> {
+    let mut format: diskFormat = match serde_json::from_slice(&s.RWMutex.get_mut().formatData) {
+        Ok(f) => f,
+        Err(_) => return Err(StorageError::CorruptedFormat.into()),
+    };
+    let (m, n) = diskFormatIndexOf(&format, &format.Erasure.This)?;
+    let diskID = format.Erasure.This.clone();
+    if (m as i64) != ep.SetIdx || (n as i64) != ep.DiskIdx {
+        storageLogOnceIf(&Ctx::background(),
+            Some(&anyhow!("unexpected drive ordering on pool: {}: found drive at (set={}, drive={}), expected at (set={}, drive={}): {}({}): {}",
+                units::ordinal(ep.PoolIdx + 1), units::ordinal(m + 1), units::ordinal(n + 1), units::ordinal(ep.SetIdx + 1), units::ordinal(ep.DiskIdx + 1),
+                s.String(), s.RWMutex.get_mut().diskID, StorageError::InconsistentDisk)), "drive-order-format-json", &[]);
+        return Err(StorageError::InconsistentDisk.into());
+    }
+    s.RWMutex.get_mut().diskID = diskID;
+    s.RWMutex.get_mut().formatLastCheck = Timestamp::now();
+    s.RWMutex.get_mut().formatLegacy = format.legacy();
+    Ok(())
+}
+
+// Takes the request queue size and the kind (rotational or not) of the drive over to its xlStorage.
+fn applyDiskTuning(s: &mut xlStorage, info: &disk::Info) {
+    // Sanitize before setting it
+    if info.NRRequests > 0 {
+        s.nrRequests = info.NRRequests;
+    }
+
+    // We stagger listings only on HDDs.
+    if info.Rotational.is_none_or(|r| r) {
+        s.rotational = true;
+        s.walkMu = Some(Arc::new(tokio::sync::Mutex::new(())));
+        s.walkReadMu = Some(Arc::new(tokio::sync::Mutex::new(())));
+    }
+}
+
+// Return an error if ODirect is not supported. Single disk will have
+// oDirect off.
+fn detectODirect(s: &mut xlStorage, fsType: &str) -> Result<()> {
+    if s.host.is_erasure_sd() {
+        s.oDirect = false;
+    } else {
+        s.checkODirectDiskSupport(fsType)?;
+        s.oDirect = true;
+    }
+    Ok(())
+}
+
 // newXLStorageInner holds the body of newXLStorage after the struct was set up.
 pub(super) fn newXLStorageInner(s: &mut xlStorage, ep: &Endpoint, cleanUp: bool) -> Result<()> {
     match getValidPath(&*s.host, &ep.Path) {
@@ -41,84 +133,57 @@ pub(super) fn newXLStorageInner(s: &mut xlStorage, ep: &Endpoint, cleanUp: bool)
         return Err(StorageError::DriveIsRoot.into());
     }
 
-    // Sanitize before setting it
-    if info.NRRequests > 0 {
-        s.nrRequests = info.NRRequests;
-    }
-
-    // We stagger listings only on HDDs.
-    if info.Rotational.is_none_or(|r| r) {
-        s.rotational = true;
-        s.walkMu = Some(Arc::new(tokio::sync::Mutex::new(())));
-        s.walkReadMu = Some(Arc::new(tokio::sync::Mutex::new(())));
-    }
+    applyDiskTuning(s, &info);
 
     if cleanUp {
         s.host.cleanup_tmp(&s.drivePath, &s.sys); // cleanup any old data.
     }
 
-    match s.host.format_migrate(&s.drivePath, &s.sys) {
-        Ok((formatData, formatFi)) => {
-            s.RWMutex.get_mut().formatData = formatData;
-            drop(formatFi);
-            s.RWMutex.get_mut().formatFileInfo = Lstat(&*s.host, &pathJoin(&[&s.drivePath, s.sys.meta(), formatConfigFile])).ok().map(Arc::new);
-        }
-        Err(err) => {
-            if !osIsNotExist(&err) {
-                if osIsPermission(&err) {
-                    return Err(StorageError::DiskAccessDenied.into());
-                } else if isSysErrIO(&err) {
-                    return Err(StorageError::FaultyDisk.into());
-                }
-                return Err(err);
-            }
-            s.RWMutex.get_mut().formatData = Vec::new();
-            s.RWMutex.get_mut().formatFileInfo = None;
-        }
-    }
-    s.formatFile = pathJoin(&[&s.drivePath, s.sys.meta(), formatConfigFile]);
-
-    // A volume formatted under another system directory name is refused before anything is created on the drive.
-    if s.RWMutex.get_mut().formatData.is_empty()
-        && let Some(found) = s3lite_kernel::domain::kernel::sysdirs::foreign_format(std::path::Path::new(&s.drivePath), &s.sys) {
-            let msg = s3lite_kernel::domain::kernel::sysdirs::foreign_format_message(std::path::Path::new(&s.drivePath), found, &s.sys);
-            return Err(anyhow!(msg));
-        }
+    loadFormatData(s)?;
+    refuseForeignFormat(s)?;
 
     // Create all necessary bucket folders if possible.
     s3lite_rt::block_on(makeFormatErasureMetaVolumes(Some(&*s)))?;
 
     if !s.RWMutex.get_mut().formatData.is_empty() {
-        let mut format: diskFormat = match serde_json::from_slice(&s.RWMutex.get_mut().formatData) {
-            Ok(f) => f,
-            Err(_) => return Err(StorageError::CorruptedFormat.into()),
-        };
-        let (m, n) = diskFormatIndexOf(&format, &format.Erasure.This)?;
-        let diskID = format.Erasure.This.clone();
-        if (m as i64) != ep.SetIdx || (n as i64) != ep.DiskIdx {
-            storageLogOnceIf(&Ctx::background(),
-                Some(&anyhow!("unexpected drive ordering on pool: {}: found drive at (set={}, drive={}), expected at (set={}, drive={}): {}({}): {}",
-                    units::ordinal(ep.PoolIdx + 1), units::ordinal(m + 1), units::ordinal(n + 1), units::ordinal(ep.SetIdx + 1), units::ordinal(ep.DiskIdx + 1),
-                    s.String(), s.RWMutex.get_mut().diskID, StorageError::InconsistentDisk)), "drive-order-format-json", &[]);
-            return Err(StorageError::InconsistentDisk.into());
-        }
-        s.RWMutex.get_mut().diskID = diskID;
-        s.RWMutex.get_mut().formatLastCheck = Timestamp::now();
-        s.RWMutex.get_mut().formatLegacy = format.legacy();
+        applyFormatData(s, ep)?;
     }
 
-    // Return an error if ODirect is not supported. Single disk will have
-    // oDirect off.
-    if s.host.is_erasure_sd() {
-        s.oDirect = false;
-    } else {
-        match s.checkODirectDiskSupport(&info.FSType) {
-            Ok(()) => s.oDirect = true,
-            Err(err) => return Err(err),
-        }
+    detectODirect(s, &info.FSType)
+}
+
+// The DiskInfo of the drive of s as the DiskInfo cache refreshes it.
+fn refreshDiskInfo(s: &xlStorage) -> Result<DiskInfo> {
+    let mut dcinfo = DiskInfo::default();
+    let (di, root) = getDiskInfo(&*s.host, &s.drivePath)?;
+    dcinfo.RootDisk = root;
+    dcinfo.Major = di.Major;
+    dcinfo.Minor = di.Minor;
+    dcinfo.Total = di.Total;
+    dcinfo.Free = di.Free;
+    dcinfo.Used = di.Used;
+    dcinfo.UsedInodes = di.Files - di.Ffree;
+    dcinfo.FreeInodes = di.Ffree;
+    dcinfo.FSType = di.FSType;
+    if root {
+        return Err(StorageError::DriveIsRoot.into());
     }
 
-    Ok(())
+    let diskID = s.GetDiskID();
+    // Healing is 'true' when
+    // - if we found an unformatted disk (no 'format.json')
+    // - if we found healing tracker 'healing.bin'
+    dcinfo.Healing = match &diskID {
+        Err(e) => s3lite_errkit::has(e, &StorageError::UnformattedDisk),
+        Ok(_) => false,
+    };
+    if !dcinfo.Healing && s.Healing().is_some_and(|hi| !hi.Finished) {
+        dcinfo.Healing = true;
+    }
+
+    dcinfo.ID = diskID.as_ref().map(std::clone::Clone::clone).unwrap_or_default();
+    diskID?;
+    Ok(dcinfo)
 }
 
 // newXLStorageDiskInfoCache initializes the DiskInfo cache of a set up xlStorage.
@@ -128,43 +193,40 @@ pub(super) fn newXLStorageDiskInfoCache(s: &Arc<xlStorage>) -> Result<()> {
     s.diskInfoCache.InitOnce(Duration::from_secs(1), cachevalue::Opts::default(),
         Arc::new(move || -> Result<DiskInfo> {
             let s = ws.upgrade().ok_or_else(|| anyhow!("xlStorage dropped"))?;
-            let mut dcinfo = DiskInfo::default();
-            let (di, root) = getDiskInfo(&*s.host, &s.drivePath)?;
-            dcinfo.RootDisk = root;
-            dcinfo.Major = di.Major;
-            dcinfo.Minor = di.Minor;
-            dcinfo.Total = di.Total;
-            dcinfo.Free = di.Free;
-            dcinfo.Used = di.Used;
-            dcinfo.UsedInodes = di.Files - di.Ffree;
-            dcinfo.FreeInodes = di.Ffree;
-            dcinfo.FSType = di.FSType;
-            if root {
-                return Err(StorageError::DriveIsRoot.into());
-            }
-
-            let diskID = s.GetDiskID();
-            // Healing is 'true' when
-            // - if we found an unformatted disk (no 'format.json')
-            // - if we found healing tracker 'healing.bin'
-            dcinfo.Healing = match &diskID {
-                Err(e) => s3lite_errkit::has(e, &StorageError::UnformattedDisk),
-                Ok(_) => false,
-            };
-            if !dcinfo.Healing
-                && let Some(hi) = s.Healing()
-                    && !hi.Finished {
-                        dcinfo.Healing = true;
-                    }
-
-            dcinfo.ID = diskID.as_ref().map(std::clone::Clone::clone).unwrap_or_default();
-            diskID?;
-            Ok(dcinfo)
+            refreshDiskInfo(&s)
         }),
     );
 
     // Success.
     Ok(())
+}
+
+// Tells if the drive is a root drive: below the S3LITE_ROOTDISK_THRESHOLD_SIZE size or on the root disk. `err` is the
+// error so far, a failure to find that out replaces it.
+fn detectRootDrive(host: &dyn XlStorageHost, drivePath: &str, total: u64, err: Option<Error>) -> (bool, Option<Error>) {
+    if host.root_disk_threshold() > 0 {
+        // Use S3LITE_ROOTDISK_THRESHOLD_SIZE to figure out if
+        // this disk is a root disk. treat those disks with
+        // size less than or equal to the threshold as rootDrives.
+        return (total <= host.root_disk_threshold(), err);
+    }
+    match disk::IsRootDisk(drivePath, SlashSeparator) {
+        Ok(r) => (r, None),
+        Err(e) => (false, Some(e)),
+    }
+}
+
+// The storage error of an error of getDiskInfo.
+fn diskInfoErr(e: Error) -> Error {
+    if osIsNotExist(&e) {
+        StorageError::DiskNotFound.into()
+    } else if isSysErrTooLong(&e) {
+        StorageError::FileNameTooLong.into()
+    } else if isSysErrIO(&e) {
+        StorageError::FaultyDisk.into()
+    } else {
+        e
+    }
 }
 
 // getDiskInfo returns given disk information.
@@ -179,38 +241,12 @@ pub fn getDiskInfo(host: &dyn XlStorageHost, drivePath: &str) -> Result<(disk::I
         }
 
         if !host.is_cicd() && !host.is_erasure_sd() {
-            if host.root_disk_threshold() > 0 {
-                // Use S3LITE_ROOTDISK_THRESHOLD_SIZE to figure out if
-                // this disk is a root disk. treat those disks with
-                // size less than or equal to the threshold as rootDrives.
-                rootDrive = di.Total <= host.root_disk_threshold();
-            } else {
-                match disk::IsRootDisk(drivePath, SlashSeparator) {
-                    Ok(r) => {
-                        rootDrive = r;
-                        err = None;
-                    }
-                    Err(e) => {
-                        rootDrive = false;
-                        err = Some(e);
-                    }
-                }
-            }
-        }
-    }
-
-    if let Some(e) = &err {
-        if osIsNotExist(e) {
-            err = Some(StorageError::DiskNotFound.into());
-        } else if isSysErrTooLong(e) {
-            err = Some(StorageError::FileNameTooLong.into());
-        } else if isSysErrIO(e) {
-            err = Some(StorageError::FaultyDisk.into());
+            (rootDrive, err) = detectRootDrive(host, drivePath, di.Total, err);
         }
     }
 
     match err {
-        Some(e) => Err(e),
+        Some(e) => Err(diskInfoErr(e)),
         None => Ok((di, rootDrive)),
     }
 }

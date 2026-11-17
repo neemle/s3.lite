@@ -59,6 +59,7 @@ pub fn isValidVolname(volname: &str) -> bool {
 }
 
 // xlStorageFormatState is the state of xlStorage guarded by its embedded sync.RWMutex.
+#[derive(Default)]
 pub struct xlStorageFormatState {
     pub diskID: String,
 
@@ -183,17 +184,11 @@ pub async fn makeFormatErasureMetaVolumes(disk: Option<&xlStorage>) -> Result<()
     disk.MakeVolBulk(&Ctx::background(), volumes).await
 }
 
-// Initialize a new storage disk.
-pub fn newXLStorage(ep: Endpoint, cleanUp: bool, host: Arc<dyn XlStorageHost>, sys: SysDirs) -> Result<Arc<xlStorage>> {
-    let mut immediatePurgeQueue: usize = 100000;
-    if host.is_testing() || host.is_cicd() {
-        immediatePurgeQueue = 1;
-    }
-
-    let ctx = GlobalContext.child(); let cancel = ctx.clone();
-
+// The xlStorage of a drive that is not set up yet (not opened, no format loaded).
+fn newXlStorageUnset(ep: &Endpoint, host: Arc<dyn XlStorageHost>, sys: SysDirs, cancel: Ctx) -> xlStorage {
+    let immediatePurgeQueue: usize = if host.is_testing() || host.is_cicd() { 1 } else { 100000 };
     let (purgeTx, purgeRx) = mpsc::channel::<String>(immediatePurgeQueue);
-    let mut s = xlStorage {
+    xlStorage {
         scanning: AtomicI32::new(0),
         drivePath: ep.Path.clone(),
         endpoint: ep.clone(),
@@ -203,13 +198,7 @@ pub fn newXLStorage(ep: Endpoint, cleanUp: bool, host: Arc<dyn XlStorageHost>, s
         oDirect: false,
         formatFile: String::new(),
         diskInfoCache: cachevalue::New::<DiskInfo>(),
-        RWMutex: parking_lot::RwLock::new(xlStorageFormatState {
-            diskID: String::new(),
-            formatFileInfo: None,
-            formatLegacy: false,
-            formatLastCheck: Timestamp::default(),
-            formatData: Vec::new(),
-        }),
+        RWMutex: parking_lot::RwLock::new(xlStorageFormatState::default()),
         nrRequests: 0,
         major: 0,
         minor: 0,
@@ -220,7 +209,14 @@ pub fn newXLStorage(ep: Endpoint, cleanUp: bool, host: Arc<dyn XlStorageHost>, s
         rotational: false,
         walkMu: None,
         walkReadMu: None,
-    };
+    }
+}
+
+// Initialize a new storage disk.
+pub fn newXLStorage(ep: Endpoint, cleanUp: bool, host: Arc<dyn XlStorageHost>, sys: SysDirs) -> Result<Arc<xlStorage>> {
+    let ctx = GlobalContext.child(); let cancel = ctx.clone();
+
+    let mut s = newXlStorageUnset(&ep, host, sys, cancel);
 
     // defer func() { if cleanUp && err == nil { go s.cleanupTrashImmediateCallers(ctx) } }()
     // The struct is set up while it is still exclusively owned, the DiskInfo cache needs the shared pointer.

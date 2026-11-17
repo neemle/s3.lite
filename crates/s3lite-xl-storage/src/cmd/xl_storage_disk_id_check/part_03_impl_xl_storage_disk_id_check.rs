@@ -128,7 +128,10 @@ impl xlStorageDiskIDCheck {
         let (volume_, path_) = (volume.to_string(), path.to_string());
         let fiDeleted = fi.Deleted;
         let undoWrite = opts.UndoWrite;
-        let r = workerRun(&ctx, w, move |ctx| async move { storage.DeleteVersion(&ctx, &volume_, &path_, fi, forceDelMarker, opts).await }).await;
+        let r = workerRun(&ctx, w, move |ctx| async move {
+            let req = DeleteVersionReq { volume: &volume_, path: &path_, fi, forceDelMarker, opts };
+            storage.DeleteVersion(&ctx, req).await
+        }).await;
 
         // defer func() { ... }()
         if r.is_ok() && !p.storage.skipAccessChecks(volume) {
@@ -153,7 +156,9 @@ impl xlStorageDiskIDCheck {
         let w = xioutil::NewDeadlineWorker(p.storage.host.drive_max_timeout());
         let storage = p.storage.clone();
         let (volume, path) = (volume.to_string(), path.to_string());
-        let r = workerRun(&ctx, w, move |ctx| async move { storage.UpdateMetadata(&ctx, &volume, &path, fi, opts).await }).await;
+        let r = workerRun(&ctx, w, move |ctx| async move {
+            storage.UpdateMetadata(&ctx, VolumePath { volume: &volume, path: &path }, fi, opts).await
+        }).await;
         let err = errOf(&r);
         done(0, err);
         r
@@ -166,7 +171,10 @@ impl xlStorageDiskIDCheck {
         let w = xioutil::NewDeadlineWorker(p.storage.host.drive_max_timeout());
         let storage = p.storage.clone();
         let (origvolume, volume, path) = (origvolume.to_string(), volume.to_string(), path.to_string());
-        let r = workerRun(&ctx, w, move |ctx| async move { storage.WriteMetadata(&ctx, &origvolume, &volume, &path, fi).await }).await;
+        let r = workerRun(&ctx, w, move |ctx| async move {
+            let target = MetaTarget { origvolume: &origvolume, volume: &volume, path: &path };
+            storage.WriteMetadata(&ctx, target, fi).await
+        }).await;
         let err = errOf(&r);
         done(0, err);
         r

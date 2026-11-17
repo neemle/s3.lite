@@ -119,10 +119,20 @@ pub static direntNamePool: LazyLock<bpool::Pool<Vec<u8>>> = LazyLock::new(|| {
 // value used to represent a syscall.DT_UNKNOWN Dirent.Type.
 pub const unexpectedFileMode: FileMode = FileMode(FileMode::NAMED_PIPE.0 | FileMode::SOCKET.0 | FileMode::DEVICE.0);
 
+// d_type of a directory entry as a file mode; unexpectedFileMode for the types that are not handled here.
+fn direntFileMode(d_type: u8) -> FileMode {
+    match d_type {
+        libc::DT_REG => FileMode(0),
+        libc::DT_DIR => FileMode::DIR,
+        libc::DT_LNK => FileMode::SYMLINK,
+        // Skip all other file types. Revisit if/when this code needs
+        // to handle such files, s3.lite is only interested in
+        // files and directories.
+        _ => unexpectedFileMode,
+    }
+}
+
 pub fn parseDirEnt(buf: &[u8]) -> Result<(usize, Vec<u8>, FileMode)> {
-    let mut consumed: usize = 0;
-    let mut name: Vec<u8> = Vec::new();
-    let mut typ: FileMode = FileMode(0);
     // golang.org/issue/15653
     let dirent: &libc::dirent = unsafe { &*(buf.as_ptr() as *const libc::dirent) };
     let v = std::mem::offset_of!(libc::dirent, d_reclen) + std::mem::size_of::<u16>();
@@ -132,28 +142,12 @@ pub fn parseDirEnt(buf: &[u8]) -> Result<(usize, Vec<u8>, FileMode)> {
     if buf.len() < dirent.d_reclen as usize {
         return Err(anyhow!("buf size {} < record length {}", buf.len(), dirent.d_reclen));
     }
-    consumed = dirent.d_reclen as usize;
+    let consumed = dirent.d_reclen as usize;
     if direntInode(dirent) == 0 {
         // File absent in directory.
-        return Ok((consumed, name, typ));
+        return Ok((consumed, Vec::new(), FileMode(0)));
     }
-    match dirent.d_type {
-        libc::DT_REG => {
-            typ = FileMode(0);
-        }
-        libc::DT_DIR => {
-            typ = FileMode::DIR;
-        }
-        libc::DT_LNK => {
-            typ = FileMode::SYMLINK;
-        }
-        _ => {
-            // Skip all other file types. Revisit if/when this code needs
-            // to handle such files, s3.lite is only interested in
-            // files and directories.
-            typ = unexpectedFileMode;
-        }
-    }
+    let typ = direntFileMode(dirent.d_type);
 
     let nameBuf: &[u8] = unsafe {
         std::slice::from_raw_parts(dirent.d_name.as_ptr() as *const u8, std::mem::size_of_val(&dirent.d_name))
@@ -163,37 +157,98 @@ pub fn parseDirEnt(buf: &[u8]) -> Result<(usize, Vec<u8>, FileMode)> {
     Ok((consumed, nameBuf[..nameLen as usize].to_vec(), typ))
 }
 
+// Opens dirPath for reading. A permission error may happen when dirPath is at the root of the disk mount that may not
+// have the permissions to avoid 'noatime', then it is opened once more without extra flags. The errors are returned
+// mapped to the storage errors.
+fn openDirFd(host: &dyn XlStorageHost, dirPath: &str) -> Result<i32> {
+    let err = match openFileWithFD(host, dirPath, readMode, FileMode(0o666)) {
+        Ok(fd) => return Ok(fd),
+        Err(err) => err,
+    };
+    if !osIsPermission(&err) {
+        return Err(osErrToFileErr(err).unwrap());
+    }
+    openFileWithFD(host, dirPath, oflag::RDONLY, FileMode(0o666)).map_err(|err| osErrToFileErr(err).unwrap())
+}
+
+// Position in the getdents buffer: `boff` is the starting read position, `nbuf` the end of the valid data.
+#[derive(Default)]
+struct DirentCursor {
+    boff: usize,
+    nbuf: isize,
+}
+
+// Makes sure the buffer holds unread entries, reading the next batch of them when it is consumed; false at the end of
+// the directory. The error is the raw one of getdents.
+fn fillDirentBuf(host: &dyn XlStorageHost, fd: i32, buf: &mut [u8], cur: &mut DirentCursor) -> Result<bool> {
+    if (cur.boff as isize) < cur.nbuf {
+        return Ok(true);
+    }
+    cur.boff = 0;
+    let stop = host.os_metrics().time(osMetricReadDirent);
+    let r = readDirent(fd, buf);
+    stop();
+    cur.nbuf = r?;
+    Ok(cur.nbuf > 0)
+}
+
+// Takes the next entry out of the buffer; None for the entries that are not listed ("", "." and "..").
+fn takeDirent(buf: &[u8], cur: &mut DirentCursor) -> Result<Option<(Vec<u8>, FileMode)>> {
+    let (consumed, name, typ) = parseDirEnt(&buf[cur.boff..cur.nbuf as usize])?;
+    cur.boff += consumed;
+    if name.is_empty() || name == b"." || name == b".." {
+        return Ok(None);
+    }
+    Ok(Some((name, typ)))
+}
+
+// Fallback for filesystems (like old XFS) that don't support Dirent.Type and have DT_UNKNOWN (0) there instead, and
+// for symlinks: the type comes from the target. None for the entries to be skipped.
+fn resolveDirentType(
+    host: &dyn XlStorageHost, dirPath: &str, name: &[u8], typ: FileMode, followDirSymlink: bool,
+) -> Result<Option<FileMode>> {
+    let isSymlink = typ.0 & FileMode::SYMLINK.0 == FileMode::SYMLINK.0;
+    if typ != unexpectedFileMode && !isSymlink {
+        return Ok(Some(typ));
+    }
+    let fi = match Stat(host, &pathJoin(&[dirPath, &String::from_utf8_lossy(name)])) {
+        Ok(fi) => fi,
+        // It got deleted in the meantime, not found or returns too many symlinks ignore this file/directory.
+        Err(err) if osIsNotExist(&err) || isSysErrPathNotFound(&err) || isSysErrTooManySymlinks(&err) => {
+            return Ok(None);
+        }
+        Err(err) => return Err(err),
+    };
+
+    // Ignore symlinked directories.
+    if !followDirSymlink && isSymlink && fi.is_dir() {
+        return Ok(None);
+    }
+
+    Ok(Some(FileMode(FileMode::from_metadata(&fi).0 & FileMode::TYPE.0)))
+}
+
+// The result of readDirFn for an error of reading the directory entries.
+fn readDirFnReadErr(err: Error) -> Result<()> {
+    if isSysErrNotDir(&err) {
+        return Ok(());
+    }
+    let err = osErrToFileErr(err).unwrap();
+    if s3lite_errkit::has(&err, &StorageError::FileNotFound) {
+        return Ok(());
+    }
+    Err(err)
+}
+
 // readDirFn applies the fn() function on each entries at dirPath, doesn't recurse into
 // the directory itself, if the dirPath doesn't exist this function doesn't return
 // an error.
 pub fn readDirFn(host: &dyn XlStorageHost, dirPath: &str, mut f: impl FnMut(String, FileMode) -> Result<()>) -> Result<()> {
-    let mut fd = match openFileWithFD(host, dirPath, readMode, FileMode(0o666)) {
+    let fd = match openDirFd(host, dirPath) {
         Ok(fd) => fd,
-        Err(err) => {
-            // A directory that does not exist is an empty listing (the error is mapped once: a copy of the error would
-            // not keep the OS error the mapping looks at).
-            let permission = osIsPermission(&err);
-            let mapped = osErrToFileErr(err).unwrap();
-            if s3lite_errkit::has(&mapped, &StorageError::FileNotFound) {
-                return Ok(());
-            }
-            if !permission {
-                return Err(mapped);
-            }
-            // There may be permission error when dirPath
-            // is at the root of the disk mount that may
-            // not have the permissions to avoid 'noatime'
-            match openFileWithFD(host, dirPath, oflag::RDONLY, FileMode(0o666)) {
-                Ok(fd) => fd,
-                Err(err) => {
-                    let mapped = osErrToFileErr(err).unwrap();
-                    if s3lite_errkit::has(&mapped, &StorageError::FileNotFound) {
-                        return Ok(());
-                    }
-                    return Err(mapped);
-                }
-            }
-        }
+        // A directory that does not exist is an empty listing.
+        Err(err) if s3lite_errkit::has(&err, &StorageError::FileNotFound) => return Ok(()),
+        Err(err) => return Err(err),
     };
     let _closeFd = scopeguard::guard(fd, |fd| unsafe {
         libc::close(fd);
@@ -201,96 +256,59 @@ pub fn readDirFn(host: &dyn XlStorageHost, dirPath: &str, mut f: impl FnMut(Stri
 
     let mut bufg = scopeguard::guard(direntPool.Get(), |b| direntPool.Put(b));
     let buf: &mut Vec<u8> = &mut *bufg;
-
-    let mut boff: usize = 0; // starting read position in buf
-    let mut nbuf: isize = 0; // end valid data in buf
+    let mut cur = DirentCursor::default();
 
     loop {
-        if boff as isize >= nbuf {
-            boff = 0;
-            let stop = host.os_metrics().time(osMetricReadDirent);
-            let r = readDirent(fd, &mut buf[..]);
-            stop();
-            match r {
-                Ok(n) => {
-                    nbuf = n;
-                }
-                Err(err) => {
-                    if isSysErrNotDir(&err) {
-                        return Ok(());
-                    }
-                    let err = osErrToFileErr(err).unwrap();
-                    if s3lite_errkit::has(&err, &StorageError::FileNotFound) {
-                        return Ok(());
-                    }
-                    return Err(err);
-                }
-            }
-            if nbuf <= 0 {
-                break; // EOF
-            }
+        match fillDirentBuf(host, fd, &mut buf[..], &mut cur) {
+            Ok(true) => {}
+            Ok(false) => break, // EOF
+            Err(err) => return readDirFnReadErr(err),
         }
-        let (consumed, name, mut typ) = parseDirEnt(&buf[boff..nbuf as usize])?;
-        boff += consumed;
-        if name.is_empty() || name == b"." || name == b".." {
+        let Some((name, typ)) = takeDirent(&buf[..], &mut cur)? else {
             continue;
-        }
-
-        // Fallback for filesystems (like old XFS) that don't
-        // support Dirent.Type and have DT_UNKNOWN (0) there
-        // instead.
-        if typ == unexpectedFileMode || typ.0 & FileMode::SYMLINK.0 == FileMode::SYMLINK.0 {
-            let fi = match Stat(host, &pathJoin(&[dirPath, &String::from_utf8_lossy(&name)])) {
-                Ok(fi) => fi,
-                Err(err) => {
-                    // It got deleted in the meantime, not found
-                    // or returns too many symlinks ignore this
-                    // file/directory.
-                    if osIsNotExist(&err) || isSysErrPathNotFound(&err) || isSysErrTooManySymlinks(&err) {
-                        continue;
-                    }
-                    return Err(err);
-                }
-            };
-
-            // Ignore symlinked directories.
-            if typ.0 & FileMode::SYMLINK.0 == FileMode::SYMLINK.0 && fi.is_dir() {
-                continue;
-            }
-
-            typ = FileMode(FileMode::from_metadata(&fi).0 & FileMode::TYPE.0);
-        }
+        };
+        let Some(typ) = resolveDirentType(host, dirPath, &name, typ, false)? else {
+            continue;
+        };
         if let Err(err) = f(String::from_utf8_lossy(&name).to_string(), typ)
-            && s3lite_errkit::has(&err, &StorageError::DoneForNow) {
-                // fn() requested to return by caller.
-                return Ok(());
-            }
+            && s3lite_errkit::has(&err, &StorageError::DoneForNow)
+        {
+            // fn() requested to return by caller.
+            return Ok(());
+        }
     }
 
     Ok(())
+}
+
+// The listed name of an entry: regular files as they are, directories with a trailing slash, others empty.
+fn direntListName(name: &[u8], typ: FileMode, tmp: &mut Vec<u8>) -> String {
+    if typ.is_regular() {
+        return String::from_utf8_lossy(name).to_string();
+    }
+    if !typ.is_dir() {
+        return String::new();
+    }
+    // Use temp buffer to append a slash to avoid string concat.
+    tmp.truncate(0);
+    tmp.extend_from_slice(name);
+    tmp.push(b'/'); // SlashSeparator
+    String::from_utf8_lossy(&tmp[..]).to_string()
+}
+
+// The error of readDirWithOpts for an error of reading the directory entries.
+fn readDirOptsReadErr(err: Error) -> Error {
+    if isSysErrNotDir(&err) {
+        return anyhow::Error::new(StorageError::FileNotFound);
+    }
+    osErrToFileErr(err).unwrap()
 }
 
 // Return count entries at the directory dirPath and all entries
 // if count is set to -1
 pub fn readDirWithOpts(host: &dyn XlStorageHost, dirPath: &str, opts: readDirOpts) -> Result<Vec<String>> {
     let mut entries: Vec<String> = Vec::new();
-    let fd = match openFileWithFD(host, dirPath, readMode, FileMode(0o666)) {
-        Ok(fd) => fd,
-        Err(err) => {
-            if !osIsPermission(&err) {
-                return Err(osErrToFileErr(err).unwrap());
-            }
-            // There may be permission error when dirPath
-            // is at the root of the disk mount that may
-            // not have the permissions to avoid 'noatime'
-            match openFileWithFD(host, dirPath, oflag::RDONLY, FileMode(0o666)) {
-                Ok(fd) => fd,
-                Err(err) => {
-                    return Err(osErrToFileErr(err).unwrap());
-                }
-            }
-        }
-    };
+    let fd = openDirFd(host, dirPath)?;
     let _closeFd = scopeguard::guard(fd, |fd| unsafe {
         libc::close(fd);
     });
@@ -301,76 +319,24 @@ pub fn readDirWithOpts(host: &dyn XlStorageHost, dirPath: &str, opts: readDirOpt
     let mut nameTmp = scopeguard::guard(direntNamePool.Get(), |b| direntNamePool.Put(b));
     let tmp: &mut Vec<u8> = &mut *nameTmp;
 
-    let mut boff: usize = 0; // starting read position in buf
-    let mut nbuf: isize = 0; // end valid data in buf
-
+    let mut cur = DirentCursor::default();
     let mut count = opts.count;
 
     while count != 0 {
-        if boff as isize >= nbuf {
-            boff = 0;
-            let stop = host.os_metrics().time(osMetricReadDirent);
-            let r = readDirent(fd, &mut buf[..]);
-            stop();
-            match r {
-                Ok(n) => {
-                    nbuf = n;
-                }
-                Err(err) => {
-                    if isSysErrNotDir(&err) {
-                        return Err(anyhow::Error::new(StorageError::FileNotFound));
-                    }
-                    return Err(osErrToFileErr(err).unwrap());
-                }
-            }
-            if nbuf <= 0 {
-                break;
-            }
+        match fillDirentBuf(host, fd, &mut buf[..], &mut cur) {
+            Ok(true) => {}
+            Ok(false) => break,
+            Err(err) => return Err(readDirOptsReadErr(err)),
         }
-        let (consumed, name, mut typ) = parseDirEnt(&buf[boff..nbuf as usize])?;
-        boff += consumed;
-        if name.is_empty() || name == b"." || name == b".." {
+        let Some((name, typ)) = takeDirent(&buf[..], &mut cur)? else {
             continue;
-        }
-
-        // Fallback for filesystems (like old XFS) that don't
-        // support Dirent.Type and have DT_UNKNOWN (0) there
-        // instead.
-        if typ == unexpectedFileMode || typ.0 & FileMode::SYMLINK.0 == FileMode::SYMLINK.0 {
-            let fi = match Stat(host, &pathJoin(&[dirPath, &String::from_utf8_lossy(&name)])) {
-                Ok(fi) => fi,
-                Err(err) => {
-                    // It got deleted in the meantime, not found
-                    // or returns too many symlinks ignore this
-                    // file/directory.
-                    if osIsNotExist(&err) || isSysErrPathNotFound(&err) || isSysErrTooManySymlinks(&err) {
-                        continue;
-                    }
-                    return Err(err);
-                }
-            };
-
-            // Ignore symlinked directories.
-            if !opts.followDirSymlink && typ.0 & FileMode::SYMLINK.0 == FileMode::SYMLINK.0 && fi.is_dir() {
-                continue;
-            }
-
-            typ = FileMode(FileMode::from_metadata(&fi).0 & FileMode::TYPE.0);
-        }
-
-        let mut nameStr = String::new();
-        if typ.is_regular() {
-            nameStr = String::from_utf8_lossy(&name).to_string();
-        } else if typ.is_dir() {
-            // Use temp buffer to append a slash to avoid string concat.
-            tmp.truncate(0);
-            tmp.extend_from_slice(&name);
-            tmp.push(b'/'); // SlashSeparator
-            nameStr = String::from_utf8_lossy(&tmp[..]).to_string();
-        }
+        };
+        let Some(typ) = resolveDirentType(host, dirPath, &name, typ, opts.followDirSymlink)? else {
+            continue;
+        };
 
         count -= 1;
-        entries.push(nameStr);
+        entries.push(direntListName(&name, typ, tmp));
     }
 
     Ok(entries)
