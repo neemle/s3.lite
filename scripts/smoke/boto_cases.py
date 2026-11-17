@@ -625,8 +625,9 @@ def copy_object_directives_and_preconditions():
     refused(lambda: s3.copy_object(Bucket=B, Key="cp/bad", CopySource=src, MetadataDirective="NOPE"), 400, "copy-invalid-metadata-directive")
     refused(lambda: s3.copy_object(Bucket=B, Key="cp/bad", CopySource=src, TaggingDirective="NOPE"), 400, "copy-invalid-tagging-directive")
     refused(lambda: s3.copy_object(Bucket=B, Key="cp/src", CopySource=src), 400, "copy-onto-itself-refused")
-    s3.copy_object(Bucket=B, Key="cp/src", CopySource=src, MetadataDirective="REPLACE", Metadata={"m1": "v3"})
+    r = s3.copy_object(Bucket=B, Key="cp/src", CopySource=src, MetadataDirective="REPLACE", Metadata={"m1": "v3"})
     check("copy-onto-itself-replace", s3.head_object(Bucket=B, Key="cp/src")["Metadata"] == {"m1": "v3"})
+    check("copy-onto-itself-result-etag", r["CopyObjectResult"].get("ETag") == et, r)
     et = s3.head_object(Bucket=B, Key="cp/src")["ETag"]
     refused(lambda: s3.copy_object(Bucket=B, Key="cp/pre", CopySource=src, CopySourceIfMatch='"zzz"'), 412, "copy-if-match-mismatch")
     refused(lambda: s3.copy_object(Bucket=B, Key="cp/pre", CopySource=src, CopySourceIfNoneMatch=et), 412, "copy-if-none-match-equal")

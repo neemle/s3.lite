@@ -82,7 +82,7 @@ pub async fn getDecryptedETag(headers: &http::Header, objInfo: &ObjectInfo, copy
     // encrypted content MD5Sum as ETag for both SSE-C and SSE-KMS, we standardize the ETag
     // encryption across SSE-C and SSE-KMS, and only return last 32 bytes for SSE-C
     if (crypto::SSEC.IsEncrypted(&objInfo.UserDefined) || crypto::S3KMS.IsEncrypted(&objInfo.UserDefined)) && !copySource {
-        return objInfo.ETag[objInfo.ETag.len() - 32..].to_string();
+        return objInfo.ETag[objInfo.ETag.len().saturating_sub(32)..].to_string();
     }
 
     let Ok(objectEncryptionKey) =

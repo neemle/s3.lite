@@ -211,8 +211,9 @@ impl erasureObjects {
             // check inline before overwriting metadata.
             let inlineData = fi.InlineData();
 
-            fi.Metadata = srcInfo.UserDefined.clone();
+            // Go aliases the two maps, so the ETag set on the source is part of the object info that is returned.
             srcInfo.UserDefined.insert("etag".to_string(), srcInfo.ETag.clone());
+            fi.Metadata = srcInfo.UserDefined.clone();
 
             let freeVersionID = fi.TierFreeVersionID();
             let freeVersionMarker = fi.TierFreeVersion();
