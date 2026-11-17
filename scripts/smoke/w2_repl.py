@@ -254,6 +254,21 @@ def site():
     user_status("siteuser", False)
     res("site-user-disable-replicated", wait_for(lambda: "disabled" in user_info("siteuser", BEP)[1].lower(), timeout=90),
         user_info("siteuser", BEP)[1])
+    # DOS-86 (upstream #241): a bucket create that is older than the deletion tombstone is a replayed one and must not resurrect the
+    # bucket; a create without a creation time (zero) must not bypass the check either
+    a.create_bucket(Bucket="site-stale")
+    wait_for(lambda: not fails(lambda: b.head_bucket(Bucket="site-stale"))[0], timeout=90)
+    def replay(label, ep, cl, query):
+        r = admin("PUT", f"{A}/site-replication/peer/bucket-ops?bucket=site-stale&operation=make-with-versioning&versioningEnabled=true{query}", ep=ep)
+        res(f"site-stale-create-{label}", fails(lambda: cl.head_bucket(Bucket="site-stale"), "404", "NoSuchBucket")[0],
+            f"answer {r.status_code} {r.text[:150]}, the bucket exists again")
+    a.delete_bucket(Bucket="site-stale")
+    replay("old-createdAt-right-after-delete-on-A", EP, a, "&createdAt=2020-01-01T00:00:00Z")
+    res("site-stale-bucket-delete-replicated", wait_for(lambda: fails(lambda: b.head_bucket(Bucket="site-stale"), "404", "NoSuchBucket")[0], timeout=90),
+        "bucket still on B")
+    for label, query in (("old-createdAt", "&createdAt=2020-01-01T00:00:00Z"), ("no-createdAt", "")):
+        for name, ep, cl in (("A", EP, a), ("B", BEP, b)):
+            replay(f"{label}-after-replicated-delete-on-{name}", ep, cl, query)
     rc, out = site_status()
     res("site-status", rc == 0, out)
     rc, out = site_rm_all()

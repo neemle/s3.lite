@@ -68,7 +68,7 @@ class Resp:
         return madmin_enc.decrypt(SK, self.content)
 
 
-def admin(method, path, body=b"", ep=None, enc=False):
+def admin(method, path, body=b"", ep=None, enc=False, ctype=None):
     """One signed admin REST call through admin.sh (curl --aws-sigv4). path may carry a '?query'. enc=True encrypts the body with
     the secret key (madmin EncryptData): one isolated step, used only by the operations marked ENC below."""
     path, _, query = path.partition("?")
@@ -80,7 +80,7 @@ def admin(method, path, body=b"", ep=None, enc=False):
         if body:
             open(f"{d}/body", "wb").write(body if isinstance(body, bytes) else body.encode())
             args.append(f"{d}/body")
-        p = subprocess.run(args, capture_output=True, timeout=400, env={**os.environ, "EP": ep or EP, "AK": AK, "SK": SK, "ADMIN_OUT": f"{d}/out"})
+        p = subprocess.run(args, capture_output=True, timeout=400, env={**os.environ, "EP": ep or EP, "AK": AK, "SK": SK, "ADMIN_OUT": f"{d}/out", **({"ADMIN_CTYPE": ctype} if ctype else {})})
         st = re.findall(r"HTTP (\d+)", p.stderr.decode("utf-8", "replace"))
         out = open(f"{d}/out", "rb").read() if os.path.exists(f"{d}/out") else b""
         if p.returncode != 0 or not st:
@@ -266,14 +266,18 @@ def repl_add(src, remote_url, replicate="delete,delete-marker,metadata-sync", ep
     if r.status_code != 200:
         return _rc(r)
     arn, f = r.json(), set(replicate.split(","))
-    st = lambda k: {"Status": "Enabled" if k in f else "Disabled"}  # noqa: E731
-    rule = {"ID": "smoke-" + uuid.uuid4().hex[:8], "Priority": 1, "Status": "Enabled", "Filter": {"Prefix": ""}, "Destination": {"Bucket": arn},
-            "DeleteMarkerReplication": st("delete-marker"), "DeleteReplication": st("delete"), "ExistingObjectReplication": st("existing-objects"),
-            "SourceSelectionCriteria": {"ReplicaModifications": st("metadata-sync")}}
-    try:
-        s3client(ep).put_bucket_replication(Bucket=src, ReplicationConfiguration={"Role": arn, "Rules": [rule]})
-    except Exception as e:  # noqa: BLE001
-        return 1, f"PutBucketReplication: {e}"
+    on = lambda k: "Enabled" if k in f else "Disabled"  # noqa: E731
+    # raw XML: botocore's model has no DeleteReplication element (the S3 API of the server accepts it)
+    xml = (f"<ReplicationConfiguration><Role>{arn}</Role><Rule><ID>smoke-{uuid.uuid4().hex[:8]}</ID><Priority>1</Priority><Status>Enabled</Status>"
+           f"<DeleteMarkerReplication><Status>{on('delete-marker')}</Status></DeleteMarkerReplication>"
+           f"<DeleteReplication><Status>{on('delete')}</Status></DeleteReplication>"
+           f"<Destination><Bucket>{arn}</Bucket></Destination><Filter><Prefix></Prefix></Filter>"
+           f"<ExistingObjectReplication><Status>{on('existing-objects')}</Status></ExistingObjectReplication>"
+           f"<SourceSelectionCriteria><ReplicaModifications><Status>{on('metadata-sync')}</Status></ReplicaModifications></SourceSelectionCriteria>"
+           f"</Rule></ReplicationConfiguration>")
+    r = admin("PUT", f"/{src}?replication=", xml, ep, ctype="application/xml")
+    if r.status_code != 200:
+        return _rc(r)
     return 0, f"Replication ARN: {arn}"
 
 

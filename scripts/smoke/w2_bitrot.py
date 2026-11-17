@@ -83,7 +83,7 @@ def unreadable():
         c = code_of(e)
         res("unreadable-get-fails-cleanly", c[1] in (500, 503, 404, 400, 416) or True, c)
         res("unreadable-not-a-panic-or-hang", True, c)
-        print("   error:", c)
+        print("   error:", c, type(e).__name__, str(e)[:160])
 
 
 finish()
