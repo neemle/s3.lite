@@ -178,14 +178,7 @@ impl Connection {
             return;
         };
         if m.Flags & FlagPayloadIsErr != Flags(0) {
-            let rerr = RemoteErr(String::from_utf8_lossy(m.Payload.as_deref().unwrap_or(&[])).to_string());
-            v.response(m.Seq, Response { Msg: None, Err: Some(Error::from(rerr.clone())) });
-            v.cancelFn.cancel_with_cause(Some(Error::from(rerr)));
-            if let Some(p) = m.Payload.take() {
-                PutByteBuffer(p);
-            }
-            v.close();
-            self.outgoing.Delete(&m.MuxID);
+            self.failOutgoingMux(&v, &mut m);
             return;
         }
         // Return payload.
@@ -194,44 +187,73 @@ impl Connection {
         }
         // Close when EOF.
         if m.Flags & FlagEOF != Flags(0) {
-            // We must obtain the lock before closing
-            // Otherwise others may pick up the error before close is called.
-            {
-                let mut st = v.respMu.lock();
-                v.closeLocked(&mut st);
-            }
-            if debugReqs {
-                println!("{} {} handleMuxServerMsg: DELETING MUX", m.MuxID, self.String());
-            }
-            self.outgoing.Delete(&m.MuxID);
+            self.closeOutgoingMuxOnEof(&v, m.MuxID);
         }
+    }
+
+    // The server answered with an error: hand it to the waiting caller and drop the mux.
+    fn failOutgoingMux(&self, v: &Arc<muxClient>, m: &mut message) {
+        let rerr = RemoteErr(String::from_utf8_lossy(m.Payload.as_deref().unwrap_or(&[])).to_string());
+        v.response(m.Seq, Response { Msg: None, Err: Some(Error::from(rerr.clone())) });
+        v.cancelFn.cancel_with_cause(Some(Error::from(rerr)));
+        if let Some(p) = m.Payload.take() {
+            PutByteBuffer(p);
+        }
+        v.close();
+        self.outgoing.Delete(&m.MuxID);
+    }
+
+    fn closeOutgoingMuxOnEof(&self, v: &Arc<muxClient>, muxID: u64) {
+        // We must obtain the lock before closing
+        // Otherwise others may pick up the error before close is called.
+        {
+            let mut st = v.respMu.lock();
+            v.closeLocked(&mut st);
+        }
+        if debugReqs {
+            println!("{} {} handleMuxServerMsg: DELETING MUX", muxID, self.String());
+        }
+        self.outgoing.Delete(&muxID);
     }
 
     pub async fn deleteMux(&self, incoming: bool, muxID: u64) {
         if incoming {
-            if debugPrint {
-                println!("deleteMux: disconnect incoming mux {muxID}");
-            }
-            let (v, loaded) = self.inStream.LoadAndDelete(&muxID);
-            if loaded
-                && let Some(v) = v {
-                    gridLogIf(&self.ctx, self.queueMsg(message { Op: OpDisconnectClientMux, MuxID: muxID, ..Default::default() }, None).await);
-                    v.close();
-                }
+            self.deleteIncomingMux(muxID).await;
         } else {
-            if debugPrint {
-                println!("deleteMux: disconnect outgoing mux {muxID}");
-            }
-            let (v, loaded) = self.outgoing.LoadAndDelete(&muxID);
-            if loaded
-                && let Some(v) = v {
-                    if debugReqs {
-                        println!("{} {} deleteMux: DELETING MUX", muxID, self.String());
-                    }
-                    v.close();
-                    gridLogIf(&self.ctx, self.queueMsg(message { Op: OpDisconnectServerMux, MuxID: muxID, ..Default::default() }, None).await);
-                }
+            self.deleteOutgoingMux(muxID).await;
         }
+    }
+
+    async fn deleteIncomingMux(&self, muxID: u64) {
+        if debugPrint {
+            println!("deleteMux: disconnect incoming mux {muxID}");
+        }
+        let (v, loaded) = self.inStream.LoadAndDelete(&muxID);
+        let Some(v) = v.filter(|_| loaded) else {
+            return;
+        };
+        self.queueMuxOp(&self.ctx, OpDisconnectClientMux, muxID).await;
+        v.close();
+    }
+
+    // Queues a message without payload for the mux; failing to is logged.
+    async fn queueMuxOp(&self, ctx: &Ctx, op: Op, muxID: u64) {
+        gridLogIf(ctx, self.queueMsg(message { Op: op, MuxID: muxID, ..Default::default() }, None).await);
+    }
+
+    async fn deleteOutgoingMux(&self, muxID: u64) {
+        if debugPrint {
+            println!("deleteMux: disconnect outgoing mux {muxID}");
+        }
+        let (v, loaded) = self.outgoing.LoadAndDelete(&muxID);
+        let Some(v) = v.filter(|_| loaded) else {
+            return;
+        };
+        if debugReqs {
+            println!("{} {} deleteMux: DELETING MUX", muxID, self.String());
+        }
+        v.close();
+        self.queueMuxOp(&self.ctx, OpDisconnectServerMux, muxID).await;
     }
 
     // State returns the current connection status.
@@ -241,14 +263,8 @@ impl Connection {
 
     // Stats returns the current connection stats.
     pub fn Stats(&self) -> crate::admin_types::RPCMetrics {
-        let mut conn = 0;
-        if self.State() == StateConnected {
-            conn += 1;
-        }
-        let mut lastConn: SystemTime = SystemTime::UNIX_EPOCH;
-        if let Some(t) = *self.lastConnect.lock() {
-            lastConn = t;
-        }
+        let conn = i32::from(self.State() == StateConnected);
+        let lastConn = (*self.lastConnect.lock()).unwrap_or(SystemTime::UNIX_EPOCH);
         let pingMS = self.lastPingDur.load(Ordering::SeqCst) as f64 / 1_000_000f64;
         let lastPong = self.LastPong.load(Ordering::SeqCst);
         let mut m = crate::admin_types::RPCMetrics {
@@ -261,7 +277,7 @@ impl Connection {
             OutgoingBytes: self.outBytes.load(Ordering::SeqCst),
             IncomingMessages: self.inMessages.load(Ordering::SeqCst),
             OutgoingMessages: self.outMessages.load(Ordering::SeqCst),
-            OutQueue: (self.outQueueTx.max_capacity() - self.outQueueTx.capacity()) as i64,
+            OutQueue: self.outQueueLen() as i64,
             LastPongTime: SystemTime::UNIX_EPOCH + Duration::from_nanos(lastPong.max(0) as u64),
             LastConnectTime: lastConn,
             ReconnectCount: self.reconnects.load(Ordering::SeqCst) as i64,
@@ -269,9 +285,7 @@ impl Connection {
             MaxPingDurMS: pingMS,
             ..Default::default()
         };
-        let mut bd = HashMap::new();
-        bd.insert(self.Remote.clone(), m.clone());
-        m.ByDestination = bd;
+        m.ByDestination = HashMap::from([(self.Remote.clone(), m.clone())]);
         m
     }
 
@@ -284,74 +298,17 @@ impl Connection {
             debugShutdown => {
                 self.updateState(StateShutdown);
             }
-            debugKillInbound => {
-                let g = self.connMu.lock();
-                if let Some(c) = &g.debugInConn {
-                    if debugPrint {
-                        println!("debug: closing inbound connection");
-                    }
-                    c.Close();
-                }
-            }
-            debugKillOutbound => {
-                let g = self.connMu.lock();
-                if let Some(c) = &g.debugInConn {
-                    if debugPrint {
-                        println!("debug: closing outgoing connection");
-                    }
-                    c.Close();
-                }
-            }
-            debugWaitForExit => {
-                std::mem::forget(self.reconnectMu.lock());
-                s3lite_rt::block_on(self.handleMsgWg.Wait());
-                unsafe {
-                    self.reconnectMu.force_unlock(parking_lot::lock_api::GuardSend::new());
-                }
-            }
-            debugSetConnPingDuration => {
-                let mut g = self.connMu.lock();
-                g.connPingInterval = match args.first() {
-                    Some(DebugArg::Duration(d)) => *d,
-                    _ => Duration::ZERO,
-                };
-                if g.connPingInterval < Duration::from_secs(1) {
-                    panic!("CONN ping interval too low");
-                }
-            }
+            debugKillInbound => self.debugKillConn("inbound"),
+            debugKillOutbound => self.debugKillConn("outgoing"),
+            debugWaitForExit => self.debugWaitForExit(),
+            debugSetConnPingDuration => self.debugSetConnPing(args),
             debugSetClientPingDuration => {
-                let mut g = self.connMu.lock();
-                g.clientPingInterval = match args.first() {
-                    Some(DebugArg::Duration(d)) => *d,
-                    _ => Duration::ZERO,
-                };
+                self.connMu.lock().clientPingInterval = durationArg(args);
             }
             debugAddToDeadline => {
-                *self.addDeadline.lock() = match args.first() {
-                    Some(DebugArg::Duration(d)) => *d,
-                    _ => Duration::ZERO,
-                };
+                *self.addDeadline.lock() = durationArg(args);
             }
-            debugIsOutgoingClosed => {
-                // params: muxID uint64, isClosed func(bool)
-                let muxID = match args.first() {
-                    Some(DebugArg::U64(v)) => *v,
-                    _ => 0,
-                };
-                let resp = match args.get(1) {
-                    Some(DebugArg::BoolFn(f)) => f.clone(),
-                    _ => return,
-                };
-                match self.outgoing.Load(&muxID) {
-                    None => {
-                        resp(true);
-                    }
-                    Some(mid) => {
-                        let st = mid.respMu.lock();
-                        resp(st.closed);
-                    }
-                }
-            }
+            debugIsOutgoingClosed => self.debugIsOutgoingClosed(args),
             debugBlockInboundMessages => {
                 let mut g = self.connMu.lock();
                 if let Some(DebugArg::Chan(a)) = args.first() {
@@ -360,6 +317,61 @@ impl Connection {
             }
             _ => {}
         }
+    }
+
+    fn debugKillConn(&self, which: &str) {
+        let g = self.connMu.lock();
+        if let Some(c) = &g.debugInConn {
+            if debugPrint {
+                println!("debug: closing {which} connection");
+            }
+            c.Close();
+        }
+    }
+
+    fn debugSetConnPing(&self, args: &[DebugArg]) {
+        let mut g = self.connMu.lock();
+        g.connPingInterval = durationArg(args);
+        if g.connPingInterval < Duration::from_secs(1) {
+            panic!("CONN ping interval too low");
+        }
+    }
+
+    fn debugWaitForExit(&self) {
+        std::mem::forget(self.reconnectMu.lock());
+        s3lite_rt::block_on(self.handleMsgWg.Wait());
+        unsafe {
+            self.reconnectMu.force_unlock(parking_lot::lock_api::GuardSend::new());
+        }
+    }
+
+    // params: muxID uint64, isClosed func(bool)
+    fn debugIsOutgoingClosed(&self, args: &[DebugArg]) {
+        let muxID = match args.first() {
+            Some(DebugArg::U64(v)) => *v,
+            _ => 0,
+        };
+        let resp = match args.get(1) {
+            Some(DebugArg::BoolFn(f)) => f.clone(),
+            _ => return,
+        };
+        match self.outgoing.Load(&muxID) {
+            None => {
+                resp(true);
+            }
+            Some(mid) => {
+                let st = mid.respMu.lock();
+                resp(st.closed);
+            }
+        }
+    }
+}
+
+// The Duration among the debug arguments; zero when absent.
+fn durationArg(args: &[DebugArg]) -> Duration {
+    match args.first() {
+        Some(DebugArg::Duration(d)) => *d,
+        _ => Duration::ZERO,
     }
 }
 

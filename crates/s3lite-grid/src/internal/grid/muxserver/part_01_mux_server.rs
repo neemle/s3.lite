@@ -64,91 +64,19 @@ pub fn newMuxStateless(ctx: &Ctx, msg: message, c: Arc<Connection>, handler: Sta
 }
 
 pub fn newMuxStream(ctx: &Ctx, msg: message, c: Arc<Connection>, handler: StreamHandler) -> Arc<muxServer> {
-    let ctx = ctx.clone();
-    let ctx = setCaller(&ctx, Some(c.remote.clone()));
-    let ctx = if !handler.Subroute.is_empty() { setSubroute(&ctx, &handler.Subroute) } else { ctx };
-    let ctx = if msg.DeadlineMS > 0 {
-        let d = Duration::from_millis(msg.DeadlineMS as u64) + *c.addDeadline.lock();
-        ctx.with_timeout(d)
-    } else {
-        ctx.child()
-    };
-    let cancel = ctx.clone();
-
+    let ctx = streamCtx(ctx, &msg, &c, &handler);
     let (send_tx, send_rx) = mpsc::channel::<Vec<u8>>(1); // send := make(chan []byte)
-    let (inboundCap, mut outboundCap) = (handler.InCapacity, handler.OutCapacity);
-    if outboundCap <= 0 {
-        outboundCap = 1;
-    }
+    let inboundCap = handler.InCapacity;
+    let outboundCap = handler.OutCapacity.max(1);
     let (ob_tx, ob_rx) = mpsc::channel::<()>(outboundCap as usize);
 
-    let m = Arc::new(muxServer {
-        ID: msg.MuxID,
-        RecvSeq: PMutex::new(msg.Seq + 1),
-        SendSeq: PMutex::new(msg.Seq),
-        ctx: ctx.clone(),
-        cancel: cancel,
-        parent: c.clone(),
-        inbound: PMutex::new(None),
-        inbound_cap: if inboundCap > 0 { inboundCap as usize } else { 0 },
-        outBlock: PMutex::new(Some(ob_tx.clone())),
-        outBlockRx: PMutex::new(None),
-        LastPing: AtomicI64::new(Timestamp::now().timestamp()),
-        BaseFlags: c.baseFlags,
-        clientPingInterval: c.connMu.lock().clientPingInterval,
-        Resp: None,
-        sendMu: tokio::sync::Mutex::new(()),
-        recvMu: PMutex::new(()),
-    });
+    let m = Arc::new(streamServer(&msg, &ctx, &c, inboundCap, ob_tx.clone()));
     // Acknowledge Mux created.
     // Send async.
-    let wg = Arc::new(tokio::sync::Notify::new()); // sync.WaitGroup (done after ack sent)
-    let wg_done = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    {
-        let m = m.clone();
-        let wg = wg.clone();
-        let wg_done = wg_done.clone();
-        tokio::spawn(async move {
-            let mut ack = message::default();
-            ack.Op = OpAckMux;
-            ack.Flags = m.BaseFlags;
-            ack.MuxID = m.ID;
-            if debugPrint {
-                println!("connected stream mux: {}", ack.MuxID);
-            }
-            m.send(ack);
-            wg_done.store(true, Ordering::SeqCst);
-            wg.notify_waiters();
-        });
-    }
-    // helper emulating wg.Wait()
-    async fn wg_wait(wg: &tokio::sync::Notify, done: &std::sync::atomic::AtomicBool) {
-        loop {
-            let n = wg.notified();
-            if done.load(Ordering::SeqCst) {
-                return;
-            }
-            n.await;
-        }
-    }
-
+    let ack = AckGate::new(); // sync.WaitGroup (done after ack sent)
+    spawnAck(&m, &ack);
     // Data inbound to the handler
-    let mut handlerIn: Option<mpsc::Receiver<Vec<u8>>> = None;
-    if inboundCap > 0 {
-        let (in_tx, in_rx) = mpsc::channel::<Vec<u8>>(inboundCap as usize);
-        *m.inbound.lock() = Some(in_tx);
-        let (hin_tx, hin_rx) = mpsc::channel::<Vec<u8>>(1);
-        handlerIn = Some(hin_rx);
-        let m = m.clone();
-        let c = c.clone();
-        let wg = wg.clone();
-        let wg_done = wg_done.clone();
-        tokio::spawn(async move {
-            wg_wait(&wg, &wg_done).await;
-            // defer xioutil.SafeClose(handlerIn) -> dropped on return
-            m.handleInbound(c, in_rx, hin_tx).await;
-        });
-    }
+    let handlerIn = spawnInbound(&m, &c, &ack, inboundCap);
     // Fill outbound block.
     // Each token represents a message that can be sent to the client without blocking.
     // The client will refill the tokens as they confirm delivery of the messages.
@@ -157,51 +85,165 @@ pub fn newMuxStream(ctx: &Ctx, msg: message, c: Arc<Connection>, handler: Stream
     }
 
     // Handler goroutine.
-    let handlerErr: Arc<PMutex<Option<RemoteErr>>> = Arc::new(PMutex::new(None)); // atomic.Pointer[RemoteErr]
-    {
-        let m = m.clone();
-        let ctx = ctx.clone();
-        let msg = msg.clone();
-        let handlerErr = handlerErr.clone();
-        let wg = wg.clone();
-        let wg_done = wg_done.clone();
-        tokio::spawn(async move {
-            wg_wait(&wg, &wg_done).await;
-            // defer xioutil.SafeClose(send): the handler gets a clone and this task keeps the original until the
-            // handler's error is stored, so the response sender (which wakes up when `send` closes) sees it.
-            let err = m.handleRequests(ctx, msg, send_tx.clone(), handler, handlerIn).await;
-            if let Some(err) = err {
-                *handlerErr.lock() = Some(err);
-            }
-            drop(send_tx);
-        });
-    }
-
+    let handlerErr = spawnHandler(&m, &ack, msg.clone(), handler, HandlerChannels { send: send_tx, input: handlerIn });
     // Response sender goroutine...
-    {
-        let m = m.clone();
-        let ctx = ctx;
-        let c = c.clone();
-        let handlerErr = handlerErr;
-        let wg = wg.clone();
-        let wg_done = wg_done.clone();
-        tokio::spawn(async move {
-            wg_wait(&wg, &wg_done).await;
-            // defer m.parent.deleteMux(true, m.ID)
-            m.sendResponses(ctx, send_rx, c, handlerErr, ob_rx).await;
-            m.parent.deleteMux(true, m.ID).await;
-        });
-    }
+    spawnResponseSender(&m, &ack, send_rx, handlerErr, ob_rx);
 
     // Remote aliveness check if needed.
     if msg.DeadlineMS == 0 || msg.DeadlineMS as u128 > (4 * c.connMu.lock().clientPingInterval.as_millis()) as u128 {
-        let m = m.clone();
-        let wg = wg;
-        let wg_done = wg_done;
-        tokio::spawn(async move {
-            wg_wait(&wg, &wg_done).await;
-            m.checkRemoteAlive().await;
-        });
+        spawnAliveCheck(&m, &ack);
     }
     m
+}
+
+// The context of a stream handler: the caller, the subroute and the deadline of the request.
+fn streamCtx(ctx: &Ctx, msg: &message, c: &Connection, handler: &StreamHandler) -> Ctx {
+    let ctx = setCaller(ctx, Some(c.remote.clone()));
+    let ctx = if !handler.Subroute.is_empty() { setSubroute(&ctx, &handler.Subroute) } else { ctx };
+    if msg.DeadlineMS > 0 {
+        let d = Duration::from_millis(msg.DeadlineMS as u64) + *c.addDeadline.lock();
+        ctx.with_timeout(d)
+    } else {
+        ctx.child()
+    }
+}
+
+fn streamServer(msg: &message, ctx: &Ctx, c: &Arc<Connection>, inboundCap: i32, ob_tx: mpsc::Sender<()>) -> muxServer {
+    muxServer {
+        ID: msg.MuxID,
+        RecvSeq: PMutex::new(msg.Seq + 1),
+        SendSeq: PMutex::new(msg.Seq),
+        ctx: ctx.clone(),
+        cancel: ctx.clone(),
+        parent: c.clone(),
+        inbound: PMutex::new(None),
+        inbound_cap: if inboundCap > 0 { inboundCap as usize } else { 0 },
+        outBlock: PMutex::new(Some(ob_tx)),
+        outBlockRx: PMutex::new(None),
+        LastPing: AtomicI64::new(Timestamp::now().timestamp()),
+        BaseFlags: c.baseFlags,
+        clientPingInterval: c.connMu.lock().clientPingInterval,
+        Resp: None,
+        sendMu: tokio::sync::Mutex::new(()),
+        recvMu: PMutex::new(()),
+    }
+}
+
+// Opens once the mux ack is sent (sync.WaitGroup): the handler tasks of a stream wait for it.
+#[derive(Clone)]
+struct AckGate {
+    notify: Arc<tokio::sync::Notify>,
+    done: Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl AckGate {
+    fn new() -> Self {
+        Self { notify: Arc::new(tokio::sync::Notify::new()), done: Arc::new(std::sync::atomic::AtomicBool::new(false)) }
+    }
+
+    fn open(&self) {
+        self.done.store(true, Ordering::SeqCst);
+        self.notify.notify_waiters();
+    }
+
+    // wg.Wait()
+    async fn wait(&self) {
+        loop {
+            let n = self.notify.notified();
+            if self.done.load(Ordering::SeqCst) {
+                return;
+            }
+            n.await;
+        }
+    }
+}
+
+fn spawnAck(m: &Arc<muxServer>, ack: &AckGate) {
+    let (m, ack) = (m.clone(), ack.clone());
+    tokio::spawn(async move {
+        let mut msg = message::default();
+        msg.Op = OpAckMux;
+        msg.Flags = m.BaseFlags;
+        msg.MuxID = m.ID;
+        if debugPrint {
+            println!("connected stream mux: {}", msg.MuxID);
+        }
+        m.send(msg);
+        ack.open();
+    });
+}
+
+// Starts forwarding the data inbound to the handler; returns the channel the handler reads it from.
+fn spawnInbound(
+    m: &Arc<muxServer>,
+    c: &Arc<Connection>,
+    ack: &AckGate,
+    inboundCap: i32,
+) -> Option<mpsc::Receiver<Vec<u8>>> {
+    if inboundCap <= 0 {
+        return None;
+    }
+    let (in_tx, in_rx) = mpsc::channel::<Vec<u8>>(inboundCap as usize);
+    *m.inbound.lock() = Some(in_tx);
+    let (hin_tx, hin_rx) = mpsc::channel::<Vec<u8>>(1);
+    let (m, c, ack) = (m.clone(), c.clone(), ack.clone());
+    tokio::spawn(async move {
+        ack.wait().await;
+        // defer xioutil.SafeClose(handlerIn) -> dropped on return
+        m.handleInbound(c, in_rx, hin_tx).await;
+    });
+    Some(hin_rx)
+}
+
+// The channels a stream handler works with: where it sends its responses, and its input.
+struct HandlerChannels {
+    send: mpsc::Sender<Vec<u8>>,
+    input: Option<mpsc::Receiver<Vec<u8>>>,
+}
+
+// Runs the handler; the returned cell receives its error.
+fn spawnHandler(
+    m: &Arc<muxServer>,
+    ack: &AckGate,
+    msg: message,
+    handler: StreamHandler,
+    io: HandlerChannels,
+) -> Arc<PMutex<Option<RemoteErr>>> {
+    let handlerErr: Arc<PMutex<Option<RemoteErr>>> = Arc::new(PMutex::new(None)); // atomic.Pointer[RemoteErr]
+    let (m, ack, stored) = (m.clone(), ack.clone(), handlerErr.clone());
+    tokio::spawn(async move {
+        ack.wait().await;
+        // defer xioutil.SafeClose(send): the handler gets a clone and this task keeps the original until the
+        // handler's error is stored, so the response sender (which wakes up when `send` closes) sees it.
+        let err = m.handleRequests(msg, io.send.clone(), handler, io.input).await;
+        if let Some(err) = err {
+            *stored.lock() = Some(err);
+        }
+        drop(io.send);
+    });
+    handlerErr
+}
+
+fn spawnResponseSender(
+    m: &Arc<muxServer>,
+    ack: &AckGate,
+    send_rx: mpsc::Receiver<Vec<u8>>,
+    handlerErr: Arc<PMutex<Option<RemoteErr>>>,
+    ob_rx: mpsc::Receiver<()>,
+) {
+    let (m, ack) = (m.clone(), ack.clone());
+    tokio::spawn(async move {
+        ack.wait().await;
+        // defer m.parent.deleteMux(true, m.ID)
+        m.sendResponses(send_rx, handlerErr, ob_rx).await;
+        m.parent.deleteMux(true, m.ID).await;
+    });
+}
+
+fn spawnAliveCheck(m: &Arc<muxServer>, ack: &AckGate) {
+    let (m, ack) = (m.clone(), ack.clone());
+    tokio::spawn(async move {
+        ack.wait().await;
+        m.checkRemoteAlive().await;
+    });
 }

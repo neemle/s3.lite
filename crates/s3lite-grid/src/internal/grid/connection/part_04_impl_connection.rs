@@ -91,12 +91,7 @@ impl Connection {
         msg.Flags.Set(self.baseFlags);
         // This cannot encode subroute.
         msg.Flags.Clear(FlagSubroute);
-        let dst = GetByteBufferCap(msg.Msgsize());
-        let mut dst = msg.MarshalMsg(dst)?;
-        if msg.Flags & FlagCRCxxh3 != Flags(0) {
-            let h = xxhash_rust::xxh3::xxh3_64(&dst);
-            dst.extend_from_slice(&(h as u32).to_le_bytes());
-        }
+        let dst = encodeFrame(&msg)?;
         if let Some(p) = msg.Payload.take() {
             PutByteBuffer(p);
         }
@@ -111,32 +106,13 @@ impl Connection {
         // This cannot encode subroute.
         msg.Flags.Clear(FlagSubroute);
         if let Some(payload) = payload {
-            let sz = payload.Msgsize();
-            let mut p = msg.Payload.take();
-            if p.as_ref().map(std::vec::Vec::capacity).unwrap_or(0) < sz {
-                if let Some(p) = p.take() {
-                    PutByteBuffer(p);
-                }
-                p = Some(GetByteBufferCap(sz));
-            }
-            let mut pb = p.unwrap();
+            let mut pb = payloadBuffer(&mut msg, payload.Msgsize());
             pb.truncate(0);
             let r = payload.MarshalMsg(pb);
             msg.Op = payload.Op();
-            match r {
-                Err(err) => return Err(err),
-                Ok(pb) => msg.Payload = Some(pb),
-            }
+            msg.Payload = Some(r?);
         }
-        let res = (|| -> Result<Vec<u8>> {
-            let dst = GetByteBufferCap(msg.Msgsize());
-            let mut dst = msg.MarshalMsg(dst)?;
-            if msg.Flags & FlagCRCxxh3 != Flags(0) {
-                let h = xxhash_rust::xxh3::xxh3_64(&dst);
-                dst.extend_from_slice(&(h as u32).to_le_bytes());
-            }
-            Ok(dst)
-        })();
+        let res = encodeFrame(&msg);
         // defer PutByteBuffer(msg.Payload)
         if let Some(p) = msg.Payload.take() {
             PutByteBuffer(p);
@@ -147,31 +123,15 @@ impl Connection {
 
     // sendMsg will send
     pub async fn sendMsg(&self, conn: &mut NetConn, mut msg: message, payload: Option<&dyn sender>) -> Result<()> {
-        let mut deferPut: Option<Vec<u8>> = None;
         if let Some(payload) = payload {
-            let sz = payload.Msgsize();
-            let mut p = msg.Payload.take();
-            if p.as_ref().map(std::vec::Vec::capacity).unwrap_or(0) < sz {
-                if let Some(p) = p.take() {
-                    PutByteBuffer(p);
-                }
-                let mut b = GetByteBufferCap(sz);
-                b.truncate(0);
-                p = Some(b);
-            }
-            let pb = payload.MarshalMsg(p.unwrap())?;
-            msg.Payload = Some(pb);
+            let pb = payloadBuffer(&mut msg, payload.Msgsize());
+            msg.Payload = Some(payload.MarshalMsg(pb)?);
         }
-        let dst = GetByteBufferCap(msg.Msgsize());
-        let r = msg.MarshalMsg(dst);
+        let r = encodeFrame(&msg);
         if let Some(p) = msg.Payload.take() {
             PutByteBuffer(p); // defer PutByteBuffer(msg.Payload)
         }
-        let mut dst = r?;
-        if msg.Flags & FlagCRCxxh3 != Flags(0) {
-            let h = xxhash_rust::xxh3::xxh3_64(&dst);
-            dst.extend_from_slice(&(h as u32).to_le_bytes());
-        }
+        let dst = r?;
         if debugPrint {
             println!("{} sendMsg: Sending {} as {} bytes", self.Local, msg.Op, dst.len());
         }
@@ -196,52 +156,10 @@ impl Connection {
             if debugPrint {
                 println!("{} Connecting to  {}", self.Local, self.Remote);
             }
-            let conn = (self.dial)(self.ctx.clone(), self.Remote.clone()).await;
-            let mut conn = match conn {
-                Ok(c) => Some(c),
-                Err(err) => {
-                    self.connMu.lock().debugOutConn = None;
-                    self.connectRetry(dialStarted, err).await;
-                    continue;
-                }
+            let Some((mut conn, closer, r)) = self.dialAndHandshake(dialStarted).await else {
+                continue;
             };
-            let mut conn = conn.take().unwrap();
-            let closer = ConnHandle::new();
-            self.connMu.lock().debugOutConn = Some(closer.clone());
-            // Send connect message.
-            let m = message { Op: OpConnect, ..Default::default() };
-            let mut req = connectReq { Host: self.Local.clone(), ID: *self.id.as_bytes(), Time: SystemTime::now(), ..Default::default() };
-            req.addToken(&self.authFn);
-            let err = self.sendMsg(&mut conn, m, Some(&req)).await;
-            if let Err(err) = err {
-                self.connectRetry(dialStarted, err).await;
-                continue;
-            }
-            // Wait for response
-            let mut r = connectResp::default();
-            let err = self.receive(&mut conn, &mut r).await;
-            if let Err(err) = err {
-                if debugPrint {
-                    println!("{} receive err: {} side: {:?}", self.Local, err, self.side);
-                }
-                self.connectRetry(dialStarted, err).await;
-                continue;
-            }
-            if debugPrint {
-                println!("{} Got connectResp: {:?}", self.Local, r);
-            }
-            if !r.Accepted {
-                self.connectRetry(dialStarted, anyhow!("connection rejected: {}", r.RejectedReason)).await;
-                continue;
-            }
-            let t = SystemTime::now();
-            *self.lastConnect.lock() = Some(t);
-            std::mem::forget(self.reconnectMu.lock());
-            let remoteUUID = uuid::Uuid::from_bytes(r.ID);
-            if self.remoteID.lock().is_some() {
-                self.reconnected().await;
-            }
-            *self.remoteID.lock() = Some(remoteUUID);
+            self.adoptRemote(r.ID).await;
             if debugPrint {
                 println!("{} Connected Waiting for Messages", self.Local);
             }
@@ -256,6 +174,70 @@ impl Connection {
                 println!("{} Disconnected. Attempting to reconnect.", self.Local);
             }
         }
+    }
+
+    // Dials the remote and exchanges the connect messages; retries later (and returns None) when that fails.
+    async fn dialAndHandshake(&self, dialStarted: tokio::time::Instant) -> Option<(NetConn, ConnHandle, connectResp)> {
+        let conn = (self.dial)(self.ctx.clone(), self.Remote.clone()).await;
+        let mut conn = match conn {
+            Ok(c) => c,
+            Err(err) => {
+                self.connMu.lock().debugOutConn = None;
+                self.connectRetry(dialStarted, err).await;
+                return None;
+            }
+        };
+        let closer = ConnHandle::new();
+        self.connMu.lock().debugOutConn = Some(closer.clone());
+        match self.connectExchange(&mut conn).await {
+            Ok(r) => Some((conn, closer, r)),
+            Err(err) => {
+                self.connectRetry(dialStarted, err).await;
+                None
+            }
+        }
+    }
+
+    // Sends the connect message and returns the accepted response of the remote.
+    async fn connectExchange(&self, conn: &mut NetConn) -> Result<connectResp> {
+        // Send connect message.
+        let m = message { Op: OpConnect, ..Default::default() };
+        let mut req = connectReq {
+            Host: self.Local.clone(),
+            ID: *self.id.as_bytes(),
+            Time: SystemTime::now(),
+            ..Default::default()
+        };
+        req.addToken(&self.authFn);
+        self.sendMsg(conn, m, Some(&req)).await?;
+        // Wait for response
+        let mut r = connectResp::default();
+        if let Err(err) = self.receive(conn, &mut r).await {
+            if debugPrint {
+                println!("{} receive err: {} side: {:?}", self.Local, err, self.side);
+            }
+            return Err(err);
+        }
+        if debugPrint {
+            println!("{} Got connectResp: {:?}", self.Local, r);
+        }
+        if !r.Accepted {
+            return Err(anyhow!("connection rejected: {}", r.RejectedReason));
+        }
+        Ok(r)
+    }
+
+    // Records the accepted remote; closes the requests of its previous incarnation.
+    // Prevents other connections from connecting while we process (reconnectMu is released by handleMessages).
+    async fn adoptRemote(self: &Arc<Self>, id: [u8; 16]) {
+        let t = SystemTime::now();
+        *self.lastConnect.lock() = Some(t);
+        std::mem::forget(self.reconnectMu.lock());
+        let remoteUUID = uuid::Uuid::from_bytes(id);
+        if self.remoteID.lock().is_some() {
+            self.reconnected().await;
+        }
+        *self.remoteID.lock() = Some(remoteUUID);
     }
 
     // retry := func(err error) {...} from connect()
@@ -319,15 +301,26 @@ impl Connection {
     pub async fn handleIncoming(self: &Arc<Self>, ctx: Ctx, conn: &mut NetConn, req: connectReq) -> Result<()> {
         let closer = ConnHandle::new();
         self.connMu.lock().debugInConn = Some(closer.clone());
-        if let Some(bc) = &self.blockConnect {
-            // Block until we are allowed to connect.
-            let mut bc = bc.clone();
-            while !*bc.borrow() {
-                if bc.changed().await.is_err() {
-                    break;
-                }
-            }
+        waitUntilTrue(self.blockConnect.clone()).await; // Block until we are allowed to connect.
+        self.checkIncomingPeer(&req)?;
+        let msg = message { Op: OpConnectResponse, ..Default::default() };
+
+        let resp = connectResp { ID: *self.id.as_bytes(), Accepted: true, ..Default::default() };
+        let err = self.sendMsg(conn, msg, Some(&resp)).await;
+        if debugPrint {
+            println!("grid: Queued Response {:?} Side: {:?}", resp, self.side);
         }
+        err?;
+        // Signal that we are reconnected, update state and handle messages.
+        self.adoptRemote(req.ID).await;
+
+        // Handle incoming messages until disconnect.
+        self.handleMessages(ctx, conn, closer).await;
+        Ok(())
+    }
+
+    // The remote must be the expected host, and the one that is supposed to be the client.
+    fn checkIncomingPeer(&self, req: &connectReq) -> Result<()> {
         if req.Host != self.Remote {
             let err = anyhow!("expected remote '{}', got '{}'", self.Remote, req.Host);
             if debugPrint {
@@ -341,27 +334,29 @@ impl Connection {
             }
             return Err(anyhow!("grid: expected to be client side, not server side"));
         }
-        let msg = message { Op: OpConnectResponse, ..Default::default() };
-
-        let resp = connectResp { ID: *self.id.as_bytes(), Accepted: true, ..Default::default() };
-        let err = self.sendMsg(conn, msg, Some(&resp)).await;
-        if debugPrint {
-            println!("grid: Queued Response {:?} Side: {:?}", resp, self.side);
-        }
-        err?;
-        let t = SystemTime::now();
-        *self.lastConnect.lock() = Some(t);
-        // Signal that we are reconnected, update state and handle messages.
-        // Prevent other connections from connecting while we process.
-        std::mem::forget(self.reconnectMu.lock());
-        if self.remoteID.lock().is_some() {
-            self.reconnected().await;
-        }
-        let rid = uuid::Uuid::from_bytes(req.ID);
-        *self.remoteID.lock() = Some(rid);
-
-        // Handle incoming messages until disconnect.
-        self.handleMessages(ctx, conn, closer).await;
         Ok(())
     }
+}
+
+// The payload buffer of `msg` when it is big enough for `sz` bytes, else a fresh one (the old one is recycled).
+fn payloadBuffer(msg: &mut message, sz: usize) -> Vec<u8> {
+    match msg.Payload.take() {
+        Some(p) if p.capacity() >= sz => return p,
+        Some(p) => PutByteBuffer(p),
+        None => {}
+    }
+    let mut b = GetByteBufferCap(sz);
+    b.truncate(0);
+    b
+}
+
+// Marshals msg, plus the checksum the connection asked for, into a fresh frame buffer.
+fn encodeFrame(msg: &message) -> Result<Vec<u8>> {
+    let dst = GetByteBufferCap(msg.Msgsize());
+    let mut dst = msg.MarshalMsg(dst)?;
+    if msg.Flags & FlagCRCxxh3 != Flags(0) {
+        let h = xxhash_rust::xxh3::xxh3_64(&dst);
+        dst.extend_from_slice(&(h as u32).to_le_bytes());
+    }
+    Ok(dst)
 }

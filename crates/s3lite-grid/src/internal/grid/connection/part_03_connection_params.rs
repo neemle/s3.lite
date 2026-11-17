@@ -32,17 +32,10 @@ pub struct connectionParams {
 // newConnection will create an unconnected connection to a remote.
 pub fn newConnection(o: connectionParams) -> Arc<Connection> {
     let (outTx, outRx) = mpsc::channel::<Vec<u8>>(defaultOutQueue);
-    let outBytes = Arc::new(AtomicI64::new(0));
-    let inBytes = Arc::new(AtomicI64::new(0));
     let mut c = Connection {
-        NextID: AtomicU64::new(0),
-        LastPong: AtomicI64::new(0),
-        state: AtomicU32::new(StateUnconnected),
         Remote: o.remote.clone(),
         Local: o.local.clone(),
         id: o.id,
-        remoteID: parking_lot::Mutex::new(None),
-        reconnectMu: parking_lot::Mutex::new(()),
         ctx: o.ctx.clone(),
         outgoing: MapOf::NewMapOfPresized(1000),
         inStream: MapOf::NewMapOfPresized(1000),
@@ -51,9 +44,6 @@ pub fn newConnection(o: connectionParams) -> Arc<Connection> {
         side: ws::StateServerSide,
         dial: o.dialer.clone(),
         authFn: o.authFn.clone(),
-        handleMsgWg: WaitGroup::default(),
-        connChange: tokio::sync::Notify::new(),
-        connChangeL: parking_lot::Mutex::new(()),
         handlers: o.handlers.clone(),
         remote: Arc::new(RemoteClient { Name: o.remote.clone() }),
         blockConnect: o.blockConnect.clone(),
@@ -62,79 +52,81 @@ pub fn newConnection(o: connectionParams) -> Arc<Connection> {
         trace: None,
         baseFlags: Flags(0),
         singleRequestTimeout: o.singleRequestTimeout.unwrap_or(defaultSingleRequestTimeout),
-        outBytes: outBytes.clone(),
-        inBytes: inBytes.clone(),
-        inMessages: AtomicI64::new(0),
-        outMessages: AtomicI64::new(0),
-        reconnects: AtomicI64::new(0),
-        lastConnect: parking_lot::Mutex::new(None),
-        lastPingDur: AtomicI64::new(0),
-        addDeadline: parking_lot::Mutex::new(Duration::ZERO),
-        connMu: parking_lot::Mutex::new(connDebug {
+        connMu: parking_lot::Mutex::new(connDebug::new()),
+        runtime: connRuntime::default(),
+    };
+    c.configure(&o);
+    startConnection(c, &o)
+}
+
+impl connDebug {
+    fn new() -> Self {
+        Self {
             clientPingInterval: clientPingInterval,
             connPingInterval: connPingInterval,
             debugInConn: None,
             debugOutConn: None,
             blockMessages: None,
-        }),
-        me: std::sync::Weak::new(),
-    };
-    if debugPrint {
-        // Random Mux ID
-        c.NextID = AtomicU64::new(rand::random::<u64>());
+        }
     }
+}
 
-    // Record per connection stats.
-    {
-        let og = o.outgoingBytes.clone();
-        let ob = outBytes;
-        c.outgoingBytes = Some(Arc::new(move |n: i64| {
-            if let Some(f) = &og {
-                f(n);
-            }
-            ob.fetch_add(n, Ordering::SeqCst);
-        }));
-        let ig = o.incomingBytes.clone();
-        let ib = inBytes;
-        c.incomingBytes = Some(Arc::new(move |n: i64| {
-            if let Some(f) = &ig {
-                f(n);
-            }
-            ib.fetch_add(n, Ordering::SeqCst);
-        }));
+impl Connection {
+    // Sets up what the parameters decide: stats hooks, checksums, tracing and the side of the connection.
+    fn configure(&mut self, o: &connectionParams) {
+        if debugPrint {
+            // Random Mux ID
+            self.runtime.NextID = AtomicU64::new(rand::random::<u64>());
+        }
+
+        // Record per connection stats.
+        self.outgoingBytes = Some(countingHook(o.outgoingBytes.clone(), self.outBytes.clone()));
+        self.incomingBytes = Some(countingHook(o.incomingBytes.clone(), self.inBytes.clone()));
+        if !isSecureHost(&o.remote) {
+            self.baseFlags |= FlagCRCxxh3;
+        }
+        if !isSecureHost(&o.local) {
+            self.baseFlags |= FlagCRCxxh3;
+        }
+        if let Some(p) = &o.publisher {
+            self.traceRequests(p.clone());
+        }
+        if o.local == o.remote {
+            panic!("equal hosts");
+        }
+        if self.shouldConnect() {
+            self.side = ws::StateClientSide;
+        }
     }
-    if !o.remote.starts_with("https://") && !o.remote.starts_with("wss://") {
-        c.baseFlags |= FlagCRCxxh3;
-    }
-    if !o.local.starts_with("https://") && !o.local.starts_with("wss://") {
-        c.baseFlags |= FlagCRCxxh3;
-    }
-    if let Some(p) = &o.publisher {
-        c.traceRequests(p.clone());
-    }
-    if o.local == o.remote {
-        panic!("equal hosts");
-    }
+}
+
+// A byte counter that also reports to `outer`.
+fn countingHook(outer: Option<Arc<dyn Fn(i64) + Send + Sync>>, own: Arc<AtomicI64>) -> Arc<dyn Fn(i64) + Send + Sync> {
+    Arc::new(move |n: i64| {
+        if let Some(f) = &outer {
+            f(n);
+        }
+        own.fetch_add(n, Ordering::SeqCst);
+    })
+}
+
+fn isSecureHost(host: &str) -> bool {
+    host.starts_with("https://") || host.starts_with("wss://")
+}
+
+// Shares the connection and, on the side that dials, starts connecting once connects are allowed.
+fn startConnection(c: Connection, o: &connectionParams) -> Arc<Connection> {
     let shouldConnect = c.shouldConnect();
-    if shouldConnect {
-        c.side = ws::StateClientSide;
-    }
     let c = Arc::new_cyclic(move |w| {
         let mut c = c;
-        c.me = w.clone();
+        c.runtime.me = w.clone();
         c
     });
     if shouldConnect {
         let c2 = c.clone();
         let blockConnect = o.blockConnect.clone();
         tokio::spawn(async move {
-            if let Some(mut bc) = blockConnect {
-                while !*bc.borrow() {
-                    if bc.changed().await.is_err() {
-                        break;
-                    }
-                }
-            }
+            waitUntilTrue(blockConnect).await;
             c2.connect().await;
         });
     }
@@ -145,6 +137,18 @@ pub fn newConnection(o: connectionParams) -> Arc<Connection> {
         println!("Created connection {}", c.String());
     }
     c
+}
+
+// Waits until the watched value is true, or its sender is gone; returns at once without a receiver.
+pub(super) async fn waitUntilTrue(rx: Option<tokio::sync::watch::Receiver<bool>>) {
+    let Some(mut rx) = rx else {
+        return;
+    };
+    while !*rx.borrow() {
+        if rx.changed().await.is_err() {
+            break;
+        }
+    }
 }
 
 impl Connection {
@@ -190,13 +194,18 @@ impl Connection {
             let id = client.MuxID.load(Ordering::SeqCst);
             let (_, loaded) = self.outgoing.LoadOrStore(id, client.clone());
             if id != 0 && !loaded {
-                if debugReqs {
-                    let found = self.outgoing.Load(&id).is_some();
-                    println!("{} {} Connection.newMuxClient: RELOADED MUX. loaded: {} found: {}", id, self.String(), loaded, found);
-                }
+                self.debugMuxReloaded(id, loaded);
                 return Ok(client);
             }
             client.MuxID.store(self.NextID.fetch_add(1, Ordering::SeqCst) + 1, Ordering::SeqCst);
+        }
+    }
+
+    fn debugMuxReloaded(&self, id: u64, loaded: bool) {
+        if debugReqs {
+            let found = self.outgoing.Load(&id).is_some();
+            let name = self.String();
+            println!("{} {} Connection.newMuxClient: RELOADED MUX. loaded: {} found: {}", id, name, loaded, found);
         }
     }
 }

@@ -79,39 +79,40 @@ pub mod wsutil {
 
         // Read data of the current message (spans continuation frames); io.EOF at end of message.
         pub async fn Read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
-            loop {
-                let hdr = match self.frame {
-                    Some(hdr) => hdr,
-                    None => return Err(ioEOF()),
-                };
-                if self.remain == 0 {
-                    if hdr.Fin {
-                        return Err(ioEOF());
-                    }
-                    // continuation
-                    let nh = ws::ReadHeader(&mut self.Source).await?;
-                    if nh.OpCode.IsControl() {
-                        let ctrl = nh;
-                        self.handleControl(ctrl).await?;
-                        continue;
-                    }
-                    self.frame = Some(ws::Header { OpCode: hdr.OpCode, ..nh });
-                    self.remain = nh.Length;
-                    self.maskPos = 0;
-                    continue;
-                }
-                let n = std::cmp::min(p.len() as i64, self.remain) as usize;
-                if n == 0 {
-                    return Ok(0);
-                }
-                self.Source.read_exact(&mut p[..n]).await?;
-                if hdr.Masked {
-                    ws::Cipher(&mut p[..n], hdr.Mask, self.maskPos);
-                    self.maskPos += n;
-                }
-                self.remain -= n as i64;
-                return Ok(n);
+            let mut hdr = self.frame.ok_or_else(ioEOF)?;
+            while self.remain == 0 {
+                hdr = self.nextContinuation(hdr).await?;
             }
+            let n = std::cmp::min(p.len() as i64, self.remain) as usize;
+            if n == 0 {
+                return Ok(0);
+            }
+            self.Source.read_exact(&mut p[..n]).await?;
+            if hdr.Masked {
+                ws::Cipher(&mut p[..n], hdr.Mask, self.maskPos);
+                self.maskPos += n;
+            }
+            self.remain -= n as i64;
+            Ok(n)
+        }
+
+        // The current frame is used up: io.EOF after the final one, else moves on to the next continuation frame
+        // (handling control frames in between); returns the header of the frame now being read.
+        async fn nextContinuation(&mut self, hdr: ws::Header) -> std::io::Result<ws::Header> {
+            if hdr.Fin {
+                return Err(ioEOF());
+            }
+            // continuation
+            let nh = ws::ReadHeader(&mut self.Source).await?;
+            if nh.OpCode.IsControl() {
+                self.handleControl(nh).await?;
+                return Ok(hdr);
+            }
+            let next = ws::Header { OpCode: hdr.OpCode, ..nh };
+            self.frame = Some(next);
+            self.remain = nh.Length;
+            self.maskPos = 0;
+            Ok(next)
         }
 
         // ControlFrameHandler for a control frame header already read from Source.
@@ -122,30 +123,33 @@ pub mod wsutil {
             }
             self.remain = 0;
             match hdr.OpCode {
-                ws::OpPing => {
-                    if let Some(w) = &self.OnIntermediate {
-                        let mut w = w.lock().await;
-                        let mut out = Vec::new();
-                        writeFrame(&mut out, self.State, ws::OpPong, &mut payload);
-                        w.write_all(&out).await?;
-                    }
-                    Ok(())
-                }
-                ws::OpPong => Ok(()),
-                ws::OpClose => {
-                    let code = if payload.len() >= 2 { u16::from_be_bytes([payload[0], payload[1]]) } else { 1005 };
-                    let reason = if payload.len() > 2 { String::from_utf8_lossy(&payload[2..]).to_string() } else { String::new() };
-                    if let Some(w) = &self.OnIntermediate {
-                        let mut w = w.lock().await;
-                        let mut out = Vec::new();
-                        let mut p = payload.clone();
-                        writeFrame(&mut out, self.State, ws::OpClose, &mut p);
-                        let _ = w.write_all(&out).await;
-                    }
-                    Err(std::io::Error::new(std::io::ErrorKind::ConnectionAborted, ClosedError { Code: code, Reason: reason }))
-                }
+                ws::OpPing => Self::answerPing(self.OnIntermediate.clone(), self.State, &mut payload).await,
+                ws::OpClose => Err(Self::answerClose(self.OnIntermediate.clone(), self.State, payload).await),
                 _ => Ok(()),
             }
+        }
+
+        // Answers a ping with a pong of the same payload.
+        async fn answerPing(w: Option<ConnWriterRef<'_>>, s: ws::State, payload: &mut [u8]) -> std::io::Result<()> {
+            let Some(w) = w else {
+                return Ok(());
+            };
+            let mut w = w.lock().await;
+            let mut out = Vec::new();
+            writeFrame(&mut out, s, ws::OpPong, payload);
+            w.write_all(&out).await
+        }
+
+        // Echoes the close frame back and returns the error that ends the reader.
+        async fn answerClose(w: Option<ConnWriterRef<'_>>, s: ws::State, mut payload: Vec<u8>) -> std::io::Error {
+            let (code, reason) = closeReason(&payload);
+            if let Some(w) = w {
+                let mut w = w.lock().await;
+                let mut out = Vec::new();
+                writeFrame(&mut out, s, ws::OpClose, &mut payload);
+                let _ = w.write_all(&out).await;
+            }
+            std::io::Error::new(std::io::ErrorKind::ConnectionAborted, ClosedError { Code: code, Reason: reason })
         }
     }
 
@@ -178,19 +182,7 @@ pub mod wsutil {
                 ws::Cipher(&mut payload, h.Mask, 0);
             }
             if h.OpCode.IsControl() {
-                match h.OpCode {
-                    ws::OpPing => {
-                        let mut out = Vec::new();
-                        writeFrame(&mut out, s, ws::OpPong, &mut payload);
-                        rw.write_all(&out).await?;
-                    }
-                    ws::OpClose => {
-                        let code = if payload.len() >= 2 { u16::from_be_bytes([payload[0], payload[1]]) } else { 1005 };
-                        let reason = if payload.len() > 2 { String::from_utf8_lossy(&payload[2..]).to_string() } else { String::new() };
-                        return Err(ClosedError { Code: code, Reason: reason }.into());
-                    }
-                    _ => {}
-                }
+                answerControl(rw, s, h.OpCode, &mut payload).await?;
                 continue;
             }
             if h.OpCode != ws::OpContinuation {
@@ -201,6 +193,35 @@ pub mod wsutil {
                 return Ok((data, op));
             }
         }
+    }
+
+    // Answers a control frame read by ReadData: pongs a ping, fails on close.
+    async fn answerControl<W: tokio::io::AsyncWrite + Unpin>(
+        w: &mut W,
+        s: ws::State,
+        op: ws::OpCode,
+        payload: &mut [u8],
+    ) -> Result<()> {
+        match op {
+            ws::OpPing => {
+                let mut out = Vec::new();
+                writeFrame(&mut out, s, ws::OpPong, payload);
+                w.write_all(&out).await?;
+            }
+            ws::OpClose => {
+                let (code, reason) = closeReason(payload);
+                return Err(ClosedError { Code: code, Reason: reason }.into());
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    // The status code and the reason text of a close frame payload.
+    fn closeReason(payload: &[u8]) -> (u16, String) {
+        let code = if payload.len() >= 2 { u16::from_be_bytes([payload[0], payload[1]]) } else { 1005 };
+        let reason = if payload.len() > 2 { String::from_utf8_lossy(&payload[2..]).to_string() } else { String::new() };
+        (code, reason)
     }
 
     // ReadClientData reads the next data message from a client (server side).
@@ -247,27 +268,12 @@ pub fn gridLogOnceIf(ctx: &Ctx, err: impl GridErr, id: &str) {
 // There is no distinction externally whether the connection was initiated from
 // this server or from the remote.
 pub struct Connection {
-    // NextID is the next ID that can be used (atomic).
-    pub NextID: AtomicU64,
-
-    // LastPong is last pong time (atomic)
-    // Only valid when StateConnected.
-    pub LastPong: AtomicI64,
-
-    // State of the connection (atomic)
-    pub state: AtomicU32,
-
     // Non-atomic
     pub Remote: String,
     pub Local: String,
 
     // ID of this connection instance.
     pub id: uuid::Uuid,
-
-    // Remote uuid, if we have been connected.
-    pub remoteID: parking_lot::Mutex<Option<uuid::Uuid>>,
-    // held across handleMessages hand-off: use raw lock/force_unlock.
-    pub reconnectMu: parking_lot::Mutex<()>,
 
     // Context for the server.
     pub ctx: Ctx,
@@ -289,12 +295,6 @@ pub struct Connection {
     pub dial: ConnDialer,
     pub authFn: AuthFn,
 
-    pub handleMsgWg: WaitGroup,
-
-    // connChange will be signaled whenever State has been updated, or at regular intervals.
-    // Holding the lock allows safe reads of State, and guarantees that changes will be detected.
-    pub connChange: tokio::sync::Notify,
-    pub connChangeL: parking_lot::Mutex<()>,
     pub handlers: Arc<parking_lot::RwLock<super::super::handlers::handlers>>,
 
     pub remote: Arc<RemoteClient>,
@@ -307,6 +307,38 @@ pub struct Connection {
     pub baseFlags: Flags,
     // Deadline of a single (non streaming) request whose context has none (ManagerOptions::SingleRequestTimeout).
     pub singleRequestTimeout: Duration,
+
+    pub connMu: parking_lot::Mutex<connDebug>,
+
+    // Counters and synchronization state, all idle in a new connection. Like the fields of a Go embedded
+    // struct their names are promoted: c.state is c.runtime.state (see the Deref impl).
+    pub runtime: connRuntime,
+}
+
+// The part of a Connection that starts out idle.
+pub struct connRuntime {
+    // NextID is the next ID that can be used (atomic).
+    pub NextID: AtomicU64,
+
+    // LastPong is last pong time (atomic)
+    // Only valid when StateConnected.
+    pub LastPong: AtomicI64,
+
+    // State of the connection (atomic)
+    pub state: AtomicU32,
+
+    // Remote uuid, if we have been connected.
+    pub remoteID: parking_lot::Mutex<Option<uuid::Uuid>>,
+    // held across handleMessages hand-off: use raw lock/force_unlock.
+    pub reconnectMu: parking_lot::Mutex<()>,
+
+    pub handleMsgWg: WaitGroup,
+
+    // connChange will be signaled whenever State has been updated, or at regular intervals.
+    // Holding the lock allows safe reads of State, and guarantees that changes will be detected.
+    pub connChange: tokio::sync::Notify,
+    pub connChangeL: parking_lot::Mutex<()>,
+
     pub outBytes: Arc<AtomicI64>,
     pub inBytes: Arc<AtomicI64>,
     pub inMessages: AtomicI64,
@@ -317,10 +349,40 @@ pub struct Connection {
 
     // For testing only
     pub addDeadline: parking_lot::Mutex<Duration>,
-    pub connMu: parking_lot::Mutex<connDebug>,
 
     // weak self reference (Go has pointer identity for free)
     pub me: std::sync::Weak<Connection>,
+}
+
+impl Default for connRuntime {
+    fn default() -> Self {
+        Self {
+            NextID: AtomicU64::new(0),
+            LastPong: AtomicI64::new(0),
+            state: AtomicU32::new(StateUnconnected),
+            remoteID: parking_lot::Mutex::new(None),
+            reconnectMu: parking_lot::Mutex::new(()),
+            handleMsgWg: WaitGroup::default(),
+            connChange: tokio::sync::Notify::new(),
+            connChangeL: parking_lot::Mutex::new(()),
+            outBytes: Arc::new(AtomicI64::new(0)),
+            inBytes: Arc::new(AtomicI64::new(0)),
+            inMessages: AtomicI64::new(0),
+            outMessages: AtomicI64::new(0),
+            reconnects: AtomicI64::new(0),
+            lastConnect: parking_lot::Mutex::new(None),
+            lastPingDur: AtomicI64::new(0),
+            addDeadline: parking_lot::Mutex::new(Duration::ZERO),
+            me: std::sync::Weak::new(),
+        }
+    }
+}
+
+impl std::ops::Deref for Connection {
+    type Target = connRuntime;
+    fn deref(&self) -> &connRuntime {
+        &self.runtime
+    }
 }
 
 // State guarded by connMu.

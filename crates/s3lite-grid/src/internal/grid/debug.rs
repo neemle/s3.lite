@@ -106,28 +106,8 @@ pub async fn SetupTestGridWithRequestTimeout(n: usize, singleRequestTimeout: Opt
     };
     let listeners2: Vec<std::net::TcpListener> = listeners.drain(..).collect();
     for (i, listener) in listeners2.into_iter().enumerate() {
-        let host = hosts[i].clone();
-        let manager = NewManager(
-            ctx.clone(),
-            ManagerOptions {
-                Dialer: Some(ConnectWS(Some(dialer.DialContext()), Arc::new(dummyNewToken), None)),
-                Local: host,
-                Hosts: hosts.clone(),
-                AuthFn: Some(Arc::new(dummyNewToken)),
-                AuthToken: Some(Arc::new(dummyTokenValidate)),
-                BlockConnect: Some(ready.1.clone()),
-                RoutePath: RoutePath.to_string(),
-                SingleRequestTimeout: singleRequestTimeout,
-                ..Default::default()
-            },
-        )?;
-        let m = MuxRouter::new();
-        m.Handle(RoutePath, manager.Handler(Arc::new(dummyRequestValidate)));
-        res.Managers.push(manager);
-        let l2 = listener.try_clone()?;
-        res.Servers.push(startHTTPServer(listener, &m));
-        res.Listeners.push(l2);
-        res.Mux.push(m);
+        let options = testManagerOptions(hosts[i].clone(), &hosts, &dialer, &ready.1, singleRequestTimeout);
+        res.addServer(NewManager(ctx.clone(), options)?, listener)?;
     }
     let _ = ready.0.send(true); // close(ready)
     for m in &res.Managers {
@@ -136,6 +116,27 @@ pub async fn SetupTestGridWithRequestTimeout(n: usize, singleRequestTimeout: Opt
         }
     }
     Ok(res)
+}
+
+// The options of the manager of test host `host`; connections stay blocked until `ready` turns true.
+fn testManagerOptions(
+    host: String,
+    hosts: &[String],
+    dialer: &NetDialer,
+    ready: &tokio::sync::watch::Receiver<bool>,
+    singleRequestTimeout: Option<Duration>,
+) -> ManagerOptions {
+    ManagerOptions {
+        Dialer: Some(ConnectWS(Some(dialer.DialContext()), Arc::new(dummyNewToken), None)),
+        Local: host,
+        Hosts: hosts.to_vec(),
+        AuthFn: Some(Arc::new(dummyNewToken)),
+        AuthToken: Some(Arc::new(dummyTokenValidate)),
+        BlockConnect: Some(ready.clone()),
+        RoutePath: RoutePath.to_string(),
+        SingleRequestTimeout: singleRequestTimeout,
+        ..Default::default()
+    }
 }
 
 impl TestGrid {
@@ -155,17 +156,34 @@ impl TestGrid {
         });
     }
 
+    // addServer serves the manager on the listener.
+    fn addServer(&mut self, manager: Arc<Manager>, listener: std::net::TcpListener) -> Result<()> {
+        let m = MuxRouter::new();
+        m.Handle(RoutePath, manager.Handler(Arc::new(dummyRequestValidate)));
+        self.Managers.push(manager);
+        let l2 = listener.try_clone()?;
+        self.Servers.push(startHTTPServer(listener, &m));
+        self.Listeners.push(l2);
+        self.Mux.push(m);
+        Ok(())
+    }
+
     // WaitAllConnect will wait for all connections to be established.
     pub async fn WaitAllConnect(&self, ctx: Ctx) {
         for manager in &self.Managers {
-            for remote in manager.Targets() {
-                if manager.HostName() == remote {
-                    continue;
-                }
-                if let Err(err) = manager.Connection(&remote).unwrap().WaitForConnect(ctx.clone()).await {
-                    panic!("{}", err);
-                }
-            }
+            waitConnectedToPeers(manager, &ctx).await;
+        }
+    }
+}
+
+// Waits until `manager` is connected to all of its remote hosts.
+async fn waitConnectedToPeers(manager: &Manager, ctx: &Ctx) {
+    for remote in manager.Targets() {
+        if manager.HostName() == remote {
+            continue;
+        }
+        if let Err(err) = manager.Connection(&remote).unwrap().WaitForConnect(ctx.clone()).await {
+            panic!("{}", err);
         }
     }
 }
@@ -192,79 +210,97 @@ pub fn getHosts(n: usize) -> Result<(Vec<String>, Vec<std::net::TcpListener>)> {
 
 pub fn startHTTPServer(listener: std::net::TcpListener, handler: &MuxRouter) -> HttpTestServer {
     // server = httptest.NewUnstartedServer(handler); server.Listener = listener; server.Start()
-    use http_body_util::Full;
+    let handle = tokio::spawn(acceptConnections(listener, handler.routes.clone()));
+    HttpTestServer { handle: Some(handle) }
+}
+
+type Routes = Arc<parking_lot::Mutex<HashMap<String, HttpHandlerFunc>>>;
+
+async fn acceptConnections(listener: std::net::TcpListener, routes: Routes) {
     use hyper::service::service_fn;
     use hyper_util::rt::TokioIo;
-    let routes = handler.routes.clone();
-    let handle = tokio::spawn(async move {
-        if listener.set_nonblocking(true).is_err() {
-            return;
+    if listener.set_nonblocking(true).is_err() {
+        return;
+    }
+    let Ok(listener) = tokio::net::TcpListener::from_std(listener) else { return };
+    loop {
+        let Ok((stream, remote)) = listener.accept().await else { return };
+        let routes = routes.clone();
+        tokio::spawn(async move {
+            let svc = service_fn(move |req| serveRequest(routes.clone(), remote, req));
+            let conn = hyper::server::conn::http1::Builder::new().serve_connection(TokioIo::new(stream), svc);
+            let _ = conn.with_upgrades().await;
+        });
+    }
+}
+
+async fn serveRequest(
+    routes: Routes,
+    remote: std::net::SocketAddr,
+    mut req: hyper::Request<hyper::body::Incoming>,
+) -> std::result::Result<hyper::Response<http_body_util::Full<bytes::Bytes>>, std::convert::Infallible> {
+    let h = routes.lock().get(req.uri().path()).cloned();
+    let mut resp = hyper::Response::new(http_body_util::Full::new(bytes::Bytes::new()));
+    let Some(h) = h else {
+        *resp.status_mut() = hyper::StatusCode::NOT_FOUND;
+        return Ok(resp);
+    };
+    let (r, headRx) = gridRequest(&mut req, remote);
+    let handler = tokio::spawn(async move { h(r).await });
+    // 101 when the handler asked for the upgrade, otherwise the handler's own answer (the upgrade
+    // closure, and with it headTx, is dropped when the handler finishes without using it)
+    let (status, hdrs) = match headRx.await {
+        Ok(hdrs) => (101u16, hdrs),
+        Err(_) => {
+            let out = handler.await.unwrap_or_else(|_| HttpResponse::status(500));
+            (out.status, out.header)
         }
-        let Ok(listener) = tokio::net::TcpListener::from_std(listener) else { return };
-        loop {
-            let Ok((stream, remote)) = listener.accept().await else { return };
-            let routes = routes.clone();
-            tokio::spawn(async move {
-                let svc = service_fn(move |mut req: hyper::Request<hyper::body::Incoming>| {
-                    let routes = routes.clone();
-                    async move {
-                        let h = routes.lock().get(req.uri().path()).cloned();
-                        let Some(h) = h else {
-                            let mut resp = hyper::Response::new(Full::new(bytes::Bytes::new()));
-                            *resp.status_mut() = hyper::StatusCode::NOT_FOUND;
-                            return Ok::<_, std::convert::Infallible>(resp);
-                        };
-                        let header: HashMap<String, String> =
-                            req.headers().iter().map(|(k, v)| (k.as_str().to_string(), String::from_utf8_lossy(v.as_bytes()).into_owned())).collect();
-                        // The handler runs for as long as an upgraded connection lives (like a Go handler that
-                        // hijacked it): it signals the 101 reply through `headTx`, the connection arrives through
-                        // hyper's upgrade future once the reply has been written.
-                        let onUpgrade = hyper::upgrade::on(&mut req);
-                        let (headTx, headRx) = tokio::sync::oneshot::channel::<Vec<(String, String)>>();
-                        let upgrade: UpgradeFn = Box::new(move |hdrs: Vec<(String, String)>| {
-                            let _ = headTx.send(hdrs);
-                            Box::pin(async move {
-                                let up = onUpgrade.await?;
-                                let c: NetConn = Box::new(TokioIo::new(up));
-                                Ok(c)
-                            })
-                        });
-                        let r = HttpRequest {
-                            Method: req.method().to_string(),
-                            URL: req.uri().to_string(),
-                            RemoteAddr: remote.to_string(),
-                            Header: header,
-                            ctx: Ctx::background(),
-                            ProtoMajor: 1,
-                            ProtoMinor: 1,
-                            Host: req.headers().get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string(),
-                            upgrade: parking_lot::Mutex::new(Some(upgrade)),
-                        };
-                        let handler = tokio::spawn(async move { h(r).await });
-                        let mut resp = hyper::Response::new(Full::new(bytes::Bytes::new()));
-                        // 101 when the handler asked for the upgrade, otherwise the handler's own answer (the upgrade
-                        // closure, and with it headTx, is dropped when the handler finishes without using it)
-                        let (status, hdrs) = match headRx.await {
-                            Ok(hdrs) => (101u16, hdrs),
-                            Err(_) => {
-                                let out = handler.await.unwrap_or_else(|_| HttpResponse::status(500));
-                                (out.status, out.header)
-                            }
-                        };
-                        *resp.status_mut() = hyper::StatusCode::from_u16(status).unwrap_or(hyper::StatusCode::INTERNAL_SERVER_ERROR);
-                        for (k, v) in hdrs {
-                            if let (Ok(n), Ok(v)) = (hyper::header::HeaderName::from_bytes(k.as_bytes()), hyper::header::HeaderValue::from_str(&v)) {
-                                resp.headers_mut().append(n, v);
-                            }
-                        }
-                        Ok::<_, std::convert::Infallible>(resp)
-                    }
-                });
-                let _ = hyper::server::conn::http1::Builder::new().serve_connection(TokioIo::new(stream), svc).with_upgrades().await;
-            });
+    };
+    *resp.status_mut() = hyper::StatusCode::from_u16(status).unwrap_or(hyper::StatusCode::INTERNAL_SERVER_ERROR);
+    for (k, v) in hdrs {
+        let name = hyper::header::HeaderName::from_bytes(k.as_bytes());
+        if let (Ok(n), Ok(v)) = (name, hyper::header::HeaderValue::from_str(&v)) {
+            resp.headers_mut().append(n, v);
         }
+    }
+    Ok(resp)
+}
+
+// The grid request for a hyper request; the receiver gets the headers of the 101 reply when the handler upgrades.
+// The handler runs for as long as an upgraded connection lives (like a Go handler that hijacked it): it signals the
+// 101 reply through `headTx`, the connection arrives through hyper's upgrade future once the reply has been written.
+fn gridRequest(
+    req: &mut hyper::Request<hyper::body::Incoming>,
+    remote: std::net::SocketAddr,
+) -> (HttpRequest, tokio::sync::oneshot::Receiver<Vec<(String, String)>>) {
+    use hyper_util::rt::TokioIo;
+    let header: HashMap<String, String> = req
+        .headers()
+        .iter()
+        .map(|(k, v)| (k.as_str().to_string(), String::from_utf8_lossy(v.as_bytes()).into_owned()))
+        .collect();
+    let onUpgrade = hyper::upgrade::on(&mut *req);
+    let (headTx, headRx) = tokio::sync::oneshot::channel::<Vec<(String, String)>>();
+    let upgrade: UpgradeFn = Box::new(move |hdrs: Vec<(String, String)>| {
+        let _ = headTx.send(hdrs);
+        Box::pin(async move {
+            let up = onUpgrade.await?;
+            let c: NetConn = Box::new(TokioIo::new(up));
+            Ok(c)
+        })
     });
-    HttpTestServer { handle: Some(handle) }
+    let r = HttpRequest {
+        Method: req.method().to_string(),
+        URL: req.uri().to_string(),
+        RemoteAddr: remote.to_string(),
+        Header: header,
+        ctx: Ctx::background(),
+        ProtoMajor: 1,
+        ProtoMinor: 1,
+        Host: req.headers().get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string(),
+        upgrade: parking_lot::Mutex::new(Some(upgrade)),
+    };
+    (r, headRx)
 }
 
 // net.Dialer

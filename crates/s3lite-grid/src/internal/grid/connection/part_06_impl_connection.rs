@@ -13,173 +13,28 @@ use super::*;
 
 impl Connection {
 
-    pub(super) async fn writeStreamLoop<W: tokio::io::AsyncWrite + Unpin + Send>(self: &Arc<Self>, ctx: Ctx, conn: Arc<tokio::sync::Mutex<W>>, closer: ConnHandle) {
-        let connPingIntv = self.connMu.lock().connPingInterval;
-        let mut ping = tokio::time::interval_at(tokio::time::Instant::now() + connPingIntv, connPingIntv);
-        let mut pingFrame = message { Op: OpPing, DeadlineMS: connPingIntv.as_millis() as u32, Payload: Some(vec![0u8; pingMsg::default().Msgsize()]), ..Default::default() };
-
-        // defer ping.Stop() => dropped
-        let mut queue: Vec<Vec<u8>> = Vec::with_capacity(maxMergeMessages);
-        let mut queueSize: usize = 0;
-        let mut buf: Vec<u8> = Vec::new();
-        let mut wsw = wsWriter { tmp: [0u8; ws::MaxHeaderSize] };
-
-        // Merge buffer to keep between calls
-        let mut merged: Vec<u8> = Vec::with_capacity(writeBufferSize);
+    pub(super) async fn writeStreamLoop<W: tokio::io::AsyncWrite + Unpin + Send>(
+        self: &Arc<Self>,
+        ctx: Ctx,
+        conn: Arc<tokio::sync::Mutex<W>>,
+        closer: ConnHandle,
+    ) {
+        let mut st = WriteLoopState::new(self.connMu.lock().connPingInterval);
         let mut rx = self.outQueueRx.lock().await;
         loop {
-            let mut toSend: Vec<u8>;
-            tokio::select! {
-                _ = ctx.cancelled() => {
-                    return;
-                }
-                _ = closer.closeCh.cancelled() => {
-                    return;
-                }
-                _ = ping.tick() => {
-                    if self.State() != StateConnected {
-                        continue;
-                    }
-                    let lastPong = self.LastPong.load(Ordering::SeqCst);
-                    if lastPong > 0 {
-                        let d = Duration::from_nanos((unix_nano_now() - lastPong).max(0) as u64);
-                        if d > connPingIntv * 2 {
-                            gridLogIf(&ctx, anyhow!("host {} last pong too old ({:?}); disconnecting", self.Remote, d));
-                            return;
-                        }
-                    }
-                    let pingM = pingMsg { T: SystemTime::now() };
-                    let pl = pingFrame.Payload.take().unwrap_or_default();
-                    let mut pl0 = pl;
-                    pl0.truncate(0);
-                    match pingM.MarshalMsg(pl0) {
-                        Err(err) => {
-                            gridLogIf(&ctx, err); // Fake it... Though this should never fail.
-                            self.LastPong.store(unix_nano_now(), Ordering::SeqCst);
-                            continue;
-                        }
-                        Ok(pl) => {
-                            pingFrame.Payload = Some(pl);
-                        }
-                    }
-                    let mut b = GetByteBuffer();
-                    b.truncate(0);
-                    match pingFrame.MarshalMsg(b) {
-                        Err(err) => {
-                            gridLogIf(&ctx, err); // Fake it... Though this should never fail.
-                            self.LastPong.store(unix_nano_now(), Ordering::SeqCst);
-                            continue;
-                        }
-                        Ok(b) => {
-                            toSend = b;
-                        }
-                    }
-                }
-                v = rx.recv() => {
-                    match v {
-                        None => { return; }
-                        Some(v) => {
-                            toSend = v;
-                            if toSend.is_empty() {
-                                continue;
-                            }
-                        }
-                    }
-                }
-            }
-            let outQueueLen = self.outQueueTx.max_capacity() - self.outQueueTx.capacity();
-            if queue.len() < maxMergeMessages && queueSize + toSend.len() < writeBufferSize - 1024 {
-                if outQueueLen == 0 {
-                    // Yield to allow more messages to fill.
-                    tokio::task::yield_now().await;
-                }
-                let outQueueLen = self.outQueueTx.max_capacity() - self.outQueueTx.capacity();
-                if outQueueLen > 0 {
-                    queueSize += toSend.len();
-                    queue.push(toSend);
-                    continue;
-                }
-            }
-            self.outMessages.fetch_add((queue.len() + 1) as i64, Ordering::SeqCst);
-            if let Some(f) = &self.outgoingBytes {
-                f((toSend.len() + queueSize) as i64);
-            }
-
-            loop {
-                let notified = self.connChange.notified();
-                tokio::pin!(notified);
-                notified.as_mut().enable();
-                let state = self.State();
-                if state == StateConnected {
-                    break;
-                }
-                if debugPrint {
-                    println!("{} Waiting for connection -> {} state:  {}", self.Local, self.Remote, state);
-                }
-                if state == StateShutdown || state == StateConnectionError {
-                    return;
-                }
-                tokio::select! {
-                    _ = &mut notified => {}
-                    _ = ctx.cancelled() => { return; }
-                }
-                if ctx.is_cancelled() {
-                    return;
-                }
-            }
-            if queue.is_empty() {
-                // Send single message without merging.
-                let err = wsw.writeMessage(&mut buf, self.side, ws::OpBinary, &mut toSend);
-                if let Err(err) = err {
-                    if !xnet::IsNetworkOrHostDown(&err, true) {
-                        gridLogIf(&ctx, anyhow!("ws writeMessage: {err}"));
-                    }
-                    return;
-                }
-                PutByteBuffer(toSend);
-
-                if !self.writeBuffer(&ctx, &conn, &mut buf).await {
-                    return;
-                }
-                continue;
-            }
-
-            // Merge entries and send
-            queue.push(toSend);
-            if debugPrint {
-                println!("Merging {} messages", queue.len());
-            }
-
-            merged.truncate(0);
-            let m = message { Op: OpMerged, Seq: queue.len() as u32, ..Default::default() };
-            merged = match m.MarshalMsg(std::mem::take(&mut merged)) {
-                Ok(v) => v,
-                Err(err) => {
-                    gridLogIf(&ctx, anyhow!("msg.MarshalMsg: {err}"));
-                    return;
-                }
+            let toSend = match self.nextOutgoing(&mut st, &mut rx, &ctx, &closer).await {
+                Outgoing::Send(b) => b,
+                Outgoing::Skip => continue,
+                Outgoing::Stop => return,
             };
-            // Append as byte slices.
-            for q in queue.drain(..) {
-                merged = msgp::AppendBytes(std::mem::take(&mut merged), &q);
-                PutByteBuffer(q);
-            }
-            queueSize = 0;
-
-            // Combine writes.
-            // Consider avoiding buffer copy.
-            let err = wsw.writeMessage(&mut buf, self.side, ws::OpBinary, &mut merged);
-            if let Err(err) = err {
-                if !xnet::IsNetworkOrHostDown(&err, true) {
-                    gridLogIf(&ctx, anyhow!("ws writeMessage: {err}"));
-                }
+            let Some(toSend) = self.deferToQueue(&mut st, toSend).await else {
+                continue;
+            };
+            self.recordOutgoing(&st, &toSend);
+            if !self.waitConnected(&ctx).await {
                 return;
             }
-            if merged.capacity() > writeBufferSize * 8 {
-                // If we had to send an excessively large package, reset size.
-                merged = Vec::with_capacity(writeBufferSize);
-            }
-            if !self.writeBuffer(&ctx, &conn, &mut buf).await {
+            if !self.flushOutgoing(&ctx, &conn, &mut st, toSend).await {
                 return;
             }
         }
@@ -210,51 +65,24 @@ impl Connection {
         // Stateless stream:
         if m.Flags & FlagStateless != Flags(0) {
             // Reject for now, so we can safely add it later.
-            if true {
-                gridLogIf(ctx, self.queueMsg(m, Some(&muxConnectError { Error: "Stateless streams not supported".to_string() })).await);
-                return;
-            }
-
-            let handler: Option<Arc<StatelessHandler>> = match &subID {
-                None => self.handlers.read().stateless[m.Handler.0 as usize].clone(),
-                Some(sub) => self.handlers.read().subStateless.get(sub).cloned(),
-            };
-            let Some(handler) = handler else {
-                let mut msg = format!("Invalid Handler for type: {}", m.Handler);
-                if let Some(sub) = &subID {
-                    msg = format!("Invalid Handler for type: {}", sub.String());
-                }
-                gridLogIf(ctx, self.queueMsg(m, Some(&muxConnectError { Error: msg })).await);
-                return;
-            };
-            let _ = self.inStream.LoadOrCompute(m.MuxID, || newMuxStateless(&ctx.clone(), m.clone(), self.clone(), (*handler).clone()));
-        } else {
-            // Stream:
-            let handler: Option<Arc<StreamHandler>>;
-            match &subID {
-                None => {
-                    if !m.Handler.valid() {
-                        gridLogIf(ctx, self.queueMsg(m, Some(&muxConnectError { Error: "Invalid Handler".to_string() })).await);
-                        return;
-                    }
-                    handler = self.handlers.read().streams[m.Handler.0 as usize].clone();
-                }
-                Some(sub) => {
-                    handler = self.handlers.read().subStreams.get(sub).cloned();
-                }
-            }
-            let Some(handler) = handler else {
-                let mut msg = format!("Invalid Handler for type: {}", m.Handler);
-                if let Some(sub) = &subID {
-                    msg = format!("Invalid Handler for type: {}", sub.String());
-                }
-                gridLogIf(ctx, self.queueMsg(m, Some(&muxConnectError { Error: msg })).await);
-                return;
-            };
-
-            // Start a new server handler if none exists.
-            let _ = self.inStream.LoadOrCompute(m.MuxID, || newMuxStream(&ctx.clone(), m.clone(), self.clone(), (*handler).clone()));
+            self.rejectMux(ctx, m, "Stateless streams not supported".to_string()).await;
+            return;
         }
+        // Stream:
+        if subID.is_none() && !m.Handler.valid() {
+            self.rejectMux(ctx, m, "Invalid Handler".to_string()).await;
+            return;
+        }
+        let Some(handler) = self.streamHandler(&m, &subID) else {
+            let text = invalidHandlerText(&m, &subID);
+            self.rejectMux(ctx, m, text).await;
+            return;
+        };
+
+        // Start a new server handler if none exists.
+        let _ = self
+            .inStream
+            .LoadOrCompute(m.MuxID, || newMuxStream(&ctx.clone(), m.clone(), self.clone(), (*handler).clone()));
     }
 
     // handleConnectMuxError when mux connect was rejected.
@@ -289,63 +117,22 @@ impl Connection {
 
     pub async fn handleRequest(self: &Arc<Self>, ctx: &Ctx, m: message, subID: Option<subHandlerID>) {
         if !m.Handler.valid() {
-            gridLogIf(ctx, self.queueMsg(m, Some(&muxConnectError { Error: "Invalid Handler".to_string() })).await);
+            self.rejectMux(ctx, m, "Invalid Handler".to_string()).await;
             return;
         }
         if debugReqs {
             println!("{} {} INCOMING", m.MuxID, self.StringReverse());
         }
         // Singleshot message
-        let handler: Option<SingleHandlerFn> = match &subID {
-            None => self.handlers.read().single[m.Handler.0 as usize].clone(),
-            Some(sub) => self.handlers.read().subSingle.get(sub).cloned(),
-        };
-        let Some(handler) = handler else {
-            let mut msg = format!("Invalid Handler for type: {}", m.Handler);
-            if let Some(sub) = &subID {
-                msg = format!("Invalid Handler for type: {}", sub.String());
-            }
-            gridLogIf(ctx, self.queueMsg(m, Some(&muxConnectError { Error: msg })).await);
+        let Some(handler) = self.singleHandler(&m, &subID) else {
+            let text = invalidHandlerText(&m, &subID);
+            self.rejectMux(ctx, m, text).await;
             return;
         };
 
         // TODO: This causes allocations, but escape analysis doesn't really show the cause.
         // If another faithful engineer wants to take a stab, feel free.
-        let c = self.clone();
-        let ctx = ctx.clone();
-        tokio::spawn(async move {
-            let mut m = m;
-            let mut start = tokio::time::Instant::now();
-            if m.DeadlineMS > 0 {
-                start = tokio::time::Instant::now();
-            }
-            let payload = m.Payload.take().unwrap_or_default();
-            let (b, err) = runSingleHandler(&c, &ctx, handler, payload).await;
-
-            let addDeadline = *c.addDeadline.lock();
-            if m.DeadlineMS > 0 && (start.elapsed().as_millis() as i64 + addDeadline.as_millis() as i64) > m.DeadlineMS as i64 {
-                if debugReqs {
-                    println!("{} {} DEADLINE EXCEEDED", m.MuxID, c.StringReverse());
-                }
-                // No need to return result
-                if let Some(b) = b {
-                    PutByteBuffer(b);
-                }
-                return;
-            }
-            if debugReqs {
-                println!("{} {} RESPONDING", m.MuxID, c.StringReverse());
-            }
-            let mut m = message { MuxID: m.MuxID, Seq: m.Seq, Op: OpResponse, Flags: FlagEOF, ..Default::default() };
-            if let Some(err) = err {
-                m.Flags |= FlagPayloadIsErr;
-                m.Payload = Some(err.0.into_bytes());
-            } else {
-                m.Payload = b;
-                m.setZeroPayloadFlag();
-            }
-            gridLogIf(&ctx, c.queueMsg(m, None).await);
-        });
+        tokio::spawn(answerRequest(self.clone(), ctx.clone(), m, handler));
     }
 }
 
@@ -373,4 +160,300 @@ async fn runSingleHandler(c: &Arc<Connection>, ctx: &Ctx, handler: SingleHandler
         gridLogIf(ctx, anyhow::Error::new(e.clone()));
     }
     (None, err)
+}
+
+// What the write loop has to do next.
+enum Outgoing {
+    Send(Vec<u8>),
+    Skip,
+    Stop,
+}
+
+// State the write loop keeps between iterations.
+struct WriteLoopState {
+    // defer ping.Stop() => dropped
+    ping: tokio::time::Interval,
+    pingIntv: Duration,
+    pingFrame: message,
+    queue: Vec<Vec<u8>>,
+    queueSize: usize,
+    buf: Vec<u8>,
+    wsw: wsWriter,
+    // Merge buffer to keep between calls
+    merged: Vec<u8>,
+}
+
+impl WriteLoopState {
+    fn new(pingIntv: Duration) -> Self {
+        Self {
+            ping: tokio::time::interval_at(tokio::time::Instant::now() + pingIntv, pingIntv),
+            pingIntv,
+            pingFrame: message {
+                Op: OpPing,
+                DeadlineMS: pingIntv.as_millis() as u32,
+                Payload: Some(vec![0u8; pingMsg::default().Msgsize()]),
+                ..Default::default()
+            },
+            queue: Vec::with_capacity(maxMergeMessages),
+            queueSize: 0,
+            buf: Vec::new(),
+            wsw: wsWriter { tmp: [0u8; ws::MaxHeaderSize] },
+            merged: Vec::with_capacity(writeBufferSize),
+        }
+    }
+
+    // Packs the queued messages into one OpMerged message in `merged`; false when marshalling failed.
+    fn mergeQueued(&mut self, ctx: &Ctx) -> bool {
+        self.merged.truncate(0);
+        let m = message { Op: OpMerged, Seq: self.queue.len() as u32, ..Default::default() };
+        self.merged = match m.MarshalMsg(std::mem::take(&mut self.merged)) {
+            Ok(v) => v,
+            Err(err) => {
+                gridLogIf(ctx, anyhow!("msg.MarshalMsg: {err}"));
+                return false;
+            }
+        };
+        // Append as byte slices.
+        for q in self.queue.drain(..) {
+            self.merged = msgp::AppendBytes(std::mem::take(&mut self.merged), &q);
+            PutByteBuffer(q);
+        }
+        self.queueSize = 0;
+        true
+    }
+}
+
+impl Connection {
+    // Waits for the next message to write, or for the ping ticker, the context or the connection closer.
+    async fn nextOutgoing(
+        &self,
+        st: &mut WriteLoopState,
+        rx: &mut mpsc::Receiver<Vec<u8>>,
+        ctx: &Ctx,
+        closer: &ConnHandle,
+    ) -> Outgoing {
+        tokio::select! {
+            _ = ctx.cancelled() => Outgoing::Stop,
+            _ = closer.closeCh.cancelled() => Outgoing::Stop,
+            _ = st.ping.tick() => self.onPingTick(ctx, st.pingIntv, &mut st.pingFrame),
+            v = rx.recv() => match v {
+                None => Outgoing::Stop,
+                Some(v) if v.is_empty() => Outgoing::Skip,
+                Some(v) => Outgoing::Send(v),
+            },
+        }
+    }
+
+    // Decides what to do when the ping ticker fires.
+    fn onPingTick(&self, ctx: &Ctx, connPingIntv: Duration, pingFrame: &mut message) -> Outgoing {
+        if self.State() != StateConnected {
+            return Outgoing::Skip;
+        }
+        let lastPong = self.LastPong.load(Ordering::SeqCst);
+        if lastPong > 0 {
+            let d = Duration::from_nanos((unix_nano_now() - lastPong).max(0) as u64);
+            if d > connPingIntv * 2 {
+                gridLogIf(ctx, anyhow!("host {} last pong too old ({:?}); disconnecting", self.Remote, d));
+                return Outgoing::Stop;
+            }
+        }
+        match marshalPingFrame(ctx, pingFrame) {
+            Some(b) => Outgoing::Send(b),
+            None => {
+                // Fake it... Though this should never fail.
+                self.LastPong.store(unix_nano_now(), Ordering::SeqCst);
+                Outgoing::Skip
+            }
+        }
+    }
+
+    // Holds a message back for merging while more are queued; hands it back when it has to be sent now.
+    async fn deferToQueue(&self, st: &mut WriteLoopState, toSend: Vec<u8>) -> Option<Vec<u8>> {
+        if st.queue.len() >= maxMergeMessages || st.queueSize + toSend.len() >= writeBufferSize - 1024 {
+            return Some(toSend);
+        }
+        if self.outQueueLen() == 0 {
+            // Yield to allow more messages to fill.
+            tokio::task::yield_now().await;
+        }
+        if self.outQueueLen() == 0 {
+            return Some(toSend);
+        }
+        st.queueSize += toSend.len();
+        st.queue.push(toSend);
+        None
+    }
+
+    pub(super) fn outQueueLen(&self) -> usize {
+        self.outQueueTx.max_capacity() - self.outQueueTx.capacity()
+    }
+
+    fn recordOutgoing(&self, st: &WriteLoopState, toSend: &[u8]) {
+        self.outMessages.fetch_add((st.queue.len() + 1) as i64, Ordering::SeqCst);
+        if let Some(f) = &self.outgoingBytes {
+            f((toSend.len() + st.queueSize) as i64);
+        }
+    }
+
+    // Waits until the connection is up; false when it is shut down or the context is cancelled.
+    async fn waitConnected(&self, ctx: &Ctx) -> bool {
+        loop {
+            let notified = self.connChange.notified();
+            tokio::pin!(notified);
+            notified.as_mut().enable();
+            let state = self.State();
+            if state == StateConnected {
+                return true;
+            }
+            if debugPrint {
+                println!("{} Waiting for connection -> {} state:  {}", self.Local, self.Remote, state);
+            }
+            if state == StateShutdown || state == StateConnectionError {
+                return false;
+            }
+            tokio::select! {
+                _ = &mut notified => {}
+                _ = ctx.cancelled() => { return false; }
+            }
+            if ctx.is_cancelled() {
+                return false;
+            }
+        }
+    }
+
+    // Writes `toSend` (merged with the queued messages, if any) to the connection; false when it is unusable.
+    async fn flushOutgoing<W: tokio::io::AsyncWrite + Unpin + Send>(
+        &self,
+        ctx: &Ctx,
+        conn: &Arc<tokio::sync::Mutex<W>>,
+        st: &mut WriteLoopState,
+        mut toSend: Vec<u8>,
+    ) -> bool {
+        if st.queue.is_empty() {
+            // Send single message without merging.
+            if !self.writeWsFrame(ctx, &mut st.wsw, &mut st.buf, &mut toSend) {
+                return false;
+            }
+            PutByteBuffer(toSend);
+            return self.writeBuffer(ctx, conn, &mut st.buf).await;
+        }
+
+        // Merge entries and send
+        st.queue.push(toSend);
+        if debugPrint {
+            println!("Merging {} messages", st.queue.len());
+        }
+        if !st.mergeQueued(ctx) {
+            return false;
+        }
+        // Combine writes.
+        // Consider avoiding buffer copy.
+        if !self.writeWsFrame(ctx, &mut st.wsw, &mut st.buf, &mut st.merged) {
+            return false;
+        }
+        if st.merged.capacity() > writeBufferSize * 8 {
+            // If we had to send an excessively large package, reset size.
+            st.merged = Vec::with_capacity(writeBufferSize);
+        }
+        self.writeBuffer(ctx, conn, &mut st.buf).await
+    }
+
+    // Frames `payload` as a binary websocket message into `buf`; false (after logging) when that fails.
+    fn writeWsFrame(&self, ctx: &Ctx, wsw: &mut wsWriter, buf: &mut Vec<u8>, payload: &mut [u8]) -> bool {
+        let Err(err) = wsw.writeMessage(buf, self.side, ws::OpBinary, payload) else {
+            return true;
+        };
+        if !xnet::IsNetworkOrHostDown(&err, true) {
+            gridLogIf(ctx, anyhow!("ws writeMessage: {err}"));
+        }
+        false
+    }
+
+    // Answers a mux connect or request with a muxConnectError.
+    async fn rejectMux(&self, ctx: &Ctx, m: message, error: String) {
+        gridLogIf(ctx, self.queueMsg(m, Some(&muxConnectError { Error: error })).await);
+    }
+
+    fn streamHandler(&self, m: &message, subID: &Option<subHandlerID>) -> Option<Arc<StreamHandler>> {
+        match subID {
+            None => self.handlers.read().streams[m.Handler.0 as usize].clone(),
+            Some(sub) => self.handlers.read().subStreams.get(sub).cloned(),
+        }
+    }
+
+    fn singleHandler(&self, m: &message, subID: &Option<subHandlerID>) -> Option<SingleHandlerFn> {
+        match subID {
+            None => self.handlers.read().single[m.Handler.0 as usize].clone(),
+            Some(sub) => self.handlers.read().subSingle.get(sub).cloned(),
+        }
+    }
+
+    // True when the handler took longer than the deadline the request carried.
+    fn deadlineExceeded(&self, m: &message, start: tokio::time::Instant) -> bool {
+        let addDeadline = *self.addDeadline.lock();
+        m.DeadlineMS > 0 && (start.elapsed().as_millis() as i64 + addDeadline.as_millis() as i64) > m.DeadlineMS as i64
+    }
+}
+
+// Fills the ping frame with a fresh ping payload and marshals it; None (after logging) when that fails.
+fn marshalPingFrame(ctx: &Ctx, pingFrame: &mut message) -> Option<Vec<u8>> {
+    let mut pl = pingFrame.Payload.take().unwrap_or_default();
+    pl.truncate(0);
+    match (pingMsg { T: SystemTime::now() }).MarshalMsg(pl) {
+        Ok(pl) => pingFrame.Payload = Some(pl),
+        Err(err) => {
+            gridLogIf(ctx, err);
+            return None;
+        }
+    }
+    let mut b = GetByteBuffer();
+    b.truncate(0);
+    match pingFrame.MarshalMsg(b) {
+        Ok(b) => Some(b),
+        Err(err) => {
+            gridLogIf(ctx, err);
+            None
+        }
+    }
+}
+
+fn invalidHandlerText(m: &message, subID: &Option<subHandlerID>) -> String {
+    match subID {
+        Some(sub) => format!("Invalid Handler for type: {}", sub.String()),
+        None => format!("Invalid Handler for type: {}", m.Handler),
+    }
+}
+
+// Runs a single-shot request on the blocking pool and queues the response, unless its deadline passed meanwhile.
+async fn answerRequest(c: Arc<Connection>, ctx: Ctx, mut m: message, handler: SingleHandlerFn) {
+    let start = tokio::time::Instant::now();
+    let payload = m.Payload.take().unwrap_or_default();
+    let (b, err) = runSingleHandler(&c, &ctx, handler, payload).await;
+
+    if c.deadlineExceeded(&m, start) {
+        if debugReqs {
+            println!("{} {} DEADLINE EXCEEDED", m.MuxID, c.StringReverse());
+        }
+        // No need to return result
+        if let Some(b) = b {
+            PutByteBuffer(b);
+        }
+        return;
+    }
+    if debugReqs {
+        println!("{} {} RESPONDING", m.MuxID, c.StringReverse());
+    }
+    gridLogIf(&ctx, c.queueMsg(singleResponse(&m, b, err), None).await);
+}
+
+fn singleResponse(req: &message, payload: Option<Vec<u8>>, err: Option<RemoteErr>) -> message {
+    let mut m = message { MuxID: req.MuxID, Seq: req.Seq, Op: OpResponse, Flags: FlagEOF, ..Default::default() };
+    if let Some(err) = err {
+        m.Flags |= FlagPayloadIsErr;
+        m.Payload = Some(err.0.into_bytes());
+    } else {
+        m.Payload = payload;
+        m.setZeroPayloadFlag();
+    }
+    m
 }

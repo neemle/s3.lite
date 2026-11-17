@@ -126,54 +126,80 @@ pub struct ManagerOptions {
     pub SingleRequestTimeout: Option<Duration>,
 }
 
-// NewManager creates a new grid manager
-pub fn NewManager(ctx: Ctx, o: ManagerOptions) -> Result<Arc<Manager>> {
-    let mut found = false;
+// The options a manager cannot work without.
+struct ManagerSetup {
+    authToken: ValidateTokenFn,
+    dialer: ConnDialer,
+    authFn: AuthFn,
+}
+
+fn managerSetup(o: &ManagerOptions) -> Result<ManagerSetup> {
     let Some(authToken) = o.AuthToken.clone() else { return Err(anyhow!("grid: AuthToken not set")) };
     let Some(dialer) = o.Dialer.clone() else { return Err(anyhow!("grid: Dialer not set")) };
     let Some(authFn) = o.AuthFn.clone() else { return Err(anyhow!("grid: AuthFn not set")) };
+    Ok(ManagerSetup { authToken, dialer, authFn })
+}
+
+// NewManager creates a new grid manager
+pub fn NewManager(ctx: Ctx, o: ManagerOptions) -> Result<Arc<Manager>> {
+    let setup = managerSetup(&o)?;
     let mut m = Manager {
         ID: uuid::Uuid::new_v4(),
         targets: HashMap::with_capacity(o.Hosts.len()),
         local: o.Local.clone(),
-        authToken,
+        authToken: setup.authToken.clone(),
         routePath: o.RoutePath.clone(),
         handlers: Arc::new(parking_lot::RwLock::new(handlers::handlers::default())),
     };
     m.handlers.write().init();
-
-    for host in &o.Hosts {
-        if *host == o.Local {
-            if found {
-                return Err(anyhow!("grid: local host found multiple times"));
-            }
-            found = true;
-            // No connection to local.
-            continue;
-        }
-        m.targets.insert(
-            host.clone(),
-            newConnection(connectionParams {
-                ctx: ctx.clone(),
-                id: m.ID,
-                local: o.Local.clone(),
-                remote: host.clone(),
-                handlers: m.handlers.clone(),
-                blockConnect: o.BlockConnect.clone(),
-                publisher: o.TraceTo.clone(),
-                incomingBytes: o.Incoming.clone(),
-                outgoingBytes: o.Outgoing.clone(),
-                dialer: dialer.clone(),
-                authFn: authFn.clone(),
-                singleRequestTimeout: o.SingleRequestTimeout,
-            }),
-        );
-    }
-    if !found {
-        return Err(anyhow!("grid: local host ({}) not found in cluster setup", o.Local));
-    }
+    m.connectPeers(&ctx, &o, &setup)?;
 
     Ok(Arc::new(m))
+}
+
+fn markLocalHost(found: &mut bool) -> Result<()> {
+    if *found {
+        return Err(anyhow!("grid: local host found multiple times"));
+    }
+    *found = true;
+    Ok(())
+}
+
+impl Manager {
+    // Creates the connection to every host of the grid but the local one, which must be in the list once.
+    fn connectPeers(&mut self, ctx: &Ctx, o: &ManagerOptions, setup: &ManagerSetup) -> Result<()> {
+        let mut found = false;
+        for host in &o.Hosts {
+            if *host == o.Local {
+                markLocalHost(&mut found)?;
+                // No connection to local.
+                continue;
+            }
+            let params = self.peerParams(ctx, o, setup, host);
+            self.targets.insert(host.clone(), newConnection(params));
+        }
+        if !found {
+            return Err(anyhow!("grid: local host ({}) not found in cluster setup", o.Local));
+        }
+        Ok(())
+    }
+
+    fn peerParams(&self, ctx: &Ctx, o: &ManagerOptions, setup: &ManagerSetup, host: &str) -> connectionParams {
+        connectionParams {
+            ctx: ctx.clone(),
+            id: self.ID,
+            local: o.Local.clone(),
+            remote: host.to_string(),
+            handlers: self.handlers.clone(),
+            blockConnect: o.BlockConnect.clone(),
+            publisher: o.TraceTo.clone(),
+            incomingBytes: o.Incoming.clone(),
+            outgoingBytes: o.Outgoing.clone(),
+            dialer: setup.dialer.clone(),
+            authFn: setup.authFn.clone(),
+            singleRequestTimeout: o.SingleRequestTimeout,
+        }
+    }
 }
 
 impl Manager {
@@ -187,28 +213,29 @@ impl Manager {
     pub fn Handler(self: &Arc<Self>, authReq: AuthReqFn) -> HttpHandlerFunc {
         let m = self.clone();
         Arc::new(move |req: HttpRequest| {
-            let m = m.clone();
-            let authReq = authReq.clone();
-            Box::pin(async move {
-                use futures::FutureExt;
-                let method = req.Method.clone();
-                let url = req.URL.clone();
-                // defer func() { ... recover() ... }()
-                let r = std::panic::AssertUnwindSafe(m.handleHTTP(req, authReq)).catch_unwind().await;
-                if debugPrint {
-                    println!("grid: Handler returning from: {method} {url}");
-                }
-                match r {
-                    Ok(resp) => resp,
-                    Err(rec) => {
-                        // debug.PrintStack()
-                        let err = anyhow!("grid: panic: {}\n", panicText(rec.as_ref()));
-                        gridLogIf(&Ctx::background(), err);
-                        HttpResponse::status(500)
-                    }
-                }
-            }) as BoxFuture<'static, HttpResponse>
+            Box::pin(m.clone().handleHTTPRecovering(req, authReq.clone())) as BoxFuture<'static, HttpResponse>
         })
+    }
+
+    // handleHTTP, answering a panic with a 500.
+    async fn handleHTTPRecovering(self: Arc<Self>, req: HttpRequest, authReq: AuthReqFn) -> HttpResponse {
+        use futures::FutureExt;
+        let method = req.Method.clone();
+        let url = req.URL.clone();
+        // defer func() { ... recover() ... }()
+        let r = std::panic::AssertUnwindSafe(self.handleHTTP(req, authReq)).catch_unwind().await;
+        if debugPrint {
+            println!("grid: Handler returning from: {method} {url}");
+        }
+        match r {
+            Ok(resp) => resp,
+            Err(rec) => {
+                // debug.PrintStack()
+                let err = anyhow!("grid: panic: {}\n", panicText(rec.as_ref()));
+                gridLogIf(&Ctx::background(), err);
+                HttpResponse::status(500)
+            }
+        }
     }
 
     // body of the http.HandlerFunc returned by Handler
@@ -268,56 +295,47 @@ impl Manager {
             println!("grid: Upgraded request: {remoteAddr}");
         }
 
-        let msg = match wsutil::ReadClientData(&mut conn).await {
-            Ok((msg, _)) => msg,
+        let (remote, cReq) = match self.readConnect(&mut conn).await {
+            Ok(v) => v,
             Err(err) => {
-                self.writeErr(&ctx, &remoteAddr, &mut conn, Some(anyhow!("reading connect: {err}"))).await;
+                self.writeErr(&ctx, &remoteAddr, &mut conn, Some(err)).await;
                 return;
             }
         };
+        if debugPrint {
+            println!("handler: Got Connect Req {cReq:?}");
+        }
+        let r = remote.handleIncoming(ctx.clone(), &mut conn, cReq).await;
+        self.writeErr(&ctx, &remoteAddr, &mut conn, r.err()).await;
+    }
+
+    // Reads the connect request of an incoming connection and checks who sends it.
+    async fn readConnect(&self, conn: &mut NetConn) -> Result<(Arc<Connection>, connectReq)> {
+        let (msg, _) = wsutil::ReadClientData(conn).await.map_err(|err| anyhow!("reading connect: {err}"))?;
         if debugPrint {
             println!("{} handler: Got message, length {}", self.local, msg.len());
         }
 
         let mut message_ = message::default();
-        if let Err(err) = message_.parse(&msg) {
-            self.writeErr(&ctx, &remoteAddr, &mut conn, Some(anyhow!("error parsing grid connect: {err}"))).await;
-            return;
-        }
+        message_.parse(&msg).map_err(|err| anyhow!("error parsing grid connect: {err}"))?;
         if message_.Op != OpConnect {
-            self.writeErr(&ctx, &remoteAddr, &mut conn, Some(anyhow!("unexpected connect op: {}", message_.Op))).await;
-            return;
+            return Err(anyhow!("unexpected connect op: {}", message_.Op));
         }
         let mut cReq = connectReq::default();
-        if let Err(err) = cReq.UnmarshalMsg(message_.Payload.as_deref().unwrap_or(&[])) {
-            self.writeErr(&ctx, &remoteAddr, &mut conn, Some(anyhow!("error parsing connectReq: {err}"))).await;
-            return;
-        }
-        let remote = match self.targets.get(&cReq.Host) {
-            None => {
-                self.writeErr(&ctx, &remoteAddr, &mut conn, Some(anyhow!("unknown incoming host: {}", cReq.Host))).await;
-                return;
-            }
-            Some(r) => r.clone(),
+        let payload = message_.Payload.as_deref().unwrap_or(&[]);
+        cReq.UnmarshalMsg(payload).map_err(|err| anyhow!("error parsing connectReq: {err}"))?;
+        let Some(remote) = self.targets.get(&cReq.Host).cloned() else {
+            return Err(anyhow!("unknown incoming host: {}", cReq.Host));
         };
         let diff = match SystemTime::now().duration_since(cReq.Time) {
             Ok(d) => d,
             Err(e) => e.duration(),
         };
         if diff > Duration::from_mins(5) {
-            self.writeErr(&ctx, &remoteAddr, &mut conn, Some(anyhow!("time difference too large between servers: {diff:?}"))).await;
-            return;
+            return Err(anyhow!("time difference too large between servers: {diff:?}"));
         }
-        if let Err(err) = (self.authToken)(&cReq.Token) {
-            self.writeErr(&ctx, &remoteAddr, &mut conn, Some(anyhow!("auth token: {err}"))).await;
-            return;
-        }
-
-        if debugPrint {
-            println!("handler: Got Connect Req {cReq:?}");
-        }
-        let r = remote.handleIncoming(ctx.clone(), &mut conn, cReq).await;
-        self.writeErr(&ctx, &remoteAddr, &mut conn, r.err()).await;
+        (self.authToken)(&cReq.Token).map_err(|err| anyhow!("auth token: {err}"))?;
+        Ok((remote, cReq))
     }
 }
 

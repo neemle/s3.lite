@@ -217,29 +217,25 @@ impl Bytes {
             return Ok(bytes);
         }
         let (val, bytes) = msgp_ReadBytesZC(bytes)?;
-        let cur = self.0.take();
-        match cur {
-            Some(mut b) if b.capacity() >= val.len() => {
-                b.clear();
-                b.extend_from_slice(val);
-                self.0 = Some(b);
-            }
-            cur => {
-                let mut b;
-                if cur.as_ref().map(std::vec::Vec::capacity).unwrap_or(0) == 0 && val.len() <= maxBufferSize {
-                    b = GetByteBufferCap(val.len());
-                } else {
-                    if let Some(c) = cur {
-                        PutByteBuffer(c);
-                    }
-                    b = Vec::with_capacity(val.len());
-                }
-                b.clear();
-                b.extend_from_slice(val);
-                self.0 = Some(b);
-            }
-        }
+        let mut b = match self.0.take() {
+            Some(b) if b.capacity() >= val.len() => b,
+            cur => Self::replacementBuffer(cur, val.len()),
+        };
+        b.clear();
+        b.extend_from_slice(val);
+        self.0 = Some(b);
         Ok(bytes)
+    }
+
+    // A buffer for `n` bytes to replace `cur`, which is too small.
+    fn replacementBuffer(cur: Option<Vec<u8>>, n: usize) -> Vec<u8> {
+        if cur.as_ref().map(std::vec::Vec::capacity).unwrap_or(0) == 0 && n <= maxBufferSize {
+            return GetByteBufferCap(n);
+        }
+        if let Some(c) = cur {
+            PutByteBuffer(c);
+        }
+        Vec::with_capacity(n)
     }
 
     // MarshalMsg appends the bytes representation of b to the provided byte slice.
@@ -364,9 +360,7 @@ impl URLValues {
         if let Some(u) = &self.0 {
             for (zb0006, zb0007) in u.iter() {
                 s += msgp_StringPrefixSize + zb0006.len() + msgp_ArrayHeaderSize;
-                for zb0008 in 0..zb0007.len() {
-                    s += msgp_StringPrefixSize + zb0007[zb0008].len();
-                }
+                s += zb0007.iter().map(|zb0008| msgp_StringPrefixSize + zb0008.len()).sum::<usize>();
             }
         }
         s

@@ -195,40 +195,41 @@ impl<Req: RoundTripper, Resp: RoundTripper> SingleHandler<Req, Resp> {
     pub fn Register(&self, m: &Manager, handle: Arc<dyn Fn(&mut Req) -> (Resp, Option<RemoteErr>) + Send + Sync>, subroute: &[&str]) -> Result<()> {
         // (Go: h.newReq == nil / h.newResp == nil checks; always set in Rust)
         let h = self.clone();
-        m.RegisterSingleHandler(
-            self.id,
-            Arc::new(move |mut payload: Vec<u8>| -> (Option<Vec<u8>>, Option<RemoteErr>) {
-                let mut req = h.NewRequest();
-                let err = req.UnmarshalMsg(&payload).map(|_| ());
-                if let Err(err) = err {
-                    PutByteBuffer(payload);
-                    let r = RemoteErr(err.to_string());
-                    return (None, Some(r));
-                }
-                let (resp, rerr) = handle(&mut req);
-                (h.recycleReq)(req);
+        m.RegisterSingleHandler(self.id, Arc::new(move |payload: Vec<u8>| h.serve(&handle, payload)), subroute)
+    }
 
-                if let Some(rerr) = rerr {
-                    PutByteBuffer(payload);
-                    return (None, Some(rerr));
-                }
-                payload.truncate(0);
-                let res = resp.MarshalMsg(payload);
-                if !h.sharedResp {
-                    h.PutResponse(resp);
-                }
-                match res {
-                    Err(err) => {
-                        let r = RemoteErr(err.to_string());
-                        (None, Some(r))
-                    }
-                    Ok(payload) => {
-                        (Some(payload), None)
-                    }
-                }
-            }),
-            subroute,
-        )
+    // Unmarshals the request, runs the handler on it and marshals its response.
+    fn serve(
+        &self,
+        handle: &Arc<dyn Fn(&mut Req) -> (Resp, Option<RemoteErr>) + Send + Sync>,
+        mut payload: Vec<u8>,
+    ) -> (Option<Vec<u8>>, Option<RemoteErr>) {
+        let mut req = self.NewRequest();
+        let err = req.UnmarshalMsg(&payload).map(|_| ());
+        if let Err(err) = err {
+            PutByteBuffer(payload);
+            let r = RemoteErr(err.to_string());
+            return (None, Some(r));
+        }
+        let (resp, rerr) = handle(&mut req);
+        (self.recycleReq)(req);
+
+        if let Some(rerr) = rerr {
+            PutByteBuffer(payload);
+            return (None, Some(rerr));
+        }
+        payload.truncate(0);
+        let res = resp.MarshalMsg(payload);
+        if !self.sharedResp {
+            self.PutResponse(resp);
+        }
+        match res {
+            Err(err) => {
+                let r = RemoteErr(err.to_string());
+                (None, Some(r))
+            }
+            Ok(payload) => (Some(payload), None),
+        }
     }
 
     // Call the remote with the request and return the response.
@@ -245,21 +246,7 @@ impl<Req: RoundTripper, Resp: RoundTripper> SingleHandler<Req, Resp> {
             return Err(ErrDisconnected.clone().into());
         };
         let payload = req.MarshalMsg(GetByteBufferCap(req.Msgsize()))?;
-        let mut ctx = ctx;
-        // switch any(req).(type)
-        let reqAny: &dyn Any = &req;
-        if let Some(v) = reqAny.downcast_ref::<MSS>() {
-            let pv = TraceParam::MSS(v.clone());
-            ctx = ctx.with_value(pv);
-        } else if let Some(v) = reqAny.downcast_ref::<URLValues>() {
-            let pv = TraceParam::URLValues(v.clone());
-            ctx = ctx.with_value(pv);
-        } else if reqAny.is::<NoPayload>() || reqAny.is::<Bytes>() {
-            // do not need to trace nopayload and bytes payload
-        } else {
-            let pv = TraceParam::String(format!("type={}", std::any::type_name::<Req>()));
-            ctx = ctx.with_value(pv);
-        }
+        let ctx = withTraceParam(ctx, &req);
         // defer h.recycleReq(req) when callReuseReq (done below after Request returns)
         let res = c.Request(ctx, self.id, &payload).await;
         PutByteBuffer(payload);
@@ -276,6 +263,23 @@ impl<Req: RoundTripper, Resp: RoundTripper> SingleHandler<Req, Resp> {
         }
         Ok(r)
     }
+}
+
+// The request as trace parameter on the context of the call.
+fn withTraceParam<Req: RoundTripper>(ctx: Ctx, req: &Req) -> Ctx {
+    // switch any(req).(type)
+    let reqAny: &dyn Any = req;
+    if let Some(v) = reqAny.downcast_ref::<MSS>() {
+        return ctx.with_value(TraceParam::MSS(v.clone()));
+    }
+    if let Some(v) = reqAny.downcast_ref::<URLValues>() {
+        return ctx.with_value(TraceParam::URLValues(v.clone()));
+    }
+    if reqAny.is::<NoPayload>() || reqAny.is::<Bytes>() {
+        // do not need to trace nopayload and bytes payload
+        return ctx;
+    }
+    ctx.with_value(TraceParam::String(format!("type={}", std::any::type_name::<Req>())))
 }
 
 // Requester is able to send requests to a remote.

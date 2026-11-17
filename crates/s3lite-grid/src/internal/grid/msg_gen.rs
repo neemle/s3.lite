@@ -556,14 +556,7 @@ impl pongMsg {
                     bts = r;
                 }
                 "e" => {
-                    if vm::IsNil(bts) {
-                        bts = vm::ReadNilBytes(bts)?;
-                        self.Err = None;
-                    } else {
-                        let (v, r) = vm::Wrap(vm::ReadStringBytes(bts), &["Err"])?;
-                        self.Err = Some(v);
-                        bts = r;
-                    }
+                    bts = self.unmarshalErr(bts)?;
                 }
                 "t" => {
                     let (v, r) = vm::Wrap(vm::ReadTimeBytes(bts), &["T"])?;
@@ -576,6 +569,18 @@ impl pongMsg {
             }
         }
         Ok(bts)
+    }
+
+    // The optional "e" field: nil clears the error.
+    fn unmarshalErr<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+        if vm::IsNil(bts) {
+            let rest = vm::ReadNilBytes(bts)?;
+            self.Err = None;
+            return Ok(rest);
+        }
+        let (v, r) = vm::Wrap(vm::ReadStringBytes(bts), &["Err"])?;
+        self.Err = Some(v);
+        Ok(r)
     }
 
     /// Msgsize returns an upper bound estimate of the number of bytes occupied by the serialized message

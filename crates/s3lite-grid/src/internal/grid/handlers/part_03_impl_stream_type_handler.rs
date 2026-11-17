@@ -117,87 +117,12 @@ impl<Payload: RoundTripper, Req: RoundTripper, Resp: RoundTripper> StreamTypeHan
                     let h = h.clone();
                     let handle = handle.clone();
                     Box::pin(async move {
-                        let mut plT = Payload::default();
-                        if h.WithPayload {
-                            plT = h.NewPayload();
-                            let err = plT.UnmarshalMsg(&payload).map(|_| ());
-                            PutByteBuffer(payload);
-                            if let Err(err) = err {
-                                let r = RemoteErr(err.to_string());
-                                return Some(r);
-                            }
-                        }
-
-                        let mut inT: Option<mpsc::Receiver<Req>> = None;
-                        if h.InCapacity > 0 {
-                            // Don't add extra buffering
-                            let (inTx, inRx) = mpsc::channel::<Req>(1);
-                            inT = Some(inRx);
-                            let ctx2 = ctx.clone();
-                            let h2 = h.clone();
-                            let mut in_ = in_;
-                            tokio::spawn(async move {
-                                // defer xioutil.SafeClose(inT) => inTx dropped on exit
-                                let inTx = inTx;
-                                let Some(mut in_) = in_ else { return };
-                                loop {
-                                    tokio::select! {
-                                        _ = ctx2.cancelled() => {
-                                            return;
-                                        }
-                                        v = in_.recv() => {
-                                            let Some(v) = v else { return };
-                                            let mut input = h2.NewRequest();
-                                            if let Err(err) = input.UnmarshalMsg(&v) {
-                                                gridLogOnceIf(&ctx2, &err, &err.to_string());
-                                            }
-                                            PutByteBuffer(v);
-                                            // Send input
-                                            tokio::select! {
-                                                _ = ctx2.cancelled() => {
-                                                    return;
-                                                }
-                                                r = inTx.send(input) => {
-                                                    if r.is_err() {
-                                                        return;
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            });
-                        }
-                        let (outTx, mut outRx) = mpsc::channel::<Resp>(1);
-                        let ctx3 = ctx.clone();
-                        let h3 = h.clone();
-                        let outDone = tokio::spawn(async move {
-                            // defer xioutil.SafeClose(outDone) => task completion
-                            let mut dropOutput = false;
-                            while let Some(v) = outRx.recv().await {
-                                if dropOutput {
-                                    continue;
-                                }
-                                let dst = match v.MarshalMsg(GetByteBufferCap(v.Msgsize())) {
-                                    Ok(d) => d,
-                                    Err(err) => {
-                                        gridLogOnceIf(&ctx3, &err, &err.to_string());
-                                        Vec::new()
-                                    }
-                                };
-                                if !h3.sharedResponse {
-                                    h3.PutResponse(v);
-                                }
-                                tokio::select! {
-                                    _ = ctx3.cancelled() => {
-                                        dropOutput = true;
-                                    }
-                                    r = out.send(dst) => {
-                                        let _ = r;
-                                    }
-                                }
-                            }
-                        });
+                        let plT = match h.decodePayload(payload) {
+                            Ok(pl) => pl,
+                            Err(r) => return Some(r),
+                        };
+                        let inT = h.spawnInput(&ctx, in_);
+                        let (outTx, outDone) = h.spawnOutput(&ctx, out);
                         let rErr = handle(ctx, plT, inT, outTx).await;
                         // xioutil.SafeClose(outT): outTx was moved into the handler and is dropped on return.
                         let _ = outDone.await;
@@ -209,6 +134,106 @@ impl<Payload: RoundTripper, Req: RoundTripper, Resp: RoundTripper> StreamTypeHan
                 Subroute: subroute.join("/"),
             },
         )
+    }
+
+    // The payload the handler is called with: decoded from the request, or empty for handlers without one.
+    fn decodePayload(&self, payload: Vec<u8>) -> std::result::Result<Payload, RemoteErr> {
+        if !self.WithPayload {
+            return Ok(Payload::default());
+        }
+        let mut plT = self.NewPayload();
+        let err = plT.UnmarshalMsg(&payload).map(|_| ());
+        PutByteBuffer(payload);
+        err.map(|_| plT).map_err(|err| RemoteErr(err.to_string()))
+    }
+
+    // Decodes the input stream of the handler in a task; None when the handler takes no input.
+    fn spawnInput(&self, ctx: &Ctx, in_: Option<mpsc::Receiver<Vec<u8>>>) -> Option<mpsc::Receiver<Req>> {
+        if self.InCapacity <= 0 {
+            return None;
+        }
+        // Don't add extra buffering
+        let (inTx, inRx) = mpsc::channel::<Req>(1);
+        let (ctx2, h2) = (ctx.clone(), self.clone());
+        tokio::spawn(async move { h2.forwardInput(ctx2, in_, inTx).await });
+        Some(inRx)
+    }
+
+    async fn forwardInput(&self, ctx: Ctx, in_: Option<mpsc::Receiver<Vec<u8>>>, inTx: mpsc::Sender<Req>) {
+        // defer xioutil.SafeClose(inT) => inTx dropped on exit
+        let Some(mut in_) = in_ else { return };
+        loop {
+            tokio::select! {
+                _ = ctx.cancelled() => {
+                    return;
+                }
+                v = in_.recv() => {
+                    let Some(v) = v else { return };
+                    let input = self.decodeRequest(&ctx, v);
+                    // Send input
+                    tokio::select! {
+                        _ = ctx.cancelled() => {
+                            return;
+                        }
+                        r = inTx.send(input) => {
+                            if r.is_err() {
+                                return;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fn decodeRequest(&self, ctx: &Ctx, v: Vec<u8>) -> Req {
+        let mut input = self.NewRequest();
+        if let Err(err) = input.UnmarshalMsg(&v) {
+            gridLogOnceIf(ctx, &err, &err.to_string());
+        }
+        PutByteBuffer(v);
+        input
+    }
+
+    // Encodes the responses of the handler in a task; the task ends when the handler drops the sender.
+    fn spawnOutput(&self, ctx: &Ctx, out: mpsc::Sender<Vec<u8>>) -> (mpsc::Sender<Resp>, tokio::task::JoinHandle<()>) {
+        let (outTx, outRx) = mpsc::channel::<Resp>(1);
+        let (ctx3, h3) = (ctx.clone(), self.clone());
+        let outDone = tokio::spawn(async move { h3.forwardOutput(ctx3, outRx, out).await });
+        (outTx, outDone)
+    }
+
+    async fn forwardOutput(&self, ctx: Ctx, mut outRx: mpsc::Receiver<Resp>, out: mpsc::Sender<Vec<u8>>) {
+        // defer xioutil.SafeClose(outDone) => task completion
+        let mut dropOutput = false;
+        while let Some(v) = outRx.recv().await {
+            if dropOutput {
+                continue;
+            }
+            let dst = self.encodeResponse(&ctx, v);
+            tokio::select! {
+                _ = ctx.cancelled() => {
+                    dropOutput = true;
+                }
+                r = out.send(dst) => {
+                    let _ = r;
+                }
+            }
+        }
+    }
+
+    fn encodeResponse(&self, ctx: &Ctx, v: Resp) -> Vec<u8> {
+        let dst = match v.MarshalMsg(GetByteBufferCap(v.Msgsize())) {
+            Ok(d) => d,
+            Err(err) => {
+                gridLogOnceIf(ctx, &err, &err.to_string());
+                Vec::new()
+            }
+        };
+        if !self.sharedResponse {
+            self.PutResponse(v);
+        }
+        dst
     }
 }
 
@@ -281,38 +306,44 @@ impl<Payload: RoundTripper, Req: RoundTripper, Resp: RoundTripper> StreamTypeHan
         let mut stream = stream?;
 
         // respT := make(chan TypedResponse[Resp])
-        let mut reqT: Option<mpsc::Sender<Req>> = None;
-        if self.InCapacity > 0 {
-            let (reqTx, mut reqRx) = mpsc::channel::<Req>(1);
-            reqT = Some(reqTx);
-            // Request handler
-            let Some(sreq) = stream.Requests.take() else {
-                return Err(anyhow!("internal error: stream request channel nil"));
-            };
-            let h = self.clone();
-            let ctx2 = ctx.clone();
-            tokio::spawn(async move {
-                // defer xioutil.SafeClose(stream.Requests) => sreq dropped on exit
-                let sreq = sreq;
-                while let Some(req) = reqRx.recv().await {
-                    let b = match req.MarshalMsg(GetByteBufferCap(req.Msgsize())) {
-                        Ok(b) => b,
-                        Err(err) => {
-                            gridLogOnceIf(&ctx2, &err, &err.to_string());
-                            Vec::new()
-                        }
-                    };
-                    h.PutRequest(req);
-                    if sreq.send(b).await.is_err() {
-                        break;
-                    }
-                }
-            });
-        } else if stream.Requests.is_some() {
-            stream.Requests = None; // xioutil.SafeClose(stream.Requests)
-        }
+        let reqT = self.spawnRequestEncoder(&ctx, &mut stream)?;
 
         let h = self.clone();
         Ok(TypedStream { responses: stream, newResp: Arc::new(move || h.NewResponse()), Requests: reqT })
+    }
+
+    // Encodes the typed requests of the caller in a task; None (and no request sender) without input capacity.
+    fn spawnRequestEncoder(&self, ctx: &Ctx, stream: &mut Stream) -> Result<Option<mpsc::Sender<Req>>> {
+        if self.InCapacity <= 0 {
+            if stream.Requests.is_some() {
+                stream.Requests = None; // xioutil.SafeClose(stream.Requests)
+            }
+            return Ok(None);
+        }
+        let (reqTx, reqRx) = mpsc::channel::<Req>(1);
+        // Request handler
+        let Some(sreq) = stream.Requests.take() else {
+            return Err(anyhow!("internal error: stream request channel nil"));
+        };
+        let (h, ctx2) = (self.clone(), ctx.clone());
+        tokio::spawn(async move { h.encodeRequests(ctx2, reqRx, sreq).await });
+        Ok(Some(reqTx))
+    }
+
+    async fn encodeRequests(&self, ctx: Ctx, mut reqRx: mpsc::Receiver<Req>, sreq: mpsc::Sender<Vec<u8>>) {
+        // defer xioutil.SafeClose(stream.Requests) => sreq dropped on exit
+        while let Some(req) = reqRx.recv().await {
+            let b = match req.MarshalMsg(GetByteBufferCap(req.Msgsize())) {
+                Ok(b) => b,
+                Err(err) => {
+                    gridLogOnceIf(&ctx, &err, &err.to_string());
+                    Vec::new()
+                }
+            };
+            self.PutRequest(req);
+            if sreq.send(b).await.is_err() {
+                break;
+            }
+        }
     }
 }

@@ -12,12 +12,7 @@ impl message {
             p.truncate(0);
             self.Payload = Some(p);
         }
-        let mut h = match self.UnmarshalMsg(b) {
-            Ok(h) => h,
-            Err(err) => {
-                return Err(anyhow!("read write: {err}"));
-            }
-        };
+        let mut h = self.UnmarshalMsg(b).map_err(|err| anyhow!("read write: {err}"))?;
         if self.Payload.as_ref().map(std::vec::Vec::len).unwrap_or(0) == 0 && self.Flags & FlagPayloadIsZero == Flags(0) {
             if let Some(p) = self.Payload.take() {
                 PutByteBuffer(p);
@@ -25,26 +20,14 @@ impl message {
             self.Payload = None;
         }
         if self.Flags & FlagCRCxxh3 != Flags(0) {
-            const hashLen: usize = 4;
-            if h.len() < hashLen {
-                return Err(anyhow!("want crc len 4, got {}", h.len()));
-            }
-            let got = xxhash_rust::xxh3::xxh3_64(&b[..b.len() - hashLen]) as u32;
-            let want = u32::from_le_bytes(h[h.len() - hashLen..].try_into().unwrap());
-            if got != want {
-                return Err(anyhow!("crc mismatch: 0x{want:08x} (given) != 0x{got:08x} (bytes)"));
-            }
-            h = &h[..h.len() - hashLen];
+            h = checkCrc(b, h)?;
         }
         // Extract subroute if any.
         if self.Flags & FlagSubroute != Flags(0) {
-            if h.len() < 32 {
-                return Err(anyhow!("want subroute len 32, got {}", h.len()));
-            }
-            let subID: [u8; 32] = h[h.len() - 32..].try_into().unwrap();
-            sub = Some(subHandlerID(subID));
+            let (subID, rest) = splitSubroute(h)?;
+            sub = Some(subID);
             // Add if more modifications to h is needed
-            h = &h[..h.len() - 32];
+            h = rest;
         }
         Ok((sub, h))
     }
@@ -162,4 +145,29 @@ impl Default for pingMsg {
     fn default() -> Self {
         pingMsg { T: SystemTime::UNIX_EPOCH }
     }
+}
+
+// Verifies the trailing checksum of the message bytes `b` and returns `h` without it.
+#[inline]
+fn checkCrc<'a>(b: &[u8], h: &'a [u8]) -> Result<&'a [u8]> {
+    const hashLen: usize = 4;
+    if h.len() < hashLen {
+        return Err(anyhow!("want crc len 4, got {}", h.len()));
+    }
+    let got = xxhash_rust::xxh3::xxh3_64(&b[..b.len() - hashLen]) as u32;
+    let want = u32::from_le_bytes(h[h.len() - hashLen..].try_into().unwrap());
+    if got != want {
+        return Err(anyhow!("crc mismatch: 0x{want:08x} (given) != 0x{got:08x} (bytes)"));
+    }
+    Ok(&h[..h.len() - hashLen])
+}
+
+// Splits the trailing subroute off `h`.
+#[inline]
+fn splitSubroute(h: &[u8]) -> Result<(subHandlerID, &[u8])> {
+    if h.len() < 32 {
+        return Err(anyhow!("want subroute len 32, got {}", h.len()));
+    }
+    let subID: [u8; 32] = h[h.len() - 32..].try_into().unwrap();
+    Ok((subHandlerID(subID), &h[..h.len() - 32]))
 }

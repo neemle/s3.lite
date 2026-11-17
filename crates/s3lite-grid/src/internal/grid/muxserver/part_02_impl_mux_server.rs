@@ -40,22 +40,22 @@ impl muxServer {
     }
 
     // sendResponses will send responses to the client.
-    pub async fn sendResponses(&self, ctx: Ctx, mut toSend: mpsc::Receiver<Vec<u8>>, c: Arc<Connection>, handlerErr: Arc<PMutex<Option<RemoteErr>>>, mut outBlock: mpsc::Receiver<()>) {
+    pub async fn sendResponses(
+        &self,
+        mut toSend: mpsc::Receiver<Vec<u8>>,
+        handlerErr: Arc<PMutex<Option<RemoteErr>>>,
+        mut outBlock: mpsc::Receiver<()>,
+    ) {
         loop {
             // Process outgoing message.
-            let payload: Option<Vec<u8>>;
-            let ok: bool;
-            tokio::select! {
-                p = toSend.recv() => {
-                    ok = p.is_some();
-                    payload = p;
-                }
-                _ = ctx.cancelled() => {
+            let payload = tokio::select! {
+                p = toSend.recv() => p,
+                _ = self.ctx.cancelled() => {
                     return;
                 }
-            }
+            };
             tokio::select! {
-                _ = ctx.cancelled() => {
+                _ = self.ctx.cancelled() => {
                     return;
                 }
                 _ = outBlock.recv() => {}
@@ -63,50 +63,59 @@ impl muxServer {
             let mut msg = message {
                 MuxID: self.ID,
                 Op: OpMuxServerMsg,
-                Flags: c.baseFlags,
+                Flags: self.BaseFlags,
                 ..Default::default()
             };
-            if !ok {
-                let hErr = handlerErr.lock().clone();
-                if debugPrint {
-                    println!("muxServer: Mux {} send EOF {:?}", self.ID, hErr);
-                }
-                msg.Flags |= FlagEOF;
-                if let Some(hErr) = hErr {
-                    msg.Flags |= FlagPayloadIsErr;
-                    msg.Payload = Some(hErr.0.as_bytes().to_vec());
-                }
-                msg.setZeroPayloadFlag();
-                self.send(msg);
+            let Some(payload) = payload else {
+                self.sendEof(msg, &handlerErr);
                 return;
-            }
-            msg.Payload = Some(payload.unwrap());
+            };
+            msg.Payload = Some(payload);
             msg.setZeroPayloadFlag();
             self.send(msg);
         }
     }
 
+    // The handler is done: tell the client, with the error of the handler if it failed.
+    fn sendEof(&self, mut msg: message, handlerErr: &PMutex<Option<RemoteErr>>) {
+        let hErr = handlerErr.lock().clone();
+        if debugPrint {
+            println!("muxServer: Mux {} send EOF {:?}", self.ID, hErr);
+        }
+        msg.Flags |= FlagEOF;
+        if let Some(hErr) = hErr {
+            msg.Flags |= FlagPayloadIsErr;
+            msg.Payload = Some(hErr.0.as_bytes().to_vec());
+        }
+        msg.setZeroPayloadFlag();
+        self.send(msg);
+    }
+
     // handleRequests will handle the requests from the client and call the handler function.
-    pub async fn handleRequests(&self, ctx: Ctx, msg: message, send: mpsc::Sender<Vec<u8>>, handler: StreamHandler, handlerIn: Option<mpsc::Receiver<Vec<u8>>>) -> Option<RemoteErr> {
+    pub async fn handleRequests(
+        &self,
+        msg: message,
+        send: mpsc::Sender<Vec<u8>>,
+        handler: StreamHandler,
+        handlerIn: Option<mpsc::Receiver<Vec<u8>>>,
+    ) -> Option<RemoteErr> {
         let start = std::time::Instant::now();
         // TODO(port): Go recover() of handler panic; use catch_unwind on the future if needed.
-        let mut handlerErr: Option<RemoteErr> = None;
         let res = {
             use futures::FutureExt;
-            std::panic::AssertUnwindSafe((handler.Handle)(ctx.clone(), msg.Payload.clone().unwrap_or_default(), handlerIn, send)).catch_unwind().await
+            let payload = msg.Payload.clone().unwrap_or_default();
+            let call = (handler.Handle)(self.ctx.clone(), payload, handlerIn, send);
+            std::panic::AssertUnwindSafe(call).catch_unwind().await
         };
-        match res {
-            Ok(e) => {
-                // handlerErr is guarded by 'send' channel.
-                handlerErr = e;
-            }
+        let handlerErr = match res {
+            // handlerErr is guarded by 'send' channel.
+            Ok(e) => e,
             Err(r) => {
                 let r = panicText(r.as_ref());
-                gridLogIf(&ctx.clone(), anyhow!("grid handler ({:?}) panic: {}", msg.Handler, r));
-                let err = RemoteErr(format!("handler panic: {r}"));
-                handlerErr = Some(err);
+                gridLogIf(&self.ctx.clone(), anyhow!("grid handler ({:?}) panic: {}", msg.Handler, r));
+                Some(RemoteErr(format!("handler panic: {r}")))
             }
-        }
+        };
         if debugPrint {
             println!("Mux {} Handler took {:?}", self.ID, start.elapsed());
         }
@@ -168,27 +177,14 @@ impl muxServer {
         }
         // Note, on EOF no value can be sent.
         if msg.Flags & FlagEOF != Flags(0) {
-            if msg.Payload.as_ref().map(std::vec::Vec::len).unwrap_or(0) > 0 {
-                gridLogIf(&self.ctx.clone(), anyhow!("muxServer: EOF message with payload"));
-            }
-            let mut inb = self.inbound.lock();
-            if inb.is_some() {
-                *inb = None; // xioutil.SafeClose(m.inbound); m.inbound = nil
-            }
+            self.closeInbound(&msg);
             return;
         }
 
         if self.ctx.is_cancelled() {
             return;
         }
-        let sent = {
-            let inb = self.inbound.lock();
-            match inb.as_ref() {
-                Some(tx) => Some(tx.try_send(msg.Payload.clone().unwrap_or_default())),
-                None => None,
-            }
-        };
-        match sent {
+        match self.forwardInbound(&msg) {
             Some(Ok(())) => {
                 if debugPrint {
                     println!("muxServer: Sent seq {} to handler", msg.Seq);
@@ -198,6 +194,23 @@ impl muxServer {
                 self.disconnect_locked("handler blocked", &mut guard);
             }
         }
+    }
+
+    // The client sent EOF: no more inbound data.
+    fn closeInbound(&self, msg: &message) {
+        if msg.Payload.as_ref().map(std::vec::Vec::len).unwrap_or(0) > 0 {
+            gridLogIf(&self.ctx.clone(), anyhow!("muxServer: EOF message with payload"));
+        }
+        let mut inb = self.inbound.lock();
+        if inb.is_some() {
+            *inb = None; // xioutil.SafeClose(m.inbound); m.inbound = nil
+        }
+    }
+
+    // Hands the payload to the handler without blocking; None when the inbound channel is closed.
+    fn forwardInbound(&self, msg: &message) -> Option<std::result::Result<(), mpsc::error::TrySendError<Vec<u8>>>> {
+        let inb = self.inbound.lock();
+        inb.as_ref().map(|tx| tx.try_send(msg.Payload.clone().unwrap_or_default()))
     }
 
     pub fn unblockSend(&self, seq: u32) {

@@ -65,36 +65,7 @@ impl Stream {
     // apply backpressure or await channel sends without blocking a runtime thread).
     pub async fn ResultsAsync<Fut: std::future::Future<Output = Result<()>>>(&mut self, mut next: impl FnMut(Vec<u8>) -> Fut) -> Result<()> {
         let mut done = false;
-        let res: std::result::Result<(), Shared> = async {
-            let mut doneCh = true; // doneCh := s.ctx.Done(); set to nil after EOF
-            loop {
-                tokio::select! {
-                    _ = self.ctx.cancelled(), if doneCh => {
-                        let e = self.Cause();
-                        if !s3lite_errkit::has(&e, &StreamError::StreamEof) {
-                            return Err(Shared::new(e));
-                        }
-                        // Fall through to be sure we have returned all responses.
-                        doneCh = false;
-                    }
-                    resp = self.responses.recv() => {
-                        let Some(resp) = resp else {
-                            done = true;
-                            return Ok(());
-                        };
-                        let failure = match resp.Err {
-                            Some(rerr) => Some(rerr),
-                            None => next(resp.Msg.unwrap_or_default()).await.err(),
-                        };
-                        if let Some(failure) = failure {
-                            let shared = Shared::new(failure);
-                            if let Some(cancel) = &self.cancel { cancel.cancel_with_cause(Some(shared.error())); }
-                            return Err(shared);
-                        }
-                    }
-                }
-            }
-        }.await;
+        let res = self.deliverResponses(&mut next, &mut done).await;
         // defer func()
         if let Some(cancel) = &self.cancel {
             cancel.cancel_with_cause(res.as_ref().err().map(Shared::error));
@@ -105,6 +76,42 @@ impl Stream {
             while let Some(_) = self.responses.recv().await {}
         }
         res.map_err(|shared| shared.error())
+    }
+
+    // Calls `next` for every response until the stream ends (`done` is set when the response channel closed).
+    async fn deliverResponses<Fut: std::future::Future<Output = Result<()>>>(
+        &mut self,
+        next: &mut impl FnMut(Vec<u8>) -> Fut,
+        done: &mut bool,
+    ) -> std::result::Result<(), Shared> {
+        let mut doneCh = true; // doneCh := s.ctx.Done(); set to nil after EOF
+        loop {
+            tokio::select! {
+                _ = self.ctx.cancelled(), if doneCh => {
+                    let e = self.Cause();
+                    if !s3lite_errkit::has(&e, &StreamError::StreamEof) {
+                        return Err(Shared::new(e));
+                    }
+                    // Fall through to be sure we have returned all responses.
+                    doneCh = false;
+                }
+                resp = self.responses.recv() => {
+                    let Some(resp) = resp else {
+                        *done = true;
+                        return Ok(());
+                    };
+                    let failure = match resp.Err {
+                        Some(rerr) => Some(rerr),
+                        None => next(resp.Msg.unwrap_or_default()).await.err(),
+                    };
+                    if let Some(failure) = failure {
+                        let shared = Shared::new(failure);
+                        if let Some(cancel) = &self.cancel { cancel.cancel_with_cause(Some(shared.error())); }
+                        return Err(shared);
+                    }
+                }
+            }
+        }
     }
 
     // Done will return a channel that will be closed when the stream is done.

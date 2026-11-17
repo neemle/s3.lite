@@ -66,14 +66,7 @@ pub async fn readAllInto<S: tokio::io::AsyncRead + Unpin + Send>(mut b: Vec<u8>,
         };
         b.truncate(l + n);
         if let Some(err) = err {
-            if wsutil::IsEOF(&err) {
-                // errors.Is(err, io.EOF)
-                if want >= 0 && read + n as i64 != want {
-                    return Err(std::io::Error::from(std::io::ErrorKind::UnexpectedEof).into()); // io.ErrUnexpectedEOF
-                }
-                return Ok(b);
-            }
-            return Err(err.into());
+            return readEnded(b, err, read + n as i64, want);
         }
         read += n as i64;
         if want >= 0 && read == want {
@@ -81,6 +74,18 @@ pub async fn readAllInto<S: tokio::io::AsyncRead + Unpin + Send>(mut b: Vec<u8>,
             return Ok(b);
         }
     }
+}
+
+// The read ended with `err`: io.EOF ends the message, but not before `want` bytes (when given) were read.
+fn readEnded(b: Vec<u8>, err: std::io::Error, got: i64, want: i64) -> Result<Vec<u8>> {
+    if !wsutil::IsEOF(&err) {
+        return Err(err.into());
+    }
+    // errors.Is(err, io.EOF)
+    if want >= 0 && got != want {
+        return Err(std::io::Error::from(std::io::ErrorKind::UnexpectedEof).into()); // io.ErrUnexpectedEOF
+    }
+    Ok(b)
 }
 
 // getDeadline will truncate the deadline so it is at least 1ms and at most MaxDeadline.
@@ -191,7 +196,8 @@ pub fn ConnectWSWithRoutePath(dial: Option<ContextDialer>, auth: AuthFn, tls: Op
                 ("X-Minio-Time".to_string(), SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_nanos().to_string()),
             ];
             let target = wsParseURL(&toDial)?;
-            wsDial(ctx, dial, tls, &target, header, defaultDialTimeout).await
+            let o = wsDialOptions { dial, tls, timeout: defaultDialTimeout };
+            wsDial(ctx, o, &target, header).await
         }) as std::pin::Pin<Box<dyn std::future::Future<Output = Result<NetConn>> + Send>>
     })
 }
@@ -221,27 +227,38 @@ async fn wsDialTLS(conn: NetConn, host: &str, cfg: Option<Arc<rustls::ClientConf
 
 // wsDial is gobwas `Dialer.Dial` as the grid configures it: Timeout (dial and handshake together), NetDial, TLSConfig
 // and the extra handshake headers. The ctx cancels a dial in flight.
-pub async fn wsDial(ctx: Ctx, dial: Option<ContextDialer>, tls: Option<Arc<rustls::ClientConfig>>, target: &wsTarget, header: Vec<(String, String)>, timeout: Duration) -> Result<NetConn> {
-    let fut = async {
-        let conn: NetConn = match &dial {
-            Some(d) => d.DialContext(ctx.clone(), "tcp".to_string(), target.address.clone()).await.map_err(|e| crate::internal::http::goDialError(&target.address, e))?,
-            None => {
-                let s = tokio::net::TcpStream::connect(target.address.clone()).await?;
-                let _ = s.set_nodelay(true);
-                Box::new(s)
-            }
-        };
-        let mut conn = if target.secure { wsDialTLS(conn, &target.host, tls.clone()).await? } else { conn };
-        wsClientHandshake(&mut conn, target, &header).await?;
-        Ok::<NetConn, Error>(conn)
-    };
+pub struct wsDialOptions {
+    pub dial: Option<ContextDialer>,
+    pub tls: Option<Arc<rustls::ClientConfig>>,
+    pub timeout: Duration,
+}
+
+pub async fn wsDial(ctx: Ctx, o: wsDialOptions, target: &wsTarget, header: Vec<(String, String)>) -> Result<NetConn> {
     tokio::select! {
-        r = tokio::time::timeout(timeout, fut) => match r {
+        r = tokio::time::timeout(o.timeout, wsConnect(&ctx, &o, target, &header)) => match r {
             Ok(r) => r,
             Err(_) => Err(anyhow!("dial tcp {}: i/o timeout", target.address)),
         },
         _ = ctx.cancelled() => Err(ctx.cause_err().unwrap_or_else(|| anyhow::anyhow!("context canceled"))),
     }
+}
+
+// Dials the target (TLS for wss://) and runs the websocket handshake.
+async fn wsConnect(ctx: &Ctx, o: &wsDialOptions, target: &wsTarget, header: &[(String, String)]) -> Result<NetConn> {
+    let conn: NetConn = match &o.dial {
+        Some(d) => d
+            .DialContext(ctx.clone(), "tcp".to_string(), target.address.clone())
+            .await
+            .map_err(|e| crate::internal::http::goDialError(&target.address, e))?,
+        None => {
+            let s = tokio::net::TcpStream::connect(target.address.clone()).await?;
+            let _ = s.set_nodelay(true);
+            Box::new(s)
+        }
+    };
+    let mut conn = if target.secure { wsDialTLS(conn, &target.host, o.tls.clone()).await? } else { conn };
+    wsClientHandshake(&mut conn, target, header).await?;
+    Ok(conn)
 }
 
 // ValidateTokenFn must validate the token and return an error if it is invalid.

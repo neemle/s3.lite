@@ -57,107 +57,114 @@ impl muxClient {
             _ => return self.roundtrip(h, req).await,
         };
 
-        // Following trimming is needed for consistency between outputs with other internode traces.
-        let local = t.Local.trim_start_matches(httpsScheme);
-        let local = local.trim_start_matches(httpScheme).to_string();
-        let remote = t.Remote.trim_start_matches(httpsScheme);
-        let remote = remote.trim_start_matches(httpScheme).to_string();
-
         let start = Timestamp::now();
         let start_i = std::time::Instant::now();
         let body = bytesOrLength(&req);
         let resp = self.roundtrip(h, req.clone()).await;
-        let end = Timestamp::now();
-        let dur = start_i.elapsed();
-        let mut status = 200; // http.StatusOK
-        let mut errString = String::new();
-        if let Err(err) = &resp {
-            errString = err.to_string();
-            if IsRemoteErr(err).is_none() {
-                status = 500; // http.StatusInternalServerError
-            } else {
-                status = 400; // http.StatusBadRequest
-            }
-        }
-        let respb: Vec<u8> = match &resp {
-            Ok(r) => r.clone(),
-            Err(_) => Vec::new(),
-        };
-
-        let mut prefix = t.Prefix.clone();
-        if let Some(p) = handlerPrefixes.get(h.0 as usize)
-            && !p.is_empty() {
-                prefix = p.to_string();
-            }
-        let mut trace = admin_types::TraceInfo {
-            TraceType: t.TraceType,
-            FuncName: prefix + "." + &h.String(),
-            NodeName: remote,
-            Time: start,
-            Duration: dur,
-            Path: t.Subroute.clone(),
-            Error: errString,
-            Bytes: (req.len() + respb.len()) as i64,
-            HTTP: Some(admin_types::TraceHTTPStats {
-                ReqInfo: admin_types::TraceRequestInfo {
-                    Time: start,
-                    Proto: "grid".to_string(),
-                    Method: "REQ".to_string(),
-                    Client: local,
-                    Headers: Default::default(),
-                    Path: t.Subroute.clone(),
-                    Body: body.into_bytes(),
-                    ..Default::default()
-                },
-                RespInfo: admin_types::TraceResponseInfo {
-                    Time: end,
-                    Headers: Default::default(),
-                    StatusCode: status,
-                    Body: bytesOrLength(&respb).into_bytes(),
-                    ..Default::default()
-                },
-                CallStats: admin_types::TraceCallStats {
-                    InputBytes: req.len() as isize,
-                    OutputBytes: respb.len() as isize,
-                    TimeToFirstByte: dur,
-                    ..Default::default()
-                },
-                ..Default::default()
-            }),
-            ..Default::default()
-        };
+        let (end, dur) = (Timestamp::now(), start_i.elapsed());
+        let call = TracedCall { handler: h, start, end, dur, reqBody: body, reqLen: req.len(), resp: &resp };
+        let mut trace = t.traceInfo(call);
         // If the context contains a TraceParam, add it to the trace path.
-        let v = ctx.value::<TraceParam>();
         // Should match SingleHandler.Call checks.
-        // TODO(port): Go type switch over `any`; modelled with TraceParam enum.
-        match v {
-            Some(TraceParam::MSS(typed)) => {
-                trace.Path += &typed.ToQuery();
-            }
-            Some(TraceParam::MapStringString(typed)) => {
-                let m = MSS(Some(typed));
-                trace.Path += &m.ToQuery();
-            }
-            Some(TraceParam::URLValues(typed)) => {
-                trace.Path += &typed.Values().Encode();
-            }
-            Some(TraceParam::NoPayload) => {
-                trace.Path = format!("{}?payload={}", trace.Path, "*grid.NoPayload");
-            }
-            Some(TraceParam::Bytes) => {
-                trace.Path = format!("{}?payload={}", trace.Path, "*grid.Bytes");
-            }
-            Some(TraceParam::String(typed)) => {
-                trace.Path = format!("{}?{}", trace.Path, typed);
-            }
-            _ => {}
-        }
+        trace.Path = traceParamPath(std::mem::take(&mut trace.Path), ctx.value::<TraceParam>());
         if let Some(h) = trace.HTTP.as_mut() {
             h.ReqInfo.Path = trace.Path.clone();
         }
 
         t.Publisher.as_ref().unwrap().Publish(trace);
         resp
+    }
+}
+
+// What a traced roundtrip did.
+struct TracedCall<'a> {
+    handler: HandlerID,
+    start: Timestamp,
+    end: Timestamp,
+    dur: Duration,
+    reqBody: String,
+    reqLen: usize,
+    resp: &'a Result<Vec<u8>>,
+}
+
+impl<'a> TracedCall<'a> {
+    fn respBytes(&self) -> &'a [u8] {
+        self.resp.as_deref().unwrap_or_default()
+    }
+}
+
+impl tracer {
+    fn traceInfo(&self, c: TracedCall) -> admin_types::TraceInfo {
+        let (status, errString) = match c.resp {
+            Ok(_) => (200, String::new()), // http.StatusOK
+            // http.StatusBadRequest for errors of the remote, http.StatusInternalServerError otherwise
+            Err(err) => (if IsRemoteErr(err).is_none() { 500 } else { 400 }, err.to_string()),
+        };
+        let prefix = match handlerPrefixes.get(c.handler.0 as usize) {
+            Some(p) if !p.is_empty() => p.to_string(),
+            _ => self.Prefix.clone(),
+        };
+        admin_types::TraceInfo {
+            TraceType: self.TraceType,
+            FuncName: prefix + "." + &c.handler.String(),
+            NodeName: trimScheme(&self.Remote),
+            Time: c.start,
+            Duration: c.dur,
+            Path: self.Subroute.clone(),
+            Error: errString,
+            Bytes: (c.reqLen + c.respBytes().len()) as i64,
+            HTTP: Some(self.httpStats(c, status)),
+            ..Default::default()
+        }
+    }
+
+    fn httpStats(&self, c: TracedCall, status: i32) -> admin_types::TraceHTTPStats {
+        let respb = c.respBytes();
+        admin_types::TraceHTTPStats {
+            ReqInfo: admin_types::TraceRequestInfo {
+                Time: c.start,
+                Proto: "grid".to_string(),
+                Method: "REQ".to_string(),
+                Client: trimScheme(&self.Local),
+                Headers: Default::default(),
+                Path: self.Subroute.clone(),
+                Body: c.reqBody.into_bytes(),
+                ..Default::default()
+            },
+            RespInfo: admin_types::TraceResponseInfo {
+                Time: c.end,
+                Headers: Default::default(),
+                StatusCode: status,
+                Body: bytesOrLength(respb).into_bytes(),
+                ..Default::default()
+            },
+            CallStats: admin_types::TraceCallStats {
+                InputBytes: c.reqLen as isize,
+                OutputBytes: respb.len() as isize,
+                TimeToFirstByte: c.dur,
+                ..Default::default()
+            },
+            ..Default::default()
+        }
+    }
+}
+
+// Following trimming is needed for consistency between outputs with other internode traces.
+fn trimScheme(host: &str) -> String {
+    host.trim_start_matches(httpsScheme).trim_start_matches(httpScheme).to_string()
+}
+
+// The trace path of the request, with the parameters the context carries.
+// TODO(port): Go type switch over `any`; modelled with TraceParam enum.
+fn traceParamPath(path: String, v: Option<TraceParam>) -> String {
+    match v {
+        Some(TraceParam::MSS(typed)) => path + &typed.ToQuery(),
+        Some(TraceParam::MapStringString(typed)) => path + &MSS(Some(typed)).ToQuery(),
+        Some(TraceParam::URLValues(typed)) => path + &typed.Values().Encode(),
+        Some(TraceParam::NoPayload) => format!("{}?payload={}", path, "*grid.NoPayload"),
+        Some(TraceParam::Bytes) => format!("{}?payload={}", path, "*grid.Bytes"),
+        Some(TraceParam::String(typed)) => format!("{}?{}", path, typed),
+        None => path,
     }
 }
 

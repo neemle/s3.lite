@@ -8,126 +8,152 @@ use super::*;
 impl muxClient {
 
     pub(super) async fn handleTwowayRequestsLoop(&self, errResp: &ChanTx<Response>, requests: &mut mpsc::Receiver<Vec<u8>>) {
-        let mut errState = false;
-
-        let mut pingTimer: Option<tokio::time::Interval> = None;
-        if self.deadline.lock().is_zero() || *self.deadline.lock() > self.clientPingInterval {
-            let ticker = tokio::time::interval_at(tokio::time::Instant::now() + self.clientPingInterval, self.clientPingInterval);
-            pingTimer = Some(ticker);
-            self.LastPong.store(unix_nano_now(), Ordering::SeqCst);
-        }
+        let mut pingTimer = self.startPingTimer();
 
         // Listen for client messages.
-        'reqLoop: while !errState {
+        if !self.forwardRequests(errResp, requests, &mut pingTimer).await {
+            // Drain requests.
+            while let Ok(r) = requests.try_recv() {
+                PutByteBuffer(r);
+            }
+            return;
+        }
+
+        // EOF is sent: keep pinging until the stream ends.
+        loop {
             tokio::select! {
                 _ = self.ctx.cancelled() => {
-                    if debugPrint {
-                        println!("Client sending disconnect to mux {}", self.MuxID.load(Ordering::SeqCst));
-                    }
-                    self.addErrorNonBlockingClose(errResp, self.ctx.cause_err().unwrap_or_else(|| anyhow::anyhow!("context canceled")));
-                    errState = true;
-                    continue;
+                    self.closeOnCancelLogged(errResp);
+                    return;
                 }
                 _ = tickOpt(&mut pingTimer) => {
                     if !self.doPing(errResp) {
-                        errState = true;
-                        continue;
-                    }
-                }
-                req = requests.recv() => {
-                    let Some(req) = req else {
-                        // Done send EOF
-                        if debugPrint {
-                            println!("Client done, sending EOF to mux {}", self.MuxID.load(Ordering::SeqCst));
-                        }
-                        let mut msg = message {
-                            Op: OpMuxClientMsg,
-                            MuxID: self.MuxID.load(Ordering::SeqCst),
-                            Flags: FlagEOF,
-                            ..Default::default()
-                        };
-                        msg.setZeroPayloadFlag();
-                        let err = self.send(msg);
-                        if let Err(err) = err {
-                            self.addErrorNonBlockingClose(errResp, err);
-                        }
-                        break 'reqLoop;
-                    };
-                    // Grab a send token.
-                    let outBlock = self.outBlock.lock().clone();
-                    loop {
-                        // sendReq:
-                        tokio::select! {
-                            _ = self.ctx.cancelled() => {
-                                self.addErrorNonBlockingClose(errResp, self.ctx.cause_err().unwrap_or_else(|| anyhow::anyhow!("context canceled")));
-                                errState = true;
-                                continue 'reqLoop;
-                            }
-                            _ = tickOpt(&mut pingTimer) => {
-                                if !self.doPing(errResp) {
-                                    errState = true;
-                                    continue 'reqLoop;
-                                }
-                                continue; // goto sendReq
-                            }
-                            p = async {
-                                match &outBlock {
-                                    Some(ob) => ob.sem.acquire().await.map(tokio::sync::SemaphorePermit::forget).ok(),
-                                    None => futures::future::pending::<Option<()>>().await,
-                                }
-                            } => {
-                                let _ = p;
-                                break;
-                            }
-                        }
-                    }
-                    let mut msg = message {
-                        Op: OpMuxClientMsg,
-                        MuxID: self.MuxID.load(Ordering::SeqCst),
-                        Seq: 1,
-                        Payload: Some(req),
-                        ..Default::default()
-                    };
-                    msg.setZeroPayloadFlag();
-                    let payload = msg.Payload.clone();
-                    let err = self.send(msg);
-                    if let Some(p) = payload {
-                        PutByteBuffer(p);
-                    }
-                    if let Err(err) = err {
-                        self.addErrorNonBlockingClose(errResp, err);
-                        errState = true;
-                        continue;
-                    }
-                }
-            }
-        }
-
-        if errState {
-            // Drain requests.
-            loop {
-                match requests.try_recv() {
-                    Ok(r) => {
-                        PutByteBuffer(r);
-                    }
-                    Err(_) => {
                         return;
                     }
                 }
             }
         }
+    }
 
-        while !errState {
+    // Sends the requests of the client to the server until they end (true, EOF sent) or the stream failed (false).
+    async fn forwardRequests(
+        &self,
+        errResp: &ChanTx<Response>,
+        requests: &mut mpsc::Receiver<Vec<u8>>,
+        pingTimer: &mut Option<tokio::time::Interval>,
+    ) -> bool {
+        loop {
             tokio::select! {
                 _ = self.ctx.cancelled() => {
-                    if debugPrint {
-                        println!("Client sending disconnect to mux {}", self.MuxID.load(Ordering::SeqCst));
-                    }
-                    self.addErrorNonBlockingClose(errResp, self.ctx.cause_err().unwrap_or_else(|| anyhow::anyhow!("context canceled")));
-                    return;
+                    self.closeOnCancelLogged(errResp);
+                    return false;
                 }
-                _ = tickOpt(&mut pingTimer) => {
-                    errState = !self.doPing(errResp);
+                _ = tickOpt(&mut *pingTimer) => {
+                    if !self.doPing(errResp) {
+                        return false;
+                    }
+                }
+                req = requests.recv() => {
+                    let Some(req) = req else {
+                        self.sendRequestsEof(errResp);
+                        return true;
+                    };
+                    if !self.sendRequest(errResp, req, pingTimer).await {
+                        return false;
+                    }
+                }
+            }
+        }
+    }
+
+    fn closeOnCancelLogged(&self, errResp: &ChanTx<Response>) {
+        if debugPrint {
+            println!("Client sending disconnect to mux {}", self.MuxID.load(Ordering::SeqCst));
+        }
+        self.closeOnCancel(errResp);
+    }
+
+    fn closeOnCancel(&self, errResp: &ChanTx<Response>) {
+        let cause = self.ctx.cause_err().unwrap_or_else(|| anyhow::anyhow!("context canceled"));
+        self.addErrorNonBlockingClose(errResp, cause);
+    }
+
+    // Done send EOF
+    fn sendRequestsEof(&self, errResp: &ChanTx<Response>) {
+        if debugPrint {
+            println!("Client done, sending EOF to mux {}", self.MuxID.load(Ordering::SeqCst));
+        }
+        let mut msg = message {
+            Op: OpMuxClientMsg,
+            MuxID: self.MuxID.load(Ordering::SeqCst),
+            Flags: FlagEOF,
+            ..Default::default()
+        };
+        msg.setZeroPayloadFlag();
+        let err = self.send(msg);
+        if let Err(err) = err {
+            self.addErrorNonBlockingClose(errResp, err);
+        }
+    }
+
+    // Sends one request message once a send token is available; false when the stream failed.
+    async fn sendRequest(
+        &self,
+        errResp: &ChanTx<Response>,
+        req: Vec<u8>,
+        pingTimer: &mut Option<tokio::time::Interval>,
+    ) -> bool {
+        if !self.acquireSendToken(errResp, pingTimer).await {
+            return false;
+        }
+        let mut msg = message {
+            Op: OpMuxClientMsg,
+            MuxID: self.MuxID.load(Ordering::SeqCst),
+            Seq: 1,
+            Payload: Some(req),
+            ..Default::default()
+        };
+        msg.setZeroPayloadFlag();
+        let payload = msg.Payload.clone();
+        let err = self.send(msg);
+        if let Some(p) = payload {
+            PutByteBuffer(p);
+        }
+        let Err(err) = err else {
+            return true;
+        };
+        self.addErrorNonBlockingClose(errResp, err);
+        false
+    }
+
+    // Grab a send token; false when the stream failed while waiting for it.
+    async fn acquireSendToken(
+        &self,
+        errResp: &ChanTx<Response>,
+        pingTimer: &mut Option<tokio::time::Interval>,
+    ) -> bool {
+        let outBlock = self.outBlock.lock().clone();
+        loop {
+            // sendReq:
+            tokio::select! {
+                _ = self.ctx.cancelled() => {
+                    self.closeOnCancel(errResp);
+                    return false;
+                }
+                _ = tickOpt(&mut *pingTimer) => {
+                    if !self.doPing(errResp) {
+                        return false;
+                    }
+                    continue; // goto sendReq
+                }
+                p = async {
+                    match &outBlock {
+                        Some(ob) => ob.sem.acquire().await.map(tokio::sync::SemaphorePermit::forget).ok(),
+                        None => futures::future::pending::<Option<()>>().await,
+                    }
+                } => {
+                    let _ = p;
+                    return true;
                 }
             }
         }
@@ -236,27 +262,27 @@ impl muxClient {
             Some(tx) => tx.try_send(r),
             None => Err(r),
         };
-        match sent {
-            Ok(()) => {
-                if hasErr {
-                    if debugPrint {
-                        println!("Closing mux {} due to error", self.MuxID.load(Ordering::SeqCst));
-                    }
-                    self.closeLocked(&mut st);
-                }
-                true
+        if sent.is_ok() {
+            if hasErr {
+                self.closeDueToError(&mut st);
             }
-            Err(_) => {
-                if self.stateless.load(Ordering::SeqCst) {
-                    // Drop message if not stateful.
-                    return false;
-                }
-                let err = anyhow!("INTERNAL ERROR: Response was blocked");
-                gridLogIf(&self.ctx, err);
-                self.closeLocked(&mut st);
-                false
-            }
+            return true;
         }
+        if self.stateless.load(Ordering::SeqCst) {
+            // Drop message if not stateful.
+            return false;
+        }
+        let err = anyhow!("INTERNAL ERROR: Response was blocked");
+        gridLogIf(&self.ctx, err);
+        self.closeLocked(&mut st);
+        false
+    }
+
+    fn closeDueToError(&self, st: &mut muxClientResp) {
+        if debugPrint {
+            println!("Closing mux {} due to error", self.MuxID.load(Ordering::SeqCst));
+        }
+        self.closeLocked(st);
     }
 
     pub fn close(&self) {
