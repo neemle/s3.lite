@@ -99,7 +99,7 @@ impl IAMSys {
                 self.store().GetBucketUsers(bucket)
             }
             _ = ctx.cancelled() => {
-                Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into())
+                Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)))
             }
         }
     }
@@ -114,7 +114,7 @@ impl IAMSys {
                 Ok(self.store().GetUsers())
             }
             _ = ctx.cancelled() => {
-                Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into())
+                Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)))
             }
         }
     }
@@ -143,7 +143,7 @@ impl IAMSys {
                 Ok(ldapUsers)
             }
             _ = ctx.cancelled() => {
-                Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into())
+                Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)))
             }
         }
     }
@@ -226,7 +226,7 @@ impl IAMSys {
                 Ok(pe)
             }
             _ = ctx.cancelled() => {
-                Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into())
+                Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)))
             }
         }
     }
@@ -307,7 +307,7 @@ impl IAMSys {
                 Ok(pe)
             }
             _ = ctx.cancelled() => {
-                Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into())
+                Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)))
             }
         }
     }

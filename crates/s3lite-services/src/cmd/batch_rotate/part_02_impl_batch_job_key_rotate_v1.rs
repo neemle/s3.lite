@@ -152,7 +152,7 @@ impl BatchJobKeyRotateV1 {
                 oi.UserDefined.remove(crypto::MetaContext);
                 oi.UserDefined.remove(&format!("{ReservedMetadataPrefix}compression"));
                 oi.UserDefined.remove(&format!("{ReservedMetadataPrefix}actual-size"));
-                oi.UserDefined.extend(encMetadata.into_iter());
+                oi.UserDefined.extend(encMetadata);
 
                 let targetSize = ObjectInfo { Size: actualSize, ..Default::default() }.EncryptedSize();
                 let wrapped = batchRotateTagged { inner: encReader, tag: rawReader.clone() };
@@ -181,7 +181,7 @@ impl BatchJobKeyRotateV1 {
                 oi.UserDefined.remove(crypto::MetaKeyID);
                 oi.UserDefined.remove(crypto::MetaDataEncryptionKey);
                 oi.UserDefined.remove(crypto::MetaContext);
-                oi.UserDefined.extend(encMetadata.into_iter());
+                oi.UserDefined.extend(encMetadata);
             }
             // The rewrite replaces the stored metadata with UserDefined, which a
             // read returns without the tags and the expiry: keep them.

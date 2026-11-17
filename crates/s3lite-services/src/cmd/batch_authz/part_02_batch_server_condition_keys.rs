@@ -225,7 +225,7 @@ impl batchJobPrincipal {
             has && !allowed
         };
         if let Some(plugin) = plugin {
-            let ok = match plugin.IsAllowedContext(CancellationToken::from(ctx.to_token()), args.clone()).await {
+            let ok = match plugin.IsAllowedContext(ctx.to_token(), args.clone()).await {
                 Ok(ok) => ok,
                 Err(err) => return Err(batchUnavailable("authorization plugin", Some(err)).unwrap()),
             };

@@ -355,7 +355,7 @@ impl erasureObjects {
                             if !inlineBuffers.is_empty() {
                                 let mut buf = grid::GetByteBufferCap(erasure.ShardFileSize(latestMeta.Size) as usize + 64);
                                 buf.clear();
-                                inlineBuffers[i] = Some(Arc::new(std::sync::Mutex::new(buf.into())));
+                                inlineBuffers[i] = Some(Arc::new(std::sync::Mutex::new(buf)));
                                 // TODO(port): Go defers grid.PutByteBuffer(buf) here (buffer aliases bytes.Buffer)
 
                                 writers[i] = Some(newStreamingBitrotWriterBuffer(inlineBuffers[i].clone().unwrap(), DefaultBitrotAlgorithm, erasure.ShardSize()));

@@ -108,7 +108,7 @@ impl erasureObjects {
                     return Err(e);
                 }
             }
-            fi.Metadata.extend(objInfo.UserDefined.clone().into_iter());
+            fi.Metadata.extend(objInfo.UserDefined.clone());
             fi.ModTime = opts.MTime;
             fi.VersionID = opts.VersionID.clone();
 
@@ -189,7 +189,7 @@ impl erasureObjects {
             fi.ReplicationState = opts.PutReplicationState();
             let tsKey = format!("{ReservedMetadataPrefixLower}{TaggingTimestamp}");
             let stamp = monotonicMetadataTimestamp(&opts.UserDefined.get(&tsKey).cloned().unwrap_or_default(), &fi.Metadata.get(&tsKey).cloned().unwrap_or_default());
-            fi.Metadata.extend(opts.UserDefined.clone().into_iter());
+            fi.Metadata.extend(opts.UserDefined.clone());
             if !stamp.is_empty() {
                 fi.Metadata.insert(tsKey, stamp);
             }

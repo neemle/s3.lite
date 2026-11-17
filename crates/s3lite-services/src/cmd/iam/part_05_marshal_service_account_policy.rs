@@ -61,10 +61,10 @@ impl IAMSys {
         }
 
         if !opts.accessKey.is_empty() && opts.secretKey.is_empty() {
-            return Err(anyhow::Error::new(auth::CredentialError::NoSecretKeyWithAccessKey).into());
+            return Err(anyhow::Error::new(auth::CredentialError::NoSecretKeyWithAccessKey));
         }
         if !opts.secretKey.is_empty() && opts.accessKey.is_empty() {
-            return Err(anyhow::Error::new(auth::CredentialError::NoAccessKeyWithSecretKey).into());
+            return Err(anyhow::Error::new(auth::CredentialError::NoAccessKeyWithSecretKey));
         }
 
         let policyBuf = marshalServiceAccountPolicy(opts.sessionPolicy.as_ref())?.unwrap_or_default();
@@ -202,7 +202,7 @@ impl IAMSys {
                 self.store().ListServiceAccounts(ctx, accessKey).await
             }
             _ = ctx.cancelled() => {
-                Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into())
+                Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)))
             }
         }
     }
@@ -218,7 +218,7 @@ impl IAMSys {
                 self.store().ListTempAccounts(ctx, accessKey).await
             }
             _ = ctx.cancelled() => {
-                Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into())
+                Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)))
             }
         }
     }
@@ -234,7 +234,7 @@ impl IAMSys {
                 self.store().ListSTSAccounts(ctx, accessKey).await
             }
             _ = ctx.cancelled() => {
-                Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into())
+                Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)))
             }
         }
     }
@@ -250,7 +250,7 @@ impl IAMSys {
                 self.store().ListAccessKeys(ctx).await
             }
             _ = ctx.cancelled() => {
-                Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into())
+                Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)))
             }
         }
     }

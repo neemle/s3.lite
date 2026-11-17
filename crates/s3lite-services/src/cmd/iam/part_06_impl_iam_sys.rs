@@ -129,15 +129,15 @@ impl IAMSys {
         }
 
         if !auth::IsAccessKeyValid(accessKey) {
-            return Err(anyhow::Error::new(auth::CredentialError::InvalidAccessKeyLength).into());
+            return Err(anyhow::Error::new(auth::CredentialError::InvalidAccessKeyLength));
         }
 
         if auth::ContainsReservedChars(accessKey) {
-            return Err(anyhow::Error::new(auth::CredentialError::ContainsReservedChars).into());
+            return Err(anyhow::Error::new(auth::CredentialError::ContainsReservedChars));
         }
 
         if !auth::IsSecretKeyValid(&ureq.SecretKey) {
-            return Err(anyhow::Error::new(auth::CredentialError::InvalidSecretKeyLength).into());
+            return Err(anyhow::Error::new(auth::CredentialError::InvalidSecretKeyLength));
         }
 
         let updatedAt = self.store().AddUser(ctx, accessKey, ureq).await?;
@@ -157,11 +157,11 @@ impl IAMSys {
         }
 
         if !auth::IsAccessKeyValid(accessKey) {
-            return Err(anyhow::Error::new(auth::CredentialError::InvalidAccessKeyLength).into());
+            return Err(anyhow::Error::new(auth::CredentialError::InvalidAccessKeyLength));
         }
 
         if !auth::IsSecretKeyValid(secretKey) {
-            return Err(anyhow::Error::new(auth::CredentialError::InvalidSecretKeyLength).into());
+            return Err(anyhow::Error::new(auth::CredentialError::InvalidSecretKeyLength));
         }
 
         self.store().UpdateUserSecretKey(ctx, accessKey, secretKey).await
