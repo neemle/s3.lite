@@ -80,14 +80,6 @@ pub fn registerAPIRouter(app: &'static AppState, router: &mux::Router) {
 
         // Bucket operations
 
-        // GetBucketLocation
-        router.Methods(&[http::MethodGet]).
-            HandlerFunc(api.s3APIMiddleware(mv!(api, GetBucketLocationHandler), &[])).
-            Queries(&["location", ""]);
-        // GetBucketVersioning
-        router.Methods(&[http::MethodGet]).
-            HandlerFunc(api.s3APIMiddleware(mv!(api, GetBucketVersioningHandler), &[])).
-            Queries(&["versioning", ""]);
         // ListenNotification
         router.Methods(&[http::MethodGet]).
             HandlerFunc(api.s3APIMiddleware(mv!(api, ListenNotificationHandler), &[noThrottleS3HFlag, traceHdrsS3HFlag])).
@@ -98,84 +90,15 @@ pub fn registerAPIRouter(app: &'static AppState, router: &mux::Router) {
             Queries(&["replication-reset-status", ""]);
 
         // Dummy Bucket Calls
-        // GetBucketACL -- this is a dummy call.
-        router.Methods(&[http::MethodGet]).
-            HandlerFunc(api.s3APIMiddleware(mv!(api, GetBucketACLHandler), &[])).
-            Queries(&["acl", ""]);
-        // PutBucketACL -- this is a dummy call.
-        router.Methods(&[http::MethodPut]).
-            HandlerFunc(api.s3APIMiddleware(mv!(api, PutBucketACLHandler), &[])).
-            Queries(&["acl", ""]);
-        // GetBucketWebsiteHandler - this is a dummy call.
-        router.Methods(&[http::MethodGet]).
-            HandlerFunc(api.s3APIMiddleware(mv!(api, GetBucketWebsiteHandler), &[])).
-            Queries(&["website", ""]);
-        // GetBucketAccelerateHandler - this is a dummy call.
-        router.Methods(&[http::MethodGet]).
-            HandlerFunc(api.s3APIMiddleware(mv!(api, GetBucketAccelerateHandler), &[])).
-            Queries(&["accelerate", ""]);
-        // GetBucketRequestPaymentHandler - this is a dummy call.
-        router.Methods(&[http::MethodGet]).
-            HandlerFunc(api.s3APIMiddleware(mv!(api, GetBucketRequestPaymentHandler), &[])).
-            Queries(&["requestPayment", ""]);
-        // GetBucketLoggingHandler - this is a dummy call.
-        router.Methods(&[http::MethodGet]).
-            HandlerFunc(api.s3APIMiddleware(mv!(api, GetBucketLoggingHandler), &[])).
-            Queries(&["logging", ""]);
-
-        // GetBucketTaggingHandler
-        router.Methods(&[http::MethodGet]).
-            HandlerFunc(api.s3APIMiddleware(mv!(api, GetBucketTaggingHandler), &[])).
-            Queries(&["tagging", ""]);
-        // DeleteBucketWebsiteHandler
-        router.Methods(&[http::MethodDelete]).
-            HandlerFunc(api.s3APIMiddleware(mv!(api, DeleteBucketWebsiteHandler), &[])).
-            Queries(&["website", ""]);
-        // DeleteBucketTaggingHandler
-        router.Methods(&[http::MethodDelete]).
-            HandlerFunc(api.s3APIMiddleware(mv!(api, DeleteBucketTaggingHandler), &[])).
-            Queries(&["tagging", ""]);
-
-        // ListObjectsV2M
-        router.Methods(&[http::MethodGet]).
-            HandlerFunc(api.s3APIMiddleware(mv!(api, ListObjectsV2MHandler), &[])).
-            Queries(&["list-type", "2", "metadata", "true"]);
-        // ListObjectsV2
-        router.Methods(&[http::MethodGet]).
-            HandlerFunc(api.s3APIMiddleware(mv!(api, ListObjectsV2Handler), &[])).
-            Queries(&["list-type", "2"]);
-        // ListObjectVersions
-        router.Methods(&[http::MethodGet]).
-            HandlerFunc(api.s3APIMiddleware(mv!(api, ListObjectVersionsMHandler), &[])).
-            Queries(&["versions", "", "metadata", "true"]);
-        // ListObjectVersions
-        router.Methods(&[http::MethodGet]).
-            HandlerFunc(api.s3APIMiddleware(mv!(api, ListObjectVersionsHandler), &[])).
-            Queries(&["versions", ""]);
 
 
-        // PutBucketTaggingHandler
-        router.Methods(&[http::MethodPut]).
-            HandlerFunc(api.s3APIMiddleware(mv!(api, PutBucketTaggingHandler), &[])).
-            Queries(&["tagging", ""]);
-        // PutBucketVersioning
-        router.Methods(&[http::MethodPut]).
-            HandlerFunc(api.s3APIMiddleware(mv!(api, PutBucketVersioningHandler), &[])).
-            Queries(&["versioning", ""]);
+
+
         // ResetBucketReplicationStart - s3.lite extension API
         router.Methods(&[http::MethodPut]).
             HandlerFunc(api.s3APIMiddleware(mv!(api, ResetBucketReplicationStartHandler), &[])).
             Queries(&["replication-reset", ""]);
 
-        // PutBucket
-        router.Methods(&[http::MethodPut]).
-            HandlerFunc(api.s3APIMiddleware(mv!(api, PutBucketHandler), &[]));
-        // HeadBucket
-        router.Methods(&[http::MethodHead]).
-            HandlerFunc(api.s3APIMiddleware(mv!(api, HeadBucketHandler), &[]));
-        // DeleteBucket
-        router.Methods(&[http::MethodDelete]).
-            HandlerFunc(api.s3APIMiddleware(mv!(api, DeleteBucketHandler), &[]));
 
         // s3.lite extension API for replication.
         //
@@ -199,9 +122,6 @@ pub fn registerAPIRouter(app: &'static AppState, router: &mux::Router) {
                 Queries(&r.queries);
         }
 
-        // S3 ListObjectsV1 (Legacy)
-        router.Methods(&[http::MethodGet]).
-            HandlerFunc(api.s3APIMiddleware(mv!(api, ListObjectsV1Handler), &[]));
     }
 
     // Root operation
@@ -211,14 +131,9 @@ pub fn registerAPIRouter(app: &'static AppState, router: &mux::Router) {
         HandlerFunc(api.s3APIMiddleware(mv!(api, ListenNotificationHandler), &[noThrottleS3HFlag, traceHdrsS3HFlag])).
         Queries(&["events", "{events:.*}"]);
 
-    // ListBuckets
-    apiRouter.Methods(&[http::MethodGet]).Path(SlashSeparator).
-        HandlerFunc(api.s3APIMiddleware(mv!(api, ListBucketsHandler), &[]));
 
     // S3 browser with signature v4 adds '//' for ListBuckets request, so rather
     // than failing with UnknownAPIRequest we simply handle it for now.
-    apiRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", SlashSeparator, SlashSeparator)).
-        HandlerFunc(api.s3APIMiddleware(mv!(api, ListBucketsHandler), &[]));
 
     // If none of the routes match add default error handler routes
     apiRouter.SetNotFoundHandler(collectAPIStats(app, "notfound", httpTraceAll(HandlerFunc::from_async(move |w, r| Box::pin(errorResponseHandler(app, w, r))))));

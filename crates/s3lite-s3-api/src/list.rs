@@ -1,73 +1,58 @@
-//! ListObjectsV2: the arguments are validated like the old handler does, the keys are url-encoded on request, the
-//! continuation tokens travel base64-encoded.
-use s3lite_types::reloc::api_errors::{ErrIncorrectContinuationToken, ErrInvalidEncodingMethod, ErrInvalidMaxKeys, ErrInvalidObjectName, ErrNotImplemented};
-use crate::convert::{etag, ts};
+//! ListObjectsV2: the arguments are validated like `ListObjectsV2Handler` does, the keys are url-encoded on request, the
+//! continuation tokens travel base64-encoded and the owner is shown on request (`fetch-owner`).
 use crate::ctx::Cx;
 use crate::errors::from_code;
+use crate::list_common::{named, object_of, owner, reveal_etags, View};
 use base64::Engine as _;
 use s3lite_ports::ports::object::ListObjectsV2Args;
-use s3lite_services::cmd::{app, s3EncodeName, DecryptETags};
-use s3lite_kernel::domain::kernel::objnames::IsValidObjectPrefix;
 use s3lite_types::cmd::ListObjectsV2Info;
-use s3s::dto::{CommonPrefix, EncodingType, ListObjectsV2Input, ListObjectsV2Output, Object, ObjectStorageClass};
+use s3lite_types::reloc::api_errors::ErrIncorrectContinuationToken;
+use s3s::dto::{ListObjectsV2Input, ListObjectsV2Output};
 use s3s::{S3Request, S3Response, S3Result};
 
-const DEFAULT_MAX_KEYS: i32 = 1000;
-
-/// The query of one listing, in the shape the object layer takes it.
+/// The query of one listing: what the view holds, the decoded continuation token, the start key and the owner switch.
 struct Query {
     bucket: String,
-    prefix: String,
+    view: View,
     token: String,
     start_after: String,
-    delimiter: String,
-    encoding: String,
-    max_keys: i32,
     fetch_owner: bool,
 }
 
 impl Query {
     fn of(i: &ListObjectsV2Input) -> S3Result<Query> {
-        let raw = i.continuation_token.clone().unwrap_or_default();
-        if i.continuation_token.is_some() && raw.is_empty() {
-            return Err(from_code(ErrIncorrectContinuationToken));
-        }
+        let view = View::of(i.prefix.as_ref(), i.delimiter.as_ref(), i.encoding_type.as_ref(), i.max_keys);
+        let token = decode_token(i.continuation_token.as_deref())?;
+        view.check(&token)?;
         Ok(Query {
             bucket: i.bucket.clone(),
-            prefix: i.prefix.clone().unwrap_or_default(),
-            token: decode_token(&raw)?,
+            view,
+            token,
             start_after: i.start_after.clone().unwrap_or_default(),
-            delimiter: i.delimiter.clone().unwrap_or_default(),
-            encoding: i.encoding_type.as_ref().map(|e| e.as_str().to_string()).unwrap_or_default(),
-            max_keys: i.max_keys.unwrap_or(DEFAULT_MAX_KEYS),
             fetch_owner: i.fetch_owner.unwrap_or(false),
         })
     }
 
-    fn validate(&self) -> S3Result<()> {
-        if self.max_keys < 0 {
-            return Err(from_code(ErrInvalidMaxKeys));
+    fn args(&self) -> ListObjectsV2Args<'_> {
+        ListObjectsV2Args {
+            bucket: &self.bucket,
+            prefix: &self.view.prefix,
+            continuationToken: &self.token,
+            delimiter: &self.view.delimiter,
+            maxKeys: self.view.max_keys,
+            fetchOwner: self.fetch_owner,
+            startAfter: &self.start_after,
         }
-        if !self.encoding.is_empty() && !self.encoding.eq_ignore_ascii_case("url") {
-            return Err(from_code(ErrInvalidEncodingMethod));
-        }
-        if !IsValidObjectPrefix(&self.prefix) {
-            return Err(from_code(ErrInvalidObjectName));
-        }
-        if !self.token.is_empty() && !self.token.starts_with(&self.prefix) {
-            return Err(from_code(ErrNotImplemented));
-        }
-        Ok(())
     }
 }
 
-fn decode_token(raw: &str) -> S3Result<String> {
+/// A continuation token that is present must not be empty and must be base64 (the object layer's token is opaque to clients).
+fn decode_token(raw: Option<&str>) -> S3Result<String> {
+    let Some(raw) = raw else { return Ok(String::new()) };
     if raw.is_empty() {
-        return Ok(String::new());
+        return Err(from_code(ErrIncorrectContinuationToken));
     }
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(raw)
-        .map_err(|_| from_code(ErrIncorrectContinuationToken))?;
+    let bytes = base64::engine::general_purpose::STANDARD.decode(raw).map_err(|_| from_code(ErrIncorrectContinuationToken))?;
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
@@ -76,59 +61,30 @@ fn encode_token(token: &str) -> Option<String> {
 }
 
 pub(crate) async fn list_objects_v2(req: S3Request<ListObjectsV2Input>) -> S3Result<S3Response<ListObjectsV2Output>> {
+    let cx = Cx::of("ListObjectsV2", &req, &req.input.bucket, "")?;
     let q = Query::of(&req.input)?;
-    let cx = Cx::of("ListObjectsV2", &req, &q.bucket, "")?;
-    q.validate()?;
-    let args = ListObjectsV2Args {
-        bucket: &q.bucket,
-        prefix: &q.prefix,
-        continuationToken: &q.token,
-        delimiter: &q.delimiter,
-        maxKeys: q.max_keys,
-        fetchOwner: q.fetch_owner,
-        startAfter: &q.start_after,
-    };
-    let mut info = cx.objects.ListObjectsV2(&cx.ctx, args).await.map_err(|e| cx.fail(&e))?;
-    DecryptETags(&cx.ctx.to_token(), app().cfg.kms.as_ref().as_deref(), &mut info.Objects)
-        .await
-        .map_err(|e| cx.fail(&e))?;
-    Ok(S3Response::new(output(&q, info)))
+    let mut info = cx.objects.ListObjectsV2(&cx.ctx, q.args()).await.map_err(|e| cx.fail(&e))?;
+    reveal_etags(&cx, &mut info.Objects).await?;
+    Ok(S3Response::new(output(&cx, &q, &info)))
 }
 
-fn output(q: &Query, info: ListObjectsV2Info) -> ListObjectsV2Output {
-    let enc = |s: &str| s3EncodeName(s, &q.encoding);
-    let contents: Vec<Object> = info
-        .Objects
-        .iter()
-        .filter(|o| !o.Name.is_empty())
-        .map(|o| Object {
-            key: Some(enc(&o.Name)),
-            last_modified: Some(ts(&o.ModTime)),
-            e_tag: etag(&o.ETag),
-            size: Some(o.Size),
-            storage_class: Some(ObjectStorageClass::from(storage_class(&o.StorageClass))),
-            ..Default::default()
-        })
-        .collect();
-    let prefixes: Vec<CommonPrefix> =
-        info.Prefixes.iter().map(|p| CommonPrefix { prefix: Some(enc(p)) }).collect();
+fn output(cx: &Cx, q: &Query, info: &ListObjectsV2Info) -> ListObjectsV2Output {
+    let who = q.fetch_owner.then(owner);
+    let contents: Vec<_> = named(&info.Objects).map(|o| object_of(cx, &q.view, o, who.clone())).collect();
+    let prefixes = q.view.common_prefixes(&info.Prefixes);
     ListObjectsV2Output {
         name: Some(q.bucket.clone()),
-        prefix: Some(enc(&q.prefix)),
-        delimiter: (!q.delimiter.is_empty()).then(|| enc(&q.delimiter)),
-        start_after: (!q.start_after.is_empty()).then(|| enc(&q.start_after)),
-        encoding_type: (!q.encoding.is_empty()).then(|| EncodingType::from(q.encoding.clone())),
-        max_keys: Some(q.max_keys),
-        key_count: Some((contents.len() + prefixes.len()) as i32),
+        prefix: Some(q.view.enc(&q.view.prefix)),
+        delimiter: q.view.encoded(&q.view.delimiter),
+        start_after: q.view.encoded(&q.start_after),
+        encoding_type: q.view.encoding_type(),
+        max_keys: Some(q.view.max_keys),
+        key_count: Some((contents.len() + prefixes.as_ref().map_or(0, Vec::len)) as i32),
         is_truncated: Some(info.IsTruncated),
         continuation_token: encode_token(&q.token),
         next_continuation_token: encode_token(&info.NextContinuationToken),
         contents: Some(contents),
-        common_prefixes: Some(prefixes),
+        common_prefixes: prefixes,
         ..Default::default()
     }
-}
-
-fn storage_class(stored: &str) -> String {
-    if stored.is_empty() { "STANDARD".to_string() } else { stored.to_string() }
 }

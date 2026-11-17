@@ -460,13 +460,12 @@ modules = [
 zone = "inbound"
 description = "S3 REST handlers, router, response/error mapping, auth handler"
 modules = [
-  "cmd::acl_handlers", "cmd::api_datatypes", "cmd::api_errors", "cmd::api_headers", "cmd::api_resources",
+  "cmd::api_datatypes", "cmd::api_errors", "cmd::api_headers", "cmd::api_resources",
   "cmd::api_response", "cmd::api_router", "cmd::api_utils", "cmd::apierrorcode_string", "cmd::auth_handler",
   "cmd::auth_handler_unread_tags", "cmd::authtype_string",
   "cmd::bucket_handlers",
-  "cmd::bucket_listobjects_handlers",
-  "cmd::bucket_replication_handlers", "cmd::bucket_versioning_handler",
-  "cmd::crossdomain_xml_handler", "cmd::dummy_handlers", "cmd::listen_notification_handlers",
+  "cmd::bucket_replication_handlers",
+  "cmd::crossdomain_xml_handler", "cmd::listen_notification_handlers",
   "cmd::object_handlers", "cmd::object_handlers_common", "cmd::object_lambda_handlers",
   "cmd::object_multipart_handlers", "cmd::s3_zip_handlers", "cmd::veeam_sos_api",
 ]
@@ -865,12 +864,11 @@ crates = [
 ]
 presentation = [
   "cmd::api_router", "cmd::api_headers", "cmd::api_resources", "cmd::api_response", "cmd::api_errors",
-  "cmd::apierrorcode_string", "cmd::api_datatypes", "cmd::acl_handlers",
+  "cmd::apierrorcode_string", "cmd::api_datatypes",
   "cmd::bucket_handlers",
-  "cmd::bucket_listobjects_handlers",
-  "cmd::bucket_replication_handlers", "cmd::bucket_versioning_handler", "cmd::object_handlers",
+  "cmd::bucket_replication_handlers", "cmd::object_handlers",
   "cmd::object_handlers_common", "cmd::object_multipart_handlers", "cmd::object_lambda_handlers",
-  "cmd::s3_zip_handlers", "cmd::listen_notification_handlers", "cmd::dummy_handlers",
+  "cmd::s3_zip_handlers", "cmd::listen_notification_handlers",
   "cmd::crossdomain_xml_handler", "cmd::veeam_sos_api",
 ]
 validation = [
@@ -1446,15 +1444,14 @@ s3lite-app = [
   "cmd::process_handles", "cmd::server_main", "cmd::server_rlimit", "cmd::server_startup_msg", "cmd::signals", "cmd::wire",
 ]
 s3lite-api = [
-  "cmd::acl_handlers", "cmd::admin_bucket_handlers", "cmd::admin_handlers", "cmd::admin_handlers_config_kv",
+  "cmd::admin_bucket_handlers", "cmd::admin_handlers", "cmd::admin_handlers_config_kv",
   "cmd::admin_handlers_idp_config", "cmd::admin_handlers_idp_ldap", "cmd::admin_handlers_idp_openid",
   "cmd::admin_handlers_pools", "cmd::admin_handlers_site_replication", "cmd::admin_handlers_users",
   "cmd::admin_router", "cmd::api_resources", "cmd::api_router", "cmd::batch_admin_handlers",
   "cmd::bootstrap_peer_server", "cmd::bootstrap_peer_server_gen",
   "cmd::bucket_handlers",
-  "cmd::bucket_listobjects_handlers",
-  "cmd::bucket_replication_handlers", "cmd::bucket_versioning_handler",
-  "cmd::crossdomain_xml_handler", "cmd::dummy_handlers",
+  "cmd::bucket_replication_handlers",
+  "cmd::crossdomain_xml_handler",
   "cmd::generic_handlers", "cmd::generic_handlers_contrib", "cmd::grid", "cmd::healthcheck_handler",
   "cmd::healthcheck_router", "cmd::kms_handlers",
   "cmd::listen_notification_handlers", "cmd::lock_rest_server", "cmd::metacache_walk_rest", "cmd::metrics_router",

@@ -36,7 +36,6 @@ pub(crate) const PLAIN_ACTIONS: &[(&str, Action)] = &[
     ("GetBucketNotificationConfiguration", policy::GetBucketNotificationAction),
     ("PutBucketNotificationConfiguration", policy::PutBucketNotificationAction),
     ("GetBucketTagging", policy::GetBucketTaggingAction),
-    ("PutBucketTagging", policy::PutBucketTaggingAction),
     ("DeleteBucketTagging", policy::PutBucketTaggingAction),
     ("GetBucketCors", policy::GetBucketCorsAction),
     ("PutBucketCors", policy::PutBucketCorsAction),
@@ -45,6 +44,7 @@ pub(crate) const PLAIN_ACTIONS: &[(&str, Action)] = &[
     ("GetBucketAcl", policy::GetBucketPolicyAction),
     ("PutBucketAcl", policy::PutBucketPolicyAction),
     ("GetBucketWebsite", policy::GetBucketPolicyAction),
+    ("DeleteBucketWebsite", policy::PutBucketPolicyAction),
     ("GetBucketAccelerateConfiguration", policy::GetBucketPolicyAction),
     ("GetBucketRequestPayment", policy::GetBucketPolicyAction),
     ("GetBucketLogging", policy::GetBucketPolicyAction),
@@ -108,7 +108,7 @@ mod tests {
 
     #[test]
     fn an_operation_that_authorizes_inside_has_no_plain_action() {
-        for op in ["GetObject", "HeadObject", "CopyObject", "DeleteObject", "DeleteObjects", "PutObjectTagging", "ListBuckets", "NoSuchOperation"] {
+        for op in ["GetObject", "HeadObject", "CopyObject", "DeleteObject", "DeleteObjects", "PutObjectTagging", "PutBucketTagging", "ListBuckets", "NoSuchOperation"] {
             assert!(actions_of(op).is_empty(), "{op}");
         }
     }

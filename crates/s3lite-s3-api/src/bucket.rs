@@ -1,112 +1,142 @@
-//! Bucket operations: CreateBucket, HeadBucket, DeleteBucket and ListBuckets.
-use s3lite_types::reloc::api_errors::{ErrInvalidRegion};
-use crate::access::Caller;
-use crate::convert::ts;
+//! Bucket operations: CreateBucket, HeadBucket and DeleteBucket (the namespace lifecycle with its site replication hooks and
+//! notification events). ListBuckets lives in `bucket_list`, the bucket configuration in `bucket_cfg`.
+use crate::convert::non_empty;
 use crate::ctx::Cx;
-use crate::errors::from_code;
+use crate::reply::Sink;
+use s3lite_http::internal::http as xhttp;
+use s3lite_kernel::domain::kernel::global_context::GlobalContext;
 use s3lite_ports::cmd::object_api_interface::{BucketOptions, DeleteBucketOptions, MakeBucketOptions};
-use s3lite_services::cmd::{app, getConditionValues, getSRBucketDeleteOp, isValidLocation, replLogIf};
-use s3lite_services::pkg::policy;
-use s3lite_types::cmd::BucketInfo;
-use s3s::dto::{
-    Bucket, CreateBucketInput, CreateBucketOutput, DeleteBucketInput, DeleteBucketOutput, HeadBucketInput,
-    HeadBucketOutput, ListBucketsInput, ListBucketsOutput, Owner,
+use s3lite_services::cmd::{
+    authorizeRequestWith, eventArgs, globalSrvDefaultRegion, extractReqParams, extractRespElements, getSRBucketDeleteOp, isValidLocation, replLogIf,
+    sendEvent, AuthCtx,
 };
-use s3s::{S3Request, S3Response, S3Result};
+use s3lite_services::internal::{event, handlers, logger};
+use s3lite_services::pkg::policy;
+use s3lite_types::cmd::BucketNotEmpty;
+use s3lite_types::reloc::api_errors::{ErrAccessDenied, ErrInvalidRegion, ErrNone};
+use s3s::dto::{
+    BucketLocationConstraint, CreateBucketInput, CreateBucketOutput, DeleteBucketInput, DeleteBucketOutput,
+    GetBucketLocationInput, GetBucketLocationOutput, HeadBucketInput, HeadBucketOutput,
+};
+use s3s::{S3Error, S3Request, S3Response, S3Result};
+
+/// The region a deployment without a configured one answers with.
+const DEFAULT_REGION: &str = "us-east-1";
 
 pub(crate) async fn create_bucket(req: S3Request<CreateBucketInput>) -> S3Result<S3Response<CreateBucketOutput>> {
     let bucket = req.input.bucket.clone();
     let cx = Cx::of("PutBucket", &req, &bucket, "")?;
-    check_location(&req.input)?;
-    let opts = MakeBucketOptions::default();
-    cx.objects.MakeBucket(&cx.ctx, &bucket, opts.clone()).await.map_err(|e| cx.fail(&e))?;
-    let state = app();
-    state.notify.notification_sys.LoadBucketMetadata(&s3lite_kernel::domain::kernel::global_context::GlobalContext, &bucket).await;
-    let _ = state.repl.site_replication_sys.MakeBucketHook(&bucket, opts).await;
-    let out = CreateBucketOutput { location: Some(format!("/{}", bucket)), ..Default::default() };
-    Ok(S3Response::new(out))
+    let lock = req.input.object_lock_enabled_for_bucket.unwrap_or(false);
+    check_location(&cx, &req.input)?;
+    if lock {
+        require_lock_permissions(&cx).await?;
+    }
+    let opts = MakeBucketOptions { LockEnabled: lock, ..Default::default() };
+    if let Err(e) = cx.objects.MakeBucket(&cx.ctx, &bucket, opts.clone()).await {
+        // The site replication hook runs for a bucket that exists locally too, so every site gets it.
+        if s3lite_errkit::find::<_, s3lite_types::cmd::BucketExists>(&e).is_some() {
+            let _ = cx.state.repl.site_replication_sys.MakeBucketHook(&bucket, opts).await;
+        }
+        return Err(cx.fail(&e));
+    }
+    cx.state.notify.notification_sys.LoadBucketMetadata(&GlobalContext, &bucket).await;
+    replLogIf(&cx.ctx, cx.state.repl.site_replication_sys.MakeBucketHook(&bucket, opts).await, &[]);
+    announce(&cx, &bucket, event::BucketCreated).await;
+    Ok(S3Response::new(CreateBucketOutput { location: Some(format!("/{bucket}")), ..Default::default() }))
 }
 
 /// The location constraint must name the region of the deployment (empty means the default region).
-fn check_location(input: &CreateBucketInput) -> S3Result<()> {
+fn check_location(cx: &Cx, input: &CreateBucketInput) -> S3Result<()> {
     let wanted = input
         .create_bucket_configuration
         .as_ref()
         .and_then(|c| c.location_constraint.as_ref())
         .map(|l| l.as_str().to_string())
         .unwrap_or_default();
-    let location = if wanted.is_empty() { app().cfg.site.read().Region() } else { wanted };
-    if isValidLocation(&app().cfg, &location) { Ok(()) } else { Err(from_code(ErrInvalidRegion)) }
+    let location = if wanted.is_empty() { cx.state.cfg.site.read().Region() } else { wanted };
+    if isValidLocation(&cx.state.cfg, &location) { Ok(()) } else { Err(cx.deny(ErrInvalidRegion)) }
+}
+
+/// A bucket with object locking needs more permissions than a plain one: the lock configuration and the versioning it
+/// switches on.
+async fn require_lock_permissions(cx: &Cx) -> S3Result<()> {
+    let auth = AuthCtx::of(cx.state);
+    for action in [policy::PutBucketObjectLockConfigurationAction, policy::PutBucketVersioningAction] {
+        if authorizeRequestWith(&auth, &cx.ctx, &cx.shim, action).await != ErrNone {
+            return Err(cx.deny(ErrAccessDenied));
+        }
+    }
+    Ok(())
+}
+
+/// The bucket event with the request and response elements the notification targets show.
+async fn announce(cx: &Cx, bucket: &str, name: event::Name) {
+    let mut sink = Sink::default();
+    let w = sink.writer();
+    if let Some(info) = logger::GetReqInfo(&cx.ctx) {
+        w.Header().Set(xhttp::AmzRequestID, &info.RequestID);
+    }
+    w.Header().Set(xhttp::AmzRequestHostID, cx.state.rt.local_node_name_hex.read().clone());
+    sendEvent(eventArgs {
+        EventName: name,
+        BucketName: bucket.to_string(),
+        ReqParams: extractReqParams(&cx.shim).await,
+        RespElements: extractRespElements(w),
+        UserAgent: cx.shim.UserAgent(),
+        Host: handlers::GetSourceIP(&cx.shim),
+        ..Default::default()
+    });
 }
 
 pub(crate) async fn head_bucket(req: S3Request<HeadBucketInput>) -> S3Result<S3Response<HeadBucketOutput>> {
     let cx = Cx::of("HeadBucket", &req, &req.input.bucket, "")?;
     cx.objects.GetBucketInfo(&cx.ctx, &req.input.bucket, BucketOptions::default()).await.map_err(|e| cx.fail(&e))?;
-    Ok(S3Response::new(HeadBucketOutput::default()))
+    let region = non_empty(&cx.state.cfg.site.read().Region()).unwrap_or_else(|| DEFAULT_REGION.to_string());
+    Ok(S3Response::new(HeadBucketOutput { bucket_region: Some(region), ..Default::default() }))
+}
+
+/// The region the bucket lives in; the default region answers with an empty constraint (the S3 convention for us-east-1).
+pub(crate) async fn get_bucket_location(
+    req: S3Request<GetBucketLocationInput>,
+) -> S3Result<S3Response<GetBucketLocationOutput>> {
+    let cx = Cx::of("GetBucketLocation", &req, &req.input.bucket, "")?;
+    cx.objects.GetBucketInfo(&cx.ctx, &req.input.bucket, BucketOptions::default()).await.map_err(|e| cx.fail(&e))?;
+    let region = cx.state.cfg.site.read().Region();
+    let location_constraint = (region != globalSrvDefaultRegion).then(|| BucketLocationConstraint::from(region));
+    Ok(S3Response::new(GetBucketLocationOutput { location_constraint }))
 }
 
 pub(crate) async fn delete_bucket(req: S3Request<DeleteBucketInput>) -> S3Result<S3Response<DeleteBucketOutput>> {
     let bucket = req.input.bucket.clone();
     let cx = Cx::of("DeleteBucket", &req, &bucket, "")?;
-    let state = app();
+    cx.objects.GetBucketInfo(&cx.ctx, &bucket, BucketOptions::default()).await.map_err(|e| cx.fail(&e))?;
     let opts = DeleteBucketOptions {
-        SRDeleteOp: getSRBucketDeleteOp(state.repl.site_replication_sys.isEnabled()),
+        SRDeleteOp: getSRBucketDeleteOp(cx.state.repl.site_replication_sys.isEnabled()),
         ..Default::default()
     };
-    cx.objects.DeleteBucket(&cx.ctx, &bucket, opts).await.map_err(|e| cx.fail(&e))?;
-    forget_bucket(&cx, &bucket).await;
-    Ok(S3Response::with_status(DeleteBucketOutput::default(), http::StatusCode::NO_CONTENT))
+    if let Err(e) = cx.objects.DeleteBucket(&cx.ctx, &bucket, opts).await {
+        return Err(not_empty_hint(&cx, &bucket, &e).await);
+    }
+    cleanup_metadata(&cx, &bucket).await;
+    announce(&cx, &bucket, event::BucketRemoved).await;
+    Ok(S3Response::new(DeleteBucketOutput::default()))
 }
 
-/// What the old handler did once the bucket was gone: the nodes drop the cached bucket metadata (a stale entry makes the
-/// bucket look alive to the site replication checks), the resync state goes and the other sites hear of the delete.
-async fn forget_bucket(cx: &Cx, bucket: &str) {
-    let state = cx.state;
-    state.notify.notification_sys.DeleteBucketMetadata(&cx.ctx, bucket).await;
-    if let Some(pool) = state.repl.replication_pool.Get().await {
+/// The error of a failed delete; a bucket that still holds versions says so (a client sees no object in a listing).
+async fn not_empty_hint(cx: &Cx, bucket: &str, e: &anyhow::Error) -> S3Error {
+    let mut err = cx.fail(e);
+    let versions = &cx.state.buckets.bucket_versioning_sys;
+    if s3lite_errkit::find::<_, BucketNotEmpty>(e).is_some() && (versions.Enabled(bucket).await || versions.Suspended(bucket).await) {
+        err.set_message("The bucket you tried to delete is not empty. You must delete all versions in the bucket.");
+    }
+    err
+}
+
+/// What outlives the bucket: its metadata on every node, the resync records of replication, the site replication hook.
+async fn cleanup_metadata(cx: &Cx, bucket: &str) {
+    cx.state.notify.notification_sys.DeleteBucketMetadata(&cx.ctx, bucket).await;
+    if let Some(pool) = cx.state.repl.replication_pool.Get().await {
         pool.deleteResyncMetadata(&cx.ctx, bucket).await;
     }
-    replLogIf(&cx.ctx, state.repl.site_replication_sys.DeleteBucketHook(bucket, false).await, &[]);
-}
-
-pub(crate) async fn list_buckets(req: S3Request<ListBucketsInput>) -> S3Result<S3Response<ListBucketsOutput>> {
-    let cx = Cx::of("ListBuckets", &req, "", "")?;
-    let caller = req.extensions.get::<Caller>().cloned().ok_or_else(|| from_code(s3lite_services::cmd::ErrAccessDenied))?;
-    let all = cx.objects.ListBuckets(&cx.ctx, BucketOptions::default()).await.map_err(|e| cx.fail(&e))?;
-    let allowed = visible(&cx, &caller, all).await;
-    let buckets: Vec<Bucket> = allowed
-        .iter()
-        .map(|b| Bucket { name: Some(b.Name.clone()), creation_date: Some(ts(&b.Created)), ..Default::default() })
-        .collect();
-    let owner = Owner { id: Some(s3lite_services::cmd::globalSrvDefaultOwnerID.to_string()), display_name: Some("minio".to_string()) };
-    Ok(S3Response::new(ListBucketsOutput { buckets: Some(buckets), owner: Some(owner), ..Default::default() }))
-}
-
-/// The buckets the caller may list: all of them with `s3:ListAllMyBuckets`, else the ones it may `s3:ListBucket`.
-async fn visible(cx: &Cx, caller: &Caller, all: Vec<BucketInfo>) -> Vec<BucketInfo> {
-    let iam = app().iam.iam_sys.read().clone();
-    let Some(iam) = iam else { return Vec::new() };
-    let args = |bucket: &str, action: policy::Action| policy::Args {
-        AccountName: caller.cred.AccessKey.clone(),
-        Groups: caller.cred.Groups.clone(),
-        Action: action,
-        BucketName: bucket.to_string(),
-        ConditionValues: getConditionValues(&app().iam, &cx.shim, "", &caller.cred),
-        IsOwner: caller.owner,
-        ObjectName: String::new(),
-        Claims: caller.cred.Claims.clone(),
-        ..Default::default()
-    };
-    if iam.IsAllowed(args("", policy::ListAllMyBucketsAction)).await {
-        return all;
-    }
-    let mut out = Vec::new();
-    for b in all {
-        if iam.IsAllowed(args(&b.Name, policy::ListBucketAction)).await
-            || iam.IsAllowed(args(&b.Name, policy::GetBucketLocationAction)).await
-        {
-            out.push(b);
-        }
-    }
-    out
+    replLogIf(&cx.ctx, cx.state.repl.site_replication_sys.DeleteBucketHook(bucket, false).await, &[]);
 }

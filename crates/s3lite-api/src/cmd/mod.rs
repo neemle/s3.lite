@@ -33,8 +33,6 @@ pub use crate::domain::types::batch_job_common_types::*;
 // The application layer (s3lite-services): its whole `cmd` namespace is part of ours.
 pub use s3lite_services::cmd::*;
 
-pub mod acl_handlers;
-pub use acl_handlers::*;
 pub mod admin_bucket_handlers;
 pub use admin_bucket_handlers::*;
 pub mod admin_handlers_config_kv;
@@ -65,16 +63,10 @@ pub mod bootstrap_peer_server_gen;
 pub use bootstrap_peer_server_gen::*;
 pub mod bucket_handlers;
 pub use bucket_handlers::*;
-pub mod bucket_listobjects_handlers;
-pub use bucket_listobjects_handlers::*;
 pub mod bucket_replication_handlers;
 pub use bucket_replication_handlers::*;
-pub mod bucket_versioning_handler;
-pub use bucket_versioning_handler::*;
 pub mod crossdomain_xml_handler;
 pub use crossdomain_xml_handler::*;
-pub mod dummy_handlers;
-pub use dummy_handlers::*;
 pub mod generic_handlers;
 pub use generic_handlers::*;
 pub mod generic_handlers_contrib;

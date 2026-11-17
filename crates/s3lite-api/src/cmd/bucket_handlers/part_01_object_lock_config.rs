@@ -74,6 +74,9 @@ use super::*;
 
 pub const postPolicyBucketTagging: &str = "tagging";
 
+/// Maximum size of a bucket versioning configuration document (the admin bucket import reads one).
+pub const maxBucketVersioningConfigSize: i64 = 1024 * 1024;
+
 // Check if there are buckets on server without corresponding entry in etcd backend and
 // make entries. Here is the general flow
 // - Range over all the available buckets

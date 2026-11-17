@@ -1,0 +1,37 @@
+//! ListObjects (version 1): the marker pages the listing, the owner is always shown, `NextMarker` is always returned.
+use crate::ctx::Cx;
+use crate::list_common::{named, object_of, owner, reveal_etags, View};
+use s3lite_ports::ports::object::ListObjectsArgs;
+use s3lite_types::cmd::ListObjectsInfo;
+use s3s::dto::{ListObjectsInput, ListObjectsOutput};
+use s3s::{S3Request, S3Response, S3Result};
+
+pub(crate) async fn list_objects(req: S3Request<ListObjectsInput>) -> S3Result<S3Response<ListObjectsOutput>> {
+    let i = &req.input;
+    let cx = Cx::of("ListObjectsV1", &req, &i.bucket, "")?;
+    let view = View::of(i.prefix.as_ref(), i.delimiter.as_ref(), i.encoding_type.as_ref(), i.max_keys);
+    let marker = i.marker.clone().unwrap_or_default();
+    view.check(&marker)?;
+    let args = ListObjectsArgs { bucket: &i.bucket, prefix: &view.prefix, marker: &marker, delimiter: &view.delimiter, maxKeys: view.max_keys };
+    let mut info = cx.objects.ListObjects(&cx.ctx, args).await.map_err(|e| cx.fail(&e))?;
+    reveal_etags(&cx, &mut info.Objects).await?;
+    Ok(S3Response::new(output(&cx, (&i.bucket, &marker), &view, &info)))
+}
+
+fn output(cx: &Cx, page: (&str, &str), view: &View, info: &ListObjectsInfo) -> ListObjectsOutput {
+    let (bucket, marker) = page;
+    let contents = named(&info.Objects).map(|o| object_of(cx, view, o, Some(owner()))).collect();
+    ListObjectsOutput {
+        name: Some(bucket.to_string()),
+        prefix: Some(view.enc(&view.prefix)),
+        marker: Some(view.enc(marker)),
+        next_marker: view.encoded(&info.NextMarker),
+        delimiter: view.encoded(&view.delimiter),
+        encoding_type: view.encoding_type(),
+        max_keys: Some(view.max_keys),
+        is_truncated: Some(info.IsTruncated),
+        contents: Some(contents),
+        common_prefixes: view.common_prefixes(&info.Prefixes),
+        ..Default::default()
+    }
+}

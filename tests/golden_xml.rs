@@ -467,26 +467,6 @@ resp_case!(
 resp_case!(post_response, "post_response", encodeResponse, PostResponse { Bucket: "bkt".into(), Key: "k".into(), ETag: "\"e\"".into(), Location: "http://h/bkt/k".into() });
 
 #[test]
-fn acl() {
-    let (_, out) = go("acl");
-    let mut a = accessControlPolicy::default();
-    a.Owner = owner("02d6176db174dc93cb1b899f7c6078f08654445fe8cf1b6ce98d8855f66bdbf4", "minio");
-    a.AccessControlList.Grants.push(grant {
-        Grantee: grantee {
-            XMLNS: "http://www.w3.org/2001/XMLSchema-instance".into(),
-            XMLXSI: "CanonicalUser".into(),
-            Type: "CanonicalUser".into(),
-            ID: "02d6176db174dc93cb1b899f7c6078f08654445fe8cf1b6ce98d8855f66bdbf4".into(),
-            DisplayName: "minio".into(),
-            URI: "".into(),
-        },
-        Permission: "FULL_CONTROL".into(),
-    });
-    // the ACL handlers use xml.NewEncoder(w).Encode(acl): no XML header
-    same("acl", &xml::marshal(&a).unwrap(), &out);
-}
-
-#[test]
 fn object_attributes() {
     let (_, out) = go("object_attributes");
     let v = getObjectAttributesResponse {

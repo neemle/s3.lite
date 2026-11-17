@@ -57,7 +57,8 @@ impl S3Auth for IamAuth {
 /// actions, the answer for an anonymous caller that depends on whether the key exists, the actions of every object of a
 /// batch ...): the access hook only identifies the caller for them. Each lane adds its operations here and removes them from
 /// `access_table::PLAIN_ACTIONS`.
-const SELF_AUTHORIZING: [&str; 15] = [
+const SELF_AUTHORIZING: [&str; 16] = [
+    "PutBucketTagging",
     "PutObject",
     "CreateMultipartUpload",
     "CopyObject",

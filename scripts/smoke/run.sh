@@ -37,6 +37,7 @@ scenario_single() {
   docker run --rm --network "$SMOKE_NET" alpine sh -c "for p in live ready; do wget -q -S -O /dev/null $ep/minio/health/\$p 2>&1 | head -1; done"
   sm_aws aws_cases.sh "$ep" -e SSE=1 > "$SMOKE_OUT/single_aws.txt" 2>&1; summary "single/aws-cli" "$SMOKE_OUT/single_aws.txt"
   sm_py boto_cases.py "$ep" > "$SMOKE_OUT/single_boto.txt" 2>&1; summary "single/boto3" "$SMOKE_OUT/single_boto.txt"
+  sm_py list_bucket_cases.py "$ep" > "$SMOKE_OUT/single_lists.txt" 2>&1; summary "single/listings+buckets" "$SMOKE_OUT/single_lists.txt"
   SM_PYENV=(-e S3_DOMAIN=smoke.s3.local)
   sm_py auth_cases.py "$ep" > "$SMOKE_OUT/single_auth.txt" 2>&1; summary "single/auth" "$SMOKE_OUT/single_auth.txt"
   SM_PYENV=(-e "AUDIT_EP=http://$SMOKE_PREFIX-audit:8080")
@@ -63,6 +64,7 @@ scenario_erasure() {
   local ep="http://$SMOKE_PREFIX-e1:9000"
   SM_PYENV=(-e "SCENARIO=erasure" -e "CTR=$SMOKE_PREFIX-e1")
   sm_aws aws_cases.sh "$ep" -e SSE=1 > "$SMOKE_OUT/erasure_aws.txt" 2>&1; summary "erasure/aws-cli" "$SMOKE_OUT/erasure_aws.txt"
+  sm_py list_bucket_cases.py "$ep" > "$SMOKE_OUT/erasure_lists.txt" 2>&1; summary "erasure/listings+buckets" "$SMOKE_OUT/erasure_lists.txt"
   # write data, wipe drive 2, read/write, heal
   sm_py heal_cases.py "$ep" prepare > "$SMOKE_OUT/erasure_heal1.txt" 2>&1; summary "erasure/prepare" "$SMOKE_OUT/erasure_heal1.txt"
   docker exec "$SMOKE_PREFIX-e1" sh -c 'rm -rf /data2/* /data2/.s3lite.sys 2>/dev/null; ls -A /data2 | wc -l' | sed 's#^#files left on wiped data2: #'

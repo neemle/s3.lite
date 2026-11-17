@@ -206,7 +206,7 @@ impl Tags {
         Ok(quick_xml::se::to_string(self)?.into_bytes())
     }
 
-    fn validate(&self) -> std::result::Result<(), Error> {
+    pub fn validate(&self) -> std::result::Result<(), Error> {
         let limit = if self.TagSet.isObject { maxObjectTagCount } else { maxTagCount };
         if self.TagSet.Tags.len() > limit {
             return Err(if self.TagSet.isObject { ErrTooManyObjectTags() } else { ErrTooManyTags() });

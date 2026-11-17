@@ -6,6 +6,7 @@ use crate::s3::Adapter;
 use crate::s3conf::{self, Domains, StrictNames};
 use crate::slice;
 use crate::stack::{self, Stack};
+use crate::vhost;
 use futures::future::BoxFuture;
 use http_body_util::BodyExt;
 use s3lite_http::internal::http::{FrontBody, FrontService};
@@ -15,11 +16,12 @@ use tower::ServiceExt;
 
 pub(crate) struct S3Front {
     stack: Stack,
+    state: &'static AppState,
 }
 
 impl S3Front {
     pub(crate) fn new(state: &'static AppState) -> S3Front {
-        S3Front { stack: stack::build(state, service(state)) }
+        S3Front { stack: stack::build(state, service(state)), state }
     }
 }
 
@@ -41,7 +43,9 @@ type Incoming = hyper::Request<hyper::body::Incoming>;
 
 impl FrontService for S3Front {
     fn claims(&self, req: &Incoming) -> bool {
-        slice::claims(req.method(), req.uri(), req.headers())
+        let domains = self.state.rt.domain_names.read();
+        let uri = vhost::path_style(req.uri(), req.headers(), &domains);
+        slice::claims(req.method(), uri.as_ref().unwrap_or(req.uri()), req.headers())
     }
 
     fn serve(&self, req: Incoming) -> BoxFuture<'static, hyper::Response<FrontBody>> {

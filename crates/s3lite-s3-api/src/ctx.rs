@@ -9,8 +9,9 @@ use crate::errors::{from_code, from_err};
 use s3lite_ctx::Ctx;
 use s3lite_kernel::domain::kernel::miscutil::UTCNow;
 use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_services::cmd::{globalDeploymentID, mustGetRequestID, newObjectLayerFn, AppState};
-use s3lite_types::reloc::api_errors::{APIErrorCode, ErrServerNotInitialized};
+use s3lite_services::cmd::{authorizeRequestWith, globalDeploymentID, mustGetRequestID, newObjectLayerFn, AppState, AuthCtx};
+use s3lite_services::pkg::policy;
+use s3lite_types::reloc::api_errors::{APIErrorCode, ErrNone, ErrServerNotInitialized};
 use s3lite_services::internal::logger;
 use s3lite_services::vendor::net_http as nh;
 use s3lite_urlkit as nu;
@@ -49,6 +50,15 @@ impl Cx {
     /// An error of the object layer or of a helper, mapped through the API error table.
     pub(crate) fn fail(&self, err: &anyhow::Error) -> s3s::S3Error {
         from_err(&self.ctx, err)
+    }
+
+    /// The caller must be allowed `action` on the bucket (the access hook of the operations that authorize inside, at the
+    /// point the old handler did).
+    pub(crate) async fn require(&self, action: policy::Action) -> S3Result<()> {
+        match authorizeRequestWith(&AuthCtx::of(self.state), &self.ctx, &self.shim, action).await {
+            code if code == ErrNone => Ok(()),
+            code => Err(from_code(code)),
+        }
     }
 
     /// An error given as an API error code of the old table.

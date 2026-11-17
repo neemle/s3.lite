@@ -5,8 +5,6 @@
 use http::{HeaderMap, Method, Uri};
 use std::collections::HashSet;
 
-const LIST_V2_KEYS: [&str; 8] =
-    ["list-type", "prefix", "delimiter", "max-keys", "start-after", "continuation-token", "encoding-type", "fetch-owner"];
 const NOT_YET: [&str; 7] = [
     "x-amz-server-side-encryption",
     "x-amz-copy-source",
@@ -51,6 +49,10 @@ pub(crate) fn claims(m: &Method, uri: &Uri, h: &HeaderMap) -> bool {
     if *m == Method::OPTIONS {
         return is_preflight(h) && !matches!(kind, Kind::Reserved); // the CORS layer of the front answers it
     }
+    // The service root and the buckets: listings, bucket lifecycle and bucket sub-resources, whatever headers they carry.
+    if matches!(kind, Kind::Root | Kind::Bucket) && crate::slice_bucket::serves(m, matches!(kind, Kind::Bucket), is_v2(uri), &keys) {
+        return true;
+    }
     if matches!(kind, Kind::Object) && is_write(m, &keys) {
         return !carries_old_router_only(h); // the write path serves SSE, tagging, object lock and replication headers itself
     }
@@ -64,8 +66,8 @@ pub(crate) fn claims(m: &Method, uri: &Uri, h: &HeaderMap) -> bool {
     }
     match kind {
         Kind::Reserved => false,
-        Kind::Root => m == Method::GET && keys.is_empty(),
-        Kind::Bucket => bucket_op(m, uri, h, &keys),
+        Kind::Root => false,
+        Kind::Bucket => bucket_op(m, h, &keys),
         Kind::Object => object_op(m, &keys),
     }
 }
@@ -157,16 +159,17 @@ fn exactly(keys: &HashSet<String>, wanted: &[&str]) -> bool {
     keys.len() == wanted.len() && only(keys, wanted)
 }
 
-fn bucket_op(m: &Method, uri: &Uri, h: &HeaderMap, keys: &HashSet<String>) -> bool {
+fn bucket_op(m: &Method, h: &HeaderMap, keys: &HashSet<String>) -> bool {
     match *m {
         Method::POST => keys.is_empty() && is_form_upload(h),
-        Method::PUT | Method::HEAD | Method::DELETE => keys.is_empty(),
-        Method::GET => {
-            let v2 = uri.query().unwrap_or("").split('&').any(|p| p == "list-type=2");
-            (v2 && only(keys, &LIST_V2_KEYS)) || list_uploads(keys)
-        }
+        Method::GET => list_uploads(keys),
         _ => false,
     }
+}
+
+/// ListObjectsV2 is the listing that names `list-type=2`.
+fn is_v2(uri: &Uri) -> bool {
+    uri.query().unwrap_or("").split('&').any(|p| p == "list-type=2")
 }
 
 /// ListMultipartUploads: `?uploads` with its paging parameters.

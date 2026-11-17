@@ -1,0 +1,92 @@
+//! ListObjectVersions: versions and delete markers in key order, `null` for the version of an unversioned write, the
+//! key marker and the version-id marker page the listing.
+use crate::convert::{etag, non_empty, ts};
+use crate::ctx::Cx;
+use crate::list_common::{named, owner, reveal_etags, storage_class, View};
+use s3lite_ports::ports::object::ListVersionsArgs;
+use s3lite_types::reloc::xl_consts::nullVersionID;
+use s3lite_types::cmd::{ListObjectVersionsInfo, ObjectInfo};
+use s3s::dto::{DeleteMarkerEntry, ListObjectVersionsInput, ListObjectVersionsOutput, ObjectVersion};
+use s3s::{S3Request, S3Response, S3Result};
+
+/// The paging of one listing: what the view holds and the two markers.
+struct Page {
+    view: View,
+    key_marker: String,
+    version_marker: String,
+}
+
+pub(crate) async fn list_object_versions(
+    req: S3Request<ListObjectVersionsInput>,
+) -> S3Result<S3Response<ListObjectVersionsOutput>> {
+    let i = &req.input;
+    let cx = Cx::of("ListObjectVersions", &req, &i.bucket, "")?;
+    let view = View::of(i.prefix.as_ref(), i.delimiter.as_ref(), i.encoding_type.as_ref(), i.max_keys);
+    let page = Page {
+        view,
+        key_marker: i.key_marker.clone().unwrap_or_default(),
+        version_marker: i.version_id_marker.clone().unwrap_or_default(),
+    };
+    page.view.check(&page.key_marker)?;
+    let args = ListVersionsArgs {
+        bucket: &i.bucket,
+        prefix: &page.view.prefix,
+        marker: &page.key_marker,
+        versionMarker: &page.version_marker,
+        delimiter: &page.view.delimiter,
+        maxKeys: page.view.max_keys,
+    };
+    let mut info = cx.objects.ListObjectVersions(&cx.ctx, args).await.map_err(|e| cx.fail(&e))?;
+    reveal_etags(&cx, &mut info.Objects).await?;
+    Ok(S3Response::new(output(&cx, &i.bucket, &page, &info)))
+}
+
+fn output(cx: &Cx, bucket: &str, page: &Page, info: &ListObjectVersionsInfo) -> ListObjectVersionsOutput {
+    let view = &page.view;
+    let (markers, versions): (Vec<&ObjectInfo>, Vec<&ObjectInfo>) = named(&info.Objects).partition(|o| o.DeleteMarker);
+    ListObjectVersionsOutput {
+        name: Some(bucket.to_string()),
+        prefix: Some(view.enc(&view.prefix)),
+        key_marker: Some(view.enc(&page.key_marker)),
+        version_id_marker: Some(page.version_marker.clone()),
+        next_key_marker: view.encoded(&info.NextMarker),
+        next_version_id_marker: non_empty(&info.NextVersionIDMarker),
+        delimiter: view.encoded(&view.delimiter),
+        encoding_type: view.encoding_type(),
+        max_keys: Some(view.max_keys),
+        is_truncated: Some(info.IsTruncated),
+        versions: Some(versions.into_iter().map(|o| version_of(cx, view, o)).collect()),
+        delete_markers: Some(markers.into_iter().map(|o| marker_of(view, o)).collect()),
+        common_prefixes: view.common_prefixes(&info.Prefixes),
+        ..Default::default()
+    }
+}
+
+/// The version id a client sees: `null` for the version a non-versioned write made.
+fn version_id(o: &ObjectInfo) -> Option<String> {
+    Some(if o.VersionID.is_empty() { nullVersionID.to_string() } else { o.VersionID.clone() })
+}
+
+fn version_of(cx: &Cx, view: &View, o: &ObjectInfo) -> ObjectVersion {
+    ObjectVersion {
+        key: Some(view.enc(&o.Name)),
+        version_id: version_id(o),
+        is_latest: Some(o.IsLatest),
+        last_modified: Some(ts(&o.ModTime)),
+        e_tag: etag(&o.ETag),
+        size: Some(o.Size),
+        storage_class: Some(storage_class(cx, o).into()),
+        owner: Some(owner()),
+        ..Default::default()
+    }
+}
+
+fn marker_of(view: &View, o: &ObjectInfo) -> DeleteMarkerEntry {
+    DeleteMarkerEntry {
+        key: Some(view.enc(&o.Name)),
+        version_id: version_id(o),
+        is_latest: Some(o.IsLatest),
+        last_modified: Some(ts(&o.ModTime)),
+        owner: Some(owner()),
+    }
+}
