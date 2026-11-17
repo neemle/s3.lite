@@ -141,12 +141,11 @@ impl BatchJobPool {
                         if (ri.Complete || ri.Failed) && batchTimeSince(ri.LastUpdate) > oldJobsExpiration {
                             // Remove the job before its report, so that a finished
                             // job is never resumed without its outcome.
-                            if ri.JobID != "" {
-                                if let Err(err) = (BatchJobRequest { ID: ri.JobID.clone(), ..Default::default() }).delete(&ctx, &*j.objLayer).await {
+                            if ri.JobID != ""
+                                && let Err(err) = (BatchJobRequest { ID: ri.JobID.clone(), ..Default::default() }).delete(&ctx, &*j.objLayer).await {
                                     batchLogIf(&ctx, Some(&err), &[]);
                                     continue;
                                 }
-                            }
                             let _ = deleteConfig(&ctx, &j.objLayer, &result.Item.Name).await;
                         }
                     }

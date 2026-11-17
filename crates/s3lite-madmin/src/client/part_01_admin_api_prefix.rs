@@ -77,22 +77,20 @@ impl ErrorResponse {
 /// ToErrorResponse - Returns parsed ErrorResponse struct from body and
 /// http headers.
 pub fn httpRespToErrorResponse(statusCode: i32, status: &str, body: &[u8]) -> ErrorResponse {
-    if let Ok(e) = serde_json::from_slice::<ErrorResponse>(body) {
-        if e.Code != "" || e.Message != "" {
+    if let Ok(e) = serde_json::from_slice::<ErrorResponse>(body)
+        && (e.Code != "" || e.Message != "") {
             return e;
         }
-    }
     // XML body (S3 style error) or other
     let mut errResp = ErrorResponse::default();
     let text = String::from_utf8_lossy(body).to_string();
     let grab = |tag: &str| -> String {
         let open = format!("<{}>", tag);
         let close = format!("</{}>", tag);
-        if let Some(s) = text.find(&open) {
-            if let Some(e) = text[s + open.len()..].find(&close) {
+        if let Some(s) = text.find(&open)
+            && let Some(e) = text[s + open.len()..].find(&close) {
                 return text[s + open.len()..s + open.len() + e].to_string();
             }
-        }
         String::new()
     };
     errResp.Code = grab("Code");

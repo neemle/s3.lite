@@ -254,16 +254,14 @@ impl<'de> Deserialize<'de> for ReaderArgs {
                 args.FileHeaderInfo = s;
             }
         }
-        if let Some(s) = sub.RecordDelimiter {
-            if s.len() != 0 {
+        if let Some(s) = sub.RecordDelimiter
+            && s.len() != 0 {
                 args.RecordDelimiter = s;
             }
-        }
-        if let Some(s) = sub.FieldDelimiter {
-            if s.len() != 0 {
+        if let Some(s) = sub.FieldDelimiter
+            && s.len() != 0 {
                 args.FieldDelimiter = s;
             }
-        }
         if let Some(s) = sub.QuoteCharacter {
             if s.chars().count() > 1 {
                 return Err(bad(format!("unsupported QuoteCharacter '{}'", s)));
@@ -277,11 +275,10 @@ impl<'de> Deserialize<'de> for ReaderArgs {
                 _ => return Err(bad(format!("unsupported QuoteEscapeCharacter '{}'", s))),
             }
         }
-        if let Some(s) = sub.Comments {
-            if s.len() != 0 {
+        if let Some(s) = sub.Comments
+            && s.len() != 0 {
                 args.CommentCharacter = s;
             }
-        }
         if let Some(b) = sub.AllowQuotedRecordDelimiter {
             args.AllowQuotedRecordDelimiter = b;
         }

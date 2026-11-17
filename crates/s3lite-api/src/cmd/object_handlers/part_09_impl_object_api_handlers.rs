@@ -97,14 +97,12 @@ impl objectAPIHandlers {
             *r = nr;
         }
 
-        if self.app.cfg.dns_config.is_some() {
-            if let Err(err) = self.app.cfg.dns_config.as_ref().unwrap().Get(&bucket).await {
-                if !s3lite_errkit::has(&err, &dns::DnsError::NotImplemented) {
+        if self.app.cfg.dns_config.is_some()
+            && let Err(err) = self.app.cfg.dns_config.as_ref().unwrap().Get(&bucket).await
+                && !s3lite_errkit::has(&err, &dns::DnsError::NotImplemented) {
                     writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
                     return;
                 }
-            }
-        }
 
         // Check before delOpts reads bucket versioning: unavailable bucket metadata
         // must fail the request before a force-delete can reach the object layer.
@@ -235,11 +233,10 @@ impl objectAPIHandlers {
                             },
                             ..Default::default()
                         }, &goi, gerr.as_ref()).await;
-                        if let Err(err) = res {
-                            if !isErrObjectNotFound(&err) {
+                        if let Err(err) = res
+                            && !isErrObjectNotFound(&err) {
                                 return Err(err);
                             }
-                        }
                     }
                     Ok(())
                 })

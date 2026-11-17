@@ -192,13 +192,11 @@ impl objectAPIHandlers {
                     ConditionValues: getConditionValues(r, "", &auth::AnonymousCredentials()),
                     IsOwner: false,
                     ..Default::default()
-                }).await {
-                    if let Err(err) = objectAPI.GetObjectInfo(&ctx, &bucket, &object, opts.clone()).await {
-                        if toAPIError(&ctx, &err).Code == "NoSuchKey" {
+                }).await
+                    && let Err(err) = objectAPI.GetObjectInfo(&ctx, &bucket, &object, opts.clone()).await
+                        && toAPIError(&ctx, &err).Code == "NoSuchKey" {
                             s3Error = ErrNoSuchKey;
                         }
-                    }
-                }
             }
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
             return;

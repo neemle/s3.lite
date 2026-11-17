@@ -26,11 +26,10 @@ impl IAMStoreSys {
     ) -> Vec<madmin::PolicyEntities> {
         let mut policyToUsersMap: HashMap<String, set::StringSet> = HashMap::new();
         for (user, mappedPolicy) in snapshot(&cache.iamUserPolicyMap) {
-            if let Some(p) = userPredicate {
-                if !p(&user) {
+            if let Some(p) = userPredicate
+                && !p(&user) {
                     continue;
                 }
-            }
 
             let mut decodeUser = user.clone();
             if let Some(f) = decodeFunc {
@@ -57,11 +56,10 @@ impl IAMStoreSys {
             let mut ch = listIAMConfigItems(&Ctx::background(), iamOS.objAPI.clone().unwrap(), &(iamConfigPrefix.to_string() + SlashSeparator + policyDBSTSUsersListKey));
             while let Some(item) = ch.recv().await {
                 let user = item.Item.strip_suffix(".json").unwrap_or(&item.Item).to_string();
-                if let Some(p) = userPredicate {
-                    if !p(&user) {
+                if let Some(p) = userPredicate
+                    && !p(&user) {
                         continue;
                     }
-                }
 
                 let mut decodeUser = user.clone();
                 if let Some(f) = decodeFunc {
@@ -92,11 +90,10 @@ impl IAMStoreSys {
             let err = iamOS.loadMappedPolicies(&Ctx::background(), stsUser, false, &m).await;
             if err.is_ok() {
                 for (user, mappedPolicy) in snapshot(&m) {
-                    if let Some(p) = userPredicate {
-                        if !p(&user) {
+                    if let Some(p) = userPredicate
+                        && !p(&user) {
                             continue;
                         }
-                    }
 
                     let mut decodeUser = user.clone();
                     if let Some(f) = decodeFunc {
@@ -123,11 +120,10 @@ impl IAMStoreSys {
 
         let mut policyToGroupsMap: HashMap<String, set::StringSet> = HashMap::new();
         for (group, mappedPolicy) in snapshot(&cache.iamGroupPolicyMap) {
-            if let Some(p) = groupPredicate {
-                if !p(&group) {
+            if let Some(p) = groupPredicate
+                && !p(&group) {
                     continue;
                 }
-            }
 
             let mut decodeGroup = group.clone();
             if let Some(f) = decodeFunc {
@@ -211,11 +207,10 @@ impl IAMStoreSys {
 
         let mut cache = self.lock().await;
 
-        if let Some(ui) = cache.iamUsersMap.get(accessKey) {
-            if ui.Credentials.IsTemp() || ui.Credentials.IsServiceAccount() {
+        if let Some(ui) = cache.iamUsersMap.get(accessKey)
+            && (ui.Credentials.IsTemp() || ui.Credentials.IsServiceAccount()) {
                 return Err(anyhow::Error::new(IamError::IAMActionNotAllowed));
             }
-        }
         let r = self.editStoredIdentity(ctx, &mut cache, accessKey, regUser, Box::new(move |stored: &mut UserIdentity| -> Result<()> {
             if stored.Credentials.IsTemp() || stored.Credentials.IsServiceAccount() {
                 return Err(anyhow::Error::new(IamError::IAMActionNotAllowed));
@@ -262,11 +257,10 @@ impl IAMStoreSys {
         }
 
         // Parent user must not be a service account.
-        if let Some(u) = cache.iamUsersMap.get(&parentUser) {
-            if u.Credentials.IsServiceAccount() {
+        if let Some(u) = cache.iamUsersMap.get(&parentUser)
+            && u.Credentials.IsServiceAccount() {
                 return Err(anyhow!("{}: unable to create a service account for another service account", IamError::IAMServiceAccountNotAllowed.to_string()));
             }
-        }
 
         let mut u = newUserIdentity(cred);
         let mut create = iamIdentityCreate { UserIdentity: u.clone() };

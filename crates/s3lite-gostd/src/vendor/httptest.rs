@@ -51,11 +51,10 @@ impl ResponseRecorder {
         if self.wroteHeader {
             return;
         }
-        if let Some(b) = b {
-            if b.is_empty() {
+        if let Some(b) = b
+            && b.is_empty() {
                 // Go: len(b)==0 && s=="" -> nothing; else detect content type
             }
-        }
         let n = b.map(<[u8]>::len).unwrap_or(s.len());
         if n > 0 {
             // Content-Type sniffing like net/http does on first Write.

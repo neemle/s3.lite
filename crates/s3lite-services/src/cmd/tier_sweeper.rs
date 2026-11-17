@@ -132,11 +132,10 @@ impl objSweeper {
     // Sweep removes the transitioned object if it's no longer referred to.
     pub fn Sweep(&self, ilm: &IlmState) {
         let (je, ok) = self.shouldRemoveRemoteObject();
-        if ok {
-            if let Some(es) = ilm.expiry_state.read().as_ref() {
+        if ok
+            && let Some(es) = ilm.expiry_state.read().as_ref() {
                 es.enqueueTierJournalEntry(je);
             }
-        }
     }
 }
 

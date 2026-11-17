@@ -79,11 +79,10 @@ impl metaCacheEntriesSorted {
             self.forwardTo(prefix);
             for o in self.o.0.iter() {
                 let ext = o.name.strip_prefix(prefix).unwrap_or(&o.name);
-                if ext.len() != o.name.len() {
-                    if !ext.contains(separator) {
+                if ext.len() != o.name.len()
+                    && !ext.contains(separator) {
                         dst.push(o.clone());
                     }
-                }
             }
         } else {
             // No prefix, simpler

@@ -61,11 +61,10 @@ impl WarmBackend for warmBackendS3 {
         if rv.0 != "" {
             gopts.VersionID = rv.0.clone();
         }
-        if opts.startOffset >= 0 && opts.length > 0 {
-            if let Err(err) = gopts.SetRange(opts.startOffset, opts.startOffset + opts.length - 1) {
+        if opts.startOffset >= 0 && opts.length > 0
+            && let Err(err) = gopts.SetRange(opts.startOffset, opts.startOffset + opts.length - 1) {
                 return Err(self.ToObjectError(Some(err), &[object]).unwrap());
             }
-        }
         let c = s3_client::Core { Client: self.client.clone() };
         // Important to use core primitives here to pass range get options as is.
         match c.GetObject(&GlobalContext, &self.Bucket, &self.getDest(object), gopts).await {

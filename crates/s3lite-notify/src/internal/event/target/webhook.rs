@@ -73,11 +73,10 @@ impl WebhookArgs {
         if self.Endpoint.IsEmpty() {
             return Err(anyhow!("endpoint empty"));
         }
-        if self.QueueDir != "" {
-            if !Path::new(&self.QueueDir).is_absolute() {
+        if self.QueueDir != ""
+            && !Path::new(&self.QueueDir).is_absolute() {
                 return Err(anyhow!("queueDir path should be absolute"));
             }
-        }
         if self.ClientCert != "" && self.ClientKey == "" || self.ClientCert == "" && self.ClientKey != "" {
             return Err(anyhow!("cert and key must be specified as a pair"));
         }
@@ -151,11 +150,10 @@ impl WebhookTarget {
         }
         self.init()?;
         let err = self.send(eventData);
-        if let Err(err) = &err {
-            if crate::pkg::net::IsNetworkOrHostDown(err, false) {
+        if let Err(err) = &err
+            && crate::pkg::net::IsNetworkOrHostDown(err, false) {
                 return Err(store::StoreError::NotConnected.into());
             }
-        }
         err
     }
 

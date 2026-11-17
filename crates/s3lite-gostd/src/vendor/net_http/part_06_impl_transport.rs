@@ -76,11 +76,10 @@ pub(super) async fn roundtrip_reqwest(client: &reqwest::Client, req: Request) ->
     let method = reqwest::Method::from_bytes(req.Method.as_bytes())?;
     let mut rb = client.request(method, req.URL.String());
     let mut headers = to_reqwest_headers(&req.Header);
-    if !req.Host.is_empty() && req.Host != req.URL.Host {
-        if let Ok(v) = reqwest::header::HeaderValue::from_str(&req.Host) {
+    if !req.Host.is_empty() && req.Host != req.URL.Host
+        && let Ok(v) = reqwest::header::HeaderValue::from_str(&req.Host) {
             headers.insert(reqwest::header::HOST, v);
         }
-    }
     if req.Body.is_some() && req.ContentLength > 0 && !headers.contains_key(reqwest::header::CONTENT_LENGTH) {
         headers.insert(reqwest::header::CONTENT_LENGTH, reqwest::header::HeaderValue::from(req.ContentLength as u64));
     }
@@ -257,11 +256,10 @@ impl Client {
     }
 
     pub fn CloseIdleConnections(&self) {
-        if let Some(t) = &self.Transport {
-            if let Some(tr) = t.as_transport() {
+        if let Some(t) = &self.Transport
+            && let Some(tr) = t.as_transport() {
                 tr.CloseIdleConnections();
             }
-        }
     }
 }
 

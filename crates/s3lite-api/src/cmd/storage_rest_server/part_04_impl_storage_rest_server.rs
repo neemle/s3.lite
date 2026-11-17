@@ -98,11 +98,10 @@ impl AsyncRead for closeNotifier {
         match &r {
             Poll::Ready(Ok(())) => {
                 // io.EOF is also an error in Go terms
-                if buf.filled().len() == before && buf.remaining() > 0 {
-                    if let Some(d) = self.done.take() {
+                if buf.filled().len() == before && buf.remaining() > 0
+                    && let Some(d) = self.done.take() {
                         d.cancel(); // xioutil.SafeClose(c.done)
                     }
-                }
             }
             Poll::Ready(Err(_)) => {
                 if let Some(d) = self.done.take() {

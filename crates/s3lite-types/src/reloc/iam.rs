@@ -452,11 +452,10 @@ impl iamRevisionIndex {
     }
 
     fn observeLocked(st: &mut iamRevisionIndexState, path: &str, mut r: iamRevision) {
-        if let Some(floor) = st.floors.get(path) {
-            if r.timestamp().is_before(floor) {
+        if let Some(floor) = st.floors.get(path)
+            && r.timestamp().is_before(floor) {
                 return;
             }
-        }
         if let Some(previous) = st.items.get(path) {
             // A concurrent read that began before a write must not roll it back.
             if previous.timestamp().is_after(&r.timestamp()) || (previous.Deleted && !r.Deleted && !r.timestamp().is_after(&previous.timestamp())) {

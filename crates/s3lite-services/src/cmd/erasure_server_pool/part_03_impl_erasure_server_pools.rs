@@ -194,11 +194,10 @@ impl erasureServerPools {
             ..Default::default()
         }).await;
 
-        if let Some(e) = &err {
-            if !isErrObjectNotFound(e) {
+        if let Some(e) = &err
+            && !isErrObjectNotFound(e) {
                 return Err(err.unwrap());
             }
-        }
 
         let mut idx = pinfo.Index as i32;
         if err.as_ref().is_some_and(isErrObjectNotFound) || pinfo.Err.is_none() {

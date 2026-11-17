@@ -30,11 +30,10 @@ impl RWLocker for localLockInstance {
                         li.ns.unlock(&li.volume, &li.paths[si], readLock);
                     }
                 }
-                if let Some(err) = ctx.err() {
-                    if err == s3lite_ctx::CtxError::Canceled {
+                if let Some(err) = ctx.err()
+                    && err == s3lite_ctx::CtxError::Canceled {
                         return Err(err.into());
                     }
-                }
                 return Err(OperationTimedOut {}.into());
             }
             success[i] = 1;
@@ -70,11 +69,10 @@ impl RWLocker for localLockInstance {
                         li.ns.unlock(&li.volume, &li.paths[si], readLock);
                     }
                 }
-                if let Some(err) = ctx.err() {
-                    if err == s3lite_ctx::CtxError::Canceled {
+                if let Some(err) = ctx.err()
+                    && err == s3lite_ctx::CtxError::Canceled {
                         return Err(err.into());
                     }
-                }
                 return Err(OperationTimedOut {}.into());
             }
             success[i] = 1;

@@ -241,11 +241,10 @@ impl conn for kesConn {
                 if s3lite_errkit::has(&err, &kes::ErrNotAllowed) {
                     return Err(ErrPermission.into());
                 }
-                if let Some(kErr) = s3lite_errkit::find::<_, kes::Error>(&err) {
-                    if kErr.Status() == StatusNotImplemented {
+                if let Some(kErr) = s3lite_errkit::find::<_, kes::Error>(&err)
+                    && kErr.Status() == StatusNotImplemented {
                         return Err(ErrNotSupported.into());
                     }
-                }
                 // Go falls through and returns (nil mac, nil error) here.
                 Vec::new()
             }

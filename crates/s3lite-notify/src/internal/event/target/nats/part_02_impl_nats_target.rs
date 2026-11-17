@@ -71,12 +71,11 @@ impl NATSTarget {
         }
 
         let natsConn = self.natsConn.lock().unwrap().clone();
-        if let Some(natsConn) = natsConn {
-            if self.args.JetStream.Enable {
+        if let Some(natsConn) = natsConn
+            && self.args.JetStream.Enable {
                 // target.natsConn.JetStream()
                 *self.jstream.lock().unwrap() = Some(async_nats::jetstream::new(natsConn));
             }
-        }
 
         Ok(true)
     }
@@ -198,13 +197,12 @@ impl NATSTarget {
         }
 
         let natsConn = self.natsConn.lock().unwrap().clone();
-        if let Some(natsConn) = natsConn {
-            if args.JetStream.Enable {
+        if let Some(natsConn) = natsConn
+            && args.JetStream.Enable {
                 // jstream, err = target.natsConn.JetStream()
                 let jstream = async_nats::jetstream::new(natsConn);
                 *self.jstream.lock().unwrap() = Some(jstream);
             }
-        }
 
         let yes = self.isActive()?;
         if !yes {

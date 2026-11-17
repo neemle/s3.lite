@@ -175,11 +175,10 @@ pub fn peerMayForward(r: &crate::vendor::net_http::Request) -> bool {
     if peer == "" {
         return false;
     }
-    if let Some(ip) = net_ParseIP(&peer) {
-        if ip.is_loopback() {
+    if let Some(ip) = net_ParseIP(&peer)
+        && ip.is_loopback() {
             return true;
         }
-    }
     trustedProxies.read().Contains(&peer)
 }
 

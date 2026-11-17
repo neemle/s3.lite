@@ -80,12 +80,11 @@ pub(super) fn newXLStorageInner(s: &mut xlStorage, ep: &Endpoint, cleanUp: bool)
     s.formatFile = pathJoin(&[&s.drivePath, s.sys.meta(), formatConfigFile]);
 
     // A volume formatted under another system directory name is refused before anything is created on the drive.
-    if s.RWMutex.get_mut().formatData.is_empty() {
-        if let Some(found) = s3lite_kernel::domain::kernel::sysdirs::foreign_format(std::path::Path::new(&s.drivePath), &s.sys) {
+    if s.RWMutex.get_mut().formatData.is_empty()
+        && let Some(found) = s3lite_kernel::domain::kernel::sysdirs::foreign_format(std::path::Path::new(&s.drivePath), &s.sys) {
             let msg = s3lite_kernel::domain::kernel::sysdirs::foreign_format_message(std::path::Path::new(&s.drivePath), found, &s.sys);
             return Err(anyhow!(msg));
         }
-    }
 
     // Create all necessary bucket folders if possible.
     s3lite_rt::block_on(makeFormatErasureMetaVolumes(Some(&*s)))?;
@@ -153,13 +152,11 @@ pub(super) fn newXLStorageDiskInfoCache(s: &Arc<xlStorage>) -> Result<()> {
                 Err(e) => s3lite_errkit::has(e, &StorageError::UnformattedDisk),
                 Ok(_) => false,
             };
-            if !dcinfo.Healing {
-                if let Some(hi) = s.Healing() {
-                    if !hi.Finished {
+            if !dcinfo.Healing
+                && let Some(hi) = s.Healing()
+                    && !hi.Finished {
                         dcinfo.Healing = true;
                     }
-                }
-            }
 
             dcinfo.ID = diskID.as_ref().map(std::clone::Clone::clone).unwrap_or_default();
             diskID?;
@@ -307,11 +304,10 @@ impl xlStorage {
         let mut w = s.openFileDirect(&filePath, oflag::CREATE | oflag::WRONLY | oflag::EXCL)?;
         let mut err = std::io::Write::write_all(&mut w, &alignedBuf).map_err(Error::from);
         let _ = fsops::close(w);
-        if let Err(e) = &err {
-            if isSysErrInvalidArg(e) {
+        if let Err(e) = &err
+            && isSysErrInvalidArg(e) {
                 err = Err(StorageError::UnsupportedDisk.into());
             }
-        }
         err
     }
 

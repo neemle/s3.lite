@@ -131,18 +131,17 @@ impl batchJobPrincipal {
         if req.versionID != "" {
             values.insert("versionid".to_string(), vec![req.versionID.clone()]);
         }
-        if req.tags != "" {
-            if let Ok(t) = tags::ParseObjectTags(&req.tags) {
+        if req.tags != ""
+            && let Ok(t) = tags::ParseObjectTags(&req.tags) {
                 for (k, v) in t.ToMap().iter() {
                     values.insert(pathJoin(&["ExistingObjectTag", k]), vec![v.clone()]);
                 }
             }
-        }
         for (k, v) in req.values.iter() {
             values.insert(k.clone(), v.clone());
         }
-        if let Some(grpsVal) = self.claims.get("groups") {
-            if let Some(grpsIs) = grpsVal.as_array() {
+        if let Some(grpsVal) = self.claims.get("groups")
+            && let Some(grpsIs) = grpsVal.as_array() {
                 let mut grps: Vec<String> = Vec::new();
                 for gI in grpsIs.iter() {
                     if let Some(g) = gI.as_str() {
@@ -153,7 +152,6 @@ impl batchJobPrincipal {
                     values.insert("groups".to_string(), grps);
                 }
             }
-        }
         if !values.contains_key("groups") && self.groups.len() > 0 {
             values.insert("groups".to_string(), self.groups.clone());
         }

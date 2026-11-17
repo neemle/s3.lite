@@ -253,12 +253,11 @@ pub fn newMemoryMetricsCache(app: &'static AppState) -> Arc<cachevalue::Cache<ma
         ));
 
         for (_, hm) in &m.ByHost {
-            if let Some(mem) = &hm.Metrics.Mem {
-                if mem.Info.NodeCommon.Addr.len() > 0 {
+            if let Some(mem) = &hm.Metrics.Mem
+                && mem.Info.NodeCommon.Addr.len() > 0 {
                     v = mem.Info.clone();
                     break;
                 }
-            }
         }
 
         Ok(v)

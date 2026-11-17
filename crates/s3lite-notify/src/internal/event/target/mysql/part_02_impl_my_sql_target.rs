@@ -116,14 +116,13 @@ impl MySQLTarget {
 
         self.isActive()?;
 
-        if !self.firstPing.load(Ordering::SeqCst) {
-            if let Err(err) = self.executeStmts() {
+        if !self.firstPing.load(Ordering::SeqCst)
+            && let Err(err) = self.executeStmts() {
                 if IsConnErr(&err) {
                     return Err(store::StoreError::NotConnected.into());
                 }
                 return Err(err);
             }
-        }
 
         let eventData = match self.store.as_ref().unwrap().Get(&key) {
             Ok(v) => v,

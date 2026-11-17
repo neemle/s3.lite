@@ -185,11 +185,10 @@ impl muxClient {
         // Try to grab an initial block.
         self.singleResp.store(false, Ordering::SeqCst);
         self.RecvSeq.store(self.SendSeq.load(Ordering::SeqCst), Ordering::SeqCst); // Sync
-        if let Some((_, _, cap)) = &requests {
-            if *cap > 0 {
+        if let Some((_, _, cap)) = &requests
+            && *cap > 0 {
                 *self.outBlock.lock() = Some(Arc::new(OutBlock { sem: tokio::sync::Semaphore::new(0), cap: *cap }));
             }
-        }
         let mut msg = message {
             Op: OpConnectMux,
             Handler: h,

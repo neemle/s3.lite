@@ -269,11 +269,10 @@ pub async fn list_details(app: &ConsoleApp, who: &Identity, bucket: &str) -> Val
             details.insert("tags".into(), Value::Object(tags));
         }
     }
-    if let Ok(r) = sub_get(app, who, bucket, "object-lock").await {
-        if tag(&r.text(), "ObjectLockEnabled") == "Enabled" {
+    if let Ok(r) = sub_get(app, who, bucket, "object-lock").await
+        && tag(&r.text(), "ObjectLockEnabled") == "Enabled" {
             details.insert("locking".into(), json!(true));
         }
-    }
     if let Ok(r) = sub_get(app, who, bucket, "versioning").await {
         match tag(&r.text(), "Status").as_str() {
             "Enabled" => details.insert("versioning".into(), json!(true)),

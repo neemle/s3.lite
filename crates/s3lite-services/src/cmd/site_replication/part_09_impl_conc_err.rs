@@ -110,16 +110,14 @@ impl srState {
         let mut errMap: HashMap<String, Result<()>> = HashMap::with_capacity(self.Peers.len());
         for (i, err) in errs.into_iter().enumerate() {
             let depID = &depIDs[i];
-            if let Err(e) = &err {
-                if s3_client::IsNetworkOrHostDown(e, true) {
+            if let Err(e) = &err
+                && s3_client::IsNetworkOrHostDown(e, true) {
                     let ep = self.Peers[depID].Endpoint.clone();
-                    if let Ok(epURL) = url::Url::parse(&ep) {
-                        if !repl.bucket_target_sys.isOffline(&epURL) {
+                    if let Ok(epURL) = url::Url::parse(&ep)
+                        && !repl.bucket_target_sys.isOffline(&epURL) {
                             repl.bucket_target_sys.markOffline(&epURL);
                         }
-                    }
                 }
-            }
             errMap.insert(depID.clone(), err);
         }
         Err(self.newConcErr(errMap, actionName).into())

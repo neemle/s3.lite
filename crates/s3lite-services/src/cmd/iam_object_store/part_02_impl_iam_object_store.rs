@@ -167,11 +167,10 @@ impl IAMObjectStore {
                 return Err(err.into());
             }
             let policyName = pathx::dir(&item.Item);
-            if let Err(err) = iamOS.loadPolicyDoc(&ctx, &policyName, m).await {
-                if !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
+            if let Err(err) = iamOS.loadPolicyDoc(&ctx, &policyName, m).await
+                && !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
                     return Err(err);
                 }
-            }
         }
         match ctx.err() { Some(e) => Err(e.into()), None => Ok(()) }
     }
@@ -250,11 +249,10 @@ impl IAMObjectStore {
         let results = futures::future::join_all((0..users.len()).map(|index| async move {
             let userName = pathx::dir(&users[index]);
             let (user, err) = iamOS.loadUserIdentity(ctx, &userName, userType).await;
-            if let Err(err) = err {
-                if !s3lite_errkit::has(&err, &IamError::NoSuchUser) {
+            if let Err(err) = err
+                && !s3lite_errkit::has(&err, &IamError::NoSuchUser) {
                     return (index, user, Some(err.context(format!("unable to load the user `{}`", userName))));
                 }
-            }
             (index, user, None)
         })).await;
         let mut errs: Vec<Option<Error>> = Vec::new();
@@ -298,11 +296,10 @@ impl IAMObjectStore {
             }
 
             let userName = pathx::dir(&item.Item);
-            if let Err(err) = iamOS.loadUser(&ctx, &userName, userType, m).await {
-                if !s3lite_errkit::has(&err, &IamError::NoSuchUser) { // err != IamError::NoSuchUser
+            if let Err(err) = iamOS.loadUser(&ctx, &userName, userType, m).await
+                && !s3lite_errkit::has(&err, &IamError::NoSuchUser) { // err != IamError::NoSuchUser
                     return Err(err);
                 }
-            }
         }
         Ok(())
     }
@@ -334,11 +331,10 @@ impl IAMObjectStore {
             }
 
             let group = pathx::dir(&item.Item);
-            if let Err(err) = iamOS.loadGroup(&ctx, &group, m).await {
-                if !s3lite_errkit::has(&err, &IamError::NoSuchGroup) { // err != IamError::NoSuchGroup
+            if let Err(err) = iamOS.loadGroup(&ctx, &group, m).await
+                && !s3lite_errkit::has(&err, &IamError::NoSuchGroup) { // err != IamError::NoSuchGroup
                     return Err(err);
                 }
-            }
         }
         Ok(())
     }

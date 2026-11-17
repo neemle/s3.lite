@@ -61,11 +61,10 @@ pub fn IsPresent() -> Result<bool> {
         let filename = envname::var(EnvKMSSecretKeyFile).unwrap_or_default();
         if filename == "" {
             envname::remove_var(EnvKMSSecretKeyFile);
-        } else if let Err(err) = std::fs::metadata(&filename) {
-            if err.kind() == std::io::ErrorKind::NotFound {
+        } else if let Err(err) = std::fs::metadata(&filename)
+            && err.kind() == std::io::ErrorKind::NotFound {
                 envname::remove_var(EnvKMSSecretKeyFile);
             }
-        }
     }
     // Now, the static key env. vars are only present if they contain explicit
     // values.

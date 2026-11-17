@@ -60,8 +60,8 @@ impl erasureServerPools {
             all.versions = versions;
             all.events = events;
             all.err = err;
-            if all.err.is_some() || all.versions.len() > 0 {
-                if let Err(mut err) = all.expiryApplies(bucket, object, &ObjectOptions { DeletePrefix: true, ..Default::default() }) {
+            if (all.err.is_some() || all.versions.len() > 0)
+                && let Err(mut err) = all.expiryApplies(bucket, object, &ObjectOptions { DeletePrefix: true, ..Default::default() }) {
                     if let Some(aerr) = all.err.take() {
                         // The history refused, not the rule: fail with it, which
                         // callers see as the same write quorum error.
@@ -69,7 +69,6 @@ impl erasureServerPools {
                     }
                     return Err(fail(err));
                 }
-            }
             approved = all.versions;
         }
         // The placement of the approved versions. This read may only confirm
@@ -85,11 +84,10 @@ impl erasureServerPools {
             res.lock().Complete = true;
             return Ok(ObjectInfo { Bucket: bucket.to_string(), Name: name, ..Default::default() });
         }
-        if let Some(latest) = &opts.DeleteAllLatest {
-            if !latest.matches(&history[0].copies[0].fi) {
+        if let Some(latest) = &opts.DeleteAllLatest
+            && !latest.matches(&history[0].copies[0].fi) {
                 return Err(fail(anyhow::Error::new(DeleteAllError::DeleteAllChanged)));
             }
-        }
         {
             let mut r = res.lock();
             if opts.Expiration.Expire {
@@ -132,11 +130,10 @@ impl erasureServerPools {
                 Err(err) => return Err(fail(err)),
             }
         }
-        if let Some(authorize) = &opts.deleteAllAuthorize {
-            if let Err(err) = authorize(writes.as_ref().unwrap().versions.clone()).await {
+        if let Some(authorize) = &opts.deleteAllAuthorize
+            && let Err(err) = authorize(writes.as_ref().unwrap().versions.clone()).await {
                 return Err(fail(err));
             }
-        }
 
         // Delete the oldest version first. The latest one is the last and is
         // only reached once every older one is gone from every pool.

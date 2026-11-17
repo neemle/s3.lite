@@ -452,12 +452,11 @@ impl errorCodeMap {
         if let Some(err) = err {
             apiErr.Description = format!("{} ({})", apiErr.Description, err);
         }
-        if region != "" {
-            if errCode == ErrAuthorizationHeaderMalformed {
+        if region != ""
+            && errCode == ErrAuthorizationHeaderMalformed {
                 apiErr.Description = format!("The authorization header is malformed; the region is wrong; expecting '{}'.", region);
                 return apiErr;
             }
-        }
         apiErr
     }
 }

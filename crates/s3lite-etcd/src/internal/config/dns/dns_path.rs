@@ -16,12 +16,11 @@ fn path_Clean(p: &str) -> String {
         match seg {
             "" | "." => {}
             ".." => {
-                if let Some(last) = out.last() {
-                    if *last != ".." {
+                if let Some(last) = out.last()
+                    && *last != ".." {
                         out.pop();
                         continue;
                     }
-                }
                 if !rooted {
                     out.push("..");
                 }

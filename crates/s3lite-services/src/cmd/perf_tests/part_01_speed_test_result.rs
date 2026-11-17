@@ -58,12 +58,11 @@ impl Read for firstByteRecorder {
         }
         // Read a single byte.
         let n = f.r.read(&mut p[..1]);
-        if let Ok(n) = &n {
-            if *n > 0 {
+        if let Ok(n) = &n
+            && *n > 0 {
                 let t = Instant::now();
                 f.t = Some(t);
             }
-        }
         n
     }
 }
@@ -219,11 +218,10 @@ pub async fn selfSpeedTest(app: &AppState, ctx: &Ctx, opts: speedTestOpts) -> Re
                 let r = c.GetObject(&downloadsCtx, &opts.bucketName, &tmpObjName, gopts.clone()).await;
                 let r = match r {
                     Err(err) => {
-                        if let Some(errResp) = s3lite_errkit::find::<_, s3c::ErrorResponse>(&err) {
-                            if errResp.StatusCode == http::StatusNotFound {
+                        if let Some(errResp) = s3lite_errkit::find::<_, s3c::ErrorResponse>(&err)
+                            && errResp.StatusCode == http::StatusNotFound {
                                 continue;
                             }
-                        }
                         if !contextCanceled(&downloadsCtx) && !s3lite_ctx::is_canceled(&err) {
                             errOnce.call_once(|| {
                                 *retError.lock() = err.to_string();

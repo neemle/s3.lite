@@ -145,11 +145,10 @@ pub trait UnwrapArg {
     fn unwrap_once(self) -> Option<Error>;
 }
 pub(super) fn unwrap_ref(e: &Error) -> Option<Error> {
-    if let Some(next) = e.chain().nth(1) {
-        if let Some(c) = clone_known(next) {
+    if let Some(next) = e.chain().nth(1)
+        && let Some(c) = clone_known(next) {
             return Some(c);
         }
-    }
     let msgs: Vec<String> = e.chain().skip(1).map(std::string::ToString::to_string).collect();
     Shared::from_chain(msgs).map(|b| anyhow::Error::new(*b))
 }

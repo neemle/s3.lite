@@ -177,12 +177,11 @@ impl DataUsageCacheIO for dataUsageCache {
                 break;
             }
             let r2 = load(d, ctx, &store, &format!("{}.bkp", name), Duration::from_secs(30)).await;
-            if let Ok(retry) = r2 {
-                if !retry {
+            if let Ok(retry) = r2
+                && !retry {
                     // Only return when we have valid data from the backup
                     break;
                 }
-            }
             retries += 1;
             let ns = rand::rng().random_range(0..1_000_000_000u64);
             tokio::time::sleep(Duration::from_nanos(ns)).await;

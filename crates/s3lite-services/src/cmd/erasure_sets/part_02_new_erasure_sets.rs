@@ -51,12 +51,11 @@ pub async fn newErasureSets(ctx: &Ctx, endpoints: PoolEndpoints, storageDisks: V
         for j in 0..setDriveCount {
             let endpoint = &endpoints.Endpoints[i * setDriveCount + j];
             // Only add lockers only one per endpoint and per erasure set.
-            if let Some(locker) = erasureLockersMap.get(&endpoint.Host) {
-                if !lockerEpSet.Contains(&endpoint.Host) {
+            if let Some(locker) = erasureLockersMap.get(&endpoint.Host)
+                && !lockerEpSet.Contains(&endpoint.Host) {
                     lockerEpSet.Add(&endpoint.Host);
                     erasureLockers[i].push(locker.clone());
                 }
-            }
         }
     }
 

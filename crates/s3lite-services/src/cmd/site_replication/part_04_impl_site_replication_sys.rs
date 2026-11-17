@@ -116,11 +116,10 @@ impl SiteReplicationSys {
             dns.Delete(bucket).await?;
         }
         if let Err(err) = objAPI.DeleteBucket(&GlobalContext, bucket, opts).await {
-            if let Some(dns) = self.deps().cfg.dns_config.as_ref() {
-                if let Err(err2) = dns.Put(bucket).await {
+            if let Some(dns) = self.deps().cfg.dns_config.as_ref()
+                && let Err(err2) = dns.Put(bucket).await {
                     replLogIf(&GlobalContext, anyhow!("Unable to restore bucket DNS entry {}, please fix it manually", err2), &[]);
                 }
-            }
             return Err(err);
         }
 
@@ -211,13 +210,11 @@ impl SiteReplicationSys {
         let ctx = withIAMReplicationTime(&GlobalContext, updatedAt);
         let err: Result<()>;
         // skip overwrite of local update if peer sent stale info
-        if !timeIsZero(&updatedAt) {
-            if let Ok(p) = self.deps().iam.iam_sys.store().GetPolicyDoc(policyName) {
-                if p.UpdateDate > updatedAt {
+        if !timeIsZero(&updatedAt)
+            && let Ok(p) = self.deps().iam.iam_sys.store().GetPolicyDoc(policyName)
+                && p.UpdateDate > updatedAt {
                     return Ok(());
                 }
-            }
-        }
         match p {
             None => {
                 err = self.deps().iam.iam_sys.DeletePolicy(&ctx, policyName, true).await;

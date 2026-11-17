@@ -31,11 +31,10 @@ impl adminAPIHandlers {
         // Cancel any ongoing rebalance operation
         self.app.notify.notification_sys.StopRebalance(&r.Context()).await;
         writeSuccessResponseHeadersOnly(w);
-        if let Err(err) = pools.saveRebalanceStats(&GlobalContext, 0, rebalSaveStoppedAt).await {
-            if !s3lite_errkit::has(&err, &PoolOpError::RebalanceNotStarted) {
+        if let Err(err) = pools.saveRebalanceStats(&GlobalContext, 0, rebalSaveStoppedAt).await
+            && !s3lite_errkit::has(&err, &PoolOpError::RebalanceNotStarted) {
                 adminLogIf(&ctx, &err, &[]);
             }
-        }
         self.app.notify.notification_sys.LoadRebalanceMeta(&ctx, false).await;
     }
 }

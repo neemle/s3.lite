@@ -104,11 +104,10 @@ fn forwarded_ip(headers: &HeaderMap, trusted: &dyn Fn(&str) -> bool) -> Option<S
 pub fn source_ip(peer: Option<IpAddr>, headers: &HeaderMap, trusted: &dyn Fn(&str) -> bool) -> String {
     let Some(peer) = peer else { return UNKNOWN_SOURCE.to_string() };
     let peer = peer.to_canonical().to_string();
-    if trusted(&peer) {
-        if let Some(client) = forwarded_ip(headers, trusted) {
+    if trusted(&peer)
+        && let Some(client) = forwarded_ip(headers, trusted) {
             return client;
         }
-    }
     peer
 }
 

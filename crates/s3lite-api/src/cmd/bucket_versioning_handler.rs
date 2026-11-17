@@ -70,8 +70,8 @@ impl objectAPIHandlers {
             return;
         }
         // rc, _ := getReplicationConfig(ctx, bucket); rc != nil
-        if let Ok(Some(rc)) = getReplicationConfig(&ctx, &bucket).await {
-            if v.Suspended() {
+        if let Ok(Some(rc)) = getReplicationConfig(&ctx, &bucket).await
+            && v.Suspended() {
                 writeErrorResponse(&ctx, w, APIError {
                     Code: "InvalidBucketState".to_string(),
                     Description: "A replication configuration is present on this bucket, bucket wide versioning cannot be suspended.".to_string(),
@@ -80,7 +80,6 @@ impl objectAPIHandlers {
                 }, &r.URL);
                 return;
             }
-        }
 
         let configData = match xml::marshal(&v) {
             Ok(d) => d,

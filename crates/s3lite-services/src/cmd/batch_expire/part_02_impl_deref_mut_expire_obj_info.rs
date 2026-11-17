@@ -107,11 +107,10 @@ impl BatchJobExpire {
                 // A delete marker reads as MethodNotAllowed; any other error,
                 // including a missing version, stops the delete.
                 let marker = gerr.as_ref().map(isErrMethodNotAllowed).unwrap_or(false) && (goi.DeleteMarker || !goi.VersionPurgeStatus.Empty());
-                if let Some(gerr) = gerr {
-                    if !marker {
+                if let Some(gerr) = gerr
+                    && !marker {
                         return Err(gerr);
                     }
-                }
                 if enforceRetentionForDeletion(&ctx, &goi) {
                     return Err(ObjectLocked { Bucket: r.Bucket.clone(), Object: expName.clone(), VersionID: versionID.clone(), ..Default::default() }.into());
                 }

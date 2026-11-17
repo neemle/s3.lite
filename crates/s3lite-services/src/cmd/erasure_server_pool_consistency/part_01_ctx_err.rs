@@ -158,11 +158,10 @@ impl erasureServerPools {
                 Ok(copies) => (copies, None),
                 Err(e) => (Vec::new(), Some(e)),
             };
-            if let Some(err) = &err {
-                if !isErrObjectNotFound(err) && !isErrVersionNotFound(err) {
+            if let Some(err) = &err
+                && !isErrObjectNotFound(err) && !isErrVersionNotFound(err) {
                     return Err(err.clone_err());
                 }
-            }
             // The snapshot may have been purged or replaced after the reader opened.
             // In that case the walker must leave the current source state alone.
             let mut sourcePresent = false;

@@ -36,11 +36,10 @@ impl Reader {
         let v = match self.decoded.recv() {
             Ok(v) => v,
             Err(_) => {
-                if let Some(e) = &self.err {
-                    if let Some(err) = e.lock().unwrap().as_ref() {
+                if let Some(e) = &self.err
+                    && let Some(err) = e.lock().unwrap().as_ref() {
                         return Err(errJSONParsingError(crate::internal::ioutil::OwnedError(&err)).into());
                     }
-                }
                 return Err(anyhow::Error::new(s3lite_errkit::StreamEnd));
             }
         };

@@ -44,11 +44,10 @@ pub fn getConditionValuesWithTags(r: &Request, lc: &str, cred: &auth::Credential
     // TrimSpace this value, so leaving it untrimmed here would let a padded
     // ?versionId=V%20 present a different s3:versionid than the effective version.
     let mut vid = r.Form.Get(xhttp::VersionID).trim().to_string();
-    if vid == "" {
-        if let Ok(u) = url::Parse(&r.Header.Get(xhttp::AmzCopySource)) {
+    if vid == ""
+        && let Ok(u) = url::Parse(&r.Header.Get(xhttp::AmzCopySource)) {
             vid = u.Query().Get(xhttp::VersionID).trim().to_string();
         }
-    }
 
     let authType = getRequestAuthType(&mut r.clone());
     let mut signatureVersion = "";
@@ -115,11 +114,10 @@ pub fn getConditionValuesWithTags(r: &Request, lc: &str, cred: &auth::Credential
     // only changes the authorization outcome of a request that then fails
     // verification. A date that does not parse leaves the key absent; the
     // verifier rejects the request as ErrMalformedPresignedDate.
-    if authType == authTypePresigned {
-        if let Ok(signedDate) = s3lite_time::Timestamp::parse_iso8601_basic(&r.Form.Get(xhttp::AmzDate)) {
+    if authType == authTypePresigned
+        && let Ok(signedDate) = s3lite_time::Timestamp::parse_iso8601_basic(&r.Form.Get(xhttp::AmzDate)) {
             args.insert("signatureAge".to_string(), vec![(currTime - signedDate).num_milliseconds().to_string()]);
         }
-    }
 
     // s3:x-amz-content-sha256 must name the payload hash the request is actually
     // verified and enforced against, and only one such value. Presence of the
@@ -138,8 +136,8 @@ pub fn getConditionValuesWithTags(r: &Request, lc: &str, cred: &auth::Credential
     if let Some(rt) = requestTags {
         userTags = rt.to_string();
     }
-    if userTags != "" {
-        if let Ok(tag) = tags::ParseObjectTags(&userTags) {
+    if userTags != ""
+        && let Ok(tag) = tags::ParseObjectTags(&userTags) {
             let tagMap = tag.ToMap();
             let mut keys: Vec<String> = Vec::with_capacity(tagMap.len());
             for (k, v) in tagMap.iter() {
@@ -148,14 +146,12 @@ pub fn getConditionValuesWithTags(r: &Request, lc: &str, cred: &auth::Credential
             }
             args.insert("RequestObjectTagKeys".to_string(), keys);
         }
-    }
-    if existingTags != "" {
-        if let Ok(tag) = tags::ParseObjectTags(existingTags) {
+    if existingTags != ""
+        && let Ok(tag) = tags::ParseObjectTags(existingTags) {
             for (k, v) in tag.ToMap().iter() {
                 args.insert(pathJoin(&["ExistingObjectTag", k]), vec![v.clone()]);
             }
         }
-    }
 
     for objLock in [
         xhttp::AmzObjectLockMode,
@@ -222,8 +218,8 @@ pub fn getConditionValuesWithTags(r: &Request, lc: &str, cred: &auth::Credential
 
     // Add groups claim which could be a list. This will ensure that the claim
     // `jwt:groups` works.
-    if let Some(grpsVal) = claims.get("groups") {
-        if let Some(grpsIs) = grpsVal.as_array() {
+    if let Some(grpsVal) = claims.get("groups")
+        && let Some(grpsIs) = grpsVal.as_array() {
             let mut grps: Vec<String> = Vec::new();
             for gI in grpsIs.iter() {
                 if let Some(g) = gI.as_str() {
@@ -234,14 +230,12 @@ pub fn getConditionValuesWithTags(r: &Request, lc: &str, cred: &auth::Credential
                 args.insert("groups".to_string(), grps);
             }
         }
-    }
 
     // if not claim groups are available use the one with auth.Credentials
-    if !args.contains_key("groups") {
-        if groups.len() > 0 {
+    if !args.contains_key("groups")
+        && groups.len() > 0 {
             args.insert("groups".to_string(), groups.clone());
         }
-    }
 
     args
 }

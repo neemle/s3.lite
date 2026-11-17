@@ -99,11 +99,10 @@ impl ReplicationPool {
         if GlobalContext.err().is_some() {
             return;
         }
-        if let Ok(mut rx) = p.mrfStopChRx.try_lock() {
-            if rx.try_recv().is_ok() {
+        if let Ok(mut rx) = p.mrfStopChRx.try_lock()
+            && rx.try_recv().is_ok() {
                 return;
             }
-        }
         if p.mrfSaveCh.try_send(entry.clone()).is_err() {
             p.stats.mrfStats.TotalDroppedCount.fetch_add(1, Ordering::SeqCst);
             p.stats.mrfStats.TotalDroppedBytes.fetch_add(entry.sz as u64, Ordering::SeqCst);
@@ -235,11 +234,10 @@ impl ReplicationPool {
                         pTimer.set(tokio::time::sleep(mrfQueueInterval));
                         continue;
                     }
-                    if let Err(err) = p.queueMRFHeal().await {
-                        if !osIsNotExist(&err) {
+                    if let Err(err) = p.queueMRFHeal().await
+                        && !osIsNotExist(&err) {
                             replLogIf(&p.ctx, err, &[]);
                         }
-                    }
                     pTimer.set(tokio::time::sleep(mrfQueueInterval));
                 }
                 _ = p.ctx.cancelled() => {

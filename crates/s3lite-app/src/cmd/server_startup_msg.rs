@@ -68,13 +68,12 @@ pub fn printStartupMessage(app: App, apiEndpoints: Vec<String>, err: Option<Erro
         logger::Startup(&color::Bold(&banner), &[]);
     }
     logger::Startup(&color::Bold(SrvBannerName), &[]);
-    if let Some(err) = &err {
-        if let Some(sys) = app.tele.console_sys.read().clone() {
+    if let Some(err) = &err
+        && let Some(sys) = app.tele.console_sys.read().clone() {
             let msg = format!("Server startup failed with '{}', some features may be missing", err);
             // TODO(port): Send is async in Rust; fire and forget
             tokio::spawn(async move { let _ = sys.Send(&GlobalContext, &msg).await; });
         }
-    }
 
     if !app.cfg.subnet_config.read().Registered() {
         let mut builder: Vec<u8> = Vec::new();

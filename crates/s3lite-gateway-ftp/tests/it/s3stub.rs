@@ -221,15 +221,14 @@ fn list_objects(s: &State, bucket: &str, query: &HashMap<String, String>) -> Res
     let mut prefixes: Vec<String> = Vec::new();
     for (k, v) in s.buckets.get(bucket).into_iter().flatten().filter(|(k, _)| k.starts_with(&prefix)) {
         let rest = &k[prefix.len()..];
-        if !delimiter.is_empty() {
-            if let Some(i) = rest.find(&delimiter) {
+        if !delimiter.is_empty()
+            && let Some(i) = rest.find(&delimiter) {
                 let p = format!("{prefix}{}", &rest[..i + delimiter.len()]);
                 if !prefixes.contains(&p) {
                     prefixes.push(p);
                 }
                 continue;
             }
-        }
         contents.push_str(&format!("<Contents><Key>{k}</Key><LastModified>2024-01-02T03:04:05.000Z</LastModified><ETag>&quot;etag&quot;</ETag><Size>{}</Size><StorageClass>STANDARD</StorageClass></Contents>", v.len()));
     }
     let common: String = prefixes.iter().map(|p| format!("<CommonPrefixes><Prefix>{p}</Prefix></CommonPrefixes>")).collect();

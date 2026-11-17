@@ -125,11 +125,10 @@ pub const EnvKMSReplicateKeyID: &str = "S3LITE_KMS_REPLICATE_KEYID";
 pub const tlsClientSessionCacheSize: usize = 100;
 
 pub static replicateKeyID: LazyLock<bool> = LazyLock::new(|| {
-    if let Some(v) = s3lite_kernel::pkg::envname::var(EnvKMSReplicateKeyID) {
-        if v.to_lowercase() == "off" {
+    if let Some(v) = s3lite_kernel::pkg::envname::var(EnvKMSReplicateKeyID)
+        && v.to_lowercase() == "off" {
             return false;
         }
-    }
     true // by default, replicating KMS key IDs is enabled
 });
 
@@ -186,11 +185,10 @@ pub async fn Connect(ctx: CancellationToken, opts: Option<&ConnectionOptions>) -
         let key = mtls::ParsePrivateKey(&env::Get(EnvKMSAPIKey, ""))?;
 
         let mut rootCAs: Option<x509::CertPool> = None;
-        if let Some(opts) = opts {
-            if opts.CADir != "" {
+        if let Some(opts) = opts
+            && opts.CADir != "" {
                 rootCAs = Some(certs::GetRootCAs(&opts.CADir)?);
             }
-        }
 
         let client = kmsgo::NewClient(&kmsgo::Config {
             Endpoints: endpoints,
@@ -340,17 +338,15 @@ pub async fn Connect(ctx: CancellationToken, opts: Option<&ConnectionOptions>) -
         let s: String;
         if lookup(EnvKMSSecretKeyFile) {
             let mut b = std::fs::read(env::Get(EnvKMSSecretKeyFile, ""));
-            if let Err(err) = &b {
-                if err.kind() != std::io::ErrorKind::NotFound {
+            if let Err(err) = &b
+                && err.kind() != std::io::ErrorKind::NotFound {
                     return Err(b.unwrap_err().into());
                 }
-            }
-            if let Err(err) = &b {
-                if err.kind() == std::io::ErrorKind::NotFound {
+            if let Err(err) = &b
+                && err.kind() == std::io::ErrorKind::NotFound {
                     // Relative path where "/run/secrets" is the default docker path for secrets
                     b = std::fs::read(std::path::Path::new("/run/secrets").join(env::Get(EnvKMSSecretKeyFile, "")));
                 }
-            }
             let b = b?;
             s = String::from_utf8_lossy(&b).to_string();
         } else {

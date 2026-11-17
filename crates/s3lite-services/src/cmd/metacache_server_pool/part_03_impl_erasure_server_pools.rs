@@ -150,11 +150,10 @@ impl erasureServerPools {
             // crossed the completion barrier above and must preserve scan errors.
             if listingDone.is_cancelled() {
                 let le = listingErr.lock().unwrap().as_ref().map(super::super::admin_handler_utils::CloneErr::clone_err);
-                if let Some(le) = le {
-                    if !s3lite_errkit::is_stream_end(&le) {
+                if let Some(le) = le
+                    && !s3lite_errkit::is_stream_end(&le) {
                         return (entries, Some(le));
                     }
-                }
             }
             if let Some(cacheErr) = meta.getErr().await {
                 return (entries, Some(cacheErr));

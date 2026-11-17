@@ -154,10 +154,9 @@ pub fn sameLocalAddrs(addr1: &str, addr2: &str) -> Result<bool> {
 
     // If both of addresses point to the same machine, check if
     // have the same port
-    if addr1Local && addr2Local {
-        if port1 == port2 {
+    if addr1Local && addr2Local
+        && port1 == port2 {
             return Ok(true);
         }
-    }
     Ok(false)
 }

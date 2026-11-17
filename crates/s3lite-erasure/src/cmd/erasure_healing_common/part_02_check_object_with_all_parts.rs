@@ -82,8 +82,8 @@ pub async fn checkObjectWithAllParts(ctx: &Ctx, onlineDisks: &mut Vec<Option<Arc
                 continue;
             }
 
-            if !meta.Deleted {
-                if meta.Erasure.Distribution.len() != onlineDisks.len() {
+            if !meta.Deleted
+                && meta.Erasure.Distribution.len() != onlineDisks.len() {
                     // Erasure distribution is not the same as onlineDisks
                     // attempt a fix if possible, assuming other entries
                     // might have the right erasure distribution.
@@ -92,7 +92,6 @@ pub async fn checkObjectWithAllParts(ctx: &Ctx, onlineDisks: &mut Vec<Option<Arc
                     onlineDisks[i] = None;
                     continue;
                 }
-            }
         }
     }
 

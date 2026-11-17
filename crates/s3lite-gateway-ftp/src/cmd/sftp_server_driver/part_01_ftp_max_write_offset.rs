@@ -202,11 +202,10 @@ impl srvObjectReaderAt {
         let n = self.obj.ReadAt(&mut data, index * READ_BLOCK as i64).await?;
         data.truncate(n);
         let data = Arc::new(data);
-        if b.order.len() == READ_BLOCKS {
-            if let Some(old) = b.order.pop_front() {
+        if b.order.len() == READ_BLOCKS
+            && let Some(old) = b.order.pop_front() {
                 b.cache.remove(&old);
             }
-        }
         b.order.push_back(index);
         b.cache.insert(index, data.clone());
         Ok(data)

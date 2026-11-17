@@ -62,11 +62,10 @@ pub fn openFileWithFD(host: &dyn XlStorageHost, name: &str, flag: i32, perm: Fil
 // If path is already a directory, MkdirAll does nothing
 // and returns nil.
 pub fn osMkdirAll(host: &dyn XlStorageHost, dirPath: &str, perm: FileMode, baseDir: &str) -> Result<()> {
-    if baseDir != "" {
-        if baseDir.starts_with(dirPath) {
+    if baseDir != ""
+        && baseDir.starts_with(dirPath) {
             return Ok(());
         }
-    }
 
     // Slow path: make sure parent exists and then call Mkdir for path.
     let db = dirPath.as_bytes();
@@ -262,12 +261,11 @@ pub fn readDirFn(host: &dyn XlStorageHost, dirPath: &str, mut f: impl FnMut(Stri
 
             typ = FileMode(FileMode::from_metadata(&fi).0 & FileMode::TYPE.0);
         }
-        if let Err(err) = f(String::from_utf8_lossy(&name).to_string(), typ) {
-            if s3lite_errkit::has(&err, &StorageError::DoneForNow) {
+        if let Err(err) = f(String::from_utf8_lossy(&name).to_string(), typ)
+            && s3lite_errkit::has(&err, &StorageError::DoneForNow) {
                 // fn() requested to return by caller.
                 return Ok(());
             }
-        }
     }
 
     Ok(())

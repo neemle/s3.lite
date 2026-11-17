@@ -46,11 +46,10 @@ impl erasureObjects {
                 let r = disk.DeleteVersion(&GlobalContext, StoragePath::new(bucket.clone(), object.clone()), fi.clone(), DeleteVersionOpts { forceDelMarker, opts: DeleteOptions::default() }).await;
                 // Physical removal and reliable already-absent replies are the same
                 // outcome. Creation and metadata updates must not use this quorum.
-                if let Err(err) = &r {
-                    if purge && (err.to_string() == anyhow::Error::new(StorageError::FileNotFound).to_string() || err.to_string() == anyhow::Error::new(StorageError::FileVersionNotFound).to_string()) {
+                if let Err(err) = &r
+                    && purge && (err.to_string() == anyhow::Error::new(StorageError::FileNotFound).to_string() || err.to_string() == anyhow::Error::new(StorageError::FileVersionNotFound).to_string()) {
                         return Ok(());
                     }
-                }
                 r
             }, index);
         }
@@ -239,11 +238,10 @@ impl erasureObjects {
             let mut err = reduceWriteQuorumErrs(&GlobalContext, &diskErrs, &g14_ignoredTargets(), writeQuorums[objIndex]);
             if err.is_none() {
                 dobjects[objIndex].found = true;
-            } else if isErrVersionNotFound(err.as_ref().unwrap()) || isErrObjectNotFound(err.as_ref().unwrap()) {
-                if !dobjects[objIndex].DeleteMarker {
+            } else if (isErrVersionNotFound(err.as_ref().unwrap()) || isErrObjectNotFound(err.as_ref().unwrap()))
+                && !dobjects[objIndex].DeleteMarker {
                     err = None;
                 }
-            }
             if objects[objIndex].VersionID != "" {
                 errs[objIndex] = err.map(|e| toObjectErr(e, &[bucket, &objects[objIndex].ObjectName, &objects[objIndex].VersionID]));
             } else {
@@ -254,23 +252,21 @@ impl erasureObjects {
         // Check failed deletes across multiple objects
         for (i, dobj) in dobjects.iter().enumerate() {
             // This object errored, we should attempt a heal just in case.
-            if let Some(e) = &errs[i] {
-                if !isErrVersionNotFound(e) && !isErrObjectNotFound(e) {
+            if let Some(e) = &errs[i]
+                && !isErrVersionNotFound(e) && !isErrObjectNotFound(e) {
                     // all other direct versionId references we should
                     // ensure no dangling file is left over.
                     self.addPartial(bucket, &dobj.ObjectName, &dobj.VersionID);
                     continue;
                 }
-            }
 
             // Check if there is any offline disk and add it to the MRF list
             for disk in storageDisks.iter() {
-                if let Some(d) = disk {
-                    if d.IsOnline() {
+                if let Some(d) = disk
+                    && d.IsOnline() {
                         // Skip attempted heal on online disks.
                         continue;
                     }
-                }
 
                 // all other direct versionId references we should
                 // ensure no dangling file is left over.

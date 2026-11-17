@@ -225,26 +225,24 @@ impl Connection {
                 println!("deleteMux: disconnect incoming mux {}", muxID);
             }
             let (v, loaded) = self.inStream.LoadAndDelete(&muxID);
-            if loaded {
-                if let Some(v) = v {
+            if loaded
+                && let Some(v) = v {
                     gridLogIf(&self.ctx, self.queueMsg(message { Op: OpDisconnectClientMux, MuxID: muxID, ..Default::default() }, None).await);
                     v.close();
                 }
-            }
         } else {
             if debugPrint {
                 println!("deleteMux: disconnect outgoing mux {}", muxID);
             }
             let (v, loaded) = self.outgoing.LoadAndDelete(&muxID);
-            if loaded {
-                if let Some(v) = v {
+            if loaded
+                && let Some(v) = v {
                     if debugReqs {
                         println!("{} {} deleteMux: DELETING MUX", muxID, self.String());
                     }
                     v.close();
                     gridLogIf(&self.ctx, self.queueMsg(message { Op: OpDisconnectServerMux, MuxID: muxID, ..Default::default() }, None).await);
                 }
-            }
         }
     }
 

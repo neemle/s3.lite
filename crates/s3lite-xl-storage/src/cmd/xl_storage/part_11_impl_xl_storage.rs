@@ -38,8 +38,8 @@ impl xlStorage {
                 return Err(err);
             }
         }
-        if !s.skipAccessChecks(dstVolume) {
-            if let Err(err) = Access(&*s.host, &dstVolumeDir) {
+        if !s.skipAccessChecks(dstVolume)
+            && let Err(err) = Access(&*s.host, &dstVolumeDir) {
                 if osIsNotExist(&err) {
                     return Err(StorageError::VolumeNotFound.into());
                 } else if isSysErrIO(&err) {
@@ -47,7 +47,6 @@ impl xlStorage {
                 }
                 return Err(err);
             }
-        }
 
         let srcIsDir = HasSuffix(srcPath, SlashSeparator);
         let dstIsDir = HasSuffix(dstPath, SlashSeparator);
@@ -104,8 +103,8 @@ impl xlStorage {
                 return Err(err);
             }
         }
-        if !s.skipAccessChecks(dstVolume) {
-            if let Err(err) = Access(&*s.host, &dstVolumeDir) {
+        if !s.skipAccessChecks(dstVolume)
+            && let Err(err) = Access(&*s.host, &dstVolumeDir) {
                 if osIsNotExist(&err) {
                     return Err(StorageError::VolumeNotFound.into());
                 } else if isSysErrIO(&err) {
@@ -113,7 +112,6 @@ impl xlStorage {
                 }
                 return Err(err);
             }
-        }
         let srcIsDir = HasSuffix(srcPath, SlashSeparator);
         let dstIsDir = HasSuffix(dstPath, SlashSeparator);
         // Either src and dst have to be directories or files, else return error.

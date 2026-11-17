@@ -56,12 +56,11 @@ impl esClientV7 {
             Err(err) => return Err(anyhow!("unable to get ES Server version - json parse error: {}", err)),
         };
 
-        if let Some(v) = m.get("version").and_then(|v| v.as_object()) {
-            if let Some(ver) = v.get("number").and_then(|v| v.as_str()) {
+        if let Some(v) = m.get("version").and_then(|v| v.as_object())
+            && let Some(ver) = v.get("number").and_then(|v| v.as_str()) {
                 let status = getESVersionSupportStatus(ver)?;
                 return Ok((status, ver.to_string()));
             }
-        }
         Err(anyhow!("Unable to get ES Server Version - got INFO response: {:?}", m))
     }
 }
@@ -83,12 +82,11 @@ impl esClient for esClientV7 {
 
         if let Some(indices) = v.get("indices").and_then(|v| v.as_array()) {
             for index in indices {
-                if let Some(name) = index.as_object() {
-                    if name.get("name").and_then(|n| n.as_str()) == Some(args.Index.as_str()) {
+                if let Some(name) = index.as_object()
+                    && name.get("name").and_then(|n| n.as_str()) == Some(args.Index.as_str()) {
                         found = true;
                         break;
                     }
-                }
             }
         }
 

@@ -205,8 +205,8 @@ pub async fn mergeEntryChannelsWithResolver<'r>(
                     mergeEntryChannels_selectFrom(ctx, in_, &mut top, &mut nDone, terminalErr, idx).await?;
                 }
             }
-            if let Some(resolved) = resolved {
-                if resolved.name > last {
+            if let Some(resolved) = resolved
+                && resolved.name > last {
                     let name = resolved.name.clone();
                     tokio::select! {
                         _ = ctx.cancelled() => {
@@ -220,7 +220,6 @@ pub async fn mergeEntryChannelsWithResolver<'r>(
                         }
                     }
                 }
-            }
             continue;
         }
         // discardDirectories

@@ -179,11 +179,10 @@ pub async fn getNSLocks(ctx: &Ctx, locks: Vec<nsLockRequest<'_>>, timeout: &dyna
     // Fail as a single lock does: a canceled request with its own error,
     // anything else as a timeout.
     let failed = || -> Error {
-        if let Some(err) = ctx_Err(ctx) {
-            if s3lite_ctx::is_canceled(&err) {
+        if let Some(err) = ctx_Err(ctx)
+            && s3lite_ctx::is_canceled(&err) {
                 return err;
             }
-        }
         Error::from(OperationTimedOut {})
     };
     let start = std::time::Instant::now();

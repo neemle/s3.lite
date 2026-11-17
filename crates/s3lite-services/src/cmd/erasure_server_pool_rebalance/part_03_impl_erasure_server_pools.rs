@@ -256,8 +256,8 @@ impl erasureServerPools {
                                         Ok(gr) => gr,
                                     };
 
-                                    if let Err(err) = z.rebalanceObject(&ctx, poolIdx, &bucket, &mut gr).await {
-                                        if !isDataMovementSuperseded(&err) {
+                                    if let Err(err) = z.rebalanceObject(&ctx, poolIdx, &bucket, &mut gr).await
+                                        && !isDataMovementSuperseded(&err) {
                                             // This can happen when rebalance stop races with ongoing rebalance workers.
                                             // These rebalance failures can be ignored.
                                             if isErrObjectNotFound(&err) || isErrVersionNotFound(&err) || isDataMovementOverWriteErr(&err) {
@@ -270,7 +270,6 @@ impl erasureServerPools {
                                             stopFn(version.Size, Some(&err));
                                             continue;
                                         }
-                                    }
 
                                     stopFn(version.Size, None);
                                     failure = false;

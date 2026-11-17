@@ -112,11 +112,10 @@ impl erasureServerPools {
         }
         let (purge, versionID) = (opts.isVersionPurge(), opts.VersionID.clone());
         let res = self.DeleteObject_locked(ctx, bucket, object, opts).await;
-        if let Ok(oi) = &res {
-            if recordsPurge(purge, oi) {
+        if let Ok(oi) = &res
+            && recordsPurge(purge, oi) {
                 self.writePurgeRecord(ctx, bucket, object, &versionID).await;
             }
-        }
         res
     }
 

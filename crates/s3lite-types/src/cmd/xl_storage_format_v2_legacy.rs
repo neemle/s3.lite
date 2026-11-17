@@ -126,21 +126,19 @@ impl xlMetaV2Version {
         }
 
         // Clear omitempty fields:
-        if let Some(o2) = j.ObjectV2.as_mut() {
-            if o2.PartIndices.len() > 0 {
+        if let Some(o2) = j.ObjectV2.as_mut()
+            && o2.PartIndices.len() > 0 {
                 o2.PartIndices.truncate(0);
             }
-        }
         let r = j.UnmarshalMsg(bts);
 
         // Fix inconsistent x-minio-internal-replication-timestamp by converting to UTC.
         // Fixed in version 2 or later
-        if r.is_ok() && j.Type == DeleteType && v < 2 {
-            if let Some(dm) = j.DeleteMarker.as_mut() {
+        if r.is_ok() && j.Type == DeleteType && v < 2
+            && let Some(dm) = j.DeleteMarker.as_mut() {
                 utcTimestampKey(&mut dm.MetaSys, &format!("{}{}", ReservedMetadataPrefixLower, ReplicationTimestamp));
                 utcTimestampKey(&mut dm.MetaSys, &format!("{}{}", ReservedMetadataPrefixLower, ReplicaTimestamp));
             }
-        }
 
         // Clean up PartEtags on v1
         if let Some(o2) = j.ObjectV2.as_mut() {

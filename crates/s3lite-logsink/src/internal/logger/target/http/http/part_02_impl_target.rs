@@ -152,14 +152,13 @@ impl Target {
                         // we launched a new worker.
                         if mainWorker && logRx.len() > logRx.capacity().unwrap_or(0) / 2 {
                             let nWorkers = self.workers.load(Ordering::SeqCst);
-                            if nWorkers < self.maxWorkers {
-                                if self.lastStarted.lock().elapsed().as_millis() > 10 {
+                            if nWorkers < self.maxWorkers
+                                && self.lastStarted.lock().elapsed().as_millis() > 10 {
                                     *self.lastStarted.lock() = Instant::now();
                                     let me = self.clone();
                                     let c = ctx.clone();
                                     tokio::task::spawn_blocking(move || me.startQueueProcessor(c, false));
                                 }
-                            }
                         }
 
                         let err: Result<()> = if !isDirQueue {
@@ -199,11 +198,10 @@ impl Target {
                         buf.clear();
                     }
 
-                    if !mainWorker && logRx.len() < logRx.capacity().unwrap_or(0) / 2 {
-                        if self.lastStarted.lock().elapsed().as_secs_f64() > 30.0 {
+                    if !mainWorker && logRx.len() < logRx.capacity().unwrap_or(0) / 2
+                        && self.lastStarted.lock().elapsed().as_secs_f64() > 30.0 {
                             return;
                         }
-                    }
                 }
             };
             body();
@@ -331,8 +329,8 @@ impl Target {
         {
             let _l = logChLock.lock();
             let migrateBuffer = logChBuffers.lock().get(&self.Name()).cloned();
-            if let Some(migrateBuffer) = migrateBuffer {
-                if let Some((_, rx)) = &*logCh {
+            if let Some(migrateBuffer) = migrateBuffer
+                && let Some((_, rx)) = &*logCh {
                     // drain:
                     loop {
                         match rx.try_recv() {
@@ -344,7 +342,6 @@ impl Target {
                         }
                     }
                 }
-            }
         }
         // xioutil.SafeClose(h.logCh); h.logCh = nil
         *logCh = None;

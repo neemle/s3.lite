@@ -661,11 +661,10 @@ impl<R: Read> Lz4Reader<R> {
         if self.st == St::Error {
             return (0, self.sticky.clone());
         }
-        if self.st == St::New {
-            if let Err(e) = self.start() {
+        if self.st == St::New
+            && let Err(e) = self.start() {
                 return (0, Some(e));
             }
-        }
         let mut n = 0;
         while n < buf.len() {
             let mut bn = 0;

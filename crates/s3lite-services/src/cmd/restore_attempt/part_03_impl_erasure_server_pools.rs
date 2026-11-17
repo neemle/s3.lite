@@ -258,12 +258,11 @@ impl erasureServerPools {
         let mut res: Result<()> = Ok(());
         for pool in z.serverPools.iter() {
             let err = pool.getHashedSet(object).clearRestoreStatus(&ctx, bucket, object, &versionID, a.as_deref()).await;
-            if let Err(err) = err {
-                if !isErrObjectNotFound(&err) && !isErrVersionNotFound(&err) && !isErrMethodNotAllowed(&err) && !isErrBucketNotFound(&err) {
+            if let Err(err) = err
+                && !isErrObjectNotFound(&err) && !isErrVersionNotFound(&err) && !isErrMethodNotAllowed(&err) && !isErrBucketNotFound(&err) {
                     res = Err(err);
                     break;
                 }
-            }
         }
         lk.Unlock(lkctx);
         res

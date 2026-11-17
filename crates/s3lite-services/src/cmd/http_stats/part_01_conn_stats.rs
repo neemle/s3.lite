@@ -298,11 +298,10 @@ impl HTTPAPIStats {
     pub fn Dec(&self, api: &str) {
         // if stats == nil { return }
         let mut apiStats = self.apiStats.write();
-        if let Some(val) = apiStats.get_mut(api) {
-            if *val > 0 {
+        if let Some(val) = apiStats.get_mut(api)
+            && *val > 0 {
                 *val -= 1;
             }
-        }
     }
 
     // Get returns the current counter on input API string

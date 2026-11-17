@@ -188,11 +188,10 @@ impl IAMSys {
 
             // Validate and normalize groups.
             for group in q.Groups.iter() {
-                if let Ok((Some(lookupRes), underDN)) = self.LDAPConfig.read().GetValidatedGroupDN(None, group) {
-                    if underDN {
+                if let Ok((Some(lookupRes), underDN)) = self.LDAPConfig.read().GetValidatedGroupDN(None, group)
+                    && underDN {
                         cleanQ.Groups.Add(&lookupRes.NormDN);
                     }
-                }
             }
         } else {
             for user in q.Users.iter() {
@@ -282,12 +281,11 @@ impl IAMSys {
         }
 
         let mut userInfo = self.store().GetUserInfo(name).await;
-        if let Err(e) = &userInfo {
-            if s3lite_errkit::has(e, &IamError::NoSuchUser) && !loadUserCalled {
+        if let Err(e) = &userInfo
+            && s3lite_errkit::has(e, &IamError::NoSuchUser) && !loadUserCalled {
                 let _ = self.store().LoadUser(ctx, name).await; // Go ignores the returned error
                 userInfo = self.store().GetUserInfo(name).await;
             }
-        }
         userInfo
     }
 

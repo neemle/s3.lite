@@ -124,13 +124,11 @@ impl erasureObjects {
             };
             r#gen.drives[i] = fi.clone();
             r#gen.disks[i] = disks[i].clone();
-            if r#gen.split {
-                if let Ok(st) = parseRestoreObjStatus(&fi.Metadata.get(xhttp::AmzRestore).cloned().unwrap_or_default()) {
-                    if st.Ongoing() {
+            if r#gen.split
+                && let Ok(st) = parseRestoreObjStatus(&fi.Metadata.get(xhttp::AmzRestore).cloned().unwrap_or_default())
+                    && st.Ongoing() {
                         r#gen.ongoing.insert(fi.Metadata.get(restoreAttemptKey).cloned().unwrap_or_default(), true);
                     }
-                }
-            }
             if !r#gen.fi.IsValid() {
                 r#gen.fi = fi;
             }

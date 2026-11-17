@@ -91,11 +91,10 @@ pub fn ErrTokenExpired() -> Error {
 pub fn updateClaimsExpiry(dsecs: &str, claims: &mut serde_json::Map<String, serde_json::Value>) -> Result<()> {
     let expStr = claims.get("exp");
     // Go: expStr == "" (interface compared to empty string)
-    if let Some(serde_json::Value::String(s)) = expStr {
-        if s.is_empty() {
+    if let Some(serde_json::Value::String(s)) = expStr
+        && s.is_empty() {
             return Err(ErrTokenExpired());
         }
-    }
 
     // No custom duration requested, the claims can be used as is.
     if dsecs == "" {
@@ -207,8 +206,8 @@ impl Config {
         let pCfg = self.arnProviderCfgsMap.get(&arn);
         // If claim user info is enabled, get claims from userInfo
         // and overwrite them with the claims from JWT.
-        if let Some(pCfg) = pCfg {
-            if pCfg.ClaimUserinfo {
+        if let Some(pCfg) = pCfg
+            && pCfg.ClaimUserinfo {
                 if accessToken == "" {
                     return Err(anyhow!("access_token is mandatory if user_info claim is enabled"));
                 }
@@ -220,7 +219,6 @@ impl Config {
                     }
                 }
             }
-        }
         Ok(())
     }
 }

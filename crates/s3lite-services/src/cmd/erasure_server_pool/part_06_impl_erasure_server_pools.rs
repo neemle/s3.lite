@@ -263,13 +263,11 @@ impl erasureServerPools {
         let mut idx = poolIndices.len() as i64 - 1;
         while idx >= 0 {
             let pe = &poolIndices[idx as usize];
-            if let Some(e) = &pe.Err {
-                if let Some(v) = s3lite_errkit::find::<_, InsufficientReadQuorum>(&e) {
-                    if v.Type != RQInconsistentMeta {
+            if let Some(e) = &pe.Err
+                && let Some(v) = s3lite_errkit::find::<_, InsufficientReadQuorum>(&e)
+                    && v.Type != RQInconsistentMeta {
                         return Err(InsufficientWriteQuorum::default().into());
                     }
-                }
-            }
             let dres = self.serverPools[pe.Index].DeleteObject(ctx, bucket, object, opts.clone()).await;
             if idx == 0 {
                 match dres {
@@ -284,12 +282,11 @@ impl erasureServerPools {
                 }
                 break;
             }
-            if let Err(derr) = dres {
-                if !isErrObjectNotFound(&derr) && !isErrVersionNotFound(&derr) {
+            if let Err(derr) = dres
+                && !isErrObjectNotFound(&derr) && !isErrVersionNotFound(&derr) {
                     // TODO(port): Go returns dobj (Name set) together with derr
                     return Err(derr);
                 }
-            }
             idx -= 1;
         }
         objInfo.Name = decodeDirObject(object);

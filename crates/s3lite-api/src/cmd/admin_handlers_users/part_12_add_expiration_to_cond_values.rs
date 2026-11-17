@@ -116,13 +116,12 @@ pub async fn commonAddServiceAccount(
         }
     };
 
-    if let Some(exp) = &createReq.Expiration {
-        if !time_IsZero(exp) {
+    if let Some(exp) = &createReq.Expiration
+        && !time_IsZero(exp) {
             // truncate expiration at the second.
             let truncateTime = exp.with_nanosecond(0).unwrap_or(*exp);
             createReq.Expiration = Some(truncateTime);
         }
-    }
 
     // service account access key cannot have space characters beginning and end of the string.
     if hasSpaceBE(&createReq.AccessKey) {
@@ -163,11 +162,10 @@ pub async fn commonAddServiceAccount(
     let mut denyOnly = targetUser == cred.AccessKey || targetUser == cred.ParentUser;
     if ldap && !denyOnly {
         let res = iam.iam_sys.LDAPConfig.read().GetValidatedDNForUsername(&targetUser).ok().flatten();
-        if let Some(res) = res {
-            if res.NormDN == cred.ParentUser {
+        if let Some(res) = res
+            && res.NormDN == cred.ParentUser {
                 denyOnly = true;
             }
-        }
     }
 
     // Check if action is allowed if creating access key for another user

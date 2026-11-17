@@ -71,14 +71,13 @@ impl adminAPIHandlers {
         let (updatedAt, addedOrRemoved) = match self.app.iam.iam_sys.PolicyDBUpdateBuiltin(&ctx, isAttach, par).await {
             Ok((updatedAt, addedOrRemoved, _)) => (updatedAt, addedOrRemoved),
             Err(err) => {
-                if err_eq!(err, IamError::NoSuchUser) || err_eq!(err, IamError::NoSuchGroup) {
-                    if self.app.iam.iam_sys.LDAPConfig.read().Enabled() {
+                if (err_eq!(err, IamError::NoSuchUser) || err_eq!(err, IamError::NoSuchGroup))
+                    && self.app.iam.iam_sys.LDAPConfig.read().Enabled() {
                         // When LDAP is enabled, warn user that they are using the wrong
                         // API. FIXME: error can be no such group as well - fix IamError::NoSuchUserLDAPWarn
                         writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &anyhow::Error::new(IamError::NoSuchUserLDAPWarn)), r.URL());
                         return;
                     }
-                }
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());
                 return;
             }
@@ -270,11 +269,10 @@ impl adminAPIHandlers {
                     err = Some(e);
                 }
             }
-            if let Some(e) = &err {
-                if err_eq!(e, IamError::NoSuchTempAccount) {
+            if let Some(e) = &err
+                && err_eq!(e, IamError::NoSuchTempAccount) {
                     err = Some(anyhow::Error::new(IamError::NoSuchAccessKey));
                 }
-            }
         } else if targetCred.IsServiceAccount() {
             userType = "Service Account".to_string();
             match self.app.iam.iam_sys.GetServiceAccount(&ctx, &accessKey).await {
@@ -283,11 +281,10 @@ impl adminAPIHandlers {
                     err = Some(e);
                 }
             }
-            if let Some(e) = &err {
-                if err_eq!(e, IamError::NoSuchServiceAccount) {
+            if let Some(e) = &err
+                && err_eq!(e, IamError::NoSuchServiceAccount) {
                     err = Some(anyhow::Error::new(IamError::NoSuchAccessKey));
                 }
-            }
         } else {
             userType = String::new();
             err = Some(anyhow::Error::new(IamError::NoSuchAccessKey));

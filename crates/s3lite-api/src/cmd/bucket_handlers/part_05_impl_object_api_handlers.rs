@@ -362,12 +362,11 @@ impl objectAPIHandlers {
             }
         };
 
-        if checksum.is_some() && checksum.as_ref().unwrap().Valid() {
-            if let Err(err) = hashReader.AddChecksumNoTrailer(&formValues, false) {
+        if checksum.is_some() && checksum.as_ref().unwrap().Valid()
+            && let Err(err) = hashReader.AddChecksumNoTrailer(&formValues, false) {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
                 return;
             }
-        }
 
         // Handle policy if it is set.
         if policyBytes.len() > 0 {
@@ -496,12 +495,11 @@ impl objectAPIHandlers {
                         return;
                     }
                 };
-                if checksum.is_some() && checksum.as_ref().unwrap().Valid() {
-                    if let Err(err) = encHashReader.AddChecksumNoTrailer(&formValues, true) {
+                if checksum.is_some() && checksum.as_ref().unwrap().Valid()
+                    && let Err(err) = encHashReader.AddChecksumNoTrailer(&formValues, true) {
                         writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
                         return;
                     }
-                }
                 opts.EncryptFn = Some(metadataEncrypter(objectEncryptionKey.clone()));
                 let encHashReader = Arc::new(encHashReader);
                 if let Err(err) = pReader.WithEncryption(encHashReader.clone(), &objectEncryptionKey) {
@@ -757,11 +755,10 @@ impl objectAPIHandlers {
         }
 
         // Add checksum header.
-        if checksum.is_some() && checksum.as_ref().unwrap().Valid() {
-            if let Some(m) = checksum.as_ref().unwrap().AsMap() {
+        if checksum.is_some() && checksum.as_ref().unwrap().Valid()
+            && let Some(m) = checksum.as_ref().unwrap().AsMap() {
                 hash::AddChecksumHeader(w, &m);
             }
-        }
 
         // Decide what http response to send depending on success_action_status parameter
         match successStatus.as_str() {

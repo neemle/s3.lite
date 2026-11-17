@@ -422,11 +422,10 @@ pub async fn untar(ctx: &Ctx, r: Box<dyn Read + Send>, putObject: untarPutObject
 
 async fn untarLoop(run: &mut untarRun, rx: &mut tokio::sync::mpsc::Receiver<tarMsg>) -> Result<()> {
     loop {
-        if !run.o.ignoreErrs {
-            if let Some(err) = run.firstErr() {
+        if !run.o.ignoreErrs
+            && let Some(err) = run.firstErr() {
                 return Err(err);
             }
-        }
         match rx.recv().await {
             None => return Ok(()),
             Some(Err(err)) => return Err(run.streamErr(err)),

@@ -128,15 +128,14 @@ impl peerRESTClient {
             Err(_) => madmin::SysConfig::default(),
         };
         // if ti, ok := info.Config["time-info"].(madmin.TimeInfo); ok {
-        if let Some(v) = info.Config.get_mut("time-info") {
-            if let Ok(mut ti) = serde_json::from_value::<madmin::TimeInfo>(v.clone()) {
+        if let Some(v) = info.Config.get_mut("time-info")
+            && let Ok(mut ti) = serde_json::from_value::<madmin::TimeInfo>(v.clone()) {
                 let rt = sent.elapsed().as_millis() as i32;
                 ti.RoundtripDuration = rt;
                 if let Ok(nv) = serde_json::to_value(&ti) {
                     *v = nv;
                 }
             }
-        }
         resp.map(|_| info)
     }
 

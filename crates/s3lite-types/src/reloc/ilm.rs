@@ -277,11 +277,10 @@ pub fn parseRestoreObjStatus(restoreHdr: &str) -> Result<restoreObjStatus> {
 // complete.
 pub fn isRestoredObjectOnDisk(meta: &HashMap<String, String>) -> bool {
     let onDisk = false;
-    if let Some(restoreHdr) = meta.get(xhttp::AmzRestore) {
-        if let Ok(restoreStatus) = parseRestoreObjStatus(restoreHdr) {
+    if let Some(restoreHdr) = meta.get(xhttp::AmzRestore)
+        && let Ok(restoreStatus) = parseRestoreObjStatus(restoreHdr) {
             return restoreStatus.OnDisk();
         }
-    }
     onDisk
 }
 

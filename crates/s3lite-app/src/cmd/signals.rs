@@ -85,25 +85,22 @@ pub async fn handleSignals(app: App, handles: RootHandles) {
         // send signal to various go-routines that they need to quit.
         cancelGlobalContext();
 
-        if let Some(httpServer) = newHTTPServerFn() {
-            if let Err(err) = httpServer.Shutdown() {
-                if err.to_string() != "http: Server closed" {
+        if let Some(httpServer) = newHTTPServerFn()
+            && let Err(err) = httpServer.Shutdown()
+                && err.to_string() != "http: Server closed" {
                     shutdownLogIf(&Ctx::background(), Some(&err), &[]);
                 }
-            }
-        }
 
         if let Some(objAPI) = newObjectLayerFn() {
             let r = objAPI.Shutdown(&Ctx::background()).await;
             shutdownLogIf(&Ctx::background(), r.as_ref().err(), &[]);
         }
 
-        if app.cfg.browser_enabled.load(std::sync::atomic::Ordering::SeqCst) {
-            if let Some(srv) = handles.console() {
+        if app.cfg.browser_enabled.load(std::sync::atomic::Ordering::SeqCst)
+            && let Some(srv) = handles.console() {
                 let r = srv.Shutdown();
                 shutdownLogIf(&Ctx::background(), r.as_ref().err(), &[]);
             }
-        }
 
         if let Some(n) = app.notify.event_notifier.read().clone() {
             n.RemoveAllBucketTargets();

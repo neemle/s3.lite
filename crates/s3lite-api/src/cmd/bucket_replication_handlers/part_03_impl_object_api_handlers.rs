@@ -142,12 +142,11 @@ impl objectAPIHandlers {
                 Ok(ui) => (ui, None),
                 Err(err) => (s3c::UploadInfo::default(), Some(err)),
             };
-            if let Some(err) = err {
-                if !isReplicationPermissionCheck(&ErrorRespToObjectError(&err, &[&bucket, &obj])) {
+            if let Some(err) = err
+                && !isReplicationPermissionCheck(&ErrorRespToObjectError(&err, &[&bucket, &obj])) {
                     writeErrorResponse(&ctx, w, errorCodes.ToAPIErrWithErr(ErrReplicationValidationError, Some(&anyhow!("s3:ReplicateObject permissions missing for replication user: {}", err))), &r.URL);
                     return;
                 }
-            }
 
             let err = c.RemoveObject(&ctx, &clnt.Bucket, &obj, s3c::RemoveObjectOptions {
                 VersionID: ui.VersionID.clone(),
@@ -161,12 +160,11 @@ impl objectAPIHandlers {
                 },
                 ..Default::default()
             }).await;
-            if let Err(err) = err {
-                if !isReplicationPermissionCheck(&ErrorRespToObjectError(&err, &[&bucket, &obj])) {
+            if let Err(err) = err
+                && !isReplicationPermissionCheck(&ErrorRespToObjectError(&err, &[&bucket, &obj])) {
                     writeErrorResponse(&ctx, w, errorCodes.ToAPIErrWithErr(ErrReplicationValidationError, Some(&anyhow!("s3:ReplicateDelete permissions missing for replication user: {}", err))), &r.URL);
                     return;
                 }
-            }
             // fake a versioned delete - to ensure deny policies are not in place
             let err = c.RemoveObject(&ctx, &clnt.Bucket, &obj, s3c::RemoveObjectOptions {
                 VersionID: ui.VersionID.clone(),
@@ -180,12 +178,11 @@ impl objectAPIHandlers {
                 },
                 ..Default::default()
             }).await;
-            if let Err(err) = err {
-                if !isReplicationPermissionCheck(&ErrorRespToObjectError(&err, &[&bucket, &obj])) {
+            if let Err(err) = err
+                && !isReplicationPermissionCheck(&ErrorRespToObjectError(&err, &[&bucket, &obj])) {
                     writeErrorResponse(&ctx, w, errorCodes.ToAPIErrWithErr(ErrReplicationValidationError, Some(&anyhow!("s3:ReplicateDelete/s3:DeleteObject permissions missing for replication user: {}", err))), &r.URL);
                     return;
                 }
-            }
         }
 
         // Write success response.

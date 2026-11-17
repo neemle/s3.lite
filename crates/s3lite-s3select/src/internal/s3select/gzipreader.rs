@@ -223,12 +223,11 @@ impl GzipReader {
             return Ok(0);
         }
         self.started = true;
-        if self.current.is_empty() && !self.last_block {
-            if let Err(e) = self.next_message() {
+        if self.current.is_empty() && !self.last_block
+            && let Err(e) = self.next_message() {
                 self.err = Some(e.clone());
                 return Err(e);
             }
-        }
         let avail = &self.current[self.roff..];
         let n = avail.len().min(p.len());
         p[..n].copy_from_slice(&avail[..n]);

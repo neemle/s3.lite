@@ -296,8 +296,8 @@ fn list(s: &State, req: &Req, bucket: &str) -> Resp {
         if !key.starts_with(prefix) {
             break;
         }
-        if delimiter != "" {
-            if let Some(i) = key[prefix.len()..].find(delimiter) {
+        if delimiter != ""
+            && let Some(i) = key[prefix.len()..].find(delimiter) {
                 let cp = format!("{}{}", prefix, &key[prefix.len()..prefix.len() + i + delimiter.len()]);
                 if entries.last().map(|(k, o)| o.is_none() && *k == cp).unwrap_or(false) {
                     continue;
@@ -305,7 +305,6 @@ fn list(s: &State, req: &Req, bucket: &str) -> Resp {
                 entries.push((cp, None));
                 continue;
             }
-        }
         entries.push((key.to_string(), Some(o)));
     }
     entries.retain(|(k, _)| k.as_str() > after.as_str());

@@ -45,8 +45,8 @@ impl IAMStoreSys {
         };
         let mut err = self.loadUser(ctx, accessKey, userType, m).await;
 
-        if let Err(e) = &err {
-            if s3lite_errkit::has(e, &IamError::NoSuchUser) {
+        if let Err(e) = &err
+            && s3lite_errkit::has(e, &IamError::NoSuchUser) {
                 // User was deleted - we update the cache.
                 m.remove(accessKey);
 
@@ -59,11 +59,10 @@ impl IAMStoreSys {
                     let memberOf = cache.iamUserGroupMemberships.get(accessKey).cloned().unwrap_or_default().ToSlice();
                     for group in &memberOf {
                         let mut removeErr = removeMembersFromGroup(ctx, self, &mut cache, group, &[accessKey.to_string()], true).await.err();
-                        if let Some(e) = &removeErr {
-                            if s3lite_errkit::has(e, &IamError::NoSuchGroup) {
+                        if let Some(e) = &removeErr
+                            && s3lite_errkit::has(e, &IamError::NoSuchGroup) {
                                 removeErr = None;
                             }
-                        }
                         if let Some(e) = removeErr {
                             return Err(e);
                         }
@@ -87,7 +86,6 @@ impl IAMStoreSys {
 
                 return Ok(());
             }
-        }
 
         err?;
 
@@ -128,11 +126,10 @@ impl IAMStoreSys {
             }
         }
         // Ignore policy not mapped error
-        if let Err(e) = err {
-            if !s3lite_errkit::has(&e, &IamError::NoSuchPolicy) {
+        if let Err(e) = err
+            && !s3lite_errkit::has(&e, &IamError::NoSuchPolicy) {
                 return Err(e);
             }
-        }
 
         Ok(())
     }
@@ -207,11 +204,10 @@ impl IAMStoreSys {
                     }
                     if child.Credentials.IsServiceAccount() {
                         let (childCtx, _) = iamChildDeletionContext(cleanupCtx.clone(), &child);
-                        if let Err(err) = self.deleteUserIdentity(&childCtx, &mut cache, &key, svcUser).await {
-                            if !s3lite_errkit::has(&err, &IamRevisionError::StaleUpdate) {
+                        if let Err(err) = self.deleteUserIdentity(&childCtx, &mut cache, &key, svcUser).await
+                            && !s3lite_errkit::has(&err, &IamRevisionError::StaleUpdate) {
                                 cleanupErrors.push(Some(err));
                             }
-                        }
                     }
                 }
             }
@@ -219,11 +215,10 @@ impl IAMStoreSys {
         // A mapping newer than the revocation is an explicit new grant. Keep it.
         if userType != stsUser {
             // STS policies belong to the parent, not each random token key.
-            if let Err(err) = self.deleteMappedPolicy(&cleanupCtx, &mut cache, MappedPolicyKey { name: accessKey, userType: userType, isGroup: false }).await {
-                if !s3lite_errkit::has(&err, &IamRevisionError::StaleUpdate) {
+            if let Err(err) = self.deleteMappedPolicy(&cleanupCtx, &mut cache, MappedPolicyKey { name: accessKey, userType: userType, isGroup: false }).await
+                && !s3lite_errkit::has(&err, &IamRevisionError::StaleUpdate) {
                     cleanupErrors.push(Some(err));
                 }
-            }
         }
         if cache.iamUserPolicyMap.get(accessKey).is_some_and(|mp| !mp.UpdatedAt.is_after(&boundary)) {
             cache.iamUserPolicyMap.remove(accessKey);
@@ -366,11 +361,10 @@ impl IAMStoreSys {
         for (key, typ) in &targets {
             // External-IDP disablement is an early revocation, not natural token
             // expiration. Preserve the credential's durable ordering boundary.
-            if let Err(err) = self.DeleteUser(ctx, key, *typ).await {
-                if !s3lite_errkit::has(&err, &IamRevisionError::RevocationRetained) {
+            if let Err(err) = self.DeleteUser(ctx, key, *typ).await
+                && !s3lite_errkit::has(&err, &IamRevisionError::RevocationRetained) {
                     failures.push(Some(err));
                 }
-            }
         }
         match errors::Join(failures) {
             Some(e) => Err(e),

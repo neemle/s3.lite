@@ -229,11 +229,10 @@ impl AuthZPlugin {
             #[serde(rename = "allow")]
             Allow: Option<bool>,
         }
-        if let Ok(nested) = serde_json::from_str::<nestedT>(result.Result.get()) {
-            if let Some(a) = nested.Allow {
+        if let Ok(nested) = serde_json::from_str::<nestedT>(result.Result.get())
+            && let Some(a) = nested.Allow {
                 return Ok(a);
             }
-        }
         Err(anyhow!("authorization plugin response has no boolean decision"))
     }
 }

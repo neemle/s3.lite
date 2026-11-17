@@ -61,14 +61,13 @@ pub async fn xlStorageNSScanner(app: &'static AppState, s: &Arc<xlStorage>, ctx:
     match app.buckets.bucket_metadata_sys.GetReplicationConfig(ctx, &cache.Info.Name).await {
         Ok((r, _)) => {
             err = None;
-            if r.HasActiveRules("", true) {
-                if let Ok(tgts) = app.repl.bucket_target_sys.ListBucketTargets(ctx, &cache.Info.Name) {
+            if r.HasActiveRules("", true)
+                && let Ok(tgts) = app.repl.bucket_target_sys.ListBucketTargets(ctx, &cache.Info.Name) {
                     cache.Info.replication = replicationConfig {
                         Config: Some((*r).clone()),
                         remotes: Some(tgts),
                     };
                 }
-            }
             rcfg = Some(r);
         }
         Err(e) => {
@@ -201,11 +200,10 @@ pub async fn xlStorageNSScanner(app: &'static AppState, s: &Arc<xlStorage>, ctx:
             if oi.TransitionedObject.Status == lifecycle::TransitionComplete {
                 tier = oi.TransitionedObject.Tier.clone();
             }
-            if !sizeS.tiers.is_empty() {
-                if let Some(st) = sizeS.tiers.get(&tier).cloned() {
+            if !sizeS.tiers.is_empty()
+                && let Some(st) = sizeS.tiers.get(&tier).cloned() {
                     sizeS.tiers.insert(tier, st.add(oi.tierStats()));
                 }
-            }
         }))));
 
         // apply tier sweep action on free versions

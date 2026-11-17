@@ -183,11 +183,10 @@ pub fn CreatePoolEndpoints(serverAddr: &str, poolsLayout: &[poolDisksLayout], sr
         if endpoints.len() == localEndpointCount {
             // If all endpoints have same port number, Just treat it as local erasure setup
             // using URL style endpoints.
-            if localPortSet.ToSlice().len() == 1 {
-                if localServerHostSet.ToSlice().len() > 1 {
+            if localPortSet.ToSlice().len() == 1
+                && localServerHostSet.ToSlice().len() > 1 {
                     return Err(config::ErrInvalidErasureEndpoints(None).Msg("all local endpoints should not have different hostnames/ips").into());
                 }
-            }
 
             // Even though all endpoints are local, but those endpoints use different ports.
             // This means it is DistErasure setup.

@@ -50,17 +50,15 @@ pub async fn getLocalDisksToHeal(drives: &LocalDrives, rt: &RuntimeState) -> End
     let localDrives = drives.snapshot();
     for disk in localDrives.iter().flatten() {
         let res = disk.DiskInfo(&Ctx::default(), DiskInfoOptions::default()).await;
-        if let Err(err) = res {
-            if err.chain().any(|e| e.to_string() == StorageError::UnformattedDisk.to_string()) {
+        if let Err(err) = res
+            && err.chain().any(|e| e.to_string() == StorageError::UnformattedDisk.to_string()) {
                 disksToHeal.push(disk.Endpoint());
                 continue;
             }
-        }
-        if let Some(h) = disk.Healing() {
-            if !h.Finished {
+        if let Some(h) = disk.Healing()
+            && !h.Finished {
                 disksToHeal.push(disk.Endpoint());
             }
-        }
     }
     if disksToHeal.len() == rt.endpoints.read().NEndpoints() {
         // When all disks == all command line endpoints
@@ -243,13 +241,12 @@ pub async fn monitorLocalDisksAndHeal(ctx: &Ctx, z: &erasureServerPools) {
                 }
 
                 // Reformat disks immediately
-                if let Err(err) = z.HealFormat(&Ctx::default(), false).await {
-                    if !err.chain().any(|e| e.to_string() == ErasureError::NoHealRequired.to_string()) {
+                if let Err(err) = z.HealFormat(&Ctx::default(), false).await
+                    && !err.chain().any(|e| e.to_string() == ErasureError::NoHealRequired.to_string()) {
                         healingLogIf(ctx, err, &[]);
                         // Reset for next interval.
                         continue;
                     }
-                }
 
                 for disk in healDisks.0.into_iter() {
                     let ctx = ctx.clone();

@@ -463,11 +463,10 @@ impl folderScanner {
                                                     healSource { bucket: bucket.clone(), object: entry.name.clone(), versionID: String::new(), ..Default::default() },
                                                     madmin::HealItemObject,
                                                 ).await;
-                                                if let Err(e) = &err {
-                                                    if !isErrObjectNotFound(e) && !isErrVersionNotFound(e) {
+                                                if let Err(e) = &err
+                                                    && !isErrObjectNotFound(e) && !isErrVersionNotFound(e) {
                                                         scannerLogIf(&ctx, &e, &[]);
                                                     }
-                                                }
                                                 foundObjs.store(foundObjs.load(Ordering::SeqCst) || err.is_ok(), Ordering::SeqCst);
                                                 return;
                                             }
@@ -482,11 +481,10 @@ impl folderScanner {
                                                 madmin::HealItemObject,
                                             ).await;
                                             stopFn(ver.Size as i32);
-                                            if let Err(e) = &err {
-                                                if !isErrObjectNotFound(e) && !isErrVersionNotFound(e) {
+                                            if let Err(e) = &err
+                                                && !isErrObjectNotFound(e) && !isErrVersionNotFound(e) {
                                                     scannerLogIf(&ctx, anyhow!("{}, Object {}/{}/{}", e, bucket, fiv.Name, ver.VersionID), &[]);
                                                 }
-                                            }
                                             if err.is_ok() {
                                                 successVersions += 1;
                                             } else {
@@ -520,11 +518,10 @@ impl folderScanner {
                     cancel.cancel();
 
                     stopFn();
-                    if let Err(e) = &err {
-                        if f.dataUsageScannerDebug && !s3lite_errkit::has(e, &StorageError::FileNotFound) {
+                    if let Err(e) = &err
+                        && f.dataUsageScannerDebug && !s3lite_errkit::has(e, &StorageError::FileNotFound) {
                             console::Debugf(&format!("{} checking returned value {} ({:?})\n", healObjectsPrefix, e, e));
                         }
-                    }
 
                     // Add unless healing returned an error.
                     if foundObjs.load(Ordering::SeqCst) {
@@ -550,12 +547,11 @@ impl folderScanner {
                     // Compact if we only have objects as children...
                     compact = true;
                     for k in into.Children.iter() {
-                        if let Some(v) = f.newCache.Cache.get(k) {
-                            if v.Children.len() > 0 || v.Objects > 1 {
+                        if let Some(v) = f.newCache.Cache.get(k)
+                            && (v.Children.len() > 0 || v.Objects > 1) {
                                 compact = false;
                                 break;
                             }
-                        }
                     }
                 }
 

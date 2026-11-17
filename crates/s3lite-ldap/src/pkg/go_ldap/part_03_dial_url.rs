@@ -372,8 +372,8 @@ impl Conn {
             return Err(NewError(ErrorUnexpectedResponse, "ldap: malformed LDAPMessage"));
         }
         let mut controls = Vec::new();
-        if let Some(c) = k.get(2) {
-            if c.tag == 0xa0 {
+        if let Some(c) = k.get(2)
+            && c.tag == 0xa0 {
                 for ctl in c.children()? {
                     let f = ctl.children()?;
                     if f.is_empty() {
@@ -391,7 +391,6 @@ impl Conn {
                     controls.push((f[0].string(), crit, val));
                 }
             }
-        }
         Ok(Message { id: k[0].int()? as i32, opTag: k[1].tag, opContent: k[1].content.to_vec(), controls })
     }
 

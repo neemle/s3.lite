@@ -57,8 +57,8 @@ impl erasureObjects {
             })
         };
         // TODO(port): objAPI.(*erasureServerPools) type assertion
-        if let Some(z) = objAPI.as_any().downcast_ref::<erasureServerPools>() {
-            if !z.SinglePool() {
+        if let Some(z) = objAPI.as_any().downcast_ref::<erasureServerPools>()
+            && !z.SinglePool() {
                 // erasureServerPools is not Clone: keep the owning object layer handle and downcast per call.
                 let objAPI2 = objAPI.clone();
                 let er2 = er.clone();
@@ -77,7 +77,6 @@ impl erasureObjects {
                     })
                 });
             }
-        }
 
         let mut started = tracker.Started();
         if started.is_zero() || started == *timeSentinel {

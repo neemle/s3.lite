@@ -31,11 +31,10 @@ impl siteResyncMetrics {
     pub fn status(&self, dID: &str) -> Result<SiteResyncStatus> {
         let sm = self;
         let g = sm.RWMutex.read(); // defer sm.RUnlock()
-        if let Some(rst) = g.peerResyncMap.get(dID) {
-            if let Some(st) = g.resyncStatus.get(&rst.resyncID) {
+        if let Some(rst) = g.peerResyncMap.get(dID)
+            && let Some(st) = g.resyncStatus.get(&rst.resyncID) {
                 return Ok(st.clone());
             }
-        }
         Err(OwnedErr(&errSRNoResync))
     }
 

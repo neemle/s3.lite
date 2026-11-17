@@ -205,11 +205,10 @@ async fn version_details(app: &ConsoleApp, who: &Identity, bucket: &str, o: &sup
     }
     let Ok(h) = app.server.send(who, req).await else { return v };
     lock_fields(&mut v, &h);
-    if h.header("x-amz-tagging-count").map(|c| c != "0").unwrap_or(false) {
-        if let Some(tags) = tag_fields(app, who, bucket, o).await {
+    if h.header("x-amz-tagging-count").map(|c| c != "0").unwrap_or(false)
+        && let Some(tags) = tag_fields(app, who, bucket, o).await {
             v["tags"] = tags;
         }
-    }
     v
 }
 
@@ -398,11 +397,10 @@ pub async fn shared_download(app: &ConsoleApp, token: &str) -> Resp {
     let name = percent_encoding::percent_decode_str(name).decode_utf8_lossy().into_owned();
     http::set_header(&mut resp, "Content-Disposition", &format!("attachment; filename=\"{}\"", name));
     for (k, v) in obj.headers.iter().filter(|(k, _)| matches!(k.to_lowercase().as_str(), "content-disposition" | "content-length")) {
-        if let Ok(name) = hyper::header::HeaderName::from_bytes(k.as_bytes()) {
-            if let Ok(val) = hyper::header::HeaderValue::from_str(v) {
+        if let Ok(name) = hyper::header::HeaderName::from_bytes(k.as_bytes())
+            && let Ok(val) = hyper::header::HeaderValue::from_str(v) {
                 resp.headers_mut().insert(name, val);
             }
-        }
     }
     resp
 }

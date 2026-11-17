@@ -135,14 +135,13 @@ impl storageRESTClient {
             .ResultsAsync(move |resp: nsScannerResp| {
                 let (updates2, ctx2, fin2) = (updates2.clone(), ctx2.clone(), fin2.clone());
                 async move {
-                    if let Some(upd) = resp.Update {
-                        if let Some(u) = &updates2 {
+                    if let Some(upd) = resp.Update
+                        && let Some(u) = &updates2 {
                             tokio::select! {
                                 _ = ctx2.cancelled() => {}
                                 _ = u.send(*upd) => {}
                             }
                         }
-                    }
                     if let Some(f) = resp.Final {
                         *fin2.lock() = Some(f);
                     }

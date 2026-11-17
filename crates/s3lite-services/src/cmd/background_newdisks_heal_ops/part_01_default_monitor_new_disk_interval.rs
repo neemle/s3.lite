@@ -186,12 +186,11 @@ impl healingTrackerPersist for healingTracker {
             let _g = mu.write();
             if self.PoolIndex < 0 || self.SetIndex < 0 || self.DiskIndex < 0 {
                 // Attempt to get location.
-                if let Some(api) = newObjectLayerFn() {
-                    if let Some(ep) = api.as_any().downcast_ref::<erasureServerPools>() {
+                if let Some(api) = newObjectLayerFn()
+                    && let Some(ep) = api.as_any().downcast_ref::<erasureServerPools>() {
                         let (poolIdx, setIdx, diskIdx) = ep.getPoolAndSet(&self.ID).unwrap_or((-1, -1, -1));
                         (self.PoolIndex, self.SetIndex, self.DiskIndex) = (poolIdx as i64, setIdx as i64, diskIdx as i64);
                     }
-                }
             }
             self.LastUpdate = Timestamp::now();
             htrackerBytes = self.MarshalMsg(Vec::new());

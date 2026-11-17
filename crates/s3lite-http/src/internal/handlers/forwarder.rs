@@ -147,11 +147,10 @@ impl Forwarder {
     //	`http: proxy error: context canceled` printed by Golang
     pub fn customErrHandler(&self, r: &http::Request<Bytes>, err: Error) -> http::Response<Bytes> {
         // TODO(port): `err != context.Canceled` comparison
-        if let Some(Logger) = &self.Logger {
-            if err.to_string() != "context canceled" {
+        if let Some(Logger) = &self.Logger
+            && err.to_string() != "context canceled" {
                 Logger(&err);
             }
-        }
         http::Response::builder().status(http::StatusCode::BAD_GATEWAY).body(Bytes::new()).unwrap()
     }
 
@@ -184,11 +183,10 @@ impl Forwarder {
         // Do not pass client Host header unless requested.
         if !self.PassHost {
             // outReq.Host = target.Host
-            if let Some(a) = target.authority() {
-                if let Ok(v) = http::HeaderValue::from_str(a.as_str()) {
+            if let Some(a) = target.authority()
+                && let Ok(v) = http::HeaderValue::from_str(a.as_str()) {
                     outReq.headers_mut().insert(http::header::HOST, v);
                 }
-            }
         }
 
         // TODO: only supports HTTP 1.1 for now.
@@ -300,11 +298,10 @@ pub fn forwardedPort(req: Option<&http::Request<Bytes>>) -> String {
 }
 
 fn forwardedPortOf(req: &crate::vendor::net_http::Request) -> String {
-    if let Some((_, port)) = net_SplitHostPort(&reqHost(req)) {
-        if port != "" {
+    if let Some((_, port)) = net_SplitHostPort(&reqHost(req))
+        && port != "" {
             return port;
         }
-    }
 
     if hasTLS(req) {
         return "443".to_string();

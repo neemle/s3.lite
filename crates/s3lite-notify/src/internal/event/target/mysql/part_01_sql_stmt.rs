@@ -167,11 +167,10 @@ impl MySQLArgs {
             }
         }
 
-        if self.QueueDir != "" {
-            if !Path::new(&self.QueueDir).is_absolute() {
+        if self.QueueDir != ""
+            && !Path::new(&self.QueueDir).is_absolute() {
                 return Err(anyhow!("queueDir path should be absolute"));
             }
-        }
 
         if self.MaxOpenConnections < 0 {
             return Err(anyhow!("maxOpenConnections cannot be less than zero"));

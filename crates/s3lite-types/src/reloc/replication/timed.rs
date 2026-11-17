@@ -183,11 +183,10 @@ impl RTimedMetrics {
         rt.SinceUptime.Count += 1; // atomic.AddInt64
         rt.LastMinute.addsize(size);
         rt.LastHour.addsize(size);
-        if let Some(err) = err {
-            if s3c::ToErrorResponse(err).Code == "AccessDenied" {
+        if let Some(err) = err
+            && s3c::ToErrorResponse(err).Code == "AccessDenied" {
                 *rt.ErrCounts.entry("AccessDenied".to_string()).or_insert(0) += 1;
             }
-        }
     }
 
     pub fn merge(&self, o: &RTimedMetrics) -> RTimedMetrics {

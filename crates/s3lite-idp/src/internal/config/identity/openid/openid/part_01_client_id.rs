@@ -344,8 +344,8 @@ impl Config {
             });
         }
 
-        if let Some(provCfg) = self.ProviderCfgs.get(cfgName) {
-            if provCfg.RolePolicy != "" {
+        if let Some(provCfg) = self.ProviderCfgs.get(cfgName)
+            && provCfg.RolePolicy != "" {
                 // Append roleARN
                 res.push(madmin::IDPCfgInfo {
                     Key: "roleARN".to_string(),
@@ -354,7 +354,6 @@ impl Config {
                     ..Default::default()
                 });
             }
-        }
 
         // sort the structs by the key
         res.sort_by(|a, b| a.Key.cmp(&b.Key));

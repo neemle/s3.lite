@@ -109,12 +109,11 @@ impl adminAPIHandlers {
         let objectAPI = objectAPI.unwrap();
 
         // Check if bucket exists.
-        if bucket != "" {
-            if let Err(err) = objectAPI.GetBucketInfo(&ctx, &bucket, BucketOptions::default()).await {
+        if bucket != ""
+            && let Err(err) = objectAPI.GetBucketInfo(&ctx, &bucket, BucketOptions::default()).await {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
                 return;
             }
-        }
 
         let q = &r.Form;
         let node = q.Get("node");

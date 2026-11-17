@@ -37,11 +37,10 @@ impl xlStorage {
                 }
             }
 
-            if !s.skipAccessChecks(dstVolume) {
-                if let Err(err) = Access(&*s.host, &dstVolumeDir) {
+            if !s.skipAccessChecks(dstVolume)
+                && let Err(err) = Access(&*s.host, &dstVolumeDir) {
                     return Err(convertAccessError(err, StorageError::VolumeAccessDenied.into()));
                 }
-            }
 
             let srcFilePath = pathx::join(&[srcVolumeDir.as_str(), &pathJoin(&[srcPath, xlStorageFormatFile])]);
             let dstFilePath = pathx::join(&[dstVolumeDir.as_str(), &pathJoin(&[dstPath, xlStorageFormatFile])]);

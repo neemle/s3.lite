@@ -152,22 +152,19 @@ pub fn getValidPath(host: &dyn XlStorageHost, path: &str) -> Result<String> {
     let path = pathx::abs(path)?;
 
     let fi = Lstat(host, &path);
-    if let Err(err) = &fi {
-        if !osIsNotExist(err) {
+    if let Err(err) = &fi
+        && !osIsNotExist(err) {
             return Err(OwnedErr(&err));
         }
-    }
-    if let Err(err) = &fi {
-        if osIsNotExist(err) {
+    if let Err(err) = &fi
+        && osIsNotExist(err) {
             // Disk not found create it.
             mkdirAll(host, &path, FileMode(0o777), "")?;
         }
-    }
-    if let Ok(fi) = &fi {
-        if !fi.is_dir() {
+    if let Ok(fi) = &fi
+        && !fi.is_dir() {
             return Err(StorageError::DiskNotDir.into());
         }
-    }
 
     Ok(path)
 }

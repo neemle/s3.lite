@@ -235,12 +235,11 @@ async fn put(p: &mut Probe, local: &str, remote: &str, reverse: bool) -> Result<
         put_str(&mut b, h.as_bytes());
         b.extend_from_slice(&((i * 32768) as u64).to_be_bytes());
         put_str(&mut b, c);
-        if let Resp::Status(code, m) = p.call(6, &b).await? {
-            if code != 0 {
+        if let Resp::Status(code, m) = p.call(6, &b).await?
+            && code != 0 {
                 let _ = p.close(&h).await?;
                 return Ok(format!("write: STATUS {} {:?}", code, m));
             }
-        }
     }
     Ok(format!("close: {}", show(&p.close(&h).await?)))
 }

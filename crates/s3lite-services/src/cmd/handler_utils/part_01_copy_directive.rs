@@ -28,13 +28,12 @@ pub fn parseLocationConstraint(cfg: &ConfigState, r: &mut http::Request) -> (Str
     let mut locationConstraint = createBucketLocationConfiguration::default();
     // XMLName xml.Name `xml:"CreateBucketConfiguration"`
     let err = xmlDecoderRoot(&mut r.Body, &mut locationConstraint, r.ContentLength, "CreateBucketConfiguration");
-    if let Err(err) = err {
-        if r.ContentLength != 0 {
+    if let Err(err) = err
+        && r.ContentLength != 0 {
             internalLogOnceIf(&GlobalContext, err, "location-constraint-xml-parsing", &[]);
             // Treat all other failures as XML parsing errors.
             return (String::new(), ErrMalformedXML);
-        }
-    } // else for both err as nil or io.EOF
+        } // else for both err as nil or io.EOF
     location = locationConstraint.Location.clone();
     if location == "" {
         location = cfg.site.read().Region();

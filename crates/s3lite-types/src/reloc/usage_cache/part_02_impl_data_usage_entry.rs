@@ -65,15 +65,14 @@ impl dataUsageCache {
     // This is an O(N*N) operation if there is no parent or it cannot be guessed.
     pub fn searchParent(&self, h: &dataUsageHash) -> Option<dataUsageHash> {
         let want = h.Key();
-        if let Some(idx) = want.rfind('/') {
-            if let Some(v) = self.find(&want[..idx]) {
+        if let Some(idx) = want.rfind('/')
+            && let Some(v) = self.find(&want[..idx]) {
                 let ok = v.Children.contains(&want);
                 if ok {
                     let found = hashPath(&want[..idx]);
                     return Some(found);
                 }
             }
-        }
         for (k, v) in self.Cache.iter() {
             let ok = v.Children.contains(&want);
             if ok {

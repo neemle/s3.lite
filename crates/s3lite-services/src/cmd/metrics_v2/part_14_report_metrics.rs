@@ -157,11 +157,10 @@ pub fn metricsServerHandler(tele: &'static TeleState) -> http::Handler {
 pub fn metricsNodeHandler(tele: &'static TeleState) -> http::Handler {
     // The node endpoint adds the process metrics (cpu, memory, file descriptors, threads) under the server metric namespace (`srvNamespace`).
     let registry = prom::Registry::new();
-    if let Some(pc) = prom::process_collector(srvNamespace) {
-        if let Err(err) = registry.register(pc) {
+    if let Some(pc) = prom::process_collector(srvNamespace)
+        && let Err(err) = registry.register(pc) {
             logger::CriticalIf(&GlobalContext, Err::<(), _>(anyhow::Error::new(err)), &[]);
         }
-    }
     metricsSourceHandler(tele, |t| t.node_collector.read().clone().map(|c| c as Arc<dyn prom::SampleSource>), Some(Arc::new(registry)), "handler.MetricsNode")
 }
 

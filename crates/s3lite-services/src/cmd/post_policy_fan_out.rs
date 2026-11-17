@@ -118,11 +118,10 @@ pub async fn fanOutPutObject(ctx: &Ctx, bucket: &str, objectAPI: Arc<dyn ObjectL
 
                 // deferred closers (run in LIFO order at function exit)
                 // reader (PutObjReader) was moved into PutObject; hash::Reader::Close is a no-op.
-                if let Some(h) = Arc::get_mut(&mut hr) {
-                    if let Err(err) = h.Close() {
+                if let Some(h) = Arc::get_mut(&mut hr)
+                    && let Err(err) = h.Close() {
                         errI = Some(err);
                     }
-                }
             }
             (idx, objInfoI, errI)
         });

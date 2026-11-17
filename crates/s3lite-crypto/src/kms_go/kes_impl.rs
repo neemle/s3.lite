@@ -198,11 +198,10 @@ impl KesHttp {
     pub fn client(&self) -> Result<reqwest::Client> {
         let cert = self.getCert.as_ref().and_then(|f| f());
         let fp: Vec<u8> = cert.as_ref().map(|c| c.0.concat()).unwrap_or_default();
-        if let Some((cfp, c)) = &*self.cache.lock() {
-            if *cfp == fp {
+        if let Some((cfp, c)) = &*self.cache.lock()
+            && *cfp == fp {
                 return Ok(c.clone());
             }
-        }
         let cl = match &cert {
             Some((chain, key)) => {
                 let mut pemChain = String::new();
@@ -212,12 +211,11 @@ impl KesHttp {
                 let mut built = None;
                 for label in ["PRIVATE KEY", "RSA PRIVATE KEY", "EC PRIVATE KEY"] {
                     let pemText = format!("{}{}", pemChain, pem::encode(&pem::Pem::new(label, key.clone())));
-                    if let Ok(id) = reqwest::Identity::from_pem(pemText.as_bytes()) {
-                        if let Ok(cl) = self.builder().identity(id).build() {
+                    if let Ok(id) = reqwest::Identity::from_pem(pemText.as_bytes())
+                        && let Ok(cl) = self.builder().identity(id).build() {
                             built = Some(cl);
                             break;
                         }
-                    }
                 }
                 built.ok_or_else(|| anyhow!("kes: unable to use the client certificate / private key"))?
             }
@@ -246,11 +244,10 @@ fn apiError(status: u16, body: &[u8]) -> anyhow::Error {
 
 impl Client {
     fn http(&self) -> Result<Arc<KesHttp>> {
-        if let Some(h) = &self.HTTPClient {
-            if let Ok(k) = h.clone().downcast::<KesHttp>() {
+        if let Some(h) = &self.HTTPClient
+            && let Ok(k) = h.clone().downcast::<KesHttp>() {
                 return Ok(k);
             }
-        }
         Ok(Arc::new(KesHttp::plain()))
     }
 

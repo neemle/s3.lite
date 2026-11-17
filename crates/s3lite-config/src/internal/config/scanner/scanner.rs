@@ -128,11 +128,10 @@ pub fn LookupConfig(kvs: &config::KVS) -> Result<Config> {
 
     // Stick to loading deprecated config/env if they are already set, and the Speed value
     // has not been changed from its "default" value, if it has been changed honor new settings.
-    if kvs.GetWithDefault(Speed, &DefaultKVS) == "default" {
-        if kvs.Get(Delay) != "" && kvs.Get(MaxWait) != "" {
+    if kvs.GetWithDefault(Speed, &DefaultKVS) == "default"
+        && kvs.Get(Delay) != "" && kvs.Get(MaxWait) != "" {
             lookupDeprecatedScannerConfig(kvs, &mut cfg)?;
         }
-    }
 
     let speed = env::Get(EnvSpeed, &kvs.GetWithDefault(Speed, &DefaultKVS));
     match speed.as_str() {

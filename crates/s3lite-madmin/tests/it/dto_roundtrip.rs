@@ -160,17 +160,15 @@ pub fn check_with<T: Serialize + DeserializeOwned + Default + std::fmt::Debug>(d
         return Err("default value does not round trip".into());
     }
     // a document without any key is the default value (or the type has required fields)
-    if let Ok(t) = serde_json::from_str::<T>("{}") {
-        if to_v(&t)? != def {
+    if let Ok(t) = serde_json::from_str::<T>("{}")
+        && to_v(&t)? != def {
             return Err("{} does not decode to the default value".into());
         }
-    }
     // the positional (array) form of a struct whose fields all have defaults is the default value too
-    if let Ok(t) = serde_json::from_str::<T>("[]") {
-        if to_v(&t)? != def || to_v(&from_v::<T>(&json!([]))?)? != def {
+    if let Ok(t) = serde_json::from_str::<T>("[]")
+        && (to_v(&t)? != def || to_v(&from_v::<T>(&json!([]))?)? != def) {
             return Err("[] does not decode to the default value".into());
         }
-    }
     let mut filled = def.clone();
     let n = fill::<T>(&mut filled);
     let t: T = from_v(&filled)?;
@@ -178,11 +176,10 @@ pub fn check_with<T: Serialize + DeserializeOwned + Default + std::fmt::Debug>(d
     if format!("{:?}", copy).is_empty() {
         return Err("empty debug output".into());
     }
-    if let Some(same) = same {
-        if !same(&t, &copy) || (n > 0 && same(&t, &T::default())) {
+    if let Some(same) = same
+        && (!same(&t, &copy) || (n > 0 && same(&t, &T::default()))) {
             return Err(format!("PartialEq does not see the filled leaves (n={}, filled={}, value={:?})", n, filled, t));
         }
-    }
     let out = to_v(&copy)?;
     if out != filled {
         return Err(format!("filled value changed on the wire: {} -> {}", filled, out));

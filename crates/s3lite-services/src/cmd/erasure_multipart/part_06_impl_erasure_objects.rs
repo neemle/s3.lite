@@ -31,21 +31,20 @@ impl erasureObjects {
 
         // `defer ns.Unlock(lkctx)` is emulated by the explicit unlock after the body block.
         let mut held1: Option<(Arc<dyn RWLocker>, LockContext)> = None;
-        if opts.CheckPrecondFn.is_some() || opts.ReplicaLockReconcile {
-            if !opts.NoLock {
+        if (opts.CheckPrecondFn.is_some() || opts.ReplicaLockReconcile)
+            && !opts.NoLock {
                 let ns = self.NewNSLock(bucket, object);
                 let lkctx = ns.GetLock(&GlobalContext, &self.deps.operation_timeout).await?;
                 held1 = Some((ns, lkctx));
                 opts.NoLock = true;
             }
-        }
         let res: Result<ObjectInfo> = async {
             // The Object Lock reconcile below needs the version being committed, read
             // after checkUploadIDExists, so only the precondition read happens here;
             // both run under this same write lock, held until the version is renamed
             // into place.
-            if opts.CheckPrecondFn.is_some() || opts.ReplicaLockReconcile {
-                if opts.CheckPrecondFn.is_some() {
+            if (opts.CheckPrecondFn.is_some() || opts.ReplicaLockReconcile)
+                && opts.CheckPrecondFn.is_some() {
                     let obj = self.getObjectInfo(bucket, object, &opts).await;
                     match &obj {
                         Ok(obj) => {
@@ -66,7 +65,6 @@ impl erasureObjects {
                         }
                     }
                 }
-            }
 
             let (mut fi, mut partsMetadata) = match self.checkUploadIDExists(bucket, object, uploadID, true).await {
                 Ok(v) => v,
@@ -156,11 +154,10 @@ impl erasureObjects {
                         }.into());
                     }
                 }
-                if opts.wantChecksumType != "" {
-                    if opts.wantChecksumType != expectedType.ObjType() {
+                if opts.wantChecksumType != ""
+                    && opts.wantChecksumType != expectedType.ObjType() {
                         return Err(completeMultipartChecksumTypeMismatch(&opts.wantChecksumType, &expectedType.ObjType()));
                     }
-                }
                 checksumType |= hash::ChecksumMultipart | hash::ChecksumIncludesMultipart;
             }
 
@@ -313,8 +310,8 @@ impl erasureObjects {
                             }.into());
                         }
                     };
-                    if checksumType.FullObjectRequested() {
-                        if let Err(err) = checksum.AddPart(cs.clone(), expPart.ActualSize) {
+                    if checksumType.FullObjectRequested()
+                        && let Err(err) = checksum.AddPart(cs.clone(), expPart.ActualSize) {
                             return Err(InvalidPart {
                                 PartNumber: part.PartNumber,
                                 ExpETag: "<nil>".to_string(),
@@ -322,7 +319,6 @@ impl erasureObjects {
                                 ..Default::default()
                             }.into());
                         }
-                    }
                     checksumCombined.extend_from_slice(&cs.Raw);
                 }
 
@@ -539,25 +535,23 @@ impl erasureObjects {
                 if !opts.Speedtest && versions.len() == 0 {
                     // Check if there is any offline disk and add it to the MRF list
                     for disk in onlineDisks.iter() {
-                        if let Some(d) = disk {
-                            if d.IsOnline() {
+                        if let Some(d) = disk
+                            && d.IsOnline() {
                                 continue;
                             }
-                        }
                         self.addPartial(bucket, object, &fi.VersionID);
                         break;
                     }
                 }
 
                 for i in 0..onlineDisks.len() {
-                    if let Some(d) = &onlineDisks[i] {
-                        if d.IsOnline() {
+                    if let Some(d) = &onlineDisks[i]
+                        && d.IsOnline() {
                             // Object info is the same in all disks, so we can pick
                             // the first meta from online disk
                             fi = partsMetadata[i].clone();
                             break;
                         }
-                    }
                 }
 
                 // we are adding a new version to this object under the namespace lock, so this is the latest version.

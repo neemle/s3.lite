@@ -295,11 +295,10 @@ impl adminAPIHandlers {
                             return Err(anyhow::Error::new(PeerReachError::PeerNotReachable));
                         };
                         // We restart only on success, not for any failures.
-                        if let Some(prs) = prs {
-                            if prs.Err == "" {
+                        if let Some(prs) = prs
+                            && prs.Err == "" {
                                 return client.SignalService(serviceRestart, "", dryRun, Some(&startTime)).await;
                             }
-                        }
                         Ok(())
                     })
                 }, idx, host).await;
@@ -336,11 +335,10 @@ impl adminAPIHandlers {
         if !dryRun {
             let prs = peerResults.get(&local);
             // We restart only on success, not for any failures.
-            if let Some(prs) = prs {
-                if prs.Err == "" {
+            if let Some(prs) = prs
+                && prs.Err == "" {
                     let _ = self.app.life.service_signal_ch.send(serviceRestart).await;
                 }
-            }
         }
     }
 }

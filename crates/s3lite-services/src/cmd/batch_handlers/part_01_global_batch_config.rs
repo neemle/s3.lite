@@ -203,8 +203,8 @@ pub fn pullAuthzRequests(bucket: &str, object: &str, versionID: &str, keepsVersi
         values.insert(xhttp::AmzObjectLockLegalHold.to_lowercase().trim_start_matches("x-amz-").to_string(), vec![hold]);
     }
     let (tagStr, hasTags) = meta.Lookup(xhttp::AmzObjectTagging);
-    if hasTags && tagStr != "" {
-        if let Ok(t) = tags::ParseObjectTags(&tagStr) {
+    if hasTags && tagStr != ""
+        && let Ok(t) = tags::ParseObjectTags(&tagStr) {
             let m = t.ToMap();
             let mut keys: Vec<String> = Vec::with_capacity(m.len());
             for (k, v) in m.iter() {
@@ -213,7 +213,6 @@ pub fn pullAuthzRequests(bucket: &str, object: &str, versionID: &str, keepsVersi
             }
             values.insert("RequestObjectTagKeys".to_string(), keys);
         }
-    }
     let mut actions: Vec<policy::Action> = vec![policy::PutObjectAction];
     if keepsVersion {
         actions.push(policy::ReplicateObjectAction);

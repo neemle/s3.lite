@@ -158,16 +158,14 @@ impl iamCache {
         let this = self;
         let results: Vec<Result<Vec<String>>> = futures::stream::iter(0..groups.len()).map(move |index| async move {
             let err = store.loadMappedPolicy(&Ctx::background(), &groups[index], regUser, true, &this.iamGroupPolicyMap).await;
-            if let Err(e) = &err {
-                if !s3lite_errkit::has(e, &IamError::NoSuchPolicy) {
+            if let Err(e) = &err
+                && !s3lite_errkit::has(e, &IamError::NoSuchPolicy) {
                     return err.map(|_| Vec::new());
                 }
-            }
-            if let Err(e) = &err {
-                if s3lite_errkit::has(e, &IamError::NoSuchPolicy) {
+            if let Err(e) = &err
+                && s3lite_errkit::has(e, &IamError::NoSuchPolicy) {
                     return Ok(Vec::new());
                 }
-            }
             let (policy, _) = this.cachedMappedPolicy(&groups[index], regUser, true);
             Ok(policy.toSlice())
         }).buffered(10).collect().await;
@@ -224,11 +222,10 @@ impl iamCache {
                 return Ok((policy.toSlice(), policy.UpdatedAt.clone()));
             }
             if !policyPresent {
-                if let Err(err) = store.loadMappedPolicy(&Ctx::background(), name, regUser, true, &self.iamGroupPolicyMap).await {
-                    if !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
+                if let Err(err) = store.loadMappedPolicy(&Ctx::background(), name, regUser, true, &self.iamGroupPolicyMap).await
+                    && !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
                         return Err(err);
                     }
-                }
                 (policy, _) = self.cachedMappedPolicy(name, regUser, true);
                 return Ok((policy.toSlice(), policy.UpdatedAt.clone()));
             }
@@ -245,11 +242,10 @@ impl iamCache {
             let (mut mp, ok) = self.cachedMappedPolicy(name, stsUser, false);
             if !ok {
                 // Attempt to load parent user mapping for STS accounts
-                if let Err(err) = store.loadMappedPolicy(&Ctx::background(), name, stsUser, false, &self.iamSTSPolicyMap).await {
-                    if !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
+                if let Err(err) = store.loadMappedPolicy(&Ctx::background(), name, stsUser, false, &self.iamSTSPolicyMap).await
+                    && !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
                         return Err(err);
                     }
-                }
                 (mp, _) = self.cachedMappedPolicy(name, stsUser, false);
             }
             if !self.mappingAllowed(&getMappedPolicyPath(name, stsUser, false), &mp) {
@@ -263,22 +259,20 @@ impl iamCache {
             let u = self.iamUsersMap.get(name).cloned();
             let ok = u.is_some();
             let u = u.unwrap_or_default();
-            if ok {
-                if !u.Credentials.IsValid() {
+            if ok
+                && !u.Credentials.IsValid() {
                     return Ok((Vec::new(), Timestamp::default()));
                 }
-            }
 
             // For internal IDP regular/service account user accounts, the policy
             // mapping is iamUserPolicyMap. For STS accounts, the parent user would be
             // passed here and we lookup the mapping in iamSTSPolicyMap.
             let (mut mp, mut ok) = self.cachedMappedPolicy(name, regUser, false);
             if !ok {
-                if let Err(err) = store.loadMappedPolicy(&Ctx::background(), name, regUser, false, &self.iamUserPolicyMap).await {
-                    if !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
+                if let Err(err) = store.loadMappedPolicy(&Ctx::background(), name, regUser, false, &self.iamUserPolicyMap).await
+                    && !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
                         return Err(err);
                     }
-                }
                 (mp, ok) = self.cachedMappedPolicy(name, regUser, false);
                 if !ok {
                     // Since user "name" could be a parent user of an STS account, we look up
@@ -286,11 +280,10 @@ impl iamCache {
                     (mp, ok) = self.cachedMappedPolicy(name, stsUser, false);
                     if !ok {
                         // Attempt to load parent user mapping for STS accounts
-                        if let Err(err) = store.loadMappedPolicy(&Ctx::background(), name, stsUser, false, &self.iamSTSPolicyMap).await {
-                            if !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
+                        if let Err(err) = store.loadMappedPolicy(&Ctx::background(), name, stsUser, false, &self.iamSTSPolicyMap).await
+                            && !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
                                 return Err(err);
                             }
-                        }
                         (mp, _) = self.cachedMappedPolicy(name, stsUser, false);
                     }
                 }
@@ -308,11 +301,10 @@ impl iamCache {
 
                 let (mut policy, ok) = self.cachedMappedPolicy(group, regUser, true);
                 if !ok {
-                    if let Err(err) = store.loadMappedPolicy(&Ctx::background(), group, regUser, true, &self.iamGroupPolicyMap).await {
-                        if !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
+                    if let Err(err) = store.loadMappedPolicy(&Ctx::background(), group, regUser, true, &self.iamGroupPolicyMap).await
+                        && !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
                             return Err(err);
                         }
-                    }
                     (policy, _) = self.cachedMappedPolicy(group, regUser, true);
                 }
 
@@ -324,23 +316,21 @@ impl iamCache {
         }
 
         for group in self.effectiveUserGroups(name) {
-            if store.getUsersSysType() == SrvUsersSysType {
-                if let Some(g) = self.iamGroupsMap.get(&group) {
+            if store.getUsersSysType() == SrvUsersSysType
+                && let Some(g) = self.iamGroupsMap.get(&group) {
                     // Group is disabled, so we return no policy - this
                     // ensures the request is denied.
                     if g.Status == statusDisabled {
                         return Ok((Vec::new(), Timestamp::default()));
                     }
                 }
-            }
 
             let (mut policy, ok) = self.cachedMappedPolicy(&group, regUser, true);
             if !ok {
-                if let Err(err) = store.loadMappedPolicy(&Ctx::background(), &group, regUser, true, &self.iamGroupPolicyMap).await {
-                    if !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
+                if let Err(err) = store.loadMappedPolicy(&Ctx::background(), &group, regUser, true, &self.iamGroupPolicyMap).await
+                    && !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
                         return Err(err);
                     }
-                }
                 (policy, _) = self.cachedMappedPolicy(&group, regUser, true);
             }
 
@@ -415,11 +405,10 @@ impl iamCache {
         let grantsOpt = ctx.value::<iamGroupGrants>().map(|v| v.0);
         let versioned = grantsOpt.is_some();
         let grants = grantsOpt.unwrap_or_default();
-        if let Some(boundary) = ctx.value::<iamRecordBoundary>().map(|v| v.0) {
-            if boundary.is_after(&gi.RevokedBefore) {
+        if let Some(boundary) = ctx.value::<iamRecordBoundary>().map(|v| v.0)
+            && boundary.is_after(&gi.RevokedBefore) {
                 gi.RevokedBefore = boundary;
             }
-        }
         let (origin, replicated) = iamReplicationTime(ctx);
         gi.Members = gi.Members.clone();
         gi.MemberGrants = gi.MemberGrants.clone();
@@ -491,11 +480,10 @@ impl iamCache {
             Some(rev) => rev.parentRevision(user),
             None => iamRevision::default(), // nil *iamRevisionIndex
         };
-        if let Some(u) = c.iamUsersMap.get(user) {
-            if u.RevokedBefore.is_after(&r.RevokedBefore) {
+        if let Some(u) = c.iamUsersMap.get(user)
+            && u.RevokedBefore.is_after(&r.RevokedBefore) {
                 r.RevokedBefore = u.RevokedBefore.clone();
             }
-        }
         r
     }
 

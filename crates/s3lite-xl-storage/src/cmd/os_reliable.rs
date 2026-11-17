@@ -108,12 +108,11 @@ pub fn openFileAll(host: &dyn XlStorageHost, filePath: &str, flags: i32, direct:
         } else {
             r = OpenFile(host, filePath, flags, FileMode(0o666));
         }
-        if let Err(err) = &r {
-            if retries > 0 && osIsNotExist(err) && flags & oflag::CREATE != 0 {
+        if let Err(err) = &r
+            && retries > 0 && osIsNotExist(err) && flags & oflag::CREATE != 0 {
                 retries -= 1;
                 continue;
             }
-        }
         return r;
     }
 }

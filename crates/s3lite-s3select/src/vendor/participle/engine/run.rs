@@ -69,11 +69,10 @@ pub fn parse(g: &Grammar, toks: &[Token], ci: &HashSet<String>) -> Result<(), St
 }
 
 fn append(out: &mut Out, v: &Out) {
-    if let Some(v) = v {
-        if !v.is_empty() {
+    if let Some(v) = v
+        && !v.is_empty() {
             out.get_or_insert_with(Vec::new).extend(v.iter().cloned());
         }
-    }
 }
 
 impl<'a> PCtx<'a> {

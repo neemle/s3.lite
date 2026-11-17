@@ -102,12 +102,11 @@ pub(super) fn loadSystemRoots() -> Option<CertPool> {
     }
     let mut loaded = false;
     for f in files {
-        if let Ok(data) = std::fs::read(&f) {
-            if pool.AppendCertsFromPEM(&data) {
+        if let Ok(data) = std::fs::read(&f)
+            && pool.AppendCertsFromPEM(&data) {
                 loaded = true;
                 break;
             }
-        }
     }
     if loaded { Some(pool) } else { None }
 }

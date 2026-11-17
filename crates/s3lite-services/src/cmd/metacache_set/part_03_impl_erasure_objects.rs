@@ -171,11 +171,10 @@ impl erasureObjects {
                     loadedPart = partN;
                     let bi = getMetacacheBlockInfo(&fi, partN);
                     internalLogIf(ctx, bi.as_ref().err(), &[]);
-                    if let Ok(bi) = &bi {
-                        if bi.pastPrefix(&o.Prefix) {
+                    if let Ok(bi) = &bi
+                        && bi.pastPrefix(&o.Prefix) {
                             return (entries, Some(anyhow::Error::new(s3lite_errkit::StreamEnd)));
                         }
-                    }
                 }
 
                 let (pr, mut pw) = s3lite_rt::io::pipe(16);
@@ -201,8 +200,8 @@ impl erasureObjects {
                     // We stopped within the listing, we are done for now...
                     return (entries, None);
                 }
-                if let Some(err) = err {
-                    if !s3lite_errkit::is_stream_end(&err) {
+                if let Some(err) = err
+                    && !s3lite_errkit::is_stream_end(&err) {
                         let oerr = toObjectErr(err, &[er.sys().meta(), &o.objectPath(partN)]);
                         if s3lite_errkit::find::<_, ObjectNotFound>(&oerr).is_some() {
                             if let Err(err) = retryWait(&mut st, ctx, &o, &rpc).await {
@@ -220,7 +219,6 @@ impl erasureObjects {
                             return (entries, Some(oerr));
                         }
                     }
-                }
 
                 // We finished at the end of the block.
                 // And should not expect any more results.

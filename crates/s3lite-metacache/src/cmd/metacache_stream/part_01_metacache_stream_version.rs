@@ -239,16 +239,14 @@ impl metacacheWriter {
             if let Err(e) = enc.Close().await {
                 cerr = Some(e);
             }
-            if let Err(e) = g.drain().await {
-                if cerr.is_none() {
+            if let Err(e) = g.drain().await
+                && cerr.is_none() {
                     cerr = Some(e);
                 }
-            }
-            if let Err(e) = g.out.flush().await {
-                if cerr.is_none() {
+            if let Err(e) = g.out.flush().await
+                && cerr.is_none() {
                     cerr = Some(e.into());
                 }
-            }
         }
         if err.is_none() && cerr.is_some() {
             err = cerr;

@@ -55,11 +55,10 @@ impl adminAPIHandlers {
                 writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrAccessDenied), r.URL());
                 return;
             }
-        } else if users.len() == 1 {
-            if users[0] == cred.AccessKey || users[0] == cred.ParentUser {
+        } else if users.len() == 1
+            && (users[0] == cred.AccessKey || users[0] == cred.ParentUser) {
                 selfOnly = true;
             }
-        }
 
         if !isAllowedServiceAccountAction(
             &self.app.iam,

@@ -208,12 +208,11 @@ impl restoreCapabilityGate {
         }
         {
             let st = g.state.lock();
-            if let Some(checked) = st.0 {
-                if checked.elapsed() < restoreCapabilityTTL && keys == st.1 {
+            if let Some(checked) = st.0
+                && checked.elapsed() < restoreCapabilityTTL && keys == st.1 {
                     cancel.cancel();
                     return Ok(());
                 }
-            }
         }
         *g.state.lock() = (None, Vec::new());
         let answers: Arc<parking_lot::Mutex<Vec<bool>>> = Arc::new(parking_lot::Mutex::new(vec![false; peers.len()]));

@@ -318,11 +318,10 @@ pub async fn putReplicationOpts(ctx: &Ctx, sc: &str, objInfo: &ObjectInfo) -> Re
         },
         ..Default::default()
     };
-    if objInfo.UserTags != "" {
-        if let Ok(tag) = tags::ParseObjectTags(&objInfo.UserTags) {
+    if objInfo.UserTags != ""
+        && let Ok(tag) = tags::ParseObjectTags(&objInfo.UserTags) {
             putOpts.UserTags = tag.ToMap();
         }
-    }
     putOpts.Internal.TaggingTimestamp = replicationTaggingTimestamp(objInfo)?;
 
     let lkMap = caseInsensitiveMap(&objInfo.UserDefined);

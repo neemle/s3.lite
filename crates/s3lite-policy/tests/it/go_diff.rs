@@ -183,13 +183,11 @@ fn canon(v: Value, key: &str, in_cond: bool) -> Value {
 /// canon_policy - the canonical form with an empty Statement list taken as null.
 fn canon_policy(v: Value) -> Value {
     let mut c = canon(v, "", false);
-    if let Value::Object(m) = &mut c {
-        if let Some(Value::Array(a)) = m.get("Statement") {
-            if a.is_empty() {
+    if let Value::Object(m) = &mut c
+        && let Some(Value::Array(a)) = m.get("Statement")
+            && a.is_empty() {
                 m.insert("Statement".to_string(), Value::Null);
             }
-        }
-    }
     c
 }
 
@@ -207,11 +205,10 @@ fn check_marshal(want: &Value, got: anyhow::Result<Vec<u8>>) -> Res {
     if !alts.iter().any(|a| canon_policy(a.clone()) == parsed) {
         return Err(format!("marshal: rust {}, go {:?}", text, alts));
     }
-    if let Some(raw) = want.get("raw").and_then(|x| x.as_str()) {
-        if !raw.contains("\"Statement\":[]") && raw != text {
+    if let Some(raw) = want.get("raw").and_then(|x| x.as_str())
+        && !raw.contains("\"Statement\":[]") && raw != text {
             return Err(format!("marshal bytes: rust {}, go {}", text, raw));
         }
-    }
     Ok(())
 }
 
@@ -236,11 +233,10 @@ fn op_policy(c: &Value, w: &Value) -> Res {
     }
     let args: Vec<Option<bool>> = c["args"].as_array().unwrap().iter().map(|a| guard(|| p.IsAllowed(&args_of(a)))).collect();
     check_decisions("IsAllowed", &w["allowed"], args)?;
-    if let Some(r) = c["actions"].as_array().and_then(|a| a.first()).and_then(|x| x.as_str()) {
-        if w["matchResource"].as_bool() != Some(p.MatchResource(r)) {
+    if let Some(r) = c["actions"].as_array().and_then(|a| a.first()).and_then(|x| x.as_str())
+        && w["matchResource"].as_bool() != Some(p.MatchResource(r)) {
             return Err("MatchResource differs".to_string());
         }
-    }
     if let Some(af) = c.get("actionsFor").filter(|x| !x.is_null()) {
         check_allowed_actions(af, &p, &w["allowedActions"])?;
     }

@@ -144,11 +144,10 @@ impl FileInfo {
             ..Default::default()
         };
 
-        if let Some(exp) = fi.Metadata.get("expires") {
-            if let Ok(t) = amztime::ParseHeader(exp) {
+        if let Some(exp) = fi.Metadata.get("expires")
+            && let Ok(t) = amztime::ParseHeader(exp) {
                 objInfo.Expires = Timestamp(t.with_timezone(&Utc));
             }
-        }
 
         // Extract etag from metadata.
         objInfo.ETag = extractETag(&fi.Metadata);
@@ -165,11 +164,10 @@ impl FileInfo {
         objInfo.ReplicationStatus = fi.ReplicationStatus();
         if objInfo.ReplicationStatus.Empty() {
             // overlay x-amx-replication-status if present for replicas
-            if let Some(st) = fi.Metadata.get(xhttp::AmzBucketReplicationStatus) {
-                if *st == replication::Replica.to_string() {
+            if let Some(st) = fi.Metadata.get(xhttp::AmzBucketReplicationStatus)
+                && *st == replication::Replica.to_string() {
                     objInfo.ReplicationStatus = replication::StatusType(st.clone());
                 }
-            }
         }
         objInfo.VersionPurgeStatus = fi.VersionPurgeStatus();
 
@@ -200,12 +198,11 @@ impl FileInfo {
         }
 
         // set restore status for transitioned object
-        if let Some(restoreHdr) = fi.Metadata.get(xhttp::AmzRestore) {
-            if let Ok(restoreStatus) = parseRestoreObjStatus(restoreHdr) {
+        if let Some(restoreHdr) = fi.Metadata.get(xhttp::AmzRestore)
+            && let Ok(restoreStatus) = parseRestoreObjStatus(restoreHdr) {
                 objInfo.RestoreOngoing = restoreStatus.Ongoing();
                 objInfo.RestoreExpires = restoreStatus.Expiry().0;
             }
-        }
         objInfo.Checksum = fi.Checksum.clone().unwrap_or_default();
         objInfo.decryptStoredPartsChecksumsWith(ssecKey);
         objInfo.Inlined = fi.InlineData();
@@ -327,13 +324,11 @@ impl FileInfo {
 
     // IsRestoreObjReq returns true if fi corresponds to a RestoreObject request.
     pub fn IsRestoreObjReq(&self) -> bool {
-        if let Some(restoreHdr) = self.Metadata.get(xhttp::AmzRestore) {
-            if let Ok(restoreStatus) = parseRestoreObjStatus(restoreHdr) {
-                if !restoreStatus.Ongoing() {
+        if let Some(restoreHdr) = self.Metadata.get(xhttp::AmzRestore)
+            && let Ok(restoreStatus) = parseRestoreObjStatus(restoreHdr)
+                && !restoreStatus.Ongoing() {
                     return true;
                 }
-            }
-        }
         false
     }
 

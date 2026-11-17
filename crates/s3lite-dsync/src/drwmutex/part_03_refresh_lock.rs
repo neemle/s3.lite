@@ -67,8 +67,8 @@ pub async fn refreshLock(ctx: &CancellationToken, ds: &Arc<Dsync>, id: &str, sou
     for _ in 0..restClnts.len() {
         tokio::select! {
             r = rx.recv() => {
-                if let Some(refreshResult) = r {
-                    if !refreshResult.offline {
+                if let Some(refreshResult) = r
+                    && !refreshResult.offline {
                         if refreshResult.refreshed {
                             lockRefreshed += 1;
                         } else {
@@ -78,7 +78,6 @@ pub async fn refreshLock(ctx: &CancellationToken, ds: &Arc<Dsync>, id: &str, sou
                             done = true;
                         }
                     }
-                }
             }
             _ = ctx.cancelled() => {
                 // Refreshing is canceled

@@ -164,11 +164,10 @@ impl adminAPIHandlers {
         let keys: Vec<String> = self.app.tele.profiler.lock().keys().cloned().collect();
         for k in keys {
             for p in profiles.iter() {
-                if *p == k {
-                    if let Some(v) = self.app.tele.profiler.lock().remove(&k) {
+                if *p == k
+                    && let Some(v) = self.app.tele.profiler.lock().remove(&k) {
                         let _ = v.Stop(); // Go ignores the returned error
                     }
-                }
             }
         }
 

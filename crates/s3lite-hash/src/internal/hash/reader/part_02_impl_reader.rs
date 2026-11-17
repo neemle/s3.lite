@@ -237,16 +237,14 @@ impl ReaderState {
 
         if isEOF {
             // Verify content SHA256, if set.
-            if self.expectedMin > 0 {
-                if self.bytesRead < self.expectedMin {
+            if self.expectedMin > 0
+                && self.bytesRead < self.expectedMin {
                     return Err(other(Box::new(SizeTooSmall { Want: self.expectedMin, Got: self.bytesRead })));
                 }
-            }
-            if self.expectedMax > 0 {
-                if self.bytesRead > self.expectedMax {
+            if self.expectedMax > 0
+                && self.bytesRead > self.expectedMax {
                     return Err(other(Box::new(SizeTooLarge { Want: self.expectedMax, Got: self.bytesRead })));
                 }
-            }
 
             if let Some(h) = self.sha256.as_ref() {
                 let sum = h.box_clone().finalize().to_vec();

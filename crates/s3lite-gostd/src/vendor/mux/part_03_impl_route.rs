@@ -159,16 +159,14 @@ impl Route {
             }
         }
         if typ == RegexpType::Host {
-            if let Some(p) = &d.conf.regexp.path {
-                if let Some(e) = uniqueVars(&rr.varsN, &p.varsN) {
+            if let Some(p) = &d.conf.regexp.path
+                && let Some(e) = uniqueVars(&rr.varsN, &p.varsN) {
                     dup = Some(e);
                 }
-            }
-        } else if let Some(h) = &d.conf.regexp.host {
-            if let Some(e) = uniqueVars(&rr.varsN, &h.varsN) {
+        } else if let Some(h) = &d.conf.regexp.host
+            && let Some(e) = uniqueVars(&rr.varsN, &h.varsN) {
                 dup = Some(e);
             }
-        }
         if dup.is_some() {
             d.err = dup;
             return self.clone();

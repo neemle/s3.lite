@@ -197,11 +197,10 @@ impl erasureServerPools {
                     SkipFreeVersion: true, // preserve the old prefix cleanup's tier-GC behavior
                     ..Default::default()
                 }).await;
-                if let Err(err) = r {
-                    if !isErrObjectNotFound(&err) && !isErrVersionNotFound(&err) {
+                if let Err(err) = r
+                    && !isErrObjectNotFound(&err) && !isErrVersionNotFound(&err) {
                         return Err(err);
                     }
-                }
             }
             Ok(())
         }.await;

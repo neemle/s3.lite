@@ -15,8 +15,8 @@ impl xlMetaV2Object {
         if fi.SkipTierFreeVersion() {
             return (xlMetaV2Version::default(), false);
         }
-        if let Some(status) = j.MetaSys.get(&format!("{}{}", ReservedMetadataPrefixLower, TransitionStatus)) {
-            if status.as_slice() == lifecycle::TransitionComplete.as_bytes() {
+        if let Some(status) = j.MetaSys.get(&format!("{}{}", ReservedMetadataPrefixLower, TransitionStatus))
+            && status.as_slice() == lifecycle::TransitionComplete.as_bytes() {
                 let vID = match Uuid::parse_str(&fi.TierFreeVersionID()) {
                     Ok(v) => v,
                     Err(err) => panic!("Invalid Tier Object delete marker versionId {} {}", fi.TierFreeVersionID(), err),
@@ -41,7 +41,6 @@ impl xlMetaV2Object {
                 }
                 return (freeEntry, true);
             }
-        }
         (xlMetaV2Version::default(), false)
     }
 }

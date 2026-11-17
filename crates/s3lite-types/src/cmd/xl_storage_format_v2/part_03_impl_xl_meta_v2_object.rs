@@ -163,11 +163,10 @@ impl xlMetaV2Object {
         if let Some(sc) = sysGet(&j.MetaSys, metaTierName.as_str()) {
             fi.TransitionTier = String::from_utf8_lossy(sc).to_string();
         }
-        if let Some(crcs) = sysGet(&j.MetaSys, &format!("{}{}", ReservedMetadataPrefixLower, "crc")) {
-            if crcs.len() > 0 {
+        if let Some(crcs) = sysGet(&j.MetaSys, &format!("{}{}", ReservedMetadataPrefixLower, "crc"))
+            && crcs.len() > 0 {
                 fi.Checksum = Some(crcs.clone());
             }
-        }
         Ok(fi)
     }
 }

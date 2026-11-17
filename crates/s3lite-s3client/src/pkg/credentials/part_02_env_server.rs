@@ -31,11 +31,10 @@ pub struct Chain {
 impl Provider for Chain {
     fn Retrieve(&self) -> Result<Value> {
         for p in self.Providers.iter() {
-            if let Ok(creds) = p.Retrieve() {
-                if creds.AccessKeyID != "" {
+            if let Ok(creds) = p.Retrieve()
+                && creds.AccessKeyID != "" {
                     return Ok(creds);
                 }
-            }
         }
         Ok(Value { SignerType: SignatureAnonymous, ..Default::default() })
     }

@@ -318,11 +318,10 @@ impl crate::vendor::net_http::RoundTripper for Transport {
                 }
             }
         }
-        if !req.Host.is_empty() && req.Host != req.URL.Host {
-            if let Ok(v) = http::HeaderValue::from_str(&req.Host) {
+        if !req.Host.is_empty() && req.Host != req.URL.Host
+            && let Ok(v) = http::HeaderValue::from_str(&req.Host) {
                 headers.insert(http::header::HOST, v);
             }
-        }
         if req.Body.is_some() && req.ContentLength > 0 && !headers.contains_key(http::header::CONTENT_LENGTH) {
             // a known length avoids chunked transfer-encoding for the streamed body
             headers.insert(http::header::CONTENT_LENGTH, http::HeaderValue::from(req.ContentLength as u64));
@@ -417,11 +416,10 @@ impl hyper::body::Body for sentSignal {
     fn poll_frame(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<Option<std::result::Result<hyper::body::Frame<Bytes>, std::io::Error>>> {
         let this = &mut *self;
         let r = std::pin::Pin::new(&mut this.inner).poll_frame(cx);
-        if let std::task::Poll::Ready(None) | std::task::Poll::Ready(Some(Err(_))) = &r {
-            if let Some(tx) = this.tx.take() {
+        if let std::task::Poll::Ready(None) | std::task::Poll::Ready(Some(Err(_))) = &r
+            && let Some(tx) = this.tx.take() {
                 let _ = tx.send(());
             }
-        }
         r
     }
     fn is_end_stream(&self) -> bool {
@@ -651,13 +649,11 @@ impl Transport {
     async fn send(&self, mut req: hyper::Request<reqBody>, sent: Option<tokio::sync::oneshot::Receiver<()>>) -> Result<hyper::Response<hyper::body::Incoming>> {
         let pool = self.pool()?;
         // forward proxy for plain http: credentials travel in a header of the request itself
-        if let Some(m) = &pool.proxy {
-            if req.uri().scheme_str() == Some("http") && !req.uri().host().map(isLoopbackHost).unwrap_or(false) {
-                if let Some(a) = m.intercept(req.uri()).and_then(|i| i.basic_auth().cloned()) {
+        if let Some(m) = &pool.proxy
+            && req.uri().scheme_str() == Some("http") && !req.uri().host().map(isLoopbackHost).unwrap_or(false)
+                && let Some(a) = m.intercept(req.uri()).and_then(|i| i.basic_auth().cloned()) {
                     req.headers_mut().insert(http::header::PROXY_AUTHORIZATION, a);
                 }
-            }
-        }
         let (method, uri) = (req.method().clone(), req.uri().to_string());
         let fut = pool.client.request(req);
         let rht = self.ResponseHeaderTimeout;

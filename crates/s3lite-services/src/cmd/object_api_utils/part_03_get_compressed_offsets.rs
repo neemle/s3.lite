@@ -117,15 +117,14 @@ pub async fn NewGetObjectReaderFromReader(
     opts: &ObjectOptions,
     cleanupFns: Vec<Box<dyn FnOnce() + Send>>,
 ) -> Result<GetObjectReader> {
-    if let Some(f) = opts.CheckPrecondFn.as_ref() {
-        if f(oi.clone()).await {
+    if let Some(f) = opts.CheckPrecondFn.as_ref()
+        && f(oi.clone()).await {
             // Call the cleanup funcs
             for f in cleanupFns.into_iter().rev() {
                 f();
             }
             return Err(PreConditionFailed {}.into());
         }
-    }
     Ok(GetObjectReader {
         ObjInfo: oi,
         Reader: r,
@@ -192,11 +191,10 @@ pub async fn NewGetObjectReader(
     opts: &ObjectOptions,
     h: &HeaderMap,
 ) -> Result<(ObjReaderFn, i64, i64)> {
-    if let Some(f) = opts.CheckPrecondFn.as_ref() {
-        if f(oi.clone()).await {
+    if let Some(f) = opts.CheckPrecondFn.as_ref()
+        && f(oi.clone()).await {
             return Err(PreConditionFailed {}.into());
         }
-    }
 
     if rs.is_none() && opts.PartNumber > 0 {
         rs = partNumberToRangeSpec(&oi, opts.PartNumber)?;
@@ -296,15 +294,14 @@ pub async fn NewGetObjectReader(
                 }
                 let mut s2Reader = s2::NewReader(inputReader, dopts);
                 // Apply the skipLen and limit on the decompressed stream.
-                if decOff > 0 {
-                    if let Err(err) = s2Reader.Skip(decOff) {
+                if decOff > 0
+                    && let Err(err) = s2Reader.Skip(decOff) {
                         // Call the cleanup funcs
                         for f in cFns.into_iter().rev() {
                             f();
                         }
                         return Err(err);
                     }
-                }
 
                 let mut decReader: Box<dyn tokio::io::AsyncRead + Send + Unpin> = Box::new(tokio::io::AsyncReadExt::take(s2Reader, decLength.max(0) as u64));
                 if decLength > compReadAheadSize {

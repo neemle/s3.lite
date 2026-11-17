@@ -249,11 +249,10 @@ pub async fn readBucketMetadata(ctx: &Ctx, api: &Arc<dyn ObjectLayer>, name: &st
 pub async fn loadBucketMetadataParse(ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>, bucket: &str, parse: bool) -> Result<BucketMetadata> {
     let (mut b, err) = readBucketMetadata(ctx, objectAPI, bucket).await;
     b.Name = bucket.to_string(); // in-case parsing failed for some reason, make sure bucket name is not empty.
-    if let Some(err) = &err {
-        if !s3lite_errkit::has(err, &ConfigError::NotFound) {
+    if let Some(err) = &err
+        && !s3lite_errkit::has(err, &ConfigError::NotFound) {
             return Err(OwnedErr(err));
         }
-    }
     if err.is_none() {
         b.defaultTimestamps();
     }

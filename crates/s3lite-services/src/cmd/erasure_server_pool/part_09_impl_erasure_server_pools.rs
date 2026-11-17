@@ -41,14 +41,13 @@ impl erasureServerPools {
         let listFn = |ctx: Ctx, mut opts: listPathOptions, limitTo: i32| async move {
             let mut loi = ListObjectsInfo::default();
             let (mut merged, err) = self.arc().listPath(&ctx, &mut opts).await;
-            if let Some(e) = &err {
-                if !s3lite_errkit::is_stream_end(e) {
+            if let Some(e) = &err
+                && !s3lite_errkit::is_stream_end(e) {
                     if !isErrBucketNotFound(e) {
                         storageLogOnceIf(&ctx, Some(e), &format!("erasure-list-objects-path-{}", bucket), &[]);
                     }
                     return Err(toObjectErr(err.unwrap(), &[bucket]));
                 }
-            }
             merged.forwardPast(&opts.Marker);
             // defer merged.truncate(0) // Release when returning
 

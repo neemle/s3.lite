@@ -904,11 +904,10 @@ fn amzExpirationToExpiryDateRuleID(s: &str) -> (Timestamp, String) {
     }
     if let Some(i) = s.find("expiry-date=\"") {
         let rest = &s[i + "expiry-date=\"".len()..];
-        if let Some(j) = rest.find('"') {
-            if let Some(t) = parseHTTPTime(&rest[..j]) {
+        if let Some(j) = rest.find('"')
+            && let Some(t) = parseHTTPTime(&rest[..j]) {
                 date = t;
             }
-        }
     }
     if let Some(i) = s.find("rule-id=\"") {
         let rest = &s[i + "rule-id=\"".len()..];
@@ -928,11 +927,10 @@ fn parseRestore(s: &str) -> Option<RestoreInfo> {
     let mut expiry = goTime0();
     if let Some(i) = s.find("expiry-date=\"") {
         let rest = &s[i + "expiry-date=\"".len()..];
-        if let Some(j) = rest.find('"') {
-            if let Some(t) = parseHTTPTime(&rest[..j]) {
+        if let Some(j) = rest.find('"')
+            && let Some(t) = parseHTTPTime(&rest[..j]) {
                 expiry = t;
             }
-        }
     }
     Some(RestoreInfo { OngoingRestore: ongoing, ExpiryTime: expiry })
 }

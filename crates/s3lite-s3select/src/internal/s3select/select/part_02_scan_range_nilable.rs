@@ -301,12 +301,11 @@ impl S3Select {
         let start = buf.Len();
         let res = self.marshal_record(buf, record);
         // a CSV field keeps the bytes of a string that is not UTF-8 (JSON output has written U+FFFD for them already)
-        if self.Output.format.as_str() == csvFormat {
-            if let Some(fixed) = rawbytes::restore(&buf.Bytes()[start..], true) {
+        if self.Output.format.as_str() == csvFormat
+            && let Some(fixed) = rawbytes::restore(&buf.Bytes()[start..], true) {
                 buf.Truncate(start);
                 std::io::Write::write_all(buf, &fixed).ok();
             }
-        }
         res
     }
 

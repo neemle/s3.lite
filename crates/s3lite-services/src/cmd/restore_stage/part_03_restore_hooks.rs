@@ -210,14 +210,13 @@ impl erasureServerPools {
         let object = encodeDirObject(object);
         let object = object.as_str();
         let mut owner = opts.Transition.owner.take();
-        if let Some(o) = &owner {
-            if o.ctx.is_cancelled() {
+        if let Some(o) = &owner
+            && o.ctx.is_cancelled() {
                 // The lock POST handed over ended before the restore ran, such as
                 // when its holder lost it while the restore was queued: take it again
                 // as a direct caller does. The attempt still has to own the version.
                 owner = None;
             }
-        }
         // defer func() { owner.release() }()
         let res = z.restoreTransitionedObjectOwned(ctx, bucket, object, &mut opts, &mut owner).await;
         if let Some(o) = &owner {

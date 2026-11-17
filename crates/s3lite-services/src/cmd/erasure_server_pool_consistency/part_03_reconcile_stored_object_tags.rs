@@ -89,11 +89,10 @@ impl erasureServerPools {
                     SkipFreeVersion: sharesTierObject(&copy.ObjInfo, &retained) || sharesTierObject(&copy.ObjInfo, &copies[i + 1..]),
                     ..Default::default()
                 }).await;
-            if let Err(err) = r {
-                if !isErrObjectNotFound(&err) && !isErrVersionNotFound(&err) {
+            if let Err(err) = r
+                && !isErrObjectNotFound(&err) && !isErrVersionNotFound(&err) {
                     return Err(err);
                 }
-            }
         }
         Ok(())
     }
@@ -112,11 +111,10 @@ impl erasureServerPools {
             }
         };
         let primary = copies[0].clone();
-        if let Some(f) = &opts.CheckPrecondFn {
-            if (f)(primary.ObjInfo.clone()).await {
+        if let Some(f) = &opts.CheckPrecondFn
+            && (f)(primary.ObjInfo.clone()).await {
                 return Err(Error::new(PreConditionFailed {}));
             }
-        }
         opts.CheckPrecondFn = None;
         opts.NoLock = true;
         if opts.EvalRetentionBypassFn.is_some() || opts.EvalMetadataFn.is_some() {
@@ -217,11 +215,10 @@ impl erasureServerPools {
             let mut deleteOpts = opts.clone();
             deleteOpts.SkipFreeVersion = opts.SkipFreeVersion || sharesTierObject(&candidate.ObjInfo, &copies[..1]) || sharesTierObject(&candidate.ObjInfo, &copies[i + 1..]);
             let r = self.serverPools[candidate.Index].DeleteObject(ctx, bucket, object, deleteOpts).await;
-            if let Err(err) = r {
-                if !isErrObjectNotFound(&err) && !isErrVersionNotFound(&err) {
+            if let Err(err) = r
+                && !isErrObjectNotFound(&err) && !isErrVersionNotFound(&err) {
                     return Err(err);
                 }
-            }
         }
         let r = self.serverPools[primary.Index].DeleteObject(ctx, bucket, object, opts.clone()).await;
         // TODO(port): Go sets Name/replicationDecision even when err != nil
@@ -359,13 +356,12 @@ impl erasureServerPools {
                 deleteOpts.Versioned = (f)(&obj.ObjectName);
             }
             let r = self.deleteObjectReconciled(ctx, bucket, &obj.ObjectName, deleteOpts).await;
-            if let Err(err) = &r {
-                if s3lite_errkit::has(err, &LifecycleError::LifecycleNotApplicable) {
+            if let Err(err) = &r
+                && s3lite_errkit::has(err, &LifecycleError::LifecycleNotApplicable) {
                     // A later lifecycle rejection did not commit a local purge. Do
                     // not let the worker replicate the request's pending decision.
                     deleted[i].ReplicationState = ReplicationState::default();
                 }
-            }
             match r {
                 Err(err) if !isErrObjectNotFound(&err) && !isErrVersionNotFound(&err) => {
                     errs[i] = Some(err);

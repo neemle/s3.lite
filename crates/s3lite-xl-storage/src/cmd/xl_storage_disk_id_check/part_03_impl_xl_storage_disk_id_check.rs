@@ -298,16 +298,15 @@ impl xlStorageDiskIDCheck {
             let err: Option<&Error> = errp.as_ref();
 
             p.apiCalls[s as usize].fetch_add(1, Ordering::SeqCst);
-            if let Some(e) = err {
-                if s3lite_errkit::has(e, &StorageError::FaultyDisk) ||
+            if let Some(e) = err
+                && (s3lite_errkit::has(e, &StorageError::FaultyDisk) ||
                     s3lite_errkit::has(e, &StorageError::FaultyRemoteDisk) ||
-                    s3lite_ctx::is_deadline_exceeded(e) {
+                    s3lite_ctx::is_deadline_exceeded(e)) {
                     p.totalErrsAvailability.fetch_add(1, Ordering::SeqCst);
                     if s3lite_ctx::is_deadline_exceeded(e) {
                         p.totalErrsTimeout.fetch_add(1, Ordering::SeqCst);
                     }
                 }
-            }
 
             p.apiLatencies[s as usize].add(duration);
 

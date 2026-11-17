@@ -233,11 +233,10 @@ impl IAMSys {
                         let mut r = iamRevision::default();
                         err = self.store().loadIAMConfig(ctx, &mut r, &getPolicyDocPath(policyName)).await;
                     }
-                    if let Err(e) = &err {
-                        if s3lite_errkit::has(e, &ConfigError::NotFound) {
+                    if let Err(e) = &err
+                        && s3lite_errkit::has(e, &ConfigError::NotFound) {
                             return Err(anyhow!("inbuilt policy `{}` not allowed to be deleted", policyName));
                         }
-                    }
                     err?;
                 }
             }

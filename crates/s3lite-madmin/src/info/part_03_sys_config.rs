@@ -497,11 +497,10 @@ fn mem_info(addr: &str) -> MemInfo {
     m.Limit = total;
     for f in ["/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"] {
         if let Ok(t) = std::fs::read_to_string(p(f)) {
-            if let Ok(lim) = t.trim().parse::<u64>() {
-                if lim < m.Limit {
+            if let Ok(lim) = t.trim().parse::<u64>()
+                && lim < m.Limit {
                     m.Limit = lim;
                 }
-            }
             break;
         }
     }

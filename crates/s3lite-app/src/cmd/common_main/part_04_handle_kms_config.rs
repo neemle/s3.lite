@@ -52,16 +52,14 @@ pub async fn handleKMSConfig(app: App) {
     };
 
     let mut err = KMS.GenerateKey(&mut kms::GenerateKeyRequest::default()).await.err();
-    if let Some(e) = &err {
-        if s3lite_errkit::has(e, &kms::ErrKeyNotFound) {
+    if let Some(e) = &err
+        && s3lite_errkit::has(e, &kms::ErrKeyNotFound) {
             err = KMS.CreateKey(&kms::CreateKeyRequest { Name: KMS.DefaultKey.clone(), ..Default::default() }).await.err();
         }
-    }
-    if let Some(e) = &err {
-        if !s3lite_errkit::has(e, &kms::ErrKeyExists) && !s3lite_errkit::has(e, &kms::ErrPermission) {
+    if let Some(e) = &err
+        && !s3lite_errkit::has(e, &kms::ErrKeyExists) && !s3lite_errkit::has(e, &kms::ErrPermission) {
             logger::Fatal(e, "Failed to connect to KMS", &[]);
         }
-    }
     *app.cfg.kms.write() = Some(Arc::new(*KMS));
 }
 

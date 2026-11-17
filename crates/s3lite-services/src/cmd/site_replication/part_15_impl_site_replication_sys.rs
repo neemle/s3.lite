@@ -199,15 +199,14 @@ impl SiteReplicationSys {
             });
         }
 
-        if peer.DeploymentID != "" {
-            if let Err(err) = self.updateTargetEndpoints(repl, &prevPeerInfo, &pi).await {
+        if peer.DeploymentID != ""
+            && let Err(err) = self.updateTargetEndpoints(repl, &prevPeerInfo, &pi).await {
                 return Ok(madmin::ReplicateEditStatus {
                     Status: madmin::ReplicateAddStatusPartial.to_string(),
                     ErrDetail: format!("unable to update peer targets on local: {}", err),
                     ..Default::default()
                 });
             }
-        }
 
         // set partial error message if remote site updates failed for few cases
         if errs.len() > 0 {

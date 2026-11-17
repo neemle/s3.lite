@@ -88,11 +88,10 @@ pub fn getResource(path: &str, host: &str, domains: &[String]) -> Result<String>
 pub static regexVersion: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"^/minio.*/(v\d+)/.*").unwrap());
 
 pub fn extractAPIVersion(r: &http::Request) -> String {
-    if let Some(matches) = regexVersion.captures(&r.URL.Path) {
-        if matches.len() > 1 {
+    if let Some(matches) = regexVersion.captures(&r.URL.Path)
+        && matches.len() > 1 {
             return matches[1].to_string();
         }
-    }
     "unknown".to_string()
 }
 

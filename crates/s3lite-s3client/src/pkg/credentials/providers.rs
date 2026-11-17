@@ -462,11 +462,10 @@ impl<C: Default> Default for IAM<C> {
 fn jsonCredentials(body: &[u8]) -> Result<(Value, Timestamp)> {
     let j: serde_json::Value = serde_json::from_slice(body)?;
     let s = |k: &str| j.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
-    if let Some(code) = j.get("Code").and_then(|v| v.as_str()) {
-        if code != "Success" && code != "" {
+    if let Some(code) = j.get("Code").and_then(|v| v.as_str())
+        && code != "Success" && code != "" {
             return Err(anyhow!("{}: {}", code, s("Message")));
         }
-    }
     let token = if s("Token") != "" { s("Token") } else { s("SessionToken") };
     let exp = DateTime::parse_from_rfc3339(&s("Expiration")).map(|t| t.with_timezone(&Utc)).unwrap_or_else(|_| *(Timestamp::now() + chrono::Duration::hours(1)));
     Ok((Value { AccessKeyID: s("AccessKeyId"), SecretAccessKey: s("SecretAccessKey"), SessionToken: token, SignerType: SignatureV4 }, Timestamp(exp)))
@@ -522,11 +521,10 @@ impl<C: Send + Sync> IAM<C> {
         let endpoint = if self.Endpoint != "" { self.Endpoint.trim_end_matches('/').to_string() } else { "http://169.254.169.254".to_string() };
         // IMDSv2 token; fall back to IMDSv1 when unavailable.
         let mut hdrs: Vec<(String, String)> = Vec::new();
-        if let Ok(r) = blockingHTTP("PUT", &format!("{}/latest/api/token", endpoint), vec![("X-aws-ec2-metadata-token-ttl-seconds".to_string(), "21600".to_string())], Vec::new(), Duration::from_secs(5)) {
-            if r.status == 200 {
+        if let Ok(r) = blockingHTTP("PUT", &format!("{}/latest/api/token", endpoint), vec![("X-aws-ec2-metadata-token-ttl-seconds".to_string(), "21600".to_string())], Vec::new(), Duration::from_secs(5))
+            && r.status == 200 {
                 hdrs.push(("X-aws-ec2-metadata-token".to_string(), String::from_utf8_lossy(&r.body).trim().to_string()));
             }
-        }
         let list = blockingHTTP("GET", &format!("{}/latest/meta-data/iam/security-credentials/", endpoint), hdrs.clone(), Vec::new(), Duration::from_secs(10))?;
         if list.status != 200 {
             return Err(stsError(list.status, &list.body));

@@ -58,16 +58,14 @@ fn each<'a>(root: DynErr<'a>, visit: &mut dyn FnMut(DynErr<'a>) -> bool) -> bool
         if visit(c) {
             return true;
         }
-        if let Some(set) = c.downcast_ref::<crate::ErrorSet>() {
-            if set.members().iter().any(|m| each(&**m, visit)) {
+        if let Some(set) = c.downcast_ref::<crate::ErrorSet>()
+            && set.members().iter().any(|m| each(&**m, visit)) {
                 return true;
             }
-        }
-        if let Some(shared) = c.downcast_ref::<crate::Shared>() {
-            if each(shared.inner(), visit) {
+        if let Some(shared) = c.downcast_ref::<crate::Shared>()
+            && each(shared.inner(), visit) {
                 return true;
             }
-        }
         let payload = c.downcast_ref::<std::io::Error>().and_then(|e| e.get_ref());
         if payload.is_some_and(|p| each(p, visit)) {
             return true;

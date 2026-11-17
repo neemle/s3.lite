@@ -85,11 +85,10 @@ impl IAMStoreSys {
                     let err: Result<()> = self.loadPolicyDoc(&ctx, name, &mut loaded).await;
                     cache.relockCache();
                     ctx.cancel();
-                    if let Err(e) = &err {
-                        if s3lite_errkit::has(e, &IamError::NoSuchPolicy) {
+                    if let Err(e) = &err
+                        && s3lite_errkit::has(e, &IamError::NoSuchPolicy) {
                             continue;
                         }
-                    }
                     if let Err(e) = err {
                         return Err(anyhow!("load IAM policy {:?}: {}", name, e));
                     }
@@ -289,8 +288,8 @@ impl IAMStoreSys {
             m = cache.iamUserPolicyMap.clone();
         }
         let mut err = self.loadMappedPolicy(ctx, userOrGroup, userType, isGroup, &m).await;
-        if let Err(e) = &err {
-            if s3lite_errkit::has(e, &IamError::NoSuchPolicy) {
+        if let Err(e) = &err
+            && s3lite_errkit::has(e, &IamError::NoSuchPolicy) {
                 // This means that the policy mapping was deleted, so we update
                 // the cache.
                 m.remove(userOrGroup);
@@ -298,7 +297,6 @@ impl IAMStoreSys {
 
                 err = Ok(());
             }
-        }
         err
     }
 

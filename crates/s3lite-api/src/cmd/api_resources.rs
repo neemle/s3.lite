@@ -83,12 +83,11 @@ pub fn getListObjectsV2Args(values: &UrlValues) -> (String, String, String, Stri
     let mut errCode = ErrNone;
 
     // The continuation-token cannot be empty.
-    if let Some(val) = values.get("continuation-token") {
-        if val[0].len() == 0 {
+    if let Some(val) = values.get("continuation-token")
+        && val[0].len() == 0 {
             errCode = ErrIncorrectContinuationToken;
             return (prefix, token, startAfter, delimiter, fetchOwner, maxkeys, encodingType, errCode);
         }
-    }
 
     if valuesGet(values, "max-keys") != "" {
         match valuesGet(values, "max-keys").parse::<i64>() {

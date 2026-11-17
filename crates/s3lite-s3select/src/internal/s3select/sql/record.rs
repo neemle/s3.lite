@@ -156,13 +156,11 @@ pub fn AnyToJSON(v: &any) -> serde_json::Value {
         }
         return serde_json::Value::Object(m);
     }
-    if let Some(o) = a.downcast_ref::<simdjson::Object>() {
-        if let Ok(b) = o.clone().Parse(None).and_then(|e| e.MarshalJSON()) {
-            if let Ok(v) = serde_json::from_slice::<serde_json::Value>(&b) {
+    if let Some(o) = a.downcast_ref::<simdjson::Object>()
+        && let Ok(b) = o.clone().Parse(None).and_then(|e| e.MarshalJSON())
+            && let Ok(v) = serde_json::from_slice::<serde_json::Value>(&b) {
                 return v;
             }
-        }
-    }
     // sql.Missing{} is an empty struct: json.Marshal writes {}
     if a.downcast_ref::<Missing>().is_some() {
         return serde_json::Value::Object(serde_json::Map::new());

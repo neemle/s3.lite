@@ -309,11 +309,10 @@ impl std::io::Read for diskHealthWrapper {
         };
         let res = r.read(p);
         // err == nil || err == io.EOF && n > 0 (Rust: Ok(0) is EOF)
-        if let Ok(n) = res {
-            if n > 0 {
+        if let Ok(n) = res
+            && n > 0 {
                 d.tracker.logSuccess();
             }
-        }
         res
     }
 }
@@ -326,11 +325,10 @@ impl std::io::Write for diskHealthWrapper {
             None => return Err(std::io::Error::new(std::io::ErrorKind::Other, "diskHealthWrapper: Write with no writer")),
         };
         let res = w.write(p);
-        if let Ok(n) = res {
-            if n == p.len() {
+        if let Ok(n) = res
+            && n == p.len() {
                 d.tracker.logSuccess();
             }
-        }
         res
     }
 

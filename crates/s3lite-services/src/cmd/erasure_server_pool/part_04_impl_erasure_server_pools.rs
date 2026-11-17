@@ -311,14 +311,13 @@ impl erasureServerPools {
         }
 
         // check preconditions before reading the stream.
-        if let Some(checkPrecondFn) = &checkPrecondFn {
-            if checkPrecondFn(objInfo.clone()).await {
+        if let Some(checkPrecondFn) = &checkPrecondFn
+            && checkPrecondFn(objInfo.clone()).await {
                 if unlockOnDefer {
                     nsUnlocker();
                 }
                 return Err(PreConditionFailed::default().into());
             }
-        }
 
         opts.NoLock = true;
         let gr = self.serverPools[zIdx as usize].GetObjectNInfo(&ctx, bucket, &object, rs, &h, opts).await;

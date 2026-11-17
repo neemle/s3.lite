@@ -43,11 +43,10 @@ impl Filter {
             }
             f.And.Validate()?;
         }
-        if f.Prefix != "" {
-            if !f.Tag.IsEmpty() {
+        if f.Prefix != ""
+            && !f.Tag.IsEmpty() {
                 return Err(errClone(&ReplicationFilterError::InvalidFilter));
             }
-        }
         if !f.Tag.IsEmpty() {
             f.Tag.Validate()?;
         }

@@ -155,14 +155,13 @@ impl In {
         if self.JPathExpr.is_some() {
             let jp = self.JPathExpr.as_ref().unwrap();
             // Check if the path expression is valid
-            if jp.PathExpr.len() > 0 {
-                if jp.BaseKey.as_ref().unwrap().String() != s.From.as_ref().unwrap().As
+            if jp.PathExpr.len() > 0
+                && jp.BaseKey.as_ref().unwrap().String() != s.From.as_ref().unwrap().As
                     && jp.BaseKey.as_ref().unwrap().String().to_lowercase() != baseTableName.to_lowercase()
                 {
                     result = qProp { err: Some(errInvalidKeypath()), ..Default::default() };
                     return result;
                 }
-            }
             result = qProp { isRowFunc: true, ..Default::default() };
         } else if self.ListExpr.is_some() {
             result = self.ListExpr.as_ref().unwrap().analyze(s);
@@ -215,13 +214,12 @@ impl PrimaryTerm {
         } else if self.JPathExpr.is_some() {
             let jp = self.JPathExpr.as_ref().unwrap();
             // Check if the path expression is valid
-            if jp.PathExpr.len() > 0 {
-                if jp.BaseKey.as_ref().unwrap().String() != s.From.as_ref().unwrap().As
+            if jp.PathExpr.len() > 0
+                && jp.BaseKey.as_ref().unwrap().String() != s.From.as_ref().unwrap().As
                     && jp.BaseKey.as_ref().unwrap().String().to_lowercase() != baseTableName.to_lowercase()
                 {
                     return qProp { err: Some(errInvalidKeypath()), ..Default::default() };
                 }
-            }
             result = qProp { isRowFunc: true, ..Default::default() };
         } else if self.ListExpr.is_some() {
             result = self.ListExpr.as_ref().unwrap().analyze(s);

@@ -113,11 +113,10 @@ impl Object {
             if st.closed {
                 return Err(anyhow!("Object is already closed. Bad file descriptor."));
             }
-            if let Some(info) = &st.info {
-                if !st.seekable || st.total >= 0 {
+            if let Some(info) = &st.info
+                && (!st.seekable || st.total >= 0) {
                     return Ok(info.clone());
                 }
-            }
             match &st.client {
                 Some(c) => (c.clone(), st.bucket.clone(), st.key.clone(), st.opts.clone()),
                 None => return Ok(st.info.clone().unwrap_or_default()),

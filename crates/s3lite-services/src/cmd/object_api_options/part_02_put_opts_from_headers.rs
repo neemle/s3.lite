@@ -147,12 +147,11 @@ pub fn completeMultipartOpts(ctx: &Ctx, r: &http::Request, bucket: &str, object:
     opts.MTime = mtime;
     opts.UserDefined = HashMap::new();
     // Transfer SSEC key in opts.EncryptFn
-    if crypto::SSEC.IsRequested(&r.Header) {
-        if let Ok(key) = ParseSSECustomerRequest(r) {
+    if crypto::SSEC.IsRequested(&r.Header)
+        && let Ok(key) = ParseSSECustomerRequest(r) {
             // Set EncryptFn to return SSEC key
             opts.EncryptFn = Some(Arc::new(move |baseKey: &str, data: &[u8]| -> Vec<u8> { key.clone() }));
         }
-    }
     if trustedReplication {
         opts.ReplicationRequest = true;
         opts.UserDefined.insert(format!("{}Actual-Object-Size", ReservedMetadataPrefix), r.Header.Get(xhttp::SrvReplicationActualObjectSize));

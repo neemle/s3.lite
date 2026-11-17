@@ -336,13 +336,11 @@ impl<'a> GzipResponseWriter<'a> {
             }
             Mode::Pass => {}
             Mode::Gzip => {
-                if let Some(enc) = self.enc.take() {
-                    if let Ok(out) = enc.finish() {
-                        if !out.is_empty() {
+                if let Some(enc) = self.enc.take()
+                    && let Ok(out) = enc.finish()
+                        && !out.is_empty() {
                             let _ = self.w.Write(&out);
                         }
-                    }
-                }
             }
         }
     }

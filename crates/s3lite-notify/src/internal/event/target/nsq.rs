@@ -70,11 +70,10 @@ impl NSQArgs {
         if self.Topic == "" {
             return Err(anyhow!("empty topic"));
         }
-        if self.QueueDir != "" {
-            if !Path::new(&self.QueueDir).is_absolute() {
+        if self.QueueDir != ""
+            && !Path::new(&self.QueueDir).is_absolute() {
                 return Err(anyhow!("queueDir path should be absolute"));
             }
-        }
 
         Ok(())
     }

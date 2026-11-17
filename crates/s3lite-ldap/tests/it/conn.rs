@@ -402,12 +402,11 @@ fn a_dropped_connection_is_a_network_error() {
     // the next writes hit the dead socket
     let mut send_error = None;
     for _ in 0..50 {
-        if let Err(e) = c.Bind("cn=x", "pw") {
-            if e.to_string().contains("could not send message") {
+        if let Err(e) = c.Bind("cn=x", "pw")
+            && e.to_string().contains("could not send message") {
                 send_error = Some(e);
                 break;
             }
-        }
         std::thread::sleep(Duration::from_millis(20));
     }
     let e = send_error.expect("a write to the closed peer fails");

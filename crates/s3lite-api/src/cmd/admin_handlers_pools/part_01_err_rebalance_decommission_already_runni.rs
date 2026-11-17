@@ -91,11 +91,10 @@ impl adminAPIHandlers {
         }
 
         let decomEp0: Option<Endpoint> = if poolIndices.len() == 0 { None } else { Some(self.app.rt.endpoints.read()[poolIndices[0] as usize].Endpoints[0].clone()) };
-        if decomEp0.is_none() || !proxyDecommissionRequest(&self.app.rt, &ctx, decomEp0.as_ref().unwrap(), w, r).await {
-            if let Err(err) = z.Decommission(&r.Context(), &poolIndices).await {
+        if (decomEp0.is_none() || !proxyDecommissionRequest(&self.app.rt, &ctx, decomEp0.as_ref().unwrap(), w, r).await)
+            && let Err(err) = z.Decommission(&r.Context(), &poolIndices).await {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
             }
-        }
     }
 
     pub async fn CancelDecommission(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
@@ -126,11 +125,10 @@ impl adminAPIHandlers {
         let mut idx: i32 = -1;
 
         if byID {
-            if let Ok(i) = v.parse::<i32>() {
-                if i >= 0 && (i as usize) < self.app.rt.endpoints.read().len() {
+            if let Ok(i) = v.parse::<i32>()
+                && i >= 0 && (i as usize) < self.app.rt.endpoints.read().len() {
                     idx = i;
                 }
-            }
         } else {
             idx = self.app.rt.endpoints.read().GetPoolIdx(&v) as i32;
         }
@@ -142,11 +140,10 @@ impl adminAPIHandlers {
         }
 
         let decomEp = self.app.rt.endpoints.read()[idx as usize].Endpoints[0].clone();
-        if !proxyDecommissionRequest(&self.app.rt, &ctx, &decomEp, w, r).await {
-            if let Err(err) = pools.DecommissionCancel(&ctx, idx).await {
+        if !proxyDecommissionRequest(&self.app.rt, &ctx, &decomEp, w, r).await
+            && let Err(err) = pools.DecommissionCancel(&ctx, idx).await {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
             }
-        }
     }
 
     pub async fn StatusPool(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
@@ -177,11 +174,10 @@ impl adminAPIHandlers {
         let mut idx: i32 = -1;
 
         if byID {
-            if let Ok(i) = v.parse::<i32>() {
-                if i >= 0 && (i as usize) < self.app.rt.endpoints.read().len() {
+            if let Ok(i) = v.parse::<i32>()
+                && i >= 0 && (i as usize) < self.app.rt.endpoints.read().len() {
                     idx = i;
                 }
-            }
         } else {
             idx = self.app.rt.endpoints.read().GetPoolIdx(&v) as i32;
         }

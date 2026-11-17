@@ -109,11 +109,10 @@ impl NotificationSys {
                 continue;
             };
             let host = client.host.String();
-            if opts.hosts.len() > 0 {
-                if !opts.hosts.contains(&host) {
+            if opts.hosts.len() > 0
+                && !opts.hosts.contains(&host) {
                     continue;
                 }
-            }
 
             let (client, ctx2, reply2, opts2) = (client.clone(), ctx.clone(), reply.clone(), opts.clone());
             g.Go(async move {

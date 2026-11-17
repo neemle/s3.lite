@@ -195,11 +195,10 @@ impl ReplicationStats {
             if ri.OpType.IsDataReplication() && prevStatus == *replication::Pending {
                 rs.set(&ri.Arn, ri.Size, ri.Duration, status, ri.OpType, &ri.endpoint, ri.secure, cloneErr(&ri.Err));
             }
-        } else if status == *replication::Replica {
-            if ri.OpType == replication::ObjectReplicationType {
+        } else if status == *replication::Replica
+            && ri.OpType == replication::ObjectReplicationType {
                 rs.set(&ri.Arn, ri.Size, Duration::ZERO, status, ri.OpType, "", false, cloneErr(&ri.Err));
             }
-        }
 
         // update site-replication in-memory stats
         if rs.Completed || rs.Failed {

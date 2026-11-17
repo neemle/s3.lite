@@ -75,12 +75,11 @@ impl objectAPIHandlers {
         // Validate the storage class header if present. Query values retain the
         // existing compatibility path, including its historical validation behavior.
         let sc = r.Header.Get(xhttp::AmzStorageClass);
-        if sc != "" {
-            if !storageclass::IsValid(&sc) {
+        if sc != ""
+            && !storageclass::IsValid(&sc) {
                 writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrInvalidStorageClass), &r.URL);
                 return;
             }
-        }
 
         let clientETag = match etag::FromContentMD5(&r.Header) {
             Ok(e) => e,
@@ -94,8 +93,8 @@ impl objectAPIHandlers {
         let mut size = r.ContentLength;
         let rAuthType = getRequestAuthType(r);
         // Check signature types that must have content length
-        if rAuthType == authTypeStreamingSigned || rAuthType == authTypeStreamingSignedTrailer || rAuthType == authTypeStreamingUnsignedTrailer {
-            if let Some(sizeStr) = r.Header.get(xhttp::AmzDecodedContentLength) {
+        if (rAuthType == authTypeStreamingSigned || rAuthType == authTypeStreamingSignedTrailer || rAuthType == authTypeStreamingUnsignedTrailer)
+            && let Some(sizeStr) = r.Header.get(xhttp::AmzDecodedContentLength) {
                 if sizeStr[0] == "" {
                     writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrMissingContentLength), &r.URL);
                     return;
@@ -112,7 +111,6 @@ impl objectAPIHandlers {
                     return;
                 }
             }
-        }
         if size < 0 {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrMissingContentLength), &r.URL);
             return;
@@ -133,12 +131,11 @@ impl objectAPIHandlers {
         };
 
         let objTags = metadata.get(xhttp::AmzObjectTagging).cloned().unwrap_or_default();
-        if objTags != "" {
-            if let Err(err) = tags::ParseObjectTags(&objTags) {
+        if objTags != ""
+            && let Err(err) = tags::ParseObjectTags(&objTags) {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
                 return;
             }
-        }
 
         let mut md5hex = clientETag.String();
         let mut sha256hex = String::new();
@@ -349,12 +346,11 @@ impl objectAPIHandlers {
                     // version/ETag duplicate. A conditional request (If-Match/If-None-Match)
                     // still needs the decrypted, client-visible ETag, so it keeps the check.
                     let ssecReplica = isReplicaTrusted(&ctxC) && crypto::SSEC.IsEncrypted(&optsC.UserDefined);
-                    if !ssecReplica || r.Header.Get(xhttp::IfMatch) != "" || r.Header.Get(xhttp::IfNoneMatch) != "" {
-                        if let (_, Some(err)) = DecryptObjectInfo(&mut oi, Some(&*r)).await {
+                    if (!ssecReplica || r.Header.Get(xhttp::IfMatch) != "" || r.Header.Get(xhttp::IfNoneMatch) != "")
+                        && let (_, Some(err)) = DecryptObjectInfo(&mut oi, Some(&*r)).await {
                             writeErrorResponse(&ctxC, w, toAPIError(&ctxC, &err), &r.URL);
                             return true;
                         }
-                    }
                     checkPreconditionsPUT(w, &*r, &oi, &optsC)
                 })
             }));

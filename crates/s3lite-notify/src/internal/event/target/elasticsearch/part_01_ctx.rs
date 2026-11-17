@@ -204,11 +204,10 @@ impl ElasticsearchTarget {
         self.checkAndInitClient(ctx)?;
 
         let r = self.send(eventData);
-        if let Err(err) = &r {
-            if xnet::IsNetworkOrHostDown(err, false) {
+        if let Err(err) = &r
+            && xnet::IsNetworkOrHostDown(err, false) {
                 return Err(store::StoreError::NotConnected.into());
             }
-        }
         r
     }
 

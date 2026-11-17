@@ -49,11 +49,10 @@ impl xlStorage {
         let buf = match s.readRaw(ctx, volume, &volumeDir, &filePath, readData) {
             Ok((b, _)) => b,
             Err(err) => {
-                if s3lite_errkit::has(&err, &StorageError::FileNotFound) {
-                    if versionID != "" {
+                if s3lite_errkit::has(&err, &StorageError::FileNotFound)
+                    && versionID != "" {
                         return Err(StorageError::FileVersionNotFound.into());
                     }
-                }
                 return Err(err);
             }
         };
@@ -138,13 +137,11 @@ impl xlStorage {
                 if osIsNotExist(&err) {
                     // Check if the object doesn't exist because its bucket
                     // is missing in order to return the correct error.
-                    if !s.skipAccessChecks(volume) {
-                        if let Err(err) = Access(&*s.host, volumeDir) {
-                            if osIsNotExist(&err) {
+                    if !s.skipAccessChecks(volume)
+                        && let Err(err) = Access(&*s.host, volumeDir)
+                            && osIsNotExist(&err) {
                                 return Err(StorageError::VolumeNotFound.into());
                             }
-                        }
-                    }
                     return Err(StorageError::FileNotFound.into());
                 } else if osIsPermission(&err) {
                     return Err(StorageError::FileAccessDenied.into());
@@ -156,14 +153,13 @@ impl xlStorage {
                     return Err(StorageError::TooManyOpenFiles.into());
                 } else if isSysErrInvalidArg(&err) {
                     let st = Lstat(&*s.host, filePath).ok();
-                    if let Some(st) = st {
-                        if st.is_dir() {
+                    if let Some(st) = st
+                        && st.is_dir() {
                             // Linux returns InvalidArg for directory O_DIRECT
                             // we need to keep this fallback code to return correct
                             // errors upwards.
                             return Err(StorageError::FileNotFound.into());
                         }
-                    }
                     return Err(StorageError::UnsupportedDisk.into());
                 }
                 return Err(err);

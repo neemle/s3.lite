@@ -264,8 +264,8 @@ pub async fn collectLocalResourceMetrics(app: &AppState) {
 
     let m = collectLocalMetrics(app, types, &collectMetricsOpts::default()).await;
     for (_, hm) in m.ByHost.iter() {
-        if let Some(net) = &hm.Metrics.Net {
-            if net.NetStats.Name.len() > 0 {
+        if let Some(net) = &hm.Metrics.Net
+            && net.NetStats.Name.len() > 0 {
                 let stats = &net.NetStats;
                 let labels: HashMap<String, String> = HashMap::from([("interface".to_string(), stats.Name.clone())]);
                 updateResourceMetrics(tele, (interfaceSubsystem, interfaceRxBytes), stats.RxBytes as f64, &labels, true);
@@ -273,9 +273,8 @@ pub async fn collectLocalResourceMetrics(app: &AppState) {
                 updateResourceMetrics(tele, (interfaceSubsystem, interfaceTxBytes), stats.TxBytes as f64, &labels, true);
                 updateResourceMetrics(tele, (interfaceSubsystem, interfaceTxErrors), stats.TxErrors as f64, &labels, true);
             }
-        }
-        if let Some(mem) = &hm.Metrics.Mem {
-            if mem.Info.NodeCommon.Addr.len() > 0 {
+        if let Some(mem) = &hm.Metrics.Mem
+            && mem.Info.NodeCommon.Addr.len() > 0 {
                 let labels: HashMap<String, String> = HashMap::new();
                 let stats = &mem.Info;
                 updateResourceMetrics(tele, (memSubsystem, totalMetric), stats.Total as f64, &labels, false);
@@ -288,7 +287,6 @@ pub async fn collectLocalResourceMetrics(app: &AppState) {
                 updateResourceMetrics(tele, (memSubsystem, Cow::Borrowed(memAvailable)), stats.Available as f64, &labels, false);
                 updateResourceMetrics(tele, (memSubsystem, Cow::Borrowed(memCache)), stats.Cache as f64, &labels, false);
             }
-        }
         if let Some(cpu) = &hm.Metrics.CPU {
             let labels: HashMap<String, String> = HashMap::new();
             let ts = &cpu.TimesStat;

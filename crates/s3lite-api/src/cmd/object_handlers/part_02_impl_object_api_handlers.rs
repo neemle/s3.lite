@@ -78,11 +78,10 @@ impl objectAPIHandlers {
                 }).await {
                     // getObjectInfo := objectAPI.GetObjectInfo
 
-                    if let Err(err) = objectAPI.GetObjectInfo(&ctx, bucket, object, opts.clone()).await {
-                        if toAPIError(&ctx, &err).Code == "NoSuchKey" {
+                    if let Err(err) = objectAPI.GetObjectInfo(&ctx, bucket, object, opts.clone()).await
+                        && toAPIError(&ctx, &err).Code == "NoSuchKey" {
                             s3Error = ErrNoSuchKey;
                         }
-                    }
                 }
             }
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
@@ -125,12 +124,11 @@ impl objectAPIHandlers {
             // Handle only RequestError::InvalidRange. Ignore other
             // parse error and treat it as regular Get
             // request like Amazon S3.
-            if let Some(e) = rangeErr.as_ref() {
-                if s3lite_errkit::has(e, &RequestError::InvalidRange) {
+            if let Some(e) = rangeErr.as_ref()
+                && s3lite_errkit::has(e, &RequestError::InvalidRange) {
                     writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrInvalidRange), &r.URL);
                     return;
                 }
-            }
         }
 
         // Validate pre-conditions if any.

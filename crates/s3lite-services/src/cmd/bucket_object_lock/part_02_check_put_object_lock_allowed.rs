@@ -324,11 +324,10 @@ impl objectLockStateOps for objectLockState {
             Ok(u) => u,
             Err(_) => return true,
         };
-        if let Ok(now) = objectlock::UTCNowNTP() {
-            if !(until > now) {
+        if let Ok(now) = objectlock::UTCNowNTP()
+            && !(until > now) {
                 return false;
             }
-        }
         let nextUntil = parseRFC3339Nano(&incoming.retainUntil);
         incoming.mode != objectlock::RetCompliance.to_string() || nextUntil.is_err() || nextUntil.unwrap() < until
     }

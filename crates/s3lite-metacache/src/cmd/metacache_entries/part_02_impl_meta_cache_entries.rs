@@ -293,12 +293,11 @@ impl metaCacheEntriesSorted {
                 }
 
                 let fi = entry.fileInfo(bucket);
-                if let Ok(fi) = fi {
-                    if fi.VersionPurgeStatus().Empty() {
+                if let Ok(fi) = fi
+                    && fi.VersionPurgeStatus().Empty() {
                         let versioned = vcfg.is_some() && vcfg.as_ref().unwrap().Versioned(&entry.name);
                         objects.push(fi.ToObjectInfo(bucket, &entry.name, versioned));
                     }
-                }
                 continue;
             }
             if entry.isDir() {

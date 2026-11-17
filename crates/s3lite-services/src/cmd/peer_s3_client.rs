@@ -420,15 +420,14 @@ impl S3PeerSys {
                 }
             }
             let poolErr = reduceWriteQuorumErrs(ctx, &perPoolErrs, &ignored, (perPoolErrs.len() / 2 + 1) as i64);
-            if let Some(poolErr) = poolErr {
-                if !s3lite_errkit::has(&poolErr, &StorageError::VolumeNotFound) {
+            if let Some(poolErr) = poolErr
+                && !s3lite_errkit::has(&poolErr, &StorageError::VolumeNotFound) {
                     if !opts.NoRecreate {
                         // re-create successful deletes, since we are return an error.
                         let _ = sys.MakeBucket(ctx, bucket, MakeBucketOptions::default()).await;
                     }
                     return Err(toObjectErr(poolErr, &[bucket]));
                 }
-            }
         }
         Ok(())
     }

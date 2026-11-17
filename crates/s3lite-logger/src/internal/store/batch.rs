@@ -114,11 +114,10 @@ pub fn NewBatch<I: Clone + Send + 'static>(mut config: BatchConfig<I>) -> Arc<Ba
                     let mut items = batch.items.lock();
                     batch.commit(&mut items)
                 };
-                if let Err(err) = err {
-                    if let Some(Log) = &Log {
+                if let Err(err) = err
+                    && let Some(Log) = &Log {
                         Log(&Ctx::background(), Some(&err), "", &[]);
                     }
-                }
             }
         });
     }

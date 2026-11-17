@@ -279,11 +279,10 @@ pub mod kes {
                         continue;
                     }
                     let e: serde_json::Value = serde_json::from_str(line)?;
-                    if let Some(msg) = e.get("error").and_then(|v| v.as_str()) {
-                        if !msg.is_empty() {
+                    if let Some(msg) = e.get("error").and_then(|v| v.as_str())
+                        && !msg.is_empty() {
                             return Err(anyhow::Error::new(ApiError { status: 500, message: std::borrow::Cow::Owned(msg.to_string()) }));
                         }
-                    }
                     if let Some(s) = e.get("name").and_then(|v| v.as_str()) {
                         names.push(s.to_string());
                     }

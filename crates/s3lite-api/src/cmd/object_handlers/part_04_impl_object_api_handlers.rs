@@ -80,11 +80,10 @@ impl objectAPIHandlers {
                 }).await {
                     // getObjectInfo := objectAPI.GetObjectInfo
 
-                    if let Err(err) = objectAPI.GetObjectInfo(&ctx, bucket, object, opts.clone()).await {
-                        if toAPIError(&ctx, &err).Code == "NoSuchKey" {
+                    if let Err(err) = objectAPI.GetObjectInfo(&ctx, bucket, object, opts.clone()).await
+                        && toAPIError(&ctx, &err).Code == "NoSuchKey" {
                             s3Error = ErrNoSuchKey;
                         }
-                    }
                 }
             }
             writeErrorResponseHeadersOnly(w, errorCodes.ToAPIErr(s3Error));

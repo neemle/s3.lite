@@ -14,13 +14,12 @@ use super::*;
 pub fn lookupLoggerWebhookConfig(scfg: &config::Config, mut cfg: Config) -> Result<Config> {
     let sub = scfg.get(config::LoggerWebhookSubSys).cloned().unwrap_or_default();
     for (k, kv) in config::Merge(&sub, EnvLoggerWebhookEnable, &DefaultLoggerWebhookKVS) {
-        if let Some(v) = cfg.HTTP.get(&k) {
-            if v.Enabled {
+        if let Some(v) = cfg.HTTP.get(&k)
+            && v.Enabled {
                 // This target is already enabled using the
                 // legacy environment variables, ignore.
                 continue;
             }
-        }
         let mut subSysTarget = config::LoggerWebhookSubSys.to_string();
         if k != config::Default {
             subSysTarget = config::LoggerWebhookSubSys.to_string() + config::SubSystemSeparator + &k;
@@ -89,13 +88,12 @@ pub fn lookupLoggerWebhookConfig(scfg: &config::Config, mut cfg: Config) -> Resu
 pub fn lookupAuditWebhookConfig(scfg: &config::Config, mut cfg: Config) -> Result<Config> {
     let sub = scfg.get(config::AuditWebhookSubSys).cloned().unwrap_or_default();
     for (k, kv) in config::Merge(&sub, EnvAuditWebhookEnable, &DefaultAuditWebhookKVS) {
-        if let Some(v) = cfg.AuditWebhook.get(&k) {
-            if v.Enabled {
+        if let Some(v) = cfg.AuditWebhook.get(&k)
+            && v.Enabled {
                 // This target is already enabled using the
                 // legacy environment variables, ignore.
                 continue;
             }
-        }
         let mut subSysTarget = config::AuditWebhookSubSys.to_string();
         if k != config::Default {
             subSysTarget = config::AuditWebhookSubSys.to_string() + config::SubSystemSeparator + &k;

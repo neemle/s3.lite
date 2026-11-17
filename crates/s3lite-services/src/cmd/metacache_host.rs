@@ -50,11 +50,10 @@ impl MetacacheHost for RootMetacacheHost {
     }
 
     async fn delete_all(&self, ctx: &Ctx, bucket: &str, prefix: &str) {
-        if let Some(objAPI) = self.app.infra.objects.clone() {
-            if let Some(ez) = objAPI.as_any().downcast_ref::<erasureServerPools>() {
+        if let Some(objAPI) = self.app.infra.objects.clone()
+            && let Some(ez) = objAPI.as_any().downcast_ref::<erasureServerPools>() {
                 ez.deleteAll(ctx, bucket, prefix).await;
             }
-        }
     }
 
     async fn bucket_listing_meta(&self, ctx: &Ctx, bucket: &str) -> BucketListingMeta {

@@ -129,8 +129,8 @@ impl Lifecycle {
                 }
             }
 
-            if !obj.IsLatest && !rule.NoncurrentVersionTransition.IsNull() {
-                if !obj.DeleteMarker && obj.TransitionStatus != TransitionComplete {
+            if !obj.IsLatest && !rule.NoncurrentVersionTransition.IsNull()
+                && !obj.DeleteMarker && obj.TransitionStatus != TransitionComplete {
                     // Non current versions should be transitioned if their age exceeds non current days configuration
                     // https://docs.aws.amazon.com/AmazonS3/latest/dev/intro-lifecycle-rules.html#intro-lifecycle-rules-actions
                     let (due, ok) = rule.NoncurrentVersionTransition.NextDue(obj);
@@ -144,7 +144,6 @@ impl Lifecycle {
                         });
                     }
                 }
-            }
 
             // Remove the object or simply add a delete marker (once) in a versioned bucket
             if obj.IsLatest && !obj.DeleteMarker {

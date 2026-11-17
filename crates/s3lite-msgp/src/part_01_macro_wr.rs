@@ -279,11 +279,10 @@ pub fn NextType(b: &[u8]) -> Type {
     let t = getType(b[0]);
     if t == Type::ExtensionType {
         // extension -1 is time, 5 is msgp time
-        if let Some(et) = extension_type(b) {
-            if et == 5 || et == -1 {
+        if let Some(et) = extension_type(b)
+            && (et == 5 || et == -1) {
                 return Type::TimeType;
             }
-        }
     }
     t
 }

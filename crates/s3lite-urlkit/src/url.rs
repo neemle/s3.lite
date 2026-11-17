@@ -73,11 +73,10 @@ fn parse_host(host: &str) -> Result<String, String> {
         if let Some(zone) = host[..i].find("%25") {
             return Ok(esc(&host[..zone], Mode::Host)? + &esc(&host[zone..i], Mode::Zone)? + &esc(&host[i..], Mode::Host)?);
         }
-    } else if let Some(i) = host.rfind(':') {
-        if !valid_optional_port(&host[i..]) {
+    } else if let Some(i) = host.rfind(':')
+        && !valid_optional_port(&host[i..]) {
             return Err(format!("invalid port {:?} after host", &host[i..]));
         }
-    }
     esc(host, Mode::Host)
 }
 

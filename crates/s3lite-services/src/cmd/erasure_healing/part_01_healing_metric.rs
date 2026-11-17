@@ -176,11 +176,10 @@ pub async fn listAllBuckets(ctx: &Ctx, storageDisks: &[Option<Arc<dyn StorageAPI
 // Only heal on disks where we are sure that healing is needed. We can expand
 // this list as and when we figure out more errors can be added to this list safely.
 pub fn shouldHealObjectOnDisk(erErr: Option<&Error>, partsErrs: &[i32], meta: &FileInfo, latestMeta: &FileInfo) -> (bool, bool, Option<Error>) {
-    if let Some(e) = erErr {
-        if s3lite_errkit::has(e, &StorageError::FileNotFound) || s3lite_errkit::has(e, &StorageError::FileVersionNotFound) || s3lite_errkit::has(e, &StorageError::FileCorrupt) {
+    if let Some(e) = erErr
+        && (s3lite_errkit::has(e, &StorageError::FileNotFound) || s3lite_errkit::has(e, &StorageError::FileVersionNotFound) || s3lite_errkit::has(e, &StorageError::FileCorrupt)) {
             return (true, true, Some(OwnedErr(&e)));
         }
-    }
     if erErr.is_none() {
         if meta.XLV1 {
             // Legacy means heal always

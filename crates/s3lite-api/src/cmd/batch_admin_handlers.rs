@@ -112,8 +112,8 @@ impl adminAPIHandlers {
         }
 
         let mut req = BatchJobRequest { ID: jobID.clone(), ..Default::default() };
-        if let Some(i) = jobID.find('-') {
-            if i > 0 {
+        if let Some(i) = jobID.find('-')
+            && i > 0 {
                 let t = madmin::BatchJobType::from(jobID[..i].to_string());
                 if t == madmin::BatchJobReplicate {
                     req.Replicate = Some(BatchJobReplicateV1::default());
@@ -126,7 +126,6 @@ impl adminAPIHandlers {
                     return;
                 }
             }
-        }
 
         let mut ri = batchJobInfo::default();
         if let Err(err) = ri.load(&ctx, &objectAPI, &req).await {

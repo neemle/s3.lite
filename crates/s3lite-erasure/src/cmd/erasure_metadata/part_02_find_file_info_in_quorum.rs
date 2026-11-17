@@ -99,8 +99,8 @@ pub fn findFileInfoInQuorum(ctx: &Ctx, metaArr: &[FileInfo], modTime: &Timestamp
     let mut candidate = FileInfo::default();
     let mut found = false;
     for (i, hash) in metaHashes.iter().enumerate() {
-        if *hash == maxHash {
-            if metaArr[i].IsValid() {
+        if *hash == maxHash
+            && metaArr[i].IsValid() {
                 if !found {
                     candidate = metaArr[i].clone();
                     found = true;
@@ -111,7 +111,6 @@ pub fn findFileInfoInQuorum(ctx: &Ctx, metaArr: &[FileInfo], modTime: &Timestamp
                 };
                 *otherPropsMap.entry(props).or_insert(0) += 1;
             }
-        }
     }
 
     if found {

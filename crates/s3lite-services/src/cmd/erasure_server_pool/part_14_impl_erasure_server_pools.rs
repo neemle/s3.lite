@@ -52,8 +52,8 @@ impl erasureServerPools {
                 }
             }
 
-            if disk.PoolIndex > -1 && disk.SetIndex > -1 {
-                if disk.State == madmin::DriveStateOk {
+            if disk.PoolIndex > -1 && disk.SetIndex > -1
+                && disk.State == madmin::DriveStateOk {
                     let mut si = erasureSetUpCount[disk.PoolIndex as usize][disk.SetIndex as usize].clone();
                     si.online += 1;
                     if disk.Healing {
@@ -62,7 +62,6 @@ impl erasureServerPools {
                     }
                     erasureSetUpCount[disk.PoolIndex as usize][disk.SetIndex as usize] = si;
                 }
-            }
         }
 
         let b = self.BackendInfo();
@@ -78,11 +77,10 @@ impl erasureServerPools {
         }
 
         // Check if disks are healing on in-case of VMware vsphere deployments.
-        if opts.Maintenance && opts.DeploymentType == vmware {
-            if drivesHealing > 0 {
+        if opts.Maintenance && opts.DeploymentType == vmware
+            && drivesHealing > 0 {
                 healingLogIf(&logger::SetReqInfo(ctx, reqInfo.clone()), Some(&anyhow!("Total drives to be healed {}", drivesHealing)), &[]);
             }
-        }
 
         let mut usingDefaults = false;
         if self.deps.cfg.storage_class.read().GetParityForSC(storageclass::STANDARD) < 0 {
@@ -318,11 +316,10 @@ impl erasureServerPools {
             futs.push(async move {
                 let err = pool.CheckAbandonedParts(ctx, bucket, object, opts).await;
                 let mut e = None;
-                if let Err(err) = err {
-                    if !isErrObjectNotFound(&err) && !isErrVersionNotFound(&err) {
+                if let Err(err) = err
+                    && !isErrObjectNotFound(&err) && !isErrVersionNotFound(&err) {
                         e = Some(err);
                     }
-                }
                 (idx, e)
             });
         }

@@ -202,12 +202,11 @@ impl objectAPIHandlers {
         }
 
         // Return an error if the bucket does not exist
-        if !forceDelete {
-            if let Err(err) = objectAPI.GetBucketInfo(&ctx, &bucket, BucketOptions::default()).await {
+        if !forceDelete
+            && let Err(err) = objectAPI.GetBucketInfo(&ctx, &bucket, BucketOptions::default()).await {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
                 return;
             }
-        }
 
         // Attempt to delete bucket.
         if let Err(err) = objectAPI.DeleteBucket(&ctx, &bucket, DeleteBucketOptions {
@@ -217,22 +216,20 @@ impl objectAPIHandlers {
         }).await {
             let isBucketNotEmpty = s3lite_errkit::find::<_, BucketNotEmpty>(&err).is_some();
             let mut apiErr = toAPIError(&ctx, err);
-            if isBucketNotEmpty {
-                if self.app.buckets.bucket_versioning_sys.Enabled(&bucket).await || self.app.buckets.bucket_versioning_sys.Suspended(&bucket).await {
+            if isBucketNotEmpty
+                && (self.app.buckets.bucket_versioning_sys.Enabled(&bucket).await || self.app.buckets.bucket_versioning_sys.Suspended(&bucket).await) {
                     apiErr.Description = "The bucket you tried to delete is not empty. You must delete all versions in the bucket.".to_string();
                 }
-            }
             writeErrorResponse(&ctx, w, apiErr, &r.URL);
             return;
         }
 
-        if self.app.cfg.dns_config.is_some() {
-            if let Err(err) = self.app.cfg.dns_config.Delete(&bucket).await {
+        if self.app.cfg.dns_config.is_some()
+            && let Err(err) = self.app.cfg.dns_config.Delete(&bucket).await {
                 dnsLogIf(&ctx, anyhow!("Unable to delete bucket DNS entry {}; please delete it manually because the bucket no longer exists on s3.lite", err), &[]);
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
                 return;
             }
-        }
 
         self.app.notify.notification_sys.DeleteBucketMetadata(&ctx, &bucket).await;
         self.app.repl.replication_pool.Get().await.unwrap().deleteResyncMetadata(&ctx, &bucket).await;

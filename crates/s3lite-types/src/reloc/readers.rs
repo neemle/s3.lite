@@ -144,13 +144,12 @@ impl PutObjReader {
         if let Some(checksum) = checksumReader.ContentCRC() {
             return Some(checksum);
         }
-        if let Some(checksum) = checksumReader.ServerSideChecksumResult() {
-            if checksum.Valid() {
+        if let Some(checksum) = checksumReader.ServerSideChecksumResult()
+            && checksum.Valid() {
                 let mut m = HashMap::new();
                 m.insert(checksum.Type.String(), checksum.Encoded.clone());
                 return Some(m);
             }
-        }
         None
     }
 

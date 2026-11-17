@@ -146,24 +146,21 @@ impl KafkaArgs {
         for b in self.Brokers.iter() {
             xnet::ParseHost(&b.String())?;
         }
-        if self.QueueDir != "" {
-            if !Path::new(&self.QueueDir).is_absolute() {
+        if self.QueueDir != ""
+            && !Path::new(&self.QueueDir).is_absolute() {
                 return Err(anyhow!("queueDir path should be absolute"));
             }
-        }
         if self.Version != "" {
             ParseKafkaVersion(&self.Version)?;
         }
-        if self.BatchSize > 1 {
-            if self.QueueDir == "" {
+        if self.BatchSize > 1
+            && self.QueueDir == "" {
                 return Err(anyhow!("batch should be enabled only if queue dir is enabled"));
             }
-        }
-        if self.BatchCommitTimeout > Duration::ZERO {
-            if self.QueueDir == "" || self.BatchSize <= 1 {
+        if self.BatchCommitTimeout > Duration::ZERO
+            && (self.QueueDir == "" || self.BatchSize <= 1) {
                 return Err(anyhow!("batch commit timeout should be set only if queue dir is enabled and batch size > 1"));
             }
-        }
         Ok(())
     }
 }

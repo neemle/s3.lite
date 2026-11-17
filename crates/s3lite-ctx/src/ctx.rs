@@ -141,11 +141,10 @@ impl Ctx {
     }
 
     pub(crate) fn finish(&self, reason: CtxError, cause: Option<Error>) {
-        if self.node.reason.set(reason).is_ok() {
-            if let Some(cause) = cause {
+        if self.node.reason.set(reason).is_ok()
+            && let Some(cause) = cause {
                 let _ = self.node.cause.set(Arc::new(cause));
             }
-        }
         self.token.cancel();
     }
 

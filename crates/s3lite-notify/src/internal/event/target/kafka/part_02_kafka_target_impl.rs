@@ -180,12 +180,11 @@ impl KafkaTarget {
 
     pub fn initKafka(&self) -> Result<()> {
         let args = &self.args;
-        if args.Version != "" {
-            if let Err(err) = ParseKafkaVersion(&args.Version) {
+        if args.Version != ""
+            && let Err(err) = ParseKafkaVersion(&args.Version) {
                 (self.loggerOnce)(&Ctx::background(), Some(&crate::internal::ioutil::OwnedError(&err)), &self.ID().String(), &[]);
                 return Err(err);
             }
-        }
 
         let producer = match kafkaBlock(sk::Producer::connect(&producerConfig(args))) {
             Ok(p) => p,
@@ -222,8 +221,8 @@ pub fn NewKafkaTarget(id: &str, args: KafkaArgs, loggerOnce: logger::LogOnce) ->
     }
 
     let mut batch: Option<Arc<store::Batch<event::Event>>> = None;
-    if queueStore.is_some() {
-        if args.BatchSize > 1 {
+    if queueStore.is_some()
+        && args.BatchSize > 1 {
             batch = Some(store::NewBatch::<event::Event>(store::BatchConfig {
                 Limit: args.BatchSize,
                 Log: Some(loggerOnce.clone()),
@@ -231,7 +230,6 @@ pub fn NewKafkaTarget(id: &str, args: KafkaArgs, loggerOnce: logger::LogOnce) ->
                 CommitTimeout: args.BatchCommitTimeout,
             }));
         }
-    }
 
     let quitCh = tokio_util::sync::CancellationToken::new();
     let target = Arc::new(KafkaTarget {

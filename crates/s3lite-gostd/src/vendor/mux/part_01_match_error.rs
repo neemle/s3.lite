@@ -251,11 +251,10 @@ pub(super) fn newRouteRegexp(tpl: &str, typ: RegexpType, strictSlash: bool, useE
     }
     if typ == RegexpType::Query {
         // Add the default pattern if the query value is empty
-        if let Some((_, queryVal)) = template.split_once('=') {
-            if queryVal.is_empty() {
+        if let Some((_, queryVal)) = template.split_once('=')
+            && queryVal.is_empty() {
                 pattern.push_str(defaultPattern);
             }
-        }
     }
     if typ != RegexpType::Prefix {
         pattern.push('$');

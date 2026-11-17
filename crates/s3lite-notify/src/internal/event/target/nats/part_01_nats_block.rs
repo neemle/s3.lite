@@ -178,23 +178,20 @@ impl NATSArgs {
             return Err(anyhow!("username and password must be specified as a pair"));
         }
 
-        if self.Streaming.Enable {
-            if self.Streaming.ClusterID == "" {
+        if self.Streaming.Enable
+            && self.Streaming.ClusterID == "" {
                 return Err(anyhow!("empty cluster id"));
             }
-        }
 
-        if self.JetStream.Enable {
-            if self.Subject == "" {
+        if self.JetStream.Enable
+            && self.Subject == "" {
                 return Err(anyhow!("empty subject"));
             }
-        }
 
-        if self.QueueDir != "" {
-            if !Path::new(&self.QueueDir).is_absolute() {
+        if self.QueueDir != ""
+            && !Path::new(&self.QueueDir).is_absolute() {
                 return Err(anyhow!("queueDir path should be absolute"));
             }
-        }
 
         Ok(())
     }

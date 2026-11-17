@@ -200,8 +200,8 @@ impl erasureObjects {
         // version is returned as latest by getObjectInfoAndQuorum above.
         let mut retOI = goi.clone();
         let mut retErr: Option<Error> = gerr.as_ref().map(|e| OwnedErr(&e));
-        if !opts.Versioned && !opts.DeleteMarker && opts.VersionID == "" && (opts.EvalRetentionBypassFn.is_some() || opts.RefuseLockedOverwrite) {
-            if gerr.is_none() && goi.VersionID != "" && goi.VersionID != nullVersionID {
+        if !opts.Versioned && !opts.DeleteMarker && opts.VersionID == "" && (opts.EvalRetentionBypassFn.is_some() || opts.RefuseLockedOverwrite)
+            && gerr.is_none() && goi.VersionID != "" && goi.VersionID != nullVersionID {
                 let mut nullOpts = opts.clone();
                 nullOpts.VersionID = nullVersionID.to_string();
                 let (a, _, c) = self.getObjectInfoAndQuorum(bucket, object, &nullOpts).await;
@@ -212,7 +212,6 @@ impl erasureObjects {
                     return Err(InsufficientWriteQuorum::default().into());
                 }
             }
-        }
 
         if let Some(f) = &opts.EvalRetentionBypassFn {
             f(retOI.clone(), retErr.as_ref().map(|e| OwnedErr(&e))).await?;
@@ -385,11 +384,10 @@ impl erasureObjects {
         // attempt a heal before returning if there are offline disks
         // for both del marker and permanent delete situations.
         for disk in storageDisks.iter() {
-            if let Some(d) = disk {
-                if d.IsOnline() {
+            if let Some(d) = disk
+                && d.IsOnline() {
                     continue;
                 }
-            }
             self.addPartial(bucket, object, &opts.VersionID);
             break;
         }

@@ -82,8 +82,8 @@ pub async fn getOpts(ctx: &Ctx, r: &http::Request, bucket: &str, object: &str) -
     }
 
     let vid = r.Form.Get(xhttp::VersionID).trim().to_string();
-    if vid != "" && vid != nullVersionID {
-        if let Err(_) = uuid::Uuid::parse_str(&vid) {
+    if vid != "" && vid != nullVersionID
+        && let Err(_) = uuid::Uuid::parse_str(&vid) {
             return Err(InvalidVersionID {
                 Bucket: bucket.to_string(),
                 Object: object.to_string(),
@@ -91,7 +91,6 @@ pub async fn getOpts(ctx: &Ctx, r: &http::Request, bucket: &str, object: &str) -
             }
             .into());
         }
-    }
 
     // default case of passing encryption headers to backend
     let (o, err) = getDefaultOpts(&r.Header, false, None);

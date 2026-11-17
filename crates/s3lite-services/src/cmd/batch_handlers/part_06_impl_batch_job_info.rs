@@ -44,8 +44,8 @@ impl batchJobInfo {
     pub async fn loadOrInit(&mut self, ctx: &Ctx, api: &dyn ObjectLayer, job: &BatchJobRequest) -> Result<()> {
         let ri = self;
         let err = ri.load(ctx, api, job).await;
-        if let Err(e) = &err {
-            if s3lite_errkit::has(e, &BatchError::NoSuchJob) {
+        if let Err(e) = &err
+            && s3lite_errkit::has(e, &BatchError::NoSuchJob) {
                 if job.Replicate.is_some() {
                     ri.Version = batchReplVersionV1 as i64;
                 } else if job.KeyRotate.is_some() {
@@ -55,7 +55,6 @@ impl batchJobInfo {
                 }
                 return Ok(());
             }
-        }
         err
     }
 

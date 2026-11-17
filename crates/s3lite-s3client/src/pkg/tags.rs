@@ -66,11 +66,10 @@ fn checkKey(key: &str) -> std::result::Result<(), Error> {
 }
 
 fn checkValue(value: &str) -> std::result::Result<(), Error> {
-    if value != "" {
-        if value.chars().count() > maxValueLength || !validTagKeyValue(value) {
+    if value != ""
+        && (value.chars().count() > maxValueLength || !validTagKeyValue(value)) {
             return Err(ErrInvalidTagValue());
         }
-    }
     Ok(())
 }
 

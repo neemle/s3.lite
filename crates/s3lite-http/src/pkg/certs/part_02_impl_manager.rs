@@ -39,11 +39,10 @@ impl Manager {
     pub fn Reload(&self) -> Result<()> {
         let mut first: Option<Error> = None;
         for c in self.inner.certs.read().iter() {
-            if let Err(e) = c.Reload() {
-                if first.is_none() {
+            if let Err(e) = c.Reload()
+                && first.is_none() {
                     first = Some(e);
                 }
-            }
         }
         match first {
             Some(e) => Err(e),
@@ -71,11 +70,10 @@ impl Manager {
         if host != "" {
             for c in certs.iter() {
                 let tc = c.GetArc();
-                if let Some(leaf) = tc.Certificate.first() {
-                    if verifyHostname(leaf.as_ref(), host) {
+                if let Some(leaf) = tc.Certificate.first()
+                    && verifyHostname(leaf.as_ref(), host) {
                         return Ok(tc);
                     }
-                }
             }
         }
         // no match, serve the default certificate.
@@ -148,11 +146,10 @@ pub(super) fn verifyHostname(der: &[u8], host: &str) -> bool {
                 return false;
             }
             for cn in cert.subject().iter_common_name() {
-                if let Ok(s) = cn.as_str() {
-                    if matchDNS(s) {
+                if let Ok(s) = cn.as_str()
+                    && matchDNS(s) {
                         return true;
                     }
-                }
             }
             false
         }

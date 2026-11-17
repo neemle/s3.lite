@@ -244,12 +244,11 @@ impl storageRESTServer {
                 Err(e) => break Some(anyhow::Error::from(e)),
             }
         };
-        if let Some(err) = copyErr {
-            if !xnet::IsNetworkOrHostDown(&err, true) {
+        if let Some(err) = copyErr
+            && !xnet::IsNetworkOrHostDown(&err, true) {
                 // do not need to log disconnected clients
                 storageLogIf(&r.Context(), &err, &[]);
             }
-        }
     }
 
     // ListDirHandler - list a directory.

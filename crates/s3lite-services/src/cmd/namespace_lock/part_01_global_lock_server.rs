@@ -152,11 +152,10 @@ impl RWLocker for distLockInstance {
         {
             timeout.LogFailure();
             scopeguard::defer! { cancel.cancel(); }
-            if let Some(err) = newCtx.err() {
-                if err == s3lite_ctx::CtxError::Canceled {
+            if let Some(err) = newCtx.err()
+                && err == s3lite_ctx::CtxError::Canceled {
                     return Err(err.into());
                 }
-            }
             return Err(OperationTimedOut {}.into());
         }
         timeout.LogSuccess((UTCNow() - start).to_std().unwrap_or_default());
@@ -196,11 +195,10 @@ impl RWLocker for distLockInstance {
         {
             timeout.LogFailure();
             scopeguard::defer! { cancel.cancel(); }
-            if let Some(err) = newCtx.err() {
-                if err == s3lite_ctx::CtxError::Canceled {
+            if let Some(err) = newCtx.err()
+                && err == s3lite_ctx::CtxError::Canceled {
                     return Err(err.into());
                 }
-            }
             return Err(OperationTimedOut {}.into());
         }
         timeout.LogSuccess((UTCNow() - start).to_std().unwrap_or_default());

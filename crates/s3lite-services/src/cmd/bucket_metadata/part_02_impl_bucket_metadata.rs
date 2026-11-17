@@ -50,11 +50,10 @@ impl BucketMetadata {
             let sseConfig = bucketsse::ParseBucketSSEConfig(&mut std::io::Cursor::new(&b.EncryptionConfigXML))?;
             // Rust builds before DOS-83 wrote the root element as <BucketSSEConfig>, which Go cannot load (rollback):
             // normalise the in-memory bytes so that the next metadata save writes <ServerSideEncryptionConfiguration>.
-            if b.EncryptionConfigXML.starts_with(b"<BucketSSEConfig") {
-                if let Ok(fixed) = xml::marshal(&sseConfig) {
+            if b.EncryptionConfigXML.starts_with(b"<BucketSSEConfig")
+                && let Ok(fixed) = xml::marshal(&sseConfig) {
                     b.EncryptionConfigXML = fixed;
                 }
-            }
             b.sseConfig = Some(Arc::new(sseConfig));
         } else {
             b.sseConfig = None;
@@ -211,11 +210,10 @@ impl BucketMetadata {
 
         for legacyFile in configs.keys() {
             let configFile = pathx::join(&[bucketMetaPrefix, &b.Name, legacyFile]);
-            if let Err(err) = deleteConfig(ctx, objectAPI, &configFile).await {
-                if !s3lite_errkit::has(&err, &ConfigError::NotFound) {
+            if let Err(err) = deleteConfig(ctx, objectAPI, &configFile).await
+                && !s3lite_errkit::has(&err, &ConfigError::NotFound) {
                     internalLogIf(ctx, err, &[logger::WarningKind]);
                 }
-            }
         }
 
         Ok(())

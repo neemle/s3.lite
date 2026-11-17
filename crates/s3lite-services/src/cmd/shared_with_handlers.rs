@@ -513,8 +513,8 @@ pub async fn deleteObjectVersions(
             .await;
 
         for (i, dobj) in deletedObjs.iter().enumerate() {
-            if let Some(err) = errs[i].as_ref() {
-                if !isErrObjectNotFound(err) && !isErrVersionNotFound(err) {
+            if let Some(err) = errs[i].as_ref()
+                && !isErrObjectNotFound(err) && !isErrVersionNotFound(err) {
                     // Only a completed delete, or one confirmed already absent, is
                     // a removal. After a refusal, a quorum, configuration or any
                     // other error the version may remain; never announce it as
@@ -537,7 +537,6 @@ pub async fn deleteObjectVersions(
                     );
                     continue;
                 }
-            }
             let oi = ObjectInfo {
                 Bucket: bucket.to_string(),
                 Name: dobj.ObjectName.clone(),
@@ -1089,13 +1088,12 @@ pub async fn makeBucketLocal(drives: &LocalDrives, ctx: &Ctx, bucket: &str, opts
                 Some(d) => d,
             };
             let err = localDrive.MakeVol(&ctx, bucket.to_string()).await;
-            if let Err(e) = &err {
-                if opts.ForceCreate && s3lite_errkit::has(e, &StorageError::VolumeExists) {
+            if let Err(e) = &err
+                && opts.ForceCreate && s3lite_errkit::has(e, &StorageError::VolumeExists) {
                     // No need to return error when force create was
                     // requested.
                     return Ok(());
                 }
-            }
             err
         }, index);
     }

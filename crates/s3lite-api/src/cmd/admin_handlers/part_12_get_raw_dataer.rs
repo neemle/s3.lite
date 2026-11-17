@@ -168,11 +168,10 @@ impl adminAPIHandlers {
             encw = Some(encw_);
 
             let b = getClusterMetaInfo(&ctx).await;
-            if b.len() > 0 {
-                if let Err(e) = embedFileInZip(&mut inspectZipW, "cluster.info", &b, FileMode(0o600)) {
+            if b.len() > 0
+                && let Err(e) = embedFileInZip(&mut inspectZipW, "cluster.info", &b, FileMode(0o600)) {
                     adminLogIf(&ctx, &e, &[]);
                 }
-            }
         }
 
         let rawDataFn = {
@@ -239,11 +238,10 @@ impl adminAPIHandlers {
             if volume != o.sys().meta() || file != formatConfigFile {
                 err = o.GetRawData(&ctx, o.sys().meta(), formatConfigFile, &mut rawDataFn).await;
             }
-            if let Err(e) = &err {
-                if !s3lite_errkit::has(e, &StorageError::FileNotFound) {
+            if let Err(e) = &err
+                && !s3lite_errkit::has(e, &StorageError::FileNotFound) {
                     adminLogIf(&ctx, e, &[]);
                 }
-            }
 
             let mut scheme = "https";
             if !self.app.rt.is_tls.load(std::sync::atomic::Ordering::SeqCst) {
@@ -282,13 +280,12 @@ main "$@""#, scheme);
         }
 
         // addErr handling and deferred closes (reverse order of the Go defers)
-        if let Some(msg) = addErrMsg {
-            if publicKey.is_some() {
+        if let Some(msg) = addErrMsg
+            && publicKey.is_some() {
                 let _ = inspectZipW.close(); // Go ignores the returned error
                 if let Some(e) = encStream.as_mut() { let _ = e.Close(); }
                 if let Some(s) = stream.as_mut() { let _ = s.AddError(&msg); }
             }
-        }
         let _ = inspectZipW.close(); // defer inspectZipW.close()
         if let Some(e) = encStream.as_mut() { let _ = e.Close(); } // defer encStream.Close()
         if let Some(s) = stream.as_mut() { let _ = s.Close(); } // defer stream.Close()

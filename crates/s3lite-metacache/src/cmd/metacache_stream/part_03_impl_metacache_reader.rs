@@ -89,11 +89,10 @@ impl metacacheReader {
         let scratch = std::mem::take(&mut self.current.metadata);
         let (md, mut err) = self.mr.ReadBytes(scratch);
         self.current.metadata = md;
-        if let Some(e) = &err {
-            if mcs_isEOF(e) {
+        if let Some(e) = &err
+            && mcs_isEOF(e) {
                 err = Some(mcs_unexpectedEOF());
             }
-        }
         self.err = err.as_ref().map(super::super::support::CloneErr::clone_err);
         match err {
             None => Ok(self.current.clone()),
@@ -131,11 +130,10 @@ impl metacacheReader {
         }
         let (md, mut err) = self.mr.ReadBytes(metaDataPoolGet());
         m.metadata = md;
-        if let Some(e) = &err {
-            if mcs_isEOF(e) {
+        if let Some(e) = &err
+            && mcs_isEOF(e) {
                 err = Some(mcs_unexpectedEOF());
             }
-        }
         if m.metadata.len() == 0 && m.metadata.capacity() >= metaDataReadDefault {
             metaDataPoolPut(std::mem::take(&mut m.metadata));
         }
@@ -239,11 +237,10 @@ impl metacacheReader {
         if n > 0 {
             res = metaCacheEntries(Vec::with_capacity(n as usize));
         }
-        if prefix != "" {
-            if let Err(err) = self.forwardTo(prefix) {
+        if prefix != ""
+            && let Err(err) = self.forwardTo(prefix) {
                 return (metaCacheEntriesSorted::default(), Some(err));
             }
-        }
         let next = match self.peek() {
             Ok(next) => next,
             Err(err) => {
@@ -331,11 +328,10 @@ impl metacacheReader {
             let (more, err) = self.mr.ReadBool();
             if !more {
                 let mut err = err;
-                if let Some(e) = &err {
-                    if mcs_isEOF(e) {
+                if let Some(e) = &err
+                    && mcs_isEOF(e) {
                         err = Some(mcs_unexpectedEOF());
                     }
-                }
                 self.err = err.as_ref().map(super::super::support::CloneErr::clone_err);
                 return match err {
                     None => Ok(()),

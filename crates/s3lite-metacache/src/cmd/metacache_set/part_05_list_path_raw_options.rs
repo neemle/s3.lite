@@ -85,8 +85,8 @@ pub(super) async fn listPathRaw_inner(ctx: &Ctx, mut opts: listPathRawOptions) -
     let fds: Arc<std::sync::Mutex<Vec<Option<Arc<dyn StorageAPI>>>>> = Arc::new(std::sync::Mutex::new(opts.fallbackDisks.clone()));
     // fallback (closure in Go)
     fn fallback(fds: &Arc<std::sync::Mutex<Vec<Option<Arc<dyn StorageAPI>>>>>, err: &Option<Error>) -> Option<Arc<dyn StorageAPI>> {
-        if let Some(err) = err {
-            if s3lite_errkit::find::<_, StorageError>(&err).is_some() {
+        if let Some(err) = err
+            && s3lite_errkit::find::<_, StorageError>(&err).is_some() {
                 // Attempt to grab a fallback disk
                 let mut g = fds.lock().unwrap();
                 if g.len() == 0 {
@@ -96,14 +96,12 @@ pub(super) async fn listPathRaw_inner(ctx: &Ctx, mut opts: listPathRawOptions) -
                 for fd in fdsCopy.into_iter() {
                     // Grab a fallback disk
                     g.remove(0);
-                    if let Some(fd) = fd {
-                        if fd.IsOnline() {
+                    if let Some(fd) = fd
+                        && fd.IsOnline() {
                             return Some(fd);
                         }
-                    }
                 }
             }
-        }
         // Either no more disks for fallback or
         // not a storage error.
         None
@@ -259,11 +257,10 @@ pub(super) async fn listPathRaw_inner(ctx: &Ctx, mut opts: listPathRawOptions) -
 
             // Break if all at EOF or error.
             if atEOF + hasErr == readers.len() as i32 {
-                if hasErr > 0 {
-                    if let Some(finished) = opts.finished.as_mut() {
+                if hasErr > 0
+                    && let Some(finished) = opts.finished.as_mut() {
                         finished(&errs);
                     }
-                }
                 break;
             }
 

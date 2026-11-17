@@ -97,8 +97,8 @@ pub async fn validateReplicationDestination(repl: &ReplState, ctx: &Ctx, bucket:
             if !found {
                 return (sameTarget, errorCodes.ToAPIErrWithErr(ErrRemoteDestinationNotFoundError, Some(&anyhow::Error::new(BucketRemoteTargetNotFound { Bucket: arn.Bucket.clone(), ..Default::default() }))));
             }
-            if let Ok(ret) = app().buckets.bucket_object_lock_sys.Get(bucket).await {
-                if ret.LockEnabled {
+            if let Ok(ret) = app().buckets.bucket_object_lock_sys.Get(bucket).await
+                && ret.LockEnabled {
                     let lock = match clnt.GetObjectLockConfig(ctx, &arn.Bucket).await {
                         Ok((lock, _, _, _)) => lock,
                         Err(err) => {
@@ -109,7 +109,6 @@ pub async fn validateReplicationDestination(repl: &ReplState, ctx: &Ctx, bucket:
                         return (sameTarget, errorCodes.ToAPIErrWithErr(ErrReplicationDestinationMissingLock, None));
                     }
                 }
-            }
         }
         // if checked bucket, then check the ready is unnecessary
         if !opts.CheckRemoteBucket && opts.CheckReady {
@@ -130,11 +129,10 @@ pub async fn validateReplicationDestination(repl: &ReplState, ctx: &Ctx, bucket:
                     }
                 }
             }
-            if let Some(e) = &err {
-                if e.is::<BucketRemoteIdenticalToSource>() {
+            if let Some(e) = &err
+                && e.is::<BucketRemoteIdenticalToSource>() {
                     return (true, errorCodes.ToAPIErrWithErr(ErrBucketRemoteIdenticalToSource, Some(&anyhow!("remote target endpoint {} is self referential", clnt.EndpointURL().String()))));
                 }
-            }
         }
         // validate replication ARN against target endpoint
         let selfTarget = isLocalHost(&clnt.EndpointURL().Hostname(), &clnt.EndpointURL().Port(), &app().rt.srv_port.read()).unwrap_or(false);

@@ -43,11 +43,10 @@ impl IAMStoreSys {
                 let _ = self.deleteMappedPolicy(ctx, &mut cache, MappedPolicyKey { name: name, userType: regUser, isGroup: false }).await;
             }
             let mut mp = MappedPolicy { Version: 1, Deleted: true, ..Default::default() };
-            if let Err(err) = self.saveMappedPolicy(ctx, &mut cache, MappedPolicyKey { name: name, userType: userType, isGroup: isGroup }, &mut mp, vec![]).await {
-                if !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
+            if let Err(err) = self.saveMappedPolicy(ctx, &mut cache, MappedPolicyKey { name: name, userType: userType, isGroup: isGroup }, &mut mp, vec![]).await
+                && !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
                     return Err(err);
                 }
-            }
             if !isGroup {
                 if userType == stsUser {
                     cache.iamSTSPolicyMap.remove(name);
@@ -95,8 +94,8 @@ impl IAMStoreSys {
         let mut cache = self.lock().await;
 
         let err = self.loadPolicyDoc(ctx, policy, &mut cache.iamPolicyDocsMap).await;
-        if let Err(e) = &err {
-            if s3lite_errkit::has(e, &IamError::NoSuchPolicy) {
+        if let Err(e) = &err
+            && s3lite_errkit::has(e, &IamError::NoSuchPolicy) {
                 if removePolicyFromCache(policy, &mut cache.iamPolicyDocsMap) {
                     cache.updatedAt = Timestamp::now();
                     return Ok(());
@@ -108,14 +107,13 @@ impl IAMStoreSys {
                     if !pset.Contains(policy) {
                         continue;
                     }
-                    if self.getUsersSysType() == SrvUsersSysType {
-                        if !cache.iamUsersMap.contains_key(&u) {
+                    if self.getUsersSysType() == SrvUsersSysType
+                        && !cache.iamUsersMap.contains_key(&u) {
                             // happens when account is deleted or
                             // expired.
                             cache.iamUserPolicyMap.remove(&u);
                             continue;
                         }
-                    }
                     pset.Remove(policy);
                     cache.iamUserPolicyMap.insert(u, newMappedPolicy(&pset.ToSlice().join(",")));
                 }
@@ -133,7 +131,6 @@ impl IAMStoreSys {
                 cache.updatedAt = Timestamp::now();
                 return Ok(());
             }
-        }
         if err.is_ok() {
             cache.updatedAt = Timestamp::now();
         }
@@ -168,14 +165,13 @@ impl IAMStoreSys {
             let mut groups: Vec<String> = Vec::new();
             for (u, mp) in snapshot(&cache.iamUserPolicyMap) {
                 let pset = mp.policySet();
-                if self.getUsersSysType() == SrvUsersSysType {
-                    if !cache.iamUsersMap.contains_key(&u) {
+                if self.getUsersSysType() == SrvUsersSysType
+                    && !cache.iamUsersMap.contains_key(&u) {
                         // This case can happen when a temporary account is
                         // deleted or expired - remove it from userPolicyMap.
                         cache.iamUserPolicyMap.remove(&u);
                         continue;
                     }
-                }
                 if pset.Contains(policy) {
                     users.push(u);
                 }
@@ -192,12 +188,11 @@ impl IAMStoreSys {
         }
 
         let mut err = self.deletePolicyDoc(ctx, &mut cache, policy).await;
-        if let Err(e) = &err {
-            if s3lite_errkit::has(e, &IamError::NoSuchPolicy) {
+        if let Err(e) = &err
+            && s3lite_errkit::has(e, &IamError::NoSuchPolicy) {
                 // Ignore error if policy is already deleted.
                 err = Ok(());
             }
-        }
         err?;
 
         removePolicyFromCache(policy, &mut cache.iamPolicyDocsMap);

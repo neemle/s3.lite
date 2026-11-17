@@ -209,11 +209,10 @@ impl batchJobMetrics {
                 if app().tele.trace.NumSubscribers(madmin::TraceBatchKeyRotation) > 0 {
                     app().tele.trace.Publish(batchJobTrace(d, &job, startTime, duration, info, attempts, err));
                 }
-            } else if d == batchJobMetricExpire {
-                if app().tele.trace.NumSubscribers(madmin::TraceBatchExpire) > 0 {
+            } else if d == batchJobMetricExpire
+                && app().tele.trace.NumSubscribers(madmin::TraceBatchExpire) > 0 {
                     app().tele.trace.Publish(batchJobTrace(d, &job, startTime, duration, info, attempts, err));
                 }
-            }
         })
     }
 }

@@ -201,11 +201,10 @@ impl erasureObjects {
         // implementation could return a cached not-found response for it.
         let mut online = disks.clone();
         for i in 0..online.len() {
-            if let Some(disk) = &online[i] {
-                if !disk.IsOnline() {
+            if let Some(disk) = &online[i]
+                && !disk.IsOnline() {
                     online[i] = None;
                 }
-            }
         }
         let (raw, mut errs) = readAllRawFileInfo(&online, bucket, object, false).await;
         // TODO(port): ctx.Err() check dropped (no context)

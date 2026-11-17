@@ -263,12 +263,11 @@ pub fn ReadMIMEHeader(r: &mut dyn BufRead) -> Result<MIMEHeader> {
         if l.starts_with(' ') || l.starts_with('\t') {
             // continuation line
             if let Some(k) = &lastKey {
-                if let Some(vs) = m.0.get_mut(k) {
-                    if let Some(last) = vs.last_mut() {
+                if let Some(vs) = m.0.get_mut(k)
+                    && let Some(last) = vs.last_mut() {
                         last.push(' ');
                         last.push_str(l.trim());
                     }
-                }
                 continue;
             }
             return Err(anyhow::Error::new(ProtocolError(format!("malformed MIME header initial line: {}", l))));
@@ -314,11 +313,10 @@ fn headerPushEscaped(out: &mut String, s: &str) {
 /// GoStringFromBytes converts the bytes of a Go string to a Rust String without losing a byte
 /// (see the note on GoByteEscape).
 pub fn HeaderValueString(v: &[u8]) -> String {
-    if let Ok(s) = std::str::from_utf8(v) {
-        if !s.contains(GoByteEscape) {
+    if let Ok(s) = std::str::from_utf8(v)
+        && !s.contains(GoByteEscape) {
             return s.to_owned();
         }
-    }
     let mut out = String::with_capacity(v.len() + 8);
     let mut rest = v;
     while !rest.is_empty() {

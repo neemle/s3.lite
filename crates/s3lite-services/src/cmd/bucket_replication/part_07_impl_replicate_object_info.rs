@@ -283,17 +283,15 @@ impl ReplicateObjectInfoAll for ReplicateObjectInfo {
                     }
                 }
                 let (retTmStr, ok) = lkMap.Lookup(&format!("{}{}", ReservedMetadataPrefixLower, ObjectLockRetentionTimestamp));
-                if ok {
-                    if let Ok(ondiskTimestamp) = parseRFC3339Nano(&retTmStr) {
+                if ok
+                    && let Ok(ondiskTimestamp) = parseRFC3339Nano(&retTmStr) {
                         dstOpts.Internal.RetentionTimestamp = ondiskTimestamp;
                     }
-                }
                 let (lholdTmStr, ok) = lkMap.Lookup(&format!("{}{}", ReservedMetadataPrefixLower, ObjectLockLegalHoldTimestamp));
-                if ok {
-                    if let Ok(ondiskTimestamp) = parseRFC3339Nano(&lholdTmStr) {
+                if ok
+                    && let Ok(ondiskTimestamp) = parseRFC3339Nano(&lholdTmStr) {
                         dstOpts.Internal.LegalholdTimestamp = ondiskTimestamp;
                     }
-                }
                 let cerr = c.CopyObject(ctx, &tgt.Bucket, &object, &tgt.Bucket, &object, getCopyObjMetadata(&objInfo, &tgt.StorageClass), srcOpts, dstOpts).await.err();
                 rinfo.Err = cerr.map(Arc::new);
                 if let Some(e) = rinfo.Err.clone() {

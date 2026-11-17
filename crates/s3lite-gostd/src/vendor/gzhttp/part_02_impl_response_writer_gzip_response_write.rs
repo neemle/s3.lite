@@ -84,15 +84,14 @@ impl<'a> Flusher for GzipResponseWriter<'a> {
             }
             Mode::Gzip => {}
         }
-        if self.mode == Mode::Gzip {
-            if let Some(enc) = self.enc.as_mut() {
+        if self.mode == Mode::Gzip
+            && let Some(enc) = self.enc.as_mut() {
                 let _ = enc.flush();
                 let out = std::mem::take(enc.get_mut());
                 if !out.is_empty() {
                     let _ = self.w.Write(&out);
                 }
             }
-        }
         if let Some(f) = self.w.as_flusher() {
             f.Flush();
         }

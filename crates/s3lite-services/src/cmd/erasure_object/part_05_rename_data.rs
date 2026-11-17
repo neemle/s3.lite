@@ -253,14 +253,13 @@ impl erasureObjects {
         }
 
         for i in 0..onlineDisks.len() {
-            if let Some(d) = &onlineDisks[i] {
-                if d.IsOnline() {
+            if let Some(d) = &onlineDisks[i]
+                && d.IsOnline() {
                     // Object info is the same in all disks, so we can pick
                     // the first meta from online disk
                     fi = partsMetadata[i].clone();
                     break;
                 }
-            }
         }
 
         if let (_, Some(err)) = writeUniqueFileInfo(&GlobalContext, &onlineDisks, "", self.sys().meta(), key, &partsMetadata, writeQuorum as i64).await {

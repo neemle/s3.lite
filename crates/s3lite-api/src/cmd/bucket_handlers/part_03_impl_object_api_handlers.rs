@@ -150,8 +150,8 @@ impl objectAPIHandlers {
                 };
                 continue;
             }
-            if object.VersionID != "" && object.VersionID != nullVersionID {
-                if let Err(_) = uuid::Uuid::parse_str(&object.VersionID) {
+            if object.VersionID != "" && object.VersionID != nullVersionID
+                && let Err(_) = uuid::Uuid::parse_str(&object.VersionID) {
                     let apiErr = errorCodes.ToAPIErr(ErrNoSuchVersion);
                     deleteResults[index].errInfo = DeleteError {
                         Code: apiErr.Code,
@@ -162,7 +162,6 @@ impl objectAPIHandlers {
                     };
                     continue;
                 }
-            }
 
             // All deletes on directory objects needs to be for `nullVersionID`.
             // Decide this before the lookup below, so that the retention check
@@ -308,11 +307,10 @@ impl objectAPIHandlers {
                 opts.SetEvalMetadataFn(Arc::new(move |oi: ObjectInfo, err: Option<Error>| -> futures::future::BoxFuture<'static, (ObjectInfo, ReplicateDecision, Option<Error>)> {
                     let (ctx, bucket, object, opts2, oss_ref) = (ctx.clone(), bucket.clone(), object.clone(), opts2.clone(), oss_ref.clone());
                     Box::pin(async move {
-                        if err.is_none() {
-                            if let Some(sw) = oss_ref.lock()[ossIndex].as_mut() {
+                        if err.is_none()
+                            && let Some(sw) = oss_ref.lock()[ossIndex].as_mut() {
                                 sw.SetTransitionState(oi.TransitionedObject.clone());
                             }
-                        }
                         if replicateDeletes {
                             let dsc = checkReplicateDelete(&ctx, &bucket, &object, &oi, &opts2, err.as_ref()).await;
                             return (oi, dsc, None);

@@ -73,13 +73,11 @@ impl DeadlineConn {
         };
         if since > updateInterval {
             let mut deadline = now + self.readDeadline + updateInterval;
-            if g.readDeadlineStrict {
-                if let Some(ex) = g.readExplicit {
-                    if ex < deadline {
+            if g.readDeadlineStrict
+                && let Some(ex) = g.readExplicit
+                    && ex < deadline {
                         deadline = ex;
                     }
-                }
-            }
             let _ = self.Conn.SetReadDeadline(Some(deadline));
             g.readSetAt = Some(now);
         }

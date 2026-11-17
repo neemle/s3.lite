@@ -251,11 +251,10 @@ pub fn NewDir(opts: Options) -> Result<Arc<Writer>> {
         listener: parking_lot::Mutex::new(None),
     });
 
-    if w.f.lock().is_none() {
-        if let Err(err) = w.rotate() {
+    if w.f.lock().is_none()
+        && let Err(err) = w.rotate() {
             return Err(anyhow!("Failed to create log file: {}", err));
         }
-    }
 
     let w2 = w.clone();
     *w.listener.lock() = Some(std::thread::spawn(move || w2.listen())); // go w.listen()

@@ -121,11 +121,10 @@ impl IAMEtcdStore {
             if let Some(err) = ctx.err() {
                 return Err(err.into());
             }
-            if let Err(err) = self.getPolicyDocKV(ctx, kvs, m).await {
-                if !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
+            if let Err(err) = self.getPolicyDocKV(ctx, kvs, m).await
+                && !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
                     return Err(err);
                 }
-            }
         }
         match ctx.err() { Some(e) => Err(e.into()), None => Ok(()) }
     }
@@ -226,11 +225,10 @@ impl IAMEtcdStore {
 
         // Parse all users values to create the proper data model
         for userKv in r.iter() {
-            if let Err(err) = self.getUserKV(&ctx, userKv, userType, m, basePrefix).await {
-                if !s3lite_errkit::has(&err, &IamError::NoSuchUser) { // err != IamError::NoSuchUser
+            if let Err(err) = self.getUserKV(&ctx, userKv, userType, m, basePrefix).await
+                && !s3lite_errkit::has(&err, &IamError::NoSuchUser) { // err != IamError::NoSuchUser
                     return Err(err);
                 }
-            }
         }
         Ok(())
     }
@@ -260,11 +258,10 @@ impl IAMEtcdStore {
 
         // Reload config for all groups.
         for group in groups.ToSlice() {
-            if let Err(err) = self.loadGroup(ctx, &group, m).await {
-                if !s3lite_errkit::has(&err, &IamError::NoSuchGroup) { // err != IamError::NoSuchGroup
+            if let Err(err) = self.loadGroup(ctx, &group, m).await
+                && !s3lite_errkit::has(&err, &IamError::NoSuchGroup) { // err != IamError::NoSuchGroup
                     return Err(err);
                 }
-            }
         }
         Ok(())
     }
@@ -324,11 +321,10 @@ impl IAMEtcdStore {
 
         // Parse all policies mapping to create the proper data model
         for kv in r.iter() {
-            if let Err(err) = self.getMappedPolicy(ctx, kv, m, basePrefix).await {
-                if !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
+            if let Err(err) = self.getMappedPolicy(ctx, kv, m, basePrefix).await
+                && !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
                     return Err(err);
                 }
-            }
         }
         Ok(())
     }

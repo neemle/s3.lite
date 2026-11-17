@@ -93,12 +93,11 @@ impl objectAPIHandlers {
         // Validate the storage class header if present. Query values retain the
         // existing compatibility path, including its historical validation behavior.
         let sc = r.Header.Get(xhttp::AmzStorageClass);
-        if sc != "" {
-            if !storageclass::IsValid(&sc) {
+        if sc != ""
+            && !storageclass::IsValid(&sc) {
                 writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrInvalidStorageClass), &r.URL);
                 return;
             }
-        }
 
         let mut encMetadata: HashMap<String, String> = HashMap::new();
 
@@ -118,12 +117,11 @@ impl objectAPIHandlers {
                 return;
             }
 
-            if !rawSSECReplica {
-                if let Err(err) = setEncryptionMetadata(r, &bucket, &object, &mut encMetadata).await {
+            if !rawSSECReplica
+                && let Err(err) = setEncryptionMetadata(r, &bucket, &object, &mut encMetadata).await {
                     writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
                     return;
                 }
-            }
             // Set this for multipart only operations, we need to differentiate during
             // decryption if the file was actually multipart or not.
             encMetadata.insert(format!("{}Encrypted-Multipart", ReservedMetadataPrefix), String::new());
@@ -139,12 +137,11 @@ impl objectAPIHandlers {
         };
 
         let objTags = metadata.get(xhttp::AmzObjectTagging).cloned().unwrap_or_default();
-        if objTags != "" {
-            if let Err(err) = tags::ParseObjectTags(&objTags) {
+        if objTags != ""
+            && let Err(err) = tags::ParseObjectTags(&objTags) {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
                 return;
             }
-        }
         if replicaTrusted {
             if let Err(err) = extractReplicationMetadataFromMime(&ctx, Some(&r.Header), &mut metadata) {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);

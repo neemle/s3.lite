@@ -261,12 +261,11 @@ impl<I: Serialize + DeserializeOwned + Send + Sync> Store<I> for QueueStore<I> {
 
         // defer: RUnlock, then on error remove the entry
         drop(guard);
-        if let Err(err) = &res {
-            if !isNotExist(err) {
+        if let Err(err) = &res
+            && !isNotExist(err) {
                 // Upon error we remove the entry.
                 let _ = self.Del(key);
             }
-        }
         res
     }
 

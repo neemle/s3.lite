@@ -292,11 +292,10 @@ impl healSequence {
                     self.countFailed(healType.clone());
                 }
                 if !self.reportProgress {
-                    if let Some(e) = &res.err {
-                        if errors_Is_(e, &anyhow::Error::from(StorageError::SkipFile)) { // this is only sent usually by nopHeal
+                    if let Some(e) = &res.err
+                        && errors_Is_(e, &anyhow::Error::from(StorageError::SkipFile)) { // this is only sent usually by nopHeal
                             return Ok(());
                         }
-                    }
 
                     // Report caller of any failure
                     return match res.err {

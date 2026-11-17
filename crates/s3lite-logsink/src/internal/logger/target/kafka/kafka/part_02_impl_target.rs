@@ -235,11 +235,10 @@ impl Target {
     pub fn Cancel(&self) {
         // If queuestore is configured, cancel it's context to
         // stop the replay go-routine.
-        if self.store.read().is_some() {
-            if let Some(c) = self.storeCtxCancel.lock().as_ref() {
+        if self.store.read().is_some()
+            && let Some(c) = self.storeCtxCancel.lock().as_ref() {
                 c.cancel();
             }
-        }
 
         // Set logch to nil and close it.
         // This will block all Send operations,

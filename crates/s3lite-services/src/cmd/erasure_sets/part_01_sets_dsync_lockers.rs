@@ -215,8 +215,8 @@ impl erasureSets {
         let diskMap = s.getDiskMap();
         for endpoint in s.endpoints.Endpoints.iter() {
             let cdisk = diskMap.get(endpoint).cloned();
-            if let Some(cdisk) = &cdisk {
-                if cdisk.IsOnline() {
+            if let Some(cdisk) = &cdisk
+                && cdisk.IsOnline() {
                     if s.lastConnectDisksOpTime.lock().is_none() {
                         continue;
                     }
@@ -229,7 +229,6 @@ impl erasureSets {
                         continue;
                     }
                 }
-            }
             if let Some(cdisk) = &cdisk {
                 // Close previous offline disk.
                 let _ = cdisk.Close(); // Go ignores the returned error
@@ -243,21 +242,19 @@ impl erasureSets {
                     Err(err) => {
                         if endpoint.IsLocal && (s3lite_errkit::has(&err, &StorageError::UnformattedDisk) || err.chain().any(|c| c.to_string() == StorageError::UnformattedDisk.to_string())) {
                             s.deps.heal.background_heal_state.pushHealLocalDisks(&[endpoint.clone()]);
-                        } else if !s3lite_errkit::has(&err, &StorageError::DriveIsRoot) {
-                            if log {
+                        } else if !s3lite_errkit::has(&err, &StorageError::DriveIsRoot)
+                            && log {
                                 printEndpointError(s.deps.rt, &endpoint, &err, true);
                             }
-                        }
                         return;
                     }
                 };
                 if disk.IsLocal() {
                     let h = disk.Healing();
-                    if let Some(h) = h {
-                        if !h.Finished {
+                    if let Some(h) = h
+                        && !h.Finished {
                             s.deps.heal.background_heal_state.pushHealLocalDisks(&[disk.Endpoint()]);
                         }
-                    }
                 }
                 let _mu = s.erasureDisksMu.write();
                 let (setIndex, diskIndex) = match findDiskIndex(&s.format, &format) {

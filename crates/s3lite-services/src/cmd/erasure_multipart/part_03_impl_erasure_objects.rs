@@ -143,14 +143,13 @@ impl erasureObjects {
     pub async fn newMultipartUpload(&self, bucket: &str, object: &str, mut opts: ObjectOptions) -> Result<NewMultipartUploadResult> {
         // `defer ns.Unlock(lkctx)` is emulated by the explicit unlock after the body block.
         let mut held: Option<(Arc<dyn RWLocker>, LockContext)> = None;
-        if opts.CheckPrecondFn.is_some() {
-            if !opts.NoLock {
+        if opts.CheckPrecondFn.is_some()
+            && !opts.NoLock {
                 let ns = self.NewNSLock(bucket, object);
                 let lkctx = ns.GetLock(&GlobalContext, &self.deps.operation_timeout).await?;
                 held = Some((ns, lkctx));
                 opts.NoLock = true;
             }
-        }
         let res: Result<NewMultipartUploadResult> = async {
             if opts.CheckPrecondFn.is_some() {
                 let obj = self.getObjectInfo(bucket, object, &opts).await;
@@ -259,12 +258,11 @@ impl erasureObjects {
                 userDefined.remove(xhttp::AmzStorageClass);
             }
 
-            if let Some(wc) = &opts.WantChecksum {
-                if wc.Type.IsSet() {
+            if let Some(wc) = &opts.WantChecksum
+                && wc.Type.IsSet() {
                     userDefined.insert(hash::SrvMultipartChecksum.to_string(), wc.Type.String());
                     userDefined.insert(hash::SrvMultipartChecksumType.to_string(), wc.Type.ObjType());
                 }
-            }
 
             let mut modTime = opts.MTime;
             if time_IsZero(&opts.MTime) {

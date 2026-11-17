@@ -76,8 +76,8 @@ impl objectAPIHandlers {
         let rAuthType = getRequestAuthType(r);
         // For auth type streaming signature, we need to gather a different content length.
         // Check signature types that must have content length
-        if rAuthType == authTypeStreamingSigned || rAuthType == authTypeStreamingSignedTrailer || rAuthType == authTypeStreamingUnsignedTrailer {
-            if let Some(sizeStr) = r.Header.get(xhttp::AmzDecodedContentLength) {
+        if (rAuthType == authTypeStreamingSigned || rAuthType == authTypeStreamingSignedTrailer || rAuthType == authTypeStreamingUnsignedTrailer)
+            && let Some(sizeStr) = r.Header.get(xhttp::AmzDecodedContentLength) {
                 if sizeStr[0] == "" {
                     writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrMissingContentLength), &r.URL);
                     return;
@@ -94,7 +94,6 @@ impl objectAPIHandlers {
                     return;
                 }
             }
-        }
 
         if size < 0 {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrMissingContentLength), &r.URL);
@@ -276,12 +275,11 @@ impl objectAPIHandlers {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrInvalidChecksum), &r.URL);
             return;
         }
-        if checksumReader.is_none() {
-            if let Err(err) = prepareMultipartChecksumReader(&mut hashReader, &mi.UserDefined, &bucket, &object) {
+        if checksumReader.is_none()
+            && let Err(err) = prepareMultipartChecksumReader(&mut hashReader, &mi.UserDefined, &bucket, &object) {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
                 return;
             }
-        }
         let mut hashReader = Arc::new(hashReader);
         if checksumReader.is_none() {
             checksumReader = Some(hashReader.clone());

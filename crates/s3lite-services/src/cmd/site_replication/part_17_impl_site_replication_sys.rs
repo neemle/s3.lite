@@ -92,15 +92,13 @@ impl SiteReplicationSys {
                     ..Default::default()
                 })
                 .await
-            {
-                if let Err(e) = state.annotatePeerErr(
+                && let Err(e) = state.annotatePeerErr(
                     &peerName,
                     replicateBucketMetadata,
                     Err(anyhow!("Unable to heal bucket ILM expiry data for peer {} from peer {} : {}", peerName, latestPeerName, err)),
                 ) {
                     replLogIf(&GlobalContext, e, &[]);
                 }
-            }
         }
         Ok(())
     }

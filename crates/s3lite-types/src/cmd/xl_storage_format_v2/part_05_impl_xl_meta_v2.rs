@@ -46,11 +46,10 @@ impl xlMetaV2 {
         }
         let mut dst = xlMetaV2Version::default();
         dst.unmarshalV(x.metaV, &x.versions[idx as usize].meta)?;
-        if false {
-            if x.versions[idx as usize].header.VersionID != dst.getVersionID() {
+        if false
+            && x.versions[idx as usize].header.VersionID != dst.getVersionID() {
                 panic!("header: {:x?} != object id: {:x?}", x.versions[idx as usize].header.VersionID, dst.getVersionID());
             }
-        }
         Ok(dst)
     }
 
@@ -200,11 +199,10 @@ impl xlMetaV2 {
             updateVersion = fi.MarkDeleted;
         } else {
             // for replication scenario
-            if fi.Deleted && fi.VersionPurgeStatus() != *replication::VersionPurgeComplete {
-                if !fi.VersionPurgeStatus().Empty() || fi.DeleteMarkerReplicationStatus().Empty() {
+            if fi.Deleted && fi.VersionPurgeStatus() != *replication::VersionPurgeComplete
+                && (!fi.VersionPurgeStatus().Empty() || fi.DeleteMarkerReplicationStatus().Empty()) {
                     updateVersion = true;
                 }
-            }
             // object or delete-marker versioned delete is not complete
             if !fi.VersionPurgeStatus().Empty() && fi.VersionPurgeStatus() != *replication::VersionPurgeComplete {
                 updateVersion = true;
@@ -282,8 +280,8 @@ impl xlMetaV2 {
                 }
                 err?;
                 return Ok(String::new());
-            } else if htype == ObjectType {
-                if updateVersion && !fi.Deleted {
+            } else if htype == ObjectType
+                && updateVersion && !fi.Deleted {
                     let mut ver = x.getIdx(i as isize)?;
                     {
                         let o2 = ver.ObjectV2.as_mut().unwrap();
@@ -296,7 +294,6 @@ impl xlMetaV2 {
                     x.setIdx(i as isize, ver)?;
                     return Ok(dd);
                 }
-            }
         }
 
         for i in 0..x.versions.len() {

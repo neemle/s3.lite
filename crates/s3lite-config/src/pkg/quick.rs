@@ -393,11 +393,10 @@ impl Config {
 
 // writeFile - safe.CreateFile + Write + Close: parent directories 0700, a 0600 temporary file renamed into place.
 fn writeFile(filename: &str, data: &[u8]) -> Result<()> {
-    if let Some(dir) = Path::new(filename).parent() {
-        if !dir.as_os_str().is_empty() {
+    if let Some(dir) = Path::new(filename).parent()
+        && !dir.as_os_str().is_empty() {
             mkdirAll0700(dir)?;
         }
-    }
     let base = Path::new(filename).file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default();
     let tmp = Path::new(filename).with_file_name(format!("$tmpfile.{}.{}", base, uuid::Uuid::new_v4().simple()));
     let done = createPrivate(&tmp).and_then(|mut f| f.write_all(data)).and_then(|_| std::fs::rename(&tmp, filename));

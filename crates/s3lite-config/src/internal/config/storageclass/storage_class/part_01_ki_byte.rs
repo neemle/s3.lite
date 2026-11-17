@@ -230,11 +230,10 @@ pub fn validateParity(ssParity: i32, rrsParity: i32, setDriveCount: i32) -> Resu
         }
     }
 
-    if ssParity > 0 && rrsParity > 0 {
-        if ssParity < rrsParity {
+    if ssParity > 0 && rrsParity > 0
+        && ssParity < rrsParity {
             return Err(anyhow!("Standard storage class parity drives {} should be greater than or equal to Reduced redundancy storage class parity drives {}", ssParity, rrsParity));
         }
-    }
     Ok(())
 }
 

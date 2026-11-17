@@ -1092,11 +1092,10 @@ fn parseListEntry(n: &xml::Node, decode: bool) -> ObjectInfo {
         }
     }
     let tags = n.text_of("UserTags");
-    if tags != "" {
-        if let Ok(t) = super::pkg::tags::ParseObjectTags(&tags) {
+    if tags != ""
+        && let Ok(t) = super::pkg::tags::ParseObjectTags(&tags) {
             oi.UserTags = t.ToMap();
         }
-    }
     oi.ChecksumCRC32 = n.text_of("ChecksumCRC32");
     oi.ChecksumCRC32C = n.text_of("ChecksumCRC32C");
     oi.ChecksumSHA1 = n.text_of("ChecksumSHA1");
@@ -1576,11 +1575,10 @@ fn amzExpiration(s: &str) -> (Timestamp, String) {
     let mut rule = String::new();
     if let Some(i) = s.find("expiry-date=\"") {
         let rest = &s[i + "expiry-date=\"".len()..];
-        if let Some(j) = rest.find('"') {
-            if let Some(t) = parseHTTPTime(&rest[..j]) {
+        if let Some(j) = rest.find('"')
+            && let Some(t) = parseHTTPTime(&rest[..j]) {
                 date = t;
             }
-        }
     }
     if let Some(i) = s.find("rule-id=\"") {
         let rest = &s[i + "rule-id=\"".len()..];

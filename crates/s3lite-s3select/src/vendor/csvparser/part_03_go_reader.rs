@@ -198,12 +198,11 @@ impl Reader {
             None => &rest[..rest.len() - lengthNL(rest)],
         };
         // check to make sure a quote does not appear in field
-        if !self.LazyQuotes {
-            if let Some(j) = self.Quote.first().and_then(|q| indexRune(field, *q)) {
+        if !self.LazyQuotes
+            && let Some(j) = self.Quote.first().and_then(|q| indexRune(field, *q)) {
                 let col = runeCount(&st.line[..st.pos + j]);
                 return Field::Fail(perr(st.recLine, self.numLine, col, ErrBareQuote));
             }
-        }
         st.buf.extend_from_slice(field);
         st.idx.push(st.buf.len());
         match i {

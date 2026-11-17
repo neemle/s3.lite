@@ -132,14 +132,13 @@ impl IAMStoreSys {
         let mut serviceAccounts: Vec<auth::Credentials> = Vec::new();
         for (_, u) in &cache.iamUsersMap {
             let mut v = u.Credentials.clone();
-            if accessKey != "" && v.ParentUser == accessKey {
-                if v.IsServiceAccount() {
+            if accessKey != "" && v.ParentUser == accessKey
+                && v.IsServiceAccount() {
                     // Hide secret key & session key here
                     v.SecretKey = String::new();
                     v.SessionToken = String::new();
                     serviceAccounts.push(v);
                 }
-            }
         }
 
         Ok(serviceAccounts)
@@ -152,14 +151,13 @@ impl IAMStoreSys {
         let mut stsAccounts: Vec<auth::Credentials> = Vec::new();
         for (_, u) in &cache.iamSTSAccountsMap {
             let mut v = u.Credentials.clone();
-            if accessKey != "" && v.ParentUser == accessKey {
-                if v.IsTemp() {
+            if accessKey != "" && v.ParentUser == accessKey
+                && v.IsTemp() {
                     // Hide secret key & session key here
                     v.SecretKey = String::new();
                     v.SessionToken = String::new();
                     stsAccounts.push(v);
                 }
-            }
         }
 
         Ok(stsAccounts)
@@ -195,11 +193,10 @@ impl IAMStoreSys {
         let ui = cache.iamUsersMap.get(accessKey).cloned();
 
         // It is not possible to update an STS account.
-        if let Some(ui) = &ui {
-            if ui.Credentials.IsTemp() {
+        if let Some(ui) = &ui
+            && ui.Credentials.IsTemp() {
                 return Err(anyhow::Error::new(IamError::IAMActionNotAllowed));
             }
-        }
 
         let mut u = newUserIdentity(auth::Credentials {
             AccessKey: accessKey.to_string(),
@@ -310,12 +307,11 @@ impl IAMStoreSys {
     pub async fn editStoredIdentity(&self, ctx: &Ctx, cache: &mut iamWriteGuard<'_>, accessKey: &str, userType: IAMUserType, edit: Box<dyn Fn(&mut UserIdentity) -> Result<()> + Send + Sync>) -> Result<(UserIdentity, bool)> {
         let mut op = iamIdentityEdit { UserIdentity: UserIdentity::default(), accessKey: accessKey.to_string(), edit: edit, unchanged: false };
         let err = self.saveIAMRevision(ctx, cache, iamRevisionTarget { path: &getUserIdentityPath(accessKey, userType), opts: vec![] }, &mut op).await;
-        if let Err(e) = &err {
-            if s3lite_errkit::has(e, &IamRevisionError::IdentityGone) || s3lite_errkit::has(e, &IamRevisionError::StaleUpdate) {
+        if let Err(e) = &err
+            && (s3lite_errkit::has(e, &IamRevisionError::IdentityGone) || s3lite_errkit::has(e, &IamRevisionError::StaleUpdate)) {
                 // Storage holds something else than the cached copy: drop it.
                 self.forgetCachedIdentity(cache, accessKey, userType);
             }
-        }
         err?;
         if let Err(err) = cache.updateUserWithClaims(accessKey, op.UserIdentity.clone(), &extractJWTClaims) {
             // Stored but not cached: a lookup loads it.
@@ -334,11 +330,10 @@ impl IAMStoreSys {
                 cache.iamSTSAccountsMap.remove(accessKey);
             }
             _ => {
-                if let Some(ui) = cache.iamUsersMap.get(accessKey) {
-                    if ui.Credentials.IsServiceAccount() == (userType == svcUser) {
+                if let Some(ui) = cache.iamUsersMap.get(accessKey)
+                    && ui.Credentials.IsServiceAccount() == (userType == svcUser) {
                         cache.iamUsersMap.remove(accessKey);
                     }
-                }
             }
         }
         cache.updatedAt = Timestamp::now();

@@ -184,8 +184,8 @@ impl ObjectInfoArchive for ObjectInfo {
             None => return None,
         };
         let mut data = z.as_bytes().to_vec();
-        if let Some(v) = o.UserDefined.get(archiveTypeMetadataKey) {
-            if v == archiveTypeEnc {
+        if let Some(v) = o.UserDefined.get(archiveTypeMetadataKey)
+            && v == archiveTypeEnc {
                 match (o.metadataDecrypter(h))(archiveTypeEnc.to_string(), data.clone()).await {
                     Ok(decrypted) => {
                         data = decrypted;
@@ -196,7 +196,6 @@ impl ObjectInfoArchive for ObjectInfo {
                     }
                 }
             }
-        }
         Some(data)
     }
 }

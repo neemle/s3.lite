@@ -163,11 +163,10 @@ impl peerRESTServer {
         let (chTx, mut ch) = mpsc::channel::<event::Event>(self.app.cfg.api_config.getRequestsPoolCapacity() as usize);
         let listenBucket = values.Get(peerRESTListenBucket);
         let err = self.app.notify.http_listen.Subscribe(mask, chTx, ctx.to_token().clone(), Some(Arc::new(move |ev: &event::Event| -> bool {
-            if ev.S3.Bucket.Name != "" && listenBucket != "" {
-                if ev.S3.Bucket.Name != listenBucket {
+            if ev.S3.Bucket.Name != "" && listenBucket != ""
+                && ev.S3.Bucket.Name != listenBucket {
                     return false;
                 }
-            }
             rulesMap.MatchSimple(ev.EventName, &ev.S3.Object.Key)
         })));
         if let Err(err) = err {

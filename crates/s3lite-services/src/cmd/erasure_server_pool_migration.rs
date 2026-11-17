@@ -87,17 +87,15 @@ impl erasureObjects {
                                 Ok(entries) => (entries, None),
                                 Err(e) => (Vec::new(), Some(e)),
                             };
-                            if let Some(err) = &err {
-                                if s3lite_errkit::has(err, &StorageError::DiskNotFound) {
+                            if let Some(err) = &err
+                                && s3lite_errkit::has(err, &StorageError::DiskNotFound) {
                                     offline_i = true;
                                     return None;
                                 }
-                            }
-                            if let Some(err) = err {
-                                if !s3lite_errkit::has(&err, &StorageError::FileNotFound) && !s3lite_errkit::has(&err, &StorageError::VolumeNotFound) {
+                            if let Some(err) = err
+                                && !s3lite_errkit::has(&err, &StorageError::FileNotFound) && !s3lite_errkit::has(&err, &StorageError::VolumeNotFound) {
                                     return Some(err);
                                 }
-                            }
                             for entry in &entries {
                                 if entry == xlStorageFormatFile || entry == xlStorageFormatFileV1 {
                                     return Some(anyhow::Error::new(StorageError::FileCorrupt));

@@ -179,11 +179,10 @@ pub(crate) fn copyAligned(
 
         let (nr, err) = io_ReadFull(r, buf);
         let eof = matches!(&err, Some(e) if e.kind() == std::io::ErrorKind::UnexpectedEof);
-        if let Some(e) = err {
-            if !eof {
+        if let Some(e) = err
+            && !eof {
                 return Err(e.into());
             }
-        }
 
         let buf = &buf[..nr];
         let mut nw: i64;

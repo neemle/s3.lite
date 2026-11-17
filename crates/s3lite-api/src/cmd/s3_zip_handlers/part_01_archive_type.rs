@@ -172,11 +172,10 @@ impl objectAPIHandlers {
                 }
             }
         }
-        if let Some(e) = &err {
-            if isErrPreconditionFailed(e) {
+        if let Some(e) = &err
+            && isErrPreconditionFailed(e) {
                 return;
             }
-        }
         if let Some(err) = err {
             writeErrorResponse(ctx, w, toAPIError(ctx, &err), &r.URL);
             return;
@@ -386,8 +385,8 @@ pub async fn listObjectsV2InArchive(ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>, 
                     isTruncated = true;
                     break 'files;
                 }
-                if delimiter != "" {
-                    if let Some(i) = objName[prefix.len()..].find(delimiter) {
+                if delimiter != ""
+                    && let Some(i) = objName[prefix.len()..].find(delimiter) {
                         let commonPrefix = objName[..prefix.len() + i + 1].to_string();
                         if listObjectsInfo.Prefixes.len() == 0 || commonPrefix != *listObjectsInfo.Prefixes.last().unwrap() {
                             listObjectsInfo.Prefixes.push(commonPrefix);
@@ -395,7 +394,6 @@ pub async fn listObjectsV2InArchive(ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>, 
                         }
                         break 'next; // goto next
                     }
-                }
                 listObjectsInfo.Objects.push(ObjectInfo {
                     Bucket: bucket.to_string(),
                     Name: objName.clone(),

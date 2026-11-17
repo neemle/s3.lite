@@ -35,13 +35,12 @@ impl erasureServerPools {
         if self.SinglePool() {
             let target = self.serverPools[0].getHashedSet(&object);
             for entry in group.iter() {
-                if let Some(ls) = entry.listingSet.as_ref().and_then(listingSetOf) {
-                    if !Arc::ptr_eq(&ls, &target) {
+                if let Some(ls) = entry.listingSet.as_ref().and_then(listingSetOf)
+                    && !Arc::ptr_eq(&ls, &target) {
                         // Unexpected placement is not evidence of absence at the
                         // current write target. Do not extend recovery to arbitrary sets.
                         return Err(listingReadQuorumError(bucket, &object));
                     }
-                }
             }
         }
         #[derive(Clone)]
@@ -267,11 +266,10 @@ impl erasureServerPools {
         }
 
         for err in errsv.iter() {
-            if let Some(e) = err {
-                if s3lite_errkit::is_stream_end(e) {
+            if let Some(e) = err
+                && s3lite_errkit::is_stream_end(e) {
                     continue;
                 }
-            }
             if err.is_none() || contextCanceled(ctx) || s3lite_ctx::is_canceled(err.as_ref().unwrap()) {
                 *allAtEOF.lock().unwrap() = false;
                 continue;

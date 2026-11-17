@@ -236,12 +236,11 @@ pub async fn getReplicationDiff(ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, bucket:
                 continue;
             }
             let roi = getHealReplicateObjectInfo(obj.clone(), &rcfg).await;
-            if roi.ReplicationStatus == *replication::Completed || roi.ReplicationStatus == *replication::Replica {
-                if !opts.Verbose {
+            if (roi.ReplicationStatus == *replication::Completed || roi.ReplicationStatus == *replication::Replica)
+                && !opts.Verbose {
                     continue;
                 }
                 // fallthrough
-            }
             // default:
             // ignore pre-existing objects that don't satisfy replication rule(s)
             if roi.ReplicationStatus.Empty() && !roi.ExistingObjResync.mustResync() {

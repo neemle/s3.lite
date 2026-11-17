@@ -28,11 +28,10 @@ pub async fn canReturnObjectTagsHeader(ctx: &Ctx, r: &Request, versionID: &str, 
         return false;
     }
     let (verAction, ok) = objectVersionAction(policy::GetObjectTaggingAction, versionID);
-    if ok {
-        if isActionExplicitlyDenied(ctx, r, verAction, existingTags, None).await {
+    if ok
+        && isActionExplicitlyDenied(ctx, r, verAction, existingTags, None).await {
             return false;
         }
-    }
     if authorizeVersionedRequestWithExistingTags(ctx, r, policy::GetObjectTaggingAction, versionID, existingTags).await == ErrNone {
         return true;
     }
@@ -219,13 +218,11 @@ impl IAMSys {
                 sets[0].push(doc.Policy.clone());
             }
         }
-        if derived && (cred.IsTemp() || cred.Claims.get(&iamPolicyClaimNameSA()).and_then(|v| v.as_str()) != Some(inheritedPolicyType)) {
-            if let Some(sp) = cred.Claims.get(sessionPolicyNameExtracted.as_str()).and_then(|v| v.as_str()) {
-                if let Ok(p) = policy::ParseConfig(&mut std::io::Cursor::new(sp.as_bytes())) {
+        if derived && (cred.IsTemp() || cred.Claims.get(&iamPolicyClaimNameSA()).and_then(|v| v.as_str()) != Some(inheritedPolicyType))
+            && let Some(sp) = cred.Claims.get(sessionPolicyNameExtracted.as_str()).and_then(|v| v.as_str())
+                && let Ok(p) = policy::ParseConfig(&mut std::io::Cursor::new(sp.as_bytes())) {
                     sets.push(vec![p]);
                 }
-            }
-        }
         sets
     }
 }

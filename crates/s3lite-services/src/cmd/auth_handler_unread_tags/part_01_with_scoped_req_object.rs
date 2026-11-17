@@ -126,20 +126,16 @@ impl IAMSys {
         names.sort();
         names.dedup();
         let compactNames = names;
-        if compactNames.len() > 0 {
-            if let Ok((avail, merged)) = store.MergePolicies(&compactNames.join(",")).await {
-                if avail != "" {
+        if compactNames.len() > 0
+            && let Ok((avail, merged)) = store.MergePolicies(&compactNames.join(",")).await
+                && avail != "" {
                     sets[0].push(merged);
                 }
-            }
-        }
-        if derived && (cred.IsTemp() || cred.Claims.get(&iamPolicyClaimNameSA()).and_then(|v| v.as_str()) != Some(inheritedPolicyType)) {
-            if let Some(sp) = cred.Claims.get(sessionPolicyNameExtracted.as_str()).and_then(|v| v.as_str()) {
-                if let Ok(p) = policy::ParseConfig(&mut std::io::Cursor::new(sp.as_bytes())) {
+        if derived && (cred.IsTemp() || cred.Claims.get(&iamPolicyClaimNameSA()).and_then(|v| v.as_str()) != Some(inheritedPolicyType))
+            && let Some(sp) = cred.Claims.get(sessionPolicyNameExtracted.as_str()).and_then(|v| v.as_str())
+                && let Ok(p) = policy::ParseConfig(&mut std::io::Cursor::new(sp.as_bytes())) {
                     sets.push(vec![p]);
                 }
-            }
-        }
         sets
     }
 }

@@ -51,11 +51,10 @@ impl<'a> walkDirState<'a> {
         if self.opts.Limit <= 0 {
             return;
         }
-        if let Ok((Some(m), _)) = isIndexedMetaV2(metadata) {
-            if !m.AllHidden(true) {
+        if let Ok((Some(m), _)) = isIndexedMetaV2(metadata)
+            && !m.AllHidden(true) {
                 self.objsReturned += 1;
             }
-        }
     }
 
     pub(super) async fn outSend(&self, entry: metaCacheEntry) -> Result<()> {
@@ -99,11 +98,10 @@ impl<'a> walkDirState<'a> {
             if opts.ForwardTo.len() > 0 && opts.ForwardTo.starts_with(&current) {
                 forward = opts.ForwardTo[current.len()..].to_string();
                 // Trim further directories and trailing slash.
-                if let Some(idx) = forward.find('/') {
-                    if idx > 0 {
+                if let Some(idx) = forward.find('/')
+                    && idx > 0 {
                         forward.truncate(idx);
                     }
-                }
             }
 
             let guard = match &s.walkMu {

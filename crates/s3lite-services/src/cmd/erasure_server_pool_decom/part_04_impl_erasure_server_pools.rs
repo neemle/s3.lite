@@ -248,12 +248,11 @@ impl erasureServerPools {
                                         if err.as_ref().is_some_and(isDataMovementSuperseded) {
                                             err = None;
                                         }
-                                        if let Some(e) = &err {
-                                            if isErrObjectNotFound(e) || isErrVersionNotFound(e) || isDataMovementOverWriteErr(e) {
+                                        if let Some(e) = &err
+                                            && (isErrObjectNotFound(e) || isErrVersionNotFound(e) || isDataMovementOverWriteErr(e)) {
                                                 ignore = true;
                                                 stopFn(0, None);
                                             }
-                                        }
                                         if !ignore {
                                             stopFn(version.Size, err.as_ref());
                                             failure = err.is_some();
@@ -296,8 +295,8 @@ impl erasureServerPools {
                                         }
                                         Ok(gr) => gr,
                                     };
-                                    if let Err(err) = z.decommissionObject(&ctx, idx, &bi.Name, &mut gr).await {
-                                        if !isDataMovementSuperseded(&err) {
+                                    if let Err(err) = z.decommissionObject(&ctx, idx, &bi.Name, &mut gr).await
+                                        && !isDataMovementSuperseded(&err) {
                                             if isErrObjectNotFound(&err) || isErrVersionNotFound(&err) || isDataMovementOverWriteErr(&err) {
                                                 ignore = true;
                                                 stopFn(0, None);
@@ -308,7 +307,6 @@ impl erasureServerPools {
                                             decomLogIf(&ctx, Some(&err), &[]);
                                             continue;
                                         }
-                                    }
                                     stopFn(version.Size, None);
                                     failure = false;
                                     break;
@@ -347,8 +345,8 @@ impl erasureServerPools {
                                 removed.fetch_add(n as i64, std::sync::atomic::Ordering::SeqCst);
                                 // The disposable usage cache is also excluded by the final
                                 // verification. Its unreadability still never counts as progress.
-                                if let Some(countErr) = countErr {
-                                    if bi.Name != z.sys().meta() || !entry.name.contains(dataUsageCacheName) {
+                                if let Some(countErr) = countErr
+                                    && (bi.Name != z.sys().meta() || !entry.name.contains(dataUsageCacheName)) {
                                         {
                                             // verifyOnce.Do(func() { verifyErr = countErr })
                                             let mut g = verifyErr.lock();
@@ -360,7 +358,6 @@ impl erasureServerPools {
                                             err = Some(countErr);
                                         }
                                     }
-                                }
                                 stopFn(0, err.as_ref());
                                 auditLogDecom(&ctx, "DecomDeleteObject", &bi.Name, &entry.name, "", err.as_ref()).await;
                                 if err.is_some() {

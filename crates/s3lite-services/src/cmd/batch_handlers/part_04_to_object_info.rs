@@ -238,8 +238,8 @@ impl BatchJobReplicateV1 {
             for req in r.pushAuthzRequests(&srcObjInfo) {
                 p.authorize(req).await?;
             }
-            if retry && !s3Type {
-                if let Err(err) = c
+            if retry && !s3Type
+                && let Err(err) = c
                     .StatObject(
                         ctx,
                         &tgtBucket,
@@ -251,12 +251,9 @@ impl BatchJobReplicateV1 {
                         },
                     )
                     .await
-                {
-                    if isErrMethodNotAllowed(&ErrorRespToObjectError(&err, &[&tgtBucket, &pathJoin(&[&tgtPrefix, &srcObject])])) {
+                    && isErrMethodNotAllowed(&ErrorRespToObjectError(&err, &[&tgtBucket, &pathJoin(&[&tgtPrefix, &srcObject])])) {
                         return Ok(());
                     }
-                }
-            }
 
             let mut versionID = srcObjInfo.VersionID.clone();
             let mut dmVersionID = String::new();

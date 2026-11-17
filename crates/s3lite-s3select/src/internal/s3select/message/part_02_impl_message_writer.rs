@@ -147,12 +147,11 @@ impl messageWriter {
             payload.Next(copiedLen);
 
             // If buffer is filled, flush it now!
-            if *bufLength - self.payloadBufferIndex.load(Ordering::SeqCst) == 0 {
-                if !self.flushRecords() {
+            if *bufLength - self.payloadBufferIndex.load(Ordering::SeqCst) == 0
+                && !self.flushRecords() {
                     ret = false;
                     break;
                 }
-            }
         }
         // defer bufPool.Put(payload)
         bufPool.Put(payload);

@@ -45,54 +45,45 @@ impl MetricsGroupV2 {
                             return Ok(vec![]);
                         }
                     }
-                    if metricsGroupOpts.dependGlobalAuthNPlugin {
-                        if app.iam.auth_n_plugin.read().is_none() {
+                    if metricsGroupOpts.dependGlobalAuthNPlugin
+                        && app.iam.auth_n_plugin.read().is_none() {
                             return Ok(vec![]);
                         }
-                    }
-                    if metricsGroupOpts.dependGlobalSiteReplicationSys {
-                        if !app.repl.site_replication_sys.isEnabled() {
+                    if metricsGroupOpts.dependGlobalSiteReplicationSys
+                        && !app.repl.site_replication_sys.isEnabled() {
                             return Ok(vec![]);
                         }
-                    }
-                    if metricsGroupOpts.dependGlobalNotificationSys {
-                        if app.notify.notification_sys.read().is_none() {
+                    if metricsGroupOpts.dependGlobalNotificationSys
+                        && app.notify.notification_sys.read().is_none() {
                             return Ok(vec![]);
                         }
-                    }
-                    if metricsGroupOpts.dependGlobalKMS {
-                        if app.cfg.kms.read().is_none() {
+                    if metricsGroupOpts.dependGlobalKMS
+                        && app.cfg.kms.read().is_none() {
                             return Ok(vec![]);
                         }
-                    }
-                    if metricsGroupOpts.dependGlobalLambdaTargetList {
-                        if app.notify.lambda_target_list.read().is_none() {
+                    if metricsGroupOpts.dependGlobalLambdaTargetList
+                        && app.notify.lambda_target_list.read().is_none() {
                             return Ok(vec![]);
                         }
-                    }
-                    if metricsGroupOpts.dependGlobalIAMSys {
-                        if app.iam.iam_sys.read().is_none() {
+                    if metricsGroupOpts.dependGlobalIAMSys
+                        && app.iam.iam_sys.read().is_none() {
                             return Ok(vec![]);
                         }
-                    }
-                    if metricsGroupOpts.dependGlobalLockServer {
-                        if app.infra.lock_server.read().is_none() {
+                    if metricsGroupOpts.dependGlobalLockServer
+                        && app.infra.lock_server.read().is_none() {
                             return Ok(vec![]);
                         }
-                    }
-                    if metricsGroupOpts.dependGlobalIsDistErasure {
-                        if !app.rt.is_dist_erasure.load(Ordering::SeqCst) {
+                    if metricsGroupOpts.dependGlobalIsDistErasure
+                        && !app.rt.is_dist_erasure.load(Ordering::SeqCst) {
                             return Ok(vec![]);
                         }
-                    }
                     if metricsGroupOpts.dependGlobalBackgroundHealState {
                         // TODO(port): globalBackgroundHealState is a non-nilable Arc in Rust
                     }
-                    if metricsGroupOpts.dependBucketTargetSys {
-                        if app.repl.bucket_target_sys.read().is_none() {
+                    if metricsGroupOpts.dependBucketTargetSys
+                        && app.repl.bucket_target_sys.read().is_none() {
                             return Ok(vec![]);
                         }
-                    }
                     Ok(s3lite_rt::block_on(read(GlobalContext.clone())))
                 }
             }),

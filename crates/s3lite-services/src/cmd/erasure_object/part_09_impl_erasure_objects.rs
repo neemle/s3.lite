@@ -364,11 +364,10 @@ impl erasureObjects {
             }
 
             for disk in storageDisks.iter() {
-                if let Some(d) = disk {
-                    if d.IsOnline() {
+                if let Some(d) = disk
+                    && d.IsOnline() {
                         continue;
                     }
-                }
                 self.addPartial(bucket, object, &opts.VersionID);
                 break;
             }

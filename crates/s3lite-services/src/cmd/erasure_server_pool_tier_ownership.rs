@@ -195,11 +195,10 @@ impl erasureServerPools {
             };
             fi.SetTierFreeVersion();
             let err = record.disk.DeleteVersion(ctx, StoragePath::new(bucket.to_string(), object.to_string()), fi, DeleteVersionOpts { forceDelMarker: false, opts: DeleteOptions::default() }).await;
-            if let Err(err) = err {
-                if !s3lite_errkit::has(&err, &StorageError::FileNotFound) && !s3lite_errkit::has(&err, &StorageError::FileVersionNotFound) {
+            if let Err(err) = err
+                && !s3lite_errkit::has(&err, &StorageError::FileNotFound) && !s3lite_errkit::has(&err, &StorageError::FileVersionNotFound) {
                     return Err(err);
                 }
-            }
         }
         Ok(())
     }

@@ -171,11 +171,10 @@ pub async fn authenticateSSHConnection(gw: &GatewayCtx, login: &str, key: Option
     }
 
     let svcLogin = login.strip_suffix("=svc");
-    if svcLogin.is_none() && gw.env().ldap_enabled() {
-        if let Ok(creds) = processLDAPAuthentication(gw, key, pass, login).await {
+    if svcLogin.is_none() && gw.env().ldap_enabled()
+        && let Ok(creds) = processLDAPAuthentication(gw, key, pass, login).await {
             return Ok(creds);
         }
-    }
     internalAuth(gw, svcLogin.unwrap_or(login), login, key, pass).await
 }
 

@@ -105,12 +105,11 @@ impl objectAPIHandlers {
         // Only a caller authorized to replicate this object may read SSE-C
         // attributes without presenting the customer key. The header alone is
         // client controlled, so it cannot stand in for that authorization.
-        if crypto::SSEC.IsEncrypted(&objInfo.UserDefined) && !isReplicaTrusted(&ctx) {
-            if let Err(err) = crypto::SSEC.UnsealObjectKey(&r.Header, &objInfo.UserDefined, bucket, object) {
+        if crypto::SSEC.IsEncrypted(&objInfo.UserDefined) && !isReplicaTrusted(&ctx)
+            && let Err(err) = crypto::SSEC.UnsealObjectKey(&r.Header, &objInfo.UserDefined, bucket, object) {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
                 return;
             }
-        }
 
         let mut OA = getObjectAttributesResponse::default();
 

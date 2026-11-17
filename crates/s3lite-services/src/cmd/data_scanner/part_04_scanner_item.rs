@@ -246,11 +246,10 @@ impl scannerItem {
         'eventLoop: for (idx, event) in events.iter().enumerate() {
             let oi = objInfos[idx].clone();
             let actualSz = oi.GetActualSize();
-            if i.debug {
-                if let Err(e) = &actualSz {
+            if i.debug
+                && let Err(e) = &actualSz {
                     scannerLogIf(ctx, &e, &[]);
                 }
-            }
             let actualSz = actualSz.unwrap_or_default();
             let mut size = actualSz;
             match event.Action {
@@ -324,11 +323,10 @@ impl scannerItem {
             cumulativeSize += size;
         }
 
-        if toDel.len() > 0 {
-            if let Some(es) = app().ilm.expiry_state.read().as_ref() {
+        if toDel.len() > 0
+            && let Some(es) = app().ilm.expiry_state.read().as_ref() {
                 es.enqueueNoncurrentVersions(&i.bucket, toDel, noncurrentEvents);
             }
-        }
         i.alertExcessiveVersions(svc, remainingVersions as usize, cumulativeSize);
     }
 }

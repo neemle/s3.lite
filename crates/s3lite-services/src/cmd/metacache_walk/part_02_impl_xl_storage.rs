@@ -79,11 +79,10 @@ pub async fn xlStorageWalkDir(s: &xlStorage, ctx: &Ctx, opts: WalkDirOptions, wr
                 }
                 Err(_) => {
                     let sterr = Lstat(&*s.host, &pathJoin(&[&volumeDir, &opts.BaseDir, xlStorageFormatFile]));
-                    if let Ok(stt) = sterr {
-                        if stt.is_file() {
+                    if let Ok(stt) = sterr
+                        && stt.is_file() {
                             return Err(anyhow::Error::new(StorageError::FileNotFound));
                         }
-                    }
                 }
             }
         }

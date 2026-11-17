@@ -177,11 +177,10 @@ impl BatchJobExpireFilter {
             return false;
         }
 
-        if let Some(createdBefore) = self.CreatedBefore.as_ref() {
-            if !(obj.ModTime < *createdBefore) {
+        if let Some(createdBefore) = self.CreatedBefore.as_ref()
+            && !(obj.ModTime < *createdBefore) {
                 return false;
             }
-        }
 
         if self.Tags.len() > 0 && !obj.DeleteMarker {
             // Only parse object tags if tags filter is specified.
@@ -261,15 +260,14 @@ impl BatchJobExpireFilter {
         }
         self.Purge.Validate()?;
         self.Size.Validate()?;
-        if let Some(createdBefore) = self.CreatedBefore.as_ref() {
-            if !(*createdBefore < Timestamp::now()) {
+        if let Some(createdBefore) = self.CreatedBefore.as_ref()
+            && !(*createdBefore < Timestamp::now()) {
                 return Err(BatchJobYamlErr {
                     line: self.line,
                     col: self.col,
                     msg: "CreatedBefore is in the future".to_string(),
                 }.into());
             }
-        }
         Ok(())
     }
 }

@@ -343,8 +343,8 @@ pub fn newHealFormatSets(refFormat: &formatErasureV3, setCount: usize, setDriveC
     }
     for i in 0..refFormat.Erasure.Sets.len() {
         for j in 0..refFormat.Erasure.Sets[i].len() {
-            if let Some(e) = &errs[i * setDriveCount + j] {
-                if s3lite_errkit::has(e, &StorageError::UnformattedDisk) {
+            if let Some(e) = &errs[i * setDriveCount + j]
+                && s3lite_errkit::has(e, &StorageError::UnformattedDisk) {
                     let mut nf = formatErasureV3::default();
                     nf.formatMetaV1.ID = refFormat.formatMetaV1.ID.clone();
                     nf.formatMetaV1.Format = refFormat.formatMetaV1.Format.clone();
@@ -355,14 +355,11 @@ pub fn newHealFormatSets(refFormat: &formatErasureV3, setCount: usize, setDriveC
                     nf.Erasure.DistributionAlgo = refFormat.Erasure.DistributionAlgo.clone();
                     newFormats[i][j] = Some(nf);
                 }
-            }
-            if let Some(format) = &formats[i * setDriveCount + j] {
-                if errs[i * setDriveCount + j].is_none() {
-                    if format.Info.Endpoint != "" {
+            if let Some(format) = &formats[i * setDriveCount + j]
+                && errs[i * setDriveCount + j].is_none()
+                    && format.Info.Endpoint != "" {
                         currentDisksInfo[i][j] = format.Info.clone();
                     }
-                }
-            }
         }
     }
     (newFormats, currentDisksInfo)

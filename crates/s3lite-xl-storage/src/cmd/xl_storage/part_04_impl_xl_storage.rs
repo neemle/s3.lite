@@ -147,11 +147,10 @@ impl xlStorage {
         let s = self;
         for volume in volumes.iter() {
             let r = s.MakeVol(ctx, volume).await;
-            if let Err(err) = &r {
-                if !s3lite_errkit::has(err, &StorageError::VolumeExists) {
+            if let Err(err) = &r
+                && !s3lite_errkit::has(err, &StorageError::VolumeExists) {
                     return r;
                 }
-            }
             diskHealthCheckOK(ctx, r.as_ref().err());
         }
         Ok(())

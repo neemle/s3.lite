@@ -48,12 +48,11 @@ pub async fn saveIAMFormat(ctx: &Ctx, store: &dyn IAMStorageAPI) -> Result<()> {
     bootstrapTraceMsgLegacy("Load IAM format file");
     let mut iamFmt = iamFormat::default();
     let path = getIAMFormatFilePath();
-    if let Err(err) = store.loadIAMConfig(ctx, &mut iamFmt, &path).await {
-        if !s3lite_errkit::has(&err, &ConfigError::NotFound) {
+    if let Err(err) = store.loadIAMConfig(ctx, &mut iamFmt, &path).await
+        && !s3lite_errkit::has(&err, &ConfigError::NotFound) {
             // if IAM format
             return Err(err);
         }
-    }
 
     if iamFmt.Version >= iamFormatVersion1 {
         // Nothing to do.

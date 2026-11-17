@@ -182,11 +182,10 @@ impl s3UnsignedChunkedReader {
             return Ok(None);
         }
         // read final terminator.
-        if let Err(err) = self.mustRead(&[b'\r', b'\n']).await {
-            if !sv4IsEOF(&err) {
+        if let Err(err) = self.mustRead(&[b'\r', b'\n']).await
+            && !sv4IsEOF(&err) {
                 return Err(err);
             }
-        }
 
         Ok(Some(Bytes::from(payload)))
     }

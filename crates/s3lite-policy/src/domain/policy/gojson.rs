@@ -269,12 +269,11 @@ impl<'a> Sc<'a> {
         if !(0xD800..0xDC00).contains(&hi) {
             return Ok(char::from_u32(hi).unwrap_or('\u{FFFD}'));
         }
-        if self.b[self.i..].starts_with(b"\\u") {
-            if let Some(lo) = self.hex_at(self.i + 2).filter(|lo| (0xDC00..0xE000).contains(lo)) {
+        if self.b[self.i..].starts_with(b"\\u")
+            && let Some(lo) = self.hex_at(self.i + 2).filter(|lo| (0xDC00..0xE000).contains(lo)) {
                 self.i += 6;
                 return Ok(char::from_u32(0x10000 + ((hi - 0xD800) << 10) + (lo - 0xDC00)).unwrap_or('\u{FFFD}'));
             }
-        }
         Ok('\u{FFFD}')
     }
 

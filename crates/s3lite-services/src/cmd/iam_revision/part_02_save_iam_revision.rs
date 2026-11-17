@@ -92,11 +92,10 @@ pub async fn saveIAMRevision(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str, i
         let op = item.downcast_mut::<iamIdentityEdit>().unwrap();
         let mut current = UserIdentity::default();
         let err = store.loadIAMConfig(&ctx, &mut current, path).await;
-        if let Err(e) = &err {
-            if s3lite_errkit::has(e, &ConfigError::NotFound) {
+        if let Err(e) = &err
+            && s3lite_errkit::has(e, &ConfigError::NotFound) {
                 return Err(anyhow::Error::new(IamRevisionError::IdentityGone));
             }
-        }
         err?;
         if current.Deleted {
             let (origin, replicated) = iamReplicationTime(&ctx);
@@ -175,11 +174,10 @@ pub async fn saveIAMRevision(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str, i
         let op = item.downcast_mut::<iamGroupRevocation>().unwrap();
         groupRevocation = Some(RevSendPtr(op as *mut iamGroupRevocation));
         let mut group = GroupInfo::default();
-        if let Err(err) = store.loadIAMConfig(&ctx, &mut group, path).await {
-            if !s3lite_errkit::has(&err, &ConfigError::NotFound) {
+        if let Err(err) = store.loadIAMConfig(&ctx, &mut group, path).await
+            && !s3lite_errkit::has(&err, &ConfigError::NotFound) {
                 return Err(err);
             }
-        }
         if op.requireEmpty && !group.Deleted {
             for member in &group.Members {
                 let r = store.revisionIndex().get(&getUserIdentityPath(member, regUser));
@@ -207,28 +205,25 @@ pub async fn saveIAMRevision(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str, i
     if let Some(v) = item.downcast_mut::<UserIdentity>() {
         at = v.UpdatedAt.clone();
         deleted = v.Deleted;
-        if let Some(boundary) = ctx.value::<iamRecordBoundary>().map(|v| v.0) {
-            if boundary.is_after(&v.RevokedBefore) {
+        if let Some(boundary) = ctx.value::<iamRecordBoundary>().map(|v| v.0)
+            && boundary.is_after(&v.RevokedBefore) {
                 v.RevokedBefore = boundary;
             }
-        }
         if previous.RevokedBefore.is_after(&v.RevokedBefore) {
             v.RevokedBefore = previous.RevokedBefore.clone();
         }
     } else if let Some(v) = item.downcast_mut::<GroupInfo>() {
         deleted = v.Deleted;
-        if let Some(boundary) = ctx.value::<iamRecordBoundary>().map(|v| v.0) {
-            if boundary.is_after(&v.RevokedBefore) {
+        if let Some(boundary) = ctx.value::<iamRecordBoundary>().map(|v| v.0)
+            && boundary.is_after(&v.RevokedBefore) {
                 v.RevokedBefore = boundary;
             }
-        }
         if !deleted {
             let mut group = GroupInfo::default();
-            if let Err(err) = store.loadIAMConfig(&ctx, &mut group, path).await {
-                if !s3lite_errkit::has(&err, &ConfigError::NotFound) {
+            if let Err(err) = store.loadIAMConfig(&ctx, &mut group, path).await
+                && !s3lite_errkit::has(&err, &ConfigError::NotFound) {
                     return Err(err);
                 }
-            }
             mergeIAMGroupMutation(&ctx, &group, v);
         }
         if previous.RevokedBefore.is_after(&v.RevokedBefore) {
@@ -329,13 +324,12 @@ pub async fn saveIAMRevision(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str, i
             checkIAMParentRevision(&AuthCtx::global(), &ctx, store, &v.Credentials).await?;
         }
     }
-    if let Some(v) = item.downcast_mut::<GroupInfo>() {
-        if deleted {
+    if let Some(v) = item.downcast_mut::<GroupInfo>()
+        && deleted {
             v.RevokedBefore = at.clone();
             v.Members = Vec::new();
             v.MemberGrants = HashMap::new();
         }
-    }
     if item.is::<MappedPolicy>() && !deleted {
         let parentPath = iamMappingParentPath(path);
         if parentPath != "" {
@@ -360,11 +354,10 @@ pub async fn saveIAMRevision(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str, i
             return Err(anyhow::Error::new(IamRevisionError::RevocationRetained));
         }
     }
-    if let Some(groupRevocation) = groupRevocation {
-        if unsafe { (*groupRevocation.0).retained } {
+    if let Some(groupRevocation) = groupRevocation
+        && unsafe { (*groupRevocation.0).retained } {
             return Err(anyhow::Error::new(IamRevisionError::RevocationRetained));
         }
-    }
     Ok(())
 }
 

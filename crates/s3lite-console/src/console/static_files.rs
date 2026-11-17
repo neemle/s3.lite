@@ -11,11 +11,10 @@ pub const DEFAULT_DIST: &str = "web/ng/dist/s3lite-console/browser";
 
 /// resolve_console_dir picks S3LITE_CONSOLE_DIR, then ./<DEFAULT_DIST>, then <source tree>/<DEFAULT_DIST>.
 pub fn resolve_console_dir() -> PathBuf {
-    if let Ok(d) = std::env::var(CONSOLE_DIR_ENV) {
-        if !d.is_empty() {
+    if let Ok(d) = std::env::var(CONSOLE_DIR_ENV)
+        && !d.is_empty() {
             return PathBuf::from(d);
         }
-    }
     let local = PathBuf::from(DEFAULT_DIST);
     if local.join("index.html").is_file() {
         return local;
@@ -78,11 +77,10 @@ fn missing_ui(root: &Path) -> Resp {
 /// serve answers GET/HEAD requests for the Angular app.
 pub async fn serve(root: &Path, request_path: &str) -> Resp {
     if let Some(p) = safe_join(root, request_path) {
-        if p.is_file() {
-            if let Some(r) = file_response(&p, p.file_name().map(|n| n == "index.html").unwrap_or(false)).await {
+        if p.is_file()
+            && let Some(r) = file_response(&p, p.file_name().map(|n| n == "index.html").unwrap_or(false)).await {
                 return r;
             }
-        }
     } else {
         return http::text(400, "bad path");
     }

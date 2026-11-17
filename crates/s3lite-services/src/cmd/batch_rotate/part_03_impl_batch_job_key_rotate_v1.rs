@@ -118,13 +118,11 @@ impl BatchJobKeyRotateV1 {
                 // None of the provided metadata filters match skip the object.
                 return false;
             }
-            if filter.KMSKeyID != "" {
-                if let Some(v) = info.Metadata.get(xhttp::AmzServerSideEncryptionKmsID) {
-                    if v.strip_prefix(crypto::ARNPrefix).unwrap_or(v) != filter.KMSKeyID {
+            if filter.KMSKeyID != ""
+                && let Some(v) = info.Metadata.get(xhttp::AmzServerSideEncryptionKmsID)
+                    && v.strip_prefix(crypto::ARNPrefix).unwrap_or(v) != filter.KMSKeyID {
                         return false;
                     }
-                }
-            }
             true
         };
 
@@ -204,11 +202,10 @@ impl BatchJobKeyRotateV1 {
                 while attempts <= retryAttempts {
                     let stopFn = app.batch.batch_jobs_metrics.trace(batchJobMetricKeyRotation, &job.ID, attempts);
                     let mut err = r.KeyRotate(&ctx, &*apiArc, result.clone(), BatchActor { app, sub: job.Submitter.as_ref().unwrap() }).await.err();
-                    if let Some(e) = &err {
-                        if s3lite_errkit::has(e, &errBatchRotateMoving) {
+                    if let Some(e) = &err
+                        && s3lite_errkit::has(e, &errBatchRotateMoving) {
                             err = batchUnavailable("object is being moved", err);
                         }
-                    }
                     stopFn(&result, err.as_ref());
                     let err = match err {
                         None => {
@@ -273,8 +270,8 @@ impl BatchJobKeyRotateV1 {
             // The walk ended: its last key is done.
             progress.finish();
         }
-        if let Some(cause) = cause {
-            if !ri.get().refused() {
+        if let Some(cause) = cause
+            && !ri.get().refused() {
                 if isBatchJobUnavailable(&cause) {
                     let res = ri.get().savePaused(app, BatchRun { ctx: &ctx, api: api, job: &job }, cause).await;
                     cancelCause.cancel_with_cause(None);
@@ -288,7 +285,6 @@ impl BatchJobKeyRotateV1 {
                 cancelCause.cancel_with_cause(None);
                 return Err(cause);
             }
-        }
 
         if !ri.get().refused() {
             let rin = ri.get();

@@ -215,8 +215,8 @@ impl DRWMutex {
                     }
                     _ = &mut refreshTimer => {
                         let r = refreshLock(&ctx, &clnt, &id, &source, quorum).await;
-                        if let Ok(noQuorum) = r {
-                            if noQuorum {
+                        if let Ok(noQuorum) = r
+                            && noQuorum {
                                 // Clean the lock locally and in remote nodes
                                 forceUnlock(&ctx, &clnt, &id).await;
                                 // Execute the caller lock loss callback
@@ -225,7 +225,6 @@ impl DRWMutex {
                                 }
                                 return;
                             }
-                        }
 
                         refreshTimer.as_mut().reset(tokio::time::Instant::now() + refreshInterval);
                     }

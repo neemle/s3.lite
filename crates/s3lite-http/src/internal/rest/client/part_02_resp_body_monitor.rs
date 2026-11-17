@@ -45,13 +45,12 @@ impl IoCloser for respBodyMonitor {
 
 impl respBodyMonitor {
     pub fn errorStatus(&self, err: Option<&Error>) {
-        if let Some(err) = err {
-            if xnet::IsNetworkOrHostDown(err, self.expectTimeouts) {
+        if let Some(err) = err
+            && xnet::IsNetworkOrHostDown(err, self.expectTimeouts) {
                 self.errorStatusOnce.call_once(|| {
                     globalStats.errs.fetch_add(1, Ordering::SeqCst);
                 });
             }
-        }
     }
 }
 
@@ -131,15 +130,14 @@ pub(super) fn DumpRequestOut(req: &HttpRequest, body: bool) -> Result<Vec<u8>> {
     }
     dumpHeaders(&mut out, &req.Header);
     out.extend_from_slice(b"\r\n");
-    if body {
-        if let Some(gb) = &req.GetBody {
+    if body
+        && let Some(gb) = &req.GetBody {
             let mut r = gb()?;
             let mut b = Vec::new();
             r.read_to_end(&mut b)?;
             let _ = r.Close();
             out.extend_from_slice(&b);
         }
-    }
     Ok(out)
 }
 

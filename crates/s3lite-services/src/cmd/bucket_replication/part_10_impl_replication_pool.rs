@@ -90,18 +90,15 @@ impl ReplicationPool {
             return;
         }
         let mut sent = false;
-        if let Some(h) = &healCh {
-            if h.try_send(Box::new(ri.clone())).is_ok() {
+        if let Some(h) = &healCh
+            && h.try_send(Box::new(ri.clone())).is_ok() {
                 sent = true;
             }
-        }
-        if !sent {
-            if let Some(c) = &ch {
-                if c.try_send(Box::new(ri.clone())).is_ok() {
+        if !sent
+            && let Some(c) = &ch
+                && c.try_send(Box::new(ri.clone())).is_ok() {
                     sent = true;
                 }
-            }
-        }
         if !sent {
             p.queueMRFSave(ri.ToMRFEntry());
             let (prio, mut maxWorkers);

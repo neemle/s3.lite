@@ -100,11 +100,10 @@ pub use s3lite_types::reloc::iam::iamRevision;
 pub async fn loadIAMRevision(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str) -> Result<iamRevision> {
     let mut r = iamRevision::default();
     let mut err = store.loadIAMConfig(ctx, &mut r, path).await;
-    if let Err(e) = &err {
-        if s3lite_errkit::has(e, &ConfigError::NotFound) {
+    if let Err(e) = &err
+        && s3lite_errkit::has(e, &ConfigError::NotFound) {
             err = Ok(());
         }
-    }
     err.map(|_| r)
 }
 

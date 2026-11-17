@@ -53,11 +53,10 @@ pub fn toAPIError(ctx: &Ctx, err: impl std::borrow::Borrow<Error>) -> APIError {
     // message, matching S3 (e.g. "The CRC32 you specified did not match the
     // calculated checksum."). Falls through to the generic table description
     // when the algorithm is unknown.
-    if let Some(checksumMismatch) = s3lite_errkit::find::<_, hash::ChecksumMismatch>(err) {
-        if checksumMismatch.Algorithm != "" {
+    if let Some(checksumMismatch) = s3lite_errkit::find::<_, hash::ChecksumMismatch>(err)
+        && checksumMismatch.Algorithm != "" {
             apiErr.Description = format!("The {} you specified did not match the calculated checksum.", checksumMismatch.Algorithm);
         }
-    }
     match apiErr.Code.as_str() {
         "NotImplemented" => {
             apiErr = APIError {

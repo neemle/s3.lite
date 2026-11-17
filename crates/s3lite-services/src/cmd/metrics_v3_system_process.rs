@@ -114,12 +114,11 @@ pub fn loadProcessMetrics(app: &AppState, ctx: &Ctx, m: &mut MetricValues, c: &m
 
     loadProcFSMetrics(ctx, m);
 
-    if app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
-        if let Some(lockServer) = app.infra.lock_server.read().as_ref() {
+    if app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst)
+        && let Some(lockServer) = app.infra.lock_server.read().as_ref() {
             let st = lockServer.stats();
             m.Set(processLocksReadTotal, st.Reads as f64, &[]);
             m.Set(processLocksWriteTotal, st.Writes as f64, &[]);
         }
-    }
     Ok(())
 }

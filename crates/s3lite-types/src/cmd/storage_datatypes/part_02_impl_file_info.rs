@@ -239,12 +239,11 @@ impl RenameDataInlineHandlerParams {
     // Recycle will reuse the memory allocated for the FileInfo data.
     pub fn Recycle(&mut self) {
         let fi = &mut self.RenameDataHandlerParams.FI;
-        if let Some(d) = &fi.Data {
-            if d.capacity() >= xioutil::SmallBlock {
+        if let Some(d) = &fi.Data
+            && d.capacity() >= xioutil::SmallBlock {
                 crate::cmd::byte_pool::PutByteBuffer(fi.Data.take().unwrap());
                 fi.Data = None;
             }
-        }
     }
 }
 

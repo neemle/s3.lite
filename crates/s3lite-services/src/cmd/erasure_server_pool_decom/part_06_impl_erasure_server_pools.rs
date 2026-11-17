@@ -212,11 +212,10 @@ impl erasureServerPools {
             pathJoin(&[self.sys().meta(), sysConfigPrefix]),
             pathJoin(&[self.sys().meta(), bucketMetaPrefix]),
         ] {
-            if let Err(err) = self.MakeBucket(ctx, &metaBucket, MakeBucketOptions::default()).await {
-                if s3lite_errkit::find::<_, BucketExists>(&err).is_none() {
+            if let Err(err) = self.MakeBucket(ctx, &metaBucket, MakeBucketOptions::default()).await
+                && s3lite_errkit::find::<_, BucketExists>(&err).is_none() {
                     return Err(err);
                 }
-            }
         }
 
         let _g = self.poolMetaMutex.write().await;

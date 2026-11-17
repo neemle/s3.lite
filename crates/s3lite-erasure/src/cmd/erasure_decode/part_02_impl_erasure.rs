@@ -76,13 +76,11 @@ impl Erasure {
             if bufs.len() > 0 {
                 // Set only if there are be enough data for reconstruction.
                 // and only for expected errors, also set once.
-                if let Some(err) = err {
-                    if s3lite_errkit::has(&err, &StorageError::FileNotFound) || s3lite_errkit::has(&err, &StorageError::FileCorrupt) {
-                        if derr.is_none() {
+                if let Some(err) = err
+                    && (s3lite_errkit::has(&err, &StorageError::FileNotFound) || s3lite_errkit::has(&err, &StorageError::FileCorrupt))
+                        && derr.is_none() {
                             *derr = Some(err);
                         }
-                    }
-                }
             } else if let Some(err) = err {
                 // For all errors that cannot be reconstructed fail the read operation.
                 return Err((-1, Some(err)));
@@ -129,13 +127,11 @@ impl Erasure {
             let (b, err) = reader.Read(bufs).await;
             bufs = b;
             if bufs.len() > 0 {
-                if let Some(err) = err {
-                    if s3lite_errkit::has(&err, &StorageError::FileNotFound) || s3lite_errkit::has(&err, &StorageError::FileCorrupt) {
-                        if derr.is_none() {
+                if let Some(err) = err
+                    && (s3lite_errkit::has(&err, &StorageError::FileNotFound) || s3lite_errkit::has(&err, &StorageError::FileCorrupt))
+                        && derr.is_none() {
                             derr = Some(err);
                         }
-                    }
-                }
             } else if let Some(err) = err {
                 reader.Done();
                 return Err(err);

@@ -306,11 +306,10 @@ impl Response {
         let mut out = Vec::new();
         for line in self.Header.Values("Set-Cookie") {
             let mut parts = line.split(';');
-            if let Some(first) = parts.next() {
-                if let Some((n, v)) = first.trim().split_once('=') {
+            if let Some(first) = parts.next()
+                && let Some((n, v)) = first.trim().split_once('=') {
                     out.push(Cookie { Name: n.to_string(), Value: v.to_string(), Raw: line.clone(), ..Default::default() });
                 }
-            }
         }
         out
     }

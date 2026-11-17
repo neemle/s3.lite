@@ -62,14 +62,13 @@ pub fn bgFormatErasureCleanupTmp(host: RootXlStorageHost, diskPath: &str, sys: &
     // temporary objects from one of the previous runs of s3.lite.
     let tmpID = mustGetUUID();
     let tmpOld = pathJoin(&[diskPath, &(sys.tmp().to_string() + "-old"), &tmpID]);
-    if let Err(err) = renameAll(&host, &pathJoin(&[diskPath, sys.tmp()]), &tmpOld, diskPath) {
-        if !s3lite_errkit::has(&err, &StorageError::FileNotFound) {
+    if let Err(err) = renameAll(&host, &pathJoin(&[diskPath, sys.tmp()]), &tmpOld, diskPath)
+        && !s3lite_errkit::has(&err, &StorageError::FileNotFound) {
             storageLogIf(&GlobalContext, Some(&anyhow!("unable to rename ({} -> {}) {}, drive may be faulty, please investigate",
                 pathJoin(&[diskPath, sys.tmp()]),
                 tmpOld,
                 osErrToFileErr(Some(err)).unwrap())), &[]);
         }
-    }
 
     if let Err(err) = mkdirAll(&host, &pathJoin(&[diskPath, sys.trash()]), FileMode(0o777), diskPath) {
         storageLogIf(&GlobalContext, Some(&anyhow!("unable to create ({}) {}, drive may be faulty, please investigate",
@@ -161,8 +160,8 @@ pub async fn connectLoadInitFormats(deps: &ObjectLayerDeps, verboseLogging: bool
     }
 
     for (i, err) in sErrs.iter().enumerate() {
-        if let Some(err) = err {
-            if !s3lite_errkit::has(err, &StorageError::XLBackend) && !s3lite_errkit::has(err, &StorageError::UnformattedDisk) {
+        if let Some(err) = err
+            && !s3lite_errkit::has(err, &StorageError::XLBackend) && !s3lite_errkit::has(err, &StorageError::UnformattedDisk) {
                 if s3lite_errkit::has(err, &StorageError::DiskNotFound) && verboseLogging {
                     if deps.rt.endpoints.read().NEndpoints() > 1 {
                         logger::Info("Unable to connect to %s: %v, will be retried", &[&endpoints[i].String(), &format!("{:?}", isServerResolvable(deps.infra, &endpoints[i], Duration::from_secs(1)).await.err())]);
@@ -177,7 +176,6 @@ pub async fn connectLoadInitFormats(deps: &ObjectLayerDeps, verboseLogging: bool
                     }
                 }
             }
-        }
     }
 
     // Pre-emptively check if one of the formatted disks

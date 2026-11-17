@@ -90,11 +90,10 @@ impl erasureServerPools {
         }
 
         let res = self.CopyObject_tail(ctx, srcBucket, srcObject, dstBucket, dstObject, &mut srcInfo, srcOpts, dstOpts, cpSrcDstSame, poolIdx).await;
-        if retire {
-            if let Ok(objInfo) = &res {
+        if retire
+            && let Ok(objInfo) = &res {
                 self.retireReplicaCopies(ctx, dstBucket, dstObject, poolIdx as usize, objInfo).await?;
             }
-        }
         res
     }
 
@@ -211,14 +210,13 @@ impl erasureServerPools {
         opts.setBucketMeta(ctx).await;
 
         let (mut merged, err) = self.arc().listPath(ctx, &mut opts).await;
-        if let Some(e) = &err {
-            if !s3lite_errkit::is_stream_end(e) {
+        if let Some(e) = &err
+            && !s3lite_errkit::is_stream_end(e) {
                 if !isErrBucketNotFound(e) {
                     storageLogOnceIf(ctx, Some(e), &format!("erasure-list-objects-path-{}", bucket), &[]);
                 }
                 return Err(toObjectErr(err.unwrap(), &[bucket]));
             }
-        }
         // defer merged.truncate(0) // Release when returning
         let res: Result<ListObjectVersionsInfo> = async {
             if contextCanceled(ctx) {

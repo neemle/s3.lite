@@ -179,15 +179,14 @@ pub async fn applyExpiryOnNonTransitionedObjects(ctx: &Ctx, objLayer: Arc<dyn Ob
     .await;
 
     // defer func() { if !ok { return }; ... }()
-    if ok {
-        if lcEvent.Action != lifecycle::NoneAction {
+    if ok
+        && lcEvent.Action != lifecycle::NoneAction {
             let mut numVersions: u64 = 1;
             if lcEvent.Action.DeleteAll() {
                 numVersions = purge.lock().Removed as u64;
             }
             timeILM(numVersions);
         }
-    }
     ok
 }
 

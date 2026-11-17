@@ -113,13 +113,11 @@ pub fn httpTracerMiddleware(app: &'static AppState, h: http::Handler) -> http::H
                 nodeName = app.rt.local_node_name.read().clone();
             }
             // net.SplitHostPort(nodeName)
-            if let Some((host, port)) = nodeName.clone().rsplit_once(':') {
-                if !host.contains(':') || (host.starts_with('[') && host.ends_with(']')) {
-                    if port == "443" || port == "80" {
+            if let Some((host, port)) = nodeName.clone().rsplit_once(':')
+                && (!host.contains(':') || (host.starts_with('[') && host.ends_with(']')))
+                    && (port == "443" || port == "80") {
                         nodeName = host.trim_start_matches('[').trim_end_matches(']').to_string();
                     }
-                }
-            }
 
             // Calculate reqPath
             let mut reqPath = r.URL.RawPath.clone();

@@ -125,12 +125,11 @@ impl HTTPConsoleLoggerSys {
         {
             let _g = sys.RWMutex.read();
             sys.logBuf.lock().Do(|p| {
-                if let Some(lg) = p {
-                    if lg.SendLog(node, logKind) {
+                if let Some(lg) = p
+                    && lg.SendLog(node, logKind) {
                         lastN[cnt % last] = lg.clone();
                         cnt += 1;
                     }
-                }
             });
         }
         // send last n console log messages in order filtered by node
@@ -183,11 +182,10 @@ impl HTTPConsoleLoggerSys {
         {
             let _g = sys.RWMutex.read();
             sys.logBuf.lock().Do(|p| {
-                if let Some(lg) = p {
-                    if lg.Entry != log::Entry::default() {
+                if let Some(lg) = p
+                    && lg.Entry != log::Entry::default() {
                         logs.push(lg.Entry.clone());
                     }
-                }
             });
         }
 

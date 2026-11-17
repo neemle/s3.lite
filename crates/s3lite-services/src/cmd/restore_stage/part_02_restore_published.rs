@@ -75,11 +75,10 @@ impl erasureObjects {
     // caller must then converge, see convergeRestore.
     pub async fn commitRestore(&self, ctx: &Ctx, bucket: &str, object: &str, st: &restoreStage, opts: &ObjectOptions, placed: Option<Arc<dyn Fn(Ctx) -> BoxFuture<'static, Result<()>> + Send + Sync>>) -> (Option<restorePublication>, Option<Error>) {
         let er = self;
-        if let Some(placed) = &placed {
-            if let Err(err) = placed(ctx.clone()).await {
+        if let Some(placed) = &placed
+            && let Err(err) = placed(ctx.clone()).await {
                 return (None, Some(err));
             }
-        }
         let r#gen = match er.readRestoreGeneration(ctx, bucket, object, &st.versionID).await {
             Err(err) => return (None, Some(toObjectErr(err, &[bucket, object, &st.versionID]))),
             Ok(g) => g,
@@ -88,11 +87,10 @@ impl erasureObjects {
             return (None, Some(toObjectErr(RequestError::MethodNotAllowed.into(), &[bucket, object])));
         }
         let a = opts.Transition.attempt.clone();
-        if let Some(a) = &a {
-            if !a.ownsGeneration(&r#gen, bucket, object) {
+        if let Some(a) = &a
+            && !a.ownsGeneration(&r#gen, bucket, object) {
                 return (None, Some(anyhow::Error::new(RestoreError::RestoreSuperseded)));
             }
-        }
         if !restoreSameContent(&st.fi, &r#gen.fi) {
             // Replaced, or its tier copy or layout changed since the download.
             return (None, Some(InvalidObjectState { Bucket: bucket.to_string(), Object: object.to_string(), ..Default::default() }.into()));

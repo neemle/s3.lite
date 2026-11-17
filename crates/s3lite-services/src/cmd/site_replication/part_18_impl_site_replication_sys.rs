@@ -44,11 +44,10 @@ impl SiteReplicationSys {
         let latestCorsConfig = latestState.encodedPayload();
 
         for (dID, bStatus) in bs.iter() {
-            if let Ok(currentState) = corsReplicationStateFromInfo(&bStatus.meta.SRBucketInfo) {
-                if equalCORSReplicationStates(&latestState, &currentState) {
+            if let Ok(currentState) = corsReplicationStateFromInfo(&bStatus.meta.SRBucketInfo)
+                && equalCORSReplicationStates(&latestState, &currentState) {
                     continue;
                 }
-            }
             if *dID == globalDeploymentID() {
                 if let Err(err) = self.PeerBucketCorsConfigHandler(bucket, latestCorsConfig.clone(), latestState.updatedAt).await {
                     replLogIf(&GlobalContext, anyhow!("Unable to heal CORS metadata from peer site {} : {}", latestPeerName, err), &[]);
@@ -70,15 +69,14 @@ impl SiteReplicationSys {
                     ..Default::default()
                 })
                 .await;
-            if let Err(err) = err {
-                if let Err(e) = state.annotatePeerErr(
+            if let Err(err) = err
+                && let Err(e) = state.annotatePeerErr(
                     &peerName,
                     replicateBucketMetadata,
                     Err(anyhow!("Unable to heal CORS config metadata for peer {} from peer {} : {}", peerName, latestPeerName, err)),
                 ) {
                     replLogIf(&GlobalContext, e, &[]);
                 }
-            }
         }
         Ok(())
     }
@@ -298,21 +296,19 @@ impl SiteReplicationSys {
             }
         }
 
-        if let Some(rcfg) = &rcfg {
-            if !replMismatch {
+        if let Some(rcfg) = &rcfg
+            && !replMismatch {
                 // validate remote targets on current cluster for this bucket
                 let (_, apiErr) = validateReplicationDestination(repl, &GlobalContext, bucket, rcfg, Some(opts)).await;
                 if apiErr != *noError {
                     replMismatch = true;
                 }
             }
-        }
 
-        if replMismatch {
-            if let Err(e) = state.annotateErr(configureReplication, self.PeerBucketConfigureReplHandler(repl, bucket).await) {
+        if replMismatch
+            && let Err(e) = state.annotateErr(configureReplication, self.PeerBucketConfigureReplHandler(repl, bucket).await) {
                 replLogOnceIf(&GlobalContext, e, "heal-bucket-relication-config", &[]);
             }
-        }
         Ok(())
     }
 

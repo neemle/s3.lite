@@ -83,11 +83,10 @@ impl IAMStoreSys {
             if cache.iamGroupPolicyMap.get(group).is_some_and(|mp| !mp.UpdatedAt.is_after(&updatedAt)) {
                 cache.iamGroupPolicyMap.remove(group);
             }
-            if let Err(cleanupErr) = cleanupErr {
-                if !s3lite_errkit::has(&cleanupErr, &IamRevisionError::StaleUpdate) {
+            if let Err(cleanupErr) = cleanupErr
+                && !s3lite_errkit::has(&cleanupErr, &IamRevisionError::StaleUpdate) {
                     return Err(iamCommittedCleanupError { err: cleanupErr, retained: retained }.into());
                 }
-            }
             return Ok(updatedAt);
         }
 
@@ -170,17 +169,15 @@ impl IAMStoreSys {
                 for item in &groupsList {
                     let group = pathx::dir(item);
                     let err = iamOS.loadGroup(ctx, &group, &mut cache.iamGroupsMap).await;
-                    if let Err(e) = &err {
-                        if !s3lite_errkit::has(e, &IamError::NoSuchGroup) {
+                    if let Err(e) = &err
+                        && !s3lite_errkit::has(e, &IamError::NoSuchGroup) {
                             return Err(anyhow!("unable to load the group: {}", e));
                         }
-                    }
-                    if let Err(e) = &err {
-                        if s3lite_errkit::has(e, &IamError::NoSuchGroup) {
+                    if let Err(e) = &err
+                        && s3lite_errkit::has(e, &IamError::NoSuchGroup) {
                             cache.iamGroupsMap.remove(&group);
                             continue;
                         }
-                    }
                     groupSet.Add(&group);
                 }
             }
@@ -189,17 +186,15 @@ impl IAMStoreSys {
             for item in &groupPolicyMappingsList {
                 let group = item.strip_suffix(".json").unwrap_or(item);
                 let err = iamOS.loadMappedPolicy(ctx, group, regUser, true, &cache.iamGroupPolicyMap).await;
-                if let Err(e) = &err {
-                    if !s3lite_errkit::has(e, &IamError::NoSuchPolicy) {
+                if let Err(e) = &err
+                    && !s3lite_errkit::has(e, &IamError::NoSuchPolicy) {
                         return Err(anyhow!("unable to load the policy mapping for the group: {}", e));
                     }
-                }
-                if let Err(e) = &err {
-                    if s3lite_errkit::has(e, &IamError::NoSuchPolicy) {
+                if let Err(e) = &err
+                    && s3lite_errkit::has(e, &IamError::NoSuchPolicy) {
                         cache.iamGroupPolicyMap.remove(group);
                         continue;
                     }
-                }
                 groupSet.Add(group);
             }
 
@@ -316,11 +311,10 @@ impl IAMStoreSys {
         // in this case, we delete the mapping from the store.
         if newPolicies.len() == 0 {
             newPolicyMapping.Deleted = true;
-            if let Err(err) = self.saveMappedPolicy(ctx, &mut cache, MappedPolicyKey { name: name, userType: userType, isGroup: isGroup }, &mut newPolicyMapping, vec![]).await {
-                if !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
+            if let Err(err) = self.saveMappedPolicy(ctx, &mut cache, MappedPolicyKey { name: name, userType: userType, isGroup: isGroup }, &mut newPolicyMapping, vec![]).await
+                && !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
                     return Err(err);
                 }
-            }
             if !isGroup {
                 if userType == stsUser {
                     cache.iamSTSPolicyMap.remove(name);

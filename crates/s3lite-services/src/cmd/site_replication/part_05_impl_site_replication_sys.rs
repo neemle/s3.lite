@@ -43,13 +43,11 @@ impl SiteReplicationSys {
             Some(c) => c,
         };
         // skip overwrite of local update if peer sent stale info
-        if !change.IsDeleteReq && !timeIsZero(&updatedAt) {
-            if let Ok(ui) = self.deps().iam.iam_sys.GetUserInfo(&ctx, &change.AccessKey).await {
-                if ui.UpdatedAt > updatedAt {
+        if !change.IsDeleteReq && !timeIsZero(&updatedAt)
+            && let Ok(ui) = self.deps().iam.iam_sys.GetUserInfo(&ctx, &change.AccessKey).await
+                && ui.UpdatedAt > updatedAt {
                     return Ok(());
                 }
-            }
-        }
 
         let err: Result<()>;
         if change.IsDeleteReq {
@@ -90,13 +88,11 @@ impl SiteReplicationSys {
         let mut err: Result<()> = Ok(());
 
         // skip overwrite of local update if peer sent stale info
-        if !timeIsZero(&updatedAt) && (!updReq.IsRemove || updReq.Members.len() != 0) {
-            if let Ok(gd) = self.deps().iam.iam_sys.GetGroupDescription(&updReq.Group).await {
-                if gd.UpdatedAt > updatedAt {
+        if !timeIsZero(&updatedAt) && (!updReq.IsRemove || updReq.Members.len() != 0)
+            && let Ok(gd) = self.deps().iam.iam_sys.GetGroupDescription(&updReq.Group).await
+                && gd.UpdatedAt > updatedAt {
                     return Ok(());
                 }
-            }
-        }
 
         if updReq.IsRemove {
             err = self.deps().iam.iam_sys.RemoveUsersFromGroup(&ctx, &updReq.Group, updReq.Members.clone()).await.1;
@@ -117,11 +113,10 @@ impl SiteReplicationSys {
                 }
             }
         }
-        if let Err(err) = err {
-            if !s3lite_errkit::has(&err, &IamError::NoSuchGroup) {
+        if let Err(err) = err
+            && !s3lite_errkit::has(&err, &IamError::NoSuchGroup) {
                 return iamReplicationResult(err);
             }
-        }
         Ok(())
     }
 
@@ -144,13 +139,11 @@ impl SiteReplicationSys {
                 }
             }
             // skip overwrite of local update if peer sent stale info
-            if !timeIsZero(&updatedAt) && create.AccessKey != "" {
-                if let Ok((sa, _)) = self.deps().iam.iam_sys.getServiceAccount(&ctx, &create.AccessKey).await {
-                    if sa.UpdatedAt > updatedAt {
+            if !timeIsZero(&updatedAt) && create.AccessKey != ""
+                && let Ok((sa, _)) = self.deps().iam.iam_sys.getServiceAccount(&ctx, &create.AccessKey).await
+                    && sa.UpdatedAt > updatedAt {
                         return Ok(());
                     }
-                }
-            }
             let opts = newServiceAccountOpts {
                 accessKey: create.AccessKey.clone(),
                 secretKey: create.SecretKey.clone(),
@@ -178,13 +171,11 @@ impl SiteReplicationSys {
                 }
             }
             // skip overwrite of local update if peer sent stale info
-            if !timeIsZero(&updatedAt) {
-                if let Ok((sa, _)) = self.deps().iam.iam_sys.getServiceAccount(&ctx, &update.AccessKey).await {
-                    if sa.UpdatedAt > updatedAt {
+            if !timeIsZero(&updatedAt)
+                && let Ok((sa, _)) = self.deps().iam.iam_sys.getServiceAccount(&ctx, &update.AccessKey).await
+                    && sa.UpdatedAt > updatedAt {
                         return Ok(());
                     }
-                }
-            }
             let opts = updateServiceAccountOpts {
                 secretKey: update.SecretKey.clone(),
                 status: update.Status.clone(),
@@ -200,13 +191,11 @@ impl SiteReplicationSys {
             }
         } else if let Some(delete) = &change.Delete {
             // skip overwrite of local update if peer sent stale info
-            if !timeIsZero(&updatedAt) {
-                if let Ok((sa, _)) = self.deps().iam.iam_sys.getServiceAccount(&ctx, &delete.AccessKey).await {
-                    if sa.UpdatedAt > updatedAt {
+            if !timeIsZero(&updatedAt)
+                && let Ok((sa, _)) = self.deps().iam.iam_sys.getServiceAccount(&ctx, &delete.AccessKey).await
+                    && sa.UpdatedAt > updatedAt {
                         return Ok(());
                     }
-                }
-            }
             if let Err(err) = self.deps().iam.iam_sys.DeleteServiceAccount(&ctx, &delete.AccessKey, true).await {
                 return iamReplicationResult(err);
             }
@@ -278,13 +267,11 @@ impl SiteReplicationSys {
             Some(s) => s,
         };
         // skip overwrite of local update if peer sent stale info
-        if !timeIsZero(&updatedAt) {
-            if let Ok((u, _)) = self.deps().iam.iam_sys.getTempAccount(&ctx, &stsCred.AccessKey).await {
-                if u.UpdatedAt > updatedAt {
+        if !timeIsZero(&updatedAt)
+            && let Ok((u, _)) = self.deps().iam.iam_sys.getTempAccount(&ctx, &stsCred.AccessKey).await
+                && u.UpdatedAt > updatedAt {
                     return Ok(());
                 }
-            }
-        }
         let secretKey = match getTokenSigningKey() {
             Ok(k) => k,
             Err(err) => return Err(errSRInvalidRequest(err).into()),

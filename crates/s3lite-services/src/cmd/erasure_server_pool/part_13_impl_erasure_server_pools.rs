@@ -64,18 +64,16 @@ impl erasureServerPools {
                             return healObjectFn(bucket.clone(), entry.name.clone(), String::new(), scanMode).await;
                         }
                     };
-                    if opts.Remove && !opts.DryRun {
-                        if let Err(err) = z.CheckAbandonedParts(&ctx, &bucket, &entry.name, opts.clone()).await {
+                    if opts.Remove && !opts.DryRun
+                        && let Err(err) = z.CheckAbandonedParts(&ctx, &bucket, &entry.name, opts.clone()).await {
                             healingLogIf(&ctx, Some(&anyhow!("unable to check object {}/{} for abandoned data: {}", bucket, entry.name, err)), &[]);
                         }
-                    }
                     for version in fivs.Versions.iter() {
                         let err = healObjectFn(bucket.clone(), version.Name.clone(), version.VersionID.clone(), scanMode).await;
-                        if let Err(err) = err {
-                            if !isErrObjectNotFound(&err) && !isErrVersionNotFound(&err) {
+                        if let Err(err) = err
+                            && !isErrObjectNotFound(&err) && !isErrVersionNotFound(&err) {
                                 return Err(err);
                             }
-                        }
                     }
 
                     Ok(())
@@ -85,11 +83,10 @@ impl erasureServerPools {
 
         let mut poolErrs: Vec<Vec<Option<Error>>> = (0..self.serverPools.len()).map(|_| Vec::new()).collect();
         for (idx, erasureSet) in self.serverPools.iter().enumerate() {
-            if let Some(pool) = opts.Pool {
-                if pool != idx as i64 {
+            if let Some(pool) = opts.Pool
+                && pool != idx as i64 {
                     continue;
                 }
-            }
             if self.IsSuspended(idx) {
                 continue;
             }
@@ -98,11 +95,10 @@ impl erasureServerPools {
             // -- expressed as a bounded concurrent stream of at most 3 sets
             let mut futs = Vec::new();
             for (idx, set) in erasureSet.sets.iter().enumerate() {
-                if let Some(s) = opts.Set {
-                    if s != idx as i64 {
+                if let Some(s) = opts.Set
+                    && s != idx as i64 {
                         continue;
                     }
-                }
                 let healEntry = healEntry.clone();
                 let ctx = &ctx;
                 let opts = &opts;

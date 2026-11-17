@@ -153,12 +153,11 @@ impl erasureObjects {
         if fi.Deleted {
             return Err(toObjectErr(RequestError::MethodNotAllowed.into(), &[bucket, object]));
         }
-        if let Some(a) = &opts.Transition.attempt {
-            if !a.ownsGeneration(&r#gen, bucket, object) {
+        if let Some(a) = &opts.Transition.attempt
+            && !a.ownsGeneration(&r#gen, bucket, object) {
                 // A later POST took the version over, or it was replaced.
                 return Err(anyhow::Error::new(RestoreError::RestoreSuperseded));
             }
-        }
         let disks = er.getDisks();
         let mut totalSize: i64 = 0;
         for p in fi.Parts.iter() {

@@ -61,11 +61,10 @@ fn goPushEscaped(out: &mut String, s: &str) {
 /// GoStringFromBytes converts the bytes of a Go string to a Rust String without losing a byte
 /// (see GoByteEscape).
 pub fn GoStringFromBytes(v: &[u8]) -> String {
-    if let Ok(s) = std::str::from_utf8(v) {
-        if !s.contains(GoByteEscape) {
+    if let Ok(s) = std::str::from_utf8(v)
+        && !s.contains(GoByteEscape) {
             return s.to_owned();
         }
-    }
     let mut out = String::with_capacity(v.len() + 8);
     let mut rest = v;
     while !rest.is_empty() {

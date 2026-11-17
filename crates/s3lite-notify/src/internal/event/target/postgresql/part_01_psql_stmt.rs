@@ -123,11 +123,10 @@ impl PostgreSQLArgs {
             }
         }
 
-        if self.QueueDir != "" {
-            if !Path::new(&self.QueueDir).is_absolute() {
+        if self.QueueDir != ""
+            && !Path::new(&self.QueueDir).is_absolute() {
                 return Err(anyhow!("queueDir path should be absolute"));
             }
-        }
 
         if self.MaxOpenConnections < 0 {
             return Err(anyhow!("maxOpenConnections cannot be less than zero"));
@@ -257,14 +256,13 @@ impl PostgreSQLTarget {
         self.init()?;
 
         self.isActive()?;
-        if !self.firstPing.load(Ordering::SeqCst) {
-            if let Err(err) = self.executeStmts() {
+        if !self.firstPing.load(Ordering::SeqCst)
+            && let Err(err) = self.executeStmts() {
                 if IsConnErr(&err) {
                     return Err(store::StoreError::NotConnected.into());
                 }
                 return Err(err);
             }
-        }
 
         let eventData = match self.store.as_ref().unwrap().Get(&key) {
             Ok(v) => v,

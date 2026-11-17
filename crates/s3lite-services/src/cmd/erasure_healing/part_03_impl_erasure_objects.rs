@@ -75,8 +75,8 @@ impl erasureObjects {
 
         let errs = statAllDirs(ctx, &storageDisks, bucket, object).await;
         let danglingObject = isObjectDirDangling(&errs);
-        if danglingObject {
-            if !dryRun && remove {
+        if danglingObject
+            && !dryRun && remove {
                 let mut wg = Vec::new();
                 // Remove versions in bulk for each disk
                 for (index, disk) in storageDisks.iter().enumerate() {
@@ -94,7 +94,6 @@ impl erasureObjects {
                 }
                 futures::future::join_all(wg).await;
             }
-        }
 
         // Prepare object creation in all disks
         for (i, err) in errs.iter().enumerate() {

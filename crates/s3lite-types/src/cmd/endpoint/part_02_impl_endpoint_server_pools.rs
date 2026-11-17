@@ -71,12 +71,11 @@ impl EndpointServerPools {
     pub fn GetLocalPoolIdx(&self, ep: &Endpoint) -> i64 {
         for (i, zep) in self.iter().enumerate() {
             for cep in zep.Endpoints.iter() {
-                if cep.IsLocal && ep.IsLocal {
-                    if cep == ep {
+                if cep.IsLocal && ep.IsLocal
+                    && cep == ep {
                         // reflect.DeepEqual
                         return i as i64;
                     }
-                }
             }
         }
         -1
@@ -317,11 +316,10 @@ impl EndpointServerPools {
                 let peer = endpoint.URL.Host.clone();
                 if endpoint.IsLocal {
                     let (_, port) = mustSplitHostPort(&peer);
-                    if port == srvPort {
-                        if local == "" {
+                    if port == srvPort
+                        && local == "" {
                             local = peer.clone();
                         }
-                    }
                 }
 
                 allSet.Add(peer);

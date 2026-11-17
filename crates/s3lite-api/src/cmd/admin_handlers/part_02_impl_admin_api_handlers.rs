@@ -374,10 +374,9 @@ impl adminAPIHandlers {
             self.app.life.freezeServices();
         } else if serviceSig == serviceUnFreeze {
             self.app.life.unfreezeServices();
-        } else if serviceSig == serviceRestart || serviceSig == serviceStop {
-            if !dryRun {
+        } else if (serviceSig == serviceRestart || serviceSig == serviceStop)
+            && !dryRun {
                 let _ = self.app.life.service_signal_ch.send(serviceSig).await;
             }
-        }
     }
 }

@@ -35,12 +35,11 @@ pub(super) fn validOptionalPort(port: &str) -> bool {
 pub(super) fn splitHostPortLoose(hostPort: &str) -> (String, String) {
     let mut host = hostPort.to_string();
     let mut port = String::new();
-    if let Some(colon) = hostPort.rfind(':') {
-        if validOptionalPort(&hostPort[colon..]) {
+    if let Some(colon) = hostPort.rfind(':')
+        && validOptionalPort(&hostPort[colon..]) {
             host = hostPort[..colon].to_string();
             port = hostPort[colon + 1..].to_string();
         }
-    }
     if host.starts_with('[') && host.ends_with(']') && host.len() >= 2 {
         host = host[1..host.len() - 1].to_string();
     }

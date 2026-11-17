@@ -97,8 +97,8 @@ impl xlStorage {
             dirs.push(dir.clone());
         }
         let dirRefs: Vec<&str> = dirs.iter().map(std::string::String::as_str).collect();
-        if xl.data.remove(&dirRefs) {
-            if let Ok(newBuf) = xl.AppendTo(metaDataPoolGet()) {
+        if xl.data.remove(&dirRefs)
+            && let Ok(newBuf) = xl.AppendTo(metaDataPoolGet()) {
                 // defer metaDataPoolPut(newBuf)
                 // NOTE: Go writes `buf` (not newBuf) here; kept 1:1.
                 let r = s.WriteAll(ctx, volume, &pathJoin(&[path, xlStorageFormatFile]), buf.clone()).await;
@@ -106,7 +106,6 @@ impl xlStorage {
                 metaDataPoolPut(buf);
                 return r;
             }
-        }
         metaDataPoolPut(buf);
         Ok(())
     }

@@ -94,13 +94,12 @@ impl objectAPIHandlers {
         if aclHeader == "" {
             let mut acl = accessControlPolicy::default();
             if let Err(err) = xmlDecoder(&mut r.Body, &mut acl, r.ContentLength) {
-                if let Some(terr) = s3lite_errkit::find::<_, xml::SyntaxError>(&err) {
-                    if terr.msg == "EOF" {
+                if let Some(terr) = s3lite_errkit::find::<_, xml::SyntaxError>(&err)
+                    && terr.msg == "EOF" {
                         writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrMalformedXML),
                             &r.URL);
                         return;
                     }
-                }
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
                 return;
             }

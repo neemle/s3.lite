@@ -272,14 +272,12 @@ pub fn formatErasureMigrateV2ToV3(data: &[u8], export: &str, version: &str, host
     let tmpOld = pathJoin(&[export, sys.trash(), &mustGetUUID()]);
     if let Err(err) = host.rename_all(&pathJoin(&[export, sys.multipart()]),
         &tmpOld, export)
-    {
-        if err.to_string() != StorageError::FileNotFound.to_string() {
+        && err.to_string() != StorageError::FileNotFound.to_string() {
             bootLogIf(&GlobalContext, &anyhow!("unable to rename ({} -> {}) {}, drive may be faulty please investigate",
                 pathJoin(&[export, sys.multipart()]),
                 tmpOld,
                 osErrToFileErr(err).map(|e| e.to_string()).unwrap_or_default()), &[]);
         }
-    }
 
     // format-V2 struct is exactly same as format-V1 except that version is "3"
     // which indicates the simplified multipart backend.

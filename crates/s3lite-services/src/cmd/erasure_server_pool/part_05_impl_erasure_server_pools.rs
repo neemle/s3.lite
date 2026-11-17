@@ -223,11 +223,10 @@ impl erasureServerPools {
         let mut opts = opts;
         let mut objInfo = ObjectInfo::default();
         checkDelObjArgs(&ctx, self.sys(), bucket, object)?;
-        if opts.DeleteAllVersions || opts.deleteAllAuthorize.is_some() {
-            if let Err(err) = opts.deleteAllInvalid() {
+        if (opts.DeleteAllVersions || opts.deleteAllAuthorize.is_some())
+            && let Err(err) = opts.deleteAllInvalid() {
                 return Err(InvalidArgument { Bucket: bucket.to_string(), Object: object.to_string(), Err: Some(err), ..Default::default() }.into());
             }
-        }
         // A lifecycle expiry removes all versions of one key as a purge of all
         // versions. A prefix delete would also remove the keys under it.
         if opts.DeletePrefix && opts.Expiration.Expire {

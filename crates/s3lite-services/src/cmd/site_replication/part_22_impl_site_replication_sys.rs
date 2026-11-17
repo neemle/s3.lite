@@ -145,8 +145,8 @@ pub fn mergeExpiryWithLCConfig(bucket: &str, meta: &BucketMetadata, expLCCfg: Op
     let ids: Vec<String> = rMap.keys().cloned().collect();
     for id in ids.iter() {
         let mut rl = rMap[id].clone();
-        if !rl.Expiration.IsNull() || !rl.NoncurrentVersionExpiration.IsNull() {
-            if !newRMap.contains_key(id) {
+        if (!rl.Expiration.IsNull() || !rl.NoncurrentVersionExpiration.IsNull())
+            && !newRMap.contains_key(id) {
                 // if rule getting removed was pure expiry rule (may be got to this site
                 // as part of replication of expiry rules), remove it. Otherwise remove
                 // only the expiry part of it
@@ -158,7 +158,6 @@ pub fn mergeExpiryWithLCConfig(bucket: &str, meta: &BucketMetadata, expLCCfg: Op
                     rMap.insert(id.clone(), rl);
                 }
             }
-        }
     }
 
     // append now

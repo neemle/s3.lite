@@ -298,11 +298,10 @@ pub fn newReader(ctx: CancellationToken, src: Box<dyn AnyReader>, size: i64, md5
         } else {
             src = Box::new(PlainReader(r));
         }
-    } else if !src.isTagger() {
-        if !disableMD5 {
+    } else if !src.isTagger()
+        && !disableMD5 {
             src = Box::new(EtagReader(etag::NewReader(ctx.clone(), Box::new(AsyncAdapter(PlainReader2(src))), etag::ETag(MD5.clone()), &forceMD5)));
         }
-    }
     let mut h: Option<Box<dyn DynDigest + Send>> = None;
     if SHA256.len() != 0 {
         h = Some(Box::new(sha256::New()));

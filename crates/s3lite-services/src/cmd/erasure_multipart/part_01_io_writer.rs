@@ -167,11 +167,10 @@ pub fn extractModTimeFromUploadIDDir(uploadIDDir: &str) -> Timestamp {
     if let Ok(b64) = RawURLEncoding.decode(uploadIDDir) {
         let s = String::from_utf8_lossy(&b64).to_string();
         let split: Vec<&str> = s.split('x').collect();
-        if split.len() == 2 {
-            if let Ok(t) = split[1].parse::<i64>() {
+        if split.len() == 2
+            && let Ok(t) = split[1].parse::<i64>() {
                 return Timestamp(Utc.timestamp_nanos(t));
             }
-        }
     }
     Timestamp::default()
 }

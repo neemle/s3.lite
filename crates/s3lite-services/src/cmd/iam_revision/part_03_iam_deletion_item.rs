@@ -87,25 +87,22 @@ pub fn iamDeletionPath(item: &madmin::SRIAMItem) -> String {
     }
     match item.Type.as_str() {
         madmin::SRIAMItemIAMUser => {
-            if let Some(u) = &item.IAMUser {
-                if u.IsDeleteReq {
+            if let Some(u) = &item.IAMUser
+                && u.IsDeleteReq {
                     return getUserIdentityPath(&u.AccessKey, regUser);
                 }
-            }
         }
         madmin::SRIAMItemSvcAcc => {
-            if let Some(c) = &item.SvcAccChange {
-                if let Some(d) = &c.Delete {
+            if let Some(c) = &item.SvcAccChange
+                && let Some(d) = &c.Delete {
                     return getUserIdentityPath(&d.AccessKey, svcUser);
                 }
-            }
         }
         madmin::SRIAMItemGroupInfo => {
-            if let Some(g) = &item.GroupInfo {
-                if g.UpdateReq.IsRemove && g.UpdateReq.Members.len() == 0 {
+            if let Some(g) = &item.GroupInfo
+                && g.UpdateReq.IsRemove && g.UpdateReq.Members.len() == 0 {
                     return getGroupInfoPath(&g.UpdateReq.Group);
                 }
-            }
         }
         madmin::SRIAMItemPolicy => {
             if item.Policy.len() == 0 {
@@ -113,11 +110,10 @@ pub fn iamDeletionPath(item: &madmin::SRIAMItem) -> String {
             }
         }
         madmin::SRIAMItemPolicyMapping => {
-            if let Some(p) = &item.PolicyMapping {
-                if p.Policy == "" {
+            if let Some(p) = &item.PolicyMapping
+                && p.Policy == "" {
                     return getMappedPolicyPath(&p.UserOrGroup, IAMUserType::from(p.UserType), p.IsGroup);
                 }
-            }
         }
         _ => {}
     }
@@ -312,11 +308,10 @@ impl IAMStoreSys {
 // old token-key mapping is removed; the reusable parent mapping is unaffected.
 pub async fn expireIAMSTSConfig(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str) -> Result<()> {
     let key = trimIAMKey(path, iamConfigSTSPrefix, &format!("/{}", iamIdentityFile));
-    if let Err(err) = store.deleteIAMConfig(ctx, &getMappedPolicyPath(key, stsUser, false)).await {
-        if !s3lite_errkit::has(&err, &ConfigError::NotFound) {
+    if let Err(err) = store.deleteIAMConfig(ctx, &getMappedPolicyPath(key, stsUser, false)).await
+        && !s3lite_errkit::has(&err, &ConfigError::NotFound) {
             return Err(err);
         }
-    }
     store.deleteIAMConfig(ctx, path).await
 }
 

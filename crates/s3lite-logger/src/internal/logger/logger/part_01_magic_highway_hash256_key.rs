@@ -223,14 +223,13 @@ pub fn backtraceFrames() -> Vec<(String, String, u32)> {
             if let Some(name) = cur.take() {
                 frames.push((name, file, ln));
             }
-        } else if let Some(idx) = l.find(": ") {
-            if l[..idx].chars().all(|c| c.is_ascii_digit()) && idx > 0 {
+        } else if let Some(idx) = l.find(": ")
+            && l[..idx].chars().all(|c| c.is_ascii_digit()) && idx > 0 {
                 if let Some(name) = cur.take() {
                     frames.push((name, String::new(), 0));
                 }
                 cur = Some(l[idx + 2..].to_string());
             }
-        }
     }
     if let Some(name) = cur.take() {
         frames.push((name, String::new(), 0));

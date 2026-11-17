@@ -238,11 +238,10 @@ async fn serveConn(cfg: Arc<serveCfg>, accepted: AcceptedConn) {
         cancelConn.cancel();
     }
     let r = r.map(|_| ());
-    if let Err(e) = r {
-        if let Some(log) = &cfg.errorLog {
+    if let Err(e) = r
+        && let Some(log) = &cfg.errorLog {
             log(&format!("http: serve error from {}: {}", remoteAddr, e));
         }
-    }
     cfg.state(&idle, StateClosed);
 }
 
@@ -728,11 +727,10 @@ async fn serve_one(ci: Arc<connInfo>, req: hyper::Request<hyper::body::Incoming>
             nh::ResponseWriter::WriteHeader(&mut w, 200);
         }
         // net/http sets "Content-Length: 0" for a reply the handler finished without writing a body
-        if let Some((_, hdr)) = w.pending.as_mut() {
-            if !hdr.Has("Content-Length") && !hdr.Has("Transfer-Encoding") {
+        if let Some((_, hdr)) = w.pending.as_mut()
+            && !hdr.Has("Content-Length") && !hdr.Has("Transfer-Encoding") {
                 hdr.Set("Content-Length", "0");
             }
-        }
         w.sendPending(&[]);
         let _ = w.drainSpilled().await; // what sync Writes queued: wait for the client to take it
         drop(w); // completes the response
@@ -882,8 +880,8 @@ impl Server {
             // underlying conn is the DeadlineConn. Serve hands HTTP/2 connections' callbacks the TLS state instead of
             // the deadline handle, so only HTTP/1 (plain or TLS) connections reach the downcast below.
             let raw: Option<&dyn std::any::Any> = Some(conn);
-            if let Some(raw) = raw {
-                if let Some(dc) = raw.downcast_ref::<IdleHandle>() {
+            if let Some(raw) = raw
+                && let Some(dc) = raw.downcast_ref::<IdleHandle>() {
                     match state {
                         StateNew | StateIdle => {
                             dc.SetReadDeadlineStrict(true);
@@ -896,7 +894,6 @@ impl Server {
                         _ => {}
                     }
                 }
-            }
             if let Some(connState) = &connState {
                 connState(conn, state);
             }

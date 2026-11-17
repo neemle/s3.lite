@@ -39,11 +39,10 @@ impl IAMObjectStore {
         let results = futures::future::join_all((0..users.len()).map(|index| async move {
             let userName = users[index].strip_suffix(".json").unwrap_or(&users[index]).to_string();
             let (userMP, err) = iamOS.loadMappedPolicyInternal(ctx, &userName, userType, isGroup).await;
-            if let Err(err) = err {
-                if !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
+            if let Err(err) = err
+                && !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
                     return (index, userMP, Some(err.context(format!("unable to load the user policy map `{}`", userName))));
                 }
-            }
             (index, userMP, None)
         })).await;
         let mut errs: Vec<Option<Error>> = Vec::new();
@@ -88,11 +87,10 @@ impl IAMObjectStore {
 
             let policyFile = item.Item;
             let userOrGroupName = policyFile.strip_suffix(".json").unwrap_or(&policyFile).to_string();
-            if let Err(err) = iamOS.loadMappedPolicy(&ctx, &userOrGroupName, userType, isGroup, m).await {
-                if !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
+            if let Err(err) = iamOS.loadMappedPolicy(&ctx, &userOrGroupName, userType, isGroup, m).await
+                && !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
                     return Err(err);
                 }
-            }
         }
         Ok(())
     }

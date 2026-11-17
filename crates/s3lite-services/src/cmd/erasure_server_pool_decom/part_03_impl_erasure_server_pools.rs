@@ -205,11 +205,10 @@ impl erasureObjects {
             })),
             partial: Some(Box::new(move |entries: &mut metaCacheEntries, _: &[Option<Error>]| -> futures::future::BoxFuture<'static, ()> {
                 let (entry, ok) = entries.resolve(&mut resolver);
-                if ok {
-                    if let Some(entry) = entry {
+                if ok
+                    && let Some(entry) = entry {
                         return fn_partial(entry);
                     }
-                }
                 Box::pin(async {})
             })),
             finished: None,

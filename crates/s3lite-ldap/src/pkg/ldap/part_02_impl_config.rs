@@ -316,8 +316,8 @@ impl Config {
         if self.LookupBindDN == "" {
             return Validation::of(LookupBindError, "Lookup Bind UserDN not specified", "Specify LDAP service account credentials for performing lookups.");
         }
-        if !offline {
-            if let Err(err) = self.LookupBind(conn.as_deref_mut().unwrap()) {
+        if !offline
+            && let Err(err) = self.LookupBind(conn.as_deref_mut().unwrap()) {
                 return Validation {
                     Result: LookupBindError,
                     ErrCause: Some(err.to_string()),
@@ -325,7 +325,6 @@ impl Config {
                     Suggestion: "Check LDAP Lookup Bind user credentials and if user is allowed to login".to_string(),
                 };
             }
-        }
 
         // Validate User Lookup parameters
         let userBaseDNList = splitAndTrim(&self.UserDNSearchBaseDistName, dnDelimiter);

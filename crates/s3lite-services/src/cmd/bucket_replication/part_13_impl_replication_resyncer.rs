@@ -43,11 +43,10 @@ impl replicationResyncer {
 
 /// User cancellation is terminal; interrupted completion remains retryable.
 pub fn finalResyncStatus(status: ResyncStatusType, cause: Option<&Error>) -> ResyncStatusType {
-    if let Some(cause) = cause {
-        if cause.is::<errResyncCanceled>() {
+    if let Some(cause) = cause
+        && cause.is::<errResyncCanceled>() {
             return ResyncCanceled;
         }
-    }
     if status == ResyncCompleted && cause.is_some() {
         return ResyncFailed;
     }

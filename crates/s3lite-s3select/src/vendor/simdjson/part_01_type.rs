@@ -244,8 +244,8 @@ pub fn ParseNDStream(r: Arc<dyn ReadCloser>, res: Sender<Stream>, reuse: Option<
                 return;
             }
             pending.extend_from_slice(&chunk[..n]);
-            if pending.len() >= target {
-                if let Some(last) = pending.iter().rposition(|b| *b == b'\n') {
+            if pending.len() >= target
+                && let Some(last) = pending.iter().rposition(|b| *b == b'\n') {
                     let rest = pending.split_off(last + 1);
                     let block = std::mem::replace(&mut pending, rest);
                     match Parse(&block, None) {
@@ -260,7 +260,6 @@ pub fn ParseNDStream(r: Arc<dyn ReadCloser>, res: Sender<Stream>, reuse: Option<
                         }
                     }
                 }
-            }
         }
     });
 }

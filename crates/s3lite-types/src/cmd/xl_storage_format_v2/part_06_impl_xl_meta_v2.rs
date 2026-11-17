@@ -47,8 +47,8 @@ impl xlMetaV2 {
                 if x.versions[i].header.VersionID == uv {
                     return Err(RequestError::MethodNotAllowed.into());
                 }
-            } else if htype == ObjectType {
-                if x.versions[i].header.VersionID == uv {
+            } else if htype == ObjectType
+                && x.versions[i].header.VersionID == uv {
                     let mut ver = x.getIdx(i as isize)?;
                     {
                         let o2 = ver.ObjectV2.as_mut().unwrap();
@@ -65,7 +65,6 @@ impl xlMetaV2 {
                     }
                     return x.setIdx(i as isize, ver);
                 }
-            }
         }
 
         Err(StorageError::FileVersionNotFound.into())
@@ -200,11 +199,10 @@ impl xlMetaV2 {
             if fi.TransitionTier != "" {
                 o2.MetaSys.insert(metaTierName.clone(), fi.TransitionTier.clone().into_bytes());
             }
-            if let Some(cs) = &fi.Checksum {
-                if cs.len() > 0 {
+            if let Some(cs) = &fi.Checksum
+                && cs.len() > 0 {
                     o2.MetaSys.insert(format!("{}{}", ReservedMetadataPrefixLower, "crc"), cs.clone());
                 }
-            }
         }
 
         if !ventry.Valid() {
@@ -320,13 +318,12 @@ impl xlMetaV2 {
                 let mut freeVer = xlMetaV2Version::default();
                 if inclFreeVers && !freeFound {
                     // ignore unmarshalling errors, will return StorageError::FileNotFound in that case
-                    if freeVer.unmarshalV(x.metaV, &ver.meta).is_ok() {
-                        if let Ok(f) = freeVer.ToFileInfo(volume, path, allParts) {
+                    if freeVer.unmarshalV(x.metaV, &ver.meta).is_ok()
+                        && let Ok(f) = freeVer.ToFileInfo(volume, path, allParts) {
                             freeFi = f;
                             freeFi.IsLatest = true; // when this is returned, it would be the latest free version remaining.
                             freeFound = true;
                         }
-                    }
                 }
 
                 if header.VersionID != uv {
@@ -356,11 +353,10 @@ impl xlMetaV2 {
         }
         if !found {
             if versionID == "" {
-                if inclFreeVers && nonFreeVersions == 0 {
-                    if freeFound {
+                if inclFreeVers && nonFreeVersions == 0
+                    && freeFound {
                         return Ok(freeFi);
                     }
-                }
                 return Err(StorageError::FileNotFound.into());
             }
 

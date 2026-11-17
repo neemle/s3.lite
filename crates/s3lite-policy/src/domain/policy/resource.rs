@@ -245,12 +245,11 @@ fn substitute_variables(pattern: &str, idx: usize, values: &HashMap<String, Vec<
 
 /// push_variable - the replacement of one ${key}: the first request value when the key is a known common key.
 fn push_variable(pat: &mut Vec<u8>, ckey: &condition::KeyName, values: &HashMap<String, Vec<String>>) {
-    if condition::is_common_key(&ckey.0) {
-        if let Some(first) = values.get(&ckey.Name()).and_then(|r| r.first()).filter(|v| !v.is_empty()) {
+    if condition::is_common_key(&ckey.0)
+        && let Some(first) = values.get(&ckey.Name()).and_then(|r| r.first()).filter(|v| !v.is_empty()) {
             pat.extend_from_slice(first.as_bytes());
             return;
         }
-    }
     pat.extend_from_slice(b"${");
     pat.extend_from_slice(ckey.0.as_bytes());
     pat.push(b'}');

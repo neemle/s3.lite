@@ -47,20 +47,18 @@ fn parse_layout(layout: &str, s: &str) -> Option<Timestamp> {
         return None;
     }
     // a naive parse reads (and then drops) a "%z" offset, which would keep the wall clock of a non-UTC time
-    if !layout.contains("%z") {
-        if let Ok(t) = NaiveDateTime::parse_from_str(s, layout) {
+    if !layout.contains("%z")
+        && let Ok(t) = NaiveDateTime::parse_from_str(s, layout) {
             return Some(Timestamp(Utc.from_utc_datetime(&t)));
         }
-    }
     if let Ok(t) = DateTime::parse_from_str(s, layout) {
         return Some(Timestamp(t.with_timezone(&Utc)));
     }
     // chrono does not parse "%Z" names; fall back to RFC2822 for textual zones
-    if layout.contains("%Z") {
-        if let Ok(t) = DateTime::parse_from_rfc2822(s) {
+    if layout.contains("%Z")
+        && let Ok(t) = DateTime::parse_from_rfc2822(s) {
             return Some(Timestamp(t.with_timezone(&Utc)));
         }
-    }
     None
 }
 

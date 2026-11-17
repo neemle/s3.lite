@@ -57,20 +57,18 @@ pub struct federatedWriteTransport {
 impl federatedWriteTransport {
     pub async fn RoundTrip(&self, r: &net_http::Request) -> Result<net_http::Response> {
         let resp = self.RoundTripper.RoundTrip(r.clone()).await;
-        if let Some(federatedWriteTime(modified)) = r.Context().value::<federatedWriteTime>() {
-            if r.Method == net_http::MethodPut {
+        if let Some(federatedWriteTime(modified)) = r.Context().value::<federatedWriteTime>()
+            && r.Method == net_http::MethodPut {
                 // Replace on every attempt, including a success from an older target
                 // without the header. Never retain a failed attempt's timestamp or fail
                 // a committed write just because its timestamp is unavailable.
                 *modified.lock() = Timestamp::default();
-                if let Ok(resp) = &resp {
-                    if resp.StatusCode == net_http::StatusOK {
+                if let Ok(resp) = &resp
+                    && resp.StatusCode == net_http::StatusOK {
                         *modified.lock() =
                             s3lite_time::Timestamp::parse_rfc3339(hget!(resp.Header, federatedLastModified)).unwrap_or_default();
                     }
-                }
             }
-        }
         resp
     }
 }
@@ -134,54 +132,48 @@ pub fn checkCopyObjectPreconditions(
     // x-amz-copy-source-if-modified-since: Return the object only if it has been modified
     // since the specified time otherwise return 412 (precondition failed).
     let ifModifiedSinceHeader = hget!(r.Header, xhttp::AmzCopySourceIfModifiedSince);
-    if ifModifiedSinceHeader != "" {
-        if let Ok(givenTime) = amztime::ParseHeader(ifModifiedSinceHeader) {
-            if !ifModifiedSince(objInfo.ModTime.clone(), givenTime) {
+    if ifModifiedSinceHeader != ""
+        && let Ok(givenTime) = amztime::ParseHeader(ifModifiedSinceHeader)
+            && !ifModifiedSince(objInfo.ModTime.clone(), givenTime) {
                 // If the object is not modified since the specified time.
                 writeHeaders(w);
                 writeErrorResponse(&requestErrCtx(r), w, errorCodes.ToAPIErr(ErrPreconditionFailed), &r.URL);
                 return true;
             }
-        }
-    }
 
     // x-amz-copy-source-if-unmodified-since : Return the object only if it has not been
     // modified since the specified time, otherwise return a 412 (precondition failed).
     let ifUnmodifiedSinceHeader = hget!(r.Header, xhttp::AmzCopySourceIfUnmodifiedSince);
-    if ifUnmodifiedSinceHeader != "" {
-        if let Ok(givenTime) = amztime::ParseHeader(ifUnmodifiedSinceHeader) {
-            if ifModifiedSince(objInfo.ModTime.clone(), givenTime) {
+    if ifUnmodifiedSinceHeader != ""
+        && let Ok(givenTime) = amztime::ParseHeader(ifUnmodifiedSinceHeader)
+            && ifModifiedSince(objInfo.ModTime.clone(), givenTime) {
                 // If the object is modified since the specified time.
                 writeHeaders(w);
                 writeErrorResponse(&requestErrCtx(r), w, errorCodes.ToAPIErr(ErrPreconditionFailed), &r.URL);
                 return true;
             }
-        }
-    }
 
     // x-amz-copy-source-if-match : Return the object only if its entity tag (ETag) is the
     // same as the one specified; otherwise return a 412 (precondition failed).
     let ifMatchETagHeader = hget!(r.Header, xhttp::AmzCopySourceIfMatch);
-    if ifMatchETagHeader != "" {
-        if !isETagEqual(&objInfo.ETag, ifMatchETagHeader) {
+    if ifMatchETagHeader != ""
+        && !isETagEqual(&objInfo.ETag, ifMatchETagHeader) {
             // If the object ETag does not match with the specified ETag.
             writeHeaders(w);
             writeErrorResponse(&requestErrCtx(r), w, errorCodes.ToAPIErr(ErrPreconditionFailed), &r.URL);
             return true;
         }
-    }
 
     // If-None-Match : Return the object only if its entity tag (ETag) is different from the
     // one specified otherwise, return a 304 (not modified).
     let ifNoneMatchETagHeader = hget!(r.Header, xhttp::AmzCopySourceIfNoneMatch);
-    if ifNoneMatchETagHeader != "" {
-        if isETagEqual(&objInfo.ETag, ifNoneMatchETagHeader) {
+    if ifNoneMatchETagHeader != ""
+        && isETagEqual(&objInfo.ETag, ifNoneMatchETagHeader) {
             // If the object ETag matches with the specified ETag.
             writeHeaders(w);
             writeErrorResponse(&requestErrCtx(r), w, errorCodes.ToAPIErr(ErrPreconditionFailed), &r.URL);
             return true;
         }
-    }
     // Object content should be written to http.ResponseWriter
     false
 }
@@ -229,26 +221,24 @@ pub fn checkPreconditionsPUT(
     // If-Match : Return the object only if its entity tag (ETag) is the same as the one specified;
     // otherwise return a 412 (precondition failed).
     let ifMatchETagHeader = hget!(r.Header, xhttp::IfMatch);
-    if ifMatchETagHeader != "" {
-        if !isETagEqual(&objInfo.ETag, ifMatchETagHeader) {
+    if ifMatchETagHeader != ""
+        && !isETagEqual(&objInfo.ETag, ifMatchETagHeader) {
             // If the object ETag does not match with the specified ETag.
             writeHeaders(w);
             writeErrorResponse(&requestErrCtx(r), w, errorCodes.ToAPIErr(ErrPreconditionFailed), &r.URL);
             return true;
         }
-    }
 
     // If-None-Match : Return the object only if its entity tag (ETag) is different from the
     // one specified otherwise, return a 304 (not modified).
     let ifNoneMatchETagHeader = hget!(r.Header, xhttp::IfNoneMatch);
-    if ifNoneMatchETagHeader != "" {
-        if isETagEqual(&objInfo.ETag, ifNoneMatchETagHeader) {
+    if ifNoneMatchETagHeader != ""
+        && isETagEqual(&objInfo.ETag, ifNoneMatchETagHeader) {
             // If the object ETag matches with the specified ETag.
             writeHeaders(w);
             writeErrorResponse(&requestErrCtx(r), w, errorCodes.ToAPIErr(ErrPreconditionFailed), &r.URL);
             return true;
         }
-    }
 
     let etagMatch = opts.PreserveETag != "" && isETagEqual(&objInfo.ETag, &opts.PreserveETag);
     let vidMatch = opts.VersionID != "" && opts.VersionID == objInfo.VersionID;

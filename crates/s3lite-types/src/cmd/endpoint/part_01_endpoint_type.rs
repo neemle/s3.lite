@@ -97,11 +97,10 @@ impl DerefMut for Endpoint {
 impl Endpoint {
     // Equal returns true if endpoint == ep
     pub fn Equal(&self, ep: &Endpoint) -> bool {
-        if self.IsLocal == ep.IsLocal && self.PoolIdx == ep.PoolIdx && self.SetIdx == ep.SetIdx && self.DiskIdx == ep.DiskIdx {
-            if self.URL.Path == ep.URL.Path && self.URL.Host == ep.URL.Host {
+        if self.IsLocal == ep.IsLocal && self.PoolIdx == ep.PoolIdx && self.SetIdx == ep.SetIdx && self.DiskIdx == ep.DiskIdx
+            && self.URL.Path == ep.URL.Path && self.URL.Host == ep.URL.Host {
                 return true;
             }
-        }
         false
     }
 

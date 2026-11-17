@@ -213,11 +213,10 @@ impl S3Select {
 
         if err.is_some() {
             let selectErr = err.take().unwrap();
-            if queueLen > 0 {
-                if !sendRecord(self, &writer, &mut outputQueue, &mut queueLen, &mut err).await? {
+            if queueLen > 0
+                && !sendRecord(self, &writer, &mut outputQueue, &mut queueLen, &mut err).await? {
                     return Ok(());
                 }
-            }
 
             // var serr SelectError; errors.As(selectErr, &serr)
             if let Some((code, message, _)) = AsSelectError(&selectErr) {

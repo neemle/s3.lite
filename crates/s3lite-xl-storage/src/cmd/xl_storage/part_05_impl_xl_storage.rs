@@ -89,14 +89,13 @@ impl xlStorage {
             return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into());
         }
 
-        if origvolume != "" {
-            if !s.skipAccessChecks(origvolume) {
+        if origvolume != ""
+            && !s.skipAccessChecks(origvolume) {
                 let origvolumeDir = s.getVolDir(origvolume)?;
                 if let Err(err) = Access(&*s.host, &origvolumeDir) {
                     return Err(convertAccessError(err, StorageError::VolumeAccessDenied.into()));
                 }
             }
-        }
 
         // Verify if volume is valid and it exists.
         let volumeDir = s.getVolDir(volume)?;
@@ -111,11 +110,10 @@ impl xlStorage {
         let entries = match r {
             Ok(e) => e,
             Err(err) => {
-                if s3lite_errkit::has(&err, &StorageError::FileNotFound) && !s.skipAccessChecks(volume) {
-                    if let Err(ierr) = Access(&*s.host, &volumeDir) {
+                if s3lite_errkit::has(&err, &StorageError::FileNotFound) && !s.skipAccessChecks(volume)
+                    && let Err(ierr) = Access(&*s.host, &volumeDir) {
                         return Err(convertAccessError(ierr, StorageError::VolumeAccessDenied.into()));
                     }
-                }
                 return Err(err);
             }
         };
@@ -141,11 +139,10 @@ impl xlStorage {
                 Ok((b, _)) => (b, None),
                 Err(e) => (Vec::new(), Some(e)),
             };
-            if let Some(e) = &err {
-                if !s3lite_errkit::has(e, &StorageError::FileNotFound) {
+            if let Some(e) = &err
+                && !s3lite_errkit::has(e, &StorageError::FileNotFound) {
                     return Err(err.unwrap());
                 }
-            }
 
             if err.as_ref().is_some_and(|e| s3lite_errkit::has(e, &StorageError::FileNotFound)) && legacy {
                 match s.readAllDataWithDMTime(&ctx, volume, &volumeDir, &pathJoin(&[&volumeDir, path, xlStorageFormatFileV1])) {
@@ -158,16 +155,14 @@ impl xlStorage {
                 legacyJSONc.store(true, Ordering::SeqCst);
             }
 
-            if buf.len() == 0 {
-                if err.as_ref().is_some_and(|e| s3lite_errkit::has(e, &StorageError::FileNotFound)) && !s.skipAccessChecks(volume) {
-                    if let Err(aerr) = Access(&*s.host, &volumeDir) {
-                        if osIsNotExist(&aerr) {
+            if buf.len() == 0
+                && err.as_ref().is_some_and(|e| s3lite_errkit::has(e, &StorageError::FileNotFound)) && !s.skipAccessChecks(volume) {
+                    if let Err(aerr) = Access(&*s.host, &volumeDir)
+                        && osIsNotExist(&aerr) {
                             return Err(StorageError::VolumeNotFound.into());
                         }
-                    }
                     return Err(StorageError::FileNotFound.into());
                 }
-            }
             Ok(buf)
         }}).await?;
 
@@ -208,11 +203,10 @@ impl xlStorage {
                 // where we potentially leave "DataDir"
                 let filePath = pathJoin(&[&volumeDir, path, &dataDir]);
                 checkPathLength(&filePath)?;
-                if let Err(err) = s.moveToTrash(&filePath, true, false).await {
-                    if !s3lite_errkit::has(&err, &StorageError::FileNotFound) {
+                if let Err(err) = s.moveToTrash(&filePath, true, false).await
+                    && !s3lite_errkit::has(&err, &StorageError::FileNotFound) {
                         return Err(err);
                     }
-                }
             }
         }
 
@@ -310,8 +304,8 @@ impl xlStorage {
         }
 
         // ENOSPC is a valid error from rename(); remove instead of rename in that case
-        if let Err(e) = &err {
-            if s3lite_errkit::has(e, &StorageError::DiskFull) || isSysErrNoSpace(e) {
+        if let Err(e) = &err
+            && (s3lite_errkit::has(e, &StorageError::DiskFull) || isSysErrNoSpace(e)) {
                 if recursive {
                     err = removeAll(&*s.host, filePath);
                 } else {
@@ -319,7 +313,6 @@ impl xlStorage {
                 }
                 return err; // Avoid the immediate purge since not needed
             }
-        }
 
         err?;
 

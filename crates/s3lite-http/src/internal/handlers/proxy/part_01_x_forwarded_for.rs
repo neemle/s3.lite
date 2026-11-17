@@ -272,16 +272,14 @@ pub fn GetSourceScheme(r: &crate::vendor::net_http::Request) -> String {
                 // we simply ignore the values and return empty. This is in line
                 // with the approach we took for returning first ip from multiple
                 // params.
-                if let Some(m) = forRegex.captures(&proto) {
-                    if m.len() > 1 {
+                if let Some(m) = forRegex.captures(&proto)
+                    && m.len() > 1 {
                         let m2 = m.get(2).map(|x| x.as_str()).unwrap_or("");
-                        if let Some(m) = protoRegex.captures(m2) {
-                            if m.len() > 1 {
+                        if let Some(m) = protoRegex.captures(m2)
+                            && m.len() > 1 {
                                 scheme = m.get(2).unwrap().as_str().to_lowercase();
                             }
-                        }
                     }
-                }
             }
         }
     }
@@ -375,13 +373,12 @@ pub fn unverifiedSourceIP(r: &crate::vendor::net_http::Request) -> String {
                 // the 'for=' capture, which we ignore. In the case of multiple IP
                 // addresses (for=8.8.8.8, 8.8.4.4, 172.16.1.20 is valid) we only
                 // extract the first, which should be the client IP.
-                if let Some(m) = forRegex.captures(&fwd) {
-                    if m.len() > 1 {
+                if let Some(m) = forRegex.captures(&fwd)
+                    && m.len() > 1 {
                         // IPv6 addresses in Forwarded headers are quoted-strings. We strip
                         // these quotes.
                         addr = m.get(1).unwrap().as_str().trim_matches('"').to_string();
                     }
-                }
             }
         }
     }

@@ -302,13 +302,12 @@ pub fn Parse(layout: &str, value: &str) -> Result<Time> {
     } else if am_set && hour == 12 {
         hour = 0;
     }
-    if yday >= 0 {
-        if month < 0 {
+    if yday >= 0
+        && month < 0 {
             let nd = NaiveDate::from_yo_opt(year as i32, yday as u32).ok_or_else(|| anyhow!("parsing time {}: day-of-year out of range", goTimeQuote(value)))?;
             month = nd.month() as i64;
             day = nd.day() as i64;
         }
-    }
     if month < 0 {
         month = 1;
     }

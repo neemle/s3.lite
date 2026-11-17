@@ -266,15 +266,14 @@ impl SiteReplicationSys {
                 Ok(c) => c,
                 Err(err) => return Err(wrapSRErr(err).into()),
             };
-            if let Err(err) = admClient.SRStateEdit(madmin::SRStateEditReq { Peers: latestPeers.clone(), UpdatedAt: lastUpdate }).await {
-                if let Err(e) = state.annotatePeerErr(
+            if let Err(err) = admClient.SRStateEdit(madmin::SRStateEditReq { Peers: latestPeers.clone(), UpdatedAt: lastUpdate }).await
+                && let Err(e) = state.annotatePeerErr(
                     &ps.Name,
                     siteReplicationEdit,
                     Err(anyhow!("Unable to heal site replication state for peer {} from peer {} : {}", ps.Name, latestPeerName, err)),
                 ) {
                     replLogIf(&GlobalContext, e, &[]);
                 }
-            }
         }
         Ok(())
     }

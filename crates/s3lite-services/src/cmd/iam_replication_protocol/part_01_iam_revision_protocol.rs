@@ -173,11 +173,10 @@ pub async fn executeIAMRevisionRequest(ctx: &Ctx, client: &madmin::AdminClient, 
     scopeguard::defer! { let mut b = drainBody; let _ = std::io::copy(&mut b, &mut std::io::sink()); } // TODO(port): drains even when ExecuteMethod returned both resp and err
     if resp.StatusCode != http::StatusOK {
         let remote: std::result::Result<madmin::ErrorResponse, _> = serde_json::from_reader((&mut resp.Body).take(1 << 20));
-        if let Ok(remote) = remote {
-            if remote.Code != "" {
+        if let Ok(remote) = remote
+            && remote.Code != "" {
                 return (status, Err(remote.into()));
             }
-        }
         return (status, Err(anyhow!("IAM revision protocol requires upgraded peers: {}", resp.Status)));
     }
     let response: iamRevisionResponse = match serde_json::from_reader((&mut resp.Body).take(1 << 20)) {
@@ -227,11 +226,10 @@ impl SiteReplicationSys {
                 // A later write that won before sending goes out in place of
                 // this one.
                 let mut stored: HashMap<String, UserIdentity> = HashMap::with_capacity(1);
-                if let Err(err) = store.IAMStorageAPI.loadUser(ctx, &key, svcUser, &mut stored).await {
-                    if !s3lite_errkit::has(&err, &IamError::NoSuchUser) {
+                if let Err(err) = store.IAMStorageAPI.loadUser(ctx, &key, svcUser, &mut stored).await
+                    && !s3lite_errkit::has(&err, &IamError::NoSuchUser) {
                         return (out, Err(err));
                     }
-                }
                 let u = match stored.get(&key) {
                     Some(u) => u.clone(),
                     None => {
@@ -244,11 +242,10 @@ impl SiteReplicationSys {
                         if err.is_ok() && !raw.Deleted && !raw.Credentials.IsExpired() {
                             err = extractJWTClaims(&raw).map(|_| ());
                         }
-                        if let Err(err) = err {
-                            if !s3lite_errkit::has(&err, &ConfigError::NotFound) {
+                        if let Err(err) = err
+                            && !s3lite_errkit::has(&err, &ConfigError::NotFound) {
                                 return (out, Err(err));
                             }
-                        }
                         return (out, Err(anyhow::Error::new(IamRevisionError::StaleUpdate)));
                     }
                 };

@@ -319,12 +319,11 @@ impl KMS {
             Some(e) => e,
         };
 
-        if let Some(s3Err) = s3lite_errkit::find::<_, Error>(&err) {
-            if s3Err.Code >= StatusInternalServerError {
+        if let Some(s3Err) = s3lite_errkit::find::<_, Error>(&err)
+            && s3Err.Code >= StatusInternalServerError {
                 k.reqFail.fetch_add(1, Ordering::SeqCst);
                 return;
             }
-        }
         k.reqErr.fetch_add(1, Ordering::SeqCst);
     }
 }

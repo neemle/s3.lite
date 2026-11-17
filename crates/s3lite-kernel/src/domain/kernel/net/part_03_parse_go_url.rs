@@ -163,13 +163,12 @@ pub(super) fn containsAny(err: &Error, needles: &[&str]) -> bool {
 /// IsConnRefusedErr - returns true if error is connection refused.
 pub fn IsConnRefusedErr(err: &Error) -> bool {
     for cause in err.chain() {
-        if let Some(e) = ioErrorOf(cause) {
-            if e.kind() == std::io::ErrorKind::ConnectionRefused
-                || matches!(e.raw_os_error(), Some(111) | Some(10061) | Some(61))
+        if let Some(e) = ioErrorOf(cause)
+            && (e.kind() == std::io::ErrorKind::ConnectionRefused
+                || matches!(e.raw_os_error(), Some(111) | Some(10061) | Some(61)))
             {
                 return true;
             }
-        }
     }
     containsAny(err, &["connection refused", "actively refused"])
 }
@@ -177,13 +176,12 @@ pub fn IsConnRefusedErr(err: &Error) -> bool {
 /// IsConnResetErr - returns true if error is connection reset.
 pub fn IsConnResetErr(err: &Error) -> bool {
     for cause in err.chain() {
-        if let Some(e) = ioErrorOf(cause) {
-            if e.kind() == std::io::ErrorKind::ConnectionReset
-                || matches!(e.raw_os_error(), Some(104) | Some(10054) | Some(54))
+        if let Some(e) = ioErrorOf(cause)
+            && (e.kind() == std::io::ErrorKind::ConnectionReset
+                || matches!(e.raw_os_error(), Some(104) | Some(10054) | Some(54)))
             {
                 return true;
             }
-        }
     }
     containsAny(err, &["connection reset by peer", "forcibly closed by the remote host"])
 }
@@ -282,12 +280,11 @@ fn pathClean(p: &str) -> String {
         match seg {
             "" | "." => {}
             ".." => {
-                if let Some(last) = out.last() {
-                    if *last != ".." {
+                if let Some(last) = out.last()
+                    && *last != ".." {
                         out.pop();
                         continue;
                     }
-                }
                 if !rooted {
                     out.push("..");
                 }

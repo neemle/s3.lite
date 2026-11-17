@@ -184,11 +184,10 @@ pub fn parsePostPolicyForm(r: &mut dyn Read) -> Result<PostPolicyForm> {
         let keys: Vec<String> = m.keys().cloned().collect();
         for k in keys {
             let lk = k.to_lowercase();
-            if (lk == "expiration" || lk == "conditions") && k != lk && !m.contains_key(&lk) {
-                if let Some(v) = m.remove(&k) {
+            if (lk == "expiration" || lk == "conditions") && k != lk && !m.contains_key(&lk)
+                && let Some(v) = m.remove(&k) {
                     m.insert(lk, v);
                 }
-            }
         }
     }
     let rawPolicy: rawPolicyT = serde_json::from_value(rawValue)?;

@@ -65,11 +65,10 @@ impl erasureObjects {
                 let objres = getObjectInfo((*GlobalContext).clone(), bucket.to_string(), object.to_string(), opts.clone()).await;
                 // A destination read that fails for a reason other than not-found must not
                 // be taken as a passed precondition or as absent lock state.
-                if let Err(err) = &objres {
-                    if !isErrVersionNotFound(err) && !isErrObjectNotFound(err) {
+                if let Err(err) = &objres
+                    && !isErrVersionNotFound(err) && !isErrObjectNotFound(err) {
                         return Err(OwnedErr(&err));
                     }
-                }
                 if opts.CheckPrecondFn.is_some() {
                     match &objres {
                         Ok(obj) => {
@@ -90,12 +89,11 @@ impl erasureObjects {
                 // Re-read under the write lock, using the pools-layer resolver when
                 // present. A missing version keeps the incoming accepted state; an
                 // existing version contributes independently ordered lock and tags.
-                if opts.ReplicaLockReconcile {
-                    if let Ok(obj) = &objres {
+                if opts.ReplicaLockReconcile
+                    && let Ok(obj) = &objres {
                         reconcileStoredObjectLock(&mut opts.UserDefined, storedObjectLockState(&obj.UserDefined));
                         reconcileStoredObjectTags(&mut opts.UserDefined, &obj.UserTags, obj.UserDefined.get(&format!("{}{}", ReservedMetadataPrefixLower, TaggingTimestamp)).cloned().unwrap_or_default());
                     }
-                }
             }
 
             // Validate input data size and it can never be less than -1.
@@ -305,11 +303,10 @@ impl erasureObjects {
                 // Trailing headers checksums should now be filled. Go shares the *Checksum with the reader, which
                 // fills the value from the trailer at EOF; here the reader's current value is read back.
                 let mut want = opts.WantChecksum.clone().unwrap();
-                if want.Type.Trailing() {
-                    if let Some(c) = r.checksumReader.as_ref().and_then(|c| c.Checksum()) {
+                if want.Type.Trailing()
+                    && let Some(c) = r.checksumReader.as_ref().and_then(|c| c.Checksum()) {
                         want = c;
                     }
-                }
                 fi.Checksum = Some(want.AppendTo(Vec::new(), None));
                 if let Some(encryptFn) = &opts.EncryptFn {
                     fi.Checksum = Some(encryptFn("object-checksum", fi.Checksum.as_deref().unwrap_or(&[])));
@@ -421,14 +418,13 @@ impl erasureObjects {
                 }
 
                 for i in 0..onlineDisks.len() {
-                    if let Some(d) = &onlineDisks[i] {
-                        if d.IsOnline() {
+                    if let Some(d) = &onlineDisks[i]
+                        && d.IsOnline() {
                             // Object info is the same in all disks, so we can pick
                             // the first meta from online disk
                             fi = partsMetadata[i].clone();
                             break;
                         }
-                    }
                 }
 
                 // For speedtest objects do not attempt to heal them.
@@ -440,11 +436,10 @@ impl erasureObjects {
                         // Whether a disk was initially or becomes offline
                         // during this upload, send it to the MRF list.
                         for i in 0..onlineDisks.len() {
-                            if let Some(d) = &onlineDisks[i] {
-                                if d.IsOnline() {
+                            if let Some(d) = &onlineDisks[i]
+                                && d.IsOnline() {
                                     continue;
                                 }
-                            }
 
                             self.addPartial(bucket, object, &fi.VersionID);
                             break;

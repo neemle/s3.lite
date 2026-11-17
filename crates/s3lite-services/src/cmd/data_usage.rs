@@ -143,8 +143,8 @@ pub async fn loadDataUsageFromBackend(ctx: &CancellationToken, objAPI: Arc<dyn O
     for (bucket, bui) in usages.iter() {
         if bui.ReplicatedSizeV1 > 0 || bui.ReplicationFailedCountV1 > 0 || bui.ReplicationFailedSizeV1 > 0 || bui.ReplicationPendingCountV1 > 0 {
             let cfg = getReplicationConfig(&GlobalContext, bucket).await.ok().flatten();
-            if let Some(cfg) = cfg {
-                if cfg.RoleArn != "" {
+            if let Some(cfg) = cfg
+                && cfg.RoleArn != "" {
                     dataUsageInfo.ReplicationInfo.insert(
                         cfg.RoleArn.clone(),
                         BucketTargetUsageInfo {
@@ -157,7 +157,6 @@ pub async fn loadDataUsageFromBackend(ctx: &CancellationToken, objAPI: Arc<dyn O
                         },
                     );
                 }
-            }
         }
     }
     Ok(dataUsageInfo)

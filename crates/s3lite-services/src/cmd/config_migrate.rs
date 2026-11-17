@@ -77,11 +77,10 @@ pub async fn readConfigWithoutMigrateWith(app: &AppState, ctx: &Ctx, objAPI: &dy
         data = serde_json::to_vec(&cfg).unwrap_or_default();
         break;
     }
-    if let Some(e) = &err {
-        if osIsPermission(e) {
+    if let Some(e) = &err
+        && osIsPermission(e) {
             logger::Info(&format!("Older config found but is not readable {}, proceeding to read config from other places", e), &[]);
         }
-    }
     if err.as_ref().is_some_and(|e| osIsNotExist(e) || osIsPermission(e)) || data.len() == 0 {
         data = match readConfig(&GlobalContext, &objAPI, &configFile).await {
             Ok(d) => d,

@@ -64,11 +64,10 @@ use super::*;
 // time of the body the caller was already authorized to upload.
 pub fn isFederatedInternalRequest(userAgent: &str) -> bool {
     for product in userAgent.split_whitespace() {
-        if let Some((name, version)) = product.split_once("/") {
-            if name == federatedInternalAppName && version != "" {
+        if let Some((name, version)) = product.split_once("/")
+            && name == federatedInternalAppName && version != "" {
                 return true;
             }
-        }
     }
     false
 }

@@ -111,21 +111,19 @@ impl IAMStoreSys {
         self.loadMappedPolicies(&Ctx::background(), stsUser, false, &m).await?;
 
         for (user, mappedPolicy) in snapshot(&m) {
-            if let Some(p) = userPredicate {
-                if !p(&user) {
+            if let Some(p) = userPredicate
+                && !p(&user) {
                     continue;
                 }
-            }
             stsMap.insert(user, mappedPolicy.Policies.clone());
         }
 
         for (user, _) in self.getParentUsers(&cache) {
             if !stsMap.contains_key(&user) {
-                if let Some(p) = userPredicate {
-                    if !p(&user) {
+                if let Some(p) = userPredicate
+                    && !p(&user) {
                         continue;
                     }
-                }
                 stsMap.insert(user, String::new());
             }
         }
@@ -155,11 +153,10 @@ impl IAMStoreSys {
 
         let mut r: Vec<madmin::UserPolicyEntities> = Vec::new();
         for (user, mappedPolicy) in snapshot(&cache.iamUserPolicyMap) {
-            if let Some(p) = userPredicate {
-                if !p(&user) {
+            if let Some(p) = userPredicate
+                && !p(&user) {
                     continue;
                 }
-            }
 
             let mut entitiesWithMemberOf = match resMap.get(&user) {
                 Some(e) => e.clone(),
@@ -182,11 +179,10 @@ impl IAMStoreSys {
         }
 
         for (user, mappedPolicy) in snapshot(&stsMap) {
-            if let Some(p) = userPredicate {
-                if !p(&user) {
+            if let Some(p) = userPredicate
+                && !p(&user) {
                     continue;
                 }
-            }
 
             let mut entitiesWithMemberOf = resMap.get(&user).cloned().unwrap_or_default();
 
@@ -214,11 +210,10 @@ impl IAMStoreSys {
         let mut r: Vec<madmin::GroupPolicyEntities> = Vec::new();
 
         for (group, mappedPolicy) in snapshot(&cache.iamGroupPolicyMap) {
-            if let Some(p) = groupPredicate {
-                if !p(&group) {
+            if let Some(p) = groupPredicate
+                && !p(&group) {
                     continue;
                 }
-            }
 
             if !groupsSet.IsEmpty() && !groupsSet.Contains(&group) {
                 continue;

@@ -53,13 +53,11 @@ impl xlStorage {
             Ok(f) => f,
             Err(err) => {
                 if osIsNotExist(&err) {
-                    if !s.skipAccessChecks(volume) {
-                        if let Err(err) = Access(&*s.host, &volumeDir) {
-                            if osIsNotExist(&err) {
+                    if !s.skipAccessChecks(volume)
+                        && let Err(err) = Access(&*s.host, &volumeDir)
+                            && osIsNotExist(&err) {
                                 return Err(StorageError::VolumeNotFound.into());
                             }
-                        }
-                    }
                     return Err(StorageError::FileNotFound.into());
                 } else if osIsPermission(&err) {
                     return Err(StorageError::FileAccessDenied.into());
@@ -123,13 +121,12 @@ impl xlStorage {
         let parentFilePath = pathx::dir(&filePath);
         let err = s.writeAllDirect(ctx, &filePath, fileSize, r, oflag::CREATE | oflag::WRONLY | oflag::EXCL, &volumeDir, false);
         // defer func() { if err != nil { if volume == sysMetaTmpBucket { removeAll(parentFilePath) } } }()
-        if err.is_err() {
-            if volume == s.sys.tmp() {
+        if err.is_err()
+            && volume == s.sys.tmp() {
                 // only cleanup parent path if the
                 // parent volume name is the tmp volume
                 let _ = removeAll(&*s.host, &parentFilePath);
             }
-        }
         err
     }
 
@@ -333,8 +330,8 @@ impl xlStorage {
         let st = match Lstat(&*s.host, &filePath) {
             Ok(st) => st,
             Err(err) => {
-                if osIsNotExist(&err) {
-                    if !skipAccessCheck {
+                if osIsNotExist(&err)
+                    && !skipAccessCheck {
                         // Stat a volume entry.
                         if let Err(verr) = Access(&*s.host, volumeDir) {
                             if osIsNotExist(&verr) {
@@ -343,12 +340,10 @@ impl xlStorage {
                             return resp;
                         }
                     }
-                }
-                if let Some(e) = osErrToFileErr(Some(err)) {
-                    if s3lite_errkit::has(&e, &StorageError::FileNotFound) {
+                if let Some(e) = osErrToFileErr(Some(err))
+                    && s3lite_errkit::has(&e, &StorageError::FileNotFound) {
                         resp = checkPartFileNotFound;
                     }
-                }
                 return resp;
             }
         };

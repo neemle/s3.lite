@@ -28,11 +28,10 @@ impl metacacheReader {
         if let Err(err) = r.forwardTo(&o.Prefix) {
             return (entries, Some(err));
         }
-        if o.Marker != "" {
-            if let Err(err) = r.forwardTo(&o.Marker) {
+        if o.Marker != ""
+            && let Err(err) = r.forwardTo(&o.Marker) {
                 return (entries, Some(err));
             }
-        }
         o.debugln(&[&"forwarded to ", &o.Prefix, &"marker:", &o.Marker, &"sep:", &o.Separator]);
 
         // Filter

@@ -299,8 +299,8 @@ impl SiteReplicationSys {
         }
 
         let mut r = self.deps().iam.iam_sys.GetServiceAccount(&GlobalContext, &arg.SvcAcctAccessKey).await;
-        if let Err(e) = &r {
-            if err_eq(e, &IamError::NoSuchServiceAccount) {
+        if let Err(e) = &r
+            && err_eq(e, &IamError::NoSuchServiceAccount) {
                 r = self.deps().iam.iam_sys
                     .NewServiceAccount(
                         &GlobalContext,
@@ -316,7 +316,6 @@ impl SiteReplicationSys {
                     .await
                     .map(|(c, _)| (c, None));
             }
-        }
         let sa = match r {
             Ok((sa, _)) => sa,
             Err(err) => return Err(errSRServiceAccount(anyhow!("unable to create service account on {}: {}", ourName, err)).into()),

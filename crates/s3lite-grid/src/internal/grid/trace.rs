@@ -85,11 +85,10 @@ impl muxClient {
         };
 
         let mut prefix = t.Prefix.clone();
-        if let Some(p) = handlerPrefixes.get(h.0 as usize) {
-            if !p.is_empty() {
+        if let Some(p) = handlerPrefixes.get(h.0 as usize)
+            && !p.is_empty() {
                 prefix = p.to_string();
             }
-        }
         let mut trace = madmin::TraceInfo {
             TraceType: t.TraceType,
             FuncName: prefix + "." + &h.String(),

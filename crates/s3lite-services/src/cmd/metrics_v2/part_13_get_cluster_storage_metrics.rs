@@ -104,15 +104,14 @@ pub fn getKMSNodeMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<
         };
         let kms = app.cfg.kms.read().clone().unwrap();
         let r = kms.Metrics().await;
-        if let Err(err) = &r {
-            if kes::IsConnError(err).is_some() {
+        if let Err(err) = &r
+            && kes::IsConnError(err).is_some() {
                 return vec![MetricV2 {
                     Description: desc,
                     Value: Offline as f64,
                     ..Default::default()
                 }];
             }
-        }
         vec![MetricV2 {
             Description: desc,
             Value: Online as f64,

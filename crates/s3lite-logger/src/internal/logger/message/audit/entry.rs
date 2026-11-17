@@ -55,11 +55,10 @@ pub fn ToEntry(w: &dyn http::ResponseWriter, r: &http::Request, reqClaims: HashM
         respHeader.insert(k.clone(), v.join(","));
     }
 
-    if let Some(etag) = respHeader.get(ETag).cloned() {
-        if etag != "" {
+    if let Some(etag) = respHeader.get(ETag).cloned()
+        && etag != "" {
             respHeader.insert(ETag.to_string(), etag.trim_matches('"').to_string());
         }
-    }
     entry.RespHeader = respHeader;
 
     entry

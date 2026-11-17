@@ -90,20 +90,18 @@ impl poolMeta {
                 // the CLI checks out we can allow updates since we are mostly adding a pool here.
                 update = true;
             }
-            if let Some(pi) = pi {
-                if pi.completed {
+            if let Some(pi) = pi
+                && pi.completed {
                     logger::LogIf(&GlobalContext, "decommission", anyhow!("pool({}) = {} is decommissioned, please remove from server command line", units::ordinal((pi.position + 1) as i64), k), &[]);
                 }
-            }
         }
 
         if specifiedPools.len() == rememberedPools.len() {
             for (k, pi) in &rememberedPools {
-                if let Some(pos) = specifiedPools.get(k) {
-                    if *pos != pi.position {
+                if let Some(pos) = specifiedPools.get(k)
+                    && *pos != pi.position {
                         update = true; // pool order is changing, its okay to allow it.
                     }
-                }
             }
         }
 

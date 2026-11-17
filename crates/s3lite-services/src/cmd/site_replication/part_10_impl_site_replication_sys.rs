@@ -259,11 +259,10 @@ impl SiteReplicationSys {
             let (mut config, _) = match self.deps().buckets.bucket_metadata_sys.GetReplicationConfig(&GlobalContext, &b.Name).await {
                 Ok((c, t)) => ((*c).clone(), t),
                 Err(err) => {
-                    if let Some(e) = s3lite_errkit::find::<_, BucketReplicationConfigNotFound>(&err) {
-                        if e.Bucket == b.Name {
+                    if let Some(e) = s3lite_errkit::find::<_, BucketReplicationConfigNotFound>(&err)
+                        && e.Bucket == b.Name {
                             continue;
                         }
-                    }
                     return Err(err);
                 }
             };
@@ -283,11 +282,10 @@ impl SiteReplicationSys {
         }
         for (arn, t) in m.iter() {
             if let Err(err) = repl.bucket_target_sys.RemoveTarget(&GlobalContext, &t.SourceBucket, arn).await {
-                if let Some(e) = s3lite_errkit::find::<_, BucketRemoteTargetNotFound>(&err) {
-                    if e.Bucket == t.SourceBucket {
+                if let Some(e) = s3lite_errkit::find::<_, BucketRemoteTargetNotFound>(&err)
+                    && e.Bucket == t.SourceBucket {
                         continue;
                     }
-                }
                 return Err(err);
             }
             let targets = repl.bucket_target_sys.ListBucketTargets(&GlobalContext, &t.SourceBucket)?;

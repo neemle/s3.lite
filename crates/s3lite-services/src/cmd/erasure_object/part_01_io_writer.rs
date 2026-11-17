@@ -366,11 +366,10 @@ impl erasureObjects {
 
             fn_(Box::new(pr), h, vec![pipeCloser]).await
         }.await;
-        if unlockFlag.load(std::sync::atomic::Ordering::SeqCst) {
-            if let Some(f) = nsUnlockerCell.lock().unwrap().take() {
+        if unlockFlag.load(std::sync::atomic::Ordering::SeqCst)
+            && let Some(f) = nsUnlockerCell.lock().unwrap().take() {
                 f();
             }
-        }
         res
     }
 }

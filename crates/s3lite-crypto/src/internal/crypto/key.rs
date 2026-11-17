@@ -32,12 +32,11 @@ pub fn path_Clean(p: &str) -> String {
         match seg {
             "" | "." => {}
             ".." => {
-                if let Some(last) = stack.last() {
-                    if *last != ".." {
+                if let Some(last) = stack.last()
+                    && *last != ".." {
                         stack.pop();
                         continue;
                     }
-                }
                 if !rooted {
                     stack.push("..");
                 }

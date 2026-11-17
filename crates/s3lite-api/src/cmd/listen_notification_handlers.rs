@@ -102,12 +102,11 @@ impl objectAPIHandlers {
             eventNames.push(eventName);
         }
 
-        if bucketName != "" {
-            if let Err(err) = objAPI.GetBucketInfo(&ctx, &bucketName, BucketOptions::default()).await {
+        if bucketName != ""
+            && let Err(err) = objAPI.GetBucketInfo(&ctx, &bucketName, BucketOptions::default()).await {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
                 return;
             }
-        }
 
         let rulesMap = event::NewRulesMap(&eventNames, &pattern, event::TargetID { ID: mustGetUUID(), ..Default::default() });
 
@@ -153,11 +152,10 @@ impl objectAPIHandlers {
         let (peers, _) = newPeerRestClients(&self.app.rt.endpoints.read(), rpcHostOf(self.app));
         let bucketNameF = bucketName.clone();
         let err = self.app.notify.http_listen.Subscribe(mask, localChTx, ctx.to_token().clone(), Some(Arc::new(move |ev: &event::Event| -> bool {
-            if ev.S3.Bucket.Name != "" && bucketNameF != "" {
-                if ev.S3.Bucket.Name != bucketNameF {
+            if ev.S3.Bucket.Name != "" && bucketNameF != ""
+                && ev.S3.Bucket.Name != bucketNameF {
                     return false;
                 }
-            }
             rulesMap.MatchSimple(ev.EventName, &ev.S3.Object.Key)
         })));
         if let Err(err) = err {

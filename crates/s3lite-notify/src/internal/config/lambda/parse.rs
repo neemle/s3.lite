@@ -153,11 +153,10 @@ pub fn checkValidLambdaKeysForSubSys(subSys: &str, tgt: &HashMap<String, KVS>) -
             subSysTarget = subSys.to_string() + config::SubSystemSeparator + tname;
         }
         let (v, ok) = kv.Lookup(config::Enable);
-        if ok {
-            if v == config::EnableOn {
+        if ok
+            && v == config::EnableOn {
                 config::CheckValidKeys(&subSysTarget, kv, validKVS, &[])?;
             }
-        }
     }
     Ok(())
 }

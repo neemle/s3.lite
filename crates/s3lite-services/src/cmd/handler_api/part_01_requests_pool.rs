@@ -167,11 +167,10 @@ impl apiConfig {
             listQuorum = "strict".to_string();
         }
         t.listQuorum = listQuorum;
-        if let Some(r) = app.repl.replication_pool.GetNonBlocking() {
-            if cfg.ReplicationPriority != t.replicationPriority || cfg.ReplicationMaxWorkers != t.replicationMaxWorkers || cfg.ReplicationMaxLWorkers != t.replicationMaxLWorkers {
+        if let Some(r) = app.repl.replication_pool.GetNonBlocking()
+            && (cfg.ReplicationPriority != t.replicationPriority || cfg.ReplicationMaxWorkers != t.replicationMaxWorkers || cfg.ReplicationMaxLWorkers != t.replicationMaxLWorkers) {
                 r.ResizeWorkerPriority(&cfg.ReplicationPriority, cfg.ReplicationMaxWorkers as usize, cfg.ReplicationMaxLWorkers as usize);
             }
-        }
         t.replicationPriority = cfg.ReplicationPriority.clone();
         t.replicationMaxWorkers = cfg.ReplicationMaxWorkers;
         t.replicationMaxLWorkers = cfg.ReplicationMaxLWorkers;
@@ -308,8 +307,8 @@ pub fn maxClients(app: &'static AppState, f: http::HandlerFunc) -> http::Handler
 
             if r.Header.Get(globalObjectPerfUserMetadata) == "" {
                 let val = life.service_freeze.read().clone();
-                if let Some(val) = val {
-                    if let Some(unlock) = val.downcast_ref::<tokio_util::sync::CancellationToken>() {
+                if let Some(val) = val
+                    && let Some(unlock) = val.downcast_ref::<tokio_util::sync::CancellationToken>() {
                         // Wait until unfrozen.
                         tokio::select! {
                             _ = unlock.cancelled() => {}
@@ -319,7 +318,6 @@ pub fn maxClients(app: &'static AppState, f: http::HandlerFunc) -> http::Handler
                             }
                         }
                     }
-                }
             }
 
             tele.http_stats.addRequestsInQueue(1);

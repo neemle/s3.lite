@@ -119,11 +119,10 @@ pub fn setTCPParametersFn(opts: TCPOptions) -> ControlFn {
                 }
                 // Create socket on specific vrf device.
                 // To catch all kinds of special cases this filters specifically for loopback networks.
-                if let Ok(ip) = address.parse::<std::net::IpAddr>() {
-                    if !ip.is_loopback() {
+                if let Ok(ip) = address.parse::<std::net::IpAddr>()
+                    && !ip.is_loopback() {
                         let _ = syscall_SetsockoptString(fd, libc::SOL_SOCKET, libc::SO_BINDTODEVICE, &opts.Interface);
                     }
-                }
             }
         }
         // })

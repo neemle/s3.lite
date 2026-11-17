@@ -189,11 +189,10 @@ pub struct taggingProxyTarget {
 /// authorizeTaggingProxy authorizes one proxied tagging read result (the tags read from a replica, or the
 /// read error) against the requesting principal for `action`.
 async fn authorizeTaggingProxy(ctx: &Ctx, r: &http::Request, action: crate::pkg::policy::Action, versionID: &str, existingTags: &str, readErr: Option<&Error>) -> APIErrorCode {
-    if let Some(readErr) = readErr {
-        if !isRemoteTaggingNotFound(Some(readErr)) {
+    if let Some(readErr) = readErr
+        && !isRemoteTaggingNotFound(Some(readErr)) {
             return authorizeVersionedRequestWithUnreadTags(ctx, r, action, versionID, readErr).await;
         }
-    }
     authorizeVersionedRequestWithExistingTags(ctx, r, action, versionID, existingTags).await
 }
 

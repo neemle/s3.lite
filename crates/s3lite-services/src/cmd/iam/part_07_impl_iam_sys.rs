@@ -359,11 +359,10 @@ impl IAMSys {
         let res = self.store().RemoveUsersFromGroup(ctx, group, members).await;
         let updatedAt = res.as_ref().map(std::clone::Clone::clone).unwrap_or_else(|_| zeroTime());
         let err = res.map(|_| ());
-        if let Err(e) = &err {
-            if s3lite_errkit::find::<_, iamCommittedCleanupError>(&e).is_none() {
+        if let Err(e) = &err
+            && s3lite_errkit::find::<_, iamCommittedCleanupError>(&e).is_none() {
                 return (updatedAt, err);
             }
-        }
         self.notifyForGroup(ctx, group).await;
         (updatedAt, err)
     }

@@ -47,11 +47,10 @@ impl IAMObjectStore {
         let results = futures::future::join_all((0..policies.len()).map(|index| async move {
             let policyName = pathx::dir(&policies[index]);
             let (policyDoc, err) = iamOS.loadPolicy(ctx, &policyName).await;
-            if let Err(err) = err {
-                if !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
+            if let Err(err) = err
+                && !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
                     return (index, policyDoc, Some(err.context(format!("unable to load the policy doc `{}`", policyName))));
                 }
-            }
             (index, policyDoc, None)
         })).await;
         let mut errs: Vec<Option<Error>> = Vec::new();
@@ -178,11 +177,10 @@ impl IAMObjectStore {
             let groupsList: Vec<String> = listedConfigItems.get(groupsListKey).cloned().unwrap_or_default();
             for item in groupsList.iter() {
                 let group = pathx::dir(item);
-                if let Err(err) = iamOS.loadGroup(ctx, &group, &mut cache.iamGroupsMap).await {
-                    if !s3lite_errkit::has(&err, &IamError::NoSuchGroup) { // err != IamError::NoSuchGroup
+                if let Err(err) = iamOS.loadGroup(ctx, &group, &mut cache.iamGroupsMap).await
+                    && !s3lite_errkit::has(&err, &IamError::NoSuchGroup) { // err != IamError::NoSuchGroup
                         return Err(err.context("unable to load the group"));
                     }
-                }
             }
             let took = groupsLoadStartTime.elapsed();
             if took > maxIAMLoadOpTime {
@@ -231,11 +229,10 @@ impl IAMObjectStore {
         let groupPolicyMappingsList: Vec<String> = listedConfigItems.get(policyDBGroupsListKey).cloned().unwrap_or_default();
         for item in groupPolicyMappingsList.iter() {
             let groupName = item.strip_suffix(".json").unwrap_or(item);
-            if let Err(err) = iamOS.loadMappedPolicy(ctx, groupName, regUser, true, &cache.iamGroupPolicyMap).await {
-                if !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
+            if let Err(err) = iamOS.loadMappedPolicy(ctx, groupName, regUser, true, &cache.iamGroupPolicyMap).await
+                && !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
                     return Err(err.context("unable to load the policy mapping for the group"));
                 }
-            }
         }
         let took = groupPolicyMappingLoadStartTime.elapsed();
         if took > maxIAMLoadOpTime {
@@ -248,11 +245,10 @@ impl IAMObjectStore {
         let mut svcUsersMap: HashMap<String, UserIdentity> = HashMap::with_capacity(svcAccList.len());
         for item in svcAccList.iter() {
             let userName = pathx::dir(item);
-            if let Err(err) = iamOS.loadUser(ctx, &userName, svcUser, &mut svcUsersMap).await {
-                if !s3lite_errkit::has(&err, &IamError::NoSuchUser) { // err != IamError::NoSuchUser
+            if let Err(err) = iamOS.loadUser(ctx, &userName, svcUser, &mut svcUsersMap).await
+                && !s3lite_errkit::has(&err, &IamError::NoSuchUser) { // err != IamError::NoSuchUser
                     return Err(err.context("unable to load the service account"));
                 }
-            }
         }
         let took = svcAccLoadStartTime.elapsed();
         if took > maxIAMLoadOpTime {
@@ -279,11 +275,10 @@ impl IAMObjectStore {
                 // The "policy not found" error is ignored because the STS account may
                 // not have a policy mapped via its parent (for e.g. in
                 // OIDC/AssumeRoleWithCustomToken/AssumeRoleWithCertificate).
-                if let Err(err) = iamOS.loadMappedPolicy(ctx, &svcParent, stsUser, false, &cache.iamSTSPolicyMap).await {
-                    if !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
+                if let Err(err) = iamOS.loadMappedPolicy(ctx, &svcParent, stsUser, false, &cache.iamSTSPolicyMap).await
+                    && !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
                         return Err(err.context("unable to load the policy mapping for the STS user"));
                     }
-                }
             }
         }
         let took = stsPolicyMappingLoadStartTime.elapsed();
@@ -308,11 +303,10 @@ impl IAMObjectStore {
         for item in listedConfigItems.get(stsListKey).cloned().unwrap_or_default().iter() {
             let userName = pathx::dir(item);
             // loadUser() will delete expired user during the load.
-            if let Err(err) = iamOS.loadUser(ctx, &userName, stsUser, &mut stsAccountsFromStore).await {
-                if !s3lite_errkit::has(&err, &IamError::NoSuchUser) {
+            if let Err(err) = iamOS.loadUser(ctx, &userName, stsUser, &mut stsAccountsFromStore).await
+                && !s3lite_errkit::has(&err, &IamError::NoSuchUser) {
                     iamLogIf(ctx, Some(&err), &[]);
                 }
-            }
             // No need to return errors for failed expiration of STS users
         }
 
@@ -320,11 +314,10 @@ impl IAMObjectStore {
         // (removed during loadUser() in the loop above) are removed from memory.
         for item in listedConfigItems.get(policyDBSTSUsersListKey).cloned().unwrap_or_default().iter() {
             let stsName = item.strip_suffix(".json").unwrap_or(item);
-            if let Err(err) = iamOS.loadMappedPolicy(ctx, stsName, stsUser, false, &stsAccPoliciesFromStore).await {
-                if !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
+            if let Err(err) = iamOS.loadMappedPolicy(ctx, stsName, stsUser, false, &stsAccPoliciesFromStore).await
+                && !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
                     iamLogIf(ctx, Some(&err), &[]);
                 }
-            }
             // No need to return errors for failed expiration of STS users
         }
 

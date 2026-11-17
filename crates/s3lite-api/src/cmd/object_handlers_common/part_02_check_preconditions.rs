@@ -60,8 +60,8 @@ pub fn checkPreconditions(
     // If-None-Match : Return the object only if its entity tag (ETag) is different from the
     // one specified otherwise, return a 304 (not modified).
     let ifNoneMatchETagHeader = hget!(r.Header, xhttp::IfNoneMatch);
-    if ifNoneMatchETagHeader != "" {
-        if isETagEqual(&objInfo.ETag, ifNoneMatchETagHeader) {
+    if ifNoneMatchETagHeader != ""
+        && isETagEqual(&objInfo.ETag, ifNoneMatchETagHeader) {
             // Do not care If-Modified-Since, Because:
             // 1. If If-Modified-Since condition evaluates to true.
             //  If both of the If-None-Match and If-Modified-Since headers are present in the request as follows:
@@ -75,47 +75,41 @@ pub fn checkPreconditions(
             w.WriteHeader(net_http::StatusNotModified);
             return true;
         }
-    }
 
     // If-Modified-Since : Return the object only if it has been modified since the specified time,
     // otherwise return a 304 (not modified).
     let ifModifiedSinceHeader = hget!(r.Header, xhttp::IfModifiedSince);
-    if ifModifiedSinceHeader != "" {
-        if let Ok(givenTime) = amztime::ParseHeader(ifModifiedSinceHeader) {
-            if !ifModifiedSince(objInfo.ModTime.clone(), givenTime) {
+    if ifModifiedSinceHeader != ""
+        && let Ok(givenTime) = amztime::ParseHeader(ifModifiedSinceHeader)
+            && !ifModifiedSince(objInfo.ModTime.clone(), givenTime) {
                 // If the object is not modified since the specified time.
                 writeHeadersPrecondition(w, objInfo);
                 w.WriteHeader(net_http::StatusNotModified);
                 return true;
             }
-        }
-    }
 
     // If-Match : Return the object only if its entity tag (ETag) is the same as the one specified;
     // otherwise return a 412 (precondition failed).
     let ifMatchETagHeader = hget!(r.Header, xhttp::IfMatch);
-    if ifMatchETagHeader != "" {
-        if !isETagEqual(&objInfo.ETag, ifMatchETagHeader) {
+    if ifMatchETagHeader != ""
+        && !isETagEqual(&objInfo.ETag, ifMatchETagHeader) {
             // If the object ETag does not match with the specified ETag.
             writeHeadersPrecondition(w, objInfo);
             writeErrorResponse(&requestErrCtx(r), w, errorCodes.ToAPIErr(ErrPreconditionFailed), &r.URL);
             return true;
         }
-    }
 
     // If-Unmodified-Since : Return the object only if it has not been modified since the specified
     // time, otherwise return a 412 (precondition failed).
     let ifUnmodifiedSinceHeader = hget!(r.Header, xhttp::IfUnmodifiedSince);
-    if ifUnmodifiedSinceHeader != "" && ifMatchETagHeader == "" {
-        if let Ok(givenTime) = amztime::ParseHeader(ifUnmodifiedSinceHeader) {
-            if ifModifiedSince(objInfo.ModTime.clone(), givenTime) {
+    if ifUnmodifiedSinceHeader != "" && ifMatchETagHeader == ""
+        && let Ok(givenTime) = amztime::ParseHeader(ifUnmodifiedSinceHeader)
+            && ifModifiedSince(objInfo.ModTime.clone(), givenTime) {
                 // If the object is modified since the specified time.
                 writeHeadersPrecondition(w, objInfo);
                 writeErrorResponse(&requestErrCtx(r), w, errorCodes.ToAPIErr(ErrPreconditionFailed), &r.URL);
                 return true;
             }
-        }
-    }
 
     // Object content should be written to http.ResponseWriter
     false
@@ -193,13 +187,11 @@ pub async fn setPutObjHeadersWithChecksum(
         }
     }
 
-    if objInfo.Bucket != "" && objInfo.Name != "" {
-        if let Ok(lc) = app().ilm.lifecycle_sys.Get(&objInfo.Bucket).await {
-            if !del {
+    if objInfo.Bucket != "" && objInfo.Name != ""
+        && let Ok(lc) = app().ilm.lifecycle_sys.Get(&objInfo.Bucket).await
+            && !del {
                 lc.SetPredictionHeaders(w, &objInfo.ToLifecycleOpts());
             }
-        }
-    }
     hash::AddChecksumHeader(w, cs);
 }
 

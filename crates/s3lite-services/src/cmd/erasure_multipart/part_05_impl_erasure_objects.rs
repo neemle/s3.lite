@@ -183,13 +183,12 @@ pub async fn readParts(disks: &Vec<Option<Arc<dyn StorageAPI>>>, bucket: &str, p
             }
 
             let pinfo = &objectPartInfos[idx][pidx];
-            if let Some(pi) = pinfo {
-                if pi.ETag != "" {
+            if let Some(pi) = pinfo
+                && pi.ETag != "" {
                     pinfos.push(pinfo.clone());
                     *partMetaQuorumMap.entry(pi.ETag.clone()).or_insert(0) += 1;
                     continue;
                 }
-            }
             *partMetaQuorumMap.entry(partMetaPaths[pidx].clone()).or_insert(0) += 1;
         }
 
@@ -219,12 +218,11 @@ pub async fn readParts(disks: &Vec<Option<Arc<dyn StorageAPI>>>, bucket: &str, p
             }
         }
 
-        if let Some(f) = &found {
-            if f.ETag != "" && (partMetaQuorumMap.get(&maxETag).cloned().unwrap_or(0) as isize) >= readQuorum {
+        if let Some(f) = &found
+            && f.ETag != "" && (partMetaQuorumMap.get(&maxETag).cloned().unwrap_or(0) as isize) >= readQuorum {
                 partInfosInQuorum[pidx] = f.clone();
                 continue;
             }
-        }
         partInfosInQuorum[pidx] = ObjectPartInfo {
             Number: partNumbers[pidx] as usize,
             Error: InvalidPart {

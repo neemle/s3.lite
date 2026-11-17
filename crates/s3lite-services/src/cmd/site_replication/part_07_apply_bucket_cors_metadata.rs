@@ -131,13 +131,11 @@ impl SiteReplicationSys {
     /// PeerBucketLCConfigHandler - copies/deletes lifecycle config to local cluster
     pub async fn PeerBucketLCConfigHandler(&self, bucket: &str, expLCConfig: Option<String>, updatedAt: Timestamp) -> Result<()> {
         // skip overwrite if local update is newer than peer update.
-        if !timeIsZero(&updatedAt) {
-            if let Ok((cfg, _)) = self.deps().buckets.bucket_metadata_sys.GetLifecycleConfig(bucket).await {
-                if cfg.ExpiryUpdatedAt.is_some() && cfg.ExpiryUpdatedAt.unwrap() > updatedAt {
+        if !timeIsZero(&updatedAt)
+            && let Ok((cfg, _)) = self.deps().buckets.bucket_metadata_sys.GetLifecycleConfig(bucket).await
+                && cfg.ExpiryUpdatedAt.is_some() && cfg.ExpiryUpdatedAt.unwrap() > updatedAt {
                     return Ok(());
                 }
-            }
-        }
 
         if let Some(expLCConfig) = &expLCConfig {
             if let Err(err) = self.deps().buckets.bucket_metadata_sys.UpdateExpiryLCConfig(&GlobalContext, bucket, Some(expLCConfig.as_str()), updatedAt).await {

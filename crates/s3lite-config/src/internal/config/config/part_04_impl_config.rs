@@ -331,14 +331,13 @@ impl Config {
             }
 
             // Lookup config store.
-            if let Some(subSysStore) = c.get(subSys) {
-                if let Some(kvs) = subSysStore.get(&target) {
+            if let Some(subSysStore) = c.get(subSys)
+                && let Some(kvs) = subSysStore.get(&target) {
                     let (value, ok3) = kvs.Lookup(cfgParam);
                     if ok3 {
                         return (value, ValueSourceCfg, false);
                     }
                 }
-            }
 
             // Return the default value.
             (defValue.clone(), ValueSourceDef, false)

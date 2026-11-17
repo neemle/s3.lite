@@ -271,11 +271,10 @@ impl erasureServerPools {
                         Some(d) => d,
                     };
                     let id = disk.GetDiskID().unwrap_or_default();
-                    if id != "" {
-                        if idMap.contains(&id) {
+                    if id != ""
+                        && idMap.contains(&id) {
                             res.push(disk.clone());
                         }
-                    }
                 }
             }
         }

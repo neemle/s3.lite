@@ -238,11 +238,10 @@ impl erasureServerPools {
                                 }
                             };
                             if let Some(filter) = &opts.Filter {
-                                if filter(fi.clone()) {
-                                    if !send!(fi.ToObjectInfo(&bucket, &fi.Name, vcfg.as_ref().is_some_and(|v| v.Versioned(&fi.Name)))) {
+                                if filter(fi.clone())
+                                    && !send!(fi.ToObjectInfo(&bucket, &fi.Name, vcfg.as_ref().is_some_and(|v| v.Versioned(&fi.Name)))) {
                                         return;
                                     }
-                                }
                             } else if !send!(fi.ToObjectInfo(&bucket, &fi.Name, vcfg.as_ref().is_some_and(|v| v.Versioned(&fi.Name)))) {
                                 return;
                             }
@@ -263,11 +262,10 @@ impl erasureServerPools {
 
                         for version in fivs.Versions.iter() {
                             if let Some(filter) = &opts.Filter {
-                                if filter(version.clone()) {
-                                    if !send!(version.ToObjectInfo(&bucket, &version.Name, vcfg.as_ref().is_some_and(|v| v.Versioned(&version.Name)))) {
+                                if filter(version.clone())
+                                    && !send!(version.ToObjectInfo(&bucket, &version.Name, vcfg.as_ref().is_some_and(|v| v.Versioned(&version.Name)))) {
                                         return;
                                     }
-                                }
                             } else if !send!(version.ToObjectInfo(&bucket, &version.Name, vcfg.as_ref().is_some_and(|v| v.Versioned(&version.Name)))) {
                                 return;
                             }

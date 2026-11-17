@@ -155,15 +155,14 @@ pub async fn setObjectHeaders(ctx: &Ctx, w: &mut dyn xhttp::ResponseWriter, objI
     // Both the count and the optional values require permission to read tags.
     if opts.TaggingCount && objInfo.UserTags.len() > 0 {
         let tags = tags::ParseObjectTags(&objInfo.UserTags).ok();
-        if let Some(tags) = tags {
-            if tags.Count() > 0 {
+        if let Some(tags) = tags
+            && tags.Count() > 0 {
                 w.Header().insert(xhttp::AmzTagCount.to_string(), vec![tags.Count().to_string()]);
                 if opts.Tagging {
                     // This is s3.lite only extension to return back tags along with the count.
                     w.Header().insert(xhttp::AmzObjectTagging.to_string(), vec![objInfo.UserTags.clone()]);
                 }
             }
-        }
     }
 
     // Set all other user defined metadata.

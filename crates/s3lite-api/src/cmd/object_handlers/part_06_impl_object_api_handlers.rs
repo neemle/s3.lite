@@ -312,8 +312,8 @@ impl objectAPIHandlers {
         // Sanitize the source object name similar to NewMultipart and PutObject API
         srcObject = trimLeadingSlash(&srcObject);
 
-        if vid != "" && vid != nullVersionID {
-            if uuid::Uuid::parse_str(&vid).is_err() {
+        if vid != "" && vid != nullVersionID
+            && uuid::Uuid::parse_str(&vid).is_err() {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, &anyhow::Error::new(VersionNotFound {
                     Bucket: srcBucket.clone(),
                     Object: srcObject.clone(),
@@ -321,7 +321,6 @@ impl objectAPIHandlers {
                 })), &r.URL);
                 return;
             }
-        }
 
         let s3Error = withScopedReqObject(&ctx, &srcBucket, &srcObject, &vid, || Box::pin(async {
             authorizeVersionedRequestWithPotentialTags(&ctx, r, policy::GetObjectAction, &vid).await
@@ -527,12 +526,11 @@ impl objectAPIHandlers {
 
             // Versioning enabled quite possibly object is deleted might be delete-marker
             // if present set the headers, no idea why AWS S3 sets these headers.
-            if let Some(gr) = gr.as_ref() {
-                if gr.ObjInfo.VersionID != "" && gr.ObjInfo.DeleteMarker {
+            if let Some(gr) = gr.as_ref()
+                && gr.ObjInfo.VersionID != "" && gr.ObjInfo.DeleteMarker {
                     w.Header().insert(xhttp::AmzVersionID.to_string(), vec![gr.ObjInfo.VersionID.clone()]);
                     w.Header().insert(xhttp::AmzDeleteMarker.to_string(), vec![gr.ObjInfo.DeleteMarker.to_string()]);
                 }
-            }
 
             // Update context bucket & object names for correct S3 XML error response
             let reqInfo = logger::GetReqInfo(&ctx).unwrap();
@@ -613,12 +611,11 @@ impl objectAPIHandlers {
         };
         let length = actualSize;
 
-        if !cpSrcDstSame {
-            if let Err(err) = enforceBucketQuotaHard(&self.app.buckets, &lockCtx, &dstBucket, actualSize).await {
+        if !cpSrcDstSame
+            && let Err(err) = enforceBucketQuotaHard(&self.app.buckets, &lockCtx, &dstBucket, actualSize).await {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
                 return;
             }
-        }
 
         let mut compressMetadata: HashMap<String, String> = HashMap::new();
         // No need to compress for remote etcd calls
@@ -1234,11 +1231,10 @@ impl objectAPIHandlers {
             // Get appropriate object info to identify the remote object to delete
             if !srcInfo.metadataOnly {
                 let goiOpts = sweeper.GetOpts();
-                if !self.app.tiers.tier_config_mgr.Empty() {
-                    if let Ok(goi) = getObjectInfo(ctx.clone(), dstBucket.clone(), dstObject.clone(), goiOpts).await {
+                if !self.app.tiers.tier_config_mgr.Empty()
+                    && let Ok(goi) = getObjectInfo(ctx.clone(), dstBucket.clone(), dstObject.clone(), goiOpts).await {
                         sweeper.SetTransitionState(goi.TransitionedObject.clone());
                     }
-                }
             }
             os = Some(sweeper);
 

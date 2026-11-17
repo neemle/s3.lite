@@ -138,11 +138,10 @@ pub async fn collectLocalDisksMetrics(disks: &HashSet<String>) -> HashMap<String
     let mut metrics: HashMap<String, madmin::DiskMetric> = HashMap::new();
     let storageInfo = objLayer.LocalStorageInfo(&GlobalContext, true).await;
     for d in storageInfo.Disks.iter() {
-        if disks.len() != 0 {
-            if !disks.contains(&d.Endpoint) {
+        if disks.len() != 0
+            && !disks.contains(&d.Endpoint) {
                 continue;
             }
-        }
 
         if d.State != madmin::DriveStateOk && d.State != madmin::DriveStateUnformatted {
             metrics.insert(d.Endpoint.clone(), madmin::DiskMetric { NDisks: 1, Offline: 1, ..Default::default() });

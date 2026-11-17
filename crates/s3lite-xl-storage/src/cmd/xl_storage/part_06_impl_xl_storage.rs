@@ -109,11 +109,10 @@ impl xlStorage {
             // where we potentially leave "DataDir"
             let filePath = pathJoin(&[&volumeDir, path, &dataDir]);
             checkPathLength(&filePath)?;
-            if let Err(err) = s.moveToTrash(&filePath, true, false).await {
-                if !s3lite_errkit::has(&err, &StorageError::FileNotFound) {
+            if let Err(err) = s.moveToTrash(&filePath, true, false).await
+                && !s3lite_errkit::has(&err, &StorageError::FileNotFound) {
                     return Err(err);
                 }
-            }
         }
 
         if xlMeta.versions.len() != 0 {
@@ -300,15 +299,12 @@ impl xlStorage {
         } else {
             r = s.readMetadataWithDMTime(ctx, &xlPath);
             if let Err(err) = &r {
-                if osIsNotExist(err) {
-                    if !s.skipAccessChecks(volume) {
-                        if let Err(aerr) = Access(&*s.host, volumeDir) {
-                            if osIsNotExist(&aerr) {
+                if osIsNotExist(err)
+                    && !s.skipAccessChecks(volume)
+                        && let Err(aerr) = Access(&*s.host, volumeDir)
+                            && osIsNotExist(&aerr) {
                                 return Err(StorageError::VolumeNotFound.into());
                             }
-                        }
-                    }
-                }
                 let e = osErrToFileErr(r.err());
                 r = Err(e.unwrap());
             }
@@ -319,14 +315,13 @@ impl xlStorage {
             g.formatLegacy
         };
 
-        if let Err(err) = &r {
-            if s3lite_errkit::has(err, &StorageError::FileNotFound) && legacy {
+        if let Err(err) = &r
+            && s3lite_errkit::has(err, &StorageError::FileNotFound) && legacy {
                 r = s.readAllDataWithDMTime(ctx, volume, volumeDir, &pathJoin(&[filePath, xlStorageFormatFileV1]));
                 if let Err(e) = r {
                     return Err(e);
                 }
             }
-        }
 
         let (buf, dmTime) = r?;
         if buf.len() == 0 {

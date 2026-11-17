@@ -198,11 +198,10 @@ impl erasureObjects {
                             Ok((u, f, l)) => (u, f, l, None),
                             Err(e) => (MultipartInfo::default(), false, false, Some(e)),
                         };
-                        if let Some(err) = &err {
-                            if s3lite_errkit::has(err, &StorageError::FileNotFound) || s3lite_errkit::has(err, &StorageError::FileVersionNotFound) {
+                        if let Some(err) = &err
+                            && (s3lite_errkit::has(err, &StorageError::FileNotFound) || s3lite_errkit::has(err, &StorageError::FileVersionNotFound)) {
                                 continue;
                             }
-                        }
                         let mut g = mu.lock();
                         if err.is_some() && g.0.is_none() {
                             g.0 = err;

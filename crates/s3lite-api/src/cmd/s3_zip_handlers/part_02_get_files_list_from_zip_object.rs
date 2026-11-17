@@ -143,11 +143,10 @@ impl objectAPIHandlers {
                 }
             }
         }
-        if let Some(e) = &err {
-            if isErrPreconditionFailed(e) {
+        if let Some(e) = &err
+            && isErrPreconditionFailed(e) {
                 return;
             }
-        }
         if let Some(err) = err {
             writeErrorResponseHeadersOnly(w, toAPIError(ctx, &err));
             return;

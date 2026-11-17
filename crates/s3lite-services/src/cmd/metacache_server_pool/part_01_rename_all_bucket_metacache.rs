@@ -19,8 +19,8 @@ pub fn renameAllBucketMetacache(host: RootXlStorageHost, epPath: &str, sys: &Sys
         let name = name.as_str();
         if typ == FileMode::DIR {
             let tmpMetacacheOld = pathx::join(&[epPath, sys.trash(), &mustGetUUID()]);
-            if let Err(err) = renameAll(&host, &pathJoin(&[epPath, sys.meta(), &metacachePrefixForID(name, slashSeparator)]), &tmpMetacacheOld, epPath) {
-                if !s3lite_errkit::has(&err, &StorageError::FileNotFound) {
+            if let Err(err) = renameAll(&host, &pathJoin(&[epPath, sys.meta(), &metacachePrefixForID(name, slashSeparator)]), &tmpMetacacheOld, epPath)
+                && !s3lite_errkit::has(&err, &StorageError::FileNotFound) {
                     return Err(anyhow!(
                         "unable to rename ({} -> {}) {}",
                         pathJoin(&[epPath, &(sys.meta().to_string() + &metacachePrefixForID(sys.meta(), slashSeparator))]),
@@ -28,7 +28,6 @@ pub fn renameAllBucketMetacache(host: RootXlStorageHost, epPath: &str, sys: &Sys
                         osErrToFileErr(err).map(|e| e.to_string()).unwrap_or_else(|| "<nil>".to_string())
                     ));
                 }
-            }
         }
         Ok(())
     })
@@ -246,11 +245,10 @@ impl erasureServerPools {
         let (listErr, (e2, err2)) = tokio::join!(listFut, gatherFut);
         entries = e2;
         err = err2;
-        if let Err(le) = listErr {
-            if !s3lite_ctx::is_canceled(&le) {
+        if let Err(le) = listErr
+            && !s3lite_ctx::is_canceled(&le) {
                 return (entries, Some(le));
             }
-        }
         entries.reuse = true;
         let truncated = entries.len() as i64 > o.Limit as i64 || err.is_none();
         entries.truncate(o.Limit as usize);

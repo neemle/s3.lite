@@ -81,8 +81,8 @@ impl objectAPIHandlers {
             return;
         }
 
-        if vid != "" && vid != nullVersionID {
-            if uuid::Uuid::parse_str(&vid).is_err() {
+        if vid != "" && vid != nullVersionID
+            && uuid::Uuid::parse_str(&vid).is_err() {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, &anyhow::Error::new(VersionNotFound {
                     Bucket: srcBucket.clone(),
                     Object: srcObject.clone(),
@@ -91,7 +91,6 @@ impl objectAPIHandlers {
                 })), &r.URL);
                 return;
             }
-        }
 
         let s3Error = withScopedReqObject(&ctx, &srcBucket, &srcObject, &vid, || Box::pin(async {
             authorizeVersionedRequestWithPotentialTags(&ctx, r, policy::GetObjectAction, &vid).await

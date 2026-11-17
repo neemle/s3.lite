@@ -74,11 +74,10 @@ pub fn existingObjectTagValues(key: &str, tagKey: &str, tests: &condition::Funct
 pub fn substituteConditionVariables(v: &str, values: &HashMap<String, Vec<String>>) -> String {
     let mut v = v.to_string();
     for key in condition::CommonKeys.iter() {
-        if let Some(rvalues) = values.get(&key.Name()) {
-            if rvalues.len() > 0 && rvalues[0] != "" {
+        if let Some(rvalues) = values.get(&key.Name())
+            && rvalues.len() > 0 && rvalues[0] != "" {
                 v = v.replace(&key.VarName(), &rvalues[0]);
             }
-        }
     }
     v
 }

@@ -85,20 +85,18 @@ impl SiteReplicationSys {
                     Ok(v) => v,
                     Err(err) => return Err(errSRBucketMetaError(err).into()),
                 };
-                if send {
-                    if let Err(err) = self.BucketMetaHook(event).await {
+                if send
+                    && let Err(err) = self.BucketMetaHook(event).await {
                         return Err(errSRBucketMetaError(err).into());
                     }
-                }
             }
 
             // Replicate existing bucket CORS settings
             let (corsEvent, ok) = newBucketCORSReplicationEvent(&bucket, &meta);
-            if ok {
-                if let Err(err) = self.BucketMetaHook(corsEvent).await {
+            if ok
+                && let Err(err) = self.BucketMetaHook(corsEvent).await {
                     return Err(errSRBucketMetaError(err).into());
                 }
-            }
 
             // Replicate ILM expiry rules if needed
             if addOpts.ReplicateILMExpiry && (meta.lifecycleConfig.is_some() && meta.lifecycleConfig.as_ref().unwrap().HasExpiry()) {

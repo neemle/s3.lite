@@ -45,13 +45,11 @@ pub fn IsSet(key: &str) -> bool {
 /// If the variable is unset or set to an empty string, defaultValue is
 /// returned.
 pub fn Get(key: &str, defaultValue: &str) -> String {
-    if !envOff.load(Ordering::SeqCst) {
-        if let Ok((v, _, _)) = LookupEnv(key) {
-            if !v.is_empty() {
+    if !envOff.load(Ordering::SeqCst)
+        && let Ok((v, _, _)) = LookupEnv(key)
+            && !v.is_empty() {
                 return goTrimSpace(&v).to_string();
             }
-        }
-    }
     goTrimSpace(defaultValue).to_string()
 }
 

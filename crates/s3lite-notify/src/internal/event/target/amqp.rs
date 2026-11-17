@@ -179,11 +179,10 @@ impl AMQPArgs {
         lapin::uri::AMQPUri::from_str(&self.URL).map_err(|e| anyhow!("{}", e))?;
         #[cfg(not(feature = "amqp"))]
         validateAmqpURLWithoutClient(&self.URL)?;
-        if self.QueueDir != "" {
-            if !Path::new(&self.QueueDir).is_absolute() {
+        if self.QueueDir != ""
+            && !Path::new(&self.QueueDir).is_absolute() {
                 return Err(anyhow!("queueDir path should be absolute"));
             }
-        }
 
         Ok(())
     }

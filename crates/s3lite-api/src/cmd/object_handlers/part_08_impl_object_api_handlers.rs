@@ -92,8 +92,8 @@ impl objectAPIHandlers {
         // if Content-Length is unknown/missing, deny the request
         let mut size = r.ContentLength;
         let rAuthType = getRequestAuthType(r);
-        if rAuthType == authTypeStreamingSigned || rAuthType == authTypeStreamingSignedTrailer || rAuthType == authTypeStreamingUnsignedTrailer {
-            if let Some(sizeStr) = r.Header.get(xhttp::AmzDecodedContentLength) {
+        if (rAuthType == authTypeStreamingSigned || rAuthType == authTypeStreamingSignedTrailer || rAuthType == authTypeStreamingUnsignedTrailer)
+            && let Some(sizeStr) = r.Header.get(xhttp::AmzDecodedContentLength) {
                 if sizeStr[0] == "" {
                     writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrMissingContentLength), &r.URL);
                     return;
@@ -110,7 +110,6 @@ impl objectAPIHandlers {
                     return;
                 }
             }
-        }
 
         if size < 0 {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrMissingContentLength), &r.URL);

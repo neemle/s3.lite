@@ -217,11 +217,10 @@ pub fn jsonFloat(f: f64) -> String {
     // and exponents themselves are not padded to two digits.
     let abs = f.abs();
     let mut fmt = b'f';
-    if abs != 0.0 {
-        if abs < 1e-6 || abs >= 1e21 {
+    if abs != 0.0
+        && (abs < 1e-6 || abs >= 1e21) {
             fmt = b'e';
         }
-    }
     // strconv.AppendFloat(dst, f, fmt, -1, 64)
     if f.is_nan() {
         return "NaN".to_string();

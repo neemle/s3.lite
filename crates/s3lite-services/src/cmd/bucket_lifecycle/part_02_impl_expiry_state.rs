@@ -119,11 +119,10 @@ impl expiryState {
                         }
 
                         let ignoreNotFoundErr = |err: Option<Error>| -> Option<Error> {
-                            if let Some(e) = &err {
-                                if isErrVersionNotFound(e) || isErrObjectNotFound(e) {
+                            if let Some(e) = &err
+                                && (isErrVersionNotFound(e) || isErrObjectNotFound(e)) {
                                     return None;
                                 }
-                            }
                             err
                         };
                         let z = es.objAPI.as_any().downcast_ref::<erasureServerPools>();
@@ -206,12 +205,11 @@ impl transitionState {
     pub fn queueTransitionTask(&self, oi: ObjectInfo, event: lifecycle::Event, src: lcEventSrc) {
         let task = transitionTask { objInfo: oi, event: event, src: src };
         if self.ctx.is_cancelled() {
-        } else if self.transitionCh.try_send(task).is_err() {
-            if src == lcEventSrc_s3PutObject || src == lcEventSrc_s3CopyObject || src == lcEventSrc_s3CompleteMultipartUpload {
+        } else if self.transitionCh.try_send(task).is_err()
+            && (src == lcEventSrc_s3PutObject || src == lcEventSrc_s3CopyObject || src == lcEventSrc_s3CompleteMultipartUpload) {
                 // Update missed immediate tasks only for incoming requests.
                 self.missedImmediateTasks.fetch_add(1, Ordering::SeqCst);
             }
-        }
     }
 }
 
@@ -291,12 +289,11 @@ impl transitionState {
                     };
                     t.activeTasks.fetch_add(1, Ordering::SeqCst);
                     match transitionObject(t.app, &t.ctx, objectAPI.clone(), &task.objInfo, newLifecycleAuditEvent(task.src, task.event.clone())).await { Err(err) => {
-                        if !isErrVersionNotFound(&err) && !isErrObjectNotFound(&err) && !xnet::IsNetworkOrHostDown(&err, false) {
-                            if !err.to_string().contains("use of closed network connection") {
+                        if !isErrVersionNotFound(&err) && !isErrObjectNotFound(&err) && !xnet::IsNetworkOrHostDown(&err, false)
+                            && !err.to_string().contains("use of closed network connection") {
                                 transitionLogIf(&t.ctx, Err::<(), Error>(anyhow!("Transition to {} failed for {}/{} version:{} with {}",
                                     task.event.StorageClass, task.objInfo.Bucket, task.objInfo.Name, task.objInfo.VersionID, err)), &[]);
                             }
-                        }
                     } _ => {
                         let mut ts = tierStats {
                             TotalSize: task.objInfo.Size as u64,

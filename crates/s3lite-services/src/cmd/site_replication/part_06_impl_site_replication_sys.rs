@@ -93,12 +93,11 @@ impl SiteReplicationSys {
                     updates.insert(file.to_string(), data);
                 }
             }
-            if updates.len() != 0 {
-                if let Err(err) = ensureBucketMetadataCreated(&GlobalContext, &objectAPI, &mut meta).await {
+            if updates.len() != 0
+                && let Err(err) = ensureBucketMetadataCreated(&GlobalContext, &objectAPI, &mut meta).await {
                     logBucketConfigReplication(&GlobalContext, &item.Bucket, "bulk", "indeterminate", item.UpdatedAt, meta.Created, &err.to_string());
                     return Err(wrapSRErr(err).into());
                 }
-            }
             let mut changed = false;
             for file in replicatedBucketConfigs.iter() {
                 let data = match updates.get(*file) {

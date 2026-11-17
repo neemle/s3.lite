@@ -225,8 +225,8 @@ impl SiteReplicationSys {
                     }
                 };
 
-                if let Some(lc) = &meta.lifecycleConfig {
-                    if lc.HasExpiry() {
+                if let Some(lc) = &meta.lifecycleConfig
+                    && lc.HasExpiry() {
                         let mut updatedAt = Timestamp::default();
                         if let Some(t) = lc.ExpiryUpdatedAt {
                             updatedAt = t;
@@ -245,7 +245,6 @@ impl SiteReplicationSys {
                             }
                         }
                     }
-                }
             }
             if opts.Entity == madmin::SRILMExpiryRuleEntity {
                 if let Some(rule) = allRules.get(&opts.EntityValue) {
