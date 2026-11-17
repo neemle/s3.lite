@@ -7,7 +7,7 @@ use http::{HeaderMap, HeaderName, HeaderValue};
 use s3lite_http::internal::http as xhttp;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_services::cmd::{
-    app, applyExpiryRule, applyReplicationTrust, authorizeBucketRequestWith, authorizeRequestWith, eventArgs,
+    applyExpiryRule, applyReplicationTrust, authorizeBucketRequestWith, authorizeRequestWith, eventArgs,
     extractReqParams, extractRespElements,
     authorizeVersionedRequestWithExistingTags, authorizeVersionedRequestWithPotentialTags,
     authorizeVersionedRequestWithUnreadTags, canReturnObjectTagsHeader,
@@ -66,7 +66,7 @@ impl Read {
         if crypto::S3.IsRequested(&cx.shim.Header) || crypto::S3KMS.IsRequested(&cx.shim.Header) {
             return Err(cx.deny(ErrBadRequest));
         }
-        let opts = getOpts(&app().buckets, &cx.ctx, &cx.shim, bucket, key).await.map_err(|e| cx.fail(&e))?;
+        let opts = getOpts(&cx.state.buckets, &cx.ctx, &cx.shim, bucket, key).await.map_err(|e| cx.fail(&e))?;
         let (bucket, key) = (bucket.to_string(), key.to_string());
         let rd = Read { cx, bucket, key, opts, rs: None, anonymous: req.credentials.is_none() };
         rd.authenticate(potential).await?;
@@ -74,7 +74,7 @@ impl Read {
     }
 
     pub(crate) fn auth(&self) -> AuthCtx<'static> {
-        AuthCtx::of(app())
+        AuthCtx::of(self.cx.state)
     }
 
     async fn authenticate(&self, potential: bool) -> S3Result<()> {
@@ -108,11 +108,11 @@ impl Read {
         let listing = policy::BucketPolicyArgs {
             Action: policy::ListBucketAction,
             BucketName: self.bucket.clone(),
-            ConditionValues: getConditionValues(&app().iam, &self.cx.shim, "", &auth::AnonymousCredentials()),
+            ConditionValues: getConditionValues(&self.cx.state.iam, &self.cx.shim, "", &auth::AnonymousCredentials()),
             IsOwner: false,
             ..Default::default()
         };
-        app().buckets.policy_sys.IsAllowed(listing).await
+        self.cx.state.buckets.policy_sys.IsAllowed(listing).await
     }
 
     async fn trust_replication(&mut self) -> S3Result<()> {
@@ -120,7 +120,7 @@ impl Read {
             return Ok(());
         }
         let cx = &self.cx;
-        self.opts = getOpts(&app().buckets, &cx.ctx, &cx.shim, &self.bucket, &self.key).await.map_err(|e| cx.fail(&e))?;
+        self.opts = getOpts(&cx.state.buckets, &cx.ctx, &cx.shim, &self.bucket, &self.key).await.map_err(|e| cx.fail(&e))?;
         Ok(())
     }
 
@@ -171,8 +171,8 @@ impl Read {
     /// Applies the expiry rule of the bucket lifecycle to an object that is read: an expired object is removed and
     /// answers NoSuchKey, unless the rule only drops the restored copy of a tiered object.
     pub(crate) async fn expire_on_read(&self, oi: &ObjectInfo, src: lcEventSrc) -> S3Result<()> {
-        let state = app();
         let cx = &self.cx;
+        let state = cx.state;
         let Ok(lc) = state.ilm.lifecycle_sys.Get(&self.bucket).await else { return Ok(()) };
         let locks = state.buckets.bucket_object_lock_sys.Get(&self.bucket).await.map_err(|e| cx.fail(&e))?;
         let repl = getReplicationConfig(&state.buckets, &cx.ctx, &self.bucket).await.map_err(|e| cx.fail(&e))?;
@@ -190,7 +190,7 @@ impl Read {
 
     /// Queues the object for replication healing (the old handlers do it for every local read).
     pub(crate) async fn queue_heal(&self, oi: &ObjectInfo) {
-        QueueReplicationHeal(app(), &self.cx.ctx, &self.bucket, oi.clone(), 0).await;
+        QueueReplicationHeal(self.cx.state, &self.cx.ctx, &self.bucket, oi.clone(), 0).await;
     }
 
     /// Drops the retention and legal-hold metadata the caller may not read.
@@ -259,7 +259,7 @@ pub(crate) async fn access_event(cx: &Cx, bucket: &str, name: event::Name, reply
     if let Some(info) = logger::GetReqInfo(&cx.ctx) {
         w.Header().Set(xhttp::AmzRequestID, &info.RequestID);
     }
-    w.Header().Set(xhttp::AmzRequestHostID, app().rt.local_node_name_hex.read().clone());
+    w.Header().Set(xhttp::AmzRequestHostID, cx.state.rt.local_node_name_hex.read().clone());
     eventArgs {
         EventName: name,
         BucketName: bucket.to_string(),

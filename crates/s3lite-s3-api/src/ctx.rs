@@ -7,10 +7,9 @@
 //! the hook resolved.
 use crate::errors::{from_code, from_err};
 use s3lite_ctx::Ctx;
-use s3lite_http::internal::http::RemoteAddr;
 use s3lite_kernel::domain::kernel::miscutil::UTCNow;
 use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_services::cmd::{globalDeploymentID, mustGetRequestID, newObjectLayerFn};
+use s3lite_services::cmd::{globalDeploymentID, mustGetRequestID, newObjectLayerFn, AppState};
 use s3lite_types::reloc::api_errors::{APIErrorCode, ErrServerNotInitialized};
 use s3lite_services::internal::logger;
 use s3lite_services::vendor::net_http as nh;
@@ -27,29 +26,24 @@ pub(crate) struct RequestId(pub String);
 pub(crate) struct Prepared {
     pub ctx: Ctx,
     pub shim: nh::Request,
+    /// The process state, resolved once per request by the access hook.
+    pub state: &'static AppState,
 }
 
 pub(crate) struct Cx {
     pub ctx: Ctx,
     pub shim: nh::Request,
     pub objects: Arc<dyn ObjectLayer>,
+    pub state: &'static AppState,
 }
 
 impl Cx {
-    /// The context of an operation: the one the access hook prepared (with the caller in its request info) or, when
-    /// the hook did not run, a fresh one for the named API and target.
-    pub(crate) fn of<T>(api: &str, req: &S3Request<T>, bucket: &str, object: &str) -> S3Result<Cx> {
+    /// The context of an operation: the one the access hook prepared (with the caller in its request info and the
+    /// process state it resolved).
+    pub(crate) fn of<T>(_api: &str, req: &S3Request<T>, _bucket: &str, _object: &str) -> S3Result<Cx> {
         let objects = newObjectLayerFn().ok_or_else(|| from_code(ErrServerNotInitialized))?;
-        let (ctx, shim) = match req.extensions.get::<Prepared>() {
-            Some(p) => (p.ctx.clone(), p.shim.clone()),
-            None => {
-                let remote = req.extensions.get::<RemoteAddr>().map(|r| r.0.clone()).unwrap_or_default();
-                let shim = shim_request(&req.method, &req.uri, &req.headers, &remote);
-                let id = req.extensions.get::<RequestId>().map(|r| r.0.clone());
-                (new_ctx(api, (bucket, object), &shim, id), shim)
-            }
-        };
-        Ok(Cx { ctx, shim, objects })
+        let prepared = req.extensions.get::<Prepared>().ok_or_else(|| from_code(ErrServerNotInitialized))?;
+        Ok(Cx { ctx: prepared.ctx.clone(), shim: prepared.shim.clone(), objects, state: prepared.state })
     }
 
     /// An error of the object layer or of a helper, mapped through the API error table.

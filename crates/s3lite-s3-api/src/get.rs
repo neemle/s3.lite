@@ -14,7 +14,7 @@ use http::HeaderMap;
 use s3lite_ports::cmd::object_api_interface::{CheckPreconditionFn, ObjectOptions};
 use s3lite_ports::ports::object::{ObjectRef, ReadRequest};
 use s3lite_services::cmd::{
-    app, authorizeVersionedRequestWithExistingTags, authorizeVersionedRequestWithPotentialTags, currentReplicationStats,
+    authorizeVersionedRequestWithExistingTags, authorizeVersionedRequestWithPotentialTags, currentReplicationStats,
     delOpts, eventArgs, getDecryptedETag, getObjectAPI, getProxyTargets, lcEventSrc_s3GetObject,
     proxyGetToReplicationTarget, proxyResult, replLogIf, sendEvent, DecryptObjectInfo, ErrorRespToObjectError,
 };
@@ -79,7 +79,7 @@ async fn open(rd: &Read) -> anyhow::Result<GetObjectReader> {
 
 /// The object layer calls this with the stored info before it opens the data; true stops the read, the gate keeps why.
 fn precondition_fn(rd: &Read, gate: Arc<Gate>) -> CheckPreconditionFn {
-    let (cx, opts) = (Cx { ctx: rd.cx.ctx.clone(), shim: rd.cx.shim.clone(), objects: rd.cx.objects.clone() }, rd.opts.clone());
+    let (cx, opts) = (Cx { ctx: rd.cx.ctx.clone(), shim: rd.cx.shim.clone(), objects: rd.cx.objects.clone(), state: rd.cx.state }, rd.opts.clone());
     let cx = Arc::new(cx);
     Arc::new(move |oi: ObjectInfo| -> futures::future::BoxFuture<'static, bool> {
         let (cx, opts, gate) = (cx.clone(), opts.clone(), gate.clone());
@@ -122,7 +122,7 @@ async fn recover(rd: &Read, gate: &Gate, err: Error) -> S3Result<(GetObjectReade
 
 /// Proxies the read to a replication target when active-active replication is in place and the caller may read.
 async fn proxy_get(rd: &Read) -> (Option<GetObjectReader>, proxyResult) {
-    let (state, cx) = (app(), &rd.cx);
+    let (state, cx) = (rd.cx.state, &rd.cx);
     let targets = getProxyTargets(state, &cx.ctx, &rd.bucket, &rd.key, &rd.opts).await;
     let allowed = authorizeVersionedRequestWithPotentialTags(&cx.ctx, &cx.shim, policy::GetObjectAction, &rd.opts.VersionID).await;
     if targets.Empty() || allowed != ErrNone {
@@ -290,7 +290,7 @@ impl Stream for PipeStream {
 pub(crate) async fn delete_object(req: S3Request<DeleteObjectInput>) -> S3Result<S3Response<DeleteObjectOutput>> {
     let i = &req.input;
     let cx = Cx::of("DeleteObject", &req, &i.bucket, &i.key)?;
-    let opts: ObjectOptions = delOpts(&app().buckets, &cx.ctx, &cx.shim, &i.bucket, &i.key).await.map_err(|e| cx.fail(&e))?;
+    let opts: ObjectOptions = delOpts(&cx.state.buckets, &cx.ctx, &cx.shim, &i.bucket, &i.key).await.map_err(|e| cx.fail(&e))?;
     let oi = match cx.objects.DeleteObject(&cx.ctx, &i.bucket, &i.key, opts).await {
         Ok(oi) => oi,
         Err(e) if isErrObjectNotFound(&e) || isErrVersionNotFound(&e) => ObjectInfo::default(),

@@ -9,7 +9,7 @@ use s3lite_ports::cmd::object_api_interface::{ObjectOptions, TransitionOptions};
 use s3lite_ports::cmd::engine_vocab::restoreOwner;
 use s3lite_ports::ports::object::{ObjectLayer, ObjectRef};
 use s3lite_services::cmd::{
-    app, eventArgs, extractReqParams, getTransitionedObjectReader, nativeRestoreAvailable, postRestoreOpts, s3LogIf,
+    eventArgs, extractReqParams, getTransitionedObjectReader, nativeRestoreAvailable, postRestoreOpts, s3LogIf,
     sendEvent, block_on_sync, errorCodeMapExt, RestoreObjectRequestValidate,
 };
 use s3lite_services::internal::bucket::lifecycle;
@@ -68,7 +68,7 @@ pub(crate) async fn restore_object(req: S3Request<RestoreObjectInput>) -> S3Resu
     let Some(typed) = &i.restore_request else {
         return Err(cx.deny(ErrEmptyRequestBody));
     };
-    let mut opts = postRestoreOpts(&app().buckets, &cx.ctx, &cx.shim, &i.bucket, &i.key).await.map_err(|e| cx.fail(&e))?;
+    let mut opts = postRestoreOpts(&cx.state.buckets, &cx.ctx, &cx.shim, &i.bucket, &i.key).await.map_err(|e| cx.fail(&e))?;
     // Preserve a failed restore read even before the request body is parsed.
     opts.Transition.RestoreRequest = Some(Arc::new(RestoreObjectRequest::default()));
     let mut info = transitioned(&cx, i, &opts).await?;
@@ -119,7 +119,7 @@ async fn register(cx: &Cx, i: &RestoreObjectInput, plan: (&ObjectOptions, &Objec
     let (opts, info, expiry) = plan;
     // Native restore needs every server to follow the restore lock and the staged commit; refuse it, writing nothing,
     // while that is not established.
-    if let Err(err) = nativeRestoreAvailable(&app().ilm, &app().notify, &cx.ctx).await {
+    if let Err(err) = nativeRestoreAvailable(&cx.state.ilm, &cx.state.notify, &cx.ctx).await {
         let mut api = errorCodes.ToAPIErr(ErrBusy);
         api.Code = "ServiceUnavailable".to_string();
         api.Description = err.to_string();
@@ -222,11 +222,12 @@ async fn select(job: &Job) -> anyhow::Result<()> {
 /// The tier object as the seekable reader the select engine reads (every seek reopens the tier reader at the offset).
 fn segment_reader(job: &Job) -> anyhow::Result<s3select::ObjectReadSeekCloser> {
     let size = job.info.GetActualSize()?;
+    let state = job.cx.state;
     let (bucket, key, info, header) = (job.bucket.clone(), job.key.clone(), job.info.clone(), job.cx.shim.Header.clone());
     let opener = move |offset: i64| -> anyhow::Result<Box<dyn s3lite_services::internal::ioutil::IoReadCloser + Send>> {
         let rs = s3lite_types::cmd::HTTPRangeSpec { IsSuffixLength: false, Start: offset, End: -1 };
         let opts = ObjectOptions { VersionID: info.VersionID.clone(), ..Default::default() };
-        let read = getTransitionedObjectReader(&app().tiers, &GlobalContext, &bucket, &key, Some(&rs), &header, &info, opts);
+        let read = getTransitionedObjectReader(&state.tiers, &GlobalContext, &bucket, &key, Some(&rs), &header, &info, opts);
         Ok(Box::new(SegmentReader { gr: block_on_sync(read)? }))
     };
     Ok(s3select::NewObjectReadSeekCloser(Box::new(opener), size))

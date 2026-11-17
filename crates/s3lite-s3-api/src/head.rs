@@ -8,7 +8,7 @@ use anyhow::Error;
 use http::HeaderMap;
 use s3lite_http::internal::http as xhttp;
 use s3lite_services::cmd::{
-    app, authorizeVersionedRequestWithPotentialTags, currentReplicationStats, getProxyTargets, headObjectAPI, isReplicaTrusted,
+    authorizeVersionedRequestWithPotentialTags, currentReplicationStats, getProxyTargets, headObjectAPI, isReplicaTrusted,
     lcEventSrc_s3HeadObject, proxyHeadToReplicationTarget, proxyResult, sendEvent, DecryptObjectInfo,
 };
 use s3lite_services::internal::crypto::Type;
@@ -61,7 +61,7 @@ async fn stat(rd: &Read) -> (ObjectInfo, Option<Error>) {
 
 /// Proxies the HEAD to a replication target when active-active replication is in place and the caller may read.
 async fn proxy_head(rd: &Read, oi: &mut ObjectInfo) -> proxyResult {
-    let (state, cx) = (app(), &rd.cx);
+    let (state, cx) = (rd.cx.state, &rd.cx);
     let targets = getProxyTargets(state, &cx.ctx, &rd.bucket, &rd.key, &rd.opts).await;
     let allowed = authorizeVersionedRequestWithPotentialTags(&cx.ctx, &cx.shim, policy::GetObjectAction, &rd.opts.VersionID).await;
     if targets.Empty() || allowed != ErrNone {

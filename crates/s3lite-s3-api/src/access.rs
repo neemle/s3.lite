@@ -5,7 +5,7 @@ use crate::ctx::{new_ctx, shim_request, Prepared, RequestId};
 use crate::errors::from_code;
 use s3lite_ctx::Ctx;
 use s3lite_http::internal::http::RemoteAddr;
-use s3lite_services::cmd::{app, authorizeRequestWith, checkKeyValidWith, deleteObjectAction, AuthCtx};
+use s3lite_services::cmd::{app, AppState, authorizeRequestWith, checkKeyValidWith, deleteObjectAction, AuthCtx};
 use s3lite_services::internal::{auth, logger};
 use s3lite_services::pkg::policy;
 use s3lite_services::vendor::net_http as nh;
@@ -67,15 +67,16 @@ impl S3Access for IamAccess {
         let shim = shim_request(cx.method(), cx.uri(), cx.headers(), &remote);
         let ctx = new_ctx(op, (&bucket, &key), &shim, id);
         let access_key = cx.credentials().map(|c| c.access_key.clone());
-        let caller = identify(&ctx, &shim, access_key.as_deref()).await?;
+        let state = app();
+        let caller = identify(state, &ctx, &shim, access_key.as_deref()).await?;
         if op == "ListBuckets" && caller.cred.AccessKey.is_empty() {
             return Err(s3_error!(AccessDenied));
         }
         if op != "ListBuckets" && !SELF_AUTHORIZING.contains(&op) {
-            authorize(&ctx, &shim, op).await?;
+            authorize(state, &ctx, &shim, op).await?;
         }
         cx.extensions_mut().insert(caller);
-        cx.extensions_mut().insert(Prepared { ctx, shim });
+        cx.extensions_mut().insert(Prepared { ctx, shim, state });
         Ok(())
     }
 }
@@ -86,8 +87,7 @@ fn split(path: &S3Path) -> (String, String) {
 }
 
 /// The credentials of the access key (session token and claims are checked here), recorded in the request info.
-pub(crate) async fn identify(ctx: &Ctx, shim: &nh::Request, access_key: Option<&str>) -> S3Result<Caller> {
-    let state = app();
+pub(crate) async fn identify(state: &AppState, ctx: &Ctx, shim: &nh::Request, access_key: Option<&str>) -> S3Result<Caller> {
     let info = logger::GetReqInfo(ctx).ok_or_else(|| from_code(ErrServerNotInitialized))?;
     info.set_region(state.cfg.site.read().Region());
     let Some(ak) = access_key else {
@@ -102,11 +102,11 @@ pub(crate) async fn identify(ctx: &Ctx, shim: &nh::Request, access_key: Option<&
     Ok(Caller { cred, owner })
 }
 
-async fn authorize(ctx: &Ctx, shim: &nh::Request, op: &str) -> S3Result<()> {
+async fn authorize(state: &AppState, ctx: &Ctx, shim: &nh::Request, op: &str) -> S3Result<()> {
     let Some(action) = action_of(op, &shim.Form.Get("versionId")) else {
         return Err(s3_error!(NotImplemented));
     };
-    match authorizeRequestWith(&AuthCtx::of(app()), ctx, shim, action).await {
+    match authorizeRequestWith(&AuthCtx::of(state), ctx, shim, action).await {
         e if e == ErrNone => Ok(()),
         e => Err(from_code(e)),
     }

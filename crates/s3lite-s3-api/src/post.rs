@@ -144,9 +144,10 @@ async fn sign_in(req: &mut S3Request<PostObjectInput>) -> S3Result<()> {
     let shim = shim_request(&req.method, &req.uri, &req.headers, &remote);
     let ctx = new_ctx(Origin::POST.api, (&req.input.bucket, &req.input.key), &shim, id);
     let access_key = req.credentials.as_ref().map(|c| c.access_key.clone());
-    let caller = identify(&ctx, &shim, access_key.as_deref()).await?;
+    let state = app();
+    let caller = identify(state, &ctx, &shim, access_key.as_deref()).await?;
     req.extensions.insert(caller);
-    req.extensions.insert(Prepared { ctx, shim });
+    req.extensions.insert(Prepared { ctx, shim, state });
     Ok(())
 }
 
@@ -154,7 +155,7 @@ async fn sign_in(req: &mut S3Request<PostObjectInput>) -> S3Result<()> {
 fn location_of(req: &S3Request<PostObjectInput>) -> String {
     let Some(prepared) = req.extensions.get::<Prepared>() else { return String::new() };
     let key = trimLeadingSlash(&req.input.key);
-    getObjectLocation(&prepared.shim, &app().rt.domain_names.read(), &req.input.bucket, &key)
+    getObjectLocation(&prepared.shim, &prepared.state.rt.domain_names.read(), &req.input.bucket, &key)
 }
 
 /// The reply of the write as the reply of the form: s3s builds the redirect / status body from the output, which carries

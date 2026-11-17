@@ -14,7 +14,7 @@ use s3lite_http::internal::http as xhttp;
 use s3lite_ports::ports::locking::RWLocker;
 use s3lite_ports::ports::object::{ObjectRef, ReadRequest};
 use s3lite_services::cmd::{
-    app, authorizeVersionedRequestWithUnreadTags, block_on_sync, sendEvent, DecryptObjectInfo, SyncGetObjectReader,
+    authorizeVersionedRequestWithUnreadTags, block_on_sync, sendEvent, DecryptObjectInfo, SyncGetObjectReader,
 };
 use s3lite_services::internal::crypto::Type;
 use s3lite_services::internal::ioutil::IoReadCloser;
@@ -71,7 +71,7 @@ impl Held {
     /// Takes the read lock here so that the lower-level calls of the evaluation do not need to.
     async fn take(rd: &Read) -> S3Result<Held> {
         let lock = rd.cx.objects.NewObjectNSLock(&rd.bucket, &rd.key);
-        let lock_ctx = lock.GetRLock(&rd.cx.ctx, &app().infra.operation_timeout).await.map_err(|e| rd.cx.fail(&e))?;
+        let lock_ctx = lock.GetRLock(&rd.cx.ctx, &rd.cx.state.infra.operation_timeout).await.map_err(|e| rd.cx.fail(&e))?;
         Ok(Held { lock, lock_ctx })
     }
 

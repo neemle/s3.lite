@@ -11,7 +11,7 @@ use anyhow::Error;
 use s3lite_http::internal::http as xhttp;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_services::cmd::{
-    app, authorizeBucketRequestWith, authorizeRequestWith, authorizeRequestWithExistingTagsWith,
+    authorizeBucketRequestWith, authorizeRequestWith, authorizeRequestWithExistingTagsWith,
     authorizeRequestWithUnreadTags, filterStorageClass, getOpts, isReplicaTrusted, maxPartsList, sendEvent, toAPIError,
     AuthCtx, DecryptObjectInfo, ObjectInfoMetaCrypt,
 };
@@ -45,7 +45,7 @@ pub(crate) async fn get_object_attributes(
     let mut cx = Cx::of("GetObjectAttributes", &req, &i.bucket, &i.key)?;
     let (mut opts, wanted) = attribute_options(&cx, i).await?;
     let actions = actions_for(&opts.VersionID);
-    let auth = AuthCtx::of(app());
+    let auth = AuthCtx::of(cx.state);
     authenticate(&cx, &auth, actions[0].clone()).await?;
     opts.ReplicationRequest = trust_replication_of(&mut cx, &i.bucket, &i.key).await;
     let (mut oi, err) = stat(&cx, i, &opts).await;
@@ -59,7 +59,7 @@ pub(crate) async fn get_object_attributes(
 
 /// The options of the object layer plus the validated paging and attribute list of the request.
 async fn attribute_options(cx: &Cx, i: &GetObjectAttributesInput) -> S3Result<(ObjectOptions, HashSet<String>)> {
-    let mut opts = getOpts(&app().buckets, &cx.ctx, &cx.shim, &i.bucket, &i.key).await.map_err(|e| cx.fail(&e))?;
+    let mut opts = getOpts(&cx.state.buckets, &cx.ctx, &cx.shim, &i.bucket, &i.key).await.map_err(|e| cx.fail(&e))?;
     opts.MaxParts = i.max_parts.unwrap_or(0);
     if opts.MaxParts < 0 {
         return Err(cx.deny(ErrInvalidMaxParts));
