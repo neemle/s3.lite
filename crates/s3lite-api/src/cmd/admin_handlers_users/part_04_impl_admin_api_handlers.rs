@@ -29,7 +29,7 @@ impl adminAPIHandlers {
         // If the request did not set a TargetUser, the service account is created for the request sender.
         let targetUser = Some(createReq.TargetUser.clone()).filter(|t| !t.is_empty()).unwrap_or_else(|| cred.AccessKey.clone());
         let description = Some(createReq.Description.clone()).filter(|d| !d.is_empty()).unwrap_or_else(|| createReq.Comment.clone());
-        self.authorizeCreate(c, &cred, owner, (&createReq, &targetUser), ldap).await?;
+        self.authorizeCreate(c, (&cred, owner), (&createReq, &targetUser), ldap).await?;
         let opts = newServiceAccountOpts {
             accessKey: createReq.AccessKey.clone(),
             secretKey: createReq.SecretKey.clone(),
@@ -65,7 +65,8 @@ impl adminAPIHandlers {
     }
 
     /// Creating an access key for another user needs the action, for oneself only no explicit deny.
-    async fn authorizeCreate(&self, c: &AdminCall, cred: &auth::Credentials, owner: bool, target: (&madmin::AddServiceAccountReq, &str), ldap: bool) -> Failable<()> {
+    async fn authorizeCreate(&self, c: &AdminCall, caller: (&auth::Credentials, bool), target: (&madmin::AddServiceAccountReq, &str), ldap: bool) -> Failable<()> {
+        let (cred, owner) = caller;
         let (createReq, targetUser) = target;
         let mut args = c.args(cred, owner, policy::CreateServiceAccountAdminAction);
         c.or_fail(addExpirationToCondValues(&createReq.Expiration, &mut args.ConditionValues))?;

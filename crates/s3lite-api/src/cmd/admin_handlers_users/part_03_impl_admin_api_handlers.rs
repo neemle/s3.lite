@@ -124,13 +124,7 @@ impl adminAPIHandlers {
         let (stsAccount, sessionPolicy) = c.or_fail(self.app.iam.iam_sys.GetTemporaryAccount(&c.ctx, &accessKey).await)?;
         let stsAccountPolicy = match &sessionPolicy {
             Some(sessionPolicy) => sessionPolicy.clone(),
-            None => {
-                let mut policiesNames = c.or_fail(self.app.iam.iam_sys.PolicyDBGet(&stsAccount.ParentUser, &stsAccount.Groups).await)?;
-                if policiesNames.is_empty() {
-                    policiesNames = args.GetPolicies(&iamPolicyClaimNameOpenID()).0.ToSlice();
-                }
-                c.or_fail(self.app.iam.iam_sys.GetCombinedPolicy(&policiesNames).await)?
-            }
+            None => self.attachedOrClaimedPolicy(&c, &stsAccount, &args).await?,
         };
         let policyJSON = c.or_fail(json_MarshalIndent(&stsAccountPolicy, "", " "))?;
         let infoResp = madmin::TemporaryAccountInfoResp {
@@ -142,5 +136,15 @@ impl adminAPIHandlers {
             ..Default::default()
         };
         c.ok_sealed(&cred.SecretKey, &infoResp)
+    }
+
+    /// The policies attached to the parent user of the account and its groups, or those the claims of the caller name, combined.
+    async fn attachedOrClaimedPolicy(&self, c: &AdminCall, stsAccount: &auth::Credentials, args: &policy::Args) -> std::result::Result<policy::Policy, AdminErr> {
+        let iam = &self.app.iam.iam_sys;
+        let mut policiesNames = c.or_fail(iam.PolicyDBGet(&stsAccount.ParentUser, &stsAccount.Groups).await)?;
+        if policiesNames.is_empty() {
+            policiesNames = args.GetPolicies(&iamPolicyClaimNameOpenID()).0.ToSlice();
+        }
+        c.or_fail(iam.GetCombinedPolicy(&policiesNames).await)
     }
 }
