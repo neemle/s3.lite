@@ -6,6 +6,7 @@
 //! `S3LITE_SMOKE_ENDPOINT` (default `127.0.0.1:39000`), `S3LITE_SMOKE_ACCESS` / `S3LITE_SMOKE_SECRET`
 //! (default minioadmin) select the server. Without a reachable server the test is skipped.
 use crate::common::rd;
+use s3lite_s3client::{ListArgs, PresignTarget, UploadRef};
 use s3lite_s3client::{self as s3_client, credentials};
 
 fn endpoint() -> String {
@@ -116,7 +117,7 @@ async fn s3_client_smoke() {
     assert_eq!(first.Key, "dir/");
     let v2 = core.ListObjectsV2(&bucket, "", "", "", "/", 100).await.expect("list v2");
     assert_eq!(v2.CommonPrefixes.len(), 1);
-    let v1 = core.ListObjects(&bucket, "dir/", "", "", 100).await.expect("list v1");
+    let v1 = core.ListObjects(&bucket, ListArgs { prefix: "dir/", marker: "", delimiter: "", maxKeys: 100 }).await.expect("list v1");
     assert_eq!(v1.Contents.len(), 1);
     println!("list ok");
 
@@ -126,7 +127,7 @@ async fn s3_client_smoke() {
     let uid = core.NewMultipartUpload(&ctx, &bucket, "mp/obj", Default::default()).await.expect("new mp");
     let a = core.PutObjectPart(&ctx, &bucket, "mp/obj", &uid, 1, rd(p1.clone()), p1.len() as i64, part_opts()).await.expect("part1");
     let b = core.PutObjectPart(&ctx, &bucket, "mp/obj", &uid, 2, rd(p2.clone()), p2.len() as i64, part_opts()).await.expect("part2");
-    let parts = core.ListObjectParts(&ctx, &bucket, "mp/obj", &uid, 0, 0).await.expect("list parts");
+    let parts = core.ListObjectParts(&ctx, UploadRef::new(&bucket, "mp/obj", &uid), 0, 0).await.expect("list parts");
     assert_eq!(parts.len(), 2);
     let done = core
         .CompleteMultipartUpload(&ctx, &bucket, "mp/obj", &uid, vec![s3_client::CompletePart { PartNumber: 1, ETag: a.ETag.clone(), ..Default::default() }, s3_client::CompletePart { PartNumber: 2, ETag: b.ETag.clone(), ..Default::default() }], Default::default())
@@ -157,7 +158,7 @@ async fn s3_client_smoke() {
     assert_eq!(ci.ETag, ui_etag(&c, &bucket, "dir/small.bin").await);
 
     // ---- presign
-    let u = c.PresignedGetObject(&ctx, &bucket, "dir/small.bin", std::time::Duration::from_mins(1), &s3lite_urlkit::Values::default()).expect("presign");
+    let u = c.PresignedGetObject(&ctx, PresignTarget { bucketName: &bucket, objectName: "dir/small.bin", expires: std::time::Duration::from_mins(1) }, &s3lite_urlkit::Values::default()).expect("presign");
     let body = reqwest::get(u.String()).await.expect("presigned get").bytes().await.unwrap();
     assert_eq!(body.to_vec(), small);
     println!("presign ok");

@@ -1,6 +1,7 @@
 //! Malformed or unusual server answers: every parser reports garbage as an error, optional parts may be missing.
 use crate::common::*;
 use crate::fake::{Fake, Resp};
+use s3lite_s3client::{CopyPartArgs, ObjectRef, PresignTarget, UploadRef};
 use s3lite_s3client::{credentials, GetObjectOptions, ListObjectsOptions, Options, PutObjectOptions, ToErrorResponse};
 use tokio::io::AsyncReadExt;
 
@@ -17,8 +18,8 @@ async fn xml_answers_that_do_not_parse_are_errors() {
     assert!(c.GetObjectRetention(&(), "bucket", "o", "").await.is_err());
     assert!(c.GetObjectLegalHold(&(), "bucket", "o", "").await.is_err());
     assert!(core.CopyObject(&(), "src", "o", "dst", "o", Default::default(), Default::default(), PutObjectOptions::default()).await.is_err());
-    assert!(core.CopyObjectPart(&(), "src", "o", "dst", "o", "u", 1, 0, 1, Default::default()).await.is_err());
-    assert!(core.ListObjectParts(&(), "bucket", "o", "u", 0, 0).await.is_err());
+    assert!(core.CopyObjectPart(&(), CopyPartArgs { src: ObjectRef::new("src", "o"), dest: ObjectRef::new("dst", "o"), uploadID: "u", partID: 1, startOffset: 0, length: 1, metadata: Default::default() }).await.is_err());
+    assert!(core.ListObjectParts(&(), UploadRef::new("bucket", "o", "u"), 0, 0).await.is_err());
     assert!(core.NewMultipartUpload(&(), "bucket", "o", PutObjectOptions::default()).await.is_err());
     assert!(core.CompleteMultipartUpload(&(), "bucket", "o", "u", vec![], PutObjectOptions::default()).await.is_err());
     assert!(c.GetBucketVersioning(&(), "bucket").await.is_err());
@@ -99,7 +100,7 @@ async fn iam_without_imds_token_support_still_reads_the_role() {
 async fn an_elb_style_amazon_host_has_no_region_to_derive() {
     // the host looks like an amazon endpoint but carries no region: signing falls back to the default region
     let c = s3lite_s3client::New("s3.lb.elb.amazonaws.com", Options::<()> { Creds: credentials::NewStaticV4(AK, SK, ""), Secure: true, MaxRetries: 1, ..Default::default() }).unwrap();
-    let u = c.PresignedGetObject(&(), "bucket", "o", std::time::Duration::from_secs(5), &s3lite_urlkit::Values::default()).unwrap();
+    let u = c.PresignedGetObject(&(), PresignTarget { bucketName: "bucket", objectName: "o", expires: std::time::Duration::from_secs(5) }, &s3lite_urlkit::Values::default()).unwrap();
     assert!(u.RawQuery.contains("us-east-1%2Fs3%2Faws4_request"), "{}", u.RawQuery);
     // the lookup path gives up quickly when the host does not resolve
     let e = c.BucketExists(&(), "bucket").await.unwrap_err();

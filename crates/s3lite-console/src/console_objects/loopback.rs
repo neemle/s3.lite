@@ -210,7 +210,7 @@ impl ServerApi for Loopback {
             headers: vec![],
         };
         let now = Timestamp::now();
-        let q = signer::PreSignV4(&sr, &ep.access_key, &ep.secret_key, "", &ep.region, req.expires_secs as i64, now);
+        let q = signer::PreSignV4(&sr, &signer::SignParams::new(&ep.access_key, &ep.secret_key, "", &ep.region), req.expires_secs as i64, now);
         let scheme = if ep.secure { "https" } else { "http" };
         Ok(format!("{}://{}{}?{}", scheme, ep.host_port, path, signer::canonicalQuery(&q)))
     }

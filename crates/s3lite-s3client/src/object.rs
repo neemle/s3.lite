@@ -4,6 +4,7 @@ use super::base::*;
 use futures::{Stream, StreamExt};
 use parking_lot::Mutex;
 use std::future::Future;
+use std::ops::ControlFlow;
 use std::pin::Pin;
 use std::task::{Context, Poll};
 use tokio::io::{AsyncRead, ReadBuf};
@@ -75,6 +76,48 @@ fn totalFromContentRange(h: &reqwest::header::HeaderMap) -> Option<i64> {
     cr.rsplit('/').next()?.trim().parse::<i64>().ok()
 }
 
+/// Absolute offset a `Seek(offset, whence)` asks for.
+fn seekTarget(st: &ObjectState, offset: i64, whence: i64) -> Result<i64> {
+    let newOff = match whence {
+        0 => offset,
+        1 => st.offset + offset,
+        2 => st.total + offset,
+        _ => return Err(anyhow!("invalid whence {whence}")),
+    };
+    if newOff < 0 {
+        return Err(anyhow!("Seeking at negative offset not allowed for whence {whence}"));
+    }
+    Ok(newOff)
+}
+
+/// A move to another offset needs a seekable handle and must stay inside a known object size.
+fn checkSeekRange(st: &ObjectState, newOff: i64) -> Result<()> {
+    if !st.seekable {
+        return Err(anyhow!("object stream is not seekable"));
+    }
+    if st.total >= 0 && newOff > st.total {
+        return Err(anyhow!("Seeking beyond the end of the object (offset {} > size {})", newOff, st.total));
+    }
+    Ok(())
+}
+
+/// Copies the stream into `b` until `b` is full or the stream ends; returns the number of bytes copied.
+async fn fillFromStream(mut stream: BodyStream, b: &mut [u8]) -> Result<usize> {
+    let mut n = 0usize;
+    while n < b.len() {
+        match stream.next().await {
+            Some(Ok(chunk)) => {
+                let take = std::cmp::min(chunk.len(), b.len() - n);
+                b[n..n + take].copy_from_slice(&chunk[..take]);
+                n += take;
+            }
+            Some(Err(e)) => return Err(anyhow::Error::new(e)),
+            None => break,
+        }
+    }
+    Ok(n)
+}
+
 impl Object {
     /// Lazily fetching, seekable object (Client.GetObject).
     pub(super) fn lazy(client: Arc<ClientInner>, bucket: &str, key: &str, opts: GetObjectOptions) -> Object {
@@ -144,24 +187,11 @@ impl Object {
         if st.closed {
             return Err(anyhow!("Object is already closed. Bad file descriptor."));
         }
-        let newOff = match whence {
-            0 => offset,
-            1 => st.offset + offset,
-            2 => st.total + offset,
-            _ => return Err(anyhow!("invalid whence {whence}")),
-        };
-        if newOff < 0 {
-            return Err(anyhow!("Seeking at negative offset not allowed for whence {whence}"));
-        }
+        let newOff = seekTarget(&st, offset, whence)?;
         if newOff == st.offset {
             return Ok(newOff);
         }
-        if !st.seekable {
-            return Err(anyhow!("object stream is not seekable"));
-        }
-        if st.total >= 0 && newOff > st.total {
-            return Err(anyhow!("Seeking beyond the end of the object (offset {} > size {})", newOff, st.total));
-        }
+        checkSeekRange(&st, newOff)?;
         st.offset = newOff;
         st.body = BodyState::Idle;
         Ok(newOff)
@@ -179,43 +209,29 @@ impl Object {
         if b.is_empty() {
             return Ok(0);
         }
-        let (client, bucket, key, mut opts) = {
-            let st = self.state.lock();
-            if st.closed {
-                return Err(anyhow!("Object is already closed. Bad file descriptor."));
-            }
-            match &st.client {
-                Some(c) => (c.clone(), st.bucket.clone(), st.key.clone(), st.opts.clone()),
-                None => return Err(anyhow!("object stream is not seekable")),
-            }
-        };
+        let (client, bucket, key, mut opts) = self.remoteHandle()?;
         if off < 0 {
             return Err(anyhow!("negative offset"));
         }
         opts.headers.insert("Range".to_string(), format!("bytes={}-{}", off, off + b.len() as i64 - 1));
         let fetched = match client.getObjectRaw(&bucket, &key, &opts).await {
             Ok(f) => f,
-            Err(e) => {
-                if ToErrorResponse(&e).Code == "InvalidRange" {
-                    return Ok(0);
-                }
-                return Err(e);
-            }
+            Err(e) if ToErrorResponse(&e).Code == "InvalidRange" => return Ok(0),
+            Err(e) => return Err(e),
         };
-        let mut stream = fetched.stream;
-        let mut n = 0usize;
-        while n < b.len() {
-            match stream.next().await {
-                Some(Ok(chunk)) => {
-                    let take = std::cmp::min(chunk.len(), b.len() - n);
-                    b[n..n + take].copy_from_slice(&chunk[..take]);
-                    n += take;
-                }
-                Some(Err(e)) => return Err(anyhow::Error::new(e)),
-                None => break,
-            }
+        fillFromStream(fetched.stream, b).await
+    }
+
+    /// Client, bucket, key and options of a seekable (lazily fetching) handle that is still open.
+    fn remoteHandle(&self) -> Result<(Arc<ClientInner>, String, String, GetObjectOptions)> {
+        let st = self.state.lock();
+        if st.closed {
+            return Err(anyhow!("Object is already closed. Bad file descriptor."));
         }
-        Ok(n)
+        match &st.client {
+            Some(c) => Ok((c.clone(), st.bucket.clone(), st.key.clone(), st.opts.clone())),
+            None => Err(anyhow!("object stream is not seekable")),
+        }
     }
 
     /// Close - The behavior of Close after the first call returns error for subsequent Close() calls.
@@ -252,6 +268,8 @@ impl std::io::Read for Object {
     }
 }
 
+type ReadStep = ControlFlow<Poll<std::io::Result<()>>>;
+
 impl AsyncRead for Object {
     fn poll_read(self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
         let mut guard = self.state.lock();
@@ -263,61 +281,90 @@ impl AsyncRead for Object {
             return Poll::Ready(Ok(()));
         }
         loop {
-            match &mut st.body {
-                BodyState::Idle => {
-                    if st.total >= 0 && st.offset >= st.total {
-                        st.body = BodyState::Eof;
-                        continue;
-                    }
-                    let client = match &st.client {
-                        Some(c) => c.clone(),
-                        None => {
-                            st.body = BodyState::Eof;
-                            continue;
-                        }
-                    };
-                    let (bucket, key, mut opts, offset) = (st.bucket.clone(), st.key.clone(), st.opts.clone(), st.offset);
-                    if offset > 0 {
-                        opts.headers.insert("Range".to_string(), format!("bytes={offset}-"));
-                    }
-                    st.body = BodyState::Fetching(Box::pin(async move { client.getObjectRaw(&bucket, &key, &opts).await }));
-                }
-                BodyState::Fetching(f) => match f.as_mut().poll(cx) {
-                    Poll::Pending => return Poll::Pending,
-                    Poll::Ready(Err(e)) => {
-                        st.body = BodyState::Idle;
-                        return Poll::Ready(Err(ioErr(e)));
-                    }
-                    Poll::Ready(Ok(fetched)) => {
-                        if st.total < 0 || st.offset == 0 {
-                            st.total = fetched.total;
-                        }
-                        if st.info.is_none() {
-                            st.info = Some(fetched.info);
-                        }
-                        st.body = BodyState::Streaming { stream: fetched.stream, leftover: Bytes::new() };
-                    }
-                },
-                BodyState::Streaming { stream, leftover } => {
-                    if !leftover.is_empty() {
-                        let n = std::cmp::min(buf.remaining(), leftover.len());
-                        buf.put_slice(&leftover[..n]);
-                        *leftover = leftover.slice(n..);
-                        st.offset += n as i64;
-                        return Poll::Ready(Ok(()));
-                    }
-                    match stream.as_mut().poll_next(cx) {
-                        Poll::Pending => return Poll::Pending,
-                        Poll::Ready(Some(Ok(b))) => *leftover = b,
-                        Poll::Ready(Some(Err(e))) => {
-                            st.body = BodyState::Idle;
-                            return Poll::Ready(Err(e));
-                        }
-                        Poll::Ready(None) => st.body = BodyState::Eof,
-                    }
-                }
-                BodyState::Eof => return Poll::Ready(Ok(())),
+            if let ControlFlow::Break(ready) = pollStep(st, cx, buf) {
+                return ready;
             }
+        }
+    }
+}
+
+/// One transition of the body state machine: `Continue` runs the next step, `Break` hands a result to the reader.
+fn pollStep(st: &mut ObjectState, cx: &mut Context<'_>, buf: &mut ReadBuf<'_>) -> ReadStep {
+    match st.body {
+        BodyState::Idle => startFetch(st),
+        BodyState::Fetching(_) => pollFetch(st, cx),
+        BodyState::Streaming { .. } => pollStream(st, cx, buf),
+        BodyState::Eof => ControlFlow::Break(Poll::Ready(Ok(()))),
+    }
+}
+
+/// Idle: starts the (ranged) GET from the current offset, or ends the body when there is nothing left to read.
+fn startFetch(st: &mut ObjectState) -> ReadStep {
+    if st.total >= 0 && st.offset >= st.total {
+        st.body = BodyState::Eof;
+        return ControlFlow::Continue(());
+    }
+    let Some(client) = st.client.clone() else {
+        st.body = BodyState::Eof;
+        return ControlFlow::Continue(());
+    };
+    let (bucket, key, mut opts, offset) = (st.bucket.clone(), st.key.clone(), st.opts.clone(), st.offset);
+    if offset > 0 {
+        opts.headers.insert("Range".to_string(), format!("bytes={offset}-"));
+    }
+    st.body = BodyState::Fetching(Box::pin(async move { client.getObjectRaw(&bucket, &key, &opts).await }));
+    ControlFlow::Continue(())
+}
+
+/// Fetching: polls the GET; a response turns into the streaming state, a failure back into idle.
+fn pollFetch(st: &mut ObjectState, cx: &mut Context<'_>) -> ReadStep {
+    let BodyState::Fetching(f) = &mut st.body else {
+        return ControlFlow::Continue(());
+    };
+    match f.as_mut().poll(cx) {
+        Poll::Pending => ControlFlow::Break(Poll::Pending),
+        Poll::Ready(Err(e)) => {
+            st.body = BodyState::Idle;
+            ControlFlow::Break(Poll::Ready(Err(ioErr(e))))
+        }
+        Poll::Ready(Ok(fetched)) => {
+            if st.total < 0 || st.offset == 0 {
+                st.total = fetched.total;
+            }
+            if st.info.is_none() {
+                st.info = Some(fetched.info);
+            }
+            st.body = BodyState::Streaming { stream: fetched.stream, leftover: Bytes::new() };
+            ControlFlow::Continue(())
+        }
+    }
+}
+
+/// Streaming: serves the leftover of the last chunk first, then polls the next chunk.
+fn pollStream(st: &mut ObjectState, cx: &mut Context<'_>, buf: &mut ReadBuf<'_>) -> ReadStep {
+    let BodyState::Streaming { stream, leftover } = &mut st.body else {
+        return ControlFlow::Continue(());
+    };
+    if !leftover.is_empty() {
+        let n = std::cmp::min(buf.remaining(), leftover.len());
+        buf.put_slice(&leftover[..n]);
+        *leftover = leftover.slice(n..);
+        st.offset += n as i64;
+        return ControlFlow::Break(Poll::Ready(Ok(())));
+    }
+    match stream.as_mut().poll_next(cx) {
+        Poll::Pending => ControlFlow::Break(Poll::Pending),
+        Poll::Ready(Some(Ok(b))) => {
+            *leftover = b;
+            ControlFlow::Continue(())
+        }
+        Poll::Ready(Some(Err(e))) => {
+            st.body = BodyState::Idle;
+            ControlFlow::Break(Poll::Ready(Err(e)))
+        }
+        Poll::Ready(None) => {
+            st.body = BodyState::Eof;
+            ControlFlow::Continue(())
         }
     }
 }
@@ -333,7 +380,7 @@ impl ClientInner {
         if status != 200 && status != 206 {
             let h = resp.headers().clone();
             let body = resp.bytes().await.unwrap_or_default();
-            return Err(anyhow::Error::new(self.respToError(status, &h, &body, bucket, object)));
+            return Err(anyhow::Error::new(respToError(status, &h, &body, bucket, object)));
         }
         let info = toObjectInfo(bucket, object, resp.headers())?;
         let total = totalFromContentRange(resp.headers()).unwrap_or(info.Size);

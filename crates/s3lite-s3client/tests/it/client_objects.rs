@@ -3,6 +3,7 @@ use s3lite_time::Timestamp;
 use crate::common::*;
 use crate::fake::{Fake, Resp};
 use crate::memstore::MemS3;
+use s3lite_s3client::{CopyPartArgs, ObjectRef, ObjectRetention};
 use s3lite_s3client::{encrypt, tags, CopySrcOptions, GetObjectOptions, LegalHoldStatus, PutObjectOptions, RemoveObjectOptions, RetentionMode, ToErrorResponse};
 use tokio::io::AsyncReadExt;
 
@@ -372,7 +373,7 @@ async fn copy_reports_errors_delivered_in_a_200_response() {
     let e = c.CopyObject(&(), "src", "o", "dst", "o", Default::default(), CopySrcOptions::default(), PutObjectOptions::default()).await.unwrap_err();
     let er = ToErrorResponse(&e);
     assert_eq!((er.Code.as_str(), er.Message.as_str(), er.StatusCode, er.Key.as_str()), ("InternalError", "mid copy failure", 200, "o"));
-    let e = c.CopyObjectPart(&(), "src", "o", "dst", "o", "up", 1, 0, 10, Default::default()).await.unwrap_err();
+    let e = c.CopyObjectPart(&(), CopyPartArgs { src: ObjectRef::new("src", "o"), dest: ObjectRef::new("dst", "o"), uploadID: "up", partID: 1, startOffset: 0, length: 10, metadata: Default::default() }).await.unwrap_err();
     assert_eq!(ToErrorResponse(&e).Message, "mid copy failure");
 }
 
@@ -382,7 +383,7 @@ async fn copy_object_part_builds_the_range_and_parses_checksums() {
     let c = core(&fake);
     let mut meta = std::collections::HashMap::new();
     meta.insert("x-extra".to_string(), "1".to_string());
-    let p = c.CopyObjectPart(&(), "src", "o", "dst", "o2", "up1", 2, 10, 5, meta).await.unwrap();
+    let p = c.CopyObjectPart(&(), CopyPartArgs { src: ObjectRef::new("src", "o"), dest: ObjectRef::new("dst", "o2"), uploadID: "up1", partID: 2, startOffset: 10, length: 5, metadata: meta }).await.unwrap();
     assert_eq!((p.PartNumber, p.ETag.as_str(), p.ChecksumCRC32.as_str(), p.ChecksumCRC32C.as_str(), p.ChecksumSHA1.as_str(), p.ChecksumSHA256.as_str(), p.ChecksumCRC64NVME.as_str()), (2, "pe", "a", "b", "c", "d", "e"));
     let r = fake.last();
     assert_eq!((r.q("partNumber"), r.q("uploadId")), (Some("2"), Some("up1")));
@@ -390,13 +391,13 @@ async fn copy_object_part_builds_the_range_and_parses_checksums() {
     assert_eq!(r.header("x-amz-copy-source-range"), Some("bytes=10-14"));
     assert_eq!(r.header("x-extra"), Some("1"));
     // a negative length copies the whole source
-    c.CopyObjectPart(&(), "src", "o", "dst", "o2", "up1", 1, 0, -1, Default::default()).await.unwrap();
+    c.CopyObjectPart(&(), CopyPartArgs { src: ObjectRef::new("src", "o"), dest: ObjectRef::new("dst", "o2"), uploadID: "up1", partID: 1, startOffset: 0, length: -1, metadata: Default::default() }).await.unwrap();
     assert!(fake.last().header("x-amz-copy-source-range").is_none());
-    assert!(c.CopyObjectPart(&(), "src", "o", "dst", "o2", "up1", 0, 0, 1, Default::default()).await.unwrap_err().to_string().contains("Part number"));
-    assert!(c.CopyObjectPart(&(), "src", "o", "dst", "o2", "", 1, 0, 1, Default::default()).await.unwrap_err().to_string().contains("UploadID"));
-    assert!(c.CopyObjectPart(&(), "src", "o", "dst", "o2", "u", 1, -1, 1, Default::default()).await.unwrap_err().to_string().contains("startOffset"));
+    assert!(c.CopyObjectPart(&(), CopyPartArgs { src: ObjectRef::new("src", "o"), dest: ObjectRef::new("dst", "o2"), uploadID: "up1", partID: 0, startOffset: 0, length: 1, metadata: Default::default() }).await.unwrap_err().to_string().contains("Part number"));
+    assert!(c.CopyObjectPart(&(), CopyPartArgs { src: ObjectRef::new("src", "o"), dest: ObjectRef::new("dst", "o2"), uploadID: "", partID: 1, startOffset: 0, length: 1, metadata: Default::default() }).await.unwrap_err().to_string().contains("UploadID"));
+    assert!(c.CopyObjectPart(&(), CopyPartArgs { src: ObjectRef::new("src", "o"), dest: ObjectRef::new("dst", "o2"), uploadID: "u", partID: 1, startOffset: -1, length: 1, metadata: Default::default() }).await.unwrap_err().to_string().contains("startOffset"));
     for (sb, so, db, dob) in [("x", "o", "dst", "o"), ("src", "", "dst", "o"), ("src", "o", "x", "o"), ("src", "o", "dst", "")] {
-        assert!(c.CopyObjectPart(&(), sb, so, db, dob, "u", 1, 0, 1, Default::default()).await.is_err());
+        assert!(c.CopyObjectPart(&(), CopyPartArgs { src: ObjectRef::new(sb, so), dest: ObjectRef::new(db, dob), uploadID: "u", partID: 1, startOffset: 0, length: 1, metadata: Default::default() }).await.is_err());
     }
 }
 
@@ -452,18 +453,18 @@ async fn retention_and_legal_hold() {
     assert_eq!(until.unwrap().timestamp(), chrono::DateTime::parse_from_rfc3339("2030-05-06T07:08:09Z").unwrap().timestamp());
     assert_eq!(fake.last().q("versionId"), Some("ver"));
     let until = Timestamp(chrono::DateTime::parse_from_rfc3339("2030-05-06T07:08:09Z").unwrap().with_timezone(&chrono::Utc));
-    c.PutObjectRetention(&(), "bucket", "o", "ver", Some("GOVERNANCE".into()), Some(until), true).await.unwrap();
+    c.PutObjectRetention(&(), "bucket", "o", ObjectRetention { versionID: "ver", mode: Some("GOVERNANCE".into()), retainUntil: Some(until), governanceBypass: true }).await.unwrap();
     let r = fake.last();
     assert!(r.body_str().contains("<Mode>GOVERNANCE</Mode><RetainUntilDate>2030-05-06T07:08:09Z</RetainUntilDate>"), "{}", r.body_str());
     assert_eq!((r.q("versionId"), r.header("x-amz-bypass-governance-retention")), (Some("ver"), Some("true")));
-    c.PutObjectRetention(&(), "bucket", "o", "", None, None, false).await.unwrap();
+    c.PutObjectRetention(&(), "bucket", "o", ObjectRetention { versionID: "", mode: None, retainUntil: None, governanceBypass: false }).await.unwrap();
     assert!(!fake.last().body_str().contains("<Mode>"));
     assert!(!fake.last().has_query("versionId"));
     let st = c.GetObjectLegalHold(&(), "bucket", "o", "ver").await.unwrap();
     assert_eq!(st, Some(LegalHoldStatus::from("ON")));
-    c.PutObjectLegalHold(&(), "bucket", "o", "ver", &"OFF".into()).await.unwrap();
+    c.PutObjectLegalHold(&(), ObjectRef::new("bucket", "o"), "ver", &"OFF".into()).await.unwrap();
     assert!(fake.last().body_str().contains("<Status>OFF</Status>"));
-    c.PutObjectLegalHold(&(), "bucket", "o", "", &"ON".into()).await.unwrap();
+    c.PutObjectLegalHold(&(), ObjectRef::new("bucket", "o"), "", &"ON".into()).await.unwrap();
     assert!(!fake.last().has_query("versionId"));
     assert_eq!(c.GetObjectLegalHold(&(), "bucket", "o", "").await.unwrap().is_some(), true);
     let empty = constant(Resp::xml(200, "<Retention/>")).await;
@@ -473,9 +474,9 @@ async fn retention_and_legal_hold() {
     assert_eq!(client(&nohold).GetObjectLegalHold(&(), "bucket", "o", "").await.unwrap(), None);
     for bad in [("x", "o"), ("bucket", "")] {
         assert!(c.GetObjectRetention(&(), bad.0, bad.1, "").await.is_err());
-        assert!(c.PutObjectRetention(&(), bad.0, bad.1, "", None, None, false).await.is_err());
+        assert!(c.PutObjectRetention(&(), bad.0, bad.1, ObjectRetention { versionID: "", mode: None, retainUntil: None, governanceBypass: false }).await.is_err());
         assert!(c.GetObjectLegalHold(&(), bad.0, bad.1, "").await.is_err());
-        assert!(c.PutObjectLegalHold(&(), bad.0, bad.1, "", &"ON".into()).await.is_err());
+        assert!(c.PutObjectLegalHold(&(), ObjectRef::new(bad.0, bad.1), "", &"ON".into()).await.is_err());
     }
     assert!(RetentionMode::from("GOVERNANCE").IsValid() && !RetentionMode::from("x").IsValid());
     assert_eq!(RetentionMode::from("COMPLIANCE").String(), "COMPLIANCE");

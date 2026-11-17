@@ -26,16 +26,19 @@ fn retryable_statuses_and_codes() {
 }
 
 #[test]
-fn request_errors_are_classified_by_kind_and_message() {
+fn request_errors_are_classified_by_kind() {
     use std::io::ErrorKind::*;
     let io = |k| anyhow::Error::new(std::io::Error::new(k, "boom"));
     for k in [TimedOut, ConnectionReset, ConnectionAborted, BrokenPipe, UnexpectedEof] {
         assert!(isRequestErrorRetryable(&io(k)), "{k:?}");
     }
-    for k in [ConnectionRefused, AddrNotAvailable, NotConnected] {
+    for k in [ConnectionRefused, AddrNotAvailable, NotConnected, PermissionDenied] {
         assert!(!isRequestErrorRetryable(&io(k)), "{k:?}");
     }
-    assert!(!isRequestErrorRetryable(&io(PermissionDenied)));
+}
+
+#[test]
+fn request_errors_are_classified_by_message() {
     for m in ["connection closed before message completed", "Connection reset by peer", "unexpected EOF", "broken pipe", "request timed out", "TLS handshake timeout"] {
         assert!(isRequestErrorRetryable(&anyhow::anyhow!(m)), "{}", m);
     }
@@ -95,6 +98,11 @@ fn http_dates_parse_in_the_three_http_formats_and_iso() {
     assert!(parseHTTPTime("").is_none());
     assert!(parseHTTPTime("   ").is_none());
     assert!(parseHTTPTime("yesterday").is_none());
+}
+
+#[test]
+fn iso_dates_parse_and_times_format() {
+    let want = utc("1994-11-06T08:49:37Z");
     assert_eq!(parseISOTime("2024-01-02T03:04:05.250Z").unwrap().timestamp_subsec_millis(), 250);
     assert!(parseISOTime("nope").is_none());
     assert_eq!(formatHTTPTime(&want), "Sun, 06 Nov 1994 08:49:37 GMT");
@@ -180,40 +188,71 @@ fn target_selects_virtual_host_or_path_style() {
     let prefixed = inner("localhost:9000/base/", false, "", BucketLookupAuto);
     assert_eq!(prefixed.target("bkt", "o"), ("localhost:9000".to_string(), "/base/bkt/o".to_string()));
     assert_eq!(prefixed.target("", ""), ("localhost:9000".to_string(), "/base/".to_string()));
+    assert!(amazon.secure() && !prefixed.secure());
+}
+
+#[test]
+fn target_honours_the_bucket_lookup_option_and_builds_urls() {
+    let amazon = inner("s3.eu-west-1.amazonaws.com", true, "", BucketLookupAuto);
     let forced = inner("localhost:9000", false, "", BucketLookupDNS);
     assert_eq!(forced.target("bkt", "o").0, "bkt.localhost:9000");
     let path = inner("s3.amazonaws.com", true, "", BucketLookupPath);
     assert_eq!(path.target("bkt", "o"), ("s3.amazonaws.com".to_string(), "/bkt/o".to_string()));
-    assert!(amazon.secure() && !prefixed.secure());
     assert_eq!(amazon.makeURL("h", "/p", &[("a".to_string(), "b c".to_string())]), "https://h/p?a=b%20c");
     assert_eq!(amazon.makeURL("h", "/p", &[]), "https://h/p");
 }
 
-#[test]
-fn signing_strips_default_ports_and_tracks_offline_state() {
-    let https = inner("example.com:443", true, "us-east-1", BucketLookupPath);
-    let creds = credentials::Value { AccessKeyID: "AK".into(), SecretAccessKey: "SK".into(), ..Default::default() };
+fn static_creds() -> credentials::Value {
+    credentials::Value { AccessKeyID: "AK".into(), SecretAccessKey: "SK".into(), ..Default::default() }
+}
+
+/// Signs `GET bkt/o` with the `us-east-1` V4 signer; returns the URL and the Authorization header.
+fn signedGet(c: &ClientInner) -> (String, Option<String>) {
+    let creds = static_creds();
     let meta = ReqMeta::new("bkt", "o");
-    let (url, headers) = https.prepare("GET", &meta, "us-east-1", &creds, "UNSIGNED-PAYLOAD");
+    let (url, headers) = c.prepare("GET", &meta, &Signing::new("us-east-1", &creds), "UNSIGNED-PAYLOAD");
+    (url, headers.into_iter().find(|(k, _)| k == "Authorization").map(|(_, v)| v))
+}
+
+#[test]
+fn signing_covers_the_payload_hash_header_over_https() {
+    let https = inner("example.com:443", true, "us-east-1", BucketLookupPath);
+    let creds = static_creds();
+    let (url, headers) = https.prepare("GET", &ReqMeta::new("bkt", "o"), &Signing::new("us-east-1", &creds), "UNSIGNED-PAYLOAD");
     assert_eq!(url, "https://example.com:443/bkt/o");
     let auth = headers.iter().find(|(k, _)| k == "Authorization").unwrap();
     assert!(auth.1.contains("SignedHeaders=host;x-amz-content-sha256;x-amz-date"), "{}", auth.1);
     assert!(headers.iter().any(|(k, v)| k == "X-Amz-Content-Sha256" && v == "UNSIGNED-PAYLOAD"));
+}
+
+#[test]
+fn signing_strips_default_ports_from_the_signed_host() {
     let http = inner("example.com:80", false, "us-east-1", BucketLookupPath);
-    let a = http.prepare("GET", &meta, "us-east-1", &creds, "UNSIGNED-PAYLOAD");
-    let other = inner("example.com:8080", false, "us-east-1", BucketLookupPath).prepare("GET", &meta, "us-east-1", &creds, "UNSIGNED-PAYLOAD");
-    assert_ne!(a.1.iter().find(|(k, _)| k == "Authorization"), other.1.iter().find(|(k, _)| k == "Authorization"));
-    // V2 signing uses the resource path, with the bucket prepended for virtual host style
-    let v2 = credentials::Value { SignerType: credentials::SignatureV2, ..creds.clone() };
+    let other = inner("example.com:8080", false, "us-east-1", BucketLookupPath);
+    assert_ne!(signedGet(&http).1, signedGet(&other).1);
+}
+
+#[test]
+fn v2_signing_uses_the_resource_path_with_the_bucket_for_virtual_host_style() {
+    let v2 = credentials::Value { SignerType: credentials::SignatureV2, ..static_creds() };
     let virt = inner("s3.amazonaws.com", true, "us-east-1", BucketLookupAuto);
-    let (url, headers) = virt.prepare("GET", &meta, "us-east-1", &v2, "");
+    let (url, headers) = virt.prepare("GET", &ReqMeta::new("bkt", "o"), &Signing::new("us-east-1", &v2), "");
     assert_eq!(url, "https://bkt.s3.amazonaws.com/o");
     assert!(headers.iter().any(|(k, v)| k == "Authorization" && v.starts_with("AWS AK:")));
-    // an md5 on the meta becomes a header
+}
+
+#[test]
+fn an_md5_on_the_meta_becomes_a_header() {
+    let https = inner("example.com:443", true, "us-east-1", BucketLookupPath);
+    let creds = static_creds();
     let mut with_md5 = ReqMeta::new("bkt", "o");
     with_md5.md5 = "abc".into();
-    assert!(https.prepare("PUT", &with_md5, "us-east-1", &creds, "x").1.iter().any(|(k, v)| k == "Content-Md5" && v == "abc"));
-    // offline flag is only tracked while a health check runs
+    assert!(https.prepare("PUT", &with_md5, &Signing::new("us-east-1", &creds), "x").1.iter().any(|(k, v)| k == "Content-Md5" && v == "abc"));
+}
+
+#[test]
+fn the_offline_flag_is_only_tracked_while_a_health_check_runs() {
+    let https = inner("example.com:443", true, "us-east-1", BucketLookupPath);
     assert!(!https.isOffline());
     https.markOffline();
     assert!(!https.isOffline(), "health checking is not active");
@@ -226,14 +265,14 @@ fn signing_strips_default_ports_and_tracks_offline_state() {
 fn presigning_over_https_and_virtual_host() {
     let c = inner("s3.amazonaws.com", true, "us-east-1", BucketLookupAuto);
     let creds = credentials::Value { AccessKeyID: "AK".into(), SecretAccessKey: "SK".into(), SessionToken: "T".into(), ..Default::default() };
-    let u = c.presign("GET", &ReqMeta::new("bkt", "a b"), "us-east-1", &creds, 60);
+    let u = c.presign("GET", &ReqMeta::new("bkt", "a b"), &Signing::new("us-east-1", &creds), 60);
     assert_eq!((u.Scheme.as_str(), u.Host.as_str(), u.Path.as_str()), ("https", "bkt.s3.amazonaws.com", "/a%20b"));
     assert!(u.RawQuery.contains("X-Amz-Security-Token=T"), "{}", u.RawQuery);
     let v2 = credentials::Value { SignerType: credentials::SignatureV2, ..creds };
-    let u = c.presign("GET", &ReqMeta::new("bkt", "o"), "us-east-1", &v2, 60);
+    let u = c.presign("GET", &ReqMeta::new("bkt", "o"), &Signing::new("us-east-1", &v2), 60);
     assert!(u.RawQuery.contains("AWSAccessKeyId=AK") && u.RawQuery.contains("Signature="), "{}", u.RawQuery);
     let anon = credentials::Value::default();
-    assert_eq!(c.presign("GET", &ReqMeta::new("bkt", "o").q("a", "b"), "us-east-1", &anon, 60).RawQuery, "a=b");
+    assert_eq!(c.presign("GET", &ReqMeta::new("bkt", "o").q("a", "b"), &Signing::new("us-east-1", &anon), 60).RawQuery, "a=b");
 }
 
 #[tokio::test]
@@ -337,10 +376,9 @@ fn helper_thread_panics_become_errors() {
 
 #[test]
 fn error_responses_for_statuses_outside_the_http_range() {
-    let c = inner("example.com", false, "us-east-1", BucketLookupPath);
-    let e = c.respToError(42, &reqwest::header::HeaderMap::new(), b"", "bkt", "");
+    let e = respToError(42, &reqwest::header::HeaderMap::new(), b"", "bkt", "");
     assert_eq!((e.Code.as_str(), e.Message.as_str(), e.StatusCode, e.BucketName.as_str()), ("42", "42", 42, "bkt"));
     // a valid status without a canonical reason keeps the bare number in front
-    let e = c.respToError(299, &reqwest::header::HeaderMap::new(), b"", "bkt", "");
+    let e = respToError(299, &reqwest::header::HeaderMap::new(), b"", "bkt", "");
     assert_eq!(e.Code, "299");
 }

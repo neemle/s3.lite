@@ -4,6 +4,7 @@ use crate::common::*;
 use crate::fake::{Fake, Req, Resp};
 use crate::memstore::{md5_hex, MemS3};
 use base64::Engine as _;
+use s3lite_s3client::{UploadRef};
 use s3lite_s3client::signer::{StreamingChunker, StreamingSize};
 use s3lite_s3client::{encrypt, ChecksumCRC32, ChecksumCRC32C, ChecksumCRC64NVME, ChecksumFullObjectCRC32, ChecksumSHA1, ChecksumSHA256, CompletePart, PutObjectOptions, PutObjectPartOptions, ToErrorResponse};
 
@@ -344,7 +345,7 @@ async fn core_multipart_primitives() {
         .unwrap();
     let last = s3.fake.last();
     assert_eq!((last.header("x-amz-meta-part"), last.header("x-amz-server-side-encryption"), last.header("x-amz-content-sha256")), (Some("yes"), Some("AES256"), Some("UNSIGNED-PAYLOAD")));
-    let listed = core.ListObjectParts(&(), "bucket", "o", &id, 0, 0).await.unwrap();
+    let listed = core.ListObjectParts(&(), UploadRef::new("bucket", "o", &id), 0, 0).await.unwrap();
     assert_eq!(listed.iter().map(|p| (p.PartNumber, p.Size)).collect::<Vec<_>>(), vec![(1, 6), (2, 5), (3, 1)]);
     assert_eq!(listed[0].ETag, md5_hex(b"hello "));
     assert_eq!(listed[0].LastModified.timestamp(), 1704164645);
@@ -381,9 +382,9 @@ async fn core_multipart_primitives() {
     assert!(core.PutObjectPart(&(), "bucket", "o", "", 1, r(), 0, Default::default()).await.unwrap_err().to_string().contains("UploadID"));
     assert!(core.PutObjectPart(&(), "x", "o", &id, 1, r(), 0, Default::default()).await.is_err());
     assert!(core.PutObjectPart(&(), "bucket", "", &id, 1, r(), 0, Default::default()).await.is_err());
-    assert!(core.ListObjectParts(&(), "bucket", "o", "", 0, 0).await.unwrap_err().to_string().contains("UploadID"));
-    assert!(core.ListObjectParts(&(), "x", "o", "u", 0, 0).await.is_err());
-    assert!(core.ListObjectParts(&(), "bucket", "", "u", 0, 0).await.is_err());
+    assert!(core.ListObjectParts(&(), UploadRef::new("bucket", "o", ""), 0, 0).await.unwrap_err().to_string().contains("UploadID"));
+    assert!(core.ListObjectParts(&(), UploadRef::new("x", "o", "u"), 0, 0).await.is_err());
+    assert!(core.ListObjectParts(&(), UploadRef::new("bucket", "", "u"), 0, 0).await.is_err());
     assert!(core.AbortMultipartUpload(&(), "bucket", "o", "").await.unwrap_err().to_string().contains("UploadID"));
     assert!(core.AbortMultipartUpload(&(), "x", "o", "u").await.is_err());
     assert!(core.AbortMultipartUpload(&(), "bucket", "", "u").await.is_err());
@@ -403,15 +404,15 @@ async fn list_parts_follows_pagination_unless_limited() {
     })
     .await;
     let core = s3lite_s3client::NewCore(&fake.host(), s3lite_s3client::Options::<()> { Creds: s3lite_s3client::credentials::NewStaticV4(AK, SK, ""), Region: "us-east-1".into(), ..Default::default() }).unwrap();
-    let all = core.ListObjectParts(&(), "bucket", "o", "u", 0, 0).await.unwrap();
+    let all = core.ListObjectParts(&(), UploadRef::new("bucket", "o", "u"), 0, 0).await.unwrap();
     assert_eq!(all.len(), 2);
     assert_eq!(all[0].ChecksumCRC64NVME, "x");
     assert_eq!(fake.count(), 2);
     // with maxParts the caller pages itself
-    let limited = core.ListObjectParts(&(), "bucket", "o", "u", 0, 1).await.unwrap();
+    let limited = core.ListObjectParts(&(), UploadRef::new("bucket", "o", "u"), 0, 1).await.unwrap();
     assert_eq!(limited.len(), 1);
     assert_eq!(fake.last().q("max-parts"), Some("1"));
-    let from = core.ListObjectParts(&(), "bucket", "o", "u", 1, 1).await.unwrap();
+    let from = core.ListObjectParts(&(), UploadRef::new("bucket", "o", "u"), 1, 1).await.unwrap();
     assert_eq!(from[0].PartNumber, 2);
 }
 

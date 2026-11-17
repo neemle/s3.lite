@@ -352,38 +352,41 @@ impl Serialize for StringSet {
     }
 }
 
+/// Reads a string set from one string, `null` or an array of strings.
+struct StringSetVisitor;
+
+impl<'de> serde::de::Visitor<'de> for StringSetVisitor {
+    type Value = StringSet;
+    fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str("a string or an array of strings")
+    }
+    fn visit_str<E: serde::de::Error>(self, v: &str) -> std::result::Result<StringSet, E> {
+        Ok(CreateStringSet(vec![v.to_string()]))
+    }
+    fn visit_string<E: serde::de::Error>(self, v: String) -> std::result::Result<StringSet, E> {
+        Ok(CreateStringSet(vec![v]))
+    }
+    fn visit_unit<E: serde::de::Error>(self) -> std::result::Result<StringSet, E> {
+        Ok(NewStringSet())
+    }
+    fn visit_none<E: serde::de::Error>(self) -> std::result::Result<StringSet, E> {
+        Ok(NewStringSet())
+    }
+    fn visit_some<D2: serde::Deserializer<'de>>(self, d: D2) -> std::result::Result<StringSet, D2::Error> {
+        d.deserialize_any(StringSetVisitor)
+    }
+    fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut seq: A) -> std::result::Result<StringSet, A::Error> {
+        let mut set = NewStringSet();
+        while let Some(s) = seq.next_element::<String>()? {
+            set.Add(s);
+        }
+        Ok(set)
+    }
+}
+
 impl<'de> Deserialize<'de> for StringSet {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
-        struct V;
-        impl<'de> serde::de::Visitor<'de> for V {
-            type Value = StringSet;
-            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-                f.write_str("a string or an array of strings")
-            }
-            fn visit_str<E: serde::de::Error>(self, v: &str) -> std::result::Result<StringSet, E> {
-                Ok(CreateStringSet(vec![v.to_string()]))
-            }
-            fn visit_string<E: serde::de::Error>(self, v: String) -> std::result::Result<StringSet, E> {
-                Ok(CreateStringSet(vec![v]))
-            }
-            fn visit_unit<E: serde::de::Error>(self) -> std::result::Result<StringSet, E> {
-                Ok(NewStringSet())
-            }
-            fn visit_none<E: serde::de::Error>(self) -> std::result::Result<StringSet, E> {
-                Ok(NewStringSet())
-            }
-            fn visit_some<D2: serde::Deserializer<'de>>(self, d: D2) -> std::result::Result<StringSet, D2::Error> {
-                d.deserialize_any(V)
-            }
-            fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut seq: A) -> std::result::Result<StringSet, A::Error> {
-                let mut set = NewStringSet();
-                while let Some(s) = seq.next_element::<String>()? {
-                    set.Add(s);
-                }
-                Ok(set)
-            }
-        }
-        deserializer.deserialize_any(V)
+        deserializer.deserialize_any(StringSetVisitor)
     }
 }
 

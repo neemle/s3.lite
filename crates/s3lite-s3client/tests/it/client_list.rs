@@ -2,6 +2,7 @@
 use crate::common::*;
 use crate::fake::{Fake, Resp};
 use crate::memstore::MemS3;
+use s3lite_s3client::{ListArgs};
 use s3lite_s3client::{ListObjectsOptions, ObjectInfo, RemoveObjectsOptions, ToErrorResponse};
 use tokio::sync::mpsc;
 
@@ -142,7 +143,7 @@ async fn dropping_the_receiver_stops_the_listing_task() {
 async fn core_listing_returns_raw_pages() {
     let s3 = populated().await;
     let core = s3lite_s3client::NewCore(&s3.fake.host(), s3lite_s3client::Options::<()> { Creds: s3lite_s3client::credentials::NewStaticV4(AK, SK, ""), Region: "us-east-1".into(), ..Default::default() }).unwrap();
-    let v1 = core.ListObjects("bucket", "dir/", "", "/", 2).await.unwrap();
+    let v1 = core.ListObjects("bucket", ListArgs { prefix: "dir/", marker: "", delimiter: "/", maxKeys: 2 }).await.unwrap();
     assert_eq!(v1.Contents.len(), 2);
     assert!(v1.IsTruncated);
     assert_eq!(v1.NextContinuationToken, "dir/c.txt", "NextMarker of v1");
@@ -157,12 +158,12 @@ async fn core_listing_returns_raw_pages() {
     let r = s3.fake.last();
     assert_eq!((r.q("continuation-token"), r.q("start-after"), r.q("max-keys")), (Some("a.txt"), Some("a.txt"), Some("1")));
     assert!(page.IsTruncated);
-    assert!(core.ListObjects("x", "", "", "", 0).await.is_err());
+    assert!(core.ListObjects("x", ListArgs { prefix: "", marker: "", delimiter: "", maxKeys: 0 }).await.is_err());
     assert!(core.ListObjectsV2("x", "", "", "", "", 0).await.is_err());
     // decoding of url encoded keys, v1 NextMarker fallback to the last key or prefix
     let enc = constant(Resp::xml(200, "<ListBucketResult><EncodingType>url</EncodingType><Prefix>a%2B+b</Prefix><Delimiter>%2F</Delimiter><StartAfter>s%20t</StartAfter><IsTruncated>true</IsTruncated><Contents><Key>a%20b%2Bc</Key></Contents><CommonPrefixes><Prefix>zz%2F</Prefix></CommonPrefixes></ListBucketResult>")).await;
     let core = s3lite_s3client::NewCore(&enc.host(), s3lite_s3client::Options::<()> { Creds: s3lite_s3client::credentials::NewStaticV4(AK, SK, ""), Region: "us-east-1".into(), ..Default::default() }).unwrap();
-    let r = core.ListObjects("bucket", "", "", "", 0).await.unwrap();
+    let r = core.ListObjects("bucket", ListArgs { prefix: "", marker: "", delimiter: "", maxKeys: 0 }).await.unwrap();
     assert_eq!((r.Prefix.as_str(), r.Delimiter.as_str(), r.StartAfter.as_str(), r.Contents[0].Key.as_str()), ("a+ b", "/", "s t", "a b+c"));
     assert_eq!(r.NextContinuationToken, "zz/", "the greater of last key and last prefix");
 }

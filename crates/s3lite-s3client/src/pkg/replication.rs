@@ -240,6 +240,29 @@ fn priorityOf(s: &str) -> Result<i32> {
     Ok(s.trim().parse::<i32>().map_err(|_| Error::new("invalid priority"))?)
 }
 
+/// The destination (bucket, optional storage class) and the ID of a new rule; a new rule without ID gets a UUID.
+fn fillDestination(rule: &mut Rule, opts: &Options) -> Result<()> {
+    if opts.DestBucket == "" {
+        return Err(Error::new("destination bucket needed").into());
+    }
+    rule.Destination.Bucket = opts.DestBucket.clone();
+    if opts.StorageClass != "" {
+        rule.Destination.StorageClass = opts.StorageClass.clone();
+    }
+    if opts.ID == "" {
+        rule.ID = uuid::Uuid::new_v4().to_string();
+    }
+    Ok(())
+}
+
+/// A new rule replicates neither delete markers, deletes nor existing objects, but replica modifications.
+fn setDisabledDefaults(rule: &mut Rule) {
+    rule.DeleteMarkerReplication.Status = Disabled.to_string();
+    rule.DeleteReplication.Status = Disabled.to_string();
+    rule.ExistingObjectReplication.Status = Disabled.to_string();
+    rule.SourceSelectionCriteria.ReplicaModifications.Status = Enabled.to_string();
+}
+
 impl Config {
     // AddRule adds a new rule to existing replication config right before the comparison does not match.
     pub fn AddRule(&mut self, opts: &Options) -> Result<()> {
@@ -253,16 +276,18 @@ impl Config {
         if self.Rules.is_empty() && opts.RoleArn != "" {
             self.Role = opts.RoleArn.clone();
         }
-        if opts.DestBucket == "" {
-            return Err(Error::new("destination bucket needed").into());
-        }
-        newRule.Destination.Bucket = opts.DestBucket.clone();
-        if opts.StorageClass != "" {
-            newRule.Destination.StorageClass = opts.StorageClass.clone();
-        }
-        if opts.ID == "" {
-            newRule.ID = uuid::Uuid::new_v4().to_string();
-        }
+        fillDestination(&mut newRule, opts)?;
+        self.checkRuleIsNew(&newRule)?;
+        newRule.Filter = self.buildFilter(opts)?;
+        newRule.Prefix = String::new();
+        setDisabledDefaults(&mut newRule);
+        applyToggles(&mut newRule, opts)?;
+        self.Rules.push(newRule);
+        Ok(())
+    }
+
+    /// No other rule has the ID or the priority of the new rule.
+    fn checkRuleIsNew(&self, newRule: &Rule) -> Result<()> {
         for r in self.Rules.iter() {
             if r.ID == newRule.ID {
                 return Err(Error::new("a rule exists with this ID").into());
@@ -271,14 +296,6 @@ impl Config {
                 return Err(Error::new("a rule exists with this priority").into());
             }
         }
-        newRule.Filter = self.buildFilter(opts)?;
-        newRule.Prefix = String::new();
-        newRule.DeleteMarkerReplication.Status = Disabled.to_string();
-        newRule.DeleteReplication.Status = Disabled.to_string();
-        newRule.ExistingObjectReplication.Status = Disabled.to_string();
-        newRule.SourceSelectionCriteria.ReplicaModifications.Status = Enabled.to_string();
-        applyToggles(&mut newRule, opts)?;
-        self.Rules.push(newRule);
         Ok(())
     }
 
@@ -302,26 +319,23 @@ impl Config {
         if opts.ID == "" {
             return Err(Error::new("rule ID missing").into());
         }
-        // if replication config used to have old-style rules (without Priority) renumber them.
-        let rulesLen = self.Rules.len() as i32;
-        let mut rIdx: Option<usize> = None;
-        for (i, r) in self.Rules.iter().enumerate() {
-            if r.ID == opts.ID {
-                rIdx = Some(i);
-                break;
-            }
-        }
-        let Some(rIdx) = rIdx else {
+        let Some(rIdx) = self.Rules.iter().position(|r| r.ID == opts.ID) else {
             return Err(Error::new(&format!("rule with ID {} not found in replication configuration", opts.ID)).into());
         };
         let newPriority = if opts.Priority != "" { priorityOf(&opts.Priority)? } else { self.Rules[rIdx].Priority };
-        for (i, r) in self.Rules.iter().enumerate() {
-            if i != rIdx && r.Priority == newPriority {
-                return Err(Error::new("a rule exists with this priority").into());
-            }
+        if self.Rules.iter().enumerate().any(|(i, r)| i != rIdx && r.Priority == newPriority) {
+            return Err(Error::new("a rule exists with this priority").into());
         }
         let mut rule = self.Rules[rIdx].clone();
         rule.Priority = newPriority;
+        self.applyEdits(&mut rule, opts)?;
+        applyToggles(&mut rule, opts)?;
+        self.Rules[rIdx] = rule;
+        Ok(())
+    }
+
+    /// Applies the status, destination and filter changes that the options ask for.
+    fn applyEdits(&self, rule: &mut Rule, opts: &Options) -> Result<()> {
         if opts.RuleStatus != "" {
             rule.Status = ruleStatusOf(&opts.RuleStatus)?;
         }
@@ -334,8 +348,6 @@ impl Config {
         if opts.Prefix != "" || opts.IsTagSet {
             rule.Filter = self.buildFilter(opts)?;
         }
-        applyToggles(&mut rule, opts)?;
-        self.Rules[rIdx] = rule;
         Ok(())
     }
 

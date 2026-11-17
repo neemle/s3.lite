@@ -68,14 +68,14 @@ fn sigv4_session_token_is_signed_and_anonymous_requests_stay_untouched() {
     assert!(anon.headers.is_empty());
     SignV2(&mut anon, "/", "", SK, t());
     assert!(anon.headers.is_empty());
-    assert!(PreSignV4(&anon, "", SK, "", "us-east-1", 60, t()).is_empty());
+    assert!(PreSignV4(&anon, &SignParams::new("", SK, "", "us-east-1"), 60, t()).is_empty());
     assert!(PreSignV2(&anon, "/", AK, "", 60).is_empty());
 }
 
 #[test]
 fn presigned_v4_includes_session_token_and_signed_headers() {
     let req = SignRequest { method: "PUT".into(), host: "h".into(), path: "/b/o".into(), query: vec![("x".into(), "1".into())], headers: vec![("x-amz-meta-a".into(), "b".into())] };
-    let q = PreSignV4(&req, AK, SK, "TOKEN", "eu-west-1", 120, t());
+    let q = PreSignV4(&req, &SignParams::new(AK, SK, "TOKEN", "eu-west-1"), 120, t());
     let get = |k: &str| q.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str());
     assert_eq!(get("X-Amz-Algorithm"), Some("AWS4-HMAC-SHA256"));
     assert_eq!(get("X-Amz-Credential"), Some("AKIAIOSFODNN7EXAMPLE/20130524/eu-west-1/s3/aws4_request"));
@@ -98,7 +98,7 @@ fn streaming_seed_signature_binds_the_streaming_marker() {
         query: vec![],
         headers: vec![("x-amz-storage-class".into(), "REDUCED_REDUNDANCY".into()), ("Content-Encoding".into(), "aws-chunked".into()), ("x-amz-decoded-content-length".into(), "66560".into()), ("Content-Length".into(), "66824".into())],
     };
-    let seed = StreamingSignV4(&mut req, AK, SK, "", "us-east-1", t());
+    let seed = StreamingSignV4(&mut req, &SignParams::new(AK, SK, "", "us-east-1"), t());
     assert_eq!(seed.len(), 64);
     assert!(req.header("Authorization").unwrap().ends_with(&format!("Signature={seed}")));
     assert_eq!(req.header("x-amz-content-sha256"), Some("STREAMING-AWS4-HMAC-SHA256-PAYLOAD"));
@@ -107,8 +107,8 @@ fn streaming_seed_signature_binds_the_streaming_marker() {
     // signing is deterministic and depends on the secret
     let mut again = req.clone();
     again.del_header("Authorization");
-    assert_eq!(StreamingSignV4(&mut again, AK, SK, "", "us-east-1", t()), seed);
-    assert_ne!(StreamingSignV4(&mut again, AK, "other", "", "us-east-1", t()), seed);
+    assert_eq!(StreamingSignV4(&mut again, &SignParams::new(AK, SK, "", "us-east-1"), t()), seed);
+    assert_ne!(StreamingSignV4(&mut again, &SignParams::new(AK, "other", "", "us-east-1"), t()), seed);
 }
 
 #[test]

@@ -30,7 +30,7 @@ fn sigv4_header_get_object() {
 #[test]
 fn sigv4_presigned_get_object() {
     let req = SignRequest { method: "GET".into(), host: "examplebucket.s3.amazonaws.com".into(), path: "/test.txt".into(), query: vec![], headers: vec![] };
-    let q = PreSignV4(&req, AK, SK, "", "us-east-1", 86400, t());
+    let q = PreSignV4(&req, &SignParams::new(AK, SK, "", "us-east-1"), 86400, t());
     let sig = &q.iter().find(|(k, _)| k == "X-Amz-Signature").unwrap().1;
     assert_eq!(sig, "aeeed9bbccd4d02ee5c0109b86d86835f995330da4c265957d157751f604d404");
 }

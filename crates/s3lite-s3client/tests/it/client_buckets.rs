@@ -1,6 +1,7 @@
 //! Bucket level calls against the scripted endpoint.
 use crate::common::*;
 use crate::fake::{Fake, Resp};
+use s3lite_s3client::{DefaultRetention};
 use s3lite_s3client::{credentials, tags, MakeBucketOptions, RetentionMode, ToErrorResponse};
 
 #[tokio::test]
@@ -132,11 +133,11 @@ async fn object_lock_configuration() {
     let (lock, mode, validity, unit) = c.GetObjectLockConfig(&(), "bucket").await.unwrap();
     assert_eq!((lock.as_str(), mode, validity, unit.as_deref()), ("Enabled", Some(RetentionMode::from("GOVERNANCE")), Some(2), Some("YEARS")));
     assert_eq!(fake.last().q("object-lock"), Some(""));
-    c.SetObjectLockConfig(&(), "bucket", Some("COMPLIANCE".into()), Some(30), Some("DAYS")).await.unwrap();
+    c.SetObjectLockConfig(&(), "bucket", DefaultRetention { mode: Some("COMPLIANCE".into()), validity: Some(30), unit: Some("DAYS") }).await.unwrap();
     assert!(fake.last().body_str().contains("<Mode>COMPLIANCE</Mode><Days>30</Days>"), "{}", fake.last().body_str());
-    c.SetObjectLockConfig(&(), "bucket", Some("COMPLIANCE".into()), Some(1), Some("years")).await.unwrap();
+    c.SetObjectLockConfig(&(), "bucket", DefaultRetention { mode: Some("COMPLIANCE".into()), validity: Some(1), unit: Some("years") }).await.unwrap();
     assert!(fake.last().body_str().contains("<Years>1</Years>"));
-    c.SetObjectLockConfig(&(), "bucket", None, None, None).await.unwrap();
+    c.SetObjectLockConfig(&(), "bucket", DefaultRetention { mode: None, validity: None, unit: None }).await.unwrap();
     assert!(!fake.last().body_str().contains("<Rule>"));
     // days and no rule
     let days = constant(Resp::xml(200, "<ObjectLockConfiguration><ObjectLockEnabled>Enabled</ObjectLockEnabled><Rule><DefaultRetention><Mode>COMPLIANCE</Mode><Days>7</Days></DefaultRetention></Rule></ObjectLockConfiguration>")).await;
@@ -146,7 +147,7 @@ async fn object_lock_configuration() {
     let (l, m, v, u) = client(&bare).GetObjectLockConfig(&(), "bucket").await.unwrap();
     assert_eq!((l.as_str(), m, v, u), ("Enabled", None, None, None));
     assert!(c.GetObjectLockConfig(&(), "x").await.is_err());
-    assert!(c.SetObjectLockConfig(&(), "x", None, None, None).await.is_err());
+    assert!(c.SetObjectLockConfig(&(), "x", DefaultRetention { mode: None, validity: None, unit: None }).await.is_err());
 }
 
 #[tokio::test]

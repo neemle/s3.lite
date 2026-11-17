@@ -173,39 +173,35 @@ pub struct STSAssumeRole {
     pub expiry: Expiry,
 }
 
+/// Form fields of an AssumeRole request.
+fn assumeRolePairs(o: &STSAssumeRoleOptions) -> Vec<(&'static str, String)> {
+    let dur = if o.DurationSeconds > 0 { o.DurationSeconds } else { defaultDurationSeconds };
+    let mut pairs: Vec<(&str, String)> = vec![("Action", "AssumeRole".into()), ("Version", stsVersion.into()), ("DurationSeconds", dur.to_string())];
+    let optional = [("Policy", &o.Policy), ("RoleArn", &o.RoleARN), ("RoleSessionName", &o.RoleSessionName), ("ExternalId", &o.ExternalID)];
+    pairs.extend(optional.into_iter().filter(|(_, v)| !v.is_empty()).map(|(k, v)| (k, v.clone())));
+    pairs
+}
+
+/// The AssumeRole POST of `u`, signed with signature V4 for the `sts` service.
+fn signedAssumeRole(u: &url::Url, o: &STSAssumeRoleOptions, payload: &str) -> SignRequest {
+    let region = if o.Location != "" { o.Location.clone() } else { "us-east-1".to_string() };
+    let mut req = SignRequest {
+        method: "POST".into(),
+        host: hostHeader(u),
+        path: if u.path().is_empty() { "/".into() } else { u.path().to_string() },
+        query: Vec::new(),
+        headers: vec![("Content-Type".into(), "application/x-www-form-urlencoded".into()), ("X-Amz-Content-Sha256".into(), payload.to_string())],
+    };
+    signer::signV4With(&mut req, &signer::SignParams::new(&o.AccessKey, &o.SecretKey, "", &region), "sts", payload, Timestamp::now());
+    req
+}
+
 impl Provider for STSAssumeRole {
     fn Retrieve(&self) -> Result<Value> {
         let o = &self.Options;
-        let mut pairs: Vec<(&str, String)> = vec![("Action", "AssumeRole".into()), ("Version", stsVersion.into())];
-        let dur = if o.DurationSeconds > 0 { o.DurationSeconds } else { defaultDurationSeconds };
-        pairs.push(("DurationSeconds", dur.to_string()));
-        if o.Policy != "" {
-            pairs.push(("Policy", o.Policy.clone()));
-        }
-        if o.RoleARN != "" {
-            pairs.push(("RoleArn", o.RoleARN.clone()));
-        }
-        if o.RoleSessionName != "" {
-            pairs.push(("RoleSessionName", o.RoleSessionName.clone()));
-        }
-        if o.ExternalID != "" {
-            pairs.push(("ExternalId", o.ExternalID.clone()));
-        }
-        let body = urlEncode(&pairs).into_bytes();
+        let body = urlEncode(&assumeRolePairs(o)).into_bytes();
         let u = url::Url::parse(&self.STSEndpoint)?;
-        let region = if o.Location != "" { o.Location.clone() } else { "us-east-1".to_string() };
-        let payload = hex::encode(signer::sum256(&body));
-        let mut req = SignRequest {
-            method: "POST".into(),
-            host: match (u.scheme(), u.port()) {
-                (_, None) => hostHeader(&u),
-                _ => hostHeader(&u),
-            },
-            path: if u.path().is_empty() { "/".into() } else { u.path().to_string() },
-            query: Vec::new(),
-            headers: vec![("Content-Type".into(), "application/x-www-form-urlencoded".into()), ("X-Amz-Content-Sha256".into(), payload.clone())],
-        };
-        signer::signV4(&mut req, &o.AccessKey, &o.SecretKey, "", &region, "sts", &payload, Timestamp::now());
+        let req = signedAssumeRole(&u, o, &hex::encode(signer::sum256(&body)));
         let resp = blockingHTTP("POST", &self.STSEndpoint, req.headers, body, Duration::from_secs(30))?;
         if resp.status != 200 {
             return Err(stsError(resp.status, &resp.body));

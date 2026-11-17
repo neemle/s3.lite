@@ -244,79 +244,15 @@ impl PutObjectOptions {
 
         let contentType = if self.ContentType == "" { "application/octet-stream" } else { self.ContentType.as_str() };
         set("Content-Type", contentType);
-        if self.ContentEncoding != "" {
-            set("Content-Encoding", &self.ContentEncoding);
-        }
-        if self.ContentDisposition != "" {
-            set("Content-Disposition", &self.ContentDisposition);
-        }
-        if self.ContentLanguage != "" {
-            set("Content-Language", &self.ContentLanguage);
-        }
-        if self.CacheControl != "" {
-            set("Cache-Control", &self.CacheControl);
-        }
-        if !self.Expires.is_zero() {
-            set("Expires", &self.Expires.format("%a, %d %b %Y %H:%M:%S GMT").to_string());
-        }
-        if self.Mode.0 != "" {
-            set("X-Amz-Object-Lock-Mode", &self.Mode.0);
-        }
-        if !self.RetainUntilDate.is_zero() {
-            set("X-Amz-Object-Lock-Retain-Until-Date", &self.RetainUntilDate.format("%Y-%m-%dT%H:%M:%SZ").to_string());
-        }
-        if self.LegalHold.0 != "" {
-            set("X-Amz-Object-Lock-Legal-Hold", &self.LegalHold.0);
-        }
-        if self.StorageClass != "" {
-            set("X-Amz-Storage-Class", &self.StorageClass);
-        }
-        if self.WebsiteRedirectLocation != "" {
-            set("X-Amz-Website-Redirect-Location", &self.WebsiteRedirectLocation);
-        }
-        if !self.UserTags.is_empty() {
-            // Tag keys/values are validated server side.
-            let mut pairs: Vec<(&String, &String)> = self.UserTags.iter().collect();
-            pairs.sort();
-            let mut ser = url::form_urlencoded::Serializer::new(String::new());
-            for (k, v) in pairs {
-                ser.append_pair(k, v);
-            }
-            set("X-Amz-Tagging", &ser.finish());
+        for (k, v) in self.plainHeaders() {
+            set(k, &v);
         }
         for (k, v) in self.UserMetadata.iter() {
-            let lk = k.to_lowercase();
-            if isAmzHeader(&lk) || isStandardHeader(&lk) || isStorageClassHeader(&lk) || isSrvHeader(&lk) {
-                set(k, v);
-            } else {
-                set(&format!("X-Amz-Meta-{k}"), v);
-            }
+            set(&userMetadataHeader(k), v);
         }
         // s3.lite internal (replication) headers, as S3 client PutObjectOptions.Header().
-        let rfc3339Nano = |t: &Timestamp| t.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true);
-        if self.Internal.ReplicationStatus.0 != "" {
-            set("X-Amz-Replication-Status", &self.Internal.ReplicationStatus.0);
-        }
-        if !self.Internal.SourceMTime.is_zero() {
-            set("X-Minio-Source-Mtime", &rfc3339Nano(&self.Internal.SourceMTime));
-        }
-        if self.Internal.SourceETag != "" {
-            set("X-Minio-Source-Etag", &self.Internal.SourceETag);
-        }
-        if self.Internal.ReplicationRequest {
-            set("X-Minio-Source-Replication-Request", "true");
-        }
-        if self.Internal.ReplicationValidityCheck {
-            set("X-Minio-Source-Replication-Check", "true");
-        }
-        if !self.Internal.LegalholdTimestamp.is_zero() {
-            set("X-Minio-Source-Replication-LegalHold-Timestamp", &rfc3339Nano(&self.Internal.LegalholdTimestamp));
-        }
-        if !self.Internal.RetentionTimestamp.is_zero() {
-            set("X-Minio-Source-Replication-Retention-Timestamp", &rfc3339Nano(&self.Internal.RetentionTimestamp));
-        }
-        if !self.Internal.TaggingTimestamp.is_zero() {
-            set("X-Minio-Source-Replication-Tagging-Timestamp", &rfc3339Nano(&self.Internal.TaggingTimestamp));
+        for (k, v) in self.Internal.headers() {
+            set(k, &v);
         }
         for (k, v) in self.CustomHeaders.iter() {
             header.insert(k.clone(), v.clone());
@@ -327,6 +263,67 @@ impl PutObjectOptions {
             });
         }
         header
+    }
+
+    /// The headers of the plain options that are set (empty ones are left out): content headers, object lock,
+    /// storage class, website redirect and tags.
+    fn plainHeaders(&self) -> Vec<(&'static str, String)> {
+        let httpTime = |t: &Timestamp, format: &str| if t.is_zero() { String::new() } else { t.format(format).to_string() };
+        let candidates = [
+            ("Content-Encoding", self.ContentEncoding.clone()),
+            ("Content-Disposition", self.ContentDisposition.clone()),
+            ("Content-Language", self.ContentLanguage.clone()),
+            ("Cache-Control", self.CacheControl.clone()),
+            ("Expires", httpTime(&self.Expires, "%a, %d %b %Y %H:%M:%S GMT")),
+            ("X-Amz-Object-Lock-Mode", self.Mode.0.clone()),
+            ("X-Amz-Object-Lock-Retain-Until-Date", httpTime(&self.RetainUntilDate, "%Y-%m-%dT%H:%M:%SZ")),
+            ("X-Amz-Object-Lock-Legal-Hold", self.LegalHold.0.clone()),
+            ("X-Amz-Storage-Class", self.StorageClass.clone()),
+            ("X-Amz-Website-Redirect-Location", self.WebsiteRedirectLocation.clone()),
+            // Tag keys/values are validated server side.
+            ("X-Amz-Tagging", encodeUserTags(&self.UserTags)),
+        ];
+        candidates.into_iter().filter(|(_, v)| !v.is_empty()).collect()
+    }
+}
+
+impl AdvancedPutOptions {
+    /// The s3.lite internal (replication) headers that are set.
+    fn headers(&self) -> Vec<(&'static str, String)> {
+        let time = |t: &Timestamp| if t.is_zero() { String::new() } else { t.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true) };
+        let flag = |b: bool| if b { "true".to_string() } else { String::new() };
+        let candidates = [
+            ("X-Amz-Replication-Status", self.ReplicationStatus.0.to_string()),
+            ("X-Minio-Source-Mtime", time(&self.SourceMTime)),
+            ("X-Minio-Source-Etag", self.SourceETag.clone()),
+            ("X-Minio-Source-Replication-Request", flag(self.ReplicationRequest)),
+            ("X-Minio-Source-Replication-Check", flag(self.ReplicationValidityCheck)),
+            ("X-Minio-Source-Replication-LegalHold-Timestamp", time(&self.LegalholdTimestamp)),
+            ("X-Minio-Source-Replication-Retention-Timestamp", time(&self.RetentionTimestamp)),
+            ("X-Minio-Source-Replication-Tagging-Timestamp", time(&self.TaggingTimestamp)),
+        ];
+        candidates.into_iter().filter(|(_, v)| !v.is_empty()).collect()
+    }
+}
+
+/// Tags as a sorted url-encoded query string ("" without tags).
+pub(crate) fn encodeUserTags(tags: &HashMap<String, String>) -> String {
+    let mut pairs: Vec<(&String, &String)> = tags.iter().collect();
+    pairs.sort();
+    let mut ser = url::form_urlencoded::Serializer::new(String::new());
+    for (k, v) in pairs {
+        ser.append_pair(k, v);
+    }
+    ser.finish()
+}
+
+/// Header of a user metadata entry: standard, amz and s3.lite headers keep their name, the rest gets `X-Amz-Meta-`.
+fn userMetadataHeader(k: &str) -> String {
+    let lk = k.to_lowercase();
+    if isAmzHeader(&lk) || isStandardHeader(&lk) || isStorageClassHeader(&lk) || isSrvHeader(&lk) {
+        k.to_string()
+    } else {
+        format!("X-Amz-Meta-{k}")
     }
 }
 

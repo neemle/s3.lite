@@ -3,6 +3,7 @@ use tokio_rustls::rustls::pki_types::{pem::PemObject as _, CertificateDer};
 use crate::common::*;
 use crate::memstore::MemS3;
 use s3lite_urlkit::Values;
+use s3lite_s3client::{PresignTarget};
 use s3lite_s3client::{credentials, GetObjectOptions, Options, PutObjectOptions, TlsOptions};
 use tokio::io::AsyncReadExt;
 
@@ -43,7 +44,7 @@ async fn trusted_roots_allow_https_and_payloads_are_sent_unsigned() {
     obj.read_to_end(&mut got).await.unwrap();
     assert_eq!(got, data);
     // the default https port is not part of the signed host: a url with an explicit :443 is signed as the bare host
-    let u = c.PresignedGetObject(&(), "bucket", "o", std::time::Duration::from_secs(30), &Values::default()).unwrap();
+    let u = c.PresignedGetObject(&(), PresignTarget { bucketName: "bucket", objectName: "o", expires: std::time::Duration::from_secs(30) }, &Values::default()).unwrap();
     assert_eq!(u.Scheme, "https");
 }
 

@@ -237,15 +237,25 @@ impl Clone for ObjectInfo {
             Expiration: self.Expiration,
             ExpirationRuleID: self.ExpirationRuleID.clone(),
             Restore: self.Restore.clone(),
+            Internal: None,
+            // anyhow::Error is not Clone: keep the message.
+            Err: self.Err.as_ref().map(|e| anyhow::anyhow!("{e}")),
+            ..self.checksumsOnly()
+        }
+    }
+}
+
+impl ObjectInfo {
+    /// A default object info that carries the checksum values of this one.
+    fn checksumsOnly(&self) -> ObjectInfo {
+        ObjectInfo {
             ChecksumCRC32: self.ChecksumCRC32.clone(),
             ChecksumCRC32C: self.ChecksumCRC32C.clone(),
             ChecksumSHA1: self.ChecksumSHA1.clone(),
             ChecksumSHA256: self.ChecksumSHA256.clone(),
             ChecksumCRC64NVME: self.ChecksumCRC64NVME.clone(),
             ChecksumMode: self.ChecksumMode.clone(),
-            Internal: None,
-            // anyhow::Error is not Clone: keep the message.
-            Err: self.Err.as_ref().map(|e| anyhow::anyhow!("{e}")),
+            ..Default::default()
         }
     }
 }
