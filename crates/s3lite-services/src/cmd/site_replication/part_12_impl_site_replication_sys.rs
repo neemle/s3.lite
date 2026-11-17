@@ -28,6 +28,7 @@ use super::*;
 impl SiteReplicationSys {
     /// siteReplicationStatus returns the site replication status across clusters participating in site replication.
     pub async fn siteReplicationStatus(&self, repl: &ReplState, objAPI: &Arc<dyn ObjectLayer>, opts: madmin::SRStatusOptions) -> Result<srStatusInfo> {
+        let deps = self.deps();
         let mut info = srStatusInfo::default();
         let (state, ok) = self.stateSnapshot();
         if !ok {
@@ -47,6 +48,7 @@ impl SiteReplicationSys {
 
         let metaInfoConcErr = state
             .concDo(
+                deps.repl,
                 Some(Box::new(|| {
                     async {
                         let srInfo = self.SiteReplicationMetaInfo(repl, objAPI, opts.clone()).await?;
@@ -58,8 +60,8 @@ impl SiteReplicationSys {
                 Box::new(|deploymentID: String, p: madmin::PeerInfo| {
                     let (state, sris, depIdx, opts) = (&state, &sris, &depIdx, &opts);
                     async move {
-                        let creds = state.getPeerCreds()?;
-                        let admClient = match getAdminClient(&p.Endpoint, &creds.AccessKey, &creds.SecretKey) {
+                        let creds = state.getPeerCreds(deps.iam)?;
+                        let admClient = match getAdminClient(deps.repl, &p.Endpoint, &creds.AccessKey, &creds.SecretKey) {
                             Ok(c) => c,
                             Err(err) => {
                                 if s3lite_errkit::find::<_, RemoteTargetConnectionErr>(&err).is_some() {

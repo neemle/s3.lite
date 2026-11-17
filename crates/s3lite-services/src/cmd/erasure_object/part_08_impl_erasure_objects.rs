@@ -49,7 +49,7 @@ impl erasureObjects {
                 }
             }
             rcfg = self.deps.buckets.bucket_object_lock_sys.Get(bucket).await?;
-            replcfg = getReplicationConfig(&GlobalContext, bucket).await?;
+            replcfg = getReplicationConfig(self.deps.buckets, &GlobalContext, bucket).await?;
         }
 
         // expiration attempted on a bucket with no lifecycle

@@ -86,8 +86,7 @@ impl srState {
     /// concDo calls actions concurrently. selfActionFn is run for the current
     /// cluster and peerActionFn is run for each peer replication cluster. The state
     /// must be a snapshot or remain protected by the caller throughout the call.
-    pub async fn concDo(&self, selfActionFn: Option<SelfActionFn<'_>>, peerActionFn: PeerActionFn<'_>, actionName: &str) -> Result<()> {
-        let repl = &app().repl;
+    pub async fn concDo(&self, repl: &ReplState, selfActionFn: Option<SelfActionFn<'_>>, peerActionFn: PeerActionFn<'_>, actionName: &str) -> Result<()> {
         let mut depIDs: Vec<String> = Vec::with_capacity(self.Peers.len());
         for (d, _) in self.Peers.iter() {
             depIDs.push(d.clone());

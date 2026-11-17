@@ -70,7 +70,7 @@ impl objectAPIHandlers {
             return;
         }
         // rc, _ := getReplicationConfig(ctx, bucket); rc != nil
-        if let Ok(Some(rc)) = getReplicationConfig(&ctx, &bucket).await
+        if let Ok(Some(rc)) = getReplicationConfig(&self.app.buckets, &ctx, &bucket).await
             && v.Suspended() {
                 writeErrorResponse(&ctx, w, APIError {
                     Code: "InvalidBucketState".to_string(),

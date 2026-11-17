@@ -76,7 +76,7 @@ pub fn applyTransitionRule(ilm: &IlmState, event: lifecycle::Event, src: lcEvent
     true
 }
 
-pub async fn applyExpiryOnTransitionedObject(app: &AppState, ctx: &Ctx, objLayer: Arc<dyn ObjectLayer>, obj: ObjectInfo, lae: lcAuditEvent) -> bool {
+pub async fn applyExpiryOnTransitionedObject(app: &'static AppState, ctx: &Ctx, objLayer: Arc<dyn ObjectLayer>, obj: ObjectInfo, lae: lcAuditEvent) -> bool {
     let mut obj = obj;
     let (lcEvent, src) = (lae.Event.clone(), lae.source);
     let timeILM = app.scanner.scanner_metrics.timeILM(lcEvent.Action);
@@ -90,7 +90,7 @@ pub async fn applyExpiryOnTransitionedObject(app: &AppState, ctx: &Ctx, objLayer
     true
 }
 
-pub async fn applyExpiryOnNonTransitionedObjects(app: &AppState, ctx: &Ctx, objLayer: Arc<dyn ObjectLayer>, obj: ObjectInfo, lae: lcAuditEvent) -> bool {
+pub async fn applyExpiryOnNonTransitionedObjects(app: &'static AppState, ctx: &Ctx, objLayer: Arc<dyn ObjectLayer>, obj: ObjectInfo, lae: lcAuditEvent) -> bool {
     let (lcEvent, src) = (lae.Event.clone(), lae.source);
     let traceFn: Arc<dyn Fn(&str, Option<HashMap<String, String>>, Option<&Error>) + Send + Sync> = Arc::from(app.ilm.lifecycle_sys.trace(obj.clone()));
     let mut opts = ObjectOptions {
@@ -118,7 +118,7 @@ pub async fn applyExpiryOnNonTransitionedObjects(app: &AppState, ctx: &Ctx, objL
         };
     } else {
         // The targets must see an expiry delete (marker or noncurrent purge) like any other delete.
-        withILMExpiryReplication(ctx, &mut opts, &obj.Bucket, &encodeDirObject(&obj.Name));
+        withILMExpiryReplication(app, ctx, &mut opts, &obj.Bucket, &encodeDirObject(&obj.Name));
     }
 
     let timeILM = app.scanner.scanner_metrics.timeILM(lcEvent.Action);
@@ -141,7 +141,7 @@ pub async fn applyExpiryOnNonTransitionedObjects(app: &AppState, ctx: &Ctx, objL
             return false;
         }
         dobj = dres.unwrap();
-        scheduleILMExpiryReplication(ctx, objLayer.clone(), &obj.Bucket, &obj.Name, &dobj);
+        scheduleILMExpiryReplication(app, ctx, objLayer.clone(), &obj.Bucket, &obj.Name, &dobj);
         if dobj.Name == "" {
             dobj = obj.clone();
         }
@@ -286,7 +286,7 @@ impl scannerItem {
         if i.replication.Config.is_none() {
             return;
         }
-        let roi = queueReplicationHeal(ctx, &oi.Bucket, oi.clone(), i.replication.clone(), 0).await;
+        let roi = queueReplicationHeal(app(), ctx, &oi.Bucket, oi.clone(), i.replication.clone(), 0).await;
         if oi.DeleteMarker || !oi.VersionPurgeStatus.Empty() {
             return;
         }

@@ -81,8 +81,9 @@ impl SiteReplicationSys {
     /// PeerBucketConfigureReplHandler - configures replication remote and
     /// replication rules to all other peers for the local bucket.
     pub async fn PeerBucketConfigureReplHandler(&self, repl: &ReplState, bucket: &str) -> Result<()> {
+        let deps = self.deps();
         let state = self.cloneState();
-        let creds = match state.getPeerCreds() {
+        let creds = match state.getPeerCreds(deps.iam) {
             Ok(c) => c,
             Err(err) => return Err(wrapSRErr(err).into()),
         };
@@ -145,6 +146,7 @@ impl SiteReplicationSys {
     /// STS accounts are replicated, but only if the session token is verifiable
     /// using the local cluster's root credential.
     pub async fn IAMChangeHook(&self, mut item: madmin::SRIAMItem) -> Result<()> {
+        let deps = self.deps();
         // The IAM item has already been applied to the local cluster at this
         // point, and only needs to be updated on all remote peer clusters.
 
@@ -184,11 +186,12 @@ impl SiteReplicationSys {
         let versionedRef = &versioned;
         let cerr = state
             .concDo(
+                deps.repl,
                 None,
                 Box::new(|d: String, p: madmin::PeerInfo| {
                     async move {
                         let state = stateRef;
-                        let admClient = match state.getAdminClient(&d) {
+                        let admClient = match state.getAdminClient(deps, &d) {
                             Ok(c) => c,
                             Err(err) => return Err(wrapSRErr(err).into()),
                         };
@@ -409,7 +412,7 @@ async fn configurePeerFn(&self, bucket: &str, d: &str, peer: &madmin::PeerInfo) 
     let newReplCfgBytes = xml_Marshal(&replicationConfig)?;
     let mut newReplCfgReader: &[u8] = &newReplCfgBytes[..];
     let newReplicationConfig = sreplication::ParseConfig(&mut newReplCfgReader)?;
-    let (sameTarget, apiErr) = validateReplicationDestination(repl, &GlobalContext, bucket, &newReplicationConfig, Some(&validateReplicationDestinationOptions { CheckRemoteBucket: true, ..Default::default() })).await;
+    let (sameTarget, apiErr) = validateReplicationDestination(self.deps.app, &GlobalContext, bucket, &newReplicationConfig, Some(&validateReplicationDestinationOptions { CheckRemoteBucket: true, ..Default::default() })).await;
     if apiErr != *noError {
         return Err(anyhow!("bucket replication config validation error: {:?}", apiErr));
     }

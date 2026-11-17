@@ -32,7 +32,8 @@ impl replicationResyncer {
     /// ARN
     pub async fn resyncBucket(self: &Arc<Self>, ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>, heal: bool, opts: resyncOpts) {
         let s = self;
-        let repl = s.repl;
+        let app = s.app;
+        let repl = &app.repl;
         let (ctx, cancel) = match s.registerResync(ctx, &opts).await {
             None => return,
             Some(v) => v,
@@ -62,7 +63,7 @@ impl replicationResyncer {
             async {
                 // Allocate new results channel to receive ObjectInfo.
                 let (objInfoCh_tx, mut objInfoCh) = tokio::sync::mpsc::channel::<itemOrErr<ObjectInfo>>(1);
-                let cfg = match getReplicationConfig(&ctx, &opts.bucket).await {
+                let cfg = match getReplicationConfig(&app.buckets, &ctx, &opts.bucket).await {
                     Err(err) => {
                         replLogIf(&ctx, anyhow!("replication resync of {} for arn {} failed with {}", opts.bucket, opts.arn, err), &[]);
                         return;
@@ -167,11 +168,11 @@ impl replicationResyncer {
                                     EventType: ReplicateExistingDelete.to_string(),
                                     ..Default::default()
                                 };
-                                rinfos = replicateDelete(repl, &ctx, doi, objectAPI.clone()).await;
+                                rinfos = replicateDelete(app, &ctx, doi, objectAPI.clone()).await;
                             } else {
                                 roi.OpType = replication::ExistingObjectReplicationType;
                                 roi.EventType = ReplicateExisting.to_string();
-                                rinfos = replicateObject(repl, &ctx, roi.clone(), objectAPI.clone()).await;
+                                rinfos = replicateObject(app, &ctx, roi.clone(), objectAPI.clone()).await;
                             }
 
                             // Classify success/failure from the actual replication outcome
@@ -220,7 +221,7 @@ impl replicationResyncer {
                         continue;
                     }
                     lastCheckpoint = String::new();
-                    let roi = getHealReplicateObjectInfo(res.Item, &rcfg).await;
+                    let roi = getHealReplicateObjectInfo(app, res.Item, &rcfg).await;
                     // Scope dispatch to this resync's target: the worker pool is for
                     // opts.arn, so skip objects that only need resync for a different
                     // target (each target has its own resync). Without this, a cross-target
@@ -273,7 +274,7 @@ impl replicationResyncer {
             return Err(anyhow!("target ARN specified for resync is empty"));
         }
         // Check if the current bucket has quota restrictions, if not skip it
-        let cfg = getReplicationConfig(ctx, &opts.bucket).await?;
+        let cfg = getReplicationConfig(&self.app.buckets, ctx, &opts.bucket).await?;
         let tgtArns = cfg.as_ref().unwrap().FilterTargetArns(
             &replication::ObjectOpts {
                 OpType: replication::ResyncReplicationType,
@@ -322,16 +323,18 @@ impl replicationResyncer {
         let startTimeUTC = UTCNow();
         let resyncID = resyncID.to_string();
         let path = path.to_string();
+        let app = self.app;
         Box::new(move |sz: i64, err: Option<&Error>| {
             let duration = startTime.elapsed();
-            if app().tele.trace.NumSubscribers(madmin::TraceReplicationResync) > 0 {
-                app().tele.trace.Publish(replicationResyncTrace(&resyncID, startTimeUTC, duration, &path, err, sz));
+            if app.tele.trace.NumSubscribers(madmin::TraceReplicationResync) > 0 {
+                let nodeName = app.rt.local_node_name.read().clone();
+                app.tele.trace.Publish(replicationResyncTrace(nodeName, &resyncID, startTimeUTC, duration, &path, err, sz));
             }
         })
     }
 }
 
-pub fn replicationResyncTrace(resyncID: &str, startTime: Timestamp, duration: Duration, path: &str, err: Option<&Error>, sz: i64) -> madmin::TraceInfo {
+pub fn replicationResyncTrace(nodeName: String, resyncID: &str, startTime: Timestamp, duration: Duration, path: &str, err: Option<&Error>, sz: i64) -> madmin::TraceInfo {
     let mut errStr = String::new();
     if let Some(err) = err {
         errStr = err.to_string();
@@ -340,7 +343,7 @@ pub fn replicationResyncTrace(resyncID: &str, startTime: Timestamp, duration: Du
     madmin::TraceInfo {
         TraceType: madmin::TraceReplicationResync,
         Time: startTime,
-        NodeName: app().rt.local_node_name.read().clone(),
+        NodeName: nodeName,
         FuncName: funcName,
         Duration: duration,
         Path: path.to_string(),

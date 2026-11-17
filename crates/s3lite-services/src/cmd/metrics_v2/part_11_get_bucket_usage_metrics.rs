@@ -54,7 +54,7 @@ pub fn getBucketUsageMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> 
 
         let mut bucketReplStats: HashMap<String, BucketStats> = HashMap::new();
         if !app.repl.site_replication_sys.isEnabled() {
-            bucketReplStats = currentReplicationStats().getAllLatest(&dataUsageInfo.BucketsUsage).await.unwrap_or_default();
+            bucketReplStats = currentReplicationStats(&app.repl).getAllLatest(&dataUsageInfo.BucketsUsage).await.unwrap_or_default();
         }
         let mut buckets = mapKeysSorted(&dataUsageInfo.BucketsUsage);
         if buckets.len() > v2MetricsMaxBuckets {

@@ -30,14 +30,14 @@ use super::*;
 /// Resync decisions of a bucket replication config (the pure part of the impl lives with the type in s3lite-types).
 #[async_trait::async_trait]
 pub trait replicationConfigResync {
-    async fn Resync(&self, ctx: &Ctx, oi: &ObjectInfo, dsc: &ReplicateDecision, tgtStatuses: &HashMap<String, replication::StatusType>) -> ResyncDecision;
+    async fn Resync(&self, app: &'static AppState, ctx: &Ctx, oi: &ObjectInfo, dsc: &ReplicateDecision, tgtStatuses: &HashMap<String, replication::StatusType>) -> ResyncDecision;
     fn resync(&self, oi: &ObjectInfo, dsc: &ReplicateDecision, tgtStatuses: &HashMap<String, replication::StatusType>) -> ResyncDecision;
 }
 
 #[async_trait::async_trait]
 impl replicationConfigResync for replicationConfig {
     /// Resync returns true if replication reset is requested
-    async fn Resync(&self, ctx: &Ctx, oi: &ObjectInfo, dsc: &ReplicateDecision, tgtStatuses: &HashMap<String, replication::StatusType>) -> ResyncDecision {
+    async fn Resync(&self, app: &'static AppState, ctx: &Ctx, oi: &ObjectInfo, dsc: &ReplicateDecision, tgtStatuses: &HashMap<String, replication::StatusType>) -> ResyncDecision {
         let c = self;
         let mut dsc = dsc.clone();
         let r = ResyncDecision::default();
@@ -73,7 +73,7 @@ impl replicationConfigResync for replicationConfig {
         let mut userDefined = cloneMSS(&oi.UserDefined);
         userDefined.remove(xhttp::AmzBucketReplicationStatus);
 
-        let rdsc = mustReplicate(ctx, &oi.Bucket, &oi.Name, getMustReplicateOptions(&userDefined, &oi.UserTags, replication::StatusType::default(), replication::ExistingObjectReplicationType, &ObjectOptions::default())).await;
+        let rdsc = mustReplicate(app, ctx, &oi.Bucket, &oi.Name, getMustReplicateOptions(&userDefined, &oi.UserTags, replication::StatusType::default(), replication::ExistingObjectReplicationType, &ObjectOptions::default())).await;
         c.resync(oi, &rdsc, tgtStatuses)
     }
 
@@ -206,7 +206,7 @@ pub const resyncWorkerCnt: usize = 10;
 /// number of parallel resync ops per bucket
 pub const resyncParallelRoutines: usize = 10;
 
-pub fn newresyncer(repl: &'static ReplState) -> replicationResyncer {
+pub fn newresyncer(app: &'static AppState) -> replicationResyncer {
     let (workerCh, workerChRx) = tokio::sync::mpsc::channel::<()>(resyncWorkerCnt);
     let rs = replicationResyncer {
         statusMap: parking_lot::Mutex::new(HashMap::new()),
@@ -215,7 +215,7 @@ pub fn newresyncer(repl: &'static ReplState) -> replicationResyncer {
         workerCh: workerCh,
         workerChRx: Arc::new(tokio::sync::Mutex::new(workerChRx)),
         RWMutex: tokio::sync::RwLock::new(()),
-        repl: repl,
+        app,
     };
     for i in 0..rs.workerSize {
         let _ = rs.workerCh.try_send(());
@@ -340,7 +340,8 @@ impl replicationResyncer {
     /// result into the bucket's resync status.
     pub fn newResyncResults(self: &Arc<Self>, opts: &resyncOpts) -> resyncResults {
         let s = self.clone();
-        let repl = self.repl;
+        let app = self.app;
+        let repl = &app.repl;
         let opts = opts.clone();
         startResyncResults(Arc::new(move |r: TargetReplicationResyncStatus| {
             let s = s.clone();

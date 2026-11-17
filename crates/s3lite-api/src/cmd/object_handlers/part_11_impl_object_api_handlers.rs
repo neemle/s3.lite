@@ -168,23 +168,23 @@ impl objectAPIHandlers {
                 // the tagging request to peer site. The response to client will
                 // return tags from peer site.
                 if isErrObjectNotFound(&err) || isErrVersionNotFound(&err) {
-                    let proxytgts = getProxyTargets(&ctx, &bucket, &object, &opts).await;
+                    let proxytgts = getProxyTargets(self.app, &ctx, &bucket, &object, &opts).await;
                     if !proxytgts.Empty() {
                         let s3Error = authorizeVersionedRequestWithPotentialTags(&ctx, r, policy::GetObjectTaggingAction, &opts.VersionID).await;
                         if s3Error != ErrNone {
                             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
                             return;
                         }
-                        currentReplicationStats().incProxy(&bucket, getObjectTaggingAPI, false);
+                        currentReplicationStats(&self.app.repl).incProxy(&bucket, getObjectTaggingAPI, false);
                         // proxy to replication target if site replication is in place.
                         let rr: &Request = &*r;
-                        let (tags, gerr, s3Error) = proxyGetTaggingToRepTarget(&ctx, &bucket, &object, &opts, &proxytgts, rr, policy::GetObjectTaggingAction).await;
+                        let (tags, gerr, s3Error) = proxyGetTaggingToRepTarget(&self.app.repl, &ctx, &bucket, &object, &opts, &proxytgts, rr, policy::GetObjectTaggingAction).await;
                         if s3Error != ErrNone {
                             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
                             return;
                         }
                         if gerr.Err.is_some() || tags.is_none() {
-                            currentReplicationStats().incProxy(&bucket, getObjectTaggingAPI, true);
+                            currentReplicationStats(&self.app.repl).incProxy(&bucket, getObjectTaggingAPI, true);
                             writeErrorResponse(&ctx, w, toAPIError(&ctx, &**gerr.Err.as_ref().unwrap()), &r.URL);
                             return;
                         } // overlay tags from peer site.

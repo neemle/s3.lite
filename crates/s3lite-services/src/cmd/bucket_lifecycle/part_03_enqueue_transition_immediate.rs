@@ -47,7 +47,7 @@ pub async fn enqueueTransitionImmediate(app: &AppState, obj: ObjectInfo, src: lc
 //
 // 1. when a restored (via PostRestoreObject API) object expires.
 // 2. when a transitioned object expires (based on an ILM rule).
-pub async fn expireTransitionedObject(app: &AppState, ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>, oi: &ObjectInfo, lae: lcAuditEvent) -> Result<()> {
+pub async fn expireTransitionedObject(app: &'static AppState, ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>, oi: &ObjectInfo, lae: lcAuditEvent) -> Result<()> {
     let lcEvent = lae.Event.clone();
     let traceFn = app.ilm.lifecycle_sys.trace(oi.clone());
     let mut opts = ObjectOptions {
@@ -86,7 +86,7 @@ pub async fn expireTransitionedObject(app: &AppState, ctx: &Ctx, objectAPI: Arc<
     }
 
     // The targets must see the expiry delete (marker or noncurrent purge) like any other delete.
-    withILMExpiryReplication(ctx, &mut opts, &oi.Bucket, &oi.Name);
+    withILMExpiryReplication(app, ctx, &mut opts, &oi.Bucket, &oi.Name);
 
     // Recheck the lifecycle decision and create the hot-tier tombstone before
     // touching the remote tier. If the lifecycle configuration changed after
@@ -100,7 +100,7 @@ pub async fn expireTransitionedObject(app: &AppState, ctx: &Ctx, objectAPI: Arc<
     // that record is the retry point if the process stops between the two
     // operations.
     let dobj = ObjectLayer::DeleteObject(&objectAPI, ctx, &oi.Bucket, &oi.Name, opts.clone()).await?;
-    scheduleILMExpiryReplication(ctx, objectAPI.clone(), &oi.Bucket, &oi.Name, &dobj);
+    scheduleILMExpiryReplication(app, ctx, objectAPI.clone(), &oi.Bucket, &oi.Name, &dobj);
 
     if !keepRemote {
         let z = objectAPI.as_any().downcast_ref::<erasureServerPools>();

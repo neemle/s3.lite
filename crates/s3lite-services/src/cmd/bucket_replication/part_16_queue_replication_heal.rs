@@ -28,8 +28,8 @@ use super::*;
 
 /// queueReplicationHeal enqueues objects that failed replication OR eligible for resyncing through
 /// an ongoing resync operation or via existing objects replication configuration setting.
-pub async fn queueReplicationHeal(ctx: &Ctx, bucket: &str, oi: ObjectInfo, rcfg: replicationConfig, retryCount: i32) -> ReplicateObjectInfo {
-    let repl = &app().repl;
+pub async fn queueReplicationHeal(app: &'static AppState, ctx: &Ctx, bucket: &str, oi: ObjectInfo, rcfg: replicationConfig, retryCount: i32) -> ReplicateObjectInfo {
+    let repl = &app.repl;
     let mut roi = ReplicateObjectInfo::default();
     // ignore modtime zero objects
     if tIsZero(&oi.ModTime) {
@@ -42,7 +42,7 @@ pub async fn queueReplicationHeal(ctx: &Ctx, bucket: &str, oi: ObjectInfo, rcfg:
     if rcfg.Config.is_none() || rcfg.remotes.is_none() {
         return roi;
     }
-    roi = getHealReplicateObjectInfo(oi.clone(), &rcfg).await;
+    roi = getHealReplicateObjectInfo(app, oi.clone(), &rcfg).await;
     roi.RetryCount = retryCount as u32;
     if !roi.Dsc.ReplicateAny() {
         return roi;
@@ -87,7 +87,7 @@ pub async fn queueReplicationHeal(ctx: &Ctx, bucket: &str, oi: ObjectInfo, rcfg:
         }
         // if replication status is Complete on DeleteMarker and existing object resync required
         if roi.ExistingObjResync.mustResync() && (roi.ReplicationStatus == *replication::Completed || roi.ReplicationStatus.Empty()) {
-            queueReplicateDeletesWrapper(dv, roi.ExistingObjResync.clone());
+            queueReplicateDeletesWrapper(repl, dv, roi.ExistingObjResync.clone());
             return roi;
         }
         return roi;

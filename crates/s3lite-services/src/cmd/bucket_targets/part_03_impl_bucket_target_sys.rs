@@ -30,7 +30,7 @@ impl BucketTargetSys {
 
         if arn.Type == madmin::ReplicationService {
             // reject removal of remote target if replication configuration is present
-            let rcfg = getReplicationConfig(ctx, bucket).await;
+            let rcfg = getReplicationConfig(self.buckets, ctx, bucket).await;
             if let Ok(Some(rcfg)) = rcfg {
                 for tgtArn in rcfg.FilterTargetArns(&replication::ObjectOpts { OpType: replication::AllReplicationType, ..Default::default() }) {
                     if tgtArn == arnStr || rcfg.RoleArn == arnStr {

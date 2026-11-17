@@ -29,14 +29,15 @@ use super::*;
 
 #[async_trait::async_trait]
 pub trait ReplicateObjectInfoObject {
-    async fn replicateObject(&self, repl: &ReplState, ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>, tgt: &TargetClient) -> replicatedTargetInfo;
+    async fn replicateObject(&self, app: &'static AppState, ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>, tgt: &TargetClient) -> replicatedTargetInfo;
 }
 
 #[async_trait::async_trait]
 impl ReplicateObjectInfoObject for ReplicateObjectInfo {
     /// replicateObject replicates object data for specified version of the object to destination bucket
     /// The source object is then updated to reflect the replication status.
-    async fn replicateObject(&self, repl: &ReplState, ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>, tgt: &TargetClient) -> replicatedTargetInfo {
+    async fn replicateObject(&self, app: &'static AppState, ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>, tgt: &TargetClient) -> replicatedTargetInfo {
+        let repl = &app.repl;
         let ri = self;
         let startTime = std::time::Instant::now();
         let bucket = ri.Bucket.clone();
@@ -62,19 +63,19 @@ impl ReplicateObjectInfoObject for ReplicateObjectInfo {
 
         if repl.bucket_target_sys.isOffline(&tgt.EndpointURL()) {
             replLogOnceIf(ctx, anyhow!("remote target is offline for bucket:{} arn:{} retry:{}", bucket, tgt.ARN, ri.RetryCount), &format!("replication-target-offline{}", tgt.ARN), &[]);
-            sendEvent(eventArgs {
+            sendEventTo(app, eventArgs {
                 EventName: event::ObjectReplicationNotTracked,
                 BucketName: bucket.clone(),
                 Object: ri.ToObjectInfo(),
                 UserAgent: "Internal: [Replication]".to_string(),
-                Host: app().rt.local_node_name.read().clone(),
+                Host: app.rt.local_node_name.read().clone(),
                 ..Default::default()
             });
             return rinfo;
         }
 
-        let versioned = app().buckets.bucket_versioning_sys.PrefixEnabled(&bucket, &object).await;
-        let versionSuspended = app().buckets.bucket_versioning_sys.PrefixSuspended(&bucket, &object).await;
+        let versioned = app.buckets.bucket_versioning_sys.PrefixEnabled(&bucket, &object).await;
+        let versionSuspended = app.buckets.bucket_versioning_sys.PrefixSuspended(&bucket, &object).await;
 
         let mut gr = match ObjectLayer::GetObjectNInfo(&objectAPI, ctx, ObjectRef::new(&bucket, &object), ReadRequest { rs: None, h: http::Header::default() }, ObjectOptions {
             VersionID: ri.VersionID.clone(),
@@ -87,12 +88,12 @@ impl ReplicateObjectInfoObject for ReplicateObjectInfo {
             Err(err) => {
                 if !isErrVersionNotFound(&err) && !isErrObjectNotFound(&err) {
                     let objInfo = ri.ToObjectInfo();
-                    sendEvent(eventArgs {
+                    sendEventTo(app, eventArgs {
                         EventName: event::ObjectReplicationNotTracked,
                         BucketName: bucket.clone(),
                         Object: objInfo.clone(),
                         UserAgent: "Internal: [Replication]".to_string(),
-                        Host: app().rt.local_node_name.read().clone(),
+                        Host: app.rt.local_node_name.read().clone(),
                         ..Default::default()
                     });
                     replLogOnceIf(ctx, anyhow!("unable to read source object {}/{}({}): {}", bucket, object, objInfo.VersionID, err), &format!("{}:{}", object, objInfo.VersionID), &[]);
@@ -121,12 +122,12 @@ impl ReplicateObjectInfoObject for ReplicateObjectInfo {
                     }
                     Err(err) => {
                         replLogIf(ctx, err, &[]);
-                        sendEvent(eventArgs {
+                        sendEventTo(app, eventArgs {
                             EventName: event::ObjectReplicationNotTracked,
                             BucketName: bucket.clone(),
                             Object: objInfo.clone(),
                             UserAgent: "Internal: [Replication]".to_string(),
-                            Host: app().rt.local_node_name.read().clone(),
+                            Host: app.rt.local_node_name.read().clone(),
                             ..Default::default()
                         });
                         return;
@@ -136,12 +137,12 @@ impl ReplicateObjectInfoObject for ReplicateObjectInfo {
 
             if tgt.Bucket == "" {
                 replLogIf(ctx, anyhow!("unable to replicate object {}({}), bucket is empty for target {}", objInfo.Name, objInfo.VersionID, tgt.EndpointURL()), &[]);
-                sendEvent(eventArgs {
+                sendEventTo(app, eventArgs {
                     EventName: event::ObjectReplicationNotTracked,
                     BucketName: bucket.clone(),
                     Object: objInfo.clone(),
                     UserAgent: "Internal: [Replication]".to_string(),
-                    Host: app().rt.local_node_name.read().clone(),
+                    Host: app.rt.local_node_name.read().clone(),
                     ..Default::default()
                 });
                 return;
@@ -160,12 +161,12 @@ impl ReplicateObjectInfoObject for ReplicateObjectInfo {
                     rinfo.ReplicationStatus = replication::Failed.clone();
                     replLogIf(ctx, anyhow!("failure setting options for replication bucket:{} err:{}", bucket, err), &[]);
                     rinfo.Err = Some(Arc::new(err));
-                    sendEvent(eventArgs {
+                    sendEventTo(app, eventArgs {
                         EventName: event::ObjectReplicationNotTracked,
                         BucketName: bucket.clone(),
                         Object: objInfo.clone(),
                         UserAgent: "Internal: [Replication]".to_string(),
-                        Host: app().rt.local_node_name.read().clone(),
+                        Host: app.rt.local_node_name.read().clone(),
                         ..Default::default()
                     });
                     return;

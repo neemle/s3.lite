@@ -39,7 +39,7 @@ impl ReplicationPool {
             p.resyncer.statusMap.lock().remove(bucket);
         }
 
-        self.repl.site_resync_metrics.deleteBucket(self.repl, bucket);
+        self.app.repl.site_resync_metrics.deleteBucket(&self.app.repl, bucket);
     }
 
     /// initResync - initializes bucket replication resync for all buckets.
@@ -77,7 +77,7 @@ impl ReplicationPool {
     pub async fn loadResync(self: &Arc<Self>, ctx: &Ctx, buckets: &[String], objAPI: Arc<dyn ObjectLayer>) -> Result<()> {
         let p = self;
         // Make sure only one node running resync on the cluster.
-        let ctx = self.infra.leader_lock.GetLock(ctx).await;
+        let ctx = self.app.infra.leader_lock.GetLock(ctx).await;
         let cancel = ctx.clone();
         let mut workers: Vec<tokio::task::JoinHandle<()>> = Vec::new();
         // Keep the merged leader context alive until every resumed run exits.
@@ -189,15 +189,15 @@ pub async fn saveResyncStatus(ctx: &Ctx, bucket: &str, brs: &BucketReplicationRe
 /// getReplicationDiff returns un-replicated objects in a channel.
 /// If a non-nil channel is returned it must be consumed fully or
 /// the provided context must be canceled.
-pub async fn getReplicationDiff(ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, bucket: &str, opts: madmin::ReplDiffOpts) -> Result<tokio::sync::mpsc::Receiver<madmin::DiffInfo>> {
-    let cfg = match getReplicationConfig(ctx, bucket).await {
+pub async fn getReplicationDiff(app: &'static AppState, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, bucket: &str, opts: madmin::ReplDiffOpts) -> Result<tokio::sync::mpsc::Receiver<madmin::DiffInfo>> {
+    let cfg = match getReplicationConfig(&app.buckets, ctx, bucket).await {
         Err(err) => {
             replLogOnceIf(ctx, &err, bucket, &[]);
             return Err(err);
         }
         Ok(cfg) => cfg,
     };
-    let tgts = match app().repl.bucket_target_sys.ListBucketTargets(ctx, bucket) {
+    let tgts = match app.repl.bucket_target_sys.ListBucketTargets(ctx, bucket) {
         Err(err) => {
             replLogIf(ctx, &err, &[]);
             return Err(err);
@@ -232,10 +232,10 @@ pub async fn getReplicationDiff(ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, bucket:
 
             // Ignore object prefixes which are excluded
             // from versioning via the s3.lite bucket versioning extension.
-            if app().buckets.bucket_versioning_sys.PrefixSuspended(&bucket, &obj.Name).await {
+            if app.buckets.bucket_versioning_sys.PrefixSuspended(&bucket, &obj.Name).await {
                 continue;
             }
-            let roi = getHealReplicateObjectInfo(obj.clone(), &rcfg).await;
+            let roi = getHealReplicateObjectInfo(app, obj.clone(), &rcfg).await;
             if (roi.ReplicationStatus == *replication::Completed || roi.ReplicationStatus == *replication::Replica)
                 && !opts.Verbose {
                     continue;
@@ -296,20 +296,20 @@ pub async fn getReplicationDiff(ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, bucket:
 }
 
 /// QueueReplicationHeal is a wrapper for queueReplicationHeal
-pub async fn QueueReplicationHeal(ctx: &Ctx, bucket: &str, oi: ObjectInfo, retryCount: i32) {
+pub async fn QueueReplicationHeal(app: &'static AppState, ctx: &Ctx, bucket: &str, oi: ObjectInfo, retryCount: i32) {
     // ignore modtime zero objects
     if tIsZero(&oi.ModTime) {
         return;
     }
-    let rcfg = match getReplicationConfig(ctx, bucket).await {
+    let rcfg = match getReplicationConfig(&app.buckets, ctx, bucket).await {
         Err(err) => {
             replLogOnceIf(ctx, err, bucket, &[]);
             return;
         }
         Ok(rcfg) => rcfg,
     };
-    let tgts = app().repl.bucket_target_sys.ListBucketTargets(ctx, bucket).ok();
-    queueReplicationHeal(ctx, bucket, oi, replicationConfig {
+    let tgts = app.repl.bucket_target_sys.ListBucketTargets(ctx, bucket).ok();
+    queueReplicationHeal(app, ctx, bucket, oi, replicationConfig {
         Config: rcfg,
         remotes: tgts,
     }, retryCount).await;

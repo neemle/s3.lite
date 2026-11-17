@@ -53,7 +53,7 @@ impl erasureServerPools {
             // Check if bucket is object locked.
             lr = self.deps.buckets.bucket_object_lock_sys.Get(bucket).await?;
 
-            rcfg = getReplicationConfig(&ctx, bucket).await?;
+            rcfg = getReplicationConfig(self.deps.buckets, &ctx, bucket).await?;
         }
 
         let pool = z.serverPools[poolIdx].clone();

@@ -78,7 +78,7 @@ impl objectAPIHandlers {
                 return;
             }
         };
-        let (sameTarget, apiErr) = validateReplicationDestination(repl, &ctx, &bucket, &replicationConfig, Some(&validateReplicationDestinationOptions { CheckRemoteBucket: true, ..Default::default() })).await;
+        let (sameTarget, apiErr) = validateReplicationDestination(self.app, &ctx, &bucket, &replicationConfig, Some(&validateReplicationDestinationOptions { CheckRemoteBucket: true, ..Default::default() })).await;
         if apiErr != *noError {
             writeErrorResponse(&ctx, w, apiErr, &r.URL);
             return;
@@ -247,7 +247,7 @@ impl objectAPIHandlers {
 
         w.Header().Set(xhttp::ContentType, &mimeJSON.to_string());
 
-                let mut stats = currentReplicationStats().getLatestReplicationStats(&bucket).await;
+                let mut stats = currentReplicationStats(&self.app.repl).getLatestReplicationStats(&bucket).await;
         let bwRpt = self.app.notify.notification_sys.GetBandwidthReports(&ctx, &[bucket.clone()]).await;
         let bwMap = &bwRpt.BucketStats;
         let arns: Vec<String> = stats.ReplicationStats.Stats.keys().cloned().collect();
@@ -305,7 +305,7 @@ impl objectAPIHandlers {
 
         w.Header().Set(xhttp::ContentType, &mimeJSON.to_string());
 
-                let mut stats = currentReplicationStats().getLatestReplicationStats(&bucket).await;
+                let mut stats = currentReplicationStats(&self.app.repl).getLatestReplicationStats(&bucket).await;
         let bwRpt = self.app.notify.notification_sys.GetBandwidthReports(&ctx, &[bucket.clone()]).await;
         let bwMap = &bwRpt.BucketStats;
         let arns: Vec<String> = stats.ReplicationStats.Stats.keys().cloned().collect();

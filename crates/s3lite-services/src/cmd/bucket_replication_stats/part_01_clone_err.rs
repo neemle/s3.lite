@@ -43,6 +43,8 @@ impl replicationMRFCounters {
 // TODO(port): Go embeds sync.RWMutex (guards Cache) and has a separate mostRecentStatsMu/wlock; here the
 // guarded data lives inside the lock: RWMutex -> Cache, mostRecentStatsMu -> mostRecentStats, wlock -> workers.
 pub struct ReplicationStats {
+    /// The process state the stats read: the node name, the boot time, the peers, the replication pool.
+    pub app: &'static AppState,
     // map of site deployment ID to site replication status
     // for site replication - maintain stats at global level
     pub srStats: Arc<SRStats>,
@@ -120,7 +122,7 @@ impl ReplicationStats {
                 }
                 _ = timer.tick() => {
                     let _g = r.wlock.write();
-                    r.workers.lock().update();
+                    r.workers.lock().update(&r.app.repl);
                 }
             }
         }
@@ -173,7 +175,7 @@ impl ReplicationStats {
 
     pub async fn srUpdate(&self, sr: replStat) {
         let r = self;
-        if let Ok(dID) = app().repl.site_replication_sys.getDeplIDForEndpoint(&sr.endpoint()) {
+        if let Ok(dID) = r.app.repl.site_replication_sys.getDeplIDForEndpoint(&sr.endpoint()) {
             r.srStats.update(&sr, &dID);
         }
     }
@@ -320,10 +322,10 @@ impl ReplicationStats {
 
         
         SRMetricsSummary {
-            Uptime: UTCNow().timestamp() - DateTime::<Utc>::from(*app().life.boot_time).timestamp(),
+            Uptime: UTCNow().timestamp() - DateTime::<Utc>::from(*r.app.life.boot_time).timestamp(),
             Queued: r.qCache.getSiteStats(),
             ActiveWorkers: r.ActiveWorkers(),
-            Metrics: r.srStats.get(),
+            Metrics: r.srStats.get(&r.app.repl),
             Proxied: r.pCache.getSiteStats(),
             ReplicaSize: r.srStats.ReplicaSize.load(Ordering::SeqCst),
             ReplicaCount: r.srStats.ReplicaCount.load(Ordering::SeqCst),
@@ -346,8 +348,9 @@ impl ReplicationStats {
 }
 
 // NewReplicationStats initialize in-memory replication statistics
-pub fn NewReplicationStats(ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>) -> Arc<ReplicationStats> {
+pub fn NewReplicationStats(app: &'static AppState, ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>) -> Arc<ReplicationStats> {
     let rs = ReplicationStats {
+        app,
         Cache: (),
         mostRecentStats: (),
         RWMutex: RWMutex::new(HashMap::new()),

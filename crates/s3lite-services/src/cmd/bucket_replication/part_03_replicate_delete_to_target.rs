@@ -28,7 +28,8 @@ use crate::internal::logger;
 use crate::internal::once;
 use super::*;
 
-pub async fn replicateDeleteToTarget(repl: &ReplState, ctx: &Ctx, dobj: &DeletedObjectReplicationInfo, tgt: &TargetClient) -> replicatedTargetInfo {
+pub async fn replicateDeleteToTarget(app: &'static AppState, ctx: &Ctx, dobj: &DeletedObjectReplicationInfo, tgt: &TargetClient) -> replicatedTargetInfo {
+    let repl = &app.repl;
     let isPurge = dobj.isVersionPurge();
     let mut versionID = dobj.DeletedObject.DeleteMarkerVersionID.clone();
     if versionID == "" {
@@ -55,7 +56,7 @@ pub async fn replicateDeleteToTarget(repl: &ReplState, ctx: &Ctx, dobj: &Deleted
             let e = anyhow!("remote target is offline for bucket:{} arn:{}", dobj.Bucket, tgt.ARN);
             replLogOnceIf(ctx, &e, &format!("replication-target-offline-delete-{}", tgt.ARN), &[]);
             rinfo.Err = Some(Arc::new(e));
-            sendEvent(eventArgs {
+            sendEventTo(app, eventArgs {
                 BucketName: dobj.Bucket.clone(),
                 Object: ObjectInfo {
                     Bucket: dobj.Bucket.clone(),
@@ -65,7 +66,7 @@ pub async fn replicateDeleteToTarget(repl: &ReplState, ctx: &Ctx, dobj: &Deleted
                     ..Default::default()
                 },
                 UserAgent: "Internal: [Replication]".to_string(),
-                Host: app().rt.local_node_name.read().clone(),
+                Host: app.rt.local_node_name.read().clone(),
                 EventName: event::ObjectReplicationNotTracked,
                 ..Default::default()
             });

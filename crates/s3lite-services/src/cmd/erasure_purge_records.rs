@@ -130,7 +130,7 @@ impl erasureServerPools {
     /// writePurgeRecord remembers the purge of a marker of a replicated bucket. The purge is committed already, so a
     /// failure is logged, not returned.
     async fn writePurgeRecord(&self, ctx: &Ctx, bucket: &str, object: &str, versionID: &str) {
-        match getReplicationConfig(ctx, bucket).await {
+        match getReplicationConfig(self.deps.buckets, ctx, bucket).await {
             Ok(Some(_)) => {}
             Ok(None) => return,
             Err(err) => return replLogIf(ctx, err, &[]),

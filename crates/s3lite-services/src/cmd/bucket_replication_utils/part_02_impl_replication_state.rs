@@ -64,7 +64,7 @@ pub fn getReplicationState(rinfos: &replicatedInfos, prevState: &ReplicationStat
 }
 
 /// getHealReplicateObjectInfo returns info needed by heal replication in ReplicateObjectInfo
-pub async fn getHealReplicateObjectInfo(mut oi: ObjectInfo, rcfg: &replicationConfig) -> ReplicateObjectInfo {
+pub async fn getHealReplicateObjectInfo(app: &'static AppState, mut oi: ObjectInfo, rcfg: &replicationConfig) -> ReplicateObjectInfo {
     let mut userDefined = cloneMSS(&oi.UserDefined);
     if rcfg.Config.is_some() && rcfg.Config.as_ref().unwrap().RoleArn != "" {
         let roleArn = rcfg.Config.as_ref().unwrap().RoleArn.clone();
@@ -88,7 +88,7 @@ pub async fn getHealReplicateObjectInfo(mut oi: ObjectInfo, rcfg: &replicationCo
 
     let dsc: ReplicateDecision;
     if oi.DeleteMarker || !oi.VersionPurgeStatus.Empty() {
-        dsc = checkReplicateDelete(&GlobalContext, &oi.Bucket, &ObjectToDelete {
+        dsc = checkReplicateDelete(app, &GlobalContext, &oi.Bucket, &ObjectToDelete {
             ObjectV: ObjectV {
                 ObjectName: oi.Name.clone(),
                 VersionID: oi.VersionID.clone(),
@@ -96,17 +96,17 @@ pub async fn getHealReplicateObjectInfo(mut oi: ObjectInfo, rcfg: &replicationCo
             },
             ..Default::default()
         }, &oi, &ObjectOptions {
-            Versioned: app().buckets.bucket_versioning_sys.PrefixEnabled(&oi.Bucket, &oi.Name).await,
-            VersionSuspended: app().buckets.bucket_versioning_sys.PrefixSuspended(&oi.Bucket, &oi.Name).await,
+            Versioned: app.buckets.bucket_versioning_sys.PrefixEnabled(&oi.Bucket, &oi.Name).await,
+            VersionSuspended: app.buckets.bucket_versioning_sys.PrefixSuspended(&oi.Bucket, &oi.Name).await,
             ..Default::default()
         }, None).await;
     } else {
-        dsc = mustReplicate(&GlobalContext, &oi.Bucket, &oi.Name, getMustReplicateOptions(&userDefined, &oi.UserTags, replication::StatusType::default(), replication::HealReplicationType, &ObjectOptions::default())).await;
+        dsc = mustReplicate(app, &GlobalContext, &oi.Bucket, &oi.Name, getMustReplicateOptions(&userDefined, &oi.UserTags, replication::StatusType::default(), replication::HealReplicationType, &ObjectOptions::default())).await;
     }
 
     let tgtStatuses = replicationStatusesMap(&oi.ReplicationStatusInternal);
     let purgeStatuses = versionPurgeStatusesMap(&oi.VersionPurgeStatusInternal);
-    let existingObjResync = rcfg.Resync(&GlobalContext, &oi, &dsc, &tgtStatuses).await;
+    let existingObjResync = rcfg.Resync(app, &GlobalContext, &oi, &dsc, &tgtStatuses).await;
     let tm = DateTime::parse_from_rfc3339(userDefined.get(&format!("{}{}", ReservedMetadataPrefixLower, ReplicationTimestamp)).map(std::string::String::as_str).unwrap_or(""))
         .map(|t| t.with_timezone(&Utc))
         .unwrap_or_default();
@@ -195,8 +195,8 @@ pub struct replicationResyncer {
     pub workerCh: tokio::sync::mpsc::Sender<()>, // chan struct{} (sender half)
     pub workerChRx: Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<()>>>, // chan struct{} (shared receiver half)
     pub RWMutex: tokio::sync::RwLock<()>,         // embedded sync.RWMutex guarding statusMap / cancelResyncs
-    /// The replication context the resync workers run against (explicit dependency instead of `app()`).
-    pub repl: &'static ReplState,
+    /// The process state the resync workers run against.
+    pub app: &'static AppState,
 }
 
 pub const replicationDir: &str = ".replication";

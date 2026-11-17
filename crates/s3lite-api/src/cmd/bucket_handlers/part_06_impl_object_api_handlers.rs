@@ -183,7 +183,7 @@ impl objectAPIHandlers {
                     writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrMethodNotAllowed), &r.URL);
                     return;
                 }
-                let res = getReplicationConfig(&ctx, &bucket).await;
+                let res = getReplicationConfig(&self.app.buckets, &ctx, &bucket).await;
                 match res {
                     Err(err) => {
                         if s3lite_errkit::find::<_, BucketReplicationConfigNotFound>(&err).is_none() {

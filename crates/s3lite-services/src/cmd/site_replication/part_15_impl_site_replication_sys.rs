@@ -30,6 +30,7 @@ impl SiteReplicationSys {
 
     /// EditPeerCluster - edits replication configuration and updates peer endpoint.
     pub async fn EditPeerCluster(&self, repl: &ReplState, peer: madmin::PeerInfo, opts: madmin::SREditOptions) -> Result<madmin::ReplicateEditStatus> {
+        let deps = self.deps();
         let sites = match self.GetClusterInfo().await {
             Ok(s) => s,
             Err(err) => return Err(errSRBackendIssue(err).into()),
@@ -166,9 +167,9 @@ impl SiteReplicationSys {
             let dID = dID.clone();
             wg.push(async move {
                 let pi = p;
-                let mut admClient = state.getAdminClient(&dID);
+                let mut admClient = state.getAdminClient(deps, &dID);
                 if dID == peer.DeploymentID {
-                    admClient = state.getAdminClientWithEndpoint(&dID, &pi.Endpoint);
+                    admClient = state.getAdminClientWithEndpoint(deps, &dID, &pi.Endpoint);
                 }
                 let admClient = match admClient {
                     Ok(c) => c,

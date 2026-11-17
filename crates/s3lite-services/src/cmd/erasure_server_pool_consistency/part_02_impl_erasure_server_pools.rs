@@ -30,7 +30,7 @@ impl erasureServerPools {
             }
         }
         let lr = self.deps.buckets.bucket_object_lock_sys.Get(bucket).await?;
-        let rcfg = getReplicationConfig(ctx, bucket).await?;
+        let rcfg = getReplicationConfig(self.deps.buckets, ctx, bucket).await?;
         let encodedObject = encodeDirObject(object);
         let mut seenDeleteAll = false;
         let mut eventSource = lcEventSrc_Decom;

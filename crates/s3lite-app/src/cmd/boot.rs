@@ -562,7 +562,7 @@ async fn init_background_services(app: App, newObject: &Obj) {
     }).await;
 
     bootstrapTrace(app, "initBackgroundReplication", async {
-        initBackgroundReplication(GlobalContext.clone(), newObject.clone());
+        initBackgroundReplication(app, GlobalContext.clone(), newObject.clone());
     }).await;
 
     bootstrapTrace(app, "initBackgroundExpiry", async {

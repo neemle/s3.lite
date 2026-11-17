@@ -88,7 +88,7 @@ fn wire_replication_and_ilm(app: App) {
     *app.tiers.tier_config_mgr.write() = Some(Arc::new(NewTierConfigMgr()));
 
     *app.ilm.transition_state.write() = Some(newTransitionState(GlobalContext.clone(), app));
-    *app.repl.site_resync_metrics.write() = Some(newSiteResyncMetrics(&GlobalContext));
+    *app.repl.site_resync_metrics.write() = Some(newSiteResyncMetrics(&app.repl, &GlobalContext));
 }
 
 #[cfg(test)]

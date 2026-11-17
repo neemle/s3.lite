@@ -142,7 +142,8 @@ pub async fn loadDataUsageFromBackend(ctx: &CancellationToken, objAPI: Arc<dyn O
     let usages: Vec<(String, BucketUsageInfo)> = dataUsageInfo.BucketsUsage.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
     for (bucket, bui) in usages.iter() {
         if bui.ReplicatedSizeV1 > 0 || bui.ReplicationFailedCountV1 > 0 || bui.ReplicationFailedSizeV1 > 0 || bui.ReplicationPendingCountV1 > 0 {
-            let cfg = getReplicationConfig(&GlobalContext, bucket).await.ok().flatten();
+            // The stored metadata is the source of the role ARN: this legacy fix-up reads old cache files and needs no live system.
+            let cfg = loadBucketMetadata(&GlobalContext, &objAPI, bucket).await.ok().and_then(|m| m.replicationConfig.clone());
             if let Some(cfg) = cfg
                 && cfg.RoleArn != "" {
                     dataUsageInfo.ReplicationInfo.insert(

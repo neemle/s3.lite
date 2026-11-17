@@ -122,11 +122,11 @@ impl ReplicationPool {
             std::io::Cursor::new(data)
         };
 
-        let localDrives = self.infra.drives.snapshot();
+        let localDrives = self.app.infra.drives.snapshot();
 
         for localDrive in localDrives.iter().flatten() {
             let mut r = newReader();
-            let err = localDrive.CreateFile(ctx, String::new(), StoragePath::new(self.objLayer.sys_dirs().meta().to_string(), pathJoin(&[&replicationMRFDir, &format!("{}.bin", app().rt.local_node_name_hex.read())])), FileSource { size: -1, reader: &mut r }).await;
+            let err = localDrive.CreateFile(ctx, String::new(), StoragePath::new(self.objLayer.sys_dirs().meta().to_string(), pathJoin(&[&replicationMRFDir, &format!("{}.bin", self.app.rt.local_node_name_hex.read())])), FileSource { size: -1, reader: &mut r }).await;
             if err.is_ok() {
                 break;
             }
@@ -191,10 +191,10 @@ impl ReplicationPool {
             Ok(re)
         };
 
-        let localDrives = p.infra.drives.snapshot();
+        let localDrives = p.app.infra.drives.snapshot();
 
         for localDrive in localDrives.iter().flatten() {
-            let rc = match localDrive.ReadFileStream(&p.ctx, StoragePath::new(p.objLayer.sys_dirs().meta().to_string(), pathJoin(&[&replicationMRFDir, &format!("{}.bin", app().rt.local_node_name_hex.read())])), 0, -1).await {
+            let rc = match localDrive.ReadFileStream(&p.ctx, StoragePath::new(p.objLayer.sys_dirs().meta().to_string(), pathJoin(&[&replicationMRFDir, &format!("{}.bin", p.app.rt.local_node_name_hex.read())])), 0, -1).await {
                 Err(_) => continue,
                 Ok(rc) => rc,
             };
@@ -205,7 +205,7 @@ impl ReplicationPool {
             };
 
             // finally delete the file after processing mrf entries
-            let _ = localDrive.Delete(&p.ctx, p.objLayer.sys_dirs().meta().to_string(), pathJoin(&[&replicationMRFDir, &format!("{}.bin", app().rt.local_node_name_hex.read())]), DeleteOptions::default()).await;
+            let _ = localDrive.Delete(&p.ctx, p.objLayer.sys_dirs().meta().to_string(), pathJoin(&[&replicationMRFDir, &format!("{}.bin", p.app.rt.local_node_name_hex.read())]), DeleteOptions::default()).await;
             break;
         }
 
@@ -224,9 +224,9 @@ impl ReplicationPool {
                 _ = &mut pTimer => {
                     // skip healing if all targets are offline
                     let mut offlineCnt = 0;
-                    let tgts = p.repl.bucket_target_sys.ListTargets(&p.ctx, "", "");
+                    let tgts = p.app.repl.bucket_target_sys.ListTargets(&p.ctx, "", "");
                     for tgt in tgts.iter() {
-                        if p.repl.bucket_target_sys.isOffline(&tgt.URL()) {
+                        if p.app.repl.bucket_target_sys.isOffline(&tgt.URL()) {
                             offlineCnt += 1;
                         }
                     }
@@ -284,7 +284,7 @@ impl ReplicationPool {
                     continue;
                 }
 
-                QueueReplicationHeal(&p.ctx, &e.Bucket, oi, e.RetryCount).await;
+                QueueReplicationHeal(p.app, &p.ctx, &e.Bucket, oi, e.RetryCount).await;
             }
         });
 
@@ -303,6 +303,7 @@ impl ReplicationPool {
         let (mrfCh, mrfRx) = tokio::sync::mpsc::channel::<madmin::ReplicationMRF>(100);
         let ctx = ctx.clone();
         let bucket = bucket.to_string();
+        let app = self.app;
         tokio::spawn(async move {
             // defer xioutil.SafeClose(mrfCh): dropped at task end
             for (vID, e) in mrfRec.Entries.iter() {
@@ -311,7 +312,7 @@ impl ReplicationPool {
                 }
                 tokio::select! {
                     _ = mrfCh.send(madmin::ReplicationMRF {
-                        NodeName: app().rt.local_node_name.read().clone(),
+                        NodeName: app.rt.local_node_name.read().clone(),
                         Object: e.Object.clone(),
                         VersionID: vID.clone(),
                         Bucket: e.Bucket.clone(),

@@ -145,16 +145,16 @@ impl objectAPIHandlers {
         let mut proxy = proxyResult::default();
         if err.is_some() && !objInfo.DeleteMarker && (isErrObjectNotFound(err.as_ref().unwrap()) || isErrVersionNotFound(err.as_ref().unwrap()) || isErrReadQuorum(err.as_ref().unwrap())) {
             // proxy HEAD to replication target if active-active replication configured on bucket
-            let proxytgts = getProxyTargets(&ctx, bucket, object, &opts).await;
+            let proxytgts = getProxyTargets(self.app, &ctx, bucket, object, &opts).await;
             if !proxytgts.Empty() && authorizeVersionedRequestWithPotentialTags(&ctx, r, policy::GetObjectAction, &opts.VersionID).await == ErrNone {
-                currentReplicationStats().incProxy(bucket, headObjectAPI, false);
+                currentReplicationStats(&self.app.repl).incProxy(bucket, headObjectAPI, false);
                 let oi: ObjectInfo;
-                (oi, proxy) = proxyHeadToReplicationTarget(&ctx, bucket, object, rs.as_ref(), &opts, &proxytgts).await;
+                (oi, proxy) = proxyHeadToReplicationTarget(&self.app.repl, &ctx, bucket, object, rs.as_ref(), &opts, &proxytgts).await;
                 if proxy.Proxy && proxy.Err.is_none() {
                     objInfo = oi;
                 }
                 if proxy.Err.is_some() {
-                    currentReplicationStats().incProxy(bucket, headObjectAPI, true);
+                    currentReplicationStats(&self.app.repl).incProxy(bucket, headObjectAPI, true);
                 }
             }
         }
@@ -198,7 +198,7 @@ impl objectAPIHandlers {
                 w.Header().insert(xhttp::AmzDeleteMarker.to_string(), vec![objInfo.DeleteMarker.to_string()]);
             }
 
-            QueueReplicationHeal(&ctx, bucket, objInfo.clone(), 0).await;
+            QueueReplicationHeal(self.app, &ctx, bucket, objInfo.clone(), 0).await;
             // do an additional verification whether object exists when object is deletemarker and request
             // is from replication
             if opts.CheckDMReplicationReady {
@@ -227,7 +227,7 @@ impl objectAPIHandlers {
                         return;
                     }
                 };
-                let replcfg = match getReplicationConfig(&ctx, bucket).await {
+                let replcfg = match getReplicationConfig(&self.app.buckets, &ctx, bucket).await {
                     Ok(v) => v,
                     Err(err) => {
                         writeErrorResponseHeadersOnly(w, toAPIError(&ctx, &err));
@@ -246,7 +246,7 @@ impl objectAPIHandlers {
                     }
                 }
             }
-            QueueReplicationHeal(&ctx, bucket, objInfo.clone(), 0).await;
+            QueueReplicationHeal(self.app, &ctx, bucket, objInfo.clone(), 0).await;
         }
 
         // filter object lock metadata if permission does not permit

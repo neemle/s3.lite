@@ -56,7 +56,7 @@ impl peerRESTServer {
             return (np, grid::NewRemoteErr(Some(&anyhow!("Bucket name is missing"))));
         }
 
-        currentReplicationStats().Delete(&bucketName);
+        currentReplicationStats(&self.app.repl).Delete(&bucketName);
         self.app.buckets.bucket_metadata_sys.Remove(&[bucketName.clone()]);
         self.app.repl.bucket_target_sys.Delete(&bucketName);
         self.app.notify.event_notifier.RemoveNotification(&bucketName);
@@ -69,12 +69,12 @@ impl peerRESTServer {
 
     // GetAllBucketStatsHandler - fetches bucket replication stats for all buckets from this peer.
     pub async fn GetAllBucketStatsHandler(&self, mss: &mut grid::MSS) -> (BucketStatsMap, Option<grid::RemoteErr>) {
-        let replicationStats = currentReplicationStats().GetAll();
+        let replicationStats = currentReplicationStats(&self.app.repl).GetAll();
         let mut bucketStatsMap: HashMap<String, BucketStats> = HashMap::with_capacity(replicationStats.len());
         for (k, v) in replicationStats.iter() {
             bucketStatsMap.insert(k.clone(), BucketStats {
                 ReplicationStats: v.clone(),
-                ProxyStats: currentReplicationStats().getProxyStats(k),
+                ProxyStats: currentReplicationStats(&self.app.repl).getProxyStats(k),
                 ..Default::default()
             });
         }

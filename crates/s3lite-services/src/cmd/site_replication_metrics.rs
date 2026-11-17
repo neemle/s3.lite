@@ -103,9 +103,9 @@ impl SRStats {
         }
     }
 
-    pub fn get(&self) -> HashMap<String, SRMetric> {
+    pub fn get(&self, repl: &ReplState) -> HashMap<String, SRMetric> {
         let sr = self;
-        let epMap = app().repl.bucket_target_sys.read().clone().unwrap().healthStats();
+        let epMap = repl.bucket_target_sys.read().clone().unwrap().healthStats();
 
         let _l = sr.lock.read(); // defer sr.lock.RUnlock()
         let srM = sr.M.read();

@@ -325,6 +325,7 @@ impl SiteReplicationSys {
     /// BucketMetaHook - called when bucket meta changes happen and need to be
     /// replicated to peer clusters.
     pub async fn BucketMetaHook(&self, item: madmin::SRBucketMeta) -> Result<()> {
+        let deps = self.deps();
         // The change has already been applied to the local cluster at this
         // point, and only needs to be updated on all remote peer clusters.
 
@@ -337,11 +338,12 @@ impl SiteReplicationSys {
         let itemRef = &item;
         let cerr = state
             .concDo(
+                deps.repl,
                 None,
                 Box::new(|d: String, p: madmin::PeerInfo| {
                     async move {
                         let state = stateRef;
-                        let admClient = match state.getAdminClient(&d) {
+                        let admClient = match state.getAdminClient(deps, &d) {
                             Ok(c) => c,
                             Err(err) => return Err(wrapSRErr(err).into()),
                         };

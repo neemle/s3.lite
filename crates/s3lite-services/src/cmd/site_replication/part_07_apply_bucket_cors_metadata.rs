@@ -169,37 +169,37 @@ impl SiteReplicationSys {
     }
 
     pub async fn getAdminClient(&self, deploymentID: &str) -> Result<madmin::AdminClient> {
-        self.cloneState().getAdminClient(deploymentID)
+        self.cloneState().getAdminClient(self.deps(), deploymentID)
     }
 
     pub async fn getAdminClientWithEndpoint(&self, deploymentID: &str, endpoint: &str) -> Result<madmin::AdminClient> {
-        self.cloneState().getAdminClientWithEndpoint(deploymentID, endpoint)
+        self.cloneState().getAdminClientWithEndpoint(self.deps(), deploymentID, endpoint)
     }
 }
 
 impl srState {
-    pub fn getAdminClient(&self, deploymentID: &str) -> Result<madmin::AdminClient> {
-        let creds = self.getPeerCreds()?;
+    pub fn getAdminClient(&self, deps: SrDeps, deploymentID: &str) -> Result<madmin::AdminClient> {
+        let creds = self.getPeerCreds(deps.iam)?;
 
         let peer = match self.Peers.get(deploymentID) {
             Some(p) => p,
             None => return Err(errSRPeerNotFound.clone().into()),
         };
 
-        getAdminClient(&peer.Endpoint, &creds.AccessKey, &creds.SecretKey)
+        getAdminClient(deps.repl, &peer.Endpoint, &creds.AccessKey, &creds.SecretKey)
     }
 
-    pub fn getAdminClientWithEndpoint(&self, deploymentID: &str, endpoint: &str) -> Result<madmin::AdminClient> {
-        let creds = self.getPeerCreds()?;
+    pub fn getAdminClientWithEndpoint(&self, deps: SrDeps, deploymentID: &str, endpoint: &str) -> Result<madmin::AdminClient> {
+        let creds = self.getPeerCreds(deps.iam)?;
 
         if !self.Peers.contains_key(deploymentID) {
             return Err(errSRPeerNotFound.clone().into());
         }
-        getAdminClient(endpoint, &creds.AccessKey, &creds.SecretKey)
+        getAdminClient(deps.repl, endpoint, &creds.AccessKey, &creds.SecretKey)
     }
 
-    pub fn getPeerCreds(&self) -> Result<auth::Credentials> {
-        let (u, ok) = app().iam.iam_sys.store().GetUser(&self.ServiceAccountAccessKey);
+    pub fn getPeerCreds(&self, iam: &IamState) -> Result<auth::Credentials> {
+        let (u, ok) = iam.iam_sys.store().GetUser(&self.ServiceAccountAccessKey);
         if !ok {
             return Err(anyhow!("site replication service account not found"));
         }

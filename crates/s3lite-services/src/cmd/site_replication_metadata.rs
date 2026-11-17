@@ -204,10 +204,10 @@ impl SiteReplicationSys {
             }
             let err: Option<Error>;
             if *id == globalDeploymentID() {
-                let (_, e) = app().buckets.bucket_metadata_sys.read().clone().unwrap().updateAndParseMetadata(ctx, bucket, file, latest.data.clone(), false, false, Some(latest.at.clone())).await;
+                let (_, e) = self.deps().buckets.bucket_metadata_sys.read().clone().unwrap().updateAndParseMetadata(ctx, bucket, file, latest.data.clone(), false, false, Some(latest.at.clone())).await;
                 err = e;
             } else {
-                err = match state.getAdminClient(id) {
+                err = match state.getAdminClient(self.deps(), id) {
                     Ok(client) => client.SRPeerReplicateBucketMeta(newBucketConfigReplicationEvent(bucket, file, &incoming)).await.err(),
                     Err(e) => Some(e),
                 };

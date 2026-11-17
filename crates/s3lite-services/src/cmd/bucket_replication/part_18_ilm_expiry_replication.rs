@@ -19,7 +19,7 @@ pub const ReplicateILMDelete: &str = "replicate:ilm:delete";
 
 /// withILMExpiryReplication makes `DeleteObject` decide, under the object lock, whether the expiry delete of
 /// `object` replicates (delete marker or purge of the addressed version).
-pub fn withILMExpiryReplication(ctx: &Ctx, opts: &mut ObjectOptions, bucket: &str, object: &str) {
+pub fn withILMExpiryReplication(app: &'static AppState, ctx: &Ctx, opts: &mut ObjectOptions, bucket: &str, object: &str) {
     let (ctx, bucket, object, optsC) = (ctx.clone(), bucket.to_string(), object.to_string(), opts.clone());
     opts.SetEvalMetadataFn(Arc::new(move |oi: ObjectInfo, gerr: Option<Error>| -> futures::future::BoxFuture<'static, (ObjectInfo, ReplicateDecision, Option<Error>)> {
         let (ctx, bucket, object, optsC) = (ctx.clone(), bucket.clone(), object.clone(), optsC.clone());
@@ -28,7 +28,7 @@ pub fn withILMExpiryReplication(ctx: &Ctx, opts: &mut ObjectOptions, bucket: &st
                 ObjectV: ObjectV { ObjectName: object, VersionID: optsC.VersionID.clone() },
                 ..Default::default()
             };
-            let dsc = checkReplicateDelete(&ctx, &bucket, &target, &oi, &optsC, gerr.as_ref()).await;
+            let dsc = checkReplicateDelete(app, &ctx, &bucket, &target, &oi, &optsC, gerr.as_ref()).await;
             (oi, dsc, None)
         })
     }));
@@ -59,8 +59,8 @@ pub fn ilmExpiryReplicationTask(bucket: &str, object: &str, dobj: &ObjectInfo) -
 }
 
 /// scheduleILMExpiryReplication queues the replicated delete of an expiry that `DeleteObject` marked pending.
-pub fn scheduleILMExpiryReplication(ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, bucket: &str, object: &str, dobj: &ObjectInfo) {
+pub fn scheduleILMExpiryReplication(app: &'static AppState, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, bucket: &str, object: &str, dobj: &ObjectInfo) {
     if let Some(task) = ilmExpiryReplicationTask(bucket, object, dobj) {
-        scheduleReplicationDelete(ctx, task, objAPI);
+        scheduleReplicationDelete(&app.repl, ctx, task, objAPI);
     }
 }

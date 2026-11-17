@@ -29,9 +29,10 @@ use super::*;
 impl SiteReplicationSys {
     /// getSiteStatuses gathers more info on the sites being added
     pub async fn getSiteStatuses(&self, repl: &ReplState, sites: &[madmin::PeerSite]) -> (Vec<PeerSiteInfo>, Result<()>) {
+        let deps = self.deps();
         let mut psi: Vec<PeerSiteInfo> = Vec::with_capacity(sites.len());
         for v in sites {
-            let admClient = match getAdminClient(&v.Endpoint, &v.AccessKey, &v.SecretKey) {
+            let admClient = match getAdminClient(deps.repl, &v.Endpoint, &v.AccessKey, &v.SecretKey) {
                 Ok(c) => c,
                 Err(err) => return (psi, Err(errSRPeerResp(anyhow!("unable to create admin client for {}: {}", v.Name, err)).into())),
             };
@@ -64,6 +65,7 @@ impl SiteReplicationSys {
 
     /// AddPeerClusters - add cluster sites for replication configuration.
     pub async fn AddPeerClusters(&self, repl: &ReplState, psites: Vec<madmin::PeerSite>, opts: madmin::SRAddOptions) -> Result<madmin::ReplicateAddStatus> {
+        let deps = self.deps();
         let (sites, serr) = self.getSiteStatuses(repl, &psites).await;
         serr?;
         let mut currDeploymentIDsSet = set::NewStringSet();
@@ -218,7 +220,7 @@ impl SiteReplicationSys {
             let admClient = if currDeploymentIDsSet.Contains(&v.DeploymentID) {
                 self.getAdminClient(&v.DeploymentID).await
             } else {
-                getAdminClient(&v.Endpoint, &v.AccessKey, &v.SecretKey)
+                getAdminClient(deps.repl, &v.Endpoint, &v.AccessKey, &v.SecretKey)
             };
             let admClient = match admClient {
                 Ok(c) => c,

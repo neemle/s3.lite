@@ -98,10 +98,13 @@ pub struct siteResyncMetricsState {
 //msgp:ignore siteResyncMetrics
 pub struct siteResyncMetrics {
     pub RWMutex: PLRwLock<siteResyncMetricsState>,
+    /// The replication context whose site replication system decides whether resync state is kept.
+    pub repl: &'static ReplState,
 }
 
-pub fn newSiteResyncMetrics(ctx: &Ctx) -> Arc<siteResyncMetrics> {
+pub fn newSiteResyncMetrics(repl: &'static ReplState, ctx: &Ctx) -> Arc<siteResyncMetrics> {
     let s = Arc::new(siteResyncMetrics {
+        repl,
         RWMutex: PLRwLock::new(siteResyncMetricsState {
             resyncStatus: HashMap::new(),
             peerResyncMap: HashMap::new(),
@@ -144,7 +147,7 @@ impl siteResyncMetrics {
             None => return Err(anyhow::Error::new(PeerError::ServerNotInitialized)),
             Some(o) => o,
         };
-        let info = app().repl.site_replication_sys.GetClusterInfo().await?;
+        let info = sm.repl.site_replication_sys.GetClusterInfo().await?;
         if !info.Enabled {
             return Ok(());
         }
@@ -198,7 +201,7 @@ impl siteResyncMetrics {
         loop {
             tokio::select! {
                 _ = &mut sTimer => {
-                    if app().repl.site_replication_sys.isEnabled() {
+                    if sm.repl.site_replication_sys.isEnabled() {
                         // NOTE(port): Go holds sm.Lock across wg.Wait(); a parking_lot guard cannot be
                         // held across .await, so the state is updated under the lock and the lock is
                         // released before waiting for the save tasks.
@@ -240,7 +243,7 @@ impl siteResyncMetrics {
     // update overall site resync state
     pub fn updateState(&self, s: &SiteResyncStatus) -> Result<()> {
         let sm = self;
-        if !app().repl.site_replication_sys.isEnabled() {
+        if !sm.repl.site_replication_sys.isEnabled() {
             return Ok(());
         }
         let mut g = sm.RWMutex.write(); // defer sm.Unlock()

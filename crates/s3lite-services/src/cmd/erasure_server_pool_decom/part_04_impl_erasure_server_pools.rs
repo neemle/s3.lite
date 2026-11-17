@@ -74,7 +74,7 @@ impl erasureServerPools {
             // Check if bucket is object locked.
             lr = self.deps.buckets.bucket_object_lock_sys.Get(&bi.Name).await?;
 
-            rcfg = getReplicationConfig(ctx, &bi.Name).await?;
+            rcfg = getReplicationConfig(self.deps.buckets, ctx, &bi.Name).await?;
         }
 
         let vc = Arc::new(vc);

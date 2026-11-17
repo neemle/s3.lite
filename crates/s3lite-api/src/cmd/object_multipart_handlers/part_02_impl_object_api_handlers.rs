@@ -196,7 +196,7 @@ impl objectAPIHandlers {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Err), &r.URL);
             return;
         }
-        let dsc = mustReplicate(&ctx, &bucket, &object, getMustReplicateOptions(&metadata, "", Default::default(), replication::ObjectReplicationType, &ObjectOptions::default())).await;
+        let dsc = mustReplicate(self.app, &ctx, &bucket, &object, getMustReplicateOptions(&metadata, "", Default::default(), replication::ObjectReplicationType, &ObjectOptions::default())).await;
         if dsc.ReplicateAny() {
             metadata.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicationTimestamp), UTCNow().to_rfc3339_nano());
             metadata.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicationStatus), dsc.PendingStatus());

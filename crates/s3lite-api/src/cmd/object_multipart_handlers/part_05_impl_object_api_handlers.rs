@@ -218,9 +218,9 @@ impl objectAPIHandlers {
         }
 
         setPutObjHeaders(w, &objInfo, false, &r.Header).await;
-        let dsc = mustReplicate(&ctx, &bucket, &object, objInfo.getMustReplicateOptions(replication::ObjectReplicationType, &opts)).await;
+        let dsc = mustReplicate(self.app, &ctx, &bucket, &object, objInfo.getMustReplicateOptions(replication::ObjectReplicationType, &opts)).await;
         if dsc.ReplicateAny() {
-            scheduleReplication(&ctx, objInfo.clone(), objectAPI.clone(), dsc, replication::ObjectReplicationType).await;
+            scheduleReplication(self.app, &ctx, objInfo.clone(), objectAPI.clone(), dsc, replication::ObjectReplicationType).await;
         }
         if isTrustedReplication(&ctx) {
             let (actualSize, _) = match objInfo.GetActualSize() {
@@ -228,7 +228,7 @@ impl objectAPIHandlers {
                 Err(e) => (0, Some(e)),
             };
             let bucketD = bucket.clone();
-            scopeguard::defer! { currentReplicationStats().UpdateReplicaStat(&bucketD, actualSize); }
+            scopeguard::defer! { currentReplicationStats(&self.app.repl).UpdateReplicaStat(&bucketD, actualSize); }
         }
 
         // Get object location.

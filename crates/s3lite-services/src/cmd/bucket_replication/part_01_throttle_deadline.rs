@@ -38,8 +38,8 @@ pub(super) fn tIsZero(t: &Timestamp) -> bool {
 }
 
 /// gets replication config associated to a given bucket name.
-pub async fn getReplicationConfig(ctx: &Ctx, bucketName: &str) -> Result<Option<replication::Config>> {
-    let (rCfg, _) = match app().buckets.bucket_metadata_sys.GetReplicationConfig(ctx, bucketName).await {
+pub async fn getReplicationConfig(buckets: &BucketsState, ctx: &Ctx, bucketName: &str) -> Result<Option<replication::Config>> {
+    let (rCfg, _) = match buckets.bucket_metadata_sys.GetReplicationConfig(ctx, bucketName).await {
         Ok(v) => v,
         Err(err) => {
             if !s3lite_errkit::has(&err, &BucketReplicationConfigNotFound { Bucket: bucketName.to_string(), ..Default::default() }) {
@@ -53,7 +53,8 @@ pub async fn getReplicationConfig(ctx: &Ctx, bucketName: &str) -> Result<Option<
 
 /// validateReplicationDestination returns error if replication destination bucket missing or not configured
 /// It also returns true if replication destination is same as this server.
-pub async fn validateReplicationDestination(repl: &ReplState, ctx: &Ctx, bucket: &str, rCfg: &replication::Config, opts: Option<&validateReplicationDestinationOptions>) -> (bool, APIError) {
+pub async fn validateReplicationDestination(app: &'static AppState, ctx: &Ctx, bucket: &str, rCfg: &replication::Config, opts: Option<&validateReplicationDestinationOptions>) -> (bool, APIError) {
+    let repl = &app.repl;
     let default_opts = validateReplicationDestinationOptions::default();
     let opts = match opts {
         None => &default_opts,
@@ -97,7 +98,7 @@ pub async fn validateReplicationDestination(repl: &ReplState, ctx: &Ctx, bucket:
             if !found {
                 return (sameTarget, errorCodes.ToAPIErrWithErr(ErrRemoteDestinationNotFoundError, Some(&anyhow::Error::new(BucketRemoteTargetNotFound { Bucket: arn.Bucket.clone(), ..Default::default() }))));
             }
-            if let Ok(ret) = app().buckets.bucket_object_lock_sys.Get(bucket).await
+            if let Ok(ret) = app.buckets.bucket_object_lock_sys.Get(bucket).await
                 && ret.LockEnabled {
                     let lock = match clnt.GetObjectLockConfig(ctx, &arn.Bucket).await {
                         Ok((lock, _, _, _)) => lock,
@@ -115,7 +116,7 @@ pub async fn validateReplicationDestination(repl: &ReplState, ctx: &Ctx, bucket:
             let endpoint = clnt.EndpointURL().String();
             match opts.checkReadyErr.get(&endpoint) {
                 None => {
-                    err = checkRemoteEndpoint(repl, ctx, &clnt.EndpointURL().to_net_url()).await.err().map(Arc::new);
+                    err = checkRemoteEndpoint(app, ctx, &clnt.EndpointURL().to_net_url()).await.err().map(Arc::new);
                     opts.checkReadyErr.insert(endpoint.clone(), err.clone());
                 }
                 Some(errInt) => {
@@ -135,7 +136,7 @@ pub async fn validateReplicationDestination(repl: &ReplState, ctx: &Ctx, bucket:
                 }
         }
         // validate replication ARN against target endpoint
-        let selfTarget = isLocalHost(&clnt.EndpointURL().Hostname(), &clnt.EndpointURL().Port(), &app().rt.srv_port.read()).unwrap_or(false);
+        let selfTarget = isLocalHost(&clnt.EndpointURL().Hostname(), &clnt.EndpointURL().Port(), &app.rt.srv_port.read()).unwrap_or(false);
         if !sameTarget {
             sameTarget = selfTarget;
         }
@@ -150,7 +151,8 @@ pub async fn validateReplicationDestination(repl: &ReplState, ctx: &Ctx, bucket:
 /// performs a http request to remote endpoint to check if deployment id of remote endpoint is same as
 /// local cluster deployment id. This is to prevent replication to self, especially in case of a loadbalancer
 /// in front of s3.lite.
-pub async fn checkRemoteEndpoint(repl: &ReplState, ctx: &Ctx, epURL: &url::URL) -> Result<()> {
+pub async fn checkRemoteEndpoint(app: &'static AppState, ctx: &Ctx, epURL: &url::URL) -> Result<()> {
+    let repl = &app.repl;
     let reqURL = url::URL {
         Scheme: epURL.Scheme.clone(),
         Host: epURL.Host.clone(),
@@ -170,7 +172,7 @@ pub async fn checkRemoteEndpoint(repl: &ReplState, ctx: &Ctx, epURL: &url::URL) 
     // Drain the connection.
     xhttp::DrainBody(Some(Box::new(resp.Body)));
     let amzid = resp.Header.Get(xhttp::AmzRequestHostID);
-    if app().rt.node_names_hex.read().contains_key(&amzid) {
+    if app.rt.node_names_hex.read().contains_key(&amzid) {
         return Err(anyhow::Error::new(BucketRemoteIdenticalToSource {
             Endpoint: epURL.String(),
             ..Default::default()
@@ -231,16 +233,16 @@ pub fn getMustReplicateOptions(userDefined: &HashMap<String, String>, userTags: 
 
 /// mustReplicate returns 2 booleans - true if object meets replication criteria and true if replication is to be done in
 /// a synchronous manner.
-pub async fn mustReplicate(ctx: &Ctx, bucket: &str, object: &str, mopts: mustReplicateOptions) -> ReplicateDecision {
+pub async fn mustReplicate(app: &'static AppState, ctx: &Ctx, bucket: &str, object: &str, mopts: mustReplicateOptions) -> ReplicateDecision {
     let mut dsc = ReplicateDecision::default();
     // object layer not initialized we return with no decision.
-    if newObjectLayerFn().is_none() {
+    if app.infra.objects.clone().is_none() {
         return dsc;
     }
 
     // Disable server-side replication on object prefixes which are excluded
     // from versioning via the s3.lite bucket versioning extension.
-    if !app().buckets.bucket_versioning_sys.PrefixEnabled(bucket, object).await {
+    if !app.buckets.bucket_versioning_sys.PrefixEnabled(bucket, object).await {
         return dsc;
     }
 
@@ -254,7 +256,7 @@ pub async fn mustReplicate(ctx: &Ctx, bucket: &str, object: &str, mopts: mustRep
         return dsc;
     }
 
-    let cfg = match getReplicationConfig(ctx, bucket).await {
+    let cfg = match getReplicationConfig(&app.buckets, ctx, bucket).await {
         Err(err) => {
             replLogOnceIf(ctx, err, bucket, &[]);
             return dsc;
@@ -277,7 +279,7 @@ pub async fn mustReplicate(ctx: &Ctx, bucket: &str, object: &str, mopts: mustRep
     }
     let tgtArns = cfg.FilterTargetArns(&opts);
     for tgtArn in tgtArns.iter() {
-        let tgt = app().repl.bucket_target_sys.GetRemoteTargetClient(bucket, tgtArn);
+        let tgt = app.repl.bucket_target_sys.GetRemoteTargetClient(bucket, tgtArn);
         // the target online status should not be used here while deciding
         // whether to replicate as the target could be temporarily down
         opts.TargetArn = tgtArn.clone();
@@ -309,8 +311,8 @@ pub static standardHeaders: LazyLock<Vec<&'static str>> = LazyLock::new(|| vec![
 ]);
 
 /// returns true if any of the objects being deleted qualifies for replication.
-pub async fn hasReplicationRules(ctx: &Ctx, bucket: &str, objects: &[ObjectToDelete]) -> bool {
-    let c = match getReplicationConfig(ctx, bucket).await {
+pub async fn hasReplicationRules(buckets: &BucketsState, ctx: &Ctx, bucket: &str, objects: &[ObjectToDelete]) -> bool {
+    let c = match getReplicationConfig(buckets, ctx, bucket).await {
         Err(err) => {
             replLogOnceIf(ctx, err, bucket, &[]);
             return false;

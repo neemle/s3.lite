@@ -165,7 +165,7 @@ impl erasureServerPools {
             Ok(lr) => lr,
             Err(err) => return (Vec::new(), Vec::new(), Some(err)),
         };
-        let rcfg = match getReplicationConfig(ctx, bucket).await {
+        let rcfg = match getReplicationConfig(self.deps.buckets, ctx, bucket).await {
             Ok(rcfg) => rcfg,
             Err(err) => return (Vec::new(), Vec::new(), Some(err)),
         };

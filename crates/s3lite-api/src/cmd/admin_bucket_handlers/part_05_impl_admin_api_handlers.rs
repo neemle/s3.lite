@@ -50,7 +50,7 @@ impl adminAPIHandlers {
 
         let mut keepAliveTicker = tokio::time::interval(Duration::from_millis(500));
 
-        let mut diffCh = match getReplicationDiff(&ctx, objectAPI.clone(), &bucket, opts).await {
+        let mut diffCh = match getReplicationDiff(self.app, &ctx, objectAPI.clone(), &bucket, opts).await {
             Ok(ch) => ch,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);

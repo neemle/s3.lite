@@ -111,7 +111,7 @@ impl objectAPIHandlers {
         let mut dsc: ReplicateDecision;
         let mut goi: ObjectInfo = ObjectInfo::default();
         let mut gerr: Option<Error> = None;
-        let replicateDeletes = hasReplicationRules(&ctx, &bucket, &deleteObjectsReq.Objects).await;
+        let replicateDeletes = hasReplicationRules(&self.app.buckets, &ctx, &bucket, &deleteObjectsReq.Objects).await;
 
         #[derive(Default, Clone)]
         struct deleteResult {
@@ -207,7 +207,7 @@ impl objectAPIHandlers {
             }
 
             if replicateDeletes {
-                dsc = checkReplicateDelete(&ctx, &bucket, &ObjectToDelete {
+                dsc = checkReplicateDelete(self.app, &ctx, &bucket, &ObjectToDelete {
                     ObjectV: ObjectV {
                         ObjectName: object.ObjectName.clone(),
                         VersionID: object.VersionID.clone(),
@@ -304,6 +304,7 @@ impl objectAPIHandlers {
                 let opts2 = opts.clone();
                 let ossIndex = index;
                 let oss_ref = oss.clone();
+                let appC = self.app;
                 opts.SetEvalMetadataFn(Arc::new(move |oi: ObjectInfo, err: Option<Error>| -> futures::future::BoxFuture<'static, (ObjectInfo, ReplicateDecision, Option<Error>)> {
                     let (ctx, bucket, object, opts2, oss_ref) = (ctx.clone(), bucket.clone(), object.clone(), opts2.clone(), oss_ref.clone());
                     Box::pin(async move {
@@ -312,7 +313,7 @@ impl objectAPIHandlers {
                                 sw.SetTransitionState(oi.TransitionedObject.clone());
                             }
                         if replicateDeletes {
-                            let dsc = checkReplicateDelete(&ctx, &bucket, &object, &oi, &opts2, err.as_ref()).await;
+                            let dsc = checkReplicateDelete(appC, &ctx, &bucket, &object, &oi, &opts2, err.as_ref()).await;
                             return (oi, dsc, None);
                         }
                         (oi, ReplicateDecision::default(), None)
@@ -429,7 +430,7 @@ impl objectAPIHandlers {
                     EventType: ReplicateIncomingDelete.to_string(),
                     ..Default::default()
                 };
-                scheduleReplicationDelete(&ctx, dv, objectAPI.clone());
+                scheduleReplicationDelete(&self.app.repl, &ctx, dv, objectAPI.clone());
             }
 
             let mut eventName = event::ObjectRemovedDelete;

@@ -1036,7 +1036,7 @@ impl objectAPIHandlers {
         if srcInfo.metadataOnly {
             op = replication::MetadataReplicationType;
         }
-        let dsc = mustReplicate(&ctx, &dstBucket, &dstObject, srcInfo.getMustReplicateOptions(op, &dstOpts)).await;
+        let dsc = mustReplicate(self.app, &ctx, &dstBucket, &dstObject, srcInfo.getMustReplicateOptions(op, &dstOpts)).await;
         if dsc.ReplicateAny() {
             srcInfo.UserDefined.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicationStatus), dsc.PendingStatus());
             srcInfo.UserDefined.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicationTimestamp), UTCNow().to_rfc3339_nano());
@@ -1261,9 +1261,9 @@ impl objectAPIHandlers {
         let response = generateCopyObjectResponse(&objInfo, &checksums);
         let encodedSuccessResponse = encodeResponse(&response);
 
-        let dsc = mustReplicate(&ctx, &dstBucket, &dstObject, objInfo.getMustReplicateOptions(replication::ObjectReplicationType, &dstOpts)).await;
+        let dsc = mustReplicate(self.app, &ctx, &dstBucket, &dstObject, objInfo.getMustReplicateOptions(replication::ObjectReplicationType, &dstOpts)).await;
         if dsc.ReplicateAny() {
-            scheduleReplication(&ctx, objInfo.clone(), objectAPI.clone(), dsc, replication::ObjectReplicationType).await;
+            scheduleReplication(self.app, &ctx, objInfo.clone(), objectAPI.clone(), dsc, replication::ObjectReplicationType).await;
         }
 
         setPutObjHeadersWithChecksum(w, &objInfo, false, &checksums).await;

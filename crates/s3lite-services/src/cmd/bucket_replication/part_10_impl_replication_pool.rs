@@ -140,14 +140,14 @@ impl ReplicationPool {
     }
 }
 
-pub fn queueReplicateDeletesWrapper(mut doi: DeletedObjectReplicationInfo, existingObjectResync: ResyncDecision) {
+pub fn queueReplicateDeletesWrapper(repl: &ReplState, mut doi: DeletedObjectReplicationInfo, existingObjectResync: ResyncDecision) {
     if let Some(targets) = &existingObjectResync.targets {
         for (k, v) in targets.iter() {
             if v.Replicate {
                 doi.ResetID = v.ResetID.clone();
                 doi.TargetArn = k.clone();
 
-                if let Some(pool) = app().repl.replication_pool.GetNonBlocking() {
+                if let Some(pool) = repl.replication_pool.GetNonBlocking() {
                     pool.queueReplicaDeleteTask(doi.clone());
                 }
             }
@@ -211,9 +211,8 @@ pub struct replicationPoolOpts {
     pub MaxLWorkers: i32,
 }
 
-pub fn initBackgroundReplication(ctx: Ctx, objectAPI: Arc<dyn ObjectLayer>) {
-    let stats = NewReplicationStats(&ctx, objectAPI.clone());
-    let app = app();
+pub fn initBackgroundReplication(app: &'static AppState, ctx: Ctx, objectAPI: Arc<dyn ObjectLayer>) {
+    let stats = NewReplicationStats(app, &ctx, objectAPI.clone());
     let repl = &app.repl;
     repl.replication_pool.Set(Some(NewReplicationPool(ctx.clone(), objectAPI, app.cfg.api_config.getReplicationOpts(), stats.clone(), app)));
     repl.replication_stats.store(Some(stats.clone()));
@@ -231,8 +230,8 @@ pub struct proxyResult {
 
 /// get Reader from replication target if active-active replication is in place and
 /// this node returns a 404
-pub async fn proxyGetToReplicationTarget(ctx: &Ctx, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, h: http::Header, opts: ObjectOptions, proxyTargets: &madmin::BucketTargets) -> (Option<GetObjectReader>, proxyResult, Option<Error>) {
-    let (tgt, oi, proxy) = proxyHeadToRepTarget(ctx, bucket, object, rs, &opts, proxyTargets).await;
+pub async fn proxyGetToReplicationTarget(repl: &ReplState, ctx: &Ctx, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, h: http::Header, opts: ObjectOptions, proxyTargets: &madmin::BucketTargets) -> (Option<GetObjectReader>, proxyResult, Option<Error>) {
+    let (tgt, oi, proxy) = proxyHeadToRepTarget(repl, ctx, bucket, object, rs, &opts, proxyTargets).await;
     if !proxy.Proxy {
         return (None, proxy, None);
     }
@@ -286,14 +285,14 @@ pub async fn proxyGetToReplicationTarget(ctx: &Ctx, bucket: &str, object: &str, 
     (Some(reader), proxyResult { Proxy: true, ..Default::default() }, None)
 }
 
-pub async fn getProxyTargets(ctx: &Ctx, bucket: &str, object: &str, opts: &ObjectOptions) -> madmin::BucketTargets {
+pub async fn getProxyTargets(app: &'static AppState, ctx: &Ctx, bucket: &str, object: &str, opts: &ObjectOptions) -> madmin::BucketTargets {
     if opts.VersionSuspended {
         return madmin::BucketTargets::default();
     }
     if opts.ProxyRequest || (opts.ProxyHeaderSet && !opts.ProxyRequest) {
         return madmin::BucketTargets::default();
     }
-    let cfg = match getReplicationConfig(ctx, bucket).await {
+    let cfg = match getReplicationConfig(&app.buckets, ctx, bucket).await {
         Ok(Some(cfg)) => cfg,
         res => {
             if let Err(err) = res {
@@ -307,7 +306,7 @@ pub async fn getProxyTargets(ctx: &Ctx, bucket: &str, object: &str, opts: &Objec
     let tgtArns = cfg.FilterTargetArns(&topts);
     let mut tgts = madmin::BucketTargets { Targets: vec![madmin::BucketTarget::default(); tgtArns.len()], ..Default::default() };
     for (i, tgtArn) in tgtArns.iter().enumerate() {
-        let tgt = app().repl.bucket_target_sys.GetRemoteBucketTargetByArn(ctx, bucket, tgtArn);
+        let tgt = app.repl.bucket_target_sys.GetRemoteBucketTargetByArn(ctx, bucket, tgtArn);
         tgts.Targets[i] = tgt;
     }
 

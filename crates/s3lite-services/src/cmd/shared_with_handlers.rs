@@ -311,7 +311,7 @@ pub fn getTokenSigningKey() -> Result<String> {
     if repl.site_replication_sys.isEnabled() {
         // globalSiteReplicatorCred.Get is async while getTokenSigningKey has ~12 sync callers (IAM store, JWT
         // claim extraction, a batch_authz trait impl): bridged with the shared helper.
-        let secretKey = s3lite_rt::block_on(repl.site_replicator_cred.Get())?;
+        let secretKey = s3lite_rt::block_on(repl.site_replicator_cred.Get(&app().iam))?;
         return Ok(secretKey);
     }
     Ok(secret)

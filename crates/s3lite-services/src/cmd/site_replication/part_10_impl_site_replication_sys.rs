@@ -298,9 +298,9 @@ impl SiteReplicationSys {
 
 // Other helpers
 
-pub fn getAdminClient(endpoint: &str, accessKey: &str, secretKey: &str) -> Result<madmin::AdminClient> {
+pub fn getAdminClient(repl: &ReplState, endpoint: &str, accessKey: &str, secretKey: &str) -> Result<madmin::AdminClient> {
     let epURL = url::Url::parse(endpoint)?;
-    if app().repl.bucket_target_sys.isOffline(&epURL) {
+    if repl.bucket_target_sys.isOffline(&epURL) {
         return Err(RemoteTargetConnectionErr {
             Endpoint: epURL.to_string(),
             Err: Some(anyhow!("remote target is offline for endpoint {}", epURL)), ..Default::default()

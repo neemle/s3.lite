@@ -29,6 +29,7 @@ use super::*;
 impl SiteReplicationSys {
 
     pub async fn validateIDPSettings(&self, peers: &[PeerSiteInfo]) -> Result<()> {
+        let deps = self.deps();
         let mut s: Vec<madmin::IDPSettings> = Vec::with_capacity(peers.len());
         for v in peers {
             if v.selfSite {
@@ -36,7 +37,7 @@ impl SiteReplicationSys {
                 continue;
             }
 
-            let admClient = match getAdminClient(&v.Endpoint, &v.AccessKey, &v.SecretKey) {
+            let admClient = match getAdminClient(deps.repl, &v.Endpoint, &v.AccessKey, &v.SecretKey) {
                 Ok(c) => c,
                 Err(err) => return Err(errSRPeerResp(anyhow!("unable to create admin client for {}: {}", v.Name, err)).into()),
             };
@@ -183,6 +184,7 @@ impl SiteReplicationSys {
     /// on remote clusters, and creating replication rules on local and peer
     /// clusters.
     pub async fn MakeBucketHook(&self, bucket: &str, mut opts: MakeBucketOptions) -> Result<()> {
+        let deps = self.deps();
         // At this point, the local bucket is created.
 
         let (state, ok) = self.stateSnapshot();
@@ -218,6 +220,7 @@ impl SiteReplicationSys {
         // Create bucket and enable versioning on all peers.
         let makeBucketConcErr = state
             .concDo(
+                deps.repl,
                 Some(Box::new(|| {
                     async {
                         state.annotateErr(makeBucketWithVersion, self.PeerBucketMakeWithVersioningHandler(bucket, opts.clone()).await)
@@ -227,7 +230,7 @@ impl SiteReplicationSys {
                 Box::new(|deploymentID: String, p: madmin::PeerInfo| {
                     async move {
                         let state = stateRef;
-                        let admClient = match state.getAdminClient(&deploymentID) {
+                        let admClient = match state.getAdminClient(deps, &deploymentID) {
                             Ok(c) => c,
                             Err(err) => return Err(err),
                         };
@@ -243,13 +246,14 @@ impl SiteReplicationSys {
         // Create bucket remotes and add replication rules for the bucket on self and peers.
         let makeRemotesConcErr = state
             .concDo(
+                deps.repl,
                 Some(Box::new(|| {
                     async { state.annotateErr(configureReplication, self.PeerBucketConfigureReplHandler(self.deps().repl, bucket).await) }.boxed()
                 })),
                 Box::new(|deploymentID: String, p: madmin::PeerInfo| {
                     async move {
                         let state = stateRef;
-                        let admClient = match state.getAdminClient(&deploymentID) {
+                        let admClient = match state.getAdminClient(deps, &deploymentID) {
                             Ok(c) => c,
                             Err(err) => return Err(err),
                         };
@@ -270,6 +274,7 @@ impl SiteReplicationSys {
     /// replication is enabled. It is responsible for the deletion of the same bucket
     /// on remote clusters.
     pub async fn DeleteBucketHook(&self, bucket: &str, forceDelete: bool) -> Result<()> {
+        let deps = self.deps();
         // At this point, the local bucket is deleted.
 
         let (state, ok) = self.stateSnapshot();
@@ -288,11 +293,12 @@ impl SiteReplicationSys {
         // Send bucket delete to other clusters.
         let cerr = state
             .concDo(
+                deps.repl,
                 None,
                 Box::new(|deploymentID: String, p: madmin::PeerInfo| {
                     async move {
                         let state = stateRef;
-                        let admClient = match state.getAdminClient(&deploymentID) {
+                        let admClient = match state.getAdminClient(deps, &deploymentID) {
                             Ok(c) => c,
                             Err(err) => return Err(wrapSRErr(err).into()),
                         };

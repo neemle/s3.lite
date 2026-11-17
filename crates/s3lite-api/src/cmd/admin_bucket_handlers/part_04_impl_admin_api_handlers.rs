@@ -190,7 +190,7 @@ impl adminAPIHandlers {
                     rpt.SetStatus(bucket, fileName, Some(&anyhow!("An Object Lock configuration is present on this bucket, so the versioning state cannot be suspended or exclude prefixes.")));
                     continue;
                 }
-                let rcfg = getReplicationConfig(&ctx, bucket).await.unwrap_or_default();
+                let rcfg = getReplicationConfig(&self.app.buckets, &ctx, bucket).await.unwrap_or_default();
                 if rcfg.is_some() && (v.Suspended() || v.PrefixesExcluded()) {
                     rpt.SetStatus(bucket, fileName, Some(&anyhow!("A replication configuration is present on this bucket, so the versioning state cannot be suspended or exclude prefixes.")));
                     continue;

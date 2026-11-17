@@ -182,15 +182,15 @@ impl objectAPIHandlers {
             let mut perr: Option<Error> = None;
 
             if (isErrObjectNotFound(err) || isErrVersionNotFound(err) || isErrReadQuorum(err)) && (gr.is_none() || !gr.as_ref().unwrap().ObjInfo.DeleteMarker) && !errInfo.as_ref().map(|i| i.DeleteMarker).unwrap_or(false) {
-                let proxytgts = getProxyTargets(&ctx, bucket, object, &opts).await;
+                let proxytgts = getProxyTargets(self.app, &ctx, bucket, object, &opts).await;
                 if !proxytgts.Empty() && authorizeVersionedRequestWithPotentialTags(&ctx, r, policy::GetObjectAction, &opts.VersionID).await == ErrNone {
-                    currentReplicationStats().incProxy(bucket, getObjectAPI, false);
+                    currentReplicationStats(&self.app.repl).incProxy(bucket, getObjectAPI, false);
                     // proxy to replication target if active-active replication is in place.
-                    match proxyGetToReplicationTarget(&ctx, bucket, object, rs.as_ref(), r.Header.clone(), opts.clone(), &proxytgts).await {
+                    match proxyGetToReplicationTarget(&self.app.repl, &ctx, bucket, object, rs.as_ref(), r.Header.clone(), opts.clone(), &proxytgts).await {
                         (rd, px, pe) => { reader = rd; proxy = px; perr = pe; }
                     }
                     if let Some(perr) = perr.as_ref() {
-                        currentReplicationStats().incProxy(bucket, getObjectAPI, true);
+                        currentReplicationStats(&self.app.repl).incProxy(bucket, getObjectAPI, true);
                         let proxyGetErr = ErrorRespToObjectError(perr, &[bucket, object]);
                         if !isErrBucketNotFound(&proxyGetErr) && !isErrObjectNotFound(&proxyGetErr) && !isErrVersionNotFound(&proxyGetErr) &&
                             !isErrPreconditionFailed(&proxyGetErr) && !isErrInvalidRange(&proxyGetErr) {
@@ -249,7 +249,7 @@ impl objectAPIHandlers {
                         w.Header().insert(xhttp::AmzVersionID.to_string(), vec![grInfo.VersionID.clone()]);
                         w.Header().insert(xhttp::AmzDeleteMarker.to_string(), vec![grInfo.DeleteMarker.to_string()]);
                     }
-                    QueueReplicationHeal(&ctx, bucket, grInfo.clone(), 0).await;
+                    QueueReplicationHeal(self.app, &ctx, bucket, grInfo.clone(), 0).await;
                 }
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
                 return;
@@ -276,7 +276,7 @@ impl objectAPIHandlers {
                         return;
                     }
                 };
-                let replcfg = match getReplicationConfig(&ctx, bucket).await {
+                let replcfg = match getReplicationConfig(&self.app.buckets, &ctx, bucket).await {
                     Ok(v) => v,
                     Err(err) => {
                         writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
@@ -296,7 +296,7 @@ impl objectAPIHandlers {
                 }
             }
 
-            QueueReplicationHeal(&ctx, bucket, gr.ObjInfo.clone(), 0).await;
+            QueueReplicationHeal(self.app, &ctx, bucket, gr.ObjInfo.clone(), 0).await;
         }
 
         // filter object lock metadata if permission does not permit

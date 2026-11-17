@@ -93,7 +93,7 @@ impl objectAPIHandlers {
                 // the tagging request to peer site. The response to client will
                 // be 200 with extra header indicating that the request was proxied.
                 if isErrObjectNotFound(&err) || isErrVersionNotFound(&err) {
-                    let proxytgts = getProxyTargets(&ctx, &bucket, &object, &opts).await;
+                    let proxytgts = getProxyTargets(self.app, &ctx, &bucket, &object, &opts).await;
                     if !proxytgts.Empty() {
                         let s3Error = authorizeVersionedRequestWithPotentialTags(&ctx, r, policy::PutObjectTaggingAction, &opts.VersionID).await;
                         if s3Error != ErrNone {
@@ -101,14 +101,14 @@ impl objectAPIHandlers {
                             return;
                         }
                         let rr: &Request = &*r;
-                        let (perr, s3Error) = proxyTaggingToRepTarget(&ctx, &bucket, &object, Some(&tags), &opts, &proxytgts, rr, policy::PutObjectTaggingAction).await;
+                        let (perr, s3Error) = proxyTaggingToRepTarget(&self.app.repl, &ctx, &bucket, &object, Some(&tags), &opts, &proxytgts, rr, policy::PutObjectTaggingAction).await;
                         if s3Error != ErrNone {
                             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
                             return;
                         }
-                        currentReplicationStats().incProxy(&bucket, putObjectTaggingAPI, false);
+                        currentReplicationStats(&self.app.repl).incProxy(&bucket, putObjectTaggingAPI, false);
                         if let Some(perr) = perr.Err.as_ref() {
-                            currentReplicationStats().incProxy(&bucket, putObjectTaggingAPI, true);
+                            currentReplicationStats(&self.app.repl).incProxy(&bucket, putObjectTaggingAPI, true);
                             writeErrorResponse(&ctx, w, toAPIError(&ctx, &**perr), &r.URL);
                             return;
                         }
@@ -151,7 +151,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        let dsc = mustReplicate(&ctx, &bucket, &object, getMustReplicateOptions(&objInfo.UserDefined, &tagsStr, objInfo.ReplicationStatus.clone(), replication::MetadataReplicationType, &opts)).await;
+        let dsc = mustReplicate(self.app, &ctx, &bucket, &object, getMustReplicateOptions(&objInfo.UserDefined, &tagsStr, objInfo.ReplicationStatus.clone(), replication::MetadataReplicationType, &opts)).await;
         let stamp = UTCNow().to_rfc3339_nano();
         let mut opts = opts;
         opts.UserDefined = HashMap::new();
@@ -171,7 +171,7 @@ impl objectAPIHandlers {
         };
 
         if dsc.ReplicateAny() {
-            scheduleReplication(&ctx, objInfo.clone(), objAPI.clone(), dsc, replication::MetadataReplicationType).await;
+            scheduleReplication(self.app, &ctx, objInfo.clone(), objAPI.clone(), dsc, replication::MetadataReplicationType).await;
         }
 
         if objInfo.VersionID != "" && objInfo.VersionID != nullVersionID {
@@ -240,7 +240,7 @@ impl objectAPIHandlers {
             // the tagging request to peer site. The response to client will
             // be 200 OK with extra header indicating that the request was proxied.
             if isErrObjectNotFound(&err) || isErrVersionNotFound(&err) {
-                let proxytgts = getProxyTargets(&ctx, &bucket, &object, &opts).await;
+                let proxytgts = getProxyTargets(self.app, &ctx, &bucket, &object, &opts).await;
                 if !proxytgts.Empty() {
                     let s3Error = authorizeVersionedRequestWithPotentialTags(&ctx, r, policy::DeleteObjectTaggingAction, &opts.VersionID).await;
                     if s3Error != ErrNone {
@@ -248,14 +248,14 @@ impl objectAPIHandlers {
                         return;
                     }
                     let rr: &Request = &*r;
-                    let (perr, s3Error) = proxyTaggingToRepTarget(&ctx, &bucket, &object, None, &opts, &proxytgts, rr, policy::DeleteObjectTaggingAction).await;
+                    let (perr, s3Error) = proxyTaggingToRepTarget(&self.app.repl, &ctx, &bucket, &object, None, &opts, &proxytgts, rr, policy::DeleteObjectTaggingAction).await;
                     if s3Error != ErrNone {
                         writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
                         return;
                     }
-                    currentReplicationStats().incProxy(&bucket, removeObjectTaggingAPI, false);
+                    currentReplicationStats(&self.app.repl).incProxy(&bucket, removeObjectTaggingAPI, false);
                     if let Some(perr) = perr.Err.as_ref() {
-                        currentReplicationStats().incProxy(&bucket, removeObjectTaggingAPI, true);
+                        currentReplicationStats(&self.app.repl).incProxy(&bucket, removeObjectTaggingAPI, true);
                         writeErrorResponse(&ctx, w, toAPIError(&ctx, &**perr), &r.URL);
                         return;
                     }
@@ -297,7 +297,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        let dsc = mustReplicate(&ctx, &bucket, &object, oi.getMustReplicateOptions(replication::MetadataReplicationType, &opts)).await;
+        let dsc = mustReplicate(self.app, &ctx, &bucket, &object, oi.getMustReplicateOptions(replication::MetadataReplicationType, &opts)).await;
         let stamp = UTCNow().to_rfc3339_nano();
         opts.UserDefined = HashMap::new();
         opts.UserDefined.insert(format!("{}{}", ReservedMetadataPrefixLower, TaggingTimestamp), stamp.clone());
@@ -315,7 +315,7 @@ impl objectAPIHandlers {
         };
 
         if dsc.ReplicateAny() {
-            scheduleReplication(&ctx, oi.clone(), objAPI.clone(), dsc, replication::MetadataReplicationType).await;
+            scheduleReplication(self.app, &ctx, oi.clone(), objAPI.clone(), dsc, replication::MetadataReplicationType).await;
         }
 
         if oi.VersionID != "" && oi.VersionID != nullVersionID {

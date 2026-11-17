@@ -217,7 +217,7 @@ impl objectAPIHandlers {
             metadata.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicaStatus), replication::Replica.to_string());
             metadata.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicaTimestamp), UTCNow().to_rfc3339_nano());
             let (bucketD, sizeD) = (bucket.clone(), size);
-            scopeguard::defer! { currentReplicationStats().UpdateReplicaStat(&bucketD, sizeD); }
+            scopeguard::defer! { currentReplicationStats(&self.app.repl).UpdateReplicaStat(&bucketD, sizeD); }
         } else {
             metadata.remove(xhttp::AmzBucketReplicationStatus);
         }
@@ -395,7 +395,7 @@ impl objectAPIHandlers {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Err), &r.URL);
             return;
         }
-        let dsc = mustReplicate(&ctx, &bucket, &object, getMustReplicateOptions(&metadata, "", replication::StatusType(String::new()), replication::ObjectReplicationType, &opts)).await;
+        let dsc = mustReplicate(self.app, &ctx, &bucket, &object, getMustReplicateOptions(&metadata, "", replication::StatusType(String::new()), replication::ObjectReplicationType, &opts)).await;
         if dsc.ReplicateAny() {
             metadata.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicationTimestamp), UTCNow().to_rfc3339_nano());
             metadata.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicationStatus), dsc.PendingStatus());
@@ -514,9 +514,9 @@ impl objectAPIHandlers {
                 }
             }
         }
-        let dsc = mustReplicate(&ctx, &bucket, &object, getMustReplicateOptions(&metadata, "", replication::StatusType(String::new()), replication::ObjectReplicationType, &opts)).await;
+        let dsc = mustReplicate(self.app, &ctx, &bucket, &object, getMustReplicateOptions(&metadata, "", replication::StatusType(String::new()), replication::ObjectReplicationType, &opts)).await;
         if dsc.ReplicateAny() {
-            scheduleReplication(&ctx, objInfo.clone(), objectAPI.clone(), dsc, replication::ObjectReplicationType).await;
+            scheduleReplication(self.app, &ctx, objInfo.clone(), objectAPI.clone(), dsc, replication::ObjectReplicationType).await;
         }
 
         setPutObjHeaders(w, &objInfo, false, &r.Header).await;

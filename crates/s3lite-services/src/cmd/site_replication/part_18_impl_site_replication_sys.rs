@@ -55,7 +55,7 @@ impl SiteReplicationSys {
                 continue;
             }
 
-            let admClient = match state.getAdminClient(dID) {
+            let admClient = match state.getAdminClient(self.deps(), dID) {
                 Ok(c) => c,
                 Err(err) => return Err(wrapSRErr(err).into()),
             };
@@ -180,7 +180,7 @@ impl SiteReplicationSys {
                         return state.annotateErr(makeBucketWithVersion, Err(anyhow!("error healing bucket for site replication {} from {} -> {}", err, latestPeerName, peerName)));
                     }
                 } else {
-                    let admClient = match state.getAdminClient(dID) {
+                    let admClient = match state.getAdminClient(self.deps(), dID) {
                         Ok(c) => c,
                         Err(err) => return state.annotateErr(configureReplication, Err(anyhow!("unable to use admin client for {}: {}", dID, err))),
                     };
@@ -208,7 +208,7 @@ impl SiteReplicationSys {
                 if *dID == globalDeploymentID() {
                     self.purgeDeletedBucket(objAPI, bucket).await;
                 } else {
-                    let admClient = match state.getAdminClient(dID) {
+                    let admClient = match state.getAdminClient(self.deps(), dID) {
                         Ok(c) => c,
                         Err(err) => return state.annotateErr(configureReplication, Err(anyhow!("unable to use admin client for {}: {}", dID, err))),
                     };
@@ -227,7 +227,7 @@ impl SiteReplicationSys {
                         return state.annotateErr(deleteBucket, Err(anyhow!("error healing bucket for site replication {} from {} -> {}", err, latestPeerName, peerName)));
                     }
                 } else {
-                    let admClient = match state.getAdminClient(dID) {
+                    let admClient = match state.getAdminClient(self.deps(), dID) {
                         Ok(c) => c,
                         Err(err) => return state.annotateErr(configureReplication, Err(anyhow!("unable to use admin client for {}: {}", dID, err))),
                     };
@@ -299,7 +299,7 @@ impl SiteReplicationSys {
         if let Some(rcfg) = &rcfg
             && !replMismatch {
                 // validate remote targets on current cluster for this bucket
-                let (_, apiErr) = validateReplicationDestination(repl, &GlobalContext, bucket, rcfg, Some(opts)).await;
+                let (_, apiErr) = validateReplicationDestination(self.deps().app, &GlobalContext, bucket, rcfg, Some(opts)).await;
                 if apiErr != *noError {
                     replMismatch = true;
                 }

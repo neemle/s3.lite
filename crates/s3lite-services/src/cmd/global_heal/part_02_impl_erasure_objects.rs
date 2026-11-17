@@ -241,7 +241,7 @@ impl erasureObjects {
                             continue;
                         }
                     }
-                    match getReplicationConfig(ctx, bucket).await {
+                    match getReplicationConfig(self.deps.buckets, ctx, bucket).await {
                         Ok(r) => { rcfg = r.map(Arc::new); }
                         Err(err) => {
                             healingLogIf(ctx, &err, &[]);

@@ -33,7 +33,8 @@ use super::*;
 /// replication may ignore the return value; the resync path uses it to classify
 /// success/failure per target rather than inferring it from the mere existence
 /// of the target version.
-pub async fn replicateObject(repl: &ReplState, ctx: &Ctx, mut ri: ReplicateObjectInfo, objectAPI: Arc<dyn ObjectLayer>) -> replicatedInfos {
+pub async fn replicateObject(app: &'static AppState, ctx: &Ctx, mut ri: ReplicateObjectInfo, objectAPI: Arc<dyn ObjectLayer>) -> replicatedInfos {
+    let repl = &app.repl;
     let mut ctx = ctx.clone();
     let mut replicationStatus_ = replication::StatusType::default();
     // TODO(port): Go `defer func(){...}()` emulated by running the body in an async block and running the deferred code after it.
@@ -41,18 +42,18 @@ pub async fn replicateObject(repl: &ReplState, ctx: &Ctx, mut ri: ReplicateObjec
         let bucket = ri.Bucket.clone();
         let object = ri.Name.clone();
 
-        let cfg = match getReplicationConfig(&ctx, &bucket).await {
+        let cfg = match getReplicationConfig(&app.buckets, &ctx, &bucket).await {
             Ok(Some(cfg)) => cfg,
             res => {
                 if let Err(err) = res {
                     replLogOnceIf(&ctx, err, &format!("get-replication-config-{}", bucket), &[]);
                 }
-                sendEvent(eventArgs {
+                sendEventTo(app, eventArgs {
                     EventName: event::ObjectReplicationNotTracked,
                     BucketName: bucket.clone(),
                     Object: ri.ToObjectInfo(),
                     UserAgent: "Internal: [Replication]".to_string(),
-                    Host: app().rt.local_node_name.read().clone(),
+                    Host: app.rt.local_node_name.read().clone(),
                     ..Default::default()
                 });
                 return replicatedInfos::default();
@@ -67,14 +68,14 @@ pub async fn replicateObject(repl: &ReplState, ctx: &Ctx, mut ri: ReplicateObjec
         // Lock the object name before starting replication.
         // Use separate lock that doesn't collide with regular objects.
         let lk = objectAPI.NewNSLock(&bucket, &[&format!("/[replicate]/{}", object)]);
-        let lkctx = match lk.GetLock(&ctx, &app().infra.operation_timeout).await {
+        let lkctx = match lk.GetLock(&ctx, &app.infra.operation_timeout).await {
             Err(err) => {
-                sendEvent(eventArgs {
+                sendEventTo(app, eventArgs {
                     EventName: event::ObjectReplicationNotTracked,
                     BucketName: bucket.clone(),
                     Object: ri.ToObjectInfo(),
                     UserAgent: "Internal: [Replication]".to_string(),
-                    Host: app().rt.local_node_name.read().clone(),
+                    Host: app.rt.local_node_name.read().clone(),
                     ..Default::default()
                 });
                 repl.replication_pool.Get().await.unwrap().queueMRFSave(ri.ToMRFEntry());
@@ -93,12 +94,12 @@ pub async fn replicateObject(repl: &ReplState, ctx: &Ctx, mut ri: ReplicateObjec
             let tgt = match tgt {
                 None => {
                     replLogOnceIf(&ctx, anyhow!("failed to get target for bucket:{} arn:{}", bucket, tgtArn), tgtArn, &[]);
-                    sendEvent(eventArgs {
+                    sendEventTo(app, eventArgs {
                         EventName: event::ObjectReplicationNotTracked,
                         BucketName: bucket.clone(),
                         Object: ri.ToObjectInfo(),
                         UserAgent: "Internal: [Replication]".to_string(),
-                        Host: app().rt.local_node_name.read().clone(),
+                        Host: app.rt.local_node_name.read().clone(),
                         ..Default::default()
                     });
                     continue;
@@ -112,9 +113,9 @@ pub async fn replicateObject(repl: &ReplState, ctx: &Ctx, mut ri: ReplicateObjec
                 let tgtInfo: replicatedTargetInfo;
                 if ri_ref.OpType == replication::ObjectReplicationType {
                     // all incoming calls go through optimized path.
-                    tgtInfo = ri_ref.replicateObject(repl, ctx_ref, objectAPI, &tgt).await;
+                    tgtInfo = ri_ref.replicateObject(app, ctx_ref, objectAPI, &tgt).await;
                 } else {
-                    tgtInfo = ri_ref.replicateAll(repl, ctx_ref, objectAPI, &tgt).await;
+                    tgtInfo = ri_ref.replicateAll(app, ctx_ref, objectAPI, &tgt).await;
                 }
                 tgtInfo
             });
@@ -167,17 +168,17 @@ pub async fn replicateObject(repl: &ReplState, ctx: &Ctx, mut ri: ReplicateObjec
                 if rinfo.ReplicationStatus != rinfo.PrevReplicationStatus {
                     let mut rinfo = rinfo.clone();
                     rinfo.OpType = opType; // update optype to reflect correct operation.
-                    currentReplicationStats().Update(&bucket, &rinfo, rinfo.ReplicationStatus.clone(), rinfo.PrevReplicationStatus.clone()).await;
+                    currentReplicationStats(&app.repl).Update(&bucket, &rinfo, rinfo.ReplicationStatus.clone(), rinfo.PrevReplicationStatus.clone()).await;
                 }
             }
         }
 
-        sendEvent(eventArgs {
+        sendEventTo(app, eventArgs {
             EventName: eventName,
             BucketName: bucket.clone(),
             Object: objInfo,
             UserAgent: "Internal: [Replication]".to_string(),
-            Host: app().rt.local_node_name.read().clone(),
+            Host: app.rt.local_node_name.read().clone(),
             ..Default::default()
         });
 

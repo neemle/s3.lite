@@ -101,6 +101,7 @@ impl objectAPIHandlers {
             let objectC = object.clone();
             let optsC = opts.clone();
             let legalHoldC = legalHold.clone();
+            let appC = self.app;
             ObjectOptions {
                 MTime: opts.MTime.clone(),
                 VersionID: opts.VersionID.clone(),
@@ -111,7 +112,7 @@ impl objectAPIHandlers {
                         let prev = oi.UserDefined.get(&format!("{}{}", ReservedMetadataPrefixLower, ObjectLockLegalHoldTimestamp)).cloned().unwrap_or_default();
                         oi.UserDefined.insert(format!("{}{}", ReservedMetadataPrefixLower, ObjectLockLegalHoldTimestamp), monotonicMetadataTimestamp(&UTCNow().to_rfc3339_nano(), &prev));
 
-                        let dsc = mustReplicate(&ctxC, &bucketC, &objectC, oi.getMustReplicateOptions(replication::MetadataReplicationType, &optsC)).await;
+                        let dsc = mustReplicate(appC, &ctxC, &bucketC, &objectC, oi.getMustReplicateOptions(replication::MetadataReplicationType, &optsC)).await;
                         if dsc.ReplicateAny() {
                             oi.UserDefined.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicationTimestamp), UTCNow().to_rfc3339_nano());
                             oi.UserDefined.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicationStatus), dsc.PendingStatus());
@@ -131,9 +132,9 @@ impl objectAPIHandlers {
             }
         };
 
-        let dsc = mustReplicate(&ctx, &bucket, &object, objInfo.getMustReplicateOptions(replication::MetadataReplicationType, &opts)).await;
+        let dsc = mustReplicate(self.app, &ctx, &bucket, &object, objInfo.getMustReplicateOptions(replication::MetadataReplicationType, &opts)).await;
         if dsc.ReplicateAny() {
-            scheduleReplication(&ctx, objInfo.clone(), objectAPI.clone(), dsc, replication::MetadataReplicationType).await;
+            scheduleReplication(self.app, &ctx, objInfo.clone(), objectAPI.clone(), dsc, replication::MetadataReplicationType).await;
         }
 
         writeSuccessResponseHeadersOnly(w);
@@ -327,7 +328,7 @@ impl objectAPIHandlers {
                         }
                         let prev = oi.UserDefined.get(&format!("{}{}", ReservedMetadataPrefixLower, ObjectLockRetentionTimestamp)).cloned().unwrap_or_default();
                         oi.UserDefined.insert(format!("{}{}", ReservedMetadataPrefixLower, ObjectLockRetentionTimestamp), monotonicMetadataTimestamp(&UTCNow().to_rfc3339_nano(), &prev));
-                        dsc = mustReplicate(&ctxC, &bucketC, &objectC, oi.getMustReplicateOptions(replication::MetadataReplicationType, &optsC)).await;
+                        dsc = mustReplicate(app, &ctxC, &bucketC, &objectC, oi.getMustReplicateOptions(replication::MetadataReplicationType, &optsC)).await;
                         if dsc.ReplicateAny() {
                             oi.UserDefined.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicationTimestamp), UTCNow().to_rfc3339_nano());
                             oi.UserDefined.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicationStatus), dsc.PendingStatus());
@@ -347,9 +348,9 @@ impl objectAPIHandlers {
             }
         };
 
-        let dsc = mustReplicate(&ctx, &bucket, &object, objInfo.getMustReplicateOptions(replication::MetadataReplicationType, &opts)).await;
+        let dsc = mustReplicate(self.app, &ctx, &bucket, &object, objInfo.getMustReplicateOptions(replication::MetadataReplicationType, &opts)).await;
         if dsc.ReplicateAny() {
-            scheduleReplication(&ctx, objInfo.clone(), objectAPI.clone(), dsc, replication::MetadataReplicationType).await;
+            scheduleReplication(self.app, &ctx, objInfo.clone(), objectAPI.clone(), dsc, replication::MetadataReplicationType).await;
         }
 
         writeSuccessResponseHeadersOnly(w);

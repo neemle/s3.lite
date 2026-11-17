@@ -234,11 +234,6 @@ impl SrDeps {
     pub fn of(app: &'static AppState) -> SrDeps {
         SrDeps { iam: &app.iam, cfg: &app.cfg, buckets: &app.buckets, notify: &app.notify, repl: &app.repl, infra: &app.infra, app }
     }
-
-    /// The process-wide contexts (until `wire` binds the system explicitly).
-    pub fn global() -> SrDeps {
-        SrDeps::of(app())
-    }
 }
 
 impl SiteReplicationSys {
@@ -247,7 +242,7 @@ impl SiteReplicationSys {
     }
 
     pub fn deps(&self) -> SrDeps {
-        *self.deps.get_or_init(SrDeps::global)
+        *self.deps.get().expect("the site replication system is wired by `wire` before it is used")
     }
 }
 

@@ -104,7 +104,7 @@ pub fn loadBucketReplicationMetrics(app: &AppState, ctx: &Ctx, m: &mut MetricVal
         }
     };
 
-    let replStats = currentReplicationStats();
+    let replStats = currentReplicationStats(&app.repl);
     let bucketReplStats = s3lite_rt::block_on(replStats.getAllLatest(&dataUsageInfo.BucketsUsage)).unwrap_or_default();
     for bucket in buckets.iter() {
         if let Some(s) = bucketReplStats.get(bucket) {

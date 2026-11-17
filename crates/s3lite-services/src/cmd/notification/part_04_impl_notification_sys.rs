@@ -77,7 +77,7 @@ impl NotificationSys {
     // DeleteBucketMetadata - calls DeleteBucketMetadata call on all peers
     pub async fn DeleteBucketMetadata(&self, ctx: &Ctx, bucketName: &str) {
         let sys = self;
-        currentReplicationStats().Delete(bucketName);
+        currentReplicationStats(&self.app.repl).Delete(bucketName);
         self.app.buckets.bucket_metadata_sys.Remove(&[bucketName.to_string()]);
         self.app.repl.bucket_target_sys.Delete(bucketName);
         self.app.notify.event_notifier.RemoveNotification(bucketName);
@@ -132,7 +132,7 @@ impl NotificationSys {
             }
         }
 
-        let replicationStatsList = currentReplicationStats().GetAll();
+        let replicationStatsList = currentReplicationStats(&self.app.repl).GetAll();
         let mut bucketStatsMap = BucketStatsMap {
             Stats: HashMap::with_capacity(replicationStatsList.len()),
             Timestamp: UTCNow(),
@@ -140,7 +140,7 @@ impl NotificationSys {
         for (k, replicationStats) in replicationStatsList.iter() {
             bucketStatsMap.Stats.insert(k.clone(), BucketStats {
                 ReplicationStats: replicationStats.clone(),
-                ProxyStats: currentReplicationStats().getProxyStats(k),
+                ProxyStats: currentReplicationStats(&self.app.repl).getProxyStats(k),
                 ..Default::default()
             });
         }
@@ -215,7 +215,7 @@ impl NotificationSys {
             }
         }
         let mut siteStats = std::mem::take(&mut *siteStats.lock().unwrap());
-        siteStats.push(currentReplicationStats().getSRMetricsForNode());
+        siteStats.push(currentReplicationStats(&self.app.repl).getSRMetricsForNode());
         siteStats
     }
 

@@ -108,7 +108,7 @@ impl SiteReplicationSys {
                 sm.Metrics.insert(dID.clone(), v2);
             }
         }
-        sm.Uptime = UTCNow().timestamp() - chrono::DateTime::<chrono::Utc>::from(*app().life.boot_time).timestamp();
+        sm.Uptime = UTCNow().timestamp() - chrono::DateTime::<chrono::Utc>::from(*self.deps().app.life.boot_time).timestamp();
         Ok(sm)
     }
 }
@@ -223,14 +223,14 @@ pub struct siteReplicatorCred {
 
 impl siteReplicatorCred {
     /// Get or attempt to load site replicator credentials from disk.
-    pub async fn Get(&self) -> Result<String> {
+    pub async fn Get(&self, iam: &IamState) -> Result<String> {
         let secretKey = self.secretKey.read().clone();
 
         if secretKey != "" {
             return Ok(secretKey);
         }
 
-        let secretKey = app().iam.iam_sys.store().loadSecretKey(&GlobalContext, siteReplicatorSvcAcc, svcUser).await?;
+        let secretKey = iam.iam_sys.store().loadSecretKey(&GlobalContext, siteReplicatorSvcAcc, svcUser).await?;
         self.Set(&secretKey);
         Ok(secretKey)
     }

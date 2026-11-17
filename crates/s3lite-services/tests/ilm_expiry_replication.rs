@@ -57,6 +57,7 @@ fn an_expiry_without_a_positive_replication_decision_queues_nothing() {
 fn the_expiry_options_carry_the_replication_evaluator_of_the_delete() {
     let mut opts = ObjectOptions { Versioned: true, ..Default::default() };
     assert!(opts.EvalMetadataFn.is_none());
-    withILMExpiryReplication(&Ctx::background(), &mut opts, "b", "k");
+    let app: &'static AppState = Box::leak(Box::new(AppState::new()));
+    withILMExpiryReplication(app, &Ctx::background(), &mut opts, "b", "k");
     assert!(opts.EvalMetadataFn.is_some(), "DeleteObject decides the replication of the expiry under the object lock");
 }

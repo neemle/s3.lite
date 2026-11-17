@@ -161,13 +161,14 @@ impl objectAPIHandlers {
             let bucketC = bucket.clone();
             let objectC = object.clone();
             let optsC = opts.clone();
+            let appC = self.app;
             opts.SetEvalMetadataFn(Arc::new(move |oi: ObjectInfo, gerr: Option<Error>| -> futures::future::BoxFuture<'static, (ObjectInfo, ReplicateDecision, Option<Error>)> {
                 let (os, ctxC, bucketC, objectC, optsC) = (os.clone(), ctxC.clone(), bucketC.clone(), objectC.clone(), optsC.clone());
                 Box::pin(async move {
                     if replica { // no need to check replication on receiver
                         return (oi, ReplicateDecision::default(), None);
                     }
-                    let dsc = checkReplicateDelete(&ctxC, &bucketC, &ObjectToDelete {
+                    let dsc = checkReplicateDelete(appC, &ctxC, &bucketC, &ObjectToDelete {
                         ObjectV: ObjectV {
                             ObjectName: objectC.clone(),
                             VersionID: optsC.VersionID.clone(),
@@ -332,7 +333,7 @@ impl objectAPIHandlers {
                 EventType: ReplicateIncomingDelete.to_string(),
                 ..Default::default()
             };
-            scheduleReplicationDelete(&ctx, dobj, objectAPI.clone());
+            scheduleReplicationDelete(&self.app.repl, &ctx, dobj, objectAPI.clone());
         }
 
         // Remove the transitioned object whose object version is being overwritten.

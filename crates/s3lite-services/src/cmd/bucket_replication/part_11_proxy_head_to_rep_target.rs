@@ -28,8 +28,7 @@ use crate::internal::logger;
 use crate::internal::once;
 use super::*;
 
-pub async fn proxyHeadToRepTarget(ctx: &Ctx, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, opts: &ObjectOptions, proxyTargets: &madmin::BucketTargets) -> (Option<Arc<TargetClient>>, ObjectInfo, proxyResult) {
-    let repl = &app().repl;
+pub async fn proxyHeadToRepTarget(repl: &ReplState, ctx: &Ctx, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, opts: &ObjectOptions, proxyTargets: &madmin::BucketTargets) -> (Option<Arc<TargetClient>>, ObjectInfo, proxyResult) {
     let mut oi = ObjectInfo::default();
     let mut proxy = proxyResult::default();
     // this option is set when active-active replication is in place between site A -> B,
@@ -130,13 +129,13 @@ pub async fn proxyHeadToRepTarget(ctx: &Ctx, bucket: &str, object: &str, rs: Opt
 
 /// get object info from replication target if active-active replication is in place and
 /// this node returns a 404
-pub async fn proxyHeadToReplicationTarget(ctx: &Ctx, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, opts: &ObjectOptions, proxyTargets: &madmin::BucketTargets) -> (ObjectInfo, proxyResult) {
-    let (_, oi, proxy) = proxyHeadToRepTarget(ctx, bucket, object, rs, opts, proxyTargets).await;
+pub async fn proxyHeadToReplicationTarget(repl: &ReplState, ctx: &Ctx, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, opts: &ObjectOptions, proxyTargets: &madmin::BucketTargets) -> (ObjectInfo, proxyResult) {
+    let (_, oi, proxy) = proxyHeadToRepTarget(repl, ctx, bucket, object, rs, opts, proxyTargets).await;
     (oi, proxy)
 }
 
-pub async fn scheduleReplication(ctx: &Ctx, oi: ObjectInfo, o: Arc<dyn ObjectLayer>, dsc: ReplicateDecision, opType: replication::Type) {
-    let repl = &app().repl;
+pub async fn scheduleReplication(app: &'static AppState, ctx: &Ctx, oi: ObjectInfo, o: Arc<dyn ObjectLayer>, dsc: ReplicateDecision, opType: replication::Type) {
+    let repl = &app.repl;
     let tgtStatuses = replicationStatusesMap(&oi.ReplicationStatusInternal);
     let purgeStatuses = versionPurgeStatusesMap(&oi.VersionPurgeStatusInternal);
     let tm = parseRFC3339Nano(oi.UserDefined.get(&format!("{}{}", ReservedMetadataPrefixLower, ReplicationTimestamp)).map(std::string::String::as_str).unwrap_or("")).unwrap_or_default();
@@ -172,7 +171,7 @@ pub async fn scheduleReplication(ctx: &Ctx, oi: ObjectInfo, o: Arc<dyn ObjectLay
         ri.Checksum = oi.Checksum.clone();
     }
     if dsc.Synchronous() {
-        replicateObject(repl, ctx, ri, o).await;
+        replicateObject(app, ctx, ri, o).await;
     } else {
         repl.replication_pool.Get().await.unwrap().queueReplicaTask(ri);
     }
@@ -199,8 +198,7 @@ async fn authorizeTaggingProxy(ctx: &Ctx, r: &http::Request, action: crate::pkg:
 /// readTaggingProxyTargets authorizes all present replicas before returning any
 /// tags or allowing any mutation. Missing replicas may simply lag replication;
 /// unreadable replicas must still fail closed.
-pub async fn readTaggingProxyTargets(ctx: &Ctx, bucket: &str, object: &str, opts: &ObjectOptions, proxyTargets: &madmin::BucketTargets, r: &http::Request, action: crate::pkg::policy::Action) -> (Vec<taggingProxyTarget>, proxyResult, APIErrorCode) {
-    let repl = &app().repl;
+pub async fn readTaggingProxyTargets(repl: &ReplState, ctx: &Ctx, bucket: &str, object: &str, opts: &ObjectOptions, proxyTargets: &madmin::BucketTargets, r: &http::Request, action: crate::pkg::policy::Action) -> (Vec<taggingProxyTarget>, proxyResult, APIErrorCode) {
     let mut targets: Vec<taggingProxyTarget> = Vec::new();
     for target in proxyTargets.Targets.iter() {
         let tgt = repl.bucket_target_sys.GetRemoteTargetClient(bucket, &target.Arn);
@@ -288,11 +286,11 @@ pub async fn readTaggingProxyTargets(ctx: &Ctx, bucket: &str, object: &str, opts
 
 /// proxyTaggingToRepTarget proxies tagging requests to remote targets for
 /// active-active replicated setups.
-pub async fn proxyTaggingToRepTarget(ctx: &Ctx, bucket: &str, object: &str, tags_: Option<&tags::Tags>, opts: &ObjectOptions, proxyTargets: &madmin::BucketTargets, r: &http::Request, action: crate::pkg::policy::Action) -> (proxyResult, APIErrorCode) {
+pub async fn proxyTaggingToRepTarget(repl: &ReplState, ctx: &Ctx, bucket: &str, object: &str, tags_: Option<&tags::Tags>, opts: &ObjectOptions, proxyTargets: &madmin::BucketTargets, r: &http::Request, action: crate::pkg::policy::Action) -> (proxyResult, APIErrorCode) {
     if opts.ProxyRequest || (opts.ProxyHeaderSet && !opts.ProxyRequest) {
         return (proxyResult::default(), ErrNone);
     }
-    let (targets, proxy, authErr) = readTaggingProxyTargets(ctx, bucket, object, opts, proxyTargets, r, action).await;
+    let (targets, proxy, authErr) = readTaggingProxyTargets(repl, ctx, bucket, object, opts, proxyTargets, r, action).await;
     if authErr != ErrNone || proxy.Err.is_some() {
         return (proxy, authErr);
     }
@@ -328,19 +326,18 @@ pub async fn proxyTaggingToRepTarget(ctx: &Ctx, bucket: &str, object: &str, tags
 
 /// proxyGetTaggingToRepTarget proxies get tagging requests to remote targets for
 /// active-active replicated setups.
-pub async fn proxyGetTaggingToRepTarget(ctx: &Ctx, bucket: &str, object: &str, opts: &ObjectOptions, proxyTargets: &madmin::BucketTargets, r: &http::Request, action: crate::pkg::policy::Action) -> (Option<tags::Tags>, proxyResult, APIErrorCode) {
+pub async fn proxyGetTaggingToRepTarget(repl: &ReplState, ctx: &Ctx, bucket: &str, object: &str, opts: &ObjectOptions, proxyTargets: &madmin::BucketTargets, r: &http::Request, action: crate::pkg::policy::Action) -> (Option<tags::Tags>, proxyResult, APIErrorCode) {
     if opts.ProxyRequest || (opts.ProxyHeaderSet && !opts.ProxyRequest) {
         return (None, proxyResult::default(), ErrNone);
     }
-    let (targets, proxy, authErr) = readTaggingProxyTargets(ctx, bucket, object, opts, proxyTargets, r, action).await;
+    let (targets, proxy, authErr) = readTaggingProxyTargets(repl, ctx, bucket, object, opts, proxyTargets, r, action).await;
     if authErr != ErrNone || proxy.Err.is_some() {
         return (None, proxy, authErr);
     }
     (targets[0].tags.clone(), proxy, ErrNone)
 }
 
-pub fn scheduleReplicationDelete(ctx: &Ctx, dv: DeletedObjectReplicationInfo, o: Arc<dyn ObjectLayer>) {
-    let repl = &app().repl;
+pub fn scheduleReplicationDelete(repl: &ReplState, ctx: &Ctx, dv: DeletedObjectReplicationInfo, o: Arc<dyn ObjectLayer>) {
     if let Some(pool) = repl.replication_pool.GetNonBlocking() {
         pool.queueReplicaDeleteTask(dv.clone());
     }

@@ -208,11 +208,11 @@ pub const creationUnverified: creationState = creationState(2);
 /// to. The version being absent, no longer a marker, or under a version purge
 /// makes the creation stale. A failed read is not absence: the caller retries
 /// later instead of guessing.
-pub async fn deleteMarkerCreationState(ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>, dobj: &DeletedObjectReplicationInfo) -> creationState {
+pub async fn deleteMarkerCreationState(buckets: &BucketsState, ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>, dobj: &DeletedObjectReplicationInfo) -> creationState {
     let res = objectAPI.GetObjectInfo(ctx, &dobj.Bucket, &dobj.DeletedObject.ObjectName, ObjectOptions {
         VersionID: dobj.DeletedObject.DeleteMarkerVersionID.clone(),
-        Versioned: app().buckets.bucket_versioning_sys.PrefixEnabled(&dobj.Bucket, &dobj.DeletedObject.ObjectName).await,
-        VersionSuspended: app().buckets.bucket_versioning_sys.Suspended(&dobj.Bucket).await,
+        Versioned: buckets.bucket_versioning_sys.PrefixEnabled(&dobj.Bucket, &dobj.DeletedObject.ObjectName).await,
+        VersionSuspended: buckets.bucket_versioning_sys.Suspended(&dobj.Bucket).await,
         ..Default::default()
     }).await;
     let (oi, err) = match res {
@@ -284,8 +284,8 @@ pub const ReplicateHealDelete: &str = "replicate:heal:delete";
 
 
 /// The process-wide replication stats; panics when `initBackgroundReplication` has not run yet.
-pub fn currentReplicationStats() -> Arc<ReplicationStats> {
-    app().repl.replication_stats.load_full().expect("replication stats not initialised")
+pub fn currentReplicationStats(repl: &ReplState) -> Arc<ReplicationStats> {
+    repl.replication_stats.load_full().expect("replication stats not initialised")
 }
 
 /// ReplicationPool describes replication pool
@@ -303,10 +303,9 @@ pub struct ReplicationPool {
     pub maxWorkers: AtomicUsize,
     pub maxLWorkers: AtomicUsize,
     pub stats: Arc<ReplicationStats>,
-    /// The replication context this pool works against (an explicit dependency instead of the `app()` accessor).
-    pub repl: &'static ReplState,
-    /// The infrastructure state the pool persists its MRF through (local drives) and locks with (leader lock).
-    pub infra: &'static InfraState,
+    /// The process state this pool works against: replication targets and stats, bucket config, the local drives its
+    /// MRF is persisted through, the leader lock, the node name.
+    pub app: &'static AppState,
 
     pub mu: parking_lot::RwLock<()>,
     pub mrfMU: tokio::sync::Mutex<()>,

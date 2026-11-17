@@ -29,7 +29,7 @@ use super::*;
 
 #[async_trait::async_trait]
 pub trait ReplicateObjectInfoAll {
-    async fn replicateAll(&self, repl: &ReplState, ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>, tgt: &TargetClient) -> replicatedTargetInfo;
+    async fn replicateAll(&self, app: &'static AppState, ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>, tgt: &TargetClient) -> replicatedTargetInfo;
 }
 
 #[async_trait::async_trait]
@@ -38,7 +38,8 @@ impl ReplicateObjectInfoAll for ReplicateObjectInfo {
     /// replicateAll replicates metadata for specified version of the object to destination bucket
     /// if the destination version is missing it automatically does fully copy as well.
     /// The source object is then updated to reflect the replication status.
-    async fn replicateAll(&self, repl: &ReplState, ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>, tgt: &TargetClient) -> replicatedTargetInfo {
+    async fn replicateAll(&self, app: &'static AppState, ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>, tgt: &TargetClient) -> replicatedTargetInfo {
+        let repl = &app.repl;
         let ri = self;
         let startTime = std::time::Instant::now();
         let bucket = ri.Bucket.clone();
@@ -63,19 +64,19 @@ impl ReplicateObjectInfoAll for ReplicateObjectInfo {
 
         if repl.bucket_target_sys.isOffline(&tgt.EndpointURL()) {
             replLogOnceIf(ctx, anyhow!("remote target is offline for bucket:{} arn:{} retry:{}", bucket, tgt.ARN, ri.RetryCount), &format!("replication-target-offline-heal{}", tgt.ARN), &[]);
-            sendEvent(eventArgs {
+            sendEventTo(app, eventArgs {
                 EventName: event::ObjectReplicationNotTracked,
                 BucketName: bucket.clone(),
                 Object: ri.ToObjectInfo(),
                 UserAgent: "Internal: [Replication]".to_string(),
-                Host: app().rt.local_node_name.read().clone(),
+                Host: app.rt.local_node_name.read().clone(),
                 ..Default::default()
             });
             return rinfo;
         }
 
-        let versioned = app().buckets.bucket_versioning_sys.PrefixEnabled(&bucket, &object).await;
-        let versionSuspended = app().buckets.bucket_versioning_sys.PrefixSuspended(&bucket, &object).await;
+        let versioned = app.buckets.bucket_versioning_sys.PrefixEnabled(&bucket, &object).await;
+        let versionSuspended = app.buckets.bucket_versioning_sys.PrefixSuspended(&bucket, &object).await;
 
         let mut gr = match ObjectLayer::GetObjectNInfo(&objectAPI, ctx, ObjectRef::new(&bucket, &object), ReadRequest { rs: None, h: http::Header::default() }, ObjectOptions {
                 VersionID: ri.VersionID.clone(),
@@ -88,12 +89,12 @@ impl ReplicateObjectInfoAll for ReplicateObjectInfo {
             Err(err) => {
                 if !isErrVersionNotFound(&err) && !isErrObjectNotFound(&err) {
                     let objInfo = ri.ToObjectInfo();
-                    sendEvent(eventArgs {
+                    sendEventTo(app, eventArgs {
                         EventName: event::ObjectReplicationNotTracked,
                         BucketName: bucket.clone(),
                         Object: objInfo.clone(),
                         UserAgent: "Internal: [Replication]".to_string(),
-                        Host: app().rt.local_node_name.read().clone(),
+                        Host: app.rt.local_node_name.read().clone(),
                         ..Default::default()
                     });
                     replLogIf(ctx, anyhow!("unable to replicate to target {} for {}/{}({}): {}", tgt.EndpointURL(), bucket, object, objInfo.VersionID, err), &[]);
@@ -121,12 +122,12 @@ impl ReplicateObjectInfoAll for ReplicateObjectInfo {
                 Ok(s) => s,
                 Err(err) => {
                     replLogIf(ctx, err, &[]);
-                    sendEvent(eventArgs {
+                    sendEventTo(app, eventArgs {
                         EventName: event::ObjectReplicationNotTracked,
                         BucketName: bucket.clone(),
                         Object: objInfo.clone(),
                         UserAgent: "Internal: [Replication]".to_string(),
-                        Host: app().rt.local_node_name.read().clone(),
+                        Host: app.rt.local_node_name.read().clone(),
                         ..Default::default()
                     });
                     return;
@@ -141,12 +142,12 @@ impl ReplicateObjectInfoAll for ReplicateObjectInfo {
 
             if tgt.Bucket == "" {
                 replLogIf(ctx, anyhow!("unable to replicate object {}({}) to {}, target bucket is missing", objInfo.Name, objInfo.VersionID, tgt.EndpointURL()), &[]);
-                sendEvent(eventArgs {
+                sendEventTo(app, eventArgs {
                     EventName: event::ObjectReplicationNotTracked,
                     BucketName: bucket.clone(),
                     Object: objInfo.clone(),
                     UserAgent: "Internal: [Replication]".to_string(),
-                    Host: app().rt.local_node_name.read().clone(),
+                    Host: app.rt.local_node_name.read().clone(),
                     ..Default::default()
                 });
                 return;
@@ -172,12 +173,12 @@ impl ReplicateObjectInfoAll for ReplicateObjectInfo {
                         if ri.OpType == replication::ExistingObjectReplicationType &&
                             objInfo.ModTime.timestamp() > oi.LastModified.timestamp() && objInfo.VersionID == nullVersionID {
                             replLogIf(ctx, anyhow!("unable to replicate {}/{} (null). Newer version exists on target {}", bucket, object, tgt.EndpointURL()), &[]);
-                            sendEvent(eventArgs {
+                            sendEventTo(app, eventArgs {
                                 EventName: event::ObjectReplicationNotTracked,
                                 BucketName: bucket.clone(),
                                 Object: objInfo.clone(),
                                 UserAgent: "Internal: [Replication]".to_string(),
-                                Host: app().rt.local_node_name.read().clone(),
+                                Host: app.rt.local_node_name.read().clone(),
                                 ..Default::default()
                             });
                         }
@@ -225,12 +226,12 @@ impl ReplicateObjectInfoAll for ReplicateObjectInfo {
                             replLogIf(ctx, anyhow!("unable to replicate {}/{} ({}). Target ({}) returned {} error on HEAD",
                                 bucket, object, objInfo.VersionID, tgt.EndpointURL(), cerr), &[]);
                             rinfo.Err = Some(Arc::new(cerr));
-                            sendEvent(eventArgs {
+                            sendEventTo(app, eventArgs {
                                 EventName: event::ObjectReplicationNotTracked,
                                 BucketName: bucket.clone(),
                                 Object: objInfo.clone(),
                                 UserAgent: "Internal: [Replication]".to_string(),
-                                Host: app().rt.local_node_name.read().clone(),
+                                Host: app.rt.local_node_name.read().clone(),
                                 ..Default::default()
                             });
                             return;
@@ -308,12 +309,12 @@ impl ReplicateObjectInfoAll for ReplicateObjectInfo {
                         rinfo.ReplicationStatus = replication::Failed.clone();
                         replLogIf(ctx, anyhow!("failed to set replicate options for object {}/{}({}) (target {}) err:{}", bucket, objInfo.Name, objInfo.VersionID, tgt.EndpointURL(), err), &[]);
                         rinfo.Err = Some(Arc::new(err));
-                        sendEvent(eventArgs {
+                        sendEventTo(app, eventArgs {
                             EventName: event::ObjectReplicationNotTracked,
                             BucketName: bucket.clone(),
                             Object: objInfo.clone(),
                             UserAgent: "Internal: [Replication]".to_string(),
-                            Host: app().rt.local_node_name.read().clone(),
+                            Host: app.rt.local_node_name.read().clone(),
                             ..Default::default()
                         });
                         return;

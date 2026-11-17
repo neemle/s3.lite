@@ -266,6 +266,7 @@ impl objectAPIHandlers {
             let getObjectInfo = getObjectInfo.clone();
             let retPerms = retPerms.clone();
             let holdPerms = holdPerms.clone();
+            let appC = self.app;
             move |reader: Box<dyn std::io::Read + Send>, info: untarHeader, object: String| -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<()>> + Send>> {
                 let ctx = ctx.clone();
                 let bucket = bucket.clone();
@@ -402,7 +403,7 @@ impl objectAPIHandlers {
                         return Err(anyhow::Error::new(ObjectLocked::default()));
                     }
 
-                    let dsc = mustReplicate(&ctx, &bucket, &object, getMustReplicateOptions(&metadata, "", replication::StatusType(String::new()), replication::ObjectReplicationType, &opts)).await;
+                    let dsc = mustReplicate(appC, &ctx, &bucket, &object, getMustReplicateOptions(&metadata, "", replication::StatusType(String::new()), replication::ObjectReplicationType, &opts)).await;
                     if dsc.ReplicateAny() {
                         metadata.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicationTimestamp), UTCNow().to_rfc3339_nano());
                         metadata.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicationStatus), dsc.PendingStatus());
@@ -459,9 +460,9 @@ impl objectAPIHandlers {
                     let origETag = objInfo.ETag.clone();
                     objInfo.ETag = getDecryptedETag(&entryReq.Header, &objInfo, false).await;
 
-                    let dsc = mustReplicate(&ctx, &bucket, &object, getMustReplicateOptions(&metadata, "", replication::StatusType(String::new()), replication::ObjectReplicationType, &opts)).await;
+                    let dsc = mustReplicate(appC, &ctx, &bucket, &object, getMustReplicateOptions(&metadata, "", replication::StatusType(String::new()), replication::ObjectReplicationType, &opts)).await;
                     if dsc.ReplicateAny() {
-                        scheduleReplication(&ctx, objInfo.clone(), objectAPI.clone(), dsc, replication::ObjectReplicationType).await;
+                        scheduleReplication(appC, &ctx, objInfo.clone(), objectAPI.clone(), dsc, replication::ObjectReplicationType).await;
                     }
 
                     // Notify object created event.

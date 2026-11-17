@@ -11,7 +11,7 @@ impl ReplicationStats {
     pub async fn getAllLatest(&self, bucketsUsage: &HashMap<String, BucketUsageInfo>) -> Option<HashMap<String, BucketStats>> {
         let r = self;
         // if r == nil { return nil }
-        let peerBucketStatsList = app().notify.notification_sys.GetClusterAllBucketStats(&GlobalContext).await;
+        let peerBucketStatsList = self.app.notify.notification_sys.GetClusterAllBucketStats(&GlobalContext).await;
         let mut bucketsReplicationStats: HashMap<String, BucketStats> = HashMap::with_capacity(bucketsUsage.len());
 
         for bucket in bucketsUsage.keys() {
@@ -89,7 +89,7 @@ impl ReplicationStats {
         for bs in bucketStats.iter() {
             qs.Nodes.extend(bs.QueueStats.Nodes.iter().cloned());
         }
-        qs.Uptime = UTCNow().timestamp() - DateTime::<Utc>::from(*app().life.boot_time).timestamp();
+        qs.Uptime = UTCNow().timestamp() - DateTime::<Utc>::from(*self.app.life.boot_time).timestamp();
 
         let mut ps = ProxyMetric::default();
         for bs in bucketStats.iter() {
@@ -117,7 +117,7 @@ impl ReplicationStats {
     pub async fn getLatestReplicationStats(&self, bucket: &str) -> BucketStats {
         let r = self;
         // if r == nil { return s }
-        let bucketStats = app().notify.notification_sys.GetClusterBucketStats(&GlobalContext, bucket).await;
+        let bucketStats = self.app.notify.notification_sys.GetClusterBucketStats(&GlobalContext, bucket).await;
         r.calculateBucketReplicationStats(bucket, bucketStats)
     }
 
@@ -166,9 +166,9 @@ impl ReplicationStats {
     pub fn getNodeQueueStats(&self, bucket: &str) -> ReplQNodeStats {
         let r = self;
         let mut qs = ReplQNodeStats::default();
-        qs.NodeName = app().rt.local_node_name.read().clone();
-        qs.Uptime = UTCNow().timestamp() - chrono::DateTime::<chrono::Utc>::from(*app().life.boot_time).timestamp();
-        match app().repl.replication_stats.load_full() { Some(grs) => {
+        qs.NodeName = self.app.rt.local_node_name.read().clone();
+        qs.Uptime = UTCNow().timestamp() - chrono::DateTime::<chrono::Utc>::from(*self.app.life.boot_time).timestamp();
+        match self.app.repl.replication_stats.load_full() { Some(grs) => {
             qs.ActiveWorkers = grs.ActiveWorkers();
         } _ => {
             qs.ActiveWorkers = ActiveWorkerStat::default();
@@ -276,9 +276,9 @@ impl ReplicationStats {
     pub fn getNodeQueueStatsSummary(&self) -> ReplQNodeStats {
         let r = self;
         let mut qs = ReplQNodeStats::default();
-        qs.NodeName = app().rt.local_node_name.read().clone();
-        qs.Uptime = UTCNow().timestamp() - chrono::DateTime::<chrono::Utc>::from(*app().life.boot_time).timestamp();
-        qs.ActiveWorkers = currentReplicationStats().ActiveWorkers();
+        qs.NodeName = self.app.rt.local_node_name.read().clone();
+        qs.Uptime = UTCNow().timestamp() - chrono::DateTime::<chrono::Utc>::from(*self.app.life.boot_time).timestamp();
+        qs.ActiveWorkers = currentReplicationStats(&self.app.repl).ActiveWorkers();
         qs.XferStats = HashMap::new();
         qs.QStats = r.qCache.getSiteStats();
         qs.MRFStats = r.mrfStats.Snapshot();

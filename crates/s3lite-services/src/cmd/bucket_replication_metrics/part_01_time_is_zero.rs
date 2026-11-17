@@ -13,12 +13,12 @@ pub use s3lite_types::reloc::replication::{RunningStat, beta, rateMeasurementDat
 /// `s3lite-types`; the pure part is `ActiveWorkerStat::update_from`.
 pub trait ActiveWorkerStatUpdate {
     /// update curr and max workers;
-    fn update(&mut self);
+    fn update(&mut self, repl: &ReplState);
 }
 
 impl ActiveWorkerStatUpdate for ActiveWorkerStat {
-    fn update(&mut self) {
-        let curr = app().repl.replication_pool.GetNonBlocking().map(|pool| pool.ActiveWorkers() as i32).unwrap_or(0);
+    fn update(&mut self, repl: &ReplState) {
+        let curr = repl.replication_pool.GetNonBlocking().map(|pool| pool.ActiveWorkers() as i32).unwrap_or(0);
         self.update_from(curr);
     }
 }

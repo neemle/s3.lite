@@ -262,7 +262,7 @@ impl SiteReplicationSys {
             }
 
             // Send details to other sites for healing
-            let admClient = match state.getAdminClient(dID) {
+            let admClient = match state.getAdminClient(self.deps(), dID) {
                 Ok(c) => c,
                 Err(err) => return Err(wrapSRErr(err).into()),
             };
