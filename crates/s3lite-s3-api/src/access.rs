@@ -10,8 +10,8 @@ use crate::ctx::{new_ctx, Prepared};
 use crate::errors::from_code;
 use s3lite_ctx::Ctx;
 use s3lite_services::cmd::{
-    isRequestPresignedSignatureV4, isRequestSignatureV4, parsePreSignV4, parseSignV4, serviceS3, AppState, authorizeRequestWith,
-    checkKeyValidWith, AuthCtx,
+    isRequestPresignedSignatureV4, isRequestSignatureV4, parseCredentialHeader, parsePreSignV4, parseSignV4, serviceS3, AppState,
+    authorizeRequestWith, checkKeyValidWith, AuthCtx,
 };
 use s3lite_services::internal::{auth, http as xhttp, logger};
 use s3lite_services::vendor::net_http as nh;
@@ -150,6 +150,13 @@ async fn authorize(state: &AppState, ctx: &Ctx, shim: &nh::Request, op: &str) ->
         }
     }
     Err(from_code(verdict))
+}
+
+/// The credential of a browser form (`x-amz-credential`) is in the region of the site as well.
+pub(crate) fn check_form_region(state: &AppState, credential: &str) -> S3Result<()> {
+    let region = state.cfg.site.read().Region();
+    let verdict = parseCredentialHeader(&format!("Credential={credential}"), &region, serviceS3).1;
+    if verdict == ErrAuthorizationHeaderMalformed { Err(from_code(verdict)) } else { Ok(()) }
 }
 
 /// The signing region must be the one of the site (an empty site region accepts any); ListBuckets and GetBucketLocation take

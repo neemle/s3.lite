@@ -31,7 +31,7 @@ impl NameValidation for StrictNames {
 }
 
 /// Virtual-host style addressing: `<bucket>.<domain>` under one of the configured domains is the bucket of the request; any
-/// other host is a path-style host, as is `minio.<domain>` (the reserved name of the server). Built only when the
+/// other host is a path-style host, as is `<reserved bucket>.<domain>` (the reserved name of the server). Built only when the
 /// deployment has domains (`S3LITE_DOMAIN`).
 pub(crate) struct Domains {
     inner: MultiDomain,

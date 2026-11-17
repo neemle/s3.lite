@@ -9,9 +9,10 @@ use axum::body::Body;
 use axum::extract::Request;
 use axum::middleware::{from_fn, from_fn_with_state};
 use axum::response::Response;
-use http::{HeaderName, HeaderValue, StatusCode};
+use http::{HeaderName, HeaderValue};
 use s3lite_services::cmd::AppState;
 use s3lite_services::internal::logger;
+use s3lite_types::reloc::api_errors::{ErrInternalError, ErrServerNotInitialized};
 use s3s::service::S3Service;
 use std::any::Any;
 use std::convert::Infallible;
@@ -36,8 +37,8 @@ pub(crate) fn build(state: &'static AppState, service: S3Service) -> Stack {
         .layer(from_fn(cors::bucket_cors))
         .layer(cors::global_layer(state))
         .layer(from_fn(guard::guard))
-        .layer(from_fn(forward::forward_uploads))
         .layer(from_fn(throttle::throttle))
+        .layer(from_fn(forward::forward_uploads))
         .service(endpoint);
     BoxCloneSyncService::new(stack)
 }
@@ -85,7 +86,7 @@ fn response_of(resp: s3s::HttpResponse) -> Response {
 /// s3s failed in a way that has no S3 error (a broken connection while it read the body).
 fn failed(err: &s3s::HttpError) -> Response {
     logger::Info(&format!("s3s failed: {err}"), &[]);
-    errdoc::bare(StatusCode::INTERNAL_SERVER_ERROR, "InternalError", "We encountered an internal error, please try again.")
+    errdoc::of_code(ErrInternalError)
 }
 
 /// A panic of a handler: logged with its backtrace, answered as an S3 `InternalError` (a service that is not installed
@@ -93,10 +94,10 @@ fn failed(err: &s3s::HttpError) -> Response {
 fn panicked(payload: Box<dyn Any + Send>) -> Response {
     if let Some(not_ready) = s3lite_services::cmd::NotInitialized::from_payload(payload.as_ref()) {
         logger::Info(&format!("request refused: {not_ready}"), &[]);
-        return errdoc::bare(StatusCode::SERVICE_UNAVAILABLE, "XMinioServerNotInitialized", "Server not initialized yet, please try again.");
+        return errdoc::of_code(ErrServerNotInitialized);
     }
     let text = payload.downcast_ref::<String>().cloned().or_else(|| payload.downcast_ref::<&str>().map(|s| (*s).to_string()));
     let stack = std::backtrace::Backtrace::force_capture();
     logger::Error(&format!("panic: {}\n{stack}", text.unwrap_or_default()), &[]);
-    errdoc::bare(StatusCode::INTERNAL_SERVER_ERROR, "InternalError", "We encountered an internal error, please try again.")
+    errdoc::of_code(ErrInternalError)
 }

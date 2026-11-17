@@ -7,7 +7,7 @@
 //! s3s 0.17.0 hands the operation only the form fields it has a typed slot for (no `tagging`, no `x-amz-security-token`, no
 //! MinIO extension fields; spec node "W11 s3s: POST object"): `post_fields` captures the text fields of the form in front
 //! of s3s and they overlay the typed ones.
-use crate::access::identify;
+use crate::access::{check_form_region, identify};
 use crate::call::SharedCall;
 use crate::ctx::{new_ctx, shim_request, Prepared, RequestId};
 use crate::errors::from_code;
@@ -16,6 +16,7 @@ use crate::put::{put_object_as, Origin};
 use http::{HeaderMap, HeaderName, HeaderValue};
 use s3lite_http::internal::http::RemoteAddr;
 use s3lite_services::cmd::{app, getObjectLocation, trimLeadingSlash};
+use s3lite_services::internal::http as xhttp;
 use s3lite_services::s3_client::pkg::tags;
 use s3lite_types::reloc::api_errors::{ErrMalformedPOSTRequest, ErrNotImplemented};
 use s3s::dto::{ETag, PostObjectInput, PostObjectOutput, PutObjectInput, PutObjectOutput};
@@ -142,10 +143,14 @@ fn malformed() -> S3Error {
 async fn sign_in(req: &mut S3Request<PostObjectInput>) -> S3Result<()> {
     let remote = req.extensions.get::<RemoteAddr>().map(|r| r.0.clone()).unwrap_or_default();
     let id = req.extensions.get::<RequestId>().map(|r| r.0.clone());
-    let shim = shim_request(&req.method, &req.uri, &req.headers, &remote);
+    let mut shim = shim_request(&req.method, &req.uri, &req.headers, &remote);
+    xhttp::alias_request_headers(&mut shim.Header);
+    let state = app();
+    if let Some(credential) = req.extensions.get::<FormFields>().and_then(|f| f.0.get("x-amz-credential")) {
+        check_form_region(state, credential)?; // the form is signed for the region of the site
+    }
     let ctx = new_ctx(Origin::POST.api, (&req.input.bucket, &req.input.key), &shim, id);
     let access_key = req.credentials.as_ref().map(|c| c.access_key.clone());
-    let state = app();
     let prepared = Prepared { ctx, shim, state };
     if let Some(call) = req.extensions.get::<SharedCall>() {
         call.identify(&prepared, Origin::POST.api, &req.input.bucket);

@@ -47,17 +47,22 @@ fn deployment_of(upload_id: &str) -> Option<String> {
     text.split_once('.').map(|(deployment, _)| deployment.to_string())
 }
 
+/// The most a forwarded request carries: a part of 5 GiB and the form of a browser upload. The forwarder buffers the body,
+/// as the old chain's did, so what is buffered is bounded (and the throttle has admitted the request).
+const BODY_LIMIT: usize = (5 << 30) + (64 << 20);
+
 /// The request as it came (the client signed the host it used: the Host header goes along) sent to the peer; its answer is
-/// the answer. The forwarder buffers the body, as the old chain's did.
+/// the answer.
 async fn forward(call: &Call, req: Request, site: &(String, String)) -> Response {
     let (parts, body) = req.into_parts();
-    let Ok(bytes) = axum::body::to_bytes(body, usize::MAX).await else {
+    let Ok(bytes) = axum::body::to_bytes(body, BODY_LIMIT).await else {
         return bad_gateway();
     };
     let target = parts.uri.path_and_query().map(|p| p.as_str()).unwrap_or("/");
     let mut out = http::Request::builder().method(parts.method).uri(format!("{}://{}{target}", site.0, site.1));
-    for (name, value) in &parts.headers {
-        out = out.header(name, value);
+    let headers = without_hop_headers(parts.headers);
+    for (name, value) in &headers {
+        out = out.header(name, value); // a repeated header stays repeated
     }
     let (Ok(out), Some(forwarder)) = (out.body(bytes), call.state.infra.forwarder.read().clone()) else {
         return bad_gateway();
@@ -69,8 +74,9 @@ async fn forward(call: &Call, req: Request, site: &(String, String)) -> Response
     resp
 }
 
+/// The headers that describe one connection, not the message (and the length of a body that is sent again with its own).
 fn without_hop_headers(mut headers: HeaderMap) -> HeaderMap {
-    for name in ["connection", "transfer-encoding", "content-length"] {
+    for name in ["connection", "keep-alive", "proxy-connection", "te", "trailer", "transfer-encoding", "upgrade", "content-length"] {
         headers.remove(name);
     }
     headers
@@ -80,4 +86,31 @@ fn bad_gateway() -> Response {
     let mut resp = Response::new(Body::empty());
     *resp.status_mut() = StatusCode::BAD_GATEWAY;
     resp
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_upload_id_names_the_deployment_that_started_it() {
+        let id = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode("deployment-1.6f1a-uuid");
+        assert_eq!(deployment_of(&id).as_deref(), Some("deployment-1"));
+    }
+
+    #[test]
+    fn an_upload_id_that_is_not_ours_names_no_deployment() {
+        assert_eq!(deployment_of("not base64 at all!"), None);
+        assert_eq!(deployment_of(&base64::engine::general_purpose::URL_SAFE_NO_PAD.encode("nodots")), None);
+    }
+
+    #[test]
+    fn hop_by_hop_headers_do_not_travel_back() {
+        let mut h = HeaderMap::new();
+        h.insert("connection", "close".parse().unwrap());
+        h.insert("content-length", "3".parse().unwrap());
+        h.insert("etag", "\"x\"".parse().unwrap());
+        let kept = without_hop_headers(h);
+        assert!(kept.contains_key("etag") && !kept.contains_key("connection") && !kept.contains_key("content-length"));
+    }
 }

@@ -78,6 +78,7 @@ fn count(call: &Call, reject: &Reject) {
 /// Runs the checks in the order of the old chain; the first failure refuses the request.
 pub(crate) fn check(call: &Call) -> Result<(), Reject> {
     let shim = &call.shim;
+    parsable_url(shim)?;
     reserved_metadata(shim)?;
     header_size(shim)?;
     host(call)?;
@@ -87,15 +88,21 @@ pub(crate) fn check(call: &Call) -> Result<(), Reject> {
 }
 
 /// Keys of the reserved metadata prefix are the server's own: a client must not set them (the SSE replication headers of an
-/// upstream peer name the other spelling and are the one exception, as in the old check).
+/// upstream peer name the other spelling and are the one exception; the old check let one of them excuse every other header
+/// of the request, this one only excuses itself).
 fn reserved_metadata(shim: &nh::Request) -> Result<(), Reject> {
-    for key in shim.Header.keys() {
-        if validSSEReplicationHeaders.contains_key(&*to_logical(key)) {
-            return Ok(());
-        }
-        if has_internal_prefix(key) {
-            return Err(Reject::of(ErrUnsupportedMetadata, Counter::None));
-        }
+    let reserved = |key: &&String| !validSSEReplicationHeaders.contains_key(&*to_logical(key)) && has_internal_prefix(key);
+    if shim.Header.keys().any(|key| reserved(&key)) {
+        return Err(Reject::of(ErrUnsupportedMetadata, Counter::None));
+    }
+    Ok(())
+}
+
+/// A request line the URL parser refused has no path in the shim: it is not served (the key s3s would read from it is
+/// not the one the checks below look at).
+fn parsable_url(shim: &nh::Request) -> Result<(), Reject> {
+    if shim.URL.Path.is_empty() {
+        return Err(Reject::noted(ErrInvalidRequest, "the request URL is not valid".to_string()));
     }
     Ok(())
 }
@@ -103,8 +110,8 @@ fn reserved_metadata(shim: &nh::Request) -> Result<(), Reject> {
 /// Headers larger than 8 KiB in all, user-defined metadata larger than 2 KiB.
 fn header_size(shim: &nh::Request) -> Result<(), Reject> {
     let (mut size, mut user) = (0usize, 0usize);
-    for key in shim.Header.keys() {
-        let length = key.len() + shim.Header.Get(key).len();
+    for (key, values) in shim.Header.iter() {
+        let length = key.len() + values.iter().map(String::len).sum::<usize>();
         size += length;
         if userMetadataKeyPrefixes.iter().any(|prefix| stringsHasPrefixFold(key, prefix)) {
             user += length;

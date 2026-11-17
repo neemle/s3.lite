@@ -63,7 +63,8 @@ mod tests {
     use axum::body::Body;
     use axum::extract::Request;
     use http::{header, Method, StatusCode};
-    use s3lite_services::cmd::requestsPool;
+    use s3lite_services::cmd::{errorCodeMapExt, requestsPool, validSSEReplicationHeaders};
+    use s3lite_types::reloc::api_errors::{errorCodes, ErrInvalidResourceName};
     use s3lite_types::reloc::reserved::ReservedMetadataPrefix;
     use std::sync::Arc;
 
@@ -105,7 +106,8 @@ mod tests {
         let (state, stack) = stack_of();
         let (head, body) = answer(&stack, request(Method::GET, "/photos/a/../b", &[])).await;
         assert_eq!(head.status, StatusCode::BAD_REQUEST);
-        assert!(body.contains("<Code>XMinioInvalidResourceName</Code>"), "{body}");
+        let code = errorCodes.ToAPIErr(ErrInvalidResourceName).Code;
+        assert!(body.contains(&format!("<Code>{code}</Code>")), "{body}");
         assert_eq!(state.tele.http_stats.rejectedRequestsInvalid.load(std::sync::atomic::Ordering::SeqCst), 1);
     }
 
@@ -116,6 +118,23 @@ mod tests {
         let (head, body) = answer(&stack, request(Method::PUT, "/photos/cat.png", &[(name.as_str(), "x")])).await;
         assert_eq!(head.status, StatusCode::BAD_REQUEST);
         assert!(body.contains("<Code>InvalidArgument</Code>"), "{body}");
+    }
+
+    #[tokio::test]
+    async fn a_replication_header_does_not_excuse_a_reserved_one() {
+        let (_, stack) = stack_of();
+        let replica = validSSEReplicationHeaders.keys().next().unwrap().clone();
+        let reserved = format!("{ReservedMetadataPrefix}Anything");
+        let headers = [(replica.as_str(), "x"), (reserved.as_str(), "y")];
+        let (head, _) = answer(&stack, request(Method::PUT, "/photos/cat.png", &headers)).await;
+        assert_eq!(head.status, StatusCode::BAD_REQUEST);
+    }
+
+    #[tokio::test]
+    async fn a_url_with_a_broken_escape_is_refused() {
+        let (_, stack) = stack_of();
+        let (head, _) = answer(&stack, request(Method::GET, "/photos/x/%zz/../y", &[])).await;
+        assert_eq!(head.status, StatusCode::BAD_REQUEST);
     }
 
     #[tokio::test]

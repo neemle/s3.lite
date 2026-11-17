@@ -76,6 +76,9 @@ fn close(call: &Call, head: Head, received: &Tally, sent: &Tally) {
     if let Some(tracked) = call.tracked() {
         stats::finish(call.state, &tracked.api, &tracked.stat_bucket, &ended);
     }
+    if call.shim.Method == "OPTIONS" {
+        return; // a CORS preflight is answered by the CORS layer; the old chain did not audit or trace it either
+    }
     audit::log(call, &head.headers, &ended);
     trace::publish(call, &head.headers, &ended);
 }

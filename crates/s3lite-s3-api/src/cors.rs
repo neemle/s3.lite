@@ -76,6 +76,7 @@ fn on_global_path(mut resp: Response) -> Response {
     let Some(allowed) = allowed else { return resp };
     if allowed.as_bytes() == b"null" {
         resp.headers_mut().insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*"));
+        resp.headers_mut().remove(header::ACCESS_CONTROL_ALLOW_CREDENTIALS); // `*` is no answer to a credentialed request
     }
     // the identity headers are added by the envelope, outside of this layer
     let mut names: Vec<&str> = resp.headers().keys().map(HeaderName::as_str).filter(|n| !n.starts_with("access-control-")).collect();
@@ -160,9 +161,25 @@ fn strip_cors(mut resp: Response) -> Response {
     for name in names {
         resp.headers_mut().remove(name);
     }
+    let kept: Vec<String> = resp
+        .headers()
+        .get_all(header::VARY)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(','))
+        .map(str::trim)
+        .filter(|t| !t.is_empty() && !CORS_VARY.iter().any(|name| t.eq_ignore_ascii_case(name)))
+        .map(str::to_string)
+        .collect();
     resp.headers_mut().remove(header::VARY);
+    if !kept.is_empty() {
+        set(resp.headers_mut(), header::VARY, &kept.join(", "));
+    }
     resp
 }
+
+/// The request headers a CORS answer varies on (the global policy adds them to `Vary`).
+const CORS_VARY: [&str; 3] = ["origin", "access-control-request-method", "access-control-request-headers"];
 
 /// A comma-separated header list as trimmed, non-empty values.
 fn split_and_trim(s: &str) -> Vec<String> {

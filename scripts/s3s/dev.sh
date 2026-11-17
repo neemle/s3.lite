@@ -4,7 +4,7 @@
 # and the smoke clients pointed at it. Containers are named <n>-dev-*, the clients and scripts come from the synced tree.
 #   S3LITE_REMOTE_NAME=<n> scripts/s3s/dev.sh up              (re)start a fresh single-drive server with S3LITE_S3S=on
 #   S3LITE_REMOTE_NAME=<n> scripts/s3s/dev.sh aws [args...]   aws-cli against it (e.g. s3api put-object ... --debug); files in /f
-#   S3LITE_REMOTE_NAME=<n> scripts/s3s/dev.sh cases aws|boto|chunked   the smoke case scripts against it
+#   S3LITE_REMOTE_NAME=<n> scripts/s3s/dev.sh cases aws|boto|chunked|auth   the smoke case scripts against it (auth: no S3LITE_DOMAIN, so no virtual-host cases)
 #   S3LITE_REMOTE_NAME=<n> scripts/s3s/dev.sh logs | down
 # `aws` mounts /tmp/<n>-files of the server as /f. Run the sync first (any scripts/dkr.sh call) so the case scripts are current.
 set -euo pipefail
@@ -26,9 +26,9 @@ aws) shift; mkdir -p "/tmp/$N-files"
 cases)
   case "$2" in
   aws) exec docker run --rm --network "$P-net" --entrypoint bash -v "$S:/smoke:ro" $KEY -e EP="$EP" -e SSE=1 amazon/aws-cli /smoke/aws_cases.sh;;
-  boto|chunked)
+  boto|chunked|auth)
     docker image inspect "$N-py" >/dev/null 2>&1 || printf 'FROM python:3.12-slim\nRUN pip install -q --no-cache-dir boto3 requests crc32c paramiko pyjwt cryptography\n' | docker build -q -t "$N-py" - >/dev/null
-    f=boto_cases.py; [ "$2" = chunked ] && f=chunked_cases.py
+    f=boto_cases.py; [ "$2" = chunked ] && f=chunked_cases.py; [ "$2" = auth ] && f=auth_cases.py
     exec docker run --rm --network "$P-net" -v "$S:/smoke:ro" -e EP="$EP" -e AK=smokeadmin -e SK=smokesecret123 "$N-py" python -u "/smoke/$f";;
   esac;;
 logs) docker logs "$P-s1" 2>&1 | tail -${2:-60};;

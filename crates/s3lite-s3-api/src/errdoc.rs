@@ -14,23 +14,22 @@ const DOCUMENT_LIMIT: u64 = 64 << 10;
 
 /// The reply for an API error code of the table: the S3 error document, with the request id of the call.
 pub(crate) fn reply(call: &Call, code: APIErrorCode, note: Option<&str>) -> Response {
+    code_document(code, note, &identity(call, ""))
+}
+
+/// The reply for an API error code without the identity of a call (the envelope adds it).
+pub(crate) fn of_code(code: APIErrorCode) -> Response {
+    code_document(code, None, "")
+}
+
+fn code_document(code: APIErrorCode, note: Option<&str>, identity: &str) -> Response {
     let err = errorCodes.ToAPIErr(code);
     let message = match note {
         Some(note) => format!("{} ({note})", err.Description),
         None => err.Description.clone(),
     };
     let status = StatusCode::from_u16(err.HTTPStatusCode as u16).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-    document(call, status, &err.Code, &message)
-}
-
-/// An error document with the given code and message.
-pub(crate) fn document(call: &Call, status: StatusCode, code: &str, message: &str) -> Response {
-    xml_response(status, code, message, &identity(call, ""))
-}
-
-/// An error document without the identity of a call (the envelope adds it to every reply that is a document).
-pub(crate) fn bare(status: StatusCode, code: &str, message: &str) -> Response {
-    xml_response(status, code, message, "")
+    xml_response(status, &err.Code, &message, identity)
 }
 
 fn xml_response(status: StatusCode, code: &str, message: &str, identity: &str) -> Response {
@@ -90,8 +89,12 @@ fn is_document(resp: &Response) -> bool {
     xml && resp.status().as_u16() >= 400 && resp.body().size_hint().exact().is_some_and(|n| n > 0 && n <= DOCUMENT_LIMIT)
 }
 
+/// The text as XML character data: the markup characters escaped, the control characters XML 1.0 cannot carry dropped (a
+/// path of a request may hold any byte).
 fn escape(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&apos;")
+    let allowed = |c: &char| !c.is_control() || matches!(c, '\t' | '\n' | '\r');
+    let clean: String = s.chars().filter(allowed).collect();
+    clean.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&apos;")
 }
 
 #[cfg(test)]
@@ -117,8 +120,14 @@ mod tests {
     }
 
     #[test]
+    fn a_control_character_of_a_path_is_dropped() {
+        assert_eq!(escape("/b/\u{1}k\u{7f}"), "/b/k");
+        assert_eq!(escape("a\tb"), "a\tb");
+    }
+
+    #[test]
     fn markup_in_a_message_is_escaped() {
-        let resp = bare(StatusCode::BAD_REQUEST, "InvalidRequest", "a <b> & \"c\"");
+        let resp = xml_response(StatusCode::BAD_REQUEST, "InvalidRequest", "a <b> & \"c\"", "");
         assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
         assert_eq!(resp.headers().get(header::CONTENT_TYPE).unwrap(), "application/xml");
         assert_eq!(escape("a <b> & \"c\""), "a &lt;b&gt; &amp; &quot;c&quot;");

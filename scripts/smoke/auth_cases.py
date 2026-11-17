@@ -118,6 +118,17 @@ def service_account():
     denied("svcacct/deleted", lambda: svc.get_object(Bucket=B, Key="a/obj"), "InvalidAccessKeyId")
 
 
+def expired_credentials():
+    until = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(seconds=5)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    r = admin("PUT", "/service-accounts", {"targetUser": BOB, "accessKey": "platexp1", "secretKey": "platexp-secret1", "expiration": until})
+    res("expired/add", r.status_code == 200, (r.status_code, r.text))
+    short = s3("platexp1", "platexp-secret1")
+    res("expired/works-before", short.get_object(Bucket=B, Key="a/obj")["Body"].read() == b"hello")
+    time.sleep(8)
+    denied("expired/refused-after", lambda: short.get_object(Bucket=B, Key="a/obj"))
+    admin("DELETE", "/service-accounts/platexp1")
+
+
 def anonymous():
     root = s3()
     url = f"{EP}/{B}"
@@ -300,7 +311,7 @@ def cleanup():
     res("cleanup/policy", admin("DELETE", "/policies/plat-ro").status_code == 200)
 
 
-for part in (setup, iam_user, sts_credentials, service_account, anonymous, presigned_v4, sigv2, clock_skew, region, virtual_host,
+for part in (setup, iam_user, sts_credentials, service_account, expired_credentials, anonymous, presigned_v4, sigv2, clock_skew, region, virtual_host,
              error_documents, reply_headers, cors, limits, cleanup):
     try:
         part()
