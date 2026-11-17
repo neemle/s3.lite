@@ -307,5 +307,5 @@ pub fn adminRoutes(app: &'static AppState, enableConfigOps: bool) -> axum::Route
 	// If none of the routes match add default error handler routes
 	adminRouter.wrap_all(|h| httpTracerMiddleware(app, addCustomHeadersMiddleware(&app.rt, h)));
 	adminRouter.traced(super::super::rest_kit::TraceCfg { app, internode: false });
-	adminRouter.into_router()
+	adminRouter.into_router().merge(super::super::api_v1::apiV1Routes(app))
 }

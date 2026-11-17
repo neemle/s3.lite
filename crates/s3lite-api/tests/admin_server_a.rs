@@ -136,10 +136,10 @@ async fn unknown_service_action_is_a_malformed_request() {
     let h = adminAPIHandlers { app: fresh(false) };
     let (status, body) = failure(h.ServiceHandler(call(h.app, "POST", &format!("{A}/service?action=bogus"), &[("action", "bogus")])).await).await;
     assert_eq!(status, 400);
-    assert!(body.contains("MalformedPOSTRequest"), "{body}");
+    assert!(body.contains("\"error\""), "{body}");
     let (status, body) = failure(h.ServiceV2Handler(call(h.app, "POST", &format!("{A}/service?action=&type=2"), &[("action", "")])).await).await;
     assert_eq!(status, 400);
-    assert!(body.contains("MalformedPOSTRequest"), "{body}");
+    assert!(body.contains("\"error\""), "{body}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

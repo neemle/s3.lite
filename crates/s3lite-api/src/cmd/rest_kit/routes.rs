@@ -170,8 +170,18 @@ impl RouteTable {
         }
     }
 
-    /// The axum router of the table.
+    /// The axum router of the table, with the reply for a path no route has.
     pub fn into_router(self) -> axum::Router {
+        let missing = self.missing_group();
+        self.into_routes().fallback(move |req: Request| async move { dispatch_missing(&missing, req).await })
+    }
+
+    fn missing_group(&self) -> Arc<Group> {
+        Arc::new(Group { entries: Vec::new(), not_found: self.not_found.clone(), method_not_allowed: self.method_not_allowed.clone(), trace: self.trace })
+    }
+
+    /// The axum router of the routes only (to be merged into a router that has the fallback).
+    pub fn into_routes(self) -> axum::Router {
         let RouteTable { prefix: _, entries: _, not_found, method_not_allowed, trace } = &self;
         let trace = *trace;
         let (not_found, method_not_allowed) = (not_found.clone(), method_not_allowed.clone());
@@ -184,8 +194,7 @@ impl RouteTable {
             let route = axum::routing::any(dispatch).with_state(group);
             router = router.route(&path, if compress { route.layer(compression()) } else { route });
         }
-        let missing = Arc::new(Group { entries: Vec::new(), not_found, method_not_allowed, trace });
-        router.fallback(move |req: Request| async move { dispatch_missing(&missing, req).await })
+        router
     }
 }
 

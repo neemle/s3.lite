@@ -144,7 +144,7 @@ pub fn healthMetricsSurfaces(app: &'static AppState) -> Vec<xhttp::Surface> {
 /// The authentication is the SigV4 check the handlers do (existing mc and madmin clients keep working).
 pub fn managementSurfaces(app: &'static AppState) -> Vec<xhttp::Surface> {
     vec![
-        xhttp::Surface::new("admin", &["/minio/admin/"], guardedLayers(adminRoutes(app, true))),
+        xhttp::Surface::new("admin", &["/minio/admin/", "/api/v1/"], guardedLayers(adminRoutes(app, true))),
         xhttp::Surface::new("kms", &["/minio/kms/"], guardedLayers(kmsRoutes(app))),
     ]
 }
