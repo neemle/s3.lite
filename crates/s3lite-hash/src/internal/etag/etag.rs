@@ -94,11 +94,10 @@ impl ETag {
 
         let e = &self.0;
         let n = e.iter().position(|&c| c == b'-').unwrap();
-        let parts: isize = match String::from_utf8_lossy(&e[n + 1..]).parse() {
-            Ok(p) => p,
-            Err(err) => panic!("{}", err), // malformed ETag
-        };
-        parts
+        // malformed ETag
+        String::from_utf8_lossy(&e[n + 1..])
+            .parse()
+            .unwrap_or_else(|err| panic!("{err}"))
     }
 
     // Format returns an ETag that is formatted as specified
@@ -160,9 +159,8 @@ impl Tagger for ETag {
 // as ETag, if set. If no Content-MD5 header is set
 // it returns an empty ETag and no error.
 pub fn FromContentMD5(h: &crate::vendor::net_http::Header) -> Result<ETag> {
-    let v = match h.get("Content-Md5") {
-        None => return Ok(ETag(Vec::new())),
-        Some(v) => v,
+    let Some(v) = h.get("Content-Md5") else {
+        return Ok(ETag(Vec::new()));
     };
     let v0 = v.first().map(std::string::String::as_str).unwrap_or("");
     if v0 == "" {
@@ -371,7 +369,7 @@ mod dare_tests {
         bad[20] ^= 1;
         assert!(dareDecryptBuffer(&key, &bad).is_err());
         assert!(dareDecryptBuffer(&key, &sealed[..sealed.len() - 1]).is_err());
-        assert!(dareDecryptBuffer(&key, &[sealed.clone(), vec![0u8]].concat()).is_err());
+        assert!(dareDecryptBuffer(&key, &[sealed, vec![0u8]].concat()).is_err());
         assert!(dareDecryptBuffer(&key, &seal(&key, &etag, false)).is_err()); // 2.0 stream without final package
     }
 }

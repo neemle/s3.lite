@@ -137,18 +137,12 @@ pub fn NewChecksumWithType(alg: ChecksumType, value: &str) -> Option<Checksum> {
         if valSplit.len() != 2 {
             return None;
         }
-        let nParts = match valSplit[1].parse::<i64>() {
-            Err(_) => return None,
-            Ok(n) => n,
-        };
+        let nParts = valSplit[1].parse::<i64>().ok()?;
         value = valSplit[0].to_string();
         alg |= ChecksumMultipart;
         wantParts = nParts;
     }
-    let bvalue = match base64::engine::general_purpose::STANDARD.decode(&value) {
-        Err(_) => return None,
-        Ok(v) => v,
-    };
+    let bvalue = base64::engine::general_purpose::STANDARD.decode(&value).ok()?;
     let c = Checksum { Type: alg, Encoded: value, Raw: bvalue, WantParts: wantParts };
     if !c.Valid() {
         return None;
@@ -187,7 +181,7 @@ impl Checksum {
                 checksums = self.WantParts;
             }
             // Ensure we don't divide by 0:
-            if self.Type.RawByteLen() == 0 || parts.len() % self.Type.RawByteLen() != 0 {
+            if self.Type.RawByteLen() == 0 || !parts.len().is_multiple_of(self.Type.RawByteLen()) {
                 hashLogIf(CancellationToken::new(), anyhow!("internal error: Unexpected checksum length: {}, each checksum {}", parts.len(), self.Type.RawByteLen()));
                 checksums = 0;
                 parts = &[];
@@ -353,9 +347,8 @@ pub fn AddChecksumHeader(w: &mut dyn crate::vendor::net_http::ResponseWriter, c:
             w.Set(xhttp::AmzChecksumType, v);
             continue;
         }
-        let cksum = match NewChecksumString(k, v) {
-            None => continue,
-            Some(c) => c,
+        let Some(cksum) = NewChecksumString(k, v) else {
+            continue;
         };
         if cksum.Valid() {
             w.Set(cksum.Type.Key(), v);

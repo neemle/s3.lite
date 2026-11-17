@@ -52,10 +52,7 @@ impl Read for Checker {
     // Read satisfies io.Reader
     fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
         let res = self.r.read(p);
-        let n = match &res {
-            Ok(n) => *n,
-            Err(_) => 0,
-        };
+        let n = *res.as_ref().unwrap_or(&0);
         if n > 0 {
             self.h.update(&p[..n]);
         }
@@ -64,7 +61,7 @@ impl Read for Checker {
         if is_eof {
             let got = self.h.box_clone().finalize().to_vec();
             if got != self.want {
-                return Err(std::io::Error::new(std::io::ErrorKind::Other, ErrInvalidChecksum.clone()));
+                return Err(std::io::Error::other(ErrInvalidChecksum.clone()));
             }
             return Ok(n);
         }

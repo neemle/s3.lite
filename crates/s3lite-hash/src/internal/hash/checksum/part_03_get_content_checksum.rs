@@ -80,10 +80,9 @@ pub fn GetContentChecksum(h: &crate::vendor::net_http::Header) -> Result<Option<
         }
         return Err(Error::from(ErrInvalidChecksum.clone()));
     }
-    match NewChecksumWithType(t, &s) {
-        None => Err(Error::from(ErrInvalidChecksum.clone())),
-        Some(cksum) => Ok(Some(cksum)),
-    }
+    NewChecksumWithType(t, &s)
+        .map(Some)
+        .ok_or_else(|| Error::from(ErrInvalidChecksum.clone()))
 }
 
 // getContentChecksum returns content checksum type and value.

@@ -61,10 +61,7 @@ impl Reader {
 
     // AddServerSideChecksumHasher adds a new hasher for computing the server-side checksum.
     pub fn AddServerSideChecksumHasher(&self, t: ChecksumType) {
-        let h = match t.Hasher() {
-            None => return,
-            Some(h) => h,
-        };
+        let Some(h) = t.Hasher() else { return };
         let mut st = self.state.lock();
         st.ServerSideHasher = Some(h);
         st.ServerSideChecksumType = t;
@@ -110,7 +107,7 @@ impl Reader {
         if st.disableMD5 {
             return st.checksum.0.clone();
         }
-        st.eTag().0.clone()
+        st.eTag().0
     }
 
     // SHA256 returns the SHA256 checksum set as reference value.
@@ -175,10 +172,7 @@ impl ReaderState {
     }
 
     fn addNonTrailingChecksum(&mut self, cs: Option<&Checksum>, ignoreValue: bool) -> Result<()> {
-        let cs = match cs {
-            None => return Ok(()),
-            Some(cs) => cs,
-        };
+        let Some(cs) = cs else { return Ok(()) };
         self.contentHash = cs.clone();
         if ignoreValue {
             // Do not validate, but allow for transfer
@@ -233,7 +227,7 @@ impl ReaderState {
             h.update(&p[..n]);
         }
 
-        let other = |e: Box<dyn std::error::Error + Send + Sync>| std::io::Error::new(std::io::ErrorKind::Other, e);
+        let other = |e: Box<dyn std::error::Error + Send + Sync>| std::io::Error::other(e);
 
         if isEOF {
             // Verify content SHA256, if set.

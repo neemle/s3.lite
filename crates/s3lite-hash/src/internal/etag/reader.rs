@@ -58,10 +58,7 @@ pub struct wrapReader {
 // ETag returns the ETag of the underlying Tagger.
 impl Tagger for wrapReader {
     fn ETag(&self) -> ETag {
-        match &self.Tagger {
-            None => ETag(Vec::new()),
-            Some(t) => t.ETag(),
-        }
+        self.Tagger.as_ref().map_or_else(|| ETag(Vec::new()), |t| t.ETag())
     }
 }
 

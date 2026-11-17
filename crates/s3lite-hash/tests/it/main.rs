@@ -1,5 +1,8 @@
 //! Integration tests of s3lite-hash: public contract only (`s3lite_hash::internal::{etag, hash}`).
-#![allow(clippy::cognitive_complexity)] // assertion tables: every assert! macro counts as a branch
+#![expect(
+    clippy::cognitive_complexity,
+    reason = "assertion tables: every assert! macro counts as a branch"
+)]
 mod checker;
 mod checksum_codec;
 mod checksum_headers;

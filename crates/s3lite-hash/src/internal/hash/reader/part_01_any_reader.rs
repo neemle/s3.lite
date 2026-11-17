@@ -219,25 +219,19 @@ pub fn NewReader(ctx: &Ctx, src: Box<dyn AnyReader>, size: i64, md5Hex: &str, sh
 }
 
 pub fn newReader(ctx: CancellationToken, src: Box<dyn AnyReader>, size: i64, md5Hex: &str, sha256Hex: &str, actualSize: i64, disableMD5: bool, forceMD5: Vec<u8>) -> Result<Reader> {
-    let MD5 = match hex::decode(md5Hex) {
-        Ok(v) => v,
-        Err(_) => {
-            return Err(Error::from(BadDigest {
-                // TODO(aead): Return an error that indicates that an invalid ETag has been specified
-                ExpectedMD5: md5Hex.to_string(),
-                CalculatedMD5: "".to_string(),
-            }));
-        }
+    let Ok(MD5) = hex::decode(md5Hex) else {
+        return Err(Error::from(BadDigest {
+            // TODO(aead): Return an error that indicates that an invalid ETag has been specified
+            ExpectedMD5: md5Hex.to_string(),
+            CalculatedMD5: String::new(),
+        }));
     };
-    let SHA256 = match hex::decode(sha256Hex) {
-        Ok(v) => v,
-        Err(_) => {
-            return Err(Error::from(SHA256Mismatch {
-                // TODO(aead): Return an error that indicates that an invalid Content-SHA256 has been specified
-                ExpectedSHA256: sha256Hex.to_string(),
-                CalculatedSHA256: "".to_string(),
-            }));
-        }
+    let Ok(SHA256) = hex::decode(sha256Hex) else {
+        return Err(Error::from(SHA256Mismatch {
+            // TODO(aead): Return an error that indicates that an invalid Content-SHA256 has been specified
+            ExpectedSHA256: sha256Hex.to_string(),
+            CalculatedSHA256: String::new(),
+        }));
     };
 
     let mut src = src;
@@ -268,8 +262,8 @@ pub fn newReader(ctx: CancellationToken, src: Box<dyn AnyReader>, size: i64, md5
             return Err(Error::from(SizeMismatch { Want: rsize, Got: size }));
         }
 
-        r.checksum = etag::ETag(MD5.clone());
-        r.contentSHA256 = SHA256.clone();
+        r.checksum = etag::ETag(MD5);
+        r.contentSHA256 = SHA256;
         if rsize < 0 && size >= 0 {
             let old = std::mem::replace(&mut r.src, Box::new(PlainReader(Box::new(std::io::empty()))));
             let shared = Arc::new(PMutex::new(old));
@@ -291,7 +285,7 @@ pub fn newReader(ctx: CancellationToken, src: Box<dyn AnyReader>, size: i64, md5
         let r = ioutil::HardLimitReader(Box::new(SharedAny(shared.clone())), size);
         if !disableMD5 {
             if !isTagger {
-                src = Box::new(EtagReader(etag::NewReader(ctx.clone(), Box::new(AsyncAdapter(r)), etag::ETag(MD5.clone()), &forceMD5)));
+                src = Box::new(EtagReader(etag::NewReader(ctx, Box::new(AsyncAdapter(r)), etag::ETag(MD5.clone()), &forceMD5)));
             } else {
                 src = Box::new(EtagWrapReader(etag::Wrap(Box::new(AsyncAdapter(r)), Some(Arc::new(SharedAny(shared))))));
             }
@@ -300,7 +294,7 @@ pub fn newReader(ctx: CancellationToken, src: Box<dyn AnyReader>, size: i64, md5
         }
     } else if !src.isTagger()
         && !disableMD5 {
-            src = Box::new(EtagReader(etag::NewReader(ctx.clone(), Box::new(AsyncAdapter(PlainReader2(src))), etag::ETag(MD5.clone()), &forceMD5)));
+            src = Box::new(EtagReader(etag::NewReader(ctx, Box::new(AsyncAdapter(PlainReader2(src))), etag::ETag(MD5.clone()), &forceMD5)));
         }
     let mut h: Option<Box<dyn DynDigest + Send>> = None;
     if SHA256.len() != 0 {
