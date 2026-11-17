@@ -127,18 +127,18 @@ impl testLogger {
             match self.action.load(Ordering::SeqCst) {
                 errorMessage => {
                     logf = Box::new(|s| {
-                        let _ = writeln!(std::io::stderr(), "{}", s);
+                        let _ = writeln!(std::io::stderr(), "{s}");
                     });
                 }
                 fatalMessage => {
                     logf = Box::new(|s| {
-                        let _ = writeln!(std::io::stderr(), "{}", s);
+                        let _ = writeln!(std::io::stderr(), "{s}");
                     });
                     deferExit = true;
                 }
                 _ => {
                     logf = Box::new(|s| {
-                        let _ = writeln!(std::io::stdout(), "{}", s);
+                        let _ = writeln!(std::io::stdout(), "{s}");
                     });
                 }
             }
@@ -156,7 +156,7 @@ impl testLogger {
                             if i == 0 && m.contains("logger.go:") {
                                 continue;
                             }
-                            msg += &format!("\n{}", m);
+                            msg += &format!("\n{m}");
                         }
                         logf(msg);
                     }

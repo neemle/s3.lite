@@ -17,7 +17,7 @@ use super::*;
 
 impl Target {
     pub fn validate(&self) -> Result<()> {
-        if self.kconfig.Brokers.len() == 0 {
+        if self.kconfig.Brokers.is_empty() {
             return Err(anyhow!("no broker address found"));
         }
         for b in self.kconfig.Brokers.iter() {
@@ -60,7 +60,7 @@ impl Target {
 
     // Init initialize kafka target
     pub async fn Init(self: &Arc<Self>, ctx: &Ctx) -> Result<()> {
-        let ctx: tokio_util::sync::CancellationToken = ctx.to_token().clone();
+        let ctx: tokio_util::sync::CancellationToken = ctx.to_token();
         if !self.kconfig.Enabled {
             return Ok(());
         }
@@ -87,11 +87,11 @@ impl Target {
         let ctx = ctx.child_token();
         *self.store.write() = Some(queueStore.clone());
         *self.storeCtxCancel.lock() = Some(ctx.clone());
-        store::StreamItems(queueStore.clone() as Arc<dyn store::Store<Value>>, self.clone(), ctx.clone(), {
+        store::StreamItems(queueStore as Arc<dyn store::Store<Value>>, self.clone(), ctx, {
             let f = self.kconfig.LogOnce.clone();
             let lg: crate::internal::logger::LogOnce = Arc::new(move |c, e, id, _| {
                 if let (Some(f), Some(e)) = (&f, e) {
-                    f(c.to_token().clone(), e, id);
+                    f(c.to_token(), e, id);
                 }
             });
             lg
@@ -109,10 +109,7 @@ impl Target {
             (logCh, tracked)
         };
 
-        let logCh = match logCh {
-            None => return,
-            Some(c) => c,
-        };
+        let Some(logCh) = logCh else { return };
 
         // Create a routine which sends json logs received
         // from an internal channel.
@@ -186,11 +183,7 @@ impl Target {
             return Ok(());
         }
         let g = self.logCh.read();
-        let (tx, _) = match &*g {
-            // We are closing...
-            None => return Ok(()),
-            Some(c) => c,
-        };
+        let Some((tx, _)) = &*g else { return Ok(()) };
 
         match tx.try_send(entry) {
             Ok(()) => {}
@@ -305,20 +298,19 @@ impl crate::internal::logger::Target for Target {
         Target::Stats(self)
     }
     async fn Init(&self, ctx: &Ctx) -> Result<()> {
-        let me = match self.selfRef.get().and_then(std::sync::Weak::upgrade) {
-            Some(me) => me,
-            None => return Err(anyhow!("target was not created by New")),
+        let Some(me) = self.selfRef.get().and_then(std::sync::Weak::upgrade) else {
+            return Err(anyhow!("target was not created by New"));
         };
         Target::Init(&me, ctx).await
     }
     fn IsOnline(&self, ctx: &Ctx) -> bool {
-        Target::IsOnline(self, ctx.to_token().clone())
+        Target::IsOnline(self, ctx.to_token())
     }
     fn Cancel(&self) {
         Target::Cancel(self)
     }
     fn Send(&self, ctx: &Ctx, entry: &dyn std::any::Any) -> Result<()> {
-        Target::Send(self, ctx.to_token().clone(), entryToValue(entry)?)
+        Target::Send(self, ctx.to_token(), entryToValue(entry)?)
     }
     fn Type(&self) -> types::TargetType {
         Target::Type(self)

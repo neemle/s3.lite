@@ -48,18 +48,18 @@ pub fn lookupLoggerWebhookConfig(scfg: &config::Config, mut cfg: Config) -> Resu
         let maxRetryCfgVal = getCfgVal(EnvLoggerWebhookMaxRetry, &k, &kv.Get(MaxRetry));
         let maxRetry: isize = maxRetryCfgVal.parse()?;
         if maxRetry < 0 {
-            return Err(anyhow!("invalid {} max_retry", maxRetryCfgVal));
+            return Err(anyhow!("invalid {maxRetryCfgVal} max_retry"));
         }
         let retryIntervalCfgVal = getCfgVal(EnvLoggerWebhookRetryInterval, &k, &kv.Get(RetryInterval));
         let retryInterval = parse_signed_duration(&retryIntervalCfgVal)?;
         if retryInterval > SignedDuration(60_000_000_000) {
-            return Err(anyhow!("maximum allowed value for retry interval is '1m': {}", retryIntervalCfgVal));
+            return Err(anyhow!("maximum allowed value for retry interval is '1m': {retryIntervalCfgVal}"));
         }
 
         let httpTimeoutCfgVal = getCfgVal(EnvLoggerWebhookHTTPTimeout, &k, &kv.Get(httpTimeout));
         let httpTimeoutVal = parse_signed_duration(&httpTimeoutCfgVal)?;
         if httpTimeoutVal < SignedDuration(1_000_000_000) {
-            return Err(anyhow!("minimum value allowed for http_timeout is '1s': {}", httpTimeoutVal));
+            return Err(anyhow!("minimum value allowed for http_timeout is '1s': {httpTimeoutVal}"));
         }
 
         cfg.HTTP.insert(
@@ -121,19 +121,19 @@ pub fn lookupAuditWebhookConfig(scfg: &config::Config, mut cfg: Config) -> Resul
         let maxRetryCfgVal = getCfgVal(EnvAuditWebhookMaxRetry, &k, &kv.Get(MaxRetry));
         let maxRetry: isize = maxRetryCfgVal.parse()?;
         if maxRetry < 0 {
-            return Err(anyhow!("invalid {} max_retry", maxRetryCfgVal));
+            return Err(anyhow!("invalid {maxRetryCfgVal} max_retry"));
         }
 
         let retryIntervalCfgVal = getCfgVal(EnvAuditWebhookRetryInterval, &k, &kv.Get(RetryInterval));
         let retryInterval = parse_signed_duration(&retryIntervalCfgVal)?;
         if retryInterval > SignedDuration(60_000_000_000) {
-            return Err(anyhow!("maximum allowed value for retry interval is '1m': {}", retryIntervalCfgVal));
+            return Err(anyhow!("maximum allowed value for retry interval is '1m': {retryIntervalCfgVal}"));
         }
 
         let httpTimeoutCfgVal = getCfgVal(EnvAuditWebhookHTTPTimeout, &k, &kv.Get(httpTimeout));
         let httpTimeoutVal = parse_signed_duration(&httpTimeoutCfgVal)?;
         if httpTimeoutVal < SignedDuration(1_000_000_000) {
-            return Err(anyhow!("minimum value allowed for http_timeout is '1s': {}", httpTimeoutVal));
+            return Err(anyhow!("minimum value allowed for http_timeout is '1s': {httpTimeoutVal}"));
         }
 
         cfg.AuditWebhook.insert(

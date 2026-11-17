@@ -45,10 +45,7 @@ pub(super) fn block_on<F: std::future::Future>(f: F) -> F::Output {
 
 // os.IsNotExist
 pub(super) fn isNotExist(err: &Error) -> bool {
-    match err.downcast_ref::<std::io::Error>() {
-        Some(e) => e.kind() == std::io::ErrorKind::NotFound,
-        None => false,
-    }
+    err.downcast_ref::<std::io::Error>().is_some_and(|e| e.kind() == std::io::ErrorKind::NotFound)
 }
 
 // maxWorkers is the maximum number of concurrent http loggers
@@ -215,7 +212,7 @@ impl Target {
 
     // Init validate and initialize the http target
     pub async fn Init(self: &Arc<Self>, ctx: &Ctx) -> Result<()> {
-        let ctx: tokio_util::sync::CancellationToken = ctx.to_token().clone();
+        let ctx: tokio_util::sync::CancellationToken = ctx.to_token();
         if self.config.QueueDir != "" {
             let me = self.clone();
             return self.initQueueOnce.DoWithContext(ctx, move |c| async move { me.initDiskStore(c).await }).await;
@@ -248,11 +245,11 @@ impl Target {
             let c = ctx.clone();
             tokio::task::spawn_blocking(move || me.startQueueProcessor(c, true));
         }
-        store::StreamItems(queueStore.clone() as Arc<dyn store::Store<Value>>, self.clone(), ctx.clone(), {
+        store::StreamItems(queueStore as Arc<dyn store::Store<Value>>, self.clone(), ctx, {
             let f = self.config.LogOnceIf.clone();
             let lg: crate::internal::logger::LogOnce = Arc::new(move |c, e, id, _| {
                 if let (Some(f), Some(e)) = (&f, e) {
-                    f(c.to_token().clone(), e, id);
+                    f(c.to_token(), e, id);
                 }
             });
             lg
@@ -267,7 +264,7 @@ impl Target {
         *self.lastStarted.lock() = Instant::now();
         {
             let me = self.clone();
-            let c = ctx.clone();
+            let c = ctx;
             tokio::task::spawn_blocking(move || me.startQueueProcessor(c, true));
         }
         Ok(())

@@ -283,7 +283,7 @@ pub fn lookupAuditKafkaConfig(scfg: &config::Config, mut cfg: Config) -> Result<
         }
         let mut brokers: Vec<xnet::Host> = Vec::new();
         let kafkaBrokers = getCfgVal(EnvKafkaBrokers, &k, &kv.Get(KafkaBrokers));
-        if kafkaBrokers.len() == 0 {
+        if kafkaBrokers.is_empty() {
             return Err(config::Errorf("kafka 'brokers' cannot be empty".to_string()).into());
         }
         for s in kafkaBrokers.split(config::ValueSeparator) {

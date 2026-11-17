@@ -218,7 +218,7 @@ fn serve(mut conn: std::net::TcpStream, reqs: Arc<Mutex<Vec<Req>>>, status: u16,
         buf.drain(..split + 4 + len);
         reqs.lock().push(Req { head, body });
         std::thread::sleep(delay);
-        let resp = format!("HTTP/1.1 {} X\r\nContent-Length: 0\r\n\r\n", status);
+        let resp = format!("HTTP/1.1 {status} X\r\nContent-Length: 0\r\n\r\n");
         if conn.write_all(resp.as_bytes()).is_err() {
             return;
         }
