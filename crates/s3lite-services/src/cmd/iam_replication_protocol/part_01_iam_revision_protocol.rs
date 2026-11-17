@@ -16,7 +16,6 @@ use s3lite_urlkit as url;
 use super::*;
 
 pub const iamRevisionProtocol: i64 = 1;
-pub const iamRevisionPeerPath: &str = "/v3/site-replication/peer/iam-revisions";
 pub const iamUserBoundaryType: &str = "silo-user-revocation";
 pub const iamGroupBoundaryType: &str = "silo-group-revocation";
 pub const iamSTSDeleteType: &str = "silo-sts-revocation";
@@ -90,14 +89,6 @@ pub struct iamRevisionStatus {
     pub Digest: String,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct iamRevisionResponse {
-    #[serde(flatten)]
-    pub iamRevisionStatus: iamRevisionStatus, // embedded
-    #[serde(rename = "errors", default, skip_serializing_if = "Vec::is_empty")]
-    pub Errors: Vec<String>,
-}
-
 #[derive(Debug, Clone, Default)]
 pub struct iamRevisionBatchError {
     pub failures: Vec<String>,
@@ -154,40 +145,19 @@ impl IAMStoreSys {
     }
 }
 
-pub async fn executeIAMRevisionRequest(ctx: &Ctx, client: &madmin::AdminClient, method: &str, batch: Option<&iamRevisionBatch>) -> (iamRevisionStatus, Result<()>) {
-    let mut status = iamRevisionStatus::default();
-    let mut content: Vec<u8> = Vec::new();
-    if let Some(batch) = batch {
-        content = match serde_json::to_vec(batch) {
-            Ok(c) => c,
-            Err(err) => return (status, Err(err.into())),
-        };
-    }
-    let resp = client.ExecuteMethod(ctx, method, madmin::RequestData { RelPath: iamRevisionPeerPath.to_string(), QueryValues: url::Values::from([("api-version".to_string(), vec![madmin::SiteReplAPIVersion.to_string()])]), Content: content, ..Default::default() }).await;
-    let mut resp = match resp {
-        Err(err) => return (status, Err(err)),
-        Ok(r) => r,
+/// One call of the IAM revision protocol to a peer: its status (and, with a batch, the application of the items). The error is
+/// the failure of the call, a peer that does not speak the protocol, or the failures of the items of the batch.
+pub async fn executeIAMRevisionRequest(client: &SiteClient, batch: Option<&iamRevisionBatch>) -> (iamRevisionStatus, Result<()>) {
+    let reply = match client.iam_revisions(batch).await {
+        Ok(reply) => reply,
+        Err(err) => return (iamRevisionStatus::default(), Err(err)),
     };
-    let drainBody = resp.Body.clone();
-    scopeguard::defer! { let mut b = drainBody; let _ = std::io::copy(&mut b, &mut std::io::sink()); } // TODO(port): drains even when ExecuteMethod returned both resp and err
-    if resp.StatusCode != http::StatusOK {
-        let remote: std::result::Result<madmin::ErrorResponse, _> = serde_json::from_reader((&mut resp.Body).take(1 << 20));
-        if let Ok(remote) = remote
-            && !remote.Code.is_empty() {
-                return (status, Err(remote.into()));
-            }
-        return (status, Err(anyhow!("IAM revision protocol requires upgraded peers: {}", resp.Status)));
-    }
-    let response: iamRevisionResponse = match serde_json::from_reader((&mut resp.Body).take(1 << 20)) {
-        Ok(r) => r,
-        Err(err) => return (status, Err(err.into())),
-    };
-    status = response.iamRevisionStatus.clone();
+    let status = iamRevisionStatus { Version: reply.version, Node: reply.node, Instance: reply.instance, Digest: reply.digest };
     if status.Version != iamRevisionProtocol || status.Node.is_empty() || status.Instance.is_empty() || status.Digest.is_empty() {
         return (status, Err(anyhow!("peer did not acknowledge the IAM revision protocol")));
     }
-    if !response.Errors.is_empty() {
-        return (status, Err(iamRevisionBatchError { failures: response.Errors }.into()));
+    if !reply.errors.is_empty() {
+        return (status, Err(iamRevisionBatchError { failures: reply.errors }.into()));
     }
     (status, Ok(()))
 }

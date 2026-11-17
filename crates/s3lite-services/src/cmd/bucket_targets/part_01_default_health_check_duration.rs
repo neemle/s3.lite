@@ -48,7 +48,7 @@ pub struct BucketTargetSys {
     pub targetsMap: parking_lot::Mutex<HashMap<String, Vec<madmin::BucketTarget>>>,
     pub hMutex: parking_lot::RwLock<()>,
     pub hc: parking_lot::Mutex<HashMap<String, epHealth>>,
-    pub hcClient: Option<madmin::AnonymousClient>,
+    pub hcClient: Option<HealthClient>,
     pub aMutex: parking_lot::RwLock<()>,
     pub arnErrsMap: parking_lot::Mutex<HashMap<String, arnErrs>>, // map of ARN to error count of failures to get target
     // The replication state (bandwidth monitor, remote-target transport) and the bucket systems the targets are checked against.
@@ -149,14 +149,12 @@ impl BucketTargetSys {
 }
 
 /// newHCClient initializes an anonymous client for performing health check on the remote endpoints
-pub fn newHCClient(repl: &ReplState) -> Option<madmin::AnonymousClient> {
-    let mut clnt = match madmin::NewAnonymousClientNoEndpoint() {
-        Ok(c) => c,
+pub fn newHCClient() -> Option<HealthClient> {
+    match HealthClient::new() {
+        Ok(client) => Some(client),
         Err(_e) => {
             bugLogIf(&GlobalContext, Some(&anyhow!("Unable to initialize health check client")), &[]);
-            return None;
+            None
         }
-    };
-    clnt.SetCustomTransport(repl.remote_target_transport.clone());
-    Some(clnt)
+    }
 }

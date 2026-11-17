@@ -262,11 +262,11 @@ impl SiteReplicationSys {
             }
 
             // Send details to other sites for healing
-            let admClient = match state.getAdminClient(self.deps(), dID) {
+            let siteClient = match state.getSiteClient(self.deps(), dID) {
                 Ok(c) => c,
                 Err(err) => return Err(wrapSRErr(err).into()),
             };
-            if let Err(err) = admClient.SRStateEdit(madmin::SRStateEditReq { Peers: latestPeers.clone(), UpdatedAt: lastUpdate }).await
+            if let Err(err) = siteClient.edit_state(&madmin::SRStateEditReq { Peers: latestPeers.clone(), UpdatedAt: lastUpdate }).await
                 && let Err(e) = state.annotatePeerErr(
                     &ps.Name,
                     siteReplicationEdit,

@@ -93,7 +93,7 @@ pub async fn siteNetperf(app: &'static AppState, ctx: &Ctx, duration: Duration) 
     // Scale the number of connections from 32 -> 4 from small to large clusters.
     let connectionsPerPeer = 3 + (29 + clusterInfos.Sites.len() - 1) / clusterInfos.Sites.len();
 
-    let mut errStr = String::new();
+    let errors: Arc<parking_lot::Mutex<String>> = Arc::new(parking_lot::Mutex::new(String::new()));
     let mut wg: Vec<tokio::task::JoinHandle<()>> = Vec::new();
 
     for info in clusterInfos.Sites.iter() {
@@ -103,24 +103,14 @@ pub async fn siteNetperf(app: &'static AppState, ctx: &Ctx, duration: Duration) 
         }
         let info = info.clone();
         for _ in 0..connectionsPerPeer {
-            let ctx = ctx.clone();
-            let info = info.clone();
-            let r = r.clone();
+            let (ctx, info, r, errors) = (ctx.clone(), info.clone(), r.clone(), errors.clone());
             wg.push(tokio::spawn(async move {
                 let ctx = ctx.with_timeout(duration + Duration::from_secs(10));
-                perfNetRequest(
-                    app,
-                    &ctx,
-                    &info.DeploymentID,
-                    &format!("{}{}{}", *adminPathPrefix, *adminAPIVersionPrefix, adminAPISiteReplicationDevNull),
-                    Box::new(netperfArcReader(r.clone())),
-                )
-                .await;
+                perfDevNull(app, &ctx, &info, r, &errors).await;
                 ctx.cancel();
             }));
         }
     }
-
     tokio::time::sleep(duration).await;
     r.eof.cancel(); // xioutil.SafeClose(r.eof)
     for h in wg.drain(..) {
@@ -129,6 +119,7 @@ pub async fn siteNetperf(app: &'static AppState, ctx: &Ctx, duration: Duration) 
     while app.infra.site_net_perf_rx.ActiveConnections() != 0 && !contextCanceled(ctx) {
         tokio::time::sleep(Duration::from_secs(1)).await;
     }
+    let mut errStr = errors.lock().clone();
     let mut rx = app.infra.site_net_perf_rx.RXSample.load(Ordering::SeqCst) as f64;
     let delta = *app.infra.site_net_perf_rx.firstToDisconnect.lock() - *app.infra.site_net_perf_rx.lastToConnect.lock();
     // If the first disconnected before the last connected, we likely had a network issue.
@@ -150,54 +141,33 @@ pub async fn siteNetperf(app: &'static AppState, ctx: &Ctx, duration: Duration) 
     }
 }
 
-// perfNetRequest - reader for http.request.body
-pub async fn perfNetRequest(app: &'static AppState, ctx: &Ctx, deploymentID: &str, reqPath: &str, reader: Box<dyn std::io::Read + Send>) -> madmin::SiteNetPerfNodeResult {
-    // TODO(port): `reader io.Reader` is used as the request body (http.NewRequestWithContext); body type is a placeholder
-    let mut result = madmin::SiteNetPerfNodeResult::default();
-    let cli = match app.repl.site_replication_sys.getAdminClient(deploymentID).await {
-        Err(err) => {
-            result.Error = err.to_string();
-            return result;
-        }
-        Ok(c) => c,
+/// Streams random data to the site `peer` (its DevNull call, which counts and discards it) until the reader ends, the context
+/// is done or the call fails; a failure is noted in `errors`.
+pub async fn perfDevNull(app: &'static AppState, ctx: &Ctx, peer: &madmin::PeerInfo, reader: Arc<netperfReader>, errors: &parking_lot::Mutex<String>) {
+    let sent = async {
+        let client = app.repl.site_replication_sys.getSiteClient(&peer.DeploymentID).await?;
+        client.dev_null(netperfChunks(reader)).await
     };
-    let rp = cli.GetEndpointURL();
-    let reqURL = url::URL {
-        Scheme: rp.Scheme.clone(),
-        Host: rp.Host.clone(),
-        Path: reqPath.to_string(),
-        ..Default::default()
+    let failure = tokio::select! {
+        sent = sent => sent.err(),
+        () = ctx.cancelled() => None,
     };
-    result.Endpoint = rp.String();
-    let req = match http::NewRequestWithContext(ctx, http::MethodPost, &reqURL.String(), reader) {
-        Err(err) => {
-            result.Error = err.to_string();
-            return result;
-        }
-        Ok(r) => r,
-    };
-    let client = http::Client {
-        Transport: Some(http::RoundTripper_from(app.repl.remote_target_transport.read().clone())),
-        ..Default::default()
-    };
-    let resp = match client.Do(req).await {
-        Err(err) => {
-            result.Error = err.to_string();
-            return result;
-        }
-        Ok(r) => r,
-    };
-    // defer xhttp.DrainBody(resp.Body)
-    let err = gob::NewDecoder(&resp.Body).DecodeInto(&mut result);
-    // endpoint have been overwritten
-    result.Endpoint = rp.String();
-    if let Err(err) = err {
-        result.Error = err.to_string();
+    if let Some(err) = failure {
+        *errors.lock() = format!("error with {}: {err}", peer.Name);
     }
-    xhttp::DrainBody(Some(Box::new(resp.Body)));
-    result
 }
 
+/// The chunks of a reader: its buffer over and over (no copy) until it is at its end.
+fn netperfChunks(reader: Arc<netperfReader>) -> impl futures::Stream<Item = s3lite_sitepb::pb::Chunk> + Send + 'static {
+    let data = bytes::Bytes::from(reader.buf.clone());
+    futures::stream::unfold((reader, data), |(reader, data)| async move {
+        if reader.eof.is_cancelled() {
+            return None;
+        }
+        reader.n.fetch_add(data.len() as u64, Ordering::SeqCst);
+        Some((s3lite_sitepb::pb::Chunk { data: data.clone() }, (reader, data)))
+    })
+}
 
 // netperfArcReader - shared handle to a netperfReader usable as an io.ReadCloser request body.
 pub struct netperfArcReader(pub Arc<netperfReader>);

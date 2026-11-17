@@ -332,12 +332,12 @@ impl SiteReplicationSys {
                 Box::new(|d: String, p: madmin::PeerInfo| {
                     async move {
                         let state = stateRef;
-                        let admClient = match state.getAdminClient(deps, &d) {
+                        let siteClient = match state.getSiteClient(deps, &d) {
                             Ok(c) => c,
                             Err(err) => return Err(wrapSRErr(err).into()),
                         };
 
-                        state.annotatePeerErr(&p.Name, replicateBucketMetadata, admClient.SRPeerReplicateBucketMeta(itemRef.clone()).await)
+                        state.annotatePeerErr(&p.Name, replicateBucketMetadata, siteClient.replicate_bucket_meta(itemRef.clone()).await)
                     }
                     .boxed()
                 }),

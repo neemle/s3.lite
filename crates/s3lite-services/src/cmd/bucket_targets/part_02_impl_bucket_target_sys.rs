@@ -43,7 +43,7 @@ impl BucketTargetSys {
                         let mut m: HashMap<String, epHealth> = HashMap::with_capacity(eps.len());
                         let start = std::time::Instant::now();
 
-                        let mut rx = sys.hcClient.as_ref().unwrap().Alive(&cctx, madmin::AliveOpts::default(), eps);
+                        let mut rx = sys.hcClient.as_ref().unwrap().alive(&cctx, eps);
                         while let Some(result) = rx.recv().await {
                             let mut lastOnline: Timestamp;
                             let mut offline: Duration = Duration::default();
@@ -282,9 +282,8 @@ impl BucketTargetSys {
             .hcClient
             .as_ref()
             .unwrap()
-            .Alive(
+            .alive(
                 &hcCtx,
-                madmin::AliveOpts::default(),
                 vec![madmin::ServerProperties {
                     Endpoint: tgt.Endpoint.clone(),
                     Scheme: scheme.to_string(),

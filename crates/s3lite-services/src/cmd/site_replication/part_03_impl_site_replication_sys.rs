@@ -37,12 +37,12 @@ impl SiteReplicationSys {
                 continue;
             }
 
-            let admClient = match getAdminClient(deps.repl, &v.Endpoint, &v.AccessKey, &v.SecretKey) {
+            let siteClient = match getSiteClient(deps, &v.Endpoint, &v.AccessKey, &v.SecretKey) {
                 Ok(c) => c,
-                Err(err) => return Err(errSRPeerResp(anyhow!("unable to create admin client for {}: {}", v.Name, err))),
+                Err(err) => return Err(errSRPeerResp(anyhow!("unable to create site client for {}: {}", v.Name, err))),
             };
 
-            let is = match admClient.SRPeerGetIDPSettings().await {
+            let is = match siteClient.idp_settings().await {
                 Ok(i) => i,
                 Err(err) => return Err(errSRPeerResp(anyhow!("unable to fetch IDP settings from {}: {}", v.Name, err))),
             };
@@ -66,17 +66,17 @@ impl SiteReplicationSys {
         let resultsMu: tokio::sync::Mutex<Vec<madmin::SiteNetPerfNodeResult>> = tokio::sync::Mutex::new(Vec::new());
         let mut wg = Vec::new();
         for info in infos.Sites.iter() {
-            // will call siteNetperf, means call others's adminAPISiteReplicationDevNull
+            // the local site runs the test itself (siteNetperf: DevNull streams to the others); the others run theirs when asked (NetPerf)
             if globalDeploymentID() == info.DeploymentID {
                 wg.push(Box::pin(async {
                     let mut result = madmin::SiteNetPerfNodeResult::default();
-                    match self.getAdminClient(&info.DeploymentID).await {
+                    match self.getSiteClient(&info.DeploymentID).await {
                         Err(err) => {
                             result.Error = err.to_string();
                         }
                         Ok(cli) => {
                             result = siteNetperf(self.deps().app, &GlobalContext, duration).await;
-                            result.Endpoint = cli.GetEndpointURL().to_string();
+                            result.Endpoint = cli.endpoint().to_string();
                         }
                     }
                     resultsMu.lock().await.push(result);
@@ -84,22 +84,9 @@ impl SiteReplicationSys {
                 continue;
             }
             wg.push(Box::pin(async {
-                let result = match tokio::time::timeout(
-                    duration + Duration::from_secs(10),
-                    perfNetRequest(
-                        self.deps().app, &GlobalContext, &info.DeploymentID,
-                        &format!("{}{}{}", *adminPathPrefix, *adminAPIVersionPrefix, adminAPISiteReplicationNetPerf),
-                        Box::new(std::io::empty()),
-                    ),
-                )
-                .await
-                {
-                    Ok(r) => r,
-                    Err(e) => {
-                        let mut r = madmin::SiteNetPerfNodeResult::default();
-                        r.Error = e.to_string();
-                        r
-                    }
+                let result = match self.getSiteClient(&info.DeploymentID).await {
+                    Ok(client) => client.net_perf(duration).await.unwrap_or_else(|err| madmin::SiteNetPerfNodeResult { Endpoint: client.endpoint().to_string(), Error: err.to_string(), ..Default::default() }),
+                    Err(err) => madmin::SiteNetPerfNodeResult { Error: err.to_string(), ..Default::default() },
                 };
                 resultsMu.lock().await.push(result);
             }));
@@ -219,12 +206,12 @@ impl SiteReplicationSys {
                 Box::new(|deploymentID: String, p: madmin::PeerInfo| {
                     async move {
                         let state = stateRef;
-                        let admClient = match state.getAdminClient(deps, &deploymentID) {
+                        let siteClient = match state.getSiteClient(deps, &deploymentID) {
                             Ok(c) => c,
                             Err(err) => return Err(err),
                         };
 
-                        state.annotatePeerErr(&p.Name, makeBucketWithVersion, admClient.SRPeerBucketOps(bucket, madmin::MakeWithVersioningBktOp, Some(optsMapRef)).await)
+                        state.annotatePeerErr(&p.Name, makeBucketWithVersion, siteClient.bucket_ops(bucket, madmin::MakeWithVersioningBktOp, Some(optsMapRef)).await)
                     }
                     .boxed()
                 }),
@@ -242,12 +229,12 @@ impl SiteReplicationSys {
                 Box::new(|deploymentID: String, p: madmin::PeerInfo| {
                     async move {
                         let state = stateRef;
-                        let admClient = match state.getAdminClient(deps, &deploymentID) {
+                        let siteClient = match state.getSiteClient(deps, &deploymentID) {
                             Ok(c) => c,
                             Err(err) => return Err(err),
                         };
 
-                        state.annotatePeerErr(&p.Name, configureReplication, admClient.SRPeerBucketOps(bucket, madmin::ConfigureReplBktOp, None).await)
+                        state.annotatePeerErr(&p.Name, configureReplication, siteClient.bucket_ops(bucket, madmin::ConfigureReplBktOp, None).await)
                     }
                     .boxed()
                 }),
@@ -284,12 +271,12 @@ impl SiteReplicationSys {
                 Box::new(|deploymentID: String, p: madmin::PeerInfo| {
                     async move {
                         let state = stateRef;
-                        let admClient = match state.getAdminClient(deps, &deploymentID) {
+                        let siteClient = match state.getSiteClient(deps, &deploymentID) {
                             Ok(c) => c,
                             Err(err) => return Err(wrapSRErr(err).into()),
                         };
 
-                        state.annotatePeerErr(&p.Name, deleteBucket, admClient.SRPeerBucketOps(bucket, opRef.clone(), None).await)
+                        state.annotatePeerErr(&p.Name, deleteBucket, siteClient.bucket_ops(bucket, opRef.clone(), None).await)
                     }
                     .boxed()
                 }),

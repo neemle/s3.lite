@@ -9,6 +9,9 @@ mod iam;
 mod kms;
 mod server;
 mod site;
+mod site_rpc;
+
+pub use site_rpc::{SiteRpc, actionOf, siteRpcRoutes, statusOf};
 
 /// The path prefix of the API.
 pub const apiV1Prefix: &str = "/api/v1";

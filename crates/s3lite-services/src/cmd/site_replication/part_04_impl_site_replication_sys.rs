@@ -185,12 +185,12 @@ impl SiteReplicationSys {
                 Box::new(|d: String, p: madmin::PeerInfo| {
                     async move {
                         let state = stateRef;
-                        let admClient = match state.getAdminClient(deps, &d) {
+                        let siteClient = match state.getSiteClient(deps, &d) {
                             Ok(c) => c,
                             Err(err) => return Err(wrapSRErr(err).into()),
                         };
 
-                        let (_, r) = executeIAMRevisionRequest(&GlobalContext, &admClient, "PUT", Some(&iamRevisionBatch { Version: iamRevisionProtocol, Items: vec![versionedRef.clone()] })).await;
+                        let (_, r) = executeIAMRevisionRequest(&siteClient, Some(&iamRevisionBatch { Version: iamRevisionProtocol, Items: vec![versionedRef.clone()] })).await;
                         state.annotatePeerErr(&p.Name, replicateIAMItem, r)
                     }
                     .boxed()

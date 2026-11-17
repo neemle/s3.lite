@@ -61,7 +61,7 @@ impl SiteReplicationSys {
                     let (state, sris, depIdx, opts) = (&state, &sris, &depIdx, &opts);
                     async move {
                         let creds = state.getPeerCreds(deps.iam)?;
-                        let admClient = match getAdminClient(deps.repl, &p.Endpoint, &creds.AccessKey, &creds.SecretKey) {
+                        let siteClient = match getSiteClient(deps, &p.Endpoint, &creds.AccessKey, &creds.SecretKey) {
                             Ok(c) => c,
                             Err(err) => {
                                 if s3lite_errkit::find::<_, RemoteTargetConnectionErr>(&err).is_some() {
@@ -71,7 +71,7 @@ impl SiteReplicationSys {
                                 return Err(err);
                             }
                         };
-                        let srInfo = admClient.SRMetaInfo(opts.clone()).await?;
+                        let srInfo = siteClient.meta_info(opts).await?;
                         sris.lock()[depIdx[&deploymentID]] = srInfo;
                         Ok::<(), anyhow::Error>(())
                     }

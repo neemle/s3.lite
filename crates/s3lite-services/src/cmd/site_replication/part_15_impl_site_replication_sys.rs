@@ -59,17 +59,17 @@ impl SiteReplicationSys {
                 if peer.Endpoint == v.Endpoint && peer.SyncState.Empty() && !peer.DefaultBandwidth.IsSet {
                     return Err(errSRInvalidRequest(anyhow!("Endpoint {} entered for deployment id {} already configured in site replication", v.Endpoint, v.DeploymentID)));
                 }
-                let admClient = match self.getAdminClientWithEndpoint(&v.DeploymentID, &peer.Endpoint).await {
+                let siteClient = match self.getSiteClientWithEndpoint(&v.DeploymentID, &peer.Endpoint).await {
                     Ok(c) => c,
-                    Err(err) => return Err(errSRPeerResp(anyhow!("unable to create admin client for {}: {}", v.Name, err))),
+                    Err(err) => return Err(errSRPeerResp(anyhow!("unable to create site client for {}: {}", v.Name, err))),
                 };
                 // check if endpoint is reachable
-                let info = match admClient.ServerInfo().await {
+                let info = match siteClient.info().await {
                     Ok(i) => i,
                     Err(err) => return Err(errSRInvalidRequest(anyhow!("Endpoint {} not reachable: {}", peer.Endpoint, err))),
                 };
-                if info.DeploymentID != v.DeploymentID {
-                    return Err(errSRInvalidRequest(anyhow!("Endpoint {} does not belong to deployment expected: {} (found {}) ", peer.Endpoint, v.DeploymentID, info.DeploymentID)));
+                if info.deployment_id != v.DeploymentID {
+                    return Err(errSRInvalidRequest(anyhow!("Endpoint {} does not belong to deployment expected: {} (found {}) ", peer.Endpoint, v.DeploymentID, info.deployment_id)));
                 }
             }
         }
@@ -164,17 +164,17 @@ impl SiteReplicationSys {
             let dID = dID.clone();
             wg.push(async move {
                 let pi = p;
-                let mut admClient = state.getAdminClient(deps, &dID);
+                let mut siteClient = state.getSiteClient(deps, &dID);
                 if dID == peer.DeploymentID {
-                    admClient = state.getAdminClientWithEndpoint(deps, &dID, &pi.Endpoint);
+                    siteClient = state.getSiteClientWithEndpoint(deps, &dID, &pi.Endpoint);
                 }
-                let admClient = match admClient {
+                let siteClient = match siteClient {
                     Ok(c) => c,
                     Err(err) => {
-                        return Some((dID, errSRPeerResp(anyhow!("unable to create admin client for {}: {}", pi.Name, err))));
+                        return Some((dID, errSRPeerResp(anyhow!("unable to create site client for {}: {}", pi.Name, err))));
                     }
                 };
-                if let Err(err) = admClient.SRPeerEdit(pi.clone()).await {
+                if let Err(err) = siteClient.edit_peer(&pi).await {
                     return Some((dID, errSRPeerResp(anyhow!("unable to update peer {}: {}", pi.Name, err))));
                 }
                 None::<(String, anyhow::Error)>

@@ -55,31 +55,10 @@ pub fn adminRoutes(app: &'static AppState, enableConfigOps: bool) -> axum::Route
 			adminMiddleware(h!(adminAPI, ImportBucketMetadataHandler), &[]));
 
 
-		// Cluster Replication APIs
-		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/site-replication/add")).handler(adminMiddleware(h!(adminAPI, SiteReplicationAdd), &[]));
-		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/site-replication/remove")).handler(adminMiddleware(h!(adminAPI, SiteReplicationRemove), &[]));
-		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/site-replication/info")).handler(adminMiddleware(h!(adminAPI, SiteReplicationInfo), &[]));
-		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/site-replication/metainfo")).handler(adminMiddleware(h!(adminAPI, SiteReplicationMetaInfo), &[]));
-		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/site-replication/status")).handler(adminMiddleware(h!(adminAPI, SiteReplicationStatus), &[]));
-		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, adminAPISiteReplicationDevNull)).handler(adminMiddleware(h!(adminAPI, SiteReplicationDevNull), &[noObjLayerFlag]));
-		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, adminAPISiteReplicationNetPerf)).handler(adminMiddleware(h!(adminAPI, SiteReplicationNetPerf), &[noObjLayerFlag]));
-
-		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/site-replication/peer/join")).handler(adminMiddleware(h!(adminAPI, SRPeerJoin), &[]));
-		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/site-replication/peer/bucket-ops")).handler(adminMiddleware(h!(adminAPI, SRPeerBucketOps), &[])).queries(&["bucket", "{bucket:.*}"]).queries(&["operation", "{operation:.*}"]);
-		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/site-replication/peer/iam-item")).handler(adminMiddleware(h!(adminAPI, SRPeerReplicateIAMItem), &[]));
-		adminRouter.route(&[Method::GET, Method::PUT], &format!("{}{}", adminVersion, "/site-replication/peer/iam-revisions")).handler(adminMiddleware(h!(adminAPI, SRPeerIAMRevisions), &[]));
-		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/site-replication/peer/bucket-meta")).handler(adminMiddleware(h!(adminAPI, SRPeerReplicateBucketItem), &[]));
-		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/site-replication/peer/idp-settings")).handler(adminMiddleware(h!(adminAPI, SRPeerGetIDPSettings), &[]));
-		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/site-replication/edit")).handler(adminMiddleware(h!(adminAPI, SiteReplicationEdit), &[]));
-		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/site-replication/peer/edit")).handler(adminMiddleware(h!(adminAPI, SRPeerEdit), &[]));
-		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/site-replication/peer/remove")).handler(adminMiddleware(h!(adminAPI, SRPeerRemove), &[]));
-		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/site-replication/resync/op")).handler(adminMiddleware(h!(adminAPI, SiteReplicationResyncOp), &[])).queries(&["operation", "{operation:.*}"]);
-		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/site-replication/state/edit")).handler(adminMiddleware(h!(adminAPI, SRStateEdit), &[]));
-
 	}
 
 	// If none of the routes match add default error handler routes
 	adminRouter.wrap_all(|h| httpTracerMiddleware(app, addCustomHeadersMiddleware(&app.rt, h)));
 	adminRouter.traced(super::super::rest_kit::TraceCfg { app, internode: false });
-	adminRouter.into_router().merge(super::super::api_v1::apiV1Routes(app))
+	adminRouter.into_router().merge(super::super::api_v1::apiV1Routes(app)).merge(super::super::api_v1::siteRpcRoutes(app))
 }

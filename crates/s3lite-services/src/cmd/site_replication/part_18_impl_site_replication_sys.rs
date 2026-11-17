@@ -55,13 +55,13 @@ impl SiteReplicationSys {
                 continue;
             }
 
-            let admClient = match state.getAdminClient(self.deps(), dID) {
+            let siteClient = match state.getSiteClient(self.deps(), dID) {
                 Ok(c) => c,
                 Err(err) => return Err(wrapSRErr(err).into()),
             };
             let peerName = info.Sites.get(dID).map_or_default(|p| p.Name.clone());
-            let err = admClient
-                .SRPeerReplicateBucketMeta(madmin::SRBucketMeta {
+            let err = siteClient
+                .replicate_bucket_meta(madmin::SRBucketMeta {
                     Type: madmin::SRBucketMetaTypeCorsConfig.to_string(),
                     Bucket: bucket.to_string(),
                     Cors: latestCorsConfig.clone(),
@@ -177,14 +177,14 @@ impl SiteReplicationSys {
                         return state.annotateErr(makeBucketWithVersion, Err(anyhow!("error healing bucket for site replication {err} from {latestPeerName} -> {peerName}")));
                     }
                 } else {
-                    let admClient = match state.getAdminClient(self.deps(), dID) {
+                    let siteClient = match state.getSiteClient(self.deps(), dID) {
                         Ok(c) => c,
-                        Err(err) => return state.annotateErr(configureReplication, Err(anyhow!("unable to use admin client for {dID}: {err}"))),
+                        Err(err) => return state.annotateErr(configureReplication, Err(anyhow!("unable to use site client for {dID}: {err}"))),
                     };
-                    if let Err(err) = admClient.SRPeerBucketOps(bucket, madmin::MakeWithVersioningBktOp, Some(&optsMap)).await {
+                    if let Err(err) = siteClient.bucket_ops(bucket, madmin::MakeWithVersioningBktOp, Some(&optsMap)).await {
                         return state.annotatePeerErr(&peerName, makeBucketWithVersion, Err(err));
                     }
-                    if let Err(err) = admClient.SRPeerBucketOps(bucket, madmin::ConfigureReplBktOp, None).await {
+                    if let Err(err) = siteClient.bucket_ops(bucket, madmin::ConfigureReplBktOp, None).await {
                         return state.annotatePeerErr(&peerName, configureReplication, Err(err));
                     }
                 }
@@ -205,11 +205,11 @@ impl SiteReplicationSys {
                 if *dID == globalDeploymentID() {
                     self.purgeDeletedBucket(objAPI, bucket).await;
                 } else {
-                    let admClient = match state.getAdminClient(self.deps(), dID) {
+                    let siteClient = match state.getSiteClient(self.deps(), dID) {
                         Ok(c) => c,
-                        Err(err) => return state.annotateErr(configureReplication, Err(anyhow!("unable to use admin client for {dID}: {err}"))),
+                        Err(err) => return state.annotateErr(configureReplication, Err(anyhow!("unable to use site client for {dID}: {err}"))),
                     };
-                    if let Err(err) = admClient.SRPeerBucketOps(bucket, madmin::PurgeDeletedBucketOp, None).await {
+                    if let Err(err) = siteClient.bucket_ops(bucket, madmin::PurgeDeletedBucketOp, None).await {
                         return state.annotatePeerErr(&peerName, deleteBucket, Err(err));
                     }
                 }
@@ -224,11 +224,11 @@ impl SiteReplicationSys {
                         return state.annotateErr(deleteBucket, Err(anyhow!("error healing bucket for site replication {err} from {latestPeerName} -> {peerName}")));
                     }
                 } else {
-                    let admClient = match state.getAdminClient(self.deps(), dID) {
+                    let siteClient = match state.getSiteClient(self.deps(), dID) {
                         Ok(c) => c,
-                        Err(err) => return state.annotateErr(configureReplication, Err(anyhow!("unable to use admin client for {dID}: {err}"))),
+                        Err(err) => return state.annotateErr(configureReplication, Err(anyhow!("unable to use site client for {dID}: {err}"))),
                     };
-                    if let Err(err) = admClient.SRPeerBucketOps(bucket, madmin::ForceDeleteBucketBktOp, None).await {
+                    if let Err(err) = siteClient.bucket_ops(bucket, madmin::ForceDeleteBucketBktOp, None).await {
                         return state.annotatePeerErr(&peerName, deleteBucket, Err(err));
                     }
                 }

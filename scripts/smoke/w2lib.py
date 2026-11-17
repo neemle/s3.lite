@@ -307,20 +307,20 @@ def repl_status(bucket, ep=None):
     return _rc(admin("GET", f"/{bucket}?replication-metrics=2", ep=ep))
 
 
-def site_add(peers, ep=None):  # ENC request; peers = [(name, endpoint)], the root credentials are the same on all sites
-    return _rc(admin("PUT", f"{A}/site-replication/add", json.dumps([{"name": n, "endpoints": e, "accessKey": AK, "secretKey": SK} for n, e in peers]), ep, enc=True))
+def site_add(peers, ep=None):  # peers = [(name, endpoint)], the root credentials are the same on all sites
+    return _rc(admin("PUT", "/api/v1/site-replication", json.dumps([{"name": n, "endpoints": e, "accessKey": AK, "secretKey": SK} for n, e in peers]), ep))
 
 
 def site_info(ep=None):
-    return _rc(admin("GET", f"{A}/site-replication/info", ep=ep))
+    return _rc(admin("GET", "/api/v1/site-replication", ep=ep))
 
 
 def site_status(ep=None):
-    return _rc(admin("GET", f"{A}/site-replication/status", ep=ep))
+    return _rc(admin("GET", "/api/v1/site-replication/status", ep=ep))
 
 
 def site_rm_all(ep=None):
-    return _rc(admin("PUT", f"{A}/site-replication/remove", json.dumps({"requestingDepID": "", "sites": None, "all": True}), ep))
+    return _rc(admin("DELETE", "/api/v1/site-replication", json.dumps({"requestingDepID": "", "sites": None, "all": True}), ep))
 
 
 def wait_for(fn, timeout=120, every=2):

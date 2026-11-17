@@ -32,12 +32,12 @@ impl SiteReplicationSys {
         let deps = self.deps();
         let mut psi: Vec<PeerSiteInfo> = Vec::with_capacity(sites.len());
         for v in sites {
-            let admClient = match getAdminClient(deps.repl, &v.Endpoint, &v.AccessKey, &v.SecretKey) {
+            let siteClient = match getSiteClient(deps, &v.Endpoint, &v.AccessKey, &v.SecretKey) {
                 Ok(c) => c,
-                Err(err) => return (psi, Err(errSRPeerResp(anyhow!("unable to create admin client for {}: {}", v.Name, err)))),
+                Err(err) => return (psi, Err(errSRPeerResp(anyhow!("unable to create site client for {}: {}", v.Name, err)))),
             };
 
-            let info = match admClient.ServerInfo().await {
+            let info = match siteClient.info().await {
                 Ok(i) => i,
                 Err(err) => return (psi, Err(errSRPeerResp(anyhow!("unable to fetch server info for {}: {}", v.Name, err)))),
             };
@@ -54,9 +54,9 @@ impl SiteReplicationSys {
 
             psi.push(PeerSiteInfo {
                 PeerSite: v.clone(),
-                DeploymentID: info.DeploymentID.clone(),
+                DeploymentID: info.deployment_id.clone(),
                 Empty: buckets.is_empty(),
-                selfSite: info.DeploymentID == globalDeploymentID(),
+                selfSite: info.deployment_id == globalDeploymentID(),
                 Replicated: false,
             });
         }
@@ -216,20 +216,20 @@ impl SiteReplicationSys {
             if v.selfSite {
                 continue;
             }
-            let admClient = if currDeploymentIDsSet.Contains(&v.DeploymentID) {
-                self.getAdminClient(&v.DeploymentID).await
+            let siteClient = if currDeploymentIDsSet.Contains(&v.DeploymentID) {
+                self.getSiteClient(&v.DeploymentID).await
             } else {
-                getAdminClient(deps.repl, &v.Endpoint, &v.AccessKey, &v.SecretKey)
+                getSiteClient(deps, &v.Endpoint, &v.AccessKey, &v.SecretKey)
             };
-            let admClient = match admClient {
+            let siteClient = match siteClient {
                 Ok(c) => c,
                 Err(err) => {
-                    peerAddErr = Some(errSRPeerResp(anyhow!("unable to create admin client for {}: {}", v.Name, err)));
+                    peerAddErr = Some(errSRPeerResp(anyhow!("unable to create site client for {}: {}", v.Name, err)));
                     break;
                 }
             };
             joinReq.SvcAcctParent = v.AccessKey.clone();
-            if let Err(err) = admClient.SRPeerJoin(joinReq.clone()).await {
+            if let Err(err) = siteClient.join(&joinReq).await {
                 peerAddErr = Some(errSRPeerResp(anyhow!("unable to link with peer {}: {}", v.Name, err)));
                 break;
             }

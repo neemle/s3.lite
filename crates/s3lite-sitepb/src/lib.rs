@@ -7,7 +7,7 @@
 #![warn(unused_must_use)]
 
 /// The generated messages, client and server.
-#[allow(clippy::all, missing_docs)]
+#[allow(clippy::all, clippy::too_many_lines, clippy::cognitive_complexity, clippy::excessive_nesting, clippy::too_many_arguments, missing_docs)]
 pub mod pb {
     tonic::include_proto!("s3lite.site.v1");
 }

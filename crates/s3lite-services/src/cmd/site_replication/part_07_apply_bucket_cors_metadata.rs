@@ -165,31 +165,31 @@ impl SiteReplicationSys {
         (state, true)
     }
 
-    pub async fn getAdminClient(&self, deploymentID: &str) -> Result<madmin::AdminClient> {
-        self.cloneState().getAdminClient(self.deps(), deploymentID)
+    pub async fn getSiteClient(&self, deploymentID: &str) -> Result<SiteClient> {
+        self.cloneState().getSiteClient(self.deps(), deploymentID)
     }
 
-    pub async fn getAdminClientWithEndpoint(&self, deploymentID: &str, endpoint: &str) -> Result<madmin::AdminClient> {
-        self.cloneState().getAdminClientWithEndpoint(self.deps(), deploymentID, endpoint)
+    pub async fn getSiteClientWithEndpoint(&self, deploymentID: &str, endpoint: &str) -> Result<SiteClient> {
+        self.cloneState().getSiteClientWithEndpoint(self.deps(), deploymentID, endpoint)
     }
 }
 
 impl srState {
-    pub fn getAdminClient(&self, deps: SrDeps, deploymentID: &str) -> Result<madmin::AdminClient> {
+    pub fn getSiteClient(&self, deps: SrDeps, deploymentID: &str) -> Result<SiteClient> {
         let creds = self.getPeerCreds(deps.iam)?;
 
         let Some(peer) = self.Peers.get(deploymentID) else { return Err(errSRPeerNotFound.clone().into()) };
 
-        getAdminClient(deps.repl, &peer.Endpoint, &creds.AccessKey, &creds.SecretKey)
+        getSiteClient(deps, &peer.Endpoint, &creds.AccessKey, &creds.SecretKey)
     }
 
-    pub fn getAdminClientWithEndpoint(&self, deps: SrDeps, deploymentID: &str, endpoint: &str) -> Result<madmin::AdminClient> {
+    pub fn getSiteClientWithEndpoint(&self, deps: SrDeps, deploymentID: &str, endpoint: &str) -> Result<SiteClient> {
         let creds = self.getPeerCreds(deps.iam)?;
 
         if !self.Peers.contains_key(deploymentID) {
             return Err(errSRPeerNotFound.clone().into());
         }
-        getAdminClient(deps.repl, endpoint, &creds.AccessKey, &creds.SecretKey)
+        getSiteClient(deps, endpoint, &creds.AccessKey, &creds.SecretKey)
     }
 
     pub fn getPeerCreds(&self, iam: &IamState) -> Result<auth::Credentials> {

@@ -193,12 +193,8 @@ impl SiteReplicationSys {
         let itemsRef = &items;
         let snapshotRef = &snapshot;
         let cerr = state.concDo(deps.repl, None, Box::new(move |id: String, p: madmin::PeerInfo| async move {
-            // Bound each pass, but retain acknowledgements independently of the
-            // pass deadline or unrelated changes at either site.
-            let peerCtx = ctx.with_timeout(defaultContextTimeout);
-            let _cancel = scopeguard::guard((), |_| peerCtx.cancel());
-            let client = stateRef.getAdminClient(deps, &id)?;
-            let (mut remote, rerr) = executeIAMRevisionRequest(&peerCtx, &client, http::MethodGet, None).await;
+            let client = stateRef.getSiteClient(deps, &id)?;
+            let (mut remote, rerr) = executeIAMRevisionRequest(&client, None).await;
             rerr?;
             let mut progress = this.iamRevisionProgress.lock().get(&id).cloned().unwrap_or_default();
             progress.observePeer(&remote);
@@ -221,7 +217,7 @@ impl SiteReplicationSys {
             while next < pending.len() {
                 let end = std::cmp::min(next + maxIAMRevisionBatch, pending.len());
                 let batch = pending[next..end].to_vec();
-                let (r, res) = executeIAMRevisionRequest(&peerCtx, &client, http::MethodPut, Some(&iamRevisionBatch { Version: iamRevisionProtocol, Items: batch.clone() })).await;
+                let (r, res) = executeIAMRevisionRequest(&client, Some(&iamRevisionBatch { Version: iamRevisionProtocol, Items: batch.clone() })).await;
                 match res {
                     Err(err) => {
                         if s3lite_errkit::find::<_, iamRevisionBatchError>(&err).is_none() {

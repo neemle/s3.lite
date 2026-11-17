@@ -801,10 +801,6 @@ pub static adminPathPrefix: LazyLock<String> = LazyLock::new(|| format!("{}{}", 
 
 pub static adminAPIVersionPrefix: LazyLock<String> = LazyLock::new(|| format!("{SlashSeparator}{adminAPIVersion}"));
 
-pub const adminAPISiteReplicationNetPerf: &str = "/site-replication/netperf";
-
-pub const adminAPISiteReplicationDevNull: &str = "/site-replication/devnull";
-
 pub async fn listBucketsLocal(drives: &LocalDrives, ctx: &Ctx, opts: BucketOptions, sys: &SysDirs) -> Result<Vec<BucketInfo>> {
     let localDrives = drives.snapshot();
 

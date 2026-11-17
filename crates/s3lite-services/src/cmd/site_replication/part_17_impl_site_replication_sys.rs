@@ -80,13 +80,13 @@ impl SiteReplicationSys {
                 continue;
             }
 
-            let admClient = match state.getAdminClient(self.deps(), dID) {
+            let siteClient = match state.getSiteClient(self.deps(), dID) {
                 Ok(c) => c,
                 Err(err) => return Err(wrapSRErr(err).into()),
             };
             let peerName = info.Sites.get(dID).map_or_default(|p| p.Name.clone());
-            if let Err(err) = admClient
-                .SRPeerReplicateBucketMeta(madmin::SRBucketMeta {
+            if let Err(err) = siteClient
+                .replicate_bucket_meta(madmin::SRBucketMeta {
                     Type: madmin::SRBucketMetaLCConfig.to_string(),
                     Bucket: bucket.to_string(),
                     ExpiryLCConfig: latestExpLCConfig.clone(),

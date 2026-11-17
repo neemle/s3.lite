@@ -187,7 +187,7 @@ pub fn NewBucketTargetSys(ctx: Ctx, app: &'static AppState) -> Arc<BucketTargetS
         arnErrsMap: parking_lot::Mutex::new(HashMap::new()),
         hMutex: parking_lot::RwLock::new(()),
         hc: parking_lot::Mutex::new(HashMap::new()),
-        hcClient: newHCClient(&app.repl),
+        hcClient: newHCClient(),
         aMutex: parking_lot::RwLock::new(()),
         repl: &app.repl,
         buckets: &app.buckets,

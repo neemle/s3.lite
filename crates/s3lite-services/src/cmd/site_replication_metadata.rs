@@ -203,8 +203,8 @@ impl SiteReplicationSys {
                 let (_, e) = self.deps().buckets.bucket_metadata_sys.read().clone().unwrap().updateAndParseMetadata(ctx, bucket, file, latest.data.clone(), false, false, Some(latest.at)).await;
                 e
             } else {
-                match state.getAdminClient(self.deps(), id) {
-                    Ok(client) => client.SRPeerReplicateBucketMeta(newBucketConfigReplicationEvent(bucket, file, &incoming)).await.err(),
+                match state.getSiteClient(self.deps(), id) {
+                    Ok(client) => client.replicate_bucket_meta(newBucketConfigReplicationEvent(bucket, file, &incoming)).await.err(),
                     Err(e) => Some(e),
                 }
             };

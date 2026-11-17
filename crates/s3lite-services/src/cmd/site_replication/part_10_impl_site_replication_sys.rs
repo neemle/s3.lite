@@ -77,16 +77,16 @@ impl SiteReplicationSys {
             wg.push(
                 async move {
                     let pi = v;
-                    let admClient = match self.getAdminClient(&pi.DeploymentID).await {
+                    let siteClient = match self.getSiteClient(&pi.DeploymentID).await {
                         Ok(c) => c,
                         Err(err) => {
-                            return Some((pi.DeploymentID.clone(), Err(errSRPeerResp(anyhow!("unable to create admin client for {}: {}", pi.Name, err)))));
+                            return Some((pi.DeploymentID.clone(), Err(errSRPeerResp(anyhow!("unable to create site client for {}: {}", pi.Name, err)))));
                         }
                     };
                     // set the requesting site's deploymentID for verification of peer request
                     let mut req = rreq.clone();
                     req.RequestingDepID = globalDeploymentID();
-                    if let Err(err) = admClient.SRPeerRemove(req).await {
+                    if let Err(err) = siteClient.remove_peer(&req).await {
                         if s3lite_errkit::has(&err, &SrConfigError::MissingConfig) {
                             // ignore if peer is already removed.
                             return None;
@@ -291,24 +291,16 @@ impl SiteReplicationSys {
 
 // Other helpers
 
-pub fn getAdminClient(repl: &ReplState, endpoint: &str, accessKey: &str, secretKey: &str) -> Result<madmin::AdminClient> {
+pub fn getSiteClient(deps: SrDeps, endpoint: &str, accessKey: &str, secretKey: &str) -> Result<SiteClient> {
     let epURL = url::Url::parse(endpoint)?;
-    if repl.bucket_target_sys.isOffline(&epURL) {
+    if deps.repl.bucket_target_sys.isOffline(&epURL) {
         return Err(RemoteTargetConnectionErr {
             Endpoint: epURL.to_string(),
             Err: Some(anyhow!("remote target is offline for endpoint {epURL}").into()), ..Default::default()
         }
         .into());
     }
-    madmin::NewWithOptions(
-        &urlHost(&epURL),
-        madmin::Options {
-            Creds: credentials::NewStaticV4(accessKey, secretKey, ""),
-            Secure: epURL.scheme() == "https",
-            Transport: None, // TODO(compile): madmin Options.Transport is Arc<reqwest::Client>; the global is a dyn net_http::RoundTripper
-            ..Default::default()
-        },
-    )
+    SiteClient::dial(deps, epURL.scheme(), &urlHost(&epURL), accessKey, secretKey)
 }
 
 pub fn getS3Client(repl: &ReplState, pc: &madmin::PeerSite) -> Result<s3_client::Client> {
