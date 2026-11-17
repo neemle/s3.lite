@@ -13,8 +13,10 @@ use s3lite_tlskit::{ClientHelloInfo, ServerTlsConfig, TlsConnInfo};
 use crate::vendor::net_http as nh;
 use s3lite_urlkit as nu;
 
+mod bridge;
 mod surface;
-pub use surface::{ConnMeta, Surface, SurfaceGate};
+pub use bridge::serve_shim;
+pub use surface::{ClaimFn, ConnMeta, Surface, SurfaceGate};
 use surface::{SurfaceCall, serve_surface, surface_for};
 
 // GlobalSrvVersion - is sent in the header to all http targets
@@ -673,7 +675,7 @@ async fn serve_one(ci: Arc<connInfo>, req: hyper::Request<hyper::body::Incoming>
     use http_body_util::BodyExt;
     use futures::TryStreamExt;
     let guard = ci.tracker.begin();
-    if let Some(surface) = surface_for(&ci.cfg.surfaces, req.uri().path()).cloned() {
+    if let Some(surface) = surface_for(&ci.cfg.surfaces, &req).cloned() {
         let gate = ci.cfg.gate.clone();
         return serve_surface(SurfaceCall { ci, surface, guard, gate }, req).await;
     }

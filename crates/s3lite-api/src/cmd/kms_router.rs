@@ -5,10 +5,9 @@ use crate::prelude::*;
 
 use std::sync::LazyLock;
 
-use crate::internal::logger;
-use crate::vendor::gzhttp; // github.com/klauspost/compress/gzhttp
-use crate::vendor::mux;
 use crate::vendor::net_http as http;
+use ::http::Method;
+use super::rest_kit::routes::RouteTable;
 
 pub static kmsPathPrefix: LazyLock<String> = LazyLock::new(|| format!("{}{}", sysReservedBucketPath, "/kms"));
 pub const kmsAPIVersion: &str = "v1";
@@ -38,37 +37,27 @@ macro_rules! h {
     }};
 }
 
-// registerKMSRouter - Registers KMS APIs
-pub fn registerKMSRouter(app: &'static AppState, router: &mut mux::Router) {
+/// The KMS API routes (`/minio/kms/v1/...`), served by axum; the handlers are still written for the net/http shim.
+pub fn kmsRoutes(app: &'static AppState) -> axum::Router {
     let kmsAPI = kmsAPIHandlers { app };
-    let mut kmsRouter = router.PathPrefix(&kmsPathPrefix).Subrouter();
+    let mut kmsRouter = RouteTable::new(&kmsPathPrefix);
 
     let KMSVersions: Vec<String> = vec![
         kmsAPIVersionPrefix.clone(),
     ];
 
-    let gz = match gzhttp::NewWrapper(&[gzhttp::MinSize(1000), gzhttp::CompressionLevel(flate2::Compression::fast().level())]) {
-        Ok(gz) => gz,
-        Err(err) => {
-            // Static params, so this is very unlikely.
-            logger::Fatal(&err, "Unable to initialize server", &[]);
-            unreachable!()
-        }
-    };
-
     for version in KMSVersions.iter() {
         // KMS Status APIs
-        kmsRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", version, "/status")).HandlerFunc(gz(httpTraceAll(h!(kmsAPI, KMSStatusHandler))));
-        kmsRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", version, "/metrics")).HandlerFunc(gz(httpTraceAll(h!(kmsAPI, KMSMetricsHandler))));
-        kmsRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", version, "/apis")).HandlerFunc(gz(httpTraceAll(h!(kmsAPI, KMSAPIsHandler))));
-        kmsRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", version, "/version")).HandlerFunc(gz(httpTraceAll(h!(kmsAPI, KMSVersionHandler))));
+        kmsRouter.route(&[Method::GET], &format!("{}{}", version, "/status")).handler(httpTraceAll(h!(kmsAPI, KMSStatusHandler)));
+        kmsRouter.route(&[Method::GET], &format!("{}{}", version, "/metrics")).handler(httpTraceAll(h!(kmsAPI, KMSMetricsHandler)));
+        kmsRouter.route(&[Method::GET], &format!("{}{}", version, "/apis")).handler(httpTraceAll(h!(kmsAPI, KMSAPIsHandler)));
+        kmsRouter.route(&[Method::GET], &format!("{}{}", version, "/version")).handler(httpTraceAll(h!(kmsAPI, KMSVersionHandler)));
         // KMS Key APIs
-        kmsRouter.Methods(&[http::MethodPost]).Path(&format!("{}{}", version, "/key/create")).HandlerFunc(gz(httpTraceAll(h!(kmsAPI, KMSCreateKeyHandler)))).Queries(&["key-id", "{key-id:.*}"]);
-        kmsRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", version, "/key/list")).HandlerFunc(gz(httpTraceAll(h!(kmsAPI, KMSListKeysHandler)))).Queries(&["pattern", "{pattern:.*}"]);
-        kmsRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", version, "/key/status")).HandlerFunc(gz(httpTraceAll(h!(kmsAPI, KMSKeyStatusHandler))));
+        kmsRouter.route(&[Method::POST], &format!("{}{}", version, "/key/create")).handler(httpTraceAll(h!(kmsAPI, KMSCreateKeyHandler))).queries(&["key-id", "{key-id:.*}"]);
+        kmsRouter.route(&[Method::GET], &format!("{}{}", version, "/key/list")).handler(httpTraceAll(h!(kmsAPI, KMSListKeysHandler))).queries(&["pattern", "{pattern:.*}"]);
+        kmsRouter.route(&[Method::GET], &format!("{}{}", version, "/key/status")).handler(httpTraceAll(h!(kmsAPI, KMSKeyStatusHandler)));
     }
 
-    // If none of the routes match add default error handler routes
-    kmsRouter.NotFoundHandler = Some(httpTraceAll(http::HandlerFunc::from_async(move |w, r| Box::pin(errorResponseHandler(app, w, r)))));
-    kmsRouter.MethodNotAllowedHandler = Some(httpTraceAll(methodNotAllowedHandler(app, "KMS")));
+    kmsRouter.wrap_all(|h| httpTracerMiddleware(app, addCustomHeadersMiddleware(&app.rt, h)));
+    kmsRouter.into_router()
 }

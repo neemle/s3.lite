@@ -101,12 +101,16 @@ fn gridRoute(path: &str, handler: grid::HttpHandlerFunc) -> axum::Router {
     axum::Router::new().route(path, axum::routing::any(gridUpgrade)).with_state(GridRoute { handler })
 }
 
-/// The layers every surface that is not S3 gets: the path guard, tracing and panic recovery.
+/// The layers every surface that is not S3 gets: the path guard and panic recovery.
+fn guardedLayers(router: axum::Router) -> axum::Router {
+    router.layer(axum::middleware::from_fn(rest_kit::bad_path_layer)).layer(tower_http::catch_panic::CatchPanicLayer::new())
+}
+
+/// The layers of a surface whose handlers are native: the guard, tracing and panic recovery (a bridged surface traces in
+/// its handlers).
 fn surfaceLayers(router: axum::Router, app: &'static AppState, internode: bool) -> axum::Router {
-    router
-        .layer(axum::middleware::from_fn(rest_kit::bad_path_layer))
-        .layer(axum::middleware::from_fn_with_state(rest_kit::TraceCfg { app, internode }, rest_kit::trace_layer))
-        .layer(tower_http::catch_panic::CatchPanicLayer::new())
+    let traced = router.layer(axum::middleware::from_fn(rest_kit::bad_path_layer)).layer(axum::middleware::from_fn_with_state(rest_kit::TraceCfg { app, internode }, rest_kit::trace_layer));
+    traced.layer(tower_http::catch_panic::CatchPanicLayer::new())
 }
 
 /// The internode surface of a distributed setup: the storage, peer, bootstrap and lock servers and the two grid
@@ -135,16 +139,36 @@ pub fn healthMetricsSurfaces(app: &'static AppState) -> Vec<xhttp::Surface> {
     ]
 }
 
+/// The management surfaces: the admin API and the KMS API. They are independent of the S3 protocol and can be served on a
+/// listener of their own (`--admin-address`); by default they share the S3 listener, told apart by their path prefix.
+/// The authentication is the SigV4 check the handlers do (existing mc and madmin clients keep working).
+pub fn managementSurfaces(app: &'static AppState) -> Vec<xhttp::Surface> {
+    vec![
+        xhttp::Surface::new("admin", &["/minio/admin/"], guardedLayers(adminRoutes(app, true))),
+        xhttp::Surface::new("kms", &["/minio/kms/"], guardedLayers(kmsRoutes(app))),
+    ]
+}
+
+/// STS (the AWS STS compatible API): `POST /` on the S3 endpoint, claimed by the routes' own matching rules.
+pub fn stsSurface(app: &'static AppState) -> xhttp::Surface {
+    let (router, claim) = stsRoutes(app);
+    let filter: xhttp::ClaimFn = Arc::new(move |method, uri, headers| claim.matches(&rest_kit::routes::RouteReq { method, uri, headers }));
+    xhttp::Surface::filtered("sts", &["/"], filter, guardedLayers(router))
+}
+
 /// The surfaces the server serves next to the S3 handler, in the order they are asked. Each is its own router; the
-/// server mounts them on the listener by path prefix.
-pub fn configureSurfaces(app: &'static AppState, endpointServerPools: EndpointServerPools) -> Vec<xhttp::Surface> {
+/// server mounts them on the listener by path prefix. The management surfaces are separate so that the boot code can
+/// serve them on their own listener.
+pub fn configureSurfaces(app: &'static AppState, endpointServerPools: EndpointServerPools) -> (Vec<xhttp::Surface>, Vec<xhttp::Surface>) {
     let mut surfaces = Vec::new();
     // Initialize distributed NS lock and the internode servers.
     if app.rt.is_dist_erasure.load(Ordering::SeqCst) {
         surfaces.push(internodeSurface(app, endpointServerPools));
     }
     surfaces.extend(healthMetricsSurfaces(app));
-    surfaces
+    // STS shares the root path with S3 and goes last.
+    surfaces.push(stsSurface(app));
+    (surfaces, managementSurfaces(app))
 }
 
 // List of some generic middlewares which are applied for all incoming requests.
@@ -188,15 +212,6 @@ pub fn configureServerHandlerFor(app: &'static AppState) -> Result<http::Handler
     // Initialize router. `SkipClean(true)` stops mux from
     // normalizing URL path s3.lite#3256
     let mut router = mux::NewRouter().SkipClean(true).UseEncodedPath();
-
-    // Add Admin router, all APIs are enabled in server mode.
-    registerAdminRouter(app, &mut router, true);
-
-    // Add STS router always.
-    registerSTSRouter(app, &mut router);
-
-    // Add KMS router
-    registerKMSRouter(app, &mut router);
 
     // Add API router
     registerAPIRouter(app, &router);

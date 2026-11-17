@@ -188,7 +188,7 @@ impl peerRESTServer {
             }
         });
         let stream = futures::stream::unfold(rx, |mut rx| async move { rx.recv().await.map(|b| (Ok::<_, std::io::Error>(b), rx)) });
-        Ok(Response::new(axum::body::Body::from_stream(stream)))
+        Ok(Response::new(axum::body::Body::from_stream(futures::StreamExt::fuse(stream))))
     }
 
     async fn dev_null(self: Arc<Self>, mut r: RestReq) -> Reply {

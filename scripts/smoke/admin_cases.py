@@ -46,5 +46,23 @@ for name, method, path, code in [("no-such-user", "GET", "/minio/admin/v3/user-i
                                  ("no-such-group", "GET", "/minio/admin/v3/group?group=nosuchgroup", "XMinioAdminNoSuchGroup")]:
     r = admin(method, path)
     res(f"typed-error-{name}", r.status_code == 404 and code in r.text, f"{r.status_code} {r.text[:160]}")
+# the surfaces that are routers of their own: KMS (admin signed), STS AssumeRole (SigV4, form body on the S3 root path), and
+# the fallback of a path nothing serves
+r = admin("GET", "/minio/kms/v1/status")
+res("kms-status", r.status_code == 200, f"{r.status_code} {r.text[:160]}")
+r = admin("POST", "/minio/kms/v1/status")
+res("kms-wrong-method-405", r.status_code == 405, r.status_code)
+r = admin("GET", "/minio/admin/v3/no-such-api")
+res("admin-unknown-path-404", r.status_code == 404, r.status_code)
+import boto3
+sts = boto3.client("sts", endpoint_url=EP, aws_access_key_id=AK, aws_secret_access_key=SK, region_name="us-east-1")
+try:
+    a = sts.assume_role(RoleArn="arn:aws:iam::123456789012:role/smoke", RoleSessionName="smoke", DurationSeconds=900)
+    c = a["Credentials"]
+    res("sts-assume-role", bool(c["AccessKeyId"]) and bool(c["SessionToken"]), c)
+    tmp = boto3.client("s3", endpoint_url=EP, aws_access_key_id=c["AccessKeyId"], aws_secret_access_key=c["SecretAccessKey"], aws_session_token=c["SessionToken"], region_name="us-east-1")
+    res("sts-credentials-work", "Buckets" in tmp.list_buckets())
+except Exception as e:
+    res("sts-assume-role", False, e)
 print(f"SUMMARY pass={P} fail={F}")
 sys.exit(1 if F else 0)

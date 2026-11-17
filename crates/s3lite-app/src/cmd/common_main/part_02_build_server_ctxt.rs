@@ -40,6 +40,9 @@ pub fn buildServerCtxt(ctx: &StartArgs, ctxt: &mut serverCtxt) -> Result<()> {
     // Fetch console address option
     ctxt.ConsoleAddr = ctx.console_address.clone();
 
+    // Fetch the address of the management APIs: empty serves them on the S3 address.
+    ctxt.AdminAddr = ctx.admin_address.clone();
+
     let cxml = ctx.crossdomain_xml.clone();
     if cxml != "" {
         let buf = std::fs::read(&cxml)?;

@@ -9,6 +9,7 @@ pub mod guard;
 pub mod keepalive;
 pub mod reply;
 pub mod req;
+pub mod routes;
 pub mod trace;
 
 pub use guard::bad_path_layer;

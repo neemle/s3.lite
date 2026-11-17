@@ -112,6 +112,16 @@ scenario_admin() {
   finish ad admin
 }
 
+scenario_adminsplit() {
+  echo "### management APIs on their own listener (--admin-address)"
+  sm_net; docker volume create "$SMOKE_PREFIX-as" >/dev/null; SM_ENV=($KMS)
+  sm_server as -v "$SMOKE_PREFIX-as:/data" -- server /data --address :9000 --admin-address :9100
+  sm_wait_ready as || { sm_logs as adminsplit; FAILED=1; return; }
+  SM_PYENV=(-e EP_ADMIN="http://$SMOKE_PREFIX-as:9100"); sm_py admin_split_cases.py "http://$SMOKE_PREFIX-as:9000" > "$SMOKE_OUT/adminsplit.txt" 2>&1; summary "adminsplit" "$SMOKE_OUT/adminsplit.txt"; SM_PYENV=()
+  docker kill -s TERM "$SMOKE_PREFIX-as" >/dev/null; timeout 60 docker wait "$SMOKE_PREFIX-as" >/dev/null
+  finish as adminsplit
+}
+
 scenario_tls() {
   echo "### TLS single drive: aws-cli over https sends STREAMING-UNSIGNED-PAYLOAD-TRAILER (aws-chunked) bodies"
   sm_net; docker volume create "$SMOKE_PREFIX-tlsd" >/dev/null; docker volume create "$SMOKE_PREFIX-tlsc" >/dev/null; SM_ENV=($KMS)
@@ -317,9 +327,9 @@ case "${1:-all}" in
   build) S3LITE_TARGET_VOL="$SMOKE_TARGET_VOL" S3LITE_TARGET_SUBDIR="$SMOKE_SUBDIR" scripts/dk.sh cargo build --bin s3lite ${SMOKE_RELEASE:+--release};;
   clean) sm_cleanup;;
   core) scenario_core;; repl) scenario_repl;; pools) scenario_pools;; bitrot) scenario_bitrot;; restart) scenario_restart;; interop) scenario_interop;; mixed) scenario_mixed;;
-  single) scenario_single;; tls) scenario_tls;; chunked) scenario_chunked;; erasure) scenario_erasure;; dist) scenario_dist;; stress) scenario_stress;; admin) scenario_admin;;
+  single) scenario_single;; tls) scenario_tls;; chunked) scenario_chunked;; erasure) scenario_erasure;; dist) scenario_dist;; stress) scenario_stress;; admin) scenario_admin;; adminsplit) scenario_adminsplit;;
   all2) scenario_core; scenario_repl; scenario_pools; scenario_bitrot; scenario_restart; scenario_interop;;
-  all) scenario_single; scenario_chunked; scenario_tls; scenario_erasure; scenario_dist; scenario_stress; scenario_admin;;
+  all) scenario_single; scenario_chunked; scenario_tls; scenario_erasure; scenario_dist; scenario_stress; scenario_admin; scenario_adminsplit;;
   *) sed -n 2,9p "$0"; exit 2;;
 esac
 [ "${KEEP:-0}" = 1 ] || sm_cleanup

@@ -284,7 +284,13 @@ async fn init_grids(app: App) {
 async fn configure_server(app: App, getCert: Option<certs::GetCertificateFunc>) {
     bootstrapTrace(app, "configureServer", async {
         // The surfaces first: they register the internode handlers on the grids before the grids start.
-        let surfaces = configureSurfaces(app, app.rt.endpoints.read().clone());
+        let (mut surfaces, management) = configureSurfaces(app, app.rt.endpoints.read().clone());
+        // The management APIs share the S3 listener unless they got an address of their own.
+        let adminAddr = app.rt.server_ctxt.read().AdminAddr.clone();
+        let adminServer = (!adminAddr.is_empty()).then(|| Arc::new(new_admin_server(app, adminAddr, management.clone(), getCert.clone())));
+        if adminServer.is_none() {
+            surfaces.extend(management);
+        }
         let handler = match configureServerHandlerFor(app) {
             Ok(h) => h,
             Err(err) => {
@@ -299,7 +305,17 @@ async fn configure_server(app: App, getCert: Option<certs::GetCertificateFunc>) 
         let httpServer = Arc::new(new_http_server(app, handler, surfaces, getCert));
         tokio::spawn(serve_http(app, httpServer.clone()));
         setHTTPServer(app, Some(httpServer));
+        if let Some(adminServer) = adminServer {
+            tokio::spawn(serve_http(app, adminServer));
+        }
     }).await;
+}
+
+/// The listener of the management APIs (admin, KMS) when they have an address of their own: no S3 on it.
+fn new_admin_server(app: App, addr: String, surfaces: Vec<xhttp::Surface>, getCert: Option<certs::GetCertificateFunc>) -> xhttp::Server {
+    let mut server = new_http_server(app, s3lite_api::vendor::net_http::NotFoundHandler(), surfaces, getCert);
+    server.Addrs = vec![addr];
+    server
 }
 
 /// The HTTP/1 listener preserves absolute header deadlines and renews the body read/write idle limits, so transfers may

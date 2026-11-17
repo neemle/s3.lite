@@ -11,28 +11,37 @@ use futures::TryStreamExt;
 use http_body_util::BodyExt;
 use tower::ServiceExt;
 
+/// A condition on the request head, for a surface that shares its paths with another one.
+pub type ClaimFn = Arc<dyn Fn(&hyper::Method, &hyper::Uri, &hyper::HeaderMap) -> bool + Send + Sync>;
+
 /// One composed router and the paths it serves.
 #[derive(Clone)]
 pub struct Surface {
     pub name: &'static str,
     prefixes: Vec<&'static str>,
+    filter: Option<ClaimFn>,
     router: axum::Router,
 }
 
 impl Surface {
     /// `prefixes` are matched with `starts_with` (put the trailing `/` into a prefix that names a directory).
     pub fn new(name: &'static str, prefixes: &[&'static str], router: axum::Router) -> Surface {
-        Surface { name, prefixes: prefixes.to_vec(), router }
+        Surface { name, prefixes: prefixes.to_vec(), filter: None, router }
     }
 
-    pub fn claims(&self, path: &str) -> bool {
-        self.prefixes.iter().any(|p| path.starts_with(p))
+    /// A surface that serves the requests under the prefixes for which `filter` holds too.
+    pub fn filtered(name: &'static str, prefixes: &[&'static str], filter: ClaimFn, router: axum::Router) -> Surface {
+        Surface { name, prefixes: prefixes.to_vec(), filter: Some(filter), router }
+    }
+
+    pub fn claims(&self, method: &hyper::Method, uri: &hyper::Uri, headers: &hyper::HeaderMap) -> bool {
+        self.prefixes.iter().any(|p| uri.path().starts_with(p)) && self.filter.as_ref().is_none_or(|f| f(method, uri, headers))
     }
 }
 
 /// The surface that serves `path`, if any.
-pub(super) fn surface_for<'a>(surfaces: &'a [Surface], path: &str) -> Option<&'a Surface> {
-    surfaces.iter().find(|s| s.claims(path))
+pub(super) fn surface_for<'a>(surfaces: &'a [Surface], req: &hyper::Request<hyper::body::Incoming>) -> Option<&'a Surface> {
+    surfaces.iter().find(|s| s.claims(req.method(), req.uri(), req.headers()))
 }
 
 /// Request extension of every request a surface serves: what the connection knows.
@@ -51,6 +60,19 @@ pub struct ConnMeta {
 }
 
 impl ConnMeta {
+    /// The facts of a request that did not come through the server loop (tests): no peer, no TLS.
+    pub fn detached() -> ConnMeta {
+        ConnMeta { remote: String::new(), tls: None, conn_ctx: Ctx::background(), req_ctx: Ctx::background(), upgrade: Arc::default(), h2: false }
+    }
+
+    pub(super) fn upgrade_slot(&self) -> Arc<parking_lot::Mutex<Option<tokio::sync::oneshot::Sender<nh::UpgradedConn>>>> {
+        self.upgrade.clone()
+    }
+
+    pub(super) fn is_h2(&self) -> bool {
+        self.h2
+    }
+
     /// Arms the protocol switch: the handler answers `101 Switching Protocols`; once the reply is out the returned
     /// receiver yields the raw connection. HTTP/2 connections cannot be switched.
     pub fn take_upgrade(&self) -> Result<tokio::sync::oneshot::Receiver<nh::UpgradedConn>> {

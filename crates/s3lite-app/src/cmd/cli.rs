@@ -59,6 +59,9 @@ pub struct ServerArgs {
     /// bind to a specific ADDRESS:PORT for embedded Console UI, ADDRESS can be an IP or hostname
     #[arg(long = "console-address", env = "S3LITE_CONSOLE_ADDRESS")]
     pub console_address: Option<String>,
+    /// serve the management APIs (admin, KMS) on their own ADDRESS:PORT instead of the S3 address
+    #[arg(long = "admin-address", env = "S3LITE_ADMIN_ADDRESS")]
+    pub admin_address: Option<String>,
     /// shutdown timeout to gracefully shutdown server (DEPRECATED)
     #[arg(long = "shutdown-timeout", env = "S3LITE_SHUTDOWN_TIMEOUT", hide = true, value_parser = go_duration)]
     pub shutdown_timeout: Option<Duration>,
@@ -243,6 +246,7 @@ pub struct StartArgs {
     pub config: String,
     pub address: String,
     pub console_address: String,
+    pub admin_address: String,
     pub crossdomain_xml: String,
     pub ftp: Vec<String>,
     pub sftp: Vec<String>,
@@ -282,6 +286,7 @@ impl StartArgs {
             config: s.config.unwrap_or_default(),
             address: s.address,
             console_address: s.console_address.unwrap_or_default(),
+            admin_address: s.admin_address.unwrap_or_default(),
             crossdomain_xml: s.crossdomain_xml.unwrap_or_default(),
             ftp: s.ftp,
             sftp: s.sftp,

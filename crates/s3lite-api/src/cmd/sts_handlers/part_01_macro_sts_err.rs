@@ -14,8 +14,9 @@ use crate::internal::logger;
 use crate::madmin;
 use crate::pkg::policy;
 use crate::pkg::wildcard;
-use crate::vendor::mux;
 use crate::vendor::net_http as http;
+use ::http::Method;
+use super::super::rest_kit::{self, routes::{RouteReq, RouteTable}};
 use crate::vendor::net_http::Request;
 use s3lite_urlkit as url;
 use super::*;
@@ -190,73 +191,40 @@ impl stsAPIHandlers {
     }
 }
 
-// registerSTSRouter - registers AWS STS compatible APIs.
-pub fn registerSTSRouter(app: &'static AppState, router: &mut mux::Router) {
+/// A form post without query parameters (the AssumeRole family that reads its parameters from the body).
+fn formPostWithoutQuery(req: &RouteReq) -> bool {
+    let header = |name: http::header::HeaderName| req.headers.get(name).and_then(|v| v.to_str().ok()).unwrap_or_default().to_string();
+    wildcard::MatchSimple("application/x-www-form-urlencoded*", &header(http::header::CONTENT_TYPE)) && req.uri.query().is_none_or(str::is_empty)
+}
+
+/// A request signed with SigV4.
+fn signedV4(req: &RouteReq) -> bool {
+    let auth = req.headers.get(http::header::AUTHORIZATION).and_then(|v| v.to_str().ok()).unwrap_or_default();
+    wildcard::MatchSimple(&format!("{}*", signV4Algorithm), auth)
+}
+
+/// The STS routes (AWS STS compatible APIs, `POST /`) and the claim that tells the server which requests are theirs: the
+/// path space is shared with S3, so the surface claims by the same rules the routes match by.
+pub fn stsRoutes(app: &'static AppState) -> (axum::Router, rest_kit::routes::Claim) {
     // Initialize STS.
     let sts = stsAPIHandlers::new(app);
-
-    // STS Router
-    let mut stsRouter = router.NewRoute().PathPrefix(SlashSeparator).Subrouter();
+    let mut stsRouter = RouteTable::new("");
+    let post = [Method::POST];
 
     // Assume roles with no JWT, handles AssumeRole.
-    stsRouter
-        .Methods(&[http::MethodPost])
-        .MatcherFunc(Box::new(|r: &http::Request, rm: &mut mux::RouteMatch| -> bool {
-            let ctypeOk = wildcard::MatchSimple("application/x-www-form-urlencoded*", &r.Header.Get(xhttp::ContentType));
-            let authOk = wildcard::MatchSimple(&format!("{}*", signV4Algorithm), &r.Header.Get(xhttp::Authorization));
-            let noQueries = r.URL.RawQuery.len() == 0;
-            ctypeOk && authOk && noQueries
-        }))
-        .HandlerFunc(httpTraceAll(h!(sts, AssumeRole)));
-
+    stsRouter.route(&post, "/").matcher(|r| formPostWithoutQuery(r) && signedV4(r)).handler(httpTraceAll(h!(sts, AssumeRole)));
     // Assume roles with JWT handler, handles both ClientGrants and WebIdentity.
-    stsRouter
-        .Methods(&[http::MethodPost])
-        .MatcherFunc(Box::new(|r: &http::Request, rm: &mut mux::RouteMatch| -> bool {
-            let ctypeOk = wildcard::MatchSimple("application/x-www-form-urlencoded*", &r.Header.Get(xhttp::ContentType));
-            let noQueries = r.URL.RawQuery.len() == 0;
-            ctypeOk && noQueries
-        }))
-        .HandlerFunc(httpTraceAll(h!(sts, AssumeRoleWithSSO)));
+    stsRouter.route(&post, "/").matcher(formPostWithoutQuery).handler(httpTraceAll(h!(sts, AssumeRoleWithSSO)));
+    stsRouter.route(&post, "/").handler(httpTraceAll(h!(sts, AssumeRoleWithClientGrants))).queries(&[stsAction, clientGrants, stsVersion, stsAPIVersion, stsToken, "{Token:.*}"]);
+    stsRouter.route(&post, "/").handler(httpTraceAll(h!(sts, AssumeRoleWithWebIdentity))).queries(&[stsAction, webIdentity, stsVersion, stsAPIVersion, stsWebIdentityToken, "{Token:.*}"]);
+    stsRouter.route(&post, "/").handler(httpTraceAll(h!(sts, AssumeRoleWithLDAPIdentity)))
+        .queries(&[stsAction, ldapIdentity, stsVersion, stsAPIVersion, stsLDAPUsername, "{LDAPUsername:.*}", stsLDAPPassword, "{LDAPPassword:.*}"]);
+    stsRouter.route(&post, "/").handler(httpTraceAll(h!(sts, AssumeRoleWithCertificate))).queries(&[stsAction, clientCertificate, stsVersion, stsAPIVersion]);
+    stsRouter.route(&post, "/").handler(httpTraceAll(h!(sts, AssumeRoleWithCustomToken))).queries(&[stsAction, customTokenIdentity, stsVersion, stsAPIVersion]);
 
-    // AssumeRoleWithClientGrants
-    stsRouter
-        .Methods(&[http::MethodPost])
-        .HandlerFunc(httpTraceAll(h!(sts, AssumeRoleWithClientGrants)))
-        .Queries(&[stsAction, clientGrants])
-        .Queries(&[stsVersion, stsAPIVersion])
-        .Queries(&[stsToken, "{Token:.*}"]);
-
-    // AssumeRoleWithWebIdentity
-    stsRouter
-        .Methods(&[http::MethodPost])
-        .HandlerFunc(httpTraceAll(h!(sts, AssumeRoleWithWebIdentity)))
-        .Queries(&[stsAction, webIdentity])
-        .Queries(&[stsVersion, stsAPIVersion])
-        .Queries(&[stsWebIdentityToken, "{Token:.*}"]);
-
-    // AssumeRoleWithLDAPIdentity
-    stsRouter
-        .Methods(&[http::MethodPost])
-        .HandlerFunc(httpTraceAll(h!(sts, AssumeRoleWithLDAPIdentity)))
-        .Queries(&[stsAction, ldapIdentity])
-        .Queries(&[stsVersion, stsAPIVersion])
-        .Queries(&[stsLDAPUsername, "{LDAPUsername:.*}"])
-        .Queries(&[stsLDAPPassword, "{LDAPPassword:.*}"]);
-
-    // AssumeRoleWithCertificate
-    stsRouter
-        .Methods(&[http::MethodPost])
-        .HandlerFunc(httpTraceAll(h!(sts, AssumeRoleWithCertificate)))
-        .Queries(&[stsAction, clientCertificate])
-        .Queries(&[stsVersion, stsAPIVersion]);
-
-    // AssumeRoleWithCustomToken
-    stsRouter
-        .Methods(&[http::MethodPost])
-        .HandlerFunc(httpTraceAll(h!(sts, AssumeRoleWithCustomToken)))
-        .Queries(&[stsAction, customTokenIdentity])
-        .Queries(&[stsVersion, stsAPIVersion]);
+    stsRouter.wrap_all(|h| httpTracerMiddleware(app, addCustomHeadersMiddleware(&app.rt, h)));
+    let claim = stsRouter.claim();
+    (stsRouter.into_router(), claim)
 }
 
 pub fn apiToSTSError(authErr: APIErrorCode) -> STSErrorCode {

@@ -85,7 +85,7 @@ pub fn adminMiddleware(f: http::HandlerFunc, flags: &[hFlag]) -> http::HandlerFu
     let handlerName = getHandlerName(f.clone(), "adminAPIHandlers");
 
     let f_ = f.clone();
-    let mut handler: http::HandlerFunc = http::HandlerFunc::new(move |mut w: http::ResponseWriterHandle, mut r: http::Request| {
+    let handler: http::HandlerFunc = http::HandlerFunc::new(move |mut w: http::ResponseWriterHandle, mut r: http::Request| {
         let f = f_.clone();
         let handlerName = handlerName.clone();
         async move {
@@ -119,11 +119,6 @@ pub fn adminMiddleware(f: http::HandlerFunc, flags: &[hFlag]) -> http::HandlerFu
             f2.call(w, r).await;
         }
     });
-
-    // Enable compression of responses based on presence of flag.
-    if !hFlag_Has(handlerFlags, noGZFlag) {
-        handler = (gzipHandler)(handler.into());
-    }
 
     handler
 }

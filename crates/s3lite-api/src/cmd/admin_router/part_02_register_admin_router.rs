@@ -3,16 +3,18 @@ use super::super::*;
 use crate::prelude::*;
 use crate::madmin;
 use crate::internal::logger;
-use crate::vendor::mux;
 use crate::vendor::net_http as http;
+use ::http::Method;
+use super::super::rest_kit::routes::RouteTable;
 use std::sync::LazyLock;
 use super::*;
 
-// registerAdminRouter - Add handler functions for each service REST API routes.
-pub fn registerAdminRouter(app: &'static AppState, router: &mut mux::Router, enableConfigOps: bool) {
+/// The admin API routes (`/minio/admin/v3/...`), served by axum; the handlers are still written for the net/http shim.
+/// The tracer and the custom headers wrap every handler, as they did in the old generic middleware chain.
+pub fn adminRoutes(app: &'static AppState, enableConfigOps: bool) -> axum::Router {
     let adminAPI = adminAPIHandlers { app };
     // Admin router
-    let mut adminRouter = router.PathPrefix(&adminPathPrefix).Subrouter();
+    let mut adminRouter = RouteTable::new(&adminPathPrefix);
 
     let adminVersions: Vec<String> = vec![
         adminAPIVersionPrefix.clone(),
@@ -20,298 +22,289 @@ pub fn registerAdminRouter(app: &'static AppState, router: &mut mux::Router, ena
 
 	for adminVersion in adminVersions.iter() {
 		// Restart and stop s3.lite service type=2
-		adminRouter.Methods(&[http::MethodPost]).Path(&format!("{}{}", adminVersion, "/service")).HandlerFunc(adminMiddleware(h!(adminAPI, ServiceV2Handler), &[traceAllFlag])).Queries(&["action", "{action:.*}", "type", "2"]);
+		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/service")).handler(adminMiddleware(h!(adminAPI, ServiceV2Handler), &[traceAllFlag])).queries(&["action", "{action:.*}", "type", "2"]);
 
 		// Deprecated: Restart and stop s3.lite service.
-		adminRouter.Methods(&[http::MethodPost]).Path(&format!("{}{}", adminVersion, "/service")).HandlerFunc(adminMiddleware(h!(adminAPI, ServiceHandler), &[traceAllFlag])).Queries(&["action", "{action:.*}"]);
+		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/service")).handler(adminMiddleware(h!(adminAPI, ServiceHandler), &[traceAllFlag])).queries(&["action", "{action:.*}"]);
 
 		// Update all s3.lite servers type=2
-		adminRouter.Methods(&[http::MethodPost]).Path(&format!("{}{}", adminVersion, "/update")).HandlerFunc(adminMiddleware(h!(adminAPI, ServerUpdateV2Handler), &[traceAllFlag])).Queries(&["updateURL", "{updateURL:.*}", "type", "2"]);
+		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/update")).handler(adminMiddleware(h!(adminAPI, ServerUpdateV2Handler), &[traceAllFlag])).queries(&["updateURL", "{updateURL:.*}", "type", "2"]);
 
 		// Deprecated: Update s3.lite servers.
-		adminRouter.Methods(&[http::MethodPost]).Path(&format!("{}{}", adminVersion, "/update")).HandlerFunc(adminMiddleware(h!(adminAPI, ServerUpdateHandler), &[traceAllFlag])).Queries(&["updateURL", "{updateURL:.*}"]);
+		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/update")).handler(adminMiddleware(h!(adminAPI, ServerUpdateHandler), &[traceAllFlag])).queries(&["updateURL", "{updateURL:.*}"]);
 
 		// Info operations
-		adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/info")).HandlerFunc(adminMiddleware(h!(adminAPI, ServerInfoHandler), &[traceAllFlag, noObjLayerFlag]));
-		adminRouter.Methods(&[http::MethodGet, http::MethodPost]).Path(&format!("{}{}", adminVersion, "/inspect-data")).HandlerFunc(adminMiddleware(h!(adminAPI, InspectDataHandler), &[noGZFlag, traceHdrsS3HFlag]));
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/info")).handler(adminMiddleware(h!(adminAPI, ServerInfoHandler), &[traceAllFlag, noObjLayerFlag]));
+		adminRouter.route(&[Method::GET, Method::POST], &format!("{}{}", adminVersion, "/inspect-data")).handler(adminMiddleware(h!(adminAPI, InspectDataHandler), &[noGZFlag, traceHdrsS3HFlag])).no_compress();
 
 		// StorageInfo operations
-		adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/storageinfo")).HandlerFunc(adminMiddleware(h!(adminAPI, StorageInfoHandler), &[traceAllFlag]));
-		adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/multipart-preflight")).HandlerFunc(adminMiddleware(h!(adminAPI, MultipartPreflightHandler), &[traceAllFlag]));
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/storageinfo")).handler(adminMiddleware(h!(adminAPI, StorageInfoHandler), &[traceAllFlag]));
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/multipart-preflight")).handler(adminMiddleware(h!(adminAPI, MultipartPreflightHandler), &[traceAllFlag]));
 		// DataUsageInfo operations
-		adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/datausageinfo")).HandlerFunc(adminMiddleware(h!(adminAPI, DataUsageInfoHandler), &[traceAllFlag]));
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/datausageinfo")).handler(adminMiddleware(h!(adminAPI, DataUsageInfoHandler), &[traceAllFlag]));
 		// Metrics operation
-		adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/metrics")).HandlerFunc(adminMiddleware(h!(adminAPI, MetricsHandler), &[traceHdrsS3HFlag]));
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/metrics")).handler(adminMiddleware(h!(adminAPI, MetricsHandler), &[traceHdrsS3HFlag])).no_compress();
 
 		if app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) || app.rt.is_erasure.load(std::sync::atomic::Ordering::SeqCst) {
 			// Heal operations
 
 			// Heal processing endpoint.
-			adminRouter.Methods(&[http::MethodPost]).Path(&format!("{}{}", adminVersion, "/heal/")).HandlerFunc(adminMiddleware(h!(adminAPI, HealHandler), &[traceAllFlag]));
-			adminRouter.Methods(&[http::MethodPost]).Path(&format!("{}{}", adminVersion, "/heal/{bucket}")).HandlerFunc(adminMiddleware(h!(adminAPI, HealHandler), &[traceAllFlag]));
-			adminRouter.Methods(&[http::MethodPost]).Path(&format!("{}{}", adminVersion, "/heal/{bucket}/{prefix:.*}")).HandlerFunc(adminMiddleware(h!(adminAPI, HealHandler), &[traceAllFlag]));
-			adminRouter.Methods(&[http::MethodPost]).Path(&format!("{}{}", adminVersion, "/background-heal/status")).HandlerFunc(adminMiddleware(h!(adminAPI, BackgroundHealStatusHandler), &[traceAllFlag]));
+			adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/heal/")).handler(adminMiddleware(h!(adminAPI, HealHandler), &[traceAllFlag])).no_compress();
+			adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/heal/{bucket}")).handler(adminMiddleware(h!(adminAPI, HealHandler), &[traceAllFlag])).no_compress();
+			adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/heal/{bucket}/{prefix:.*}")).handler(adminMiddleware(h!(adminAPI, HealHandler), &[traceAllFlag])).no_compress();
+			adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/background-heal/status")).handler(adminMiddleware(h!(adminAPI, BackgroundHealStatusHandler), &[traceAllFlag]));
 
 			// Pool operations
-			adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/pools/list")).HandlerFunc(adminMiddleware(h!(adminAPI, ListPools), &[traceAllFlag]));
-			adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/pools/status")).HandlerFunc(adminMiddleware(h!(adminAPI, StatusPool), &[traceAllFlag])).Queries(&["pool", "{pool:.*}"]);
+			adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/pools/list")).handler(adminMiddleware(h!(adminAPI, ListPools), &[traceAllFlag]));
+			adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/pools/status")).handler(adminMiddleware(h!(adminAPI, StatusPool), &[traceAllFlag])).queries(&["pool", "{pool:.*}"]);
 
-			adminRouter.Methods(&[http::MethodPost]).Path(&format!("{}{}", adminVersion, "/pools/decommission")).HandlerFunc(adminMiddleware(h!(adminAPI, StartDecommission), &[traceAllFlag])).Queries(&["pool", "{pool:.*}"]);
-			adminRouter.Methods(&[http::MethodPost]).Path(&format!("{}{}", adminVersion, "/pools/cancel")).HandlerFunc(adminMiddleware(h!(adminAPI, CancelDecommission), &[traceAllFlag])).Queries(&["pool", "{pool:.*}"]);
+			adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/pools/decommission")).handler(adminMiddleware(h!(adminAPI, StartDecommission), &[traceAllFlag])).queries(&["pool", "{pool:.*}"]);
+			adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/pools/cancel")).handler(adminMiddleware(h!(adminAPI, CancelDecommission), &[traceAllFlag])).queries(&["pool", "{pool:.*}"]);
 
 			// Rebalance operations
-			adminRouter.Methods(&[http::MethodPost]).Path(&format!("{}{}", adminVersion, "/rebalance/start")).HandlerFunc(adminMiddleware(h!(adminAPI, RebalanceStart), &[traceAllFlag]));
-			adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/rebalance/status")).HandlerFunc(adminMiddleware(h!(adminAPI, RebalanceStatus), &[traceAllFlag]));
-			adminRouter.Methods(&[http::MethodPost]).Path(&format!("{}{}", adminVersion, "/rebalance/stop")).HandlerFunc(adminMiddleware(h!(adminAPI, RebalanceStop), &[traceAllFlag]));
+			adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/rebalance/start")).handler(adminMiddleware(h!(adminAPI, RebalanceStart), &[traceAllFlag]));
+			adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/rebalance/status")).handler(adminMiddleware(h!(adminAPI, RebalanceStatus), &[traceAllFlag]));
+			adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/rebalance/stop")).handler(adminMiddleware(h!(adminAPI, RebalanceStop), &[traceAllFlag]));
 		}
 
 		// Profiling operations - deprecated API
-		adminRouter.Methods(&[http::MethodPost]).Path(&format!("{}{}", adminVersion, "/profiling/start")).HandlerFunc(adminMiddleware(h!(adminAPI, StartProfilingHandler), &[traceAllFlag, noObjLayerFlag])).
-			Queries(&["profilerType", "{profilerType:.*}"]);
-		adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/profiling/download")).HandlerFunc(adminMiddleware(h!(adminAPI, DownloadProfilingHandler), &[traceHdrsS3HFlag, noObjLayerFlag]));
+		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/profiling/start")).handler(adminMiddleware(h!(adminAPI, StartProfilingHandler), &[traceAllFlag, noObjLayerFlag])).queries(&["profilerType", "{profilerType:.*}"]);
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/profiling/download")).handler(adminMiddleware(h!(adminAPI, DownloadProfilingHandler), &[traceHdrsS3HFlag, noObjLayerFlag])).no_compress();
 		// Profiling operations
-		adminRouter.Methods(&[http::MethodPost]).Path(&format!("{}{}", adminVersion, "/profile")).HandlerFunc(adminMiddleware(h!(adminAPI, ProfileHandler), &[traceHdrsS3HFlag, noObjLayerFlag]));
+		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/profile")).handler(adminMiddleware(h!(adminAPI, ProfileHandler), &[traceHdrsS3HFlag, noObjLayerFlag])).no_compress();
 
 		// Config KV operations.
 		if enableConfigOps {
-			adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/get-config-kv")).HandlerFunc(adminMiddleware(h!(adminAPI, GetConfigKVHandler), &[])).Queries(&["key", "{key:.*}"]);
-			adminRouter.Methods(&[http::MethodPut]).Path(&format!("{}{}", adminVersion, "/set-config-kv")).HandlerFunc(adminMiddleware(h!(adminAPI, SetConfigKVHandler), &[]));
-			adminRouter.Methods(&[http::MethodDelete]).Path(&format!("{}{}", adminVersion, "/del-config-kv")).HandlerFunc(adminMiddleware(h!(adminAPI, DelConfigKVHandler), &[]));
+			adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/get-config-kv")).handler(adminMiddleware(h!(adminAPI, GetConfigKVHandler), &[])).queries(&["key", "{key:.*}"]);
+			adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/set-config-kv")).handler(adminMiddleware(h!(adminAPI, SetConfigKVHandler), &[]));
+			adminRouter.route(&[Method::DELETE], &format!("{}{}", adminVersion, "/del-config-kv")).handler(adminMiddleware(h!(adminAPI, DelConfigKVHandler), &[]));
 		}
 
 		// Enable config help in all modes.
-		adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/help-config-kv")).HandlerFunc(adminMiddleware(h!(adminAPI, HelpConfigKVHandler), &[traceAllFlag])).Queries(&["subSys", "{subSys:.*}", "key", "{key:.*}"]);
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/help-config-kv")).handler(adminMiddleware(h!(adminAPI, HelpConfigKVHandler), &[traceAllFlag])).queries(&["subSys", "{subSys:.*}", "key", "{key:.*}"]);
 
 		// Config KV history operations.
 		if enableConfigOps {
-			adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/list-config-history-kv")).HandlerFunc(adminMiddleware(h!(adminAPI, ListConfigHistoryKVHandler), &[traceAllFlag])).Queries(&["count", "{count:[0-9]+}"]);
-			adminRouter.Methods(&[http::MethodDelete]).Path(&format!("{}{}", adminVersion, "/clear-config-history-kv")).HandlerFunc(adminMiddleware(h!(adminAPI, ClearConfigHistoryKVHandler), &[])).Queries(&["restoreId", "{restoreId:.*}"]);
-			adminRouter.Methods(&[http::MethodPut]).Path(&format!("{}{}", adminVersion, "/restore-config-history-kv")).HandlerFunc(adminMiddleware(h!(adminAPI, RestoreConfigHistoryKVHandler), &[])).Queries(&["restoreId", "{restoreId:.*}"]);
+			adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/list-config-history-kv")).handler(adminMiddleware(h!(adminAPI, ListConfigHistoryKVHandler), &[traceAllFlag])).queries(&["count", "{count:[0-9]+}"]);
+			adminRouter.route(&[Method::DELETE], &format!("{}{}", adminVersion, "/clear-config-history-kv")).handler(adminMiddleware(h!(adminAPI, ClearConfigHistoryKVHandler), &[])).queries(&["restoreId", "{restoreId:.*}"]);
+			adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/restore-config-history-kv")).handler(adminMiddleware(h!(adminAPI, RestoreConfigHistoryKVHandler), &[])).queries(&["restoreId", "{restoreId:.*}"]);
 		}
 
 		// Config import/export bulk operations
 		if enableConfigOps {
 			// Get config
-			adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/config")).HandlerFunc(adminMiddleware(h!(adminAPI, GetConfigHandler), &[]));
+			adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/config")).handler(adminMiddleware(h!(adminAPI, GetConfigHandler), &[]));
 			// Set config
-			adminRouter.Methods(&[http::MethodPut]).Path(&format!("{}{}", adminVersion, "/config")).HandlerFunc(adminMiddleware(h!(adminAPI, SetConfigHandler), &[]));
+			adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/config")).handler(adminMiddleware(h!(adminAPI, SetConfigHandler), &[]));
 		}
 
 		// -- IAM APIs --
 
 		// Add policy IAM
-		adminRouter.Methods(&[http::MethodPut]).Path(&format!("{}{}", adminVersion, "/add-canned-policy")).HandlerFunc(adminMiddleware(h!(adminAPI, AddCannedPolicy), &[traceAllFlag])).Queries(&["name", "{name:.*}"]);
+		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/add-canned-policy")).handler(adminMiddleware(h!(adminAPI, AddCannedPolicy), &[traceAllFlag])).queries(&["name", "{name:.*}"]);
 
 		// Add user IAM
-		adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/accountinfo")).HandlerFunc(adminMiddleware(h!(adminAPI, AccountInfoHandler), &[traceAllFlag]));
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/accountinfo")).handler(adminMiddleware(h!(adminAPI, AccountInfoHandler), &[traceAllFlag]));
 
-		adminRouter.Methods(&[http::MethodPut]).Path(&format!("{}{}", adminVersion, "/add-user")).HandlerFunc(adminMiddleware(h!(adminAPI, AddUser), &[])).Queries(&["accessKey", "{accessKey:.*}"]);
+		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/add-user")).handler(adminMiddleware(h!(adminAPI, AddUser), &[])).queries(&["accessKey", "{accessKey:.*}"]);
 
-		adminRouter.Methods(&[http::MethodPut]).Path(&format!("{}{}", adminVersion, "/set-user-status")).HandlerFunc(adminMiddleware(h!(adminAPI, SetUserStatus), &[])).Queries(&["accessKey", "{accessKey:.*}"]).Queries(&["status", "{status:.*}"]);
+		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/set-user-status")).handler(adminMiddleware(h!(adminAPI, SetUserStatus), &[])).queries(&["accessKey", "{accessKey:.*}"]).queries(&["status", "{status:.*}"]);
 
 		// Service accounts ops
-		adminRouter.Methods(&[http::MethodPut]).Path(&format!("{}{}", adminVersion, "/add-service-account")).HandlerFunc(adminMiddleware(h!(adminAPI, AddServiceAccount), &[]));
-		adminRouter.Methods(&[http::MethodPost]).Path(&format!("{}{}", adminVersion, "/update-service-account")).HandlerFunc(adminMiddleware(h!(adminAPI, UpdateServiceAccount), &[])).Queries(&["accessKey", "{accessKey:.*}"]);
-		adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/info-service-account")).HandlerFunc(adminMiddleware(h!(adminAPI, InfoServiceAccount), &[])).Queries(&["accessKey", "{accessKey:.*}"]);
-		adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/list-service-accounts")).HandlerFunc(adminMiddleware(h!(adminAPI, ListServiceAccounts), &[]));
-		adminRouter.Methods(&[http::MethodDelete]).Path(&format!("{}{}", adminVersion, "/delete-service-account")).HandlerFunc(adminMiddleware(h!(adminAPI, DeleteServiceAccount), &[])).Queries(&["accessKey", "{accessKey:.*}"]);
+		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/add-service-account")).handler(adminMiddleware(h!(adminAPI, AddServiceAccount), &[]));
+		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/update-service-account")).handler(adminMiddleware(h!(adminAPI, UpdateServiceAccount), &[])).queries(&["accessKey", "{accessKey:.*}"]);
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/info-service-account")).handler(adminMiddleware(h!(adminAPI, InfoServiceAccount), &[])).queries(&["accessKey", "{accessKey:.*}"]);
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/list-service-accounts")).handler(adminMiddleware(h!(adminAPI, ListServiceAccounts), &[]));
+		adminRouter.route(&[Method::DELETE], &format!("{}{}", adminVersion, "/delete-service-account")).handler(adminMiddleware(h!(adminAPI, DeleteServiceAccount), &[])).queries(&["accessKey", "{accessKey:.*}"]);
 
 		// STS accounts ops
-		adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/temporary-account-info")).HandlerFunc(adminMiddleware(h!(adminAPI, TemporaryAccountInfo), &[])).Queries(&["accessKey", "{accessKey:.*}"]);
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/temporary-account-info")).handler(adminMiddleware(h!(adminAPI, TemporaryAccountInfo), &[])).queries(&["accessKey", "{accessKey:.*}"]);
 
 		// Access key (service account/STS) operations
-		adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/list-access-keys-bulk")).HandlerFunc(adminMiddleware(h!(adminAPI, ListAccessKeysBulk), &[])).Queries(&["listType", "{listType:.*}"]);
-		adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/info-access-key")).HandlerFunc(adminMiddleware(h!(adminAPI, InfoAccessKey), &[])).Queries(&["accessKey", "{accessKey:.*}"]);
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/list-access-keys-bulk")).handler(adminMiddleware(h!(adminAPI, ListAccessKeysBulk), &[])).queries(&["listType", "{listType:.*}"]);
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/info-access-key")).handler(adminMiddleware(h!(adminAPI, InfoAccessKey), &[])).queries(&["accessKey", "{accessKey:.*}"]);
 
 		// Info policy IAM latest
-		adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/info-canned-policy")).HandlerFunc(adminMiddleware(h!(adminAPI, InfoCannedPolicy), &[])).Queries(&["name", "{name:.*}"]);
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/info-canned-policy")).handler(adminMiddleware(h!(adminAPI, InfoCannedPolicy), &[])).queries(&["name", "{name:.*}"]);
 		// List policies latest
-		adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/list-canned-policies")).HandlerFunc(adminMiddleware(h!(adminAPI, ListBucketPolicies), &[])).Queries(&["bucket", "{bucket:.*}"]);
-		adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/list-canned-policies")).HandlerFunc(adminMiddleware(h!(adminAPI, ListCannedPolicies), &[]));
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/list-canned-policies")).handler(adminMiddleware(h!(adminAPI, ListBucketPolicies), &[])).queries(&["bucket", "{bucket:.*}"]);
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/list-canned-policies")).handler(adminMiddleware(h!(adminAPI, ListCannedPolicies), &[]));
 
 		// Builtin IAM policy associations
-		adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/idp/builtin/policy-entities")).HandlerFunc(adminMiddleware(h!(adminAPI, ListPolicyMappingEntities), &[]));
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/idp/builtin/policy-entities")).handler(adminMiddleware(h!(adminAPI, ListPolicyMappingEntities), &[]));
 
 		// Remove policy IAM
-		adminRouter.Methods(&[http::MethodDelete]).Path(&format!("{}{}", adminVersion, "/remove-canned-policy")).HandlerFunc(adminMiddleware(h!(adminAPI, RemoveCannedPolicy), &[])).Queries(&["name", "{name:.*}"]);
+		adminRouter.route(&[Method::DELETE], &format!("{}{}", adminVersion, "/remove-canned-policy")).handler(adminMiddleware(h!(adminAPI, RemoveCannedPolicy), &[])).queries(&["name", "{name:.*}"]);
 
 		// Set user or group policy
-		adminRouter.Methods(&[http::MethodPut]).Path(&format!("{}{}", adminVersion, "/set-user-or-group-policy")).
-			HandlerFunc(adminMiddleware(h!(adminAPI, SetPolicyForUserOrGroup), &[])).
-			Queries(&["policyName", "{policyName:.*}", "userOrGroup", "{userOrGroup:.*}", "isGroup", "{isGroup:true|false}"]);
+		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/set-user-or-group-policy")).handler(adminMiddleware(h!(adminAPI, SetPolicyForUserOrGroup), &[])).queries(&["policyName", "{policyName:.*}", "userOrGroup", "{userOrGroup:.*}", "isGroup", "{isGroup:true|false}"]);
 
 		// Attach/Detach policies to/from user or group
-		adminRouter.Methods(&[http::MethodPost]).Path(&format!("{}{}", adminVersion, "/idp/builtin/policy/{operation}")).HandlerFunc(adminMiddleware(h!(adminAPI, AttachDetachPolicyBuiltin), &[]));
+		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/idp/builtin/policy/{operation}")).handler(adminMiddleware(h!(adminAPI, AttachDetachPolicyBuiltin), &[]));
 
 		// Remove user IAM
-		adminRouter.Methods(&[http::MethodDelete]).Path(&format!("{}{}", adminVersion, "/remove-user")).HandlerFunc(adminMiddleware(h!(adminAPI, RemoveUser), &[])).Queries(&["accessKey", "{accessKey:.*}"]);
+		adminRouter.route(&[Method::DELETE], &format!("{}{}", adminVersion, "/remove-user")).handler(adminMiddleware(h!(adminAPI, RemoveUser), &[])).queries(&["accessKey", "{accessKey:.*}"]);
 
 		// List users
-		adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/list-users")).HandlerFunc(adminMiddleware(h!(adminAPI, ListBucketUsers), &[])).Queries(&["bucket", "{bucket:.*}"]);
-		adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/list-users")).HandlerFunc(adminMiddleware(h!(adminAPI, ListUsers), &[]));
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/list-users")).handler(adminMiddleware(h!(adminAPI, ListBucketUsers), &[])).queries(&["bucket", "{bucket:.*}"]);
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/list-users")).handler(adminMiddleware(h!(adminAPI, ListUsers), &[]));
 
 		// User info
-		adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/user-info")).HandlerFunc(adminMiddleware(h!(adminAPI, GetUserInfo), &[])).Queries(&["accessKey", "{accessKey:.*}"]);
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/user-info")).handler(adminMiddleware(h!(adminAPI, GetUserInfo), &[])).queries(&["accessKey", "{accessKey:.*}"]);
 		// Add/Remove members from group
-		adminRouter.Methods(&[http::MethodPut]).Path(&format!("{}{}", adminVersion, "/update-group-members")).HandlerFunc(adminMiddleware(h!(adminAPI, UpdateGroupMembers), &[]));
+		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/update-group-members")).handler(adminMiddleware(h!(adminAPI, UpdateGroupMembers), &[]));
 
 		// Get Group
-		adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/group")).HandlerFunc(adminMiddleware(h!(adminAPI, GetGroup), &[])).Queries(&["group", "{group:.*}"]);
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/group")).handler(adminMiddleware(h!(adminAPI, GetGroup), &[])).queries(&["group", "{group:.*}"]);
 
 		// List Groups
-		adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/groups")).HandlerFunc(adminMiddleware(h!(adminAPI, ListGroups), &[]));
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/groups")).handler(adminMiddleware(h!(adminAPI, ListGroups), &[]));
 
 		// Set Group Status
-		adminRouter.Methods(&[http::MethodPut]).Path(&format!("{}{}", adminVersion, "/set-group-status")).HandlerFunc(adminMiddleware(h!(adminAPI, SetGroupStatus), &[])).Queries(&["group", "{group:.*}"]).Queries(&["status", "{status:.*}"]);
+		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/set-group-status")).handler(adminMiddleware(h!(adminAPI, SetGroupStatus), &[])).queries(&["group", "{group:.*}"]).queries(&["status", "{status:.*}"]);
 
 		// Export IAM info to zipped file
-		adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/export-iam")).HandlerFunc(adminMiddleware(h!(adminAPI, ExportIAM), &[noGZFlag]));
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/export-iam")).handler(adminMiddleware(h!(adminAPI, ExportIAM), &[noGZFlag])).no_compress();
 
 		// Import IAM info
-		adminRouter.Methods(&[http::MethodPut]).Path(&format!("{}{}", adminVersion, "/import-iam")).HandlerFunc(adminMiddleware(h!(adminAPI, ImportIAM), &[noGZFlag]));
-		adminRouter.Methods(&[http::MethodPut]).Path(&format!("{}{}", adminVersion, "/import-iam-v2")).HandlerFunc(adminMiddleware(h!(adminAPI, ImportIAMV2), &[noGZFlag]));
+		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/import-iam")).handler(adminMiddleware(h!(adminAPI, ImportIAM), &[noGZFlag])).no_compress();
+		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/import-iam-v2")).handler(adminMiddleware(h!(adminAPI, ImportIAMV2), &[noGZFlag])).no_compress();
 
 		// Identity Provider configuration APIs
-		adminRouter.Methods(&[http::MethodPut]).Path(&format!("{}{}", adminVersion, "/idp-config/{type}/{name}")).HandlerFunc(adminMiddleware(h!(adminAPI, AddIdentityProviderCfg), &[]));
-		adminRouter.Methods(&[http::MethodPost]).Path(&format!("{}{}", adminVersion, "/idp-config/{type}/{name}")).HandlerFunc(adminMiddleware(h!(adminAPI, UpdateIdentityProviderCfg), &[]));
-		adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/idp-config/{type}")).HandlerFunc(adminMiddleware(h!(adminAPI, ListIdentityProviderCfg), &[]));
-		adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/idp-config/{type}/{name}")).HandlerFunc(adminMiddleware(h!(adminAPI, GetIdentityProviderCfg), &[]));
-		adminRouter.Methods(&[http::MethodDelete]).Path(&format!("{}{}", adminVersion, "/idp-config/{type}/{name}")).HandlerFunc(adminMiddleware(h!(adminAPI, DeleteIdentityProviderCfg), &[]));
+		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/idp-config/{type}/{name}")).handler(adminMiddleware(h!(adminAPI, AddIdentityProviderCfg), &[]));
+		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/idp-config/{type}/{name}")).handler(adminMiddleware(h!(adminAPI, UpdateIdentityProviderCfg), &[]));
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/idp-config/{type}")).handler(adminMiddleware(h!(adminAPI, ListIdentityProviderCfg), &[]));
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/idp-config/{type}/{name}")).handler(adminMiddleware(h!(adminAPI, GetIdentityProviderCfg), &[]));
+		adminRouter.route(&[Method::DELETE], &format!("{}{}", adminVersion, "/idp-config/{type}/{name}")).handler(adminMiddleware(h!(adminAPI, DeleteIdentityProviderCfg), &[]));
 
 		// LDAP specific service accounts ops
-		adminRouter.Methods(&[http::MethodPut]).Path(&format!("{}{}", adminVersion, "/idp/ldap/add-service-account")).HandlerFunc(adminMiddleware(h!(adminAPI, AddServiceAccountLDAP), &[]));
-		adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/idp/ldap/list-access-keys")).
-			HandlerFunc(adminMiddleware(h!(adminAPI, ListAccessKeysLDAP), &[])).Queries(&["userDN", "{userDN:.*}", "listType", "{listType:.*}"]);
-		adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/idp/ldap/list-access-keys-bulk")).
-			HandlerFunc(adminMiddleware(h!(adminAPI, ListAccessKeysLDAPBulk), &[])).Queries(&["listType", "{listType:.*}"]);
+		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/idp/ldap/add-service-account")).handler(adminMiddleware(h!(adminAPI, AddServiceAccountLDAP), &[]));
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/idp/ldap/list-access-keys")).handler(adminMiddleware(h!(adminAPI, ListAccessKeysLDAP), &[])).queries(&["userDN", "{userDN:.*}", "listType", "{listType:.*}"]);
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/idp/ldap/list-access-keys-bulk")).handler(adminMiddleware(h!(adminAPI, ListAccessKeysLDAPBulk), &[])).queries(&["listType", "{listType:.*}"]);
 
 		// LDAP IAM operations
-		adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/idp/ldap/policy-entities")).HandlerFunc(adminMiddleware(h!(adminAPI, ListLDAPPolicyMappingEntities), &[]));
-		adminRouter.Methods(&[http::MethodPost]).Path(&format!("{}{}", adminVersion, "/idp/ldap/policy/{operation}")).HandlerFunc(adminMiddleware(h!(adminAPI, AttachDetachPolicyLDAP), &[]));
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/idp/ldap/policy-entities")).handler(adminMiddleware(h!(adminAPI, ListLDAPPolicyMappingEntities), &[]));
+		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/idp/ldap/policy/{operation}")).handler(adminMiddleware(h!(adminAPI, AttachDetachPolicyLDAP), &[]));
 
 		// OpenID specific service accounts ops
-		adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/idp/openid/list-access-keys-bulk")).
-			HandlerFunc(adminMiddleware(h!(adminAPI, ListAccessKeysOpenIDBulk), &[])).Queries(&["listType", "{listType:.*}"]);
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/idp/openid/list-access-keys-bulk")).handler(adminMiddleware(h!(adminAPI, ListAccessKeysOpenIDBulk), &[])).queries(&["listType", "{listType:.*}"]);
 
 		// -- END IAM APIs --
 
 		// GetBucketQuotaConfig
-		adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/get-bucket-quota")).HandlerFunc(
-			adminMiddleware(h!(adminAPI, GetBucketQuotaConfigHandler), &[])).Queries(&["bucket", "{bucket:.*}"]);
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/get-bucket-quota")).handler(
+			adminMiddleware(h!(adminAPI, GetBucketQuotaConfigHandler), &[])).queries(&["bucket", "{bucket:.*}"]);
 		// PutBucketQuotaConfig
-		adminRouter.Methods(&[http::MethodPut]).Path(&format!("{}{}", adminVersion, "/set-bucket-quota")).HandlerFunc(
-			adminMiddleware(h!(adminAPI, PutBucketQuotaConfigHandler), &[])).Queries(&["bucket", "{bucket:.*}"]);
+		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/set-bucket-quota")).handler(
+			adminMiddleware(h!(adminAPI, PutBucketQuotaConfigHandler), &[])).queries(&["bucket", "{bucket:.*}"]);
 
 		// Bucket replication operations
 		// GetBucketTargetHandler
-		adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/list-remote-targets")).HandlerFunc(
-			adminMiddleware(h!(adminAPI, ListRemoteTargetsHandler), &[])).Queries(&["bucket", "{bucket:.*}", "type", "{type:.*}"]);
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/list-remote-targets")).handler(
+			adminMiddleware(h!(adminAPI, ListRemoteTargetsHandler), &[])).queries(&["bucket", "{bucket:.*}", "type", "{type:.*}"]);
 		// SetRemoteTargetHandler
-		adminRouter.Methods(&[http::MethodPut]).Path(&format!("{}{}", adminVersion, "/set-remote-target")).HandlerFunc(
-			adminMiddleware(h!(adminAPI, SetRemoteTargetHandler), &[])).Queries(&["bucket", "{bucket:.*}"]);
+		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/set-remote-target")).handler(
+			adminMiddleware(h!(adminAPI, SetRemoteTargetHandler), &[])).queries(&["bucket", "{bucket:.*}"]);
 		// RemoveRemoteTargetHandler
-		adminRouter.Methods(&[http::MethodDelete]).Path(&format!("{}{}", adminVersion, "/remove-remote-target")).HandlerFunc(
-			adminMiddleware(h!(adminAPI, RemoveRemoteTargetHandler), &[])).Queries(&["bucket", "{bucket:.*}", "arn", "{arn:.*}"]);
+		adminRouter.route(&[Method::DELETE], &format!("{}{}", adminVersion, "/remove-remote-target")).handler(
+			adminMiddleware(h!(adminAPI, RemoveRemoteTargetHandler), &[])).queries(&["bucket", "{bucket:.*}", "arn", "{arn:.*}"]);
 		// ReplicationDiff - s3.lite extension API
-		adminRouter.Methods(&[http::MethodPost]).Path(&format!("{}{}", adminVersion, "/replication/diff")).HandlerFunc(
-			adminMiddleware(h!(adminAPI, ReplicationDiffHandler), &[])).Queries(&["bucket", "{bucket:.*}"]);
+		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/replication/diff")).handler(
+			adminMiddleware(h!(adminAPI, ReplicationDiffHandler), &[])).queries(&["bucket", "{bucket:.*}"]).no_compress();
 		// ReplicationMRFHandler - s3.lite extension API
-		adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/replication/mrf")).HandlerFunc(
-			adminMiddleware(h!(adminAPI, ReplicationMRFHandler), &[])).Queries(&["bucket", "{bucket:.*}"]);
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/replication/mrf")).handler(
+			adminMiddleware(h!(adminAPI, ReplicationMRFHandler), &[])).queries(&["bucket", "{bucket:.*}"]).no_compress();
 
 		// Batch job operations
-		adminRouter.Methods(&[http::MethodPost]).Path(&format!("{}{}", adminVersion, "/start-job")).HandlerFunc(
+		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/start-job")).handler(
 			adminMiddleware(h!(adminAPI, StartBatchJob), &[]));
 
-		adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/list-jobs")).HandlerFunc(
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/list-jobs")).handler(
 			adminMiddleware(h!(adminAPI, ListBatchJobs), &[]));
 
-		adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/status-job")).HandlerFunc(
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/status-job")).handler(
 			adminMiddleware(h!(adminAPI, BatchJobStatus), &[]));
 
-		adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/describe-job")).HandlerFunc(
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/describe-job")).handler(
 			adminMiddleware(h!(adminAPI, DescribeBatchJob), &[]));
-		adminRouter.Methods(&[http::MethodDelete]).Path(&format!("{}{}", adminVersion, "/cancel-job")).HandlerFunc(
+		adminRouter.route(&[Method::DELETE], &format!("{}{}", adminVersion, "/cancel-job")).handler(
 			adminMiddleware(h!(adminAPI, CancelBatchJob), &[]));
 
 		// Bucket migration operations
 		// ExportBucketMetaHandler
-		adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/export-bucket-metadata")).HandlerFunc(
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/export-bucket-metadata")).handler(
 			adminMiddleware(h!(adminAPI, ExportBucketMetadataHandler), &[]));
 		// ImportBucketMetaHandler
-		adminRouter.Methods(&[http::MethodPut]).Path(&format!("{}{}", adminVersion, "/import-bucket-metadata")).HandlerFunc(
+		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/import-bucket-metadata")).handler(
 			adminMiddleware(h!(adminAPI, ImportBucketMetadataHandler), &[]));
 
 		// Remote Tier management operations
-		adminRouter.Methods(&[http::MethodPut]).Path(&format!("{}{}", adminVersion, "/tier")).HandlerFunc(adminMiddleware(h!(adminAPI, AddTierHandler), &[]));
-		adminRouter.Methods(&[http::MethodPost]).Path(&format!("{}{}", adminVersion, "/tier/{tier}")).HandlerFunc(adminMiddleware(h!(adminAPI, EditTierHandler), &[]));
-		adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/tier")).HandlerFunc(adminMiddleware(h!(adminAPI, ListTierHandler), &[]));
-		adminRouter.Methods(&[http::MethodDelete]).Path(&format!("{}{}", adminVersion, "/tier/{tier}")).HandlerFunc(adminMiddleware(h!(adminAPI, RemoveTierHandler), &[]));
-		adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/tier/{tier}")).HandlerFunc(adminMiddleware(h!(adminAPI, VerifyTierHandler), &[]));
+		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/tier")).handler(adminMiddleware(h!(adminAPI, AddTierHandler), &[]));
+		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/tier/{tier}")).handler(adminMiddleware(h!(adminAPI, EditTierHandler), &[]));
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/tier")).handler(adminMiddleware(h!(adminAPI, ListTierHandler), &[]));
+		adminRouter.route(&[Method::DELETE], &format!("{}{}", adminVersion, "/tier/{tier}")).handler(adminMiddleware(h!(adminAPI, RemoveTierHandler), &[]));
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/tier/{tier}")).handler(adminMiddleware(h!(adminAPI, VerifyTierHandler), &[]));
 		// Tier stats
-		adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/tier-stats")).HandlerFunc(adminMiddleware(h!(adminAPI, TierStatsHandler), &[]));
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/tier-stats")).handler(adminMiddleware(h!(adminAPI, TierStatsHandler), &[]));
 
 		// Cluster Replication APIs
-		adminRouter.Methods(&[http::MethodPut]).Path(&format!("{}{}", adminVersion, "/site-replication/add")).HandlerFunc(adminMiddleware(h!(adminAPI, SiteReplicationAdd), &[]));
-		adminRouter.Methods(&[http::MethodPut]).Path(&format!("{}{}", adminVersion, "/site-replication/remove")).HandlerFunc(adminMiddleware(h!(adminAPI, SiteReplicationRemove), &[]));
-		adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/site-replication/info")).HandlerFunc(adminMiddleware(h!(adminAPI, SiteReplicationInfo), &[]));
-		adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/site-replication/metainfo")).HandlerFunc(adminMiddleware(h!(adminAPI, SiteReplicationMetaInfo), &[]));
-		adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/site-replication/status")).HandlerFunc(adminMiddleware(h!(adminAPI, SiteReplicationStatus), &[]));
-		adminRouter.Methods(&[http::MethodPost]).Path(&format!("{}{}", adminVersion, adminAPISiteReplicationDevNull)).HandlerFunc(adminMiddleware(h!(adminAPI, SiteReplicationDevNull), &[noObjLayerFlag]));
-		adminRouter.Methods(&[http::MethodPost]).Path(&format!("{}{}", adminVersion, adminAPISiteReplicationNetPerf)).HandlerFunc(adminMiddleware(h!(adminAPI, SiteReplicationNetPerf), &[noObjLayerFlag]));
+		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/site-replication/add")).handler(adminMiddleware(h!(adminAPI, SiteReplicationAdd), &[]));
+		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/site-replication/remove")).handler(adminMiddleware(h!(adminAPI, SiteReplicationRemove), &[]));
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/site-replication/info")).handler(adminMiddleware(h!(adminAPI, SiteReplicationInfo), &[]));
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/site-replication/metainfo")).handler(adminMiddleware(h!(adminAPI, SiteReplicationMetaInfo), &[]));
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/site-replication/status")).handler(adminMiddleware(h!(adminAPI, SiteReplicationStatus), &[]));
+		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, adminAPISiteReplicationDevNull)).handler(adminMiddleware(h!(adminAPI, SiteReplicationDevNull), &[noObjLayerFlag]));
+		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, adminAPISiteReplicationNetPerf)).handler(adminMiddleware(h!(adminAPI, SiteReplicationNetPerf), &[noObjLayerFlag]));
 
-		adminRouter.Methods(&[http::MethodPut]).Path(&format!("{}{}", adminVersion, "/site-replication/peer/join")).HandlerFunc(adminMiddleware(h!(adminAPI, SRPeerJoin), &[]));
-		adminRouter.Methods(&[http::MethodPut]).Path(&format!("{}{}", adminVersion, "/site-replication/peer/bucket-ops")).HandlerFunc(adminMiddleware(h!(adminAPI, SRPeerBucketOps), &[])).Queries(&["bucket", "{bucket:.*}"]).Queries(&["operation", "{operation:.*}"]);
-		adminRouter.Methods(&[http::MethodPut]).Path(&format!("{}{}", adminVersion, "/site-replication/peer/iam-item")).HandlerFunc(adminMiddleware(h!(adminAPI, SRPeerReplicateIAMItem), &[]));
-		adminRouter.Methods(&[http::MethodGet, http::MethodPut]).Path(&format!("{}{}", adminVersion, "/site-replication/peer/iam-revisions")).HandlerFunc(adminMiddleware(h!(adminAPI, SRPeerIAMRevisions), &[]));
-		adminRouter.Methods(&[http::MethodPut]).Path(&format!("{}{}", adminVersion, "/site-replication/peer/bucket-meta")).HandlerFunc(adminMiddleware(h!(adminAPI, SRPeerReplicateBucketItem), &[]));
-		adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/site-replication/peer/idp-settings")).HandlerFunc(adminMiddleware(h!(adminAPI, SRPeerGetIDPSettings), &[]));
-		adminRouter.Methods(&[http::MethodPut]).Path(&format!("{}{}", adminVersion, "/site-replication/edit")).HandlerFunc(adminMiddleware(h!(adminAPI, SiteReplicationEdit), &[]));
-		adminRouter.Methods(&[http::MethodPut]).Path(&format!("{}{}", adminVersion, "/site-replication/peer/edit")).HandlerFunc(adminMiddleware(h!(adminAPI, SRPeerEdit), &[]));
-		adminRouter.Methods(&[http::MethodPut]).Path(&format!("{}{}", adminVersion, "/site-replication/peer/remove")).HandlerFunc(adminMiddleware(h!(adminAPI, SRPeerRemove), &[]));
-		adminRouter.Methods(&[http::MethodPut]).Path(&format!("{}{}", adminVersion, "/site-replication/resync/op")).HandlerFunc(adminMiddleware(h!(adminAPI, SiteReplicationResyncOp), &[])).Queries(&["operation", "{operation:.*}"]);
-		adminRouter.Methods(&[http::MethodPut]).Path(&format!("{}{}", adminVersion, "/site-replication/state/edit")).HandlerFunc(adminMiddleware(h!(adminAPI, SRStateEdit), &[]));
+		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/site-replication/peer/join")).handler(adminMiddleware(h!(adminAPI, SRPeerJoin), &[]));
+		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/site-replication/peer/bucket-ops")).handler(adminMiddleware(h!(adminAPI, SRPeerBucketOps), &[])).queries(&["bucket", "{bucket:.*}"]).queries(&["operation", "{operation:.*}"]);
+		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/site-replication/peer/iam-item")).handler(adminMiddleware(h!(adminAPI, SRPeerReplicateIAMItem), &[]));
+		adminRouter.route(&[Method::GET, Method::PUT], &format!("{}{}", adminVersion, "/site-replication/peer/iam-revisions")).handler(adminMiddleware(h!(adminAPI, SRPeerIAMRevisions), &[]));
+		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/site-replication/peer/bucket-meta")).handler(adminMiddleware(h!(adminAPI, SRPeerReplicateBucketItem), &[]));
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/site-replication/peer/idp-settings")).handler(adminMiddleware(h!(adminAPI, SRPeerGetIDPSettings), &[]));
+		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/site-replication/edit")).handler(adminMiddleware(h!(adminAPI, SiteReplicationEdit), &[]));
+		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/site-replication/peer/edit")).handler(adminMiddleware(h!(adminAPI, SRPeerEdit), &[]));
+		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/site-replication/peer/remove")).handler(adminMiddleware(h!(adminAPI, SRPeerRemove), &[]));
+		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/site-replication/resync/op")).handler(adminMiddleware(h!(adminAPI, SiteReplicationResyncOp), &[])).queries(&["operation", "{operation:.*}"]);
+		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/site-replication/state/edit")).handler(adminMiddleware(h!(adminAPI, SRStateEdit), &[]));
 
 		if app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
 			// Top locks
-			adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/top/locks")).HandlerFunc(adminMiddleware(h!(adminAPI, TopLocksHandler), &[]));
+			adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/top/locks")).handler(adminMiddleware(h!(adminAPI, TopLocksHandler), &[])).no_compress();
 			// Force unlocks paths
-			adminRouter.Methods(&[http::MethodPost]).Path(&format!("{}{}", adminVersion, "/force-unlock")).
-				Queries(&["paths", "{paths:.*}"]).HandlerFunc(adminMiddleware(h!(adminAPI, ForceUnlockHandler), &[]));
+			adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/force-unlock")).queries(&["paths", "{paths:.*}"]).handler(adminMiddleware(h!(adminAPI, ForceUnlockHandler), &[]));
 		}
 
-		adminRouter.Methods(&[http::MethodPost]).Path(&format!("{}{}", adminVersion, "/speedtest")).HandlerFunc(adminMiddleware(h!(adminAPI, ObjectSpeedTestHandler), &[noGZFlag]));
-		adminRouter.Methods(&[http::MethodPost]).Path(&format!("{}{}", adminVersion, "/speedtest/object")).HandlerFunc(adminMiddleware(h!(adminAPI, ObjectSpeedTestHandler), &[noGZFlag]));
-		adminRouter.Methods(&[http::MethodPost]).Path(&format!("{}{}", adminVersion, "/speedtest/drive")).HandlerFunc(adminMiddleware(h!(adminAPI, DriveSpeedtestHandler), &[noGZFlag]));
-		adminRouter.Methods(&[http::MethodPost]).Path(&format!("{}{}", adminVersion, "/speedtest/net")).HandlerFunc(adminMiddleware(h!(adminAPI, NetperfHandler), &[noGZFlag]));
-		adminRouter.Methods(&[http::MethodPost]).Path(&format!("{}{}", adminVersion, "/speedtest/site")).HandlerFunc(adminMiddleware(h!(adminAPI, SitePerfHandler), &[noGZFlag]));
-		adminRouter.Methods(&[http::MethodPost]).Path(&format!("{}{}", adminVersion, adminAPIClientDevNull)).HandlerFunc(adminMiddleware(h!(adminAPI, ClientDevNull), &[noGZFlag]));
-		adminRouter.Methods(&[http::MethodPost]).Path(&format!("{}{}", adminVersion, adminAPIClientDevExtraTime)).HandlerFunc(adminMiddleware(h!(adminAPI, ClientDevNullExtraTime), &[noGZFlag]));
+		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/speedtest")).handler(adminMiddleware(h!(adminAPI, ObjectSpeedTestHandler), &[noGZFlag])).no_compress();
+		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/speedtest/object")).handler(adminMiddleware(h!(adminAPI, ObjectSpeedTestHandler), &[noGZFlag])).no_compress();
+		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/speedtest/drive")).handler(adminMiddleware(h!(adminAPI, DriveSpeedtestHandler), &[noGZFlag])).no_compress();
+		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/speedtest/net")).handler(adminMiddleware(h!(adminAPI, NetperfHandler), &[noGZFlag])).no_compress();
+		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/speedtest/site")).handler(adminMiddleware(h!(adminAPI, SitePerfHandler), &[noGZFlag])).no_compress();
+		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, adminAPIClientDevNull)).handler(adminMiddleware(h!(adminAPI, ClientDevNull), &[noGZFlag])).no_compress();
+		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, adminAPIClientDevExtraTime)).handler(adminMiddleware(h!(adminAPI, ClientDevNullExtraTime), &[noGZFlag])).no_compress();
 
 		// HTTP Trace
-		adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/trace")).HandlerFunc(adminMiddleware(h!(adminAPI, TraceHandler), &[noObjLayerFlag]));
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/trace")).handler(adminMiddleware(h!(adminAPI, TraceHandler), &[noObjLayerFlag])).no_compress();
 
 		// Console Logs
-		adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/log")).HandlerFunc(adminMiddleware(h!(adminAPI, ConsoleLogHandler), &[traceAllFlag]));
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/log")).handler(adminMiddleware(h!(adminAPI, ConsoleLogHandler), &[traceAllFlag])).no_compress();
 
 		// -- KMS APIs --
 		//
-		adminRouter.Methods(&[http::MethodPost]).Path(&format!("{}{}", adminVersion, "/kms/status")).HandlerFunc(adminMiddleware(h!(adminAPI, KMSStatusHandler), &[traceAllFlag]));
-		adminRouter.Methods(&[http::MethodPost]).Path(&format!("{}{}", adminVersion, "/kms/key/create")).HandlerFunc(adminMiddleware(h!(adminAPI, KMSCreateKeyHandler), &[traceAllFlag])).Queries(&["key-id", "{key-id:.*}"]);
-		adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/kms/key/status")).HandlerFunc(adminMiddleware(h!(adminAPI, KMSKeyStatusHandler), &[traceAllFlag]));
+		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/kms/status")).handler(adminMiddleware(h!(adminAPI, KMSStatusHandler), &[traceAllFlag]));
+		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/kms/key/create")).handler(adminMiddleware(h!(adminAPI, KMSCreateKeyHandler), &[traceAllFlag])).queries(&["key-id", "{key-id:.*}"]);
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/kms/key/status")).handler(adminMiddleware(h!(adminAPI, KMSKeyStatusHandler), &[traceAllFlag]));
 
 		// Keep obdinfo for backward compatibility with mc
-		adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/obdinfo")).
-			HandlerFunc(adminMiddleware(h!(adminAPI, HealthInfoHandler), &[]));
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/obdinfo")).handler(adminMiddleware(h!(adminAPI, HealthInfoHandler), &[])).no_compress();
 		// -- Health API --
-		adminRouter.Methods(&[http::MethodGet]).Path(&format!("{}{}", adminVersion, "/healthinfo")).
-			HandlerFunc(adminMiddleware(h!(adminAPI, HealthInfoHandler), &[]));
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/healthinfo")).handler(adminMiddleware(h!(adminAPI, HealthInfoHandler), &[])).no_compress();
 
 		// STS Revocation
-		adminRouter.Methods(&[http::MethodPost]).Path(&format!("{}{}", adminVersion, "/revoke-tokens/{userProvider}")).HandlerFunc(adminMiddleware(h!(adminAPI, RevokeTokens), &[]));
+		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/revoke-tokens/{userProvider}")).handler(adminMiddleware(h!(adminAPI, RevokeTokens), &[]));
 	}
 
 	// If none of the routes match add default error handler routes
-	adminRouter.NotFoundHandler = Some(httpTraceAll(http::HandlerFunc::from_async(move |w, r| Box::pin(errorResponseHandler(app, w, r)))));
-	adminRouter.MethodNotAllowedHandler = Some(httpTraceAll(methodNotAllowedHandler(app, "Admin")));
+	adminRouter.wrap_all(|h| httpTracerMiddleware(app, addCustomHeadersMiddleware(&app.rt, h)));
+	adminRouter.into_router()
 }

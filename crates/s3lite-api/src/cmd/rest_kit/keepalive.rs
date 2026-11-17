@@ -31,7 +31,7 @@ pub async fn keepalive_response(work: KeepAlive, ctx: Ctx, body_read: Option<Can
         let _ = readyRx.await;
     }
     let stream = futures::stream::unfold(rx, |mut rx| async move { rx.recv().await.map(|b| (Ok::<_, std::io::Error>(b), rx)) });
-    Response::new(Body::from_stream(stream))
+    Response::new(Body::from_stream(futures::StreamExt::fuse(stream)))
 }
 
 /// The writing end of the reply; once the client is gone it only swallows.
