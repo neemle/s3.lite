@@ -79,86 +79,86 @@ impl sftpDriver {
             CmdKind::Setstat | CmdKind::Rename | CmdKind::Link | CmdKind::Symlink => {
                 Err(SftpError::unsupported().into())
             }
-
-            CmdKind::Rmdir => {
-                let (bucket, prefix) = path2BucketObject(&r.path);
-                if bucket == "" {
-                    return Err(anyhow!("deleting all buckets not allowed"));
-                }
-
-                let cctx = Ctx::background().child(); let cancel = cctx.clone();
-                let _cancel = scopeguard::guard((), |_| cancel.cancel());
-
-                if prefix == "" {
-                    // if all objects are not deleted yet this call may fail.
-                    return clnt.RemoveBucket(&cctx, &bucket).await;
-                }
-
-                let (objectsCh_tx, objectsCh_rx) = tokio::sync::mpsc::channel::<s3c::ObjectInfo>(1);
-
-                // Send object names that are needed to be removed to objectsCh
-                {
-                    let clnt = clnt.clone();
-                    let cctx = cctx.clone();
-                    let bucket = bucket.clone();
-                    let prefix = prefix.clone();
-                    tokio::spawn(async move {
-                        // defer xioutil.SafeClose(objectsCh)  -- sender dropped on return
-                        let opts = s3c::ListObjectsOptions {
-                            Prefix: prefix,
-                            Recursive: true,
-                            ..Default::default()
-                        };
-                        let mut ch = clnt.ListObjects(&cctx, &bucket, opts);
-                        while let Some(object) = ch.recv().await {
-                            if object.Err.is_some() {
-                                return;
-                            }
-                            if objectsCh_tx.send(object).await.is_err() {
-                                return;
-                            }
-                        }
-                    });
-                }
-
-                // Call RemoveObjects API
-                let mut errCh = clnt.RemoveObjects(&Ctx::background(), &bucket, objectsCh_rx, s3c::RemoveObjectsOptions::default());
-                while let Some(err) = errCh.recv().await {
-                    if let Some(e) = err.Err {
-                        return Err(e);
-                    }
-                }
-                Ok(())
-            }
-
-            CmdKind::Remove => {
-                let (bucket, object) = path2BucketObject(&r.path);
-                if bucket == "" {
-                    return Err(anyhow!("bucket name cannot be empty"));
-                }
-
-                return clnt.RemoveObject(&Ctx::background(), &bucket, &object, s3c::RemoveObjectOptions::default()).await;
-            }
-
-            CmdKind::Mkdir => {
-                let (bucket, prefix) = path2BucketObject(&r.path);
-                if bucket == "" {
-                    return Err(anyhow!("bucket name cannot be empty"));
-                }
-
-                if prefix == "" {
-                    return clnt.MakeBucket(&Ctx::background(), &bucket, s3c::MakeBucketOptions { Region: self.gw.env().region(), ..Default::default() }).await;
-                }
-
-                let dirPath = buildSrvDir(&prefix);
-
-                clnt.PutObject(&Ctx::background(), &bucket, &dirPath, Box::new(std::io::Cursor::new(Vec::<u8>::new())), 0,
-                    s3c::PutObjectOptions { DisableContentSha256: true, ..Default::default() },
-                ).await?;
-                Ok(())
-            }
+            CmdKind::Rmdir => removeDirectory(&clnt, &r.path).await,
+            CmdKind::Remove => removeObject(&clnt, &r.path).await,
+            CmdKind::Mkdir => self.makeDirectory(&clnt, &r.path).await,
         }
     }
+
+    async fn makeDirectory(&self, clnt: &Arc<s3c::Client>, path: &str) -> Result<()> {
+        let (bucket, prefix) = path2BucketObject(path);
+        if bucket == "" {
+            return Err(anyhow!("bucket name cannot be empty"));
+        }
+
+        if prefix == "" {
+            return clnt.MakeBucket(&Ctx::background(), &bucket, s3c::MakeBucketOptions { Region: self.gw.env().region(), ..Default::default() }).await;
+        }
+
+        let dirPath = buildSrvDir(&prefix);
+
+        clnt.PutObject(&Ctx::background(), &bucket, &dirPath, Box::new(std::io::Cursor::new(Vec::<u8>::new())), 0,
+            s3c::PutObjectOptions { DisableContentSha256: true, ..Default::default() },
+        ).await?;
+        Ok(())
+    }
+}
+
+// removeDirectory removes an empty bucket, or the prefix with everything below it.
+async fn removeDirectory(clnt: &Arc<s3c::Client>, path: &str) -> Result<()> {
+    let (bucket, prefix) = path2BucketObject(path);
+    if bucket == "" {
+        return Err(anyhow!("deleting all buckets not allowed"));
+    }
+
+    let cctx = Ctx::background().child(); let cancel = cctx.clone();
+    let _cancel = scopeguard::guard((), |_| cancel.cancel());
+
+    if prefix == "" {
+        // if all objects are not deleted yet this call may fail.
+        return clnt.RemoveBucket(&cctx, &bucket).await;
+    }
+
+    let objectsCh_rx = listObjectsToRemove(clnt, &cctx, &bucket, prefix);
+
+    // Call RemoveObjects API
+    let mut errCh = clnt.RemoveObjects(&Ctx::background(), &bucket, objectsCh_rx, s3c::RemoveObjectsOptions::default());
+    while let Some(err) = errCh.recv().await {
+        if let Some(e) = err.Err {
+            return Err(e);
+        }
+    }
+    Ok(())
+}
+
+// listObjectsToRemove sends the names of the objects below `prefix` that are needed to be removed to the channel.
+fn listObjectsToRemove(clnt: &Arc<s3c::Client>, cctx: &Ctx, bucket: &str, prefix: String) -> tokio::sync::mpsc::Receiver<s3c::ObjectInfo> {
+    let (objectsCh_tx, objectsCh_rx) = tokio::sync::mpsc::channel::<s3c::ObjectInfo>(1);
+    let (clnt, cctx, bucket) = (clnt.clone(), cctx.clone(), bucket.to_string());
+    tokio::spawn(async move {
+        // defer xioutil.SafeClose(objectsCh)  -- sender dropped on return
+        let opts = s3c::ListObjectsOptions {
+            Prefix: prefix,
+            Recursive: true,
+            ..Default::default()
+        };
+        let mut ch = clnt.ListObjects(&cctx, &bucket, opts);
+        while let Some(object) = ch.recv().await {
+            if object.Err.is_some() || objectsCh_tx.send(object).await.is_err() {
+                return;
+            }
+        }
+    });
+    objectsCh_rx
+}
+
+async fn removeObject(clnt: &Arc<s3c::Client>, path: &str) -> Result<()> {
+    let (bucket, object) = path2BucketObject(path);
+    if bucket == "" {
+        return Err(anyhow!("bucket name cannot be empty"));
+    }
+
+    clnt.RemoveObject(&Ctx::background(), &bucket, &object, s3c::RemoveObjectOptions::default()).await
 }
 
 // toSftpFileInfo converts a srvFileInfo into the entry the SFTP session serves.
@@ -216,17 +216,7 @@ impl sftpDriver {
 
         let (bucket, prefix) = path2BucketObject(path);
         if bucket == "" {
-            let buckets = clnt.ListBuckets(&Ctx::background()).await?;
-
-            for bucket in buckets.iter() {
-                files.push(toSftpFileInfo(srvFileInfo {
-                    p: bucket.Name.clone(),
-                    info: s3c::ObjectInfo { Key: bucket.Name.clone(), LastModified: bucket.CreationDate, ..Default::default() },
-                    isDir: true,
-                }));
-            }
-
-            return Ok(files);
+            return listBuckets(&clnt).await;
         }
 
         let prefix = retainSlash(&prefix);
@@ -271,35 +261,56 @@ impl sftpDriver {
         }
 
         if object == "" {
-            let ok = clnt.BucketExists(&Ctx::background(), &bucket).await?;
-            if !ok {
-                return Err(notExist());
-            }
-            return Ok(toSftpFileInfo(srvFileInfo {
-                p: pathClean(&bucket),
-                info: s3c::ObjectInfo { Key: bucket.clone(), ..Default::default() },
-                isDir: true,
-            }));
+            return statBucket(&clnt, &bucket).await;
         }
 
         let objInfo = match clnt.StatObject(&Ctx::background(), &bucket, &object, s3c::StatObjectOptions::default()).await {
             Ok(i) => i,
-            Err(err) => {
-                if s3c::ToErrorResponse(&err).Code == "NoSuchKey" {
-                    // dummy return to satisfy LIST (stat -> list) behavior.
-                    return Ok(toSftpFileInfo(srvFileInfo {
-                        p: pathClean(&object),
-                        info: s3c::ObjectInfo { Key: object.clone(), ..Default::default() },
-                        isDir: true,
-                    }));
-                }
-                return Err(err);
-            }
+            Err(err) => return missingKeyAsDirectory(err, &object),
         };
 
         let isDir = objInfo.Key.ends_with(SlashSeparator);
         Ok(toSftpFileInfo(srvFileInfo { p: pathClean(&object), info: objInfo, isDir: isDir }))
     }
+}
+
+// listBuckets lists the buckets as the directories of the root.
+async fn listBuckets(clnt: &Arc<s3c::Client>) -> Result<Vec<Arc<FileInfo>>> {
+    let buckets = clnt.ListBuckets(&Ctx::background()).await?;
+    let mut files: Vec<Arc<FileInfo>> = Vec::new();
+    for bucket in buckets.iter() {
+        files.push(toSftpFileInfo(srvFileInfo {
+            p: bucket.Name.clone(),
+            info: s3c::ObjectInfo { Key: bucket.Name.clone(), LastModified: bucket.CreationDate, ..Default::default() },
+            isDir: true,
+        }));
+    }
+    Ok(files)
+}
+
+async fn statBucket(clnt: &Arc<s3c::Client>, bucket: &str) -> Result<Arc<FileInfo>> {
+    let ok = clnt.BucketExists(&Ctx::background(), bucket).await?;
+    if !ok {
+        return Err(notExist());
+    }
+    Ok(toSftpFileInfo(srvFileInfo {
+        p: pathClean(bucket),
+        info: s3c::ObjectInfo { Key: bucket.to_string(), ..Default::default() },
+        isDir: true,
+    }))
+}
+
+// missingKeyAsDirectory: a key that does not exist stats as a directory (dummy return to satisfy LIST (stat -> list)
+// behavior); every other error is passed on.
+fn missingKeyAsDirectory(err: Error, object: &str) -> Result<Arc<FileInfo>> {
+    if s3c::ToErrorResponse(&err).Code != "NoSuchKey" {
+        return Err(err);
+    }
+    Ok(toSftpFileInfo(srvFileInfo {
+        p: pathClean(object),
+        info: s3c::ObjectInfo { Key: object.to_string(), ..Default::default() },
+        isDir: true,
+    }))
 }
 
 // a missing bucket or object: the status text is the one of the reference server ("file does not exist")

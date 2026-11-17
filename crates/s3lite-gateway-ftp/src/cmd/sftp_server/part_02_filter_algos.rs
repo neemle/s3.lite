@@ -74,94 +74,106 @@ fn loadTrustedCA(file: &str) -> PublicKey {
     })
 }
 
-pub async fn startSFTPServer(gw: Arc<GatewayCtx>, args: Vec<String>) {
-    let mut port: i32 = 0;
-    let mut publicIP = String::new();
-    let mut sshPrivateKey = String::new();
-    let mut userCaKeyFile = String::new();
-    let mut disablePassAuth = false;
+// failSftpStart reports why the SFTP server cannot start and stops the gateway.
+fn failSftpStart(err: Error) {
+    logger::Fatal(&err, "unable to start SFTP server", &[]);
+}
 
-    let mut allowPubKeys = supportedPubKeyAuthAlgos.clone();
-    let mut allowKexAlgos = preferredKexAlgos.clone();
-    let mut allowCiphers = preferredCiphers.clone();
-    let mut allowMACs = supportedMACs.clone();
+// The settings of --sftp=key=value.
+struct SftpOptions {
+    port: i32,
+    publicIP: String,
+    sshPrivateKey: String,
+    userCaKeyFile: String,
+    disablePassAuth: bool,
+    allowPubKeys: Vec<String>,
+    allowKexAlgos: Vec<String>,
+    allowCiphers: Vec<String>,
+    allowMACs: Vec<String>,
+}
 
+impl SftpOptions {
+    fn new() -> Self {
+        Self {
+            port: 0,
+            publicIP: String::new(),
+            sshPrivateKey: String::new(),
+            userCaKeyFile: String::new(),
+            disablePassAuth: false,
+            allowPubKeys: supportedPubKeyAuthAlgos.clone(),
+            allowKexAlgos: preferredKexAlgos.clone(),
+            allowCiphers: preferredCiphers.clone(),
+            allowMACs: supportedMACs.clone(),
+        }
+    }
+}
+
+// orFailSftpArg is the parsed value, or the start stops with the error of the invalid `arg`.
+fn orFailSftpArg<T, E: std::fmt::Display>(parsed: std::result::Result<T, E>, arg: &str) -> T {
+    match parsed {
+        Ok(v) => v,
+        Err(err) => {
+            failSftpStart(anyhow!("invalid arguments passed to --sftp={arg} ({err})"));
+            unreachable!()
+        }
+    }
+}
+
+fn parseSFTPArgs(args: &[String]) -> SftpOptions {
+    let mut opts = SftpOptions::new();
     for arg in args.iter() {
         let tokens: Vec<&str> = arg.splitn(2, '=').collect();
         if tokens.len() != 2 {
-            logger::Fatal(&anyhow!("invalid arguments passed to --sftp={arg}"), "unable to start SFTP server", &[]);
+            failSftpStart(anyhow!("invalid arguments passed to --sftp={arg}"));
         }
-        match tokens[0] {
-            "address" => {
-                let (host, portStr) = match net::split_host_port(tokens[1]) {
-                    Ok(v) => v,
-                    Err(err) => {
-                        logger::Fatal(&anyhow!("invalid arguments passed to --sftp={arg} ({err})"), "unable to start SFTP server", &[]);
-                        unreachable!()
-                    }
-                };
-                port = match portStr.parse::<i32>() {
-                    Ok(p) => p,
-                    Err(err) => {
-                        logger::Fatal(&anyhow!("invalid arguments passed to --sftp={arg} ({err})"), "unable to start SFTP server", &[]);
-                        unreachable!()
-                    }
-                };
-                if !(1..=65535).contains(&port) {
-                    logger::Fatal(&anyhow!("invalid arguments passed to --sftp={arg}, (port number must be between 1 to 65535)"), "unable to start SFTP server", &[]);
-                }
-                publicIP = host.to_string();
-            }
-            "ssh-private-key" => {
-                sshPrivateKey = tokens[1].to_string();
-            }
-            "pub-key-algos" => {
-                allowPubKeys = filterAlgos(arg, tokens[1].split(',').map(std::string::ToString::to_string).collect(), &supportedPubKeyAuthAlgos);
-            }
-            "kex-algos" => {
-                allowKexAlgos = filterAlgos(arg, tokens[1].split(',').map(std::string::ToString::to_string).collect(), &supportedKexAlgos);
-            }
-            "cipher-algos" => {
-                allowCiphers = filterAlgos(arg, tokens[1].split(',').map(std::string::ToString::to_string).collect(), &supportedCiphers);
-            }
-            "mac-algos" => {
-                allowMACs = filterAlgos(arg, tokens[1].split(',').map(std::string::ToString::to_string).collect(), &supportedMACs);
-            }
-            "trusted-user-ca-key" => {
-                userCaKeyFile = tokens[1].to_string();
-            }
-            "disable-password-auth" => {
-                disablePassAuth = tokens[1].parse::<bool>().unwrap_or(false); // strconv.ParseBool
-            }
-            _ => {}
-        }
+        applySFTPArg(&mut opts, arg, tokens[0], tokens[1]);
     }
+    opts
+}
 
-    if port == 0 {
-        port = 8022; // Default SFTP port, since no port was given.
+fn applySFTPArg(opts: &mut SftpOptions, arg: &str, key: &str, value: &str) {
+    let algos = || value.split(',').map(std::string::ToString::to_string).collect::<Vec<String>>();
+    match key {
+        "address" => applySFTPAddress(opts, arg, value),
+        "ssh-private-key" => opts.sshPrivateKey = value.to_string(),
+        "pub-key-algos" => opts.allowPubKeys = filterAlgos(arg, algos(), &supportedPubKeyAuthAlgos),
+        "kex-algos" => opts.allowKexAlgos = filterAlgos(arg, algos(), &supportedKexAlgos),
+        "cipher-algos" => opts.allowCiphers = filterAlgos(arg, algos(), &supportedCiphers),
+        "mac-algos" => opts.allowMACs = filterAlgos(arg, algos(), &supportedMACs),
+        "trusted-user-ca-key" => opts.userCaKeyFile = value.to_string(),
+        "disable-password-auth" => opts.disablePassAuth = value.parse::<bool>().unwrap_or(false), // strconv.ParseBool
+        _ => {}
     }
+}
 
-    if sshPrivateKey == "" {
-        logger::Fatal(&anyhow!("invalid arguments passed, private key file is mandatory for --sftp='ssh-private-key=path/to/id_ecdsa'"), "unable to start SFTP server", &[]);
+fn applySFTPAddress(opts: &mut SftpOptions, arg: &str, value: &str) {
+    let (host, portStr) = orFailSftpArg(net::split_host_port(value), arg);
+    opts.port = orFailSftpArg(portStr.parse::<i32>(), arg);
+    if !(1..=65535).contains(&opts.port) {
+        failSftpStart(anyhow!("invalid arguments passed to --sftp={arg}, (port number must be between 1 to 65535)"));
     }
+    opts.publicIP = host.to_string();
+}
 
-    let private = loadHostKey(&sshPrivateKey);
-    if userCaKeyFile != "" {
-        gw.set_trusted_ca(Some(Arc::new(loadTrustedCA(&userCaKeyFile))));
+// The SSH server is represented by a SshConfig, which holds the host key, the accepted algorithms and the
+// authentication of the logins. A configured trusted user CA is handed to the gateway on the way.
+fn sshConfigFor(gw: &Arc<GatewayCtx>, opts: &SftpOptions) -> SshConfig {
+    let hostKey = loadHostKey(&opts.sshPrivateKey);
+    if opts.userCaKeyFile != "" {
+        gw.set_trusted_ca(Some(Arc::new(loadTrustedCA(&opts.userCaKeyFile))));
     }
-
-    // An SSH server is represented by a SshConfig, which holds the host key, the accepted algorithms and the
-    // authentication of the logins.
-    let sshConfig = SshConfig {
-        host_keys: vec![private],
-        kex_algos: allowKexAlgos,
-        ciphers: allowCiphers,
-        macs: allowMACs,
-        pub_key_algos: allowPubKeys,
-        password_auth: !disablePassAuth,
+    SshConfig {
+        host_keys: vec![hostKey],
+        kex_algos: opts.allowKexAlgos.clone(),
+        ciphers: opts.allowCiphers.clone(),
+        macs: opts.allowMACs.clone(),
+        pub_key_algos: opts.allowPubKeys.clone(),
+        password_auth: !opts.disablePassAuth,
         auth: Some(Arc::new(GatewayAuth { gw: gw.clone() })),
-    };
+    }
+}
 
+fn newSFTPServer(gw: &Arc<GatewayCtx>, opts: &SftpOptions, sshConfig: SshConfig) -> Result<xsftp::Server> {
     let handleSFTPSession = {
         let gw = gw.clone();
         move |stream: SessionStream, info: SessionInfo| {
@@ -170,16 +182,31 @@ pub async fn startSFTPServer(gw: Arc<GatewayCtx>, args: Vec<String>) {
         }
     };
 
-    let sftpServer = match xsftp::NewServer(xsftp::Options {
-        PublicIP: publicIP,
-        Port: port,
+    xsftp::NewServer(xsftp::Options {
+        PublicIP: opts.publicIP.clone(),
+        Port: opts.port,
         // OpensSSH default handshake timeout is 2 minutes.
         SSHHandshakeDeadline: Duration::from_mins(2),
         Logger: Some(Arc::new(sftpLogger {})),
         SSHConfig: Some(Arc::new(sshConfig)),
         HandleSFTPSession: Some(Arc::new(handleSFTPSession)),
         ..Default::default()
-    }) {
+    })
+}
+
+pub async fn startSFTPServer(gw: Arc<GatewayCtx>, args: Vec<String>) {
+    let mut opts = parseSFTPArgs(&args);
+
+    if opts.port == 0 {
+        opts.port = 8022; // Default SFTP port, since no port was given.
+    }
+
+    if opts.sshPrivateKey == "" {
+        failSftpStart(anyhow!("invalid arguments passed, private key file is mandatory for --sftp='ssh-private-key=path/to/id_ecdsa'"));
+    }
+
+    let sshConfig = sshConfigFor(&gw, &opts);
+    let sftpServer = match newSFTPServer(&gw, &opts, sshConfig) {
         Ok(s) => s,
         Err(err) => {
             logger::Fatal(&err, "Unable to start SFTP Server", &[]);

@@ -8,6 +8,7 @@
 use crate::prelude::*;
 use super::ssh_server as ssh;
 use std::fmt;
+use std::ops::ControlFlow;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// LogType - the kind of event being logged (a string in Go: `type LogType string`).
@@ -207,23 +208,37 @@ impl Server {
                 r = listener.accept() => r,
                 _ = shutdown.as_mut() => return Ok(()),
             };
-            if !self.admit(&accepted) {
-                continue;
-            }
-            match accepted {
-                Ok((stream, remote)) => self.spawnConn(stream, remote),
-                Err(err) => {
-                    if self.closed.load(Ordering::SeqCst) {
-                        return Ok(());
-                    }
-                    if err.kind() == std::io::ErrorKind::TimedOut {
-                        self.logger.Error(AcceptNetworkError, &anyhow!("error accepting connections: {err}"));
-                        continue;
-                    }
-                    return Err(err.into());
-                }
+            if let ControlFlow::Break(done) = self.handleAccepted(accepted) {
+                return done;
             }
         }
+    }
+
+    // handleAccepted serves one accepted connection; Break ends the accept loop with the result of Listen.
+    fn handleAccepted(&self, accepted: std::io::Result<(tokio::net::TcpStream, std::net::SocketAddr)>) -> ControlFlow<Result<()>> {
+        if !self.admit(&accepted) {
+            return ControlFlow::Continue(());
+        }
+        match accepted {
+            Ok((stream, remote)) => {
+                self.spawnConn(stream, remote);
+                ControlFlow::Continue(())
+            }
+            Err(err) => self.acceptFailure(err),
+        }
+    }
+
+    // acceptFailure: a closed server ends Listen cleanly, a timed out accept is logged and the loop goes on, any other
+    // error ends Listen.
+    fn acceptFailure(&self, err: std::io::Error) -> ControlFlow<Result<()>> {
+        if self.closed.load(Ordering::SeqCst) {
+            return ControlFlow::Break(Ok(()));
+        }
+        if err.kind() == std::io::ErrorKind::TimedOut {
+            self.logger.Error(AcceptNetworkError, &anyhow!("error accepting connections: {err}"));
+            return ControlFlow::Continue(());
+        }
+        ControlFlow::Break(Err(err.into()))
     }
 
     // BeforeHandle hook: false drops the accepted connection (Go closes it and continues).

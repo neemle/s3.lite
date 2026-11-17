@@ -63,11 +63,21 @@ pub struct sftpMetrics {
     pub gw: Arc<GatewayCtx>,
 }
 
-pub fn sftpTrace(nodeName: String, method: &str, path: &str, startTime: Instant, source: &str, user: &str, err: Option<&Error>, sz: i64) -> admin_types::TraceInfo {
-    let mut errStr = String::new();
-    if let Some(err) = err {
-        errStr = err.to_string();
-    }
+// What one SFTP request reports to the trace.
+pub struct SftpTraceCall<'a> {
+    pub nodeName: String,
+    pub method: &'a str,
+    pub path: &'a str,
+    pub startTime: Instant,
+    pub source: &'a str,
+    pub user: &'a str,
+    pub err: Option<&'a Error>,
+    pub sz: i64,
+}
+
+pub fn sftpTrace(call: SftpTraceCall<'_>) -> admin_types::TraceInfo {
+    let SftpTraceCall { nodeName, method, path, startTime, source, user, err, sz } = call;
+    let errStr = err.map(ToString::to_string).unwrap_or_default();
     admin_types::TraceInfo {
         TraceType: admin_types::TraceFTP,
         Time: Timestamp::now() - chrono::Duration::from_std(startTime.elapsed()).unwrap_or_default(), // TODO(port): startTime is time.Time in Go
@@ -94,7 +104,16 @@ impl sftpMetrics {
         let (method, path, user) = (method.to_string(), path.to_string(), user.to_string());
         let gw = self.gw.clone();
         Arc::new(move |sz: i64, err: Option<&Error>| {
-            gw.env().publish_trace(sftpTrace(gw.env().local_node_name(), &method, &path, startTime, &source, &user, err, sz));
+            gw.env().publish_trace(sftpTrace(SftpTraceCall {
+                nodeName: gw.env().local_node_name(),
+                method: &method,
+                path: &path,
+                startTime,
+                source: &source,
+                user: &user,
+                err,
+                sz,
+            }));
         })
     }
 }
@@ -302,46 +321,41 @@ impl writerAt {
         let w = self;
         let _g = w.m.lock(); // defer w.m.Unlock()
 
-        let mut n: usize;
-        let mut err: Option<Error> = None;
         if *w.nextOffset.lock() == offset {
-            match w.w.Write(b) {
-                Ok(k) => { n = k; }
-                Err(e) => { n = 0; err = Some(e.into()); }
-            }
+            // The error of this direct write is not reported (only the bytes written advance the offset).
+            let n = w.w.Write(b).unwrap_or(0);
             *w.nextOffset.lock() += n as i64;
         } else {
             if offset > *w.nextOffset.lock() + ftpMaxWriteOffset {
                 return Err(anyhow!("write offset {} is too far ahead of next offset {}", offset, *w.nextOffset.lock()));
             }
             w.buffer.lock().insert(offset, b.to_vec());
-            n = b.len();
         }
 
-        // again:
-        loop {
-            let nextOut = w.buffer.lock().get(&*w.nextOffset.lock()).cloned();
-            if let Some(nextOut) = nextOut {
-                let wr = w.w.Write(&nextOut);
-                let nextOffset = *w.nextOffset.lock();
-                w.buffer.lock().remove(&nextOffset);
-                match wr {
-                    Ok(k) => { n = k; err = None; }
-                    Err(e) => { n = 0; err = Some(e.into()); }
-                }
-                *w.nextOffset.lock() += n as i64;
-                if n != nextOut.len() {
-                    return Err(anyhow!("expected write size {} but wrote {} bytes", nextOut.len(), n));
-                }
-                if let Some(err) = err {
-                    return Err(err);
-                }
-                continue; // goto again
-            }
-            break;
-        }
-
+        w.flushBuffered()?;
         Ok(b.len())
+    }
+
+    // flushBuffered writes the buffered segments that now continue the stream.
+    fn flushBuffered(&self) -> Result<()> {
+        loop {
+            let nextOut = self.buffer.lock().get(&*self.nextOffset.lock()).cloned();
+            let Some(nextOut) = nextOut else { return Ok(()) };
+            let wr = self.w.Write(&nextOut);
+            let nextOffset = *self.nextOffset.lock();
+            self.buffer.lock().remove(&nextOffset);
+            let (n, err) = match wr {
+                Ok(k) => (k, None),
+                Err(e) => (0, Some(Error::from(e))),
+            };
+            *self.nextOffset.lock() += n as i64;
+            if n != nextOut.len() {
+                return Err(anyhow!("expected write size {} but wrote {} bytes", nextOut.len(), n));
+            }
+            if let Some(err) = err {
+                return Err(err);
+            }
+        }
     }
 }
 

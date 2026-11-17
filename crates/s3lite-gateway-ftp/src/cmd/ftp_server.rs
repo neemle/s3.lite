@@ -8,95 +8,100 @@ use libunftp::options::{ActivePassiveMode, FtpsRequired, PassiveHost};
 use libunftp::ServerBuilder;
 use std::sync::LazyLock;
 
-// srvLogger use an instance of this to log in a standard format
-pub async fn startFTPServer(gw: Arc<GatewayCtx>, args: Vec<String>) {
-    let mut port: i32 = 0;
-    let mut publicIP = String::new();
-    let mut portRange = String::new();
-    let mut tlsPrivateKey = String::new();
-    let mut tlsPublicCert = String::new();
-    let mut forceTLS = false;
+// failStart reports why the FTP server cannot start and stops the gateway.
+fn failStart(err: Error) {
+    logger::Fatal(err, "unable to start FTP server", &[]);
+}
 
-    for arg in &args {
+// The settings of --ftp=key=value.
+#[derive(Default)]
+struct FtpOptions {
+    port: i32,
+    publicIP: String,
+    portRange: String,
+    tlsPrivateKey: String,
+    tlsPublicCert: String,
+    forceTLS: bool,
+}
+
+// orFailArg is the parsed value, or the start stops with the error of the invalid `arg`.
+fn orFailArg<T, E: std::fmt::Display>(parsed: std::result::Result<T, E>, arg: &str) -> T {
+    match parsed {
+        Ok(v) => v,
+        Err(err) => {
+            failStart(anyhow!("invalid arguments passed to --ftp={arg} ({err})"));
+            unreachable!()
+        }
+    }
+}
+
+fn parseFTPArgs(args: &[String]) -> FtpOptions {
+    let mut opts = FtpOptions::default();
+    for arg in args {
         let tokens: Vec<&str> = arg.splitn(2, '=').collect();
         if tokens.len() != 2 {
-            logger::Fatal(anyhow!("invalid arguments passed to --ftp={arg}"), "unable to start FTP server", &[]);
+            failStart(anyhow!("invalid arguments passed to --ftp={arg}"));
         }
-        match tokens[0] {
-            "address" => {
-                let (host, portStr) = match crate::domain::kernel::net::split_host_port(tokens[1]) {
-                    Ok(v) => v,
-                    Err(err) => {
-                        logger::Fatal(anyhow!("invalid arguments passed to --ftp={arg} ({err})"), "unable to start FTP server", &[]);
-                        unreachable!()
-                    }
-                };
-                port = match portStr.parse::<i32>() {
-                    Ok(p) => p,
-                    Err(err) => {
-                        logger::Fatal(anyhow!("invalid arguments passed to --ftp={arg} ({err})"), "unable to start FTP server", &[]);
-                        unreachable!()
-                    }
-                };
-                if !(1..=65535).contains(&port) {
-                    logger::Fatal(anyhow!("invalid arguments passed to --ftp={arg}, (port number must be between 1 to 65535)"), "unable to start FTP server", &[]);
-                }
-                publicIP = host.to_string();
-            }
-            "passive-port-range" => {
-                portRange = tokens[1].to_string();
-            }
-            "tls-private-key" => {
-                tlsPrivateKey = tokens[1].to_string();
-            }
-            "tls-public-cert" => {
-                tlsPublicCert = tokens[1].to_string();
-            }
-            "force-tls" => {
-                forceTLS = match crate::domain::kernel::parse::parse_bool(tokens[1]) {
-                    Ok(b) => b,
-                    Err(err) => {
-                        logger::Fatal(anyhow!("invalid arguments passed to --ftp={arg} ({err})"), "unable to start FTP server", &[]);
-                        unreachable!()
-                    }
-                };
-            }
-            _ => {}
-        }
+        applyFTPArg(&mut opts, arg, tokens[0], tokens[1]);
+    }
+    opts
+}
+
+fn applyFTPArg(opts: &mut FtpOptions, arg: &str, key: &str, value: &str) {
+    match key {
+        "address" => applyFTPAddress(opts, arg, value),
+        "passive-port-range" => opts.portRange = value.to_string(),
+        "tls-private-key" => opts.tlsPrivateKey = value.to_string(),
+        "tls-public-cert" => opts.tlsPublicCert = value.to_string(),
+        "force-tls" => opts.forceTLS = orFailArg(crate::domain::kernel::parse::parse_bool(value), arg),
+        _ => {}
+    }
+}
+
+fn applyFTPAddress(opts: &mut FtpOptions, arg: &str, value: &str) {
+    let (host, portStr) = orFailArg(crate::domain::kernel::net::split_host_port(value), arg);
+    opts.port = orFailArg(portStr.parse::<i32>(), arg);
+    if !(1..=65535).contains(&opts.port) {
+        failStart(anyhow!("invalid arguments passed to --ftp={arg}, (port number must be between 1 to 65535)"));
+    }
+    opts.publicIP = host.to_string();
+}
+
+// Verify if only partial inputs are given for FTP(secure); the default port applies when none was given.
+fn verifyPartialTLS(opts: &mut FtpOptions) {
+    if opts.tlsPrivateKey == "" && opts.tlsPublicCert != "" {
+        failStart(anyhow!("invalid TLS arguments provided missing private key --ftp=\"tls-private-key=path/to/private.key\""));
     }
 
-    // Verify if only partial inputs are given for FTP(secure)
-    {
-        if tlsPrivateKey == "" && tlsPublicCert != "" {
-            logger::Fatal(anyhow!("invalid TLS arguments provided missing private key --ftp=\"tls-private-key=path/to/private.key\""), "unable to start FTP server", &[]);
-        }
-
-        if tlsPrivateKey != "" && tlsPublicCert == "" {
-            logger::Fatal(anyhow!("invalid TLS arguments provided missing public cert --ftp=\"tls-public-cert=path/to/public.crt\""), "unable to start FTP server", &[]);
-        }
-        if port == 0 {
-            port = 8021; // Default FTP port, since no port was given.
-        }
+    if opts.tlsPrivateKey != "" && opts.tlsPublicCert == "" {
+        failStart(anyhow!("invalid TLS arguments provided missing public cert --ftp=\"tls-public-cert=path/to/public.crt\""));
     }
+    if opts.port == 0 {
+        opts.port = 8021; // Default FTP port, since no port was given.
+    }
+}
+
+// srvLogger use an instance of this to log in a standard format
+pub async fn startFTPServer(gw: Arc<GatewayCtx>, args: Vec<String>) {
+    let mut opts = parseFTPArgs(&args);
+    verifyPartialTLS(&mut opts);
 
     // If no TLS certs were provided, server is running in TLS for S3 API
     // we automatically make FTP also run under TLS mode.
-    if gw.env().is_tls() && tlsPrivateKey == "" && tlsPublicCert == "" {
-        (tlsPrivateKey, tlsPublicCert) = gw.env().tls_key_files();
+    if gw.env().is_tls() && opts.tlsPrivateKey == "" && opts.tlsPublicCert == "" {
+        (opts.tlsPrivateKey, opts.tlsPublicCert) = gw.env().tls_key_files();
     }
 
-    let tls = tlsPrivateKey != "" && tlsPublicCert != "";
+    let tls = opts.tlsPrivateKey != "" && opts.tlsPublicCert != "";
 
-    if forceTLS && !tls {
-        logger::Fatal(anyhow!("invalid TLS arguments provided. force-tls, but missing private key --ftp=\"tls-private-key=path/to/private.key\""), "unable to start FTP server", &[]);
+    if opts.forceTLS && !tls {
+        failStart(anyhow!("invalid TLS arguments provided. force-tls, but missing private key --ftp=\"tls-private-key=path/to/private.key\""));
     }
 
-    let mut name = "s3.lite FTP Server";
-    if tls {
-        name = "s3.lite FTP(Secure) Server";
-    }
+    let name = if tls { "s3.lite FTP(Secure) Server" } else { "s3.lite FTP Server" };
 
-    let ftpServer = match buildFTPServer(&gw, &publicIP, &portRange, forceTLS, tls.then_some((tlsPublicCert, tlsPrivateKey))) {
+    let tlsFiles = tls.then_some((opts.tlsPublicCert, opts.tlsPrivateKey));
+    let ftpServer = match buildFTPServer(&gw, &opts.publicIP, &opts.portRange, opts.forceTLS, tlsFiles) {
         Ok(s) => s,
         Err(err) => {
             logger::Fatal(err, "unable to initialize FTP server", &[]);
@@ -104,10 +109,10 @@ pub async fn startFTPServer(gw: Arc<GatewayCtx>, args: Vec<String>) {
         }
     };
 
-    logger::Info(&format!("{} listening on {}", name, crate::domain::kernel::net::join_host_port(&publicIP, &port.to_string())), &[]);
+    logger::Info(&format!("{} listening on {}", name, crate::domain::kernel::net::join_host_port(&opts.publicIP, &opts.port.to_string())), &[]);
 
-    if let Err(err) = ftpServer.listen(listenAddress(port)).await {
-        logger::Fatal(anyhow!("{err}"), "unable to start FTP server", &[]);
+    if let Err(err) = ftpServer.listen(listenAddress(opts.port)).await {
+        failStart(anyhow!("{err}"));
     }
 }
 

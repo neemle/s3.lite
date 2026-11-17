@@ -172,11 +172,22 @@ pub struct ftpMetrics {
     pub gw: Arc<GatewayCtx>,
 }
 
-pub fn ftpTrace(nodeName: String, user: &str, cmd: &str, param: &str, startTime: Instant, source: &str, objPath: &str, err: Option<&Error>, sz: i64) -> admin_types::TraceInfo {
-    let mut errStr = String::new();
-    if let Some(err) = err {
-        errStr = err.to_string();
-    }
+// What one FTP command reports to the trace.
+pub struct FtpTraceCall<'a> {
+    pub nodeName: String,
+    pub user: &'a str,
+    pub cmd: &'a str,
+    pub param: &'a str,
+    pub startTime: Instant,
+    pub source: &'a str,
+    pub objPath: &'a str,
+    pub err: Option<&'a Error>,
+    pub sz: i64,
+}
+
+pub fn ftpTrace(call: FtpTraceCall<'_>) -> admin_types::TraceInfo {
+    let FtpTraceCall { nodeName, user, cmd, param, startTime, source, objPath, err, sz } = call;
+    let errStr = err.map(ToString::to_string).unwrap_or_default();
     admin_types::TraceInfo {
         TraceType: admin_types::TraceFTP,
         Time: Timestamp::now() - chrono::Duration::from_std(startTime.elapsed()).unwrap_or_default(), // TODO(port): startTime is time.Time in Go
@@ -205,7 +216,17 @@ impl ftpMetrics {
         let (user, cmd) = (user.name.clone(), cmd.to_string());
         let gw = self.gw.clone();
         Box::new(move |sz: i64, err: Option<&Error>| {
-            gw.env().publish_trace(ftpTrace(gw.env().local_node_name(), &user, &cmd, &joined, startTime, &source, &joined, err, sz));
+            gw.env().publish_trace(ftpTrace(FtpTraceCall {
+                nodeName: gw.env().local_node_name(),
+                user: &user,
+                cmd: &cmd,
+                param: &joined,
+                startTime,
+                source: &source,
+                objPath: &joined,
+                err,
+                sz,
+            }));
         })
     }
 }
