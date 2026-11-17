@@ -30,10 +30,10 @@ pub async fn checkPutObjectLockAllowed(buckets: &BucketsState, ctx: &Ctx, rq: &R
     let mut retainDate = objectlock::RetentionDate::default();
     let mut legalHold = objectlock::ObjectLegalHold::default();
 
-    let mut retentionRequested = objectlock::IsObjectLockRetentionRequested(&rq.Header);
+    let mut retentionRequested = objectlock::IsObjectLockRetentionRequested(&rq.Header.to_header_map());
     // A timestamp without a value is a replicated retention removal.
     retentionRequested = retentionRequested || replicaTrusted && !rq.Header.Get(xhttp::SrvSourceObjectRetentionTimestamp).is_empty();
-    let legalHoldRequested = objectlock::IsObjectLockLegalHoldRequested(&rq.Header);
+    let legalHoldRequested = objectlock::IsObjectLockLegalHoldRequested(&rq.Header.to_header_map());
 
     let Ok(retentionCfg) = buckets.bucket_object_lock_sys.Get(bucket).await else {
         return (mode, retainDate, legalHold, ErrInvalidBucketObjectLockConfiguration);
@@ -89,7 +89,7 @@ pub async fn checkPutObjectLockAllowed(buckets: &BucketsState, ctx: &Ctx, rq: &R
     }
 
     if legalHoldRequested {
-        match objectlock::ParseObjectLockLegalHoldHeaders(&rq.Header) {
+        match objectlock::ParseObjectLockLegalHoldHeaders(&rq.Header.to_header_map()) {
             Ok(lh) => {
                 legalHold = lh;
             }
@@ -103,14 +103,14 @@ pub async fn checkPutObjectLockAllowed(buckets: &BucketsState, ctx: &Ctx, rq: &R
     }
 
     if retentionRequested {
-        let legalHold = match objectlock::ParseObjectLockLegalHoldHeaders(&rq.Header) {
+        let legalHold = match objectlock::ParseObjectLockLegalHoldHeaders(&rq.Header.to_header_map()) {
             Ok(lh) => lh,
             Err(err) => {
                 return (mode, retainDate, objectlock::ObjectLegalHold::default(), toAPIErrorCode(ctx, err));
             }
         };
         // Go returns (mode, date, err); with replicaTrusted only the "headers missing" error is tolerated.
-        let (rMode, rDate) = match objectlock::ParseObjectLockRetentionHeaders(&rq.Header, replicaTrusted) {
+        let (rMode, rDate) = match objectlock::ParseObjectLockRetentionHeaders(&rq.Header.to_header_map(), replicaTrusted) {
             Ok(v) => v,
             Err(err) => {
                 if !replicaTrusted || !s3lite_errkit::has(&err, &objectlock::ObjectLockError::ObjectLockInvalidHeaders) {

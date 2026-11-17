@@ -247,21 +247,27 @@ pub fn ExpectedExpiryTime(modTime: Timestamp, days: isize) -> Timestamp {
     Timestamp(Utc.from_utc_datetime(&t.date_naive().and_hms_opt(0, 0, 0).unwrap()))
 }
 
+// w.Set(k, v) on the response header map; a value `http` rejects is not set.
+fn setHeader(w: &mut http::HeaderMap, k: &str, v: &str) {
+    if let (Ok(k), Ok(v)) = (http::HeaderName::from_bytes(k.as_bytes()), http::HeaderValue::from_str(v)) {
+        w.insert(k, v);
+    }
+}
+
 impl Lifecycle {
     /// SetPredictionHeaders sets time to expiry and transition headers on w for a
     /// given obj.
-    pub fn SetPredictionHeaders(&self, w: &mut dyn crate::vendor::net_http::ResponseWriter, obj: &ObjectOpts) {
-        let w = w.Header();
+    pub fn SetPredictionHeaders(&self, w: &mut http::HeaderMap, obj: &ObjectOpts) {
         let event = self.eval(obj, zeroTime(), 0);
         let timeFormat = "%a, %d %b %Y %H:%M:%S GMT"; // http.TimeFormat
         match event.Action {
             DeleteAction | DeleteVersionAction | DeleteAllVersionsAction | DelMarkerDeleteAllVersionsAction => {
                 let v = format!(r#"expiry-date="{}", rule-id="{}""#, event.Due.format(timeFormat), event.RuleID);
-                w.Set(xhttp::AmzExpiration, &v);
+                setHeader(w, xhttp::AmzExpiration, &v);
             }
             TransitionAction | TransitionVersionAction => {
                 let v = format!(r#"transition-date="{}", rule-id="{}""#, event.Due.format(timeFormat), event.RuleID);
-                w.Set(xhttp::SrvTransition, &v);
+                setHeader(w, xhttp::SrvTransition, &v);
             }
             _ => {}
         }

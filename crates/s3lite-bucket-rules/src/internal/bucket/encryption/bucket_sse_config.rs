@@ -132,8 +132,10 @@ pub struct ApplyOptions {
     pub AutoEncrypt: bool,
 }
 
-fn header_set(headers: &mut crate::vendor::net_http::Header, k: &str, v: &str) {
-    headers.Set(k, v);
+fn header_set(headers: &mut http::HeaderMap, k: &str, v: &str) {
+    if let (Ok(k), Ok(v)) = (http::HeaderName::from_bytes(k.as_bytes()), http::HeaderValue::from_str(v)) {
+        headers.insert(k, v);
+    }
 }
 
 impl BucketSSEConfig {
@@ -144,8 +146,8 @@ impl BucketSSEConfig {
     /// set minimal SSE-KMS headers if autoEncrypt is true and the BucketSSEConfig
     /// is nil.
     // Go receiver may be nil; Rust: `b` is Option<&Self>.
-    pub fn Apply(b: Option<&BucketSSEConfig>, headers: &mut crate::vendor::net_http::Header, opts: ApplyOptions) {
-        if crypto::Requested(&headers.to_header_map()) {
+    pub fn Apply(b: Option<&BucketSSEConfig>, headers: &mut http::HeaderMap, opts: ApplyOptions) {
+        if crypto::Requested(headers) {
             return;
         }
         let Some(b) = b else {

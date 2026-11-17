@@ -168,7 +168,7 @@ pub async fn setPutObjHeadersWithChecksum(
     if objInfo.Bucket != "" && objInfo.Name != ""
         && let Ok(lc) = app().ilm.lifecycle_sys.Get(&objInfo.Bucket).await
             && !del {
-                lc.SetPredictionHeaders(w, &objInfo.ToLifecycleOpts());
+                net_http::set_headers(w, |h| lc.SetPredictionHeaders(h, &objInfo.ToLifecycleOpts()));
             }
     let mut checksumHeaders = ::http::HeaderMap::new();
     hash::AddChecksumHeader(&mut checksumHeaders, cs);

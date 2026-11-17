@@ -169,7 +169,7 @@ pub async fn enforceRetentionBypassForDelete(ctx: &Ctx, r: &Request, bucket: &st
             // as a request header with any request that requires overriding
             // governance mode.
             //
-            let byPassSet = objectlock::IsObjectLockGovernanceBypassSet(&r.Header);
+            let byPassSet = objectlock::IsObjectLockGovernanceBypassSet(&r.Header.to_header_map());
             if !byPassSet {
                 let t = match objectlock::UTCNowNTP() {
                     Ok(t) => t,
@@ -269,7 +269,7 @@ pub async fn enforceRetentionBypassForPut(iam: &IamState, ctx: &Ctx, r: &Request
     }
     if ret.Mode == *objectlock::RetGovernance {
         // https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock.html#object-lock-bypass-governance
-        if !objectlock::IsObjectLockGovernanceBypassSet(&r.Header) {
+        if !objectlock::IsObjectLockGovernanceBypassSet(&r.Header.to_header_map()) {
             return Err(ObjectLocked { Bucket: oi.Bucket.clone(), Object: oi.Name.clone(), VersionID: oi.VersionID.clone(), ..Default::default() }.into());
         }
         if !isRetentionActionAllowed(iam, policy::BypassGovernanceRetentionAction, &oi.Bucket, &oi.Name, objRetention, r, cred, owner).await {

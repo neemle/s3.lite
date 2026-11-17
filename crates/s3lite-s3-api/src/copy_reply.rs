@@ -73,7 +73,7 @@ async fn put_headers(sink: &mut Sink, oi: &ObjectInfo, checksums: &HashMap<Strin
         && !oi.Name.is_empty()
         && let Ok(lc) = job.w.state.ilm.lifecycle_sys.Get(&oi.Bucket).await
     {
-        lc.SetPredictionHeaders(out, &oi.ToLifecycleOpts());
+        crate::reply::set_headers(out, |h| lc.SetPredictionHeaders(h, &oi.ToLifecycleOpts()));
     }
     crate::reply::set_headers(out, |h| hash::AddChecksumHeader(h, checksums));
 }

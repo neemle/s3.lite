@@ -79,7 +79,7 @@ pub fn ParseObjectRetention(reader: &mut dyn std::io::Read) -> Result<ObjectRete
 }
 
 /// IsObjectLockRetentionRequested returns true if object lock retention headers are set.
-pub fn IsObjectLockRetentionRequested(h: &crate::vendor::net_http::Header) -> bool {
+pub fn IsObjectLockRetentionRequested(h: &http::HeaderMap) -> bool {
     if h.contains_key(AmzObjectLockMode) {
         return true;
     }
@@ -90,27 +90,27 @@ pub fn IsObjectLockRetentionRequested(h: &crate::vendor::net_http::Header) -> bo
 }
 
 /// IsObjectLockLegalHoldRequested returns true if object lock legal hold header is set.
-pub fn IsObjectLockLegalHoldRequested(h: &crate::vendor::net_http::Header) -> bool {
+pub fn IsObjectLockLegalHoldRequested(h: &http::HeaderMap) -> bool {
     h.contains_key(AmzObjectLockLegalHold)
 }
 
-pub(super) fn hget(h: &crate::vendor::net_http::Header, k: &str) -> String {
-    h.Get(k)
+pub(super) fn hget(h: &http::HeaderMap, k: &str) -> String {
+    h.get(k).and_then(|v| v.to_str().ok()).unwrap_or("").to_string()
 }
 
 /// IsObjectLockGovernanceBypassSet returns true if object lock governance bypass header is set.
-pub fn IsObjectLockGovernanceBypassSet(h: &crate::vendor::net_http::Header) -> bool {
+pub fn IsObjectLockGovernanceBypassSet(h: &http::HeaderMap) -> bool {
     hget(h, AmzObjectLockBypassRetGovernance).eq_ignore_ascii_case("true")
 }
 
 /// IsObjectLockRequested returns true if legal hold or object lock retention headers are requested.
-pub fn IsObjectLockRequested(h: &crate::vendor::net_http::Header) -> bool {
+pub fn IsObjectLockRequested(h: &http::HeaderMap) -> bool {
     IsObjectLockLegalHoldRequested(h) || IsObjectLockRetentionRequested(h)
 }
 
 /// ParseObjectLockRetentionHeaders parses http headers to extract retention mode and retention date
 /// Go returns (rmode, r, err); Rust returns Result<(rmode, r)>.
-pub fn ParseObjectLockRetentionHeaders(h: &crate::vendor::net_http::Header, allowPastRetainDate: bool) -> Result<(RetMode, RetentionDate)> {
+pub fn ParseObjectLockRetentionHeaders(h: &http::HeaderMap, allowPastRetainDate: bool) -> Result<(RetMode, RetentionDate)> {
     let retMode = hget(h, AmzObjectLockMode);
     let dateStr = hget(h, AmzObjectLockRetainUntilDate);
     if retMode.len() == 0 || dateStr.len() == 0 {
@@ -188,10 +188,10 @@ pub fn GetObjectLegalHoldMeta(meta: &HashMap<String, String>) -> ObjectLegalHold
 }
 
 /// ParseObjectLockLegalHoldHeaders parses request headers to construct ObjectLegalHold
-pub fn ParseObjectLockLegalHoldHeaders(h: &crate::vendor::net_http::Header) -> Result<ObjectLegalHold> {
+pub fn ParseObjectLockLegalHoldHeaders(h: &http::HeaderMap) -> Result<ObjectLegalHold> {
     let mut lhold = ObjectLegalHold::default();
     if let Some(holdStatus) = h.get(AmzObjectLockLegalHold) {
-        let lh = parseLegalHoldStatus(holdStatus.first().map(std::string::String::as_str).unwrap_or(""));
+        let lh = parseLegalHoldStatus(holdStatus.to_str().unwrap_or(""));
         if !lh.Valid() {
             return Err(errOf(&ObjectLockError::UnknownWORMModeDirective));
         }

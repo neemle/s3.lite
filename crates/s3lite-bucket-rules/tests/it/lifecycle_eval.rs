@@ -3,7 +3,6 @@
 use super::common::*;
 use s3lite_bucket_rules::internal::bucket::lifecycle::*;
 use s3lite_bucket_rules::internal::bucket::object::lock;
-use s3lite_gostd::vendor::net_http::{Header, ResponseWriter};
 use s3lite_time::Timestamp;
 
 fn lifecycle(rules: &str) -> Lifecycle {
@@ -233,27 +232,12 @@ fn the_evaluator_returns_one_event_per_version_with_the_noncurrent_budget() {
     assert_eq!(actions, vec![NoneAction, NoneAction, DeleteVersionAction], "one newer noncurrent version is kept");
 }
 
-#[derive(Default)]
-struct RecordingWriter {
-    h: Header,
-}
-
-impl ResponseWriter for RecordingWriter {
-    fn Header(&mut self) -> &mut Header {
-        &mut self.h
-    }
-    fn Write(&mut self, b: &[u8]) -> anyhow::Result<usize> {
-        Ok(b.len())
-    }
-    fn WriteHeader(&mut self, _status: i32) {}
-}
-
 #[test]
 fn prediction_headers_report_the_expiry_date_and_rule() {
     let lc = lifecycle(&expire_days(30));
-    let mut w = RecordingWriter::default();
-    lc.SetPredictionHeaders(&mut w, &latest());
-    let v = w.h.Get("x-amz-expiration");
+    let mut h = http::HeaderMap::new();
+    lc.SetPredictionHeaders(&mut h, &latest());
+    let v = h.get("x-amz-expiration").unwrap().to_str().unwrap();
     assert_eq!(v, r#"expiry-date="Thu, 01 Feb 2024 00:00:00 GMT", rule-id="exp""#);
 }
 

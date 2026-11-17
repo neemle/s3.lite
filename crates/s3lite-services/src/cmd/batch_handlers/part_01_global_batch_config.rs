@@ -162,7 +162,7 @@ pub async fn batchPullObjectLock(buckets: &BucketsState, bucket: &str, meta: &mu
     }
     if !h.Get(xhttp::AmzObjectLockMode).is_empty() || !h.Get(xhttp::AmzObjectLockRetainUntilDate).is_empty() {
         // A copied retention may have expired already.
-        let (mode, until) = objectlock::ParseObjectLockRetentionHeaders(&h, true)?;
+        let (mode, until) = objectlock::ParseObjectLockRetentionHeaders(&h.to_header_map(), true)?;
         meta.insert(xhttp::AmzObjectLockMode.to_lowercase(), mode.to_string());
         meta.insert(xhttp::AmzObjectLockRetainUntilDate.to_lowercase(), amztime::ISO8601Format(until.Time.unwrap_or_default()));
         retention = true;
@@ -175,7 +175,7 @@ pub async fn batchPullObjectLock(buckets: &BucketsState, bucket: &str, meta: &mu
         );
     }
     if h.Has(xhttp::AmzObjectLockLegalHold) {
-        let hold = objectlock::ParseObjectLockLegalHoldHeaders(&h)?;
+        let hold = objectlock::ParseObjectLockLegalHoldHeaders(&h.to_header_map())?;
         meta.insert(xhttp::AmzObjectLockLegalHold.to_lowercase(), hold.Status.to_string());
         legalHold = true;
     }

@@ -326,7 +326,7 @@ fn to_part(p: &CompletedPart) -> CompletePart {
 /// Retention and governance headers do not belong to the completion; they must not reach the lock check.
 fn refuse_lock_headers(w: &Write) -> S3Result<()> {
     let h = &w.shim.Header;
-    if objectlock::IsObjectLockRequested(h) || objectlock::IsObjectLockGovernanceBypassSet(h) {
+    if objectlock::IsObjectLockRequested(&h.to_header_map()) || objectlock::IsObjectLockGovernanceBypassSet(&h.to_header_map()) {
         return Err(from_code(ErrInvalidRequest));
     }
     Ok(())

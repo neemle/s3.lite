@@ -1,7 +1,7 @@
 //! Bucket default encryption: `ServerSideEncryptionConfiguration` documents and applying them to PUT headers.
 use super::common::s3_doc;
 use s3lite_bucket_rules::internal::bucket::encryption::*;
-use s3lite_gostd::vendor::net_http::Header;
+use http::{HeaderMap, HeaderName, HeaderValue};
 
 fn rule(algo: &str, key: &str) -> String {
     let key = if key.is_empty() { String::new() } else { format!("<KMSMasterKeyID>{key}</KMSMasterKeyID>") };
@@ -61,10 +61,15 @@ fn serialization_keeps_the_on_disk_root_element() {
     assert_eq!(ParseBucketSSEConfig(xml.as_bytes()).unwrap().KeyID(), "k1");
 }
 
-fn apply(cfg: Option<&BucketSSEConfig>, headers: &[(&str, &str)], auto: bool) -> Header {
-    let mut h = Header::default();
+/// The first value of a header, "" when it is absent.
+fn get<'a>(h: &'a HeaderMap, k: &str) -> &'a str {
+    h.get(k).map_or("", |v| v.to_str().unwrap())
+}
+
+fn apply(cfg: Option<&BucketSSEConfig>, headers: &[(&str, &str)], auto: bool) -> HeaderMap {
+    let mut h = HeaderMap::new();
     for (k, v) in headers {
-        h.Set(k, v);
+        h.insert(HeaderName::from_bytes(k.as_bytes()).unwrap(), HeaderValue::from_str(v).unwrap());
     }
     BucketSSEConfig::Apply(cfg, &mut h, ApplyOptions { AutoEncrypt: auto });
     h
@@ -73,20 +78,20 @@ fn apply(cfg: Option<&BucketSSEConfig>, headers: &[(&str, &str)], auto: bool) ->
 #[test]
 fn apply_sets_the_default_headers_unless_the_request_asks_for_encryption() {
     let aes = parse(&rule("AES256", "")).unwrap();
-    assert_eq!(apply(Some(&aes), &[], false).Get("X-Amz-Server-Side-Encryption"), "AES256");
+    assert_eq!(get(&apply(Some(&aes), &[], false), "X-Amz-Server-Side-Encryption"), "AES256");
     let kms = parse(&rule("aws:kms", "k1")).unwrap();
     let h = apply(Some(&kms), &[], false);
-    assert_eq!(h.Get("X-Amz-Server-Side-Encryption"), "aws:kms");
-    assert_eq!(h.Get("X-Amz-Server-Side-Encryption-Aws-Kms-Key-Id"), "k1");
+    assert_eq!(get(&h, "X-Amz-Server-Side-Encryption"), "aws:kms");
+    assert_eq!(get(&h, "X-Amz-Server-Side-Encryption-Aws-Kms-Key-Id"), "k1");
     let own = apply(Some(&kms), &[("X-Amz-Server-Side-Encryption", "AES256")], false);
-    assert_eq!(own.Get("X-Amz-Server-Side-Encryption"), "AES256", "an explicit request header is never overwritten");
-    assert_eq!(own.Get("X-Amz-Server-Side-Encryption-Aws-Kms-Key-Id"), "");
+    assert_eq!(get(&own, "X-Amz-Server-Side-Encryption"), "AES256", "an explicit request header is never overwritten");
+    assert_eq!(get(&own, "X-Amz-Server-Side-Encryption-Aws-Kms-Key-Id"), "");
 }
 
 #[test]
 fn without_a_bucket_config_only_auto_encryption_adds_sse_kms() {
-    assert_eq!(apply(None, &[], false).Get("X-Amz-Server-Side-Encryption"), "");
+    assert_eq!(get(&apply(None, &[], false), "X-Amz-Server-Side-Encryption"), "");
     let h = apply(None, &[], true);
-    assert_eq!(h.Get("X-Amz-Server-Side-Encryption"), "aws:kms");
-    assert_eq!(h.Get("X-Amz-Server-Side-Encryption-Aws-Kms-Key-Id"), "", "the server's default key is used");
+    assert_eq!(get(&h, "X-Amz-Server-Side-Encryption"), "aws:kms");
+    assert_eq!(get(&h, "X-Amz-Server-Side-Encryption-Aws-Kms-Key-Id"), "", "the server's default key is used");
 }

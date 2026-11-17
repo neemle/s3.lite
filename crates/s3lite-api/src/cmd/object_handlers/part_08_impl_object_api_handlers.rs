@@ -196,10 +196,12 @@ impl objectAPIHandlers {
 
         // Check if bucket encryption is enabled
         let sseConfig = self.app.buckets.bucket_sse_config_sys.Get(&bucket).await.unwrap_or(None);
-        sse::BucketSSEConfig::Apply(sseConfig.as_ref(), &mut r.Header, sse::ApplyOptions {
+        let mut sseHeaders = r.Header.to_header_map();
+        sse::BucketSSEConfig::Apply(sseConfig.as_ref(), &mut sseHeaders, sse::ApplyOptions {
             AutoEncrypt: self.app.cfg.auto_encryption.load(std::sync::atomic::Ordering::SeqCst),
             ..Default::default()
         });
+        r.Header.set_from_header_map(&sseHeaders);
         let mut entryRequestBase = r.Clone(&ctx);
         // The streaming reader fills r.Trailer while untar writes small entries in
         // parallel. Entry authorization never consumes trailers, so keep them out

@@ -1,7 +1,7 @@
 //! Object lock: bucket configuration, object retention / legal hold documents and request headers.
 use super::common::*;
 use s3lite_bucket_rules::internal::bucket::object::lock::*;
-use s3lite_gostd::vendor::net_http::Header;
+use http::{HeaderMap, HeaderName, HeaderValue};
 
 fn config(body: &str) -> anyhow::Result<Config> {
     let doc = s3_doc("ObjectLockConfiguration", body);
@@ -14,10 +14,10 @@ fn rule(retention: &str) -> String {
     )
 }
 
-fn headers(pairs: &[(&str, &str)]) -> Header {
-    let mut h = Header::default();
+fn headers(pairs: &[(&str, &str)]) -> HeaderMap {
+    let mut h = HeaderMap::new();
     for (k, v) in pairs {
-        h.Set(k, v);
+        h.insert(HeaderName::from_bytes(k.as_bytes()).unwrap(), HeaderValue::from_str(v).unwrap());
     }
     h
 }
@@ -143,5 +143,5 @@ fn legal_hold_headers_accept_on_and_off_only() {
     assert!(ParseObjectLockLegalHoldHeaders(&headers(&[(AmzObjectLockLegalHold, "x")])).is_err());
     let lower = ParseObjectLockLegalHoldHeaders(&headers(&[(AmzObjectLockLegalHold, "off")])).unwrap();
     assert_eq!(lower.Status, *LegalHoldOff);
-    assert!(ParseObjectLockLegalHoldHeaders(&Header::default()).unwrap().IsEmpty(), "no header, no legal hold");
+    assert!(ParseObjectLockLegalHoldHeaders(&HeaderMap::new()).unwrap().IsEmpty(), "no header, no legal hold");
 }

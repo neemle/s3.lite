@@ -85,7 +85,6 @@
 #![allow(unused, dead_code)] #![warn(unused_must_use)]
 #![warn(unused_must_use)]
 
-pub(crate) use s3lite_gostd::vendor;
 pub(crate) use s3lite_s3client as s3_client;
 pub(crate) mod pkg {
     pub use s3lite_kernel::domain::kernel::wildcard;

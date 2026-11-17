@@ -454,3 +454,11 @@ pub struct Serve<'a> {
     pub(super) fut: Option<BoxFut<'a>>,
     pub(super) started: bool,
 }
+
+/// Runs a helper that sets headers on an `http::HeaderMap` and copies what it set into the writer's header (a name the
+/// helper set replaces the writer's entry). Bridge for the crates below that no longer take a `ResponseWriter`.
+pub fn set_headers(w: &mut dyn ResponseWriter, f: impl FnOnce(&mut ::http::HeaderMap)) {
+    let mut map = ::http::HeaderMap::new();
+    f(&mut map);
+    w.Header().set_from_header_map(&map);
+}

@@ -149,6 +149,8 @@ impl Write {
         let state = self.state;
         let config = state.buckets.bucket_sse_config_sys.Get(&self.bucket).await.unwrap_or(None);
         let opts = sse::ApplyOptions { AutoEncrypt: state.cfg.auto_encryption.load(Ordering::SeqCst), ..Default::default() };
-        sse::BucketSSEConfig::Apply(config.as_ref(), &mut self.shim.Header, opts);
+        let mut headers = self.shim.Header.to_header_map();
+        sse::BucketSSEConfig::Apply(config.as_ref(), &mut headers, opts);
+        self.shim.Header.set_from_header_map(&headers);
     }
 }

@@ -276,7 +276,7 @@ pub async fn setObjectHeaders(ctx: &Ctx, w: &mut dyn xhttp::ResponseWriter, objI
     }
 
     if let Ok(lc) = app().ilm.lifecycle_sys.Get(&objInfo.Bucket).await {
-        lc.SetPredictionHeaders(w, &objInfo.ToLifecycleOpts());
+        http::set_headers(w, |h| lc.SetPredictionHeaders(h, &objInfo.ToLifecycleOpts()));
     }
 
     if let Some(v) = objInfo.UserDefined.get(&format!("{}compression", ReservedMetadataPrefix)) {
