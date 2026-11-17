@@ -193,13 +193,13 @@ impl stsAPIHandlers {
 
 /// A form post without query parameters (the AssumeRole family that reads its parameters from the body).
 fn formPostWithoutQuery(req: &RouteReq) -> bool {
-    let header = |name: http::header::HeaderName| req.headers.get(name).and_then(|v| v.to_str().ok()).unwrap_or_default().to_string();
-    wildcard::MatchSimple("application/x-www-form-urlencoded*", &header(http::header::CONTENT_TYPE)) && req.uri.query().is_none_or(str::is_empty)
+    let header = |name: ::http::header::HeaderName| req.headers.get(name).and_then(|v| v.to_str().ok()).unwrap_or_default().to_string();
+    wildcard::MatchSimple("application/x-www-form-urlencoded*", &header(::http::header::CONTENT_TYPE)) && req.uri.query().is_none_or(str::is_empty)
 }
 
 /// A request signed with SigV4.
 fn signedV4(req: &RouteReq) -> bool {
-    let auth = req.headers.get(http::header::AUTHORIZATION).and_then(|v| v.to_str().ok()).unwrap_or_default();
+    let auth = req.headers.get(::http::header::AUTHORIZATION).and_then(|v| v.to_str().ok()).unwrap_or_default();
     wildcard::MatchSimple(&format!("{}*", signV4Algorithm), auth)
 }
 

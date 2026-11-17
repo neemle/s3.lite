@@ -207,7 +207,7 @@ impl ObjectLayerDeps {
     pub fn standalone_with(sys: SysDirs) -> Arc<Self> {
         let a = app();
         let rt: &'static RuntimeState = Box::leak(Box::new(RuntimeState::new()));
-        let _ = rt.set_sys_dirs(sys.clone());
+        rt.set_sys_dirs(sys.clone()).ok();
         Arc::new(Self {
             drives: Arc::new(LocalDrives::new()),
             operation_timeout: newOperationTimeout(),

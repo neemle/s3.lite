@@ -156,18 +156,8 @@ impl RouteTable {
     pub fn into_router(self) -> axum::Router {
         let RouteTable { prefix: _, entries: _, not_found, method_not_allowed } = &self;
         let (not_found, method_not_allowed) = (not_found.clone(), method_not_allowed.clone());
-        let mut groups: Vec<(String, Vec<Entry>)> = Vec::new();
-        let mut order: HashMap<String, usize> = HashMap::new();
         let paths: Vec<Vec<String>> = self.entries.iter().map(|e| self.axum_paths(&e.path)).collect();
-        for (e, axum_paths) in self.entries.into_iter().zip(paths) {
-            for p in axum_paths {
-                let idx = *order.entry(p.clone()).or_insert_with(|| {
-                    groups.push((p.clone(), Vec::new()));
-                    groups.len() - 1
-                });
-                groups[idx].1.push(e.shared());
-            }
-        }
+        let groups = group_by_path(self.entries, paths);
         let mut router = axum::Router::new();
         for (path, entries) in groups {
             let compress = entries.iter().all(|e| e.compress);
@@ -178,6 +168,20 @@ impl RouteTable {
         let missing = Arc::new(Group { entries: Vec::new(), not_found, method_not_allowed });
         router.fallback(move |req: Request| async move { dispatch_missing(&missing, req).await })
     }
+}
+
+/// The entries by axum path, in the order the paths first appear (an entry with two paths is in both).
+fn group_by_path(entries: Vec<Entry>, paths: Vec<Vec<String>>) -> Vec<(String, Vec<Entry>)> {
+    let mut groups: Vec<(String, Vec<Entry>)> = Vec::new();
+    for (e, axum_paths) in entries.into_iter().zip(paths) {
+        for p in axum_paths {
+            match groups.iter_mut().find(|(path, _)| *path == p) {
+                Some((_, group)) => group.push(e.shared()),
+                None => groups.push((p, vec![e.shared()])),
+            }
+        }
+    }
+    groups
 }
 
 /// The requests a table serves: a route with a literal path that matches the request.
