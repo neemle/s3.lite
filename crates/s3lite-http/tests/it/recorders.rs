@@ -1,6 +1,4 @@
 //! `RequestRecorder` / `ResponseStats`: what the trace and audit code reads sizes, status and (optionally) bodies from.
-//! The wrapper that feeds `ResponseStats` from a `net/http` shim writer lives with the legacy bridge in `s3lite-services`
-//! (tests/legacy_http/recorders.rs).
 use s3lite_http::internal::http as xhttp;
 use std::io::{Cursor, Read};
 

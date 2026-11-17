@@ -1,5 +1,4 @@
-//! PORT OF go-src/internal/http/response-recorder.go (196 lines): the statistics half. The wrapper that records what a
-//! `net/http` `ResponseWriter` is given lives with the legacy bridge of `s3lite-services` and reports into
+//! PORT OF go-src/internal/http/response-recorder.go (196 lines): the statistics half; a response writer reports into
 //! [`ResponseStats`] through `note_header` / `note_write`.
 #![allow(unused, dead_code)] #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
