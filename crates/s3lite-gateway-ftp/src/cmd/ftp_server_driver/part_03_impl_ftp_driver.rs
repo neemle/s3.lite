@@ -66,7 +66,7 @@ impl ftpDriver {
 
         // Add LDAP attributes that were looked up into the claims.
         for (attribKey, attribValue) in &lookupResult.Attributes {
-            claims.insert(format!("{}{}", ldapAttribPrefix, attribKey), serde_json::json!(attribValue));
+            claims.insert(format!("{ldapAttribPrefix}{attribKey}"), serde_json::json!(attribValue));
         }
 
         // The parent of the temporary access key is the user DN (useful in obtaining service accounts by this cred) and the

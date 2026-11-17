@@ -234,7 +234,7 @@ fn ldapClaims(lookupResult: &xldap::DNSearchResult, key: Option<LoginKey<'_>>) -
             checkLoginKey(key, &attribValue[0])?;
         }
         // Save each attribute to claims.
-        claims.insert(format!("{}{}", ldapAttribPrefix, attribKey), serde_json::Value::String(attribValue[0].clone()));
+        claims.insert(format!("{ldapAttribPrefix}{attribKey}"), serde_json::Value::String(attribValue[0].clone()));
     }
 
     // If a key was provided, we expect the user to have an sshPublicKey attribute.
@@ -303,10 +303,10 @@ fn checkUserCert(user: &str, cert: &Certificate, ca: &PublicKey) -> Result<()> {
     cert.validate_at(now, &[ca.fingerprint(HashAlg::Sha256)])
         .map_err(|_| anyhow!("ssh: certificate signed by unrecognized authority or not valid now"))?;
     if let Some(opt) = cert.critical_options().keys().find(|o| o.as_str() != "source-address") {
-        return Err(anyhow!("ssh: unsupported critical option {:?} in certificate", opt));
+        return Err(anyhow!("ssh: unsupported critical option {opt:?} in certificate"));
     }
     if !cert.valid_principals().iter().any(|p| p == user) {
-        return Err(anyhow!("ssh: principal {:?} not in the set of valid principals for given certificate", user));
+        return Err(anyhow!("ssh: principal {user:?} not in the set of valid principals for given certificate"));
     }
     Ok(())
 }

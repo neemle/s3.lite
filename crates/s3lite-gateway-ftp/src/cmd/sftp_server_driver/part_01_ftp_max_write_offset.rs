@@ -247,7 +247,7 @@ impl WriterAt for writerAt {
         writerAt::Close(self)
     }
     fn transfer_error(&self, err: &Error) {
-        writerAt::TransferError(self, anyhow!("{}", err))
+        writerAt::TransferError(self, anyhow!("{err}"))
     }
 }
 
@@ -266,7 +266,7 @@ impl writerAt {
     pub fn Close(&self) -> Result<()> {
         let w = self;
         let err: Option<Error>;
-        if w.buffer.lock().len() > 0 {
+        if !w.buffer.lock().is_empty() {
             let e = s3lite_errkit::Shared::new(anyhow!("some file segments were not flushed from the queue"));
             let _ = w.w.CloseWithError(Some(e.error()));
             err = Some(e.error());

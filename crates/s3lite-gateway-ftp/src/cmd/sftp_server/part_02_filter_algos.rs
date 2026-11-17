@@ -19,7 +19,7 @@ pub fn filterAlgos(arg: &str, want: Vec<String>, allowed: &[String]) -> Vec<Stri
     let mut filteredAlgos: Vec<String> = Vec::new();
     let mut found = false;
     for algo in want.iter() {
-        if algo.len() == 0 {
+        if algo.is_empty() {
             continue;
         }
         for allowedAlgo in allowed.iter() {
@@ -34,7 +34,7 @@ pub fn filterAlgos(arg: &str, want: Vec<String>, allowed: &[String]) -> Vec<Stri
             logger::Fatal(&anyhow!("unknown algorithm {:?} passed to --sftp={}\nValid algorithms: {}", algo, arg, allowed.join(", ")), "unable to start SFTP server", &[]);
         }
     }
-    if filteredAlgos.len() == 0 {
+    if filteredAlgos.is_empty() {
         logger::Fatal(&anyhow!("no valid algorithms passed to --sftp={}\nValid algorithms: {}", arg, allowed.join(", ")), "unable to start SFTP server", &[]);
     }
     filteredAlgos
@@ -47,7 +47,7 @@ fn openError(file: &str, err: &std::io::Error) -> String {
         std::io::ErrorKind::PermissionDenied => "permission denied".to_string(),
         _ => err.to_string(),
     };
-    format!("open {}: {}", file, why)
+    format!("open {file}: {why}")
 }
 
 // the SSH host key of the server: a fatal startup error when the file is missing or no key
@@ -57,7 +57,7 @@ fn loadHostKey(file: &str) -> russh::keys::PrivateKey {
         unreachable!()
     });
     russh::keys::decode_secret_key(&String::from_utf8_lossy(&privateBytes), None).unwrap_or_else(|err| {
-        logger::Fatal(&anyhow!("invalid arguments passed, private key file is not parseable: {}", err), "unable to start SFTP server", &[]);
+        logger::Fatal(&anyhow!("invalid arguments passed, private key file is not parseable: {err}"), "unable to start SFTP server", &[]);
         unreachable!()
     })
 }
@@ -69,7 +69,7 @@ fn loadTrustedCA(file: &str) -> PublicKey {
         unreachable!()
     });
     PublicKey::from_openssh(&String::from_utf8_lossy(&keyBytes)).unwrap_or_else(|err| {
-        logger::Fatal(&anyhow!("invalid arguments passed, trusted user certificate authority public key file is not parseable: {}", err), "unable to start SFTP server", &[]);
+        logger::Fatal(&anyhow!("invalid arguments passed, trusted user certificate authority public key file is not parseable: {err}"), "unable to start SFTP server", &[]);
         unreachable!()
     })
 }
@@ -87,28 +87,28 @@ pub async fn startSFTPServer(gw: Arc<GatewayCtx>, args: Vec<String>) {
     let mut allowMACs = supportedMACs.clone();
 
     for arg in args.iter() {
-        let tokens: Vec<&str> = arg.splitn(2, "=").collect();
+        let tokens: Vec<&str> = arg.splitn(2, '=').collect();
         if tokens.len() != 2 {
-            logger::Fatal(&anyhow!("invalid arguments passed to --sftp={}", arg), "unable to start SFTP server", &[]);
+            logger::Fatal(&anyhow!("invalid arguments passed to --sftp={arg}"), "unable to start SFTP server", &[]);
         }
         match tokens[0] {
             "address" => {
                 let (host, portStr) = match net::split_host_port(tokens[1]) {
                     Ok(v) => v,
                     Err(err) => {
-                        logger::Fatal(&anyhow!("invalid arguments passed to --sftp={} ({})", arg, err), "unable to start SFTP server", &[]);
+                        logger::Fatal(&anyhow!("invalid arguments passed to --sftp={arg} ({err})"), "unable to start SFTP server", &[]);
                         unreachable!()
                     }
                 };
                 port = match portStr.parse::<i32>() {
                     Ok(p) => p,
                     Err(err) => {
-                        logger::Fatal(&anyhow!("invalid arguments passed to --sftp={} ({})", arg, err), "unable to start SFTP server", &[]);
+                        logger::Fatal(&anyhow!("invalid arguments passed to --sftp={arg} ({err})"), "unable to start SFTP server", &[]);
                         unreachable!()
                     }
                 };
                 if !(1..=65535).contains(&port) {
-                    logger::Fatal(&anyhow!("invalid arguments passed to --sftp={}, (port number must be between 1 to 65535)", arg), "unable to start SFTP server", &[]);
+                    logger::Fatal(&anyhow!("invalid arguments passed to --sftp={arg}, (port number must be between 1 to 65535)"), "unable to start SFTP server", &[]);
                 }
                 publicIP = host.to_string();
             }
@@ -174,7 +174,7 @@ pub async fn startSFTPServer(gw: Arc<GatewayCtx>, args: Vec<String>) {
         PublicIP: publicIP,
         Port: port,
         // OpensSSH default handshake timeout is 2 minutes.
-        SSHHandshakeDeadline: Duration::from_secs(2 * 60),
+        SSHHandshakeDeadline: Duration::from_mins(2),
         Logger: Some(Arc::new(sftpLogger {})),
         SSHConfig: Some(Arc::new(sshConfig)),
         HandleSFTPSession: Some(Arc::new(handleSFTPSession)),
