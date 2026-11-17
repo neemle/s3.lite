@@ -1,10 +1,10 @@
 //! SSE-C part checksums at `FileInfo::ToObjectInfo`. The multipart checksum of an SSE-C object is sealed under its object
 //! key, which only the customer key opens, so the header-less `ToObjectInfo` cannot show it: the parts carry no checksum
 //! and the sealed value stays on the object. They were dropped for good for a caller that holds the key;
-//! `ToObjectInfoWithKey` is that caller's way in.
+//! `ToObjectInfoFor` is that caller's way in.
 #![allow(non_snake_case)]
 use s3lite_services::cmd::*;
-use s3lite_types::cmd::{FileInfo, ObjectInfo, ObjectPartInfo};
+use s3lite_types::cmd::{FileInfo, ObjectInfo, ObjectInfoTarget, ObjectPartInfo};
 use s3lite_services::internal::crypto::{self, Type};
 use s3lite_services::internal::hash;
 use std::collections::HashMap;
@@ -51,11 +51,15 @@ fn the_header_less_conversion_keeps_the_checksum_sealed_for_the_request_path() {
     assert_eq!(oi.Checksum, s.fi.Checksum.clone().unwrap(), "the sealed checksum stays on the object");
 }
 
+fn target<'a>(app: &'a AppState, ssecKey: &'a [u8]) -> ObjectInfoTarget<'a> {
+    ObjectInfoTarget { dec: &app.cfg, bucket: BUCKET, object: OBJECT, versioned: false, ssecKey }
+}
+
 #[test]
 fn a_caller_with_the_customer_key_gets_the_part_checksums() {
     let app = AppState::new();
     let s = ssec_object();
-    let oi = s.fi.ToObjectInfoWithKey(&app.cfg, BUCKET, OBJECT, false, &s.customerKey);
+    let oi = s.fi.ToObjectInfoFor(&target(&app, &s.customerKey));
     let b64 = |b: &[u8]| base64::Engine::encode(&base64::engine::general_purpose::STANDARD, b);
     assert_eq!(part_crc(&oi, 0), Some(b64(&s.raw[0])));
     assert_eq!(part_crc(&oi, 1), Some(b64(&s.raw[1])));
@@ -65,6 +69,6 @@ fn a_caller_with_the_customer_key_gets_the_part_checksums() {
 fn a_wrong_customer_key_shows_nothing_and_does_not_panic() {
     let app = AppState::new();
     let s = ssec_object();
-    let oi = s.fi.ToObjectInfoWithKey(&app.cfg, BUCKET, OBJECT, false, &[0x13u8; 32]);
+    let oi = s.fi.ToObjectInfoFor(&target(&app, &[0x13u8; 32]));
     assert_eq!(part_crc(&oi, 0), None);
 }

@@ -119,19 +119,14 @@ impl FileInfo {
     }
 
     // ToObjectInfo - Converts metadata to object info; `dec` opens the sealed part checksums of an encrypted object. An
-    // SSE-C object keeps its part checksums sealed (the customer key is not known here): use `ToObjectInfoWithKey` when
+    // SSE-C object keeps its part checksums sealed (the customer key is not known here): use `ToObjectInfoFor` when
     // the caller has it, or `decryptPartsChecksums(headers)`.
     pub fn ToObjectInfo(&self, dec: &dyn MetaDecrypter, bucket: &str, object: &str, versioned: bool) -> ObjectInfo {
         self.ToObjectInfoFor(&ObjectInfoTarget { dec, bucket, object, versioned, ssecKey: &[] })
     }
 
-    // ToObjectInfoWithKey is ToObjectInfo for a caller that holds the SSE-C customer key `ssecKey`: the part checksums
-    // of an SSE-C object are decrypted with it instead of being dropped.
-    pub fn ToObjectInfoWithKey(&self, dec: &dyn MetaDecrypter, bucket: &str, object: &str, versioned: bool, ssecKey: &[u8]) -> ObjectInfo {
-        self.ToObjectInfoFor(&ObjectInfoTarget { dec, bucket, object, versioned, ssecKey })
-    }
-
-    // ToObjectInfoFor is ToObjectInfoWithKey with its arguments gathered in an ObjectInfoTarget.
+    // ToObjectInfoFor is ToObjectInfo for a caller that holds the SSE-C customer key (`target.ssecKey`): the part
+    // checksums of an SSE-C object are decrypted with it instead of being dropped.
     pub fn ToObjectInfoFor(&self, target: &ObjectInfoTarget<'_>) -> ObjectInfo {
         let fi = self;
         let object = decodeDirObject(target.object);
