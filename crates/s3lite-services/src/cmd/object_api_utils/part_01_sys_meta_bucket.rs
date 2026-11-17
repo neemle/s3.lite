@@ -4,7 +4,6 @@ use crate::prelude::*;
 use std::collections::HashMap;
 use std::sync::Arc;
 use const_format::concatcp;
-use crate::vendor::net_http::Header;
 use std::sync::LazyLock;
 use rand::{RngExt, Rng, SeedableRng};
 use crate::internal::config::compress;

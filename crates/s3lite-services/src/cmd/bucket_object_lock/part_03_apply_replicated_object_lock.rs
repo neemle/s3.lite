@@ -3,7 +3,6 @@ use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
 use chrono::{DateTime, SecondsFormat, TimeZone, Utc};
-use crate::vendor::net_http::Request;
 use crate::internal::amztime;
 use crate::internal::auth;
 use crate::internal::bucket::object::lock as objectlock;

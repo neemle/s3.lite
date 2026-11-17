@@ -10,7 +10,6 @@ use parking_lot::RwLock as PLRwLock;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use crate::admin_types;
-use crate::vendor::net_http as http;
 use s3lite_promkit as prom;
 use super::*;
 

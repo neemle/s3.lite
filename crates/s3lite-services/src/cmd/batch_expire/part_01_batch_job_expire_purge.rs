@@ -13,7 +13,6 @@ use tokio_util::sync::CancellationToken;
 use s3lite_ctx::Ctx;
 use crate::s3_client::pkg::tags;
 use crate::internal::bucket::versioning;
-use crate::vendor::net_http as http;
 use crate::internal::http as xhttp;
 use crate::internal::ioutil as xioutil;
 use crate::pkg::env;

@@ -6,8 +6,6 @@ use chrono::{DateTime, Utc};
 use std::sync::atomic::{AtomicI64, Ordering};
 use crate::pkg::policy;
 use s3lite_ctx::Ctx;
-use crate::vendor::net_http as http;
-use crate::vendor::net_http::Request;
 use crate::internal::http as xhttp;
 use super::*;
 

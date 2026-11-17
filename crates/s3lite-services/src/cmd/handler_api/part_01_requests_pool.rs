@@ -2,7 +2,6 @@
 use super::super::*;
 use crate::prelude::*;
 use parking_lot::RwLock as PLRwLock;
-use crate::vendor::net_http as http;
 use crate::domain::kernel::units;
 use crate::internal::config::api;
 use s3lite_time::SignedDuration;

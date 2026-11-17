@@ -21,7 +21,6 @@ use crate::internal::ioutil as xioutil;
 use crate::internal::logger;
 use crate::internal::mcontext;
 use crate::internal::rest;
-use crate::vendor::net_http as http;
 use s3lite_promkit as prom;
 use super::*;
 

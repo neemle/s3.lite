@@ -9,7 +9,6 @@ use crate::internal::auth;
 use crate::internal::logger;
 use crate::pkg::policy;
 use crate::pkg::policy::condition;
-use crate::vendor::net_http::Request;
 use super::*;
 
 // existingObjectTagValues looks for values of tag tagKey, or its absence,

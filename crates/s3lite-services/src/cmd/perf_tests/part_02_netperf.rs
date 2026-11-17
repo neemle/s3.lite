@@ -9,7 +9,6 @@ use rand::Rng;
 use s3lite_ctx::Ctx;
 use s3lite_rpc_client::gob;
 use crate::domain::kernel::units;
-use crate::vendor::net_http as http;
 use s3lite_urlkit as url;
 use crate::admin_types;
 use crate::s3_client as s3c;

@@ -9,7 +9,6 @@ use parking_lot::RwLock as PLRwLock;
 use crate::internal::grid;
 use crate::internal::handlers;
 use crate::internal::config::drive;
-use crate::vendor::net_http as http;
 use parking_lot::Mutex;
 use parking_lot::RwLock;
 use s3lite_rpc_proto::cmd::peer_s3_common::*;

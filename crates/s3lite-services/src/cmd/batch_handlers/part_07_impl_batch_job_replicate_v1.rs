@@ -4,7 +4,6 @@ use crate::prelude::*;
 use std::sync::LazyLock;
 use rand::RngExt as _;
 use s3lite_ctx::Ctx;
-use crate::vendor::net_http::Request;
 use crate::domain::kernel::units;
 use s3lite_urlkit as url;
 use crate::admin_types;

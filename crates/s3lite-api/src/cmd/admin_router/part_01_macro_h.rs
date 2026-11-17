@@ -2,8 +2,6 @@
 use super::super::*;
 use crate::prelude::*;
 use crate::internal::logger;
-use crate::vendor::net_http as http;
-use crate::vendor::gzhttp;
 use std::sync::LazyLock;
 use super::*;
 

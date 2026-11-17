@@ -8,7 +8,6 @@ use std::sync::atomic::Ordering;
 use tokio::sync::mpsc;
 use s3lite_ctx::Ctx;
 use s3lite_rpc_client::gob;
-use crate::vendor::net_http::Request;
 use crate::admin_types;
 use crate::admin_types::logger::log;
 use crate::internal::bucket::bandwidth;

@@ -7,7 +7,6 @@ use crate::internal::config;
 use crate::internal::kms;
 use s3lite_kernel::pkg::envname;
 use crate::pkg::net as xnet;
-use crate::vendor::net_http as http;
 
 // residentSetBytes is the resident set size of the process (0 where /proc is unavailable).
 fn residentSetBytes() -> u64 {

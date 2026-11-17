@@ -24,7 +24,6 @@ use crate::s3_client::pkg::policy as s3clientpolicy;
 use crate::pkg::certs;
 use crate::pkg::env;
 use crate::pkg::net as xnet;
-use crate::vendor::net_http as http;
 use super::*;
 
 
