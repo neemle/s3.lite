@@ -234,7 +234,7 @@ impl objectAPIHandlers {
         let mut objInfo = match objectAPI.GetObjectInfo(&ctx, &bucket, &object, gopts).await {
             Ok(oi) => oi,
             Err(err) => {
-                let s3Error = authorizeVersionedRequestWithUnreadTags(&ctx, r, policy::GetObjectAction, &opts.VersionID, errors::IntoOwnedErr::into_owned_err(&err)).await;
+                let s3Error = authorizeVersionedRequestWithUnreadTags(&ctx, r, policy::GetObjectAction, &opts.VersionID, &err).await;
                 if s3Error != ErrNone {
                     let mut s3Error = s3Error;
                     if getRequestAuthType(r) == authTypeAnonymous && toAPIError(&ctx, &err).Code == "NoSuchKey" &&

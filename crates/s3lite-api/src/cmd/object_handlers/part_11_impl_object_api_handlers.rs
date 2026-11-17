@@ -200,7 +200,7 @@ impl objectAPIHandlers {
                         return;
                     }
                 } else {
-                    let s3Error = authorizeVersionedRequestWithUnreadTags(&ctx, r, policy::GetObjectTaggingAction, &opts.VersionID, errors::IntoOwnedErr::into_owned_err(&err)).await;
+                    let s3Error = authorizeVersionedRequestWithUnreadTags(&ctx, r, policy::GetObjectTaggingAction, &opts.VersionID, &err).await;
                     if s3Error != ErrNone {
                         writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
                         return;

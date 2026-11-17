@@ -324,7 +324,7 @@ impl adminAPIHandlers {
                     // If there is a disconnection before globalNetPerfMinDuration (we give a margin of error of 1 sec)
                     // would mean the network is not stable. Logging here will help in debugging network issues.
                     if connectTime.elapsed() < (globalNetPerfMinDuration - Duration::from_secs(1)) {
-                        adminLogIf(&ctx, &OwnedErr(&e), &[]);
+                        adminLogIf(&ctx, &Error::from(s3lite_errkit::dup_io(e)), &[]);
                     }
                 }
             }

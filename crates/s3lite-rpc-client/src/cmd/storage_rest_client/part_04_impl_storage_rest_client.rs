@@ -265,8 +265,7 @@ impl storageRESTClient {
             match version.MarshalMsg(std::mem::take(&mut buffer)) {
                 Ok(b) => buffer = b,
                 Err(err) => {
-                    errs = (0..versions.len()).map(|_| Some(OwnedErr(&err))).collect();
-                    return errs;
+                    return sameErrForAll(versions.len(), err);
                 }
             }
         }
@@ -283,33 +282,20 @@ impl storageRESTClient {
                 if ctx.is_cancelled() {
                     err = anyhow::anyhow!("context canceled"); // ctx.Err()
                 }
-                for i in 0..errs.len() {
-                    errs[i] = Some(OwnedErr(&err));
-                }
-                return errs;
+                return sameErrForAll(errs.len(), err);
             }
             Ok(b) => b,
         };
 
         let mut reader = match waitForHTTPResponse(Box::new(respBody)).await {
-            Err(err) => {
-                for i in 0..errs.len() {
-                    errs[i] = Some(toStorageErr(OwnedErr(&err)));
-                }
-                return errs;
-            }
+            Err(err) => return sameErrForAll(errs.len(), toStorageErr(err)),
             Ok(r) => r,
         };
 
         let mut reader = reader;
         let mut decoder = match msgpNewReader(&mut reader).await {
             Ok(d) => d,
-            Err(err) => {
-                for i in 0..errs.len() {
-                    errs[i] = Some(toStorageErr(OwnedErr(&err)));
-                }
-                return errs;
-            }
+            Err(err) => return sameErrForAll(errs.len(), toStorageErr(err)),
         };
         let dErrResp: DeleteVersionsErrsResp = match msgpDecode(&mut decoder) {
             // dErrResp.DecodeMsg(decoder)
@@ -385,4 +371,10 @@ impl storageRESTClient {
 
         Ok(readPartsResp.Infos)
     }
+}
+
+// sameErrForAll answers every slot of a bulk call with the one failure that hit the whole call.
+fn sameErrForAll(n: usize, err: anyhow::Error) -> Vec<Option<anyhow::Error>> {
+    let shared = s3lite_errkit::Shared::new(err);
+    (0..n).map(|_| Some(shared.error())).collect()
 }

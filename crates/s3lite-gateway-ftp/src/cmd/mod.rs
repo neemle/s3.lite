@@ -7,7 +7,6 @@
 // (private `use`: visible to the child modules through their `use super::*`, not re-exported).
 use crate::env::{authentication_failed, GatewayCtx};
 use s3lite_ctx::Ctx;
-use s3lite_gostd::vendor::errors::OwnedErr;
 use s3lite_kernel::domain::kernel::miscutil::UTCNow;
 use s3lite_kernel::domain::kernel::objnames::*;
 use s3lite_sysio::fsmode::FileMode;

@@ -139,7 +139,7 @@ impl adminAPIHandlers {
             use rand::TryRng as _;
             if let Err(err) = rand::rngs::SysRng.try_fill_bytes(&mut key) {
                 let err: Error = err.into();
-                bugLogIf(&ctx, OwnedErr(&err), &[]);
+                bugLogIf(&ctx, &err, &[]);
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
                 return;
             }

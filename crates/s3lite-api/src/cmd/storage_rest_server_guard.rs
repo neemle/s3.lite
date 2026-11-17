@@ -163,11 +163,8 @@ impl guardedStorage {
             // The whole batch is refused: validating every element before acting on
             // any of it is what stops a payload mixing a valid target with a
             // malicious one from performing a partial delete.
-            let mut errs: Vec<Option<anyhow::Error>> = Vec::with_capacity(versions.len());
-            for i in 0..versions.len() {
-                errs.push(Some(OwnedErr(&err)));
-            }
-            return errs;
+            let shared = s3lite_errkit::Shared::new(err);
+            return (0..versions.len()).map(|_| Some(shared.error())).collect();
         }
         let versions = versions.into_iter().map(FileInfoVersions::from_wire).collect();
         self.StorageAPI.DeleteVersions(ctx, volume, versions, opts).await

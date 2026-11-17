@@ -156,7 +156,7 @@ impl objectAPIHandlers {
 
         // Get request range.
         let mut rs: Option<HTTPRangeSpec> = None;
-        let mut parseRangeErr: Option<Error> = None;
+        let mut parseRangeErr: Option<s3lite_errkit::Shared> = None;
         let rangeHeader = r.Header.Get(xhttp::AmzCopySourceRange);
         if rangeHeader != "" {
             match parseCopyPartRangeSpec(&rangeHeader) {
@@ -164,7 +164,7 @@ impl objectAPIHandlers {
                     rs = v;
                 }
                 Err(e) => {
-                    parseRangeErr = Some(e);
+                    parseRangeErr = Some(e.into());
                 }
             }
         } else {
@@ -172,7 +172,7 @@ impl objectAPIHandlers {
             // is empty for 'x-amz-copy-source-range'
             let ok = r.Header.contains_key(xhttp::AmzCopySourceRange);
             if ok {
-                parseRangeErr = Some(anyhow::Error::new(RequestError::InvalidRange));
+                parseRangeErr = Some(anyhow::Error::new(RequestError::InvalidRange).into());
             }
         }
 
@@ -187,7 +187,7 @@ impl objectAPIHandlers {
             let vid = vid.clone();
             move |mut o: ObjectInfo| -> futures::future::BoxFuture<'static, bool> {
                 let (storedSrcTags, ctx, srcBucket, srcObject, vid) = (storedSrcTags.clone(), ctx.clone(), srcBucket.clone(), srcObject.clone(), vid.clone());
-                let parseRangeErr = parseRangeErr.as_ref().map(s3lite_services::cmd::CloneErr::clone_err);
+                let parseRangeErr = parseRangeErr.clone();
                 Box::pin(async move {
                     let (w, r) = (hp.w(), hp.r());
                     *storedSrcTags.lock().unwrap() = Some(o.UserTags.clone());
@@ -230,7 +230,7 @@ impl objectAPIHandlers {
                     })).await;
                 } else {
                     s3Error = withScopedReqObject(&ctx, &srcBucket, &srcObject, &vid, || Box::pin(async {
-                        authorizeVersionedRequestWithUnreadTags(&ctx, r, policy::GetObjectAction, &vid, err.clone_err()).await
+                        authorizeVersionedRequestWithUnreadTags(&ctx, r, policy::GetObjectAction, &vid, &err).await
                     })).await;
                 }
                 if s3Error != ErrNone {

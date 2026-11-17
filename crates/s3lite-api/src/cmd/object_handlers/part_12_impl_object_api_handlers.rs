@@ -135,7 +135,7 @@ impl objectAPIHandlers {
                 if isErrObjectNotFound(&err) || isErrVersionNotFound(&err) {
                     s3Error = authorizeVersionedRequestWithExistingTags(&ctx, r, policy::PutObjectTaggingAction, &opts.VersionID, "").await;
                 } else {
-                    s3Error = authorizeVersionedRequestWithUnreadTags(&ctx, r, policy::PutObjectTaggingAction, &opts.VersionID, errors::IntoOwnedErr::into_owned_err(&err)).await;
+                    s3Error = authorizeVersionedRequestWithUnreadTags(&ctx, r, policy::PutObjectTaggingAction, &opts.VersionID, &err).await;
                 }
                 if s3Error != ErrNone {
                     writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
@@ -280,7 +280,7 @@ impl objectAPIHandlers {
             if isErrObjectNotFound(&err) || isErrVersionNotFound(&err) {
                 s3Error = authorizeVersionedRequestWithExistingTags(&ctx, r, policy::DeleteObjectTaggingAction, &opts.VersionID, "").await;
             } else {
-                s3Error = authorizeVersionedRequestWithUnreadTags(&ctx, r, policy::DeleteObjectTaggingAction, &opts.VersionID, errors::IntoOwnedErr::into_owned_err(&err)).await;
+                s3Error = authorizeVersionedRequestWithUnreadTags(&ctx, r, policy::DeleteObjectTaggingAction, &opts.VersionID, &err).await;
             }
             if s3Error != ErrNone {
                 writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);

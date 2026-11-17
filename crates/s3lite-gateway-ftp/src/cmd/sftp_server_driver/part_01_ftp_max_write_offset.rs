@@ -257,22 +257,23 @@ impl WriterAt for writerAt {
 impl writerAt {
     pub fn TransferError(&self, err: Error) {
         let w = self;
-        let _ = w.w.CloseWithError(Some(OwnedErr(&err)));
-        let _ = w.r.CloseWithError(Some(OwnedErr(&err)));
-        *w.err.lock() = Some(err);
+        let shared = s3lite_errkit::Shared::new(err);
+        let _ = w.w.CloseWithError(Some(shared.error()));
+        let _ = w.r.CloseWithError(Some(shared.error()));
+        *w.err.lock() = Some(shared);
     }
 
     pub fn Close(&self) -> Result<()> {
         let w = self;
         let err: Option<Error>;
         if w.buffer.lock().len() > 0 {
-            let e = anyhow!("some file segments were not flushed from the queue");
-            let _ = w.w.CloseWithError(Some(OwnedErr(&e)));
-            err = Some(e);
+            let e = s3lite_errkit::Shared::new(anyhow!("some file segments were not flushed from the queue"));
+            let _ = w.w.CloseWithError(Some(e.error()));
+            err = Some(e.error());
         } else if w.err.lock().is_some() {
             // No need to close here since both pipes were
             // closing inside TransferError()
-            err = Some(OwnedErr(&w.err.lock().as_ref().unwrap()));
+            err = w.err.lock().as_ref().map(s3lite_errkit::Shared::error);
         } else {
             err = w.w.Close().err();
         }
@@ -290,7 +291,7 @@ pub struct writerAt {
     pub r: Arc<io_PipeReader>,
     pub upload: TaskTracker, // tracks the one task that streams the pipe into PutObject
     pub buffer: PLMutex<HashMap<i64, Vec<u8>>>,
-    pub err: PLMutex<Option<Error>>,
+    pub err: PLMutex<Option<s3lite_errkit::Shared>>,
 
     pub nextOffset: PLMutex<i64>,
     pub m: PLMutex<()>,

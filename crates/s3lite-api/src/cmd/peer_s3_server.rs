@@ -8,11 +8,6 @@ use crate::pkg::sync::errgroup;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 
-// clone of an error value (anyhow::Error is not Clone)
-fn cloneErr(e: &Option<Error>) -> Option<Error> {
-    e.as_ref().map(|e| OwnedErr(&e))
-}
-
 // peerS3Bucket* query keys live in s3lite-rpc-proto (inter-node wire vocabulary shared with the clients).
 pub use s3lite_rpc_proto::cmd::peer_s3_common::*;
 
