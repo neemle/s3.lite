@@ -29,12 +29,9 @@ pub async fn refreshLock(ctx: &CancellationToken, ds: &Arc<Dsync>, id: &str, sou
         let args = args.clone();
         let ctx = ctx.clone();
         tokio::spawn(async move {
-            let c = match c {
-                None => {
-                    let _ = tx.send(refreshResult { offline: true, refreshed: false });
-                    return;
-                }
-                Some(c) => c,
+            let Some(c) = c else {
+                let _ = tx.send(refreshResult { offline: true, refreshed: false });
+                return;
             };
 
             let (ctx, _cancel) = WithTimeout(&ctx, refreshCallTimeout);
@@ -141,13 +138,10 @@ pub async fn lock(
         let netLockCtx = netLockCtx.clone();
         tokio::spawn(async move {
             let mut g = Granted { index, lockUID: String::new() };
-            let c = match c {
-                None => {
-                    log("dsync: nil locker\n".to_string());
-                    let _ = tx.send(g);
-                    return;
-                }
-                Some(c) => c,
+            let Some(c) = c else {
+                log("dsync: nil locker\n".to_string());
+                let _ = tx.send(g);
+                return;
             };
 
             let mut locked = false;
@@ -220,10 +214,10 @@ pub async fn lock(
 
     let quorumLocked = checkQuorumLocked(locks, quorum) && locksFailed <= tolerance;
     if !quorumLocked {
-        log(format!("dsync: Unable to acquire lock in quorum {:?}\n", args));
+        log(format!("dsync: Unable to acquire lock in quorum {args:?}\n"));
         // Release all acquired locks without quorum.
         if !releaseAll(&ctx, ds, tolerance, &owner, locks, isReadLock, &restClnts, names).await {
-            log(format!("Unable to release acquired locks, these locks will expire automatically {:?}\n", args));
+            log(format!("Unable to release acquired locks, these locks will expire automatically {args:?}\n"));
         }
     }
 
@@ -344,15 +338,12 @@ pub async fn sendRelease(
     isReadLock: bool,
     names: &[String],
 ) -> bool {
-    let c = match c {
-        None => {
-            log(format!("Unable to call RUnlock failed with {}\n", "netLocker is offline"));
-            return false;
-        }
-        Some(c) => c,
+    let Some(c) = c else {
+        log(format!("Unable to call RUnlock failed with {}\n", "netLocker is offline"));
+        return false;
     };
 
-    if uid.len() == 0 {
+    if uid.is_empty() {
         return false;
     }
 

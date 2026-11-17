@@ -140,7 +140,7 @@ async fn refresh_lock_treats_missing_and_failing_lockers_as_offline() {
 async fn refresh_calls_are_cut_by_the_refresh_timeout() {
     let ls = lockers(3);
     grab(&ls, "u").await;
-    ls.iter().for_each(|l| l.set_delay(Duration::from_secs(60)));
+    ls.iter().for_each(|l| l.set_delay(Duration::from_mins(1)));
     let ds = dsync_of(&ls);
     let started = tokio::time::Instant::now();
     let r = refreshLock(&token(), &ds, "u", "s", 2).await;
@@ -162,7 +162,7 @@ async fn refresh_lock_with_a_cancelled_caller_fails_with_context_canceled() {
 async fn refresh_lock_returns_promptly_when_the_caller_cancels_midway() {
     let ls = lockers(3);
     grab(&ls, "u").await;
-    ls.iter().for_each(|l| l.set_delay(Duration::from_secs(60)));
+    ls.iter().for_each(|l| l.set_delay(Duration::from_mins(1)));
     let ds = dsync_of(&ls);
     let ctx = token();
     let c2 = ctx.clone();

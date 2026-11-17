@@ -47,5 +47,5 @@ fn lock_resp_and_response_codes_are_stable() {
 fn lock_args_debug_names_the_request() {
     let a = LockArgs { UID: "uid-9".into(), ..Default::default() };
     assert!(format!("{a:?}").contains("uid-9"));
-    assert_eq!(a.clone().UID, "uid-9");
+    assert_eq!(a.UID, "uid-9");
 }

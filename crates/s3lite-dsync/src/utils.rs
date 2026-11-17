@@ -11,7 +11,7 @@ pub fn backoffWait(
     unit: Duration,
     maxSleep: Duration,
 ) -> Box<dyn Fn(&mut dyn rand::Rng, u32) -> Duration + Send + Sync> {
-    if unit > Duration::from_secs(3600) {
+    if unit > Duration::from_hours(1) {
         // Protect against integer overflow
         panic!("unit cannot exceed one hour");
     }

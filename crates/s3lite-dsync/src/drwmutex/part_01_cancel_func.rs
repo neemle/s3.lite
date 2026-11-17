@@ -153,7 +153,7 @@ impl Granted {
 }
 
 pub fn isLocked(uid: &str) -> bool {
-    uid.len() > 0
+    !uid.is_empty()
 }
 
 // NewDRWMutex - initializes a new dsync RW mutex.

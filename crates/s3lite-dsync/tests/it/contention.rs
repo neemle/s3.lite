@@ -81,7 +81,7 @@ async fn cancelling_the_context_aborts_the_wait() {
     });
     let started = Instant::now();
     let waiter = mutex(&ds, &["k"]);
-    let opts = Options { Timeout: Duration::from_secs(3600), RetryInterval: Duration::from_millis(100) };
+    let opts = Options { Timeout: Duration::from_hours(1), RetryInterval: Duration::from_millis(100) };
     assert!(!waiter.GetLock(ctx, None, "waiter", "s", opts).await);
     assert!(started.elapsed() < Duration::from_secs(5), "returned right after the cancel");
 }

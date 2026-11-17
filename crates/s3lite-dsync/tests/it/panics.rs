@@ -25,7 +25,7 @@ async fn unlock_without_lock_is_a_runtime_error_and_the_mutex_stays_usable() {
 fn constructors_reject_invalid_configuration() {
     let e = catch_panic(|| backoffWait(Duration::from_millis(1), Duration::from_secs(3601), Duration::from_secs(1)));
     assert_eq!(e.err().as_deref(), Some("unit cannot exceed one hour"));
-    assert!(catch_panic(|| backoffWait(Duration::from_millis(1), Duration::from_secs(3600), Duration::from_secs(1))).is_ok());
+    assert!(catch_panic(|| backoffWait(Duration::from_millis(1), Duration::from_hours(1), Duration::from_secs(1))).is_ok());
     let e = catch_panic(|| retryIntervalFromEnv("soon")).unwrap_err();
     assert!(e.contains("invalid digit"), "{e}");
     let e = catch_panic(|| retryIntervalFromEnv("-5")).unwrap_err();
