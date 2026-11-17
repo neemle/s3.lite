@@ -180,7 +180,7 @@ pub async fn xlStorageNSScanner(app: &'static AppState, s: &Arc<xlStorage>, ctx:
             if oi.DeleteMarker {
                 sizeS.deleteMarkers += 1;
             }
-            if oi.VersionID != "" && sz == actualSz {
+            if !oi.VersionID.is_empty() && sz == actualSz {
                 sizeS.versions += 1;
             }
             sizeS.totalSize += sz;
@@ -191,7 +191,7 @@ pub async fn xlStorageNSScanner(app: &'static AppState, s: &Arc<xlStorage>, ctx:
                 return;
             }
             let mut tier = oi.StorageClass.clone();
-            if tier == "" {
+            if tier.is_empty() {
                 tier = storageclass::STANDARD.to_string(); // no SC means "STANDARD"
             }
             if oi.TransitionedObject.Status == lifecycle::TransitionComplete {
@@ -216,7 +216,7 @@ pub async fn xlStorageNSScanner(app: &'static AppState, s: &Arc<xlStorage>, ctx:
         // These are rather expensive. Skip if nobody listens.
         if app.tele.trace.NumSubscribers(madmin::TraceScanner) > 0 {
             let mut res = res.borrow_mut();
-            if fivs.FreeVersions.len() > 0 {
+            if !fivs.FreeVersions.is_empty() {
                 res.insert("free-versions".to_string(), (fivs.FreeVersions.len() as i64).to_string());
             }
 
@@ -225,8 +225,8 @@ pub async fn xlStorageNSScanner(app: &'static AppState, s: &Arc<xlStorage>, ctx:
             }
             res.insert("size".to_string(), sizeS.totalSize.to_string());
             for (name, tier) in sizeS.tiers.iter() {
-                res.insert(format!("tier-size-{}", name), tier.TotalSize.to_string());
-                res.insert(format!("tier-versions-{}", name), (tier.NumVersions as i64).to_string());
+                res.insert(format!("tier-size-{name}"), tier.TotalSize.to_string());
+                res.insert(format!("tier-versions-{name}"), (tier.NumVersions as i64).to_string());
             }
             if sizeS.failedCount > 0 {
                 res.insert("repl-failed".to_string(), format!("{} versions, {} bytes", sizeS.failedCount, sizeS.failedSize));
@@ -235,13 +235,13 @@ pub async fn xlStorageNSScanner(app: &'static AppState, s: &Arc<xlStorage>, ctx:
                 res.insert("repl-pending".to_string(), format!("{} versions, {} bytes", sizeS.pendingCount, sizeS.pendingSize));
             }
             for (tgt, st) in sizeS.replTargetStats.iter() {
-                res.insert(format!("repl-size-{}", tgt), st.replicatedSize.to_string());
-                res.insert(format!("repl-count-{}", tgt), st.replicatedCount.to_string());
+                res.insert(format!("repl-size-{tgt}"), st.replicatedSize.to_string());
+                res.insert(format!("repl-count-{tgt}"), st.replicatedCount.to_string());
                 if st.failedCount > 0 {
-                    res.insert(format!("repl-failed-{}", tgt), format!("{} versions, {} bytes", st.failedCount, st.failedSize));
+                    res.insert(format!("repl-failed-{tgt}"), format!("{} versions, {} bytes", st.failedCount, st.failedSize));
                 }
                 if st.pendingCount > 0 {
-                    res.insert(format!("repl-pending-{}", tgt), format!("{} versions, {} bytes", st.pendingCount, st.pendingSize));
+                    res.insert(format!("repl-pending-{tgt}"), format!("{} versions, {} bytes", st.pendingCount, st.pendingSize));
                 }
             }
         }

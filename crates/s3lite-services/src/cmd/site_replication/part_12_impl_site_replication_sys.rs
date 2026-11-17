@@ -225,7 +225,7 @@ impl SiteReplicationSys {
                             SRUserStatsSummary: madmin::SRUserStatsSummary {
                                 PolicyMismatch: userPolicyMismatch,
                                 HasUser: hasUser,
-                                HasPolicyMapping: ps.Policy != "",
+                                HasPolicyMapping: !ps.Policy.is_empty(),
                                 ..Default::default()
                             },
                             userPolicy: ps.clone(),
@@ -299,7 +299,7 @@ impl SiteReplicationSys {
                             SRGroupStatsSummary: madmin::SRGroupStatsSummary {
                                 PolicyMismatch: groupPolicyMismatch,
                                 HasGroup: hasGroup,
-                                HasPolicyMapping: ps.Policy != "",
+                                HasPolicyMapping: !ps.Policy.is_empty(),
                                 DeploymentID: ps.DeploymentID.clone(),
                                 ..Default::default()
                             },
@@ -467,7 +467,7 @@ impl SiteReplicationSys {
                             Err(err) => logInvalid("tags", err.into()),
                         }
                     }
-                    if s.Policy.len() > 0 {
+                    if !s.Policy.is_empty() {
                         match policy::ParseBucketPolicyConfig(s.Policy.as_slice(), b) {
                             Ok(plcy) => {
                                 policies[i] = Some(plcy);

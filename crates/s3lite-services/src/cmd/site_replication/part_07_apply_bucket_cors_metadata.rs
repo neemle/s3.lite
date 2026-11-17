@@ -36,7 +36,7 @@ pub struct CorsUpdate<'a> {
 
 pub async fn applyBucketCORSMetadata(deps: SrDeps, objectAPI: &Arc<dyn ObjectLayer>, upd: CorsUpdate<'_>) -> Result<Timestamp> {
     let CorsUpdate { bucket, configData, sourceUpdatedAt, local } = upd;
-    if bucket == "" || configData.as_ref().is_some_and(|v| v.len() == 0) {
+    if bucket.is_empty() || configData.as_ref().is_some_and(|v| v.is_empty()) {
         return Err(sentinel!(RequestError::InvalidArgument));
     }
     validateCORSReplicationPayload(configData.as_deref())?;
@@ -65,7 +65,7 @@ pub async fn applyBucketCORSMetadata(deps: SrDeps, objectAPI: &Arc<dyn ObjectLay
             if updatedAt < meta.Created {
                 replLogOnceIf(
                     &GlobalContext, anyhow!("ignoring CORS event for bucket {} from {:?} before bucket creation at {:?}", bucket, updatedAt, meta.Created),
-                    &format!("cors-event-before-bucket-creation-{}", bucket), &[],
+                    &format!("cors-event-before-bucket-creation-{bucket}"), &[],
                 );
                 return Ok(localState.updatedAt);
             }
@@ -96,7 +96,7 @@ impl SiteReplicationSys {
     pub async fn PeerBucketCorsConfigHandler(&self, bucket: &str, corsConfig: Option<String>, updatedAt: Timestamp) -> Result<()> {
         let Some(objectAPI) = newObjectLayerFn() else { return Err(errSRObjectLayerNotReady.clone().into()) };
 
-        if bucket == "" || timeIsZero(&updatedAt) {
+        if bucket.is_empty() || timeIsZero(&updatedAt) {
             return Err(wrapSRErr(sentinel!(RequestError::InvalidArgument)).into());
         }
 

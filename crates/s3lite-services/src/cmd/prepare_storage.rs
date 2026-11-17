@@ -227,7 +227,7 @@ pub async fn connectLoadInitFormats(deps: &ObjectLayerDeps, verboseLogging: bool
         Ok(f) => f,
     };
 
-    if format.ID == "" {
+    if format.ID.is_empty() {
         return Err(anyhow!("deployment ID missing from disk format, unable to start the server"));
     }
 
@@ -238,7 +238,7 @@ pub async fn connectLoadInitFormats(deps: &ObjectLayerDeps, verboseLogging: bool
 pub async fn waitForFormatErasure(deps: &ObjectLayerDeps, pool: &FormatPool<'_>) -> Result<(Vec<Option<Arc<dyn StorageAPI>>>, formatErasureV3)> {
     let FormatPool { endpoints, setCount, setDriveCount, .. } = *pool;
     let host = deps.engine.as_ref();
-    if endpoints.len() == 0 || setCount == 0 || setDriveCount == 0 {
+    if endpoints.is_empty() || setCount == 0 || setDriveCount == 0 {
         return Err(anyhow::Error::new(RequestError::InvalidArgument));
     }
 
@@ -248,7 +248,7 @@ pub async fn waitForFormatErasure(deps: &ObjectLayerDeps, pool: &FormatPool<'_>)
     let getElapsedTime = || -> String {
         // time.Now().Round(time.Second).Sub(formatStartTime).String()
         let secs = formatStartTime.elapsed().as_secs_f64().round() as u64;
-        format!("{}s", secs)
+        format!("{secs}s")
     };
 
     let mut tries: i32 = 0;

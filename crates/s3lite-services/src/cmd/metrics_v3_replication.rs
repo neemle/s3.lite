@@ -88,7 +88,7 @@ pub fn loadClusterReplicationMetrics(app: &AppState, ctx: &Ctx, m: &mut MetricVa
     m.Set(replicationCurrentActiveWorkers, qa.Curr as f64, &[]);
     m.Set(replicationMaxActiveWorkers, qa.Max as f64, &[]);
 
-    if qs.XferStats.len() > 0 {
+    if !qs.XferStats.is_empty() {
         let tots = qs.XferStats.get(Total).cloned().unwrap_or_default();
         m.Set(replicationAverageDataTransferRate, tots.Avg, &[]);
         m.Set(replicationCurrentDataTransferRate, tots.Curr, &[]);

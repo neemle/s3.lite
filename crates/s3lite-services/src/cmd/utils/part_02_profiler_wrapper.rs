@@ -71,7 +71,7 @@ pub fn getProfileData(tele: &TeleState) -> Result<HashMap<String, Vec<u8>>> {
     let _g = tele.profiler_mu.lock();
 
     let mut gp = tele.profiler.lock();
-    if gp.len() == 0 {
+    if gp.is_empty() {
         return Err(anyhow!("profiler not enabled"));
     }
 
@@ -85,7 +85,7 @@ pub fn getProfileData(tele: &TeleState) -> Result<HashMap<String, Vec<u8>>> {
             dst.insert(typ.clone() + "." + &prof.Extension(), buf);
         }
         for (name, buf) in prof.Records() {
-            if buf.len() > 0 {
+            if !buf.is_empty() {
                 dst.insert(typ.clone() + "-" + &name + "." + &prof.Extension(), buf);
             }
         }
@@ -110,7 +110,7 @@ pub fn startProfiler(profilerType: &str) -> Result<Box<dyn srvProfiler>> {
     if !known.iter().any(|k| pt == **k) {
         return Err(anyhow!("profiler type unknown"));
     }
-    Err(anyhow!("profiler {} is not supported by this server", profilerType))
+    Err(anyhow!("profiler {profilerType} is not supported by this server"))
 }
 
 
@@ -136,7 +136,7 @@ pub fn dumpRequest(r: &http::Request) -> String {
     // enc.SetEscapeHTML(false) is serde_json's default behaviour
     if let Err(err) = serde_json::to_writer(&mut buffer, &req) {
         // Upon error just return Go-syntax representation of the value
-        return format!("{:#?}", req);
+        return format!("{req:#?}");
     }
     buffer.push(b'\n'); // json.Encoder appends a newline
 
@@ -219,7 +219,7 @@ pub async fn NewHTTPTransportWithClientCerts(clientCert: &str, clientKey: &str) 
         ..Default::default()
     };
 
-    if clientCert != "" && clientKey != "" {
+    if !clientCert.is_empty() && !clientKey.is_empty() {
         let token = tokio_util::sync::CancellationToken::new();
         let ctx = Ctx::from(&token);
         // context.WithTimeout(context.Background(), time.Second); defer cancel()
@@ -227,11 +227,11 @@ pub async fn NewHTTPTransportWithClientCerts(clientCert: &str, clientKey: &str) 
         let transport = match tokio::time::timeout(Duration::from_secs(1), s.NewHTTPTransportWithClientCerts(token.clone(), clientCert, clientKey)).await {
             Ok(Ok(t)) => Some(t),
             Ok(Err(err)) => {
-                internalLogIf(&ctx, Some(&anyhow!("Unable to load client key and cert, please check your client certificate configuration: {}", err)), &[]);
+                internalLogIf(&ctx, Some(&anyhow!("Unable to load client key and cert, please check your client certificate configuration: {err}")), &[]);
                 None
             }
             Err(err) => {
-                internalLogIf(&ctx, Some(&anyhow!("Unable to load client key and cert, please check your client certificate configuration: {}", err)), &[]);
+                internalLogIf(&ctx, Some(&anyhow!("Unable to load client key and cert, please check your client certificate configuration: {err}")), &[]);
                 None
             }
         };

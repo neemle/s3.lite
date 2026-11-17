@@ -53,7 +53,7 @@ impl SiteReplicationSys {
                 None => return Err(errSRInvalidRequest(sentinel!(RequestError::InvalidArgument)).into()),
                 Some(u) => u.clone(),
             };
-            if userReq.Status != "" && userReq.SecretKey == "" {
+            if !userReq.Status.is_empty() && userReq.SecretKey.is_empty() {
                 // Status is set without secretKey updates means we are
                 // only changing the account status.
                 err = self.deps().iam.iam_sys.SetUserStatus(&ctx, &change.AccessKey, userReq.Status.clone()).await.map(|_| ());
@@ -83,7 +83,7 @@ impl SiteReplicationSys {
         let mut err: Result<()> = Ok(());
 
         // skip overwrite of local update if peer sent stale info
-        if !timeIsZero(&updatedAt) && (!updReq.IsRemove || updReq.Members.len() != 0)
+        if !timeIsZero(&updatedAt) && (!updReq.IsRemove || !updReq.Members.is_empty())
             && let Ok(gd) = self.deps().iam.iam_sys.GetGroupDescription(&updReq.Group).await
                 && gd.UpdatedAt > updatedAt {
                     return Ok(());
@@ -93,7 +93,7 @@ impl SiteReplicationSys {
             err = self.deps().iam.iam_sys.RemoveUsersFromGroup(&ctx, &updReq.Group, updReq.Members.clone()).await.1;
         } else {
             let snapshot: bool = ctx.value::<iamGroupSnapshot>().is_some();
-            if !snapshot && updReq.Status != "" && updReq.Members.len() == 0 {
+            if !snapshot && !updReq.Status.is_empty() && updReq.Members.is_empty() {
                 err = self.deps().iam.iam_sys.SetGroupStatus(&ctx, &updReq.Group, updReq.Status == madmin::GroupEnabled).await.map(|_| ());
             } else {
                 if self.deps().iam.iam_sys.LDAPConfig.read().Enabled() {
@@ -103,7 +103,7 @@ impl SiteReplicationSys {
                 } else {
                     err = self.deps().iam.iam_sys.AddUsersToGroup(&ctx, &updReq.Group, updReq.Members.clone()).await.map(|_| ());
                 }
-                if err.is_ok() && updReq.Status != "" {
+                if err.is_ok() && !updReq.Status.is_empty() {
                     err = self.deps().iam.iam_sys.SetGroupStatus(&ctx, &updReq.Group, updReq.Status == madmin::GroupEnabled).await.map(|_| ());
                 }
             }
@@ -123,9 +123,9 @@ impl SiteReplicationSys {
         };
         if let Some(create) = &change.Create {
             let mut sp: Option<policy::Policy> = None;
-            if create.SessionPolicy.len() > 0 {
+            if !create.SessionPolicy.is_empty() {
                 let trimmedSP = create.SessionPolicy.trim_ascii();
-                if trimmedSP.len() > 0 && trimmedSP != b"null" {
+                if !trimmedSP.is_empty() && trimmedSP != b"null" {
                     match parsePolicySnapshotBytes(trimmedSP) {
                         Ok(p) => sp = Some(p),
                         Err(err) => return iamReplicationResult(err),
@@ -133,7 +133,7 @@ impl SiteReplicationSys {
                 }
             }
             // skip overwrite of local update if peer sent stale info
-            if !timeIsZero(&updatedAt) && create.AccessKey != ""
+            if !timeIsZero(&updatedAt) && !create.AccessKey.is_empty()
                 && let Ok((sa, _)) = self.deps().iam.iam_sys.getServiceAccount(&ctx, &create.AccessKey).await
                     && sa.UpdatedAt > updatedAt {
                         return Ok(());
@@ -155,9 +155,9 @@ impl SiteReplicationSys {
             }
         } else if let Some(update) = &change.Update {
             let mut sp: Option<policy::Policy> = None;
-            if update.SessionPolicy.len() > 0 {
+            if !update.SessionPolicy.is_empty() {
                 let trimmedSP = update.SessionPolicy.trim_ascii();
-                if trimmedSP.len() > 0 && trimmedSP != b"null" {
+                if !trimmedSP.is_empty() && trimmedSP != b"null" {
                     match parsePolicySnapshotBytes(trimmedSP) {
                         Ok(p) => sp = Some(p),
                         Err(err) => return iamReplicationResult(err),
@@ -210,7 +210,7 @@ impl SiteReplicationSys {
         let isGroup = mapping.IsGroup;
         let mut entityName = mapping.UserOrGroup.clone();
 
-        if mapping.Policy != "" && self.deps().iam.iam_sys.GetUsersSysType() == LDAPUsersSysType && userType == stsUser {
+        if !mapping.Policy.is_empty() && self.deps().iam.iam_sys.GetUsersSysType() == LDAPUsersSysType && userType == stsUser {
             // Validate that the user or group exists in LDAP and use the normalized
             // form of the entityName (which will be an LDAP DN).
             let mut err: Result<()> = Ok(());
@@ -272,13 +272,13 @@ impl SiteReplicationSys {
         // Verify the session token of the stsCred
         let claims = match auth::ExtractClaims(&stsCred.SessionToken, &secretKey) {
             Ok(c) => c,
-            Err(err) => return Err(anyhow!("STS credential could not be verified: {}", err)),
+            Err(err) => return Err(anyhow!("STS credential could not be verified: {err}")),
         };
 
         let mapClaims = claims.Map();
         let expiry = match auth::ExpToInt64(mapClaims.get("exp").map_or(auth::ExpAny::Nil, auth::ExpAny::from)) {
             Ok(e) => e,
-            Err(err) => return Err(anyhow!("Expiry claim was not found: {:?}: {}", mapClaims, err)),
+            Err(err) => return Err(anyhow!("Expiry claim was not found: {mapClaims:?}: {err}")),
         };
 
         let mut cred = auth::Credentials {
@@ -297,7 +297,7 @@ impl SiteReplicationSys {
             // Need to lookup the groups from LDAP.
             let (_, ldapGroups) = match self.deps().iam.iam_sys.LDAPConfig.read().LookupUserDN(&ldapUserName) {
                 Ok(v) => v,
-                Err(err) => return Err(anyhow!("unable to query LDAP server for {}: {}", ldapUserName, err)),
+                Err(err) => return Err(anyhow!("unable to query LDAP server for {ldapUserName}: {err}")),
             };
 
             cred.Groups = ldapGroups;
@@ -305,7 +305,7 @@ impl SiteReplicationSys {
 
         // Set these credentials to IAM.
         if let Err(err) = self.deps().iam.iam_sys.SetTempUser(&ctx, &cred.AccessKey.clone(), cred, &stsCred.ParentPolicyMapping).await {
-            return iamReplicationResult(anyhow!("unable to save STS credential and/or parent policy mapping: {}", err));
+            return iamReplicationResult(anyhow!("unable to save STS credential and/or parent policy mapping: {err}"));
         }
 
         Ok(())

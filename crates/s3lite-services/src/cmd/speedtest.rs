@@ -158,7 +158,7 @@ pub fn objectSpeedTest(app: &'static AppState, ctx: &Ctx, opts: speedTestOpts) -
 
             let sopts = speedTestOpts {
                 objectSize: opts.objectSize,
-                concurrency: concurrency,
+                concurrency,
                 duration: opts.duration,
                 storageClass: opts.storageClass.clone(),
                 bucketName: opts.bucketName.clone(),
@@ -212,7 +212,7 @@ pub fn objectSpeedTest(app: &'static AppState, ctx: &Ctx, opts: speedTestOpts) -
             }
 
             for result in results.iter() {
-                if result.Error != "" {
+                if !result.Error.is_empty() {
                     // Break out on errors.
                     sendResult!();
                     return;

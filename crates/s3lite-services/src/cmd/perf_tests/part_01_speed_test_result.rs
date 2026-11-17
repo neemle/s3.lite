@@ -53,7 +53,7 @@ pub struct firstByteRecorder {
 impl Read for firstByteRecorder {
     fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
         let f = self;
-        if f.t.is_some() || p.len() == 0 {
+        if f.t.is_some() || p.is_empty() {
             return f.r.read(p);
         }
         // Read a single byte.
@@ -100,7 +100,7 @@ pub async fn selfSpeedTest(app: &AppState, ctx: &Ctx, opts: speedTestOpts) -> Re
     let mut clnt = app.rt.srv_client.read().clone().unwrap();
     if !app.cfg.api_config.permitRootAccess() {
         let mut region = app.cfg.site.read().Region();
-        if region == "" {
+        if region.is_empty() {
             region = "us-east-1".to_string();
         }
         clnt = Arc::new(s3c::New(
@@ -166,7 +166,7 @@ pub async fn selfSpeedTest(app: &AppState, ctx: &Ctx, opts: speedTestOpts) -> Re
 
     let uploadTimes_v = uploadTimes.lock().clone();
     // We already saw write failures, no need to proceed into read's
-    if *retError.lock() != "" {
+    if !(*retError.lock()).is_empty() {
         return Ok(SpeedTestResult {
             Uploads: totalBytesWritten.load(Ordering::SeqCst),
             Downloads: totalBytesRead.load(Ordering::SeqCst),
@@ -212,7 +212,7 @@ pub async fn selfSpeedTest(app: &AppState, ctx: &Ctx, opts: speedTestOpts) -> Re
                 if objCountPerThread[i].load(Ordering::SeqCst) == j {
                     j = 0;
                 }
-                let tmpObjName = pathJoin(&[&objNamePrefix, &format!("{}/{}", i, j)]);
+                let tmpObjName = pathJoin(&[&objNamePrefix, &format!("{i}/{j}")]);
                 let t = Instant::now();
 
                 let r = c.GetObject(&downloadsCtx, &opts.bucketName, &tmpObjName, gopts.clone()).await;

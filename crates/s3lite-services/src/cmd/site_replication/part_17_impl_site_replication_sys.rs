@@ -75,7 +75,7 @@ impl SiteReplicationSys {
                 // blob is recomputed from the locked current document here rather
                 // than from an earlier unlocked read.
                 if let Err(err) = self.deps().buckets.bucket_metadata_sys.UpdateExpiryLCConfig(&GlobalContext, bucket, latestExpLCConfig.as_deref(), lastUpdate).await {
-                    replLogIf(&GlobalContext, anyhow!("Unable to heal bucket ILM expiry data from peer site {} : {}", latestPeerName, err), &[]);
+                    replLogIf(&GlobalContext, anyhow!("Unable to heal bucket ILM expiry data from peer site {latestPeerName} : {err}"), &[]);
                 }
                 continue;
             }
@@ -97,7 +97,7 @@ impl SiteReplicationSys {
                 && let Err(e) = state.annotatePeerErr(
                     &peerName,
                     replicateBucketMetadata,
-                    Err(anyhow!("Unable to heal bucket ILM expiry data for peer {} from peer {} : {}", peerName, latestPeerName, err)),
+                    Err(anyhow!("Unable to heal bucket ILM expiry data for peer {peerName} from peer {latestPeerName} : {err}")),
                 ) {
                     replLogIf(&GlobalContext, e, &[]);
                 }

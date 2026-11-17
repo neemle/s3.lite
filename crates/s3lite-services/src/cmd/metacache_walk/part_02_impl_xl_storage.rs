@@ -49,14 +49,14 @@ pub async fn xlStorageWalkDir(s: &xlStorage, ctx: &Ctx, opts: WalkDirOptions, wr
     let objsReturned: usize = 0;
 
     let mut st = walkDirState {
-        s: s,
-        ctx: ctx,
+        s,
+        ctx,
         opts: &opts,
-        out: out,
-        objsReturned: objsReturned,
+        out,
+        objsReturned,
         prefix: opts.FilterPrefix.clone(),
-        legacy: legacy,
-        legacyFS: legacyFS,
+        legacy,
+        legacyFS,
         volumeDir: volumeDir.clone(),
     };
 
@@ -73,7 +73,7 @@ pub async fn xlStorageWalkDir(s: &xlStorage, ctx: &Ctx, opts: WalkDirOptions, wr
                     // behavior.
                     st.send(metaCacheEntry {
                         name: opts.BaseDir.clone(),
-                        metadata: metadata,
+                        metadata,
                         ..Default::default()
                     }).await?;
                 }

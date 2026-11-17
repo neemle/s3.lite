@@ -107,7 +107,7 @@ pub fn getReplicationNodeMetrics(app: &'static AppState, opts: MetricsGroupOpts)
             avgActiveWorkersCount.Value = qs.ActiveWorkers.Avg as f64;
             maxActiveWorkersCount.Value = qs.ActiveWorkers.Max as f64;
 
-            if qs.XferStats.len() > 0 {
+            if !qs.XferStats.is_empty() {
                 let tots = qs.XferStats[Total].clone();
                 currTransferRate_m.Value = tots.Curr;
                 avgTransferRate_m.Value = tots.Avg;

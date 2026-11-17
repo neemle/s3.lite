@@ -87,7 +87,7 @@ impl SiteReplicationSys {
                 }
                 // mark remote target for this deployment with the new reset id
                 let tgtArn = repl.bucket_target_sys.getRemoteARNForPeer(&bucket, &peer);
-                if tgtArn == "" {
+                if tgtArn.is_empty() {
                     res.Buckets.push(madmin::ResyncBucketStatus {
                         ErrDetail: format!("no valid remote target found for this peer {} ({})", peer.Name, peer.DeploymentID),
                         Bucket: bucket.clone(),
@@ -167,10 +167,10 @@ impl SiteReplicationSys {
                 Buckets: res.Buckets.clone(),
                 ..Default::default()
             };
-            if res.Buckets.len() > 0 {
+            if !res.Buckets.is_empty() {
                 res.ErrDetail = "partial failure in starting site resync".to_string();
             }
-            if buckets.len() != 0 && res.Buckets.len() == buckets.len() {
+            if !buckets.is_empty() && res.Buckets.len() == buckets.len() {
                 // TODO(port): Go also returns res alongside this error
                 return Err(anyhow!("all buckets resync failed"));
             }
@@ -307,7 +307,7 @@ pub fn newSiteResyncStatus(dID: &str, buckets: &[BucketInfo]) -> SiteResyncStatu
 pub async fn loadSiteResyncMetadata(objAPI: &Arc<dyn ObjectLayer>, dID: &str) -> Result<SiteResyncStatus> {
     let mut rs = SiteResyncStatus::default();
     let data = readConfig(&GlobalContext, objAPI, &getSRResyncFilePath(dID)).await?;
-    if data.len() == 0 {
+    if data.is_empty() {
         // Seems to be empty.
         return Ok(rs);
     }
@@ -318,12 +318,12 @@ pub async fn loadSiteResyncMetadata(objAPI: &Arc<dyn ObjectLayer>, dID: &str) ->
     let format = u16::from_le_bytes([data[0], data[1]]);
     if format == siteResyncMetaFormat {
     } else {
-        return Err(anyhow!("resyncMeta: unknown format: {}", format));
+        return Err(anyhow!("resyncMeta: unknown format: {format}"));
     }
     let version = u16::from_le_bytes([data[2], data[3]]);
     if version == siteResyncMetaVersion {
     } else {
-        return Err(anyhow!("resyncMeta: unknown version: {}", version));
+        return Err(anyhow!("resyncMeta: unknown version: {version}"));
     }
     // OK, parse data.
     rs.UnmarshalMsg(&data[4..])?;
@@ -349,5 +349,5 @@ pub async fn saveSiteResyncMetadata(ss: &SiteResyncStatus, objectAPI: &Arc<dyn O
 }
 
 pub fn getSRResyncFilePath(dID: &str) -> String {
-    pathJoin(&[siteResyncPrefix, &format!("{}.meta", dID)])
+    pathJoin(&[siteResyncPrefix, &format!("{dID}.meta")])
 }

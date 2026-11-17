@@ -53,7 +53,7 @@ pub fn isReplicaTrusted(ctx: &Ctx) -> bool {
 pub async fn replicationPermissionAllowed(ctx: &Ctx, r: &http::Request, bucket: &str, object: &str, action: policy::Action) -> bool {
     let reqInfo = logger::GetReqInfo(ctx);
     let Some(reqInfo) = reqInfo else { return false };
-    if reqInfo.Cred.read().AccessKey == "" || !replicationHeadersSigned(r) {
+    if reqInfo.Cred.read().AccessKey.is_empty() || !replicationHeadersSigned(r) {
         return false;
     }
     reqInfo.set_bucket_name(bucket.to_string());
@@ -144,7 +144,7 @@ pub fn isRawSSECReplica(h: &http::Header, replicaTrusted: bool) -> bool {
         return false;
     }
     for name in ssecReplicaSealHeaders.iter() {
-        if h.Get(name) != "" {
+        if !h.Get(name).is_empty() {
             return true;
         }
     }

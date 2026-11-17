@@ -357,10 +357,10 @@ pub fn copyRewritesObjectData(metadataOnly: bool, srcOpts: &ObjectOptions, dstOp
     if !metadataOnly || dstOpts.copyPlan.as_ref().is_some_and(|v| v.rewrite) {
         return true;
     }
-    if dstOpts.VersionID != "" && srcOpts.VersionID == dstOpts.VersionID {
+    if !dstOpts.VersionID.is_empty() && srcOpts.VersionID == dstOpts.VersionID {
         // In-place update of the addressed version.
         return false;
-    } else if !dstOpts.Versioned && srcOpts.VersionID == "" {
+    } else if !dstOpts.Versioned && srcOpts.VersionID.is_empty() {
         // In-place update of an unversioned object.
         return false;
     } else if dstOpts.Versioned && srcOpts.VersionID != dstOpts.VersionID {
@@ -375,11 +375,7 @@ pub fn isRemoteTaggingNotFound(err: Option<&Error>) -> bool {
         return false;
     }
     let code = s3client::ToErrorResponse(err.unwrap()).Code;
-    if code == "NoSuchKey" || code == "NoSuchVersion" {
-        true
-    } else {
-        false
-    }
+    code == "NoSuchKey" || code == "NoSuchVersion"
 }
 
 
@@ -408,7 +404,7 @@ pub fn traceCtxtOf(r: &http::Request) -> Option<Arc<mcontext::TraceCtxt>> {
 pub fn parseAmzDateHeader(req: &http::Request) -> (Timestamp, APIErrorCode) {
     for amzDateHeader in amzDateHeaders.iter() {
         let amzDateStr = req.Header.Get(amzDateHeader);
-        if amzDateStr != "" {
+        if !amzDateStr.is_empty() {
             let Ok(t) = amztime::Parse(&amzDateStr) else { return (Timestamp::default(), ErrMalformedDate) };
             return (t, ErrNone);
         }
@@ -483,7 +479,7 @@ pub async fn deleteObjectVersions(
 ) {
     let mut toDel = toDel;
     let mut remaining = toDel.clone();
-    while remaining.len() > 0 {
+    while !remaining.is_empty() {
         if toDel.len() > maxDeleteList as usize {
             remaining = toDel[maxDeleteList as usize..].to_vec();
             toDel.truncate(maxDeleteList as usize);
@@ -595,7 +591,7 @@ pub fn getUserAgent(mode: impl AsRef<str>) -> String {
     uaAppend(SrvUAName, " (");
     uaAppend("", std::env::consts::OS);
     uaAppend("; ", std::env::consts::ARCH);
-    if mode != "" {
+    if !mode.is_empty() {
         uaAppend("; ", mode);
     }
     if IsDCOS() {
@@ -620,7 +616,7 @@ pub fn getUserAgent(mode: impl AsRef<str>) -> String {
     if IsDCOS() {
         let universePkgVersion = env::Get("MARATHON_APP_LABEL_DCOS_PACKAGE_VERSION", "");
         // On DC/OS environment try to the get universe package version.
-        if universePkgVersion != "" {
+        if !universePkgVersion.is_empty() {
             uaAppend(" universe-", &universePkgVersion);
         }
     }
@@ -628,23 +624,23 @@ pub fn getUserAgent(mode: impl AsRef<str>) -> String {
     if IsKubernetes() {
         // In Kubernetes environment, try to fetch the helm package version
         let helmChartVersion = getHelmVersion("/podinfo/labels");
-        if helmChartVersion != "" {
+        if !helmChartVersion.is_empty() {
             uaAppend(" helm-", &helmChartVersion);
         }
         // In Kubernetes environment, try to fetch the Operator, VSPHERE plugin version
         let opVersion = env::Get("S3LITE_OPERATOR_VERSION", "");
-        if opVersion != "" {
+        if !opVersion.is_empty() {
             uaAppend(" operator-", &opVersion);
         }
         let vsphereVersion = env::Get("S3LITE_VSPHERE_PLUGIN_VERSION", "");
-        if vsphereVersion != "" {
+        if !vsphereVersion.is_empty() {
             uaAppend(" vsphere-plugin-", &vsphereVersion);
         }
     }
 
     if IsPCFTile() {
         let pcfTileVersion = env::Get("S3LITE_PCF_TILE_VERSION", "");
-        if pcfTileVersion != "" {
+        if !pcfTileVersion.is_empty() {
             uaAppend(" pcf-tile-", &pcfTileVersion);
         }
     }
@@ -808,7 +804,7 @@ impl ZipIn {
     /// open returns the named entry; a missing one is an `io::ErrorKind::NotFound` error.
     pub fn open(&mut self, name: &str) -> Result<zip::read::ZipFile<'_, std::io::Cursor<Vec<u8>>>> {
         self.zr.by_name(name).map_err(|e| match e {
-            zip::result::ZipError::FileNotFound => std::io::Error::new(std::io::ErrorKind::NotFound, format!("open {}: file does not exist", name)).into(),
+            zip::result::ZipError::FileNotFound => std::io::Error::new(std::io::ErrorKind::NotFound, format!("open {name}: file does not exist")).into(),
             e => anyhow::Error::from(e),
         })
     }
@@ -820,7 +816,7 @@ impl ZipIn {
 
 pub static adminPathPrefix: LazyLock<String> = LazyLock::new(|| format!("{}{}", sysReservedBucketPath, "/admin"));
 
-pub static adminAPIVersionPrefix: LazyLock<String> = LazyLock::new(|| format!("{}{}", SlashSeparator, adminAPIVersion));
+pub static adminAPIVersionPrefix: LazyLock<String> = LazyLock::new(|| format!("{SlashSeparator}{adminAPIVersion}"));
 
 pub const adminAPISiteReplicationNetPerf: &str = "/site-replication/netperf";
 
@@ -1131,7 +1127,7 @@ pub fn parseJSONBody<T: serde::de::DeserializeOwned>(ctx: &Ctx, body: &mut dyn R
             Code: ErrSiteReplicationInvalidRequest,
         }));
     }
-    if encryptionKey != "" {
+    if !encryptionKey.is_empty() {
         data = match madmin::DecryptData(encryptionKey, std::io::Cursor::new(data)) {
             Ok(d) => d,
             Err(err) => {
@@ -1151,7 +1147,7 @@ pub fn parseJSONBody<T: serde::de::DeserializeOwned>(ctx: &Ctx, body: &mut dyn R
 // recorded at all.
 pub fn multipartChecksumType(metadata: &HashMap<String, String>) -> (hash::ChecksumType, bool) {
     let algorithm = metadata.get(hash::SrvMultipartChecksum).cloned().unwrap_or_default();
-    if algorithm == "" {
+    if algorithm.is_empty() {
         return (hash::ChecksumNone, false);
     }
     let t = hash::NewChecksumType(&algorithm, &metadata.get(hash::SrvMultipartChecksumType).cloned().unwrap_or_default());
@@ -1265,7 +1261,7 @@ pub async fn proxyRequestByToken(pc: &ProxyCtx<'_>, w: &mut dyn xhttp::ResponseW
 }
 
 pub fn parseRequestToken(token: &str) -> (String, i32) {
-    if token == "" {
+    if token.is_empty() {
         return (token.to_string(), -1);
     }
     let sep = getKeySeparator();
@@ -1297,7 +1293,7 @@ pub const adminAPIVersion: &str = madmin::AdminAPIVersion;
 pub async fn proxyRequestByNodeIndex(pc: &ProxyCtx<'_>, w: &mut dyn xhttp::ResponseWriter, r: &mut Request, index: i32, returnErr: bool) -> (bool, bool) {
     let proxied = false;
     let success = false;
-    if pc.rt.proxy_endpoints.read().len() == 0 {
+    if pc.rt.proxy_endpoints.read().is_empty() {
         return (proxied, success);
     }
     if index < 0 || index as usize >= pc.rt.proxy_endpoints.read().len() {
@@ -1347,7 +1343,7 @@ pub fn IsDocker() -> bool {
 pub fn IsDCOS() -> bool {
     // http://mesos.apache.org/documentation/latest/docker-containerizer/
     // Mesos docker containerizer sets this value
-    env::Get("MESOS_CONTAINER_NAME", "") != ""
+    !env::Get("MESOS_CONTAINER_NAME", "").is_empty()
 }
 
 // IsKubernetes returns true if s3.lite is running in kubernetes.
@@ -1356,7 +1352,7 @@ pub fn IsKubernetes() -> bool {
     // indeed running inside a kubernetes pod
     // is KUBERNETES_SERVICE_HOST
     // https://github.com/kubernetes/kubernetes/blob/master/pkg/kubelet/kubelet_pods.go#L541
-    env::Get("KUBERNETES_SERVICE_HOST", "") != ""
+    !env::Get("KUBERNETES_SERVICE_HOST", "").is_empty()
 }
 
 // IsBOSH returns true if s3.lite is deployed from a bosh package
@@ -1416,7 +1412,7 @@ pub fn IsSourceBuild() -> bool {
 
 // IsPCFTile returns if server is running in PCF
 pub fn IsPCFTile() -> bool {
-    env::Get("S3LITE_PCF_TILE_VERSION", "") != ""
+    !env::Get("S3LITE_PCF_TILE_VERSION", "").is_empty()
 }
 
 pub static getLocksRPC: LazyLock<grid::SingleHandler<grid::MSS, localLockMap>> = LazyLock::new(|| grid::NewSingleHandler::<grid::MSS, localLockMap>(grid::HandlerGetLocks, Arc::new(grid::NewMSS), Arc::new(localLockMap::default)));

@@ -149,7 +149,7 @@ pub fn errSRConfigMissingError(err: impl Into<anyhow::Error>) -> anyhow::Error {
 
 pub fn errSRIAMConfigMismatch(peer1: &str, peer2: &str, s1: madmin::IDPSettings, s2: madmin::IDPSettings) -> anyhow::Error {
     anyhow::Error::new(SRError {
-        Cause: sr_cause(anyhow!("IAM/IDP settings mismatch between {} and {}: {:#?} vs {:#?}", peer1, peer2, s1, s2)),
+        Cause: sr_cause(anyhow!("IAM/IDP settings mismatch between {peer1} and {peer2}: {s1:#?} vs {s2:#?}")),
         Code: ErrSiteReplicationIAMConfigMismatch,
     })
 }
@@ -160,7 +160,7 @@ pub static errSRObjectLayerNotReady: LazyLock<SRError> = LazyLock::new(|| SRErro
 });
 
 pub fn getSRStateFilePath() -> String {
-    format!("{}{}{}", srStatePrefix, SlashSeparator, srStateFile)
+    format!("{srStatePrefix}{SlashSeparator}{srStateFile}")
 }
 
 /// SRError - wrapped error for site replication.
@@ -303,7 +303,7 @@ impl SiteReplicationSys {
                     if err_eq(&e, &ConfigError::NotFound) {
                         return Ok(());
                     }
-                    replLogOnceIf(&GlobalContext, anyhow!("unable to initialize site replication subsystem: ({})", e), "site-relication-init", &[]);
+                    replLogOnceIf(&GlobalContext, anyhow!("unable to initialize site replication subsystem: ({e})"), "site-relication-init", &[]);
 
                     let r: f64 = rand::random::<f64>();
                     let duration = std::cmp::max(
@@ -352,7 +352,7 @@ impl SiteReplicationSys {
 
         let _g = self.Lock();
         *self.state.write() = sdata.SRState;
-        *self.enabled.write() = self.state.read().Peers.len() != 0;
+        *self.enabled.write() = !self.state.read().Peers.is_empty();
         Ok(())
     }
 
@@ -373,7 +373,7 @@ impl SiteReplicationSys {
 
         let _g = self.Lock();
         *self.state.write() = state;
-        *self.enabled.write() = self.state.read().Peers.len() != 0;
+        *self.enabled.write() = !self.state.read().Peers.is_empty();
         Ok(())
     }
 

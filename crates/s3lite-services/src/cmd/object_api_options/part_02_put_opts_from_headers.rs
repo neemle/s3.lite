@@ -21,14 +21,14 @@ pub fn putOptsFromHeaders(ctx: &Ctx, hdr: &http::Header, metadata: Option<HashMa
         etag = hdr.Get(xhttp::SrvSourceETag).trim().to_string();
     }
     let mut mtime = Timestamp::default();
-    if mtimeStr != "" {
+    if !mtimeStr.is_empty() {
         mtime = match parseRFC3339(&mtimeStr) {
             Ok(t) => t,
             Err(err) => return Err(anyhow!("Unable to parse {}, failed with {}", xhttp::SrvSourceMTime, err)),
         };
     }
     let mut retaintimestmp = Timestamp::default();
-    if retaintimeStr != "" {
+    if !retaintimeStr.is_empty() {
         retaintimestmp = match parseRFC3339(&retaintimeStr) {
             Ok(t) => t,
             Err(err) => return Err(anyhow!("Unable to parse {}, failed with {}", xhttp::SrvSourceObjectRetentionTimestamp, err)),
@@ -36,14 +36,14 @@ pub fn putOptsFromHeaders(ctx: &Ctx, hdr: &http::Header, metadata: Option<HashMa
     }
 
     let mut lholdtimestmp = Timestamp::default();
-    if lholdtimeStr != "" {
+    if !lholdtimeStr.is_empty() {
         lholdtimestmp = match parseRFC3339(&lholdtimeStr) {
             Ok(t) => t,
             Err(err) => return Err(anyhow!("Unable to parse {}, failed with {}", xhttp::SrvSourceObjectLegalHoldTimestamp, err)),
         };
     }
     let mut taggingtimestmp = Timestamp::default();
-    if tagtimeStr != "" {
+    if !tagtimeStr.is_empty() {
         taggingtimestmp = match parseRFC3339(&tagtimeStr) {
             Ok(t) => t,
             Err(err) => return Err(anyhow!("Unable to parse {}, failed with {}", xhttp::SrvSourceTaggingTimestamp, err)),
@@ -121,7 +121,7 @@ pub fn completeMultipartOpts(ctx: &Ctx, r: &http::Request, bucket: &str, object:
         mtimeStr = r.Header.Get(xhttp::SrvSourceMTime).trim().to_string();
     }
     let mut mtime = Timestamp::default();
-    if mtimeStr != "" {
+    if !mtimeStr.is_empty() {
         mtime = match parseRFC3339(&mtimeStr) {
             Ok(t) => t,
             Err(err) => {
@@ -154,8 +154,8 @@ pub fn completeMultipartOpts(ctx: &Ctx, r: &http::Request, bucket: &str, object:
         }
     if trustedReplication {
         opts.ReplicationRequest = true;
-        opts.UserDefined.insert(format!("{}Actual-Object-Size", ReservedMetadataPrefix), r.Header.Get(xhttp::SrvReplicationActualObjectSize));
-        if r.Header.Get(ReplicationSsecChecksumHeader) != "" {
+        opts.UserDefined.insert(format!("{ReservedMetadataPrefix}Actual-Object-Size"), r.Header.Get(xhttp::SrvReplicationActualObjectSize));
+        if !r.Header.Get(ReplicationSsecChecksumHeader).is_empty() {
             opts.UserDefined.insert(ReplicationSsecChecksumHeader.to_string(), r.Header.Get(ReplicationSsecChecksumHeader));
         }
     }

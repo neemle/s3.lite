@@ -76,7 +76,7 @@ impl SiteReplicationSys {
                         let took = refreshStart.elapsed().as_secs_f64();
                         if took > maxRefreshDurationSecondsForLog {
                             // Log if we took a lot of time.
-                            logger::Info(&format!("Site replication healing refresh took {:.2}s", took), &[]);
+                            logger::Info(&format!("Site replication healing refresh took {took:.2}s"), &[]);
                         }
 
                         // wait for 200 millisecond, if we are experience lot of I/O

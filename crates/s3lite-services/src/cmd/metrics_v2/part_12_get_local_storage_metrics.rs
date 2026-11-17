@@ -99,7 +99,7 @@ pub fn getLocalStorageMetrics(app: &'static AppState, opts: MetricsGroupOpts) ->
                     metrics.push(MetricV2 {
                         Description: getNodeDriveAPILatencyMD(),
                         Value: latency.Avg().as_micros() as f64,
-                        VariableLabels: HashMap::from([("drive".to_string(), disk.DrivePath.clone()), ("api".to_string(), format!("storage.{}", apiName))]),
+                        VariableLabels: HashMap::from([("drive".to_string(), disk.DrivePath.clone()), ("api".to_string(), format!("storage.{apiName}"))]),
                         ..Default::default()
                     });
                 }
@@ -348,8 +348,8 @@ pub fn getBatchJobsMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Ar
                     Description: MetricDescription {
                         Namespace: bucketMetricNamespace,
                         Subsystem: "batch".into(),
-                        Name: Cow::Owned(format!("{}_objects", jtype)),
-                        Help: format!("Get successfully completed batch job {}objects", jtype),
+                        Name: Cow::Owned(format!("{jtype}_objects")),
+                        Help: format!("Get successfully completed batch job {jtype}objects"),
                         Type: counterMetric,
                     },
                     Value: objects,
@@ -361,8 +361,8 @@ pub fn getBatchJobsMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Ar
                     Description: MetricDescription {
                         Namespace: bucketMetricNamespace,
                         Subsystem: "batch".into(),
-                        Name: Cow::Owned(format!("{}_objects_failed", jtype)),
-                        Help: format!("Get failed batch job {}objects", jtype),
+                        Name: Cow::Owned(format!("{jtype}_objects_failed")),
+                        Help: format!("Get failed batch job {jtype}objects"),
                         Type: counterMetric,
                     },
                     Value: objectsFailed,

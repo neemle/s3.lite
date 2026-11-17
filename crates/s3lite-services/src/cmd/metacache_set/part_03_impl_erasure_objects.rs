@@ -45,7 +45,7 @@ impl erasureObjects {
             if st.lastStateCheck.is_none_or(|t| t.elapsed() >= retryDelay250) {
                 st.lastStateCheck = Some(std::time::Instant::now());
                 if let Err(err) = o.checkMetacacheState(ctx, rpc).await {
-                    return Err(anyhow!("remote listing canceled: {}", err));
+                    return Err(anyhow!("remote listing canceled: {err}"));
                 }
             }
             st.retries += 1;
@@ -114,7 +114,7 @@ impl erasureObjects {
                     }
                     // Allow one fast retry for other errors.
                     if st.retries > 0 {
-                        return (entries, Some(anyhow!("reading first part metadata: {}", oerr)));
+                        return (entries, Some(anyhow!("reading first part metadata: {oerr}")));
                     }
                     retryOtherError = true;
                     if let Err(err) = retryWait(&mut st, ctx, &o, &rpc).await {
@@ -294,7 +294,7 @@ pub fn calcCommonCounter(infos: &[DiskInfo], readQuorum: i32) -> u64 {
         let mut maxCnt: i32 = 0;
         let mut signatureMap: HashMap<u64, i32> = HashMap::new();
         for info in infos.iter() {
-            if info.Error != "" {
+            if !info.Error.is_empty() {
                 continue;
             }
             let mutations = info.Metrics.TotalDeletes + info.Metrics.TotalWrites;

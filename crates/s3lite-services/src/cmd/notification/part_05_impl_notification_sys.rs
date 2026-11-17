@@ -109,7 +109,7 @@ impl NotificationSys {
                 continue;
             };
             let host = client.host.String();
-            if opts.hosts.len() > 0
+            if !opts.hosts.is_empty()
                 && !opts.hosts.contains(&host) {
                     continue;
                 }
@@ -306,7 +306,7 @@ pub fn getOfflineDisks(offlineHost: &str, endpoints: &EndpointServerPools) -> Ve
     let mut offlineDisks: Vec<madmin::Disk> = Vec::new();
     for pool in endpoints.iter() {
         for ep in pool.Endpoints.iter() {
-            if offlineHost == "" && ep.IsLocal || offlineHost == ep.Host {
+            if offlineHost.is_empty() && ep.IsLocal || offlineHost == ep.Host {
                 offlineDisks.push(madmin::Disk {
                     Endpoint: ep.String(),
                     State: madmin::ItemOffline.to_string(),

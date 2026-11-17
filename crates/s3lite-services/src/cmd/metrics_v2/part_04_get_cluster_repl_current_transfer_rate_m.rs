@@ -356,7 +356,7 @@ pub fn getS3Requests4xxErrorsMD() -> MetricDescription {
     MetricDescription {
         Namespace: s3MetricNamespace,
         Subsystem: requestsSubsystem,
-        Name: Cow::Owned(format!("4xx_{}", errorsTotal)),
+        Name: Cow::Owned(format!("4xx_{errorsTotal}")),
         Help: "Total number of S3 requests with (4xx) errors".to_string(),
         Type: counterMetric,
     }
@@ -366,7 +366,7 @@ pub fn getS3Requests5xxErrorsMD() -> MetricDescription {
     MetricDescription {
         Namespace: s3MetricNamespace,
         Subsystem: requestsSubsystem,
-        Name: Cow::Owned(format!("5xx_{}", errorsTotal)),
+        Name: Cow::Owned(format!("5xx_{errorsTotal}")),
         Help: "Total number of S3 requests with (5xx) errors".to_string(),
         Type: counterMetric,
     }

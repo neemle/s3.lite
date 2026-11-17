@@ -416,9 +416,9 @@ pub fn newMetricGroups(app: &'static AppState) -> metricsV3Collection {
     }
     collectorPaths.sort();
     metricsV3Collection {
-        mgMap: mgMap,
-        bucketMGMap: bucketMGMap,
+        mgMap,
+        bucketMGMap,
         mgGatherers: gatherers,
-        collectorPaths: collectorPaths,
+        collectorPaths,
     }
 }

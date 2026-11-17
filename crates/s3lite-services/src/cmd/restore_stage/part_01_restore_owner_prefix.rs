@@ -163,7 +163,7 @@ impl erasureObjects {
             }
             totalSize += p.Size;
         }
-        if fi.TransitionStatus != lifecycle::TransitionComplete || fi.Parts.len() == 0 || totalSize != fi.Size ||
+        if fi.TransitionStatus != lifecycle::TransitionComplete || fi.Parts.is_empty() || totalSize != fi.Size ||
             fi.Erasure.Distribution.len() != disks.len() {
             return Err(InvalidObjectState { Bucket: bucket.to_string(), Object: object.to_string(), ..Default::default() }.into());
         }
@@ -180,7 +180,7 @@ impl erasureObjects {
             expiry: lifecycle::ExpectedExpiryTime(Timestamp::now(), rreq.Days as isize),
             ..Default::default()
         };
-        if opts.Transition.restoreDate != "" {
+        if !opts.Transition.restoreDate.is_empty() {
             st.request = true;
             st.days = rreq.Days as i64;
             st.date = opts.Transition.restoreDate.clone();

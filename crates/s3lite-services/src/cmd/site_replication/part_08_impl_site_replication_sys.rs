@@ -108,7 +108,7 @@ impl SiteReplicationSys {
                     Ok(d) => d,
                     Err(err) => return Err(errSRBucketMetaError(err).into()),
                 };
-                if ilmConfigData.len() > 0 {
+                if !ilmConfigData.is_empty() {
                     let configStr = base64::engine::general_purpose::STANDARD.encode(&ilmConfigData);
                     if let Err(err) = self
                         .BucketMetaHook(madmin::SRBucketMeta {

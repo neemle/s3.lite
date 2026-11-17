@@ -50,7 +50,7 @@ impl SiteReplicationSys {
                 }
             if *dID == globalDeploymentID() {
                 if let Err(err) = self.PeerBucketCorsConfigHandler(bucket, latestCorsConfig.clone(), latestState.updatedAt).await {
-                    replLogIf(&GlobalContext, anyhow!("Unable to heal CORS metadata from peer site {} : {}", latestPeerName, err), &[]);
+                    replLogIf(&GlobalContext, anyhow!("Unable to heal CORS metadata from peer site {latestPeerName} : {err}"), &[]);
                 }
                 continue;
             }
@@ -73,7 +73,7 @@ impl SiteReplicationSys {
                 && let Err(e) = state.annotatePeerErr(
                     &peerName,
                     replicateBucketMetadata,
-                    Err(anyhow!("Unable to heal CORS config metadata for peer {} from peer {} : {}", peerName, latestPeerName, err)),
+                    Err(anyhow!("Unable to heal CORS config metadata for peer {peerName} from peer {latestPeerName} : {err}")),
                 ) {
                     replLogIf(&GlobalContext, e, &[]);
                 }
@@ -140,7 +140,7 @@ impl SiteReplicationSys {
 
         let latestPeerName = info.Sites.get(&latestID).map_or_default(|p| p.Name.clone());
         let bStatus = bs.get(&latestID).map_or_default(|s| s.meta.clone());
-        let mut isMakeBucket = missingB.len() > 0;
+        let mut isMakeBucket = !missingB.is_empty();
         let mut deleteOp = NoOp;
         if latestID != globalDeploymentID() {
             return Ok(());
@@ -149,7 +149,7 @@ impl SiteReplicationSys {
             isMakeBucket = false;
             if withB.len() == numSites && deletedCnt == numSites {
                 deleteOp = NoOp;
-            } else if withB.len() == 0 && missingB.len() == numSites {
+            } else if withB.is_empty() && missingB.len() == numSites {
                 deleteOp = Purge;
             } else {
                 deleteOp = MarkDelete;
@@ -174,12 +174,12 @@ impl SiteReplicationSys {
                 let peerName = info.Sites.get(dID).map_or_default(|p| p.Name.clone());
                 if *dID == globalDeploymentID() {
                     if let Err(err) = self.PeerBucketMakeWithVersioningHandler(bucket, opts.clone()).await {
-                        return state.annotateErr(makeBucketWithVersion, Err(anyhow!("error healing bucket for site replication {} from {} -> {}", err, latestPeerName, peerName)));
+                        return state.annotateErr(makeBucketWithVersion, Err(anyhow!("error healing bucket for site replication {err} from {latestPeerName} -> {peerName}")));
                     }
                 } else {
                     let admClient = match state.getAdminClient(self.deps(), dID) {
                         Ok(c) => c,
-                        Err(err) => return state.annotateErr(configureReplication, Err(anyhow!("unable to use admin client for {}: {}", dID, err))),
+                        Err(err) => return state.annotateErr(configureReplication, Err(anyhow!("unable to use admin client for {dID}: {err}"))),
                     };
                     if let Err(err) = admClient.SRPeerBucketOps(bucket, madmin::MakeWithVersioningBktOp, Some(&optsMap)).await {
                         return state.annotatePeerErr(&peerName, makeBucketWithVersion, Err(err));
@@ -189,7 +189,7 @@ impl SiteReplicationSys {
                     }
                 }
             }
-            if missingB.len() > 0 {
+            if !missingB.is_empty() {
                 // configure replication from current cluster to other clusters
                 if let Err(err) = self.PeerBucketConfigureReplHandler(self.deps().repl, bucket).await {
                     return state.annotateErr(configureReplication, Err(err));
@@ -207,7 +207,7 @@ impl SiteReplicationSys {
                 } else {
                     let admClient = match state.getAdminClient(self.deps(), dID) {
                         Ok(c) => c,
-                        Err(err) => return state.annotateErr(configureReplication, Err(anyhow!("unable to use admin client for {}: {}", dID, err))),
+                        Err(err) => return state.annotateErr(configureReplication, Err(anyhow!("unable to use admin client for {dID}: {err}"))),
                     };
                     if let Err(err) = admClient.SRPeerBucketOps(bucket, madmin::PurgeDeletedBucketOp, None).await {
                         return state.annotatePeerErr(&peerName, deleteBucket, Err(err));
@@ -221,12 +221,12 @@ impl SiteReplicationSys {
                 let peerName = info.Sites.get(dID).map_or_default(|p| p.Name.clone());
                 if *dID == globalDeploymentID() {
                     if let Err(err) = self.PeerBucketDeleteHandler(bucket, DeleteBucketOptions { Force: true, ..Default::default() }).await {
-                        return state.annotateErr(deleteBucket, Err(anyhow!("error healing bucket for site replication {} from {} -> {}", err, latestPeerName, peerName)));
+                        return state.annotateErr(deleteBucket, Err(anyhow!("error healing bucket for site replication {err} from {latestPeerName} -> {peerName}")));
                     }
                 } else {
                     let admClient = match state.getAdminClient(self.deps(), dID) {
                         Ok(c) => c,
-                        Err(err) => return state.annotateErr(configureReplication, Err(anyhow!("unable to use admin client for {}: {}", dID, err))),
+                        Err(err) => return state.annotateErr(configureReplication, Err(anyhow!("unable to use admin client for {dID}: {err}"))),
                     };
                     if let Err(err) = admClient.SRPeerBucketOps(bucket, madmin::ForceDeleteBucketBktOp, None).await {
                         return state.annotatePeerErr(&peerName, deleteBucket, Err(err));
@@ -330,7 +330,7 @@ impl SiteReplicationSys {
                 // errors.Join(deletionErr, err)
                 return match deletionErr {
                     Ok(()) => Err(err),
-                    Err(d) => Err(anyhow!("{}\n{}", d, err)),
+                    Err(d) => Err(anyhow!("{d}\n{err}")),
                 };
             }
         };

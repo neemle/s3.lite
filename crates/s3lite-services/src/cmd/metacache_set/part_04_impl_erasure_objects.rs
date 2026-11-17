@@ -122,8 +122,8 @@ impl erasureObjects {
         let partialCtx = ctx.clone();
         let erPartial = er.clone();
         listPathRaw(ctx, listPathRawOptions {
-            disks: disks,
-            fallbackDisks: fallbackDisks,
+            disks,
+            fallbackDisks,
             bucket: o.Bucket.clone(),
             path: o.BaseDir.clone(),
             recursive: o.Recursive,
@@ -302,7 +302,7 @@ impl erasureObjects {
             Box::pin(async move {
                 // if the block is 0 bytes and its a first block skip it.
                 // skip only this for Transient caches.
-                if b.data.len() == 0 && b.n == 0 && o.Transient {
+                if b.data.is_empty() && b.n == 0 && o.Transient {
                     return Ok(());
                 }
                 o.debugln(&[&(color::Green("saveMetaCacheStream:") + " saving block"), &b.n, &"to", &o.objectPath(b.n)]);
@@ -363,7 +363,7 @@ impl erasureObjects {
             mc.setErr(&e.to_string()).await;
         }
         let mut g = mc.mu.lock().await;
-        if g.error != "" {
+        if !g.error.is_empty() {
             return err;
         }
         // Save success

@@ -17,7 +17,7 @@ impl localLocker {
         let keys: Vec<String> = st.lockMap.keys().cloned().collect();
         for k in keys {
             let v = st.lockMap.get(&k).unwrap().clone();
-            if v.len() == 0 {
+            if v.is_empty() {
                 st.lockMap.remove(&k);
                 continue;
             }
@@ -49,7 +49,7 @@ impl localLocker {
         if ctx.is_cancelled() {
             return Err(anyhow!("context canceled"));
         }
-        if args.UID.len() == 0 {
+        if args.UID.is_empty() {
             for resource in args.Resources.iter() {
                 let lris = match st.lockMap.get(resource) {
                     Some(lris) => lris.clone(),

@@ -32,7 +32,7 @@ impl SiteReplicationSys {
     pub async fn PeerBucketMetadataUpdateHandler(&self, mut item: madmin::SRBucketMeta) -> Result<()> {
         let Some(objectAPI) = newObjectLayerFn() else { return Err(errSRObjectLayerNotReady.clone().into()) };
 
-        if item.Bucket == "" || timeIsZero(&item.UpdatedAt) {
+        if item.Bucket.is_empty() || timeIsZero(&item.UpdatedAt) {
             return Err(wrapSRErr(sentinel!(RequestError::InvalidArgument)).into());
         }
 
@@ -70,10 +70,10 @@ impl SiteReplicationSys {
             // Presence is separate from content: omitted RawMessage is not a delete;
             // explicit JSON null still goes through the existing policy/quota parser.
             let mut updates: HashMap<String, Vec<u8>> = HashMap::with_capacity(replicatedBucketConfigs.len());
-            if item.Policy.len() != 0 {
+            if !item.Policy.is_empty() {
                 updates.insert(bucketPolicyConfig.to_string(), item.Policy.clone());
             }
-            if item.Quota.len() != 0 {
+            if !item.Quota.is_empty() {
                 updates.insert(bucketQuotaConfigFile.to_string(), item.Quota.clone());
             }
             for (file, payload) in [
@@ -90,7 +90,7 @@ impl SiteReplicationSys {
                     updates.insert(file.to_string(), data);
                 }
             }
-            if updates.len() != 0
+            if !updates.is_empty()
                 && let Err(err) = ensureBucketMetadataCreated(&GlobalContext, &objectAPI, &mut meta).await {
                     logBucketConfigReplication(&GlobalContext, &item.Bucket, "bulk", "indeterminate", item.UpdatedAt, meta.Created, &err.to_string());
                     return Err(wrapSRErr(err).into());
@@ -237,8 +237,8 @@ pub struct corsReplicationState {
 }
 
 pub fn newCORSReplicationState(payload: &[u8], updatedAt: Timestamp) -> corsReplicationState {
-    let mut state = corsReplicationState { updatedAt: updatedAt, ..Default::default() };
-    if payload.len() > 0 {
+    let mut state = corsReplicationState { updatedAt, ..Default::default() };
+    if !payload.is_empty() {
         state.kind = corsReplicationLive;
         state.payload = payload.to_vec();
     } else if timeIsZero(&updatedAt) {
@@ -277,9 +277,9 @@ pub fn decodeCORSReplicationPayload(encoded: Option<&str>) -> Result<Option<Vec<
     let Some(encoded) = encoded else { return Ok(None) };
     let payload = match base64::engine::general_purpose::STANDARD.decode(encoded) {
         Ok(p) => p,
-        Err(err) => return Err(anyhow!("invalid CORS replication payload: {}", err)),
+        Err(err) => return Err(anyhow!("invalid CORS replication payload: {err}")),
     };
-    if payload.len() == 0 || base64::engine::general_purpose::STANDARD.encode(&payload) != encoded {
+    if payload.is_empty() || base64::engine::general_purpose::STANDARD.encode(&payload) != encoded {
         return Err(anyhow!("invalid CORS replication payload: {}", RequestError::InvalidArgument));
     }
     Ok(Some(payload))
@@ -306,7 +306,7 @@ pub fn corsReplicationStateFromInfo(info: &madmin::SRBucketInfo) -> Result<corsR
 }
 
 pub fn areCORSReplicationStatesEqual(sites: &[srBucketMetaInfo]) -> bool {
-    if sites.len() == 0 {
+    if sites.is_empty() {
         return true;
     }
     let Ok(reference) = corsReplicationStateFromInfo(&sites[0].SRBucketInfo) else { return false };

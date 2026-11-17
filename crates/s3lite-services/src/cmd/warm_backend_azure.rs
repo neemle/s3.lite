@@ -62,15 +62,15 @@ pub struct azureConf {
 impl azureConf {
     pub fn Validate(&self) -> Result<()> {
         let conf = &self.TierAzure;
-        if conf.AccountName == "" {
+        if conf.AccountName.is_empty() {
             return Err(anyhow::anyhow!("the account name is required"));
-        } else if conf.AccountKey != "" && (conf.SPAuth.TenantID != "" || conf.SPAuth.ClientID != "" || conf.SPAuth.ClientSecret != "") {
+        } else if !conf.AccountKey.is_empty() && (!conf.SPAuth.TenantID.is_empty() || !conf.SPAuth.ClientID.is_empty() || !conf.SPAuth.ClientSecret.is_empty()) {
             return Err(anyhow::anyhow!("multiple authentication mechanisms are provided"));
-        } else if conf.AccountKey == "" && (conf.SPAuth.TenantID == "" || conf.SPAuth.ClientID == "" || conf.SPAuth.ClientSecret == "") {
+        } else if conf.AccountKey.is_empty() && (conf.SPAuth.TenantID.is_empty() || conf.SPAuth.ClientID.is_empty() || conf.SPAuth.ClientSecret.is_empty()) {
             return Err(anyhow::anyhow!("no authentication mechanism was provided"));
         }
 
-        if conf.Bucket == "" {
+        if conf.Bucket.is_empty() {
             return Err(anyhow::anyhow!("no bucket name was provided"));
         }
 
@@ -88,7 +88,7 @@ impl azureConf {
             .with_container_name(conf.Bucket.clone())
             .with_retry(tierRetryConfig())
             .with_client_options(tierClientOptions());
-        if conf.Endpoint != "" {
+        if !conf.Endpoint.is_empty() {
             b = b.with_endpoint(conf.Endpoint.clone()).with_allow_http(conf.Endpoint.starts_with("http://"));
         }
         b = if conf.IsSPEnabled() {

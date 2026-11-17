@@ -76,7 +76,7 @@ impl objSweeper {
             VersionSuspended: self.Suspended,
             ..Default::default()
         };
-        if self.Suspended && self.VersionID == "" {
+        if self.Suspended && self.VersionID.is_empty() {
             opts.VersionID = nullVersionID.to_string();
         }
         opts
@@ -110,7 +110,7 @@ impl objSweeper {
         if !self.Versioned || self.Suspended {
             // 1, 2.a, 2.b
             delTier = true;
-        } else if self.Versioned && self.VersionID != "" {
+        } else if self.Versioned && !self.VersionID.is_empty() {
             // 3.a
             delTier = true;
         }

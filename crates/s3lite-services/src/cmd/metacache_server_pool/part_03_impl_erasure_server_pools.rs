@@ -89,7 +89,7 @@ impl erasureServerPools {
                     cancel.cancel();
                     cacheErrorDone.lock().unwrap().as_ref().unwrap().cancel();
                 }
-                o.debugln(&[&"listAndSave: listing", &o.ID, &"finished with ", &format!("{:?}", errStr)]);
+                o.debugln(&[&"listAndSave: listing", &o.ID, &"finished with ", &format!("{errStr:?}")]);
             });
         }
 

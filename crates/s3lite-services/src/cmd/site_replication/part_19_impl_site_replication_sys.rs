@@ -78,8 +78,8 @@ impl SiteReplicationSys {
                 .await;
             if let Err(err) = err {
                 replLogOnceIf(
-                    &GlobalContext, anyhow!("Unable to heal IAM policy {} from peer site {} -> site {} : {}", policy, latestPeerName, peerName, err),
-                    &format!("heal-policy-{}", policy), &[],
+                    &GlobalContext, anyhow!("Unable to heal IAM policy {policy} from peer site {latestPeerName} -> site {peerName} : {err}"),
+                    &format!("heal-policy-{policy}"), &[],
                 );
             }
         }
@@ -143,8 +143,8 @@ impl SiteReplicationSys {
                 .await;
             if let Err(err) = err {
                 replLogOnceIf(
-                    &GlobalContext, anyhow!("Unable to heal IAM user policy mapping from peer site {} -> site {} : {}", latestPeerName, peerName, err),
-                    &format!("heal-user-policy-{}", user), &[],
+                    &GlobalContext, anyhow!("Unable to heal IAM user policy mapping from peer site {latestPeerName} -> site {peerName} : {err}"),
+                    &format!("heal-user-policy-{user}"), &[],
                 );
             }
         }
@@ -210,8 +210,8 @@ impl SiteReplicationSys {
                 .await;
             if let Err(err) = err {
                 replLogOnceIf(
-                    &GlobalContext, anyhow!("Unable to heal IAM group policy mapping for from peer site {} -> site {} : {}", latestPeerName, peerName, err),
-                    &format!("heal-group-policy-{}", group), &[],
+                    &GlobalContext, anyhow!("Unable to heal IAM group policy mapping for from peer site {latestPeerName} -> site {peerName} : {err}"),
+                    &format!("heal-group-policy-{group}"), &[],
                 );
             }
         }
@@ -265,7 +265,7 @@ impl SiteReplicationSys {
             // Disabled identities are valid replication sources. CheckKey returns
             // their stored record even though authentication is denied.
             let Ok((u, _)) = self.deps().iam.iam_sys.CheckKey(&GlobalContext, user).await else { continue };
-            if u.Credentials.AccessKey == "" || u.Credentials.IsExpired() {
+            if u.Credentials.AccessKey.is_empty() || u.Credentials.IsExpired() {
                 continue;
             }
             let creds = u.Credentials.clone();
@@ -285,8 +285,8 @@ impl SiteReplicationSys {
                     .await
                 {
                     replLogOnceIf(
-                        &GlobalContext, anyhow!("Unable to heal service account from peer site {} -> {} : {}", latestPeerName, peerName, err),
-                        &format!("heal-user-{}", user), &[],
+                        &GlobalContext, anyhow!("Unable to heal service account from peer site {latestPeerName} -> {peerName} : {err}"),
+                        &format!("heal-user-{user}"), &[],
                     );
                 }
                 continue;
@@ -301,8 +301,8 @@ impl SiteReplicationSys {
                         // be applied.
                         if !s3lite_errkit::has(&err, &IamError::NoSuchUser) {
                             replLogOnceIf(
-                                &GlobalContext, anyhow!("Unable to heal temporary credentials from peer site {} -> {} : {}", latestPeerName, peerName, err),
-                                &format!("heal-user-{}", user), &[],
+                                &GlobalContext, anyhow!("Unable to heal temporary credentials from peer site {latestPeerName} -> {peerName} : {err}"),
+                                &format!("heal-user-{user}"), &[],
                             );
                             continue;
                         }
@@ -328,8 +328,8 @@ impl SiteReplicationSys {
                     .await
                 {
                     replLogOnceIf(
-                        &GlobalContext, anyhow!("Unable to heal temporary credentials from peer site {} -> {} : {}", latestPeerName, peerName, err),
-                        &format!("heal-user-{}", user), &[],
+                        &GlobalContext, anyhow!("Unable to heal temporary credentials from peer site {latestPeerName} -> {peerName} : {err}"),
+                        &format!("heal-user-{user}"), &[],
                     );
                 }
                 continue;
@@ -351,7 +351,7 @@ impl SiteReplicationSys {
                 })
                 .await
             {
-                replLogOnceIf(&GlobalContext, anyhow!("Unable to heal user from peer site {} -> {} : {}", latestPeerName, peerName, err), &format!("heal-user-{}", user), &[]);
+                replLogOnceIf(&GlobalContext, anyhow!("Unable to heal user from peer site {latestPeerName} -> {peerName} : {err}"), &format!("heal-user-{user}"), &[]);
             }
         }
         Ok(())

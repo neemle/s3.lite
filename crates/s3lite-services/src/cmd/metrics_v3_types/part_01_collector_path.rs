@@ -71,7 +71,7 @@ pub fn MetricType_toProm(mt: MetricType) -> prom::Kind {
         CounterMT => prom::Kind::Counter,
         GaugeMT => prom::Kind::Gauge,
         HistogramMT => prom::Kind::Counter,
-        _ => panic!("{}", format!("unknown metric type: {}", mt)),
+        _ => panic!("{}", format!("unknown metric type: {mt}")),
     }
 }
 
@@ -188,7 +188,7 @@ impl MetricValues {
         let name: MetricName = name.into();
         let mut desc = self.descriptors.get(&name).cloned().unwrap_or_else(|| panic!("metric has no description: {name}"));
 
-        if labels.len() % 2 != 0 {
+        if !labels.len().is_multiple_of(2) {
             panic!("labels must be a list of ordered key-value pairs");
         }
 
@@ -242,7 +242,7 @@ impl MetricValues {
     ) {
         let name: MetricName = name.into();
         if !self.descriptors.contains_key(&name) {
-            panic!("{}", format!("metric has no description: {}", name));
+            panic!("{}", format!("metric has no description: {name}"));
         }
         let dummyDesc = MetricDescription::default();
         let metricsV2 = getHistogramMetrics(hist, dummyDesc, false, false);
@@ -255,7 +255,7 @@ impl MetricValues {
 
             // If a bucket filter is provided, only add metrics for the given
             // buckets.
-            if bucketFilter.len() > 0
+            if !bucketFilter.is_empty()
                 && !bucketFilter.contains(&metric.VariableLabels.get("bucket").cloned().unwrap_or_default())
             {
                 continue;

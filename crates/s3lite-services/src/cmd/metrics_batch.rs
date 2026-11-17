@@ -127,7 +127,7 @@ impl realtimeMetrics {
                 }
             }
         }
-        if other.ByHost.len() != 0 {
+        if !other.ByHost.is_empty() {
             // maps.Copy(metrics.ByHost, other.ByHost)
             for (k, v) in other.ByHost.iter() {
                 metrics.ByHost.insert(k.clone(), v.clone());

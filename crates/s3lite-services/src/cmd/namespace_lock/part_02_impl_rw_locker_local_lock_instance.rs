@@ -105,5 +105,5 @@ pub fn getSource(n: usize) -> String {
         .map_or_else(|| "<unknown>".to_string(), |f| f.to_string_lossy().to_string());
     let lineNum = loc.line();
 
-    format!("[{}:{}:{}()]", filename, lineNum, funcName)
+    format!("[{filename}:{lineNum}:{funcName}()]")
 }

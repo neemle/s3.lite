@@ -43,10 +43,10 @@ pub fn logBucketConfigReplication(ctx: &Ctx, bucket: &str, file: &str, reason: &
 pub fn initialBucketConfigReplicationEvent(repl: &ReplState, mut meta: BucketMetadata, file: &str) -> Result<(madmin::SRBucketMeta, bool)> {
     let name = meta.Name.clone();
     let created = meta.Created.clone();
-    let lockEnabled = meta.ObjectLockConfigXML.len() != 0;
+    let lockEnabled = !meta.ObjectLockConfigXML.is_empty();
     let (data, at) = replicatedBucketConfig(&mut meta, file);
     let state = newBucketConfigState(&name, file, data.unwrap().clone(), at.unwrap().clone(), created, lockEnabled)?;
-    if !state.candidate() || (state.data.len() == 0 && !repl.site_replication_metadata_tombstones.load(Ordering::SeqCst)) {
+    if !state.candidate() || (state.data.is_empty() && !repl.site_replication_metadata_tombstones.load(Ordering::SeqCst)) {
         return Ok((madmin::SRBucketMeta::default(), false));
     }
     Ok((newBucketConfigReplicationEvent(&name, file, &state), true))
@@ -85,14 +85,14 @@ pub fn bucketConfigStateFromInfo(bucket: &str, file: &str, meta: &madmin::SRBuck
     if let Some(payload) = &payload {
         data = base64::engine::general_purpose::STANDARD.decode(payload)?;
     }
-    let lockEnabled = meta.ObjectLockConfig.as_ref().is_some_and(|v| v.len() != 0);
+    let lockEnabled = meta.ObjectLockConfig.as_ref().is_some_and(|v| !v.is_empty());
     newBucketConfigState(bucket, file, data, at, meta.CreatedAt.clone(), lockEnabled)
 }
 
 pub fn newBucketConfigReplicationEvent(bucket: &str, file: &str, state: &bucketConfigState) -> madmin::SRBucketMeta {
     let mut event = madmin::SRBucketMeta { Bucket: bucket.to_string(), UpdatedAt: state.at.clone(), ..Default::default() };
     let mut payload: Option<String> = None;
-    if state.data.len() != 0 {
+    if !state.data.is_empty() {
         let encoded = base64::engine::general_purpose::STANDARD.encode(&state.data);
         payload = Some(encoded);
     }
@@ -131,7 +131,7 @@ pub fn latestBucketConfig(bucket: &str, file: &str, info: &srStatusInfo) -> (buc
     let mut found = false;
     if let Some(stats) = info.BucketStats.get(bucket) {
         for (id, status) in stats.iter() {
-            if !info.Sites.contains_key(id) || id == "" {
+            if !info.Sites.contains_key(id) || id.is_empty() {
                 continue;
             }
             let state = match bucketConfigStateFromInfo(bucket, file, &status.meta.SRBucketInfo) {
@@ -168,7 +168,7 @@ impl SiteReplicationSys {
         }
         let empty = HashMap::new();
         for (id, status) in info.BucketStats.get(bucket).unwrap_or(&empty).iter() {
-            if !info.Sites.contains_key(id) || id == "" {
+            if !info.Sites.contains_key(id) || id.is_empty() {
                 continue;
             }
             let target = &status.meta.SRBucketInfo;
@@ -177,7 +177,7 @@ impl SiteReplicationSys {
             // time; bucket healing covers that normal transient. Report only a
             // state that exists and still cannot be ordered.
             let currentOk = current.as_ref().cloned().unwrap_or_default();
-            if current.is_err() || (!currentOk.valid && (currentOk.data.len() != 0 || !currentOk.at.is_zero())) {
+            if current.is_err() || (!currentOk.valid && (!currentOk.data.is_empty() || !currentOk.at.is_zero())) {
                 logBucketConfigReplication(ctx, bucket, file, "indeterminate", currentOk.at.clone(), target.CreatedAt.clone(), &("unusable peer ".to_string() + id));
             }
             // Invalid existing state still needs a diagnosis when no source can
@@ -192,7 +192,7 @@ impl SiteReplicationSys {
             // Versioning can be normalized differently until Object Lock itself has
             // converged. Compare what this target would actually persist.
             let incoming = match newBucketConfigState(bucket, file, latest.data.clone(), latest.at.clone(), target.CreatedAt.clone(),
-                target.ObjectLockConfig.as_ref().is_some_and(|v| v.len() != 0)) {
+                target.ObjectLockConfig.as_ref().is_some_and(|v| !v.is_empty())) {
                 Ok(i) if i.candidate() => i,
                 _ => continue,
             };

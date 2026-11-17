@@ -26,7 +26,7 @@ pub async fn collectLocalMetrics(app: &AppState, types: madmin::MetricType, opts
     }
 
     let mut byHostName = app.rt.srv_addr.read().clone();
-    if opts.hosts.len() > 0 {
+    if !opts.hosts.is_empty() {
         let endpoints = app.rt.endpoints.read().clone();
         let localNodeName = app.rt.local_node_name.read().clone();
         let server = getLocalServerProperty(app, endpoints, Some(&http::Request { Host: localNodeName, ..Default::default() }), false).await;
@@ -111,7 +111,7 @@ pub async fn collectLocalMetrics(app: &AppState, types: madmin::MetricType, opts
         let gr = app.infra.grid.load();
         match &*gr {
             None => {
-                m.RealtimeMetrics.Errors.push(format!("{}: Grid not initialized", byHostName));
+                m.RealtimeMetrics.Errors.push(format!("{byHostName}: Grid not initialized"));
             }
             Some(gr) => {
                 let stats = gr.ConnStats();
@@ -135,7 +135,7 @@ pub async fn collectLocalDisksMetrics(disks: &HashSet<String>) -> HashMap<String
     let mut metrics: HashMap<String, madmin::DiskMetric> = HashMap::new();
     let storageInfo = objLayer.LocalStorageInfo(&GlobalContext, true).await;
     for d in storageInfo.Disks.iter() {
-        if disks.len() != 0
+        if !disks.is_empty()
             && !disks.contains(&d.Endpoint) {
                 continue;
             }

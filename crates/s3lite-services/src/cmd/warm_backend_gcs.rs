@@ -46,16 +46,16 @@ impl WarmBackend for warmBackendGCS {
 
 pub async fn newWarmBackendGCS(conf: madmin::TierGCS, tier: &str) -> Result<warmBackendGCS> {
     // Validation code
-    if conf.Creds == "" {
+    if conf.Creds.is_empty() {
         return Err(anyhow::anyhow!("empty credentials unsupported"));
     }
 
-    if conf.Bucket == "" {
+    if conf.Bucket.is_empty() {
         return Err(anyhow::anyhow!("no bucket name was provided"));
     }
 
     let credsJSON = String::from_utf8(conf.GetCredentialJSON()?)?;
-    let agent = format!("gcs-tier-{}/{}", tier, ReleaseTag);
+    let agent = format!("gcs-tier-{tier}/{ReleaseTag}");
     let options = tierClientOptions().with_user_agent(object_store::HeaderValue::from_str(&agent)?);
     let store = GoogleCloudStorageBuilder::new()
         .with_bucket_name(conf.Bucket.clone())

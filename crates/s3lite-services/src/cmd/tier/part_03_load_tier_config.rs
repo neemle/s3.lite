@@ -26,7 +26,7 @@ pub async fn loadTierConfig(app: &'static AppState, ctx: &Ctx, objAPI: &dyn Obje
     let format = u16::from_le_bytes([data[0], data[1]]);
     match format {
         tierConfigFormat => {}
-        _ => return Err(anyhow!("tierConfigInit: unknown format: {}", format)),
+        _ => return Err(anyhow!("tierConfigInit: unknown format: {format}")),
     }
 
     let cfg = NewTierConfigMgr(app);
@@ -35,7 +35,7 @@ pub async fn loadTierConfig(app: &'static AppState, ctx: &Ctx, objAPI: &dyn Obje
         tierConfigV1 | tierConfigVersion => {
             cfg.UnmarshalMsg(&data[4..])?;
         }
-        _ => return Err(anyhow!("tierConfigInit: unknown version: {}", version)),
+        _ => return Err(anyhow!("tierConfigInit: unknown version: {version}")),
     }
 
     Ok(cfg)

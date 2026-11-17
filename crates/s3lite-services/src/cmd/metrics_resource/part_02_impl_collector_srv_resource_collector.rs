@@ -47,8 +47,8 @@ pub fn prepareResourceMetrics(tele: &TeleState, rm: &ResourceMetric, subSys: Met
     });
 
     if requireAvgMax {
-        let avgName: MetricName = Cow::Owned(format!("{}_avg", name));
-        let avgHelp = format!("{} (avg)", help);
+        let avgName: MetricName = Cow::Owned(format!("{name}_avg"));
+        let avgHelp = format!("{help} (avg)");
         metrics.push(MetricV2 {
             Description: getResourceMetricDescription(subSys.clone(), avgName, avgHelp),
             Value: (rm.Avg * 100.0).round() / 100.0,
@@ -56,8 +56,8 @@ pub fn prepareResourceMetrics(tele: &TeleState, rm: &ResourceMetric, subSys: Met
             ..Default::default()
         });
 
-        let maxName: MetricName = Cow::Owned(format!("{}_max", name));
-        let maxHelp = format!("{} (max)", help);
+        let maxName: MetricName = Cow::Owned(format!("{name}_max"));
+        let maxHelp = format!("{help} (max)");
         metrics.push(MetricV2 {
             Description: getResourceMetricDescription(subSys.clone(), maxName, maxHelp),
             Value: rm.Max,

@@ -95,7 +95,7 @@ impl MetricsGroupV2 {
     // to return the new values and updated.
     pub async fn Get(&self) -> Vec<MetricV2> {
         let m = self.metricsCache.as_ref().unwrap().Get().unwrap_or_default();
-        if m.len() == 0 {
+        if m.is_empty() {
             return vec![];
         }
 

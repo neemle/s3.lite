@@ -29,7 +29,7 @@ pub fn checkBucketAndObjectNames(ctx: &Ctx, sys: &SysDirs, bucket: &str, object:
         return Err(BucketNameInvalid { Bucket: bucket.to_string(), ..Default::default() }.into());
     }
     // Verify if object is valid.
-    if object.len() == 0 {
+    if object.is_empty() {
         return Err(ObjectNameInvalid { Bucket: bucket.to_string(), Object: object.to_string(), ..Default::default() }.into());
     }
     if !IsValidObjectPrefix(object) {
@@ -61,7 +61,7 @@ pub fn checkListObjsArgs(ctx: &Ctx, sys: &SysDirs, bucket: &str, prefix: &str, m
 pub fn checkListMultipartArgs(ctx: &Ctx, sys: &SysDirs, bucket: &str, prefix: &str, keyMarker: &str, uploadIDMarker: &str, delimiter: &str) -> Result<()> {
     checkListObjsArgs(ctx, sys, bucket, prefix, keyMarker)?;
     // S3 ignores upload-id-marker when key-marker is absent.
-    if uploadIDMarker != "" && keyMarker != "" {
+    if !uploadIDMarker.is_empty() && !keyMarker.is_empty() {
         if HasSuffix(keyMarker, SlashSeparator) {
             return Err(InvalidUploadIDKeyCombination {
                 UploadIDMarker: uploadIDMarker.to_string(),
@@ -76,7 +76,7 @@ pub fn checkListMultipartArgs(ctx: &Ctx, sys: &SysDirs, bucket: &str, prefix: &s
             }
             .into());
         }
-        if let None = multipartMarkerTime(uploadIDMarker) {
+        if multipartMarkerTime(uploadIDMarker).is_none() {
             return Err(InvalidArgument {
                 Bucket: bucket.to_string(),
                 Object: keyMarker.to_string(),
@@ -154,7 +154,7 @@ pub fn checkPutObjectArgs(ctx: &Ctx, sys: &SysDirs, bucket: &str, object: &str) 
     }
 
     checkObjectNameForLengthAndSlash(bucket, object)?;
-    if object.len() == 0 || !IsValidObjectPrefix(object) {
+    if object.is_empty() || !IsValidObjectPrefix(object) {
         return Err(ObjectNameInvalid {
             Bucket: bucket.to_string(),
             Object: object.to_string(),

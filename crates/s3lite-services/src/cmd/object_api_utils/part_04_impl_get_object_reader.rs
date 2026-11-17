@@ -188,7 +188,7 @@ pub async fn compressSelfTest() {
     }
     let failOnErr = |err: Result<()>| {
         if let Err(err) = err {
-            logger::Fatal(anyhow::Error::new(SelfTestError::Failure), &format!("compress: error on self-test: {}", err), &[]);
+            logger::Fatal(anyhow::Error::new(SelfTestError::Failure), &format!("compress: error on self-test: {err}"), &[]);
         }
     };
     const skip: usize = (2 << 20) + 511;

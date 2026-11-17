@@ -52,7 +52,7 @@ pub async fn getCompressedOffsets(
     partSkip = offset - skipLength;
 
     // Load index and skip more if feasible.
-    if partSkip > 0 && oi.Parts.len() > firstPartIdx && oi.Parts[firstPartIdx].Index.len() > 0 {
+    if partSkip > 0 && oi.Parts.len() > firstPartIdx && !oi.Parts[firstPartIdx].Index.is_empty() {
         let (_, isEncrypted) = crypto::IsEncrypted(&oi.UserDefined);
         if isEncrypted {
             let dec = match decryptHeaders {
@@ -264,11 +264,10 @@ pub async fn NewGetObjectReader(
                 let mut inputReader = inputReader;
                 let mut cFns = cFns;
                 if isEncrypted {
-                    let copySource = h
+                    let copySource = !h
                         .get(xhttp::AmzServerSideEncryptionCopyCustomerAlgorithm)
                         .and_then(|v| v.first().map(std::string::String::as_str))
-                        .unwrap_or("")
-                        != "";
+                        .unwrap_or("").is_empty();
                     // Attach decrypter on inputReader
                     match DecryptBlocksRequestR(Box::new(SyncIoReader(inputReader)), &h, seqNum, firstPart, &oi, copySource).await {
                         Err(err) => {
@@ -345,11 +344,10 @@ pub async fn NewGetObjectReader(
             let h = h.clone();
             let mut oi = oi.clone();
             let fut: futures::future::BoxFuture<'static, Result<GetObjectReader>> = Box::pin(async move {
-                let copySource = h
+                let copySource = !h
                     .get(xhttp::AmzServerSideEncryptionCopyCustomerAlgorithm)
                     .and_then(|v| v.first().map(std::string::String::as_str))
-                    .unwrap_or("")
-                    != "";
+                    .unwrap_or("").is_empty();
 
                 // Attach decrypter on inputReader
                 let decrypted = match DecryptBlocksRequestR(Box::new(SyncIoReader(inputReader)), &h, seqNumber, partStart, &oi, copySource).await {

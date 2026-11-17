@@ -161,7 +161,7 @@ pub fn newDriveMetricsCache(app: &'static AppState) -> Arc<cachevalue::Cache<sto
         let totalDrives = onlineDrives.Merge(&offlineDrives);
 
         v = storageMetrics {
-            storageInfo: storageInfo,
+            storageInfo,
             onlineDrives: onlineDrives.Sum() as isize,
             offlineDrives: offlineDrives.Sum() as isize,
             totalDrives: totalDrives.Sum() as isize,
@@ -245,7 +245,7 @@ pub fn newMemoryMetricsCache(app: &'static AppState) -> Arc<cachevalue::Cache<ma
 
         for (_, hm) in &m.ByHost {
             if let Some(mem) = &hm.Metrics.Mem
-                && mem.Info.NodeCommon.Addr.len() > 0 {
+                && !mem.Info.NodeCommon.Addr.is_empty() {
                     v = mem.Info.clone();
                     break;
                 }
@@ -269,7 +269,7 @@ pub fn newClusterStorageInfoCache() -> Arc<cachevalue::Cache<storageMetrics>> {
         let (onlineDrives, offlineDrives) = getOnlineOfflineDisksStats(&storageInfo.Disks);
         let totalDrives = onlineDrives.Merge(&offlineDrives);
         let v = storageMetrics {
-            storageInfo: storageInfo,
+            storageInfo,
             onlineDrives: onlineDrives.Sum() as isize,
             offlineDrives: offlineDrives.Sum() as isize,
             totalDrives: totalDrives.Sum() as isize,

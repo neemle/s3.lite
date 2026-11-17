@@ -54,7 +54,7 @@ impl MetricsGroup {
     /// This is a helper to initialize the `ExtraLabels` field. The argument is a
     /// list of ordered label name and value pairs.
     pub fn AddExtraLabels(&mut self, labels: &[&str]) {
-        if labels.len() % 2 != 0 {
+        if !labels.len().is_multiple_of(2) {
             panic!("Labels must be an ordered list of name value pairs");
         }
         let mut i = 0;
@@ -119,7 +119,7 @@ impl MetricsGroup {
     }
 
     pub fn validate(&mut self) {
-        if self.Descriptors.len() == 0 {
+        if self.Descriptors.is_empty() {
             panic!("Descriptors must be set");
         }
 

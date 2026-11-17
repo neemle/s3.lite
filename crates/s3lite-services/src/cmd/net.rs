@@ -64,7 +64,7 @@ pub fn extractHostPort(hostAddr: &str) -> Result<(String, String)> {
     let mut scheme: String;
     let mut hostAddr = hostAddr.to_string();
 
-    if hostAddr == "" {
+    if hostAddr.is_empty() {
         return Err(anyhow!("unable to process empty address"));
     }
 
@@ -81,7 +81,7 @@ pub fn extractHostPort(hostAddr: &str) -> Result<(String, String)> {
 
     // Use the given parameter again if url.Parse()
     // didn't return any useful result.
-    if addr == "" {
+    if addr.is_empty() {
         addr = hostAddr;
         scheme = "http".to_string();
     }
@@ -132,7 +132,7 @@ pub fn sameLocalAddrs(addr1: &str, addr2: &str) -> Result<bool> {
     let (host2, port2) = extractHostPort(addr2)?;
 
 
-    let addr1Local: bool = if host1 == "" {
+    let addr1Local: bool = if host1.is_empty() {
         // If empty host means it is localhost
         true
     } else {
@@ -140,7 +140,7 @@ pub fn sameLocalAddrs(addr1: &str, addr2: &str) -> Result<bool> {
         isLocalHost(&host1, &port1, &port1)?
     };
 
-    let addr2Local: bool = if host2 == "" {
+    let addr2Local: bool = if host2.is_empty() {
         // If empty host means it is localhost
         true
     } else {
@@ -150,9 +150,5 @@ pub fn sameLocalAddrs(addr1: &str, addr2: &str) -> Result<bool> {
 
     // If both of addresses point to the same machine, check if
     // have the same port
-    if addr1Local && addr2Local
-        && port1 == port2 {
-            return Ok(true);
-        }
-    Ok(false)
+    Ok(addr1Local && addr2Local && port1 == port2)
 }

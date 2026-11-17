@@ -102,11 +102,11 @@ impl WarmBackend for warmBackendRemote {
 
 pub fn newWarmBackendSrv(repl: &ReplState, conf: madmin::TierSrv, tier: &str) -> Result<warmBackendRemote> {
     // Validation of credentials
-    if conf.AccessKey == "" || conf.SecretKey == "" {
+    if conf.AccessKey.is_empty() || conf.SecretKey.is_empty() {
         return Err(anyhow::anyhow!("both access and secret keys are required"));
     }
 
-    if conf.Bucket == "" {
+    if conf.Bucket.is_empty() {
         return Err(anyhow::anyhow!("no bucket name was provided"));
     }
 
@@ -124,13 +124,13 @@ pub fn newWarmBackendSrv(repl: &ReplState, conf: madmin::TierSrv, tier: &str) ->
     let host = u.host_str().unwrap_or("");
     let host = u.port().map_or_else(|| host.to_string(), |p| format!("{host}:{p}"));
     let client = s3c::New(&host, opts)?;
-    client.SetAppInfo(&format!("minio-tier-{}", tier), &ReleaseTag.to_string());
+    client.SetAppInfo(&format!("minio-tier-{tier}"), &ReleaseTag.to_string());
 
     let core = s3c::Core { Client: client.clone() };
     Ok(warmBackendRemote {
         warmBackendS3: warmBackendS3 {
-            client: client,
-            core: core,
+            client,
+            core,
             Bucket: conf.Bucket.clone(),
             Prefix: conf.Prefix.trim_end_matches(slashSeparator).to_string(),
             StorageClass: String::new(),

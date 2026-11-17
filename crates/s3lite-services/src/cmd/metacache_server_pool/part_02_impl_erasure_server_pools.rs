@@ -61,7 +61,7 @@ impl erasureServerPools {
             let r = set.readListingFileInfo(bucket, object).await;
             match r {
                 Ok((fi, absent)) => {
-                    let result = readResult { fi: fi, absent: absent };
+                    let result = readResult { fi, absent };
                     reads.insert(key, result.clone());
                     Ok(result)
                 }
@@ -116,7 +116,7 @@ impl erasureServerPools {
         // encode (closure in Go)
         let encode = |fi: FileInfo| -> Result<Option<metaCacheEntry>> {
             let mut xl = xlMetaV2::default();
-            if let Err(_) = xl.AddVersion(fi) {
+            if xl.AddVersion(fi).is_err() {
                 return Err(listingReadQuorumError(bucket, &object));
             }
             let mut entry = metaCacheEntry { name: name.clone(), reusable: true, ..Default::default() };
@@ -143,7 +143,7 @@ impl erasureServerPools {
             if let Some(ls) = entry.listingSet.as_ref().and_then(listingSetOf) {
                 let fi = reads[&(Arc::as_ptr(&ls) as usize)].fi.clone();
                 let mut xl = xlMetaV2::default();
-                if let Err(_) = xl.AddVersion(fi) {
+                if xl.AddVersion(fi).is_err() {
                     return Err(listingReadQuorumError(bucket, &object));
                 }
                 versions.push(xl.versions.clone());
@@ -231,7 +231,7 @@ impl erasureServerPools {
         for (i, j) in joined.into_iter().enumerate() {
             if let Err(e) = j {
                 // A panicked set task has no error of its own; its ended stream must not read as "no more entries".
-                errs.lock().unwrap()[i] = Some(anyhow!("set listing task failed: {}", e));
+                errs.lock().unwrap()[i] = Some(anyhow!("set listing task failed: {e}"));
             }
         }
 

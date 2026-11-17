@@ -57,7 +57,7 @@ impl erasureServerPools {
         }
 
         // Marker is set validate pre-condition.
-        if o.Marker != "" && o.Prefix != "" {
+        if !o.Marker.is_empty() && !o.Prefix.is_empty() {
             // Marker not common with prefix is not implemented. Send an empty response
             if !HasPrefix(&o.Marker, &o.Prefix) {
                 return (entries, Some(z.listPathShortcutEOF(ctx, &o.Bucket).await));
@@ -80,7 +80,7 @@ impl erasureServerPools {
         // If delimiter is slashSeparator we must return directories of
         // the non-recursive scan unless explicitly requested.
         o.IncludeDirectories = o.Separator == slashSeparator;
-        if (o.Separator == slashSeparator || o.Separator == "") && !o.Recursive {
+        if (o.Separator == slashSeparator || o.Separator.is_empty()) && !o.Recursive {
             o.Recursive = o.Separator != slashSeparator;
             o.Separator = slashSeparator.to_string();
         } else {
@@ -90,7 +90,7 @@ impl erasureServerPools {
 
         // Decode and get the optional list id from the marker.
         o.parseMarker();
-        if o.BaseDir == "" {
+        if o.BaseDir.is_empty() {
             o.BaseDir = baseDirFromPrefix(&o.Prefix);
         }
         o.Transient = o.Transient || isReservedOrInvalidBucket(&o.Bucket, false, z.sys());
@@ -105,7 +105,7 @@ impl erasureServerPools {
         // 3) Returning, with ID, stream from list.
         //
         // If we don't have a list id we must ask the server if it has a cache or create a new.
-        if o.ID != "" && !o.Transient {
+        if !o.ID.is_empty() && !o.Transient {
             // Create or ping with handout...
             let rpc = z.deps.notify.notification_sys.restClientFromHash(&pathJoin(&[&o.Bucket, &o.Prefix]));
             let mut c: Option<metacache> = None;
@@ -164,7 +164,7 @@ impl erasureServerPools {
             }
         }
 
-        if o.ID != "" && !o.Transient {
+        if !o.ID.is_empty() && !o.Transient {
             // We have an existing list ID, continue streaming.
             let mut lerr: Option<Error>;
             if o.Create {
@@ -252,7 +252,7 @@ impl erasureServerPools {
         let truncated = entries.len() as i64 > o.Limit as i64 || err.is_none();
         entries.truncate(o.Limit as usize);
         if !o.Transient && truncated {
-            if o.ID == "" {
+            if o.ID.is_empty() {
                 entries.listID = mustGetUUID();
             } else {
                 entries.listID = o.ID.clone();

@@ -100,11 +100,11 @@ impl NotificationSys {
     // Will return nil if client is local.
     pub fn restClientFromHash(&self, s: &str) -> Option<Arc<peerRESTClient>> {
         let sys = self;
-        if sys.peerClients.len() == 0 {
+        if sys.peerClients.is_empty() {
             return None;
         }
         let peerClients = &sys.allPeerClients;
-        if peerClients.len() == 0 {
+        if peerClients.is_empty() {
             return None;
         }
         let idx = xxhash_rust::xxh64::xxh64(s.as_bytes(), 0) % (peerClients.len() as u64);

@@ -102,7 +102,7 @@ impl erasureObjects {
     pub async fn guardReplicaContent(&self, ctx: &Ctx, bucket: &str, object: &str, incoming: ObjectInfo, openIncoming: replicaContentOpenFn) -> Result<()> {
         let er = self;
         let mut opts = ObjectOptions { VersionID: incoming.VersionID.clone(), NoLock: true, NoAuditLog: true, ReplicationRequest: true, ..Default::default() };
-        if opts.VersionID == "" {
+        if opts.VersionID.is_empty() {
             opts.VersionID = nullVersionID.to_string();
         }
         let stored = match er.getObjectInfo(bucket, object, &opts).await {
@@ -135,7 +135,7 @@ impl erasureServerPools {
     pub async fn guardReplicaContent(&self, ctx: &Ctx, bucket: &str, object: &str, incoming: ObjectInfo, openIncoming: replicaContentOpenFn) -> Result<()> {
         let z = self;
         let mut opts = ObjectOptions { VersionID: incoming.VersionID.clone(), NoLock: true, NoAuditLog: true, ReplicationRequest: true, ..Default::default() };
-        if opts.VersionID == "" {
+        if opts.VersionID.is_empty() {
             opts.VersionID = nullVersionID.to_string();
         }
         let copies = match z.objectPoolInfos(ctx, bucket, object, opts.clone()).await {

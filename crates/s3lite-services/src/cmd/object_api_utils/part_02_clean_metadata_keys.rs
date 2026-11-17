@@ -34,16 +34,16 @@ pub fn isStringEqual(s1: &str, s2: &str) -> bool {
 
 // Ignores all reserved bucket names or invalid bucket names.
 pub fn isReservedOrInvalidBucket(bucketEntry: &str, strict: bool, sys: &SysDirs) -> bool {
-    if bucketEntry == "" {
+    if bucketEntry.is_empty() {
         return true;
     }
 
     let bucketEntry = bucketEntry.strip_suffix(SlashSeparator).unwrap_or(bucketEntry);
     if strict {
-        if let Err(_) = bucketname::validate_strict(bucketEntry) {
+        if bucketname::validate_strict(bucketEntry).is_err() {
             return true;
         }
-    } else if let Err(_) = bucketname::validate(bucketEntry) {
+    } else if bucketname::validate(bucketEntry).is_err() {
         return true;
     }
     isSysMetaBucket(sys, bucketEntry) || isSysReservedBucket(bucketEntry)
@@ -138,17 +138,17 @@ pub fn excludeForCompression(header: &HeaderMap, object: &str, cfg: &compress::C
     }
 
     // Filter compression includes.
-    if cfg.Extensions.len() == 0 && cfg.MimeTypes.len() == 0 {
+    if cfg.Extensions.is_empty() && cfg.MimeTypes.is_empty() {
         // Nothing to filter, include everything.
         return false;
     }
 
-    if cfg.Extensions.len() > 0 && hasStringSuffixInSlice(objStr, &cfg.Extensions) {
+    if !cfg.Extensions.is_empty() && hasStringSuffixInSlice(objStr, &cfg.Extensions) {
         // Matched an extension to compress, do not exclude.
         return false;
     }
 
-    if cfg.MimeTypes.len() > 0 && hasPattern(&cfg.MimeTypes, contentType) {
+    if !cfg.MimeTypes.is_empty() && hasPattern(&cfg.MimeTypes, contentType) {
         // Matched an MIME type to compress, do not exclude.
         return false;
     }
@@ -189,7 +189,7 @@ pub fn hasPattern<S: AsRef<str>>(patterns: &[S], matchStr: &str) -> bool {
 // Returns the part file name which matches the partNumber and etag.
 pub fn getPartFile(entriesTrie: &trie::Trie, partNumber: i32, etag: &str) -> String {
     let mut partFile = String::new();
-    for m in entriesTrie.PrefixMatch(&format!("{:05}.{}.", partNumber, etag)) {
+    for m in entriesTrie.PrefixMatch(&format!("{partNumber:05}.{etag}.")) {
         partFile = m;
         break;
     }
@@ -197,7 +197,7 @@ pub fn getPartFile(entriesTrie: &trie::Trie, partNumber: i32, etag: &str) -> Str
 }
 
 pub fn partNumberToRangeSpec(oi: &ObjectInfo, partNumber: i32) -> Result<Option<HTTPRangeSpec>> {
-    if oi.Size == 0 || oi.Parts.len() == 0 {
+    if oi.Size == 0 || oi.Parts.is_empty() {
         return Ok(None);
     }
 

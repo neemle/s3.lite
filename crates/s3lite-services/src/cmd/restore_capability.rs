@@ -44,10 +44,10 @@ impl nativeRestoreUnreachableError {
     pub fn Error(&self) -> String {
         let e = self;
         let mut server = "a server of the cluster".to_string();
-        if e.server != "" {
+        if !e.server.is_empty() {
             server = "server ".to_string() + &e.server;
         }
-        format!("native restore is unavailable: {} is not reachable, so it cannot be shown to have stopped an older restore", server)
+        format!("native restore is unavailable: {server} is not reachable, so it cannot be shown to have stopped an older restore")
     }
 
     pub fn Unwrap(&self) -> &Error {
@@ -90,7 +90,7 @@ pub struct restorePeerClient {
 impl restoreCapabilityPeer for restorePeerClient {
     fn restoreServer(&self) -> String {
         let c = self;
-        c.peerRESTClient.as_ref().map(|p| p.host.String()).unwrap_or_default()
+        c.peerRESTClient.as_ref().map_or_default(|p| p.host.String())
     }
 
     fn restoreConnection(&self) -> (String, bool) {

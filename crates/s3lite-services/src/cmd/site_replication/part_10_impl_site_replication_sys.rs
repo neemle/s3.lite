@@ -121,11 +121,11 @@ impl SiteReplicationSys {
             if let Err(err) = self.removeFromDisk().await {
                 return Ok(madmin::ReplicateRemoveStatus {
                     Status: madmin::ReplicateRemoveStatusPartial.to_string(),
-                    ErrDetail: format!("unable to remove cluster-replication state on local: {}", err),
+                    ErrDetail: format!("unable to remove cluster-replication state on local: {err}"),
                     ..Default::default()
                 });
             }
-            if errdID != "" {
+            if !errdID.is_empty() {
                 let err = &errs[&errdID];
                 return Ok(madmin::ReplicateRemoveStatus {
                     Status: madmin::ReplicateRemoveStatusPartial.to_string(),
@@ -169,7 +169,7 @@ impl SiteReplicationSys {
         if !ok {
             return Err(errSRNotEnabled.clone().into());
         }
-        if rreq.RequestingDepID != "" {
+        if !rreq.RequestingDepID.is_empty() {
             // validate if requesting site is still part of site replication
             let mut foundRequestor = false;
             for (_, p) in snapshot.Peers.iter() {
@@ -222,7 +222,7 @@ impl SiteReplicationSys {
         }
 
         if let Err(err) = self.saveToDisk(state).await {
-            return Err(errSRBackendIssue(anyhow!("unable to save cluster-replication state to drive on {}: {}", ourName, err)).into());
+            return Err(errSRBackendIssue(anyhow!("unable to save cluster-replication state to drive on {ourName}: {err}")).into());
         }
         Ok(())
     }
@@ -265,7 +265,7 @@ impl SiteReplicationSys {
                     nRules.push(r.clone());
                 }
             }
-            if nRules.len() > 0 {
+            if !nRules.is_empty() {
                 config.Rules = nRules;
                 let configData = xml_Marshal(&config)?;
                 self.deps().buckets.bucket_metadata_sys.Update(&GlobalContext, &b.Name, bucketReplicationConfig, configData).await?;
@@ -296,7 +296,7 @@ pub fn getAdminClient(repl: &ReplState, endpoint: &str, accessKey: &str, secretK
     if repl.bucket_target_sys.isOffline(&epURL) {
         return Err(RemoteTargetConnectionErr {
             Endpoint: epURL.to_string(),
-            Err: Some(anyhow!("remote target is offline for endpoint {}", epURL)), ..Default::default()
+            Err: Some(anyhow!("remote target is offline for endpoint {epURL}")), ..Default::default()
         }
         .into());
     }
@@ -316,7 +316,7 @@ pub fn getS3Client(repl: &ReplState, pc: &madmin::PeerSite) -> Result<s3_client:
     if repl.bucket_target_sys.isOffline(&ep) {
         return Err(RemoteTargetConnectionErr {
             Endpoint: ep.to_string(),
-            Err: Some(anyhow!("remote target is offline for endpoint {}", ep)), ..Default::default()
+            Err: Some(anyhow!("remote target is offline for endpoint {ep}")), ..Default::default()
         }
         .into());
     }

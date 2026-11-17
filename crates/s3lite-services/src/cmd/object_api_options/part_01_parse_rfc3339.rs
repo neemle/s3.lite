@@ -28,7 +28,7 @@ pub fn getDefaultOpts(header: &http::Header, copySource: bool, metadata: Option<
         opts.ProxyHeaderSet = true;
         opts.ProxyRequest = v.join("") == "true";
     }
-    opts.Speedtest = header.Get(globalObjectPerfUserMetadata) != "";
+    opts.Speedtest = !header.Get(globalObjectPerfUserMetadata).is_empty();
 
     if copySource {
         if crypto::SSECopy.IsRequested(header) {
@@ -71,7 +71,7 @@ pub async fn getOpts(buckets: &BucketsState, ctx: &Ctx, r: &http::Request, bucke
 
     let mut partNumber: i32 = 0;
     let pn = r.Form.Get(xhttp::PartNumber);
-    if pn != "" {
+    if !pn.is_empty() {
         partNumber = pn.parse::<i32>()?;
         if isMaxPartID(partNumber) {
             return Err(anyhow::Error::new(RequestError::InvalidMaxParts));
@@ -82,7 +82,7 @@ pub async fn getOpts(buckets: &BucketsState, ctx: &Ctx, r: &http::Request, bucke
     }
 
     let vid = r.Form.Get(xhttp::VersionID).trim().to_string();
-    if vid != "" && vid != nullVersionID
+    if !vid.is_empty() && vid != nullVersionID
         && let Err(_) = uuid::Uuid::parse_str(&vid) {
             return Err(InvalidVersionID {
                 Bucket: bucket.to_string(),
@@ -185,7 +185,7 @@ pub async fn getAndValidateAttributesOpts(buckets: &BucketsState, ctx: &Ctx, w: 
         }
 
         opts.ObjectAttributes = parseObjectAttributes(&r.Header);
-        if opts.ObjectAttributes.len() < 1 {
+        if opts.ObjectAttributes.is_empty() {
             apiErr = errorCodes.ToAPIErr(ErrInvalidAttributeName);
             argumentName = xhttp::AmzObjectAttributes.to_lowercase();
             valid = false;
@@ -234,7 +234,7 @@ pub fn parseObjectAttributes(h: &http::Header) -> HashSet<String> {
     let mut attributes: HashSet<String> = HashSet::new();
     for headerVal in h.Values(xhttp::AmzObjectAttributes) {
         for v in headerVal.trim().split(",") {
-            if v != "" {
+            if !v.is_empty() {
                 attributes.insert(v.to_string());
             }
         }
@@ -245,7 +245,7 @@ pub fn parseObjectAttributes(h: &http::Header) -> HashSet<String> {
 
 pub fn parseIntHeader(bucket: &str, object: &str, h: &http::Header, headerName: &str) -> Result<i32> {
     let stringInt = h.Get(headerName).trim().to_string();
-    if stringInt == "" {
+    if stringInt.is_empty() {
         return Ok(0);
     }
     match stringInt.parse::<i32>() {
@@ -253,7 +253,7 @@ pub fn parseIntHeader(bucket: &str, object: &str, h: &http::Header, headerName: 
         Err(err) => Err(InvalidArgument {
             Bucket: bucket.to_string(),
             Object: object.to_string(),
-            Err: Some(anyhow!("Unable to parse {}, value should be an integer", headerName)), ..Default::default()
+            Err: Some(anyhow!("Unable to parse {headerName}, value should be an integer")), ..Default::default()
         }
         .into()),
     }
@@ -261,7 +261,7 @@ pub fn parseIntHeader(bucket: &str, object: &str, h: &http::Header, headerName: 
 
 pub fn parseBoolHeader(bucket: &str, object: &str, h: &http::Header, headerName: &str) -> Result<bool> {
     let value = h.Get(headerName).trim().to_string();
-    if value != "" {
+    if !value.is_empty() {
         match value.as_str() {
             "true" => return Ok(true),
             "false" => {}
@@ -269,7 +269,7 @@ pub fn parseBoolHeader(bucket: &str, object: &str, h: &http::Header, headerName:
                 return Err(InvalidArgument {
                     Bucket: bucket.to_string(),
                     Object: object.to_string(),
-                    Err: Some(anyhow!("Unable to parse {}, value should be either 'true' or 'false'", headerName)), ..Default::default()
+                    Err: Some(anyhow!("Unable to parse {headerName}, value should be either 'true' or 'false'")), ..Default::default()
                 }
                 .into());
             }
@@ -283,7 +283,7 @@ pub async fn delOpts(buckets: &BucketsState, ctx: &Ctx, r: &http::Request, bucke
 
     let mut deletePrefix = false;
     let d = r.Header.Get(xhttp::SrvForceDelete);
-    if d != "" {
+    if !d.is_empty() {
         match crate::domain::kernel::parse::parse_bool(&d) {
             Ok(b) => deletePrefix = b,
             Err(err) => return Err(err.into()),
@@ -301,7 +301,7 @@ pub async fn delOpts(buckets: &BucketsState, ctx: &Ctx, r: &http::Request, bucke
     // only at bucket level instead.
     opts.VersionSuspended = vc.Suspended();
     // For directory objects, delete `null` version permanently.
-    if isDirObject(object) && opts.VersionID == "" {
+    if isDirObject(object) && opts.VersionID.is_empty() {
         opts.VersionID = nullVersionID.to_string();
     }
 
@@ -310,7 +310,7 @@ pub async fn delOpts(buckets: &BucketsState, ctx: &Ctx, r: &http::Request, bucke
         opts.DeleteMarker = delMarker;
 
         let mtime = r.Header.Get(xhttp::SrvSourceMTime).trim().to_string();
-        if mtime != "" {
+        if !mtime.is_empty() {
             match parseRFC3339(&mtime) {
                 Ok(t) => opts.MTime = t,
                 Err(err) => {
@@ -340,11 +340,11 @@ pub async fn putOpts(buckets: &BucketsState, ctx: &Ctx, bucket: &str, object: &s
     let vid = vid.trim().to_string();
     // A caller-chosen version ID writes that version in place. Only trusted
     // replication may recreate a source version under its original ID.
-    if vid != "" && !trustedReplication {
+    if !vid.is_empty() && !trustedReplication {
         return Err(anyhow::Error::new(AuthTokenError::Authentication));
     }
-    if vid != "" && vid != nullVersionID {
-        if let Err(_) = uuid::Uuid::parse_str(&vid) {
+    if !vid.is_empty() && vid != nullVersionID {
+        if uuid::Uuid::parse_str(&vid).is_err() {
             return Err(InvalidVersionID {
                 Bucket: bucket.to_string(),
                 Object: object.to_string(),
@@ -378,7 +378,7 @@ pub async fn putOpts(buckets: &BucketsState, ctx: &Ctx, bucket: &str, object: &s
     opts.VersionSuspended = versionSuspended;
 
     // For directory objects skip creating new versions.
-    if isDirObject(object) && vid == "" {
+    if isDirObject(object) && vid.is_empty() {
         opts.VersionID = nullVersionID.to_string();
     }
 

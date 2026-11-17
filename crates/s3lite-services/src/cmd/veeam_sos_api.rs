@@ -142,10 +142,7 @@ pub const capacityXMLObject: &str = ".system-d26a9498-cb7c-4a87-a44a-8ae204f5ba6
 pub const veeamAgentSubstr: &str = "APN/1.0 Veeam/1.0";
 
 pub fn isVeeamSOSAPIObject(object: &str) -> bool {
-    match object {
-        systemXMLObject | capacityXMLObject => true,
-        _ => false,
-    }
+    matches!(object, systemXMLObject | capacityXMLObject)
 }
 
 // isVeeamClient - returns true if the request is from Veeam client.

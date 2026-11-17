@@ -49,8 +49,8 @@ pub fn hasSpaceFor(rt: &RuntimeState, di: &[Option<DiskInfo>], mut size: i64) ->
         let mut errs: Vec<anyhow::Error> = Vec::new();
         for (index, disk) in di.iter().enumerate() {
             match disk {
-                None => errs.push(anyhow::anyhow!("disk[{}]: offline", index)),
-                Some(disk) if disk.Error != "" => {
+                None => errs.push(anyhow::anyhow!("disk[{index}]: offline")),
+                Some(disk) if !disk.Error.is_empty() => {
                     errs.push(anyhow::anyhow!("disk {}: {}", disk.Endpoint, disk.Error))
                 }
                 Some(disk) if disk.Total == 0 => {

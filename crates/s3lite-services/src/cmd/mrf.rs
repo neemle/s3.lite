@@ -106,7 +106,7 @@ impl mrfState {
         self.opChRx.lock().await.close();
         self.closed.store(1, Ordering::SeqCst);
 
-        if self.opChRx.lock().await.len() > 0 {
+        if !self.opChRx.lock().await.is_empty() {
             healingLogEvent(&Ctx::background(), &format!("Saving MRF healing data ({} entries)", self.opChRx.lock().await.len()), &[]);
         }
 
@@ -153,11 +153,11 @@ impl mrfState {
             // Read resync meta header
             match u16::from_le_bytes([data[0], data[1]]) {
                 healMRFMetaFormat => {}
-                v => return Err(anyhow!("heal mrf: unknown format: {}", v)),
+                v => return Err(anyhow!("heal mrf: unknown format: {v}")),
             }
             match u16::from_le_bytes([data[2], data[3]]) {
                 healMRFMetaVersionV1 => {}
-                v => return Err(anyhow!("heal mrf: unknown version: {}", v)),
+                v => return Err(anyhow!("heal mrf: unknown version: {v}")),
             }
 
             let mut rest = Vec::new();
@@ -187,7 +187,7 @@ impl mrfState {
             if tokio::io::AsyncReadExt::read_to_end(&mut rc, &mut rcBytes).await.is_err() {
                 continue;
             }
-            if let Err(_) = loadMRF(Box::new(std::io::Cursor::new(rcBytes)), self.opCh.clone()).await {
+            if loadMRF(Box::new(std::io::Cursor::new(rcBytes)), self.opCh.clone()).await.is_err() {
                 continue;
             }
             // finally delete the file after processing mrf entries
@@ -256,9 +256,9 @@ impl mrfState {
                 scan = madmin::HealDeepScan;
             }
 
-            if u.Object == "" {
+            if u.Object.is_empty() {
                 let _ = healBucket(&bgHeal, &u.Bucket, scan).await; // Go ignores the returned error
-            } else if u.Versions.len() > 0 {
+            } else if !u.Versions.is_empty() {
                 let vers = u.Versions.len() / 16;
                 if vers > 0 {
                     for i in 0..vers {

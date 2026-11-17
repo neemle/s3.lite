@@ -84,8 +84,8 @@ impl SiteReplicationSys {
                 .await
             {
                 replLogOnceIf(
-                    &GlobalContext, anyhow!("Unable to heal group from peer site {} -> site {} : {}", latestPeerName, peerName, err),
-                    &format!("heal-group-{}", group), &[],
+                    &GlobalContext, anyhow!("Unable to heal group from peer site {latestPeerName} -> site {peerName} : {err}"),
+                    &format!("heal-group-{group}"), &[],
                 );
             }
         }

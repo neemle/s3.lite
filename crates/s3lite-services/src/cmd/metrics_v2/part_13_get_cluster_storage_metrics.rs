@@ -257,7 +257,7 @@ pub fn collectMetric(metric: MetricV2, labels: Vec<String>, values: Vec<String>,
         match sample.validate() {
             // Enable for debugging
             Err(err) if *serverDebugLog => {
-                bugLogIf(&GlobalContext, anyhow!("unable to validate prometheus metric ({}) {:?}", err, values), &[]);
+                bugLogIf(&GlobalContext, anyhow!("unable to validate prometheus metric ({err}) {values:?}"), &[]);
             }
             Err(_) => {}
             Ok(()) => out.push(sample),

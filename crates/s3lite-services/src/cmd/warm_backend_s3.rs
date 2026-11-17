@@ -20,7 +20,7 @@ pub struct warmBackendS3 {
 impl warmBackendS3 {
     pub fn ToObjectError(&self, err: Option<anyhow::Error>, params: &[&str]) -> Option<anyhow::Error> {
         let mut object = "";
-        if params.len() >= 1 {
+        if !params.is_empty() {
             object = params[0];
         }
 
@@ -29,7 +29,7 @@ impl warmBackendS3 {
 
     pub fn getDest(&self, object: &str) -> String {
         let mut destObj = object.to_string();
-        if self.Prefix != "" {
+        if !self.Prefix.is_empty() {
             destObj = format!("{}/{}", self.Prefix, object);
         }
         destObj
@@ -58,7 +58,7 @@ impl WarmBackend for warmBackendS3 {
     async fn Get(&self, object: &str, rv: remoteVersionID, opts: WarmBackendGetOpts) -> Result<Box<dyn tokio::io::AsyncRead + Unpin + Send>> {
         let mut gopts = s3_client::GetObjectOptions::default();
 
-        if rv.0 != "" {
+        if !rv.0.is_empty() {
             gopts.VersionID = rv.0.clone();
         }
         if opts.startOffset >= 0 && opts.length > 0
@@ -75,7 +75,7 @@ impl WarmBackend for warmBackendS3 {
 
     async fn Remove(&self, object: &str, rv: remoteVersionID) -> Result<()> {
         let mut ropts = s3_client::RemoveObjectOptions::default();
-        if rv.0 != "" {
+        if !rv.0.is_empty() {
             ropts.VersionID = rv.0.clone();
         }
         let err = self.client.RemoveObject(&GlobalContext, &self.Bucket, &self.getDest(object), ropts).await.err();
@@ -87,7 +87,7 @@ impl WarmBackend for warmBackendS3 {
             Ok(r) => r,
             Err(err) => return Err(self.ToObjectError(Some(err), &[]).unwrap()),
         };
-        Ok(result.CommonPrefixes.len() > 0 || result.Contents.len() > 0)
+        Ok(!result.CommonPrefixes.is_empty() || !result.Contents.is_empty())
     }
 }
 
@@ -95,13 +95,13 @@ pub fn newWarmBackendS3(repl: &ReplState, conf: madmin::TierS3, tier: &str) -> R
     let u = url::Url::parse(&conf.Endpoint)?;
 
     // Validation code
-    if conf.AWSRoleWebIdentityTokenFile == "" && conf.AWSRoleARN != "" || conf.AWSRoleWebIdentityTokenFile != "" && conf.AWSRoleARN == "" {
+    if conf.AWSRoleWebIdentityTokenFile.is_empty() && !conf.AWSRoleARN.is_empty() || !conf.AWSRoleWebIdentityTokenFile.is_empty() && conf.AWSRoleARN.is_empty() {
         return Err(anyhow::anyhow!("both the token file and the role ARN are required"));
-    } else if conf.AccessKey == "" && conf.SecretKey != "" || conf.AccessKey != "" && conf.SecretKey == "" {
+    } else if conf.AccessKey.is_empty() && !conf.SecretKey.is_empty() || !conf.AccessKey.is_empty() && conf.SecretKey.is_empty() {
         return Err(anyhow::anyhow!("both the access and secret keys are required"));
-    } else if conf.AWSRole && (conf.AWSRoleWebIdentityTokenFile != "" || conf.AWSRoleARN != "" || conf.AccessKey != "" || conf.SecretKey != "") {
+    } else if conf.AWSRole && (!conf.AWSRoleWebIdentityTokenFile.is_empty() || !conf.AWSRoleARN.is_empty() || !conf.AccessKey.is_empty() || !conf.SecretKey.is_empty()) {
         return Err(anyhow::anyhow!("AWS Role cannot be activated with static credentials or the web identity token file"));
-    } else if conf.Bucket == "" {
+    } else if conf.Bucket.is_empty() {
         return Err(anyhow::anyhow!("no bucket name was provided"));
     }
 
@@ -114,9 +114,9 @@ pub fn newWarmBackendS3(repl: &ReplState, conf: madmin::TierS3, tier: &str) -> R
             },
             ..Default::default()
         }))
-    } else if conf.AWSRoleWebIdentityTokenFile != "" && conf.AWSRoleARN != "" {
+    } else if !conf.AWSRoleWebIdentityTokenFile.is_empty() && !conf.AWSRoleARN.is_empty() {
         let mut sessionName = conf.AWSRoleSessionName.clone();
-        if sessionName == "" {
+        if sessionName.is_empty() {
             // RoleSessionName has a limited set of characters (https://docs.aws.amazon.com/STS/latest/APIReference/API_AssumeRole.html)
             sessionName = "minio-tier-".to_string() + &mustGetUUID();
         }
@@ -133,7 +133,7 @@ pub fn newWarmBackendS3(repl: &ReplState, conf: madmin::TierS3, tier: &str) -> R
             ..Default::default()
         };
         credentials::New(Box::new(s3WebIdentityIAM))
-    } else if conf.AccessKey != "" && conf.SecretKey != "" {
+    } else if !conf.AccessKey.is_empty() && !conf.SecretKey.is_empty() {
         credentials::NewStaticV4(&conf.AccessKey, &conf.SecretKey, "")
     } else {
         return Err(anyhow::anyhow!("insufficient parameters for S3 backend authentication"));
@@ -148,12 +148,12 @@ pub fn newWarmBackendS3(repl: &ReplState, conf: madmin::TierS3, tier: &str) -> R
     let host = u.host_str().unwrap_or("");
     let host = u.port().map_or_else(|| host.to_string(), |p| format!("{host}:{p}"));
     let client = s3_client::New(&host, opts)?;
-    client.SetAppInfo(&format!("s3-tier-{}", tier), &ReleaseTag.to_string());
+    client.SetAppInfo(&format!("s3-tier-{tier}"), &ReleaseTag.to_string());
 
     let core = s3_client::Core { Client: client.clone() };
     Ok(warmBackendS3 {
-        client: client,
-        core: core,
+        client,
+        core,
         Bucket: conf.Bucket.clone(),
         Prefix: conf.Prefix.trim_end_matches(slashSeparator).to_string(),
         StorageClass: conf.StorageClass.clone(),

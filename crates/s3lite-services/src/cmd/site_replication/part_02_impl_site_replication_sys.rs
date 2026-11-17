@@ -55,7 +55,7 @@ impl SiteReplicationSys {
             psi.push(PeerSiteInfo {
                 PeerSite: v.clone(),
                 DeploymentID: info.DeploymentID.clone(),
-                Empty: buckets.len() == 0,
+                Empty: buckets.is_empty(),
                 selfSite: info.DeploymentID == globalDeploymentID(),
                 Replicated: false,
             });
@@ -116,12 +116,12 @@ impl SiteReplicationSys {
 
         // For this `add` API, either all clusters must be empty or the local
         // cluster must be the only one having some buckets.
-        if localHasBuckets && nonLocalPeerWithBuckets != "" {
+        if localHasBuckets && !nonLocalPeerWithBuckets.is_empty() {
             return Err(errSRInvalidRequest(anyhow!("only one cluster may have data when configuring site replication")).into());
         }
 
-        if !localHasBuckets && nonLocalPeerWithBuckets != "" {
-            return Err(errSRInvalidRequest(anyhow!("please send your request to the cluster containing data/buckets: {}", nonLocalPeerWithBuckets)).into());
+        if !localHasBuckets && !nonLocalPeerWithBuckets.is_empty() {
+            return Err(errSRInvalidRequest(anyhow!("please send your request to the cluster containing data/buckets: {nonLocalPeerWithBuckets}")).into());
         }
 
         // FIXME: Ideally, we also need to check if there are any global IAM
@@ -143,7 +143,7 @@ impl SiteReplicationSys {
             Err(err) if err_eq(&err, &IamError::NoSuchServiceAccount) => {
                 let (_, sk) = match auth::GenerateCredentials() {
                     Ok(v) => v,
-                    Err(err) => return Err(errSRServiceAccount(anyhow!("unable to create local service account: {}", err)).into()),
+                    Err(err) => return Err(errSRServiceAccount(anyhow!("unable to create local service account: {err}")).into()),
                 };
                 secretKey = sk;
                 svcCred = match self.deps().iam.iam_sys
@@ -161,7 +161,7 @@ impl SiteReplicationSys {
                     .await
                 {
                     Ok((c, _)) => c,
-                    Err(err) => return Err(errSRServiceAccount(anyhow!("unable to create local service account: {}", err)).into()),
+                    Err(err) => return Err(errSRServiceAccount(anyhow!("unable to create local service account: {err}")).into()),
                 };
             }
             Ok((sa, _)) => {
@@ -265,7 +265,7 @@ impl SiteReplicationSys {
         if let Err(err) = self.saveToDisk(state).await {
             return Ok(madmin::ReplicateAddStatus {
                 Status: madmin::ReplicateAddStatusPartial.to_string(),
-                ErrDetail: format!("unable to save cluster-replication state on local: {}", err),
+                ErrDetail: format!("unable to save cluster-replication state on local: {err}"),
                 ..Default::default()
             });
         }
@@ -295,7 +295,7 @@ impl SiteReplicationSys {
                 break;
             }
         }
-        if ourName == "" {
+        if ourName.is_empty() {
             return Err(errSRSelfNotFound.clone().into());
         }
 
@@ -319,7 +319,7 @@ impl SiteReplicationSys {
             }
         let sa = match r {
             Ok((sa, _)) => sa,
-            Err(err) => return Err(errSRServiceAccount(anyhow!("unable to create service account on {}: {}", ourName, err)).into()),
+            Err(err) => return Err(errSRServiceAccount(anyhow!("unable to create service account on {ourName}: {err}")).into()),
         };
 
         let prevPeers = self.cloneState().Peers;
@@ -342,7 +342,7 @@ impl SiteReplicationSys {
             UpdatedAt: arg.UpdatedAt,
         };
         if let Err(err) = self.saveToDisk(state).await {
-            return Err(errSRBackendIssue(anyhow!("unable to save cluster-replication state to drive on {}: {}", ourName, err)).into());
+            return Err(errSRBackendIssue(anyhow!("unable to save cluster-replication state to drive on {ourName}: {err}")).into());
         }
         if !repl.site_replicator_cred.IsValid() {
             repl.site_replicator_cred.Set(&sa.SecretKey);

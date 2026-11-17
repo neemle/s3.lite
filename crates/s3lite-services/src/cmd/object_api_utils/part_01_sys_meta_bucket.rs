@@ -66,7 +66,7 @@ pub fn IsValidBucketName(bucket: &str) -> bool {
     let pieces: Vec<&str> = bucket.split(dnsDelimiter).collect();
     for piece in pieces.iter() {
         let piece = piece.as_bytes();
-        if piece.len() == 0 || piece[0] == b'-' || piece[piece.len() - 1] == b'-' {
+        if piece.is_empty() || piece[0] == b'-' || piece[piece.len() - 1] == b'-' {
             // Current piece has 0-length or starts or
             // ends with a hyphen.
             return false;

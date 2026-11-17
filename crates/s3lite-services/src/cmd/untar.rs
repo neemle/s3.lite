@@ -132,7 +132,7 @@ impl disconnectReader {
         if let Some(r) = d.as_mut() {
             return r.read(p);
         }
-        Err(std::io::Error::new(std::io::ErrorKind::Other, "reader closed"))
+        Err(std::io::Error::other("reader closed"))
     }
 
     pub fn Close(&self) -> Result<()> {
@@ -395,7 +395,7 @@ impl untarRun {
 
     fn streamErr(&self, err: std::io::Error) -> Error {
         let extra = if self.n > 0 { format!(" after {} successful object(s)", self.n) } else { String::new() };
-        anyhow!("tar file error: {}{}", err, extra)
+        anyhow!("tar file error: {err}{extra}")
     }
 }
 

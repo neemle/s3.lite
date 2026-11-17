@@ -93,7 +93,7 @@ fn bytesTrimSpace(b: &[u8]) -> &[u8] {
 
 pub fn validateStrictIAMPolicyWire(data: &[u8]) -> Result<Vec<u8>> {
     let trimmed = bytesTrimSpace(data);
-    if trimmed.len() == 0 || trimmed[0] != b'{' {
+    if trimmed.is_empty() || trimmed[0] != b'{' {
         return Err(policy::Errorf("policy must be a JSON object"));
     }
     // dec.DisallowUnknownFields() is expressed with #[serde(deny_unknown_fields)]
@@ -134,7 +134,7 @@ pub fn parsePolicySnapshotBytes(data: &[u8]) -> Result<policy::Policy> {
 pub fn validateStrictPrincipalWire(raw: &RawMessage) -> Result<()> {
     let rawStr: &str = raw.as_ref().map_or("", |r| r.get());
     let trimmed = bytesTrimSpace(rawStr.as_bytes());
-    if trimmed.len() == 0 || trimmed[0] != b'{' {
+    if trimmed.is_empty() || trimmed[0] != b'{' {
         return Ok(());
     }
     let mut dec = serde_json::Deserializer::from_slice(trimmed);
@@ -147,15 +147,15 @@ pub fn validateStrictPrincipalWire(raw: &RawMessage) -> Result<()> {
         Ok(_) => return Err(policy::Errorf("unexpected trailing JSON data in principal")),
         Err(err) => return Err(policy::Errorf(&err.to_string())),
     }
-    if bytesTrimSpace(pw.AWS.get().as_bytes()).len() == 0 {
-        return Err(policy::Errorf(&format!("invalid principal '{}'", rawStr)));
+    if bytesTrimSpace(pw.AWS.get().as_bytes()).is_empty() {
+        return Err(policy::Errorf(&format!("invalid principal '{rawStr}'")));
     }
     Ok(())
 }
 
 pub fn parseBucketPolicyStrictBytes(data: &[u8], bucket: &str) -> Result<policy::BucketPolicy> {
     let trimmed = bytesTrimSpace(data);
-    if trimmed.len() == 0 || trimmed[0] != b'{' {
+    if trimmed.is_empty() || trimmed[0] != b'{' {
         return Err(policy::Errorf("bucket policy must be a JSON object"));
     }
     let mut dec = serde_json::Deserializer::from_slice(trimmed);

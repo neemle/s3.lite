@@ -76,7 +76,7 @@ impl WordEncoder {
         // maxBase64Len = base64.StdEncoding.DecodedLen(maxContentLen) (padded: n / 4 * 3)
         const maxBase64Len: usize = maxContentLen / 4 * 3;
         // If the charset is not UTF-8 or if the content is short, do not bother splitting the encoded-word.
-        if !charset.eq_ignore_ascii_case("utf-8") || (s.len() + 2) / 3 * 4 <= maxContentLen {
+        if !charset.eq_ignore_ascii_case("utf-8") || s.len().div_ceil(3) * 4 <= maxContentLen {
             buf.push_str(&enc.encode(s));
             return;
         }
@@ -112,7 +112,7 @@ impl WordEncoder {
         while i < s.len() {
             let b = s[i];
             let (runeLen, encLen);
-            if b >= b' ' && b <= b'~' && b != b'=' && b != b'?' && b != b'_' {
+            if (b' '..=b'~').contains(&b) && b != b'=' && b != b'?' && b != b'_' {
                 runeLen = 1;
                 encLen = 1;
             } else {
@@ -171,14 +171,14 @@ fn runeLenAt(s: &[u8], i: usize) -> usize {
 fn writeQString(buf: &mut String, b: u8) {
     if b == b' ' {
         buf.push('_');
-    } else if b >= b' ' && b <= b'~' && b != b'=' && b != b'?' && b != b'_' {
+    } else if (b' '..=b'~').contains(&b) && b != b'=' && b != b'?' && b != b'_' {
         buf.push(b as char);
     } else {
-        buf.push_str(&format!("={:02X}", b));
+        buf.push_str(&format!("={b:02X}"));
     }
 }
 
 // needsEncoding reports whether s contains characters that require encoding.
 fn needsEncoding(s: &[u8]) -> bool {
-    s.iter().any(|&b| (b < b' ' || b > b'~') && b != b'\t')
+    s.iter().any(|&b| !(b' '..=b'~').contains(&b) && b != b'\t')
 }

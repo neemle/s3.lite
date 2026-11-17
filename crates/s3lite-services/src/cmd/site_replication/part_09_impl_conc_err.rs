@@ -43,7 +43,7 @@ pub type PeerActionFn<'a> = Box<dyn Fn(String, madmin::PeerInfo) -> BoxFuture<'a
 
 impl srState {
     pub fn toErrorFromErrMap(&self, errMap: &HashMap<String, Result<()>>, actionName: &str) -> Result<()> {
-        if errMap.len() == 0 {
+        if errMap.is_empty() {
             return Ok(());
         }
 
@@ -61,11 +61,11 @@ impl srState {
             let err = &errMap[d];
             match err {
                 Ok(()) => {
-                    msgs.push(format!("'{}' on site {} ({}): succeeded", actionName, name, d));
+                    msgs.push(format!("'{actionName}' on site {name} ({d}): succeeded"));
                     success += 1;
                 }
                 Err(err) => {
-                    msgs.push(format!("'{}' on site {} ({}): failed({})", actionName, name, d, err));
+                    msgs.push(format!("'{actionName}' on site {name} ({d}): failed({err})"));
                 }
             }
         }
@@ -78,8 +78,8 @@ impl srState {
     pub fn newConcErr(&self, errMap: HashMap<String, Result<()>>, actionName: &str) -> concErr {
         let summaryErr = self.toErrorFromErrMap(&errMap, actionName).err().map(Arc::new);
         concErr {
-            errMap: errMap,
-            summaryErr: summaryErr,
+            errMap,
+            summaryErr,
         }
     }
 

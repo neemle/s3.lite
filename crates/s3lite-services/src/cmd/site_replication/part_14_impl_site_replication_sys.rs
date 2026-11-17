@@ -93,7 +93,7 @@ impl SiteReplicationSys {
                 bms.Policy = meta.PolicyConfigJSON.clone();
                 bms.PolicyUpdatedAt = meta.PolicyConfigUpdatedAt;
 
-                if meta.TaggingConfigXML.len() > 0 {
+                if !meta.TaggingConfigXML.is_empty() {
                     let tagCfgStr = base64::engine::general_purpose::STANDARD.encode(&meta.TaggingConfigXML);
                     bms.Tags = Some(tagCfgStr);
                     bms.TagConfigUpdatedAt = meta.TaggingConfigUpdatedAt;
@@ -101,19 +101,19 @@ impl SiteReplicationSys {
                     bms.TagConfigUpdatedAt = meta.TaggingConfigUpdatedAt;
                 }
 
-                if meta.VersioningConfigXML.len() > 0 {
+                if !meta.VersioningConfigXML.is_empty() {
                     let versioningCfgStr = base64::engine::general_purpose::STANDARD.encode(&meta.VersioningConfigXML);
                     bms.Versioning = Some(versioningCfgStr);
                     bms.VersioningConfigUpdatedAt = meta.VersioningConfigUpdatedAt;
                 }
 
-                if meta.ObjectLockConfigXML.len() > 0 {
+                if !meta.ObjectLockConfigXML.is_empty() {
                     let objLockStr = base64::engine::general_purpose::STANDARD.encode(&meta.ObjectLockConfigXML);
                     bms.ObjectLockConfig = Some(objLockStr);
                     bms.ObjectLockConfigUpdatedAt = meta.ObjectLockConfigUpdatedAt;
                 }
 
-                if meta.QuotaConfigJSON.len() > 0 {
+                if !meta.QuotaConfigJSON.is_empty() {
                     let quotaConfigStr = base64::engine::general_purpose::STANDARD.encode(&meta.QuotaConfigJSON);
                     bms.QuotaConfig = Some(quotaConfigStr);
                     bms.QuotaConfigUpdatedAt = meta.QuotaConfigUpdatedAt;
@@ -121,7 +121,7 @@ impl SiteReplicationSys {
                     bms.QuotaConfigUpdatedAt = meta.QuotaConfigUpdatedAt;
                 }
 
-                if meta.EncryptionConfigXML.len() > 0 {
+                if !meta.EncryptionConfigXML.is_empty() {
                     let sseConfigStr = base64::engine::general_purpose::STANDARD.encode(&meta.EncryptionConfigXML);
                     bms.SSEConfig = Some(sseConfigStr);
                     bms.SSEConfigUpdatedAt = meta.EncryptionConfigUpdatedAt;
@@ -130,12 +130,12 @@ impl SiteReplicationSys {
                 }
 
                 bms.CorsConfigUpdatedAt = meta.CorsConfigUpdatedAt;
-                if meta.CorsConfigXML.len() > 0 {
+                if !meta.CorsConfigXML.is_empty() {
                     let corsConfigStr = base64::engine::general_purpose::STANDARD.encode(&meta.CorsConfigXML);
                     bms.CorsConfig = Some(corsConfigStr);
                 }
 
-                if meta.ReplicationConfigXML.len() > 0 {
+                if !meta.ReplicationConfigXML.is_empty() {
                     let rcfgXMLStr = base64::engine::general_purpose::STANDARD.encode(&meta.ReplicationConfigXML);
                     bms.ReplicationConfig = Some(rcfgXMLStr);
                     bms.ReplicationConfigUpdatedAt = meta.ReplicationConfigUpdatedAt;
@@ -321,7 +321,7 @@ impl SiteReplicationSys {
                         continue;
                     }
 
-                    if v.Credentials.ParentUser != "" && v.Credentials.ParentUser == self.deps().iam.active_cred.read().AccessKey {
+                    if !v.Credentials.ParentUser.is_empty() && v.Credentials.ParentUser == self.deps().iam.active_cred.read().AccessKey {
                         // skip all root user service accounts.
                         continue;
                     }

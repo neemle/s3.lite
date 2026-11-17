@@ -109,7 +109,7 @@ impl TierConfigMgr {
     // Empty returns if tier targets are empty
     pub fn Empty(&self) -> bool {
         // if config == nil { return true } -- receiver is never nil in Rust
-        self.ListTiers().len() == 0
+        self.ListTiers().is_empty()
     }
 
     // TierType returns the type of tier
@@ -152,25 +152,25 @@ impl TierConfigMgr {
             if creds.AWSRole {
                 cfg.S3.as_mut().unwrap().AWSRole = true;
             }
-            if creds.AWSRoleWebIdentityTokenFile != "" && creds.AWSRoleARN != "" {
+            if !creds.AWSRoleWebIdentityTokenFile.is_empty() && !creds.AWSRoleARN.is_empty() {
                 cfg.S3.as_mut().unwrap().AWSRoleARN = creds.AWSRoleARN.clone();
                 cfg.S3.as_mut().unwrap().AWSRoleWebIdentityTokenFile = creds.AWSRoleWebIdentityTokenFile.clone();
             }
-            if creds.AccessKey != "" && creds.SecretKey != "" {
+            if !creds.AccessKey.is_empty() && !creds.SecretKey.is_empty() {
                 cfg.S3.as_mut().unwrap().AccessKey = creds.AccessKey.clone();
                 cfg.S3.as_mut().unwrap().SecretKey = creds.SecretKey.clone();
             }
         } else if tierType == madmin::Azure {
-            if creds.SecretKey != "" {
+            if !creds.SecretKey.is_empty() {
                 cfg.Azure.as_mut().unwrap().AccountKey = creds.SecretKey.clone();
             }
-            if creds.AzSP.TenantID != "" {
+            if !creds.AzSP.TenantID.is_empty() {
                 cfg.Azure.as_mut().unwrap().SPAuth.TenantID = creds.AzSP.TenantID.clone();
             }
-            if creds.AzSP.ClientID != "" {
+            if !creds.AzSP.ClientID.is_empty() {
                 cfg.Azure.as_mut().unwrap().SPAuth.ClientID = creds.AzSP.ClientID.clone();
             }
-            if creds.AzSP.ClientSecret != "" {
+            if !creds.AzSP.ClientSecret.is_empty() {
                 cfg.Azure.as_mut().unwrap().SPAuth.ClientSecret = creds.AzSP.ClientSecret.clone();
             }
         } else if tierType == madmin::GCS {
@@ -180,7 +180,7 @@ impl TierConfigMgr {
             }
             cfg.GCS.as_mut().unwrap().Creds = base64::engine::general_purpose::URL_SAFE.encode(&creds.CredsJSON);
         } else if tierType == madmin::Srv {
-            if creds.AccessKey == "" || creds.SecretKey == "" {
+            if creds.AccessKey.is_empty() || creds.SecretKey.is_empty() {
                 return Err(Error::new(errTierMissingCredentials.clone()));
             }
             cfg.Srv.as_mut().unwrap().AccessKey = creds.AccessKey.clone();

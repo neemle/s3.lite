@@ -46,7 +46,7 @@ impl NotificationSys {
         let lastDayStats = std::mem::take(&mut *lastDayStats.lock().unwrap());
         for (i, stat) in lastDayStats.into_iter().enumerate() {
             if let Some(e) = &errs[i] {
-                peersLogOnceIf(ctx, Some(&anyhow!("failed to fetch last day tier stats: {}", e)), &sys.peerClients[i].as_ref().unwrap().host.String(), &[]);
+                peersLogOnceIf(ctx, Some(&anyhow!("failed to fetch last day tier stats: {e}")), &sys.peerClients[i].as_ref().unwrap().host.String(), &[]);
                 continue;
             }
             merged.merge(&stat);

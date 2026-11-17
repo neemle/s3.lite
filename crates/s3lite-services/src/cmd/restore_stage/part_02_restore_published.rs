@@ -212,14 +212,14 @@ impl erasureObjects {
             if errs[s].is_some() {
                 continue;
             }
-            if olds[s] == "" || (old != "" && olds[s] != old) {
+            if olds[s].is_empty() || (!old.is_empty() && olds[s] != old) {
                 old = String::new();
                 break;
             }
             old = olds[s].clone();
             cleanup[s] = targets[s].clone();
         }
-        if old != "" && old != st.dataDir {
+        if !old.is_empty() && old != st.dataDir {
             let _ = er.commitRenameDataDir(bucket, object, &old, &cleanup, 1).await;
         }
         if countErrs(&errs, None) < n {

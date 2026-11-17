@@ -54,7 +54,7 @@ impl CloudTier {
     pub fn getDest(&self, object: &str) -> String {
         match self.Prefix.as_str() {
             "" => object.to_string(),
-            p => format!("{}/{}", p, object),
+            p => format!("{p}/{object}"),
         }
     }
 
@@ -156,7 +156,7 @@ impl CloudTier {
     /// (container) is told from a missing object by the provider's message, access failures become `PrefixAccessDenied`.
     pub fn toObjectError(&self, err: object_store::Error, object: &str) -> anyhow::Error {
         let (bucket, object) = (self.Bucket.clone(), object.to_string());
-        let text = format!("{}", err);
+        let text = format!("{err}");
         let missingBucket = ["ContainerNotFound", "ContainerBeingDeleted", "NoSuchBucket", "bucket does not exist"];
         if missingBucket.iter().any(|m| text.contains(m)) {
             return anyhow::Error::new(BucketNotFound { Bucket: bucket, ..Default::default() });

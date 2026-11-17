@@ -53,7 +53,7 @@ impl SiteReplicationSys {
         for v in sites.Sites.iter() {
             if peer.DeploymentID == v.DeploymentID {
                 found = true;
-                if (!peer.SyncState.Empty() || peer.DefaultBandwidth.IsSet) && peer.Endpoint == "" {
+                if (!peer.SyncState.Empty() || peer.DefaultBandwidth.IsSet) && peer.Endpoint.is_empty() {
                     // peer.Endpoint may be "" if only sync state/bandwidth is being updated
                     break;
                 }
@@ -87,7 +87,7 @@ impl SiteReplicationSys {
         // --deployment-id is not passed
         let mut prevPeerInfo = madmin::PeerInfo::default();
         let mut pi = madmin::PeerInfo::default();
-        if peer.DeploymentID != "" {
+        if !peer.DeploymentID.is_empty() {
             pi = state.Peers.get(&peer.DeploymentID).cloned().unwrap_or_default();
             prevPeerInfo = pi.clone();
             if !peer.SyncState.Empty() {
@@ -95,7 +95,7 @@ impl SiteReplicationSys {
                 pi.SyncState = peer.SyncState.clone();
                 successMsg = format!("{}\n- sync state {} for peer {}", successMsg, peer.SyncState, peer.Name);
             }
-            if peer.Endpoint != "" {
+            if !peer.Endpoint.is_empty() {
                 // `admin replicate update` requested an endpoint change
                 pi.Endpoint = peer.Endpoint.clone();
                 successMsg = format!("{}\n- endpoint {} for peer {}", successMsg, peer.Endpoint, peer.Name);
@@ -129,7 +129,7 @@ impl SiteReplicationSys {
                 }
                 pi.ReplicateILMExpiry = false;
             }
-            successMsg = format!("{}\n- replicate-ilm-expiry: false", successMsg);
+            successMsg = format!("{successMsg}\n- replicate-ilm-expiry: false");
         }
         if opts.EnableILMExpiryReplication {
             for (_, pi) in state.Peers.iter_mut() {
@@ -142,7 +142,7 @@ impl SiteReplicationSys {
                 }
                 pi.ReplicateILMExpiry = true;
             }
-            successMsg = format!("{}\n- replicate-ilm-expiry: true", successMsg);
+            successMsg = format!("{successMsg}\n- replicate-ilm-expiry: true");
         }
         state.UpdatedAt = Timestamp::now();
 
@@ -156,7 +156,7 @@ impl SiteReplicationSys {
             // if individual deployment change like mode, endpoint, default bandwidth
             // send it to all sites. Else send the current node details to all sites
             // for ILM expiry flag update
-            let p: madmin::PeerInfo = if peer.DeploymentID != "" {
+            let p: madmin::PeerInfo = if !peer.DeploymentID.is_empty() {
                 pi.clone()
             } else {
                 v.clone()
@@ -194,23 +194,23 @@ impl SiteReplicationSys {
         if let Err(err) = self.saveToDisk(state).await {
             return Ok(madmin::ReplicateEditStatus {
                 Status: madmin::ReplicateAddStatusPartial.to_string(),
-                ErrDetail: format!("unable to save cluster-replication state on local: {}", err),
+                ErrDetail: format!("unable to save cluster-replication state on local: {err}"),
                 ..Default::default()
             });
         }
 
-        if peer.DeploymentID != ""
+        if !peer.DeploymentID.is_empty()
             && let Err(err) = self.updateTargetEndpoints(repl, &prevPeerInfo, &pi).await {
                 return Ok(madmin::ReplicateEditStatus {
                     Status: madmin::ReplicateAddStatusPartial.to_string(),
-                    ErrDetail: format!("unable to update peer targets on local: {}", err),
+                    ErrDetail: format!("unable to update peer targets on local: {err}"),
                     ..Default::default()
                 });
             }
 
         // set partial error message if remote site updates failed for few cases
-        if errs.len() > 0 {
-            successMsg = format!("{}\n- partially failed for few remote sites as they could be down/unreachable at the moment", successMsg);
+        if !errs.is_empty() {
+            successMsg = format!("{successMsg}\n- partially failed for few remote sites as they could be down/unreachable at the moment");
         }
         let result = madmin::ReplicateEditStatus {
             Success: true,
@@ -307,7 +307,7 @@ impl SiteReplicationSys {
             }
         }
         if let Err(err) = self.saveToDisk(state).await {
-            return Err(errSRBackendIssue(anyhow!("unable to save cluster-replication state to drive on {}: {}", ourName, err)).into());
+            return Err(errSRBackendIssue(anyhow!("unable to save cluster-replication state to drive on {ourName}: {err}")).into());
         }
         Ok(())
     }
@@ -326,7 +326,7 @@ impl SiteReplicationSys {
             state.UpdatedAt = arg.UpdatedAt;
             let name = state.Name.clone();
             if let Err(err) = self.saveToDisk(state).await {
-                return Err(errSRBackendIssue(anyhow!("unable to save cluster-replication state to drive on {}: {}", name, err)).into());
+                return Err(errSRBackendIssue(anyhow!("unable to save cluster-replication state to drive on {name}: {err}")).into());
             }
         }
         Ok(())

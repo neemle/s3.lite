@@ -131,7 +131,7 @@ pub fn ErrorRespToObjectError(err: impl crate::vendor::errors::IntoOwnedErr, par
     let mut bucket = "";
     let mut object = "";
     let mut versionID = "";
-    if params.len() >= 1 {
+    if !params.is_empty() {
         bucket = params[0];
     }
     if params.len() >= 2 {
@@ -190,14 +190,14 @@ pub fn ErrorRespToObjectError(err: impl crate::vendor::errors::IntoOwnedErr, par
             err = Error::new(BucketNotFound { Bucket: bucket.to_string(), ..Default::default() });
         }
         "NoSuchKey" => {
-            if object != "" {
+            if !object.is_empty() {
                 err = Error::new(ObjectNotFound { Bucket: bucket.to_string(), Object: object.to_string(), ..Default::default() });
             } else {
                 err = Error::new(BucketNotFound { Bucket: bucket.to_string(), ..Default::default() });
             }
         }
         "NoSuchVersion" => {
-            if object != "" {
+            if !object.is_empty() {
                 err = Error::new(ObjectNotFound { Bucket: bucket.to_string(), Object: object.to_string(), VersionID: versionID.to_string(), ..Default::default() });
             } else {
                 err = Error::new(BucketNotFound { Bucket: bucket.to_string(), ..Default::default() });
@@ -305,7 +305,7 @@ pub fn xmlDecoderRoot<R: Read, T: serde::de::DeserializeOwned>(body: &mut R, v: 
     }
     // No root element or a syntax error before it: reported by the decoder below
     if let Some(name) = xml::root_name(&raw).filter(|name| name != root) {
-        return Err(anyhow!("expected element type <{}> but have <{}>", root, name));
+        return Err(anyhow!("expected element type <{root}> but have <{name}>"));
     }
     xmlDecoder(&mut std::io::Cursor::new(raw), v, 0)
 }
@@ -318,7 +318,7 @@ pub fn goUUIDParseErr(s: &str) -> String {
             Some(p) if p.eq_ignore_ascii_case("urn:uuid:") => "invalid UUID format".to_string(),
             p => format!("invalid urn prefix: {:?}", p.unwrap_or(s)),
         },
-        n => format!("invalid UUID length: {}", n),
+        n => format!("invalid UUID length: {n}"),
     }
 }
 
@@ -341,7 +341,7 @@ impl hash::Closer for BodyReadCloser {
 // and will replace r.Body with a reader that checks the provided checksum
 pub fn validateLengthAndChecksum(r: &mut http::Request) -> bool {
     let mdFive = r.Header.Get(xhttp::ContentMD5);
-    if mdFive != "" {
+    if !mdFive.is_empty() {
         use base64::Engine;
         let want = match base64::engine::general_purpose::STANDARD.decode(&mdFive) {
             Ok(w) => w,

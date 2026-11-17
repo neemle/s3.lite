@@ -89,7 +89,7 @@ pub use crate::domain::kernel::objnames::pathClean;
 
 pub fn trimLeadingSlash(ep: &str) -> String {
     let mut ep = ep.to_string();
-    if ep.len() > 0 && ep.as_bytes()[0] == b'/' {
+    if !ep.is_empty() && ep.as_bytes()[0] == b'/' {
         // Path ends with '/' preserve it
         if ep.as_bytes()[ep.len() - 1] == b'/' && ep.len() > 1 {
             ep = pathx::clean(&ep);
@@ -197,7 +197,7 @@ pub fn lcpSuffix(strs: &[String]) -> String {
 
 pub fn lcp(strs: &[String], pre: bool) -> String {
     // short-circuit empty list
-    if strs.len() == 0 {
+    if strs.is_empty() {
         return String::new();
     }
     let mut xfix: Vec<u8> = strs[0].as_bytes().to_vec();
@@ -288,7 +288,7 @@ pub struct AuditLogOptions {
 pub fn auditLogInternal(ctx: &Ctx, mut opts: AuditLogOptions) {
     let ctx = ctx.clone();
     let ctx = &ctx;
-    if logger::AuditTargets().len() == 0 {
+    if logger::AuditTargets().is_empty() {
         return;
     }
 

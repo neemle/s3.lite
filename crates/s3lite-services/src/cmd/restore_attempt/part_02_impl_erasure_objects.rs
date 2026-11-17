@@ -18,7 +18,7 @@ impl erasureObjects {
     pub async fn readRestoreGeneration(&self, ctx: &Ctx, bucket: &str, object: &str, versionID: &str) -> Result<restoreGeneration> {
         let er = self;
         let mut versionID = versionID.to_string();
-        if versionID == "" {
+        if versionID.is_empty() {
             let (fi, _, _) = er.getObjectFileInfo(bucket, object, &ObjectOptions {
                 NoLock: true,
                 Transition: TransitionOptions { RestoreRequest: Some(Arc::new(RestoreObjectRequest::default())), ..Default::default() },
@@ -177,7 +177,7 @@ impl erasureObjects {
             // revisions and no quorum for either. A split that stays differs
             // only in restore fields, which the next write or reset resolves.
             if let Some(rerr) = restoreWriteGeneration(ctx, er, &r#gen, &fi, bucket, object, &|d: &FileInfo| d.Metadata.clone()).await {
-                storageLogIf(ctx, Some(&anyhow!("Unable to put back the restore status of {}/{}({}): {}", bucket, object, versionID, rerr)), &[]);
+                storageLogIf(ctx, Some(&anyhow!("Unable to put back the restore status of {bucket}/{object}({versionID}): {rerr}")), &[]);
             }
             return (oi, Some(toObjectErr(err, &[bucket, object])));
         }

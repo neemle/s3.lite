@@ -109,13 +109,13 @@ pub fn getOpenIDInfoFromClaimsWith(auth: &AuthCtx<'_>, claims: &HashMap<String, 
 
     info.ConfigName = cfgName.clone();
     let displayNameClaim = auth.iam.iam_sys.OpenIDConfig.read().GetUserReadableClaim(&cfgName);
-    if displayNameClaim != "" {
+    if !displayNameClaim.is_empty() {
         let name = claims.get(&displayNameClaim).and_then(|v| v.as_str()).unwrap_or("").to_string();
         info.DisplayName = name;
         info.DisplayNameClaim = displayNameClaim;
     }
     let idClaim = auth.iam.iam_sys.OpenIDConfig.read().GetUserIDClaim(&cfgName);
-    if idClaim != "" {
+    if !idClaim.is_empty() {
         let id = claims.get(&idClaim).and_then(|v| v.as_str()).unwrap_or("").to_string();
         info.UserID = id;
         info.UserIDClaim = idClaim;

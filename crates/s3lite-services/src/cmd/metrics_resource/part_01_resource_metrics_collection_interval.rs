@@ -91,10 +91,10 @@ pub fn init_metrics_resource(app: &'static AppState) {
     let tele: &'static TeleState = &app.tele;
     let interval = format!("{}s", resourceMetricsCollectionInterval.as_secs() as i64);
     *tele.resource_metrics_help_map.write() = HashMap::from([
-        (interfaceRxBytes, format!("Bytes received on the interface in {}", interval)),
-        (interfaceRxErrors, format!("Receive errors in {}", interval)),
-        (interfaceTxBytes, format!("Bytes transmitted in {}", interval)),
-        (interfaceTxErrors, format!("Transmit errors in {}", interval)),
+        (interfaceRxBytes, format!("Bytes received on the interface in {interval}")),
+        (interfaceRxErrors, format!("Receive errors in {interval}")),
+        (interfaceTxBytes, format!("Bytes transmitted in {interval}")),
+        (interfaceTxErrors, format!("Transmit errors in {interval}")),
         (totalMetric, "Total memory on the node".to_string()),
         (Cow::Borrowed(memUsed), "Used memory on the node".to_string()),
         (Cow::Borrowed(memUsedPerc), "Used memory percentage on the node".to_string()),
@@ -139,7 +139,7 @@ pub fn getResourceKey(name: &MetricName, labels: &HashMap<String, String>) -> St
     // e.g. reads_per_sec_{drive} inside the map
     let mut sfx = String::new();
     for v in labels.values() {
-        if sfx.len() > 0 {
+        if !sfx.is_empty() {
             sfx += "_";
         }
         sfx += v;
@@ -259,7 +259,7 @@ pub async fn collectLocalResourceMetrics(app: &AppState) {
     let m = collectLocalMetrics(app, types, &collectMetricsOpts::default()).await;
     for (_, hm) in m.ByHost.iter() {
         if let Some(net) = &hm.Metrics.Net
-            && net.NetStats.Name.len() > 0 {
+            && !net.NetStats.Name.is_empty() {
                 let stats = &net.NetStats;
                 let labels: HashMap<String, String> = HashMap::from([("interface".to_string(), stats.Name.clone())]);
                 updateResourceMetrics(tele, (interfaceSubsystem, interfaceRxBytes), stats.RxBytes as f64, &labels, true);
@@ -268,7 +268,7 @@ pub async fn collectLocalResourceMetrics(app: &AppState) {
                 updateResourceMetrics(tele, (interfaceSubsystem, interfaceTxErrors), stats.TxErrors as f64, &labels, true);
             }
         if let Some(mem) = &hm.Metrics.Mem
-            && mem.Info.NodeCommon.Addr.len() > 0 {
+            && !mem.Info.NodeCommon.Addr.is_empty() {
                 let labels: HashMap<String, String> = HashMap::new();
                 let stats = &mem.Info;
                 updateResourceMetrics(tele, (memSubsystem, totalMetric), stats.Total as f64, &labels, false);

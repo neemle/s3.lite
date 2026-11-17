@@ -28,8 +28,8 @@ use super::*;
 
 impl SiteReplicationSys {
     pub fn getDeplIDForEndpoint(&self, ep: &str) -> Result<String> {
-        if ep == "" {
-            return Err(anyhow!("no deployment id found for endpoint {}", ep));
+        if ep.is_empty() {
+            return Err(anyhow!("no deployment id found for endpoint {ep}"));
         }
         let _g = self.RLock();
         if !*self.enabled.read() {
@@ -40,7 +40,7 @@ impl SiteReplicationSys {
                 return Ok(peer.DeploymentID.clone());
             }
         }
-        Err(anyhow!("no deployment id found for endpoint {}", ep))
+        Err(anyhow!("no deployment id found for endpoint {ep}"))
     }
 
     pub async fn getSiteMetrics(&self) -> Result<madmin::SRMetricsSummary> {
@@ -121,7 +121,7 @@ impl SiteReplicationSys {
 pub fn mergeExpiryWithLCConfig(bucket: &str, meta: &BucketMetadata, expLCCfg: Option<&str>, updatedAt: Timestamp) -> Result<Vec<u8>> {
     let mut rMap: HashMap<String, lifecycle::Rule> = HashMap::new();
     let mut xmlName = Default::default();
-    if meta.LifecycleConfigXML.len() > 0 {
+    if !meta.LifecycleConfigXML.is_empty() {
         let lcCfg = lifecycle::Lifecycle::UnmarshalXMLBytes(&meta.LifecycleConfigXML)?;
         for rl in lcCfg.Rules.iter() {
             rMap.insert(rl.ID.clone(), rl.clone());
@@ -182,7 +182,7 @@ pub fn mergeExpiryWithLCConfig(bucket: &str, meta: &BucketMetadata, expLCCfg: Op
     }
 
     // no rules, return
-    if rules.len() == 0 {
+    if rules.is_empty() {
         return Ok(Vec::new());
     }
 
@@ -226,7 +226,7 @@ impl siteReplicatorCred {
     pub async fn Get(&self, iam: &IamState) -> Result<String> {
         let secretKey = self.secretKey.read().clone();
 
-        if secretKey != "" {
+        if !secretKey.is_empty() {
             return Ok(secretKey);
         }
 
@@ -240,6 +240,6 @@ impl siteReplicatorCred {
     }
 
     pub fn IsValid(&self) -> bool {
-        *self.secretKey.read() != ""
+        !(*self.secretKey.read()).is_empty()
     }
 }

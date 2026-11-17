@@ -21,7 +21,7 @@ pub use s3lite_types::reloc::locking::{LockContext, NsObjects};
 /// newNSLock - return a new name space lock map.
 pub fn newNSLock(isDistErasure: bool) -> Arc<nsLockMap> {
     let nsMutex = nsLockMap {
-        isDistErasure: isDistErasure,
+        isDistErasure,
         lockMap: PLMutex::new(HashMap::new()),
     };
     // (Go leaves lockMap nil for isDistErasure; an empty map is equivalent as it is never used)
@@ -245,8 +245,8 @@ impl nsLockMap {
                 }),
                 pathsJoinPrefix(volume, &pathRefs),
             );
-            return Arc::new(distLockInstance { rwMutex: drwmutex, opsID: opsID });
+            return Arc::new(distLockInstance { rwMutex: drwmutex, opsID });
         }
-        Arc::new(localLockInstance { ns: n.clone(), volume: volume.to_string(), paths: paths, opsID: opsID })
+        Arc::new(localLockInstance { ns: n.clone(), volume: volume.to_string(), paths, opsID })
     }
 }

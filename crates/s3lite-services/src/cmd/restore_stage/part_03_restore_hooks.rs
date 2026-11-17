@@ -254,7 +254,7 @@ impl erasureServerPools {
                     return Err(reset.error);
                 }
                 Err(mut err) => {
-                    if isErrObjectNotFound(&err) && opts.VersionID != "" {
+                    if isErrObjectNotFound(&err) && !opts.VersionID.is_empty() {
                         err = VersionNotFound { Bucket: bucket.to_string(), Object: decodeDirObject(object), VersionID: opts.VersionID.clone(), ..Default::default() }.into();
                     }
                     return Err(err);
@@ -270,7 +270,7 @@ impl erasureServerPools {
         }
         let er = z.serverPools[idx as usize].getHashedSet(object);
         if owner.is_none() {
-            if opts.VersionID == "" {
+            if opts.VersionID.is_empty() {
                 // Restore the version that is latest now, by its own ID.
                 let r#gen = er.readRestoreGeneration(ctx, bucket, object, "").await
                     .map_err(|err| toObjectErr(err, &[bucket, object]))?;

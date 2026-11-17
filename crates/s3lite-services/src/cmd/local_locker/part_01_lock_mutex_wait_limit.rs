@@ -106,7 +106,7 @@ impl localLocker {
 // listingRLock. Unknown or changed source formats retain immediate rejection;
 // Source is not a new wire contract or proof that the read will finish quickly.
 pub fn isListingReadLock(holders: &[lockRequesterInfo]) -> bool {
-    if holders.len() == 0 {
+    if holders.is_empty() {
         return false;
     }
     const prefix: &str = "[metacache-server-pool.go:";
@@ -116,11 +116,11 @@ pub fn isListingReadLock(holders: &[lockRequesterInfo]) -> bool {
             return false;
         }
         let line = &holder.Source[prefix.len()..holder.Source.len() - suffix.len()];
-        if line.len() == 0 || line.as_bytes()[0] == b'0' {
+        if line.is_empty() || line.as_bytes()[0] == b'0' {
             return false;
         }
         for c in line.chars() {
-            if c < '0' || c > '9' {
+            if !('0'..='9').contains(&c) {
                 return false;
             }
         }
@@ -131,7 +131,7 @@ pub fn isListingReadLock(holders: &[lockRequesterInfo]) -> bool {
 impl localLocker {
     pub async fn Lock(&self, ctx: CancellationToken, args: dsync::LockArgs) -> Result<bool> {
         if args.Resources.len() as i64 > maxDeleteList {
-            return Err(anyhow!("internal error: localLocker.Lock called with more than {} resources", maxDeleteList));
+            return Err(anyhow!("internal error: localLocker.Lock called with more than {maxDeleteList} resources"));
         }
 
         // If we have too many waiting, reject this at once.
@@ -211,7 +211,7 @@ pub fn formatUUID(s: &str, idx: i64) -> String {
 impl localLocker {
     pub async fn Unlock(&self, _: CancellationToken, args: dsync::LockArgs) -> Result<bool> {
         if args.Resources.len() as i64 > maxDeleteList {
-            return Err(anyhow!("internal error: localLocker.Unlock called with more than {} resources", maxDeleteList));
+            return Err(anyhow!("internal error: localLocker.Unlock called with more than {maxDeleteList} resources"));
         }
 
         let mut st = self.getMutex();
@@ -224,7 +224,7 @@ impl localLocker {
             let mut lri = lri.unwrap_or_default();
             if ok && !isWriteLock(&lri) {
                 // Unless it is a write lock reject it.
-                err = Some(anyhow!("unlock attempted on a read locked entity: {}", resource));
+                err = Some(anyhow!("unlock attempted on a read locked entity: {resource}"));
                 continue;
             }
             if ok {
@@ -242,7 +242,7 @@ impl localLocker {
         // Find correct entry to remove based on uid.
         for index in 0..lri.len() {
             let entry = lri[index].clone();
-            if entry.UID == args.UID && (args.Owner == "" || entry.Owner == args.Owner) {
+            if entry.UID == args.UID && (args.Owner.is_empty() || entry.Owner == args.Owner) {
                 if lri.len() == 1 {
                     // Remove the write lock.
                     st.lockMap.remove(name);
@@ -355,7 +355,7 @@ impl localLocker {
         let mut lri = lri.unwrap();
         if isWriteLock(&lri) {
             // A write-lock is held, cannot release a read lock
-            return Err(anyhow!("RUnlock attempted on a write locked entity: {}", resource));
+            return Err(anyhow!("RUnlock attempted on a write locked entity: {resource}"));
         }
         self.removeEntry(&mut st, &resource, &args, &mut lri);
         Ok(reply)

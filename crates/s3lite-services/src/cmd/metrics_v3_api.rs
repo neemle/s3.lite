@@ -153,7 +153,7 @@ pub static bucketAPIRequestsTTFBSecondsDistributionMD: LazyLock<MetricDescriptor
 //
 // This includes bucket level S3 HTTP metrics and S3 network in/out metrics.
 pub fn loadBucketAPIHTTPMetrics(tele: &'static TeleState, ctx: &Ctx, m: &mut MetricValues, _c: &metricsCache, buckets: &[String]) -> Result<()> {
-    if buckets.len() == 0 {
+    if buckets.is_empty() {
         return Ok(());
     }
     for (bucket, inOut) in tele.bucket_conn_stats.getBucketS3InOutBytes(buckets).unwrap_or_default().iter() {

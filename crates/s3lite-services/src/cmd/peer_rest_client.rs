@@ -199,7 +199,7 @@ impl peerRESTClientRoot for peerRESTClient {
         let result = gob::NewDecoder(std::io::Cursor::new(waitReader)).Decode::<SpeedTestResult>();
         xhttp::DrainBody(Some(respBody as Box<dyn xioutil::IoReadCloser>));
         let result = result?;
-        if result.Error != "" {
+        if !result.Error.is_empty() {
             return Err(anyhow!("{}", result.Error));
         }
         Ok(result)

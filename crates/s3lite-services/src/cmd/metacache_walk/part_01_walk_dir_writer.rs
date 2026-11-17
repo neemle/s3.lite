@@ -95,7 +95,7 @@ impl<'a> walkDirState<'a> {
             // (bytebufferpool is not used; pathJoin allocates)
 
             let mut forward = String::new();
-            if opts.ForwardTo.len() > 0 && opts.ForwardTo.starts_with(&current) {
+            if !opts.ForwardTo.is_empty() && opts.ForwardTo.starts_with(&current) {
                 forward = opts.ForwardTo[current.len()..].to_string();
                 // Trim further directories and trailing slash.
                 if let Some(idx) = forward.find('/')
@@ -127,7 +127,7 @@ impl<'a> walkDirState<'a> {
                 Ok(e) => e,
             };
             diskHealthCheckOK(ctx, None);
-            if entries.len() == 0 {
+            if entries.is_empty() {
                 return Ok(());
             }
             let mut dirObjects: HashSet<String> = HashSet::new();
@@ -142,13 +142,13 @@ impl<'a> walkDirState<'a> {
                 if opts.Limit > 0 && self.objsReturned >= opts.Limit as usize {
                     return Ok(());
                 }
-                if self.prefix.len() > 0 && !entry.starts_with(&self.prefix) {
+                if !self.prefix.is_empty() && !entry.starts_with(&self.prefix) {
                     // Do not retain the file, since it doesn't
                     // match the prefix.
                     entries[i] = String::new();
                     continue;
                 }
-                if forward.len() > 0 && entry < forward {
+                if !forward.is_empty() && entry < forward {
                     // Do not retain the file, since its
                     // lexially smaller than 'forward'
                     entries[i] = String::new();
@@ -232,7 +232,7 @@ impl<'a> walkDirState<'a> {
             entries.sort();
             let mut dirStack: Vec<String> = Vec::with_capacity(5);
             self.prefix = String::new(); // Remove prefix after first level as we have already filtered the list.
-            if forward.len() > 0 {
+            if !forward.is_empty() {
                 // Conservative forwarding. Entries may be either objects or prefixes.
                 for i in 0..entries.len() {
                     let entry = &entries[i];
@@ -250,13 +250,13 @@ impl<'a> walkDirState<'a> {
                 if opts.Limit > 0 && self.objsReturned >= opts.Limit as usize {
                     return Ok(());
                 }
-                if entry == "" {
+                if entry.is_empty() {
                     continue;
                 }
                 let mut meta = metaCacheEntry { name: pathJoin(&[&current, entry]), ..Default::default() };
 
                 // If directory entry on stack before this, pop it now.
-                while dirStack.len() > 0 && *dirStack.last().unwrap() < meta.name {
+                while !dirStack.is_empty() && *dirStack.last().unwrap() < meta.name {
                     let pop = dirStack.last().unwrap().clone();
                     self.outSend(metaCacheEntry { name: pop.clone(), ..Default::default() }).await?;
                     if opts.Recursive {
@@ -324,7 +324,7 @@ impl<'a> walkDirState<'a> {
             }
 
             // If directory entry left on stack, pop it now.
-            while dirStack.len() > 0 {
+            while !dirStack.is_empty() {
                 if opts.Limit > 0 && self.objsReturned >= opts.Limit as usize {
                     return Ok(());
                 }

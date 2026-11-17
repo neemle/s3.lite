@@ -54,9 +54,9 @@ impl SiteReplicationSys {
             meta.SetCreatedAt(opts.CreatedAt);
             rebaseBucketConfigDefaults(&mut meta, oldCreated);
 
-            let lockEnabledForVersioning = opts.LockEnabled || meta.ObjectLockConfigXML.len() != 0;
+            let lockEnabledForVersioning = opts.LockEnabled || !meta.ObjectLockConfigXML.is_empty();
             enablePeerBucketVersioning(&mut meta, lockEnabledForVersioning)?;
-            if opts.LockEnabled && meta.ObjectLockConfigXML.len() == 0 {
+            if opts.LockEnabled && meta.ObjectLockConfigXML.is_empty() {
                 meta.ObjectLockConfigXML = enabledBucketObjectLockConfig.to_vec();
                 if timeIsZero(&meta.ObjectLockConfigUpdatedAt) {
                     meta.ObjectLockConfigUpdatedAt = meta.Created;
@@ -113,7 +113,7 @@ impl SiteReplicationSys {
         if let Err(err) = objAPI.DeleteBucket(&GlobalContext, bucket, opts).await {
             if let Some(dns) = self.deps().cfg.dns_config.as_ref()
                 && let Err(err2) = dns.Put(bucket).await {
-                    replLogIf(&GlobalContext, anyhow!("Unable to restore bucket DNS entry {}, please fix it manually", err2), &[]);
+                    replLogIf(&GlobalContext, anyhow!("Unable to restore bucket DNS entry {err2}, please fix it manually"), &[]);
                 }
             return Err(err);
         }
@@ -152,7 +152,7 @@ impl SiteReplicationSys {
         }
 
         let path = iamDeletionPath(&item);
-        if path != "" {
+        if !path.is_empty() {
             let r = loadIAMRevision(&GlobalContext, self.deps().iam.iam_sys.store().IAMStorageAPI.as_ref(), &path).await?;
             if !r.Deleted && ((item.Type != madmin::SRIAMItemIAMUser && item.Type != madmin::SRIAMItemGroupInfo) || timeIsZero(&r.RevokedBefore)) {
                 // A concurrent recreation has already superseded this delete.
@@ -264,7 +264,7 @@ async fn configurePeerFn(&self, bucket: &str, d: &str, peer: &madmin::PeerInfo) 
         let replCfgSBytes = xml_Marshal(replicationConfigS)?;
         replicationConfig = xml_Unmarshal(&replCfgSBytes)?;
     }
-    let ruleID = format!("site-repl-{}", d);
+    let ruleID = format!("site-repl-{d}");
     let mut hasRule = false;
     let mut ruleARN = String::new();
     for r in replicationConfig.Rules.iter() {
@@ -324,7 +324,7 @@ async fn configurePeerFn(&self, bucket: &str, d: &str, peer: &madmin::PeerInfo) 
         }
     }
     // no replication rule for this peer or target ARN missing in bucket targets
-    if targetARN == "" {
+    if targetARN.is_empty() {
         let mut bucketTarget = madmin::BucketTarget {
             SourceBucket: bucket.to_string(),
             Endpoint: urlHost(&ep),
@@ -404,7 +404,7 @@ async fn configurePeerFn(&self, bucket: &str, d: &str, peer: &madmin::PeerInfo) 
     let newReplicationConfig = sreplication::ParseConfig(&mut newReplCfgReader)?;
     let (sameTarget, apiErr) = validateReplicationDestination(self.deps.app, &GlobalContext, bucket, &newReplicationConfig, Some(&validateReplicationDestinationOptions { CheckRemoteBucket: true, ..Default::default() })).await;
     if apiErr != *noError {
-        return Err(anyhow!("bucket replication config validation error: {:?}", apiErr));
+        return Err(anyhow!("bucket replication config validation error: {apiErr:?}"));
     }
     newReplicationConfig.Validate(bucket, sameTarget)?;
     // Config looks good, so we save it.

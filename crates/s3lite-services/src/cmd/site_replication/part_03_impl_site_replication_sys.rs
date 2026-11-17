@@ -144,12 +144,12 @@ pub(crate) fn errors_Unwrap(e: Result<()>) -> Result<()> {
         Ok(()) => Ok(()),
         Err(e) => {
             if let Some(ce) = s3lite_errkit::find::<_, concErr>(&e) {
-                return ce.summaryErr.as_ref().map_or(Ok(()), |s| Err(anyhow!("{}", s)));
+                return ce.summaryErr.as_ref().map_or(Ok(()), |s| Err(anyhow!("{s}")));
             }
             if let Some(sr) = s3lite_errkit::find::<_, SRError>(&e) {
-                return sr.Cause.as_ref().map_or(Ok(()), |s| Err(anyhow!("{}", s)));
+                return sr.Cause.as_ref().map_or(Ok(()), |s| Err(anyhow!("{s}")));
             }
-            e.source().map_or(Ok(()), |s| Err(anyhow!("{}", s)))
+            e.source().map_or(Ok(()), |s| Err(anyhow!("{s}")))
         }
     }
 }
@@ -308,7 +308,7 @@ impl SiteReplicationSys {
 /// be versioned: the S3 API rejects suspended or prefix-excluded versioning on
 /// a locked bucket, so such a configuration is replaced rather than preserved.
 pub fn enablePeerBucketVersioning(meta: &mut BucketMetadata, lockEnabled: bool) -> Result<()> {
-    if meta.VersioningConfigXML.len() == 0 {
+    if meta.VersioningConfigXML.is_empty() {
         meta.VersioningConfigXML = enabledBucketVersioningConfig.to_vec();
         if timeIsZero(&meta.VersioningConfigUpdatedAt) {
             meta.VersioningConfigUpdatedAt = meta.Created;
