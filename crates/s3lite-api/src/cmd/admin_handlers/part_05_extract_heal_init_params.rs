@@ -8,9 +8,6 @@ use base64::Engine as _;
 use chrono::{DateTime, Utc};
 use std::sync::LazyLock;
 use tokio::sync::mpsc;
-use crate::vendor::mux;
-use crate::vendor::net_http::Request;
-use crate::vendor::net_http as http;
 use s3lite_urlkit as url;
 use crate::madmin;
 use crate::madmin::estream;
@@ -20,74 +17,65 @@ use crate::internal::auth;
 use crate::internal::dsync;
 use crate::internal::grid;
 use crate::internal::handlers;
-use crate::internal::http as xhttp;
 use crate::internal::ioutil as xioutil;
 use crate::internal::kms;
 use crate::internal::logger;
 use crate::pkg::net as xnet;
 use crate::pkg::policy;
+use super::super::rest_kit::{AdminCall, AdminErr, AdminResult, RestReq};
 use super::*;
 
-// extractHealInitParams - Validates params for heal init API.
-pub fn extractHealInitParams(vars: &HashMap<String, String>, qParams: &url::Values, r: &mut dyn std::io::Read, sys: &SysDirs) -> (healInitParams, APIErrorCode) {
-    let mut hip = healInitParams::default();
-    let mut err: APIErrorCode;
-    hip.bucket = vars.get(mgmtBucket).cloned().unwrap_or_default();
-    hip.objPrefix = vars.get(mgmtPrefix).cloned().unwrap_or_default();
+/// The largest body of a heal call (the heal options) the server reads.
+pub const maxHealBodySize: usize = 1 << 20;
 
-    if hip.bucket == "" {
-        if hip.objPrefix != "" {
+/// The bucket and the prefix a heal call names must be valid; a prefix needs its bucket.
+fn checkHealTarget(bucket: &str, objPrefix: &str, sys: &SysDirs) -> std::result::Result<(), APIErrorCode> {
+    if bucket.is_empty() {
+        if !objPrefix.is_empty() {
             // Bucket is required if object-prefix is given
-            err = ErrHealMissingBucket;
-            return (hip, err);
+            return Err(ErrHealMissingBucket);
         }
-    } else if isReservedOrInvalidBucket(&hip.bucket, false, sys) {
-        err = ErrInvalidBucketName;
-        return (hip, err);
+    } else if isReservedOrInvalidBucket(bucket, false, sys) {
+        return Err(ErrInvalidBucketName);
     }
-
     // empty prefix is valid.
-    if !IsValidObjectPrefix(&hip.objPrefix) {
-        err = ErrInvalidObjectName;
-        return (hip, err);
+    if !IsValidObjectPrefix(objPrefix) {
+        return Err(ErrInvalidObjectName);
     }
+    Ok(())
+}
 
-    if qParams.get(mgmtClientToken).map_or(0, std::vec::Vec::len) > 0 {
-        hip.clientToken = qParams.get(mgmtClientToken).unwrap()[0].clone();
-    }
-    if qParams.contains_key(mgmtForceStart) {
-        hip.forceStart = true;
-    }
-    if qParams.contains_key(mgmtForceStop) {
-        hip.forceStop = true;
-    }
-
+// extractHealInitParams - Validates params for heal init API: the route variables, the query and the body (the heal
+// options, which are ignored when a client token is given).
+pub fn extractHealInitParams(vars: &HashMap<String, String>, r: &RestReq, body: &[u8], sys: &SysDirs) -> std::result::Result<healInitParams, APIErrorCode> {
+    let bucket = vars.get(mgmtBucket).cloned().unwrap_or_default();
+    let objPrefix = vars.get(mgmtPrefix).cloned().unwrap_or_default();
+    checkHealTarget(&bucket, &objPrefix, sys)?;
+    let mut hip = healInitParams {
+        bucket,
+        objPrefix,
+        clientToken: r.form(mgmtClientToken),
+        forceStart: r.has_form(mgmtForceStart),
+        forceStop: r.has_form(mgmtForceStop),
+        ..Default::default()
+    };
     // Invalid request conditions:
     //
     //   Cannot have both forceStart and forceStop in the same
     //   request; If clientToken is provided, request can only be
     //   to continue receiving logs, so it cannot be start or
     //   stop;
-    if (hip.forceStart && hip.forceStop) ||
-        (hip.clientToken != "" && (hip.forceStart || hip.forceStop)) {
-        err = ErrInvalidRequest;
-        return (hip, err);
+    if (hip.forceStart && hip.forceStop) || (!hip.clientToken.is_empty() && (hip.forceStart || hip.forceStop)) {
+        return Err(ErrInvalidRequest);
     }
-
     // ignore body if clientToken is provided
-    if hip.clientToken == "" {
-        match serde_json::from_reader::<_, madmin::HealOpts>(&mut *r) {
-            Ok(hs) => hip.hs = hs,
-            Err(jerr) => {
-                adminLogIf(&GlobalContext, &anyhow::Error::from(jerr), &[logger::ErrorKind]);
-                err = ErrRequestBodyParse;
-                return (hip, err);
-            }
-        }
+    if hip.clientToken.is_empty() {
+        hip.hs = serde_json::from_slice::<madmin::HealOpts>(body).map_err(|jerr| {
+            adminLogIf(&GlobalContext, &anyhow::Error::from(jerr), &[logger::ErrorKind]);
+            ErrRequestBodyParse
+        })?;
     }
-
-    err = ErrNone;
-    (hip, err)
+    Ok(hip)
 }
 
 #[derive(Debug, Clone, Default)]
@@ -97,7 +85,128 @@ pub struct healResp {
     pub errBody: String,
 }
 
+impl healResp {
+    /// The error of the reply: the API error, with the message of the heal when it has one.
+    pub fn error(&self) -> APIError {
+        let mut err = self.apiErr.clone();
+        if !self.errBody.is_empty() {
+            err.Description = self.errBody.clone();
+        }
+        err
+    }
+
+    /// The body of the reply once the answer is on its way: the heal status, or the JSON of the error.
+    pub fn body(&self, ctx: &Ctx, path: &str) -> Bytes {
+        if self.apiErr == *noError {
+            return Bytes::from(self.respBytes.clone());
+        }
+        Bytes::from(encodeResponseJSON(&getAPIErrorResponse(ctx, self.error(), path, "", &globalDeploymentID())))
+    }
+}
+
+/// The reply of a heal call while the heal still runs: filler bytes every ten seconds, then the result of the heal.
+struct HealStream {
+    rx: mpsc::Receiver<healResp>,
+    ticker: tokio::time::Interval,
+    ctx: Ctx,
+    path: String,
+    first: bool,
+    done: bool,
+}
+
+impl HealStream {
+    async fn next(mut self) -> Option<(std::io::Result<Bytes>, HealStream)> {
+        if self.done {
+            return None;
+        }
+        if std::mem::take(&mut self.first) {
+            return Some((Ok(Bytes::from_static(b" ")), self));
+        }
+        let chunk = tokio::select! {
+            () = self.ctx.cancelled() => return None,
+            // Send whitespace and keep connection open
+            _ = self.ticker.tick() => Bytes::from_static(b" "),
+            hr = self.rx.recv() => {
+                self.done = true;
+                hr?.body(&self.ctx, &self.path)
+            }
+        };
+        Some((Ok(chunk), self))
+    }
+}
+
 impl adminAPIHandlers {
+    /// The reply to a heal call that names no token while a heal runs on the path: the token of the running heal.
+    fn runningHeal(&self, c: &AdminCall, hip: &healInitParams, healPath: &str) -> Option<AdminResult> {
+        if !hip.clientToken.is_empty() || hip.forceStart || hip.forceStop {
+            return None;
+        }
+        let (nh, _) = self.app.heal.all_heal_state.getHealSequence(healPath);
+        let nh = nh.filter(|nh| !nh.hasEnded() && !nh.mutex.read().currentStatus.Items.is_empty())?;
+        let mut clientToken = nh.clientToken.clone();
+        if self.distErasure() {
+            clientToken = format!("{}{}{}", nh.clientToken, getKeySeparator(), GetProxyEndpointLocalIndex(&self.app.rt.proxy_endpoints.read()));
+        }
+        // Client token not specified but a heal sequence exists on a path, send the token back to client.
+        Some(c.ok_json(&madmin::HealStartSuccess { ClientToken: clientToken, ClientAddress: nh.clientAddress.clone(), StartTime: nh.startTime, ..Default::default() }))
+    }
+
+    /// The reply to a heal call with a client token: the status records of the running heal.
+    fn healStatus(&self, c: &AdminCall, hip: &healInitParams, healPath: &str) -> Option<AdminResult> {
+        if hip.clientToken.is_empty() || hip.forceStart || hip.forceStop {
+            return None;
+        }
+        // Since clientToken is given, fetch heal status from running heal sequence.
+        let (respBytes, errCode) = self.app.heal.all_heal_state.PopHealStatusJSON(healPath, &hip.clientToken);
+        Some(if errCode != ErrNone { Err(c.fail(errCode)) } else { c.ok_bytes(respBytes) })
+    }
+
+    /// Starts (or stops) the heal in the background; the result arrives on the channel. Starting can take long when it
+    /// force-starts, which is why the caller keeps the connection alive.
+    fn startHeal(&self, c: &AdminCall, hip: healInitParams, objectAPI: Arc<dyn ObjectLayer>) -> mpsc::Receiver<healResp> {
+        let (respTx, respCh) = mpsc::channel::<healResp>(1);
+        let (app, healPath) = (self.app, pathJoin(&[&hip.bucket, &hip.objPrefix]));
+        if hip.forceStop {
+            tokio::spawn(async move {
+                let (respBytes, apiErr) = app.heal.all_heal_state.stopHealSequence(&app.rt, &healPath).await;
+                let _ = respTx.send(healResp { respBytes, apiErr, ..Default::default() }).await;
+            });
+        } else if hip.clientToken.is_empty() {
+            let source = handlers::GetSourceIP(&c.shim());
+            let nh = newHealSequence(app, GlobalContext.clone(), &hip.bucket, &hip.objPrefix, &source, hip.hs.clone(), hip.forceStart);
+            tokio::spawn(async move {
+                let (respBytes, apiErr, errBody) = app.heal.all_heal_state.LaunchNewHealSequence(&app.rt, nh, objectAPI).await;
+                let _ = respTx.send(healResp { respBytes, apiErr, errBody }).await;
+            });
+        }
+        respCh
+    }
+
+    /// Waits for the result of the heal start: the reply when it comes within ten seconds, a stream of filler bytes that
+    /// ends with it otherwise.
+    async fn healReply(&self, c: &AdminCall, mut rx: mpsc::Receiver<healResp>) -> AdminResult {
+        let mut ticker = tokio::time::interval(Duration::from_secs(10));
+        ticker.tick().await; // Go's ticker first fires after one interval
+        tokio::select! {
+            () = c.ctx.cancelled() => Err(c.fail(ErrClientDisconnected)),
+            _ = ticker.tick() => {
+                // Start writing response to client: 200 OK, as an event stream
+                let state = HealStream { rx, ticker, ctx: c.ctx.clone(), path: c.r.uri.path().to_string(), first: true, done: false };
+                let stream = futures::stream::unfold(state, HealStream::next);
+                let mut resp = axum::response::Response::new(axum::body::Body::from_stream(futures::StreamExt::fuse(stream)));
+                for (name, value) in [("content-type", "text/event-stream"), ("cache-control", "no-cache"), ("x-accel-buffering", "no")] {
+                    super::super::rest_kit::set_header(&mut resp, name, value);
+                }
+                Ok(resp)
+            }
+            hr = rx.recv() => match hr {
+                None => c.ok(),
+                Some(hr) if hr.apiErr == *noError => c.ok_bytes(hr.respBytes),
+                Some(hr) => Err(c.fail_api(hr.error())),
+            },
+        }
+    }
+
     // HealHandler - POST /minio/admin/v3/heal/
     // -----------
     // Start heal processing and return heal status items.
@@ -111,169 +220,26 @@ impl adminAPIHandlers {
     // an error is returned with information about the running heal
     // sequence. However, if the force-start flag is provided, the server
     // aborts the running heal sequence and starts a new one.
-    pub async fn HealHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
-        let ctx = r.Context();
-
-        let (objectAPI, _) = validateAdminReq(&ctx, w, r, policy::HealAdminAction).await;
-        if objectAPI.is_none() {
-            return;
-        }
-        let objectAPI = objectAPI.unwrap();
-
-        let (mut hip, errCode) = extractHealInitParams(&mux::Vars(r), &r.Form, &mut r.Body, objectAPI.sys_dirs());
-        if errCode != ErrNone {
-            writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(errCode), &r.URL);
-            return;
-        }
-
+    pub async fn HealHandler(&self, mut c: AdminCall) -> AdminResult {
+        let (objectAPI, _) = c.auth(policy::HealAdminAction).await?;
+        let body = c.body(maxHealBodySize).await?;
+        let mut hip = extractHealInitParams(&c.vars, &c.r, &body, objectAPI.sys_dirs()).map_err(|code| c.fail(code))?;
         // Analyze the heal token and route the request accordingly
-        let (token, _, success) = proxyRequestByToken(&ProxyCtx { rt: &self.app.rt, ctx: &ctx }, w, r, &hip.clientToken, false).await;
-        if success {
-            return;
+        let (token, proxied) = c.proxy_by_token(&hip.clientToken, body, false).await;
+        if let Some(resp) = proxied {
+            return Ok(resp);
         }
+        // if request was not successful, try this server locally if token is not found the call will fail anyways. if
+        // token is empty try this server to generate a new token.
         hip.clientToken = token;
-        // if request was not successful, try this server locally if token
-        // is not found the call will fail anyways. if token is empty
-        // try this server to generate a new token.
-
-        // Define a closure to start sending whitespace to client
-        // after 10s unless a response item comes in
-        async fn keepConnLive(ctx: &Ctx, w: &mut dyn xhttp::ResponseWriter, r: &mut Request, mut respCh: mpsc::Receiver<healResp>) {
-            let mut ticker = tokio::time::interval(Duration::from_secs(10));
-            ticker.tick().await; // Go's ticker first fires after one interval
-            let mut started = false;
-            let reqCtx = r.Context();
-            loop {
-                tokio::select! {
-                    _ = reqCtx.cancelled() => {
-                        return;
-                    }
-                    _ = ticker.tick() => {
-                        if !started {
-                            // Start writing response to client
-                            started = true;
-                            setCommonHeaders(w);
-                            setEventStreamHeaders(w);
-                            // Set 200 OK status
-                            w.WriteHeader(200);
-                        }
-                        // Send whitespace and keep connection open
-                        if let Err(err) = w.WriteAsync(b" ").await {
-                            return;
-                        }
-                        xhttp::Flush(w);
-                    }
-                    hr = respCh.recv() => {
-                        let hr = match hr {
-                            Some(hr) => hr,
-                            None => return,
-                        };
-                        if hr.apiErr == *noError {
-                            if started {
-                                if let Err(err) = w.WriteAsync(&hr.respBytes).await {
-                                    return;
-                                }
-                                xhttp::Flush(w);
-                            } else {
-                                writeSuccessResponseJSON(w, &hr.respBytes);
-                            }
-                        } else {
-                            let errorRespJSON: Vec<u8>;
-                            if hr.errBody == "" {
-                                errorRespJSON = encodeResponseJSON(&getAPIErrorResponse(ctx, hr.apiErr.clone(),
-                                    &r.URL.Path, &w.Header().Get(xhttp::AmzRequestID),
-                                    &w.Header().Get(xhttp::AmzRequestHostID)));
-                            } else {
-                                errorRespJSON = encodeResponseJSON(&APIErrorResponse {
-                                    Code: hr.apiErr.Code.clone(),
-                                    Message: hr.errBody.clone(),
-                                    Resource: r.URL.Path.clone(),
-                                    RequestID: w.Header().Get(xhttp::AmzRequestID),
-                                    HostID: globalDeploymentID(),
-                                    ..Default::default()
-                                });
-                            }
-                            if !started {
-                                setCommonHeaders(w);
-                                w.Header().Set(xhttp::ContentType, &mimeJSON.to_string());
-                                w.WriteHeader(hr.apiErr.HTTPStatusCode);
-                            }
-                            if let Err(err) = w.WriteAsync(&errorRespJSON).await {
-                                return;
-                            }
-                            xhttp::Flush(w);
-                        }
-                        break; // break forLoop
-                    }
-                }
-            }
-        }
-
         let healPath = pathJoin(&[&hip.bucket, &hip.objPrefix]);
-        if hip.clientToken == "" && !hip.forceStart && !hip.forceStop {
-            let (nh, exists) = self.app.heal.all_heal_state.getHealSequence(&healPath);
-            if exists && !nh.as_ref().unwrap().hasEnded() && nh.as_ref().unwrap().mutex.read().currentStatus.Items.len() > 0 {
-                let nh = nh.unwrap();
-                let mut clientToken = nh.clientToken.clone();
-                if self.app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
-                    clientToken = format!("{}{}{}", nh.clientToken, getKeySeparator(), GetProxyEndpointLocalIndex(&self.app.rt.proxy_endpoints.read()));
-                }
-                let b = match serde_json::to_vec(&madmin::HealStartSuccess {
-                    ClientToken: clientToken,
-                    ClientAddress: nh.clientAddress.clone(),
-                    StartTime: nh.startTime,
-                    ..Default::default()
-                }) {
-                    Ok(b) => b,
-                    Err(err) => {
-                        writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, Error::from(err)), &r.URL);
-                        return;
-                    }
-                };
-                // Client token not specified but a heal sequence exists on a path,
-                // Send the token back to client.
-                writeSuccessResponseJSON(w, &b);
-                return;
-            }
+        if let Some(reply) = self.runningHeal(&c, &hip, &healPath).or_else(|| self.healStatus(&c, &hip, &healPath)) {
+            return reply;
         }
-
-        if hip.clientToken != "" && !hip.forceStart && !hip.forceStop {
-            // Since clientToken is given, fetch heal status from running
-            // heal sequence.
-            let (respBytes, errCode) = self.app.heal.all_heal_state.PopHealStatusJSON(
-                &healPath, &hip.clientToken);
-            if errCode != ErrNone {
-                writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(errCode), &r.URL);
-            } else {
-                writeSuccessResponseJSON(w, &respBytes);
-            }
-            return;
-        }
-
-        let (respTx, respCh) = mpsc::channel::<healResp>(1);
-        if hip.forceStop {
-            let healPath = healPath.clone();
-            let app = self.app;
-            tokio::spawn(async move {
-                let (respBytes, apiErr) = app.heal.all_heal_state.stopHealSequence(&app.rt, &healPath).await;
-                let hr = healResp { respBytes: respBytes, apiErr: apiErr, ..Default::default() };
-                let _ = respTx.send(hr).await;
-            });
-        } else if hip.clientToken == "" {
-            let nh = newHealSequence(self.app, GlobalContext.clone(), &hip.bucket, &hip.objPrefix, &handlers::GetSourceIP(r), hip.hs.clone(), hip.forceStart);
-            let objectAPI = objectAPI.clone();
-            let app = self.app;
-            tokio::spawn(async move {
-                let (respBytes, apiErr, errMsg) = app.heal.all_heal_state.LaunchNewHealSequence(&app.rt, nh, objectAPI).await;
-                let hr = healResp { respBytes: respBytes, apiErr: apiErr, errBody: errMsg };
-                let _ = respTx.send(hr).await;
-            });
-        }
-
-        // Due to the force-starting functionality, the Launch
-        // call above can take a long time - to keep the
-        // connection alive, we start sending whitespace
-        keepConnLive(&ctx, w, r, respCh).await;
+        let respCh = self.startHeal(&c, hip, objectAPI);
+        // Due to the force-starting functionality, the Launch call can take a long time - to keep the connection alive, we
+        // start sending whitespace
+        self.healReply(&c, respCh).await
     }
 }
 

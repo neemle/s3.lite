@@ -8,9 +8,6 @@ use base64::Engine as _;
 use chrono::{DateTime, Utc};
 use std::sync::LazyLock;
 use tokio::sync::mpsc;
-use crate::vendor::mux;
-use crate::vendor::net_http::Request;
-use crate::vendor::net_http as http;
 use s3lite_urlkit as url;
 use crate::domain::kernel::pathx;
 use crate::madmin;
@@ -21,164 +18,118 @@ use crate::internal::auth;
 use crate::internal::dsync;
 use crate::internal::grid;
 use crate::internal::handlers;
-use crate::internal::http as xhttp;
 use crate::internal::ioutil as xioutil;
 use crate::internal::kms;
 use crate::internal::logger;
 use crate::pkg::net as xnet;
 use crate::pkg::policy;
+use super::super::rest_kit::{AdminCall, AdminErr, AdminResult};
 use super::*;
 
 impl adminAPIHandlers {
+    /// The peer error of an update step as the failure of the update, with the peer in the log tags.
+    fn peerUpdateFailed(&self, c: &AdminCall, nerr: &NotificationPeerErr, cause: &Error) -> AdminErr {
+        let err = AdminError { Code: AdminUpdateApplyFailure.to_string(), Message: cause.to_string(), StatusCode: 500 };
+        logger::GetReqInfo(&c.ctx).SetTags("peerAddress", &nerr.Host.String());
+        self.updateFailed(c, &Error::from(err))
+    }
+
+    /// The first failure of the peers in an update step.
+    fn firstPeerFailure(&self, c: &AdminCall, nerrs: &[NotificationPeerErr]) -> std::result::Result<(), AdminErr> {
+        match nerrs.iter().find_map(|nerr| nerr.Err.as_ref().map(|cause| (nerr, cause))) {
+            Some((nerr, cause)) => Err(self.peerUpdateFailed(c, nerr, cause)),
+            None => Ok(()),
+        }
+    }
+
+    /// Has every peer restart, then this node (once the reply of the update is on its way).
+    fn restartAfterUpdate(&self, c: &AdminCall) {
+        let (app, ctx) = (self.app, c.ctx.clone());
+        tokio::spawn(async move {
+            // Notify all other s3.lite peers signal service.
+            for nerr in app.notify.notification_sys.SignalService(serviceRestart).await {
+                if let Some(err) = &nerr.Err {
+                    logger::GetReqInfo(&ctx).SetTags("peerAddress", &nerr.Host.String());
+                    adminLogIf(&ctx, err, &[]);
+                }
+            }
+            let _ = app.life.service_signal_ch.send(serviceRestart).await;
+        });
+    }
 
     // ServerUpdateHandler - POST /minio/admin/v3/update?updateURL={updateURL}
     // ----------
-    // Retained for Admin API compatibility. s3.lite always returns MethodNotAllowed.
-    pub async fn ServerUpdateHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
-        let ctx = r.Context();
-
-        let (objectAPI, _) = validateAdminReq(&ctx, w, r, policy::ServerUpdateAdminAction).await;
-        if objectAPI.is_none() {
-            return;
-        }
-
+    // Updates all s3.lite servers to the release of the update URL (default: the release location).
+    pub async fn ServerUpdateHandler(&self, c: AdminCall) -> AdminResult {
+        c.auth(policy::ServerUpdateAdminAction).await?;
         let curReleaseTime = *self.app.life.current_release_time.read();
         if self.app.rt.inplace_update_disabled.load(std::sync::atomic::Ordering::SeqCst) || curReleaseTime.is_zero() {
             // S3LITE_UPDATE is retained, but s3.lite permanently disables in-place updates.
-            writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrMethodNotAllowed), &r.URL);
-            return;
+            return Err(c.fail(ErrMethodNotAllowed));
         }
-
-        let vars = mux::Vars(r);
-        let mut updateURL = vars.get("updateURL").cloned().unwrap_or_default();
-        let mode = getSrvMode(&self.app.rt);
-        if updateURL == "" {
-            updateURL = srvReleaseInfoURL.to_string();
+        let mut rel = self.fetchRelease(&c).await?;
+        if (rel.lrTime - curReleaseTime).num_nanoseconds().unwrap_or(0) <= 0 {
+            return c.ok_json(&madmin::ServerUpdateStatus { CurrentVersion: Version.to_string(), UpdatedVersion: Version.to_string() });
         }
-
-        let mut u = match url::Parse(&updateURL) {
-            Ok(u) => u,
-            Err(err) => {
-                writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
-                return;
-            }
-        };
-
-        let content = match downloadReleaseURL(self.app, &u, updateTimeout, &mode).await {
-            Ok(c) => c,
-            Err(err) => {
-                writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
-                return;
-            }
-        };
-
-        let (sha256Sum, lrTime, releaseInfo) = match parseReleaseData(&content) {
-            Ok(v) => v,
-            Err(err) => {
-                writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
-                return;
-            }
-        };
-
-        if (lrTime - curReleaseTime).num_nanoseconds().unwrap_or(0) <= 0 {
-            let updateStatus = madmin::ServerUpdateStatus {
-                CurrentVersion: Version.to_string(),
-                UpdatedVersion: Version.to_string(),
-                ..Default::default()
-            };
-
-            // Marshal API response
-            let jsonBytes = match serde_json::to_vec(&updateStatus) {
-                Ok(b) => b,
-                Err(err) => {
-                    writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, Error::from(err)), &r.URL);
-                    return;
-                }
-            };
-
-            writeSuccessResponseJSON(w, &jsonBytes);
-            return;
-        }
-
-        u.Path = pathx::dir(&u.Path) + SlashSeparator + &releaseInfo;
-
+        rel.u.Path = pathx::dir(&rel.u.Path) + SlashSeparator + &rel.releaseInfo;
         // Download Binary Once
-        let (binC, bin) = match downloadBinary(self.app, &u, &mode).await {
-            Ok(v) => v,
-            Err(err) => {
-                adminLogIf(&ctx, &anyhow!("server update failed with {}", err), &[]);
-                writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
-                return;
-            }
-        };
+        let (binC, bin) = downloadBinary(self.app, &rel.u, &rel.mode).await.map_err(|err| self.updateFailed(&c, &err))?;
+        self.installUpdate(&c, &rel, (&binC, bin)).await?;
+        let resp = c.ok_json(&madmin::ServerUpdateStatus { CurrentVersion: Version.to_string(), UpdatedVersion: rel.lrTime.format(SrvReleaseTagTimeLayout).to_string() });
+        self.restartAfterUpdate(&c);
+        resp
+    }
 
+    /// Pushes the binary to the peers, verifies it and commits it everywhere; the first failure ends the update.
+    async fn installUpdate(&self, c: &AdminCall, rel: &updateRelease, binary: (&[u8], Vec<u8>)) -> std::result::Result<(), AdminErr> {
+        let (binC, bin) = binary;
         // Push binary to other servers
-        for nerr in self.app.notify.notification_sys.VerifyBinary(&ctx, &u, &sha256Sum, &releaseInfo, &binC).await {
-            if let Some(nerrErr) = &nerr.Err {
-                let err = AdminError {
-                    Code: AdminUpdateApplyFailure.to_string(),
-                    Message: nerrErr.to_string(),
-                    StatusCode: http::StatusInternalServerError,
-                };
-                logger::GetReqInfo(&ctx).SetTags("peerAddress", &nerr.Host.String());
-                adminLogIf(&ctx, &anyhow!("server update failed with {}", err), &[]);
-                writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, Error::from(err)), &r.URL);
-                return;
-            }
+        let nerrs = self.app.notify.notification_sys.VerifyBinary(&c.ctx, &rel.u, &rel.sha256Sum, &rel.releaseInfo, binC).await;
+        self.firstPeerFailure(c, &nerrs)?;
+        verifyBinary(self.app, &rel.u, (&rel.sha256Sum, &rel.releaseInfo), &rel.mode, std::io::Cursor::new(bin)).await.map_err(|err| self.updateFailed(c, &err))?;
+        let nerrs = self.app.notify.notification_sys.CommitBinary(&c.ctx).await;
+        self.firstPeerFailure(c, &nerrs)?;
+        commitBinary(self.app).map_err(|err| self.updateFailed(c, &err))
+    }
+}
+
+/// The signal of a service action and the admin action that allows it; `None` for an action nobody knows.
+pub fn serviceActionSignal(action: &str) -> Option<(madmin::ServiceAction, serviceSignal, policy::AdminAction)> {
+    let act = madmin::ServiceAction::from(action);
+    let (sig, allowed) = if act == madmin::ServiceActionRestart {
+        (serviceRestart, policy::ServiceRestartAdminAction)
+    } else if act == madmin::ServiceActionStop {
+        (serviceStop, policy::ServiceStopAdminAction)
+    } else if act == madmin::ServiceActionFreeze {
+        (serviceFreeze, policy::ServiceFreezeAdminAction)
+    } else if act == madmin::ServiceActionUnfreeze {
+        (serviceUnFreeze, policy::ServiceFreezeAdminAction)
+    } else {
+        return None;
+    };
+    Some((act, sig, allowed))
+}
+
+impl adminAPIHandlers {
+    /// The action of the request (`action` variable) with its signal; an unknown action is a malformed request.
+    fn serviceRequest(&self, c: &AdminCall) -> std::result::Result<(madmin::ServiceAction, serviceSignal, policy::AdminAction), AdminErr> {
+        let action = c.var("action");
+        serviceActionSignal(&action).ok_or_else(|| {
+            adminLogIf(&c.ctx, &anyhow!("Unrecognized service action {} requested", action), &[logger::ErrorKind]);
+            c.fail(ErrMalformedPOSTRequest)
+        })
+    }
+
+    /// Does what the signal asks of this node: freezes or unfreezes the S3 calls, or restarts/stops the process once the
+    /// reply is on its way.
+    fn applyService(&self, sig: serviceSignal, dryRun: bool) {
+        if sig == serviceFreeze {
+            self.app.life.freezeServices();
+        } else if sig == serviceUnFreeze {
+            self.app.life.unfreezeServices();
+        } else if (sig == serviceRestart || sig == serviceStop) && !dryRun {
+            signalAfterReply(self.app, sig);
         }
-
-        if let Err(err) = verifyBinary(self.app, &u, (&sha256Sum, &releaseInfo), &mode, std::io::Cursor::new(bin)).await {
-            adminLogIf(&ctx, &anyhow!("server update failed with {}", err), &[]);
-            writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
-            return;
-        }
-
-        for nerr in self.app.notify.notification_sys.CommitBinary(&ctx).await {
-            if let Some(nerrErr) = &nerr.Err {
-                let err = AdminError {
-                    Code: AdminUpdateApplyFailure.to_string(),
-                    Message: nerrErr.to_string(),
-                    StatusCode: http::StatusInternalServerError,
-                };
-                logger::GetReqInfo(&ctx).SetTags("peerAddress", &nerr.Host.String());
-                adminLogIf(&ctx, &anyhow!("server update failed with {}", err), &[]);
-                writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, Error::from(err)), &r.URL);
-                return;
-            }
-        }
-
-        if let Err(err) = commitBinary(self.app) {
-            adminLogIf(&ctx, &anyhow!("server update failed with {}", err), &[]);
-            writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
-            return;
-        }
-
-        let updateStatus = madmin::ServerUpdateStatus {
-            CurrentVersion: Version.to_string(),
-            UpdatedVersion: lrTime.format(SrvReleaseTagTimeLayout).to_string(),
-            ..Default::default()
-        };
-
-        // Marshal API response
-        let jsonBytes = match serde_json::to_vec(&updateStatus) {
-            Ok(b) => b,
-            Err(err) => {
-                writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, Error::from(err)), &r.URL);
-                return;
-            }
-        };
-
-        writeSuccessResponseJSON(w, &jsonBytes);
-
-        // Notify all other s3.lite peers signal service.
-        for nerr in self.app.notify.notification_sys.SignalService(serviceRestart).await {
-            if let Some(nerrErr) = &nerr.Err {
-                logger::GetReqInfo(&ctx).SetTags("peerAddress", &nerr.Host.String());
-                adminLogIf(&ctx, nerrErr, &[]);
-            }
-        }
-
-        let _ = self.app.life.service_signal_ch.send(serviceRestart).await;
     }
 
     // ServiceHandler - POST /minio/admin/v3/service?action={action}
@@ -188,58 +139,19 @@ impl adminAPIHandlers {
     // - stop (stops all the s3.lite instances in a setup)
     // - freeze (freezes all incoming S3 API calls)
     // - unfreeze (unfreezes previously frozen S3 API calls)
-    pub async fn ServiceHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
-        let ctx = r.Context();
-
-        let vars = mux::Vars(r);
-        let action = vars.get("action").cloned().unwrap_or_default();
-
-        let serviceSig: serviceSignal;
-        let act = madmin::ServiceAction::from(action.as_str());
-        if act == madmin::ServiceActionRestart {
-            serviceSig = serviceRestart;
-        } else if act == madmin::ServiceActionStop {
-            serviceSig = serviceStop;
-        } else if act == madmin::ServiceActionFreeze {
-            serviceSig = serviceFreeze;
-        } else if act == madmin::ServiceActionUnfreeze {
-            serviceSig = serviceUnFreeze;
-        } else {
-            adminLogIf(&ctx, &anyhow!("Unrecognized service action {} requested", action), &[logger::ErrorKind]);
-            writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrMalformedPOSTRequest), &r.URL);
-            return;
-        }
-
-        let mut objectAPI: Option<Arc<dyn ObjectLayer>> = None;
-        if serviceSig == serviceRestart {
-            objectAPI = validateAdminReq(&ctx, w, r, policy::ServiceRestartAdminAction).await.0;
-        } else if serviceSig == serviceStop {
-            objectAPI = validateAdminReq(&ctx, w, r, policy::ServiceStopAdminAction).await.0;
-        } else if serviceSig == serviceFreeze || serviceSig == serviceUnFreeze {
-            objectAPI = validateAdminReq(&ctx, w, r, policy::ServiceFreezeAdminAction).await.0;
-        }
-        if objectAPI.is_none() {
-            return;
-        }
-
+    pub async fn ServiceHandler(&self, c: AdminCall) -> AdminResult {
+        let (_, sig, allowed) = self.serviceRequest(&c)?;
+        c.auth(allowed).await?;
         // Notify all other s3.lite peers signal service.
-        for nerr in self.app.notify.notification_sys.SignalService(serviceSig).await {
-            if let Some(nerrErr) = &nerr.Err {
-                logger::GetReqInfo(&ctx).SetTags("peerAddress", &nerr.Host.String());
-                adminLogIf(&ctx, nerrErr, &[]);
+        for nerr in self.app.notify.notification_sys.SignalService(sig).await {
+            if let Some(err) = &nerr.Err {
+                logger::GetReqInfo(&c.ctx).SetTags("peerAddress", &nerr.Host.String());
+                adminLogIf(&c.ctx, err, &[]);
             }
         }
-
         // Reply to the client before restarting, stopping s3.lite server.
-        writeSuccessResponseHeadersOnly(w);
-
-        if serviceSig == serviceFreeze {
-            self.app.life.freezeServices();
-        } else if serviceSig == serviceUnFreeze {
-            self.app.life.unfreezeServices();
-        } else if serviceSig == serviceRestart || serviceSig == serviceStop {
-            let _ = self.app.life.service_signal_ch.send(serviceSig).await;
-        }
+        self.applyService(sig, false);
+        c.ok()
     }
 }
 
@@ -263,6 +175,16 @@ pub struct serviceResult {
     pub Results: Vec<servicePeerResult>,
 }
 
+/// The result of a peer for a restart or stop: the drives it waits for when it says so, its error otherwise.
+pub fn peerServiceResult(nerr: &NotificationPeerErr, process: bool) -> servicePeerResult {
+    let host = nerr.Host.String();
+    let waiting = nerr.Err.as_ref().filter(|_| process).and_then(|err| serde_json::from_str::<HashMap<String, madmin::DiskMetrics>>(&err.to_string()).ok());
+    match waiting {
+        Some(waitingDrives) => servicePeerResult { Host: host, WaitingDrives: waitingDrives, ..Default::default() },
+        None => servicePeerResult { Host: host, Err: nerr.Err.as_ref().map(|err| err.to_string()).unwrap_or_default(), ..Default::default() },
+    }
+}
+
 impl adminAPIHandlers {
     // ServiceV2Handler - POST /minio/admin/v3/service?action={action}&type=2
     // ----------
@@ -277,106 +199,24 @@ impl adminAPIHandlers {
     // a dry-run that helps skip the nodes that may have hung drives. By default
     // restart/stop will ignore the servers that are hung on drives. You can use
     // 'force' param to force restart even with hung drives if needed.
-    pub async fn ServiceV2Handler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
-        let ctx = r.Context();
-
-        let vars = mux::Vars(r);
-        let action = vars.get("action").cloned().unwrap_or_default();
-        let dryRun = r.Form.Get("dry-run") == "true";
-
-        let serviceSig: serviceSignal;
-        let act = madmin::ServiceAction::from(action.as_str());
-        if act == madmin::ServiceActionRestart {
-            serviceSig = serviceRestart;
-        } else if act == madmin::ServiceActionStop {
-            serviceSig = serviceStop;
-        } else if act == madmin::ServiceActionFreeze {
-            serviceSig = serviceFreeze;
-        } else if act == madmin::ServiceActionUnfreeze {
-            serviceSig = serviceUnFreeze;
-        } else {
-            adminLogIf(&ctx, &anyhow!("Unrecognized service action {} requested", action), &[logger::ErrorKind]);
-            writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrMalformedPOSTRequest), &r.URL);
-            return;
-        }
-
-        let mut objectAPI: Option<Arc<dyn ObjectLayer>> = None;
-        let mut execAt: Option<Timestamp> = None;
-        if serviceSig == serviceRestart {
-            objectAPI = validateAdminReq(&ctx, w, r, policy::ServiceRestartAdminAction).await.0;
-            let t = Timestamp::now() + chrono::Duration::from_std(restartUpdateDelay).unwrap();
-            execAt = Some(t);
-        } else if serviceSig == serviceStop {
-            objectAPI = validateAdminReq(&ctx, w, r, policy::ServiceStopAdminAction).await.0;
-        } else if serviceSig == serviceFreeze || serviceSig == serviceUnFreeze {
-            objectAPI = validateAdminReq(&ctx, w, r, policy::ServiceFreezeAdminAction).await.0;
-        }
-        if objectAPI.is_none() {
-            return;
-        }
-
+    pub async fn ServiceV2Handler(&self, c: AdminCall) -> AdminResult {
+        let dryRun = c.form("dry-run") == "true";
+        let (act, sig, allowed) = self.serviceRequest(&c)?;
+        c.auth(allowed).await?;
+        let execAt = (sig == serviceRestart).then(|| Timestamp::now() + chrono::Duration::from_std(restartUpdateDelay).unwrap_or_default());
+        let process = sig == serviceRestart || sig == serviceStop;
         // Notify all other s3.lite peers signal service.
-        let mut srvResult = serviceResult { Action: act.clone(), Results: Vec::new(), ..Default::default() };
-
-        let process = act == madmin::ServiceActionRestart || act == madmin::ServiceActionStop;
+        let mut results = Vec::new();
         if process {
-            let mut localhost = self.app.rt.local_node_name.read().clone();
-            if *self.app.rt.local_node_name.read() == "" {
-                localhost = "127.0.0.1".to_string();
-            }
-            let waitingDrives = waitingDrivesNode(&self.app.infra).await;
-            srvResult.Results.push(servicePeerResult {
-                Host: localhost,
-                WaitingDrives: waitingDrives,
-                ..Default::default()
-            });
+            results.push(servicePeerResult { Host: self.localHostName(), WaitingDrives: waitingDrivesNode(&self.app.infra).await, ..Default::default() });
         }
-
-        if self.app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
-            for nerr in self.app.notify.notification_sys.SignalServiceV2(serviceSig, dryRun, execAt).await {
-                if nerr.Err.is_some() && process {
-                    let jerr = serde_json::from_str::<HashMap<String, madmin::DiskMetrics>>(&nerr.Err.as_ref().unwrap().to_string());
-                    if let Ok(waitingDrives) = jerr {
-                        srvResult.Results.push(servicePeerResult {
-                            Host: nerr.Host.String(),
-                            WaitingDrives: waitingDrives,
-                            ..Default::default()
-                        });
-                        continue;
-                    }
-                }
-                let mut errStr = String::new();
-                if let Some(e) = &nerr.Err {
-                    errStr = e.to_string();
-                }
-                srvResult.Results.push(servicePeerResult {
-                    Host: nerr.Host.String(),
-                    Err: errStr,
-                    ..Default::default()
-                });
-            }
+        if self.distErasure() {
+            let nerrs = self.app.notify.notification_sys.SignalServiceV2(sig, dryRun, execAt).await;
+            results.extend(nerrs.iter().map(|nerr| peerServiceResult(nerr, process)));
         }
-
-        srvResult.DryRun = dryRun;
-
-        let buf = match serde_json::to_vec(&srvResult) {
-            Ok(b) => b,
-            Err(err) => {
-                writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, Error::from(err)), &r.URL);
-                return;
-            }
-        };
-
+        let resp = c.ok_json(&serviceResult { Action: act, DryRun: dryRun, Results: results });
         // Reply to the client before restarting, stopping s3.lite server.
-        writeSuccessResponseJSON(w, &buf);
-
-        if serviceSig == serviceFreeze {
-            self.app.life.freezeServices();
-        } else if serviceSig == serviceUnFreeze {
-            self.app.life.unfreezeServices();
-        } else if (serviceSig == serviceRestart || serviceSig == serviceStop)
-            && !dryRun {
-                let _ = self.app.life.service_signal_ch.send(serviceSig).await;
-            }
+        self.applyService(sig, dryRun);
+        resp
     }
 }

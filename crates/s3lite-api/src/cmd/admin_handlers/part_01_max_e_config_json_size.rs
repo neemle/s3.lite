@@ -8,9 +8,6 @@ use base64::Engine as _;
 use chrono::{DateTime, Utc};
 use std::sync::LazyLock;
 use tokio::sync::mpsc;
-use crate::vendor::mux;
-use crate::vendor::net_http::Request;
-use crate::vendor::net_http as http;
 use s3lite_urlkit as url;
 use crate::domain::kernel::pathx;
 use crate::madmin;
@@ -21,12 +18,12 @@ use crate::internal::auth;
 use crate::internal::dsync;
 use crate::internal::grid;
 use crate::internal::handlers;
-use crate::internal::http as xhttp;
 use crate::internal::ioutil as xioutil;
 use crate::internal::kms;
 use crate::internal::logger;
 use crate::pkg::net as xnet;
 use crate::pkg::policy;
+use super::super::rest_kit::{AdminCall, AdminErr, AdminResult};
 use super::*;
 
  // Go stdlib errors: Is / As / Join
@@ -73,272 +70,219 @@ pub const mgmtClientToken: &str = "clientToken";
 pub const mgmtForceStart: &str = "forceStart";
 pub const mgmtForceStop: &str = "forceStop";
 
+/// The release an update installs, as the release information of the update URL describes it.
+pub struct updateRelease {
+    pub u: url::URL,
+    pub sha256Sum: Vec<u8>,
+    pub releaseInfo: String,
+    pub lrTime: Timestamp,
+    pub mode: String,
+}
+
+/// One update of the servers (API V2): the release and what became of this node and its peers.
+pub struct updateRunV2 {
+    pub rel: updateRelease,
+    pub local: String,
+    /// The version after the update, as the release tag time.
+    pub updated: String,
+    pub dryRun: bool,
+    pub failed: HashSet<usize>,
+    pub peerResults: HashMap<String, madmin::ServerPeerUpdateStatus>,
+}
+
+impl updateRunV2 {
+    /// The status of one node: failed with `err`, or ready to run the new version.
+    fn peer(&self, host: &str, err: &str) -> madmin::ServerPeerUpdateStatus {
+        let updated = if err.is_empty() { self.updated.clone() } else { String::new() };
+        madmin::ServerPeerUpdateStatus { Host: host.to_string(), Err: err.to_string(), CurrentVersion: Version.to_string(), UpdatedVersion: updated, ..Default::default() }
+    }
+}
+
+/// Hands the signal to the process loop once the reply is on its way.
+pub fn signalAfterReply(app: &'static AppState, sig: serviceSignal) {
+    tokio::spawn(async move {
+        let _ = app.life.service_signal_ch.send(sig).await;
+    });
+}
+
 impl adminAPIHandlers {
+    /// Whether the cluster runs on several nodes.
+    pub fn distErasure(&self) -> bool {
+        self.app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// The name of this node in replies ("127.0.0.1" when it has none).
+    pub fn localHostName(&self) -> String {
+        Some(self.app.rt.local_node_name.read().clone()).filter(|l| !l.is_empty()).unwrap_or_else(|| "127.0.0.1".to_string())
+    }
+
+    /// Reads and checks the release information of the update URL (the `updateURL` variable, or the default location).
+    pub async fn fetchRelease(&self, c: &AdminCall) -> std::result::Result<updateRelease, AdminErr> {
+        let mode = getSrvMode(&self.app.rt);
+        let updateURL = Some(c.var("updateURL")).filter(|u| !u.is_empty()).unwrap_or_else(|| srvReleaseInfoURL.to_string());
+        let u = url::Parse(&updateURL).map_err(|err| c.fail_err(&err))?;
+        let content = downloadReleaseURL(self.app, &u, updateTimeout, &mode).await.map_err(|err| c.fail_err(&err))?;
+        let (sha256Sum, lrTime, releaseInfo) = parseReleaseData(&content).map_err(|err| c.fail_err(&err))?;
+        Ok(updateRelease { u, sha256Sum, releaseInfo, lrTime, mode })
+    }
+
+    /// Logs a failed update and answers with its error.
+    pub fn updateFailed(&self, c: &AdminCall, err: &Error) -> AdminErr {
+        adminLogIf(&c.ctx, &anyhow!("server update failed with {}", err), &[]);
+        c.fail_err(err)
+    }
+
+    /// The time of the running release, when an in-place update can run at all.
+    fn releaseTimeV2(&self, c: &AdminCall) -> std::result::Result<Timestamp, AdminErr> {
+        if self.app.rt.inplace_update_disabled.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(c.fail(ErrMethodNotAllowed));
+        }
+        let curReleaseTime = *self.app.life.current_release_time.read();
+        if curReleaseTime.is_zero() || curReleaseTime.is_equal(&*timeSentinel) {
+            let text = format!("unable to perform in-place update, release time is unrecognized: {}", curReleaseTime);
+            return Err(c.fail_text(ErrMethodNotAllowed, &text));
+        }
+        Ok(curReleaseTime)
+    }
+
+    /// The reply when the server runs the latest version: every node says so.
+    fn upToDateV2(&self, local: &str, dryRun: bool) -> madmin::ServerUpdateStatusV2 {
+        let latest = |host: &str| madmin::ServerPeerUpdateStatus {
+            Host: host.to_string(),
+            Err: format!("server is running the latest version: {}", Version),
+            CurrentVersion: Version.to_string(),
+            ..Default::default()
+        };
+        let mut results = vec![latest(local)];
+        results.extend(self.app.notify.notification_sys.peerClients.iter().map(|client| latest(&client.as_ref().map(|c| c.String()).unwrap_or_default())));
+        madmin::ServerUpdateStatusV2 { DryRun: dryRun, Results: results }
+    }
+
     // ServerUpdateV2Handler - POST /minio/admin/v3/update?updateURL={updateURL}&type=2
     // ----------
     // Retained for Admin API compatibility. s3.lite always returns MethodNotAllowed.
-    pub async fn ServerUpdateV2Handler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
-        let ctx = r.Context();
-
-        let (objectAPI, _) = validateAdminReq(&ctx, w, r, policy::ServerUpdateAdminAction).await;
-        if objectAPI.is_none() {
-            return;
+    pub async fn ServerUpdateV2Handler(&self, c: AdminCall) -> AdminResult {
+        c.auth(policy::ServerUpdateAdminAction).await?;
+        let curReleaseTime = self.releaseTimeV2(&c)?;
+        let dryRun = c.form("dry-run") == "true";
+        let mut rel = self.fetchRelease(&c).await?;
+        let local = self.localHostName();
+        if (rel.lrTime - curReleaseTime).num_nanoseconds().unwrap_or(0) <= 0 {
+            return c.ok_json(&self.upToDateV2(&local, dryRun));
         }
-
-        if self.app.rt.inplace_update_disabled.load(std::sync::atomic::Ordering::SeqCst) {
-            writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrMethodNotAllowed), &r.URL);
-            return;
-        }
-
-        let curReleaseTime = *self.app.life.current_release_time.read();
-        if curReleaseTime.is_zero() || curReleaseTime.is_equal(&*timeSentinel) {
-            let mut apiErr = errorCodes.ToAPIErr(ErrMethodNotAllowed);
-            apiErr.Description = format!("unable to perform in-place update, release time is unrecognized: {}", curReleaseTime);
-            writeErrorResponseJSON(&ctx, w, apiErr, &r.URL);
-            return;
-        }
-
-        let vars = mux::Vars(r);
-        let mut updateURL = vars.get("updateURL").cloned().unwrap_or_default();
-        let dryRun = r.Form.Get("dry-run") == "true";
-
-        let mode = getSrvMode(&self.app.rt);
-        if updateURL == "" {
-            updateURL = srvReleaseInfoURL.to_string();
-        }
-
-        let mut local = self.app.rt.local_node_name.read().clone();
-        if local == "" {
-            local = "127.0.0.1".to_string();
-        }
-
-        let mut u = match url::Parse(&updateURL) {
-            Ok(u) => u,
-            Err(err) => {
-                writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
-                return;
-            }
-        };
-
-        let content = match downloadReleaseURL(self.app, &u, updateTimeout, &mode).await {
-            Ok(c) => c,
-            Err(err) => {
-                writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
-                return;
-            }
-        };
-
-        let (sha256Sum, lrTime, releaseInfo) = match parseReleaseData(&content) {
-            Ok(v) => v,
-            Err(err) => {
-                writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
-                return;
-            }
-        };
-
-        let mut updateStatus = madmin::ServerUpdateStatusV2 {
-            DryRun: dryRun,
-            Results: Vec::with_capacity(self.app.notify.notification_sys.allPeerClients.len()),
-            ..Default::default()
-        };
-        let mut peerResults: HashMap<String, madmin::ServerPeerUpdateStatus> = HashMap::with_capacity(self.app.notify.notification_sys.allPeerClients.len());
-        let mut failedClients: HashMap<usize, bool> = HashMap::with_capacity(self.app.notify.notification_sys.allPeerClients.len());
-
-        if (lrTime - curReleaseTime).num_nanoseconds().unwrap_or(0) <= 0 {
-            updateStatus.Results.push(madmin::ServerPeerUpdateStatus {
-                Host: local.clone(),
-                Err: format!("server is running the latest version: {}", Version),
-                CurrentVersion: Version.to_string(),
-                ..Default::default()
-            });
-
-            for client in self.app.notify.notification_sys.peerClients.iter() {
-                updateStatus.Results.push(madmin::ServerPeerUpdateStatus {
-                    Host: client.as_ref().map(|c| c.String()).unwrap_or_default(),
-                    Err: format!("server is running the latest version: {}", Version),
-                    CurrentVersion: Version.to_string(),
-                    ..Default::default()
-                });
-            }
-
-            // Marshal API response
-            let jsonBytes = match serde_json::to_vec(&updateStatus) {
-                Ok(b) => b,
-                Err(err) => {
-                    writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, Error::from(err)), &r.URL);
-                    return;
-                }
-            };
-
-            writeSuccessResponseJSON(w, &jsonBytes);
-            return;
-        }
-
-        u.Path = pathx::dir(&u.Path) + SlashSeparator + &releaseInfo;
+        rel.u.Path = pathx::dir(&rel.u.Path) + SlashSeparator + &rel.releaseInfo;
         // Download Binary Once
-        let (binC, bin) = match downloadBinary(self.app, &u, &mode).await {
-            Ok(v) => v,
-            Err(err) => {
-                adminLogIf(&ctx, &anyhow!("server update failed with {}", err), &[]);
-                writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
-                return;
-            }
-        };
-
-        if self.app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
-            // Push binary to other servers
-            for (idx, nerr) in self.app.notify.notification_sys.VerifyBinary(&ctx, &u, &sha256Sum, &releaseInfo, &binC).await.into_iter().enumerate() {
-                if let Some(nerrErr) = &nerr.Err {
-                    peerResults.insert(nerr.Host.String(), madmin::ServerPeerUpdateStatus {
-                        Host: nerr.Host.String(),
-                        Err: nerrErr.to_string(),
-                        CurrentVersion: Version.to_string(),
-                        ..Default::default()
-                    });
-                    failedClients.insert(idx, true);
-                } else {
-                    peerResults.insert(nerr.Host.String(), madmin::ServerPeerUpdateStatus {
-                        Host: nerr.Host.String(),
-                        CurrentVersion: Version.to_string(),
-                        UpdatedVersion: lrTime.format(SrvReleaseTagTimeLayout).to_string(),
-                        ..Default::default()
-                    });
-                }
-            }
-        }
-
-        match verifyBinary(self.app, &u, (&sha256Sum, &releaseInfo), &mode, std::io::Cursor::new(bin)).await { Err(err) => {
-            peerResults.insert(local.clone(), madmin::ServerPeerUpdateStatus {
-                Host: local.clone(),
-                Err: err.to_string(),
-                CurrentVersion: Version.to_string(),
-                ..Default::default()
-            });
-        } _ => {
-            peerResults.insert(local.clone(), madmin::ServerPeerUpdateStatus {
-                Host: local.clone(),
-                CurrentVersion: Version.to_string(),
-                UpdatedVersion: lrTime.format(SrvReleaseTagTimeLayout).to_string(),
-                ..Default::default()
-            });
-        }}
-
+        let (binC, bin) = downloadBinary(self.app, &rel.u, &rel.mode).await.map_err(|err| self.updateFailed(&c, &err))?;
+        let updated = rel.lrTime.format(SrvReleaseTagTimeLayout).to_string();
+        let mut run = updateRunV2 { rel, local, updated, dryRun, failed: HashSet::new(), peerResults: HashMap::new() };
+        self.verifyV2(&c, &mut run, (&binC, bin)).await;
         if !dryRun {
-            if self.app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
-                let mut ng = WithNPeers(self.app.notify.notification_sys.peerClients.len());
-                for (idx, client) in self.app.notify.notification_sys.peerClients.iter().enumerate() {
-                    if failedClients.get(&idx).copied().unwrap_or(false) {
-                        continue;
-                    }
-                    let client = client.clone();
-                    let ctx2 = ctx.clone();
-                    let host = client.as_ref().unwrap().host.clone();
-                    ng.Go(&ctx, move || {
-                        let client = client.clone();
-                        let ctx2 = ctx2.clone();
-                        Box::pin(async move {
-                            let Some(client) = client else {
-                                return Err(anyhow::Error::new(PeerReachError::PeerNotReachable));
-                            };
-                            client.CommitBinary(&ctx2).await
-                        })
-                    }, idx, host).await;
-                }
-
-                for nerr in ng.Wait().await {
-                    if let Some(nerrErr) = &nerr.Err {
-                        let prs = peerResults.get_mut(&nerr.Host.String());
-                        if let Some(prs) = prs {
-                            prs.Err = nerrErr.to_string();
-                        } else {
-                            peerResults.insert(nerr.Host.String(), madmin::ServerPeerUpdateStatus {
-                                Host: nerr.Host.String(),
-                                Err: nerrErr.to_string(),
-                                CurrentVersion: Version.to_string(),
-                                UpdatedVersion: lrTime.format(SrvReleaseTagTimeLayout).to_string(),
-                                ..Default::default()
-                            });
-                        }
-                    }
-                }
-            }
-            let mut prs = peerResults.get(&local).cloned().unwrap_or_default();
-            if prs.Err == "" {
-                if let Err(err) = commitBinary(self.app) {
-                    prs.Err = err.to_string();
-                }
-                peerResults.insert(local.clone(), prs);
-            }
+            self.commitV2(&c, &mut run).await;
         }
-
-        if let Some(prs) = peerResults.get_mut(&local) {
-            prs.WaitingDrives = waitingDrivesNode(&self.app.infra).await;
+        let waitingDrives = waitingDrivesNode(&self.app.infra).await;
+        if let Some(prs) = run.peerResults.get_mut(&run.local) {
+            prs.WaitingDrives = waitingDrives;
         }
-
-        if self.app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
-            // Notify all other s3.lite peers signal service.
-            let startTime = Timestamp::now() + chrono::Duration::from_std(restartUpdateDelay).unwrap();
-            let mut ng = WithNPeers(self.app.notify.notification_sys.peerClients.len());
-            for (idx, client) in self.app.notify.notification_sys.peerClients.iter().enumerate() {
-                if failedClients.get(&idx).copied().unwrap_or(false) {
-                    continue;
-                }
-                let client = client.clone();
-                let ctx2 = ctx.clone();
-                let peerResults2 = peerResults.clone();
-                let host = client.as_ref().unwrap().host.clone();
-                ng.Go(&ctx, move || {
-                    let client = client.clone();
-                    let prs = client.as_ref().and_then(|c| peerResults2.get(&c.String()).cloned());
-                    Box::pin(async move {
-                        let Some(client) = client else {
-                            return Err(anyhow::Error::new(PeerReachError::PeerNotReachable));
-                        };
-                        // We restart only on success, not for any failures.
-                        if let Some(prs) = prs
-                            && prs.Err == "" {
-                                return client.SignalService(serviceRestart, "", dryRun, Some(&startTime)).await;
-                            }
-                        Ok(())
-                    })
-                }, idx, host).await;
-            }
-
-            for nerr in ng.Wait().await {
-                if let Some(nerrErr) = &nerr.Err {
-                    let jerr = serde_json::from_str::<HashMap<String, madmin::DiskMetrics>>(&nerrErr.to_string());
-                    if let Ok(waitingDrives) = jerr {
-                        if let Some(prs) = peerResults.get_mut(&nerr.Host.String()) {
-                            prs.WaitingDrives = waitingDrives;
-                        }
-                        continue;
-                    }
-                }
-            }
+        if self.distErasure() {
+            self.restartPeersV2(&c, &mut run).await;
         }
-
-        for (_, pr) in peerResults.iter() {
-            updateStatus.Results.push(pr.clone());
+        // We restart only on success, not for any failures.
+        let restart = !dryRun && run.peerResults.get(&run.local).is_some_and(|prs| prs.Err.is_empty());
+        let resp = c.ok_json(&madmin::ServerUpdateStatusV2 { DryRun: dryRun, Results: run.peerResults.values().cloned().collect() });
+        if restart {
+            signalAfterReply(self.app, serviceRestart);
         }
+        resp
+    }
 
-        // Marshal API response
-        let jsonBytes = match serde_json::to_vec(&updateStatus) {
-            Ok(b) => b,
-            Err(err) => {
-                writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, Error::from(err)), &r.URL);
-                return;
+    /// Has the peers and this node check the binary against the release information.
+    async fn verifyV2(&self, c: &AdminCall, run: &mut updateRunV2, binary: (&[u8], Vec<u8>)) {
+        let (binC, bin) = binary;
+        if self.distErasure() {
+            self.verifyPeersV2(c, run, binC).await;
+        }
+        let verified = verifyBinary(self.app, &run.rel.u, (&run.rel.sha256Sum, &run.rel.releaseInfo), &run.rel.mode, std::io::Cursor::new(bin)).await;
+        let status = run.peer(&run.local, &verified.err().map(|err| err.to_string()).unwrap_or_default());
+        run.peerResults.insert(run.local.clone(), status);
+    }
+
+    async fn verifyPeersV2(&self, c: &AdminCall, run: &mut updateRunV2, binC: &[u8]) {
+        let nerrs = self.app.notify.notification_sys.VerifyBinary(&c.ctx, &run.rel.u, &run.rel.sha256Sum, &run.rel.releaseInfo, binC).await;
+        for (idx, nerr) in nerrs.into_iter().enumerate() {
+            let host = nerr.Host.String();
+            let err = nerr.Err.as_ref().map(|err| err.to_string()).unwrap_or_default();
+            if nerr.Err.is_some() {
+                run.failed.insert(idx);
             }
-        };
+            run.peerResults.insert(host.clone(), run.peer(&host, &err));
+        }
+    }
 
-        writeSuccessResponseJSON(w, &jsonBytes);
+    /// Has the peers and this node commit the verified binary.
+    async fn commitV2(&self, c: &AdminCall, run: &mut updateRunV2) {
+        if self.distErasure() {
+            self.commitPeersV2(c, run).await;
+        }
+        let mut prs = run.peerResults.get(&run.local).cloned().unwrap_or_default();
+        if prs.Err.is_empty() {
+            if let Err(err) = commitBinary(self.app) {
+                prs.Err = err.to_string();
+            }
+            run.peerResults.insert(run.local.clone(), prs);
+        }
+    }
 
-        if !dryRun {
-            let prs = peerResults.get(&local);
+    async fn commitPeersV2(&self, c: &AdminCall, run: &mut updateRunV2) {
+        let peers = &self.app.notify.notification_sys.peerClients;
+        let mut ng = WithNPeers(peers.len());
+        for (idx, client) in peers.iter().enumerate().filter(|(idx, _)| !run.failed.contains(idx)) {
+            let (client, ctx) = (client.clone(), c.ctx.clone());
+            let host = client.as_ref().unwrap().host.clone();
+            ng.Go(&c.ctx, move || {
+                let (client, ctx) = (client.clone(), ctx.clone());
+                Box::pin(async move {
+                    let Some(client) = client else {
+                        return Err(anyhow::Error::new(PeerReachError::PeerNotReachable));
+                    };
+                    client.CommitBinary(&ctx).await
+                })
+            }, idx, host).await;
+        }
+        for nerr in ng.Wait().await {
+            let Some(err) = &nerr.Err else { continue };
+            let host = nerr.Host.String();
+            let mut prs = run.peerResults.remove(&host).unwrap_or_else(|| run.peer(&host, ""));
+            prs.Err = err.to_string();
+            run.peerResults.insert(host, prs);
+        }
+    }
+
+    /// Has the peers that took the update restart, and reads which drives they wait for.
+    async fn restartPeersV2(&self, c: &AdminCall, run: &mut updateRunV2) {
+        let startTime = Timestamp::now() + chrono::Duration::from_std(restartUpdateDelay).unwrap_or_default();
+        let peers = &self.app.notify.notification_sys.peerClients;
+        let mut ng = WithNPeers(peers.len());
+        for (idx, client) in peers.iter().enumerate().filter(|(idx, _)| !run.failed.contains(idx)) {
+            let client = client.clone();
+            let host = client.as_ref().unwrap().host.clone();
             // We restart only on success, not for any failures.
-            if let Some(prs) = prs
-                && prs.Err == "" {
-                    let _ = self.app.life.service_signal_ch.send(serviceRestart).await;
-                }
+            let ok = client.as_ref().and_then(|c| run.peerResults.get(&c.String())).is_some_and(|prs| prs.Err.is_empty());
+            let dryRun = run.dryRun;
+            ng.Go(&c.ctx, move || {
+                let client = client.clone();
+                Box::pin(async move {
+                    let Some(client) = client else {
+                        return Err(anyhow::Error::new(PeerReachError::PeerNotReachable));
+                    };
+                    if ok { client.SignalService(serviceRestart, "", dryRun, Some(&startTime)).await } else { Ok(()) }
+                })
+            }, idx, host).await;
+        }
+        for nerr in ng.Wait().await {
+            let waiting = nerr.Err.as_ref().and_then(|err| serde_json::from_str::<HashMap<String, madmin::DiskMetrics>>(&err.to_string()).ok());
+            if let (Some(waitingDrives), Some(prs)) = (waiting, run.peerResults.get_mut(&nerr.Host.String())) {
+                prs.WaitingDrives = waitingDrives;
+            }
         }
     }
 }

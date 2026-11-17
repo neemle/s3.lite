@@ -22,36 +22,36 @@ pub fn adminRoutes(app: &'static AppState, enableConfigOps: bool) -> axum::Route
 
 	for adminVersion in adminVersions.iter() {
 		// Restart and stop s3.lite service type=2
-		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/service")).handler(adminMiddleware(h!(adminAPI, ServiceV2Handler), &[traceAllFlag])).queries(&["action", "{action:.*}", "type", "2"]);
+		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/service")).native(n!(app, adminAPI, ServiceV2Handler)).queries(&["action", "{action:.*}", "type", "2"]);
 
 		// Deprecated: Restart and stop s3.lite service.
-		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/service")).handler(adminMiddleware(h!(adminAPI, ServiceHandler), &[traceAllFlag])).queries(&["action", "{action:.*}"]);
+		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/service")).native(n!(app, adminAPI, ServiceHandler)).queries(&["action", "{action:.*}"]);
 
 		// Update all s3.lite servers type=2
-		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/update")).handler(adminMiddleware(h!(adminAPI, ServerUpdateV2Handler), &[traceAllFlag])).queries(&["updateURL", "{updateURL:.*}", "type", "2"]);
+		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/update")).native(n!(app, adminAPI, ServerUpdateV2Handler)).queries(&["updateURL", "{updateURL:.*}", "type", "2"]);
 
 		// Deprecated: Update s3.lite servers.
-		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/update")).handler(adminMiddleware(h!(adminAPI, ServerUpdateHandler), &[traceAllFlag])).queries(&["updateURL", "{updateURL:.*}"]);
+		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/update")).native(n!(app, adminAPI, ServerUpdateHandler)).queries(&["updateURL", "{updateURL:.*}"]);
 
 		// Info operations
 		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/info")).handler(adminMiddleware(h!(adminAPI, ServerInfoHandler), &[traceAllFlag, noObjLayerFlag]));
 		adminRouter.route(&[Method::GET, Method::POST], &format!("{}{}", adminVersion, "/inspect-data")).handler(adminMiddleware(h!(adminAPI, InspectDataHandler), &[noGZFlag, traceHdrsS3HFlag])).no_compress();
 
 		// StorageInfo operations
-		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/storageinfo")).handler(adminMiddleware(h!(adminAPI, StorageInfoHandler), &[traceAllFlag]));
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/storageinfo")).native(n!(app, adminAPI, StorageInfoHandler));
 		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/multipart-preflight")).handler(adminMiddleware(h!(adminAPI, MultipartPreflightHandler), &[traceAllFlag]));
 		// DataUsageInfo operations
-		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/datausageinfo")).handler(adminMiddleware(h!(adminAPI, DataUsageInfoHandler), &[traceAllFlag]));
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/datausageinfo")).native(n!(app, adminAPI, DataUsageInfoHandler));
 		// Metrics operation
-		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/metrics")).handler(adminMiddleware(h!(adminAPI, MetricsHandler), &[traceHdrsS3HFlag])).no_compress();
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/metrics")).native(n!(app, adminAPI, MetricsHandler)).no_compress();
 
 		if app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) || app.rt.is_erasure.load(std::sync::atomic::Ordering::SeqCst) {
 			// Heal operations
 
 			// Heal processing endpoint.
-			adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/heal/")).handler(adminMiddleware(h!(adminAPI, HealHandler), &[traceAllFlag])).no_compress();
-			adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/heal/{bucket}")).handler(adminMiddleware(h!(adminAPI, HealHandler), &[traceAllFlag])).no_compress();
-			adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/heal/{bucket}/{prefix:.*}")).handler(adminMiddleware(h!(adminAPI, HealHandler), &[traceAllFlag])).no_compress();
+			adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/heal/")).native(n!(app, adminAPI, HealHandler)).no_compress();
+			adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/heal/{bucket}")).native(n!(app, adminAPI, HealHandler)).no_compress();
+			adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/heal/{bucket}/{prefix:.*}")).native(n!(app, adminAPI, HealHandler)).no_compress();
 			adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/background-heal/status")).native(n!(app, adminAPI, BackgroundHealStatusHandler));
 
 			// Pool operations
@@ -68,10 +68,10 @@ pub fn adminRoutes(app: &'static AppState, enableConfigOps: bool) -> axum::Route
 		}
 
 		// Profiling operations - deprecated API
-		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/profiling/start")).handler(adminMiddleware(h!(adminAPI, StartProfilingHandler), &[traceAllFlag, noObjLayerFlag])).queries(&["profilerType", "{profilerType:.*}"]);
-		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/profiling/download")).handler(adminMiddleware(h!(adminAPI, DownloadProfilingHandler), &[traceHdrsS3HFlag, noObjLayerFlag])).no_compress();
+		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/profiling/start")).native(nx!(app, adminAPI, StartProfilingHandler)).queries(&["profilerType", "{profilerType:.*}"]);
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/profiling/download")).native(nx!(app, adminAPI, DownloadProfilingHandler)).no_compress();
 		// Profiling operations
-		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/profile")).handler(adminMiddleware(h!(adminAPI, ProfileHandler), &[traceHdrsS3HFlag, noObjLayerFlag])).no_compress();
+		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/profile")).native(nx!(app, adminAPI, ProfileHandler)).no_compress();
 
 		// Config KV operations.
 		if enableConfigOps {
@@ -270,9 +270,9 @@ pub fn adminRoutes(app: &'static AppState, enableConfigOps: bool) -> axum::Route
 
 		if app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
 			// Top locks
-			adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/top/locks")).handler(adminMiddleware(h!(adminAPI, TopLocksHandler), &[])).no_compress();
+			adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/top/locks")).native(n!(app, adminAPI, TopLocksHandler)).no_compress();
 			// Force unlocks paths
-			adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/force-unlock")).queries(&["paths", "{paths:.*}"]).handler(adminMiddleware(h!(adminAPI, ForceUnlockHandler), &[]));
+			adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/force-unlock")).queries(&["paths", "{paths:.*}"]).native(n!(app, adminAPI, ForceUnlockHandler));
 		}
 
 		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/speedtest")).native(n!(app, adminAPI, ObjectSpeedTestHandler)).no_compress();

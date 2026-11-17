@@ -8,8 +8,6 @@ use base64::Engine as _;
 use chrono::{DateTime, Utc};
 use std::sync::LazyLock;
 use tokio::sync::mpsc;
-use crate::vendor::net_http::Request;
-use crate::vendor::net_http as http;
 use crate::madmin;
 use crate::madmin::estream;
 use crate::madmin::logger::log;
@@ -18,218 +16,155 @@ use crate::internal::auth;
 use crate::internal::dsync;
 use crate::internal::grid;
 use crate::internal::handlers;
-use crate::internal::http as xhttp;
 use crate::internal::ioutil as xioutil;
 use crate::internal::kms;
 use crate::internal::logger;
 use crate::pkg::net as xnet;
 use crate::pkg::policy;
+use super::super::rest_kit::{AdminCall, AdminErr, AdminResult};
 use super::*;
 
 
 
 
 
+/// What the metrics stream is asked for (the query of `/metrics`).
+pub struct metricsParams {
+    pub interval: Duration,
+    /// The number of reports to send.
+    pub n: i64,
+    pub types: madmin::MetricType,
+    pub byDisk: bool,
+    pub byHost: bool,
+    pub opts: collectMetricsOpts,
+}
+
+/// The non-empty entries of a comma separated list (none when the list starts with an empty entry).
+fn commaSet(list: &str) -> HashSet<String> {
+    if list.starts_with(',') {
+        return HashSet::new();
+    }
+    list.split(',').filter(|k| !k.is_empty()).map(std::string::ToString::to_string).collect()
+}
+
+/// Reads the query of the metrics call; `form` answers the value of a query parameter ("" when absent).
+pub fn parseMetricsParams(form: impl Fn(&str) -> String) -> metricsParams {
+    const defaultMetricsInterval: Duration = Duration::from_secs(1);
+    let interval = s3lite_time::parse_duration(&form("interval")).ok().filter(|i| *i >= Duration::from_secs(1)).unwrap_or(defaultMetricsInterval);
+    let n = form("n").parse::<i64>().ok().filter(|n| *n > 0).unwrap_or(i64::from(i32::MAX));
+    let types = match form("types").parse::<u64>().unwrap_or(0) {
+        0 => madmin::MetricsAll,
+        t => madmin::MetricType(t),
+    };
+    let opts = collectMetricsOpts { hosts: commaSet(&form("hosts")), disks: commaSet(&form("disks")), jobID: form("by-jobID"), depID: form("by-depID") };
+    metricsParams {
+        interval,
+        n,
+        types,
+        byDisk: form("by-disk").eq_ignore_ascii_case("true"),
+        byHost: form("by-host").eq_ignore_ascii_case("true"),
+        opts,
+    }
+}
+
+/// The metrics of a streaming reply: one JSON report per interval until `n` reports are sent or the client is gone.
+struct MetricsStream {
+    app: &'static AppState,
+    ctx: Ctx,
+    p: metricsParams,
+    ticker: tokio::time::Interval,
+    left: i64,
+    first: bool,
+}
+
+impl MetricsStream {
+    /// Collects one report from this node and the others.
+    async fn report(&self) -> realtimeMetrics {
+        let mut m = realtimeMetrics::default();
+        let mLocal = collectLocalMetrics(self.app, self.p.types.clone(), &self.p.opts).await;
+        m.Merge(Some(&mLocal));
+        // Allow half the interval for collecting remote...
+        let cctx = self.ctx.with_timeout(self.p.interval / 2);
+        let mRemote = collectRemoteMetrics(self.app, &cctx, self.p.types.clone(), &self.p.opts).await;
+        cctx.cancel();
+        m.Merge(Some(&mRemote));
+        if !self.p.byHost {
+            m.ByHost = Default::default();
+        }
+        if !self.p.byDisk {
+            m.RealtimeMetrics.ByDisk = Default::default();
+        }
+        m.RealtimeMetrics.Final = self.left <= 1;
+        m
+    }
+
+    /// The next report as a line of JSON; `None` once the stream is over.
+    async fn next(mut self) -> Option<(std::io::Result<bytes::Bytes>, MetricsStream)> {
+        if self.left <= 0 {
+            return None;
+        }
+        if !std::mem::take(&mut self.first) {
+            tokio::select! {
+                _ = self.ticker.tick() => {}
+                () = self.ctx.cancelled() => return None,
+            }
+        }
+        let mut line = serde_json::to_vec(&self.report().await).ok()?;
+        line.push(b'\n');
+        self.left -= 1;
+        Some((Ok(line.into()), self))
+    }
+}
+
 impl adminAPIHandlers {
     // StorageInfoHandler - GET /minio/admin/v3/storageinfo
     // ----------
     // Get server information
-    pub async fn StorageInfoHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
-        let ctx = r.Context();
-
-        let (objectAPI, _) = validateAdminReq(&ctx, w, r, policy::StorageInfoAdminAction).await;
-        if objectAPI.is_none() {
-            return;
-        }
-        let objectAPI = objectAPI.unwrap();
-
-        let mut storageInfo = objectAPI.StorageInfo(&ctx, true).await;
-
+    pub async fn StorageInfoHandler(&self, c: AdminCall) -> AdminResult {
+        let (objectAPI, _) = c.auth(policy::StorageInfoAdminAction).await?;
+        let mut storageInfo = objectAPI.StorageInfo(&c.ctx, true).await;
         // Collect any disk healing.
-        let (healing, _) = getAggregatedBackgroundHealState(self.app, &ctx, None).await;
-        let mut healDisks: HashSet<String> = HashSet::with_capacity(healing.HealDisks.len());
-        for disk in healing.HealDisks.iter() {
-            healDisks.insert(disk.clone());
-        }
-
+        let (healing, _) = getAggregatedBackgroundHealState(self.app, &c.ctx, None).await;
+        let healDisks: HashSet<String> = healing.HealDisks.iter().cloned().collect();
         // find all disks which belong to each respective endpoints
-        for (i, disk) in storageInfo.Disks.clone().iter().enumerate() {
-            if healDisks.contains(&disk.Endpoint) {
-                storageInfo.Disks[i].Healing = true;
-            }
+        for disk in storageInfo.Disks.iter_mut().filter(|disk| healDisks.contains(&disk.Endpoint)) {
+            disk.Healing = true;
         }
-
-        // Marshal API response
-        let jsonBytes = match serde_json::to_vec(&storageInfo) {
-            Ok(b) => b,
-            Err(err) => {
-                writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, Error::from(err)), &r.URL);
-                return;
-            }
-        };
-
-        // Reply with storage information (across nodes in a
-        // distributed setup) as json.
-        writeSuccessResponseJSON(w, &jsonBytes);
+        // Reply with storage information (across nodes in a distributed setup) as json.
+        c.ok_json(&storageInfo)
     }
 
     // MetricsHandler - GET /minio/admin/v3/metrics
     // ----------
     // Get realtime server metrics
-    pub async fn MetricsHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
-        let ctx = r.Context();
-
-        let (objectAPI, _) = validateAdminReq(&ctx, w, r, policy::ServerInfoAdminAction).await;
-        if objectAPI.is_none() {
-            return;
-        }
-        const defaultMetricsInterval: Duration = Duration::from_secs(1);
-
-        let mut interval = match s3lite_time::parse_duration(&r.Form.Get("interval")) {
-            Ok(i) if i >= Duration::from_secs(1) => i,
-            _ => defaultMetricsInterval,
-        };
-
-        let mut n: i64 = match r.Form.Get("n").parse::<i64>() {
-            Ok(n) if n > 0 => n,
-            _ => i32::MAX as i64,
-        };
-
-        let types: madmin::MetricType;
-        let t = r.Form.Get("types").parse::<u64>().unwrap_or(0);
-        if t != 0 {
-            types = madmin::MetricType(t);
-        } else {
-            types = madmin::MetricsAll;
-        }
-
-        let disks: Vec<String> = r.Form.Get("disks").split(',').map(std::string::ToString::to_string).collect();
-        let byDisk = r.Form.Get("by-disk").eq_ignore_ascii_case("true");
-        let mut diskMap: HashSet<String> = HashSet::new();
-        if disks.len() > 0 && disks[0] != "" {
-            diskMap = HashSet::with_capacity(disks.len());
-            for k in disks.iter() {
-                if k != "" {
-                    diskMap.insert(k.clone());
-                }
-            }
-        }
-        let jobID = r.Form.Get("by-jobID");
-
-        let hosts: Vec<String> = r.Form.Get("hosts").split(',').map(std::string::ToString::to_string).collect();
-        let byHost = r.Form.Get("by-host").eq_ignore_ascii_case("true");
-        let mut hostMap: HashSet<String> = HashSet::new();
-        if hosts.len() > 0 && hosts[0] != "" {
-            hostMap = HashSet::with_capacity(hosts.len());
-            for k in hosts.iter() {
-                if k != "" {
-                    hostMap.insert(k.clone());
-                }
-            }
-        }
-        let dID = r.Form.Get("by-depID");
-        let mut ticker = tokio::time::interval(interval);
+    pub async fn MetricsHandler(&self, c: AdminCall) -> AdminResult {
+        c.auth(policy::ServerInfoAdminAction).await?;
+        let p = parseMetricsParams(|key| c.form(key));
+        let mut ticker = tokio::time::interval(p.interval);
         ticker.tick().await; // Go's ticker first fires after one interval
-        w.Header().Set(xhttp::ContentType, &mimeJSON.to_string());
-
-        while n > 0 {
-            let mut m = realtimeMetrics::default();
-            let mLocal = collectLocalMetrics(self.app, types.clone(), &collectMetricsOpts {
-                hosts: hostMap.clone(),
-                disks: diskMap.clone(),
-                jobID: jobID.clone(),
-                depID: dID.clone(),
-            }).await;
-            m.Merge(Some(&mLocal));
-            // Allow half the interval for collecting remote...
-            let cctx = ctx.with_timeout(interval / 2);
-            let mRemote = collectRemoteMetrics(self.app, &cctx, types.clone(), &collectMetricsOpts {
-                hosts: hostMap.clone(),
-                disks: diskMap.clone(),
-                jobID: jobID.clone(),
-                depID: dID.clone(),
-            }).await;
-            cctx.cancel();
-            m.Merge(Some(&mRemote));
-            if !byHost {
-                m.ByHost = Default::default();
-            }
-            if !byDisk {
-                m.RealtimeMetrics.ByDisk = Default::default();
-            }
-
-            m.RealtimeMetrics.Final = n <= 1;
-
-            // Marshal API reesponse
-            // enc := json.NewEncoder(w); enc.Encode(&m)
-            match serde_json::to_vec(&m) {
-                Ok(mut b) => {
-                    b.push(b'\n');
-                    if let Err(err) = w.WriteAsync(&b).await {
-                        n = 0;
-                    }
-                }
-                Err(err) => {
-                    n = 0;
-                }
-            }
-
-            n -= 1;
-            if n <= 0 {
-                break;
-            }
-
-            // Flush before waiting for next...
-            xhttp::Flush(w);
-
-            tokio::select! {
-                _ = ticker.tick() => {}
-                _ = ctx.cancelled() => {
-                    return;
-                }
-            }
-        }
+        let state = MetricsStream { app: self.app, ctx: c.ctx.clone(), left: p.n, p, ticker, first: true };
+        let stream = futures::stream::unfold(state, MetricsStream::next);
+        let mut resp = axum::response::Response::new(axum::body::Body::from_stream(futures::StreamExt::fuse(stream)));
+        super::super::rest_kit::set_header(&mut resp, "content-type", &mimeJSON.to_string());
+        Ok(resp)
     }
 
-    // DataUsageInfoHandler - GET /minio/admin/v3/datausage?capacity={true}
+    // DataUsageInfoHandler - GET /minio/admin/v3/datausageinfo?capacity={true}
     // ----------
     // Get server/cluster data usage info
-    pub async fn DataUsageInfoHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
-        let ctx = r.Context();
-
-        let (objectAPI, _) = validateAdminReq(&ctx, w, r, policy::DataUsageInfoAdminAction).await;
-        if objectAPI.is_none() {
-            return;
-        }
-        let objectAPI = objectAPI.unwrap();
-
-        let mut dataUsageInfo = match loadDataUsageFromBackend(&ctx.to_token(), objectAPI.clone()).await {
-            Ok(d) => d,
-            Err(err) => {
-                writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
-                return;
-            }
-        };
-
-        let dataUsageInfoJSON = match serde_json::to_vec(&dataUsageInfo) {
-            Ok(b) => b,
-            Err(err) => {
-                writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, Error::from(err)), &r.URL);
-                return;
-            }
-        };
-
+    pub async fn DataUsageInfoHandler(&self, c: AdminCall) -> AdminResult {
+        let (objectAPI, _) = c.auth(policy::DataUsageInfoAdminAction).await?;
+        let mut dataUsageInfo = loadDataUsageFromBackend(&c.ctx.to_token(), objectAPI.clone()).await.map_err(|err| c.fail_err(&err))?;
         // Get capacity info when asked.
-        if r.Form.Get("capacity") == "true" {
-            let sinfo = objectAPI.StorageInfo(&ctx, false).await;
+        if c.form("capacity") == "true" {
+            let sinfo = objectAPI.StorageInfo(&c.ctx, false).await;
             dataUsageInfo.TotalCapacity = GetTotalUsableCapacity(&sinfo.Disks, &sinfo);
             dataUsageInfo.TotalFreeCapacity = GetTotalUsableCapacityFree(&sinfo.Disks, &sinfo);
             if dataUsageInfo.TotalCapacity > dataUsageInfo.TotalFreeCapacity {
                 dataUsageInfo.TotalUsedCapacity = dataUsageInfo.TotalCapacity - dataUsageInfo.TotalFreeCapacity;
             }
         }
-
-        writeSuccessResponseJSON(w, &dataUsageInfoJSON);
+        c.ok_json(&dataUsageInfo)
     }
 }
 
