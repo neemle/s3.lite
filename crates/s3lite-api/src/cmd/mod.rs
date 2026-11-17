@@ -124,6 +124,7 @@ pub use peer_s3_server::*;
 pub mod postpolicyform;
 pub use postpolicyform::*;
 pub mod rebalance_admin;
+pub mod rest_kit;
 pub use rebalance_admin::*;
 pub mod routers;
 pub use routers::*;

@@ -21,7 +21,6 @@ use crate::internal::jwt as xjwt;
 use crate::internal::logger;
 use crate::madmin;
 use crate::pkg::net as xnet;
-use crate::vendor::net_http as nethttp;
 use super::*;
 
 impl storageRESTServer {
@@ -47,19 +46,6 @@ impl storageRESTServer {
         grid::NewNPErr(res.as_ref())
     }
 
-    // CleanAbandonedDataHandler - Clean unused data directories.
-    pub async fn CleanAbandonedDataHandler(&self, mut w: nethttp::ResponseWriterHandle, r: &mut nethttp::Request) {
-        if !self.IsValid(&w, r) {
-            return;
-        }
-        let volume = r.Form.Get(storageRESTVolume);
-        let filePath = r.Form.Get(storageRESTFilePath);
-        if volume == "" || filePath == "" {
-            return; // Ignore
-        }
-        let mut done = keepHTTPResponseAlive(w.clone());
-        done.call(self.getStorage().unwrap().CleanAbandonedData(&r.Context(), volume, filePath).await.err()).await;
-    }
 }
 
 // Go strconv.ParseBool
@@ -68,18 +54,6 @@ pub fn strconvParseBool(s: &str) -> Result<bool> {
         "1" | "t" | "T" | "TRUE" | "true" | "True" => Ok(true),
         "0" | "f" | "F" | "FALSE" | "false" | "False" => Ok(false),
         _ => Err(anyhow::anyhow!("strconv.ParseBool: parsing {:?}: invalid syntax", s)),
-    }
-}
-
-// msgp.Encode(w, &v) followed by storageLogIf(ctx, err, &[])
-pub fn msgpEncodeToWriter<T: MsgpType>(w: &mut dyn nethttp::ResponseWriter, v: &T, ctx: &Ctx) {
-    match msgpMarshal(v) {
-        Ok(buf) => {
-            if let Err(err) = w.Write(&buf) {
-                storageLogIf(ctx, &anyhow::Error::from(err), &[]);
-            }
-        }
-        Err(err) => storageLogIf(ctx, &err, &[]),
     }
 }
 
@@ -123,229 +97,7 @@ impl closeNotifier {
     }
 }
 
-// Handle returned by keepHTTPReqResponseAlive / keepHTTPResponseAlive: the Go `func(error)`.
-// Can be called multiple times.
-pub struct keepAliveDone {
-    pub(super) doneCh: Option<mpsc::Sender<Option<String>>>,
-    pub(super) fin: Option<oneshot::Receiver<()>>,
-}
-
-impl keepAliveDone {
-    pub async fn call(&mut self, err: Option<anyhow::Error>) {
-        let tx = match self.doneCh.take() {
-            None => return,
-            Some(tx) => tx,
-        };
-
-        // Indicate we are ready to write.
-        let _ = tx.send(err.map(|e| e.to_string())).await;
-
-        // Wait for channel to be closed so we don't race on writes.
-        if let Some(fin) = self.fin.take() {
-            let _ = fin.await;
-        }
-
-        // Clear so we can be called multiple times without crashing.
-        // (self.doneCh already taken)
-    }
-}
-
-// keepHTTPReqResponseAlive can be used to avoid timeouts with long storage
-// operations, such as bitrot verification or data usage scanning.
-// Every 10 seconds a space character is sent.
-// keepHTTPReqResponseAlive will wait for the returned body to be read before starting the ticker.
-// The returned function should always be called to release resources.
-// An optional error can be sent which will be picked as text only error,
-// without its original type by the receiver.
-// waitForHTTPResponse should be used to the receiving side.
-// `w` is a handle clone: the keep-alive task outlives the call and must not point into a caller temporary.
-pub fn keepHTTPReqResponseAlive(w: nethttp::ResponseWriterHandle, r: &mut nethttp::Request) -> (keepAliveDone, Box<closeNotifier>) {
-    let bodyDoneCh = CancellationToken::new();
-    let (doneTx, mut doneRx) = mpsc::channel::<Option<String>>(1);
-    let (finTx, finRx) = oneshot::channel::<()>();
-    let ctx = r.Context();
-    let bodyDone = bodyDoneCh.clone();
-    tokio::spawn(async move {
-        let mut canWrite = true;
-        macro_rules! write {
-            ($b:expr_2021) => {
-                if canWrite {
-                    match w.Write($b) {
-                        Ok(n) if n == $b.len() => {}
-                        _ => canWrite = false,
-                    }
-                }
-            };
-        }
-        macro_rules! writeResult {
-            ($err:expr_2021) => {
-                match $err {
-                    Some(e) => {
-                        write!(&[1u8]);
-                        write!(e.as_bytes());
-                    }
-                    None => {
-                        write!(&[0u8]);
-                    }
-                }
-            };
-        }
-        // Wait for body to be read.
-        tokio::select! {
-            _ = ctx.cancelled() => {}
-            _ = bodyDone.cancelled() => {}
-            err = doneRx.recv() => {
-                let err: Option<String> = err.flatten();
-                writeResult!(err);
-                drop(finTx); // xioutil.SafeClose(doneCh)
-                return;
-            }
-        }
-        let _fin = finTx; // defer xioutil.SafeClose(doneCh)
-        // Initiate ticker after body has been read.
-        let mut ticker = tokio::time::interval_at(tokio::time::Instant::now() + Duration::from_secs(10), Duration::from_secs(10));
-
-        loop {
-            tokio::select! {
-                _ = ticker.tick() => {
-                    // The done() might have been called
-                    // concurrently, check for it before we
-                    // write the filler byte.
-                    if let Ok(err) = doneRx.try_recv() {
-                        writeResult!(err);
-                        return;
-                    }
-
-                    // Response not ready, write a filler byte.
-                    write!(&[32u8]);
-                    if canWrite {
-                        w.Flush();
-                    }
-                }
-                err = doneRx.recv() => {
-                    let err: Option<String> = err.flatten();
-                    writeResult!(err);
-                    return;
-                }
-            }
-        }
-    });
-    let body = std::mem::take(&mut r.Body);
-    (
-        keepAliveDone { doneCh: Some(doneTx), fin: Some(finRx) },
-        Box::new(closeNotifier { rc: Box::new(body), done: Some(bodyDoneCh) }),
-    )
-}
-
-// keepHTTPResponseAlive can be used to avoid timeouts with long storage
-// operations, such as bitrot verification or data usage scanning.
-// keepHTTPResponseAlive may NOT be used until the request body has been read,
-// use keepHTTPReqResponseAlive instead.
-// Every 10 seconds a space character is sent.
-// The returned function should always be called to release resources.
-// An optional error can be sent which will be picked as text only error,
-// without its original type by the receiver.
-// waitForHTTPResponse should be used to the receiving side.
-// `w` is a handle clone: the keep-alive task outlives the call and must not point into a caller temporary.
-pub fn keepHTTPResponseAlive(w: nethttp::ResponseWriterHandle) -> keepAliveDone {
-    let (doneTx, mut doneRx) = mpsc::channel::<Option<String>>(1);
-    let (finTx, finRx) = oneshot::channel::<()>();
-    tokio::spawn(async move {
-        let mut canWrite = true;
-        macro_rules! write {
-            ($b:expr_2021) => {
-                if canWrite {
-                    match w.Write($b) {
-                        Ok(n) if n == $b.len() => {}
-                        _ => canWrite = false,
-                    }
-                }
-            };
-        }
-        macro_rules! writeResult {
-            ($err:expr_2021) => {
-                match $err {
-                    Some(e) => {
-                        write!(&[1u8]);
-                        write!(e.as_bytes());
-                    }
-                    None => {
-                        write!(&[0u8]);
-                    }
-                }
-            };
-        }
-        let _fin = finTx; // defer xioutil.SafeClose(doneCh)
-        let mut ticker = tokio::time::interval_at(tokio::time::Instant::now() + Duration::from_secs(10), Duration::from_secs(10));
-        loop {
-            tokio::select! {
-                _ = ticker.tick() => {
-                    // The done() might have been called
-                    // concurrently, check for it before we
-                    // write the filler byte.
-                    if let Ok(err) = doneRx.try_recv() {
-                        writeResult!(err);
-                        return;
-                    }
-
-                    // Response not ready, write a filler byte.
-                    write!(&[32u8]);
-                    if canWrite {
-                        w.Flush();
-                    }
-                }
-                err = doneRx.recv() => {
-                    let err: Option<String> = err.flatten();
-                    writeResult!(err);
-                    return;
-                }
-            }
-        }
-    });
-    keepAliveDone { doneCh: Some(doneTx), fin: Some(finRx) }
-}
-
 // waitForHTTPResponse (the client-side reader of keepHTTPResponseAlive) lives in s3lite-rpc-client (cmd::storage_rest_client).
 
 impl storageRESTServer {
-    // VerifyFileHandler - Verify all part of file for bitrot errors.
-    pub async fn VerifyFileHandler(&self, mut w: nethttp::ResponseWriterHandle, r: &mut nethttp::Request) {
-        if !self.IsValid(&w, r) {
-            return;
-        }
-        let volume = r.Form.Get(storageRESTVolume);
-        let filePath = r.Form.Get(storageRESTFilePath);
-
-        if r.ContentLength < 0 {
-            self.writeErrorResponse(&w, RequestError::InvalidArgument.into());
-            return;
-        }
-
-        // msgp.Decode(r.Body, &fi)
-        let mut raw = Vec::new();
-        if let Err(err) = r.Body.read_to_end(&mut raw).await {
-            self.writeErrorResponse(&w, err.into());
-            return;
-        }
-        let fi: FileInfo = match msgpDecodeBytes(&raw) {
-            Err(err) => {
-                self.writeErrorResponse(&w, err.into());
-                return;
-            }
-            Ok(fi) => fi,
-        };
-
-        let mut done = keepHTTPResponseAlive(w.clone());
-        let resp = self.getStorage().unwrap().VerifyFile(&r.Context(), volume, filePath, fi).await;
-        match resp {
-            Err(err) => {
-                done.call(Some(err)).await;
-            }
-            Ok(resp) => {
-                done.call(None).await;
-                let buf = resp.MarshalMsg(Vec::new()).unwrap_or_default(); // resp.MarshalMsg(nil)
-                let _ = w.Write(&buf); // Go ignores the returned error
-            }
-        }
-    }
 }

@@ -284,7 +284,9 @@ async fn init_grids(app: App) {
 /// S12: the router, the grid start gates and the HTTP(S) listener.
 async fn configure_server(app: App, getCert: Option<certs::GetCertificateFunc>) {
     bootstrapTrace(app, "configureServer", async {
-        let handler = match configureServerHandlerFor(app, app.rt.endpoints.read().clone()) {
+        // The surfaces first: they register the internode handlers on the grids before the grids start.
+        let surfaces = configureSurfaces(app, app.rt.endpoints.read().clone());
+        let handler = match configureServerHandlerFor(app) {
             Ok(h) => h,
             Err(err) => {
                 logger::Fatal(&Error::from(config::ErrUnexpectedError(Some(&err))), "Unable to configure one of server's RPC services", &[]);
@@ -295,7 +297,7 @@ async fn configure_server(app: App, getCert: Option<certs::GetCertificateFunc>) 
         app.infra.grid_start.cancel(); // close(globalGridStart)
         app.infra.lock_grid_start.cancel(); // close(globalLockGridStart)
 
-        let httpServer = Arc::new(new_http_server(app, handler, getCert));
+        let httpServer = Arc::new(new_http_server(app, handler, surfaces, getCert));
         tokio::spawn(serve_http(app, httpServer.clone()));
         setHTTPServer(app, Some(httpServer));
     }).await;
@@ -303,11 +305,12 @@ async fn configure_server(app: App, getCert: Option<certs::GetCertificateFunc>) 
 
 /// The HTTP/1 listener preserves absolute header deadlines and renews the body read/write idle limits, so transfers may
 /// outlast IdleTimeout.
-fn new_http_server(app: App, handler: s3lite_api::vendor::net_http::Handler, getCert: Option<certs::GetCertificateFunc>) -> xhttp::Server {
+fn new_http_server(app: App, handler: s3lite_api::vendor::net_http::Handler, surfaces: Vec<xhttp::Surface>, getCert: Option<certs::GetCertificateFunc>) -> xhttp::Server {
     let mut httpServer = xhttp::NewServer(getServerListenAddrs(app));
     let idleTimeout = app.rt.server_ctxt.read().IdleTimeout;
     let readHeaderTimeout = app.rt.server_ctxt.read().ReadHeaderTimeout;
     httpServer
+        .UseSurfaces(surfaces)
         .UseHandler(setCriticalErrorHandler(corsHandler(app, handler)))
         .UseTLSConfig(newTLSConfig(getCert))
         .UseIdleTimeout(idleTimeout)

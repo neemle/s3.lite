@@ -39,6 +39,7 @@ serde = { workspace = true, features = ["derive", "rc"] }
 socket2 = { workspace = true, features = ["all"] }
 tokio = { workspace = true, features = ["full"] }
 tokio-rustls = { workspace = true }
+axum = { workspace = true, default-features = false, features = ["http1", "tokio"] }
 tower = { workspace = true }
 tokio-util = { workspace = true, features = ["io", "codec"] }
 url = { workspace = true }

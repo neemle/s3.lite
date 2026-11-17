@@ -118,50 +118,50 @@ pub fn newSrvCollectorNode(app: &'static AppState, metricsGroups: Vec<Arc<Metric
 // scrape is answered 503 ServerNotInitialized instead of unwrapping an empty slot at registration.
 pub type SampleSlot = fn(&TeleState) -> Option<Arc<dyn prom::SampleSource>>;
 
+/// A scrape endpoint of the v2 metrics: the samples of one collector, optionally merged with the families of a registry.
+pub struct ScrapeSource {
+    tele: &'static TeleState,
+    slot: SampleSlot,
+    extra: Option<Arc<prom::Registry>>,
+    /// The name of the endpoint in traces.
+    pub funcName: &'static str,
+}
+
+impl ScrapeSource {
+    /// The Prometheus text exposition of the source: `ErrServerNotInitialized` until the collector exists.
+    pub async fn scrape(&self) -> std::result::Result<Vec<u8>, APIError> {
+        let Some(src) = (self.slot)(self.tele) else {
+            return Err(errorCodes.ToAPIErr(ErrServerNotInitialized));
+        };
+        let mut lists = vec![prom::families(src.samples().await)];
+        if let Some(reg) = &self.extra {
+            lists.push(prom::Gather::gather(&**reg));
+        }
+        prom::encode_text(&prom::merge(lists)).map_err(|_| errorCodes.ToAPIErr(ErrInternalError))
+    }
+}
+
 // metricsHTTPHandler serves the samples of the collector in the Prometheus text format.
-pub fn metricsHTTPHandler(tele: &'static TeleState, slot: SampleSlot, funcName: &'static str) -> http::Handler {
-    metricsSourceHandler(tele, slot, None, funcName)
+pub fn metricsHTTPHandler(tele: &'static TeleState, slot: SampleSlot, funcName: &'static str) -> ScrapeSource {
+    ScrapeSource { tele, slot, extra: None, funcName }
 }
 
-// metricsSourceHandler serves the samples of the source merged with the families of the (process) registry.
-fn metricsSourceHandler(tele: &'static TeleState, slot: SampleSlot, extra: Option<Arc<prom::Registry>>, funcName: &'static str) -> http::Handler {
-    http::HandlerFunc::from_async(move |w, r| {
-        let extra = extra.clone();
-        Box::pin(async move {
-            if let Some(tc) = getTraceCtxt(&r.Context()) {
-                tc.SetFuncName(funcName);
-                tc.SetLogErrBody();
-            }
-            let Some(src) = slot(tele) else {
-                writeErrorResponseJSON(&r.Context(), w, errorCodes.ToAPIErr(ErrServerNotInitialized), &r.URL);
-                return;
-            };
-            let mut lists = vec![prom::families(src.samples().await)];
-            if let Some(reg) = extra {
-                lists.push(prom::Gather::gather(&*reg));
-            }
-            // a failed write is a client that disconnected, nothing to log
-            let _ = writeMetricFamilies(w, &prom::merge(lists));
-        })
-    })
-}
-
-pub fn metricsBucketHandler(tele: &'static TeleState) -> http::Handler {
+pub fn metricsBucketHandler(tele: &'static TeleState) -> ScrapeSource {
     metricsHTTPHandler(tele, |t| t.bucket_collector.read().clone().map(|c| c as Arc<dyn prom::SampleSource>), "handler.MetricsBucket")
 }
 
-pub fn metricsServerHandler(tele: &'static TeleState) -> http::Handler {
+pub fn metricsServerHandler(tele: &'static TeleState) -> ScrapeSource {
     metricsHTTPHandler(tele, |t| t.cluster_collector.read().clone().map(|c| c as Arc<dyn prom::SampleSource>), "handler.MetricsCluster")
 }
 
-pub fn metricsNodeHandler(tele: &'static TeleState) -> http::Handler {
+pub fn metricsNodeHandler(tele: &'static TeleState) -> ScrapeSource {
     // The node endpoint adds the process metrics (cpu, memory, file descriptors, threads) under the server metric namespace (`srvNamespace`).
     let registry = prom::Registry::new();
     if let Some(pc) = prom::process_collector(srvNamespace)
         && let Err(err) = registry.register(pc) {
             logger::CriticalIf(&GlobalContext, Err::<(), _>(anyhow::Error::new(err)), &[]);
         }
-    metricsSourceHandler(tele, |t| t.node_collector.read().clone().map(|c| c as Arc<dyn prom::SampleSource>), Some(Arc::new(registry)), "handler.MetricsNode")
+    ScrapeSource { tele, slot: |t| t.node_collector.read().clone().map(|c| c as Arc<dyn prom::SampleSource>), extra: Some(Arc::new(registry)), funcName: "handler.MetricsNode" }
 }
 
 pub fn toSnake(camel: &str) -> String {

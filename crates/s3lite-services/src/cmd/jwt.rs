@@ -32,7 +32,13 @@ pub fn authenticateNode(accessKey: &str, secretKey: &str) -> Result<String> {
 /// The bearer token of the Authorization header: the value without a leading "Bearer " (any case), `None` when the
 /// header is absent or empty.
 pub fn authorization_token(req: &http::Request) -> Option<String> {
-    let value = req.Header.Get("Authorization");
+    bearer_token(&req.Header.Get("Authorization"))
+}
+
+/// The bearer token of an Authorization header value: the value without a leading "Bearer " (any case), `None` when
+/// it is empty.
+pub fn bearer_token(value: &str) -> Option<String> {
+    let value = value.to_string();
     if value.is_empty() {
         return None;
     }

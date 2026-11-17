@@ -45,6 +45,11 @@ serde = { workspace = true, features = ["derive", "rc"] }
 serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
 serde_yaml_ng = { workspace = true }
 http = { workspace = true }
+axum = { workspace = true, default-features = false, features = ["http1", "tokio", "query"] }
+tower = { workspace = true }
+tower-http = { workspace = true, features = ["catch-panic"] }
+hyper = { workspace = true }
+percent-encoding = { workspace = true }
 reqwest = { workspace = true, features = ["rustls", "stream", "json"] }
 rustls = { workspace = true }
 url = { workspace = true }

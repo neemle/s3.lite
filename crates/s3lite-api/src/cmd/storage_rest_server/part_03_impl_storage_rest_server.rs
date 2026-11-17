@@ -21,7 +21,6 @@ use crate::internal::jwt as xjwt;
 use crate::internal::logger;
 use crate::madmin;
 use crate::pkg::net as xnet;
-use crate::vendor::net_http as nethttp;
 use super::*;
 
 impl storageRESTServer {
@@ -68,26 +67,6 @@ impl storageRESTServer {
         }
     }
 
-    // ReadXLHandler - read xl.meta for an object at path.
-    pub async fn ReadXLHandler(&self, w: nethttp::ResponseWriterHandle, r: &mut nethttp::Request) {
-        if !self.IsValid(&w, r) {
-            return;
-        }
-
-        let volume = r.Form.Get(storageRESTVolume);
-        let filePath = r.Form.Get(storageRESTFilePath);
-
-        let rf = match self.getStorage().unwrap().ReadXL(&r.Context(), volume, filePath, true).await {
-            Err(err) => {
-                self.writeErrorResponse(&w, err);
-                return;
-            }
-            Ok(rf) => rf,
-        };
-
-        msgpEncodeToWriter(&mut w.clone(), &rf, &r.Context());
-    }
-
     // ReadXLHandlerWS - read xl.meta for an object at path.
     pub async fn ReadXLHandlerWS(&self, params: Box<grid::MSS>) -> (Option<Box<RawFileInfo>>, Option<grid::RemoteErr>) {
         if !self.checkID(&params.Get(storageRESTDiskID)) {
@@ -100,155 +79,6 @@ impl storageRESTServer {
             Err(err) => (None, grid::NewRemoteErr(Some(&err))),
             Ok(rf) => (Some(Box::new(rf)), None),
         }
-    }
-
-    // ReadPartsHandler - read section of a file.
-    pub async fn ReadPartsHandler(&self, w: nethttp::ResponseWriterHandle, r: &mut nethttp::Request) {
-        if !self.IsValid(&w, r) {
-            return;
-        }
-        let volume = r.Form.Get(storageRESTVolume);
-
-        // msgp.Decode(r.Body, &preq)
-        let mut raw = Vec::new();
-        if let Err(err) = r.Body.read_to_end(&mut raw).await {
-            self.writeErrorResponse(&w, err.into());
-            return;
-        }
-        let preq: ReadPartsReq = match msgpDecodeBytes(&raw) {
-            Err(err) => {
-                self.writeErrorResponse(&w, err.into());
-                return;
-            }
-            Ok(p) => p,
-        };
-
-        let mut done = keepHTTPResponseAlive(w.clone());
-        let infos = match self.getStorage().unwrap().ReadParts(&r.Context(), volume, preq.Paths).await {
-            Err(err) => {
-                // The keep-alive stream owns the response body from here on, so the
-                // error has to travel through done(); writing a header afterwards is
-                // too late and leaves the client decoding the error text as msgpack.
-                done.call(Some(err)).await;
-                return;
-            }
-            Ok(infos) => infos,
-        };
-        done.call(None).await;
-
-        let presp = ReadPartsResp { Infos: infos };
-        msgpEncodeToWriter(&mut w.clone(), &presp, &r.Context());
-    }
-
-    // ReadFileHandler - read section of a file.
-    pub async fn ReadFileHandler(&self, w: nethttp::ResponseWriterHandle, r: &mut nethttp::Request) {
-        if !self.IsValid(&w, r) {
-            return;
-        }
-        let volume = r.Form.Get(storageRESTVolume);
-        let filePath = r.Form.Get(storageRESTFilePath);
-        let offset: isize = match r.Form.Get(storageRESTOffset).parse::<isize>() {
-            Err(err) => {
-                self.writeErrorResponse(&w, err.into());
-                return;
-            }
-            Ok(n) => n,
-        };
-        let length: isize = match r.Form.Get(storageRESTLength).parse::<isize>() {
-            Err(err) => {
-                self.writeErrorResponse(&w, err.into());
-                return;
-            }
-            Ok(n) => n,
-        };
-        if offset < 0 || length < 0 {
-            self.writeErrorResponse(&w, RequestError::InvalidArgument.into());
-            return;
-        }
-        let mut verifier: Option<BitrotVerifier> = None;
-        if r.Form.Get(storageRESTBitrotAlgo) != "" {
-            let hashStr = r.Form.Get(storageRESTBitrotHash);
-            let hash = match hex::decode(&hashStr) {
-                Err(err) => {
-                    self.writeErrorResponse(&w, err.into());
-                    return;
-                }
-                Ok(h) => h,
-            };
-            verifier = Some(NewBitrotVerifier(BitrotAlgorithmFromString(&r.Form.Get(storageRESTBitrotAlgo)), hash));
-        }
-        // The declared length arrives in a query argument: the buffer is reserved only for a range that exists in
-        // the file and stays under the configurable ceiling (see storage_rest_read_plan.rs).
-        let storage = self.getStorage().unwrap();
-        let range = ReadRange { volume: volume.clone(), path: filePath.clone(), offset: offset as i64, length: length as i64 };
-        let mut buf = match reserveReadFileBuffer(&storage, &r.Context(), &range).await {
-            Err(err) => {
-                self.writeErrorResponse(&w, err);
-                return;
-            }
-            Ok(buf) => buf,
-        };
-        // defer metaDataPoolPut(buf) // Reuse if we can.
-        let res = storage.ReadFile(&r.Context(), volume, filePath, offset as i64, &mut buf, verifier.as_mut()).await;
-        if let Err(err) = res {
-            self.writeErrorResponse(&w, err);
-            metaDataPoolPut(buf);
-            return;
-        }
-        w.Header().Set(xhttp::ContentLength, &buf.len().to_string());
-        let _ = w.Write(&buf); // Go ignores the returned error
-        metaDataPoolPut(buf);
-    }
-
-    // ReadFileStreamHandler - read section of a file.
-    pub async fn ReadFileStreamHandler(&self, w: nethttp::ResponseWriterHandle, r: &mut nethttp::Request) {
-        if !self.IsValid(&w, r) {
-            return;
-        }
-        let volume = r.Form.Get(storageRESTVolume);
-        let filePath = r.Form.Get(storageRESTFilePath);
-        let offset: i64 = match r.Form.Get(storageRESTOffset).parse::<i64>() {
-            Err(err) => {
-                self.writeErrorResponse(&w, err.into());
-                return;
-            }
-            Ok(n) => n,
-        };
-        let length: i64 = match r.Form.Get(storageRESTLength).parse::<i64>() {
-            Err(err) => {
-                self.writeErrorResponse(&w, err.into());
-                return;
-            }
-            Ok(n) => n,
-        };
-
-        let mut rc = match self.getStorage().unwrap().ReadFileStream(&r.Context(), volume, filePath, offset, length).await {
-            Err(err) => {
-                self.writeErrorResponse(&w, err);
-                return;
-            }
-            Ok(rc) => rc,
-        };
-        // defer rc.Close() -- dropped at end of scope
-
-        let ww = w.clone();
-        let mut cbuf = vec![0u8; 128 * 1024];
-        let copyErr: Option<anyhow::Error> = loop {
-            match rc.read(&mut cbuf).await {
-                Ok(0) => break None,
-                Ok(n) => {
-                    if let Err(e) = ww.WriteAsync(&cbuf[..n]).await {
-                        break Some(e);
-                    }
-                }
-                Err(e) => break Some(anyhow::Error::from(e)),
-            }
-        };
-        if let Some(err) = copyErr
-            && !xnet::IsNetworkOrHostDown(&err, true) {
-                // do not need to log disconnected clients
-                storageLogIf(&r.Context(), &err, &[]);
-            }
     }
 
     // ListDirHandler - list a directory.
@@ -285,70 +115,6 @@ impl storageRESTServer {
                 .as_ref()
                 .err(),
         )
-    }
-
-    // DeleteVersionsHandler - delete a set of a versions.
-    pub async fn DeleteVersionsHandler(&self, w: nethttp::ResponseWriterHandle, r: &mut nethttp::Request) {
-        if !self.IsValid(&w, r) {
-            return;
-        }
-
-        let volume = r.Form.Get(storageRESTVolume);
-        let totalVersions: isize = match r.Form.Get(storageRESTTotalVersions).parse::<isize>() {
-            Err(err) => {
-                self.writeErrorResponse(&w, err.into());
-                return;
-            }
-            Ok(n) => n,
-        };
-
-        if totalVersions < 0 {
-            self.writeErrorResponse(&w, RequestError::InvalidArgument.into());
-            return;
-        }
-
-        // Grow as the body decodes rather than trusting the declared count. The
-        // count arrives in a query argument, so pre-allocating from it lets a
-        // ~10-byte request reserve gigabytes (FileInfoVersions is 104 bytes, so
-        // total-versions=100000000 asks for ~9.7 GiB) and take the node down by
-        // memory exhaustion. Growing means the allocation stays proportional to
-        // the bytes the caller actually sent.
-        let mut versions: Vec<FileInfoVersions> = Vec::with_capacity(std::cmp::min(totalVersions, 1024) as usize);
-        let mut decoder = match msgpNewReader(&mut r.Body).await {
-            Err(err) => {
-                self.writeErrorResponse(&w, err);
-                return;
-            }
-            Ok(d) => d,
-        };
-        for _ in 0..totalVersions {
-            let dst: FileInfoVersions = match msgpDecode(&mut decoder) {
-                // dst.DecodeMsg(decoder)
-                Err(err) => {
-                    self.writeErrorResponse(&w, err.into());
-                    readMsgpReaderPoolPut(Some(decoder));
-                    return;
-                }
-                Ok(d) => d,
-            };
-            versions.push(dst);
-        }
-        readMsgpReaderPoolPut(Some(decoder));
-
-        let mut done = keepHTTPResponseAlive(w.clone());
-        let opts = DeleteOptions::default();
-        let errs = self.getStorage().unwrap().DeleteVersions(&r.Context(), volume, versions.clone(), opts).await;
-        done.call(None).await;
-
-        let mut dErrsResp = DeleteVersionsErrsResp { Errs: vec![String::new(); versions.len()] };
-        for idx in 0..versions.len() {
-            if let Some(e) = &errs[idx] {
-                dErrsResp.Errs[idx] = e.to_string();
-            }
-        }
-
-        let buf = dErrsResp.MarshalMsg(Vec::new()).unwrap_or_default(); // dErrsResp.MarshalMsg(nil)
-        let _ = w.Write(&buf); // Go ignores the returned error
     }
 
     // RenameDataHandler - renames a meta object and data dir to destination.

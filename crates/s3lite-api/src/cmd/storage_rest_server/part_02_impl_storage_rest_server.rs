@@ -21,61 +21,9 @@ use crate::internal::jwt as xjwt;
 use crate::internal::logger;
 use crate::madmin;
 use crate::pkg::net as xnet;
-use crate::vendor::net_http as nethttp;
 use super::*;
 
 impl storageRESTServer {
-    // IsAuthValid - To authenticate and verify the time difference.
-    pub fn IsAuthValid(&self, w: &nethttp::ResponseWriterHandle, r: &nethttp::Request) -> bool {
-        if self.getStorage().is_none() {
-            self.writeErrorResponse(w, StorageError::DiskNotFound.into());
-            return false;
-        }
-
-        if let Err(err) = storageServerRequestValidate(r) {
-            self.writeErrorResponse(w, err);
-            return false;
-        }
-
-        true
-    }
-
-    // IsValid - To authenticate and check if the disk-id in the request corresponds to the underlying disk.
-    pub fn IsValid(&self, w: &nethttp::ResponseWriterHandle, r: &mut nethttp::Request) -> bool {
-        if !self.IsAuthValid(w, r) {
-            return false;
-        }
-
-        if let Err(err) = r.ParseForm() {
-            self.writeErrorResponse(w, err);
-            return false;
-        }
-
-        let diskID = r.Form.Get(storageRESTDiskID);
-        if diskID == "" {
-            // Request sent empty disk-id, we allow the request
-            // as the peer might be coming up and trying to read format.json
-            // or create format.json
-            return true;
-        }
-
-        let storedDiskID = match self.getStorage().unwrap().GetDiskID() {
-            Err(err) => {
-                self.writeErrorResponse(w, err);
-                return false;
-            }
-            Ok(id) => id,
-        };
-
-        if diskID != storedDiskID {
-            self.writeErrorResponse(w, StorageError::DiskStale.into());
-            return false;
-        }
-
-        // If format.json is available and request sent the right disk-id, we allow the request
-        true
-    }
-
     // checkID - check if the disk-id in the request corresponds to the underlying disk.
     pub fn checkID(&self, wantID: &str) -> bool {
         if self.getStorage().is_none() {
@@ -94,11 +42,6 @@ impl storageRESTServer {
         };
 
         wantID == storedDiskID
-    }
-
-    // HealthHandler handler checks if disk is stale
-    pub async fn HealthHandler(&self, w: nethttp::ResponseWriterHandle, r: &mut nethttp::Request) {
-        self.IsValid(&w, r);
     }
 
     // DiskInfoHandler - returns disk info.
@@ -157,30 +100,6 @@ impl storageRESTServer {
         None
     }
 
-    // MakeVolHandler - make a volume.
-    pub async fn MakeVolHandler(&self, w: nethttp::ResponseWriterHandle, r: &mut nethttp::Request) {
-        if !self.IsValid(&w, r) {
-            return;
-        }
-        let volume = r.Form.Get(storageRESTVolume);
-        let err = self.getStorage().unwrap().MakeVol(&r.Context(), volume).await;
-        if let Err(err) = err {
-            self.writeErrorResponse(&w, err);
-        }
-    }
-
-    // MakeVolBulkHandler - create multiple volumes as a bulk operation.
-    pub async fn MakeVolBulkHandler(&self, w: nethttp::ResponseWriterHandle, r: &mut nethttp::Request) {
-        if !self.IsValid(&w, r) {
-            return;
-        }
-        let volumes: Vec<String> = r.Form.Get(storageRESTVolumes).split(',').map(std::string::ToString::to_string).collect();
-        let err = self.getStorage().unwrap().MakeVolBulk(&r.Context(), volumes).await;
-        if let Err(err) = err {
-            self.writeErrorResponse(&w, err);
-        }
-    }
-
     // StatVolHandler - stat a volume.
     pub async fn StatVolHandler(&self, params: Box<grid::MSS>) -> (Option<Box<VolInfo>>, Option<grid::RemoteErr>) {
         if !self.checkID(&params.Get(storageRESTDiskID)) {
@@ -190,75 +109,6 @@ impl storageRESTServer {
             Err(err) => (None, grid::NewRemoteErr(Some(&err))),
             Ok(info) => (Some(Box::new(info)), None),
         }
-    }
-
-    // AppendFileHandler - append data from the request to the file specified.
-    pub async fn AppendFileHandler(&self, w: nethttp::ResponseWriterHandle, r: &mut nethttp::Request) {
-        if !self.IsValid(&w, r) {
-            return;
-        }
-        let volume = r.Form.Get(storageRESTVolume);
-        let filePath = r.Form.Get(storageRESTFilePath);
-
-        if r.ContentLength < 0 {
-            self.writeErrorResponse(&w, RequestError::InvalidArgument.into());
-            return;
-        }
-
-        // Reserve from the declared Content-Length only up to a bound, then let the
-        // buffer grow with the bytes actually delivered. Content-Length is a header
-        // the caller writes, and setRequestLimitMiddleware only wraps the body in a
-        // MaxBytesReader sized at requestMaxBodySize (5 TiB) - it never checks the
-        // declaration. Sizing the buffer from it therefore lets a request that
-        // sends no body at all reserve arbitrary memory and take the node down.
-        //
-        // The cap governs how much is pre-reserved, never which requests are
-        // accepted, so a body larger than it is still read in full.
-        let mut body: Vec<u8> = Vec::with_capacity(std::cmp::min(r.ContentLength, maxAppendFilePrealloc) as usize);
-        let n = match (&mut r.Body).take(r.ContentLength as u64).read_to_end(&mut body).await {
-            Err(err) => {
-                self.writeErrorResponse(&w, err.into());
-                return;
-            }
-            Ok(n) => n as i64,
-        };
-        if n != r.ContentLength {
-            self.writeErrorResponse(&w, anyhow::anyhow!("unexpected EOF")); // io.ErrUnexpectedEOF
-            return;
-        }
-        let buf = body;
-        let err = self.getStorage().unwrap().AppendFile(&r.Context(), volume, filePath, buf).await;
-        if let Err(err) = err {
-            self.writeErrorResponse(&w, err);
-        }
-    }
-
-    // CreateFileHandler - copy the contents from the request.
-    pub async fn CreateFileHandler(&self, w: nethttp::ResponseWriterHandle, r: &mut nethttp::Request) {
-        if !self.IsValid(&w, r) {
-            return;
-        }
-
-        let volume = r.Form.Get(storageRESTVolume);
-        let filePath = r.Form.Get(storageRESTFilePath);
-        let origvolume = r.Form.Get(storageRESTOrigVolume);
-
-        let fileSizeStr = r.Form.Get(storageRESTLength);
-        let fileSize: isize = match fileSizeStr.parse::<isize>() {
-            Err(err) => {
-                self.writeErrorResponse(&w, err.into());
-                return;
-            }
-            Ok(n) => n,
-        };
-
-        let (mut done, mut body) = keepHTTPReqResponseAlive(w.clone(), r);
-        let res = self
-            .getStorage()
-            .unwrap()
-            .CreateFile(&r.Context(), origvolume, volume, filePath, fileSize as i64, &mut *body)
-            .await;
-        done.call(res.err()).await;
     }
 
     // DeleteVersionHandler delete updated metadata.
@@ -315,54 +165,6 @@ impl storageRESTServer {
             Err(err) => (None, grid::NewRemoteErr(Some(&err))),
             Ok(fi) => (Some(Box::new(fi)), None),
         }
-    }
-
-    // ReadVersionHandler read metadata of versionID
-    pub async fn ReadVersionHandler(&self, w: nethttp::ResponseWriterHandle, r: &mut nethttp::Request) {
-        if !self.IsValid(&w, r) {
-            return;
-        }
-        let origvolume = r.Form.Get(storageRESTOrigVolume);
-        let volume = r.Form.Get(storageRESTVolume);
-        let filePath = r.Form.Get(storageRESTFilePath);
-        let versionID = r.Form.Get(storageRESTVersionID);
-        let healing = match strconvParseBool(&r.Form.Get(storageRESTHealing)) {
-            Err(err) => {
-                self.writeErrorResponse(&w, err);
-                return;
-            }
-            Ok(b) => b,
-        };
-
-        let inclFreeVersions = match strconvParseBool(&r.Form.Get(storageRESTInclFreeVersions)) {
-            Err(err) => {
-                self.writeErrorResponse(&w, err);
-                return;
-            }
-            Ok(b) => b,
-        };
-
-        let fi = match self
-            .getStorage()
-            .unwrap()
-            .ReadVersion(
-                &r.Context(),
-                origvolume,
-                volume,
-                filePath,
-                versionID,
-                ReadOptions { InclFreeVersions: inclFreeVersions, ReadData: true, Healing: healing, ..Default::default() },
-            )
-            .await
-        {
-            Err(err) => {
-                self.writeErrorResponse(&w, err);
-                return;
-            }
-            Ok(fi) => fi,
-        };
-
-        msgpEncodeToWriter(&mut w.clone(), &fi, &r.Context());
     }
 
     // WriteMetadataHandler rpc handler to write new updated metadata.

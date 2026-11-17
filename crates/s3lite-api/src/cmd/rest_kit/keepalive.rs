@@ -1,0 +1,86 @@
+//! Keep-alive replies: a long storage operation answers 200 at once and keeps the connection busy with a filler byte
+//! every ten seconds until the operation is done. The body is `{' '}*`, then `0` (success) or `1` and the error text,
+//! then the payload of a successful operation. The reading side is `waitForHTTPResponse` of the storage REST client.
+use axum::body::Body;
+use axum::response::Response;
+use bytes::Bytes;
+use futures::future::BoxFuture;
+use s3lite_ctx::Ctx;
+use std::time::Duration;
+use tokio::sync::{mpsc, oneshot};
+use tokio_util::sync::CancellationToken;
+
+const TICK: Duration = Duration::from_secs(10);
+
+/// The operation behind a keep-alive reply: the payload that follows the success byte, or the error.
+pub type KeepAlive = BoxFuture<'static, anyhow::Result<Vec<u8>>>;
+
+/// Answers 200 with a streaming body that is fed while `work` runs (for an operation that consumes the request body, once
+/// the body is read).
+///
+/// `body_read`: when the operation consumes the request body (CreateFile), the filler starts only once the body is
+/// read (the token fires on end of the body or when the operation closes it), because a reply written earlier makes the
+/// peer stop sending. `ctx` is the request context: it ends the wait for the body read.
+pub async fn keepalive_response(work: KeepAlive, ctx: Ctx, body_read: Option<CancellationToken>) -> Response {
+    let (tx, rx) = mpsc::channel::<Bytes>(4);
+    let (readyTx, readyRx) = oneshot::channel::<()>();
+    let waitForBody = body_read.is_some();
+    tokio::spawn(feed(Feed { tx, ok: true }, work, ctx, body_read, readyTx));
+    if waitForBody {
+        // The reply starts once the request body is read: an answer sent earlier makes the peer stop sending.
+        let _ = readyRx.await;
+    }
+    let stream = futures::stream::unfold(rx, |mut rx| async move { rx.recv().await.map(|b| (Ok::<_, std::io::Error>(b), rx)) });
+    Response::new(Body::from_stream(stream))
+}
+
+/// The writing end of the reply; once the client is gone it only swallows.
+struct Feed {
+    tx: mpsc::Sender<Bytes>,
+    ok: bool,
+}
+
+impl Feed {
+    async fn put(&mut self, b: Bytes) {
+        if self.ok && self.tx.send(b).await.is_err() {
+            self.ok = false;
+        }
+    }
+
+    async fn finish(&mut self, result: anyhow::Result<Vec<u8>>) {
+        match result {
+            Ok(payload) => {
+                let mut out = Vec::with_capacity(1 + payload.len());
+                out.push(0u8);
+                out.extend_from_slice(&payload);
+                self.put(out.into()).await;
+            }
+            Err(err) => {
+                let mut out = vec![1u8];
+                out.extend_from_slice(err.to_string().as_bytes());
+                self.put(out.into()).await;
+            }
+        }
+    }
+}
+
+async fn feed(mut out: Feed, mut work: KeepAlive, ctx: Ctx, body_read: Option<CancellationToken>, ready: oneshot::Sender<()>) {
+    if let Some(read) = body_read {
+        tokio::select! {
+            r = &mut work => {
+                let _ = ready.send(());
+                return out.finish(r).await;
+            }
+            () = ctx.cancelled() => {}
+            () = read.cancelled() => {}
+        }
+    }
+    let _ = ready.send(());
+    let mut ticker = tokio::time::interval_at(tokio::time::Instant::now() + TICK, TICK);
+    loop {
+        tokio::select! {
+            r = &mut work => return out.finish(r).await,
+            _ = ticker.tick() => out.put(Bytes::from_static(b" ")).await,
+        }
+    }
+}

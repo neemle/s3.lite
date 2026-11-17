@@ -20,7 +20,6 @@ use crate::internal::jwt as xjwt;
 use crate::internal::logger;
 use crate::madmin;
 use crate::pkg::net as xnet;
-use crate::vendor::net_http as nethttp;
 use super::*;
 
 // TODO(port): net/http, mux, golang-jwt request extractor -> placeholders
@@ -79,24 +78,6 @@ impl storageRESTServer {
         Some(guardedStorage { StorageAPI: st, meta: self.meta })
     }
 
-    pub fn writeErrorResponse(&self, w: &nethttp::ResponseWriterHandle, err: anyhow::Error) {
-        let err = unwrapAll(err);
-        let es = err.to_string();
-        let is = |e: &dyn std::fmt::Display| es == e.to_string();
-        if is(&StorageError::DiskStale) {
-            w.WriteHeader(nethttp::StatusPreconditionFailed);
-        } else if is(&StorageError::FileNotFound) || is(&StorageError::FileVersionNotFound) {
-            w.WriteHeader(nethttp::StatusNotFound);
-        } else if is(&AuthTokenError::InvalidAccessKeyID) || is(&AuthTokenError::AccessKeyDisabled) || is(&AuthTokenError::NoAuthToken) || is(&AuthTokenError::MalformedAuth) || is(&AuthTokenError::Authentication) || is(&AuthTokenError::SkewedAuthTime) {
-            w.WriteHeader(nethttp::StatusUnauthorized);
-        } else if es == "context canceled" || es == "context deadline exceeded" {
-            // context.Canceled, context.DeadlineExceeded
-            w.WriteHeader(499);
-        } else {
-            w.WriteHeader(nethttp::StatusForbidden);
-        }
-        let _ = w.Write(err.to_string().as_bytes()); // Go ignores the returned error
-    }
 }
 
 // DefaultSkewTime - skew time is 15 minutes between s3.lite peers.
@@ -117,31 +98,3 @@ pub fn validateStorageRequestToken(token: &str) -> Result<()> {
     Ok(())
 }
 
-// Authenticates storage client's requests and validates for skewed time.
-pub fn storageServerRequestValidate(r: &nethttp::Request) -> Result<()> {
-    let token = match authorization_token(r) {
-        None => return Err(AuthTokenError::NoAuthToken.into()),
-        Some(t) => t,
-    };
-
-    validateStorageRequestToken(&token)?;
-
-    let nanoTime: i64 = match r.Header.Get("X-Minio-Time").parse::<i64>() {
-        Err(_) => return Err(AuthTokenError::MalformedAuth.into()),
-        Ok(n) => n,
-    };
-
-    let localTime = UTCNow();
-    let remoteTime = Utc.timestamp_nanos(nanoTime);
-
-    let mut delta = remoteTime.signed_duration_since(*localTime);
-    if delta < chrono::Duration::zero() {
-        delta = -delta;
-    }
-
-    if delta.to_std().unwrap_or(Duration::MAX) > DefaultSkewTime {
-        return Err(AuthTokenError::SkewedAuthTime.into());
-    }
-
-    Ok(())
-}

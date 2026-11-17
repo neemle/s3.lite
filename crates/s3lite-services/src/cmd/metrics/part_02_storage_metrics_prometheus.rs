@@ -125,81 +125,43 @@ pub fn storageMetricsPrometheus(app: &AppState, out: &mut Vec<prom::Sample>) {
     }
 }
 
-pub fn metricsHandler(app: &'static AppState) -> http::Handler {
-    // The legacy endpoint serves the default registry: init_metrics registered the server collector, the request
-    // duration histogram and the version info there, the registry adds the process collector.
-    let _ = app;
-    http::HandlerFunc::new(move |mut w: http::ResponseWriterHandle, r: http::Request| {
-        if let Some(tc) = traceCtxtOf(&r) {
-            setTraceFuncName(&tc, "handler.MetricsLegacy", true);
-        }
-
-        let mfs = s3lite_rt::blocking(|| prom::prometheus::default_registry().gather());
-        // client may disconnect for any reasons, we do not have to log this.
-        let _ = writeMetricFamilies(&mut w, &mfs);
-    })
+/// The legacy endpoint serves the default registry: init_metrics registered the server collector, the request duration
+/// histogram and the version info there, the registry adds the process collector.
+pub fn metricsLegacyScrape() -> Result<Vec<u8>> {
+    let mfs = s3lite_rt::blocking(|| prom::prometheus::default_registry().gather());
+    Ok(prom::encode_text(&mfs)?)
 }
 
-// writeMetricFamilies writes the Prometheus text exposition (format 0.0.4) of the families to the response.
-pub fn writeMetricFamilies(w: &mut dyn http::ResponseWriter, mfs: &[prom::MetricFamily]) -> Result<()> {
-    let body = prom::encode_text(mfs)?;
-    w.Header().Set("Content-Type", prom::TEXT_CONTENT_TYPE);
-    w.Write(&body)?;
-    Ok(())
-}
+/// The content type of the Prometheus text exposition.
+pub const metricsContentType: &str = prom::TEXT_CONTENT_TYPE;
 
-/// NoAuthMiddleware no auth middle ware.
-pub fn NoAuthMiddleware(h: http::Handler) -> http::Handler {
-    h
-}
-
-/// AuthMiddleware checks if the bearer token is valid and authorized.
-pub fn AuthMiddleware(h: http::Handler) -> http::Handler {
-    http::HandlerFunc::new(move |mut w: http::ResponseWriterHandle, r: http::Request| {
-        let h = h.clone();
-        async move {
-        let tcOpt = traceCtxtOf(&r);
-
-        let (claims, groups, owner, authErr) = match metricsRequestAuthenticate(&r).await {
-            Ok((c, g, o)) => (c, g, o, None),
-            Err(e) => (None, Vec::new(), false, Some(e)),
-        };
-        if authErr.is_some() || (claims.is_some() && !crate::cmd::jwt::issuer_is(&claims.as_ref().unwrap().MapClaims, "prometheus")) {
-            if let Some(tc) = &tcOpt {
-                setTraceFuncName(tc, "handler.MetricsAuth", true);
-            }
-
-            writeErrorResponseJSON(&r.Context(), &mut w, toAdminAPIErr(&r.Context(), &anyhow::Error::new(AuthTokenError::Authentication)), &r.URL);
-            return;
-        }
-        let claims = claims.unwrap();
-
-        let cred = auth::Credentials {
-            AccessKey: claims.AccessKey.clone(),
-            Claims: claims.Map().into_iter().collect(),
-            Groups: groups,
-            ..Default::default()
-        };
-
-        // For authenticated users apply IAM policy.
-        if !app().iam.iam_sys.IsAllowed(policy::Args {
+/// Whether the request carries a bearer token that a metrics scrape may use: the token must be a prometheus token of
+/// a user that IAM allows to scrape. The error is the answer to give.
+pub async fn metricsAuthorize(r: &http::Request) -> std::result::Result<(), APIError> {
+    let denied = || toAdminAPIErr(&r.Context(), &anyhow::Error::new(AuthTokenError::Authentication));
+    let (claims, groups, owner) = metricsRequestAuthenticate(r).await.map_err(|_| denied())?;
+    let Some(claims) = claims.filter(|c| crate::cmd::jwt::issuer_is(&c.MapClaims, "prometheus")) else {
+        return Err(denied());
+    };
+    let cred = auth::Credentials {
+        AccessKey: claims.AccessKey.clone(),
+        Claims: claims.Map().into_iter().collect(),
+        Groups: groups,
+        ..Default::default()
+    };
+    // For authenticated users apply IAM policy.
+    let allowed = app()
+        .iam
+        .iam_sys
+        .IsAllowed(policy::Args {
             AccountName: cred.AccessKey.clone(),
             Groups: cred.Groups.clone(),
             Action: policy::Action::from(policy::PrometheusAdminAction),
-            ConditionValues: getConditionValues(&r, "", &cred),
+            ConditionValues: getConditionValues(r, "", &cred),
             IsOwner: owner,
             Claims: cred.Claims.clone(),
             ..Default::default()
-        }).await {
-            if let Some(tc) = &tcOpt {
-                setTraceFuncName(tc, "handler.MetricsAuth", true);
-            }
-
-            writeErrorResponseJSON(&r.Context(), &mut w, toAdminAPIErr(&r.Context(), &anyhow::Error::new(AuthTokenError::Authentication)), &r.URL);
-            return;
-        }
-        h.ServeHTTP(w, r).await;
-        }
-    })
+        })
+        .await;
+    if allowed { Ok(()) } else { Err(denied()) }
 }
-

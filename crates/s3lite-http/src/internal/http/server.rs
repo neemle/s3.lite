@@ -13,6 +13,10 @@ use s3lite_tlskit::{ClientHelloInfo, ServerTlsConfig, TlsConnInfo};
 use crate::vendor::net_http as nh;
 use s3lite_urlkit as nu;
 
+mod surface;
+pub use surface::{ConnMeta, Surface, SurfaceGate};
+use surface::{SurfaceCall, serve_surface, surface_for};
+
 // GlobalSrvVersion - is sent in the header to all http targets
 pub static GlobalSrvVersion: parking_lot::RwLock<String> = parking_lot::RwLock::new(String::new());
 
@@ -75,6 +79,9 @@ pub struct HttpServer {
     pub MaxHeaderBytes: usize,
     pub BaseContext: Option<Arc<dyn Fn() -> CancellationToken + Send + Sync>>,
     pub ErrorLog: Option<Arc<dyn Fn(&str) + Send + Sync>>, // *log.Logger
+    // axum routers served before `Handler` (see surface.rs)
+    pub Surfaces: Vec<Surface>,
+    pub SurfaceGate: Option<SurfaceGate>,
 }
 
 // ---- Rust-only: the net/http server loop on top of hyper ----
@@ -105,6 +112,8 @@ struct serveCfg {
     maxHeaderBytes: usize,
     baseCtx: Ctx,
     errorLog: Option<Arc<dyn Fn(&str) + Send + Sync>>,
+    surfaces: Vec<Surface>,
+    gate: Option<SurfaceGate>,
 }
 
 impl serveCfg {
@@ -139,6 +148,8 @@ impl HttpServer {
                 None => Ctx::background(),
             },
             errorLog: self.ErrorLog.clone(),
+            surfaces: self.Surfaces.clone(),
+            gate: self.SurfaceGate.clone(),
         });
         loop {
             let accepted = l.AcceptConn().await?;
@@ -348,6 +359,7 @@ type respBody = http_body_util::combinators::UnsyncBoxBody<bytes::Bytes, std::io
 struct guardedBody {
     inner: respBody,
     _guard: reqGuard,
+    _end: Option<surface::ReqEnd>,
 }
 
 impl hyper::body::Body for guardedBody {
@@ -642,6 +654,10 @@ async fn serve_one(ci: Arc<connInfo>, req: hyper::Request<hyper::body::Incoming>
     use http_body_util::BodyExt;
     use futures::TryStreamExt;
     let guard = ci.tracker.begin();
+    if let Some(surface) = surface_for(&ci.cfg.surfaces, req.uri().path()).cloned() {
+        let gate = ci.cfg.gate.clone();
+        return serve_surface(SurfaceCall { ci, surface, guard, gate }, req).await;
+    }
     let (parts, body) = req.into_parts();
     let emptyBody = hyper::body::Body::is_end_stream(&body);
     let rawURI = parts.uri.path_and_query().map(|p| p.as_str().to_string()).unwrap_or_else(|| "/".to_string());
@@ -685,7 +701,7 @@ async fn serve_one(ci: Arc<connInfo>, req: hyper::Request<hyper::body::Incoming>
             .status(hyper::StatusCode::EXPECTATION_FAILED)
             .header(hyper::header::CONNECTION, "close")
             .header(hyper::header::CONTENT_LENGTH, "0")
-            .body(guardedBody { inner, _guard: guard })
+            .body(guardedBody { inner, _guard: guard, _end: None })
             .unwrap();
     }
     let r_content_length = r.ContentLength;
@@ -784,7 +800,7 @@ async fn serve_one(ci: Arc<connInfo>, req: hyper::Request<hyper::body::Incoming>
         });
         http_body_util::StreamBody::new(stream).boxed_unsync()
     };
-    resp.body(guardedBody { inner, _guard: guard }).unwrap()
+    resp.body(guardedBody { inner, _guard: guard, _end: None }).unwrap()
 }
 
 // ServeFn - the `serve func() error` returned by Server.Init
@@ -871,7 +887,9 @@ impl Server {
 
         {
             let _g = self.listenerMutex.lock();
-            self.http_Server.lock().Handler = Some(wrappedHandler);
+            let mut g = self.http_Server.lock();
+            g.Handler = Some(wrappedHandler);
+            g.SurfaceGate = Some(SurfaceGate { in_shutdown: self.inShutdown.clone(), request_count: self.requestCount.clone() });
             *self.listener.lock() = Some(listener.clone());
         }
 
@@ -960,6 +978,12 @@ impl Server {
     // UseHandler configure final handler for this HTTP *Server
     pub fn UseHandler(&mut self, h: nh::Handler) -> &mut Server {
         self.http_Server.get_mut().Handler = Some(h);
+        self
+    }
+
+    // UseSurfaces configures the axum routers that serve their paths before the handler
+    pub fn UseSurfaces(&mut self, surfaces: Vec<Surface>) -> &mut Server {
+        self.http_Server.get_mut().Surfaces = surfaces;
         self
     }
 

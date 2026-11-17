@@ -20,8 +20,6 @@ use crate::internal::jwt as xjwt;
 use crate::internal::logger;
 use crate::madmin;
 use crate::pkg::net as xnet;
-use crate::vendor::net_http as nethttp;
-use crate::vendor::mux;
 use super::*;
 
 
@@ -114,61 +112,6 @@ pub fn logFatalErrs(err: &anyhow::Error, endpoint: &Endpoint, exit: bool) {
 }
 
 impl storageRESTServer {
-    // StatInfoFile returns file stat info.
-    pub async fn StatInfoFile(&self, mut w: nethttp::ResponseWriterHandle, r: &mut nethttp::Request) {
-        if !self.IsValid(&w, r) {
-            return;
-        }
-        let volume = r.Form.Get(storageRESTVolume);
-        let filePath = r.Form.Get(storageRESTFilePath);
-        let glob = r.Form.Get(storageRESTGlob);
-        let mut done = keepHTTPResponseAlive(w.clone());
-        let stats = self.getStorage().unwrap().StatInfoFile(&r.Context(), volume, filePath, glob == "true").await;
-        match stats {
-            Err(err) => {
-                done.call(Some(err)).await;
-            }
-            Ok(stats) => {
-                done.call(None).await;
-                for si in stats.iter() {
-                    // msgp.Encode(w, &si)
-                    if let Ok(buf) = si.MarshalMsg(Vec::new()) {
-                        let _ = w.Write(&buf); // Go ignores the returned error
-                    }
-                }
-            }
-        }
-    }
-
-    pub async fn DeleteBulkHandler(&self, mut w: nethttp::ResponseWriterHandle, r: &mut nethttp::Request) {
-        if !self.IsValid(&w, r) {
-            return;
-        }
-
-        let mr = match msgpNewReader(&mut r.Body).await {
-            Err(err) => {
-                self.writeErrorResponse(&w, err);
-                return;
-            }
-            Ok(mr) => mr,
-        };
-        let mut mr = mr;
-
-        let req: DeleteBulkReq = match msgpDecode(&mut mr) {
-            // req.DecodeMsg(mr)
-            Err(err) => {
-                self.writeErrorResponse(&w, err.into());
-                readMsgpReaderPoolPut(Some(mr));
-                return;
-            }
-            Ok(req) => req,
-        };
-        readMsgpReaderPoolPut(Some(mr));
-
-        let volume = r.Form.Get(storageRESTVolume);
-        let mut done = keepHTTPResponseAlive(w.clone());
-        done.call(self.getStorage().unwrap().DeleteBulk(&r.Context(), volume, req.Paths).await.err()).await;
-    }
 }
 
 
@@ -229,12 +172,13 @@ where
 }
 
 // registerStorageRESTHandlers - register storage rpc router.
-pub fn registerStorageRESTHandlers(app: &'static AppState, router: &mut mux::Router, endpointServerPools: EndpointServerPools, gm: &grid::Manager) {
+/// Registers the grid calls of the local drives and returns the router of their HTTP calls.
+pub fn registerStorageRESTHandlers(app: &'static AppState, endpointServerPools: EndpointServerPools, gm: &grid::Manager) -> axum::Router {
     let tele = &app.tele;
     let drives: &Arc<LocalDrives> = &app.infra.drives;
     let host = RootXlStorageHost::of(app);
     let sys = app.rt.sys_dirs();
-    let h = |f: nethttp::HandlerFunc| -> nethttp::HandlerFunc { collectInternodeStats(tele, httpTraceHdrs(f)) };
+    let mut servers = HashMap::new();
 
     drives.reset(&endpointServerPools.iter().map(|p| (p.SetCount, p.DrivesPerSet)).collect::<Vec<_>>());
     for serverPool in endpointServerPools.iter() {
@@ -245,33 +189,7 @@ pub fn registerStorageRESTHandlers(app: &'static AppState, router: &mut mux::Rou
 
             let server = Arc::new(storageRESTServer { endpoint: endpoint.clone(), drives: drives.clone(), meta: app.rt.meta_prefix() });
 
-            let mut subrouter = router.PathPrefix(&pathJoin(&[storageRESTPrefix, endpoint.Path.as_str()])).Subrouter();
-
-            // http.HandlerFunc wrappers around the server methods.
-            macro_rules! hf {
-                ($m:ident) => {{
-                    let s = server.clone();
-                    h(nethttp::HandlerFunc::new(move |w: nethttp::ResponseWriterHandle, mut r: nethttp::Request| -> BoxFuture<'static, ()> {
-                        let s = s.clone();
-                        Box::pin(async move { s.$m(w, &mut r).await })
-                    }))
-                }};
-            }
-
-            subrouter.Methods(nethttp::MethodPost).Path(&format!("{}{}", storageRESTVersionPrefix, storageRESTMethodHealth)).HandlerFunc(hf!(HealthHandler));
-            subrouter.Methods(nethttp::MethodPost).Path(&format!("{}{}", storageRESTVersionPrefix, storageRESTMethodAppendFile)).HandlerFunc(hf!(AppendFileHandler));
-            subrouter.Methods(nethttp::MethodPost).Path(&format!("{}{}", storageRESTVersionPrefix, storageRESTMethodCreateFile)).HandlerFunc(hf!(CreateFileHandler));
-            subrouter.Methods(nethttp::MethodPost).Path(&format!("{}{}", storageRESTVersionPrefix, storageRESTMethodDeleteVersions)).HandlerFunc(hf!(DeleteVersionsHandler));
-            subrouter.Methods(nethttp::MethodPost).Path(&format!("{}{}", storageRESTVersionPrefix, storageRESTMethodVerifyFile)).HandlerFunc(hf!(VerifyFileHandler));
-            subrouter.Methods(nethttp::MethodPost).Path(&format!("{}{}", storageRESTVersionPrefix, storageRESTMethodStatInfoFile)).HandlerFunc(hf!(StatInfoFile));
-            subrouter.Methods(nethttp::MethodPost).Path(&format!("{}{}", storageRESTVersionPrefix, storageRESTMethodCleanAbandoned)).HandlerFunc(hf!(CleanAbandonedDataHandler));
-            subrouter.Methods(nethttp::MethodPost).Path(&format!("{}{}", storageRESTVersionPrefix, storageRESTMethodDeleteBulk)).HandlerFunc(hf!(DeleteBulkHandler));
-            subrouter.Methods(nethttp::MethodPost).Path(&format!("{}{}", storageRESTVersionPrefix, storageRESTMethodReadParts)).HandlerFunc(hf!(ReadPartsHandler));
-
-            subrouter.Methods(nethttp::MethodGet).Path(&format!("{}{}", storageRESTVersionPrefix, storageRESTMethodReadFileStream)).HandlerFunc(hf!(ReadFileStreamHandler));
-            subrouter.Methods(nethttp::MethodGet).Path(&format!("{}{}", storageRESTVersionPrefix, storageRESTMethodReadVersion)).HandlerFunc(hf!(ReadVersionHandler));
-            subrouter.Methods(nethttp::MethodGet).Path(&format!("{}{}", storageRESTVersionPrefix, storageRESTMethodReadXL)).HandlerFunc(hf!(ReadXLHandler));
-            subrouter.Methods(nethttp::MethodGet).Path(&format!("{}{}", storageRESTVersionPrefix, storageRESTMethodReadFile)).HandlerFunc(hf!(ReadFileHandler));
+            servers.insert(pathJoin(&[storageRESTPrefix, endpoint.Path.as_str()]), server.clone());
 
             // grid handler adapters: unary (req) -> (resp, err)
             macro_rules! gh {
@@ -382,4 +300,5 @@ pub fn registerStorageRESTHandlers(app: &'static AppState, router: &mut mux::Rou
             });
         }
     }
+    storageHttpRouter(StorageHttp { servers })
 }

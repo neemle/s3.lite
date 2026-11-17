@@ -22,6 +22,19 @@ use crate::internal::logger;
 use crate::internal::pubsub;
 use super::*;
 
+/// `std::io::Write` view of a response writer: the destination of the gob encoder (admin handlers still write
+/// through the net/http shim).
+pub struct ResponseIo<'a>(pub &'a mut dyn xhttp::ResponseWriter);
+
+impl std::io::Write for ResponseIo<'_> {
+    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+        self.0.Write(b).map_err(std::io::Error::other)
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
 impl peerRESTServer {
     // GetLocksHandler - returns list of lock from the server.
     pub async fn GetLocksHandler(&self, _: &mut grid::MSS) -> (localLockMap, Option<grid::RemoteErr>) {
@@ -228,65 +241,6 @@ impl peerRESTServer {
         (np, nerr)
     }
 
-    // StartProfilingHandler - Issues the start profiling command.
-    pub async fn StartProfilingHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
-        if !self.IsValid(w, r) {
-            self.writeErrorResponse(w, &anyhow!("Invalid request"));
-            return;
-        }
-
-        let vars = mux::Vars(r);
-        let profiles: Vec<&str> = vars.get(peerRESTProfiler).map(std::string::String::as_str).unwrap_or("").split(",").collect();
-        if profiles.len() == 0 {
-            self.writeErrorResponse(w, &anyhow!("profiler name is missing"));
-            return;
-        }
-        let mut globalProfilerGuard = self.app.tele.profiler_mu.lock(); // defer globalProfilerMu.Unlock()
-        if self.app.tele.profiler.lock().is_empty() {
-            *self.app.tele.profiler.lock() = HashMap::with_capacity(10);
-        }
-
-        // Stop profiler of all types if already running
-        let keys: Vec<String> = self.app.tele.profiler.lock().keys().cloned().collect();
-        for k in keys {
-            for p in profiles.iter() {
-                if *p == k
-                    && let Some(v) = self.app.tele.profiler.lock().remove(&k) {
-                        let _ = v.Stop(); // Go ignores the returned error
-                    }
-            }
-        }
-
-        for profiler in profiles.iter() {
-            let prof = match startProfiler(profiler) {
-                Ok(p) => p,
-                Err(err) => {
-                    self.writeErrorResponse(w, &err);
-                    return;
-                }
-            };
-            self.app.tele.profiler.lock().insert(profiler.to_string(), prof);
-        }
-    }
-
-    // DownloadProfilingDataHandler - returns profiled data.
-    pub async fn DownloadProfilingDataHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
-        if !self.IsValid(w, r) {
-            self.writeErrorResponse(w, &anyhow!("Invalid request"));
-            return;
-        }
-
-        let ctx = newContext(r, w, "DownloadProfiling");
-        let profileData = match getProfileData(&self.app.tele) {
-            Ok(v) => v,
-            Err(err) => {
-                self.writeErrorResponse(w, &err);
-                return;
-            }
-        };
-        peersLogIf(&ctx, gob::NewEncoder(ResponseIo(&mut *w)).Encode(&profileData).err().as_ref(), &[]);
-    }
-
     pub async fn LocalStorageInfoHandler(&self, mss: &mut grid::MSS) -> (grid::JSON<madmin::StorageInfo>, Option<grid::RemoteErr>) {
         let objLayer = newObjectLayerFn();
         if objLayer.is_none() {
@@ -384,14 +338,4 @@ impl peerRESTServer {
     }
 }
 
-/// `std::io::Write` view of a response writer: the destination of the gob encoder.
-pub struct ResponseIo<'a>(pub &'a mut dyn xhttp::ResponseWriter);
 
-impl std::io::Write for ResponseIo<'_> {
-    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
-        self.0.Write(b).map_err(std::io::Error::other)
-    }
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
-}

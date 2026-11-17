@@ -1,0 +1,18 @@
+//! Building blocks of the axum surfaces that are not the S3 protocol (internode, health, metrics; admin, STS and KMS
+//! follow): the request view, error replies, keep-alive replies, the trace layer and the path guard.
+//!
+//! Nothing here knows the S3 protocol or the net/http-style shims; a surface is an `axum::Router` that the server
+//! mounts next to the S3 handler (`crate::internal::http::Surface`).
+#![warn(unused_must_use)]
+
+pub mod guard;
+pub mod keepalive;
+pub mod reply;
+pub mod req;
+pub mod trace;
+
+pub use guard::bad_path_layer;
+pub use keepalive::{KeepAlive, keepalive_response};
+pub use reply::{PeerErr, StorageErr, bytes_reply, empty_reply, gob_reply, json_error, set_header, status_reply};
+pub use req::RestReq;
+pub use trace::{OpName, TraceCfg, named, trace_layer};

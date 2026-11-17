@@ -112,6 +112,6 @@ pub fn getResourceMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
 }
 
 // metricsResourceHandler is the prometheus handler for resource metrics
-pub fn metricsResourceHandler(tele: &'static TeleState) -> http::Handler {
+pub fn metricsResourceHandler(tele: &'static TeleState) -> ScrapeSource {
     metricsHTTPHandler(tele, |t| t.resource_collector.read().clone().map(|c| c as Arc<dyn prom::SampleSource>), "handler.MetricsResource")
 }

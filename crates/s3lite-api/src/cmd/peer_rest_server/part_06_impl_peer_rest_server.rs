@@ -93,38 +93,9 @@ impl peerRESTServer {
 }
 
 // registerPeerRESTHandlers - register peer rest router.
-pub fn registerPeerRESTHandlers(app: &'static AppState, router: &mut mux::Router, gm: &grid::Manager) {
-    let h = |f: http::HandlerFunc| -> http::HandlerFunc {
-        collectInternodeStats(&app.tele, httpTraceHdrs(f))
-    };
-
+/// Registers the grid calls of the peer server and returns the router of its HTTP calls.
+pub fn registerPeerRESTHandlers(app: &'static AppState, gm: &grid::Manager) -> axum::Router {
     let server = Arc::new(peerRESTServer { app });
-
-    // HTTP handler adapter: HandlerFunc::named(name, |w, r| async move { server.X(w, r).await })
-    macro_rules! hs {
-        ($m:ident) => {{
-            let s = server.clone();
-            http::HandlerFunc::named(
-                concat!("peerRESTServer.", stringify!($m)),
-                move |w, r| {
-                    let s = s.clone();
-                    Box::pin(async move { s.$m(w, r).await })
-                },
-            )
-        }};
-    }
-
-    let mut subrouter = router.PathPrefix(peerRESTPrefix).Subrouter();
-    subrouter.Methods(&[http::MethodPost]).Path(&(peerRESTVersionPrefix.to_string() + peerRESTMethodHealth)).HandlerFunc(h(hs!(HealthHandler)));
-    subrouter.Methods(&[http::MethodPost]).Path(&(peerRESTVersionPrefix.to_string() + peerRESTMethodVerifyBinary)).HandlerFunc(h(hs!(VerifyBinaryHandler))).Queries(&restQueries(&[peerRESTURL, peerRESTSha256Sum, peerRESTReleaseInfo]));
-    subrouter.Methods(&[http::MethodPost]).Path(&(peerRESTVersionPrefix.to_string() + peerRESTMethodCommitBinary)).HandlerFunc(h(hs!(CommitBinaryHandler)));
-    subrouter.Methods(&[http::MethodPost]).Path(&(peerRESTVersionPrefix.to_string() + peerRESTMethodGetReplicationMRF)).HandlerFunc(httpTraceHdrs(hs!(GetReplicationMRFHandler))).Queries(&restQueries(&[peerRESTBucket]));
-    subrouter.Methods(&[http::MethodPost]).Path(&(peerRESTVersionPrefix.to_string() + peerRESTMethodStartProfiling)).HandlerFunc(h(hs!(StartProfilingHandler))).Queries(&restQueries(&[peerRESTProfiler]));
-    subrouter.Methods(&[http::MethodPost]).Path(&(peerRESTVersionPrefix.to_string() + peerRESTMethodDownloadProfilingData)).HandlerFunc(h(hs!(DownloadProfilingDataHandler)));
-    subrouter.Methods(&[http::MethodPost]).Path(&(peerRESTVersionPrefix.to_string() + peerRESTMethodSpeedTest)).HandlerFunc(h(hs!(SpeedTestHandler)));
-    subrouter.Methods(&[http::MethodPost]).Path(&(peerRESTVersionPrefix.to_string() + peerRESTMethodDriveSpeedTest)).HandlerFunc(h(hs!(DriveSpeedTestHandler)));
-    subrouter.Methods(&[http::MethodPost]).Path(&(peerRESTVersionPrefix.to_string() + peerRESTMethodNetperf)).HandlerFunc(h(hs!(NetSpeedTestHandler)));
-    subrouter.Methods(&[http::MethodPost]).Path(&(peerRESTVersionPrefix.to_string() + peerRESTMethodDevNull)).HandlerFunc(h(hs!(DevNull)));
 
     // Register a Req -> Resp handler (grid handlers are sync closures, see peerBlockOn).
     macro_rules! reg {
@@ -226,4 +197,5 @@ pub fn registerPeerRESTHandlers(app: &'static AppState, router: &mut mux::Router
             InCapacity: 0,
         }).err().as_ref(), "unable to register handler", &[]);
     }
+    peerHttpRouter(server)
 }

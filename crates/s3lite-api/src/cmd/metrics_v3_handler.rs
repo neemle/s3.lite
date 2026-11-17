@@ -6,29 +6,26 @@ use crate::prelude::*;
 use crate::internal::config;
 use crate::internal::mcontext;
 use crate::pkg::env;
-use crate::vendor::mux;
-use crate::vendor::net_http as http;
+use axum::response::{IntoResponse, Response};
+use ::http::StatusCode;
 use s3lite_promkit as prom;
 
 pub struct metricsV3Server {
-    pub auth: Arc<dyn Fn(http::Handler) -> http::Handler + Send + Sync>,
-
     pub metricsData: Arc<metricsV3Collection>,
 }
 
-pub fn newMetricsV3Server(app: &'static AppState, auth: Arc<dyn Fn(http::Handler) -> http::Handler + Send + Sync>) -> metricsV3Server {
+pub fn newMetricsV3Server(app: &'static AppState) -> metricsV3Server {
     let metricGroups = Arc::new(newMetricGroups(app));
-    metricsV3Server { auth: auth, metricsData: metricGroups }
+    metricsV3Server { metricsData: metricGroups }
 }
 
-// promGatherHandler serves the merged metric families of the gatherers in the Prometheus text format.
-fn promGatherHandler(gatherers: Vec<Arc<prom::Registry>>) -> http::Handler {
-    http::HandlerFunc::new(move |mut w: http::ResponseWriterHandle, _r: http::Request| {
-        // Collecting runs the (blocking) metric loaders.
-        let mfs = s3lite_rt::blocking(|| prom::merge(gatherers.iter().map(|g| prom::Gather::gather(&**g)).collect()));
-        // a failed write is a client that disconnected, nothing to log
-        let _ = writeMetricFamilies(&mut w, &mfs);
-    })
+/// What a metrics v3 request asks for.
+pub enum V3Answer {
+    NotFound,
+    /// The list of the metrics a path would return.
+    List(Vec<metricDisplay>),
+    /// The Prometheus text exposition of the matching metric groups.
+    Scrape(Vec<u8>),
 }
 
 /// metricDisplay - contains info on a metric for display purposes.
@@ -61,11 +58,10 @@ impl metricDisplay {
 }
 
 impl metricsV3Server {
-    /// listMetrics - returns a handler that lists all the metrics that could be
-    /// returned for the requested path.
+    /// listMetrics - lists all the metrics that could be returned for the requested path.
     ///
     /// FIXME: It currently only lists `srv_` prefixed metrics.
-    pub fn listMetrics(&self, path: &str) -> Option<http::Handler> {
+    pub fn listMetrics(&self, path: &str) -> Option<Vec<metricDisplay>> {
         // First collect all matching MetricsGroup's
         let mut matchingMG: HashMap<collectorPath, Arc<MetricsGroup>> = HashMap::new();
         for collPath in &self.metricsData.collectorPaths {
@@ -77,155 +73,98 @@ impl metricsV3Server {
                 }
             }
         }
-
-        if matchingMG.len() == 0 {
+        if matchingMG.is_empty() {
             return None;
         }
-
         let mut metrics: Vec<metricDisplay> = Vec::new();
         for collectorPathV in &self.metricsData.collectorPaths {
-            if let Some(mg) = matchingMG.get(collectorPathV) {
-                let mut commonLabels: Vec<String> = Vec::new();
-                for (k, _) in &mg.ExtraLabels {
-                    commonLabels.push(k.clone());
-                }
-                for d in &mg.Descriptors {
-                    let mut labels = d.VariableLabels.clone();
-                    labels.extend(commonLabels.iter().cloned());
-                    let metric = metricDisplay {
-                        Name: mg.MetricFQN(d.Name.clone()),
-                        Help: d.Help.clone(),
-                        Type: MetricType_String(d.Type),
-                        Labels: labels,
-                    };
-                    metrics.push(metric);
-                }
+            let Some(mg) = matchingMG.get(collectorPathV) else { continue };
+            let commonLabels: Vec<String> = mg.ExtraLabels.keys().cloned().collect();
+            for d in &mg.Descriptors {
+                let mut labels = d.VariableLabels.clone();
+                labels.extend(commonLabels.iter().cloned());
+                metrics.push(metricDisplay { Name: mg.MetricFQN(d.Name.clone()), Help: d.Help.clone(), Type: MetricType_String(d.Type), Labels: labels });
             }
         }
-
-        Some(http::HandlerFunc::new(move |w: http::ResponseWriterHandle, r: http::Request| {
-            let contentType = r.Header.Get("Content-Type");
-            if contentType == "application/json" {
-                w.Header().Set("Content-Type", "application/json");
-                if let Ok(b) = serde_json::to_vec(&metrics) {
-                    let _ = w.Write(&b);
-                }
-                return;
-            }
-
-            // If not JSON, return plain text. We format it as a markdown table for
-            // readability.
-            w.Header().Set("Content-Type", "text/plain");
-            let mut b = String::new();
-            b.push_str("| Name | Type | Help | Labels |\n");
-            b.push_str("| ---- | ---- | ---- | ------ |\n");
-            for metric in &metrics {
-                b.push_str(&metric.TableRow());
-            }
-            let _ = w.Write(b.as_bytes()); // Go ignores the returned error
-        }))
+        Some(metrics)
     }
 
-    pub fn handle(&self, path: &str, isListingRequest: bool, buckets: Vec<String>) -> http::Handler {
-        let notFoundHandler: http::Handler = http::HandlerFunc::new(move |w: http::ResponseWriterHandle, r: http::Request| {
-            let mut w = w;
-            http::Error(&mut w, "Metrics Resource Not found", http::StatusNotFound);
-        });
-
+    /// The answer for a path: all metrics of the collector paths below it. Every group whose collector path is a
+    /// descendant of `path` is gathered, so /api/a returns the metrics of /api/a/b and /api/a/c too.
+    pub fn handle(&self, path: &str, isListingRequest: bool, buckets: Vec<String>) -> V3Answer {
         // Require that metrics path has one component at least.
         if path == "/" {
-            return notFoundHandler;
+            return V3Answer::NotFound;
         }
-
         if isListingRequest {
-            let handler = self.listMetrics(path);
-            return match handler {
-                None => notFoundHandler,
-                Some(h) => h,
-            };
+            return self.listMetrics(path).map_or(V3Answer::NotFound, V3Answer::List);
         }
-
-        // In each of the following cases, we check if the collect path is a
-        // descendant of `path`, and if so, we add the corresponding gatherer to
-        // the list of gatherers. This way, /api/a will return all metrics returned
-        // by /api/a/b and /api/a/c (and any other matching descendant collector
-        // paths).
-
-        let mut deferred: Vec<Box<dyn FnOnce()>> = Vec::new();
+        let mut unlockers: Vec<Box<dyn FnOnce()>> = Vec::new();
         let mut gatherers: Vec<Arc<prom::Registry>> = Vec::new();
-        for collectorPathV in &self.metricsData.collectorPaths {
-            if collectorPathV.isDescendantOf(path) {
-                let gatherer = self.metricsData.mgGatherers.get(collectorPathV).cloned();
-
-                // For Bucket metrics we need to set the buckets argument inside the
-                // metric group, so that it will affect collection. If no buckets
-                // are provided, we will not return bucket metrics.
-                if let Some(bmg) = self.metricsData.bucketMGMap.get(collectorPathV) {
-                    if buckets.len() == 0 {
-                        continue;
-                    }
-                    let unLocker = bmg.LockAndSetBuckets(buckets.clone());
-                    deferred.push(unLocker);
+        for collectorPathV in self.metricsData.collectorPaths.iter().filter(|p| p.isDescendantOf(path)) {
+            // For Bucket metrics the buckets are set inside the metric group, so that they affect collection. If no
+            // buckets are provided, no bucket metrics are returned.
+            if let Some(bmg) = self.metricsData.bucketMGMap.get(collectorPathV) {
+                if buckets.is_empty() {
+                    continue;
                 }
-                if let Some(g) = gatherer {
-                    gatherers.push(g);
-                }
+                unlockers.push(bmg.LockAndSetBuckets(buckets.clone()));
+            }
+            if let Some(g) = self.metricsData.mgGatherers.get(collectorPathV) {
+                gatherers.push(g.clone());
             }
         }
-
-        if gatherers.len() == 0 {
-            for d in deferred.into_iter().rev() {
-                d();
-            }
-            return notFoundHandler;
+        // Collecting runs the (blocking) metric loaders; the buckets stay set until it is done.
+        let scrape = (!gatherers.is_empty())
+            .then(|| s3lite_rt::blocking(|| prom::encode_text(&prom::merge(gatherers.iter().map(|g| prom::Gather::gather(&**g)).collect()))));
+        for unlock in unlockers.into_iter().rev() {
+            unlock();
         }
-
-        let res = promGatherHandler(gatherers);
-        for d in deferred.into_iter().rev() {
-            d();
+        match scrape {
+            Some(Ok(body)) => V3Answer::Scrape(body),
+            _ => V3Answer::NotFound,
         }
-        res
     }
 
-    /// ServeHTTP - implements http.Handler interface.
+    /// Serves a request below the metrics v3 path (`pathComps` is what follows it).
     ///
-    /// When the `list` query parameter is provided (its value is ignored), the
-    /// server lists all metrics that could be returned for the requested path.
+    /// When the `list` query parameter is provided (its value is ignored), the server lists all metrics that could be
+    /// returned for the requested path.
     ///
-    /// The (repeatable) `buckets` query parameter is a list of bucket names (or it
-    /// could be a comma separated value) to return metrics with a bucket label.
-    /// Bucket metrics will be returned only for the provided buckets. If no buckets
+    /// The (repeatable) `buckets` query parameter is a list of bucket names (or it could be a comma separated value) to
+    /// return metrics with a bucket label. Bucket metrics will be returned only for the provided buckets. If no buckets
     /// parameter is provided, no bucket metrics are returned.
-    pub fn ServeHTTP(&self, w: http::ResponseWriterHandle, r: http::Request) {
-        let mut pathComponents = mux::Vars(&r).get("pathComps").cloned().unwrap_or_default();
-        let isListingRequest = r.Form.Has("list");
-
+    pub fn serve(&self, r: &super::rest_kit::RestReq, pathComps: &str) -> Response {
+        let mut pathComponents = pathComps.to_string();
         let mut buckets: Vec<String> = Vec::new();
         if pathComponents.starts_with("/bucket/") {
-            // bucket specific metrics, extract the bucket name from the path.
-            // it's the last part of the path. e.g. /bucket/api/<bucket-name>
-            let bucketIdx = pathComponents.rfind("/").map(|i| i as isize).unwrap_or(-1);
-            buckets.push(pathComponents[(bucketIdx + 1) as usize..].to_string());
-            // remove bucket from pathComponents as it is dynamic and
-            // hence not included in the collector path.
-            pathComponents = pathComponents[..bucketIdx as usize].to_string();
+            // bucket specific metrics, extract the bucket name from the path: it's the last part of the path, e.g.
+            // /bucket/api/<bucket-name>; it is dynamic and hence not part of the collector path.
+            let bucketIdx = pathComponents.rfind('/').unwrap_or(0);
+            buckets.push(pathComponents[bucketIdx + 1..].to_string());
+            pathComponents.truncate(bucketIdx);
         }
-
-        let innerHandler = self.handle(&pathComponents, isListingRequest, buckets);
-
-        // Add tracing to the prom. handler
-        let tracedHandler: http::Handler = http::HandlerFunc::new(move |w: http::ResponseWriterHandle, r: http::Request| {
-            if let Some(tc) = getTraceCtxt(&r.Context()) {
-                tc.SetFuncName("handler.MetricsV3");
-                if tc.ResponseRecorder.is_some() {
-                    tc.SetLogErrBody();
-                }
-            }
-
-            innerHandler.ServeHTTP(w, r);
-        });
-
-        // Add authentication
-        (self.auth)(tracedHandler).ServeHTTP(w, r);
+        match self.handle(&pathComponents, r.has_form("list"), buckets) {
+            V3Answer::NotFound => (StatusCode::NOT_FOUND, "Metrics Resource Not found
+").into_response(),
+            V3Answer::Scrape(body) => scrape_reply(body),
+            V3Answer::List(metrics) => list_reply(&metrics, r.header("content-type") == "application/json"),
+        }
     }
+}
+
+fn scrape_reply(body: Vec<u8>) -> Response {
+    ([(::http::header::CONTENT_TYPE, metricsContentType)], body).into_response()
+}
+
+fn list_reply(metrics: &[metricDisplay], json: bool) -> Response {
+    if json {
+        return ([(::http::header::CONTENT_TYPE, "application/json")], serde_json::to_vec(metrics).unwrap_or_default()).into_response();
+    }
+    // If not JSON, return plain text. We format it as a markdown table for readability.
+    let mut b = String::from("| Name | Type | Help | Labels |
+| ---- | ---- | ---- | ------ |
+");
+    b.extend(metrics.iter().map(metricDisplay::TableRow));
+    ([(::http::header::CONTENT_TYPE, "text/plain")], b).into_response()
 }
