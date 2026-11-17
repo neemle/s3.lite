@@ -36,7 +36,7 @@ impl erasureObjects {
             None => String::new(),
         };
         let ok = bs.split_once('.').is_some();
-        if !ok || internalID == "" || internalID == "." || internalID == ".." || internalID.contains(|c| c == '/' || c == '\\') {
+        if !ok || internalID == "" || internalID == "." || internalID == ".." || internalID.contains(['/', '\\']) {
             return Err(InvalidUploadID { Bucket: bucket.to_string(), Object: object.to_string(), UploadID: uploadID.to_string() }.into());
         }
         // defer er.deleteAll(...) is emulated at the end

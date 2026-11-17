@@ -135,11 +135,11 @@ impl erasureObjects {
 
                     let mut mb = 0;
                     for i in 0..errs.len() {
-                        if errs[i].as_ref().map(|e| IsErr(e, &[
+                        if errs[i].as_ref().is_some_and(|e| IsErr(e, &[
                             &StorageError::FileNotFound,
                             &StorageError::FileVersionNotFound,
                             &StorageError::FileCorrupt,
-                        ])).unwrap_or(false) {
+                        ])) {
                             mb += 1;
                         }
                     }
@@ -276,7 +276,7 @@ impl erasureObjects {
                     err = Some(e);
                 }
             }
-            if err.is_none() && (fi.InlineData() || fi.Data.as_ref().map(std::vec::Vec::len).unwrap_or(0) > 0) {
+            if err.is_none() && (fi.InlineData() || fi.Data.as_ref().map_or(0, std::vec::Vec::len) > 0) {
                 break;
             }
         }

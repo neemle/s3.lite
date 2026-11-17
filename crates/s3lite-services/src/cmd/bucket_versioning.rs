@@ -81,7 +81,7 @@ impl BucketVersioningSys {
         }
 
         let (vcfg, _) = self.meta.GetVersioningConfig(bucket).await?;
-        Ok(vcfg.map(|v| (*v).clone()).unwrap_or_default())
+        Ok(vcfg.map_or_default(|v| (*v).clone()))
     }
 }
 

@@ -138,7 +138,7 @@ impl folderScanner {
                         Ok(sz) => (sz, None),
                         Err(e) => (sizeSummary::default(), Some(e)),
                     };
-                    let isIgnore = err.as_ref().map(|e| s3lite_errkit::has(e, &StorageError::IgnoreFileContrib)).unwrap_or(false);
+                    let isIgnore = err.as_ref().is_some_and(|e| s3lite_errkit::has(e, &StorageError::IgnoreFileContrib));
                     if err.is_some() && !isIgnore {
                         s3lite_rt::block_on(wait); // wait to proceed to next entry. (readDirFn's callback is synchronous)
                         if !s3lite_errkit::has(err.as_ref().unwrap(), &StorageError::SkipFile) && f.dataUsageScannerDebug {
@@ -416,7 +416,7 @@ impl folderScanner {
                                         cancel.cancel();
                                         return Box::pin(std::future::ready(()));
                                     }
-                                    let mut entry = match entries.resolve(&mut *resolver.lock()) {
+                                    let mut entry = match entries.resolve(&mut resolver.lock()) {
                                         (Some(e), _) => e,
                                         _ => {
                                             // check if we can get one entry at least

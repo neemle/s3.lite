@@ -118,7 +118,7 @@ pub fn putRestoreOpts(rreq: &RestoreObjectRequest, objInfo: &ObjectInfo, opts: &
             }
             meta.insert(v.Name.clone(), v.Value.clone());
         }
-        let tags = rreq.OutputLocation.S3.Tagging.as_ref().map(s3lite_s3client::tags::Tags::String).unwrap_or_default();
+        let tags = rreq.OutputLocation.S3.Tagging.as_ref().map_or_default(s3lite_s3client::tags::Tags::String);
         if tags != "" {
             meta.insert(xhttp::AmzObjectTagging.to_string(), tags);
         }

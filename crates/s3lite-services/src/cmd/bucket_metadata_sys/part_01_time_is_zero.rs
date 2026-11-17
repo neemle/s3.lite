@@ -311,7 +311,7 @@ pub async fn lockBucketMetadataWithTimeout(ctx: &Ctx, objectAPI: &Arc<dyn Object
 pub struct bucketMetadataLockedBucket(pub String);
 
 pub fn bucketMetadataLockHeld(ctx: &Ctx, bucket: &str) -> bool {
-    let lockedBucket = ctx.value::<bucketMetadataLockedBucket>().map(|b| b.0).unwrap_or_default();
+    let lockedBucket = ctx.value::<bucketMetadataLockedBucket>().map_or_default(|b| b.0);
     lockedBucket == bucket
 }
 

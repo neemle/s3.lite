@@ -86,7 +86,7 @@ impl BatchJobExpireFilter {
         let mut o = b;
         o = msgp::AppendMapHeader(o, 8);
         o = msgp::AppendString(o, "OlderThan");
-        o = msgp::AppendDuration(o, (*(&z.OlderThan)).0.as_nanos() as i64);
+        o = msgp::AppendDuration(o, (&z.OlderThan).0.as_nanos() as i64);
         o = msgp::AppendString(o, "CreatedBefore");
         match z.CreatedBefore.as_ref() {
             None => { o = msgp::AppendNil(o); }

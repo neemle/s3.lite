@@ -75,7 +75,7 @@ pub fn getReplicationAction(oi1: &ObjectInfo, oi2: &s3c::ObjectInfo, opType: rep
     let t = tags::ParseObjectTags(&oi1.UserTags).ok();
     let mut oi2Map: HashMap<String, String> = HashMap::new();
     oi2Map.extend(oi2.UserTags.iter().map(|(k, v)| (k.clone(), v.clone())));
-    let tMap: HashMap<String, String> = t.map(|t| t.ToMap()).unwrap_or_default();
+    let tMap: HashMap<String, String> = t.map_or_default(|t| t.ToMap());
     if (oi2.UserTagCount > 0 && oi2Map != tMap) || (oi2.UserTagCount as usize != tMap.len()) {
         return replicateMetadata;
     }

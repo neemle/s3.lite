@@ -265,7 +265,7 @@ impl scannerMetrics {
     /// setCycle updates the current cycle metrics.
     pub fn setCycle(&self, c: Option<&currentScannerCycle>) {
         let p = self;
-        let c: Option<currentScannerCycle> = c.map(std::clone::Clone::clone);
+        let c: Option<currentScannerCycle> = c.cloned();
         let _g = p.cycleInfoMu.lock();
         *p.cycleInfo.lock() = c;
     }

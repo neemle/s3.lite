@@ -84,7 +84,7 @@ impl EventNotifier {
         }
 
         evnot.targetList.Add(evnot.app.notify.notify_target_list.Targets())?;
-        let _ = evnot.targetList.Init(std::thread::available_parallelism().map(std::num::NonZero::get).unwrap_or(1)); // TODO: make this configurable (y4m4)
+        let _ = evnot.targetList.Init(std::thread::available_parallelism().map_or(1, std::num::NonZero::get)); // TODO: make this configurable (y4m4)
         Ok(())
     }
 

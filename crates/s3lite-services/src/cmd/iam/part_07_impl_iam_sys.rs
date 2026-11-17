@@ -354,7 +354,7 @@ impl IAMSys {
         }
 
         let res = self.store().RemoveUsersFromGroup(ctx, group, members).await;
-        let updatedAt = res.as_ref().map(std::clone::Clone::clone).unwrap_or_else(|_| zeroTime());
+        let updatedAt = res.as_ref().map_or_else(|_| zeroTime(), std::clone::Clone::clone);
         let err = res.map(|_| ());
         if let Err(e) = &err
             && s3lite_errkit::find::<_, iamCommittedCleanupError>(&e).is_none() {

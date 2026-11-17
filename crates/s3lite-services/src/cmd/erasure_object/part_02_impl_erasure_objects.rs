@@ -239,7 +239,7 @@ impl erasureObjects {
         if opts.Transition.ExpireRestored || opts.Transition.RestoreRequest.is_some() {
             return Err(anyhow::Error::new(ErasureError::ReadQuorum));
         }
-        let dataErrsUsize: HashMap<usize, Vec<i32>> = dataErrsByPart.map(|d| d.iter().map(|(k, v)| (*k as usize, v.clone())).collect()).unwrap_or_default();
+        let dataErrsUsize: HashMap<usize, Vec<i32>> = dataErrsByPart.map_or_default(|d| d.iter().map(|(k, v)| (*k as usize, v.clone())).collect());
         let (m, ok) = isObjectDangling(metaArr, errs, &dataErrsUsize);
         if !ok {
             // We only come here if we cannot figure out if the object
@@ -264,7 +264,7 @@ impl erasureObjects {
         let mut offline = 0;
         for i in 0..errs.len() {
             let mut found = false;
-            if errs[i].as_ref().map(|e| s3lite_errkit::has(e, &StorageError::DiskNotFound)).unwrap_or(false) {
+            if errs[i].as_ref().is_some_and(|e| s3lite_errkit::has(e, &StorageError::DiskNotFound)) {
                 found = true;
             } else if let Some(d) = dataErrsByPart {
                 for (p, _) in d.iter() {

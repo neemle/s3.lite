@@ -17,7 +17,7 @@ pub static ldapPwdRegex: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex:
 pub fn redactLDAPPwd(s: &str) -> String {
     if let Some(caps) = ldapPwdRegex.captures(s) {
         // Go's FindStringSubmatch returns "" for unmatched optional groups; len(parts) > 3 always holds on match.
-        let parts: Vec<&str> = (0..caps.len()).map(|i| caps.get(i).map(|m| m.as_str()).unwrap_or("")).collect();
+        let parts: Vec<&str> = (0..caps.len()).map(|i| caps.get(i).map_or("", |m| m.as_str())).collect();
         if parts.len() > 3 {
             return parts[1].to_string() + "LDAPPassword=*REDACTED*" + parts[3];
         }

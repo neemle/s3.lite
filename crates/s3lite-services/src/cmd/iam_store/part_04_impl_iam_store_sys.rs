@@ -258,9 +258,9 @@ impl IAMStoreSys {
                 // Attempt to load parent user mapping for STS accounts
                 let _ = self.loadMappedPolicy(&Ctx::background(), name, stsUser, false, &stsMap).await;
 
-                mp = stsMap.get(name).map(|r| r.value().clone()).unwrap_or_default();
+                mp = stsMap.get(name).map_or_default(|r| r.value().clone());
             } else {
-                mp = cache.iamUserPolicyMap.get(name).map(|r| r.value().clone()).unwrap_or_default();
+                mp = cache.iamUserPolicyMap.get(name).map_or_default(|r| r.value().clone());
             }
         } else {
             if self.getUsersSysType() == SrvUsersSysType {
@@ -273,7 +273,7 @@ impl IAMStoreSys {
                     return Err(anyhow::Error::new(IamError::GroupDisabled));
                 }
             }
-            mp = cache.iamGroupPolicyMap.get(name).map(|r| r.value().clone()).unwrap_or_default();
+            mp = cache.iamGroupPolicyMap.get(name).map_or_default(|r| r.value().clone());
         }
 
         // Compute net policy change effect and updated policy mapping

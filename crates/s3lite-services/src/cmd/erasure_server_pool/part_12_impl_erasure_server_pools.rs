@@ -99,7 +99,7 @@ impl erasureServerPools {
 
                     let mut askDisks = getListQuorum(&opts.AskDisks, set.setDriveCount as i32);
                     if askDisks == -1 {
-                        let newDisks = getQuorumDisks(&disks, &infos, ((disks.len() + 1) / 2) as i32);
+                        let newDisks = getQuorumDisks(&disks, &infos, disks.len().div_ceil(2) as i32);
                         if !newDisks.is_empty() {
                             // If we found disks signature in quorum, we proceed to list
                             // from a single drive, shuffling of the drives is subsequently.

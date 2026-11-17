@@ -12,7 +12,7 @@ use std::sync::atomic::Ordering;
 /// Runs `f` with the endpoint context of `app`: the listen address and TLS flag, the orchestration flag, the OS signal
 /// channel (a pending signal is consumed) and the sink of the resolved domain IPs.
 pub fn withEndpointCtx<R>(app: &AppState, f: impl FnOnce(&EndpointCtx) -> R) -> R {
-    let signalPending = || app.life.os_signal_ch.1.try_lock().map(|mut g| g.try_recv().is_ok()).unwrap_or(false);
+    let signalPending = || app.life.os_signal_ch.1.try_lock().is_ok_and(|mut g| g.try_recv().is_ok());
     let setDomainIPs = |ips: StringSet| *app.rt.domain_i_ps.write() = ips;
     let ctx = EndpointCtx {
         srvPort: app.rt.srv_port.read().clone(),

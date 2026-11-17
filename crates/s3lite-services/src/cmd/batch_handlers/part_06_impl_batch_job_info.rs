@@ -73,7 +73,7 @@ impl batchJobInfo {
         let ri = self;
         let format: u16;
         let version: u16;
-        let base = std::path::Path::new(path).file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+        let base = std::path::Path::new(path).file_name().map_or_default(|s| s.to_string_lossy().to_string());
         if base == batchReplName {
             version = batchReplVersionV1 as u16;
             format = batchReplFormat as u16;

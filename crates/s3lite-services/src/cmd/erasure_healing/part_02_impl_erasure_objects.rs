@@ -249,7 +249,7 @@ impl erasureObjects {
                 let migrateDataDir = mustGetUUID();
 
                 let fmtDisks = |d: &Vec<Option<Arc<dyn StorageAPI>>>| -> String {
-                    format!("[{}]", d.iter().map(|d| d.as_ref().map(|d| d.String()).unwrap_or("<nil>".to_string())).collect::<Vec<_>>().join(" "))
+                    format!("[{}]", d.iter().map(|d| d.as_ref().map_or("<nil>".to_string(), |d| d.String())).collect::<Vec<_>>().join(" "))
                 };
                 let fmtDist = |d: &Vec<usize>| -> String {
                     format!("[{}]", d.iter().map(std::string::ToString::to_string).collect::<Vec<_>>().join(" "))

@@ -141,7 +141,7 @@ impl erasureSets {
                     if disk.IsLocal() {
                         // TODO(port): disk.(*xlStorageDiskIDCheck) type assertion
                         if let Some(xldisk) = disk.clone().as_any_arc().and_then(|a| a.downcast::<xlStorageDiskIDCheck>().ok()) {
-                            let (_, commonDeletes) = calcCommonWritesDeletes(&currentDisksInfo[m], ((s.setDriveCount + 1) / 2) as i32);
+                            let (_, commonDeletes) = calcCommonWritesDeletes(&currentDisksInfo[m], s.setDriveCount.div_ceil(2) as i32);
                             xldisk.totalDeletes.store(commonDeletes, std::sync::atomic::Ordering::SeqCst);
                             let _ = xldisk.storage.setDeleteAttribute(commonDeletes); // Go ignores the returned error
 

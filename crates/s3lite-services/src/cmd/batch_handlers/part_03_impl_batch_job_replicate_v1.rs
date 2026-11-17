@@ -148,7 +148,7 @@ impl BatchJobReplicateV1 {
         c.SetAppInfo(&format!("s3lite-{}", batchJobPrefix), &format!("{} {}", r.APIVersion, job.ID));
         let core = Arc::new(s3c::Core { Client: c.clone() });
 
-        let workerSize: i64 = env::Get("_S3LITE_BATCH_REPLICATION_WORKERS", &(std::thread::available_parallelism().map(std::num::NonZero::get).unwrap_or(1) / 2).to_string()).parse::<i64>()?;
+        let workerSize: i64 = env::Get("_S3LITE_BATCH_REPLICATION_WORKERS", &(std::thread::available_parallelism().map_or(1, std::num::NonZero::get) / 2).to_string()).parse::<i64>()?;
 
         // invalid worker size.
         let wk = Arc::new(workers::New(workerSize)?);

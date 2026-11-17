@@ -336,7 +336,7 @@ pub async fn applyIAMReplicationItem(auth: &AuthCtx<'_>, ctx: &Ctx, item: iamRep
     let iamSys = iam.iam_sys.read().as_ref().unwrap().clone();
     let ty = item.Type.as_str();
     if ty == iamSTSDeleteType {
-        if item.Name == "" || item.Name.contains(|c| c == '/' || c == '\\') || item.UpdatedAt.is_zero() {
+        if item.Name == "" || item.Name.contains(['/', '\\']) || item.UpdatedAt.is_zero() {
             return Err(errSRInvalidRequest(anyhow::Error::new(RequestError::InvalidArgument)));
         }
         if let Err(err) = iamSys.store().revokeTempUser(&withIAMReplicationTime(&ctx, item.UpdatedAt.clone()), &item.Name, item.STSExpiresAt.clone()).await {

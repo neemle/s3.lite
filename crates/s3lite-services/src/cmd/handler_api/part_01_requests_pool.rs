@@ -151,7 +151,7 @@ impl apiConfig {
             logger::Info(&format!("Configured max API requests per node based on available memory: {}", apiRequestsMaxPerNode), &[]);
         }
 
-        if t.requestsPool.as_ref().map(|p| p.cap()).unwrap_or(0) != apiRequestsMaxPerNode as usize {
+        if t.requestsPool.as_ref().map_or(0, |p| p.cap()) != apiRequestsMaxPerNode as usize {
             // Only replace if needed.
             // Existing requests will use the previous limit,
             // but new requests will use the new limit.
@@ -281,7 +281,7 @@ impl apiConfig {
     pub fn getRequestsPoolCapacity(&self) -> isize {
         let t = self.mu.read();
 
-        t.requestsPool.as_ref().map(|p| p.cap()).unwrap_or(0) as isize
+        t.requestsPool.as_ref().map_or(0, |p| p.cap()) as isize
     }
 
     pub fn getRequestsPool(&self) -> Option<Arc<requestsPool>> {

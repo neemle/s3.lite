@@ -177,7 +177,7 @@ impl erasureObjects {
         }
 
         // However many we ask, versions must exist on ~50%
-        let listingQuorum = ((set.setDriveCount + 1) / 2) as i32;
+        let listingQuorum = set.setDriveCount.div_ceil(2) as i32;
 
         // How to resolve partial results.
         let mut resolver = metadataResolutionParams {

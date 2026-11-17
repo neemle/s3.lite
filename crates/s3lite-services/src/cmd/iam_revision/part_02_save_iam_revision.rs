@@ -58,7 +58,7 @@ pub async fn saveIAMRevision(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str, i
         let name = format!("{}/iam-revision-locks/{}", sysConfigPrefix, hex::encode(sum));
         let lock = tokio::select! {
             l = s.client.lock(&name, 60) => l?,
-            _ = ctx.cancelled() => return Err(ctx.err().map(Error::from).unwrap_or_else(|| anyhow!("context canceled"))),
+            _ = ctx.cancelled() => return Err(ctx.err().map_or_else(|| anyhow!("context canceled"), Error::from)),
         };
         _lockGuard = Some(Box::new(lock));
     }

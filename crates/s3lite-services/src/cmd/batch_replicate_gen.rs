@@ -299,9 +299,9 @@ impl BatchReplicateFilter {
         let mut o = b;
         o = msgp::AppendMapHeader(o, 6);
         o = msgp::AppendString(o, "NewerThan");
-        o = msgp::AppendDuration(o, (*(&z.NewerThan)).0.as_nanos() as i64);
+        o = msgp::AppendDuration(o, (&z.NewerThan).0.as_nanos() as i64);
         o = msgp::AppendString(o, "OlderThan");
-        o = msgp::AppendDuration(o, (*(&z.OlderThan)).0.as_nanos() as i64);
+        o = msgp::AppendDuration(o, (&z.OlderThan).0.as_nanos() as i64);
         o = msgp::AppendString(o, "CreatedAfter");
         o = msgp::AppendGoTime(o, (*(&z.CreatedAfter)).clone());
         o = msgp::AppendString(o, "CreatedBefore");

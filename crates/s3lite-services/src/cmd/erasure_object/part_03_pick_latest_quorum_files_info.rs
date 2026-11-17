@@ -62,7 +62,7 @@ pub fn pickLatestQuorumFilesInfo(rawFileInfos: &Vec<RawFileInfo>, errs: &mut Vec
         }
     }
 
-    let readQuorum = (rawFileInfos.len() + 1) / 2;
+    let readQuorum = rawFileInfos.len().div_ceil(2);
     let meta = xlMetaV2 { versions: mergeXLV2Versions(readQuorum, false, 1, &metadataShallowVersions), ..Default::default() };
     let lfi = match meta.ToFileInfo(bucket, object, "", inclFreeVers, true) {
         Ok(lfi) => lfi,
@@ -211,7 +211,7 @@ impl erasureObjects {
         // TODO(port): ctx.Err() check dropped (no context)
         let mut absent = true;
         for err in errs.iter() {
-            absent = absent && err.as_ref().map(|e| s3lite_errkit::has(e, &StorageError::FileNotFound) && e.to_string() == StorageError::FileNotFound.to_string()).unwrap_or(false);
+            absent = absent && err.as_ref().is_some_and(|e| s3lite_errkit::has(e, &StorageError::FileNotFound) && e.to_string() == StorageError::FileNotFound.to_string());
         }
         if absent {
             return Ok((FileInfo::default(), true));

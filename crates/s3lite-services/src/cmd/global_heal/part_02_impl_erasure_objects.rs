@@ -108,7 +108,7 @@ impl erasureObjects {
 
             let mut numHealers: u64;
 
-            let numCores = std::thread::available_parallelism().map(std::num::NonZero::get).unwrap_or(1) as u64;
+            let numCores = std::thread::available_parallelism().map_or(1, std::num::NonZero::get) as u64;
             if info.NRRequests > numCores {
                 numHealers = numCores / 4;
             } else {

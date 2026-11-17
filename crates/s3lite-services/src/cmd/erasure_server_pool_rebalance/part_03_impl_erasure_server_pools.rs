@@ -108,7 +108,7 @@ impl erasureServerPools {
                             // a noncurrent version and has to be moved like any other. The
                             // scanner applies the expiry once it lives in another pool.
                             return lifecycle::NoneAction;
-                        } else if evt.Action.Delete() && !z.migrationExpiryApplies(&ctx, &objInfo, &evt, &mut *history).await {
+                        } else if evt.Action.Delete() && !z.migrationExpiryApplies(&ctx, &objInfo, &evt, &mut history).await {
                             // Another pool holds versions with which the rule does not
                             // apply. The version moves like any other.
                             return lifecycle::NoneAction;
@@ -185,7 +185,7 @@ impl erasureServerPools {
                                 let mut failure = false;
                                 let mut ignore = false;
                                 if version.Deleted {
-                                    let res = erasureServerPools::DeleteObject(&*z, &ctx,
+                                    let res = erasureServerPools::DeleteObject(&z, &ctx,
                                         &bucket,
                                         &version.Name,
                                         ObjectOptions {

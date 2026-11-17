@@ -20,7 +20,7 @@ pub fn reconcileStoredObjectTags(metadata: &mut HashMap<String, String>, storedT
     let Ok(stamp) = time_ParseRFC3339Nano(storedTimestamp) else {
         return;
     };
-    let incoming = time_ParseRFC3339Nano(metadata.get(&key).map(std::string::String::as_str).unwrap_or(""));
+    let incoming = time_ParseRFC3339Nano(metadata.get(&key).map_or("", std::string::String::as_str));
     if incoming.is_err() || !(stamp < *incoming.as_ref().unwrap()) {
         metadata.insert(key, storedTimestamp.to_string());
         metadata.insert(xhttp::AmzObjectTagging.to_string(), storedTags.to_string());

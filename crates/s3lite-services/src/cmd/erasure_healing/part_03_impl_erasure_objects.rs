@@ -338,7 +338,7 @@ pub fn isObjectDangling(metaArr: &[FileInfo], errs: &[Option<Error>], dataErrsBy
     if !validMeta.IsValid() {
         // validMeta is invalid because all xl.meta is missing apparently
         // we should figure out if dataDirs are also missing > dataBlocks.
-        let dataBlocks = ((metaArr.len() + 1) / 2) as i64;
+        let dataBlocks = metaArr.len().div_ceil(2) as i64;
         if notFoundPartsErrs > dataBlocks {
             // Not using parity to ensure that we do not delete
             // any valid content, if any is recoverable. But if
@@ -362,7 +362,7 @@ pub fn isObjectDangling(metaArr: &[FileInfo], errs: &[Option<Error>], dataErrsBy
     if validMeta.Deleted {
         // notFoundPartsErrs is ignored since
         // - delete marker does not have any parts
-        let dataBlocks = ((errs.len() + 1) / 2) as i64;
+        let dataBlocks = errs.len().div_ceil(2) as i64;
         let ok = notFoundMetaErrs > dataBlocks;
         return (validMeta, ok);
     }

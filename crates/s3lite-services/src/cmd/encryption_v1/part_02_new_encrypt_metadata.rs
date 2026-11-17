@@ -104,7 +104,7 @@ pub async fn newEncryptMetadataWith(cfg: &ConfigState, req: SealRequest<'_>, met
         *metadata = crypto::SSEC.CreateMetadata(Some(std::mem::take(metadata)), &sealedKey);
         Ok(objectKey)
     } else {
-        Err(anyhow!("encryption type '{}' not supported", kind.map(s3lite_crypto::internal::crypto::Type::String).unwrap_or_default()))
+        Err(anyhow!("encryption type '{}' not supported", kind.map_or_default(s3lite_crypto::internal::crypto::Type::String)))
     }
 }
 

@@ -352,9 +352,9 @@ pub fn formatsToDrivesInfo(endpoints: &Endpoints, formats: &[Option<formatErasur
         let mut state = madmin::DriveStateCorrupt.to_string();
         if format.is_some() {
             state = madmin::DriveStateOk.to_string();
-        } else if sErrs[i].as_ref().map(|e| e.to_string() == StorageError::UnformattedDisk.to_string()).unwrap_or(false) {
+        } else if sErrs[i].as_ref().is_some_and(|e| e.to_string() == StorageError::UnformattedDisk.to_string()) {
             state = madmin::DriveStateMissing.to_string();
-        } else if sErrs[i].as_ref().map(|e| e.to_string() == StorageError::DiskNotFound.to_string()).unwrap_or(false) {
+        } else if sErrs[i].as_ref().is_some_and(|e| e.to_string() == StorageError::DiskNotFound.to_string()) {
             state = madmin::DriveStateOffline.to_string();
         }
         beforeDrives[i] = madmin::HealDriveInfo {

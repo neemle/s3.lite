@@ -79,7 +79,7 @@ impl IAMStoreSys {
             }
 
             // Load any associated policy definitions
-            let pols = newCache.iamUserPolicyMap.get(accessKey).map(|r| r.value().clone()).unwrap_or_default();
+            let pols = newCache.iamUserPolicyMap.get(accessKey).map_or_default(|r| r.value().clone());
             for policy in pols.toSlice() {
                 found = newCache.iamPolicyDocsMap.contains_key(&policy);
                 if !found {
@@ -88,7 +88,7 @@ impl IAMStoreSys {
                 }
             }
 
-            let pols = newCache.iamSTSPolicyMap.get(&stsUserCred.Credentials.AccessKey).map(|r| r.value().clone()).unwrap_or_default();
+            let pols = newCache.iamSTSPolicyMap.get(&stsUserCred.Credentials.AccessKey).map_or_default(|r| r.value().clone());
             for policy in pols.toSlice() {
                 found = newCache.iamPolicyDocsMap.contains_key(&policy);
                 if !found {

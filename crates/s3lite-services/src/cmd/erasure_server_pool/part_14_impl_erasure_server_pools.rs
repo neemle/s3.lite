@@ -217,7 +217,7 @@ impl erasureServerPools {
         let mut stamp = opts.UserDefined.get(&tsKey).cloned().unwrap_or_default();
         if stamp != "" {
             for copy in copies.iter() {
-                stamp = monotonicMetadataTimestamp(&stamp, copy.ObjInfo.UserDefined.get(&tsKey).map(std::string::String::as_str).unwrap_or(""));
+                stamp = monotonicMetadataTimestamp(&stamp, copy.ObjInfo.UserDefined.get(&tsKey).map_or("", std::string::String::as_str));
             }
             opts.UserDefined = cloneMSS(&opts.UserDefined);
             opts.UserDefined.insert(tsKey.clone(), stamp);

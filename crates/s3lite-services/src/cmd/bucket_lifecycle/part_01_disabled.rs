@@ -72,7 +72,7 @@ pub fn ilmTrace(startTime: Timestamp, duration: std::time::Duration, oi: &Object
     let sz = oi.GetActualSize().unwrap_or_default();
     let mut metadata = metadata.unwrap_or_default();
     metadata.insert("version-id".to_string(), oi.VersionID.clone());
-    return madmin::TraceInfo {
+    madmin::TraceInfo {
         TraceType: madmin::TraceILM,
         Time: startTime,
         NodeName: String::new(),
@@ -84,7 +84,7 @@ pub fn ilmTrace(startTime: Timestamp, duration: std::time::Duration, oi: &Object
         Message: getSource(4),
         Custom: metadata,
         ..Default::default()
-    };
+    }
 }
 
 impl LifecycleSys {
