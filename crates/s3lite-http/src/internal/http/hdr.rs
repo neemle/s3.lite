@@ -1,0 +1,90 @@
+//! Header values the way the handlers read and write them: a value is any byte sequence on the wire and a Go string in the
+//! code (`s3lite_msgp::GoStringFromBytes` keeps every byte, a plain text is unchanged), a name matches without regard to case.
+//! `http::HeaderMap` itself reads only visible ASCII as text, which user metadata is not.
+use http::{HeaderMap, HeaderName, HeaderValue};
+use s3lite_msgp::{GoStringFromBytes, GoStringToBytes};
+
+/// The first value of the header ("" when it is absent).
+pub fn get(h: &HeaderMap, name: &str) -> String {
+    h.get(name).map(|v| GoStringFromBytes(v.as_bytes())).unwrap_or_default()
+}
+
+/// All values of the header in the order they were added.
+pub fn values(h: &HeaderMap, name: &str) -> Vec<String> {
+    h.get_all(name).iter().map(|v| GoStringFromBytes(v.as_bytes())).collect()
+}
+
+/// Every (name, value) pair, the name in lower case and the value as a Go string.
+pub fn pairs(h: &HeaderMap) -> impl Iterator<Item = (&str, String)> {
+    h.iter().map(|(name, value)| (name.as_str(), GoStringFromBytes(value.as_bytes())))
+}
+
+fn entry(name: &str, value: &str) -> Option<(HeaderName, HeaderValue)> {
+    let name = HeaderName::from_bytes(name.as_bytes()).ok()?;
+    Some((name, HeaderValue::from_bytes(&GoStringToBytes(value)).ok()?))
+}
+
+/// Makes `value` the only value of the header (a name or value HTTP cannot carry is left out).
+pub fn set(h: &mut HeaderMap, name: &str, value: &str) {
+    if let Some((name, value)) = entry(name, value) {
+        h.insert(name, value);
+    }
+}
+
+/// Appends a value to the header (a name or value HTTP cannot carry is left out).
+pub fn add(h: &mut HeaderMap, name: &str, value: &str) {
+    if let Some((name, value)) = entry(name, value) {
+        h.append(name, value);
+    }
+}
+
+/// The spelling of a header name in Go's `textproto.CanonicalMIMEHeaderKey`: `Content-Type`, `X-Amz-Meta-Key` (a name with a
+/// byte a header cannot hold is returned as it is).
+pub fn canonical_key(s: &str) -> String {
+    let token = |c: u8| c.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&c);
+    if !s.bytes().all(token) {
+        return s.to_string();
+    }
+    let mut upper = true;
+    s.chars()
+        .map(|c| {
+            let out = if upper { c.to_ascii_uppercase() } else { c.to_ascii_lowercase() };
+            upper = c == '-';
+            out
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_match_without_case_and_values_keep_their_bytes() {
+        let mut h = HeaderMap::new();
+        set(&mut h, "X-Amz-Meta-Key", "caf\u{e9}");
+        add(&mut h, "x-amz-meta-key", "two");
+        h.append("x-amz-meta-raw", HeaderValue::from_bytes(&[0x61, 0xff]).unwrap());
+        assert_eq!(get(&h, "X-AMZ-META-KEY"), "caf\u{e9}");
+        assert_eq!(values(&h, "x-amz-meta-key"), ["caf\u{e9}", "two"]);
+        let raw = get(&h, "X-Amz-Meta-Raw");
+        assert_eq!(&*GoStringToBytes(&raw), &[0x61, 0xff]);
+        assert_eq!(get(&h, "absent"), "");
+    }
+
+    #[test]
+    fn set_replaces_and_a_bad_name_is_left_out() {
+        let mut h = HeaderMap::new();
+        add(&mut h, "ETag", "a");
+        set(&mut h, "etag", "b");
+        set(&mut h, "bad name", "x");
+        assert_eq!(values(&h, "ETag"), ["b"]);
+        assert_eq!(h.len(), 1);
+    }
+
+    #[test]
+    fn canonical_key_is_the_go_spelling() {
+        assert_eq!(canonical_key("x-amz-META-key"), "X-Amz-Meta-Key");
+        assert_eq!(canonical_key("with space"), "with space");
+    }
+}

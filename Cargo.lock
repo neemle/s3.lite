@@ -5846,6 +5846,7 @@ dependencies = [
  "s3lite-config",
  "s3lite-ctx",
  "s3lite-kernel",
+ "s3lite-msgp",
  "s3lite-rt",
  "s3lite-testkit",
  "s3lite-time",

@@ -11,6 +11,7 @@ mod dial_linux;
 pub use dial_linux::*;
 mod front;
 pub use front::*;
+pub mod hdr;
 mod headers;
 pub use headers::*;
 mod listener;
