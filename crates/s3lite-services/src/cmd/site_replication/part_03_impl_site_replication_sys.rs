@@ -271,10 +271,7 @@ impl SiteReplicationSys {
             return Ok(());
         }
 
-        let mut op = madmin::DeleteBucketBktOp;
-        if forceDelete {
-            op = madmin::ForceDeleteBucketBktOp;
-        }
+        let op = if forceDelete { madmin::ForceDeleteBucketBktOp } else { madmin::DeleteBucketBktOp };
 
         let stateRef = &state;
         let opRef = &op;
