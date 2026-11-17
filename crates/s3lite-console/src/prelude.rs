@@ -1,5 +1,4 @@
 //! Imports shared by the moved shim files.
-#![allow(unused_imports)]
 pub use anyhow::{anyhow, bail};
 pub use serde::{Deserialize, Serialize};
 pub use std::collections::HashMap;
