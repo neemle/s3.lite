@@ -1,5 +1,4 @@
 #![allow(unused, dead_code)] #![warn(unused_must_use)]
-pub mod bytesink;
 pub mod cors;
 pub mod gzhttp;
 #[cfg(feature = "httptest")]

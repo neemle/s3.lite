@@ -12,7 +12,6 @@ s3lite-urlkit = { path = "../s3lite-urlkit" }
 thiserror = { workspace = true }
 s3lite-rt = { path = "../s3lite-rt" }
 s3lite-kernel = { path = "../s3lite-kernel" }
-s3lite-gostd = { path = "../s3lite-gostd", default-features = false }
 s3lite-time = { path = "../s3lite-time" }
 s3lite-tlskit = { path = "../s3lite-tlskit" }
 s3lite-ctx = { path = "../s3lite-ctx" }

@@ -5,7 +5,6 @@ use s3lite_ctx::Ctx;
 use crate::certs_tls::{ok_handler, start_https};
 use crate::common::{app, header_of, reply, serve};
 use bytes::Bytes;
-use s3lite_gostd::vendor::net_http as nh;
 use s3lite_http::internal::http::{self as x, ConnSettings, RoundTripper, Transport};
 use s3lite_http::internal::rest;
 use std::io::{Read, Write};
