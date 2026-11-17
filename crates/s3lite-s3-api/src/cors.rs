@@ -1,0 +1,195 @@
+//! CORS of the S3 front. A request with an `Origin` header is governed by the CORS rules stored with its bucket when the
+//! bucket has some (`bucket_cors`, the port of `applyBucketCors`: a preflight is answered here, 403 when no rule matches),
+//! and by the global policy of the `api cors_allow_origin` setting otherwise (`tower_http` `CorsLayer`, placed inside the
+//! bucket layer). Rules are read from the resident metadata only: this runs before the caller is authenticated with a
+//! client-supplied bucket name, so it must never load or cache metadata.
+use crate::call::SharedCall;
+use axum::body::Body;
+use axum::extract::{Extension, Request};
+use axum::middleware::Next;
+use axum::response::Response;
+use http::{header, HeaderMap, HeaderName, HeaderValue, Method, StatusCode};
+use s3lite_kernel::domain::kernel::wildcard::MatchSimple;
+use s3lite_services::cmd::{AppState, ConfigError};
+use s3lite_services::internal::bucket::cors::Config;
+use std::sync::Arc;
+use tower_http::cors::{AllowCredentials, AllowHeaders, AllowMethods, AllowOrigin, CorsLayer};
+
+/// Marks a request the rules of its bucket govern (the global policy stays out of it).
+#[derive(Clone)]
+struct BucketGoverned;
+
+/// What the resident metadata says about the CORS rules of the bucket.
+enum Rules {
+    /// The bucket has rules.
+    Bucket(Arc<Config>),
+    /// No rules: the global policy applies.
+    Global,
+    /// Metadata that cannot be trusted (not loaded yet, broken CORS document): no CORS headers at all.
+    Unavailable,
+}
+
+/// The middleware of the bucket rules (outside of `global_layer`).
+pub(crate) async fn bucket_cors(Extension(call): Extension<SharedCall>, mut req: Request, next: Next) -> Response {
+    let Some(origin) = origin_of(req.headers()) else {
+        return next.run(req).await;
+    };
+    match rules_of(call.state, &call.bucket()) {
+        Rules::Bucket(cfg) => {
+            req.extensions_mut().insert(BucketGoverned);
+            serve_with_rules(&cfg, &origin, req, next).await
+        }
+        Rules::Global if is_preflight(&req) => next.run(req).await,
+        Rules::Global => on_global_path(next.run(req).await),
+        Rules::Unavailable if is_preflight(&req) => Response::new(Body::empty()),
+        Rules::Unavailable => {
+            req.extensions_mut().insert(BucketGoverned);
+            strip_cors(next.run(req).await)
+        }
+    }
+}
+
+fn is_preflight(req: &Request) -> bool {
+    req.method() == Method::OPTIONS && req.headers().contains_key(header::ACCESS_CONTROL_REQUEST_METHOD)
+}
+
+fn origin_of(h: &HeaderMap) -> Option<String> {
+    h.get(header::ORIGIN).and_then(|v| v.to_str().ok()).filter(|o| !o.is_empty()).map(str::to_string)
+}
+
+fn rules_of(state: &AppState, bucket: &str) -> Rules {
+    let sys = state.buckets.bucket_metadata_sys.read();
+    if bucket.is_empty() || sys.is_none() {
+        return Rules::Global;
+    }
+    match sys.as_ref().map(|s| s.GetResidentCorsConfig(bucket)) {
+        Some(Ok((cfg, _))) => Rules::Bucket(cfg),
+        Some(Err(err)) if s3lite_errkit::has(&err, &ConfigError::NotFound) => Rules::Global,
+        _ => Rules::Unavailable,
+    }
+}
+
+/// The global policy: the `CorsLayer` answered a preflight or set its headers; the exposed headers are the ones the response
+/// carries (a wildcard cannot be sent along with credentials) and the `null` origin is answered with `*`.
+fn on_global_path(mut resp: Response) -> Response {
+    let allowed = resp.headers().get(header::ACCESS_CONTROL_ALLOW_ORIGIN).cloned();
+    let Some(allowed) = allowed else { return resp };
+    if allowed.as_bytes() == b"null" {
+        resp.headers_mut().insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*"));
+    }
+    // the identity headers are added by the envelope, outside of this layer
+    let mut names: Vec<&str> = resp.headers().keys().map(HeaderName::as_str).filter(|n| !n.starts_with("access-control-")).collect();
+    names.extend(["x-amz-request-id", "x-amz-id-2"]);
+    if let Ok(value) = HeaderValue::from_str(&names.join(", ")) {
+        resp.headers_mut().insert(header::ACCESS_CONTROL_EXPOSE_HEADERS, value);
+    }
+    resp
+}
+
+async fn serve_with_rules(cfg: &Config, origin: &str, req: Request, next: Next) -> Response {
+    let method = req.headers().get(header::ACCESS_CONTROL_REQUEST_METHOD).and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    if req.method() == Method::OPTIONS && !method.is_empty() {
+        return preflight(cfg, origin, &method, req.headers());
+    }
+    let actual = req.method().as_str().to_string();
+    let mut resp = strip_cors(next.run(req).await);
+    vary(resp.headers_mut(), &[header::ORIGIN]);
+    if let (Some(rule), allowed, true) = cfg.MatchRule(origin, &actual) {
+        origin_headers(resp.headers_mut(), &allowed, origin);
+        expose(resp.headers_mut(), &rule.ExposeHeaders);
+    }
+    resp
+}
+
+/// The answer to a preflight request: the headers of the first rule that matches origin, method and headers, 403 otherwise.
+fn preflight(cfg: &Config, origin: &str, method: &str, req_headers: &HeaderMap) -> Response {
+    let wanted = req_headers.get(header::ACCESS_CONTROL_REQUEST_HEADERS).and_then(|v| v.to_str().ok()).unwrap_or("");
+    let mut resp = Response::new(Body::empty());
+    vary(resp.headers_mut(), &[header::ORIGIN, header::ACCESS_CONTROL_REQUEST_METHOD, header::ACCESS_CONTROL_REQUEST_HEADERS]);
+    let (rule, allowed, headers, max_age, ok) = cfg.MatchPreflight(origin, method, &split_and_trim(wanted));
+    let (true, Some(rule)) = (ok, rule) else {
+        *resp.status_mut() = StatusCode::FORBIDDEN;
+        return resp;
+    };
+    let h = resp.headers_mut();
+    origin_headers(h, &allowed, origin);
+    set(h, header::ACCESS_CONTROL_ALLOW_METHODS, &rule.AllowedMethods.join(", "));
+    let headers = headers.unwrap_or_default();
+    if !headers.is_empty() {
+        set(h, header::ACCESS_CONTROL_ALLOW_HEADERS, &headers.join(", "));
+    }
+    expose(h, &rule.ExposeHeaders);
+    if let Some(age) = max_age {
+        set(h, header::ACCESS_CONTROL_MAX_AGE, &age.to_string());
+    }
+    resp
+}
+
+/// `*` is answered as `*` without credentials, any other matching origin is echoed with credentials allowed.
+fn origin_headers(h: &mut HeaderMap, allowed: &str, origin: &str) {
+    if allowed == "*" {
+        set(h, header::ACCESS_CONTROL_ALLOW_ORIGIN, "*");
+        h.remove(header::ACCESS_CONTROL_ALLOW_CREDENTIALS);
+        return;
+    }
+    set(h, header::ACCESS_CONTROL_ALLOW_ORIGIN, origin);
+    set(h, header::ACCESS_CONTROL_ALLOW_CREDENTIALS, "true");
+}
+
+fn expose(h: &mut HeaderMap, names: &[String]) {
+    if !names.is_empty() {
+        set(h, header::ACCESS_CONTROL_EXPOSE_HEADERS, &names.join(", "));
+    }
+}
+
+fn set(h: &mut HeaderMap, name: HeaderName, value: &str) {
+    if let Ok(v) = HeaderValue::from_str(value) {
+        h.insert(name, v);
+    }
+}
+
+fn vary(h: &mut HeaderMap, names: &[HeaderName]) {
+    for name in names {
+        h.append(header::VARY, HeaderValue::from_str(name.as_str()).unwrap_or(HeaderValue::from_static("Origin")));
+    }
+}
+
+/// The response without the CORS headers (and the `Vary` of the global policy) an inner layer may have added.
+fn strip_cors(mut resp: Response) -> Response {
+    let names: Vec<HeaderName> = resp.headers().keys().filter(|n| n.as_str().starts_with("access-control-")).cloned().collect();
+    for name in names {
+        resp.headers_mut().remove(name);
+    }
+    resp.headers_mut().remove(header::VARY);
+    resp
+}
+
+/// A comma-separated header list as trimmed, non-empty values.
+fn split_and_trim(s: &str) -> Vec<String> {
+    s.split(',').map(str::trim).filter(|p| !p.is_empty()).map(str::to_string).collect()
+}
+
+/// The global policy (`api cors_allow_origin`, default `*`): the origins that match one of the patterns are echoed back
+/// with credentials, any method and any requested header are allowed. A request the bucket rules govern is left alone.
+pub(crate) fn global_layer(state: &'static AppState) -> CorsLayer {
+    let allowed = move |origin: &HeaderValue, parts: &http::request::Parts| {
+        parts.extensions.get::<BucketGoverned>().is_none() && origin.to_str().is_ok_and(|o| origin_allowed(state, o))
+    };
+    CorsLayer::new()
+        .allow_origin(AllowOrigin::predicate(allowed))
+        .allow_credentials(AllowCredentials::predicate(allowed))
+        .allow_methods(AllowMethods::list([
+            Method::GET,
+            Method::PUT,
+            Method::HEAD,
+            Method::POST,
+            Method::DELETE,
+            Method::OPTIONS,
+            Method::PATCH,
+        ]))
+        .allow_headers(AllowHeaders::mirror_request())
+}
+
+fn origin_allowed(state: &AppState, origin: &str) -> bool {
+    state.cfg.api_config.getCorsAllowOrigins().iter().any(|pattern| MatchSimple(pattern, origin))
+}

@@ -27,13 +27,21 @@ finish() { # name logname : collect logs, scan, tear down
 scenario_single() {
   echo "### single drive (FS/XL), root credentials, KMS static key"
   sm_net; docker volume create "$SMOKE_PREFIX-d1" >/dev/null
-  SM_ENV=($KMS)
+  sm_helper audit w2_hook.py   # webhook receiver of the audit log (audit_cases.py)
+  sm_wait_http "http://$SMOKE_PREFIX-audit:8080/events" || { echo "audit receiver not up"; FAILED=1; return; }
+  # virtual-host style requests under the domain (auth_cases.py), the audit log of every request to the receiver
+  SM_ENV=($KMS -e S3LITE_DOMAIN=smoke.s3.local -e S3LITE_AUDIT_WEBHOOK_ENABLE_AUDIT=on -e "S3LITE_AUDIT_WEBHOOK_ENDPOINT_AUDIT=http://$SMOKE_PREFIX-audit:8080/")
   sm_server s1 -v "$SMOKE_PREFIX-d1:/data" -- server /data --address :9000 --console-address :9001
   sm_wait_ready s1 || { sm_logs s1 single; tail -30 "$SMOKE_OUT/single.log"; FAILED=1; return; }
   local ep="http://$SMOKE_PREFIX-s1:9000"
   docker run --rm --network "$SMOKE_NET" alpine sh -c "for p in live ready; do wget -q -S -O /dev/null $ep/minio/health/\$p 2>&1 | head -1; done"
   sm_aws aws_cases.sh "$ep" -e SSE=1 > "$SMOKE_OUT/single_aws.txt" 2>&1; summary "single/aws-cli" "$SMOKE_OUT/single_aws.txt"
   sm_py boto_cases.py "$ep" > "$SMOKE_OUT/single_boto.txt" 2>&1; summary "single/boto3" "$SMOKE_OUT/single_boto.txt"
+  SM_PYENV=(-e S3_DOMAIN=smoke.s3.local)
+  sm_py auth_cases.py "$ep" > "$SMOKE_OUT/single_auth.txt" 2>&1; summary "single/auth" "$SMOKE_OUT/single_auth.txt"
+  SM_PYENV=(-e "AUDIT_EP=http://$SMOKE_PREFIX-audit:8080")
+  sm_py audit_cases.py "$ep" > "$SMOKE_OUT/single_audit.txt" 2>&1; summary "single/audit" "$SMOKE_OUT/single_audit.txt"
+  SM_PYENV=(); docker rm -f "$SMOKE_PREFIX-audit" >/dev/null 2>&1
   docker kill -s TERM "$SMOKE_PREFIX-s1" >/dev/null; timeout 60 docker wait "$SMOKE_PREFIX-s1" | sed 's/^/exit code on SIGTERM: /'
   finish s1 single
 }

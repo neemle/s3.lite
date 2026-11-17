@@ -338,18 +338,18 @@ fn new_http_server(app: App, handler: s3lite_api::vendor::net_http::Handler, sur
 
     httpServer.TCPOptions.Trace = Some(Arc::new(move |msg: &str| bootstrapTraceMsg(app, msg)));
     if s3 {
-        install_s3s_front(&mut httpServer);
+        install_s3s_front(app, &mut httpServer);
     }
     httpServer
 }
 
 /// The S3 surface is answered by the s3s service in front of the old router; `S3LITE_S3S=on` turns it on (off until the
 /// slice of the s3s adapter passes the smoke suites, then the default flips and the variable becomes the kill switch).
-fn install_s3s_front(httpServer: &mut xhttp::Server) {
+fn install_s3s_front(app: App, httpServer: &mut xhttp::Server) {
     if !std::env::var("S3LITE_S3S").is_ok_and(|v| v == "on") {
         return;
     }
-    httpServer.UseFrontService(s3lite_s3_api::front());
+    httpServer.UseFrontService(s3lite_s3_api::front(app));
 }
 
 /// Serves until the listener ends; a listener error is sent to the signal handler, which shuts the process down.

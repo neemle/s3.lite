@@ -48,6 +48,9 @@ pub(crate) fn claims(m: &Method, uri: &Uri, h: &HeaderMap) -> bool {
     {
         return claimed;
     }
+    if *m == Method::OPTIONS {
+        return is_preflight(h) && !matches!(kind, Kind::Reserved); // the CORS layer of the front answers it
+    }
     if matches!(kind, Kind::Object) && is_write(m, &keys) {
         return !carries_old_router_only(h); // the write path serves SSE, tagging, object lock and replication headers itself
     }
@@ -65,6 +68,11 @@ pub(crate) fn claims(m: &Method, uri: &Uri, h: &HeaderMap) -> bool {
         Kind::Bucket => bucket_op(m, uri, h, &keys),
         Kind::Object => object_op(m, &keys),
     }
+}
+
+/// A CORS preflight request: `Origin` and `Access-Control-Request-Method`.
+fn is_preflight(h: &HeaderMap) -> bool {
+    h.contains_key(http::header::ORIGIN) && h.contains_key(http::header::ACCESS_CONTROL_REQUEST_METHOD)
 }
 
 /// PutObject, UploadPart, CreateMultipartUpload and CompleteMultipartUpload: the operations of the write pipeline.

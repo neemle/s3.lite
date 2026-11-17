@@ -13,9 +13,10 @@
 #![recursion_limit = "512"]
 mod access;
 mod acl_obj;
+mod access_table;
 mod attrs;
+mod audit;
 mod bucket;
-mod cfg_access;
 mod cfg_common;
 mod cfg_cors;
 mod cfg_digest;
@@ -25,6 +26,7 @@ mod cfg_lock;
 mod cfg_notification;
 mod cfg_policy;
 mod cfg_replication;
+mod call;
 mod chain;
 mod convert;
 mod copy;
@@ -36,16 +38,21 @@ mod copy_range;
 mod copy_reply;
 mod copy_src;
 mod copy_state;
+mod cors;
 mod ctx;
 mod delete;
 mod delete_multi;
 mod delete_multi_reply;
 mod delete_multi_run;
 mod delete_scope;
+mod envelope;
+mod errdoc;
 mod errors;
 mod frames;
+mod forward;
 mod front;
 mod get;
+mod guard;
 mod head;
 mod legal_hold;
 mod list;
@@ -66,17 +73,25 @@ mod reply;
 mod restore;
 mod retention;
 mod s3;
+mod s3conf;
 mod select;
 mod slice;
 mod slice_del;
 mod tagging;
 mod tagging_get;
+mod stack;
+mod stats;
+mod throttle;
+mod trace;
+mod track;
 mod write;
 
 use s3lite_http::internal::http::FrontService;
+use s3lite_services::cmd::AppState;
 use std::sync::Arc;
 
-/// The front service that answers the S3 slice with `s3s` (install it with `Server::UseFrontService`).
-pub fn front() -> Arc<dyn FrontService> {
-    Arc::new(front::S3Front::new())
+/// The front service that answers the S3 slice with `s3s` (install it with `Server::UseFrontService`); the state is the
+/// one of the server it is installed in.
+pub fn front(state: &'static AppState) -> Arc<dyn FrontService> {
+    Arc::new(front::S3Front::new(state))
 }

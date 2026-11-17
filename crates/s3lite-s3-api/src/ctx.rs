@@ -65,7 +65,11 @@ pub(crate) fn shim_request(method: &http::Method, uri: &http::Uri, headers: &htt
     for (k, v) in headers.iter() {
         r.Header.AddBytes(k.as_str(), v.as_bytes());
     }
-    r.Host = r.Header.Get("Host");
+    // HTTP/2 carries the host in :authority, HTTP/1 in the Host header
+    r.Host = match r.Header.Get("Host") {
+        host if !host.is_empty() => host,
+        _ => uri.authority().map(|a| a.as_str().to_string()).unwrap_or_default(),
+    };
     r.RequestURI = raw;
     r.RemoteAddr = remote.to_string();
     r.ContentLength = r.Header.Get("Content-Length").parse::<i64>().unwrap_or(0);

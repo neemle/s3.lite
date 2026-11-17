@@ -1,13 +1,19 @@
 //! The hooks of our IAM: the secret key of an access key (`S3Auth`, s3s verifies the signature with it) and the
 //! authorization of the operation (`S3Access`: session token, IAM and bucket policy through the existing functions).
-use s3lite_types::reloc::api_errors::{ErrNone, ErrServerNotInitialized};
-use crate::ctx::{new_ctx, shim_request, Prepared, RequestId};
+use s3lite_types::reloc::api_errors::{
+    ErrAccessDenied, ErrAccessKeyDisabled, ErrAuthorizationHeaderMalformed, ErrIAMNotInitialized, ErrInvalidAccessKeyID, ErrNone,
+    ErrServerNotInitialized,
+};
+use crate::access_table::{actions_of, api_name};
+use crate::call::{Call, SharedCall};
+use crate::ctx::{new_ctx, Prepared};
 use crate::errors::from_code;
 use s3lite_ctx::Ctx;
-use s3lite_http::internal::http::RemoteAddr;
-use s3lite_services::cmd::{app, AppState, authorizeRequestWith, checkKeyValidWith, AuthCtx};
-use s3lite_services::internal::{auth, logger};
-use s3lite_services::pkg::policy;
+use s3lite_services::cmd::{
+    isRequestPresignedSignatureV4, isRequestSignatureV4, parsePreSignV4, parseSignV4, serviceS3, AppState, authorizeRequestWith,
+    checkKeyValidWith, AuthCtx,
+};
+use s3lite_services::internal::{auth, http as xhttp, logger};
 use s3lite_services::vendor::net_http as nh;
 use s3s::access::{S3Access, S3AccessContext};
 use s3s::auth::{S3Auth, SecretKey};
@@ -21,27 +27,36 @@ pub(crate) struct Caller {
     pub owner: bool,
 }
 
-pub(crate) struct IamAuth;
+pub(crate) struct IamAuth {
+    pub state: &'static AppState,
+}
 
 #[async_trait::async_trait]
 impl S3Auth for IamAuth {
     async fn get_secret_key(&self, access_key: &str) -> S3Result<SecretKey> {
-        let state = app();
+        let state = self.state;
         let root = state.iam.active_cred.read().clone();
         if root.AccessKey == access_key {
             return Ok(SecretKey::from(root.SecretKey));
         }
         let iam = state.iam.iam_sys.read().clone().ok_or_else(|| from_code(ErrServerNotInitialized))?;
+        if !iam.Initialized() {
+            return Err(from_code(ErrIAMNotInitialized)); // clients retry the 503 while the server comes up
+        }
         match iam.CheckKey(&Ctx::background(), access_key).await {
             Ok((user, true)) => Ok(SecretKey::from(user.Credentials.SecretKey.clone())),
-            _ => Err(s3_error!(InvalidAccessKeyId)),
+            // valid credentials of a disabled account answer differently from an unknown key
+            Ok((user, false)) if user.Credentials.Status == auth::AccountOff => Err(from_code(ErrAccessKeyDisabled)),
+            Ok(_) => Err(from_code(ErrInvalidAccessKeyID)),
+            Err(_) => Err(from_code(ErrIAMNotInitialized)),
         }
     }
 }
 
 /// Operations that authorize inside, at the point the old handler did (request tags of the write, existing tags, versioned
-/// actions, the answer for an anonymous caller that depends on whether the key exists ...): the access hook only
-/// identifies the caller for them. Each lane adds its operations here.
+/// actions, the answer for an anonymous caller that depends on whether the key exists, the actions of every object of a
+/// batch ...): the access hook only identifies the caller for them. Each lane adds its operations here and removes them from
+/// `access_table::PLAIN_ACTIONS`.
 const SELF_AUTHORIZING: [&str; 15] = [
     "PutObject",
     "CreateMultipartUpload",
@@ -60,34 +75,40 @@ const SELF_AUTHORIZING: [&str; 15] = [
     "PutObjectAcl",
 ];
 
-pub(crate) struct IamAccess;
+pub(crate) struct IamAccess {
+    pub state: &'static AppState,
+}
 
 #[async_trait::async_trait]
 impl S3Access for IamAccess {
     async fn check(&self, cx: &mut S3AccessContext<'_>) -> S3Result<()> {
         let op = cx.s3_op().name().to_string();
-        let op = op.as_str();
         if op == "PostObject" {
             return Ok(()); // the form is signed by its fields: `post::post_object` identifies and authorizes the caller
         }
+        let call: SharedCall = cx.extensions_mut().get::<SharedCall>().cloned().ok_or_else(|| from_code(ErrServerNotInitialized))?;
         let (bucket, key) = split(cx.s3_path());
-        let remote = cx.extensions_mut().get::<RemoteAddr>().map(|r| r.0.clone()).unwrap_or_default();
-        let id = cx.extensions_mut().get::<RequestId>().map(|r| r.0.clone());
-        let shim = shim_request(cx.method(), cx.uri(), cx.headers(), &remote);
-        let ctx = new_ctx(op, (&bucket, &key), &shim, id);
+        let prepared = prepare(&call, &op, (&bucket, &key));
+        call.identify(&prepared, api_name(&op), &bucket);
+        check_region(self.state, &prepared.shim, &op)?;
         let access_key = cx.credentials().map(|c| c.access_key.clone());
-        let state = app();
-        let caller = identify(state, &ctx, &shim, access_key.as_deref()).await?;
+        let caller = identify(self.state, &prepared.ctx, &prepared.shim, access_key.as_deref()).await?;
         if op == "ListBuckets" && caller.cred.AccessKey.is_empty() {
             return Err(s3_error!(AccessDenied));
         }
-        if op != "ListBuckets" && !SELF_AUTHORIZING.contains(&op) {
-            authorize(state, &ctx, &shim, op).await?;
+        if op != "ListBuckets" && !SELF_AUTHORIZING.contains(&op.as_str()) {
+            authorize(self.state, &prepared.ctx, &prepared.shim, &op).await?;
         }
         cx.extensions_mut().insert(caller);
-        cx.extensions_mut().insert(Prepared { ctx, shim, state });
+        cx.extensions_mut().insert(prepared);
         Ok(())
     }
+}
+
+/// The context of the operation: the request info carries the API name of the old handlers, the request id and the target.
+fn prepare(call: &Call, op: &str, target: (&str, &str)) -> Prepared {
+    let ctx = new_ctx(api_name(op), target, &call.shim, Some(call.id.clone()));
+    Prepared { ctx, shim: call.shim.clone(), state: call.state }
 }
 
 fn split(path: &S3Path) -> (String, String) {
@@ -111,29 +132,36 @@ pub(crate) async fn identify(state: &AppState, ctx: &Ctx, shim: &nh::Request, ac
     Ok(Caller { cred, owner })
 }
 
+/// The plain action(s) of the operation: any of them allows it.
 async fn authorize(state: &AppState, ctx: &Ctx, shim: &nh::Request, op: &str) -> S3Result<()> {
-    let Some(action) = action_of(op, &shim.Form.Get("versionId")) else {
+    let actions = actions_of(op);
+    if actions.is_empty() {
         return Err(s3_error!(NotImplemented));
-    };
-    match authorizeRequestWith(&AuthCtx::of(state), ctx, shim, action).await {
-        e if e == ErrNone => Ok(()),
-        e => Err(from_code(e)),
     }
+    if let Some(info) = logger::GetReqInfo(ctx) {
+        info.set_region(String::new()); // the location constraint belongs to CreateBucket alone
+    }
+    let auth = AuthCtx::of(state);
+    let mut verdict = ErrAccessDenied;
+    for action in actions {
+        match authorizeRequestWith(&auth, ctx, shim, action).await {
+            ErrNone => return Ok(()),
+            denied => verdict = denied,
+        }
+    }
+    Err(from_code(verdict))
 }
 
-fn action_of(op: &str, _version_id: &str) -> Option<policy::Action> {
-    Some(match op {
-        "CreateBucket" => policy::CreateBucketAction,
-        "DeleteBucket" => policy::DeleteBucketAction,
-        "HeadBucket" | "ListObjects" | "ListObjectsV2" => policy::ListBucketAction,
-        "PutObject" | "CreateMultipartUpload" | "UploadPart" | "UploadPartCopy" | "CompleteMultipartUpload" => policy::PutObjectAction,
-        "RestoreObject" => policy::RestoreObjectAction,
-        "GetObjectRetention" => policy::GetObjectRetentionAction,
-        "GetObjectLegalHold" => policy::GetObjectLegalHoldAction,
-        "PutObjectLegalHold" => policy::PutObjectLegalHoldAction,
-        "AbortMultipartUpload" => policy::AbortMultipartUploadAction,
-        "ListParts" => policy::ListMultipartUploadPartsAction,
-        "ListMultipartUploads" => policy::ListBucketMultipartUploadsAction,
-        _ => return crate::cfg_access::action_of(op),
-    })
+/// The signing region must be the one of the site (an empty site region accepts any); ListBuckets and GetBucketLocation take
+/// a signature of any region, as the clients that look the region up sign with a default.
+fn check_region(state: &AppState, shim: &nh::Request, op: &str) -> S3Result<()> {
+    let region = if matches!(op, "ListBuckets" | "GetBucketLocation") { String::new() } else { state.cfg.site.read().Region() };
+    let verdict = if isRequestSignatureV4(shim) {
+        parseSignV4(&shim.Header.Get(xhttp::Authorization), &region, serviceS3).1
+    } else if isRequestPresignedSignatureV4(shim) {
+        parsePreSignV4(&shim.Form, &region, serviceS3).1
+    } else {
+        ErrNone
+    };
+    if verdict == ErrAuthorizationHeaderMalformed { Err(from_code(verdict)) } else { Ok(()) }
 }

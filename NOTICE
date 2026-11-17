@@ -6,3 +6,9 @@ Public License, version 3 or (at your option) any later version. See LICENSE.
 The Angular web console in web/ is derived from MinIO Console (Copyright (c) 2023 MinIO, Inc.,
 AGPL-3.0-or-later); see web/NOTICE, web/LICENSE and web/CREDITS. Third-party Rust crates keep
 their own licenses (see Cargo.lock).
+
+The S3 protocol layer (request routing, SigV2/SigV4/presigned and POST-policy verification, aws-chunked decoding, request
+parsing and response XML, S3 error documents) is provided by the s3s crates, used unmodified from crates.io:
+s3s, s3s-sigv2, s3s-sigv4, s3s-multipart and s3s-rfc2047 (github.com/Nugine/s3s, Copyright (c) 2023-2026 The s3s Authors),
+licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). No source of these crates is
+copied into this repository; Apache-2.0 is combinable into an AGPL-3.0-or-later work (one way) and is allowed in deny.toml.

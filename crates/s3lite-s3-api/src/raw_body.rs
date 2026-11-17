@@ -6,13 +6,14 @@ use crate::post_fields::ReplayBody;
 use bytes::{Bytes, BytesMut};
 use futures::StreamExt;
 use http_body_util::{BodyExt, StreamBody};
-use hyper::body::{Frame, Incoming};
+use axum::body::Body;
+use hyper::body::Frame;
 
 /// A larger body is not captured (s3s refuses documents beyond its own limit anyway).
 const LIMIT: u64 = 2 << 20;
 
 /// A PUT of `?lifecycle` or `?cors` to a bucket with a plain body of a known, bounded size.
-pub(crate) fn wants(req: &hyper::Request<Incoming>) -> bool {
+pub(crate) fn wants<B>(req: &hyper::Request<B>) -> bool {
     let sub = req
         .uri()
         .query()
@@ -44,7 +45,7 @@ fn plain(h: &http::HeaderMap) -> bool {
 }
 
 /// The request with its body bytes in the extensions and its body replayed from the frames read.
-pub(crate) async fn capture(req: hyper::Request<Incoming>) -> hyper::Request<ReplayBody> {
+pub(crate) async fn capture(req: hyper::Request<Body>) -> hyper::Request<ReplayBody> {
     let (mut parts, mut body) = req.into_parts();
     let want = length(&parts.headers).unwrap_or(0);
     let (mut frames, mut bytes) = (Vec::new(), BytesMut::new());
@@ -67,7 +68,7 @@ pub(crate) async fn capture(req: hyper::Request<Incoming>) -> hyper::Request<Rep
         parts.extensions.insert(RawBody(Bytes::from(bytes)));
     }
     let replay =
-        futures::stream::iter(frames.into_iter().map(Ok::<Frame<Bytes>, hyper::Error>))
+        futures::stream::iter(frames.into_iter().map(Ok::<Frame<Bytes>, axum::Error>))
             .chain(futures::stream::unfold(body, |mut b| async move {
                 b.frame().await.map(|f| (f, b))
             }));

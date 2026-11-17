@@ -5,20 +5,21 @@
 use bytes::{Bytes, BytesMut};
 use futures::StreamExt;
 use http_body_util::{combinators::UnsyncBoxBody, BodyExt, StreamBody};
-use hyper::body::{Frame, Incoming};
+use axum::body::Body;
+use hyper::body::Frame;
 use std::collections::HashMap;
 
 /// The text fields of the form by lower-case name (the way s3s keys them).
 #[derive(Clone, Default)]
 pub(crate) struct FormFields(pub HashMap<String, String>);
 
-pub(crate) type ReplayBody = UnsyncBoxBody<Bytes, hyper::Error>;
+pub(crate) type ReplayBody = UnsyncBoxBody<Bytes, axum::Error>;
 
 /// More than this before the file part and the fields are not captured (s3s enforces its own form limits).
 const HEAD_LIMIT: usize = 4 << 20;
 
 /// The boundary of a `multipart/form-data` request, none for any other request.
-pub(crate) fn boundary_of(req: &hyper::Request<Incoming>) -> Option<String> {
+pub(crate) fn boundary_of<B>(req: &hyper::Request<B>) -> Option<String> {
     let ct = req.headers().get(http::header::CONTENT_TYPE)?.to_str().ok()?;
     if req.method() != http::Method::POST || !ct.trim_start().to_ascii_lowercase().starts_with("multipart/form-data") {
         return None;
@@ -27,7 +28,7 @@ pub(crate) fn boundary_of(req: &hyper::Request<Incoming>) -> Option<String> {
 }
 
 /// The request with the fields captured into its extensions and its body replayed from the bytes read so far.
-pub(crate) async fn capture(req: hyper::Request<Incoming>, boundary: &str) -> hyper::Request<ReplayBody> {
+pub(crate) async fn capture(req: hyper::Request<Body>, boundary: &str) -> hyper::Request<ReplayBody> {
     let (mut parts, mut body) = req.into_parts();
     let (frames, head) = read_head(&mut body).await;
     parts.extensions.insert(FormFields(parse_fields(head, boundary).await));
@@ -38,7 +39,7 @@ pub(crate) async fn capture(req: hyper::Request<Incoming>, boundary: &str) -> hy
 }
 
 /// The frames read until the header of the first file part is complete (or the limit / the end), and their data.
-async fn read_head(body: &mut Incoming) -> (Vec<Frame<Bytes>>, Bytes) {
+async fn read_head(body: &mut Body) -> (Vec<Frame<Bytes>>, Bytes) {
     let (mut frames, mut head) = (Vec::new(), BytesMut::new());
     while head.len() < HEAD_LIMIT && !file_part_header_done(&head) {
         match body.frame().await {

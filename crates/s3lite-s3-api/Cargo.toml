@@ -26,6 +26,7 @@ s3s = "=0.17.0"
 
 anyhow = { workspace = true }
 async-trait = { workspace = true }
+axum = { workspace = true, default-features = false, features = ["http1", "tokio"] }
 base64 = { workspace = true }
 digest = { workspace = true }
 md-5 = { workspace = true }
@@ -39,7 +40,9 @@ multer = { workspace = true }
 parking_lot = { workspace = true }
 tokio = { workspace = true, features = ["full"] }
 tokio-util = { workspace = true, features = ["io"] }
-tower = { workspace = true }
+regex = { workspace = true }
+tower = { workspace = true, features = ["util"] }
+tower-http = { workspace = true, features = ["catch-panic", "cors", "set-header"] }
 uuid = { workspace = true }
 
 [lints]

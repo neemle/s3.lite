@@ -58,6 +58,26 @@ struct ResponseState {
 }
 
 impl ResponseStats {
+    // recorded is the statistics of a reply that did not go through a recorder (the front service builds its replies as
+    // values and knows status, sizes and timings once the body ended).
+    pub fn recorded(start: Timestamp, status: u16, ttfb: Duration, headerBytes: usize, bodyBytes: usize) -> ResponseStats {
+        ResponseStats {
+            StartTime: start,
+            st: parking_lot::Mutex::new(ResponseState {
+                StatusCode: status,
+                LogErrBody: false,
+                LogAllBody: false,
+                ttfbHeader: ttfb,
+                ttfbBody: ttfb,
+                bytesWritten: bodyBytes,
+                headerBytesWritten: headerBytes,
+                headers: Vec::new(),
+                body: Vec::new(),
+                headersLogged: true,
+            }),
+        }
+    }
+
     // StatusCode is the status code written so far (200 until WriteHeader).
     pub fn StatusCode(&self) -> u16 {
         self.st.lock().StatusCode

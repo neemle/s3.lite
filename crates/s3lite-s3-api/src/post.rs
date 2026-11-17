@@ -8,6 +8,7 @@
 //! MinIO extension fields; spec node "W11 s3s: POST object"): `post_fields` captures the text fields of the form in front
 //! of s3s and they overlay the typed ones.
 use crate::access::identify;
+use crate::call::SharedCall;
 use crate::ctx::{new_ctx, shim_request, Prepared, RequestId};
 use crate::errors::from_code;
 use crate::post_fields::FormFields;
@@ -145,9 +146,13 @@ async fn sign_in(req: &mut S3Request<PostObjectInput>) -> S3Result<()> {
     let ctx = new_ctx(Origin::POST.api, (&req.input.bucket, &req.input.key), &shim, id);
     let access_key = req.credentials.as_ref().map(|c| c.access_key.clone());
     let state = app();
-    let caller = identify(state, &ctx, &shim, access_key.as_deref()).await?;
+    let prepared = Prepared { ctx, shim, state };
+    if let Some(call) = req.extensions.get::<SharedCall>() {
+        call.identify(&prepared, Origin::POST.api, &req.input.bucket);
+    }
+    let caller = identify(state, &prepared.ctx, &prepared.shim, access_key.as_deref()).await?;
     req.extensions.insert(caller);
-    req.extensions.insert(Prepared { ctx, shim, state });
+    req.extensions.insert(prepared);
     Ok(())
 }
 

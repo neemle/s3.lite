@@ -1,29 +1,40 @@
-//! The front service: s3s behind the hyper-level hook of the old server, plus the response headers the old middleware
-//! chain adds to every reply (request id, security headers).
+//! The front service: the s3s service and the tower stack around it (`stack`) behind the hyper-level hook of the old
+//! server. The service decides which requests it answers (`slice`); the stack gives them the cross-cutting behaviour the old
+//! middleware chain gave every request (request id, headers, CORS, throttling, statistics, audit, panic recovery).
 use crate::access::{IamAccess, IamAuth};
-use crate::ctx::RequestId;
-use crate::reply::StatusOverride;
 use crate::s3::Adapter;
-use crate::{post_fields, raw_body, slice};
+use crate::s3conf::{self, Domains, StrictNames};
+use crate::slice;
+use crate::stack::{self, Stack};
 use futures::future::BoxFuture;
-use http::{HeaderMap, HeaderName, HeaderValue};
 use http_body_util::BodyExt;
 use s3lite_http::internal::http::{FrontBody, FrontService};
-use s3lite_kernel::domain::kernel::miscutil::UTCNow;
-use s3lite_services::cmd::{app, mustGetRequestID};
+use s3lite_services::cmd::AppState;
 use s3s::service::{S3Service, S3ServiceBuilder};
+use tower::ServiceExt;
 
 pub(crate) struct S3Front {
-    service: S3Service,
+    stack: Stack,
 }
 
 impl S3Front {
-    pub(crate) fn new() -> S3Front {
-        let mut b = S3ServiceBuilder::new(Adapter);
-        b.set_auth(IamAuth);
-        b.set_access(IamAccess);
-        S3Front { service: b.build() }
+    pub(crate) fn new(state: &'static AppState) -> S3Front {
+        S3Front { stack: stack::build(state, service(state)) }
     }
+}
+
+/// The s3s service: our credential lookup and authorization, the settings of the server, the bucket-name rules and the
+/// virtual-host domains of the deployment.
+pub(crate) fn service(state: &'static AppState) -> S3Service {
+    let mut b = S3ServiceBuilder::new(Adapter);
+    b.set_auth(IamAuth { state });
+    b.set_access(IamAccess { state });
+    b.set_config(s3conf::config());
+    b.set_validation(StrictNames);
+    if let Some(hosts) = Domains::of(&state.rt.domain_names.read()) {
+        b.set_host(hosts);
+    }
+    b.build()
 }
 
 type Incoming = hyper::Request<hyper::body::Incoming>;
@@ -33,71 +44,135 @@ impl FrontService for S3Front {
         slice::claims(req.method(), req.uri(), req.headers())
     }
 
-    fn serve(&self, mut req: Incoming) -> BoxFuture<'static, hyper::Response<FrontBody>> {
-        let service = self.service.clone();
-        let id = mustGetRequestID(UTCNow());
-        req.extensions_mut().insert(RequestId(id.clone()));
+    fn serve(&self, req: Incoming) -> BoxFuture<'static, hyper::Response<FrontBody>> {
+        let stack = self.stack.clone();
         Box::pin(async move {
-            let res = dispatch(service, req).await;
-            match res {
-                Ok(resp) => {
-                    let (mut head, body) = resp.into_parts();
-                    decorate(&mut head.headers, &id);
-                    apply_status_override(&mut head);
-                    let body = body.map_err(std::io::Error::other).boxed_unsync();
-                    hyper::Response::from_parts(head, body)
-                }
-                Err(e) => failure(&e.to_string()),
-            }
+            let resp = match stack.oneshot(req.map(axum::body::Body::new)).await {
+                Ok(resp) => resp,
+                Err(never) => match never {},
+            };
+            let (head, body) = resp.into_parts();
+            hyper::Response::from_parts(head, body.map_err(std::io::Error::other).boxed_unsync())
         })
     }
 }
 
-type Reply = Result<s3s::HttpResponse, s3s::HttpError>;
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::body::Body;
+    use axum::extract::Request;
+    use http::{header, Method, StatusCode};
+    use s3lite_services::cmd::requestsPool;
+    use s3lite_types::reloc::reserved::ReservedMetadataPrefix;
+    use std::sync::Arc;
 
-/// A browser form upload goes through `post_fields` first (the text fields of the form are parked in the request for the
-/// operation), a lifecycle or CORS document through `raw_body` (its bytes are parked for the digest check), every other
-/// request straight into s3s.
-async fn dispatch(mut service: S3Service, req: Incoming) -> Reply {
-    if let Some(boundary) = post_fields::boundary_of(&req) {
-        return tower::Service::call(&mut service, post_fields::capture(req, &boundary).await).await;
+    /// The stack over a state that has no services installed: what is answered before an operation runs (headers,
+    /// validity, CORS, throttling) is exactly what the layers do.
+    fn stack_of() -> (&'static AppState, Stack) {
+        let state: &'static AppState = Box::leak(Box::new(AppState::new()));
+        (state, stack::build(state, service(state)))
     }
-    if raw_body::wants(&req) {
-        return tower::Service::call(&mut service, raw_body::capture(req).await).await;
+
+    fn request(method: Method, uri: &str, headers: &[(&str, &str)]) -> Request {
+        let mut b = Request::builder().method(method).uri(uri).header(header::HOST, "localhost:9000");
+        for (k, v) in headers {
+            b = b.header(*k, *v);
+        }
+        b.body(Body::empty()).unwrap()
     }
-    <S3Service as hyper::service::Service<Incoming>>::call(&service, req).await
-}
 
-/// The status the operation asked for through `Sink::apply` (the typed outputs of s3s cannot carry it).
-fn apply_status_override(head: &mut http::response::Parts) {
-    if let Some(StatusOverride(status)) = head.extensions.get::<StatusOverride>().copied() {
-        head.status = status;
+    async fn answer(stack: &Stack, req: Request) -> (http::response::Parts, String) {
+        let (head, body) = stack.clone().oneshot(req).await.unwrap().into_parts();
+        let bytes = axum::body::to_bytes(body, 1 << 20).await.unwrap();
+        (head, String::from_utf8_lossy(&bytes).into_owned())
     }
-}
 
-fn failure(msg: &str) -> hyper::Response<FrontBody> {
-    let body = http_body_util::Full::new(bytes::Bytes::from(msg.to_string())).map_err(|never| match never {});
-    let mut resp = hyper::Response::new(body.boxed_unsync());
-    *resp.status_mut() = http::StatusCode::INTERNAL_SERVER_ERROR;
-    resp
-}
-
-/// What the old `addCustomHeadersMiddleware` sets on every response.
-fn decorate(h: &mut HeaderMap, request_id: &str) {
-    put(h, "x-amz-request-id", request_id);
-    put(h, "server", s3lite_services::cmd::SrvStoreName);
-    put(h, "x-s3lite-front", "s3s"); // hybrid phase only: tells a request served by s3s from one of the old router
-    put(h, "x-xss-protection", "1; mode=block");
-    put(h, "x-content-type-options", "nosniff");
-    put(h, "strict-transport-security", "max-age=31536000; includeSubDomains");
-    let host_id = app().rt.local_node_name_hex.read().clone();
-    if !host_id.is_empty() {
-        put(h, "x-amz-id-2", &host_id);
+    #[tokio::test]
+    async fn every_reply_has_the_identity_and_security_headers() {
+        let (_, stack) = stack_of();
+        let (head, body) = answer(&stack, request(Method::GET, "/photos/cat.png", &[])).await;
+        for name in ["x-amz-request-id", "server", "x-content-type-options", "strict-transport-security", "x-xss-protection"] {
+            assert!(head.headers.contains_key(name), "{name} missing");
+        }
+        let id = head.headers["x-amz-request-id"].to_str().unwrap();
+        assert!(body.contains(&format!("<RequestId>{id}</RequestId>")), "the error document names the request id: {body}");
+        assert!(body.contains("<Resource>/photos/cat.png</Resource>"), "{body}");
     }
-}
 
-fn put(h: &mut HeaderMap, name: &'static str, value: &str) {
-    if let Ok(v) = HeaderValue::from_str(value) {
-        h.insert(HeaderName::from_static(name), v);
+    #[tokio::test]
+    async fn a_dot_dot_component_is_refused_before_s3s_sees_it() {
+        let (state, stack) = stack_of();
+        let (head, body) = answer(&stack, request(Method::GET, "/photos/a/../b", &[])).await;
+        assert_eq!(head.status, StatusCode::BAD_REQUEST);
+        assert!(body.contains("<Code>XMinioInvalidResourceName</Code>"), "{body}");
+        assert_eq!(state.tele.http_stats.rejectedRequestsInvalid.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn a_reserved_metadata_header_is_refused() {
+        let (_, stack) = stack_of();
+        let name = format!("{ReservedMetadataPrefix}Anything");
+        let (head, body) = answer(&stack, request(Method::PUT, "/photos/cat.png", &[(name.as_str(), "x")])).await;
+        assert_eq!(head.status, StatusCode::BAD_REQUEST);
+        assert!(body.contains("<Code>InvalidArgument</Code>"), "{body}");
+    }
+
+    #[tokio::test]
+    async fn two_authentication_types_are_refused() {
+        let (_, stack) = stack_of();
+        let uri = "/photos/cat.png?X-Amz-Credential=ak%2F20260101%2Fus-east-1%2Fs3%2Faws4_request";
+        let (head, body) = answer(&stack, request(Method::GET, uri, &[("authorization", "AWS4-HMAC-SHA256 Credential=ak")])).await;
+        assert_eq!(head.status, StatusCode::BAD_REQUEST);
+        assert!(body.contains("multiple authentication types"), "{body}");
+    }
+
+    #[tokio::test]
+    async fn a_preflight_is_answered_by_the_global_policy() {
+        let (_, stack) = stack_of();
+        let origin = "https://app.example.com";
+        let req = request(Method::OPTIONS, "/photos/cat.png", &[("origin", origin), ("access-control-request-method", "PUT")]);
+        let (head, _) = answer(&stack, req).await;
+        assert_eq!(head.status, StatusCode::OK);
+        assert_eq!(head.headers["access-control-allow-origin"], origin);
+        assert_eq!(head.headers["access-control-allow-credentials"], "true");
+        assert!(head.headers["access-control-allow-methods"].to_str().unwrap().contains("PUT"));
+    }
+
+    #[tokio::test]
+    async fn an_actual_request_with_an_origin_gets_the_global_headers() {
+        let (_, stack) = stack_of();
+        let (head, _) = answer(&stack, request(Method::GET, "/photos/cat.png", &[("origin", "https://a.example.org")])).await;
+        assert_eq!(head.headers["access-control-allow-origin"], "https://a.example.org");
+        assert!(head.headers["access-control-expose-headers"].to_str().unwrap().contains("x-amz-request-id"));
+    }
+
+    #[tokio::test]
+    async fn a_panic_of_a_handler_is_an_s3_error_document() {
+        let (_, stack) = stack_of();
+        // PutBucketPolicy of an anonymous caller asks the bucket policy system, which a bare state does not have
+        let (head, body) = answer(&stack, request(Method::PUT, "/photos?policy", &[])).await;
+        assert!(head.status.is_server_error(), "{}", head.status);
+        assert!(body.starts_with("<?xml") && body.contains("<Error>") && body.contains("<RequestId>"), "{body}");
+    }
+
+    #[tokio::test]
+    async fn the_throttle_answers_with_its_limits_and_gives_the_slot_back() {
+        let (state, stack) = stack_of();
+        let pool = Arc::new(requestsPool::new(3));
+        state.cfg.api_config.mu.write().requestsPool = Some(pool.clone());
+        let resp = stack.clone().oneshot(request(Method::GET, "/photos/cat.png", &[])).await.unwrap();
+        assert_eq!(resp.headers()["x-ratelimit-limit"], "3");
+        drop(resp);
+        assert_eq!(pool.len(), 0);
+    }
+
+    #[tokio::test]
+    async fn the_api_statistics_count_an_identified_request() {
+        let (state, stack) = stack_of();
+        let (head, _) = answer(&stack, request(Method::GET, "/photos/cat.png", &[])).await;
+        let stats = state.tele.http_stats.toServerHTTPStats(false);
+        assert_eq!(stats.TotalS3Requests.APIStats.get("GetObject"), Some(&1), "{:?} {}", stats.TotalS3Requests, head.status);
+        assert_eq!(stats.CurrentS3Requests.APIStats.get("GetObject").copied().unwrap_or(0), 0);
     }
 }
