@@ -52,4 +52,36 @@ impl fmt::Debug for Shared {
     }
 }
 
-impl std::error::Error for Shared {}
+/// Transparent: prints like the shared error and continues with that error's own `source()` chain.
+impl std::error::Error for Shared {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        std::error::Error::source(&**self.0)
+    }
+}
+
+impl From<anyhow::Error> for Shared {
+    fn from(err: anyhow::Error) -> Shared {
+        Shared::new(err)
+    }
+}
+
+/// The shared error itself (`&Shared` where an `&anyhow::Error` is wanted).
+impl std::ops::Deref for Shared {
+    type Target = anyhow::Error;
+
+    fn deref(&self) -> &anyhow::Error {
+        &self.0
+    }
+}
+
+/// A copy of an `io::Error` that keeps the kind, the OS error code and a [`Shared`] payload (the typed failure of an
+/// `AsyncRead` chain); any other payload is reduced to its text.
+pub fn dup_io(err: &std::io::Error) -> std::io::Error {
+    if let Some(shared) = err.get_ref().and_then(|p| p.downcast_ref::<Shared>()) {
+        return std::io::Error::new(err.kind(), shared.clone());
+    }
+    match err.raw_os_error() {
+        Some(code) => std::io::Error::from_raw_os_error(code),
+        None => std::io::Error::new(err.kind(), err.to_string()),
+    }
+}
