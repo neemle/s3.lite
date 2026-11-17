@@ -36,7 +36,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 /// Below this size an object is stored as it is, whatever the compression settings say.
-const MIN_COMPRESSIBLE_SIZE: i64 = 4096;
+pub(crate) const MIN_COMPRESSIBLE_SIZE: i64 = 4096;
 
 pub(crate) async fn put_object(req: S3Request<PutObjectInput>) -> S3Result<S3Response<PutObjectOutput>> {
     put_object_as(req, Origin::PUT).await

@@ -593,6 +593,109 @@ def stress_parallel_multipart():
     check("stress-parallel-multipart", all(res), res)
 
 
+def refused(fn, status, name):
+    """The call must fail with the HTTP status (and the answer must not be a success)."""
+    try:
+        fn()
+        bad(name, "accepted")
+    except ClientError as e:
+        check(name, e.response["ResponseMetadata"]["HTTPStatusCode"] == status, e)
+
+
+@case
+def copy_object_directives_and_preconditions():
+    """CopyObject: metadata and tagging directives, self-copy rules, copy-source preconditions, invalid sources, the
+    result document and the checksum the client asks for."""
+    import datetime
+    data = os.urandom(70_000)
+    s3.put_object(Bucket=B, Key="cp/src", Body=data, Metadata={"m1": "v1"}, ContentType="text/x-src", Tagging="t1=a")
+    et = s3.head_object(Bucket=B, Key="cp/src")["ETag"]
+    r = s3.copy_object(Bucket=B, Key="cp/plain", CopySource={"Bucket": B, "Key": "cp/src"})
+    check("copy-result-etag", r["CopyObjectResult"]["ETag"] == et and "LastModified" in r["CopyObjectResult"], r)
+    h = s3.head_object(Bucket=B, Key="cp/plain")
+    check("copy-keeps-metadata", h["Metadata"] == {"m1": "v1"} and h["ContentType"] == "text/x-src", h)
+    check("copy-keeps-tags", s3.get_object_tagging(Bucket=B, Key="cp/plain")["TagSet"] == [{"Key": "t1", "Value": "a"}])
+    check("copy-body", s3.get_object(Bucket=B, Key="cp/plain")["Body"].read() == data)
+    s3.copy_object(Bucket=B, Key="cp/replaced", CopySource={"Bucket": B, "Key": "cp/src"}, MetadataDirective="REPLACE",
+                   Metadata={"m2": "v2"}, ContentType="text/x-new", TaggingDirective="REPLACE", Tagging="t2=b")
+    h = s3.head_object(Bucket=B, Key="cp/replaced")
+    check("copy-replace-metadata-and-type", h["Metadata"] == {"m2": "v2"} and h["ContentType"] == "text/x-new", h)
+    check("copy-replace-tags", s3.get_object_tagging(Bucket=B, Key="cp/replaced")["TagSet"] == [{"Key": "t2", "Value": "b"}])
+    src = {"Bucket": B, "Key": "cp/src"}
+    refused(lambda: s3.copy_object(Bucket=B, Key="cp/bad", CopySource=src, MetadataDirective="NOPE"), 400, "copy-invalid-metadata-directive")
+    refused(lambda: s3.copy_object(Bucket=B, Key="cp/bad", CopySource=src, TaggingDirective="NOPE"), 400, "copy-invalid-tagging-directive")
+    refused(lambda: s3.copy_object(Bucket=B, Key="cp/src", CopySource=src), 400, "copy-onto-itself-refused")
+    s3.copy_object(Bucket=B, Key="cp/src", CopySource=src, MetadataDirective="REPLACE", Metadata={"m1": "v3"})
+    check("copy-onto-itself-replace", s3.head_object(Bucket=B, Key="cp/src")["Metadata"] == {"m1": "v3"})
+    et = s3.head_object(Bucket=B, Key="cp/src")["ETag"]
+    refused(lambda: s3.copy_object(Bucket=B, Key="cp/pre", CopySource=src, CopySourceIfMatch='"zzz"'), 412, "copy-if-match-mismatch")
+    refused(lambda: s3.copy_object(Bucket=B, Key="cp/pre", CopySource=src, CopySourceIfNoneMatch=et), 412, "copy-if-none-match-equal")
+    future = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=1)
+    past = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=1)
+    refused(lambda: s3.copy_object(Bucket=B, Key="cp/pre", CopySource=src, CopySourceIfModifiedSince=future), 412, "copy-if-modified-since-future")
+    refused(lambda: s3.copy_object(Bucket=B, Key="cp/pre", CopySource=src, CopySourceIfUnmodifiedSince=past), 412, "copy-if-unmodified-since-past")
+    s3.copy_object(Bucket=B, Key="cp/pre", CopySource=src, CopySourceIfMatch=et, CopySourceIfUnmodifiedSince=future, CopySourceIfModifiedSince=past)
+    ok("copy-preconditions-hold")
+    refused(lambda: s3.copy_object(Bucket=B, Key="cp/x", CopySource={"Bucket": B, "Key": "cp/missing"}), 404, "copy-missing-source")
+    refused(lambda: s3.copy_object(Bucket=B, Key="cp/x", CopySource={"Bucket": B + "-nobucket", "Key": "k"}), 404, "copy-missing-source-bucket")
+    refused(lambda: s3.copy_object(Bucket=B, Key="cp/x", CopySource=src, StorageClass="NOPE"), 400, "copy-invalid-storage-class")
+    r = s3.copy_object(Bucket=B, Key="cp/sha", CopySource=src, ChecksumAlgorithm="SHA256")
+    want = base64.b64encode(hashlib.sha256(data).digest()).decode()
+    check("copy-checksum-algorithm", r["CopyObjectResult"].get("ChecksumSHA256") == want, r)
+    check("copy-checksum-stored", s3.head_object(Bucket=B, Key="cp/sha", ChecksumMode="ENABLED").get("ChecksumSHA256") == want)
+    s3.copy_object(Bucket=B, Key="cp/odd key+%", CopySource=src)
+    check("copy-odd-destination-key", s3.get_object(Bucket=B, Key="cp/odd key+%")["Body"].read() == data)
+
+
+@case
+def copy_object_sse_and_versions():
+    """CopyObject with SSE-S3 on either side (re-encryption, decryption), SSE-C over TLS and version ids."""
+    data = os.urandom(200_000)
+    s3.put_object(Bucket=B, Key="cs/plain", Body=data)
+    r = s3.copy_object(Bucket=B, Key="cs/enc", CopySource={"Bucket": B, "Key": "cs/plain"}, ServerSideEncryption="AES256")
+    check("copy-to-sse-s3-header", r.get("ServerSideEncryption") == "AES256", r)
+    check("copy-to-sse-s3-head", s3.head_object(Bucket=B, Key="cs/enc").get("ServerSideEncryption") == "AES256")
+    check("copy-to-sse-s3-body", s3.get_object(Bucket=B, Key="cs/enc")["Body"].read() == data)
+    s3.copy_object(Bucket=B, Key="cs/dec", CopySource={"Bucket": B, "Key": "cs/enc"})
+    check("copy-from-sse-s3-plain", "ServerSideEncryption" not in s3.head_object(Bucket=B, Key="cs/dec"))
+    check("copy-from-sse-s3-body", s3.get_object(Bucket=B, Key="cs/dec")["Body"].read() == data)
+    s3.copy_object(Bucket=B, Key="cs/enc2", CopySource={"Bucket": B, "Key": "cs/enc"}, ServerSideEncryption="AES256")
+    check("copy-sse-s3-to-sse-s3", s3.get_object(Bucket=B, Key="cs/enc2")["Body"].read() == data)
+    s3.copy_object(Bucket=B, Key="cs/enc", CopySource={"Bucket": B, "Key": "cs/enc"}, ServerSideEncryption="AES256")
+    check("copy-sse-s3-onto-itself", s3.get_object(Bucket=B, Key="cs/enc")["Body"].read() == data)
+    if EP.startswith("https"):
+        copy_sse_c(data)
+    vb = B + "-cv"
+    s3.create_bucket(Bucket=vb)
+    s3.put_bucket_versioning(Bucket=vb, VersioningConfiguration={"Status": "Enabled"})
+    v1 = s3.put_object(Bucket=vb, Key="k", Body=b"one")["VersionId"]
+    v2 = s3.put_object(Bucket=vb, Key="k", Body=b"two")["VersionId"]
+    r = s3.copy_object(Bucket=vb, Key="k-copy", CopySource={"Bucket": vb, "Key": "k", "VersionId": v1})
+    check("copy-source-version-id", r.get("CopySourceVersionId") == v1 and r.get("VersionId"), r)
+    check("copy-source-version-body", s3.get_object(Bucket=vb, Key="k-copy")["Body"].read() == b"one")
+    r = s3.copy_object(Bucket=vb, Key="k", CopySource={"Bucket": vb, "Key": "k", "VersionId": v1}, MetadataDirective="REPLACE", Metadata={"a": "b"})
+    check("copy-version-onto-itself-new-version", r["VersionId"] not in (v1, v2), r)
+    refused(lambda: s3.copy_object(Bucket=vb, Key="x", CopySource={"Bucket": vb, "Key": "k", "VersionId": "not-a-version"}), 404, "copy-bad-version-id")
+    s3.copy_object(Bucket=B, Key="cs/from-versioned", CopySource={"Bucket": vb, "Key": "k", "VersionId": v2})
+    check("copy-across-buckets-from-version", s3.get_object(Bucket=B, Key="cs/from-versioned")["Body"].read() == b"two")
+    for v in s3.list_object_versions(Bucket=vb).get("Versions", []):
+        s3.delete_object(Bucket=vb, Key=v["Key"], VersionId=v["VersionId"])
+    s3.delete_bucket(Bucket=vb)
+
+
+def copy_sse_c(data):
+    sse_c = dict(SSECustomerAlgorithm="AES256", SSECustomerKey="k" * 32)
+    src_c = dict(CopySourceSSECustomerAlgorithm="AES256", CopySourceSSECustomerKey="k" * 32)
+    s3.copy_object(Bucket=B, Key="cs/c1", CopySource={"Bucket": B, "Key": "cs/plain"}, **sse_c)
+    check("copy-to-sse-c", s3.get_object(Bucket=B, Key="cs/c1", **sse_c)["Body"].read() == data)
+    s3.copy_object(Bucket=B, Key="cs/c2", CopySource={"Bucket": B, "Key": "cs/c1"}, **src_c)
+    check("copy-from-sse-c", s3.get_object(Bucket=B, Key="cs/c2")["Body"].read() == data)
+    new = dict(SSECustomerAlgorithm="AES256", SSECustomerKey="n" * 32)
+    s3.copy_object(Bucket=B, Key="cs/c1", CopySource={"Bucket": B, "Key": "cs/c1"}, **src_c, **new)
+    check("copy-sse-c-key-rotation", s3.get_object(Bucket=B, Key="cs/c1", **new)["Body"].read() == data)
+    refused(lambda: s3.copy_object(Bucket=B, Key="cs/c3", CopySource={"Bucket": B, "Key": "cs/c2"}, **src_c), 400, "copy-sse-c-wrong-source-headers")
+
+
 @case
 def restore_object_answers():
     """RestoreObject without a tier backend: the error answers of the handler (a plain object cannot be restored)."""

@@ -36,6 +36,7 @@ parking_lot = { workspace = true }
 tokio = { workspace = true, features = ["full"] }
 tokio-util = { workspace = true, features = ["io"] }
 tower = { workspace = true }
+uuid = { workspace = true }
 
 [lints]
 workspace = true

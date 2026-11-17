@@ -32,6 +32,14 @@ t copy-object aws s3api copy-object --bucket $B --key copy1 --copy-source $B/o52
 t get-copy aws s3api get-object --bucket $B --key copy1 dl/copy1
 eq copy-roundtrip "$(sum dl/copy1)" "$(sum f5242880)"
 t s3-cp-copy aws s3 cp s3://$B/o1024 s3://$B/dir/a/copy2
+t copy-replace aws s3api copy-object --bucket $B --key copy3 --copy-source $B/o1024 --metadata-directive REPLACE --metadata k=v --content-type text/x-copy
+eq copy-replace-metadata "$(aws s3api head-object --bucket $B --key copy3 --query Metadata.k --output text)" v
+eq copy-replace-content-type "$(aws s3api head-object --bucket $B --key copy3 --query ContentType --output text)" text/x-copy
+t copy-checksum aws s3api copy-object --bucket $B --key copy4 --copy-source $B/o1024 --checksum-algorithm CRC32C
+t s3-cp-copy-metadata aws s3 cp s3://$B/o1024 s3://$B/dir/a/copy5 --metadata-directive REPLACE --metadata a=b
+eq s3-cp-copy-metadata-value "$(aws s3api head-object --bucket $B --key dir/a/copy5 --query Metadata.a --output text)" b
+t copy-self-refused bash -c "! aws s3api copy-object --bucket $B --key o1024 --copy-source $B/o1024"
+t copy-missing-source bash -c "! aws s3api copy-object --bucket $B --key copy6 --copy-source $B/no-such-key"
 for i in 1 2 3 4 5 6 7; do echo "k$i" | aws s3 cp - s3://$B/lst/p$((i%2))/k$i >/dev/null 2>&1; done
 PFX=$(aws s3api list-objects-v2 --bucket $B --prefix lst/ --delimiter / --query 'CommonPrefixes[].Prefix' --output text | tr '\t' ' ')
 eq list-prefix-delim "$PFX" "lst/p0/ lst/p1/"
@@ -117,8 +125,24 @@ if [ "${SSE:-0}" = 1 ]; then
   t put-bucket-encryption aws s3api put-bucket-encryption --bucket $B --server-side-encryption-configuration '{"Rules":[{"ApplyServerSideEncryptionByDefault":{"SSEAlgorithm":"AES256"}}]}'
   t put-default-sse aws s3api put-object --bucket $B --key sse2 --body f1024
   S=$(aws s3api head-object --bucket $B --key sse2 --query ServerSideEncryption --output text); eq default-sse "$S" AES256
+  t copy-sse-s3 aws s3api copy-object --bucket $B --key sse-copy --copy-source $B/o5242880 --server-side-encryption AES256
+  t copy-sse-s3-get aws s3api get-object --bucket $B --key sse-copy dl/ssecopy; eq copy-sse-s3-roundtrip "$(sum dl/ssecopy)" "$(sum f5242880)"
+  t copy-from-sse-s3 aws s3api copy-object --bucket $B --key sse-copy-plain --copy-source $B/sse1
+  t copy-from-sse-s3-get aws s3api get-object --bucket $B --key sse-copy-plain dl/ssecopyplain; eq copy-from-sse-s3-roundtrip "$(sum dl/ssecopyplain)" "$(sum f5242880)"
   t sse-multipart aws s3 cp f67108864 s3://$B/sse-mp --sse AES256
   t sse-mp-get aws s3 cp s3://$B/sse-mp dl/ssemp; eq sse-mp-roundtrip "$(sum dl/ssemp)" "$(sum f67108864)"
+fi
+if [[ "$EP" == https* ]]; then  # SSE-C keys travel in headers: copies with customer keys run over TLS only
+  K1=01234567890123456789012345678901; K2=abcdefghijklmnopqrstuvwxyzabcdef
+  C1="--sse-customer-algorithm AES256 --sse-customer-key $K1"; C2="--sse-customer-algorithm AES256 --sse-customer-key $K2"
+  S1="--copy-source-sse-customer-algorithm AES256 --copy-source-sse-customer-key $K1"
+  t copy-to-ssec aws s3api copy-object --bucket $B --key ssec1 --copy-source $B/o5242880 $C1
+  t get-ssec aws s3api get-object --bucket $B --key ssec1 $C1 dl/ssec1; eq copy-ssec-roundtrip "$(sum dl/ssec1)" "$(sum f5242880)"
+  t copy-from-ssec aws s3api copy-object --bucket $B --key ssec2 --copy-source $B/ssec1 $S1
+  t get-ssec-plain aws s3api get-object --bucket $B --key ssec2 dl/ssec2; eq copy-from-ssec-roundtrip "$(sum dl/ssec2)" "$(sum f5242880)"
+  t copy-ssec-rotate aws s3api copy-object --bucket $B --key ssec1 --copy-source $B/ssec1 $S1 $C2
+  t get-ssec-rotated aws s3api get-object --bucket $B --key ssec1 $C2 dl/ssec3; eq copy-ssec-rotate-roundtrip "$(sum dl/ssec3)" "$(sum f5242880)"
+  t copy-ssec-wrong-key bash -c "! aws s3api copy-object --bucket $B --key ssec4 --copy-source $B/ssec1 $S1"
 fi
 cat > lc.json <<'JSON'
 {"Rules":[{"ID":"expire-tmp","Status":"Enabled","Filter":{"Prefix":"tmp/"},"Expiration":{"Days":7}},{"ID":"nc","Status":"Enabled","Filter":{"Prefix":"nc/"},"NoncurrentVersionExpiration":{"NoncurrentDays":3}}]}

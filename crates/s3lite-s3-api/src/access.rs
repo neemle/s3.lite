@@ -42,9 +42,10 @@ impl S3Auth for IamAuth {
 /// Operations that authorize inside, at the point the old handler did (request tags of the write, existing tags, versioned
 /// actions, the answer for an anonymous caller that depends on whether the key exists ...): the access hook only
 /// identifies the caller for them. Each lane adds its operations here.
-const SELF_AUTHORIZING: [&str; 6] = [
+const SELF_AUTHORIZING: [&str; 7] = [
     "PutObject",
     "CreateMultipartUpload",
+    "CopyObject",
     "GetObject",
     "HeadObject",
     "GetObjectAttributes",

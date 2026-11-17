@@ -72,7 +72,7 @@ fn etag_equal(left: &str, right: &str) -> bool {
 }
 
 /// 412 with the ETag and Last-Modified of the stored object.
-fn precondition_failed(oi: &ObjectInfo) -> S3Error {
+pub(crate) fn precondition_failed(oi: &ObjectInfo) -> S3Error {
     let mut e = from_code(ErrPreconditionFailed);
     let mut headers = http::HeaderMap::new();
     if let Ok(v) = http::HeaderValue::from_str(&oi.ModTime.to_http_date()) {

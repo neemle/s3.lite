@@ -18,7 +18,7 @@ const NOT_YET: [&str; 7] = [
 ];
 /// What stays on the old router even for the operations that serve SSE, tagging, object lock and the replication sentinels
 /// themselves (the write pipeline): copies and the snowball extract.
-const OLD_ROUTER_ONLY: [&str; 2] = ["x-amz-copy-source", "x-amz-snowball"];
+const OLD_ROUTER_ONLY: [&str; 1] = ["x-amz-snowball"];
 /// The sub-resources of an object that GetObject and HeadObject do not serve (tagging, ACL, retention, legal hold, lambda,
 /// torrent, parts listing, select); any other query parameter is ignored by a read, like S3 does.
 const OBJECT_SUBRESOURCES: [&str; 8] = ["acl", "tagging", "retention", "legal-hold", "lambdaArn", "torrent", "uploadId", "select"];
@@ -37,7 +37,8 @@ pub(crate) fn claims(m: &Method, uri: &Uri, h: &HeaderMap) -> bool {
     let keys = query_keys(uri);
     let kind = kind_of(uri.path());
     if matches!(kind, Kind::Object) && is_write(m, &keys) {
-        return !carries_old_router_only(h); // the write path serves SSE, tagging, object lock and replication headers itself
+        // the write path serves SSE, tagging, object lock and replication headers itself; UploadPartCopy is not served yet
+        return !carries_old_router_only(h) && !is_part_copy(m, &keys, h);
     }
     // A restore request is answered whatever other headers it carries (the old handler ignored them as well).
     let restore = *m == Method::POST && keys.contains("restore");
@@ -59,6 +60,10 @@ fn is_write(m: &Method, keys: &HashSet<String>) -> bool {
         Method::POST => exactly(keys, &["uploads"]) || exactly(keys, &["uploadId"]),
         _ => false,
     }
+}
+
+fn is_part_copy(m: &Method, keys: &HashSet<String>, h: &HeaderMap) -> bool {
+    *m == Method::PUT && exactly(keys, &["partNumber", "uploadId"]) && h.contains_key("x-amz-copy-source")
 }
 
 fn carries_old_router_only(h: &HeaderMap) -> bool {

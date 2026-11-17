@@ -65,69 +65,6 @@ impl objectAPIHandlers {
     }
 }
 
-// Extract metadata relevant for an CopyObject operation based on conditional
-// header values specified in X-Amz-Metadata-Directive.
-pub async fn getCpObjMetadataFromHeader(ctx: &Ctx, r: &Request, userMeta: &HashMap<String, String>, allowReplication: bool) -> Result<HashMap<String, String>> {
-    // Make a copy of the supplied metadata to avoid
-    // to change the original one.
-    let mut defaultMeta: HashMap<String, String> = HashMap::with_capacity(userMeta.len());
-    for (k, v) in userMeta.iter() {
-        // skip tier metadata when copying metadata from source object
-        if k.as_str() == metaTierName.as_str() || k.as_str() == metaTierStatus.as_str() || k.as_str() == metaTierObjName.as_str() || k.as_str() == metaTierVersionID.as_str() {
-            continue;
-        }
-        defaultMeta.insert(k.clone(), v.clone());
-    }
-
-    // remove SSE Headers from source info
-    crypto::RemoveSSEHeaders(&mut defaultMeta);
-
-    // Storage class is special, it can be replaced regardless of the
-    // metadata directive, if set should be preserved and replaced
-    // to the destination metadata.
-    let (sc, _) = getRequestHeaderOrQueryValue(r, xhttp::AmzStorageClass);
-
-    // if x-amz-metadata-directive says REPLACE then
-    // we extract metadata from the input headers.
-    if isDirectiveReplace(&r.Header.Get(xhttp::AmzMetadataDirective)) {
-        // extractMetadataFromReq takes &mut Request (it may parse the form); work on a copy.
-        let mut rc = r.clone();
-        let mut emetadata = extractMetadataFromReq(ctx, &mut rc)?;
-        if allowReplication {
-            let mime = textproto::MIMEHeader::from(r.Header.clone());
-            extractReplicationMetadataFromMime(ctx, Some(&mime), &mut emetadata)?;
-        }
-        if sc != "" {
-            emetadata.insert(xhttp::AmzStorageClass.to_string(), sc.clone());
-        }
-        return Ok(emetadata);
-    }
-
-    if sc != "" {
-        defaultMeta.insert(xhttp::AmzStorageClass.to_string(), sc.clone());
-    }
-
-    // if x-amz-metadata-directive says COPY then we
-    // return the default metadata.
-    if isDirectiveCopy(&r.Header.Get(xhttp::AmzMetadataDirective)) {
-        return Ok(defaultMeta);
-    }
-
-    // Copy is default behavior if not x-amz-metadata-directive is set.
-    Ok(defaultMeta)
-}
-
-pub fn copyDestinationSSEHeaders(h: &http::Header) -> http::Header {
-    let mut dst = h.Clone();
-    dst.Del(xhttp::AmzServerSideEncryptionCopyCustomerAlgorithm);
-    dst.Del(xhttp::AmzServerSideEncryptionCopyCustomerKey);
-    dst.Del(xhttp::AmzServerSideEncryptionCopyCustomerKeyMD5);
-    dst
-}
-
-
-
-
 // ArcRoundTripper lets a shared Arc<dyn http::RoundTripper> be boxed as an owned http::RoundTripper.
 pub struct ArcRoundTripper(pub Arc<dyn http::RoundTripper>);
 
@@ -173,43 +110,6 @@ pub async fn getRemoteInstanceClient(app: &AppState, r: &Request, host: &str) ->
     })?;
     core.SetAppInfo(federatedInternalAppName, ReleaseTag);
     Ok(core)
-}
-
-// federatedChecksumType maps a requested server-side checksum type to the
-// S3 client checksum the federation proxy asks the remote deployment to compute
-// on the forwarded PutObject. Returns ChecksumNone for an unset/unknown type.
-pub fn federatedChecksumType(t: hash::ChecksumType) -> s3client::ChecksumType {
-    let b = t.Base();
-    if b == hash::ChecksumCRC32 {
-        return s3client::ChecksumCRC32;
-    } else if b == hash::ChecksumCRC32C {
-        return s3client::ChecksumCRC32C;
-    } else if b == hash::ChecksumSHA1 {
-        return s3client::ChecksumSHA1;
-    } else if b == hash::ChecksumSHA256 {
-        return s3client::ChecksumSHA256;
-    } else if b == hash::ChecksumCRC64NVME {
-        return s3client::ChecksumCRC64NVME;
-    }
-    s3client::ChecksumNone
-}
-
-// federatedChecksumValue returns the base64 checksum the remote deployment
-// reported for the requested type on the forwarded PutObject.
-pub fn federatedChecksumValue(t: hash::ChecksumType, info: &s3client::UploadInfo) -> String {
-    let b = t.Base();
-    if b == hash::ChecksumCRC32 {
-        return info.ChecksumCRC32.clone();
-    } else if b == hash::ChecksumCRC32C {
-        return info.ChecksumCRC32C.clone();
-    } else if b == hash::ChecksumSHA1 {
-        return info.ChecksumSHA1.clone();
-    } else if b == hash::ChecksumSHA256 {
-        return info.ChecksumSHA256.clone();
-    } else if b == hash::ChecksumCRC64NVME {
-        return info.ChecksumCRC64NVME.clone();
-    }
-    String::new()
 }
 
 // Check if the destination bucket is on a remote site, this code only gets executed

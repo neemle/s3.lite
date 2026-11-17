@@ -104,10 +104,6 @@ pub fn registerAPIRouter(app: &'static AppState, router: &mux::Router) {
         // GetObject
         router.Methods(&[http::MethodGet]).Path("/{object:.+}").
             HandlerFunc(api.s3APIMiddleware(mv!(api, GetObjectHandler), &[traceHdrsS3HFlag]));
-        // CopyObject
-        router.Methods(&[http::MethodPut]).Path("/{object:.+}").
-            HeadersRegexp(xhttp::AmzCopySource, ".*?(\\/|%2F).*?").
-            HandlerFunc(api.s3APIMiddleware(mv!(api, CopyObjectHandler), &[]));
         // PutObjectRetention
         router.Methods(&[http::MethodPut]).Path("/{object:.+}").
             HandlerFunc(api.s3APIMiddleware(mv!(api, PutObjectRetentionHandler), &[])).
