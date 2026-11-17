@@ -11,9 +11,10 @@ use http_body_util::BodyExt as _;
 
 // ---- stand-ins for Go's net/http client + crypto/tls types ----
 
-// HttpRequest / HttpResponse - stand-ins for *http.Request / *http.Response
-pub type HttpRequest = http::Request<Bytes>;
-pub type HttpResponse = http::Response<Bytes>;
+// http.RoundTripper and the request / response types it works on: one transport abstraction for every layer.
+pub use s3lite_kernel::domain::kernel::roundtrip::{
+    collectResponse, emptyBody, fullBody, reqBody, HttpRequest, HttpResponse, RoundTripper,
+};
 
 // x509.CertPool
 pub type x509_CertPool = rustls::RootCertStore;
@@ -57,31 +58,19 @@ impl Clone for Transport {
     }
 }
 
-// http.RoundTripper
-#[async_trait]
-pub trait RoundTripper: Send + Sync {
-    async fn RoundTrip(&self, req: HttpRequest) -> Result<HttpResponse>;
-
-    // RoundTripStream sends a request whose body is streamed, not buffered (a body of unknown length such as the
-    // netperf reader never ends before the test is over). Transports that cannot stream collect the body first.
-    async fn RoundTripStream(&self, req: http::Request<reqBody>) -> Result<HttpResponse> {
-        let (parts, body) = req.into_parts();
-        let data = body.collect().await?.to_bytes();
-        self.RoundTrip(http::Request::from_parts(parts, data)).await
-    }
-}
-
 #[async_trait]
 impl RoundTripper for Transport {
-    // net/http Transport.RoundTrip: the request body and the response body are fully buffered here because this
-    // RoundTripper trait is defined over http::Request<Bytes> / http::Response<Bytes>; the streaming variant is the
-    // vendor::net_http::RoundTripper impl below.
-    async fn RoundTrip(&self, req: HttpRequest) -> Result<HttpResponse> {
+    // The streaming exchange: the request body is streamed from the caller, the response body to the caller (no
+    // gzip decoding, the caller sees the bytes the peer sent).
+    async fn RoundTripStreaming(&self, req: http::Request<reqBody>) -> Result<http::Response<reqBody>> {
         let (parts, body) = req.into_parts();
-        let body: reqBody = http_body_util::Full::new(body).map_err(|never| match never {}).boxed_unsync();
-        self.RoundTripStream(http::Request::from_parts(parts, body)).await
+        let (sent_tx, sent_rx) = tokio::sync::oneshot::channel::<()>();
+        let body: reqBody = sentSignal::new(body, sent_tx).boxed_unsync();
+        let resp = self.send(hyper::Request::from_parts(parts, body), Some(sent_rx)).await?;
+        Ok(resp.map(|b| b.map_err(std::io::Error::other).boxed_unsync()))
     }
 
+    // The buffered exchange: the response body is read to the end here and a gzip body decoded.
     async fn RoundTripStream(&self, req: http::Request<reqBody>) -> Result<HttpResponse> {
         use http_body_util::BodyExt;
         let (mut parts, body) = req.into_parts();
@@ -287,6 +276,11 @@ impl RoundTripper for uaTransport {
         req.headers_mut().insert(http::header::USER_AGENT, http::HeaderValue::from_str(&self.ua)?);
         self.rt.RoundTripStream(req).await
     }
+
+    async fn RoundTripStreaming(&self, mut req: http::Request<reqBody>) -> Result<http::Response<reqBody>> {
+        req.headers_mut().insert(http::header::USER_AGENT, http::HeaderValue::from_str(&self.ua)?);
+        self.rt.RoundTripStreaming(req).await
+    }
 }
 
 // WithUserAgent wraps an existing transport with custom User-Agent
@@ -387,7 +381,6 @@ impl crate::vendor::net_http::RoundTripper for Transport {
 
 use hyper_util::client::legacy::connect::{Connected, Connection};
 
-pub type reqBody = http_body_util::combinators::UnsyncBoxBody<Bytes, std::io::Error>;
 type hyperClient = hyper_util::client::legacy::Client<transportConnector, reqBody>;
 
 struct poolInner {

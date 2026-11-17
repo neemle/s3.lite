@@ -17,6 +17,9 @@ s3lite-time = { path = "../s3lite-time" }
 s3lite-ctx = { path = "../s3lite-ctx" }
 
 anyhow = { workspace = true }
+async-trait = { workspace = true }
+http = { workspace = true }
+http-body-util = { workspace = true }
 arc-swap = { workspace = true }
 base64 = { workspace = true }
 bytesize = { workspace = true }
@@ -29,7 +32,7 @@ libc = { workspace = true }
 parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
 rand = { workspace = true }
 regex = { workspace = true }
-reqwest = { workspace = true, features = ["rustls"] }
+reqwest = { workspace = true, features = ["rustls", "stream"] }
 serde = { workspace = true, features = ["derive", "rc"] }
 serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
 sha2 = { workspace = true, features = ["oid"] }
