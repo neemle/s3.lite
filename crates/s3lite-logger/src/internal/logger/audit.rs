@@ -29,6 +29,10 @@ pub fn GetAuditEntry(ctx: &Ctx) -> Option<Arc<audit::Entry>> {
 
 // AuditLog - logs audit logs to all audit targets.
 pub fn AuditLog(ctx: &Ctx, w: Option<&dyn http::ResponseWriter>, r: Option<&http::Request>, reqClaims: HashMap<String, serde_json::Value>, filterKeys: &[&str]) {
+    // The response statistics come from a hook: nothing asks for them while no audit target is configured.
+    if AuditTargets().is_empty() {
+        return;
+    }
     AuditLogWith(ctx, w, r, reqClaims, filterKeys, r.and_then(ResponseInfoOf));
 }
 
