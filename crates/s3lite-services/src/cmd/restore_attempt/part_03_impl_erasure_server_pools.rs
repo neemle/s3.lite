@@ -169,22 +169,19 @@ impl erasureServerPools {
     pub async fn restorePoolIdx(&self, ctx: &Ctx, bucket: &str, object: &str, opts: &ObjectOptions) -> (i64, Option<Error>) {
         let z = self;
         let a = opts.Transition.attempt.clone();
-        let a = match a {
-            None => {
-                // Restore an existing version, not the latest version's write location.
-                let mut lookupOpts = opts.clone();
-                lookupOpts.MetadataChg = true;
-                return match z.getPoolIdxExistingWithOpts(ctx, bucket, object, lookupOpts).await {
-                    Err(err) => {
-                        if !isErrObjectNotFound(&err) && !isErrVersionNotFound(&err) {
-                            return (-1, Some(restoreResetError { error: err }.into()));
-                        }
-                        (-1, Some(err))
+        let Some(a) = a else {
+            // Restore an existing version, not the latest version's write location.
+            let mut lookupOpts = opts.clone();
+            lookupOpts.MetadataChg = true;
+            return match z.getPoolIdxExistingWithOpts(ctx, bucket, object, lookupOpts).await {
+                Err(err) => {
+                    if !isErrObjectNotFound(&err) && !isErrVersionNotFound(&err) {
+                        return (-1, Some(restoreResetError { error: err }.into()));
                     }
-                    Ok(idx) => (idx as i64, None),
-                };
-            }
-            Some(a) => a,
+                    (-1, Some(err))
+                }
+                Ok(idx) => (idx as i64, None),
+            };
         };
         let mut found = false;
         for (idx, pool) in z.serverPools.iter().enumerate() {

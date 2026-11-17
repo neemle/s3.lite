@@ -71,10 +71,7 @@ pub static replicationMRFDroppedBytesMD: LazyLock<MetricDescriptor> = LazyLock::
 /// loadClusterReplicationMetrics - `MetricsLoaderFn` for cluster replication metrics
 /// such as transfer rate and objects queued.
 pub fn loadClusterReplicationMetrics(app: &AppState, ctx: &Ctx, m: &mut MetricValues, c: &metricsCache) -> Result<()> {
-    let st = match app.repl.replication_stats.load_full() {
-        None => return Ok(()),
-        Some(st) => st,
-    };
+    let Some(st) = app.repl.replication_stats.load_full() else { return Ok(()) };
 
     let qs = st.getNodeQueueStatsSummary();
 

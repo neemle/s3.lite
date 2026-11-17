@@ -134,10 +134,7 @@ impl DailyAllTierStats {
 
     pub fn addToTierInfo(&self, mut tierInfos: Vec<madmin::TierInfo>) -> Vec<madmin::TierInfo> {
         for i in 0..tierInfos.len() {
-            let lst = match self.0.get(&tierInfos[i].Name) {
-                Some(v) => v,
-                None => continue,
-            };
+            let Some(lst) = self.0.get(&tierInfos[i].Name) else { continue };
             for (hr, st) in lst.Bins.iter().enumerate() {
                 tierInfos[i].DailyStats.Bins[hr] = madmin::TierStats {
                     TotalSize: st.TotalSize,

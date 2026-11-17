@@ -15,10 +15,7 @@ use super::*;
 pub fn storageMetricsPrometheus(app: &AppState, out: &mut Vec<prom::Sample>) {
     let objLayer = newObjectLayerFn();
     // Service not initialized yet
-    let objLayer = match objLayer {
-        None => return,
-        Some(o) => o,
-    };
+    let Some(objLayer) = objLayer else { return };
 
     let server = s3lite_rt::block_on(getLocalServerProperty(
         app,

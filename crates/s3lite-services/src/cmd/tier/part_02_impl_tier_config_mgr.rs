@@ -117,10 +117,7 @@ impl TierConfigMgr {
         let _g = self.RWMutex.read();
 
         let tiers = self.Tiers.read();
-        let cfg = match tiers.get(name) {
-            Some(c) => c,
-            None => return "internal".to_string(),
-        };
+        let Some(cfg) = tiers.get(name) else { return "internal".to_string() };
         cfg.Type.String()
     }
 
@@ -229,10 +226,7 @@ impl TierConfigMgr {
 
         // Initialize driver from tier config matching tierName
         let t = self.Tiers.read().get(tierName).cloned();
-        let t = match t {
-            Some(t) => t,
-            None => return Err(Error::new(errTierNotFound.clone())),
-        };
+        let Some(t) = t else { return Err(Error::new(errTierNotFound.clone())) };
         let d: Arc<dyn WarmBackend> = Arc::from(newWarmBackend(&self.app.repl, t, false).await?);
         self.drivercache.write().insert(tierName.to_string(), d.clone());
         Ok(d)

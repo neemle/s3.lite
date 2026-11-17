@@ -131,10 +131,7 @@ pub fn isBktQuotaCfgReplicated(total: i32, quotaCfgs: &[Option<madmin::BucketQuo
     }
     let mut prev: Option<&madmin::BucketQuota> = None;
     for (i, q) in quotaCfgs.iter().enumerate() {
-        let q = match q {
-            None => return false,
-            Some(q) => q,
-        };
+        let Some(q) = q else { return false };
         if i == 0 {
             prev = Some(q);
             continue;
@@ -173,16 +170,10 @@ pub fn isBktPolicyReplicated(total: i32, policies: &[Option<policy::BucketPolicy
     let mut prev: Option<Vec<u8>> = None;
     let mut first = true;
     for p in policies.iter() {
-        let p = match p {
-            None => continue,
-            Some(p) => p,
-        };
+        let Some(p) = p else { continue };
         // Heal treats statement/set permutations as the same effective state.
         // Status must agree even when an upgraded peer retains legacy bytes.
-        let key = match canonicalBucketPolicy(p) {
-            Ok(k) => k,
-            Err(_) => return false,
-        };
+        let Ok(key) = canonicalBucketPolicy(p) else { return false };
         if !first && prev != key {
             return false;
         }
@@ -209,10 +200,7 @@ pub fn isBktReplCfgReplicated(total: i32, cfgs: &[Option<sreplication::Config>])
     // check if policies match between sites
     let mut prev: Option<&sreplication::Config> = None;
     for (i, c) in cfgs.iter().enumerate() {
-        let c = match c {
-            None => continue,
-            Some(c) => c,
-        };
+        let Some(c) = c else { continue };
         if i == 0 {
             prev = Some(c);
             continue;
@@ -253,14 +241,8 @@ pub fn isILMExpRuleReplicated(cntReplicated: i32, total: i32, rules: &[lifecycle
             continue;
         }
         // Check equality of rules
-        let prevRData = match xml_Marshal(prev.unwrap()) {
-            Ok(d) => d,
-            Err(_) => return false,
-        };
-        let rData = match xml_Marshal(r) {
-            Ok(d) => d,
-            Err(_) => return false,
-        };
+        let Ok(prevRData) = xml_Marshal(prev.unwrap()) else { return false };
+        let Ok(rData) = xml_Marshal(r) else { return false };
         if prevRData != rData {
             return false;
         }

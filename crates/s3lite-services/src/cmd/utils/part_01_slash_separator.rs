@@ -356,10 +356,7 @@ pub fn validateLengthAndChecksum(r: &mut http::Request) -> bool {
         Ok(cs) => cs,
         Err(err) => return false,
     };
-    let cs = match cs {
-        Some(cs) => cs,
-        None => return false,
-    };
+    let Some(cs) = cs else { return false };
     if !cs.Type.IsSet() {
         return false;
     }

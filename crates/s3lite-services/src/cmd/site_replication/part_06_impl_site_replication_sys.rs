@@ -30,10 +30,7 @@ impl SiteReplicationSys {
 
     /// PeerBucketMetadataUpdateHandler - merges the bucket metadata, save and ping other nodes
     pub async fn PeerBucketMetadataUpdateHandler(&self, mut item: madmin::SRBucketMeta) -> Result<()> {
-        let objectAPI = match newObjectLayerFn() {
-            Some(o) => o,
-            None => return Err(errSRObjectLayerNotReady.clone().into()),
-        };
+        let Some(objectAPI) = newObjectLayerFn() else { return Err(errSRObjectLayerNotReady.clone().into()) };
 
         if item.Bucket == "" || timeIsZero(&item.UpdatedAt) {
             return Err(wrapSRErr(sentinel!(RequestError::InvalidArgument)).into());
@@ -277,10 +274,7 @@ pub fn equalCORSReplicationStates(a: &corsReplicationState, b: &corsReplicationS
 }
 
 pub fn decodeCORSReplicationPayload(encoded: Option<&str>) -> Result<Option<Vec<u8>>> {
-    let encoded = match encoded {
-        None => return Ok(None),
-        Some(e) => e,
-    };
+    let Some(encoded) = encoded else { return Ok(None) };
     let payload = match base64::engine::general_purpose::STANDARD.decode(encoded) {
         Ok(p) => p,
         Err(err) => return Err(anyhow!("invalid CORS replication payload: {}", err)),
@@ -292,13 +286,9 @@ pub fn decodeCORSReplicationPayload(encoded: Option<&str>) -> Result<Option<Vec<
 }
 
 pub fn validateCORSReplicationPayload(payload: Option<&[u8]>) -> Result<()> {
-    let payload = match payload {
-        None => return Ok(()),
-        Some(p) => p,
-    };
-    let config = match cors::ParseBucketCorsConfig(payload) {
-        Ok(c) => c,
-        Err(_) => return Err(anyhow!("invalid CORS replication payload: {}", RequestError::InvalidArgument)),
+    let Some(payload) = payload else { return Ok(()) };
+    let Ok(config) = cors::ParseBucketCorsConfig(payload) else {
+        return Err(anyhow!("invalid CORS replication payload: {}", RequestError::InvalidArgument));
     };
     if let Err(err) = config.Validate() {
         return Err(anyhow!("invalid CORS replication payload: {}: {}", RequestError::InvalidArgument, err));
@@ -319,10 +309,7 @@ pub fn areCORSReplicationStatesEqual(sites: &[srBucketMetaInfo]) -> bool {
     if sites.len() == 0 {
         return true;
     }
-    let reference = match corsReplicationStateFromInfo(&sites[0].SRBucketInfo) {
-        Ok(r) => r,
-        Err(_) => return false,
-    };
+    let Ok(reference) = corsReplicationStateFromInfo(&sites[0].SRBucketInfo) else { return false };
     for site in sites[1..].iter() {
         match corsReplicationStateFromInfo(&site.SRBucketInfo) {
             Ok(state) => {

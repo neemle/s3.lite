@@ -222,10 +222,7 @@ impl SiteReplicationSys {
     }
 
     pub async fn updateTargetEndpoints(&self, repl: &ReplState, prevInfo: &madmin::PeerInfo, peer: &madmin::PeerInfo) -> Result<()> {
-        let objAPI = match newObjectLayerFn() {
-            Some(o) => o,
-            None => return Err(errSRObjectLayerNotReady.clone().into()),
-        };
+        let Some(objAPI) = newObjectLayerFn() else { return Err(errSRObjectLayerNotReady.clone().into()) };
 
         let buckets = objAPI.ListBuckets(&GlobalContext, BucketOptions::default()).await?;
 
@@ -233,10 +230,7 @@ impl SiteReplicationSys {
             let bucket = bucketInfo.Name.clone();
             let ep = url::Url::parse(&peer.Endpoint).unwrap();
             let prevEp = url::Url::parse(&prevInfo.Endpoint).unwrap();
-            let targets = match repl.bucket_target_sys.ListBucketTargets(&GlobalContext, &bucket) {
-                Ok(t) => t,
-                Err(_) => continue, // site healing will take care of configuring new targets
-            };
+            let Ok(targets) = repl.bucket_target_sys.ListBucketTargets(&GlobalContext, &bucket) else { continue };
             for target in targets.Targets.iter() {
                 if target.SourceBucket == bucket
                     && target.TargetBucket == bucket

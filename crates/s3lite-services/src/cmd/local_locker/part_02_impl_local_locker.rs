@@ -64,19 +64,16 @@ impl localLocker {
                 // Delete collected uids:
                 for uid in uids.iter() {
                     let lris = st.lockMap.get(resource).cloned();
-                    let mut lris = match lris {
-                        Some(lris) => lris,
-                        None => {
-                            // Just to be safe, delete uuids.
-                            for idx in 0..maxDeleteList {
-                                let mapID = formatUUID(uid, idx);
-                                if !st.lockUID.contains_key(&mapID) {
-                                    break;
-                                }
-                                st.lockUID.remove(&mapID);
+                    let Some(mut lris) = lris else {
+                        // Just to be safe, delete uuids.
+                        for idx in 0..maxDeleteList {
+                            let mapID = formatUUID(uid, idx);
+                            if !st.lockUID.contains_key(&mapID) {
+                                break;
                             }
-                            continue;
+                            st.lockUID.remove(&mapID);
                         }
+                        continue;
                     };
                     self.removeEntry(&mut st, resource, &dsync::LockArgs { UID: uid.clone(), ..Default::default() }, &mut lris);
                 }
@@ -124,13 +121,10 @@ impl localLocker {
         };
         let mut idx: i64 = 0;
         loop {
-            let lris = match st.lockMap.get_mut(&resource) {
-                Some(lris) => lris,
-                None => {
-                    // Inconsistent. Delete UID.
-                    st.lockUID.remove(&formatUUID(&args.UID, idx));
-                    return Ok(idx > 0);
-                }
+            let Some(lris) = st.lockMap.get_mut(&resource) else {
+                // Inconsistent. Delete UID.
+                st.lockUID.remove(&formatUUID(&args.UID, idx));
+                return Ok(idx > 0);
             };
             let now = UTCNow();
             for i in 0..lris.len() {

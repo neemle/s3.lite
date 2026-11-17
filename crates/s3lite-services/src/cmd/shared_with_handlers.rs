@@ -234,10 +234,7 @@ pub async fn bootstrapTrace<'a, T>(bt: impl Into<BootTrace<'a>>, msg: &str, work
 }
 
 pub fn configRetriableErrors(err: Option<&Error>) -> bool {
-    let err = match err {
-        None => return false,
-        Some(e) => e,
-    };
+    let Some(err) = err else { return false };
 
     let notInitialized = err.to_string().contains("Server not initialized, please try again") ||
         s3lite_errkit::has(err, &PeerError::ServerNotInitialized);
@@ -412,10 +409,7 @@ pub fn parseAmzDateHeader(req: &http::Request) -> (Timestamp, APIErrorCode) {
     for amzDateHeader in amzDateHeaders.iter() {
         let amzDateStr = req.Header.Get(amzDateHeader);
         if amzDateStr != "" {
-            let t = match amztime::Parse(&amzDateStr) {
-                Ok(t) => t,
-                Err(_) => return (Timestamp::default(), ErrMalformedDate),
-            };
+            let Ok(t) = amztime::Parse(&amzDateStr) else { return (Timestamp::default(), ErrMalformedDate) };
             return (t, ErrNone);
         }
     }
@@ -888,13 +882,10 @@ pub async fn healBucketLocal(drives: &LocalDrives, ctx: &Ctx, bucket: &str, opts
         let beforeState = beforeState.clone();
         let afterState = afterState.clone();
         g.Go(async move {
-            let localDrive = match localDrive {
-                None => {
-                    beforeState.lock()[index] = madmin::DriveStateOffline.to_string();
-                    afterState.lock()[index] = madmin::DriveStateOffline.to_string();
-                    return Err(StorageError::DiskNotFound.into());
-                }
-                Some(d) => d,
+            let Some(localDrive) = localDrive else {
+                beforeState.lock()[index] = madmin::DriveStateOffline.to_string();
+                afterState.lock()[index] = madmin::DriveStateOffline.to_string();
+                return Err(StorageError::DiskNotFound.into());
             };
 
             beforeState.lock()[index] = madmin::DriveStateOk.to_string();
@@ -1028,10 +1019,7 @@ pub async fn getBucketInfoLocal(drives: &LocalDrives, ctx: &Ctx, bucket: &str, o
         let sys = sys.clone();
         let bucketsInfo = bucketsInfo.clone();
         g.Go(async move {
-            let localDrive = match localDrive {
-                None => return Err(StorageError::DiskNotFound.into()),
-                Some(d) => d,
-            };
+            let Some(localDrive) = localDrive else { return Err(StorageError::DiskNotFound.into()) };
             let volInfo = match localDrive.StatVol(&ctx, bucket.to_string()).await {
                 Err(err) => {
                     if opts.Deleted {
@@ -1084,10 +1072,7 @@ pub async fn makeBucketLocal(drives: &LocalDrives, ctx: &Ctx, bucket: &str, opts
         let bucket = bucket.to_string();
         let opts = opts.clone();
         g.Go(async move {
-            let localDrive = match localDrive {
-                None => return Err(StorageError::DiskNotFound.into()),
-                Some(d) => d,
-            };
+            let Some(localDrive) = localDrive else { return Err(StorageError::DiskNotFound.into()) };
             let err = localDrive.MakeVol(&ctx, bucket.to_string()).await;
             if let Err(e) = &err
                 && opts.ForceCreate && s3lite_errkit::has(e, &StorageError::VolumeExists) {
@@ -1119,10 +1104,7 @@ pub async fn deleteBucketLocal(drives: &LocalDrives, ctx: &Ctx, bucket: &str, op
         let bucket = bucket.to_string();
         let opts = opts.clone();
         g.Go(async move {
-            let localDrive = match localDrive {
-                None => return Err(StorageError::DiskNotFound.into()),
-                Some(d) => d,
-            };
+            let Some(localDrive) = localDrive else { return Err(StorageError::DiskNotFound.into()) };
             localDrive.DeleteVol(&ctx, bucket.to_string(), opts.Force).await
         }, index);
     }
@@ -1299,10 +1281,7 @@ pub fn parseRequestToken(token: &str) -> (String, i32) {
     let Some(i) = token.find(&sep) else {
         return (token.to_string(), -1);
     };
-    let nodeIndex = match token[(i + sep.len())..].parse::<isize>() {
-        Ok(n) => n,
-        Err(_) => return (token.to_string(), -1),
-    };
+    let Ok(nodeIndex) = token[(i + sep.len())..].parse::<isize>() else { return (token.to_string(), -1) };
     let subToken = token[..i].to_string();
     (subToken, nodeIndex as i32)
 }
@@ -1426,10 +1405,7 @@ pub fn getHelmVersion(helmInfoFilePath: &str) -> String {
     // defer helmInfoFile.Close()
     let scanner = std::io::BufReader::new(helmInfoFile);
     for line in scanner.lines() {
-        let line = match line {
-            Ok(l) => l,
-            Err(_) => break,
-        };
+        let Ok(line) = line else { break };
         if line.contains("chart=") {
             let helmChartVersion = line.strip_prefix("chart=").unwrap_or(&line);
             // remove quotes from the chart version

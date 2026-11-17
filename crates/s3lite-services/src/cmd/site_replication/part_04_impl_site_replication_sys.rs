@@ -29,10 +29,7 @@ use super::*;
 impl SiteReplicationSys {
     /// PeerBucketMakeWithVersioningHandler - creates bucket and enables versioning.
     pub async fn PeerBucketMakeWithVersioningHandler(&self, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
-        let objAPI = match newObjectLayerFn() {
-            Some(o) => o,
-            None => return Err(sentinel!(PeerError::ServerNotInitialized)),
-        };
+        let Some(objAPI) = newObjectLayerFn() else { return Err(sentinel!(PeerError::ServerNotInitialized)) };
 
         // A create older than the local deletion tombstone is a replay: it must not resurrect the bucket (upstream #241).
         if let Err(err) = checkBucketCreateNotStale(&objAPI, bucket, opts.CreatedAt).await {
@@ -108,10 +105,7 @@ impl SiteReplicationSys {
             return Err(errSRNotEnabled.clone().into());
         }
 
-        let objAPI = match newObjectLayerFn() {
-            Some(o) => o,
-            None => return Err(sentinel!(PeerError::ServerNotInitialized)),
-        };
+        let Some(objAPI) = newObjectLayerFn() else { return Err(sentinel!(PeerError::ServerNotInitialized)) };
 
         if let Some(dns) = self.deps().cfg.dns_config.as_ref() {
             dns.Delete(bucket).await?;

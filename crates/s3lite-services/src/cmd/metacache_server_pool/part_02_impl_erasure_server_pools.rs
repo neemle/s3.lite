@@ -81,10 +81,7 @@ impl erasureServerPools {
             };
             let body: Result<()> = async {
                 for entry in group.iter() {
-                    let set = match entry.listingSet.as_ref().and_then(listingSetOf) {
-                        None => continue,
-                        Some(s) => s,
-                    };
+                    let Some(set) = entry.listingSet.as_ref().and_then(listingSetOf) else { continue };
                     let result = read(&mut reads, &lkctx.Context(), bucket, &object, &set).await?;
                     currentOnly = currentOnly || result.absent;
                 }
@@ -158,11 +155,8 @@ impl erasureServerPools {
                 versions.push(xl.versions.clone());
                 continue;
             }
-            let xl = match entry.xlmeta() {
-                Ok(xl) => xl,
-                Err(_) => {
-                    return Err(listingReadQuorumError(bucket, &object));
-                }
+            let Ok(xl) = entry.xlmeta() else {
+                return Err(listingReadQuorumError(bucket, &object));
             };
             versions.push(xl.versions.clone());
         }
@@ -220,10 +214,7 @@ impl erasureServerPools {
         let errs3 = errs.clone();
         let terminalErr = move |i: usize| -> Result<()> {
             let err: Option<Error> = errs3.lock().unwrap()[i].as_ref().map(super::super::admin_handler_utils::CloneErr::clone_err);
-            let err = match err {
-                None => return Ok(()),
-                Some(e) => e,
-            };
+            let Some(err) = err else { return Ok(()) };
             // Keep the existing aggregate handling of absent paths and buckets.
             if s3lite_errkit::is_stream_end(&err) || isAllNotFound(&[Some(err.clone_err())]) {
                 return Ok(());
@@ -301,10 +292,7 @@ pub fn triggerExpiryAndRepl(app: &'static AppState, ctx: &Ctx, o: &listPathOptio
     // in such a manner, so look for skipping an object only
     // for regular ListObjects() call only.
     if !o.Versioned && !o.V1 {
-        let fi = match obj.fileInfo(&o.Bucket) {
-            Ok(fi) => fi,
-            Err(_) => return skip,
-        };
+        let Ok(fi) = obj.fileInfo(&o.Bucket) else { return skip };
         let objInfo = fi.ToObjectInfo(&o.Bucket, &obj.name, versioned);
         if let Some(lc) = &o.Lifecycle {
             let act = triggerBlockOn(evalActionFromLifecycle(ctx, (**lc).clone(), o.Retention.clone(), o.Replication.Config.as_ref(), objInfo.clone())).Action;
@@ -312,10 +300,7 @@ pub fn triggerExpiryAndRepl(app: &'static AppState, ctx: &Ctx, o: &listPathOptio
         }
     }
 
-    let fiv = match obj.fileInfoVersions(&o.Bucket) {
-        Ok(fiv) => fiv,
-        Err(_) => return skip,
-    };
+    let Ok(fiv) = obj.fileInfoVersions(&o.Bucket) else { return skip };
 
     // Expire all versions if needed, if not attempt to queue for replication.
     for version in fiv.Versions.iter() {

@@ -94,10 +94,7 @@ pub async fn applyBucketCORSMetadata(deps: SrDeps, objectAPI: &Arc<dyn ObjectLay
 impl SiteReplicationSys {
     /// PeerBucketCorsConfigHandler - copies/deletes CORS config to local cluster.
     pub async fn PeerBucketCorsConfigHandler(&self, bucket: &str, corsConfig: Option<String>, updatedAt: Timestamp) -> Result<()> {
-        let objectAPI = match newObjectLayerFn() {
-            Some(o) => o,
-            None => return Err(errSRObjectLayerNotReady.clone().into()),
-        };
+        let Some(objectAPI) = newObjectLayerFn() else { return Err(errSRObjectLayerNotReady.clone().into()) };
 
         if bucket == "" || timeIsZero(&updatedAt) {
             return Err(wrapSRErr(sentinel!(RequestError::InvalidArgument)).into());
@@ -181,10 +178,7 @@ impl srState {
     pub fn getAdminClient(&self, deps: SrDeps, deploymentID: &str) -> Result<madmin::AdminClient> {
         let creds = self.getPeerCreds(deps.iam)?;
 
-        let peer = match self.Peers.get(deploymentID) {
-            Some(p) => p,
-            None => return Err(errSRPeerNotFound.clone().into()),
-        };
+        let Some(peer) = self.Peers.get(deploymentID) else { return Err(errSRPeerNotFound.clone().into()) };
 
         getAdminClient(deps.repl, &peer.Endpoint, &creds.AccessKey, &creds.SecretKey)
     }

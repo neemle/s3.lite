@@ -37,10 +37,7 @@ impl SiteReplicationSys {
         let mut lastUpdate = Timestamp::default();
         let mut latestGroupStat = srGroupStatsSummary::default();
         // create group if missing; fix group policy mapping if missing
-        let gs = match info.GroupStats.get(group) {
-            None => return Ok(()),
-            Some(g) => g,
-        };
+        let Some(gs) = info.GroupStats.get(group) else { return Ok(()) };
         for (dID, ss) in gs.iter() {
             if timeIsZero(&lastUpdate) {
                 lastUpdate = ss.groupDesc.UpdatedAt;

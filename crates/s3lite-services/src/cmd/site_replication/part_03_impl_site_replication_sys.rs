@@ -328,13 +328,10 @@ pub fn enablePeerBucketVersioning(meta: &mut BucketMetadata, lockEnabled: bool) 
     }
     let mut xmlReader: &[u8] = &meta.VersioningConfigXML[..];
     let parsed = versioning::ParseConfig(&mut xmlReader);
-    let mut config = match parsed {
-        Err(_) => {
-            meta.VersioningConfigXML = enabledBucketVersioningConfig.to_vec();
-            meta.VersioningConfigUpdatedAt = localBucketConfigUpdatedAt(&meta.clone(), bucketVersioningConfig, UTCNow());
-            return Ok(());
-        }
-        Ok(c) => c,
+    let Ok(mut config) = parsed else {
+        meta.VersioningConfigXML = enabledBucketVersioningConfig.to_vec();
+        meta.VersioningConfigUpdatedAt = localBucketConfigUpdatedAt(&meta.clone(), bucketVersioningConfig, UTCNow());
+        return Ok(());
     };
     if lockEnabled && (config.Suspended() || config.PrefixesExcluded()) {
         meta.VersioningConfigXML = enabledBucketVersioningConfig.to_vec();

@@ -55,17 +55,11 @@ pub fn getSrvHealingMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> A
     };
     mg.RegisterRead(app, move |_ctx: Ctx| async move {
         let mut metrics: Vec<MetricV2> = Vec::new();
-        let bgSeq = match app.heal.background_heal_state.getHealSequenceByToken(bgHealingUUID) {
-            (Some(bgSeq), true) => bgSeq,
-            _ => {
-                return metrics;
-            }
+        let (Some(bgSeq), true) = app.heal.background_heal_state.getHealSequenceByToken(bgHealingUUID) else {
+            return metrics;
         };
 
-        let lastHealActivity = match bgSeq.lastHealActivity() {
-            Some(t) => t,
-            None => return metrics,
-        };
+        let Some(lastHealActivity) = bgSeq.lastHealActivity() else { return metrics };
 
         metrics = Vec::with_capacity(5);
         metrics.push(MetricV2 {

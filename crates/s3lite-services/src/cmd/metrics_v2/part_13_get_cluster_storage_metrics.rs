@@ -204,10 +204,7 @@ pub fn getKMSMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<Metr
     mg.RegisterRead(app, move |ctx: Ctx| async move {
         let mut metrics: Vec<MetricV2> = Vec::with_capacity(4);
         let kms = app.cfg.kms.read().clone().unwrap();
-        let metric = match kms.Metrics().await {
-            Ok(metric) => metric,
-            Err(_) => return metrics,
-        };
+        let Ok(metric) = kms.Metrics().await else { return metrics };
         metrics.push(MetricV2 {
             Description: MetricDescription {
                 Namespace: clusterMetricNamespace,

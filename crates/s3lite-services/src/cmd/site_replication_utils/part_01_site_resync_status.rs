@@ -143,10 +143,7 @@ impl siteResyncMetrics {
     // load resync metrics saved on disk into memory
     pub async fn load(&self, objAPI: Option<Arc<dyn ObjectLayer>>) -> Result<()> {
         let sm = self;
-        let objAPI = match objAPI {
-            None => return Err(anyhow::Error::new(PeerError::ServerNotInitialized)),
-            Some(o) => o,
-        };
+        let Some(objAPI) = objAPI else { return Err(anyhow::Error::new(PeerError::ServerNotInitialized)) };
         let info = sm.repl.site_replication_sys.GetClusterInfo().await?;
         if !info.Enabled {
             return Ok(());
@@ -267,9 +264,8 @@ impl siteResyncMetrics {
                 }
                 g.resyncStatus.insert(s.ResyncID.clone(), s.clone());
                 // TODO(port): saveSiteResyncMetadata is async in Rust; blocking here to keep the Go call shape
-                let objAPI = match newObjectLayerFn() {
-                    Some(o) => o,
-                    None => return Err(anyhow::Error::new(PeerError::ServerNotInitialized)),
+                let Some(objAPI) = newObjectLayerFn() else {
+                    return Err(anyhow::Error::new(PeerError::ServerNotInitialized));
                 };
                 let s2 = s.clone();
                 return s3lite_rt::block_on(saveSiteResyncMetadata(&s2, &objAPI));
@@ -323,10 +319,7 @@ impl siteResyncMetrics {
         let mut g = sm.RWMutex.write(); // defer sm.Unlock()
         let ids: Vec<String> = g.peerResyncMap.values().map(|rs| rs.resyncID.clone()).collect();
         for resyncID in ids {
-            let st = match g.resyncStatus.get_mut(&resyncID) {
-                Some(st) => st,
-                None => return,
-            };
+            let Some(st) = g.resyncStatus.get_mut(&resyncID) else { return };
             match st.Status {
                 ResyncCompleted | ResyncFailed => {
                     return;

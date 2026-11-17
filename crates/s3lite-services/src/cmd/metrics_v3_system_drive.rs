@@ -160,10 +160,7 @@ impl MetricValues {
     }
 
     pub fn setDriveAPIMetrics(&mut self, disk: &madmin::Disk, labels: &[&str]) {
-        let metrics = match &disk.Metrics {
-            None => return,
-            Some(m) => m,
-        };
+        let Some(metrics) = &disk.Metrics else { return };
 
         self.Set(driveTimeoutErrorsTotal, metrics.TotalErrorsTimeout as f64, labels);
         self.Set(driveIOErrorsTotal, (metrics.TotalErrorsAvailability - metrics.TotalErrorsTimeout) as f64, labels);

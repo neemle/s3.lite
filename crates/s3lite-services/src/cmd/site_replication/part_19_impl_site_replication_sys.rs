@@ -264,10 +264,7 @@ impl SiteReplicationSys {
 
             // Disabled identities are valid replication sources. CheckKey returns
             // their stored record even though authentication is denied.
-            let u = match self.deps().iam.iam_sys.CheckKey(&GlobalContext, user).await {
-                Ok((u, _)) => u,
-                Err(_) => continue,
-            };
+            let Ok((u, _)) = self.deps().iam.iam_sys.CheckKey(&GlobalContext, user).await else { continue };
             if u.Credentials.AccessKey == "" || u.Credentials.IsExpired() {
                 continue;
             }

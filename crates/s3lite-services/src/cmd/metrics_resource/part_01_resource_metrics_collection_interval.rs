@@ -240,10 +240,7 @@ pub async fn collectDriveMetrics(app: &AppState, m: &realtimeMetrics) {
     let localDrives = app.infra.drives.snapshot();
 
     for d in localDrives.iter() {
-        let d = match d {
-            Some(d) => d,
-            None => continue,
-        };
+        let Some(d) = d else { continue };
         let (di, err) = match d.DiskInfo(&GlobalContext, DiskInfoOptions::default()).await {
             Ok(di) => (di, None),
             Err(e) => (DiskInfo::default(), Some(e)),

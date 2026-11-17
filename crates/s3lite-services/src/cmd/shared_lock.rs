@@ -38,10 +38,7 @@ impl sharedLock {
     pub async fn backgroundRoutine(&self, ctx: Ctx, objAPI: Arc<dyn ObjectLayer>, lockName: String) {
         loop {
             let locker = objAPI.NewNSLock(objAPI.sys_dirs().meta(), &[lockName.as_str()]);
-            let lkctx = match locker.GetLock(&ctx, &self.timeout).await {
-                Ok(v) => v,
-                Err(_) => continue,
-            };
+            let Ok(lkctx) = locker.GetLock(&ctx, &self.timeout).await else { continue };
 
             // keepLock:
             loop {

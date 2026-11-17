@@ -79,10 +79,7 @@ pub fn newDataUsageInfoCache() -> Arc<cachevalue::Cache<DataUsageInfo>> {
     let loadDataUsage = move || -> Result<DataUsageInfo> {
         let mut u = DataUsageInfo::default();
         let objLayer = newObjectLayerFn();
-        let objLayer = match objLayer {
-            None => return Ok(u),
-            Some(o) => o,
-        };
+        let Some(objLayer) = objLayer else { return Ok(u) };
 
         // Collect cluster level object metrics.
         s3lite_rt::block_on(loadDataUsageFromBackend(&GlobalContext.to_token(), objLayer))
@@ -98,10 +95,7 @@ pub fn newESetHealthResultCache() -> Arc<cachevalue::Cache<HealthResult>> {
     let loadHealth = move || -> Result<HealthResult> {
         let r = HealthResult::default();
         let objLayer = newObjectLayerFn();
-        let objLayer = match objLayer {
-            None => return Ok(r),
-            Some(o) => o,
-        };
+        let Some(objLayer) = objLayer else { return Ok(r) };
 
         let r = s3lite_rt::block_on(objLayer.Health(&GlobalContext, HealthOptions::default()));
         Ok(r)
@@ -160,10 +154,7 @@ pub fn newDriveMetricsCache(app: &'static AppState) -> Arc<cachevalue::Cache<sto
     let loadDriveMetrics = move || -> Result<storageMetrics> {
         let mut v = storageMetrics::default();
         let objLayer = newObjectLayerFn();
-        let objLayer = match objLayer {
-            None => return Ok(v),
-            Some(o) => o,
-        };
+        let Some(objLayer) = objLayer else { return Ok(v) };
 
         let storageInfo = s3lite_rt::block_on(objLayer.LocalStorageInfo(&GlobalContext, true));
         let (onlineDrives, offlineDrives) = getOnlineOfflineDisksStats(&storageInfo.Disks);
@@ -273,10 +264,7 @@ pub fn newMemoryMetricsCache(app: &'static AppState) -> Arc<cachevalue::Cache<ma
 pub fn newClusterStorageInfoCache() -> Arc<cachevalue::Cache<storageMetrics>> {
     let loadStorageInfo = move || -> Result<storageMetrics> {
         let objLayer = newObjectLayerFn();
-        let objLayer = match objLayer {
-            None => return Ok(storageMetrics::default()),
-            Some(o) => o,
-        };
+        let Some(objLayer) = objLayer else { return Ok(storageMetrics::default()) };
         let storageInfo = s3lite_rt::block_on(objLayer.StorageInfo(&GlobalContext, true));
         let (onlineDrives, offlineDrives) = getOnlineOfflineDisksStats(&storageInfo.Disks);
         let totalDrives = onlineDrives.Merge(&offlineDrives);

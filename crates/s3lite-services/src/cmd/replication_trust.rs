@@ -55,10 +55,7 @@ pub fn isReplicaTrusted(ctx: &Ctx) -> bool {
 // grant must not turn client-controlled internal headers into trusted state.
 pub async fn replicationPermissionAllowed(ctx: &Ctx, r: &http::Request, bucket: &str, object: &str, action: policy::Action) -> bool {
     let reqInfo = logger::GetReqInfo(ctx);
-    let reqInfo = match reqInfo {
-        None => return false,
-        Some(ri) => ri,
-    };
+    let Some(reqInfo) = reqInfo else { return false };
     if reqInfo.Cred.read().AccessKey == "" || !replicationHeadersSigned(r) {
         return false;
     }

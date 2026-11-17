@@ -98,15 +98,9 @@ impl restoreCapabilityPeer for restorePeerClient {
 
     fn restoreConnection(&self) -> (String, bool) {
         let c = self;
-        let p = match &c.peerRESTClient {
-            None => return (String::new(), false),
-            Some(p) => p,
-        };
+        let Some(p) = &c.peerRESTClient else { return (String::new(), false) };
         let conn = (p.gridConn)();
-        let conn = match conn {
-            None => return (String::new(), false),
-            Some(conn) => conn,
-        };
+        let Some(conn) = conn else { return (String::new(), false) };
         let st = conn.Stats();
         if st.Connected == 0 {
             return (String::new(), false);
@@ -120,10 +114,7 @@ impl restoreCapabilityPeer for restorePeerClient {
         let c = self;
         let p = c.peerRESTClient.as_ref().unwrap();
         let conn = (p.gridConn)();
-        let conn = match conn {
-            None => return Err(anyhow::Error::new(PeerOfflineError::PeerOffline)),
-            Some(conn) => conn,
-        };
+        let Some(conn) = conn else { return Err(anyhow::Error::new(PeerOfflineError::PeerOffline)) };
         let resp = restoreCapabilityRPC
             .Call(
                 grid::Ctx::from(ctx.to_token().clone()),
@@ -147,10 +138,7 @@ pub struct restoreCapabilityGate {
 
 
 pub fn notificationRestorePeers(notify: &NotifyState) -> Vec<Arc<dyn restoreCapabilityPeer>> {
-    let sys = match notify.notification_sys.as_ref() {
-        None => return Vec::new(),
-        Some(s) => s,
-    };
+    let Some(sys) = notify.notification_sys.as_ref() else { return Vec::new() };
     let mut peers: Vec<Arc<dyn restoreCapabilityPeer>> = Vec::with_capacity(sys.peerClients.len());
     for client in sys.peerClients.iter() {
         peers.push(Arc::new(restorePeerClient { peerRESTClient: client.clone() }));

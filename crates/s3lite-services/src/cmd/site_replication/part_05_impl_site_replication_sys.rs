@@ -38,9 +38,8 @@ impl SiteReplicationSys {
     /// PeerIAMUserChangeHandler - copies IAM user to local.
     pub async fn PeerIAMUserChangeHandler(&self, change: Option<madmin::SRIAMUser>, updatedAt: Timestamp) -> Result<()> {
         let ctx = withIAMReplicationTime(&GlobalContext, updatedAt);
-        let change = match change {
-            None => return Err(errSRInvalidRequest(sentinel!(RequestError::InvalidArgument)).into()),
-            Some(c) => c,
+        let Some(change) = change else {
+            return Err(errSRInvalidRequest(sentinel!(RequestError::InvalidArgument)).into());
         };
         // skip overwrite of local update if peer sent stale info
         if !change.IsDeleteReq && !timeIsZero(&updatedAt)
@@ -80,9 +79,8 @@ impl SiteReplicationSys {
     /// PeerGroupInfoChangeHandler - copies group changes to local.
     pub async fn PeerGroupInfoChangeHandler(&self, change: Option<madmin::SRGroupInfo>, updatedAt: Timestamp) -> Result<()> {
         let ctx = withIAMReplicationTime(&GlobalContext, updatedAt);
-        let change = match change {
-            None => return Err(errSRInvalidRequest(sentinel!(RequestError::InvalidArgument)).into()),
-            Some(c) => c,
+        let Some(change) = change else {
+            return Err(errSRInvalidRequest(sentinel!(RequestError::InvalidArgument)).into());
         };
         let updReq = change.UpdateReq.clone();
         let mut err: Result<()> = Ok(());
@@ -123,9 +121,8 @@ impl SiteReplicationSys {
     /// PeerSvcAccChangeHandler - copies service-account change to local.
     pub async fn PeerSvcAccChangeHandler(&self, change: Option<madmin::SRSvcAccChange>, updatedAt: Timestamp) -> Result<()> {
         let ctx = withIAMReplicationTime(&GlobalContext, updatedAt);
-        let change = match change {
-            None => return Err(errSRInvalidRequest(sentinel!(RequestError::InvalidArgument)).into()),
-            Some(c) => c,
+        let Some(change) = change else {
+            return Err(errSRInvalidRequest(sentinel!(RequestError::InvalidArgument)).into());
         };
         if let Some(create) = &change.Create {
             let mut sp: Option<policy::Policy> = None;
@@ -207,9 +204,8 @@ impl SiteReplicationSys {
     /// PeerPolicyMappingHandler - copies policy mapping to local.
     pub async fn PeerPolicyMappingHandler(&self, mapping: Option<madmin::SRPolicyMapping>, updatedAt: Timestamp) -> Result<()> {
         let ctx = withIAMReplicationTime(&GlobalContext, updatedAt);
-        let mapping = match mapping {
-            None => return Err(errSRInvalidRequest(sentinel!(RequestError::InvalidArgument)).into()),
-            Some(m) => m,
+        let Some(mapping) = mapping else {
+            return Err(errSRInvalidRequest(sentinel!(RequestError::InvalidArgument)).into());
         };
         // When LDAP is enabled, we verify that the user or group exists in LDAP and
         // use the normalized form of the entityName (which will be an LDAP DN).
@@ -262,9 +258,8 @@ impl SiteReplicationSys {
     /// PeerSTSAccHandler - replicates STS credential locally.
     pub async fn PeerSTSAccHandler(&self, stsCred: Option<madmin::SRSTSCredential>, updatedAt: Timestamp) -> Result<()> {
         let ctx = withIAMReplicationTime(&GlobalContext, updatedAt);
-        let stsCred = match stsCred {
-            None => return Err(errSRInvalidRequest(sentinel!(RequestError::InvalidArgument)).into()),
-            Some(s) => s,
+        let Some(stsCred) = stsCred else {
+            return Err(errSRInvalidRequest(sentinel!(RequestError::InvalidArgument)).into());
         };
         // skip overwrite of local update if peer sent stale info
         if !timeIsZero(&updatedAt)

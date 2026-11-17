@@ -124,10 +124,7 @@ pub fn restoreNeutralRevision(ver: &xlMetaV2ShallowVersion, metaV: u8) -> (revis
         o.MetaSys.remove(*k);
     }
     v.ObjectV2 = Some(Box::new(o));
-    let meta = match v.MarshalMsg(Vec::new()) {
-        Err(_) => return (revisionKey::default(), false),
-        Ok(m) => m,
-    };
+    let Ok(meta) = v.MarshalMsg(Vec::new()) else { return (revisionKey::default(), false) };
     (versionRevision(&xlMetaV2ShallowVersion { header: v.header(), meta }, xlMetaVersion), true)
 }
 

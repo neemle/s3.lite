@@ -114,11 +114,7 @@ impl MetricsGroup {
     /// MetricFQN - returns the fully qualified name for the given metric name.
     pub fn MetricFQN(&self, name: impl Into<MetricName>) -> String {
         let name: MetricName = name.into();
-        let v = match self.descriptorMap.get(&name) {
-            Some(v) => v,
-            // This should never happen.
-            None => return String::new(),
-        };
+        let Some(v) = self.descriptorMap.get(&name) else { return String::new() };
         v.toPromName(&self.CollectorPath.metricPrefix())
     }
 

@@ -87,10 +87,7 @@ impl SiteReplicationSys {
 
     pub async fn purgeDeletedBucket(&self, objAPI: &Arc<dyn ObjectLayer>, bucket: &str) {
         // TODO(port): Go type assertion objAPI.(*erasureServerPools)
-        let z = match objAPI.as_any().downcast_ref::<erasureServerPools>() {
-            Some(z) => z,
-            None => return,
-        };
+        let Some(z) = objAPI.as_any().downcast_ref::<erasureServerPools>() else { return };
         let _ = z.s3Peer.DeleteBucket(&GlobalContext, &pathJoin(&[objAPI.sys_dirs().meta(), bucketMetaPrefix, deletedBucketsPrefix, bucket]), DeleteBucketOptions::default()).await; // Go ignores the returned error
     }
 

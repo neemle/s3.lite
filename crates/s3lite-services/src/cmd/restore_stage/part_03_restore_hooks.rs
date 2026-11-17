@@ -45,19 +45,13 @@ impl erasureObjects {
                 Ok(v) => v,
             };
             let (pubn, err) = er.commitRestore(&lkctx.Context(), bucket, object, &st, &opts, h.placed.clone()).await;
-            let err = match err {
-                None => {
-                    unlock();
-                    return Ok(());
-                }
-                Some(err) => err,
+            let Some(err) = err else {
+                unlock();
+                return Ok(());
             };
-            let pubn = match pubn {
-                None => {
-                    unlock();
-                    return restoreAbandon(err, &h);
-                }
-                Some(p) => p,
+            let Some(pubn) = pubn else {
+                unlock();
+                return restoreAbandon(err, &h);
             };
             let (res, cerr) = er.convergeRestore(&lkctx.Context(), &pubn).await;
             unlock();

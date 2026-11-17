@@ -132,10 +132,7 @@ impl mrfState {
         let localDrives = drives.snapshot();
 
         for localDrive in localDrives {
-            let localDrive = match localDrive {
-                None => continue,
-                Some(d) => d,
-            };
+            let Some(localDrive) = localDrive else { continue };
             let mut r = newReader().await;
             let err = localDrive
                 .CreateFile(&Ctx::background(), "".to_string(), StoragePath::new(sys.meta().to_string(), pathJoin(&[&healMRFDir, "list.bin"]).to_string()), FileSource { size: -1, reader: &mut r })
@@ -181,15 +178,11 @@ impl mrfState {
         let localDrives = drives.snapshot();
 
         for localDrive in localDrives {
-            let localDrive = match localDrive {
-                None => continue,
-                Some(d) => d,
+            let Some(localDrive) = localDrive else { continue };
+            let path = StoragePath::new(sys.meta().to_string(), pathJoin(&[&healMRFDir, "list.bin"]).to_string());
+            let Ok(mut rc) = localDrive.ReadFileStream(&Ctx::background(), path, 0, -1).await else {
+                continue;
             };
-            let rc = match localDrive.ReadFileStream(&Ctx::background(), StoragePath::new(sys.meta().to_string(), (pathJoin(&[&healMRFDir, "list.bin"])).to_string()), 0, -1).await {
-                Err(_) => continue,
-                Ok(rc) => rc,
-            };
-            let mut rc = rc;
             let mut rcBytes: Vec<u8> = Vec::new();
             if tokio::io::AsyncReadExt::read_to_end(&mut rc, &mut rcBytes).await.is_err() {
                 continue;

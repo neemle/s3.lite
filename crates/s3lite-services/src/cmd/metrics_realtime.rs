@@ -130,10 +130,7 @@ pub async fn collectLocalMetrics(app: &AppState, types: madmin::MetricType, opts
 
 pub async fn collectLocalDisksMetrics(disks: &HashSet<String>) -> HashMap<String, madmin::DiskMetric> {
     let objLayer = newObjectLayerFn();
-    let objLayer = match objLayer {
-        None => return HashMap::new(), // Go returns nil map
-        Some(o) => o,
-    };
+    let Some(objLayer) = objLayer else { return HashMap::new() };
 
     let mut metrics: HashMap<String, madmin::DiskMetric> = HashMap::new();
     let storageInfo = objLayer.LocalStorageInfo(&GlobalContext, true).await;

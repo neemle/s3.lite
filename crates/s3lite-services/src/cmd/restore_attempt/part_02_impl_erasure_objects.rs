@@ -118,9 +118,9 @@ impl erasureObjects {
             if keys[i].is_none() || *keys[i].as_ref().unwrap() != bestKey {
                 continue;
             }
-            let fi = match getFileInfo(raws[i].Buf.as_deref().unwrap_or(&[]), bucket, object, &versionID, fileInfoOpts { Data: true, ..Default::default() }) {
-                Err(_) => continue,
-                Ok(fi) => fi,
+            let opts = fileInfoOpts { Data: true, ..Default::default() };
+            let Ok(fi) = getFileInfo(raws[i].Buf.as_deref().unwrap_or(&[]), bucket, object, &versionID, opts) else {
+                continue;
             };
             r#gen.drives[i] = fi.clone();
             r#gen.disks[i] = disks[i].clone();

@@ -354,10 +354,7 @@ impl SiteReplicationSys {
                 let mut policies: Vec<policy::Policy> = Vec::new();
                 let mut uPolicyCount = 0;
                 for ps in pslc.iter() {
-                    let plcy = match policy::ParseConfig(ps.Policy.as_slice()) {
-                        Ok(p) => p,
-                        Err(_) => continue,
-                    };
+                    let Ok(plcy) = policy::ParseConfig(ps.Policy.as_slice()) else { continue };
                     policies.push(plcy);
                     uPolicyCount += 1;
                     info.StatsSummary.entry(ps.DeploymentID.clone()).or_default().TotalIAMPoliciesCount += 1;

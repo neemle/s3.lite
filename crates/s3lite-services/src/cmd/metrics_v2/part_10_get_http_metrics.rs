@@ -262,10 +262,7 @@ pub fn getClusterUsageMetrics(app: &'static AppState, opts: MetricsGroupOpts) ->
     };
     mg.RegisterRead(app, move |ctx: Ctx| async move {
         let mut metrics: Vec<MetricV2> = Vec::new();
-        let objLayer = match newObjectLayerFn() {
-            Some(objLayer) => objLayer,
-            None => return metrics,
-        };
+        let Some(objLayer) = newObjectLayerFn() else { return metrics };
 
         metrics = Vec::with_capacity(50);
         let dataUsageInfo = match loadDataUsageFromBackend(&ctx.to_token(), objLayer).await {

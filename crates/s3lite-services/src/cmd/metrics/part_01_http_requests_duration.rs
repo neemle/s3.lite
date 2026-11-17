@@ -245,10 +245,7 @@ pub fn networkMetricsPrometheus(tele: &TeleState, out: &mut Vec<prom::Sample>) {
 pub fn bucketUsageMetricsPrometheus(app: &AppState, out: &mut Vec<prom::Sample>) {
     let objLayer = newObjectLayerFn();
     // Service not initialized yet
-    let objLayer = match objLayer {
-        None => return,
-        Some(o) => o,
-    };
+    let Some(objLayer) = objLayer else { return };
 
     let dataUsageInfo = match s3lite_rt::block_on(loadDataUsageFromBackend(&GlobalContext.to_token(), objLayer)) {
         Err(err) => return,

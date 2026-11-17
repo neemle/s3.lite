@@ -217,10 +217,7 @@ pub async fn getDiskInfos(disks: &[Option<Arc<dyn StorageAPI>>]) -> Vec<Option<D
     let mut res: Vec<Option<DiskInfo>> = vec![None; disks.len()];
     let opts = DiskInfoOptions::default();
     for (i, disk) in disks.iter().enumerate() {
-        let disk = match disk {
-            None => continue,
-            Some(d) => d,
-        };
+        let Some(disk) = disk else { continue };
         if let Ok(di) = disk.DiskInfo(&GlobalContext, opts.clone()).await {
             res[i] = Some(di);
         }

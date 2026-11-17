@@ -90,12 +90,9 @@ pub async fn xlStorageNSScanner(app: &'static AppState, s: &Arc<xlStorage>, ctx:
     // return initialized object layer
     let objAPI = newObjectLayerFn();
     // object layer not initialized, return.
-    let objAPI = match objAPI {
-        None => {
-            finish(&Some(PeerError::ServerNotInitialized.into()));
-            return Err(PeerError::ServerNotInitialized.into());
-        }
-        Some(o) => o,
+    let Some(objAPI) = objAPI else {
+        finish(&Some(PeerError::ServerNotInitialized.into()));
+        return Err(PeerError::ServerNotInitialized.into());
     };
 
     let (poolIdx, setIdx, _) = s.GetDiskLoc();

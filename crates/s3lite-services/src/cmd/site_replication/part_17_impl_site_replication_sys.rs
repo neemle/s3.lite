@@ -129,10 +129,7 @@ pub fn latestCORSConfig(bs: &HashMap<String, srBucketStatsSummary>) -> (String, 
     let mut latest = corsReplicationState::default();
     let mut ok = false;
     for (dID, status) in bs.iter() {
-        let state = match corsReplicationStateFromInfo(&status.meta.SRBucketInfo) {
-            Ok(s) => s,
-            Err(_) => continue,
-        };
+        let Ok(state) = corsReplicationStateFromInfo(&status.meta.SRBucketInfo) else { continue };
         if state.kind == corsReplicationBaseline {
             continue;
         }

@@ -108,10 +108,7 @@ pub struct batchJobMetricsReport {
 impl realtimeMetrics {
     pub fn Merge(&mut self, other: Option<&realtimeMetrics>) {
         let metrics = self;
-        let other = match other {
-            None => return,
-            Some(o) => o,
-        };
+        let Some(other) = other else { return };
         metrics.RealtimeMetrics.Merge(&other.RealtimeMetrics);
         metrics.Aggregated.Metrics.Merge(&other.Aggregated.Metrics);
         if other.Aggregated.BatchJobs.is_some() {
