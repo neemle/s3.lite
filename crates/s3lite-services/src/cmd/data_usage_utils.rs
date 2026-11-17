@@ -9,17 +9,17 @@ use crate::madmin;
 pub use s3lite_types::cmd::data_usage_utils::*;
 
 pub trait DataUsageInfoTiers {
-    fn tierStats(&self) -> Vec<madmin::TierInfo>;
+    fn tierStats(&self, tiers: &TiersState) -> Vec<madmin::TierInfo>;
     fn tierMetrics(&self) -> Vec<MetricV2>;
 }
 
 impl DataUsageInfoTiers for DataUsageInfo {
-    fn tierStats(&self) -> Vec<madmin::TierInfo> {
+    fn tierStats(&self, tiers: &TiersState) -> Vec<madmin::TierInfo> {
         if self.TierStats.is_none() {
             return Vec::new(); // nil
         }
 
-        if app().tiers.tier_config_mgr.Empty() {
+        if tiers.tier_config_mgr.Empty() {
             return Vec::new(); // nil
         }
 
@@ -30,7 +30,7 @@ impl DataUsageInfoTiers for DataUsageInfo {
         for (tier, stats) in ts.iter() {
             infos.push(madmin::TierInfo {
                 Name: tier.clone(),
-                Type: app().tiers.tier_config_mgr.TierType(tier),
+                Type: tiers.tier_config_mgr.TierType(tier),
                 Stats: stats.clone(), ..Default::default()
             });
         }

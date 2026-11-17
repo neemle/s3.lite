@@ -89,7 +89,7 @@ impl scannerItem {
         let i = self;
         if remainingVersions >= svc.scanner.scanner_excess_object_versions.load(Ordering::SeqCst) as usize {
             // Notify object accessed via a GET request.
-            sendEvent(eventArgs {
+            sendEventTo(svc.app, eventArgs {
                 EventName: event::ObjectManyVersions,
                 BucketName: i.bucket.clone(),
                 Object: ObjectInfo {
@@ -118,7 +118,7 @@ impl scannerItem {
         // Check if the cumulative size of all versions of this object is high.
         if cumulativeSize >= svc.scanner.scanner_excess_object_versions_total_size.load(Ordering::SeqCst) {
             // Notify object accessed via a GET request.
-            sendEvent(eventArgs {
+            sendEventTo(svc.app, eventArgs {
                 EventName: event::ObjectLargeVersions,
                 BucketName: i.bucket.clone(),
                 Object: ObjectInfo {
@@ -190,7 +190,7 @@ impl scannerItem {
             size
         }
 
-        let vc = match app().buckets.bucket_versioning_sys.Get(&i.bucket).await {
+        let vc = match svc.app.buckets.bucket_versioning_sys.Get(&i.bucket).await {
             Ok(vc) => vc,
             Err(err) => {
                 scannerLogOnceIf(ctx, err, &i.bucket, &[]);
@@ -261,10 +261,10 @@ impl scannerItem {
                     // version takes the transitioned expiry, as before.
                     let refused = oi.TransitionedObject.Status == "" && objInfos.iter().any(s3lite_types::cmd::ObjectInfo::deleteAllTierRefuses);
                     if refused {
-                        app().ilm.ilm_incomplete.add(ilmIncompleteTierSkipped);
+                        svc.app.ilm.ilm_incomplete.add(ilmIncompleteTierSkipped);
                     } else {
                         remainingVersions = 0;
-                        applyExpiryRule(event.clone(), lcEventSrc_Scanner, oi.clone());
+                        applyExpiryRule(&svc.app.ilm, event.clone(), lcEventSrc_Scanner, oi.clone());
                     }
                     // The versions hold their space until the purge removes them,
                     // which can refuse the key or stop at its budget: account each
@@ -287,7 +287,7 @@ impl scannerItem {
                         remainingVersions -= 1;
                         size = 0;
                     }
-                    applyExpiryRule(event.clone(), lcEventSrc_Scanner, oi.clone());
+                    applyExpiryRule(&svc.app.ilm, event.clone(), lcEventSrc_Scanner, oi.clone());
                 }
 
                 lifecycle::DeleteVersionAction => {
@@ -307,7 +307,7 @@ impl scannerItem {
                 }
 
                 lifecycle::TransitionAction | lifecycle::TransitionVersionAction => {
-                    applyTransitionRule(event.clone(), lcEventSrc_Scanner, oi.clone());
+                    applyTransitionRule(&svc.app.ilm, event.clone(), lcEventSrc_Scanner, oi.clone());
                 }
 
                 lifecycle::NoneAction => {
@@ -324,7 +324,7 @@ impl scannerItem {
         }
 
         if toDel.len() > 0
-            && let Some(es) = app().ilm.expiry_state.read().as_ref() {
+            && let Some(es) = svc.app.ilm.expiry_state.read().as_ref() {
                 es.enqueueNoncurrentVersions(&i.bucket, toDel, noncurrentEvents);
             }
         i.alertExcessiveVersions(svc, remainingVersions as usize, cumulativeSize);

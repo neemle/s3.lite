@@ -36,7 +36,7 @@ impl objectAPIHandlers {
     // GetObjectAttributes ...
     pub async fn getObjectAttributesHandler(&self, ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>, bucket: &str, object: &str, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
         let mut ctx = ctx.clone();
-        let (mut opts, valid) = getAndValidateAttributesOpts(&ctx, w, r, bucket, object).await;
+        let (mut opts, valid) = getAndValidateAttributesOpts(&self.app.buckets, &ctx, w, r, ObjRef { bucket, object }).await;
         if !valid {
             return;
         }

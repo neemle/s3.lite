@@ -145,7 +145,7 @@ impl objectAPIHandlers {
             // Native restore needs every server to follow the restore lock and
             // the staged commit; refuse it, writing nothing, while that is not
             // established.
-            if let Err(err) = nativeRestoreAvailable(&self.app.ilm, &ctx).await {
+            if let Err(err) = nativeRestoreAvailable(&self.app.ilm, &self.app.notify, &ctx).await {
                 let mut apiErr = errorCodes.ToAPIErr(ErrBusy);
                 apiErr.Code = "ServiceUnavailable".to_string();
                 apiErr.Description = err.to_string();

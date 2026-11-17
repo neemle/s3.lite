@@ -160,7 +160,7 @@ impl objectAPIHandlers {
 
         let getObjectInfo = objectAPIGetObjectInfoFn(&objectAPI);
 
-        let (retentionMode, retentionDate, legalHold, s3Err) = checkPutObjectLockAllowed(&ctx, r, &bucket, &object, &getObjectInfo, retPerms, holdPerms, replicaTrusted).await;
+        let (retentionMode, retentionDate, legalHold, s3Err) = checkPutObjectLockAllowed(&self.app.buckets, &ctx, r, &bucket, &object, &getObjectInfo, retPerms, holdPerms, replicaTrusted).await;
         if s3Err == ErrNone {
             // A trusted replica NewMultipartUpload addressing a specific version can
             // be a full retransmit over an existing version whose lock state is newer
@@ -218,7 +218,7 @@ impl objectAPIHandlers {
 
         // NOTE: Go's metadata map is shared with opts.UserDefined; in Rust opts gets its own copy,
         // so later writes to metadata below are mirrored into opts.UserDefined explicitly.
-        let mut opts = match putOptsFromReq(&ctx, r, &bucket, &object, Some(metadata.clone())).await {
+        let mut opts = match putOptsFromReq(&self.app.buckets, &ctx, r, ObjRef { bucket: &bucket, object: &object }, Some(metadata.clone())).await {
             Ok(o) => o,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);

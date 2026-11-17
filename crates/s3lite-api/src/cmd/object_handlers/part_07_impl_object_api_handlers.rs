@@ -240,7 +240,7 @@ impl objectAPIHandlers {
         reader = rd;
 
         let mut opts: ObjectOptions;
-        opts = match putOptsFromReq(&ctx, r, &bucket, &object, Some(metadata.clone())).await {
+        opts = match putOptsFromReq(&self.app.buckets, &ctx, r, ObjRef { bucket: &bucket, object: &object }, Some(metadata.clone())).await {
             Ok(o) => o,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
@@ -364,7 +364,7 @@ impl objectAPIHandlers {
         // getObjectInfo := objectAPI.GetObjectInfo
         let getObjectInfo: GetObjectInfoFn = g23_get_object_info_fn(objectAPI.clone(), None, false);
 
-        let (retentionMode, retentionDate, legalHold, s3Err) = checkPutObjectLockAllowed(&ctx, r, &bucket, &object, &getObjectInfo, retPerms, holdPerms, isReplicaTrusted(&ctx)).await;
+        let (retentionMode, retentionDate, legalHold, s3Err) = checkPutObjectLockAllowed(&self.app.buckets, &ctx, r, &bucket, &object, &getObjectInfo, retPerms, holdPerms, isReplicaTrusted(&ctx)).await;
         if s3Err == ErrNone {
             // A trusted replica write addressing a specific version can be a full
             // retransmit over an existing version whose lock state is newer than the

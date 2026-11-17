@@ -73,7 +73,7 @@ impl objectAPIHandlers {
 
         // getObjectInfo := objectAPI.GetObjectInfo
 
-        let mut opts = match getOpts(ctx, r, bucket, &zipPath).await {
+        let mut opts = match getOpts(&self.app.buckets, ctx, r, bucket, &zipPath).await {
             Err(err) => {
                 writeErrorResponseHeadersOnly(w, toAPIError(ctx, &err));
                 return;

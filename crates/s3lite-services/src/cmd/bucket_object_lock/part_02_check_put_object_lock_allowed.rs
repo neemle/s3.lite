@@ -26,7 +26,7 @@ use super::*;
 // For objects in "Compliance" mode, retention date cannot be shortened, and mode cannot be altered.
 // For objects with legal hold header set, the s3:PutObjectLegalHold permission is expected to be set
 // Both legal hold and retention can be applied independently on an object
-pub async fn checkPutObjectLockAllowed(ctx: &Ctx, rq: &Request, bucket: &str, object: &str, getObjectInfoFn: &GetObjectInfoFn, retentionPermErr: APIErrorCode, legalHoldPermErr: APIErrorCode, replicaTrusted: bool) -> (objectlock::RetMode, objectlock::RetentionDate, objectlock::ObjectLegalHold, APIErrorCode) {
+pub async fn checkPutObjectLockAllowed(buckets: &BucketsState, ctx: &Ctx, rq: &Request, bucket: &str, object: &str, getObjectInfoFn: &GetObjectInfoFn, retentionPermErr: APIErrorCode, legalHoldPermErr: APIErrorCode, replicaTrusted: bool) -> (objectlock::RetMode, objectlock::RetentionDate, objectlock::ObjectLegalHold, APIErrorCode) {
     let mut mode = objectlock::RetMode::default();
     let mut retainDate = objectlock::RetentionDate::default();
     let mut legalHold = objectlock::ObjectLegalHold::default();
@@ -36,7 +36,7 @@ pub async fn checkPutObjectLockAllowed(ctx: &Ctx, rq: &Request, bucket: &str, ob
     retentionRequested = retentionRequested || replicaTrusted && rq.Header.Get(xhttp::SrvSourceObjectRetentionTimestamp) != "";
     let legalHoldRequested = objectlock::IsObjectLockLegalHoldRequested(&rq.Header);
 
-    let retentionCfg = match app().buckets.bucket_object_lock_sys.Get(bucket).await {
+    let retentionCfg = match buckets.bucket_object_lock_sys.Get(bucket).await {
         Ok(c) => c,
         Err(_) => {
             return (mode, retainDate, legalHold, ErrInvalidBucketObjectLockConfiguration);
@@ -52,7 +52,7 @@ pub async fn checkPutObjectLockAllowed(ctx: &Ctx, rq: &Request, bucket: &str, ob
         return (mode, retainDate, legalHold, ErrNone);
     }
 
-    let mut opts = match getOpts(ctx, rq, bucket, object).await {
+    let mut opts = match getOpts(buckets, ctx, rq, bucket, object).await {
         Ok(o) => o,
         Err(err) => {
             return (mode, retainDate, legalHold, toAPIErrorCode(ctx, err));
@@ -155,11 +155,6 @@ pub async fn checkPutObjectLockAllowed(ctx: &Ctx, rq: &Request, bucket: &str, ob
 // NewBucketObjectLockSys returns initialized BucketObjectLockSys
 pub fn NewBucketObjectLockSysOver(meta: BucketMetaSlot) -> BucketObjectLockSys {
     BucketObjectLockSys { meta }
-}
-
-// NewBucketObjectLockSys - creates the object lock system, reading through the bucket metadata system of the process.
-pub fn NewBucketObjectLockSys() -> BucketObjectLockSys {
-    NewBucketObjectLockSysOver(&app().buckets.bucket_metadata_sys)
 }
 
 pub fn storedObjectLockState(metadata: &HashMap<String, String>) -> objectLockState {

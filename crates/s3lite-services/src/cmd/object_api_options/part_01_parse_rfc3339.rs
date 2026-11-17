@@ -66,7 +66,7 @@ pub fn getDefaultOpts(header: &http::Header, copySource: bool, metadata: Option<
 }
 
 // get ObjectOptions for GET calls from encryption headers
-pub async fn getOpts(ctx: &Ctx, r: &http::Request, bucket: &str, object: &str) -> Result<ObjectOptions> {
+pub async fn getOpts(buckets: &BucketsState, ctx: &Ctx, r: &http::Request, bucket: &str, object: &str) -> Result<ObjectOptions> {
     let mut opts = ObjectOptions::default();
 
     let mut partNumber: i32 = 0;
@@ -111,12 +111,13 @@ pub async fn getOpts(ctx: &Ctx, r: &http::Request, bucket: &str, object: &str) -
     opts.CheckDMReplicationReady = replReadyCheck;
 
     opts.Tagging = r.Header.Get(xhttp::AmzTagDirective) == accessDirective;
-    opts.Versioned = app().buckets.bucket_versioning_sys.PrefixEnabled(bucket, object).await;
-    opts.VersionSuspended = app().buckets.bucket_versioning_sys.PrefixSuspended(bucket, object).await;
+    opts.Versioned = buckets.bucket_versioning_sys.PrefixEnabled(bucket, object).await;
+    opts.VersionSuspended = buckets.bucket_versioning_sys.PrefixSuspended(bucket, object).await;
     Ok(opts)
 }
 
-pub async fn getAndValidateAttributesOpts(ctx: &Ctx, w: &mut dyn xhttp::ResponseWriter, r: &http::Request, bucket: &str, object: &str) -> (ObjectOptions, bool) {
+pub async fn getAndValidateAttributesOpts(buckets: &BucketsState, ctx: &Ctx, w: &mut dyn xhttp::ResponseWriter, r: &http::Request, obj: ObjRef<'_>) -> (ObjectOptions, bool) {
+    let ObjRef { bucket, object } = obj;
     let mut argumentName = String::new();
     let mut argumentValue = String::new();
     let mut apiErr = APIError::default();
@@ -126,7 +127,7 @@ pub async fn getAndValidateAttributesOpts(ctx: &Ctx, w: &mut dyn xhttp::Response
     // The Go code uses a deferred closure that writes the error response when
     // !valid; here the body runs in a labeled block and the closure runs after.
     'body: {
-        match getOpts(ctx, r, bucket, object).await {
+        match getOpts(buckets, ctx, r, bucket, object).await {
             Ok(o) => opts = o,
             Err(err) => {
                 if let Some(vErr) = s3lite_errkit::find::<_, InvalidVersionID>(&err) {
@@ -278,7 +279,7 @@ pub fn parseBoolHeader(bucket: &str, object: &str, h: &http::Header, headerName:
 }
 
 pub async fn delOpts(buckets: &BucketsState, ctx: &Ctx, r: &http::Request, bucket: &str, object: &str) -> Result<ObjectOptions> {
-    let mut opts = getOpts(ctx, r, bucket, object).await?;
+    let mut opts = getOpts(buckets, ctx, r, bucket, object).await?;
 
     let mut deletePrefix = false;
     let d = r.Header.Get(xhttp::SrvForceDelete);
@@ -327,13 +328,14 @@ pub async fn delOpts(buckets: &BucketsState, ctx: &Ctx, r: &http::Request, bucke
 }
 
 // get ObjectOptions for PUT calls from encryption headers and metadata
-pub async fn putOptsFromReq(ctx: &Ctx, r: &http::Request, bucket: &str, object: &str, metadata: Option<HashMap<String, String>>) -> Result<ObjectOptions> {
-    putOpts(ctx, bucket, object, &r.Form.Get(xhttp::VersionID), &r.Header, metadata, isTrustedReplication(ctx)).await
+pub async fn putOptsFromReq(buckets: &BucketsState, ctx: &Ctx, r: &http::Request, obj: ObjRef<'_>, metadata: Option<HashMap<String, String>>) -> Result<ObjectOptions> {
+    let ObjRef { bucket, object } = obj;
+    putOpts(buckets, ctx, bucket, object, &r.Form.Get(xhttp::VersionID), &r.Header, metadata, isTrustedReplication(ctx)).await
 }
 
-pub async fn putOpts(ctx: &Ctx, bucket: &str, object: &str, vid: &str, hdrs: &http::Header, metadata: Option<HashMap<String, String>>, trustedReplication: bool) -> Result<ObjectOptions> {
-    let versioned = app().buckets.bucket_versioning_sys.PrefixEnabled(bucket, object).await;
-    let versionSuspended = app().buckets.bucket_versioning_sys.PrefixSuspended(bucket, object).await;
+pub async fn putOpts(buckets: &BucketsState, ctx: &Ctx, bucket: &str, object: &str, vid: &str, hdrs: &http::Header, metadata: Option<HashMap<String, String>>, trustedReplication: bool) -> Result<ObjectOptions> {
+    let versioned = buckets.bucket_versioning_sys.PrefixEnabled(bucket, object).await;
+    let versionSuspended = buckets.bucket_versioning_sys.PrefixSuspended(bucket, object).await;
 
     let vid = vid.trim().to_string();
     // A caller-chosen version ID writes that version in place. Only trusted

@@ -73,6 +73,9 @@ pub struct ObjectLayerDeps {
     pub infra: &'static InfraState,
     /// The system directory of this deployment and the volume names derived from it.
     pub sys: SysDirs,
+    /// The state these handles were taken from, for the engine paths that act through several contexts at once (the
+    /// lifecycle expiry applies, the events).
+    pub app: &'static AppState,
 }
 
 /// The engine host of the running server: reads the live drive config and calls the storage adapters and the heal
@@ -186,7 +189,7 @@ impl ObjectLayerDeps {
             grid: &app.infra.grid,
             shared_lock_timeout: app.infra.shared_lock_timeout.clone(),
             xl: Arc::new(RootXlStorageHost::of(app)),
-            metacache: app.infra.metacache.clone(),
+            metacache: metacacheOf(app),
             rt: &app.rt,
             cfg: &app.cfg,
             tele: &app.tele,
@@ -198,6 +201,7 @@ impl ObjectLayerDeps {
             notify: &app.notify,
             tiers: &app.tiers,
             repl: &app.repl,
+            app,
         })
     }
 
@@ -241,6 +245,7 @@ impl ObjectLayerDeps {
             life: Box::leak(Box::new(LifeState::new())),
             infra: Box::leak(Box::new(InfraState::new())),
             sys,
+            app: a,
         })
     }
 }

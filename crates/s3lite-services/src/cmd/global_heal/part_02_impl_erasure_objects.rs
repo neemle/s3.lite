@@ -28,6 +28,7 @@ impl erasureObjects {
         let er = self;
         let heal = self.deps.heal;
         let ilm = self.deps.ilm;
+        let app = self.deps.app;
         let bgSeq = match self.deps.heal.background_heal_state.getHealSequenceByToken(bgHealingUUID).0 {
             Some(s) => s,
             None => return Err(anyhow!("no local healing sequence initialized, unable to heal the drive")),
@@ -293,7 +294,7 @@ impl erasureObjects {
                             let evt = evalActionFromLifecycle(&ctx, (**lc.as_ref().unwrap()).clone(), lr, rcfg.as_deref(), objInfo.clone()).await;
                             if evt.Action.DeleteRestored() { // if restored copy has expired,delete it synchronously
                                 if let Some(objLayer) = newObjectLayerFn() {
-                                    applyExpiryOnTransitionedObject(&ctx, objLayer, objInfo.clone(), evt.clone(), lcEventSrc_Heal).await;
+                                    applyExpiryOnTransitionedObject(app, &ctx, objLayer, objInfo.clone(), newLifecycleAuditEvent(lcEventSrc_Heal, evt.clone())).await;
                                 }
                                 false
                             } else if evt.Action.Delete() {

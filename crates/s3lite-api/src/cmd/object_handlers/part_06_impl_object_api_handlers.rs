@@ -408,7 +408,7 @@ impl objectAPIHandlers {
             getOpts.ServerSideEncryption = getSSE;
         }
 
-        dstOpts = match copyDstOpts(&ctx, r, &dstBucket, &dstObject, None).await {
+        dstOpts = match copyDstOpts(&self.app.buckets, &ctx, r, ObjRef { bucket: &dstBucket, object: &dstObject }, None).await {
             Ok(o) => o,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
@@ -997,7 +997,7 @@ impl objectAPIHandlers {
         let holdPerms = isPutActionAllowedTaggedWith(&self.auth(), &ctx, r, policy::PutObjectLegalHoldAction, PutTarget { atype, bucketName: &dstBucket, objectName: &dstObject, requestTags: None }).await;
 
         // apply default bucket configuration/governance headers for dest side.
-        let (retentionMode, retentionDate, legalHold, s3Err) = checkPutObjectLockAllowed(&ctx, r, &dstBucket, &dstObject, &getObjectInfo, retPerms, holdPerms, replicaTrusted).await;
+        let (retentionMode, retentionDate, legalHold, s3Err) = checkPutObjectLockAllowed(&self.app.buckets, &ctx, r, &dstBucket, &dstObject, &getObjectInfo, retPerms, holdPerms, replicaTrusted).await;
         if s3Err == ErrNone {
             applyReplicatedObjectLock(&mut srcInfo.UserDefined, storedLock.clone(), replicaTrusted,
                 retentionMode, retentionDate, legalHold,

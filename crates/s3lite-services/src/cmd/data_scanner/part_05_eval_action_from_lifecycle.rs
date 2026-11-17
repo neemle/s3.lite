@@ -66,22 +66,22 @@ fn ilmTraceAdapter<'a>(traceFn: &'a (dyn Fn(&str, Option<HashMap<String, String>
     move |event: &str, metadata: HashMap<String, String>, err: Option<&Error>| traceFn(event, Some(metadata), err)
 }
 
-pub fn applyTransitionRule(event: lifecycle::Event, src: lcEventSrc, obj: ObjectInfo) -> bool {
+pub fn applyTransitionRule(ilm: &IlmState, event: lifecycle::Event, src: lcEventSrc, obj: ObjectInfo) -> bool {
     if obj.DeleteMarker || obj.IsDir {
         return false;
     }
-    if let Some(ts) = app().ilm.transition_state.read().as_ref() {
+    if let Some(ts) = ilm.transition_state.read().as_ref() {
         ts.queueTransitionTask(obj, event, src);
     }
     true
 }
 
-pub async fn applyExpiryOnTransitionedObject(ctx: &Ctx, objLayer: Arc<dyn ObjectLayer>, obj: ObjectInfo, lcEvent: lifecycle::Event, src: lcEventSrc) -> bool {
-    let app = app();
+pub async fn applyExpiryOnTransitionedObject(app: &AppState, ctx: &Ctx, objLayer: Arc<dyn ObjectLayer>, obj: ObjectInfo, lae: lcAuditEvent) -> bool {
     let mut obj = obj;
+    let (lcEvent, src) = (lae.Event.clone(), lae.source);
     let timeILM = app.scanner.scanner_metrics.timeILM(lcEvent.Action);
-    if let Err(err) = expireTransitionedObject(app, ctx, objLayer, &mut obj, newLifecycleAuditEvent(src, lcEvent.clone())).await {
-        reportILMExpiryNotDone(ctx, &obj, lcEvent.clone(), src, Some(&err), &format!("transition-expiry{}", obj.Name), &ilmTraceAdapter(&*app.ilm.lifecycle_sys.trace(obj.clone())));
+    if let Err(err) = expireTransitionedObject(app, ctx, objLayer, &mut obj, lae).await {
+        reportILMExpiryNotDone(&app.ilm, ctx, &obj, lcEvent.clone(), src, Some(&err), &format!("transition-expiry{}", obj.Name), &ilmTraceAdapter(&*app.ilm.lifecycle_sys.trace(obj.clone())));
         return false;
     }
     timeILM(1);
@@ -90,8 +90,9 @@ pub async fn applyExpiryOnTransitionedObject(ctx: &Ctx, objLayer: Arc<dyn Object
     true
 }
 
-pub async fn applyExpiryOnNonTransitionedObjects(ctx: &Ctx, objLayer: Arc<dyn ObjectLayer>, obj: ObjectInfo, lcEvent: lifecycle::Event, src: lcEventSrc) -> bool {
-    let traceFn: Arc<dyn Fn(&str, Option<HashMap<String, String>>, Option<&Error>) + Send + Sync> = Arc::from(app().ilm.lifecycle_sys.trace(obj.clone()));
+pub async fn applyExpiryOnNonTransitionedObjects(app: &AppState, ctx: &Ctx, objLayer: Arc<dyn ObjectLayer>, obj: ObjectInfo, lae: lcAuditEvent) -> bool {
+    let (lcEvent, src) = (lae.Event.clone(), lae.source);
+    let traceFn: Arc<dyn Fn(&str, Option<HashMap<String, String>>, Option<&Error>) + Send + Sync> = Arc::from(app.ilm.lifecycle_sys.trace(obj.clone()));
     let mut opts = ObjectOptions {
         Expiration: ExpirationOptions { Expire: true, ..Default::default() },
         ..Default::default()
@@ -101,8 +102,8 @@ pub async fn applyExpiryOnNonTransitionedObjects(ctx: &Ctx, objLayer: Arc<dyn Ob
         opts.VersionID = obj.VersionID.clone();
     }
 
-    opts.Versioned = app().buckets.bucket_versioning_sys.PrefixEnabled(&obj.Bucket, &obj.Name).await;
-    opts.VersionSuspended = app().buckets.bucket_versioning_sys.PrefixSuspended(&obj.Bucket, &obj.Name).await;
+    opts.Versioned = app.buckets.bucket_versioning_sys.PrefixEnabled(&obj.Bucket, &obj.Name).await;
+    opts.VersionSuspended = app.buckets.bucket_versioning_sys.PrefixSuspended(&obj.Bucket, &obj.Name).await;
 
     // Purge every version of exactly this key, by version ID and under the
     // object lock, after the pools approved it on the versions they hold;
@@ -120,7 +121,7 @@ pub async fn applyExpiryOnNonTransitionedObjects(ctx: &Ctx, objLayer: Arc<dyn Ob
         withILMExpiryReplication(ctx, &mut opts, &obj.Bucket, &encodeDirObject(&obj.Name));
     }
 
-    let timeILM = app().scanner.scanner_metrics.timeILM(lcEvent.Action);
+    let timeILM = app.scanner.scanner_metrics.timeILM(lcEvent.Action);
 
     // The Go function uses a deferred closure reading the named result `ok`;
     // the body is run as an inner async block and the defer is applied afterwards.
@@ -130,11 +131,11 @@ pub async fn applyExpiryOnNonTransitionedObjects(ctx: &Ctx, objLayer: Arc<dyn Ob
         let err: Option<Error> = dres.as_ref().err().map(|e| OwnedErr(&e));
         if lcEvent.Action.DeleteAll() && (err.is_some() || purge.lock().Removed == 0) {
             let p = purge.lock().clone();
-            return deleteAllNotCompleted(ctx, obj.clone(), lcEvent.clone(), src, p, err, traceFn.clone()).await;
+            return deleteAllNotCompleted(&app.ilm, ctx, obj.clone(), lcEvent.clone(), src, p, err, traceFn.clone()).await;
         }
         if let Some(err) = err {
             // Assume it is still there, unless it is gone already.
-            if !reportILMExpiryNotDone(ctx, &obj, lcEvent.clone(), src, Some(&err), &format!("non-transition-expiry{}", obj.Name), &ilmTraceAdapter(&*traceFn)) {
+            if !reportILMExpiryNotDone(&app.ilm, ctx, &obj, lcEvent.clone(), src, Some(&err), &format!("non-transition-expiry{}", obj.Name), &ilmTraceAdapter(&*traceFn)) {
                 traceFn(ILMExpiry, None, None);
             }
             return false;
@@ -165,12 +166,12 @@ pub async fn applyExpiryOnNonTransitionedObjects(ctx: &Ctx, objLayer: Arc<dyn Ob
             _ => {}
         }
         // Notify object deleted event.
-        sendEvent(eventArgs {
+        sendEventTo(app, eventArgs {
             EventName: eventName,
             BucketName: dobj.Bucket.clone(),
             Object: dobj.clone(),
             UserAgent: "Internal: [ILM-Expiry]".to_string(),
-            Host: app().rt.local_node_name.read().clone(),
+            Host: app.rt.local_node_name.read().clone(),
             ..Default::default()
         });
 
@@ -206,6 +207,7 @@ pub const ilmPartial: &str = "ilm-partial";
 // reports other expiries. A refusal because a version is in a remote tier is
 // also logged, since it lasts until such versions can be purged.
 pub async fn deleteAllNotCompleted(
+    ilm: &IlmState,
     ctx: &Ctx,
     obj: ObjectInfo,
     lcEvent: lifecycle::Event,
@@ -223,7 +225,7 @@ pub async fn deleteAllNotCompleted(
     let err = err.unwrap();
     if purge.Started {
         let (reason, _) = ilmExpiryNotDone(Some(&err));
-        app().ilm.ilm_incomplete.add(&reason);
+        ilm.ilm_incomplete.add(&reason);
         let mut tags = newLifecycleAuditEvent(src, lcEvent.clone()).Tags();
         tags.insert("version-id".to_string(), purge.Latest.VersionID.clone());
         tags.insert(ilmVersionsRemoved.to_string(), purge.Removed.to_string());
@@ -256,15 +258,15 @@ pub async fn deleteAllNotCompleted(
         // Kept until tiered versions can be purged; see deleteAllVersions.
         ilmLogOnceIf(ctx, anyhow!("ILM expiry of all versions of {}/{} refused: a version is in a remote tier, and a purge of all versions does not remove tiered versions yet", obj.Bucket, obj.Name), &logID, &[]);
     }
-    if !reportILMExpiryNotDone(ctx, &obj, lcEvent, src, Some(&err), &logID, &ilmTraceAdapter(&*traceFn)) {
+    if !reportILMExpiryNotDone(ilm, ctx, &obj, lcEvent, src, Some(&err), &logID, &ilmTraceAdapter(&*traceFn)) {
         traceFn(ILMExpiry, None, None); // gone already
     }
     false
 }
 
 // Apply object, object version, restored object or restored object version action on the given object
-pub fn applyExpiryRule(event: lifecycle::Event, src: lcEventSrc, obj: ObjectInfo) {
-    if let Some(es) = app().ilm.expiry_state.read().as_ref() {
+pub fn applyExpiryRule(ilm: &IlmState, event: lifecycle::Event, src: lcEventSrc, obj: ObjectInfo) {
+    if let Some(es) = ilm.expiry_state.read().as_ref() {
         es.enqueueByDays(obj, event, src);
     }
 }

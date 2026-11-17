@@ -270,7 +270,7 @@ impl erasureServerPools {
         // A server may have been replaced by an older binary while the restore
         // was queued: such a server knows neither the restore lock nor the
         // staged commit.
-        if let Err(err) = nativeRestoreAvailable(self.deps.ilm, ctx).await {
+        if let Err(err) = nativeRestoreAvailable(self.deps.ilm, self.deps.notify, ctx).await {
             clearMarker();
             return Err(err);
         }

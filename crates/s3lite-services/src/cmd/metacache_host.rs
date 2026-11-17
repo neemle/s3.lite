@@ -2,7 +2,7 @@
 //! configuration systems and the lifecycle / replication trigger of the process, read from the state the host was
 //! built over on every call, because statics and services do not move into a library crate. One value serves every
 //! manager and every listing; nothing is installed process-wide. The node's manager is built over
-//! [`rootMetacacheHost`] (`infra.metacache`, the initial value of the process state itself); tests build their own
+//! [`metacacheOf`] (`infra.metacache`, installed while the process state is wired); tests build their own
 //! manager over their own host.
 #![allow(unused, dead_code)] #![warn(unused_must_use)]
 use super::*;
@@ -81,11 +81,13 @@ impl MetacacheHost for RootMetacacheHost {
     }
 
     fn trigger_expiry_and_repl(&self, ctx: &Ctx, o: &listPathOptions, entry: &mut metaCacheEntry) -> bool {
-        triggerExpiryAndRepl(ctx, o, entry)
+        triggerExpiryAndRepl(self.app, ctx, o, entry)
     }
 }
 
-/// The host of the listing cache of the running server.
-pub fn rootMetacacheHost() -> Arc<dyn MetacacheHost> {
-    Arc::new(RootMetacacheHost::of(app()))
+/// The listing cache manager of `app`, built over the host that reads that state on first use (the composition root
+/// installs it while wiring; the object layer dependencies find it there).
+pub fn metacacheOf(app: &'static AppState) -> Arc<metacacheManager> {
+    let mut slot = app.infra.metacache.write();
+    slot.get_or_insert_with(|| metacacheManager::new(Arc::new(RootMetacacheHost::of(app)))).clone()
 }

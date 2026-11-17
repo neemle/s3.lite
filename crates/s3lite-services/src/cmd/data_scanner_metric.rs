@@ -198,10 +198,10 @@ impl scannerMetrics {
     }
 
     /// getCurrentPaths returns the paths currently being processed.
-    pub fn getCurrentPaths(&self) -> Vec<String> {
+    pub fn getCurrentPaths(&self, rt: &RuntimeState) -> Vec<String> {
         let p = self;
         let mut res: Vec<String> = Vec::new();
-        let prefix = format!("{}/", app().rt.local_node_name.read());
+        let prefix = format!("{}/", rt.local_node_name.read());
         for (name, obj) in p.currentPaths.lock().iter() {
             // We are a bit paranoid, but better miss an entry than crash.
             let strptr = obj.name.load_full();
@@ -278,7 +278,7 @@ impl scannerMetrics {
         (*p.cycleInfo.lock()).as_ref().map(|ci| ci.clone())
     }
 
-    pub fn report(&self) -> madmin::ScannerMetrics {
+    pub fn report(&self, rt: &RuntimeState) -> madmin::ScannerMetrics {
         let p = self;
         let mut m = madmin::ScannerMetrics::default();
         let cycle = p.getCycle();
@@ -288,7 +288,7 @@ impl scannerMetrics {
             m.CurrentStarted = cycle.started;
         }
         m.CollectedAt = Timestamp::now();
-        m.ActivePaths = p.getCurrentPaths();
+        m.ActivePaths = p.getCurrentPaths(rt);
         m.LifeTimeOps = HashMap::with_capacity(scannerMetricLast as usize);
         for i in 0..(scannerMetricLast as u8) {
             let i = scannerMetric::from_u8(i);

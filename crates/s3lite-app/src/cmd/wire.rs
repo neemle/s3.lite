@@ -19,12 +19,15 @@ pub fn wire(app: App, ctx: Ctx) {
 
 /// Notification peer targets and the event notifier.
 fn wire_notifications(app: App) {
+    // The listing cache over the host of this state.
+    metacacheOf(app);
+
     // Initialize notification peer targets
     *app.notify.notification_sys.write() = Some(Arc::new(NewNotificationSys(app.rt.endpoints.read().clone(), app)));
 
     // Create new notification system
     if app.notify.event_notifier.read().is_none() {
-        *app.notify.event_notifier.write() = Some(Arc::new(NewEventNotifier(&GlobalContext, &app.notify)));
+        *app.notify.event_notifier.write() = Some(Arc::new(NewEventNotifier(&GlobalContext, app)));
     }
 }
 
@@ -53,23 +56,23 @@ fn wire_cluster_systems(app: App, ctx: &Ctx) {
 /// Policy, lifecycle, encryption, object lock, quota and versioning subsystems.
 fn wire_bucket_subsystems(app: App) {
     // Create new policy system.
-    *app.buckets.policy_sys.write() = Some(Arc::new(NewPolicySys()));
+    *app.buckets.policy_sys.write() = Some(Arc::new(NewPolicySysOver(&app.buckets.bucket_metadata_sys)));
 
     // Create new lifecycle system.
-    *app.ilm.lifecycle_sys.write() = Some(Arc::from(NewLifecycleSys()));
+    *app.ilm.lifecycle_sys.write() = Some(Arc::from(NewLifecycleSysOver(&app.buckets.bucket_metadata_sys, &app.tele, &app.rt)));
 
     // Create new bucket encryption subsystem
-    *app.buckets.bucket_sse_config_sys.write() = Some(Arc::from(NewBucketSSEConfigSys()));
+    *app.buckets.bucket_sse_config_sys.write() = Some(Arc::from(NewBucketSSEConfigSys(&app.buckets.bucket_metadata_sys)));
 
     // Create new bucket object lock subsystem
-    *app.buckets.bucket_object_lock_sys.write() = Some(Arc::new(NewBucketObjectLockSys()));
+    *app.buckets.bucket_object_lock_sys.write() = Some(Arc::new(NewBucketObjectLockSysOver(&app.buckets.bucket_metadata_sys)));
 
     // Create new bucket quota subsystem
-    *app.buckets.bucket_quota_sys.write() = Some(Arc::new(NewBucketQuotaSys()));
+    *app.buckets.bucket_quota_sys.write() = Some(Arc::new(NewBucketQuotaSysOver(&app.buckets.bucket_metadata_sys, app.buckets.bucket_storage_cache.clone())));
 
     // Create new bucket versioning subsystem
     if app.buckets.bucket_versioning_sys.read().is_none() {
-        *app.buckets.bucket_versioning_sys.write() = Some(Arc::new(NewBucketVersioningSys()));
+        *app.buckets.bucket_versioning_sys.write() = Some(Arc::new(NewBucketVersioningSysOver(&app.buckets.bucket_metadata_sys, &app.rt)));
     }
 }
 

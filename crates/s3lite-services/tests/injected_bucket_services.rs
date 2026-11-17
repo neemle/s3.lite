@@ -54,13 +54,13 @@ fn an_event_goes_to_the_listeners_of_the_notification_context_it_is_sent_to() {
     use s3lite_services::internal::{event, pubsub};
     run(async {
         let st = leaked_state();
-        st.notify.event_notifier.svc_set(Some(Arc::new(NewEventNotifier(&s3lite_ctx::Ctx::background(), &st.notify))));
+        st.notify.event_notifier.svc_set(Some(Arc::new(NewEventNotifier(&s3lite_ctx::Ctx::background(), st))));
         let (tx, mut rx) = tokio::sync::mpsc::channel(4);
         let mask = pubsub::MaskFromMaskable(&event::ObjectCreatedPut);
         st.notify.http_listen.Subscribe(mask, tx, tokio_util::sync::CancellationToken::new(), None).unwrap();
 
         let args = eventArgs { EventName: event::ObjectCreatedPut, BucketName: "b".into(), ..Default::default() };
-        sendEventTo(&st.notify, args);
+        sendEventTo(st, args);
 
         let ev = rx.try_recv().expect("the listener of the given context got the event");
         assert_eq!(ev.EventName, event::ObjectCreatedPut);

@@ -291,7 +291,7 @@ fn triggerBlockOn<F: std::future::Future>(f: F) -> F::Output {
 
 // triggerExpiryAndRepl applies lifecycle and replication actions on the listing
 // It returns true if the listing is non-versioned and the given object is expired.
-pub fn triggerExpiryAndRepl(ctx: &Ctx, o: &listPathOptions, obj: &mut metaCacheEntry) -> bool {
+pub fn triggerExpiryAndRepl(app: &AppState, ctx: &Ctx, o: &listPathOptions, obj: &mut metaCacheEntry) -> bool {
     let mut skip = false;
     let versioned = o.Versioning.is_some() && o.Versioning.as_ref().unwrap().Versioned(&obj.name);
 
@@ -324,7 +324,7 @@ pub fn triggerExpiryAndRepl(ctx: &Ctx, o: &listPathOptions, obj: &mut metaCacheE
         if let Some(lc) = &o.Lifecycle {
             let evt = triggerBlockOn(evalActionFromLifecycle(ctx, (**lc).clone(), o.Retention.clone(), o.Replication.Config.as_ref(), objInfo.clone()));
             if evt.Action.Delete() {
-                if let Some(es) = app().ilm.expiry_state.read().as_ref() {
+                if let Some(es) = app.ilm.expiry_state.read().as_ref() {
                     es.enqueueByDays(objInfo.clone(), evt.clone(), lcEventSrc_s3ListObjects);
                 }
                 if !evt.Action.DeleteRestored() {

@@ -139,15 +139,15 @@ impl restoreCapabilityPeer for restorePeerClient {
 // positive answer for restoreCapabilityTTL while the connections to all
 // servers stay the same. A negative answer is not cached.
 pub struct restoreCapabilityGate {
-    pub peers: Box<dyn Fn() -> Vec<Arc<dyn restoreCapabilityPeer>> + Send + Sync>,
+    pub peers: Box<dyn Fn(&NotifyState) -> Vec<Arc<dyn restoreCapabilityPeer>> + Send + Sync>,
 
     pub turn: tokio::sync::Semaphore, // one check at a time (chan struct{} of capacity 1)
     pub state: parking_lot::Mutex<(Option<std::time::Instant>, Vec<String>)>, // checked, keys
 }
 
 
-pub fn notificationRestorePeers() -> Vec<Arc<dyn restoreCapabilityPeer>> {
-    let sys = match app().notify.notification_sys.as_ref() {
+pub fn notificationRestorePeers(notify: &NotifyState) -> Vec<Arc<dyn restoreCapabilityPeer>> {
+    let sys = match notify.notification_sys.as_ref() {
         None => return Vec::new(),
         Some(s) => s,
     };
@@ -161,12 +161,12 @@ pub fn notificationRestorePeers() -> Vec<Arc<dyn restoreCapabilityPeer>> {
 // nativeRestoreAvailable returns an error that wraps
 // errNativeRestoreUnavailable, and says why, unless every other server of
 // the cluster supports native restore.
-pub async fn nativeRestoreAvailable(ilm: &IlmState, ctx: &Ctx) -> Result<()> {
-    ilm.restore_capability.check(ctx).await
+pub async fn nativeRestoreAvailable(ilm: &IlmState, notify: &NotifyState, ctx: &Ctx) -> Result<()> {
+    ilm.restore_capability.check(notify, ctx).await
 }
 
 impl restoreCapabilityGate {
-    pub async fn check(&self, ctx: &Ctx) -> Result<()> {
+    pub async fn check(&self, notify: &NotifyState, ctx: &Ctx) -> Result<()> {
         let g = self;
         // One deadline covers the wait for another check and the questions.
         let ctx = ctx.with_timeout(restoreCapabilityTimeout); let cancel = ctx.clone();
@@ -182,7 +182,7 @@ impl restoreCapabilityGate {
 
         // Read the connections only now: one may have changed while this check
         // waited for another. A server that is not connected is named.
-        let peers = (g.peers)();
+        let peers = (g.peers)(notify);
         let connections = || -> Result<Vec<String>> {
             let mut keys: Vec<String> = vec![String::new(); peers.len()];
             for (i, p) in peers.iter().enumerate() {

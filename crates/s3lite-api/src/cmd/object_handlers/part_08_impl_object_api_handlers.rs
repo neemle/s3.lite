@@ -377,7 +377,7 @@ impl objectAPIHandlers {
                         hdrs = entryReq.Header.clone();
                     }
 
-                    let mut opts = putOpts(&entryCtx, &bucket, &object, &versionID, &hdrs, Some(metadata.clone()), entryTrusted).await?;
+                    let mut opts = putOpts(&app.buckets, &entryCtx, &bucket, &object, &versionID, &hdrs, Some(metadata.clone()), entryTrusted).await?;
 
                     opts.MTime = info.ModTime;
                     if opts.MTime.unix() <= 0 {
@@ -385,7 +385,7 @@ impl objectAPIHandlers {
                     }
                     opts.IndexCB = idxCb;
 
-                    let (retentionMode, retentionDate, legalHold, s3err) = checkPutObjectLockAllowed(&entryCtx, &entryReq, &bucket, &object, &getObjectInfo, retPerms.clone(), holdPerms.clone(), replicaTrusted).await;
+                    let (retentionMode, retentionDate, legalHold, s3err) = checkPutObjectLockAllowed(&app.buckets, &entryCtx, &entryReq, &bucket, &object, &getObjectInfo, retPerms.clone(), holdPerms.clone(), replicaTrusted).await;
                     if s3err == ErrNone && retentionMode.Valid() {
                         metadata.insert(xhttp::AmzObjectLockMode.to_lowercase(), retentionMode.to_string());
                         metadata.insert(xhttp::AmzObjectLockRetainUntilDate.to_lowercase(), amztime::ISO8601Format(retentionDate.Time.unwrap_or_default()));

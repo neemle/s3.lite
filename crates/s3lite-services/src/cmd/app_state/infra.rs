@@ -29,9 +29,9 @@ s3lite_state::state_struct! {
     let (tx, rx) = mpsc::channel::<()>(1);
     (tx, Arc::new(tokio::sync::Mutex::new(rx)))
 });
-        /// The listing cache manager of this node, over the host that reads the process state.
+        /// The listing cache manager of this node, over the host that reads the process state (installed by `metacacheOf`).
         /// Was `static localMetacacheMgr` (of the metacache crate).
-        pub metacache: LazyLock<Arc<metacacheManager>> = LazyLock::new(|| metacacheManager::new(rootMetacacheHost()));
+        pub metacache: Svc<metacacheManager> = Svc::new();
         /// Was `static globalDeleteOperationTimeout`.
         pub delete_operation_timeout: LazyLock<Arc<dynamicTimeout>> = LazyLock::new(newDeleteOperationTimeout);
         /// Listing recovery has its own failure history and a five-second caller budget.
@@ -84,5 +84,13 @@ s3lite_state::state_struct! {
         /// globalLockGridStart is a channel that will block startup of lock grid connections until closed.
         /// Was `static globalLockGridStart`.
         pub lock_grid_start: LazyLock<tokio_util::sync::CancellationToken> = LazyLock::new(tokio_util::sync::CancellationToken::new);
+    }
+}
+
+impl InfraState {
+    /// The listing cache manager of this node (installed while the state is wired, see `metacacheOf`); an unwired
+    /// state answers with the typed `NotInitialized` panic like every empty service slot.
+    pub fn metacache(&self) -> Arc<metacacheManager> {
+        self.metacache.svc_arc().unwrap_or_else(|e| std::panic::panic_any(e))
     }
 }

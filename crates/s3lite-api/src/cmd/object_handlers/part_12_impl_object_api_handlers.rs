@@ -78,7 +78,7 @@ impl objectAPIHandlers {
         // x-amz-* request headers, and this synthesized header is never signed.
         r.Header.Set(xhttp::AmzObjectTagging, &tagsStr);
 
-        let opts = match getOpts(&ctx, r, &bucket, &object).await {
+        let opts = match getOpts(&self.app.buckets, &ctx, r, &bucket, &object).await {
             Ok(o) => o,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
@@ -222,7 +222,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        let mut opts = match getOpts(&ctx, r, &bucket, &object).await {
+        let mut opts = match getOpts(&self.app.buckets, &ctx, r, &bucket, &object).await {
             Ok(o) => o,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);

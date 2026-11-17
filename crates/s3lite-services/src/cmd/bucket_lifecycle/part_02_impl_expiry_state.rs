@@ -92,12 +92,12 @@ impl expiryState {
                     };
                     if let Some(v) = v.as_any().downcast_ref::<expiryTask>() {
                         if v.objInfo.TransitionedObject.Status != "" {
-                            applyExpiryOnTransitionedObject(&es.ctx, es.objAPI.clone(), v.objInfo.clone(), v.event.clone(), v.src).await;
+                            applyExpiryOnTransitionedObject(es.app, &es.ctx, es.objAPI.clone(), v.objInfo.clone(), newLifecycleAuditEvent(v.src, v.event.clone())).await;
                         } else {
-                            applyExpiryOnNonTransitionedObjects(&es.ctx, es.objAPI.clone(), v.objInfo.clone(), v.event.clone(), v.src).await;
+                            applyExpiryOnNonTransitionedObjects(es.app, &es.ctx, es.objAPI.clone(), v.objInfo.clone(), newLifecycleAuditEvent(v.src, v.event.clone())).await;
                         }
                     } else if let Some(v) = v.as_any().downcast_ref::<noncurrentVersionsTask>() {
-                        deleteObjectVersions(&*es.objAPI, &v.bucket, v.versions.clone(), &v.events).await;
+                        deleteObjectVersions(es.app, &*es.objAPI, &v.bucket, v.versions.clone(), &v.events).await;
                     } else if let Some(v) = v.as_any().downcast_ref::<jentry>() {
                         let z = es.objAPI.as_any().downcast_ref::<erasureServerPools>();
                         if z.is_none() {

@@ -144,7 +144,7 @@ impl objectAPIHandlers {
             getOpts.ServerSideEncryption = encrypt::SSE(srcOpts.ServerSideEncryption.clone());
         }
 
-        dstOpts = match copyDstOpts(&ctx, r, &dstBucket, &dstObject, None).await {
+        dstOpts = match copyDstOpts(&self.app.buckets, &ctx, r, ObjRef { bucket: &dstBucket, object: &dstObject }, None).await {
             Ok(o) => o,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
@@ -415,7 +415,7 @@ impl objectAPIHandlers {
             }
         };
 
-        dstOpts = match copyDstOpts(&ctx, r, &dstBucket, &dstObject, Some(mi.UserDefined.clone())).await {
+        dstOpts = match copyDstOpts(&self.app.buckets, &ctx, r, ObjRef { bucket: &dstBucket, object: &dstObject }, Some(mi.UserDefined.clone())).await {
             Ok(o) => o,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);

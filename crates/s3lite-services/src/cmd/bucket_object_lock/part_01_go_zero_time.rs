@@ -203,7 +203,7 @@ pub async fn enforceRetentionBypassForDelete(ctx: &Ctx, r: &Request, bucket: &st
 // with the object-lock condition keys derived from the requested retention.
 // The keys come from the request, not from the stored version, so the
 // handler can decide s3:PutObjectRetention before reading any object state.
-pub async fn isRetentionActionAllowed(action: policy::Action, bucket: &str, object: &str, objRetention: &objectlock::ObjectRetention, r: &Request, cred: &auth::Credentials, owner: bool) -> bool {
+pub async fn isRetentionActionAllowed(iam: &IamState, action: policy::Action, bucket: &str, object: &str, objRetention: &objectlock::ObjectRetention, r: &Request, cred: &auth::Credentials, owner: bool) -> bool {
     if cred.AccessKey == "" {
         return false;
     }
@@ -230,7 +230,7 @@ pub async fn isRetentionActionAllowed(action: policy::Action, bucket: &str, obje
         }
     }
     conditions.insert("object-lock-remaining-retention-days".to_string(), vec![days.to_string()]);
-    app().iam.iam_sys.IsAllowed(policy::Args {
+    iam.iam_sys.IsAllowed(policy::Args {
         AccountName: cred.AccessKey.clone(),
         Groups: cred.Groups.clone(),
         Action: action,
@@ -250,7 +250,7 @@ pub async fn isRetentionActionAllowed(action: policy::Action, bucket: &str, obje
 // GOVERNANCE retention may be shortened, removed or have its mode changed only
 // with the bypass header and s3:BypassGovernanceRetention. Unexpired
 // COMPLIANCE retention may only be extended.
-pub async fn enforceRetentionBypassForPut(ctx: &Ctx, r: &Request, oi: &ObjectInfo, objRetention: &objectlock::ObjectRetention, cred: &auth::Credentials, owner: bool) -> Result<()> {
+pub async fn enforceRetentionBypassForPut(iam: &IamState, ctx: &Ctx, r: &Request, oi: &ObjectInfo, objRetention: &objectlock::ObjectRetention, cred: &auth::Credentials, owner: bool) -> Result<()> {
     let ret = objectlock::GetObjectRetentionMeta(&oi.UserDefined);
     if !ret.Mode.Valid() {
         return Ok(());
@@ -276,7 +276,7 @@ pub async fn enforceRetentionBypassForPut(ctx: &Ctx, r: &Request, oi: &ObjectInf
         if !objectlock::IsObjectLockGovernanceBypassSet(&r.Header) {
             return Err(ObjectLocked { Bucket: oi.Bucket.clone(), Object: oi.Name.clone(), VersionID: oi.VersionID.clone(), ..Default::default() }.into());
         }
-        if !isRetentionActionAllowed(policy::BypassGovernanceRetentionAction, &oi.Bucket, &oi.Name, objRetention, r, cred, owner).await {
+        if !isRetentionActionAllowed(iam, policy::BypassGovernanceRetentionAction, &oi.Bucket, &oi.Name, objRetention, r, cred, owner).await {
             return Err(AuthTokenError::Authentication.into());
         }
         Ok(())

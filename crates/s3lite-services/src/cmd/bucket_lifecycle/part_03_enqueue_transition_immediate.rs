@@ -139,7 +139,7 @@ pub async fn expireTransitionedObject(app: &AppState, ctx: &Ctx, objectAPI: Arc<
         objInfo.VersionID = opts.VersionID.clone();
     }
     // Notify object deleted event.
-    sendEvent(eventArgs {
+    sendEventTo(app, eventArgs {
         EventName: eventName,
         BucketName: oi.Bucket.clone(),
         Object: objInfo,

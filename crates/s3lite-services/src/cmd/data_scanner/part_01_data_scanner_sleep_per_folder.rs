@@ -123,8 +123,8 @@ pub async fn readBackgroundHealInfo(rt: &RuntimeState, ctx: &Ctx, objAPI: Arc<dy
     info
 }
 
-pub async fn saveBackgroundHealInfo(ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, info: backgroundHealInfo) {
-    if app().rt.is_erasure_sd.load(std::sync::atomic::Ordering::SeqCst) {
+pub async fn saveBackgroundHealInfo(rt: &RuntimeState, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, info: backgroundHealInfo) {
+    if rt.is_erasure_sd.load(std::sync::atomic::Ordering::SeqCst) {
         return;
     }
 
@@ -196,7 +196,7 @@ pub async fn runDataScanner(svc: ScannerService, ctx: Ctx, objAPI: Arc<dyn Objec
                         newHealInfo.BitrotStartTime = Timestamp::now();
                         newHealInfo.BitrotStartCycle = cycleInfo.current;
                     }
-                    saveBackgroundHealInfo(&ctx, objAPI.clone(), newHealInfo).await;
+                    saveBackgroundHealInfo(svc.rt, &ctx, objAPI.clone(), newHealInfo).await;
                 }
 
                 // Wait before starting next cycle and wait on startup.

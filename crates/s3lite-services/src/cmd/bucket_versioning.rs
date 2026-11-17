@@ -90,8 +90,3 @@ pub fn NewBucketVersioningSysOver(meta: BucketMetaSlot, rt: &'static RuntimeStat
     BucketVersioningSys { meta, rt }
 }
 
-// NewBucketVersioningSys - creates the versioning system, reading through the bucket metadata system of the process.
-pub fn NewBucketVersioningSys() -> BucketVersioningSys {
-    let a = app();
-    NewBucketVersioningSysOver(&a.buckets.bucket_metadata_sys, &a.rt)
-}

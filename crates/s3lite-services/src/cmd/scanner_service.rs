@@ -26,13 +26,15 @@ pub struct ScannerService {
     pub rt: &'static RuntimeState,
     /// The trace bus the scan publishes to.
     pub tele: &'static TeleState,
+    /// The process state, for the lifecycle, versioning and event contexts the scan acts through.
+    pub app: &'static AppState,
 }
 
 impl ScannerService {
     /// The service over a process state.
     pub fn of(app: &'static AppState) -> Self {
         Self { scanner: &app.scanner, heal: &app.heal, leader_lock: &app.infra.leader_lock,
-            host: RootXlStorageHost::of(app), rt: &app.rt, tele: &app.tele }
+            host: RootXlStorageHost::of(app), rt: &app.rt, tele: &app.tele, app }
     }
 
     /// Sleeps `base` times the scanner sleeper factor and records the time the scanner yielded.

@@ -5,18 +5,19 @@ use crate::prelude::*;
 use crate::internal::bucket::encryption as sse;
 
 // BucketSSEConfigSys - in-memory cache of bucket encryption config
-#[derive(Debug, Clone, Default)]
-pub struct BucketSSEConfigSys {}
+pub struct BucketSSEConfigSys {
+    meta: BucketMetaSlot,
+}
 
-// NewBucketSSEConfigSys - Creates an empty in-memory bucket encryption configuration cache
-pub fn NewBucketSSEConfigSys() -> Box<BucketSSEConfigSys> {
-    Box::new(BucketSSEConfigSys {})
+// NewBucketSSEConfigSys - Creates the bucket encryption configuration system over the bucket metadata system.
+pub fn NewBucketSSEConfigSys(meta: BucketMetaSlot) -> Box<BucketSSEConfigSys> {
+    Box::new(BucketSSEConfigSys { meta })
 }
 
 impl BucketSSEConfigSys {
     // Get - gets bucket encryption config for the given bucket.
     pub async fn Get(&self, bucket: &str) -> Result<Option<sse::BucketSSEConfig>> {
-        let (sseCfg, _) = app().buckets.bucket_metadata_sys.GetSSEConfig(bucket).await?;
+        let (sseCfg, _) = self.meta.GetSSEConfig(bucket).await?;
         Ok(Some((*sseCfg).clone()))
     }
 }

@@ -83,7 +83,7 @@ impl NotificationSys {
         self.app.notify.event_notifier.RemoveNotification(bucketName);
         self.app.tele.bucket_conn_stats.delete(bucketName);
         self.app.tele.bucket_http_stats.delete(bucketName);
-        self.app.infra.metacache.deleteBucketCache(bucketName).await;
+        self.app.infra.metacache().deleteBucketCache(bucketName).await;
 
         let ng = WithNPeers(sys.peerClients.len());
         for (idx, client) in sys.peerClients.iter().enumerate() {

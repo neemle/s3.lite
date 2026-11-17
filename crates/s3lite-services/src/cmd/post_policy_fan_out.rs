@@ -23,7 +23,7 @@ pub struct fanOutOptions {
 // fanOutPutObject takes an input source reader and fans out multiple PUT operations
 // based on the incoming fan-out request, a context cancellation by the caller
 // would ensure all fan-out operations are canceled.
-pub async fn fanOutPutObject(ctx: &Ctx, bucket: &str, objectAPI: Arc<dyn ObjectLayer>, fanOutEntries: &[s3c::PutObjectFanOutEntry], fanOutBuf: &[u8], opts: &fanOutOptions) -> (Vec<ObjectInfo>, Vec<Option<Error>>) {
+pub async fn fanOutPutObject(buckets: &BucketsState, ctx: &Ctx, bucket: &str, objectAPI: Arc<dyn ObjectLayer>, fanOutEntries: &[s3c::PutObjectFanOutEntry], fanOutBuf: &[u8], opts: &fanOutOptions) -> (Vec<ObjectInfo>, Vec<Option<Error>>) {
     let mut errs: Vec<Option<Error>> = (0..fanOutEntries.len()).map(|_| None).collect();
     let mut objInfos: Vec<ObjectInfo> = vec![ObjectInfo::default(); fanOutEntries.len()];
 
@@ -101,8 +101,8 @@ pub async fn fanOutPutObject(ctx: &Ctx, bucket: &str, objectAPI: Arc<dyn ObjectL
                 }
 
                 let objInfo = ObjectLayer::PutObject(&*objectAPI, ctx, ObjectRef::new(bucket, &req.Key), reader, ObjectOptions {
-                    Versioned: app().buckets.bucket_versioning_sys.PrefixEnabled(bucket, &req.Key).await,
-                    VersionSuspended: app().buckets.bucket_versioning_sys.PrefixSuspended(bucket, &req.Key).await,
+                    Versioned: buckets.bucket_versioning_sys.PrefixEnabled(bucket, &req.Key).await,
+                    VersionSuspended: buckets.bucket_versioning_sys.PrefixSuspended(bucket, &req.Key).await,
                     UserDefined: userDefined,
                     ..Default::default()
                 }).await;

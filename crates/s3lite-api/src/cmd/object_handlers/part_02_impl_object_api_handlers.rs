@@ -41,7 +41,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        let mut opts = match getOpts(&ctx, r, bucket, object).await {
+        let mut opts = match getOpts(&self.app.buckets, &ctx, r, bucket, object).await {
             Ok(o) => o,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
@@ -94,7 +94,7 @@ impl objectAPIHandlers {
             ctx = nctx;
             *r = nr;
             if trusted {
-                opts = match getOpts(&ctx, r, bucket, object).await {
+                opts = match getOpts(&self.app.buckets, &ctx, r, bucket, object).await {
                     Ok(o) => o,
                     Err(err) => {
                         writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
@@ -284,10 +284,10 @@ impl objectAPIHandlers {
                     }
                 };
                 let event = evalActionFromLifecycle(&ctx, lc.clone(), rcfg, replcfg.as_ref(), objInfo.clone()).await;
-                let (expiryInfo, event) = recheckReadExpiry(&ctx, &objectAPI, objInfo.clone(), event).await;
+                let (expiryInfo, event) = recheckReadExpiry(self.app, &ctx, &objectAPI, objInfo.clone(), event).await;
                 if event.Action.Delete() {
                     // apply whatever the expiry rule is.
-                    applyExpiryRule(event.clone(), lcEventSrc_s3GetObject, expiryInfo);
+                    applyExpiryRule(&self.app.ilm, event.clone(), lcEventSrc_s3GetObject, expiryInfo);
                     if !event.Action.DeleteRestored() {
                         // If the ILM action is not on restored object return error.
                         writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrNoSuchKey), &r.URL);

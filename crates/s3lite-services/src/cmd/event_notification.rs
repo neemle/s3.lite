@@ -17,18 +17,19 @@ pub struct EventNotifier {
     pub RWMutex: RWMutex<()>,
     pub targetList: Arc<event::TargetList>,
     pub bucketRulesMap: RWMutex<HashMap<String, event::RulesMap>>,
-    // The notification context holding the configured notification targets.
-    pub notify: &'static NotifyState,
+    // The process state: the notification context holding the configured notification targets, the site region,
+    // the API config and the server endpoint of the events.
+    pub app: &'static AppState,
 }
 
 // NewEventNotifier - creates new event notification object.
-pub fn NewEventNotifier(ctx: &Ctx, notify: &'static NotifyState) -> EventNotifier {
+pub fn NewEventNotifier(ctx: &Ctx, app: &'static AppState) -> EventNotifier {
     // targetList/bucketRulesMap/bucketRemoteTargetRulesMap are populated by NotificationSys.InitBucketTargets()
     EventNotifier {
         RWMutex: RWMutex::new(()),
         targetList: event::NewTargetList(ctx),
         bucketRulesMap: RWMutex::new(HashMap::new()),
-        notify,
+        app,
     }
 }
 
@@ -38,7 +39,7 @@ impl EventNotifier {
         let evnot = self;
         let mut arns: Vec<String> = vec![];
         // TODO(port): Go `evnot == nil` check; receiver is never nil in Rust
-        let region = app().cfg.site.read().Region();
+        let region = evnot.app.cfg.site.read().Region();
         for (tid, _) in evnot.targetList.TargetMap() {
             // httpclient target is part of ListenNotification
             // which doesn't need to be listed as part of the ARN list
@@ -60,7 +61,7 @@ impl EventNotifier {
             None => return,
             Some(c) => c,
         };
-        let region = app().cfg.site.read().Region();
+        let region = evnot.app.cfg.site.read().Region();
         let mut config = (**config).clone();
         config.SetRegion(&region);
         if let Err(err) = config.Validate(&region, &evnot.targetList) {
@@ -85,7 +86,7 @@ impl EventNotifier {
             return Err(PeerError::ServerNotInitialized.into());
         }
 
-        evnot.targetList.Add(evnot.notify.notify_target_list.Targets())?;
+        evnot.targetList.Add(evnot.app.notify.notify_target_list.Targets())?;
         let _ = evnot.targetList.Init(std::thread::available_parallelism().map(std::num::NonZero::get).unwrap_or(1)); // TODO: make this configurable (y4m4)
         Ok(())
     }
@@ -137,7 +138,7 @@ impl EventNotifier {
         }
 
         // If S3LITE_API_SYNC_EVENTS is set, send events synchronously.
-        evnot.targetList.Send(args.ToEvent(true), targetIDSet, app().cfg.api_config.isSyncEventsEnabled());
+        evnot.targetList.Send(args.ToEvent(evnot.app, true), targetIDSet, evnot.app.cfg.api_config.isSyncEventsEnabled());
     }
 }
 
@@ -154,7 +155,7 @@ pub struct eventArgs {
 
 impl eventArgs {
     // ToEvent - converts to notification event.
-    pub fn ToEvent(&self, escape: bool) -> event::Event {
+    pub fn ToEvent(&self, app: &AppState, escape: bool) -> event::Event {
         let args = self;
         let eventTime = UTCNow();
         let mut uniqueID = format!("{:X}", eventTime.timestamp_nanos_opt().unwrap_or(0));
@@ -168,7 +169,6 @@ impl eventArgs {
             ("x-amz-request-id".to_string(), get(&args.RespElements, "requestId")),
             ("x-amz-id-2".to_string(), get(&args.RespElements, "nodeId")),
             ("x-minio-origin-endpoint".to_string(), (|| -> String {
-                let app = app();
                 if *app.rt.srv_endpoint.read() != "" {
                     return app.rt.srv_endpoint.read().clone();
                 }
@@ -241,11 +241,12 @@ impl eventArgs {
 
 // sendEvent publishes an event to the listeners and the notification targets of the process.
 pub fn sendEvent(args: eventArgs) {
-    sendEventTo(&app().notify, args)
+    sendEventTo(app(), args)
 }
 
 // sendEventTo publishes an event to the listeners and the notification targets of the given notification context.
-pub fn sendEventTo(notify: &NotifyState, mut args: eventArgs) {
+pub fn sendEventTo(app: &AppState, mut args: eventArgs) {
+    let notify = &app.notify;
     // avoid generating a notification for REPLICA creation event.
     if args.ReqParams.contains_key(xhttp::SrvSourceReplicationRequest) {
         return;
@@ -258,7 +259,7 @@ pub fn sendEventTo(notify: &NotifyState, mut args: eventArgs) {
     crypto::RemoveInternalEntries(&mut args.Object.UserDefined);
 
     if notify.http_listen.NumSubscribers(pubsub::MaskFromMaskable(&args.EventName)) > 0 {
-        notify.http_listen.Publish(args.ToEvent(false));
+        notify.http_listen.Publish(args.ToEvent(app, false));
     }
 
     notify.event_notifier.Send(args);

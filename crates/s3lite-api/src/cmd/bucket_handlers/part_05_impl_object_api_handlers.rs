@@ -417,7 +417,7 @@ impl objectAPIHandlers {
         });
 
         let mut opts: ObjectOptions;
-        opts = match putOptsFromReq(&ctx, r, &bucket, &object, Some(metadata.clone())).await {
+        opts = match putOptsFromReq(&self.app.buckets, &ctx, r, ObjRef { bucket: &bucket, object: &object }, Some(metadata.clone())).await {
             Ok(o) => o,
             Err(err) => {
                 writeErrorResponseHeadersOnly(w, toAPIError(&ctx, err));
@@ -425,7 +425,7 @@ impl objectAPIHandlers {
             }
         };
         if isDirObject(&object) {
-            let (_, _, _, s3Err) = checkPutObjectLockAllowed(&ctx, r, &bucket, &object, &g23_get_object_info_fn(objectAPI.clone(), None, false), ErrNone, ErrNone, false).await;
+            let (_, _, _, s3Err) = checkPutObjectLockAllowed(&self.app.buckets, &ctx, r, &bucket, &object, &g23_get_object_info_fn(objectAPI.clone(), None, false), ErrNone, ErrNone, false).await;
             if s3Err != ErrNone {
                 writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Err), &r.URL);
                 return;
@@ -567,10 +567,10 @@ impl objectAPIHandlers {
 
                 let mut done = false;
                 if fanOutEntries.len() < concurrentSize {
-                    (objInfos, errs) = fanOutPutObject(&ctx, &bucket, objectAPI.clone(), &fanOutEntries, &buf[..n as usize], &fanOutOpts).await;
+                    (objInfos, errs) = fanOutPutObject(&self.app.buckets, &ctx, &bucket, objectAPI.clone(), &fanOutEntries, &buf[..n as usize], &fanOutOpts).await;
                     done = true;
                 } else {
-                    (objInfos, errs) = fanOutPutObject(&ctx, &bucket, objectAPI.clone(), &fanOutEntries[..concurrentSize], &buf[..n as usize], &fanOutOpts).await;
+                    (objInfos, errs) = fanOutPutObject(&self.app.buckets, &ctx, &bucket, objectAPI.clone(), &fanOutEntries[..concurrentSize], &buf[..n as usize], &fanOutOpts).await;
                     fanOutEntries = fanOutEntries[concurrentSize..].to_vec();
                 }
 

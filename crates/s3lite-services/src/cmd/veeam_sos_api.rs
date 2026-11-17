@@ -154,8 +154,15 @@ pub fn isVeeamClient(ctx: &Ctx) -> bool {
     ri.is_some() && ri.unwrap().UserAgent.contains(veeamAgentSubstr)
 }
 
-pub async fn veeamSOSAPIHeadObject(ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
-    match veeamSOSAPIGetObject(ctx, bucket, object, None, opts).await {
+/// What the SOS API answers read: the quota system of the bucket state and the object layer the capacity comes from.
+#[derive(Clone, Copy)]
+pub struct VeeamHost<'a> {
+    pub buckets: &'a BucketsState,
+    pub api: &'a dyn ObjectLayer,
+}
+
+pub async fn veeamSOSAPIHeadObject(host: VeeamHost<'_>, ctx: &Ctx, obj: ObjRef<'_>, opts: ObjectOptions) -> Result<ObjectInfo> {
+    match veeamSOSAPIGetObject(host, ctx, obj, None, opts).await {
         Ok(mut gr) => {
             let _ = gr.Close(); // Go ignores the returned error
             Ok(gr.ObjInfo.clone())
@@ -164,7 +171,8 @@ pub async fn veeamSOSAPIHeadObject(ctx: &Ctx, bucket: &str, object: &str, opts: 
     }
 }
 
-pub async fn veeamSOSAPIGetObject(ctx: &Ctx, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, opts: ObjectOptions) -> Result<GetObjectReader> {
+pub async fn veeamSOSAPIGetObject(host: VeeamHost<'_>, ctx: &Ctx, obj: ObjRef<'_>, rs: Option<&HTTPRangeSpec>, opts: ObjectOptions) -> Result<GetObjectReader> {
+    let ObjRef { bucket, object } = obj;
     let buf: Vec<u8>;
     match object {
         systemXMLObject => {
@@ -181,14 +189,9 @@ pub async fn veeamSOSAPIGetObject(ctx: &Ctx, bucket: &str, object: &str, rs: Opt
             buf = encodeResponse(&si);
         }
         capacityXMLObject => {
-            let objAPI = newObjectLayerFn();
-            if objAPI.is_none() {
-                return Err(anyhow::Error::new(PeerError::ServerNotInitialized));
-            }
-            let objAPI = objAPI.unwrap();
-
-            let q = app().buckets.bucket_quota_sys.Get(ctx, bucket).await.unwrap_or(None);
-            let binfo = app().buckets.bucket_quota_sys.GetBucketUsageInfo(ctx, bucket).await;
+            let objAPI = host.api;
+            let q = host.buckets.bucket_quota_sys.Get(ctx, bucket).await.unwrap_or(None);
+            let binfo = host.buckets.bucket_quota_sys.GetBucketUsageInfo(ctx, bucket).await;
 
             let mut ci = capacityInfo {
                 Used: binfo.Size as i64,

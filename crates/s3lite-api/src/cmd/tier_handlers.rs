@@ -230,7 +230,7 @@ impl adminAPIHandlers {
             }
         };
 
-        let mut tierStats = dui.tierStats();
+        let mut tierStats = dui.tierStats(&self.app.tiers);
         let dailyStats = self.app.notify.notification_sys.GetLastDayTierStats(&ctx).await;
         tierStats = dailyStats.addToTierInfo(tierStats);
 

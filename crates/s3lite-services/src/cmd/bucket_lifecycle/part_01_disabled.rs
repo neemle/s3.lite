@@ -49,6 +49,10 @@ pub const Disabled: &str = "Disabled";
 // LifecycleSys - Bucket lifecycle subsystem.
 pub struct LifecycleSys {
     pub meta: BucketMetaSlot,
+    /// The trace bus the ILM events are published on.
+    pub tele: &'static TeleState,
+    /// The node name of the trace entries.
+    pub rt: &'static RuntimeState,
 }
 
 impl LifecycleSys {
@@ -60,13 +64,8 @@ impl LifecycleSys {
 }
 
 // NewLifecycleSys - creates new lifecycle system.
-pub fn NewLifecycleSysOver(meta: BucketMetaSlot) -> Box<LifecycleSys> {
-    Box::new(LifecycleSys { meta })
-}
-
-// NewLifecycleSys - creates the lifecycle system, reading through the bucket metadata system of the process.
-pub fn NewLifecycleSys() -> Box<LifecycleSys> {
-    NewLifecycleSysOver(&app().buckets.bucket_metadata_sys)
+pub fn NewLifecycleSysOver(meta: BucketMetaSlot, tele: &'static TeleState, rt: &'static RuntimeState) -> Box<LifecycleSys> {
+    Box::new(LifecycleSys { meta, tele, rt })
 }
 
 pub fn ilmTrace(startTime: Timestamp, duration: std::time::Duration, oi: &ObjectInfo, event: &str, metadata: Option<HashMap<String, String>>, err: &str) -> madmin::TraceInfo {
@@ -76,7 +75,7 @@ pub fn ilmTrace(startTime: Timestamp, duration: std::time::Duration, oi: &Object
     return madmin::TraceInfo {
         TraceType: madmin::TraceILM,
         Time: startTime,
-        NodeName: app().rt.local_node_name.read().clone(),
+        NodeName: String::new(),
         FuncName: event.to_string(),
         Duration: duration,
         Path: pathJoin(&[&oi.Bucket, &oi.Name]),
@@ -91,14 +90,17 @@ pub fn ilmTrace(startTime: Timestamp, duration: std::time::Duration, oi: &Object
 impl LifecycleSys {
     pub fn trace(&self, oi: ObjectInfo) -> Box<dyn Fn(&str, Option<HashMap<String, String>>, Option<&Error>) + Send + Sync> {
         let startTime = Timestamp::now();
+        let (tele, rt) = (self.tele, self.rt);
         Box::new(move |event: &str, metadata: Option<HashMap<String, String>>, err: Option<&Error>| {
             let duration = startTime.elapsed();
-            if app().tele.trace.NumSubscribers(madmin::TraceILM) > 0 {
+            if tele.trace.NumSubscribers(madmin::TraceILM) > 0 {
                 let mut e = String::new();
                 if let Some(err) = err {
                     e = err.to_string();
                 }
-                app().tele.trace.Publish(ilmTrace(startTime, duration, &oi, event, metadata, &e));
+                let mut info = ilmTrace(startTime, duration, &oi, event, metadata, &e);
+                info.NodeName = rt.local_node_name.read().clone();
+                tele.trace.Publish(info);
             }
         })
     }

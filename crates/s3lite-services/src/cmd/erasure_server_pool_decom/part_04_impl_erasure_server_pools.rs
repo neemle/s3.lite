@@ -109,7 +109,7 @@ impl erasureServerPools {
                             // metadata and its deadline, and the scanner of the pool that
                             // holds it then removes the copy. A version the walk neither
                             // moves nor expires leaves the key behind, and fails it.
-                            applyExpiryOnTransitionedObject(&ctx, z.clone(), objInfo.clone(), evt.clone(), lcEventSrc_Decom).await;
+                            applyExpiryOnTransitionedObject(z.deps.app, &ctx, z.clone(), objInfo.clone(), newLifecycleAuditEvent(lcEventSrc_Decom, evt.clone())).await;
                             return lifecycle::NoneAction;
                         } else if evt.Action == lifecycle::DeleteAction && versioned {
                             // Expiring the latest version of a versioned bucket only puts

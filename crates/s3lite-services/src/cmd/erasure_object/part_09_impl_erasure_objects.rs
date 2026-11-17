@@ -373,7 +373,7 @@ impl erasureObjects {
             }
 
             let objInfo = fi.ToObjectInfo(bucket, object, opts.Versioned || opts.VersionSuspended);
-            sendEvent(eventArgs {
+            sendEventTo(self.deps.app, eventArgs {
                 EventName: eventName,
                 BucketName: bucket.to_string(),
                 Object: objInfo.clone(),

@@ -87,7 +87,7 @@ impl objectAPIHandlers {
             }
         };
 
-        let opts = match getOpts(&ctx, r, &bucket, &object).await {
+        let opts = match getOpts(&self.app.buckets, &ctx, r, &bucket, &object).await {
             Ok(o) => o,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
@@ -187,7 +187,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        let opts = match getOpts(&ctx, r, &bucket, &object).await {
+        let opts = match getOpts(&self.app.buckets, &ctx, r, &bucket, &object).await {
             Ok(o) => o,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
@@ -273,7 +273,7 @@ impl objectAPIHandlers {
         // Check permissions to perform this object retention operation. The
         // object-lock condition keys come from the request body, so this is
         // decided before any bucket or object state is read.
-        if !isRetentionActionAllowed(policy::PutObjectRetentionAction, &bucket, &object, &objRetention, r, &reqInfo.Cred.get(), reqInfo.Owner.get()).await {
+        if !isRetentionActionAllowed(&self.app.iam, policy::PutObjectRetentionAction, &bucket, &object, &objRetention, r, &reqInfo.Cred.get(), reqInfo.Owner.get()).await {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrAccessDenied), &r.URL);
             return;
         }
@@ -289,7 +289,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        let opts = match getOpts(&ctx, r, &bucket, &object).await {
+        let opts = match getOpts(&self.app.buckets, &ctx, r, &bucket, &object).await {
             Ok(o) => o,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
@@ -307,6 +307,7 @@ impl objectAPIHandlers {
             let reqOwner = reqInfo.Owner.get();
             // TODO(port): closure captures r (Go closure captures by reference)
             let rC = r.clone();
+            let app = self.app;
             ObjectOptions {
                 MTime: opts.MTime.clone(),
                 VersionID: opts.VersionID.clone(),
@@ -314,7 +315,7 @@ impl objectAPIHandlers {
                     let (ctxC, bucketC, objectC, optsC, objRetentionC, reqCred, rC) = (ctxC.clone(), bucketC.clone(), objectC.clone(), optsC.clone(), objRetentionC.clone(), reqCred.clone(), rC.clone());
                     Box::pin(async move {
                         let mut dsc = ReplicateDecision::default();
-                        if let Err(e) = enforceRetentionBypassForPut(&ctxC, &rC, &oi, &objRetentionC, &reqCred, reqOwner).await {
+                        if let Err(e) = enforceRetentionBypassForPut(&app.iam, &ctxC, &rC, &oi, &objRetentionC, &reqCred, reqOwner).await {
                             return (oi, dsc, Some(e));
                         }
                         if objRetentionC.Mode.Valid() {

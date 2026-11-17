@@ -35,10 +35,10 @@ impl erasureServerPools {
         let mut lr = objectlock::Retention::default();
         let mut rcfg: Option<replication::Config> = None;
         if bucket != self.sys().meta() {
-            vc = Some(app().buckets.bucket_versioning_sys.Get(bucket).await?);
+            vc = Some(self.deps.buckets.bucket_versioning_sys.Get(bucket).await?);
 
             // Check if the current bucket has a configured lifecycle policy
-            match app().buckets.bucket_metadata_sys.GetLifecycleConfig(bucket).await {
+            match self.deps.buckets.bucket_metadata_sys.GetLifecycleConfig(bucket).await {
                 Ok((l, t)) => {
                     lc = Some((*l).clone());
                     lifecycleUpdatedAt = t;
@@ -51,7 +51,7 @@ impl erasureServerPools {
             }
 
             // Check if bucket is object locked.
-            lr = app().buckets.bucket_object_lock_sys.Get(bucket).await?;
+            lr = self.deps.buckets.bucket_object_lock_sys.Get(bucket).await?;
 
             rcfg = getReplicationConfig(&ctx, bucket).await?;
         }

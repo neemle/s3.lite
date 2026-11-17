@@ -174,20 +174,20 @@ impl erasureServerPools {
 // expiry as skipped by why, as the scanner reports an expiry it did not
 // complete: the history could not be read, or the rule no longer applies
 // with the versions in all pools. Leave response metadata intact.
-pub async fn recheckReadExpiry(ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>, oi: ObjectInfo, evt: lifecycle::Event) -> (ObjectInfo, lifecycle::Event) {
+pub async fn recheckReadExpiry(app: &AppState, ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>, oi: ObjectInfo, evt: lifecycle::Event) -> (ObjectInfo, lifecycle::Event) {
     let z = objectAPI.as_any().downcast_ref::<erasureServerPools>();
     if z.is_none() || !evt.Action.Delete() || evt.Action.DeleteRestored() || !z.unwrap().expiryNeedsAllPools(&ObjectOptions {
         Expiration: ExpirationOptions { Expire: true, ..Default::default() },
         VersionID: oi.VersionID.clone(),
-        Versioned: app().buckets.bucket_versioning_sys.PrefixEnabled(&oi.Bucket, &oi.Name).await,
-        VersionSuspended: app().buckets.bucket_versioning_sys.PrefixSuspended(&oi.Bucket, &oi.Name).await,
+        Versioned: app.buckets.bucket_versioning_sys.PrefixEnabled(&oi.Bucket, &oi.Name).await,
+        VersionSuspended: app.buckets.bucket_versioning_sys.PrefixSuspended(&oi.Bucket, &oi.Name).await,
         DeletePrefix: evt.Action.DeleteAll(),
         ..Default::default()
     }) {
         return (oi, evt);
     }
     let z = z.unwrap();
-    let traceFn = app().ilm.lifecycle_sys.trace(oi.clone());
+    let traceFn = app.ilm.lifecycle_sys.trace(oi.clone());
     let (versions, events, err) = z.lifecycleEventsAllPools(ctx, &oi.Bucket, &encodeDirObject(&oi.Name)).await;
     if err.is_none() {
         let mut versionID = oi.VersionID.clone();
@@ -211,7 +211,7 @@ pub async fn recheckReadExpiry(ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>, oi: 
     if !counted {
         reason = ilmIncompleteNotApplicable.to_string();
     }
-    app().ilm.ilm_incomplete.add(&reason);
+    app.ilm.ilm_incomplete.add(&reason);
     let mut m: HashMap<String, String> = HashMap::new();
     m.insert("result".to_string(), "skipped".to_string());
     m.insert("reason".to_string(), reason.clone());

@@ -181,7 +181,7 @@ impl folderScanner {
                 let totalFolders = existingFolders.len() + newFolders.len();
                 if totalFolders > f.svc.scanner.scanner_excess_folders.load(Ordering::SeqCst) as usize {
                     let prefixName = format!("{}/", folder.name.trim_end_matches('/'));
-                    sendEvent(eventArgs {
+                    sendEventTo(f.svc.app, eventArgs {
                         EventName: event::PrefixManyFolders,
                         BucketName: f.root.clone(),
                         Object: ObjectInfo {

@@ -96,7 +96,7 @@ impl erasureServerPools {
         checkGetObjArgs(&ctx, self.sys(), bucket, object)?;
 
         // This is a special call attempted first to check for SOS-API calls.
-        if let Ok(objInfo) = veeamSOSAPIHeadObject(&ctx, bucket, object, opts.clone()).await {
+        if let Ok(objInfo) = veeamSOSAPIHeadObject(VeeamHost { buckets: self.deps.buckets, api: self }, &ctx, ObjRef { bucket, object }, opts.clone()).await {
             return Ok(objInfo);
         }
 

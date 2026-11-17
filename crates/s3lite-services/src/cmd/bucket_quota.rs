@@ -29,11 +29,6 @@ pub fn NewBucketQuotaSysOver(meta: BucketMetaSlot, usage: Arc<cachevalue::Cache<
     BucketQuotaSys { meta, usage }
 }
 
-// NewBucketQuotaSys - creates the quota system, reading through the bucket metadata system of the process.
-pub fn NewBucketQuotaSys() -> BucketQuotaSys {
-    NewBucketQuotaSysOver(&app().buckets.bucket_metadata_sys, app().buckets.bucket_storage_cache.clone())
-}
-
 // getBucketQuotaSize returns the effective enforced hard-quota size.
 pub fn getBucketQuotaSize(quota: Option<&madmin::BucketQuota>) -> u64 {
     if quota.is_none() || quota.unwrap().Type != madmin::HardQuota {

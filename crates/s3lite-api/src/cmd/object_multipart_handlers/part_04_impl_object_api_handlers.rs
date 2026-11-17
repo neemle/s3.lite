@@ -179,7 +179,7 @@ impl objectAPIHandlers {
         // get encryption options
         let mut opts = ObjectOptions::default();
         if crypto::SSEC.IsRequested(&r.Header) {
-            opts = match getOpts(&ctx, r, &bucket, &object).await {
+            opts = match getOpts(&self.app.buckets, &ctx, r, &bucket, &object).await {
                 Ok(o) => o,
                 Err(err) => {
                     writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
@@ -296,7 +296,7 @@ impl objectAPIHandlers {
                 return;
             }
 
-            opts = match putOptsFromReq(&ctx, r, &bucket, &object, Some(mi.UserDefined.clone())).await {
+            opts = match putOptsFromReq(&self.app.buckets, &ctx, r, ObjRef { bucket: &bucket, object: &object }, Some(mi.UserDefined.clone())).await {
                 Ok(o) => o,
                 Err(err) => {
                     writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);

@@ -114,7 +114,7 @@ impl objectAPIHandlers {
         }
 
         let getObjectInfo = objectAPIGetObjectInfoFn(&objectAPI);
-        let (_, _, _, s3Err) = checkPutObjectLockAllowed(&ctx, r, &bucket, &object, &getObjectInfo, ErrNone, ErrNone, trustedReplication).await;
+        let (_, _, _, s3Err) = checkPutObjectLockAllowed(&self.app.buckets, &ctx, r, &bucket, &object, &getObjectInfo, ErrNone, ErrNone, trustedReplication).await;
         if s3Err != ErrNone {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Err), &r.URL);
             return;

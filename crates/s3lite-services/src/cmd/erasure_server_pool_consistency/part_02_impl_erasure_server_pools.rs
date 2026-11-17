@@ -83,9 +83,9 @@ impl erasureServerPools {
 
             let ok: bool;
             if current.TransitionedObject.Status != "" && !pending.event.Action.DeleteAll() {
-                ok = applyExpiryOnTransitionedObject(ctx, self.arc(), current.clone(), pending.event.clone(), eventSource).await;
+                ok = applyExpiryOnTransitionedObject(self.deps.app, ctx, self.arc(), current.clone(), newLifecycleAuditEvent(eventSource, pending.event.clone())).await;
             } else {
-                ok = applyExpiryOnNonTransitionedObjects(ctx, self.arc(), current.clone(), pending.event.clone(), eventSource).await;
+                ok = applyExpiryOnNonTransitionedObjects(self.deps.app, ctx, self.arc(), current.clone(), newLifecycleAuditEvent(eventSource, pending.event.clone())).await;
             }
             if ok {
                 continue;

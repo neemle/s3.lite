@@ -94,7 +94,7 @@ impl objectAPIHandlers {
             Ok(v) => v,
         };
 
-        let mut opts = match getOpts(ctx, r, bucket, &zipPath).await {
+        let mut opts = match getOpts(&self.app.buckets, ctx, r, bucket, &zipPath).await {
             Err(err) => {
                 writeErrorResponse(ctx, w, toAPIError(ctx, &err), &r.URL);
                 return;

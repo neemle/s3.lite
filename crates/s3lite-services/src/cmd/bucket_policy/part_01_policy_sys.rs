@@ -67,11 +67,6 @@ pub fn NewPolicySysOver(meta: BucketMetaSlot) -> PolicySys {
     PolicySys { meta }
 }
 
-// NewPolicySys - creates the policy system, reading through the bucket metadata system of the process.
-pub fn NewPolicySys() -> PolicySys {
-    NewPolicySysOver(&app().buckets.bucket_metadata_sys)
-}
-
 pub fn getSTSConditionValues(r: &Request, lc: &str, cred: &auth::Credentials) -> HashMap<String, Vec<String>> {
     let mut m: HashMap<String, Vec<String>> = HashMap::new();
     let d = r.Form.Get("DurationSeconds");

@@ -481,6 +481,7 @@ pub fn canonicalizeETag(etag: &str) -> String {
 }
 
 pub async fn deleteObjectVersions(
+    app: &AppState,
     o: &dyn ObjectLayer,
     bucket: &str,
     toDel: Vec<ObjectToDelete>,
@@ -495,7 +496,7 @@ pub async fn deleteObjectVersions(
         } else {
             remaining = Vec::new();
         }
-        let vc = app().buckets.bucket_versioning_sys.Get(bucket).await.unwrap_or_default();
+        let vc = app.buckets.bucket_versioning_sys.Get(bucket).await.unwrap_or_default();
         let (deletedObjs, errs) = o
             .DeleteObjects(
                 &GlobalContext, bucket,
@@ -526,9 +527,9 @@ pub async fn deleteObjectVersions(
                         VersionID: toDel[i].VersionID.clone(),
                         ..Default::default()
                     };
-                    let traceFn = app().ilm.lifecycle_sys.trace(oi.clone());
+                    let traceFn = app.ilm.lifecycle_sys.trace(oi.clone());
                     reportILMExpiryNotDone(
-                        &GlobalContext, &oi,
+                        &app.ilm, &GlobalContext, &oi,
                         lcEvent[i].clone(),
                         lcEventSrc_Scanner,
                         Some(err),
@@ -543,7 +544,7 @@ pub async fn deleteObjectVersions(
                 VersionID: dobj.VersionID.clone(),
                 ..Default::default()
             };
-            let traceFn: Arc<dyn Fn(&str, Option<HashMap<String, String>>, Option<&Error>) + Send + Sync> = Arc::from(app().ilm.lifecycle_sys.trace(oi.clone()));
+            let traceFn: Arc<dyn Fn(&str, Option<HashMap<String, String>>, Option<&Error>) + Send + Sync> = Arc::from(app.ilm.lifecycle_sys.trace(oi.clone()));
             let tags = newLifecycleAuditEvent(lcEventSrc_Scanner, lcEvent[i].clone()).Tags();
 
             // Send audit for the lifecycle delete operation
@@ -558,7 +559,7 @@ pub async fn deleteObjectVersions(
                     ..Default::default()
                 },
                 UserAgent: "Internal: [ILM-Expiry]".to_string(),
-                Host: app().rt.local_node_name.read().clone(),
+                Host: app.rt.local_node_name.read().clone(),
                 ..Default::default()
             };
             if let Some(err) = errs[i].as_ref() {
@@ -567,7 +568,7 @@ pub async fn deleteObjectVersions(
                     format!("failed to delete {}({}), with error {}", dobj.ObjectName, dobj.VersionID, err),
                 )]);
             }
-            sendEvent(evArgs);
+            sendEventTo(app, evArgs);
         }
         toDel = remaining.clone();
     }
