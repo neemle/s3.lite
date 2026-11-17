@@ -144,7 +144,7 @@ impl AdminCall {
 }
 
 /// The headers every reply of these surfaces carries.
-fn standard_headers(resp: &mut Response, app: &AppState, requestID: &str) {
+pub(super) fn standard_headers(resp: &mut Response, app: &AppState, requestID: &str) {
     set_header(resp, "server", SrvStoreName);
     set_header(resp, "accept-ranges", "bytes");
     set_header(resp, "x-xss-protection", "1; mode=block"); // Prevents against XSS attacks
@@ -157,7 +157,7 @@ fn standard_headers(resp: &mut Response, app: &AppState, requestID: &str) {
 }
 
 /// The audit entry of a finished call (the loggers still take the shim request and writer).
-fn audit(ctx: &Ctx, shim: &crate::vendor::net_http::Request, claims: HashMap<String, serde_json::Value>, resp: &Response, started: Timestamp, clock: Instant) {
+pub(super) fn audit(ctx: &Ctx, shim: &crate::vendor::net_http::Request, claims: HashMap<String, serde_json::Value>, filter: &[&str], resp: &Response, started: Timestamp, clock: Instant) {
     let mut w = crate::vendor::net_http::BufferedResponseWriter {
         HeaderMap: crate::vendor::net_http::Header::new(),
         Code: i32::from(resp.status().as_u16()),
@@ -170,7 +170,7 @@ fn audit(ctx: &Ctx, shim: &crate::vendor::net_http::Request, claims: HashMap<Str
     }
     let output = resp.headers().get("content-length").and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<i64>().ok()).unwrap_or(-1);
     let info = logger::ResponseInfo { StatusCode: resp.status().as_u16(), OutputBytes: output, HeaderBytes: 0, StartTime: started, TTFB: clock.elapsed() };
-    logger::AuditLogWith(ctx, Some(&w), Some(shim), claims, &[], Some(info));
+    logger::AuditLogWith(ctx, Some(&w), Some(shim), claims, filter, Some(info));
 }
 
 /// Like [`native`], for the routes that need the object layer: they answer ServerNotInitialized before the handler runs (the
@@ -210,7 +210,7 @@ where
             };
             standard_headers(&mut resp, app, &requestID);
             let mut resp = named(name, resp);
-            audit(&ctx, &shim, claims, &resp, started, clock);
+            audit(&ctx, &shim, claims, &[], &resp, started, clock);
             resp
         })
     })
@@ -218,7 +218,7 @@ where
 
 /// The request context of a call: the request info (API name, request id, caller address, host, bucket and object of the
 /// route) that the loggers and the audit read.
-fn request_context(name: &str, r: &RestReq, vars: &StdHashMap<String, String>, requestID: &str) -> Ctx {
+pub(super) fn request_context(name: &str, r: &RestReq, vars: &StdHashMap<String, String>, requestID: &str) -> Ctx {
     let mut shim = r.to_shim();
     shim.muxVars = vars.clone().into_iter().collect();
     let mut w = crate::vendor::net_http::BufferedResponseWriter { HeaderMap: crate::vendor::net_http::Header::new(), Code: 0, Body: Vec::new(), wroteHeader: false, Flushed: false };

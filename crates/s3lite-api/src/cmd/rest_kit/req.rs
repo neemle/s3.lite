@@ -18,6 +18,8 @@ pub struct RestReq {
     pub ctx: Ctx,
     /// Peer address `host:port` (empty when the request did not come through the server loop).
     pub remote: String,
+    /// TLS state of the connection (None on plain HTTP): the client certificates of the handshake.
+    pub tls: Option<s3lite_tlskit::TlsConnInfo>,
     query: Vec<(String, String)>,
     content_length: i64,
     body: std::sync::Mutex<Option<Body>>,
@@ -34,7 +36,8 @@ impl RestReq {
             uri: parts.uri,
             headers: parts.headers,
             ctx: meta.as_ref().map_or_else(Ctx::background, |m| m.req_ctx.clone()),
-            remote: meta.map(|m| m.remote).unwrap_or_default(),
+            remote: meta.as_ref().map(|m| m.remote.clone()).unwrap_or_default(),
+            tls: meta.and_then(|m| m.tls),
             query,
             content_length,
             body: std::sync::Mutex::new(Some(body)),
@@ -117,6 +120,7 @@ impl RestReq {
         r.Host = host;
         r.RequestURI = raw.to_string();
         r.RemoteAddr = self.remote.clone();
+        r.TLS = self.tls.clone();
         r.ContentLength = self.content_length;
         r.SetContext(self.ctx.clone());
         r
