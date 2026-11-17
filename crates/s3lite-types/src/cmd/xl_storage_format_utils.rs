@@ -133,13 +133,7 @@ fn getFileInfoUnguarded(xlMetaBuf_: &[u8], volume: &str, path_: &str, versionID:
             // This special case is needed to handle len(xlMeta.versions) == 0
             return Ok(no_versions_file_info(volume, path_, versionID));
         }
-        let req = FileInfoRequest {
-            volume,
-            path: path_,
-            versionID,
-            inclFreeVers: opts.InclFreeVersions,
-            allParts: true,
-        };
+        let req = FileInfoRequest { volume, path: path_, versionID, inclFreeVers: opts.InclFreeVersions, allParts: true };
         let fi = xlMeta.ToFileInfoFor(&req)?;
         (fi, xlMeta.data.clone())
     };
