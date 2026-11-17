@@ -110,7 +110,7 @@ impl Iter {
             Node::Int(i) => Ok(*i),
             Node::Uint(u) => {
                 if *u > i64::MAX as u64 {
-                    Err(anyhow!("value {} overflows int64", u))
+                    Err(anyhow!("value {u} overflows int64"))
                 } else {
                     Ok(*u as i64)
                 }
@@ -119,7 +119,7 @@ impl Iter {
                 if *f == f.trunc() && *f >= i64::MIN as f64 && *f <= i64::MAX as f64 {
                     Ok(*f as i64)
                 } else {
-                    Err(anyhow!("float value {} cannot be represented as int", f))
+                    Err(anyhow!("float value {f} cannot be represented as int"))
                 }
             }
             _ => Err(anyhow!("value is not number")),
@@ -132,7 +132,7 @@ impl Iter {
             Node::Uint(u) => Ok(*u),
             Node::Int(i) => {
                 if *i < 0 {
-                    Err(anyhow!("value {} overflows uint64", i))
+                    Err(anyhow!("value {i} overflows uint64"))
                 } else {
                     Ok(*i as u64)
                 }
@@ -141,7 +141,7 @@ impl Iter {
                 if *f == f.trunc() && *f >= 0.0 && *f <= u64::MAX as f64 {
                     Ok(*f as u64)
                 } else {
-                    Err(anyhow!("float value {} cannot be represented as uint", f))
+                    Err(anyhow!("float value {f} cannot be represented as uint"))
                 }
             }
             _ => Err(anyhow!("value is not number")),

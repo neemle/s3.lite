@@ -17,7 +17,7 @@ pub fn errWildcardObjectUsageInvalid() -> Error { anyhow!("Invalid usage of obje
 // If the value should be considered flat (from wildcards) any array returned should be considered individual values.
 pub fn jsonpathEval(p: &[Arc<JSONPathElement>], v: &any) -> Result<(any, bool)> {
     // fmt.Printf("JPATHexpr: %v jsonobj: %v\n\n", p, v)
-    if p.len() == 0 || v.is_none() {
+    if p.is_empty() || v.is_none() {
         return Ok((v.clone(), false));
     }
     let va = v.as_ref().unwrap();
@@ -55,13 +55,13 @@ pub fn jsonpathEval(p: &[Arc<JSONPathElement>], v: &any) -> Result<(any, bool)> 
         return jsonpathEval(&p[1..], &arr[idx as usize]);
     } else if p[0].ObjectWildcard {
         if va.downcast_ref::<jstream::KVS>().is_some() {
-            if p[1..].len() > 0 {
+            if !p[1..].is_empty() {
                 return Err(errWildcardObjectUsageInvalid());
             }
 
             return Ok((v.clone(), false));
         } else if va.downcast_ref::<simdjson::Object>().is_some() {
-            if p[1..].len() > 0 {
+            if !p[1..].is_empty() {
                 return Err(errWildcardObjectUsageInvalid());
             }
 

@@ -154,7 +154,7 @@ pub(super) fn fmt_float(f: f64) -> String {
     if f.is_finite() && f == f.trunc() && f.abs() < 1e21 {
         format!("{}", f as i128)
     } else {
-        format!("{}", f)
+        format!("{f}")
     }
 }
 
@@ -189,7 +189,7 @@ pub fn Parse(b: &[u8], reuse: Option<ParsedJson>) -> Result<ParsedJson> {
     let mut roots = Vec::new();
     let mut it = serde_json::Deserializer::from_slice(b).into_iter::<serde_json::Value>();
     while let Some(v) = it.next() {
-        let v = v.map_err(|e| anyhow!("{}", e))?;
+        let v = v.map_err(|e| anyhow!("{e}"))?;
         roots.push(Arc::new(Node::from_value(v)));
     }
     Ok(ParsedJson { roots: Arc::new(roots) })

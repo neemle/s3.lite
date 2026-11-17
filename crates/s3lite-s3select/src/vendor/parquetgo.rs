@@ -235,7 +235,7 @@ impl FileReader {
 
 fn flattenRow(prefix: &str, row: &Row, out: &mut HashMap<String, Value>) {
     for (name, field) in row.get_column_iter() {
-        let key = if prefix.is_empty() { name.clone() } else { format!("{}.{}", prefix, name) };
+        let key = if prefix.is_empty() { name.clone() } else { format!("{prefix}.{name}") };
         match field {
             Field::Group(g) => flattenRow(&key, g, out),
             f => {

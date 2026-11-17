@@ -23,12 +23,9 @@ impl Reader {
                 return Err(e.error());
             }
             // Move to next block
-            let item = match r.queue.as_ref().unwrap().recv() {
-                Ok(item) => item,
-                Err(_) => {
-                    r.err = Some(Shared::new(io_EOF()));
-                    return Err(io_EOF());
-                }
+            let Ok(item) = r.queue.as_ref().unwrap().recv() else {
+                r.err = Some(Shared::new(io_EOF()));
+                return Err(io_EOF());
             };
 
             r.csvDstPool.Put(std::mem::take(&mut r.current));
@@ -337,7 +334,7 @@ pub const maxCharsPerRecord: usize = 1 << 20;
 /// NewReader - creates new CSV reader using readCloser.
 pub fn NewReader(readCloser: Box<dyn IoReadCloser + Send>, args: &ReaderArgs) -> Result<Reader> {
     if args.IsEmpty() {
-        panic!("empty args passed {:?}", args);
+        panic!("empty args passed {args:?}");
     }
     let args = Arc::new(args.clone());
     let readCloser: Arc<PMutex<Box<dyn IoReadCloser + Send>>> = Arc::new(PMutex::new(readCloser));
@@ -372,7 +369,7 @@ pub fn NewReader(readCloser: Box<dyn IoReadCloser + Send>, args: &ReaderArgs) ->
 
     // Assume args are validated by ReaderArgs.UnmarshalXML()
     let newCsvReader = {
-        let args = args.clone();
+        let args = args;
         Arc::new(move |r: Box<dyn Read + Send>| -> csv::Reader {
             let mut ret = csv::NewReader(r);
             ret.Comma = args.FieldDelimiter.chars().next().unwrap();

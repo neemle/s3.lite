@@ -31,7 +31,7 @@ fn new_s3_select_matches_go() {
         if got == want {
             continue;
         }
-        bad.push(format!("{:?}\n   go   : {:?}\n   rust : {:?}", xml, want, got));
+        bad.push(format!("{xml:?}\n   go   : {want:?}\n   rust : {got:?}"));
     }
     let shown: Vec<_> = bad.iter().take(20).cloned().collect();
     assert!(bad.is_empty(), "{} of {} bodies differ from Go:\n{}", bad.len(), cases.len(), shown.join("\n"));

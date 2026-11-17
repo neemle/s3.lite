@@ -33,15 +33,12 @@ pub struct Reader {
 impl Reader {
     // Read - reads single record.
     pub fn Read(&mut self, dst: Option<Box<dyn sql::Record>>) -> Result<Box<dyn sql::Record>> {
-        let v = match self.decoded.recv() {
-            Ok(v) => v,
-            Err(_) => {
-                if let Some(e) = &self.err
-                    && let Some(err) = e.lock().unwrap().as_ref() {
-                        return Err(errJSONParsingError(err.error()).into());
-                    }
-                return Err(anyhow::Error::new(s3lite_errkit::StreamEnd));
-            }
+        let Ok(v) = self.decoded.recv() else {
+            if let Some(e) = &self.err
+                && let Some(err) = e.lock().unwrap().as_ref() {
+                    return Err(errJSONParsingError(err.error()).into());
+                }
+            return Err(anyhow::Error::new(s3lite_errkit::StreamEnd));
         };
         let mut dstRec = match dst.and_then(|d| d.into_any().downcast::<Record>().ok()) {
             Some(r) => r,
@@ -146,7 +143,7 @@ impl Reader {
                             recv(exitReader) -> _ => {
                                 return;
                             },
-                            send(decoded, o.clone()) -> _ => {},
+                            send(decoded, o) -> _ => {},
                         }
                     }
                     _ => {

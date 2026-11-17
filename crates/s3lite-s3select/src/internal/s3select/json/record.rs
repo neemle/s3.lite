@@ -54,7 +54,7 @@ impl sql::Record for Record {
     /// Reset the record.
     fn Reset(&mut self) {
         let r = self;
-        if r.KVS.0.len() > 0 {
+        if !r.KVS.0.is_empty() {
             r.KVS.0.truncate(0);
         }
     }
@@ -69,7 +69,7 @@ impl sql::Record for Record {
             },
             None => Box::new(Record::default()),
         };
-        if other.KVS.0.len() > 0 {
+        if !other.KVS.0.is_empty() {
             other.KVS.0.truncate(0);
         }
         other.KVS.0.extend(r.KVS.0.iter().cloned());
@@ -102,7 +102,7 @@ impl sql::Record for Record {
         } else if let Some(b) = value.ToBytes() {
             // This can either be raw json or a CSV value.
             // Only treat objects and arrays as JSON.
-            if b.len() > 0 && (b[0] == b'{' || b[0] == b'[') {
+            if !b.is_empty() && (b[0] == b'{' || b[0] == b'[') {
                 // v = RawJSON(b)
                 // TODO(port): RawJSON is kept verbatim in Go; here it is parsed into a serde_json::Value
                 v = match serde_json::from_slice::<serde_json::Value>(&b) {
@@ -118,7 +118,7 @@ impl sql::Record for Record {
             return Err(anyhow!("unsupported sql value {:?} and type {}", value, value.GetTypeString()));
         }
 
-        let name = name.replace("*", "__ALL__");
+        let name = name.replace('*', "__ALL__");
         r.KVS.0.push(jstream::KV { Key: name, Value: v });
         Ok(self)
     }
@@ -192,12 +192,12 @@ pub fn NewRecord(f: sql::SelectObjectFormat) -> Record {
 fn csvColumnValue(v: &serde_json::Value) -> Result<String> {
     Ok(match v {
         serde_json::Value::Number(val) => match (val.as_i64(), val.as_u64()) {
-            (Some(i), _) => format!("{}", i),
-            (None, Some(u)) => format!("{}", u),
+            (Some(i), _) => format!("{i}"),
+            (None, Some(u)) => format!("{u}"),
             _ => jsonFloat(val.as_f64().unwrap_or(0.0)),
         },
         serde_json::Value::String(val) => val.clone(),
-        serde_json::Value::Bool(val) => format!("{}", val),
+        serde_json::Value::Bool(val) => format!("{val}"),
         serde_json::Value::Null => String::new(),
         serde_json::Value::Array(_) => {
             let mut b = Vec::new();
@@ -231,15 +231,15 @@ pub fn jsonFloat(f: f64) -> String {
     if fmt == b'e' {
         // Rust gives "1.5e-7" / "1e21"; Go gives "1.5e-07" / "1e+21" which jsonFloat then
         // cleans up from e-07 to e-7.
-        let s = format!("{:e}", f);
+        let s = format!("{f:e}");
         let (mant, exp) = s.split_once('e').unwrap();
         let exp: i32 = exp.parse().unwrap();
         if exp < 0 {
             return format!("{}e-{}", mant, -exp);
         }
-        return format!("{}e+{:02}", mant, exp);
+        return format!("{mant}e+{exp:02}");
     }
-    format!("{}", f)
+    format!("{f}")
 }
 
 // goTypeName - fmt's %T of the dynamic value the SQL evaluator hands to Replace

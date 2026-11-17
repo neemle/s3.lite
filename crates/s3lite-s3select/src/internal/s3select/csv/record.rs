@@ -41,7 +41,7 @@ impl sql::Record for Record {
                 if let Some(after) = name.strip_prefix("_") {
                     let idx = match after.parse::<isize>() {
                         Ok(idx) => idx,
-                        Err(_) => return Err(anyhow!("column {} not found", name)),
+                        Err(_) => return Err(anyhow!("column {name} not found")),
                     };
                     // The position count starts at 1.
                     let idx = idx - 1;
@@ -52,7 +52,7 @@ impl sql::Record for Record {
                     return Ok(Some(sql::FromBytes(r.csvRecord[idx as usize].as_bytes().to_vec())));
                 }
                 // TODO: Return Missing?
-                return Err(anyhow!("column {} not found", name));
+                return Err(anyhow!("column {name} not found"));
             }
             Some(index) => *index,
         };
@@ -77,10 +77,10 @@ impl sql::Record for Record {
     /// Reset data in record.
     fn Reset(&mut self) {
         let r = self;
-        if r.columnNames.len() > 0 {
+        if !r.columnNames.is_empty() {
             Arc::make_mut(&mut r.columnNames).truncate(0);
         }
-        if r.csvRecord.len() > 0 {
+        if !r.csvRecord.is_empty() {
             r.csvRecord.truncate(0);
         }
         if !r.nameIndexMap.is_empty() {
@@ -98,10 +98,10 @@ impl sql::Record for Record {
             },
             None => Box::new(Record::default()),
         };
-        if other.columnNames.len() > 0 {
+        if !other.columnNames.is_empty() {
             Arc::make_mut(&mut other.columnNames).truncate(0);
         }
-        if other.csvRecord.len() > 0 {
+        if !other.csvRecord.is_empty() {
             other.csvRecord.truncate(0);
         }
         Arc::make_mut(&mut other.columnNames).extend(r.columnNames.iter().cloned());

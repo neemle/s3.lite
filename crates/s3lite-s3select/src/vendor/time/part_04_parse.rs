@@ -264,7 +264,7 @@ pub fn Parse(layout: &str, value: &str) -> Result<Time> {
             }
             Tok::FracZero(n, _) | Tok::FracNine(n, _) => {
                 let is_nine = matches!(tok, Tok::FracNine(..));
-                if v.len() >= 1 && (v.starts_with('.') || v.starts_with(',')) {
+                if !v.is_empty() && (v.starts_with('.') || v.starts_with(',')) {
                     let b = v.as_bytes();
                     if is_nine {
                         let mut j = 1;

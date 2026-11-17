@@ -118,7 +118,7 @@ pub fn validateTableName(from: &TableExpression) -> Result<()> {
         return Err(errBadTableName(anyhow!("table name must be `s3object`")).into());
     }
 
-    if from.Table.as_ref().unwrap().PathExpr.len() > 0
+    if !from.Table.as_ref().unwrap().PathExpr.is_empty()
         && !from.Table.as_ref().unwrap().PathExpr[0].ArrayWildcard {
             return Err(errBadTableName(anyhow!("keypath table name is invalid - please check the service documentation")).into());
         }

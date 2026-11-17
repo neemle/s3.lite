@@ -66,12 +66,9 @@ impl PReader {
                 return Err(e.error());
             }
             // Move to next block
-            let item = match r.queue.as_ref().unwrap().recv() {
-                Ok(item) => item,
-                Err(_) => {
-                    r.err = Some(s3lite_errkit::Shared::new(io_EOF()));
-                    return Err(io_EOF());
-                }
+            let Ok(item) = r.queue.as_ref().unwrap().recv() else {
+                r.err = Some(s3lite_errkit::Shared::new(io_EOF()));
+                return Err(io_EOF());
             };
             r.kvDstPool.Put(std::mem::take(&mut r.current));
             r.current = item.dst.1.recv().unwrap_or_default();

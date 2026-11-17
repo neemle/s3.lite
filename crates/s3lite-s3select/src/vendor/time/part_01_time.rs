@@ -23,8 +23,8 @@ pub const Nanosecond: Duration = Duration::from_nanos(1);
 pub const Microsecond: Duration = Duration::from_nanos(1_000);
 pub const Millisecond: Duration = Duration::from_nanos(1_000_000);
 pub const Second: Duration = Duration::from_secs(1);
-pub const Minute: Duration = Duration::from_secs(60);
-pub const Hour: Duration = Duration::from_secs(3600);
+pub const Minute: Duration = Duration::from_mins(1);
+pub const Hour: Duration = Duration::from_hours(1);
 
 // ---- months / weekdays ----
 pub const January: Month = 1;
@@ -75,14 +75,14 @@ pub fn MonthString(m: Month) -> String {
     if (1..=12).contains(&m) {
         LONG_MONTHS[(m - 1) as usize].to_string()
     } else {
-        format!("%!Month({})", m)
+        format!("%!Month({m})")
     }
 }
 pub fn WeekdayString(d: Weekday) -> String {
     if d < 7 {
         LONG_DAYS[d as usize].to_string()
     } else {
-        format!("%!Weekday({})", d)
+        format!("%!Weekday({d})")
     }
 }
 
@@ -154,14 +154,14 @@ pub(super) fn duration_string_nanos(n: i128) -> String {
         let mins = secs_total / 60;
         let secs = secs_total % 60;
         if hours > 0 {
-            out.push_str(&format!("{}h", hours));
+            out.push_str(&format!("{hours}h"));
         }
         if hours > 0 || mins > 0 {
-            out.push_str(&format!("{}m", mins));
+            out.push_str(&format!("{mins}m"));
         }
-        let mut s = format!("{}", secs);
+        let mut s = format!("{secs}");
         if frac_ns > 0 {
-            let f = format!("{:09}", frac_ns);
+            let f = format!("{frac_ns:09}");
             s.push('.');
             s.push_str(f.trim_end_matches('0'));
         }
@@ -185,7 +185,7 @@ pub(super) fn fmt_frac(v: u128, div: u128) -> String {
         1_000_000 => 6,
         _ => 0,
     };
-    let f = format!("{:0width$}", rem, width = digits);
+    let f = format!("{rem:0digits$}");
     format!("{}.{}", whole, f.trim_end_matches('0'))
 }
 
