@@ -169,6 +169,13 @@ fn shardBufferPoolFor(rt: &RuntimeState) -> Arc<bpool::BytePoolCap> {
     newShardBufferPool(n)
 }
 
+/// A runtime state of its own (leaked: a test layer lives as long as the process) over the given system directory name.
+fn leakedRuntime(sys: &SysDirs) -> &'static RuntimeState {
+    let rt: &'static RuntimeState = Box::leak(Box::new(RuntimeState::new()));
+    rt.set_sys_dirs(sys.clone()).ok();
+    rt
+}
+
 impl ObjectLayerDeps {
 
     /// The dependencies of the running server: the handles of the given state, with the shard buffer pool sized
@@ -206,8 +213,7 @@ impl ObjectLayerDeps {
     /// [`ObjectLayerDeps::standalone`] over the given system directory name.
     pub fn standalone_with(sys: SysDirs) -> Arc<Self> {
         let a = app();
-        let rt: &'static RuntimeState = Box::leak(Box::new(RuntimeState::new()));
-        rt.set_sys_dirs(sys.clone()).ok();
+        let rt = leakedRuntime(&sys);
         Arc::new(Self {
             drives: Arc::new(LocalDrives::new()),
             operation_timeout: newOperationTimeout(),

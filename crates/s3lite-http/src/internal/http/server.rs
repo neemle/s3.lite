@@ -137,10 +137,7 @@ impl HttpServer {
         };
         let cfg = Arc::new(serveCfg {
             handler,
-            tls: match &tlsConfig {
-                Some(c) => Some(serverTls::new(c)?),
-                None => None,
-            },
+            tls: tlsConfig.as_ref().map(serverTls::new).transpose()?,
             connState: self.ConnState.clone(),
             idleTimeout: self.IdleTimeout,
             readTimeout: self.ReadTimeout,
