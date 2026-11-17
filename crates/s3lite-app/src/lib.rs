@@ -11,7 +11,8 @@ mod cmd;
 /// The process entry: install the adapters and envs, build the tokio runtime, run `cmd::Main` on a blocking thread.
 pub fn main() {
     // Go: package inits (incl. `_ "internal/init"`) run before main; here they install the adapters and envs of the crates.
-    let app = s3lite_api::cmd::app();
+    // The one process state: built here, leaked for the life of the process and handed down (there is no accessor).
+    let app: &'static s3lite_api::cmd::AppState = Box::leak(Box::new(s3lite_api::cmd::AppState::new()));
     bootstrap::init_all(app);
     let rt = build_runtime();
     let args: Vec<String> = std::env::args().collect();

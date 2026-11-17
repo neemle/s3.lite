@@ -1,5 +1,5 @@
 //! The heal and scanner services read their state from explicit handles (`ObjectLayerDeps`, `ScannerService`,
-//! `HealState`) and not from `app()`: an independent state is a value a test builds, and the entry points take it.
+//! `HealState`) and not from a process-wide accessor: an independent state is a value a test builds, and the entry points take it.
 #![allow(non_snake_case)]
 use parking_lot::Mutex;
 use s3lite_ctx::Ctx;
@@ -23,34 +23,37 @@ fn yields(svc: &ScannerService) -> u64 {
 
 #[test]
 fn standalone_deps_own_their_heal_scanner_and_lock_handles() {
+    let st = Box::leak(Box::new(AppState::new()));
     let (a, b) = (ObjectLayerDeps::standalone(), ObjectLayerDeps::standalone());
     assert!(!std::ptr::eq(a.heal, b.heal));
     assert!(!std::ptr::eq(a.scanner, b.scanner));
-    assert!(!std::ptr::eq(a.heal, &app().heal), "the heal state of the running server is not shared");
-    assert!(!std::ptr::eq(a.scanner, &app().scanner));
-    assert!(!std::ptr::eq(a.lock_server, &app().infra.lock_server));
-    assert!(!std::ptr::eq(a.grid, &app().infra.grid));
+    assert!(!std::ptr::eq(a.heal, &st.heal), "the heal state of another state is not shared");
+    assert!(!std::ptr::eq(a.scanner, &st.scanner));
+    assert!(!std::ptr::eq(a.lock_server, &st.infra.lock_server));
+    assert!(!std::ptr::eq(a.grid, &st.infra.grid));
     assert!(!Arc::ptr_eq(&a.shared_lock_timeout, &b.shared_lock_timeout));
     assert!(a.lock_server.read().is_none(), "no lock REST handler ran: callers get a private local locker");
     assert!(a.grid.load().is_none());
 }
 
 #[test]
-fn the_deps_of_the_running_server_share_the_heal_scanner_and_lock_handles() {
-    let d = ObjectLayerDeps::from_state(app());
-    assert!(std::ptr::eq(d.heal, &app().heal));
-    assert!(std::ptr::eq(d.scanner, &app().scanner));
-    assert!(std::ptr::eq(d.lock_server, &app().infra.lock_server));
-    assert!(std::ptr::eq(d.grid, &app().infra.grid));
-    assert!(Arc::ptr_eq(&d.shared_lock_timeout, &app().infra.shared_lock_timeout));
+fn the_deps_of_a_state_share_its_heal_scanner_and_lock_handles() {
+    let st: &'static AppState = Box::leak(Box::new(AppState::new()));
+    let d = ObjectLayerDeps::from_state(st);
+    assert!(std::ptr::eq(d.heal, &st.heal));
+    assert!(std::ptr::eq(d.scanner, &st.scanner));
+    assert!(std::ptr::eq(d.lock_server, &st.infra.lock_server));
+    assert!(std::ptr::eq(d.grid, &st.infra.grid));
+    assert!(Arc::ptr_eq(&d.shared_lock_timeout, &st.infra.shared_lock_timeout));
 }
 
 #[test]
-fn the_scanner_service_of_the_process_points_into_the_process_state() {
-    let svc = ScannerService::of(app());
-    assert!(std::ptr::eq(svc.scanner, &app().scanner));
-    assert!(std::ptr::eq(svc.heal, &app().heal));
-    assert!(std::ptr::eq(svc.leader_lock, &app().infra.leader_lock));
+fn the_scanner_service_of_a_state_points_into_that_state() {
+    let st: &'static AppState = Box::leak(Box::new(AppState::new()));
+    let svc = ScannerService::of(st);
+    assert!(std::ptr::eq(svc.scanner, &st.scanner));
+    assert!(std::ptr::eq(svc.heal, &st.heal));
+    assert!(std::ptr::eq(svc.leader_lock, &st.infra.leader_lock));
 }
 
 #[tokio::test]

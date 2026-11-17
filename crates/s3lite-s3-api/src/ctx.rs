@@ -98,6 +98,7 @@ pub(crate) fn head_of(method: &http::Method, uri: &http::Uri, headers: &http::He
 pub(crate) fn new_ctx(state: &AppState, api: &str, target: (&str, &str), head: &ReqHead, id: Option<String>) -> Ctx {
     let info = logger::ReqInfo {
         DeploymentID: state.rt.deployment_id(),
+        SiteRegion: state.cfg.site.read().Region(),
         RequestID: id.unwrap_or_else(|| mustGetRequestID(UTCNow())),
         RemoteHost: head.remote_addr.rsplit_once(':').map(|(h, _)| h.to_string()).unwrap_or_default(),
         Host: head.host.clone(),

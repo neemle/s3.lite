@@ -18,6 +18,12 @@ use s3lite_erasure::cmd::*;
 use s3lite_ctx::Ctx;
 use std::path::{Path, PathBuf};
 
+/// A state of its own for a test (leaked: the constructors take `&'static`).
+fn own_state() -> &'static AppState {
+    Box::leak(Box::new(AppState::new()))
+}
+
+
 struct Vol {
     _tmp: TempDir,
     drives: Vec<PathBuf>,
@@ -376,18 +382,19 @@ fn bucket_metadata_bin_from_go() {
             assert!(meta.contains_key("X-Minio-Internal-Server-Side-Encryption-S3-Sealed-Key"));
             // and Rust can decrypt them with the same static key (DARE v2.0 payload, sealed key bound to the bucket)
             let k = s3lite_api::internal::kms::ParseSecretKey("iam-test-key:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=").unwrap();
-            *app().cfg.kms.write() = Some(std::sync::Arc::from(k));
+            let st = own_state();
+            *st.cfg.kms.write() = Some(std::sync::Arc::from(k));
             let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-            let dec = rt.block_on(decryptBucketMetadata(&app().cfg, &bm.BucketTargetsConfigJSON, "data1", &meta, s3lite_api::internal::kms::Context::from([("data1".to_string(), "data1".to_string()), ("bucket-targets.json".to_string(), "bucket-targets.json".to_string())]))).expect("decrypt");
+            let dec = rt.block_on(decryptBucketMetadata(&st.cfg, &bm.BucketTargetsConfigJSON, "data1", &meta, s3lite_api::internal::kms::Context::from([("data1".to_string(), "data1".to_string()), ("bucket-targets.json".to_string(), "bucket-targets.json".to_string())]))).expect("decrypt");
             eprintln!("decrypted targets: {}", String::from_utf8_lossy(&dec));
             let targets = rt
-                .block_on(parseBucketTargetConfig(&app().cfg, "data1", &bm.BucketTargetsConfigJSON, &bm.BucketTargetsConfigMetaJSON))
+                .block_on(parseBucketTargetConfig(&st.cfg, "data1", &bm.BucketTargetsConfigJSON, &bm.BucketTargetsConfigMetaJSON))
                 .unwrap_or_else(|e| panic!("decrypt bucket targets: {e:#}"))
                 .expect("targets");
             assert_eq!(targets.Targets.len(), 1);
             assert_eq!(targets.Targets[0].TargetBucket, "repl-dst");
             assert_eq!(targets.Targets[0].Credentials.AccessKey, "rootuser");
-            *app().cfg.kms.write() = None;
+            *st.cfg.kms.write() = None;
         } else {
             assert!(bm.BucketTargetsConfigMetaJSON.is_empty());
             let t: Value = serde_json::from_slice(&bm.BucketTargetsConfigJSON).expect("plain targets JSON");
@@ -466,7 +473,7 @@ fn tier_config_bin_from_go() {
         eprintln!("{}: tier-config.bin {} bytes, head {:02x?}", name, data.len(), &data[..data.len().min(24)]);
         assert_eq!(u16::from_le_bytes([data[0], data[1]]), 1, "tier format");
         assert_eq!(u16::from_le_bytes([data[2], data[3]]), 2, "tier version");
-        let mgr = NewTierConfigMgr(app());
+        let mgr = NewTierConfigMgr(own_state());
         let rest = mgr.UnmarshalMsg(&data[4..]).unwrap_or_else(|e| panic!("{name}: {e:#}"));
         assert!(rest.is_empty());
         let tiers = mgr.Tiers.read();
@@ -587,9 +594,10 @@ fn legacy_layouts_written_by_old_releases() {
     // first when the object is not valid UTF-8
     let raw = must_read(&v, "config/iam/users/encuser/identity.json");
     assert!(std::str::from_utf8(&raw).is_err());
-    *app().iam.active_cred.write() = s3lite_api::internal::auth::Credentials { AccessKey: "rootuser".into(), SecretKey: "rootsecret123".into(), ..Default::default() };
+    let st = own_state();
+    *st.iam.active_cred.write() = s3lite_api::internal::auth::Credentials { AccessKey: "rootuser".into(), SecretKey: "rootsecret123".into(), ..Default::default() };
     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-    let plain = rt.block_on(decryptDataWith(&AuthCtx::of(app()), &Ctx::background(), &raw, "config/iam/users/encuser/identity.json")).expect("decryptData with root credentials");
+    let plain = rt.block_on(decryptDataWith(&AuthCtx::of(st), &Ctx::background(), &raw, "config/iam/users/encuser/identity.json")).expect("decryptData with root credentials");
     let mut u = UserIdentity::default();
     unmarshalIamAny(&plain, &mut u).unwrap();
     assert_eq!(u.Credentials.AccessKey, "encuser");

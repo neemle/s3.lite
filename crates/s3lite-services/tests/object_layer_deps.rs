@@ -1,11 +1,15 @@
 //! `ObjectLayerDeps`: the handles an object layer is built from. The constructor `newErasureServerPools` used to write
-//! the process state itself (object layer, leader lock, shard buffer pool, local drive map); now it reads these deps and
+//! another state itself (object layer, leader lock, shard buffer pool, local drive map); now it reads these deps and
 //! returns what it built, and `ObjectLayerParts::install` is the one place that publishes it.
 #![allow(non_snake_case)]
 use s3lite_services::cmd::*;
 use std::sync::Arc;
 
 const GIB: u64 = 1 << 30;
+
+fn own_state() -> &'static AppState {
+    Box::leak(Box::new(AppState::new()))
+}
 
 #[test]
 fn the_shard_buffer_count_depends_on_the_deployment_the_memory_and_the_environment() {
@@ -21,13 +25,14 @@ fn the_shard_buffer_count_depends_on_the_deployment_the_memory_and_the_environme
 
 #[test]
 fn standalone_deps_share_nothing_with_each_other_or_with_the_process_state() {
+    let st = own_state();
     let (a, b) = (ObjectLayerDeps::standalone(), ObjectLayerDeps::standalone());
     assert!(!Arc::ptr_eq(&a.drives, &b.drives));
     assert!(!Arc::ptr_eq(&a.operation_timeout, &b.operation_timeout));
     assert!(!Arc::ptr_eq(&a.byte_pool, &b.byte_pool));
-    assert!(!Arc::ptr_eq(&a.drives, &app().infra.drives), "the registry of the running server is not touched");
+    assert!(!Arc::ptr_eq(&a.drives, &st.infra.drives), "the registry of another state is not touched");
     assert!(a.drives.snapshot().is_empty());
-    assert!(app().infra.object_layer().is_none(), "building deps publishes no object layer");
+    assert!(st.infra.object_layer().is_none(), "building deps publishes no object layer");
 }
 
 #[test]
@@ -40,12 +45,13 @@ fn the_lock_timeouts_have_their_documented_defaults() {
 }
 
 #[test]
-fn the_deps_of_the_running_server_share_the_process_handles() {
-    let d = ObjectLayerDeps::from_state(app());
-    assert!(Arc::ptr_eq(&d.drives, &app().infra.drives));
-    assert!(Arc::ptr_eq(&d.operation_timeout, &app().infra.operation_timeout));
-    assert!(Arc::ptr_eq(&d.delete_operation_timeout, &app().infra.delete_operation_timeout));
-    assert!(Arc::ptr_eq(&d.listing_operation_timeout, &app().infra.listing_operation_timeout));
+fn the_deps_of_a_state_share_its_handles() {
+    let st = own_state();
+    let d = ObjectLayerDeps::from_state(st);
+    assert!(Arc::ptr_eq(&d.drives, &st.infra.drives));
+    assert!(Arc::ptr_eq(&d.operation_timeout, &st.infra.operation_timeout));
+    assert!(Arc::ptr_eq(&d.delete_operation_timeout, &st.infra.delete_operation_timeout));
+    assert!(Arc::ptr_eq(&d.listing_operation_timeout, &st.infra.listing_operation_timeout));
     // the coders of the object layer take the pool of the deps; a bare coder has a pool of its own
     let e = s3lite_erasure::cmd::NewErasure(&s3lite_ctx::Ctx::background(), 2, 2, 1 << 20).unwrap();
     assert!(!Arc::ptr_eq(&d.byte_pool, &e.pool));

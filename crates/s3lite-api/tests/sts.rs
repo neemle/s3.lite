@@ -80,7 +80,7 @@ async fn query(st: &'static AppState, uri: &str) -> Reply {
 }
 
 fn claims(method: &str, uri: &str, ctype: Option<&str>, auth: Option<&str>) -> bool {
-    let (_router, claim) = stsRoutes(app());
+    let (_router, claim) = stsRoutes(fresh());
     let (parts, _) = head(method, uri, ctype, auth).body(()).unwrap().into_parts();
     claim.matches(&RouteReq { method: &parts.method, uri: &parts.uri, headers: &parts.headers })
 }

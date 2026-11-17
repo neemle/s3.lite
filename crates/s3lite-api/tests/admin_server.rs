@@ -464,7 +464,7 @@ fn trace_and_log_parameters() {
 
 /// A call as the route table builds it, for the helpers that need one.
 fn admin_call() -> AdminCall {
-    call(app(), "POST", "/api/v1/speedtest/object", &[])
+    call(fresh(true), "POST", "/api/v1/speedtest/object", &[])
 }
 
 #[tokio::test(flavor = "multi_thread")]

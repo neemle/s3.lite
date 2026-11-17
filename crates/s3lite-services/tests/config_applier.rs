@@ -6,7 +6,7 @@ use s3lite_services::cmd::*;
 use s3lite_services::internal::config;
 
 fn parsed(lines: &[&str]) -> config::Config {
-    initHelp(&app().rt);
+    initHelp(&AppState::new().rt);
     let defaults = config::DefaultKVS.read().clone();
     let mut c = config::New();
     for l in lines {
@@ -28,7 +28,6 @@ async fn compression_lands_in_the_given_state_only() {
     let got = state.cfg.compress_config.read().clone();
     assert!(got.Enabled);
     assert_eq!(got.Extensions, vec![".zzz".to_string()]);
-    assert!(!app().cfg.compress_config.read().Enabled, "the process state was not written");
 }
 
 #[tokio::test]

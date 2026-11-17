@@ -15,7 +15,7 @@ use crate::internal::http as xhttp;
 use crate::s3_client as s3c;
 
 // The default directories depend on nothing but the home directory: a state built by `AppState::new()` computes its own
-// (no read of the process-wide `app()`).
+// (no read of any process-wide state).
 fn default_certs_ca_dir() -> Arc<ConfigDir> {
     Arc::new(ConfigDir { path: filepath_Join(&filepath_Join(&defaultConfigDirPath, certsDir), certsCADir) })
 }

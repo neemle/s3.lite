@@ -1,4 +1,4 @@
-//! Contract of the AppState (step A of the AppState migration): the process state is one `AppState` behind `app()`, a
+//! Contract of the AppState (step A of the AppState migration): the process state is one `AppState` the composition root builds, a
 //! fresh one can be built for a test, an uninstalled service is a typed error and never a bare panic string.
 #![allow(non_snake_case)]
 use s3lite_services::cmd::*;
@@ -9,11 +9,6 @@ use std::sync::Arc;
 
 /// A stand-in for the service-freeze gate (the slot holds any `Any`).
 struct FakeFreeze(&'static str);
-
-#[test]
-fn the_accessor_is_one_constant_address() {
-    assert!(std::ptr::eq(app(), app()));
-}
 
 #[test]
 fn a_fresh_state_starts_at_the_values_the_statics_had() {

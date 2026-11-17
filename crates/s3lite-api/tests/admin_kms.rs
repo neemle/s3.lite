@@ -77,7 +77,7 @@ async fn the_old_kms_routes_are_gone() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn only_the_admin_surface_is_a_management_surface() {
-    assert_eq!(managementSurfaces(app()).len(), 1, "the KMS calls live under /api/v1/");
+    assert_eq!(managementSurfaces(fresh()).len(), 1, "the KMS calls live under /api/v1/");
 }
 
 #[tokio::test(flavor = "multi_thread")]

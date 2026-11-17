@@ -13,7 +13,7 @@
 //!   replication, lifecycle/restore, tiering, scanner and data usage, heal and MRF, batch jobs, notification
 //!   (`notification`, `event_notification`), cluster services, config (`config*`), KMS usage (`encryption_v1`), metrics
 //!   (`metrics*`), the peer/storage/lock REST clients and the update helpers;
-//! * the process-wide state: `app_state` (`AppState`, one `static` behind `app()`; the `globalXxx` statics of the Go port are its
+//! * the process-wide state: `app_state` (`AppState`, built once by the composition root and handed down; the `globalXxx` statics of the Go port are its
 //!   fields, grouped per context, see `cmd::app_state`), the remaining constants in `globals`, and `build_constants`;
 //! * the protocol vocabulary the services share with the handlers: S3 and admin error mapping (`api_errors`,
 //!   `api_response`, `api_headers`), request authentication (`auth_handler*`), HTTP stats and tracing, the batch job

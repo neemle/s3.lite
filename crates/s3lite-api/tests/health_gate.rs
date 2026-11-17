@@ -7,20 +7,24 @@ use axum::body::Body;
 use s3lite_api::cmd::*;
 use tower::ServiceExt;
 
+fn fresh() -> &'static AppState {
+    Box::leak(Box::new(AppState::new()))
+}
+
 /// Status and `x-minio-server-status` of the answer of the health router to a request.
 fn probe(method: &str, path: &str, peer: bool) -> (u16, String) {
     let mut req = http::Request::builder().method(method).uri(path);
     if peer {
         req = req.header("x-minio-from-peer", "1");
     }
-    let resp = s3lite_rt::block_on(healthCheckRouter(app()).oneshot(req.body(Body::empty()).unwrap())).unwrap();
+    let resp = s3lite_rt::block_on(healthCheckRouter(fresh()).oneshot(req.body(Body::empty()).unwrap())).unwrap();
     let status = resp.headers().get("x-minio-server-status").and_then(|v| v.to_str().ok()).unwrap_or_default().to_string();
     (resp.status().as_u16(), status)
 }
 
 #[test]
 fn no_object_layer_ready_and_live_flag_offline_but_answer_200() {
-    assert!(app().infra.object_layer().is_none());
+    assert!(fresh().infra.object_layer().is_none());
     for method in ["GET", "HEAD"] {
         assert_eq!(probe(method, "/minio/health/ready", false), (200, "offline".to_string()), "ready {method}");
         assert_eq!(probe(method, "/minio/health/live", false), (200, "offline".to_string()), "live {method}");
@@ -29,8 +33,8 @@ fn no_object_layer_ready_and_live_flag_offline_but_answer_200() {
 
 #[test]
 fn no_object_layer_cluster_probes_answer_503_offline() {
-    assert!(app().infra.object_layer().is_none());
-    assert!(checkHealth(app()).is_err());
+    assert!(fresh().infra.object_layer().is_none());
+    assert!(checkHealth(fresh()).is_err());
     for path in ["/minio/health/cluster", "/minio/health/cluster/read"] {
         assert_eq!(probe("GET", path, false), (503, "offline".to_string()), "{path}");
     }
