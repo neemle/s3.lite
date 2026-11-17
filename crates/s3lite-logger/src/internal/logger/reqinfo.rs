@@ -218,10 +218,7 @@ impl ReqInfo {
 
     // PopulateTagsMap - returns the user defined tags in a map structure
     pub fn PopulateTagsMap(&self, tagsMap: Option<&mut HashMap<String, String>>) {
-        let tagsMap = match tagsMap {
-            None => return,
-            Some(m) => m,
-        };
+        let Some(tagsMap) = tagsMap else { return };
         let tags = self.RLock();
         for t in tags.iter() {
             tagsMap.insert(t.Key.clone(), t.Val.clone());

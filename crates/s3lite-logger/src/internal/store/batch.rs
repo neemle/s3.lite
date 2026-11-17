@@ -57,10 +57,7 @@ impl<I: Clone + Send + 'static> Batch<I> {
 
     fn commit(&self, items: &mut Vec<I>) -> Result<()> {
         // a batch without a store is memory only: nothing to persist (Go dereferences the nil store and panics)
-        let store = match &self.store {
-            Some(store) => store,
-            None => return Ok(()),
-        };
+        let Some(store) = &self.store else { return Ok(()) };
         match items.len() {
             0 => return Ok(()),
             1 => {

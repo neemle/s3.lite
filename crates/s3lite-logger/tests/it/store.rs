@@ -153,7 +153,7 @@ fn a_full_batch_without_a_store_rejects_new_items() {
 fn a_full_batch_is_committed_to_the_store_and_close_commits_the_rest() {
     let d = Dir::new();
     let s: Arc<dyn Store<String>> = Arc::new(open(&d, 10));
-    let b = NewBatch::<String>(BatchConfig { Limit: 2, Store: Some(s.clone()), CommitTimeout: Duration::from_secs(3600), Log: None });
+    let b = NewBatch::<String>(BatchConfig { Limit: 2, Store: Some(s.clone()), CommitTimeout: Duration::from_hours(1), Log: None });
     for i in 0..3 {
         b.Add(format!("item{i}")).unwrap();
     }

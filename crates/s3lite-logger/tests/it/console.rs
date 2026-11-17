@@ -109,7 +109,7 @@ fn a_custom_error_renderer_replaces_the_default_one() {
     logger::RegisterError(std::sync::Arc::new(|intro, err, _json| format!("custom[{intro}|{err}]")));
     logger::Fatal(anyhow!("why"), "what", &[]);
     assert!(e.out.text().contains("custom[what|why]"), "{}", e.out.text());
-    logger::RegisterError(std::sync::Arc::new(|intro, err, _| format!("msg: {}\n err:{}", intro, err)));
+    logger::RegisterError(std::sync::Arc::new(|intro, err, _| format!("msg: {intro}\n err:{err}")));
 }
 
 #[test]

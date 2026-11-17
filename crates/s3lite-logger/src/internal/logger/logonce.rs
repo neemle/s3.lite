@@ -22,10 +22,7 @@ pub struct logOnceType {
 
 impl logOnceType {
     pub fn logOnceConsoleIf(&self, ctx: &Ctx, subsystem: &str, err: Option<&Error>, id: &str, errKind: &[&str]) {
-        let err = match err {
-            None => return,
-            Some(e) => e,
-        };
+        let Some(err) = err else { return };
 
         let nerr = unwrapErrs(err);
         let mut shouldLog = true;
@@ -33,7 +30,7 @@ impl logOnceType {
             let mut idMap = self.IDMap.lock();
             match idMap.get(id).cloned() {
                 None => {
-                    idMap.insert(id.to_string(), onceErr { Err: nerr.clone(), Count: 1 });
+                    idMap.insert(id.to_string(), onceErr { Err: nerr, Count: 1 });
                 }
                 Some(mut prev) => {
                     if prev.Err == nerr {
@@ -53,10 +50,7 @@ impl logOnceType {
 
     // One log message per error.
     pub fn logOnceIf(&self, ctx: &Ctx, subsystem: &str, err: Option<&Error>, id: &str, errKind: &[&str]) {
-        let err = match err {
-            None => return,
-            Some(e) => e,
-        };
+        let Some(err) = err else { return };
 
         let nerr = unwrapErrs(err);
         let mut shouldLog = true;
@@ -64,7 +58,7 @@ impl logOnceType {
             let mut idMap = self.IDMap.lock();
             match idMap.get(id).cloned() {
                 None => {
-                    idMap.insert(id.to_string(), onceErr { Err: nerr.clone(), Count: 1 });
+                    idMap.insert(id.to_string(), onceErr { Err: nerr, Count: 1 });
                 }
                 Some(mut prev) => {
                     if prev.Err == nerr {
@@ -85,7 +79,7 @@ impl logOnceType {
     // Cleanup the map every one hour so that the log message is printed again for the user to notice.
     pub fn cleanupRoutine(&self) {
         loop {
-            std::thread::sleep(Duration::from_secs(3600));
+            std::thread::sleep(Duration::from_hours(1));
 
             let mut idMap = self.IDMap.lock();
             *idMap = HashMap::new();

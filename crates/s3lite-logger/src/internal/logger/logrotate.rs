@@ -134,7 +134,7 @@ impl Writer {
     // reportErr writes an error entry in JSON form to stderr (the log file itself is what failed).
     fn reportErr(&self, what: &str, err: &Error) {
         let name = self.f.lock().as_ref().map(|lf| lf.name.clone()).unwrap_or_default();
-        let msg = format!("unable to {} log file {}: {}", what, name, err);
+        let msg = format!("unable to {what} log file {name}: {err}");
         stdErrEnc_Encode(&log::Entry {
             Level: ErrorKind.to_string(),
             Message: msg.clone(),
@@ -196,7 +196,7 @@ impl Writer {
             // compress.
             if let Err(err) = self.compress() {
                 let name = self.f.lock().as_ref().map(|lf| lf.name.clone()).unwrap_or_default();
-                let msg = format!("unable to compress log file {}: {}, ignoring and moving on", name, err);
+                let msg = format!("unable to compress log file {name}: {err}, ignoring and moving on");
                 stdErrEnc_Encode(&log::Entry {
                     Level: ErrorKind.to_string(),
                     Message: msg.clone(),
@@ -214,7 +214,7 @@ impl Writer {
         let path = std::path::Path::new(&dir).join((fnf.unwrap())()).to_string_lossy().to_string();
         let f = match newFile(&path) {
             Ok(f) => f,
-            Err(err) => return Err(anyhow!("unable to create new file at {}: {}", path, err)),
+            Err(err) => return Err(anyhow!("unable to create new file at {path}: {err}")),
         };
 
         *self.f.lock() = Some(logFile { name: path, file: Some(f) });
@@ -226,7 +226,7 @@ impl Writer {
 // var stdErrEnc = json.NewEncoder(os.Stderr)
 pub fn stdErrEnc_Encode(v: &log::Entry) {
     if let Ok(s) = serde_json::to_string(v) {
-        let _ = writeln!(std::io::stderr(), "{}", s);
+        let _ = writeln!(std::io::stderr(), "{s}");
     }
 }
 
@@ -253,7 +253,7 @@ pub fn NewDir(opts: Options) -> Result<Arc<Writer>> {
 
     if w.f.lock().is_none()
         && let Err(err) = w.rotate() {
-            return Err(anyhow!("Failed to create log file: {}", err));
+            return Err(anyhow!("Failed to create log file: {err}"));
         }
 
     let w2 = w.clone();

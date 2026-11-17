@@ -13,7 +13,7 @@ use super::*;
 
 pub fn buildLogEntry(ctx: &Ctx, subsystem: &str, message: &str, trace: Option<Vec<String>>, errKind: &[&str]) -> log::Entry {
     let mut logKind: &str = madmin::LogKindError;
-    if errKind.len() > 0 {
+    if !errKind.is_empty() {
         // if ek, ok := errKind[0].(madmin.LogKind); ok
         logKind = errKind[0];
     }
@@ -104,10 +104,7 @@ pub fn consoleLogIf(ctx: &Ctx, subsystem: &str, err: Option<&Error>, errKind: &[
     if DisableLog.load(Ordering::SeqCst) {
         return;
     }
-    let err = match err {
-        None => return,
-        Some(e) => e,
-    };
+    let Some(err) = err else { return };
     let console = consoleTgt.read().clone();
     if let Some(console) = console {
         let entry = errToEntry(ctx, subsystem, err, errKind);
@@ -121,17 +118,14 @@ pub fn logIf(ctx: &Ctx, subsystem: &str, err: Option<&Error>, errKind: &[&str]) 
     if DisableLog.load(Ordering::SeqCst) {
         return;
     }
-    let err = match err {
-        None => return,
-        Some(e) => e,
-    };
+    let Some(err) = err else { return };
     let entry = errToEntry(ctx, subsystem, err, errKind);
     sendLog(ctx, entry);
 }
 
 pub fn sendLog(ctx: &Ctx, entry: log::Entry) {
     let systemTgts = SystemTargets();
-    if systemTgts.len() == 0 {
+    if systemTgts.is_empty() {
         return;
     }
 
@@ -183,10 +177,7 @@ pub fn CriticalIf(ctx: &Ctx, err: impl AsLogErr, errKind: &[&str]) {
 pub fn FatalIf(err: impl AsLogErr, msg: impl AsRef<str>, data: &[&dyn std::fmt::Display]) {
     let msg: &str = msg.as_ref();
     let err = err.as_log_err();
-    let err = match err {
-        None => return,
-        Some(e) => e,
-    };
+    let Some(err) = err else { return };
     fatal(err, msg, data);
 }
 

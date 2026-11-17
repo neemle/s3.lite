@@ -56,10 +56,7 @@ impl<T: AsLogErr + ?Sized> AsLogErr for &T {
 
 // logIgnoreError if true,the error will ignore.
 pub fn logIgnoreError(err: Option<&Error>) -> bool {
-    let err = match err {
-        None => return true,
-        Some(e) => e,
-    };
+    let Some(err) = err else { return true };
     // errors.Is(err, context.Canceled) || errors.Is(err, http.ErrServerClosed) || err.Error() == "drive not found"
     errors_Is_msg(err, "context canceled")
         || errors_Is_msg(err, "http: Server closed")
@@ -104,12 +101,12 @@ pub fn fmt_Sprintf(format: &str, args: &[&dyn std::fmt::Display]) -> String {
                     let s = args[ai].to_string();
                     ai += 1;
                     if v == 'q' {
-                        out.push_str(&format!("{:?}", s));
+                        out.push_str(&format!("{s:?}"));
                     } else {
                         out.push_str(&s);
                     }
                 } else {
-                    out.push_str(&format!("%!{}(MISSING)", v));
+                    out.push_str(&format!("%!{v}(MISSING)"));
                 }
             }
         }

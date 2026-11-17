@@ -116,7 +116,7 @@ pub fn CurrentStats() -> HashMap<String, types::TargetStats> {
         let mut key = t.Type().String().to_lowercase();
         let n = *cnt.get(&key).unwrap_or(&0);
         *cnt.entry(key.clone()).or_insert(0) += 1;
-        key = format!("sys_{}_{}", key, n);
+        key = format!("sys_{key}_{n}");
         res.insert(key, t.Stats());
     }
 
@@ -124,7 +124,7 @@ pub fn CurrentStats() -> HashMap<String, types::TargetStats> {
         let mut key = t.Type().String().to_lowercase();
         let n = *cnt.get(&key).unwrap_or(&0);
         *cnt.entry(key.clone()).or_insert(0) += 1;
-        key = format!("audit_{}_{}", key, n);
+        key = format!("audit_{key}_{n}");
         res.insert(key, t.Stats());
     }
 

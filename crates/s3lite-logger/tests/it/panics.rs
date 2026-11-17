@@ -137,5 +137,5 @@ fn a_panicking_error_renderer_does_not_poison_the_renderer_registration() {
     logger::RegisterError(Arc::new(|i, er, _| format!("{i}/{er}")));
     logger::Fatal(anyhow!("x"), "m", &[]);
     assert!(e.out.text().contains("m/x"), "{}", e.out.text());
-    logger::RegisterError(Arc::new(|intro, err, _| format!("msg: {}\n err:{}", intro, err)));
+    logger::RegisterError(Arc::new(|intro, err, _| format!("msg: {intro}\n err:{err}")));
 }

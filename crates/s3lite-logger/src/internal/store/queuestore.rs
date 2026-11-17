@@ -20,10 +20,7 @@ pub const errLimitExceeded: &str = "the maximum store limit reached";
 
 // os.IsNotExist
 fn isNotExist(err: &Error) -> bool {
-    match s3lite_errkit::find::<_, std::io::Error>(&err) {
-        Some(e) => e.kind() == std::io::ErrorKind::NotFound,
-        None => false,
-    }
+    s3lite_errkit::find::<_, std::io::Error>(&err).is_some_and(|e| e.kind() == std::io::ErrorKind::NotFound)
 }
 
 // QueueStore - Filestore for persisting items.
@@ -135,11 +132,11 @@ impl<I: Serialize + DeserializeOwned + Send + Sync> QueueStore<I> {
         files.sort_by(|a, b| {
             let less = |i: &std::fs::DirEntry, j: &std::fs::DirEntry| -> bool {
                 let ii = match i.metadata() {
-                    Ok(m) => m,
+                    Ok(ii) => ii,
                     Err(_) => return false,
                 };
                 let ji = match j.metadata() {
-                    Ok(m) => m,
+                    Ok(ji) => ji,
                     Err(_) => return true,
                 };
                 ii.modified().unwrap_or(SystemTime::UNIX_EPOCH) < ji.modified().unwrap_or(SystemTime::UNIX_EPOCH)
@@ -168,7 +165,7 @@ impl<I: Serialize + DeserializeOwned + Send + Sync> Store<I> for QueueStore<I> {
         let files = self.list()?;
 
         for file in files {
-            if file.file_type().map(|t| t.is_dir()).unwrap_or(false) {
+            if file.file_type().is_ok_and(|t| t.is_dir()) {
                 continue;
             }
             if let Ok(fi) = file.metadata() {
@@ -248,7 +245,7 @@ impl<I: Serialize + DeserializeOwned + Send + Sync> Store<I> for QueueStore<I> {
         let res: Result<Vec<u8>> = (|| {
             let raw = std::fs::read(PathBuf::from(&self.directory).join(key.String()))?;
 
-            if raw.len() == 0 {
+            if raw.is_empty() {
                 return Err(anyhow!(std::io::Error::from(std::io::ErrorKind::NotFound)));
             }
 

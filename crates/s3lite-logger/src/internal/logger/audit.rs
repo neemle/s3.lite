@@ -30,16 +30,13 @@ pub fn GetAuditEntry(ctx: &Ctx) -> Option<Arc<audit::Entry>> {
 // AuditLog - logs audit logs to all audit targets.
 pub fn AuditLog(ctx: &Ctx, w: Option<&dyn http::ResponseWriter>, r: Option<&http::Request>, reqClaims: HashMap<String, serde_json::Value>, filterKeys: &[&str]) {
     let auditTgts = AuditTargets();
-    if auditTgts.len() == 0 {
+    if auditTgts.is_empty() {
         return;
     }
 
     let mut entry: audit::Entry = Default::default();
     if let (Some(w), Some(r)) = (w, r) {
-        let reqInfo = match GetReqInfo(ctx) {
-            None => return,
-            Some(reqInfo) => reqInfo,
-        };
+        let Some(reqInfo) = GetReqInfo(ctx) else { return };
         let tagsGuard = reqInfo.RLock(); // reqInfo.RLock(); defer reqInfo.RUnlock()
 
         entry = internalAudit::ToEntry(w, r, reqClaims, &DeploymentID());

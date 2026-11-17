@@ -115,7 +115,7 @@ impl Logger for fatalMsg {
             Message: message.clone(),
             Time: Timestamp::now(),
             Trace: Some(log::Trace {
-                Message: message.clone(),
+                Message: message,
                 Source: vec![getSource(6)],
                 ..Default::default()
             }),
@@ -231,7 +231,7 @@ impl Logger for errorMsg {
             Message: message.clone(),
             Time: Timestamp::now(),
             Trace: Some(log::Trace {
-                Message: message.clone(),
+                Message: message,
                 Source: vec![getSource(6)],
                 ..Default::default()
             }),
@@ -334,7 +334,7 @@ impl Logger for warningMsg {
             Message: message.clone(),
             Time: Timestamp::now(),
             Trace: Some(log::Trace {
-                Message: message.clone(),
+                Message: message,
                 Source: vec![getSource(6)],
                 ..Default::default()
             }),

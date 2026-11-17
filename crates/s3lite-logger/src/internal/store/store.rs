@@ -169,10 +169,7 @@ pub async fn sendItems(target: Arc<dyn Target>, mut keyCh: mpsc::Receiver<Key>, 
     loop {
         tokio::select! {
             key = keyCh.recv() => {
-                let key = match key {
-                    Some(k) => k,
-                    None => return,
-                };
+                let Some(key) = key else { return };
 
                 if !sendKey(&target, key, &doneCh, &logger, &mut retryTicker).await {
                     return;
