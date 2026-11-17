@@ -171,7 +171,7 @@ pub(super) fn audit(ctx: &Ctx, shim: &crate::vendor::net_http::Request, (claims,
     }
     let output = resp.headers().get("content-length").and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<i64>().ok()).unwrap_or(-1);
     let info = logger::ResponseInfo { StatusCode: resp.status().as_u16(), OutputBytes: output, HeaderBytes: 0, StartTime: started, TTFB: clock.elapsed() };
-    logger::AuditLogWith(ctx, Some(&w), Some(shim), claims, filter, Some(info));
+    logger::AuditLogWith(ctx, Some(&w), Some(shim), (claims, filter), Some(info));
 }
 
 /// Like [`native`], for the routes that need the object layer: they answer ServerNotInitialized before the handler runs (the

@@ -33,12 +33,12 @@ pub fn AuditLog(ctx: &Ctx, w: Option<&dyn http::ResponseWriter>, r: Option<&http
     if AuditTargets().is_empty() {
         return;
     }
-    AuditLogWith(ctx, w, r, reqClaims, filterKeys, r.and_then(ResponseInfoOf));
+    AuditLogWith(ctx, w, r, (reqClaims, filterKeys), r.and_then(ResponseInfoOf));
 }
 
 // AuditLogWith - AuditLog with the response statistics given (a handler that is not run through the response recorder
 // knows them from the reply it built).
-pub fn AuditLogWith(ctx: &Ctx, w: Option<&dyn http::ResponseWriter>, r: Option<&http::Request>, reqClaims: HashMap<String, serde_json::Value>, filterKeys: &[&str], response: Option<ResponseInfo>) {
+pub fn AuditLogWith(ctx: &Ctx, w: Option<&dyn http::ResponseWriter>, r: Option<&http::Request>, (reqClaims, filterKeys): (HashMap<String, serde_json::Value>, &[&str]), response: Option<ResponseInfo>) {
     let auditTgts = AuditTargets();
     if auditTgts.is_empty() {
         return;
