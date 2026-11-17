@@ -98,28 +98,28 @@ impl kmsAPIHandlers {
             return Err(c.fail(ErrAccessDenied));
         }
         let mut response = madmin::KMSKeyStatus { KeyID: keyID.clone(), ..Default::default() };
-        self.probe_key(&gkms, &keyID, &mut response).await;
+        probeKMSKey(&gkms, &keyID, &mut response).await;
         c.ok_json(&response)
     }
+}
 
-    /// Generates a data key with the KMS, decrypts it again and compares: what failed is reported in the status.
-    async fn probe_key(&self, gkms: &kms::KMS, keyID: &str, response: &mut madmin::KMSKeyStatus) {
-        let kmsContext: kms::Context = kms::Context::from([("s3.lite admin API".to_string(), "KMSKeyStatusHandler".to_string())]); // Context for a test key operation
-        // 1. Generate a new key using the KMS.
-        let key = match gkms.GenerateKey(&mut kms::GenerateKeyRequest { Name: keyID.to_string(), AssociatedData: kmsContext.clone() }).await {
-            Ok(key) => key,
-            Err(err) => return response.EncryptionErr = err.to_string(),
-        };
-        // 2. Verify that we can indeed decrypt the (encrypted) key
-        let request = kms::DecryptRequest { Name: key.KeyID.clone(), Ciphertext: key.Ciphertext.clone(), AssociatedData: kmsContext, ..Default::default() };
-        match gkms.Decrypt(&request).await {
-            Err(err) => response.DecryptionErr = err.to_string(),
-            // 3. Compare generated key with decrypted key
-            Ok(decryptedKey) if key.Plaintext.ct_eq(&decryptedKey).unwrap_u8() != 1 => {
-                response.DecryptionErr = "The generated and the decrypted data key do not match".to_string();
-            }
-            Ok(_) => {}
+/// Generates a data key with the KMS, decrypts it again and compares: what failed is reported in the status.
+pub async fn probeKMSKey(gkms: &kms::KMS, keyID: &str, response: &mut madmin::KMSKeyStatus) {
+    let kmsContext: kms::Context = kms::Context::from([("s3.lite admin API".to_string(), "KMSKeyStatusHandler".to_string())]); // Context for a test key operation
+    // 1. Generate a new key using the KMS.
+    let key = match gkms.GenerateKey(&mut kms::GenerateKeyRequest { Name: keyID.to_string(), AssociatedData: kmsContext.clone() }).await {
+        Ok(key) => key,
+        Err(err) => return response.EncryptionErr = err.to_string(),
+    };
+    // 2. Verify that we can indeed decrypt the (encrypted) key
+    let request = kms::DecryptRequest { Name: key.KeyID.clone(), Ciphertext: key.Ciphertext.clone(), AssociatedData: kmsContext, ..Default::default() };
+    match gkms.Decrypt(&request).await {
+        Err(err) => response.DecryptionErr = err.to_string(),
+        // 3. Compare generated key with decrypted key
+        Ok(decryptedKey) if key.Plaintext.ct_eq(&decryptedKey).unwrap_u8() != 1 => {
+            response.DecryptionErr = "The generated and the decrypted data key do not match".to_string();
         }
+        Ok(_) => {}
     }
 }
 

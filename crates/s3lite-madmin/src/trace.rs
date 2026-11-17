@@ -396,25 +396,30 @@ impl ServiceTraceOpts {
 
     // ParseParams will parse parameters from a request.
     pub fn ParseParams(&mut self, r: &mut Request) -> Result<()> {
-        self.S3 = r.Form.Get("s3") == "true";
-        self.OS = r.Form.Get("os") == "true";
-        self.Scanner = r.Form.Get("scanner") == "true";
-        self.Decommission = r.Form.Get("decom") == "true";
-        self.Healing = r.Form.Get("healing") == "true";
-        self.BatchReplication = r.Form.Get("batch-replication") == "true";
-        self.BatchKeyRotation = r.Form.Get("batch-keyrotation") == "true";
-        self.BatchExpire = r.Form.Get("batch-expire") == "true";
-        self.Rebalance = r.Form.Get("rebalance") == "true";
-        self.Storage = r.Form.Get("storage") == "true";
-        self.Internal = r.Form.Get("internal") == "true";
-        self.OnlyErrors = r.Form.Get("err") == "true";
-        self.ReplicationResync = r.Form.Get("replication-resync") == "true";
-        self.Bootstrap = r.Form.Get("bootstrap") == "true";
-        self.FTP = r.Form.Get("ftp") == "true";
-        self.ILM = r.Form.Get("ilm") == "true";
-        self.KMS = r.Form.Get("kms") == "true";
+        self.ParseForm(&|key: &str| r.Form.Get(key))
+    }
 
-        let th = r.Form.Get("threshold");
+    // ParseForm parses the parameters with the lookup of a query value ("" when absent).
+    pub fn ParseForm(&mut self, form: &dyn Fn(&str) -> String) -> Result<()> {
+        self.S3 = form("s3") == "true";
+        self.OS = form("os") == "true";
+        self.Scanner = form("scanner") == "true";
+        self.Decommission = form("decom") == "true";
+        self.Healing = form("healing") == "true";
+        self.BatchReplication = form("batch-replication") == "true";
+        self.BatchKeyRotation = form("batch-keyrotation") == "true";
+        self.BatchExpire = form("batch-expire") == "true";
+        self.Rebalance = form("rebalance") == "true";
+        self.Storage = form("storage") == "true";
+        self.Internal = form("internal") == "true";
+        self.OnlyErrors = form("err") == "true";
+        self.ReplicationResync = form("replication-resync") == "true";
+        self.Bootstrap = form("bootstrap") == "true";
+        self.FTP = form("ftp") == "true";
+        self.ILM = form("ilm") == "true";
+        self.KMS = form("kms") == "true";
+
+        let th = form("threshold");
         if th != "" {
             self.Threshold = s3lite_time::parse_signed_duration(&th)?.to_std();
         }
