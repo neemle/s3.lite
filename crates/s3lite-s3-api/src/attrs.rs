@@ -134,7 +134,7 @@ async fn refuse(cx: &Cx, auth: &AuthCtx<'_>, err: &Error) -> S3Error {
 /// Decryption of the info, the conditional headers, and the SSE-C key check (only a caller authorized to replicate the
 /// object may read SSE-C attributes without presenting the customer key).
 async fn check_object(cx: &Cx, i: &GetObjectAttributesInput, oi: &mut ObjectInfo, opts: &ObjectOptions) -> S3Result<()> {
-    if let (_, Some(err)) = DecryptObjectInfo(oi, Some(&cx.shim)).await {
+    if let (_, Some(err)) = DecryptObjectInfo(&cx.state.cfg, oi, Some(&cx.shim)).await {
         return Err(cx.fail(&err));
     }
     if let Some(verdict) = precond::verdict(cx, oi, opts) {
@@ -160,7 +160,7 @@ async fn describe(
     out.e_tag = if has(ObjectAttributes::ETAG) { etag(&oi.ETag) } else { None };
     out.object_size = has(ObjectAttributes::OBJECT_SIZE).then(|| oi.GetActualSize().unwrap_or_default());
     out.storage_class = has(ObjectAttributes::STORAGE_CLASS).then(|| StorageClass::from(filterStorageClass(&cx.state.life, &cx.ctx, &oi.StorageClass)));
-    oi.decryptPartsChecksums(&cx.shim.Header).await;
+    oi.decryptPartsChecksums(&cx.state.cfg, &cx.shim.Header).await;
     if has(ObjectAttributes::OBJECT_PARTS) {
         out.object_parts = Some(parts_attr(cx, &oi, &opts)?);
     }
@@ -170,7 +170,7 @@ async fn describe(
 
 /// AWS reports the checksum without the "-<parts>" suffix of multipart objects.
 async fn checksum_attr(cx: &Cx, oi: &ObjectInfo) -> Option<Checksum> {
-    let sums = oi.decryptChecksums(0, &cx.shim.Header).await.0.unwrap_or_default();
+    let sums = oi.decryptChecksums(&cx.state.cfg, 0, &cx.shim.Header).await.0.unwrap_or_default();
     if sums.is_empty() {
         return None;
     }

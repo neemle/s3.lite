@@ -147,7 +147,7 @@ impl BatchJobKeyRotateV1 {
                 let rawReader = Arc::new(hash::NewReader(ctx, Box::new(batchRotateSrcReader(gr)), actualSize, "", "", actualSize)?);
                 let mut pReader = NewPutObjReader(rawReader.clone());
                 let mut encMetadata: HashMap<String, String> = HashMap::new();
-                let (encReader, objEncKey) = newEncryptReader(&ctx.to_token(), Box::new(batchRotateSharedHash(rawReader.clone())), targetKind, &newKeyID, &[], &r.Bucket, &oi.Name, &mut encMetadata, newKeyContext.clone()).await?;
+                let (encReader, objEncKey) = newEncryptReader(&app.cfg, &ctx.to_token(), Box::new(batchRotateSharedHash(rawReader.clone())), targetKind, &newKeyID, &[], &r.Bucket, &oi.Name, &mut encMetadata, newKeyContext.clone()).await?;
                 crypto::RemoveInternalEntries(&mut oi.UserDefined);
                 oi.UserDefined.remove(crypto::MetaContext);
                 oi.UserDefined.remove(&format!("{ReservedMetadataPrefix}compression"));
@@ -172,7 +172,8 @@ impl BatchJobKeyRotateV1 {
                         encMetadata.insert(k.clone(), v.clone());
                     }
                 }
-                rotateKeyWithTarget(ctx, &[], targetKind, &newKeyID, &[], &r.Bucket, &oi.Name, &mut encMetadata, newKeyContext.clone(), replaceContext).await?;
+                let rot = KeyRotation { oldKey: &[], targetKind, newKeyID: &newKeyID, newKey: &[], bucket: &r.Bucket, object: &oi.Name, cryptoCtx: newKeyContext.clone(), replaceContext };
+                rotateKeyWithTargetWith(&app.cfg, ctx, rot, &mut encMetadata).await?;
                 // Since we are rotating the keys, make sure to update the metadata.
                 oi.metadataOnly = true;
                 oi.keyRotation = true;

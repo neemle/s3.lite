@@ -129,7 +129,7 @@ impl Job {
         let mut meta: HashMap<String, String> =
             self.info.UserDefined.iter().filter(|(k, _)| has_internal_prefix(k)).map(|(k, v)| (k.clone(), v.clone())).collect();
         let (bucket, object) = (&self.src.bucket, &self.src.object);
-        rotateKey(&lock.ctx, &old_key, &enc.new_key_id, &enc.new_key, bucket, object, &mut meta, enc.kms_ctx.clone())
+        rotateKey(&self.w.state.cfg, &lock.ctx, &old_key, &enc.new_key_id, &enc.new_key, bucket, object, &mut meta, enc.kms_ctx.clone())
             .await
             .map_err(|e| self.w.fail(&e))?;
         Ok(meta)
@@ -172,7 +172,7 @@ impl Job {
         if asked.IsSet() {
             return self.recompute(first, asked.Base());
         }
-        let stored = self.info.decryptChecksum(&self.w.shim.Header).await.unwrap_or_else(|err| {
+        let stored = self.info.decryptChecksum(&self.w.state.cfg, &self.w.shim.Header).await.unwrap_or_else(|err| {
             let id = format!("copy-object-decrypt-checksums-{}{}", self.src.bucket, self.src.object);
             encLogOnceIf(&self.w.cx.ctx, anyhow::anyhow!("Unable to decryptChecksum for object: {}: {err}", self.src.object), &id, &[]);
             Vec::new()
@@ -230,7 +230,7 @@ impl Job {
         let content = Box::new(ArcHashRead(current.clone()));
         let (w, key) = (&self.w, &enc.new_key);
         let (reader, object_key) =
-            newEncryptReader(&token, content, kind, &enc.new_key_id, key, &w.bucket, &w.key, &mut self.enc_meta, enc.kms_ctx.clone())
+            newEncryptReader(&w.state.cfg, &token, content, kind, &enc.new_key_id, key, &w.bucket, &w.key, &mut self.enc_meta, enc.kms_ctx.clone())
                 .await
                 .map_err(|e| w.fail(&e))?;
         let stream = Chain::wrap(reader, current.clone()).boxed();

@@ -183,10 +183,10 @@ impl erasureObjects {
                     if baseKey.len() != 32 {
                         return Err(anyhow::Error::new(crypto::SseError::InvalidCustomerKey));
                     }
-                    objectEncryptionKey = decryptObjectMeta(&baseKey, bucket, object, &fi.Metadata).await?;
+                    objectEncryptionKey = decryptObjectMetaWith(self.deps.cfg, &baseKey, bucket, object, &fi.Metadata).await?;
                 }
             } else if kind == crypto::S3 || kind == crypto::S3KMS {
-                objectEncryptionKey = decryptObjectMeta(&[], bucket, object, &fi.Metadata).await?;
+                objectEncryptionKey = decryptObjectMetaWith(self.deps.cfg, &[], bucket, object, &fi.Metadata).await?;
             }
             if objectEncryptionKey.len() == 32 {
                 let mut key = crypto::ObjectKey::default();

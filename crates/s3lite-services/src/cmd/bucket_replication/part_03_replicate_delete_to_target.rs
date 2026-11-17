@@ -260,7 +260,7 @@ pub fn replicationTaggingTimestamp(objInfo: &ObjectInfo) -> Result<Timestamp> {
     Ok(Timestamp::default())
 }
 
-pub async fn putReplicationOpts(ctx: &Ctx, sc: &str, objInfo: &ObjectInfo) -> Result<(s3c::PutObjectOptions, bool)> {
+pub async fn putReplicationOpts(cfg: &'static ConfigState, ctx: &Ctx, sc: &str, objInfo: &ObjectInfo) -> Result<(s3c::PutObjectOptions, bool)> {
     let mut sc = sc.to_string();
     let mut meta: HashMap<String, String> = HashMap::new();
     let isSSEC = crypto::SSEC.IsEncrypted(&objInfo.UserDefined);
@@ -297,7 +297,7 @@ pub async fn putReplicationOpts(ctx: &Ctx, sc: &str, objInfo: &ObjectInfo) -> Re
         if isSSEC {
             meta.insert(ReplicationSsecChecksumHeader.to_string(), base64::engine::general_purpose::STANDARD.encode(&objInfo.Checksum));
         } else {
-            let (cs, mp) = getCRCMeta(objInfo, 0, None).await;
+            let (cs, mp) = getCRCMeta(cfg, objInfo, 0, None).await;
             // Set object checksum.
             meta.extend(cs.iter().map(|(k, v)| (k.clone(), v.clone())));
             isMP = mp;

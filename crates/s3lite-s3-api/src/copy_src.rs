@@ -160,7 +160,7 @@ impl Seen {
         if code != ErrNone {
             return Some(from_code(code));
         }
-        if let (_, Some(err)) = DecryptObjectInfo(&mut oi, Some(&*self.shim)).await {
+        if let (_, Some(err)) = DecryptObjectInfo(&self.state.cfg, &mut oi, Some(&*self.shim)).await {
             return Some(from_err(&self.ctx, &err));
         }
         precondition(&self.shim, &oi).or_else(|| self.range_err.clone().map(from_api))

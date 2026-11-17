@@ -190,7 +190,7 @@ impl erasureObjects {
             // The tier copy is the encoded stream of the parts, encrypted or
             // compressed as stored: the parts get exactly these bytes back.
             let oi = fi.ToObjectInfo(self.deps.cfg, bucket, object, opts.Versioned || opts.VersionSuspended);
-            let mut gr = getTransitionedObjectReader(self.deps.tiers, ctx, bucket, object, None, &http::Header::default(), &oi, opts.clone()).await
+            let mut gr = getTransitionedObjectReader(self.deps.cfg, self.deps.tiers, ctx, bucket, object, None, &http::Header::default(), &oi, opts.clone()).await
                 .map_err(|err| toObjectErr(err, &[bucket, object]))?;
             // defer gr.Close()
             let res2: Result<()> = async {

@@ -28,6 +28,7 @@ use super::*;
 // `decryptHeaders` is Some(request headers) when the stored part index is encrypted and must be decrypted
 // (awaited) before use, None when the index is stored in the clear.
 pub async fn getCompressedOffsets(
+    cfg: &'static ConfigState,
     oi: &ObjectInfo,
     offset: i64,
     decryptHeaders: Option<&HeaderMap>,
@@ -56,7 +57,7 @@ pub async fn getCompressedOffsets(
         let (_, isEncrypted) = crypto::IsEncrypted(&oi.UserDefined);
         if isEncrypted {
             let dec = match decryptHeaders {
-                Some(h) => oi.compressionIndexDecrypt(&oi.Parts[firstPartIdx].Index, h).await,
+                Some(h) => oi.compressionIndexDecrypt(cfg, &oi.Parts[firstPartIdx].Index, h).await,
                 None => Ok(oi.Parts[firstPartIdx].Index.clone()),
             };
             if let Ok(dec) = dec {
@@ -186,6 +187,7 @@ impl xioutil::IoCloser for SyncGetObjectReader {
 // NOTE: `rs` is Option<HTTPRangeSpec>; the HTTPRangeSpec methods are assumed
 // callable on the Option (nil-receiver semantics of Go).
 pub async fn NewGetObjectReader(
+    cfg: &'static ConfigState,
     mut rs: Option<HTTPRangeSpec>,
     oi: ObjectInfo,
     opts: &ObjectOptions,
@@ -238,7 +240,7 @@ pub async fn NewGetObjectReader(
             off = o;
             length = l;
             // In case of range based queries on multiparts, the offset and length are reduced.
-            let (a, b, c, d, e) = getCompressedOffsets(&oi, off, if isEncrypted { Some(h) } else { None }).await;
+            let (a, b, c, d, e) = getCompressedOffsets(cfg, &oi, off, if isEncrypted { Some(h) } else { None }).await;
             off = a;
             decOff = b;
             firstPart = c;
@@ -269,7 +271,7 @@ pub async fn NewGetObjectReader(
                         .and_then(|v| v.first().map(std::string::String::as_str))
                         .unwrap_or("").is_empty();
                     // Attach decrypter on inputReader
-                    match DecryptBlocksRequestR(Box::new(SyncIoReader(inputReader)), &h, seqNum, firstPart, &oi, copySource).await {
+                    match DecryptBlocksRequestR(cfg, Box::new(SyncIoReader(inputReader)), &h, seqNum, firstPart, &oi, copySource).await {
                         Err(err) => {
                             // Call the cleanup funcs
                             for f in cFns.into_iter().rev() {
@@ -350,7 +352,7 @@ pub async fn NewGetObjectReader(
                     .unwrap_or("").is_empty();
 
                 // Attach decrypter on inputReader
-                let decrypted = match DecryptBlocksRequestR(Box::new(SyncIoReader(inputReader)), &h, seqNumber, partStart, &oi, copySource).await {
+                let decrypted = match DecryptBlocksRequestR(cfg, Box::new(SyncIoReader(inputReader)), &h, seqNumber, partStart, &oi, copySource).await {
                     Err(err) => {
                         // Call the cleanup funcs
                         for f in cFns.into_iter().rev() {
@@ -361,7 +363,7 @@ pub async fn NewGetObjectReader(
                     Ok(r) => r,
                 };
 
-                oi.ETag = getDecryptedETag(&h, &oi, false).await;
+                oi.ETag = getDecryptedETag(cfg, &h, &oi, false).await;
 
                 // Apply the skipLen and limit on the
                 // decrypted stream

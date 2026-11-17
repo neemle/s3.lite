@@ -28,7 +28,7 @@ use crate::internal::logger;
 use crate::internal::once;
 use super::*;
 
-pub async fn replicateObjectWithMultipart(ctx: &Ctx, c: &s3c::Core, bucket: &str, object: &str, r: &mut (dyn tokio::io::AsyncRead + Send + Unpin), objInfo: &ObjectInfo, mut opts: s3c::PutObjectOptions) -> Result<()> {
+pub async fn replicateObjectWithMultipart(cfg: &'static ConfigState, ctx: &Ctx, c: &s3c::Core, bucket: &str, object: &str, r: &mut (dyn tokio::io::AsyncRead + Send + Unpin), objInfo: &ObjectInfo, mut opts: s3c::PutObjectOptions) -> Result<()> {
     let mut uploadedParts: Vec<s3c::CompletePart> = Vec::new();
     // new multipart must not set mtime as it may lead to erroneous cleanups at various intervals.
     opts.Internal.SourceMTime = Timestamp::default(); // this value is saved properly in CompleteMultipartUpload()
@@ -76,7 +76,7 @@ pub async fn replicateObjectWithMultipart(ctx: &Ctx, c: &s3c::Core, bucket: &str
             let mut cHeader = s3c::Header::default();
             cHeader.Add(xhttp::SrvSourceReplicationRequest, "true");
             if !isSSEC {
-                let (cs, _) = getCRCMeta(objInfo, partInfo.Number as i32, None).await;
+                let (cs, _) = getCRCMeta(cfg, objInfo, partInfo.Number as i32, None).await;
                 for (k, v) in cs.iter() {
                     cHeader.Add(k, v);
                 }
@@ -120,7 +120,7 @@ pub async fn replicateObjectWithMultipart(ctx: &Ctx, c: &s3c::Core, bucket: &str
         let cctx = ctx.with_timeout(Duration::from_secs(10 * 60));
 
         if !objInfo.Checksum.is_empty() {
-            let (cs, _) = getCRCMeta(objInfo, 0, None).await;
+            let (cs, _) = getCRCMeta(cfg, objInfo, 0, None).await;
             for (k, v) in cs.iter() {
                 userMeta.insert(k.clone(), v.split('-').next().unwrap_or("").to_string());
             }

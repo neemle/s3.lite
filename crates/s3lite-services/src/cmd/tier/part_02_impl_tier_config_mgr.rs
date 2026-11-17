@@ -251,7 +251,7 @@ impl TierConfigMgr {
 
         // Encrypt json encoded tier configurations
         let mut metadata: HashMap<String, String> = HashMap::new();
-        let (encBr, oek) = newEncryptReader(&GlobalContext.to_token(), Box::new(hash::ArcReaderIo(hr.clone())), Some(&crypto::S3 as &'static dyn crypto::Type), "", &[], sys.meta(), &tierConfigPath, &mut metadata, kms::Context::default()).await?;
+        let (encBr, oek) = newEncryptReader(&self.app.cfg, &GlobalContext.to_token(), Box::new(hash::ArcReaderIo(hr.clone())), Some(&crypto::S3 as &'static dyn crypto::Type), "", &[], sys.meta(), &tierConfigPath, &mut metadata, kms::Context::default()).await?;
 
         let info = ObjectInfo {
             Size: payloadSize,

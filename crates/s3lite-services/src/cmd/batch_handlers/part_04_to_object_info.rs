@@ -192,12 +192,12 @@ impl BatchJobReplicateV1 {
 
             let size = objInfo.GetActualSize()?;
 
-            let (mut putOpts, isMP) = batchReplicationOpts(ctx, "", &objInfo).await?;
+            let (mut putOpts, isMP) = batchReplicationOpts(&app.cfg, ctx, "", &objInfo).await?;
             if r.Target.Type == BatchJobReplicateResourceS3 || r.Source.Type == BatchJobReplicateResourceS3 {
                 putOpts.Internal = s3c::AdvancedPutOptions::default();
             }
             if isMP {
-                replicateObjectWithMultipart(ctx, c, &tgtBucket, &pathJoin(&[&tgtPrefix, &objInfo.Name]), &mut rd, &objInfo, putOpts).await?;
+                replicateObjectWithMultipart(&app.cfg, ctx, c, &tgtBucket, &pathJoin(&[&tgtPrefix, &objInfo.Name]), &mut rd, &objInfo, putOpts).await?;
             } else {
                 c.PutObject(ctx, &tgtBucket, &pathJoin(&[&tgtPrefix, &objInfo.Name]), &mut rd, size, "", "", putOpts).await?;
             }

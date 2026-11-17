@@ -16,7 +16,7 @@ use std::sync::atomic::Ordering;
 
 /// `setPutObjHeaders`: ETag, version id, the lifecycle expiration prediction and the stored checksums.
 pub(crate) async fn put_headers(sink: &mut Sink, oi: &ObjectInfo, w: &Write) {
-    let (checksums, _) = oi.decryptChecksums(0, &w.shim.Header).await;
+    let (checksums, _) = oi.decryptChecksums(&w.state.cfg, 0, &w.shim.Header).await;
     let checksums = checksums.unwrap_or_default();
     let out = sink.writer();
     if !oi.ETag.is_empty() {

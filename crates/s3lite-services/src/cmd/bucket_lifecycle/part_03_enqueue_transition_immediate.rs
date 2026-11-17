@@ -240,13 +240,13 @@ pub fn auditTierActions(tiers: &'static TiersState, ctx: &Ctx, tier: &str, bytes
 }
 
 // getTransitionedObjectReader returns a reader from the transitioned tier.
-pub async fn getTransitionedObjectReader(tiers: &'static TiersState, ctx: &Ctx, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, h: &http::Header, oi: &ObjectInfo, opts: ObjectOptions) -> Result<GetObjectReader> {
+pub async fn getTransitionedObjectReader(cfg: &'static ConfigState, tiers: &'static TiersState, ctx: &Ctx, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, h: &http::Header, oi: &ObjectInfo, opts: ObjectOptions) -> Result<GetObjectReader> {
     let tgtClient = match tiers.tier_config_mgr.getDriver(ctx, &oi.TransitionedObject.Tier).await {
         Ok(c) => c,
         Err(err) => return Err(anyhow!("transition storage class not configured: {err}")),
     };
 
-    let (mut fn_, off, length) = match NewGetObjectReader(rs.cloned(), oi.clone(), &opts, h).await {
+    let (mut fn_, off, length) = match NewGetObjectReader(cfg, rs.cloned(), oi.clone(), &opts, h).await {
         Ok(v) => v,
         Err(err) => return Err(ErrorRespToObjectError(err, &[bucket, object])),
     };

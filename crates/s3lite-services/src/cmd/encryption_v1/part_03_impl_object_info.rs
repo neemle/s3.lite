@@ -59,7 +59,7 @@ pub fn DecryptETag(key: &crypto::ObjectKey, object: &ObjectInfo) -> Result<Strin
 // For encrypted objects, the ETag sent by client if available
 // is stored in encrypted form in the backend. Decrypt the ETag
 // if ETag was previously encrypted.
-pub async fn getDecryptedETag(headers: &http::Header, objInfo: &ObjectInfo, copySource: bool) -> String {
+pub async fn getDecryptedETag(cfg: &ConfigState, headers: &http::Header, objInfo: &ObjectInfo, copySource: bool) -> String {
     let mut key: [u8; 32] = [0u8; 32];
     // If ETag is contentMD5Sum return it as is.
     if objInfo.ETag.len() == 32 {
@@ -86,7 +86,7 @@ pub async fn getDecryptedETag(headers: &http::Header, objInfo: &ObjectInfo, copy
     }
 
     let Ok(objectEncryptionKey) =
-        decryptObjectMeta(&key[..], &objInfo.Bucket, &objInfo.Name, &objInfo.UserDefined).await
+        decryptObjectMetaWith(cfg, &key[..], &objInfo.Bucket, &objInfo.Name, &objInfo.UserDefined).await
     else {
         return objInfo.ETag.clone();
     };
@@ -265,7 +265,7 @@ impl ObjectInfoEncRange for ObjectInfo {
 // decryption succeeded.
 //
 // DecryptObjectInfo also returns whether the object is encrypted or not.
-pub async fn DecryptObjectInfo(info: &mut ObjectInfo, r: Option<&Request>) -> (bool, Option<Error>) {
+pub async fn DecryptObjectInfo(cfg: &ConfigState, info: &mut ObjectInfo, r: Option<&Request>) -> (bool, Option<Error>) {
     // Directories are never encrypted.
     if info.IsDir {
         return (false, None);
@@ -312,7 +312,7 @@ pub async fn DecryptObjectInfo(info: &mut ObjectInfo, r: Option<&Request>) -> (b
 
         let (_, ok) = crypto::IsEncrypted(&info.UserDefined);
         if ok && !crypto::IsMultiPart(&info.UserDefined) {
-            info.ETag = getDecryptedETag(headers, &info.clone(), false).await;
+            info.ETag = getDecryptedETag(cfg, headers, &info.clone(), false).await;
         }
     }
 

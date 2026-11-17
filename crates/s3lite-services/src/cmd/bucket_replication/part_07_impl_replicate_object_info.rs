@@ -299,7 +299,7 @@ impl ReplicateObjectInfoAll for ReplicateObjectInfo {
                     replLogIf(ctx, anyhow!("unable to replicate metadata for object {}/{}({}) to target {}: {}", bucket, objInfo.Name, objInfo.VersionID, tgt.EndpointURL(), e), &[]);
                 }
             } else {
-                let (putOpts, isMP) = match putReplicationOpts(ctx, &tgt.StorageClass, &objInfo).await {
+                let (putOpts, isMP) = match putReplicationOpts(&app.cfg, ctx, &tgt.StorageClass, &objInfo).await {
                     Ok(v) => v,
                     Err(err) => {
                         // rinfo was primed Completed above; a failure to build the write
@@ -342,7 +342,7 @@ impl ReplicateObjectInfoAll for ReplicateObjectInfo {
                 let mut r = bandwidth::NewMonitoredReader(newCtx.to_token(), repl.bucket_monitor.as_ref().expect("nil globalBucketMonitor"), Box::new(GrAsyncRead::new(&mut gr)), opts);
                 let perr: Option<Error>;
                 if isMP {
-                    perr = replicateObjectWithMultipart(ctx, &c, &tgt.Bucket, &object, &mut r, &objInfo, putOpts).await.err();
+                    perr = replicateObjectWithMultipart(&app.cfg, ctx, &c, &tgt.Bucket, &object, &mut r, &objInfo, putOpts).await.err();
                 } else {
                     perr = c.PutObject(ctx, &tgt.Bucket, &object, &mut r, size, "", "", putOpts).await.err();
                 }

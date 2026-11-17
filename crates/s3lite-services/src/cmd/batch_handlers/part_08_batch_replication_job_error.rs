@@ -300,9 +300,9 @@ impl BatchJobRequest {
     }
 }
 
-pub async fn batchReplicationOpts(ctx: &Ctx, sc: &str, objInfo: &ObjectInfo) -> Result<(s3c::PutObjectOptions, bool)> {
+pub async fn batchReplicationOpts(cfg: &'static ConfigState, ctx: &Ctx, sc: &str, objInfo: &ObjectInfo) -> Result<(s3c::PutObjectOptions, bool)> {
     // TODO: support custom storage class for remote replication
-    let (mut putOpts, isMP) = putReplicationOpts(ctx, "", objInfo).await?;
+    let (mut putOpts, isMP) = putReplicationOpts(cfg, ctx, "", objInfo).await?;
     putOpts.Internal = s3c::AdvancedPutOptions {
         SourceVersionID: objInfo.VersionID.clone(),
         SourceMTime: objInfo.ModTime,

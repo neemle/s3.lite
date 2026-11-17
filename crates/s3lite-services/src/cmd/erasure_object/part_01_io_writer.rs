@@ -331,14 +331,14 @@ impl erasureObjects {
             }
 
             if objInfo.IsRemote() {
-                let mut gr = getTransitionedObjectReader(self.deps.tiers, &GlobalContext, bucket, object, rs, h, &objInfo, opts.clone()).await?;
+                let mut gr = getTransitionedObjectReader(self.deps.cfg, self.deps.tiers, &GlobalContext, bucket, object, rs, h, &objInfo, opts.clone()).await?;
                 unlockFlag.store(false, std::sync::atomic::Ordering::SeqCst);
                 let nsUnlocker = nsUnlockerCell.lock().unwrap().take().unwrap();
                 gr.WithCleanupFuncs(vec![nsUnlocker]);
                 return Ok(gr);
             }
 
-            let (mut fn_, off, length) = NewGetObjectReader(rsOwned, objInfo.clone(), &opts, h).await?;
+            let (mut fn_, off, length) = NewGetObjectReader(self.deps.cfg, rsOwned, objInfo.clone(), &opts, h).await?;
 
             if unlockFlag.load(std::sync::atomic::Ordering::SeqCst) {
                 unlockFlag.store(fi.InlineData() || fi.Data.as_ref().map_or(0, std::vec::Vec::len) > 0, std::sync::atomic::Ordering::SeqCst);

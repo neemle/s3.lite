@@ -12,7 +12,7 @@ use crate::write::Write;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_ports::ports::object::{PartRef, UploadRef};
 use s3lite_services::cmd::{
-    decryptObjectMeta, encryptBufferSize, encryptBufferThreshold, getOpts, metadataEncrypter,
+    decryptObjectMetaWith, encryptBufferSize, encryptBufferThreshold, getOpts, metadataEncrypter,
     prepareMultipartChecksumReader, putOptsFromReq, ObjRef, ParseSSECustomerRequest, ObjectInfoEncRange,
 };
 use s3lite_services::internal::crypto::Type as _;
@@ -229,7 +229,7 @@ pub(crate) async fn object_key(w: &Write, meta: &std::collections::HashMap<Strin
     } else {
         Vec::new()
     };
-    let raw = decryptObjectMeta(&client, &w.bucket, &w.key, meta).await.map_err(|e| w.fail(&e))?;
+    let raw = decryptObjectMetaWith(&w.state.cfg, &client, &w.bucket, &w.key, meta).await.map_err(|e| w.fail(&e))?;
     let mut key = crypto::ObjectKey::default();
     let n = raw.len().min(key.0.len());
     key.0[..n].copy_from_slice(&raw[..n]);

@@ -176,12 +176,13 @@ pub fn ParseSSECustomerHeader(header: &http::Header) -> Result<Vec<u8>> {
 }
 
 // This function rotates old to new key.
-pub async fn rotateKey(ctx: &Ctx, oldKey: &[u8], newKeyID: &str, newKey: &[u8], bucket: &str, object: &str, metadata: &mut HashMap<String, String>, cryptoCtx: kms::Context) -> Result<()> {
+pub async fn rotateKey(cfg: &ConfigState, ctx: &Ctx, oldKey: &[u8], newKeyID: &str, newKey: &[u8], bucket: &str, object: &str, metadata: &mut HashMap<String, String>, cryptoCtx: kms::Context) -> Result<()> {
         let ctx__c = ctx.clone();
         let ctx: &tokio_util::sync::CancellationToken = &ctx__c.to_token();
     let (kind, _) = crypto::IsEncrypted(metadata);
     let replaceContext = !cryptoCtx.is_empty();
-    rotateKeyWithTarget(&s3lite_ctx::Ctx::from(ctx), oldKey, kind, newKeyID, newKey, bucket, object, metadata, cryptoCtx, replaceContext).await
+    let rot = KeyRotation { oldKey, targetKind: kind, newKeyID, newKey, bucket, object, cryptoCtx, replaceContext };
+    rotateKeyWithTargetWith(cfg, &s3lite_ctx::Ctx::from(ctx), rot, metadata).await
 }
 
 /// What `rotateKeyWithTargetWith` rotates the object key to (one value instead of eight arguments).
@@ -194,11 +195,6 @@ pub struct KeyRotation<'a> {
     pub object: &'a str,
     pub cryptoCtx: kms::Context,
     pub replaceContext: bool,
-}
-
-pub async fn rotateKeyWithTarget(ctx: &Ctx, oldKey: &[u8], targetKind: Option<&'static dyn crypto::Type>, newKeyID: &str, newKey: &[u8], bucket: &str, object: &str, metadata: &mut HashMap<String, String>, cryptoCtx: kms::Context, replaceContext: bool) -> Result<()> {
-    let rot = KeyRotation { oldKey, targetKind, newKeyID, newKey, bucket, object, cryptoCtx, replaceContext };
-    rotateKeyWithTargetWith(&app().cfg, ctx, rot, metadata).await
 }
 
 pub async fn rotateKeyWithTargetWith(cfg: &ConfigState, ctx: &Ctx, rot: KeyRotation<'_>, metadata: &mut HashMap<String, String>) -> Result<()> {

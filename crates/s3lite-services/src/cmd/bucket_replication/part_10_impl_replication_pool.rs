@@ -230,13 +230,13 @@ pub struct proxyResult {
 
 /// get Reader from replication target if active-active replication is in place and
 /// this node returns a 404
-pub async fn proxyGetToReplicationTarget(repl: &ReplState, ctx: &Ctx, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, h: http::Header, opts: ObjectOptions, proxyTargets: &admin_types::BucketTargets) -> (Option<GetObjectReader>, proxyResult, Option<Error>) {
+pub async fn proxyGetToReplicationTarget(cfg: &'static ConfigState, repl: &ReplState, ctx: &Ctx, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, h: http::Header, opts: ObjectOptions, proxyTargets: &admin_types::BucketTargets) -> (Option<GetObjectReader>, proxyResult, Option<Error>) {
     let (tgt, oi, proxy) = proxyHeadToRepTarget(repl, ctx, bucket, object, rs, &opts, proxyTargets).await;
     if !proxy.Proxy {
         return (None, proxy, None);
     }
     let tgt = tgt.unwrap();
-    let (mut fn_, _, _) = match NewGetObjectReader(None, oi.clone(), &opts, &h).await {
+    let (mut fn_, _, _) = match NewGetObjectReader(cfg, None, oi.clone(), &opts, &h).await {
         Ok(v) => v,
         Err(err) => return (None, proxy, Some(err)),
     };

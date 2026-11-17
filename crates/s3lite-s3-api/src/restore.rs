@@ -226,7 +226,7 @@ fn segment_reader(job: &Job) -> anyhow::Result<s3select::ObjectReadSeekCloser> {
     let opener = move |offset: i64| -> anyhow::Result<Box<dyn s3lite_services::internal::ioutil::IoReadCloser + Send>> {
         let rs = s3lite_types::cmd::HTTPRangeSpec { IsSuffixLength: false, Start: offset, End: -1 };
         let opts = ObjectOptions { VersionID: info.VersionID.clone(), ..Default::default() };
-        let read = getTransitionedObjectReader(&state.tiers, &GlobalContext, &bucket, &key, Some(&rs), &header, &info, opts);
+        let read = getTransitionedObjectReader(&state.cfg, &state.tiers, &GlobalContext, &bucket, &key, Some(&rs), &header, &info, opts);
         Ok(Box::new(SegmentReader { gr: block_on_sync(read)? }))
     };
     Ok(s3select::NewObjectReadSeekCloser(Box::new(opener), size))

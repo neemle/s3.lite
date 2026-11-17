@@ -154,7 +154,7 @@ impl ReplicateObjectInfoObject for ReplicateObjectInfo {
             // use core client to avoid doing multipart on PUT
             let c = s3c::Core { Client: tgt.Client.clone(), ..Default::default() };
 
-            let (putOpts, isMP) = match putReplicationOpts(ctx, &tgt.StorageClass, &objInfo).await {
+            let (putOpts, isMP) = match putReplicationOpts(&app.cfg, ctx, &tgt.StorageClass, &objInfo).await {
                 Ok(v) => v,
                 Err(err) => {
                     rinfo.ReplicationStatus = replication::Failed.clone();
@@ -195,7 +195,7 @@ impl ReplicateObjectInfoObject for ReplicateObjectInfo {
             let mut r = bandwidth::NewMonitoredReader(newCtx.to_token(), repl.bucket_monitor.as_ref().expect("nil globalBucketMonitor"), Box::new(GrAsyncRead::new(&mut gr)), opts);
             let perr: Option<Error>;
             if isMP {
-                perr = replicateObjectWithMultipart(ctx, &c, &tgt.Bucket, &object, &mut r, &objInfo, putOpts).await.err();
+                perr = replicateObjectWithMultipart(&app.cfg, ctx, &c, &tgt.Bucket, &object, &mut r, &objInfo, putOpts).await.err();
             } else {
                 perr = c.PutObject(ctx, &tgt.Bucket, &object, &mut r, size, "", "", putOpts).await.err();
             }

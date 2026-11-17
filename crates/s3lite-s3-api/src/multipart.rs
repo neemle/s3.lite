@@ -92,7 +92,7 @@ impl Init {
         }
         put_enc::check_combination(&self.w)?;
         if !self.raw_ssec {
-            setEncryptionMetadata(&self.w.shim, &self.w.bucket, &self.w.key, &mut self.sse).await.map_err(|e| self.w.fail(&e))?;
+            setEncryptionMetadata(&self.w.state.cfg, &self.w.shim, &self.w.bucket, &self.w.key, &mut self.sse).await.map_err(|e| self.w.fail(&e))?;
         }
         // completion has to know the object was written as a multipart upload
         self.sse.insert(format!("{ReservedMetadataPrefix}Encrypted-Multipart"), String::new());
@@ -250,7 +250,7 @@ impl Complete {
             return Err(refused);
         }
         let oi = done.map_err(|e| self.w.fail(&e))?;
-        self.opts.EncryptFn = oi.metadataEncryptFn(&self.w.shim.Header).await.map_err(|e| self.w.fail(&e))?;
+        self.opts.EncryptFn = oi.metadataEncryptFn(&self.w.state.cfg, &self.w.shim.Header).await.map_err(|e| self.w.fail(&e))?;
         let mut sink = Sink::default();
         stamp_request_id(&mut sink, &self.w);
         put_headers(&mut sink, &oi, &self.w).await;
@@ -280,7 +280,7 @@ impl Complete {
             e_tag: etag(&oi.ETag),
             ..Default::default()
         };
-        let (checksums, _) = oi.decryptChecksums(0, &self.w.shim.Header).await;
+        let (checksums, _) = oi.decryptChecksums(&self.w.state.cfg, 0, &self.w.shim.Header).await;
         fill_checksums(&mut out, &checksums.unwrap_or_default());
         out
     }

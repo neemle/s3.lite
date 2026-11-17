@@ -98,7 +98,7 @@ async fn judge(cx: &Cx, opts: &ObjectOptions, mut oi: ObjectInfo) -> Option<S3Er
     if code != ErrNone {
         return Some(cx.deny(code));
     }
-    if let (_, Some(err)) = DecryptObjectInfo(&mut oi, Some(&cx.shim)).await {
+    if let (_, Some(err)) = DecryptObjectInfo(&cx.state.cfg, &mut oi, Some(&cx.shim)).await {
         return Some(from_err(&cx.ctx, &err));
     }
     precond::verdict(cx, &oi, opts)
@@ -131,7 +131,7 @@ async fn proxy_get(rd: &Read) -> (Option<GetObjectReader>, proxyResult) {
     let stats = currentReplicationStats(&state.repl);
     stats.incProxy(&rd.bucket, getObjectAPI, false);
     let rs = rd.rs.as_ref();
-    let (reader, proxy, failure) = proxyGetToReplicationTarget(&state.repl, &cx.ctx, &rd.bucket, &rd.key, rs, cx.shim.Header.clone(), rd.opts.clone(), &targets).await;
+    let (reader, proxy, failure) = proxyGetToReplicationTarget(&state.cfg, &state.repl, &cx.ctx, &rd.bucket, &rd.key, rs, cx.shim.Header.clone(), rd.opts.clone(), &targets).await;
     let failed = failure.is_some();
     if let Some(failure) = failure {
         stats.incProxy(&rd.bucket, getObjectAPI, true);
@@ -234,7 +234,7 @@ async fn encryption_headers(rd: &Read, w: &mut dyn nh::ResponseWriter, oi: &mut 
     let (_, encrypted) = crypto::IsEncrypted(&oi.UserDefined);
     if encrypted {
         sse_headers(w, &rd.cx.shim.Header, oi);
-        oi.ETag = getDecryptedETag(&rd.cx.shim.Header, oi, false).await;
+        oi.ETag = getDecryptedETag(&rd.cx.state.cfg, &rd.cx.shim.Header, oi, false).await;
     }
 }
 

@@ -9,7 +9,7 @@ use crate::read::access_event;
 use crate::reply::Sink;
 use anyhow::Error;
 use s3lite_ports::cmd::object_api_interface::{CheckPreconditionFn, ObjectOptions};
-use s3lite_services::cmd::{ ObjRef,
+use s3lite_services::cmd::{ AppState, ConfigState, ObjRef,
     applyReplicationTrust, authorizeReplicationDeleteWith, authorizeRequestWith, canonicalizeETag, checkBucketDeleteMetadata,
     delOpts, deleteObjectAction, evaluateReplicationTrust, getDecryptedETag, hasReplicationRequestHeaders, newObjSweeper,
     objSweeper, scheduleReplicationDelete, DeleteMarkerMTime, sendEventTo, toAPIError, AuthCtx, DeletedObject, DeletedObjectReplicationInfo,
@@ -38,7 +38,7 @@ pub(crate) async fn delete_object(req: S3Request<DeleteObjectInput>) -> S3Result
     refuse_dns_failure(&cx, &i.bucket).await?;
     refuse_force_delete_on_lock(&cx, &i.bucket).await?;
     let mut opts = delOpts(&cx.state.buckets, &cx.ctx, &cx.shim, &i.bucket, &i.key).await.map_err(|e| cx.fail(&e))?;
-    install_if_match(&mut opts, &cx.shim.Header);
+    install_if_match(&mut opts, (cx.state, &cx.shim.Header));
     let sweeper = new_sweeper(&i.bucket, &i.key, &opts);
     let scope = Scope::new(&cx, &i.bucket, &i.key);
     opts.SetEvalMetadataFn(scope.metadata_fn(&opts, replica, sweeper.clone()));
@@ -115,7 +115,7 @@ async fn refuse_force_delete_on_lock(cx: &Cx, bucket: &str) -> S3Result<()> {
 
 /// If-Match conditional delete: the object layer evaluates the callback against the version that will be removed while it
 /// holds the delete lock, so the object cannot change between the ETag check and the delete.
-fn install_if_match(opts: &mut ObjectOptions, header: &nh::Header) {
+fn install_if_match(opts: &mut ObjectOptions, (state, header): (&'static AppState, &nh::Header)) {
     let wanted = header.Get(xhttp::IfMatch);
     if wanted.is_empty() {
         return;
@@ -124,21 +124,21 @@ fn install_if_match(opts: &mut ObjectOptions, header: &nh::Header) {
     let header = header.clone();
     let check: CheckPreconditionFn = Arc::new(move |oi: ObjectInfo| {
         let (header, wanted) = (header.clone(), wanted.clone());
-        Box::pin(async move { if_match_failed(&header, &wanted, &oi).await })
+        Box::pin(async move { if_match_failed(&state.cfg, &header, &wanted, &oi).await })
     });
     opts.CheckPrecondFn = Some(check);
 }
 
 /// A delete marker has no ETag to match, `*` needs a live object, a concrete ETag is compared with the public one (derived
 /// from the stored suffix for SSE-C/KMS objects, so a satisfiable condition is never refused for a missing key).
-pub(crate) async fn if_match_failed(header: &nh::Header, wanted: &str, oi: &ObjectInfo) -> bool {
+pub(crate) async fn if_match_failed(cfg: &'static ConfigState, header: &nh::Header, wanted: &str, oi: &ObjectInfo) -> bool {
     if oi.DeleteMarker {
         return true;
     }
     if wanted.trim() == "*" {
         return false;
     }
-    canonicalizeETag(&getDecryptedETag(header, oi, false).await) != canonicalizeETag(wanted)
+    canonicalizeETag(&getDecryptedETag(cfg, header, oi, false).await) != canonicalizeETag(wanted)
 }
 
 fn new_sweeper(bucket: &str, key: &str, opts: &ObjectOptions) -> Sweeper {

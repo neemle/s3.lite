@@ -4,7 +4,7 @@ use crate::chain::{seal_options_index, ArcHashRead, Chain};
 use crate::put::Pipeline;
 use crate::write::Write;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
-use s3lite_services::cmd::{metadataEncrypter, DecryptETag, EncryptRequest, EncryptionError, ObjectInfoEncRange};
+use s3lite_services::cmd::{ObjRef, metadataEncrypter, DecryptETag, EncryptRequest, EncryptionError, ObjectInfoEncRange};
 use s3lite_services::internal::crypto::Type as _;
 use s3lite_services::internal::{crypto, hash, http as xhttp};
 use s3lite_services::vendor::net_http as nh;
@@ -28,7 +28,7 @@ pub(crate) async fn encrypt(
     }
     check_combination(w)?;
     let content = Box::new(ArcHashRead(pipe.hash.clone()));
-    let (reader, key) = EncryptRequest(content, &w.shim, &w.bucket, &w.key, metadata).await.map_err(|e| w.fail(&e))?;
+    let (reader, key) = EncryptRequest(&w.state.cfg, content, &w.shim, ObjRef { bucket: &w.bucket, object: &w.key }, metadata).await.map_err(|e| w.fail(&e))?;
     let sealed_size = if pipe.size >= 0 { ObjectInfo { Size: pipe.size, ..Default::default() }.EncryptedSize() } else { -1 };
     // the encrypted bytes are not verified: the content was, one stage earlier
     let stream = Chain::wrap(reader, pipe.hash.clone()).boxed();

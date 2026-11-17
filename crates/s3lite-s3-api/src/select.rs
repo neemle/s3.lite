@@ -49,7 +49,7 @@ pub(crate) async fn select_object_content(
     let mut oi = stat(&rd, &held.ctx()).await?;
     rd.authorize_existing(&oi.UserTags).await?;
     rd.filter_lock(&mut oi).await;
-    if let (_, Some(err)) = DecryptObjectInfo(&mut oi, Some(&rd.cx.shim)).await {
+    if let (_, Some(err)) = DecryptObjectInfo(&rd.cx.state.cfg, &mut oi, Some(&rd.cx.shim)).await {
         return Err(rd.cx.fail(&err));
     }
     let mut sink = Sink::default();

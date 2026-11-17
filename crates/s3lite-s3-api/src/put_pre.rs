@@ -5,7 +5,7 @@ use crate::errors::{from_code, from_err};
 use crate::write::Write;
 use s3lite_ctx::Ctx;
 use s3lite_ports::cmd::object_api_interface::{CheckPreconditionFn, ObjectOptions};
-use s3lite_services::cmd::{canonicalizeETag, isReplicaTrusted, olderThan, DecryptObjectInfo};
+use s3lite_services::cmd::{ConfigState, canonicalizeETag, isReplicaTrusted, olderThan, DecryptObjectInfo};
 use s3lite_services::internal::crypto::Type as _;
 use s3lite_services::internal::{crypto, http as xhttp};
 use s3lite_services::vendor::net_http as nh;
@@ -31,11 +31,11 @@ pub(crate) enum Mode {
 }
 
 /// `None` lets the write go on; `Some` is the refusal to send.
-pub(crate) async fn check(ctx: &Ctx, shim: &nh::Request, mut oi: ObjectInfo, (opts, mode): (&ObjectOptions, Mode)) -> Option<S3Error> {
+pub(crate) async fn check(cfg: &'static ConfigState, ctx: &Ctx, shim: &nh::Request, mut oi: ObjectInfo, (opts, mode): (&ObjectOptions, Mode)) -> Option<S3Error> {
     let conditional = !shim.Header.Get(xhttp::IfMatch).is_empty() || !shim.Header.Get(xhttp::IfNoneMatch).is_empty();
     let ssec_replica = isReplicaTrusted(ctx) && crypto::SSEC.IsEncrypted(&opts.UserDefined);
     if (mode == Mode::Decrypt || !ssec_replica || conditional)
-        && let (_, Some(err)) = DecryptObjectInfo(&mut oi, Some(shim)).await
+        && let (_, Some(err)) = DecryptObjectInfo(cfg, &mut oi, Some(shim)).await
     {
         return Some(from_err(ctx, &err));
     }
@@ -99,11 +99,11 @@ pub(crate) fn install(w: &Write, opts: &mut ObjectOptions, mode: Mode) -> Verdic
 }
 
 fn callback(w: &Write, opts: &ObjectOptions, mode: Mode, verdict: Verdict) -> CheckPreconditionFn {
-    let (shim, ctx, opts) = (Arc::new(w.shim.clone()), w.cx.ctx.clone(), opts.clone());
+    let (shim, ctx, opts, cfg) = (Arc::new(w.shim.clone()), w.cx.ctx.clone(), opts.clone(), &w.state.cfg);
     Arc::new(move |oi: ObjectInfo| {
         let (shim, ctx, opts, verdict) = (shim.clone(), ctx.clone(), opts.clone(), verdict.clone());
         Box::pin(async move {
-            let refused = check(&ctx, &shim, oi, (&opts, mode)).await;
+            let refused = check(cfg, &ctx, &shim, oi, (&opts, mode)).await;
             let stop = refused.is_some();
             *verdict.lock().unwrap() = refused;
             stop

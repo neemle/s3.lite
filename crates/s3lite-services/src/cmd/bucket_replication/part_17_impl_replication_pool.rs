@@ -350,10 +350,10 @@ pub struct validateReplicationDestinationOptions {
     pub checkReadyErr: dashmap::DashMap<String, Option<Arc<Error>>>, // sync.Map
 }
 
-pub async fn getCRCMeta(oi: &ObjectInfo, partNum: i32, h: Option<&http::Header>) -> (HashMap<String, String>, bool) {
+pub async fn getCRCMeta(cfg: &'static ConfigState, oi: &ObjectInfo, partNum: i32, h: Option<&http::Header>) -> (HashMap<String, String>, bool) {
     let mut meta: HashMap<String, String> = HashMap::new();
     let hdr = h.cloned().unwrap_or_default();
-    let (cs, isMP) = oi.decryptChecksums(partNum, &hdr).await;
+    let (cs, isMP) = oi.decryptChecksums(cfg, partNum, &hdr).await;
     let cs = cs.unwrap_or_default();
     for (k, v) in cs.iter() {
         if k == xhttp::AmzChecksumType {

@@ -5,7 +5,7 @@ use crate::ctx::Cx;
 use crate::errors::from_code;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_ports::ports::object::{ListUploadsArgs, PartsPage, UploadRef};
-use s3lite_services::cmd::{decryptObjectMeta, globalSrvDefaultOwnerID, maxUploadsList, s3EncodeName, tryDecryptETag};
+use s3lite_services::cmd::{decryptObjectMetaWith, globalSrvDefaultOwnerID, maxUploadsList, s3EncodeName, tryDecryptETag};
 use s3lite_services::internal::crypto;
 use s3lite_types::reloc::api_shapes::maxPartsList;
 use s3lite_types::cmd::{ListMultipartsInfo, ListPartsInfo, MultipartInfo, PartInfo};
@@ -57,7 +57,7 @@ async fn reveal_parts(cx: &Cx, info: &mut ListPartsInfo) -> S3Result<()> {
 }
 
 async fn object_key(cx: &Cx, info: &ListPartsInfo) -> S3Result<Vec<u8>> {
-    decryptObjectMeta(&[], &info.Bucket, &info.Object, &info.UserDefined).await.map_err(|e| cx.fail(&e))
+    decryptObjectMetaWith(&cx.state.cfg, &[], &info.Bucket, &info.Object, &info.UserDefined).await.map_err(|e| cx.fail(&e))
 }
 
 fn owner() -> Owner {
