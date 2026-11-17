@@ -212,7 +212,7 @@ impl adminAPIHandlers {
         let metrics = r.Form.Get(peerRESTMetrics) == "true";
 
         // Marshal API response
-        let jsonBytes = match serde_json::to_vec(&getServerInfo(self.app, &ctx, true, metrics, Some(&*r)).await) {
+        let jsonBytes = match serde_json::to_vec(&getServerInfo(self.app, &ctx, true, metrics, Some(r.Host.as_str())).await) {
             Ok(b) => b,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, anyhow::Error::from(err)), &r.URL);

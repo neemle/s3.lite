@@ -52,7 +52,7 @@ pub fn adminRoutes(app: &'static AppState, enableConfigOps: bool) -> axum::Route
 			adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/heal/")).handler(adminMiddleware(h!(adminAPI, HealHandler), &[traceAllFlag])).no_compress();
 			adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/heal/{bucket}")).handler(adminMiddleware(h!(adminAPI, HealHandler), &[traceAllFlag])).no_compress();
 			adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/heal/{bucket}/{prefix:.*}")).handler(adminMiddleware(h!(adminAPI, HealHandler), &[traceAllFlag])).no_compress();
-			adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/background-heal/status")).handler(adminMiddleware(h!(adminAPI, BackgroundHealStatusHandler), &[traceAllFlag]));
+			adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/background-heal/status")).native(n!(app, adminAPI, BackgroundHealStatusHandler));
 
 			// Pool operations
 			adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/pools/list")).handler(adminMiddleware(h!(adminAPI, ListPools), &[traceAllFlag]));
@@ -275,25 +275,25 @@ pub fn adminRoutes(app: &'static AppState, enableConfigOps: bool) -> axum::Route
 			adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/force-unlock")).queries(&["paths", "{paths:.*}"]).handler(adminMiddleware(h!(adminAPI, ForceUnlockHandler), &[]));
 		}
 
-		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/speedtest")).handler(adminMiddleware(h!(adminAPI, ObjectSpeedTestHandler), &[noGZFlag])).no_compress();
-		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/speedtest/object")).handler(adminMiddleware(h!(adminAPI, ObjectSpeedTestHandler), &[noGZFlag])).no_compress();
-		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/speedtest/drive")).handler(adminMiddleware(h!(adminAPI, DriveSpeedtestHandler), &[noGZFlag])).no_compress();
-		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/speedtest/net")).handler(adminMiddleware(h!(adminAPI, NetperfHandler), &[noGZFlag])).no_compress();
-		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/speedtest/site")).handler(adminMiddleware(h!(adminAPI, SitePerfHandler), &[noGZFlag])).no_compress();
-		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, adminAPIClientDevNull)).handler(adminMiddleware(h!(adminAPI, ClientDevNull), &[noGZFlag])).no_compress();
-		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, adminAPIClientDevExtraTime)).handler(adminMiddleware(h!(adminAPI, ClientDevNullExtraTime), &[noGZFlag])).no_compress();
+		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/speedtest")).native(n!(app, adminAPI, ObjectSpeedTestHandler)).no_compress();
+		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/speedtest/object")).native(n!(app, adminAPI, ObjectSpeedTestHandler)).no_compress();
+		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/speedtest/drive")).native(n!(app, adminAPI, DriveSpeedtestHandler)).no_compress();
+		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/speedtest/net")).native(n!(app, adminAPI, NetperfHandler)).no_compress();
+		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/speedtest/site")).native(n!(app, adminAPI, SitePerfHandler)).no_compress();
+		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, adminAPIClientDevNull)).native(n!(app, adminAPI, ClientDevNull)).no_compress();
+		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, adminAPIClientDevExtraTime)).native(n!(app, adminAPI, ClientDevNullExtraTime)).no_compress();
 
 		// HTTP Trace
-		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/trace")).handler(adminMiddleware(h!(adminAPI, TraceHandler), &[noObjLayerFlag])).no_compress();
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/trace")).native(nx!(app, adminAPI, TraceHandler)).no_compress();
 
 		// Console Logs
-		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/log")).handler(adminMiddleware(h!(adminAPI, ConsoleLogHandler), &[traceAllFlag])).no_compress();
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/log")).native(n!(app, adminAPI, ConsoleLogHandler)).no_compress();
 
 		// -- KMS APIs --
 		//
-		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/kms/status")).handler(adminMiddleware(h!(adminAPI, KMSStatusHandler), &[traceAllFlag]));
-		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/kms/key/create")).handler(adminMiddleware(h!(adminAPI, KMSCreateKeyHandler), &[traceAllFlag])).queries(&["key-id", "{key-id:.*}"]);
-		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/kms/key/status")).handler(adminMiddleware(h!(adminAPI, KMSKeyStatusHandler), &[traceAllFlag]));
+		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/kms/status")).native(n!(app, adminAPI, KMSStatusHandler));
+		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/kms/key/create")).native(n!(app, adminAPI, KMSCreateKeyHandler)).queries(&["key-id", "{key-id:.*}"]);
+		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/kms/key/status")).native(n!(app, adminAPI, KMSKeyStatusHandler));
 
 		// Keep obdinfo for backward compatibility with mc
 		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/obdinfo")).handler(adminMiddleware(h!(adminAPI, HealthInfoHandler), &[])).no_compress();

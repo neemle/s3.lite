@@ -8,8 +8,6 @@ use base64::Engine as _;
 use chrono::{DateTime, Utc};
 use std::sync::LazyLock;
 use tokio::sync::mpsc;
-use crate::vendor::net_http::Request;
-use crate::vendor::net_http as http;
 use crate::madmin;
 use crate::madmin::estream;
 use crate::madmin::logger::log;
@@ -18,7 +16,6 @@ use crate::internal::auth;
 use crate::internal::dsync;
 use crate::internal::grid;
 use crate::internal::handlers;
-use crate::internal::http as xhttp;
 use crate::internal::ioutil as xioutil;
 use crate::internal::kms;
 use crate::internal::logger;
@@ -69,7 +66,8 @@ pub async fn getPoolsInfo(ctx: &Ctx, allDisks: &[madmin::Disk]) -> Result<HashMa
     Ok(poolsInfo)
 }
 
-pub async fn getServerInfo(app: &'static AppState, ctx: &Ctx, pools: bool, metrics: bool, r: Option<&Request>) -> madmin::InfoMessage {
+/// The info of the cluster; `host` is the host the caller asked (the name of the local server when it is absent).
+pub async fn getServerInfo(app: &'static AppState, ctx: &Ctx, pools: bool, metrics: bool, host: Option<&str>) -> madmin::InfoMessage {
     const operationTimeout: Duration = Duration::from_secs(10);
     let mut ldap = madmin::LDAP::default();
     let ldapCfg = app.iam.iam_sys.LDAPConfig.read().clone();
@@ -96,7 +94,9 @@ pub async fn getServerInfo(app: &'static AppState, ctx: &Ctx, pools: bool, metri
     let notifyTarget = fetchLambdaInfo(app);
 
     let endpointsSnap = app.rt.endpoints.read().clone();
-    let local = getLocalServerProperty(app, endpointsSnap, r, metrics).await;
+    // The helper shared with the peer API and the metrics takes the request head; only its host is read.
+    let head = host.map(|host| crate::vendor::net_http::Request { Host: host.to_string(), ..Default::default() });
+    let local = getLocalServerProperty(app, endpointsSnap, head.as_ref(), metrics).await;
     let mut servers = app.notify.notification_sys.ServerInfo(ctx, metrics).await;
     servers.push(local);
 
