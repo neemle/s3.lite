@@ -79,10 +79,7 @@ impl WarmBackend for warmBackendS3 {
             ropts.VersionID = rv.0.clone();
         }
         let err = self.client.RemoveObject(&GlobalContext, &self.Bucket, &self.getDest(object), ropts).await.err();
-        match self.ToObjectError(err, &[object]) {
-            Some(e) => Err(e),
-            None => Ok(()),
-        }
+        self.ToObjectError(err, &[object]).map_or(Ok(()), Err)
     }
 
     async fn InUse(&self) -> Result<bool> {

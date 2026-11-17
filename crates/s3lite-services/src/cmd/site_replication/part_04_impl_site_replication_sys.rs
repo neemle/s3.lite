@@ -220,10 +220,7 @@ impl SiteReplicationSys {
             }
         };
         if let Err(err) = err {
-            return match iamReplicationError(err) {
-                Some(e) => Err(e),
-                None => Ok(()),
-            };
+            return iamReplicationError(err).map_or(Ok(()), Err);
         }
         Ok(())
     }

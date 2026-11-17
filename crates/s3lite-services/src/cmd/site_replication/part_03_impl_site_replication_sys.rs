@@ -144,21 +144,12 @@ pub(crate) fn errors_Unwrap(e: Result<()>) -> Result<()> {
         Ok(()) => Ok(()),
         Err(e) => {
             if let Some(ce) = s3lite_errkit::find::<_, concErr>(&e) {
-                return match &ce.summaryErr {
-                    None => Ok(()),
-                    Some(s) => Err(anyhow!("{}", s)),
-                };
+                return ce.summaryErr.as_ref().map_or(Ok(()), |s| Err(anyhow!("{}", s)));
             }
             if let Some(sr) = s3lite_errkit::find::<_, SRError>(&e) {
-                return match &sr.Cause {
-                    None => Ok(()),
-                    Some(s) => Err(anyhow!("{}", s)),
-                };
+                return sr.Cause.as_ref().map_or(Ok(()), |s| Err(anyhow!("{}", s)));
             }
-            match e.source() {
-                None => Ok(()),
-                Some(s) => Err(anyhow!("{}", s)),
-            }
+            e.source().map_or(Ok(()), |s| Err(anyhow!("{}", s)))
         }
     }
 }

@@ -86,10 +86,7 @@ impl erasureServerPools {
                     currentOnly = currentOnly || result.absent;
                 }
                 if !currentOnly {
-                    return match lkctx.Context().err() {
-                        Some(e) => Err(e.into()),
-                        None => Ok(()),
-                    };
+                    return lkctx.Context().err().map_or(Ok(()), |e| Err(e.into()));
                 }
                 // Migration publishes the replacement through the pooled write lock
                 // before source cleanup. While this read lock is held, new publication
@@ -107,10 +104,7 @@ impl erasureServerPools {
                         current = Some(fi);
                     }
                 }
-                match lkctx.Context().err() {
-                    Some(e) => Err(e.into()),
-                    None => Ok(()),
-                }
+                lkctx.Context().err().map_or(Ok(()), |e| Err(e.into()))
             }.await;
             unlock().await;
             lockCtx.cancel();

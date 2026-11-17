@@ -231,10 +231,7 @@ impl localLocker {
                 reply = self.removeEntry(&mut st, resource, &args, &mut lri) || reply;
             }
         }
-        match err {
-            Some(err) => Err(err),
-            None => Ok(reply),
-        }
+        err.map_or(Ok(reply), Err)
     }
 
     // removeEntry based on the uid of the lock message, removes a single entry from the

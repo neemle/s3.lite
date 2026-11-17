@@ -122,10 +122,7 @@ impl<'a> walkDirState<'a> {
                         None
                     };
                     diskHealthCheckOK(ctx, ret.as_ref());
-                    return match ret {
-                        Some(e) => Err(e),
-                        None => Ok(()),
-                    };
+                    return ret.map_or(Ok(()), Err);
                 }
                 Ok(e) => e,
             };

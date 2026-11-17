@@ -983,10 +983,7 @@ pub async fn healBucketLocal(drives: &LocalDrives, ctx: &Ctx, bucket: &str, opts
                     }
                     return err;
                 }
-                match errIndex {
-                    None => Ok(()),
-                    Some(e) => Err(e),
-                }
+                errIndex.map_or(Ok(()), Err)
             }, index);
         }
 
@@ -1086,10 +1083,7 @@ pub async fn makeBucketLocal(drives: &LocalDrives, ctx: &Ctx, bucket: &str, opts
 
     let errs = g.Wait().await;
     let ignored: Vec<&dyn s3lite_errkit::ErrMatch> = bucketOpIgnoredErrs.iter().map(|e| e as &dyn s3lite_errkit::ErrMatch).collect();
-    match reduceWriteQuorumErrs(ctx, &errs, &ignored, ((localDrives.len() / 2) + 1) as i64) {
-        None => Ok(()),
-        Some(e) => Err(e),
-    }
+    reduceWriteQuorumErrs(ctx, &errs, &ignored, ((localDrives.len() / 2) + 1) as i64).map_or(Ok(()), Err)
 }
 
 pub async fn deleteBucketLocal(drives: &LocalDrives, ctx: &Ctx, bucket: &str, opts: DeleteBucketOptions) -> Result<()> {
@@ -1111,10 +1105,7 @@ pub async fn deleteBucketLocal(drives: &LocalDrives, ctx: &Ctx, bucket: &str, op
 
     let waited = g.Wait().await;
     let ignored: Vec<&dyn s3lite_errkit::ErrMatch> = bucketOpIgnoredErrs.iter().map(|e| e as &dyn s3lite_errkit::ErrMatch).collect();
-    match reduceWriteQuorumErrs(ctx, &waited, &ignored, ((localDrives.len() / 2) + 1) as i64) {
-        None => Ok(()),
-        Some(e) => Err(e),
-    }
+    reduceWriteQuorumErrs(ctx, &waited, &ignored, ((localDrives.len() / 2) + 1) as i64).map_or(Ok(()), Err)
 }
 
 pub fn newHTTPServerFn() -> Option<Arc<xhttp::Server>> {

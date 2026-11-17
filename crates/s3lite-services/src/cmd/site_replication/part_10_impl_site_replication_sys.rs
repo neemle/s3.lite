@@ -103,10 +103,7 @@ impl SiteReplicationSys {
         }
 
         let mut errdID = String::new();
-        let selfTgtsDeleted = match errs.get(&globalDeploymentID()) {
-            None => true,
-            Some(e) => e.is_ok(),
-        }; // true if all remote targets and replication config cleared successfully on local cluster
+        let selfTgtsDeleted = errs.get(&globalDeploymentID()).is_none_or(|e| e.is_ok()); // true if all remote targets and replication config cleared successfully on local cluster
 
         for (dID, err) in errs.iter() {
             if let Err(err) = err {

@@ -176,10 +176,7 @@ impl SiteReplicationSys {
             // A peer without the bucket reports neither a field nor a creation
             // time; bucket healing covers that normal transient. Report only a
             // state that exists and still cannot be ordered.
-            let currentOk = match &current {
-                Ok(cur) => cur.clone(),
-                Err(_) => bucketConfigState::default(),
-            };
+            let currentOk = current.as_ref().cloned().unwrap_or_default();
             if current.is_err() || (!currentOk.valid && (currentOk.data.len() != 0 || !currentOk.at.is_zero())) {
                 logBucketConfigReplication(ctx, bucket, file, "indeterminate", currentOk.at.clone(), target.CreatedAt.clone(), &("unusable peer ".to_string() + id));
             }

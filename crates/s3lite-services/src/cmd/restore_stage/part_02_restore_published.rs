@@ -331,10 +331,7 @@ impl erasureObjects {
         if published == 0 && converged == holding && converged >= pubn.quorum {
             return (restoreConverged, None);
         }
-        let werr = match werr {
-            None => ErasureError::WriteQuorum.into(),
-            Some(e) => e,
-        };
+        let werr = werr.unwrap_or_else(|| ErasureError::WriteQuorum.into());
         (restoreIncomplete, Some(werr))
     }
 

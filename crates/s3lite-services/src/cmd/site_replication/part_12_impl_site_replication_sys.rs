@@ -512,10 +512,7 @@ impl SiteReplicationSys {
                             }
                         }
                     }
-                    let mut ss = match info.StatsSummary.get(&s.DeploymentID) {
-                        Some(x) => x.clone(),
-                        None => madmin::SRSiteSummary::default(),
-                    };
+                    let mut ss = info.StatsSummary.get(&s.DeploymentID).cloned().unwrap_or_default();
                     // increment total number of replicated buckets
                     if slc.len() == numSites {
                         ss.ReplicatedBuckets += 1;

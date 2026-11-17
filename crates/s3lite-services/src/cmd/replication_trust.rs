@@ -20,10 +20,7 @@ pub struct replicaTrust(pub bool);
 // its one accepted wire value. Header presence alone is never a trust signal.
 pub fn hasReplicationMarker(h: &http::Header) -> bool {
     let values = h.get(&http::CanonicalHeaderKey(xhttp::SrvSourceReplicationRequest));
-    match values {
-        Some(values) => values.len() == 1 && values[0] == "true",
-        None => false,
-    }
+    values.is_some_and(|values| values.len() == 1 && values[0] == "true")
 }
 
 pub fn hasReplicationMarkerHeader(h: &http::Header) -> bool {

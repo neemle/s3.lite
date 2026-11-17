@@ -25,8 +25,5 @@ impl MetacachePeer for MetacachePeerClient {
 
 // metacachePeer is the peer a listing cache entry is kept alive on: the remote node, or (`None`) the local manager.
 pub fn metacachePeer(client: Option<Arc<peerRESTClient>>, local: &Arc<metacacheManager>) -> MetacachePeerRef {
-    match client {
-        Some(c) => Arc::new(MetacachePeerClient(c)),
-        None => local.local_peer(),
-    }
+    client.map_or_else(|| local.local_peer(), |c| Arc::new(MetacachePeerClient(c)))
 }

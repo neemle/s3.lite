@@ -132,10 +132,7 @@ pub fn parsePolicySnapshotBytes(data: &[u8]) -> Result<policy::Policy> {
 }
 
 pub fn validateStrictPrincipalWire(raw: &RawMessage) -> Result<()> {
-    let rawStr: &str = match raw {
-        None => "",
-        Some(r) => r.get(),
-    };
+    let rawStr: &str = raw.map_or("", |r| r.get());
     let trimmed = bytesTrimSpace(rawStr.as_bytes());
     if trimmed.len() == 0 || trimmed[0] != b'{' {
         return Ok(());

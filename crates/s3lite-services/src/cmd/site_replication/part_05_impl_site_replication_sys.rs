@@ -28,10 +28,7 @@ use super::*;
 
 // iamReplicationResult is `return iamReplicationError(err)`: a stale update (nil) maps to Ok.
 pub(super) fn iamReplicationResult(err: Error) -> Result<()> {
-    match iamReplicationError(err) {
-        Some(e) => Err(e),
-        None => Ok(()),
-    }
+    iamReplicationError(err).map_or(Ok(()), Err)
 }
 
 impl SiteReplicationSys {
@@ -279,10 +276,7 @@ impl SiteReplicationSys {
         };
 
         let mapClaims = claims.Map();
-        let expiry = match auth::ExpToInt64(match mapClaims.get("exp") {
-            Some(v) => auth::ExpAny::from(v),
-            None => auth::ExpAny::Nil,
-        }) {
+        let expiry = match auth::ExpToInt64(mapClaims.get("exp").map_or(auth::ExpAny::Nil, auth::ExpAny::from)) {
             Ok(e) => e,
             Err(err) => return Err(anyhow!("Expiry claim was not found: {:?}: {}", mapClaims, err)),
         };

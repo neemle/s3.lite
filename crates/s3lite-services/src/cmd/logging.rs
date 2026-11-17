@@ -10,10 +10,7 @@ use s3lite_ctx::Ctx;
 // errors.Is(err, grid.ErrDisconnected)
 fn isErrDisconnected(err: impl logger::AsLogErr) -> bool {
     let err = err.as_log_err();
-    match err {
-        Some(err) => logger::errors_Is(err, &grid::errDisconnected()),
-        None => false,
-    }
+    err.is_some_and(|err| logger::errors_Is(err, &grid::errDisconnected()))
 }
 
 pub fn proxyLogIf(ctx: &Ctx, err: impl logger::AsLogErr, errKind: &[&str]) {

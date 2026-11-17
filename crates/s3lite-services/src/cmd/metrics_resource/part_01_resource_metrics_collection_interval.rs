@@ -151,10 +151,7 @@ pub fn getResourceKey(name: &MetricName, labels: &HashMap<String, String>) -> St
 pub fn updateResourceMetrics(tele: &TeleState, (subSys, name): (MetricSubsystem, MetricName), val: f64, labels: &HashMap<String, String>, isCumulative: bool) {
     let _g = tele.resource_metrics_map_mu.write();
     let mut rmm = tele.resource_metrics_map.write();
-    let mut subsysMetrics = match rmm.get(&subSys) {
-        Some(sm) => sm.clone(),
-        None => ResourceMetrics::new(),
-    };
+    let mut subsysMetrics = rmm.get(&subSys).cloned().unwrap_or_else(ResourceMetrics::new);
 
     let key = getResourceKey(&name, labels);
     let mut metric = match subsysMetrics.get(&key) {

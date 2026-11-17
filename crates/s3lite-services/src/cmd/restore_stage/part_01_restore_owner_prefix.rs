@@ -60,10 +60,7 @@ impl erasureServerPools {
             // A new instance for each try: a distributed unlock retries in the
             // background and could release a later try of the same instance.
             let lk = z.NewNSLock(self.sys().meta(), &[&restoreOwnerResource(bucket, object, versionID)]);
-            let wait = match &timeout {
-                None => self.deps.ilm.restore_lock_timeout.clone(),
-                Some(t) => t.clone(),
-            };
+            let wait = timeout.clone().unwrap_or_else(|| self.deps.ilm.restore_lock_timeout.clone());
             let lkctx = match lk.GetLock(ctx, &wait).await {
                 Err(err) => {
                     if timeout.is_none() && s3lite_errkit::find::<_, OperationTimedOut>(&err).is_some() && !ctx.is_cancelled() {

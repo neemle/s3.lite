@@ -13,10 +13,7 @@ pub fn newLockAPI(endpoint: Endpoint, rpc: &dyn RpcClientHost, lock_server: &Svc
         // Go returns the (typed-nil in non-distributed mode) globalLockServer; Rust has no typed nil, so hand out
         // a private local locker when registerLockRESTHandlers never ran (single node, non-distributed).
         let ll = lock_server.read().clone();
-        return match ll {
-            Some(ll) => ll,
-            None => Arc::new(newLocker()),
-        };
+        return ll.unwrap_or_else(|| Arc::new(newLocker()));
     }
     Arc::new(newlockRESTClient(endpoint, rpc))
 }

@@ -90,10 +90,7 @@ pub struct restorePeerClient {
 impl restoreCapabilityPeer for restorePeerClient {
     fn restoreServer(&self) -> String {
         let c = self;
-        match &c.peerRESTClient {
-            None => String::new(),
-            Some(p) => p.host.String(),
-        }
+        c.peerRESTClient.as_ref().map(|p| p.host.String()).unwrap_or_default()
     }
 
     fn restoreConnection(&self) -> (String, bool) {
@@ -211,10 +208,7 @@ impl restoreCapabilityGate {
             let answers = answers.clone();
             wg.push(tokio::spawn(async move {
                 let version = p.restoreCapability(&ctx).await;
-                answers.lock()[i] = match version {
-                    Ok(v) => v == nativeRestoreCapability,
-                    Err(_) => false,
-                };
+                answers.lock()[i] = version.is_ok_and(|v| v == nativeRestoreCapability);
             }));
         }
         for h in wg {
