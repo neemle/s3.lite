@@ -3,7 +3,6 @@ use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
 use chrono::{DateTime, Utc};
-use crate::vendor::errors;
 use crate::vendor::mux;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;

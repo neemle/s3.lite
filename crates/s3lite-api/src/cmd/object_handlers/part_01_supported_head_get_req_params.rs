@@ -2,7 +2,6 @@
 use super::super::*;
 use crate::prelude::*;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU64, Ordering};
-use crate::vendor::errors;
 use crate::vendor::net_http::{self as http, Request};
 use s3lite_urlkit as url;
 use crate::vendor::mux;

@@ -3,7 +3,6 @@ use super::super::*;
 use crate::prelude::*;
 use s3lite_rt::supervisor::spawn_supervised;
 use s3lite_ctx::Ctx;
-use crate::vendor::errors;
 use crate::pkg::set;
 use crate::madmin;
 use crate::internal::dsync;

@@ -9,7 +9,7 @@ pub mod replication; // R5: replication status / state / metrics vocabulary
 pub mod ilm; // R11: lifecycle / transition / restore vocabulary
 pub mod iam; // R9: IAM vocabulary used by ports
 pub mod erasure; // R10: erasure / heal / pool vocabulary
-pub mod usage; // R12: data-usage cache types, ObjectToDelete, DeletedObject, OwnedErr, LockContext
+pub mod usage; // R12: data-usage cache types, ObjectToDelete, DeletedObject, LockContext
 pub mod layout; // R13: poolDisksLayout, disksLayout, serverCtxt
 pub mod usage_cache; // R12: data-usage cache (dataUsageCache, dataUsageEntry, tierStats, allTierStats, ...)
 pub mod hostnet; // R1: local host / IP helpers of cmd::net (need logger, config, StringSet)

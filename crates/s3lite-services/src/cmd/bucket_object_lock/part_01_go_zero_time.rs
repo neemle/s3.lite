@@ -4,7 +4,6 @@ use super::super::*;
 use crate::prelude::*;
 use chrono::{DateTime, SecondsFormat, TimeZone, Utc};
 use s3lite_ctx::Ctx;
-use crate::vendor::errors;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
 use crate::internal::amztime;

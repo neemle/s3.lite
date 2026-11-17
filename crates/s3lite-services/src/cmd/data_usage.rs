@@ -4,7 +4,6 @@ use s3lite_ctx::Ctx;
 use super::*;
 use crate::prelude::*;
 use crate::internal::cachevalue;
-use crate::vendor::errors;
 use tokio_util::sync::CancellationToken;
 
 pub use s3lite_types::reloc::usage_cache::dataUsageRoot;

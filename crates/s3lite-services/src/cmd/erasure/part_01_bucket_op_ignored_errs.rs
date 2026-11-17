@@ -2,7 +2,6 @@
 use super::super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
-use crate::vendor::errors;
 use crate::madmin;
 use crate::internal::dsync;
 use crate::internal::ioutil as xioutil;

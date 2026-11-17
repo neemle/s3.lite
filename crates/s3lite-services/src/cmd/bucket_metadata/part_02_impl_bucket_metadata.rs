@@ -6,7 +6,6 @@ use std::sync::LazyLock;
 use s3lite_ctx::Ctx;
 use s3lite_xmlio as xml;
 use s3lite_kernel::domain::kernel::gojson;
-use crate::vendor::errors;
 use crate::domain::kernel::pathx;
 use crate::madmin;
 use crate::s3_client::pkg::tags;

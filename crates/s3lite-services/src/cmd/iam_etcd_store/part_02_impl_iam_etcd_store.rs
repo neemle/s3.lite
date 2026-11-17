@@ -7,7 +7,6 @@ use crate::s3_client::pkg::set;
 use crate::internal::config;
 use crate::internal::kms;
 use s3lite_ctx::Ctx;
-use crate::vendor::errors;
 use crate::domain::kernel::pathx;
 use s3lite_etcd::KeyValue;
 use super::*;

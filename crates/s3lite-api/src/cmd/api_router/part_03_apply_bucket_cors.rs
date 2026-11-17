@@ -6,7 +6,6 @@ use crate::internal::bucket::cors as bktcors;
 use crate::internal::http as xhttp;
 use crate::pkg::wildcard;
 use crate::vendor::cors;
-use crate::vendor::errors;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::{Handler, HandlerFunc};
 use super::*;

@@ -5,7 +5,6 @@ use std::sync::LazyLock;
 use parking_lot::RwLock as PLRwLock;
 use subtle::ConstantTimeEq;
 use s3lite_ctx::Ctx;
-use crate::vendor::errors;
 use crate::pkg::ssh_server::{LoginKey, SessionCreds, SshAuth};
 use russh::keys::{Certificate, HashAlg, PublicKey};
 use crate::madmin;

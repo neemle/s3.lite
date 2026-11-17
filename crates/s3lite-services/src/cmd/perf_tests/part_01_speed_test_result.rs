@@ -8,7 +8,6 @@ use std::time::Instant;
 use chrono::{DateTime, Utc};
 use rand::Rng;
 use s3lite_ctx::Ctx;
-use crate::vendor::errors;
 use crate::vendor::net_http as http;
 use crate::madmin;
 use crate::s3_client as s3c;

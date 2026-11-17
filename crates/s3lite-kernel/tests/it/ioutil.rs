@@ -797,15 +797,6 @@ fn io_closer_blanket_impls_cover_read_closers() {
 }
 
 #[test]
-fn owned_error_keeps_message_and_sentinel_identity() {
-    let e = OwnedError(&anyhow!("plain failure"));
-    assert_eq!(e.to_string(), "plain failure");
-    let copy = anyhow::Error::new(HardLimitError::Overread);
-    assert_eq!(copy.to_string(), "input provided more bytes than specified");
-    assert!(s3lite_errkit::has(&copy, &HardLimitError::Overread), "the copy still matches the sentinel");
-}
-
-#[test]
 fn writers_without_close_support_report_no_closer() {
     let mut d = Discard;
     assert!(d.as_Closer().is_none());

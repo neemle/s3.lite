@@ -4,7 +4,6 @@
 #![allow(unused, dead_code)] #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use crate::prelude::*;
-use crate::vendor::errors;
 
 // UTCNow - returns current UTC time.
 pub fn UTCNow() -> Timestamp {

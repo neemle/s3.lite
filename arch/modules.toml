@@ -789,13 +789,6 @@ modules = [
   "vendor::time", "vendor::xml",
 ]
 
-[crates.shim-kernel-helper]
-zone = "shim"
-description = "Go stdlib/utility mimics that become s3lite-kernel helpers first, then removed"
-modules = [
-  "vendor::errors",
-]
-
 [crates.shim-web]
 zone = "shim"
 description = "net/http, mux, url, gzip, dns mimics -> http+url crates behind s3lite-web / s3lite-http"
@@ -1500,7 +1493,7 @@ s3lite-etcd = [
 s3lite-gostd = [
   "domain::kernel::time", "pkg::time",
   "vendor::client_model", "vendor::cors",
-  "vendor::errors", "vendor::expfmt",
+  "vendor::expfmt",
   "vendor::gzhttp", "vendor::httptest",
   "vendor::json", "vendor::jsoniter",
   "vendor::mux",

@@ -27,7 +27,6 @@ use crate::pkg::env;
 use crate::pkg::ldap;
 use crate::pkg::policy;
 use s3lite_ctx::Ctx;
-use crate::vendor::errors;
 use super::*;
 
 impl IAMSys {

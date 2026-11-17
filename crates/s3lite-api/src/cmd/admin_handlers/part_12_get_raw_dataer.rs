@@ -9,7 +9,6 @@ use base64::Engine as _;
 use chrono::{DateTime, Utc};
 use std::sync::LazyLock;
 use tokio::sync::mpsc;
-use crate::vendor::errors;
 use crate::vendor::net_http::Request;
 use crate::vendor::net_http as http;
 use s3lite_sio as sio;

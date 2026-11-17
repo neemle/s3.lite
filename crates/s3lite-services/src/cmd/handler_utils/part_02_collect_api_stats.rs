@@ -4,7 +4,6 @@ use crate::prelude::*;
 use std::sync::LazyLock;
 use std::sync::atomic::Ordering;
 use s3lite_ctx::Ctx;
-use crate::vendor::errors;
 use crate::vendor::net_http as http;
 use crate::madmin;
 use crate::internal::auth;

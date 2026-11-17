@@ -5,7 +5,6 @@ use crate::prelude::*;
 use std::sync::LazyLock;
 use rand::RngExt as _;
 use crate::vendor::net_http::Request;
-use crate::vendor::errors;
 use crate::domain::kernel::units;
 use crate::vendor::net_http as http;
 use crate::madmin;

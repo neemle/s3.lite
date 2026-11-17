@@ -8,7 +8,6 @@ use crate::prelude::*;
 use chrono::{DateTime, Utc};
 use const_format::concatcp;
 use std::sync::LazyLock;
-use crate::vendor::errors;
 use crate::internal::bucket::lifecycle;
 use crate::internal::http as xhttp;
 

@@ -3,7 +3,6 @@
 use super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
-use crate::vendor::errors; // Go stdlib errors: Is
 use crate::internal::http as xhttp;
 use crate::pkg::sync::errgroup;
 

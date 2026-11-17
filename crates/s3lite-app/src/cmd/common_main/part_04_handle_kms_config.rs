@@ -10,7 +10,6 @@ use crate::adapters::console_backend as consoleapi;
 use s3lite_console::shims::console_operations as operations;
 use s3lite_console::shims::consoleoauth2;
 use s3lite_console::shims::consolecerts;
-use s3lite_api::vendor::errors;
 use s3lite_api::madmin;
 use s3lite_api::s3_client as s3c;
 use s3lite_api::internal::auth;

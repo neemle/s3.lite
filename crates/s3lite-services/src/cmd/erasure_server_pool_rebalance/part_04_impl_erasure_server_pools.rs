@@ -17,7 +17,6 @@ use crate::internal::logger;
 use crate::pkg::env;
 use crate::pkg::workers;
 use crate::madmin;
-use crate::vendor::errors;
 use super::*;
 
 // Go: fmt.Errorf("...: %w", err). The message carries the cause, and the typed cause stays reachable for errors.As/Is

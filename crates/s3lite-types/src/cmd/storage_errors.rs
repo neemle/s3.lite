@@ -212,6 +212,3 @@ pub fn osErrToFileErr(err: impl Into<Option<anyhow::Error>>) -> Option<anyhow::E
 
 use tokio_util::sync::CancellationToken;
 
-impl crate::vendor::errors::ErrCopy for StorageError {
-    fn copy_err(&self) -> crate::prelude::Error { crate::prelude::Error::new(*self) }
-}

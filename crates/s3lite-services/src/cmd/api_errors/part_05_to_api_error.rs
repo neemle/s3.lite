@@ -21,7 +21,6 @@ use crate::s3_client::pkg::tags;
 use crate::pkg::policy;
 use s3lite_ctx::Ctx;
 use s3lite_xmlio as xml;
-use crate::vendor::errors;
 use crate::vendor::net_http as http;
 use s3lite_urlkit as url;
 use super::*;

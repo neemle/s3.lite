@@ -4,7 +4,6 @@ use super::*;
 use crate::prelude::*;
 use std::sync::LazyLock;
 use s3lite_erasure::env::EngineHost;
-use crate::vendor::errors;
 use crate::domain::kernel::units;
 use crate::vendor::net_http as http;
 use s3lite_urlkit as url;

@@ -5,7 +5,6 @@ use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::LazyLock;
 use rand::RngExt;
 use s3lite_ctx::Ctx;
-use crate::vendor::errors;
 use crate::s3_client::pkg::set;
 use super::*;
 

@@ -3,7 +3,6 @@
 use super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
-use crate::vendor::errors; // Go stdlib errors: Is
 use crate::vendor::net_http::{self, Request}; // net/http
 use crate::vendor::net_http::{StatusBadRequest, StatusNotFound, StatusForbidden, StatusServiceUnavailable, StatusConflict};
 use crate::kms_go::kes;

@@ -8,7 +8,6 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::mpsc;
 use uuid::Uuid;
 use s3lite_ctx::Ctx;
-use crate::vendor::errors;
 use crate::madmin;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::replication;

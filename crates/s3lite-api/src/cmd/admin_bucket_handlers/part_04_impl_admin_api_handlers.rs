@@ -5,7 +5,6 @@ use crate::prelude::*;
 use std::io::{Read, Write};
 use base64::Engine as _;
 use tokio::sync::mpsc;
-use crate::vendor::errors;
 use crate::vendor::net_http::Request;
 use s3lite_xmlio as xml;
 use crate::kms_go::kes;

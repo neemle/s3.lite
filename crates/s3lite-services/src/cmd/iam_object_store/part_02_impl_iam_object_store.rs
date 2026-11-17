@@ -9,7 +9,6 @@ use crate::internal::kms;
 use crate::internal::logger;
 use crate::pkg::sync::errgroup;
 use s3lite_ctx::Ctx;
-use crate::vendor::errors;
 use crate::domain::kernel::pathx;
 use super::*;
 

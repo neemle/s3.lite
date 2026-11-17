@@ -8,7 +8,6 @@ use tokio_util::sync::CancellationToken;
 use s3lite_ctx::Ctx;
 use tokio::sync::mpsc;
 use crate::madmin;
-use crate::vendor::errors;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::object::lock;
 use crate::internal::bucket::replication;

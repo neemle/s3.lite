@@ -2,7 +2,6 @@
 use super::super::*;
 use crate::prelude::*;
 use std::sync::LazyLock;
-use crate::vendor::errors;
 use crate::vendor::mux;
 use crate::vendor::net_http::Request;
 use crate::internal::http as xhttp;

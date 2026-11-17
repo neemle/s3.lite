@@ -4,15 +4,6 @@ use super::*;
 use crate::prelude::*;
 use std::io::Read;
 
-use s3lite_gostd::vendor::errors;
-
-// OwnedError - type-preserving copy of an error value we only hold by reference (anyhow::Error is not Clone).
-// Replaces the lossy `anyhow!("{}", err)` idiom: errors registered with errors::RegisterCloneable keep their concrete
-// type, io errors their kind/errno, everything else its message chain. Lives here (s3.lite-kernel) so that internal/* and
-// madmin can use it without each taking a dependency on the vendor::errors shim.
-pub fn OwnedError<T: errors::ErrCopy + ?Sized>(e: &T) -> anyhow::Error {
-    errors::OwnedErr(e)
-}
 
 // HardLimitReader returns a Reader that reads from r
 // but returns an error if the source provides more data than allowed.

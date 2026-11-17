@@ -25,7 +25,6 @@ use crate::s3_client::pkg::policy as s3clientpolicy;
 use crate::pkg::certs;
 use crate::pkg::env;
 use crate::pkg::net as xnet;
-use crate::vendor::errors;
 use super::*;
 
 // stringsHasPrefixFold tests whether the string s begins with prefix ignoring case.

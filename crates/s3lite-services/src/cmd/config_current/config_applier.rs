@@ -28,7 +28,6 @@ use crate::internal::crypto;
 use crate::internal::http as xhttp;
 use crate::internal::logger;
 use crate::pkg::env;
-use crate::vendor::errors;
 use super::*;
 
 /// The inputs of one dynamic-config application (keeps the per-group methods within the parameter limit).

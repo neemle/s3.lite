@@ -5,7 +5,6 @@ use super::*;
 use crate::prelude::*;
 use std::sync::LazyLock;
 use s3lite_ctx::Ctx;
-use crate::vendor::errors;
 use crate::pkg::sync::errgroup;
 use chrono::{DateTime, Utc};
 

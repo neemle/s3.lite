@@ -3,7 +3,6 @@ use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
-use crate::vendor::errors;
 use crate::domain::kernel::units;
 use crate::madmin;
 use crate::internal::bucket::lifecycle;

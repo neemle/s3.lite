@@ -5,7 +5,6 @@ use crate::prelude::*;
 use chrono::{DateTime, Utc};
 use std::sync::LazyLock;
 use s3lite_ctx::Ctx;
-use crate::vendor::errors;
 use crate::domain::kernel::pathx;
 use crate::madmin;
 use crate::s3_client::pkg::tags;

@@ -6,7 +6,6 @@ use s3lite_ctx::Ctx;
 use crate::internal::config;
 use crate::internal::kms;
 use crate::madmin;
-use crate::vendor::errors; // Go stdlib errors: Is / Join
 use crate::domain::kernel::pathx;
 
 // moved down into s3lite-types `reloc::misc` (the local drive creates the config volume)

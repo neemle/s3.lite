@@ -3,7 +3,6 @@
 use super::*;
 use crate::prelude::*;
 use crate::internal::http as xhttp;
-use crate::vendor::errors; // Go stdlib errors: Is
 use s3lite_urlkit as url; // net/url
 use s3lite_ctx::Ctx;
 

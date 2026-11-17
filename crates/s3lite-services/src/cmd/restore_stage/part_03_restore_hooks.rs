@@ -7,7 +7,6 @@ use futures::future::BoxFuture;
 use std::sync::LazyLock;
 use std::io::Read;
 use s3lite_ctx::Ctx;
-use crate::vendor::errors;
 use crate::internal::bucket::lifecycle;
 use crate::internal::http as xhttp;
 use crate::pkg::sync::errgroup;

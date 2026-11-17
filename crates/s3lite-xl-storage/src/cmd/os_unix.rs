@@ -3,7 +3,6 @@
 use super::*;
 use crate::prelude::*;
 use std::sync::LazyLock;
-use crate::vendor::errors; // Go stdlib errors: Is
 use s3lite_sysio::fsops::oflag;
 use crate::internal::bpool;
 use crate::host::XlStorageHost;

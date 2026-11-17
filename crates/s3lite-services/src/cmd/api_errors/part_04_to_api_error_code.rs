@@ -20,7 +20,6 @@ use crate::s3_client as s3c;
 use crate::s3_client::pkg::tags;
 use crate::pkg::policy;
 use s3lite_ctx::Ctx;
-use crate::vendor::errors;
 use super::*;
 
 // toAPIErrorCode - Converts embedded errors. Convenience

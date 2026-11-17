@@ -10,7 +10,6 @@ use crate::internal::http as xhttp;
 use crate::internal::logger;
 use crate::pkg::env;
 use crate::pkg::net as xnet;
-use crate::vendor::errors;
 use super::*;
 
 // Copyright (c) 2015-2021 MinIO, Inc.

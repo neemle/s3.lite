@@ -10,7 +10,6 @@ use crate::madmin;
 use crate::internal::grid;
 use crate::pkg::sync::errgroup;
 use s3lite_ctx::Ctx;
-use crate::vendor::errors;
 
 pub use s3lite_rpc_client::cmd::peer_s3_client::*;
 

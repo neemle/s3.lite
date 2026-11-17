@@ -8,7 +8,6 @@ use futures::future::BoxFuture;
 use std::sync::LazyLock;
 use std::io::Read;
 use s3lite_ctx::Ctx;
-use crate::vendor::errors;
 use s3lite_rt::io;
 use crate::vendor::net_http as http;
 use crate::internal::bucket::lifecycle;

@@ -2,7 +2,6 @@
 #![allow(unused, dead_code)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
-use crate::vendor::errors;
 use std::sync::LazyLock;
 
 // ErasureError - an erasure-coded operation that cannot meet its quorum or has nothing to do.

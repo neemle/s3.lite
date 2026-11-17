@@ -22,7 +22,6 @@ use crate::internal::logger;
 use crate::sio;
 use crate::pkg::mimedb;
 use crate::pkg::sync::errgroup;
-use crate::vendor::errors;
 use super::*;
 
 // g14_getObjectInfoFn builds the GetObjectInfoFn bound to this erasure set (Go method value `er.getObjectInfo`).

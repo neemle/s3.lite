@@ -5,7 +5,6 @@ use chrono::{DateTime, Utc};
 use std::sync::LazyLock;
 use const_format::concatcp;
 use s3lite_ctx::Ctx;
-use crate::vendor::errors;
 use crate::internal::bucket::lifecycle;
 use crate::internal::http as xhttp;
 use super::*;

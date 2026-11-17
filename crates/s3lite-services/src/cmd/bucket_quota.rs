@@ -4,7 +4,6 @@ use super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use std::sync::LazyLock;
-use crate::vendor::errors;
 use crate::madmin;
 use crate::internal::cachevalue;
 use crate::internal::logger;

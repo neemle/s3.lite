@@ -16,7 +16,6 @@ use crate::internal::logger;
 use crate::pkg::net as xnet;
 use crate::pkg::quick;
 use crate::domain::kernel::pathx;
-use crate::vendor::errors; // Go stdlib errors: Is
 
 /// Save config file to corresponding backend
 pub fn Save<T: Serialize>(configFile: &str, data: &T) -> Result<()> {

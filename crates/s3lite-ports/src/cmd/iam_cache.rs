@@ -8,7 +8,6 @@ use super::*;
 use crate::prelude::*;
 use crate::s3_client::pkg::set;
 use s3lite_ctx::Ctx;
-use crate::vendor::errors;
 use s3lite_auth::jwt;
 use s3lite_types::reloc::iam::{
     iamRevisionIndex, iamStorageWatcher, statusDisabled, GroupInfo, IAMUserType, MappedPolicy, MappedPolicyMap, PolicyDoc, UserIdentity,

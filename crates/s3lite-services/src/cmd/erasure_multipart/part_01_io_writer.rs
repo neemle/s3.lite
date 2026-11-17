@@ -18,7 +18,7 @@ use crate::pkg::sync::errgroup;
 use super::*;
 
 // Port notes: `ctx context.Context` params are dropped (PORTING.md). Sentinel errors are called as
-// `errFoo()`; `errors.Is(a, b)` -> `crate::vendor::errors::Is(&a, &b)`; variadic `pathJoin(a, b)` -> `pathJoin(&[a, b])`;
+// `errFoo()`; `errors.Is(a, b)` -> `s3lite_errkit::has(&a, &b)`; variadic `pathJoin(a, b)` -> `pathJoin(&[a, b])`;
 // variadic `toObjectErr(err, a, b)` -> `toObjectErr(err, &[a, b])`; Go `time.Time` -> chrono s3lite_time::Timestamp
 // (zero value == s3lite_time::Timestamp::default()).
 pub(super) type ioWriter = Box<dyn tokio::io::AsyncWrite + Send + Unpin>;

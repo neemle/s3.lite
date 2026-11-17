@@ -3,7 +3,6 @@ use super::super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use std::sync::LazyLock;
-use crate::vendor::errors;
 use crate::vendor::net_http::Request;
 use crate::internal::http as xhttp;
 use crate::pkg::env;

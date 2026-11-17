@@ -55,7 +55,7 @@ s3lite-testkit = { path = "../s3lite-testkit" }
 axum = { workspace = true }
 
 [features]
-# `default` keeps the root's behaviour unchanged. Lower crates that only want the small shims (context, sync, errors,
+# `default` keeps the root's behaviour unchanged. Lower crates that only want the small shims (context, sync,
 # io, json, ...) depend on this crate with `default-features = false` and never build the heavy client stacks.
 default = ["full"]
 full = ["httptest"]

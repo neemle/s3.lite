@@ -11,7 +11,6 @@ use crate::internal::hash;
 use crate::internal::kms;
 use crate::madmin;
 use s3lite_ctx::Ctx;
-use crate::vendor::errors;
 use base64::Engine;
 use super::*;
 

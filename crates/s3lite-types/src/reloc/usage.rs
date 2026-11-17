@@ -7,7 +7,6 @@ use chrono::SecondsFormat;
 use s3lite_bucket_rules::internal::bucket::replication;
 use crate::reloc::replication::{replicationStatusesMap, versionPurgeStatusesMap};
 use serde::{Deserialize, Serialize};
-use s3lite_gostd::vendor::errors;
 use std::sync::LazyLock;
 
 // AdminError - is a generic error for all admin APIs.
@@ -30,13 +29,6 @@ impl std::fmt::Display for AdminError {
     }
 }
 impl std::error::Error for AdminError {}
-
-// OwnedErr - type-preserving copy of an error value we only hold by reference (Go passes `error` values around freely;
-// anyhow::Error is not Clone). Replaces the lossy `anyhow!("{}", err)` / `anyhow!(err.to_string())` idiom: typed errors
-// registered with errors::RegisterCloneable (see registerErrorCloners) keep their concrete type, io errors their kind.
-pub fn OwnedErr<T: errors::ErrCopy + ?Sized>(e: &T) -> Error {
-    errors::OwnedErr(e)
-}
 
 pub static errTierMissingCredentials: LazyLock<AdminError> = LazyLock::new(|| AdminError {
     Code: "XMinioAdminTierMissingCredentials".to_string(),

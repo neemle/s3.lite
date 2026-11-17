@@ -9,7 +9,6 @@ use sha2::{Digest, Sha256};
 use crate::madmin;
 use crate::internal::auth;
 use s3lite_ctx::Ctx;
-use crate::vendor::errors;
 use super::*;
 
 /// Raw pointer wrapper that may be held across awaits (the pointee is owned by the caller's `item`).

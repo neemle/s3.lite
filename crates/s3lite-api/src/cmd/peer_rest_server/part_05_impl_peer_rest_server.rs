@@ -8,7 +8,6 @@ use futures::FutureExt;
 use std::sync::atomic::Ordering;
 use tokio::sync::mpsc;
 use s3lite_ctx::Ctx;
-use crate::vendor::errors;
 use s3lite_rpc_client::gob;
 use crate::domain::kernel::units;
 use s3lite_rt::io;

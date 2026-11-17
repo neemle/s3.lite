@@ -14,7 +14,6 @@ use crate::pkg::env;
 use crate::pkg::policy;
 use crate::pkg::sync::errgroup;
 use s3lite_ctx::Ctx;
-use crate::vendor::errors;
 use super::*;
 
 pub use crate::ports::iam::{IAMStorageAPI, IamConfigWatcher, MappedPolicyKey};

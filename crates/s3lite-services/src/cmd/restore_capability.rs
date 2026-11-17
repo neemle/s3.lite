@@ -5,7 +5,6 @@ use crate::prelude::*;
 use async_trait::async_trait;
 use std::sync::LazyLock;
 use s3lite_ctx::Ctx;
-use crate::vendor::errors;
 use crate::internal::grid;
 
 // Native restore is a protocol among the servers of a cluster

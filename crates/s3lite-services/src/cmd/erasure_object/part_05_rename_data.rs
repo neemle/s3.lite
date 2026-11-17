@@ -20,7 +20,6 @@ use crate::internal::logger;
 use crate::sio;
 use crate::pkg::mimedb;
 use crate::pkg::sync::errgroup;
-use crate::vendor::errors;
 use super::*;
 
 // Similar to rename but renames data from srcEntry to dstEntry at dataDir

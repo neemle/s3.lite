@@ -2,7 +2,6 @@
 use super::super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
-use crate::vendor::errors;
 use crate::domain::kernel::units;
 use s3lite_kernel::domain::kernel::gojson;
 use crate::internal::color;

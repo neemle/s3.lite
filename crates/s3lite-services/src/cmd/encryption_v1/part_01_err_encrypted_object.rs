@@ -9,7 +9,6 @@ use hmac::{Hmac, Mac};
 use sha2::Sha256;
 use subtle::ConstantTimeEq;
 use tokio_util::sync::CancellationToken;
-use crate::vendor::errors;
 use crate::domain::kernel::pathx;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;

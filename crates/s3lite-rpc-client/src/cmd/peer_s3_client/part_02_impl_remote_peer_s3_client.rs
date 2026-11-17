@@ -8,7 +8,6 @@ use crate::madmin;
 use crate::internal::grid;
 use crate::pkg::sync::errgroup;
 use s3lite_ctx::Ctx;
-use crate::vendor::errors;
 use super::*;
 
 impl remotePeerS3Client {

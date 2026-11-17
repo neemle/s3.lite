@@ -4,7 +4,6 @@ use super::super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use s3lite_erasure::env::EngineHost;
-use crate::vendor::errors;
 use crate::madmin;
 use crate::internal::dsync;
 use crate::internal::logger;

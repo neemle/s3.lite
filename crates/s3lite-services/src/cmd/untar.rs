@@ -20,7 +20,6 @@ use std::sync::LazyLock;
 // xioutil "internal/ioutil"
 // "github.com/pierrec/lz4/v4"
 use crate::internal::ioutil as xioutil;
-use crate::vendor::errors;
 use crate::domain::kernel::pathx;
 use s3lite_s2 as s2;
 use s3lite_ctx::Ctx;

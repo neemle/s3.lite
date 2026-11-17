@@ -4,7 +4,6 @@ use super::super::*;
 use crate::prelude::*;
 use std::sync::LazyLock;
 use s3lite_ctx::Ctx;
-use crate::vendor::errors;
 use chrono::{DateTime, Utc};
 use crate::internal::http as xhttp;
 use crate::pkg::sync::errgroup;

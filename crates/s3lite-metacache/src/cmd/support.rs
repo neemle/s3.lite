@@ -2,7 +2,6 @@
 //! `admin_handler_utils`): the two subsystem log wrappers, and `contextCanceled`.
 #![allow(unused, dead_code)] #![warn(unused_must_use)]
 use crate::prelude::*;
-use crate::vendor::errors;
 use s3lite_ctx::Ctx;
 use s3lite_logger::internal::logger::{self, Subsys};
 

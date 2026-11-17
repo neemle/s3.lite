@@ -16,7 +16,6 @@ use crate::pkg::console;
 use crate::pkg::env;
 use crate::pkg::workers;
 use crate::domain::kernel::units;
-use crate::vendor::errors;
 use super::*;
 
 impl erasureServerPools {

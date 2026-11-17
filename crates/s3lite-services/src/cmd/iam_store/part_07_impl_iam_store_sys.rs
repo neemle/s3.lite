@@ -15,7 +15,6 @@ use crate::pkg::env;
 use crate::pkg::policy;
 use crate::pkg::sync::errgroup;
 use s3lite_ctx::Ctx;
-use crate::vendor::errors;
 use super::*;
 
 /// The identity map a cleanup pass works on: regular users and service accounts (0) or STS accounts (1).

@@ -69,7 +69,6 @@ use crate::s3_client::pkg::credentials;
 use crate::s3_client::pkg::encrypt;
 use crate::s3_client::pkg::set;
 use crate::s3_client::pkg::tags;
-use crate::vendor::errors;
 use crate::vendor::gzhttp;
 use s3lite_rt::io;
 use crate::vendor::mux;

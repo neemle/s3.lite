@@ -5,7 +5,6 @@ use crate::internal::dsync;
 use crate::internal::logger;
 use crate::internal::lsync;
 use s3lite_ctx::Ctx;
-use crate::vendor::errors;
 use async_trait::async_trait;
 use std::sync::LazyLock;
 use parking_lot::{Mutex as PLMutex, RwLock as PLRwLock};

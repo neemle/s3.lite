@@ -16,7 +16,6 @@ use crate::internal::logger;
 use crate::pkg::env;
 use crate::pkg::workers;
 use crate::madmin;
-use crate::vendor::errors;
 use super::*;
 
 // go:generate msgp -file $GOFILE -unexported

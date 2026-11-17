@@ -8,7 +8,6 @@ use crate::madmin;
 use crate::internal::grid;
 use crate::pkg::sync::errgroup;
 use s3lite_ctx::Ctx;
-use crate::vendor::errors;
 use super::*;
 
 // The peerS3Client port lives in s3lite-ports (ports::cluster); re-exported here so `cmd::peerS3Client` keeps resolving.
