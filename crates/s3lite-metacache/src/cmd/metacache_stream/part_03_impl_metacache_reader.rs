@@ -28,19 +28,28 @@ impl metacacheReader {
         if !self.creator || self.err.is_some() {
             return;
         }
-        self.err = self.run_creator().err();
+        self.err = self.run_creator().err().map(s3lite_errkit::Shared::new);
         self.creator = false;
     }
 
     // setErr stores the stateful error and returns a copy of it.
     pub(super) fn setErr(&mut self, e: Error) -> Error {
-        let c = e.clone_err();
-        self.err = Some(e);
+        let shared = s3lite_errkit::Shared::new(e);
+        let c = shared.error();
+        self.err = Some(shared);
         c
     }
 
     pub(super) fn curErr(&self) -> Error {
-        self.err.as_ref().unwrap().clone_err()
+        self.err.as_ref().unwrap().error()
+    }
+
+    // record stores the stateful error (or clears it) and hands the error back to the caller.
+    fn record(&mut self, err: Option<Error>) -> Option<Error> {
+        let shared = err.map(s3lite_errkit::Shared::new);
+        let out = shared.as_ref().map(s3lite_errkit::Shared::error);
+        self.err = shared;
+        out
     }
 
     // moreEnd handles the `if more, err := ReadBool(); !more { switch err {...} }` pattern.
@@ -93,7 +102,7 @@ impl metacacheReader {
             && mcs_isEOF(e) {
                 err = Some(mcs_unexpectedEOF());
             }
-        self.err = err.as_ref().map(super::super::support::CloneErr::clone_err);
+        let err = self.record(err);
         match err {
             None => Ok(self.current.clone()),
             Some(e) => Err(e),
@@ -137,7 +146,7 @@ impl metacacheReader {
         if m.metadata.len() == 0 && m.metadata.capacity() >= metaDataReadDefault {
             metaDataPoolPut(std::mem::take(&mut m.metadata));
         }
-        self.err = err.as_ref().map(super::super::support::CloneErr::clone_err);
+        let err = self.record(err);
         match err {
             None => Ok(m),
             Some(e) => Err(e),
@@ -157,7 +166,7 @@ impl metacacheReader {
         let r = self.peek();
         if let Err(err) = r {
             let eof = mcs_isEOF(&err);
-            self.err = Some(err);
+            self.err = Some(s3lite_errkit::Shared::new(err));
             return eof;
         }
         false
@@ -202,7 +211,7 @@ impl metacacheReader {
                 self.current.name = String::from_utf8_lossy(&tmp).to_string();
                 let (md, err) = self.mr.ReadBytes(Vec::new());
                 self.current.metadata = md;
-                self.err = err;
+                self.err = err.map(s3lite_errkit::Shared::new);
                 return match &self.err {
                     None => Ok(()),
                     Some(_) => Err(self.curErr()),
@@ -332,7 +341,7 @@ impl metacacheReader {
                     && mcs_isEOF(e) {
                         err = Some(mcs_unexpectedEOF());
                     }
-                self.err = err.as_ref().map(super::super::support::CloneErr::clone_err);
+                let err = self.record(err);
                 return match err {
                     None => Ok(()),
                     Some(e) => Err(e),

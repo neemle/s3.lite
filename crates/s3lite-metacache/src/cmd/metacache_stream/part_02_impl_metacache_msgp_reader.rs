@@ -96,7 +96,7 @@ impl metacacheMsgpReader {
 pub struct metacacheReader {
     pub mr: metacacheMsgpReader,
     pub current: metaCacheEntry,
-    pub err: Option<Error>, // stateful error
+    pub err: Option<s3lite_errkit::Shared>, // stateful error
     pub closer: Option<Box<dyn FnOnce() + Send>>,
     // creator: true while the version header has not been read yet.
     pub creator: bool,

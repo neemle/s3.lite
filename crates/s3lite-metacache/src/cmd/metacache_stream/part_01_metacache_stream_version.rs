@@ -54,7 +54,7 @@ pub(super) fn mcs_ioErr(e: &std::io::Error) -> Error {
     if e.kind() == std::io::ErrorKind::UnexpectedEof {
         mcs_eof()
     } else {
-        OwnedErr(&e)
+        s3lite_errkit::dup_io(e).into()
     }
 }
 
@@ -223,7 +223,7 @@ impl metacacheWriter {
         };
         let mut g = mw.lock().await;
         let mut err: Option<Error> = None;
-        let se = self.streamErr.lock().unwrap().as_ref().map(|e| OwnedErr(&e));
+        let se = self.streamErr.lock().unwrap().take();
         if let Some(se) = se {
             err = Some(se);
         } else {

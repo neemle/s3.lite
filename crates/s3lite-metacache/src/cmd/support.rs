@@ -1,5 +1,5 @@
 //! Crate-private helpers the stems used to get from sibling stems of the root `cmd` (`logging`, `common_main`,
-//! `admin_handler_utils`): the two subsystem log wrappers, `contextCanceled` and the `clone_err` helper of `anyhow::Error`.
+//! `admin_handler_utils`): the two subsystem log wrappers, and `contextCanceled`.
 #![allow(unused, dead_code)] #![warn(unused_must_use)]
 use crate::prelude::*;
 use crate::vendor::errors;
@@ -19,12 +19,3 @@ pub(crate) fn contextCanceled(ctx: &Ctx) -> bool {
     ctx.is_cancelled()
 }
 
-// anyhow::Error is not Clone; Go sentinel errors are values that can be passed around freely.
-pub(crate) trait CloneErr {
-    fn clone_err(&self) -> Error;
-}
-impl CloneErr for Error {
-    fn clone_err(&self) -> Error {
-        errors::Shared::wrap(self)
-    }
-}

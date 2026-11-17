@@ -239,7 +239,7 @@ impl metacacheBlockWriter {
         if let Some(wg) = self.wg.take() {
             let _ = wg.await;
         }
-        let e = self.streamErr.lock().unwrap().as_ref().map(|e| OwnedErr(&e));
+        let e = self.streamErr.lock().unwrap().take();
         match e {
             Some(e) => Err(e),
             None => Ok(()),
