@@ -6405,7 +6405,6 @@ dependencies = [
  "regex",
  "s3lite-config",
  "s3lite-errkit",
- "s3lite-gostd",
  "s3lite-kernel",
  "s3lite-msgp",
  "s3lite-rt",

@@ -8,7 +8,7 @@ use parking_lot::Mutex as PMutex;
 use serde::de::Error as _;
 use crate::internal::bpool;
 use crate::internal::config;
-use crate::internal::http::ResponseWriter;
+use crate::internal::ResponseSink;
 use crate::internal::ioutil::{IoCloser, IoReadCloser};
 use crate::internal::s3select::csv;
 use crate::internal::s3select::json;
@@ -23,7 +23,7 @@ impl S3Select {
     ///
     /// Returns the Go runtime panic the evaluation hit, if any: Go's recover handler answers it with a 500 before the
     /// response stream started, which the caller has to do here.
-    pub async fn Evaluate(&mut self, w: Arc<PMutex<Box<dyn ResponseWriter>>>) -> Result<()> {
+    pub async fn Evaluate(&mut self, w: Arc<PMutex<ResponseSink>>) -> Result<()> {
         let pr = self.progressReader.clone();
         let mut getProgressFunc: Option<Box<dyn Fn() -> (i64, i64) + Send + Sync>> = Some(Box::new(move || {
             if let Some(pr) = &pr {

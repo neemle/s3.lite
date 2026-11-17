@@ -1,7 +1,6 @@
 //! Shared harness: drives `NewS3Select` -> `Open` -> `Evaluate` over an in-memory object and decodes the AWS
 //! event-stream the engine writes.
 use parking_lot::Mutex;
-use s3lite_gostd::vendor::net_http::{Header, ResponseWriter};
 use s3lite_kernel::internal::ioutil::{IoCloser, IoReadCloser};
 use s3lite_s3select::internal::s3select::{AsSelectError, NewObjectReadSeekCloser, NewS3Select};
 use std::collections::HashMap;
@@ -36,21 +35,18 @@ impl IoCloser for Mem {
 }
 
 struct Collect {
-    hdr: Header,
     out: Arc<Mutex<Vec<u8>>>,
 }
 
-impl ResponseWriter for Collect {
-    fn Header(&mut self) -> &mut Header {
-        &mut self.hdr
-    }
-
-    fn Write(&mut self, b: &[u8]) -> anyhow::Result<usize> {
+impl std::io::Write for Collect {
+    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
         self.out.lock().extend_from_slice(b);
         Ok(b.len())
     }
 
-    fn WriteHeader(&mut self, _statusCode: i32) {}
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
 }
 
 /// Builds a `SelectObjectContentRequest` body.
@@ -134,8 +130,7 @@ pub async fn run(object: &[u8], req: &str) -> Outcome {
         return rejected(&e);
     }
     let out = Arc::new(Mutex::new(Vec::new()));
-    let collect = Collect { hdr: Header::new(), out: out.clone() };
-    let w: Arc<Mutex<Box<dyn ResponseWriter>>> = Arc::new(Mutex::new(Box::new(collect)));
+    let w: Arc<Mutex<Box<dyn std::io::Write + Send>>> = Arc::new(Mutex::new(Box::new(Collect { out: out.clone() })));
     let r = sel.Evaluate(w).await;
     let _ = sel.Close();
     assert!(r.is_ok(), "Evaluate reports errors in the stream, not as Err: {:?}", r.err());

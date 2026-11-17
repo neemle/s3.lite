@@ -174,7 +174,7 @@ fn object_reader(rd: &Read, ctx: &Ctx, size: i64) -> ObjectReadSeekCloser {
 fn evaluate(mut engine: S3Select, held: Held, args: s3lite_services::cmd::eventArgs) -> SelectObjectContentEventStream {
     let (tx, rx) = mpsc::channel::<Item>(IN_FLIGHT);
     tokio::spawn(async move {
-        let sink: Box<dyn nh::ResponseWriter> = Box::new(FrameWriter { tx: tx.clone(), decoder: FrameDecoder::default(), header: nh::Header::new() });
+        let sink: s3select::ResponseSink = Box::new(FrameWriter { tx: tx.clone(), decoder: FrameDecoder::default() });
         let evaluated = engine.Evaluate(Arc::new(Mutex::new(sink))).await;
         let _ = engine.Close();
         drop(held);
@@ -194,23 +194,20 @@ fn evaluate(mut engine: S3Select, held: Held, args: s3lite_services::cmd::eventA
 struct FrameWriter {
     tx: mpsc::Sender<Item>,
     decoder: FrameDecoder,
-    header: nh::Header,
 }
 
-impl nh::ResponseWriter for FrameWriter {
-    fn Header(&mut self) -> &mut nh::Header {
-        &mut self.header
-    }
-
-    fn Write(&mut self, b: &[u8]) -> anyhow::Result<usize> {
+impl std::io::Write for FrameWriter {
+    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
         for event in self.decoder.push(b) {
             let tx = self.tx.clone();
-            block_on_sync(async move { tx.send(event).await }).map_err(|_| anyhow::anyhow!("client is gone"))?;
+            block_on_sync(async move { tx.send(event).await }).map_err(|_| std::io::Error::other("client is gone"))?;
         }
         Ok(b.len())
     }
 
-    fn WriteHeader(&mut self, _status: i32) {}
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
 }
 
 struct Events(mpsc::Receiver<Item>);

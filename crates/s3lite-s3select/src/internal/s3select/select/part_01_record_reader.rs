@@ -8,7 +8,6 @@ use parking_lot::Mutex as PMutex;
 use serde::de::Error as _;
 use crate::internal::bpool;
 use crate::internal::config;
-use crate::internal::http::ResponseWriter;
 use crate::internal::ioutil::{IoCloser, IoReadCloser};
 use crate::internal::s3select::csv;
 use crate::internal::s3select::json;

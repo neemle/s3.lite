@@ -7,14 +7,5 @@ pub use s3lite_kernel::domain::kernel::bpool;
 pub use s3lite_kernel::internal::ioutil;
 pub mod s3select;
 
-/// The two `internal/http` names the response framing uses (`http.ResponseWriter`, `http.Flush`).
-pub(crate) mod http {
-    pub use s3lite_gostd::vendor::net_http::ResponseWriter;
-
-    /// Flush the ResponseWriter.
-    pub fn Flush(w: &mut dyn ResponseWriter) {
-        if let Some(f) = w.as_flusher() {
-            f.Flush();
-        }
-    }
-}
+/// Where the engine writes the event-stream frames (the body of the response): every frame is written and flushed.
+pub type ResponseSink = Box<dyn std::io::Write + Send>;

@@ -1,6 +1,6 @@
 //! s3lite-s3select: S3 Select (`SelectObjectContent`) of s3.lite. A request document plus an object become a
 //! stream of AWS event-stream messages: `Records` (the selected rows), `Progress`, `Stats`, `Continuation`, `End`
-//! or an error message. Rank R3: the crate depends on `s3lite-gostd` (io, xml, csv parser, S2, net/http shims),
+//! or an error message. Rank R3: the crate depends on `s3lite-xmlio`, `s3lite-s2`,
 //! `s3lite-kernel` (ioutil, byte pools, env) and `s3lite-config` (the `on`/`off` switch constants) only. It knows
 //! nothing about HTTP routing, IAM or storage: the caller hands in the request body, a seekable object reader and a
 //! response writer. The application crate `s3lite-services` keeps the old paths alive with one-line re-exports
@@ -19,7 +19,7 @@
 //!    re-opened object segment reader), applies the scan range, wraps the decompressor for `CompressionType`
 //!    (`NONE`, `GZIP`, `BZIP2`, `ZSTD`, `LZ4`, `S2`, `SNAPPY`) and builds the record reader of the input format.
 //! 3. `S3Select::Evaluate` evaluates the statement for every record and writes the event stream to a
-//!    `ResponseWriter`. Errors that occur after the first byte are reported **in the stream** (an `error` message
+//!    [`internal::ResponseSink`] (any `std::io::Write`). Errors that occur after the first byte are reported **in the stream** (an `error` message
 //!    with `:error-code` / `:error-message`, no `Stats`), never as `Err`; the only `Err` is a [`internal::s3select::GoPanic`],
 //!    the port of a Go runtime panic (index out of range in the CSV output quote handling), which the caller answers
 //!    with a 500 before the stream started.
@@ -74,8 +74,8 @@
 //! # Moved here from the monolith
 //!
 //! `internal::s3select`, `vendor::{participle, simdjson, parquetgo}` and the five Go-parity tests with their
-//! fixtures. The two names of `internal::http` the framing needs (`ResponseWriter`, `Flush`) are local to this
-//! crate (`internal/mod.rs`), so it does not depend on the HTTP crate.
+//! fixtures. The response sink the framing writes to (`internal::ResponseSink`, a boxed `std::io::Write`) is local to
+//! this crate (`internal/mod.rs`), so it does not depend on the HTTP crate.
 #![allow(unused, dead_code)] #![warn(unused_must_use)]
 #![warn(unused_must_use)]
 

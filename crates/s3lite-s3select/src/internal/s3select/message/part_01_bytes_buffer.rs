@@ -8,8 +8,7 @@ use parking_lot::Mutex as PMutex;
 use tokio::sync::mpsc;
 use tokio::time::{interval_at, Instant};
 use tokio_util::sync::CancellationToken;
-use crate::internal::http as xhttp;
-use crate::internal::http::ResponseWriter;
+use crate::internal::ResponseSink;
 use super::*;
 
 // Copyright (c) 2015-2021 MinIO, Inc.
@@ -286,7 +285,7 @@ pub fn NewErrorMessage(errorCode: &str, errorMessage: &str) -> Vec<u8> {
 }
 
 pub struct messageWriter {
-    pub writer: Arc<PMutex<Box<dyn ResponseWriter>>>,
+    pub writer: Arc<PMutex<ResponseSink>>,
     pub getProgressFunc: Option<Box<dyn Fn() -> (i64, i64) + Send + Sync>>,
     pub bytesReturned: AtomicI64,
 

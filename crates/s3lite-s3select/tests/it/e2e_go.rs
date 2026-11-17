@@ -8,7 +8,6 @@ use parking_lot::Mutex;
 use serde_json::Value;
 use s3lite_kernel::internal::ioutil::{IoCloser, IoReadCloser};
 use s3lite_s3select::internal::s3select::{AsSelectError, GoPanic, NewObjectReadSeekCloser, NewS3Select};
-use s3lite_gostd::vendor::net_http::{Header, ResponseWriter};
 use std::io::{Cursor, Read};
 use std::sync::Arc;
 
@@ -38,21 +37,18 @@ impl IoCloser for Mem {
 }
 
 struct Collect {
-    hdr: Header,
     out: Arc<Mutex<Vec<u8>>>,
 }
 
-impl ResponseWriter for Collect {
-    fn Header(&mut self) -> &mut Header {
-        &mut self.hdr
-    }
-
-    fn Write(&mut self, b: &[u8]) -> anyhow::Result<usize> {
+impl std::io::Write for Collect {
+    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
         self.out.lock().extend_from_slice(b);
         Ok(b.len())
     }
 
-    fn WriteHeader(&mut self, _statusCode: i32) {}
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
 }
 
 // the XML escaping of an error response body (encoding/xml EscapeText)
@@ -162,7 +158,7 @@ async fn run(object: Vec<u8>, req: &[u8]) -> Value {
         };
     }
     let out = Arc::new(Mutex::new(Vec::new()));
-    let w: Arc<Mutex<Box<dyn ResponseWriter>>> = Arc::new(Mutex::new(Box::new(Collect { hdr: Header::new(), out: out.clone() })));
+    let w: Arc<Mutex<Box<dyn std::io::Write + Send>>> = Arc::new(Mutex::new(Box::new(Collect { out: out.clone() })));
     let r = sel.Evaluate(w).await;
     let _ = sel.Close();
     if let Err(e) = r {

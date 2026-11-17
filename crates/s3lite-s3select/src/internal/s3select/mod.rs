@@ -30,5 +30,6 @@ mod progress;
 pub use progress::*;
 mod select;
 pub use select::*;
+pub use crate::internal::ResponseSink;
 mod unused_errors;
 pub use unused_errors::*;

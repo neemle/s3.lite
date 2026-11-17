@@ -4,7 +4,6 @@
 use crate::ctx::Cx;
 use crate::errors::from_api;
 use anyhow::Error;
-use s3lite_http::internal::http as xhttp;
 use s3lite_ports::cmd::object_api_interface::{ObjectOptions, TransitionOptions};
 use s3lite_ports::cmd::engine_vocab::restoreOwner;
 use s3lite_ports::ports::object::{ObjectLayer, ObjectRef};
@@ -213,7 +212,7 @@ async fn select(job: &Job) -> anyhow::Result<()> {
     let params = job.rreq.SelectParameters.as_ref().ok_or_else(|| anyhow::anyhow!(ErrInternalError.0))?;
     let mut sel: s3select::S3Select = params.S3Select.newRun()?;
     sel.Open(Box::new(segment_reader(job)?))?;
-    let sink = httptest_recorder();
+    let sink = discard_sink();
     let evaluated = sel.Evaluate(sink).await;
     let _ = sel.Close();
     evaluated
@@ -234,9 +233,8 @@ fn segment_reader(job: &Job) -> anyhow::Result<s3select::ObjectReadSeekCloser> {
 }
 
 /// The select result of a restore goes nowhere (the old handler evaluated into a recorder as well).
-fn httptest_recorder() -> Arc<parking_lot::Mutex<Box<dyn s3lite_services::vendor::net_http::ResponseWriter>>> {
-    let recorder = xhttp::NewResponseRecorder(s3lite_services::vendor::httptest::NewRecorder());
-    Arc::new(parking_lot::Mutex::new(Box::new(recorder)))
+fn discard_sink() -> Arc<parking_lot::Mutex<s3select::ResponseSink>> {
+    Arc::new(parking_lot::Mutex::new(Box::new(std::io::sink())))
 }
 
 /// Adapts a tier reader to the blocking reader the select engine reads from.

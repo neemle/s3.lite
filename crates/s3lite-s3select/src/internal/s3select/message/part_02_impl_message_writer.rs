@@ -8,18 +8,17 @@ use parking_lot::Mutex as PMutex;
 use tokio::sync::mpsc;
 use tokio::time::{interval_at, Instant};
 use tokio_util::sync::CancellationToken;
-use crate::internal::http as xhttp;
-use crate::internal::http::ResponseWriter;
+use crate::internal::ResponseSink;
 use super::*;
 
 impl messageWriter {
     pub fn write(&self, data: &[u8]) -> bool {
         let mut w = self.writer.lock();
-        if w.Write(data).is_err() {
+        if w.write_all(data).is_err() {
             return false;
         }
 
-        xhttp::Flush(&mut **w);
+        let _ = w.flush();
         true
     }
 
@@ -225,7 +224,7 @@ impl messageWriter {
 
 /// newMessageWriter creates a message writer that writes to the HTTP
 /// response writer
-pub fn newMessageWriter(w: Arc<PMutex<Box<dyn ResponseWriter>>>, getProgressFunc: Option<Box<dyn Fn() -> (i64, i64) + Send + Sync>>) -> Arc<messageWriter> {
+pub fn newMessageWriter(w: Arc<PMutex<ResponseSink>>, getProgressFunc: Option<Box<dyn Fn() -> (i64, i64) + Send + Sync>>) -> Arc<messageWriter> {
     let (payloadTx, payloadRx) = mpsc::channel::<BytesBuffer>(1);
     let (errTx, errRx) = mpsc::channel::<Vec<u8>>(1);
     let writer = Arc::new(messageWriter {
