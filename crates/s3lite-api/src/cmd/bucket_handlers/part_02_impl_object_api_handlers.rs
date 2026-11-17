@@ -74,60 +74,6 @@ impl objectAPIHandlers {
         writeSuccessResponseXML(w, encodedSuccessResponse);
     }
 
-    // ListMultipartUploadsHandler - GET Bucket (List Multipart uploads)
-    // -------------------------
-    // This operation lists in-progress multipart uploads. An in-progress
-    // multipart upload is a multipart upload that has been initiated,
-    // using the Initiate Multipart Upload request, but has not yet been
-    // completed or aborted. This operation returns at most 1,000 multipart
-    // uploads in the response.
-    pub async fn ListMultipartUploadsHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
-        let ctx = newContext(r, w, "ListMultipartUploads");
-
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let auth = self.auth(); move |r| mustGetClaimsFromTokenWith(&auth, r) }, &[]);
-
-        let vars = mux::Vars(r);
-        let bucket = vars.get("bucket").cloned().unwrap_or_default();
-
-        let objectAPI = self.ObjectAPI();
-        if objectAPI.is_none() {
-            writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrServerNotInitialized), &r.URL);
-            return;
-        }
-        let objectAPI = objectAPI.unwrap();
-
-        let s3Error = checkRequestAuthTypeWith(&self.auth(), &ctx, r, policy::ListBucketMultipartUploadsAction, ObjRef { bucket: &bucket, object: "" }).await;
-        if s3Error != ErrNone {
-            writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(s3Error), &r.URL);
-            return;
-        }
-
-        let (prefix, keyMarker, uploadIDMarker, delimiter, maxUploads, encodingType, errCode) = getBucketMultipartResources(&r.Form);
-        if errCode != ErrNone {
-            writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(errCode), &r.URL);
-            return;
-        }
-
-        if maxUploads < 0 {
-            writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrInvalidMaxUploads), &r.URL);
-            return;
-        }
-
-        let listMultipartsInfo = match objectAPI.ListMultipartUploads(&ctx, ListUploadsArgs { bucket: &bucket, prefix: &prefix, keyMarker: &keyMarker, uploadIDMarker: &uploadIDMarker, delimiter: &delimiter, maxUploads: maxUploads as i32 }).await {
-            Ok(v) => v,
-            Err(err) => {
-                writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
-                return;
-            }
-        };
-        // generate response
-        let response = generateListMultipartUploadsResponse(&bucket, &listMultipartsInfo, &encodingType);
-        let encodedSuccessResponse = encodeResponse(&response);
-
-        // write success response.
-        writeSuccessResponseXML(w, encodedSuccessResponse);
-    }
-
     // ListBucketsHandler - GET Service.
     // -----------
     // This implementation of the GET operation returns a list of all buckets

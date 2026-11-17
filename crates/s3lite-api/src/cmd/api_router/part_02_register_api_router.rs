@@ -74,26 +74,6 @@ pub fn registerAPIRouter(app: &'static AppState, router: &mux::Router) {
             HeadersRegexp(xhttp::AmzCopySource, ".*?(\\/|%2F).*?").
             HandlerFunc(api.s3APIMiddleware(mv!(api, CopyObjectPartHandler), &[])).
             Queries(&["partNumber", "{partNumber:.*}", "uploadId", "{uploadId:.*}"]);
-        // PutObjectPart
-        router.Methods(&[http::MethodPut]).Path("/{object:.+}").
-            HandlerFunc(api.s3APIMiddleware(mv!(api, PutObjectPartHandler), &[traceHdrsS3HFlag])).
-            Queries(&["partNumber", "{partNumber:.*}", "uploadId", "{uploadId:.*}"]);
-        // ListObjectParts
-        router.Methods(&[http::MethodGet]).Path("/{object:.+}").
-            HandlerFunc(api.s3APIMiddleware(mv!(api, ListObjectPartsHandler), &[])).
-            Queries(&["uploadId", "{uploadId:.*}"]);
-        // CompleteMultipartUpload
-        router.Methods(&[http::MethodPost]).Path("/{object:.+}").
-            HandlerFunc(api.s3APIMiddleware(mv!(api, CompleteMultipartUploadHandler), &[])).
-            Queries(&["uploadId", "{uploadId:.*}"]);
-        // NewMultipartUpload
-        router.Methods(&[http::MethodPost]).Path("/{object:.+}").
-            HandlerFunc(api.s3APIMiddleware(mv!(api, NewMultipartUploadHandler), &[])).
-            Queries(&["uploads", ""]);
-        // AbortMultipartUpload
-        router.Methods(&[http::MethodDelete]).Path("/{object:.+}").
-            HandlerFunc(api.s3APIMiddleware(mv!(api, AbortMultipartUploadHandler), &[])).
-            Queries(&["uploadId", "{uploadId:.*}"]);
         // GetObjectACL - this is a dummy call.
         router.Methods(&[http::MethodGet]).Path("/{object:.+}").
             HandlerFunc(api.s3APIMiddleware(mv!(api, GetObjectACLHandler), &[traceHdrsS3HFlag])).
@@ -150,15 +130,6 @@ pub fn registerAPIRouter(app: &'static AppState, router: &mux::Router) {
         router.Methods(&[http::MethodPut]).Path("/{object:.+}").
             HeadersRegexp(xhttp::AmzSnowballExtract, "true").
             HandlerFunc(api.s3APIMiddleware(mv!(api, PutObjectExtractHandler), &[traceHdrsS3HFlag]));
-
-        // AppendObject to be rejected
-        router.Methods(&[http::MethodPut]).Path("/{object:.+}").
-            HeadersRegexp(xhttp::AmzWriteOffsetBytes, "").
-            HandlerFunc(api.s3APIMiddleware(HandlerFunc::from_async(move |w, r| Box::pin(errorResponseHandler(app, w, r))), &[]));
-
-        // PutObject
-        router.Methods(&[http::MethodPut]).Path("/{object:.+}").
-            HandlerFunc(api.s3APIMiddleware(mv!(api, PutObjectHandler), &[traceHdrsS3HFlag]));
 
         // DeleteObject
         router.Methods(&[http::MethodDelete]).Path("/{object:.+}").
@@ -263,10 +234,6 @@ pub fn registerAPIRouter(app: &'static AppState, router: &mux::Router) {
             HandlerFunc(api.s3APIMiddleware(mv!(api, DeleteBucketTaggingHandler), &[])).
             Queries(&["tagging", ""]);
 
-        // ListMultipartUploads
-        router.Methods(&[http::MethodGet]).
-            HandlerFunc(api.s3APIMiddleware(mv!(api, ListMultipartUploadsHandler), &[])).
-            Queries(&["uploads", ""]);
         // ListObjectsV2M
         router.Methods(&[http::MethodGet]).
             HandlerFunc(api.s3APIMiddleware(mv!(api, ListObjectsV2MHandler), &[])).
