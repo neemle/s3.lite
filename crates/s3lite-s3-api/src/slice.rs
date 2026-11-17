@@ -16,7 +16,9 @@ const NOT_YET: [&str; 7] = [
     "x-amz-snowball",
     "x-minio-",
 ];
-const NOT_YET_EXACT: [&str; 1] = ["x-amz-write-offset-bytes"];
+/// What stays on the old router even for the operations that serve SSE, tagging, object lock and the replication sentinels
+/// themselves (the write pipeline): copies and the snowball extract.
+const OLD_ROUTER_ONLY: [&str; 2] = ["x-amz-copy-source", "x-amz-snowball"];
 
 enum Kind {
     Root,
@@ -26,11 +28,15 @@ enum Kind {
 }
 
 pub(crate) fn claims(m: &Method, uri: &Uri, h: &HeaderMap) -> bool {
+    let keys = query_keys(uri);
+    let kind = kind_of(uri.path());
+    if matches!(kind, Kind::Object) && is_write(m, &keys) {
+        return !carries_old_router_only(h); // the write path serves SSE, tagging, object lock and replication headers itself
+    }
     if carries_unported_feature(h) {
         return false;
     }
-    let keys = query_keys(uri);
-    match kind_of(uri.path()) {
+    match kind {
         Kind::Reserved => false,
         Kind::Root => m == Method::GET && keys.is_empty(),
         Kind::Bucket => bucket_op(m, uri, &keys),
@@ -38,10 +44,26 @@ pub(crate) fn claims(m: &Method, uri: &Uri, h: &HeaderMap) -> bool {
     }
 }
 
+/// PutObject, UploadPart, CreateMultipartUpload and CompleteMultipartUpload: the operations of the write pipeline.
+fn is_write(m: &Method, keys: &HashSet<String>) -> bool {
+    match *m {
+        Method::PUT => keys.is_empty() || exactly(keys, &["partNumber", "uploadId"]),
+        Method::POST => exactly(keys, &["uploads"]) || exactly(keys, &["uploadId"]),
+        _ => false,
+    }
+}
+
+fn carries_old_router_only(h: &HeaderMap) -> bool {
+    h.keys().any(|k| {
+        let n = k.as_str();
+        OLD_ROUTER_ONLY.iter().any(|p| n.starts_with(p))
+    })
+}
+
 fn carries_unported_feature(h: &HeaderMap) -> bool {
     h.keys().any(|k| {
         let n = k.as_str();
-        NOT_YET.iter().any(|p| n.starts_with(p)) || NOT_YET_EXACT.contains(&n)
+        NOT_YET.iter().any(|p| n.starts_with(p))
     })
 }
 
@@ -88,15 +110,26 @@ fn bucket_op(m: &Method, uri: &Uri, keys: &HashSet<String>) -> bool {
         Method::PUT | Method::HEAD | Method::DELETE => keys.is_empty(),
         Method::GET => {
             let v2 = uri.query().unwrap_or("").split('&').any(|p| p == "list-type=2");
-            v2 && only(keys, &LIST_V2_KEYS)
+            (v2 && only(keys, &LIST_V2_KEYS)) || list_uploads(keys)
         }
         _ => false,
     }
 }
 
+/// ListMultipartUploads: `?uploads` with its paging parameters.
+fn list_uploads(keys: &HashSet<String>) -> bool {
+    keys.contains("uploads") && only(keys, &["uploads", "prefix", "delimiter", "key-marker", "upload-id-marker", "max-uploads", "encoding-type"])
+}
+
+/// ListParts: `?uploadId` with its paging parameters.
+fn list_parts(keys: &HashSet<String>) -> bool {
+    keys.contains("uploadId") && only(keys, &["uploadId", "max-parts", "part-number-marker", "encoding-type"])
+}
+
 fn object_op(m: &Method, keys: &HashSet<String>) -> bool {
     match *m {
-        Method::GET | Method::HEAD => only(keys, &["versionId"]),
+        Method::GET => only(keys, &["versionId"]) || list_parts(keys),
+        Method::HEAD => only(keys, &["versionId"]),
         Method::PUT => keys.is_empty() || exactly(keys, &["partNumber", "uploadId"]),
         Method::DELETE => only(keys, &["versionId"]) || exactly(keys, &["uploadId"]),
         Method::POST => exactly(keys, &["uploads"]) || exactly(keys, &["uploadId"]),

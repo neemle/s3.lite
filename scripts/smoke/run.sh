@@ -49,7 +49,7 @@ erasure_drive_report() {
 
 scenario_erasure() {
   echo "### 4-drive erasure, drive wipe + heal"
-  sm_net; SM_ENV=($KMS)
+  sm_net; SM_ENV=($KMS -e S3LITE_COMPLETE_KEEPALIVE_AFTER_MS=0)  # every CompleteMultipartUpload answers through the keep-alive reply
   sm_server e1 $(drives_args e 4) -- server '/data{1...4}'
   sm_wait_ready e1 || { sm_logs e1 erasure; tail -30 "$SMOKE_OUT/erasure.log"; FAILED=1; return; }
   local ep="http://$SMOKE_PREFIX-e1:9000"

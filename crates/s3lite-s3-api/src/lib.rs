@@ -10,8 +10,10 @@
 //! create/upload-part/complete/abort, CreateBucket/HeadBucket/DeleteBucket/ListBuckets). `slice` decides per request
 //! whether the s3s service or the old router answers it; everything else still goes through the old handlers.
 #![allow(non_snake_case)]
+#![recursion_limit = "512"]
 mod access;
 mod bucket;
+mod chain;
 mod convert;
 mod ctx;
 mod errors;
@@ -19,10 +21,17 @@ mod front;
 mod get;
 mod list;
 mod multipart;
+mod multipart_list;
+mod part;
 mod put;
+mod put_enc;
+mod put_lock;
+mod put_pre;
+mod put_reply;
 mod reply;
 mod s3;
 mod slice;
+mod write;
 
 use s3lite_http::internal::http::FrontService;
 use std::sync::Arc;

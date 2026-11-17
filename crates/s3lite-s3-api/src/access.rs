@@ -39,6 +39,10 @@ impl S3Auth for IamAuth {
     }
 }
 
+/// Operations that authorize inside, at the point the old handler did (request tags of the write, existing tags, versioned
+/// actions ...): the access hook only identifies the caller for them. Each lane adds its operations here.
+const SELF_AUTHORIZING: [&str; 2] = ["PutObject", "CreateMultipartUpload"];
+
 pub(crate) struct IamAccess;
 
 #[async_trait::async_trait]
@@ -56,7 +60,7 @@ impl S3Access for IamAccess {
         if op == "ListBuckets" && caller.cred.AccessKey.is_empty() {
             return Err(s3_error!(AccessDenied));
         }
-        if op != "ListBuckets" {
+        if op != "ListBuckets" && !SELF_AUTHORIZING.contains(&op) {
             authorize(&ctx, &shim, op).await?;
         }
         cx.extensions_mut().insert(caller);

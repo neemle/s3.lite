@@ -239,6 +239,92 @@ def object_lock_and_acl_surface():
     ok("notification-empty")
 
 
+def write_ssec(sse_c):
+    data = os.urandom(300_000)
+    s3.put_object(Bucket=B, Key="wp/ssec", Body=data, **sse_c)
+    h = s3.head_object(Bucket=B, Key="wp/ssec", **sse_c)
+    check("put-sse-c-head", h.get("SSECustomerAlgorithm") == "AES256", h)
+    check("put-sse-c-roundtrip", s3.get_object(Bucket=B, Key="wp/ssec", **sse_c)["Body"].read() == data)
+    try:
+        s3.get_object(Bucket=B, Key="wp/ssec")
+        bad("sse-c-needs-key", "read without key")
+    except ClientError as e:
+        check("sse-c-needs-key", e.response["ResponseMetadata"]["HTTPStatusCode"] == 400, e)
+    u = s3.create_multipart_upload(Bucket=B, Key="wp/ssec-mp", **sse_c)["UploadId"]
+    chunks = [os.urandom(5 * 1024 * 1024), os.urandom(1000)]
+    done = []
+    for i, c in enumerate(chunks, 1):
+        r = s3.upload_part(Bucket=B, Key="wp/ssec-mp", UploadId=u, PartNumber=i, Body=c, **sse_c)
+        done.append({"PartNumber": i, "ETag": r["ETag"]})
+    s3.complete_multipart_upload(Bucket=B, Key="wp/ssec-mp", UploadId=u, MultipartUpload={"Parts": done})
+    check("sse-c-multipart-roundtrip", s3.get_object(Bucket=B, Key="wp/ssec-mp", **sse_c)["Body"].read() == b"".join(chunks))
+
+
+@case
+def write_pipeline():
+    """PutObject / multipart through the full write pipeline: SSE-C, tagging header, storage class, preconditions,
+    object lock headers, ListParts and ListMultipartUploads paging, idempotent abort."""
+    import datetime
+    sse_c = dict(SSECustomerAlgorithm="AES256", SSECustomerKey="k" * 32)
+    if EP.startswith("https"):
+        write_ssec(sse_c)
+    else:
+        try:  # the key would travel in the clear
+            s3.put_object(Bucket=B, Key="wp/ssec", Body=b"x", **sse_c)
+            bad("sse-c-needs-tls", "accepted over plain http")
+        except ClientError as e:
+            check("sse-c-needs-tls", e.response["ResponseMetadata"]["HTTPStatusCode"] == 400, e)
+    s3.put_object(Bucket=B, Key="wp/tag", Body=b"t", Tagging="a=1&b=2")
+    check("put-tagging-header", len(s3.get_object_tagging(Bucket=B, Key="wp/tag")["TagSet"]) == 2)
+    try:
+        s3.put_object(Bucket=B, Key="wp/class", Body=b"t", StorageClass="NOPE")
+        bad("invalid-storage-class", "accepted")
+    except ClientError as e:
+        check("invalid-storage-class", e.response["Error"]["Code"] == "InvalidStorageClass", e)
+    et = s3.put_object(Bucket=B, Key="wp/cond", Body=b"1")["ETag"]
+    s3.put_object(Bucket=B, Key="wp/cond", Body=b"2", IfMatch=et)
+    ok("put-if-match")
+    try:
+        s3.put_object(Bucket=B, Key="wp/cond", Body=b"3", IfMatch='"zzz"')
+        bad("put-if-match-mismatch", "overwrote")
+    except ClientError as e:
+        check("put-if-match-mismatch", e.response["ResponseMetadata"]["HTTPStatusCode"] == 412, e)
+    check("put-md5", s3.put_object(Bucket=B, Key="wp/md5", Body=b"abc", ContentMD5=base64.b64encode(hashlib.md5(b"abc").digest()).decode())["ETag"] == '"' + hashlib.md5(b"abc").hexdigest() + '"')
+    lb = B + "-wl"
+    s3.create_bucket(Bucket=lb, ObjectLockEnabledForBucket=True)
+    until = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=1)
+    s3.put_object(Bucket=lb, Key="held", Body=b"1", ObjectLockMode="GOVERNANCE", ObjectLockRetainUntilDate=until, ObjectLockLegalHoldStatus="ON")
+    ret = s3.get_object_retention(Bucket=lb, Key="held")["Retention"]
+    hold = s3.get_object_legal_hold(Bucket=lb, Key="held")["LegalHold"]
+    check("put-object-lock-headers", ret["Mode"] == "GOVERNANCE" and abs((ret["RetainUntilDate"] - until).total_seconds()) < 2 and hold["Status"] == "ON", (ret, hold))
+    try:
+        s3.put_object(Bucket=B, Key="wp/nolock", Body=b"1", ObjectLockMode="GOVERNANCE", ObjectLockRetainUntilDate=until)
+        bad("object-lock-on-plain-bucket", "accepted")
+    except ClientError as e:
+        check("object-lock-on-plain-bucket", e.response["ResponseMetadata"]["HTTPStatusCode"] == 400, e)
+    u = s3.create_multipart_upload(Bucket=B, Key="wp/lp")["UploadId"]
+    for i in (1, 2, 3):
+        s3.upload_part(Bucket=B, Key="wp/lp", UploadId=u, PartNumber=i, Body=b"x" * 1000)
+    p1 = s3.list_parts(Bucket=B, Key="wp/lp", UploadId=u, MaxParts=2)
+    check("list-parts-page1", [p["PartNumber"] for p in p1["Parts"]] == [1, 2] and p1["IsTruncated"] and p1["NextPartNumberMarker"] == 2, p1)
+    p2 = s3.list_parts(Bucket=B, Key="wp/lp", UploadId=u, PartNumberMarker=2)
+    check("list-parts-page2", [p["PartNumber"] for p in p2["Parts"]] == [3] and not p2["IsTruncated"] and p2["Parts"][0]["Size"] == 1000, p2)
+    u2 = s3.create_multipart_upload(Bucket=B, Key="wp/lp2")["UploadId"]
+    lu = s3.list_multipart_uploads(Bucket=B, Prefix="wp/lp", MaxUploads=1)
+    check("list-uploads-truncated", len(lu["Uploads"]) == 1 and lu["IsTruncated"] and lu.get("NextKeyMarker"), lu)
+    lu2 = s3.list_multipart_uploads(Bucket=B, Prefix="wp/", Delimiter="/")
+    check("list-uploads-prefix-delimiter", {x["Key"] for x in lu2.get("Uploads", [])} >= {"wp/lp", "wp/lp2"}, lu2)
+    lu3 = s3.list_multipart_uploads(Bucket=B, Prefix="wp/", Delimiter="p")
+    check("list-uploads-common-prefix", [c["Prefix"] for c in lu3.get("CommonPrefixes", [])] == ["wp/lp"], lu3)
+    s3.abort_multipart_upload(Bucket=B, Key="wp/lp", UploadId=u)
+    s3.abort_multipart_upload(Bucket=B, Key="wp/lp2", UploadId=u2)
+    try:
+        s3.abort_multipart_upload(Bucket=B, Key="wp/lp", UploadId=u)
+        ok("abort-twice")
+    except ClientError as e:
+        check("abort-twice", e.response["Error"]["Code"] == "NoSuchUpload", e)
+
+
 def one_cycle(i, size):
     c = client()
     key = f"stress/o{i}"
