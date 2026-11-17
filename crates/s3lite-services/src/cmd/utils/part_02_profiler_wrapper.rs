@@ -27,16 +27,6 @@ use crate::pkg::net as xnet;
 use crate::vendor::net_http as http;
 use super::*;
 
-// profilerWrapper is created because pkg/profiler doesn't
-// provide any API to calculate the profiler file path in the
-// disk since the name of this latter is randomly generated.
-#[derive(Default)]
-pub struct profilerWrapper {
-    // Profile recorded at start of benchmark.
-    pub records: HashMap<String, Vec<u8>>,
-    pub stopFn: Option<Box<dyn Fn() -> Result<Vec<u8>> + Send + Sync>>,
-    pub ext: String,
-}
 
 // srvProfiler - s3.lite profiler interface.
 pub trait srvProfiler: Send + Sync {
@@ -48,22 +38,6 @@ pub trait srvProfiler: Send + Sync {
     fn Extension(&self) -> String;
 }
 
-impl srvProfiler for profilerWrapper {
-    // Records returns the recorded profiling if any.
-    fn Records(&self) -> HashMap<String, Vec<u8>> {
-        self.records.clone()
-    }
-
-    // Stop the currently running benchmark.
-    fn Stop(&self) -> Result<Vec<u8>> {
-        (self.stopFn.as_ref().unwrap())()
-    }
-
-    // Extension returns the extension without dot prefix.
-    fn Extension(&self) -> String {
-        self.ext.clone()
-    }
-}
 
 // Returns current profile data, returns error if there is no active
 // profiling in progress. Stops an active profile.
@@ -114,35 +88,6 @@ pub fn startProfiler(profilerType: &str) -> Result<Box<dyn srvProfiler>> {
 }
 
 
-// dump the request into a string in JSON format.
-pub fn dumpRequest(r: &http::Request) -> String {
-    let mut header = r.Header.Clone();
-    header.Set("Host", &r.Host);
-    // Replace all '%' to '%%' so that printer format parser
-    // to ignore URL encoded values.
-    let rawURI = r.RequestURI.replace("%", "%%");
-    #[derive(Serialize, Debug)]
-    struct dumpReq<'a> {
-        #[serde(rename = "method")]
-        Method: &'a str,
-        #[serde(rename = "reqURI")]
-        RequestURI: &'a str,
-        #[serde(rename = "header")]
-        Header: &'a http::Header,
-    }
-    let req = dumpReq { Method: &r.Method, RequestURI: &rawURI, Header: &header };
-
-    let mut buffer: Vec<u8> = Vec::new();
-    // enc.SetEscapeHTML(false) is serde_json's default behaviour
-    if let Err(err) = serde_json::to_writer(&mut buffer, &req) {
-        // Upon error just return Go-syntax representation of the value
-        return format!("{req:#?}");
-    }
-    buffer.push(b'\n'); // json.Encoder appends a newline
-
-    // Formatted string.
-    String::from_utf8_lossy(&buffer).trim().to_string()
-}
 
 // isFile - returns whether given path is a file or not.
 pub fn isFile(path: &str) -> bool {
@@ -153,23 +98,7 @@ pub fn isFile(path: &str) -> bool {
     false
 }
 
-// GenETag - generate UUID based ETag
-pub fn GenETag() -> String {
-    ToS3ETag(&getMD5Hash(mustGetUUID().as_bytes()))
-}
 
-// ToS3ETag - return checksum to ETag
-pub fn ToS3ETag(etag: &str) -> String {
-    let mut etag = canonicalizeETag(etag);
-
-    if !etag.ends_with("-1") {
-        // Tools like s3cmd uses ETag as checksum of data to validate.
-        // Append "-1" to indicate ETag is not a checksum.
-        etag += "-1";
-    }
-
-    etag
-}
 
 // globalDNSCache.lookup_host as an xhttp.LookupHost
 pub(super) fn globalDNSCache_LookupHost() -> Option<xhttp::LookupHost> {
@@ -191,10 +120,6 @@ pub fn connSettingsOf(rt: &RuntimeState) -> xhttp::ConnSettings {
     }
 }
 
-// GetDefaultConnSettings returns default HTTP connection settings.
-pub fn GetDefaultConnSettings(rt: &RuntimeState) -> xhttp::ConnSettings {
-    xhttp::ConnSettings { DialTimeout: rest::DefaultTimeout, ..connSettingsOf(rt) }
-}
 
 // NewInternodeHTTPTransport returns a transport for internode s3.lite
 // connections.

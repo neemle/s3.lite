@@ -6,13 +6,4 @@ use chrono::{DateTime, Utc, SecondsFormat};
 
 pub use s3lite_types::reloc::usage::{DeleteMarkerMTime, DeletedObject, ObjectToDelete, ObjectV};
 
-// createBucketLocationConfiguration container for bucket configuration request from client.
-// Used for parsing the location from the request body for Makebucket.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(rename = "CreateBucketConfiguration")]
-pub struct createBucketLocationConfiguration {
-    // XMLName xml.Name `xml:"CreateBucketConfiguration" json:"-"` -> struct rename above
-    #[serde(rename = "LocationConstraint", default)]
-    pub Location: String,
-}
 

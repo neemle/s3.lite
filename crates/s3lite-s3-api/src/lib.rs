@@ -1,14 +1,11 @@
-//! W11 spike: the S3 surface served by the `s3s` crate over the existing object layer.
+//! The S3 surface, served by the `s3s` crate over the object layer.
 //!
 //! `s3s` owns what the S3 protocol is: operation routing, SigV4/SigV2/presigned/POST-policy/aws-chunked verification,
 //! request parsing into typed inputs, the XML (de)serialisation of outputs and the error documents. This crate keeps
 //! only what is ours: the credential lookup and the IAM / bucket policy decision (`access`), the mapping of our API
 //! error table onto `S3Error` (`errors`), the object-layer calls (`put`, `get`, `list`, `multipart`, `bucket`) and the
-//! hyper-level front service (`front`) that mounts the s3s service on the listener of the old server.
-//!
-//! The adapter covers a slice (PutObject, GetObject, HeadObject, DeleteObject, ListObjectsV2, multipart
-//! create/upload-part/complete/abort, CreateBucket/HeadBucket/DeleteBucket/ListBuckets). `slice` decides per request
-//! whether the s3s service or the old router answers it; everything else still goes through the old handlers.
+//! hyper-level front service (`front`) that mounts the s3s service on the listener: it answers every request that no
+//! surface (admin, STS, internode, health, metrics) claimed, so the whole S3 path space is s3s's.
 #![allow(non_snake_case)]
 #![recursion_limit = "512"]
 mod access;
@@ -82,8 +79,6 @@ mod retention;
 mod s3;
 mod s3conf;
 mod select;
-mod slice;
-mod slice_del;
 mod tagging;
 mod tagging_get;
 mod stack;
@@ -91,15 +86,13 @@ mod stats;
 mod throttle;
 mod trace;
 mod track;
-mod vhost;
-mod slice_bucket;
 mod write;
 
 use s3lite_http::internal::http::FrontService;
 use s3lite_services::cmd::AppState;
 use std::sync::Arc;
 
-/// The front service that answers the S3 slice with `s3s` (install it with `Server::UseFrontService`); the state is the
+/// The front service that answers every request no surface claimed with `s3s` (install it with `Server::UseFrontService`); the state is the
 /// one of the server it is installed in.
 pub fn front(state: &'static AppState) -> Arc<dyn FrontService> {
     Arc::new(front::S3Front::new(state))

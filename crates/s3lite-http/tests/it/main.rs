@@ -7,6 +7,7 @@ mod certs_tls;
 mod common;
 mod deadlineconn;
 mod fallback;
+mod front;
 mod handlers;
 mod headers;
 mod listener_dial;

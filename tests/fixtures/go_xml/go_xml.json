@@ -247,10 +247,6 @@
   "in": "",
   "out": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\n\u003cgetObjectAttributesResponse\u003e\u003cETag\u003eetag\u003c/ETag\u003e\u003cChecksum\u003e\u003cChecksumCRC32\u003ec\u003c/ChecksumCRC32\u003e\u003c/Checksum\u003e\u003cObjectParts\u003e\u003cIsTruncated\u003efalse\u003c/IsTruncated\u003e\u003cMaxParts\u003e1000\u003c/MaxParts\u003e\u003cNextPartNumberMarker\u003e0\u003c/NextPartNumberMarker\u003e\u003cPartNumberMarker\u003e0\u003c/PartNumberMarker\u003e\u003cPartsCount\u003e1\u003c/PartsCount\u003e\u003cPart\u003e\u003cPartNumber\u003e1\u003c/PartNumber\u003e\u003cSize\u003e5\u003c/Size\u003e\u003cChecksumCRC32\u003ec\u003c/ChecksumCRC32\u003e\u003c/Part\u003e\u003c/ObjectParts\u003e\u003cStorageClass\u003eSTANDARD\u003c/StorageClass\u003e\u003cObjectSize\u003e5\u003c/ObjectSize\u003e\u003c/getObjectAttributesResponse\u003e"
  },
- "object_tagging_resp": {
-  "in": "",
-  "out": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\n\u003cTagging\u003e\u003cTagSet\u003e\u003cTag\u003e\u003cKey\u003ea\u003c/Key\u003e\u003cValue\u003eb\u003c/Value\u003e\u003c/Tag\u003e\u003c/TagSet\u003e\u003c/Tagging\u003e"
- },
  "policy_bucket": {
   "in": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Sid\":\"s1\",\"Effect\":\"Allow\",\"Principal\":{\"AWS\":[\"*\"]},\"Action\":[\"s3:ListBucket\"],\"Resource\":[\"arn:aws:s3:::bkt\"],\"Condition\":{\"StringEquals\":{\"s3:prefix\":[\"a\"]}}},{\"Effect\":\"Allow\",\"Principal\":{\"AWS\":[\"*\"]},\"Action\":[\"s3:GetObject\"],\"Resource\":[\"arn:aws:s3:::bkt/*\"]},{\"Effect\":\"Deny\",\"Principal\":\"*\",\"Action\":\"s3:DeleteObject\",\"Resource\":\"arn:aws:s3:::bkt/*\"}]}",
   "out": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Sid\":\"s1\",\"Effect\":\"Allow\",\"Principal\":{\"AWS\":[\"*\"]},\"Action\":[\"s3:ListBucket\"],\"Resource\":[\"arn:aws:s3:::bkt\"],\"Condition\":{\"StringEquals\":{\"s3:prefix\":[\"a\"]}}},{\"Effect\":\"Allow\",\"Principal\":{\"AWS\":[\"*\"]},\"Action\":[\"s3:GetObject\"],\"Resource\":[\"arn:aws:s3:::bkt/*\"]},{\"Effect\":\"Deny\",\"Principal\":{\"AWS\":[\"*\"]},\"Action\":[\"s3:DeleteObject\"],\"Resource\":[\"arn:aws:s3:::bkt/*\"]}]}"

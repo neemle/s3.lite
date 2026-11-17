@@ -99,57 +99,6 @@ pub async fn postRestoreOpts(buckets: &BucketsState, ctx: &Ctx, r: &http::Reques
     })
 }
 
-// set ObjectOptions for PUT call to restore temporary copy of transitioned data.
-// opts are the restore's options, with the versioning POST captured: the
-// bucket's versioning may have changed since, and must not mint a new version.
-pub fn putRestoreOpts(rreq: &RestoreObjectRequest, objInfo: &ObjectInfo, opts: &ObjectOptions) -> ObjectOptions {
-    let mut meta: HashMap<String, String> = HashMap::new();
-    let mut sc = rreq.OutputLocation.S3.StorageClass.clone();
-    if sc.is_empty() {
-        sc = objInfo.StorageClass.clone();
-    }
-    meta.insert(xhttp::AmzStorageClass.to_lowercase(), sc);
-
-    if rreq.Type == SelectRestoreRequest {
-        for v in rreq.OutputLocation.S3.UserMetadata.iter() {
-            if !stringsHasPrefixFold(&v.Name, "x-amz-meta") {
-                meta.insert(format!("x-amz-meta-{}", v.Name), v.Value.clone());
-                continue;
-            }
-            meta.insert(v.Name.clone(), v.Value.clone());
-        }
-        let tags = rreq.OutputLocation.S3.Tagging.as_ref().map_or_default(s3lite_s3client::tags::Tags::String);
-        if !tags.is_empty() {
-            meta.insert(xhttp::AmzObjectTagging.to_string(), tags);
-        }
-        if rreq.OutputLocation.S3.Encryption.EncryptionType != "" {
-            meta.insert(xhttp::AmzServerSideEncryption.to_string(), xhttp::AmzEncryptionAES.to_string());
-        }
-        return ObjectOptions {
-            Versioned: opts.Versioned,
-            VersionSuspended: opts.VersionSuspended,
-            UserDefined: meta,
-            ..Default::default()
-        };
-    }
-    meta.extend(objInfo.UserDefined.iter().map(|(k, v)| (k.clone(), v.clone())));
-    if !objInfo.UserTags.is_empty() {
-        meta.insert(xhttp::AmzObjectTagging.to_string(), objInfo.UserTags.clone());
-    }
-    // Set restore object status; a completed restore has no attempt.
-    let restoreExpiry = lifecycle::ExpectedExpiryTime(Timestamp::now(), rreq.Days as isize);
-    meta.insert(xhttp::AmzRestore.to_string(), completedRestoreObj(restoreExpiry).String());
-    meta.remove(restoreAttemptKey);
-    ObjectOptions {
-        Versioned: opts.Versioned,
-        VersionSuspended: opts.VersionSuspended,
-        UserDefined: meta,
-        VersionID: restoreVersionID(&objInfo.VersionID),
-        MTime: objInfo.ModTime,
-        Expires: objInfo.Expires,
-        ..Default::default()
-    }
-}
 
 // restoredCopyExpires reports whether the restored copy of oi, as read now,
 // expires by its own reason: lifecycle expires the restored copy of this
@@ -171,9 +120,3 @@ pub async fn restoredCopyExpires(ctx: &Ctx, lc: &lifecycle::Lifecycle, lr: lock:
         oi.TransitionedObject.Status == lifecycle::TransitionComplete && !oi.RestoreOngoing
 }
 
-// Restore request header failures.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub enum RestoreHeaderError {
-    #[error("x-amz-restore header malformed")]
-    Malformed,
-}

@@ -1,12 +1,11 @@
-//! The front service: the s3s service and the tower stack around it (`stack`) behind the hyper-level hook of the old
-//! server. The service decides which requests it answers (`slice`); the stack gives them the cross-cutting behaviour the old
-//! middleware chain gave every request (request id, headers, CORS, throttling, statistics, audit, panic recovery).
+//! The front service: the s3s service and the tower stack around it (`stack`) behind the hyper-level hook of the server. It
+//! answers every request that no surface (admin, STS, internode, health, metrics) claimed, so s3s owns the rest of the path
+//! space: an unknown operation, a bad method or a reserved path is an S3 error document. The stack gives the requests the
+//! cross-cutting behaviour (request id, headers, CORS, throttling, statistics, audit, panic recovery).
 use crate::access::{IamAccess, IamAuth};
 use crate::s3::Adapter;
 use crate::s3conf::{self, Domains, StrictNames};
-use crate::slice;
 use crate::stack::{self, Stack};
-use crate::vhost;
 use futures::future::BoxFuture;
 use http_body_util::BodyExt;
 use s3lite_http::internal::http::{FrontBody, FrontService};
@@ -16,12 +15,11 @@ use tower::ServiceExt;
 
 pub(crate) struct S3Front {
     stack: Stack,
-    state: &'static AppState,
 }
 
 impl S3Front {
     pub(crate) fn new(state: &'static AppState) -> S3Front {
-        S3Front { stack: stack::build(state, service(state)), state }
+        S3Front { stack: stack::build(state, service(state)) }
     }
 }
 
@@ -42,12 +40,6 @@ pub(crate) fn service(state: &'static AppState) -> S3Service {
 type Incoming = hyper::Request<hyper::body::Incoming>;
 
 impl FrontService for S3Front {
-    fn claims(&self, req: &Incoming) -> bool {
-        let domains = self.state.rt.domain_names.read();
-        let uri = vhost::path_style(req.uri(), req.headers(), &domains);
-        slice::claims(req.method(), uri.as_ref().unwrap_or(req.uri()), req.headers())
-    }
-
     fn serve(&self, req: Incoming) -> BoxFuture<'static, hyper::Response<FrontBody>> {
         let stack = self.stack.clone();
         Box::pin(async move {
@@ -124,6 +116,27 @@ mod tests {
         assert!(body.contains("<Code>InvalidArgument</Code>"), "{body}");
     }
 
+    /// A client can never set an internal key under either spelling of the prefix; the SSE headers a replication peer sends
+    /// name the internal key (either spelling of it passes the guard).
+    #[tokio::test]
+    async fn the_internal_prefix_is_refused_under_either_spelling() {
+        let (_, stack) = stack_of();
+        for key in [
+            "X-S3lite-Internal-Server-Side-Encryption-Context",
+            "x-s3lite-internal-compression",
+            "X-Minio-Internal-Server-Side-Encryption-Context",
+            "x-minio-internal-compression",
+            "X-MINIO-INTERNAL-actual-size",
+        ] {
+            let (head, _) = answer(&stack, request(Method::PUT, "/photos/cat.png", &[(key, "x")])).await;
+            assert_eq!(head.status, StatusCode::BAD_REQUEST, "{key} must be refused");
+        }
+        for key in ["X-Minio-Internal-Server-Side-Encryption-Sealed-Key", "X-S3lite-Internal-Server-Side-Encryption-Sealed-Key"] {
+            let (head, _) = answer(&stack, request(Method::PUT, "/photos/cat.png", &[(key, "x")])).await;
+            assert_ne!(head.status, StatusCode::BAD_REQUEST, "{key} is a replication header");
+        }
+    }
+
     #[tokio::test]
     async fn a_replication_header_does_not_excuse_a_reserved_one() {
         let (_, stack) = stack_of();
@@ -160,6 +173,27 @@ mod tests {
         assert_eq!(head.headers["access-control-allow-origin"], origin);
         assert_eq!(head.headers["access-control-allow-credentials"], "true");
         assert!(head.headers["access-control-allow-methods"].to_str().unwrap().contains("PUT"));
+    }
+
+    /// The front claims every request that no surface took, so the shapes the old claims table left to the old router are
+    /// answered by s3s with an S3 error document (never a bare 404 of a router).
+    #[tokio::test]
+    async fn requests_of_no_known_operation_are_s3_error_documents() {
+        let (_, stack) = stack_of();
+        let shapes = [
+            (Method::POST, "/photos?bogus"),
+            (Method::PATCH, "/photos/cat.png"),
+            (Method::GET, "/minio/anything/at/all"),
+            (Method::PUT, "/photos/cat.png?torrent"),
+            (Method::OPTIONS, "/photos/cat.png"),
+            (Method::GET, "//"),
+        ];
+        for (method, uri) in shapes {
+            let (head, body) = answer(&stack, request(method.clone(), uri, &[])).await;
+            assert!(head.status.is_client_error() || head.status.is_server_error(), "{method} {uri}: {}", head.status);
+            assert!(body.contains("<Error>") && body.contains("<RequestId>"), "{method} {uri}: {body}");
+            assert!(head.headers.contains_key("x-amz-request-id"), "{method} {uri}");
+        }
     }
 
     #[tokio::test]

@@ -91,23 +91,8 @@ pub fn isRequestPostPolicySignatureV4(r: &http::Request) -> bool {
     mediaType.essence_str() == mime::MULTIPART_FORM_DATA.essence_str() && r.Method == http::MethodPost
 }
 
-// Verify if the request has AWS Streaming Signature Version '4'. This is only valid for 'PUT' operation.
-pub fn isRequestSignStreamingV4(r: &http::Request) -> bool {
-    r.Header.Get(xhttp::AmzContentSha256) == streamingContentSHA256 &&
-        r.Method == http::MethodPut
-}
 
-// Verify if the request has AWS Streaming Signature Version '4'. This is only valid for 'PUT' operation.
-pub fn isRequestSignStreamingTrailerV4(r: &http::Request) -> bool {
-    r.Header.Get(xhttp::AmzContentSha256) == streamingContentSHA256Trailer &&
-        r.Method == http::MethodPut
-}
 
-// Verify if the request has AWS Streaming Signature Version '4', with unsigned content and trailer.
-pub fn isRequestUnsignedTrailerV4(r: &http::Request) -> bool {
-    r.Header.Get(xhttp::AmzContentSha256) == unsignedPayloadTrailer &&
-        r.Method == http::MethodPut
-}
 
 // Authorization type.
 //
@@ -234,15 +219,7 @@ pub fn getSessionToken(r: &http::Request) -> String {
     r.Form.Get(xhttp::AmzSecurityToken)
 }
 
-// Fetch claims in the security token returned by the client, doesn't return
-// errors - upon errors the returned claims map will be empty.
-pub fn mustGetClaimsFromTokenWith(auth: &AuthCtx<'_>, r: &http::Request) -> HashMap<String, serde_json::Value> {
-    getClaimsFromTokenWith(auth, &getSessionToken(r)).unwrap_or_default()
-}
 
-pub fn mustGetClaimsFromToken(r: &http::Request) -> HashMap<String, serde_json::Value> {
-    mustGetClaimsFromTokenWith(&AuthCtx::global(), r)
-}
 
 pub fn getClaimsFromTokenWithSecretWith(auth: &AuthCtx<'_>, token: &str, secret: &str) -> Result<xjwt::MapClaims> {
     // JWT token for x-amz-security-token is signed with admin
@@ -359,28 +336,4 @@ pub fn checkClaimsFromTokenWith(auth: &AuthCtx<'_>, r: &http::Request, cred: &au
     (Some(claims.Map().into_iter().collect()), ErrNone)
 }
 
-// Check request auth type verifies the incoming http request
-//   - validates the request signature
-//   - validates the policy action if anonymous tests bucket policies if any,
-//     for authenticated requests validates IAM policies.
-//
-// returns APIErrorCode if any to be replied to the client.
-pub async fn checkRequestAuthTypeWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &mut http::Request, action: policy::Action, target: ObjRef<'_>) -> APIErrorCode {
-    logger::GetReqInfo(ctx).unwrap().set_bucket_name(target.bucket.to_string());
-    logger::GetReqInfo(ctx).unwrap().set_object_name(target.object.to_string());
 
-    let (_, _, s3Err) = checkRequestAuthTypeCredentialWith(auth, ctx, r, action).await;
-    s3Err
-}
-
-pub async fn checkRequestAuthTypeWithRequestTagsWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &mut http::Request, action: policy::Action, what: (ObjRef<'_>, Option<&str>)) -> APIErrorCode {
-    let (target, requestTags) = what;
-    logger::GetReqInfo(ctx).unwrap().set_bucket_name(target.bucket.to_string());
-    logger::GetReqInfo(ctx).unwrap().set_object_name(target.object.to_string());
-
-    let s3Err = authenticateRequestWith(auth, ctx, r, action).await;
-    if s3Err != ErrNone {
-        return s3Err;
-    }
-    authorizeRequestWithTagsWith(auth, ctx, r, action, TagCtx { existing: "", request: requestTags }).await
-}

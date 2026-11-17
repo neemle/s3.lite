@@ -122,9 +122,6 @@ pub(super) fn io_ReadAll<R: Read>(mut rd: R) -> Result<Vec<u8>> {
     Ok(buf)
 }
 
-pub(super) fn io_LimitReader<R: Read>(rd: R, n: i64) -> impl Read {
-    rd.take(n.max(0) as u64)
-}
 
 pub(super) fn bytes_TrimSpace(b: &[u8]) -> Vec<u8> {
     b.trim_ascii().to_vec()

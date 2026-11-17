@@ -176,9 +176,6 @@ fn tagging_configs() {
     let (i, out) = go("tagging_empty");
     let t = tags::ParseObjectXML(i.as_bytes()).unwrap();
     same("tagging_empty", &xml::marshal(&t).unwrap(), &out);
-    let (_, out) = go("object_tagging_resp");
-    let o = objectTagging { TagSet: Some(ObjectTagSet { Tags: vec![tags::Tag { Key: "a".into(), Value: "b".into() }] }), ..Default::default() };
-    same("object_tagging_resp", &encodeResponse(&o), &out);
 }
 
 #[test]
@@ -529,7 +526,7 @@ fn every_fixture_is_covered() {
         "versioning_enabled", "versioning_suspended", "versioning_excluded", "versioning_none", "versioning_zero", "sse_aes256", "sse_kms", "lock_days", "lock_years",
         "lock_norule", "retention", "legalhold", "legalhold_off_nons", "lc_prefix_days", "lc_and_date", "lc_tag_transition", "lc_legacy_prefix_dm", "lc_delmarker_all",
         "lc_special_chars", "lc_empty_filter", "lc_size_only", "repl_basic", "repl_and_tags", "notification_queue", "notification_nofilter", "notification_empty",
-        "notification_empty_ns", "tagging_bucket", "tagging_object", "tagging_empty", "object_tagging_resp", "policy_bucket", "location_empty", "location_region",
+        "notification_empty_ns", "tagging_bucket", "tagging_object", "tagging_empty", "policy_bucket", "location_empty", "location_region",
         "policy_status", "list_buckets", "list_buckets_empty", "list_objects_v1", "list_objects_v1_empty", "list_objects_v1_xxml", "list_objects_v2",
         "list_objects_v2_empty", "list_objects_v2_ctrl", "list_versions", "list_versions_empty", "list_parts", "list_parts_empty", "list_uploads", "list_uploads_empty",
         "copy_object", "copy_object_plain", "copy_part", "initiate_mpu", "complete_mpu", "complete_mpu_plain", "delete_result", "delete_result_empty",

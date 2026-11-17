@@ -20,6 +20,9 @@ use super::*;
 /// The largest zip of bucket metadata that is imported.
 const maxBucketMetadataImportSize: usize = 1 << 30;
 
+/// Maximum size of a bucket versioning configuration document of the import.
+const maxBucketVersioningConfigSize: i64 = 1024 * 1024;
+
 impl adminAPIHandlers {
     // ImportBucketMetadataHandler - imports all bucket metadata from a zipped file and overwrite bucket metadata config
     // There are some caveats regarding the following:

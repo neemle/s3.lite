@@ -1,11 +1,9 @@
-//! PORT OF go-src/cmd/routers.go (115 lines)
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+//! The surfaces served next to the S3 front: admin (`/api/v1`), STS, internode, health and metrics, each an axum router
+//! mounted by path prefix before the S3 front, which answers everything else.
+#![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
-use std::sync::LazyLock;
 use std::sync::atomic::Ordering;
-use crate::vendor::net_http as http;
-use crate::vendor::mux; // mux
 use crate::internal::grid;
 use crate::internal::http as xhttp;
 use super::rest_kit::{self, RestReq};
@@ -153,7 +151,7 @@ pub fn stsSurface(app: &'static AppState) -> xhttp::Surface {
     xhttp::Surface::filtered("sts", &["/"], filter, guardedLayers(router))
 }
 
-/// The surfaces the server serves next to the S3 handler, in the order they are asked. Each is its own router; the
+/// The surfaces the server serves next to the S3 front, in the order they are asked. Each is its own router; the
 /// server mounts them on the listener by path prefix. The management surfaces are separate so that the boot code can
 /// serve them on their own listener.
 pub fn configureSurfaces(app: &'static AppState, endpointServerPools: EndpointServerPools) -> (Vec<xhttp::Surface>, Vec<xhttp::Surface>) {
@@ -166,54 +164,4 @@ pub fn configureSurfaces(app: &'static AppState, endpointServerPools: EndpointSe
     // STS shares the root path with S3 and goes last.
     surfaces.push(stsSurface(app));
     (surfaces, managementSurfaces(app))
-}
-
-// List of some generic middlewares which are applied for all incoming requests.
-pub fn genericMiddlewares(app: &'static AppState) -> Vec<mux::MiddlewareFunc> {
-    let (tele, rt) = (&app.tele, &app.rt);
-    vec![
-        // set x-amz-request-id header and others
-        Arc::new(move |h: http::Handler| addCustomHeadersMiddleware(rt, h)) as mux::MiddlewareFunc,
-        // accept the neutral x-s3lite-* spelling of the client-facing request headers
-        Arc::new(aliasRequestHeadersMiddleware),
-        // The generic tracer needs to be the first middleware to catch all requests
-        // returned early by any other middleware (but after the middleware that
-        // sets the amz request id).
-        Arc::new(move |h: http::Handler| httpTracerMiddleware(app, h)),
-        // Auth middleware verifies incoming authorization headers and routes them
-        // accordingly. Client receives a HTTP error for invalid/unsupported
-        // signatures.
-        //
-        // Validates all incoming requests to have a valid date header.
-        Arc::new(move |h: http::Handler| setAuthMiddleware(tele, h)),
-        // Redirect some pre-defined browser request paths to a static location
-        // prefix.
-        Arc::new(move |h: http::Handler| setBrowserRedirectMiddleware(app, h)),
-        // Adds 'crossdomain.xml' policy middleware to serve legacy flash clients.
-        Arc::new(move |h: http::Handler| setCrossDomainPolicyMiddleware(rt, h)),
-        // Limits all body and header sizes to a maximum fixed limit
-        Arc::new(move |h: http::Handler| setRequestLimitMiddleware(tele, h)),
-        // Validate all the incoming requests.
-        Arc::new(move |h: http::Handler| setRequestValidityMiddleware(app, h)),
-        // Add upload forwarding middleware for site replication
-        Arc::new(move |h: http::Handler| setUploadForwardingMiddleware(app, h)),
-        // Add bucket forwarding middleware
-        Arc::new(move |h: http::Handler| setBucketForwardingMiddleware(app, h)),
-        // Add new middlewares here.
-    ]
-}
-
-// configureServerHandlerFor returns the final handler for the http server: the handlers and middlewares read the
-// state they are given, not the process-wide `app()`.
-pub fn configureServerHandlerFor(app: &'static AppState) -> Result<http::Handler> {
-    // Initialize router. `SkipClean(true)` stops mux from
-    // normalizing URL path s3.lite#3256
-    let mut router = mux::NewRouter().SkipClean(true).UseEncodedPath();
-
-    // Add API router
-    registerAPIRouter(app, &router);
-
-    router.Use(&genericMiddlewares(app));
-
-    Ok(router.into())
 }

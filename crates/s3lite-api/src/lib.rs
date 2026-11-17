@@ -4,15 +4,14 @@
 //! `use super::*`.
 //!
 //! # What lives here (stems of [`cmd`])
-//! * S3 API: `object_handlers(_common)`, `object_multipart_handlers`, `bucket_*_handlers`,
-//!   `acl_handlers`,
-//!   `api_resources`, `crossdomain_xml_handler`, `dummy_handlers`, `api_router` (S3 route table and
-//!   bucket CORS);
+//! * the S3 API is not here: `s3lite-s3-api` serves it (the `s3s` crate) as the front of the listener; this crate keeps
+//!   the surfaces that sit before it by path prefix and the start-up registration of the federated buckets
+//!   (`bucket_federation`);
 //! * admin API: `admin_handlers*` (users, config-kv, IDP, pools, site replication), `admin_bucket_handlers`,
 //!   `batch_admin_handlers`, `iam_replication_admin_handlers`, `erasure_multipart_admin_handlers`, `tier_handlers`,
 //!   `kms_handlers`, `rebalance_admin`, `admin_router`; STS: `sts_handlers`, `sts_datatypes`, `sts_errors`;
-//! * middleware and composition of the routers: `generic_handlers(_contrib)` (request-id, tracing, auth, limits,
-//!   throttling, CORS, forwarding), `routers` (`registerDistErasureRouters`, `globalMiddlewares`);
+//! * the composition of the surfaces (`routers`: admin, STS, internode, health, metrics, each an axum router mounted by
+//!   path prefix before the S3 front);
 //! * internode servers: `storage_rest_server(_guard)`, `peer_rest_server`, `lock_rest_server`, `peer_s3_server`,
 //!   `bootstrap_peer_server`, `metacache_walk_rest`, `grid` (handler registration of the grid manager);
 //! * endpoints: `healthcheck_handler`/`healthcheck_router`, `metrics_router`, `metrics_v3_handler`;

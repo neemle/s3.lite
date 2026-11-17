@@ -14,53 +14,6 @@ use crate::internal::mcontext;
 use crate::pkg::net as xnet;
 use super::*;
 
-pub fn collectAPIStats(app: &'static AppState, api: &str, f: http::HandlerFunc) -> http::HandlerFunc {
-    let tele: &'static TeleState = &app.tele;
-    let api = api.to_string();
-    http::HandlerFunc::from_async(move |w: &mut dyn xhttp::ResponseWriter, r: &mut http::Request| {
-        let f = f.clone();
-        let api = api.clone();
-        Box::pin(async move {
-            let resource = match getResource(&r.URL.Path, &r.Host, &app.rt.domain_names.read()) {
-                Ok(resource) => resource,
-                Err(err) => {
-                    let mut apiErr = errorCodes.ToAPIErr(ErrUnsupportedHostHeader);
-                    apiErr.Description = format!("{}: {}", apiErr.Description, err);
-
-                    writeErrorResponse(&r.Context(), w, apiErr, &r.URL);
-                    // defer logger.AuditLog(...)
-                    logger::AuditLog(&r.Context(), Some(&*w), Some(&*r), mustGetClaimsFromToken(r), &[]);
-                    return;
-                }
-            };
-
-            let (bucket, _) = path2BucketObject(&resource);
-
-            let (meta, metaErr) = app.buckets.bucket_metadata_sys.read().as_ref().unwrap().Get(&bucket); // check if this bucket exists.
-            let countBktStat = !bucket.is_empty() && bucket != sysReservedBucket && metaErr.is_ok() && meta.Created.timestamp() > -62135596800; // !Created.IsZero()
-            if countBktStat {
-                tele.bucket_http_stats.updateHTTPStats(&bucket, &api, None);
-            }
-
-            tele.http_stats.currentS3Requests.Inc(&api);
-            f.ServeHTTP(&mut *w as &mut dyn xhttp::ResponseWriter, &mut *r).await;
-            tele.http_stats.currentS3Requests.Dec(&api);
-
-            let tc = getTraceCtxt(&r.Context());
-            if let Some(tc) = tc {
-                tele.http_stats.updateStats(&api, tc.ResponseRecorder.as_deref().unwrap());
-                tele.conn_stats.incS3InputBytes(tc.RequestRecorder.as_ref().unwrap().Size() as i64);
-                tele.conn_stats.incS3OutputBytes(tc.ResponseRecorder.as_ref().unwrap().Size() as i64);
-
-                if countBktStat {
-                    tele.bucket_conn_stats.incS3InputBytes(&bucket, tc.RequestRecorder.as_ref().unwrap().Size() as i64);
-                    tele.bucket_conn_stats.incS3OutputBytes(&bucket, tc.ResponseRecorder.as_ref().unwrap().Size() as i64);
-                    tele.bucket_http_stats.updateHTTPStats(&bucket, &api, tc.ResponseRecorder.as_deref());
-                }
-            }
-        })
-    })
-}
 
 // Returns "/bucketName/objectName" for path-style or virtual-host-style requests.
 pub fn getResource(path: &str, host: &str, domains: &[String]) -> Result<String> {
@@ -84,87 +37,9 @@ pub fn getResource(path: &str, host: &str, domains: &[String]) -> Result<String>
     Ok(path.to_string())
 }
 
-pub static regexVersion: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"^/minio.*/(v\d+)/.*").unwrap());
 
-pub fn extractAPIVersion(r: &http::Request) -> String {
-    if let Some(matches) = regexVersion.captures(&r.URL.Path)
-        && matches.len() > 1 {
-            return matches[1].to_string();
-        }
-    "unknown".to_string()
-}
 
-pub fn methodNotAllowedHandler(app: &'static AppState, api: &str) -> http::HandlerFunc {
-    http::HandlerFunc::from_async(move |w, r| Box::pin(errorResponseHandler(app, w, r)))
-}
 
-// If none of the http routes match respond with appropriate errors
-pub async fn errorResponseHandler(app: &AppState, w: &mut dyn xhttp::ResponseWriter, r: &mut http::Request) {
-    if r.Method == http::MethodOptions {
-        return;
-    }
-    let desc = "Do not upgrade one server at a time; follow the s3.lite upgrade guide at https://s3.lite/docs/operations/deployments/baremetal-upgrade-s3.lite-deployment/";
-    if r.URL.Path.starts_with(peerRESTPrefix) {
-        writeErrorResponseString(&r.Context(), w, APIError {
-            Code: "XMinioPeerVersionMismatch".to_string(),
-            Description: desc.to_string(),
-            HTTPStatusCode: http::StatusUpgradeRequired,
-            ..Default::default()
-        }, &r.URL);
-    } else if r.URL.Path.starts_with(storageRESTPrefix) {
-        writeErrorResponseString(&r.Context(), w, APIError {
-            Code: "XMinioStorageVersionMismatch".to_string(),
-            Description: desc.to_string(),
-            HTTPStatusCode: http::StatusUpgradeRequired,
-            ..Default::default()
-        }, &r.URL);
-    } else if r.URL.Path.starts_with(adminPathPrefix.as_str()) {
-        let desc: String;
-        let version = extractAPIVersion(r);
-        if version == "v1" || version == admin_types::AdminAPIVersionV2 {
-            desc = format!("Server expects client requests with 'admin' API version '{}', found '{}', please upgrade the client to latest releases", admin_types::AdminAPIVersion, version);
-        } else if version == admin_types::AdminAPIVersion {
-            desc = format!("This 'admin' API is not supported by server in '{}'", getSrvMode(&app.rt));
-        } else {
-            desc = format!("Unexpected client 'admin' API version found '{}', expected '{}', please downgrade the client to older releases", version, admin_types::AdminAPIVersion);
-        }
-        writeErrorResponseJSON(&r.Context(), w, APIError {
-            Code: "XMinioAdminVersionMismatch".to_string(),
-            Description: desc,
-            HTTPStatusCode: http::StatusUpgradeRequired,
-            ..Default::default()
-        }, &r.URL);
-    } else {
-        scopeguard::defer! { app.tele.http_stats.rejectedRequestsInvalid.fetch_add(1, Ordering::SeqCst); }
-
-        // When we are not running in S3 Express mode, generate appropriate error
-        // for x-amz-write-offset HEADER specified.
-        if r.Header.contains_key(xhttp::AmzWriteOffsetBytes) {
-            if let Some(tc) = getTraceCtxt(&r.Context()) {
-                tc.SetFuncName("s3.AppendObject");
-                tc.SetLogErrBody();
-            }
-
-            writeErrorResponse(&r.Context(), w, getAPIError(ErrNotImplemented), &r.URL);
-            logger::AuditLog(&r.Context(), Some(&*w), Some(&*r), mustGetClaimsFromToken(r), &[]);
-            return;
-        }
-
-        if let Some(tc) = getTraceCtxt(&r.Context()) {
-            tc.SetFuncName("s3.ValidRequest");
-            tc.SetLogErrBody();
-        }
-
-        writeErrorResponse(&r.Context(), w, APIError {
-            Code: "BadRequest".to_string(),
-            Description: format!("An unsupported API call for method: {} at '{}'",
-                r.Method, r.URL.Path),
-            HTTPStatusCode: http::StatusBadRequest,
-            ..Default::default()
-        }, &r.URL);
-        logger::AuditLog(&r.Context(), Some(&*w), Some(&*r), mustGetClaimsFromToken(r), &[]);
-    }
-}
 
 // gets host name for current node
 pub fn getHostName(rt: &RuntimeState, host: &str) -> String {

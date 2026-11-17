@@ -55,26 +55,16 @@ pub const globalDirSuffixWithSlash: &str = "__XLDIR__/"; // globalDirSuffix + sl
 
 // Add new global values here.
 
-// Limit fields size (except file) to 1Mib since Policy document
-// can reach that size according to https://aws.amazon.com/articles/1434
-pub const maxFormFieldSize: i64 = 1 * (1 << 20);
 
 // The maximum allowed time difference between the incoming request
 // date and server date during signature verification.
 pub const globalMaxSkewTime: Duration = Duration::from_secs(15 * 60); // 15 minutes skew allowed.
 
-// GlobalStaleUploadsExpiry - Expiry duration after which the uploads in multipart,
-// tmp directory are deemed stale.
-pub const GlobalStaleUploadsExpiry: Duration = Duration::from_secs(24 * 3600); // 24 hrs.
 
-// GlobalStaleUploadsCleanupInterval - Cleanup interval when the stale uploads cleanup is initiated.
-pub const GlobalStaleUploadsCleanupInterval: Duration = Duration::from_secs(6 * 3600); // 6 hrs.
 
 // Refresh interval to update in-memory iam config cache.
 pub const globalRefreshIAMInterval: Duration = Duration::from_secs(10 * 60);
 
-// Limit of location constraint XML for unauthenticated PUT bucket operations.
-pub const maxLocationConstraintSize: i64 = 3 * (1 << 20);
 
 // Maximum size of default bucket encryption configuration allowed
 pub const maxBucketSSEConfigSize: i64 = 1 * (1 << 20);

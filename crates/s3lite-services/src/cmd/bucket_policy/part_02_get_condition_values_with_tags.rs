@@ -244,30 +244,4 @@ fn merge_client_supplied<'a>(args: &mut HashMap<String, Vec<String>>, entries: i
     }
 }
 
-// PolicyToBucketAccessPolicy converts a s3.lite policy into a S3 client policy data structure.
-pub fn PolicyToBucketAccessPolicy(bucketPolicy: Option<&policy::BucketPolicy>) -> Result<s3clientpolicy::BucketAccessPolicy> {
-    // Return empty BucketAccessPolicy for empty bucket policy.
-    if bucketPolicy.is_none() {
-        return Ok(s3clientpolicy::BucketAccessPolicy { Version: policy::DefaultVersion.to_string(), ..Default::default() });
-    }
-    let bucketPolicy = bucketPolicy.unwrap();
 
-    // This should not happen because bucketPolicy is valid to convert to JSON data.
-    let data = gojson::to_vec(bucketPolicy)?;
-
-    // This should not happen because data is valid to JSON data.
-    let policyInfo: s3clientpolicy::BucketAccessPolicy = serde_json::from_slice(&data)?;
-
-    Ok(policyInfo)
-}
-
-// BucketAccessPolicyToPolicy - converts S3 client/policy.BucketAccessPolicy to policy.BucketPolicy.
-pub fn BucketAccessPolicyToPolicy(policyInfo: &s3clientpolicy::BucketAccessPolicy) -> Result<policy::BucketPolicy> {
-    // This should not happen because policyInfo is valid to convert to JSON data.
-    let data = gojson::to_vec(policyInfo)?;
-
-    // This should not happen because data is valid to JSON data.
-    let bucketPolicy: policy::BucketPolicy = serde_json::from_slice(&data)?;
-
-    Ok(bucketPolicy)
-}

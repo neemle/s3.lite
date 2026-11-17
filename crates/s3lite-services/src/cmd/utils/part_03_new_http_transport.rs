@@ -31,11 +31,6 @@ use crate::domain::kernel::pathx;
 use s3lite_tlskit::{ClientAuth, ServerTlsConfig, TlsVersion};
 use super::*;
 
-// NewHTTPTransport returns a new http configuration
-// used while communicating with the cloud backends.
-pub fn NewHTTPTransport(rt: &RuntimeState) -> xhttp::Transport {
-    NewHTTPTransportWithTimeout(rt, Duration::from_secs(60))
-}
 
 // Default values for dial timeout
 pub const defaultDialTimeout: Duration = Duration::from_secs(5);
@@ -62,20 +57,6 @@ pub fn NewRemoteTargetHTTPTransport(rt: &RuntimeState, insecure: bool) -> Box<dy
     .NewRemoteTargetHTTPTransport(insecure)
 }
 
-// cleanSrvInternalMetadataKeys removes X-Amz-Meta- prefix from s3.lite internal
-// encryption metadata.
-pub fn cleanSrvInternalMetadataKeys(metadata: &HashMap<String, String>) -> HashMap<String, String> {
-    let mut newMeta: HashMap<String, String> = HashMap::with_capacity(metadata.len());
-    for (k, v) in metadata.iter() {
-        // the remote may be an upstream server: both spellings of the internal prefix are accepted and mapped to ours
-        if let Some(rest) = k.strip_prefix("X-Amz-Meta-").filter(|r| has_internal_prefix(r)) {
-            newMeta.insert(to_logical(rest).into_owned(), v.clone());
-        } else {
-            newMeta.insert(k.clone(), v.clone());
-        }
-    }
-    newMeta
-}
 
 // pathClean is like path.Clean but does not return "." for empty inputs, instead returns "empty" as is
 // (moved down into the kernel `objnames` for s3lite-gateway-ftp).
@@ -157,26 +138,7 @@ pub fn newContext(r: &mut http::Request, w: &mut dyn xhttp::ResponseWriter, api:
     logger::SetReqInfo(&r.Context(), Arc::new(reqInfo))
 }
 
-// requestErrCtx - the ctx newContext builds (ReqInfo with the bucket and object of the request, which the error response
-// shows as <BucketName>/<Key>) for code that only gets the request, e.g. the precondition checks.
-pub fn requestErrCtx(r: &http::Request) -> Ctx {
-    let vars = mux::Vars(r);
-    let bucket = vars.get("bucket").cloned().unwrap_or_default();
-    let object = likelyUnescapeGeneric(&vars.get("object").cloned().unwrap_or_default(), url::PathUnescape);
-    let reqInfo = logger::ReqInfo { BucketName: bucket.into(), ObjectName: object.into(), ..Default::default() };
-    logger::SetReqInfo(&r.Context(), reqInfo)
-}
 
-// Used for registering with rest handlers (have a look at registerStorageRESTHandlers for usage example)
-// If it is passed ["aaaa", "bbbb"], it returns ["aaaa", "{aaaa:.*}", "bbbb", "{bbbb:.*}"]
-pub fn restQueries(keys: &[&str]) -> Vec<String> {
-    let mut accumulator: Vec<String> = Vec::new();
-    for key in keys.iter() {
-        accumulator.push(key.to_string());
-        accumulator.push("{".to_string() + key + ":.*}");
-    }
-    accumulator
-}
 
 // Suffix returns the longest common suffix of the provided strings
 pub fn lcpSuffix(strs: &[String]) -> String {

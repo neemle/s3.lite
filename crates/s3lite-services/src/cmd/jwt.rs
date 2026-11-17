@@ -12,8 +12,6 @@ use crate::vendor::net_http as http;
 
 pub const jwtAlgorithm: &str = "Bearer";
 
-// Default JWT token for web handlers is one day.
-pub const defaultJWTExpiry: Duration = Duration::from_secs(24 * 60 * 60);
 
 // Inter-node JWT token expiry is 100 years approx.
 pub const defaultInterNodeJWTExpiry: Duration = Duration::from_secs(100 * 365 * 24 * 60 * 60);
@@ -84,9 +82,6 @@ async fn metricsSigningKeyWith(auth: &AuthCtx<'_>, token: &str, req: &http::Requ
     Ok(cred.SecretKey.into_bytes())
 }
 
-async fn metricsSigningKey(token: &str, req: &http::Request) -> Result<Vec<u8>> {
-    metricsSigningKeyWith(&AuthCtx::global(), token, req).await
-}
 
 // Check if the request is authenticated.
 // Returns nil if the request is authenticated. AuthTokenError::NoAuthToken if token missing.
@@ -142,9 +137,6 @@ pub async fn metricsRequestAuthenticateWith(auth: &AuthCtx<'_>, req: &http::Requ
     Ok((Some(*claims), groups, owner))
 }
 
-pub async fn metricsRequestAuthenticate(req: &http::Request) -> Result<(Option<xjwt::MapClaims>, Vec<String>, bool)> {
-    metricsRequestAuthenticateWith(&AuthCtx::global(), req).await
-}
 
 // newCachedAuthToken returns the cached token.
 pub fn newCachedAuthToken(iam: &'static IamState) -> Box<dyn Fn() -> String + Send + Sync> {

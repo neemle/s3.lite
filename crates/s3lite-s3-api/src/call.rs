@@ -2,9 +2,8 @@
 //! host; never the body) and what the access hook learned about it (the operation, the caller). The envelope layer creates
 //! it before s3s sees the request and finishes it when the response body ended; the access hook (`IamAccess::check`) or an
 //! operation that authenticates by itself (POST object) fills in the identity in between.
-use crate::ctx::{new_ctx, shim_request, Prepared, RequestId};
+use crate::ctx::{conn_of, new_ctx, shim_request, Prepared, RequestId};
 use s3lite_ctx::Ctx;
-use s3lite_http::internal::http::RemoteAddr;
 use s3lite_kernel::domain::kernel::miscutil::UTCNow;
 use s3lite_kernel::domain::kernel::objnames::{path2BucketObject, sysReservedBucket};
 use s3lite_services::cmd::{getResource, mustGetRequestID, AppState, ReqHead};
@@ -34,8 +33,7 @@ pub(crate) struct Call {
 
 impl Call {
     pub(crate) fn begin(state: &'static AppState, req: &axum::extract::Request) -> Call {
-        let remote = req.extensions().get::<RemoteAddr>().map(|r| r.0.clone()).unwrap_or_default();
-        let mut shim = shim_request(req.method(), req.uri(), req.headers(), &remote);
+        let mut shim = shim_request(req.method(), req.uri(), req.headers(), &conn_of(req.extensions()));
         xhttp::alias_request_headers(&mut shim.Header); // the neutral x-s3lite-* spelling reaches the helpers under the upstream name
         let head = Arc::new(ReqHead::from_shim(&shim));
         let started = UTCNow();
@@ -114,3 +112,39 @@ fn counts_for_bucket(state: &AppState, bucket: &str) -> bool {
 
 /// What the layers of the front hand around: the call of the request.
 pub(crate) type SharedCall = Arc<Call>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::body::Body;
+    use s3lite_http::internal::http::ConnMeta;
+
+    fn begin(conn: Option<ConnMeta>) -> Call {
+        let state: &'static AppState = Box::leak(Box::new(AppState::new()));
+        let mut req = axum::extract::Request::builder().uri("/photos/cat.png").header("host", "localhost").body(Body::empty()).unwrap();
+        if let Some(conn) = conn {
+            req.extensions_mut().insert(conn);
+        }
+        Call::begin(state, &req)
+    }
+
+    /// `aws:SecureTransport` of a bucket policy reads the connection: true on TLS, false on plain HTTP and for a request
+    /// that carries no connection facts.
+    #[test]
+    fn the_tls_state_of_the_connection_is_the_secure_transport_value() {
+        let mut tls = ConnMeta::detached();
+        tls.tls = Some(Default::default());
+        let call = begin(Some(tls));
+        assert!(call.head.secure && call.shim.TLS.is_some());
+        let plain = begin(Some(ConnMeta::detached()));
+        assert!(!plain.head.secure && plain.shim.TLS.is_none());
+        assert!(!begin(None).head.secure);
+    }
+
+    #[test]
+    fn the_peer_address_of_the_connection_reaches_the_request() {
+        let mut conn = ConnMeta::detached();
+        conn.remote = "10.1.2.3:5000".to_string();
+        assert_eq!(begin(Some(conn)).head.remote_addr, "10.1.2.3:5000");
+    }
+}

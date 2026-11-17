@@ -88,7 +88,6 @@ fn close(call: &Call, head: Head, received: &Tally, sent: &Tally) {
 fn identify(h: &mut HeaderMap, call: &Call) {
     put(h, "x-amz-request-id", &call.id);
     put(h, "server", SrvStoreName);
-    put(h, "x-s3lite-front", "s3s"); // hybrid phase only: tells a request served by s3s from one of the old router
     let host_id = call.state.rt.local_node_name_hex.read().clone();
     if !host_id.is_empty() {
         put(h, "x-amz-id-2", &host_id);

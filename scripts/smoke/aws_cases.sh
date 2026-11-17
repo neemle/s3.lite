@@ -126,6 +126,17 @@ CODE=$(curl -sk -o /dev/null -w '%{http_code}' "$EP/$B/pub/x"); eq anon-get-allo
 CODE=$(curl -sk -o /dev/null -w '%{http_code}' "$EP/$B/o1024"); eq anon-get-denied "$CODE" 403
 t del-policy aws s3api delete-bucket-policy --bucket $B
 CODE=$(curl -sk -o /dev/null -w '%{http_code}' "$EP/$B/pub/x"); eq anon-get-after-policy-delete "$CODE" 403
+# aws:SecureTransport: anonymous reads are allowed, but denied on a connection without TLS (https answers 200, http 403)
+echo secure > sec1; t put-sec aws s3 cp sec1 s3://$B/sec/x
+cat > poltls.json <<JSON
+{"Version":"2012-10-17","Statement":[
+{"Effect":"Allow","Principal":{"AWS":["*"]},"Action":["s3:GetObject"],"Resource":["arn:aws:s3:::$B/sec/*"]},
+{"Effect":"Deny","Principal":{"AWS":["*"]},"Action":["s3:GetObject"],"Resource":["arn:aws:s3:::$B/sec/*"],"Condition":{"Bool":{"aws:SecureTransport":"false"}}}]}
+JSON
+t put-policy-tls aws s3api put-bucket-policy --bucket $B --policy file://poltls.json
+WANT=403; case "$EP" in https:*) WANT=200;; esac
+CODE=$(curl -sk -o /dev/null -w '%{http_code}' "$EP/$B/sec/x"); eq anon-get-secure-transport "$CODE" $WANT
+t del-policy-tls aws s3api delete-bucket-policy --bucket $B
 URL=$(aws s3 presign s3://$B/o1024 --expires-in 60)
 curl -sk -o dl/presigned "$URL"; eq presigned-get "$(sum dl/presigned)" "$(sum f1024)"
 

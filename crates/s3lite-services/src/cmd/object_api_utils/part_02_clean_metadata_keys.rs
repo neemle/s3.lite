@@ -69,37 +69,6 @@ pub fn getHostsSlice(records: &[dns::SrvRecord]) -> Vec<String> {
     hosts
 }
 
-// returns an online host (and corresponding port) from a slice of DNS records
-pub async fn getHostFromSrv(records: &[dns::SrvRecord]) -> String {
-    let mut host = String::new();
-    let hosts = getHostsSlice(records);
-    let mut rng = rand::rngs::StdRng::seed_from_u64(
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_nanos() as u64),
-    );
-    let mut retry = 0usize;
-    while retry < hosts.len() {
-        host = hosts[rng.random_range(0..hosts.len())].clone();
-        let conn = tokio::time::timeout(
-            std::time::Duration::from_millis(300),
-            tokio::net::TcpStream::connect(host.clone()),
-        )
-        .await;
-        match conn {
-            Ok(Ok(conn)) => {
-                drop(conn);
-                break;
-            }
-            _ => {
-                retry += 1;
-                continue;
-            }
-        }
-    }
-
-    host
-}
 
 // Disabling compression for encrypted enabled requests.
 // Using compression and encryption together enables room for side channel attacks.
@@ -186,15 +155,6 @@ pub fn hasPattern<S: AsRef<str>>(patterns: &[S], matchStr: &str) -> bool {
     false
 }
 
-// Returns the part file name which matches the partNumber and etag.
-pub fn getPartFile(entriesTrie: &trie::Trie, partNumber: i32, etag: &str) -> String {
-    let mut partFile = String::new();
-    for m in entriesTrie.PrefixMatch(&format!("{partNumber:05}.{etag}.")) {
-        partFile = m;
-        break;
-    }
-    partFile
-}
 
 pub fn partNumberToRangeSpec(oi: &ObjectInfo, partNumber: i32) -> Result<Option<HTTPRangeSpec>> {
     if oi.Size == 0 || oi.Parts.is_empty() {

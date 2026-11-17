@@ -7,18 +7,6 @@ use crate::vendor::gzhttp;
 use std::sync::LazyLock;
 use super::*;
 
-// TODO(port): gzhttp.NewWrapper(gzhttp.MinSize(1000), gzhttp.CompressionLevel(gzip.BestSpeed)) -- klauspost/compress/gzhttp has no direct Rust crate
-pub static gzipHandler: LazyLock<Box<dyn Fn(http::Handler) -> http::HandlerFunc + Send + Sync>> = LazyLock::new(|| {
-    let gz = match gzhttp::NewWrapper(&[gzhttp::MinSize(1000), gzhttp::CompressionLevel(flate2::Compression::fast().level())]) {
-        Ok(gz) => gz,
-        Err(err) => {
-            // Static params, so this is very unlikely.
-            logger::Fatal(&err, "Unable to initialize server", &[]);
-            unreachable!()
-        }
-    };
-    Box::new(gz)
-});
 
 // adminAPIHandlers provides HTTP handlers for s3.lite admin API.
 #[derive(Clone, Copy)]

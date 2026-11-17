@@ -221,17 +221,6 @@ pub fn hasSpaceBE(s: &str) -> bool {
     s.trim() != s
 }
 
-pub fn request2BucketObjectName(r: &http::Request) -> (String, String) {
-    let path = match getResource(&r.URL.Path, &r.Host, &app().rt.domain_names.read()) {
-        Ok(p) => p,
-        Err(err) => {
-            logger::CriticalIf(&GlobalContext, Some(&err), &[]);
-            String::new()
-        }
-    };
-
-    path2BucketObject(&path)
-}
 
 // path2BucketObject / path2BucketObjectWithBasePath return bucket and prefix, if any, of a 'path' (moved down into the
 // kernel `objnames` for s3lite-gateway-ftp).
@@ -249,44 +238,7 @@ pub fn cloneMSS(v: &HashMap<String, String>) -> HashMap<String, String> {
 pub const httpScheme: &str = "http";
 pub const httpsScheme: &str = "https";
 
-// xmlDecoder provide decoded value in xml.
-pub fn xmlDecoder<R: Read, T: serde::de::DeserializeOwned>(body: &mut R, v: &mut T, size: i64) -> Result<()> {
-    let lbody: Box<dyn Read + '_> = if size > 0 {
-        Box::new(body.take(size as u64)) // io.LimitReader(body, size)
-    } else {
-        Box::new(body)
-    };
-    let mut lbody = lbody;
-    let mut raw = Vec::new();
-    lbody.read_to_end(&mut raw)?;
-    // The encoding named in the XML declaration is ignored (the body is read as UTF-8).
-    match xml::decode_first(&raw) {
-        Err(err) if s3lite_errkit::is_stream_end(&err) => {
-            Err(Error::new(xml::SyntaxError { line: 0, msg: err.to_string() }))
-        }
-        Err(err) => Err(err),
-        Ok(decoded) => {
-            *v = decoded;
-            Ok(())
-        }
-    }
-}
 
-// xmlDecoderRoot is xmlDecoder for a type carrying `XMLName xml.Name `xml:"<root>"``: encoding/xml rejects a document whose
-// root element is not <root> ("expected element type <root> but have <x>"), the serde decoder does not check it.
-pub fn xmlDecoderRoot<R: Read, T: serde::de::DeserializeOwned>(body: &mut R, v: &mut T, size: i64, root: &str) -> Result<()> {
-    let mut raw = Vec::new();
-    if size > 0 {
-        body.take(size as u64).read_to_end(&mut raw)?;
-    } else {
-        body.read_to_end(&mut raw)?;
-    }
-    // No root element or a syntax error before it: reported by the decoder below
-    if let Some(name) = xml::root_name(&raw).filter(|name| name != root) {
-        return Err(anyhow!("expected element type <{root}> but have <{name}>"));
-    }
-    xmlDecoder(&mut std::io::Cursor::new(raw), v, 0)
-}
 
 // goUUIDParseErr - the text google/uuid's Parse gives for a string that failed to parse.
 pub fn goUUIDParseErr(s: &str) -> String {

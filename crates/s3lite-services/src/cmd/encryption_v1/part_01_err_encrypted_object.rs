@@ -29,12 +29,7 @@ use super::*;
 
 // Additional s3.lite errors for SSE-C requests.
 pub use s3lite_types::reloc::api_errors::TamperError; 
-// SSECustomerKeySize is the size of valid client provided encryption keys in bytes.
-// Currently AWS supports only AES256. So the SSE-C key size is fixed to 32 bytes.
-pub const SSECustomerKeySize: usize = 32;
 
-// SSEIVSize is the size of the IV data
-pub const SSEIVSize: usize = 32; // 32 bytes
 
 // SSEDAREPackageBlockSize - SSE dare package block size.
 pub const SSEDAREPackageBlockSize: i64 = 64 * 1024; // 64KiB bytes

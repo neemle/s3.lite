@@ -460,13 +460,11 @@ modules = [
 zone = "inbound"
 description = "S3 REST handlers, router, response/error mapping, auth handler"
 modules = [
-  "cmd::api_datatypes", "cmd::api_errors", "cmd::api_headers", "cmd::api_resources",
-  "cmd::api_response", "cmd::api_router", "cmd::api_utils", "cmd::apierrorcode_string", "cmd::auth_handler",
+  "cmd::api_datatypes", "cmd::api_errors", "cmd::api_headers",
+  "cmd::api_response", "cmd::api_utils", "cmd::apierrorcode_string", "cmd::auth_handler",
   "cmd::auth_handler_unread_tags", "cmd::authtype_string",
-  "cmd::bucket_handlers",
-  "cmd::crossdomain_xml_handler",
-  "cmd::object_handlers", "cmd::object_handlers_common",
-  "cmd::object_multipart_handlers", "cmd::veeam_sos_api",
+  "cmd::bucket_federation",
+  "cmd::veeam_sos_api",
 ]
 
 [crates.s3lite-admin-api]
@@ -551,7 +549,7 @@ modules = [
 zone = "infra"
 description = "router (mux), generic middlewares, tracer, throttling, forwarder/proxy"
 modules = [
-  "cmd::generic_handlers", "cmd::generic_handlers_contrib", "cmd::handler_utils", "cmd::http_stats",
+  "cmd::handler_utils", "cmd::http_stats",
   "cmd::http_tracer", "internal::handlers",
 ]
 
@@ -862,12 +860,10 @@ crates = [
   "s3lite-s3-api", "s3lite-objsvc",
 ]
 presentation = [
-  "cmd::api_router", "cmd::api_headers", "cmd::api_resources", "cmd::api_response", "cmd::api_errors",
+  "cmd::api_headers", "cmd::api_response", "cmd::api_errors",
   "cmd::apierrorcode_string", "cmd::api_datatypes",
-  "cmd::bucket_handlers",
-  "cmd::object_handlers",
-  "cmd::object_handlers_common", "cmd::object_multipart_handlers",
-  "cmd::crossdomain_xml_handler", "cmd::veeam_sos_api",
+  "cmd::bucket_federation",
+  "cmd::veeam_sos_api",
 ]
 validation = [
   "cmd::auth_handler", "cmd::auth_handler_unread_tags", "cmd::authtype_string",
@@ -1445,15 +1441,14 @@ s3lite-api = [
   "cmd::admin_bucket_handlers", "cmd::admin_handlers", "cmd::admin_handlers_config_kv",
   "cmd::admin_handlers_idp_config", "cmd::admin_handlers_idp_ldap", "cmd::admin_handlers_idp_openid",
   "cmd::admin_handlers_pools", "cmd::admin_handlers_site_replication", "cmd::admin_handlers_users",
-  "cmd::admin_router", "cmd::api_resources", "cmd::api_router", "cmd::batch_admin_handlers",
+  "cmd::admin_router", "cmd::batch_admin_handlers",
   "cmd::bootstrap_peer_server", "cmd::bootstrap_peer_server_gen",
-  "cmd::bucket_handlers",
-  "cmd::crossdomain_xml_handler",
-  "cmd::generic_handlers", "cmd::generic_handlers_contrib", "cmd::grid", "cmd::healthcheck_handler",
+  "cmd::bucket_federation",
+  "cmd::grid", "cmd::healthcheck_handler",
   "cmd::healthcheck_router", "cmd::kms_handlers",
   "cmd::lock_rest_server", "cmd::metacache_walk_rest", "cmd::metrics_router",
-  "cmd::metrics_v3_handler", "cmd::object_handlers", "cmd::object_handlers_common",
-  "cmd::object_multipart_handlers", "cmd::peer_rest_server", "cmd::peer_s3_server",
+  "cmd::metrics_v3_handler",
+  "cmd::peer_rest_server", "cmd::peer_s3_server",
   "cmd::rebalance_admin", "cmd::routers", "cmd::storage_rest_server",
   "cmd::storage_rest_server_guard", "cmd::sts_datatypes", "cmd::sts_errors", "cmd::sts_handlers",
   "cmd::stserrorcode_string", "cmd::tier_handlers", "cmd::update", "cmd::update_notifier",

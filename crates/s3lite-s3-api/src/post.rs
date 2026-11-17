@@ -9,12 +9,11 @@
 //! of s3s and they overlay the typed ones.
 use crate::access::{check_form_region, identify};
 use crate::call::SharedCall;
-use crate::ctx::{new_ctx, shim_request, Prepared, RequestId};
+use crate::ctx::{conn_of, new_ctx, shim_request, Prepared, RequestId};
 use crate::errors::from_code;
 use crate::post_fields::FormFields;
 use crate::put::{put_object_as, Origin};
 use http::{HeaderMap, HeaderName, HeaderValue};
-use s3lite_http::internal::http::RemoteAddr;
 use s3lite_services::cmd::{app, getObjectLocation, trimLeadingSlash, ReqHead};
 use s3lite_services::internal::http as xhttp;
 use s3lite_services::s3_client::pkg::tags;
@@ -142,9 +141,8 @@ fn malformed() -> S3Error {
 
 /// Resolves the signed caller (the session token of the form is a header of the request by now) for the write.
 async fn sign_in(req: &mut S3Request<PostObjectInput>) -> S3Result<()> {
-    let remote = req.extensions.get::<RemoteAddr>().map(|r| r.0.clone()).unwrap_or_default();
     let id = req.extensions.get::<RequestId>().map(|r| r.0.clone());
-    let mut shim = shim_request(&req.method, &req.uri, &req.headers, &remote);
+    let mut shim = shim_request(&req.method, &req.uri, &req.headers, &conn_of(&req.extensions));
     xhttp::alias_request_headers(&mut shim.Header);
     let state = app();
     if let Some(credential) = req.extensions.get::<FormFields>().and_then(|f| f.0.get("x-amz-credential")) {

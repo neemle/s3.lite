@@ -7,6 +7,7 @@
 //! the hook resolved.
 use crate::errors::{from_code, from_err};
 use s3lite_ctx::Ctx;
+use s3lite_http::internal::http::ConnMeta;
 use s3lite_kernel::domain::kernel::miscutil::UTCNow;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_services::cmd::{authorizeRequestWith, globalDeploymentID, mustGetRequestID, newObjectLayerFn, AppState, AuthCtx, ReqHead};
@@ -70,8 +71,15 @@ impl Cx {
     }
 }
 
-/// The request as the old option builders expect it: method, URL with the parsed query, headers, host, remote address.
-pub(crate) fn shim_request(method: &http::Method, uri: &http::Uri, headers: &http::HeaderMap, remote: &str) -> nh::Request {
+/// The facts of the connection a request arrived on (peer address, TLS state), as the server put them into the request
+/// extensions; a request that did not come through the server loop (a test) has no peer and no TLS.
+pub(crate) fn conn_of(extensions: &http::Extensions) -> ConnMeta {
+    extensions.get::<ConnMeta>().cloned().unwrap_or_else(ConnMeta::detached)
+}
+
+/// The request as the old option builders expect it: method, URL with the parsed query, headers, host, and the peer address
+/// and TLS state of its connection (`aws:SecureTransport` reads the latter).
+pub(crate) fn shim_request(method: &http::Method, uri: &http::Uri, headers: &http::HeaderMap, conn: &ConnMeta) -> nh::Request {
     let raw = uri.path_and_query().map(|p| p.as_str()).unwrap_or("/").to_string();
     let url = nu::ParseRequestURI(&raw).unwrap_or_default();
     let mut r = nh::Request::new(method.as_str(), url);
@@ -84,7 +92,8 @@ pub(crate) fn shim_request(method: &http::Method, uri: &http::Uri, headers: &htt
         _ => uri.authority().map(|a| a.as_str().to_string()).unwrap_or_default(),
     };
     r.RequestURI = raw;
-    r.RemoteAddr = remote.to_string();
+    r.RemoteAddr = conn.remote.clone();
+    r.TLS = conn.tls.clone();
     r.ContentLength = r.Header.Get("Content-Length").parse::<i64>().unwrap_or(0);
     let _ = r.ParseForm();
     r

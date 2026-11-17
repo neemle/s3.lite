@@ -22,8 +22,6 @@ pub use s3lite_types::reloc::misc::bucketMetaPrefix;
 // Deleted Buckets prefix.
 pub const deletedBucketsPrefix: &str = ".deleted";
 
-// ETag (hex encoded md5sum) of empty string.
-pub const emptyETag: &str = "d41d8cd98f00b204e9800998ecf8427e";
 
 
 

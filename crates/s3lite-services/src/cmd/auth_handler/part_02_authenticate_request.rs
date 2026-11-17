@@ -17,78 +17,6 @@ use s3lite_ctx::Ctx;
 use crate::vendor::net_http as http;
 use super::*;
 
-pub async fn authenticateRequestWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &mut http::Request, action: policy::Action) -> APIErrorCode {
-    if logger::GetReqInfo(ctx).is_none() {
-        bugLogIf(ctx, anyhow!("unexpected context.Context does not have a logger.ReqInfo"), &[logger::ErrorKind]);
-        return ErrAccessDenied;
-    }
-
-    let mut s3Err = ErrNone;
-    let mut cred = auth::Credentials::default();
-    let mut owner = false;
-    match getRequestAuthType(r) {
-        authTypeUnknown | authTypeStreamingSigned | authTypeStreamingSignedTrailer | authTypeStreamingUnsignedTrailer => {
-            return ErrSignatureVersionNotSupported;
-        }
-        authTypePresignedV2 | authTypeSignedV2 => {
-            s3Err = isReqAuthenticatedV2With(auth, r).await;
-            if s3Err != ErrNone {
-                return s3Err;
-            }
-            (cred, owner, s3Err) = getReqAccessKeyV2With(auth, r).await;
-        }
-        authTypeSigned | authTypePresigned => {
-            let mut region = auth.cfg.site.read().Region();
-            match action {
-                policy::GetBucketLocationAction | policy::ListAllMyBucketsAction => {
-                    region = String::new();
-                }
-                _ => {}
-            }
-            s3Err = isReqAuthenticatedWith(auth, ctx, r, &region, serviceS3).await;
-            if s3Err != ErrNone {
-                return s3Err;
-            }
-            (cred, owner, s3Err) = getReqAccessKeyV4With(auth, r, &region, serviceS3).await;
-        }
-        _ => {}
-    }
-    if s3Err != ErrNone {
-        return s3Err;
-    }
-
-    logger::GetReqInfo(ctx).unwrap().set_cred(cred.clone());
-    logger::GetReqInfo(ctx).unwrap().set_owner(owner);
-    logger::GetReqInfo(ctx).unwrap().set_region(auth.cfg.site.read().Region());
-
-    // region is valid only for CreateBucketAction.
-    let mut region = String::new();
-    if action == policy::CreateBucketAction {
-        // To extract region from XML in request body, get copy of request body.
-        let mut payload = Vec::new();
-        match tokio::io::AsyncReadExt::read_to_end(&mut tokio::io::AsyncReadExt::take(&mut r.Body, maxLocationConstraintSize as u64), &mut payload).await {
-            Ok(_) => {}
-            Err(err) => {
-                authZLogIf(ctx, anyhow::Error::from(err), &[logger::ErrorKind]);
-                return ErrMalformedXML;
-            }
-        };
-
-        // Populate payload to extract location constraint.
-        r.Body = http::Body::from_bytes(payload.clone());
-        (region, s3Err) = parseLocationConstraint(auth.cfg, r);
-        if s3Err != ErrNone {
-            return s3Err;
-        }
-
-        // Populate payload again to handle it in HTTP handler.
-        r.Body = http::Body::from_bytes(payload);
-    }
-
-    logger::GetReqInfo(ctx).unwrap().set_region(region);
-
-    s3Err
-}
 
 pub async fn authorizeRequestWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &http::Request, action: policy::Action) -> APIErrorCode {
     authorizeRequestWithExistingTagsWith(auth, ctx, r, action, "").await
@@ -298,30 +226,6 @@ pub async fn authorizeReplicationDeleteWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &h
     ErrNone
 }
 
-// Check request auth type verifies the incoming http request
-//   - validates the request signature
-//   - validates the policy action if anonymous tests bucket policies if any,
-//     for authenticated requests validates IAM policies.
-//
-// returns APIErrorCode if any to be replied to the client.
-// Additionally returns the accessKey used in the request, and if this request is by an admin.
-pub async fn checkRequestAuthTypeCredentialWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &mut http::Request, action: policy::Action) -> (auth::Credentials, bool, APIErrorCode) {
-    let s3Err = authenticateRequestWith(auth, ctx, r, action).await;
-    let reqInfo = logger::GetReqInfo(ctx);
-    if reqInfo.is_none() {
-        return (auth::Credentials::default(), false, ErrAccessDenied);
-    }
-    let reqInfo = reqInfo.unwrap();
-
-    let cred = reqInfo.Cred.get();
-    let owner = reqInfo.Owner.get();
-    if s3Err != ErrNone {
-        return (cred, owner, s3Err);
-    }
-
-    let e = authorizeRequestWith(auth, ctx, r, action).await;
-    (cred, owner, e)
-}
 
 // Verify if request has valid AWS Signature Version '2'.
 pub async fn isReqAuthenticatedV2With(auth: &AuthCtx<'_>, r: &http::Request) -> APIErrorCode {
@@ -382,23 +286,4 @@ pub async fn isReqAuthenticatedWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &mut http:
     ErrNone
 }
 
-// List of all support S3 auth types.
-pub static supportedS3AuthTypes: LazyLock<HashMap<authType, ()>> = LazyLock::new(|| {
-    let mut m = HashMap::new();
-    m.insert(authTypeAnonymous, ());
-    m.insert(authTypePresigned, ());
-    m.insert(authTypePresignedV2, ());
-    m.insert(authTypeSigned, ());
-    m.insert(authTypeSignedV2, ());
-    m.insert(authTypePostPolicy, ());
-    m.insert(authTypeStreamingSigned, ());
-    m.insert(authTypeStreamingSignedTrailer, ());
-    m.insert(authTypeStreamingUnsignedTrailer, ());
-    m
-});
 
-// Validate if the authType is valid and supported.
-pub fn isSupportedS3AuthType(aType: authType) -> bool {
-    
-    supportedS3AuthTypes.contains_key(&aType)
-}

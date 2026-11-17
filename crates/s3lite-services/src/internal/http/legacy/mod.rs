@@ -1,20 +1,9 @@
-//! The legacy `net/http` bridge of the server: a shim `Handler` served as the fallback service of `s3lite-http`.
-//!
-//! * `bridge`: [`ServerLegacyExt::UseHandler`] and the tower service that runs a shim handler for one request;
-//! * `request`: the shim `Request` built from the parts of a hyper request;
-//! * `writer`: the shim `ResponseWriter` that streams the handler output to hyper through a bounded channel;
-//! * `recorder`: the shim `ResponseWriter` wrapper that records status, sizes and body into `ResponseStats`.
-mod bridge;
-mod recorder;
-mod request;
-mod writer;
-
-pub use crate::vendor::net_http::{Flusher, Hijacker, ResponseWriter};
-pub use bridge::ServerLegacyExt;
-pub use recorder::{NewResponseRecorder, ReaderFrom, RecorderError, ResponseRecorder};
-
+//! What is left of the legacy `net/http` bridge: the shim `ResponseWriter` helpers of the S3 pipeline and the neutral
+//! request-header aliasing over a shim header. They go with the net/http shim.
 use crate::vendor::net_http as nh;
 use s3lite_http::internal::http::NEUTRAL_REQUEST_HEADERS;
+
+pub use crate::vendor::net_http::{Flusher, Hijacker, ResponseWriter};
 
 // Flush the ResponseWriter.
 pub fn Flush(w: &mut dyn ResponseWriter) {

@@ -74,6 +74,19 @@ impl ConnMeta {
         }
     }
 
+    /// The facts of a request that arrived on the connection `ci`.
+    pub(super) fn of(ci: &connInfo, req_ctx: Ctx) -> ConnMeta {
+        ConnMeta {
+            remote: ci.remote.clone(),
+            tls: ci.tls.clone(),
+            conn_ctx: ci.ctx.clone(),
+            req_ctx,
+            upgrade: ci.upgrade.clone(),
+            h2: ci.h2,
+            error_log: ci.cfg.errorLog.clone(),
+        }
+    }
+
     /// Does the request arrive on an HTTP/2 connection?
     pub fn is_h2(&self) -> bool {
         self.h2
@@ -197,17 +210,21 @@ pub(super) fn admit(ci: &connInfo, gate: Option<SurfaceGate>, req: hyper::Reques
     let (body, drain) = share_body(body);
     let polled = drain.as_ref().map(|d| d.1.clone()).unwrap_or_default();
     let req_ctx = ci.ctx.child();
-    parts.extensions.insert(ConnMeta {
-        remote: ci.remote.clone(),
-        tls: ci.tls.clone(),
-        conn_ctx: ci.ctx.clone(),
-        req_ctx: req_ctx.clone(),
-        upgrade: ci.upgrade.clone(),
-        h2: ci.h2,
-        error_log: ci.cfg.errorLog.clone(),
-    });
+    parts.extensions.insert(ConnMeta::of(ci, req_ctx.clone()));
     let end = ReqEnd { ctx: req_ctx, drain, count: gate.map(|g| g.request_count), expect100 };
     Admitted { request: hyper::Request::from_parts(parts, body), end, polled }
+}
+
+/// A request for the front service: the connection facts in its extensions and the end-of-request guard (the body stays
+/// the one of hyper, the front service reads it itself).
+pub(super) fn admit_front(
+    ci: &connInfo,
+    gate: Option<SurfaceGate>,
+    mut req: hyper::Request<hyper::body::Incoming>,
+) -> (hyper::Request<hyper::body::Incoming>, ReqEnd) {
+    let req_ctx = ci.ctx.child();
+    req.extensions_mut().insert(ConnMeta::of(ci, req_ctx.clone()));
+    (req, ReqEnd { ctx: req_ctx, drain: None, count: gate.map(|g| g.request_count), expect100: false })
 }
 
 /// The answer of a service as a response the connection can send: the end of the request travels with its body.

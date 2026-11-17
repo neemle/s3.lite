@@ -17,93 +17,8 @@ use s3lite_ctx::Ctx;
 use crate::vendor::net_http as http;
 use super::*;
 
-// setAuthMiddleware to validate authorization header for the incoming request.
-pub fn setAuthMiddleware(tele: &'static TeleState, h: http::Handler) -> http::Handler {
-    // handler for validating incoming authorization headers.
-    http::HandlerFunc::new(move |mut w: http::ResponseWriterHandle, mut r: http::Request| {
-        let tc = traceCtxtOf(&r);
-        let ok = tc.is_some();
 
-        let aType = getRequestAuthType(&mut r);
-        match aType {
-            authTypeSigned | authTypeSignedV2 | authTypeStreamingSigned | authTypeStreamingSignedTrailer | authTypeStreamingUnsignedTrailer => {
-                // STREAMING-UNSIGNED-PAYLOAD-TRAILER is valid for a genuinely
-                // anonymous request. Once Authorization is present, it is a
-                // signed REST-HEADER request and must obey the same date/skew
-                // bound as the other SigV4 streaming forms.
-                if aType == authTypeStreamingUnsignedTrailer && r.Header.Get(xhttp::Authorization).is_empty() {
-                    h.ServeHTTP(w, r);
-                    return;
-                }
-                // Verify if date headers are set, if not reject the request
-                let (amzDate, errCode) = parseAmzDateHeader(&r);
-                if errCode != ErrNone {
-                    if ok {
-                        setTraceFuncName(tc.as_ref().unwrap(), "handler.Auth", true);
-                    }
 
-                    // All our internal APIs are sensitive towards Date
-                    // header, for all requests where Date header is not
-                    // present we will reject such clients.
-                    let auditW = w.clone();
-                    scopeguard::defer! { logger::AuditLog(&r.Context(), Some(&auditW), Some(&r), mustGetClaimsFromToken(&r), &[]); }
-                    writeErrorResponse(&r.Context(), &mut w, errorCodes.ToAPIErr(errCode), &r.URL);
-                    tele.http_stats.rejectedRequestsTime.fetch_add(1, Ordering::SeqCst);
-                    return;
-                }
-                // Verify if the request date header is shifted by less than globalMaxSkewTime parameter in the past
-                // or in the future, reject request otherwise.
-                let curTime = UTCNow();
-                let maxSkew = chrono::Duration::from_std(globalMaxSkewTime).unwrap_or(chrono::Duration::MAX);
-                if curTime - amzDate > maxSkew || amzDate - curTime > maxSkew {
-                    if ok {
-                        setTraceFuncName(tc.as_ref().unwrap(), "handler.Auth", true);
-                    }
-
-                    let auditW = w.clone();
-                    scopeguard::defer! { logger::AuditLog(&r.Context(), Some(&auditW), Some(&r), mustGetClaimsFromToken(&r), &[]); }
-                    writeErrorResponse(&r.Context(), &mut w, errorCodes.ToAPIErr(ErrRequestTimeTooSkewed), &r.URL);
-                    tele.http_stats.rejectedRequestsTime.fetch_add(1, Ordering::SeqCst);
-                    return;
-                }
-                h.ServeHTTP(w, r);
-                return;
-            }
-            authTypeJWT | authTypeSTS => {
-                h.ServeHTTP(w, r);
-                return;
-            }
-            _ => {
-                if isSupportedS3AuthType(aType) {
-                    h.ServeHTTP(w, r);
-                    return;
-                }
-            }
-        }
-
-        if ok {
-            setTraceFuncName(tc.as_ref().unwrap(), "handler.Auth", true);
-        }
-
-        let auditW = w.clone();
-        scopeguard::defer! { logger::AuditLog(&r.Context(), Some(&auditW), Some(&r), mustGetClaimsFromToken(&r), &[]); }
-        writeErrorResponse(&r.Context(), &mut w, errorCodes.ToAPIErr(ErrSignatureVersionNotSupported), &r.URL);
-        tele.http_stats.rejectedRequestsAuth.fetch_add(1, Ordering::SeqCst);
-    }).into()
-}
-
-pub async fn isPutActionAllowedWithRequestTags(ctx: &Ctx, atype: authType, bucketName: &str, objectName: &str, r: &http::Request, action: policy::Action, requestTags: Option<&str>) -> APIErrorCode {
-    let put = PutTarget { atype, bucketName, objectName, requestTags };
-    isPutActionAllowedTaggedWith(&AuthCtx::global(), ctx, r, action, put).await
-}
-
-/// What a PUT-style authorization is about: the authentication type, the object and the request tags.
-pub struct PutTarget<'a> {
-    pub atype: authType,
-    pub bucketName: &'a str,
-    pub objectName: &'a str,
-    pub requestTags: Option<&'a str>,
-}
 
 /// The authenticated caller of a PUT-style authorization (what `PutTarget` plus the credentials resolve to).
 pub struct PutCaller<'a> {
@@ -114,49 +29,6 @@ pub struct PutCaller<'a> {
     pub owner: bool,
 }
 
-pub async fn isPutActionAllowedTaggedWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &http::Request, action: policy::Action, put: PutTarget<'_>) -> APIErrorCode {
-    let PutTarget { atype, bucketName, objectName, requestTags } = put;
-    let mut cred = auth::Credentials::default();
-    let mut owner = false;
-    let mut s3Err = ErrNone;
-    let region = auth.cfg.site.read().Region();
-    match atype {
-        authTypeUnknown => {
-            return ErrSignatureVersionNotSupported;
-        }
-        authTypeSignedV2 | authTypePresignedV2 => {
-            (cred, owner, s3Err) = getReqAccessKeyV2With(auth, r).await;
-        }
-        authTypeStreamingSigned | authTypePresigned | authTypeSigned | authTypeStreamingSignedTrailer => {
-            (cred, owner, s3Err) = getReqAccessKeyV4With(auth, r, &region, serviceS3).await;
-        }
-        authTypeStreamingUnsignedTrailer => {
-            (cred, owner, s3Err) = getReqAccessKeyV4With(auth, r, &region, serviceS3).await;
-            if s3Err == ErrMissingFields {
-                // Could be anonymous. cred + owner is zero value.
-                s3Err = ErrNone;
-            }
-        }
-        _ => {}
-    }
-    if s3Err != ErrNone {
-        return s3Err;
-    }
-
-    let reqInfo = logger::GetReqInfo(ctx);
-    if reqInfo.is_none() {
-        return ErrAccessDenied;
-    }
-    let reqInfo = reqInfo.unwrap();
-    {
-        let _tagsGuard = reqInfo.Lock();
-        reqInfo.set_cred(cred.clone());
-        reqInfo.set_owner(owner);
-        reqInfo.set_region(region);
-    }
-
-    isPutActionAllowedCallerWith(auth, r, action, PutCaller { bucketName, objectName, requestTags, cred: &cred, owner }).await
-}
 
 pub async fn isPutActionAllowedCallerWith(auth: &AuthCtx<'_>, r: &http::Request, action: policy::Action, who: PutCaller<'_>) -> APIErrorCode {
     let PutCaller { bucketName, objectName, requestTags, cred, owner } = who;

@@ -321,14 +321,6 @@ pub const tokenRevokeTypeClaim: &str = "tokenRevokeType";
 
 pub const stsRequestBodyLimit: i64 = 10 * (1 << 20); // 10 MiB
 
-pub fn cloneDrives(drives: &PLRwLock<HashMap<String, Arc<dyn StorageAPI>>>) -> Vec<Option<Arc<dyn StorageAPI>>> {
-    let drives = drives.read();
-    let mut copyDrives: Vec<Option<Arc<dyn StorageAPI>>> = Vec::with_capacity(drives.len());
-    for drive in drives.values() {
-        copyDrives.push(Some(drive.clone()));
-    }
-    copyDrives
-}
 
 // copyRewritesObjectData reports whether the object layer stores new object data
 // for this copy instead of updating metadata in place or adding a
@@ -367,33 +359,8 @@ pub const encryptBufferThreshold: i64 = 1 << 20;
 // add an input buffer of this size.
 pub const encryptBufferSize: i64 = 1 << 20;
 
-// Go mutates the shared *TraceCtxt in place (tc.FuncName = ..; tc.ResponseRecorder.LogErrBody = true); TraceCtxt
-// and the response recorder stats are internally synchronized for that.
-pub fn setTraceFuncName(tc: &Arc<mcontext::TraceCtxt>, funcName: &str, logErrBody: bool) {
-    tc.SetFuncName(funcName);
-    if logErrBody {
-        tc.SetLogErrBody();
-    }
-}
 
-// TraceCtxt stored in the request context by the HTTP tracer (Go: `r.Context().Value(mcontext.ContextTraceKey).(*mcontext.TraceCtxt)`).
-pub fn traceCtxtOf(r: &http::Request) -> Option<Arc<mcontext::TraceCtxt>> {
-    r.Context().value::<Arc<mcontext::TraceCtxt>>()
-}
 
-// parseAmzDateHeader - parses supported amz date headers, in
-// supported amz date formats.
-pub fn parseAmzDateHeader(req: &http::Request) -> (Timestamp, APIErrorCode) {
-    for amzDateHeader in amzDateHeaders.iter() {
-        let amzDateStr = req.Header.Get(amzDateHeader);
-        if !amzDateStr.is_empty() {
-            let Ok(t) = amztime::Parse(&amzDateStr) else { return (Timestamp::default(), ErrMalformedDate) };
-            return (t, ErrNone);
-        }
-    }
-    // Date header missing.
-    (Timestamp::default(), ErrMissingDateHeader)
-}
 
 // error returned when remote tier is not found
 pub static errTierNotFound: LazyLock<AdminError> = LazyLock::new(|| AdminError {
@@ -796,9 +763,7 @@ impl ZipIn {
     }
 }
 
-pub static adminPathPrefix: LazyLock<String> = LazyLock::new(|| format!("{}{}", sysReservedBucketPath, "/admin"));
 
-pub static adminAPIVersionPrefix: LazyLock<String> = LazyLock::new(|| format!("{SlashSeparator}{adminAPIVersion}"));
 
 pub async fn listBucketsLocal(drives: &LocalDrives, ctx: &Ctx, opts: BucketOptions, sys: &SysDirs) -> Result<Vec<BucketInfo>> {
     let localDrives = drives.snapshot();
@@ -1254,17 +1219,9 @@ pub fn parseRequestToken(token: &str) -> (String, i32) {
 
 
 
-// Supported Amz date headers.
-pub static amzDateHeaders: [&str; 2] = [
-    // Do not change this order, x-amz-date value should be
-    // validated first.
-    "x-amz-date",
-    "date",
-];
 
 pub static etagRegex: LazyLock<Regex> = LazyLock::new(|| Regex::new("\"*?([^\"]*?)\"*?$").unwrap());
 
-pub const adminAPIVersion: &str = admin_types::AdminAPIVersion;
 
 pub async fn proxyRequestByNodeIndex(pc: &ProxyCtx<'_>, w: &mut dyn xhttp::ResponseWriter, r: &mut Request, index: i32, returnErr: bool) -> (bool, bool) {
     let proxied = false;

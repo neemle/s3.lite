@@ -1,4 +1,4 @@
-//! The `S3` trait of s3s over the object layer: one line per operation of the slice, the rest answers NotImplemented
+//! The `S3` trait of s3s over the object layer: one line per operation, the rest answers NotImplemented
 //! (the default of the trait).
 use crate::{
     acl_obj, attrs, bucket, bucket_dummy, bucket_list, bucket_tagging, bucket_versioning, cfg_cors, cfg_encryption, cfg_lifecycle,

@@ -19,31 +19,6 @@ pub const copyDirective: &str = "COPY";
 pub const replaceDirective: &str = "REPLACE";
 // accessDirective (moved down into s3lite-types, W3 relocation R3).
 pub use s3lite_types::reloc::reserved::accessDirective;
-// Parses location constraint from the incoming reader.
-pub fn parseLocationConstraint(cfg: &ConfigState, r: &mut http::Request) -> (String, APIErrorCode) {
-    let mut location: String;
-    // If the request has no body with content-length set to 0,
-    // we do not have to validate location constraint. Bucket will
-    // be created at default region.
-    let mut locationConstraint = createBucketLocationConfiguration::default();
-    // XMLName xml.Name `xml:"CreateBucketConfiguration"`
-    let err = xmlDecoderRoot(&mut r.Body, &mut locationConstraint, r.ContentLength, "CreateBucketConfiguration");
-    if let Err(err) = err
-        && r.ContentLength != 0 {
-            internalLogOnceIf(&GlobalContext, err, "location-constraint-xml-parsing", &[]);
-            // Treat all other failures as XML parsing errors.
-            return (String::new(), ErrMalformedXML);
-        } // else for both err as nil or io.EOF
-    location = locationConstraint.Location.clone();
-    if location.is_empty() {
-        location = cfg.site.read().Region();
-    }
-    if !isValidLocation(cfg, &location) {
-        return (location, ErrInvalidRegion);
-    }
-
-    (location, ErrNone)
-}
 
 // Validates input location is same as configured region
 // of s3.lite server.
@@ -358,18 +333,3 @@ pub fn trimAwsChunkedContentEncoding(contentEnc: &str) -> String {
     newEncs.join(",")
 }
 
-pub fn collectInternodeStats(tele: &'static TeleState, f: http::HandlerFunc) -> http::HandlerFunc {
-    // TODO(port): http.HandlerFunc closure shape assumed: Fn(&mut dyn xhttp::ResponseWriter, &mut http::Request) -> BoxFuture<()>
-    http::HandlerFunc::from_async(move |w: &mut dyn xhttp::ResponseWriter, r: &mut http::Request| {
-        let f = f.clone();
-        Box::pin(async move {
-            f.ServeHTTP(&mut *w as &mut dyn xhttp::ResponseWriter, &mut *r).await;
-
-            let tc = getTraceCtxt(&r.Context());
-            let Some(tc) = tc else { return };
-
-            tele.conn_stats.incInternodeInputBytes(tc.RequestRecorder.as_ref().unwrap().Size() as i64);
-            tele.conn_stats.incInternodeOutputBytes(tc.ResponseRecorder.as_ref().unwrap().Size() as i64);
-        })
-    })
-}

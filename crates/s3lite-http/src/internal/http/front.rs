@@ -1,19 +1,16 @@
-//! A hyper-level front service: a request it claims is answered before the fallback service (`serve_one`) sees it.
-//! W11 spike: the S3 surface served by the `s3s` crate sits here while the rest of the routes stay on the old handler.
+//! A hyper-level front service: the service that answers every request no surface claimed. The S3 listener installs the
+//! `s3s` service of `s3lite-s3-api` here (the S3 protocol owns the whole path space that the surfaces leave); a listener
+//! without a front service answers with the fallback.
+//!
+//! A request it serves carries a [`ConnMeta`](super::ConnMeta) extension: the peer address, the TLS state of the connection
+//! and the request context.
 use futures::future::BoxFuture;
 
 /// The response body of a front service.
 pub type FrontBody = http_body_util::combinators::UnsyncBoxBody<bytes::Bytes, std::io::Error>;
 
-/// A service that takes over a subset of the requests of one listener.
+/// A service that answers the requests of a listener that no surface claims.
 pub trait FrontService: Send + Sync {
-    /// Is this request answered by the front service? Called once per request, before the body is touched.
-    fn claims(&self, req: &hyper::Request<hyper::body::Incoming>) -> bool;
-    /// Answers a claimed request.
+    /// Answers a request.
     fn serve(&self, req: hyper::Request<hyper::body::Incoming>) -> BoxFuture<'static, hyper::Response<FrontBody>>;
 }
-
-/// The peer address of the connection a request arrived on ("ip:port"); `serve_one` puts it into the request
-/// extensions of a claimed request.
-#[derive(Clone, Debug)]
-pub struct RemoteAddr(pub String);

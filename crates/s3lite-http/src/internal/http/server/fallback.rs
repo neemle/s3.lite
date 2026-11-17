@@ -1,4 +1,4 @@
-//! The fallback: the service that answers every request no surface and no front service claimed.
+//! The fallback: the service that answers every request no surface claimed on a listener without a front service.
 //!
 //! It is a plain tower service (an `axum::Router` is one). The server owns what net/http did around a handler: the
 //! `417` for an `Expect` header without `100-continue`, the `Connection: close` for a `100-continue` request whose
@@ -48,14 +48,14 @@ pub(super) struct FallbackCall {
 }
 
 /// What a request says about `Expect` (HTTP/1 only: HTTP/2 has no `100-continue` hand-shake of its own here).
-struct Expectation {
+pub(super) struct Expectation {
     /// An `Expect` header without the `100-continue` token: refused with 417 before any service runs.
-    unsupported: bool,
+    pub unsupported: bool,
     /// An `Expect: 100-continue` request on HTTP/1.
-    continue100: bool,
+    pub continue100: bool,
 }
 
-fn expectation(req: &hyper::Request<hyper::body::Incoming>) -> Expectation {
+pub(super) fn expectation(req: &hyper::Request<hyper::body::Incoming>) -> Expectation {
     let h1 = req.version() != hyper::Version::HTTP_2;
     let expect = req.headers().get(hyper::header::EXPECT).map(|v| String::from_utf8_lossy(v.as_bytes()).into_owned()).unwrap_or_default();
     let has_token = expect.split(',').any(|t| t.trim().eq_ignore_ascii_case("100-continue"));
@@ -71,7 +71,7 @@ fn declares_body(h: &hyper::HeaderMap) -> bool {
     }
 }
 
-fn expectation_failed(guard: reqGuard) -> hyper::Response<guardedBody> {
+pub(super) fn expectation_failed(guard: reqGuard) -> hyper::Response<guardedBody> {
     let inner: respBody = http_body_util::Empty::<bytes::Bytes>::new().map_err(|never| match never {}).boxed_unsync();
     hyper::Response::builder()
         .status(hyper::StatusCode::EXPECTATION_FAILED)

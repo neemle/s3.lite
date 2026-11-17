@@ -17,8 +17,8 @@ mod upgrade;
 pub use fallback::{Fallback, NotFoundFallback, boxFallback};
 pub use surface::{ClaimFn, ConnMeta, Surface, SurfaceGate};
 pub use upgrade::{UpgradedConn, UpgradedIo};
-use fallback::{FallbackCall, serve_fallback};
-use surface::{SurfaceCall, serve_surface, surface_for};
+use fallback::{FallbackCall, expectation, expectation_failed, serve_fallback};
+use surface::{SurfaceCall, admit_front, enter_gate, serve_surface, shutdown_reply, surface_for};
 use upgrade::{UpgradeSlot, upgradedIo};
 
 // GlobalSrvVersion - is sent in the header to all http targets
@@ -61,7 +61,7 @@ pub type ConnStateFn = Arc<dyn Fn(&dyn std::any::Any, ConnState) + Send + Sync>;
 // HttpServer - stand-in for the embedded net/http.Server
 #[derive(Clone, Default)]
 pub struct HttpServer {
-    // the service that answers what no surface and no front service claims (see `UseFallback`)
+    // the service that answers what no surface claims when there is no front service (see `UseFallback`)
     pub Fallback: Option<Fallback>,
     pub TLSConfig: Option<ServerTlsConfig>,
     pub ConnState: Option<ConnStateFn>,
@@ -75,7 +75,7 @@ pub struct HttpServer {
     // axum routers served before the fallback (see surface.rs)
     pub Surfaces: Vec<Surface>,
     pub SurfaceGate: Option<SurfaceGate>,
-    pub Front: Option<Arc<dyn FrontService>>,              // answers the requests it claims before the fallback (W11 spike)
+    pub Front: Option<Arc<dyn FrontService>>,              // answers every request no surface claimed (the S3 listener)
 }
 
 // ---- Rust-only: the net/http server loop on top of hyper ----
@@ -461,17 +461,34 @@ async fn serve_front(call: futures::future::BoxFuture<'static, hyper::Response<F
     }
 }
 
+/// Serves one request with the front service: the gate of the server (in-flight count, refusal while it shuts down) and the
+/// `Expect` check are the ones the fallback has, the request carries the facts of its connection (`ConnMeta`).
+async fn serve_by_front(
+    ci: &connInfo,
+    front: Arc<dyn FrontService>,
+    guard: reqGuard,
+    req: hyper::Request<hyper::body::Incoming>,
+) -> hyper::Response<guardedBody> {
+    if expectation(&req).unsupported {
+        return expectation_failed(guard);
+    }
+    let gate = ci.cfg.gate.clone();
+    if !enter_gate(&gate) {
+        return shutdown_reply(guard);
+    }
+    let (req, end) = admit_front(ci, gate, req);
+    let (head, inner) = serve_front(front.serve(req)).await.into_parts();
+    hyper::Response::from_parts(head, guardedBody { inner, _guard: guard, _end: Some(end) })
+}
+
 async fn serve_one(ci: Arc<connInfo>, req: hyper::Request<hyper::body::Incoming>) -> hyper::Response<guardedBody> {
     let guard = ci.tracker.begin();
     if let Some(surface) = surface_for(&ci.cfg.surfaces, &req).cloned() {
         let gate = ci.cfg.gate.clone();
         return serve_surface(SurfaceCall { ci, surface, guard, gate }, req).await;
     }
-    if let Some(front) = ci.cfg.front.as_ref().filter(|f| f.claims(&req)) {
-        let mut req = req;
-        req.extensions_mut().insert(RemoteAddr(ci.remote.clone()));
-        let (head, inner) = serve_front(front.serve(req)).await.into_parts();
-        return hyper::Response::from_parts(head, guardedBody { inner, _guard: guard, _end: None });
+    if let Some(front) = ci.cfg.front.clone() {
+        return serve_by_front(&ci, front, guard, req).await;
     }
     let service = ci.cfg.fallback.clone();
     let gate = ci.cfg.gate.clone();
@@ -614,7 +631,7 @@ impl Server {
         self
     }
 
-    // UseFallback configures the service that answers what no surface and no front service claims (an `axum::Router` is one)
+    // UseFallback configures the service that answers what no surface claims when no front service is installed (an `axum::Router` is one)
     pub fn UseFallback<S>(&mut self, service: S) -> &mut Server
     where
         S: tower::Service<hyper::Request<axum::body::Body>, Response = hyper::Response<axum::body::Body>, Error = std::convert::Infallible>
@@ -634,7 +651,7 @@ impl Server {
         self
     }
 
-    // UseFrontService installs a service that answers the requests it claims before the fallback
+    // UseFrontService installs the service that answers every request no surface claims (the fallback is not asked then)
     pub fn UseFrontService(&mut self, f: Arc<dyn FrontService>) -> &mut Server {
         self.http_Server.get_mut().Front = Some(f);
         self
