@@ -4,7 +4,7 @@ use super::super::*;
 use crate::prelude::*;
 use chrono::{DateTime, Utc, Timelike};
 use std::io::{Read, Write};
-use crate::vendor::net_http::{Request, ResponseWriter};
+use super::super::rest_kit::{AdminCall, AdminErr};
 use crate::internal::auth;
 use crate::internal::config::dns;
 use crate::internal::logger;
@@ -82,139 +82,149 @@ pub async fn isAllowedServiceAccountAction(iam: &IamState, cred: &auth::Credenti
     iam.iam_sys.IsAllowed(args).await
 }
 
-pub async fn commonAddServiceAccount(
-    auth: &AuthCtx<'_>,
-    r: &mut Request,
-    ldap: bool,
-) -> (Ctx, auth::Credentials, newServiceAccountOpts, madmin::AddServiceAccountReq, String, APIError) {
-    let iam = auth.iam;
-    let ctx = r.Context();
+/// A service account creation request that passed authentication, authorization and decoding.
+pub struct ServiceAccountRequest {
+    pub cred: auth::Credentials,
+    pub opts: newServiceAccountOpts,
+    pub createReq: madmin::AddServiceAccountReq,
+    pub targetUser: String,
+}
 
-    // Get current object layer instance.
-    let objectAPI = newObjectLayerFn();
-    if objectAPI.is_none() || auth.notify.notification_sys.is_none() {
-        return (ctx, auth::Credentials::default(), newServiceAccountOpts::default(), madmin::AddServiceAccountReq::default(), String::new(), errorCodes.ToAPIErr(ErrServerNotInitialized));
-    }
+/// The object layer of the server, or the reply that says that the server is not ready.
+pub fn objectLayerOf(c: &AdminCall) -> std::result::Result<Arc<dyn ObjectLayer>, AdminErr> {
+    newObjectLayerFn().filter(|_| c.app.notify.notification_sys.is_some()).ok_or_else(|| c.fail(ErrServerNotInitialized))
+}
 
-    let (cred, owner, s3Err) = validateAdminSignatureWith(auth, &ctx, r, "").await;
+/// The credentials of the caller and whether it is the owner, for the calls that decide the authorization themselves.
+pub async fn signedCaller(c: &AdminCall) -> std::result::Result<(auth::Credentials, bool), AdminErr> {
+    let (cred, owner, s3Err) = validateAdminSignatureWith(&c.auth_ctx(), &c.ctx, &mut c.shim(), "").await;
     if s3Err != ErrNone {
-        return (ctx, auth::Credentials::default(), newServiceAccountOpts::default(), madmin::AddServiceAccountReq::default(), String::new(), errorCodes.ToAPIErr(s3Err));
+        return Err(c.fail(s3Err));
     }
+    Ok((cred, owner))
+}
 
-    let password = cred.SecretKey.clone();
-    let reqBytes = match madmin::DecryptData(&password, io_LimitReader(r.Body(), r.ContentLength())) {
-        Ok(v) => v,
-        Err(err) => {
-            return (ctx, auth::Credentials::default(), newServiceAccountOpts::default(), madmin::AddServiceAccountReq::default(), String::new(), errorCodes.ToAPIErrWithErr(ErrAdminConfigBadJSON, Some(&err)));
-        }
-    };
+/// The error reply for any error of a call: `.map_err(failWith(&c))`.
+pub fn failWith<E: Into<Error>>(c: &AdminCall) -> impl Fn(E) -> AdminErr + '_ {
+    move |err| c.fail_err(&err.into())
+}
 
-    let mut createReq: madmin::AddServiceAccountReq = match serde_json::from_slice(&reqBytes) {
-        Ok(v) => v,
-        Err(err) => {
-            return (ctx, auth::Credentials::default(), newServiceAccountOpts::default(), madmin::AddServiceAccountReq::default(), String::new(), errorCodes.ToAPIErrWithErr(ErrAdminConfigBadJSON, Some(&Error::from(err))));
-        }
-    };
+/// The body of the request as far as it declares it (`io.LimitReader(r.Body, r.ContentLength)`): nothing without a length.
+pub async fn declaredBody(c: &mut AdminCall) -> std::result::Result<Vec<u8>, AdminErr> {
+    match usize::try_from(c.r.content_length()) {
+        Ok(length) if length > 0 => Ok(c.body(length).await?.to_vec()),
+        _ => Ok(Vec::new()),
+    }
+}
 
+/// The JSON encoding of a value and a newline: what `json.NewEncoder(w).Encode(v)` writes.
+pub fn jsonLine<T: Serialize>(v: &T) -> Result<Vec<u8>> {
+    let mut b = serde_json::to_vec(v)?;
+    b.push(b'\n');
+    Ok(b)
+}
+
+/// The creation request of a service account: the decrypted and checked body.
+async fn decodeAddServiceAccountReq(c: &mut AdminCall, cred: &auth::Credentials) -> std::result::Result<madmin::AddServiceAccountReq, AdminErr> {
+    let badJSON = |c: &AdminCall, err: &Error| c.fail_api(errorCodes.ToAPIErrWithErr(ErrAdminConfigBadJSON, Some(err)));
+    let encrypted = declaredBody(c).await?;
+    let reqBytes = madmin::DecryptData(&cred.SecretKey, &encrypted[..]).map_err(|err| badJSON(c, &err))?;
+    let mut createReq: madmin::AddServiceAccountReq = serde_json::from_slice(&reqBytes).map_err(|err| badJSON(c, &Error::from(err)))?;
     if let Some(exp) = &createReq.Expiration
-        && !time_IsZero(exp) {
-            // truncate expiration at the second.
-            let truncateTime = exp.with_nanosecond(0).unwrap_or(*exp);
-            createReq.Expiration = Some(truncateTime);
-        }
-
-    // service account access key cannot have space characters beginning and end of the string.
-    if hasSpaceBE(&createReq.AccessKey) {
-        return (ctx, auth::Credentials::default(), newServiceAccountOpts::default(), madmin::AddServiceAccountReq::default(), String::new(), errorCodes.ToAPIErr(ErrAdminResourceInvalidArgument));
-    }
-
-    if let Err(err) = createReq.Validate() {
-        // Since this validation would happen client side as well, we only send
-        // a generic error message here.
-        return (ctx, auth::Credentials::default(), newServiceAccountOpts::default(), madmin::AddServiceAccountReq::default(), String::new(), errorCodes.ToAPIErr(ErrAdminResourceInvalidArgument));
-    }
-    // If the request did not set a TargetUser, the service account is
-    // created for the request sender.
-    let mut targetUser = createReq.TargetUser.clone();
-    if targetUser == "" {
-        targetUser = cred.AccessKey.clone();
-    }
-
-    let mut description = createReq.Description.clone();
-    if description == "" {
-        description = createReq.Comment.clone();
-    }
-    let mut opts = newServiceAccountOpts {
-        accessKey: createReq.AccessKey.clone(),
-        secretKey: createReq.SecretKey.clone(),
-        name: createReq.Name.clone(),
-        description: description,
-        expiration: createReq.Expiration.clone(),
-        claims: serde_json::Map::new(),
-        ..Default::default()
-    };
-
-    let mut condValues = getConditionValues(iam, r, "", &cred);
-    if let Err(err) = addExpirationToCondValues(&createReq.Expiration, &mut condValues) {
-        return (ctx.clone(), auth::Credentials::default(), newServiceAccountOpts::default(), madmin::AddServiceAccountReq::default(), String::new(), toAdminAPIErr(&ctx, &err));
-    }
-
-    let mut denyOnly = targetUser == cred.AccessKey || targetUser == cred.ParentUser;
-    if ldap && !denyOnly {
-        let res = iam.iam_sys.LDAPConfig.read().GetValidatedDNForUsername(&targetUser).ok().flatten();
-        if let Some(res) = res
-            && res.NormDN == cred.ParentUser {
-                denyOnly = true;
-            }
-    }
-
-    // Check if action is allowed if creating access key for another user
-    // Check if action is explicitly denied if for self
-    if !iam.iam_sys.IsAllowed(policy::Args {
-        AccountName: cred.AccessKey.clone(),
-        Groups: cred.Groups.clone(),
-        Action: policy::CreateServiceAccountAdminAction.into(),
-        ConditionValues: condValues.clone(),
-        IsOwner: owner,
-        Claims: cred.Claims.clone(),
-        DenyOnly: denyOnly,
-        ..Default::default()
-    }).await {
-        return (ctx, auth::Credentials::default(), newServiceAccountOpts::default(), madmin::AddServiceAccountReq::default(), String::new(), errorCodes.ToAPIErr(ErrAccessDenied));
-    }
-    let mut effectiveTarget = targetUser.clone();
-    if (targetUser == cred.AccessKey || targetUser == cred.ParentUser) && cred.ParentUser != "" {
-        effectiveTarget = cred.ParentUser.clone();
-    }
-    if iam.authz_plugin().is_none()
-        && (hasActiveSessionPolicy(&cred) || (effectiveTarget == iam.active_cred.read().AccessKey && !canManageRootCredentials(iam, &cred)))
+        && !time_IsZero(exp)
     {
-        return (ctx, auth::Credentials::default(), newServiceAccountOpts::default(), madmin::AddServiceAccountReq::default(), String::new(), errorCodes.ToAPIErr(ErrAccessDenied));
+        // truncate expiration at the second.
+        createReq.Expiration = Some(exp.with_nanosecond(0).unwrap_or(*exp));
     }
+    // service account access key cannot have space characters beginning and end of the string.
+    // Since the validation would happen client side as well, only a generic error message is sent.
+    if hasSpaceBE(&createReq.AccessKey) || createReq.Validate().is_err() {
+        return Err(c.fail(ErrAdminResourceInvalidArgument));
+    }
+    Ok(createReq)
+}
 
-    let mut sp: Option<policy::Policy> = None;
+/// Whether the target of the new service account is the caller (or its parent): the action is then only checked for
+/// explicit denies. With LDAP the target may name the parent by its login name.
+fn isSelfServiceAccountTarget(iam: &IamState, ldap: bool, cred: &auth::Credentials, targetUser: &str) -> bool {
+    if targetUser == cred.AccessKey || targetUser == cred.ParentUser {
+        return true;
+    }
+    ldap && iam.iam_sys.LDAPConfig.read().GetValidatedDNForUsername(targetUser).ok().flatten().is_some_and(|res| res.NormDN == cred.ParentUser)
+}
+
+/// The session policy of the new service account (none for an empty or `null` policy: the account inherits).
+fn sessionPolicyOfCreateReq(c: &AdminCall, createReq: &mut madmin::AddServiceAccountReq) -> std::result::Result<Option<policy::Policy>, AdminErr> {
     let trimmedCreatePolicy = bytes_TrimSpace(&createReq.Policy);
     if trimmedCreatePolicy == b"null" {
         createReq.Policy = Vec::new();
-    } else if trimmedCreatePolicy.len() > 0 {
-        let parsed = match parseSessionPolicyStrictBytes(&trimmedCreatePolicy) {
-            Ok(v) => v,
-            Err(err) => {
-                return (ctx.clone(), auth::Credentials::default(), newServiceAccountOpts::default(), madmin::AddServiceAccountReq::default(), String::new(), toAdminAPIErr(&ctx, &err));
-            }
-        };
-        sp = Some(parsed);
-        // Empty service policies mean inheritance, including for expiring keys.
-        // Normalize the replication request as well as the local credential.
-        if sp.as_ref().map(s3lite_services::pkg::policy::Policy::IsEmpty).unwrap_or(false) {
-            sp = None;
-            createReq.Policy = Vec::new();
-        }
     }
+    if trimmedCreatePolicy.is_empty() || trimmedCreatePolicy == b"null" {
+        return Ok(None);
+    }
+    let parsed = parseSessionPolicyStrictBytes(&trimmedCreatePolicy).map_err(failWith(c))?;
+    // Empty service policies mean inheritance, including for expiring keys.
+    // Normalize the replication request as well as the local credential.
+    if parsed.IsEmpty() {
+        createReq.Policy = Vec::new();
+        return Ok(None);
+    }
+    Ok(Some(parsed))
+}
 
-    opts.sessionPolicy = sp;
+/// Authenticates and authorizes the creation of a service account (for the caller or for the target user) and decodes
+/// the request. `ldap` tells that the target may be named by its LDAP login name.
+pub async fn commonAddServiceAccount(c: &mut AdminCall, ldap: bool) -> std::result::Result<ServiceAccountRequest, AdminErr> {
+    let iam = &c.app.iam;
+    let (cred, owner) = signedCaller(c).await?;
+    let mut createReq = decodeAddServiceAccountReq(c, &cred).await?;
+    // If the request did not set a TargetUser, the service account is created for the request sender.
+    let targetUser = Some(createReq.TargetUser.clone()).filter(|t| !t.is_empty()).unwrap_or_else(|| cred.AccessKey.clone());
+    let description = Some(createReq.Description.clone()).filter(|d| !d.is_empty()).unwrap_or_else(|| createReq.Comment.clone());
+    let mut condValues = getConditionValues(iam, &c.shim(), "", &cred);
+    addExpirationToCondValues(&createReq.Expiration, &mut condValues).map_err(failWith(c))?;
+    // Check if action is allowed if creating access key for another user
+    // Check if action is explicitly denied if for self
+    let allowed = iam.iam_sys.IsAllowed(createServiceAccountArgs(iam, ldap, (&cred, owner), (&targetUser, condValues))).await;
+    if !allowed || rootOrSessionDenied(iam, &cred, &targetUser) {
+        return Err(c.fail(ErrAccessDenied));
+    }
+    let sessionPolicy = sessionPolicyOfCreateReq(c, &mut createReq)?;
+    let opts = newServiceAccountOpts {
+        accessKey: createReq.AccessKey.clone(),
+        secretKey: createReq.SecretKey.clone(),
+        name: createReq.Name.clone(),
+        description,
+        expiration: createReq.Expiration.clone(),
+        claims: serde_json::Map::new(),
+        sessionPolicy,
+        ..Default::default()
+    };
+    Ok(ServiceAccountRequest { cred, opts, createReq, targetUser })
+}
 
-    (ctx, cred, opts, createReq, targetUser, APIError::default())
+/// The arguments of the check of the creation action: it is only checked for explicit denies when the account is for
+/// the caller itself.
+fn createServiceAccountArgs(iam: &IamState, ldap: bool, caller: (&auth::Credentials, bool), target: (&str, HashMap<String, Vec<String>>)) -> policy::Args {
+    let (cred, owner) = caller;
+    let (targetUser, condValues) = target;
+    policy::Args {
+        AccountName: cred.AccessKey.clone(),
+        Groups: cred.Groups.clone(),
+        Action: policy::CreateServiceAccountAdminAction.into(),
+        ConditionValues: condValues,
+        IsOwner: owner,
+        Claims: cred.Claims.clone(),
+        DenyOnly: isSelfServiceAccountTarget(iam, ldap, cred, targetUser),
+        ..Default::default()
+    }
+}
+
+/// A credential with a session policy cannot create service accounts, and the root credentials are only managed by who
+/// may (unless an authorization plugin decides).
+fn rootOrSessionDenied(iam: &IamState, cred: &auth::Credentials, targetUser: &str) -> bool {
+    let effectiveTarget = if (targetUser == cred.AccessKey || targetUser == cred.ParentUser) && cred.ParentUser != "" { cred.ParentUser.as_str() } else { targetUser };
+    iam.authz_plugin().is_none() && (hasActiveSessionPolicy(cred) || (effectiveTarget == iam.active_cred.read().AccessKey && !canManageRootCredentials(iam, cred)))
 }
 
 // setReqInfoPolicyName will set the given policyName as a tag on the context's request info,
@@ -232,14 +242,6 @@ pub(super) fn json_MarshalIndent<T: Serialize>(v: &T, prefix: &str, indent: &str
     let mut ser = serde_json::Serializer::with_formatter(&mut buf, f);
     v.serialize(&mut ser)?;
     Ok(buf)
-}
-
-// json.NewEncoder(w).Encode(v): marshal + trailing newline
-pub(super) fn json_NewEncoder_Encode<T: Serialize>(w: &mut dyn ResponseWriter, v: &T) -> Result<()> {
-    let mut b = serde_json::to_vec(v)?;
-    b.push(b'\n');
-    let _ = w.Write(&b); // Go ignores the returned error
-    Ok(())
 }
 
 pub(super) fn io_ReadAll<R: Read>(mut rd: R) -> Result<Vec<u8>> {

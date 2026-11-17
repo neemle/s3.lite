@@ -3,6 +3,8 @@ use super::super::*;
 use crate::prelude::*;
 use std::io::Read;
 use crate::vendor::mux;
+use s3lite_time::Timestamp;
+use super::super::rest_kit::{AdminCall, AdminErr, AdminResult};
 use crate::vendor::net_http::Request;
 use crate::madmin;
 use crate::internal::auth;
@@ -194,187 +196,129 @@ impl adminAPIHandlers {
     // AddServiceAccountLDAP adds a new service account for provided LDAP username or DN
     //
     // PUT /minio/admin/v3/idp/ldap/add-service-account
-    pub async fn AddServiceAccountLDAP(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
-        let (ctx, cred, mut opts, createReq, mut targetUser, APIError) = commonAddServiceAccount(&self.auth(), r, true).await;
-        if APIError.Code != "" {
-            writeErrorResponseJSON(&ctx, w, APIError, &r.URL);
-            return;
-        }
+    pub async fn AddServiceAccountLDAP(&self, mut c: AdminCall) -> AdminResult {
+        let ServiceAccountRequest { cred, mut opts, createReq, mut targetUser } = commonAddServiceAccount(&mut c, true).await?;
 
         // fail if ldap is not enabled
         if !self.app.iam.iam_sys.LDAPConfig.read().Enabled() {
-            writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrAdminLDAPNotEnabled), &r.URL);
-            return;
+            return Err(c.fail(ErrAdminLDAPNotEnabled));
         }
-
-        // Find the user for the request sender (as it may be sent via a service
-        // account or STS account):
-        let requestorUser = cred.AccessKey.clone();
-        let mut requestorParentUser = cred.AccessKey.clone();
-        let requestorGroups = cred.Groups.clone();
-        let mut requestorIsDerivedCredential = false;
-        if cred.IsServiceAccount() || cred.IsTemp() {
-            requestorParentUser = cred.ParentUser.clone();
-            requestorIsDerivedCredential = true;
-        }
-
         // Check if we are creating svc account for request sender.
-        let isSvcAccForRequestor = targetUser == requestorUser || targetUser == requestorParentUser;
-
-        let mut targetGroups: Vec<String> = Vec::new();
-        let mut err: Option<Error>;
-
-        // If we are creating svc account for request sender, ensure that targetUser
-        // is a real user (i.e. not derived credentials).
-        if isSvcAccForRequestor {
-            if requestorIsDerivedCredential {
-                if requestorParentUser == "" {
-                    writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx,
-                        anyhow!("service accounts cannot be generated for temporary credentials without parent")), &r.URL);
-                    return;
-                }
-                targetUser = requestorParentUser.clone();
-            }
-            targetGroups = requestorGroups;
-
-            // Deny if the target user is not LDAP
-            let foundResult = match self.app.iam.iam_sys.LDAPConfig.read().GetValidatedDNForUsername(&targetUser) {
-                Ok(f) => f,
-                Err(err) => {
-                    writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
-                    return;
-                }
-            };
-            if foundResult.is_none() {
-                let err = anyhow!("Specified user does not exist on LDAP server");
-                let APIErr = errorCodes.ToAPIErrWithErr(ErrAdminNoSuchUser, Some(&err));
-                writeErrorResponseJSON(&ctx, w, APIErr, &r.URL);
-                return;
-            }
-
-            // In case of LDAP/OIDC we need to set `opts.claims` to ensure
-            // it is associated with the LDAP/OIDC user properly.
-            // The new credential's policy comes from the request, not the caller.
-            for (k, v) in cred.Claims.iter() {
-                if k == expClaim || k == policy::SessionPolicyName || k.as_str() == sessionPolicyNameExtracted.as_str() || *k == iamPolicyClaimNameSA() {
-                    continue;
-                }
-                opts.claims.insert(k.clone(), v.clone());
-            }
+        let targetGroups = if targetUser == cred.AccessKey || targetUser == requestorParentOf(&cred) {
+            self.ldapSelfTarget(&c, &cred, &mut targetUser, &mut opts)?
         } else {
-            // We still need to ensure that the target user is a valid LDAP user.
-            //
-            // The target user may be supplied as a (short) username or a DN.
-            // However, for now, we only support using the short username.
-
-            let isDN = self.app.iam.iam_sys.LDAPConfig.read().ParsesAsDN(&targetUser);
-            opts.claims.insert(ldapUserN.to_string(), targetUser.clone().into()); // simple username
-            let lookupResult: Option<xldap::DNSearchResult>;
-            let lookupUser = targetUser.clone();
-            let ldapConfig: &'static _ = &self.app.iam.iam_sys.LDAPConfig;
-            match ldapOffRuntime(ldapConfig, move |c| c.LookupUserDN(&lookupUser)).await {
-                Ok((lr, tg)) => {
-                    lookupResult = Some(lr);
-                    targetGroups = tg;
-                }
-                Err(err) => {
-                    // if not found, check if DN
-                    if err.to_string().to_lowercase().contains("user dn not found for:") {
-                        if isDN {
-                            // warn user that DNs are not allowed
-                            writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErrWithErr(ErrAdminLDAPExpectedLoginName, Some(&err)), &r.URL);
-                        } else {
-                            writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErrWithErr(ErrAdminNoSuchUser, Some(&err)), &r.URL);
-                        }
-                    }
-                    writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
-                    return;
-                }
-            }
-            let lookupResult = lookupResult.unwrap();
-            targetUser = lookupResult.NormDN.clone();
-            opts.claims.insert(ldapUser.to_string(), targetUser.clone().into()); // DN
-            opts.claims.insert(ldapActualUser.to_string(), lookupResult.ActualDN.clone().into());
-
-            // Check if this user or their groups have a policy applied.
-            let ldapPolicies = match self.app.iam.iam_sys.PolicyDBGet(&targetUser, &targetGroups).await {
-                Ok(p) => p,
-                Err(err) => {
-                    writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
-                    return;
-                }
-            };
-            if ldapPolicies.len() == 0 {
-                let err = anyhow!("No policy set for user `{}` or any of their groups: `{}`", opts.claims[ldapActualUser], targetGroups.join("`,`"));
-                writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErrWithErr(ErrAdminNoSuchUser, Some(&err)), &r.URL);
-                return;
-            }
-
-            // Add LDAP attributes that were looked up into the claims.
-            for (attribKey, attribValue) in lookupResult.Attributes.iter() {
-                opts.claims.insert(format!("{}{}", ldapAttribPrefix, attribKey), attribValue.clone().into());
-            }
-        }
-
-        let (newCred, updatedAt) = match self.app.iam.iam_sys.NewServiceAccount(&ctx, &targetUser, targetGroups.clone(), opts.clone()).await {
-            Ok(v) => v,
-            Err(err) => {
-                writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
-                return;
-            }
+            self.ldapOtherTarget(&c, &mut targetUser, &mut opts).await?
         };
 
-        let createResp = madmin::AddServiceAccountResp {
-            Credentials: madmin::Credentials {
-                AccessKey: newCred.AccessKey.clone(),
-                SecretKey: newCred.SecretKey.clone(),
-                Expiration: newCred.Expiration,
-                ..Default::default()
-            },
-        };
-
-        let data = match serde_json::to_vec(&createResp) {
-            Ok(d) => d,
-            Err(err) => {
-                writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, anyhow::Error::from(err)), &r.URL);
-                return;
-            }
-        };
-
-        let encryptedData = match madmin::EncryptData(&cred.SecretKey, &data) {
-            Ok(d) => d,
-            Err(err) => {
-                writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
-                return;
-            }
-        };
-
-        writeSuccessResponseJSON(w, &encryptedData);
+        let (newCred, updatedAt) = self.app.iam.iam_sys.NewServiceAccount(&c.ctx, &targetUser, targetGroups, opts.clone()).await.map_err(|err| c.fail_err(&err))?;
+        let encryptedData = ldapCreateReply(&cred, &newCred).map_err(|err| c.fail_err(&err))?;
 
         // Call hook for cluster-replication if the service account is not for a
         // root user.
         if newCred.ParentUser != self.app.iam.active_cred.read().AccessKey {
-            replLogIf(&ctx, self.app.repl.site_replication_sys.IAMChangeHook(madmin::SRIAMItem {
-                Type: madmin::SRIAMItemSvcAcc.into(),
-                SvcAccChange: Some(madmin::SRSvcAccChange {
-                    Create: Some(madmin::SRSvcAccCreate {
-                        Parent: newCred.ParentUser.clone(),
-                        AccessKey: newCred.AccessKey.clone(),
-                        SecretKey: newCred.SecretKey.clone(),
-                        Groups: newCred.Groups.clone(),
-                        Name: newCred.Name.clone(),
-                        Description: newCred.Description.clone(),
-                        Claims: opts.claims.clone().into_iter().collect(),
-                        SessionPolicy: madmin::SRSessionPolicy::from(createReq.Policy.clone()),
-                        Status: auth::AccountOn.to_string(),
-                        Expiration: createReq.Expiration,
-                        ..Default::default()
-                    }),
-                    ..Default::default()
-                }),
-                UpdatedAt: updatedAt,
-                ..Default::default()
-            }).await, &[]);
+            replLogIf(&c.ctx, self.app.repl.site_replication_sys.IAMChangeHook(ldapServiceAccountItem(&newCred, &opts, &createReq, updatedAt)).await, &[]);
         }
+        c.ok_bytes(encryptedData)
     }
+
+    /// The service account is for the requestor itself, which must be a real user (not a derived credential): its groups,
+    /// and the claims that associate the account with the LDAP/OIDC user. The target must exist on the LDAP server.
+    fn ldapSelfTarget(&self, c: &AdminCall, cred: &auth::Credentials, targetUser: &mut String, opts: &mut newServiceAccountOpts) -> std::result::Result<Vec<String>, AdminErr> {
+        // Find the user for the request sender (as it may be sent via a service account or STS account):
+        let requestorParentUser = requestorParentOf(cred);
+        if cred.IsServiceAccount() || cred.IsTemp() {
+            if requestorParentUser.is_empty() {
+                return Err(c.fail_err(&anyhow!("service accounts cannot be generated for temporary credentials without parent")));
+            }
+            *targetUser = requestorParentUser.to_string();
+        }
+        // Deny if the target user is not LDAP
+        let found = self.app.iam.iam_sys.LDAPConfig.read().GetValidatedDNForUsername(targetUser).map_err(|err| c.fail_err(&err))?;
+        if found.is_none() {
+            let err = anyhow!("Specified user does not exist on LDAP server");
+            return Err(c.fail_api(errorCodes.ToAPIErrWithErr(ErrAdminNoSuchUser, Some(&err))));
+        }
+        // In case of LDAP/OIDC we need to set `opts.claims` to ensure
+        // it is associated with the LDAP/OIDC user properly.
+        // The new credential's policy comes from the request, not the caller.
+        let skipped = |k: &String| k == expClaim || k == policy::SessionPolicyName || k.as_str() == sessionPolicyNameExtracted.as_str() || *k == iamPolicyClaimNameSA();
+        opts.claims.extend(cred.Claims.iter().filter(|(k, _)| !skipped(k)).map(|(k, v)| (k.clone(), v.clone())));
+        Ok(cred.Groups.clone())
+    }
+
+    /// The service account is for another user: the user must be a valid LDAP user (given by its login name, not a DN) with
+    /// a policy applied to it or its groups. The target becomes its DN, the claims carry what the LDAP server knows of it.
+    async fn ldapOtherTarget(&self, c: &AdminCall, targetUser: &mut String, opts: &mut newServiceAccountOpts) -> std::result::Result<Vec<String>, AdminErr> {
+        let isDN = self.app.iam.iam_sys.LDAPConfig.read().ParsesAsDN(targetUser);
+        opts.claims.insert(ldapUserN.to_string(), targetUser.clone().into()); // simple username
+        let lookupUser = targetUser.clone();
+        let ldapConfig: &'static _ = &self.app.iam.iam_sys.LDAPConfig;
+        let (lookupResult, targetGroups) = match ldapOffRuntime(ldapConfig, move |c| c.LookupUserDN(&lookupUser)).await {
+            Ok(found) => found,
+            // if not found, check if DN: warn user that DNs are not allowed
+            Err(err) if err.to_string().to_lowercase().contains("user dn not found for:") => {
+                let code = if isDN { ErrAdminLDAPExpectedLoginName } else { ErrAdminNoSuchUser };
+                return Err(c.fail_api(errorCodes.ToAPIErrWithErr(code, Some(&err))));
+            }
+            Err(err) => return Err(c.fail_err(&err)),
+        };
+        *targetUser = lookupResult.NormDN.clone();
+        opts.claims.insert(ldapUser.to_string(), targetUser.clone().into()); // DN
+        opts.claims.insert(ldapActualUser.to_string(), lookupResult.ActualDN.clone().into());
+
+        // Check if this user or their groups have a policy applied.
+        let ldapPolicies = self.app.iam.iam_sys.PolicyDBGet(targetUser, &targetGroups).await.map_err(|err| c.fail_err(&err))?;
+        if ldapPolicies.is_empty() {
+            let err = anyhow!("No policy set for user `{}` or any of their groups: `{}`", opts.claims[ldapActualUser], targetGroups.join("`,`"));
+            return Err(c.fail_api(errorCodes.ToAPIErrWithErr(ErrAdminNoSuchUser, Some(&err))));
+        }
+        // Add LDAP attributes that were looked up into the claims.
+        for (attribKey, attribValue) in lookupResult.Attributes.iter() {
+            opts.claims.insert(format!("{}{}", ldapAttribPrefix, attribKey), attribValue.clone().into());
+        }
+        Ok(targetGroups)
+    }
+}
+
+/// The site replication item that tells of a created service account.
+fn ldapServiceAccountItem(newCred: &auth::Credentials, opts: &newServiceAccountOpts, createReq: &madmin::AddServiceAccountReq, updatedAt: Timestamp) -> madmin::SRIAMItem {
+    madmin::SRIAMItem {
+        Type: madmin::SRIAMItemSvcAcc.into(),
+        SvcAccChange: Some(madmin::SRSvcAccChange {
+            Create: Some(madmin::SRSvcAccCreate {
+                Parent: newCred.ParentUser.clone(),
+                AccessKey: newCred.AccessKey.clone(),
+                SecretKey: newCred.SecretKey.clone(),
+                Groups: newCred.Groups.clone(),
+                Name: newCred.Name.clone(),
+                Description: newCred.Description.clone(),
+                Claims: opts.claims.clone().into_iter().collect(),
+                SessionPolicy: madmin::SRSessionPolicy::from(createReq.Policy.clone()),
+                Status: auth::AccountOn.to_string(),
+                Expiration: createReq.Expiration,
+                ..Default::default()
+            }),
+            ..Default::default()
+        }),
+        UpdatedAt: updatedAt,
+        ..Default::default()
+    }
+}
+
+/// The user a credential acts for: its parent for service accounts and STS credentials, else itself.
+fn requestorParentOf(cred: &auth::Credentials) -> &str {
+    if cred.IsServiceAccount() || cred.IsTemp() { &cred.ParentUser } else { &cred.AccessKey }
+}
+
+/// The reply of a created service account: its credentials, encrypted with the secret key of the caller.
+fn ldapCreateReply(cred: &auth::Credentials, newCred: &auth::Credentials) -> Result<Vec<u8>> {
+    let createResp = madmin::AddServiceAccountResp {
+        Credentials: madmin::Credentials {
+            AccessKey: newCred.AccessKey.clone(),
+            SecretKey: newCred.SecretKey.clone(),
+            Expiration: newCred.Expiration,
+            ..Default::default()
+        },
+    };
+    madmin::EncryptData(&cred.SecretKey, &serde_json::to_vec(&createResp)?)
 }
