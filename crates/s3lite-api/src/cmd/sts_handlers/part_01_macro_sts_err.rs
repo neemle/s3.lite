@@ -245,38 +245,6 @@ pub fn apiToSTSError(authErr: APIErrorCode) -> STSErrorCode {
     ErrSTSAccessDenied
 }
 
-/// Authenticates an AssumeRole request: its SigV4 signature (the hash of the body that was read is part of it) and the
-/// caller, who must not be a temporary account or a service account, and must not bring a session token.
-pub async fn checkAssumeRoleAuth(auth: &AuthCtx<'_>, c: &AdminCall, body: &Bytes) -> (auth::Credentials, APIErrorCode) {
-    let mut r = c.sts_shim(body, None);
-    if !isRequestSignatureV4(&r) {
-        return (auth::Credentials::default(), ErrAccessDenied);
-    }
-
-    let siteRegion = auth.cfg.site.read().Region();
-    let s3Err = isReqAuthenticatedWith(auth, &c.ctx, &mut r, &siteRegion, serviceSTS).await;
-    if s3Err != ErrNone {
-        return (auth::Credentials::default(), s3Err);
-    }
-
-    let (user, _, s3Err) = getReqAccessKeyV4With(auth, &r, &auth.cfg.site.read().Region(), serviceSTS).await;
-    if s3Err != ErrNone {
-        return (auth::Credentials::default(), s3Err);
-    }
-
-    // Temporary credentials or Service accounts cannot generate further temporary credentials.
-    if user.IsTemp() || user.IsServiceAccount() {
-        return (auth::Credentials::default(), ErrAccessDenied);
-    }
-
-    // Session tokens are not allowed in STS AssumeRole requests.
-    if getSessionToken(&r) != "" {
-        return (auth::Credentials::default(), ErrAccessDenied);
-    }
-
-    (user, ErrNone)
-}
-
 // stsLDAPLoginRateLimiter throttles LDAP STS logins per source IP. It does not
 // bucket by username on purpose: a username-keyed bucket is shared across all
 // sources, so a single client sending bad-password attempts for a known account

@@ -173,13 +173,7 @@ async fn the_old_routes_are_gone() {
 /// A call as the route table would hand it to a handler.
 fn call(app: &'static AppState, method: &str, uri: &str, vars: &[(&str, &str)]) -> AdminCall {
     let req = http::Request::builder().method(method).uri(uri).body(Body::empty()).unwrap();
-    AdminCall {
-        app,
-        api: "Test",
-        r: RestReq::new(req),
-        ctx: Ctx::background(),
-        vars: vars.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
-    }
+    AdminCall::new(app, "Test", RestReq::new(req), (Ctx::background(), vars.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()))
 }
 
 async fn failure(r: Result<axum::response::Response, AdminErr>) -> (u16, String) {

@@ -127,7 +127,7 @@ async fn anonymous_may(cx: &Cx, bucket: &str, action: policy::Action) -> bool {
     let args = policy::BucketPolicyArgs {
         Action: action,
         BucketName: bucket.to_string(),
-        ConditionValues: getConditionValues(&cx.state.iam, &cx.shim, "", &auth::AnonymousCredentials()),
+        ConditionValues: getConditionValues(&cx.state.iam, &cx.head, "", &auth::AnonymousCredentials()),
         IsOwner: false,
         ..Default::default()
     };

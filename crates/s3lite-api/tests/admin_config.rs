@@ -84,7 +84,7 @@ fn call(method: &str, uri: &str, length: Option<usize>) -> AdminCall {
     if let Some(n) = length {
         b = b.header("content-length", n);
     }
-    AdminCall { app: fresh(), api: "Test", r: RestReq::new(b.body(Body::empty()).unwrap()), ctx: s3lite_ctx::Ctx::background(), vars: Default::default() }
+    AdminCall::new(fresh(), "Test", RestReq::new(b.body(Body::empty()).unwrap()), (s3lite_ctx::Ctx::background(), Default::default()))
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -26,7 +26,7 @@ impl kmsAPIHandlers {
     /// The caller of a request for which the action was already checked, and whether it is the owner: what the checks of
     /// the action on a key name need.
     async fn caller(&self, c: &AdminCall) -> std::result::Result<(auth::Credentials, bool), AdminErr> {
-        let (cred, owner, s3Err) = validateAdminSignatureWith(&c.auth_ctx(), &c.ctx, &mut c.shim(), "").await;
+        let (cred, owner, s3Err) = validateAdminSignatureWith(&c.auth_ctx(), &c.ctx, &c.head, "").await;
         if s3Err != ErrNone {
             return Err(c.fail(s3Err));
         }
@@ -68,7 +68,7 @@ impl kmsAPIHandlers {
         let keyID = c.form("key-id");
         // Ensure policy allows the user to create this key name
         let (cred, owner) = self.caller(&c).await?;
-        if !self.checkKMSActionAllowed(&c.shim(), (owner, &cred), policy::KMSCreateKeyAction, &keyID).await {
+        if !self.checkKMSActionAllowed(&c.head, (owner, &cred), policy::KMSCreateKeyAction, &keyID).await {
             return Err(c.fail(ErrAccessDenied));
         }
         gkms.CreateKey(&kms::CreateKeyRequest { Name: keyID }).await.map_err(|err| c.fail_err(&err))?;
@@ -84,10 +84,9 @@ impl kmsAPIHandlers {
         let (allKeys, _) = gkms.ListKeys(&mut kms::ListRequest { Prefix: c.form("pattern"), ..Default::default() }).await.map_err(|err| c.fail_err(&err))?;
         let (cred, owner) = self.caller(&c).await?;
         // For each key name, check whether the policy grants permission for the user to list it; keep the allowed keys.
-        let shim = c.shim();
         let mut allowed = Vec::with_capacity(allKeys.len());
         for key in allKeys {
-            if self.checkKMSActionAllowed(&shim, (owner, &cred), policy::KMSListKeysAction, &key.Name).await {
+            if self.checkKMSActionAllowed(&c.head, (owner, &cred), policy::KMSListKeysAction, &key.Name).await {
                 allowed.push(key);
             }
         }
@@ -101,7 +100,7 @@ impl kmsAPIHandlers {
         let keyID = Some(c.form("key-id")).filter(|k| !k.is_empty()).unwrap_or_else(|| gkms.DefaultKey.clone());
         // Ensure policy allows the user to get this key's status
         let (cred, owner) = self.caller(&c).await?;
-        if !self.checkKMSActionAllowed(&c.shim(), (owner, &cred), policy::KMSKeyStatusAction, &keyID).await {
+        if !self.checkKMSActionAllowed(&c.head, (owner, &cred), policy::KMSKeyStatusAction, &keyID).await {
             return Err(c.fail(ErrAccessDenied));
         }
         let mut response = admin_types::KMSKeyStatus { KeyID: keyID.clone(), ..Default::default() };
@@ -138,13 +137,13 @@ pub struct versionResponse {
 
 // checkKMSActionAllowed checks for authorization for a specific action on a resource.
 impl kmsAPIHandlers {
-    pub async fn checkKMSActionAllowed(&self, r: &crate::vendor::net_http::Request, who: (bool, &auth::Credentials), action: policy::KMSAction, resource: &str) -> bool {
+    pub async fn checkKMSActionAllowed(&self, head: &ReqHead, who: (bool, &auth::Credentials), action: policy::KMSAction, resource: &str) -> bool {
         let (owner, cred) = who;
         self.app.iam.iam_sys.IsAllowed(policy::Args {
             AccountName: cred.AccessKey.clone(),
             Groups: cred.Groups.clone(),
             Action: policy::Action::from(action),
-            ConditionValues: getConditionValues(&self.app.iam, r, "", cred),
+            ConditionValues: getConditionValues(&self.app.iam, head, "", cred),
             IsOwner: owner,
             Claims: cred.Claims.clone(),
             BucketName: resource.to_string(), // overloading BucketName as that's what the policy engine uses to assemble a Resource.

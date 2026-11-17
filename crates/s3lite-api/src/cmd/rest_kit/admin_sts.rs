@@ -1,7 +1,7 @@
 //! The kit of the STS handlers: the AWS STS API is not part of the administration API, it keeps its own endpoint (`POST /` on
 //! the S3 endpoint) and its own formats: the request is a form (query and body), the replies are XML (the STS error format of
 //! `stsErrorBody`), and the audit entry carries the claims of the credentials the handler made.
-use super::admin::{AdminCall, AdminErr, AdminResult, audit, request_context, standard_headers};
+use super::admin::{AdminCall, AdminErr, AdminResult, audit, logger_request, request_context, standard_headers};
 use super::reply::set_header;
 use super::req::RestReq;
 use super::routes::Native;
@@ -34,8 +34,8 @@ where
             let (started, clock) = (Timestamp::now(), Instant::now());
             let requestID = mustGetRequestID(started);
             let ctx = request_context(api, &r, &vars, &requestID);
-            let call = AdminCall { app, api, r, ctx: ctx.clone(), vars };
-            let shim = call.shim();
+            let shim = logger_request(&r, &vars, &ctx);
+            let call = AdminCall::new(app, api, r, (ctx.clone(), vars));
             let (result, claims) = f(call).await;
             let mut resp = match result {
                 Ok(resp) | Err(AdminErr(resp)) => resp,
@@ -100,17 +100,6 @@ impl AdminCall {
     pub async fn sts_read_form(&mut self) -> std::result::Result<url::Values, AdminErr> {
         let body = self.sts_body().await.map_err(|err| self.sts_fail(ErrSTSInvalidParameterValue, &err))?;
         self.sts_form(&body).map_err(|err| self.sts_fail(ErrSTSInvalidParameterValue, &err))
-    }
-
-    /// The request as the shim sees it for the helpers shared with the S3 handlers: the head, the body that was read and the
-    /// form (when it is parsed).
-    pub fn sts_shim(&self, body: &Bytes, form: Option<&url::Values>) -> crate::vendor::net_http::Request {
-        let mut shim = self.shim();
-        shim.Body = crate::vendor::net_http::Body::from_bytes(body.to_vec());
-        if let Some(form) = form {
-            shim.Form = form.clone();
-        }
-        shim
     }
 
     /// The id of the request, as the replies and the logs name it.

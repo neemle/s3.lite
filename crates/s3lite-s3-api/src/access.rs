@@ -109,7 +109,7 @@ impl S3Access for IamAccess {
 /// The context of the operation: the request info carries the API name of the old handlers, the request id and the target.
 fn prepare(call: &Call, op: &str, target: (&str, &str)) -> Prepared {
     let ctx = new_ctx(api_name(op), target, &call.shim, Some(call.id.clone()));
-    Prepared { ctx, shim: call.shim.clone(), state: call.state }
+    Prepared { ctx, shim: call.shim.clone(), head: call.head.clone(), state: call.state }
 }
 
 fn split(path: &S3Path) -> (String, String) {

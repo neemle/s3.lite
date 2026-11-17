@@ -105,7 +105,7 @@ pub async fn policyExistingObjectTagsWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Req
             Ok(p) => p,
             Err(err) => return Vec::new(),
         };
-        let values = getConditionValues(auth.iam, r, &reqInfo.Region.get(), &auth::AnonymousCredentials());
+        let values = getConditionValues(auth.iam, &ReqHead::from_shim(r), &reqInfo.Region.get(), &auth::AnonymousCredentials());
         let mut fromSet: Vec<HashMap<String, String>> = Vec::new();
         for st in p.Statements.iter() {
             let mut matchSt = st.clone();
@@ -117,7 +117,7 @@ pub async fn policyExistingObjectTagsWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Req
         }
         allows.push(fromSet);
     } else if auth.iam.authz_plugin().is_none() && auth.iam.iam_sys.Initialized() {
-        let values = getConditionValues(auth.iam, r, "", &reqInfo.Cred.get());
+        let values = getConditionValues(auth.iam, &ReqHead::from_shim(r), "", &reqInfo.Cred.get());
         let policySets = auth.iam.iam_sys.unreadTagPolicySets(&reqInfo.Cred.get()).await;
         for policies in policySets.iter() {
             let mut fromSet: Vec<HashMap<String, String>> = Vec::new();

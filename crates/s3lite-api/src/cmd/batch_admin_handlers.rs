@@ -117,7 +117,7 @@ impl adminAPIHandlers {
 
     // StartBatchJob - POST /api/v1/batch/jobs: queue a new job for execution
     pub async fn StartBatchJob(&self, mut c: AdminCall) -> AdminResult {
-        let (objectAPI, creds) = validateBatchJobAdminReq(self.app, &c.ctx, &mut c.shim()).await.map_err(|err| c.fail_api(err))?;
+        let (objectAPI, creds) = validateBatchJobAdminReq(self.app, &c.ctx, &c.head).await.map_err(|err| c.fail_api(err))?;
         let buf = c.body(4 * units::MIB as usize).await?;
         let mut job = parseBatchJob(&buf).map_err(|err| c.fail_api(err))?;
         self.authorizeBatchJob(&c, &creds, &mut job).await?;

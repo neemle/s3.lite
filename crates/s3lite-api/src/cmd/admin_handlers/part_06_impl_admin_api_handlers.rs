@@ -95,17 +95,13 @@ impl adminAPIHandlers {
 /// Whether the caller may read and write the bucket: the two answers of the policy for GetObject and PutObject.
 pub async fn isAllowedRWAccess(app: &'static AppState, c: &AdminCall, cred: &auth::Credentials, bucketName: &str) -> (bool, bool) {
     let owner = cred.AccessKey == app.iam.active_cred.read().AccessKey;
-    let mut shim = c.shim();
-    // The values for the "s3:prefix" and "s3:delimiter" policy conditionals.
-    shim.Header.Set("prefix", "");
-    shim.Header.Set("delimiter", SlashSeparator);
     let allowed = async |action: policy::Action| {
         app.iam.iam_sys.IsAllowed(policy::Args {
             AccountName: cred.AccessKey.clone(),
             Groups: cred.Groups.clone(),
             Action: action,
             BucketName: bucketName.to_string(),
-            ConditionValues: getConditionValues(&app.iam, &shim, "", cred),
+            ConditionValues: getConditionValues(&app.iam, &c.head, "", cred),
             IsOwner: owner,
             ObjectName: "".to_string(),
             Claims: cred.Claims.clone(),

@@ -93,9 +93,7 @@ pub async fn getServerInfo(app: &'static AppState, ctx: &Ctx, pools: bool, metri
     let notifyTarget = fetchLambdaInfo(app);
 
     let endpointsSnap = app.rt.endpoints.read().clone();
-    // The helper shared with the peer API and the metrics takes the request head; only its host is read.
-    let head = host.map(|host| crate::vendor::net_http::Request { Host: host.to_string(), ..Default::default() });
-    let local = getLocalServerProperty(app, endpointsSnap, head.as_ref(), metrics).await;
+    let local = getLocalServerProperty(app, endpointsSnap, host, metrics).await;
     let mut servers = app.notify.notification_sys.ServerInfo(ctx, metrics).await;
     servers.push(local);
 

@@ -12,23 +12,16 @@ impl AdminCall {
     /// Returns the token without the node index, and the reply of the other node when one was produced: its answer, or with
     /// `return_err` the error of the failed proxying. `None` when the token points to this node (or to none).
     pub async fn proxy_by_token(&self, token: &str, body: Bytes, return_err: bool) -> (String, Option<Response>) {
-        let mut shim = self.shim();
-        shim.ContentLength = i64::try_from(body.len()).unwrap_or(-1);
-        shim.Body = crate::vendor::net_http::Body::from_bytes(body.to_vec());
-        let mut w = crate::vendor::net_http::BufferedResponseWriter::default();
         let pc = ProxyCtx { rt: &self.app.rt, ctx: &self.ctx };
-        let (subToken, _, _) = proxyRequestByToken(&pc, &mut w, &mut shim, token, return_err).await;
-        (subToken, w.wroteHeader.then(|| buffered_reply(w)))
+        let (subToken, reply) = proxyHeadByToken(&pc, &self.head, &body, token, return_err).await;
+        (subToken, reply.map(buffered_reply))
     }
 
     /// Sends the request to the node with the index in the proxy endpoints (another node only). The reply of that node
     /// when the proxying worked.
     pub async fn proxy_by_node(&self, node: i32, return_err: bool) -> Option<Response> {
-        let mut shim = self.shim();
-        let mut w = crate::vendor::net_http::BufferedResponseWriter::default();
         let pc = ProxyCtx { rt: &self.app.rt, ctx: &self.ctx };
-        let (proxied, success) = proxyRequestByNodeIndex(&pc, &mut w, &mut shim, node, return_err).await;
-        (proxied && success).then(|| buffered_reply(w))
+        proxyHeadByNodeIndex(&pc, &self.head, node, return_err).await.map(buffered_reply)
     }
 
     /// Sends the request to another node with the host name. The reply of that node when the proxying worked.
@@ -43,15 +36,13 @@ impl AdminCall {
     }
 }
 
-/// The reply a shim writer collected.
-fn buffered_reply(w: crate::vendor::net_http::BufferedResponseWriter) -> Response {
-    let mut resp = Response::new(Body::from(w.Body));
-    *resp.status_mut() = u16::try_from(w.Code).ok().and_then(|c| StatusCode::from_u16(c).ok()).unwrap_or(StatusCode::BAD_GATEWAY);
-    for (k, vs) in w.HeaderMap.iter() {
-        for v in vs {
-            if let (Ok(n), Ok(v)) = (HeaderName::from_bytes(k.as_bytes()), HeaderValue::from_str(v)) {
-                resp.headers_mut().append(n, v);
-            }
+/// The reply of another node as a response.
+fn buffered_reply(reply: ProxiedReply) -> Response {
+    let mut resp = Response::new(Body::from(reply.body));
+    *resp.status_mut() = u16::try_from(reply.status).ok().and_then(|c| StatusCode::from_u16(c).ok()).unwrap_or(StatusCode::BAD_GATEWAY);
+    for (k, v) in &reply.headers {
+        if let (Ok(n), Ok(v)) = (HeaderName::from_bytes(k.as_bytes()), HeaderValue::from_str(v)) {
+            resp.headers_mut().append(n, v);
         }
     }
     resp

@@ -79,7 +79,7 @@ async fn open(rd: &Read) -> anyhow::Result<GetObjectReader> {
 
 /// The object layer calls this with the stored info before it opens the data; true stops the read, the gate keeps why.
 fn precondition_fn(rd: &Read, gate: Arc<Gate>) -> CheckPreconditionFn {
-    let (cx, opts) = (Cx { ctx: rd.cx.ctx.clone(), shim: rd.cx.shim.clone(), objects: rd.cx.objects.clone(), state: rd.cx.state }, rd.opts.clone());
+    let (cx, opts) = (Cx { ctx: rd.cx.ctx.clone(), shim: rd.cx.shim.clone(), head: rd.cx.head.clone(), objects: rd.cx.objects.clone(), state: rd.cx.state }, rd.opts.clone());
     let cx = Arc::new(cx);
     Arc::new(move |oi: ObjectInfo| -> futures::future::BoxFuture<'static, bool> {
         let (cx, opts, gate) = (cx.clone(), opts.clone(), gate.clone());

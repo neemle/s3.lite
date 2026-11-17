@@ -30,7 +30,7 @@ pub async fn siteCallerSecret(app: &'static AppState, access_key: &str, action: 
             AccountName: cred.AccessKey.clone(),
             Groups: cred.Groups.clone(),
             Action: policy::Action::from(action),
-            ConditionValues: getConditionValues(auth.iam, &head, "", &cred),
+            ConditionValues: getConditionValues(auth.iam, &ReqHead::from_shim(&head), "", &cred),
             IsOwner: owner,
             Claims: cred.Claims.clone(),
             ..Default::default()

@@ -18,7 +18,7 @@ use super::*;
 
 impl NotificationSys {
     // GetLocks - makes GetLocks RPC call on all peers.
-    pub async fn GetLocks(&self, ctx: &Ctx, r: &http::Request) -> Vec<Option<PeerLocks>> {
+    pub async fn GetLocks(&self, ctx: &Ctx, host: &str) -> Vec<Option<PeerLocks>> {
         let sys = self;
         let locksResp: Arc<Mutex<Vec<Option<PeerLocks>>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
         let g = errgroup::WithNErrs(sys.peerClients.len());
@@ -45,7 +45,7 @@ impl NotificationSys {
         }
         let mut locksResp = std::mem::take(&mut *locksResp.lock().unwrap());
         locksResp.push(Some(PeerLocks {
-            Addr: getHostName(&self.app.rt, r),
+            Addr: getHostName(&self.app.rt, host),
             Locks: self.app.infra.lock_server.DupLockMap(),
         }));
         locksResp

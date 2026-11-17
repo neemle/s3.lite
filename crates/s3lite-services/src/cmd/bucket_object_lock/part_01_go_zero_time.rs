@@ -207,7 +207,7 @@ pub async fn isRetentionActionAllowed(iam: &IamState, action: policy::Action, bu
         return false;
     }
     let Ok(t) = objectlock::UTCNowNTP() else { return false };
-    let mut conditions = getConditionValues(iam, r, "", cred);
+    let mut conditions = getConditionValues(iam, &ReqHead::from_shim(r), "", cred);
     conditions.insert("object-lock-mode".to_string(), vec![objRetention.Mode.to_string()]);
     let until = objRetention.RetainUntilDate.Time.unwrap_or_else(goZeroTime);
     conditions.insert("object-lock-retain-until-date".to_string(), vec![until.to_rfc3339_opts(SecondsFormat::Secs, true)]);

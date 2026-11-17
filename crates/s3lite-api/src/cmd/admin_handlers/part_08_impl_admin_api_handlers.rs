@@ -48,7 +48,7 @@ impl adminAPIHandlers {
     // The handler sends http trace to the connected HTTP client.
     pub async fn TraceHandler(&self, c: AdminCall) -> AdminResult {
         // Validate request signature.
-        let (_, adminAPIErr) = checkAdminRequestAuthWith(&self.auth(), &c.ctx, &mut c.shim(), policy::TraceAdminAction, "").await;
+        let (_, adminAPIErr) = checkAdminRequestAuthWith(&self.auth(), &c.ctx, &c.head, policy::TraceAdminAction, "").await;
         if adminAPIErr != ErrNone {
             return Err(c.fail(adminAPIErr));
         }

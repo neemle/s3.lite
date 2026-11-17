@@ -90,19 +90,16 @@ fn output(cx: &Cx, page: &Paging, all: Vec<BucketInfo>) -> ListBucketsOutput {
     }
 }
 
-/// The buckets the policies of the caller let it list (or locate) when it may not list all of them. The conditions of such a
-/// policy see the listing of the whole namespace (`s3:prefix` empty, `s3:delimiter` the slash).
+/// The buckets the policies of the caller let it list (or locate) when it may not list all of them. The request carries no
+/// `prefix` or `delimiter`, so the conditions of such a policy see no value of `s3:prefix` and `s3:delimiter`.
 async fn visible(cx: &Cx, caller: &Caller, all: Vec<BucketInfo>) -> Vec<BucketInfo> {
     let Some(iam) = cx.state.iam.iam_sys.read().clone() else { return Vec::new() };
-    let mut shim = cx.shim.clone();
-    shim.Header.Set("prefix", "");
-    shim.Header.Set("delimiter", "/");
     let args = |bucket: &str, action: policy::Action| policy::Args {
         AccountName: caller.cred.AccessKey.clone(),
         Groups: caller.cred.Groups.clone(),
         Action: action,
         BucketName: bucket.to_string(),
-        ConditionValues: getConditionValues(&cx.state.iam, &shim, "", &caller.cred),
+        ConditionValues: getConditionValues(&cx.state.iam, &cx.head, "", &caller.cred),
         IsOwner: caller.owner,
         ObjectName: String::new(),
         Claims: caller.cred.Claims.clone(),

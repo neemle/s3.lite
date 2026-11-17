@@ -18,10 +18,10 @@ fn residentSetBytes() -> u64 {
 
 // getLocalServerProperty - returns admin_types.ServerProperties for only the
 // local endpoints from given list of endpoints
-pub async fn getLocalServerProperty(app: &AppState, endpointServerPools: EndpointServerPools, r: Option<&http::Request>, metrics: bool) -> admin_types::ServerProperties {
+pub async fn getLocalServerProperty(app: &AppState, endpointServerPools: EndpointServerPools, host: Option<&str>, metrics: bool) -> admin_types::ServerProperties {
     let mut addr = app.rt.local_node_name.read().clone();
-    if let Some(r) = r {
-        addr = r.Host.clone();
+    if let Some(host) = host {
+        addr = host.to_string();
     }
     if app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
         addr = app.rt.local_node_name.read().clone();

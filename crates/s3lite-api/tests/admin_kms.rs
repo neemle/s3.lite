@@ -84,7 +84,7 @@ async fn only_the_admin_surface_is_a_management_surface() {
 async fn a_handler_called_directly_answers_the_same_error() {
     let h = kmsAPIHandlers { app: fresh() };
     let req = http::Request::builder().method("GET").uri(format!("{A}/version")).body(Body::empty()).unwrap();
-    let c = AdminCall { app: h.app, api: "Test", r: RestReq::new(req), ctx: s3lite_ctx::Ctx::background(), vars: Default::default() };
+    let c = AdminCall::new(h.app, "Test", RestReq::new(req), (s3lite_ctx::Ctx::background(), Default::default()));
     let AdminErr(resp) = h.KMSVersionHandler(c).await.err().expect("an error reply");
     assert_eq!(resp.status().as_u16(), 503);
     let body = axum::body::to_bytes(resp.into_body(), 1 << 20).await.unwrap();

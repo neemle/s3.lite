@@ -32,40 +32,6 @@ impl IntoAdminActions for &[policy::AdminAction] {
     fn into_actions(self) -> Vec<policy::AdminAction> { self.to_vec() }
 }
 
-// validateAdminReq will validate request against and return whether it is allowed.
-// If any of the supplied actions are allowed it will be successful.
-// If nil ObjectLayer is returned, the operation is not permitted.
-// When nil ObjectLayer has been returned an error has always been sent to w.
-pub async fn validateAdminReq(ctx: &Ctx, w: &mut dyn xhttp::ResponseWriter, r: &mut Request, actions: impl IntoAdminActions) -> (Option<Arc<dyn ObjectLayer>>, auth::Credentials) {
-    let actions = actions.into_actions();
-    // Get current object layer instance.
-    let objectAPI = newObjectLayerFn();
-    if objectAPI.is_none() || app().notify.notification_sys.is_none() {
-        writeErrorResponseJSON(ctx, w, errorCodes.ToAPIErr(ErrServerNotInitialized), &r.URL);
-        return (None, auth::Credentials::default());
-    }
-
-    for action in actions.iter() {
-        // Validate request signature.
-        let (cred, adminAPIErr) = checkAdminRequestAuth(ctx, r, action.clone(), "").await;
-        match adminAPIErr {
-            ErrNone => {
-                return (objectAPI, cred);
-            }
-            ErrAccessDenied => {
-                // Try another
-                continue;
-            }
-            _ => {
-                writeErrorResponseJSON(ctx, w, errorCodes.ToAPIErr(adminAPIErr), &r.URL);
-                return (None, cred);
-            }
-        }
-    }
-    writeErrorResponseJSON(ctx, w, errorCodes.ToAPIErr(ErrAccessDenied), &r.URL);
-    (None, auth::Credentials::default())
-}
-
 pub use s3lite_types::reloc::usage::AdminError;
 
 pub fn toAdminAPIErr(ctx: &Ctx, err: impl std::borrow::Borrow<Error>) -> APIError {

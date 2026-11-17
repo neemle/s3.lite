@@ -42,9 +42,16 @@ pub struct AdminCall {
     pub ctx: Ctx,
     /// Path and query variables captured by the route.
     pub vars: StdHashMap<String, String>,
+    /// The head of the request as plain data (authentication and the policy condition values read it).
+    pub head: ReqHead,
 }
 
 impl AdminCall {
+    pub fn new(app: &'static AppState, api: &'static str, r: RestReq, (ctx, vars): (Ctx, StdHashMap<String, String>)) -> AdminCall {
+        let head = r.head();
+        AdminCall { app, api, r, ctx, vars, head }
+    }
+
     /// A query parameter (first value), else the route variable of that name, else "".
     pub fn form(&self, key: &str) -> String {
         Some(self.r.form(key)).filter(|v| !v.is_empty()).unwrap_or_else(|| self.var(key))
@@ -60,17 +67,9 @@ impl AdminCall {
         AuthCtx::of(self.app)
     }
 
-    /// The request as the shim sees it, for the helpers shared with the S3 handlers that still take it (head only).
-    pub fn shim(&self) -> crate::vendor::net_http::Request {
-        let mut shim = self.r.to_shim();
-        shim.muxVars = self.vars.clone().into_iter().collect();
-        shim.SetContext(self.ctx.clone());
-        shim
-    }
-
     /// The claims of the session token of the request.
     pub fn claims(&self) -> HashMap<String, serde_json::Value> {
-        mustGetClaimsFromTokenWith(&self.auth_ctx(), &self.shim())
+        mustGetClaimsFromHeadWith(&self.auth_ctx(), &self.head)
     }
 
     /// Reads the request body, at most `limit` bytes.
@@ -86,7 +85,7 @@ impl AdminCall {
         };
         let authCtx = self.auth_ctx();
         for action in actions.into_actions() {
-            let (cred, err) = checkAdminRequestAuthWith(&authCtx, &self.ctx, &mut self.shim(), action, "").await;
+            let (cred, err) = checkAdminRequestAuthWith(&authCtx, &self.ctx, &self.head, action, "").await;
             match err {
                 ErrNone => return Ok((objectAPI, cred)),
                 ErrAccessDenied => continue, // try another
@@ -203,9 +202,9 @@ where
             let api = name.rsplit('.').next().unwrap_or(name);
             let api = api.strip_suffix("Handler").unwrap_or(api);
             let ctx = request_context(api, &r, &vars, &requestID);
-            let call = AdminCall { app, api, r, ctx: ctx.clone(), vars };
-            let shim = call.shim();
-            let claims = mustGetClaimsFromTokenWith(&AuthCtx::of(app), &shim);
+            let shim = logger_request(&r, &vars, &ctx);
+            let call = AdminCall::new(app, api, r, (ctx.clone(), vars));
+            let claims = mustGetClaimsFromHeadWith(&AuthCtx::of(app), &call.head);
             let mut resp = match f(call).await {
                 Ok(resp) | Err(AdminErr(resp)) => resp,
             };
@@ -215,6 +214,15 @@ where
             resp
         })
     })
+}
+
+/// The request as the loggers read it (they still take the shim request): the head, with the route variables and the context
+/// of the call.
+pub(super) fn logger_request(r: &RestReq, vars: &StdHashMap<String, String>, ctx: &Ctx) -> crate::vendor::net_http::Request {
+    let mut shim = r.to_shim();
+    shim.muxVars = vars.clone().into_iter().collect();
+    shim.SetContext(ctx.clone());
+    shim
 }
 
 /// The request context of a call: the request info (API name, request id, caller address, host, bucket and object of the

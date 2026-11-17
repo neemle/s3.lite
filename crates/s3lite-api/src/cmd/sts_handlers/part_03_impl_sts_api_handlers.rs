@@ -66,7 +66,7 @@ impl stsAPIHandlers {
         // Check auth here (the form is parsed after it), but return failure only after we are able to validate that it is a
         // valid STS request, so that we are able to send an appropriate audit log.
         let body = c.sts_body().await.map_err(|err| c.sts_fail(ErrSTSInvalidParameterValue, &err))?;
-        let (user, apiErrCode) = checkAssumeRoleAuth(&self.auth(), &c, &body).await;
+        let (user, apiErrCode) = signedSTSCaller(&self.auth(), &c.ctx, &c.head, &body).await;
         let form = c.sts_form(&body).map_err(|err| c.sts_fail(ErrSTSInvalidParameterValue, &err))?;
         checkSTSVersion(&c, &form)?;
         checkSTSAction(&c, &form.Get(stsAction), &[assumeRole])?;

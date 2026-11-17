@@ -29,7 +29,7 @@ impl AdminCall {
         if newObjectLayerFn().is_none() || self.app.notify.notification_sys.is_none() {
             return Err(self.fail(ErrServerNotInitialized));
         }
-        let (cred, owner, s3Err) = validateAdminSignatureWith(&self.auth_ctx(), &self.ctx, &mut self.shim(), "").await;
+        let (cred, owner, s3Err) = validateAdminSignatureWith(&self.auth_ctx(), &self.ctx, &self.head, "").await;
         if s3Err != ErrNone {
             return Err(self.fail(s3Err));
         }
@@ -42,7 +42,7 @@ impl AdminCall {
             AccountName: cred.AccessKey.clone(),
             Groups: cred.Groups.clone(),
             Action: action.into(),
-            ConditionValues: getConditionValues(&self.app.iam, &self.shim(), "", cred),
+            ConditionValues: getConditionValues(&self.app.iam, &self.head, "", cred),
             IsOwner: owner,
             Claims: cred.Claims.clone(),
             ..Default::default()

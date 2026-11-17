@@ -171,7 +171,7 @@ impl adminAPIHandlers {
                 let _ = respTx.send(healResp { respBytes, apiErr, ..Default::default() }).await;
             });
         } else if hip.clientToken.is_empty() {
-            let source = handlers::GetSourceIP(&c.shim());
+            let source = c.head.source_ip();
             let nh = newHealSequence(app, GlobalContext.clone(), &hip.bucket, &hip.objPrefix, &source, hip.hs.clone(), hip.forceStart);
             tokio::spawn(async move {
                 let (respBytes, apiErr, errBody) = app.heal.all_heal_state.LaunchNewHealSequence(&app.rt, nh, objectAPI).await;

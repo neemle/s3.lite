@@ -10,7 +10,7 @@ impl AdminCall {
     /// Authenticates the request (SigV4) for one action without asking for the object layer: the credentials of the caller
     /// when the action is allowed, the JSON error of the denial otherwise.
     pub async fn auth_cred(&self, action: policy::AdminAction) -> std::result::Result<auth::Credentials, AdminErr> {
-        let (cred, err) = checkAdminRequestAuthWith(&self.auth_ctx(), &self.ctx, &mut self.shim(), action, "").await;
+        let (cred, err) = checkAdminRequestAuthWith(&self.auth_ctx(), &self.ctx, &self.head, action, "").await;
         if err == ErrNone { Ok(cred) } else { Err(self.fail(err)) }
     }
 }

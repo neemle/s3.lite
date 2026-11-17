@@ -20,7 +20,7 @@ pub fn storageMetricsPrometheus(app: &AppState, out: &mut Vec<prom::Sample>) {
     let server = s3lite_rt::block_on(getLocalServerProperty(
         app,
         app.rt.endpoints.read().clone(),
-        Some(&http::Request { Host: app.rt.local_node_name.read().clone(), ..Default::default() }),
+        Some(app.rt.local_node_name.read().as_str()),
         true,
     ));
 
@@ -153,7 +153,7 @@ pub async fn metricsAuthorize(auth: &AuthCtx<'_>, r: &http::Request) -> std::res
             AccountName: cred.AccessKey.clone(),
             Groups: cred.Groups.clone(),
             Action: policy::Action::from(policy::PrometheusAdminAction),
-            ConditionValues: getConditionValues(auth.iam, r, "", &cred),
+            ConditionValues: getConditionValues(auth.iam, &ReqHead::from_shim(r), "", &cred),
             IsOwner: owner,
             Claims: cred.Claims.clone(),
             ..Default::default()

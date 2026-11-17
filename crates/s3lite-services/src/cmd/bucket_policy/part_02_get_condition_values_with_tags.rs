@@ -5,7 +5,6 @@ use chrono::{DateTime, SecondsFormat, Utc};
 use std::sync::LazyLock;
 use s3lite_kernel::domain::kernel::gojson;
 use crate::vendor::net_http as http;
-use crate::vendor::net_http::Request;
 use s3lite_urlkit as url;
 use crate::s3_client::pkg::policy as s3clientpolicy;
 use crate::s3_client::pkg::tags;
@@ -17,228 +16,232 @@ use crate::pkg::policy;
 use crate::pkg::policy::condition;
 use super::*;
 
-pub fn getConditionValuesWithTags(iam: &IamState, r: &Request, lc: &str, cred: &auth::Credentials, tags: TagCtx<'_>) -> HashMap<String, Vec<String>> {
-    let (existingTags, requestTags) = (tags.existing, tags.request);
-    let currTime = UTCNow();
+/// The values the policy conditions of a request read (`aws:`, `s3:` and the claim keys), from the head of the request, the
+/// credentials of the caller and the tags it is about to write or that the object already has.
+pub fn getConditionValuesWithTags(iam: &IamState, head: &ReqHead, lc: &str, cred: &auth::Credentials, tags: TagCtx<'_>) -> HashMap<String, Vec<String>> {
+    let mut values = ConditionValues::new(head);
+    values.add_time_and_transport();
+    values.add_identity(iam, cred);
+    values.add_signature_kind();
+    values.add_version();
+    values.add_location(lc);
+    values.add_storage_class();
+    values.add_signature_age();
+    values.add_content_sha256();
+    values.add_tags(tags);
+    values.add_object_lock();
+    values.add_client_supplied();
+    values.add_claims(cred);
+    values.args
+}
 
-    let mut username = cred.AccessKey.clone();
-    let claims = &cred.Claims;
-    let groups = &cred.Groups;
+/// The condition values of a request while they are collected: the head, its headers under their canonical names (the
+/// headers the values were taken from are removed from them, the rest is offered as client supplied values), the kind of
+/// authorization of the request and the values so far.
+struct ConditionValues<'a> {
+    head: &'a ReqHead,
+    header: http::Header,
+    kind: authType,
+    now: s3lite_time::Timestamp,
+    args: HashMap<String, Vec<String>>,
+}
 
-    if cred.IsTemp() || cred.IsServiceAccount() {
+impl<'a> ConditionValues<'a> {
+    fn new(head: &'a ReqHead) -> Self {
+        let header = head.go_header();
+        let kind = head.auth_type_of(&header);
+        ConditionValues { head, header, kind, now: UTCNow(), args: HashMap::new() }
+    }
+
+    fn set(&mut self, key: &str, value: impl Into<String>) {
+        self.args.insert(key.to_string(), vec![value.into()]);
+    }
+
+    fn authorized(&self) -> bool {
+        !self.header.Get(xhttp::Authorization).is_empty()
+    }
+
+    fn add_time_and_transport(&mut self) {
+        self.set("CurrentTime", self.now.to_rfc3339_opts(SecondsFormat::Secs, true));
+        self.set("EpochTime", self.now.timestamp().to_string());
+        self.set("SecureTransport", self.head.secure.to_string());
+        let source = http::Request { Header: std::mem::take(&mut self.header), RemoteAddr: self.head.remote_addr.clone(), ..Default::default() };
+        self.set("SourceIp", handlers::GetSourceIPRaw(&source));
+        self.header = source.Header;
+        self.set("UserAgent", self.header.Get("User-Agent"));
+        self.set("Referer", self.header.Get("Referer"));
+    }
+
+    fn add_identity(&mut self, iam: &IamState, cred: &auth::Credentials) {
         // For derived credentials, check the parent user's permissions.
-        username = cred.ParentUser.clone();
+        let username = if cred.IsTemp() || cred.IsServiceAccount() { cred.ParentUser.clone() } else { cred.AccessKey.clone() };
+        let principal = principal_type(&username, !cred.Claims.is_empty(), username == iam.active_cred.read().AccessKey);
+        self.set("principaltype", principal);
+        self.set("userid", username.clone());
+        self.set("username", username);
     }
 
-    let mut principalType = "Anonymous";
-    if !username.is_empty() {
-        principalType = "User";
-        if !claims.is_empty() {
-            principalType = "AssumedRole";
-        }
-        if username == iam.active_cred.read().AccessKey {
-            principalType = "Account";
-        }
+    fn add_signature_kind(&mut self) {
+        let authorized = self.authorized();
+        self.set("signatureversion", signature_version(self.kind, authorized));
+        self.set("authType", authentication_kind(self.kind, authorized));
     }
 
-    // Match the version the object layer will act on: newContext and getOpts both
-    // TrimSpace this value, so leaving it untrimmed here would let a padded
-    // ?versionId=V%20 present a different s3:versionid than the effective version.
-    let mut vid = r.Form.Get(xhttp::VersionID).trim().to_string();
-    if vid.is_empty()
-        && let Ok(u) = url::Parse(&r.Header.Get(xhttp::AmzCopySource)) {
+    // Match the version the object layer will act on: newContext and getOpts both TrimSpace this value, so leaving it
+    // untrimmed here would let a padded ?versionId=V%20 present a different s3:versionid than the effective version.
+    // Null conditions distinguish an absent key from a present key with an empty value: only a request that names a version
+    // exposes s3:versionid.
+    fn add_version(&mut self) {
+        let mut vid = self.head.form().Get(xhttp::VersionID).trim().to_string();
+        if vid.is_empty()
+            && let Ok(u) = url::Parse(&self.header.Get(xhttp::AmzCopySource)) {
             vid = u.Query().Get(xhttp::VersionID).trim().to_string();
         }
-
-    let authType = getRequestAuthType(&mut r.clone());
-    let mut signatureVersion = "";
-    if authType == authTypeSignedV2 || authType == authTypePresignedV2 {
-        signatureVersion = signV2Algorithm;
-    } else if authType == authTypeSigned || authType == authTypePresigned || authType == authTypeStreamingSigned
-        || authType == authTypeStreamingSignedTrailer || authType == authTypePostPolicy {
-        signatureVersion = signV4Algorithm;
-    } else if authType == authTypeStreamingUnsignedTrailer {
-        // This form is also valid for a genuinely anonymous request. Only
-        // expose SigV4 condition values when header authentication is present.
-        if !r.Header.Get(xhttp::Authorization).is_empty() {
-            signatureVersion = signV4Algorithm;
+        if !vid.is_empty() {
+            self.set("versionid", vid);
         }
     }
 
-    let mut authtype = "";
-    if authType == authTypePresignedV2 || authType == authTypePresigned {
-        authtype = "REST-QUERY-STRING";
-    } else if authType == authTypeSignedV2 || authType == authTypeSigned || authType == authTypeStreamingSigned || authType == authTypeStreamingSignedTrailer {
-        authtype = "REST-HEADER";
-    } else if authType == authTypeStreamingUnsignedTrailer {
-        if !r.Header.Get(xhttp::Authorization).is_empty() {
-            authtype = "REST-HEADER";
+    fn add_location(&mut self, lc: &str) {
+        if !lc.is_empty() {
+            self.set("LocationConstraint", lc);
         }
-    } else if authType == authTypePostPolicy {
-        authtype = "POST";
     }
 
-    let mut args: HashMap<String, Vec<String>> = HashMap::new();
-    args.insert("CurrentTime".to_string(), vec![currTime.to_rfc3339_opts(SecondsFormat::Secs, true)]);
-    args.insert("EpochTime".to_string(), vec![currTime.timestamp().to_string()]);
-    args.insert("SecureTransport".to_string(), vec![r.TLS.is_some().to_string()]);
-    args.insert("SourceIp".to_string(), vec![handlers::GetSourceIPRaw(r)]);
-    args.insert("UserAgent".to_string(), vec![r.UserAgent()]);
-    args.insert("Referer".to_string(), vec![r.Referer()]);
-    args.insert("principaltype".to_string(), vec![principalType.to_string()]);
-    args.insert("userid".to_string(), vec![username.clone()]);
-    args.insert("username".to_string(), vec![username]);
-    args.insert("signatureversion".to_string(), vec![signatureVersion.to_string()]);
-    args.insert("authType".to_string(), vec![authtype.to_string()]);
-
-    // Null conditions distinguish an absent key from a present key with an
-    // empty value. Only expose s3:versionid when the request names a version.
-    if !vid.is_empty() {
-        args.insert("versionid".to_string(), vec![vid]);
-    }
-
-    if !lc.is_empty() {
-        args.insert("LocationConstraint".to_string(), vec![lc.to_string()]);
-    }
-    let (storageClass, storageClassOk) = getRequestHeaderOrQueryValue(r, xhttp::AmzStorageClass);
-    if storageClassOk {
-        args.insert(xhttp::AmzStorageClass.to_lowercase(), vec![storageClass]);
-    }
-
-    let mut cloneHeader = r.Header.Clone();
-
-    // s3:signatureAge is derived from the presigned X-Amz-Date rather than from
-    // anything the verifier writes back: PutObject and UploadPart authorize
-    // before they verify the signature, so a post-verification value is not yet
-    // available on the first evaluation. The date is bound by the signature
-    // (doesPresignedSignatureMatch rebuilds and compares it), so a forged date
-    // only changes the authorization outcome of a request that then fails
-    // verification. A date that does not parse leaves the key absent; the
-    // verifier rejects the request as ErrMalformedPresignedDate.
-    if authType == authTypePresigned
-        && let Ok(signedDate) = s3lite_time::Timestamp::parse_iso8601_basic(&r.Form.Get(xhttp::AmzDate)) {
-            args.insert("signatureAge".to_string(), vec![(currTime - signedDate).num_milliseconds().to_string()]);
+    fn add_storage_class(&mut self) {
+        if let (class, true) = headerOrQueryValue(&self.header, self.head.form(), xhttp::AmzStorageClass) {
+            self.set(&xhttp::AmzStorageClass.to_lowercase(), class);
         }
-
-    // s3:x-amz-content-sha256 must name the payload hash the request is actually
-    // verified and enforced against, and only one such value. Presence of the
-    // header controls whether the key exists at all (AWS documents that the
-    // query-string form does not populate it), but the value comes from the same
-    // selection getContentSha256Cksum makes for verification: the presigned query
-    // value takes precedence over the header, and a repeated header contributes
-    // only its first value. Exposing every raw header value instead let a
-    // request satisfy a policy with a value the verifier never checked.
-    if cloneHeader.get(xhttp::AmzContentSha256).is_some() {
-        args.insert(xhttp::AmzContentSha256.to_string(), vec![getContentSha256Cksum(r, serviceS3)]);
-        cloneHeader.Del(xhttp::AmzContentSha256);
     }
 
-    let mut userTags = cloneHeader.Get(xhttp::AmzObjectTagging);
-    if let Some(rt) = requestTags {
-        userTags = rt.to_string();
+    // s3:signatureAge is derived from the presigned X-Amz-Date rather than from anything the verifier writes back:
+    // PutObject and UploadPart authorize before they verify the signature, so a post-verification value is not yet
+    // available on the first evaluation. The date is bound by the signature (doesPresignedSignatureMatch rebuilds and
+    // compares it), so a forged date only changes the authorization outcome of a request that then fails verification. A date
+    // that does not parse leaves the key absent; the verifier rejects the request as ErrMalformedPresignedDate.
+    fn add_signature_age(&mut self) {
+        if self.kind == authTypePresigned
+            && let Ok(signedDate) = s3lite_time::Timestamp::parse_iso8601_basic(&self.head.form().Get(xhttp::AmzDate)) {
+            self.set("signatureAge", (self.now - signedDate).num_milliseconds().to_string());
+        }
     }
-    if !userTags.is_empty()
-        && let Ok(tag) = tags::ParseObjectTags(&userTags) {
+
+    // s3:x-amz-content-sha256 must name the payload hash the request is actually verified and enforced against, and only
+    // one such value. Presence of the header controls whether the key exists at all (AWS documents that the query-string form
+    // does not populate it), but the value comes from the same selection getContentSha256Cksum makes for verification: the
+    // presigned query value takes precedence over the header, and a repeated header contributes only its first value.
+    // Exposing every raw header value instead let a request satisfy a policy with a value the verifier never checked.
+    fn add_content_sha256(&mut self) {
+        if self.header.get(xhttp::AmzContentSha256).is_some() {
+            self.set(xhttp::AmzContentSha256, sha256CksumOf(self.head.form(), &self.header));
+            self.header.Del(xhttp::AmzContentSha256);
+        }
+    }
+
+    fn add_tags(&mut self, tags: TagCtx<'_>) {
+        let userTags = tags.request.map_or_else(|| self.header.Get(xhttp::AmzObjectTagging), str::to_string);
+        if !userTags.is_empty()
+            && let Ok(tag) = tags::ParseObjectTags(&userTags) {
             let tagMap = tag.ToMap();
-            let mut keys: Vec<String> = Vec::with_capacity(tagMap.len());
             for (k, v) in tagMap.iter() {
-                args.insert(pathJoin(&["RequestObjectTag", k]), vec![v.clone()]);
-                keys.push(k.clone());
+                self.set(&pathJoin(&["RequestObjectTag", k]), v.clone());
             }
-            args.insert("RequestObjectTagKeys".to_string(), keys);
+            self.args.insert("RequestObjectTagKeys".to_string(), tagMap.keys().cloned().collect());
         }
-    if !existingTags.is_empty()
-        && let Ok(tag) = tags::ParseObjectTags(existingTags) {
+        if !tags.existing.is_empty()
+            && let Ok(tag) = tags::ParseObjectTags(tags.existing) {
             for (k, v) in tag.ToMap().iter() {
-                args.insert(pathJoin(&["ExistingObjectTag", k]), vec![v.clone()]);
+                self.set(&pathJoin(&["ExistingObjectTag", k]), v.clone());
             }
         }
-
-    for objLock in [
-        xhttp::AmzObjectLockMode,
-        xhttp::AmzObjectLockLegalHold,
-        xhttp::AmzObjectLockRetainUntilDate,
-    ] {
-        if let Some(values) = cloneHeader.get(objLock) {
-            args.insert(objLock.strip_prefix("X-Amz-").unwrap_or(objLock).to_string(), values.clone());
-        }
-        cloneHeader.Del(objLock);
     }
 
-    // The two loops below fold raw header and query values into the same map
-    // the server just filled in. Anything they add is indistinguishable, to a
-    // condition, from a value the server derived - and they merge by appending,
-    // so a supplied entry sits alongside the real one rather than replacing it.
-    // The source check keeps headers and query parameters in their actual roles;
-    // isInternalConditionKey keeps both apart from server-derived values.
-    for (key, values) in cloneHeader.iter() {
+    fn add_object_lock(&mut self) {
+        for objLock in [xhttp::AmzObjectLockMode, xhttp::AmzObjectLockLegalHold, xhttp::AmzObjectLockRetainUntilDate] {
+            if let Some(values) = self.header.get(objLock) {
+                self.args.insert(objLock.strip_prefix("X-Amz-").unwrap_or(objLock).to_string(), values.clone());
+            }
+            self.header.Del(objLock);
+        }
+    }
+
+    // The two merges fold raw header and query values into the same map the server just filled in. Anything they add is
+    // indistinguishable, to a condition, from a value the server derived - and they merge by appending, so a supplied entry
+    // sits alongside the real one rather than replacing it. The source check keeps headers and query parameters in their
+    // actual roles; isInternalConditionKey keeps both apart from server-derived values.
+    fn add_client_supplied(&mut self) {
+        merge_client_supplied(&mut self.args, self.header.iter(), conditionValueFromHeader);
+        merge_client_supplied(&mut self.args, self.head.form().iter(), conditionValueFromQuery);
+    }
+
+    fn add_claims(&mut self, cred: &auth::Credentials) {
+        // JWT specific values: all string claims (without an LDAP specific prefix)
+        for (k, v) in cred.Claims.iter() {
+            if let Some(vStr) = v.as_str() {
+                self.set(&k.strip_prefix("ldap").unwrap_or(k).to_lowercase(), vStr);
+            }
+        }
+        // The groups claim could be a list, which makes the claim `jwt:groups` work; without it the groups of the
+        // credentials are used.
+        let listed = cred.Claims.get("groups").and_then(|groups| groups.as_array()).map(|list| {
+            list.iter().filter_map(|g| g.as_str().map(str::to_string)).collect::<Vec<String>>()
+        });
+        match listed {
+            Some(groups) if !groups.is_empty() => {
+                self.args.insert("groups".to_string(), groups);
+            }
+            _ if !self.args.contains_key("groups") && !cred.Groups.is_empty() => {
+                self.args.insert("groups".to_string(), cred.Groups.clone());
+            }
+            _ => {}
+        }
+    }
+}
+
+fn principal_type(username: &str, hasClaims: bool, isAccount: bool) -> &'static str {
+    if username.is_empty() {
+        "Anonymous"
+    } else if isAccount {
+        "Account"
+    } else if hasClaims {
+        "AssumedRole"
+    } else {
+        "User"
+    }
+}
+
+// The signature algorithm a request is signed with (the values of the signatureversion condition key). The unsigned
+// streaming form is also valid for a genuinely anonymous request: only header authentication exposes SigV4 values.
+fn signature_version(kind: authType, authorized: bool) -> &'static str {
+    match kind {
+        authTypeSignedV2 | authTypePresignedV2 => signV2Algorithm,
+        authTypeSigned | authTypePresigned | authTypeStreamingSigned | authTypeStreamingSignedTrailer | authTypePostPolicy => signV4Algorithm,
+        authTypeStreamingUnsignedTrailer if authorized => signV4Algorithm,
+        _ => "",
+    }
+}
+
+// How the request carries its authentication (the values of the authType condition key).
+fn authentication_kind(kind: authType, authorized: bool) -> &'static str {
+    match kind {
+        authTypePresignedV2 | authTypePresigned => "REST-QUERY-STRING",
+        authTypeSignedV2 | authTypeSigned | authTypeStreamingSigned | authTypeStreamingSignedTrailer => "REST-HEADER",
+        authTypeStreamingUnsignedTrailer if authorized => "REST-HEADER",
+        authTypePostPolicy => "POST",
+        _ => "",
+    }
+}
+
+fn merge_client_supplied<'a>(args: &mut HashMap<String, Vec<String>>, entries: impl Iterator<Item = (&'a String, &'a Vec<String>)>, source: conditionValueSource) {
+    for (key, values) in entries {
         if key.eq_ignore_ascii_case(xhttp::AmzObjectTagging) || key.eq_ignore_ascii_case(xhttp::AmzStorageClass) {
             continue;
         }
-        if !acceptsConditionValueSource(key, conditionValueFromHeader) {
+        if !acceptsConditionValueSource(key, source) || isInternalConditionKey(key) {
             continue;
         }
-        if isInternalConditionKey(key) {
-            continue;
-        }
-        if let Some(existingValues) = args.get_mut(key) {
-            existingValues.extend(values.iter().cloned());
-        } else {
-            args.insert(key.clone(), values.clone());
-        }
+        args.entry(key.clone()).or_default().extend(values.iter().cloned());
     }
-
-    let cloneURLValues: url::Values = r.Form.clone();
-
-    for (key, values) in cloneURLValues.iter() {
-        if key.eq_ignore_ascii_case(xhttp::AmzObjectTagging) || key.eq_ignore_ascii_case(xhttp::AmzStorageClass) {
-            continue;
-        }
-        if !acceptsConditionValueSource(key, conditionValueFromQuery) {
-            continue;
-        }
-        if isInternalConditionKey(key) {
-            continue;
-        }
-        if let Some(existingValues) = args.get_mut(key) {
-            existingValues.extend(values.iter().cloned());
-        } else {
-            args.insert(key.clone(), values.clone());
-        }
-    }
-
-    // JWT specific values
-    //
-    // Add all string claims
-    for (k, v) in claims.iter() {
-        if let Some(vStr) = v.as_str() {
-            // Trim any LDAP specific prefix
-            args.insert(k.strip_prefix("ldap").unwrap_or(k).to_lowercase(), vec![vStr.to_string()]);
-        }
-    }
-
-    // Add groups claim which could be a list. This will ensure that the claim
-    // `jwt:groups` works.
-    if let Some(grpsVal) = claims.get("groups")
-        && let Some(grpsIs) = grpsVal.as_array() {
-            let mut grps: Vec<String> = Vec::new();
-            for gI in grpsIs.iter() {
-                if let Some(g) = gI.as_str() {
-                    grps.push(g.to_string());
-                }
-            }
-            if !grps.is_empty() {
-                args.insert("groups".to_string(), grps);
-            }
-        }
-
-    // if not claim groups are available use the one with auth.Credentials
-    if !args.contains_key("groups")
-        && !groups.is_empty() {
-            args.insert("groups".to_string(), groups.clone());
-        }
-
-    args
 }
 
 // PolicyToBucketAccessPolicy converts a s3.lite policy into a S3 client policy data structure.

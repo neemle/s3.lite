@@ -7,7 +7,7 @@ use s3lite_ctx::Ctx;
 use s3lite_http::internal::http::RemoteAddr;
 use s3lite_kernel::domain::kernel::miscutil::UTCNow;
 use s3lite_kernel::domain::kernel::objnames::{path2BucketObject, sysReservedBucket};
-use s3lite_services::cmd::{getResource, mustGetRequestID, AppState};
+use s3lite_services::cmd::{getResource, mustGetRequestID, AppState, ReqHead};
 use s3lite_services::internal::http as xhttp;
 use s3lite_services::vendor::net_http as nh;
 use s3lite_time::Timestamp;
@@ -27,6 +27,7 @@ pub(crate) struct Call {
     pub clock: Instant,
     pub state: &'static AppState,
     pub shim: nh::Request,
+    pub head: Arc<ReqHead>,
     prepared: OnceLock<Prepared>,
     tracked: OnceLock<Tracked>,
 }
@@ -36,6 +37,7 @@ impl Call {
         let remote = req.extensions().get::<RemoteAddr>().map(|r| r.0.clone()).unwrap_or_default();
         let mut shim = shim_request(req.method(), req.uri(), req.headers(), &remote);
         xhttp::alias_request_headers(&mut shim.Header); // the neutral x-s3lite-* spelling reaches the helpers under the upstream name
+        let head = Arc::new(ReqHead::from_shim(&shim));
         let started = UTCNow();
         Call {
             id: mustGetRequestID(started),
@@ -43,6 +45,7 @@ impl Call {
             clock: Instant::now(),
             state,
             shim,
+            head,
             prepared: OnceLock::new(),
             tracked: OnceLock::new(),
         }

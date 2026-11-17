@@ -195,14 +195,9 @@ impl adminAPIHandlers {
     }
 }
 
-/// The condition values of the policy checks of the account information: the listing prefix is empty, the delimiter a slash.
+/// The condition values of the policy checks of the account information (the request carries no listing prefix or delimiter).
 fn accountCondValues(iam: &IamState, c: &AdminCall, cred: &auth::Credentials) -> HashMap<String, Vec<String>> {
-    let mut shim = c.shim();
-    // Set prefix value for "s3:prefix" policy conditionals.
-    shim.Header.Set("prefix", "");
-    // Set delimiter value for "s3:delimiter" policy conditionals.
-    shim.Header.Set("delimiter", SlashSeparator);
-    getConditionValues(iam, &shim, "", cred)
+    getConditionValues(iam, &c.head, "", cred)
 }
 
 /// The buckets of the DNS federation, sorted by name.

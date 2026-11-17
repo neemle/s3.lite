@@ -5,6 +5,7 @@ use bytes::Bytes;
 use futures::TryStreamExt;
 use futures::stream::BoxStream;
 use s3lite_ctx::Ctx;
+use s3lite_services::cmd::ReqHead;
 
 /// The body of a request as `AsyncRead`.
 pub type BodyReader = tokio_util::io::StreamReader<BoxStream<'static, std::io::Result<Bytes>>, Bytes>;
@@ -106,8 +107,13 @@ fn declared_length(headers: &::http::HeaderMap, body: &Body) -> i64 {
 }
 
 impl RestReq {
-    /// The request as the net/http-style shim sees it, for the authentication and condition helpers that are shared
-    /// with the S3 handlers and still take the shim type. Only the head is carried over, not the body.
+    /// The head of the request as plain data, for the authentication and the policy condition values.
+    pub fn head(&self) -> ReqHead {
+        ReqHead::new(&self.method, &self.uri, &self.headers, &self.remote, self.tls.is_some()).with_content_length(self.content_length)
+    }
+
+    /// The request as the net/http-style shim sees it, for the loggers (they still take the shim type). Only the head is
+    /// carried over, not the body.
     pub fn to_shim(&self) -> crate::vendor::net_http::Request {
         let raw = self.uri.path_and_query().map_or("/", |p| p.as_str());
         let mut url = s3lite_urlkit::ParseRequestURI(raw).unwrap_or_default();

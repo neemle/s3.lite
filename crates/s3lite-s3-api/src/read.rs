@@ -108,7 +108,7 @@ impl Read {
         let listing = policy::BucketPolicyArgs {
             Action: policy::ListBucketAction,
             BucketName: self.bucket.clone(),
-            ConditionValues: getConditionValues(&self.cx.state.iam, &self.cx.shim, "", &auth::AnonymousCredentials()),
+            ConditionValues: getConditionValues(&self.cx.state.iam, &self.cx.head, "", &auth::AnonymousCredentials()),
             IsOwner: false,
             ..Default::default()
         };

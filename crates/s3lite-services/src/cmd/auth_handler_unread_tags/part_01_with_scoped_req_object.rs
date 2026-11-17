@@ -158,8 +158,9 @@ pub async fn isActionExplicitlyDeniedWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Req
     let bucket = reqInfo.BucketName.get();
     let object = reqInfo.ObjectName.get();
     let versionID = reqInfo.VersionID.get();
+    let head = ReqHead::from_shim(r);
     let buildValues = |loc: &str, c: &auth::Credentials| -> HashMap<String, Vec<String>> {
-        let mut values = getConditionValuesWithTags(auth.iam, r, loc, c, tags);
+        let mut values = getConditionValuesWithTags(auth.iam, &head, loc, c, tags);
         if actionUsesObjectVersion(action) {
             if versionID.is_empty() {
                 values.remove("versionid");
@@ -345,7 +346,7 @@ pub async fn canPotentiallyAllowActionWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Re
             Ok(p) => p,
             Err(err) => return false,
         };
-        let values = getConditionValues(auth.iam, r, &reqInfo.Region.get(), &auth::AnonymousCredentials());
+        let values = getConditionValues(auth.iam, &ReqHead::from_shim(r), &reqInfo.Region.get(), &auth::AnonymousCredentials());
         for st in p.Statements.iter() {
             if st.Effect != policy::Allow {
                 continue;
@@ -361,7 +362,7 @@ pub async fn canPotentiallyAllowActionWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Re
     if auth.iam.authz_plugin().is_some() || !auth.iam.iam_sys.Initialized() {
         return true;
     }
-    let values = getConditionValues(auth.iam, r, "", &cred);
+    let values = getConditionValues(auth.iam, &ReqHead::from_shim(r), "", &cred);
     for policies in auth.iam.iam_sys.policySetsForExplicitDeny(&cred).await {
         let mut setAllows = false;
         for p in policies.iter() {

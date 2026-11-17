@@ -5,7 +5,7 @@
 use crate::call::Call;
 use crate::stats::Ended;
 use http::HeaderMap;
-use s3lite_services::cmd::{mustGetClaimsFromTokenWith, AuthCtx};
+use s3lite_services::cmd::{mustGetClaimsFromHeadWith, AuthCtx};
 use s3lite_services::internal::logger;
 use s3lite_services::vendor::net_http::{BufferedResponseWriter, Header};
 
@@ -19,7 +19,7 @@ pub(crate) fn log(call: &Call, headers: &HeaderMap, ended: &Ended) {
     if !enabled() {
         return;
     }
-    let claims = mustGetClaimsFromTokenWith(&AuthCtx::of(call.state), &call.shim);
+    let claims = mustGetClaimsFromHeadWith(&AuthCtx::of(call.state), &call.head);
     let writer = response_writer(headers, ended.status);
     let info = logger::ResponseInfo {
         StatusCode: ended.status,

@@ -167,12 +167,12 @@ pub async fn errorResponseHandler(app: &AppState, w: &mut dyn xhttp::ResponseWri
 }
 
 // gets host name for current node
-pub fn getHostName(rt: &RuntimeState, r: &http::Request) -> String {
+pub fn getHostName(rt: &RuntimeState, host: &str) -> String {
     let hostName: String;
     if rt.is_dist_erasure.load(Ordering::SeqCst) {
         hostName = rt.local_node_name.read().clone();
     } else {
-        hostName = r.Host.clone();
+        hostName = host.to_string();
     }
     hostName
 }

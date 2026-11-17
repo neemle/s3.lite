@@ -102,7 +102,7 @@ async fn without_object_layer_the_reply_is_the_json_not_initialized_error() {
 /// A call as the route table would hand it to a handler, with a body.
 fn call(app: &'static AppState, body: &str) -> AdminCall {
     let req = http::Request::builder().method("PUT").uri(A).body(Body::from(body.to_string())).unwrap();
-    AdminCall { app, api: "Test", r: RestReq::new(req), ctx: s3lite_ctx::Ctx::background(), vars: Default::default() }
+    AdminCall::new(app, "Test", RestReq::new(req), (s3lite_ctx::Ctx::background(), Default::default()))
 }
 
 async fn failure<T>(r: Result<T, AdminErr>) -> (u16, String) {

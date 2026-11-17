@@ -60,7 +60,7 @@ impl adminAPIHandlers {
         // by default list only top 10 entries
         let count = parseTopLocksCount(&c.form("count")).map_err(|err| c.fail_err(&Error::from(err)))?;
         let stale = c.form("stale") == "true"; // list also stale locks
-        let peerLocks = self.app.notify.notification_sys.GetLocks(&c.ctx, &c.shim()).await;
+        let peerLocks = self.app.notify.notification_sys.GetLocks(&c.ctx, &c.head.host).await;
         let mut topLocks = topLockEntries(&peerLocks, stale);
         // Marshal API response upto requested count.
         if count > 0 {

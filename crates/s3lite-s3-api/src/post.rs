@@ -15,13 +15,14 @@ use crate::post_fields::FormFields;
 use crate::put::{put_object_as, Origin};
 use http::{HeaderMap, HeaderName, HeaderValue};
 use s3lite_http::internal::http::RemoteAddr;
-use s3lite_services::cmd::{app, getObjectLocation, trimLeadingSlash};
+use s3lite_services::cmd::{app, getObjectLocation, trimLeadingSlash, ReqHead};
 use s3lite_services::internal::http as xhttp;
 use s3lite_services::s3_client::pkg::tags;
 use s3lite_types::reloc::api_errors::{ErrMalformedPOSTRequest, ErrNotImplemented};
 use s3s::dto::{ETag, PostObjectInput, PostObjectOutput, PutObjectInput, PutObjectOutput};
 use s3s::{S3Error, S3Request, S3Response, S3Result};
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 /// The form fields (lower-case names) that are request headers of the write; `x-amz-meta-*`, the SSE parameters and the
 /// checksums are matched by prefix. Anything else of the form (object lock, ACL, website redirect, legacy internals) is not
@@ -151,7 +152,8 @@ async fn sign_in(req: &mut S3Request<PostObjectInput>) -> S3Result<()> {
     }
     let ctx = new_ctx(Origin::POST.api, (&req.input.bucket, &req.input.key), &shim, id);
     let access_key = req.credentials.as_ref().map(|c| c.access_key.clone());
-    let prepared = Prepared { ctx, shim, state };
+    let head = Arc::new(ReqHead::from_shim(&shim));
+    let prepared = Prepared { ctx, shim, head, state };
     if let Some(call) = req.extensions.get::<SharedCall>() {
         call.identify(&prepared, Origin::POST.api, &req.input.bucket);
     }

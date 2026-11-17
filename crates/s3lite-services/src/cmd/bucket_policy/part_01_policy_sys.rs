@@ -4,7 +4,7 @@ use crate::prelude::*;
 use chrono::{DateTime, SecondsFormat, Utc};
 use std::sync::LazyLock;
 use crate::vendor::net_http as http;
-use crate::vendor::net_http::Request;
+use s3lite_urlkit as url;
 use crate::s3_client::pkg::policy as s3clientpolicy;
 use crate::s3_client::pkg::tags;
 use crate::internal::auth;
@@ -67,9 +67,9 @@ pub fn NewPolicySysOver(meta: BucketMetaSlot) -> PolicySys {
     PolicySys { meta }
 }
 
-pub fn getSTSConditionValues(r: &Request, lc: &str, cred: &auth::Credentials) -> HashMap<String, Vec<String>> {
+pub fn getSTSConditionValues(form: &url::Values, lc: &str, cred: &auth::Credentials) -> HashMap<String, Vec<String>> {
     let mut m: HashMap<String, Vec<String>> = HashMap::new();
-    let d = r.Form.Get("DurationSeconds");
+    let d = form.Get("DurationSeconds");
     if !d.is_empty() {
         m.insert("DurationSeconds".to_string(), vec![d]);
     }
@@ -165,10 +165,10 @@ pub fn isInternalConditionKey(key: &str) -> bool {
     false
 }
 
-pub fn getConditionValues(iam: &IamState, r: &Request, lc: &str, cred: &auth::Credentials) -> HashMap<String, Vec<String>> {
-    getConditionValuesWithExistingTags(iam, r, lc, cred, "")
+pub fn getConditionValues(iam: &IamState, head: &ReqHead, lc: &str, cred: &auth::Credentials) -> HashMap<String, Vec<String>> {
+    getConditionValuesWithExistingTags(iam, head, lc, cred, "")
 }
 
-pub fn getConditionValuesWithExistingTags(iam: &IamState, r: &Request, lc: &str, cred: &auth::Credentials, existingTags: &str) -> HashMap<String, Vec<String>> {
-    getConditionValuesWithTags(iam, r, lc, cred, TagCtx { existing: existingTags, request: None })
+pub fn getConditionValuesWithExistingTags(iam: &IamState, head: &ReqHead, lc: &str, cred: &auth::Credentials, existingTags: &str) -> HashMap<String, Vec<String>> {
+    getConditionValuesWithTags(iam, head, lc, cred, TagCtx { existing: existingTags, request: None })
 }

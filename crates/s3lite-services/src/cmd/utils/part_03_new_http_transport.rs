@@ -145,7 +145,7 @@ pub fn newContext(r: &mut http::Request, w: &mut dyn xhttp::ResponseWriter, api:
         DeploymentID: globalDeploymentID(),
         RequestID: reqID,
         RemoteHost: handlers::GetSourceIP(r),
-        Host: getHostName(&app().rt, r),
+        Host: getHostName(&app().rt, &r.Host),
         UserAgent: r.UserAgent(),
         API: api.to_string(),
         BucketName: bucket.into(),

@@ -29,7 +29,7 @@ pub async fn collectLocalMetrics(app: &AppState, types: admin_types::MetricType,
     if !opts.hosts.is_empty() {
         let endpoints = app.rt.endpoints.read().clone();
         let localNodeName = app.rt.local_node_name.read().clone();
-        let server = getLocalServerProperty(app, endpoints, Some(&http::Request { Host: localNodeName, ..Default::default() }), false).await;
+        let server = getLocalServerProperty(app, endpoints, Some(&localNodeName), false).await;
         if opts.hosts.contains(&server.Endpoint) {
             byHostName = server.Endpoint;
         } else {

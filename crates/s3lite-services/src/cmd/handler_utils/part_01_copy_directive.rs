@@ -143,10 +143,15 @@ pub fn extractMetadataFromReq(ctx: &Ctx, r: &mut http::Request) -> Result<HashMa
 // Header presence takes precedence even when its value is empty. Query lookup
 // remains case-insensitive for compatibility with extractMetadataFromReq.
 pub fn getRequestHeaderOrQueryValue(r: &http::Request, name: &str) -> (String, bool) {
-    if let (Some(values), true) = getRequestValues(&r.Header, name, &http::CanonicalHeaderKey(name)) {
+    headerOrQueryValue(&r.Header, &r.Form, name)
+}
+
+// The effective value of a request field given its headers and form values (see getRequestHeaderOrQueryValue).
+pub fn headerOrQueryValue(header: &http::Header, form: &s3lite_urlkit::Values, name: &str) -> (String, bool) {
+    if let (Some(values), true) = getRequestValues(header, name, &http::CanonicalHeaderKey(name)) {
         return (values.join(","), true);
     }
-    if let (Some(values), true) = getRequestValues(&http::Header::from(&r.Form), name, &name.to_lowercase()) {
+    if let (Some(values), true) = getRequestValues(&http::Header::from(form), name, &name.to_lowercase()) {
         return (values.join(","), true);
     }
     (String::new(), false)

@@ -11,6 +11,7 @@ use crate::internal::hash::sha256;
 use crate::internal::http as xhttp;
 use crate::internal::logger;
 use crate::pkg::policy;
+use s3lite_urlkit as url;
 
 // Copyright (c) 2015-2021 MinIO, Inc.
 //
@@ -95,33 +96,18 @@ pub fn getContentSha256Cksum(r: &http::Request, stype: serviceType) -> String {
         return hex::encode(sum256);
     }
 
-    let defaultSha256Cksum: &str;
-    let v: Option<Vec<String>>;
+    sha256CksumOf(&r.Form, &r.Header)
+}
 
-    // For a presigned request we look at the query param for sha256.
-    if isRequestPresignedSignatureV4(r) {
-        // X-Amz-Content-Sha256, if not set in presigned requests, checksum
-        // will default to 'UNSIGNED-PAYLOAD'.
-        defaultSha256Cksum = unsignedPayload;
-        let mut vv = r.Form.get(xhttp::AmzContentSha256).cloned();
-        if vv.is_none() {
-            vv = r.Header.get(xhttp::AmzContentSha256).cloned();
-        }
-        v = vv;
+// The SHA256 a request is signed with, from its form values and headers: a presigned request names it in the query (else the
+// header, else UNSIGNED-PAYLOAD), a signed one in the header (else the SHA256 of the empty payload).
+pub fn sha256CksumOf(form: &url::Values, header: &http::Header) -> String {
+    let (default, value) = if form.contains_key(xhttp::AmzCredential) {
+        (unsignedPayload, form.get(xhttp::AmzContentSha256).or_else(|| header.get(xhttp::AmzContentSha256)))
     } else {
-        // X-Amz-Content-Sha256, if not set in signed requests, checksum
-        // will default to sha256([]byte("")).
-        defaultSha256Cksum = emptySHA256;
-        v = r.Header.get(xhttp::AmzContentSha256).cloned();
-    }
-
-    // We found 'X-Amz-Content-Sha256' return the captured value.
-    if let Some(v) = v {
-        return v[0].clone();
-    }
-
-    // We couldn't find 'X-Amz-Content-Sha256'.
-    defaultSha256Cksum.to_string()
+        (emptySHA256, header.get(xhttp::AmzContentSha256))
+    };
+    value.and_then(|v| v.first()).map_or_else(|| default.to_string(), String::clone)
 }
 
 // isValidRegion - verify if incoming region value is valid with configured Region.

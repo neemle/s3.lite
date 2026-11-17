@@ -204,7 +204,7 @@ async fn a_form_that_cannot_be_read_is_an_invalid_parameter() {
 /// A call as the route table would hand it to a handler.
 fn call(st: &'static AppState, method: &str, uri: &str, ctype: Option<&str>, body: &str) -> AdminCall {
     let req = head(method, uri, ctype, None).body(Body::from(body.to_string())).unwrap();
-    AdminCall { app: st, api: "Test", r: RestReq::new(req), ctx: s3lite_ctx::Ctx::background(), vars: Default::default() }
+    AdminCall::new(st, "Test", RestReq::new(req), (s3lite_ctx::Ctx::background(), Default::default()))
 }
 
 async fn text(AdminErr(resp): AdminErr) -> (u16, String, String) {

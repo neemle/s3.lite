@@ -9,7 +9,7 @@ use crate::errors::{from_code, from_err};
 use s3lite_ctx::Ctx;
 use s3lite_kernel::domain::kernel::miscutil::UTCNow;
 use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_services::cmd::{authorizeRequestWith, globalDeploymentID, mustGetRequestID, newObjectLayerFn, AppState, AuthCtx};
+use s3lite_services::cmd::{authorizeRequestWith, globalDeploymentID, mustGetRequestID, newObjectLayerFn, AppState, AuthCtx, ReqHead};
 use s3lite_services::pkg::policy;
 use s3lite_types::reloc::api_errors::{APIErrorCode, ErrNone, ErrServerNotInitialized};
 use s3lite_services::internal::logger;
@@ -27,6 +27,8 @@ pub(crate) struct RequestId(pub String);
 pub(crate) struct Prepared {
     pub ctx: Ctx,
     pub shim: nh::Request,
+    /// The same request as plain data (the policy condition values read it).
+    pub head: Arc<ReqHead>,
     /// The process state, resolved once per request by the access hook.
     pub state: &'static AppState,
 }
@@ -34,6 +36,7 @@ pub(crate) struct Prepared {
 pub(crate) struct Cx {
     pub ctx: Ctx,
     pub shim: nh::Request,
+    pub head: Arc<ReqHead>,
     pub objects: Arc<dyn ObjectLayer>,
     pub state: &'static AppState,
 }
@@ -44,7 +47,7 @@ impl Cx {
     pub(crate) fn of<T>(_api: &str, req: &S3Request<T>, _bucket: &str, _object: &str) -> S3Result<Cx> {
         let objects = newObjectLayerFn().ok_or_else(|| from_code(ErrServerNotInitialized))?;
         let prepared = req.extensions.get::<Prepared>().ok_or_else(|| from_code(ErrServerNotInitialized))?;
-        Ok(Cx { ctx: prepared.ctx.clone(), shim: prepared.shim.clone(), objects, state: prepared.state })
+        Ok(Cx { ctx: prepared.ctx.clone(), shim: prepared.shim.clone(), head: prepared.head.clone(), objects, state: prepared.state })
     }
 
     /// An error of the object layer or of a helper, mapped through the API error table.

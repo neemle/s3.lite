@@ -113,7 +113,7 @@ async fn without_an_object_layer_the_reply_is_the_json_error() {
 /// A call as the route table would hand it to a handler.
 fn call(app: &'static AppState, method: &str, uri: &str, vars: &[(&str, &str)]) -> AdminCall {
     let req = http::Request::builder().method(method).uri(uri).body(Body::empty()).unwrap();
-    AdminCall { app, api: "Test", r: RestReq::new(req), ctx: s3lite_ctx::Ctx::background(), vars: vars.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect() }
+    AdminCall::new(app, "Test", RestReq::new(req), (s3lite_ctx::Ctx::background(), vars.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()))
 }
 
 /// The status and the JSON body of the error reply of a failed call.

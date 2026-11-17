@@ -132,55 +132,63 @@ pub enum authType {
 
 // Get request authentication type.
 pub fn getRequestAuthType(r: &mut http::Request) -> authType {
-    {
-        match url::ParseQuery(&r.URL.RawQuery) {
-            Ok(form) => r.Form = form,
-            Err(err) => {
-                authNLogIf(&r.Context(), err, &[]);
-                return authTypeUnknown;
-            }
+    match url::ParseQuery(&r.URL.RawQuery) {
+        Ok(form) => r.Form = form,
+        Err(err) => {
+            authNLogIf(&r.Context(), err, &[]);
+            return authTypeUnknown;
         }
     }
-    if isRequestSignatureV2(r) {
-        return authTypeSignedV2;
-    } else if isRequestPresignedSignatureV2(r) {
-        return authTypePresignedV2;
-    } else if isRequestSignStreamingV4(r) {
-        return authTypeStreamingSigned;
-    } else if isRequestSignStreamingTrailerV4(r) {
-        return authTypeStreamingSignedTrailer;
-    } else if isRequestUnsignedTrailerV4(r) {
-        return authTypeStreamingUnsignedTrailer;
-    } else if isRequestSignatureV4(r) {
-        return authTypeSigned;
-    } else if isRequestPresignedSignatureV4(r) {
-        return authTypePresigned;
-    } else if isRequestJWT(r) {
-        return authTypeJWT;
-    } else if isRequestPostPolicySignatureV4(r) {
-        return authTypePostPolicy;
-    } else if r.Form.contains_key(xhttp::Action) {
-        return authTypeSTS;
-    } else if !r.Header.contains_key(xhttp::Authorization) {
-        return authTypeAnonymous;
-    }
-    authTypeUnknown
+    classifyAuthType(&r.Method, &r.Header, Some(&r.Form))
 }
 
-pub async fn validateAdminSignatureWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &mut http::Request, region: &str) -> (auth::Credentials, bool, APIErrorCode) {
+// The type of the authorization of a request given as plain parts: its method, headers and parsed query (None when the query
+// does not parse). The order of the checks is the one of the old request-based function.
+pub fn classifyAuthType(method: &str, header: &http::Header, form: Option<&url::Values>) -> authType {
+    let Some(form) = form else {
+        return authTypeUnknown;
+    };
+    let (authorization, sha256) = (header.Get(xhttp::Authorization), header.Get(xhttp::AmzContentSha256));
+    let put = method == http::MethodPut;
+    let rules = [
+        (!authorization.starts_with(signV4Algorithm) && authorization.starts_with(signV2Algorithm), authTypeSignedV2),
+        (form.contains_key(xhttp::AmzAccessKeyID), authTypePresignedV2),
+        (put && sha256 == streamingContentSHA256, authTypeStreamingSigned),
+        (put && sha256 == streamingContentSHA256Trailer, authTypeStreamingSignedTrailer),
+        (put && sha256 == unsignedPayloadTrailer, authTypeStreamingUnsignedTrailer),
+        (authorization.starts_with(signV4Algorithm), authTypeSigned),
+        (form.contains_key(xhttp::AmzCredential), authTypePresigned),
+        (authorization.starts_with(jwtAlgorithm), authTypeJWT),
+        (isPostPolicyForm(method, &header.Get(xhttp::ContentType)), authTypePostPolicy),
+        (form.contains_key(xhttp::Action), authTypeSTS),
+        (!header.contains_key(xhttp::Authorization), authTypeAnonymous),
+    ];
+    rules.into_iter().find_map(|(hit, kind)| hit.then_some(kind)).unwrap_or(authTypeUnknown)
+}
+
+// Whether the method and the content type are the ones of a POST policy form.
+fn isPostPolicyForm(method: &str, contentType: &str) -> bool {
+    let Ok(mediaType) = contentType.parse::<mime::Mime>() else {
+        return false;
+    };
+    mediaType.essence_str() == mime::MULTIPART_FORM_DATA.essence_str() && method == http::MethodPost
+}
+
+pub async fn validateAdminSignatureWith(auth: &AuthCtx<'_>, ctx: &Ctx, head: &ReqHead, region: &str) -> (auth::Credentials, bool, APIErrorCode) {
     let mut cred = auth::Credentials::default();
     let mut owner = false;
     let mut s3Err = ErrAccessDenied;
+    let mut r = head.to_shim(ctx);
     if r.Header.contains_key(xhttp::AmzContentSha256) &&
-        getRequestAuthType(r) == authTypeSigned {
+        getRequestAuthType(&mut r) == authTypeSigned {
         // Get credential information from the request.
-        (cred, owner, s3Err) = getReqAccessKeyV4With(auth, r, region, serviceS3).await;
+        (cred, owner, s3Err) = getReqAccessKeyV4With(auth, &r, region, serviceS3).await;
         if s3Err != ErrNone {
             return (cred, owner, s3Err);
         }
 
         // we only support V4 (no presign) with auth body
-        s3Err = isReqAuthenticatedWith(auth, ctx, r, region, serviceS3).await;
+        s3Err = isReqAuthenticatedWith(auth, ctx, &mut r, region, serviceS3).await;
     }
     if s3Err != ErrNone {
         return (cred, owner, s3Err);
@@ -196,8 +204,8 @@ pub async fn validateAdminSignatureWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &mut h
 // checkAdminRequestAuth checks for authentication and authorization for the incoming
 // request. It only accepts V2 and V4 requests. Presigned, JWT and anonymous requests
 // are automatically rejected.
-pub async fn checkAdminRequestAuthWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &mut http::Request, action: policy::AdminAction, region: &str) -> (auth::Credentials, APIErrorCode) {
-    let (cred, owner, s3Err) = validateAdminSignatureWith(auth, ctx, r, region).await;
+pub async fn checkAdminRequestAuthWith(auth: &AuthCtx<'_>, ctx: &Ctx, head: &ReqHead, action: policy::AdminAction, region: &str) -> (auth::Credentials, APIErrorCode) {
+    let (cred, owner, s3Err) = validateAdminSignatureWith(auth, ctx, head, region).await;
     if s3Err != ErrNone {
         return (cred, s3Err);
     }
@@ -205,7 +213,7 @@ pub async fn checkAdminRequestAuthWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &mut ht
         AccountName: cred.AccessKey.clone(),
         Groups: cred.Groups.clone(),
         Action: policy::Action::from(action),
-        ConditionValues: getConditionValues(auth.iam, r, "", &cred),
+        ConditionValues: getConditionValues(auth.iam, head, "", &cred),
         IsOwner: owner,
         Claims: cred.Claims.clone(),
         ..Default::default()
@@ -215,10 +223,6 @@ pub async fn checkAdminRequestAuthWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &mut ht
     }
 
     (cred, ErrAccessDenied)
-}
-
-pub async fn checkAdminRequestAuth(ctx: &Ctx, r: &mut http::Request, action: policy::AdminAction, region: &str) -> (auth::Credentials, APIErrorCode) {
-    checkAdminRequestAuthWith(&AuthCtx::global(), ctx, r, action, region).await
 }
 
 // Fetch the security token set by the client.

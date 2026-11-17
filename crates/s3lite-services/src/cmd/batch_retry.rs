@@ -108,29 +108,29 @@ impl batchJobInfo {
 
 // Authenticate the HTTP request normally, but keep dependency errors through
 // the authorization step so submission returns 503, not a permanent 403.
-pub async fn validateBatchJobAdminReq(app: &'static AppState, ctx: &Ctx, r: &mut Request) -> std::result::Result<(Arc<dyn ObjectLayer>, auth::Credentials), APIError> {
+pub async fn validateBatchJobAdminReq(app: &'static AppState, ctx: &Ctx, head: &ReqHead) -> std::result::Result<(Arc<dyn ObjectLayer>, auth::Credentials), APIError> {
     let Some(api) = newObjectLayerFn().filter(|_| app.notify.notification_sys.is_some() && batchIAMReady(&app.iam)) else {
         return Err(errorCodes.ToAPIErr(ErrServerNotInitialized));
     };
-    let (cred, owner, code) = validateAdminSignatureWith(&AuthCtx::of(app), ctx, r, "").await;
+    let (cred, owner, code) = validateAdminSignatureWith(&AuthCtx::of(app), ctx, head, "").await;
     if code != ErrNone {
         return Err(errorCodes.ToAPIErr(code));
     }
-    if let Err(err) = authorizeBatchStart(app, ctx, r, &cred, owner).await {
+    if let Err(err) = authorizeBatchStart(app, ctx, head, &cred, owner).await {
         return Err(if isBatchJobUnavailable(&err) { batchServiceUnavailable(&err) } else { errorCodes.ToAPIErrWithErr(ErrAccessDenied, Some(&err)) });
     }
     Ok((api, cred))
 }
 
 /// Whether the credentials may start batch jobs at all.
-async fn authorizeBatchStart(app: &'static AppState, ctx: &Ctx, r: &Request, cred: &auth::Credentials, owner: bool) -> Result<()> {
+async fn authorizeBatchStart(app: &'static AppState, ctx: &Ctx, head: &ReqHead, cred: &auth::Credentials, owner: bool) -> Result<()> {
     let submitter = newBatchJobSubmitterWith(&AuthCtx::of(app), cred)?;
     let principal = Some(submitter).principal(AuthCtx::of(app), ctx).await?;
     let args = policy::Args {
         AccountName: cred.AccessKey.clone(),
         Groups: cred.Groups.clone(),
         Action: policy::Action::from(policy::StartBatchJobAction),
-        ConditionValues: getConditionValues(&app.iam, r, "", cred),
+        ConditionValues: getConditionValues(&app.iam, head, "", cred),
         IsOwner: owner,
         Claims: principal.claims.clone(),
         ..Default::default()

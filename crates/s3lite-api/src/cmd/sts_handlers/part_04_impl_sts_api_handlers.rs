@@ -131,7 +131,7 @@ impl stsAPIHandlers {
         let args = policy::Args {
             DenyOnly: true,
             Action: policy::AssumeRoleWithWebIdentityAction.into(),
-            ConditionValues: getSTSConditionValues(&c.sts_shim(&Bytes::new(), Some(form)), "", cred),
+            ConditionValues: getSTSConditionValues(form, "", cred),
             Claims: cred.Claims.clone(),
             ..Default::default()
         };

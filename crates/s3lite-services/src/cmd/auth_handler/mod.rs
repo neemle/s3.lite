@@ -5,9 +5,13 @@ mod part_01_is_request_jwt;
 mod part_02_authenticate_request;
 mod part_03_set_auth_middleware;
 mod auth_ctx;
+mod req_head;
+mod auth_head;
 pub use part_01_is_request_jwt::*;
 pub use part_02_authenticate_request::*;
 pub use part_03_set_auth_middleware::*;
 pub use auth_ctx::*;
+pub use req_head::*;
+pub use auth_head::*;
 
 pub use authType::*;
