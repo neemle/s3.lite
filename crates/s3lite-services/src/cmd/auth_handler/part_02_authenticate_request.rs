@@ -348,7 +348,7 @@ pub async fn isReqAuthenticatedWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &mut http:
         return errCode;
     }
 
-    let clientETag = match etag::FromContentMD5(&r.Header) {
+    let clientETag = match etag::FromContentMD5(&r.Header.to_header_map()) {
         Ok(e) => e,
         Err(err) => return ErrInvalidDigest,
     };

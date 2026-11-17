@@ -129,7 +129,7 @@ impl AnyReader for SharedAny {
 // Trailers of a request (http::Request has none); the server layer should insert it into extensions.
 // TODO(port)
 #[derive(Clone, Debug, Default)]
-pub struct RequestTrailer(pub crate::vendor::net_http::Header);
+pub struct RequestTrailer(pub http::HeaderMap);
 
 // A Reader wraps an io.Reader and computes the MD5 checksum
 // of the read content as ETag. Optionally, it also computes
@@ -170,7 +170,7 @@ pub struct ReaderState {
     pub ServerSideChecksumResult: Option<Checksum>,
 
     // http.Header is a shared map in Go: the chunked reader fills it while the body is consumed, after AddChecksum ran.
-    pub trailer: Option<std::sync::Arc<std::sync::Mutex<crate::vendor::net_http::Header>>>,
+    pub trailer: Option<std::sync::Arc<std::sync::Mutex<http::HeaderMap>>>,
 
     pub sha256: Option<Box<dyn DynDigest + Send>>,
 }

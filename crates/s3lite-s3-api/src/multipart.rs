@@ -157,7 +157,7 @@ impl Init {
 
     /// The checksum algorithm the client announced for the whole upload (`x-amz-checksum-algorithm`, `-type`).
     fn want_checksum(&mut self) -> S3Result<()> {
-        let h = &self.w.shim.Header;
+        let h = &self.w.shim.Header.to_header_map();
         if hash::GetContentChecksum(h).is_err() {
             return Err(from_code(ErrInvalidChecksum));
         }

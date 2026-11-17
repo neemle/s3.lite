@@ -4,6 +4,14 @@ use http::{HeaderMap, HeaderName, HeaderValue};
 use s3lite_services::vendor::net_http::{BufferedResponseWriter, ResponseWriter};
 use s3s::S3Response;
 
+/// Runs a helper that sets headers on an `http::HeaderMap` (the hash helpers) and copies what it set into the writer: a
+/// name the helper set replaces the writer's entry.
+pub(crate) fn set_headers(w: &mut dyn ResponseWriter, f: impl FnOnce(&mut HeaderMap)) {
+    let mut map = HeaderMap::new();
+    f(&mut map);
+    w.Header().set_from_header_map(&map);
+}
+
 /// A status the response must carry although the typed output of s3s cannot express it (HEAD answers 200 whatever the
 /// output holds, and s3s ignores `S3Response::status` of the typed operations): the front applies it to the reply.
 #[derive(Clone, Copy)]

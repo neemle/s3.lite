@@ -155,14 +155,16 @@ impl Tagger for ETag {
     }
 }
 
+const CONTENT_MD5: http::HeaderName = http::HeaderName::from_static("content-md5");
+
 // FromContentMD5 decodes and returns the Content-MD5
 // as ETag, if set. If no Content-MD5 header is set
 // it returns an empty ETag and no error.
-pub fn FromContentMD5(h: &crate::vendor::net_http::Header) -> Result<ETag> {
-    let Some(v) = h.get("Content-Md5") else {
+pub fn FromContentMD5(h: &http::HeaderMap) -> Result<ETag> {
+    let Some(v) = h.get(CONTENT_MD5) else {
         return Ok(ETag(Vec::new()));
     };
-    let v0 = v.first().map(std::string::String::as_str).unwrap_or("");
+    let v0 = v.to_str().unwrap_or("");
     if v0 == "" {
         return Err(anyhow!("etag: content-md5 is set but contains no value"));
     }
@@ -174,8 +176,8 @@ pub fn FromContentMD5(h: &crate::vendor::net_http::Header) -> Result<ETag> {
 }
 
 // ContentMD5Requested - for http.request.header is not request Content-Md5
-pub fn ContentMD5Requested(h: &crate::vendor::net_http::Header) -> bool {
-    h.contains_key(crate::internal::headers::ContentMD5)
+pub fn ContentMD5Requested(h: &http::HeaderMap) -> bool {
+    h.contains_key(CONTENT_MD5)
 }
 
 // Multipart computes an S3 multipart ETag given a list of
@@ -210,13 +212,12 @@ pub fn Multipart(etags: &[ETag]) -> ETag {
 // about HTTP headers, Set should be used instead of
 // http.Header.Set(...). Otherwise, some S3 clients will not
 // able to extract the ETag.
-pub fn Set(etag: &ETag, h: &mut crate::vendor::net_http::Header) {
-    // Some (broken) S3 clients expect the ETag header to
-    // literally "ETag" - not "Etag". Further, some clients
-    // expect an ETag in double quotes. Therefore, we set the
-    // ETag directly as map entry instead of using http.Header.Set
-    // TODO(port): crate::vendor::net_http::Header lower-cases names; literal "ETag" casing is not preserved.
-    h.insert("ETag".to_string(), vec![format!("\"{}\"", etag.String())]);
+pub fn Set(etag: &ETag, h: &mut http::HeaderMap) {
+    // Some (broken) S3 clients expect an ETag in double quotes. The header name is case-insensitive in
+    // `http::HeaderMap` (the wire writer decides the casing), the value is the quoted ETag.
+    if let Ok(v) = http::HeaderValue::from_str(&format!("\"{}\"", etag.String())) {
+        h.insert(http::header::ETAG, v);
+    }
 }
 
 // Get extracts and parses an ETag from the given HTTP headers.
@@ -225,18 +226,11 @@ pub fn Set(etag: &ETag, h: &mut crate::vendor::net_http::Header) {
 //
 // Get only accepts AWS S3 compatible ETags - i.e. no
 // encrypted ETags - and therefore is stricter than Parse.
-pub fn Get(h: &crate::vendor::net_http::Header) -> Result<ETag> {
+pub fn Get(h: &http::HeaderMap) -> Result<ETag> {
     const strict: bool = true;
-    if let Some(v) = h.get("Etag") {
-        let v = v.first().map(std::string::String::as_str).unwrap_or("");
-        if v != "" {
-            return parse(v, strict);
-        }
-    }
-    // v, ok := h["ETag"]  (same entry in HeaderMap)
-    match h.get("ETag") {
+    match h.get(http::header::ETAG) {
         None => Err(anyhow!("etag: HTTP header does not contain an ETag")),
-        Some(v) => parse(v.first().map(std::string::String::as_str).unwrap_or(""), strict),
+        Some(v) => parse(v.to_str().unwrap_or(""), strict),
     }
 }
 

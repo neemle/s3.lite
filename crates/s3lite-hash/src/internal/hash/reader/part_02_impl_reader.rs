@@ -24,8 +24,10 @@ impl Reader {
     // AddChecksum will add checksum checks as specified in
     // https://docs.aws.amazon.com/AmazonS3/latest/userguide/checking-object-integrity.html
     // Returns ErrInvalidChecksum if a problem with the checksum is found.
-    pub fn AddChecksum(&self, req: &crate::vendor::net_http::Request, ignoreValue: bool) -> Result<()> {
-        let cs = match GetContentChecksum(&req.Header) {
+    // `headers` are the request headers; `trailer` is the (shared) trailing header map the chunked reader fills while
+    // the body is consumed, read once the stream is at EOF.
+    pub fn AddChecksum(&self, headers: &http::HeaderMap, trailer: Option<std::sync::Arc<std::sync::Mutex<http::HeaderMap>>>, ignoreValue: bool) -> Result<()> {
+        let cs = match GetContentChecksum(headers) {
             Err(_) => return Err(Error::from(ErrInvalidChecksum.clone())),
             Ok(None) => return Ok(()),
             Ok(Some(cs)) => cs,
@@ -34,7 +36,7 @@ impl Reader {
         st.contentHash = cs.clone();
         if cs.Type.Trailing() {
             // r.trailer = req.Trailer
-            st.trailer = req.Trailer.clone();
+            st.trailer = trailer;
         }
         st.addNonTrailingChecksum(Some(&cs), ignoreValue)
     }
@@ -42,7 +44,7 @@ impl Reader {
     // AddChecksumNoTrailer will add checksum checks as specified in
     // https://docs.aws.amazon.com/AmazonS3/latest/userguide/checking-object-integrity.html
     // Returns ErrInvalidChecksum if a problem with the checksum is found.
-    pub fn AddChecksumNoTrailer(&self, headers: &crate::vendor::net_http::Header, ignoreValue: bool) -> Result<()> {
+    pub fn AddChecksumNoTrailer(&self, headers: &http::HeaderMap, ignoreValue: bool) -> Result<()> {
         let cs = match GetContentChecksum(headers) {
             Err(_) => return Err(Error::from(ErrInvalidChecksum.clone())),
             Ok(None) => return Ok(()),
@@ -135,7 +137,7 @@ impl Reader {
             return None;
         }
         if st.contentHash.Type.Trailing() {
-            let v = st.trailer.as_ref().map(|t| t.lock().unwrap_or_else(std::sync::PoisonError::into_inner).Get(st.contentHash.Type.Key().as_str())).unwrap_or_default();
+            let v = st.trailerValue();
             return Some(HashMap::from([(st.contentHash.Type.String(), v)]));
         }
         Some(HashMap::from([(st.contentHash.Type.String(), st.contentHash.Encoded.clone())]))
@@ -164,6 +166,14 @@ impl Reader {
 }
 
 impl ReaderState {
+    // The value of the content checksum's trailing header ("" while the trailer carries none).
+    fn trailerValue(&self) -> String {
+        let Some(t) = self.trailer.as_ref() else { return String::new() };
+        let t = t.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let key = self.contentHash.Type.Key();
+        t.get(key.as_str()).and_then(|v| v.to_str().ok()).unwrap_or("").to_string()
+    }
+
     fn eTag(&self) -> etag::ETag {
         if let Some(t) = self.src.taggerETag() {
             return t;
@@ -251,7 +261,7 @@ impl ReaderState {
             }
             if let Some(h) = self.contentHasher.as_ref() {
                 if self.contentHash.Type.Trailing() {
-                    self.contentHash.Encoded = self.trailer.as_ref().map(|t| t.lock().unwrap_or_else(std::sync::PoisonError::into_inner).Get(self.contentHash.Type.Key().as_str())).unwrap_or_default();
+                    self.contentHash.Encoded = self.trailerValue();
                     let dec = base64::engine::general_purpose::STANDARD.decode(&self.contentHash.Encoded);
                     match dec {
                         Ok(raw) => {

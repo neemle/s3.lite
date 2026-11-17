@@ -11,11 +11,11 @@ use super::*;
 // GetContentChecksum returns content checksum.
 // Returns ErrInvalidChecksum if so.
 // Returns nil, nil if no checksum.
-pub fn GetContentChecksum(h: &crate::vendor::net_http::Header) -> Result<Option<Checksum>> {
+pub fn GetContentChecksum(h: &http::HeaderMap) -> Result<Option<Checksum>> {
     if hasUnsupportedChecksumHeader(h) {
         return Err(Error::from(ErrInvalidChecksum.clone()));
     }
-    let trailing: Vec<String> = h.Values(xhttp::AmzTrailer);
+    let trailing: Vec<&str> = h.get_all(xhttp::AmzTrailer).iter().filter_map(|v| v.to_str().ok()).collect();
     if trailing.len() > 0 {
         let mut res: Option<Checksum> = None;
         for headers in trailing.iter() {
@@ -87,7 +87,7 @@ pub fn GetContentChecksum(h: &crate::vendor::net_http::Header) -> Result<Option<
 
 // getContentChecksum returns content checksum type and value.
 // Returns ChecksumInvalid if so.
-pub fn getContentChecksum(h: &crate::vendor::net_http::Header) -> (ChecksumType, String) {
+pub fn getContentChecksum(h: &http::HeaderMap) -> (ChecksumType, String) {
     let mut t = ChecksumNone;
     let mut s = String::new();
     let alg = hGet(h, xhttp::AmzChecksumAlgo);

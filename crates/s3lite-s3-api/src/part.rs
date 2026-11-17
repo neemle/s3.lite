@@ -7,7 +7,7 @@ use crate::errors::from_code;
 use crate::put::{body_reader, checked_size, hashed, payload_sha256, trailer_slot, HashMode, Input, Pipeline, Trailers};
 use crate::put::{compressed, Compression};
 use crate::put_enc;
-use crate::reply::Sink;
+use crate::reply::{set_headers, Sink};
 use crate::write::Write;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_ports::ports::object::{PartRef, UploadRef};
@@ -63,7 +63,7 @@ impl PartJob {
         w.evaluate_trust().await?;
         w.trust.replica = w.trust.trusted && stored_replica(&info);
         w.apply_trust();
-        let trailers = trailer_slot(&mut w.shim);
+        let trailers = trailer_slot();
         Ok(PartJob { w, size, md5, upload_id: i.upload_id.clone(), part_id: i.part_number, info, opts, index: None, checksum: None, trailers })
     }
 
@@ -74,7 +74,7 @@ impl PartJob {
         let (input, comp) = if self.is_compressed() { self.compress(input)? } else { (input, Compression::none()) };
         self.index = comp.index;
         let mode = HashMode { ignore_checksum_value: input.size < 0, kms: crypto::S3KMS.IsEncrypted(&self.info.UserDefined) };
-        let hash = hashed(&self.w, input, mode)?;
+        let hash = hashed(&self.w, input, mode, &self.trailers)?;
         if self.checksum.is_none() {
             self.prepare_checksum(&hash)?;
             self.checksum = Some(hash.clone());
@@ -91,7 +91,7 @@ impl PartJob {
     fn compress(&mut self, input: Input) -> S3Result<(Input, Compression)> {
         let w = &self.w;
         let plain = hash::NewReader(&w.cx.ctx, input.reader, input.size, &input.md5, &input.sha256, input.actual).map_err(|e| w.fail(&e))?;
-        plain.AddChecksum(&w.shim, false).map_err(|_| from_code(s3lite_types::reloc::api_errors::ErrInvalidChecksum))?;
+        plain.AddChecksum(&w.shim.Header.to_header_map(), Some(self.trailers.clone()), false).map_err(|_| from_code(s3lite_types::reloc::api_errors::ErrInvalidChecksum))?;
         self.prepare_checksum(&plain)?;
         let plain = Arc::new(plain);
         self.checksum = Some(plain.clone());
@@ -140,7 +140,7 @@ impl PartJob {
         let sealed = if pipe.size >= 0 { ObjectInfo { Size: pipe.size, ..Default::default() }.EncryptedSize() } else { -1 };
         let stream = Chain::wrap(reader, pipe.hash.clone()).boxed();
         let encrypted = hash::NewReader(&self.w.cx.ctx, stream, sealed, "", "", pipe.actual).map_err(|e| self.w.fail(&e))?;
-        encrypted.AddChecksum(&self.w.shim, true).map_err(|_| from_code(s3lite_types::reloc::api_errors::ErrInvalidChecksum))?;
+        encrypted.AddChecksum(&self.w.shim.Header.to_header_map(), Some(self.trailers.clone()), true).map_err(|_| from_code(s3lite_types::reloc::api_errors::ErrInvalidChecksum))?;
         pipe.hash = Arc::new(encrypted);
         pipe.preader.WithEncryption(pipe.hash.clone(), key).map_err(|e| self.w.fail(&e))?;
         self.opts.EncryptFn = Some(metadataEncrypter(key.clone()));
@@ -159,7 +159,8 @@ impl PartJob {
         let mut sink = Sink::default();
         let shown = self.shown_etag(&part.ETag, key, sink.writer());
         sink.writer().Header().Set(xhttp::ETag, &format!("\"{shown}\""));
-        hash::TransferChecksumHeader(sink.writer(), &self.w.shim);
+        let trailer = self.trailers.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
+        set_headers(sink.writer(), |h| hash::TransferChecksumHeader(h, &self.w.shim.Header.to_header_map(), Some(&trailer)));
         let mut resp = S3Response::new(UploadPartOutput { e_tag: etag(&shown), ..Default::default() });
         sink.apply(&mut resp);
         Ok(resp)
@@ -178,7 +179,7 @@ fn precheck(shim: &s3lite_services::vendor::net_http::Request) -> S3Result<Strin
     if shim.Header.contains_key(xhttp::AmzCopySource) {
         return Err(from_code(ErrInvalidCopySource));
     }
-    etagpkg::FromContentMD5(&shim.Header).map(|e| e.String()).map_err(|_| from_code(ErrInvalidDigest))
+    etagpkg::FromContentMD5(&shim.Header.to_header_map()).map(|e| e.String()).map_err(|_| from_code(ErrInvalidDigest))
 }
 
 pub(crate) fn check_part_number(part: i32) -> S3Result<()> {

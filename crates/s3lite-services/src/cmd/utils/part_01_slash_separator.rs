@@ -330,7 +330,7 @@ pub fn validateLengthAndChecksum(r: &mut http::Request) -> bool {
         r.Body = http::Body::from_reader(hash::NewChecker(Box::new(BodyReadCloser(body)), Box::new(md5::Md5::new()), want, r.ContentLength));
         return true;
     }
-    let cs = match hash::GetContentChecksum(&r.Header) {
+    let cs = match hash::GetContentChecksum(&r.Header.to_header_map()) {
         Ok(cs) => cs,
         Err(err) => return false,
     };

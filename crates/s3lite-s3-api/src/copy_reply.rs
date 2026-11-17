@@ -75,7 +75,7 @@ async fn put_headers(sink: &mut Sink, oi: &ObjectInfo, checksums: &HashMap<Strin
     {
         lc.SetPredictionHeaders(out, &oi.ToLifecycleOpts());
     }
-    hash::AddChecksumHeader(out, checksums);
+    crate::reply::set_headers(out, |h| hash::AddChecksumHeader(h, checksums));
 }
 
 /// The SSE parameters of the destination as response headers.

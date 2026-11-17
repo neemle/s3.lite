@@ -208,7 +208,7 @@ impl Read {
         if cx.shim.Header.Get(xhttp::AmzChecksumMode) == "ENABLED" && self.rs.is_none() {
             // S3 silently drops checksums on range requests.
             let checksums = oi.decryptChecksums(self.opts.PartNumber, &cx.shim.Header).await.0.unwrap_or_default();
-            hash::AddChecksumHeader(w, &checksums);
+            crate::reply::set_headers(w, |h| hash::AddChecksumHeader(h, &checksums));
         }
         let tagged = !oi.UserTags.is_empty();
         self.opts.TaggingCount = tagged && canReturnObjectTagsHeader(&cx.ctx, &cx.shim, &self.opts.VersionID, &oi.UserTags).await;

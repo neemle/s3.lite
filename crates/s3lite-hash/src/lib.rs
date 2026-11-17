@@ -14,7 +14,7 @@
 //!   bytes). `Parse` accepts quoted or bare, plain, multipart and encrypted forms; `Get` (HTTP header) is strict:
 //!   exactly 128 bit, part number 1..=10000.
 //! * `Multipart` (MD5 over the concatenated part digests, `-N` = number of non-multipart, non-encrypted parts),
-//!   `Equal`, `Set` / `Get` / `FromContentMD5` / `ContentMD5Requested` on `net/http` headers, `Decrypt` (SSE ETags:
+//!   `Equal`, `Set` / `Get` / `FromContentMD5` / `ContentMD5Requested` on `http::HeaderMap`, `Decrypt` (SSE ETags:
 //!   HMAC derived key, DARE 1.0/2.0 packages with AES-256-GCM or ChaCha20-Poly1305).
 //! * [`internal::etag::NewReader`] computes the MD5 of everything read (optionally a forced digest) and verifies an
 //!   expected ETag at end of stream (`VerifyError` inside an `InvalidData` io error); [`internal::etag::Wrap`]
@@ -47,7 +47,6 @@
 #![allow(unused, dead_code)] #![warn(unused_must_use)]
 #![warn(unused_must_use)]
 
-pub(crate) use s3lite_gostd::vendor;
 pub(crate) use s3lite_kernel::domain;
 mod prelude;
 

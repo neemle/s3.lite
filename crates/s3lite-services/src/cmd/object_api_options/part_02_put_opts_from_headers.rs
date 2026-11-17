@@ -97,7 +97,7 @@ pub fn putOptsFromHeaders(ctx: &Ctx, hdr: &http::Header, metadata: Option<HashMa
 
 // get ObjectOptions for Copy calls with encryption headers provided on the target side and source side metadata
 pub async fn copyDstOpts(buckets: &BucketsState, ctx: &Ctx, r: &http::Request, obj: ObjRef<'_>, metadata: Option<HashMap<String, String>>) -> Result<ObjectOptions> {
-    hash::GetContentChecksum(&r.Header)?;
+    hash::GetContentChecksum(&r.Header.to_header_map())?;
     putOptsFromReq(buckets, ctx, r, obj, metadata).await
 }
 
@@ -143,7 +143,7 @@ pub fn completeMultipartOpts(ctx: &Ctx, r: &http::Request, bucket: &str, object:
         }
     }
 
-    opts.WantChecksum = hash::GetContentChecksum(&r.Header)?;
+    opts.WantChecksum = hash::GetContentChecksum(&r.Header.to_header_map())?;
     opts.MTime = mtime;
     opts.UserDefined = HashMap::new();
     // Transfer SSEC key in opts.EncryptFn

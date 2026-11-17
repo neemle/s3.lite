@@ -316,11 +316,10 @@ pub fn ChecksumFromBytes(b: &[u8]) -> Option<Checksum> {
 }
 
 // TransferChecksumHeader will transfer any checksum value that has been checked.
-// If checksum was trailing, they must have been added to r.Trailer.
-// (w http.ResponseWriter -> its header map)
-pub fn TransferChecksumHeader(w: &mut dyn crate::vendor::net_http::ResponseWriter, r: &crate::vendor::net_http::Request) {
-    let w = w.Header();
-    let c = match GetContentChecksum(&r.Header) {
+// If checksum was trailing, they must have been added to the trailer (the request's trailing headers).
+// `w` is the response header map, `r` the request headers.
+pub fn TransferChecksumHeader(w: &mut http::HeaderMap, r: &http::HeaderMap, trailer: Option<&http::HeaderMap>) {
+    let c = match GetContentChecksum(r) {
         Err(_) => return,
         Ok(None) => return,
         Ok(Some(c)) => c,
@@ -330,28 +329,34 @@ pub fn TransferChecksumHeader(w: &mut dyn crate::vendor::net_http::ResponseWrite
         return;
     }
     if c.Type.Is(ChecksumTrailing) {
-        let val = r.Trailer.as_ref().map(|tr| hGet(&tr.lock().unwrap(), &t.Key())).unwrap_or_default();
+        let val = trailer.map(|tr| hGet(tr, &t.Key())).unwrap_or_default();
         if val != "" {
-            w.Set(t.Key(), &val);
+            setHeader(w, &t.Key(), &val);
         }
         return;
     }
-    w.Set(t.Key(), &s);
+    setHeader(w, &t.Key(), &s);
+}
+
+// w.Set(k, v) on the response header map; a name or value `http` rejects is not set.
+fn setHeader(w: &mut http::HeaderMap, k: &str, v: &str) {
+    if let (Ok(k), Ok(v)) = (http::HeaderName::from_bytes(k.as_bytes()), http::HeaderValue::from_str(v)) {
+        w.insert(k, v);
+    }
 }
 
 // AddChecksumHeader will transfer any checksum value that has been checked.
-pub fn AddChecksumHeader(w: &mut dyn crate::vendor::net_http::ResponseWriter, c: &HashMap<String, String>) {
-    let w = w.Header();
+pub fn AddChecksumHeader(w: &mut http::HeaderMap, c: &HashMap<String, String>) {
     for (k, v) in c.iter() {
         if k == xhttp::AmzChecksumType {
-            w.Set(xhttp::AmzChecksumType, v);
+            setHeader(w, xhttp::AmzChecksumType, v);
             continue;
         }
         let Some(cksum) = NewChecksumString(k, v) else {
             continue;
         };
         if cksum.Valid() {
-            w.Set(cksum.Type.Key(), v);
+            setHeader(w, &cksum.Type.Key(), v);
         }
     }
 }
@@ -368,7 +373,7 @@ pub fn isSupportedChecksumHeader(name: &str) -> bool {
     false
 }
 
-pub fn hasUnsupportedChecksumHeader(h: &crate::vendor::net_http::Header) -> bool {
+pub fn hasUnsupportedChecksumHeader(h: &http::HeaderMap) -> bool {
     for name in h.keys() {
         let name = name.as_str();
         if name.to_lowercase().starts_with("x-amz-checksum-") && !isSupportedChecksumHeader(name) {

@@ -384,3 +384,32 @@ impl MIMEHeader {
     }
 }
 
+
+// Bridges to the `http` crate for the callers that still hold a shim header while the crates below take `http::HeaderMap`.
+impl MIMEHeader {
+    /// The header as an `http::HeaderMap`: names lower-cased, values as the wire carries them (an entry whose name or
+    /// value `http` rejects is dropped).
+    pub fn to_header_map(&self) -> http::HeaderMap {
+        let mut out = http::HeaderMap::with_capacity(self.0.len());
+        for (name, values) in &self.0 {
+            let Ok(name) = http::HeaderName::from_bytes(name.to_ascii_lowercase().as_bytes()) else { continue };
+            for v in values {
+                if let Ok(value) = http::HeaderValue::from_bytes(&HeaderValueBytes(v)) {
+                    out.append(name.clone(), value);
+                }
+            }
+        }
+        out
+    }
+
+    /// Sets the entries of an `http::HeaderMap`: a name present in the map replaces the entry of this header, its values
+    /// are added in order (keys in canonical form, values escaped as `AddBytes` does).
+    pub fn set_from_header_map(&mut self, map: &http::HeaderMap) {
+        for name in map.keys() {
+            self.Del(name.as_str());
+        }
+        for (name, value) in map {
+            self.AddBytes(name.as_str(), value.as_bytes());
+        }
+    }
+}

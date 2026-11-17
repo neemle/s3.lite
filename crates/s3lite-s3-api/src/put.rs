@@ -6,7 +6,7 @@ use crate::errors::from_code;
 use crate::put_enc;
 use crate::put_pre::{install, Mode, Verdict};
 use crate::put_reply::{announce, put_headers, replicate, stamp_request_id};
-use crate::reply::Sink;
+use crate::reply::{set_headers, Sink};
 use crate::write::Write;
 use futures::{StreamExt, TryStreamExt};
 use s3lite_ports::cmd::object_api_interface::{GetObjectInfoFn, ObjectOptions};
@@ -106,7 +106,7 @@ impl Job {
         if !raw_ssec {
             w.apply_default_encryption().await;
         }
-        let trailers = trailer_slot(&mut w.shim);
+        let trailers = trailer_slot();
         let opts = put_opts(&w, &mut metadata).await?;
         Ok(Job { origin, w, metadata, opts, raw_ssec, size, md5, trailers })
     }
@@ -114,11 +114,11 @@ impl Job {
     /// The body through the optional compressor and the hash reader that verifies size, MD5, SHA-256 and checksums.
     fn pipeline(&mut self, body: Box<dyn hash::AnyReader>) -> S3Result<Pipeline> {
         let input = Input { reader: body, size: self.size, actual: self.size, md5: self.md5.clone(), sha256: payload_sha256(&self.w.shim) };
-        let (input, comp) = if self.compress() { compress(&self.w, input, &mut self.metadata)? } else { (input, Compression::none()) };
+        let (input, comp) = if self.compress() { compress(&self.w, input, &mut self.metadata, &self.trailers)? } else { (input, Compression::none()) };
         self.opts.IndexCB = comp.index;
         self.opts.WantChecksum = comp.checksum;
         let mode = HashMode { ignore_checksum_value: false, kms: crypto::S3KMS.IsRequested(&self.w.shim.Header) };
-        let hash = hashed(&self.w, input, mode)?;
+        let hash = hashed(&self.w, input, mode, &self.trailers)?;
         if hash.Size() >= 0 {
             self.opts.WantChecksum = hash.Checksum();
         }
@@ -189,7 +189,8 @@ impl Job {
         replicate(&self.w, &shown, mopts).await;
         put_headers(&mut sink, &shown, &self.w).await;
         announce(&self.w, self.origin.event, self.origin.api, &shown, &mut sink).await;
-        hash::TransferChecksumHeader(sink.writer(), &self.w.shim);
+        let trailer = self.trailers.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
+        set_headers(sink.writer(), |h| hash::TransferChecksumHeader(h, &self.w.shim.Header.to_header_map(), Some(&trailer)));
         self.after_write(&oi, sweeper);
         let mut resp = S3Response::new(PutObjectOutput { e_tag: etag(&shown.ETag), ..Default::default() });
         sink.apply(&mut resp);
@@ -220,7 +221,7 @@ fn precheck(shim: &nh::Request) -> S3Result<String> {
     if !class.is_empty() && !storageclass::IsValid(&class) {
         return Err(from_code(ErrInvalidStorageClass));
     }
-    etagpkg::FromContentMD5(&shim.Header).map(|e| e.String()).map_err(|_| from_code(ErrInvalidDigest))
+    etagpkg::FromContentMD5(&shim.Header.to_header_map()).map(|e| e.String()).map_err(|_| from_code(ErrInvalidDigest))
 }
 
 pub(crate) fn checked_size(content_length: Option<i64>) -> S3Result<i64> {
@@ -283,12 +284,12 @@ impl Compression {
 }
 
 /// Compresses the body; the client's bytes (size, MD5, checksum) are verified before the compressor sees them.
-fn compress(w: &Write, input: Input, metadata: &mut HashMap<String, String>) -> S3Result<(Input, Compression)> {
+fn compress(w: &Write, input: Input, metadata: &mut HashMap<String, String>, trailers: &Trailers) -> S3Result<(Input, Compression)> {
     let prefix = s3lite_types::reloc::reserved::ReservedMetadataPrefix;
     metadata.insert(format!("{prefix}compression"), s3lite_types::reloc::misc::compressionAlgorithmV2.to_string());
     metadata.insert(format!("{prefix}actual-size"), input.size.to_string());
     let actual = hash::NewReader(&w.cx.ctx, input.reader, input.size, &input.md5, &input.sha256, input.actual).map_err(|e| w.fail(&e))?;
-    actual.AddChecksum(&w.shim, false).map_err(|_| from_code(ErrInvalidChecksum))?;
+    actual.AddChecksum(&w.shim.Header.to_header_map(), Some(trailers.clone()), false).map_err(|_| from_code(ErrInvalidChecksum))?;
     Ok(compressed(w, Arc::new(actual), input.size))
 }
 
@@ -313,7 +314,7 @@ pub(crate) struct HashMode {
 }
 
 /// The hash reader of the stored stream (a UUID stands for the MD5 where the content hash is not an ETag).
-pub(crate) fn hashed(w: &Write, input: Input, mode: HashMode) -> S3Result<Arc<hash::Reader>> {
+pub(crate) fn hashed(w: &Write, input: Input, mode: HashMode, trailers: &Trailers) -> S3Result<Arc<hash::Reader>> {
     let opts = hash::Options {
         Size: input.size,
         MD5Hex: input.md5,
@@ -324,7 +325,7 @@ pub(crate) fn hashed(w: &Write, input: Input, mode: HashMode) -> S3Result<Arc<ha
     };
     let reader = hash::NewReaderWithOpts(&w.cx.ctx, input.reader, opts).map_err(|e| w.fail(&e))?;
     if input.size >= 0 || mode.ignore_checksum_value {
-        reader.AddChecksum(&w.shim, mode.ignore_checksum_value).map_err(|_| from_code(ErrInvalidChecksum))?;
+        reader.AddChecksum(&w.shim.Header.to_header_map(), Some(trailers.clone()), mode.ignore_checksum_value).map_err(|_| from_code(ErrInvalidChecksum))?;
     }
     Ok(Arc::new(reader))
 }
@@ -333,7 +334,7 @@ pub(crate) fn hashed(w: &Write, input: Input, mode: HashMode) -> S3Result<Arc<ha
 /// client asked for MD5 verification.
 fn force_md5(state: &AppState, h: &nh::Header, kms: bool) -> Vec<u8> {
     let random = kms || crypto::SSEC.IsRequested(h) || !state.rt.server_ctxt.read().StrictS3Compat;
-    if !etagpkg::ContentMD5Requested(h) && random { mustGetUUIDBytes() } else { Vec::new() }
+    if !etagpkg::ContentMD5Requested(&h.to_header_map()) && random { mustGetUUIDBytes() } else { Vec::new() }
 }
 
 /// The SHA-256 the client declared for the payload; none for streaming and unsigned payloads (s3s verifies the chunk
@@ -347,12 +348,10 @@ pub(crate) fn payload_sha256(shim: &nh::Request) -> String {
 }
 
 /// The trailer header map the hash reader reads the trailing checksum from once the body is consumed.
-pub(crate) type Trailers = Arc<Mutex<nh::Header>>;
+pub(crate) type Trailers = Arc<Mutex<http::HeaderMap>>;
 
-pub(crate) fn trailer_slot(shim: &mut nh::Request) -> Trailers {
-    let slot: Trailers = Arc::new(Mutex::new(nh::Header::new()));
-    shim.Trailer = Some(slot.clone());
-    slot
+pub(crate) fn trailer_slot() -> Trailers {
+    Arc::new(Mutex::new(http::HeaderMap::new()))
 }
 
 /// The s3s body (a stream of chunks, already de-chunked and signature-checked for aws-chunked uploads) as the blocking
@@ -374,6 +373,6 @@ fn copy_trailers(trailing: Option<&TrailingHeaders>, slot: &Trailers) {
     let Some(headers) = trailing.and_then(|t| t.take()) else { return };
     let mut dst = slot.lock().unwrap();
     for (k, v) in headers.iter() {
-        dst.AddBytes(k.as_str(), v.as_bytes());
+        dst.append(k.clone(), v.clone());
     }
 }

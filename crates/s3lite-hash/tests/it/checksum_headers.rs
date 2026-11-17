@@ -1,22 +1,13 @@
 //! `GetContentChecksum` and friends: the `x-amz-checksum-*` request headers.
 use super::common::*;
-use s3lite_gostd::vendor::net_http::Header;
 use s3lite_hash::internal::hash::*;
-
-fn headers(pairs: &[(&str, &str)]) -> Header {
-    let mut h = Header::new();
-    for (k, v) in pairs {
-        h.Set(k, v);
-    }
-    h
-}
 
 #[test]
 fn single_checksum_header_is_decoded() {
     let h = headers(&[("x-amz-checksum-crc32", DIGITS_CRC32_B64)]);
     let c = GetContentChecksum(&h).unwrap().expect("checksum");
     assert_eq!((c.Type, c.Encoded.as_str(), c.Raw.len()), (ChecksumCRC32, DIGITS_CRC32_B64, 4));
-    assert!(GetContentChecksum(&Header::new()).unwrap().is_none(), "no header, no checksum");
+    assert!(GetContentChecksum(&http::HeaderMap::new()).unwrap().is_none(), "no header, no checksum");
 }
 
 #[test]

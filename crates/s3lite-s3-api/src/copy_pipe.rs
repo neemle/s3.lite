@@ -109,7 +109,7 @@ impl Job {
     /// stores new data (another pool, a checksum the client asks for, a new storage class) re-encrypts instead.
     async fn rotate_in_place(&mut self, lock: &Lock, enc: &EncPlan) -> S3Result<Option<HashMap<String, String>>> {
         let opts = self.copy_src_opts();
-        let wants_checksum = hash::NewChecksumHeader(&self.w.shim.Header).IsSet();
+        let wants_checksum = hash::NewChecksumHeader(&self.w.shim.Header.to_header_map()).IsSet();
         let rewrites = copyRewritesObjectData(self.info.metadataOnly, &opts, &self.dst_opts);
         let possible = self.same && enc.source_ssec && enc.target_ssec && !self.class_changed && !self.info.Legacy && !rewrites;
         if !(possible && (self.w.trust.replica || !wants_checksum)) {
@@ -168,7 +168,7 @@ impl Job {
     /// The checksum the destination carries: the one the client asks for, the source's (a multipart one is recomputed over
     /// the whole object), or CRC-64NVME like S3 gives every copied object.
     async fn choose_checksum(&mut self, first: &hash::Reader) {
-        let asked = hash::NewChecksumHeader(&self.w.shim.Header);
+        let asked = hash::NewChecksumHeader(&self.w.shim.Header.to_header_map());
         if asked.IsSet() {
             return self.recompute(first, asked.Base());
         }

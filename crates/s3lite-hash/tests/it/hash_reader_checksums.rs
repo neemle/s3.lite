@@ -1,16 +1,13 @@
 //! Content checksums (`x-amz-checksum-*`) and server side checksums on `hash::Reader`.
 use super::common::*;
-use s3lite_gostd::vendor::net_http::Header;
 use s3lite_hash::internal::hash::*;
 
 fn reader(data: &[u8]) -> Reader {
     NewReader(&ctx(), src(data), data.len() as i64, "", "", data.len() as i64).unwrap()
 }
 
-fn header(name: &str, value: &str) -> Header {
-    let mut h = Header::new();
-    h.Set(name, value);
-    h
+fn header(name: &str, value: &str) -> http::HeaderMap {
+    headers(&[(name, value)])
 }
 
 #[test]
@@ -61,7 +58,7 @@ fn invalid_checksum_headers_are_rejected_when_added() {
         let err = r.AddChecksumNoTrailer(&bad, false).unwrap_err();
         assert!(s3lite_errkit::find::<_, InvalidChecksumError>(&err).is_some());
     }
-    assert!(r.AddChecksumNoTrailer(&Header::new(), false).is_ok(), "no checksum requested");
+    assert!(r.AddChecksumNoTrailer(&http::HeaderMap::new(), false).is_ok(), "no checksum requested");
     assert!(r.AddNonTrailingChecksum(None, false).is_ok());
     let no_hasher = Checksum { Type: ChecksumInvalid, ..Default::default() };
     assert!(r.AddNonTrailingChecksum(Some(&no_hasher), false).is_err(), "nothing can hash this type");

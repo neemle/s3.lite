@@ -170,6 +170,8 @@ pub async fn setPutObjHeadersWithChecksum(
             && !del {
                 lc.SetPredictionHeaders(w, &objInfo.ToLifecycleOpts());
             }
-    hash::AddChecksumHeader(w, cs);
+    let mut checksumHeaders = ::http::HeaderMap::new();
+    hash::AddChecksumHeader(&mut checksumHeaders, cs);
+    w.Header().set_from_header_map(&checksumHeaders);
 }
 

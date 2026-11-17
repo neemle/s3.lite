@@ -41,12 +41,10 @@ fn parse_rejects_malformed_input() {
 fn strict_parsing_via_get_is_stricter_than_parse() {
     let long_hex = "00".repeat(40);
     assert_eq!(etag::Parse(&long_hex).unwrap().0.len(), 40, "non strict: an encrypted sized etag is fine");
-    let mut h = s3lite_gostd::vendor::net_http::Header::new();
-    h.insert("ETag".to_string(), vec![long_hex]);
+    let h = headers(&[("ETag", &long_hex)]);
     assert!(etag::Get(&h).is_err(), "strict: an S3 etag is exactly 128 bit");
     for suffix in ["0", "10001"] {
-        let mut h = s3lite_gostd::vendor::net_http::Header::new();
-        h.insert("ETag".to_string(), vec![format!("{DIGITS_MD5}-{suffix}")]);
+        let h = headers(&[("ETag", &format!("{DIGITS_MD5}-{suffix}"))]);
         assert!(etag::Get(&h).is_err(), "part number {suffix} is outside 1..=10000");
     }
 }

@@ -14,6 +14,15 @@ pub const DIGITS_CRC32_B64: &str = "y/Q5Jg==";
 pub const DIGITS_CRC32C_B64: &str = "4waSgw==";
 pub const DIGITS_CRC64NVME_B64: &str = "rosUhgp5mIg=";
 
+/// A header map with the given (name, value) pairs; a repeated name appends.
+pub fn headers(pairs: &[(&str, &str)]) -> http::HeaderMap {
+    let mut h = http::HeaderMap::new();
+    for (k, v) in pairs {
+        h.append(http::HeaderName::from_bytes(k.as_bytes()).unwrap(), http::HeaderValue::from_str(v).unwrap());
+    }
+    h
+}
+
 pub fn ctx() -> Ctx {
     Ctx::background()
 }

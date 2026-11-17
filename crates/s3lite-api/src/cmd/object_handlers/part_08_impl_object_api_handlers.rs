@@ -81,7 +81,7 @@ impl objectAPIHandlers {
             return;
         }
 
-        let clientETag = match etag::FromContentMD5(&r.Header) {
+        let clientETag = match etag::FromContentMD5(&r.Header.to_header_map()) {
             Ok(e) => e,
             Err(_) => {
                 writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrInvalidDigest), &r.URL);
@@ -183,7 +183,7 @@ impl objectAPIHandlers {
                 return;
             }
         };
-        if let Err(_) = hreader.AddChecksum(r, false) {
+        if let Err(_) = hreader.AddChecksum(&r.Header.to_header_map(), None, false) {
             writeErrorResponse(&ctx, w, errorCodes.ToAPIErr(ErrInvalidChecksum), &r.URL);
             return;
         }
@@ -519,7 +519,10 @@ impl objectAPIHandlers {
         }
 
         w.Header().insert(xhttp::ETag.to_string(), vec![format!("\"{}\"", hex::encode(hreader.MD5Current()))]);
-        hash::TransferChecksumHeader(w, r);
+        let mut checksumHeaders = ::http::HeaderMap::new();
+        let trailer = r.Trailer.as_ref().map(|t| t.lock().unwrap_or_else(std::sync::PoisonError::into_inner).to_header_map());
+        hash::TransferChecksumHeader(&mut checksumHeaders, &r.Header.to_header_map(), trailer.as_ref());
+        w.Header().set_from_header_map(&checksumHeaders);
         writeSuccessResponseHeadersOnly(w);
     }
 }

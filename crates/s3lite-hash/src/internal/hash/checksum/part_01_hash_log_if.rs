@@ -309,13 +309,13 @@ pub fn NewChecksumType(alg: &str, objType: &str) -> ChecksumType {
     }
 }
 
-// h.Get(k) on an crate::vendor::net_http::Header
-pub(super) fn hGet(h: &crate::vendor::net_http::Header, k: &str) -> String {
-    h.Get(k)
+// h.Get(k): the first value of the header, "" when it is absent (or not visible ASCII).
+pub(super) fn hGet(h: &http::HeaderMap, k: &str) -> String {
+    h.get(k).and_then(|v| v.to_str().ok()).unwrap_or("").to_string()
 }
 
 // NewChecksumHeader returns a checksum type based on the algorithm string.
-pub fn NewChecksumHeader(h: &crate::vendor::net_http::Header) -> ChecksumType {
+pub fn NewChecksumHeader(h: &http::HeaderMap) -> ChecksumType {
     NewChecksumType(&hGet(h, xhttp::AmzChecksumAlgo), &hGet(h, xhttp::AmzChecksumType))
 }
 

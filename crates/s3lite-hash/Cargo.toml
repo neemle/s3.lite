@@ -10,7 +10,6 @@ publish = false
 [dependencies]
 s3lite-errkit = { path = "../s3lite-errkit" }
 s3lite-rt = { path = "../s3lite-rt" }
-s3lite-gostd = { path = "../s3lite-gostd", default-features = false }
 s3lite-ctx = { path = "../s3lite-ctx" }
 s3lite-kernel = { path = "../s3lite-kernel" }
 
@@ -22,6 +21,7 @@ crc32fast = { workspace = true }
 futures = { workspace = true }
 hex = { workspace = true }
 hmac = { workspace = true }
+http = { workspace = true }
 aes-gcm = { workspace = true }
 chacha20poly1305 = { workspace = true }
 md-5 = { workspace = true }

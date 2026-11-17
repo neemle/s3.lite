@@ -30,7 +30,7 @@ pub(crate) async fn put_headers(sink: &mut Sink, oi: &ObjectInfo, w: &Write) {
     {
         lc.SetPredictionHeaders(out, &oi.ToLifecycleOpts());
     }
-    hash::AddChecksumHeader(out, &checksums);
+    crate::reply::set_headers(out, |h| hash::AddChecksumHeader(h, &checksums));
 }
 
 /// The request id the events carry as a response element (the front sets the same value on the reply).
