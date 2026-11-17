@@ -62,15 +62,12 @@ pub fn checkFormatErasureValue(formatErasure: &formatErasureV3, disk: Option<&Ar
 // Check all format values.
 pub fn checkFormatErasureValues(formats: &[Option<formatErasureV3>], disks: &[Option<Arc<dyn StorageAPI>>], setDriveCount: usize) -> Result<()> {
     for (i, formatErasure) in formats.iter().enumerate() {
-        let formatErasure = match formatErasure {
-            None => continue,
-            Some(f) => f,
-        };
+        let Some(formatErasure) = formatErasure else { continue };
         checkFormatErasureValue(formatErasure, disks[i].as_ref())?;
         let diskStr = disks[i].as_ref().map(|d| d.String()).unwrap_or_else(|| "<nil>".to_string());
         // A format.json without any set (a damaged or foreign file) is refused, not indexed (Go: index out of range).
         if formatErasure.Erasure.Sets.is_empty() || formatErasure.Erasure.Sets[0].is_empty() {
-            return Err(anyhow!("{} drive has a format.json without erasure sets", diskStr));
+            return Err(anyhow!("{diskStr} drive has a format.json without erasure sets"));
         }
         if formats.len() != formatErasure.Erasure.Sets.len() * formatErasure.Erasure.Sets[0].len() {
             return Err(anyhow!("{} drive is already being used in another erasure deployment. (Number of drives specified: {} but the number of drives found in the {} drive's format.json: {})",
@@ -87,10 +84,7 @@ pub fn checkFormatErasureValues(formats: &[Option<formatErasureV3>], disks: &[Op
 pub fn getFormatErasureInQuorum(formats: &[Option<formatErasureV3>]) -> Result<formatErasureV3> {
     let mut formatCountMap: HashMap<usize, usize> = HashMap::with_capacity(formats.len());
     for format in formats {
-        let format = match format {
-            None => continue,
-            Some(f) => f,
-        };
+        let Some(format) = format else { continue };
         *formatCountMap.entry(format.Drives()).or_insert(0) += 1;
     }
 
@@ -112,10 +106,7 @@ pub fn getFormatErasureInQuorum(formats: &[Option<formatErasureV3>]) -> Result<f
     }
 
     for (i, format) in formats.iter().enumerate() {
-        let format = match format {
-            None => continue,
-            Some(f) => f,
-        };
+        let Some(format) = format else { continue };
         if format.Drives() == maxDrives {
             let mut format = formats[i].as_ref().unwrap().Clone();
             format.Erasure.This = String::new();
@@ -226,10 +217,7 @@ pub async fn initStorageDisksWithErrors(endpoints: &Endpoints, opts: storageOpts
 // in any of the input `formats`, if yes return true.
 pub fn formatErasureV3ThisEmpty(formats: &[Option<formatErasureV3>]) -> bool {
     for format in formats {
-        let format = match format {
-            None => continue,
-            Some(f) => f,
-        };
+        let Some(format) = format else { continue };
         // NOTE: This code is specifically needed when migrating version
         // V1 to V2 to V3, in a scenario such as this we only need to handle
         // single sets since we never used to support multiple sets in releases
@@ -313,7 +301,7 @@ pub async fn initFormatErasure(ctx: &Ctx, storageDisks: &[Option<Arc<dyn Storage
                         logger::Info(&format!("   - Drive: {}", disk.String()), &[]);
                     }
                 });
-                logger::Info(&(color::Yellow("WARNING:") + &format!(" Host {} has more than {} drives of set. A host failure will result in data becoming unavailable.", host, wantAtMost)), &[]);
+                logger::Info(&(color::Yellow("WARNING:") + &format!(" Host {host} has more than {wantAtMost} drives of set. A host failure will result in data becoming unavailable.")), &[]);
             }
         }
     }

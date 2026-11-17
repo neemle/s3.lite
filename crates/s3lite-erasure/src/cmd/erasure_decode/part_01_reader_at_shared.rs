@@ -101,7 +101,7 @@ impl parallelReader {
     pub fn canDecode(&self, buf: &[Vec<u8>]) -> bool {
         let mut bufCount = 0;
         for b in buf {
-            if b.len() > 0 {
+            if !b.is_empty() {
                 bufCount += 1;
             }
         }
@@ -223,11 +223,8 @@ impl parallelReader {
             let shardSize = self.shardSize as usize;
             let offset = self.offset;
             wg.push(Box::pin(async move {
-                let rr = match rr {
-                    None => {
-                        return (i, bufIdx, buf, None);
-                    }
-                    Some(rr) => rr,
+                let Some(rr) = rr else {
+                    return (i, bufIdx, buf, None);
                 };
                 if buf.is_empty() {
                     // Reading first time on this disk, hence the buffer needs to be allocated.

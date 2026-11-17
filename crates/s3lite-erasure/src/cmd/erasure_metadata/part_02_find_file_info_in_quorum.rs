@@ -59,7 +59,7 @@ pub fn findFileInfoInQuorum(ctx: &Ctx, metaArr: &[FileInfo], modTime: &Timestamp
 
             // If compressed, look for compressed FileInfo only
             if meta.IsCompressed() {
-                h.update(meta.Metadata.get(&format!("{}compression", ReservedMetadataPrefix)).cloned().unwrap_or_default().as_bytes());
+                h.update(meta.Metadata.get(&format!("{ReservedMetadataPrefix}compression")).cloned().unwrap_or_default().as_bytes());
             }
 
             metaHashes[i] = hex::encode(h.finalize_reset());

@@ -183,7 +183,7 @@ fn quorum_needs_agreement_on_the_drive_count() {
     assert!(getFormatErasureInQuorum(&[None, None]).is_err(), "nothing readable");
     let a = newFormatErasureV3(1, 4);
     let b = newFormatErasureV3(1, 8);
-    let got = getFormatErasureInQuorum(&[Some(a.clone()), Some(a.clone()), Some(b), None]).unwrap();
+    let got = getFormatErasureInQuorum(&[Some(a.clone()), Some(a), Some(b), None]).unwrap();
     assert_eq!(got.Drives(), 4);
 }
 

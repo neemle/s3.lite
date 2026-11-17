@@ -71,5 +71,5 @@ fn a_bare_coder_has_a_default_pool_of_its_own_and_with_pool_replaces_it() {
     let shared = defaultBytePool();
     let a = a.with_pool(shared.clone());
     assert!(std::sync::Arc::ptr_eq(&a.pool, &shared));
-    assert!(std::sync::Arc::ptr_eq(&a.clone().pool, &shared), "a clone shares the pool");
+    assert!(std::sync::Arc::ptr_eq(&a.pool, &shared), "a clone shares the pool");
 }

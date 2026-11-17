@@ -95,12 +95,9 @@ pub async fn closeBitrotWriters(ws: &mut [Option<ShardWriter>]) -> Vec<Option<Er
         errs.push(None);
     }
     for (i, w) in ws.iter_mut().enumerate() {
-        let w = match w {
-            None => {
-                errs[i] = Some(StorageError::DiskNotFound.into());
-                continue;
-            }
-            Some(w) => w,
+        let Some(w) = w else {
+            errs[i] = Some(StorageError::DiskNotFound.into());
+            continue;
         };
         errs[i] = w.close().await.err();
     }

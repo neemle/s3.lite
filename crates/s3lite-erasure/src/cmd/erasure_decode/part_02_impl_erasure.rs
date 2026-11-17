@@ -73,7 +73,7 @@ impl Erasure {
 
             let (b, err) = reader.Read(bufs).await;
             bufs = b;
-            if bufs.len() > 0 {
+            if !bufs.is_empty() {
                 // Set only if there are be enough data for reconstruction.
                 // and only for expected errors, also set once.
                 if let Some(err) = err
@@ -126,7 +126,7 @@ impl Erasure {
         while block < endBlock {
             let (b, err) = reader.Read(bufs).await;
             bufs = b;
-            if bufs.len() > 0 {
+            if !bufs.is_empty() {
                 if let Some(err) = err
                     && (s3lite_errkit::has(&err, &StorageError::FileNotFound) || s3lite_errkit::has(&err, &StorageError::FileCorrupt))
                         && derr.is_none() {

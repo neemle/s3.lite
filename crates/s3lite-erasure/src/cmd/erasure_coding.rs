@@ -73,7 +73,7 @@ impl Erasure {
     // EncodeData encodes the given data and returns the erasure-coded data.
     // It returns an error if the erasure coding failed.
     pub fn EncodeData(&self, ctx: &Ctx, data: &[u8]) -> Result<Vec<Vec<u8>>> {
-        if data.len() == 0 {
+        if data.is_empty() {
             return Ok(vec![Vec::new(); self.dataBlocks + self.parityBlocks]);
         }
         let mut encoded = self.encoder().split(data)?;
@@ -87,7 +87,7 @@ impl Erasure {
     pub fn DecodeDataBlocks(&self, data: &mut [Vec<u8>]) -> Result<()> {
         let mut isZero = 0;
         for b in data.iter() {
-            if b.len() == 0 {
+            if b.is_empty() {
                 isZero += 1;
             }
         }

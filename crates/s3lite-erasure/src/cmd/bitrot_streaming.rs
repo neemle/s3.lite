@@ -50,7 +50,7 @@ pub struct streamingBitrotWriter {
 
 impl streamingBitrotWriter {
     pub async fn Write(&mut self, p: &[u8]) -> Result<usize> {
-        if p.len() == 0 {
+        if p.is_empty() {
             return Ok(0);
         }
         if self.finished {
@@ -190,7 +190,7 @@ impl streamingBitrotReader {
             // For the first ReadAt() call we need to open the stream for reading.
             self.currOffset = offset;
             let streamOffset = (offset / self.shardSize) * (self.h.Size() as i64) + offset;
-            if self.data.len() == 0 && self.tillOffset != streamOffset {
+            if self.data.is_empty() && self.tillOffset != streamOffset {
                 self.rc = Some(Box::new(self.disk.ReadFileStream(&Ctx::background(), StoragePath::new(self.volume.to_string(), self.filePath.to_string()), streamOffset, self.tillOffset - streamOffset).await?));
             } else {
                 let mut mem = std::io::Cursor::new(self.data.clone());

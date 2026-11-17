@@ -41,7 +41,7 @@ pub fn reduceCommonVersions(diskVersions: &[Vec<u8>], writeQuorum: i64) -> Vec<u
     let be_u64 = |b: &[u8]| -> u64 { u64::from_be_bytes(b[..8].try_into().unwrap()) }; // binary.BigEndian.Uint64
     let mut diskVersionsCount: HashMap<u64, i64> = HashMap::new();
     for versions in diskVersions {
-        if versions.len() > 0 {
+        if !versions.is_empty() {
             *diskVersionsCount.entry(be_u64(versions)).or_insert(0) += 1;
         }
     }

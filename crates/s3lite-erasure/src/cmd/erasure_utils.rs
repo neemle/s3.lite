@@ -75,12 +75,12 @@ pub async fn writeDataBlocks(ctx: &Ctx, dst: &mut (dyn AsyncWrite + Unpin + Send
 pub fn getDeplIDFromUpload(uploadID: &str) -> Result<String> {
     let uploadBytes = match base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(uploadID) {
         Ok(b) => b,
-        Err(err) => return Err(anyhow!("error parsing uploadID {} ({})", uploadID, err)),
+        Err(err) => return Err(anyhow!("error parsing uploadID {uploadID} ({err})")),
     };
     let s = String::from_utf8_lossy(&uploadBytes).to_string();
-    let slc: Vec<&str> = s.splitn(2, ".").collect();
+    let slc: Vec<&str> = s.splitn(2, '.').collect();
     if slc.len() != 2 {
-        return Err(anyhow!("uploadID {} has incorrect format", uploadID));
+        return Err(anyhow!("uploadID {uploadID} has incorrect format"));
     }
     Ok(slc[0].to_string())
 }

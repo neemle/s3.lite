@@ -204,7 +204,7 @@ pub fn formatErasureMigrate(export: &str, host: &dyn EngineHost) -> Result<(Vec<
 
     let mut version = match formatGetBackendErasureVersion(&formatData) {
         Ok(v) => v,
-        Err(err) => return Err(anyhow!("Drive {}: {}", export, err)),
+        Err(err) => return Err(anyhow!("Drive {export}: {err}")),
     };
 
     let migrate = |formatPath: &str, formatData: Vec<u8>| -> Result<(Vec<u8>, std::fs::Metadata)> {
@@ -217,7 +217,7 @@ pub fn formatErasureMigrate(export: &str, host: &dyn EngineHost) -> Result<(Vec<
     if version == formatErasureVersionV1 {
         formatData = match formatErasureMigrateV1ToV2(&formatData, &version) {
             Ok(d) => d,
-            Err(err) => return Err(anyhow!("Drive {}: {}", export, err)),
+            Err(err) => return Err(anyhow!("Drive {export}: {err}")),
         };
         // Migrate successful v1 => v2, proceed to v2 => v3
         version = formatErasureVersionV2.to_string();
@@ -226,7 +226,7 @@ pub fn formatErasureMigrate(export: &str, host: &dyn EngineHost) -> Result<(Vec<
     if version == formatErasureVersionV2 {
         formatData = match formatErasureMigrateV2ToV3(&formatData, export, &version, host) {
             Ok(d) => d,
-            Err(err) => return Err(anyhow!("Drive {}: {}", export, err)),
+            Err(err) => return Err(anyhow!("Drive {export}: {err}")),
         };
         // Migrate successful v2 => v3, v3 is latest
         // version = formatXLVersionV3
@@ -235,14 +235,14 @@ pub fn formatErasureMigrate(export: &str, host: &dyn EngineHost) -> Result<(Vec<
         // v3 is the latest version, return.
         return Ok((formatData, formatFi));
     }
-    Err(anyhow!("Disk {}: unknown format version {}", export, version))
+    Err(anyhow!("Disk {export}: unknown format version {version}"))
 }
 
 // Migrates version V1 of format.json to version V2 of format.json,
 // migration fails upon any error.
 pub fn formatErasureMigrateV1ToV2(data: &[u8], version: &str) -> Result<Vec<u8>> {
     if version != formatErasureVersionV1 {
-        return Err(anyhow!("format version expected {}, found {}", formatErasureVersionV1, version));
+        return Err(anyhow!("format version expected {formatErasureVersionV1}, found {version}"));
     }
 
     let formatV1: formatErasureV1 = gojson::from_slice(data)?;
@@ -263,7 +263,7 @@ pub fn formatErasureMigrateV1ToV2(data: &[u8], version: &str) -> Result<Vec<u8>>
 // Migrates V2 for format.json to V3 (Flat hierarchy for multipart)
 pub fn formatErasureMigrateV2ToV3(data: &[u8], export: &str, version: &str, host: &dyn EngineHost) -> Result<Vec<u8>> {
     if version != formatErasureVersionV2 {
-        return Err(anyhow!("format version expected {}, found {}", formatErasureVersionV2, version));
+        return Err(anyhow!("format version expected {formatErasureVersionV2}, found {version}"));
     }
 
     let formatV2: formatErasureV2 = gojson::from_slice(data)?;
@@ -284,7 +284,7 @@ pub fn formatErasureMigrateV2ToV3(data: &[u8], export: &str, version: &str, host
     let mut formatV3 = formatErasureV3::default();
     formatV3.formatMetaV1.Version = formatV2.formatMetaV1.Version.clone();
     formatV3.formatMetaV1.Format = formatV2.formatMetaV1.Format.clone();
-    formatV3.Erasure = formatV2.Erasure.clone();
+    formatV3.Erasure = formatV2.Erasure;
     formatV3.Erasure.Version = formatErasureVersionV3.to_string();
 
     Ok(gojson::to_vec(&formatV3)?)
@@ -325,10 +325,7 @@ pub async fn loadFormatErasureAll(storageDisks: &[Option<Arc<dyn StorageAPI>>], 
         let disk = storageDisks[index].clone();
         let sys = sys.clone();
         async move {
-            let disk = match disk {
-                None => return (None, Some(StorageError::DiskNotFound.into())),
-                Some(d) => d,
-            };
+            let Some(disk) = disk else { return (None, Some(StorageError::DiskNotFound.into())) };
             let format = match loadFormatErasure(&disk, heal, &sys).await {
                 Ok(f) => f,
                 Err(err) => return (None, Some(err)),
