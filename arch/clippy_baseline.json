@@ -315,7 +315,6 @@
  "crates/s3lite-ports/src/cmd/iam_cache.rs|clippy::too_many_arguments": 1,
  "crates/s3lite-ports/src/cmd/iam_cache.rs|clippy::too_many_lines": 3,
  "crates/s3lite-ports/src/cmd/object_api_interface.rs|clippy::too_many_arguments": 1,
- "crates/s3lite-ports/src/cmd/warm_backend.rs|clippy::too_many_lines": 1,
  "crates/s3lite-rpc-client/src/cmd/peer_rest_client|clippy::excessive_nesting": 4,
  "crates/s3lite-rpc-client/src/cmd/peer_rest_client|clippy::too_many_arguments": 3,
  "crates/s3lite-rpc-client/src/cmd/peer_rest_client|clippy::too_many_lines": 1,
