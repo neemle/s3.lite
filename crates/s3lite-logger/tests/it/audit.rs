@@ -1,56 +1,46 @@
-//! Audit logging: entry construction from a request/response pair, filtering, delivery and the defer guard.
+//! Audit logging: entry construction from a request/response pair, filtering and delivery.
 use s3lite_time::Timestamp;
 use crate::common::{audit_targets, ctx, env, system, MemSink, Mode};
-use anyhow::Result;
-use s3lite_gostd::vendor::net_http::{self as http, Header, NewRequest, Request, ResponseWriter};
+use http::{HeaderMap, HeaderValue};
 use s3lite_logger::internal::logger::message::audit as message;
-use s3lite_logger::internal::logger::{self as logger, HttpHooks, NewReqInfo, ResponseInfo, SetReqInfo};
+use s3lite_logger::internal::logger::{self as logger, AuditCall, HttpHooks, NewReqInfo, ResponseInfo, SetReqInfo};
 use std::collections::HashMap;
 use std::time::Duration;
 
-/// A response writer that only has a header (what the audit entry reads).
-#[derive(Default)]
-struct W {
-    header: Header,
+fn request_headers() -> HeaderMap {
+    let mut h = HeaderMap::new();
+    h.insert("user-agent", HeaderValue::from_static("mc/2"));
+    h.append("x-custom", HeaderValue::from_static("one"));
+    h.append("x-custom", HeaderValue::from_static("two"));
+    h
 }
 
-impl ResponseWriter for W {
-    fn Header(&mut self) -> &mut Header {
-        &mut self.header
+fn response_headers(pairs: &[(&'static str, &'static str)]) -> HeaderMap {
+    let mut h = HeaderMap::new();
+    for (k, v) in pairs {
+        h.insert(*k, HeaderValue::from_static(v));
     }
-    fn Write(&mut self, b: &[u8]) -> Result<usize> {
-        Ok(b.len())
-    }
-    fn WriteHeader(&mut self, _code: i32) {}
-    fn HeaderSnapshot(&self) -> Option<Header> {
-        Some(self.header.clone())
+    h
+}
+
+fn call<'a>(request_headers: &'a HeaderMap, response_headers: &'a HeaderMap) -> AuditCall<'a> {
+    AuditCall {
+        host: "s3.local",
+        path: "/photos/cat.jpg",
+        raw_query: "versionId=7&tag=a",
+        remote_host: "203.0.113.5",
+        content_length: 11,
+        request_headers,
+        response_headers,
     }
 }
 
-fn request() -> Request {
-    let mut r = NewRequest("GET", "http://s3.local/photos/cat.jpg?versionId=7&tag=a", Vec::<u8>::new()).unwrap();
-    r.Header.Set("User-Agent", "mc/2");
-    r.Header.Set("X-Custom", "one");
-    r.Header.Add("X-Custom", "two");
-    r.ContentLength = 11;
-    r
+fn response_info() -> Option<ResponseInfo> {
+    Some(ResponseInfo { StatusCode: 404, OutputBytes: 120, HeaderBytes: 30, StartTime: Timestamp::now(), TTFB: Duration::from_millis(2) })
 }
 
 fn hooks() {
-    logger::SetHttpHooks(HttpHooks {
-        DeploymentID: || "dep-9".to_string(),
-        ServerVersion: String::new,
-        SourceIP: |_| "203.0.113.5".to_string(),
-        Response: |_| {
-            Some(ResponseInfo {
-                StatusCode: 404,
-                OutputBytes: 120,
-                HeaderBytes: 30,
-                StartTime: Timestamp::now(),
-                TTFB: Duration::from_millis(2),
-            })
-        },
-    });
+    logger::SetHttpHooks(HttpHooks { DeploymentID: || "dep-9".to_string(), ServerVersion: String::new });
 }
 
 fn ctx_with_request_info() -> logger::Ctx {
@@ -62,20 +52,17 @@ fn ctx_with_request_info() -> logger::Ctx {
 #[test]
 fn to_entry_reads_the_request_and_the_response_headers() {
     let _e = env();
-    logger::SetHttpHooks(HttpHooks { DeploymentID: String::new, ServerVersion: String::new, SourceIP: |_| "198.51.100.2".to_string(), Response: |_| None });
-    let mut w = W::default();
-    w.header.Set("x-amz-request-id", "REQ1");
-    // the server writes ETag under its exact (non-canonical) spelling
-    w.header.0.insert("ETag".to_string(), vec!["\"abc\"".to_string()]);
-    w.header.Set("Content-Type", "image/jpeg");
+    let (req, mut resp) = (request_headers(), response_headers(&[("x-amz-request-id", "REQ1"), ("content-type", "image/jpeg")]));
+    // the ETag is quoted on the wire, the entry shows it without the quotes
+    resp.insert("etag", HeaderValue::from_static("\"abc\""));
     let claims = HashMap::from([("sub".to_string(), serde_json::json!("u1"))]);
-    let e = message::ToEntry(&w, &request(), claims, "dep-1");
+    let e = message::ToEntry(&call(&req, &resp), claims, "dep-1");
     assert_eq!((e.Version.as_str(), e.DeploymentID.as_str()), ("1", "dep-1"));
-    assert_eq!(e.RemoteHost, "198.51.100.2", "the client address comes from the SourceIP hook");
-    assert_eq!(e.ReqPath, "/photos/cat.jpg");
+    assert_eq!(e.RemoteHost, "203.0.113.5", "the client address is the one the caller resolved");
+    assert_eq!((e.ReqHost.as_str(), e.ReqPath.as_str()), ("s3.local", "/photos/cat.jpg"));
     assert_eq!(e.UserAgent, "mc/2");
     assert_eq!(e.RequestID, "REQ1");
-    assert_eq!(e.ReqQuery["versionId"], "7");
+    assert_eq!((e.ReqQuery["versionId"].as_str(), e.ReqQuery["tag"].as_str()), ("7", "a"));
     assert_eq!(e.ReqHeader["X-Custom"], "one,two", "repeated headers are joined with a comma");
     assert_eq!(e.RespHeader["ETag"], "abc", "the ETag loses its quotes");
     assert_eq!(e.RespHeader["Content-Type"], "image/jpeg");
@@ -95,9 +82,8 @@ fn audit_log_sends_an_incoming_entry_with_the_response_statistics() {
     hooks();
     let sink = MemSink::http("audit");
     audit_targets(&[&sink]);
-    let mut w = W::default();
-    w.header.Set("x-amz-request-id", "R2");
-    logger::AuditLog(&ctx_with_request_info(), Some(&w), Some(&request()), HashMap::new(), &[]);
+    let (req, resp) = (request_headers(), response_headers(&[("x-amz-request-id", "R2")]));
+    logger::AuditLogWith(&ctx_with_request_info(), Some(&call(&req, &resp)), (HashMap::new(), &[]), response_info());
     let a = sink.audits.lock();
     assert_eq!(a.len(), 1);
     let e = &a[0];
@@ -114,11 +100,27 @@ fn audit_log_sends_an_incoming_entry_with_the_response_statistics() {
 }
 
 #[test]
+fn the_status_text_is_the_one_go_prints() {
+    let _e = env();
+    let sink = MemSink::http("audit");
+    audit_targets(&[&sink]);
+    let (req, resp) = (request_headers(), HeaderMap::new());
+    for code in [200_u16, 413, 416, 499] {
+        let info = ResponseInfo { StatusCode: code, ..response_info().unwrap() };
+        logger::AuditLogWith(&ctx_with_request_info(), Some(&call(&req, &resp)), (HashMap::new(), &[]), Some(info));
+    }
+    let a = sink.audits.lock();
+    let texts: Vec<&str> = a.iter().map(|e| e.API.Status.as_str()).collect();
+    assert_eq!(texts, ["OK", "Request Entity Too Large", "Requested Range Not Satisfiable", ""]);
+}
+
+#[test]
 fn without_response_statistics_the_status_is_empty_and_the_output_unknown() {
     let _e = env();
     let sink = MemSink::http("audit");
     audit_targets(&[&sink]);
-    logger::AuditLog(&ctx_with_request_info(), Some(&W::default()), Some(&request()), HashMap::new(), &[]);
+    let (req, resp) = (request_headers(), HeaderMap::new());
+    logger::AuditLogWith(&ctx_with_request_info(), Some(&call(&req, &resp)), (HashMap::new(), &[]), None);
     let a = sink.audits.lock();
     assert_eq!(a[0].API.OutputBytes, -1, "-1 marks unknown output bytes");
     assert_eq!(a[0].API.StatusCode, 0);
@@ -131,11 +133,10 @@ fn filter_keys_are_removed_from_every_map() {
     let sink = MemSink::http("audit");
     audit_targets(&[&sink]);
     let claims = HashMap::from([("secret".to_string(), serde_json::json!(1)), ("keep".to_string(), serde_json::json!(2))]);
-    let mut r = request();
-    r.Header.Set("secret", "x");
-    let mut w = W::default();
-    w.header.Set("secret", "y");
-    logger::AuditLog(&ctx_with_request_info(), Some(&w), Some(&r), claims, &["secret", "Secret"]);
+    let mut req = request_headers();
+    req.insert("secret", HeaderValue::from_static("x"));
+    let resp = response_headers(&[("secret", "y")]);
+    logger::AuditLogWith(&ctx_with_request_info(), Some(&call(&req, &resp)), (claims, &["secret", "Secret"]), None);
     let a = sink.audits.lock();
     assert!(!a[0].ReqClaims.contains_key("secret") && a[0].ReqClaims.contains_key("keep"));
     assert!(!a[0].ReqHeader.contains_key("Secret"));
@@ -143,16 +144,16 @@ fn filter_keys_are_removed_from_every_map() {
 }
 
 #[test]
-fn audit_log_without_request_or_writer_sends_the_context_entry() {
+fn audit_log_without_a_call_sends_the_context_entry() {
     let _e = env();
     hooks();
     let sink = MemSink::http("audit");
     audit_targets(&[&sink]);
-    logger::AuditLog(&ctx(), None, None, HashMap::new(), &[]);
+    logger::AuditLogWith(&ctx(), None, (HashMap::new(), &[]), None);
     let mut entry = message::NewEntry("custom");
     entry.Event = "internal".into();
     let c = logger::SetAuditEntry(&ctx(), std::sync::Arc::new(entry));
-    logger::AuditLog(&c, None, None, HashMap::new(), &[]);
+    logger::AuditLogWith(&c, None, (HashMap::new(), &[]), None);
     let a = sink.audits.lock();
     assert_eq!((a[0].Version.as_str(), a[0].DeploymentID.as_str()), ("1", "dep-9"), "the default entry takes the hook's deployment ID");
     assert_eq!((a[1].DeploymentID.as_str(), a[1].Event.as_str()), ("custom", "internal"));
@@ -162,13 +163,9 @@ fn audit_log_without_request_or_writer_sends_the_context_entry() {
 #[test]
 fn audit_log_does_nothing_without_audit_targets() {
     let _e = env();
-    logger::SetHttpHooks(HttpHooks {
-        DeploymentID: || panic!("must not be consulted"),
-        ServerVersion: String::new,
-        SourceIP: |_| panic!("must not be consulted"),
-        Response: |_| panic!("must not be consulted"),
-    });
-    logger::AuditLog(&ctx_with_request_info(), Some(&W::default()), Some(&request()), HashMap::new(), &[]);
+    logger::SetHttpHooks(HttpHooks { DeploymentID: || panic!("must not be consulted"), ServerVersion: String::new });
+    let (req, resp) = (request_headers(), HeaderMap::new());
+    logger::AuditLogWith(&ctx_with_request_info(), Some(&call(&req, &resp)), (HashMap::new(), &[]), response_info());
 }
 
 #[test]
@@ -180,26 +177,9 @@ fn a_failing_audit_target_is_reported_once_on_the_system_targets() {
     audit_targets(&[&bad]);
     system(&[&sys]);
     for _ in 0..3 {
-        logger::AuditLog(&ctx(), None, None, HashMap::new(), &[]);
+        logger::AuditLogWith(&ctx(), None, (HashMap::new(), &[]), None);
     }
     let msgs = sys.messages();
     assert_eq!(msgs.len(), 1, "LogOnce de-duplicates the repeated failure: {msgs:?}");
     assert!(msgs[0].contains("Unable to send audit event(s) to the target `audit`"));
-}
-
-#[test]
-fn the_audit_guard_logs_when_it_is_dropped_and_computes_the_claims_then() {
-    let _e = env();
-    let sink = MemSink::http("audit");
-    audit_targets(&[&sink]);
-    let mut w = W::default();
-    let mut r = request();
-    {
-        let _g = logger::auditDefer(&ctx_with_request_info(), &mut w, &mut r, |_r| HashMap::from([("late".to_string(), serde_json::json!(true))]), &[]);
-        assert!(sink.audits.lock().is_empty(), "nothing is logged before the guard drops");
-    }
-    let a = sink.audits.lock();
-    assert_eq!(a.len(), 1);
-    assert_eq!(a[0].ReqClaims["late"], true);
-    let _ = http::StatusText(200);
 }

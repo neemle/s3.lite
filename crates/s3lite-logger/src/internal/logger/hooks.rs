@@ -1,15 +1,13 @@
-//! Hooks for the four facts the logger and its sinks need from the HTTP layer, which sits beside this crate (rank R3)
-//! and must not be a dependency: the deployment ID that is stamped on every entry, the server version the http sink
-//! announces, the client address of a request and the response statistics of a request (status, sizes, timings). The
-//! root crate installs the real readers once at start-up (`install_hooks` of the root `internal::logger` facade); until
-//! then the defaults apply (empty deployment ID and version, the request's `RemoteAddr`, no response statistics).
+//! Hooks for the two facts the logger and its sinks need from the HTTP layer, which sits beside this crate (rank R3)
+//! and must not be a dependency: the deployment ID that is stamped on every entry and the server version the http sink
+//! announces. The root crate installs the real readers once at start-up (`install_hooks` of the root
+//! `internal::logger` facade); until then the defaults apply (empty deployment ID and version).
 #![allow(unused, dead_code)] #![warn(unused_must_use)]
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 
-use crate::vendor::net_http as http;
 use std::sync::LazyLock;
 
 /// What the audit log needs to know about the response of a request (Go `mcontext.TraceCtxt.ResponseRecorder`).
@@ -29,29 +27,17 @@ pub struct HttpHooks {
     pub DeploymentID: fn() -> String,
     /// Go `xhttp.GlobalSrvVersion` (sent by the http log sink).
     pub ServerVersion: fn() -> String,
-    /// Go `handlers.GetSourceIP(r)`.
-    pub SourceIP: fn(&http::Request) -> String,
-    /// The response recorder of the trace context of `r`, if the request went through the tracing middleware.
-    pub Response: fn(&http::Request) -> Option<ResponseInfo>,
 }
 
 fn noDeploymentID() -> String {
     String::new()
 }
 
-fn remoteAddrSourceIP(r: &http::Request) -> String {
-    r.RemoteAddr.clone()
-}
-
-fn noResponse(_r: &http::Request) -> Option<ResponseInfo> {
-    None
-}
-
 static hooks: LazyLock<parking_lot::RwLock<HttpHooks>> = LazyLock::new(|| {
-    parking_lot::RwLock::new(HttpHooks { DeploymentID: noDeploymentID, ServerVersion: noDeploymentID, SourceIP: remoteAddrSourceIP, Response: noResponse })
+    parking_lot::RwLock::new(HttpHooks { DeploymentID: noDeploymentID, ServerVersion: noDeploymentID })
 });
 
-/// SetHttpHooks replaces all three readers (called once at start-up by the root crate).
+/// SetHttpHooks replaces both readers (called once at start-up by the root crate).
 pub fn SetHttpHooks(h: HttpHooks) {
     *hooks.write() = h;
 }
@@ -66,16 +52,4 @@ pub fn DeploymentID() -> String {
 pub fn ServerVersion() -> String {
     let f = hooks.read().ServerVersion;
     f()
-}
-
-/// SourceIP is the client address of `r` (forwarded-for aware once the root installed the real reader).
-pub fn SourceIP(r: &http::Request) -> String {
-    let f = hooks.read().SourceIP;
-    f(r)
-}
-
-/// ResponseInfoOf is the response statistics recorded for `r`, if any.
-pub fn ResponseInfoOf(r: &http::Request) -> Option<ResponseInfo> {
-    let f = hooks.read().Response;
-    f(r)
 }

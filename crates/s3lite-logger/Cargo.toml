@@ -10,7 +10,6 @@ publish = false
 [dependencies]
 s3lite-errkit = { path = "../s3lite-errkit" }
 thiserror = { workspace = true }
-s3lite-gostd = { path = "../s3lite-gostd", default-features = false }
 s3lite-s2 = { path = "../s3lite-s2" }
 s3lite-time = { path = "../s3lite-time" }
 s3lite-ctx = { path = "../s3lite-ctx" }
@@ -25,6 +24,7 @@ bytes = { workspace = true }
 chrono = { workspace = true, features = ["serde"] }
 flate2 = { workspace = true }
 hex = { workspace = true }
+http = { workspace = true }
 highway = { workspace = true }
 libc = { workspace = true }
 regex = { workspace = true }
@@ -33,6 +33,7 @@ serde = { workspace = true, features = ["derive", "rc"] }
 serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
 tokio = { workspace = true, features = ["rt", "sync", "time", "macros"] }
 tokio-util = { workspace = true }
+url = { workspace = true }
 uuid = { workspace = true, features = ["v4"] }
 
 [dev-dependencies]

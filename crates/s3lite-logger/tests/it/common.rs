@@ -53,7 +53,7 @@ fn reset() {
 }
 
 fn default_hooks() -> logger::HttpHooks {
-    logger::HttpHooks { DeploymentID: String::new, ServerVersion: String::new, SourceIP: |r| r.RemoteAddr.clone(), Response: |_| None }
+    logger::HttpHooks { DeploymentID: String::new, ServerVersion: String::new }
 }
 
 pub fn env() -> Env {

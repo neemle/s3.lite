@@ -6,7 +6,22 @@ use crate::prelude::*;
 
 use crate::admin_types::logger::audit;
 use crate::internal::logger::message::audit as internalAudit;
-use crate::vendor::net_http as http;
+
+/// A request and its response as the audit entry reads them (what Go's `AuditLog` took as `w` and `r`).
+pub struct AuditCall<'a> {
+    /// `r.Host`.
+    pub host: &'a str,
+    /// `r.URL.Path`.
+    pub path: &'a str,
+    /// `r.URL.RawQuery`.
+    pub raw_query: &'a str,
+    /// The client address (`handlers.GetSourceIP(r)`).
+    pub remote_host: &'a str,
+    /// `r.ContentLength`.
+    pub content_length: i64,
+    pub request_headers: &'a http::HeaderMap,
+    pub response_headers: &'a http::HeaderMap,
+}
 
 // SetAuditEntry sets Audit info in the context.
 pub fn SetAuditEntry(ctx: &Ctx, audit: Arc<audit::Entry>) -> Ctx {
@@ -27,90 +42,26 @@ pub fn GetAuditEntry(ctx: &Ctx) -> Option<Arc<audit::Entry>> {
     Some(Arc::new(r))
 }
 
-// AuditLog - logs audit logs to all audit targets.
-pub fn AuditLog(ctx: &Ctx, w: Option<&dyn http::ResponseWriter>, r: Option<&http::Request>, reqClaims: HashMap<String, serde_json::Value>, filterKeys: &[&str]) {
-    // The response statistics come from a hook: nothing asks for them while no audit target is configured.
-    if AuditTargets().is_empty() {
-        return;
-    }
-    AuditLogWith(ctx, w, r, (reqClaims, filterKeys), r.and_then(ResponseInfoOf));
-}
-
-// AuditLogWith - AuditLog with the response statistics given (a handler that is not run through the response recorder
-// knows them from the reply it built).
-pub fn AuditLogWith(ctx: &Ctx, w: Option<&dyn http::ResponseWriter>, r: Option<&http::Request>, (reqClaims, filterKeys): (HashMap<String, serde_json::Value>, &[&str]), response: Option<ResponseInfo>) {
+// AuditLogWith - logs audit logs to all audit targets. `call` is the request with its response; without it the entry of
+// the context is sent. `response` carries the response statistics (the status, sizes and timings of the reply).
+pub fn AuditLogWith(
+    ctx: &Ctx,
+    call: Option<&AuditCall<'_>>,
+    claims: (HashMap<String, serde_json::Value>, &[&str]),
+    response: Option<ResponseInfo>,
+) {
     let auditTgts = AuditTargets();
     if auditTgts.is_empty() {
         return;
     }
 
-    let mut entry: audit::Entry = Default::default();
-    if let (Some(w), Some(r)) = (w, r) {
-        let Some(reqInfo) = GetReqInfo(ctx) else { return };
-        let tagsGuard = reqInfo.RLock(); // reqInfo.RLock(); defer reqInfo.RUnlock()
-
-        entry = internalAudit::ToEntry(w, r, reqClaims, &DeploymentID());
-        // indicates all requests for this API call are inbound
-        entry.Trigger = "incoming".to_string();
-
-        for filterKey in filterKeys.iter() {
-            entry.ReqClaims.remove(*filterKey);
-            entry.ReqQuery.remove(*filterKey);
-            entry.ReqHeader.remove(*filterKey);
-            entry.RespHeader.remove(*filterKey);
+    let entry = match call {
+        Some(call) => {
+            let Some(entry) = incoming_entry(ctx, call, claims, response) else { return };
+            entry
         }
-
-        let mut statusCode: i32 = 0;
-        let mut timeToResponse: i64 = 0; // nanoseconds
-        let mut timeToFirstByte: std::time::Duration = std::time::Duration::default();
-        let mut outputBytes: i64 = -1; // -1: unknown output bytes
-        let mut headerBytes: i64 = 0;
-
-        if let Some(rr) = response {
-            statusCode = rr.StatusCode as i32;
-            outputBytes = rr.OutputBytes;
-            headerBytes = rr.HeaderBytes;
-            timeToResponse = (Timestamp::now() - rr.StartTime).num_nanoseconds().unwrap_or(0);
-            timeToFirstByte = rr.TTFB;
-        }
-
-        entry.AccessKey = reqInfo.Cred.read().AccessKey.clone();
-        entry.ParentUser = reqInfo.Cred.read().ParentUser.clone();
-
-        entry.API.Name = reqInfo.API.clone();
-        entry.API.Bucket = reqInfo.BucketName.get();
-        entry.API.Object = reqInfo.ObjectName.get();
-        entry.API.Objects = Vec::with_capacity(reqInfo.Objects.len());
-        for ov in reqInfo.Objects.iter() {
-            entry.API.Objects.push(audit::ObjectVersion {
-                ObjectName: ov.ObjectName.clone(),
-                VersionID: ov.VersionID.clone(),
-            });
-        }
-        entry.API.Status = http::StatusText(statusCode as _).to_string();
-        entry.API.StatusCode = statusCode as _;
-        entry.API.InputBytes = r.ContentLength;
-        entry.API.OutputBytes = outputBytes;
-        entry.API.HeaderBytes = headerBytes;
-        entry.API.TimeToResponse = timeToResponse.to_string() + "ns";
-        entry.API.TimeToResponseInNS = timeToResponse.to_string();
-        // We hold the lock, so we cannot call reqInfo.GetTagsMap().
-        let mut tags: HashMap<String, serde_json::Value> = HashMap::with_capacity(tagsGuard.len());
-        for t in tagsGuard.iter() {
-            tags.insert(t.Key.clone(), serde_json::Value::String(t.Val.clone()));
-        }
-        entry.Tags = tags;
-        // ignore cases for ttfb when its zero.
-        if !timeToFirstByte.is_zero() {
-            entry.API.TimeToFirstByte = timeToFirstByte.as_nanos().to_string() + "ns";
-            entry.API.TimeToFirstByteInNS = timeToFirstByte.as_nanos().to_string();
-        }
-    } else {
-        let auditEntry = GetAuditEntry(ctx);
-        if let Some(auditEntry) = auditEntry {
-            entry = (*auditEntry).clone();
-        }
-    }
+        None => GetAuditEntry(ctx).map(|e| (*e).clone()).unwrap_or_default(),
+    };
 
     // Send audit logs only to http targets.
     for t in auditTgts.iter() {
@@ -126,51 +77,69 @@ pub fn AuditLogWith(ctx: &Ctx, w: Option<&dyn http::ResponseWriter>, r: Option<&
     }
 }
 
-// AuditGuard is the Rust form of Go's `defer logger.AuditLog(ctx, w, r, claims, keys...)`.
-//
-// TECH DEBT (DOS-77 dirty pass): a `scopeguard::defer!` closure holding `&*w` / `&*r` keeps both borrowed for the
-// whole handler body (E0502), but a Go defer captures the interface/pointer values, not a borrow. The guard therefore
-// keeps lifetime-erased raw pointers to the handler's `w` and `r` (same technique as `ReqPtr` / `HandlerPtrs` in
-// cmd/object_handlers). SAFETY: the guard must be a local of the handler that owns `w` and `r` (bind it with
-// `let _audit = logger::auditDefer(..);`), so it is dropped before they are; nothing else touches `w`/`r` during Drop.
-// The proper fix is to move the audit call into the router/middleware that owns the request and response writer.
-pub struct AuditGuard {
-    ctx: Ctx,
-    w: *mut (dyn http::ResponseWriter + 'static),
-    r: *mut http::Request,
-    claims: Option<Box<dyn FnOnce(&http::Request) -> HashMap<String, serde_json::Value> + Send>>,
-    filterKeys: Vec<String>,
+// The entry of a request that is inbound for this API call; None while the context carries no request info.
+fn incoming_entry(
+    ctx: &Ctx,
+    call: &AuditCall<'_>,
+    (reqClaims, filterKeys): (HashMap<String, serde_json::Value>, &[&str]),
+    response: Option<ResponseInfo>,
+) -> Option<audit::Entry> {
+    let reqInfo = GetReqInfo(ctx)?;
+    let mut entry = internalAudit::ToEntry(call, reqClaims, &DeploymentID());
+    // indicates all requests for this API call are inbound
+    entry.Trigger = "incoming".to_string();
+    for filterKey in filterKeys.iter() {
+        entry.ReqClaims.remove(*filterKey);
+        entry.ReqQuery.remove(*filterKey);
+        entry.ReqHeader.remove(*filterKey);
+        entry.RespHeader.remove(*filterKey);
+    }
+    entry.AccessKey = reqInfo.Cred.read().AccessKey.clone();
+    entry.ParentUser = reqInfo.Cred.read().ParentUser.clone();
+    fill_api(&mut entry, &reqInfo, call.content_length, response);
+    entry.Tags = tags_of(&reqInfo);
+    Some(entry)
 }
-// SAFETY: see above; the pointers are only dereferenced in Drop on the handler's own task.
-unsafe impl Send for AuditGuard {}
-unsafe impl Sync for AuditGuard {}
 
-impl Drop for AuditGuard {
-    fn drop(&mut self) {
-        // SAFETY: see the type comment; w and r outlive the guard.
-        let w: &dyn http::ResponseWriter = unsafe { &*self.w };
-        let r: &http::Request = unsafe { &*self.r };
-        // claims are computed at drop time (as the former defer closure did): mustGetClaimsFromToken has no side effects.
-        let reqClaims = match self.claims.take() {
-            Some(f) => f(r),
-            None => HashMap::new(),
-        };
-        let keys: Vec<&str> = self.filterKeys.iter().map(std::string::String::as_str).collect();
-        AuditLog(&self.ctx, Some(w), Some(r), reqClaims, &keys);
+// The `API` block of the entry: what was called and how the reply went.
+fn fill_api(entry: &mut audit::Entry, reqInfo: &ReqInfo, inputBytes: i64, response: Option<ResponseInfo>) {
+    entry.API.Name = reqInfo.API.clone();
+    entry.API.Bucket = reqInfo.BucketName.get();
+    entry.API.Object = reqInfo.ObjectName.get();
+    entry.API.Objects = reqInfo
+        .Objects
+        .iter()
+        .map(|ov| audit::ObjectVersion { ObjectName: ov.ObjectName.clone(), VersionID: ov.VersionID.clone() })
+        .collect();
+    entry.API.InputBytes = inputBytes;
+    entry.API.OutputBytes = -1; // -1: unknown output bytes
+    let Some(rr) = response else { return };
+    entry.API.Status = status_text(rr.StatusCode).to_string();
+    entry.API.StatusCode = i32::from(rr.StatusCode) as _;
+    entry.API.OutputBytes = rr.OutputBytes;
+    entry.API.HeaderBytes = rr.HeaderBytes;
+    let timeToResponse = (Timestamp::now() - rr.StartTime).num_nanoseconds().unwrap_or(0);
+    entry.API.TimeToResponse = timeToResponse.to_string() + "ns";
+    entry.API.TimeToResponseInNS = timeToResponse.to_string();
+    // ignore cases for ttfb when its zero.
+    if !rr.TTFB.is_zero() {
+        entry.API.TimeToFirstByte = rr.TTFB.as_nanos().to_string() + "ns";
+        entry.API.TimeToFirstByteInNS = rr.TTFB.as_nanos().to_string();
     }
 }
 
-// auditDefer - `defer logger.AuditLog(ctx, w, r, claims(r), filterKeys...)`; bind the result: `let _audit = auditDefer(..);`.
-pub fn auditDefer<F>(ctx: &Ctx, w: &mut dyn http::ResponseWriter, r: &mut http::Request, claims: F, filterKeys: &[&str]) -> AuditGuard
-where
-    F: FnOnce(&http::Request) -> HashMap<String, serde_json::Value> + Send + 'static,
-{
-    let w: *mut (dyn http::ResponseWriter + 'static) = unsafe { std::mem::transmute::<&mut dyn http::ResponseWriter, *mut (dyn http::ResponseWriter + 'static)>(w) };
-    AuditGuard {
-        ctx: ctx.clone(),
-        w,
-        r: r as *mut http::Request,
-        claims: Some(Box::new(claims)),
-        filterKeys: filterKeys.iter().map(std::string::ToString::to_string).collect(),
+// The tags of the request as the entry lists them. The read lock is held, so `reqInfo.GetTagsMap()` cannot be used.
+fn tags_of(reqInfo: &ReqInfo) -> HashMap<String, serde_json::Value> {
+    let tagsGuard = reqInfo.RLock(); // reqInfo.RLock(); defer reqInfo.RUnlock()
+    tagsGuard.iter().map(|t| (t.Key.clone(), serde_json::Value::String(t.Val.clone()))).collect()
+}
+
+// Go's `http.StatusText`: the http crate's reasons, except for the three codes whose reason Go spells differently.
+fn status_text(code: u16) -> &'static str {
+    match code {
+        413 => "Request Entity Too Large",
+        414 => "Request URI Too Long",
+        416 => "Requested Range Not Satisfiable",
+        _ => http::StatusCode::from_u16(code).ok().and_then(|s| s.canonical_reason()).unwrap_or(""),
     }
 }

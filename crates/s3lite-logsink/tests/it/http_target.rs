@@ -49,8 +49,6 @@ async fn a_single_entry_is_posted_as_json_with_the_identification_headers() {
     logger::SetHttpHooks(logger::HttpHooks {
         DeploymentID: || "dep-7".to_string(),
         ServerVersion: || "RELEASE.test".to_string(),
-        SourceIP: |_| String::new(),
-        Response: |_| None,
     });
     let srv = server(200);
     let t = http::New(config(&srv, "t1", 1)).unwrap();

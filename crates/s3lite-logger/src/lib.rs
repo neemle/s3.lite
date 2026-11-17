@@ -1,4 +1,4 @@
-//! s3lite-logger (rank R3): the logging facade of the server. It depends on `s3lite-gostd`, `s3lite-kernel`,
+//! s3lite-logger (rank R3): the logging facade of the server. It depends on `s3lite-kernel`,
 //! `s3lite-auth` (credentials in the request info) and `s3lite-admin-types` (the wire shapes of log and audit entries) and
 //! on utility crates. It does not know the HTTP layer, the configuration, hashing or any log sink implementation:
 //! sinks (console, http, kafka, test) and their configuration live in `s3lite-logsink`.
@@ -87,6 +87,5 @@
 pub mod internal;
 pub mod pkg;
 mod prelude;
-pub(crate) use s3lite_gostd::vendor;
 pub(crate) use s3lite_kernel::domain;
 pub(crate) use s3lite_admin_types as admin_types;

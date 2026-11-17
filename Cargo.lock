@@ -6008,6 +6008,7 @@ dependencies = [
  "flate2",
  "hex",
  "highway",
+ "http",
  "libc",
  "parking_lot 0.13.0",
  "regex",
@@ -6015,7 +6016,6 @@ dependencies = [
  "s3lite-auth",
  "s3lite-ctx",
  "s3lite-errkit",
- "s3lite-gostd",
  "s3lite-kernel",
  "s3lite-s2",
  "s3lite-testkit",
@@ -6025,6 +6025,7 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tokio-util",
+ "url",
  "uuid",
 ]
 

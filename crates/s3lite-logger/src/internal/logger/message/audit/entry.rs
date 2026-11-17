@@ -5,7 +5,8 @@ use super::*;
 use crate::prelude::*;
 
 use crate::admin_types::logger::audit;
-use crate::vendor::net_http as http;
+use crate::domain::kernel::headerkey::canonical_mime_key;
+use crate::internal::logger::AuditCall;
 
 // Header names of the response headers the audit entry reads (the http crate owns the full tables).
 const AmzRequestID: &str = "x-amz-request-id";
@@ -24,42 +25,57 @@ pub fn NewEntry(deploymentID: &str) -> audit::Entry {
     }
 }
 
-// ToEntry - constructs an audit entry from a http request
-pub fn ToEntry(w: &dyn http::ResponseWriter, r: &http::Request, reqClaims: HashMap<String, serde_json::Value>, deploymentID: &str) -> audit::Entry {
+// ToEntry - constructs an audit entry from a http request and its response
+pub fn ToEntry(
+    call: &AuditCall<'_>,
+    reqClaims: HashMap<String, serde_json::Value>,
+    deploymentID: &str,
+) -> audit::Entry {
     let mut entry = NewEntry(deploymentID);
 
-    entry.RemoteHost = crate::internal::logger::SourceIP(r);
-    entry.UserAgent = r.UserAgent();
+    entry.RemoteHost = call.remote_host.to_string();
+    entry.UserAgent = first_value(call.request_headers, "user-agent");
     entry.ReqClaims = reqClaims;
-    entry.ReqHost = r.Host.clone();
-    entry.ReqPath = r.URL.Path.clone();
-
-    let q = r.URL.Query();
-    let mut reqQuery: HashMap<String, String> = HashMap::with_capacity(q.len());
-    for (k, v) in q.iter() {
-        reqQuery.insert(k.clone(), v.join(","));
-    }
-    entry.ReqQuery = reqQuery;
-
-    let mut reqHeader: HashMap<String, String> = HashMap::with_capacity(r.Header.len());
-    for (k, v) in r.Header.iter() {
-        reqHeader.insert(k.clone(), v.join(","));
-    }
-    entry.ReqHeader = reqHeader;
-
-    // Go's w.Header() needs no exclusive access; the Rust trait takes &mut self for Header(), so read a copy.
-    let wh = w.HeaderSnapshot().unwrap_or_default();
-    entry.RequestID = wh.Get(AmzRequestID);
-    let mut respHeader: HashMap<String, String> = HashMap::with_capacity(wh.len());
-    for (k, v) in wh.iter() {
-        respHeader.insert(k.clone(), v.join(","));
-    }
-
-    if let Some(etag) = respHeader.get(ETag).cloned()
-        && etag != "" {
-            respHeader.insert(ETag.to_string(), etag.trim_matches('"').to_string());
-        }
-    entry.RespHeader = respHeader;
+    entry.ReqHost = call.host.to_string();
+    entry.ReqPath = call.path.to_string();
+    entry.ReqQuery = query_map(call.raw_query);
+    entry.ReqHeader = header_map(call.request_headers);
+    entry.RequestID = first_value(call.response_headers, AmzRequestID);
+    entry.RespHeader = response_header_map(call.response_headers);
 
     entry
+}
+
+// The first value of a header ("" when it is absent): Go's `Header.Get`.
+fn first_value(h: &http::HeaderMap, name: &str) -> String {
+    h.get(name).map(|v| String::from_utf8_lossy(v.as_bytes()).into_owned()).unwrap_or_default()
+}
+
+// The headers by their canonical names, repeated ones joined with a comma.
+fn header_map(h: &http::HeaderMap) -> HashMap<String, String> {
+    h.keys()
+        .map(|name| {
+            let values: Vec<String> =
+                h.get_all(name).iter().map(|v| String::from_utf8_lossy(v.as_bytes()).into_owned()).collect();
+            (canonical_mime_key(name.as_str()), values.join(","))
+        })
+        .collect()
+}
+
+// The response headers; the server writes ETag under its exact spelling and the entry shows it without the quotes.
+fn response_header_map(h: &http::HeaderMap) -> HashMap<String, String> {
+    let mut respHeader = header_map(h);
+    if let Some(etag) = respHeader.remove(&canonical_mime_key(ETag)) {
+        respHeader.insert(ETag.to_string(), etag.trim_matches('"').to_string());
+    }
+    respHeader
+}
+
+// The query parameters, repeated ones joined with a comma (Go's `URL.Query()` joined by `strings.Join(v, ",")`).
+fn query_map(raw_query: &str) -> HashMap<String, String> {
+    let mut q: HashMap<String, Vec<String>> = HashMap::new();
+    for (k, v) in url::form_urlencoded::parse(raw_query.as_bytes()) {
+        q.entry(k.into_owned()).or_default().push(v.into_owned());
+    }
+    q.into_iter().map(|(k, v)| (k, v.join(","))).collect()
 }

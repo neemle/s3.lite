@@ -34,8 +34,6 @@ fn reset() {
     logger::SetHttpHooks(logger::HttpHooks {
         DeploymentID: String::new,
         ServerVersion: String::new,
-        SourceIP: |r| r.RemoteAddr.clone(),
-        Response: |_| None,
     });
 }
 

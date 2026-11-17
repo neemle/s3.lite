@@ -108,7 +108,7 @@ fn the_deployment_id_comes_from_the_hook_unless_the_request_has_one() {
     let _e = env();
     let sink = MemSink::http("h1");
     system(&[&sink]);
-    logger::SetHttpHooks(logger::HttpHooks { DeploymentID: || "from-hook".into(), ServerVersion: String::new, SourceIP: |_| String::new(), Response: |_| None });
+    logger::SetHttpHooks(logger::HttpHooks { DeploymentID: || "from-hook".into(), ServerVersion: String::new });
     logger::LogIf(&ctx(), "s", anyhow!("a"), &[]);
     let c = SetReqInfo(&ctx(), NewReqInfo("", "", "own", "", "X", "", ""));
     logger::LogIf(&c, "s", anyhow!("b"), &[]);

@@ -58,10 +58,10 @@ fn a_panicking_audit_target_does_not_poison_the_audit_registry() {
     let bad = MemSink::http("audit");
     bad.set_mode(Mode::Panic);
     audit_targets(&[&bad]);
-    let r = catch_panic(|| logger::AuditLog(&ctx(), None, None, HashMap::new(), &[]));
+    let r = catch_panic(|| logger::AuditLogWith(&ctx(), None, (HashMap::new(), &[]), None));
     assert_eq!(r.unwrap_err(), "sink audit exploded");
     bad.set_mode(Mode::Ok);
-    logger::AuditLog(&ctx(), None, None, HashMap::new(), &[]);
+    logger::AuditLogWith(&ctx(), None, (HashMap::new(), &[]), None);
     assert_eq!(bad.audits.lock().len(), 1);
 }
 
@@ -82,13 +82,13 @@ async fn a_target_whose_init_panics_does_not_block_later_registrations() {
 #[test]
 fn panicking_hooks_reach_the_caller_and_do_not_hold_the_hook_lock() {
     let _e = env();
-    logger::SetHttpHooks(HttpHooks { DeploymentID: || panic!("hook down"), ServerVersion: String::new, SourceIP: |_| panic!("ip down"), Response: |_| panic!("resp down") });
+    logger::SetHttpHooks(HttpHooks { DeploymentID: || panic!("hook down"), ServerVersion: String::new });
     assert_eq!(catch_panic(logger::DeploymentID).unwrap_err(), "hook down");
     let sink = MemSink::http("h");
     system(&[&sink]);
     assert_eq!(catch_panic(|| logger::LogIf(&ctx(), "s", anyhow!("x"), &[])).unwrap_err(), "hook down");
     // replacing the hooks afterwards works (the lock was released)
-    logger::SetHttpHooks(HttpHooks { DeploymentID: || "ok".into(), ServerVersion: String::new, SourceIP: |_| String::new(), Response: |_| None });
+    logger::SetHttpHooks(HttpHooks { DeploymentID: || "ok".into(), ServerVersion: String::new });
     assert_eq!(logger::DeploymentID(), "ok");
 }
 
