@@ -170,20 +170,6 @@ pub fn generateCopyObjectResponse(oi: &ObjectInfo, cs: &HashMap<String, String>)
     }
 }
 
-// generates CopyObjectPartResponse from the uploaded part information.
-pub fn generateCopyObjectPartResponse(partInfo: &PartInfo) -> CopyObjectPartResponse {
-    CopyObjectPartResponse {
-        ETag: format!("\"{}\"", partInfo.ETag),
-        LastModified: amztime::ISO8601Format(partInfo.LastModified),
-        ChecksumCRC32: partInfo.ChecksumCRC32.clone(),
-        ChecksumCRC32C: partInfo.ChecksumCRC32C.clone(),
-        ChecksumSHA1: partInfo.ChecksumSHA1.clone(),
-        ChecksumSHA256: partInfo.ChecksumSHA256.clone(),
-        ChecksumCRC64NVME: partInfo.ChecksumCRC64NVME.clone(),
-        ..Default::default()
-    }
-}
-
 // generates InitiateMultipartUploadResponse for given bucket, key and uploadID.
 pub fn generateInitiateMultipartUploadResponse(bucket: &str, key: &str, uploadID: &str) -> InitiateMultipartUploadResponse {
     InitiateMultipartUploadResponse {

@@ -204,7 +204,7 @@ async fn authorize_destination(w: &Write) -> S3Result<()> {
 }
 
 /// A destination bucket that lives on another deployment (bucket federation) is not served: that feature is dropped.
-async fn refuse_federation(w: &Write, src: &Source) -> S3Result<()> {
+pub(crate) async fn refuse_federation(w: &Write, src: &Source) -> S3Result<()> {
     let cfg = &w.state.cfg;
     if src.bucket == w.bucket || cfg.dns_config.is_none() || !cfg.bucket_federation.load(Ordering::SeqCst) {
         return Ok(());
@@ -216,7 +216,7 @@ async fn refuse_federation(w: &Write, src: &Source) -> S3Result<()> {
     if missing { Err(from_code(ErrNotImplemented)) } else { Ok(()) }
 }
 
-async fn options(w: &Write, src: &Source) -> S3Result<(ObjectOptions, ObjectOptions)> {
+pub(crate) async fn options(w: &Write, src: &Source) -> S3Result<(ObjectOptions, ObjectOptions)> {
     let mut src_opts = copySrcOpts(&w.cx.ctx, &w.shim, &src.bucket, &src.object).map_err(|e| w.fail(&e))?;
     src_opts.VersionID = src.version.clone();
     let target = ObjRef { bucket: &w.bucket, object: &w.key };

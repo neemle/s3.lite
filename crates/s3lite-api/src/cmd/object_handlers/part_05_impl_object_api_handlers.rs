@@ -111,32 +111,3 @@ pub async fn getRemoteInstanceClient(app: &AppState, r: &Request, host: &str) ->
     core.SetAppInfo(federatedInternalAppName, ReleaseTag);
     Ok(core)
 }
-
-// Check if the destination bucket is on a remote site, this code only gets executed
-// when federation is enabled, ie when globalDNSConfig is non 'nil'.
-//
-// This function is similar to isRemoteCallRequired but specifically for COPY object API
-// if destination and source are same we do not need to check for destination bucket
-// to exist locally.
-pub async fn isRemoteCopyRequired(cfg: &ConfigState, ctx: &Ctx, srcBucket: &str, dstBucket: &str, objAPI: Arc<dyn ObjectLayer>) -> bool {
-    if srcBucket == dstBucket {
-        return false;
-    }
-    isRemoteCallRequired(cfg, ctx, dstBucket, objAPI).await
-}
-
-// Check if the bucket is on a remote site, this code only gets executed when federation is enabled.
-pub async fn isRemoteCallRequired(cfg: &ConfigState, ctx: &Ctx, bucket: &str, objAPI: Arc<dyn ObjectLayer>) -> bool {
-    if cfg.dns_config.is_none() {
-        return false;
-    }
-    if cfg.bucket_federation.load(std::sync::atomic::Ordering::SeqCst) {
-        let res = objAPI.GetBucketInfo(ctx, bucket, BucketOptions::default()).await;
-        return match res {
-            Err(err) => s3lite_errkit::has(&err, &BucketNotFound { Bucket: bucket.to_string(), ..Default::default() }),
-            Ok(_) => false,
-        };
-    }
-    false
-}
-

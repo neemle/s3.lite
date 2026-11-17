@@ -465,7 +465,7 @@ modules = [
   "cmd::auth_handler_unread_tags", "cmd::authtype_string", "cmd::bucket_cors_handlers",
   "cmd::bucket_encryption_handlers", "cmd::bucket_handlers", "cmd::bucket_lifecycle_handlers",
   "cmd::bucket_listobjects_handlers", "cmd::bucket_notification_handlers", "cmd::bucket_policy_handlers",
-  "cmd::bucket_replication_handlers", "cmd::bucket_versioning_handler", "cmd::copy_part_range",
+  "cmd::bucket_replication_handlers", "cmd::bucket_versioning_handler",
   "cmd::crossdomain_xml_handler", "cmd::dummy_handlers", "cmd::listen_notification_handlers",
   "cmd::object_handlers", "cmd::object_handlers_common", "cmd::object_lambda_handlers",
   "cmd::object_multipart_handlers", "cmd::s3_zip_handlers", "cmd::veeam_sos_api",
@@ -876,7 +876,7 @@ presentation = [
 ]
 validation = [
   "cmd::auth_handler", "cmd::auth_handler_unread_tags", "cmd::authtype_string",
-  "cmd::copy_part_range", "cmd::api_utils",
+  "cmd::api_utils",
 ]
 logic = [
   "cmd::object_api_common", "cmd::object_api_utils", "cmd::untar",
@@ -1454,7 +1454,7 @@ s3lite-api = [
   "cmd::bootstrap_peer_server", "cmd::bootstrap_peer_server_gen", "cmd::bucket_cors_handlers",
   "cmd::bucket_encryption_handlers", "cmd::bucket_handlers", "cmd::bucket_lifecycle_handlers",
   "cmd::bucket_listobjects_handlers", "cmd::bucket_notification_handlers", "cmd::bucket_policy_handlers",
-  "cmd::bucket_replication_handlers", "cmd::bucket_versioning_handler", "cmd::copy_part_range",
+  "cmd::bucket_replication_handlers", "cmd::bucket_versioning_handler",
   "cmd::crossdomain_xml_handler", "cmd::dummy_handlers",
   "cmd::generic_handlers", "cmd::generic_handlers_contrib", "cmd::grid", "cmd::healthcheck_handler",
   "cmd::healthcheck_router", "cmd::iam_replication_admin_handlers", "cmd::kms_handlers",

@@ -81,8 +81,6 @@ pub mod bucket_replication_handlers;
 pub use bucket_replication_handlers::*;
 pub mod bucket_versioning_handler;
 pub use bucket_versioning_handler::*;
-pub mod copy_part_range;
-pub use copy_part_range::*;
 pub mod crossdomain_xml_handler;
 pub use crossdomain_xml_handler::*;
 pub mod dummy_handlers;

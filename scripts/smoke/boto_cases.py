@@ -684,6 +684,57 @@ def copy_object_sse_and_versions():
     s3.delete_bucket(Bucket=vb)
 
 
+def part_copy_upload(key, source, ranges, **upload):
+    """Copies `ranges` of `source` as the parts of a new upload `key` and completes it; returns the CopyPartResults."""
+    u = s3.create_multipart_upload(Bucket=B, Key=key, **upload)["UploadId"]
+    results, done = [], []
+    for i, rng in enumerate(ranges, 1):
+        r = s3.upload_part_copy(Bucket=B, Key=key, UploadId=u, PartNumber=i, CopySource=source, CopySourceRange=rng,
+                                **{k: v for k, v in upload.items() if k.startswith("SSECustomer")})
+        results.append(r)
+        done.append({"PartNumber": i, "ETag": r["CopyPartResult"]["ETag"]})
+    s3.complete_multipart_upload(Bucket=B, Key=key, UploadId=u, MultipartUpload={"Parts": done})
+    return results
+
+
+def part_copy_errors(src_key):
+    """The refusals of UploadPartCopy: a range outside the source, a failed precondition, a missing source, SSE-KMS."""
+    u = s3.create_multipart_upload(Bucket=B, Key="pc/err")["UploadId"]
+    base = dict(Bucket=B, Key="pc/err", UploadId=u, PartNumber=1)
+
+    def refused(name, status, via=s3, **kw):
+        try:
+            via.upload_part_copy(**base, **kw)
+            bad(name, "accepted")
+        except ClientError as e:
+            check(name, e.response["ResponseMetadata"]["HTTPStatusCode"] == status, e.response["Error"])
+
+    src = {"Bucket": B, "Key": src_key}
+    refused("part-copy-range-outside", 400, CopySource=src, CopySourceRange="bytes=0-999999999")
+    refused("part-copy-precondition-412", 412, CopySource=src, CopySourceIfMatch='"nope"')
+    refused("part-copy-missing-source", 404, CopySource={"Bucket": B, "Key": "pc/none"})
+    kms = client()  # the SDK has no SSE-KMS parameter on a part copy: the header is added by hand
+    kms.meta.events.register("before-sign.s3.UploadPartCopy", lambda request, **kw: request.headers.add_header("x-amz-server-side-encryption", "aws:kms"))
+    refused("part-copy-kms-not-implemented", 501, via=kms, CopySource=src)
+    s3.abort_multipart_upload(Bucket=B, Key="pc/err", UploadId=u)
+
+
+def part_copy_versioned():
+    vb = B + "-pcv"
+    s3.create_bucket(Bucket=vb)
+    s3.put_bucket_versioning(Bucket=vb, VersioningConfiguration={"Status": "Enabled"})
+    v1 = s3.put_object(Bucket=vb, Key="v", Body=b"first version")["VersionId"]
+    s3.put_object(Bucket=vb, Key="v", Body=b"second version, longer")
+    u = s3.create_multipart_upload(Bucket=vb, Key="dst")["UploadId"]
+    r = s3.upload_part_copy(Bucket=vb, Key="dst", UploadId=u, PartNumber=1, CopySource={"Bucket": vb, "Key": "v", "VersionId": v1})
+    check("part-copy-source-version-id", r.get("CopySourceVersionId") == v1, r)
+    s3.complete_multipart_upload(Bucket=vb, Key="dst", UploadId=u, MultipartUpload={"Parts": [{"PartNumber": 1, "ETag": r["CopyPartResult"]["ETag"]}]})
+    check("part-copy-versioned-content", s3.get_object(Bucket=vb, Key="dst")["Body"].read() == b"first version")
+    for v in s3.list_object_versions(Bucket=vb).get("Versions", []):
+        s3.delete_object(Bucket=vb, Key=v["Key"], VersionId=v["VersionId"])
+    s3.delete_bucket(Bucket=vb)
+
+
 def copy_sse_c(data):
     sse_c = dict(SSECustomerAlgorithm="AES256", SSECustomerKey="k" * 32)
     src_c = dict(CopySourceSSECustomerAlgorithm="AES256", CopySourceSSECustomerKey="k" * 32)
@@ -711,6 +762,28 @@ def restore_object_answers():
     check("restore-not-tiered", answer("restore/plain", RestoreRequest={"Days": 1}) == ("InvalidObjectState", 403))
     check("restore-missing-key", answer("restore/missing", RestoreRequest={"Days": 1}) == ("NoSuchKey", 404))
     check("restore-empty-body", answer("restore/plain")[1] == 400, answer("restore/plain"))
+
+
+@case
+def upload_part_copy_pipeline():
+    """UploadPartCopy: ranges of a plain source into a plain, an SSE-S3 and (over TLS) an SSE-C upload, the refusals, a version."""
+    data = os.urandom(6 * 1024 * 1024)
+    s3.put_object(Bucket=B, Key="pc/src", Body=data)
+    src, five = {"Bucket": B, "Key": "pc/src"}, 5 * 1024 * 1024
+    ranges = [f"bytes=0-{five - 1}", f"bytes={five}-{len(data) - 1}"]
+    res = part_copy_upload("pc/plain", src, ranges)
+    check("part-copy-plain-roundtrip", s3.get_object(Bucket=B, Key="pc/plain")["Body"].read() == data)
+    check("part-copy-result-etag-last-modified", all(r["CopyPartResult"].get("ETag") and r["CopyPartResult"].get("LastModified") for r in res), res)
+    part_copy_errors("pc/src")
+    part_copy_versioned()
+    part_copy_upload("pc/sse-s3", src, ranges, ServerSideEncryption="AES256")
+    h = s3.head_object(Bucket=B, Key="pc/sse-s3")
+    check("part-copy-sse-s3-stored-encrypted", h.get("ServerSideEncryption") == "AES256", h)
+    check("part-copy-sse-s3-roundtrip", s3.get_object(Bucket=B, Key="pc/sse-s3")["Body"].read() == data)
+    if EP.startswith("https"):
+        sse_c = dict(SSECustomerAlgorithm="AES256", SSECustomerKey="c" * 32)
+        part_copy_upload("pc/sse-c", src, ranges, **sse_c)
+        check("part-copy-sse-c-roundtrip", s3.get_object(Bucket=B, Key="pc/sse-c", **sse_c)["Body"].read() == data)
 
 
 @case

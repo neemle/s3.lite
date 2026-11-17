@@ -37,8 +37,7 @@ pub(crate) fn claims(m: &Method, uri: &Uri, h: &HeaderMap) -> bool {
     let keys = query_keys(uri);
     let kind = kind_of(uri.path());
     if matches!(kind, Kind::Object) && is_write(m, &keys) {
-        // the write path serves SSE, tagging, object lock and replication headers itself; UploadPartCopy is not served yet
-        return !carries_old_router_only(h) && !is_part_copy(m, &keys, h);
+        return !carries_old_router_only(h); // the write path serves SSE, tagging, object lock and replication headers itself
     }
     // A restore request is answered whatever other headers it carries (the old handler ignored them as well).
     let restore = *m == Method::POST && keys.contains("restore");
@@ -60,10 +59,6 @@ fn is_write(m: &Method, keys: &HashSet<String>) -> bool {
         Method::POST => exactly(keys, &["uploads"]) || exactly(keys, &["uploadId"]),
         _ => false,
     }
-}
-
-fn is_part_copy(m: &Method, keys: &HashSet<String>, h: &HeaderMap) -> bool {
-    *m == Method::PUT && exactly(keys, &["partNumber", "uploadId"]) && h.contains_key("x-amz-copy-source")
 }
 
 fn carries_old_router_only(h: &HeaderMap) -> bool {

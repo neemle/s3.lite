@@ -124,16 +124,7 @@ impl PartJob {
     }
 
     async fn object_key(&self, meta: &std::collections::HashMap<String, String>) -> S3Result<crypto::ObjectKey> {
-        let client = if crypto::SSEC.IsRequested(&self.w.shim.Header) {
-            ParseSSECustomerRequest(&self.w.shim).map_err(|e| self.w.fail(&e))?
-        } else {
-            Vec::new()
-        };
-        let raw = decryptObjectMeta(&client, &self.w.bucket, &self.w.key, meta).await.map_err(|e| self.w.fail(&e))?;
-        let mut key = crypto::ObjectKey::default();
-        let n = raw.len().min(key.0.len());
-        key.0[..n].copy_from_slice(&raw[..n]);
-        Ok(key)
+        object_key(&self.w, meta).await
     }
 
     fn wrap_encryptor(&mut self, pipe: &mut Pipeline, key: &crypto::ObjectKey) -> S3Result<()> {
@@ -190,7 +181,7 @@ fn precheck(shim: &s3lite_services::vendor::net_http::Request) -> S3Result<Strin
     etagpkg::FromContentMD5(&shim.Header).map(|e| e.String()).map_err(|_| from_code(ErrInvalidDigest))
 }
 
-fn check_part_number(part: i32) -> S3Result<()> {
+pub(crate) fn check_part_number(part: i32) -> S3Result<()> {
     if part <= 0 {
         return Err(from_code(ErrInvalidPart));
     }
@@ -217,7 +208,7 @@ fn stored_replica(info: &MultipartInfo) -> bool {
     info.UserDefined.get(xhttp::AmzBucketReplicationStatus).is_some_and(|s| *s == replication::Replica.to_string())
 }
 
-fn part_nonce(upload_id: &str, part_id: i32) -> [u8; 12] {
+pub(crate) fn part_nonce(upload_id: &str, part_id: i32) -> [u8; 12] {
     let sum = sha256::Sum256(format!("{upload_id}{part_id}").as_bytes());
     let mut nonce = [0u8; 12];
     nonce.copy_from_slice(&sum[..12]);
@@ -228,4 +219,18 @@ fn seal_index(job: &mut PartJob, key: &crypto::ObjectKey) {
     if let Some(cb) = job.index.take() {
         job.index = Some(crate::chain::seal_index(key.clone(), cb));
     }
+}
+
+/// The object key of an encrypted upload: unsealed with the client key (SSE-C) or the KMS (SSE-S3).
+pub(crate) async fn object_key(w: &Write, meta: &std::collections::HashMap<String, String>) -> S3Result<crypto::ObjectKey> {
+    let client = if crypto::SSEC.IsRequested(&w.shim.Header) {
+        ParseSSECustomerRequest(&w.shim).map_err(|e| w.fail(&e))?
+    } else {
+        Vec::new()
+    };
+    let raw = decryptObjectMeta(&client, &w.bucket, &w.key, meta).await.map_err(|e| w.fail(&e))?;
+    let mut key = crypto::ObjectKey::default();
+    let n = raw.len().min(key.0.len());
+    key.0[..n].copy_from_slice(&raw[..n]);
+    Ok(key)
 }

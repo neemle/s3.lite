@@ -423,12 +423,6 @@
    "regions": [0, 71],
    "branches": [0, 0]
   },
-  "crates/s3lite-api/src/cmd/copy_part_range.rs": {
-   "lines": [18, 30],
-   "functions": [2, 3],
-   "regions": [19, 26],
-   "branches": [0, 0]
-  },
   "crates/s3lite-api/src/cmd/crossdomain_xml_handler.rs": {
    "lines": [0, 16],
    "functions": [0, 2],

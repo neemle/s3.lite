@@ -118,7 +118,7 @@ fn action_of(op: &str, version_id: &str) -> Option<policy::Action> {
         "CreateBucket" => policy::CreateBucketAction,
         "DeleteBucket" => policy::DeleteBucketAction,
         "HeadBucket" | "ListObjects" | "ListObjectsV2" => policy::ListBucketAction,
-        "PutObject" | "CreateMultipartUpload" | "UploadPart" | "CompleteMultipartUpload" => policy::PutObjectAction,
+        "PutObject" | "CreateMultipartUpload" | "UploadPart" | "UploadPartCopy" | "CompleteMultipartUpload" => policy::PutObjectAction,
         "DeleteObject" => deleteObjectAction(version_id),
         "RestoreObject" => policy::RestoreObjectAction,
         "AbortMultipartUpload" => policy::AbortMultipartUploadAction,

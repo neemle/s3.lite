@@ -108,24 +108,6 @@ impl std::io::Read for RcRead {
     }
 }
 
-/// `*GetObjectReader` (which embeds an io.Reader) used as an io.Reader while the handler keeps owning it.
-pub struct GrPtr(pub *mut GetObjectReader);
-// SAFETY: the pointee outlives every reader built on it (it is closed at handler exit, after all readers are done).
-unsafe impl Send for GrPtr {}
-unsafe impl Sync for GrPtr {}
-impl GrPtr {
-    /// Accessor (a method call captures the whole `GrPtr`, which is Send + Sync, not its raw-pointer field).
-    pub fn get(&self) -> *mut GetObjectReader {
-        self.0
-    }
-}
-impl tokio::io::AsyncRead for GrPtr {
-    fn poll_read(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buf: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
-        // SAFETY: see `GrPtr`: the pointee outlives every reader built on it.
-        std::pin::Pin::new(unsafe { &mut *self.0 }).poll_read(cx, buf)
-    }
-}
-
 /// io.Reader value in the upload pipeline: a blocking `Read` plus the etag.Tagger (if any) of the stream.
 pub struct RdChain {
     pub r: Box<dyn std::io::Read + Send>,
@@ -137,10 +119,6 @@ impl RdChain {
     }
     pub fn fromIo(r: Box<dyn tokio::io::AsyncRead + Send + Unpin>) -> RdChain {
         RdChain::plain(Box::new(IoToStd(r)))
-    }
-    /// The hash.Reader as a reader that is also its own etag.Tagger.
-    pub fn fromHash(h: Arc<hash::Reader>) -> RdChain {
-        RdChain { r: Box::new(ArcHashRead(h.clone())), tag: Some(Arc::new(HashTagger(h))) }
     }
     /// etag.Wrap(wrapped, content): `wrapped` stream, ETag taken from `content`.
     pub fn wrapHash(wrapped: Box<dyn std::io::Read + Send>, content: Arc<hash::Reader>) -> RdChain {
@@ -162,48 +140,6 @@ impl hash::AnyReader for RdChain {
     fn taggerETag(&self) -> Option<etag::ETag> {
         self.tag.as_ref().map(|t| t.ETag())
     }
-}
-
-
-struct G23StdAsAsync(Box<dyn std::io::Read + Send>);
-impl tokio::io::AsyncRead for G23StdAsAsync {
-    fn poll_read(self: std::pin::Pin<&mut Self>, _cx: &mut std::task::Context<'_>, buf: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
-        let this = self.get_mut();
-        match this.0.read(buf.initialize_unfilled()) {
-            Ok(n) => {
-                buf.advance(n);
-                std::task::Poll::Ready(Ok(()))
-            }
-            Err(e) => std::task::Poll::Ready(Err(e)),
-        }
-    }
-}
-
-struct G23SharedEtag(Arc<parking_lot::Mutex<etag::Reader>>);
-impl std::io::Read for G23SharedEtag {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        // The wrapped source is always ready (G23StdAsAsync), so one poll with a no-op waker completes the read.
-        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
-        let mut rb = tokio::io::ReadBuf::new(buf);
-        let mut g = self.0.lock();
-        match tokio::io::AsyncRead::poll_read(std::pin::Pin::new(&mut *g), &mut cx, &mut rb) {
-            std::task::Poll::Ready(Ok(())) => Ok(rb.filled().len()),
-            std::task::Poll::Ready(Err(e)) => Err(e),
-            std::task::Poll::Pending => Err(std::io::Error::from(std::io::ErrorKind::WouldBlock)),
-        }
-    }
-}
-impl etag::Tagger for G23SharedEtag {
-    fn ETag(&self) -> etag::ETag {
-        etag::Tagger::ETag(&*self.0.lock())
-    }
-}
-
-/// etag.NewReader(ctx, r, nil, nil): MD5-computing reader whose ETag the returned chain exposes.
-pub fn g23_etag_new_reader(ctx: &Ctx, c: RdChain) -> RdChain {
-    let er = etag::NewReader(ctx.to_token(), Box::new(G23StdAsAsync(Box::new(c))), etag::ETag::default(), &[]);
-    let shared = Arc::new(parking_lot::Mutex::new(er));
-    RdChain { r: Box::new(G23SharedEtag(shared.clone())), tag: Some(Arc::new(G23SharedEtag(shared))) }
 }
 
 /// ObjectOptions.IndexCB is a shared `Fn`; newS2CompressReader hands out a `FnMut` box.

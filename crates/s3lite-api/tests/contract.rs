@@ -17,16 +17,6 @@ fn the_cross_domain_policy_is_served_for_the_legacy_entity_only() {
 }
 
 #[test]
-fn copy_part_range_needs_explicit_first_and_last_bytes() {
-    let spec = parseCopyPartRangeSpec("bytes=3-10").unwrap().unwrap();
-    assert_eq!((spec.Start, spec.End), (3, 10));
-    assert!(parseCopyPartRangeSpec("bytes=-5").is_err(), "suffix ranges are rejected");
-    assert!(checkCopyPartRangeWithSize(Some(&spec), 11).is_ok());
-    assert!(checkCopyPartRangeWithSize(Some(&spec), 10).is_err(), "last byte beyond the source object");
-    assert!(checkCopyPartRangeWithSize(None, 0).is_ok(), "no range copies the whole source");
-}
-
-#[test]
 fn the_release_time_is_unset_until_start_up_reads_it() {
     assert!(app().life.current_release_time.read().is_zero());
 }

@@ -64,11 +64,6 @@ pub fn registerAPIRouter(app: &'static AppState, router: &mux::Router) {
         router.Methods(&[http::MethodHead]).Path("/{object:.+}").
             HandlerFunc(api.s3APIMiddleware(mv!(api, HeadObjectHandler), &[]));
 
-        // CopyObjectPart
-        router.Methods(&[http::MethodPut]).Path("/{object:.+}").
-            HeadersRegexp(xhttp::AmzCopySource, ".*?(\\/|%2F).*?").
-            HandlerFunc(api.s3APIMiddleware(mv!(api, CopyObjectPartHandler), &[])).
-            Queries(&["partNumber", "{partNumber:.*}", "uploadId", "{uploadId:.*}"]);
         // GetObjectACL - this is a dummy call.
         router.Methods(&[http::MethodGet]).Path("/{object:.+}").
             HandlerFunc(api.s3APIMiddleware(mv!(api, GetObjectACLHandler), &[traceHdrsS3HFlag])).
