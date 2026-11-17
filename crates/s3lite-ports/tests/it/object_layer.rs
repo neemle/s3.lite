@@ -1,7 +1,7 @@
 //! The `ObjectLayer` contract through the blanket forwarding impls (`Arc<T>`, `&T`) and the `GetObject` adapter.
 use crate::common::*;
 use s3lite_ports::cmd::object_api_interface::{
-    BucketOptions, DeleteBucketOptions, GetObject, MakeBucketOptions, ObjectOptions,
+    BucketOptions, DeleteBucketOptions, GetObject, GetObjectTarget, MakeBucketOptions, ObjectOptions,
 };
 use s3lite_ports::ports::object::{ListObjectsArgs, ObjectLayer, ObjectRef};
 use std::sync::Arc;
@@ -106,7 +106,7 @@ async fn get_object_copies_the_body_to_the_writer_and_closes_the_reader() {
     let body: Vec<u8> = (0..100_000u32).map(|i| (i % 251) as u8).collect();
     *layer.body.lock().unwrap() = body.clone();
     let mut sink: Vec<u8> = Vec::new();
-    GetObject(&ctx(), &layer, "photos", "a.jpg", 5, 10, &mut sink, "\"abc\"", ObjectOptions::default()).await.unwrap();
+    GetObject(&ctx(), &layer, GetObjectTarget { bucket: "photos", object: "a.jpg", startOffset: 5, length: 10, etag: "\"abc\"" }, &mut sink, ObjectOptions::default()).await.unwrap();
     assert_eq!(sink, body, "the double ignores the range, so the whole body arrives, in order");
     // the adapter asks for [start, start+length) and passes the ETag header
     assert_eq!(layer.calls(), vec!["GetObjectNInfo photos/a.jpg etag=\"abc\" range=5-15".to_string()]);
@@ -115,7 +115,7 @@ async fn get_object_copies_the_body_to_the_writer_and_closes_the_reader() {
     // without an ETag no precondition header is sent
     let layer = FakeObjectLayer::default();
     let mut sink: Vec<u8> = Vec::new();
-    GetObject(&ctx(), &layer, "b", "o", 0, 0, &mut sink, "", ObjectOptions::default()).await.unwrap();
+    GetObject(&ctx(), &layer, GetObjectTarget { bucket: "b", object: "o", startOffset: 0, length: 0, etag: "" }, &mut sink, ObjectOptions::default()).await.unwrap();
     assert_eq!(layer.calls(), vec!["GetObjectNInfo b/o etag= range=0-0".to_string()]);
     assert!(sink.is_empty());
 }
@@ -124,7 +124,7 @@ async fn get_object_copies_the_body_to_the_writer_and_closes_the_reader() {
 async fn get_object_reports_a_failing_writer() {
     let layer = FakeObjectLayer::default();
     *layer.body.lock().unwrap() = vec![1, 2, 3];
-    let err = GetObject(&ctx(), &layer, "b", "o", 0, 3, &mut FailWriter, "", ObjectOptions::default()).await.unwrap_err();
+    let err = GetObject(&ctx(), &layer, GetObjectTarget { bucket: "b", object: "o", startOffset: 0, length: 3, etag: "" }, &mut FailWriter, ObjectOptions::default()).await.unwrap_err();
     assert!(err.to_string().contains("writer closed"), "{err}");
     assert_eq!(layer.closed.load(std::sync::atomic::Ordering::SeqCst), 1, "the reader is released also when the copy fails");
 }
@@ -134,7 +134,7 @@ async fn get_object_passes_a_layer_error_through() {
     let layer = FakeObjectLayer::default();
     *layer.get_error.lock().unwrap() = Some("object not found".to_string());
     let mut sink: Vec<u8> = Vec::new();
-    let err = GetObject(&ctx(), &layer, "b", "missing", 0, 1, &mut sink, "", ObjectOptions::default()).await.unwrap_err();
+    let err = GetObject(&ctx(), &layer, GetObjectTarget { bucket: "b", object: "missing", startOffset: 0, length: 1, etag: "" }, &mut sink, ObjectOptions::default()).await.unwrap_err();
     assert_eq!(err.to_string(), "object not found");
     assert!(sink.is_empty(), "no partial output when the layer fails");
 }

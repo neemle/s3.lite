@@ -112,33 +112,25 @@ pub trait iamMappingLoader: Send + Sync {
     async fn loadMappedPolicy(&self, ctx: &Ctx, name: &str, userType: IAMUserType, isGroup: bool, m: &MappedPolicyMap) -> Result<()>;
 }
 
+// joinGroupPolicies - the policies of every group, or the joined errors of the groups that failed to load.
+fn joinGroupPolicies(mut policies: Vec<String>, results: Vec<Result<Vec<String>>>) -> Result<Vec<String>> {
+    let mut errs: Vec<Option<Error>> = Vec::new();
+    for r in results {
+        match r {
+            Ok(v) => policies.extend(v),
+            Err(e) => errs.push(Some(e)),
+        }
+    }
+    match s3lite_errkit::ErrorSet::join(errs) {
+        Some(e) => Err(e),
+        None => Ok(policies),
+    }
+}
+
 impl iamCache {
     pub async fn policyDBGetGroups(&self, store: &dyn iamMappingLoader, userPolicyPresent: bool, groups: &[String]) -> Result<Vec<String>> {
-        let mut policies: Vec<String> = Vec::new();
-        for group in groups {
-            if store.getUsersSysType() == SrvUsersSysType {
-                let g = match self.iamGroupsMap.get(group) {
-                    Some(g) => g,
-                    None => continue,
-                };
-
-                // Group is disabled, so we return no policy - this
-                // ensures the request is denied.
-                if g.Status == statusDisabled {
-                    continue;
-                }
-            }
-
-            let (policy, ok) = self.cachedMappedPolicy(group, regUser, true);
-            if !ok {
-                continue;
-            }
-
-            policies.extend(policy.toSlice());
-        }
-
-        let found = !policies.is_empty();
-        if found {
+        let policies = self.cachedGroupPolicies(store, groups);
+        if !policies.is_empty() {
             return Ok(policies);
         }
 
@@ -152,31 +144,66 @@ impl iamCache {
         // load like 10 groups at a time.
         use futures::StreamExt;
         let this = self;
-        let results: Vec<Result<Vec<String>>> = futures::stream::iter(0..groups.len()).map(move |index| async move {
-            let err = store.loadMappedPolicy(&Ctx::background(), &groups[index], regUser, true, &this.iamGroupPolicyMap).await;
-            if let Err(e) = &err
-                && !s3lite_errkit::has(e, &IamError::NoSuchPolicy) {
-                    return err.map(|_| Vec::new());
-                }
-            if let Err(e) = &err
-                && s3lite_errkit::has(e, &IamError::NoSuchPolicy) {
-                    return Ok(Vec::new());
-                }
-            let (policy, _) = this.cachedMappedPolicy(&groups[index], regUser, true);
-            Ok(policy.toSlice())
-        }).buffered(10).collect().await;
-        let mut errs: Vec<Option<Error>> = Vec::new();
-        for r in results {
-            match r {
-                Ok(v) => policies.extend(v),
-                Err(e) => errs.push(Some(e)),
+        let results: Vec<Result<Vec<String>>> = futures::stream::iter(0..groups.len())
+            .map(move |index| async move { this.loadedGroupPolicy(store, &groups[index]).await })
+            .buffered(10)
+            .collect()
+            .await;
+        joinGroupPolicies(policies, results)
+    }
+
+    // cachedGroupPolicies - the policies of the groups the cache holds a mapping of. In the internal IDP mode a
+    // group the cache does not know, or a disabled group, contributes no policy - this ensures the request is denied.
+    fn cachedGroupPolicies(&self, store: &dyn iamMappingLoader, groups: &[String]) -> Vec<String> {
+        let internalIDP = store.getUsersSysType() == SrvUsersSysType;
+        let mut policies: Vec<String> = Vec::new();
+        for group in groups {
+            if internalIDP && self.iamGroupsMap.get(group).is_none_or(|g| g.Status == statusDisabled) {
+                continue;
+            }
+
+            let (policy, ok) = self.cachedMappedPolicy(group, regUser, true);
+            if ok {
+                policies.extend(policy.toSlice());
             }
         }
-        let err = s3lite_errkit::ErrorSet::join(errs);
-        match err {
-            Some(e) => Err(e),
-            None => Ok(policies),
+        policies
+    }
+
+    // loadedGroupPolicy - loads the mapping of a group from the store and returns the policies of it; a group
+    // without a mapping has no policies.
+    async fn loadedGroupPolicy(&self, store: &dyn iamMappingLoader, group: &str) -> Result<Vec<String>> {
+        match store.loadMappedPolicy(&Ctx::background(), group, regUser, true, &self.iamGroupPolicyMap).await {
+            Err(e) if s3lite_errkit::has(&e, &IamError::NoSuchPolicy) => Ok(Vec::new()),
+            Err(e) => Err(e),
+            Ok(()) => Ok(self.cachedMappedPolicy(group, regUser, true).0.toSlice()),
         }
+    }
+
+    // loadMissingMappedPolicy - loads the mapping of `name` from the store into the cache map of its kind;
+    // a name without a mapping is not an error.
+    async fn loadMissingMappedPolicy(&self, store: &dyn iamMappingLoader, name: &str, userType: IAMUserType, isGroup: bool) -> Result<()> {
+        let m = if isGroup {
+            &self.iamGroupPolicyMap
+        } else if userType == stsUser {
+            &self.iamSTSPolicyMap
+        } else {
+            &self.iamUserPolicyMap
+        };
+        match store.loadMappedPolicy(&Ctx::background(), name, userType, isGroup, m).await {
+            Err(err) if !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) => Err(err),
+            _ => Ok(()),
+        }
+    }
+
+    // cachedOrLoadedMappedPolicy - the cached mapping of `name`; when the cache holds none it is loaded from the store.
+    async fn cachedOrLoadedMappedPolicy(&self, store: &dyn iamMappingLoader, name: &str, userType: IAMUserType, isGroup: bool) -> Result<(MappedPolicy, bool)> {
+        let (policy, ok) = self.cachedMappedPolicy(name, userType, isGroup);
+        if ok {
+            return Ok((policy, ok));
+        }
+        self.loadMissingMappedPolicy(store, name, userType, isGroup).await?;
+        Ok(self.cachedMappedPolicy(name, userType, isGroup))
     }
 
     // policyDBGet - lower-level helper; does not take locks.
@@ -192,150 +219,117 @@ impl iamCache {
     // and group map and check the appropriate policy maps directly.
     pub async fn policyDBGet(&self, store: &dyn iamMappingLoader, name: &str, isGroup: bool, policyPresent: bool) -> Result<(Vec<String>, Timestamp)> {
         if isGroup {
-            if store.getUsersSysType() == SrvUsersSysType {
-                let mut g = self.iamGroupsMap.get(name).cloned();
-                if g.is_none() {
-                    // Go loads straight into c.iamGroupsMap here, while only holding the read lock. The cache is
-                    // shared (immutable) under the read lock, so the group is loaded into a scratch map instead and
-                    // is not memoized; the next cache reload picks it up.
-                    let mut loaded: HashMap<String, GroupInfo> = HashMap::new();
-                    store.loadGroup(&Ctx::background(), name, &mut loaded).await?;
-                    g = loaded.get(name).cloned();
-                    if g.is_none() {
-                        return Err(anyhow::Error::new(IamError::NoSuchGroup));
-                    }
-                }
-
-                // Group is disabled, so we return no policy - this
-                // ensures the request is denied.
-                if g.unwrap().Status == statusDisabled {
-                    return Ok((Vec::new(), Timestamp::default()));
-                }
-            }
-
-            let (mut policy, ok) = self.cachedMappedPolicy(name, regUser, true);
-            if ok {
-                return Ok((policy.toSlice(), policy.UpdatedAt.clone()));
-            }
-            if !policyPresent {
-                if let Err(err) = store.loadMappedPolicy(&Ctx::background(), name, regUser, true, &self.iamGroupPolicyMap).await
-                    && !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
-                        return Err(err);
-                    }
-                (policy, _) = self.cachedMappedPolicy(name, regUser, true);
-                return Ok((policy.toSlice(), policy.UpdatedAt.clone()));
-            }
-            return Ok((Vec::new(), Timestamp::default()));
+            return self.groupPolicyDBGet(store, name, policyPresent).await;
         }
 
-        // returned policy could be empty, we use set to de-duplicate.
-        let mut policies: set::StringSet;
-        let updatedAt: Timestamp;
-
-        if store.getUsersSysType() == LDAPUsersSysType {
-            // For LDAP policy mapping is part of STS users, we only need to lookup
-            // those mappings.
-            let (mut mp, ok) = self.cachedMappedPolicy(name, stsUser, false);
-            if !ok {
-                // Attempt to load parent user mapping for STS accounts
-                if let Err(err) = store.loadMappedPolicy(&Ctx::background(), name, stsUser, false, &self.iamSTSPolicyMap).await
-                    && !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
-                        return Err(err);
-                    }
-                (mp, _) = self.cachedMappedPolicy(name, stsUser, false);
-            }
-            if !self.mappingAllowed(&getMappedPolicyPath(name, stsUser, false), &mp) {
-                mp = MappedPolicy::default();
-            }
-            policies = set::CreateStringSet(mp.toSlice());
-            updatedAt = mp.UpdatedAt.clone();
+        let found = if store.getUsersSysType() == LDAPUsersSysType {
+            Some(self.ldapUserPolicies(store, name).await?)
         } else {
-            // When looking for a user's policies, we also check if the user
-            // and the groups they are member of are enabled.
-            let u = self.iamUsersMap.get(name).cloned();
-            let ok = u.is_some();
-            let u = u.unwrap_or_default();
-            if ok
-                && !u.Credentials.IsValid() {
-                    return Ok((Vec::new(), Timestamp::default()));
-                }
-
-            // For internal IDP regular/service account user accounts, the policy
-            // mapping is iamUserPolicyMap. For STS accounts, the parent user would be
-            // passed here and we lookup the mapping in iamSTSPolicyMap.
-            let (mut mp, mut ok) = self.cachedMappedPolicy(name, regUser, false);
-            if !ok {
-                if let Err(err) = store.loadMappedPolicy(&Ctx::background(), name, regUser, false, &self.iamUserPolicyMap).await
-                    && !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
-                        return Err(err);
-                    }
-                (mp, ok) = self.cachedMappedPolicy(name, regUser, false);
-                if !ok {
-                    // Since user "name" could be a parent user of an STS account, we look up
-                    // mappings for those too.
-                    (mp, ok) = self.cachedMappedPolicy(name, stsUser, false);
-                    if !ok {
-                        // Attempt to load parent user mapping for STS accounts
-                        if let Err(err) = store.loadMappedPolicy(&Ctx::background(), name, stsUser, false, &self.iamSTSPolicyMap).await
-                            && !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
-                                return Err(err);
-                            }
-                        (mp, _) = self.cachedMappedPolicy(name, stsUser, false);
-                    }
-                }
-            }
-            policies = set::CreateStringSet(mp.toSlice());
-
-            for group in &u.Credentials.Groups {
-                if let Some(g) = self.iamGroupsMap.get(group) {
-                    // Group is disabled, so we return no policy - this
-                    // ensures the request is denied.
-                    if g.Status == statusDisabled {
-                        return Ok((Vec::new(), Timestamp::default()));
-                    }
-                }
-
-                let (mut policy, ok) = self.cachedMappedPolicy(group, regUser, true);
-                if !ok {
-                    if let Err(err) = store.loadMappedPolicy(&Ctx::background(), group, regUser, true, &self.iamGroupPolicyMap).await
-                        && !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
-                            return Err(err);
-                        }
-                    (policy, _) = self.cachedMappedPolicy(group, regUser, true);
-                }
-
-                for p in policy.toSlice() {
-                    policies.Add(&p);
-                }
-            }
-            updatedAt = mp.UpdatedAt.clone();
-        }
+            self.internalUserPolicies(store, name).await?
+        };
+        // returned policy could be empty, we use set to de-duplicate.
+        let Some((mut policies, updatedAt)) = found else {
+            return Ok((Vec::new(), Timestamp::default()));
+        };
 
         for group in self.effectiveUserGroups(name) {
-            if store.getUsersSysType() == SrvUsersSysType
-                && let Some(g) = self.iamGroupsMap.get(&group) {
-                    // Group is disabled, so we return no policy - this
-                    // ensures the request is denied.
-                    if g.Status == statusDisabled {
-                        return Ok((Vec::new(), Timestamp::default()));
-                    }
-                }
-
-            let (mut policy, ok) = self.cachedMappedPolicy(&group, regUser, true);
-            if !ok {
-                if let Err(err) = store.loadMappedPolicy(&Ctx::background(), &group, regUser, true, &self.iamGroupPolicyMap).await
-                    && !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
-                        return Err(err);
-                    }
-                (policy, _) = self.cachedMappedPolicy(&group, regUser, true);
+            if store.getUsersSysType() == SrvUsersSysType && self.groupDisabled(&group) {
+                return Ok((Vec::new(), Timestamp::default()));
             }
-
+            let (policy, _) = self.cachedOrLoadedMappedPolicy(store, &group, regUser, true).await?;
             for p in policy.toSlice() {
                 policies.Add(&p);
             }
         }
 
         Ok((policies.ToSlice(), updatedAt))
+    }
+
+    // groupDisabled - a disabled group returns no policy, this ensures the request is denied.
+    fn groupDisabled(&self, group: &str) -> bool {
+        self.iamGroupsMap.get(group).is_some_and(|g| g.Status == statusDisabled)
+    }
+
+    // groupPolicyDBGet - policyDBGet of a group.
+    async fn groupPolicyDBGet(&self, store: &dyn iamMappingLoader, name: &str, policyPresent: bool) -> Result<(Vec<String>, Timestamp)> {
+        if store.getUsersSysType() == SrvUsersSysType && self.groupDisabledOrLoad(store, name).await? {
+            return Ok((Vec::new(), Timestamp::default()));
+        }
+
+        let (mut policy, ok) = self.cachedMappedPolicy(name, regUser, true);
+        if ok {
+            return Ok((policy.toSlice(), policy.UpdatedAt.clone()));
+        }
+        if !policyPresent {
+            self.loadMissingMappedPolicy(store, name, regUser, true).await?;
+            (policy, _) = self.cachedMappedPolicy(name, regUser, true);
+            return Ok((policy.toSlice(), policy.UpdatedAt.clone()));
+        }
+        Ok((Vec::new(), Timestamp::default()))
+    }
+
+    // groupDisabledOrLoad - whether the group is disabled; a group the cache does not hold is loaded from the store.
+    async fn groupDisabledOrLoad(&self, store: &dyn iamMappingLoader, name: &str) -> Result<bool> {
+        if let Some(g) = self.iamGroupsMap.get(name) {
+            return Ok(g.Status == statusDisabled);
+        }
+        // Go loads straight into c.iamGroupsMap here, while only holding the read lock. The cache is
+        // shared (immutable) under the read lock, so the group is loaded into a scratch map instead and
+        // is not memoized; the next cache reload picks it up.
+        let mut loaded: HashMap<String, GroupInfo> = HashMap::new();
+        store.loadGroup(&Ctx::background(), name, &mut loaded).await?;
+        let g = loaded.get(name).ok_or_else(|| anyhow::Error::new(IamError::NoSuchGroup))?;
+        Ok(g.Status == statusDisabled)
+    }
+
+    // ldapUserPolicies - the policies and the update time of an LDAP user. For LDAP policy mapping is part of STS
+    // users, we only need to lookup those mappings.
+    async fn ldapUserPolicies(&self, store: &dyn iamMappingLoader, name: &str) -> Result<(set::StringSet, Timestamp)> {
+        // Attempt to load parent user mapping for STS accounts
+        let (mut mp, _) = self.cachedOrLoadedMappedPolicy(store, name, stsUser, false).await?;
+        if !self.mappingAllowed(&getMappedPolicyPath(name, stsUser, false), &mp) {
+            mp = MappedPolicy::default();
+        }
+        Ok((set::CreateStringSet(mp.toSlice()), mp.UpdatedAt.clone()))
+    }
+
+    // internalUserPolicies - the policies and the update time of an internal IDP user; `None` when the user is not
+    // valid or one of its groups is disabled: the request is denied. When looking for a user's policies, we also
+    // check if the user and the groups they are member of are enabled.
+    async fn internalUserPolicies(&self, store: &dyn iamMappingLoader, name: &str) -> Result<Option<(set::StringSet, Timestamp)>> {
+        let u = self.iamUsersMap.get(name).cloned();
+        if u.as_ref().is_some_and(|u| !u.Credentials.IsValid()) {
+            return Ok(None);
+        }
+        let u = u.unwrap_or_default();
+
+        let mp = self.internalUserMapping(store, name).await?;
+        let mut policies = set::CreateStringSet(mp.toSlice());
+
+        for group in &u.Credentials.Groups {
+            if self.groupDisabled(group) {
+                return Ok(None);
+            }
+            let (policy, _) = self.cachedOrLoadedMappedPolicy(store, group, regUser, true).await?;
+            for p in policy.toSlice() {
+                policies.Add(&p);
+            }
+        }
+        Ok(Some((policies, mp.UpdatedAt.clone())))
+    }
+
+    // internalUserMapping - for internal IDP regular/service account user accounts, the policy
+    // mapping is iamUserPolicyMap. For STS accounts, the parent user would be
+    // passed here and we lookup the mapping in iamSTSPolicyMap.
+    async fn internalUserMapping(&self, store: &dyn iamMappingLoader, name: &str) -> Result<MappedPolicy> {
+        let (mp, ok) = self.cachedOrLoadedMappedPolicy(store, name, regUser, false).await?;
+        if ok {
+            return Ok(mp);
+        }
+        // Since user "name" could be a parent user of an STS account, we look up
+        // mappings for those too.
+        let (mp, _) = self.cachedOrLoadedMappedPolicy(store, name, stsUser, false).await?;
+        Ok(mp)
     }
 
     // `extractJWTClaims` reads the site replication state of the process, so the caller hands it in.
@@ -358,6 +352,14 @@ impl iamCache {
 /// Context value: the member grants a group record is merged with.
 #[derive(Default, Clone)]
 pub struct iamGroupGrants(pub HashMap<String, Timestamp>);
+
+// memberGrantMode - how the members of a group record are granted: by an edit of the group, or by the replication of
+// a record of `origin` (`grants` are the member grants of a versioned record).
+struct memberGrantMode {
+    origin: Timestamp,
+    replicated: bool,
+    grants: Option<HashMap<String, Timestamp>>,
+}
 
 impl iamCache {
     pub fn effectiveGroupMembers(&self, gi: &GroupInfo) -> Vec<String> {
@@ -397,64 +399,32 @@ impl iamCache {
     }
 
     pub fn addGroupMembers(&self, ctx: &Ctx, mut gi: GroupInfo, members: &[String]) -> (GroupInfo, Result<()>) {
-        let c = self;
-        let grantsOpt = ctx.value::<iamGroupGrants>().map(|v| v.0);
-        let versioned = grantsOpt.is_some();
-        let grants = grantsOpt.unwrap_or_default();
+        let grants = ctx.value::<iamGroupGrants>().map(|v| v.0);
         if let Some(boundary) = ctx.value::<iamRecordBoundary>().map(|v| v.0)
             && boundary.is_after(&gi.RevokedBefore) {
                 gi.RevokedBefore = boundary;
             }
         let (origin, replicated) = iamReplicationTime(ctx);
-        gi.Members = gi.Members.clone();
-        gi.MemberGrants = gi.MemberGrants.clone();
-        let mut current = set::CreateStringSet(&gi.Members);
         gi.UpdatedAt = UTCNow();
         if replicated {
             gi.UpdatedAt = origin.clone();
         }
+        let grant = memberGrantMode { origin, replicated, grants };
+        let res = self.mergeGroupMembers(&mut gi, members, &grant);
+        (gi, res)
+    }
+
+    // mergeGroupMembers - adds the members to the group record, each one with the time of its grant.
+    fn mergeGroupMembers(&self, gi: &mut GroupInfo, members: &[String], grant: &memberGrantMode) -> Result<()> {
+        let mut current = set::CreateStringSet(&gi.Members);
         for member in members {
-            let mut at = gi.UpdatedAt.clone();
-            let r = c.userRevocation(member);
-            if replicated {
-                if versioned {
-                    at = grants.get(member).cloned().unwrap_or_default();
-                    if at.is_after(&origin) {
-                        return (gi, Err(anyhow::Error::new(RequestError::InvalidArgument)));
-                    }
-                } else if !r.RevokedBefore.is_zero() || r.Deleted || !gi.RevokedBefore.is_zero() {
-                    // Legacy snapshots cannot prove a post-revocation grant.
-                    continue;
-                } else if current.Contains(member) {
-                    continue;
-                }
-                if !c.groupMemberAllowed(member, &at, &gi.RevokedBefore) {
-                    continue;
-                }
+            let at = if grant.replicated {
+                self.replicatedGrantTime(gi, &current, member, grant)?
             } else {
-                if current.Contains(member) && c.groupMemberAllowed(member, &gi.MemberGrants.get(member).cloned().unwrap_or_default(), &gi.RevokedBefore) {
-                    continue; // Editing the group is not reissuing every grant.
-                }
-                if !at.is_after(&gi.RevokedBefore) {
-                    at = (gi.RevokedBefore + Duration::from_nanos(1));
-                }
-                if !at.is_after(&r.RevokedBefore) {
-                    at = (r.RevokedBefore + Duration::from_nanos(1));
-                }
-                let prevGrant = gi.MemberGrants.get(member).cloned().unwrap_or_default();
-                if !at.is_after(&prevGrant) {
-                    at = (prevGrant + Duration::from_nanos(1));
-                }
-                if at.is_after(&gi.UpdatedAt) {
-                    gi.UpdatedAt = at.clone();
-                }
-            }
-            let Some(u) = c.iamUsersMap.get(member) else {
-                return (gi, Err(anyhow::Error::new(IamError::NoSuchUser)));
+                self.localGrantTime(gi, &current, member)
             };
-            if u.Credentials.IsTemp() || u.Credentials.IsServiceAccount() {
-                return (gi, Err(anyhow::Error::new(IamError::IAMActionNotAllowed)));
-            }
+            let Some(at) = at else { continue };
+            self.checkGroupMemberUser(member)?;
             let previous = gi.MemberGrants.get(member).cloned().unwrap_or_default();
             if previous.is_after(&at) {
                 continue;
@@ -464,7 +434,56 @@ impl iamCache {
         }
         gi.Members = current.ToSlice();
         gi.Members.sort();
-        (gi, Ok(()))
+        Ok(())
+    }
+
+    // replicatedGrantTime - the grant time of a member of a replicated group record; `None` when the member is not granted.
+    fn replicatedGrantTime(&self, gi: &GroupInfo, current: &set::StringSet, member: &str, grant: &memberGrantMode) -> Result<Option<Timestamp>> {
+        let r = self.userRevocation(member);
+        let at = match &grant.grants {
+            Some(grants) => {
+                let at = grants.get(member).cloned().unwrap_or_default();
+                if at.is_after(&grant.origin) {
+                    return Err(anyhow::Error::new(RequestError::InvalidArgument));
+                }
+                at
+            }
+            // Legacy snapshots cannot prove a post-revocation grant.
+            None if !r.RevokedBefore.is_zero() || r.Deleted || !gi.RevokedBefore.is_zero() => return Ok(None),
+            None if current.Contains(member) => return Ok(None),
+            None => gi.UpdatedAt.clone(),
+        };
+        Ok(self.groupMemberAllowed(member, &at, &gi.RevokedBefore).then_some(at))
+    }
+
+    // localGrantTime - the grant time of a member added by an edit of the group; `None` when the member keeps its grant.
+    fn localGrantTime(&self, gi: &mut GroupInfo, current: &set::StringSet, member: &str) -> Option<Timestamp> {
+        let r = self.userRevocation(member);
+        let prevGrant = gi.MemberGrants.get(member).cloned().unwrap_or_default();
+        if current.Contains(member) && self.groupMemberAllowed(member, &prevGrant, &gi.RevokedBefore) {
+            return None; // Editing the group is not reissuing every grant.
+        }
+        let mut at = gi.UpdatedAt.clone();
+        for boundary in [gi.RevokedBefore, r.RevokedBefore, prevGrant] {
+            if !at.is_after(&boundary) {
+                at = boundary + Duration::from_nanos(1);
+            }
+        }
+        if at.is_after(&gi.UpdatedAt) {
+            gi.UpdatedAt = at.clone();
+        }
+        Some(at)
+    }
+
+    // checkGroupMemberUser - only a regular user that exists can be a member of a group.
+    fn checkGroupMemberUser(&self, member: &str) -> Result<()> {
+        let Some(u) = self.iamUsersMap.get(member) else {
+            return Err(anyhow::Error::new(IamError::NoSuchUser));
+        };
+        if u.Credentials.IsTemp() || u.Credentials.IsServiceAccount() {
+            return Err(anyhow::Error::new(IamError::IAMActionNotAllowed));
+        }
+        Ok(())
     }
 }
 

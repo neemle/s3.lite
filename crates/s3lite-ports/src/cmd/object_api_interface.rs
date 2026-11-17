@@ -314,7 +314,18 @@ pub use crate::ports::object::{
 // GetObject - TODO(aead): This function just acts as an adapter for GetObject tests and benchmarks
 // since the GetObject method of the ObjectLayer interface has been removed. Once, the
 // tests are adjusted to use GetObjectNInfo this function can be removed.
-pub async fn GetObject(ctx: &Ctx, api: &dyn ObjectLayer, bucket: &str, object: &str, startOffset: i64, length: i64, writer: &mut (dyn tokio::io::AsyncWrite + Unpin + Send), etag: &str, opts: ObjectOptions) -> Result<()> {
+/// GetObjectTarget names the object GetObject reads: the byte range `[startOffset, startOffset + length)` and the
+/// ETag the read is conditional on (empty: unconditional).
+pub struct GetObjectTarget<'a> {
+    pub bucket: &'a str,
+    pub object: &'a str,
+    pub startOffset: i64,
+    pub length: i64,
+    pub etag: &'a str,
+}
+
+pub async fn GetObject(ctx: &Ctx, api: &dyn ObjectLayer, target: GetObjectTarget<'_>, writer: &mut (dyn tokio::io::AsyncWrite + Unpin + Send), opts: ObjectOptions) -> Result<()> {
+    let GetObjectTarget { bucket, object, startOffset, length, etag } = target;
     let mut header = ::http::HeaderMap::new();
     if !etag.is_empty()
         && let Ok(v) = ::http::HeaderValue::from_str(etag)
