@@ -1,5 +1,4 @@
 //! Shared imports for the moved files (the subset of the root prelude this crate needs).
-#![allow(unused_imports)]
 pub use std::collections::{HashMap, HashSet, BTreeMap, VecDeque};
 pub use std::sync::{Arc, Mutex, RwLock};
 pub use std::time::{Duration, SystemTime};
