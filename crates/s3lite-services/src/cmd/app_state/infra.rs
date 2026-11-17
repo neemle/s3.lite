@@ -84,6 +84,11 @@ s3lite_state::state_struct! {
 }
 
 impl InfraState {
+    /// The object layer once the composition code has installed it (the old `newObjectLayerFn()`).
+    pub fn object_layer(&self) -> Option<Arc<dyn ObjectLayer>> {
+        self.objects.clone()
+    }
+
     /// The listing cache manager of this node (installed while the state is wired, see `metacacheOf`); an unwired
     /// state answers with the typed `NotInitialized` panic like every empty service slot.
     pub fn metacache(&self) -> Arc<metacacheManager> {

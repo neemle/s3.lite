@@ -185,4 +185,9 @@ impl RuntimeState {
     pub fn sys_dirs(&self) -> SysDirs {
         self.sys_dirs_cell.get().cloned().unwrap_or_else(SysDirs::standard)
     }
+
+    /// The deployment ID of this cluster (empty until the format has been read; the old `globalDeploymentID()`).
+    pub fn deployment_id(&self) -> String {
+        self.deployment_id_ptr.load_full().map(|p| (*p).clone()).unwrap_or_default()
+    }
 }
