@@ -198,7 +198,7 @@ pub fn opts(bucket: &str) -> listPathOptions {
 }
 
 pub fn is_eof(e: &anyhow::Error) -> bool {
-    format!("{:#}", e).contains("EOF")
+    format!("{e:#}").contains("EOF")
 }
 
 pub fn ctx() -> Ctx {

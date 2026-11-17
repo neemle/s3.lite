@@ -300,7 +300,7 @@ impl listPathOptions {
         let mut tmp = metacacheBlock::default();
         let mut i: i32 = 0;
         loop {
-            let partKey = format!("{}-metacache-part-{}", ReservedMetadataPrefixLower, i);
+            let partKey = format!("{ReservedMetadataPrefixLower}-metacache-part-{i}");
             let Some(v) = fi.Metadata.get(&partKey) else {
                 o.debugln(&[&"no match in metadata, waiting"]);
                 return (-1, Some(anyhow::Error::new(s3lite_errkit::unexpected_eof())));
@@ -336,7 +336,7 @@ impl listPathOptions {
 }
 
 pub fn getMetacacheBlockInfo(fi: &FileInfo, block: i32) -> Result<metacacheBlock> {
-    let partKey = format!("{}-metacache-part-{}", ReservedMetadataPrefixLower, block);
+    let partKey = format!("{ReservedMetadataPrefixLower}-metacache-part-{block}");
     let Some(v) = fi.Metadata.get(&partKey) else { return Err(anyhow::Error::new(s3lite_errkit::unexpected_eof())) };
     Ok(serde_json::from_str::<metacacheBlock>(v)?)
 }
@@ -350,7 +350,7 @@ pub fn metacachePrefixForID(bucket: &str, id: &str) -> String {
 impl listPathOptions {
     // objectPath returns the object path of the cache.
     pub fn objectPath(&self, block: i32) -> String {
-        pathJoin(&[&metacachePrefixForID(&self.Bucket, &self.ID), &format!("block-{}.s2", block)])
+        pathJoin(&[&metacachePrefixForID(&self.Bucket, &self.ID), &format!("block-{block}.s2")])
     }
 
     pub fn SetFilter(&mut self) {

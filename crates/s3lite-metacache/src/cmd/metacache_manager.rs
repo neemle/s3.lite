@@ -63,8 +63,8 @@ impl metacacheManager {
                     tokio::time::sleep(Duration::from_secs(1)).await;
                 }
 
-                let first = tokio::time::Instant::now() + Duration::from_secs(60);
-                let mut t = tokio::time::interval_at(first, Duration::from_secs(60));
+                let first = tokio::time::Instant::now() + Duration::from_mins(1);
+                let mut t = tokio::time::interval_at(first, Duration::from_mins(1));
 
                 let mut exit = false;
                 while !exit {

@@ -66,7 +66,7 @@ pub struct listPathRawOptions {
 // Cache will be bypassed.
 // Context cancellation will be respected but may take a while to effectuate.
 pub async fn listPathRaw(ctx: &Ctx, opts: listPathRawOptions) -> Result<()> {
-    if opts.disks.len() == 0 {
+    if opts.disks.is_empty() {
         return Err(anyhow!("listPathRaw: 0 drives provided"));
     }
 
@@ -89,7 +89,7 @@ pub(super) async fn listPathRaw_inner(ctx: &Ctx, mut opts: listPathRawOptions) -
             && s3lite_errkit::find::<_, StorageError>(&err).is_some() {
                 // Attempt to grab a fallback disk
                 let mut g = fds.lock().unwrap();
-                if g.len() == 0 {
+                if g.is_empty() {
                     return None;
                 }
                 let fdsCopy = g.clone();
@@ -199,7 +199,7 @@ pub(super) async fn listPathRaw_inner(ctx: &Ctx, mut opts: listPathRawOptions) -
                             Some(d) => d.String(),
                             None => "<nil>".to_string(),
                         };
-                        errs[i] = Some(anyhow!("drive: {} returned err: {}", dstr, err));
+                        errs[i] = Some(anyhow!("drive: {dstr} returned err: {err}"));
                         continue;
                     }
                 };

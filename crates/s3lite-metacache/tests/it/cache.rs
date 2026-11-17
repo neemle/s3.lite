@@ -29,14 +29,14 @@ fn started(id: &str, bucket: &str) -> metacache {
 
 fn deleted_for(bucket: &str) -> Vec<String> {
     env();
-    env().deleted.lock().unwrap().iter().filter(|(_, p)| p.contains(&format!("buckets/{}/", bucket))).map(|(_, p)| p.clone()).collect()
+    env().deleted.lock().unwrap().iter().filter(|(_, p)| p.contains(&format!("buckets/{bucket}/"))).map(|(_, p)| p.clone()).collect()
 }
 
 #[test]
 fn the_scan_constants_keep_their_values() {
     env();
     assert_eq!((scanStateNone, scanStateStarted, scanStateSuccess, scanStateError), (0, 1, 2, 3));
-    assert_eq!(metacacheMaxRunningAge, Duration::from_secs(60));
+    assert_eq!(metacacheMaxRunningAge, Duration::from_mins(1));
     assert_eq!(metacacheMaxClientWait, Duration::from_secs(180));
     assert_eq!(metacacheBlockSize, 5000);
     assert_eq!(metacacheMaxEntries, 5000);
@@ -231,7 +231,7 @@ async fn update_cache_entry_merges_into_a_known_cache_and_refuses_an_unknown_one
     assert_eq!(b.mu.read().caches["i1"].status, scanStateSuccess, "stored");
 
     let e = b.updateCacheEntry(started("unknown", "uc")).err().expect("unknown cache");
-    assert!(format!("{:#}", e).to_lowercase().contains("not found"), "{:#}", e);
+    assert!(format!("{e:#}").to_lowercase().contains("not found"), "{e:#}");
 }
 
 #[tokio::test]
@@ -329,7 +329,7 @@ async fn cleanup_above_the_entry_limit_drops_the_newest_of_the_idle_caches_pinne
     {
         let mut g = b.mu.write();
         for i in 0..total {
-            let id = format!("c{:05}", i);
+            let id = format!("c{i:05}");
             let mut c = started(&id, "lim");
             c.lastHandout = ago(10 * 60 - i as i64 / 100); // all idle > 3 min; larger i = more recent
             g.caches.insert(id, c);
@@ -361,7 +361,7 @@ async fn the_manager_routes_updates_to_the_bucket_and_refuses_unknown_buckets() 
     env();
     let m = manager().clone();
     let e = m.updateCacheEntry(started("x", "mg-unknown")).await.err().expect("unknown bucket");
-    assert!(format!("{:#}", e).to_lowercase().contains("not found"), "{:#}", e);
+    assert!(format!("{e:#}").to_lowercase().contains("not found"), "{e:#}");
 
     let b = m.getBucket(&ctx(), "mg-upd").await;
     let mut o = opts("mg-upd");
@@ -550,7 +550,7 @@ async fn keep_alive_stops_when_the_request_is_done_and_survives_peer_errors() {
     let cx = ctx().child();
     let cx2 = cx.clone();
     let task = tokio::spawn(async move { started("k2", "ka").keepAlive(&cx2, rpc, host()).await });
-    tokio::time::sleep(Duration::from_secs(60)).await;
+    tokio::time::sleep(Duration::from_mins(1)).await;
     assert!(!task.is_finished(), "errors from the owner do not end the loop");
     cx.cancel();
     task.await.expect("a canceled request ends the loop");

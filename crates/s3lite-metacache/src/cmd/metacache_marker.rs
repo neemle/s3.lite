@@ -12,20 +12,20 @@ impl listPathOptions {
     // parseMarker will parse a marker possibly encoded with encodeMarker
     pub fn parseMarker(&mut self) {
         let s = self.Marker.clone();
-        if !s.contains(&format!("[minio_cache:{}", markerTagVersion)) {
+        if !s.contains(&format!("[minio_cache:{markerTagVersion}")) {
             return;
         }
         // A marker comes from the client: an unterminated or reversed tag (`x[minio_cache:v2`, `a]b[minio_cache:v2`) is
         // a plain object name, not a cache marker (Go slices out of range there and panics).
-        let (start, end) = match (s.rfind("["), s.rfind("]")) {
+        let (start, end) = match (s.rfind('['), s.rfind(']')) {
             (Some(start), Some(end)) if start < end => (start, end),
             _ => return,
         };
         self.Marker = s[..start].to_string();
         let tag = s[start..end].trim_matches(|c| c == '[' || c == ']');
-        let tags = tag.split(",");
+        let tags = tag.split(',');
         for tag in tags {
-            let kv: Vec<&str> = tag.split(":").collect();
+            let kv: Vec<&str> = tag.split(':').collect();
             if kv.len() < 2 {
                 continue;
             }
@@ -72,7 +72,7 @@ impl listPathOptions {
     pub fn encodeMarker(&self, marker: &str) -> String {
         if self.ID == "" {
             // Mark as returning listing...
-            return format!("{}[minio_cache:{},return:]", marker, markerTagVersion);
+            return format!("{marker}[minio_cache:{markerTagVersion},return:]");
         }
         if self.ID.contains(['[', ':', ',']) {
             internalLogIf(&Ctx::background(), Some(&anyhow!("encodeMarker: uuid {} contained invalid characters", self.ID)), &[]);

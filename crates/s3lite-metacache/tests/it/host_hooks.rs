@@ -40,5 +40,5 @@ async fn a_cache_without_bucket_or_id_deletes_nothing() {
     metacache { bucket: "eh-noid".to_string(), id: String::new(), ..Default::default() }.delete(&ctx(), env()).await;
     let deleted = env().deleted.lock().unwrap().clone();
     let bad = [metacachePrefixForID("", "x"), metacachePrefixForID("eh-noid", "")];
-    assert!(deleted.iter().all(|(_, p)| !bad.contains(p)), "a nameless cache must never turn into a delete of a whole prefix: {:?}", deleted);
+    assert!(deleted.iter().all(|(_, p)| !bad.contains(p)), "a nameless cache must never turn into a delete of a whole prefix: {deleted:?}");
 }
