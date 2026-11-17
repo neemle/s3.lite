@@ -486,13 +486,13 @@ impl Decoder {
             Some(Def::Struct(f)) => {
                 let mut out = Vec::new();
                 walk(c, |i, c| {
-                    let (name, fid) = f.get(i as usize).ok_or_else(|| anyhow!("gob: bad field number {}", i))?;
+                    let (name, fid) = f.get(i as usize).ok_or_else(|| anyhow!("gob: bad field number {i}"))?;
                     out.push((name.clone(), self.read_val(*fid, c, depth + 1)?));
                     Ok(())
                 })?;
                 Ok(Val::Struct(out))
             }
-            None => Err(anyhow!("gob: unknown type id {}", id)),
+            None => Err(anyhow!("gob: unknown type id {id}")),
         }
     }
 }
@@ -667,7 +667,7 @@ pub fn encode_value<T: serde::Serialize + ?Sized>(enc: &mut Encoder, v: &T) -> O
     let schema = schema_for(std::any::type_name::<T>())?;
     let json = match serde_json::to_value(v) {
         Ok(j) => j,
-        Err(e) => return Some(Err(anyhow!("gob: encode: {}", e))),
+        Err(e) => return Some(Err(anyhow!("gob: encode: {e}"))),
     };
     Some(to_val(&schema, &json).and_then(|val| enc.encode(&schema, &val)))
 }
@@ -679,5 +679,5 @@ pub fn decode_value<T: serde::de::DeserializeOwned, R: Read>(dec: &mut Decoder, 
         Ok(val) => from_val(&schema, &val),
         Err(e) => return Some(Err(e)),
     };
-    Some(serde_json::from_value(json).map_err(|e| anyhow!("gob: decode: {}", e)))
+    Some(serde_json::from_value(json).map_err(|e| anyhow!("gob: decode: {e}")))
 }

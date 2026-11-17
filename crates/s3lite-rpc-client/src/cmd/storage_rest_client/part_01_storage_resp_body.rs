@@ -83,10 +83,7 @@ pub fn context_WithTimeout(ctx: &Ctx, d: Duration) -> (Ctx, CancelFunc) {
 }
 
 pub fn isNetworkError(err: Option<&anyhow::Error>) -> bool {
-    let err = match err {
-        None => return false,
-        Some(e) => e,
-    };
+    let Some(err) = err else { return false };
 
     if let Some(nerr) = s3lite_errkit::find::<_, rest::NetworkError>(&err) {
         let down = xnet::IsNetworkOrHostDown(&nerr.Err, false);

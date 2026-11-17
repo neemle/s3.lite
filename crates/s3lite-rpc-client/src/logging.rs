@@ -5,10 +5,7 @@ use crate::internal::logger;
 use s3lite_ctx::Ctx;
 
 fn isErrDisconnected(err: Option<&anyhow::Error>) -> bool {
-    match err {
-        Some(err) => logger::errors_Is(err, &grid::errDisconnected()),
-        None => false,
-    }
+    err.is_some_and(|err| logger::errors_Is(err, &grid::errDisconnected()))
 }
 
 /// `bugLogIf`: an internal inconsistency (for example a peer without a grid host).

@@ -36,7 +36,7 @@ impl<W: std::io::Write> Encoder<W> {
         if let Some(bytes) = encode_value(&mut self.go, v) {
             return Ok(self.w.write_all(&bytes?)?);
         }
-        let body = rmp_serde::to_vec_named(v).map_err(|e| anyhow!("gob: encode: {}", e))?;
+        let body = rmp_serde::to_vec_named(v).map_err(|e| anyhow!("gob: encode: {e}"))?;
         if body.len() > maxFrame {
             return Err(anyhow!("gob: encoded message too large"));
         }
@@ -97,7 +97,7 @@ impl<R: Read> Decoder<R> {
             return v;
         }
         let body = self.read_frame()?;
-        rmp_serde::from_slice::<T>(&body).map_err(|e| anyhow!("gob: decode: {}", e))
+        rmp_serde::from_slice::<T>(&body).map_err(|e| anyhow!("gob: decode: {e}"))
     }
 
     /// DecodeInto reads the next value from the input stream and stores it in v.

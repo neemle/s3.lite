@@ -8,7 +8,7 @@ use s3lite_types::cmd::StorageError;
 use s3lite_types::domain::types::PeerError;
 
 fn plain(text: &str) -> anyhow::Error {
-    anyhow::anyhow!("{}", text)
+    anyhow::anyhow!("{text}")
 }
 
 fn refused() -> anyhow::Error {

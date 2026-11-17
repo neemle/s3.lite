@@ -176,22 +176,16 @@ pub fn newStorageRESTClient(endpoint: Endpoint, healthCheck: bool, gm: &grid::Ma
                     Err(e) => (None, Some(e)),
                 };
                 xhttp::DrainBody(respBody.map(|b| b as Box<dyn xioutil::IoReadCloser>));
-                match err {
-                    None => true,
-                    Some(e) => toStorageErr(e).to_string() != StorageError::DiskNotFound.to_string(),
-                }
+                err.is_none_or(|e| toStorageErr(e).to_string() != StorageError::DiskNotFound.to_string())
             })
         }));
     }
-    let conn = match gm.Connection(&endpoint.GridHost()).and_then(|c| c.Subroute(&endpoint.Path)) {
-        None => {
-            return Err(anyhow::anyhow!(
-                "unable to find connection for {} in targets: {:?}",
-                endpoint.GridHost(),
-                gm.Targets()
-            ))
-        }
-        Some(c) => c,
+    let Some(conn) = gm.Connection(&endpoint.GridHost()).and_then(|c| c.Subroute(&endpoint.Path)) else {
+        return Err(anyhow::anyhow!(
+            "unable to find connection for {} in targets: {:?}",
+            endpoint.GridHost(),
+            gm.Targets()
+        ))
     };
     let client = storageRESTClient {
         endpoint: endpoint,

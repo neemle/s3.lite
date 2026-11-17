@@ -90,7 +90,7 @@ pub fn newPeerRESTClient(peer: &xnet::Host, gridHost: &str, host: Arc<dyn RpcCli
             // Lazy initialization of grid connection.
             // When we create this peer client, the grid connection is likely not yet initialized.
             if gridHostC == "" {
-                bugLogIf(&Ctx::background(), Some(&anyhow!("gridHost is empty for peer {}", peerStr)), &[&(peerStr.clone() + ":gridHost")]);
+                bugLogIf(&Ctx::background(), Some(&anyhow!("gridHost is empty for peer {peerStr}")), &[&(peerStr.clone() + ":gridHost")]);
                 return None;
             }
             let gc = gridConn.load_full();
@@ -102,7 +102,7 @@ pub fn newPeerRESTClient(peer: &xnet::Host, gridHost: &str, host: Arc<dyn RpcCli
             let gm = gm.unwrap();
             let gc = gm.Connection(&gridHostC);
             if gc.is_none() {
-                bugLogIf(&Ctx::background(), Some(&anyhow!("gridHost {:?} not found for peer {}", gridHostC, peerStr)), &[&(peerStr.clone() + ":gridHost")]);
+                bugLogIf(&Ctx::background(), Some(&anyhow!("gridHost {gridHostC:?} not found for peer {peerStr}")), &[&(peerStr.clone() + ":gridHost")]);
                 return None;
             }
             gridConn.store(gc.clone());

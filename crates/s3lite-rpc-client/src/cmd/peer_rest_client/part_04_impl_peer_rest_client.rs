@@ -86,7 +86,7 @@ impl peerRESTClient {
             let mut dec = gob::NewDecoder(&mut *respBody);
             loop {
                 let entry = match dec.Decode::<madmin::ReplicationMRF>() {
-                    Ok(e) => e,
+                    Ok(entry) => entry,
                     Err(_) => break,
                 };
                 tokio::select! {

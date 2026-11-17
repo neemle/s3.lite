@@ -76,10 +76,7 @@ impl FakeServer {
         let log = seen.clone();
         let task = tokio::spawn(async move {
             loop {
-                let (s, _) = match l.accept().await {
-                    Ok(c) => c,
-                    Err(_) => return,
-                };
+                let Ok((s, _)) = l.accept().await else { return };
                 let (log, responder) = (log.clone(), responder.clone());
                 tokio::spawn(async move { handle(s, log, responder).await });
             }
@@ -117,10 +114,7 @@ pub fn dead_addr() -> SocketAddr {
 }
 
 async fn handle(mut s: TcpStream, log: Arc<Mutex<Vec<Seen>>>, responder: Responder) {
-    let seen = match read_request(&mut s).await {
-        Some(r) => r,
-        None => return,
-    };
+    let Some(seen) = read_request(&mut s).await else { return };
     let reply = responder(&seen);
     log.lock().unwrap().push(seen);
     let head = format!(
