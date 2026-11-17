@@ -9,6 +9,7 @@ pub mod admin;
 pub mod admin_auth;
 pub mod admin_proxy;
 pub mod admin_stream;
+pub mod admin_sts;
 pub mod admin_reply;
 pub mod admin_iam;
 pub mod admin_zipbuf;
@@ -20,6 +21,7 @@ pub mod routes;
 pub mod trace;
 
 pub use admin::{AdminCall, AdminErr, AdminResult, native, native_checked};
+pub use admin_sts::{StsOut, isFormContentType, stsFormValues, sts_native};
 pub use admin_stream::{Frame, StreamKind, StreamOut, chunk_frames, json_line, ok_json_line, pump, stream_reply};
 pub use admin_iam::parent_or_self;
 pub use admin_zipbuf::ZipBuf;

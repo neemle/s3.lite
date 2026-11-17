@@ -9,33 +9,28 @@ use std::sync::LazyLock;
 use crate::internal::auth;
 use crate::internal::config::identity::ldap as idldap;
 use crate::internal::config::identity::openid;
-use crate::internal::http as xhttp;
 use crate::internal::logger;
 use crate::madmin;
 use crate::pkg::policy;
 use crate::pkg::wildcard;
-use crate::vendor::net_http as http;
 use ::http::Method;
-use super::super::rest_kit::{self, routes::{RouteReq, RouteTable}};
-use crate::vendor::net_http::Request;
+use bytes::Bytes;
+use super::super::rest_kit::{self, AdminCall, AdminResult, routes::{RouteReq, RouteTable}};
 use s3lite_urlkit as url;
 use super::*;
 
-// writeSTSErrorResponse(ctx, w, code, err) with a by-value Context
-macro_rules! sts_err {
-    ($ctx:expr_2021, $w:expr_2021, $code:expr_2021, $err:expr_2021) => {
-        writeSTSErrorResponse(&$ctx.clone(), $w, $code, Some(&$err))
-    };
-}
-
-// h! turns a method value `sts.Name` into an http::HandlerFunc that remembers its name.
-macro_rules! h {
-    ($api:expr_2021, $name:ident) => {{
+// sn! turns a method value `sts.Name` into the native handler of an STS route (`async fn Name(&self, c: AdminCall, claims:
+// &mut stsClaims) -> AdminResult`): the claims the handler fills go to the audit entry, without the keys in `$filter`.
+macro_rules! sn {
+    ($app:expr_2021, $api:expr_2021, $name:ident, $label:expr_2021, $filter:expr_2021) => {{
         let api = $api;
-        http::HandlerFunc::named(
-            concat!("stsAPIHandlers.", stringify!($name)),
-            move |w, r| Box::pin(async move { api.$name(w, r).await }),
-        )
+        rest_kit::sts_native($app, concat!("stsAPIHandlers.", stringify!($name)), $label, $filter, move |c| {
+            Box::pin(async move {
+                let mut claims = stsClaims::default();
+                let result = api.$name(c, &mut claims).await;
+                (result, claims.0)
+            })
+        })
     }};
 }
 
@@ -166,6 +161,14 @@ impl stsClaims {
         );
         Ok(())
     }
+
+    /// Records the kind of token revocation the request asks for, if it asks for one.
+    pub fn populateRevokeType(&mut self, form: &url::Values) {
+        let tokenRevokeType = form.Get(stsRevokeTokenType);
+        if tokenRevokeType != "" {
+            self.insert(tokenRevokeTypeClaim.to_string(), serde_json::json!(tokenRevokeType));
+        }
+    }
 }
 
 // stsAPIHandlers implements and provides http handlers for AWS STS API.
@@ -212,17 +215,21 @@ pub fn stsRoutes(app: &'static AppState) -> (axum::Router, rest_kit::routes::Cla
     let post = [Method::POST];
 
     // Assume roles with no JWT, handles AssumeRole.
-    stsRouter.route(&post, "/").matcher(|r| formPostWithoutQuery(r) && signedV4(r)).handler(httpTraceAll(h!(sts, AssumeRole)));
-    // Assume roles with JWT handler, handles both ClientGrants and WebIdentity.
-    stsRouter.route(&post, "/").matcher(formPostWithoutQuery).handler(httpTraceAll(h!(sts, AssumeRoleWithSSO)));
-    stsRouter.route(&post, "/").handler(httpTraceAll(h!(sts, AssumeRoleWithClientGrants))).queries(&[stsAction, clientGrants, stsVersion, stsAPIVersion, stsToken, "{Token:.*}"]);
-    stsRouter.route(&post, "/").handler(httpTraceAll(h!(sts, AssumeRoleWithWebIdentity))).queries(&[stsAction, webIdentity, stsVersion, stsAPIVersion, stsWebIdentityToken, "{Token:.*}"]);
-    stsRouter.route(&post, "/").handler(httpTraceAll(h!(sts, AssumeRoleWithLDAPIdentity)))
+    stsRouter.route(&post, "/").matcher(|r| formPostWithoutQuery(r) && signedV4(r)).native(sn!(app, sts, AssumeRole, "AssumeRole", &[]));
+    // Assume roles with JWT handler, handles both ClientGrants and WebIdentity (and LDAP, which is a form post too).
+    stsRouter.route(&post, "/").matcher(formPostWithoutQuery).native(sn!(app, sts, AssumeRoleWithSSO, "AssumeRoleSSOCommon", &[stsLDAPPassword]));
+    stsRouter.route(&post, "/").native(sn!(app, sts, AssumeRoleWithClientGrants, "AssumeRoleSSOCommon", &[stsLDAPPassword]))
+        .queries(&[stsAction, clientGrants, stsVersion, stsAPIVersion, stsToken, "{Token:.*}"]);
+    stsRouter.route(&post, "/").native(sn!(app, sts, AssumeRoleWithWebIdentity, "AssumeRoleSSOCommon", &[stsLDAPPassword]))
+        .queries(&[stsAction, webIdentity, stsVersion, stsAPIVersion, stsWebIdentityToken, "{Token:.*}"]);
+    stsRouter.route(&post, "/").native(sn!(app, sts, AssumeRoleWithLDAPIdentity, "AssumeRoleWithLDAPIdentity", &[stsLDAPPassword]))
         .queries(&[stsAction, ldapIdentity, stsVersion, stsAPIVersion, stsLDAPUsername, "{LDAPUsername:.*}", stsLDAPPassword, "{LDAPPassword:.*}"]);
-    stsRouter.route(&post, "/").handler(httpTraceAll(h!(sts, AssumeRoleWithCertificate))).queries(&[stsAction, clientCertificate, stsVersion, stsAPIVersion]);
-    stsRouter.route(&post, "/").handler(httpTraceAll(h!(sts, AssumeRoleWithCustomToken))).queries(&[stsAction, customTokenIdentity, stsVersion, stsAPIVersion]);
+    stsRouter.route(&post, "/").native(sn!(app, sts, AssumeRoleWithCertificate, "AssumeRoleWithCertificate", &[]))
+        .queries(&[stsAction, clientCertificate, stsVersion, stsAPIVersion]);
+    stsRouter.route(&post, "/").native(sn!(app, sts, AssumeRoleWithCustomToken, "AssumeRoleWithCustomToken", &[stsToken]))
+        .queries(&[stsAction, customTokenIdentity, stsVersion, stsAPIVersion]);
 
-    stsRouter.wrap_all(|h| httpTracerMiddleware(app, addCustomHeadersMiddleware(&app.rt, h)));
+    stsRouter.traced(rest_kit::TraceCfg { app, internode: false });
     let claim = stsRouter.claim();
     (stsRouter.into_router(), claim)
 }
@@ -238,18 +245,21 @@ pub fn apiToSTSError(authErr: APIErrorCode) -> STSErrorCode {
     ErrSTSAccessDenied
 }
 
-pub async fn checkAssumeRoleAuth(auth: &AuthCtx<'_>, ctx: &Ctx, r: &mut Request) -> (auth::Credentials, APIErrorCode) {
-    if !isRequestSignatureV4(r) {
+/// Authenticates an AssumeRole request: its SigV4 signature (the hash of the body that was read is part of it) and the
+/// caller, who must not be a temporary account or a service account, and must not bring a session token.
+pub async fn checkAssumeRoleAuth(auth: &AuthCtx<'_>, c: &AdminCall, body: &Bytes) -> (auth::Credentials, APIErrorCode) {
+    let mut r = c.sts_shim(body, None);
+    if !isRequestSignatureV4(&r) {
         return (auth::Credentials::default(), ErrAccessDenied);
     }
 
     let siteRegion = auth.cfg.site.read().Region();
-    let s3Err = isReqAuthenticatedWith(auth, ctx, r, &siteRegion, serviceSTS).await;
+    let s3Err = isReqAuthenticatedWith(auth, &c.ctx, &mut r, &siteRegion, serviceSTS).await;
     if s3Err != ErrNone {
         return (auth::Credentials::default(), s3Err);
     }
 
-    let (user, _, s3Err) = getReqAccessKeyV4With(auth, r, &auth.cfg.site.read().Region(), serviceSTS).await;
+    let (user, _, s3Err) = getReqAccessKeyV4With(auth, &r, &auth.cfg.site.read().Region(), serviceSTS).await;
     if s3Err != ErrNone {
         return (auth::Credentials::default(), s3Err);
     }
@@ -260,24 +270,12 @@ pub async fn checkAssumeRoleAuth(auth: &AuthCtx<'_>, ctx: &Ctx, r: &mut Request)
     }
 
     // Session tokens are not allowed in STS AssumeRole requests.
-    if getSessionToken(r) != "" {
+    if getSessionToken(&r) != "" {
         return (auth::Credentials::default(), ErrAccessDenied);
     }
 
     (user, ErrNone)
 }
-
-pub fn parseForm(r: &mut Request) -> Result<()> {
-    r.ParseForm()?;
-    let post: Vec<(String, Vec<String>)> = r.PostForm.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
-    for (k, v) in post {
-        if !r.Form.contains_key(&k) {
-            r.Form.insert(k, v);
-        }
-    }
-    Ok(())
-}
-
 
 // stsLDAPLoginRateLimiter throttles LDAP STS logins per source IP. It does not
 // bucket by username on purpose: a username-keyed bucket is shared across all

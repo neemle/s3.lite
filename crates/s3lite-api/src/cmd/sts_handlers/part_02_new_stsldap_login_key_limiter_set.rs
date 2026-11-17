@@ -8,14 +8,12 @@ use std::sync::LazyLock;
 use crate::internal::auth;
 use crate::internal::config::identity::ldap as idldap;
 use crate::internal::config::identity::openid;
-use crate::internal::http as xhttp;
 use crate::internal::logger;
 use crate::madmin;
 use crate::pkg::policy;
 use crate::pkg::wildcard;
 use crate::domain::kernel::net as gonet;
-use crate::vendor::net_http as http;
-use crate::vendor::net_http::Request;
+use super::super::rest_kit::RestReq;
 use super::*;
 
 pub fn newSTSLDAPLoginKeyLimiterSet(refillEvery: Duration, burst: i32, ttl: Duration) -> stsLDAPLoginKeyLimiterSet {
@@ -220,11 +218,11 @@ where
     }
 }
 
-pub fn getSTSLDAPLoginSourceIP(iam: &IamState, r: &Request) -> String {
-    let peerIP = getSTSLDAPLoginCanonicalIP(&r.RemoteAddr);
+pub fn getSTSLDAPLoginSourceIP(iam: &IamState, r: &RestReq) -> String {
+    let peerIP = getSTSLDAPLoginCanonicalIP(&r.remote);
     let mut sourceIP = peerIP.clone();
     if sourceIP == "" {
-        sourceIP = getSTSLDAPLoginPeerAddr(&r.RemoteAddr);
+        sourceIP = getSTSLDAPLoginPeerAddr(&r.remote);
     }
     // globalIAMSys != nil -- always set once handlers are serving
     if peerIP != "" && iam.iam_sys.LDAPConfig.read().IsSTSTrustedProxy(&peerIP) {
@@ -253,13 +251,13 @@ pub fn getSTSLDAPLoginSourceIP(iam: &IamState, r: &Request) -> String {
 //
 // The RFC 7239 Forwarded header is intentionally not honored here; such
 // deployments fall back to the safe peer-address bucket.
-pub fn getSTSLDAPTrustedProxySourceIP(iam: &IamState, r: &Request) -> String {
-    let realIP = getSTSLDAPLoginCanonicalIP(&r.Header.Get("X-Real-IP"));
+pub fn getSTSLDAPTrustedProxySourceIP(iam: &IamState, r: &RestReq) -> String {
+    let realIP = getSTSLDAPLoginCanonicalIP(r.header("x-real-ip"));
     if realIP != "" {
         return realIP;
     }
 
-    let forwarded: Vec<String> = r.Header.Get("X-Forwarded-For").split(",").map(std::string::ToString::to_string).collect();
+    let forwarded: Vec<String> = r.header("x-forwarded-for").split(",").map(std::string::ToString::to_string).collect();
     for i in (0..forwarded.len()).rev() {
         let ip = getSTSLDAPLoginCanonicalIP(&forwarded[i]);
         if ip == "" || iam.iam_sys.LDAPConfig.read().IsSTSTrustedProxy(&ip) {
@@ -291,7 +289,7 @@ pub fn getSTSLDAPLoginCanonicalIP(addr: &str) -> String {
 // reserveSTSLDAPLogin acquires an immediate token from the per-source limiter
 // before contacting LDAP. Call Commit on auth failures and Cancel when the
 // attempt should not count as an authentication failure.
-pub fn reserveSTSLDAPLogin(limiter: &stsLDAPLoginRateLimiter, iam: &IamState, r: &Request) -> Option<stsLDAPLoginReservation> {
+pub fn reserveSTSLDAPLogin(limiter: &stsLDAPLoginRateLimiter, iam: &IamState, r: &RestReq) -> Option<stsLDAPLoginReservation> {
     limiter.Reserve(&getSTSLDAPLoginSourceIP(iam, r))
 }
 
@@ -300,16 +298,4 @@ pub fn ldapBindErrorToSTS(err: &Error) -> (STSErrorCode, Option<Error>) {
         return (ErrSTSInvalidParameterValue, Some(anyhow::Error::new(StsLdapError::AuthenticationFailed)));
     }
     (ErrSTSUpstreamError, None)
-}
-
-pub fn writeSTSThrottledResponse(w: &mut dyn xhttp::ResponseWriter) {
-    let mut stsErrorResponse = STSErrorResponse::default();
-    stsErrorResponse.Error.Code = "ThrottlingException".to_string();
-    stsErrorResponse.Error.Message = "Request throttled, please retry later.".to_string();
-    stsErrorResponse.RequestID = w.Header().Get(xhttp::AmzRequestID);
-
-    w.Header().Set("Retry-After", &stsLDAPLoginRetryAfterSec.to_string());
-
-    let encodedErrorResponse = encodeResponse(&stsErrorResponse);
-    writeResponse(w, 429 /* http.StatusTooManyRequests */, &encodedErrorResponse, mimeXML);
 }
