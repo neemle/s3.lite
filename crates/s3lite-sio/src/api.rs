@@ -224,7 +224,7 @@ impl Stream {
 
     /// EncryptReader returns an io.Reader that encrypts everything read from src.
     pub fn EncryptReader<R: Read>(&self, src: R, nonce: &[u8], associatedData: Option<&[u8]>) -> StreamReader<R> {
-        StreamReader::new(src, self.aead.clone(), nonce, associatedData, self.bufSize, true)
+        StreamReader::new(src, self, nonce, associatedData, true)
     }
 
     /// EncryptWriter returns a writer that encrypts everything written to it and writes the ciphertext to dst. The
@@ -236,7 +236,7 @@ impl Stream {
 
     /// DecryptReader returns an io.Reader that decrypts everything read from src.
     pub fn DecryptReader<R: Read>(&self, src: R, nonce: &[u8], associatedData: Option<&[u8]>) -> StreamReader<R> {
-        StreamReader::new(src, self.aead.clone(), nonce, associatedData, self.bufSize, false)
+        StreamReader::new(src, self, nonce, associatedData, false)
     }
 }
 
@@ -271,9 +271,9 @@ pub struct StreamReader<R> {
 }
 
 impl<R: Read> StreamReader<R> {
-    pub(super) fn new(src: R, aead: Arc<AEAD>, nonce: &[u8], ad: Option<&[u8]>, bufSize: usize, encrypt: bool) -> StreamReader<R> {
-        let (n, adBase) = streamHeader(&aead, nonce, ad);
-        StreamReader { src, aead, nonce: n, ad: adBase, bufSize, encrypt, counter: 1, pending: Vec::new(), out: VecDeque::new(), srcDone: false, finished: false, err: None }
+    pub(super) fn new(src: R, stream: &Stream, nonce: &[u8], ad: Option<&[u8]>, encrypt: bool) -> StreamReader<R> {
+        let (n, adBase) = streamHeader(&stream.aead, nonce, ad);
+        StreamReader { src, aead: stream.aead.clone(), nonce: n, ad: adBase, bufSize: stream.bufSize, encrypt, counter: 1, pending: Vec::new(), out: VecDeque::new(), srcDone: false, finished: false, err: None }
     }
 
     pub(super) fn chunkNonce(&self) -> [u8; 12] {
@@ -285,18 +285,9 @@ impl<R: Read> StreamReader<R> {
 
     pub(super) fn step(&mut self) {
         let inChunk = if self.encrypt { self.bufSize } else { self.bufSize + tagSize };
-        // fill: need inChunk+1 bytes to know the chunk is not the last one.
-        while self.pending.len() <= inChunk && !self.srcDone {
-            let mut tmp = vec![0u8; inChunk + 1 - self.pending.len()];
-            match self.src.read(&mut tmp) {
-                Ok(0) => self.srcDone = true,
-                Ok(n) => self.pending.extend_from_slice(&tmp[..n]),
-                Err(_) => {
-                    // surface IO errors as authenticity errors would hide them; keep the message.
-                    self.err = Some(SioError("sio: read error"));
-                    return;
-                }
-            }
+        if let Err(e) = self.fill(inChunk) {
+            self.err = Some(e);
+            return;
         }
         let (chunk, last): (Vec<u8>, bool) = if self.pending.len() > inChunk {
             (self.pending.drain(..inChunk).collect(), false)
@@ -306,26 +297,52 @@ impl<R: Read> StreamReader<R> {
         let nonce = self.chunkNonce();
         let mut adFrag = self.ad.clone();
         adFrag[0] = if last { 0x80 } else { 0x00 };
-        if self.encrypt {
-            let ct = self.aead.seal(&nonce, &adFrag, &chunk);
-            self.out.extend(ct);
-        } else {
-            if chunk.len() < tagSize {
-                self.err = Some(NotAuthentic);
-                return;
-            }
-            match self.aead.open(&nonce, &adFrag, &chunk) {
-                Ok(p) => self.out.extend(p),
-                Err(e) => {
-                    self.err = Some(e);
-                    return;
-                }
-            }
+        if let Err(e) = self.transform(&nonce, &adFrag, &chunk) {
+            self.err = Some(e);
+            return;
         }
         self.counter = self.counter.wrapping_add(1);
         if last {
             self.finished = true;
         }
+    }
+
+    /// Reads from the source until `pending` holds inChunk+1 bytes (to know the chunk is not the last one) or it ended.
+    fn fill(&mut self, inChunk: usize) -> std::result::Result<(), SioError> {
+        while self.pending.len() <= inChunk && !self.srcDone {
+            let mut tmp = vec![0u8; inChunk + 1 - self.pending.len()];
+            match self.src.read(&mut tmp) {
+                Ok(0) => self.srcDone = true,
+                Ok(n) => self.pending.extend_from_slice(&tmp[..n]),
+                // surface IO errors as authenticity errors would hide them; keep the message.
+                Err(_) => return Err(SioError("sio: read error")),
+            }
+        }
+        Ok(())
+    }
+
+    /// Seals (encrypt) or opens (decrypt) one chunk into the output.
+    fn transform(&mut self, nonce: &[u8; 12], adFrag: &[u8], chunk: &[u8]) -> std::result::Result<(), SioError> {
+        if self.encrypt {
+            let ct = self.aead.seal(nonce, adFrag, chunk);
+            self.out.extend(ct);
+            return Ok(());
+        }
+        if chunk.len() < tagSize {
+            return Err(NotAuthentic);
+        }
+        let plain = self.aead.open(nonce, adFrag, chunk)?;
+        self.out.extend(plain);
+        Ok(())
+    }
+
+    /// Moves what has been produced into `dst`.
+    fn copy_out(&mut self, dst: &mut [u8]) -> usize {
+        let n = std::cmp::min(dst.len(), self.out.len());
+        for (i, b) in self.out.drain(..n).enumerate() {
+            dst[i] = b;
+        }
+        n
     }
 }
 
@@ -333,11 +350,7 @@ impl<R: Read> Read for StreamReader<R> {
     fn read(&mut self, dst: &mut [u8]) -> std::io::Result<usize> {
         loop {
             if !self.out.is_empty() {
-                let n = std::cmp::min(dst.len(), self.out.len());
-                for (i, b) in self.out.drain(..n).enumerate() {
-                    dst[i] = b;
-                }
-                return Ok(n);
+                return Ok(self.copy_out(dst));
             }
             if let Some(e) = self.err {
                 return Err(ioErr(e));
