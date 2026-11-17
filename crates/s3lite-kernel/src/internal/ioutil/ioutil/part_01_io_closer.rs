@@ -235,9 +235,7 @@ fn reportDeadlineWorkPanic<V>(r: &(dyn std::any::Any + Send)) -> ioret<V> {
         "unknown panic".to_string()
     };
     if deadlineWorkPanics.fetch_add(1, Ordering::SeqCst) + 1 <= maxDeadlineWorkPanicStacks {
-        eprintln!("panic in deadline-bounded work: {}
-{}
-", msg, std::backtrace::Backtrace::force_capture());
+        eprintln!("panic in deadline-bounded work: {}\n{}\n", msg, std::backtrace::Backtrace::force_capture());
     }
     ioret { val: None, err: Some(anyhow!("panic in deadline-bounded work: {}", msg)) }
 }

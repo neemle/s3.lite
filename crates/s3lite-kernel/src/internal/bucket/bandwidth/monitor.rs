@@ -60,13 +60,16 @@ pub mod rate {
             if self.limit <= 0.0 && n > 0 {
                 return Err(anyhow!("rate: Wait(n={}) would exceed context deadline", n));
             }
-            let wait = {
-                let mut st = self.state.lock();
-                self.advance(&mut st);
-                st.0 -= n as f64;
-                if st.0 < 0.0 { -st.0 / self.limit } else { 0.0 }
-            };
+            let wait = self.reserve(n);
             self.sleepOrGiveBack(ctx, wait, n).await
+        }
+
+        /// Takes `n` tokens and returns for how many seconds the caller has to wait for them.
+        fn reserve(&self, n: i64) -> f64 {
+            let mut st = self.state.lock();
+            self.advance(&mut st);
+            st.0 -= n as f64;
+            if st.0 < 0.0 { -st.0 / self.limit } else { 0.0 }
         }
 
         /// Sleeps `wait` seconds; when `ctx` is canceled first the `n` reserved tokens are given back.
@@ -74,14 +77,16 @@ pub mod rate {
             if wait <= 0.0 {
                 return Ok(());
             }
-            tokio::select! {
-                _ = tokio::time::sleep(std::time::Duration::from_secs_f64(wait)) => Ok(()),
-                _ = ctx.cancelled() => {
-                    // give back reserved tokens
-                    self.state.lock().0 += n as f64;
-                    Err(anyhow!("context canceled"))
-                }
+            let canceled = tokio::select! {
+                _ = tokio::time::sleep(std::time::Duration::from_secs_f64(wait)) => false,
+                _ = ctx.cancelled() => true,
+            };
+            if canceled {
+                // give back reserved tokens
+                self.state.lock().0 += n as f64;
+                return Err(anyhow!("context canceled"));
             }
+            Ok(())
         }
     }
 }
