@@ -197,7 +197,7 @@ fn children_of(pid: i32) -> Vec<i32> {
         .flatten()
         .flatten()
         .filter_map(|e| e.file_name().to_string_lossy().parse::<i32>().ok())
-        .filter(|c| proc_stat(*c).map_or(false, |f| stat_u64(&f, 4) as i32 == pid))
+        .filter(|c| proc_stat(*c).is_ok_and(|f| stat_u64(&f, 4) as i32 == pid))
         .collect();
     out.sort();
     out
@@ -220,7 +220,7 @@ fn num_connections(pid: i32) -> usize {
     let mut n = 0;
     for f in ["tcp", "tcp6", "udp", "udp6"] {
         let t = std::fs::read_to_string(p(&format!("/proc/net/{}", f))).unwrap_or_default();
-        n += t.lines().skip(1).filter(|l| l.split_whitespace().nth(9).map_or(false, |i| inodes.contains(i))).count();
+        n += t.lines().skip(1).filter(|l| l.split_whitespace().nth(9).is_some_and(|i| inodes.contains(i))).count();
     }
     n
 }

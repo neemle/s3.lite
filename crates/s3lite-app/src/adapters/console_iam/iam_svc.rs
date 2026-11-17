@@ -62,7 +62,7 @@ impl IamSysBackend {
     pub(super) async fn svc_get(&self, access_key: &str) -> BackendResult<SvcAccountEntry> {
         let (cred, session) = self.iam.iam_sys.GetServiceAccount(&self.ctx, access_key).await.map_err(|e| self.err(&e))?;
         let mut entry = entry_of(&cred);
-        entry.implied_policy = session.as_ref().map_or(true, |p| p.Version.is_empty() && p.Statements.is_empty());
+        entry.implied_policy = session.as_ref().is_none_or(|p| p.Version.is_empty() && p.Statements.is_empty());
         entry.policy = match session {
             Some(p) if !entry.implied_policy => policy_json(&p)?,
             _ => self.parent_policy(&cred.ParentUser).await?,

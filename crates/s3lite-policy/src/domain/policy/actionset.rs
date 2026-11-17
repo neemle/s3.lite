@@ -126,7 +126,7 @@ impl ActionSet {
     /// Match - matches object name with anyone of action pattern in action set.
     pub fn Match(&self, action: Action) -> bool {
         self.0.iter().any(|r| {
-            r.Match(action) || IMPLICIT.get(r.0).map_or(false, |implicits| implicits.contains(action.0))
+            r.Match(action) || IMPLICIT.get(r.0).is_some_and(|implicits| implicits.contains(action.0))
         })
     }
 

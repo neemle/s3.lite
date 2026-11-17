@@ -103,7 +103,7 @@ impl erasureServerPools {
         // defer unlock()
 
         let err = self.s3Peer.DeleteBucket(&ctx, bucket, opts.clone()).await;
-        if err.is_ok() || err.as_ref().err().map_or(false, isErrBucketNotFound) {
+        if err.is_ok() || err.as_ref().err().is_some_and(isErrBucketNotFound) {
             // If site replication is configured, hold on to deleted bucket state until sites sync
             if opts.SRDeleteOp == MarkDelete {
                 let _ = self.s3Peer.MakeBucket(&Ctx::background(), &pathJoin(&[self.sys().meta(), bucketMetaPrefix, deletedBucketsPrefix, bucket]), MakeBucketOptions::default()).await;

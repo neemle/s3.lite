@@ -232,7 +232,7 @@ impl<'a> PCtx<'a> {
     fn literal(&mut self, s: &str, t: Option<&str>) -> PR {
         let tok = self.peek();
         let equal = if self.ci.contains(&tok.Type) { equal_fold(&tok.Value, s) } else { tok.Value == s };
-        if equal && t.map_or(true, |t| t == tok.Type) {
+        if equal && t.is_none_or(|t| t == tok.Type) {
             let tok = self.next();
             return (Some(vec![Val::Tok(tok.Value)]), None);
         }
@@ -368,7 +368,7 @@ impl<'a> PCtx<'a> {
         if err.is_some() {
             return (out, err);
         }
-        if out.as_ref().map_or(true, std::vec::Vec::is_empty) {
+        if out.as_ref().is_none_or(std::vec::Vec::is_empty) {
             let msg = format!("sub-expression {} cannot be empty", stringer(self.g, id));
             return (out, Some(PErr::Msg { msg, tok: Some(self.peek_idx()) }));
         }

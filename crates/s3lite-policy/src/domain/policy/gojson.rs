@@ -71,7 +71,7 @@ fn rune_at(b: &[u8], i: usize) -> (char, usize) {
 /// quote_rune_single - strconv.QuoteRune of the rune at b[i..]; an invalid UTF-8 byte is shown as '\xHH'.
 fn quote_rune_single(b: &[u8], i: usize) -> String {
     let (c, n) = rune_at(b, i);
-    if c == '\u{FFFD}' && n == 1 && b.get(i).map_or(false, |x| *x != 0xEF) {
+    if c == '\u{FFFD}' && n == 1 && b.get(i).is_some_and(|x| *x != 0xEF) {
         return format!("'\\x{:x}'", b[i]);
     }
     match c {

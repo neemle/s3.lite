@@ -102,7 +102,7 @@ impl erasureServerPools {
             Ok::<ListObjectsInfo, Error>(loi)
         };
         let ri = logger::GetReqInfo(ctx);
-        let hadoop = ri.as_ref().map_or(false, |ri| ri.UserAgent.contains("Hadoop ") && ri.UserAgent.contains("scala/"));
+        let hadoop = ri.as_ref().is_some_and(|ri| ri.UserAgent.contains("Hadoop ") && ri.UserAgent.contains("scala/"));
         let matches = || -> bool {
             if prefix == "" {
                 return false;

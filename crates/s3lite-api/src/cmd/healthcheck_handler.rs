@@ -20,13 +20,13 @@ pub fn checkHealth(app: &AppState, w: &mut dyn xhttp::ResponseWriter) -> Option<
     };
 
     // a nil sys (Go: nil receiver) is not initialized
-    if !app.buckets.bucket_metadata_sys.read().as_ref().map_or(false, |sys| sys.Initialized()) {
+    if !app.buckets.bucket_metadata_sys.read().as_ref().is_some_and(|sys| sys.Initialized()) {
         w.Header().Set(xhttp::SrvServerStatus, "bucket-metadata-offline");
         writeResponse(w, http::StatusServiceUnavailable, &[], mimeNone);
         return None;
     }
 
-    if !app.iam.iam_sys.read().as_ref().map_or(false, |sys| sys.Initialized()) {
+    if !app.iam.iam_sys.read().as_ref().is_some_and(|sys| sys.Initialized()) {
         w.Header().Set(xhttp::SrvServerStatus, "iam-offline");
         writeResponse(w, http::StatusServiceUnavailable, &[], mimeNone);
         return None;

@@ -1356,7 +1356,7 @@ pub fn IsDocker() -> bool {
             }
         }
     }
-    if err.as_ref().map_or(false, osIsNotExist) {
+    if err.as_ref().is_some_and(osIsNotExist) {
         // if none of the files are present we may be running inside
         // CRI-O, Containerd etc..
         // Fallback to our container specific ENVs if they are set.
@@ -1390,7 +1390,7 @@ pub fn IsBOSH() -> bool {
     // "/var/vcap/bosh" exists in BOSH deployed instance.
     let res = std::fs::metadata("/var/vcap/bosh");
     let err: Option<Error> = res.err().map(std::convert::Into::into);
-    if err.as_ref().map_or(false, osIsNotExist) {
+    if err.as_ref().is_some_and(osIsNotExist) {
         return false;
     }
 

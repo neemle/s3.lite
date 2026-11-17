@@ -20,7 +20,7 @@ pub struct Statement {
 /// "arn:aws:s3:::bucket/*" also matches bucket-level actions. It is read once from
 /// S3LITE_API_LEGACY_BUCKET_RESOURCE_MATCH=on and can be set with SetLegacyBucketResourceMatch.
 static LEGACY_BUCKET_RESOURCE_MATCH: LazyLock<AtomicBool> =
-    LazyLock::new(|| AtomicBool::new(s3lite_kernel::pkg::envname::var("S3LITE_API_LEGACY_BUCKET_RESOURCE_MATCH").map_or(false, |v| v == "on")));
+    LazyLock::new(|| AtomicBool::new(s3lite_kernel::pkg::envname::var("S3LITE_API_LEGACY_BUCKET_RESOURCE_MATCH").is_some_and(|v| v == "on")));
 
 /// SetLegacyBucketResourceMatch toggles the compatibility shim documented on legacyBucketResourceMatch. Call it
 /// once during startup, before serving requests.

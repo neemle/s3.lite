@@ -46,7 +46,7 @@ impl replicationResyncer {
                 true
             }
             _ = ctx.cancelled() => {
-                if ctx.cause().map_or(false, |e| e.is::<errResyncCanceled>()) {
+                if ctx.cause().is_some_and(|e| e.is::<errResyncCanceled>()) {
                     let status = s.markStatus(ResyncCanceled, &opts, objectAPI.clone()).await;
                     repl.site_resync_metrics.incBucket(repl, &opts, status);
                 }

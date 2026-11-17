@@ -207,7 +207,7 @@ impl BatchJobPool {
         if !same || o.state != "running" {
             return;
         }
-        if err.map_or(false, isBatchJobUnavailable) && job.ctx.err().is_none() && self.ctx.err().is_none() {
+        if err.is_some_and(isBatchJobUnavailable) && job.ctx.err().is_none() && self.ctx.err().is_none() {
             o.due = Some(Instant::now() + batchJobRetryDelay(o.retries));
             o.retries += 1;
             o.state = "paused".to_string();

@@ -109,7 +109,7 @@ fn field_names<T: DeserializeOwned>() -> Vec<&'static str> {
 fn add_omitted_keys<T: Serialize + DeserializeOwned>(root: &mut Value) -> usize {
     let mut added = 0;
     for key in field_names::<T>() {
-        let has = root.as_object().map_or(true, |o| o.contains_key(key));
+        let has = root.as_object().is_none_or(|o| o.contains_key(key));
         if has {
             continue;
         }

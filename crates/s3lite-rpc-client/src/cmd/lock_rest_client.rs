@@ -17,7 +17,7 @@ pub struct lockRESTClient {
 impl lockRESTClient {
     // IsOnline - returns whether REST client failed to connect or not.
     pub fn IsOnline(&self) -> bool {
-        self.connection.as_ref().map_or(false, |c| c.State() == grid::StateConnected)
+        self.connection.as_ref().is_some_and(|c| c.State() == grid::StateConnected)
     }
 
     // Not a local locker

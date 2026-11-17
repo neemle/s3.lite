@@ -160,7 +160,7 @@ impl SiteReplicationSys {
         // the same bucket and field.
         if found {
             for (id, _) in info.Sites.iter() {
-                let present = info.BucketStats.get(bucket).map_or(false, |m| m.contains_key(id));
+                let present = info.BucketStats.get(bucket).is_some_and(|m| m.contains_key(id));
                 if !present {
                     logBucketConfigReplication(ctx, bucket, file, "unreachable", latest.at.clone(), Timestamp::default(), &("peer ".to_string() + id + " did not report"));
                 }

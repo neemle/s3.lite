@@ -220,7 +220,7 @@ impl xlStorageDiskIDCheck {
                             let err = p.storage.WriteAll(&ctx, p.storage.sys.tmp(), &fn_, (*toWrite).clone()).await;
                             if let Err(err) = err {
                                 let fe = osErrToFileErr(Some(OwnedErr(&err)));
-                                if fe.map_or(false, |e| e.to_string() == StorageError::FaultyDisk.to_string()) {
+                                if fe.is_some_and(|e| e.to_string() == StorageError::FaultyDisk.to_string()) {
                                     goOffline(anyhow!("unable to write: {}", err), Duration::ZERO);
                                 }
                                 dcancel.cancel();
@@ -230,7 +230,7 @@ impl xlStorageDiskIDCheck {
                             match rd {
                                 Err(err) => {
                                     let fe = osErrToFileErr(Some(OwnedErr(&err)));
-                                    if fe.map_or(false, |e| e.to_string() == StorageError::FaultyDisk.to_string()) {
+                                    if fe.is_some_and(|e| e.to_string() == StorageError::FaultyDisk.to_string()) {
                                         goOffline(anyhow!("unable to read: {}", err), Duration::ZERO);
                                     }
                                     dcancel.cancel();

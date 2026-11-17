@@ -32,7 +32,7 @@ use super::*;
 pub fn stringsHasPrefixFold(s: &str, prefix: &str) -> bool {
     // Test match with case first.
     s.len() >= prefix.len()
-        && (s.get(0..prefix.len()) == Some(prefix) || s.get(0..prefix.len()).map_or(false, |p| p.to_lowercase() == prefix.to_lowercase())) // strings.EqualFold
+        && (s.get(0..prefix.len()) == Some(prefix) || s.get(0..prefix.len()).is_some_and(|p| p.to_lowercase() == prefix.to_lowercase())) // strings.EqualFold
 }
 
 pub fn ptr<T>(a: T) -> Box<T> {

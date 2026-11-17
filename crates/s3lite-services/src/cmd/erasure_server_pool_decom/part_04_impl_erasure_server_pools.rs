@@ -98,7 +98,7 @@ impl erasureServerPools {
                         };
                         let mut history = history.lock().await;
                         history.loadTier(&ctx, &z, &bucket, &object).await;
-                        let versioned = vc.as_ref().as_ref().map_or(false, |vc| vc.Versioned(&object));
+                        let versioned = vc.as_ref().as_ref().is_some_and(|vc| vc.Versioned(&object));
                         let objInfo = fi.ToObjectInfo(&bucket, &object, versioned);
 
                         let evt = evalActionFromLifecycle(&ctx, (**lc).clone(), (*lr).clone(), rcfg.as_ref().as_ref(), objInfo.clone()).await;
@@ -206,7 +206,7 @@ impl erasureServerPools {
                                             ..Default::default()
                                         }).await;
                                     let mut err: Option<Error> = res.err();
-                                    if err.as_ref().map_or(false, isDataMovementSuperseded) {
+                                    if err.as_ref().is_some_and(isDataMovementSuperseded) {
                                         err = None;
                                     }
                                     if let Some(e) = &err {
@@ -245,7 +245,7 @@ impl erasureServerPools {
                                             ..Default::default()
                                         }).await;
                                         let mut err: Option<Error> = res.err();
-                                        if err.as_ref().map_or(false, isDataMovementSuperseded) {
+                                        if err.as_ref().is_some_and(isDataMovementSuperseded) {
                                             err = None;
                                         }
                                         if let Some(e) = &err {

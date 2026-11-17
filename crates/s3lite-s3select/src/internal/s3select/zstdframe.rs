@@ -344,7 +344,7 @@ impl<R: Read> ZstdReader<R> {
 
     // the end of a frame in `drain`: its checksum is read over; false when the input ends there
     fn skip_checksum(&mut self) -> bool {
-        let has_crc = self.frame.as_ref().map_or(false, |f| f.has_crc);
+        let has_crc = self.frame.as_ref().is_some_and(|f| f.has_crc);
         self.frame = None;
         !has_crc || self.read_small(4).is_ok()
     }

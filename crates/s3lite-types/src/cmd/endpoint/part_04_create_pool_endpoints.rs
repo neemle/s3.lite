@@ -337,6 +337,6 @@ pub fn updateDomainIPs(endPoints: set::StringSet, srv: &EndpointCtx) {
             Ok((h, _)) => h.to_string(),
             Err(_) => ip.to_string(),
         };
-        !host.parse::<std::net::IpAddr>().ok().map_or(false, |ip| ip.is_loopback()) && host != "localhost"
+        !host.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback()) && host != "localhost"
     }, "").ToSlice()));
 }

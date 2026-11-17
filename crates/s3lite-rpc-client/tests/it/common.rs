@@ -160,7 +160,7 @@ async fn read_request(s: &mut TcpStream) -> Option<Seen> {
     seen.body = if seen
         .headers
         .get("transfer-encoding")
-        .map_or(false, |v| v.contains("chunked"))
+        .is_some_and(|v| v.contains("chunked"))
     {
         read_chunked(s, rest).await
     } else {

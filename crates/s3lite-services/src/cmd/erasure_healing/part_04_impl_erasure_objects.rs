@@ -62,7 +62,7 @@ impl erasureObjects {
 
         // Heal the object.
         let (mut hr, mut err) = self.healObject(&healCtx, bucket, object, &versionID, opts.clone()).await;
-        if err.as_ref().map_or(false, |e| s3lite_errkit::has(e, &StorageError::FileCorrupt)) && opts.ScanMode != madmin::HealDeepScan {
+        if err.as_ref().is_some_and(|e| s3lite_errkit::has(e, &StorageError::FileCorrupt)) && opts.ScanMode != madmin::HealDeepScan {
             // Instead of returning an error when a bitrot error is detected
             // during a normal heal scan, heal again with bitrot flag enabled.
             opts.ScanMode = madmin::HealDeepScan;

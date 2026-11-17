@@ -147,7 +147,7 @@ impl xlStorage {
                 }
             }
 
-            if err.as_ref().map_or(false, |e| s3lite_errkit::has(e, &StorageError::FileNotFound)) && legacy {
+            if err.as_ref().is_some_and(|e| s3lite_errkit::has(e, &StorageError::FileNotFound)) && legacy {
                 match s.readAllDataWithDMTime(&ctx, volume, &volumeDir, &pathJoin(&[&volumeDir, path, xlStorageFormatFileV1])) {
                     Ok((b, _)) => {
                         buf = b;
@@ -159,7 +159,7 @@ impl xlStorage {
             }
 
             if buf.len() == 0 {
-                if err.as_ref().map_or(false, |e| s3lite_errkit::has(e, &StorageError::FileNotFound)) && !s.skipAccessChecks(volume) {
+                if err.as_ref().is_some_and(|e| s3lite_errkit::has(e, &StorageError::FileNotFound)) && !s.skipAccessChecks(volume) {
                     if let Err(aerr) = Access(&*s.host, &volumeDir) {
                         if osIsNotExist(&aerr) {
                             return Err(StorageError::VolumeNotFound.into());

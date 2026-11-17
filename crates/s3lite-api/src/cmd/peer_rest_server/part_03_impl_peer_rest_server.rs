@@ -307,7 +307,7 @@ pub async fn waitingDrivesNode(infra: &InfraState) -> HashMap<String, madmin::Di
     }
     let mut infoMaps: HashMap<String, madmin::DiskMetrics> = HashMap::new();
     for i in 0..infos.len() {
-        if infos[i].Metrics.TotalWaiting >= 1 && errs[i].as_ref().map_or(false, |e| s3lite_errkit::has(e, &StorageError::FaultyDisk)) {
+        if infos[i].Metrics.TotalWaiting >= 1 && errs[i].as_ref().is_some_and(|e| s3lite_errkit::has(e, &StorageError::FaultyDisk)) {
             infoMaps.insert(infos[i].Endpoint.clone(), madmin::DiskMetrics {
                 TotalWaiting: infos[i].Metrics.TotalWaiting,
                 ..Default::default()

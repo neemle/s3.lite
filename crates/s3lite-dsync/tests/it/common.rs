@@ -115,7 +115,7 @@ impl MemLocker {
         let mut found = false;
         for hs in m.values_mut() {
             let before = hs.len();
-            hs.retain(|h| !(h.uid == uid && write.map_or(true, |w| w == h.write)));
+            hs.retain(|h| !(h.uid == uid && write.is_none_or(|w| w == h.write)));
             found |= hs.len() != before;
         }
         found
@@ -124,7 +124,7 @@ impl MemLocker {
     fn acquire(&self, args: &LockArgs, write: bool) -> bool {
         let mut m = self.held.lock().unwrap();
         self.purge(&mut m);
-        let free = |hs: Option<&Vec<Holder>>| hs.map_or(true, |h| if write { h.is_empty() } else { h.iter().all(|x| !x.write) });
+        let free = |hs: Option<&Vec<Holder>>| hs.is_none_or(|h| if write { h.is_empty() } else { h.iter().all(|x| !x.write) });
         if !args.Resources.iter().all(|r| free(m.get(r))) {
             return false;
         }

@@ -61,7 +61,7 @@ fn glob_cpus() -> Vec<String> {
     let mut v: Vec<String> = std::fs::read_dir(p(SYS_CPU))
         .map(|d| d.filter_map(std::result::Result::ok).map(|e| e.file_name().to_string_lossy().to_string()).collect())
         .unwrap_or_default();
-    v.retain(|n| n.strip_prefix("cpu").map_or(false, |r| r.starts_with(|c: char| c.is_ascii_digit())));
+    v.retain(|n| n.strip_prefix("cpu").is_some_and(|r| r.starts_with(|c: char| c.is_ascii_digit())));
     v.sort();
     v
 }

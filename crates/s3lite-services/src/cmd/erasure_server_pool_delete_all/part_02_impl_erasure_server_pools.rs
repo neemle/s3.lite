@@ -96,7 +96,7 @@ impl erasureServerPools {
                 r.Latest = approved[0].clone();
             } else {
                 let vc = self.deps.buckets.bucket_versioning_sys.Get(bucket).await.ok();
-                r.Latest = history[0].copies[0].fi.ToObjectInfo(bucket, object, vc.as_ref().map_or(false, |vc| vc.Versioned(&name)));
+                r.Latest = history[0].copies[0].fi.ToObjectInfo(bucket, object, vc.as_ref().is_some_and(|vc| vc.Versioned(&name)));
             }
             r.Latest.Bucket = bucket.to_string();
             r.Latest.Name = name.clone();

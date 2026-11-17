@@ -125,7 +125,7 @@ pub async fn metricsRequestAuthenticateWith(auth: &AuthCtx<'_>, req: &http::Requ
         }
 
         // Now check if we have a sessionPolicy.
-        if eclaims.as_ref().map_or(false, |m| m.contains_key(policy::SessionPolicyName)) {
+        if eclaims.as_ref().is_some_and(|m| m.contains_key(policy::SessionPolicyName)) {
             owner = false;
         } else {
             owner = auth.iam.active_cred.read().AccessKey == ucred.ParentUser;

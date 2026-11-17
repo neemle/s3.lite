@@ -77,7 +77,7 @@ impl TierConfigMgr {
         let d = match self.getDriver(ctx, tier).await {
             Ok(d) => d,
             Err(err) => {
-                if s3lite_errkit::find::<_, AdminError>(&err).map_or(false, |e| e.Code == errTierNotFound.Code) {
+                if s3lite_errkit::find::<_, AdminError>(&err).is_some_and(|e| e.Code == errTierNotFound.Code) {
                     return Ok(());
                 }
                 return Err(err);

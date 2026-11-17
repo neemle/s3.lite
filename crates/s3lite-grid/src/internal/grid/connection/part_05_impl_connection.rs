@@ -224,7 +224,7 @@ impl Connection {
                 Err(err) => {
                     // The peer went away between two frames (Go: io.EOF, ignored by gridLogIfNot); tokio's read_exact
                     // reports it as UnexpectedEof ("early eof").
-                    let closed = err.chain().any(|e| s3lite_errkit::find::<_, std::io::Error>(&e).map_or(false, |io| wsutil::IsEOF(io) || io.kind() == std::io::ErrorKind::UnexpectedEof));
+                    let closed = err.chain().any(|e| s3lite_errkit::find::<_, std::io::Error>(&e).is_some_and(|io| wsutil::IsEOF(io) || io.kind() == std::io::ErrorKind::UnexpectedEof));
                     if !closed && !xnet::IsNetworkOrHostDown(&err, true) {
                         gridLogIfNot(&ctx, anyhow!("ws read: {}", err), &["use of closed network connection", "EOF"]);
                     }

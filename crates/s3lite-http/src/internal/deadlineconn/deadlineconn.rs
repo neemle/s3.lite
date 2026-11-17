@@ -143,7 +143,7 @@ impl DeadlineConn {
         g.readSetAt = None;
         g.readExplicit = t;
         g.writeSetAt = None;
-        let past = t.map_or(false, |t| t < SystemTime::now());
+        let past = t.is_some_and(|t| t < SystemTime::now());
         self.abortReads.store(past, Ordering::SeqCst);
         self.abortWrites.store(past, Ordering::SeqCst);
         self.infReads.store(t.is_none(), Ordering::SeqCst);
@@ -156,7 +156,7 @@ impl DeadlineConn {
     // A zero value for t means Read will not time out.
     pub fn SetReadDeadline(&mut self, t: Option<SystemTime>) -> Result<()> {
         let mut g = self.mu.lock();
-        let past = t.map_or(false, |t| t < SystemTime::now());
+        let past = t.is_some_and(|t| t < SystemTime::now());
         self.abortReads.store(past, Ordering::SeqCst);
         self.infReads.store(t.is_none(), Ordering::SeqCst);
         g.readSetAt = None;
@@ -171,7 +171,7 @@ impl DeadlineConn {
     // A zero value for t means Write will not time out.
     pub fn SetWriteDeadline(&mut self, t: Option<SystemTime>) -> Result<()> {
         let mut g = self.mu.lock();
-        let past = t.map_or(false, |t| t < SystemTime::now());
+        let past = t.is_some_and(|t| t < SystemTime::now());
         self.abortWrites.store(past, Ordering::SeqCst);
         self.infWrites.store(t.is_none(), Ordering::SeqCst);
         g.writeSetAt = None;

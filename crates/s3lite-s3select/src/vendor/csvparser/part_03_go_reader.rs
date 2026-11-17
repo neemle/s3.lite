@@ -109,7 +109,7 @@ impl Reader {
             Err(e) => Some(Error::new(e)),
         };
         let mut err = err;
-        if !line.is_empty() && err.as_ref().map_or(false, is_eof) {
+        if !line.is_empty() && err.as_ref().is_some_and(is_eof) {
             err = None;
         }
         // read_until returns a last line without '\n' with Ok(n): the case of Go's "len(line) > 0 && err == io.EOF"
@@ -154,7 +154,7 @@ impl Reader {
             if errRead.is_none() && line.len() == lengthNL(&line) {
                 continue; // Skip empty lines
             }
-            if errRead.as_ref().map_or(false, is_eof) {
+            if errRead.as_ref().is_some_and(is_eof) {
                 return Err(errRead.unwrap());
             }
             return Ok((line, errRead));

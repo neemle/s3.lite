@@ -247,7 +247,7 @@ impl SiteReplicationSys {
             // If latest peers ILM expiry flags are equal to current peer, no need to heal
             let mut flagEqual = true;
             for (id, peer) in latestPeers.iter() {
-                if ps.Peers.get(id).map_or(false, |p| p.ReplicateILMExpiry) != peer.ReplicateILMExpiry {
+                if ps.Peers.get(id).is_some_and(|p| p.ReplicateILMExpiry) != peer.ReplicateILMExpiry {
                     flagEqual = false;
                     break;
                 }

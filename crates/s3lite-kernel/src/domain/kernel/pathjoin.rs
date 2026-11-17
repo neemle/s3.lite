@@ -7,7 +7,7 @@ use super::pathx;
 
 // pathJoin - like path.Join() but retains trailing SlashSeparator of the last element
 pub fn pathJoin(elem: &[&str]) -> String {
-    let trailingSlash = elem.last().map_or(false, |e| hasSuffixByte(e, SlashSeparatorChar));
+    let trailingSlash = elem.last().is_some_and(|e| hasSuffixByte(e, SlashSeparatorChar));
     let mut dst = String::with_capacity(elem.iter().map(|e| e.len() + 1).sum());
     let mut added = 0;
     for e in elem.iter() {

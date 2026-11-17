@@ -454,7 +454,7 @@ impl erasureServerPools {
             }
             let key = format!("{}{}", ReservedMetadataPrefixLower, TaggingTimestamp);
             let exists = updatedUserDefined.contains_key(&key);
-            if exists || oi.UserDefined.get(&key).map_or(false, |v| v != "") {
+            if exists || oi.UserDefined.get(&key).is_some_and(|v| v != "") {
                 oi.UserDefined.insert(key.clone(), updatedUserDefined.get(&key).cloned().unwrap_or_default());
             }
             (ReplicateDecision::default(), None)

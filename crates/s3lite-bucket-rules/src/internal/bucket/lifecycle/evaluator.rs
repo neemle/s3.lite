@@ -84,7 +84,7 @@ impl Evaluator {
                     return true;
                 }
             };
-            if ret.RetainUntilDate.Time.map_or(false, |d| d > t) {
+            if ret.RetainUntilDate.Time.is_some_and(|d| d > t) {
                 return true;
             }
         }
@@ -102,7 +102,7 @@ impl Evaluator {
                     // Skip if bucket has object locking enabled; To prevent the
                     // possibility of violating an object retention on one of the
                     // noncurrent versions of this object.
-                    if self.lockRetention.as_ref().map_or(false, |lr| lr.LockEnabled) {
+                    if self.lockRetention.as_ref().is_some_and(|lr| lr.LockEnabled) {
                         event = Event::default();
                     } else {
                         // No need to evaluate remaining versions' lifecycle

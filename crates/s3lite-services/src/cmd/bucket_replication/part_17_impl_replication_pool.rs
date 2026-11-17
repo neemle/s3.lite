@@ -279,7 +279,7 @@ impl ReplicationPool {
                 };
                 // A versioned marker lookup returns its metadata with a 405. Only
                 // accept that error with a real, matching marker identity.
-                let validMarker = err.as_ref().map_or(false, isErrMethodNotAllowed) && oi.DeleteMarker &&
+                let validMarker = err.as_ref().is_some_and(isErrMethodNotAllowed) && oi.DeleteMarker &&
                     *vID != "" && oi.VersionID == *vID && !tIsZero(&oi.ModTime) &&
                     oi.Bucket == e.Bucket && oi.Name != "" && oi.Name == decodeDirObject(&e.Object);
                 if err.is_some() && !validMarker || oi.Name == "" {

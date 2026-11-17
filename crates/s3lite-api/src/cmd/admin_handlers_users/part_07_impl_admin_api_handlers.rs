@@ -237,7 +237,7 @@ impl adminAPIHandlers {
                         Versioning: self.app.buckets.bucket_versioning_sys.Enabled(&bucket.Name).await,
                         VersioningSuspended: self.app.buckets.bucket_versioning_sys.Suspended(&bucket.Name).await,
                         Replication: rcfg.is_some(),
-                        Locking: lcfg.map(|l| l.LockEnabled).unwrap_or_default(),
+                        Locking: lcfg.is_some_and(|l| l.LockEnabled),
                         Quota: quota,
                         Tagging: tcfg,
                         ..Default::default()

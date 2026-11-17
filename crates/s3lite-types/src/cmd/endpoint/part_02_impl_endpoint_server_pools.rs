@@ -380,7 +380,7 @@ pub fn hostResolveToLocalhost(endpoint: &Endpoint) -> bool {
     };
     let mut loopback = 0;
     for hostIP in hostIPs.ToSlice() {
-        if hostIP.parse::<std::net::IpAddr>().ok().map_or(false, |ip| ip.is_loopback()) {
+        if hostIP.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback()) {
             loopback += 1;
         }
     }

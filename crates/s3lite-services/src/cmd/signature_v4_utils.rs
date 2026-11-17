@@ -184,7 +184,7 @@ pub async fn checkKeyValidWith(auth: &AuthCtx<'_>, r: &http::Request, accessKey:
         return (cred, owner, ErrAccessKeyDisabled);
     }
 
-    if claims.as_ref().map_or(false, |c| c.contains_key(policy::SessionPolicyName)) {
+    if claims.as_ref().is_some_and(|c| c.contains_key(policy::SessionPolicyName)) {
         owner = false;
     }
 

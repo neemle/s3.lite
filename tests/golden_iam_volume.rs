@@ -126,7 +126,7 @@ fn same_json(what: &str, go: &[u8], rust: &[u8]) {
     // for a Go reader, ignored here.
     fn drop_empty_token(mut v: Value) -> Value {
         if let Some(c) = v.get_mut("credentials").and_then(|c| c.as_object_mut()) {
-            if c.get("sessionToken").map_or(false, |t| t == "") {
+            if c.get("sessionToken").is_some_and(|t| t == "") {
                 c.remove("sessionToken");
             }
         }

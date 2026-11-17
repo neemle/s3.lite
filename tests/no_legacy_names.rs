@@ -272,7 +272,7 @@ fn allowlist_has_no_stale_or_duplicate_rules() {
 fn ratchet_baseline_reports_improvements() {
     let Some((files, paths)) = read_baseline() else { return };
     let s = scan_all(&load_allow());
-    let better = s.files.iter().filter(|(p, n)| files.get(*p).map_or(false, |b| *n < b)).count();
+    let better = s.files.iter().filter(|(p, n)| files.get(*p).is_some_and(|b| *n < b)).count();
     let gone = files.keys().filter(|p| !s.files.contains_key(*p)).count() + paths.iter().filter(|p| !s.paths.contains(p)).count();
     if better + gone > 0 {
         println!("improved: {} files fewer occurrences, {} files or paths clean; ratchet down with LEGACY_NAMES_WRITE_BASELINE=1", better, gone);
