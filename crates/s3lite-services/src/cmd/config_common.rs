@@ -10,7 +10,7 @@ use crate::vendor::net_http as http;
 // ConfigError::NotFound lives in crate s3lite-etcd (re-exported by cmd::etcd).
 
 pub async fn readConfigWithMetadata(ctx: &Ctx, store: &dyn objectIO, configFile: &str, opts: ObjectOptions) -> Result<(Vec<u8>, ObjectInfo)> {
-    let mut r = match store.GetObjectNInfo(&ctx.to_token(), sysMetaBucket, configFile, None, http::Header::default(), opts).await {
+    let mut r = match store.GetObjectNInfo(&ctx.to_token(), store.store_sys_dirs().meta(), configFile, None, http::Header::default(), opts).await {
         Ok(r) => r,
         Err(err) => {
             if isErrObjectNotFound(&err) {
@@ -40,6 +40,9 @@ pub async fn readConfigWithMetadata(ctx: &Ctx, store: &dyn objectIO, configFile:
 // Go: ObjectLayer embeds the objectIO methods; here any ObjectLayer is usable as an objectIO.
 #[async_trait::async_trait]
 impl<T: ObjectLayer + ?Sized> objectIO for T {
+    fn store_sys_dirs(&self) -> &SysDirs {
+        ObjectLayer::sys_dirs(self)
+    }
     async fn GetObjectNInfo(&self, ctx: &tokio_util::sync::CancellationToken, bucket: &str, object: &str, rs: Option<HTTPRangeSpec>, h: http::Header, opts: ObjectOptions) -> Result<GetObjectReader> {
         let ctx = Ctx::from(ctx);
         ObjectLayer::GetObjectNInfo(self, &ctx, ObjectRef::new(bucket, object), ReadRequest { rs, h }, opts).await
@@ -63,18 +66,22 @@ pub async fn readConfig(ctx: &Ctx, store: &dyn objectIO, configFile: &str) -> Re
 
 #[async_trait::async_trait]
 pub trait objectDeleter: Send + Sync {
+    fn store_sys_dirs(&self) -> &SysDirs;
     async fn DeleteObject(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo>;
 }
 
 #[async_trait::async_trait]
 impl<T: ObjectLayer + ?Sized> objectDeleter for T {
+    fn store_sys_dirs(&self) -> &SysDirs {
+        ObjectLayer::sys_dirs(self)
+    }
     async fn DeleteObject(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
         ObjectLayer::DeleteObject(self, ctx, bucket, object, opts).await
     }
 }
 
 pub async fn deleteConfig(ctx: &Ctx, objAPI: &dyn objectDeleter, configFile: &str) -> Result<()> {
-    let r = objAPI.DeleteObject(ctx, sysMetaBucket, configFile, ObjectOptions {
+    let r = objAPI.DeleteObject(ctx, objAPI.store_sys_dirs().meta(), configFile, ObjectOptions {
         DeletePrefix: true,
         DeletePrefixObject: true, // use prefix delete on exact object (this is an optimization to avoid fan-out calls)
         ..Default::default()
@@ -92,7 +99,7 @@ pub async fn saveConfigWithOpts(ctx: &Ctx, store: &dyn objectIO, configFile: &st
     let hashReader = hash::NewReader(ctx, Box::new(hash::PlainReader(Box::new(std::io::Cursor::new(data.to_vec())))), data.len() as i64, "", &getSHA256Hash(data), data.len() as i64)?;
 
     let mut putReader = NewPutObjReader(Arc::new(hashReader));
-    store.PutObject(&ctx.to_token(), sysMetaBucket, configFile, &mut putReader, opts).await?;
+    store.PutObject(&ctx.to_token(), store.store_sys_dirs().meta(), configFile, &mut putReader, opts).await?;
     Ok(())
 }
 
@@ -101,7 +108,7 @@ pub async fn saveConfig(ctx: &Ctx, store: &dyn objectIO, configFile: &str, data:
 }
 
 pub async fn checkConfig(ctx: &Ctx, objAPI: &dyn ObjectLayer, configFile: &str) -> Result<()> {
-    if let Err(err) = objAPI.GetObjectInfo(ctx, sysMetaBucket, configFile, ObjectOptions::default()).await {
+    if let Err(err) = objAPI.GetObjectInfo(ctx, objAPI.sys_dirs().meta(), configFile, ObjectOptions::default()).await {
         // Treat object not found as config not found.
         if isErrObjectNotFound(&err) {
             return Err(anyhow::Error::new(ConfigError::NotFound));

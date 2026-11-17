@@ -3,6 +3,7 @@
 //! drive by one object layer and listed by the scan of a layer that has seen none of them (the state after a restart).
 #![allow(non_snake_case)]
 use s3lite_ctx::Ctx;
+use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 use s3lite_services::cmd::*;
 use s3lite_ports::cmd::ObjectOptions;
 use s3lite_types::cmd::{Endpoint, ListMultipartsInfo, NewEndpoint};
@@ -60,6 +61,11 @@ fn endpoint(dir: &PathBuf, disk: i64) -> Endpoint {
     ep
 }
 
+// The fixtures pin the upstream system directory name of the volume layout they build.
+fn legacy_deps() -> Arc<ObjectLayerDeps> {
+    ObjectLayerDeps::standalone_with(SysDirs::new(".minio.sys").unwrap())
+}
+
 // A set of four formatted drives (parity 2) on temporary directories; both buckets exist.
 async fn four_drive_set(tag: &str) -> (Fixture, Arc<erasureObjects>) {
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().subsec_nanos();
@@ -74,9 +80,9 @@ async fn four_drive_set(tag: &str) -> (Fixture, Arc<erasureObjects>) {
         );
         std::fs::create_dir_all(dir.join(".minio.sys")).unwrap();
         std::fs::write(dir.join(".minio.sys").join("format.json"), format).unwrap();
-        let disk = newXLStorageDiskIDCheck(newXLStorage(endpoint(&dir, i as i64), false, drive_host()).expect("newXLStorage"), false);
+        let disk = newXLStorageDiskIDCheck(newXLStorage(endpoint(&dir, i as i64), false, drive_host(), SysDirs::new(".minio.sys").unwrap()).expect("newXLStorage"), false);
         disk.SetDiskID(&format!("disk-{i}")); // a drive is online once its ID is known
-        for volume in ["bkt", "other", sysMetaMultipartBucket] {
+        for volume in ["bkt", "other", ".minio.sys/multipart"] {
             let _ = disk.MakeVol(&ctx(), volume).await; // the meta volume may exist already
         }
         dirs.push(dir);
@@ -92,7 +98,7 @@ async fn four_drive_set(tag: &str) -> (Fixture, Arc<erasureObjects>) {
         getEndpoints: Arc::new(Vec::new),
         getEndpointStrings: Arc::new(Vec::new),
         nsMutex: newNSLock(false),
-        deps: ObjectLayerDeps::standalone(),
+        deps: legacy_deps(),
     };
     (Fixture { dirs }, Arc::new(er))
 }

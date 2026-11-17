@@ -236,6 +236,7 @@ pub fn registerStorageRESTHandlers(app: &'static AppState, router: &mut mux::Rou
     let tele = &app.tele;
     let drives: &Arc<LocalDrives> = &app.infra.drives;
     let host = RootXlStorageHost::of(app);
+    let sys = app.rt.sys_dirs();
     let h = |f: nethttp::HandlerFunc| -> nethttp::HandlerFunc { collectInternodeStats(tele, httpTraceHdrs(f)) };
 
     drives.reset(&endpointServerPools.iter().map(|p| (p.SetCount, p.DrivesPerSet)).collect::<Vec<_>>());
@@ -345,8 +346,8 @@ pub fn registerStorageRESTHandlers(app: &'static AppState, router: &mut mux::Rou
                 "unable to register handler", &[],
             );
 
-            async fn createStorage(endpoint: Endpoint, drives: Arc<LocalDrives>, host: RootXlStorageHost) -> bool {
-                let xl = newXLStorage(endpoint.clone(), false, Arc::new(host));
+            async fn createStorage(endpoint: Endpoint, drives: Arc<LocalDrives>, host: RootXlStorageHost, sys: SysDirs) -> bool {
+                let xl = newXLStorage(endpoint.clone(), false, Arc::new(host), sys);
                 if let Err(err) = &xl {
                     // if supported errors don't fail, we proceed to
                     // printing message and moving forward.
@@ -366,17 +367,18 @@ pub fn registerStorageRESTHandlers(app: &'static AppState, router: &mut mux::Rou
             }
 
             // NOTE(port): createStorage is async (storage layer is async); first attempt is blocking-run.
-            if s3lite_rt::block_on(createStorage(endpoint.clone(), drives.clone(), host)) {
+            if s3lite_rt::block_on(createStorage(endpoint.clone(), drives.clone(), host, sys.clone())) {
                 continue;
             }
 
             // Start async goroutine to create storage.
             let endpoint = endpoint.clone();
             let drives = drives.clone();
+            let sys = sys.clone();
             tokio::spawn(async move {
                 loop {
                     tokio::time::sleep(Duration::from_secs(3)).await;
-                    if createStorage(endpoint.clone(), drives.clone(), host).await {
+                    if createStorage(endpoint.clone(), drives.clone(), host, sys.clone()).await {
                         return;
                     }
                 }

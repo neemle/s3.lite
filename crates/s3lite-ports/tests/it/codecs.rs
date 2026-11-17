@@ -114,7 +114,7 @@ fn the_sort_order_is_a_single_msgp_integer() {
 #[test]
 fn the_healing_tracker_is_a_29_key_map16_and_round_trips() {
     let d = Arc::new(FakeStorage::new("/mnt/drive1"));
-    let mut h = initHealingTracker(d, "heal-1");
+    let mut h = initHealingTracker(d, "heal-1", &s3lite_kernel::domain::kernel::sysdirs::SysDirs::standard());
     h.updateProgress(true, false, 1234);
     h.setQueuedBuckets(&[]);
     h.HealedBuckets = vec!["done".to_string()];

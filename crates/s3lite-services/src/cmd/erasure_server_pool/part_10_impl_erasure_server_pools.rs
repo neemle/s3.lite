@@ -24,7 +24,7 @@ impl erasureServerPools {
 
     // Copies a part of an object from source hashedSet to destination hashedSet.
     pub async fn CopyObjectPart(&self, ctx: &Ctx, srcBucket: &str, srcObject: &str, destBucket: &str, destObject: &str, uploadID: &str, partID: i32, startOffset: i64, length: i64, srcInfo: &mut ObjectInfo, srcOpts: ObjectOptions, dstOpts: ObjectOptions) -> Result<PartInfo> {
-        checkNewMultipartArgs(ctx, srcBucket, srcObject)?;
+        checkNewMultipartArgs(ctx, self.sys(), srcBucket, srcObject)?;
 
         // PutObjReader is shared (Arc) in ObjectInfo; PutObjectPart needs exclusive access.
         let prArc = srcInfo.PutObjReader.as_mut().unwrap();
@@ -38,7 +38,7 @@ impl erasureServerPools {
 
     // PutObjectPart - writes part of an object to hashedSet based on the object name.
     pub async fn PutObjectPart(&self, ctx: &Ctx, bucket: &str, object: &str, uploadID: &str, partID: i32, data: &mut PutObjReader, opts: ObjectOptions) -> Result<PartInfo> {
-        checkPutObjectPartArgs(ctx, bucket, object, uploadID)?;
+        checkPutObjectPartArgs(ctx, self.sys(), bucket, object, uploadID)?;
 
         if self.SinglePool() {
             let _ = self.getPoolIdx(ctx, bucket, object, data.Size()).await?;
@@ -70,7 +70,7 @@ impl erasureServerPools {
     }
 
     pub async fn GetMultipartInfo(&self, ctx: &Ctx, bucket: &str, object: &str, uploadID: &str, opts: ObjectOptions) -> Result<MultipartInfo> {
-        checkListPartsArgs(ctx, bucket, object, uploadID)?;
+        checkListPartsArgs(ctx, self.sys(), bucket, object, uploadID)?;
 
         let uploadIDLock = self.uploadIDNSLock(bucket, object, uploadID);
         let lkctx = uploadIDLock.GetRLock(ctx, &self.deps.operation_timeout).await?;
@@ -111,7 +111,7 @@ impl erasureServerPools {
 
     // ListObjectParts - lists all uploaded parts to an object in hashedSet.
     pub async fn ListObjectParts(&self, ctx: &Ctx, bucket: &str, object: &str, uploadID: &str, partNumberMarker: i32, maxParts: i32, opts: ObjectOptions) -> Result<ListPartsInfo> {
-        checkListPartsArgs(ctx, bucket, object, uploadID)?;
+        checkListPartsArgs(ctx, self.sys(), bucket, object, uploadID)?;
 
         let uploadIDLock = self.uploadIDNSLock(bucket, object, uploadID);
         let lkctx = uploadIDLock.GetRLock(ctx, &self.deps.operation_timeout).await?;
@@ -150,7 +150,7 @@ impl erasureServerPools {
 
     // Aborts an in-progress multipart operation on hashedSet based on the object name.
     pub async fn AbortMultipartUpload(&self, ctx: &Ctx, bucket: &str, object: &str, uploadID: &str, opts: ObjectOptions) -> Result<()> {
-        checkAbortMultipartArgs(ctx, bucket, object, uploadID)?;
+        checkAbortMultipartArgs(ctx, self.sys(), bucket, object, uploadID)?;
         if let Err(err) = self.GetBucketInfo(ctx, bucket, BucketOptions::default()).await {
             return Err(toObjectErr(err, &[bucket]));
         }
@@ -193,7 +193,7 @@ impl erasureServerPools {
 
     // CompleteMultipartUpload - completes a pending multipart transaction, on hashedSet based on object name.
     pub async fn CompleteMultipartUpload(&self, ctx: &Ctx, bucket: &str, object: &str, uploadID: &str, uploadedParts: Vec<CompletePart>, opts: ObjectOptions) -> Result<ObjectInfo> {
-        checkCompleteMultipartArgs(ctx, bucket, object, uploadID)?;
+        checkCompleteMultipartArgs(ctx, self.sys(), bucket, object, uploadID)?;
 
         let res = self.CompleteMultipartUpload_inner(ctx, bucket, object, uploadID, uploadedParts, opts).await;
         // defer func() { if err == nil { z.mpCache.Delete(uploadID); globalNotificationSys.DeleteUploadID(ctx, uploadID) } }()

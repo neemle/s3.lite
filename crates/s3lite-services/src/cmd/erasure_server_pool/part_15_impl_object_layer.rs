@@ -15,6 +15,10 @@ impl ObjectLayer for erasureServerPools {
         self
     }
 
+    fn sys_dirs(&self) -> &SysDirs {
+        &self.deps.sys
+    }
+
     fn NewNSLock(&self, bucket: &str, objects: &[&str]) -> Arc<dyn RWLocker> {
         self.NewNSLock(bucket, objects)
     }

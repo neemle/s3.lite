@@ -61,6 +61,8 @@ pub struct BucketMetadataSys {
     pub notify: &'static NotifyState,
     // The replication context: the bucket targets and the bandwidth monitor a bucket's metadata change updates.
     pub repl: &'static ReplState,
+    // The system directory of the deployment (its volumes carry no bucket metadata).
+    pub sys: SysDirs,
 }
 
 impl BucketMetadataSysData {
@@ -123,7 +125,7 @@ impl BucketMetadataSys {
     // so they should be replaced atomically and not appended to, etc.
     // Data is not persisted to disk.
     pub fn Set(&self, bucket: &str, meta: BucketMetadata) {
-        if !isSysMetaBucketName(bucket) {
+        if !self.sys.is_meta_bucket(bucket) {
             let mut sys = self.RWMutex.write();
             sys.metadataMap.insert(bucket.to_string(), meta);
             sys.clearLoadFailure(bucket);
@@ -161,7 +163,7 @@ impl BucketMetadataSys {
         }
         let objAPI = objAPI.unwrap();
 
-        if isSysMetaBucketName(bucket) {
+        if self.sys.is_meta_bucket(bucket) {
             return (result, Some(RequestError::InvalidArgument.into()));
         }
         // Load deletions without parsed caches (notably quota), and compare the
@@ -269,7 +271,7 @@ impl BucketMetadataSys {
         }
         let objAPI = objAPI.unwrap();
 
-        if isSysMetaBucketName(&meta.Name) {
+        if self.sys.is_meta_bucket(&meta.Name) {
             return Err(RequestError::InvalidArgument.into());
         }
 
@@ -297,7 +299,7 @@ pub async fn lockBucketMetadata(ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>, buc
 
 
 pub async fn lockBucketMetadataWithTimeout(ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>, bucket: &str, timeout: &dynamicTimeout) -> Result<(Ctx, Box<dyn FnOnce() + Send>)> {
-    let lock = objectAPI.NewNSLock(sysMetaBucket, &[&pathJoin(&[bucketMetaPrefix, bucket, "metadata.lock"])]);
+    let lock = objectAPI.NewNSLock(objectAPI.sys_dirs().meta(), &[&pathJoin(&[bucketMetaPrefix, bucket, "metadata.lock"])]);
     if let Some(hook) = app().buckets.lock_bucket_metadata_acquire_hook.load_full() {
         (*hook)(bucket);
     }

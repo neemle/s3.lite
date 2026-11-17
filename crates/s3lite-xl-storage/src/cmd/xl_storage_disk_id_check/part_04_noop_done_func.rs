@@ -99,17 +99,17 @@ impl xlStorageDiskIDCheck {
             }
 
             let bg = Ctx::background();
-            let err = p.storage.WriteAll(&bg, sysMetaTmpBucket, &fn_, (*toWrite).clone()).await;
+            let err = p.storage.WriteAll(&bg, p.storage.sys.tmp(), &fn_, (*toWrite).clone()).await;
             if err.is_err() {
                 continue;
             }
 
-            let b = match p.storage.ReadAll(&bg, sysMetaTmpBucket, &fn_).await {
+            let b = match p.storage.ReadAll(&bg, p.storage.sys.tmp(), &fn_).await {
                 Ok(b) if b.len() == toWrite.len() => b,
                 _ => continue,
             };
 
-            let err = p.storage.Delete(&bg, sysMetaTmpBucket, &fn_, DeleteOptions {
+            let err = p.storage.Delete(&bg, p.storage.sys.tmp(), &fn_, DeleteOptions {
                 Recursive: false,
                 Immediate: false,
                 ..Default::default()
@@ -217,7 +217,7 @@ impl xlStorageDiskIDCheck {
 
                         async {
                             // defer dcancel()
-                            let err = p.storage.WriteAll(&ctx, sysMetaTmpBucket, &fn_, (*toWrite).clone()).await;
+                            let err = p.storage.WriteAll(&ctx, p.storage.sys.tmp(), &fn_, (*toWrite).clone()).await;
                             if let Err(err) = err {
                                 let fe = osErrToFileErr(Some(OwnedErr(&err)));
                                 if fe.map_or(false, |e| e.to_string() == StorageError::FaultyDisk.to_string()) {
@@ -226,7 +226,7 @@ impl xlStorageDiskIDCheck {
                                 dcancel.cancel();
                                 return;
                             }
-                            let rd = p.storage.ReadAll(&Ctx::background(), sysMetaTmpBucket, &fn_).await;
+                            let rd = p.storage.ReadAll(&Ctx::background(), p.storage.sys.tmp(), &fn_).await;
                             match rd {
                                 Err(err) => {
                                     let fe = osErrToFileErr(Some(OwnedErr(&err)));

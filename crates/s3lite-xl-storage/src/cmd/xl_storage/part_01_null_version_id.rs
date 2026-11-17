@@ -77,6 +77,8 @@ pub struct xlStorage {
     pub endpoint: Endpoint,
     /// What the drive reads from the server that owns it (config values, trace bus, OS counters, engine hooks).
     pub host: Arc<dyn XlStorageHost>,
+    /// The system directory of this deployment (`format.json`, `config/`, `tmp/`, `multipart/` live below it).
+    pub sys: SysDirs,
 
     pub globalSync: bool,
     pub oDirect: bool, // indicates if this disk supports ODirect
@@ -177,18 +179,19 @@ pub async fn makeFormatErasureMetaVolumes(disk: Option<&xlStorage>) -> Result<()
         None => return Err(StorageError::DiskNotFound.into()),
         Some(d) => d,
     };
+    let sys = &disk.sys;
     let volumes: Vec<String> = vec![
-        sysMetaTmpDeletedBucket.to_string(), // creates .minio.sys/tmp as well as .minio.sys/tmp/.trash
-        sysMetaMultipartBucket.to_string(),  // creates .minio.sys/multipart
-        dataUsageBucket.to_string(),           // creates .minio.sys/buckets
-        sysConfigBucket.to_string(),         // creates .minio.sys/config
+        sys.trash().to_string(), // creates <sys>/tmp as well as <sys>/tmp/.trash
+        sys.multipart().to_string(), // creates <sys>/multipart
+        sys.buckets().to_string(), // creates <sys>/buckets
+        sys.config().to_string(), // creates <sys>/config
     ];
     // Attempt to create s3.lite internal buckets.
     disk.MakeVolBulk(&Ctx::background(), volumes).await
 }
 
 // Initialize a new storage disk.
-pub fn newXLStorage(ep: Endpoint, cleanUp: bool, host: Arc<dyn XlStorageHost>) -> Result<Arc<xlStorage>> {
+pub fn newXLStorage(ep: Endpoint, cleanUp: bool, host: Arc<dyn XlStorageHost>, sys: SysDirs) -> Result<Arc<xlStorage>> {
     let mut immediatePurgeQueue: usize = 100000;
     if host.is_testing() || host.is_cicd() {
         immediatePurgeQueue = 1;
@@ -203,6 +206,7 @@ pub fn newXLStorage(ep: Endpoint, cleanUp: bool, host: Arc<dyn XlStorageHost>) -
         endpoint: ep.clone(),
         globalSync: host.fs_osync(),
         host,
+        sys,
         oDirect: false,
         formatFile: String::new(),
         diskInfoCache: cachevalue::New::<DiskInfo>(),

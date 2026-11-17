@@ -12,7 +12,7 @@ for i in $(seq $N); do
   docker rm -f s3lite-ops-stress >/dev/null 2>&1
   docker run -d --name s3lite-ops-stress --network $NET -v $VOL:/data -v s3lite-oracle-certs:/certs:ro -v ${SILO_TARGET_VOL:-silo-target-ops}:/cargo-target:ro \
     -e MINIO_ROOT_USER=oracleroot -e MINIO_ROOT_PASSWORD=oraclerootsecret -e MINIO_KMS_SECRET_KEY=oracle-key:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY= -e MINIO_CI_CD=1 -e RUST_BACKTRACE=1 \
-    silo-dev "${RUST_BIN:-/cargo-target/debug/s3lite}" server /data --address :9000 --console-address :9001 --certs-dir /certs >/dev/null
+    -e S3LITE_SYS_DIR=.minio.sys silo-dev "${RUST_BIN:-/cargo-target/debug/s3lite}" server /data --address :9000 --console-address :9001 --certs-dir /certs >/dev/null
   for _ in $(seq 90); do docker logs s3lite-ops-stress 2>&1 | grep -q "^Docs:" && break; sleep 1; done
   sleep $((RANDOM % 4))
   docker kill -s "$SIG" s3lite-ops-stress >/dev/null

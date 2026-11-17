@@ -39,7 +39,7 @@ impl erasureSets {
         let s = self;
         let mut res = madmin::HealResultItem::default();
 
-        let (formats, sErrs) = loadFormatErasureAll(storageDisks, true).await;
+        let (formats, sErrs) = loadFormatErasureAll(storageDisks, true, s.sys()).await;
         if let Err(err) = checkFormatErasureValues(&formats, storageDisks, s.setDriveCount) {
             return (madmin::HealResultItem::default(), Some(err));
         }

@@ -24,6 +24,10 @@ impl RootMetacacheHost {
 
 #[async_trait::async_trait]
 impl MetacacheHost for RootMetacacheHost {
+    fn sys_dirs(&self) -> SysDirs {
+        self.app.rt.sys_dirs()
+    }
+
     fn debug_log(&self) -> bool {
         *serverDebugLog
     }

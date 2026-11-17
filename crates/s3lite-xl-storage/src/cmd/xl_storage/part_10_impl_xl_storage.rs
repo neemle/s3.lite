@@ -30,14 +30,14 @@ impl xlStorage {
 
             let dstVolumeDir = s.getVolDir(dstVolume)?;
 
-            if !skipAccessChecks(srcVolume) {
+            if !s.skipAccessChecks(srcVolume) {
                 // Stat a volume entry.
                 if let Err(err) = Access(&*s.host, &srcVolumeDir) {
                     return Err(convertAccessError(err, StorageError::VolumeAccessDenied.into()));
                 }
             }
 
-            if !skipAccessChecks(dstVolume) {
+            if !s.skipAccessChecks(dstVolume) {
                 if let Err(err) = Access(&*s.host, &dstVolumeDir) {
                     return Err(convertAccessError(err, StorageError::VolumeAccessDenied.into()));
                 }
@@ -377,8 +377,8 @@ impl xlStorage {
                     return Err(err);
                 }
 
-                if srcVolume != sysMetaMultipartBucket {
-                    // srcFilePath is some-times sysMetaTmpBucket, an attempt to
+                if srcVolume != s.sys.multipart() {
+                    // srcFilePath is some-times the tmp volume, an attempt to
                     // remove the temporary folder is enough since at this point
                     // ideally all transaction should be complete.
                     let _ = Remove(&*s.host, &pathx::dir(&srcFilePath));

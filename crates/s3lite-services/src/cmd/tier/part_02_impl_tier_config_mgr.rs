@@ -242,7 +242,7 @@ impl TierConfigMgr {
     // using a PutObject API. PutObjReader encrypts json encoded tier configurations
     // if KMS is enabled, otherwise simply yields the json encoded bytes as is.
     // Similarly, ObjectOptions value depends on KMS' status.
-    pub async fn configReader(&self, ctx: &Ctx) -> Result<(PutObjReader, ObjectOptions)> {
+    pub async fn configReader(&self, ctx: &Ctx, sys: &SysDirs) -> Result<(PutObjReader, ObjectOptions)> {
         let b = self.Bytes()?;
 
         let payloadSize = b.len() as i64;
@@ -258,7 +258,7 @@ impl TierConfigMgr {
 
         // Encrypt json encoded tier configurations
         let mut metadata: HashMap<String, String> = HashMap::new();
-        let (encBr, oek) = newEncryptReader(&GlobalContext.to_token(), Box::new(hash::ArcReaderIo(hr.clone())), Some(&crypto::S3 as &'static dyn crypto::Type), "", &[], sysMetaBucket, &tierConfigPath, &mut metadata, kms::Context::default()).await?;
+        let (encBr, oek) = newEncryptReader(&GlobalContext.to_token(), Box::new(hash::ArcReaderIo(hr.clone())), Some(&crypto::S3 as &'static dyn crypto::Type), "", &[], sys.meta(), &tierConfigPath, &mut metadata, kms::Context::default()).await?;
 
         let info = ObjectInfo {
             Size: payloadSize,
@@ -315,9 +315,9 @@ impl TierConfigMgr {
     pub async fn Save(&self, ctx: &Ctx, objAPI: &dyn ObjectLayer) -> Result<()> {
         // if objAPI == nil { return PeerError::ServerNotInitialized } -- &dyn is never nil in Rust
 
-        let (pr, opts) = self.configReader(ctx).await?;
+        let (pr, opts) = self.configReader(ctx, objAPI.sys_dirs()).await?;
 
-        objAPI.PutObject(ctx, ObjectRef::new(sysMetaBucket, &tierConfigPath), pr, opts).await?;
+        objAPI.PutObject(ctx, ObjectRef::new(objAPI.sys_dirs().meta(), &tierConfigPath), pr, opts).await?;
         Ok(())
     }
 

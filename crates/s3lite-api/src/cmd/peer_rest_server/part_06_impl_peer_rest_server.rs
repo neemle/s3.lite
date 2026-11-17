@@ -27,7 +27,7 @@ impl peerRESTServer {
     pub async fn HeadBucketHandler(&self, mss: &mut grid::MSS) -> (VolInfo, Option<grid::RemoteErr>) {
         let info = VolInfo::default();
         let bucket = mss.Get(peerS3Bucket);
-        if isSysMetaBucket(&bucket) {
+        if isSysMetaBucket(&self.app.rt.sys_dirs(), &bucket) {
             return (info, grid::NewRemoteErr(Some(&anyhow::Error::new(RequestError::InvalidArgument))));
         }
 
@@ -36,7 +36,7 @@ impl peerRESTServer {
         let bucketInfo = match getBucketInfoLocal(&self.app.infra.drives, &Ctx::background(), &bucket, BucketOptions {
             Deleted: bucketDeleted,
             ..Default::default()
-        }).await {
+        }, &self.app.rt.sys_dirs()).await {
             Ok(v) => v,
             Err(err) => {
                 return (info, grid::NewRemoteErr(Some(&err)));
@@ -55,7 +55,7 @@ impl peerRESTServer {
     pub async fn DeleteBucketHandler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let np = grid::NoPayload::default();
         let bucket = mss.Get(peerS3Bucket);
-        if isSysMetaBucket(&bucket) {
+        if isSysMetaBucket(&self.app.rt.sys_dirs(), &bucket) {
             return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(RequestError::InvalidArgument))));
         }
 
@@ -75,7 +75,7 @@ impl peerRESTServer {
     pub async fn MakeBucketHandler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let np = grid::NoPayload::default();
         let bucket = mss.Get(peerS3Bucket);
-        if isSysMetaBucket(&bucket) {
+        if isSysMetaBucket(&self.app.rt.sys_dirs(), &bucket) {
             return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(RequestError::InvalidArgument))));
         }
 

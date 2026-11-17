@@ -128,7 +128,7 @@ impl erasureServerPools {
                 Some(z) => z,
             };
             let mut available = 0u64;
-            if !isSysMetaBucketName(bucket) {
+            if !self.sys().is_meta_bucket(bucket) {
                 match hasSpaceFor(self.deps.rt, zinfo, size) {
                     Ok(true) => {}
                     _ => {

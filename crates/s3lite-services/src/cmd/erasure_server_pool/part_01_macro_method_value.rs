@@ -63,6 +63,11 @@ pub struct erasureServerPools {
 }
 
 impl erasureServerPools {
+    /// The system directory of this deployment.
+    pub fn sys(&self) -> &SysDirs {
+        &self.deps.sys
+    }
+
     // Rust-only helper: Go passes the *erasureServerPools pointer around freely.
     pub fn arc(&self) -> Arc<erasureServerPools> {
         self.selfRef.upgrade().expect("erasureServerPools dropped")

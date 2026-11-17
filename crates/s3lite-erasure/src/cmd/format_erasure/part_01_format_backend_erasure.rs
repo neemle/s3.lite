@@ -199,7 +199,7 @@ pub fn formatGetBackendErasureVersion(b: &[u8]) -> Result<String> {
 // this code calls migration in sequence, such as V1 is migrated to V2
 // first before it V2 migrates to V3.n
 pub fn formatErasureMigrate(export: &str, host: &dyn EngineHost) -> Result<(Vec<u8>, std::fs::Metadata)> {
-    let formatPath = pathJoin(&[export, sysMetaBucket, formatConfigFile]);
+    let formatPath = pathJoin(&[export, host.sys_dirs().meta(), formatConfigFile]);
     let (mut formatData, formatFi) = xioutil::ReadFileWithFileInfo(&formatPath)?;
 
     let mut version = match formatGetBackendErasureVersion(&formatData) {
@@ -268,13 +268,14 @@ pub fn formatErasureMigrateV2ToV3(data: &[u8], export: &str, version: &str, host
 
     let formatV2: formatErasureV2 = gojson::from_slice(data)?;
 
-    let tmpOld = pathJoin(&[export, sysMetaTmpDeletedBucket, &mustGetUUID()]);
-    if let Err(err) = host.rename_all(&pathJoin(&[export, sysMetaMultipartBucket]),
+    let sys = host.sys_dirs();
+    let tmpOld = pathJoin(&[export, sys.trash(), &mustGetUUID()]);
+    if let Err(err) = host.rename_all(&pathJoin(&[export, sys.multipart()]),
         &tmpOld, export)
     {
         if err.to_string() != StorageError::FileNotFound.to_string() {
             bootLogIf(&GlobalContext, &anyhow!("unable to rename ({} -> {}) {}, drive may be faulty please investigate",
-                pathJoin(&[export, sysMetaMultipartBucket]),
+                pathJoin(&[export, sys.multipart()]),
                 tmpOld,
                 osErrToFileErr(err).map(|e| e.to_string()).unwrap_or_default()), &[]);
         }
@@ -319,17 +320,18 @@ pub fn quorumUnformattedDisks(errs: &[Option<Error>]) -> bool {
 }
 
 // loadFormatErasureAll - load all format config from all input disks in parallel.
-pub async fn loadFormatErasureAll(storageDisks: &[Option<Arc<dyn StorageAPI>>], heal: bool) -> (Vec<Option<formatErasureV3>>, Vec<Option<Error>>) {
+pub async fn loadFormatErasureAll(storageDisks: &[Option<Arc<dyn StorageAPI>>], heal: bool, sys: &SysDirs) -> (Vec<Option<formatErasureV3>>, Vec<Option<Error>>) {
     // Load format from each disk in parallel
     // TODO(port): errgroup.WithNErrs + g.Go emulated with join_all
     let futs = (0..storageDisks.len()).map(|index| {
         let disk = storageDisks[index].clone();
+        let sys = sys.clone();
         async move {
             let disk = match disk {
                 None => return (None, Some(StorageError::DiskNotFound.into())),
                 Some(d) => d,
             };
-            let format = match loadFormatErasure(&disk, heal).await {
+            let format = match loadFormatErasure(&disk, heal, &sys).await {
                 Ok(f) => f,
                 Err(err) => return (None, Some(err)),
             };
@@ -358,17 +360,17 @@ pub async fn loadFormatErasureAll(storageDisks: &[Option<Arc<dyn StorageAPI>>], 
 // saveFormatErasure writes `format.json` to the drive; with a healID it also persists the healing tracker of the drive
 // through the host (the heal service owns the tracker store).
 pub async fn saveFormatErasure(disk: Option<&Arc<dyn StorageAPI>>, format: Option<&formatErasureV3>, healID: &str, host: &dyn EngineHost) -> Result<()> {
-    writeFormatErasure(disk, format).await?;
+    writeFormatErasure(disk, format, &host.sys_dirs()).await?;
     if healID != "" {
         let ctx = Ctx::background();
-        let mut ht = initHealingTracker(disk.unwrap().clone(), healID);
+        let mut ht = initHealingTracker(disk.unwrap().clone(), healID, &host.sys_dirs());
         return host.save_healing_tracker(&ctx, &mut ht).await;
     }
     Ok(())
 }
 
 // writeFormatErasure marshals the format, writes it to a unique file of the drive and renames it to `format.json`.
-pub(crate) async fn writeFormatErasure(disk: Option<&Arc<dyn StorageAPI>>, format: Option<&formatErasureV3>) -> Result<()> {
+pub(crate) async fn writeFormatErasure(disk: Option<&Arc<dyn StorageAPI>>, format: Option<&formatErasureV3>, sys: &SysDirs) -> Result<()> {
     if disk.is_none() || format.is_none() {
         return Err(StorageError::DiskNotFound.into());
     }
@@ -384,10 +386,11 @@ pub(crate) async fn writeFormatErasure(disk: Option<&Arc<dyn StorageAPI>>, forma
     let _deferDelete = {
         let disk = disk.clone();
         let tmpFormat = tmpFormat.clone();
+        let sysMeta = sys.meta().to_string();
         scopeguard::guard((), move |_| {
             // TODO(port): defer disk.Delete(...) is async; spawned best-effort
             tokio::spawn(async move {
-                let _ = disk.Delete(&Ctx::background(), sysMetaBucket.to_string(), tmpFormat.to_string(), DeleteOptions {
+                let _ = disk.Delete(&Ctx::background(), sysMeta, tmpFormat.to_string(), DeleteOptions {
                     Recursive: false,
                     Immediate: false,
                     ..Default::default()
@@ -397,10 +400,10 @@ pub(crate) async fn writeFormatErasure(disk: Option<&Arc<dyn StorageAPI>>, forma
     };
 
     // write to unique file.
-    disk.WriteAll(&Ctx::background(), sysMetaBucket.to_string(), tmpFormat.to_string(), formatData.clone()).await?;
+    disk.WriteAll(&Ctx::background(), sys.meta().to_string(), tmpFormat.to_string(), formatData.clone()).await?;
 
     // Rename file `uuid.json` --> `format.json`.
-    disk.RenameFile(&Ctx::background(), RenameMove { src: StoragePath::new(sysMetaBucket.to_string(), tmpFormat.to_string()), dst: StoragePath::new(sysMetaBucket.to_string(), formatConfigFile.to_string()) }).await?;
+    disk.RenameFile(&Ctx::background(), RenameMove { src: StoragePath::new(sys.meta().to_string(), tmpFormat.to_string()), dst: StoragePath::new(sys.meta().to_string(), formatConfigFile.to_string()) }).await?;
 
     disk.SetDiskID(&format.Erasure.This);
     Ok(())

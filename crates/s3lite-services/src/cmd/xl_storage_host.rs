@@ -98,12 +98,12 @@ impl XlStorageHost for RootXlStorageHost {
         xlStorageWalkDir(disk, ctx, opts, wr).await
     }
 
-    fn format_migrate(&self, export: &str) -> anyhow::Result<(Vec<u8>, std::fs::Metadata)> {
+    fn format_migrate(&self, export: &str, _sys: &SysDirs) -> anyhow::Result<(Vec<u8>, std::fs::Metadata)> {
         formatErasureMigrate(export, &RootEngineHost::of(self.app))
     }
 
-    fn cleanup_tmp(&self, disk_path: &str) {
-        bgFormatErasureCleanupTmp(*self, disk_path)
+    fn cleanup_tmp(&self, disk_path: &str, sys: &SysDirs) {
+        bgFormatErasureCleanupTmp(*self, disk_path, sys)
     }
 }
 

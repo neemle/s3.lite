@@ -249,7 +249,7 @@ pub async fn batchRotateRead(ctx: &Ctx, api: &dyn ObjectLayer, bucket: &str, obj
             return Ok((oi, -1));
         }
     };
-    checkGetObjArgs(ctx, bucket, object)?;
+    checkGetObjArgs(ctx, z.sys(), bucket, object)?;
     let (oi, idx, err) = z.getLatestObjectInfoWithIdx(ctx, bucket, object, opts).await;
     if let Some(err) = err {
         return Err(err);

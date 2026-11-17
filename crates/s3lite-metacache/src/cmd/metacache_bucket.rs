@@ -50,7 +50,7 @@ pub async fn newBucketMetacache(bucket: &str, cleanup: bool, host: Arc<dyn Metac
         // Go: if the object layer is a deleteAllStorager, delete everything below the bucket's cache prefix.
         if host.delete_all_support() == DeleteAllSupport::Supported {
             let ctx = Ctx::background();
-            host.delete_all(&ctx, sysMetaBucket, &metacachePrefixForID(bucket, slashSeparator)).await;
+            host.delete_all(&ctx, host.sys_dirs().meta(), &metacachePrefixForID(bucket, slashSeparator)).await;
         }
     }
     bucketMetacache {
@@ -222,7 +222,7 @@ impl bucketMetacache {
             g.cachesRoot = HashMap::with_capacity(10);
         }
         // Delete all.
-        self.host.delete_all(&ctx, sysMetaBucket, &metacachePrefixForID(&self.bucket, slashSeparator)).await;
+        self.host.delete_all(&ctx, self.host.sys_dirs().meta(), &metacachePrefixForID(&self.bucket, slashSeparator)).await;
     }
 
     // deleteCache will delete a specific cache and all files related to it across the cluster.

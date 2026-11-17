@@ -134,7 +134,7 @@ impl erasureObjects {
 
 // listAllBuckets lists all buckets from all disks. It also
 // returns the occurrence of each buckets in all disks
-pub async fn listAllBuckets(ctx: &Ctx, storageDisks: &[Option<Arc<dyn StorageAPI>>], healBuckets: &dashmap::DashMap<String, VolInfo>, readQuorum: i64) -> Result<()> {
+pub async fn listAllBuckets(ctx: &Ctx, storageDisks: &[Option<Arc<dyn StorageAPI>>], healBuckets: &dashmap::DashMap<String, VolInfo>, readQuorum: i64, sys: &SysDirs) -> Result<()> {
     // TODO(port): Go uses errgroup.WithNErrs + g.Go; emulated with join_all
     let mut futs = Vec::with_capacity(storageDisks.len());
     for index in 0..storageDisks.len() {
@@ -152,7 +152,7 @@ pub async fn listAllBuckets(ctx: &Ctx, storageDisks: &[Option<Arc<dyn StorageAPI
                 // StorageAPI can send volume names which are
                 // incompatible with buckets - these are
                 // skipped, like the meta-bucket.
-                if isReservedOrInvalidBucket(&volInfo.Name, false) {
+                if isReservedOrInvalidBucket(&volInfo.Name, false, sys) {
                     continue;
                 }
 

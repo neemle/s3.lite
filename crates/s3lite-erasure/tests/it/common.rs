@@ -1,6 +1,7 @@
 //! Fixtures: the drive host and drives on unique temporary directories.
 #![allow(dead_code, unused_imports)]
 use s3lite_ctx::Ctx;
+use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_types::cmd::{Endpoint, NewEndpoint};
 use s3lite_xl_storage::cmd::{newXLStorage, newXLStorageDiskIDCheck, xlStorage, xlStorageDiskIDCheck};
@@ -21,6 +22,19 @@ impl XlStorageHost for DriveHost {
     }
     fn os_metrics(&self) -> &osMetrics {
         self.0.os_metrics()
+    }
+}
+
+/// The system directory the fixtures pin: the upstream name of the volumes they build and compare with.
+pub fn sys() -> SysDirs {
+    SysDirs::new(".minio.sys").unwrap()
+}
+
+/// The engine host of the tests: the defaults, with the system directory of the fixtures.
+pub struct LegacyHost;
+impl s3lite_erasure::env::EngineHost for LegacyHost {
+    fn sys_dirs(&self) -> SysDirs {
+        sys()
     }
 }
 
@@ -93,7 +107,7 @@ pub fn endpoint(dir: &Path, pool: i64, set: i64, disk: i64) -> Endpoint {
 pub fn open_drive(tag: &str, disk: i64) -> Drive {
     init();
     let dir = unique_dir(tag);
-    let xl = newXLStorage(endpoint(&dir, 0, 0, disk), false, drive_host()).expect("newXLStorage");
+    let xl = newXLStorage(endpoint(&dir, 0, 0, disk), false, drive_host(), sys()).expect("newXLStorage");
     Drive {
         dir,
         disk: newXLStorageDiskIDCheck(xl, false),

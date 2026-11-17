@@ -30,7 +30,7 @@ impl xlStorage {
         if origvolume != "" {
             let origvolumeDir = s.getVolDir(origvolume)?;
 
-            if !skipAccessChecks(origvolume) {
+            if !s.skipAccessChecks(origvolume) {
                 // Stat a volume entry.
                 if let Err(err) = Access(&*s.host, &origvolumeDir) {
                     return Err(convertAccessError(err, StorageError::VolumeAccessDenied.into()));
@@ -138,7 +138,7 @@ impl xlStorage {
                 if osIsNotExist(&err) {
                     // Check if the object doesn't exist because its bucket
                     // is missing in order to return the correct error.
-                    if !skipAccessChecks(volume) {
+                    if !s.skipAccessChecks(volume) {
                         if let Err(err) = Access(&*s.host, volumeDir) {
                             if osIsNotExist(&err) {
                                 return Err(StorageError::VolumeNotFound.into());
@@ -211,7 +211,7 @@ impl xlStorage {
         let s = self;
         // Specific optimization to avoid re-read from the drives for `format.json`
         // in-case the caller is a network operation.
-        if volume == sysMetaBucket && path == formatConfigFile {
+        if volume == s.sys.meta() && path == formatConfigFile {
             let formatData = {
                 let g = s.RLock();
                 g.formatData.clone()
@@ -252,7 +252,7 @@ impl xlStorage {
 
         let mut n: usize;
 
-        if !skipAccessChecks(volume) {
+        if !s.skipAccessChecks(volume) {
             // Stat a volume entry.
             if let Err(err) = Access(&*s.host, &volumeDir) {
                 return Err(convertAccessError(err, StorageError::FileAccessDenied.into()));

@@ -84,7 +84,7 @@ impl folderScanner {
                         return Err(anyhow::Error::new(StorageError::DoneForNow));
                     }
 
-                    if isReservedOrInvalidBucket(&bucket, false) {
+                    if isReservedOrInvalidBucket(&bucket, false, &f.svc.rt.sys_dirs()) {
                         if f.dataUsageScannerDebug {
                             console::Debugf(&format!("{} invalid bucket: {}, entry: {}\n", scannerLogPrefix, bucket, entName));
                         }

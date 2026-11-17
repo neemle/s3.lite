@@ -1,5 +1,6 @@
 //! The behaviour of the default host (library use): it must answer with the values the process-wide statics have before
 //! the server starts.
+use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 use s3lite_madmin as madmin;
 use s3lite_xl_storage::host::{DefaultXlStorageHost, XlStorageHost};
 use std::sync::Arc;
@@ -49,11 +50,11 @@ fn the_default_format_hook_reads_the_file_as_it_is_and_cleanup_does_nothing() {
     std::fs::create_dir_all(dir.join(".minio.sys")).unwrap();
     std::fs::write(dir.join(".minio.sys/format.json"), b"{\"version\":\"1\"}").unwrap();
     let env = DefaultXlStorageHost::new();
-    let (data, meta) = env.format_migrate(dir.to_str().unwrap()).unwrap();
+    let (data, meta) = env.format_migrate(dir.to_str().unwrap(), &SysDirs::new(".minio.sys").unwrap()).unwrap();
     assert_eq!(data, b"{\"version\":\"1\"}");
     assert_eq!(meta.len(), data.len() as u64);
 
-    env.cleanup_tmp(dir.to_str().unwrap());
+    env.cleanup_tmp(dir.to_str().unwrap(), &SysDirs::new(".minio.sys").unwrap());
     assert!(
         dir.join(".minio.sys/format.json").exists(),
         "the default cleanup touches nothing"
@@ -61,7 +62,7 @@ fn the_default_format_hook_reads_the_file_as_it_is_and_cleanup_does_nothing() {
 
     std::fs::remove_dir_all(&dir).unwrap();
     assert!(
-        env.format_migrate(dir.to_str().unwrap()).is_err(),
+        env.format_migrate(dir.to_str().unwrap(), &SysDirs::new(".minio.sys").unwrap()).is_err(),
         "a missing format file is an error, not an empty format"
     );
 }

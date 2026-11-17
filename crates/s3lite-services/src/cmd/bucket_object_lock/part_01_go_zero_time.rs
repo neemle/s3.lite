@@ -290,8 +290,9 @@ pub async fn enforceRetentionBypassForPut(ctx: &Ctx, r: &Request, oi: &ObjectInf
 // checkObjectLockedForOverwrite re-checks under the object write lock whether an
 // in-place write to the null version (such as a directory object) would
 // overwrite a locked version in an Object Lock bucket.
-pub async fn checkObjectLockedForOverwrite(buckets: &BucketsState, ctx: &Ctx, bucket: &str, object: &str, getObjectInfoFn: &GetObjectInfoFn) -> Result<()> {
-    if isSysMetaBucketName(bucket) {
+pub async fn checkObjectLockedForOverwrite(buckets: &BucketsState, ctx: &Ctx, obj: (&SysDirs, &str, &str), getObjectInfoFn: &GetObjectInfoFn) -> Result<()> {
+    let (sys, bucket, object) = obj;
+    if sys.is_meta_bucket(bucket) {
         return Ok(());
     }
     let retentionCfg = buckets.bucket_object_lock_sys.Get(bucket).await?;
@@ -335,9 +336,10 @@ pub async fn checkObjectLockedForOverwrite(buckets: &BucketsState, ctx: &Ctx, bu
 // whether a write would replace the stored version versionID (the null
 // version if empty) while Object Lock protects it. It reads the version's own
 // metadata, whatever the bucket configuration, and a failed read is an error.
-pub async fn checkVersionLockedForOverwrite(ctx: &Ctx, bucket: &str, object: &str, versionID: &str, getObjectInfoFn: &GetObjectInfoFn, transition: TransitionOptions) -> Result<()> {
+pub async fn checkVersionLockedForOverwrite(ctx: &Ctx, sys: &SysDirs, obj: (&str, &str, &str), getObjectInfoFn: &GetObjectInfoFn, transition: TransitionOptions) -> Result<()> {
+    let (bucket, object, versionID) = obj;
     let mut versionID = versionID.to_string();
-    if isSysMetaBucketName(bucket) {
+    if sys.is_meta_bucket(bucket) {
         return Ok(());
     }
     if versionID == "" {

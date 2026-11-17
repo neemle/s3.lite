@@ -468,12 +468,12 @@ impl objectAPIHandlers {
         // before. An invalid destination is not locked; the copy fails at its
         // own destination check before it writes, after the source errors that
         // take precedence over it.
-        if let Err(err) = checkGetObjArgs(&ctx, &srcBucket, &srcObject) {
+        if let Err(err) = checkGetObjArgs(&ctx, objectAPI.sys_dirs(), &srcBucket, &srcObject) {
             writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
             return;
         }
         let mut locks = vec![objectLockRequest { bucket: srcBucket.clone(), object: srcObject.clone(), ..Default::default() }];
-        if !remoteCallRequired && checkCopyObjArgs(&ctx, &dstBucket, &dstObject).is_ok() {
+        if !remoteCallRequired && checkCopyObjArgs(&ctx, objectAPI.sys_dirs(), &dstBucket, &dstObject).is_ok() {
             locks.push(objectLockRequest { bucket: dstBucket.clone(), object: dstObject.clone(), write: true });
         }
         let (lkctx, unlock) = match objectAPI.lockObjects(&ctx, &locks).await {

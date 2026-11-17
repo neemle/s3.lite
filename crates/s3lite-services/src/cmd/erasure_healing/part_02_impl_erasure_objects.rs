@@ -361,7 +361,7 @@ impl erasureObjects {
 
                                 writers[i] = Some(newStreamingBitrotWriterBuffer(inlineBuffers[i].clone().unwrap(), DefaultBitrotAlgorithm, erasure.ShardSize()));
                             } else {
-                                writers[i] = Some(newBitrotWriter(disk.clone(), bucket, sysMetaTmpBucket, &partPath,
+                                writers[i] = Some(newBitrotWriter(disk.clone(), bucket, self.sys().tmp(), &partPath,
                                     tillOffset, DefaultBitrotAlgorithm, erasure.ShardSize(), erasure.shard_io(self.deps.engine.drive_max_timeout())));
                             }
                         }
@@ -416,7 +416,7 @@ impl erasureObjects {
                     }
                 }
 
-                deferTmpID = Some(tmpID.clone()); // defer er.deleteAll(context.Background(), sysMetaTmpBucket, tmpID)
+                deferTmpID = Some(tmpID.clone()); // defer er.deleteAll(context.Background(), self.sys().tmp(), tmpID)
 
                 // Rename from tmp location to the actual location.
                 for i in 0..outDatedDisks.len() {
@@ -431,7 +431,7 @@ impl erasureObjects {
                     // Attempt a rename now from healed data to final location.
                     partsMetadata[i].SetHealing();
 
-                    if let Err(err) = disk.RenameData(ctx, RenameMove { src: StoragePath::new(sysMetaTmpBucket.to_string(), tmpID.to_string()), dst: StoragePath::new(bucket.to_string(), object.to_string()) }, partsMetadata[i].clone(), RenameOptions::default()).await {
+                    if let Err(err) = disk.RenameData(ctx, RenameMove { src: StoragePath::new(self.sys().tmp().to_string(), tmpID.to_string()), dst: StoragePath::new(bucket.to_string(), object.to_string()) }, partsMetadata[i].clone(), RenameOptions::default()).await {
                         return (result, Some(err));
                     }
 
@@ -458,7 +458,7 @@ impl erasureObjects {
 
         // Deferred calls, in LIFO order: deleteAll(tmpID), lk.Unlock, healTrace, auditHealObject.
         if let Some(tmpID) = &deferTmpID {
-            self.deleteAll(sysMetaTmpBucket, tmpID).await;
+            self.deleteAll(self.sys().tmp(), tmpID).await;
         }
         if let Some((lk, lkctx)) = lockHeld {
             lk.Unlock(lkctx);

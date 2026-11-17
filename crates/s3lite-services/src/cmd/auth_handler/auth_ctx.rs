@@ -16,16 +16,14 @@ pub struct AuthCtx<'a> {
     pub notify: &'a NotifyState,
     /// The site replication the IAM system forwards changes to.
     pub repl: &'a ReplState,
+    /// The runtime facts (the system directory name of the deployment).
+    pub rt: &'a RuntimeState,
 }
 
 impl<'a> AuthCtx<'a> {
-    pub fn new(iam: &'a IamState, cfg: &'a ConfigState, buckets: &'a BucketsState, notify: &'a NotifyState, repl: &'a ReplState) -> Self {
-        AuthCtx { iam, cfg, buckets, notify, repl }
-    }
-
     /// The three contexts of one state.
     pub fn of(app: &'a AppState) -> Self {
-        AuthCtx { iam: &app.iam, cfg: &app.cfg, buckets: &app.buckets, notify: &app.notify, repl: &app.repl }
+        AuthCtx { iam: &app.iam, cfg: &app.cfg, buckets: &app.buckets, notify: &app.notify, repl: &app.repl, rt: &app.rt }
     }
 }
 

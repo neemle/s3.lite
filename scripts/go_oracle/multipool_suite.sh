@@ -67,7 +67,7 @@ start() {
   if [ "$kind" = go ]; then
     docker run -d --name "$name" --network $NET -v "$vol:/data" -v s3lite-oracle-certs:/certs:ro -v "$(p .check/go_bin):/bin/gobin:ro"       "${envs[@]}" "${pre[@]}" alpine "${wrap[@]}" /bin/gobin/silo-go server "${args[@]}" --address :9000 --console-address :9001 --certs-dir /certs >/dev/null
   else
-    docker run -d --name "$name" --network $NET -v "$vol:/data" -v s3lite-oracle-certs:/certs:ro -v "$TARGET_VOL:/cargo-target:ro"       "${envs[@]}" -e RUST_BACKTRACE=1 "${pre[@]}" silo-dev "${wrap[@]}" "$RUST_BIN" server "${args[@]}" --address :9000 --console-address :9001 --certs-dir /certs >/dev/null
+    docker run -d --name "$name" --network $NET -v "$vol:/data" -v s3lite-oracle-certs:/certs:ro -v "$TARGET_VOL:/cargo-target:ro"       "${envs[@]}" -e RUST_BACKTRACE=1 "${pre[@]}" -e S3LITE_SYS_DIR=.minio.sys silo-dev "${wrap[@]}" "$RUST_BIN" server "${args[@]}" --address :9000 --console-address :9001 --certs-dir /certs >/dev/null
   fi
   if ! wait_ready "$name" "$BOOT_TIMEOUT"; then
     echo "!! $name did not become ready; last log lines:"; docker logs --tail 40 "$name" 2>&1 | cut -c1-300; return 1

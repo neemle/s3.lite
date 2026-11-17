@@ -87,6 +87,11 @@ pub struct erasureSets {
 
 
 impl erasureSets {
+    /// The system directory of this deployment.
+    pub fn sys(&self) -> &SysDirs {
+        &self.deps.sys
+    }
+
     pub fn getDiskMap(&self) -> HashMap<Endpoint, Arc<dyn StorageAPI>> {
         let s = self;
         let mut diskMap: HashMap<Endpoint, Arc<dyn StorageAPI>> = HashMap::new();
@@ -122,7 +127,7 @@ pub async fn connectEndpoint(endpoint: Endpoint, host: &dyn EngineHost) -> Resul
         ..Default::default()
     })?;
 
-    let format = match loadFormatErasure(&disk, false).await {
+    let format = match loadFormatErasure(&disk, false, &host.sys_dirs()).await {
         Ok(f) => f,
         Err(err) => {
             let _ = disk.Close(); // Go ignores the returned error

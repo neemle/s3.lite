@@ -344,7 +344,7 @@ impl peerRESTServer {
     pub async fn HealBucketHandler(&self, mss: &mut grid::MSS) -> (grid::JSON<madmin::HealResultItem>, Option<grid::RemoteErr>) {
         let np = madminHealResultItem.NewJSON();
         let bucket = mss.Get(peerS3Bucket);
-        if isSysMetaBucket(&bucket) {
+        if isSysMetaBucket(&self.app.rt.sys_dirs(), &bucket) {
             return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(RequestError::InvalidArgument))));
         }
 
@@ -354,7 +354,7 @@ impl peerRESTServer {
             Remove: bucketDeleted,
             DryRun: dryRun,
             ..Default::default()
-        }).await {
+        }, &self.app.rt.sys_dirs()).await {
             Ok(v) => v,
             Err(err) => {
                 return (np, grid::NewRemoteErr(Some(&err)));
@@ -365,7 +365,7 @@ impl peerRESTServer {
     }
 
     pub async fn ListBucketsHandler(&self, opts: &mut BucketOptions) -> (grid::Array<BucketInfo>, Option<grid::RemoteErr>) {
-        let buckets = match listBucketsLocal(&self.app.infra.drives, &Ctx::background(), opts.clone()).await {
+        let buckets = match listBucketsLocal(&self.app.infra.drives, &Ctx::background(), opts.clone(), &self.app.rt.sys_dirs()).await {
             Ok(v) => v,
             Err(err) => {
                 return (aoBucketInfo.New(), grid::NewRemoteErr(Some(&err)));

@@ -261,7 +261,7 @@ impl erasureServerPools {
     // ListMultipartUploads lists the open uploads of the bucket from the drives (not from the cache of the uploads this
     // process started, which a restart empties), then applies the S3 prefix, delimiter, marker and page rules once.
     pub async fn ListMultipartUploads(&self, ctx: &Ctx, bucket: &str, prefix: &str, keyMarker: &str, uploadIDMarker: &str, delimiter: &str, maxUploads: i32) -> Result<ListMultipartsInfo> {
-        checkListMultipartArgs(ctx, bucket, prefix, keyMarker, uploadIDMarker, delimiter)?;
+        checkListMultipartArgs(ctx, self.sys(), bucket, prefix, keyMarker, uploadIDMarker, delimiter)?;
         if let Err(err) = self.GetBucketInfo(ctx, bucket, BucketOptions::default()).await {
             return Err(toObjectErr(err, &[bucket]));
         }
@@ -274,7 +274,7 @@ impl erasureServerPools {
 
     // Initiate a new multipart upload on a hashedSet based on object name.
     pub async fn NewMultipartUpload(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<NewMultipartUploadResult> {
-        checkNewMultipartArgs(ctx, bucket, object)?;
+        checkNewMultipartArgs(ctx, self.sys(), bucket, object)?;
 
         let res = self.NewMultipartUpload_inner(ctx, bucket, object, opts).await;
         // defer func() { if err == nil && mp != nil { z.mpCache.Store(...) } }()

@@ -44,7 +44,7 @@ impl adminAPIHandlers {
         let ctx = ctx.child();
         // defer cancel() -- called at each return below
 
-        if let Err(err) = objectAPI.Walk(&ctx, BucketPrefix::new(sysMetaBucket, batchJobPrefix), resultTx, WalkOptions::default()).await {
+        if let Err(err) = objectAPI.Walk(&ctx, BucketPrefix::new(objectAPI.sys_dirs().meta(), batchJobPrefix), resultTx, WalkOptions::default()).await {
             writeErrorResponseJSON(&ctx, w, toAPIError(&ctx, &err), &r.URL);
             ctx.cancel();
             return;

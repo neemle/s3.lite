@@ -236,8 +236,8 @@ impl adminAPIHandlers {
             }
 
             // save the format.json as part of inspect by default
-            if volume != sysMetaBucket || file != formatConfigFile {
-                err = o.GetRawData(&ctx, sysMetaBucket, formatConfigFile, &mut rawDataFn).await;
+            if volume != o.sys().meta() || file != formatConfigFile {
+                err = o.GetRawData(&ctx, o.sys().meta(), formatConfigFile, &mut rawDataFn).await;
             }
             if let Err(e) = &err {
                 if !s3lite_errkit::has(e, &StorageError::FileNotFound) {

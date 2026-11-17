@@ -169,6 +169,7 @@ impl erasureObjects {
         let mut errs: Vec<Option<Error>> = (0..n).map(|_| None).collect();
         let mut olds: Vec<String> = vec![String::new(); n];
         let mut wg = Vec::new();
+        let sys = self.sys().clone();
         for (s, disk) in targets.iter().enumerate() {
             let disk = match disk {
                 None => {
@@ -182,8 +183,9 @@ impl erasureObjects {
             let file = files[s].clone();
             let bucket = bucket.to_string();
             let object = object.to_string();
+            let sys = sys.clone();
             wg.push(async move {
-                let resp = disk.RenameData(&ctx, RenameMove { src: StoragePath::new(sysMetaTmpBucket.to_string(), tmpID), dst: StoragePath::new(bucket, object) }, file, RenameOptions::default()).await;
+                let resp = disk.RenameData(&ctx, RenameMove { src: StoragePath::new(sys.tmp().to_string(), tmpID), dst: StoragePath::new(bucket, object) }, file, RenameOptions::default()).await;
                 (s, resp)
             });
         }

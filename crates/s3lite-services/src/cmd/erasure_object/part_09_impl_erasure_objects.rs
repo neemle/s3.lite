@@ -65,7 +65,7 @@ impl erasureObjects {
             let (readQuorum, _) = match objectQuorumFromMeta(&GlobalContext, &metaArr, &errs, self.defaultParityCount as i64) {
                 Ok(v) => v,
                 Err(mut err) => {
-                    if shouldCheckForDangling(&err, &errs, bucket) {
+                    if shouldCheckForDangling(&err, &errs, bucket, self.sys()) {
                         let derr = self.deleteIfDangling(bucket, object, &metaArr, &errs, None, &opts).await;
                         if derr.is_ok() {
                             if opts.VersionID != "" {
@@ -153,7 +153,7 @@ impl erasureObjects {
             let (readQuorum, _) = match objectQuorumFromMeta(&GlobalContext, &metaArr, &errs, self.defaultParityCount as i64) {
                 Ok(v) => v,
                 Err(mut err) => {
-                    if shouldCheckForDangling(&err, &errs, bucket) {
+                    if shouldCheckForDangling(&err, &errs, bucket, self.sys()) {
                         let derr = self.deleteIfDangling(bucket, object, &metaArr, &errs, None, &opts).await;
                         if derr.is_ok() {
                             if opts.VersionID != "" {

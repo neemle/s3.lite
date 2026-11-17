@@ -360,7 +360,7 @@ pub fn listIAMConfigItems(ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, pathPrefix: &
         // Allocate new results channel to receive ObjectInfo.
         let (objInfoTx, mut objInfoCh) = tokio::sync::mpsc::channel::<itemOrErr<ObjectInfo>>(1);
 
-        if let Err(err) = objAPI.Walk(&ctx, BucketPrefix::new(sysMetaBucket, &pathPrefix), objInfoTx, WalkOptions::default()).await {
+        if let Err(err) = objAPI.Walk(&ctx, BucketPrefix::new(objAPI.sys_dirs().meta(), &pathPrefix), objInfoTx, WalkOptions::default()).await {
             tokio::select! {
                 _ = ch.send(itemOrErr { Err: Some(err), Item: String::new() }) => {}
                 _ = ctx.cancelled() => {}

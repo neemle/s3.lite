@@ -98,7 +98,7 @@ impl mrfState {
 
     /// Do not accept new MRF operations anymore and start to save
     /// the current heal status in one available disk
-    pub async fn shutdown(&self, drives: &LocalDrives) {
+    pub async fn shutdown(&self, drives: &LocalDrives, sys: &SysDirs) {
         self.closing.store(1, Ordering::SeqCst);
         // m.wg.Wait()
         while self.wg.load(Ordering::SeqCst) > 0 {
@@ -141,7 +141,7 @@ impl mrfState {
             };
             let mut r = newReader().await;
             let err = localDrive
-                .CreateFile(&Ctx::background(), "".to_string(), StoragePath::new(sysMetaBucket.to_string(), pathJoin(&[&healMRFDir, "list.bin"]).to_string()), FileSource { size: -1, reader: &mut r })
+                .CreateFile(&Ctx::background(), "".to_string(), StoragePath::new(sys.meta().to_string(), pathJoin(&[&healMRFDir, "list.bin"]).to_string()), FileSource { size: -1, reader: &mut r })
                 .await;
             if err.is_ok() {
                 break;
@@ -149,7 +149,7 @@ impl mrfState {
         }
     }
 
-    pub async fn startMRFPersistence(&self, drives: &LocalDrives) {
+    pub async fn startMRFPersistence(&self, drives: &LocalDrives, sys: &SysDirs) {
         let loadMRF = |mut rc: Box<dyn std::io::Read + Send>, opCh: tokio::sync::mpsc::Sender<PartialOperation>| async move {
             let mut data = [0u8; 4];
             let n = rc.read(&mut data)?;
@@ -188,7 +188,7 @@ impl mrfState {
                 None => continue,
                 Some(d) => d,
             };
-            let rc = match localDrive.ReadFileStream(&Ctx::background(), StoragePath::new(sysMetaBucket.to_string(), (pathJoin(&[&healMRFDir, "list.bin"])).to_string()), 0, -1).await {
+            let rc = match localDrive.ReadFileStream(&Ctx::background(), StoragePath::new(sys.meta().to_string(), (pathJoin(&[&healMRFDir, "list.bin"])).to_string()), 0, -1).await {
                 Err(_) => continue,
                 Ok(rc) => rc,
             };
@@ -201,7 +201,7 @@ impl mrfState {
                 continue;
             }
             // finally delete the file after processing mrf entries
-            let _ = localDrive.Delete(&GlobalContext, sysMetaBucket.to_string(), (pathJoin(&[&healMRFDir, "list.bin"])).to_string(), DeleteOptions::default()).await;
+            let _ = localDrive.Delete(&GlobalContext, sys.meta().to_string(), (pathJoin(&[&healMRFDir, "list.bin"])).to_string(), DeleteOptions::default()).await;
             break;
         }
     }
@@ -234,7 +234,7 @@ impl mrfState {
             // We might land at .metacache, .trash, .multipart
             // no need to heal them skip, only when bucket
             // is '.minio.sys'
-            if u.Bucket == sysMetaBucket {
+            if u.Bucket == z.sys().meta() {
                 // No MRF needed for temporary objects
                 if wildcard::Match("buckets/*/.metacache/*", &u.Object) {
                     continue;

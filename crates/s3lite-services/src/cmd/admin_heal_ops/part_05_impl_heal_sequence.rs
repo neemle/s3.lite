@@ -27,7 +27,7 @@ impl healSequence {
                 // meta are always upto date and correct.
                 h.mutex.write().settings.Recursive = true;
                 let h2 = h.clone();
-                objAPI.HealObjects(&h.ctx, BucketPrefix::new(sysMetaBucket, &metaPrefix), h.settings(), Arc::new(move |bucket: String, object: String, versionID: String, scanMode: madmin::HealScanMode| {
+                objAPI.HealObjects(&h.ctx, BucketPrefix::new(objAPI.sys_dirs().meta(), &metaPrefix), h.settings(), Arc::new(move |bucket: String, object: String, versionID: String, scanMode: madmin::HealScanMode| {
                     let h = h2.clone();
                     Box::pin(async move {
                         if h.isQuitting() {

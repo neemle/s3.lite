@@ -41,7 +41,7 @@ impl xlStorage {
 
         for (i, part) in fi.Parts.iter().enumerate() {
             resp.Results[i] = withDeadlineBorrowed(ctx, s.host.drive_max_timeout(), |ctx| async {
-                Ok(s.checkPart(&volumeDir, path, &fi.DataDir, part.Number as isize, fi.Erasure.ShardFileSize(part.Size), skipAccessChecks(volume)))
+                Ok(s.checkPart(&volumeDir, path, &fi.DataDir, part.Number as isize, fi.Erasure.ShardFileSize(part.Size), s.skipAccessChecks(volume)))
             }).await?;
         }
 
@@ -114,7 +114,7 @@ impl xlStorage {
         let s = self;
         let volumeDir = s.getVolDir(volume)?;
 
-        if !skipAccessChecks(volume) {
+        if !s.skipAccessChecks(volume) {
             // Stat a volume entry.
             if let Err(err) = Access(&*s.host, &volumeDir) {
                 return Err(convertAccessError(err, StorageError::VolumeAccessDenied.into()));
@@ -138,7 +138,7 @@ impl xlStorage {
         let s = self;
         let volumeDir = s.getVolDir(volume)?;
 
-        if !skipAccessChecks(volume) {
+        if !s.skipAccessChecks(volume) {
             // Stat a volume entry.
             if let Err(err) = Access(&*s.host, &volumeDir) {
                 return Err(convertAccessError(err, StorageError::VolumeAccessDenied.into()));
@@ -155,6 +155,9 @@ impl xlStorage {
     }
 }
 
-pub fn skipAccessChecks(volume: &str) -> bool {
-    volume.starts_with(sysMetaBucket)
+impl xlStorage {
+    /// Volumes below the system directory skip the access checks.
+    pub fn skipAccessChecks(&self, volume: &str) -> bool {
+        self.sys.is_meta_bucket(volume)
+    }
 }

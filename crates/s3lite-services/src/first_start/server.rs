@@ -129,7 +129,7 @@ impl ServerPorts {
 #[async_trait]
 impl BootstrapPorts for ServerPorts {
     async fn lock(&self) -> Result<()> {
-        let locker = self.obj.NewNSLock(sysMetaBucket, &[LOCK_RESOURCE]);
+        let locker = self.obj.NewNSLock(self.obj.sys_dirs().meta(), &[LOCK_RESOURCE]);
         let timeout = newDynamicTimeout(LOCK_WAIT, Duration::from_secs(10));
         let lk = locker.GetLock(&GlobalContext, &timeout).await?;
         *self.held.lock().unwrap() = Some((locker, lk));

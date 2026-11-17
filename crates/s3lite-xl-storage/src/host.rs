@@ -117,11 +117,11 @@ pub trait XlStorageHost: Send + Sync + 'static {
     /// Engine hook: migrates the `format.json` below `export` to the current version and returns its bytes and file
     /// info.
     /// The default reads the file as it is.
-    fn format_migrate(&self, export: &str) -> Result<(Vec<u8>, std::fs::Metadata)> {
-        crate::support::readFormatFile(export)
+    fn format_migrate(&self, export: &str, sys: &SysDirs) -> Result<(Vec<u8>, std::fs::Metadata)> {
+        crate::support::readFormatFile(export, sys)
     }
     /// Engine hook: moves the temporary area of the drive at `disk_path` aside on start-up (default: nothing).
-    fn cleanup_tmp(&self, _disk_path: &str) {}
+    fn cleanup_tmp(&self, _disk_path: &str, _sys: &SysDirs) {}
 }
 
 /// The host of library use and tests: the pre-start defaults, with a trace bus and OS counters of its own.

@@ -63,6 +63,11 @@ pub struct erasureObjects {
 }
 
 impl erasureObjects {
+    /// The system directory of this deployment.
+    pub fn sys(&self) -> &SysDirs {
+        &self.deps.sys
+    }
+
     // The getXxx fields are Go func fields; call sites use `er.getDisks()` as well as `(er.getDisks)()`.
     pub fn getDisks(&self) -> Vec<Option<Arc<dyn StorageAPI>>> {
         (self.getDisks)()

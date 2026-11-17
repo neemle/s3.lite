@@ -34,7 +34,7 @@ impl erasureServerPools {
         let mut lifecycleUpdatedAt = Timestamp::now(); // zero value
         let mut lr = objectlock::Retention::default();
         let mut rcfg: Option<replication::Config> = None;
-        if bucket != sysMetaBucket {
+        if bucket != self.sys().meta() {
             vc = Some(app().buckets.bucket_versioning_sys.Get(bucket).await?);
 
             // Check if the current bucket has a configured lifecycle policy

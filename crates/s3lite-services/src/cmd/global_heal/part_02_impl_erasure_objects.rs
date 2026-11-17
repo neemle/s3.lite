@@ -212,7 +212,7 @@ impl erasureObjects {
                 let mut lr: objectlock::Retention = objectlock::Retention::default();
                 let mut rcfg: Option<Arc<replication::Config>> = None;
 
-                if !isSysMetaBucketName(bucket) {
+                if !self.sys().is_meta_bucket(bucket) {
                     match self.deps.buckets.bucket_versioning_sys.Get(bucket).await {
                         Ok(v) => { vc = Some(Arc::new(v)); }
                         Err(err) => {
@@ -350,7 +350,9 @@ impl erasureObjects {
                     let send = send.clone();
                     let filterLifecycle = filterLifecycle.clone();
                     let tracker = tracker.clone();
+                    let sys = self.sys().clone();
                     Arc::new(move |bucket: String, mut entry: metaCacheEntry| {
+                        let sys = sys.clone();
                         let jt = jt.clone();
                         let ctx = ctx.clone();
                         let healInPool = healInPool.clone();
@@ -373,7 +375,7 @@ impl erasureObjects {
                             // We might land at .metacache, .trash, .multipart
                             // no need to heal them skip, only when bucket
                             // is '.minio.sys'
-                            if bucket == sysMetaBucket {
+                            if bucket == sys.meta() {
                                 if wildcard::Match("buckets/*/.metacache/*", &entry.name) {
                                     return;
                                 }

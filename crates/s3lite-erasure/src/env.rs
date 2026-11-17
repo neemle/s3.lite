@@ -22,6 +22,11 @@ pub trait EngineHost: Send + Sync + 'static {
     fn drive_max_timeout(&self) -> Duration {
         drive::Config::default().GetMaxTimeout()
     }
+    /// The system directory of this deployment (`.s3lite.sys` unless `S3LITE_SYS_DIR` says otherwise); the default is
+    /// the standard name.
+    fn sys_dirs(&self) -> SysDirs {
+        SysDirs::standard()
+    }
     /// Engine hook (`renameAll`): renames `src` to `dst`, creating the parent directories of `dst` below `base_dir`.
     /// The default is the plain filesystem call (a missing source is `FileNotFound`); the root supplies the
     /// drive's reliable rename with its error mapping.

@@ -42,7 +42,7 @@ impl erasureServerPools {
                 ..Default::default()
             };
 
-            derrs[i] = checkDelObjArgs(&ctx, bucket, &objects[i].ObjectName).err();
+            derrs[i] = checkDelObjArgs(&ctx, self.sys(), bucket, &objects[i].ObjectName).err();
             objSets.Add(&objects[i].ObjectName);
         }
 
@@ -216,7 +216,7 @@ impl erasureServerPools {
     // In-place changes address the exact version; new versions retain the normal
     // write placement and rewrite the data when it lives in a different pool.
     pub async fn prepareCopyObject(&self, ctx: &Ctx, srcBucket: &str, srcObject: &str, dstBucket: &str, dstObject: &str, srcInfo: &ObjectInfo, srcOpts: &ObjectOptions, dstOpts: &ObjectOptions) -> Result<copyObjectPlan> {
-        checkCopyObjArgs(ctx, dstBucket, dstObject)?;
+        checkCopyObjArgs(ctx, self.sys(), dstBucket, dstObject)?;
         let srcObject = encodeDirObject(srcObject);
         let dstObject = encodeDirObject(dstObject);
         let sameObject = isStringEqual(&pathJoin(&[srcBucket, &srcObject]), &pathJoin(&[dstBucket, &dstObject]));

@@ -9,6 +9,7 @@ use crate::prelude::*;
 use crate::madmin;
 use crate::s3_client::pkg::set;
 use s3lite_ctx::Ctx;
+use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 
 pub const healingTrackerFilename: &str = ".healing.bin";
 
@@ -19,6 +20,9 @@ pub struct healingTracker {
     pub disk: Option<Arc<dyn StorageAPI>>,
     #[serde(skip)]
     pub mu: Arc<parking_lot::RwLock<()>>,
+    // The system directory the tracker file lives in; set by `initHealingTracker` / `loadHealingTracker`.
+    #[serde(skip)]
+    pub sys: Option<SysDirs>,
 
     pub ID: String,
     pub PoolIndex: i64,
@@ -75,13 +79,13 @@ pub struct healingTracker {
 
 // loadHealingTracker will load the healing tracker from the supplied disk.
 // The disk ID will be validated against the loaded one.
-pub async fn loadHealingTracker(ctx: &Ctx, disk: Option<Arc<dyn StorageAPI>>) -> Result<healingTracker> {
+pub async fn loadHealingTracker(ctx: &Ctx, disk: Option<Arc<dyn StorageAPI>>, sys: &SysDirs) -> Result<healingTracker> {
     if disk.is_none() {
         return Err(anyhow!("loadHealingTracker: nil drive given"));
     }
     let disk = disk.unwrap();
     let diskID = disk.GetDiskID()?;
-    let b = disk.ReadAll(ctx, sysMetaBucket.to_string(),
+    let b = disk.ReadAll(ctx, sys.meta().to_string(),
         pathJoin(&[bucketMetaPrefix, healingTrackerFilename])).await?;
     let mut h = healingTracker::default();
     h.UnmarshalMsg(&b)?;
@@ -89,6 +93,7 @@ pub async fn loadHealingTracker(ctx: &Ctx, disk: Option<Arc<dyn StorageAPI>>) ->
         return Err(anyhow!("loadHealingTracker: drive id mismatch expected {}, got {}", h.ID, diskID));
     }
     h.disk = Some(disk);
+    h.sys = Some(sys.clone());
     h.ID = diskID;
     h.mu = Arc::new(parking_lot::RwLock::new(()));
     Ok(h)
@@ -102,8 +107,9 @@ pub fn newHealingTracker() -> healingTracker {
     }
 }
 
-pub fn initHealingTracker(disk: Arc<dyn StorageAPI>, healID: &str) -> healingTracker {
+pub fn initHealingTracker(disk: Arc<dyn StorageAPI>, healID: &str, sys: &SysDirs) -> healingTracker {
     let mut h = newHealingTracker();
+    h.sys = Some(sys.clone());
     let diskID = disk.GetDiskID().unwrap_or_default();
     h.disk = Some(disk.clone());
     h.ID = diskID;
@@ -197,9 +203,14 @@ impl healingTracker {
     }
 
 
+    // The system directory of the drive (set by `initHealingTracker` / `loadHealingTracker`, like `disk`).
+    pub fn sys_dirs(&self) -> &SysDirs {
+        self.sys.as_ref().expect("healing tracker without a system directory")
+    }
+
     // delete the tracker on disk.
     pub async fn delete(&self, ctx: &Ctx) -> Result<()> {
-        self.disk.as_ref().unwrap().Delete(ctx, sysMetaBucket.to_string(),
+        self.disk.as_ref().unwrap().Delete(ctx, self.sys_dirs().meta().to_string(),
             pathJoin(&[bucketMetaPrefix, healingTrackerFilename]),
             DeleteOptions {
                 Recursive: false,

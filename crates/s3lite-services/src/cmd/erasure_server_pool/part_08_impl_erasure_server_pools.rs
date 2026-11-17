@@ -25,8 +25,8 @@ impl erasureServerPools {
     pub async fn CopyObject(&self, ctx: &Ctx, srcBucket: &str, srcObject: &str, dstBucket: &str, dstObject: &str, srcInfo: ObjectInfo, srcOpts: ObjectOptions, dstOpts: ObjectOptions) -> Result<ObjectInfo> {
         let mut ctx = ctx.clone();
         let mut dstOpts = dstOpts;
-        checkCopyObjArgs(&ctx, srcBucket, srcObject)?;
-        checkCopyObjArgs(&ctx, dstBucket, dstObject)?;
+        checkCopyObjArgs(&ctx, self.sys(), srcBucket, srcObject)?;
+        checkCopyObjArgs(&ctx, self.sys(), dstBucket, dstObject)?;
 
         let srcObject = encodeDirObject(srcObject);
         let dstObject = encodeDirObject(dstObject);

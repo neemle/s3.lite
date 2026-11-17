@@ -37,9 +37,9 @@ use s3lite_xl_storage::host::XlStorageHost;
 
 // Depending on the disk type network or local, initialize storage API.
 /// The adapters behind `newStorageAPI` (the engine calls this through `EngineHost::new_storage_api`).
-pub fn newStorageAPIImpl(endpoint: Endpoint, opts: storageOpts, rpc: Arc<dyn RpcClientHost>, xl: Arc<dyn XlStorageHost>) -> Result<Arc<dyn StorageAPI>> {
+pub fn newStorageAPIImpl(endpoint: Endpoint, opts: storageOpts, rpc: Arc<dyn RpcClientHost>, xl: Arc<dyn XlStorageHost>, sys: SysDirs) -> Result<Arc<dyn StorageAPI>> {
     if endpoint.IsLocal {
-        let storage = newXLStorage(endpoint, opts.cleanUp, xl)?;
+        let storage = newXLStorage(endpoint, opts.cleanUp, xl, sys)?;
         return Ok(newXLStorageDiskIDCheck(storage, opts.healthCheck));
     }
 

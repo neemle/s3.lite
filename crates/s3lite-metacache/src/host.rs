@@ -16,6 +16,7 @@ use super::cmd::{listPathOptions, metaCacheEntry};
 use crate::internal::bucket::{lifecycle, object::lock, versioning};
 use s3lite_ctx::Ctx;
 use s3lite_types::reloc::usage_cache::replicationConfig;
+use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 use std::sync::Arc;
 
 /// The bucket configuration a listing consults: what `listPathOptions::setBucketMeta` loads once per listing.
@@ -45,6 +46,10 @@ pub enum DeleteAllSupport {
 /// What the listing cache needs from the running server. Every method has the pre-start default documented in the module.
 #[async_trait::async_trait]
 pub trait MetacacheHost: Send + Sync + 'static {
+    /// The system directory of this deployment (the volume the cache blocks live below); default: the standard name.
+    fn sys_dirs(&self) -> SysDirs {
+        SysDirs::standard()
+    }
     /// `serverDebugLog`: print listing debug output to the console.
     fn debug_log(&self) -> bool {
         false

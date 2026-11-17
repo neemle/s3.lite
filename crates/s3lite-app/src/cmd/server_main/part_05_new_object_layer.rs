@@ -27,6 +27,21 @@ use super::*;
 
 // Initialize object layer with the supplied disks, objectLayer is nil upon any error.
 pub async fn newObjectLayer(app: &'static AppState, ctx: &Ctx, endpointServerPools: EndpointServerPools) -> Result<Arc<dyn ObjectLayer>> {
-    let parts = newErasureServerPools(ctx, endpointServerPools, ObjectLayerDeps::from_state(app)).await?;
+    let deps = ObjectLayerDeps::from_state(app);
+    refuseForeignVolumes(&endpointServerPools, &deps.sys)?;
+    let parts = newErasureServerPools(ctx, endpointServerPools, deps).await?;
     Ok(parts.install(app))
+}
+
+// A local drive that holds a volume formatted under another known system directory name (for example an upstream volume
+// `.minio.sys` while the server runs with the default `.s3lite.sys`) is refused before anything is written: the
+// operator has to set S3LITE_SYS_DIR, the drive is never formatted anew behind the back of the existing data.
+pub fn refuseForeignVolumes(pools: &EndpointServerPools, sys: &SysDirs) -> Result<()> {
+    for path in pools.LocalDisksPaths() {
+        let root = std::path::Path::new(&path);
+        if let Some(found) = s3lite_kernel::domain::kernel::sysdirs::foreign_format(root, sys) {
+            return Err(anyhow!(s3lite_kernel::domain::kernel::sysdirs::foreign_format_message(root, found, sys)));
+        }
+    }
+    Ok(())
 }
