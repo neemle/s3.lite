@@ -113,26 +113,31 @@ pub mod errgroup {
             let errs = self.errs.clone();
             let limiter = self.limiter.clone();
             let fut = f.run();
-            let h = tokio::spawn(async move {
-                let _permit = match &limiter {
-                    Some(l) => Some(l.clone().acquire_owned().await),
-                    None => None,
-                };
-                let res = {
-                    use futures::FutureExt;
-                    std::panic::AssertUnwindSafe(fut)
-                        .catch_unwind()
-                        .await
-                        .unwrap_or_else(|_| Err(anyhow!("errgroup: task panicked")))
-                };
-                if let Err(e) = res {
-                    let mut g = errs.lock();
-                    if index < g.len() {
-                        g[index] = Some(e);
-                    }
-                }
-            });
+            let h = tokio::spawn(runGroupTask(fut, limiter, errs, index));
             self.tasks.lock().push(h);
+        }
+    }
+
+    /// Runs one Group task under the concurrency limit; a panic or an error lands in `errs[index]`.
+    async fn runGroupTask(
+        fut: impl std::future::Future<Output = Result<()>>,
+        limiter: Option<std::sync::Arc<tokio::sync::Semaphore>>,
+        errs: std::sync::Arc<parking_lot::Mutex<Vec<Option<Error>>>>,
+        index: usize,
+    ) {
+        use futures::FutureExt;
+        let _permit = match &limiter {
+            Some(l) => Some(l.clone().acquire_owned().await),
+            None => None,
+        };
+        let res = std::panic::AssertUnwindSafe(fut)
+            .catch_unwind()
+            .await
+            .unwrap_or_else(|_| Err(anyhow!("errgroup: task panicked")));
+        if let Err(e) = res
+            && let Some(slot) = errs.lock().get_mut(index)
+        {
+            *slot = Some(e);
         }
     }
 }

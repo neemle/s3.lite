@@ -185,44 +185,7 @@ where
 
     let (c, rx) = tokio::sync::oneshot::channel::<ioret<V>>();
     let wctx = ctx.clone();
-    tokio::spawn(async move {
-        // work() runs on a goroutine of its own, so a panic inside it is
-        // reachable by no recover() the caller can install: net/http and
-        // internal/grid each recover only on the goroutine they own. Left
-        // unhandled it terminates the entire process, which turns any
-        // malformed internode payload that trips a bug in work() into a
-        // remote node kill. Convert it to an error, the way the grid and HTTP
-        // request boundaries already do, and leave the stack on stderr so the
-        // underlying bug stays diagnosable.
-        let r = std::panic::AssertUnwindSafe(async move { work(wctx).await }).catch_unwind().await;
-        match r {
-            Err(r) => {
-                // Only the first few stacks are dumped. The panic is by
-                // definition reachable from untrusted input, so writing a full
-                // stack per occurrence would trade a node kill for unbounded
-                // log amplification - one small request each. The error below
-                // is returned every time regardless, so the caller's own
-                // (rate-limited) logging still sees each occurrence.
-                let msg = if let Some(s) = r.downcast_ref::<&str>() {
-                    s.to_string()
-                } else if let Some(s) = r.downcast_ref::<String>() {
-                    s.clone()
-                } else {
-                    "unknown panic".to_string()
-                };
-                if deadlineWorkPanics.fetch_add(1, Ordering::SeqCst) + 1 <= maxDeadlineWorkPanicStacks {
-                    eprintln!("panic in deadline-bounded work: {}\n{}\n", msg, std::backtrace::Backtrace::force_capture());
-                }
-                let _ = c.send(ioret { val: None, err: Some(anyhow!("panic in deadline-bounded work: {}", msg)) });
-            }
-            Ok(Ok(v)) => {
-                let _ = c.send(ioret { val: Some(v), err: None });
-            }
-            Ok(Err(e)) => {
-                let _ = c.send(ioret { val: None, err: Some(e) });
-            }
-        }
-    });
+    tokio::spawn(runDeadlineWork(work, wctx, c));
 
     let res = tokio::select! {
         v = rx => into_result(v),
@@ -231,6 +194,52 @@ where
     };
     ctx.cancel();
     res
+}
+
+// runDeadlineWork runs `work` on its own task and sends the outcome on `c`.
+async fn runDeadlineWork<V, F, Fut>(work: F, wctx: CancellationToken, c: tokio::sync::oneshot::Sender<ioret<V>>)
+where
+    F: FnOnce(CancellationToken) -> Fut,
+    Fut: Future<Output = Result<V>>,
+{
+    // work() runs on a goroutine of its own, so a panic inside it is
+    // reachable by no recover() the caller can install: net/http and
+    // internal/grid each recover only on the goroutine they own. Left
+    // unhandled it terminates the entire process, which turns any
+    // malformed internode payload that trips a bug in work() into a
+    // remote node kill. Convert it to an error, the way the grid and HTTP
+    // request boundaries already do, and leave the stack on stderr so the
+    // underlying bug stays diagnosable.
+    let r = std::panic::AssertUnwindSafe(async move { work(wctx).await }).catch_unwind().await;
+    let out = match r {
+        Err(r) => reportDeadlineWorkPanic(&*r),
+        Ok(Ok(v)) => ioret { val: Some(v), err: None },
+        Ok(Err(e)) => ioret { val: None, err: Some(e) },
+    };
+    let _ = c.send(out);
+}
+
+// reportDeadlineWorkPanic dumps the stack of a work panic (rate limited) and converts it to the caller's error.
+fn reportDeadlineWorkPanic<V>(r: &(dyn std::any::Any + Send)) -> ioret<V> {
+    // Only the first few stacks are dumped. The panic is by
+    // definition reachable from untrusted input, so writing a full
+    // stack per occurrence would trade a node kill for unbounded
+    // log amplification - one small request each. The error below
+    // is returned every time regardless, so the caller's own
+    // (rate-limited) logging still sees each occurrence.
+    let msg = if let Some(s) = r.downcast_ref::<&str>() {
+        s.to_string()
+    } else if let Some(s) = r.downcast_ref::<String>() {
+        s.clone()
+    } else {
+        "unknown panic".to_string()
+    };
+    if deadlineWorkPanics.fetch_add(1, Ordering::SeqCst) + 1 <= maxDeadlineWorkPanicStacks {
+        eprintln!("panic in deadline-bounded work: {}
+{}
+", msg, std::backtrace::Backtrace::force_capture());
+    }
+    ioret { val: None, err: Some(anyhow!("panic in deadline-bounded work: {}", msg)) }
 }
 
 // into_result unpacks what the work task sent; a dropped sender means the task was torn down before it answered.

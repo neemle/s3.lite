@@ -68,6 +68,27 @@ pub fn io_Pipe() -> (io_PipeReader, io_PipeWriter) {
     (io_PipeReader { p: p.clone() }, io_PipeWriter { p })
 }
 
+impl pipeState {
+    // take_data - moves up to buf.len() pending bytes into buf and clears has_data once drained.
+    fn take_data(&mut self, buf: &mut [u8]) -> usize {
+        let n = std::cmp::min(buf.len(), self.data.len());
+        buf[..n].copy_from_slice(&self.data[..n]);
+        self.data.drain(..n);
+        if self.data.is_empty() {
+            self.has_data = false;
+        }
+        n
+    }
+}
+
+// writerEndResult - what a reader sees once the writer side is closed: EOF or the writer's error.
+fn writerEndResult(werr: &Option<String>) -> std::io::Result<usize> {
+    match werr {
+        None => Ok(0), // io.EOF
+        Some(e) => Err(std::io::Error::other(e.clone())),
+    }
+}
+
 impl io_PipeReader {
     pub fn Read(&self, buf: &mut [u8]) -> std::io::Result<usize> {
         let (m, cv) = &*self.p;
@@ -77,20 +98,12 @@ impl io_PipeReader {
                 return Err(std::io::Error::new(std::io::ErrorKind::BrokenPipe, e.clone()));
             }
             if s.has_data {
-                let n = std::cmp::min(buf.len(), s.data.len());
-                buf[..n].copy_from_slice(&s.data[..n]);
-                s.data.drain(..n);
-                if s.data.is_empty() {
-                    s.has_data = false;
-                }
+                let n = s.take_data(buf);
                 cv.notify_all();
                 return Ok(n);
             }
             if let Some(w) = &s.werr {
-                return match w {
-                    None => Ok(0), // io.EOF
-                    Some(e) => Err(std::io::Error::other(e.clone())),
-                };
+                return writerEndResult(w);
             }
             s = blocking(|| cv.wait(s).unwrap());
         }

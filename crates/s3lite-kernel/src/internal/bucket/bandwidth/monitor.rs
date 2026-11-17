@@ -66,18 +66,22 @@ pub mod rate {
                 st.0 -= n as f64;
                 if st.0 < 0.0 { -st.0 / self.limit } else { 0.0 }
             };
-            if wait > 0.0 {
-                tokio::select! {
-                    _ = tokio::time::sleep(std::time::Duration::from_secs_f64(wait)) => {}
-                    _ = ctx.cancelled() => {
-                        // give back reserved tokens
-                        let mut st = self.state.lock();
-                        st.0 += n as f64;
-                        return Err(anyhow!("context canceled"));
-                    }
+            self.sleepOrGiveBack(ctx, wait, n).await
+        }
+
+        /// Sleeps `wait` seconds; when `ctx` is canceled first the `n` reserved tokens are given back.
+        async fn sleepOrGiveBack(&self, ctx: &CancellationToken, wait: f64, n: i64) -> Result<()> {
+            if wait <= 0.0 {
+                return Ok(());
+            }
+            tokio::select! {
+                _ = tokio::time::sleep(std::time::Duration::from_secs_f64(wait)) => Ok(()),
+                _ = ctx.cancelled() => {
+                    // give back reserved tokens
+                    self.state.lock().0 += n as f64;
+                    Err(anyhow!("context canceled"))
                 }
             }
-            Ok(())
         }
     }
 }

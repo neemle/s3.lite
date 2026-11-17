@@ -138,44 +138,31 @@ fn parseEllipsesRange(pattern: &str) -> Result<Vec<String>> {
     let inner = &pattern[1..pattern.len() - 1];
     let (first, second) = inner.split_once(ellipses).unwrap_or((inner, ""));
     let parts = [first, second];
-    let mut hexadecimal = false;
-    let start = match parseUintGo(parts[0], 10) {
-        Ok(v) => v,
-        Err(_) => {
-            // Look for hexadecimal conversions if any.
-            let v = parseUintGo(parts[0], 16)?;
-            hexadecimal = true;
-            v
-        }
-    };
-    let end = match parseUintGo(parts[1], 10) {
-        Ok(v) => v,
-        Err(_) => {
-            let v = parseUintGo(parts[1], 16)?;
-            hexadecimal = true;
-            v
-        }
-    };
+    let (start, startHex) = parseDecimalOrHex(parts[0])?;
+    let (end, endHex) = parseDecimalOrHex(parts[1])?;
     if start > end {
         return Err(anyhow!("incorrect range start {} cannot be bigger than end {}", start, end));
     }
     let padded = (parts[0].starts_with('0') && parts[0].len() > 1) || parts[1].starts_with('0');
-    let width = parts[1].len();
-    let mut seq: Vec<String> = Vec::new();
-    let mut i = start;
-    loop {
-        seq.push(match (padded, hexadecimal) {
-            (true, true) => format!("{:0width$x}", i, width = width),
-            (true, false) => format!("{:0width$}", i, width = width),
-            (false, true) => format!("{:x}", i),
-            (false, false) => format!("{}", i),
-        });
-        if i == end {
-            break;
-        }
-        i += 1;
+    Ok((start..=end).map(|i| formatRangeValue(i, padded, startHex || endHex, parts[1].len())).collect())
+}
+
+/// Parses a range bound as decimal first, then as hexadecimal; the flag tells that hexadecimal was needed.
+fn parseDecimalOrHex(s: &str) -> Result<(u64, bool)> {
+    match parseUintGo(s, 10) {
+        Ok(v) => Ok((v, false)),
+        // Look for hexadecimal conversions if any.
+        Err(_) => Ok((parseUintGo(s, 16)?, true)),
     }
-    Ok(seq)
+}
+
+fn formatRangeValue(i: u64, padded: bool, hexadecimal: bool, width: usize) -> String {
+    match (padded, hexadecimal) {
+        (true, true) => format!("{:0width$x}", i, width = width),
+        (true, false) => format!("{:0width$}", i, width = width),
+        (false, true) => format!("{:x}", i),
+        (false, false) => format!("{}", i),
+    }
 }
 
 /// FindEllipsesPatterns finds all ellipses patterns, recursively and parses the ranges numerically.

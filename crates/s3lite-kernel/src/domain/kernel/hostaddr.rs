@@ -105,6 +105,30 @@ fn lastOctet(ip: &IpAddr) -> u8 {
     }
 }
 
+/// sort.Slice less function of `sortIPs`: descending by last octet, loopback last.
+fn ipLess(a: &IpAddr, b: &IpAddr) -> bool {
+    // This case is needed when all ips in the list
+    // have same last octets, Following just ensures that
+    // 127.0.0.1 is moved to the end of the list.
+    if a.is_loopback() {
+        return false;
+    }
+    if b.is_loopback() {
+        return true;
+    }
+    lastOctet(a) > lastOctet(b)
+}
+
+fn ipOrdering(a: &IpAddr, b: &IpAddr) -> std::cmp::Ordering {
+    if ipLess(a, b) {
+        std::cmp::Ordering::Less
+    } else if ipLess(b, a) {
+        std::cmp::Ordering::Greater
+    } else {
+        std::cmp::Ordering::Equal
+    }
+}
+
 pub fn sortIPs(ipList: Vec<String>) -> Vec<String> {
     if ipList.len() == 1 {
         return ipList;
@@ -113,44 +137,16 @@ pub fn sortIPs(ipList: Vec<String>) -> Vec<String> {
     let mut ipV4s: Vec<IpAddr> = Vec::new();
     let mut nonIPs: Vec<String> = Vec::new();
     for ip in &ipList {
-        let nip = ip.parse::<IpAddr>().ok();
-        if let Some(nip) = nip {
-            ipV4s.push(nip);
-        } else {
-            nonIPs.push(ip.clone());
+        match ip.parse::<IpAddr>() {
+            Ok(nip) => ipV4s.push(nip),
+            Err(_) => nonIPs.push(ip.clone()),
         }
     }
 
-    // sort.Slice less function
-    let less = |a: &IpAddr, b: &IpAddr| -> bool {
-        // This case is needed when all ips in the list
-        // have same last octets, Following just ensures that
-        // 127.0.0.1 is moved to the end of the list.
-        if a.is_loopback() {
-            return false;
-        }
-        if b.is_loopback() {
-            return true;
-        }
-        lastOctet(a) > lastOctet(b)
-    };
-    ipV4s.sort_by(|a, b| {
-        if less(a, b) {
-            std::cmp::Ordering::Less
-        } else if less(b, a) {
-            std::cmp::Ordering::Greater
-        } else {
-            std::cmp::Ordering::Equal
-        }
-    });
-
-    let mut ips: Vec<String> = Vec::new();
-    for ip in &ipV4s {
-        ips.push(ip.to_string());
-    }
+    ipV4s.sort_by(ipOrdering);
 
     let mut out = nonIPs;
-    out.extend(ips);
+    out.extend(ipV4s.iter().map(|ip| ip.to_string()));
     out
 }
 

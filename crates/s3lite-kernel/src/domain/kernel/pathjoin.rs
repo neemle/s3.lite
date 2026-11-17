@@ -53,33 +53,22 @@ pub fn pathNeedsClean(path: &[u8]) -> bool {
     }
 
     while r < n {
-        if path[r] > 127 {
-            // Non ascii.
+        if pathElementNeedsClean(path, r) {
             return true;
-        } else if path[r] == b'/' {
-            // multiple / elements
-            return true;
-        } else if path[r] == b'.' && (r + 1 == n || path[r + 1] == b'/') {
-            // . element - assume it has to be cleaned.
-            return true;
-        } else if path[r] == b'.' && path[r + 1] == b'.' && (r + 2 == n || path[r + 2] == b'/') {
-            // .. element: remove to last / - assume it has to be cleaned.
-            return true;
-        } else {
-            // real path element.
-            // add slash if needed
-            if (rooted && w != 1) || (!rooted && w != 0) {
-                w += 1;
-            }
-            // copy element
-            while r < n && path[r] != b'/' {
-                w += 1;
-                r += 1;
-            }
-            // allow one slash, not at end
-            if r < n - 1 && path[r] == b'/' {
-                r += 1;
-            }
+        }
+        // real path element.
+        // add slash if needed
+        if (rooted && w != 1) || (!rooted && w != 0) {
+            w += 1;
+        }
+        // copy element
+        while r < n && path[r] != b'/' {
+            w += 1;
+            r += 1;
+        }
+        // allow one slash, not at end
+        if r < n - 1 && path[r] == b'/' {
+            r += 1;
         }
     }
 
@@ -89,4 +78,17 @@ pub fn pathNeedsClean(path: &[u8]) -> bool {
     }
 
     false
+}
+
+/// Whether the element starting at `r` is one that path.Clean would change (see `pathNeedsClean`).
+fn pathElementNeedsClean(path: &[u8], r: usize) -> bool {
+    let n = path.len();
+    // Non ascii.
+    path[r] > 127
+        // multiple / elements
+        || path[r] == b'/'
+        // . element - assume it has to be cleaned.
+        || (path[r] == b'.' && (r + 1 == n || path[r + 1] == b'/'))
+        // .. element: remove to last / - assume it has to be cleaned.
+        || (path[r] == b'.' && path[r + 1] == b'.' && (r + 2 == n || path[r + 2] == b'/'))
 }

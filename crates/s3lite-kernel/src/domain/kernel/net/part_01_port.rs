@@ -209,22 +209,11 @@ pub fn ParseHost(s: &str) -> Result<Host> {
     if s.is_empty() {
         return Err(anyhow!("invalid argument"));
     }
-    let mut port = Port(0);
-    let mut isPortSet = false;
-    let mut host: String;
-    match SplitHostPort(s) {
-        Err(err) => {
-            if !err.to_string().contains("missing port in address") {
-                return Err(err);
-            }
-            host = s.to_string();
-        }
-        Ok((h, portStr)) => {
-            port = ParsePort(&portStr)?;
-            isPortSet = true;
-            host = h;
-        }
-    }
+    let (mut host, port) = match SplitHostPort(s) {
+        Err(err) if err.to_string().contains("missing port in address") => (s.to_string(), None),
+        Err(err) => return Err(err),
+        Ok((h, portStr)) => (h, Some(ParsePort(&portStr)?)),
+    };
     if !host.is_empty() {
         host = trimIPv6(&host)?;
     }
@@ -240,8 +229,8 @@ pub fn ParseHost(s: &str) -> Result<Host> {
     }
     Ok(Host {
         Name: host,
-        Port: port,
-        IsPortSet: isPortSet,
+        Port: port.unwrap_or(Port(0)),
+        IsPortSet: port.is_some(),
     })
 }
 
