@@ -54,7 +54,7 @@ pub fn WithNPeers(nerrs: usize) -> NotificationGroup {
     }
     let wk = workers::New(nerrs as i32).ok().map(Arc::new);
     NotificationGroup {
-        errs: Arc::new(parking_lot::Mutex::new((0..nerrs).map(|_| NotificationPeerErr::default()).collect())),
+        errs: Arc::new(parking_lot::Mutex::new(default_vec(nerrs))),
         workers: wk,
         retryCount: 3,
     }
@@ -73,7 +73,7 @@ pub fn WithNPeersThrottled(nerrs: usize, wks: usize) -> NotificationGroup {
     }
     let wk = workers::New(wks as i32).ok().map(Arc::new);
     NotificationGroup {
-        errs: Arc::new(parking_lot::Mutex::new((0..nerrs).map(|_| NotificationPeerErr::default()).collect())),
+        errs: Arc::new(parking_lot::Mutex::new(default_vec(nerrs))),
         workers: wk,
         retryCount: 3,
     }

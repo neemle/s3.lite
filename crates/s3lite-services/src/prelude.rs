@@ -21,3 +21,8 @@ pub use crate::internal::logger::ReqInfoPtr as _;
 // hash::Reader nil-pointer method forwards (Option<Arc<Reader>>.Size() / .ActualSize()).
 pub use crate::internal::hash::ReaderPtr as _;
 // Go `time.Duration` methods (Seconds, Milliseconds, ...) on std/chrono durations.
+
+/// `n` default-initialised slots, one per peer or drive (for the per-index result vectors of the fan-out calls).
+pub fn default_vec<T: Default>(n: usize) -> Vec<T> {
+    std::iter::repeat_with(T::default).take(n).collect()
+}

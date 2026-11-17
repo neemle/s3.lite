@@ -39,12 +39,11 @@ pub fn compressionIndexEncrypter(
     })
 }
 
-#[async_trait::async_trait]
+#[expect(async_fn_in_trait, reason = "only implemented for ObjectInfo and never used as a trait object")]
 pub trait ObjectInfoCompressionIndex {
     async fn compressionIndexDecrypt(&self, input: &[u8], h: &HeaderMap) -> Result<Vec<u8>>;
 }
 
-#[async_trait::async_trait]
 impl ObjectInfoCompressionIndex for ObjectInfo {
     // compressionIndexDecrypt reverses compressionIndexEncrypter.
     async fn compressionIndexDecrypt(&self, input: &[u8], h: &HeaderMap) -> Result<Vec<u8>> {

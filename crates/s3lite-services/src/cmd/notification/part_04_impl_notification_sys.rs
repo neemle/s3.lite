@@ -20,7 +20,7 @@ impl NotificationSys {
     // GetLocks - makes GetLocks RPC call on all peers.
     pub async fn GetLocks(&self, ctx: &Ctx, r: &http::Request) -> Vec<Option<PeerLocks>> {
         let sys = self;
-        let locksResp: Arc<Mutex<Vec<Option<PeerLocks>>>> = Arc::new(Mutex::new((0..sys.peerClients.len()).map(|_| None).collect()));
+        let locksResp: Arc<Mutex<Vec<Option<PeerLocks>>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
         let g = errgroup::WithNErrs(sys.peerClients.len());
         for (index, client) in sys.peerClients.iter().enumerate() {
             let client = client.clone();
@@ -109,7 +109,7 @@ impl NotificationSys {
     pub async fn GetClusterAllBucketStats(&self, ctx: &Ctx) -> Vec<BucketStatsMap> {
         let sys = self;
         let ng = WithNPeers(sys.peerClients.len()).WithRetries(1);
-        let replicationStats: Arc<Mutex<Vec<BucketStatsMap>>> = Arc::new(Mutex::new((0..sys.peerClients.len()).map(|_| BucketStatsMap::default()).collect()));
+        let replicationStats: Arc<Mutex<Vec<BucketStatsMap>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
         for (index, client) in sys.peerClients.iter().enumerate() {
             let client = client.clone();
             let (c, ctx2, replicationStats2) = (client.clone(), ctx.clone(), replicationStats.clone());
@@ -154,7 +154,7 @@ impl NotificationSys {
     pub async fn GetClusterBucketStats(&self, ctx: &Ctx, bucketName: &str) -> Vec<BucketStats> {
         let sys = self;
         let ng = WithNPeers(sys.peerClients.len()).WithRetries(1);
-        let bucketStats: Arc<Mutex<Vec<BucketStats>>> = Arc::new(Mutex::new((0..sys.peerClients.len()).map(|_| BucketStats::default()).collect()));
+        let bucketStats: Arc<Mutex<Vec<BucketStats>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
         for (index, client) in sys.peerClients.iter().enumerate() {
             let client = client.clone();
             let (c, ctx2, bucketName2, bucketStats2) = (client.clone(), ctx.clone(), bucketName.to_string(), bucketStats.clone());
@@ -192,7 +192,7 @@ impl NotificationSys {
     pub async fn GetClusterSiteMetrics(&self, ctx: &Ctx) -> Vec<SRMetricsSummary> {
         let sys = self;
         let ng = WithNPeers(sys.peerClients.len()).WithRetries(1);
-        let siteStats: Arc<Mutex<Vec<SRMetricsSummary>>> = Arc::new(Mutex::new((0..sys.peerClients.len()).map(|_| SRMetricsSummary::default()).collect()));
+        let siteStats: Arc<Mutex<Vec<SRMetricsSummary>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
         for (index, client) in sys.peerClients.iter().enumerate() {
             let client = client.clone();
             let (c, ctx2, siteStats2) = (client.clone(), ctx.clone(), siteStats.clone());
@@ -353,7 +353,7 @@ impl NotificationSys {
     // GetCPUs - Get all CPU information.
     pub async fn GetCPUs(&self, ctx: &Ctx) -> Vec<madmin::CPUs> {
         let sys = self;
-        let reply: Arc<Mutex<Vec<madmin::CPUs>>> = Arc::new(Mutex::new((0..sys.peerClients.len()).map(|_| madmin::CPUs::default()).collect()));
+        let reply: Arc<Mutex<Vec<madmin::CPUs>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
 
         let g = errgroup::WithNErrs(sys.peerClients.len());
         for (index, client) in sys.peerClients.iter().enumerate() {

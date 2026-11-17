@@ -20,8 +20,8 @@ impl NotificationSys {
     // GetLastDayTierStats fetches per-tier stats of the last 24hrs from all peers
     pub async fn GetLastDayTierStats(&self, ctx: &Ctx) -> DailyAllTierStats {
         let sys = self;
-        let errs: Arc<Mutex<Vec<Option<Error>>>> = Arc::new(Mutex::new((0..sys.allPeerClients.len()).map(|_| None).collect()));
-        let lastDayStats: Arc<Mutex<Vec<DailyAllTierStats>>> = Arc::new(Mutex::new((0..sys.allPeerClients.len()).map(|_| DailyAllTierStats::default()).collect()));
+        let errs: Arc<Mutex<Vec<Option<Error>>>> = Arc::new(Mutex::new(default_vec(sys.allPeerClients.len())));
+        let lastDayStats: Arc<Mutex<Vec<DailyAllTierStats>>> = Arc::new(Mutex::new(default_vec(sys.allPeerClients.len())));
         let mut wg = tokio::task::JoinSet::new();
         for index in 0..sys.peerClients.len() {
             if sys.peerClients[index].is_none() {
@@ -58,7 +58,7 @@ impl NotificationSys {
     pub async fn GetReplicationMRF(&self, ctx: &Ctx, bucket: &str, node: &str) -> Result<mpsc::Receiver<madmin::ReplicationMRF>> {
         let sys = self;
         let g = errgroup::WithNErrs(sys.peerClients.len());
-        let peerChannels: Arc<Mutex<Vec<Option<mpsc::Receiver<madmin::ReplicationMRF>>>>> = Arc::new(Mutex::new((0..sys.peerClients.len()).map(|_| None).collect()));
+        let peerChannels: Arc<Mutex<Vec<Option<mpsc::Receiver<madmin::ReplicationMRF>>>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
         for (index, client) in sys.peerClients.iter().enumerate() {
             let Some(client) = client else {
                 continue;

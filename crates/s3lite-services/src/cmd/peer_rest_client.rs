@@ -19,7 +19,7 @@ use super::metacache::metacache;
 
 pub use s3lite_rpc_client::cmd::peer_rest_client::*;
 
-#[async_trait::async_trait]
+#[expect(async_fn_in_trait, reason = "only implemented by peerRESTClient and never used as a trait object")]
 pub trait peerRESTClientRoot {
     // GetLocks - fetch older locks for a remote node.
     async fn GetLocks(&self, ctx: &grid::Ctx) -> Result<HashMap<String, Vec<lockRequesterInfo>>>;
@@ -42,7 +42,6 @@ pub trait peerRESTClientRoot {
     async fn GetLastDayTierStats(&self, ctx: &grid::Ctx) -> Result<DailyAllTierStats>;
 }
 
-#[async_trait::async_trait]
 impl peerRESTClientRoot for peerRESTClient {
     // GetLocks - fetch older locks for a remote node.
     async fn GetLocks(&self, ctx: &grid::Ctx) -> Result<HashMap<String, Vec<lockRequesterInfo>>> {

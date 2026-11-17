@@ -24,7 +24,7 @@ pub struct fanOutOptions {
 // based on the incoming fan-out request, a context cancellation by the caller
 // would ensure all fan-out operations are canceled.
 pub async fn fanOutPutObject(buckets: &BucketsState, ctx: &Ctx, bucket: &str, objectAPI: Arc<dyn ObjectLayer>, fanOutEntries: &[s3c::PutObjectFanOutEntry], fanOutBuf: &[u8], opts: &fanOutOptions) -> (Vec<ObjectInfo>, Vec<Option<Error>>) {
-    let mut errs: Vec<Option<Error>> = (0..fanOutEntries.len()).map(|_| None).collect();
+    let mut errs: Vec<Option<Error>> = default_vec(fanOutEntries.len());
     let mut objInfos: Vec<ObjectInfo> = vec![ObjectInfo::default(); fanOutEntries.len()];
 
     // wg.Add(1); go func(idx int, req ...) { defer wg.Done() ... }(i, req)

@@ -20,7 +20,7 @@ impl NotificationSys {
     pub async fn StorageInfo(&self, ctx: &Ctx, objLayer: &dyn ObjectLayer, metrics: bool) -> StorageInfo {
         let sys = self;
         let mut storageInfo = StorageInfo::default();
-        let replies: Arc<Mutex<Vec<StorageInfo>>> = Arc::new(Mutex::new((0..sys.peerClients.len()).map(|_| StorageInfo::default()).collect()));
+        let replies: Arc<Mutex<Vec<StorageInfo>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
 
         let mut wg = tokio::task::JoinSet::new();
         for (i, client) in sys.peerClients.iter().enumerate() {
@@ -62,7 +62,7 @@ impl NotificationSys {
     // ServerInfo - calls ServerInfo RPC call on all peers.
     pub async fn ServerInfo(&self, ctx: &Ctx, metrics: bool) -> Vec<madmin::ServerProperties> {
         let sys = self;
-        let reply: Arc<Mutex<Vec<madmin::ServerProperties>>> = Arc::new(Mutex::new((0..sys.peerClients.len()).map(|_| madmin::ServerProperties::default()).collect()));
+        let reply: Arc<Mutex<Vec<madmin::ServerProperties>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
         let mut wg = tokio::task::JoinSet::new();
         for (i, client) in sys.peerClients.iter().enumerate() {
             let Some(client) = client else {

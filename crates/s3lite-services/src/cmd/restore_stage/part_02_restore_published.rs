@@ -164,7 +164,7 @@ impl erasureObjects {
             return (None, Some(toObjectErr(ErasureError::WriteQuorum.into(), &[bucket, object])));
         }
 
-        let mut errs: Vec<Option<Error>> = (0..n).map(|_| None).collect();
+        let mut errs: Vec<Option<Error>> = default_vec(n);
         let mut olds: Vec<String> = vec![String::new(); n];
         let mut wg = Vec::new();
         let sys = self.sys().clone();

@@ -20,7 +20,7 @@ impl NotificationSys {
     // GetBandwidthReports - gets the bandwidth report from all nodes including self.
     pub async fn GetBandwidthReports(&self, ctx: &Ctx, buckets: &[String]) -> bandwidth::BucketBandwidthReport {
         let sys = self;
-        let reports: Arc<Mutex<Vec<Option<bandwidth::BucketBandwidthReport>>>> = Arc::new(Mutex::new((0..sys.peerClients.len()).map(|_| None).collect()));
+        let reports: Arc<Mutex<Vec<Option<bandwidth::BucketBandwidthReport>>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
         let g = errgroup::WithNErrs(sys.peerClients.len());
         for index in 0..sys.peerClients.len() {
             if sys.peerClients[index].is_none() {
@@ -122,7 +122,7 @@ impl NotificationSys {
         let sys = self;
         // TODO(port): `if sys == nil { return nil }` -- &self cannot be nil
         let g = errgroup::WithNErrs(sys.peerClients.len());
-        let peerChannels: Arc<Mutex<Vec<Option<mpsc::Receiver<MetricV2>>>>> = Arc::new(Mutex::new((0..sys.peerClients.len()).map(|_| None).collect()));
+        let peerChannels: Arc<Mutex<Vec<Option<mpsc::Receiver<MetricV2>>>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
         for index in 0..sys.peerClients.len() {
             let (client, ctx2, peerChannels2) = (sys.peerClients[index].clone(), ctx.clone(), peerChannels.clone());
             g.Go(async move {
@@ -143,7 +143,7 @@ impl NotificationSys {
         let sys = self;
         // TODO(port): `if sys == nil { return nil }` -- &self cannot be nil
         let g = errgroup::WithNErrs(sys.peerClients.len());
-        let peerChannels: Arc<Mutex<Vec<Option<mpsc::Receiver<MetricV2>>>>> = Arc::new(Mutex::new((0..sys.peerClients.len()).map(|_| None).collect()));
+        let peerChannels: Arc<Mutex<Vec<Option<mpsc::Receiver<MetricV2>>>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
         for index in 0..sys.peerClients.len() {
             let (client, ctx2, peerChannels2) = (sys.peerClients[index].clone(), ctx.clone(), peerChannels.clone());
             g.Go(async move {
@@ -201,7 +201,7 @@ impl NotificationSys {
             // For single node erasure setup.
             return Vec::new();
         }
-        let results: Arc<Mutex<Vec<madmin::NetperfNodeResult>>> = Arc::new(Mutex::new((0..length).map(|_| madmin::NetperfNodeResult::default()).collect()));
+        let results: Arc<Mutex<Vec<madmin::NetperfNodeResult>>> = Arc::new(Mutex::new(default_vec(length)));
 
         let mut scheme = "http";
         if self.app.rt.is_tls.load(std::sync::atomic::Ordering::SeqCst) {
@@ -263,7 +263,7 @@ impl NotificationSys {
             // For single node erasure setup.
             length = 1;
         }
-        let results: Arc<Mutex<Vec<SpeedTestResult>>> = Arc::new(Mutex::new((0..length).map(|_| SpeedTestResult::default()).collect()));
+        let results: Arc<Mutex<Vec<SpeedTestResult>>> = Arc::new(Mutex::new(default_vec(length)));
 
         let mut scheme = "http";
         if self.app.rt.is_tls.load(std::sync::atomic::Ordering::SeqCst) {
@@ -375,7 +375,7 @@ impl NotificationSys {
     // site-replication configuration.
     pub async fn ReloadSiteReplicationConfig(&self, ctx: &Ctx) -> Vec<Option<Error>> {
         let sys = self;
-        let errs: Arc<Mutex<Vec<Option<Error>>>> = Arc::new(Mutex::new((0..sys.allPeerClients.len()).map(|_| None).collect()));
+        let errs: Arc<Mutex<Vec<Option<Error>>>> = Arc::new(Mutex::new(default_vec(sys.allPeerClients.len())));
         let mut wg = tokio::task::JoinSet::new();
         for index in 0..sys.peerClients.len() {
             if sys.peerClients[index].is_none() {
