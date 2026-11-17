@@ -451,14 +451,14 @@ modules = [
 [crates.s3lite-api]
 zone = "inbound"
 cargo = "s3lite-api"
-description = "the inbound crate (rank R8): router composition (configureServerHandler, global middleware list) over the S3/admin/STS/internode handlers that live in the entries below; crates/s3lite-api"
+description = "the inbound crate (rank R8): surface composition (configureSurfaces: admin, STS, internode, health, metrics, mounted before the S3 front by path prefix) over the admin/STS/internode handlers that live in the entries below; crates/s3lite-api"
 modules = [
   "cmd::routers",
 ]
 
 [crates.s3lite-s3-api]
 zone = "inbound"
-description = "S3 REST handlers, router, response/error mapping, auth handler"
+description = "S3 surface on the s3s crate (front service, access hook, operations); response/error mapping and auth helpers still in the services crate"
 modules = [
   "cmd::api_datatypes", "cmd::api_errors", "cmd::api_headers",
   "cmd::api_response", "cmd::api_utils", "cmd::apierrorcode_string", "cmd::auth_handler",
