@@ -1,6 +1,6 @@
 //! Shared imports for every moved file (the madmin subset of the former monolith prelude: std / anyhow /
 //! serde / base64 and the Go `time` method traits).
-#![allow(unused_imports)]
+#![expect(unused_imports, reason = "shorthand module: each file uses a subset")]
 pub use std::collections::{HashMap, HashSet, BTreeMap, VecDeque};
 pub use std::sync::{Arc, Mutex, RwLock};
 pub use std::time::{Duration, SystemTime};
