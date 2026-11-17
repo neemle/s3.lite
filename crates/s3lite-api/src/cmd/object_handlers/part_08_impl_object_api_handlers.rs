@@ -462,7 +462,7 @@ impl objectAPIHandlers {
 
                     let dsc = mustReplicate(appC, &ctx, &bucket, &object, getMustReplicateOptions(&metadata, "", replication::StatusType(String::new()), replication::ObjectReplicationType, &opts)).await;
                     if dsc.ReplicateAny() {
-                        scheduleReplication(appC, &ctx, objInfo.clone(), objectAPI.clone(), dsc, replication::ObjectReplicationType).await;
+                        scheduleReplication(appC, &ctx, objInfo.clone(), dsc, replication::ObjectReplicationType).await;
                     }
 
                     // Notify object created event.

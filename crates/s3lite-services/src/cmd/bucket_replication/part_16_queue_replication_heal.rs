@@ -28,7 +28,7 @@ use super::*;
 
 /// queueReplicationHeal enqueues objects that failed replication OR eligible for resyncing through
 /// an ongoing resync operation or via existing objects replication configuration setting.
-pub async fn queueReplicationHeal(app: &'static AppState, ctx: &Ctx, bucket: &str, oi: ObjectInfo, rcfg: replicationConfig, retryCount: i32) -> ReplicateObjectInfo {
+pub async fn queueReplicationHeal(app: &'static AppState, ctx: &Ctx, oi: ObjectInfo, rcfg: replicationConfig, retryCount: i32) -> ReplicateObjectInfo {
     let repl = &app.repl;
     let mut roi = ReplicateObjectInfo::default();
     // ignore modtime zero objects

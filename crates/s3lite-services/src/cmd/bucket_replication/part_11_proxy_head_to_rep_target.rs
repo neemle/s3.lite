@@ -134,7 +134,7 @@ pub async fn proxyHeadToReplicationTarget(repl: &ReplState, ctx: &Ctx, bucket: &
     (oi, proxy)
 }
 
-pub async fn scheduleReplication(app: &'static AppState, ctx: &Ctx, oi: ObjectInfo, o: Arc<dyn ObjectLayer>, dsc: ReplicateDecision, opType: replication::Type) {
+pub async fn scheduleReplication(app: &'static AppState, ctx: &Ctx, oi: ObjectInfo, dsc: ReplicateDecision, opType: replication::Type) {
     let repl = &app.repl;
     let tgtStatuses = replicationStatusesMap(&oi.ReplicationStatusInternal);
     let purgeStatuses = versionPurgeStatusesMap(&oi.VersionPurgeStatusInternal);
@@ -170,7 +170,8 @@ pub async fn scheduleReplication(app: &'static AppState, ctx: &Ctx, oi: ObjectIn
     if ri.SSEC {
         ri.Checksum = oi.Checksum.clone();
     }
-    if dsc.Synchronous() {
+    if dsc.Synchronous()
+        && let Some(o) = app.infra.objects.clone() {
         replicateObject(app, ctx, ri, o).await;
     } else {
         repl.replication_pool.Get().await.unwrap().queueReplicaTask(ri);

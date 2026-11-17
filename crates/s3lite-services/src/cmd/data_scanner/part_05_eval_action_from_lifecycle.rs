@@ -141,7 +141,7 @@ pub async fn applyExpiryOnNonTransitionedObjects(app: &'static AppState, ctx: &C
             return false;
         }
         dobj = dres.unwrap();
-        scheduleILMExpiryReplication(app, ctx, objLayer.clone(), &obj.Bucket, &obj.Name, &dobj);
+        scheduleILMExpiryReplication(app, ctx, objLayer.clone(), &obj, &dobj);
         if dobj.Name == "" {
             dobj = obj.clone();
         }
@@ -286,7 +286,7 @@ impl scannerItem {
         if i.replication.Config.is_none() {
             return;
         }
-        let roi = queueReplicationHeal(app(), ctx, &oi.Bucket, oi.clone(), i.replication.clone(), 0).await;
+        let roi = queueReplicationHeal(app(), ctx, oi.clone(), i.replication.clone(), 0).await;
         if oi.DeleteMarker || !oi.VersionPurgeStatus.Empty() {
             return;
         }

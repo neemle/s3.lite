@@ -220,7 +220,7 @@ impl objectAPIHandlers {
         setPutObjHeaders(w, &objInfo, false, &r.Header).await;
         let dsc = mustReplicate(self.app, &ctx, &bucket, &object, objInfo.getMustReplicateOptions(replication::ObjectReplicationType, &opts)).await;
         if dsc.ReplicateAny() {
-            scheduleReplication(self.app, &ctx, objInfo.clone(), objectAPI.clone(), dsc, replication::ObjectReplicationType).await;
+            scheduleReplication(self.app, &ctx, objInfo.clone(), dsc, replication::ObjectReplicationType).await;
         }
         if isTrustedReplication(&ctx) {
             let (actualSize, _) = match objInfo.GetActualSize() {

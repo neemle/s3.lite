@@ -100,7 +100,7 @@ pub async fn expireTransitionedObject(app: &'static AppState, ctx: &Ctx, objectA
     // that record is the retry point if the process stops between the two
     // operations.
     let dobj = ObjectLayer::DeleteObject(&objectAPI, ctx, &oi.Bucket, &oi.Name, opts.clone()).await?;
-    scheduleILMExpiryReplication(app, ctx, objectAPI.clone(), &oi.Bucket, &oi.Name, &dobj);
+    scheduleILMExpiryReplication(app, ctx, objectAPI.clone(), oi, &dobj);
 
     if !keepRemote {
         let z = objectAPI.as_any().downcast_ref::<erasureServerPools>();

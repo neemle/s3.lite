@@ -516,7 +516,7 @@ impl objectAPIHandlers {
         }
         let dsc = mustReplicate(self.app, &ctx, &bucket, &object, getMustReplicateOptions(&metadata, "", replication::StatusType(String::new()), replication::ObjectReplicationType, &opts)).await;
         if dsc.ReplicateAny() {
-            scheduleReplication(self.app, &ctx, objInfo.clone(), objectAPI.clone(), dsc, replication::ObjectReplicationType).await;
+            scheduleReplication(self.app, &ctx, objInfo.clone(), dsc, replication::ObjectReplicationType).await;
         }
 
         setPutObjHeaders(w, &objInfo, false, &r.Header).await;

@@ -59,8 +59,8 @@ pub fn ilmExpiryReplicationTask(bucket: &str, object: &str, dobj: &ObjectInfo) -
 }
 
 /// scheduleILMExpiryReplication queues the replicated delete of an expiry that `DeleteObject` marked pending.
-pub fn scheduleILMExpiryReplication(app: &'static AppState, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, bucket: &str, object: &str, dobj: &ObjectInfo) {
-    if let Some(task) = ilmExpiryReplicationTask(bucket, object, dobj) {
+pub fn scheduleILMExpiryReplication(app: &'static AppState, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, src: &ObjectInfo, dobj: &ObjectInfo) {
+    if let Some(task) = ilmExpiryReplicationTask(&src.Bucket, &src.Name, dobj) {
         scheduleReplicationDelete(&app.repl, ctx, task, objAPI);
     }
 }

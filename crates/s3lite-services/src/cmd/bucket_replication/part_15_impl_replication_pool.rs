@@ -309,7 +309,7 @@ pub async fn QueueReplicationHeal(app: &'static AppState, ctx: &Ctx, bucket: &st
         Ok(rcfg) => rcfg,
     };
     let tgts = app.repl.bucket_target_sys.ListBucketTargets(ctx, bucket).ok();
-    queueReplicationHeal(app, ctx, bucket, oi, replicationConfig {
+    queueReplicationHeal(app, ctx, oi, replicationConfig {
         Config: rcfg,
         remotes: tgts,
     }, retryCount).await;

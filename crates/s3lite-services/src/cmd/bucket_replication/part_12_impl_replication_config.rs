@@ -30,14 +30,14 @@ use super::*;
 /// Resync decisions of a bucket replication config (the pure part of the impl lives with the type in s3lite-types).
 #[async_trait::async_trait]
 pub trait replicationConfigResync {
-    async fn Resync(&self, app: &'static AppState, ctx: &Ctx, oi: &ObjectInfo, dsc: &ReplicateDecision, tgtStatuses: &HashMap<String, replication::StatusType>) -> ResyncDecision;
+    async fn Resync(&self, app: &'static AppState, oi: &ObjectInfo, dsc: &ReplicateDecision, tgtStatuses: &HashMap<String, replication::StatusType>) -> ResyncDecision;
     fn resync(&self, oi: &ObjectInfo, dsc: &ReplicateDecision, tgtStatuses: &HashMap<String, replication::StatusType>) -> ResyncDecision;
 }
 
 #[async_trait::async_trait]
 impl replicationConfigResync for replicationConfig {
     /// Resync returns true if replication reset is requested
-    async fn Resync(&self, app: &'static AppState, ctx: &Ctx, oi: &ObjectInfo, dsc: &ReplicateDecision, tgtStatuses: &HashMap<String, replication::StatusType>) -> ResyncDecision {
+    async fn Resync(&self, app: &'static AppState, oi: &ObjectInfo, dsc: &ReplicateDecision, tgtStatuses: &HashMap<String, replication::StatusType>) -> ResyncDecision {
         let c = self;
         let mut dsc = dsc.clone();
         let r = ResyncDecision::default();
@@ -73,7 +73,7 @@ impl replicationConfigResync for replicationConfig {
         let mut userDefined = cloneMSS(&oi.UserDefined);
         userDefined.remove(xhttp::AmzBucketReplicationStatus);
 
-        let rdsc = mustReplicate(app, ctx, &oi.Bucket, &oi.Name, getMustReplicateOptions(&userDefined, &oi.UserTags, replication::StatusType::default(), replication::ExistingObjectReplicationType, &ObjectOptions::default())).await;
+        let rdsc = mustReplicate(app, &GlobalContext, &oi.Bucket, &oi.Name, getMustReplicateOptions(&userDefined, &oi.UserTags, replication::StatusType::default(), replication::ExistingObjectReplicationType, &ObjectOptions::default())).await;
         c.resync(oi, &rdsc, tgtStatuses)
     }
 

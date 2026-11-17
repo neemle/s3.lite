@@ -1263,7 +1263,7 @@ impl objectAPIHandlers {
 
         let dsc = mustReplicate(self.app, &ctx, &dstBucket, &dstObject, objInfo.getMustReplicateOptions(replication::ObjectReplicationType, &dstOpts)).await;
         if dsc.ReplicateAny() {
-            scheduleReplication(self.app, &ctx, objInfo.clone(), objectAPI.clone(), dsc, replication::ObjectReplicationType).await;
+            scheduleReplication(self.app, &ctx, objInfo.clone(), dsc, replication::ObjectReplicationType).await;
         }
 
         setPutObjHeadersWithChecksum(w, &objInfo, false, &checksums).await;

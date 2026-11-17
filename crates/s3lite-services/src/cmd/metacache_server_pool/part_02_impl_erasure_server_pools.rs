@@ -312,7 +312,7 @@ pub fn triggerExpiryAndRepl(app: &'static AppState, ctx: &Ctx, o: &listPathOptio
             }
         }
 
-        triggerBlockOn(queueReplicationHeal(app, ctx, &o.Bucket, objInfo, o.Replication.clone(), 0));
+        triggerBlockOn(queueReplicationHeal(app, ctx, objInfo, o.Replication.clone(), 0));
     }
     skip
 }
