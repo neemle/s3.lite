@@ -1,8 +1,59 @@
 //! PORT OF go-src/cmd/data-usage-cache_gen.go: MarshalMsg / UnmarshalMsg for the msgp types of the Go file(s), emitted by
-//! scripts/msgp_gen.py. Generated-port code mirrors the Go generator output (long bodies by design).
+//! scripts/msgp_gen.py. The field readers go through the small helpers right below the imports.
 #![allow(unused, dead_code)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
+use crate::reloc::msgp_read::{readField, readMapFields};
+
+// Decoding helpers shared by the UnmarshalMsg bodies below.
+
+/// Reads a `map[string]V` into `map` (replacing its content); `read_val` decodes one value.
+fn readStringMap<'a, V: Default>(
+    map: &mut HashMap<String, V>,
+    bts: &'a [u8],
+    name: &str,
+    read_val: impl Fn(&mut V, &'a [u8]) -> Result<&'a [u8]>,
+) -> Result<&'a [u8]> {
+    let (n, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[name])?;
+    let mut fresh = std::mem::take(map);
+    fresh.clear();
+    for _ in 0..n {
+        let (key, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &[name])?;
+        let mut val = V::default();
+        bts = msgp::Wrap(read_val(&mut val, r), &[name])?;
+        fresh.insert(key, val);
+    }
+    *map = fresh;
+    Ok(bts)
+}
+
+/// Reads the "ch" array of strings into `children` (replacing its content).
+fn readChildren<'a>(children: &mut dataUsageHashMap, bts: &'a [u8]) -> Result<&'a [u8]> {
+    let (n, mut bts) = msgp::Wrap(msgp::ReadArrayHeaderBytes(bts), &["Children"])?;
+    let mut fresh = std::mem::take(children);
+    fresh.clear();
+    for _ in 0..n {
+        let (k, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["Children"])?;
+        fresh.insert(k);
+        bts = r;
+    }
+    *children = fresh;
+    Ok(bts)
+}
+
+/// Reads a fixed-size array of uint64 (the histograms); a different length on the wire is an error.
+fn readUint64Array<'a>(arr: &mut [u64], bts: &'a [u8], name: &str) -> Result<&'a [u8]> {
+    let (n, mut bts) = msgp::Wrap(msgp::ReadArrayHeaderBytes(bts), &[name])?;
+    if n as usize != arr.len() {
+        return Err(Error::new(msgp::ArrayError { Wanted: arr.len() as u32, Got: n }));
+    }
+    for i in 0..n {
+        let (v, r) = msgp::Wrap(msgp::ReadUint64Bytes(bts), &[name, &i.to_string()])?;
+        arr[i as usize] = v;
+        bts = r;
+    }
+    Ok(bts)
+}
 
 impl allTierStats {
     /// MarshalMsg implements msgp.Marshaler
@@ -22,36 +73,10 @@ impl allTierStats {
     /// UnmarshalMsg implements msgp.Unmarshaler
     pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
-        while zb0001 > 0 {
-            zb0001 -= 1;
-            let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
-            bts = rest;
-            match msgp::UnsafeString(field) {
-                "ts" => {
-                    {
-                        let (n, r) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &["Tiers"])?;
-                        bts = r;
-                        let mut zv5 = std::mem::take(&mut z.Tiers);
-                        zv5.clear();
-                        for _ in 0..n {
-                            let mut zv3 = msgp::KeyDefault::key_default(&zv5);
-                            let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["Tiers"])?;
-                            zv3 = v.into();
-                            bts = r;
-                            let mut zv4 = msgp::ValDefault::val_default(&zv5);
-                            bts = msgp::Wrap(zv4.UnmarshalMsg(bts), &["Tiers"])?;
-                            zv5.insert(zv3, zv4);
-                        }
-                        z.Tiers = zv5;
-                    }
-                }
-                _ => {
-                    bts = msgp::Wrap(msgp::Skip(bts), &[])?;
-                }
-            }
-        }
-        Ok(bts)
+        readMapFields(bts, |field, bts| match field {
+            "ts" => readStringMap(&mut z.Tiers, bts, "Tiers", tierStats::UnmarshalMsg),
+            _ => msgp::Wrap(msgp::Skip(bts), &[]),
+        })
     }
 }
 
@@ -78,48 +103,25 @@ impl currentScannerCycle {
     /// UnmarshalMsg implements msgp.Unmarshaler
     pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
-        while zb0001 > 0 {
-            zb0001 -= 1;
-            let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
-            bts = rest;
-            match msgp::UnsafeString(field) {
-                "current" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadUint64Bytes(bts), &["current"])?;
-                    z.current = v as _;
-                    bts = r;
-                }
-                "next" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadUint64Bytes(bts), &["next"])?;
-                    z.next = v as _;
-                    bts = r;
-                }
-                "started" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadGoTimeBytes(bts), &["started"])?;
-                    z.started = v;
-                    bts = r;
-                }
-                "cycleCompleted" => {
-                    {
-                        let (n, r) = msgp::Wrap(msgp::ReadArrayHeaderBytes(bts), &["cycleCompleted"])?;
-                        bts = r;
-                        let mut zv3 = std::mem::take(&mut z.cycleCompleted);
-                        zv3.clear();
-                        for zv4 in 0..n {
-                            let mut zv2 = msgp::vec_default(&zv3);
-                            let (v, r) = msgp::Wrap(msgp::ReadGoTimeBytes(bts), &["cycleCompleted", &zv4.to_string()])?;
-                            zv2 = v;
-                            bts = r;
-                            zv3.push(zv2);
-                        }
-                        z.cycleCompleted = zv3;
-                    }
-                }
-                _ => {
-                    bts = msgp::Wrap(msgp::Skip(bts), &[])?;
-                }
-            }
+        readMapFields(bts, |field, bts| match field {
+            "current" => readField(bts, &["current"], msgp::ReadUint64Bytes, |v| z.current = v as _),
+            "next" => readField(bts, &["next"], msgp::ReadUint64Bytes, |v| z.next = v as _),
+            "started" => readField(bts, &["started"], msgp::ReadGoTimeBytes, |v| z.started = v),
+            "cycleCompleted" => z.readCycleCompleted(bts),
+            _ => msgp::Wrap(msgp::Skip(bts), &[]),
+        })
+    }
+
+    fn readCycleCompleted<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+        let (n, mut bts) = msgp::Wrap(msgp::ReadArrayHeaderBytes(bts), &["cycleCompleted"])?;
+        let mut zv3 = std::mem::take(&mut self.cycleCompleted);
+        zv3.clear();
+        for zv4 in 0..n {
+            let (v, r) = msgp::Wrap(msgp::ReadGoTimeBytes(bts), &["cycleCompleted", &zv4.to_string()])?;
+            bts = r;
+            zv3.push(v);
         }
+        self.cycleCompleted = zv3;
         Ok(bts)
     }
 }
@@ -144,39 +146,11 @@ impl dataUsageCache {
     /// UnmarshalMsg implements msgp.Unmarshaler
     pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
-        while zb0001 > 0 {
-            zb0001 -= 1;
-            let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
-            bts = rest;
-            match msgp::UnsafeString(field) {
-                "Info" => {
-                    bts = msgp::Wrap(z.Info.UnmarshalMsg(bts), &["Info"])?;
-                }
-                "Cache" => {
-                    {
-                        let (n, r) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &["Cache"])?;
-                        bts = r;
-                        let mut zv5 = std::mem::take(&mut z.Cache);
-                        zv5.clear();
-                        for _ in 0..n {
-                            let mut zv3 = msgp::KeyDefault::key_default(&zv5);
-                            let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["Cache"])?;
-                            zv3 = v.into();
-                            bts = r;
-                            let mut zv4 = msgp::ValDefault::val_default(&zv5);
-                            bts = msgp::Wrap(zv4.UnmarshalMsg(bts), &["Cache"])?;
-                            zv5.insert(zv3, zv4);
-                        }
-                        z.Cache = zv5;
-                    }
-                }
-                _ => {
-                    bts = msgp::Wrap(msgp::Skip(bts), &[])?;
-                }
-            }
-        }
-        Ok(bts)
+        readMapFields(bts, |field, bts| match field {
+            "Info" => msgp::Wrap(z.Info.UnmarshalMsg(bts), &["Info"]),
+            "Cache" => readStringMap(&mut z.Cache, bts, "Cache", dataUsageEntry::UnmarshalMsg),
+            _ => msgp::Wrap(msgp::Skip(bts), &[]),
+        })
     }
 }
 
@@ -200,38 +174,13 @@ impl dataUsageCacheInfo {
     /// UnmarshalMsg implements msgp.Unmarshaler
     pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
-        while zb0001 > 0 {
-            zb0001 -= 1;
-            let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
-            bts = rest;
-            match msgp::UnsafeString(field) {
-                "Name" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["Name"])?;
-                    z.Name = v.into();
-                    bts = r;
-                }
-                "NextCycle" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadUint32Bytes(bts), &["NextCycle"])?;
-                    z.NextCycle = v as _;
-                    bts = r;
-                }
-                "LastUpdate" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadGoTimeBytes(bts), &["LastUpdate"])?;
-                    z.LastUpdate = v;
-                    bts = r;
-                }
-                "SkipHealing" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadBoolBytes(bts), &["SkipHealing"])?;
-                    z.SkipHealing = v;
-                    bts = r;
-                }
-                _ => {
-                    bts = msgp::Wrap(msgp::Skip(bts), &[])?;
-                }
-            }
-        }
-        Ok(bts)
+        readMapFields(bts, |field, bts| match field {
+            "Name" => readField(bts, &["Name"], msgp::ReadStringBytes, |v| z.Name = v.into()),
+            "NextCycle" => readField(bts, &["NextCycle"], msgp::ReadUint32Bytes, |v| z.NextCycle = v as _),
+            "LastUpdate" => readField(bts, &["LastUpdate"], msgp::ReadGoTimeBytes, |v| z.LastUpdate = v),
+            "SkipHealing" => readField(bts, &["SkipHealing"], msgp::ReadBoolBytes, |v| z.SkipHealing = v),
+            _ => msgp::Wrap(msgp::Skip(bts), &[]),
+        })
     }
 }
 
@@ -246,6 +195,23 @@ impl dataUsageEntry {
             zb0001Len -= 1;
         }
         o = msgp::AppendMapHeader(o, zb0001Len);
+        o = z.marshalCounters(o)?;
+        if !omitAllTierStats {
+            o = msgp::AppendString(o, "ats");
+            o = match z.AllTierStats.as_ref() {
+                None => msgp::AppendNil(o),
+                Some(zv2) => msgp::Wrap(zv2.MarshalMsg(o), &[])?,
+            };
+        }
+        o = msgp::AppendString(o, "c");
+        o = msgp::AppendBool(o, *(&z.Compacted));
+        Ok(o)
+    }
+
+    /// The map entries "ch" .. "vh" (everything in front of the optional "ats").
+    fn marshalCounters(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+        let z = self;
+        let mut o = b;
         o = msgp::AppendString(o, "ch");
         o = msgp::AppendArrayHeader(o, z.Children.len() as u32);
         for zv1 in z.Children.iter() {
@@ -263,96 +229,45 @@ impl dataUsageEntry {
         o = msgp::Wrap(z.ObjSizes.MarshalMsg(o), &[])?;
         o = msgp::AppendString(o, "vh");
         o = msgp::Wrap(z.ObjVersions.MarshalMsg(o), &[])?;
-        if !omitAllTierStats {
-            o = msgp::AppendString(o, "ats");
-            match z.AllTierStats.as_ref() {
-                None => { o = msgp::AppendNil(o); }
-                Some(zv2) => {
-                o = msgp::Wrap(zv2.MarshalMsg(o), &[])?;
-                }
-            }
-        }
-        o = msgp::AppendString(o, "c");
-        o = msgp::AppendBool(o, *(&z.Compacted));
         Ok(o)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
     pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
-        let mut zb0001Mask: u32 = 0;
-        while zb0001 > 0 {
-            zb0001 -= 1;
-            let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
-            bts = rest;
-            match msgp::UnsafeString(field) {
-                "ch" => {
-                    {
-                        let (n, r) = msgp::Wrap(msgp::ReadArrayHeaderBytes(bts), &["Children"])?;
-                        bts = r;
-                        let mut zv3 = std::mem::take(&mut z.Children);
-                        zv3.clear();
-                        for _ in 0..n {
-                            let (k, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["Children"])?;
-                            zv3.insert(k);
-                            bts = r;
-                        }
-                        z.Children = zv3;
-                    }
-                }
-                "sz" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadInt64Bytes(bts), &["Size"])?;
-                    z.Size = v as _;
-                    bts = r;
-                }
-                "os" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadUint64Bytes(bts), &["Objects"])?;
-                    z.Objects = v as _;
-                    bts = r;
-                }
-                "vs" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadUint64Bytes(bts), &["Versions"])?;
-                    z.Versions = v as _;
-                    bts = r;
-                }
-                "dms" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadUint64Bytes(bts), &["DeleteMarkers"])?;
-                    z.DeleteMarkers = v as _;
-                    bts = r;
-                }
-                "szs" => {
-                    bts = msgp::Wrap(z.ObjSizes.UnmarshalMsg(bts), &["ObjSizes"])?;
-                }
-                "vh" => {
-                    bts = msgp::Wrap(z.ObjVersions.UnmarshalMsg(bts), &["ObjVersions"])?;
-                }
-                "ats" => {
-                    if msgp::IsNil(bts) {
-                        bts = msgp::ReadNilBytes(bts)?;
-                        z.AllTierStats = None;
-                    } else {
-                        let mut zv4 = msgp::opt_box_default(&z.AllTierStats);
-                        bts = msgp::Wrap(zv4.UnmarshalMsg(bts), &["AllTierStats"])?;
-                        z.AllTierStats = Some(Box::new(zv4));
-                    }
-                    zb0001Mask |= 0x1;
-                }
-                "c" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadBoolBytes(bts), &["Compacted"])?;
-                    z.Compacted = v;
-                    bts = r;
-                }
-                _ => {
-                    bts = msgp::Wrap(msgp::Skip(bts), &[])?;
-                }
+        let mut seenAllTierStats = false;
+        let bts = readMapFields(bts, |field, bts| match field {
+            "ch" => readChildren(&mut z.Children, bts),
+            "sz" => readField(bts, &["Size"], msgp::ReadInt64Bytes, |v| z.Size = v as _),
+            "os" => readField(bts, &["Objects"], msgp::ReadUint64Bytes, |v| z.Objects = v as _),
+            "vs" => readField(bts, &["Versions"], msgp::ReadUint64Bytes, |v| z.Versions = v as _),
+            "dms" => readField(bts, &["DeleteMarkers"], msgp::ReadUint64Bytes, |v| z.DeleteMarkers = v as _),
+            "szs" => msgp::Wrap(z.ObjSizes.UnmarshalMsg(bts), &["ObjSizes"]),
+            "vh" => msgp::Wrap(z.ObjVersions.UnmarshalMsg(bts), &["ObjVersions"]),
+            "ats" => {
+                seenAllTierStats = true;
+                z.readAllTierStats(bts)
             }
-        }
+            "c" => readField(bts, &["Compacted"], msgp::ReadBoolBytes, |v| z.Compacted = v),
+            _ => msgp::Wrap(msgp::Skip(bts), &[]),
+        })?;
         // Clear omitted fields.
-        if (zb0001Mask & 0x1) == 0 {
+        if !seenAllTierStats {
             z.AllTierStats = Default::default();
         }
         Ok(bts)
+    }
+
+    fn readAllTierStats<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+        if msgp::IsNil(bts) {
+            let rest = msgp::ReadNilBytes(bts)?;
+            self.AllTierStats = None;
+            return Ok(rest);
+        }
+        let mut zv4 = msgp::opt_box_default(&self.AllTierStats);
+        let rest = msgp::Wrap(zv4.UnmarshalMsg(bts), &["AllTierStats"])?;
+        self.AllTierStats = Some(Box::new(zv4));
+        Ok(rest)
     }
 }
 
@@ -383,20 +298,7 @@ impl sizeHistogram {
     }
 
     pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
-        let mut bts = bts;
-        {
-            let (n, r) = msgp::Wrap(msgp::ReadArrayHeaderBytes(bts), &["sizeHistogram"])?;
-            bts = r;
-            if n as usize != self.0.len() {
-                return Err(Error::new(msgp::ArrayError { Wanted: self.0.len() as u32, Got: n }));
-            }
-            for zv6 in 0..n {
-                let (v, r) = msgp::Wrap(msgp::ReadUint64Bytes(bts), &["sizeHistogram", &zv6.to_string()])?;
-                self.0[zv6 as usize] = v as _;
-                bts = r;
-            }
-        }
-        Ok(bts)
+        readUint64Array(&mut self.0, bts, "sizeHistogram")
     }
 }
 
@@ -411,20 +313,7 @@ impl sizeHistogramV1 {
     }
 
     pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
-        let mut bts = bts;
-        {
-            let (n, r) = msgp::Wrap(msgp::ReadArrayHeaderBytes(bts), &["sizeHistogramV1"])?;
-            bts = r;
-            if n as usize != self.0.len() {
-                return Err(Error::new(msgp::ArrayError { Wanted: self.0.len() as u32, Got: n }));
-            }
-            for zv8 in 0..n {
-                let (v, r) = msgp::Wrap(msgp::ReadUint64Bytes(bts), &["sizeHistogramV1", &zv8.to_string()])?;
-                self.0[zv8 as usize] = v as _;
-                bts = r;
-            }
-        }
-        Ok(bts)
+        readUint64Array(&mut self.0, bts, "sizeHistogramV1")
     }
 }
 
@@ -446,33 +335,12 @@ impl tierStats {
     /// UnmarshalMsg implements msgp.Unmarshaler
     pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
-        while zb0001 > 0 {
-            zb0001 -= 1;
-            let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
-            bts = rest;
-            match msgp::UnsafeString(field) {
-                "ts" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadUint64Bytes(bts), &["TotalSize"])?;
-                    z.TotalSize = v as _;
-                    bts = r;
-                }
-                "nv" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadIntBytes(bts), &["NumVersions"])?;
-                    z.NumVersions = v as _;
-                    bts = r;
-                }
-                "no" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadIntBytes(bts), &["NumObjects"])?;
-                    z.NumObjects = v as _;
-                    bts = r;
-                }
-                _ => {
-                    bts = msgp::Wrap(msgp::Skip(bts), &[])?;
-                }
-            }
-        }
-        Ok(bts)
+        readMapFields(bts, |field, bts| match field {
+            "ts" => readField(bts, &["TotalSize"], msgp::ReadUint64Bytes, |v| z.TotalSize = v as _),
+            "nv" => readField(bts, &["NumVersions"], msgp::ReadIntBytes, |v| z.NumVersions = v as _),
+            "no" => readField(bts, &["NumObjects"], msgp::ReadIntBytes, |v| z.NumObjects = v as _),
+            _ => msgp::Wrap(msgp::Skip(bts), &[]),
+        })
     }
 }
 
@@ -487,20 +355,7 @@ impl versionsHistogram {
     }
 
     pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
-        let mut bts = bts;
-        {
-            let (n, r) = msgp::Wrap(msgp::ReadArrayHeaderBytes(bts), &["versionsHistogram"])?;
-            bts = r;
-            if n as usize != self.0.len() {
-                return Err(Error::new(msgp::ArrayError { Wanted: self.0.len() as u32, Got: n }));
-            }
-            for zv2 in 0..n {
-                let (v, r) = msgp::Wrap(msgp::ReadUint64Bytes(bts), &["versionsHistogram", &zv2.to_string()])?;
-                self.0[zv2 as usize] = v as _;
-                bts = r;
-            }
-        }
-        Ok(bts)
+        readUint64Array(&mut self.0, bts, "versionsHistogram")
     }
 }
 
@@ -598,37 +453,67 @@ impl dataUsageEntryV6 {
 impl dataUsageEntryV7 {
     pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut n, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
         // clearomitted: a key that is absent decodes as the zero value (the allTierStats pointer is `omitempty`)
         z.AllTierStats = None;
-        while n > 0 {
-            n -= 1;
-            let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
-            bts = rest;
-            match msgp::UnsafeString(field) {
-                "ch" => (z.Children, bts) = usageReadChildren(bts)?,
-                "sz" => (z.Size, bts) = msgp::Wrap(msgp::ReadInt64Bytes(bts), &["Size"])?,
-                "os" => (z.Objects, bts) = msgp::Wrap(msgp::ReadUint64Bytes(bts), &["Objects"])?,
-                "vs" => (z.Versions, bts) = msgp::Wrap(msgp::ReadUint64Bytes(bts), &["Versions"])?,
-                "dms" => (z.DeleteMarkers, bts) = msgp::Wrap(msgp::ReadUint64Bytes(bts), &["DeleteMarkers"])?,
-                "szs" => bts = msgp::Wrap(z.ObjSizes.UnmarshalMsg(bts), &["ObjSizes"])?,
-                "vh" => bts = msgp::Wrap(z.ObjVersions.UnmarshalMsg(bts), &["ObjVersions"])?,
-                "ats" => {
-                    if msgp::IsNil(bts) {
-                        bts = msgp::Wrap(msgp::ReadNilBytes(bts), &["AllTierStats"])?;
-                        z.AllTierStats = None;
-                    } else {
-                        let mut a = allTierStats::default();
-                        bts = msgp::Wrap(a.UnmarshalMsg(bts), &["AllTierStats"])?;
-                        z.AllTierStats = Some(Box::new(a));
-                    }
-                }
-                "c" => (z.Compacted, bts) = msgp::Wrap(msgp::ReadBoolBytes(bts), &["Compacted"])?,
-                _ => bts = msgp::Wrap(msgp::Skip(bts), &[])?,
-            }
-        }
-        Ok(bts)
+        readMapFields(bts, |field, bts| match field {
+            "ch" => usageReadChildren(bts).map(|(v, r)| {
+                z.Children = v;
+                r
+            }),
+            "sz" => readField(bts, &["Size"], msgp::ReadInt64Bytes, |v| z.Size = v),
+            "os" => readField(bts, &["Objects"], msgp::ReadUint64Bytes, |v| z.Objects = v),
+            "vs" => readField(bts, &["Versions"], msgp::ReadUint64Bytes, |v| z.Versions = v),
+            "dms" => readField(bts, &["DeleteMarkers"], msgp::ReadUint64Bytes, |v| z.DeleteMarkers = v),
+            "szs" => msgp::Wrap(z.ObjSizes.UnmarshalMsg(bts), &["ObjSizes"]),
+            "vh" => msgp::Wrap(z.ObjVersions.UnmarshalMsg(bts), &["ObjVersions"]),
+            "ats" => z.readAllTierStats(bts),
+            "c" => readField(bts, &["Compacted"], msgp::ReadBoolBytes, |v| z.Compacted = v),
+            _ => msgp::Wrap(msgp::Skip(bts), &[]),
+        })
     }
+
+    fn readAllTierStats<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+        if msgp::IsNil(bts) {
+            let rest = msgp::Wrap(msgp::ReadNilBytes(bts), &["AllTierStats"])?;
+            self.AllTierStats = None;
+            return Ok(rest);
+        }
+        let mut a = allTierStats::default();
+        let rest = msgp::Wrap(a.UnmarshalMsg(bts), &["AllTierStats"])?;
+        self.AllTierStats = Some(Box::new(a));
+        Ok(rest)
+    }
+}
+
+/// The `Info` / `Cache` map of a legacy cache file; `read_entry` decodes one entry of the cache's version.
+fn usageReadLegacyCache<'a, E: Default>(
+    info: &mut dataUsageCacheInfo,
+    cache: &mut HashMap<String, E>,
+    bts: &'a [u8],
+    read_entry: impl Fn(&mut E, &'a [u8]) -> Result<&'a [u8]>,
+) -> Result<&'a [u8]> {
+    readMapFields(bts, |field, bts| match field {
+        "Info" => msgp::Wrap(info.UnmarshalMsg(bts), &["Info"]),
+        "Cache" => usageReadLegacyEntries(cache, bts, &read_entry),
+        _ => msgp::Wrap(msgp::Skip(bts), &[]),
+    })
+}
+
+fn usageReadLegacyEntries<'a, E: Default>(
+    cache: &mut HashMap<String, E>,
+    bts: &'a [u8],
+    read_entry: &impl Fn(&mut E, &'a [u8]) -> Result<&'a [u8]>,
+) -> Result<&'a [u8]> {
+    let (mut m, mut r) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &["Cache"])?;
+    cache.clear();
+    while m > 0 {
+        m -= 1;
+        let (k, r2) = msgp::Wrap(msgp::ReadStringBytes(r), &["Cache"])?;
+        let mut e = E::default();
+        r = msgp::Wrap(read_entry(&mut e, r2), &["Cache", &k])?;
+        cache.insert(k, e);
+    }
+    Ok(r)
 }
 
 macro_rules! usage_cache_legacy {
@@ -636,30 +521,7 @@ macro_rules! usage_cache_legacy {
         $(
             impl $cache {
                 pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
-                    let z = self;
-                    let (mut n, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
-                    while n > 0 {
-                        n -= 1;
-                        let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
-                        bts = rest;
-                        match msgp::UnsafeString(field) {
-                            "Info" => bts = msgp::Wrap(z.Info.UnmarshalMsg(bts), &["Info"])?,
-                            "Cache" => {
-                                let (mut m, mut r) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &["Cache"])?;
-                                z.Cache.clear();
-                                while m > 0 {
-                                    m -= 1;
-                                    let (k, r2) = msgp::Wrap(msgp::ReadStringBytes(r), &["Cache"])?;
-                                    let mut e = $entry::default();
-                                    r = msgp::Wrap(e.UnmarshalMsg(r2), &["Cache", &k])?;
-                                    z.Cache.insert(k, e);
-                                }
-                                bts = r;
-                            }
-                            _ => bts = msgp::Wrap(msgp::Skip(bts), &[])?,
-                        }
-                    }
-                    Ok(bts)
+                    usageReadLegacyCache(&mut self.Info, &mut self.Cache, bts, $entry::UnmarshalMsg)
                 }
             }
         )*

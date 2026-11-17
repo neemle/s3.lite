@@ -152,9 +152,8 @@ impl dataUsageCache {
     // by compacting the children with the least number of objects.
     pub fn reduceChildrenOf(&mut self, path: &dataUsageHash, limit: usize, compactSelf: bool) {
         let d = self;
-        let e = match d.Cache.get(&path.Key()) {
-            Some(e) => e.clone(),
-            None => return,
+        let Some(e) = d.Cache.get(&path.Key()).cloned() else {
+            return;
         };
         if e.Compacted {
             return;
@@ -175,30 +174,16 @@ impl dataUsageCache {
         // Appears to be printed with _S3LITE_SERVER_DEBUG=off
         // console.Debugf(" %d children found, compacting %v\n", total_, path)
 
-        struct leaf {
-            objects: u64,
-            path: dataUsageHash,
-        }
-        let mut leaves: Vec<leaf> = Vec::with_capacity(total_);
-        // Collect current leaves that have children.
-        let mut remove = total_ as i64 - limit as i64;
-        fn add(d: &dataUsageCache, leaves: &mut Vec<leaf>, path: dataUsageHash) {
-            let Some(e) = d.Cache.get(&path.Key()) else {
-                return;
-            };
-            if e.Children.len() == 0 {
-                return;
-            }
-            let sz = d.sizeRecursive(&path.Key()).unwrap();
-            leaves.push(leaf { objects: sz.Objects, path: path });
-            for ch in e.Children.iter() {
-                add(d, leaves, dataUsageHash(ch.clone()));
-            }
-        }
-
-        // Add path recursively.
-        add(d, &mut leaves, path.clone());
+        let mut leaves: Vec<compactLeaf> = Vec::with_capacity(total_);
+        // Collect current leaves that have children, adding path recursively.
+        collectCompactLeaves(d, &mut leaves, path.clone());
         leaves.sort_by(|a, b| a.objects.cmp(&b.objects));
+        d.compactLeaves(leaves, path, total_ as i64 - limit as i64, compactSelf);
+    }
+
+    // compactLeaves compacts the leaves with the fewest objects first until `remove` children are gone.
+    fn compactLeaves(&mut self, mut leaves: Vec<compactLeaf>, path: &dataUsageHash, mut remove: i64, compactSelf: bool) {
+        let d = self;
         while remove > 0 && leaves.len() > 0 {
             // Remove top entry.
             let candidate = leaves[0].path.clone();
@@ -208,12 +193,10 @@ impl dataUsageCache {
                 break;
             }
             let removing = d.totalChildrenRec(&candidate.Key());
-            let flat = d.sizeRecursive(&candidate.Key());
-            if flat.is_none() {
+            let Some(mut flat) = d.sizeRecursive(&candidate.Key()) else {
                 leaves.remove(0);
                 continue;
-            }
-            let mut flat = flat.unwrap();
+            };
             // Appears to be printed with _S3LITE_SERVER_DEBUG=off
             // console.Debugf("compacting %v, removing %d children\n", candidate, removing)
 
@@ -236,12 +219,10 @@ impl dataUsageCache {
             return;
         }
         let top = hashPath(&d.Info.Name).Key();
-        let topE = d.find(&top);
-        if topE.is_none() {
+        let Some(topE) = d.find(&top) else {
             scannerLogIf(&GlobalContext, anyhow!("forceCompact: root not found"), &[]);
             return;
-        }
-        let topE = topE.unwrap();
+        };
         // If off by 2 orders of magnitude, compact self and log error.
         if topE.Children.len() > dataScannerForceCompactAtFolders {
             // If we still have too many children, compact self.
@@ -256,29 +237,21 @@ impl dataUsageCache {
         if d.Cache.len() <= limit {
             return;
         }
+        d.removeAbandoned(top, &topE);
+    }
 
+    // removeAbandoned deletes every entry that cannot be reached from the top entry.
+    fn removeAbandoned(&mut self, top: String, topE: &dataUsageEntry) {
+        let d = self;
         // Check for abandoned entries.
         let mut found: HashSet<String> = HashSet::with_capacity(d.Cache.len());
 
         // Mark all children recursively
-        fn mark(cache: &HashMap<String, dataUsageEntry>, found: &mut HashSet<String>, entry: &dataUsageEntry) {
-            for k in entry.Children.iter() {
-                found.insert(k.clone());
-                if let Some(ch) = cache.get(k) {
-                    mark(cache, found, ch);
-                }
-            }
-        }
         found.insert(top);
-        mark(&d.Cache, &mut found, &topE);
+        markReachable(&d.Cache, &mut found, topE);
 
         // Delete all entries not found.
-        let keys: Vec<String> = d.Cache.keys().cloned().collect();
-        for k in keys {
-            if !found.contains(&k) {
-                d.Cache.remove(&k);
-            }
-        }
+        d.Cache.retain(|k, _| found.contains(k));
     }
 
     // StringAll returns a detailed string representation of all entries in the cache.
@@ -330,5 +303,36 @@ impl dataUsageCache {
         }
         root.Children = dataUsageHashMap::default(); // nil
         root
+    }
+}
+
+// compactLeaf - a compaction candidate: an entry with children and the number of objects below it.
+struct compactLeaf {
+    objects: u64,
+    path: dataUsageHash,
+}
+
+// collectCompactLeaves adds `path` and, recursively, all of its descendants that have children.
+fn collectCompactLeaves(d: &dataUsageCache, leaves: &mut Vec<compactLeaf>, path: dataUsageHash) {
+    let Some(e) = d.Cache.get(&path.Key()) else {
+        return;
+    };
+    if e.Children.len() == 0 {
+        return;
+    }
+    let sz = d.sizeRecursive(&path.Key()).unwrap();
+    leaves.push(compactLeaf { objects: sz.Objects, path: path });
+    for ch in e.Children.iter() {
+        collectCompactLeaves(d, leaves, dataUsageHash(ch.clone()));
+    }
+}
+
+// markReachable records the keys of all descendants of `entry`.
+fn markReachable(cache: &HashMap<String, dataUsageEntry>, found: &mut HashSet<String>, entry: &dataUsageEntry) {
+    for k in entry.Children.iter() {
+        found.insert(k.clone());
+        if let Some(ch) = cache.get(k) {
+            markReachable(cache, found, ch);
+        }
     }
 }

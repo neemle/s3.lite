@@ -185,7 +185,7 @@ impl xlStorage {
         let size = fi.len() as i64;
         // bitrotVerify reads asynchronously; the (health-tracked) std reader is read inline.
         let mut r = s3lite_rt::io::BlockingRead(diskHealthReader(ctx, Box::new(file)));
-        bitrotVerify(&mut r, size, partSize, algo, sum, shardSize).await
+        bitrotVerify(&mut r, BitrotStreamSpec { wantSize: size, partSize, shardSize, algo }, sum).await
     }
 
     pub async fn VerifyFile(&self, ctx: &Ctx, volume: &str, path: &str, fi: FileInfo) -> Result<Box<CheckPartsResp>> {

@@ -15,4 +15,5 @@ pub mod usage_cache; // R12: data-usage cache (dataUsageCache, dataUsageEntry, t
 pub mod hostnet; // R1: local host / IP helpers of cmd::net (need logger, config, StringSet)
 pub mod readers; // R2: PutObjReader, GetObjectReader
 pub mod misc; // phase 2: getURLScheme, blockSizeV2, archive keys, isLinkError, GetInternalReplicationState
+pub(crate) mod msgp_read; // shared msgp decoding helpers
 pub mod locking; // R12: LockContext, NsObjects (ports-level locking vocabulary)

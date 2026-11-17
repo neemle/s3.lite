@@ -121,11 +121,13 @@ pub async fn checkObjectWithAllParts(ctx: &Ctx, onlineDisks: &mut Vec<Option<Arc
         if (!metaData.is_empty() || meta.Size == 0) && !meta.Parts.is_empty() {
             let checksumInfo = meta.Erasure.GetChecksumInfo(meta.Parts[0].Number as i64);
             let mut rd = std::io::Cursor::new(metaData);
-            let verifyErr = bitrotVerify(&mut rd,
-                metaData.len() as i64,
-                meta.Erasure.ShardFileSize(meta.Size),
-                checksumInfo.Algorithm,
-                &checksumInfo.Hash, meta.Erasure.ShardSize()).await;
+            let spec = BitrotStreamSpec {
+                wantSize: metaData.len() as i64,
+                partSize: meta.Erasure.ShardFileSize(meta.Size),
+                shardSize: meta.Erasure.ShardSize(),
+                algo: checksumInfo.Algorithm,
+            };
+            let verifyErr = bitrotVerify(&mut rd, spec, &checksumInfo.Hash).await;
             dataErrsByPart.get_mut(&0).unwrap()[i] = convPartErrToInt(verifyErr.as_ref().err());
             continue;
         }

@@ -32,7 +32,6 @@ impl dataUsageCache {
     }
 
     fn deserializeUnguarded(&mut self, r: &mut dyn Read) -> Result<()> {
-        let d = self;
         let mut b = [0u8; 1];
         let n = r.read(&mut b[..]).unwrap_or(0);
         if n != 1 {
@@ -40,166 +39,131 @@ impl dataUsageCache {
         }
         let ver = b[0];
         match ver {
-            dataUsageCacheVerV1 => {
-                Err(anyhow!("cache version deprecated (will autoupdate)"))
+            dataUsageCacheVerV1 => Err(anyhow!("cache version deprecated (will autoupdate)")),
+            dataUsageCacheVerV2 => self.loadLegacy::<dataUsageCacheV2>(r),
+            dataUsageCacheVerV3 => self.loadLegacy::<dataUsageCacheV3>(r),
+            dataUsageCacheVerV4 => self.loadLegacy::<dataUsageCacheV4>(r),
+            dataUsageCacheVerV5 => self.loadLegacy::<dataUsageCacheV5>(r),
+            dataUsageCacheVerV6 => self.loadLegacy::<dataUsageCacheV6>(r),
+            dataUsageCacheVerV7 => self.loadLegacy::<dataUsageCacheV7>(r),
+            dataUsageCacheVerCurrent | dataUsageCacheVerV9 => {
+                // d.DecodeMsg(msgp.NewReader(dec))
+                let raw = readZstdPayload(r)?;
+                self.UnmarshalMsg(&raw)?;
+                Ok(())
             }
-            dataUsageCacheVerV2 => {
-                // Zstd compressed.
-                let mut dec = zstd::stream::read::Decoder::new(r)?;
+            _ => Err(anyhow!("dataUsageCache: unknown version: {}", ver)),
+        }
+    }
 
-                let mut raw = Vec::new();
-                dec.read_to_end(&mut raw)?;
-                let mut dold = dataUsageCacheV2::default();
-                dold.UnmarshalMsg(&raw)?; // dold.DecodeMsg(msgp.NewReader(dec))
-                d.Info = dold.Info.clone();
-                d.Cache = HashMap::with_capacity(dold.Cache.len());
-                for (k, v) in dold.Cache.iter() {
-                    d.Cache.insert(
-                        k.clone(),
-                        dataUsageEntry {
+    // loadLegacy decodes a cache file of an older version and migrates its entries to the current layout.
+    fn loadLegacy<C: LegacyUsageCache>(&mut self, r: &mut dyn Read) -> Result<()> {
+        let raw = readZstdPayload(r)?;
+        let mut dold = C::default();
+        dold.decode(&raw)?; // dold.DecodeMsg(msgp.NewReader(dec))
+        dold.upgrade(self);
+        Ok(())
+    }
+}
+
+// readZstdPayload returns the decompressed rest of the cache file.
+fn readZstdPayload(r: &mut dyn Read) -> Result<Vec<u8>> {
+    // Zstd compressed.
+    let mut dec = zstd::stream::read::Decoder::new(r)?;
+    let mut raw = Vec::new();
+    dec.read_to_end(&mut raw)?;
+    Ok(raw)
+}
+
+// LegacyUsageCache - a cache file layout of an older version (decode only), migrated to the current dataUsageCache.
+trait LegacyUsageCache: Default {
+    fn decode(&mut self, raw: &[u8]) -> Result<()>;
+    // upgrade replaces `d.Info` and `d.Cache` with the migrated content.
+    fn upgrade(&self, d: &mut dataUsageCache);
+}
+
+// V2..V5 entries only carry sizes, the histogram and the children: Compacted is derived (a childless entry other than
+// the root was compacted).
+macro_rules! legacy_cache_without_compacted_flag {
+    ($($cache:ident),* $(,)?) => {
+        $(
+            impl LegacyUsageCache for $cache {
+                fn decode(&mut self, raw: &[u8]) -> Result<()> {
+                    self.UnmarshalMsg(raw)?;
+                    Ok(())
+                }
+
+                fn upgrade(&self, d: &mut dataUsageCache) {
+                    d.Info = self.Info.clone();
+                    d.Cache = HashMap::with_capacity(self.Cache.len());
+                    for (k, v) in self.Cache.iter() {
+                        let mut due = dataUsageEntry {
                             Size: v.Size,
                             Objects: v.Objects,
                             ObjSizes: v.ObjSizes.clone(),
                             Children: v.Children.clone(),
-                            Compacted: v.Children.len() == 0 && *k != d.Info.Name,
                             ..Default::default()
-                        },
-                    );
-                }
-                Ok(())
-            }
-            dataUsageCacheVerV3 => {
-                // Zstd compressed.
-                let mut dec = zstd::stream::read::Decoder::new(r)?;
-                let mut raw = Vec::new();
-                dec.read_to_end(&mut raw)?;
-                let mut dold = dataUsageCacheV3::default();
-                dold.UnmarshalMsg(&raw)?; // dold.DecodeMsg(msgp.NewReader(dec))
-                d.Info = dold.Info.clone();
-                d.Cache = HashMap::with_capacity(dold.Cache.len());
-                for (k, v) in dold.Cache.iter() {
-                    let mut due = dataUsageEntry {
-                        Size: v.Size,
-                        Objects: v.Objects,
-                        ObjSizes: v.ObjSizes.clone(),
-                        Children: v.Children.clone(),
-                        ..Default::default()
-                    };
-                    due.Compacted = due.Children.len() == 0 && *k != d.Info.Name;
+                        };
+                        due.Compacted = due.Children.len() == 0 && *k != d.Info.Name;
 
-                    d.Cache.insert(k.clone(), due);
+                        d.Cache.insert(k.clone(), due);
+                    }
                 }
-                Ok(())
             }
-            dataUsageCacheVerV4 => {
-                // Zstd compressed.
-                let mut dec = zstd::stream::read::Decoder::new(r)?;
-                let mut raw = Vec::new();
-                dec.read_to_end(&mut raw)?;
-                let mut dold = dataUsageCacheV4::default();
-                dold.UnmarshalMsg(&raw)?; // dold.DecodeMsg(msgp.NewReader(dec))
-                d.Info = dold.Info.clone();
-                d.Cache = HashMap::with_capacity(dold.Cache.len());
-                for (k, v) in dold.Cache.iter() {
-                    let mut due = dataUsageEntry {
-                        Size: v.Size,
-                        Objects: v.Objects,
-                        ObjSizes: v.ObjSizes.clone(),
-                        Children: v.Children.clone(),
-                        ..Default::default()
-                    };
-                    due.Compacted = due.Children.len() == 0 && *k != d.Info.Name;
+        )*
+    };
+}
 
-                    d.Cache.insert(k.clone(), due);
-                }
-                Ok(())
-            }
-            dataUsageCacheVerV5 => {
-                // Zstd compressed.
-                let mut dec = zstd::stream::read::Decoder::new(r)?;
-                let mut raw = Vec::new();
-                dec.read_to_end(&mut raw)?;
-                let mut dold = dataUsageCacheV5::default();
-                dold.UnmarshalMsg(&raw)?; // dold.DecodeMsg(msgp.NewReader(dec))
-                d.Info = dold.Info.clone();
-                d.Cache = HashMap::with_capacity(dold.Cache.len());
-                for (k, v) in dold.Cache.iter() {
-                    let mut due = dataUsageEntry {
-                        Size: v.Size,
-                        Objects: v.Objects,
-                        ObjSizes: v.ObjSizes.clone(),
-                        Children: v.Children.clone(),
-                        ..Default::default()
-                    };
-                    due.Compacted = due.Children.len() == 0 && *k != d.Info.Name;
+legacy_cache_without_compacted_flag!(dataUsageCacheV2, dataUsageCacheV3, dataUsageCacheV4, dataUsageCacheV5);
 
-                    d.Cache.insert(k.clone(), due);
-                }
-                Ok(())
-            }
-            dataUsageCacheVerV6 => {
-                // Zstd compressed.
-                let mut dec = zstd::stream::read::Decoder::new(r)?;
-                let mut raw = Vec::new();
-                dec.read_to_end(&mut raw)?;
-                let mut dold = dataUsageCacheV6::default();
-                dold.UnmarshalMsg(&raw)?; // dold.DecodeMsg(msgp.NewReader(dec))
-                d.Info = dold.Info.clone();
-                d.Cache = HashMap::with_capacity(dold.Cache.len());
-                for (k, v) in dold.Cache.iter() {
-                    let due = dataUsageEntry {
-                        Children: v.Children.clone(),
-                        Size: v.Size,
-                        Objects: v.Objects,
-                        Versions: v.Versions,
-                        ObjSizes: v.ObjSizes.clone(),
-                        Compacted: v.Compacted,
-                        ..Default::default()
-                    };
-                    d.Cache.insert(k.clone(), due);
-                }
-                Ok(())
-            }
-            dataUsageCacheVerV7 => {
-                // Zstd compressed.
-                let mut dec = zstd::stream::read::Decoder::new(r)?;
-                let mut raw = Vec::new();
-                dec.read_to_end(&mut raw)?;
-                let mut dold = dataUsageCacheV7::default();
-                dold.UnmarshalMsg(&raw)?; // dold.DecodeMsg(msgp.NewReader(dec))
-                d.Info = dold.Info.clone();
-                d.Cache = HashMap::with_capacity(dold.Cache.len());
-                for (k, v) in dold.Cache.iter() {
-                    let mut szHist = sizeHistogram::default();
-                    szHist.mergeV1(&v.ObjSizes);
-                    d.Cache.insert(
-                        k.clone(),
-                        dataUsageEntry {
-                            Children: v.Children.clone(),
-                            Size: v.Size,
-                            Objects: v.Objects,
-                            Versions: v.Versions,
-                            ObjSizes: szHist,
-                            Compacted: v.Compacted,
-                            ..Default::default()
-                        },
-                    );
-                }
+impl LegacyUsageCache for dataUsageCacheV6 {
+    fn decode(&mut self, raw: &[u8]) -> Result<()> {
+        self.UnmarshalMsg(raw)?;
+        Ok(())
+    }
 
-                Ok(())
-            }
-            dataUsageCacheVerCurrent | dataUsageCacheVerV9 => {
-                // Zstd compressed.
-                let mut dec = zstd::stream::read::Decoder::new(r)?;
-                // d.DecodeMsg(msgp.NewReader(dec))
-                let mut raw = Vec::new();
-                dec.read_to_end(&mut raw)?;
-                d.UnmarshalMsg(&raw)?;
-                Ok(())
-            }
-            _ => {
-                Err(anyhow!("dataUsageCache: unknown version: {}", ver))
-            }
+    fn upgrade(&self, d: &mut dataUsageCache) {
+        d.Info = self.Info.clone();
+        d.Cache = HashMap::with_capacity(self.Cache.len());
+        for (k, v) in self.Cache.iter() {
+            let due = dataUsageEntry {
+                Children: v.Children.clone(),
+                Size: v.Size,
+                Objects: v.Objects,
+                Versions: v.Versions,
+                ObjSizes: v.ObjSizes.clone(),
+                Compacted: v.Compacted,
+                ..Default::default()
+            };
+            d.Cache.insert(k.clone(), due);
+        }
+    }
+}
+
+impl LegacyUsageCache for dataUsageCacheV7 {
+    fn decode(&mut self, raw: &[u8]) -> Result<()> {
+        self.UnmarshalMsg(raw)?;
+        Ok(())
+    }
+
+    fn upgrade(&self, d: &mut dataUsageCache) {
+        d.Info = self.Info.clone();
+        d.Cache = HashMap::with_capacity(self.Cache.len());
+        for (k, v) in self.Cache.iter() {
+            let mut szHist = sizeHistogram::default();
+            szHist.mergeV1(&v.ObjSizes);
+            d.Cache.insert(
+                k.clone(),
+                dataUsageEntry {
+                    Children: v.Children.clone(),
+                    Size: v.Size,
+                    Objects: v.Objects,
+                    Versions: v.Versions,
+                    ObjSizes: szHist,
+                    Compacted: v.Compacted,
+                    ..Default::default()
+                },
+            );
         }
     }
 }

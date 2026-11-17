@@ -250,24 +250,29 @@ pub fn parseRestoreObjStatus(restoreHdr: &str) -> Result<restoreObjStatus> {
             }
         }
         "false" | "\"false\"" => { // false without double quotes is deprecated in Feb 2022
-            if tokens.len() != 2 {
-                return Err(anyhow!("x-amz-restore header malformed"));
-            }
-            let expiryTokens = tokens[1].splitn(2, '=').collect::<Vec<_>>();
-            if expiryTokens.len() != 2 {
-                return Err(anyhow!("x-amz-restore header malformed"));
-            }
-            if expiryTokens[0].trim() != "expiry-date" {
-                return Err(anyhow!("x-amz-restore header malformed"));
-            }
-            let Ok(expiry) = amztime::ParseHeader(expiryTokens[1].trim_matches('"')) else {
-                return Err(anyhow!("x-amz-restore header malformed"));
-            };
-            return Ok(completedRestoreObj(expiry));
+            return parseCompletedRestore(&tokens);
         }
         _ => {}
     }
     Err(anyhow!("x-amz-restore header malformed"))
+}
+
+// parseCompletedRestore parses the `expiry-date="..."` part of an `ongoing-request="false"` header.
+fn parseCompletedRestore(tokens: &[&str]) -> Result<restoreObjStatus> {
+    if tokens.len() != 2 {
+        return Err(anyhow!("x-amz-restore header malformed"));
+    }
+    let expiryTokens = tokens[1].splitn(2, '=').collect::<Vec<_>>();
+    if expiryTokens.len() != 2 {
+        return Err(anyhow!("x-amz-restore header malformed"));
+    }
+    if expiryTokens[0].trim() != "expiry-date" {
+        return Err(anyhow!("x-amz-restore header malformed"));
+    }
+    let Ok(expiry) = amztime::ParseHeader(expiryTokens[1].trim_matches('"')) else {
+        return Err(anyhow!("x-amz-restore header malformed"));
+    };
+    Ok(completedRestoreObj(expiry))
 }
 
 // isRestoredObjectOnDisk returns true if the restored object is on disk. Note

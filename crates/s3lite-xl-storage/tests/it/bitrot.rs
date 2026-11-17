@@ -7,7 +7,9 @@ use s3lite_types::cmd::{
     checkPartFileCorrupt, checkPartFileNotFound, checkPartSuccess, newFileInfo, ChecksumInfo, FileInfo, ObjectPartInfo,
     StorageError as SE,
 };
-use s3lite_types::reloc::erasure::{bitrotShardFileSize, bitrotVerify, HighwayHash256S, NewBitrotVerifier, SHA256};
+use s3lite_types::reloc::erasure::{
+    bitrotShardFileSize, bitrotVerify, BitrotStreamSpec, HighwayHash256S, NewBitrotVerifier, SHA256,
+};
 use uuid::Uuid;
 
 const BUCKET: &str = "bucket-a";
@@ -259,6 +261,11 @@ async fn read_file_verifies_a_whole_file_checksum() {
     assert!(is_storage_err(&err, &SE::FileCorrupt), "{err:#}");
 }
 
+/// The streaming-bitrot stream spec the shared verify tests use: 500-byte parts, 512 KiB shards.
+fn spec(wantSize: i64) -> BitrotStreamSpec {
+    BitrotStreamSpec { wantSize, partSize: 500, shardSize: 524_288, algo: HighwayHash256S }
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_shared_verify_function_agrees_with_the_drive() {
     // bitrotVerify / bitrotShardFileSize live in s3lite-types (the erasure layer uses them too): same answers here.
@@ -271,14 +278,10 @@ async fn the_shared_verify_function_agrees_with_the_drive() {
     let payload: Vec<u8> = vec![9u8; 500];
     let file = streaming_file(&payload);
     let mut rd = std::io::Cursor::new(file.clone());
-    bitrotVerify(&mut rd, file.len() as i64, 500, HighwayHash256S, &[], 524_288)
-        .await
-        .unwrap();
+    bitrotVerify(&mut rd, spec(file.len() as i64), &[]).await.unwrap();
     let mut bad = file.clone();
     bad[100] ^= 1;
     let mut rd = std::io::Cursor::new(bad);
-    let err = bitrotVerify(&mut rd, file.len() as i64, 500, HighwayHash256S, &[], 524_288)
-        .await
-        .unwrap_err();
+    let err = bitrotVerify(&mut rd, spec(file.len() as i64), &[]).await.unwrap_err();
     assert!(is_storage_err(&err, &SE::FileCorrupt), "{err:#}");
 }

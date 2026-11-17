@@ -110,7 +110,7 @@ pub fn bitrotWriterSum(w: &mut ShardWriter) -> Option<Vec<u8>> {
 }
 
 // bitrotShardFileSize / bitrotVerify moved down into s3lite-types (reloc::erasure): the local drive verifies parts with them.
-pub use s3lite_types::reloc::erasure::{bitrotShardFileSize, bitrotVerify};
+pub use s3lite_types::reloc::erasure::{bitrotShardFileSize, bitrotVerify, BitrotStreamSpec};
 
 // bitrotSelfTest performs a self-test to ensure that bitrot
 // algorithms compute correct checksums. If any algorithm

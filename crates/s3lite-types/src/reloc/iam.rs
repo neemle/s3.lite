@@ -455,41 +455,50 @@ impl iamRevisionIndex {
             && r.timestamp().is_before(floor) {
                 return;
             }
-        if let Some(previous) = st.items.get(path) {
-            // A concurrent read that began before a write must not roll it back.
-            if previous.timestamp().is_after(r.timestamp()) || (previous.Deleted && !r.Deleted && !r.timestamp().is_after(previous.timestamp())) {
+        if let Some(previous) = st.items.get(path)
+            && !Self::mergeWithPrevious(previous, &mut r) {
                 return;
             }
-            if previous.RevokedBefore.is_after(r.RevokedBefore) {
-                r.RevokedBefore = previous.RevokedBefore.clone();
-            }
-            if previous.timestamp().is_equal(r.timestamp()) && previous.Deleted == r.Deleted && previous.RevokedBefore.is_equal(r.RevokedBefore) {
-                return;
-            }
-        }
         if r.Deleted && !r.ExpiresAt.is_zero() && UTCNow().is_after(r.ExpiresAt) {
-            if st.items.contains_key(path) {
-                st.items.remove(path);
+            if st.items.remove(path).is_some() {
                 st.generation += 1;
             }
             st.floors.remove(path);
             return;
         }
         if !r.Deleted && r.RevokedBefore.is_zero() {
-            let tracked = st.items.contains_key(path);
-            let hasFloor = st.floors.contains_key(path);
-            if tracked || hasFloor {
-                st.floors.insert(path.to_string(), r.timestamp());
-            }
-            if tracked {
-                st.items.remove(path);
-                st.generation += 1;
-            }
+            Self::untrack(st, path, &r);
             return;
         }
         st.items.insert(path.to_string(), r);
         st.floors.remove(path);
         st.generation += 1;
+    }
+
+    // mergeWithPrevious folds the tracked `previous` revision into the observation `r`; false when `r` is stale or
+    // changes nothing.
+    fn mergeWithPrevious(previous: &iamRevision, r: &mut iamRevision) -> bool {
+        // A concurrent read that began before a write must not roll it back.
+        if previous.timestamp().is_after(r.timestamp()) || (previous.Deleted && !r.Deleted && !r.timestamp().is_after(previous.timestamp())) {
+            return false;
+        }
+        if previous.RevokedBefore.is_after(r.RevokedBefore) {
+            r.RevokedBefore = previous.RevokedBefore.clone();
+        }
+        !(previous.timestamp().is_equal(r.timestamp()) && previous.Deleted == r.Deleted && previous.RevokedBefore.is_equal(r.RevokedBefore))
+    }
+
+    // untrack drops the entry of a live, never revoked item; a floor remembers how fresh the observation was.
+    fn untrack(st: &mut iamRevisionIndexState, path: &str, r: &iamRevision) {
+        let tracked = st.items.contains_key(path);
+        let hasFloor = st.floors.contains_key(path);
+        if tracked || hasFloor {
+            st.floors.insert(path.to_string(), r.timestamp());
+        }
+        if tracked {
+            st.items.remove(path);
+            st.generation += 1;
+        }
     }
 
     pub fn get(&self, path: &str) -> iamRevision {

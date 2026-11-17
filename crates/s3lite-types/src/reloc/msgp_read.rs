@@ -1,0 +1,29 @@
+//! Small decoding helpers shared by the hand-shaped msgp `UnmarshalMsg` bodies of the relocated types.
+use crate::prelude::*;
+use s3lite_msgp as msgp;
+
+/// Walks the entries of a msgp map: `field` consumes the value of one key and returns the rest of the buffer.
+pub(crate) fn readMapFields<'a>(
+    bts: &'a [u8],
+    mut field: impl FnMut(&str, &'a [u8]) -> Result<&'a [u8]>,
+) -> Result<&'a [u8]> {
+    let (mut n, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
+    while n > 0 {
+        n -= 1;
+        let (key, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
+        bts = field(msgp::UnsafeString(key), rest)?;
+    }
+    Ok(bts)
+}
+
+/// Reads one value with `read` (errors are wrapped with `path`), hands it to `set` and returns the rest of the buffer.
+pub(crate) fn readField<'a, T>(
+    bts: &'a [u8],
+    path: &[&str],
+    read: impl FnOnce(&'a [u8]) -> Result<(T, &'a [u8])>,
+    set: impl FnOnce(T),
+) -> Result<&'a [u8]> {
+    let (v, rest) = msgp::Wrap(read(bts), path)?;
+    set(v);
+    Ok(rest)
+}

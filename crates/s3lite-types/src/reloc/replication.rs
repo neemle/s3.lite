@@ -156,14 +156,7 @@ impl ResyncDecision {
     }
 
     pub fn mustResync(&self) -> bool {
-        if let Some(targets) = &self.targets {
-            for v in targets.values() {
-                if v.Replicate {
-                    return true;
-                }
-            }
-        }
-        false
+        self.targets.as_ref().is_some_and(|targets| targets.values().any(|v| v.Replicate))
     }
 
     pub fn mustResyncTarget(&self, tgtArn: &str) -> bool {
@@ -209,29 +202,33 @@ impl ReplicationState {
 
     /// CompositeReplicationStatus returns overall replication status for the object version being replicated.
     pub fn CompositeReplicationStatus(&self) -> replication::StatusType {
-        let st = replication::StatusType::default();
         if self.ReplicationStatusInternal != "" {
             let cur = replication::StatusType(self.ReplicationStatusInternal.clone());
-            if cur == *replication::Pending || cur == *replication::Completed || cur == *replication::Failed || cur == *replication::Replica {
+            let known = [&*replication::Pending, &*replication::Completed, &*replication::Failed, &*replication::Replica];
+            if known.iter().any(|k| cur == **k) {
                 // for backward compatibility
-                replication::StatusType(self.ReplicationStatusInternal.clone())
-            } else {
-                let replStatus = getCompositeReplicationStatus(&self.Targets);
-                // return REPLICA status if replica received timestamp is later than replication timestamp
-                // provided object replication completed for all targets.
-                if self.ReplicaTimeStamp == Timestamp::epoch() || self.ReplicaTimeStamp.is_zero() {
-                    return replStatus;
-                }
-                if replStatus == *replication::Completed && self.ReplicaTimeStamp > self.ReplicationTimeStamp {
-                    return self.ReplicaStatus.clone();
-                }
-                replStatus
+                return cur;
             }
-        } else if !self.ReplicaStatus.Empty() {
-            self.ReplicaStatus.clone()
-        } else {
-            st
+            return self.compositeFromTargets();
         }
+        if !self.ReplicaStatus.Empty() {
+            return self.ReplicaStatus.clone();
+        }
+        replication::StatusType::default()
+    }
+
+    /// The overall status derived from the per-target statuses.
+    fn compositeFromTargets(&self) -> replication::StatusType {
+        let replStatus = getCompositeReplicationStatus(&self.Targets);
+        // return REPLICA status if replica received timestamp is later than replication timestamp
+        // provided object replication completed for all targets.
+        if self.ReplicaTimeStamp == Timestamp::epoch() || self.ReplicaTimeStamp.is_zero() {
+            return replStatus;
+        }
+        if replStatus == *replication::Completed && self.ReplicaTimeStamp > self.ReplicationTimeStamp {
+            return self.ReplicaStatus.clone();
+        }
+        replStatus
     }
 
     /// CompositeVersionPurgeStatus returns overall replication purge status for the permanent delete being replicated.

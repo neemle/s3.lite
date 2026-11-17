@@ -23,6 +23,7 @@ use base64::Engine as _;
 use chrono::{TimeZone, Utc};
 use std::sync::LazyLock;
 use s3lite_msgp as msgp;
+use super::msgp_read::{readField, readMapFields};
 use s3lite_admin_types as admin_types;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -218,58 +219,17 @@ impl WalkDirOptions {
     /// UnmarshalMsg implements msgp.Unmarshaler
     pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
-        while zb0001 > 0 {
-            zb0001 -= 1;
-            let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
-            bts = rest;
-            match msgp::UnsafeString(field) {
-                "Bucket" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["Bucket"])?;
-                    z.Bucket = v.into();
-                    bts = r;
-                }
-                "BaseDir" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["BaseDir"])?;
-                    z.BaseDir = v.into();
-                    bts = r;
-                }
-                "Recursive" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadBoolBytes(bts), &["Recursive"])?;
-                    z.Recursive = v;
-                    bts = r;
-                }
-                "ReportNotFound" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadBoolBytes(bts), &["ReportNotFound"])?;
-                    z.ReportNotFound = v;
-                    bts = r;
-                }
-                "FilterPrefix" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["FilterPrefix"])?;
-                    z.FilterPrefix = v.into();
-                    bts = r;
-                }
-                "ForwardTo" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["ForwardTo"])?;
-                    z.ForwardTo = v.into();
-                    bts = r;
-                }
-                "Limit" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadIntBytes(bts), &["Limit"])?;
-                    z.Limit = v as _;
-                    bts = r;
-                }
-                "DiskID" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["DiskID"])?;
-                    z.DiskID = v.into();
-                    bts = r;
-                }
-                _ => {
-                    bts = msgp::Wrap(msgp::Skip(bts), &[])?;
-                }
-            }
-        }
-        Ok(bts)
+        readMapFields(bts, |field, bts| match field {
+            "Bucket" => readField(bts, &["Bucket"], msgp::ReadStringBytes, |v| z.Bucket = v.into()),
+            "BaseDir" => readField(bts, &["BaseDir"], msgp::ReadStringBytes, |v| z.BaseDir = v.into()),
+            "Recursive" => readField(bts, &["Recursive"], msgp::ReadBoolBytes, |v| z.Recursive = v),
+            "ReportNotFound" => readField(bts, &["ReportNotFound"], msgp::ReadBoolBytes, |v| z.ReportNotFound = v),
+            "FilterPrefix" => readField(bts, &["FilterPrefix"], msgp::ReadStringBytes, |v| z.FilterPrefix = v.into()),
+            "ForwardTo" => readField(bts, &["ForwardTo"], msgp::ReadStringBytes, |v| z.ForwardTo = v.into()),
+            "Limit" => readField(bts, &["Limit"], msgp::ReadIntBytes, |v| z.Limit = v as _),
+            "DiskID" => readField(bts, &["DiskID"], msgp::ReadStringBytes, |v| z.DiskID = v.into()),
+            _ => msgp::Wrap(msgp::Skip(bts), &[]),
+        })
     }
 }
 
@@ -528,63 +488,90 @@ async fn hashStream<R: AsyncRead + Unpin + ?Sized>(h: &mut BitrotHash, r: &mut R
     }
 }
 
+// BitrotStreamSpec describes the stream `bitrotVerify` checks: the expected file size, the part and shard sizes it
+// was written with and the algorithm.
+pub struct BitrotStreamSpec {
+    pub wantSize: i64,
+    pub partSize: i64,
+    pub shardSize: i64,
+    pub algo: BitrotAlgorithm,
+}
+
 // bitrotVerify a single stream of data.
-pub async fn bitrotVerify<R: AsyncRead + Unpin + ?Sized>(r: &mut R, wantSize: i64, partSize: i64, algo: BitrotAlgorithm, want: &[u8], mut shardSize: i64) -> Result<()> {
-    if algo != HighwayHash256S {
-        let mut h = algo.New();
-        match hashStream(&mut h, r, &mut vec![0u8; 32 * 1024]).await {
-            Ok(n) if n == wantSize => {}
-            _ => {
-                // Premature failure in reading the object, file is corrupt.
-                return Err(StorageError::FileCorrupt.into());
-            }
-        }
-        if h.Sum(&[]) != want {
-            return Err(StorageError::FileCorrupt.into());
-        }
-        return Ok(());
+pub async fn bitrotVerify<R: AsyncRead + Unpin + ?Sized>(r: &mut R, spec: BitrotStreamSpec, want: &[u8]) -> Result<()> {
+    if spec.algo != HighwayHash256S {
+        return bitrotVerifyWholeFile(r, spec.algo, spec.wantSize, want).await;
     }
 
-    let mut h = algo.New();
-    let mut hashBuf = vec![0u8; h.Size()];
-    let mut left = wantSize;
+    let mut h = spec.algo.New();
+    let left = spec.wantSize;
 
     // Calculate the size of the bitrot file and compare
     // it with the actual file size.
-    if left != bitrotShardFileSize(partSize, shardSize, algo) {
+    if left != bitrotShardFileSize(spec.partSize, spec.shardSize, spec.algo) {
         return Err(StorageError::FileCorrupt.into());
     }
 
     let mut bufp = xioutil::ODirectPoolSmall.Get();
     // defer xioutil.ODirectPoolSmall.Put(bufp)
-    let res = async {
-        while left > 0 {
-            // Read expected hash...
-            h.Reset();
-            // Read's failing for an object of the right size means the file is corrupt.
-            r.read_exact(&mut hashBuf).await?;
-            let n = hashBuf.len();
-            // Subtract hash length..
-            left -= n as i64;
-            if left < shardSize {
-                shardSize = left;
-            }
-
-            let Ok(read) = hashStream(&mut h, &mut (&mut *r).take(shardSize.max(0) as u64), &mut bufp).await else {
-                // Read's failed for object with right size, at different offsets.
-                return Err(StorageError::FileCorrupt.into());
-            };
-
-            left -= read;
-            if h.Sum(&[]) != hashBuf[..n] {
-                return Err(StorageError::FileCorrupt.into());
-            }
-        }
-        Ok(())
-    }
-    .await;
+    let res = bitrotVerifyShards(r, &mut h, &mut bufp, left, spec.shardSize).await;
     xioutil::ODirectPoolSmall.Put(bufp);
     res
+}
+
+// bitrotVerifyWholeFile verifies a stream of a whole-file algorithm: one hash over all `wantSize` bytes.
+async fn bitrotVerifyWholeFile<R: AsyncRead + Unpin + ?Sized>(
+    r: &mut R,
+    algo: BitrotAlgorithm,
+    wantSize: i64,
+    want: &[u8],
+) -> Result<()> {
+    let mut h = algo.New();
+    match hashStream(&mut h, r, &mut vec![0u8; 32 * 1024]).await {
+        Ok(n) if n == wantSize => {}
+        _ => {
+            // Premature failure in reading the object, file is corrupt.
+            return Err(StorageError::FileCorrupt.into());
+        }
+    }
+    if h.Sum(&[]) != want {
+        return Err(StorageError::FileCorrupt.into());
+    }
+    Ok(())
+}
+
+// bitrotVerifyShards verifies a streaming-bitrot stream: every shard is preceded by its hash.
+async fn bitrotVerifyShards<R: AsyncRead + Unpin + ?Sized>(
+    r: &mut R,
+    h: &mut BitrotHash,
+    bufp: &mut [u8],
+    mut left: i64,
+    mut shardSize: i64,
+) -> Result<()> {
+    let mut hashBuf = vec![0u8; h.Size()];
+    while left > 0 {
+        // Read expected hash...
+        h.Reset();
+        // Read's failing for an object of the right size means the file is corrupt.
+        r.read_exact(&mut hashBuf).await?;
+        let n = hashBuf.len();
+        // Subtract hash length..
+        left -= n as i64;
+        if left < shardSize {
+            shardSize = left;
+        }
+
+        let Ok(read) = hashStream(h, &mut (&mut *r).take(shardSize.max(0) as u64), bufp).await else {
+            // Read's failed for object with right size, at different offsets.
+            return Err(StorageError::FileCorrupt.into());
+        };
+
+        left -= read;
+        if h.Sum(&[]) != hashBuf[..n] {
+            return Err(StorageError::FileCorrupt.into());
+        }
+    }
+    Ok(())
 }
 
 // Convert verify or check parts returned error to integer representation
