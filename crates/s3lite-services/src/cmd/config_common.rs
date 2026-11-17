@@ -45,7 +45,7 @@ impl<T: ObjectLayer + ?Sized> objectIO for T {
     }
     async fn GetObjectNInfo(&self, ctx: &tokio_util::sync::CancellationToken, bucket: &str, object: &str, rs: Option<HTTPRangeSpec>, h: http::Header, opts: ObjectOptions) -> Result<GetObjectReader> {
         let ctx = Ctx::from(ctx);
-        ObjectLayer::GetObjectNInfo(self, &ctx, ObjectRef::new(bucket, object), ReadRequest { rs, h }, opts).await
+        ObjectLayer::GetObjectNInfo(self, &ctx, ObjectRef::new(bucket, object), ReadRequest { rs, h: h.to_header_map() }, opts).await
     }
     async fn PutObject(&self, ctx: &tokio_util::sync::CancellationToken, bucket: &str, object: &str, data: &mut PutObjReader, opts: ObjectOptions) -> Result<ObjectInfo> {
         let ctx = Ctx::from(ctx);

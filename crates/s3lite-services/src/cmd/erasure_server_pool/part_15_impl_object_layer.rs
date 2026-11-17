@@ -107,7 +107,8 @@ impl ObjectLayer for erasureServerPools {
         let bucket = obj.bucket;
         let object = obj.object;
         let rs = req.rs;
-        let h = req.h;
+        let mut h = crate::vendor::net_http::Header::new();
+        h.set_from_header_map(&req.h);
         self.GetObjectNInfo(ctx, bucket, object, rs.as_ref(), h, opts).await
     }
     async fn GetObjectInfo(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {

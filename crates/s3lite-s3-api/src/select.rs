@@ -153,7 +153,7 @@ fn select_error(rd: &Read, err: &Error) -> S3Error {
 fn object_reader(rd: &Read, ctx: &Ctx, size: i64) -> ObjectReadSeekCloser {
     let (objects, ctx) = (rd.cx.objects.clone(), ctx.clone());
     let (bucket, key) = (rd.bucket.clone(), rd.key.clone());
-    let (header, opts) = (rd.cx.shim.Header.clone(), rd.opts.clone());
+    let (header, opts) = (rd.cx.shim.Header.to_header_map(), rd.opts.clone());
     NewObjectReadSeekCloser(
         Box::new(move |offset: i64| {
             let rs = HTTPRangeSpec { IsSuffixLength: false, Start: offset, End: -1 };

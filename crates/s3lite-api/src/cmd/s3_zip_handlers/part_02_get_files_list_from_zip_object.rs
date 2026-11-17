@@ -17,7 +17,7 @@ pub async fn getFilesListFromZIPObject(ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer
     let mut objSize: i64;
     loop {
         let rs = HTTPRangeSpec { IsSuffixLength: true, Start: -(size as i64), ..Default::default() };
-        let mut gr = ObjectLayer::GetObjectNInfo(&*objectAPI, ctx, ObjectRef::new(bucket, object), ReadRequest { rs: Some(rs), h: http::Header::default() }, opts.clone()).await?;
+        let mut gr = ObjectLayer::GetObjectNInfo(&*objectAPI, ctx, ObjectRef::new(bucket, object), ReadRequest { rs: Some(rs), h: ::http::HeaderMap::new() }, opts.clone()).await?;
         let mut b: Vec<u8> = Vec::new();
         let rerr = s3lite_rt::io::read_all(&mut gr.Reader).await.map_err(anyhow::Error::from);
         let _ = gr.Close();

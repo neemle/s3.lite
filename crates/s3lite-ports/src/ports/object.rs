@@ -19,7 +19,6 @@ use crate::admin_types;
 use crate::s3_client::pkg::tags;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
-use crate::vendor::net_http as http;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use futures::future::BoxFuture;
@@ -105,7 +104,7 @@ pub struct CopyPartSpec<'a> {
 // ReadRequest carries the range and the request headers of an object read.
 pub struct ReadRequest {
     pub rs: Option<HTTPRangeSpec>,
-    pub h: http::Header,
+    pub h: ::http::HeaderMap,
 }
 
 // ListObjectsArgs - arguments of the V1 listing.

@@ -56,7 +56,7 @@ impl Layer {
     /// get opens the object and streams it through a bounded channel.
     pub async fn get(&self, bucket: &str, key: &str, version_id: &str) -> BackendResult<ObjectData> {
         let (b, k, o) = (bucket, key, opts_for(version_id));
-        let reader = self.obj.GetObjectNInfo(&self.ctx, ObjectRef::new(b, k), ReadRequest { rs: None, h: net_http::Header::default() }, o).await.map_err(|e| self.err(&e))?;
+        let reader = self.obj.GetObjectNInfo(&self.ctx, ObjectRef::new(b, k), ReadRequest { rs: None, h: ::http::HeaderMap::new() }, o).await.map_err(|e| self.err(&e))?;
         let entry = object_entry(&reader.ObjInfo);
         let (tx, rx) = tokio::sync::mpsc::channel(BODY_QUEUE);
         tokio::spawn(pump(reader, tx));

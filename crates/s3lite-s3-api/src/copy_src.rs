@@ -190,7 +190,7 @@ pub(crate) async fn open(w: &Write, src: &Source, ctx: &Ctx, mut plan: ReadPlan)
         range_err: plan.range_err.take(),
     };
     plan.opts.CheckPrecondFn = Some(seen.callback());
-    let request = ReadRequest { rs: plan.range, h: w.shim.Header.clone() };
+    let request = ReadRequest { rs: plan.range, h: w.shim.Header.to_header_map() };
     let got = w.cx.objects.GetObjectNInfo(ctx, ObjectRef::new(&src.bucket, &src.object), request, plan.opts).await;
     if let Some(refused) = seen.verdict.lock().unwrap().take() {
         return Err(refused);

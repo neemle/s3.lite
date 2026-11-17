@@ -11,7 +11,6 @@ publish = false
 s3lite-rt = { path = "../s3lite-rt" }
 s3lite-ctx = { path = "../s3lite-ctx" }
 s3lite-errkit = { path = "../s3lite-errkit" }
-s3lite-gostd = { path = "../s3lite-gostd", default-features = false }
 s3lite-msgp = { path = "../s3lite-msgp" }
 s3lite-time = { path = "../s3lite-time" }
 s3lite-kernel = { path = "../s3lite-kernel" }
@@ -31,6 +30,7 @@ s3lite-notify = { path = "../s3lite-notify" }
 s3lite-types = { path = "../s3lite-types" }
 
 anyhow = { workspace = true }
+http = { workspace = true }
 dashmap = { workspace = true }
 async-trait = { workspace = true }
 base64 = { workspace = true }

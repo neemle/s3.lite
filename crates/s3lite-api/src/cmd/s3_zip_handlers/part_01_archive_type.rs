@@ -212,7 +212,7 @@ impl objectAPIHandlers {
             // Reading 64K extra. This should more than cover name and any "extra" details.
             let end = std::cmp::min(file.Offset + file.CompressedSize64 as i64 + (64 << 10), zipObjInfo.Size);
             let rs = HTTPRangeSpec { Start: file.Offset, End: end, ..Default::default() };
-            let gr = ObjectLayer::GetObjectNInfo(&*objectAPI, ctx, ObjectRef::new(bucket, &zipPath), ReadRequest { rs: Some(rs), h: http::Header::default() }, opts.clone()).await;
+            let gr = ObjectLayer::GetObjectNInfo(&*objectAPI, ctx, ObjectRef::new(bucket, &zipPath), ReadRequest { rs: Some(rs), h: ::http::HeaderMap::new() }, opts.clone()).await;
             let mut gr = match gr {
                 Err(err) => {
                     if isErrPreconditionFailed(&err) {

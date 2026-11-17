@@ -140,7 +140,7 @@ impl BatchJobKeyRotateV1 {
                     Some(z) if pool >= 0 => {
                         z.serverPools[pool as usize].GetObjectNInfo(ctx, &r.Bucket, &encodeDirObject(&oi.Name), None, &http::Header::default(), readOpts).await?
                     }
-                    _ => api.GetObjectNInfo(ctx, ObjectRef::new(&r.Bucket, &oi.Name), ReadRequest { rs: None, h: http::Header::default() }, readOpts).await?,
+                    _ => api.GetObjectNInfo(ctx, ObjectRef::new(&r.Bucket, &oi.Name), ReadRequest { rs: None, h: ::http::HeaderMap::new() }, readOpts).await?,
                 };
                 // gr is closed when the reader that owns it is dropped (defer gr.Close()).
                 let actualSize = gr.ObjInfo.GetActualSize()?;

@@ -343,7 +343,7 @@ impl ObjectLayer for FakeObjectLayer {
             Some(r) => format!("{}-{}", r.Start, r.End),
             None => "-".to_string(),
         };
-        self.record(format!("GetObjectNInfo {}/{} etag={} range={range}", obj.bucket, obj.object, req.h.Get("ETag")));
+        self.record(format!("GetObjectNInfo {}/{} etag={} range={range}", obj.bucket, obj.object, req.h.get("etag").and_then(|v| v.to_str().ok()).unwrap_or_default()));
         if let Some(m) = self.get_error.lock().unwrap().clone() {
             return Err(anyhow!(m));
         }

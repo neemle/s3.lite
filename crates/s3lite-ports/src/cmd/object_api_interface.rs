@@ -14,7 +14,6 @@ use crate::admin_types;
 use crate::s3_client::pkg::encrypt;
 use crate::s3_client::pkg::tags;
 use s3lite_ctx::Ctx;
-use crate::vendor::net_http as http;
 use crate::ports::locking::RWLocker;
 
 // msgp:ignore ObjectOptions TransitionOptions DeleteBucketOptions
@@ -316,9 +315,11 @@ pub use crate::ports::object::{
 // since the GetObject method of the ObjectLayer interface has been removed. Once, the
 // tests are adjusted to use GetObjectNInfo this function can be removed.
 pub async fn GetObject(ctx: &Ctx, api: &dyn ObjectLayer, bucket: &str, object: &str, startOffset: i64, length: i64, writer: &mut (dyn tokio::io::AsyncWrite + Unpin + Send), etag: &str, opts: ObjectOptions) -> Result<()> {
-    let mut header = http::Header::default();
-    if etag != "" {
-        header.Set("ETag", etag);
+    let mut header = ::http::HeaderMap::new();
+    if !etag.is_empty()
+        && let Ok(v) = ::http::HeaderValue::from_str(etag)
+    {
+        header.insert(::http::header::ETAG, v);
     }
     let Range = Some(HTTPRangeSpec { Start: startOffset, End: startOffset + length, ..Default::default() });
 
