@@ -65,7 +65,7 @@ impl Endpoints {
                             reqInfo.AppendTags("elapsedTime",
                                 &units::duration_text(timeElapsed.to_std().unwrap_or_default(), "elapsed"));
                             let ctx = logger::SetReqInfo(&GlobalContext,
-                                reqInfo.clone());
+                                reqInfo);
                             bootLogOnceIf(&ctx, Some(&anyhow!("{} resolves to localhost in a containerized deployment, waiting for it to resolve to a valid IP",
                                 self[i].URL.Hostname())), &self[i].URL.Hostname(), &[logger::ErrorKind]);
                         }
@@ -92,7 +92,7 @@ impl Endpoints {
                                 reqInfo.AppendTags("elapsedTime",
                                     &units::duration_text(timeElapsed.to_std().unwrap_or_default(), "elapsed"));
                                 let ctx = logger::SetReqInfo(&GlobalContext,
-                                    reqInfo.clone());
+                                    reqInfo);
                                 bootLogOnceIf(&ctx, Some(&err), &self[i].URL.Hostname(), &[logger::ErrorKind]);
                             }
                         }
@@ -136,7 +136,7 @@ impl Endpoints {
             }
         }
         for i in 0..self.len() {
-            self[i].IsLocal = endpointLocalMap.get(&self[i].URL.Host).cloned().unwrap_or(false);
+            self[i].IsLocal = endpointLocalMap.get(&self[i].URL.Host).copied().unwrap_or(false);
         }
         Ok(())
     }
@@ -250,7 +250,7 @@ impl PoolEndpointList {
                                 foundLocal = true;
                             }
                             endpoint.IsLocal = true;
-                            self[i][j] = endpoint.clone();
+                            self[i][j] = endpoint;
                             epsResolved += 1;
                             resolvedList.insert((i, j));
                             continue;
@@ -268,7 +268,7 @@ impl PoolEndpointList {
                                 reqInfo.AppendTags("elapsedTime",
                                     &units::duration_text(timeElapsed.to_std().unwrap_or_default(), "elapsed"));
                                 let ctx = logger::SetReqInfo(&GlobalContext,
-                                    reqInfo.clone());
+                                    reqInfo);
                                 bootLogOnceIf(&ctx, Some(&anyhow!("{} resolves to localhost in a containerized deployment, waiting for it to resolve to a valid IP",
                                     endpoint.URL.Hostname())), &endpoint.URL.Hostname(), &[logger::ErrorKind]);
                             }
@@ -294,7 +294,7 @@ impl PoolEndpointList {
                                     reqInfo.AppendTags("elapsedTime",
                                         &units::duration_text(timeElapsed.to_std().unwrap_or_default(), "elapsed"));
                                     let ctx = logger::SetReqInfo(&GlobalContext,
-                                        reqInfo.clone());
+                                        reqInfo);
                                     bootLogOnceIf(&ctx, Some(&anyhow!("Unable to resolve DNS for {}: {}", endpoint.String(), err)), &endpoint.URL.Hostname(), &[logger::ErrorKind]);
                                 }
                             }
@@ -305,7 +305,7 @@ impl PoolEndpointList {
                                 if !foundLocal {
                                     foundLocal = isLocal;
                                 }
-                                self[i][j] = endpoint.clone();
+                                self[i][j] = endpoint;
                             }
                         }
                     }
@@ -342,7 +342,7 @@ impl PoolEndpointList {
             }
             for k in 0..self[i].len() {
                 let host = self[i][k].URL.Host.clone();
-                self[i][k].IsLocal = endpointLocalMap.get(&host).cloned().unwrap_or(false);
+                self[i][k].IsLocal = endpointLocalMap.get(&host).copied().unwrap_or(false);
             }
         }
 

@@ -167,15 +167,11 @@ impl ResyncDecision {
     }
 
     pub fn mustResyncTarget(&self, tgtArn: &str) -> bool {
-        let targets = match &self.targets {
-            None => return false,
-            Some(t) => t,
+        let Some(targets) = &self.targets else {
+            return false;
         };
         let v = targets.get(tgtArn);
-        match v {
-            Some(v) => v.Replicate,
-            None => false,
-        }
+        v.is_some_and(|v| v.Replicate)
     }
 }
 
@@ -229,7 +225,7 @@ impl ReplicationState {
                 if replStatus == *replication::Completed && self.ReplicaTimeStamp > self.ReplicationTimeStamp {
                     return self.ReplicaStatus.clone();
                 }
-                replStatus.clone()
+                replStatus
             }
         } else if !self.ReplicaStatus.Empty() {
             self.ReplicaStatus.clone()
@@ -278,7 +274,7 @@ pub fn versionPurgeStatusesMap(s: &str) -> HashMap<String, VersionPurgeStatusTyp
 /// return the overall replication status for all the targets
 pub fn getCompositeReplicationStatus(m: &HashMap<String, replication::StatusType>) -> replication::StatusType {
     if m.len() == 0 {
-        return replication::StatusType("".to_string());
+        return replication::StatusType(String::new());
     }
     let mut completed = 0;
     for v in m.values() {
@@ -297,7 +293,7 @@ pub fn getCompositeReplicationStatus(m: &HashMap<String, replication::StatusType
 /// return the overall version purge status for all the targets
 pub fn getCompositeVersionPurgeStatus(m: &HashMap<String, VersionPurgeStatusType>) -> VersionPurgeStatusType {
     if m.len() == 0 {
-        return replication::VersionPurgeStatusType("".to_string());
+        return replication::VersionPurgeStatusType(String::new());
     }
     let mut completed = 0;
     for v in m.values() {

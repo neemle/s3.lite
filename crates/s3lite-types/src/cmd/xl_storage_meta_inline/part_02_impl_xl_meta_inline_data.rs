@@ -15,23 +15,23 @@ impl xlMetaInlineData {
         let (sz, mut buf) = msgp::ReadMapHeaderBytes(in_).unwrap_or((0, &in_[..0]));
         let mut newKeys: Vec<&[u8]> = Vec::with_capacity(sz as usize);
         let mut newVals: Vec<&[u8]> = Vec::with_capacity(sz as usize);
-        let removeKey: Box<dyn Fn(&[u8]) -> bool>;
+        
 
         // Copy if big number of compares...
-        if keys.len() > 5 && sz > 5 {
+        let removeKey: Box<dyn Fn(&[u8]) -> bool> = if keys.len() > 5 && sz > 5 {
             let mut mKeys: HashSet<String> = HashSet::with_capacity(keys.len());
             for key in keys.iter() {
                 mKeys.insert(key.to_string());
             }
-            removeKey = Box::new(move |s: &[u8]| -> bool {
+            Box::new(move |s: &[u8]| -> bool {
                 mKeys.contains(&*String::from_utf8_lossy(s))
-            });
+            })
         } else {
             let keys2: Vec<String> = keys.iter().map(std::string::ToString::to_string).collect();
-            removeKey = Box::new(move |s: &[u8]| -> bool {
+            Box::new(move |s: &[u8]| -> bool {
                 keys2.iter().any(|k| k.as_bytes() == s)
-            });
-        }
+            })
+        };
 
         // Version plus header...
         let mut plSize: isize = (1 + msgp::MapHeaderSize) as isize;
@@ -80,9 +80,8 @@ impl xlMetaInlineData {
 // xlMetaV2TrimData will trim any data from the metadata without unmarshalling it.
 // If any error occurs the unmodified data is returned.
 pub fn xlMetaV2TrimData(buf: &[u8]) -> &[u8] {
-    let (mut metaBuf, maj, minor) = match checkXL2V1(buf) {
-        Ok(v) => v,
-        Err(_) => return buf,
+    let Ok((mut metaBuf, maj, minor)) = checkXL2V1(buf) else {
+        return buf;
     };
     if maj == 1 && minor < 1 {
         // First version to carry data.

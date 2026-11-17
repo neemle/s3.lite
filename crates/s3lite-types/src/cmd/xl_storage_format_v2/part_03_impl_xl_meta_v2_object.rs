@@ -225,7 +225,7 @@ pub fn readXLMetaNoData(r: &mut dyn std::io::Read, size: i64) -> Result<Vec<u8>>
             // Extend since we have enough space.
             buf.resize(n as usize, 0);
         } else {
-            buf.extend(std::iter::repeat(0u8).take(extra as usize));
+            buf.extend(std::iter::repeat_n(0u8, extra as usize));
         }
         if let Err(mut err) = r.read_exact(&mut buf[has as usize..]) {
             if err.kind() == std::io::ErrorKind::UnexpectedEof {
@@ -346,9 +346,8 @@ pub fn decodeVersions(buf: &[u8], versions: usize, mut fn_: impl FnMut(usize, &[
 /// Returns 3x nil if not XLV2 or not indexed.
 /// If indexed and unable to parse an error will be returned.
 pub fn isIndexedMetaV2(buf: &[u8]) -> Result<(Option<xlMetaBuf>, xlMetaInlineData)> {
-    let (buf, major, minor) = match checkXL2V1(buf) {
-        Ok(v) => v,
-        Err(_) => return Ok((None, xlMetaInlineData::default())),
+    let Ok((buf, major, minor)) = checkXL2V1(buf) else {
+        return Ok((None, xlMetaInlineData::default()));
     };
     if major != 1 || minor < 3 {
         return Ok((None, xlMetaInlineData::default()));

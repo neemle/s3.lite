@@ -37,7 +37,7 @@ fn get_object_reader_reads_through_to_the_inner_reader() {
 #[test]
 fn put_obj_reader_size_and_unsealed_md5_of_a_plain_stream() {
     let data = b"abc".to_vec();
-    let hr = hash::NewReader(&Ctx::background(), Box::new(hash::PlainReader(Box::new(std::io::Cursor::new(data.clone())))), 3, "", "", 3).unwrap();
+    let hr = hash::NewReader(&Ctx::background(), Box::new(hash::PlainReader(Box::new(std::io::Cursor::new(data)))), 3, "", "", 3).unwrap();
     let p = NewPutObjReader(Arc::new(hr));
     assert_eq!(p.Size(), 3);
     assert!(p.contentChecksum().is_none(), "no checksum requested, none reported");
@@ -48,7 +48,7 @@ fn put_obj_reader_size_and_unsealed_md5_of_a_plain_stream() {
 #[test]
 fn must_split_host_port_splits_name_and_port() {
     assert_eq!(hostnet::mustSplitHostPort("example.com:9000"), ("example.com".to_string(), "9000".to_string()));
-    assert_eq!(hostnet::mustSplitHostPort(":9000"), ("".to_string(), "9000".to_string()));
+    assert_eq!(hostnet::mustSplitHostPort(":9000"), (String::new(), "9000".to_string()));
 }
 
 #[test]

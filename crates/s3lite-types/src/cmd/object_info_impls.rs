@@ -121,9 +121,8 @@ impl ObjectInfo {
 
     // IsCompressedOK returns whether the object is compressed and can be decompressed.
     pub fn IsCompressedOK(&self) -> Result<bool> {
-        let scheme = match self.UserDefined.get(&format!("{}compression", ReservedMetadataPrefix)) {
-            None => return Ok(false),
-            Some(scheme) => scheme,
+        let Some(scheme) = self.UserDefined.get(&format!("{}compression", ReservedMetadataPrefix)) else {
+            return Ok(false);
         };
         if scheme == compressionAlgorithmV1 || scheme == compressionAlgorithmV2 {
             return Ok(true);
@@ -144,10 +143,9 @@ impl ObjectInfo {
                 .cloned()
                 .unwrap_or_default();
             if sizeStr != "" {
-                return match sizeStr.parse::<i64>() {
-                    Err(_) => Err(anyhow::Error::new(RequestError::InvalidDecompressedSize)),
-                    Ok(size) => Ok(size),
-                };
+                return sizeStr
+                    .parse::<i64>()
+                    .map_err(|_| anyhow::Error::new(RequestError::InvalidDecompressedSize));
             }
             let mut actualSize: i64 = 0;
             for part in self.Parts.iter() {
@@ -165,10 +163,9 @@ impl ObjectInfo {
                 .cloned()
                 .unwrap_or_default();
             if sizeStr != "" {
-                return match sizeStr.parse::<i64>() {
-                    Err(_) => Err(anyhow::Error::new(TamperError::ObjectTampered)),
-                    Ok(size) => Ok(size),
-                };
+                return sizeStr
+                    .parse::<i64>()
+                    .map_err(|_| anyhow::Error::new(TamperError::ObjectTampered));
             }
             let (actualSize, derr) = self.DecryptedSize();
             if let Some(e) = derr {
@@ -252,9 +249,8 @@ impl ObjectInfo {
 
         let mut size: i64 = 0;
         for part in o.Parts.iter() {
-            let partSize = match sio::DecryptedSize(part.Size as u64) {
-                Ok(s) => s,
-                Err(_) => return (-1, Some(anyhow::Error::new(TamperError::ObjectTampered))),
+            let Ok(partSize) = sio::DecryptedSize(part.Size as u64) else {
+                return (-1, Some(anyhow::Error::new(TamperError::ObjectTampered)));
             };
             size += partSize as i64;
         }

@@ -2,7 +2,6 @@ use crate::prelude::*;
 use std::io::{Read, Write};
 use chrono::{DateTime, Utc};
 use rand::RngExt;
-use async_trait::async_trait;
 use tokio_util::sync::CancellationToken;
 use tokio::sync::mpsc;
 use s3lite_madmin as madmin;
@@ -96,7 +95,7 @@ impl dataUsageCache {
     // sizeRecursive returns the path as a flattened entry.
     pub fn sizeRecursive(&self, path: &str) -> Option<dataUsageEntry> {
         let root = self.find(path);
-        if root.is_none() || root.as_ref().unwrap().Children.len() == 0 {
+        if root.as_ref().is_none_or(|r| r.Children.len() == 0) {
             return root;
         }
         let flat = self.flatten(root.unwrap());
@@ -106,7 +105,7 @@ impl dataUsageCache {
     // totalChildrenRec returns the total number of children recorded.
     pub fn totalChildrenRec(&self, path: &str) -> usize {
         let root = self.find(path);
-        if root.is_none() || root.as_ref().unwrap().Children.len() == 0 {
+        if root.as_ref().is_none_or(|r| r.Children.len() == 0) {
             return 0;
         }
         let root = root.unwrap();

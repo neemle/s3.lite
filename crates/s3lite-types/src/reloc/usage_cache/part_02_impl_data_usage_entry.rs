@@ -2,7 +2,6 @@ use crate::prelude::*;
 use std::io::{Read, Write};
 use chrono::{DateTime, Utc};
 use rand::RngExt;
-use async_trait::async_trait;
 use tokio_util::sync::CancellationToken;
 use tokio::sync::mpsc;
 use s3lite_madmin as madmin;
@@ -39,16 +38,13 @@ impl dataUsageCache {
     // Returns nil if not found.
     pub fn find(&self, path: &str) -> Option<dataUsageEntry> {
         let due = self.Cache.get(&hashPath(path).Key());
-        due.map(|due| due.clone())
+        due.map(std::clone::Clone::clone)
     }
 
     // isCompacted returns whether an entry is compacted.
     // Returns false if not found.
     pub fn isCompacted(&self, h: &dataUsageHash) -> bool {
-        match self.Cache.get(&h.Key()) {
-            None => false,
-            Some(due) => due.Compacted,
-        }
+        self.Cache.get(&h.Key()).is_some_and(|due| due.Compacted)
     }
 
     // findChildrenCopy returns a copy of the children of the supplied hash.
@@ -187,15 +183,14 @@ impl dataUsageCache {
         // Collect current leaves that have children.
         let mut remove = total_ as i64 - limit as i64;
         fn add(d: &dataUsageCache, leaves: &mut Vec<leaf>, path: dataUsageHash) {
-            let e = match d.Cache.get(&path.Key()) {
-                Some(e) => e,
-                None => return,
+            let Some(e) = d.Cache.get(&path.Key()) else {
+                return;
             };
             if e.Children.len() == 0 {
                 return;
             }
             let sz = d.sizeRecursive(&path.Key()).unwrap();
-            leaves.push(leaf { objects: sz.Objects, path: path.clone() });
+            leaves.push(leaf { objects: sz.Objects, path: path });
             for ch in e.Children.iter() {
                 add(d, leaves, dataUsageHash(ch.clone()));
             }
@@ -274,7 +269,7 @@ impl dataUsageCache {
                 }
             }
         }
-        found.insert(top.clone());
+        found.insert(top);
         mark(&d.Cache, &mut found, &topE);
 
         // Delete all entries not found.

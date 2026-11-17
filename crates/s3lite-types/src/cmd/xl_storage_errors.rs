@@ -5,10 +5,8 @@ use crate::prelude::*;
 
 // errors.Is(err, syscall.Errno) / errors.As(err, &pathErr) helpers (Go stdlib semantics)
 fn errnoIs(err: &anyhow::Error, errno: i32) -> bool {
-    err.chain().any(|e| match s3lite_errkit::find::<_, std::io::Error>(&e) {
-        Some(ioe) => ioe.raw_os_error() == Some(errno),
-        None => false,
-    })
+    err.chain()
+        .any(|e| s3lite_errkit::find::<_, std::io::Error>(&e).is_some_and(|ioe| ioe.raw_os_error() == Some(errno)))
 }
 
 fn asPathErr(err: &anyhow::Error) -> Option<&std::io::Error> {
@@ -75,22 +73,20 @@ pub fn isSysErrTooManyFiles(err: &anyhow::Error) -> bool {
 }
 
 pub fn osIsNotExist(err: &anyhow::Error) -> bool {
-    err.chain().any(|e| match s3lite_errkit::find::<_, std::io::Error>(&e) {
-        Some(ioe) => ioe.kind() == std::io::ErrorKind::NotFound,
-        None => false,
+    err.chain().any(|e| {
+        s3lite_errkit::find::<_, std::io::Error>(&e).is_some_and(|ioe| ioe.kind() == std::io::ErrorKind::NotFound)
     })
 }
 
 pub fn osIsPermission(err: &anyhow::Error) -> bool {
-    err.chain().any(|e| match s3lite_errkit::find::<_, std::io::Error>(&e) {
-        Some(ioe) => ioe.kind() == std::io::ErrorKind::PermissionDenied,
-        None => false,
+    err.chain().any(|e| {
+        s3lite_errkit::find::<_, std::io::Error>(&e)
+            .is_some_and(|ioe| ioe.kind() == std::io::ErrorKind::PermissionDenied)
     }) || errnoIs(err, libc::EROFS)
 }
 
 pub fn osIsExist(err: &anyhow::Error) -> bool {
-    err.chain().any(|e| match s3lite_errkit::find::<_, std::io::Error>(&e) {
-        Some(ioe) => ioe.kind() == std::io::ErrorKind::AlreadyExists,
-        None => false,
+    err.chain().any(|e| {
+        s3lite_errkit::find::<_, std::io::Error>(&e).is_some_and(|ioe| ioe.kind() == std::io::ErrorKind::AlreadyExists)
     })
 }

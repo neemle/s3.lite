@@ -71,12 +71,9 @@ impl HTTPRangeSpecMethods for Option<HTTPRangeSpec> {
     // GetOffsetLength computes the start offset and length of the range
     // given the size of the resource
     fn GetOffsetLength(&self, resourceSize: i64) -> Result<(i64, i64)> {
-        let h = match self {
-            None => {
-                // No range specified, implies whole object.
-                return Ok((0, resourceSize));
-            }
-            Some(h) => h,
+        let Some(h) = self else {
+            // No range specified, implies whole object.
+            return Ok((0, resourceSize));
         };
 
         let length = self.GetLength(resourceSize)?;
@@ -93,18 +90,16 @@ impl HTTPRangeSpecMethods for Option<HTTPRangeSpec> {
         if self.is_none() {
             return String::new();
         }
-        let (off, length) = match self.GetOffsetLength(resourceSize) {
-            Ok(v) => v,
-            Err(_) => return String::new(),
+        let Ok((off, length)) = self.GetOffsetLength(resourceSize) else {
+            return String::new();
         };
         format!("{}-{}", off, off + length - 1)
     }
 
     // ToHeader returns the Range header value.
     fn ToHeader(&self) -> Result<String> {
-        let h = match self {
-            None => return Ok(String::new()),
-            Some(h) => h,
+        let Some(h) = self else {
+            return Ok(String::new());
         };
         let mut start = (h.Start as isize).to_string();
         let mut end = (h.End as isize).to_string();
@@ -135,9 +130,8 @@ pub fn parseRequestRangeSpec(rangeString: &str) -> Result<HTTPRangeSpec> {
     let byteRangeString = rangeString.strip_prefix(byteRangePrefix).unwrap_or(rangeString);
 
     // Check if range string contains delimiter '-', else return error. eg. "bytes=8"
-    let sepIndex = match byteRangeString.find('-') {
-        None => return Err(anyhow!("'{}' does not have a valid range value", rangeString)),
-        Some(i) => i,
+    let Some(sepIndex) = byteRangeString.find('-') else {
+        return Err(anyhow!("'{}' does not have a valid range value", rangeString));
     };
 
     let offsetBeginString = &byteRangeString[..sepIndex];

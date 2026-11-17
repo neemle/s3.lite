@@ -3,7 +3,6 @@ use crate::prelude::*;
 use std::io::{Read, Write};
 use chrono::{DateTime, Utc};
 use rand::RngExt;
-use async_trait::async_trait;
 use tokio_util::sync::CancellationToken;
 use tokio::sync::mpsc;
 use s3lite_madmin as madmin;
@@ -245,7 +244,7 @@ impl currentScannerCycle {
     pub fn clone_(&self) -> currentScannerCycle {
         let mut z = self.clone();
         z.cycleCompleted = Vec::with_capacity(self.cycleCompleted.len());
-        z.cycleCompleted.extend(self.cycleCompleted.iter().cloned());
+        z.cycleCompleted.extend(self.cycleCompleted.iter().copied());
         z
     }
 

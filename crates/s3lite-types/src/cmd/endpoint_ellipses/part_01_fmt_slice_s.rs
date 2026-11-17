@@ -66,7 +66,7 @@ pub fn commonSetDriveCount(divisibleSize: u64, setCounts: &[u64]) -> u64 {
     // in least number of total_drives/total_drives_erasure_set ratio.
     let mut prevD = divisibleSize / setCounts[0];
     for cnt in setCounts.iter().copied() {
-        if divisibleSize % cnt == 0 {
+        if divisibleSize.is_multiple_of(cnt) {
             let d = divisibleSize / cnt;
             if d <= prevD {
                 prevD = d;
@@ -87,7 +87,7 @@ pub fn possibleSetCountsWithSymmetry(setCounts: &[u64], argPatterns: &[ellipses:
         for argPattern in argPatterns.iter() {
             for p in argPattern.iter() {
                 if p.Seq.len() as u64 > ss {
-                    symmetry = (p.Seq.len() as u64) % ss == 0;
+                    symmetry = (p.Seq.len() as u64).is_multiple_of(ss);
                 } else {
                     symmetry = ss % (p.Seq.len() as u64) == 0;
                 }
@@ -137,7 +137,7 @@ pub fn getSetIndexes(args: &[String], totalSizes: &[u64], setDriveCount: u64, ar
     let possibleSetCounts = |setSize: u64| -> Vec<u64> {
         let mut ss: Vec<u64> = Vec::new();
         for s in setSizes.iter().copied() {
-            if setSize % s == 0 {
+            if setSize.is_multiple_of(s) {
                 ss.push(s);
             }
         }
@@ -155,10 +155,9 @@ pub fn getSetIndexes(args: &[String], totalSizes: &[u64], setDriveCount: u64, ar
         return Err(config::ErrInvalidNumberOfErasureEndpoints(None).Msg(&msg).into());
     }
 
-    let setSize: u64;
     // Custom set drive count allows to override automatic distribution.
     // only meant if you want to further optimize drive distribution.
-    if setDriveCount > 0 {
+    let setSize: u64 = if setDriveCount > 0 {
         let msg = format!(
             "Invalid set drive count. Acceptable values for {} number drives are {}",
             commonSize,
@@ -175,7 +174,7 @@ pub fn getSetIndexes(args: &[String], totalSizes: &[u64], setDriveCount: u64, ar
         }
 
         // No automatic symmetry calculation expected, user is on their own
-        setSize = setDriveCount;
+        setDriveCount
     } else {
         // Returns possible set counts with symmetry.
         setCounts = possibleSetCountsWithSymmetry(&setCounts, argPatterns);
@@ -191,8 +190,8 @@ pub fn getSetIndexes(args: &[String], totalSizes: &[u64], setDriveCount: u64, ar
         }
 
         // Final set size with all the symmetry accounted for.
-        setSize = commonSetDriveCount(commonSize, &setCounts);
-    }
+        commonSetDriveCount(commonSize, &setCounts)
+    };
 
     // Check whether setSize is with the supported range.
     if !isValidSetSize(setSize) {
@@ -299,27 +298,25 @@ pub fn parseEndpointSet(setDriveCount: u64, args: &[String]) -> Result<endpointS
 // For example: {1...64} is divided into 4 sets each of size 16.
 // This applies to even distributed setup syntax as well.
 pub fn GetAllSets(setDriveCount: u64, args: &[String]) -> Result<Vec<Vec<String>>> {
-    let setArgs: Vec<Vec<String>>;
     let argRefs: Vec<&str> = args.iter().map(std::string::String::as_str).collect();
-    if !ellipses::HasEllipses(&argRefs) {
-        let setIndexes: Vec<Vec<u64>>;
+    let setArgs: Vec<Vec<String>> = if !ellipses::HasEllipses(&argRefs) {
         // Check if we have more one args.
-        if args.len() > 1 {
-            setIndexes = getSetIndexes(args, &[args.len() as u64], setDriveCount, &[])?;
+        let setIndexes: Vec<Vec<u64>> = if args.len() > 1 {
+            getSetIndexes(args, &[args.len() as u64], setDriveCount, &[])?
         } else {
             // We are in FS setup, proceed forward.
-            setIndexes = vec![vec![args.len() as u64]];
-        }
+            vec![vec![args.len() as u64]]
+        };
         let s = endpointSet {
             endpoints: args.to_vec(),
             setIndexes: setIndexes,
             ..Default::default()
         };
-        setArgs = s.Get();
+        s.Get()
     } else {
         let s = parseEndpointSet(setDriveCount, args)?;
-        setArgs = s.Get();
-    }
+        s.Get()
+    };
 
     let mut uniqueArgs = set::NewStringSet();
     for sargs in setArgs.iter() {

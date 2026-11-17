@@ -139,7 +139,7 @@ fn file_info_changes_prefix_on_the_wire_and_back() {
     let wire = fi.clone().for_wire(MetaPrefix::Upstream);
     assert!(wire.Metadata.contains_key("X-Minio-Internal-compression") && wire.Metadata.contains_key("x-minio-internal-actual-size"));
     assert!(wire.Metadata.contains_key("etag"), "plain keys are not touched");
-    assert_eq!(wire.clone().from_wire().Metadata, fi.Metadata);
+    assert_eq!(wire.from_wire().Metadata, fi.Metadata);
     assert_eq!(fi.clone().for_wire(MetaPrefix::S3lite).Metadata, fi.Metadata);
     let versions = FileInfoVersions { Versions: vec![fi.clone()], ..Default::default() };
     assert!(versions.clone().for_wire(MetaPrefix::Upstream).Versions[0].Metadata.contains_key("X-Minio-Internal-compression"));

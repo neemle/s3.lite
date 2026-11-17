@@ -146,10 +146,7 @@ pub fn multipartUploadTime(uploadUUID: &str) -> Option<Timestamp> {
     if uuid::Uuid::parse_str(&uploadUUID[..36]).is_err() {
         return None;
     }
-    let ns = match uploadUUID[37..].parse::<i64>() {
-        Ok(ns) => ns,
-        Err(_) => return None,
-    };
+    let ns = uploadUUID[37..].parse::<i64>().ok()?;
     if ns <= 0 || ns.to_string() != uploadUUID[37..] {
         return None;
     }
@@ -157,10 +154,7 @@ pub fn multipartUploadTime(uploadUUID: &str) -> Option<Timestamp> {
 }
 
 pub fn multipartMarkerTime(uploadID: &str) -> Option<Timestamp> {
-    let b = match RawURLEncoding.decode(uploadID) {
-        Ok(b) => b,
-        Err(_) => return None,
-    };
+    let b = RawURLEncoding.decode(uploadID).ok()?;
     let s = String::from_utf8_lossy(&b).to_string();
     let (_, uploadUUID) = s.split_once('.')?;
     multipartUploadTime(uploadUUID)
@@ -576,12 +570,9 @@ pub async fn bitrotVerify<R: AsyncRead + Unpin + ?Sized>(r: &mut R, wantSize: i6
                 shardSize = left;
             }
 
-            let read = match hashStream(&mut h, &mut (&mut *r).take(shardSize.max(0) as u64), &mut *bufp).await {
-                Ok(read) => read,
-                Err(_) => {
-                    // Read's failed for object with right size, at different offsets.
-                    return Err(StorageError::FileCorrupt.into());
-                }
+            let Ok(read) = hashStream(&mut h, &mut (&mut *r).take(shardSize.max(0) as u64), &mut bufp).await else {
+                // Read's failed for object with right size, at different offsets.
+                return Err(StorageError::FileCorrupt.into());
             };
 
             left -= read;

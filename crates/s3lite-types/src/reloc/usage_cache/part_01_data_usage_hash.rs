@@ -3,7 +3,6 @@ use crate::prelude::*;
 use std::io::{Read, Write};
 use chrono::{DateTime, Utc};
 use rand::RngExt;
-use async_trait::async_trait;
 use tokio_util::sync::CancellationToken;
 use tokio::sync::mpsc;
 use s3lite_madmin as madmin;
@@ -348,7 +347,7 @@ impl dataUsageEntry {
             e.ObjVersions.0[i] += *v;
         }
 
-        if other.AllTierStats.is_some() && other.AllTierStats.as_ref().unwrap().Tiers.len() != 0 {
+        if other.AllTierStats.as_ref().is_some_and(|s| s.Tiers.len() != 0) {
             if e.AllTierStats.is_none() {
                 e.AllTierStats = Some(newAllTierStats());
             }

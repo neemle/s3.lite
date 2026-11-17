@@ -84,7 +84,7 @@ impl xlMetaV2 {
                     const dateStart: u64 = 1701471618;
                     const dateEnd: u64 = 1730156418;
                     if version.WrittenByVersion > dateStart && version.WrittenByVersion < dateEnd &&
-                        version.ObjectV2.is_some() && version.ObjectV2.as_ref().unwrap().PartIndices.len() > 0 {
+                        version.ObjectV2.as_ref().is_some_and(|o| o.PartIndices.len() > 0) {
                         let mut changed = false;
                         let mut clearField = true;
                         let o2 = version.ObjectV2.as_mut().unwrap();
@@ -192,9 +192,8 @@ impl xlMetaV2 {
                 return Err(anyhow!("unknown major metadata version"));
             }
         }
-        let allMeta = match allMeta {
-            Some(a) => a,
-            None => return Err(StorageError::FileCorrupt.into()),
+        let Some(allMeta) = allMeta else {
+            return Err(StorageError::FileCorrupt.into());
         };
         // bts will shrink as we decode.
         let mut bts: &[u8] = &allMeta;

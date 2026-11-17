@@ -512,7 +512,7 @@ impl versionsHistogram {
 // to migrate caches written by older servers. V2..V6 entries are tuples (arrays), V7 is a map with short keys.
 
 /// dataUsageHashMap.UnmarshalMsg: a map[string]struct{} that Go writes as an array of its keys.
-fn usageReadChildren<'a>(bts: &'a [u8]) -> Result<(dataUsageHashMap, &'a [u8])> {
+fn usageReadChildren(bts: &[u8]) -> Result<(dataUsageHashMap, &[u8])> {
     let (n, mut bts) = msgp::Wrap(msgp::ReadArrayHeaderBytes(bts), &["Children"])?;
     let mut m = dataUsageHashMap::new();
     for _ in 0..n {
@@ -523,7 +523,7 @@ fn usageReadChildren<'a>(bts: &'a [u8]) -> Result<(dataUsageHashMap, &'a [u8])> 
     Ok((m, bts))
 }
 
-fn usageTupleHeader<'a>(bts: &'a [u8], want: u32) -> Result<&'a [u8]> {
+fn usageTupleHeader(bts: &[u8], want: u32) -> Result<&[u8]> {
     let (n, bts) = msgp::Wrap(msgp::ReadArrayHeaderBytes(bts), &[])?;
     if n != want {
         return Err(Error::new(msgp::ArrayError { Wanted: want, Got: n }));

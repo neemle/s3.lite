@@ -246,7 +246,9 @@ impl xlMetaV2 {
             if version.header.Type != ObjectType || version.header.VersionID == versionID || !version.header.UsesDataDir() {
                 continue;
             }
-            if decoded.UnmarshalMsg(&version.meta).is_err() || decoded.ObjectV2.is_none() || decoded.ObjectV2.as_ref().unwrap().DataDir != dataDir {
+            if decoded.UnmarshalMsg(&version.meta).is_err()
+                || decoded.ObjectV2.as_ref().is_none_or(|o| o.DataDir != dataDir)
+            {
                 continue;
             }
             sameDataDirCount += 1;

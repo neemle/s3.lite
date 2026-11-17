@@ -125,9 +125,8 @@ impl PutObjReader {
     // contentChecksumType returns the effective client-provided or server-computed
     // checksum type for the logical plaintext stream.
     pub fn contentChecksumType(&self) -> hash::ChecksumType {
-        let checksumReader = match self.checksumReader.as_ref() {
-            None => return hash::ChecksumNone,
-            Some(r) => r,
+        let Some(checksumReader) = self.checksumReader.as_ref() else {
+            return hash::ChecksumNone;
         };
         let t = checksumReader.ContentCRCType();
         if t.IsSet() {
@@ -147,7 +146,7 @@ impl PutObjReader {
         if let Some(checksum) = checksumReader.ServerSideChecksumResult()
             && checksum.Valid() {
                 let mut m = HashMap::new();
-                m.insert(checksum.Type.String(), checksum.Encoded.clone());
+                m.insert(checksum.Type.String(), checksum.Encoded);
                 return Some(m);
             }
         None

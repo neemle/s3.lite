@@ -316,10 +316,7 @@ pub fn updateDomainIPs(endPoints: set::StringSet, srv: &EndpointCtx) {
         }
 
         if host.parse::<std::net::IpAddr>().is_err() {
-            let IPs = match getHostIP(&host) {
-                Ok(ips) => ips,
-                Err(_) => continue,
-            };
+            let Ok(IPs) = getHostIP(&host) else { continue };
 
             let IPsWithPort = IPs.ApplyFunc(|ip: &str| -> String {
                 net::join_host_port(ip, &port)

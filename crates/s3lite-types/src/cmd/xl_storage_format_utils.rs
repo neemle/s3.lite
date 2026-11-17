@@ -67,10 +67,7 @@ pub fn getFileInfoVersions(xlMetaBuf_: &[u8], volume: &str, path_: &str, inclFre
 /// decoders read a count; this is the net for anything else (an unwrap on a missing variant, an index out of
 /// range).
 pub fn corruptGuard<T>(f: impl FnOnce() -> Result<T>) -> Result<T> {
-    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
-        Ok(r) => r,
-        Err(_) => Err(StorageError::FileCorrupt.into()),
-    }
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or_else(|_| Err(StorageError::FileCorrupt.into()))
 }
 
 pub fn getAllFileInfoVersions(xlMetaBuf_: &[u8], volume: &str, path_: &str, allParts: bool) -> Result<FileInfoVersions> {
@@ -157,7 +154,7 @@ fn getFileInfoUnguarded(xlMetaBuf_: &[u8], volume: &str, path_: &str, versionID:
             return Ok(FileInfo {
                 Volume: volume.to_string(),
                 Name: path_.to_string(),
-                VersionID: versionID.clone(),
+                VersionID: versionID,
                 Deleted: true,
                 IsLatest: true,
                 ModTime: timeSentinel1970.clone(),

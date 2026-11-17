@@ -98,7 +98,7 @@ impl EndpointServerPools {
         }
         // Validate if there are duplicate endpoints across serverPools
         for ep in zeps.Endpoints.iter() {
-            if existSet.Contains(&ep.String()) {
+            if existSet.Contains(ep.String()) {
                 return Err(anyhow!("duplicate endpoints found"));
             }
         }
@@ -242,21 +242,15 @@ impl EndpointServerPools {
 
     // FindGridHostsFromPeer will return a matching peer from provided peer.
     pub fn FindGridHostsFromPeer(&self, peer: Option<&xnet::Host>) -> String {
-        let peer = match peer {
-            None => return String::new(),
-            Some(p) => p,
+        let Some(peer) = peer else {
+            return String::new();
         };
         for ep in self.iter() {
             for endpoint in ep.Endpoints.iter() {
-                if endpoint.IsLocal {
-                    continue;
-                }
-                let host = match xnet::ParseHost(&endpoint.URL.Host) {
-                    Ok(h) => h,
-                    Err(_) => continue,
-                };
-
-                if host.String() == peer.String() {
+                if !endpoint.IsLocal
+                    && let Ok(host) = xnet::ParseHost(&endpoint.URL.Host)
+                    && host.String() == peer.String()
+                {
                     return endpoint.GridHost();
                 }
             }
@@ -269,7 +263,7 @@ impl EndpointServerPools {
         let mut foundSet = set::NewStringSet();
         for ep in self.iter() {
             for endpoint in ep.Endpoints.iter() {
-                if foundSet.Contains(&endpoint.URL.Hostname()) {
+                if foundSet.Contains(endpoint.URL.Hostname()) {
                     continue;
                 }
                 foundSet.Add(endpoint.URL.Hostname());
@@ -372,9 +366,8 @@ impl Endpoints {
 }
 
 pub fn hostResolveToLocalhost(endpoint: &Endpoint) -> bool {
-    let hostIPs = match getHostIP(&endpoint.URL.Hostname()) {
-        Ok(h) => h,
-        Err(_) => return false,
+    let Ok(hostIPs) = getHostIP(&endpoint.URL.Hostname()) else {
+        return false;
     };
     let mut loopback = 0;
     for hostIP in hostIPs.ToSlice() {

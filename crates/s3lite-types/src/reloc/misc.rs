@@ -63,9 +63,8 @@ pub fn kmsKeyIDFromMetadata(metadata: &HashMap<String, String>) -> String {
     if metadata.len() == 0 {
         return String::new();
     }
-    let kmsID = match metadata.get(crypto::MetaKeyID) {
-        Some(v) => v,
-        None => return String::new(),
+    let Some(kmsID) = metadata.get(crypto::MetaKeyID) else {
+        return String::new();
     };
     if kmsID.starts_with(ARNPrefix) {
         return kmsID.clone();
@@ -75,13 +74,12 @@ pub fn kmsKeyIDFromMetadata(metadata: &HashMap<String, String>) -> String {
 
 // Extracts etag value from the metadata.
 pub fn extractETag(metadata: &HashMap<String, String>) -> String {
-    let etag = match metadata.get("etag") {
-        Some(etag) => etag.clone(),
-        None => {
-            // md5Sum tag is kept for backward compatibility.
-            metadata.get("md5Sum").cloned().unwrap_or_default()
-        }
-    };
+    let etag = metadata
+        .get("etag")
+        // the md5Sum tag is kept for backward compatibility
+        .or_else(|| metadata.get("md5Sum"))
+        .cloned()
+        .unwrap_or_default();
     // Success.
     etag
 }

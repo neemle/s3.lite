@@ -30,7 +30,7 @@ pub fn mustSplitHostPort(hostPort: &str) -> (String, String) {
     let xh = match xnet::ParseHost(hostPort) {
         Ok(xh) => xh,
         Err(err) => {
-            logger::FatalIf(Some(&err), &format!("Unable to split host port {}", hostPort), &[]);
+            logger::FatalIf(Some(&err), format!("Unable to split host port {}", hostPort), &[]);
             unreachable!()
         }
     };
@@ -66,7 +66,7 @@ pub fn mustGetLocalLoopbacks() -> set::StringSet {
     let mut ipList = set::NewStringSet();
     for ip in mustGetLocalIPs() {
         if ip.is_loopback() {
-            ipList.Add(&ip.to_string());
+            ipList.Add(ip.to_string());
         }
     }
     ipList
@@ -77,7 +77,7 @@ pub fn mustGetLocalIP4() -> set::StringSet {
     let mut ipList = set::NewStringSet();
     for ip in mustGetLocalIPs() {
         if ip.is_ipv4() {
-            ipList.Add(&ip.to_string());
+            ipList.Add(ip.to_string());
         }
     }
     ipList
@@ -88,7 +88,7 @@ pub fn mustGetLocalIP6() -> set::StringSet {
     let mut ipList = set::NewStringSet();
     for ip in mustGetLocalIPs() {
         if !ip.is_ipv4() {
-            ipList.Add(&ip.to_string());
+            ipList.Add(ip.to_string());
         }
     }
     ipList

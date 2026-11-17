@@ -87,7 +87,7 @@ impl xlMetaV2 {
             // deletion via scanner.
             let ver = x.getIdx(i as isize)?;
 
-            let (freeVer, toFree) = ver.ObjectV2.as_ref().unwrap().InitFreeVersion(fi.clone());
+            let (freeVer, toFree) = ver.ObjectV2.as_ref().unwrap().InitFreeVersion(fi);
             if toFree {
                 return x.addVersion(freeVer);
             }

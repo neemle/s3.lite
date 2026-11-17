@@ -252,18 +252,18 @@ impl PolicyDoc {
 }
 
 pub fn getUserIdentityPath(user: &str, userType: IAMUserType) -> String {
-    let basePath: &str;
-    match userType {
+    
+    let basePath: &str = match userType {
         svcUser => {
-            basePath = iamConfigServiceAccountsPrefix;
+            iamConfigServiceAccountsPrefix
         }
         stsUser => {
-            basePath = iamConfigSTSPrefix;
+            iamConfigSTSPrefix
         }
         _ => {
-            basePath = iamConfigUsersPrefix;
+            iamConfigUsersPrefix
         }
-    }
+    };
     pathJoin(&[basePath, user, iamIdentityFile])
 }
 
@@ -353,7 +353,7 @@ pub struct iamRevision {
 
 impl iamRevision {
     pub fn timestamp(&self) -> Timestamp {
-        if self.UpdateDate.is_after(&self.UpdatedAt) {
+        if self.UpdateDate.is_after(self.UpdatedAt) {
             return self.UpdateDate.clone();
         }
         self.UpdatedAt.clone()
@@ -373,9 +373,8 @@ impl iamRevisionIndex {
 pub fn iamMappingParentPath(path: &str) -> String {
     let t = path.strip_prefix(iamConfigPolicyDBPrefix).unwrap_or(path);
     // strings.Cut(t, "/")
-    let (kind, name) = match t.split_once('/') {
-        Some((k, n)) => (k, n),
-        None => return String::new(),
+    let Some((kind, name)) = t.split_once('/') else {
+        return String::new();
     };
     let name = name.strip_suffix(".json").unwrap_or(name);
     match kind {
@@ -394,7 +393,7 @@ impl iamRevisionIndex {
             return false;
         }
         let r = idx.get(&iamMappingParentPath(path));
-        !r.Deleted && (r.RevokedBefore.is_zero() || mp.UpdatedAt.is_after(&r.RevokedBefore))
+        !r.Deleted && (r.RevokedBefore.is_zero() || mp.UpdatedAt.is_after(r.RevokedBefore))
     }
 }
 
@@ -458,17 +457,17 @@ impl iamRevisionIndex {
             }
         if let Some(previous) = st.items.get(path) {
             // A concurrent read that began before a write must not roll it back.
-            if previous.timestamp().is_after(&r.timestamp()) || (previous.Deleted && !r.Deleted && !r.timestamp().is_after(&previous.timestamp())) {
+            if previous.timestamp().is_after(r.timestamp()) || (previous.Deleted && !r.Deleted && !r.timestamp().is_after(previous.timestamp())) {
                 return;
             }
-            if previous.RevokedBefore.is_after(&r.RevokedBefore) {
+            if previous.RevokedBefore.is_after(r.RevokedBefore) {
                 r.RevokedBefore = previous.RevokedBefore.clone();
             }
-            if previous.timestamp().is_equal(&r.timestamp()) && previous.Deleted == r.Deleted && previous.RevokedBefore.is_equal(&r.RevokedBefore) {
+            if previous.timestamp().is_equal(r.timestamp()) && previous.Deleted == r.Deleted && previous.RevokedBefore.is_equal(r.RevokedBefore) {
                 return;
             }
         }
-        if r.Deleted && !r.ExpiresAt.is_zero() && UTCNow().is_after(&r.ExpiresAt) {
+        if r.Deleted && !r.ExpiresAt.is_zero() && UTCNow().is_after(r.ExpiresAt) {
             if st.items.contains_key(path) {
                 st.items.remove(path);
                 st.generation += 1;
@@ -504,7 +503,7 @@ impl iamRevisionIndex {
         let paths: Vec<String> = st.items.keys().cloned().collect();
         for path in paths {
             let r = st.items.get(&path).unwrap();
-            if r.Deleted && !r.ExpiresAt.is_zero() && UTCNow().is_after(&r.ExpiresAt) {
+            if r.Deleted && !r.ExpiresAt.is_zero() && UTCNow().is_after(r.ExpiresAt) {
                 st.items.remove(&path);
                 st.floors.remove(&path);
                 st.generation += 1;

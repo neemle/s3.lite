@@ -562,7 +562,7 @@ impl xlMetaDataDirDecoder {
     pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
         let mut o = b;
-        let zb0001Len: u32 = if z.ObjectV2.is_none() { 0 } else { 1 };
+        let zb0001Len: u32 = u32::from(!z.ObjectV2.is_none());
         o = msgp::AppendMapHeader(o, zb0001Len);
         if let Some(v) = z.ObjectV2.as_ref() {
             o = msgp::AppendString(o, "V2Obj");

@@ -79,10 +79,7 @@ pub(crate) fn sysHas(m: &IndexMap<String, Vec<u8>>, k: &str) -> bool {
 }
 
 pub(super) fn bstr(m: &IndexMap<String, Vec<u8>>, k: &str) -> String {
-    match sysGet(m, k) {
-        Some(v) => String::from_utf8_lossy(v).to_string(),
-        None => String::new(),
-    }
+    sysGet(m, k).map_or_else(String::new, |v| String::from_utf8_lossy(v).to_string())
 }
 
 // len(k) > len(ReservedMetadataPrefixLower) && strings.EqualFold(k[:len(ReservedMetadataPrefixLower)], ReservedMetadataPrefixLower),

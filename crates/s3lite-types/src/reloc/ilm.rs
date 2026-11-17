@@ -235,8 +235,8 @@ impl restoreObjStatus {
 // restoreObjStatus value with the status and expiry (if any). Otherwise returns
 // the empty value and an error indicating the parse failure.
 pub fn parseRestoreObjStatus(restoreHdr: &str) -> Result<restoreObjStatus> {
-    let tokens = restoreHdr.splitn(2, ",").collect::<Vec<_>>();
-    let progressTokens = tokens[0].splitn(2, "=").collect::<Vec<_>>();
+    let tokens = restoreHdr.splitn(2, ',').collect::<Vec<_>>();
+    let progressTokens = tokens[0].splitn(2, '=').collect::<Vec<_>>();
     if progressTokens.len() != 2 {
         return Err(anyhow!("x-amz-restore header malformed"));
     }
@@ -254,16 +254,15 @@ pub fn parseRestoreObjStatus(restoreHdr: &str) -> Result<restoreObjStatus> {
             if tokens.len() != 2 {
                 return Err(anyhow!("x-amz-restore header malformed"));
             }
-            let expiryTokens = tokens[1].splitn(2, "=").collect::<Vec<_>>();
+            let expiryTokens = tokens[1].splitn(2, '=').collect::<Vec<_>>();
             if expiryTokens.len() != 2 {
                 return Err(anyhow!("x-amz-restore header malformed"));
             }
             if expiryTokens[0].trim() != "expiry-date" {
                 return Err(anyhow!("x-amz-restore header malformed"));
             }
-            let expiry = match amztime::ParseHeader(expiryTokens[1].trim_matches('"')) {
-                Ok(e) => e,
-                Err(_) => return Err(anyhow!("x-amz-restore header malformed")),
+            let Ok(expiry) = amztime::ParseHeader(expiryTokens[1].trim_matches('"')) else {
+                return Err(anyhow!("x-amz-restore header malformed"));
             };
             return Ok(completedRestoreObj(expiry));
         }

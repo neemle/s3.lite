@@ -111,9 +111,8 @@ impl xlMetaBuf {
     /// If any error occurs false is returned.
     pub fn IsLatestDeleteMarker(&self) -> bool {
         let x = self;
-        let (vers, headerV, _, buf) = match decodeXLHeaders(&x.0) {
-            Ok(v) => v,
-            Err(_) => return false,
+        let Ok((vers, headerV, _, buf)) = decodeXLHeaders(&x.0) else {
+            return false;
         };
         if vers == 0 {
             return true;
@@ -139,9 +138,8 @@ impl xlMetaBuf {
     /// Optionally also return early if the top version that is not free is a delete marker.
     pub fn AllHidden(&self, topDeleteMarker: bool) -> bool {
         let x = self;
-        let (vers, headerV, _, buf) = match decodeXLHeaders(&x.0) {
-            Ok(v) => v,
-            Err(_) => return false,
+        let Ok((vers, headerV, _, buf)) = decodeXLHeaders(&x.0) else {
+            return false;
         };
         if vers == 0 {
             return true;

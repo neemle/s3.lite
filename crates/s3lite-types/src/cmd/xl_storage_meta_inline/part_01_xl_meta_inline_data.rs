@@ -56,10 +56,7 @@ impl xlMetaInlineData {
         if x.len() == 0 || !x.versionOK() {
             return None;
         }
-        let (sz, mut buf) = match msgp::ReadMapHeaderBytes(x.afterVersion()) {
-            Ok(v) => v,
-            Err(_) => return None,
-        };
+        let (sz, mut buf) = msgp::ReadMapHeaderBytes(x.afterVersion()).ok()?;
         if sz == 0 {
             return None;
         }
@@ -76,10 +73,7 @@ impl xlMetaInlineData {
                 return None;
             }
             if found == key.as_bytes() {
-                let val = match msgp::ReadBytesZC(buf) {
-                    Ok((val, _)) => val,
-                    Err(_) => return None,
-                };
+                let (val, _) = msgp::ReadBytesZC(buf).ok()?;
                 return Some(val);
             }
             // Skip it
@@ -143,12 +137,9 @@ impl xlMetaInlineData {
             return;
         }
 
-        let (sz, mut buf) = match msgp::ReadMapHeaderBytes(data.afterVersion()) {
-            Ok(v) => v,
-            Err(_) => {
-                *x = xlMetaInlineData(Vec::new());
-                return;
-            }
+        let Ok((sz, mut buf)) = msgp::ReadMapHeaderBytes(data.afterVersion()) else {
+            *x = xlMetaInlineData(Vec::new());
+            return;
         };
 
         // Remove all current data

@@ -181,7 +181,7 @@ pub fn NewEndpoint(arg: &str) -> Result<Endpoint> {
     let mut host: String;
     let mut u: url::URL;
     let parsed = url::Parse(arg);
-    if parsed.is_ok() && parsed.as_ref().unwrap().Host != "" {
+    if parsed.as_ref().is_ok_and(|p| p.Host != "") {
         u = parsed.unwrap();
         // URL style of endpoint.
         // Valid URL style endpoint is
@@ -201,16 +201,15 @@ pub fn NewEndpoint(arg: &str) -> Result<Endpoint> {
             }
             Ok((h, port)) => {
                 host = h.to_string();
-                let p = match port.parse::<isize>() {
-                    Err(_) => return Err(anyhow!("invalid URL endpoint format: invalid port number")),
-                    Ok(p) => p,
+                let Ok(p) = port.parse::<isize>() else {
+                    return Err(anyhow!("invalid URL endpoint format: invalid port number"));
                 };
-                if p < 1 || p > 65535 {
+                if !(1..=65535).contains(&p) {
                     return Err(anyhow!("invalid URL endpoint format: port number must be between 1 to 65535"));
                 }
             }
         }
-        if let Some(i) = host.find("%") {
+        if let Some(i) = host.find('%') {
             host = host[..i].to_string();
         }
 
