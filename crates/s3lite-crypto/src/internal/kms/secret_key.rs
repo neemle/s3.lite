@@ -185,35 +185,14 @@ impl conn for secretKey {
 
         let associatedData = req.AssociatedData.MarshalText().unwrap_or_default();
 
-        
-        let plaintext: Vec<u8> = if keyType == kmsgo::AES256 {
-            let mut mac = <Hmac<Sha256> as hmac::KeyInit>::new_from_slice(&s.key)?;
-            mac.update(iv);
-            let sealingKey = mac.finalize().into_bytes().to_vec();
-
-            let aead = Aes256Gcm::new_from_slice(&sealingKey).map_err(anyhow::Error::new)?;
-            match aead.decrypt(&Nonce::try_from(nonce).map_err(anyhow::Error::new)?, Payload { msg: ciphertext, aad: &associatedData }) {
-                Ok(p) => p,
-                Err(_) => return Err(ErrDecrypt.into()),
-            }
+        let parts = SealedParts { iv, nonce, ciphertext, aad: &associatedData };
+        if keyType == kmsgo::AES256 {
+            decryptAes256Gcm(&s.key, &parts)
         } else if keyType == kmsgo::ChaCha20 {
-            use chacha20poly1305::{ChaCha20Poly1305, KeyInit as _};
-            // chacha20.HChaCha20(s.key, iv)
-            let hKey = chacha20poly1305::aead::array::Array::try_from(&s.key[..]).map_err(anyhow::Error::new)?;
-            let hIv = chacha20poly1305::aead::array::Array::try_from(iv).map_err(anyhow::Error::new)?;
-            let sealingKey = chacha20::hchacha::<chacha20::R20>(&hKey, &hIv);
-            let aead = ChaCha20Poly1305::new_from_slice(sealingKey.as_slice()).map_err(anyhow::Error::new)?;
-            match aead.decrypt(
-                &chacha20poly1305::Nonce::try_from(nonce).map_err(anyhow::Error::new)?,
-                Payload { msg: ciphertext, aad: &associatedData },
-            ) {
-                Ok(p) => p,
-                Err(_) => return Err(ErrDecrypt.into()),
-            }
+            decryptChaCha20Poly1305(&s.key, &parts)
         } else {
-            return Err(ErrDecrypt.into());
-        };
-        Ok(plaintext)
+            Err(ErrDecrypt.into())
+        }
     }
 
     // MAC generate hmac for the request
@@ -222,6 +201,44 @@ impl conn for secretKey {
         let mut mac = <Hmac<Sha256> as hmac::KeyInit>::new_from_slice(&s.key)?;
         mac.update(&req.Message);
         Ok(mac.finalize().into_bytes().to_vec())
+    }
+}
+
+// SealedParts are the pieces of a stored data key needed to open it.
+struct SealedParts<'a> {
+    iv: &'a [u8],
+    nonce: &'a [u8],
+    ciphertext: &'a [u8],
+    aad: &'a [u8],
+}
+
+// decryptAes256Gcm opens the data key sealed with AES-256-GCM under an HMAC-SHA-256 derived key.
+fn decryptAes256Gcm(key: &[u8], p: &SealedParts) -> Result<Vec<u8>> {
+    let mut mac = <Hmac<Sha256> as hmac::KeyInit>::new_from_slice(key)?;
+    mac.update(p.iv);
+    let sealingKey = mac.finalize().into_bytes().to_vec();
+
+    let aead = Aes256Gcm::new_from_slice(&sealingKey).map_err(anyhow::Error::new)?;
+    match aead.decrypt(&Nonce::try_from(p.nonce).map_err(anyhow::Error::new)?, Payload { msg: p.ciphertext, aad: p.aad }) {
+        Ok(plain) => Ok(plain),
+        Err(_) => Err(ErrDecrypt.into()),
+    }
+}
+
+// decryptChaCha20Poly1305 opens the data key sealed with ChaCha20-Poly1305 under an HChaCha20 derived key.
+fn decryptChaCha20Poly1305(key: &[u8], p: &SealedParts) -> Result<Vec<u8>> {
+    use chacha20poly1305::{ChaCha20Poly1305, KeyInit as _};
+    // chacha20.HChaCha20(s.key, iv)
+    let hKey = chacha20poly1305::aead::array::Array::try_from(key).map_err(anyhow::Error::new)?;
+    let hIv = chacha20poly1305::aead::array::Array::try_from(p.iv).map_err(anyhow::Error::new)?;
+    let sealingKey = chacha20::hchacha::<chacha20::R20>(&hKey, &hIv);
+    let aead = ChaCha20Poly1305::new_from_slice(sealingKey.as_slice()).map_err(anyhow::Error::new)?;
+    match aead.decrypt(
+        &chacha20poly1305::Nonce::try_from(p.nonce).map_err(anyhow::Error::new)?,
+        Payload { msg: p.ciphertext, aad: p.aad },
+    ) {
+        Ok(plain) => Ok(plain),
+        Err(_) => Err(ErrDecrypt.into()),
     }
 }
 
@@ -282,6 +299,26 @@ mod b64vec {
     }
 }
 
+const IVSize: usize = 16;
+const NonceSize: usize = 12;
+
+const AES256GCM: &str = "AES-256-GCM-HMAC-SHA-256";
+const CHACHA20POLY1305: &str = "ChaCha20Poly1305";
+
+#[derive(Deserialize, Default)]
+struct ciphertextJSON {
+    #[serde(rename = "aead", default)]
+    Algorithm: String,
+    #[serde(rename = "id", default)]
+    ID: String,
+    #[serde(rename = "iv", default, deserialize_with = "b64vec::deserialize")]
+    IV: Vec<u8>,
+    #[serde(rename = "nonce", default, deserialize_with = "b64vec::deserialize")]
+    Nonce: Vec<u8>,
+    #[serde(rename = "bytes", default, deserialize_with = "b64vec::deserialize")]
+    Bytes: Vec<u8>,
+}
+
 impl ciphertext {
     // UnmarshalJSON parses the given text as JSON-encoded
     // ciphertext.
@@ -291,47 +328,17 @@ impl ciphertext {
     // JSON-encoded. Now, ciphertexts are binary-encoded.
     // Therefore, there is no MarshalJSON implementation.
     pub fn UnmarshalJSON(&mut self, text: &[u8]) -> Result<()> {
-        const IVSize: usize = 16;
-        const NonceSize: usize = 12;
-
-        const AES256GCM: &str = "AES-256-GCM-HMAC-SHA-256";
-        const CHACHA20POLY1305: &str = "ChaCha20Poly1305";
-
-        #[derive(Deserialize, Default)]
-        struct JSON {
-            #[serde(rename = "aead", default)]
-            Algorithm: String,
-            #[serde(rename = "id", default)]
-            ID: String,
-            #[serde(rename = "iv", default, deserialize_with = "b64vec::deserialize")]
-            IV: Vec<u8>,
-            #[serde(rename = "nonce", default, deserialize_with = "b64vec::deserialize")]
-            Nonce: Vec<u8>,
-            #[serde(rename = "bytes", default, deserialize_with = "b64vec::deserialize")]
-            Bytes: Vec<u8>,
-        }
-        let value: JSON = match serde_json::from_slice(text) {
+        let value: ciphertextJSON = match serde_json::from_slice(text) {
             Ok(v) => v,
             Err(_) => return Err(ErrDecrypt.into()),
         };
 
-        if value.Algorithm != AES256GCM && value.Algorithm != CHACHA20POLY1305 {
-            return Err(ErrDecrypt.into());
-        }
-        if value.IV.len() != IVSize {
-            return Err(ErrDecrypt.into());
-        }
-        if value.Nonce.len() != NonceSize {
+        let known = value.Algorithm == AES256GCM || value.Algorithm == CHACHA20POLY1305;
+        if !known || value.IV.len() != IVSize || value.Nonce.len() != NonceSize {
             return Err(ErrDecrypt.into());
         }
 
-        if value.Algorithm == AES256GCM {
-            self.Algorithm = kmsgo::AES256;
-        } else if value.Algorithm == CHACHA20POLY1305 {
-            self.Algorithm = kmsgo::ChaCha20;
-        } else {
-            self.Algorithm = Default::default(); // 0
-        }
+        self.Algorithm = if value.Algorithm == AES256GCM { kmsgo::AES256 } else { kmsgo::ChaCha20 };
         self.ID = value.ID;
         self.IV = value.IV;
         self.Nonce = value.Nonce;

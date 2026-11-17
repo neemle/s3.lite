@@ -117,15 +117,10 @@ pub mod kms {
 
     /// UnwrapHostErrors returns the per-host errors contained in err (which may be a joined error).
     pub fn UnwrapHostErrors(err: Option<&anyhow::Error>) -> Vec<HostError> {
-        let mut v = Vec::new();
-        if let Some(err) = err {
-            for cause in err.chain() {
-                if let Some(h) = s3lite_errkit::find::<_, HostError>(&cause) {
-                    v.push(h.clone());
-                }
-            }
-        }
-        v
+        err.into_iter()
+            .flat_map(|err| err.chain())
+            .filter_map(|cause| s3lite_errkit::find::<_, HostError>(&cause).cloned())
+            .collect()
     }
 
     #[derive(Debug, Clone, Default)]

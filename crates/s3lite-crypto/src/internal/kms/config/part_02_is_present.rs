@@ -14,26 +14,120 @@ use s3lite_kernel::pkg::envname;
 use tls::x509;
 use super::*;
 
+// anyEnvPresent reports whether at least one of the
+// given env. variables is present.
+fn anyEnvPresent(vars: &[&str]) -> bool {
+    vars.iter().any(|v| envname::var_os(v).is_some())
+}
+
+// requireEnv fails if the given env. variable of the named KMS kind is missing.
+fn requireEnv(kind: &str, var: &str) -> Result<()> {
+    if !anyEnvPresent(&[var]) {
+        return Err(anyhow!("kms: incomplete {} configuration: missing '{}'", kind, var));
+    }
+    Ok(())
+}
+
+// dropImplicitStaticKeyEnv unsets S3LITE_KMS_SECRET_KEY and
+// S3LITE_KMS_SECRET_KEY_FILE if they are set but empty or contain a path
+// which does not exist.
+//
+// We have to handle a special case for S3LITE_KMS_SECRET_KEY and
+// S3LITE_KMS_SECRET_KEY_FILE. The docker image always sets the
+// S3LITE_KMS_SECRET_KEY_FILE - either to the argument passed to
+// the container or to a default string (e.g. "srv_master_key").
+//
+// We have to distinguish a explicit config from an implicit. Hence,
+// we unset the env. vars if they are set but empty or contain a path
+// which does not exist. The downside of this check is that if
+// S3LITE_KMS_SECRET_KEY_FILE is set to a path that does not exist,
+// the server does not complain and start without a KMS config.
+//
+// Until the container image changes, this behavior has to be preserved.
+fn dropImplicitStaticKeyEnv() {
+    if anyEnvPresent(&[EnvKMSSecretKey]) && envname::var(EnvKMSSecretKey).unwrap_or_default() == "" {
+        envname::remove_var(EnvKMSSecretKey);
+    }
+    if !anyEnvPresent(&[EnvKMSSecretKeyFile]) {
+        return;
+    }
+    let filename = envname::var(EnvKMSSecretKeyFile).unwrap_or_default();
+    if filename == "" {
+        envname::remove_var(EnvKMSSecretKeyFile);
+    } else if let Err(err) = std::fs::metadata(&filename)
+        && err.kind() == std::io::ErrorKind::NotFound
+    {
+        envname::remove_var(EnvKMSSecretKeyFile);
+    }
+}
+
+// checkKmsComplete verifies that all required s3.lite KMS variables are present.
+fn checkKmsComplete() -> Result<()> {
+    for var in [EnvKMSEndpoint, EnvKMSEnclave, EnvKMSDefaultKey, EnvKMSAPIKey] {
+        requireEnv("KMS", var)?;
+    }
+    Ok(())
+}
+
+// checkStaticKeyComplete verifies that the static key is configured only once.
+fn checkStaticKeyComplete() -> Result<()> {
+    if anyEnvPresent(&[EnvKMSSecretKey]) && anyEnvPresent(&[EnvKMSSecretKeyFile]) {
+        return Err(anyhow!(
+            "kms: invalid configuration for static KMS key: '{}' and '{}' are present",
+            EnvKMSSecretKey,
+            EnvKMSSecretKeyFile
+        ));
+    }
+    Ok(())
+}
+
+// checkKesAuthComplete verifies the KES authentication method: either an
+// API key or a client certificate with its key, never both.
+fn checkKesAuthComplete() -> Result<()> {
+    if !anyEnvPresent(&[EnvKESClientKey, EnvKESClientCert, EnvKESClientPassword]) {
+        if !anyEnvPresent(&[EnvKESAPIKey]) {
+            return Err(anyhow!("kms: incomplete KES configuration: missing authentication method"));
+        }
+        return Ok(());
+    }
+    if anyEnvPresent(&[EnvKESAPIKey]) {
+        return Err(anyhow!(
+            "kms: invalid KES configuration: '{}' and client certificate are both present",
+            EnvKESAPIKey
+        ));
+    }
+    requireEnv("KES", EnvKESClientCert)?;
+    requireEnv("KES", EnvKESClientKey)
+}
+
+// checkKesComplete verifies that all required KES variables are present.
+fn checkKesComplete() -> Result<()> {
+    requireEnv("KES", EnvKESEndpoint)?;
+    requireEnv("KES", EnvKESDefaultKey)?;
+    checkKesAuthComplete()
+}
+
+// checkSingleBackend fails if more than one KMS backend is configured.
+fn checkSingleBackend(kmsPresent: bool, kesPresent: bool, staticKeyPresent: bool) -> Result<()> {
+    if kmsPresent && kesPresent {
+        return Err(anyhow!("kms: both KMS and KES configuration are present"));
+    } else if kmsPresent && staticKeyPresent {
+        return Err(anyhow!("kms: both KMS and static-key configuration are present"));
+    } else if kesPresent && staticKeyPresent {
+        return Err(anyhow!("kms: both KES and static-key configuration are present"));
+    }
+    Ok(())
+}
+
 // IsPresent reports whether a KMS configuration is present.
 // It returns an error if multiple KMS configurations are
 // present or if one configuration is incomplete.
 pub fn IsPresent() -> Result<bool> {
-    // isPresent reports whether at least one of the
-    // given env. variables is present.
-    let isPresent = |vars: &[&str]| -> bool {
-        for v in vars {
-            if envname::var_os(v).is_some() {
-                return true;
-            }
-        }
-        false
-    };
-
     // First, check which KMS/KES env. variables are present.
     // Only one set, either KMS, KES or static key must be
     // present.
-    let kmsPresent = isPresent(&[EnvKMSEndpoint, EnvKMSEnclave, EnvKMSAPIKey, EnvKMSDefaultKey]);
-    let kesPresent = isPresent(&[
+    let kmsPresent = anyEnvPresent(&[EnvKMSEndpoint, EnvKMSEnclave, EnvKMSAPIKey, EnvKMSDefaultKey]);
+    let kesPresent = anyEnvPresent(&[
         EnvKESEndpoint,
         EnvKESDefaultKey,
         EnvKESAPIKey,
@@ -42,41 +136,11 @@ pub fn IsPresent() -> Result<bool> {
         EnvKESClientPassword,
         EnvKESServerCA,
     ]);
-    // We have to handle a special case for S3LITE_KMS_SECRET_KEY and
-    // S3LITE_KMS_SECRET_KEY_FILE. The docker image always sets the
-    // S3LITE_KMS_SECRET_KEY_FILE - either to the argument passed to
-    // the container or to a default string (e.g. "srv_master_key").
-    //
-    // We have to distinguish a explicit config from an implicit. Hence,
-    // we unset the env. vars if they are set but empty or contain a path
-    // which does not exist. The downside of this check is that if
-    // S3LITE_KMS_SECRET_KEY_FILE is set to a path that does not exist,
-    // the server does not complain and start without a KMS config.
-    //
-    // Until the container image changes, this behavior has to be preserved.
-    if isPresent(&[EnvKMSSecretKey]) && envname::var(EnvKMSSecretKey).unwrap_or_default() == "" {
-        envname::remove_var(EnvKMSSecretKey);
-    }
-    if isPresent(&[EnvKMSSecretKeyFile]) {
-        let filename = envname::var(EnvKMSSecretKeyFile).unwrap_or_default();
-        if filename == "" {
-            envname::remove_var(EnvKMSSecretKeyFile);
-        } else if let Err(err) = std::fs::metadata(&filename)
-            && err.kind() == std::io::ErrorKind::NotFound {
-                envname::remove_var(EnvKMSSecretKeyFile);
-            }
-    }
+    dropImplicitStaticKeyEnv();
     // Now, the static key env. vars are only present if they contain explicit
     // values.
-    let staticKeyPresent = isPresent(&[EnvKMSSecretKey, EnvKMSSecretKeyFile]);
-
-    if kmsPresent && kesPresent {
-        return Err(anyhow!("kms: both KMS and KES configuration are present"));
-    } else if kmsPresent && staticKeyPresent {
-        return Err(anyhow!("kms: both KMS and static-key configuration are present"));
-    } else if kesPresent && staticKeyPresent {
-        return Err(anyhow!("kms: both KES and static-key configuration are present"));
-    }
+    let staticKeyPresent = anyEnvPresent(&[EnvKMSSecretKey, EnvKMSSecretKeyFile]);
+    checkSingleBackend(kmsPresent, kesPresent, staticKeyPresent)?;
 
     // Next, we check that all required configuration for the concrete
     // KMS is present.
@@ -84,56 +148,13 @@ pub fn IsPresent() -> Result<bool> {
     // endpoints and authentication credentials. However, a path to
     // CA certificates is optional.
     if kmsPresent {
-        if !isPresent(&[EnvKMSEndpoint]) {
-            return Err(anyhow!("kms: incomplete KMS configuration: missing '{}'", EnvKMSEndpoint));
-        }
-        if !isPresent(&[EnvKMSEnclave]) {
-            return Err(anyhow!("kms: incomplete KMS configuration: missing '{}'", EnvKMSEnclave));
-        }
-        if !isPresent(&[EnvKMSDefaultKey]) {
-            return Err(anyhow!("kms: incomplete KMS configuration: missing '{}'", EnvKMSDefaultKey));
-        }
-        if !isPresent(&[EnvKMSAPIKey]) {
-            return Err(anyhow!("kms: incomplete KMS configuration: missing '{}'", EnvKMSAPIKey));
-        }
-        Ok(true)
+        checkKmsComplete()?;
     } else if staticKeyPresent {
-        if isPresent(&[EnvKMSSecretKey]) && isPresent(&[EnvKMSSecretKeyFile]) {
-            return Err(anyhow!(
-                "kms: invalid configuration for static KMS key: '{}' and '{}' are present",
-                EnvKMSSecretKey,
-                EnvKMSSecretKeyFile
-            ));
-        }
-        Ok(true)
+        checkStaticKeyComplete()?;
     } else if kesPresent {
-        if !isPresent(&[EnvKESEndpoint]) {
-            return Err(anyhow!("kms: incomplete KES configuration: missing '{}'", EnvKESEndpoint));
-        }
-        if !isPresent(&[EnvKESDefaultKey]) {
-            return Err(anyhow!("kms: incomplete KES configuration: missing '{}'", EnvKESDefaultKey));
-        }
-
-        if isPresent(&[EnvKESClientKey, EnvKESClientCert, EnvKESClientPassword]) {
-            if isPresent(&[EnvKESAPIKey]) {
-                return Err(anyhow!(
-                    "kms: invalid KES configuration: '{}' and client certificate are both present",
-                    EnvKESAPIKey
-                ));
-            }
-            if !isPresent(&[EnvKESClientCert]) {
-                return Err(anyhow!("kms: incomplete KES configuration: missing '{}'", EnvKESClientCert));
-            }
-            if !isPresent(&[EnvKESClientKey]) {
-                return Err(anyhow!("kms: incomplete KES configuration: missing '{}'", EnvKESClientKey));
-            }
-        } else if !isPresent(&[EnvKESAPIKey]) {
-            return Err(anyhow!("kms: incomplete KES configuration: missing authentication method"));
-        }
-        Ok(true)
-    } else {
-        Ok(false) // No KMS config present
+        checkKesComplete()?;
     }
+    Ok(kmsPresent || staticKeyPresent || kesPresent)
 }
 
 pub fn expandEndpoints(s: &str) -> Result<Vec<String>> {

@@ -64,40 +64,22 @@ impl Context {
     // is based on the un-escaped keys. It never returns an error.
     pub fn MarshalText(&self) -> Result<Vec<u8>> {
         let c = &self.0;
-        if c.len() == 0 {
-            return Ok(vec![b'{', b'}']);
-        }
-
         // Pre-allocate a buffer - 128 bytes is an arbitrary
         // heuristic value that seems like a good starting size.
         let mut b: Vec<u8> = Vec::with_capacity(128);
-        if c.len() == 1 {
-            for (k, v) in c.iter() {
-                b.extend_from_slice(b"{\"");
-                escapeStringJSON(&mut b, k);
-                b.extend_from_slice(b"\":\"");
-                escapeStringJSON(&mut b, v);
-                b.extend_from_slice(b"\"}");
-            }
-            return Ok(b);
-        }
-
-        let mut sortedKeys: Vec<&String> = Vec::with_capacity(c.len());
-        for k in c.keys() {
-            sortedKeys.push(k);
-        }
+        let mut sortedKeys: Vec<&String> = c.keys().collect();
         sortedKeys.sort();
 
         b.push(b'{');
         for (i, k) in sortedKeys.iter().enumerate() {
+            if i > 0 {
+                b.push(b',');
+            }
             b.push(b'"');
             escapeStringJSON(&mut b, k);
             b.extend_from_slice(b"\":\"");
             escapeStringJSON(&mut b, &c[*k]);
             b.push(b'"');
-            if i < sortedKeys.len() - 1 {
-                b.push(b',');
-            }
         }
         b.push(b'}');
         Ok(b)
@@ -108,85 +90,80 @@ impl Context {
 
 pub static hexTable: &str = "0123456789abcdef";
 
+// flushPending writes the pending unescaped run s[start..end] to dst.
+fn flushPending(dst: &mut Vec<u8>, s: &str, start: usize, end: usize) {
+    if start < end {
+        dst.extend_from_slice(s[start..end].as_bytes());
+    }
+}
+
+// pushAsciiEscape writes the escape sequence for an ASCII byte that is not HTML-safe.
+fn pushAsciiEscape(dst: &mut Vec<u8>, b: u8) {
+    let hex = hexTable.as_bytes();
+    dst.push(b'\\');
+    match b {
+        b'\\' | b'"' => dst.push(b),
+        b'\n' => dst.push(b'n'),
+        b'\r' => dst.push(b'r'),
+        b'\t' => dst.push(b't'),
+        _ => {
+            // This encodes bytes < 0x20 except for \t, \n and \r.
+            // If escapeHTML is set, it also escapes <, >, and &
+            // because they can lead to security holes when
+            // user-controlled strings are rendered into JSON
+            // and served to some browsers.
+            dst.extend_from_slice(b"u00");
+            dst.push(hex[(b >> 4) as usize]);
+            dst.push(hex[(b & 0xF) as usize]);
+        }
+    }
+}
+
+// specialRuneEscape returns the escape for a non-ASCII rune that must always be escaped.
+//
+// U+2028 is LINE SEPARATOR.
+// U+2029 is PARAGRAPH SEPARATOR.
+// They are both technically valid characters in JSON strings,
+// but don't work in JSONP, which has to be evaluated as JavaScript,
+// and can lead to security holes there. It is valid JSON to
+// escape them, so we do so unconditionally.
+// See http://timelessrepo.com/json-isnt-a-javascript-subset for discussion.
+fn specialRuneEscape(c: char, size: usize) -> Option<&'static [u8]> {
+    match c {
+        '\u{FFFD}' if size == 1 => Some(b"\\ufffd"),
+        '\u{2028}' => Some(b"\\u2028"),
+        '\u{2029}' => Some(b"\\u2029"),
+        _ => None,
+    }
+}
+
 // escapeStringJSON will escape a string for JSON and write it to dst.
 pub fn escapeStringJSON(dst: &mut Vec<u8>, s: &str) {
     let sb = s.as_bytes();
-    let hex = hexTable.as_bytes();
     let mut start = 0usize;
     let mut i = 0usize;
     while i < s.len() {
         let b = sb[i];
         if b < 0x80 {
-            if htmlSafeSet[b as usize] {
-                i += 1;
-                continue;
-            }
-            if start < i {
-                dst.extend_from_slice(s[start..i].as_bytes());
-            }
-            dst.push(b'\\');
-            match b {
-                b'\\' | b'"' => {
-                    dst.push(b);
-                }
-                b'\n' => {
-                    dst.push(b'n');
-                }
-                b'\r' => {
-                    dst.push(b'r');
-                }
-                b'\t' => {
-                    dst.push(b't');
-                }
-                _ => {
-                    // This encodes bytes < 0x20 except for \t, \n and \r.
-                    // If escapeHTML is set, it also escapes <, >, and &
-                    // because they can lead to security holes when
-                    // user-controlled strings are rendered into JSON
-                    // and served to some browsers.
-                    dst.extend_from_slice(b"u00");
-                    dst.push(hex[(b >> 4) as usize]);
-                    dst.push(hex[(b & 0xF) as usize]);
-                }
+            if !htmlSafeSet[b as usize] {
+                flushPending(dst, s, start, i);
+                pushAsciiEscape(dst, b);
+                start = i + 1;
             }
             i += 1;
-            start = i;
             continue;
         }
         // utf8.DecodeRuneInString(s[i:])
         let c = s[i..].chars().next().unwrap();
         let size = c.len_utf8();
-        if c == '\u{FFFD}' && size == 1 {
-            if start < i {
-                dst.extend_from_slice(s[start..i].as_bytes());
-            }
-            dst.extend_from_slice(b"\\ufffd");
-            i += size;
-            start = i;
-            continue;
-        }
-        // U+2028 is LINE SEPARATOR.
-        // U+2029 is PARAGRAPH SEPARATOR.
-        // They are both technically valid characters in JSON strings,
-        // but don't work in JSONP, which has to be evaluated as JavaScript,
-        // and can lead to security holes there. It is valid JSON to
-        // escape them, so we do so unconditionally.
-        // See http://timelessrepo.com/json-isnt-a-javascript-subset for discussion.
-        if c == '\u{2028}' || c == '\u{2029}' {
-            if start < i {
-                dst.extend_from_slice(s[start..i].as_bytes());
-            }
-            dst.extend_from_slice(b"\\u202");
-            dst.push(hex[(c as u32 & 0xF) as usize]);
-            i += size;
-            start = i;
-            continue;
+        if let Some(esc) = specialRuneEscape(c, size) {
+            flushPending(dst, s, start, i);
+            dst.extend_from_slice(esc);
+            start = i + size;
         }
         i += size;
     }
-    if start < s.len() {
-        dst.extend_from_slice(s[start..].as_bytes());
-    }
+    flushPending(dst, s, start, s.len());
 }
 
 // htmlSafeSet holds the value true if the ASCII character with the given

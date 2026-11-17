@@ -52,16 +52,13 @@ impl sses3 {
     // from the metadata using KMS and returns the decrypted object
     // key.
     pub async fn UnsealObjectKey(&self, k: Option<&kms::KMS>, metadata: &HashMap<String, String>, bucket: &str, object: &str) -> Result<ObjectKey> {
-        self.unsealObjectKey(CancellationToken::new(), k, metadata, bucket, object).await
+        self.unsealObjectKey(k, metadata, bucket, object).await
     }
 
-    // unsealObjectKey carries the listing request's cancellation through the KMS.
+    // unsealObjectKey unseals one object key; the listing request's cancellation is checked by the callers.
     // Keep the existing single-object API for callers without a request context.
-    pub async fn unsealObjectKey(&self, ctx: CancellationToken, k: Option<&kms::KMS>, metadata: &HashMap<String, String>, bucket: &str, object: &str) -> Result<ObjectKey> {
+    pub async fn unsealObjectKey(&self, k: Option<&kms::KMS>, metadata: &HashMap<String, String>, bucket: &str, object: &str) -> Result<ObjectKey> {
         let mut key = ObjectKey::default();
-        if ctx.is_cancelled() {
-            return Err(anyhow!("context canceled"));
-        }
         let Some(k) = k else {
             return Err(Errorf("KMS not configured".to_string()).into());
         };
@@ -92,7 +89,10 @@ impl sses3 {
         }
         let mut keys: Vec<ObjectKey> = Vec::with_capacity(metadata.len());
         for i in 0..metadata.len() {
-            let key = self.unsealObjectKey(ctx.clone(), k, &metadata[i], &buckets[i], &objects[i]).await?;
+            if ctx.is_cancelled() {
+                return Err(anyhow!("context canceled"));
+            }
+            let key = self.unsealObjectKey(k, &metadata[i], &buckets[i], &objects[i]).await?;
             keys.push(key);
         }
         if ctx.is_cancelled() {
@@ -141,58 +141,6 @@ impl sses3 {
     // KMS master key ID nor a sealed KMS data key it returns an empty keyID and
     // KMS data key. Otherwise, it returns an error.
     pub fn ParseMetadata(&self, metadata: &HashMap<String, String>) -> Result<(String, Vec<u8>, SealedKey)> {
-        let mut kmsKey: Vec<u8> = Vec::new();
-        let mut sealedKey = SealedKey::default();
-        // Extract all required values from object metadata
-        let Some(b64IV) = metadata.get(MetaIV) else {
-            return Err(anyhow::Error::new(SseError::MissingInternalIV).into());
-        };
-        let Some(algorithm) = metadata.get(MetaAlgorithm) else {
-            return Err(anyhow::Error::new(SseError::MissingInternalSealAlgorithm).into());
-        };
-        let Some(b64SealedKey) = metadata.get(MetaSealedKeyS3) else {
-            return Err(Errorf("The object metadata is missing the internal sealed key for SSE-S3".to_string()).into());
-        };
-
-        // There are two possibilities:
-        // - We use a KMS -> There must be a key ID and a KMS data key.
-        // - We use a K/V -> There must be no key ID and no KMS data key.
-        // Otherwise, the metadata is corrupted.
-        let keyID_opt = metadata.get(MetaKeyID);
-        let idPresent = keyID_opt.is_some();
-        let keyID = keyID_opt.cloned().unwrap_or_default();
-        let b64KMSSealedKey_opt = metadata.get(MetaDataEncryptionKey);
-        let kmsKeyPresent = b64KMSSealedKey_opt.is_some();
-        if !idPresent && kmsKeyPresent {
-            return Err(Errorf("The object metadata is missing the internal KMS key-ID for SSE-S3".to_string()).into());
-        }
-        if idPresent && !kmsKeyPresent {
-            return Err(Errorf("The object metadata is missing the internal sealed KMS data key for SSE-S3".to_string()).into());
-        }
-
-        // Check whether all extracted values are well-formed
-        let iv = match base64::engine::general_purpose::STANDARD.decode(b64IV) {
-            Ok(iv) if iv.len() == 32 => iv,
-            _ => return Err(anyhow::Error::new(SseError::InvalidInternalIV).into()),
-        };
-        if algorithm != SealAlgorithm {
-            return Err(anyhow::Error::new(SseError::InvalidInternalSealAlgorithm).into());
-        }
-        let encryptedKey = match base64::engine::general_purpose::STANDARD.decode(b64SealedKey) {
-            Ok(k) if k.len() == 64 => k,
-            _ => return Err(Errorf("The internal sealed key for SSE-S3 is invalid".to_string()).into()),
-        };
-        if idPresent && kmsKeyPresent {
-            // We are using a KMS -> parse the sealed KMS data key.
-            kmsKey = match base64::engine::general_purpose::STANDARD.decode(b64KMSSealedKey_opt.unwrap()) {
-                Ok(k) => k,
-                Err(_) => return Err(Errorf("The internal sealed KMS data key for SSE-S3 is invalid".to_string()).into()),
-            };
-        }
-
-        sealedKey.Algorithm = algorithm.clone();
-        sealedKey.IV.copy_from_slice(&iv);
-        sealedKey.Key.copy_from_slice(&encryptedKey);
-        Ok((keyID, kmsKey, sealedKey))
+        parseSealedMetadata(metadata, MetaSealedKeyS3, "SSE-S3")
     }
 }

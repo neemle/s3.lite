@@ -163,194 +163,198 @@ pub struct ConnectionOptions {
 // e.g. due to incomplete config, or when configurations for multiple
 // KMS implementations are present.
 pub async fn Connect(ctx: CancellationToken, opts: Option<&ConnectionOptions>) -> Result<Box<KMS>> {
-    let (present, err) = match IsPresent() {
-        Ok(p) => (p, None),
-        Err(e) => (false, Some(e)),
-    };
-    if !present || err.is_some() {
-        if let Some(err) = err {
-            return Err(err);
-        }
+    if !IsPresent()? {
         return Err(anyhow!("kms: no KMS configuration specified"));
     }
-
-    let lookup = |key: &str| -> bool { s3lite_kernel::pkg::envname::var_os(key).is_some() };
-    if lookup(EnvKMSEndpoint) {
-        let rawEndpoint = env::Get(EnvKMSEndpoint, "");
-        if rawEndpoint == "" {
-            return Err(anyhow!("kms: no KMS server endpoint provided"));
-        }
-        let endpoints = expandEndpoints(&rawEndpoint)?;
-
-        let key = mtls::ParsePrivateKey(&env::Get(EnvKMSAPIKey, ""))?;
-
-        let mut rootCAs: Option<x509::CertPool> = None;
-        if let Some(opts) = opts
-            && opts.CADir != "" {
-                rootCAs = Some(certs::GetRootCAs(&opts.CADir)?);
-            }
-
-        let client = kmsgo::NewClient(&kmsgo::Config {
-            Endpoints: endpoints,
-            APIKey: key,
-            TLS: Some(tls::Config {
-                MinVersion: tls::VersionTLS12,
-                ClientSessionCache: Some(tls::NewLRUClientSessionCache(tlsClientSessionCacheSize)),
-                RootCAs: rootCAs,
-                ..Default::default()
-            }),
-        })?;
-
-        Ok(Box::new(KMS {
-            Type: MinKMS,
-            DefaultKey: env::Get(EnvKMSDefaultKey, ""),
-            conn: Box::new(kmsConn {
-                endpoints: Vec::new(),
-                enclave: env::Get(EnvKMSEnclave, ""),
-                defaultKey: env::Get(EnvKMSDefaultKey, ""),
-                client,
-            }),
-            reqOK: AtomicU64::new(0),
-            reqErr: AtomicU64::new(0),
-            reqFail: AtomicU64::new(0),
-            latencyBuckets: defaultLatencyBuckets.clone(),
-            latency: (0..defaultLatencyBuckets.len()).map(|_| AtomicU64::new(0)).collect(),
-        }))
-    } else if lookup(EnvKESEndpoint) {
-        let rawEndpoint = env::Get(EnvKESEndpoint, "");
-        if rawEndpoint == "" {
-            return Err(anyhow!("kms: no KES server endpoint provided"));
-        }
-        let endpoints = expandEndpoints(&rawEndpoint)?;
-
-        let mut conf = tls::Config {
-            MinVersion: tls::VersionTLS12,
-            ClientSessionCache: Some(tls::NewLRUClientSessionCache(tlsClientSessionCacheSize)),
-            ..Default::default()
-        };
-        let s = env::Get(EnvKESAPIKey, "");
-        if s != "" {
-            let key = kes::ParseAPIKey(&s)?;
-
-            let cert: tls::Certificate = kes::GenerateCertificate(&key)?;
-            conf.GetClientCertificate = Some(Box::new(move |_: &tls::CertificateRequestInfo| -> Result<tls::Certificate> { Ok(cert.clone()) }));
-        } else {
-            let loadX509KeyPair = |certFile: &str, keyFile: &str| -> Result<tls::Certificate> {
-                // Manually load the certificate and private key into memory.
-                // We need to check whether the private key is encrypted, and
-                // if so, decrypt it using the user-provided password.
-                let certBytes = match std::fs::read(certFile) {
-                    Ok(b) => b,
-                    Err(err) => {
-                        return Err(anyhow!("Unable to load KES client certificate as specified by the shell environment: {}", err));
-                    }
-                };
-                let mut keyBytes = match std::fs::read(keyFile) {
-                    Ok(b) => b,
-                    Err(err) => {
-                        return Err(anyhow!("Unable to load KES client private key as specified by the shell environment: {}", err));
-                    }
-                };
-                // privateKeyPEM, rest := pem.Decode(bytes.TrimSpace(keyBytes))
-                let blocks = pem::parse_many(keyBytes.trim_ascii()).unwrap_or_default();
-                if blocks.len() > 1 {
-                    return Err(anyhow!("Unable to load KES client private key as specified by the shell environment: private key contains additional data"));
-                }
-                // No PEM block at all: tls.X509KeyPair below reports it (Go would dereference a nil block).
-                if let Some(privateKeyPEM) = blocks.first() {
-                    // x509.IsEncryptedPEMBlock
-                    if privateKeyPEM.headers().get("DEK-Info").is_some() {
-                        let decrypted = match crate::internal::config::DecryptLegacyPEM(privateKeyPEM, env::Get(EnvKESClientPassword, "").as_bytes()) {
-                            Ok(b) => b,
-                            Err(err) => {
-                                return Err(anyhow!("Unable to decrypt KES client private key as specified by the shell environment: {}", err));
-                            }
-                        };
-                        // pem.EncodeToMemory(&pem.Block{Type: privateKeyPEM.Type, Bytes: keyBytes})
-                        keyBytes = pem::encode(&pem::Pem::new(privateKeyPEM.tag(), decrypted)).into_bytes();
-                    }
-                }
-                let certificate = match tls::X509KeyPair(&certBytes, &keyBytes) {
-                    Ok(c) => c,
-                    Err(err) => {
-                        return Err(anyhow!("Unable to load KES client certificate as specified by the shell environment: {}", err));
-                    }
-                };
-                Ok(certificate)
-            };
-
-            let certificate = certs::NewCertificate(&env::Get(EnvKESClientCert, ""), &env::Get(EnvKESClientKey, ""), loadX509KeyPair)?;
-            certificate.Watch(&s3lite_ctx::Ctx::from(ctx.clone()), Duration::from_secs(15 * 60), certs::SIGHUP);
-
-            let certificate = Arc::new(certificate);
-            conf.GetClientCertificate = Some(Box::new(move |_: &tls::CertificateRequestInfo| {
-                let cert = certificate.Get();
-                Ok(cert)
-            }));
-        }
-
-        let mut caDir = String::new();
-        if let Some(opts) = opts {
-            caDir = opts.CADir.clone();
-        }
-        conf.RootCAs = Some(certs::GetRootCAs(&env::Get(EnvKESServerCA, &caDir))?);
-
-        let mut client = kes::NewClientWithConfig("", conf);
-        client.Endpoints = endpoints;
-        let client = Arc::new(client);
-
-        // Keep the default key in the KES cache to prevent availability issues
-        // when s3.lite restarts
-        {
-            let ctx = ctx;
-            let client = client.clone();
-            tokio::spawn(async move {
-                let mut timer = tokio::time::interval(Duration::from_secs(10));
-                timer.tick().await; // NewTicker's first tick fires after the period
-                let defaultKey = env::Get(EnvKESDefaultKey, "");
-                loop {
-                    tokio::select! {
-                        _ = ctx.cancelled() => {
-                            return;
-                        }
-                        _ = timer.tick() => {
-                            let _ = client.DescribeKey(&defaultKey).await;
-                        }
-                    }
-                }
-            });
-        }
-
-        Ok(Box::new(KMS {
-            Type: MinKES,
-            DefaultKey: env::Get(EnvKESDefaultKey, ""),
-            conn: Box::new(kesConn {
-                defaultKeyID: env::Get(EnvKESDefaultKey, ""),
-                client,
-            }),
-            reqOK: AtomicU64::new(0),
-            reqErr: AtomicU64::new(0),
-            reqFail: AtomicU64::new(0),
-            latencyBuckets: defaultLatencyBuckets.clone(),
-            latency: (0..defaultLatencyBuckets.len()).map(|_| AtomicU64::new(0)).collect(),
-        }))
+    if envPresent(EnvKMSEndpoint) {
+        connectMinKMS(opts)
+    } else if envPresent(EnvKESEndpoint) {
+        connectKES(ctx, opts)
     } else {
-        let s: String = if lookup(EnvKMSSecretKeyFile) {
-            let mut b = std::fs::read(env::Get(EnvKMSSecretKeyFile, ""));
-            if let Err(err) = &b
-                && err.kind() != std::io::ErrorKind::NotFound {
-                    return Err(b.unwrap_err().into());
-                }
-            if let Err(err) = &b
-                && err.kind() == std::io::ErrorKind::NotFound {
-                    // Relative path where "/run/secrets" is the default docker path for secrets
-                    b = std::fs::read(std::path::Path::new("/run/secrets").join(env::Get(EnvKMSSecretKeyFile, "")));
-                }
-            let b = b?;
-            String::from_utf8_lossy(&b).to_string()
-        } else {
-            env::Get(EnvKMSSecretKey, "")
-        };
-        ParseSecretKey(&s)
+        connectStaticKey()
     }
+}
+
+// envPresent reports whether the env. variable is set.
+fn envPresent(key: &str) -> bool {
+    s3lite_kernel::pkg::envname::var_os(key).is_some()
+}
+
+// newKMS wraps a connection into a KMS with zeroed metrics.
+fn newKMS(kind: Type, defaultKey: String, conn: Box<dyn crate::internal::kms::conn::conn>) -> Box<KMS> {
+    Box::new(KMS {
+        Type: kind,
+        DefaultKey: defaultKey,
+        conn,
+        reqOK: AtomicU64::new(0),
+        reqErr: AtomicU64::new(0),
+        reqFail: AtomicU64::new(0),
+        latencyBuckets: defaultLatencyBuckets.clone(),
+        latency: (0..defaultLatencyBuckets.len()).map(|_| AtomicU64::new(0)).collect(),
+    })
+}
+
+// baseTlsConfig is the TLS configuration shared by the KMS and KES clients.
+fn baseTlsConfig() -> tls::Config {
+    tls::Config {
+        MinVersion: tls::VersionTLS12,
+        ClientSessionCache: Some(tls::NewLRUClientSessionCache(tlsClientSessionCacheSize)),
+        ..Default::default()
+    }
+}
+
+// connectMinKMS connects to the s3.lite KMS configured in the environment.
+fn connectMinKMS(opts: Option<&ConnectionOptions>) -> Result<Box<KMS>> {
+    let rawEndpoint = env::Get(EnvKMSEndpoint, "");
+    if rawEndpoint == "" {
+        return Err(anyhow!("kms: no KMS server endpoint provided"));
+    }
+    let endpoints = expandEndpoints(&rawEndpoint)?;
+
+    let key = mtls::ParsePrivateKey(&env::Get(EnvKMSAPIKey, ""))?;
+
+    let rootCAs = if let Some(opts) = opts
+        && opts.CADir != ""
+    {
+        Some(certs::GetRootCAs(&opts.CADir)?)
+    } else {
+        None
+    };
+
+    let client = kmsgo::NewClient(&kmsgo::Config {
+        Endpoints: endpoints,
+        APIKey: key,
+        TLS: Some(tls::Config { RootCAs: rootCAs, ..baseTlsConfig() }),
+    })?;
+
+    let conn = kmsConn {
+        endpoints: Vec::new(),
+        enclave: env::Get(EnvKMSEnclave, ""),
+        defaultKey: env::Get(EnvKMSDefaultKey, ""),
+        client,
+    };
+    Ok(newKMS(MinKMS, env::Get(EnvKMSDefaultKey, ""), Box::new(conn)))
+}
+
+type ClientCertificateGetter = Box<dyn Fn(&tls::CertificateRequestInfo) -> Result<tls::Certificate> + Send + Sync>;
+
+// connectKES connects to the KES server configured in the environment.
+fn connectKES(ctx: CancellationToken, opts: Option<&ConnectionOptions>) -> Result<Box<KMS>> {
+    let rawEndpoint = env::Get(EnvKESEndpoint, "");
+    if rawEndpoint == "" {
+        return Err(anyhow!("kms: no KES server endpoint provided"));
+    }
+    let endpoints = expandEndpoints(&rawEndpoint)?;
+
+    let mut conf = baseTlsConfig();
+    conf.GetClientCertificate = Some(kesClientCertificateGetter(&ctx)?);
+
+    let caDir = opts.map(|opts| opts.CADir.clone()).unwrap_or_default();
+    conf.RootCAs = Some(certs::GetRootCAs(&env::Get(EnvKESServerCA, &caDir))?);
+
+    let mut client = kes::NewClientWithConfig("", conf);
+    client.Endpoints = endpoints;
+    let client = Arc::new(client);
+
+    spawnKesDefaultKeyRefresh(ctx, client.clone());
+
+    let conn = kesConn { defaultKeyID: env::Get(EnvKESDefaultKey, ""), client };
+    Ok(newKMS(MinKES, env::Get(EnvKESDefaultKey, ""), Box::new(conn)))
+}
+
+// kesClientCertificateGetter returns the client certificate source for KES:
+// a certificate generated from the API key, or an mTLS key pair reloaded from disk.
+fn kesClientCertificateGetter(ctx: &CancellationToken) -> Result<ClientCertificateGetter> {
+    let s = env::Get(EnvKESAPIKey, "");
+    if s != "" {
+        let key = kes::ParseAPIKey(&s)?;
+
+        let cert: tls::Certificate = kes::GenerateCertificate(&key)?;
+        return Ok(Box::new(move |_: &tls::CertificateRequestInfo| -> Result<tls::Certificate> { Ok(cert.clone()) }));
+    }
+    let certificate = certs::NewCertificate(&env::Get(EnvKESClientCert, ""), &env::Get(EnvKESClientKey, ""), loadKesKeyPair)?;
+    certificate.Watch(&s3lite_ctx::Ctx::from(ctx.clone()), Duration::from_secs(15 * 60), certs::SIGHUP);
+
+    let certificate = Arc::new(certificate);
+    Ok(Box::new(move |_: &tls::CertificateRequestInfo| {
+        let cert = certificate.Get();
+        Ok(cert)
+    }))
+}
+
+// loadKesKeyPair manually loads the certificate and private key into memory.
+// We need to check whether the private key is encrypted, and
+// if so, decrypt it using the user-provided password.
+fn loadKesKeyPair(certFile: &str, keyFile: &str) -> Result<tls::Certificate> {
+    let certBytes = std::fs::read(certFile)
+        .map_err(|err| anyhow!("Unable to load KES client certificate as specified by the shell environment: {}", err))?;
+    let keyBytes = std::fs::read(keyFile)
+        .map_err(|err| anyhow!("Unable to load KES client private key as specified by the shell environment: {}", err))?;
+    let keyBytes = decryptKesKeyIfEncrypted(keyBytes)?;
+    tls::X509KeyPair(&certBytes, &keyBytes)
+        .map_err(|err| anyhow!("Unable to load KES client certificate as specified by the shell environment: {}", err))
+}
+
+// decryptKesKeyIfEncrypted returns the private key PEM, decrypted with the
+// configured password if it is a legacy encrypted PEM block.
+fn decryptKesKeyIfEncrypted(keyBytes: Vec<u8>) -> Result<Vec<u8>> {
+    // privateKeyPEM, rest := pem.Decode(bytes.TrimSpace(keyBytes))
+    let blocks = pem::parse_many(keyBytes.trim_ascii()).unwrap_or_default();
+    if blocks.len() > 1 {
+        return Err(anyhow!("Unable to load KES client private key as specified by the shell environment: private key contains additional data"));
+    }
+    // No PEM block at all: tls.X509KeyPair reports it (Go would dereference a nil block).
+    let Some(privateKeyPEM) = blocks.first() else {
+        return Ok(keyBytes);
+    };
+    // x509.IsEncryptedPEMBlock
+    if privateKeyPEM.headers().get("DEK-Info").is_none() {
+        return Ok(keyBytes);
+    }
+    let password = env::Get(EnvKESClientPassword, "");
+    let decrypted = crate::internal::config::DecryptLegacyPEM(privateKeyPEM, password.as_bytes())
+        .map_err(|err| anyhow!("Unable to decrypt KES client private key as specified by the shell environment: {}", err))?;
+    // pem.EncodeToMemory(&pem.Block{Type: privateKeyPEM.Type, Bytes: keyBytes})
+    Ok(pem::encode(&pem::Pem::new(privateKeyPEM.tag(), decrypted)).into_bytes())
+}
+
+// spawnKesDefaultKeyRefresh keeps the default key in the KES cache to prevent
+// availability issues when s3.lite restarts.
+fn spawnKesDefaultKeyRefresh(ctx: CancellationToken, client: Arc<kes::Client>) {
+    tokio::spawn(async move {
+        let mut timer = tokio::time::interval(Duration::from_secs(10));
+        timer.tick().await; // NewTicker's first tick fires after the period
+        let defaultKey = env::Get(EnvKESDefaultKey, "");
+        loop {
+            tokio::select! {
+                _ = ctx.cancelled() => {
+                    return;
+                }
+                _ = timer.tick() => {
+                    let _ = client.DescribeKey(&defaultKey).await;
+                }
+            }
+        }
+    });
+}
+
+// connectStaticKey builds the built-in KMS from the static key in the environment.
+fn connectStaticKey() -> Result<Box<KMS>> {
+    let s: String = if envPresent(EnvKMSSecretKeyFile) {
+        readStaticKeyFile(&env::Get(EnvKMSSecretKeyFile, ""))?
+    } else {
+        env::Get(EnvKMSSecretKey, "")
+    };
+    ParseSecretKey(&s)
+}
+
+// readStaticKeyFile reads the static key file, falling back to the
+// docker secrets directory for a file that does not exist.
+fn readStaticKeyFile(name: &str) -> Result<String> {
+    let b = match std::fs::read(name) {
+        // Relative path where "/run/secrets" is the default docker path for secrets
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => std::fs::read(std::path::Path::new("/run/secrets").join(name))?,
+        other => other?,
+    };
+    Ok(String::from_utf8_lossy(&b).to_string())
 }

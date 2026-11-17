@@ -31,6 +31,55 @@ pub struct kesConn {
     pub client: Arc<kes::Client>,
 }
 
+// singleEndpointStatus reports the state of the only KES endpoint.
+async fn singleEndpointStatus(client: &kes::Client) -> Result<HashMap<String, admin_types::ItemState>> {
+    let state = match client.Status().await {
+        Ok(_) => admin_types::ItemOnline,
+        Err(err) => {
+            if errors_Is(&err, &"context canceled") || errors_Is(&err, &"context deadline exceeded") {
+                return Err(err);
+            }
+            if s3lite_errkit::has(&err, &kes::ErrNotAllowed) {
+                return Err(ErrPermission.into());
+            }
+            admin_types::ItemOffline
+        }
+    };
+    let mut m = HashMap::new();
+    m.insert(client.Endpoints[0].clone(), state);
+    Ok(m)
+}
+
+// multiEndpointStatus probes every KES endpoint concurrently.
+async fn multiEndpointStatus(client: &kes::Client) -> HashMap<String, admin_types::ItemState> {
+    let mut wg = tokio::task::JoinSet::new();
+    let mut results: Vec<Option<(String, admin_types::ItemState)>> = Vec::new();
+    results.resize_with(client.Endpoints.len(), || None);
+    for (i, endpoint) in client.Endpoints.iter().cloned().enumerate() {
+        let httpClient = client.HTTPClient.clone();
+        wg.spawn(async move {
+            let probe = kes::Client {
+                Endpoints: vec![endpoint.clone()],
+                HTTPClient: httpClient,
+                ..Default::default()
+            };
+            let item = if probe.Status().await.is_ok() { admin_types::ItemOnline } else { admin_types::ItemOffline };
+            (i, (endpoint, item))
+        });
+    }
+    while let Some(r) = wg.join_next().await {
+        if let Ok((i, r)) = r {
+            results[i] = Some(r);
+        }
+    }
+
+    let mut status: HashMap<String, admin_types::ItemState> = HashMap::with_capacity(results.len());
+    for (endpoint, state) in results.into_iter().flatten() {
+        status.insert(endpoint, state);
+    }
+    status
+}
+
 #[async_trait::async_trait]
 impl conn for kesConn {
     async fn Version(&self) -> Result<String> {
@@ -72,67 +121,9 @@ impl conn for kesConn {
     async fn Status(&self) -> Result<HashMap<String, admin_types::ItemState>> {
         let c = self;
         if c.client.Endpoints.len() == 1 {
-            if let Err(err) = c.client.Status().await {
-                if errors_Is(&err, &"context canceled") || errors_Is(&err, &"context deadline exceeded") {
-                    return Err(err);
-                }
-                if s3lite_errkit::has(&err, &kes::ErrNotAllowed) {
-                    return Err(ErrPermission.into());
-                }
-
-                let mut m = HashMap::new();
-                m.insert(c.client.Endpoints[0].clone(), admin_types::ItemOffline);
-                return Ok(m);
-            }
-            let mut m = HashMap::new();
-            m.insert(c.client.Endpoints[0].clone(), admin_types::ItemOnline);
-            return Ok(m);
+            return singleEndpointStatus(&c.client).await;
         }
-
-        struct Result_ {
-            Endpoint: String,
-            ItemState: admin_types::ItemState,
-        }
-
-        let mut wg = tokio::task::JoinSet::new();
-        let mut results: Vec<Option<Result_>> = Vec::new();
-        for _ in 0..c.client.Endpoints.len() {
-            results.push(None);
-        }
-        for i in 0..c.client.Endpoints.len() {
-            let endpoint = c.client.Endpoints[i].clone();
-            let httpClient = c.client.HTTPClient.clone();
-            wg.spawn(async move {
-                let client = kes::Client {
-                    Endpoints: vec![endpoint.clone()],
-                    HTTPClient: httpClient,
-                    ..Default::default()
-                };
-
-                
-                let item: admin_types::ItemState = match client.Status().await { Ok(_) => {
-                    admin_types::ItemOnline
-                } _ => {
-                    admin_types::ItemOffline
-                }};
-                (i, Result_ { Endpoint: endpoint, ItemState: item })
-            });
-        }
-        while let Some(r) = wg.join_next().await {
-            if let Ok((i, r)) = r {
-                results[i] = Some(r);
-            }
-        }
-
-        let mut status: HashMap<String, admin_types::ItemState> = HashMap::with_capacity(results.len());
-        for r in results.into_iter().flatten() {
-            if r.ItemState == admin_types::ItemOnline {
-                status.insert(r.Endpoint, admin_types::ItemOnline);
-            } else {
-                status.insert(r.Endpoint, admin_types::ItemOffline);
-            }
-        }
-        Ok(status)
+        Ok(multiEndpointStatus(&c.client).await)
     }
 
     async fn ListKeys(&self, req: &ListRequest) -> Result<(Vec<admin_types::KMSKeyInfo>, String)> {

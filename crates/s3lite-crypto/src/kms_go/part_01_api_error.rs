@@ -219,18 +219,16 @@ pub mod kes {
         pub async fn APIs(&self) -> Result<Vec<API>> {
             let b = self.roundTrip("GET", "/v1/api", None).await?;
             let v: serde_json::Value = serde_json::from_slice(&b)?;
-            let mut out = Vec::new();
-            if let Some(a) = v.as_array() {
-                for e in a {
-                    out.push(API {
-                        Method: e.get("method").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                        Path: e.get("path").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                        MaxBody: e.get("max_body").and_then(serde_json::Value::as_i64).unwrap_or(0),
-                        Timeout: Duration::from_nanos(e.get("timeout").and_then(serde_json::Value::as_u64).unwrap_or(0)),
-                    });
-                }
+            Ok(v.as_array().map(|a| a.iter().map(Self::parseAPI).collect()).unwrap_or_default())
+        }
+
+        fn parseAPI(e: &serde_json::Value) -> API {
+            API {
+                Method: e.get("method").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                Path: e.get("path").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                MaxBody: e.get("max_body").and_then(serde_json::Value::as_i64).unwrap_or(0),
+                Timeout: Duration::from_nanos(e.get("timeout").and_then(serde_json::Value::as_u64).unwrap_or(0)),
             }
-            Ok(out)
         }
 
         /// CreateKey creates a new cryptographic key.
@@ -261,33 +259,7 @@ pub mod kes {
         /// ListKeys lists the names of keys matching the prefix. Returns (names, continueAt).
         pub async fn ListKeys(&self, prefix: &str, n: i64) -> Result<(Vec<String>, String)> {
             let b = self.roundTrip("GET", &format!("/v1/key/list/{}*", esc(prefix)), None).await?;
-            let text = String::from_utf8_lossy(&b);
-            let mut names: Vec<String> = Vec::new();
-            let trimmed = text.trim();
-            if trimmed.starts_with('[') {
-                let v: Vec<serde_json::Value> = serde_json::from_str(trimmed)?;
-                for e in v {
-                    if let Some(s) = e.get("name").and_then(|v| v.as_str()) {
-                        names.push(s.to_string());
-                    }
-                }
-            } else {
-                // JSON lines: {"name":"...","error":"..."}
-                for line in trimmed.lines() {
-                    let line = line.trim();
-                    if line.is_empty() {
-                        continue;
-                    }
-                    let e: serde_json::Value = serde_json::from_str(line)?;
-                    if let Some(msg) = e.get("error").and_then(|v| v.as_str())
-                        && !msg.is_empty() {
-                            return Err(anyhow::Error::new(ApiError { status: 500, message: std::borrow::Cow::Owned(msg.to_string()) }));
-                        }
-                    if let Some(s) = e.get("name").and_then(|v| v.as_str()) {
-                        names.push(s.to_string());
-                    }
-                }
-            }
+            let mut names = Self::parseKeyNames(&String::from_utf8_lossy(&b))?;
             names.sort();
             let mut continueAt = String::new();
             if n > 0 && (names.len() as i64) > n {
@@ -295,6 +267,36 @@ pub mod kes {
                 names.truncate(n as usize);
             }
             Ok((names, continueAt))
+        }
+
+        /// parseKeyNames extracts the key names from a JSON array or from JSON lines.
+        fn parseKeyNames(text: &str) -> Result<Vec<String>> {
+            let trimmed = text.trim();
+            if !trimmed.starts_with('[') {
+                return Self::parseKeyNameLines(trimmed);
+            }
+            let v: Vec<serde_json::Value> = serde_json::from_str(trimmed)?;
+            Ok(v.iter().filter_map(|e| e.get("name").and_then(|v| v.as_str())).map(str::to_string).collect())
+        }
+
+        /// parseKeyNameLines extracts the key names from JSON lines: {"name":"...","error":"..."}
+        fn parseKeyNameLines(trimmed: &str) -> Result<Vec<String>> {
+            let mut names: Vec<String> = Vec::new();
+            for line in trimmed.lines().map(str::trim).filter(|line| !line.is_empty()) {
+                names.extend(Self::parseKeyNameLine(line)?);
+            }
+            Ok(names)
+        }
+
+        /// parseKeyNameLine extracts the key name of one JSON line, or the server's error message.
+        fn parseKeyNameLine(line: &str) -> Result<Option<String>> {
+            let e: serde_json::Value = serde_json::from_str(line)?;
+            if let Some(msg) = e.get("error").and_then(|v| v.as_str())
+                && !msg.is_empty()
+            {
+                return Err(anyhow::Error::new(ApiError { status: 500, message: std::borrow::Cow::Owned(msg.to_string()) }));
+            }
+            Ok(e.get("name").and_then(|v| v.as_str()).map(str::to_string))
         }
 
         /// GenerateKey returns a new generated data encryption key (DEK) bound to the context.

@@ -80,36 +80,49 @@ fn name(cn: &str) -> Vec<u8> {
     der(0x30, &der(0x31, &der(0x30, &atv)))
 }
 
-/// GenerateCertificate returns a self-signed X.509 client certificate for the API key.
-pub(super) fn generateCertificate(raw: &str) -> Result<(Vec<Vec<u8>>, Vec<u8>)> {
-    use ed25519_dalek::Signer;
+// randomSerial returns a random positive certificate serial number.
+fn randomSerial() -> [u8; 8] {
     use rand::Rng;
-    let sk = signingKey(raw)?;
-    let pubKey = *sk.verifying_key().as_bytes();
-    let now = Timestamp::now();
     let mut serial = [0u8; 8];
     rand::rng().fill_bytes(&mut serial);
     serial[0] &= 0x7f;
     serial[0] |= 0x40;
+    serial
+}
 
-    let mut tbs = der(0xa0, &der(0x02, &[2]));
-    tbs.extend(der(0x02, &serial));
-    tbs.extend(der(0x30, OID_ED25519));
-    tbs.extend(name("s3.lite KES API key"));
-    let mut validity = utcTime(now - chrono::Duration::minutes(5));
-    validity.extend(utcTime(now + chrono::Duration::days(365 * 10)));
-    tbs.extend(der(0x30, &validity));
-    tbs.extend(name("s3.lite KES API key"));
-    tbs.extend(spki(&pubKey));
-    // extensions: keyUsage (critical, digitalSignature), extKeyUsage (clientAuth)
+// certificateExtensions encodes keyUsage (critical, digitalSignature) and extKeyUsage (clientAuth).
+fn certificateExtensions() -> Vec<u8> {
     let mut ku = vec![0x06, 0x03, 0x55, 0x1d, 0x0f, 0x01, 0x01, 0xff];
     ku.extend(der(0x04, &der(0x03, &[0x07, 0x80])));
     let mut eku = vec![0x06, 0x03, 0x55, 0x1d, 0x25];
     eku.extend(der(0x04, &der(0x30, &[0x06, 0x08, 0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x03, 0x02])));
     let mut exts = der(0x30, &ku);
     exts.extend(der(0x30, &eku));
-    tbs.extend(der(0xa3, &der(0x30, &exts)));
-    let tbs = der(0x30, &tbs);
+    der(0xa3, &der(0x30, &exts))
+}
+
+// certificateTbs encodes the to-be-signed part of the self-signed client certificate.
+fn certificateTbs(pubKey: &[u8; 32], serial: &[u8; 8]) -> Vec<u8> {
+    let now = Timestamp::now();
+    let mut tbs = der(0xa0, &der(0x02, &[2]));
+    tbs.extend(der(0x02, serial));
+    tbs.extend(der(0x30, OID_ED25519));
+    tbs.extend(name("s3.lite KES API key"));
+    let mut validity = utcTime(now - chrono::Duration::minutes(5));
+    validity.extend(utcTime(now + chrono::Duration::days(365 * 10)));
+    tbs.extend(der(0x30, &validity));
+    tbs.extend(name("s3.lite KES API key"));
+    tbs.extend(spki(pubKey));
+    tbs.extend(certificateExtensions());
+    der(0x30, &tbs)
+}
+
+/// GenerateCertificate returns a self-signed X.509 client certificate for the API key.
+pub(super) fn generateCertificate(raw: &str) -> Result<(Vec<Vec<u8>>, Vec<u8>)> {
+    use ed25519_dalek::Signer;
+    let sk = signingKey(raw)?;
+    let pubKey = *sk.verifying_key().as_bytes();
+    let tbs = certificateTbs(&pubKey, &randomSerial());
 
     let sig = sk.sign(&tbs);
     let mut sigBits = vec![0u8];
@@ -206,26 +219,29 @@ impl KesHttp {
                 return Ok(c.clone());
             }
         let cl = match &cert {
-            Some((chain, key)) => {
-                let mut pemChain = String::new();
-                for d in chain.iter() {
-                    pemChain.push_str(&pem::encode(&pem::Pem::new("CERTIFICATE", d.clone())));
-                }
-                let mut built = None;
-                for label in ["PRIVATE KEY", "RSA PRIVATE KEY", "EC PRIVATE KEY"] {
-                    let pemText = format!("{}{}", pemChain, pem::encode(&pem::Pem::new(label, key.clone())));
-                    if let Ok(id) = reqwest::Identity::from_pem(pemText.as_bytes())
-                        && let Ok(cl) = self.builder().identity(id).build() {
-                            built = Some(cl);
-                            break;
-                        }
-                }
-                built.ok_or_else(|| anyhow!("kes: unable to use the client certificate / private key"))?
-            }
+            Some((chain, key)) => self.identityClient(chain, key)?,
             None => self.builder().build()?,
         };
         *self.cache.lock() = Some((fp, cl.clone()));
         Ok(cl)
+    }
+
+    /// Builds a client that authenticates with the certificate chain and private key,
+    /// trying the private key under each PEM label it may carry.
+    fn identityClient(&self, chain: &[Vec<u8>], key: &[u8]) -> Result<reqwest::Client> {
+        let mut pemChain = String::new();
+        for d in chain.iter() {
+            pemChain.push_str(&pem::encode(&pem::Pem::new("CERTIFICATE", d.clone())));
+        }
+        for label in ["PRIVATE KEY", "RSA PRIVATE KEY", "EC PRIVATE KEY"] {
+            let pemText = format!("{}{}", pemChain, pem::encode(&pem::Pem::new(label, key.to_vec())));
+            if let Ok(id) = reqwest::Identity::from_pem(pemText.as_bytes())
+                && let Ok(cl) = self.builder().identity(id).build()
+            {
+                return Ok(cl);
+            }
+        }
+        Err(anyhow!("kes: unable to use the client certificate / private key"))
     }
 }
 
@@ -270,22 +286,37 @@ impl Client {
             if let Some(b) = &body {
                 rb = rb.header("Content-Type", "application/json").body(serde_json::to_vec(b)?);
             }
-            match rb.send().await {
-                Ok(resp) => {
-                    let status = resp.status().as_u16();
-                    let bytes = resp.bytes().await.map_err(anyhow::Error::new)?;
-                    if status >= 300 {
-                        return Err(apiError(status, &bytes));
-                    }
-                    return Ok(bytes.to_vec());
-                }
-                Err(e) => {
-                    last = Some(anyhow::Error::new(ConnError { Host: ep.clone(), Err: format!("{:#}", anyhow::Error::new(e)) }));
-                }
+            match sendRequest(rb, ep).await {
+                Attempt::Answered(result) => return result,
+                Attempt::Unreachable(err) => last = Some(err),
             }
         }
         Err(last.unwrap_or_else(|| anyhow!("kes: no endpoint reachable")))
     }
+}
+
+/// The outcome of sending a request to one endpoint.
+enum Attempt {
+    /// The endpoint answered; carries the response body or the API error.
+    Answered(Result<Vec<u8>>),
+    /// The endpoint could not be reached.
+    Unreachable(anyhow::Error),
+}
+
+async fn sendRequest(rb: reqwest::RequestBuilder, ep: &str) -> Attempt {
+    match rb.send().await {
+        Ok(resp) => Attempt::Answered(readResponse(resp).await),
+        Err(e) => Attempt::Unreachable(anyhow::Error::new(ConnError { Host: ep.to_string(), Err: format!("{:#}", anyhow::Error::new(e)) })),
+    }
+}
+
+async fn readResponse(resp: reqwest::Response) -> Result<Vec<u8>> {
+    let status = resp.status().as_u16();
+    let bytes = resp.bytes().await.map_err(anyhow::Error::new)?;
+    if status >= 300 {
+        return Err(apiError(status, &bytes));
+    }
+    Ok(bytes.to_vec())
 }
 
 pub(super) fn esc(name: &str) -> String {

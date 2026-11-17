@@ -10,6 +10,18 @@ use super::super::conn::conn;
 use crate::internal::admin_types;
 use super::*;
 
+// failOnKeyAccessError turns the well-known KMS key errors (unknown key,
+// missing permission) into their kms counterparts.
+fn failOnKeyAccessError(err: &anyhow::Error) -> Result<()> {
+    if s3lite_errkit::has(err, &kmsgo::ErrKeyNotFound) {
+        return Err(ErrKeyNotFound.into());
+    }
+    if s3lite_errkit::has(err, &kmsgo::ErrPermission) {
+        return Err(ErrPermission.into());
+    }
+    Ok(())
+}
+
 #[async_trait::async_trait]
 impl conn for kmsConn {
     async fn Version(&self) -> Result<String> {
@@ -86,10 +98,7 @@ impl conn for kmsConn {
         let c = self;
         let aad = req.AssociatedData.MarshalText()?;
 
-        let mut name = req.Name.clone();
-        if name == "" {
-            name = c.defaultKey.clone();
-        }
+        let name = if req.Name == "" { c.defaultKey.clone() } else { req.Name.clone() };
 
         let resp = match c
             .client
@@ -105,12 +114,7 @@ impl conn for kmsConn {
         {
             Ok(r) => r,
             Err(err) => {
-                if s3lite_errkit::has(&err, &kmsgo::ErrKeyNotFound) {
-                    return Err(ErrKeyNotFound.into());
-                }
-                if s3lite_errkit::has(&err, &kmsgo::ErrPermission) {
-                    return Err(ErrPermission.into());
-                }
+                failOnKeyAccessError(&err)?;
                 return Err(errKeyGenerationFailed(err).into());
             }
         };
@@ -142,12 +146,7 @@ impl conn for kmsConn {
         {
             Ok(r) => r,
             Err(err) => {
-                if s3lite_errkit::has(&err, &kmsgo::ErrKeyNotFound) {
-                    return Err(ErrKeyNotFound.into());
-                }
-                if s3lite_errkit::has(&err, &kmsgo::ErrPermission) {
-                    return Err(ErrPermission.into());
-                }
+                failOnKeyAccessError(&err)?;
                 return Err(errDecryptionFailed(err).into());
             }
         };

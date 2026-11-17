@@ -47,6 +47,54 @@ impl Type for ssekms {
     }
 }
 
+// parseContextHeader parses the base64-encoded JSON KMS context header, if present.
+fn parseContextHeader(h: &http::HeaderMap) -> Result<Option<kms::Context>> {
+    if !h.contains_key(xhttp::AmzServerSideEncryptionKmsContext) {
+        return Ok(None);
+    }
+    let context: Vec<&str> = h.get_all(xhttp::AmzServerSideEncryptionKmsContext).iter().filter_map(|v| v.to_str().ok()).collect();
+    let invalidContext = || kms::Error {
+        Code: 400,
+        APICode: "InvalidArgument",
+        Err: "KMS context must be valid base64-encoded JSON with string values", Cause: None
+    };
+    if context.len() == 0 {
+        return Err(invalidContext().into());
+    }
+    let Ok(b) = base64::engine::general_purpose::STANDARD.decode(context[0].as_bytes()) else {
+        return Err(invalidContext().into());
+    };
+    // Persisting invalid UTF-8 replaces bytes and can collapse distinct
+    // keys, changing the associated data needed to decrypt the object.
+    if std::str::from_utf8(&b).is_err() {
+        return Err(kms::Error {
+            Code: 400,
+            APICode: "InvalidArgument",
+            Err: "KMS context must be valid UTF-8", Cause: None
+        }.into());
+    }
+
+    // jsoniter.ConfigCompatibleWithStandardLibrary -> serde_json
+    match serde_json::from_slice::<Option<kms::Context>>(&b) {
+        Ok(c) => Ok(c),
+        Err(_) => Err(invalidContext().into()),
+    }
+}
+
+// parseContextMetadata parses the stored KMS context of the object metadata, if present.
+fn parseContextMetadata(metadata: &HashMap<String, String>) -> Result<Option<kms::Context>> {
+    let Some(b64Ctx) = metadata.get(MetaContext) else {
+        return Ok(None);
+    };
+    let Ok(b) = base64::engine::general_purpose::STANDARD.decode(b64Ctx) else {
+        return Err(Errorf("The internal KMS context is not base64-encoded".to_string()).into());
+    };
+    match serde_json::from_slice::<Option<kms::Context>>(&b) {
+        Ok(c) => Ok(c),
+        Err(err) => Err(ErrorfW(format!("The internal sealed KMS context is invalid {}", err), err.into()).into()),
+    }
+}
+
 impl ssekms {
     // ParseHTTP parses the SSE-KMS headers and returns the SSE-KMS key ID
     // and the KMS context on success.
@@ -60,36 +108,7 @@ impl ssekms {
             return Err(anyhow::Error::new(SseError::InvalidEncryptionMethod).into());
         }
 
-        let mut ctx: Option<kms::Context> = None;
-        let context: Vec<&str> = h.get_all(xhttp::AmzServerSideEncryptionKmsContext).iter().filter_map(|v| v.to_str().ok()).collect();
-        if h.contains_key(xhttp::AmzServerSideEncryptionKmsContext) {
-            let invalidContext = || kms::Error {
-                Code: 400,
-                APICode: "InvalidArgument",
-                Err: "KMS context must be valid base64-encoded JSON with string values", Cause: None
-            };
-            if context.len() == 0 {
-                return Err(invalidContext().into());
-            }
-            let Ok(b) = base64::engine::general_purpose::STANDARD.decode(context[0].as_bytes()) else {
-                return Err(invalidContext().into());
-            };
-            // Persisting invalid UTF-8 replaces bytes and can collapse distinct
-            // keys, changing the associated data needed to decrypt the object.
-            if std::str::from_utf8(&b).is_err() {
-                return Err(kms::Error {
-                    Code: 400,
-                    APICode: "InvalidArgument",
-                    Err: "KMS context must be valid UTF-8", Cause: None
-                }.into());
-            }
-
-            // jsoniter.ConfigCompatibleWithStandardLibrary -> serde_json
-            match serde_json::from_slice::<Option<kms::Context>>(&b) {
-                Ok(c) => ctx = c,
-                Err(_) => return Err(invalidContext().into()),
-            }
-        }
+        let ctx = parseContextHeader(h)?;
 
         let keyID = headerGet(h, xhttp::AmzServerSideEncryptionKmsID);
         let spaces = keyID.starts_with(' ') || keyID.ends_with(' ');
@@ -175,68 +194,8 @@ impl ssekms {
     // KMS master key ID nor a sealed KMS data key it returns an empty keyID and
     // KMS data key. Otherwise, it returns an error.
     pub fn ParseMetadata(&self, metadata: &HashMap<String, String>) -> Result<(String, Vec<u8>, SealedKey, Option<kms::Context>)> {
-        let mut kmsKey: Vec<u8> = Vec::new();
-        let mut sealedKey = SealedKey::default();
-        let mut ctx: Option<kms::Context> = None;
-        // Extract all required values from object metadata
-        let Some(b64IV) = metadata.get(MetaIV) else {
-            return Err(anyhow::Error::new(SseError::MissingInternalIV).into());
-        };
-        let Some(algorithm) = metadata.get(MetaAlgorithm) else {
-            return Err(anyhow::Error::new(SseError::MissingInternalSealAlgorithm).into());
-        };
-        let Some(b64SealedKey) = metadata.get(MetaSealedKeyKMS) else {
-            return Err(Errorf("The object metadata is missing the internal sealed key for SSE-S3".to_string()).into());
-        };
-
-        // There are two possibilities:
-        // - We use a KMS -> There must be a key ID and a KMS data key.
-        // - We use a K/V -> There must be no key ID and no KMS data key.
-        // Otherwise, the metadata is corrupted.
-        let keyID_opt = metadata.get(MetaKeyID);
-        let idPresent = keyID_opt.is_some();
-        let keyID = keyID_opt.cloned().unwrap_or_default();
-        let b64KMSSealedKey_opt = metadata.get(MetaDataEncryptionKey);
-        let kmsKeyPresent = b64KMSSealedKey_opt.is_some();
-        if !idPresent && kmsKeyPresent {
-            return Err(Errorf("The object metadata is missing the internal KMS key-ID for SSE-S3".to_string()).into());
-        }
-        if idPresent && !kmsKeyPresent {
-            return Err(Errorf("The object metadata is missing the internal sealed KMS data key for SSE-S3".to_string()).into());
-        }
-
-        // Check whether all extracted values are well-formed
-        let iv = match base64::engine::general_purpose::STANDARD.decode(b64IV) {
-            Ok(iv) if iv.len() == 32 => iv,
-            _ => return Err(anyhow::Error::new(SseError::InvalidInternalIV).into()),
-        };
-        if algorithm != SealAlgorithm {
-            return Err(anyhow::Error::new(SseError::InvalidInternalSealAlgorithm).into());
-        }
-        let encryptedKey = match base64::engine::general_purpose::STANDARD.decode(b64SealedKey) {
-            Ok(k) if k.len() == 64 => k,
-            _ => return Err(Errorf("The internal sealed key for SSE-KMS is invalid".to_string()).into()),
-        };
-        if idPresent && kmsKeyPresent {
-            // We are using a KMS -> parse the sealed KMS data key.
-            kmsKey = match base64::engine::general_purpose::STANDARD.decode(b64KMSSealedKey_opt.unwrap()) {
-                Ok(k) => k,
-                Err(_) => return Err(Errorf("The internal sealed KMS data key for SSE-KMS is invalid".to_string()).into()),
-            };
-        }
-        if let Some(b64Ctx) = metadata.get(MetaContext) {
-            let Ok(b) = base64::engine::general_purpose::STANDARD.decode(b64Ctx) else {
-                return Err(Errorf("The internal KMS context is not base64-encoded".to_string()).into());
-            };
-            match serde_json::from_slice::<Option<kms::Context>>(&b) {
-                Ok(c) => ctx = c,
-                Err(err) => return Err(ErrorfW(format!("The internal sealed KMS context is invalid {}", err), err.into()).into()),
-            }
-        }
-
-        sealedKey.Algorithm = algorithm.clone();
-        sealedKey.IV.copy_from_slice(&iv);
-        sealedKey.Key.copy_from_slice(&encryptedKey);
+        let (keyID, kmsKey, sealedKey) = parseSealedMetadata(metadata, MetaSealedKeyKMS, "SSE-KMS")?;
+        let ctx = parseContextMetadata(metadata)?;
         Ok((keyID, kmsKey, sealedKey, ctx))
     }
 }
