@@ -72,7 +72,7 @@ fn huge_declared_sizes_do_not_allocate_or_panic() {
 fn deeply_nested_unknown_values_are_rejected_or_skipped() {
     // nesting within the Skip limit (1000) is skipped; truncation is an error
     let mut b = unhex("81a27a7a");
-    b.extend(std::iter::repeat(0x91).take(500));
+    b.extend(std::iter::repeat_n(0x91, 500));
     b.push(0x01);
     assert!(decode_options(&b).is_ok());
     b.truncate(b.len() - 1);
@@ -83,7 +83,7 @@ fn deeply_nested_unknown_values_are_rejected_or_skipped() {
 fn hostile_nesting_is_an_error_not_a_stack_overflow() {
     // 200k nested arrays used to abort the process (the old recursion limit was 100k frames)
     let mut b = unhex("81a27a7a");
-    b.extend(std::iter::repeat(0x91).take(200_000));
+    b.extend(std::iter::repeat_n(0x91, 200_000));
     b.push(0x01);
     assert!(decode_options(&b).is_err());
     assert!(decode_response(&b).is_err());
