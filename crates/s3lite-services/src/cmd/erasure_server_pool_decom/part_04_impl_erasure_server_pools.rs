@@ -2,7 +2,7 @@
 use super::super::*;
 use crate::prelude::*;
 use chrono::{DateTime, Utc};
-use rand::Rng;
+use rand::RngExt;
 use tokio::io::AsyncReadExt;
 use s3lite_ctx::Ctx;
 use crate::madmin;
@@ -416,7 +416,7 @@ impl erasureServerPools {
                             Err(err) if s3lite_ctx::is_canceled(&err) || s3lite_errkit::has(&err, &StorageError::VolumeNotFound) => break,
                             Err(err) => {
                                 let setN = units::ordinal((setIdx + 1) as i64);
-                                let retryDur = Duration::from_secs_f64(rand::thread_rng().gen::<f64>() * 5.0);
+                                let retryDur = Duration::from_secs_f64(rand::rng().random::<f64>() * 5.0);
                                 decomLogOnceIf(&ctx, Some(&anyhow!("listing objects from {} set failed with {}, retrying in {:?}", setN, err, retryDur)), &format!("decom-listing-failed{}", setN), &[]);
                                 tokio::select! {
                                     _ = ctx.cancelled() => {

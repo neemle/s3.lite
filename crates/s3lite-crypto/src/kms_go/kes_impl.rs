@@ -83,12 +83,12 @@ fn name(cn: &str) -> Vec<u8> {
 /// GenerateCertificate returns a self-signed X.509 client certificate for the API key.
 pub(super) fn generateCertificate(raw: &str) -> Result<(Vec<Vec<u8>>, Vec<u8>)> {
     use ed25519_dalek::Signer;
-    use rand::RngCore;
+    use rand::Rng;
     let sk = signingKey(raw)?;
     let pubKey = *sk.verifying_key().as_bytes();
     let now = Timestamp::now();
     let mut serial = [0u8; 8];
-    rand::thread_rng().fill_bytes(&mut serial);
+    rand::rng().fill_bytes(&mut serial);
     serial[0] &= 0x7f;
     serial[0] |= 0x40;
 
@@ -262,7 +262,7 @@ impl Client {
         }
         let http = self.http()?.client()?;
         let mut last: Option<anyhow::Error> = None;
-        let start = if self.Endpoints.len() > 1 { rand::random::<usize>() % self.Endpoints.len() } else { 0 };
+        let start = if self.Endpoints.len() > 1 { rand::random_range(0..self.Endpoints.len()) } else { 0 };
         for i in 0..self.Endpoints.len() {
             let ep = &self.Endpoints[(start + i) % self.Endpoints.len()];
             let url = format!("{}{}", ep.trim_end_matches('/'), path);

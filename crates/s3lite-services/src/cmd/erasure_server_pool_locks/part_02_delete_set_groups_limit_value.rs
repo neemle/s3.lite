@@ -3,7 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use std::sync::atomic::{AtomicI32, Ordering};
 use once_cell::sync::Lazy;
-use rand::Rng;
+use rand::RngExt;
 use s3lite_ctx::Ctx;
 use crate::s3_client::pkg::set;
 use super::*;

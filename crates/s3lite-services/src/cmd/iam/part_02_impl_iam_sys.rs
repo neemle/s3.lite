@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use chrono::{DateTime, Timelike, Utc};
 use once_cell::sync::Lazy;
 use parking_lot::{Mutex as PLMutex, RwLock as PLRwLock};
-use rand::Rng;
+use rand::RngExt;
 use tokio_util::sync::CancellationToken;
 use crate::madmin;
 use crate::s3_client::pkg::set;
@@ -271,7 +271,7 @@ impl IAMSys {
             }
 
             if !openidInit || !ldapInit || !authNInit || !authZInit {
-                let retryInterval = Duration::from_secs_f64(r.gen::<f64>() * 3.0);
+                let retryInterval = Duration::from_secs_f64(r.random::<f64>() * 3.0);
                 if !openidInit {
                     logger::Info("Waiting for OpenID to be initialized.. (retrying in %s)", &[&format!("{:?}", retryInterval)]);
                 }
@@ -328,7 +328,7 @@ impl IAMSys {
             let iamStore = self.store();
             if let Err(err) = saveIAMFormat(&retryCtx, &*iamStore.IAMStorageAPI).await {
                 if configRetriableErrors(Some(&err)) {
-                    let retryInterval = Duration::from_secs_f64(r.gen::<f64>() * 1.0);
+                    let retryInterval = Duration::from_secs_f64(r.random::<f64>() * 1.0);
                     logger::Info("Waiting for the s3.lite IAM sub-system to be initialized.. possible cause (%v) (retrying in %s)", &[&err, &format!("{:?}", retryInterval)]);
                     tokio::time::sleep(retryInterval).await;
                     continue;
@@ -350,7 +350,7 @@ impl IAMSys {
         loop {
             if let Err(err) = self.Load(&retryCtx, true).await {
                 if configRetriableErrors(Some(&err)) {
-                    let retryInterval = Duration::from_secs_f64(r.gen::<f64>() * 1.0);
+                    let retryInterval = Duration::from_secs_f64(r.random::<f64>() * 1.0);
                     logger::Info("Waiting for the s3.lite IAM sub-system to be initialized.. possible cause (%v) (retrying in %s)", &[&err, &format!("{:?}", retryInterval)]);
                     tokio::time::sleep(retryInterval).await;
                     continue;

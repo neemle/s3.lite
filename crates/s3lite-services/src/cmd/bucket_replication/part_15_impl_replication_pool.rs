@@ -66,7 +66,7 @@ impl ReplicationPool {
                 ctx.cancelled().await;
                 return;
             }
-            let duration = std::cmp::max(Duration::from_secs_f64(rand::Rng::gen::<f64>(&mut rand::thread_rng()) * 60.0),
+            let duration = std::cmp::max(Duration::from_secs_f64(rand::RngExt::random::<f64>(&mut rand::rng()) * 60.0),
                 // Make sure to sleep at least a second to avoid high CPU ticks.
                 Duration::from_secs(1));
             tokio::time::sleep(duration).await;

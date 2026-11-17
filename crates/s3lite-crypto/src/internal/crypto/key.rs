@@ -1,12 +1,14 @@
 //! PORT OF go-src/internal/crypto/key.go (181 lines)
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use hmac::KeyInit as _;
+use rand::TryRng as _;
 use super::*;
 use crate::domain::kernel::global_context::GlobalContext;
 use crate::prelude::*;
 use crate::sio;
 use crate::internal::logger;
 use hmac::{Hmac, Mac};
-use rand::RngCore;
+use rand::Rng;
 use sha2::Sha256; // Go: internal/hash/sha256 (drop-in sha256)
 
 type HmacSha256 = Hmac<Sha256>;
@@ -70,7 +72,7 @@ pub fn GenerateKey(extKey: &[u8], random: Option<&mut dyn std::io::Read>) -> Obj
     let mut nonce = [0u8; 32];
     match random {
         None => {
-            rand::rngs::OsRng.fill_bytes(&mut nonce);
+            rand::rngs::SysRng.try_fill_bytes(&mut nonce).expect("operating system randomness");
         }
         Some(r) => {
             if let Err(_) = r.read_exact(&mut nonce) {
@@ -94,7 +96,7 @@ pub fn GenerateIV(random: Option<&mut dyn std::io::Read>) -> [u8; 32] {
     let mut iv = [0u8; 32];
     match random {
         None => {
-            rand::rngs::OsRng.fill_bytes(&mut iv);
+            rand::rngs::SysRng.try_fill_bytes(&mut iv).expect("operating system randomness");
         }
         Some(r) => {
             if let Err(_) = r.read_exact(&mut iv) {

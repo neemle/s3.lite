@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use chrono::{DateTime, Timelike, Utc};
 use once_cell::sync::Lazy;
 use parking_lot::{Mutex as PLMutex, RwLock as PLRwLock};
-use rand::Rng;
+use rand::RngExt;
 use tokio_util::sync::CancellationToken;
 use crate::madmin;
 use crate::s3_client::pkg::set;
@@ -79,7 +79,7 @@ impl IAMSys {
         //    - if baseInterval=10m, then 5m <= waitInterval() < 15m
         let mut waitInterval = move || -> Duration {
             // Calculate a random value such that 0 <= value < baseInterval
-            let randAmt = Duration::from_secs_f64(r.gen::<f64>() * baseInterval.as_secs_f64());
+            let randAmt = Duration::from_secs_f64(r.random::<f64>() * baseInterval.as_secs_f64());
             baseInterval / 2 + randAmt
         };
 

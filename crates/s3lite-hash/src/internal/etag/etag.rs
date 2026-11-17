@@ -258,7 +258,7 @@ pub fn Decrypt(key: &[u8], etag: ETag) -> Result<ETag> {
     if !etag.IsEncrypted() {
         return Ok(etag);
     }
-    let mut mac = <Hmac<sha2::Sha256> as Mac>::new_from_slice(key).map_err(anyhow::Error::new)?;
+    let mut mac = <Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(key).map_err(anyhow::Error::new)?;
     mac.update(HMACContext.as_bytes());
     let decryptionKey = mac.finalize().into_bytes().to_vec();
 
@@ -276,7 +276,7 @@ pub fn Decrypt(key: &[u8], etag: ETag) -> Result<ETag> {
 //   AEAD nonce = header[4..16] (2.0: with the sequence number XOR-ed into its last four bytes, LE),
 //   additional data = header[0..4]  (sio dare.go authEncV10 / authEncV20)
 fn dareDecryptBuffer(key: &[u8], data: &[u8]) -> Result<Vec<u8>> {
-    use aes_gcm::aead::{generic_array::GenericArray, Aead, KeyInit, Payload};
+    use aes_gcm::aead::{array::Array, Aead, KeyInit, Payload};
     const headerSize: usize = 16;
     const tagSize: usize = 16;
     let mut out: Vec<u8> = Vec::with_capacity(data.len());
@@ -320,11 +320,11 @@ fn dareDecryptBuffer(key: &[u8], data: &[u8]) -> Result<Vec<u8>> {
         } else if u32::from_le_bytes([rest[4], rest[5], rest[6], rest[7]]) != seq {
             return Err(anyhow!("sio: sequence number mismatch"));
         }
-        let nonce = GenericArray::from_slice(&nonceBytes);
+        let nonce = Array::try_from(&nonceBytes[..]).expect("12 byte AEAD nonce");
         let msg = Payload { msg: &rest[headerSize..total], aad: &rest[0..4] };
         let plain = match cipher {
-            0 => aes_gcm::Aes256Gcm::new_from_slice(key).map_err(|_| anyhow!("sio: invalid key size"))?.decrypt(nonce, msg),
-            1 => chacha20poly1305::ChaCha20Poly1305::new_from_slice(key).map_err(|_| anyhow!("sio: invalid key size"))?.decrypt(nonce, msg),
+            0 => aes_gcm::Aes256Gcm::new_from_slice(key).map_err(|_| anyhow!("sio: invalid key size"))?.decrypt(&nonce, msg),
+            1 => chacha20poly1305::ChaCha20Poly1305::new_from_slice(key).map_err(|_| anyhow!("sio: invalid key size"))?.decrypt(&nonce, msg),
             _ => return Err(anyhow!("sio: unsupported cipher suite")),
         }
         .map_err(|_| anyhow!("sio: data is not authentic"))?;
@@ -344,7 +344,7 @@ fn dareDecryptBuffer(key: &[u8], data: &[u8]) -> Result<Vec<u8>> {
 #[cfg(test)]
 mod dare_tests {
     use super::*;
-    use aes_gcm::aead::{generic_array::GenericArray, Aead, KeyInit, Payload};
+    use aes_gcm::aead::{array::Array, Aead, KeyInit, Payload};
 
     // one DARE 2.0 AES-256-GCM final package, sealed with the primitives (independent of the decoder above)
     fn seal(key: &[u8], plain: &[u8], fin: bool) -> Vec<u8> {
@@ -355,7 +355,7 @@ mod dare_tests {
         if fin {
             h[4] |= 0x80;
         }
-        let ct = aes_gcm::Aes256Gcm::new_from_slice(key).unwrap().encrypt(GenericArray::from_slice(&h[4..16]), Payload { msg: plain, aad: &h[0..4] }).unwrap();
+        let ct = aes_gcm::Aes256Gcm::new_from_slice(key).unwrap().encrypt(&Array::try_from(&h[4..16]).unwrap(), Payload { msg: plain, aad: &h[0..4] }).unwrap();
         [h.to_vec(), ct].concat()
     }
 

@@ -3,6 +3,7 @@
 //! `scripts/mixed_cluster_smoke.sh --tls --phases tls-expired,tls-san,tls-wrong-ca,tls-plain` as the cause of
 //! `grid: <local> re-connecting to <remote>: <text> (<type>) Sleeping <d> (3)`.
 //! Certificates (tests/fixtures/go_tls, EC P-256): ca1 signs valid / expired (2020) / san (other.example); ca2 signs ca2leaf.
+use rustls::pki_types::{pem::PemObject as _, CertificateDer, PrivateKeyDer};
 use s3lite_http::internal::http::{acceptTls, goErrType, goTlsConnectError, RootsClientConfig};
 use std::sync::Arc;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -12,15 +13,15 @@ const CA2: &[u8] = include_bytes!("../fixtures/go_tls/ca2.pem");
 
 fn roots(ca: &[u8]) -> rustls::RootCertStore {
     let mut r = rustls::RootCertStore::empty();
-    for c in rustls_pemfile::certs(&mut &ca[..]) {
+    for c in CertificateDer::pem_slice_iter(&ca) {
         r.add(c.unwrap()).unwrap();
     }
     r
 }
 
 fn server(crt: &[u8], key: &[u8]) -> Arc<rustls::ServerConfig> {
-    let certs = rustls_pemfile::certs(&mut &crt[..]).collect::<Result<Vec<_>, _>>().unwrap();
-    let key = rustls_pemfile::private_key(&mut &key[..]).unwrap().unwrap();
+    let certs = CertificateDer::pem_slice_iter(&crt).collect::<Result<Vec<_>, _>>().unwrap();
+    let key = PrivateKeyDer::from_pem_slice(&key).unwrap();
     let p = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let b = rustls::ServerConfig::builder_with_provider(p).with_safe_default_protocol_versions().unwrap();
     Arc::new(b.with_no_client_auth().with_single_cert(certs, key).unwrap())

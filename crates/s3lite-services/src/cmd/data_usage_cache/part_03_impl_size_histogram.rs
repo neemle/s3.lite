@@ -5,7 +5,7 @@
 use super::super::*;
 use crate::prelude::*;
 use async_trait::async_trait;
-use rand::Rng;
+use rand::RngExt;
 use tokio_util::sync::CancellationToken;
 use s3lite_ctx::Ctx;
 use super::*;
@@ -184,7 +184,7 @@ impl DataUsageCacheIO for dataUsageCache {
                 }
             }
             retries += 1;
-            let ns = rand::thread_rng().gen_range(0..1_000_000_000u64);
+            let ns = rand::rng().random_range(0..1_000_000_000u64);
             tokio::time::sleep(Duration::from_nanos(ns)).await;
         }
 

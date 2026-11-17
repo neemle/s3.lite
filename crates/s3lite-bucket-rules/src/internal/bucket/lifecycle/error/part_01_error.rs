@@ -148,26 +148,27 @@ pub fn xml_NewDecoder<R: std::io::Read>(r: R) -> xml_Decoder {
             }
             Ok(Event::Eof) => break,
             Ok(Event::Start(e)) => {
-                let n = String::from_utf8_lossy(e.local_name().as_ref()).to_string();
+                let n = e.local_name().as_ref().to_string();
                 tokens.push(xml_Token::StartElement(xml_Start(&n)));
             }
             Ok(Event::End(e)) => {
-                let n = String::from_utf8_lossy(e.local_name().as_ref()).to_string();
+                let n = e.local_name().as_ref().to_string();
                 tokens.push(xml_Token::EndElement(xml_EndElement { Name: xml_Start(&n).Name }));
             }
             Ok(Event::Empty(e)) => {
-                let n = String::from_utf8_lossy(e.local_name().as_ref()).to_string();
+                let n = e.local_name().as_ref().to_string();
                 tokens.push(xml_Token::StartElement(xml_Start(&n)));
                 tokens.push(xml_Token::EndElement(xml_EndElement { Name: xml_Start(&n).Name }));
             }
-            Ok(Event::Text(t)) => match t.unescape() {
-                Ok(s) => tokens.push(xml_Token::CharData(s.into_owned())),
+            Ok(Event::Text(t)) => tokens.push(xml_Token::CharData(t.into_inner().into_owned())),
+            Ok(Event::GeneralRef(r)) => match s3lite_gostd::vendor::xmlref::ref_text(&r) {
+                Ok(s) => tokens.push(xml_Token::CharData(s)),
                 Err(e) => {
                     err = Some(format!("XML syntax error: {}", e));
                     break;
                 }
             },
-            Ok(Event::CData(c)) => tokens.push(xml_Token::CharData(String::from_utf8_lossy(&c.into_inner()).into_owned())),
+            Ok(Event::CData(c)) => tokens.push(xml_Token::CharData(c.into_inner().into_owned())),
             Ok(Event::Comment(_)) => tokens.push(xml_Token::Comment(String::new())),
             Ok(Event::Decl(_)) | Ok(Event::PI(_)) => tokens.push(xml_Token::ProcInst),
             Ok(Event::DocType(_)) => tokens.push(xml_Token::Directive),

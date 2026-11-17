@@ -1,4 +1,5 @@
 //! Test PKI: the throw-away CA and leaf (SAN 127.0.0.1 and localhost) of `tests/fixtures/tls`.
+use rustls::pki_types::{pem::PemObject as _, CertificateDer, PrivateKeyDer};
 use std::sync::Arc;
 
 const DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/tls/");
@@ -15,8 +16,8 @@ pub fn server_config_tls12() -> Arc<rustls::ServerConfig> {
 fn build(b: rustls::ConfigBuilder<rustls::ServerConfig, rustls::WantsVerifier>) -> Arc<rustls::ServerConfig> {
     let cert = std::fs::read(format!("{}leaf.crt", DIR)).unwrap();
     let key = std::fs::read(format!("{}leaf.p8", DIR)).unwrap();
-    let certs = rustls_pemfile::certs(&mut &cert[..]).collect::<Result<Vec<_>, _>>().unwrap();
-    let key = rustls_pemfile::private_key(&mut &key[..]).unwrap().unwrap();
+    let certs = CertificateDer::pem_slice_iter(&cert).collect::<Result<Vec<_>, _>>().unwrap();
+    let key = PrivateKeyDer::from_pem_slice(&key).unwrap();
     Arc::new(b.with_no_client_auth().with_single_cert(certs, key).unwrap())
 }
 
@@ -24,7 +25,7 @@ fn build(b: rustls::ConfigBuilder<rustls::ServerConfig, rustls::WantsVerifier>) 
 pub fn roots() -> rustls::RootCertStore {
     let ca = std::fs::read(format!("{}ca.crt", DIR)).unwrap();
     let mut roots = rustls::RootCertStore::empty();
-    for c in rustls_pemfile::certs(&mut &ca[..]) {
+    for c in CertificateDer::pem_slice_iter(&ca) {
         roots.add(c.unwrap()).unwrap();
     }
     roots

@@ -1,7 +1,7 @@
 //! TLS material: public certificate chains, key pairs (plain and legacy-encrypted PEM) and the certificate text.
 use crate::common::{clean, env_with, scratch};
 use cbc::cipher::block_padding::{NoPadding, Pkcs7};
-use cbc::cipher::{BlockEncryptMut, KeyIvInit};
+use cbc::cipher::{BlockModeEncrypt, KeyIvInit};
 use md5::{Digest, Md5};
 use s3lite_config::internal::config as cfg;
 use std::path::PathBuf;
@@ -77,11 +77,11 @@ fn encrypt_block(mode: &str, password: &[u8], iv: &[u8], plain: &[u8], pad: bool
             ($c:ty) => {{
                 let e = cbc::Encryptor::<$c>::new_from_slices(k, iv).unwrap();
                 if pad {
-                    e.encrypt_padded_vec_mut::<Pkcs7>(plain)
+                    e.encrypt_padded_vec::<Pkcs7>(plain)
                 } else {
                     let mut buf = plain.to_vec();
                     let n = buf.len();
-                    e.encrypt_padded_mut::<NoPadding>(&mut buf, n).unwrap().to_vec()
+                    e.encrypt_padded::<NoPadding>(&mut buf, n).unwrap().to_vec()
                 }
             }};
         }

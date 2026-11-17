@@ -18,6 +18,19 @@ fn sign_err(e: p256::ecdsa::signature::Error) -> anyhow::Error {
     anyhow!("{}", e)
 }
 
+/// refuse_short_digest - RustCrypto ecdsa 0.17 pads short digests; a signature is still refused below half the field size.
+fn refuse_short_digest(key: &EcdsaPrivateKey, hashed: &[u8]) -> Result<()> {
+    let minDigest = match key {
+        EcdsaPrivateKey::P256(_) => 16,
+        EcdsaPrivateKey::P384(_) => 24,
+        EcdsaPrivateKey::P521(_) => 33,
+    };
+    if hashed.len() < minDigest {
+        return Err(anyhow!("ecdsa: the {} byte digest is shorter than half the field size", hashed.len()));
+    }
+    Ok(())
+}
+
 pub(super) fn pkcs1v15Scheme(hash: crypto::Hash) -> Option<rsa::Pkcs1v15Sign> {
     // DER encoded DigestInfo prefixes (RFC 8017, section 9.2 note 1)
     let (prefix, len): (Vec<u8>, usize) = if hash == crypto::SHA256 {
@@ -277,6 +290,7 @@ impl SigningMethod for SigningMethodECDSA {
             None => return Err(anyhow::Error::new(ErrInvalidKeyType)),
         };
         let hashed = digest_of(self.Hash, signingString.as_bytes())?;
+        refuse_short_digest(ecdsaKey, &hashed)?;
         // r || s, each left padded to the curve size (the curve must match the method, like Go's CurveBits check).
         let raw: Vec<u8> = match ecdsaKey {
             EcdsaPrivateKey::P256(k) => {

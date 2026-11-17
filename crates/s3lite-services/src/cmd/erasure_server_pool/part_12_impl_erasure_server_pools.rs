@@ -118,7 +118,7 @@ impl erasureServerPools {
 
                     let mut fallbackDisks: Vec<Option<Arc<dyn StorageAPI>>> = Vec::new();
                     if askDisks > 0 && disks.len() > askDisks as usize {
-                        disks.shuffle(&mut rand::thread_rng());
+                        disks.shuffle(&mut rand::rng());
                         fallbackDisks = disks[askDisks as usize..].to_vec();
                         disks.truncate(askDisks as usize);
                     }

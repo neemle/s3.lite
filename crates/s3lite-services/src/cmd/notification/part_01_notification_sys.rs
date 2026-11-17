@@ -3,7 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use chrono::{DateTime, Utc};
 use futures::future::BoxFuture;
-use rand::{Rng, SeedableRng};
+use rand::{RngExt, SeedableRng};
 use tokio::sync::mpsc;
 use crate::internal::bucket::bandwidth;
 use crate::internal::ioutil as xioutil;
@@ -104,7 +104,7 @@ impl NotificationGroup {
         F: Fn() -> BoxFuture<'static, Result<()>> + Send + Sync + 'static,
     {
         let g = self;
-        let mut r = rand::rngs::StdRng::from_entropy();
+        let mut r = rand::rngs::StdRng::from_rng(&mut rand::rng());
 
         g.workers.as_ref().unwrap().Take().await;
 
@@ -141,7 +141,7 @@ impl NotificationGroup {
 
                     // Wait for a minimum of 100ms and dynamically increase this based on number of attempts.
                     if i < retryCount - 1 {
-                        tokio::time::sleep(Duration::from_millis(100) + Duration::from_secs_f64(r.gen::<f64>())).await;
+                        tokio::time::sleep(Duration::from_millis(100) + Duration::from_secs_f64(r.random::<f64>())).await;
                         continue;
                     }
                 }

@@ -45,7 +45,7 @@ serde = { workspace = true, features = ["derive", "rc"] }
 serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
 serde_yaml_ng = { workspace = true }
 http = { workspace = true }
-reqwest = { workspace = true, features = ["rustls-tls", "stream", "json"] }
+reqwest = { workspace = true, features = ["rustls", "stream", "json"] }
 rustls = { workspace = true }
 url = { workspace = true }
 mime = { workspace = true }

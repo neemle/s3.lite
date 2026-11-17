@@ -1,5 +1,6 @@
 //! `pkg::certs` (CertPool, GetRootCAs, the hot-reloading certificate Manager) and TLS serving: an HTTPS server on
 //! 127.0.0.1 whose certificates come from the manager, with clients built by `NewClientConfig`.
+use rustls::pki_types::{pem::PemObject as _, CertificateDer};
 use crate::common::{parse_reply, reply};
 use s3lite_config::internal::config::LoadX509KeyPair;
 use s3lite_ctx::Ctx;
@@ -46,7 +47,7 @@ impl Drop for Dir {
 }
 
 fn pem_der(pem: &[u8]) -> Vec<u8> {
-    rustls_pemfile::certs(&mut &pem[..]).next().unwrap().unwrap().to_vec()
+    CertificateDer::pem_slice_iter(&pem).next().unwrap().unwrap().to_vec()
 }
 
 fn hello(sni: &str) -> ClientHelloInfo {
@@ -199,7 +200,7 @@ fn a_single_certificate_loads_through_any_loader_and_reloads_on_demand() {
 
 fn client_config(h2: bool) -> Arc<rustls::ClientConfig> {
     let mut roots = rustls::RootCertStore::empty();
-    for c in rustls_pemfile::certs(&mut &CA1[..]) {
+    for c in CertificateDer::pem_slice_iter(&CA1) {
         roots.add(c.unwrap()).unwrap();
     }
     Arc::new(NewClientConfig(&TlsConfig { RootCAs: Some(roots), ..Default::default() }, h2).unwrap())

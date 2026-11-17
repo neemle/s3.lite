@@ -1,0 +1,11 @@
+# cargo audit policy: the same documented exceptions as deny.toml [advisories].ignore
+[advisories]
+ignore = [
+    "RUSTSEC-2023-0071", # rsa Marvin timing side channel: no fixed rsa release exists in rsa 0.9 (rsa 0.10 passes the age rule on 2026-11-22 and is evaluated then); the server only signs with its own keys (ssh host keys, GCS service account JWT) and verifies RS256, it never decrypts attacker chosen RSA ciphertext
+    "RUSTSEC-2026-0099", # rustls-webpki 0.102.8 is pinned by rumqttc 0.25.1 (the newest rumqttc, MQTT notification target, TLS with default roots only); fixed in rustls-webpki 0.103 which rumqttc does not accept yet; drop when rumqttc moves
+    "RUSTSEC-2026-0382", # same as RUSTSEC-2026-0099 (rumqttc pins rustls-webpki 0.102)
+    "RUSTSEC-2026-0098", # same as RUSTSEC-2026-0099 (rumqttc pins rustls-webpki 0.102)
+    "RUSTSEC-2026-0104", # same as RUSTSEC-2026-0099 (rumqttc pins rustls-webpki 0.102)
+    "RUSTSEC-2026-0049", # same as RUSTSEC-2026-0099 (rumqttc pins rustls-webpki 0.102)
+    "RUSTSEC-2026-0253", # lru 0.7.8 unsound LruCache::pop: pulled by reed-solomon-erasure 6.0.0 (the newest; its matrix cache only uses get/put, never pop); the Go-compatible shard matrix rules out the other Reed-Solomon crates
+]

@@ -37,6 +37,7 @@ subtle = { workspace = true }
 [dev-dependencies]
 s3lite-testkit = { path = "../s3lite-testkit" }
 hex = { workspace = true }
+sha2-rsa09 = { workspace = true }
 
 [lints]
 workspace = true

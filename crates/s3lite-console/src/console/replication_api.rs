@@ -210,9 +210,9 @@ pub async fn remove_selected(app: &ConsoleApp, who: &Identity, bucket: &str, cal
 }
 
 fn new_rule_id() -> String {
-    use rand::RngCore;
+    use rand::Rng;
     let mut raw = [0u8; 10];
-    rand::thread_rng().fill_bytes(&mut raw);
+    rand::rng().fill_bytes(&mut raw);
     hex::encode(raw)
 }
 

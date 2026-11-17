@@ -6,7 +6,7 @@ use std::sync::Arc;
 use const_format::concatcp;
 use crate::vendor::net_http::{Header, HeaderMap};
 use once_cell::sync::Lazy;
-use rand::{Rng, RngCore, SeedableRng};
+use rand::{RngExt, Rng, SeedableRng};
 use crate::internal::config::compress;
 use crate::internal::config::dns;
 use crate::internal::config::storageclass;
@@ -83,7 +83,7 @@ pub async fn getHostFromSrv(records: &[dns::SrvRecord]) -> String {
     );
     let mut retry = 0usize;
     while retry < hosts.len() {
-        host = hosts[rng.gen_range(0..hosts.len())].clone();
+        host = hosts[rng.random_range(0..hosts.len())].clone();
         let conn = tokio::time::timeout(
             std::time::Duration::from_millis(300),
             tokio::net::TcpStream::connect(host.clone()),

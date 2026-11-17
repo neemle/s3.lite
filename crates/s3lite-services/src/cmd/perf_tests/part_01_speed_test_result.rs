@@ -6,7 +6,7 @@ use std::io::Read;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 use chrono::{DateTime, Utc};
-use rand::RngCore;
+use rand::Rng;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::vendor::net_http as http;

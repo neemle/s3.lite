@@ -56,11 +56,11 @@ pub fn ec_public(curve: &str) -> EcdsaPublicKey {
 /// Affine coordinates (X, Y) of the public key of `curve`.
 pub fn ec_xy(curve: &str) -> (Vec<u8>, Vec<u8>) {
     match curve {
-        "P-256" => split(p256_sk().verifying_key().to_encoded_point(false).as_bytes()),
-        "P-384" => split(p384_sk().verifying_key().to_encoded_point(false).as_bytes()),
+        "P-256" => split(p256_sk().verifying_key().to_sec1_point(false).as_bytes()),
+        "P-384" => split(p384_sk().verifying_key().to_sec1_point(false).as_bytes()),
         _ => split(
             p521::ecdsa::VerifyingKey::from(&p521_sk())
-                .to_encoded_point(false)
+                .to_sec1_point(false)
                 .as_bytes(),
         ),
     }

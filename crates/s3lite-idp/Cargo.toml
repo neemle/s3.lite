@@ -30,7 +30,7 @@ num-traits = { workspace = true }
 once_cell = { workspace = true }
 parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
 regex = { workspace = true }
-reqwest = { workspace = true, features = ["rustls-tls", "json"] }
+reqwest = { workspace = true, features = ["rustls", "json"] }
 rsa = { workspace = true }
 rustls = { workspace = true }
 serde = { workspace = true, features = ["derive", "rc"] }
@@ -50,7 +50,6 @@ p256 = { workspace = true, features = ["ecdsa", "std"] }
 p384 = { workspace = true, features = ["ecdsa", "std"] }
 p521 = { workspace = true, features = ["ecdsa", "std", "getrandom"] }
 rand = { workspace = true }
-rustls-pemfile = { workspace = true }
 tokio = { workspace = true, features = ["full", "test-util"] }
 
 [lints]

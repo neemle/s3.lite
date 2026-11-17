@@ -3,7 +3,7 @@
 use super::*;
 use crate::prelude::*;
 use once_cell::sync::Lazy;
-use rand::Rng;
+use rand::RngExt;
 use md5::Digest;
 use s3lite_ctx::Ctx;
 use crate::pkg::set;
@@ -267,7 +267,13 @@ pub fn getBinaryChecksum() -> String {
     };
 
     // defer b.Close()
-    let _ = std::io::copy(&mut b, &mut mw);
+    let mut chunk = [0u8; 64 * 1024];
+    while let Ok(n) = std::io::Read::read(&mut b, &mut chunk) {
+        if n == 0 {
+            break;
+        }
+        md5::Digest::update(&mut mw, &chunk[..n]);
+    }
     hex::encode(mw.finalize())
 }
 
@@ -325,7 +331,7 @@ pub async fn verifyServerSystemConfig(app: &AppState, ctx: &Ctx, endpointServerP
         } else {
             // Sleep and stagger to avoid blocked CPU and thundering
             // herd upon start up sequence.
-            let jitter = Duration::from_nanos(rand::thread_rng().gen_range(0..Duration::from_millis(100).as_nanos() as u64));
+            let jitter = Duration::from_nanos(rand::rng().random_range(0..Duration::from_millis(100).as_nanos() as u64));
             tokio::time::sleep(Duration::from_millis(25) + jitter).await;
             retries += 1;
             let mut st = mu.lock();

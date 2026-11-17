@@ -82,7 +82,7 @@ impl AppRunner {
         // Add User-Agent to differentiate the requests.
         app.rt.srv_client.read().as_ref().unwrap().SetAppInfo("s3lite-perf-test", ReleaseTag);
         print_debug_environment();
-        let _ = crate::cmd::signals::sd_notify::notify(false, &[crate::cmd::signals::sd_notify::NotifyState::Ready]);
+        let _ = crate::cmd::signals::sd_notify::notify(&[crate::cmd::signals::sd_notify::NotifyState::Ready]);
         let _ = app.life.os_signal_ch.1.lock().await.recv().await;
     }
 }

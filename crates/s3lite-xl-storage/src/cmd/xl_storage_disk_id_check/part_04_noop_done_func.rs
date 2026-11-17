@@ -5,7 +5,7 @@ use crate::prelude::*;
 use std::future::Future;
 use std::sync::atomic::{AtomicI32, AtomicI64, AtomicU64, Ordering};
 use arc_swap::{ArcSwap, ArcSwapOption};
-use rand::{Rng, SeedableRng};
+use rand::{RngExt, SeedableRng};
 use once_cell::sync::Lazy;
 use crate::madmin;
 use s3lite_ctx::Ctx;
@@ -194,7 +194,7 @@ impl xlStorageDiskIDCheck {
                         };
 
                         // Offset checks a bit.
-                        let jitter: u64 = rng.gen_range(0..1_000_000_000u64);
+                        let jitter: u64 = rng.random_range(0..1_000_000_000u64);
                         tokio::time::sleep(Duration::from_nanos(jitter)).await;
 
                         let dctx = ctx.child(); let dcancel = dctx.clone();

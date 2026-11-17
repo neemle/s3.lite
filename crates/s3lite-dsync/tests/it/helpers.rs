@@ -1,17 +1,38 @@
 //! Small public helpers: backoff schedule, locked random source, timeout contexts, constants, tracing switch.
 use crate::common::*;
-use rand::rngs::mock::StepRng;
 use rand::rngs::StdRng;
-use rand::{RngCore, SeedableRng};
+use rand::{Rng, SeedableRng};
 use s3lite_dsync::*;
 use std::time::Duration;
 
 const MS: fn(u64) -> Duration = Duration::from_millis;
 
+/// A generator that always draws the same value (what rand's removed `StepRng::new(v, 0)` did).
+struct ConstRng(u64);
+
+impl rand::TryRng for ConstRng {
+    type Error = std::convert::Infallible;
+
+    fn try_next_u32(&mut self) -> Result<u32, Self::Error> {
+        Ok(self.0 as u32)
+    }
+
+    fn try_next_u64(&mut self) -> Result<u64, Self::Error> {
+        Ok(self.0)
+    }
+
+    fn try_fill_bytes(&mut self, dest: &mut [u8]) -> Result<(), Self::Error> {
+        for chunk in dest.chunks_mut(8) {
+            chunk.copy_from_slice(&self.0.to_le_bytes()[..chunk.len()]);
+        }
+        Ok(())
+    }
+}
+
 #[test]
 fn backoff_grows_linearly_and_is_capped() {
     let f = backoffWait(MS(100), MS(50), MS(1000));
-    let mut zero = StepRng::new(0, 0); // a random draw of exactly 0: no reduction
+    let mut zero = ConstRng(0); // a random draw of exactly 0: no reduction
     assert_eq!(f(&mut zero, 0), MS(100));
     assert_eq!(f(&mut zero, 3), MS(250));
     assert_eq!(f(&mut zero, 18), MS(1000));
@@ -21,7 +42,7 @@ fn backoff_grows_linearly_and_is_capped() {
 #[test]
 fn backoff_subtracts_a_random_share_of_the_delay() {
     let f = backoffWait(MS(100), MS(50), MS(1000));
-    let mut top = StepRng::new(u64::MAX, 0); // a draw just below 1: almost everything is subtracted
+    let mut top = ConstRng(u64::MAX); // a draw just below 1: almost everything is subtracted
     let d = f(&mut top, 0);
     assert!(d <= Duration::from_nanos(2), "left {d:?}");
     let mut real = StdRng::seed_from_u64(42);
@@ -35,7 +56,7 @@ fn backoff_subtracts_a_random_share_of_the_delay() {
 fn the_process_wide_retry_settings_follow_the_environment() {
     let env = std::env::var("_S3LITE_LOCK_RETRY_INTERVAL").unwrap_or_default();
     assert_eq!(*lockRetryMinInterval, retryIntervalFromEnv(&env));
-    let mut zero = StepRng::new(0, 0);
+    let mut zero = ConstRng(0);
     assert_eq!((*lockRetryBackOff)(&mut zero, 0), *lockRetryMinInterval);
     assert_eq!(*dsyncLog, std::env::var("_S3LITE_DSYNC_TRACE").as_deref() == Ok("1"));
 }
@@ -86,7 +107,7 @@ fn the_locked_source_implements_rngcore_over_the_same_stream() {
     src.Seed(9);
     r.fill_bytes(&mut a);
     src.Seed(9);
-    r.try_fill_bytes(&mut b).unwrap();
+    r.fill_bytes(&mut b);
     assert_eq!(a, b);
     assert_eq!(u64::from_le_bytes(a), x, "fill_bytes consumes the same stream");
 }

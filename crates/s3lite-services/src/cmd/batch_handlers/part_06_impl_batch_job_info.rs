@@ -2,7 +2,7 @@
 use super::super::*;
 use crate::prelude::*;
 use once_cell::sync::Lazy;
-use rand::Rng as _;
+use rand::RngExt as _;
 use s3lite_ctx::Ctx;
 use crate::vendor::net_http::Request;
 use crate::vendor::errors;

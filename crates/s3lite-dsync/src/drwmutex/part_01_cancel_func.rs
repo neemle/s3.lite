@@ -3,7 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use once_cell::sync::Lazy;
 use parking_lot::Mutex as PMutex;
-use rand::Rng;
+use rand::RngExt;
 use tokio::sync::mpsc::unbounded_channel;
 use tokio_util::sync::CancellationToken;
 use super::*;
@@ -60,7 +60,7 @@ pub fn retryIntervalFromEnv(lri: &str) -> Duration {
     }
 }
 
-pub static lockRetryBackOff: Lazy<Box<dyn Fn(&mut dyn rand::RngCore, u32) -> Duration + Send + Sync>> = Lazy::new(|| {
+pub static lockRetryBackOff: Lazy<Box<dyn Fn(&mut dyn rand::Rng, u32) -> Duration + Send + Sync>> = Lazy::new(|| {
     backoffWait(
         *lockRetryMinInterval,
         Duration::from_millis(100),

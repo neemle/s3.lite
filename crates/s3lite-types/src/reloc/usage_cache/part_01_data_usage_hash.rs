@@ -2,7 +2,7 @@ use s3lite_time::Timestamp;
 use crate::prelude::*;
 use std::io::{Read, Write};
 use chrono::{DateTime, Utc};
-use rand::Rng;
+use rand::RngExt;
 use async_trait::async_trait;
 use tokio_util::sync::CancellationToken;
 use tokio::sync::mpsc;

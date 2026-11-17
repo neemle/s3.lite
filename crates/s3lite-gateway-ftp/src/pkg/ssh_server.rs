@@ -176,14 +176,15 @@ impl Handler for Conn {
         Ok(self.verdict(res))
     }
 
-    async fn auth_publickey_offered(&mut self, _user: &str, key: &PublicKey) -> Result<Auth> {
-        if self.cfg.auth.is_some() && self.cfg.algo_allowed(key) {
+    async fn auth_publickey_offered(&mut self, _user: &str, offer: russh::server::PublicKeyOffer<'_>) -> Result<Auth> {
+        if self.cfg.auth.is_some() && self.cfg.algo_allowed(offer.public_key) {
             return Ok(Auth::Accept);
         }
         Ok(Auth::reject())
     }
 
-    async fn auth_publickey(&mut self, user: &str, key: &PublicKey) -> Result<Auth> {
+    async fn auth_publickey(&mut self, user: &str, verified: russh::server::VerifiedPublicKey<'_>) -> Result<Auth> {
+        let key = verified.public_key;
         if !self.cfg.algo_allowed(key) {
             return Ok(Auth::reject());
         }

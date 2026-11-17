@@ -10,7 +10,7 @@ pub fn b64(data: &[u8]) -> String {
 /// HMAC of `data` under `key` with the hash that belongs to the JWT algorithm name (`HS256`, `HS384`, `HS512`).
 pub fn hs_sum(alg: &str, key: &[u8], data: &[u8]) -> Vec<u8> {
     fn run<M: Mac + hmac::digest::KeyInit>(key: &[u8], data: &[u8]) -> Vec<u8> {
-        let mut m = <M as Mac>::new_from_slice(key).unwrap();
+        let mut m = <M as hmac::KeyInit>::new_from_slice(key).unwrap();
         m.update(data);
         m.finalize().into_bytes().to_vec()
     }

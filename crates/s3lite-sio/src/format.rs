@@ -1,5 +1,5 @@
 use crate::prelude::*;
-use aes_gcm::aead::generic_array::GenericArray;
+use aes_gcm::aead::array::Array;
 use aes_gcm::aead::{Aead, KeyInit, Payload};
 
 // ---------------------------------------------------------------------------------------------
@@ -191,20 +191,20 @@ impl AEAD {
     }
 
     pub(super) fn seal(&self, nonce: &[u8], aad: &[u8], plaintext: &[u8]) -> Vec<u8> {
-        let n = GenericArray::from_slice(nonce);
+        let n = Array::try_from(nonce).expect("AEAD nonce length");
         let p = Payload { msg: plaintext, aad };
         match self {
-            AEAD::Aes(c) => c.encrypt(n, p).expect("aead seal"),
-            AEAD::ChaCha(c) => c.encrypt(n, p).expect("aead seal"),
+            AEAD::Aes(c) => c.encrypt(&n, p).expect("aead seal"),
+            AEAD::ChaCha(c) => c.encrypt(&n, p).expect("aead seal"),
         }
     }
 
     pub(super) fn open(&self, nonce: &[u8], aad: &[u8], ciphertext: &[u8]) -> std::result::Result<Vec<u8>, SioError> {
-        let n = GenericArray::from_slice(nonce);
+        let n = Array::try_from(nonce).expect("AEAD nonce length");
         let p = Payload { msg: ciphertext, aad };
         match self {
-            AEAD::Aes(c) => c.decrypt(n, p).map_err(|_| NotAuthentic),
-            AEAD::ChaCha(c) => c.decrypt(n, p).map_err(|_| NotAuthentic),
+            AEAD::Aes(c) => c.decrypt(&n, p).map_err(|_| NotAuthentic),
+            AEAD::ChaCha(c) => c.decrypt(&n, p).map_err(|_| NotAuthentic),
         }
     }
 }
@@ -234,8 +234,8 @@ impl EncCore {
         match cfg.Nonce {
             Some(n) => rand = n,
             None => {
-                use rand::RngCore;
-                rand::thread_rng().fill_bytes(&mut rand);
+                use rand::Rng;
+                rand::rng().fill_bytes(&mut rand);
             }
         }
         Ok(EncCore { aead, cipherID, version, seq: cfg.SequenceNumber, rand, pending: Vec::new(), out: Vec::new(), outPos: 0, inputDone: false })

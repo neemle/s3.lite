@@ -1,4 +1,5 @@
 // Unit tests of the network client (child module of part_03_dial_url.rs: they reach its private items).
+use rustls::pki_types::{pem::PemObject as _, CertificateDer, PrivateKeyDer};
 use super::*;
 use std::net::TcpListener;
 
@@ -125,8 +126,8 @@ const certDir: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/tls/"
 fn serverTLSConfig() -> Arc<rustls::ServerConfig> {
     let cert = std::fs::read(format!("{}leaf.crt", certDir)).unwrap();
     let key = std::fs::read(format!("{}leaf.p8", certDir)).unwrap();
-    let certs = rustls_pemfile::certs(&mut &cert[..]).collect::<std::result::Result<Vec<_>, _>>().unwrap();
-    let key = rustls_pemfile::private_key(&mut &key[..]).unwrap().unwrap();
+    let certs = CertificateDer::pem_slice_iter(&cert).collect::<std::result::Result<Vec<_>, _>>().unwrap();
+    let key = PrivateKeyDer::from_pem_slice(&key).unwrap();
     let cfg = rustls::ServerConfig::builder_with_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider()))
         .with_safe_default_protocol_versions()
         .unwrap()
@@ -139,7 +140,7 @@ fn serverTLSConfig() -> Arc<rustls::ServerConfig> {
 fn rootStore() -> rustls::RootCertStore {
     let ca = std::fs::read(format!("{}ca.crt", certDir)).unwrap();
     let mut roots = rustls::RootCertStore::empty();
-    for c in rustls_pemfile::certs(&mut &ca[..]) {
+    for c in CertificateDer::pem_slice_iter(&ca) {
         roots.add(c.unwrap()).unwrap();
     }
     roots

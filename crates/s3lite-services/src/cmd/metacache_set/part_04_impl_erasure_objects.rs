@@ -92,7 +92,7 @@ impl erasureObjects {
         let listingQuorum = (askDisks + 1) / 2;
 
         if askDisks > 0 && disks.len() as i32 > askDisks {
-            disks.shuffle(&mut rand::thread_rng());
+            disks.shuffle(&mut rand::rng());
             fallbackDisks = disks.split_off(askDisks as usize);
         }
 

@@ -107,7 +107,7 @@ impl MetricsGroup {
         let lock = SendPtr(lock);
         Box::new(move || {
             let lock = lock;
-            unsafe { (*lock.0).force_unlock() }
+            unsafe { (*lock.0).force_unlock(parking_lot::lock_api::GuardSend::new()) }
         })
     }
 

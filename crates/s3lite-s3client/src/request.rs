@@ -716,7 +716,7 @@ pub(super) fn isRequestErrorRetryable(err: &anyhow::Error) -> bool {
 
 /// Exponential back-off with jitter: unit 200ms, cap 1s.
 pub(super) async fn retrySleep(attempt: i32) {
-    use rand::Rng;
+    use rand::RngExt;
     let unit = Duration::from_millis(200);
     let cap = Duration::from_secs(1);
     let exp = std::cmp::min(attempt.max(1) - 1, 10) as u32;
@@ -724,7 +724,7 @@ pub(super) async fn retrySleep(attempt: i32) {
     if sleep > cap {
         sleep = cap;
     }
-    let jitter: f64 = rand::thread_rng().gen_range(0.0..1.0);
+    let jitter: f64 = rand::rng().random_range(0.0..1.0);
     let sleep = sleep.mul_f64(1.0 - jitter * 1.0 * 0.5);
     tokio::time::sleep(sleep).await;
 }

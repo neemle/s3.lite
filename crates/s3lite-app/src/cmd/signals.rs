@@ -11,7 +11,7 @@ use s3lite_ctx::Ctx;
 pub mod sd_notify {
     pub enum NotifyState { Ready, Reloading, Stopping }
 
-    pub fn notify(unset_env: bool, state: &[NotifyState]) -> std::io::Result<()> {
+    pub fn notify(state: &[NotifyState]) -> std::io::Result<()> {
         let st: Vec<::sd_notify::NotifyState> = state
             .iter()
             .map(|s| match s {
@@ -20,7 +20,7 @@ pub mod sd_notify {
                 NotifyState::Stopping => ::sd_notify::NotifyState::Stopping,
             })
             .collect();
-        ::sd_notify::notify(unset_env, &st)
+        ::sd_notify::notify(&st)
     }
 }
 
@@ -124,25 +124,25 @@ pub async fn handleSignals(app: App, handles: RootHandles) {
                 if let Some(osSignal) = osSignal {
                     logger::Info("Exiting on signal: %s", &[&osSignal_String(osSignal).to_uppercase()]);
                 }
-                let _ = sd_notify::notify(false, &[sd_notify::NotifyState::Stopping]);
+                let _ = sd_notify::notify(&[sd_notify::NotifyState::Stopping]);
                 exit(stopProcess().await);
             }
             signal = app.life.service_signal_ch.recv() => {
                 match signal {
                     Some(serviceRestart) => {
                         logger::Info("Restarting on service signal", &[]);
-                        let _ = sd_notify::notify(false, &[sd_notify::NotifyState::Reloading]);
+                        let _ = sd_notify::notify(&[sd_notify::NotifyState::Reloading]);
                         let stop = stopProcess().await;
                         let rerr = restartProcess();
                         if rerr.is_ok() {
-                            let _ = sd_notify::notify(false, &[sd_notify::NotifyState::Ready]);
+                            let _ = sd_notify::notify(&[sd_notify::NotifyState::Ready]);
                         }
                         shutdownLogIf(&Ctx::background(), rerr.as_ref().err(), &[]);
                         exit(stop && rerr.is_ok());
                     }
                     Some(serviceStop) => {
                         logger::Info("Stopping on service signal", &[]);
-                        let _ = sd_notify::notify(false, &[sd_notify::NotifyState::Stopping]);
+                        let _ = sd_notify::notify(&[sd_notify::NotifyState::Stopping]);
                         exit(stopProcess().await);
                     }
                     _ => {}

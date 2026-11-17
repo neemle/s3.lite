@@ -320,7 +320,7 @@ impl Connection {
                 std::mem::forget(self.reconnectMu.lock());
                 s3lite_rt::block_on(self.handleMsgWg.Wait());
                 unsafe {
-                    self.reconnectMu.force_unlock();
+                    self.reconnectMu.force_unlock(parking_lot::lock_api::GuardSend::new());
                 }
             }
             debugSetConnPingDuration => {

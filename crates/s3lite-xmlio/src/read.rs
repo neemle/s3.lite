@@ -70,7 +70,7 @@ pub fn root_name(data: &[u8]) -> Option<String> {
         buf.clear();
         match rd.read_event_into(&mut buf).ok()? {
             Event::Start(e) | Event::Empty(e) => {
-                let name = String::from_utf8_lossy(e.name().as_ref()).into_owned();
+                let name = e.name().as_ref().to_owned();
                 return Some(name.rsplit(':').next().unwrap_or(&name).to_string());
             }
             Event::Eof => return None,

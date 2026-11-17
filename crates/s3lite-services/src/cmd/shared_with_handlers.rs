@@ -809,7 +809,7 @@ impl ZipIn {
     }
 
     pub fn names(&self) -> Vec<String> {
-        self.zr.file_names().map(|n| n.to_string()).collect()
+        self.zr.file_names().flatten().map(|n| n.into_owned()).collect()
     }
 
     /// open returns the named entry; a missing one is an `io::ErrorKind::NotFound` error.

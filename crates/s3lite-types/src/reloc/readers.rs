@@ -5,7 +5,7 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::cmd::ObjectInfo;
 use crate::prelude::*;
-use rand::RngCore;
+use rand::Rng;
 use s3lite_crypto::internal::crypto;
 use tokio::io::{AsyncRead, ReadBuf};
 use s3lite_hash::internal::hash;
@@ -80,7 +80,7 @@ impl PutObjReader {
             // md5sumCurr is only empty when we are running
             // in non-compatibility mode.
             md5sumCurr = vec![0u8; 16];
-            rand::thread_rng().fill_bytes(&mut md5sumCurr);
+            rand::rng().fill_bytes(&mut md5sumCurr);
             appendHyphen = true;
         }
         if let Some(f) = self.sealMD5Fn.as_ref() {

@@ -1,4 +1,5 @@
 //! More signer conformance vectors (AWS documentation examples) and signer helper behaviour.
+use hmac::KeyInit as _;
 use s3lite_time::Timestamp;
 use chrono::{DateTime, Utc};
 use s3lite_s3client::signer::*;
@@ -134,7 +135,7 @@ fn v2_signature_matches_an_independent_computation() {
     SignV2(&mut req, "/johnsmith/photos/puppy.jpg", AK, SK, t());
     assert_eq!(req.header("Date"), Some(date));
     let sts = format!("PUT\nmd5value\nimage/jpeg\n{}\nx-amz-meta-a:one,again\nx-amz-meta-b:two\n/johnsmith/photos/puppy.jpg?acl&versionId=3", date);
-    let mut mac = <Hmac<sha1::Sha1> as Mac>::new_from_slice(SK.as_bytes()).unwrap();
+    let mut mac = <Hmac<sha1::Sha1> as hmac::KeyInit>::new_from_slice(SK.as_bytes()).unwrap();
     mac.update(sts.as_bytes());
     let sig = base64::engine::general_purpose::STANDARD.encode(mac.finalize().into_bytes());
     assert_eq!(req.header("Authorization").unwrap(), format!("AWS {}:{}", AK, sig));
@@ -142,7 +143,7 @@ fn v2_signature_matches_an_independent_computation() {
     let mut req2 = SignRequest { method: "GET".into(), host: "h".into(), path: "/b/o".into(), query: vec![], headers: vec![("X-Amz-Date".into(), date.into())] };
     SignV2(&mut req2, "/b/o", AK, SK, t());
     let sts = format!("GET\n\n\n\nx-amz-date:{}\n/b/o", date);
-    let mut mac = <Hmac<sha1::Sha1> as Mac>::new_from_slice(SK.as_bytes()).unwrap();
+    let mut mac = <Hmac<sha1::Sha1> as hmac::KeyInit>::new_from_slice(SK.as_bytes()).unwrap();
     mac.update(sts.as_bytes());
     let sig = base64::engine::general_purpose::STANDARD.encode(mac.finalize().into_bytes());
     assert_eq!(req2.header("Authorization").unwrap(), format!("AWS {}:{}", AK, sig));

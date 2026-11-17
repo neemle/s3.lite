@@ -282,7 +282,7 @@ async fn user_info_posts_the_bearer_token_and_returns_the_claims() {
 async fn jwks_documents_with_several_keys_load_every_key() {
     let _e = clean();
     let idp = Idp::start();
-    let other = p256::ecdsa::SigningKey::random(&mut rand::rngs::OsRng);
+    let other = <p256::ecdsa::SigningKey as p256::elliptic_curve::Generate>::generate_from_rng(&mut rand::rng());
     idp.state.lock().unwrap().keys.push(jwk_of(&other, "k2"));
     let c = lookup(&[&claim_cfg(&idp)], "").await.unwrap();
     assert!(c.pubKeys.get("k1").is_some() && c.pubKeys.get("k2").is_some());

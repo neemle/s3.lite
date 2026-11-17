@@ -1,5 +1,6 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 //! madmin-go v3 encrypt.go: EncryptData / DecryptData (argon2id key derivation + sio-go STREAM).
+use hmac::KeyInit as _;
 use crate::prelude::*;
 use std::io::Read;
 
@@ -90,9 +91,9 @@ pub fn EncryptData(password: &str, data: &[u8]) -> Result<Vec<u8>> {
 
 /// EncryptDataWith is EncryptData with an explicit algorithm (Go picks it from the CPU / FIPS build).
 pub fn EncryptDataWith(alg: EncryptAlgorithm, password: &str, data: &[u8]) -> Result<Vec<u8>> {
-    use rand::RngCore;
+    use rand::Rng;
     let mut salt = [0u8; 32];
-    rand::thread_rng().fill_bytes(&mut salt);
+    rand::rng().fill_bytes(&mut salt);
 
     // derive an encryption key from the master key and the nonce
     let (id, key, stream) = match alg {
@@ -112,7 +113,7 @@ pub fn EncryptDataWith(alg: EncryptAlgorithm, password: &str, data: &[u8]) -> Re
     let _ = key;
 
     let mut nonce = vec![0u8; stream.NonceSize()];
-    rand::thread_rng().fill_bytes(&mut nonce);
+    rand::rng().fill_bytes(&mut nonce);
 
     // ciphertext = salt || AEAD ID | nonce | encrypted data
     let cLen = salt.len() + 1 + nonce.len() + data.len() + stream.Overhead();

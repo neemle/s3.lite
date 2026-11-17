@@ -81,7 +81,7 @@ pub(super) fn truncated_token(tokenStr: &str, tokenBuf: &mut [u8]) -> Vec<u8> {
 
 /// hmac_matches - `sig` is the HMAC (hash `M`) of `signing_input` under `key`, compared in constant time.
 fn hmac_matches<M: hmac::Mac + hmac::digest::KeyInit>(key: &[u8], signing_input: &[u8], sig: &[u8]) -> bool {
-    match <M as hmac::Mac>::new_from_slice(key) {
+    match <M as hmac::KeyInit>::new_from_slice(key) {
         Ok(mut mac) => {
             mac.update(signing_input);
             mac.verify_slice(sig).is_ok()

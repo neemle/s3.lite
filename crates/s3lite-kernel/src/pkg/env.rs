@@ -5,6 +5,7 @@
 //! wins). Values returned by `Get` are whitespace trimmed, an empty value counts as unset
 //! (`IsSet`), `LookupEnv` follows `env://` / `env+tls://` values to a remote server.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use hmac::KeyInit as _;
 use crate::prelude::*;
 use super::envname;
 use once_cell::sync::Lazy;
@@ -12,8 +13,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 static envOff: AtomicBool = AtomicBool::new(false);
-static setEnvMutex: parking_lot::Mutex<()> = parking_lot::const_mutex(());
-static globalRootCAs: parking_lot::RwLock<Option<Vec<Vec<u8>>>> = parking_lot::const_rwlock(None);
+static setEnvMutex: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
+static globalRootCAs: parking_lot::RwLock<Option<Vec<Vec<u8>>>> = parking_lot::RwLock::new(None);
 
 const webEnvScheme: &str = "env";
 const webEnvSchemeSecure: &str = "env+tls";

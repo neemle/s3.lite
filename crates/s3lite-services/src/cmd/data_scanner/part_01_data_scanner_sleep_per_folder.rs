@@ -4,7 +4,7 @@ use super::super::*;
 use crate::prelude::*;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU32, AtomicU64, Ordering};
 use chrono::{DateTime, Utc};
-use rand::Rng;
+use rand::RngExt;
 use tokio_util::sync::CancellationToken;
 use s3lite_ctx::Ctx;
 use tokio::sync::mpsc;
@@ -56,7 +56,7 @@ pub fn initDataScanner(svc: ScannerService, ctx: Ctx, objAPI: Arc<dyn ObjectLaye
             loop {
                 runDataScanner(svc, ctx.clone(), objAPI.clone()).await;
                 // ThreadRng is !Send: never keep it across an await.
-                let jitter: f64 = rand::thread_rng().gen::<f64>();
+                let jitter: f64 = rand::rng().random::<f64>();
                 let duration = std::cmp::max(
                     Duration::from_nanos((jitter * svc.scanner.scanner_cycle.load(Ordering::SeqCst) as f64) as u64),
                     // Make sure to sleep at least a second to avoid high CPU ticks.

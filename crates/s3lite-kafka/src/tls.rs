@@ -2,7 +2,7 @@
 use crate::{KafkaError, Result, TlsSettings};
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::crypto::{aws_lc_rs, WebPkiSupportedAlgorithms};
-use rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName, UnixTime};
+use rustls::pki_types::{pem::PemObject as _, CertificateDer, PrivateKeyDer, ServerName, UnixTime};
 use rustls::{ClientConfig, DigitallySignedStruct, RootCertStore, SignatureScheme};
 use std::sync::Arc;
 
@@ -14,7 +14,7 @@ fn root_store(pem: &Option<Vec<u8>>) -> RootCertStore {
     let mut roots = RootCertStore::empty();
     match pem {
         Some(pem) => {
-            for c in rustls_pemfile::certs(&mut &pem[..]).flatten() {
+            for c in CertificateDer::pem_slice_iter(pem).flatten() {
                 let _ = roots.add(c);
             }
         }
@@ -35,10 +35,8 @@ fn client_identity(t: &TlsSettings) -> Result<Option<Identity>> {
     }
     let cert_pem = std::fs::read(&t.client_cert_file).map_err(tls_err)?;
     let key_pem = std::fs::read(&t.client_key_file).map_err(tls_err)?;
-    let certs: Vec<CertificateDer<'static>> = rustls_pemfile::certs(&mut &cert_pem[..]).flatten().collect();
-    let key = rustls_pemfile::private_key(&mut &key_pem[..])
-        .map_err(tls_err)?
-        .ok_or_else(|| KafkaError::Tls(format!("no private key in {}", t.client_key_file)))?;
+    let certs: Vec<CertificateDer<'static>> = CertificateDer::pem_slice_iter(&cert_pem).flatten().collect();
+    let key = PrivateKeyDer::from_pem_slice(&key_pem).map_err(|e| KafkaError::Tls(format!("private key in {}: {e}", t.client_key_file)))?;
     Ok(Some((certs, key)))
 }
 

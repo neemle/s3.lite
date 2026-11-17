@@ -43,8 +43,8 @@ pub const almostFilledPercent: f64 = 0.05;
 pub static alignedBuf: LazyLock<disk::AlignedBuf> = LazyLock::new(|| {
     // func init()
     let mut b = disk::AlignedBlock(xioutil::DirectioAlignSize as usize);
-    use rand::RngCore;
-    rand::thread_rng().fill_bytes(&mut b);
+    use rand::Rng;
+    rand::rng().fill_bytes(&mut b);
     b
 });
 

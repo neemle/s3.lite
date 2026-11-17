@@ -367,7 +367,7 @@ pub static SigningMethodHS512: Lazy<SigningMethodHMAC> = Lazy::new(|| SigningMet
 /// mac_of - the HMAC of `data` under `key` with the MAC type `M`.
 fn mac_of<M: hmac::Mac + hmac::digest::KeyInit>(key: &[u8], data: &[u8]) -> Vec<u8> {
     // HMAC accepts keys of any length: new_from_slice cannot fail.
-    let mut m = <M as hmac::Mac>::new_from_slice(key).expect("HMAC accepts keys of any length");
+    let mut m = <M as hmac::KeyInit>::new_from_slice(key).expect("HMAC accepts keys of any length");
     m.update(data);
     m.finalize().into_bytes().to_vec()
 }

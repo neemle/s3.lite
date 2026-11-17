@@ -9,7 +9,7 @@ use crate::internal::ioutil as xioutil;
 use crate::pkg::sync::errgroup;
 use once_cell::sync::Lazy;
 use rand::seq::SliceRandom;
-use rand::Rng;
+use rand::RngExt;
 use tokio::sync::mpsc;
 use chrono::{DateTime, Utc};
 use super::*;
@@ -56,7 +56,7 @@ impl erasureObjects {
         let disks = (er.getDisks)();
         let mut infos: Vec<DiskInfo> = vec![DiskInfo::default(); disks.len()];
         let mut perm: Vec<usize> = (0..disks.len()).collect();
-        perm.shuffle(&mut rand::thread_rng());
+        perm.shuffle(&mut rand::rng());
         let mut handles = vec![];
         for i in perm {
             let disk = disks[i].clone();
@@ -185,7 +185,7 @@ impl erasureObjects {
         // in different order per erasure set, this wider spread is needed when
         // there are lots of buckets with different order of objects in them.
         let mut permutes: Vec<usize> = (0..buckets.len()).collect();
-        permutes.shuffle(&mut rand::thread_rng());
+        permutes.shuffle(&mut rand::rng());
         // Add new buckets first
         for idx in &permutes {
             let b = &buckets[*idx];
@@ -215,7 +215,7 @@ impl erasureObjects {
             tokio::spawn(async move {
                 let mut cache = cache;
                 // Add jitter to the update time so multiple sets don't sync up.
-                let updateTime = Duration::from_secs(30) + Duration::from_secs_f64(10.0 * rand::thread_rng().gen::<f64>());
+                let updateTime = Duration::from_secs(30) + Duration::from_secs_f64(10.0 * rand::rng().random::<f64>());
                 let mut t = tokio::time::interval_at(tokio::time::Instant::now() + updateTime, updateTime);
                 let mut lastSave: Option<Timestamp> = None;
 

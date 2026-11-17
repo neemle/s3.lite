@@ -181,7 +181,7 @@ fn loadFile(buf: Vec<u8>) -> Result<FileReader> {
             let ct = info.converted_type();
             if ct == ::parquet::basic::ConvertedType::NONE { None } else { Some(convertedTypeNum(ct)) }
         };
-        let lt = info.logical_type().and_then(|l| convertLogical(&l));
+        let lt = info.logical_type_ref().and_then(convertLogical);
         columns.push(Column { flatName: flat, element: Some(parquet::SchemaElement { Name: c.name().to_string(), ConvertedType: ct, LogicalType: lt }) });
     }
     let numRows = md.file_metadata().num_rows();
@@ -283,14 +283,14 @@ fn convertLogical(l: &::parquet::basic::LogicalType) -> Option<parquet::LogicalT
     match l {
         L::Date => Some(parquet::LogicalType { DATE: true, ..Default::default() }),
         L::String => Some(parquet::LogicalType { STRING: true, ..Default::default() }),
-        L::Timestamp { is_adjusted_to_u_t_c, unit } => {
-            use ::parquet::format::TimeUnit as U;
-            let kind = match unit {
-                U::MILLIS(_) => 1,
-                U::MICROS(_) => 2,
-                U::NANOS(_) => 3,
+        L::Timestamp(ts) => {
+            use ::parquet::basic::TimeUnit as U;
+            let kind = match ts.unit {
+                U::MILLIS => 1,
+                U::MICROS => 2,
+                U::NANOS => 3,
             };
-            Some(parquet::LogicalType { TIMESTAMP: Some(parquet::TimestampType { IsAdjustedToUTC: *is_adjusted_to_u_t_c, Unit: parquet::TimeUnit { kind } }), ..Default::default() })
+            Some(parquet::LogicalType { TIMESTAMP: Some(parquet::TimestampType { IsAdjustedToUTC: ts.is_adjusted_to_u_t_c, Unit: parquet::TimeUnit { kind } }), ..Default::default() })
         }
         _ => None,
     }

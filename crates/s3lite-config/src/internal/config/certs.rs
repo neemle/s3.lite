@@ -1,10 +1,11 @@
 //! PORT OF go-src/internal/config/certs.go (114 lines)
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use rustls::pki_types::pem::PemObject as _;
 use super::*;
 use crate::prelude::*;
 
 use crate::pkg::env;
-// extra crates: rustls-pemfile, x509-parser (not in Cargo.toml)
+// extra crates: x509-parser (not in Cargo.toml)
 use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 
 /// EnvCertPassword is the environment variable which contains the password used
@@ -129,14 +130,14 @@ pub fn LoadX509KeyPair(certFile: &str, keyFile: &str) -> Result<TlsCertificate> 
         keyPEMBlock = pem::encode(&pem::Pem::new(block.tag(), decryptedKey)).into_bytes();
     }
     // tls.X509KeyPair
-    let certs: std::result::Result<Vec<_>, _> = rustls_pemfile::certs(&mut &certPEMBlock[..]).collect();
+    let certs: std::result::Result<Vec<_>, _> = CertificateDer::pem_slice_iter(&certPEMBlock).collect();
     let certs = match certs {
         Ok(c) => c,
         Err(err) => return Err(ErrTLSUnexpectedData(None).Msg(&err.to_string()).into()),
     };
-    let key = match rustls_pemfile::private_key(&mut &keyPEMBlock[..]) {
-        Ok(Some(k)) => k,
-        Ok(None) => return Err(ErrTLSUnexpectedData(None).Msg("tls: failed to find any PEM data in key input").into()),
+    let key = match PrivateKeyDer::from_pem_slice(&keyPEMBlock) {
+        Ok(k) => k,
+        Err(rustls::pki_types::pem::Error::NoItemsFound) => return Err(ErrTLSUnexpectedData(None).Msg("tls: failed to find any PEM data in key input").into()),
         Err(err) => return Err(ErrTLSUnexpectedData(None).Msg(&err.to_string()).into()),
     };
     if certs.is_empty() {
@@ -151,7 +152,7 @@ pub fn LoadX509KeyPair(certFile: &str, keyFile: &str) -> Result<TlsCertificate> 
 /// Legacy PEM encryption has no integrity protection: a wrong password is detected through the padding only.
 pub fn DecryptLegacyPEM(block: &pem::Pem, password: &[u8]) -> Result<Vec<u8>> {
     use cbc::cipher::block_padding::NoPadding;
-    use cbc::cipher::{BlockDecryptMut, KeyIvInit};
+    use cbc::cipher::{BlockModeDecrypt, KeyIvInit};
     use md5::Digest;
     let dek = block.headers().get("DEK-Info").ok_or_else(|| anyhow!("x509: no DEK-Info header in block"))?;
     let (mode, hexIV) = dek.split_once(',').ok_or_else(|| anyhow!("x509: malformed DEK-Info header"))?;
@@ -191,7 +192,7 @@ pub fn DecryptLegacyPEM(block: &pem::Pem, password: &[u8]) -> Result<Vec<u8>> {
         ($c:ty) => {
             cbc::Decryptor::<$c>::new_from_slices(&key, &iv)
                 .map_err(anyhow::Error::msg)?
-                .decrypt_padded_mut::<NoPadding>(&mut buf)
+                .decrypt_padded::<NoPadding>(&mut buf)
                 .map(|_| ())
                 .map_err(anyhow::Error::msg)?
         };

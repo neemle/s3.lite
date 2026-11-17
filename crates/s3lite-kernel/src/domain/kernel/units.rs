@@ -23,13 +23,18 @@ pub fn ordinal<T: TryInto<i64>>(n: T) -> String {
 
 /// Binary (IEC) rendering of a byte count: `79.0 MiB`.
 pub fn ibytes<T: TryInto<u64>>(n: T) -> String {
-    ByteSize::b(n.try_into().unwrap_or(0)).to_string_as(true)
+    ByteSize::b(n.try_into().unwrap_or(0)).display().iec().to_string()
 }
 
 /// Parses a size such as `42 MB`, `42MiB`, `1.5 gib` or `1,024`; decimal (`kb`, `mb`) and binary (`kib`, `mib`)
 /// units are told apart, a bare number is bytes. Commas are digit separators; surrounding blanks are ignored.
 pub fn parse_bytes(s: &str) -> Result<u64> {
-    s.trim().replace(',', "").parse::<ByteSize>().map(|b| b.as_u64()).map_err(|e| anyhow!("invalid size {s:?}: {e}"))
+    let n = s.trim().replace(',', "").parse::<ByteSize>().map(|b| b.as_u64()).map_err(|e| anyhow!("invalid size {s:?}: {e}"))?;
+    // bytesize saturates at u64::MAX where Go's humanize.ParseBytes reports an overflow; only the literal maximum is exact
+    if n == u64::MAX && s.trim().replace(',', "") != u64::MAX.to_string() {
+        return Err(anyhow!("invalid size {s:?}: out of range"));
+    }
+    Ok(n)
 }
 
 /// Rounds `d` to whole seconds and renders it with `label` appended: `2m 5s before the latest release`.

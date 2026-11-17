@@ -54,7 +54,7 @@ pub async fn replicateObjectWithMultipart(ctx: &Ctx, c: &s3c::Core, bucket: &str
             }
         }
         attempts += 1;
-        let jitterNanos = rand::Rng::gen_range(&mut rand::thread_rng(), 0..1_000_000_000u64);
+        let jitterNanos = rand::RngExt::random_range(&mut rand::rng(), 0..1_000_000_000u64);
         tokio::time::sleep(Duration::from_nanos(jitterNanos)).await;
     }
     if let Some(err) = err {
@@ -152,7 +152,7 @@ pub async fn replicateObjectWithMultipart(ctx: &Ctx, c: &s3c::Core, bucket: &str
                 return res;
             }
             attempts += 1;
-            let jitterNanos = rand::Rng::gen_range(&mut rand::thread_rng(), 0..1_000_000_000u64);
+            let jitterNanos = rand::RngExt::random_range(&mut rand::rng(), 0..1_000_000_000u64);
             tokio::time::sleep(Duration::from_nanos(jitterNanos)).await;
         }
     }

@@ -28,7 +28,7 @@ http = { workspace = true }
 hyper = { workspace = true, optional = true, features = ["full"] }
 hyper-util = { workspace = true, optional = true, features = ["full"] }
 http-body-util = { workspace = true, optional = true }
-reqwest = { workspace = true, features = ["rustls-tls", "stream", "json"] }
+reqwest = { workspace = true, features = ["rustls", "stream", "json"] }
 rustls = { workspace = true }
 url = { workspace = true }
 percent-encoding = { workspace = true }

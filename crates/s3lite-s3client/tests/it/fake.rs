@@ -3,6 +3,7 @@
 //! The handler closure sees every parsed request and answers with a canned [`Resp`]; all requests are
 //! recorded so tests can assert on the exact method, path, query, headers and body the client sent.
 #![allow(dead_code)]
+use tokio_rustls::rustls::pki_types::{pem::PemObject as _, CertificateDer, PrivateKeyDer};
 use std::sync::{Arc, Mutex};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
@@ -175,8 +176,8 @@ impl Fake {
     /// An https endpoint with the test certificate (`tests/fixtures/leaf.crt` and `leaf.p8` (a throw-away test key), signed by `ca.crt`).
     pub async fn start_tls(handler: impl Fn(&Req) -> Resp + Send + Sync + 'static) -> Fake {
         let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
-        let certs: Vec<_> = rustls_pemfile::certs(&mut std::io::BufReader::new(std::fs::File::open(fixtures.join("leaf.crt")).unwrap())).collect::<Result<_, _>>().unwrap();
-        let key = rustls_pemfile::private_key(&mut std::io::BufReader::new(std::fs::File::open(fixtures.join("leaf.p8")).unwrap())).unwrap().unwrap();
+        let certs: Vec<_> = CertificateDer::pem_file_iter(fixtures.join("leaf.crt")).unwrap().collect::<Result<_, _>>().unwrap();
+        let key = PrivateKeyDer::from_pem_file(fixtures.join("leaf.p8")).unwrap();
         // rustls cannot choose a process level provider when both backends are linked (the server installs aws-lc-rs at startup)
         let _ = tokio_rustls::rustls::crypto::aws_lc_rs::default_provider().install_default();
         let cfg = tokio_rustls::rustls::ServerConfig::builder().with_no_client_auth().with_single_cert(certs, key).unwrap();

@@ -4,7 +4,7 @@ use super::super::*;
 use crate::prelude::*;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU32, AtomicU64, Ordering};
 use chrono::{DateTime, Utc};
-use rand::Rng;
+use rand::RngExt;
 use tokio_util::sync::CancellationToken;
 use s3lite_ctx::Ctx;
 use tokio::sync::mpsc;

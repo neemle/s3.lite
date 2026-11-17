@@ -11,7 +11,7 @@ use crate::pkg::console;
 use crate::pkg::sync::errgroup;
 use once_cell::sync::Lazy;
 use parking_lot::RwLock as RWMutex;
-use rand::Rng;
+use rand::RngExt;
 use tokio::sync::mpsc;
 use chrono::{DateTime, Utc};
 use siphasher::sip::SipHasher24;

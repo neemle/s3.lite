@@ -1,7 +1,7 @@
 //! In-memory console session store: opaque random token -> logged-in identity, with expiry.
 use super::iam_port::Identity;
 use parking_lot::Mutex;
-use rand::RngCore;
+use rand::Rng;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
@@ -20,7 +20,7 @@ pub struct SessionStore {
 
 fn new_token() -> String {
     let mut raw = [0u8; 32];
-    rand::thread_rng().fill_bytes(&mut raw);
+    rand::rng().fill_bytes(&mut raw);
     hex::encode(raw)
 }
 

@@ -9,7 +9,7 @@ use crate::internal::ioutil as xioutil;
 use crate::pkg::sync::errgroup;
 use once_cell::sync::Lazy;
 use rand::seq::SliceRandom;
-use rand::Rng;
+use rand::RngExt;
 use tokio::sync::mpsc;
 use chrono::{DateTime, Utc};
 use super::*;

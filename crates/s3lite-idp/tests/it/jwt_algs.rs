@@ -93,11 +93,11 @@ fn eddsa_verifies_in_library_but_is_not_a_validate_method() {
 fn sign_and_verify_roundtrip_ecdsa_eddsa_sha3() {
     setup();
     let claims: jwt::MapClaims = serde_json::from_str(r#"{"sub":"x","exp":4102444800}"#).unwrap();
-    let mut rng = rand::rngs::OsRng;
+    let mut rng = rand::rng();
 
     // ES256 / ES3256 on P-256
-    let sk = p256::ecdsa::SigningKey::random(&mut rng);
-    let pt = sk.verifying_key().to_encoded_point(false);
+    let sk = <p256::ecdsa::SigningKey as p256::elliptic_curve::Generate>::generate_from_rng(&mut rng);
+    let pt = sk.verifying_key().to_sec1_point(false);
     let pubk = jwt::PublicKey::Ecdsa(jwt::EcdsaPublicKey::FromXY("P-256", pt.x().unwrap(), pt.y().unwrap()));
     for alg in ["ES256", "ES3256"] {
         let m = jwt::GetSigningMethod(alg).unwrap();
@@ -111,8 +111,8 @@ fn sign_and_verify_roundtrip_ecdsa_eddsa_sha3() {
     }
 
     // ES384 / ES3384 on P-384
-    let sk = p384::ecdsa::SigningKey::random(&mut rng);
-    let pt = sk.verifying_key().to_encoded_point(false);
+    let sk = <p384::ecdsa::SigningKey as p384::elliptic_curve::Generate>::generate_from_rng(&mut rng);
+    let pt = sk.verifying_key().to_sec1_point(false);
     let pubk = jwt::PublicKey::Ecdsa(jwt::EcdsaPublicKey::FromXY("P-384", pt.x().unwrap(), pt.y().unwrap()));
     for alg in ["ES384", "ES3384"] {
         let m = jwt::GetSigningMethod(alg).unwrap();
@@ -123,8 +123,8 @@ fn sign_and_verify_roundtrip_ecdsa_eddsa_sha3() {
     }
 
     // ES512 / ES3512 on P-521
-    let sk = p521::ecdsa::SigningKey::random(&mut rng);
-    let pt = p521::ecdsa::VerifyingKey::from(&sk).to_encoded_point(false);
+    let sk = <p521::ecdsa::SigningKey as p521::elliptic_curve::Generate>::generate_from_rng(&mut rng);
+    let pt = p521::ecdsa::VerifyingKey::from(&sk).to_sec1_point(false);
     let pubk = jwt::PublicKey::Ecdsa(jwt::EcdsaPublicKey::FromXY("P-521", pt.x().unwrap(), pt.y().unwrap()));
     for alg in ["ES512", "ES3512"] {
         let m = jwt::GetSigningMethod(alg).unwrap();

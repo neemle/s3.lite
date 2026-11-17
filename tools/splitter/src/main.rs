@@ -253,9 +253,9 @@ fn item_name(it: &Item) -> (&'static str, String, String) {
                 _ => "ty".into(),
             };
             match &i.trait_ {
-                Some((neg, p, _)) => (
+                Some((p, _)) => (
                     "impl",
-                    format!("{}{} for {}", if neg.is_some() { "!" } else { "" }, ts_str(p), ty),
+                    format!("{}{} for {}", if i.modifiers.polarity.is_some() { "!" } else { "" }, ts_str(p), ty),
                     format!("impl_{}_{}", p.segments.last().map(|s| s.ident.to_string()).unwrap_or_default(), base),
                 ),
                 None => ("impl", ty, format!("impl_{}", base)),

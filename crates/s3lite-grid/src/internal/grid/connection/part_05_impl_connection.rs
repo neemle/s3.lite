@@ -141,7 +141,7 @@ impl Connection {
         self.handleMsgWg.Add(2);
         // c.reconnectMu.Unlock() (lock was taken by caller and forgotten)
         unsafe {
-            self.reconnectMu.force_unlock();
+            self.reconnectMu.force_unlock(parking_lot::lock_api::GuardSend::new());
         }
 
         // Start reader and writer

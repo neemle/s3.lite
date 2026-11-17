@@ -71,6 +71,6 @@ s3lite_state::state_struct! {
         /// Was `static globalProfiler`.
         pub profiler: Lazy<parking_lot::Mutex<HashMap<String, Box<dyn srvProfiler>>>> = Lazy::new(|| parking_lot::Mutex::new(HashMap::new()));
         /// Was `static globalProfilerMu`.
-        pub profiler_mu: parking_lot::Mutex<()> = parking_lot::const_mutex(());
+        pub profiler_mu: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
     }
 }

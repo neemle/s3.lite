@@ -1,4 +1,5 @@
 //! Object key generation, sealing and unsealing, part keys and ETag sealing.
+use hmac::KeyInit as _;
 use super::common::*;
 use hmac::{Hmac, Mac};
 use s3lite_crypto::internal::crypto::*;

@@ -7,7 +7,7 @@ use s3lite_madmin::{AvgStat, TimesStat};
 
 /// Memory that can be given to processes without swapping, in bytes (None when the system does not report it).
 pub fn available_memory() -> Option<u64> {
-    let mut sys = sysinfo::System::new();
+    let mut sys = sysinfo::System::new().ok()?;
     sys.refresh_memory_specifics(sysinfo::MemoryRefreshKind::nothing().with_ram());
     Some(sys.available_memory()).filter(|v| *v > 0)
 }
@@ -19,7 +19,7 @@ pub fn logical_cpus() -> usize {
 
 /// 1, 5 and 15 minute load averages.
 pub fn load_average() -> AvgStat {
-    let l = sysinfo::System::load_average();
+    let l = sysinfo::System::load_average().unwrap_or_default();
     AvgStat { Load1: l.one, Load5: l.five, Load15: l.fifteen }
 }
 

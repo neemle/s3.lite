@@ -4,7 +4,7 @@ use super::super::*;
 use crate::prelude::*;
 use std::io::{Read, Write};
 use std::sync::atomic::{AtomicI32, AtomicI64, Ordering};
-use rand::{Rng, SeedableRng};
+use rand::{RngExt, SeedableRng};
 use tokio_util::sync::CancellationToken;
 use crate::internal::http as xhttp;
 use crate::internal::ioutil::{IoCloser, IoReadCloser};
@@ -499,7 +499,7 @@ pub fn exponentialBackoffWait(mut r: rand::rngs::StdRng, unit: Duration, maxSlee
         }
         // sleep = random_between(unit, min(cap, base * 2 ** attempt))
         let mut sleep = std::cmp::min(unit * (1u32 << attempt), maxSleep);
-        let sub = Duration::from_nanos((r.gen::<f64>() * (sleep.saturating_sub(unit)).as_nanos() as f64) as u64);
+        let sub = Duration::from_nanos((r.random::<f64>() * (sleep.saturating_sub(unit)).as_nanos() as f64) as u64);
         sleep -= sub;
         sleep
     })

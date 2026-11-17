@@ -43,11 +43,11 @@ pub fn parse(data: &[u8]) -> Result<Node, String> {
             Err(e) => return Err(format!("XML syntax error at position {}: {}", reader.buffer_position(), e)),
             Ok(Event::Eof) => break,
             Ok(Event::Start(e)) => {
-                let name = String::from_utf8_lossy(e.local_name().as_ref()).to_string();
+                let name = e.local_name().as_ref().to_string();
                 stack.push(Node { name, text: String::new(), children: Vec::new() });
             }
             Ok(Event::Empty(e)) => {
-                let name = String::from_utf8_lossy(e.local_name().as_ref()).to_string();
+                let name = e.local_name().as_ref().to_string();
                 let n = Node { name, text: String::new(), children: Vec::new() };
                 match stack.last_mut() {
                     Some(p) => p.children.push(n),
@@ -66,7 +66,12 @@ pub fn parse(data: &[u8]) -> Result<Node, String> {
             }
             Ok(Event::Text(t)) => {
                 if let Some(top) = stack.last_mut() {
-                    match t.unescape() {
+                    top.text.push_str(&t.into_inner());
+                }
+            }
+            Ok(Event::GeneralRef(r)) => {
+                if let Some(top) = stack.last_mut() {
+                    match crate::vendor::xmlref::ref_text(&r) {
                         Ok(s) => top.text.push_str(&s),
                         Err(e) => return Err(format!("XML text error: {}", e)),
                     }
@@ -74,7 +79,7 @@ pub fn parse(data: &[u8]) -> Result<Node, String> {
             }
             Ok(Event::CData(t)) => {
                 if let Some(top) = stack.last_mut() {
-                    top.text.push_str(&String::from_utf8_lossy(&t.into_inner()));
+                    top.text.push_str(&t.into_inner());
                 }
             }
             _ => {}

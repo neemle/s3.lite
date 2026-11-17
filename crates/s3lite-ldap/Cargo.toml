@@ -19,7 +19,6 @@ rustls-native-certs = { workspace = true }
 
 [dev-dependencies]
 s3lite-testkit = { path = "../s3lite-testkit" }
-rustls-pemfile = { workspace = true }
 serde_json = { workspace = true }
 
 [lints]

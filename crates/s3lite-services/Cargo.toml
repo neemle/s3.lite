@@ -62,7 +62,7 @@ serde = { workspace = true, features = ["derive", "rc"] }
 serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
 quick-xml = { workspace = true, features = ["serialize"] }
 http = { workspace = true }
-reqwest = { workspace = true, features = ["rustls-tls", "stream", "json"] }
+reqwest = { workspace = true, features = ["rustls", "stream", "json"] }
 rustls = { workspace = true }
 url = { workspace = true }
 sha1 = { workspace = true }
@@ -89,7 +89,7 @@ lz4_flex = { workspace = true }
 tar = { workspace = true }
 zip = { workspace = true }
 glob = { workspace = true }
-parquet = { workspace = true, features = ["snap", "zstd", "flate2"] }
+parquet = { workspace = true, features = ["snap", "zstd", "flate2-rust_backend"] }
 scopeguard = { workspace = true }
 const_format = { workspace = true }
 rmp = { workspace = true }

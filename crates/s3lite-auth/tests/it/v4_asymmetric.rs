@@ -40,11 +40,11 @@ fn rsa_signatures_interoperate_with_the_rustcrypto_pkcs1v15_implementation() {
     use rsa::signature::{SignatureEncoding, Signer, Verifier};
     let public = rsa::RsaPublicKey::from(rsa_a());
     let ours = method("RS256").Sign(SIGNING, rsa_a()).unwrap();
-    let vk = rsa::pkcs1v15::VerifyingKey::<sha2::Sha256>::new(public.clone());
+    let vk = rsa::pkcs1v15::VerifyingKey::<sha2_rsa09::Sha256>::new(public.clone());
     let sig = rsa::pkcs1v15::Signature::try_from(jwt::DecodeSegment(&ours).unwrap().as_slice()).unwrap();
     vk.verify(SIGNING.as_bytes(), &sig)
         .expect("our RS256 signature verifies with the reference");
-    let reference = rsa::pkcs1v15::SigningKey::<sha2::Sha256>::new(rsa_a().clone()).sign(SIGNING.as_bytes());
+    let reference = rsa::pkcs1v15::SigningKey::<sha2_rsa09::Sha256>::new(rsa_a().clone()).sign(SIGNING.as_bytes());
     assert_eq!(
         ours,
         jwt::EncodeSegment(&reference.to_bytes()),

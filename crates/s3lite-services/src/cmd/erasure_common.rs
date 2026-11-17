@@ -11,7 +11,7 @@ impl erasureObjects {
         let disks = (self.getDisks)();
         let mu: parking_lot::Mutex<Vec<Arc<dyn StorageAPI>>> = parking_lot::Mutex::new(Vec::new());
         let mut perm: Vec<usize> = (0..disks.len()).collect();
-        perm.shuffle(&mut rand::thread_rng()); // r.Perm(len(disks))
+        perm.shuffle(&mut rand::rng()); // r.Perm(len(disks))
         let mut futs = Vec::new();
         for i in perm {
             let disks = &disks;
@@ -51,7 +51,7 @@ impl erasureObjects {
 
         // Based on the random shuffling return back randomized disks.
         let mut perm: Vec<usize> = (0..disks.len()).collect();
-        perm.shuffle(&mut rand::thread_rng());
+        perm.shuffle(&mut rand::rng());
 
         for i in perm {
             if disks[i].IsLocal() {
@@ -67,7 +67,7 @@ impl erasureObjects {
         let disks = (self.getDisks)();
         // Based on the random shuffling return back randomized disks.
         let mut perm: Vec<usize> = (0..disks.len()).collect();
-        perm.shuffle(&mut rand::thread_rng());
+        perm.shuffle(&mut rand::rng());
         for i in perm {
             if disks[i].is_some() && disks[i].as_ref().unwrap().IsLocal() {
                 newDisks.push(disks[i].clone().unwrap());

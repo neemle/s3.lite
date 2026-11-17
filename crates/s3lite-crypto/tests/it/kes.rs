@@ -28,7 +28,7 @@ pub async fn start_mock() -> String {
         .route("/version", get(|| async { Json(json!({ "version": "mock-1", "commit": "abc" })) }))
         .route("/v1/status", get(|| async { Json(json!({ "version": "mock-1", "os": "windows", "arch": "amd64", "uptime": 5_000_000_000u64, "num_cpu": 8, "num_cpu_used": 4 })) }))
         .route(
-            "/v1/key/create/:name",
+            "/v1/key/create/{name}",
             post(|State(k): State<Keys>, Path(name): Path<String>| async move {
                 if !k.lock().unwrap().insert(name) {
                     return Err(err(StatusCode::BAD_REQUEST, "key already exists"));
@@ -37,7 +37,7 @@ pub async fn start_mock() -> String {
             }),
         )
         .route(
-            "/v1/key/list/*pattern",
+            "/v1/key/list/{*pattern}",
             get(|State(k): State<Keys>, Path(pattern): Path<String>| async move {
                 let prefix = pattern.trim_end_matches('*').to_string();
                 let mut names: Vec<String> = k.lock().unwrap().iter().filter(|n| n.starts_with(&prefix)).cloned().collect();
@@ -46,7 +46,7 @@ pub async fn start_mock() -> String {
             }),
         )
         .route(
-            "/v1/key/generate/:name",
+            "/v1/key/generate/{name}",
             post(|State(k): State<Keys>, Path(name): Path<String>, Json(body): Json<Value>| async move {
                 if !k.lock().unwrap().contains(&name) {
                     return Err(err(StatusCode::NOT_FOUND, "key does not exist"));
@@ -57,7 +57,7 @@ pub async fn start_mock() -> String {
             }),
         )
         .route(
-            "/v1/key/decrypt/:name",
+            "/v1/key/decrypt/{name}",
             post(|State(k): State<Keys>, Path(name): Path<String>, Json(body): Json<Value>| async move {
                 if !k.lock().unwrap().contains(&name) {
                     return Err(err(StatusCode::NOT_FOUND, "key does not exist"));

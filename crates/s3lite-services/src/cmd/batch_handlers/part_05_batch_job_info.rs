@@ -3,7 +3,7 @@ use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
 use once_cell::sync::Lazy;
-use rand::Rng as _;
+use rand::RngExt as _;
 use crate::vendor::net_http::Request;
 use crate::madmin;
 use crate::s3_client as s3c;

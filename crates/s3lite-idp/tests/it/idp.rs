@@ -35,13 +35,13 @@ pub fn b64(b: &[u8]) -> String {
 }
 
 pub fn jwk_of(sk: &p256::ecdsa::SigningKey, kid: &str) -> Value {
-    let pt = sk.verifying_key().to_encoded_point(false);
+    let pt = sk.verifying_key().to_sec1_point(false);
     json!({"kty": "EC", "crv": "P-256", "alg": "ES256", "use": "sig", "kid": kid, "x": b64(pt.x().unwrap()), "y": b64(pt.y().unwrap())})
 }
 
 impl Idp {
     pub fn start() -> Idp {
-        let sk = p256::ecdsa::SigningKey::random(&mut rand::rngs::OsRng);
+        let sk = <p256::ecdsa::SigningKey as p256::elliptic_curve::Generate>::generate_from_rng(&mut rand::rng());
         let state = Arc::new(Mutex::new(State {
             discovery_status: 200,
             jwks_status: 200,

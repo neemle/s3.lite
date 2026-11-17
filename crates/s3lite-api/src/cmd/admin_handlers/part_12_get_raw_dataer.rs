@@ -136,8 +136,8 @@ impl adminAPIHandlers {
             // Legacy: Remove if we stop supporting inspection without public key.
             let mut key = [0u8; 32];
             // MUST use crypto/rand
-            use rand::RngCore;
-            if let Err(err) = rand::rngs::OsRng.try_fill_bytes(&mut key) {
+            use rand::TryRng as _;
+            if let Err(err) = rand::rngs::SysRng.try_fill_bytes(&mut key) {
                 let err: Error = err.into();
                 bugLogIf(&ctx, OwnedErr(&err), &[]);
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);

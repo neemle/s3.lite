@@ -231,7 +231,7 @@ impl AMQPTarget {
     pub fn isActive(&self) -> Result<bool> {
         let (ch, _) = self.channel()?;
         // defer ch.Close()
-        let _ = amqpBlock(ch.close(200, "OK"));
+        let _ = amqpBlock(ch.close(200, "OK".into()));
         Ok(true)
     }
 
@@ -252,7 +252,7 @@ impl AMQPTarget {
                     if self.args.PublisherConfirms {
                         // confirms := ch.NotifyPublish(make(chan amqp091.Confirmation, 1))
                         if let Err(err) = amqpBlock(ch.confirm_select(lapin::options::ConfirmSelectOptions::default())) {
-                            let _ = amqpBlock(ch.close(200, "OK"));
+                            let _ = amqpBlock(ch.close(200, "OK".into()));
                             return Err(err.into());
                         }
                         return Ok((ch, true));
@@ -266,7 +266,7 @@ impl AMQPTarget {
                     }
 
                     // close when we know this is a network error.
-                    let _ = amqpBlock(conn.close(200, "OK"));
+                    let _ = amqpBlock(conn.close(200, "OK".into()));
                 }
             }
         }
@@ -289,7 +289,7 @@ impl AMQPTarget {
         if self.args.PublisherConfirms {
             // confirms := ch.NotifyPublish(make(chan amqp091.Confirmation, 1))
             if let Err(err) = amqpBlock(ch.confirm_select(lapin::options::ConfirmSelectOptions::default())) {
-                let _ = amqpBlock(ch.close(200, "OK"));
+                let _ = amqpBlock(ch.close(200, "OK".into()));
                 return Err(err.into());
             }
             return Ok((ch, true));
@@ -311,7 +311,7 @@ impl AMQPTarget {
         headers.insert("minio-event".into(), lapin::types::AMQPValue::LongString(eventData.EventName.String().into()));
 
         amqpBlock(ch.exchange_declare(
-            &self.args.Exchange,
+            self.args.Exchange.as_str().into(),
             lapin::ExchangeKind::Custom(self.args.ExchangeType.clone()),
             lapin::options::ExchangeDeclareOptions {
                 passive: false,
@@ -324,8 +324,8 @@ impl AMQPTarget {
         ))?;
 
         let confirm = amqpBlock(ch.basic_publish(
-            &self.args.Exchange,
-            &self.args.RoutingKey,
+            self.args.Exchange.as_str().into(),
+            self.args.RoutingKey.as_str().into(),
             lapin::options::BasicPublishOptions { mandatory: self.args.Mandatory, immediate: self.args.Immediate },
             &data,
             lapin::BasicProperties::default()
@@ -356,7 +356,7 @@ impl AMQPTarget {
         let (ch, confirms) = self.channel()?;
         // defer ch.Close()
         let r = self.send(eventData, &ch, confirms);
-        let _ = amqpBlock(ch.close(200, "OK"));
+        let _ = amqpBlock(ch.close(200, "OK".into()));
         r
     }
 
@@ -384,7 +384,7 @@ impl AMQPTarget {
             // Delete the event from store.
             self.store.as_ref().unwrap().Del(&key)
         })();
-        let _ = amqpBlock(ch.close(200, "OK"));
+        let _ = amqpBlock(ch.close(200, "OK".into()));
         r
     }
 
@@ -392,7 +392,7 @@ impl AMQPTarget {
     pub fn Close(&self) -> Result<()> {
         let _ = self.quitCh.cancel(); // close(target.quitCh)
         if let Some(conn) = self.conn.lock().unwrap().as_ref() {
-            return amqpBlock(conn.close(200, "OK")).map_err(|e| e.into());
+            return amqpBlock(conn.close(200, "OK".into())).map_err(|e| e.into());
         }
         Ok(())
     }

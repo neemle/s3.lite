@@ -4,7 +4,7 @@ use parking_lot::Mutex;
 type Painter = fn(&str) -> String;
 
 // TurnOn/TurnOff flip a process-wide switch: tests that touch it run one at a time.
-static SWITCH: Mutex<()> = parking_lot::const_mutex(());
+static SWITCH: Mutex<()> = parking_lot::Mutex::new(());
 
 #[test]
 fn paint_if_wraps_text_in_sgr_sequences_only_when_enabled() {

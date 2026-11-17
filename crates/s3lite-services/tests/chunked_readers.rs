@@ -2,6 +2,7 @@
 //! the decoded bytes for every read-buffer size, the chunk-signature chain checked against an independent signer,
 //! sticky errors, truncation, malformed framing and trailers.
 #![allow(non_snake_case)]
+use hmac::KeyInit as _;
 use hmac::{Hmac, Mac};
 use s3lite_auth::auth::Credentials;
 use s3lite_services::cmd::*;

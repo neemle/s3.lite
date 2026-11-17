@@ -23,8 +23,8 @@ impl Reader {
 
 /// New returns a new random reader, seeded from the system.
 pub fn New() -> Reader {
-    use rand::RngCore;
-    NewSeeded(rand::thread_rng().next_u64())
+    use rand::Rng;
+    NewSeeded(rand::rng().next_u64())
 }
 
 /// NewSeeded returns a reader that produces the same byte stream for the same seed (a zero seed, which would

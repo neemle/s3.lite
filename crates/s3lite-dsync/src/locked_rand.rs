@@ -4,7 +4,7 @@ use super::*;
 use crate::prelude::*;
 
 use parking_lot::Mutex as PMutex;
-use rand::{RngCore, SeedableRng};
+use rand::{Rng, SeedableRng};
 
 // lockedRandSource provides protected rand source, implements rand.Source interface.
 pub struct lockedRandSource {
@@ -41,20 +41,21 @@ impl lockedRandSource {
 }
 
 // Lets `rand.New(&lockedRandSource{..})` be expressed as `&mut &lockedRandSource` used as an RngCore.
-impl RngCore for &lockedRandSource {
-    fn next_u32(&mut self) -> u32 {
-        (self.Int63() >> 31) as u32
+impl rand::TryRng for &lockedRandSource {
+    type Error = std::convert::Infallible;
+
+    fn try_next_u32(&mut self) -> std::result::Result<u32, Self::Error> {
+        Ok((self.Int63() >> 31) as u32)
     }
-    fn next_u64(&mut self) -> u64 {
+
+    fn try_next_u64(&mut self) -> std::result::Result<u64, Self::Error> {
         let _g = self.lk.lock();
-        unsafe { (*self.src.get()).next_u64() }
+        Ok(unsafe { (*self.src.get()).next_u64() })
     }
-    fn fill_bytes(&mut self, dest: &mut [u8]) {
+
+    fn try_fill_bytes(&mut self, dest: &mut [u8]) -> std::result::Result<(), Self::Error> {
         let _g = self.lk.lock();
-        unsafe { (*self.src.get()).fill_bytes(dest) }
-    }
-    fn try_fill_bytes(&mut self, dest: &mut [u8]) -> std::result::Result<(), rand::Error> {
-        self.fill_bytes(dest);
+        unsafe { (*self.src.get()).fill_bytes(dest) };
         Ok(())
     }
 }

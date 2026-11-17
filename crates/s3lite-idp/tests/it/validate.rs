@@ -77,7 +77,7 @@ async fn an_expired_token_is_rejected_after_one_jwks_refresh() {
 async fn a_key_rotation_is_picked_up_on_the_first_unknown_kid() {
     let _e = clean();
     let (idp, o) = setup("").await;
-    let rotated = p256::ecdsa::SigningKey::random(&mut rand::rngs::OsRng);
+    let rotated = <p256::ecdsa::SigningKey as p256::elliptic_curve::Generate>::generate_from_rng(&mut rand::rng());
     let m = jwt_with(&rotated, "k2", claims(json!("cid")));
     // not published yet: unknown kid, still unknown after the refresh
     let e = validate(&o, &m, "", "").await.0.unwrap_err().to_string();
@@ -100,7 +100,7 @@ fn jwt_with(sk: &p256::ecdsa::SigningKey, kid: &str, claims: Value) -> String {
 async fn a_token_signed_by_another_key_under_a_known_kid_is_rejected() {
     let _e = clean();
     let (_idp, o) = setup("").await;
-    let attacker = p256::ecdsa::SigningKey::random(&mut rand::rngs::OsRng);
+    let attacker = <p256::ecdsa::SigningKey as p256::elliptic_curve::Generate>::generate_from_rng(&mut rand::rng());
     let tok = jwt_with(&attacker, "k1", claims(json!("cid")));
     assert!(validate(&o, &tok, "", "").await.0.is_err());
 }

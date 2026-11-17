@@ -120,7 +120,7 @@ pub fn restoreNeutralRevision(ver: &xlMetaV2ShallowVersion, metaV: u8) -> (revis
     }
     let mut o = (**v.ObjectV2.as_ref().unwrap()).clone();
     for k in restoreFieldKeys.iter() {
-        o.MetaUser.remove(*k);
+        o.MetaUser.swap_remove(*k);
         o.MetaSys.remove(*k);
     }
     v.ObjectV2 = Some(Box::new(o));

@@ -5,7 +5,7 @@ use crate::prelude::*;
 use chrono::{DateTime, Utc};
 use once_cell::sync::Lazy;
 use parking_lot::RwLock as RWMutex;
-use rand::Rng;
+use rand::RngExt;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::madmin;

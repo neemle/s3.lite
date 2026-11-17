@@ -3,7 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use once_cell::sync::Lazy;
 use parking_lot::Mutex as PMutex;
-use rand::Rng;
+use rand::RngExt;
 use tokio::sync::mpsc::unbounded_channel;
 use tokio_util::sync::CancellationToken;
 use super::*;
@@ -279,7 +279,7 @@ impl DRWMutex {
             while !releaseAll(&ctx, &clnt, tolerance, &owner, &mut locks, isReadLock, &restClnts, &names).await {
                 let f: f64 = {
                     let mut r = &*rng;
-                    r.gen::<f64>()
+                    r.random::<f64>()
                 };
                 tokio::time::sleep(Duration::from_nanos((f * retryMin.as_nanos() as f64) as u64)).await;
                 if started.elapsed() > clnt.Timeouts.UnlockCall {
@@ -332,7 +332,7 @@ impl DRWMutex {
             while !releaseAll(&ctx, &clnt, tolerance, &owner, &mut locks, isReadLock, &restClnts, &names).await {
                 let f: f64 = {
                     let mut r = &*rng;
-                    r.gen::<f64>()
+                    r.random::<f64>()
                 };
                 tokio::time::sleep(Duration::from_nanos((f * retryMin.as_nanos() as f64) as u64)).await;
                 // If we have been waiting for more than the force unlock timeout, return

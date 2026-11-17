@@ -4,7 +4,7 @@ use crate::prelude::*;
 use std::future::Future;
 use std::sync::atomic::{AtomicI32, AtomicI64, AtomicU64, Ordering};
 use arc_swap::{ArcSwap, ArcSwapOption};
-use rand::{Rng, SeedableRng};
+use rand::{RngExt, SeedableRng};
 use once_cell::sync::Lazy;
 use crate::madmin;
 use s3lite_ctx::Ctx;

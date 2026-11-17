@@ -227,7 +227,7 @@ impl ObjectLegalHold {
             match reader.read_event()? {
                 quick_xml::events::Event::Eof => break,
                 quick_xml::events::Event::Start(se) => {
-                    let name = String::from_utf8_lossy(se.local_name().as_ref()).to_string();
+                    let name = se.local_name().as_ref().to_string();
                     if first {
                         first = false;
                         match name.as_str() {

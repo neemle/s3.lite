@@ -82,11 +82,11 @@ fn legacy_json(algorithm: &str, iv: &[u8], nonce: &[u8], bytes: &[u8]) -> Vec<u8
 #[tokio::test]
 async fn legacy_json_ciphertexts_with_aes_still_decrypt() {
     let (iv, nonce) = ([3u8; 16], [4u8; 12]);
-    let mut prf = <Hmac<Sha256> as Mac>::new_from_slice(&KEY).unwrap();
+    let mut prf = <Hmac<Sha256> as hmac::KeyInit>::new_from_slice(&KEY).unwrap();
     prf.update(&iv);
     let sealing = prf.finalize().into_bytes();
     let aad = ctx(&[("a", "b")]).MarshalText().unwrap();
-    let ct = aes_gcm::Aes256Gcm::new_from_slice(&sealing).unwrap().encrypt(aes_gcm::Nonce::from_slice(&nonce), Payload { msg: &[0x5au8; 32], aad: &aad }).unwrap();
+    let ct = aes_gcm::Aes256Gcm::new_from_slice(&sealing).unwrap().encrypt(&aes_gcm::Nonce::try_from(&nonce[..]).unwrap(), Payload { msg: &[0x5au8; 32], aad: &aad }).unwrap();
     let json = legacy_json("AES-256-GCM-HMAC-SHA-256", &iv, &nonce, &ct);
     assert_eq!(decrypt(&builtin(), &json, ctx(&[("a", "b")])).await.unwrap(), vec![0x5au8; 32]);
     assert!(decrypt(&builtin(), &json, Context::default()).await.is_err());
@@ -96,9 +96,9 @@ async fn legacy_json_ciphertexts_with_aes_still_decrypt() {
 async fn legacy_json_ciphertexts_with_chacha_still_decrypt() {
     use chacha20poly1305::ChaCha20Poly1305;
     let (iv, nonce) = ([5u8; 16], [6u8; 12]);
-    let sealing = chacha20::hchacha::<chacha20::cipher::consts::U10>((&KEY).into(), (&iv).into());
+    let sealing = chacha20::hchacha::<chacha20::R20>((&KEY).into(), (&iv).into());
     let aad = Context::default().MarshalText().unwrap();
-    let ct = ChaCha20Poly1305::new_from_slice(sealing.as_slice()).unwrap().encrypt(chacha20poly1305::Nonce::from_slice(&nonce), Payload { msg: &[0x6bu8; 32], aad: &aad }).unwrap();
+    let ct = ChaCha20Poly1305::new_from_slice(sealing.as_slice()).unwrap().encrypt(&chacha20poly1305::Nonce::try_from(&nonce[..]).unwrap(), Payload { msg: &[0x6bu8; 32], aad: &aad }).unwrap();
     let json = legacy_json("ChaCha20Poly1305", &iv, &nonce, &ct);
     assert_eq!(decrypt(&builtin(), &json, Context::default()).await.unwrap(), vec![0x6bu8; 32]);
 }
@@ -118,7 +118,7 @@ async fn malformed_legacy_json_is_a_decrypt_error() {
 async fn mac_is_hmac_sha256_of_the_message() {
     let k = builtin();
     let got = k.MAC(&mut MACRequest { Message: b"message".to_vec(), ..Default::default() }).await.unwrap();
-    let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(&KEY).unwrap();
+    let mut mac = <Hmac<Sha256> as hmac::KeyInit>::new_from_slice(&KEY).unwrap();
     mac.update(b"message");
     assert_eq!(got, mac.finalize().into_bytes().to_vec());
 }

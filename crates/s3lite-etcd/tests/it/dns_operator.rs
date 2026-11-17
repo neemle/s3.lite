@@ -1,4 +1,5 @@
 //! `internal::config::dns` operator store (Kubernetes operator webhook) against an in-process HTTP server.
+use hmac::KeyInit as _;
 use crate::gateway::Webhook;
 use base64::Engine as _;
 use hmac::{Hmac, Mac};

@@ -1,5 +1,6 @@
 //! PORT OF go-src/internal/kms/secret-key.go (312 lines)
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use rand::TryRng as _;
 use super::*;
 use crate::prelude::*;
 
@@ -26,7 +27,7 @@ use aes_gcm::aead::{Aead, KeyInit, Payload};
 use aes_gcm::{Aes256Gcm, Nonce};
 use base64::Engine;
 use hmac::{Hmac, Mac};
-use rand::RngCore;
+use rand::Rng;
 use sha2::Sha256; // TODO(port): Go uses internal/hash/sha256 (SIMD wrapper); plain sha2 here
 use super::conn::conn;
 use crate::kms_go::kms as kmsgo; // TODO(port): kms-go/kms
@@ -35,7 +36,7 @@ use crate::internal::madmin;
 // sioutil.Random(n)
 fn sioutil_Random(n: usize) -> Result<Vec<u8>> {
     let mut b = vec![0u8; n];
-    rand::rngs::OsRng.fill_bytes(&mut b);
+    rand::rngs::SysRng.try_fill_bytes(&mut b).expect("operating system randomness");
     Ok(b)
 }
 
@@ -140,7 +141,7 @@ impl conn for secretKey {
         let random = sioutil_Random(randSize)?;
         let (iv, nonce) = (&random[..16], &random[16..]);
 
-        let mut prf = <Hmac<Sha256> as Mac>::new_from_slice(&s.key)?;
+        let mut prf = <Hmac<Sha256> as hmac::KeyInit>::new_from_slice(&s.key)?;
         prf.update(iv);
         let key = prf.finalize().into_bytes().to_vec();
 
@@ -148,7 +149,7 @@ impl conn for secretKey {
 
         let plaintext = sioutil_Random(32)?;
         let mut ciphertext = aead
-            .encrypt(Nonce::from_slice(nonce), Payload { msg: &plaintext, aad: &associatedData })
+            .encrypt(&Nonce::try_from(nonce).map_err(anyhow::Error::new)?, Payload { msg: &plaintext, aad: &associatedData })
             .map_err(|e| anyhow!("{}", e))?; // aes_gcm::Error does not implement std::error::Error
         ciphertext.extend_from_slice(&random);
         Ok(DEK {
@@ -186,25 +187,24 @@ impl conn for secretKey {
 
         let plaintext: Vec<u8>;
         if keyType == kmsgo::AES256 {
-            let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(&s.key)?;
+            let mut mac = <Hmac<Sha256> as hmac::KeyInit>::new_from_slice(&s.key)?;
             mac.update(iv);
             let sealingKey = mac.finalize().into_bytes().to_vec();
 
             let aead = Aes256Gcm::new_from_slice(&sealingKey).map_err(anyhow::Error::new)?;
-            plaintext = match aead.decrypt(Nonce::from_slice(nonce), Payload { msg: ciphertext, aad: &associatedData }) {
+            plaintext = match aead.decrypt(&Nonce::try_from(nonce).map_err(anyhow::Error::new)?, Payload { msg: ciphertext, aad: &associatedData }) {
                 Ok(p) => p,
                 Err(_) => return Err(ErrDecrypt.into()),
             };
         } else if keyType == kmsgo::ChaCha20 {
             use chacha20poly1305::{ChaCha20Poly1305, KeyInit as _};
             // chacha20.HChaCha20(s.key, iv)
-            let sealingKey = chacha20::hchacha::<chacha20::cipher::consts::U10>(
-                chacha20::cipher::generic_array::GenericArray::from_slice(&s.key),
-                chacha20::cipher::generic_array::GenericArray::from_slice(iv),
-            );
+            let hKey = chacha20poly1305::aead::array::Array::try_from(&s.key[..]).map_err(anyhow::Error::new)?;
+            let hIv = chacha20poly1305::aead::array::Array::try_from(iv).map_err(anyhow::Error::new)?;
+            let sealingKey = chacha20::hchacha::<chacha20::R20>(&hKey, &hIv);
             let aead = ChaCha20Poly1305::new_from_slice(sealingKey.as_slice()).map_err(anyhow::Error::new)?;
             plaintext = match aead.decrypt(
-                chacha20poly1305::Nonce::from_slice(nonce),
+                &chacha20poly1305::Nonce::try_from(nonce).map_err(anyhow::Error::new)?,
                 Payload { msg: ciphertext, aad: &associatedData },
             ) {
                 Ok(p) => p,
@@ -219,7 +219,7 @@ impl conn for secretKey {
     // MAC generate hmac for the request
     async fn MAC(&self, req: &MACRequest) -> Result<Vec<u8>> {
         let s = self;
-        let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(&s.key)?;
+        let mut mac = <Hmac<Sha256> as hmac::KeyInit>::new_from_slice(&s.key)?;
         mac.update(&req.Message);
         Ok(mac.finalize().into_bytes().to_vec())
     }

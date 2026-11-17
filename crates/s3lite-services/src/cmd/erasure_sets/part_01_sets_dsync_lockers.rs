@@ -12,7 +12,7 @@ use crate::pkg::console;
 use crate::pkg::sync::errgroup;
 use once_cell::sync::Lazy;
 use parking_lot::RwLock as RWMutex;
-use rand::Rng;
+use rand::RngExt;
 use tokio::sync::mpsc;
 use chrono::{DateTime, Utc};
 use siphasher::sip::SipHasher24;
@@ -301,7 +301,7 @@ impl erasureSets {
     // the set topology, this monitoring happens at a given monitoring interval.
     pub async fn monitorAndConnectEndpoints(self: Arc<Self>, ctx: Ctx, monitorInterval: Duration) {
         let s = &self;
-        let jitter = rand::thread_rng().gen::<f64>();
+        let jitter = rand::rng().random::<f64>();
 
         tokio::time::sleep(Duration::from_secs_f64(jitter)).await;
 

@@ -6,7 +6,7 @@ use std::sync::Arc;
 use const_format::concatcp;
 use crate::vendor::net_http::{Header, HeaderMap};
 use once_cell::sync::Lazy;
-use rand::{Rng, RngCore, SeedableRng};
+use rand::{RngExt, Rng, SeedableRng};
 use crate::internal::config::compress;
 use crate::internal::config::dns;
 use crate::internal::config::storageclass;
@@ -107,13 +107,11 @@ fn compressWriterOptions(encrypted: bool) -> Vec<s2::WriterOption> {
     if encrypted {
         // The values used for padding are not a security concern,
         // but we choose pseudo-random numbers instead of just zeros.
-        let rng = rand::rngs::StdRng::seed_from_u64(
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_nanos() as u64)
-                .unwrap_or(0),
-        );
-        let mut o = vec![s2::WriterPadding(compPadEncrypted), s2::WriterPaddingSrc(rng)];
+        let seed = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos() as u64)
+            .unwrap_or(0);
+        let mut o = vec![s2::WriterPadding(compPadEncrypted), s2::WriterPaddingSeed(seed)];
         o.extend(compressOpts.iter().cloned());
         opts = o;
     }
@@ -188,7 +186,7 @@ pub async fn compressSelfTest() {
     let mut rng = rand::rngs::StdRng::seed_from_u64(0);
     for i in 0..data.len() {
         // Generate compressible stream...
-        data[i] = (rng.gen::<u64>() & 3) as u8;
+        data[i] = (rng.random::<u64>() & 3) as u8;
     }
     let failOnErr = |err: Result<()>| {
         if let Err(err) = err {

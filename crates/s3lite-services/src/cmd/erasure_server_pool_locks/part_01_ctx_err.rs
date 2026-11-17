@@ -3,7 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use std::sync::atomic::{AtomicI32, Ordering};
 use once_cell::sync::Lazy;
-use rand::Rng;
+use rand::RngExt;
 use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use crate::s3_client::pkg::set;
@@ -289,7 +289,7 @@ pub async fn getNSLocks(ctx: &Ctx, locks: Vec<nsLockRequest<'_>>, timeout: &dyna
                 lk.RUnlock(lkctx);
             }
         }
-        let pause = Duration::from_nanos(rand::thread_rng().gen_range(0..nsLockRetryWait.as_nanos() as u64)) + Duration::from_millis(1);
+        let pause = Duration::from_nanos(rand::rng().random_range(0..nsLockRetryWait.as_nanos() as u64)) + Duration::from_millis(1);
         if deadline.saturating_duration_since(std::time::Instant::now()) <= pause {
             timeout.LogFailure();
             return Err(Error::from(OperationTimedOut {}));

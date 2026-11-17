@@ -270,7 +270,7 @@ impl erasureObjects {
                     return Err(anyhow!("not enough drives (found={}, healing={}, total={}) are available to heal `{}`", disks.len(), healing, er.setDriveCount, tracker.disk().unwrap().String()));
                 }
 
-                disks.shuffle(&mut rand::thread_rng());
+                disks.shuffle(&mut rand::rng());
 
                 let filterLifecycle: Arc<dyn Fn(String, String, FileInfo) -> BoxFuture<'static, bool> + Send + Sync> = {
                     let lc = lc.clone();

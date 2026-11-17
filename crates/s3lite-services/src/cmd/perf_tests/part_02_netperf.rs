@@ -5,7 +5,7 @@ use std::io::Read;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 use chrono::{DateTime, Utc};
-use rand::RngCore;
+use rand::Rng;
 use s3lite_ctx::Ctx;
 use s3lite_rpc_client::gob;
 use crate::domain::kernel::units;
@@ -22,7 +22,7 @@ use super::*;
 pub async fn netperf(app: &'static AppState, ctx: &Ctx, duration: Duration) -> madmin::NetperfNodeResult {
     let mut r = netperfReader { n: AtomicU64::new(0), eof: tokio_util::sync::CancellationToken::new(), buf: Vec::new() };
     r.buf = vec![0u8; 128 * units::KIB as usize];
-    rand::thread_rng().fill_bytes(&mut r.buf);
+    rand::rng().fill_bytes(&mut r.buf);
     let r = Arc::new(r);
 
     let mut connectionsPerPeer = 16;
@@ -82,7 +82,7 @@ pub async fn netperf(app: &'static AppState, ctx: &Ctx, duration: Duration) -> m
 pub async fn siteNetperf(app: &'static AppState, ctx: &Ctx, duration: Duration) -> madmin::SiteNetPerfNodeResult {
     let mut r = netperfReader { n: AtomicU64::new(0), eof: tokio_util::sync::CancellationToken::new(), buf: Vec::new() };
     r.buf = vec![0u8; 128 * units::KIB as usize];
-    rand::thread_rng().fill_bytes(&mut r.buf);
+    rand::rng().fill_bytes(&mut r.buf);
     let r = Arc::new(r);
 
     let clusterInfos = match app.repl.site_replication_sys.GetClusterInfo().await {

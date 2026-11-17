@@ -15,116 +15,118 @@ futures = "0.3"
 async-trait = "0.1"
 bytes = "1"
 anyhow = "1"
-thiserror = "1"
+thiserror = "2"
 serde = "1"
 serde_json = "1"
-serde_yaml_ng = "=0.10.0"
+serde_yaml_ng = "0.10"
 rmp-serde = "1"
 rmpv = "1"
-quick-xml = "0.36"
+quick-xml = "0.42"
 http = "1"
 hyper = "1"
 hyper-util = "0.1"
 http-body-util = "0.1"
-axum = "0.7"
+axum = "0.8"
 tower = "0.5"
-reqwest = { version = "0.12", default-features = false }
+reqwest = { version = "0.13", default-features = false }
 tokio-rustls = "0.26"
-socket2 = "0.5"
+socket2 = "0.6"
 rustls = "0.23"
 url = "2"
 percent-encoding = "2"
 mime = "0.3"
-sha1 = "0.10"
-sha2 = "0.10"
-md-5 = "0.10"
-hmac = "0.12"
+sha1 = "0.11"
+sha2 = "0.11"
+# RustCrypto rsa 0.9 (the newest rsa that is two weeks old) builds on digest 0.10: its signature hashes come from sha2 0.10 until rsa 0.10 passes the age rule (2026-11-22)
+sha2-rsa09 = { package = "sha2", version = "0.10", features = ["oid"] }
+md-5 = "0.11"
+hmac = "0.13"
 crc32fast = "1"
 crc32c = "0.6"
 crc64fast-nvme = "1"
 xxhash-rust = "0.8"
 highway = "1"
-aes-gcm = "0.10"
-chacha20poly1305 = "0.10"
-argon2 = "0.5"
-rand = "0.8"
-base64 = "0.22"
+aes-gcm = "0.11"
+chacha20poly1305 = "0.11"
+argon2 = "0.6"
+rand = "0.10"
+base64 = "0.23"
 hex = "0.4"
 uuid = "1"
 chrono = "0.4"
 regex = "1"
 once_cell = "1"
-parking_lot = "0.12"
+parking_lot = "0.13"
 dashmap = "6"
 arc-swap = "1"
 tracing = "0.1"
 clap = { version = "4", features = ["derive", "env", "string"] }
 reed-solomon-erasure = "6"
-zstd = "0.13"
+zstd = "0.14"
 flate2 = "1"
-lz4_flex = "0.11"
-tar = "=0.4.45"
-zip = { version = "=7.3.0", default-features = false, features = ["deflate-flate2"] }
+lz4_flex = "0.14"
+tar = "0.4"
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 libc = "0.2"
 indexmap = "2"
 glob = "0.3"
 ipnet = "2"
-governor = "0.8"
-parquet = { version = "53", default-features = false }
+governor = "0.10"
+parquet = { version = "60", default-features = false }
 scopeguard = "1"
 const_format = "0.2"
 rmp = "0.8"
 siphasher = "1"
 serde-big-array = "0.5"
-dirs = "5"
-bzip2 = "0.4"
-bytesize = "1"
+dirs = "7"
+bzip2 = "0.6"
+bytesize = "2"
 humantime = "2"
 num-traits = "0.2"
-num-bigint = "0.4"
+num-bigint = "0.5"
 num_cpus = "1"
-which = "6"
-if-addrs = "0.13"
+which = "8"
+if-addrs = "0.15"
 crossbeam-channel = "0.5"
 subtle = "2"
-digest = "0.10"
-chacha20 = "0.9"
+digest = "0.11"
+chacha20 = "0.10"
 rsa = "0.9"
-pem = "3"
-rustls-pemfile = "2"
-x509-parser = "0.16"
-lapin = "2"
-rumqttc = "0.24"
-async-nats = "0.37"
-mysql = "25"
+pem = "4"
+x509-parser = "0.18"
+lapin = "4"
+rumqttc = "0.25"
+async-nats = "0.51"
+mysql = "28"
 tokio-postgres = "0.7"
-redis = "0.27"
-ed25519-dalek = "2"
-p256 = { version = "=0.13.2", default-features = false }
-p384 = { version = "=0.13.1", default-features = false }
-p521 = { version = "=0.13.3", default-features = false }
-sha3 = "=0.10.8"
+redis = "1"
+ed25519-dalek = "3"
+p256 = { version = "0.14", default-features = false }
+p384 = { version = "0.14", default-features = false }
+p521 = { version = "0.14", default-features = false }
+sha3 = "0.12"
 stringprep = "0.1"
-aes = "0.8"
-cbc = "0.1"
-des = "0.8"
-jsonwebtoken = "9"
-blake2 = "0.10"
+aes = "0.9"
+cbc = "0.2"
+des = "0.9"
+jsonwebtoken = { version = "11", default-features = false, features = ["aws_lc_rs", "use_pem"] }
+blake2 = "0.11"
 rustls-native-certs = "0.8"
-russh = "=0.63.1"
-russh-sftp = "=3.0.1"
-libunftp = { version = "=0.24.0", default-features = false, features = ["aws_lc_rs"] }
-unftp-core = "=0.1.0"
-object_store = { version = "=0.14.2", default-features = false, features = ["azure", "gcp"] }
-etcd-client = { version = "=0.21.1", default-features = false, features = ["tls-aws-lc"] }
-rskafka = { version = "=0.6.0", default-features = false, features = ["transport-tls", "compression-gzip", "compression-lz4", "compression-snappy", "compression-zstd"] }
-procfs = "0.17"
-minisign-verify = "=0.3.0"
-self-replace = "=1.5.1"
-multer = "=3.1.0"
-mime_guess = "=2.0.5"
-sysinfo = { version = "=0.36.1", default-features = false, features = ["system"] }
-sd-notify = "0.4"
+rustls-pki-types = "1"
+russh = "0.65"
+russh-sftp = "3.0.1"
+libunftp = { version = "0.24.0", default-features = false, features = ["aws_lc_rs"] }
+unftp-core = "0.1.0"
+object_store = { version = "0.14.2", default-features = false, features = ["azure", "gcp"] }
+etcd-client = { version = "0.21.1", default-features = false, features = ["tls-aws-lc"] }
+rskafka = { version = "0.6.0", default-features = false, features = ["transport-tls", "compression-gzip", "compression-lz4", "compression-snappy", "compression-zstd"] }
+procfs = "0.18"
+minisign-verify = "0.3"
+self-replace = "1"
+multer = "3"
+mime_guess = "2"
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }
+sd-notify = "0.5"
 terminal_size = "0.4"
 xattr = "1"
 
@@ -134,6 +136,7 @@ license.workspace = true
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+publish = false
 
 [[bin]]
 name = "s3lite"
@@ -184,7 +187,7 @@ serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
 rmpv = { workspace = true }
 quick-xml = { workspace = true, features = ["serialize"] }
 http = { workspace = true }
-reqwest = { workspace = true, features = ["rustls-tls", "stream", "json"] }
+reqwest = { workspace = true, features = ["rustls", "stream", "json"] }
 rustls = { workspace = true }
 url = { workspace = true }
 sha2 = { workspace = true, features = ["oid"] }

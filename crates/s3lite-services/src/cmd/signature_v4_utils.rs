@@ -1,5 +1,6 @@
 //! PORT OF go-src/cmd/signature-v4-utils.go (315 lines)
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+use hmac::KeyInit as _;
 use super::*;
 use crate::prelude::*;
 
@@ -192,7 +193,7 @@ pub async fn checkKeyValidWith(auth: &AuthCtx<'_>, r: &http::Request, accessKey:
 
 // sumHMAC calculate hmac between two input byte array.
 pub fn sumHMAC(key: &[u8], data: &[u8]) -> Vec<u8> {
-    let mut hash = <Hmac<sha2::Sha256> as Mac>::new_from_slice(key).unwrap();
+    let mut hash = <Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(key).unwrap();
     hash.update(data);
     hash.finalize().into_bytes().to_vec()
 }

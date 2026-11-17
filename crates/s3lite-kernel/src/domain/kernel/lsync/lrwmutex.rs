@@ -3,7 +3,7 @@
 use super::*;
 use crate::prelude::*;
 
-use rand::Rng;
+use rand::RngExt;
 use tokio_util::sync::CancellationToken;
 
 // State guarded by LRWMutex.mu (Go keeps these as plain fields next to mu).
@@ -146,7 +146,7 @@ impl LRWMutex {
             if self.lock(&attempt) {
                 return true;
             }
-            let d = Duration::from_secs_f64(rand::thread_rng().gen::<f64>() * lockRetryInterval.as_secs_f64());
+            let d = Duration::from_secs_f64(rand::rng().random::<f64>() * lockRetryInterval.as_secs_f64());
             tokio::select! {
                 _ = retryCtx.cancelled() => {
                     return false;

@@ -122,17 +122,17 @@ fn dare_header(cipher: u8, payload: usize) -> Vec<u8> {
 }
 
 fn seal(key: &[u8], cipher: u8, plain: &[u8]) -> Vec<u8> {
-    use aes_gcm::aead::{generic_array::GenericArray, Aead, KeyInit, Payload};
+    use aes_gcm::aead::{array::Array, Aead, KeyInit, Payload};
     use hmac::{Hmac, Mac};
-    let mut mac = <Hmac<sha2::Sha256> as Mac>::new_from_slice(key).unwrap();
+    let mut mac = <Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(key).unwrap();
     mac.update(b"SSE-etag");
     let dek = mac.finalize().into_bytes();
     let header = dare_header(cipher, plain.len());
-    let nonce = GenericArray::from_slice(&header[4..16]);
+    let nonce = Array::try_from(&header[4..16]).unwrap();
     let msg = Payload { msg: plain, aad: &header[0..4] };
     let sealed = match cipher {
-        0 => aes_gcm::Aes256Gcm::new_from_slice(&dek).unwrap().encrypt(nonce, msg).unwrap(),
-        _ => chacha20poly1305::ChaCha20Poly1305::new_from_slice(&dek).unwrap().encrypt(nonce, msg).unwrap(),
+        0 => aes_gcm::Aes256Gcm::new_from_slice(&dek).unwrap().encrypt(&nonce, msg).unwrap(),
+        _ => chacha20poly1305::ChaCha20Poly1305::new_from_slice(&dek).unwrap().encrypt(&nonce, msg).unwrap(),
     };
     [header, sealed].concat()
 }

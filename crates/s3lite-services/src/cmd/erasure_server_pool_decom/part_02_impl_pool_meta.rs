@@ -3,7 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use s3lite_rt::supervisor::spawn_supervised;
 use chrono::{DateTime, Utc};
-use rand::Rng;
+use rand::RngExt;
 use tokio::io::AsyncReadExt;
 use s3lite_ctx::Ctx;
 use crate::madmin;
@@ -300,7 +300,7 @@ impl erasureServerPools {
                         }
                         if configRetriableErrors(Some(&err)) {
                             decomLogIf(&ctx, Some(&anyhow!("Unable to resume decommission of pools {:?}: {}: retrying..", pools, err)), &[]);
-                            let jitter = rand::thread_rng().gen::<f64>();
+                            let jitter = rand::rng().random::<f64>();
                             tokio::time::sleep(Duration::from_secs(1) + Duration::from_secs_f64(jitter * 5.0)).await;
                             continue;
                         }

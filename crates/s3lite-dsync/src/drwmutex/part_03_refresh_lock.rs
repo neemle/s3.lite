@@ -3,7 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use once_cell::sync::Lazy;
 use parking_lot::Mutex as PMutex;
-use rand::Rng;
+use rand::RngExt;
 use tokio::sync::mpsc::unbounded_channel;
 use tokio_util::sync::CancellationToken;
 use super::*;

@@ -121,12 +121,12 @@ pub(super) fn read_elem<R: std::io::BufRead>(reader: &mut Reader<R>, name: Strin
         buf.clear();
         match reader.read_event_into(buf)? {
             Event::Start(e) => {
-                let n = String::from_utf8_lossy(e.local_name().as_ref()).to_string();
+                let n = e.local_name().as_ref().to_string();
                 let mut b2 = Vec::new();
                 el.children.push(read_elem(reader, n, &mut b2, depth + 1)?);
             }
             Event::Empty(e) => {
-                let n = String::from_utf8_lossy(e.local_name().as_ref()).to_string();
+                let n = e.local_name().as_ref().to_string();
                 el.children.push(XElem {
                     name: n,
                     text: String::new(),
@@ -134,8 +134,9 @@ pub(super) fn read_elem<R: std::io::BufRead>(reader: &mut Reader<R>, name: Strin
                 });
             }
             Event::End(_) => return Ok(el),
-            Event::Text(t) => el.text.push_str(&t.unescape()?),
-            Event::CData(t) => el.text.push_str(&String::from_utf8_lossy(&t.into_inner())),
+            Event::Text(t) => el.text.push_str(&t.into_inner()),
+            Event::GeneralRef(r) => el.text.push_str(&s3lite_gostd::vendor::xmlref::ref_text(&r).map_err(|e| anyhow!(e))?),
+            Event::CData(t) => el.text.push_str(&t.into_inner()),
             Event::Eof => return Err(anyhow!("XML syntax error: unexpected EOF")),
             _ => {}
         }
@@ -205,13 +206,13 @@ fn read_config_xml<R: std::io::BufRead>(decoder: &mut Reader<R>, buf: &mut Vec<u
         buf.clear();
         match decoder.read_event_into(buf)? {
             Event::Start(e) => {
-                let n = String::from_utf8_lossy(e.local_name().as_ref()).to_string();
+                let n = e.local_name().as_ref().to_string();
                 let mut b2 = Vec::new();
                 let el = read_elem(decoder, n, &mut b2, 1)?;
                 return config_xml_from_elem(&el);
             }
             Event::Empty(e) => {
-                let n = String::from_utf8_lossy(e.local_name().as_ref()).to_string();
+                let n = e.local_name().as_ref().to_string();
                 if n != "CORSConfiguration" {
                     return Err(anyhow!("expected element type <CORSConfiguration> but have <{}>", n));
                 }
@@ -280,7 +281,7 @@ fn expect_document_end<R: std::io::BufRead>(decoder: &mut Reader<R>, buf: &mut V
             Event::Eof => return Ok(()),
             Event::Text(t) => {
                 // xml.CharData
-                if t.unescape()?.trim() != "" {
+                if t.into_inner().trim() != "" {
                     return Err(anyhow!("unexpected XML content after CORSConfiguration"));
                 }
             }

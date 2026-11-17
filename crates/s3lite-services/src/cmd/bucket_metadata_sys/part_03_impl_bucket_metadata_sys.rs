@@ -5,7 +5,7 @@ use s3lite_rt::supervisor::spawn_supervised;
 use chrono::{DateTime, Utc};
 use once_cell::sync::Lazy;
 use parking_lot::RwLock as RWMutex;
-use rand::Rng;
+use rand::RngExt;
 use s3lite_ctx::Ctx;
 use crate::madmin;
 use crate::s3_client::pkg::set;
@@ -96,7 +96,7 @@ impl BucketMetadataSys {
             async move {
                 // Sleep and stagger to avoid blocked CPU and thundering
                 // herd upon start up sequence.
-                let r: u64 = rand::thread_rng().gen_range(0..Duration::from_millis(100).as_nanos() as u64);
+                let r: u64 = rand::rng().random_range(0..Duration::from_millis(100).as_nanos() as u64);
                 tokio::time::sleep(Duration::from_millis(25) + Duration::from_nanos(r)).await;
 
                 let _ = objAPI.HealBucket(ctx, &buckets[index], madmin::HealOpts { Recreate: true, ..Default::default() }).await;

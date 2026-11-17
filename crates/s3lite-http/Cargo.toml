@@ -33,9 +33,8 @@ libc = { workspace = true }
 parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
 rand = { workspace = true }
 regex = { workspace = true }
-reqwest = { workspace = true, features = ["rustls-tls", "stream", "json"] }
+reqwest = { workspace = true, features = ["rustls", "stream", "json"] }
 rustls = { workspace = true }
-rustls-pemfile = { workspace = true }
 serde = { workspace = true, features = ["derive", "rc"] }
 socket2 = { workspace = true, features = ["all"] }
 tokio = { workspace = true, features = ["full"] }

@@ -49,8 +49,8 @@ pub async fn Encrypt(k: &kms::KMS, plaintext: Box<dyn Read + Send>, ctx: &kms::C
     let stream = algorithm.Stream(&key.Plaintext)?;
     let mut nonce = vec![0u8; stream.NonceSize()];
     {
-        use rand::RngCore;
-        rand::thread_rng().fill_bytes(&mut nonce);
+        use rand::Rng;
+        rand::rng().fill_bytes(&mut nonce);
     }
 
     const MaxMetadataSize: usize = 1 << 20; // max. size of the metadata
