@@ -125,7 +125,7 @@ pub fn getTLSConfig(app: App) -> Result<(Vec<Vec<u8>>, Option<certs::Manager>, b
             continue;
         }
         if let Err(err) = manager.AddCertificate(&certFile, &keyFile) {
-            let err = anyhow!("Unable to load TLS certificate '{},{}': {}", certFile, keyFile, err);
+            let err = anyhow!("Unable to load TLS certificate '{certFile},{keyFile}': {err}");
             bootLogIf(&GlobalContext, Some(&err), &[logger::ErrorKind]);
         }
     }

@@ -42,7 +42,7 @@ impl IamSysBackend {
         if name.is_empty() || hasSpaceBE(name) || name.contains(',') {
             return Err(BackendError::bad_request("invalid policy name"));
         }
-        let p = parsePolicyStrictBytes(document.as_bytes()).map_err(|e| BackendError::bad_request(format!("invalid policy: {}", e)))?;
+        let p = parsePolicyStrictBytes(document.as_bytes()).map_err(|e| BackendError::bad_request(format!("invalid policy: {e}")))?;
         if p.Version.is_empty() {
             return Err(BackendError::bad_request("the policy Version must not be empty"));
         }

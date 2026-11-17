@@ -42,7 +42,7 @@ pub mod sd_notify {
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 pub async fn shutdownHealMRFWithTimeout(app: App) {
-    const shutdownTimeout: Duration = Duration::from_secs(60);
+    const shutdownTimeout: Duration = Duration::from_mins(1);
 
     let finished = tokio_util::sync::CancellationToken::new();
     {
@@ -156,6 +156,6 @@ fn osSignal_String(sig: i32) -> String {
         2 => "interrupt".to_string(),
         3 => "quit".to_string(),
         15 => "terminated".to_string(),
-        _ => format!("signal {}", sig),
+        _ => format!("signal {sig}"),
     }
 }

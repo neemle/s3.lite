@@ -64,7 +64,7 @@ impl GatewayEnv for RootGatewayEnv {
     async fn user(&self, name: &str) -> Option<auth::Credentials> {
         let iam = self.app.iam.iam_sys.as_ref()?;
         let (ui, ok) = iam.GetUser(&Ctx::background(), name).await;
-        ok.then(|| ui.Credentials)
+        ok.then_some(ui.Credentials)
     }
 
     async fn service_account(&self, name: &str) -> anyhow::Result<Option<auth::Credentials>> {

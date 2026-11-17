@@ -85,7 +85,7 @@ impl IamSysBackend {
         if parent == self.root_key() || regular {
             return Ok(());
         }
-        Err(BackendError::not_found(format!("the specified target user {} does not exist", parent)))
+        Err(BackendError::not_found(format!("the specified target user {parent} does not exist")))
     }
 
     pub(super) async fn svc_create(&self, req: &NewSvcAccount) -> BackendResult<Creds> {
