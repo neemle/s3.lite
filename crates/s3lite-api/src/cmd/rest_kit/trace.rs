@@ -165,49 +165,46 @@ impl Call {
             tele.conn_stats.incInternodeInputBytes(o.in_bytes as i64);
             tele.conn_stats.incInternodeOutputBytes(o.out_bytes as i64);
         }
-        if !self.traced || tele.trace.NumSubscribers(madmin::TraceInternal) == 0 {
-            return;
+        if self.traced && tele.trace.NumSubscribers(madmin::TraceInternal) > 0 {
+            tele.trace.Publish(self.trace_info(o));
         }
+    }
+
+    fn trace_info(self, o: Outcome) -> madmin::TraceInfo {
         let latency = self.clock.elapsed();
         let mut req_headers = shim_headers(&self.req_headers);
         req_headers.Set("Host", &self.host);
         let input = o.in_bytes as isize + req_headers.iter().map(|(k, v)| (k.len() + v.len()) as isize).sum::<isize>();
-        let func = if o.op.is_empty() { "<unknown>" } else { o.op };
-        tele.trace.Publish(madmin::TraceInfo {
+        let stats = madmin::TraceCallStats { Latency: latency, InputBytes: input, OutputBytes: o.out_bytes as isize, TimeToFirstByte: o.ttfb };
+        madmin::TraceInfo {
             TraceType: madmin::TraceInternal,
-            FuncName: func.to_string(),
+            FuncName: if o.op.is_empty() { "<unknown>" } else { o.op }.to_string(),
             NodeName: self.node_name(),
             Time: self.start,
             Duration: latency,
             Path: self.path.clone(),
             Bytes: input as i64 + o.out_bytes as i64,
-            HTTP: Some(madmin::TraceHTTPStats {
-                ReqInfo: madmin::TraceRequestInfo {
-                    Time: self.start,
-                    Proto: self.proto.to_string(),
-                    Method: self.method,
-                    RawQuery: self.raw_query,
-                    Client: self.client,
-                    Headers: req_headers,
-                    Path: self.path,
-                    ..Default::default()
-                },
-                RespInfo: madmin::TraceResponseInfo {
-                    Time: Timestamp::now(),
-                    Headers: shim_headers(&o.headers),
-                    StatusCode: i32::from(o.status),
-                    ..Default::default()
-                },
-                CallStats: madmin::TraceCallStats {
-                    Latency: latency,
-                    InputBytes: input,
-                    OutputBytes: o.out_bytes as isize,
-                    TimeToFirstByte: o.ttfb,
-                },
-            }),
+            HTTP: Some(madmin::TraceHTTPStats { ReqInfo: self.request_info(req_headers), RespInfo: response_info(&o), CallStats: stats }),
             ..Default::default()
-        });
+        }
     }
+
+    fn request_info(self, headers: crate::vendor::net_http::Header) -> madmin::TraceRequestInfo {
+        madmin::TraceRequestInfo {
+            Time: self.start,
+            Proto: self.proto.to_string(),
+            Method: self.method,
+            RawQuery: self.raw_query,
+            Client: self.client,
+            Headers: headers,
+            Path: self.path,
+            ..Default::default()
+        }
+    }
+}
+
+fn response_info(o: &Outcome) -> madmin::TraceResponseInfo {
+    madmin::TraceResponseInfo { Time: Timestamp::now(), Headers: shim_headers(&o.headers), StatusCode: i32::from(o.status), ..Default::default() }
 }
 
 /// The layer: `Router::layer(axum::middleware::from_fn_with_state(cfg, trace_layer))`.

@@ -64,18 +64,24 @@ impl Feed {
     }
 }
 
-async fn feed(mut out: Feed, mut work: KeepAlive, ctx: Ctx, body_read: Option<CancellationToken>, ready: oneshot::Sender<()>) {
-    if let Some(read) = body_read {
-        tokio::select! {
-            r = &mut work => {
-                let _ = ready.send(());
-                return out.finish(r).await;
-            }
-            () = ctx.cancelled() => {}
-            () = read.cancelled() => {}
-        }
+/// Waits until the request body is read (or the request ends); the result when the operation ended first.
+async fn until_body_read(work: &mut KeepAlive, ctx: &Ctx, read: CancellationToken) -> Option<anyhow::Result<Vec<u8>>> {
+    tokio::select! {
+        r = &mut *work => Some(r),
+        () = ctx.cancelled() => None,
+        () = read.cancelled() => None,
     }
+}
+
+async fn feed(mut out: Feed, mut work: KeepAlive, ctx: Ctx, body_read: Option<CancellationToken>, ready: oneshot::Sender<()>) {
+    let early = match body_read {
+        Some(read) => until_body_read(&mut work, &ctx, read).await,
+        None => None,
+    };
     let _ = ready.send(());
+    if let Some(r) = early {
+        return out.finish(r).await;
+    }
     let mut ticker = tokio::time::interval_at(tokio::time::Instant::now() + TICK, TICK);
     loop {
         tokio::select! {

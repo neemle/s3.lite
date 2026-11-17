@@ -109,6 +109,17 @@ fn shutdown_reply(guard: reqGuard) -> hyper::Response<guardedBody> {
         .expect("static response")
 }
 
+/// The request body for the router and the handle that drains what the router left unread. Dropping hyper's `Incoming` with
+/// unread data makes hyper close the connection, which resets it while the client is still uploading.
+fn share_body(body: hyper::body::Incoming) -> (Body, sharedIncoming) {
+    let stream = body.into_data_stream().map_err(std::io::Error::other);
+    let reader = tokio_util::io::StreamReader::new(Box::pin(stream));
+    let shared = Arc::new(std::sync::Mutex::new(Box::pin(reader) as std::pin::Pin<Box<dyn tokio::io::AsyncRead + Send>>));
+    let polled = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let drain = sharedIncoming(shared.clone(), polled.clone());
+    (Body::from_stream(tokio_util::io::ReaderStream::new(sharedIncoming(shared, polled))), drain)
+}
+
 /// Serves one request on a surface.
 pub(super) async fn serve_surface(call: SurfaceCall, req: hyper::Request<hyper::body::Incoming>) -> hyper::Response<guardedBody> {
     let SurfaceCall { ci, surface, guard, gate } = call;
@@ -119,14 +130,7 @@ pub(super) async fn serve_surface(call: SurfaceCall, req: hyper::Request<hyper::
         g.request_count.fetch_add(1, Ordering::SeqCst);
     }
     let (mut parts, body) = req.into_parts();
-    // Dropping hyper's Incoming with unread data makes hyper close the connection, which resets it while the client is
-    // still uploading: the body is shared with a drain that runs when the reply is complete.
-    let stream = body.into_data_stream().map_err(std::io::Error::other);
-    let reader = tokio_util::io::StreamReader::new(Box::pin(stream));
-    let shared = Arc::new(std::sync::Mutex::new(Box::pin(reader) as std::pin::Pin<Box<dyn tokio::io::AsyncRead + Send>>));
-    let polled = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let drain = sharedIncoming(shared.clone(), polled.clone());
-    let body = Body::from_stream(tokio_util::io::ReaderStream::new(sharedIncoming(shared, polled)));
+    let (body, drain) = share_body(body);
     let req_ctx = ci.ctx.child();
     parts.extensions.insert(ConnMeta {
         remote: ci.remote.clone(),
