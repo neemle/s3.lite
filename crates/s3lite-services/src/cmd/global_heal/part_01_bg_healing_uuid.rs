@@ -23,7 +23,7 @@ pub const bgHealingUUID: &str = "0000-0000-0000-0000";
 
 // NewBgHealSequence creates a background healing sequence
 // operation which scans all objects and heal them.
-pub fn newBgHealSequence(heal: &'static HealState) -> Arc<healSequence> {
+pub fn newBgHealSequence(app: &'static AppState) -> Arc<healSequence> {
     let reqInfo = logger::ReqInfo { API: "BackgroundHeal".to_string(), ..Default::default() };
     let ctx = logger::SetReqInfo(&GlobalContext, reqInfo).child(); let cancelCtx = ctx.clone();
 
@@ -61,7 +61,8 @@ pub fn newBgHealSequence(heal: &'static HealState) -> Arc<healSequence> {
         cancelCtx: cancelCtx,
         ctx: ctx,
         reportProgress: false,
-        heal,
+        heal: &app.heal,
+        app,
     })
 }
 

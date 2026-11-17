@@ -58,10 +58,10 @@ pub struct healRoutine {
     pub workers: usize,
 }
 
-pub fn activeListeners() -> i64 {
+pub fn activeListeners(app: &AppState) -> i64 {
     // Bucket notification and http trace are not costly, it is okay to ignore them
     // while counting the number of concurrent connections
-    app().notify.http_listen.Subscribers() as i64 + app().tele.trace.Subscribers() as i64
+    app.notify.http_listen.Subscribers() as i64 + app.tele.trace.Subscribers() as i64
 }
 
 pub async fn waitForLowIO(maxIO: i64, maxWait: Duration, currentIO: impl Fn() -> i64) {
@@ -89,22 +89,23 @@ pub async fn waitForLowIO(maxIO: i64, maxWait: Duration, currentIO: impl Fn() ->
     }
 }
 
-pub fn currentHTTPIO() -> i64 {
-    let httpServer = newHTTPServerFn();
+pub fn currentHTTPIO(app: &AppState) -> i64 {
+    let httpServer = newHTTPServerOf(app);
     if httpServer.is_none() {
         return 0;
     }
 
-    httpServer.unwrap().GetRequestCount() as i64 - activeListeners()
+    httpServer.unwrap().GetRequestCount() as i64 - activeListeners(app)
 }
 
-pub async fn waitForLowHTTPReq(heal: &HealState) {
-    let (maxIO, maxWait, _) = heal.heal_config.read().Clone();
-    waitForLowIO(maxIO, maxWait, currentHTTPIO).await;
+pub async fn waitForLowHTTPReq(app: &AppState) {
+    let (maxIO, maxWait, _) = app.heal.heal_config.read().Clone();
+    waitForLowIO(maxIO, maxWait, || currentHTTPIO(app)).await;
 }
 
-pub async fn initBackgroundHealing(heal: &'static HealState, rt: &RuntimeState, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>) {
-    let bgSeq = newBgHealSequence(heal);
+pub async fn initBackgroundHealing(app: &'static AppState, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>) {
+    let (heal, rt) = (&app.heal, &app.rt);
+    let bgSeq = newBgHealSequence(app);
     // Run the background healer
     for _ in 0..heal.background_heal_routine.workers {
         let (ctx, objAPI, bgSeq) = (ctx.clone(), objAPI.clone(), bgSeq.clone());

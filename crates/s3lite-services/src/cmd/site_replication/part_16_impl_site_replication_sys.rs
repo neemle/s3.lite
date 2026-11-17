@@ -80,7 +80,7 @@ impl SiteReplicationSys {
                         }
 
                         // wait for 200 millisecond, if we are experience lot of I/O
-                        waitForLowIO(num_cpus::get() as i64, Duration::from_millis(200), currentHTTPIO).await;
+                        waitForLowIO(num_cpus::get() as i64, Duration::from_millis(200), || currentHTTPIO(self.deps().app)).await;
                     }
                     healTimer.as_mut().reset(tokio::time::Instant::now() + siteHealTimeInterval);
                 }

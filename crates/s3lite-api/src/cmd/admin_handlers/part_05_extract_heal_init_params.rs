@@ -260,7 +260,7 @@ impl adminAPIHandlers {
                 let _ = respTx.send(hr).await;
             });
         } else if hip.clientToken == "" {
-            let nh = newHealSequence(&self.app.heal, GlobalContext.clone(), &hip.bucket, &hip.objPrefix, &handlers::GetSourceIP(r), hip.hs.clone(), hip.forceStart);
+            let nh = newHealSequence(self.app, GlobalContext.clone(), &hip.bucket, &hip.objPrefix, &handlers::GetSourceIP(r), hip.hs.clone(), hip.forceStart);
             let objectAPI = objectAPI.clone();
             let app = self.app;
             tokio::spawn(async move {

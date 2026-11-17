@@ -106,7 +106,7 @@ impl healSequence {
         }, madmin::HealItemObject).await;
 
         // Wait and proceed if there are active requests
-        waitForLowHTTPReq(self.heal).await;
+        waitForLowHTTPReq(self.app).await;
 
         err
     }

@@ -37,11 +37,11 @@
   }
  },
  "accessor_uses": {
-  "total": 115,
+  "total": 110,
   "by_crate": {
    "s3lite-api": 6,
    "s3lite-app": 1,
-   "s3lite-services": 108
+   "s3lite-services": 103
   },
   "by_file": {
    "crates/s3lite-api/src/cmd/admin_handlers_config_kv/part_01_impl_admin_api_handlers.rs": 1,
@@ -56,8 +56,6 @@
    "crates/s3lite-services/src/cmd/api_response/part_02_impl_serialize_metadata.rs": 1,
    "crates/s3lite-services/src/cmd/api_response/part_03_generate_list_objects_v1_response.rs": 2,
    "crates/s3lite-services/src/cmd/auth_handler/auth_ctx.rs": 1,
-   "crates/s3lite-services/src/cmd/background_heal_ops.rs": 2,
-   "crates/s3lite-services/src/cmd/background_newdisks_heal_ops/part_01_default_monitor_new_disk_interval.rs": 1,
    "crates/s3lite-services/src/cmd/batch_handlers/part_10_batch_job_pool.rs": 2,
    "crates/s3lite-services/src/cmd/batch_handlers/part_11_batch_job_trace.rs": 9,
    "crates/s3lite-services/src/cmd/batch_rotate/part_01_batch_key_rotation_type.rs": 3,
@@ -86,12 +84,11 @@
    "crates/s3lite-services/src/cmd/local_locker/part_01_lock_mutex_wait_limit.rs": 2,
    "crates/s3lite-services/src/cmd/metrics/part_02_storage_metrics_prometheus.rs": 1,
    "crates/s3lite-services/src/cmd/metrics_v3_cache.rs": 1,
-   "crates/s3lite-services/src/cmd/object_api_common.rs": 1,
    "crates/s3lite-services/src/cmd/object_layer_deps.rs": 1,
    "crates/s3lite-services/src/cmd/replication_trust.rs": 1,
    "crates/s3lite-services/src/cmd/rpc_host.rs": 1,
    "crates/s3lite-services/src/cmd/service.rs": 2,
-   "crates/s3lite-services/src/cmd/shared_with_handlers.rs": 11,
+   "crates/s3lite-services/src/cmd/shared_with_handlers.rs": 10,
    "crates/s3lite-services/src/cmd/signature_v2/part_01_resource_list.rs": 2,
    "crates/s3lite-services/src/cmd/signature_v4_utils.rs": 1,
    "crates/s3lite-services/src/cmd/streaming_v4_unsigned.rs": 1,
@@ -107,12 +104,12 @@
   }
  },
  "refs": {
-  "total": 127,
+  "total": 122,
   "by_crate": {
    "s3lite-api": 6,
    "s3lite-app": 1,
    "s3lite-http": 7,
-   "s3lite-services": 110,
+   "s3lite-services": 105,
    "s3lite-types": 3
   },
   "by_file": {
@@ -130,8 +127,6 @@
    "crates/s3lite-services/src/cmd/api_response/part_02_impl_serialize_metadata.rs": 1,
    "crates/s3lite-services/src/cmd/api_response/part_03_generate_list_objects_v1_response.rs": 2,
    "crates/s3lite-services/src/cmd/auth_handler/auth_ctx.rs": 1,
-   "crates/s3lite-services/src/cmd/background_heal_ops.rs": 2,
-   "crates/s3lite-services/src/cmd/background_newdisks_heal_ops/part_01_default_monitor_new_disk_interval.rs": 1,
    "crates/s3lite-services/src/cmd/batch_handlers/part_10_batch_job_pool.rs": 2,
    "crates/s3lite-services/src/cmd/batch_handlers/part_11_batch_job_trace.rs": 9,
    "crates/s3lite-services/src/cmd/batch_rotate/part_01_batch_key_rotation_type.rs": 3,
@@ -160,12 +155,11 @@
    "crates/s3lite-services/src/cmd/local_locker/part_01_lock_mutex_wait_limit.rs": 2,
    "crates/s3lite-services/src/cmd/metrics/part_02_storage_metrics_prometheus.rs": 1,
    "crates/s3lite-services/src/cmd/metrics_v3_cache.rs": 1,
-   "crates/s3lite-services/src/cmd/object_api_common.rs": 1,
    "crates/s3lite-services/src/cmd/object_layer_deps.rs": 1,
    "crates/s3lite-services/src/cmd/replication_trust.rs": 1,
    "crates/s3lite-services/src/cmd/rpc_host.rs": 1,
    "crates/s3lite-services/src/cmd/service.rs": 2,
-   "crates/s3lite-services/src/cmd/shared_with_handlers.rs": 11,
+   "crates/s3lite-services/src/cmd/shared_with_handlers.rs": 10,
    "crates/s3lite-services/src/cmd/signature_v2/part_01_resource_list.rs": 2,
    "crates/s3lite-services/src/cmd/signature_v4_utils.rs": 1,
    "crates/s3lite-services/src/cmd/streaming_v4_unsigned.rs": 1,

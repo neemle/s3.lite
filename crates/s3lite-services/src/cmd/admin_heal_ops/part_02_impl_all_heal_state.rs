@@ -333,6 +333,8 @@ pub struct healSequence {
 
     // the heal state whose background routine runs this sequence's tasks
     pub heal: &'static HealState,
+    // the state the heal sequence waits on the HTTP load of
+    pub app: &'static AppState,
 }
 
 // Fields of healSequence that are guarded by `healSequence.mutex`.

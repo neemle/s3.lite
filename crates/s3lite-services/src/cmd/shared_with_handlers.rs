@@ -1136,8 +1136,13 @@ pub async fn deleteBucketLocal(drives: &LocalDrives, ctx: &Ctx, bucket: &str, op
 }
 
 pub fn newHTTPServerFn() -> Option<Arc<xhttp::Server>> {
-    let _g = app().infra.obj_layer_mutex.read();
-    app().life.http_server.read().clone()
+    newHTTPServerOf(app())
+}
+
+/// The HTTP server of `app` (the slot is guarded like the object layer slot).
+pub fn newHTTPServerOf(app: &AppState) -> Option<Arc<xhttp::Server>> {
+    let _g = app.infra.obj_layer_mutex.read();
+    app.life.http_server.read().clone()
 }
 
 pub fn setHTTPServer(app: &AppState, h: Option<Arc<xhttp::Server>>) {

@@ -54,11 +54,13 @@ pub const defaultMonitorNewDiskInterval: Duration = Duration::from_secs(10);
 // lock is ever held across an await point (update/save marshal under the lock and write to the disk afterwards).
 pub struct sharedHealingTracker {
     inner: parking_lot::RwLock<healingTracker>,
+    // the state the tracker publishes its status to and looks up its pool location in
+    app: &'static AppState,
 }
 
 impl sharedHealingTracker {
-    pub fn new(tracker: healingTracker) -> Self {
-        sharedHealingTracker { inner: parking_lot::RwLock::new(tracker) }
+    pub fn new(tracker: healingTracker, app: &'static AppState) -> Self {
+        sharedHealingTracker { inner: parking_lot::RwLock::new(tracker), app }
     }
 
     // into_inner takes the tracker back once the sharing is over.
@@ -145,9 +147,9 @@ impl sharedHealingTracker {
     pub async fn save(&self, ctx: &Ctx) -> Result<()> {
         let (htrackerBytes, snapshot) = {
             let mut t = self.inner.write();
-            t.save_prepare()?
+            t.save_prepare(self.app)?
         };
-        healingTracker::save_write(ctx, htrackerBytes, &snapshot).await
+        healingTracker::save_write(self.app, ctx, htrackerBytes, &snapshot).await
     }
 }
 
@@ -156,37 +158,37 @@ impl sharedHealingTracker {
 // root crate; the call syntax `tracker.update(ctx).await` / `.save(ctx)` is unchanged.
 #[async_trait::async_trait]
 pub trait healingTrackerPersist {
-    async fn update(&mut self, ctx: &Ctx) -> Result<()>;
-    async fn save(&mut self, ctx: &Ctx) -> Result<()>;
-    fn save_prepare(&mut self) -> Result<(Vec<u8>, healingTracker)>;
-    async fn save_write(ctx: &Ctx, htrackerBytes: Vec<u8>, snapshot: &healingTracker) -> Result<()>;
+    async fn update(&mut self, app: &AppState, ctx: &Ctx) -> Result<()>;
+    async fn save(&mut self, app: &AppState, ctx: &Ctx) -> Result<()>;
+    fn save_prepare(&mut self, app: &AppState) -> Result<(Vec<u8>, healingTracker)>;
+    async fn save_write(app: &AppState, ctx: &Ctx, htrackerBytes: Vec<u8>, snapshot: &healingTracker) -> Result<()>;
 }
 
 #[async_trait::async_trait]
 impl healingTrackerPersist for healingTracker {
     // update will update the tracker on the disk.
     // If the tracker has been deleted an error is returned.
-    async fn update(&mut self, ctx: &Ctx) -> Result<()> {
+    async fn update(&mut self, app: &AppState, ctx: &Ctx) -> Result<()> {
         self.update_prepare();
-        self.save(ctx).await
+        self.save(app, ctx).await
     }
 
     // save will unconditionally save the tracker and will be created if not existing.
-    async fn save(&mut self, ctx: &Ctx) -> Result<()> {
-        let (htrackerBytes, snapshot) = self.save_prepare()?;
-        healingTracker::save_write(ctx, htrackerBytes, &snapshot).await
+    async fn save(&mut self, app: &AppState, ctx: &Ctx) -> Result<()> {
+        let (htrackerBytes, snapshot) = self.save_prepare(app)?;
+        healingTracker::save_write(app, ctx, htrackerBytes, &snapshot).await
     }
 
     // first (synchronous) half of save: updates the location/LastUpdate and marshals the tracker. Returns the
     // marshalled bytes and a snapshot of the tracker, so that no lock has to be held across the disk write.
-    fn save_prepare(&mut self) -> Result<(Vec<u8>, healingTracker)> {
+    fn save_prepare(&mut self, app: &AppState) -> Result<(Vec<u8>, healingTracker)> {
         let htrackerBytes;
         {
             let mu = self.mu.clone();
             let _g = mu.write();
             if self.PoolIndex < 0 || self.SetIndex < 0 || self.DiskIndex < 0 {
                 // Attempt to get location.
-                if let Some(api) = newObjectLayerFn()
+                if let Some(api) = app.infra.objects.clone()
                     && let Some(ep) = api.as_any().downcast_ref::<erasureServerPools>() {
                         let (poolIdx, setIdx, diskIdx) = ep.getPoolAndSet(&self.ID).unwrap_or((-1, -1, -1));
                         (self.PoolIndex, self.SetIndex, self.DiskIndex) = (poolIdx as i64, setIdx as i64, diskIdx as i64);
@@ -200,8 +202,8 @@ impl healingTrackerPersist for healingTracker {
     }
 
     // second (asynchronous) half of save: publishes the status and writes the marshalled tracker to the disk.
-    async fn save_write(ctx: &Ctx, htrackerBytes: Vec<u8>, snapshot: &healingTracker) -> Result<()> {
-        app().heal.background_heal_state.updateHealStatus(snapshot);
+    async fn save_write(app: &AppState, ctx: &Ctx, htrackerBytes: Vec<u8>, snapshot: &healingTracker) -> Result<()> {
+        app.heal.background_heal_state.updateHealStatus(snapshot);
         snapshot.disk.as_ref().unwrap().WriteAll(ctx, snapshot.sys_dirs().meta().to_string(),
             pathJoin(&[bucketMetaPrefix, healingTrackerFilename]),
             htrackerBytes).await

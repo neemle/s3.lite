@@ -13,7 +13,7 @@ use super::*;
 
 // NewHealSequence - creates healSettings, assumes bucket and
 // objPrefix are already validated.
-pub fn newHealSequence(heal: &'static HealState, ctx: Ctx, bucket: &str, objPrefix: &str, clientAddr: &str,
+pub fn newHealSequence(app: &'static AppState, ctx: Ctx, bucket: &str, objPrefix: &str, clientAddr: &str,
     hs: madmin::HealOpts, forceStart: bool,
 ) -> Arc<healSequence> {
     let mut reqInfo = logger::ReqInfo { RemoteHost: clientAddr.to_string(), API: "Heal".to_string(), BucketName: bucket.to_string().into(), ..Default::default() };
@@ -32,7 +32,8 @@ pub fn newHealSequence(heal: &'static HealState, ctx: Ctx, bucket: &str, objPref
         clientToken: clientToken,
         clientAddress: clientAddr.to_string(),
         forceStarted: forceStart,
-        heal,
+        heal: &app.heal,
+        app,
         traverseAndHealDoneCh: healDoneCh { tx: parking_lot::Mutex::new(Some(tx)), rx: tokio::sync::Mutex::new(rx) },
         cancelCtx: cancel,
         ctx: ctx,

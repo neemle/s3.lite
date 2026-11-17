@@ -22,7 +22,7 @@ pub async fn initAutoHeal(ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>) {
     };
 
     let heal = z.deps.heal;
-    initBackgroundHealing(heal, z.deps.rt, ctx, objAPI.clone()).await; // start quick background healing
+    initBackgroundHealing(z.deps.app, ctx, objAPI.clone()).await; // start quick background healing
     if env::Get("_S3LITE_AUTO_DRIVE_HEALING", config::EnableOn) == config::EnableOn {
         heal.background_heal_state.pushHealLocalDisks(&getLocalDisksToHeal(&z.deps.drives, z.deps.rt).await);
         let (c, z) = (ctx.clone(), objAPI.clone());
@@ -150,12 +150,12 @@ pub async fn healFreshDisk(ctx: &Ctx, z: &erasureServerPools, endpoint: Endpoint
     let (diskPool, diskSet, diskIdx) = disk.GetDiskLoc();
     (tracker.PoolIndex, tracker.SetIndex, tracker.DiskIndex) = (diskPool as i64, diskSet as i64, diskIdx as i64);
     tracker.setQueuedBuckets(&buckets);
-    tracker.save(ctx).await?;
+    tracker.save(z.deps.app, ctx).await?;
 
     // Start or resume healing of this erasure set
     let queued = tracker.QueuedBuckets.clone();
     // the heal loop shares the tracker (Go passes *healingTracker); take it back once the heal has returned
-    let sharedTracker = Arc::new(sharedHealingTracker::new(tracker));
+    let sharedTracker = Arc::new(sharedHealingTracker::new(tracker, z.deps.app));
     let healRes = z.serverPools[poolIdx as usize].sets[setIdx as usize].healErasureSet(ctx, &queued, sharedTracker.clone()).await;
     let mut tracker = match Arc::try_unwrap(sharedTracker) {
         Ok(shared) => shared.into_inner(),
@@ -171,7 +171,7 @@ pub async fn healFreshDisk(ctx: &Ctx, z: &erasureServerPools, endpoint: Endpoint
             units::ordinal(tracker.RetryAttempts as i64), tracker.ItemsHealed, tracker.ItemsSkipped, tracker.ItemsFailed), &[]);
 
         tracker.resetHealing();
-        if let Err(e) = tracker.update(ctx).await { bugLogIf(ctx, e, &[]); }
+        if let Err(e) = tracker.update(z.deps.app, ctx).await { bugLogIf(ctx, e, &[]); }
 
         return Err(AutoHealError::RetryHealing.into());
     }
@@ -214,7 +214,7 @@ pub async fn healFreshDisk(ctx: &Ctx, z: &erasureServerPools, endpoint: Endpoint
         };
         if t.HealID == tracker.HealID {
             t.Finished = true;
-            let _ = t.update(ctx).await;
+            let _ = t.update(z.deps.app, ctx).await;
         }
     }
 

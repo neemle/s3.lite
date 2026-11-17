@@ -490,7 +490,7 @@ impl erasureObjects {
                             send(healEntryDone(entry.name.clone())).await;
 
                             // Wait and proceed if there are active requests
-                            waitForLowHTTPReq(heal).await;
+                            waitForLowHTTPReq(app).await;
                         }) as BoxFuture<'static, ()>
                     })
                 };

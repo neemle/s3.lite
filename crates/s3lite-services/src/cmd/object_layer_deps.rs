@@ -110,11 +110,11 @@ impl EngineHost for RootEngineHost {
     }
 
     async fn save_healing_tracker(&self, ctx: &Ctx, tracker: &mut healingTracker) -> Result<()> {
-        tracker.save(ctx).await
+        tracker.save(self.app, ctx).await
     }
 
     fn new_storage_api(&self, endpoint: Endpoint, opts: storageOpts) -> Result<Arc<dyn StorageAPI>> {
-        newStorageAPIImpl(endpoint, opts, self.rpc.clone(), self.xl.clone(), self.app.rt.sys_dirs())
+        newStorageAPIImpl(endpoint, opts, StorageHosts { rpc: self.rpc.clone(), xl: self.xl.clone(), grid: &self.app.infra.grid, sys: self.app.rt.sys_dirs() })
     }
 }
 

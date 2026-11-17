@@ -33,15 +33,24 @@ use s3lite_rpc_client::RpcClientHost;
 use s3lite_xl_storage::host::XlStorageHost;
 
 // Depending on the disk type network or local, initialize storage API.
+/// What the drives of a node are opened with: the hosts of the local and the remote drives, the grid of the remote ones
+/// and the system directory.
+pub struct StorageHosts<'a> {
+    pub rpc: Arc<dyn RpcClientHost>,
+    pub xl: Arc<dyn XlStorageHost>,
+    pub grid: &'a arc_swap::ArcSwapOption<crate::internal::grid::Manager>,
+    pub sys: SysDirs,
+}
+
 /// The adapters behind `newStorageAPI` (the engine calls this through `EngineHost::new_storage_api`).
-pub fn newStorageAPIImpl(endpoint: Endpoint, opts: storageOpts, rpc: Arc<dyn RpcClientHost>, xl: Arc<dyn XlStorageHost>, sys: SysDirs) -> Result<Arc<dyn StorageAPI>> {
+pub fn newStorageAPIImpl(endpoint: Endpoint, opts: storageOpts, hosts: StorageHosts<'_>) -> Result<Arc<dyn StorageAPI>> {
     if endpoint.IsLocal {
-        let storage = newXLStorage(endpoint, opts.cleanUp, xl, sys)?;
+        let storage = newXLStorage(endpoint, opts.cleanUp, hosts.xl, hosts.sys)?;
         return Ok(newXLStorageDiskIDCheck(storage, opts.healthCheck));
     }
 
-    let gm = app().infra.grid.load();
-    newStorageRESTClient(endpoint, opts.healthCheck, gm.as_deref().expect("grid manager not initialized"), rpc)
+    let gm = hosts.grid.load();
+    newStorageRESTClient(endpoint, opts.healthCheck, gm.as_deref().expect("grid manager not initialized"), hosts.rpc)
         .map(|c| Arc::new(c) as Arc<dyn StorageAPI>)
 }
 
