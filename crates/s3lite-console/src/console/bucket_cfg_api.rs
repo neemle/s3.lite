@@ -262,24 +262,38 @@ pub async fn quota_json(app: &ConsoleApp, who: &Identity, bucket: &str) -> Backe
 pub async fn list_details(app: &ConsoleApp, who: &Identity, bucket: &str) -> Value {
     let mut details = Map::new();
     details.insert("quota".into(), quota_json(app, who, bucket).await.unwrap_or_else(|_| json!({})));
-    if let Ok(r) = sub_get(app, who, bucket, "tagging").await {
-        let tags = if r.ok() { tags_of(&r.text()) } else { Map::new() };
-        if !tags.is_empty() {
-            details.insert("tags".into(), Value::Object(tags));
-        }
-    }
-    if let Ok(r) = sub_get(app, who, bucket, "object-lock").await
-        && tag(&r.text(), "ObjectLockEnabled") == "Enabled" {
-            details.insert("locking".into(), json!(true));
-        }
-    if let Ok(r) = sub_get(app, who, bucket, "versioning").await {
-        match tag(&r.text(), "Status").as_str() {
-            "Enabled" => details.insert("versioning".into(), json!(true)),
-            "Suspended" => details.insert("versioningSuspended".into(), json!(true)),
-            _ => None,
-        };
-    }
+    add_tags_detail(app, who, bucket, &mut details).await;
+    add_locking_detail(app, who, bucket, &mut details).await;
+    add_versioning_detail(app, who, bucket, &mut details).await;
     Value::Object(details)
+}
+
+/// add_tags_detail adds the `tags` of a bucket to its list details when it has any.
+async fn add_tags_detail(app: &ConsoleApp, who: &Identity, bucket: &str, details: &mut Map<String, Value>) {
+    let Ok(r) = sub_get(app, who, bucket, "tagging").await else { return };
+    let tags = if r.ok() { tags_of(&r.text()) } else { Map::new() };
+    if !tags.is_empty() {
+        details.insert("tags".into(), Value::Object(tags));
+    }
+}
+
+/// add_locking_detail adds `locking` to the list details of a bucket with object lock enabled.
+async fn add_locking_detail(app: &ConsoleApp, who: &Identity, bucket: &str, details: &mut Map<String, Value>) {
+    if let Ok(r) = sub_get(app, who, bucket, "object-lock").await
+        && tag(&r.text(), "ObjectLockEnabled") == "Enabled"
+    {
+        details.insert("locking".into(), json!(true));
+    }
+}
+
+/// add_versioning_detail adds `versioning` or `versioningSuspended` to the list details of a versioned bucket.
+async fn add_versioning_detail(app: &ConsoleApp, who: &Identity, bucket: &str, details: &mut Map<String, Value>) {
+    let Ok(r) = sub_get(app, who, bucket, "versioning").await else { return };
+    match tag(&r.text(), "Status").as_str() {
+        "Enabled" => details.insert("versioning".into(), json!(true)),
+        "Suspended" => details.insert("versioningSuspended".into(), json!(true)),
+        _ => None,
+    };
 }
 
 /// get_quota answers `GET /buckets/{name}/quota`.

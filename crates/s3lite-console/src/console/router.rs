@@ -185,11 +185,17 @@ impl ConsoleApp {
             ("GET", ["buckets"]) => bucket_api::list(self, who).await,
             ("POST", ["buckets"]) => bucket_api::make(self, who, call).await,
             ("DELETE", ["buckets", name]) => bucket_api::delete(self, name).await,
+            (_, ["buckets", name, "objects", ..]) => self.objects(call, name, s).await,
+            _ => self.bucket_settings(call, s, who).await,
+        }
+    }
+
+    async fn bucket_settings(&self, call: &mut Call, s: &[&str], who: &Identity) -> Resp {
+        match (call.method.as_str(), s) {
             ("GET", ["buckets", name, "versioning"]) => bucket_api::versioning(self, name).await,
             ("GET", ["buckets", name, "object-locking"]) => bucket_api::object_locking(self, name).await,
             ("GET", ["buckets", name, "quota"]) => bucket_api::quota(self, name).await,
             ("POST", ["buckets", name, "delete-objects"]) => object_api::delete_many(self, who, name, call).await,
-            (_, ["buckets", name, "objects", ..]) => self.objects(call, name, s).await,
             _ => super::go_api::unmatched(call.method.as_str(), s),
         }
     }

@@ -11,19 +11,58 @@ pub async fn route(app: &ConsoleApp, call: &mut Call, s: &[&str], who: &Identity
     if let Some(r) = bucket_route(app, call, s, who).await {
         return Some(http::done(r));
     }
-    if let Some(r) = object_route(app, call, s, who).await {
-        return Some(http::done(r));
-    }
     if let Some(r) = replication_route(app, call, s, who).await {
-        return Some(http::done(r));
-    }
-    if let Some(r) = admin_route(app, call, s, who).await {
         return Some(http::done(r));
     }
     other_route(app, call, s, who).await.map(http::done)
 }
 
+/// bucket_route dispatches the bucket settings, events and object operations.
 async fn bucket_route(app: &ConsoleApp, call: &mut Call, s: &[&str], who: &Identity) -> Option<ApiResult> {
+    if let Some(r) = bucket_settings_route(app, call, s, who).await {
+        return Some(r);
+    }
+    if let Some(r) = bucket_security_route(app, call, s, who).await {
+        return Some(r);
+    }
+    if let Some(r) = bucket_events_route(app, call, s, who).await {
+        return Some(r);
+    }
+    if let Some(r) = object_route(app, call, s, who).await {
+        return Some(r);
+    }
+    object_action_route(app, call, s, who).await
+}
+
+/// replication_route dispatches replication rules, remote buckets and the server configuration.
+async fn replication_route(app: &ConsoleApp, call: &mut Call, s: &[&str], who: &Identity) -> Option<ApiResult> {
+    if let Some(r) = replication_rules_route(app, call, s, who).await {
+        return Some(r);
+    }
+    if let Some(r) = remote_buckets_route(app, call, s, who).await {
+        return Some(r);
+    }
+    if let Some(r) = config_route(app, call, s, who).await {
+        return Some(r);
+    }
+    admin_route(app, call, s, who).await
+}
+
+/// other_route dispatches KMS, identity providers and access rules.
+async fn other_route(app: &ConsoleApp, call: &mut Call, s: &[&str], who: &Identity) -> Option<ApiResult> {
+    if let Some(r) = kms_route(app, call, s, who).await {
+        return Some(r);
+    }
+    if let Some(r) = kms_misc_route(app, call, s, who).await {
+        return Some(r);
+    }
+    if let Some(r) = idp_route(app, call, s, who).await {
+        return Some(r);
+    }
+    access_rules_route(app, call, s, who).await
+}
+
+async fn bucket_settings_route(app: &ConsoleApp, call: &mut Call, s: &[&str], who: &Identity) -> Option<ApiResult> {
     use bucket_cfg_api as b;
     Some(match (call.method.as_str(), s) {
         ("GET", ["buckets", "max-share-exp"]) => Ok(b::max_share_exp(app)),
@@ -33,12 +72,25 @@ async fn bucket_route(app: &ConsoleApp, call: &mut Call, s: &[&str], who: &Ident
         ("GET", ["buckets", n, "versioning"]) => b::get_versioning(app, who, n).await,
         ("PUT", ["buckets", n, "versioning"]) => b::set_versioning(app, who, n, call).await,
         ("PUT", ["buckets", n, "tags"]) => b::set_tags(app, who, n, call).await,
+        _ => return None,
+    })
+}
+
+async fn bucket_security_route(app: &ConsoleApp, call: &mut Call, s: &[&str], who: &Identity) -> Option<ApiResult> {
+    use bucket_cfg_api as b;
+    Some(match (call.method.as_str(), s) {
         ("PUT", ["buckets", n, "set-policy"]) => b::set_policy(app, who, n, call).await,
         ("GET", ["buckets", n, "quota"]) => b::get_quota(app, who, n).await,
         ("PUT", ["buckets", n, "quota"]) => b::set_quota(app, who, n, call).await,
         ("POST", ["buckets", n, "encryption", "enable"]) => b::enable_encryption(app, who, n, call).await,
         ("POST", ["buckets", n, "encryption", "disable"]) => b::disable_encryption(app, who, n).await,
         ("GET", ["buckets", n, "encryption", "info"]) => b::encryption_info(app, who, n).await,
+        _ => return None,
+    })
+}
+
+async fn bucket_events_route(app: &ConsoleApp, call: &mut Call, s: &[&str], who: &Identity) -> Option<ApiResult> {
+    Some(match (call.method.as_str(), s) {
         ("GET", ["buckets", n, "events"]) => bucket_events_api::list(app, who, n).await,
         ("POST", ["buckets", n, "events"]) => bucket_events_api::create(app, who, n, call).await,
         ("DELETE", ["buckets", n, "events", arn]) => bucket_events_api::remove(app, who, n, arn, call).await,
@@ -56,6 +108,13 @@ async fn object_route(app: &ConsoleApp, call: &mut Call, s: &[&str], who: &Ident
         ("GET", ["buckets", n, "objects", "share"]) => o::share(app, who, n, call).await,
         ("GET", ["buckets", n, "objects", "metadata"]) => o::metadata(app, who, n, call).await,
         ("PUT", ["buckets", n, "objects", "legalhold"]) => o::legal_hold(app, who, n, call).await,
+        _ => return None,
+    })
+}
+
+async fn object_action_route(app: &ConsoleApp, call: &mut Call, s: &[&str], who: &Identity) -> Option<ApiResult> {
+    use object_ops_api as o;
+    Some(match (call.method.as_str(), s) {
         ("PUT", ["buckets", n, "objects", "retention"]) => o::retention(app, who, n, call).await,
         ("DELETE", ["buckets", n, "objects", "retention"]) => o::delete_retention(app, who, n, call).await,
         ("PUT", ["buckets", n, "objects", "tags"]) => o::tags(app, who, n, call).await,
@@ -65,7 +124,7 @@ async fn object_route(app: &ConsoleApp, call: &mut Call, s: &[&str], who: &Ident
     })
 }
 
-async fn replication_route(app: &ConsoleApp, call: &mut Call, s: &[&str], who: &Identity) -> Option<ApiResult> {
+async fn replication_rules_route(app: &ConsoleApp, call: &mut Call, s: &[&str], who: &Identity) -> Option<ApiResult> {
     use replication_api as r;
     Some(match (call.method.as_str(), s) {
         ("GET", ["buckets", n, "replication"]) => r::list(app, who, n).await,
@@ -75,6 +134,12 @@ async fn replication_route(app: &ConsoleApp, call: &mut Call, s: &[&str], who: &
         ("DELETE", ["buckets", n, "delete-all-replication-rules"]) => r::remove_all(app, who, n).await,
         ("DELETE", ["buckets", n, "delete-selected-replication-rules"]) => r::remove_selected(app, who, n, call).await,
         ("POST", ["buckets-replication"]) => r::set_multi(app, who, call).await,
+        _ => return None,
+    })
+}
+
+async fn remote_buckets_route(app: &ConsoleApp, call: &mut Call, s: &[&str], who: &Identity) -> Option<ApiResult> {
+    Some(match (call.method.as_str(), s) {
         ("POST", ["list-external-buckets"]) => remote_api::external(app, who, call).await,
         ("GET", ["remote-buckets"]) => remote_api::list(app, who).await,
         ("POST", ["remote-buckets"]) => remote_api::add(app, who, call).await,
@@ -84,7 +149,7 @@ async fn replication_route(app: &ConsoleApp, call: &mut Call, s: &[&str], who: &
     })
 }
 
-async fn admin_route(app: &ConsoleApp, call: &mut Call, s: &[&str], who: &Identity) -> Option<ApiResult> {
+async fn config_route(app: &ConsoleApp, call: &mut Call, s: &[&str], who: &Identity) -> Option<ApiResult> {
     use config_api as c;
     Some(match (call.method.as_str(), s) {
         ("GET", ["configs"]) => c::list(app, who).await,
@@ -93,6 +158,13 @@ async fn admin_route(app: &ConsoleApp, call: &mut Call, s: &[&str], who: &Identi
         ("PUT", ["configs", n]) => c::set(app, who, n, call).await,
         ("POST", ["configs", n, "reset"]) => c::reset(app, who, n).await,
         ("POST", ["configs", "import"]) => c::import(app, who, call).await,
+        _ => return None,
+    })
+}
+
+async fn admin_route(app: &ConsoleApp, call: &mut Call, s: &[&str], who: &Identity) -> Option<ApiResult> {
+    use config_api as c;
+    Some(match (call.method.as_str(), s) {
         ("POST", ["service", "restart"]) => c::restart(app, who).await,
         ("GET", ["nodes"]) => c::nodes(app, who).await,
         ("GET", ["admin", "arns"]) => c::arns(app, who).await,
@@ -102,7 +174,7 @@ async fn admin_route(app: &ConsoleApp, call: &mut Call, s: &[&str], who: &Identi
     })
 }
 
-async fn other_route(app: &ConsoleApp, call: &mut Call, s: &[&str], who: &Identity) -> Option<ApiResult> {
+async fn kms_route(app: &ConsoleApp, call: &mut Call, s: &[&str], who: &Identity) -> Option<ApiResult> {
     use kms_api as k;
     Some(match (call.method.as_str(), s) {
         ("GET", ["kms", "status"]) => k::status(app, who).await,
@@ -112,15 +184,21 @@ async fn other_route(app: &ConsoleApp, call: &mut Call, s: &[&str], who: &Identi
         ("POST", ["kms", "keys"]) => k::create_key(app, who, call).await,
         ("GET", ["kms", "keys"]) => k::list_keys(app, who, call).await,
         ("GET", ["kms", "keys", n]) => k::key_status(app, who, n).await,
-        ("GET", ["admin", "info", "widgets", id]) => k::widget(id),
-        ("GET", ["logs", "search"]) => k::logs(call).await,
-        ("GET", ["releases"]) => k::releases(call),
-        _ => return idp_and_rules_route(app, call, s, who).await,
+        _ => return None,
     })
 }
 
-async fn idp_and_rules_route(app: &ConsoleApp, call: &mut Call, s: &[&str], who: &Identity) -> Option<ApiResult> {
-    use access_rules_api as a;
+async fn kms_misc_route(app: &ConsoleApp, call: &mut Call, s: &[&str], who: &Identity) -> Option<ApiResult> {
+    use kms_api as k;
+    Some(match (call.method.as_str(), s) {
+        ("GET", ["admin", "info", "widgets", id]) => k::widget(id),
+        ("GET", ["logs", "search"]) => k::logs(call).await,
+        ("GET", ["releases"]) => k::releases(call),
+        _ => return None,
+    })
+}
+
+async fn idp_route(app: &ConsoleApp, call: &mut Call, s: &[&str], who: &Identity) -> Option<ApiResult> {
     Some(match (call.method.as_str(), s) {
         ("GET", ["idp", t]) => idp_api::list(app, who, t).await,
         ("POST", ["idp", t]) => idp_api::create(app, who, t, call).await,
@@ -128,6 +206,13 @@ async fn idp_and_rules_route(app: &ConsoleApp, call: &mut Call, s: &[&str], who:
         ("PUT", ["idp", t, n]) => idp_api::update(app, who, t, n, call).await,
         ("DELETE", ["idp", t, n]) => idp_api::remove(app, who, t, n).await,
         ("POST", ["ldap-entities"]) => idp_api::ldap_entities(app, who, call).await,
+        _ => return None,
+    })
+}
+
+async fn access_rules_route(app: &ConsoleApp, call: &mut Call, s: &[&str], who: &Identity) -> Option<ApiResult> {
+    use access_rules_api as a;
+    Some(match (call.method.as_str(), s) {
         ("GET", ["bucket-policy", b]) => a::policies(app, who, b).await,
         ("GET", ["bucket-users", b]) => a::users(app, who, b).await,
         ("GET", ["bucket", b, "access-rules"]) => a::list(app, who, b).await,
