@@ -20,10 +20,6 @@
 # files import the crates directly.  An identity that has no file under src/ and no edge from any file is stale and is
 # deleted (modules deleted by the gostd rewrite, paths that moved into a crate and are no longer used); the logical
 # per-context entries below stay as the declaration of the crates' module identities ([cargo.owns]
-s3lite-app = [
-  "adapters", "bootstrap", "cmd::common_main", "cmd::console_globals", "cmd::healthcheck_main", "cmd::main",
-  "cmd::server_main", "cmd::server_rlimit", "cmd::server_startup_msg", "cmd::signals",
-]
 # `cargo = "<crate>"` on a [crates.*] entry names the real workspace crate
 # that holds its modules; [cargo.owns] lists, per real crate, the identities it physically contains (checked against
 # the declared modules).  Real crate edges are checked by `archlint --cargo` against [cargo.ranks].
@@ -1472,6 +1468,10 @@ R9 = ["s3lite-app", "s3lite"]
 # object-layer adapters live in s3lite-console, the iam* files stay in the root),
 # vendor::zip, vendor::crypto_tls, prelude) are still files of the root package.
 [cargo.owns]
+s3lite-app = [
+  "adapters", "bootstrap", "cmd::common_main", "cmd::console_globals", "cmd::healthcheck_main", "cmd::main",
+  "cmd::server_main", "cmd::server_rlimit", "cmd::server_startup_msg", "cmd::signals",
+]
 s3lite-api = [
   "cmd::acl_handlers", "cmd::admin_bucket_handlers", "cmd::admin_handlers", "cmd::admin_handlers_config_kv",
   "cmd::admin_handlers_idp_config", "cmd::admin_handlers_idp_ldap", "cmd::admin_handlers_idp_openid",
