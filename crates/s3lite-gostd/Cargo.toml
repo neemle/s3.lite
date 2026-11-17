@@ -23,8 +23,6 @@ bytes = { workspace = true }
 anyhow = { workspace = true }
 serde = { workspace = true, features = ["derive", "rc"] }
 serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
-rmp-serde = { workspace = true }
-rmpv = { workspace = true }
 quick-xml = { workspace = true, features = ["serialize"] }
 http = { workspace = true }
 hyper = { workspace = true, optional = true, features = ["full"] }
@@ -35,7 +33,6 @@ tokio-rustls = { workspace = true, optional = true }
 rustls = { workspace = true }
 url = { workspace = true }
 percent-encoding = { workspace = true }
-sha1 = { workspace = true }
 sha2 = { workspace = true, features = ["oid"] }
 hmac = { workspace = true }
 crc32fast = { workspace = true }
@@ -50,8 +47,6 @@ parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
 flate2 = { workspace = true }
 libc = { workspace = true }
 indexmap = { workspace = true, features = ["serde"] }
-dyn-clone = { workspace = true }
-dirs = { workspace = true }
 s3lite-sysio = { path = "../s3lite-sysio" }
 subtle = { workspace = true }
 digest = { workspace = true }
@@ -59,10 +54,6 @@ rsa = { workspace = true, optional = true }
 pem = { workspace = true }
 rustls-pemfile = { workspace = true, optional = true }
 ed25519-dalek = { workspace = true, optional = true }
-aes = { workspace = true }
-cbc = { workspace = true, features = ["alloc"] }
-des = { workspace = true }
-md-5 = { workspace = true }
 p256 = { workspace = true, optional = true, features = ["ecdsa", "std"] }
 p384 = { workspace = true, optional = true, features = ["ecdsa", "std"] }
 p521 = { workspace = true, optional = true, features = ["ecdsa", "std", "getrandom"] }

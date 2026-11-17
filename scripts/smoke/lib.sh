@@ -7,6 +7,8 @@ SMOKE_NET="$SMOKE_PREFIX-net"
 SMOKE_TARGET_VOL="${S3LITE_TARGET_VOL:-silo-target-final}"
 SMOKE_SUBDIR="${S3LITE_TARGET_SUBDIR:-smoke}"
 SMOKE_BIN="${SMOKE_BIN:-/cargo-target/$SMOKE_SUBDIR/debug/s3lite}"
+# SMOKE_MC: directory holding the MinIO client `mc` (mounted at /mcbin); on the build server it lives in the RAM target dir.
+[ -z "${SMOKE_MC:-}" ] && [ -x /dev/shm/s3lite-target/.tools/mc/mc ] && SMOKE_MC=/dev/shm/s3lite-target/.tools/mc
 SMOKE_USER=smokeadmin
 SMOKE_PASS=smokesecret123
 SMOKE_OUT="${SMOKE_OUT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/.check/smoke_out}"
