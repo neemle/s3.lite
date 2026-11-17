@@ -32,6 +32,7 @@ use s3s::dto::{
 };
 use s3s::{S3Request, S3Response, S3Result};
 use std::collections::HashMap;
+use std::sync::atomic::Ordering;
 use std::sync::LazyLock;
 use std::time::Duration;
 
@@ -270,7 +271,8 @@ impl Complete {
 
     async fn output(&self, oi: &ObjectInfo) -> CompleteMultipartUploadOutput {
         let domains = self.w.state.rt.domain_names.read().clone();
-        let location = getObjectLocation(&self.w.shim, &domains, &self.w.bucket, &self.w.key);
+        let secure = self.w.state.rt.is_tls.load(Ordering::SeqCst);
+        let location = getObjectLocation(&self.w.shim, secure, &domains, &self.w.bucket, &self.w.key);
         let mut out = CompleteMultipartUploadOutput {
             bucket: Some(self.w.bucket.clone()),
             key: Some(self.w.key.clone()),

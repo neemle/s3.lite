@@ -53,7 +53,7 @@ pub fn encodeResponse<T: Serialize>(response: &T) -> Vec<u8> {
     buf.extend_from_slice(xml::HEADER.as_bytes());
     // xml.NewEncoder(&buf).Encode(response); xml::Marshal writes Go's byte form (vendor/xml/part_03_go_style.rs)
     match xml::marshal(response) {
-        Ok(b) => buf.extend_from_slice(addS3XMLNS(&String::from_utf8_lossy(&b)).as_bytes()),
+        Ok(b) => buf.extend_from_slice(addSTSXMLNS(&String::from_utf8_lossy(&b)).as_bytes()),
         Err(err) => {
             bugLogIf(&GlobalContext, err, &[]);
             return Vec::new();
@@ -62,55 +62,23 @@ pub fn encodeResponse<T: Serialize>(response: &T) -> Vec<u8> {
     buf
 }
 
-// Go declares `XMLName xml.Name `xml:"http://s3.amazonaws.com/doc/2006-03-01/ <Root>"`` on these response
-// structs, which makes encoding/xml emit xmlns="..." on the root element. serde/quick-xml cannot express
-// that on the struct, so inject it here for the same set of root elements.
-pub(crate) fn addS3XMLNS(s: &str) -> std::borrow::Cow<'_, str> {
-    const ROOTS: &[&str] = &[
-        "CompleteMultipartUploadResult", "CopyObjectResult", "CopyPartResult", "DeleteResult",
-        "InitiateMultipartUploadResult", "ListAllMyBucketsResult", "ListBucketResult",
-        "ListMultipartUploadsResult", "ListPartsResult", "ListVersionsResult", "LocationConstraint",
-        "PolicyStatus", "RestoreRequest",
+// The STS responses carry the namespace of the STS API on their root element (`xml:"https://sts.amazonaws.com/doc/2011-06-15/
+// AssumeRole...Response"` in Go); serde/quick-xml cannot express that on the struct, so it is injected here for the same set of
+// root elements. S3 clients refuse an STS response without it.
+pub(crate) fn addSTSXMLNS(s: &str) -> std::borrow::Cow<'_, str> {
+    const STS_ROOTS: &[&str] = &[
+        "AssumeRoleResponse", "AssumeRoleWithWebIdentityResponse", "AssumeRoleWithClientGrantsResponse",
+        "AssumeRoleWithLDAPIdentityResponse", "AssumeRoleWithCertificateResponse", "AssumeRoleWithCustomTokenResponse", "ErrorResponse",
     ];
-    if let Some(rest) = s.strip_prefix('<') {
-        let end = rest.find(|c: char| c == '>' || c == ' ' || c == '/').unwrap_or(rest.len());
-        let name = &rest[..end];
-        if ROOTS.contains(&name) && !rest[end..].starts_with(" xmlns") {
-            return std::borrow::Cow::Owned(format!("<{} xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"{}", name, &rest[end..]));
-        }
-        // sts-datatypes.go: `xml:"https://sts.amazonaws.com/doc/2011-06-15/ AssumeRole...Response"`; clients such as
-        // S3 client refuse an STS response without the namespace.
-        const STS_ROOTS: &[&str] = &[
-            "AssumeRoleResponse", "AssumeRoleWithWebIdentityResponse", "AssumeRoleWithClientGrantsResponse",
-            "AssumeRoleWithLDAPIdentityResponse", "AssumeRoleWithCertificateResponse", "AssumeRoleWithCustomTokenResponse", "ErrorResponse",
-        ];
-        if STS_ROOTS.contains(&name) && !rest[end..].starts_with(" xmlns") {
-            return std::borrow::Cow::Owned(format!("<{} xmlns=\"https://sts.amazonaws.com/doc/2011-06-15/\"{}", name, &rest[end..]));
-        }
+    let Some(rest) = s.strip_prefix('<') else {
+        return std::borrow::Cow::Borrowed(s);
+    };
+    let end = rest.find(['>', ' ', '/']).unwrap_or(rest.len());
+    let name = &rest[..end];
+    if STS_ROOTS.contains(&name) && !rest[end..].starts_with(" xmlns") {
+        return std::borrow::Cow::Owned(format!("<{} xmlns=\"https://sts.amazonaws.com/doc/2011-06-15/\"{}", name, &rest[end..]));
     }
     std::borrow::Cow::Borrowed(s)
-}
-
-// Use this encodeResponseList() to support control characters
-// this function must be used by only ListObjects() for objects
-// with control characters, this is a specialized extension
-// to support AWS S3 compatible behavior.
-//
-// Do not use this function for anything other than ListObjects()
-// variants, please open a github discussion if you wish to use
-// this in other places.
-pub fn encodeResponseList<T: Serialize>(response: &T) -> Vec<u8> {
-    let mut buf: Vec<u8> = Vec::new();
-    buf.extend_from_slice(xxml::HEADER.as_bytes());
-    // TODO(port): xxml.NewEncoder (xml encoder tolerating control chars)
-    match xxml::marshal_lenient(response) {
-        Ok(b) => buf.extend_from_slice(addS3XMLNS(&String::from_utf8_lossy(&b)).as_bytes()),
-        Err(err) => {
-            bugLogIf(&GlobalContext, err, &[]);
-            return Vec::new();
-        }
-    }
-    buf
 }
 
 // Encodes the response headers into JSON format.

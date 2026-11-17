@@ -12,6 +12,7 @@ use crate::internal::http as xhttp;
 use crate::internal::logger;
 use crate::internal::mcontext;
 use crate::pkg::net as xnet;
+use s3lite_urlkit as url;
 use super::*;
 
 
@@ -92,6 +93,21 @@ async fn copyProxyResponse(w: &mut dyn xhttp::ResponseWriter, resp: ::http::Resp
     }
 }
 
+// The error of a failed proxying, as the XML error document of the API (the reply of the node that could not reach the other).
+fn writeProxyError(ctx: &Ctx, w: &mut dyn xhttp::ResponseWriter, err: APIError, reqURL: &url::URL) {
+    let status = if (100..1000).contains(&err.HTTPStatusCode) { err.HTTPStatusCode } else { http::StatusInternalServerError };
+    if status == http::StatusServiceUnavailable || status == http::StatusTooManyRequests {
+        w.Header().Set(xhttp::RetryAfter, "60");
+    }
+    let (reqID, hostID) = (w.Header().Get(xhttp::AmzRequestID), w.Header().Get(xhttp::AmzRequestHostID));
+    let body = encodeResponse(&getAPIErrorResponse(ctx, err, &reqURL.Path, &reqID, &hostID));
+    setCommonHeaders(w);
+    w.Header().Set(xhttp::ContentType, "application/xml");
+    w.Header().Set(xhttp::ContentLength, &body.len().to_string());
+    w.WriteHeader(status);
+    let _ = w.Write(&body);
+}
+
 // Proxy any request to an endpoint.
 pub async fn proxyRequest(pc: &ProxyCtx<'_>, w: &mut dyn xhttp::ResponseWriter, r: &mut http::Request, ep: ProxyEndpoint, returnErr: bool) -> bool {
     let ctx = pc.ctx;
@@ -126,7 +142,7 @@ pub async fn proxyRequest(pc: &ProxyCtx<'_>, w: &mut dyn xhttp::ResponseWriter, 
                 proxyLogIf(&GlobalContext, &err, &[]);
             }
             if returnErr {
-                writeErrorResponse(ctx, w, toAPIError(ctx, &err), &r.URL);
+                writeProxyError(ctx, w, toAPIError(ctx, &err), &r.URL);
             }
             false
         }

@@ -185,27 +185,7 @@ fn policy_json() {
     same("policy_bucket", &serde_json::to_vec(&p).unwrap(), &out);
 }
 
-// ---- S3 responses ----
-
-fn owner(id: &str, dn: &str) -> Owner {
-    Owner { ID: id.into(), DisplayName: dn.into() }
-}
-
-fn obj(k: &str) -> Object {
-    Object { Key: k.into(), LastModified: "2020-01-02T03:04:05.000Z".into(), ETag: "\"d41d8cd98f00b204e9800998ecf8427e\"".into(), Size: 12, StorageClass: "STANDARD".into(), ..Default::default() }
-}
-
-fn owned_obj() -> Object {
-    let mut o = obj("owned");
-    o.Owner = Some(owner("oid", "odn"));
-    o.UserTags = "a=b&c=d".into();
-    let mut m = Metadata::default();
-    m.Set("X-Amz-Meta-Foo", "bar<baz");
-    m.Set("content-type", "text/plain");
-    o.UserMetadata = Some(m);
-    o.Internal = Some(ObjectInternalInfo { K: 2, M: 2 });
-    o
-}
+// ---- API error and STS responses ----
 
 macro_rules! resp_case {
     ($test:ident, $name:expr_2021, $enc:ident, $value:expr_2021) => {
@@ -217,225 +197,6 @@ macro_rules! resp_case {
         }
     };
 }
-
-resp_case!(location_empty, "location_empty", encodeResponse, LocationResponse::default());
-resp_case!(location_region, "location_region", encodeResponse, LocationResponse { Location: "eu-west-1".into(), ..Default::default() });
-resp_case!(policy_status, "policy_status", encodeResponse, PolicyStatus { IsPublic: "FALSE".into(), ..Default::default() });
-
-fn list_buckets(buckets: Vec<Bucket>, id: &str) -> ListBucketsResponse {
-    ListBucketsResponse { Owner: owner(id, "minio"), Buckets: ListBucketsResponse_Buckets { Buckets: buckets }, ..Default::default() }
-}
-
-resp_case!(
-    list_buckets_two,
-    "list_buckets",
-    encodeResponse,
-    list_buckets(
-        vec![
-            Bucket { Name: "a".into(), CreationDate: "2020-01-02T03:04:05.000Z".into() },
-            Bucket { Name: "b&c".into(), CreationDate: "2021-01-02T03:04:05.000Z".into() }
-        ],
-        "02d6176db174dc93cb1b899f7c6078f08654445fe8cf1b6ce98d8855f66bdbf4"
-    )
-);
-resp_case!(list_buckets_none, "list_buckets_empty", encodeResponse, list_buckets(vec![], "id"));
-
-fn list_v1() -> ListObjectsResponse {
-    ListObjectsResponse {
-        Name: "bkt".into(),
-        Prefix: "p&q".into(),
-        Marker: "m".into(),
-        NextMarker: "nm".into(),
-        MaxKeys: 1000,
-        Delimiter: "/".into(),
-        IsTruncated: true,
-        Contents: vec![obj("a\"b'c"), owned_obj(), obj("tab\there\nnl")],
-        CommonPrefixes: vec![CommonPrefix { Prefix: "dir/".into() }],
-        EncodingType: "url".into(),
-        ..Default::default()
-    }
-}
-
-resp_case!(list_objects_v1, "list_objects_v1", encodeResponseList, list_v1());
-resp_case!(list_objects_v1_empty, "list_objects_v1_empty", encodeResponseList, ListObjectsResponse { Name: "bkt".into(), MaxKeys: 1000, ..Default::default() });
-resp_case!(
-    list_objects_v1_xxml,
-    "list_objects_v1_xxml",
-    encodeResponseList,
-    ListObjectsResponse { Name: "bkt".into(), MaxKeys: 1000, Contents: vec![owned_obj()], ..Default::default() }
-);
-resp_case!(
-    list_objects_v2,
-    "list_objects_v2",
-    encodeResponseList,
-    ListObjectsV2Response {
-        Name: "bkt".into(),
-        StartAfter: "sa".into(),
-        ContinuationToken: "ct".into(),
-        NextContinuationToken: "nct".into(),
-        KeyCount: 3,
-        MaxKeys: 1000,
-        Delimiter: "/".into(),
-        IsTruncated: true,
-        Contents: vec![obj("a"), owned_obj()],
-        CommonPrefixes: vec![CommonPrefix { Prefix: "d1/".into() }, CommonPrefix { Prefix: "d2/".into() }],
-        ..Default::default()
-    }
-);
-resp_case!(list_objects_v2_empty, "list_objects_v2_empty", encodeResponseList, ListObjectsV2Response { Name: "bkt".into(), MaxKeys: 1000, ..Default::default() });
-resp_case!(
-    list_objects_v2_ctrl,
-    "list_objects_v2_ctrl",
-    encodeResponseList,
-    ListObjectsV2Response {
-        Name: "bkt".into(),
-        MaxKeys: 1000,
-        KeyCount: 1,
-        Contents: vec![obj("ctl\u{1}\u{2}\u{3}\u{4}\u{5}\u{6}\u{7}\u{8}\u{b}\u{c}\u{e}\u{1f} end"), obj("q\"'&<>\t\n\r")],
-        ..Default::default()
-    }
-);
-
-resp_case!(
-    list_versions,
-    "list_versions",
-    encodeResponseList,
-    ListVersionsResponse {
-        Name: "bkt".into(),
-        Prefix: "p".into(),
-        KeyMarker: "km".into(),
-        NextKeyMarker: "nkm".into(),
-        NextVersionIDMarker: "nv".into(),
-        VersionIDMarker: "vm".into(),
-        MaxKeys: 1000,
-        Delimiter: "/".into(),
-        IsTruncated: true,
-        CommonPrefixes: vec![CommonPrefix { Prefix: "c/".into() }],
-        Versions: vec![
-            ObjectVersion { Object: obj("ver"), IsLatest: true, VersionID: "11111111-2222-3333-4444-555555555555".into(), isDeleteMarker: false },
-            ObjectVersion {
-                Object: Object { Key: "gone".into(), LastModified: "2020-01-02T03:04:05.000Z".into(), Owner: Some(owner("oid", "odn")), ..Default::default() },
-                IsLatest: false,
-                VersionID: "null".into(),
-                isDeleteMarker: true
-            },
-        ],
-        EncodingType: "url".into(),
-        ..Default::default()
-    }
-);
-resp_case!(list_versions_empty, "list_versions_empty", encodeResponseList, ListVersionsResponse { Name: "bkt".into(), MaxKeys: 1000, ..Default::default() });
-
-resp_case!(
-    list_parts,
-    "list_parts",
-    encodeResponse,
-    ListPartsResponse {
-        Bucket: "bkt".into(),
-        Key: "obj".into(),
-        UploadID: "uid".into(),
-        Initiator: owner("i", "d"),
-        Owner: owner("o", "d"),
-        StorageClass: "STANDARD".into(),
-        PartNumberMarker: 1,
-        NextPartNumberMarker: 3,
-        MaxParts: 1000,
-        IsTruncated: true,
-        ChecksumAlgorithm: "CRC32C".into(),
-        ChecksumType: "COMPOSITE".into(),
-        Parts: vec![
-            Part { PartNumber: 1, LastModified: "2020-01-02T03:04:05.000Z".into(), ETag: "\"e1\"".into(), Size: 5242880, ChecksumCRC32C: "abcd".into(), ..Default::default() },
-            Part { PartNumber: 2, LastModified: "2020-01-02T03:04:05.000Z".into(), ETag: "\"e2\"".into(), Size: 1, ..Default::default() }
-        ],
-        ..Default::default()
-    }
-);
-resp_case!(list_parts_empty, "list_parts_empty", encodeResponse, ListPartsResponse { Bucket: "bkt".into(), Key: "obj".into(), UploadID: "uid".into(), MaxParts: 1000, ..Default::default() });
-resp_case!(
-    list_uploads,
-    "list_uploads",
-    encodeResponse,
-    ListMultipartUploadsResponse {
-        Bucket: "bkt".into(),
-        KeyMarker: "km".into(),
-        UploadIDMarker: "um".into(),
-        NextKeyMarker: "nk".into(),
-        NextUploadIDMarker: "nu".into(),
-        Delimiter: "/".into(),
-        Prefix: "pre".into(),
-        EncodingType: "url".into(),
-        MaxUploads: 1000,
-        IsTruncated: true,
-        Uploads: vec![Upload {
-            Key: "k".into(),
-            UploadID: "u".into(),
-            Initiator: owner("i", "d"),
-            Owner: owner("o", "d"),
-            StorageClass: "STANDARD".into(),
-            Initiated: "2020-01-02T03:04:05.000Z".into()
-        }],
-        CommonPrefixes: vec![CommonPrefix { Prefix: "cp/".into() }],
-        ..Default::default()
-    }
-);
-resp_case!(list_uploads_empty, "list_uploads_empty", encodeResponse, ListMultipartUploadsResponse { Bucket: "bkt".into(), MaxUploads: 1000, ..Default::default() });
-
-resp_case!(
-    copy_object,
-    "copy_object",
-    encodeResponse,
-    CopyObjectResponse { LastModified: "2020-01-02T03:04:05.000Z".into(), ETag: "\"etag\"".into(), ChecksumSHA256: "sha".into(), ChecksumType: "FULL_OBJECT".into(), ..Default::default() }
-);
-resp_case!(copy_object_plain, "copy_object_plain", encodeResponse, CopyObjectResponse { LastModified: "2020-01-02T03:04:05.000Z".into(), ETag: "\"etag\"".into(), ..Default::default() });
-resp_case!(
-    copy_part,
-    "copy_part",
-    encodeResponse,
-    CopyObjectPartResponse { LastModified: "2020-01-02T03:04:05.000Z".into(), ETag: "\"etag\"".into(), ChecksumCRC32: "crc".into(), ..Default::default() }
-);
-resp_case!(initiate_mpu, "initiate_mpu", encodeResponse, InitiateMultipartUploadResponse { Bucket: "bkt".into(), Key: "a&b".into(), UploadID: "uid".into(), ..Default::default() });
-resp_case!(
-    complete_mpu,
-    "complete_mpu",
-    encodeResponse,
-    CompleteMultipartUploadResponse {
-        Location: "http://localhost:9000/bkt/obj".into(),
-        Bucket: "bkt".into(),
-        Key: "obj".into(),
-        ETag: "\"etag-3\"".into(),
-        ChecksumType: "COMPOSITE".into(),
-        ChecksumCRC32: "c".into(),
-        ..Default::default()
-    }
-);
-resp_case!(
-    complete_mpu_plain,
-    "complete_mpu_plain",
-    encodeResponse,
-    CompleteMultipartUploadResponse { Location: "l".into(), Bucket: "bkt".into(), Key: "obj".into(), ETag: "\"etag-3\"".into(), ..Default::default() }
-);
-
-resp_case!(
-    delete_result,
-    "delete_result",
-    encodeResponse,
-    DeleteObjectsResponse {
-        DeletedObjects: vec![
-            DeletedObject { ObjectName: "a".into(), VersionID: "v1".into(), ..Default::default() },
-            DeletedObject { ObjectName: "b".into(), DeleteMarker: true, DeleteMarkerVersionID: "dmv".into(), ..Default::default() },
-            DeletedObject { ObjectName: "c".into(), ..Default::default() }
-        ],
-        Errors: vec![DeleteError { Code: "AccessDenied".into(), Message: "Access Denied.".into(), Key: "d".into(), VersionID: "v2".into() }],
-        ..Default::default()
-    }
-);
-resp_case!(delete_result_empty, "delete_result_empty", encodeResponse, DeleteObjectsResponse::default());
-resp_case!(
-    delete_result_errors_only,
-    "delete_result_errors_only",
-    encodeResponse,
-    DeleteObjectsResponse { Errors: vec![DeleteError { Code: "InternalError".into(), Message: "m".into(), Key: "k".into(), VersionID: "".into() }], ..Default::default() }
-);
 
 resp_case!(
     error_response,
@@ -461,7 +222,6 @@ resp_case!(
     encodeResponse,
     APIErrorResponse { Code: "AccessDenied".into(), Message: "Access Denied.".into(), Resource: "/".into(), RequestID: "REQ".into(), HostID: "HOST".into(), ..Default::default() }
 );
-resp_case!(post_response, "post_response", encodeResponse, PostResponse { Bucket: "bkt".into(), Key: "k".into(), ETag: "\"e\"".into(), Location: "http://h/bkt/k".into() });
 
 #[test]
 fn object_attributes() {
@@ -526,11 +286,8 @@ fn every_fixture_is_covered() {
         "versioning_enabled", "versioning_suspended", "versioning_excluded", "versioning_none", "versioning_zero", "sse_aes256", "sse_kms", "lock_days", "lock_years",
         "lock_norule", "retention", "legalhold", "legalhold_off_nons", "lc_prefix_days", "lc_and_date", "lc_tag_transition", "lc_legacy_prefix_dm", "lc_delmarker_all",
         "lc_special_chars", "lc_empty_filter", "lc_size_only", "repl_basic", "repl_and_tags", "notification_queue", "notification_nofilter", "notification_empty",
-        "notification_empty_ns", "tagging_bucket", "tagging_object", "tagging_empty", "policy_bucket", "location_empty", "location_region",
-        "policy_status", "list_buckets", "list_buckets_empty", "list_objects_v1", "list_objects_v1_empty", "list_objects_v1_xxml", "list_objects_v2",
-        "list_objects_v2_empty", "list_objects_v2_ctrl", "list_versions", "list_versions_empty", "list_parts", "list_parts_empty", "list_uploads", "list_uploads_empty",
-        "copy_object", "copy_object_plain", "copy_part", "initiate_mpu", "complete_mpu", "complete_mpu_plain", "delete_result", "delete_result_empty",
-        "delete_result_errors_only", "error_response", "error_response_min", "post_response", "acl", "object_attributes", "sts_error", "sts_assume_role",
+        "notification_empty_ns", "tagging_bucket", "tagging_object", "tagging_empty", "policy_bucket",
+        "error_response", "error_response_min", "acl", "object_attributes", "sts_error", "sts_assume_role",
     ];
     let mut missing: Vec<String> = fixture().keys().filter(|k| !covered.contains(&k.as_str()) && !k.starts_with("mime_")).cloned().collect();
     missing.sort();

@@ -1,7 +1,16 @@
-//! PORT OF go-src/cmd/api-utils.go (119 lines)
+//! The helpers of the S3 surface that outlived the old handlers: the listing limits, the URL encoding of names in listings
+//! (`encoding-type=url`) and the location of a created object.
 #![allow(unused, dead_code)] #![warn(unused_must_use)]
 use super::*;
+use crate::domain::kernel::pathx;
+use crate::internal::handlers;
 use crate::prelude::*;
+use crate::vendor::net_http as http;
+use s3lite_urlkit as url;
+
+pub const maxObjectList: i64 = 1000; // Limit number of objects in a listObjectsResponse/listObjectsVersionsResponse.
+pub const maxDeleteList: i64 = 1000; // Limit number of objects deleted in a delete call.
+pub const maxUploadsList: i64 = 1000; // Limit number of uploads in a listUploadsResponse.
 
 pub fn shouldEscape(c: u8) -> bool {
     if (b'A' <= c && c <= b'Z') || (b'a' <= c && c <= b'z') || (b'0' <= c && c <= b'9') {
@@ -84,22 +93,29 @@ pub fn s3EncodeName(name: &str, encodingType: &str) -> String {
     name.to_string()
 }
 
-// getHandlerName returns the name of the handler function. It takes the type
-// name as a string to clean up the name retrieved via reflection. This function
-// only works correctly when the type is present in the cmd package.
-pub fn getHandlerName(f: crate::vendor::net_http::HandlerFunc, cmdType: &str) -> String {
-
-    let mut name: String = f.Name(); // TODO(port): Go uses runtime.FuncForPC(reflect...).Name(); HandlerFunc carries its name here
-
-    let packageName = format!("cmd.{}.", cmdType);
-    if let Some(n) = name.strip_prefix(packageName.as_str()) {
-        name = n.to_string();
+// getObjectLocation gets the fully qualified URL of an object (`secure`: the server speaks TLS, for a request that carries no
+// scheme of its own).
+pub fn getObjectLocation(r: &http::Request, secure: bool, domains: &[String], bucket: &str, object: &str) -> String {
+    // unit tests do not have host set.
+    if r.Host == "" {
+        return pathx::clean(&r.URL.Path);
     }
-    if let Some(n) = name.strip_suffix("Handler-fm") {
-        name = n.to_string();
+    let mut proto = handlers::GetSourceScheme(r);
+    if proto == "" {
+        proto = getURLScheme(secure);
     }
-    if let Some(n) = name.strip_suffix("-fm") {
-        name = n.to_string();
+    let mut u = url::URL {
+        Host: r.Host.clone(),
+        Path: pathx::join(&[SlashSeparator, bucket, object]),
+        Scheme: proto,
+        ..Default::default()
+    };
+    // If domain is set then we need to use bucket DNS style.
+    for domain in domains.iter() {
+        if r.Host.starts_with(&format!("{}.{}", bucket, domain)) {
+            u.Path = pathx::join(&[SlashSeparator, object]);
+            break;
+        }
     }
-    name
+    u.String()
 }

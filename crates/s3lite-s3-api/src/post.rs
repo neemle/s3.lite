@@ -21,6 +21,7 @@ use s3lite_types::reloc::api_errors::{ErrMalformedPOSTRequest, ErrNotImplemented
 use s3s::dto::{ETag, PostObjectInput, PostObjectOutput, PutObjectInput, PutObjectOutput};
 use s3s::{S3Error, S3Request, S3Response, S3Result};
 use std::collections::BTreeMap;
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 /// The form fields (lower-case names) that are request headers of the write; `x-amz-meta-*`, the SSE parameters and the
@@ -165,7 +166,8 @@ async fn sign_in(req: &mut S3Request<PostObjectInput>) -> S3Result<()> {
 fn location_of(req: &S3Request<PostObjectInput>) -> String {
     let Some(prepared) = req.extensions.get::<Prepared>() else { return String::new() };
     let key = trimLeadingSlash(&req.input.key);
-    getObjectLocation(&prepared.shim, &prepared.state.rt.domain_names.read(), &req.input.bucket, &key)
+    let (state, secure) = (prepared.state, prepared.state.rt.is_tls.load(Ordering::SeqCst));
+    getObjectLocation(&prepared.shim, secure, &state.rt.domain_names.read(), &req.input.bucket, &key)
 }
 
 /// The reply of the write as the reply of the form: s3s builds the redirect / status body from the output, which carries

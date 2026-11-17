@@ -3,8 +3,9 @@
 //! net/http-style request (`vendor::net_http::Request`): the S3 front and the REST kit build it from the `http` types of
 //! their own request.
 //!
-//! The functions of the old S3 stack that still take the shim request go through [`ReqHead::from_shim`]; the old signature
-//! code, which reads the shim request, is reached from [`ReqHead::to_shim`] by the entry points of `auth_head`.
+//! The authorization helpers of the S3 adapter that still take the shim request go through [`ReqHead::from_shim`]; the node
+//! proxy, which forwards the shim request, is reached from [`ReqHead::to_shim`] by the entry points of `auth_head`. The
+//! signature of a request is verified by `sigv4_verify` (admin, STS) and by s3s (S3), neither reads the shim request.
 use super::super::*;
 use crate::prelude::*;
 use crate::internal::handlers;
@@ -125,8 +126,7 @@ impl ReqHead {
         handlers::GetSourceIP(&nh::Request { Header: self.go_header(), RemoteAddr: self.remote_addr.clone(), ..Default::default() })
     }
 
-    /// The request as the old signature code reads it (head only; its form values stay empty, the code parses the query
-    /// itself) with the context of the call.
+    /// The request as the node proxy forwards it (head only) with the context of the call.
     pub fn to_shim(&self, ctx: &Ctx) -> nh::Request {
         let mut url = url::ParseRequestURI(&self.target).unwrap_or_default();
         url.Host = self.host.clone();

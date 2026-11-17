@@ -32,13 +32,6 @@ fn decoded_length_overread_from_a_reader_is_excess_data() {
     assert_eq!(toAPIErrorCode(&Ctx::background(), &err), ErrExcessData);
 }
 
-#[test]
-fn malformed_chunk_encoding_from_a_reader_is_a_client_error() {
-    let err = as_read_error(ChunkedError::MalformedEncoding.into());
-    let api = toAPIError(&Ctx::background(), &err);
-    assert_eq!((api.Code.as_str(), api.HTTPStatusCode), ("BadRequest", 400));
-}
-
 // The copy `toAPIErrorCode` used to take kept registered types only: a plain typed error that was not registered became 500.
 #[test]
 fn plain_typed_errors_keep_their_api_code() {

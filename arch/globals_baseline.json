@@ -37,12 +37,12 @@
   }
  },
  "accessor_uses": {
-  "total": 30,
+  "total": 21,
   "by_crate": {
    "s3lite-api": 3,
    "s3lite-app": 1,
    "s3lite-s3-api": 2,
-   "s3lite-services": 24
+   "s3lite-services": 15
   },
   "by_file": {
    "crates/s3lite-api/src/cmd/storage_rest_server/part_01_err_disk_stale.rs": 3,
@@ -52,31 +52,24 @@
    "crates/s3lite-services/src/cmd/api_errors/part_02_err_parse_invalid_context_for_wildcard_i.rs": 1,
    "crates/s3lite-services/src/cmd/api_errors/part_05_to_api_error.rs": 1,
    "crates/s3lite-services/src/cmd/api_headers.rs": 2,
-   "crates/s3lite-services/src/cmd/api_response/part_02_impl_serialize_metadata.rs": 1,
-   "crates/s3lite-services/src/cmd/api_response/part_03_generate_list_objects_v1_response.rs": 2,
    "crates/s3lite-services/src/cmd/auth_handler/auth_ctx.rs": 1,
    "crates/s3lite-services/src/cmd/encryption_v1/part_01_err_encrypted_object.rs": 1,
    "crates/s3lite-services/src/cmd/encryption_v1/part_02_new_encrypt_metadata.rs": 2,
    "crates/s3lite-services/src/cmd/event_notification.rs": 1,
    "crates/s3lite-services/src/cmd/globals/part_02_global_dns_config.rs": 1,
-   "crates/s3lite-services/src/cmd/handler_utils/part_01_copy_directive.rs": 1,
-   "crates/s3lite-services/src/cmd/replication_trust.rs": 1,
    "crates/s3lite-services/src/cmd/shared_with_handlers.rs": 1,
-   "crates/s3lite-services/src/cmd/signature_v2/part_01_resource_list.rs": 2,
-   "crates/s3lite-services/src/cmd/signature_v4_utils.rs": 1,
-   "crates/s3lite-services/src/cmd/streaming_v4_unsigned.rs": 1,
    "crates/s3lite-services/src/cmd/utils/part_03_new_http_transport.rs": 2,
    "crates/s3lite-services/src/cmd/utils/part_04_open_id_client_app_params.rs": 2
   }
  },
  "refs": {
-  "total": 42,
+  "total": 33,
   "by_crate": {
    "s3lite-api": 3,
    "s3lite-app": 1,
    "s3lite-http": 7,
    "s3lite-s3-api": 2,
-   "s3lite-services": 26,
+   "s3lite-services": 17,
    "s3lite-types": 3
   },
   "by_file": {
@@ -89,19 +82,12 @@
    "crates/s3lite-services/src/cmd/api_errors/part_02_err_parse_invalid_context_for_wildcard_i.rs": 1,
    "crates/s3lite-services/src/cmd/api_errors/part_05_to_api_error.rs": 1,
    "crates/s3lite-services/src/cmd/api_headers.rs": 2,
-   "crates/s3lite-services/src/cmd/api_response/part_02_impl_serialize_metadata.rs": 1,
-   "crates/s3lite-services/src/cmd/api_response/part_03_generate_list_objects_v1_response.rs": 2,
    "crates/s3lite-services/src/cmd/auth_handler/auth_ctx.rs": 1,
    "crates/s3lite-services/src/cmd/encryption_v1/part_01_err_encrypted_object.rs": 1,
    "crates/s3lite-services/src/cmd/encryption_v1/part_02_new_encrypt_metadata.rs": 2,
    "crates/s3lite-services/src/cmd/event_notification.rs": 1,
    "crates/s3lite-services/src/cmd/globals/part_02_global_dns_config.rs": 1,
-   "crates/s3lite-services/src/cmd/handler_utils/part_01_copy_directive.rs": 1,
-   "crates/s3lite-services/src/cmd/replication_trust.rs": 1,
    "crates/s3lite-services/src/cmd/shared_with_handlers.rs": 1,
-   "crates/s3lite-services/src/cmd/signature_v2/part_01_resource_list.rs": 2,
-   "crates/s3lite-services/src/cmd/signature_v4_utils.rs": 1,
-   "crates/s3lite-services/src/cmd/streaming_v4_unsigned.rs": 1,
    "crates/s3lite-services/src/cmd/utils/part_03_new_http_transport.rs": 2,
    "crates/s3lite-services/src/cmd/utils/part_04_open_id_client_app_params.rs": 2,
    "crates/s3lite-services/src/internal/logger/mod.rs": 2,

@@ -182,7 +182,7 @@ pub fn toAPIError(ctx: &Ctx, err: impl std::borrow::Borrow<Error>) -> APIError {
                 }
             } else {
                 //nolint:gocritic
-                if s3lite_errkit::has(err, &ChunkedError::MalformedEncoding) || s3lite_errkit::has(err, &ChunkedError::ChunkTooBig) || isRangeError(err) {
+                if isRangeError(err) {
                     apiErr = APIError {
                         Code: "BadRequest".to_string(),
                         Description: err.to_string(),

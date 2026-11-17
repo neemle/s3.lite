@@ -1,6 +1,6 @@
 //! The configuration of the s3s service: the limits and signature options of `S3Config`, virtual-host style addressing
 //! under the configured domains (`S3Host`) and our bucket-name rules (`NameValidation`). The signing region is not checked by
-//! s3s (`expected_region` stays unset): the old rules (`isValidRegion`, the lookups that sign with any region) are applied
+//! s3s (`expected_region` stays unset): the old rules (`sigv4_verify::region_matches`, the lookups that sign with any region) are applied
 //! by the access hook, which knows the operation.
 use s3lite_kernel::domain::kernel::bucketname;
 use s3lite_kernel::domain::kernel::objnames::sysReservedBucket;

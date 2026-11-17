@@ -12,10 +12,11 @@ use s3lite_http::internal::http as xhttp;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_services::cmd::{
     authorizeBucketRequestWith, authorizeRequestWith, authorizeRequestWithExistingTagsWith,
-    authorizeRequestWithUnreadTags, filterStorageClass, getOpts, isReplicaTrusted, maxPartsList, sendEvent, toAPIError,
+    authorizeRequestWithUnreadTags, filterStorageClass, getOpts, isReplicaTrusted, sendEvent, toAPIError,
     AuthCtx, DecryptObjectInfo, ObjectInfoMetaCrypt,
 };
 use s3lite_services::internal::crypto::Type;
+use s3lite_types::reloc::api_shapes::maxPartsList;
 use s3lite_services::internal::{crypto, event};
 use s3lite_services::pkg::policy;
 use s3lite_services::sio;

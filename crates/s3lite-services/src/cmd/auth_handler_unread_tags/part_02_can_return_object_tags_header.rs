@@ -36,8 +36,7 @@ pub async fn canReturnObjectTagsHeader(ctx: &Ctx, r: &Request, versionID: &str, 
         return true;
     }
     !reqInfo.Cred.read().AccessKey.is_empty() &&
-        isRequestSignatureV4(r) &&
-        !isRequestPresignedSignatureV4(r) &&
+        sigv4_verify::signed_header_names(&ReqHead::from_shim(r)).is_some() &&
         authorizeRequestWithExistingTags(ctx, r, policy::ReplicateTagsAction, existingTags).await == ErrNone
 }
 

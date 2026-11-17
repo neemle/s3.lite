@@ -313,7 +313,7 @@ pub fn trimAwsChunkedContentEncoding(contentEnc: &str) -> String {
     }
     let mut newEncs: Vec<String> = Vec::new();
     for enc in contentEnc.split(',') { // strings.SplitSeq
-        if enc != streamingContentEncoding {
+        if enc != "aws-chunked" {
             newEncs.push(enc.to_string());
         }
     }

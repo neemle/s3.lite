@@ -40,9 +40,6 @@ pub async fn authorizeBucketRequestWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &http:
     authorizeRequestWith(auth, ctx, r, action).await
 }
 
-pub async fn authorizeBucketRequest(ctx: &Ctx, r: &http::Request, action: policy::Action) -> APIErrorCode {
-    authorizeBucketRequestWith(&AuthCtx::global(), ctx, r, action).await
-}
 
 pub fn deleteObjectAction(versionID: &str) -> policy::Action {
     if !versionID.is_empty() {
@@ -225,65 +222,3 @@ pub async fn authorizeReplicationDeleteWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &h
     }
     ErrNone
 }
-
-
-// Verify if request has valid AWS Signature Version '2'.
-pub async fn isReqAuthenticatedV2With(auth: &AuthCtx<'_>, r: &http::Request) -> APIErrorCode {
-    if isRequestSignatureV2(r) {
-        return doesSignV2MatchWith(auth, r).await;
-    }
-    doesPresignV2SignatureMatchWith(auth, r).await
-}
-
-pub async fn isReqAuthenticatedV2(r: &http::Request) -> APIErrorCode {
-    isReqAuthenticatedV2With(&AuthCtx::global(), r).await
-}
-
-pub async fn reqSignatureV4VerifyWith(auth: &AuthCtx<'_>, r: &http::Request, region: &str, stype: serviceType) -> APIErrorCode {
-    let sha256sum = getContentSha256Cksum(r, stype);
-    if isRequestSignatureV4(r) {
-        doesSignatureMatchWith(auth, &sha256sum, r, region, stype).await
-    } else if isRequestPresignedSignatureV4(r) {
-        doesPresignedSignatureMatchWith(auth, &sha256sum, r, region, stype).await
-    } else {
-        ErrAccessDenied
-    }
-}
-
-pub async fn reqSignatureV4Verify(r: &http::Request, region: &str, stype: serviceType) -> APIErrorCode {
-    reqSignatureV4VerifyWith(&AuthCtx::global(), r, region, stype).await
-}
-
-// Verify if request has valid AWS Signature Version '4'.
-pub async fn isReqAuthenticatedWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &mut http::Request, region: &str, stype: serviceType) -> APIErrorCode {
-    let errCode = reqSignatureV4VerifyWith(auth, r, region, stype).await;
-    if errCode != ErrNone {
-        return errCode;
-    }
-
-    let clientETag = match etag::FromContentMD5(&r.Header.to_header_map()) {
-        Ok(e) => e,
-        Err(err) => return ErrInvalidDigest,
-    };
-
-    // Honor the selected header/query checksum, including the header fallback
-    // for a presigned request. STS separately hashes its body for its signature.
-    let mut contentSHA256: Vec<u8> = Vec::new();
-    if !skipContentSha256Cksum(r) {
-        contentSHA256 = match hex::decode(getContentSha256Cksum(r, serviceS3)) {
-            Ok(c) if !c.is_empty() => c,
-            _ => return ErrContentSHA256Mismatch,
-        };
-    }
-
-    // Verify 'Content-Md5' and/or 'X-Amz-Content-Sha256' if present.
-    // The verification happens implicit during reading.
-    let reader = match hash::NewReader(ctx, Box::new(hash::PlainReader(Box::new(r.Body.clone()))), -1, &clientETag.String(), &hex::encode(&contentSHA256), -1) {
-        Ok(reader) => reader,
-        Err(err) => return toAPIErrorCode(ctx, err),
-    };
-    r.Body = http::Body::from_reader(reader);
-    ErrNone
-}
-
-
