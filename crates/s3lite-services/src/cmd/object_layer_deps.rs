@@ -169,13 +169,6 @@ fn shardBufferPoolFor(rt: &RuntimeState) -> Arc<bpool::BytePoolCap> {
     newShardBufferPool(n)
 }
 
-/// A runtime state of its own (leaked: a test layer lives as long as the process) over the given system directory name.
-fn leakedRuntime(sys: &SysDirs) -> &'static RuntimeState {
-    let rt: &'static RuntimeState = Box::leak(Box::new(RuntimeState::new()));
-    rt.set_sys_dirs(sys.clone()).ok();
-    rt
-}
-
 impl ObjectLayerDeps {
 
     /// The dependencies of the running server: the handles of the given state, with the shard buffer pool sized

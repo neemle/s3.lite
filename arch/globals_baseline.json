@@ -37,11 +37,11 @@
   }
  },
  "accessor_uses": {
-  "total": 75,
+  "total": 48,
   "by_crate": {
    "s3lite-api": 5,
    "s3lite-app": 1,
-   "s3lite-s3-api": 43,
+   "s3lite-s3-api": 16,
    "s3lite-services": 26
   },
   "by_file": {
@@ -54,12 +54,8 @@
    "crates/s3lite-s3-api/src/front.rs": 1,
    "crates/s3lite-s3-api/src/get.rs": 3,
    "crates/s3lite-s3-api/src/list.rs": 1,
-   "crates/s3lite-s3-api/src/multipart.rs": 10,
-   "crates/s3lite-s3-api/src/part.rs": 2,
-   "crates/s3lite-s3-api/src/put.rs": 7,
-   "crates/s3lite-s3-api/src/put_lock.rs": 2,
-   "crates/s3lite-s3-api/src/put_reply.rs": 4,
-   "crates/s3lite-s3-api/src/write.rs": 4,
+   "crates/s3lite-s3-api/src/post.rs": 1,
+   "crates/s3lite-s3-api/src/write.rs": 1,
    "crates/s3lite-services/src/cmd/admin_handler_utils.rs": 1,
    "crates/s3lite-services/src/cmd/api_errors/part_02_err_parse_invalid_context_for_wildcard_i.rs": 1,
    "crates/s3lite-services/src/cmd/api_errors/part_05_to_api_error.rs": 1,
@@ -83,12 +79,12 @@
   }
  },
  "refs": {
-  "total": 87,
+  "total": 60,
   "by_crate": {
    "s3lite-api": 5,
    "s3lite-app": 1,
    "s3lite-http": 7,
-   "s3lite-s3-api": 43,
+   "s3lite-s3-api": 16,
    "s3lite-services": 28,
    "s3lite-types": 3
   },
@@ -104,12 +100,8 @@
    "crates/s3lite-s3-api/src/front.rs": 1,
    "crates/s3lite-s3-api/src/get.rs": 3,
    "crates/s3lite-s3-api/src/list.rs": 1,
-   "crates/s3lite-s3-api/src/multipart.rs": 10,
-   "crates/s3lite-s3-api/src/part.rs": 2,
-   "crates/s3lite-s3-api/src/put.rs": 7,
-   "crates/s3lite-s3-api/src/put_lock.rs": 2,
-   "crates/s3lite-s3-api/src/put_reply.rs": 4,
-   "crates/s3lite-s3-api/src/write.rs": 4,
+   "crates/s3lite-s3-api/src/post.rs": 1,
+   "crates/s3lite-s3-api/src/write.rs": 1,
    "crates/s3lite-services/src/cmd/admin_handler_utils.rs": 1,
    "crates/s3lite-services/src/cmd/api_errors/part_02_err_parse_invalid_context_for_wildcard_i.rs": 1,
    "crates/s3lite-services/src/cmd/api_errors/part_05_to_api_error.rs": 1,
