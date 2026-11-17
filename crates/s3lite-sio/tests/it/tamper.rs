@@ -35,7 +35,7 @@ fn a_changed_header_is_not_authentic_or_rejected() {
     fails_with(&flipped(ct.clone(), 2, 1), NotAuthentic); // payload length is authenticated additional data
     fails_with(&flipped(ct.clone(), 9, 1), NotAuthentic); // nonce part of the header
     fails_with(&flipped(ct.clone(), 0, 0x10), ErrUnsupportedVersion);
-    fails_with(&flipped(ct.clone(), 0, 0x01), ErrUnsupportedVersion);
+    fails_with(&flipped(ct, 0, 0x01), ErrUnsupportedVersion);
 }
 
 #[test]
@@ -130,7 +130,7 @@ fn data_after_the_final_package_is_rejected() {
     let ct = v2(100);
     fails_with(&[ct.clone(), vec![0]].concat(), ErrUnexpectedData);
     fails_with(&[ct.clone(), ct.clone()].concat(), ErrUnexpectedData);
-    let err = open(&[ct.clone(), vec![0]].concat()).unwrap_err();
+    let err = open(&[ct, vec![0]].concat()).unwrap_err();
     assert_eq!(err.downcast_ref::<std::io::Error>().unwrap().kind(), std::io::ErrorKind::InvalidData);
 }
 

@@ -57,7 +57,7 @@ fn the_first_sequence_number_is_honoured_and_wraps() {
         let mut c = cfg(version, AES_GCM);
         c.SequenceNumber = u32::MAX;
         let plain = data(70000);
-        let ct = seal(c.clone(), &plain);
+        let ct = seal(c, &plain);
         let mut expect = reference(Pos { version, cipher: AES_GCM, seq: u32::MAX, last: false }, [7; 12], &plain[..65536]);
         expect.extend(reference(Pos { version, cipher: AES_GCM, seq: 0, last: true }, [7; 12], &plain[65536..]));
         assert_eq!(ct, expect);
