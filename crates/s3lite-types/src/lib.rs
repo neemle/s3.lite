@@ -14,7 +14,6 @@ pub mod cmd;
 
 // Layered seam (technique E1 of the split plan): the moved stems keep their `crate::vendor::..`, `crate::internal::..`,
 // `crate::pkg::..`, `crate::admin_types`, `crate::s3_client` paths; these private re-exports resolve them to the lower crates.
-pub(crate) use s3lite_gostd::vendor;
 pub(crate) use s3lite_admin_types as admin_types;
 pub(crate) use s3lite_s3client as s3_client;
 pub(crate) mod internal {

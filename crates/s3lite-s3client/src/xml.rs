@@ -71,7 +71,7 @@ pub fn parse(data: &[u8]) -> Result<Node, String> {
             }
             Ok(Event::GeneralRef(r)) => {
                 if let Some(top) = stack.last_mut() {
-                    match crate::vendor::xmlref::ref_text(&r) {
+                    match s3lite_xmlio::ref_text(&r) {
                         Ok(s) => top.text.push_str(&s),
                         Err(e) => return Err(format!("XML text error: {e}")),
                     }

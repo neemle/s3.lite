@@ -9,7 +9,7 @@ mod read;
 
 use anyhow::{anyhow, Result};
 pub use gostyle::{go_style, go_style_lenient};
-pub use read::{decode_first, root_name, unmarshal};
+pub use read::{decode_first, ref_text, root_name, unmarshal};
 
 /// The XML declaration that precedes S3 response bodies.
 pub const HEADER: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";

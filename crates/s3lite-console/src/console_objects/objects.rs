@@ -5,7 +5,6 @@ use s3lite_ports::cmd::ObjectOptions;
 use s3lite_types::cmd::ObjectInfo;
 use s3lite_types::reloc::readers::{GetObjectReader, NewPutObjReader};
 use crate::ports::object::{ListObjectsArgs, ListVersionsArgs, ObjectRef, ReadRequest};
-use crate::vendor::*;
 use crate::internal::hash;
 use ::bytes::Bytes;
 

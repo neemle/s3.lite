@@ -176,7 +176,7 @@ fn pushEventTokens(event: quick_xml::events::Event, tokens: &mut Vec<xml_Token>)
             tokens.push(xml_Token::EndElement(xml_EndElement { Name: xml_Start(&n).Name }));
         }
         Event::Text(t) => tokens.push(xml_Token::CharData(t.into_inner().into_owned())),
-        Event::GeneralRef(r) => match s3lite_gostd::vendor::xmlref::ref_text(&r) {
+        Event::GeneralRef(r) => match s3lite_xmlio::ref_text(&r) {
             Ok(s) => tokens.push(xml_Token::CharData(s)),
             Err(e) => return Err(format!("XML syntax error: {}", e)),
         },

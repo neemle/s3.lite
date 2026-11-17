@@ -8,7 +8,6 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
-s3lite-gostd = { path = "../s3lite-gostd", default-features = false }
 s3lite-time = { path = "../s3lite-time" }
 s3lite-tlskit = { path = "../s3lite-tlskit" }
 s3lite-ctx = { path = "../s3lite-ctx" }

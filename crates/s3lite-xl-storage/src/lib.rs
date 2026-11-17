@@ -102,11 +102,10 @@ pub mod cmd;
 pub(crate) mod support;
 pub(crate) mod format_identity;
 
-// Go-io adapter macros live in the gostd crate; the moved stems keep their `crate::impl_io_*!` paths.
+// Go-io adapter macros: the moved stems keep their `crate::impl_io_*!` paths.
 
 // Layered seam (technique E1 of the split plan): the moved stems keep their `crate::vendor::..`, `crate::internal::..`,
 // `crate::admin_types` paths; these private re-exports resolve them to the lower crates.
-pub(crate) use s3lite_gostd::vendor;
 pub(crate) use s3lite_admin_types as admin_types;
 pub(crate) mod internal {
     pub use s3lite_bucket_rules::internal::bucket;

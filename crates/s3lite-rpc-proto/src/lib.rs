@@ -1,5 +1,5 @@
 //! s3lite-rpc-proto (rank R5): the vocabulary of the inter-node REST and grid calls. It is a leaf over the R0/R1
-//! crates `s3lite-gostd` and `s3lite-kernel` and holds no behaviour, only the constants, sentinel errors and msgp
+//! crate `s3lite-kernel` and holds no behaviour, only the constants, sentinel errors and msgp
 //! messages that the clients (`rpc-client`, grid) and the servers (`internode-api`) must agree on bit for bit.
 //!
 //! # Contract tier
@@ -36,13 +36,12 @@
 //! # Panics
 //! The decoders of this crate return `Err` on any malformed input and never panic by themselves; constants cannot
 //! fail. One documented limit: skipping an unknown key whose value nests arrays or maps
-//! about 100k levels deep overflows the thread stack inside `s3lite_gostd::vendor::msgp::Skip` (its recursion limit is
+//! about 100k levels deep overflows the thread stack inside `s3lite_msgp::Skip` (its recursion limit is
 //! 100000, far above what a 2 MiB stack can hold), so a hostile peer could abort the process; nesting up to a few
-//! thousand levels is fine. That limit belongs to `s3lite-gostd` (reported in the W3 rpc-proto result spec). The crate has no global state
+//! thousand levels is fine. That limit belongs to `s3lite-msgp` (reported in the W3 rpc-proto result spec). The crate has no global state
 //! beyond the three `SentinelErr` statics and spawns nothing.
 #![allow(unused, dead_code)] #![warn(unused_must_use)]
 
-pub(crate) use s3lite_gostd::vendor;
 pub(crate) use s3lite_kernel::domain;
 mod prelude;
 

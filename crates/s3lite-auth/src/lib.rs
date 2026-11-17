@@ -1,5 +1,5 @@
 //! s3lite-auth (rank R2): credentials and JSON Web Tokens, the authentication vocabulary of the server.
-//! The crate depends only on the R0/R1 crates `s3lite-gostd` and `s3lite-kernel` (plus RustCrypto
+//! The crate depends only on the R0/R1 crate `s3lite-kernel` (plus RustCrypto
 //! utilities); it knows nothing about IAM stores, HTTP, policies or configuration.
 //!
 //! # Public contract
@@ -58,7 +58,6 @@
 #![allow(unused, dead_code)] #![warn(unused_must_use)]
 #![warn(unused_must_use)]
 
-pub(crate) use s3lite_gostd::vendor;
 pub(crate) use s3lite_kernel::domain;
 mod prelude;
 

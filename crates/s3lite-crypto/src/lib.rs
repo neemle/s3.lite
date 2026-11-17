@@ -1,6 +1,6 @@
 //! s3lite-crypto (rank R4): server-side encryption key sealing (SSE-S3, SSE-KMS, SSE-C), the KMS abstraction and its
 //! implementations (KES client, static single key, stub), and the KMS configuration read from the environment.
-//! It depends on `s3lite-gostd`, `s3lite-kernel`, `s3lite-sio` (DARE), `s3lite-config` (`ParseBool`,
+//! It depends on `s3lite-kernel`, `s3lite-sio` (DARE), `s3lite-config` (`ParseBool`,
 //! `DecryptLegacyPEM`), `s3lite-admin-types` (KMS status DTOs), `s3lite-logger` and `s3lite-http` (header names,
 //! `pkg::certs`). It knows nothing about the object layer, IAM or `cmd`; `cmd::encryption_v1` (the object-level
 //! seal/unseal driver that needs `ObjectInfo`) stays in the root crate until W5.

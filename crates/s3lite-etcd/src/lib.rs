@@ -1,4 +1,4 @@
-//! s3lite-etcd (rank R4): everything the server does with etcd. It depends on `s3lite-gostd` (contexts, errors, JWT), `s3lite-kernel`, `s3lite-config` (the KV/KVS model of the `etcd`
+//! s3lite-etcd (rank R4): everything the server does with etcd. It depends on `s3lite-kernel`, `s3lite-config` (the KV/KVS model of the `etcd`
 //! sub-system and the TLS material loader), `s3lite-http` (the TLS client configuration) and `s3lite-logger` (the
 //! `etcd` log subsystem). It has no knowledge of IAM, buckets, the object layer or any other application context.
 //!
@@ -63,6 +63,5 @@ mod grpc;
 pub mod internal;
 mod pkg;
 mod prelude;
-pub(crate) use s3lite_gostd::vendor;
 pub use client::{EtcdClient, EtcdConfig, EtcdLock, EtcdTls, EtcdWatch, KeyValue, KvBackend, RawEvent, RawWatch, WatchEvent};
 pub(crate) use s3lite_kernel::domain;

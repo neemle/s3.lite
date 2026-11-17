@@ -5,7 +5,6 @@ use super::layer::Layer;
 use crate::console::backend::*;
 use crate::env::ConsoleEnv;
 use crate::ports::object::ObjectLayer;
-use crate::vendor::*;
 use async_trait::async_trait;
 use std::sync::Arc;
 

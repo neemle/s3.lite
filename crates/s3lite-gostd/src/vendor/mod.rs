@@ -1,9 +1,0 @@
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
-pub mod cors;
-pub mod gzhttp;
-#[cfg(feature = "httptest")]
-pub mod httptest;
-pub mod mux;
-pub mod net_http;
-pub mod net_textproto;
-pub mod xmlref;

@@ -18,7 +18,7 @@
 # Workspace crates: the modules live in crates/s3lite-* (archlint scans src/ only, the real crate edges are checked by
 # `--cargo`).  Before W7 the root crate reached them through re-export seams; those seams are deleted and the root
 # files import the crates directly.  An identity that has no file under src/ and no edge from any file is stale and is
-# deleted (modules deleted by the gostd rewrite, paths that moved into a crate and are no longer used); the logical
+# deleted (modules deleted by the Go-stdlib rewrite, paths that moved into a crate and are no longer used); the logical
 # per-context entries below stay as the declaration of the crates' module identities ([cargo.owns]
 # `cargo = "<crate>"` on a [crates.*] entry names the real workspace crate
 # that holds its modules; [cargo.owns] lists, per real crate, the identities it physically contains (checked against
@@ -777,23 +777,8 @@ modules = [
 zone = "shim"
 description = "Go stdlib mimics: delete by rewriting call sites to Rust idioms"
 modules = [
-  "vendor::httptest",
   "vendor::json", "vendor::os",
   "vendor::time", "vendor::xml",
-]
-
-[crates.shim-web]
-zone = "shim"
-description = "net/http, mux, url, gzip, dns mimics -> http+url crates behind s3lite-web / s3lite-http"
-modules = [
-  "vendor::gzhttp", "vendor::mux", "vendor::net_http", "vendor::net_textproto",
-]
-
-[crates.shim-real-crate]
-zone = "shim"
-description = "equivalents of real crates already in Cargo.toml: delete, use the crate"
-modules = [
-  "vendor::cors",
 ]
 
 [crates.shim-sdk-tier]
@@ -1416,7 +1401,7 @@ no_lateral = ["R7", "R8"]
 dev_only = ["s3lite-testkit"]
 
 [cargo.ranks]
-R0 = ["s3lite-sysio", "s3lite-sio", "s3lite-kafka", "s3lite-rt", "s3lite-errkit", "s3lite-ctx", "s3lite-time", "s3lite-msgp", "s3lite-s2", "s3lite-xmlio", "s3lite-promkit", "s3lite-urlkit", "s3lite-tlskit", "s3lite-sitepb", "s3lite-gostd"]
+R0 = ["s3lite-sysio", "s3lite-sio", "s3lite-kafka", "s3lite-rt", "s3lite-errkit", "s3lite-ctx", "s3lite-time", "s3lite-msgp", "s3lite-s2", "s3lite-xmlio", "s3lite-promkit", "s3lite-urlkit", "s3lite-tlskit", "s3lite-sitepb"]
 R1 = ["s3lite-kernel", "s3lite-s3client"]
 R2 = ["s3lite-policy", "s3lite-ldap", "s3lite-auth", "s3lite-config", "s3lite-dsync", "s3lite-admin-types"]
 R3 = ["s3lite-http", "s3lite-logger", "s3lite-hash", "s3lite-s3select"]
@@ -1475,17 +1460,6 @@ s3lite-dsync = [
 ]
 s3lite-etcd = [
   "internal::config::dns", "internal::config::etcd",
-]
-s3lite-gostd = [
-  "domain::kernel::time", "pkg::time",
-  "vendor::client_model", "vendor::cors",
-  "vendor::expfmt",
-  "vendor::gzhttp", "vendor::httptest",
-  "vendor::json", "vendor::jsoniter",
-  "vendor::mux",
-  "vendor::net_http", "vendor::net_textproto",
-  "vendor::os", "vendor::prometheus",
-  "vendor::xml",
 ]
 s3lite-gateway-ftp = [
   "cmd::ftp_server", "cmd::ftp_server_driver", "cmd::sftp_server", "cmd::sftp_server_driver", "pkg::sftp",

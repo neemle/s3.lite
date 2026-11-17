@@ -61,7 +61,7 @@ class RulesTest(unittest.TestCase):
         cfg = A.load_toml(os.path.join(HERE, "..", "..", "arch", "modules.toml"))
         rules = A.cargo_rules(cfg)
         self.assertEqual(rules.pos["s3lite"][0], 9)
-        self.assertLess(rules.pos["s3lite-gostd"][0], rules.pos["s3lite-kernel"][0])
+        self.assertLess(rules.pos["s3lite-msgp"][0], rules.pos["s3lite-kernel"][0])
         self.assertIn("s3lite-testkit", rules.dev_only)
 
 

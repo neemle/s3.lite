@@ -38,11 +38,6 @@ wave = "W0"
 status = "extracted"
 paths = []
 
-[crates.s3lite-gostd]
-wave = "W0"
-status = "extracted"
-paths = []
-
 [crates.s3lite-msgp]
 wave = "W8"
 status = "extracted"

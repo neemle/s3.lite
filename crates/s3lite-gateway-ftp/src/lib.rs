@@ -63,7 +63,7 @@
 //! credentials and `X-Forwarded-For` each S3 request carries, and holds the moved SFTP server / listener tests;
 //! `tests/ldap_login.rs` covers the LDAP flows; `tests/pre_start.rs` the detached defaults.
 #![allow(unused, dead_code)] #![warn(unused_must_use)]
-// Go-io adapter macros live in the gostd crate; the old `crate::impl_io_*!` paths keep working.
+// Go-io adapter macros: the old `crate::impl_io_*!` paths keep working.
 pub mod prelude;
 pub mod env;
 pub mod cmd;

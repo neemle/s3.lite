@@ -1,5 +1,5 @@
 //! s3lite-hash (rank R3): content hashing and ETags for object payloads. It depends only on the R0/R1 crates
-//! `s3lite-gostd` and `s3lite-kernel` (plus RustCrypto and CRC primitives); it knows nothing about the HTTP
+//! `s3lite-kernel` (plus RustCrypto and CRC primitives); it knows nothing about the HTTP
 //! server, the logger, IAM or storage. The application crate `s3lite-services` keeps the old paths alive with one-line re-exports in
 //! `internal` (`pub use s3lite_hash::internal::{etag, hash};`).
 //!

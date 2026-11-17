@@ -4,7 +4,6 @@ use s3lite_ctx::Ctx;
 use crate::console::backend::{BackendError, BucketEntry, ObjectEntry};
 use crate::env::ConsoleEnv;
 use s3lite_types::cmd::{BucketInfo, ObjectInfo};
-use crate::vendor::*;
 use crate::ports::object::ObjectLayer;
 use chrono::SecondsFormat;
 use std::sync::Arc;

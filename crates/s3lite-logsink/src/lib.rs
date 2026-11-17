@@ -1,6 +1,6 @@
 //! s3lite-logsink (rank R4): the log sinks of the server and the configuration that builds them. It depends on
 //! `s3lite-logger` (the registry and the `LogSink` port it implements), `s3lite-config` (the key/value configuration
-//! model), `s3lite-admin-types` (entry shapes), `s3lite-kernel` and `s3lite-gostd`. It does not depend on the HTTP crate:
+//! model), `s3lite-admin-types` (entry shapes), `s3lite-kernel`. It does not depend on the HTTP crate:
 //! the few facts the webhook sink needs from it (deployment ID, server version) come from the logger's `HttpHooks`,
 //! and the four header names it sets are private constants.
 //!

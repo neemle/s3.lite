@@ -1,5 +1,5 @@
 //! s3lite-idp (rank R4): the identity providers and policy plugins of the server configuration. It depends on
-//! `s3lite-gostd` (without default features), `s3lite-kernel`, `s3lite-s3client` (the `set::StringSet` of the
+//! `s3lite-kernel`, `s3lite-s3client` (the `set::StringSet` of the
 //! public API), `s3lite-config` (KV/KVS model), `s3lite-auth` (credentials, JWT), `s3lite-ldap` (LDAP client),
 //! `s3lite-policy` (policy `Args`), `s3lite-admin-types` (admin DTOs) and `s3lite-logger`. It does not know the HTTP
 //! crate, the crypto crate, the event system or any application code.
@@ -62,7 +62,7 @@
 //! * `identity::plugin` -> logger: uses `s3lite-logger` directly (forward edge).
 //! * `config::policy` -> http: `plugin::LookupConfig` took an `xhttp::ConnSettings` only to overwrite its
 //!   `EnableHTTP2` from the configuration; the parameter is gone (the two callers in the root stopped passing it).
-//! * The legacy `VerifyKey` entry point of the gostd `jwtgo` shim (RSA only) is deleted with the shim; the `jwt_v4`
+//! * The legacy `VerifyKey` entry point of the former `jwtgo` shim (RSA only) is deleted with the shim; the `jwt_v4`
 //!   verifiers (`to_jwt_key`) are the only verification path.
 //!
 //! # Global state
@@ -91,6 +91,5 @@
 pub mod internal;
 pub mod pkg;
 mod prelude;
-pub(crate) use s3lite_gostd::vendor;
 pub(crate) use s3lite_kernel::domain;
 pub(crate) use s3lite_s3client as s3_client;

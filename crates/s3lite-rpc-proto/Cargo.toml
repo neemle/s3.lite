@@ -10,7 +10,6 @@ publish = false
 [dependencies]
 thiserror = { workspace = true }
 s3lite-errkit = { path = "../s3lite-errkit" }
-s3lite-gostd = { path = "../s3lite-gostd", default-features = false }
 s3lite-msgp = { path = "../s3lite-msgp" }
 s3lite-kernel = { path = "../s3lite-kernel" }
 s3lite-types = { path = "../s3lite-types" }

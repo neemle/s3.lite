@@ -173,3 +173,28 @@ fn go_open_error_texts() {
     let empty = GoOpenError("/w", std::io::Error::other(""));
     assert_eq!(empty.to_string(), "open /w: ");
 }
+
+/// A `config.json` written before the `lambda_webhook` sub-system was deleted still loads: the section is a stored one that
+/// no sub-system of this release owns, `Merge` leaves it out (as it does for a section of a newer or downgraded release),
+/// and the other sections keep their values.
+#[test]
+fn a_stored_config_with_the_deleted_lambda_webhook_sub_system_loads() {
+    let _e = clean();
+    let stored = br#"{
+        "api": {"_": [{"key": "requests_max", "value": "77"}]},
+        "lambda_webhook": {
+            "_": [{"key": "enable", "value": "off"}, {"key": "endpoint", "value": ""}],
+            "resize": [{"key": "enable", "value": "on"}, {"key": "endpoint", "value": "http://resize.example/lambda"}]
+        },
+        "subnet": {"_": null},
+        "callhome": {"_": [{"key": "enable", "value": "off"}]}
+    }"#;
+    let loaded: Config = serde_json::from_slice(stored).unwrap();
+    assert!(loaded.contains_key("lambda_webhook") && loaded.contains_key("callhome"));
+    let merged = loaded.Merge();
+    for removed in ["lambda_webhook", "subnet", "callhome"] {
+        assert!(!merged.contains_key(removed), "{removed} is no sub-system of this release");
+    }
+    assert_eq!(merged.kv("api", "_").Get("requests_max"), "77");
+    assert!(merged.contains_key("notify_webhook") && merged.contains_key("scanner"), "the missing sub-systems get their defaults");
+}

@@ -137,7 +137,7 @@ pub(super) fn read_elem<R: std::io::BufRead>(reader: &mut Reader<R>, name: Strin
             }
             Event::End(_) => return Ok(el),
             Event::Text(t) => el.text.push_str(&t.into_inner()),
-            Event::GeneralRef(r) => el.text.push_str(&s3lite_gostd::vendor::xmlref::ref_text(&r).map_err(|e| anyhow!(e))?),
+            Event::GeneralRef(r) => el.text.push_str(&s3lite_xmlio::ref_text(&r).map_err(|e| anyhow!(e))?),
             Event::CData(t) => el.text.push_str(&t.into_inner()),
             Event::Eof => return Err(anyhow!("XML syntax error: unexpected EOF")),
             _ => {}
