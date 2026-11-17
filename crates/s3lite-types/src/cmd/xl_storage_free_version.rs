@@ -15,33 +15,40 @@ impl xlMetaV2Object {
         if fi.SkipTierFreeVersion() {
             return (xlMetaV2Version::default(), false);
         }
-        if let Some(status) = j.MetaSys.get(&format!("{}{}", ReservedMetadataPrefixLower, TransitionStatus))
-            && status.as_slice() == lifecycle::TransitionComplete.as_bytes() {
-                let vID = match Uuid::parse_str(&fi.TierFreeVersionID()) {
-                    Ok(v) => v,
-                    Err(err) => panic!("Invalid Tier Object delete marker versionId {} {}", fi.TierFreeVersionID(), err),
-                };
-                let mut freeEntry = xlMetaV2Version { Type: DeleteType, WrittenByVersion: version_unix,..Default::default() };
-                freeEntry.DeleteMarker = Some(Box::new(xlMetaV2DeleteMarker {
-                    VersionID: *vID.as_bytes(),
-                    ModTime: j.ModTime, // fi.ModTime may be empty
-                    MetaSys: msgp::Nilable::make(),
-                    ..Default::default()
-                }));
+        let transition_complete = j
+            .MetaSys
+            .get(&format!("{}{}", ReservedMetadataPrefixLower, TransitionStatus))
+            .is_some_and(|status| status.as_slice() == lifecycle::TransitionComplete.as_bytes());
+        if !transition_complete {
+            return (xlMetaV2Version::default(), false);
+        }
+        let vID = match Uuid::parse_str(&fi.TierFreeVersionID()) {
+            Ok(v) => v,
+            Err(err) => panic!("Invalid Tier Object delete marker versionId {} {}", fi.TierFreeVersionID(), err),
+        };
+        let mut freeEntry = xlMetaV2Version { Type: DeleteType, WrittenByVersion: version_unix, ..Default::default() };
+        freeEntry.DeleteMarker = Some(Box::new(xlMetaV2DeleteMarker {
+            VersionID: *vID.as_bytes(),
+            ModTime: j.ModTime, // fi.ModTime may be empty
+            MetaSys: msgp::Nilable::make(),
+            ..Default::default()
+        }));
+        j.copy_tier_keys_to_free_entry(&mut freeEntry);
+        (freeEntry, true)
+    }
 
-                freeEntry.DeleteMarker.as_mut().unwrap().MetaSys.insert(format!("{}{}", ReservedMetadataPrefixLower, freeVersion), Vec::new());
-                let tierKey = format!("{}{}", ReservedMetadataPrefixLower, TransitionTier);
-                let tierObjKey = format!("{}{}", ReservedMetadataPrefixLower, TransitionedObjectName);
-                let tierObjVIDKey = format!("{}{}", ReservedMetadataPrefixLower, TransitionedVersionID);
-
-                for (k, v) in j.MetaSys.iter() {
-                    if *k == tierKey || *k == tierObjKey || *k == tierObjVIDKey {
-                        freeEntry.DeleteMarker.as_mut().unwrap().MetaSys.insert(k.clone(), v.clone());
-                    }
-                }
-                return (freeEntry, true);
+    /// Marks the free-version delete marker and carries over the tier bookkeeping keys of this object.
+    fn copy_tier_keys_to_free_entry(&self, freeEntry: &mut xlMetaV2Version) {
+        let marker_sys = &mut freeEntry.DeleteMarker.as_mut().unwrap().MetaSys;
+        marker_sys.insert(format!("{}{}", ReservedMetadataPrefixLower, freeVersion), Vec::new());
+        let tierKey = format!("{}{}", ReservedMetadataPrefixLower, TransitionTier);
+        let tierObjKey = format!("{}{}", ReservedMetadataPrefixLower, TransitionedObjectName);
+        let tierObjVIDKey = format!("{}{}", ReservedMetadataPrefixLower, TransitionedVersionID);
+        for (k, v) in self.MetaSys.iter() {
+            if *k == tierKey || *k == tierObjKey || *k == tierObjVIDKey {
+                marker_sys.insert(k.clone(), v.clone());
             }
-        (xlMetaV2Version::default(), false)
+        }
     }
 }
 

@@ -61,26 +61,12 @@ impl xlMetaInlineData {
             return None;
         }
         for _ in 0..sz {
-            let found: &[u8];
-            match msgp::ReadMapKeyZC(buf) {
-                Ok((f, b)) => {
-                    found = f;
-                    buf = b;
-                }
-                Err(_) => return None,
-            }
-            if sz == 0 {
-                return None;
-            }
+            let (found, val, rest) = readEntry(buf)?;
             if found == key.as_bytes() {
-                let (val, _) = msgp::ReadBytesZC(buf).ok()?;
                 return Some(val);
             }
             // Skip it
-            match msgp::ReadBytesZC(buf) {
-                Ok((_, b)) => buf = b,
-                Err(_) => return None,
-            }
+            buf = rest;
         }
         None
     }
@@ -97,27 +83,14 @@ impl xlMetaInlineData {
             return Err(anyhow!("xlMetaInlineData: unknown version 0x{:x}", x[0]));
         }
 
-        let (sz, mut buf) = match msgp::ReadMapHeaderBytes(x.afterVersion()) {
-            Ok(v) => v,
-            Err(err) => return Err(anyhow!("xlMetaInlineData: {}", err)),
-        };
+        let (sz, mut buf) = msgp::ReadMapHeaderBytes(x.afterVersion()).map_err(inlineDataError)?;
 
         for i in 0..sz {
-            let key: &[u8];
-            match msgp::ReadMapKeyZC(buf) {
-                Ok((k, b)) => {
-                    key = k;
-                    buf = b;
-                }
-                Err(err) => return Err(anyhow!("xlMetaInlineData: {}", err)),
-            }
+            let (key, rest) = msgp::ReadMapKeyZC(buf).map_err(inlineDataError)?;
             if key.len() == 0 {
                 return Err(anyhow!("xlMetaInlineData: key {} is length 0", i));
             }
-            match msgp::ReadBytesZC(buf) {
-                Ok((_, b)) => buf = b,
-                Err(err) => return Err(anyhow!("xlMetaInlineData: {}", err)),
-            }
+            (_, buf) = msgp::ReadBytesZC(rest).map_err(inlineDataError)?;
         }
 
         Ok(())
@@ -146,25 +119,13 @@ impl xlMetaInlineData {
         let mut keys: Vec<&[u8]> = Vec::with_capacity(sz as usize);
         let mut vals: Vec<&[u8]> = Vec::with_capacity(sz as usize);
         for _ in 0..sz {
-            let key: &[u8];
-            let val: &[u8];
-            match msgp::ReadMapKeyZC(buf) {
-                Ok((k, b)) => {
-                    key = k;
-                    buf = b;
-                }
-                Err(_) => break,
-            }
+            let Some((key, val, rest)) = readEntry(buf) else {
+                break;
+            };
             if key.len() == 0 {
                 break;
             }
-            match msgp::ReadBytesZC(buf) {
-                Ok((v, b)) => {
-                    val = v;
-                    buf = b;
-                }
-                Err(_) => break,
-            }
+            buf = rest;
             keys.push(key);
             vals.push(val);
         }
@@ -183,31 +144,13 @@ impl xlMetaInlineData {
             return (Vec::new(), Err(anyhow!("xlMetaInlineData: unknown version")));
         }
 
-        let (sz, mut buf) = match msgp::ReadMapHeaderBytes(x.afterVersion()) {
+        let (sz, buf) = match msgp::ReadMapHeaderBytes(x.afterVersion()) {
             Ok(v) => v,
             Err(err) => return (Vec::new(), Err(err.into())),
         };
         let mut keys: Vec<String> = Vec::with_capacity(sz as usize);
-        for i in 0..sz {
-            let key: &[u8];
-            match msgp::ReadMapKeyZC(buf) {
-                Ok((k, b)) => {
-                    key = k;
-                    buf = b;
-                }
-                Err(err) => return (keys, Err(err.into())),
-            }
-            if key.len() == 0 {
-                return (keys, Err(anyhow!("xlMetaInlineData: key {} is length 0", i)));
-            }
-            keys.push(String::from_utf8_lossy(key).into_owned());
-            // Skip data...
-            match msgp::ReadBytesZC(buf) {
-                Ok((_, b)) => buf = b,
-                Err(err) => return (keys, Err(err.into())),
-            }
-        }
-        (keys, Ok(()))
+        let res = collectKeys(buf, sz, &mut keys);
+        (keys, res)
     }
 
     // serialize will serialize the provided keys and values.
@@ -263,22 +206,10 @@ impl xlMetaInlineData {
         let mut plSize: isize = (1 + msgp::MapHeaderSize) as isize;
         let mut replaced = false;
         for _ in 0..sz {
-            let found: &[u8];
-            let foundVal: &[u8];
-            match msgp::ReadMapKeyZC(buf) {
-                Ok((f, b)) => {
-                    found = f;
-                    buf = b;
-                }
-                Err(_) => break,
-            }
-            match msgp::ReadBytesZC(buf) {
-                Ok((v, b)) => {
-                    foundVal = v;
-                    buf = b;
-                }
-                Err(_) => break,
-            }
+            let Some((found, foundVal, rest)) = readEntry(buf) else {
+                break;
+            };
+            buf = rest;
             plSize += (found.len() + msgp::StringPrefixSize + msgp::ArrayHeaderSize) as isize;
             keys.push(found);
             if found == key.as_bytes() {
@@ -316,22 +247,10 @@ impl xlMetaInlineData {
         let mut plSize: isize = (1 + msgp::MapHeaderSize) as isize;
         let mut found = false;
         for _ in 0..sz {
-            let foundKey: &[u8];
-            let foundVal: &[u8];
-            match msgp::ReadMapKeyZC(buf) {
-                Ok((f, b)) => {
-                    foundKey = f;
-                    buf = b;
-                }
-                Err(_) => break,
-            }
-            match msgp::ReadBytesZC(buf) {
-                Ok((v, b)) => {
-                    foundVal = v;
-                    buf = b;
-                }
-                Err(_) => break,
-            }
+            let Some((foundKey, foundVal, rest)) = readEntry(buf) else {
+                break;
+            };
+            buf = rest;
             plSize += (foundVal.len() + msgp::StringPrefixSize + msgp::ArrayHeaderSize) as isize;
             vals.push(foundVal);
             if foundKey != oldKey.as_bytes() {
@@ -352,4 +271,29 @@ impl xlMetaInlineData {
         x.serialize(plSize, &keys, &vals);
         true
     }
+}
+
+/// Reads one key/value entry of the inline data map: (key, value, rest). None when either part is malformed.
+pub(super) fn readEntry(buf: &[u8]) -> Option<(&[u8], &[u8], &[u8])> {
+    let (key, rest) = msgp::ReadMapKeyZC(buf).ok()?;
+    let (val, rest) = msgp::ReadBytesZC(rest).ok()?;
+    Some((key, val, rest))
+}
+
+fn inlineDataError(err: impl std::fmt::Display) -> anyhow::Error {
+    anyhow!("xlMetaInlineData: {}", err)
+}
+
+/// Appends the keys of the `sz` entries in `buf` to `keys`, stopping at the first malformed entry.
+fn collectKeys(mut buf: &[u8], sz: u32, keys: &mut Vec<String>) -> Result<()> {
+    for i in 0..sz {
+        let (key, rest) = msgp::ReadMapKeyZC(buf)?;
+        if key.len() == 0 {
+            return Err(anyhow!("xlMetaInlineData: key {} is length 0", i));
+        }
+        keys.push(String::from_utf8_lossy(key).into_owned());
+        // Skip data...
+        (_, buf) = msgp::ReadBytesZC(rest)?;
+    }
+    Ok(())
 }

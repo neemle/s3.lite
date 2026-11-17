@@ -48,64 +48,22 @@ impl xlMetaV2VersionHeader {
     /// unmarshalV1 decodes version 1, never released.
     pub fn unmarshalV1<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let x = self;
-        let mut bts = bts;
         // Fields absent from the V1 wire format must be reset since the
         // header may be reused across decodes.
         x.Signature = [0u8; 4];
         x.EcN = 0;
         x.EcM = 0;
-        let zb0001: u32;
-        match msgp::ReadArrayHeaderBytes(bts) {
-            Ok((n, rest)) => {
-                zb0001 = n;
-                bts = rest;
-            }
-            Err(err) => {
-                return Err(msgp::WrapError(err, &[]));
-            }
-        }
+        let (zb0001, mut bts) = msgp::ReadArrayHeaderBytes(bts).map_err(|err| msgp::WrapError(err, &[]))?;
         if zb0001 != 4 {
             return Err(anyhow::Error::new(msgp::ArrayError { Wanted: 4, Got: zb0001 }));
         }
-        match msgp::ReadExactBytes(bts, &mut x.VersionID[..]) {
-            Ok(rest) => bts = rest,
-            Err(err) => {
-                return Err(msgp::WrapError(err, &["VersionID"]));
-            }
-        }
-        match msgp::ReadInt64Bytes(bts) {
-            Ok((n, rest)) => {
-                x.ModTime = n;
-                bts = rest;
-            }
-            Err(err) => {
-                return Err(msgp::WrapError(err, &["ModTime"]));
-            }
-        }
-        {
-            match msgp::ReadUint8Bytes(bts) {
-                Ok((zb0002, rest)) => {
-                    bts = rest;
-                    x.Type = VersionType(zb0002);
-                }
-                Err(err) => {
-                    return Err(msgp::WrapError(err, &["Type"]));
-                }
-            }
-        }
-        {
-            match msgp::ReadUint8Bytes(bts) {
-                Ok((zb0003, rest)) => {
-                    bts = rest;
-                    x.Flags = xlFlags(zb0003);
-                }
-                Err(err) => {
-                    return Err(msgp::WrapError(err, &["Flags"]));
-                }
-            }
-        }
-        let o = bts;
-        Ok(o)
+        bts = msgp::ReadExactBytes(bts, &mut x.VersionID[..]).map_err(|err| msgp::WrapError(err, &["VersionID"]))?;
+        (x.ModTime, bts) = msgp::ReadInt64Bytes(bts).map_err(|err| msgp::WrapError(err, &["ModTime"]))?;
+        let (zb0002, rest) = msgp::ReadUint8Bytes(bts).map_err(|err| msgp::WrapError(err, &["Type"]))?;
+        x.Type = VersionType(zb0002);
+        let (zb0003, rest) = msgp::ReadUint8Bytes(rest).map_err(|err| msgp::WrapError(err, &["Flags"]))?;
+        x.Flags = xlFlags(zb0003);
+        Ok(rest)
     }
 }
 
@@ -141,17 +99,10 @@ impl xlMetaV2Version {
             }
 
         // Clean up PartEtags on v1
-        if let Some(o2) = j.ObjectV2.as_mut() {
-            let mut allEmpty = true;
-            for tag in o2.PartETags.iter() {
-                if tag.len() != 0 {
-                    allEmpty = false;
-                    break;
-                }
-            }
-            if allEmpty {
-                o2.PartETags = msgp::Nilable::nil();
-            }
+        if let Some(o2) = j.ObjectV2.as_mut()
+            && o2.PartETags.iter().all(|tag| tag.len() == 0)
+        {
+            o2.PartETags = msgp::Nilable::nil();
         }
         r
     }
@@ -166,67 +117,20 @@ impl<'h> xlMetaV2VersionHeaderV2<'h> {
     /// UnmarshalMsg implements msgp.Unmarshaler
     pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let z = &mut *self.xlMetaV2VersionHeader;
-        let mut bts = bts;
         z.EcN = 0;
         z.EcM = 0;
-        let zb0001: u32;
-        match msgp::ReadArrayHeaderBytes(bts) {
-            Ok((n, rest)) => {
-                zb0001 = n;
-                bts = rest;
-            }
-            Err(err) => {
-                return Err(msgp::WrapError(err, &[]));
-            }
-        }
+        let (zb0001, mut bts) = msgp::ReadArrayHeaderBytes(bts).map_err(|err| msgp::WrapError(err, &[]))?;
         if zb0001 != 5 {
             return Err(anyhow::Error::new(msgp::ArrayError { Wanted: 5, Got: zb0001 }));
         }
-        match msgp::ReadExactBytes(bts, &mut z.VersionID[..]) {
-            Ok(rest) => bts = rest,
-            Err(err) => {
-                return Err(msgp::WrapError(err, &["VersionID"]));
-            }
-        }
-        match msgp::ReadInt64Bytes(bts) {
-            Ok((n, rest)) => {
-                z.ModTime = n;
-                bts = rest;
-            }
-            Err(err) => {
-                return Err(msgp::WrapError(err, &["ModTime"]));
-            }
-        }
-        match msgp::ReadExactBytes(bts, &mut z.Signature[..]) {
-            Ok(rest) => bts = rest,
-            Err(err) => {
-                return Err(msgp::WrapError(err, &["Signature"]));
-            }
-        }
-        {
-            match msgp::ReadUint8Bytes(bts) {
-                Ok((zb0002, rest)) => {
-                    bts = rest;
-                    z.Type = VersionType(zb0002);
-                }
-                Err(err) => {
-                    return Err(msgp::WrapError(err, &["Type"]));
-                }
-            }
-        }
-        {
-            match msgp::ReadUint8Bytes(bts) {
-                Ok((zb0003, rest)) => {
-                    bts = rest;
-                    z.Flags = xlFlags(zb0003);
-                }
-                Err(err) => {
-                    return Err(msgp::WrapError(err, &["Flags"]));
-                }
-            }
-        }
-        let o = bts;
-        Ok(o)
+        bts = msgp::ReadExactBytes(bts, &mut z.VersionID[..]).map_err(|err| msgp::WrapError(err, &["VersionID"]))?;
+        (z.ModTime, bts) = msgp::ReadInt64Bytes(bts).map_err(|err| msgp::WrapError(err, &["ModTime"]))?;
+        bts = msgp::ReadExactBytes(bts, &mut z.Signature[..]).map_err(|err| msgp::WrapError(err, &["Signature"]))?;
+        let (zb0002, rest) = msgp::ReadUint8Bytes(bts).map_err(|err| msgp::WrapError(err, &["Type"]))?;
+        z.Type = VersionType(zb0002);
+        let (zb0003, rest) = msgp::ReadUint8Bytes(rest).map_err(|err| msgp::WrapError(err, &["Flags"]))?;
+        z.Flags = xlFlags(zb0003);
+        Ok(rest)
     }
 
     /// DecodeMsg implements msgp.Decodable
@@ -234,43 +138,15 @@ impl<'h> xlMetaV2VersionHeaderV2<'h> {
         let z = &mut *self.xlMetaV2VersionHeader;
         z.EcN = 0;
         z.EcM = 0;
-        let zb0001: u32 = match dc.ReadArrayHeader() {
-            Ok(n) => n,
-            Err(err) => {
-                return Err(msgp::WrapError(err, &[]));
-            }
-        };
+        let zb0001: u32 = dc.ReadArrayHeader().map_err(|err| msgp::WrapError(err, &[]))?;
         if zb0001 != 5 {
             return Err(anyhow::Error::new(msgp::ArrayError { Wanted: 5, Got: zb0001 }));
         }
-        if let Err(err) = dc.ReadExactBytes(&mut z.VersionID[..]) {
-            return Err(msgp::WrapError(err, &["VersionID"]));
-        }
-        match dc.ReadInt64() {
-            Ok(n) => z.ModTime = n,
-            Err(err) => {
-                return Err(msgp::WrapError(err, &["ModTime"]));
-            }
-        }
-        if let Err(err) = dc.ReadExactBytes(&mut z.Signature[..]) {
-            return Err(msgp::WrapError(err, &["Signature"]));
-        }
-        {
-            match dc.ReadUint8() {
-                Ok(zb0002) => z.Type = VersionType(zb0002),
-                Err(err) => {
-                    return Err(msgp::WrapError(err, &["Type"]));
-                }
-            }
-        }
-        {
-            match dc.ReadUint8() {
-                Ok(zb0003) => z.Flags = xlFlags(zb0003),
-                Err(err) => {
-                    return Err(msgp::WrapError(err, &["Flags"]));
-                }
-            }
-        }
+        dc.ReadExactBytes(&mut z.VersionID[..]).map_err(|err| msgp::WrapError(err, &["VersionID"]))?;
+        z.ModTime = dc.ReadInt64().map_err(|err| msgp::WrapError(err, &["ModTime"]))?;
+        dc.ReadExactBytes(&mut z.Signature[..]).map_err(|err| msgp::WrapError(err, &["Signature"]))?;
+        z.Type = VersionType(dc.ReadUint8().map_err(|err| msgp::WrapError(err, &["Type"]))?);
+        z.Flags = xlFlags(dc.ReadUint8().map_err(|err| msgp::WrapError(err, &["Flags"]))?);
         Ok(())
     }
 }

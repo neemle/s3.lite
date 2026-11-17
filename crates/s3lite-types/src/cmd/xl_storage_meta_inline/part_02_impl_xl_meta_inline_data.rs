@@ -15,44 +15,16 @@ impl xlMetaInlineData {
         let (sz, mut buf) = msgp::ReadMapHeaderBytes(in_).unwrap_or((0, &in_[..0]));
         let mut newKeys: Vec<&[u8]> = Vec::with_capacity(sz as usize);
         let mut newVals: Vec<&[u8]> = Vec::with_capacity(sz as usize);
-        
-
-        // Copy if big number of compares...
-        let removeKey: Box<dyn Fn(&[u8]) -> bool> = if keys.len() > 5 && sz > 5 {
-            let mut mKeys: HashSet<String> = HashSet::with_capacity(keys.len());
-            for key in keys.iter() {
-                mKeys.insert(key.to_string());
-            }
-            Box::new(move |s: &[u8]| -> bool {
-                mKeys.contains(&*String::from_utf8_lossy(s))
-            })
-        } else {
-            let keys2: Vec<String> = keys.iter().map(std::string::ToString::to_string).collect();
-            Box::new(move |s: &[u8]| -> bool {
-                keys2.iter().any(|k| k.as_bytes() == s)
-            })
-        };
+        let removeKey = removeKeyMatcher(keys, sz);
 
         // Version plus header...
         let mut plSize: isize = (1 + msgp::MapHeaderSize) as isize;
         let mut found = false;
         for _ in 0..sz {
-            let foundKey: &[u8];
-            let foundVal: &[u8];
-            match msgp::ReadMapKeyZC(buf) {
-                Ok((f, b)) => {
-                    foundKey = f;
-                    buf = b;
-                }
-                Err(_) => break,
-            }
-            match msgp::ReadBytesZC(buf) {
-                Ok((v, b)) => {
-                    foundVal = v;
-                    buf = b;
-                }
-                Err(_) => break,
-            }
+            let Some((foundKey, foundVal, rest)) = readEntry(buf) else {
+                break;
+            };
+            buf = rest;
             if !removeKey(foundKey) {
                 plSize += (msgp::StringPrefixSize + msgp::ArrayHeaderSize + foundKey.len() + foundVal.len()) as isize;
                 newKeys.push(foundKey);
@@ -65,16 +37,21 @@ impl xlMetaInlineData {
         if !found {
             return false;
         }
-        // If none left...
-        if newKeys.len() == 0 {
-            *x = xlMetaInlineData(Vec::new());
-            return true;
-        }
-
-        // Reserialize...
+        // Reserialize (nothing left clears the data)...
         x.serialize(plSize, &newKeys, &newVals);
         true
     }
+}
+
+/// The predicate telling whether an entry key is one of `keys`; a hash set pays off for many keys and entries.
+fn removeKeyMatcher(keys: &[&str], sz: u32) -> Box<dyn Fn(&[u8]) -> bool> {
+    // Copy if big number of compares...
+    if keys.len() > 5 && sz > 5 {
+        let mKeys: HashSet<String> = keys.iter().map(std::string::ToString::to_string).collect();
+        return Box::new(move |s: &[u8]| -> bool { mKeys.contains(&*String::from_utf8_lossy(s)) });
+    }
+    let keys2: Vec<String> = keys.iter().map(std::string::ToString::to_string).collect();
+    Box::new(move |s: &[u8]| -> bool { keys2.iter().any(|k| k.as_bytes() == s) })
 }
 
 // xlMetaV2TrimData will trim any data from the metadata without unmarshalling it.
