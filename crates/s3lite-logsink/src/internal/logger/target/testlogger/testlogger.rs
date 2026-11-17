@@ -94,7 +94,7 @@ impl testLogger {
     }
 
     pub async fn Init(&self, ctx: &Ctx) -> Result<()> {
-        let ctx: tokio_util::sync::CancellationToken = ctx.to_token().clone();
+        let ctx: tokio_util::sync::CancellationToken = ctx.to_token();
         Ok(())
     }
 
@@ -194,13 +194,13 @@ impl crate::internal::logger::Target for testLogger {
         testLogger::Init(self, ctx).await
     }
     fn IsOnline(&self, ctx: &Ctx) -> bool {
-        testLogger::IsOnline(self, ctx.to_token().clone())
+        testLogger::IsOnline(self, ctx.to_token())
     }
     fn Cancel(&self) {
         testLogger::Cancel(self)
     }
     fn Send(&self, ctx: &Ctx, entry: &dyn std::any::Any) -> Result<()> {
-        testLogger::Send(self, ctx.to_token().clone(), entry)
+        testLogger::Send(self, ctx.to_token(), entry)
     }
     fn Type(&self) -> types::TargetType {
         testLogger::Type(self)

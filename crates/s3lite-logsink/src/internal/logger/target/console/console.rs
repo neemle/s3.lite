@@ -33,14 +33,11 @@ impl Target {
 
     // Send log message 'e' to console
     pub fn Send(&self, e: &dyn std::any::Any) -> Result<()> {
-        let entry = match e.downcast_ref::<log::Entry>() {
-            Some(entry) => entry,
-            None => return Err(anyhow!("Uexpected log entry structure")),
-        };
+        let Some(entry) = e.downcast_ref::<log::Entry>() else { return Err(anyhow!("Uexpected log entry structure")) };
         let mut out = self.output.lock();
         if logger::IsJSON() {
             let logJSON = serde_json::to_string(&entry)?;
-            writeln!(out, "{}", logJSON)?;
+            writeln!(out, "{logJSON}")?;
             return Ok(());
         }
 
@@ -75,8 +72,8 @@ impl Target {
                 }
                 // Go: fmt.Sprintf("%s=%#v", key, value) -- a string is quoted, other JSON scalars print bare
                 match value {
-                    serde_json::Value::String(sv) => tagString += &format!("{}={:?}", key, sv),
-                    other => tagString += &format!("{}={}", key, other),
+                    serde_json::Value::String(sv) => tagString += &format!("{key}={sv:?}"),
+                    other => tagString += &format!("{key}={other}"),
                 }
             }
         }
@@ -95,10 +92,10 @@ impl Target {
                 if args.VersionID != "" {
                     a = a + ", versionId=" + &args.VersionID;
                 }
-                if args.Objects.len() > 0 {
+                if !args.Objects.is_empty() {
                     a = a + ", multiObject=true, numberOfObjects=" + &args.Objects.len().to_string();
                 }
-                if a.len() > 0 {
+                if !a.is_empty() {
                     apiString += &("(".to_string() + &a + ")");
                 }
             }
@@ -132,7 +129,7 @@ impl Target {
             userAgent = "\nUserAgent: ".to_string() + &entry.UserAgent;
         }
 
-        if eTrace.Variables.len() > 0 {
+        if !eTrace.Variables.is_empty() {
             tagString = "\n       ".to_string() + &tagString;
         }
 
@@ -143,7 +140,7 @@ impl Target {
             msg, tagString, trace.join("\n")
         );
 
-        writeln!(out, "{}", output)?;
+        writeln!(out, "{output}")?;
         Ok(())
     }
 }

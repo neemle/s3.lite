@@ -58,10 +58,7 @@ pub async fn updateHTTPTargets(ctx: &Ctx, cfgs: &HashMap<String, http::Config>, 
     newWebhooks.extend(others);
 
     for i in 0..oldTargets.len() {
-        let currentTgt = match oldTargets[i].as_any().downcast_ref::<http::Target>() {
-            Some(t) => t,
-            None => continue,
-        };
+        let Some(currentTgt) = oldTargets[i].as_any().downcast_ref::<http::Target>() else { continue };
         let mut newTgt: Option<Arc<http::Target>>;
 
         for ii in 0..tgts.len() {

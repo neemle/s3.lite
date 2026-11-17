@@ -114,7 +114,7 @@ async fn a_rejecting_endpoint_counts_failures_and_keeps_the_target_offline() {
     t.Send(CancellationToken::new(), json!({"x": 1})).unwrap();
     wait_for("the failure", || t.Stats().FailedMessages >= 1);
     assert!(!t.IsOnline(CancellationToken::new()) || t.Stats().FailedMessages >= 1);
-    assert!(srv.reqs.lock().len() >= 1);
+    assert!(!srv.reqs.lock().is_empty());
     stop(&t).await;
 }
 
@@ -186,7 +186,7 @@ async fn with_a_queue_directory_entries_are_persisted_and_replayed_to_the_endpoi
     wait_for("the replayed request", || !srv.reqs.lock().is_empty());
     assert!(srv.reqs.lock()[0].body.contains("persisted"));
     let store_dir = dir.join("minio-http-t9");
-    wait_for("the store to be emptied", || std::fs::read_dir(&store_dir).map(|d| d.count() == 0).unwrap_or(false));
+    wait_for("the store to be emptied", || std::fs::read_dir(&store_dir).is_ok_and(|d| d.count() == 0));
     stop(&t).await;
     let _ = std::fs::remove_dir_all(&dir);
 }

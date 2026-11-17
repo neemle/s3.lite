@@ -32,7 +32,7 @@ pub fn SetLoggerHTTPAudit(scfg: &mut config::Config, k: &str, args: http::Config
             },
             KV {
                 Key: AuthToken.to_string(),
-                Value: args.AuthToken.clone(),
+                Value: args.AuthToken,
                 ..Default::default()
             },
         ]),
@@ -61,7 +61,7 @@ pub fn SetLoggerHTTP(scfg: &mut config::Config, k: &str, args: http::Config) {
             },
             KV {
                 Key: AuthToken.to_string(),
-                Value: args.AuthToken.clone(),
+                Value: args.AuthToken,
                 ..Default::default()
             },
         ]),

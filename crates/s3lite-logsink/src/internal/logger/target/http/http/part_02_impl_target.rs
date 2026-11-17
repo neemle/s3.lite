@@ -97,7 +97,7 @@ impl Target {
                                     Err(err) => {
                                         self.logOnceIf(
                                             ctx.clone(),
-                                            anyhow!("unable to encode webhook log entry, err  '{}' entry: {}\n", err, entry),
+                                            anyhow!("unable to encode webhook log entry, err  '{err}' entry: {entry}\n"),
                                             &self.Name(),
                                         );
                                         self.failedMessages.fetch_add(1, Ordering::SeqCst);
@@ -114,7 +114,7 @@ impl Target {
                             count += 1;
                         }
 
-                        if logRx.len() > 0 || globalBuffer.1.len() > 0 || count == 0 {
+                        if !logRx.is_empty() || !globalBuffer.1.is_empty() || count == 0 {
                             // there is something in the log queue
                             // process it first, even if we tickered
                             // first, or we have not received any events
@@ -176,7 +176,7 @@ impl Target {
 
                             self.logOnceIf(
                                 CancellationToken::new(),
-                                anyhow!("unable to send audit/log entry(s) to '{}' err '{}': {}", name, err, count),
+                                anyhow!("unable to send audit/log entry(s) to '{name}' err '{err}': {count}"),
                                 &name,
                             );
 
@@ -282,11 +282,7 @@ impl Target {
         }
 
         let g = self.logCh.read();
-        let (tx, _) = match &*g {
-            // We are closing...
-            None => return Ok(()),
-            Some(c) => c,
-        };
+        let Some((tx, _)) = &*g else { return Ok(()) };
 
         match tx.try_send(entry) {
             Ok(()) => {
@@ -370,20 +366,19 @@ impl crate::internal::logger::Target for Target {
         Target::Stats(self)
     }
     async fn Init(&self, ctx: &Ctx) -> Result<()> {
-        let me = match self.selfRef.get().and_then(std::sync::Weak::upgrade) {
-            Some(me) => me,
-            None => return Err(anyhow!("target was not created by New")),
+        let Some(me) = self.selfRef.get().and_then(std::sync::Weak::upgrade) else {
+            return Err(anyhow!("target was not created by New"));
         };
         Target::Init(&me, ctx).await
     }
     fn IsOnline(&self, ctx: &Ctx) -> bool {
-        Target::IsOnline(self, ctx.to_token().clone())
+        Target::IsOnline(self, ctx.to_token())
     }
     fn Cancel(&self) {
         Target::Cancel(self)
     }
     fn Send(&self, ctx: &Ctx, entry: &dyn std::any::Any) -> Result<()> {
-        Target::Send(self, ctx.to_token().clone(), entryToValue(entry)?)
+        Target::Send(self, ctx.to_token(), entryToValue(entry)?)
     }
     fn Type(&self) -> types::TargetType {
         Target::Type(self)

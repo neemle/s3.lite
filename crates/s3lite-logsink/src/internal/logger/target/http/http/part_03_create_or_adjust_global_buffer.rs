@@ -40,10 +40,10 @@ pub fn CreateOrAdjustGlobalBuffer(currentTgt: &Target, newTgt: &Target) {
     }
 
     if requiredCap > currentCap {
-        bufs.insert(name.clone(), bounded(requiredCap as usize));
+        bufs.insert(name, bounded(requiredCap as usize));
 
         if let Some(cb) = &currentBuff
-            && cb.1.len() > 0 {
+            && !cb.1.is_empty() {
                 // drain:
                 loop {
                     match cb.1.try_recv() {
