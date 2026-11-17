@@ -331,10 +331,7 @@ impl erasureServerPools {
         }
         // for _, err := range errs { return err }
         if let Some(err) = errs.into_iter().next() {
-            return match err {
-                Some(e) => Err(e),
-                None => Ok(()),
-            };
+            return err.map_or(Ok(()), Err);
         }
         Ok(())
     }

@@ -350,6 +350,6 @@ impl erasureObjects {
 
         // We can safely allow RenameFile errors up to len(er.getDisks()) - writeQuorum
         // otherwise return failure. Cleanup successful renames.
-        (evalDisks(disks, &errs), match err { Some(e) => Err(e), None => Ok(()) })
+        (evalDisks(disks, &errs), err.map_or(Ok(()), Err))
     }
 }

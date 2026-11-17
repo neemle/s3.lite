@@ -326,10 +326,7 @@ impl BatchJobExpire {
         };
         tokio::select! {
             r = tokio::time::timeout(Duration::from_secs(10), fut) => {
-                match r {
-                    Ok(r) => r,
-                    Err(_) => Err(anyhow!("context deadline exceeded")),
-                }
+                r.unwrap_or_else(|_| Err(anyhow!("context deadline exceeded")))
             }
             _ = ctx.cancelled() => Err(anyhow!("context canceled")),
         }

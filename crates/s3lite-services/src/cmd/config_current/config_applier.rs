@@ -81,10 +81,8 @@ impl<'a> ConfigApplier<'a> {
     pub async fn applyWith(&self, args: &ApplyArgs<'_>, subSys: &str) -> Result<()> {
         let soft = self.apply_group(args, subSys).await?;
         self.store_server_config(args.s, subSys);
-        match soft.and_then(|e| s3lite_errkit::ErrorSet::join([Some(e)])) {
-            Some(e) => Err(e),
-            None => Ok(()),
-        }
+        soft.and_then(|e| s3lite_errkit::ErrorSet::join([Some(e)]))
+            .map_or(Ok(()), Err)
     }
 
     async fn apply_group(&self, a: &ApplyArgs<'_>, subSys: &str) -> Applied {

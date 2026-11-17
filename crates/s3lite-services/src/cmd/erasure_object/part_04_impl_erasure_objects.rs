@@ -353,10 +353,7 @@ impl erasureObjects {
     // Go returns objInfo together with some errors (delete marker); use getObjectInfoFull for that.
     pub async fn getObjectInfo(&self, bucket: &str, object: &str, opts: &ObjectOptions) -> Result<ObjectInfo> {
         let (objInfo, err) = self.getObjectInfoFull(bucket, object, opts).await;
-        match err {
-            Some(e) => Err(e),
-            None => Ok(objInfo),
-        }
+        err.map_or(Ok(objInfo), Err)
     }
 
     // getObjectInfoFull - same as Go getObjectInfo: ObjectInfo is returned together with the error

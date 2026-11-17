@@ -295,10 +295,7 @@ impl healSequence {
                         }
 
                     // Report caller of any failure
-                    return match res.err {
-                        None => Ok(()),
-                        Some(e) => Err(e),
-                    };
+                    return res.err.map_or(Ok(()), Err);
                 }
                 res.result.Type = healType;
                 if let Some(e) = &res.err {

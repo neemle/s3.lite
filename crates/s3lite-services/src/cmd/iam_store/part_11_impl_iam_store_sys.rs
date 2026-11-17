@@ -125,10 +125,7 @@ impl IAMStoreSys {
                     let (nc, e) = newCachePopulate(store, accessKey, groupLoad, &ctx).await;
                     *repRef = nc;
                     *perrRef = e;
-                    match perrRef.take() {
-                        Some(e) => Err(e),
-                        None => Ok(()),
-                    }
+                    perrRef.take().map_or(Ok(()), Err)
                 }).await?;
                 if let Some(nc) = repopulated {
                     newCache = nc;

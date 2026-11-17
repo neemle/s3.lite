@@ -237,10 +237,11 @@ impl IAMStoreSys {
 
         let cache = self.rlock();
 
-        match cache.iamPolicyDocsMap.get(name) {
-            None => Err(anyhow::Error::new(IamError::NoSuchPolicy)),
-            Some(v) => Ok(v.clone()),
-        }
+        cache
+            .iamPolicyDocsMap
+            .get(name)
+            .cloned()
+            .ok_or_else(|| anyhow::Error::new(IamError::NoSuchPolicy))
     }
 
     // SetPolicy - creates a policy with name.
@@ -278,10 +279,7 @@ impl IAMStoreSys {
         cache.unlockCache();
         let err: Result<()> = async {
             self.loadPolicyDocs(ctx, &mut m).await?;
-            match ctx.err() {
-                Some(e) => Err(e.into()),
-                None => Ok(()),
-            }
+            ctx.err().map_or(Ok(()), |e| Err(e.into()))
         }.await;
         cache.relockCache();
         err?;
@@ -314,10 +312,7 @@ impl IAMStoreSys {
         cache.unlockCache();
         let err: Result<()> = async {
             self.loadPolicyDocs(ctx, &mut m).await?;
-            match ctx.err() {
-                Some(e) => Err(e.into()),
-                None => Ok(()),
-            }
+            ctx.err().map_or(Ok(()), |e| Err(e.into()))
         }.await;
         cache.relockCache();
         err?;

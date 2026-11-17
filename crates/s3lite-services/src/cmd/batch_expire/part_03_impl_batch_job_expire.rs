@@ -45,10 +45,7 @@ impl BatchJobExpire {
         }
         let (done, err) = ri.get().startAuthorized(app, ctx, &*api, job).await;
         if done || err.is_some() {
-            return match err {
-                Some(e) => Err(e),
-                None => Ok(()),
-            };
+            return err.map_or(Ok(()), Err);
         }
 
         app.batch.batch_jobs_metrics.save(&job.ID, ri.get());

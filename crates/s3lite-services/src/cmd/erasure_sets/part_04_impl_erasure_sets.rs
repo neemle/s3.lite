@@ -178,10 +178,7 @@ impl erasureSets {
     pub async fn HealObject(&self, ctx: &Ctx, bucket: &str, object: &str, versionID: &str, opts: madmin::HealOpts) -> Result<madmin::HealResultItem> {
         let s = self;
         let (res, err) = s.getHashedSet(object).HealObject(ctx, bucket, object, versionID, opts).await;
-        match err {
-            Some(err) => Err(err),
-            None => Ok(res),
-        }
+        err.map_or(Ok(res), Err)
     }
 
     // PutObjectMetadata - replace or add metadata to an existing object/version

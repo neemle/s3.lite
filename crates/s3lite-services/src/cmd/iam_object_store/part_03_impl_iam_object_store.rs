@@ -54,7 +54,7 @@ impl IAMObjectStore {
         }
 
         let err = s3lite_errkit::ErrorSet::join(errs);
-        (mappedPolicies, match err { Some(e) => Err(e), None => Ok(()) })
+        (mappedPolicies, err.map_or(Ok(()), Err))
     }
 
     pub async fn loadMappedPolicy(&self, ctx: &Ctx, name: &str, userType: IAMUserType, isGroup: bool, m: &MappedPolicyMap) -> Result<()> {

@@ -33,10 +33,7 @@ pub fn newProxyStatsCache() -> proxyStatsCache {
 impl proxyStatsCache {
     pub fn inc(&self, bucket: &str, api: replProxyAPI, isErr: bool) {
         let mut p = self.RWMutex.write();
-        let mut v = match p.bucketStats.get(bucket) {
-            Some(v) => v.clone(),
-            None => ProxyMetric::default(),
-        };
+        let mut v = p.bucketStats.get(bucket).cloned().unwrap_or_default();
         if api == putObjectTaggingAPI {
             if !isErr {
                 v.PutTagTotal += 1;

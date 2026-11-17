@@ -56,10 +56,7 @@ pub async fn getReplicationConfig(buckets: &BucketsState, ctx: &Ctx, bucketName:
 pub async fn validateReplicationDestination(app: &'static AppState, ctx: &Ctx, bucket: &str, rCfg: &replication::Config, opts: Option<&validateReplicationDestinationOptions>) -> (bool, APIError) {
     let repl = &app.repl;
     let default_opts = validateReplicationDestinationOptions::default();
-    let opts = match opts {
-        None => &default_opts,
-        Some(o) => o,
-    };
+    let opts = opts.unwrap_or(&default_opts);
     let mut arns: Vec<String> = Vec::new();
     if rCfg.RoleArn != "" {
         arns.push(rCfg.RoleArn.clone());

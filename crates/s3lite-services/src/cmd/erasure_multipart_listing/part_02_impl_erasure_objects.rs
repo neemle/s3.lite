@@ -241,10 +241,7 @@ impl erasureObjects {
             report.Error = e.to_string();
         }
         s.sets.lock().push(report);
-        match resultErr {
-            Some(e) => Err(e),
-            None => Ok(uploads),
-        }
+        resultErr.map_or(Ok(uploads), Err)
     }
 }
 

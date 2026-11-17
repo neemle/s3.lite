@@ -334,10 +334,7 @@ impl IAMSys {
             let e = self.auth.repl.site_replication_sys.IAMChangeHook(madmin::SRIAMItem { Type: iamSTSDeleteType.to_string(), Name: key.to_string(), ..Default::default() }).await;
             iamLogIf(ctx, e.err().as_ref(), &[]);
         }
-        match err {
-            Some(err) => Err(err),
-            None => Ok(()),
-        }
+        err.map_or(Ok(()), Err)
     }
 
     // DeleteUser - delete user (only for long-term users not STS users).

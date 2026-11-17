@@ -34,10 +34,7 @@ impl erasureObjects {
         if !allAbsent {
             er.addPartial(bucket, object, versionID);
         }
-        match err {
-            Some(e) => Err(e),
-            None => Ok(()),
-        }
+        err.map_or(Ok(()), Err)
     }
 }
 

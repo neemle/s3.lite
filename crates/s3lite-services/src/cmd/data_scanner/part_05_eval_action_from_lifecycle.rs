@@ -298,10 +298,7 @@ impl scannerItem {
         }
 
         for (arn, tgtStatus) in roi.TargetStatuses.iter() {
-            let mut tgtSizeS = match sizeS.replTargetStats.get(arn) {
-                Some(v) => v.clone(),
-                None => replTargetSizeSummary::default(),
-            };
+            let mut tgtSizeS = sizeS.replTargetStats.get(arn).cloned().unwrap_or_default();
             {
                 if *tgtStatus == *replication::Pending {
                     tgtSizeS.pendingCount += 1;

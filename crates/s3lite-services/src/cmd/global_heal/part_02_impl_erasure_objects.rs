@@ -56,10 +56,7 @@ impl erasureObjects {
                 let er2 = er2.clone();
                 Box::pin(async move {
                     let (res, err) = er2.HealObject(&ctx, &bucket, &object, &versionID, opts).await;
-                    match err {
-                        Some(e) => Err(e),
-                        None => Ok(res),
-                    }
+                    err.map_or(Ok(res), Err)
                 })
             })
         };

@@ -57,10 +57,12 @@ impl BucketQuotaSys {
                     let objAPI = objAPI.unwrap();
                     let ctx = Ctx::background();
                     // ctx with 2s timeout
-                    match tokio::time::timeout(Duration::from_secs(2), loadDataUsageFromBackend(&ctx.to_token(), objAPI)).await {
-                        Ok(r) => r,
-                        Err(_) => Err(anyhow::Error::from(s3lite_ctx::CtxError::DeadlineExceeded)),
-                    }
+                    tokio::time::timeout(
+                        Duration::from_secs(2),
+                        loadDataUsageFromBackend(&ctx.to_token(), objAPI),
+                    )
+                    .await
+                    .unwrap_or_else(|_| Err(anyhow::Error::from(s3lite_ctx::CtxError::DeadlineExceeded)))
                 })
             }),
         );

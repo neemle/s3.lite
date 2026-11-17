@@ -229,7 +229,7 @@ impl SiteReplicationSys {
                             failures.push(Some(err));
                             let r = s3lite_errkit::ErrorSet::join(failures);
                             this.iamRevisionProgress.lock().insert(id.clone(), progress.clone());
-                            return match r { Some(e) => Err(e), None => Ok(()) };
+                            return r.map_or(Ok(()), Err);
                         }
                         failures.push(Some(err));
                     }
@@ -246,7 +246,7 @@ impl SiteReplicationSys {
             }
             let r = s3lite_errkit::ErrorSet::join(failures);
             this.iamRevisionProgress.lock().insert(id.clone(), progress.clone());
-            match r { Some(e) => Err(e), None => Ok(()) }
+            r.map_or(Ok(()), Err)
         }.boxed()), "IAM revision convergence").await;
         crate::cmd::site_replication::errors_Unwrap(cerr)
     }

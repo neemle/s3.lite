@@ -181,10 +181,7 @@ impl batchJobPrincipal {
         if let Some(req) = req {
             denied.reason = batchDeniedReason(req);
         }
-        let ctx = match self.ctx.as_ref() {
-            Some(c) => c.clone(),
-            None => GlobalContext.clone(),
-        };
+        let ctx = self.ctx.clone().unwrap_or_else(|| GlobalContext.clone());
         let auth = self.authCtx();
         let plugin = auth.iam.authz_plugin();
         let mut snap: Option<batchPolicySnapshot> = None;

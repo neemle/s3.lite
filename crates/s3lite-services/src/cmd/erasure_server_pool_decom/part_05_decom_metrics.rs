@@ -152,10 +152,7 @@ impl erasureServerPools {
         if let Some(err) = ctx_Err(ctx) {
             return Err(err);
         }
-        match firstErr {
-            Some(e) => Err(e),
-            None => Ok(()),
-        }
+        firstErr.map_or(Ok(()), Err)
     }
 
     // removeFreeVersions removes the free versions fvs of object from the pool
@@ -262,10 +259,7 @@ impl erasureServerPools {
                 return Err(toObjectErr(anyhow::Error::new(ErasureError::ReadQuorum), &[&bi.Name]));
             }
         }
-        match ctx_Err(ctx) {
-            Some(err) => Err(err),
-            None => Ok(()),
-        }
+        ctx_Err(ctx).map_or(Ok(()), Err)
     }
 
     pub async fn checkAfterDecom(&self, ctx: &Ctx, idx: usize) -> Result<()> {

@@ -126,7 +126,7 @@ impl IAMEtcdStore {
                     return Err(err);
                 }
         }
-        match ctx.err() { Some(e) => Err(e.into()), None => Ok(()) }
+        ctx.err().map_or(Ok(()), |e| Err(e.into()))
     }
 
     pub async fn getUserKV(&self, ctx: &Ctx, userkv: &KeyValue, userType: IAMUserType, m: &mut HashMap<String, UserIdentity>, basePrefix: &str) -> Result<()> {

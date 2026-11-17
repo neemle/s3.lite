@@ -62,7 +62,7 @@ impl IAMObjectStore {
         }
 
         let err = s3lite_errkit::ErrorSet::join(errs);
-        (policyDocs, match err { Some(e) => Err(e), None => Ok(()) })
+        (policyDocs, err.map_or(Ok(()), Err))
     }
 
     // Assumes cache is locked by caller.

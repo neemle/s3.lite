@@ -262,10 +262,7 @@ pub async fn getReplicationDiff(app: &'static AppState, ctx: &Ctx, objAPI: Arc<d
                     if !opts.Verbose && *st == *replication::VersionPurgeComplete {
                         continue;
                     }
-                    let mut t = match tgtsMap.get(arn) {
-                        Some(t) => t.clone(),
-                        None => madmin::TgtDiffInfo::default(),
-                    };
+                    let mut t = tgtsMap.get(arn).cloned().unwrap_or_default();
                     t.DeleteReplicationStatus = st.0.clone();
                     tgtsMap.insert(arn.clone(), t);
                 }

@@ -314,10 +314,7 @@ impl IAMStoreSys {
         if revoked.len() != 0 {
             cache.updatedAt = Timestamp::now();
         }
-        match s3lite_errkit::ErrorSet::join(failures) {
-            Some(e) => Err(e),
-            None => Ok(revoked),
-        }
+        s3lite_errkit::ErrorSet::join(failures).map_or(Ok(revoked), Err)
     }
 
     // revokeTempUser applies an immutable token's replicated tombstone without
@@ -366,10 +363,7 @@ impl IAMStoreSys {
                     failures.push(Some(err));
                 }
         }
-        match s3lite_errkit::ErrorSet::join(failures) {
-            Some(e) => Err(e),
-            None => Ok(()),
-        }
+        s3lite_errkit::ErrorSet::join(failures).map_or(Ok(()), Err)
     }
 }
 

@@ -290,10 +290,7 @@ impl erasureServerPools {
             idx -= 1;
         }
         objInfo.Name = decodeDirObject(object);
-        match err {
-            Some(e) => Err(e),
-            None => Ok(objInfo),
-        }
+        err.map_or(Ok(objInfo), Err)
     }
 }
 

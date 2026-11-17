@@ -351,7 +351,7 @@ pub async fn applyIAMReplicationItem(auth: &AuthCtx<'_>, ctx: &Ctx, item: iamRep
         let ur = item.UserRevocation.as_ref().unwrap();
         return match iamSys.DeleteUser(&withIAMReplicationTime(&ctx, ur.Before.clone()), &ur.User, true).await {
             Ok(()) => Ok(()),
-            Err(err) => match iamReplicationError(err) { Some(e) => Err(e), None => Ok(()) },
+            Err(err) => iamReplicationError(err).map_or(Ok(()), Err),
         };
     } else if ty == iamGroupBoundaryType {
         if item.GroupRevocation.is_none() || item.GroupRevocation.as_ref().unwrap().Group == "" || item.GroupRevocation.as_ref().unwrap().Before.is_zero() {
@@ -360,7 +360,7 @@ pub async fn applyIAMReplicationItem(auth: &AuthCtx<'_>, ctx: &Ctx, item: iamRep
         let gr = item.GroupRevocation.as_ref().unwrap();
         return match iamSys.RemoveUsersFromGroup(&withIAMReplicationTime(&ctx, gr.Before.clone()), &gr.Group, Vec::new()).await.1 {
             Ok(_) => Ok(()),
-            Err(err) => match iamReplicationError(err) { Some(e) => Err(e), None => Ok(()) },
+            Err(err) => iamReplicationError(err).map_or(Ok(()), Err),
         };
     } else if ty == madmin::SRIAMItemPolicy {
         if item.Policy.len() == 0 {

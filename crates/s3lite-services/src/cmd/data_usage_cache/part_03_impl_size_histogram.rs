@@ -158,10 +158,9 @@ impl DataUsageCacheIO for dataUsageCache {
                 let _ = r.Close(); // Go ignores the returned error
                 Ok(err.is_err())
             };
-            match tokio::time::timeout(timeout, body).await {
-                Ok(v) => v,
-                Err(_) => Err(anyhow!("context deadline exceeded")),
-            }
+            tokio::time::timeout(timeout, body)
+                .await
+                .unwrap_or_else(|_| Err(anyhow!("context deadline exceeded")))
         }
 
         // Caches are read+written without locks,
@@ -217,10 +216,12 @@ impl DataUsageCacheIO for dataUsageCache {
             let buf = buf.clone();
             async move {
                 // Abandon if more than a minute, so we don't hold up scanner.
-                match tokio::time::timeout(timeout, saveConfig(&Ctx::from(&ctx), &*store, &pathJoin(&[bucketMetaPrefix, &name]), &buf)).await {
-                    Ok(v) => v,
-                    Err(_) => Err(anyhow!("context deadline exceeded")),
-                }
+                tokio::time::timeout(
+                    timeout,
+                    saveConfig(&Ctx::from(&ctx), &*store, &pathJoin(&[bucketMetaPrefix, &name]), &buf),
+                )
+                .await
+                .unwrap_or_else(|_| Err(anyhow!("context deadline exceeded")))
             }
         };
 

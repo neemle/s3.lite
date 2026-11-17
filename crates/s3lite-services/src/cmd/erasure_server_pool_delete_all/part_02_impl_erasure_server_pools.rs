@@ -18,10 +18,10 @@ impl erasureServerPools {
     // versions is a success that removes nothing.
     pub async fn deleteAllVersions(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
         // TODO(port): Go returns (ObjectInfo{Bucket, Name}, err) on failure; only the error is returned here
-        let res = match &opts.DeleteAllResult {
-            Some(res) => res.clone(),
-            None => Arc::new(parking_lot::Mutex::new(deleteAllResult::default())),
-        };
+        let res = opts
+            .DeleteAllResult
+            .clone()
+            .unwrap_or_else(|| Arc::new(parking_lot::Mutex::new(deleteAllResult::default())));
         *res.lock() = deleteAllResult::default();
         let start = std::time::Instant::now();
         let name = decodeDirObject(object);

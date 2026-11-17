@@ -154,10 +154,7 @@ impl erasureServerPools {
             };
             tokio::join!(updater, waiter);
             let fe = firstErr.lock().take();
-            match fe {
-                Some(e) => Err(e),
-                None => Ok(()),
-            }
+            fe.map_or(Ok(()), Err)
         }.await;
         cancel.cancel();
         res

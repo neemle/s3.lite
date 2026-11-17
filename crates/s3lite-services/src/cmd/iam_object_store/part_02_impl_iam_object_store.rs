@@ -172,7 +172,7 @@ impl IAMObjectStore {
                     return Err(err);
                 }
         }
-        match ctx.err() { Some(e) => Err(e.into()), None => Ok(()) }
+        ctx.err().map_or(Ok(()), |e| Err(e.into()))
     }
 
     pub async fn loadSecretKey(&self, ctx: &Ctx, user: &str, userType: IAMUserType) -> Result<String> {
@@ -261,7 +261,7 @@ impl IAMObjectStore {
         }
 
         let err = s3lite_errkit::ErrorSet::join(errs);
-        (userIdentities, match err { Some(e) => Err(e), None => Ok(()) })
+        (userIdentities, err.map_or(Ok(()), Err))
     }
 
     pub async fn loadUser(&self, ctx: &Ctx, user: &str, userType: IAMUserType, m: &mut HashMap<String, UserIdentity>) -> Result<()> {
