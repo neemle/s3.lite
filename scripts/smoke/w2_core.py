@@ -62,13 +62,11 @@ def ilm_transition():
     t3 = s3client(TIER_EP, TAK, TSK)
     mkb("ilm-tier")
     mkb("tierbkt", t3)
-    mc_alias("w2")
-    rc, out = mc("ilm", "tier", "add", "minio", "w2", "TIERA", "--endpoint", TIER_EP, "--access-key", TAK, "--secret-key", TSK,
-                 "--bucket", "tierbkt", "--prefix", "pfx/", "--region", "us-east-1")
+    rc, out = tier_add_minio("TIERA", TIER_EP, TAK, TSK, "tierbkt", "pfx/", "us-east-1")
     res("tier-add", rc == 0, out)
-    rc, out = mc("ilm", "tier", "ls", "w2")
+    rc, out = tier_ls()
     res("tier-ls", rc == 0 and "TIERA" in out, out)
-    rc, out = mc("ilm", "tier", "verify", "w2", "TIERA")
+    rc, out = tier_verify("TIERA")
     res("tier-verify", rc == 0, out)
     big = os.urandom(300_000)
     s3.put_object(Bucket="ilm-tier", Key="t/obj", Body=big)
@@ -93,7 +91,7 @@ def ilm_transition():
     s3.put_bucket_lifecycle_configuration(Bucket="ilm-tier", LifecycleConfiguration=lc("ex", "t/", Expiration={"Date": PAST}))
     res("ilm-expiry-of-transitioned", wait_for(lambda: keys(s3, "ilm-tier", "t/") == [], timeout=180, every=3), keys(s3, "ilm-tier"))
     res("ilm-remote-object-removed", wait_for(lambda: keys(t3, "tierbkt", "pfx/") == [], timeout=120, every=3), keys(t3, "tierbkt", "pfx/"))
-    rc, out = mc("ilm", "tier", "rm", "w2", "TIERA")
+    rc, out = tier_rm("TIERA")
     res("tier-rm-unused", rc == 0, out)
 
 
@@ -147,12 +145,11 @@ def lock():
     mkb("nolock")
     ok, c = fails(lambda: s3.put_object(Bucket="nolock", Key="k", Body=b"x", ObjectLockMode="GOVERNANCE", ObjectLockRetainUntilDate=until))
     res("lock-header-on-plain-bucket-refused", ok, c)
-    mc_alias("w2")
-    mc("admin", "user", "add", "w2", "locku", "locku-secret1")
+    user_add("locku", "locku-secret1")
     open("/tmp/lockpol.json", "w").write(json.dumps({"Version": "2012-10-17", "Statement": [{"Effect": "Allow", "Action": [
         "s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:DeleteObjectVersion", "s3:GetBucketObjectLockConfiguration"], "Resource": ["arn:aws:s3:::*"]}]}))
-    mc("admin", "policy", "create", "w2", "lockpol", "/tmp/lockpol.json")
-    mc("admin", "policy", "attach", "w2", "lockpol", "--user", "locku")
+    policy_create("lockpol", "/tmp/lockpol.json")
+    policy_set("lockpol", "locku")
     lu = s3client(ak="locku", sk="locku-secret1")
     gv2 = s3.put_object(Bucket="lock-b", Key="gov2", Body=b"g", ObjectLockMode="GOVERNANCE", ObjectLockRetainUntilDate=until)["VersionId"]
     ok, c = fails(lambda: lu.delete_object(Bucket="lock-b", Key="gov2", VersionId=gv2, BypassGovernanceRetention=True), *LOCKERR)
@@ -182,11 +179,10 @@ def usage_quota():
         res("usage-bytes-match", b.get("size") == 1_000_000, b)
         res("usage-totals", d.get("objectsCount", 0) >= 5 and d.get("objectsTotalSize", 0) >= 1_000_000,
             {k: d.get(k) for k in ("objectsCount", "objectsTotalSize")})
-    mc_alias("w2")
     mkb("quota-b")
-    rc, out = mc("quota", "set", "w2/quota-b", "--size", "1MiB")
+    rc, out = quota_set("quota-b", 1 << 20)
     res("quota-set", rc == 0, out)
-    rc, out = mc("quota", "info", "w2/quota-b")
+    rc, out = quota_info("quota-b")
     res("quota-info", rc == 0 and "1" in out, out)
     ok, c = fails(lambda: s3.put_object(Bucket="quota-b", Key="toobig", Body=os.urandom(1_500_000)), "XMinioAdminBucketQuotaExceeded", 400)
     res("quota-single-put-over-quota-refused", ok, c)   # the incoming size counts against the quota
@@ -195,7 +191,7 @@ def usage_quota():
     def refused():
         return fails(lambda: s3.put_object(Bucket="quota-b", Key="second", Body=b"x" * 400_000), "XMinioAdminBucketQuotaExceeded", 400)[0]
     res("quota-enforced-after-scan", wait_for(refused, timeout=180, every=3), "PUT beyond quota still accepted")
-    rc, out = mc("quota", "clear", "w2/quota-b")
+    rc, out = quota_set("quota-b", 0)
     res("quota-clear", rc == 0, out)
     res("quota-cleared-put-allowed", wait_for(lambda: s3.put_object(Bucket="quota-b", Key="third", Body=b"x" * 10), timeout=60, every=2))
 
@@ -253,9 +249,8 @@ def client_of(c):
 def sts_assume_role():
     mkb("sts-b")
     s3.put_object(Bucket="sts-b", Key="obj", Body=b"sts")
-    mc_alias("w2")
-    mc("admin", "user", "add", "w2", "stsu", "stsu-secret123")
-    mc("admin", "policy", "attach", "w2", "readwrite", "--user", "stsu")
+    user_add("stsu", "stsu-secret123")
+    policy_set("readwrite", "stsu")
     sts = boto3.client("sts", endpoint_url=EP, aws_access_key_id="stsu", aws_secret_access_key="stsu-secret123", region_name="us-east-1")
     r = sts.assume_role(RoleArn="arn:xxx:xxx:xxx:xxxx", RoleSessionName="smoke", DurationSeconds=900)
     c = r["Credentials"]
@@ -278,10 +273,10 @@ def sts_assume_role():
     res("sts-missing-session-token-refused", ok, cc)
     ok, cc = fails(lambda: sts.assume_role(RoleArn="arn:xxx:xxx:xxx:xxxx", RoleSessionName="x", DurationSeconds=60))
     res("sts-duration-below-min-refused", ok, cc)
-    mc("admin", "user", "disable", "w2", "stsu")
+    user_status("stsu", False)
     ok, cc = fails(lambda: t.list_buckets(), "AccessDenied", "InvalidAccessKeyId", "InvalidToken", 403, 400)
     res("sts-parent-disabled-session-dead", ok, cc)
-    mc("admin", "user", "enable", "w2", "stsu")
+    user_status("stsu", True)
     rr = boto3.client("sts", endpoint_url=EP, aws_access_key_id=AK, aws_secret_access_key=SK, region_name="us-east-1")
     ok, cc = fails(lambda: rr.assume_role(RoleArn="arn:xxx:xxx:xxx:xxxx", RoleSessionName="x", DurationSeconds=900))
     res("sts-root-assume-role-refused", ok, cc)
@@ -360,9 +355,8 @@ def sftp():
         res("sftp-wrong-password-refused", False, "connected")
     except paramiko.AuthenticationException:
         res("sftp-wrong-password-refused", True)
-    mc_alias("w2")
-    mc("admin", "user", "add", "w2", "sftpro", "sftpro-secret1")
-    mc("admin", "policy", "attach", "w2", "readonly", "--user", "sftpro")
+    user_add("sftpro", "sftpro-secret1")
+    policy_set("readonly", "sftpro")
     t3 = paramiko.Transport((HOSTN, 8022))
     t3.connect(username="sftpro", password="sftpro-secret1")
     c3 = paramiko.SFTPClient.from_transport(t3)
@@ -475,13 +469,13 @@ def job_id(out):
 
 def run_batch(name, yaml, timeout=150):
     open(f"/tmp/{name}.yaml", "w").write(yaml)
-    rc, out = mc("batch", "start", "w2", f"/tmp/{name}.yaml")
+    rc, out = batch_start(f"/tmp/{name}.yaml")
     res(f"batch-{name}-start", rc == 0, out)
     jid = job_id(out)
     print("   batch start output:", out.replace(chr(10), " | ")[:200], "-> id", jid)
 
     def done():
-        _, o = mc("batch", "list", "w2")
+        _, o = batch_list()
         row = [l for l in o.splitlines() if jid and jid in l]
         return row[0] if row and re.search(r"complete|fail|finish", row[0], re.I) else None
     st = wait_for(done, timeout=timeout, every=3) if rc == 0 else None
@@ -495,7 +489,6 @@ def batch():
     for b in ("bsrc", "bexp", "bkr"):
         mkb(b)
     mkb("bdst", t3)
-    mc_alias("w2")
     for i in range(4):
         s3.put_object(Bucket="bexp", Key=f"tmp/f{i}.tmp", Body=b"t")
     s3.put_object(Bucket="bexp", Key="tmp/keep.txt", Body=b"k")
@@ -503,9 +496,9 @@ def batch():
     jid = run_batch("expire", "expire:\n  apiVersion: v1\n  bucket: bexp\n  prefix: tmp/\n  rules:\n    - type: object\n      name: \"*.tmp\"\n"
                               "      olderThan: 1s\n")
     res("batch-expire-removed-matching-only", keys(s3, "bexp") == ["tmp/keep.txt"], keys(s3, "bexp"))
-    rc, out = mc("batch", "list", "w2")
+    rc, out = batch_list()
     res("batch-list-shows-job", rc == 0 and jid in out, out)
-    rc, out = mc("batch", "describe", "w2", jid)
+    rc, out = batch_describe(jid)
     print("   batch describe of a finished job:", rc, out.replace(chr(10), " | ")[:200])
     r = admin("GET", "/minio/admin/v3/status-job?jobId=" + __import__("urllib.parse").parse.quote(jid, safe=""))
     res("batch-status-rest", r.status_code == 200 and jid in r.text, f"{r.status_code} {r.text[:200]}")
@@ -525,7 +518,7 @@ def batch():
     res("batch-keyrotate-objects-readable", all(s3.get_object(Bucket="bkr", Key=f"e{i}")["Body"].read() == b"enc%d" % i for i in range(3)))
     res("batch-keyrotate-still-sse-s3", s3.head_object(Bucket="bkr", Key="e0").get("ServerSideEncryption") == "AES256")
     open("/tmp/bad.yaml", "w").write("expire:\n  apiVersion: v9\n  bucket: nonexistent-bucket\n")
-    rc, out = mc("batch", "start", "w2", "/tmp/bad.yaml")
+    rc, out = batch_start("/tmp/bad.yaml")
     res("batch-invalid-job-refused", rc != 0, out)
 
 

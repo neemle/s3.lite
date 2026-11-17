@@ -1,12 +1,12 @@
 """Wave 2 pool cases on a server with two pools (/data{1...4} /data{5...8}). Args (phases, run in order by run.sh):
 fill        write versioned/unversioned/multipart/inline objects and a manifest
-rebalance   mc admin rebalance start/status/stop
-decom       mc admin decommission start of pool 1 (/data{1...4}), wait for Complete, verify every object, write new ones
+rebalance   admin API rebalance start/status/stop
+decom       admin API decommission start of pool 1 (/data{1...4}), wait for Complete, verify every object, write new ones
 verify      read every object back and list (after the decommission, after a restart)"""
 import json, os, re, time
 from w2lib import *  # noqa: F401,F403
 
-s3 = s3client(attempts=3)   # a pooled connection that idled during an mc wait may have been closed by the server
+s3 = s3client(attempts=3)   # a pooled connection that idled during an admin call wait may have been closed by the server
 B = "poolb"
 POOL1 = "/data{1...4}"
 STATE = "/tmp/pools_manifest.json"
@@ -95,8 +95,7 @@ def fill():
     s3.delete_object(Bucket=B, Key="deleted-key")
     s3.put_object(Bucket=B, Key="__manifest__", Body=json.dumps(man).encode())
     res("pools-filled", True)
-    mc_alias("w2")
-    rc, out = mc("admin", "decommission", "status", "w2")
+    rc, out = decom_status()
     res("decom-status-before", rc == 0, out)
     j = pools()
     res("pools-info-two-pools", len({s.get("poolNumber") for s in j.get("servers", [{}]) for s in [s]} | {d.get("pool_index") for s in j.get("servers", []) for d in s.get("drives", [])} - {None}) >= 1, str(j)[:200])
@@ -105,41 +104,39 @@ def fill():
 
 @case
 def rebalance():
-    mc_alias("w2")
-    rc, out = mc("admin", "rebalance", "start", "w2")
+    rc, out = rebal("start")
     res("rebalance-start-answers", rc == 0 or "not" in out.lower() or "balanced" in out.lower(), out)
     time.sleep(3)
-    rc, out = mc("admin", "rebalance", "status", "w2")
+    rc, out = rebal("status")
     res("rebalance-status-answers", rc == 0, out)
     time.sleep(15)
-    print("   rebalance status:", mc("admin", "rebalance", "status", "w2")[1].replace(chr(10), " | ")[:300])
-    rc, out = mc("admin", "rebalance", "stop", "w2")
+    print("   rebalance status:", rebal("status")[1].replace(chr(10), " | ")[:300])
+    rc, out = rebal("stop")
     res("rebalance-stop-answers", rc == 0 or "not" in out.lower(), out)
     verify("after-rebalance")
 
 
 @case
 def decom():
-    mc_alias("w2")
-    rc, out = mc("admin", "decommission", "start", "w2", POOL1)
+    rc, out = decom_start(POOL1)
     res("decom-start", rc == 0, out)
     if rc != 0:
         return
     time.sleep(2)
-    rc, out = mc("admin", "decommission", "status", "w2")
+    rc, out = decom_status()
     res("decom-status-while-running", rc == 0, out)
 
     def complete():
-        o = mc("admin", "decommission", "status", "w2", POOL1)[1]
+        o = decom_status(POOL1)[1]
         return o if re.search(r"complete", o, re.I) else None
     o = wait_for(complete, timeout=300, every=3)
-    res("decom-completes", o is not None, mc("admin", "decommission", "status", "w2", POOL1)[1])
+    res("decom-completes", o is not None, decom_status(POOL1)[1])
     verify("after-decom")
     # new writes after a decommission go to the remaining pool only (run.sh checks the drives)
     d = os.urandom(400_000)
     s3.put_object(Bucket=B, Key="after-decom", Body=d)
     res("decom-new-write-readable", sha(s3.get_object(Bucket=B, Key="after-decom")["Body"].read()) == sha(d))
-    rc, out = mc("admin", "decommission", "status", "w2")
+    rc, out = decom_status()
     row = [l for l in out.splitlines() if "/data{1...4}" in l]
     res("decom-status-pool1-not-active", rc == 0 and bool(row) and "Active" not in row[0], out)
 
@@ -150,8 +147,7 @@ def verify_all():
     d = os.urandom(300_000)
     s3.put_object(Bucket=B, Key="after-restart", Body=d)
     res("restart-write-ok", sha(s3.get_object(Bucket=B, Key="after-restart")["Body"].read()) == sha(d))
-    mc_alias("w2")
-    rc, out = mc("admin", "decommission", "status", "w2")
+    rc, out = decom_status()
     row = [l for l in out.splitlines() if "/data{1...4}" in l]
     res("restart-decom-state-persisted", rc == 0 and bool(row) and "Active" not in row[0], out)
 

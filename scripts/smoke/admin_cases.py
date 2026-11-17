@@ -1,5 +1,5 @@
 """Admin REST smoke (signed with the root credentials): server info, health, metrics, and the admin API surface that needs no
-encrypted body. mc based user/policy scenarios live in mc_cases.sh. Env: EP, AK, SK."""
+encrypted body. User, policy, group, tier, quota and other admin operations are exercised by the wave 2 scenarios (w2lib.py). Env: EP, AK, SK."""
 import hashlib, os, sys
 import requests
 from botocore.auth import SigV4Auth

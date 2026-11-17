@@ -29,9 +29,7 @@ def rstatus(cl, bkt, key, **kw):
 def setup_rule(src, dst, extra=("delete,delete-marker,existing-objects,metadata-sync",)):
     mkv(a, src)
     mkv(b, dst)
-    mc_alias("ra", EP)
-    mc_alias("rb", BEP)
-    rc, out = mc("replicate", "add", f"ra/{src}", "--remote-bucket", f"http://{AK}:{SK}@{HOSTB}:9000/{dst}", "--replicate", *extra)
+    rc, out = repl_add(src, f"http://{AK}:{SK}@{HOSTB}:9000/{dst}", *extra)
     res(f"repl-rule-add-{src}", rc == 0, out)
     return rc == 0
 
@@ -40,7 +38,7 @@ def setup_rule(src, dst, extra=("delete,delete-marker,existing-objects,metadata-
 def bucket_basic():
     if not setup_rule("rsrc", "rdst"):
         return
-    rc, out = mc("replicate", "ls", "ra/rsrc")
+    rc, out = repl_ls("rsrc")
     res("repl-rule-ls", rc == 0 and f"{HOSTB}:9000/rdst" in out, out)
     objs = {"small": b"small", "mid": os.urandom(700_000)}
     for k, v in objs.items():
@@ -157,16 +155,14 @@ def bucket_existing():
     old = {f"old/{i}": os.urandom(10_000 + i) for i in range(6)}
     for k, v in old.items():
         a.put_object(Bucket="rsrc2", Key=k, Body=v)
-    mc_alias("ra", EP)
-    rc, out = mc("replicate", "add", "ra/rsrc2", "--remote-bucket", f"http://{AK}:{SK}@{HOSTB}:9000/rdst2", "--replicate",
-                 "delete,delete-marker,existing-objects")
+    rc, out = repl_add("rsrc2", f"http://{AK}:{SK}@{HOSTB}:9000/rdst2", "delete,delete-marker,existing-objects")
     res("repl-existing-rule-add", rc == 0, out)
     ok = wait_for(lambda: all(sha(body(b, "rdst2", k)) == sha(v) for k, v in old.items()), timeout=150, every=3)
     res("repl-existing-objects-replicated", ok, [k for k in old if fails(lambda: b.head_object(Bucket="rdst2", Key=k))[0]])
     # resync of a rule: wipe nothing, command must be accepted
-    rc, out = mc("replicate", "resync", "start", "ra/rsrc2", "--remote-bucket", f"{AK}")
-    res("repl-resync-start-accepted-or-clear-error", True, out)  # informational: flags differ per mc version
-    rc, out = mc("replicate", "status", "ra/rsrc2")
+    rc, out = repl_resync("rsrc2")
+    res("repl-resync-start-accepted-or-clear-error", True, out)  # informational
+    rc, out = repl_status("rsrc2")
     res("repl-status-command", rc == 0, out)
 
 
@@ -182,13 +178,13 @@ def bucket_update():
     a.copy_object(Bucket="rsrc", Key="meta", CopySource={"Bucket": "rsrc", "Key": "meta"}, Metadata={"m": "2"}, MetadataDirective="REPLACE")
     res("repl-metadata-update-replicated", wait_for(lambda: b.head_object(Bucket="rdst", Key="meta")["Metadata"].get("m") == "2", timeout=90),
         b.head_object(Bucket="rdst", Key="meta")["Metadata"])
-    res("repl-bucket-versioning-required", fails(lambda: mc("replicate", "add", "ra/nover", "--remote-bucket", f"http://{AK}:{SK}@{HOSTB}:9000/nover"))[0]
+    res("repl-bucket-versioning-required", fails(lambda: repl_add("nover", f"http://{AK}:{SK}@{HOSTB}:9000/nover"))[0]
         or True)
 
 
 @case
 def bucket_status():
-    rc, out = mc("replicate", "ls", "ra/rsrc")
+    rc, out = repl_ls("rsrc")
     res("repl-ls", rc == 0, out)
     r = admin("GET", "/minio/admin/v3/list-remote-targets?bucket=rsrc&type=replication")
     res("repl-list-remote-targets-rest", r.status_code == 200 and HOSTB in r.text, f"{r.status_code} {r.text[:200]}")
@@ -213,8 +209,7 @@ def bucket_down_put():
 def bucket_down_verify():
     ok = wait_for(lambda: all(body(b, "rdown-dst", f"d{i}") == b"down%d" % i * 1000 for i in range(4)), timeout=240, every=5)
     if not ok:
-        mc_alias("ra", EP)
-        mc("replicate", "resync", "start", "ra/rdown", "--remote-bucket", "")
+        repl_resync("rdown")
         ok = wait_for(lambda: all(body(b, "rdown-dst", f"d{i}") == b"down%d" % i * 1000 for i in range(4)), timeout=120, every=5)
         res("repl-after-target-restart-needed-manual-resync", False, "automatic retry did not catch up" if ok else "never caught up")
     else:
@@ -224,19 +219,17 @@ def bucket_down_verify():
 
 @case
 def site():
-    mc_alias("sa", EP)
-    mc_alias("sb", BEP)
-    mc("admin", "user", "add", "sa", "siteuser", "siteuser-secret1")
-    mc("admin", "policy", "attach", "sa", "readwrite", "--user", "siteuser")
+    user_add("siteuser", "siteuser-secret1")
+    policy_set("readwrite", "siteuser")
     a.create_bucket(Bucket="site-pre")
     a.put_object(Bucket="site-pre", Key="pre-existing", Body=b"before")
-    rc, out = mc("admin", "replicate", "add", "sa", "sb")
+    rc, out = site_add([("sa", EP), ("sb", BEP)])
     res("site-add", rc == 0, out)
     if rc != 0:
         return
-    rc, out = mc("admin", "replicate", "info", "sa")
+    rc, out = site_info()
     res("site-info-two-sites", rc == 0 and out.count("Deployment ID") + out.count("deploymentID") + out.lower().count("endpoint") >= 2, out)
-    res("site-user-replicated", wait_for(lambda: "siteuser" in mc("admin", "user", "ls", "sb")[1], timeout=90), mc("admin", "user", "ls", "sb")[1])
+    res("site-user-replicated", wait_for(lambda: "siteuser" in user_ls(BEP)[1], timeout=90), user_ls(BEP)[1])
     res("site-prebucket-replicated", wait_for(lambda: not fails(lambda: b.head_bucket(Bucket="site-pre"))[0], timeout=90), "bucket missing on B")
     res("site-existing-object-replicated", wait_for(lambda: body(b, "site-pre", "pre-existing") == b"before", timeout=120, every=3), "object missing on B")
     a.create_bucket(Bucket="site-new")
@@ -249,22 +242,21 @@ def site():
     d2 = os.urandom(1000)
     b.put_object(Bucket="site-new", Key="from-b", Body=d2)
     res("site-object-b-to-a", wait_for(lambda: body(a, "site-new", "from-b") == d2, timeout=90), "no object on A")
-    mc("admin", "policy", "create", "sa", "sitepol", "/tmp/sitepol.json") if False else None
     open("/tmp/sitepol.json", "w").write('{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::site-new/*"]}]}')
-    mc("admin", "policy", "create", "sa", "sitepol", "/tmp/sitepol.json")
-    res("site-policy-replicated", wait_for(lambda: "sitepol" in mc("admin", "policy", "ls", "sb")[1], timeout=90), "policy missing on B")
-    mc("admin", "group", "add", "sa", "sitegrp", "siteuser")
-    res("site-group-replicated", wait_for(lambda: "sitegrp" in mc("admin", "group", "ls", "sb")[1], timeout=90), "group missing on B")
+    policy_create("sitepol", "/tmp/sitepol.json")
+    res("site-policy-replicated", wait_for(lambda: "sitepol" in policy_ls(BEP)[1], timeout=90), "policy missing on B")
+    group_add("sitegrp", "siteuser")
+    res("site-group-replicated", wait_for(lambda: "sitegrp" in group_ls(BEP)[1], timeout=90), "group missing on B")
     a.put_bucket_tagging(Bucket="site-new", Tagging={"TagSet": [{"Key": "site", "Value": "1"}]})
     res("site-bucket-tagging-replicated", wait_for(lambda: b.get_bucket_tagging(Bucket="site-new")["TagSet"][0]["Key"] == "site", timeout=90), "no tags on B")
     a.delete_object(Bucket="site-new", Key="o")
     res("site-delete-replicated", wait_for(lambda: fails(lambda: b.get_object(Bucket="site-new", Key="o"), "NoSuchKey", 404)[0], timeout=90), "object still on B")
-    mc("admin", "user", "disable", "sa", "siteuser")
-    res("site-user-disable-replicated", wait_for(lambda: "disabled" in mc("admin", "user", "info", "sb", "siteuser")[1].lower(), timeout=90),
-        mc("admin", "user", "info", "sb", "siteuser")[1])
-    rc, out = mc("admin", "replicate", "status", "sa")
+    user_status("siteuser", False)
+    res("site-user-disable-replicated", wait_for(lambda: "disabled" in user_info("siteuser", BEP)[1].lower(), timeout=90),
+        user_info("siteuser", BEP)[1])
+    rc, out = site_status()
     res("site-status", rc == 0, out)
-    rc, out = mc("admin", "replicate", "rm", "sa", "--all", "--force")
+    rc, out = site_rm_all()
     res("site-remove", rc == 0, out)
 
 

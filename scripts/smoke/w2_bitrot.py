@@ -2,7 +2,7 @@
 Args: prepare | verify TAG | deep-heal | unreadable
 prepare     write objects A (3 MiB, one part), B (17 MiB), C (multipart 2 parts), D (50 KB inline), E (3 MiB) + manifest
 verify TAG  read every object, compare the sha256 (TAG is only a label)
-deep-heal   mc admin heal -r --scan deep on the bucket, then verify
+deep-heal   admin heal (recursive, deep scan) of the bucket, then verify
 unreadable  E lost its shards on three drives: GET must fail with an error and never return other bytes"""
 import json, os, sys
 from w2lib import *  # noqa: F401,F403
@@ -67,8 +67,7 @@ def verify():
 
 @case
 def deep_heal():
-    mc_alias("w2")
-    rc, out = mc("admin", "heal", "-r", "--scan", "deep", f"w2/{B}", timeout=300)
+    rc, out = heal(B, deep=True, timeout=300)
     res("deep-heal-command", rc == 0, out[-400:])
     print("   heal output tail:", out[-300:].replace("\n", " | "))
     read_all("after-deep-heal", keys=["A", "B", "C", "D"])

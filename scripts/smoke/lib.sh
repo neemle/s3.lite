@@ -7,8 +7,8 @@ SMOKE_NET="$SMOKE_PREFIX-net"
 SMOKE_TARGET_VOL="${S3LITE_TARGET_VOL:-silo-target-final}"
 SMOKE_SUBDIR="${S3LITE_TARGET_SUBDIR:-smoke}"
 SMOKE_BIN="${SMOKE_BIN:-/cargo-target/$SMOKE_SUBDIR/debug/s3lite}"
-# SMOKE_MC: directory holding the S3 admin client `mc` (mounted at /mcbin); on the build server it lives in the RAM target dir.
-[ -z "${SMOKE_MC:-}" ] && [ -x /dev/shm/s3lite-target/.tools/mc/mc ] && SMOKE_MC=/dev/shm/s3lite-target/.tools/mc
+# SMOKE_MC: directory holding the Go reference server binary `minio` (only the interop and mixed scenarios, SKIP without it). Admin
+# calls of the scenarios are curl --aws-sigv4 REST calls (admin.sh), no mc client is used.
 SMOKE_USER=smokeadmin
 SMOKE_PASS=smokesecret123
 SMOKE_OUT="${SMOKE_OUT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/.check/smoke_out}"
@@ -73,8 +73,9 @@ sm_aws() { # run a bash script file inside the aws-cli image: sm_aws script.sh e
 }
 
 sm_py_image() {
-  docker image inspect "$SMOKE_PREFIX-py" >/dev/null 2>&1 && return 0
-  printf 'FROM python:3.12-slim\nRUN pip install -q --no-cache-dir boto3 requests crc32c paramiko pyjwt cryptography\n' | docker build -q -t "$SMOKE_PREFIX-py" - >/dev/null
+  [ "$(docker image inspect -f '{{index .Config.Labels "smoke.tools"}}' "$SMOKE_PREFIX-py" 2>/dev/null)" = 2 ] && return 0
+  # curl (>= 7.75, --aws-sigv4) for admin.sh; argon2-cffi + cryptography for the few madmin bodies that are encrypted (madmin_enc.py)
+  printf 'FROM python:3.12-slim\nLABEL smoke.tools=2\nRUN apt-get update -qq && apt-get install -y -qq --no-install-recommends curl >/dev/null && rm -rf /var/lib/apt/lists/*\nRUN pip install -q --no-cache-dir boto3 requests crc32c paramiko pyjwt cryptography argon2-cffi\n' | docker build -q -t "$SMOKE_PREFIX-py" - >/dev/null
 }
 
 sm_py() { # sm_py script.py endpoint [args...]
@@ -93,12 +94,19 @@ sm_cleanup() {
 }
 
 # ---- wave 2 helpers -------------------------------------------------------------------------------------------------------
-# sm_w2 script.py endpoint [args...]: python client with the mc binary ($SMOKE_MC, a directory holding `mc`) mounted at /mcbin.
-# Extra docker run options: SM_PYENV array (e.g. -e K=V, -v vol:/mnt). Needs SMOKE_MC for every scenario that drives admin APIs.
+# sm_w2 script.py endpoint [args...]: python client of a wave 2 scenario (w2lib.py: boto3 + admin REST calls through admin.sh).
+# Extra docker run options: SM_PYENV array (e.g. -e K=V, -v vol:/mnt).
 sm_w2() {
   local script="$1" ep="$2"; shift 2
   sm_py_image
-  docker run --rm --network "$SMOKE_NET" -v "$SMOKE_DIR_WIN:/smoke:ro" -v "${SMOKE_MC:?set SMOKE_MC to a directory holding the mc binary}:/mcbin:ro"     -e EP="$ep" -e AK=$SMOKE_USER -e SK=$SMOKE_PASS "${SM_PYENV[@]}" "$SMOKE_PREFIX-py" python -W ignore -u /smoke/"$script" "$@"
+  docker run --rm --network "$SMOKE_NET" -v "$SMOKE_DIR_WIN:/smoke:ro"     -e EP="$ep" -e AK=$SMOKE_USER -e SK=$SMOKE_PASS "${SM_PYENV[@]}" "$SMOKE_PREFIX-py" python -W ignore -u /smoke/"$script" "$@"
+}
+
+# sm_admin METHOD PATH [QUERY] [BODYFILE|-]: one signed admin REST call (curl --aws-sigv4, scripts/smoke/admin.sh) against
+# $SM_ADMIN_EP; prints the response body, then the line "HTTP <status>". BODYFILE '-' reads the body from stdin.
+sm_admin() {
+  sm_py_image
+  docker run --rm -i --network "$SMOKE_NET" -v "$SMOKE_DIR_WIN:/smoke:ro" -e EP="${SM_ADMIN_EP:?set SM_ADMIN_EP}" -e AK=$SMOKE_USER -e SK=$SMOKE_PASS     "$SMOKE_PREFIX-py" sh /smoke/admin.sh "$@" 2>&1
 }
 
 # sm_helper NAME script.py [-e K=V]...: a background python helper container (webhook receiver, fake OIDC provider)
