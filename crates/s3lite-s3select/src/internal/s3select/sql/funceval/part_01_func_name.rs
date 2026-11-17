@@ -61,34 +61,10 @@ impl FuncExpr {
     // evalSQLFnNode assumes that the FuncExpr is not an aggregation
     // function.
     pub fn evalSQLFnNode(&self, r: Option<&dyn Record>, tableAlias: &str) -> Result<Box<Value>> {
+        let funcName = self.getFunctionName();
         // Handle functions that have phrase arguments
-        match self.getFunctionName().as_str() {
-            sqlFnCast => {
-                let expr = self.Cast.as_ref().unwrap().Expr.as_ref().unwrap();
-                return expr.castTo(r, &self.Cast.as_ref().unwrap().CastType.to_uppercase(), tableAlias);
-            }
-
-            sqlFnSubstring => {
-                return handleSQLSubstring(r, self.Substring.as_ref().unwrap(), tableAlias);
-            }
-
-            sqlFnExtract => {
-                return handleSQLExtract(r, self.Extract.as_ref().unwrap(), tableAlias);
-            }
-
-            sqlFnTrim => {
-                return handleSQLTrim(r, self.Trim.as_ref().unwrap(), tableAlias);
-            }
-
-            sqlFnDateAdd => {
-                return handleDateAdd(r, self.DateAdd.as_ref().unwrap(), tableAlias);
-            }
-
-            sqlFnDateDiff => {
-                return handleDateDiff(r, self.DateDiff.as_ref().unwrap(), tableAlias);
-            }
-
-            _ => {}
+        if let Some(res) = self.evalPhraseFnNode(&funcName, r, tableAlias) {
+            return res;
         }
 
         // For all simple argument functions, we evaluate the arguments here
@@ -96,41 +72,46 @@ impl FuncExpr {
         for arg in self.SFunc.as_ref().unwrap().ArgsList.iter() {
             argVals.push(arg.evalNode(r, tableAlias)?);
         }
+        evalSimpleFn(&funcName, argVals)
+    }
 
-        match self.getFunctionName().as_str() {
-            sqlFnCoalesce => coalesce(argVals),
-
-            sqlFnNullIf => {
-                let mut it = argVals.into_iter();
-                let v1 = it.next().unwrap();
-                let v2 = it.next().unwrap();
-                nullif(v1, v2)
+    // evalPhraseFnNode evaluates the functions that take phrase arguments (CAST, SUBSTRING, ...);
+    // None means that `funcName` is not such a function.
+    fn evalPhraseFnNode(&self, funcName: &str, r: Option<&dyn Record>, tableAlias: &str) -> Option<Result<Box<Value>>> {
+        Some(match funcName {
+            sqlFnCast => {
+                let cast = self.Cast.as_ref().unwrap();
+                cast.Expr.as_ref().unwrap().castTo(r, &cast.CastType.to_uppercase(), tableAlias)
             }
+            sqlFnSubstring => handleSQLSubstring(r, self.Substring.as_ref().unwrap(), tableAlias),
+            sqlFnExtract => handleSQLExtract(r, self.Extract.as_ref().unwrap(), tableAlias),
+            sqlFnTrim => handleSQLTrim(r, self.Trim.as_ref().unwrap(), tableAlias),
+            sqlFnDateAdd => handleDateAdd(r, self.DateAdd.as_ref().unwrap(), tableAlias),
+            sqlFnDateDiff => handleDateDiff(r, self.DateDiff.as_ref().unwrap(), tableAlias),
+            _ => return None,
+        })
+    }
+}
 
-            sqlFnCharLength | sqlFnCharacterLength => {
-                let mut v = argVals.into_iter().next().unwrap();
-                charlen(&mut v)
-            }
+fn firstArg(argVals: Vec<Box<Value>>) -> Box<Value> {
+    argVals.into_iter().next().unwrap()
+}
 
-            sqlFnLower => {
-                let mut v = argVals.into_iter().next().unwrap();
-                lowerCase(&mut v)
-            }
-
-            sqlFnUpper => {
-                let mut v = argVals.into_iter().next().unwrap();
-                upperCase(&mut v)
-            }
-
-            sqlFnUTCNow => handleUTCNow(),
-
-            sqlFnToString | sqlFnToTimestamp => {
-                // TODO: implement
-                Err(errNotImplemented())
-            }
-
-            _ => Err(errNotImplemented()),
+fn evalSimpleFn(funcName: &str, argVals: Vec<Box<Value>>) -> Result<Box<Value>> {
+    match funcName {
+        sqlFnCoalesce => coalesce(argVals),
+        sqlFnNullIf => {
+            let mut it = argVals.into_iter();
+            let v1 = it.next().unwrap();
+            let v2 = it.next().unwrap();
+            nullif(v1, v2)
         }
+        sqlFnCharLength | sqlFnCharacterLength => charlen(&mut firstArg(argVals)),
+        sqlFnLower => lowerCase(&mut firstArg(argVals)),
+        sqlFnUpper => upperCase(&mut firstArg(argVals)),
+        sqlFnUTCNow => handleUTCNow(),
+        // TO_STRING, TO_TIMESTAMP: TODO: implement
+        _ => Err(errNotImplemented()),
     }
 }
 
@@ -259,24 +240,28 @@ pub fn handleSQLSubstring(r: Option<&dyn Record>, e: &SubstringFunc, tableAlias:
         return Err(errIncorrectSQLFunctionArgumentType(err).into());
     };
 
-    let mut length: i64 = -1;
-    // Evaluate the optional FOR argument
-    if arg3.is_some() {
-        let mut v3 = arg3.unwrap().evalNode(r, tableAlias)?;
-        let _ = inferTypeForArithOp(&mut v3); // Go ignores the returned error
-        let Some(lenInt) = v3.ToInt() else {
-            let err = anyhow!("Incorrect type for length argument in {sqlFnSubstring}");
-            return Err(errIncorrectSQLFunctionArgumentType(err).into());
-        };
-        length = lenInt;
-        if length < 0 {
-            let err = anyhow!("Negative length argument in {sqlFnSubstring}");
-            return Err(errIncorrectSQLFunctionArgumentType(err).into());
-        }
-    }
+    let length = match arg3 {
+        Some(arg3) => evalSubstringLength(r, arg3, tableAlias)?,
+        None => -1,
+    };
 
     let res = evalSQLSubstring(&s, startIdx, length)?;
     Ok(FromString(&res))
+}
+
+// evalSubstringLength evaluates the optional FOR argument of SUBSTRING.
+fn evalSubstringLength(r: Option<&dyn Record>, arg3: &Operand, tableAlias: &str) -> Result<i64> {
+    let mut v3 = arg3.evalNode(r, tableAlias)?;
+    let _ = inferTypeForArithOp(&mut v3); // Go ignores the returned error
+    let Some(length) = v3.ToInt() else {
+        let err = anyhow!("Incorrect type for length argument in {sqlFnSubstring}");
+        return Err(errIncorrectSQLFunctionArgumentType(err).into());
+    };
+    if length < 0 {
+        let err = anyhow!("Negative length argument in {sqlFnSubstring}");
+        return Err(errIncorrectSQLFunctionArgumentType(err).into());
+    }
+    Ok(length)
 }
 
 pub fn handleSQLTrim(r: Option<&dyn Record>, e: &TrimFunc, tableAlias: &str) -> Result<Box<Value>> {

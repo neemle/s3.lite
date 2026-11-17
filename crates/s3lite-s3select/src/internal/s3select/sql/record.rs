@@ -62,102 +62,88 @@ pub trait Record: std::any::Any + Send {
 // Objects are returned as simdjson.Object
 // Arrays are returned as []interface{} with parsed values.
 pub fn IterToValue(iter: simdjson::Iter) -> Result<any> {
-    match iter.Type() {
-        simdjson::Type::String => {
-            let v = iter.String()?;
-            return Ok(Some(Arc::new(v)));
+    Ok(match iter.Type() {
+        simdjson::Type::String => anyPayload(iter.String()?),
+        simdjson::Type::Float => anyPayload(iter.Float()?),
+        simdjson::Type::Int => anyPayload(iter.Int()?),
+        // Can't fit into int, convert to float.
+        simdjson::Type::Uint => match iter.Int() {
+            Err(_) => anyPayload(iter.Float()?),
+            Ok(v) => anyPayload(v),
+        },
+        simdjson::Type::Bool => anyPayload(iter.Bool()?),
+        simdjson::Type::Object => anyPayload(iter.Object(None)?),
+        simdjson::Type::Array => iterArrayToValue(&iter)?,
+        simdjson::Type::Null => None,
+        _ => return Err(anyhow!("IterToValue: unknown JSON type: {}", iter.Type().String())),
+    })
+}
+
+fn anyPayload<T: std::any::Any + Send + Sync>(v: T) -> any {
+    Some(Arc::new(v))
+}
+
+fn iterArrayToValue(iter: &simdjson::Iter) -> Result<any> {
+    let arr = iter.Array(None)?;
+    let mut iter = arr.Iter();
+    let mut dst: Vec<any> = Vec::new();
+    let mut next = simdjson::Iter::default();
+    loop {
+        let typ = iter.AdvanceIter(&mut next)?;
+        if typ == simdjson::Type::None {
+            break;
         }
-        simdjson::Type::Float => {
-            let v = iter.Float()?;
-            return Ok(Some(Arc::new(v)));
-        }
-        simdjson::Type::Int => {
-            let v = iter.Int()?;
-            return Ok(Some(Arc::new(v)));
-        }
-        simdjson::Type::Uint => {
-            match iter.Int() {
-                Err(err) => {
-                    // Can't fit into int, convert to float.
-                    let v = iter.Float()?;
-                    return Ok(Some(Arc::new(v)));
-                }
-                Ok(v) => {
-                    return Ok(Some(Arc::new(v)));
-                }
-            }
-        }
-        simdjson::Type::Bool => {
-            let v = iter.Bool()?;
-            return Ok(Some(Arc::new(v)));
-        }
-        simdjson::Type::Object => {
-            let obj = iter.Object(None)?;
-            return Ok(Some(Arc::new(obj)));
-        }
-        simdjson::Type::Array => {
-            let arr = iter.Array(None)?;
-            let mut iter = arr.Iter();
-            let mut dst: Vec<any> = Vec::new();
-            let mut next = simdjson::Iter::default();
-            loop {
-                let typ = iter.AdvanceIter(&mut next)?;
-                if typ == simdjson::Type::None {
-                    break;
-                }
-                let v = IterToValue(next.clone())?;
-                dst.push(v);
-            }
-            return Ok(Some(Arc::new(dst)));
-        }
-        simdjson::Type::Null => {
-            return Ok(None);
-        }
-        _ => {}
+        let v = IterToValue(next.clone())?;
+        dst.push(v);
     }
-    Err(anyhow!("IterToValue: unknown JSON type: {}", iter.Type().String()))
+    Ok(anyPayload(dst))
+}
+
+// anyScalarToJSON converts the scalar payloads of AnyToJSON; None when `a` is not a scalar.
+fn anyScalarToJSON(a: &(dyn std::any::Any + Send + Sync)) -> Option<serde_json::Value> {
+    if let Some(x) = a.downcast_ref::<String>() {
+        Some(serde_json::Value::String(x.clone()))
+    } else if let Some(x) = a.downcast_ref::<bool>() {
+        Some(serde_json::Value::Bool(*x))
+    } else if let Some(x) = a.downcast_ref::<i64>() {
+        Some(serde_json::Value::from(*x))
+    } else if let Some(x) = a.downcast_ref::<u64>() {
+        Some(serde_json::Value::from(*x))
+    } else {
+        a.downcast_ref::<f64>().map(|x| serde_json::Number::from_f64(*x).map_or(serde_json::Value::Null, serde_json::Value::Number))
+    }
+}
+
+fn anyPairsToJSON(pairs: &[(any, any)]) -> serde_json::Value {
+    let mut m = serde_json::Map::new();
+    for (k, val) in pairs.iter() {
+        let key = match AnyToJSON(k) {
+            serde_json::Value::String(s) => s,
+            other => other.to_string(),
+        };
+        m.insert(key, AnyToJSON(val));
+    }
+    serde_json::Value::Object(m)
 }
 
 // AnyToJSON converts a Go-`any` payload (as produced by IterToValue and the parquet reader) to a serde_json value.
 pub fn AnyToJSON(v: &any) -> serde_json::Value {
     let Some(a) = v else { return serde_json::Value::Null };
-    if let Some(x) = a.downcast_ref::<String>() {
-        return serde_json::Value::String(x.clone());
-    }
-    if let Some(x) = a.downcast_ref::<bool>() {
-        return serde_json::Value::Bool(*x);
-    }
-    if let Some(x) = a.downcast_ref::<i64>() {
-        return serde_json::Value::from(*x);
-    }
-    if let Some(x) = a.downcast_ref::<u64>() {
-        return serde_json::Value::from(*x);
-    }
-    if let Some(x) = a.downcast_ref::<f64>() {
-        return match serde_json::Number::from_f64(*x) {
-            Some(n) => serde_json::Value::Number(n),
-            None => serde_json::Value::Null,
-        };
+    if let Some(j) = anyScalarToJSON(&**a) {
+        return j;
     }
     if let Some(x) = a.downcast_ref::<Vec<any>>() {
         return serde_json::Value::Array(x.iter().map(AnyToJSON).collect());
     }
     if let Some(x) = a.downcast_ref::<Vec<(any, any)>>() {
-        let mut m = serde_json::Map::new();
-        for (k, val) in x.iter() {
-            let key = match AnyToJSON(k) {
-                serde_json::Value::String(s) => s,
-                other => other.to_string(),
-            };
-            m.insert(key, AnyToJSON(val));
-        }
-        return serde_json::Value::Object(m);
+        return anyPairsToJSON(x);
     }
     if let Some(o) = a.downcast_ref::<simdjson::Object>()
         && let Ok(b) = o.clone().Parse(None).and_then(|e| e.MarshalJSON())
-            && let Ok(v) = serde_json::from_slice::<serde_json::Value>(&b) {
-                return v;
-            }
+        && let Ok(v) = serde_json::from_slice::<serde_json::Value>(&b)
+    {
+        return v;
+    }
     // sql.Missing{} is an empty struct: json.Marshal writes {}
     if a.downcast_ref::<Missing>().is_some() {
         return serde_json::Value::Object(serde_json::Map::new());

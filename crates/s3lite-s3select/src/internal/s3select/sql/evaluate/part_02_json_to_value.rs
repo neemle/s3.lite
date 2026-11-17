@@ -5,23 +5,31 @@ use crate::internal::s3select::jstream;
 use crate::vendor::simdjson;
 use super::*;
 
+// jsonScalarToValue converts the scalar json types (string, numbers, bool).
+fn jsonScalarToValue(a: &(dyn std::any::Any + Send + Sync)) -> Option<Box<Value>> {
+    if let Some(rval) = a.downcast_ref::<String>() {
+        Some(FromString(rval))
+    } else if let Some(rval) = a.downcast_ref::<f64>() {
+        Some(FromFloat(*rval))
+    } else if let Some(rval) = a.downcast_ref::<i64>() {
+        Some(FromInt(*rval))
+    } else if let Some(rval) = a.downcast_ref::<u64>() {
+        Some(match i64::try_from(*rval) {
+            Ok(i) => FromInt(i),
+            Err(_) => FromFloat(*rval as f64),
+        })
+    } else {
+        a.downcast_ref::<bool>().map(|rval| FromBool(*rval))
+    }
+}
+
 // jsonToValue will convert the json value to an internal value.
 pub fn jsonToValue(result: &any) -> Result<Box<Value>> {
     let Some(a) = result else { return Ok(FromNull()) };
-    if let Some(rval) = a.downcast_ref::<String>() {
-        return Ok(FromString(rval));
-    } else if let Some(rval) = a.downcast_ref::<f64>() {
-        return Ok(FromFloat(*rval));
-    } else if let Some(rval) = a.downcast_ref::<i64>() {
-        return Ok(FromInt(*rval));
-    } else if let Some(rval) = a.downcast_ref::<u64>() {
-        if *rval <= i64::MAX as u64 {
-            return Ok(FromInt(*rval as i64));
-        }
-        return Ok(FromFloat(*rval as f64));
-    } else if let Some(rval) = a.downcast_ref::<bool>() {
-        return Ok(FromBool(*rval));
-    } else if let Some(kvs) = a.downcast_ref::<jstream::KVS>() {
+    if let Some(v) = jsonScalarToValue(&**a) {
+        return Ok(v);
+    }
+    if let Some(kvs) = a.downcast_ref::<jstream::KVS>() {
         let bs = kvs.MarshalJSON()?;
         return Ok(FromBytes(bs));
     } else if let Some(rval) = a.downcast_ref::<Vec<any>>() {

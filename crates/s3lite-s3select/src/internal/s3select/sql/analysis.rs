@@ -236,140 +236,121 @@ impl PrimaryTerm {
 
 impl FuncExpr {
     pub fn analyze(&self, s: &Select) -> qProp {
-        let mut result = qProp::default();
         let funcName = self.getFunctionName();
-
         match funcName.as_str() {
-            sqlFnCast => {
-                return self.Cast.as_ref().unwrap().Expr.as_ref().unwrap().analyze(s);
-            }
-
-            sqlFnExtract => {
-                return self.Extract.as_ref().unwrap().From.as_ref().unwrap().analyze(s);
-            }
-
-            sqlFnDateAdd => {
-                result.combine(self.DateAdd.as_ref().unwrap().Quantity.as_ref().unwrap().analyze(s));
-                result.combine(self.DateAdd.as_ref().unwrap().Timestamp.as_ref().unwrap().analyze(s));
-                return result;
-            }
-
-            sqlFnDateDiff => {
-                result.combine(self.DateDiff.as_ref().unwrap().Timestamp1.as_ref().unwrap().analyze(s));
-                result.combine(self.DateDiff.as_ref().unwrap().Timestamp2.as_ref().unwrap().analyze(s));
-                return result;
-            }
-
+            sqlFnCast => self.Cast.as_ref().unwrap().Expr.as_ref().unwrap().analyze(s),
+            sqlFnExtract => self.Extract.as_ref().unwrap().From.as_ref().unwrap().analyze(s),
+            sqlFnDateAdd => self.analyzeDateAdd(s),
+            sqlFnDateDiff => self.analyzeDateDiff(s),
             // Handle aggregation function calls
-            aggFnAvg | aggFnMax | aggFnMin | aggFnSum | aggFnCount => {
-                // Initialize accumulator
-                *self.aggregate.borrow_mut() = Some(newAggVal(&funcName));
+            aggFnAvg | aggFnMax | aggFnMin | aggFnSum | aggFnCount => self.analyzeAggregation(&funcName, s),
+            sqlFnCoalesce => self.analyzeArgs(s, &funcName, "needs at least one argument", |n| n != 0),
+            sqlFnNullIf => self.analyzeArgs(s, &funcName, "needs exactly 2 arguments", |n| n == 2),
+            sqlFnCharLength | sqlFnCharacterLength | sqlFnLower | sqlFnUpper => {
+                self.analyzeArgs(s, &funcName, "needs exactly 2 arguments", |n| n == 1)
+            }
+            sqlFnTrim => self.analyzeTrim(s),
+            sqlFnSubstring => self.analyzeSubstring(&funcName, s),
+            sqlFnUTCNow => self.analyzeUTCNow(&funcName),
+            // TODO: implement other functions
+            _ => qProp { err: Some(errFunctionNotImplemented()), ..Default::default() },
+        }
+    }
 
-                let exprA: qProp;
-                if funcName == aggFnCount {
-                    if self.Count.as_ref().unwrap().StarArg {
-                        return qProp { isAggregation: true, ..Default::default() };
-                    }
+    fn analyzeDateAdd(&self, s: &Select) -> qProp {
+        let dateAdd = self.DateAdd.as_ref().unwrap();
+        let mut result = qProp::default();
+        result.combine(dateAdd.Quantity.as_ref().unwrap().analyze(s));
+        result.combine(dateAdd.Timestamp.as_ref().unwrap().analyze(s));
+        result
+    }
 
-                    exprA = self.Count.as_ref().unwrap().ExprArg.as_ref().unwrap().analyze(s);
-                } else {
-                    if self.SFunc.as_ref().unwrap().ArgsList.len() != 1 {
-                        return qProp { err: Some(anyhow!("{funcName} takes exactly one argument")), ..Default::default() };
-                    }
-                    exprA = self.SFunc.as_ref().unwrap().ArgsList[0].analyze(s);
-                }
+    fn analyzeDateDiff(&self, s: &Select) -> qProp {
+        let dateDiff = self.DateDiff.as_ref().unwrap();
+        let mut result = qProp::default();
+        result.combine(dateDiff.Timestamp1.as_ref().unwrap().analyze(s));
+        result.combine(dateDiff.Timestamp2.as_ref().unwrap().analyze(s));
+        result
+    }
 
-                if exprA.err.is_some() {
-                    return exprA;
-                }
-                if exprA.isAggregation {
-                    return qProp { err: Some(errNestedAggregation()), ..Default::default() };
-                }
+    fn analyzeUTCNow(&self, funcName: &str) -> qProp {
+        let mut result = qProp::default();
+        if !self.SFunc.as_ref().unwrap().ArgsList.is_empty() {
+            result.err = Some(anyhow!("{funcName}() takes no arguments"));
+        }
+        result
+    }
+
+    // analyzeAggregation - an aggregation function call: AVG, MAX, MIN, SUM, COUNT.
+    fn analyzeAggregation(&self, funcName: &str, s: &Select) -> qProp {
+        // Initialize accumulator
+        *self.aggregate.borrow_mut() = Some(newAggVal(funcName));
+
+        let exprA = if funcName == aggFnCount {
+            let count = self.Count.as_ref().unwrap();
+            if count.StarArg {
                 return qProp { isAggregation: true, ..Default::default() };
             }
-
-            sqlFnCoalesce => {
-                if self.SFunc.as_ref().unwrap().ArgsList.is_empty() {
-                    return qProp { err: Some(anyhow!("{funcName} needs at least one argument")), ..Default::default() };
-                }
-                for arg in self.SFunc.as_ref().unwrap().ArgsList.iter() {
-                    result.combine(arg.analyze(s));
-                }
-                return result;
+            count.ExprArg.as_ref().unwrap().analyze(s)
+        } else {
+            let args = &self.SFunc.as_ref().unwrap().ArgsList;
+            if args.len() != 1 {
+                return qProp { err: Some(anyhow!("{funcName} takes exactly one argument")), ..Default::default() };
             }
+            args[0].analyze(s)
+        };
 
-            sqlFnNullIf => {
-                if self.SFunc.as_ref().unwrap().ArgsList.len() != 2 {
-                    return qProp { err: Some(anyhow!("{funcName} needs exactly 2 arguments")), ..Default::default() };
-                }
-                for arg in self.SFunc.as_ref().unwrap().ArgsList.iter() {
-                    result.combine(arg.analyze(s));
-                }
-                return result;
-            }
-
-            sqlFnCharLength | sqlFnCharacterLength => {
-                if self.SFunc.as_ref().unwrap().ArgsList.len() != 1 {
-                    return qProp { err: Some(anyhow!("{funcName} needs exactly 2 arguments")), ..Default::default() };
-                }
-                for arg in self.SFunc.as_ref().unwrap().ArgsList.iter() {
-                    result.combine(arg.analyze(s));
-                }
-                return result;
-            }
-
-            sqlFnLower | sqlFnUpper => {
-                if self.SFunc.as_ref().unwrap().ArgsList.len() != 1 {
-                    return qProp { err: Some(anyhow!("{funcName} needs exactly 2 arguments")), ..Default::default() };
-                }
-                for arg in self.SFunc.as_ref().unwrap().ArgsList.iter() {
-                    result.combine(arg.analyze(s));
-                }
-                return result;
-            }
-
-            sqlFnTrim => {
-                let trim = self.Trim.as_ref().unwrap();
-                if trim.TrimChars.is_some() {
-                    result.combine(trim.TrimChars.as_ref().unwrap().analyze(s));
-                }
-                if trim.TrimFrom.is_some() {
-                    result.combine(trim.TrimFrom.as_ref().unwrap().analyze(s));
-                }
-                return result;
-            }
-
-            sqlFnSubstring => {
-                let errVal = anyhow!("Invalid argument(s) to {funcName}");
-                let sub = self.Substring.as_ref().unwrap();
-                result.combine(sub.Expr.as_ref().unwrap().analyze(s));
-                if sub.From.is_some() {
-                    result.combine(sub.From.as_ref().unwrap().analyze(s));
-                    if sub.For.is_some() {
-                        result.combine(sub.Expr.as_ref().unwrap().analyze(s));
-                    }
-                } else if sub.Arg2.is_some() {
-                    result.combine(sub.Arg2.as_ref().unwrap().analyze(s));
-                    if sub.Arg3.is_some() {
-                        result.combine(sub.Arg3.as_ref().unwrap().analyze(s));
-                    }
-                } else {
-                    result.err = Some(errVal);
-                }
-                return result;
-            }
-
-            sqlFnUTCNow => {
-                if !self.SFunc.as_ref().unwrap().ArgsList.is_empty() {
-                    result.err = Some(anyhow!("{funcName}() takes no arguments"));
-                }
-                return result;
-            }
-
-            _ => {}
+        if exprA.err.is_some() {
+            return exprA;
         }
+        if exprA.isAggregation {
+            return qProp { err: Some(errNestedAggregation()), ..Default::default() };
+        }
+        qProp { isAggregation: true, ..Default::default() }
+    }
 
-        // TODO: implement other functions
-        qProp { err: Some(errFunctionNotImplemented()), ..Default::default() }
+    // analyzeArgs - analyzes all arguments of a function whose argument count must satisfy `countOk`.
+    fn analyzeArgs(&self, s: &Select, funcName: &str, requirement: &str, countOk: impl Fn(usize) -> bool) -> qProp {
+        let args = &self.SFunc.as_ref().unwrap().ArgsList;
+        if !countOk(args.len()) {
+            return qProp { err: Some(anyhow!("{funcName} {requirement}")), ..Default::default() };
+        }
+        let mut result = qProp::default();
+        for arg in args.iter() {
+            result.combine(arg.analyze(s));
+        }
+        result
+    }
+
+    fn analyzeTrim(&self, s: &Select) -> qProp {
+        let trim = self.Trim.as_ref().unwrap();
+        let mut result = qProp::default();
+        if let Some(chars) = trim.TrimChars.as_ref() {
+            result.combine(chars.analyze(s));
+        }
+        if let Some(from) = trim.TrimFrom.as_ref() {
+            result.combine(from.analyze(s));
+        }
+        result
+    }
+
+    fn analyzeSubstring(&self, funcName: &str, s: &Select) -> qProp {
+        let sub = self.Substring.as_ref().unwrap();
+        let mut result = qProp::default();
+        result.combine(sub.Expr.as_ref().unwrap().analyze(s));
+        if let Some(from) = sub.From.as_ref() {
+            result.combine(from.analyze(s));
+            if sub.For.is_some() {
+                result.combine(sub.Expr.as_ref().unwrap().analyze(s));
+            }
+        } else if let Some(arg2) = sub.Arg2.as_ref() {
+            result.combine(arg2.analyze(s));
+            if let Some(arg3) = sub.Arg3.as_ref() {
+                result.combine(arg3.analyze(s));
+            }
+        } else {
+            result.err = Some(anyhow!("Invalid argument(s) to {funcName}"));
+        }
+        result
     }
 }

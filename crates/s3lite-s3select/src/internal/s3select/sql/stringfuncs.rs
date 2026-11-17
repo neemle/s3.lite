@@ -11,83 +11,115 @@ pub const percent: char = '%';
 pub const underscore: char = '_';
 pub const runeZero: char = '\0';
 
-pub fn evalSQLLike(text: &str, pattern: &str, escape: char) -> Result<bool> {
-    let mut text: String = text.to_string();
-    let mut s: Vec<char> = Vec::new();
-    let mut prev = runeZero;
-    let mut hasLeadingPercent = false;
-    let patLen = pattern.chars().count();
-    for (i, r) in pattern.char_indices() {
-        if i > 0 && prev == escape {
-            if r == percent || r == escape || r == underscore {
-                s.push(r);
-                prev = r;
-                if r == escape {
-                    prev = runeZero;
-                }
-            } else {
-                return Err(errMalformedEscapeSequence());
-            }
-            continue;
+// likeMatcher is the state of evalSQLLike: the remaining text, the literal run of the pattern seen since the
+// last wildcard, the previous pattern character and whether a leading `%` applies to that literal run.
+struct likeMatcher {
+    text: String,
+    s: Vec<char>,
+    prev: char,
+    hasLeadingPercent: bool,
+}
+
+impl likeMatcher {
+    // escaped handles the character that follows an escape character.
+    fn escaped(&mut self, r: char, escape: char) -> Result<()> {
+        if r != percent && r != escape && r != underscore {
+            return Err(errMalformedEscapeSequence());
+        }
+        self.s.push(r);
+        self.prev = if r == escape { runeZero } else { r };
+        Ok(())
+    }
+
+    // matchPending matches the pending literal run against the text.
+    fn matchPending(&mut self) -> bool {
+        let sstr: String = self.s.iter().collect();
+        let (text, ok) = matcher(&self.text, &sstr, self.hasLeadingPercent);
+        self.text = text;
+        ok
+    }
+
+    fn dropOne(&mut self) -> bool {
+        let (text, ok) = dropRune(&self.text);
+        self.text = text;
+        ok
+    }
+
+    // onPercent returns Some(result) when the match is decided.
+    fn onPercent(&mut self, i: usize, patLen: usize) -> Option<bool> {
+        if self.s.is_empty() {
+            self.hasLeadingPercent = true;
+            return None;
+        }
+        if !self.matchPending() {
+            return Some(false);
+        }
+        self.hasLeadingPercent = true;
+        self.s = Vec::new();
+
+        // Last pattern character is a %, so we are done.
+        (i == patLen - 1).then_some(true)
+    }
+
+    fn onUnderscore(&mut self) -> Option<bool> {
+        if self.s.is_empty() {
+            return (!self.dropOne()).then_some(false);
+        }
+        if !self.matchPending() {
+            return Some(false);
+        }
+        self.hasLeadingPercent = false;
+
+        if !self.dropOne() {
+            return Some(false);
+        }
+        self.s = Vec::new();
+        None
+    }
+
+    // step consumes one pattern character; Some(result) when the match is decided.
+    fn step(&mut self, i: usize, r: char, escape: char, patLen: usize) -> Result<Option<bool>> {
+        if i > 0 && self.prev == escape {
+            self.escaped(r, escape)?;
+            return Ok(None);
         }
 
-        prev = r;
+        self.prev = r;
 
-        let mut ok: bool;
         if r == percent {
-            if s.is_empty() {
-                hasLeadingPercent = true;
-                continue;
-            }
-
-            let sstr: String = s.iter().collect();
-            (text, ok) = matcher(&text, &sstr, hasLeadingPercent);
-            if !ok {
-                return Ok(false);
-            }
-            hasLeadingPercent = true;
-            s = Vec::new();
-
-            if i == patLen - 1 {
-                // Last pattern character is a %, so
-                // we are done.
-                return Ok(true);
-            }
+            Ok(self.onPercent(i, patLen))
         } else if r == underscore {
-            if s.is_empty() {
-                (text, ok) = dropRune(&text);
-                if !ok {
-                    return Ok(false);
-                }
-                continue;
-            }
-
-            let sstr: String = s.iter().collect();
-            (text, ok) = matcher(&text, &sstr, hasLeadingPercent);
-            if !ok {
-                return Ok(false);
-            }
-            hasLeadingPercent = false;
-
-            (text, ok) = dropRune(&text);
-            if !ok {
-                return Ok(false);
-            }
-            s = Vec::new();
+            Ok(self.onUnderscore())
         } else if r == escape {
             if i == patLen - 1 {
                 return Err(errMalformedEscapeSequence());
             }
             // Otherwise do nothing.
+            Ok(None)
         } else {
-            s.push(r);
+            self.s.push(r);
+            Ok(None)
         }
     }
-    let sstr: String = s.iter().collect();
-    if hasLeadingPercent {
-        return Ok(text.ends_with(&sstr));
+
+    fn finish(&self) -> bool {
+        let sstr: String = self.s.iter().collect();
+        if self.hasLeadingPercent {
+            return self.text.ends_with(&sstr);
+        }
+        sstr == self.text
     }
-    Ok(sstr == text)
+}
+
+pub fn evalSQLLike(text: &str, pattern: &str, escape: char) -> Result<bool> {
+    let mut m = likeMatcher { text: text.to_string(), s: Vec::new(), prev: runeZero, hasLeadingPercent: false };
+    let patLen = pattern.chars().count();
+    for (i, r) in pattern.char_indices() {
+        if let Some(decided) = m.step(i, r, escape, patLen)? {
+            return Ok(decided);
+        }
+    }
+    Ok(m.finish())
 }
 
 // matcher - Finds `pat` in `text`, and returns the part remainder of

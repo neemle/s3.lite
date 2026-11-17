@@ -2,6 +2,23 @@
 use super::super::*;
 use crate::prelude::*;
 use super::*;
+use std::ops::ControlFlow;
+
+// csvArrayString - the JSON form of an array, with the elements that fail to marshal left out.
+fn csvArrayString(x: &[Value]) -> String {
+    // b, _ := json.Marshal(x)
+    let mut out = vec![b'['];
+    for (i, e) in x.iter().enumerate() {
+        if i > 0 {
+            out.push(b',');
+        }
+        if let Ok(b) = e.MarshalJSON() {
+            out.extend(b);
+        }
+    }
+    out.push(b']');
+    String::from_utf8_lossy(&out).into_owned()
+}
 
 impl Value {
     // ToFloat works for int and float values
@@ -166,20 +183,7 @@ impl Value {
             ValueData::Float64(x) => formatFloatG(*x),
             ValueData::Time(x) => FormatSQLTimestamp(*x),
             ValueData::Bytes(x) => String::from_utf8_lossy(x).into_owned(),
-            ValueData::Array(x) => {
-                // b, _ := json.Marshal(x)
-                let mut out = vec![b'['];
-                for (i, e) in x.iter().enumerate() {
-                    if i > 0 {
-                        out.push(b',');
-                    }
-                    if let Ok(b) = e.MarshalJSON() {
-                        out.extend(b);
-                    }
-                }
-                out.push(b']');
-                String::from_utf8_lossy(&out).into_owned()
-            }
+            ValueData::Array(x) => csvArrayString(x),
         }
     }
 
@@ -259,40 +263,40 @@ impl Value {
     // to check if the value is a number (first an integer, then a float),
     // and falling back to string.
     pub fn compareOp(&mut self, op: &str, a: &mut Value) -> Result<bool> {
-        let mut op = op;
         if !isValidComparisonOperator(op) {
             return Err(errArithInvalidOperator());
         }
-        match op {
-            opIs => {
-                if a.IsNull() {
-                    // Missing is null
-                    return Ok(self.IsNull() || self.IsMissing());
-                }
-                if a.IsMissing() {
-                    return Ok(self.IsMissing());
-                }
-                // Forward to Equal
-                op = opEq;
-            }
-            opIsNot => {
-                if a.IsNull() {
-                    // Missing is not null
-                    return Ok(!self.IsNull() && !self.IsMissing());
-                }
-                if a.IsMissing() {
-                    return Ok(!self.IsMissing());
-                }
-                // Forward to not equal.
-                op = opIneq;
-            }
-            _ => {}
-        }
+        let op = match self.resolveIsOperator(op, a) {
+            ControlFlow::Break(decided) => return Ok(decided),
+            ControlFlow::Continue(op) => op,
+        };
 
         // Check if type conversion/inference is needed - it is needed
         // if the Value is a byte-slice.
         inferTypesForCmp(self, a)?;
+        self.compareTyped(op, a)
+    }
 
+    // resolveIsOperator handles IS / IS NOT against null and missing (Break with the result);
+    // otherwise Continue with the operator to compare with (IS forwards to Equal, IS NOT to not equal).
+    fn resolveIsOperator<'a>(&self, op: &'a str, a: &Value) -> ControlFlow<bool, &'a str> {
+        let isNot = match op {
+            opIs => false,
+            opIsNot => true,
+            _ => return ControlFlow::Continue(op),
+        };
+        if a.IsNull() {
+            // Missing is null
+            return ControlFlow::Break((self.IsNull() || self.IsMissing()) != isNot);
+        }
+        if a.IsMissing() {
+            return ControlFlow::Break(self.IsMissing() != isNot);
+        }
+        ControlFlow::Continue(if isNot { opIneq } else { opEq })
+    }
+
+    // compareTyped compares two values whose types have been inferred.
+    fn compareTyped(&self, op: &str, a: &Value) -> Result<bool> {
         // Check if either is nil
         if self.IsNull() || a.IsNull() {
             // If one is, both must be.
@@ -305,51 +309,41 @@ impl Value {
         }
 
         // Check array values
-        let aArr = a.ToArray();
-        let vArr = self.ToArray();
-        if let (Some(aArr), Some(vArr)) = (&aArr, &vArr) {
-            return arrayCompare(op, aArr, vArr);
+        if let (Some(aArr), Some(vArr)) = (a.ToArray(), self.ToArray()) {
+            return arrayCompare(op, &aArr, &vArr);
         }
 
-        let isNumeric = self.isNumeric() && a.isNumeric();
-        if isNumeric {
-            let intV = self.ToInt();
-            let intA = a.ToInt();
-            if let (Some(intV), Some(intA)) = (intV, intA) {
-                return Ok(intCompare(op, intV, intA));
-            }
-
-            // If both values are numeric, then at least one is
-            // float since we got here, so we convert.
-            let flV = self.ToFloat().unwrap_or(0.0);
-            let flA = a.ToFloat().unwrap_or(0.0);
-            return Ok(floatCompare(op, flV, flA));
+        if self.isNumeric() && a.isNumeric() {
+            return Ok(self.compareNumeric(op, a));
         }
 
-        let strV = self.ToString();
-        let strA = a.ToString();
-        if let (Some(strV), Some(strA)) = (&strV, &strA) {
-            return Ok(stringCompare(op, strV, strA));
+        if let (Some(strV), Some(strA)) = (self.ToString(), a.ToString()) {
+            return Ok(stringCompare(op, &strV, &strA));
         }
 
-        let boolV = self.ToBool();
-        let boolA = a.ToBool();
-        if let (Some(boolV), Some(boolA)) = (boolV, boolA) {
+        if let (Some(boolV), Some(boolA)) = (self.ToBool(), a.ToBool()) {
             return boolCompare(op, boolV, boolA);
         }
 
-        let timestampV = self.ToTimestamp();
-        let timestampA = a.ToTimestamp();
-        if let (Some(timestampV), Some(timestampA)) = (timestampV, timestampA) {
+        if let (Some(timestampV), Some(timestampA)) = (self.ToTimestamp(), a.ToTimestamp()) {
             return Ok(timestampCompare(op, timestampV, timestampA));
         }
 
         // Types cannot be compared, they do not match.
         match op {
-            opEq => return Ok(false),
-            opIneq => return Ok(true),
-            _ => {}
+            opEq => Ok(false),
+            opIneq => Ok(true),
+            _ => Err(errCmpInvalidBoolOperator()),
         }
-        Err(errCmpInvalidBoolOperator())
+    }
+
+    fn compareNumeric(&self, op: &str, a: &Value) -> bool {
+        if let (Some(intV), Some(intA)) = (self.ToInt(), a.ToInt()) {
+            return intCompare(op, intV, intA);
+        }
+
+        // If both values are numeric, then at least one is
+        // float since we got here, so we convert.
+        floatCompare(op, self.ToFloat().unwrap_or(0.0), a.ToFloat().unwrap_or(0.0))
     }
 }

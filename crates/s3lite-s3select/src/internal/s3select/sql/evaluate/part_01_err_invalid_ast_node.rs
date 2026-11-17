@@ -194,62 +194,45 @@ impl ListExpr {
 
 pub const floatCmpTolerance: f64 = 0.000001;
 
+// inElementEquals compares two values in terms of in-ness.
+fn inElementEquals(mut a: Value, mut b: Value) -> bool {
+    // Convert if needed.
+    let _ = inferTypesForCmp(&mut a, &mut b); // Go ignores the returned error
+
+    if a.Equals(&b) {
+        return true;
+    }
+
+    // If elements, compare each.
+    if let (Some(aA), Some(bA)) = (a.ToArray(), b.ToArray()) {
+        return aA.len() == bA.len() && aA.iter().zip(bA.iter()).all(|(x, y)| inElementEquals(x.clone(), y.clone()));
+    }
+    // Try as numbers
+    let aF = a.ToFloat();
+    let bF = b.ToFloat();
+
+    let diff = (aF.unwrap_or(0.0) - bF.unwrap_or(0.0)).abs();
+    aF.is_some() && bF.is_some() && diff < floatCmpTolerance
+}
+
 impl In {
     pub fn evalInNode(&self, r: Option<&dyn Record>, lhs: &mut Value, tableAlias: &str) -> Result<Box<Value>> {
-        // Compare two values in terms of in-ness.
-        fn cmp(mut a: Value, mut b: Value) -> bool {
-            // Convert if needed.
-            let _ = inferTypesForCmp(&mut a, &mut b); // Go ignores the returned error
-
-            if a.Equals(&b) {
-                return true;
-            }
-
-            // If elements, compare each.
-            let aA = a.ToArray();
-            let bA = b.ToArray();
-            if let (Some(aA), Some(bA)) = (&aA, &bA) {
-                if aA.len() != bA.len() {
-                    return false;
-                }
-                for i in 0..aA.len() {
-                    if !cmp(aA[i].clone(), bA[i].clone()) {
-                        return false;
-                    }
-                }
-                return true;
-            }
-            // Try as numbers
-            let aF = a.ToFloat();
-            let bF = b.ToFloat();
-
-            let diff = (aF.unwrap_or(0.0) - bF.unwrap_or(0.0)).abs();
-            aF.is_some() && bF.is_some() && diff < floatCmpTolerance
-        }
-
-        let rhs: Value;
-        let eltVal: Box<Value>;
-        if self.JPathExpr.is_some() {
-            eltVal = self.JPathExpr.as_ref().unwrap().evalNode(r, tableAlias)?;
-        } else if self.ListExpr.is_some() {
-            eltVal = self.ListExpr.as_ref().unwrap().evalNode(r, tableAlias)?;
+        let eltVal = if let Some(jp) = self.JPathExpr.as_ref() {
+            jp.evalNode(r, tableAlias)?
+        } else if let Some(list) = self.ListExpr.as_ref() {
+            list.evalNode(r, tableAlias)?
         } else {
             return Err(errInvalidASTNode());
-        }
-        rhs = *eltVal;
+        };
+        let rhs: Value = *eltVal;
 
         // If RHS is array compare each element.
         if let Some(arr) = rhs.ToArray() {
-            for element in arr.into_iter() {
-                // If we have an array we are on the wrong level.
-                if cmp(element, lhs.clone()) {
-                    return Ok(FromBool(true));
-                }
-            }
-            return Ok(FromBool(false));
+            // If we have an array we are on the wrong level.
+            return Ok(FromBool(arr.into_iter().any(|element| inElementEquals(element, lhs.clone()))));
         }
 
-        Ok(FromBool(cmp(rhs, lhs.clone())))
+        Ok(FromBool(inElementEquals(rhs, lhs.clone())))
     }
 }
 

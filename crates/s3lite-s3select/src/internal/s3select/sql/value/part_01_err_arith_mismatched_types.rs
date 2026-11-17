@@ -46,57 +46,82 @@ impl Default for Value {
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Missing {}
 
+// formatFloatSpecial formats NaN, the infinities and the zeros; None for every other float.
+fn formatFloatSpecial(f: f64) -> Option<String> {
+    if f.is_nan() {
+        Some("NaN".to_string())
+    } else if f.is_infinite() {
+        Some(if f > 0.0 { "+Inf" } else { "-Inf" }.to_string())
+    } else if f == 0.0 {
+        Some(if f.is_sign_negative() { "-0" } else { "0" }.to_string())
+    } else {
+        None
+    }
+}
+
+// formatFloatExp formats the shortest decimal digits as d.ddde+XX.
+fn formatFloatExp(digits: &str, exp: i32) -> String {
+    let mut out = String::from(&digits[0..1]);
+    if digits.len() > 1 {
+        out.push('.');
+        out.push_str(&digits[1..]);
+    }
+    out.push('e');
+    out.push(if exp < 0 { '-' } else { '+' });
+    out.push_str(&format!("{:02}", exp.abs()));
+    out
+}
+
+// formatFloatLarge formats the digits of a number >= 1 without an exponent.
+fn formatFloatLarge(digits: &str, exp: i32) -> String {
+    let ip = (exp + 1) as usize;
+    if digits.len() <= ip {
+        return format!("{digits}{}", "0".repeat(ip - digits.len()));
+    }
+    format!("{}.{}", &digits[..ip], &digits[ip..])
+}
+
+// formatFloatSmall formats the digits of a number < 1 without an exponent.
+fn formatFloatSmall(digits: &str, exp: i32) -> String {
+    format!("0.{}{digits}", "0".repeat((-exp - 1) as usize))
+}
+
 // formatFloatG emulates strconv.FormatFloat(f, 'g', -1, 64) (also what fmt's %v uses for float64).
 pub fn formatFloatG(f: f64) -> String {
-    if f.is_nan() {
-        return "NaN".to_string();
+    if let Some(special) = formatFloatSpecial(f) {
+        return special;
     }
-    if f.is_infinite() {
-        return if f > 0.0 { "+Inf".to_string() } else { "-Inf".to_string() };
-    }
-    if f == 0.0 {
-        return if f.is_sign_negative() { "-0".to_string() } else { "0".to_string() };
-    }
-    let neg = f < 0.0;
     let s = format!("{:e}", f.abs());
     let (mant, exp) = s.split_once('e').unwrap();
     let exp: i32 = exp.parse().unwrap();
     let digits: String = mant.chars().filter(|c| *c != '.').collect();
-    let nd = digits.len() as i32;
     let eprec = 6;
-    let mut out = String::new();
-    if neg {
-        out.push('-');
-    }
-    if exp < -4 || exp >= eprec {
-        out.push_str(&digits[0..1]);
-        if nd > 1 {
-            out.push('.');
-            out.push_str(&digits[1..]);
-        }
-        out.push('e');
-        out.push(if exp < 0 { '-' } else { '+' });
-        out.push_str(&format!("{:02}", exp.abs()));
+    let body = if exp < -4 || exp >= eprec {
+        formatFloatExp(&digits, exp)
     } else if exp >= 0 {
-        let ip = (exp + 1) as usize;
-        if digits.len() <= ip {
-            out.push_str(&digits);
-            for _ in 0..(ip - digits.len()) {
-                out.push('0');
-            }
-        } else {
-            out.push_str(&digits[..ip]);
-            out.push('.');
-            out.push_str(&digits[ip..]);
-        }
+        formatFloatLarge(&digits, exp)
     } else {
-        out.push_str("0.");
-        for _ in 0..(-exp - 1) {
-            out.push('0');
+        formatFloatSmall(&digits, exp)
+    };
+    if f < 0.0 { format!("-{body}") } else { body }
+}
+
+// marshalArrayJSON marshals the elements as a JSON array.
+fn marshalArrayJSON(a: &[Value]) -> Result<Vec<u8>> {
+    let mut out = vec![b'['];
+    for (i, e) in a.iter().enumerate() {
+        if i > 0 {
+            out.push(b',');
         }
-        out.push_str(&digits);
+        out.extend(e.MarshalJSON()?);
     }
-    out
+    out.push(b']');
+    Ok(out)
+}
+
+fn reprArray(x: &[Value]) -> String {
+    let items: Vec<String> = x.iter().map(Value::Repr).collect();
+    format!("[{}]:ARRAY", items.join(","))
 }
 
 impl Value {
@@ -120,17 +145,7 @@ impl Value {
             ValueData::Float64(f) => Ok(crate::internal::s3select::json::jsonFloat(*f).into_bytes()),
             ValueData::Time(t) => Ok(serde_json::to_vec(&t.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true))?),
             ValueData::Bytes(b) => Ok(b.clone()),
-            ValueData::Array(a) => {
-                let mut out = vec![b'['];
-                for (i, e) in a.iter().enumerate() {
-                    if i > 0 {
-                        out.push(b',');
-                    }
-                    out.extend(e.MarshalJSON()?);
-                }
-                out.push(b']');
-                Ok(out)
-            }
+            ValueData::Array(a) => marshalArrayJSON(a),
             ValueData::Missing => Ok(b"{}".to_vec()),
         }
     }
@@ -160,18 +175,7 @@ impl Value {
             ValueData::Time(x) => format!("{x}:TIMESTAMP"),
             ValueData::String(x) => format!("\"{}\":{}", x, self.GetTypeString()),
             ValueData::Bytes(x) => format!("\"{}\":BYTES", String::from_utf8_lossy(x)),
-            ValueData::Array(x) => {
-                let mut s = String::new();
-                s.push('[');
-                for (i, v) in x.iter().enumerate() {
-                    s.push_str(&v.Repr());
-                    if i < x.len() - 1 {
-                        s.push(',');
-                    }
-                }
-                s.push_str("]:ARRAY");
-                s
-            }
+            ValueData::Array(x) => reprArray(x),
             ValueData::Missing => ":MISSING".to_string(),
         }
     }

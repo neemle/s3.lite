@@ -44,89 +44,78 @@ impl FuncExpr {
     pub fn evalAggregationNode(&self, r: Option<&dyn Record>, tableAlias: &str) -> Result<()> {
         // It is assumed that this function is called only when
         // `e` is an aggregation function.
-
-        let mut val: Box<Value>;
         let funcName = self.getFunctionName();
-        if aggFnCount == funcName {
-            if self.Count.as_ref().unwrap().StarArg {
-                // Handle COUNT(*)
-                self.aggregate.borrow_mut().as_mut().unwrap().runningCount += 1;
-                return Ok(());
-            }
-
-            val = self.Count.as_ref().unwrap().ExprArg.as_ref().unwrap().evalNode(r, tableAlias)?;
-        } else {
-            // Evaluate the (only) argument
-            val = self.SFunc.as_ref().unwrap().ArgsList[0].evalNode(r, tableAlias)?;
-        }
-
-        if val.IsNull() {
-            // E.g. the column or field does not exist in the
-            // record - in all such cases the aggregation is not
-            // updated.
+        let Some(mut argVal) = self.evalAggregationArg(&funcName, r, tableAlias)? else {
             return Ok(());
-        }
-
-        let argVal = &mut val;
-        if funcName != aggFnCount {
-            // All aggregation functions, except COUNT require a
-            // numeric argument.
-
-            // Here, we diverge from Amazon S3 behavior by
-            // inferring untyped values are numbers.
-            if !argVal.isNumeric() {
-                if let Some(i) = argVal.bytesToInt() {
-                    argVal.setInt(i);
-                } else if let Some(f) = argVal.bytesToFloat() {
-                    argVal.setFloat(f);
-                } else {
-                    return Err(errNonNumericArg(&funcName));
-                }
-            }
-        }
+        };
+        inferNumericAggArg(&funcName, &mut argVal)?;
 
         let mut aggregate = self.aggregate.borrow_mut();
-        let aggregate = aggregate.as_mut().unwrap();
-
-        // Mark that we have seen one non-null value.
-        let mut isFirstRow = false;
-        if !aggregate.seen {
-            aggregate.seen = true;
-            isFirstRow = true;
-        }
-
-        let mut err: Result<()> = Ok(());
-        match funcName.as_str() {
-            aggFnCount => {
-                // For all non-null values, the count is incremented.
-                aggregate.runningCount += 1;
-            }
-
-            aggFnAvg | aggFnSum => {
-                aggregate.runningCount += 1;
-                // Convert to float.
-                let Some(f) = argVal.ToFloat() else {
-                    return Err(anyhow!("Could not convert value {:?} ({}) to a number", argVal.value, argVal.GetTypeString()));
-                };
-                argVal.setFloat(f);
-                err = aggregate.runningSum.as_mut().unwrap().arithOp(opPlus, argVal);
-            }
-
-            aggFnMin => {
-                err = aggregate.runningMin.as_mut().unwrap().minmax(argVal, false, isFirstRow);
-            }
-
-            aggFnMax => {
-                err = aggregate.runningMax.as_mut().unwrap().minmax(argVal, true, isFirstRow);
-            }
-
-            _ => {
-                err = Err(errInvalidAggregation());
-            }
-        }
-
-        err
+        updateAggregate(aggregate.as_mut().unwrap(), &funcName, &mut argVal)
     }
+
+    // evalAggregationArg - evaluates the argument of the aggregation. Returns None
+    // when this row does not update the aggregation (COUNT(*) is counted here,
+    // a null argument leaves the aggregation unchanged).
+    fn evalAggregationArg(&self, funcName: &str, r: Option<&dyn Record>, tableAlias: &str) -> Result<Option<Box<Value>>> {
+        let val = if aggFnCount == funcName {
+            let count = self.Count.as_ref().unwrap();
+            if count.StarArg {
+                // Handle COUNT(*)
+                self.aggregate.borrow_mut().as_mut().unwrap().runningCount += 1;
+                return Ok(None);
+            }
+            count.ExprArg.as_ref().unwrap().evalNode(r, tableAlias)?
+        } else {
+            // Evaluate the (only) argument
+            self.SFunc.as_ref().unwrap().ArgsList[0].evalNode(r, tableAlias)?
+        };
+        // E.g. the column or field does not exist in the record - in all such
+        // cases the aggregation is not updated.
+        Ok((!val.IsNull()).then_some(val))
+    }
+}
+
+// All aggregation functions, except COUNT require a numeric argument.
+// Here, we diverge from Amazon S3 behavior by inferring untyped values are numbers.
+fn inferNumericAggArg(funcName: &str, argVal: &mut Value) -> Result<()> {
+    if funcName == aggFnCount || argVal.isNumeric() {
+        return Ok(());
+    }
+    if let Some(i) = argVal.bytesToInt() {
+        argVal.setInt(i);
+    } else if let Some(f) = argVal.bytesToFloat() {
+        argVal.setFloat(f);
+    } else {
+        return Err(errNonNumericArg(funcName));
+    }
+    Ok(())
+}
+
+fn updateAggregate(aggregate: &mut aggVal, funcName: &str, argVal: &mut Box<Value>) -> Result<()> {
+    // Mark that we have seen one non-null value.
+    let isFirstRow = !std::mem::replace(&mut aggregate.seen, true);
+    match funcName {
+        // For all non-null values, the count is incremented.
+        aggFnCount => {
+            aggregate.runningCount += 1;
+            Ok(())
+        }
+        aggFnAvg | aggFnSum => addToRunningSum(aggregate, argVal),
+        aggFnMin => aggregate.runningMin.as_mut().unwrap().minmax(argVal, false, isFirstRow),
+        aggFnMax => aggregate.runningMax.as_mut().unwrap().minmax(argVal, true, isFirstRow),
+        _ => Err(errInvalidAggregation()),
+    }
+}
+
+fn addToRunningSum(aggregate: &mut aggVal, argVal: &mut Box<Value>) -> Result<()> {
+    aggregate.runningCount += 1;
+    // Convert to float.
+    let Some(f) = argVal.ToFloat() else {
+        return Err(anyhow!("Could not convert value {:?} ({}) to a number", argVal.value, argVal.GetTypeString()));
+    };
+    argVal.setFloat(f);
+    aggregate.runningSum.as_mut().unwrap().arithOp(opPlus, argVal)
 }
 
 impl AliasedExpression {
@@ -270,47 +259,24 @@ impl FuncExpr {
         let mut aggregate = self.aggregate.borrow_mut();
         let aggregate = aggregate.as_mut().unwrap();
         match self.getFunctionName().as_str() {
-            aggFnCount => {
-                return Ok(FromInt(aggregate.runningCount));
-            }
-
-            aggFnAvg => {
-                if aggregate.runningCount == 0 {
-                    // No rows were seen by AVG.
-                    return Ok(FromNull());
-                }
-                let err = aggregate.runningSum.as_mut().unwrap().arithOp(opDivide, &mut FromInt(aggregate.runningCount));
-                err?;
-                return Ok(aggregate.runningSum.clone().unwrap());
-            }
-
-            aggFnMin => {
-                if !aggregate.seen {
-                    // No rows were seen by MIN
-                    return Ok(FromNull());
-                }
-                return Ok(aggregate.runningMin.clone().unwrap());
-            }
-
-            aggFnMax => {
-                if !aggregate.seen {
-                    // No rows were seen by MAX
-                    return Ok(FromNull());
-                }
-                return Ok(aggregate.runningMax.clone().unwrap());
-            }
-
-            aggFnSum => {
-                // TODO: check if returning 0 when no rows were seen
-                // by SUM is expected behavior.
-                return Ok(aggregate.runningSum.clone().unwrap());
-            }
-
-            _ => {
-                // TODO:
-            }
+            aggFnCount => Ok(FromInt(aggregate.runningCount)),
+            aggFnAvg => averageOf(aggregate),
+            // No rows seen by MIN/MAX yields null.
+            aggFnMin => Ok(if aggregate.seen { aggregate.runningMin.clone().unwrap() } else { FromNull() }),
+            aggFnMax => Ok(if aggregate.seen { aggregate.runningMax.clone().unwrap() } else { FromNull() }),
+            // TODO: check if returning 0 when no rows were seen
+            // by SUM is expected behavior.
+            aggFnSum => Ok(aggregate.runningSum.clone().unwrap()),
+            _ => Err(errInvalidAggregation()),
         }
-
-        Err(errInvalidAggregation())
     }
+}
+
+fn averageOf(aggregate: &mut aggVal) -> Result<Box<Value>> {
+    if aggregate.runningCount == 0 {
+        // No rows were seen by AVG.
+        return Ok(FromNull());
+    }
+    aggregate.runningSum.as_mut().unwrap().arithOp(opDivide, &mut FromInt(aggregate.runningCount))?;
+    Ok(aggregate.runningSum.clone().unwrap())
 }

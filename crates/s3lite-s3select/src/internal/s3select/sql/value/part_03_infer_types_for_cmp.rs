@@ -4,98 +4,104 @@ use crate::prelude::*;
 use super::*;
 
 pub fn inferTypesForCmp(a: &mut Value, b: &mut Value) -> Result<()> {
-    let okA = a.ToBytes().is_some();
-    let okB = b.ToBytes().is_some();
-    if !okA && !okB {
+    match (a.ToBytes().is_some(), b.ToBytes().is_some()) {
         // Both Values already have types
-        Ok(())
-    } else if okA && okB {
-        // Both Values are untyped so try the types in order:
-        // int, float, bool, string
-
-        // Check for numeric inference
-        let iA = a.bytesToInt();
-        let iB = b.bytesToInt();
-        if let (Some(iA), Some(iB)) = (iA, iB) {
-            a.setInt(iA);
-            b.setInt(iB);
-            return Ok(());
+        (false, false) => Ok(()),
+        (true, true) => {
+            inferBothUntyped(a, b);
+            Ok(())
         }
-
-        let fA = a.bytesToFloat();
-        let fB = b.bytesToFloat();
-        if let (Some(fA), Some(fB)) = (fA, fB) {
-            a.setFloat(fA);
-            b.setFloat(fB);
-            return Ok(());
-        }
-
-        // Check if they int and float combination.
-        if iA.is_some() && fB.is_some() {
-            a.setInt(iA.unwrap());
-            b.setFloat(fA.unwrap_or(0.0));
-            return Ok(());
-        }
-        if let (Some(iB), Some(fA)) = (iB, fA) {
-            a.setFloat(fA);
-            b.setInt(iB);
-            return Ok(());
-        }
-
-        // Not numeric types at this point.
-
-        // Check for bool inference
-        let bA = a.bytesToBool();
-        let bB = b.bytesToBool();
-        if let (Some(bA), Some(bB)) = (bA, bB) {
-            a.setBool(bA);
-            b.setBool(bB);
-            return Ok(());
-        }
-
-        // Fallback to string
-        let sA = a.bytesToString();
-        let sB = b.bytesToString();
-        a.setString(sA);
-        b.setString(sB);
-        Ok(())
-    } else if okA && !okB {
-        // Here a has `a` is untyped, but `b` has a fixed
-        // type.
-        match &b.value {
-            ValueData::String(_) => {
-                let s = a.bytesToString();
-                a.setString(s);
-            }
-
-            ValueData::Int64(_) | ValueData::Float64(_) => {
-                if let Some(iA) = a.bytesToInt() {
-                    a.setInt(iA);
-                } else if let Some(fA) = a.bytesToFloat() {
-                    a.setFloat(fA);
-                } else {
-                    return Err(anyhow!("Could not convert {} to a number", a.String()));
-                }
-            }
-
-            ValueData::Bool(_) => {
-                if let Some(bA) = a.bytesToBool() {
-                    a.setBool(bA);
-                } else {
-                    return Err(anyhow!("Could not convert {} to a boolean", a.String()));
-                }
-            }
-
-            _ => return Err(errCmpMismatchedTypes()),
-        }
-        Ok(())
-    } else if !okA && okB {
+        (true, false) => inferUntypedAgainst(a, b),
         // swap arguments to avoid repeating code
-        inferTypesForCmp(b, a)
-    } else {
-        // Does not happen
-        Ok(())
+        (false, true) => inferTypesForCmp(b, a),
     }
+}
+
+// inferBothUntyped - both Values are untyped so try the types in order: int, float, bool, string
+fn inferBothUntyped(a: &mut Value, b: &mut Value) {
+    if inferNumericPair(a, b) {
+        return;
+    }
+
+    // Not numeric types at this point.
+
+    // Check for bool inference
+    let bA = a.bytesToBool();
+    let bB = b.bytesToBool();
+    if let (Some(bA), Some(bB)) = (bA, bB) {
+        a.setBool(bA);
+        b.setBool(bB);
+        return;
+    }
+
+    // Fallback to string
+    let sA = a.bytesToString();
+    let sB = b.bytesToString();
+    a.setString(sA);
+    b.setString(sB);
+}
+
+// inferNumericPair infers numbers for two untyped values; false if they are not both numeric.
+fn inferNumericPair(a: &mut Value, b: &mut Value) -> bool {
+    // Check for numeric inference
+    let iA = a.bytesToInt();
+    let iB = b.bytesToInt();
+    if let (Some(iA), Some(iB)) = (iA, iB) {
+        a.setInt(iA);
+        b.setInt(iB);
+        return true;
+    }
+
+    let fA = a.bytesToFloat();
+    let fB = b.bytesToFloat();
+    if let (Some(fA), Some(fB)) = (fA, fB) {
+        a.setFloat(fA);
+        b.setFloat(fB);
+        return true;
+    }
+
+    // Check if they int and float combination.
+    if let (Some(iA), Some(_)) = (iA, fB) {
+        a.setInt(iA);
+        b.setFloat(fA.unwrap_or(0.0));
+        return true;
+    }
+    if let (Some(iB), Some(fA)) = (iB, fA) {
+        a.setFloat(fA);
+        b.setInt(iB);
+        return true;
+    }
+    false
+}
+
+// inferUntypedAgainst - `a` is untyped, but `b` has a fixed type.
+fn inferUntypedAgainst(a: &mut Value, b: &Value) -> Result<()> {
+    match &b.value {
+        ValueData::String(_) => {
+            let s = a.bytesToString();
+            a.setString(s);
+        }
+
+        ValueData::Int64(_) | ValueData::Float64(_) => {
+            if let Some(iA) = a.bytesToInt() {
+                a.setInt(iA);
+            } else if let Some(fA) = a.bytesToFloat() {
+                a.setFloat(fA);
+            } else {
+                return Err(anyhow!("Could not convert {} to a number", a.String()));
+            }
+        }
+
+        ValueData::Bool(_) => {
+            let Some(bA) = a.bytesToBool() else {
+                return Err(anyhow!("Could not convert {} to a boolean", a.String()));
+            };
+            a.setBool(bA);
+        }
+
+        _ => return Err(errCmpMismatchedTypes()),
+    }
+    Ok(())
 }
 
 // Value arithmetic functions: we do not expose them outside the
@@ -222,39 +228,21 @@ impl Value {
 
         // In case of first row, set v to a.
         if isFirstRow {
-            if let Some(intA) = a.ToInt() {
-                self.setInt(intA);
-                return Ok(());
+            match a.ToInt() {
+                Some(intA) => self.setInt(intA),
+                None => self.setFloat(a.ToFloat().unwrap_or(0.0)),
             }
-            let floatA = a.ToFloat().unwrap_or(0.0);
-            self.setFloat(floatA);
             return Ok(());
         }
 
-        let intV = self.ToInt();
-        let intA = a.ToInt();
-        if let (Some(intV), Some(intA)) = (intV, intA) {
-            let mut result = intV;
-            if !isMax {
-                if intA < result {
-                    result = intA;
-                }
-            } else if intA > result {
-                result = intA;
-            }
-            self.setInt(result);
+        if let (Some(intV), Some(intA)) = (self.ToInt(), a.ToInt()) {
+            self.setInt(if isMax { intV.max(intA) } else { intV.min(intA) });
             return Ok(());
         }
 
         let floatV = self.ToFloat().unwrap_or(0.0);
         let floatA = a.ToFloat().unwrap_or(0.0);
-        let result: f64;
-        if !isMax {
-            result = floatV.min(floatA);
-        } else {
-            result = floatV.max(floatA);
-        }
-        self.setFloat(result);
+        self.setFloat(if isMax { floatV.max(floatA) } else { floatV.min(floatA) });
         Ok(())
     }
 }
@@ -338,35 +326,30 @@ pub fn boolCompare(op: &str, left: bool, right: bool) -> Result<bool> {
     }
 }
 
+// elementCompare compares two array elements with `op`.
+fn elementCompare(op: &str, l: &Value, r: &Value) -> Result<bool> {
+    let mut l = l.clone();
+    let mut r = r.clone();
+    l.compareOp(op, &mut r)
+}
+
 pub fn arrayCompare(op: &str, left: &[Value], right: &[Value]) -> Result<bool> {
     match op {
         opEq => {
             if left.len() != right.len() {
                 return Ok(false);
             }
-            for (i, l) in left.iter().enumerate() {
-                let mut l = l.clone();
-                let mut r = right[i].clone();
-                let eq = l.compareOp(op, &mut r);
-                {
-                    let eq = eq?;
-                    if !eq {
-                        return Ok(eq);
-                    }
+            for (l, r) in left.iter().zip(right.iter()) {
+                if !elementCompare(op, l, r)? {
+                    return Ok(false);
                 }
             }
             Ok(true)
         }
         opIneq => {
             for (i, l) in left.iter().enumerate() {
-                let mut l = l.clone();
-                let mut r = right[i].clone();
-                let eq = l.compareOp(op, &mut r);
-                {
-                    let eq = eq?;
-                    if eq {
-                        return Ok(eq);
-                    }
+                if elementCompare(op, l, &right[i])? {
+                    return Ok(true);
                 }
             }
             Ok(false)

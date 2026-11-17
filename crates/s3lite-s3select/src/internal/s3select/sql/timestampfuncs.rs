@@ -24,28 +24,38 @@ pub static tformats: &[&str] = &[
     layoutNanosecond,
 ];
 
-// goTimeParse - minimal emulation of Go's time.Parse(layout, s) for the layouts above.
-fn goTimeParse(layout: &str, s: &str) -> Result<Time> {
-    // TODO(port): hand-rolled emulation of time.Parse for the six layouts in tformats.
-    let (hasMonth, hasDay, hasTime, hasSec, hasFrac) = match layout {
-        layoutYear => (false, false, false, false, false),
-        layoutMonth => (true, false, false, false, false),
-        layoutDay => (true, true, false, false, false),
-        layoutMinute => (true, true, true, false, false),
-        layoutSecond => (true, true, true, true, false),
-        _ => (true, true, true, true, true),
+// layoutParts says which components a layout of tformats has.
+#[derive(Clone, Copy)]
+struct layoutParts {
+    hasMonth: bool,
+    hasDay: bool,
+    hasTime: bool,
+    hasSec: bool,
+}
+
+fn layoutPartsOf(layout: &str) -> layoutParts {
+    let (hasMonth, hasDay, hasTime, hasSec) = match layout {
+        layoutYear => (false, false, false, false),
+        layoutMonth => (true, false, false, false),
+        layoutDay => (true, true, false, false),
+        layoutMinute => (true, true, true, false),
+        _ => (true, true, true, true),
     };
+    layoutParts { hasMonth, hasDay, hasTime, hasSec }
+}
+
+fn layoutPattern(p: layoutParts) -> String {
     let mut pat = String::from(r"^(\d{4})");
-    if hasMonth {
+    if p.hasMonth {
         pat.push_str(r"-(\d{2})");
     }
-    if hasDay {
+    if p.hasDay {
         pat.push_str(r"-(\d{2})");
     }
     pat.push('T');
-    if hasTime {
+    if p.hasTime {
         pat.push_str(r"(\d{2}):(\d{2})");
-        if hasSec {
+        if p.hasSec {
             pat.push_str(r":(\d{2})");
             // Go accepts fractional seconds even if the layout has none.
             pat.push_str(r"(?:[.,](\d{1,9}))?");
@@ -53,60 +63,106 @@ fn goTimeParse(layout: &str, s: &str) -> Result<Time> {
         pat.push_str(r"(Z|[+-]\d{2}:\d{2})");
     }
     pat.push('$');
-    let re = regex::Regex::new(&pat).unwrap();
+    pat
+}
+
+// parsedTime holds the components captured by layoutPattern (a missing component has Go's default).
+struct parsedTime {
+    year: i32,
+    month: u32,
+    day: u32,
+    hour: u32,
+    min: u32,
+    sec: u32,
+    nsec: u32,
+    offset: i32,
+}
+
+type captureGroups<'t> = dyn Iterator<Item = Option<regex::Match<'t>>> + 't;
+
+// nextNum parses the next capture group as a number.
+fn nextNum<T>(groups: &mut captureGroups<'_>) -> Result<T>
+where
+    T: std::str::FromStr,
+    T::Err: std::error::Error + Send + Sync + 'static,
+{
+    Ok(groups.next().flatten().unwrap().as_str().parse()?)
+}
+
+// parseFraction converts the fractional seconds digits to nanoseconds.
+fn parseFraction(digits: &str) -> Result<u32> {
+    let mut fs = digits.to_string();
+    while fs.len() < 9 {
+        fs.push('0');
+    }
+    Ok(fs.parse()?)
+}
+
+// parseZoneOffset converts `Z` or `+hh:mm` / `-hh:mm` to seconds east of UTC.
+fn parseZoneOffset(z: &str) -> Result<i32> {
+    if z == "Z" {
+        return Ok(0);
+    }
+    let sign = if z.starts_with('-') { -1 } else { 1 };
+    let hh: i32 = z[1..3].parse()?;
+    let mm: i32 = z[4..6].parse()?;
+    Ok(sign * (hh * 3600 + mm * 60))
+}
+
+// parseClock reads the time of day (and zone) groups into `t`.
+fn parseClock(hasSec: bool, groups: &mut captureGroups<'_>, t: &mut parsedTime) -> Result<()> {
+    t.hour = nextNum(groups)?;
+    t.min = nextNum(groups)?;
+    if hasSec {
+        t.sec = nextNum(groups)?;
+        if let Some(f) = groups.next().flatten() {
+            t.nsec = parseFraction(f.as_str())?;
+        }
+    }
+    t.offset = parseZoneOffset(groups.next().flatten().unwrap().as_str())?;
+    Ok(())
+}
+
+fn parseCaptures(p: layoutParts, caps: &regex::Captures<'_>) -> Result<parsedTime> {
+    let mut groups = caps.iter().skip(1);
+    let mut t = parsedTime { year: 0, month: 1, day: 1, hour: 0, min: 0, sec: 0, nsec: 0, offset: 0 };
+    t.year = nextNum(&mut groups)?;
+    if p.hasMonth {
+        t.month = nextNum(&mut groups)?;
+    }
+    if p.hasDay {
+        t.day = nextNum(&mut groups)?;
+    }
+    if p.hasTime {
+        parseClock(p.hasSec, &mut groups, &mut t)?;
+    }
+    Ok(t)
+}
+
+fn timeFromParsed(t: &parsedTime, s: &str) -> Result<Time> {
+    let tz = chrono::FixedOffset::east_opt(t.offset).ok_or_else(|| anyhow!("zone offset out of range"))?;
+    let nd = chrono::NaiveDate::from_ymd_opt(t.year, t.month, t.day)
+        .ok_or_else(|| anyhow!("parsing time \"{s}\": day out of range"))?;
+    let nt = chrono::NaiveTime::from_hms_nano_opt(t.hour, t.min, t.sec, t.nsec)
+        .ok_or_else(|| anyhow!("parsing time \"{s}\": hour out of range"))?;
+    match tz.from_local_datetime(&nd.and_time(nt)).single() {
+        Some(t) => Ok(t),
+        None => Err(anyhow!("parsing time \"{s}\": invalid")),
+    }
+}
+
+// goTimeParse - minimal emulation of Go's time.Parse(layout, s) for the layouts above.
+fn goTimeParse(layout: &str, s: &str) -> Result<Time> {
+    // TODO(port): hand-rolled emulation of time.Parse for the six layouts in tformats.
+    let parts = layoutPartsOf(layout);
+    let re = regex::Regex::new(&layoutPattern(parts)).unwrap();
     let Some(caps) = re.captures(s) else {
         return Err(match crate::vendor::time::Parse(layout, s) {
             Err(e) => e,
             Ok(_) => anyhow!("parsing time \"{s}\" as \"{layout}\": cannot parse"),
         })
     };
-    let mut idx = 1;
-    let year: i32 = caps[idx].parse()?;
-    idx += 1;
-    let mut month = 1u32;
-    let mut day = 1u32;
-    let (mut hour, mut min, mut sec, mut nsec) = (0u32, 0u32, 0u32, 0u32);
-    let mut offset = 0i32;
-    if hasMonth {
-        month = caps[idx].parse()?;
-        idx += 1;
-    }
-    if hasDay {
-        day = caps[idx].parse()?;
-        idx += 1;
-    }
-    if hasTime {
-        hour = caps[idx].parse()?;
-        idx += 1;
-        min = caps[idx].parse()?;
-        idx += 1;
-        if hasSec {
-            sec = caps[idx].parse()?;
-            idx += 1;
-            if let Some(f) = caps.get(idx) {
-                let mut fs = f.as_str().to_string();
-                while fs.len() < 9 {
-                    fs.push('0');
-                }
-                nsec = fs.parse()?;
-            }
-            idx += 1;
-        }
-        let z = &caps[idx];
-        if z != "Z" {
-            let sign = if z.starts_with('-') { -1 } else { 1 };
-            let hh: i32 = z[1..3].parse()?;
-            let mm: i32 = z[4..6].parse()?;
-            offset = sign * (hh * 3600 + mm * 60);
-        }
-    }
-    let tz = chrono::FixedOffset::east_opt(offset).ok_or_else(|| anyhow!("zone offset out of range"))?;
-    let nd = chrono::NaiveDate::from_ymd_opt(year, month, day).ok_or_else(|| anyhow!("parsing time \"{s}\": day out of range"))?;
-    let nt = chrono::NaiveTime::from_hms_nano_opt(hour, min, sec, nsec).ok_or_else(|| anyhow!("parsing time \"{s}\": hour out of range"))?;
-    match tz.from_local_datetime(&nd.and_time(nt)).single() {
-        Some(t) => Ok(t),
-        None => Err(anyhow!("parsing time \"{s}\": invalid")),
-    }
+    timeFromParsed(&parseCaptures(parts, &caps)?, s)
 }
 
 // goTimeFormat - minimal emulation of Go's t.Format(layout) for the layouts above.
@@ -242,37 +298,26 @@ pub fn dateDiff(timePart: &str, ts1: Time, ts2: Time) -> Result<Box<Value>> {
     }
 
     let duration = ts2.signed_duration_since(ts1);
-    let (y1, mut m1, d1) = (ts1.year(), ts1.month() as i64, ts1.day());
-    let (y2, mut m2, d2) = (ts2.year(), ts2.month() as i64, ts2.day());
-
     match timePart {
-        timePartYear => {
-            let dy = (y2 - y1) as i64;
-            if m2 > m1 || (m2 == m1 && d2 >= d1) {
-                return Ok(FromInt(dy));
-            }
-            return Ok(FromInt(dy - 1));
-        }
-        timePartMonth => {
-            m1 += 12 * y1 as i64;
-            m2 += 12 * y2 as i64;
-
-            return Ok(FromInt(m2 - m1));
-        }
-        timePartDay => return Ok(FromInt(duration.num_days())),
-        timePartHour => {
-            let hours = duration.num_hours();
-            return Ok(FromInt(hours));
-        }
-        timePartMinute => {
-            let minutes = duration.num_minutes();
-            return Ok(FromInt(minutes));
-        }
-        timePartSecond => {
-            let seconds = duration.num_seconds();
-            return Ok(FromInt(seconds));
-        }
-        _ => {}
+        timePartYear => Ok(FromInt(wholeYearsBetween(ts1, ts2))),
+        timePartMonth => Ok(FromInt(monthsSinceEpochYear0(ts2) - monthsSinceEpochYear0(ts1))),
+        timePartDay => Ok(FromInt(duration.num_days())),
+        timePartHour => Ok(FromInt(duration.num_hours())),
+        timePartMinute => Ok(FromInt(duration.num_minutes())),
+        timePartSecond => Ok(FromInt(duration.num_seconds())),
+        _ => Err(errNotImplemented()),
     }
-    Err(errNotImplemented())
+}
+
+// wholeYearsBetween - completed years from ts1 to ts2 (ts1 <= ts2), ignoring the time part.
+fn wholeYearsBetween(ts1: Time, ts2: Time) -> i64 {
+    let dy = (ts2.year() - ts1.year()) as i64;
+    if (ts2.month(), ts2.day()) >= (ts1.month(), ts1.day()) {
+        return dy;
+    }
+    dy - 1
+}
+
+fn monthsSinceEpochYear0(t: Time) -> i64 {
+    12 * t.year() as i64 + t.month() as i64
 }
