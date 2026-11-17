@@ -141,7 +141,7 @@ pub fn MustParseHTTPURL(s: &str) -> URL {
 /// IsNetworkError / IsHostDown helpers ----------------------------------------------------------------
 
 pub(super) fn ioErrorOf<'a>(cause: &'a (dyn std::error::Error + 'static)) -> Option<&'a std::io::Error> {
-    cause.downcast_ref::<std::io::Error>()
+    s3lite_errkit::find::<_, std::io::Error>(cause)
 }
 
 pub(super) fn errChain(err: &Error) -> Vec<String> {

@@ -44,7 +44,7 @@ pub struct RenameError {
 
 // isLinkError reports whether err is (or wraps) a RenameError, the error of a rename (or link / symlink).
 pub fn isLinkError(err: &anyhow::Error) -> bool {
-    err.chain().any(<(dyn std::error::Error + 'static)>::is::<RenameError>)
+    s3lite_errkit::find::<_, RenameError>(err).is_some()
 }
 
 // GetInternalReplicationState is a wrapper method to fetch internal replication state from the map m

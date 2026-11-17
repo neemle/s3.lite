@@ -15,7 +15,7 @@ fn asPathErr(err: &anyhow::Error) -> Option<&std::io::Error> {
     if isLinkError(err) {
         return None;
     }
-    err.chain().find_map(|e| e.downcast_ref::<std::io::Error>())
+    s3lite_errkit::find::<_, std::io::Error>(err)
 }
 
 /// No space left on device error
