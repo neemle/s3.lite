@@ -1,0 +1,14 @@
+[package]
+name = "rename-tool"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Semantic naming codemod of s3.lite: Go names to native Rust names (spec node: Native Rust naming codemod)"
+
+# standalone: not a member of the repository workspace
+[workspace]
+
+[dependencies]
+syn = { version = "2", features = ["full", "visit", "extra-traits"] }
+proc-macro2 = { version = "1", features = ["span-locations"] }
+quote = "1"
