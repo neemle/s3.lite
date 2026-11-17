@@ -185,117 +185,103 @@ pub fn DecodedLen(src: &[u8]) -> Result<usize> {
     Ok(v as usize)
 }
 
-// Decode returns the decoded form of src (a single S2/snappy block).
-pub fn Decode(src: &[u8]) -> Result<Vec<u8>> {
-    let (dlen, mut s) = read_uvarint(src).ok_or_else(ErrCorrupt)?;
+// The `n` byte little endian number at `s`.
+#[inline]
+fn read_le(src: &[u8], s: usize, n: usize) -> Result<usize> {
+    if s + n > src.len() {
+        return Err(ErrCorrupt());
+    }
+    Ok((0..n).fold(0usize, |v, i| v | (src[s + i] as usize) << (8 * i)))
+}
+
+// The literal run at `s` (tag 0): checks it against `src` and the output size and appends it to `dst`; returns the
+// position after the run.
+#[inline]
+fn decode_literal(src: &[u8], s: usize, dst: &mut Vec<u8>, dlen: usize) -> Result<usize> {
+    let x = (src[s] >> 2) as usize;
+    let (length, start) = if x < 60 { (x + 1, s + 1) } else { (read_le(src, s + 1, x - 59)? + 1, s + x - 58) };
+    if start + length > src.len() || dst.len() + length > dlen {
+        return Err(ErrCorrupt());
+    }
+    dst.extend_from_slice(&src[start..start + length]);
+    Ok(start + length)
+}
+
+// The S2 repeat code (a tag 1 copy with offset 0): its length, which is extended by 0 to 3 bytes at `s` for the
+// length codes 5, 6 and 7; returns (length, position after the extension).
+#[inline]
+fn decode_repeat_length(src: &[u8], s: usize, length: usize) -> Result<(usize, usize)> {
+    let (extra, base) = match length {
+        5 => (1, 8),
+        6 => (2, 260),
+        7 => (3, 65540),
+        _ => return Ok((length + 4, s)),
+    };
+    Ok((read_le(src, s, extra)? + base, s + extra))
+}
+
+// The copy element at `s` (tags 1 to 3): (length, offset, position after the element). `lastOffset` is what an
+// S2 repeat code takes the offset from.
+#[inline]
+fn decode_copy(src: &[u8], s: usize, lastOffset: usize) -> Result<(usize, usize, usize)> {
+    let tag = src[s];
+    let length = (tag >> 2) as usize + 1;
+    match tag & 3 {
+        1 => {
+            let length = ((tag >> 2) & 7) as usize;
+            let offset = (((tag as usize) & 0xe0) << 3) | read_le(src, s + 1, 1)?;
+            if offset != 0 {
+                return Ok((length + 4, offset, s + 2));
+            }
+            let (length, next) = decode_repeat_length(src, s + 2, length)?;
+            Ok((length, lastOffset, next))
+        }
+        2 => Ok((length, read_le(src, s + 1, 2)?, s + 3)),
+        _ => Ok((length, read_le(src, s + 1, 4)?, s + 5)),
+    }
+}
+
+// Appends `length` bytes that start `offset` bytes back in `dst` (an overlapping copy repeats the pattern).
+#[inline]
+fn copy_back(dst: &mut Vec<u8>, offset: usize, length: usize) {
+    let start = dst.len() - offset;
+    if offset >= length {
+        dst.extend_from_within(start..start + length);
+    } else {
+        for i in 0..length {
+            let b = dst[start + i];
+            dst.push(b);
+        }
+    }
+}
+
+// The decoded length of a block (read from the block itself, up to 2 GiB) and the position after it.
+fn decode_header(src: &[u8]) -> Result<(usize, usize)> {
+    let (dlen, s) = read_uvarint(src).ok_or_else(ErrCorrupt)?;
     if dlen > (1u64 << 31) {
         return Err(ErrTooLarge());
     }
-    let dlen = dlen as usize;
+    Ok((dlen as usize, s))
+}
+
+// Decode returns the decoded form of src (a single S2/snappy block).
+pub fn Decode(src: &[u8]) -> Result<Vec<u8>> {
+    let (dlen, mut s) = decode_header(src)?;
     // `dlen` is read from the block itself (up to 2 GiB): the output grows with the bytes that really decode
     let mut dst: Vec<u8> = Vec::with_capacity(dlen.min(1 << 22));
     let mut lastOffset: usize = 0;
     while s < src.len() {
-        let tag = src[s];
-        let mut length: usize;
-        let mut offset: usize;
-        match tag & 3 {
-            0 => {
-                // literal
-                let x = (tag >> 2) as usize;
-                if x < 60 {
-                    s += 1;
-                    length = x + 1;
-                } else {
-                    let nb = x - 59;
-                    if s + 1 + nb > src.len() {
-                        return Err(ErrCorrupt());
-                    }
-                    let mut v: usize = 0;
-                    for i in 0..nb {
-                        v |= (src[s + 1 + i] as usize) << (8 * i);
-                    }
-                    length = v + 1;
-                    s += 1 + nb;
-                }
-                if s + length > src.len() || dst.len() + length > dlen {
-                    return Err(ErrCorrupt());
-                }
-                dst.extend_from_slice(&src[s..s + length]);
-                s += length;
-                continue;
-            }
-            1 => {
-                if s + 2 > src.len() {
-                    return Err(ErrCorrupt());
-                }
-                length = ((tag >> 2) & 7) as usize;
-                offset = (((tag as usize) & 0xe0) << 3) | src[s + 1] as usize;
-                s += 2;
-                if offset == 0 {
-                    // S2 repeat
-                    match length {
-                        5 => {
-                            if s + 1 > src.len() {
-                                return Err(ErrCorrupt());
-                            }
-                            length = src[s] as usize + 8;
-                            s += 1;
-                        }
-                        6 => {
-                            if s + 2 > src.len() {
-                                return Err(ErrCorrupt());
-                            }
-                            length = (src[s] as usize | (src[s + 1] as usize) << 8) + 260;
-                            s += 2;
-                        }
-                        7 => {
-                            if s + 3 > src.len() {
-                                return Err(ErrCorrupt());
-                            }
-                            length = (src[s] as usize | (src[s + 1] as usize) << 8 | (src[s + 2] as usize) << 16) + 65540;
-                            s += 3;
-                        }
-                        _ => length += 4,
-                    }
-                    offset = lastOffset;
-                } else {
-                    length += 4;
-                }
-            }
-            2 => {
-                if s + 3 > src.len() {
-                    return Err(ErrCorrupt());
-                }
-                length = (tag >> 2) as usize + 1;
-                offset = src[s + 1] as usize | (src[s + 2] as usize) << 8;
-                s += 3;
-            }
-            _ => {
-                if s + 5 > src.len() {
-                    return Err(ErrCorrupt());
-                }
-                length = (tag >> 2) as usize + 1;
-                offset = src[s + 1] as usize
-                    | (src[s + 2] as usize) << 8
-                    | (src[s + 3] as usize) << 16
-                    | (src[s + 4] as usize) << 24;
-                s += 5;
-            }
+        if src[s] & 3 == 0 {
+            s = decode_literal(src, s, &mut dst, dlen)?;
+            continue;
         }
+        let (length, offset, next) = decode_copy(src, s, lastOffset)?;
+        s = next;
         if offset == 0 || offset > dst.len() || dst.len() + length > dlen {
             return Err(ErrCorrupt());
         }
         lastOffset = offset;
-        let start = dst.len() - offset;
-        if offset >= length {
-            dst.extend_from_within(start..start + length);
-        } else {
-            for i in 0..length {
-                let b = dst[start + i];
-                dst.push(b);
-            }
-        }
+        copy_back(&mut dst, offset, length);
     }
     if dst.len() != dlen {
         return Err(ErrCorrupt());

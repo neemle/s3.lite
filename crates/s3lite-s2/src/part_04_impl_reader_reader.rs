@@ -103,6 +103,13 @@ impl<R: std::io::Read> ReaderSync<R> {
 }
 
 impl<R: std::io::Read> ReaderSync<R> {
+    /// Applies a pending `Skip` to the decoded bytes at hand.
+    fn skip_decoded(&mut self) {
+        let n = std::cmp::min(self.skip.max(0) as usize, self.out.len() - self.outPos);
+        self.outPos += n;
+        self.skip -= n as i64;
+    }
+
     // exactly what the next chunk header or body is missing is taken from the source (BytesScanned counts what the
     // reader asked for, like Reader.readFull); the end of the input is noted
     fn fill_next(&mut self) -> std::io::Result<()> {
@@ -132,13 +139,8 @@ impl<R: std::io::Read> std::io::Read for ReaderSync<R> {
         }
         let mk = |e: Error| std::io::Error::new(std::io::ErrorKind::InvalidData, e.to_string());
         loop {
+            self.skip_decoded();
             if self.outPos < self.out.len() {
-                if self.skip > 0 {
-                    let n = std::cmp::min(self.skip as usize, self.out.len() - self.outPos);
-                    self.outPos += n;
-                    self.skip -= n as i64;
-                    continue;
-                }
                 let n = std::cmp::min(p.len(), self.out.len() - self.outPos);
                 p[..n].copy_from_slice(&self.out[self.outPos..self.outPos + n]);
                 self.outPos += n;

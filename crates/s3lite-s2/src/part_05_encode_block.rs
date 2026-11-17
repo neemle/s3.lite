@@ -83,25 +83,31 @@ fn emitRepeat(dst: &mut Vec<u8>, offset: usize, length: usize) {
     }
 }
 
+// emitCopyLongOffset writes a copy chunk for an offset of 64KiB or more (4 byte offsets).
+fn emitCopyLongOffset(dst: &mut Vec<u8>, offset: usize, length: usize) {
+    let mut length = length;
+    if length > 64 {
+        // Emit a length 64 copy, encoded as 5 bytes.
+        dst.extend_from_slice(&[63 << 2 | tagCopy4, offset as u8, (offset >> 8) as u8, (offset >> 16) as u8, (offset >> 24) as u8]);
+        length -= 64;
+        if length >= 4 {
+            // Emit remaining as repeats
+            emitRepeat(dst, offset, length);
+            return;
+        }
+    }
+    if length == 0 {
+        return;
+    }
+    // Emit a copy, offset encoded as 4 bytes.
+    dst.extend_from_slice(&[((length - 1) as u8) << 2 | tagCopy4, offset as u8, (offset >> 8) as u8, (offset >> 16) as u8, (offset >> 24) as u8]);
+}
+
 // emitCopy writes a copy chunk. 1 <= offset <= u32::MAX, 4 <= length <= 1<<24.
 fn emitCopy(dst: &mut Vec<u8>, offset: usize, length: usize) {
     let mut length = length;
     if offset >= 65536 {
-        if length > 64 {
-            // Emit a length 64 copy, encoded as 5 bytes.
-            dst.extend_from_slice(&[63 << 2 | tagCopy4, offset as u8, (offset >> 8) as u8, (offset >> 16) as u8, (offset >> 24) as u8]);
-            length -= 64;
-            if length >= 4 {
-                // Emit remaining as repeats
-                emitRepeat(dst, offset, length);
-                return;
-            }
-        }
-        if length == 0 {
-            return;
-        }
-        // Emit a copy, offset encoded as 4 bytes.
-        dst.extend_from_slice(&[((length - 1) as u8) << 2 | tagCopy4, offset as u8, (offset >> 8) as u8, (offset >> 16) as u8, (offset >> 24) as u8]);
+        emitCopyLongOffset(dst, offset, length);
         return;
     }
 
@@ -162,6 +168,125 @@ fn matchLen(src: &[u8], a: usize, b: usize) -> usize {
     n
 }
 
+/// The encoder's two hash tables (8 byte and 4 byte hashes), sized to the block; positions are verified on use, so no
+/// sentinel is needed.
+struct HashTables {
+    long: Vec<u32>,
+    short: Vec<u32>,
+    bits: u32,
+    short_bits: u32,
+}
+
+impl HashTables {
+    fn new(len: usize) -> HashTables {
+        let bits = (usize::BITS - (len - 1).leading_zeros()).clamp(8, 17);
+        let short_bits = bits.min(15);
+        HashTables { long: vec![0u32; 1 << bits], short: vec![0u32; 1 << short_bits], bits, short_bits }
+    }
+
+    #[inline]
+    fn hash8(&self, v: u64) -> usize {
+        (v.wrapping_mul(0xcf1b_bcdc_b7a5_6463) >> (64 - self.bits)) as usize
+    }
+
+    #[inline]
+    fn hash4(&self, v: u32) -> usize {
+        (v.wrapping_mul(0x1e35_a7bd) >> (32 - self.short_bits)) as usize
+    }
+
+    /// Records position `pos` (its 8 bytes are `v`) and returns what the long and the short table held before.
+    #[inline]
+    fn swap(&mut self, v: u64, pos: usize) -> [usize; 2] {
+        let (hl, hs) = (self.hash8(v), self.hash4(v as u32));
+        let prev = [self.long[hl] as usize, self.short[hs] as usize];
+        self.long[hl] = pos as u32;
+        self.short[hs] = pos as u32;
+        prev
+    }
+}
+
+/// The match finder and emitter state of one `encodeBlock` call.
+struct BlockEncoder<'a> {
+    src: &'a [u8],
+    snappy: bool,
+    /// last copy offset (S2 repeat)
+    rep: usize,
+    /// start of the input not yet emitted
+    next_emit: usize,
+    tbl: HashTables,
+}
+
+impl<'a> BlockEncoder<'a> {
+    fn new(src: &'a [u8], snappy: bool) -> BlockEncoder<'a> {
+        let mut tbl = HashTables::new(src.len());
+        tbl.swap(load64(src, 0), 0);
+        BlockEncoder { src, snappy, rep: 0, next_emit: 0, tbl }
+    }
+
+    /// Looks `c` up as a match start for position `s` and keeps it in `best` (candidate, length) when it is longer.
+    #[inline]
+    fn consider(&self, s: usize, c: usize, best: &mut (usize, usize)) {
+        if c < s && load32(self.src, c) == load32(self.src, s) {
+            let l = matchLen(self.src, c, s);
+            if l > best.1 + 1 || best.0 == usize::MAX {
+                *best = (c, l);
+            }
+        }
+    }
+
+    /// Indexes position `s` and picks its match: the repeat offset first (S2 only), then the long and the short hash
+    /// candidate. `(usize::MAX, 0)` when nothing matches.
+    #[inline]
+    fn candidate(&mut self, s: usize) -> (usize, usize) {
+        let src = self.src;
+        let [cl, cs] = self.tbl.swap(load64(src, s), s);
+        let mut best = (usize::MAX, 0usize);
+        if !self.snappy && self.rep > 0 && s >= self.rep && load32(src, s) == load32(src, s - self.rep) {
+            best = (s - self.rep, matchLen(src, s - self.rep, s));
+        }
+        self.consider(s, cl, &mut best);
+        self.consider(s, cs, &mut best);
+        best
+    }
+
+    /// Extends the match of `cand` and `s` backwards (not below `next_emit`): the new start and length.
+    #[inline]
+    fn extend_backwards(&self, s: usize, cand: usize, mlen: usize) -> (usize, usize) {
+        let (mut m, mut c, mut mlen) = (s, cand, mlen);
+        while m > self.next_emit && c > 0 && self.src[m - 1] == self.src[c - 1] {
+            m -= 1;
+            c -= 1;
+            mlen += 1;
+        }
+        (m, mlen)
+    }
+
+    /// Emits the literals up to `m` and the match at `m`; returns the position after the match.
+    #[inline]
+    fn emit(&mut self, dst: &mut Vec<u8>, m: usize, offset: usize, mlen: usize) -> usize {
+        emitLiteral(dst, &self.src[self.next_emit..m]);
+        if self.snappy {
+            emitCopyNoRepeat(dst, offset, mlen);
+        } else if offset == self.rep {
+            emitRepeat(dst, offset, mlen);
+        } else {
+            emitCopy(dst, offset, mlen);
+        }
+        self.rep = offset;
+        self.next_emit = m + mlen;
+        self.next_emit
+    }
+
+    /// Indexes positions inside the match so later data can reference them.
+    #[inline]
+    fn index_match_tail(&mut self, s: usize, m: usize, s_limit: usize) {
+        self.tbl.swap(load64(self.src, s - 2), s - 2);
+        if m + 1 < s_limit {
+            self.tbl.swap(load64(self.src, m + 1), m + 1);
+        }
+    }
+}
+
 // encodeBlock appends the compressed body (without the leading uvarint length) of src to dst.
 // It returns false (leaving dst unspecified) if the block is not worth compressing, in which
 // case the caller stores it uncompressed or as literals.
@@ -172,93 +297,25 @@ pub(super) fn encodeBlock(dst: &mut Vec<u8>, src: &[u8], snappy: bool) -> bool {
     }
     let start = dst.len();
     let limit = src.len() - (src.len() >> 5) - 5; // output must be at most this
-    // hash tables sized to the block (positions are verified, so no sentinel is needed).
-    let bits = (usize::BITS - (src.len() - 1).leading_zeros()).clamp(8, 17);
-    let short_bits = bits.min(15);
-    let mut long_tbl = vec![0u32; 1 << bits];
-    let mut short_tbl = vec![0u32; 1 << short_bits];
-    let hash8 = |v: u64| (v.wrapping_mul(0xcf1b_bcdc_b7a5_6463) >> (64 - bits)) as usize;
-    let hash4 = |v: u32| (v.wrapping_mul(0x1e35_a7bd) >> (32 - short_bits)) as usize;
-
+    let mut enc = BlockEncoder::new(src, snappy);
     let s_limit = src.len() - inputMargin;
     let mut s = 1usize;
-    let mut next_emit = 0usize;
-    let mut rep = 0usize; // last copy offset (S2 repeat)
-    long_tbl[hash8(load64(src, 0))] = 0;
-    short_tbl[hash4(load32(src, 0))] = 0;
-
     while s < s_limit {
-        let cv = load64(src, s);
-        let hl = hash8(cv);
-        let hs = hash4(cv as u32);
-        let cl = long_tbl[hl] as usize;
-        let cs = short_tbl[hs] as usize;
-        long_tbl[hl] = s as u32;
-        short_tbl[hs] = s as u32;
-
-        // Candidate selection: repeat offset first (S2 only), then long, then short hash.
-        let mut cand = usize::MAX;
-        let mut mlen = 0usize;
-        if !snappy && rep > 0 && s >= rep && load32(src, s) == load32(src, s - rep) {
-            cand = s - rep;
-            mlen = matchLen(src, cand, s);
-        }
-        if cl < s && load32(src, cl) == cv as u32 {
-            let l = matchLen(src, cl, s);
-            if l > mlen + 1 || cand == usize::MAX {
-                cand = cl;
-                mlen = l;
-            }
-        }
-        if cs < s && load32(src, cs) == cv as u32 {
-            let l = matchLen(src, cs, s);
-            if l > mlen + 1 || cand == usize::MAX {
-                cand = cs;
-                mlen = l;
-            }
-        }
+        let (cand, mlen) = enc.candidate(s);
         if cand == usize::MAX || mlen < 4 || (s - cand >= 65536 && mlen < 8) {
-            s += 1 + ((s - next_emit) >> 7);
+            s += 1 + ((s - enc.next_emit) >> 7);
             continue;
         }
-
-        // Extend backwards.
-        let mut m = s;
-        let mut c = cand;
-        while m > next_emit && c > 0 && src[m - 1] == src[c - 1] {
-            m -= 1;
-            c -= 1;
-            mlen += 1;
-        }
-        let offset = m - c;
-        emitLiteral(dst, &src[next_emit..m]);
-        if snappy {
-            emitCopyNoRepeat(dst, offset, mlen);
-        } else if offset == rep {
-            emitRepeat(dst, offset, mlen);
-        } else {
-            emitCopy(dst, offset, mlen);
-        }
-        rep = offset;
-        s = m + mlen;
-        next_emit = s;
+        let (m, mlen) = enc.extend_backwards(s, cand, mlen);
+        s = enc.emit(dst, m, s - cand, mlen);
         if dst.len() - start > limit {
             return false;
         }
         if s >= s_limit {
             break;
         }
-        // Index positions inside the match so later data can reference them.
-        let t = s - 2;
-        let v = load64(src, t);
-        long_tbl[hash8(v)] = t as u32;
-        short_tbl[hash4(v as u32)] = t as u32;
-        if m + 1 < s_limit {
-            let v = load64(src, m + 1);
-            long_tbl[hash8(v)] = (m + 1) as u32;
-            short_tbl[hash4(v as u32)] = (m + 1) as u32;
-        }
+        enc.index_match_tail(s, m, s_limit);
     }
-    emitLiteral(dst, &src[next_emit..]);
+    emitLiteral(dst, &src[enc.next_emit..]);
     dst.len() - start <= limit
 }

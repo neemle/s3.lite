@@ -3,6 +3,49 @@ use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 use super::*;
 
+// Reads one varint off the front of `b`.
+fn read_varint_advance(b: &mut &[u8]) -> Result<i64> {
+    let (v, n) = read_varint(b).ok_or_else(ErrCorrupt)?;
+    *b = &b[n..];
+    Ok(v)
+}
+
+// The delta-coded index offset `delta` resolved against the previous entry (None for the first one): the
+// predicted step is added to the previous offset, and the result has to be above it. It must not be negative.
+fn resolve_offset(delta: i64, prev: Option<i64>, step: i64) -> Result<i64> {
+    let mut off = delta;
+    if let Some(prev) = prev {
+        off += prev + step;
+        if off <= prev {
+            return Err(ErrCorrupt());
+        }
+    }
+    if off < 0 {
+        return Err(ErrCorrupt());
+    }
+    Ok(off)
+}
+
+// The body of an index chunk after its chunk header and the index header (the chunk length is validated).
+fn index_chunk_body(b: &[u8]) -> Result<&[u8]> {
+    if b.len() <= 4 + s2IndexHeader.len() + s2IndexTrailer.len() {
+        return Err(errUnexpectedEOF());
+    }
+    if b[0] != ChunkTypeIndex {
+        return Err(ErrCorrupt());
+    }
+    let chunkLen = b[1] as usize | (b[2] as usize) << 8 | (b[3] as usize) << 16;
+    let b = &b[4..];
+    // Validate we have enough...
+    if b.len() < chunkLen {
+        return Err(errUnexpectedEOF());
+    }
+    if &b[..s2IndexHeader.len()] != s2IndexHeader {
+        return Err(ErrUnsupported());
+    }
+    Ok(&b[s2IndexHeader.len()..])
+}
+
 impl Index {
     pub fn Reset(&mut self, maxBlock: usize) {
         self.TotalCompressed = -1;
@@ -31,9 +74,8 @@ impl Index {
         self.info.push(indexInfo { compressedOffset, uncompressedOffset });
     }
 
-    // Find the offset at or before the wanted (uncompressed) offset.
-    // Returns (compressedOffset, uncompressedOffset).
-    pub fn Find(&self, offset: i64) -> Result<(i64, i64)> {
+    // The wanted offset of `Find` as an absolute position: a negative offset counts from the end.
+    fn find_target(&self, offset: i64) -> Result<i64> {
         if self.TotalUncompressed < 0 {
             return Err(ErrCorrupt());
         }
@@ -47,6 +89,13 @@ impl Index {
         if offset > self.TotalUncompressed {
             return Err(errEOF());
         }
+        Ok(offset)
+    }
+
+    // Find the offset at or before the wanted (uncompressed) offset.
+    // Returns (compressedOffset, uncompressedOffset).
+    pub fn Find(&self, offset: i64) -> Result<(i64, i64)> {
+        let offset = self.find_target(offset)?;
         if self.info.len() > 200 {
             // binary search for the last entry with uncompressedOffset > offset
             let n = self.info.partition_point(|i| i.uncompressedOffset <= offset);
@@ -91,6 +140,42 @@ impl Index {
         self.estBlockUncomp += self.estBlockUncomp * removeN;
     }
 
+    // Whether the uncompressed offsets are not just multiples of estBlockUncomp (and so have to be stored).
+    fn has_irregular_uncompressed(&self) -> bool {
+        let Some(first) = self.info.first() else {
+            return false;
+        };
+        first.uncompressedOffset != 0
+            || self.info.windows(2).any(|w| w[1].uncompressedOffset != w[0].uncompressedOffset + self.estBlockUncomp)
+    }
+
+    // Add uncompressed offsets
+    fn append_uncompressed_offsets(&self, b: &mut Vec<u8>) {
+        for (idx, info) in self.info.iter().enumerate() {
+            let mut v = info.uncompressedOffset;
+            if idx > 0 {
+                let prev = &self.info[idx - 1];
+                v -= prev.uncompressedOffset + self.estBlockUncomp;
+            }
+            append_varint(b, v);
+        }
+    }
+
+    // Add compressed offsets
+    fn append_compressed_offsets(&self, b: &mut Vec<u8>) {
+        let mut cPredict = self.estBlockUncomp / 2;
+        for (idx, info) in self.info.iter().enumerate() {
+            let mut v = info.compressedOffset;
+            if idx > 0 {
+                let prev = &self.info[idx - 1];
+                v -= prev.compressedOffset + cPredict;
+                // Update compressed size prediction, with half the error.
+                cPredict += v / 2;
+            }
+            append_varint(b, v);
+        }
+    }
+
     // appendTo serializes the index (with chunk headers) onto b.
     pub(super) fn appendTo(&mut self, mut b: Vec<u8>, uncompTotal: i64, compTotal: i64) -> Vec<u8> {
         self.reduce();
@@ -102,47 +187,12 @@ impl Index {
         append_varint(&mut b, compTotal);
         append_varint(&mut b, self.estBlockUncomp);
         append_varint(&mut b, self.info.len() as i64);
-        let mut hasUncompressed = 0u8;
-        for (idx, info) in self.info.iter().enumerate() {
-            if idx == 0 {
-                if info.uncompressedOffset != 0 {
-                    hasUncompressed = 1;
-                    break;
-                }
-                continue;
-            }
-            if info.uncompressedOffset != self.info[idx - 1].uncompressedOffset + self.estBlockUncomp {
-                hasUncompressed = 1;
-                break;
-            }
+        let hasUncompressed = self.has_irregular_uncompressed();
+        b.push(hasUncompressed as u8);
+        if hasUncompressed {
+            self.append_uncompressed_offsets(&mut b);
         }
-        b.push(hasUncompressed);
-
-        // Add uncompressed offsets
-        if hasUncompressed == 1 {
-            for (idx, info) in self.info.iter().enumerate() {
-                let mut v = info.uncompressedOffset;
-                if idx > 0 {
-                    let prev = &self.info[idx - 1];
-                    v -= prev.uncompressedOffset + self.estBlockUncomp;
-                }
-                append_varint(&mut b, v);
-            }
-        }
-
-        // Add compressed offsets
-        let mut cPredict = self.estBlockUncomp / 2;
-        for (idx, info) in self.info.iter().enumerate() {
-            let mut v = info.compressedOffset;
-            if idx > 0 {
-                let prev = &self.info[idx - 1];
-                v -= prev.compressedOffset + cPredict;
-                // Update compressed size prediction, with half the error.
-                cPredict += v / 2;
-            }
-            append_varint(&mut b, v);
-        }
-
+        self.append_compressed_offsets(&mut b);
         // Add total size.
         let total = (b.len() - initial + 4 + s2IndexTrailer.len()) as u32;
         b.extend_from_slice(&total.to_le_bytes());
@@ -156,98 +206,68 @@ impl Index {
         b
     }
 
-    // Load a binary index (with chunk headers). The remaining bytes are returned.
-    pub fn Load(&mut self, b: &[u8]) -> Result<Vec<u8>> {
-        if b.len() <= 4 + s2IndexHeader.len() + s2IndexTrailer.len() {
-            return Err(errUnexpectedEOF());
-        }
-        if b[0] != ChunkTypeIndex {
-            return Err(ErrCorrupt());
-        }
-        let chunkLen = b[1] as usize | (b[2] as usize) << 8 | (b[3] as usize) << 16;
-        let mut b = &b[4..];
-        // Validate we have enough...
-        if b.len() < chunkLen {
-            return Err(errUnexpectedEOF());
-        }
-        if &b[..s2IndexHeader.len()] != s2IndexHeader {
-            return Err(ErrUnsupported());
-        }
-        b = &b[s2IndexHeader.len()..];
-
-        let rv = |b: &mut &[u8]| -> Result<i64> {
-            let (v, n) = read_varint(b).ok_or_else(ErrCorrupt)?;
-            *b = &b[n..];
-            Ok(v)
-        };
-        let v = rv(&mut b)?;
+    // The index fields after the header: the totals and the entry count (the entries are allocated, not read yet).
+    // Returns the flag of whether the uncompressed offsets are stored.
+    fn load_fields(&mut self, b: &mut &[u8]) -> Result<u8> {
+        let v = read_varint_advance(b)?;
         if v < 0 {
             return Err(ErrCorrupt());
         }
         self.TotalUncompressed = v;
         // Total compressed size is -1 when unknown (e.g. padded streams).
-        self.TotalCompressed = rv(&mut b)?;
-        self.estBlockUncomp = rv(&mut b)?;
+        self.TotalCompressed = read_varint_advance(b)?;
+        self.estBlockUncomp = read_varint_advance(b)?;
         if self.estBlockUncomp < 0 {
             return Err(ErrCorrupt());
         }
-        let entries = rv(&mut b)?;
+        let entries = read_varint_advance(b)?;
         if !(0..=maxIndexEntries).contains(&entries) {
             return Err(ErrCorrupt());
         }
         self.info = vec![indexInfo::default(); entries as usize];
-        if b.is_empty() {
+        let Some((&hasUncompressed, rest)) = b.split_first() else {
             return Err(errUnexpectedEOF());
-        }
-        let hasUncompressed = b[0];
-        b = &b[1..];
+        };
+        *b = rest;
         if hasUncompressed & 1 != hasUncompressed {
             return Err(ErrCorrupt());
         }
+        Ok(hasUncompressed)
+    }
 
-        // Add each uncompressed entry
+    // Add each uncompressed entry
+    fn load_uncompressed_offsets(&mut self, b: &mut &[u8], hasUncompressed: u8) -> Result<()> {
         for idx in 0..self.info.len() {
-            let mut uOff = 0i64;
-            if hasUncompressed != 0 {
-                uOff = rv(&mut b)?;
-            }
-            if idx > 0 {
-                let prev = self.info[idx - 1].uncompressedOffset;
-                uOff += prev + self.estBlockUncomp;
-                if uOff <= prev {
-                    return Err(ErrCorrupt());
-                }
-            }
-            if uOff < 0 {
-                return Err(ErrCorrupt());
-            }
-            self.info[idx].uncompressedOffset = uOff;
-            if hasUncompressed == 0 {
-                self.info[idx].uncompressedOffset = idx as i64 * self.estBlockUncomp;
-            }
+            let delta = if hasUncompressed != 0 { read_varint_advance(b)? } else { 0 };
+            let prev = idx.checked_sub(1).map(|p| self.info[p].uncompressedOffset);
+            let uOff = resolve_offset(delta, prev, self.estBlockUncomp)?;
+            self.info[idx].uncompressedOffset = if hasUncompressed == 0 { idx as i64 * self.estBlockUncomp } else { uOff };
         }
+        Ok(())
+    }
 
+    // Add each compressed entry
+    fn load_compressed_offsets(&mut self, b: &mut &[u8]) -> Result<()> {
         // Initial compressed size estimate.
         let mut cPredict = self.estBlockUncomp / 2;
-
-        // Add each compressed entry
         for idx in 0..self.info.len() {
-            let mut cOff = rv(&mut b)?;
+            let delta = read_varint_advance(b)?;
+            let prev = idx.checked_sub(1).map(|p| self.info[p].compressedOffset);
+            self.info[idx].compressedOffset = resolve_offset(delta, prev, cPredict)?;
             if idx > 0 {
                 // Update compressed size prediction, with half the error.
-                let cPredictNew = cPredict + cOff / 2;
-                let prev = self.info[idx - 1].compressedOffset;
-                cOff += prev + cPredict;
-                if cOff <= prev {
-                    return Err(ErrCorrupt());
-                }
-                cPredict = cPredictNew;
+                cPredict += delta / 2;
             }
-            if cOff < 0 {
-                return Err(ErrCorrupt());
-            }
-            self.info[idx].compressedOffset = cOff;
         }
+        Ok(())
+    }
+
+    // Load a binary index (with chunk headers). The remaining bytes are returned.
+    pub fn Load(&mut self, b: &[u8]) -> Result<Vec<u8>> {
+        let mut b = index_chunk_body(b)?;
+        let hasUncompressed = self.load_fields(&mut b)?;
+        self.load_uncompressed_offsets(&mut b, hasUncompressed)?;
+        self.load_compressed_offsets(&mut b)?;
         if b.len() < 4 + s2IndexTrailer.len() {
             return Err(errUnexpectedEOF());
         }
