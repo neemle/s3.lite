@@ -259,7 +259,7 @@ impl xlStorage {
                 continue;
             }
 
-            if let Err(err) = Access(&*s.host, &pathJoin(&[&volumeDir, &pathx::dir(partMetaPath), &format!("part.{}", partNumber)])) {
+            if let Err(err) = Access(&*s.host, &pathJoin(&[&volumeDir, &pathx::dir(partMetaPath), &format!("part.{partNumber}")])) {
                 parts[idx] = Some(Box::new(ObjectPartInfo {
                     Error: err.to_string(),
                     Number: partNumber,
@@ -340,7 +340,7 @@ fn globPaths(pattern: &str) -> Result<Vec<String>> {
         return Ok(Vec::new());
     }
     let opts = ::glob::MatchOptions { case_sensitive: true, require_literal_separator: true, require_literal_leading_dot: false };
-    let paths = ::glob::glob_with(pattern, opts).map_err(|e| anyhow!("syntax error in pattern: {}", e))?;
+    let paths = ::glob::glob_with(pattern, opts).map_err(|e| anyhow!("syntax error in pattern: {e}"))?;
     Ok(paths.flatten().map(|p| p.to_string_lossy().to_string()).collect())
 }
 
@@ -371,7 +371,7 @@ fn globStar(pattern: &str) -> Result<Vec<String>> {
         let mut seen = std::collections::HashSet::new();
         for m in &matches {
             let mut tree = Vec::new();
-            for p in globPaths(&format!("{}{}", m, part))? {
+            for p in globPaths(&format!("{m}{part}"))? {
                 treePaths(std::path::Path::new(&p), &mut tree);
             }
             hits.extend(tree.into_iter().filter(|t| seen.insert(t.clone())));

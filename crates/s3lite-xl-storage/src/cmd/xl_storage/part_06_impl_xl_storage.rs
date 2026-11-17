@@ -73,7 +73,7 @@ impl xlStorage {
             }
         }
 
-        if buf.len() == 0 {
+        if buf.is_empty() {
             if fi.VersionID != "" {
                 return Err(StorageError::FileVersionNotFound.into());
             }
@@ -115,7 +115,7 @@ impl xlStorage {
                 }
         }
 
-        if xlMeta.versions.len() != 0 {
+        if !xlMeta.versions.is_empty() {
             // xl.meta must still exist for other versions, dataDir is purged.
             let wbuf = xlMeta.AppendTo(metaDataPoolGet())?;
             // defer metaDataPoolPut(buf)
@@ -134,7 +134,7 @@ impl xlStorage {
     // Updates only metadata for a given version.
     pub async fn UpdateMetadata(&self, ctx: &Ctx, volume: &str, path: &str, fi: FileInfo, opts: UpdateMetadataOpts) -> Result<()> {
         let s = self;
-        if fi.Metadata.len() == 0 {
+        if fi.Metadata.is_empty() {
             return Err(RequestError::InvalidArgument.into());
         }
 
@@ -324,7 +324,7 @@ impl xlStorage {
             }
 
         let (buf, dmTime) = r?;
-        if buf.len() == 0 {
+        if buf.is_empty() {
             return Err(StorageError::FileNotFound.into());
         }
 
