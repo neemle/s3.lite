@@ -30,15 +30,15 @@ pub struct StorageHttp {
 }
 
 /// The authentication of a storage REST request: a valid token of the root credentials and a time within the skew.
-pub fn storageRequestValidate(authorization: &str, minioTime: &str) -> Result<()> {
+pub fn storageRequestValidate(authorization: &str, peerTime: &str) -> Result<()> {
     let Some(token) = bearer_token(authorization) else {
         return Err(AuthTokenError::NoAuthToken.into());
     };
     validateStorageRequestToken(&token)?;
-    let Ok(nanoTime) = minioTime.parse::<i64>() else {
+    let Ok(remoteNanos) = peerTime.parse::<i64>() else {
         return Err(AuthTokenError::MalformedAuth.into());
     };
-    let skew = Utc.timestamp_nanos(nanoTime).signed_duration_since(*UTCNow()).abs();
+    let skew = Utc.timestamp_nanos(remoteNanos).signed_duration_since(*UTCNow()).abs();
     if skew.to_std().unwrap_or(Duration::MAX) > DefaultSkewTime {
         return Err(AuthTokenError::SkewedAuthTime.into());
     }
