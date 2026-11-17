@@ -249,7 +249,7 @@ impl<Req: RoundTripper, Resp: RoundTripper> TypedStream<Req, Resp> {
             .ResultsAsync(move |b: Vec<u8>| {
                 let mut resp = newResp();
                 let un = resp.UnmarshalMsg(&b).map(|_| ());
-                let fut = if un.is_ok() { Some(next(resp)) } else { None };
+                let fut = un.is_ok().then(|| next(resp));
                 async move {
                     un?;
                     match fut {

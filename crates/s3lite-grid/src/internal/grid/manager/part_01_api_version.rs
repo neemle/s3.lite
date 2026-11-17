@@ -196,7 +196,7 @@ impl Manager {
                 // defer func() { ... recover() ... }()
                 let r = std::panic::AssertUnwindSafe(m.handleHTTP(req, authReq)).catch_unwind().await;
                 if debugPrint {
-                    println!("grid: Handler returning from: {} {}", method, url);
+                    println!("grid: Handler returning from: {method} {url}");
                 }
                 match r {
                     Ok(resp) => resp,
@@ -265,13 +265,13 @@ impl Manager {
         let mut conn = conn;
         // defer conn.Close() => dropped on return
         if debugPrint {
-            println!("grid: Upgraded request: {}", remoteAddr);
+            println!("grid: Upgraded request: {remoteAddr}");
         }
 
         let msg = match wsutil::ReadClientData(&mut conn).await {
             Ok((msg, _)) => msg,
             Err(err) => {
-                self.writeErr(&ctx, &remoteAddr, &mut conn, Some(anyhow!("reading connect: {}", err))).await;
+                self.writeErr(&ctx, &remoteAddr, &mut conn, Some(anyhow!("reading connect: {err}"))).await;
                 return;
             }
         };
@@ -281,7 +281,7 @@ impl Manager {
 
         let mut message_ = message::default();
         if let Err(err) = message_.parse(&msg) {
-            self.writeErr(&ctx, &remoteAddr, &mut conn, Some(anyhow!("error parsing grid connect: {}", err))).await;
+            self.writeErr(&ctx, &remoteAddr, &mut conn, Some(anyhow!("error parsing grid connect: {err}"))).await;
             return;
         }
         if message_.Op != OpConnect {
@@ -290,7 +290,7 @@ impl Manager {
         }
         let mut cReq = connectReq::default();
         if let Err(err) = cReq.UnmarshalMsg(message_.Payload.as_deref().unwrap_or(&[])) {
-            self.writeErr(&ctx, &remoteAddr, &mut conn, Some(anyhow!("error parsing connectReq: {}", err))).await;
+            self.writeErr(&ctx, &remoteAddr, &mut conn, Some(anyhow!("error parsing connectReq: {err}"))).await;
             return;
         }
         let remote = match self.targets.get(&cReq.Host) {
@@ -304,17 +304,17 @@ impl Manager {
             Ok(d) => d,
             Err(e) => e.duration(),
         };
-        if diff > Duration::from_secs(5 * 60) {
-            self.writeErr(&ctx, &remoteAddr, &mut conn, Some(anyhow!("time difference too large between servers: {:?}", diff))).await;
+        if diff > Duration::from_mins(5) {
+            self.writeErr(&ctx, &remoteAddr, &mut conn, Some(anyhow!("time difference too large between servers: {diff:?}"))).await;
             return;
         }
         if let Err(err) = (self.authToken)(&cReq.Token) {
-            self.writeErr(&ctx, &remoteAddr, &mut conn, Some(anyhow!("auth token: {}", err))).await;
+            self.writeErr(&ctx, &remoteAddr, &mut conn, Some(anyhow!("auth token: {err}"))).await;
             return;
         }
 
         if debugPrint {
-            println!("handler: Got Connect Req {:?}", cReq);
+            println!("handler: Got Connect Req {cReq:?}");
         }
         let r = remote.handleIncoming(ctx.clone(), &mut conn, cReq).await;
         self.writeErr(&ctx, &remoteAddr, &mut conn, r.err()).await;

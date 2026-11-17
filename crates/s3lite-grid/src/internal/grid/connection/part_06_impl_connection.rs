@@ -80,7 +80,7 @@ impl Connection {
                         None => { return; }
                         Some(v) => {
                             toSend = v;
-                            if toSend.len() == 0 {
+                            if toSend.is_empty() {
                                 continue;
                             }
                         }
@@ -127,12 +127,12 @@ impl Connection {
                     return;
                 }
             }
-            if queue.len() == 0 {
+            if queue.is_empty() {
                 // Send single message without merging.
                 let err = wsw.writeMessage(&mut buf, self.side, ws::OpBinary, &mut toSend);
                 if let Err(err) = err {
                     if !xnet::IsNetworkOrHostDown(&err, true) {
-                        gridLogIf(&ctx, anyhow!("ws writeMessage: {}", err));
+                        gridLogIf(&ctx, anyhow!("ws writeMessage: {err}"));
                     }
                     return;
                 }
@@ -155,7 +155,7 @@ impl Connection {
             merged = match m.MarshalMsg(std::mem::take(&mut merged)) {
                 Ok(v) => v,
                 Err(err) => {
-                    gridLogIf(&ctx, anyhow!("msg.MarshalMsg: {}", err));
+                    gridLogIf(&ctx, anyhow!("msg.MarshalMsg: {err}"));
                     return;
                 }
             };
@@ -171,7 +171,7 @@ impl Connection {
             let err = wsw.writeMessage(&mut buf, self.side, ws::OpBinary, &mut merged);
             if let Err(err) = err {
                 if !xnet::IsNetworkOrHostDown(&err, true) {
-                    gridLogIf(&ctx, anyhow!("ws writeMessage: {}", err));
+                    gridLogIf(&ctx, anyhow!("ws writeMessage: {err}"));
                 }
                 return;
             }
@@ -368,7 +368,7 @@ async fn runSingleHandler(c: &Arc<Connection>, ctx: &Ctx, handler: SingleHandler
         Ok(Err(rec)) => panicText(rec.as_ref()),
         Err(join) => join.to_string(),
     };
-    let err = NewRemoteErrString(&format!("handleMessages: panic recovered: {}", rec));
+    let err = NewRemoteErrString(&format!("handleMessages: panic recovered: {rec}"));
     if let Some(e) = &err {
         gridLogIf(ctx, anyhow::Error::new(e.clone()));
     }

@@ -41,7 +41,7 @@ pub const clientPingInterval: Duration = Duration::from_secs(15);
 
 // Deadline for single (non-streaming) requests to complete.
 // Used if no deadline is provided on context.
-pub const defaultSingleRequestTimeout: Duration = Duration::from_secs(60);
+pub const defaultSingleRequestTimeout: Duration = Duration::from_mins(1);
 
 // The byte buffer pool lives in s3lite-types (the type stems use it too); these are its Go names.
 pub use s3lite_types::cmd::byte_pool::{GetByteBuffer, GetByteBufferCap, PutByteBuffer, biggerBufMax, biggerBufMin, defaultBufferSize, maxBufferSize, minBufferSize};
@@ -214,7 +214,7 @@ async fn wsDialTLS(conn: NetConn, host: &str, cfg: Option<Arc<rustls::ClientConf
             Arc::new(rustls::ClientConfig::builder().with_root_certificates(roots).with_no_client_auth())
         }
     };
-    let name = rustls::pki_types::ServerName::try_from(host.to_string()).map_err(|e| anyhow!("tls: invalid server name {:?}: {}", host, e))?;
+    let name = rustls::pki_types::ServerName::try_from(host.to_string()).map_err(|e| anyhow!("tls: invalid server name {host:?}: {e}"))?;
     let tls = tokio_rustls::TlsConnector::from(cfg).connect(name, conn).await.map_err(crate::internal::http::goTlsConnectError)?;
     Ok(Box::new(tls))
 }

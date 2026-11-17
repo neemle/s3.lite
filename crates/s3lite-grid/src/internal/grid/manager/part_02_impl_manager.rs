@@ -27,7 +27,7 @@ impl Manager {
         }
 
         let mut hs = self.handlers.write();
-        if subroute.len() == 0 {
+        if subroute.is_empty() {
             if hs.hasAny(id) && !id.isTestHandler() {
                 return Err(anyhow!("handler {}: {}", id.String(), MuxProtoError::HandlerAlreadyExists));
             }

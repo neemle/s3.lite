@@ -216,7 +216,7 @@ impl muxClient {
         if msg.NotFound || msg.Err.is_some() {
             let mut err = anyhow!("remote terminated call");
             if let Some(e) = &msg.Err {
-                err = anyhow!("remove pong failed: {:?}", e);
+                err = anyhow!("remove pong failed: {e:?}");
             }
             self.addResponse(Response { Err: Some(err), Msg: None });
             return;

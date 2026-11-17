@@ -45,7 +45,7 @@ mod vm {
 
     // msgp.ArrayError
     pub fn ArrayError(wanted: u32, got: u32) -> Error {
-        anyhow!("msgp: wanted array of size {}; got {}", wanted, got)
+        anyhow!("msgp: wanted array of size {wanted}; got {got}")
     }
 
     pub fn AppendUint64(mut b: Vec<u8>, u: u64) -> Vec<u8> {
@@ -126,12 +126,12 @@ mod vm {
     }
     pub fn ReadMapHeaderBytes(b: &[u8]) -> Result<(u32, &[u8])> {
         let mut rd = b;
-        let n = rmp::decode::read_map_len(&mut rd).map_err(|e| anyhow!("msgp: {}", e))?;
+        let n = rmp::decode::read_map_len(&mut rd).map_err(|e| anyhow!("msgp: {e}"))?;
         Ok((bounded(n, 2, rd)?, rd))
     }
     pub fn ReadArrayHeaderBytes(b: &[u8]) -> Result<(u32, &[u8])> {
         let mut rd = b;
-        let n = rmp::decode::read_array_len(&mut rd).map_err(|e| anyhow!("msgp: {}", e))?;
+        let n = rmp::decode::read_array_len(&mut rd).map_err(|e| anyhow!("msgp: {e}"))?;
         Ok((bounded(n, 1, rd)?, rd))
     }
     // ReadMapKeyZC: a map key (str, bin accepted like tinylib) without copying.
@@ -141,7 +141,7 @@ mod vm {
             Ok(n) => n as usize,
             Err(_) => {
                 rd = b;
-                rmp::decode::read_bin_len(&mut rd).map_err(|e| anyhow!("msgp: {}", e))? as usize
+                rmp::decode::read_bin_len(&mut rd).map_err(|e| anyhow!("msgp: {e}"))? as usize
             }
         };
         if rd.len() < n {
@@ -154,7 +154,7 @@ mod vm {
     }
     pub fn ReadStringBytes(b: &[u8]) -> Result<(String, &[u8])> {
         let mut rd = b;
-        let n = rmp::decode::read_str_len(&mut rd).map_err(|e| anyhow!("msgp: {}", e))? as usize;
+        let n = rmp::decode::read_str_len(&mut rd).map_err(|e| anyhow!("msgp: {e}"))? as usize;
         if rd.len() < n {
             return Err(short());
         }
@@ -162,7 +162,7 @@ mod vm {
     }
     pub fn ReadBytesZC(b: &[u8]) -> Result<(&[u8], &[u8])> {
         let mut rd = b;
-        let n = rmp::decode::read_bin_len(&mut rd).map_err(|e| anyhow!("msgp: {}", e))? as usize;
+        let n = rmp::decode::read_bin_len(&mut rd).map_err(|e| anyhow!("msgp: {e}"))? as usize;
         if rd.len() < n {
             return Err(short());
         }
@@ -181,13 +181,13 @@ mod vm {
             None => Err(short()),
             Some(0xc3) => Ok((true, &b[1..])),
             Some(0xc2) => Ok((false, &b[1..])),
-            Some(o) => Err(anyhow!("msgp: attempted to decode type 0x{:02x} with method for bool", o)),
+            Some(o) => Err(anyhow!("msgp: attempted to decode type 0x{o:02x} with method for bool")),
         }
     }
     fn readUint<T: TryFrom<u64>>(b: &[u8]) -> Result<(T, &[u8])> {
         let mut rd = b;
-        let v: u64 = rmp::decode::read_int(&mut rd).map_err(|e| anyhow!("msgp: {}", e))?;
-        let t = T::try_from(v).map_err(|_| anyhow!("msgp: {} overflows the destination integer", v))?;
+        let v: u64 = rmp::decode::read_int(&mut rd).map_err(|e| anyhow!("msgp: {e}"))?;
+        let t = T::try_from(v).map_err(|_| anyhow!("msgp: {v} overflows the destination integer"))?;
         Ok((t, rd))
     }
     pub fn ReadUint64Bytes(b: &[u8]) -> Result<(u64, &[u8])> {
@@ -222,7 +222,7 @@ mod vm {
     // msgp.Skip: skip the next object (any type).
     pub fn Skip(b: &[u8]) -> Result<&[u8]> {
         let mut rd = b;
-        rmpv::decode::read_value(&mut rd).map_err(|e| anyhow!("msgp: {}", e))?;
+        rmpv::decode::read_value(&mut rd).map_err(|e| anyhow!("msgp: {e}"))?;
         Ok(rd)
     }
 }

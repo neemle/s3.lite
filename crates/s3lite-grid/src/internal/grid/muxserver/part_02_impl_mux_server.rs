@@ -103,7 +103,7 @@ impl muxServer {
             Err(r) => {
                 let r = panicText(r.as_ref());
                 gridLogIf(&ctx.clone(), anyhow!("grid handler ({:?}) panic: {}", msg.Handler, r));
-                let err = RemoteErr(format!("handler panic: {}", r));
+                let err = RemoteErr(format!("handler panic: {r}"));
                 handlerErr = Some(err);
             }
         }
@@ -143,9 +143,9 @@ impl muxServer {
         let cur = *self.RecvSeq.lock();
         if seq != cur {
             if debugPrint {
-                println!("expected sequence {}, got {}", cur, seq);
+                println!("expected sequence {cur}, got {seq}");
             }
-            self.disconnect(&format!("receive sequence number mismatch. want {}, got {}", cur, seq), false);
+            self.disconnect(&format!("receive sequence number mismatch. want {cur}, got {seq}"), false);
             return false;
         }
         *self.RecvSeq.lock() += 1;

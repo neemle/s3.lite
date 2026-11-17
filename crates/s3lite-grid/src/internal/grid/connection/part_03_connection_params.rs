@@ -207,7 +207,7 @@ pub trait IntoErr {
 }
 impl IntoErr for String {
     fn into_err(self) -> Error {
-        anyhow!("{}", self)
+        anyhow!("{self}")
     }
 }
 

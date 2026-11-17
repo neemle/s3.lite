@@ -66,7 +66,7 @@ pub fn newMuxStateless(ctx: &Ctx, msg: message, c: Arc<Connection>, handler: Sta
 pub fn newMuxStream(ctx: &Ctx, msg: message, c: Arc<Connection>, handler: StreamHandler) -> Arc<muxServer> {
     let ctx = ctx.clone();
     let ctx = setCaller(&ctx, Some(c.remote.clone()));
-    let ctx = if handler.Subroute.len() > 0 { setSubroute(&ctx, &handler.Subroute) } else { ctx };
+    let ctx = if !handler.Subroute.is_empty() { setSubroute(&ctx, &handler.Subroute) } else { ctx };
     let ctx = if msg.DeadlineMS > 0 {
         let d = Duration::from_millis(msg.DeadlineMS as u64) + *c.addDeadline.lock();
         ctx.with_timeout(d)

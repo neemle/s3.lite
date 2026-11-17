@@ -226,7 +226,7 @@ impl Connection {
                     // reports it as UnexpectedEof ("early eof").
                     let closed = err.chain().any(|e| s3lite_errkit::find::<_, std::io::Error>(&e).is_some_and(|io| wsutil::IsEOF(io) || io.kind() == std::io::ErrorKind::UnexpectedEof));
                     if !closed && !xnet::IsNetworkOrHostDown(&err, true) {
-                        gridLogIfNot(&ctx, anyhow!("ws read: {}", err), &["use of closed network connection", "EOF"]);
+                        gridLogIfNot(&ctx, anyhow!("ws read: {err}"), &["use of closed network connection", "EOF"]);
                     }
                     return;
                 }
@@ -250,7 +250,7 @@ impl Connection {
                 Ok(v) => v,
                 Err(err) => {
                     if !xnet::IsNetworkOrHostDown(&err, true) {
-                        gridLogIf(&ctx, anyhow!("ws parse package: {}", err));
+                        gridLogIf(&ctx, anyhow!("ws parse package: {err}"));
                     }
                     return;
                 }
@@ -275,7 +275,7 @@ impl Connection {
                     Ok(v) => v,
                     Err(err) => {
                         if !xnet::IsNetworkOrHostDown(&err, true) {
-                            gridLogIf(&ctx, anyhow!("ws read merged: {}", err));
+                            gridLogIf(&ctx, anyhow!("ws read merged: {err}"));
                         }
                         return;
                     }
@@ -287,7 +287,7 @@ impl Connection {
                     Ok((s, _)) => s,
                     Err(err) => {
                         if !xnet::IsNetworkOrHostDown(&err, true) {
-                            gridLogIf(&ctx, anyhow!("ws parse merged: {}", err));
+                            gridLogIf(&ctx, anyhow!("ws parse merged: {err}"));
                         }
                         return;
                     }
@@ -344,7 +344,7 @@ impl Connection {
         };
         if let Some(err) = err {
             if !xnet::IsNetworkOrHostDown(&err, true) {
-                gridLogIf(ctx, anyhow!("ws write: {}", err));
+                gridLogIf(ctx, anyhow!("ws write: {err}"));
             }
             return false;
         }

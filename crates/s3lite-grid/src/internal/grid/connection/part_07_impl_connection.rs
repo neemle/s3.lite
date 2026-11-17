@@ -210,7 +210,7 @@ impl Connection {
     pub async fn deleteMux(&self, incoming: bool, muxID: u64) {
         if incoming {
             if debugPrint {
-                println!("deleteMux: disconnect incoming mux {}", muxID);
+                println!("deleteMux: disconnect incoming mux {muxID}");
             }
             let (v, loaded) = self.inStream.LoadAndDelete(&muxID);
             if loaded
@@ -220,7 +220,7 @@ impl Connection {
                 }
         } else {
             if debugPrint {
-                println!("deleteMux: disconnect outgoing mux {}", muxID);
+                println!("deleteMux: disconnect outgoing mux {muxID}");
             }
             let (v, loaded) = self.outgoing.LoadAndDelete(&muxID);
             if loaded
@@ -311,7 +311,7 @@ impl Connection {
             }
             debugSetConnPingDuration => {
                 let mut g = self.connMu.lock();
-                g.connPingInterval = match args.get(0) {
+                g.connPingInterval = match args.first() {
                     Some(DebugArg::Duration(d)) => *d,
                     _ => Duration::ZERO,
                 };
@@ -321,20 +321,20 @@ impl Connection {
             }
             debugSetClientPingDuration => {
                 let mut g = self.connMu.lock();
-                g.clientPingInterval = match args.get(0) {
+                g.clientPingInterval = match args.first() {
                     Some(DebugArg::Duration(d)) => *d,
                     _ => Duration::ZERO,
                 };
             }
             debugAddToDeadline => {
-                *self.addDeadline.lock() = match args.get(0) {
+                *self.addDeadline.lock() = match args.first() {
                     Some(DebugArg::Duration(d)) => *d,
                     _ => Duration::ZERO,
                 };
             }
             debugIsOutgoingClosed => {
                 // params: muxID uint64, isClosed func(bool)
-                let muxID = match args.get(0) {
+                let muxID = match args.first() {
                     Some(DebugArg::U64(v)) => *v,
                     _ => 0,
                 };
@@ -354,7 +354,7 @@ impl Connection {
             }
             debugBlockInboundMessages => {
                 let mut g = self.connMu.lock();
-                if let Some(DebugArg::Chan(a)) = args.get(0) {
+                if let Some(DebugArg::Chan(a)) = args.first() {
                     g.blockMessages = Some(a.clone());
                 }
             }

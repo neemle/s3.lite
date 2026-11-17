@@ -371,7 +371,7 @@ impl subHandlerID {
 
     // (Go: nil receiver returns "")
     pub fn String(&self) -> String {
-        self.0.iter().map(|b| format!("{:02x}", b)).collect::<String>()
+        self.0.iter().map(|b| format!("{b:02x}")).collect::<String>()
     }
 }
 

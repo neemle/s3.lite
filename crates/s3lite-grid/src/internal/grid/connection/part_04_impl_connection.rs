@@ -301,7 +301,7 @@ impl Connection {
     pub async fn receive(&self, conn: &mut NetConn, r: &mut dyn receiver) -> Result<()> {
         let (b, op) = wsutil::ReadData(conn, self.side).await?;
         if op != ws::OpBinary {
-            return Err(anyhow!("unexpected connect response type {:?}", op));
+            return Err(anyhow!("unexpected connect response type {op:?}"));
         }
         if let Some(f) = &self.incomingBytes {
             f(b.len() as i64);
@@ -331,7 +331,7 @@ impl Connection {
         if req.Host != self.Remote {
             let err = anyhow!("expected remote '{}', got '{}'", self.Remote, req.Host);
             if debugPrint {
-                println!("{}", err);
+                println!("{err}");
             }
             return Err(err);
         }
