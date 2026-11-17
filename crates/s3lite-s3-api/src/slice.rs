@@ -19,6 +19,8 @@ const NOT_YET: [&str; 7] = [
 /// What stays on the old router even for the operations that serve SSE, tagging, object lock and the replication sentinels
 /// themselves (the write pipeline): copies and the snowball extract.
 const OLD_ROUTER_ONLY: [&str; 1] = ["x-amz-snowball"];
+/// The header of the snowball extract (`PutObjectsSnowball`, batch replicate): the old router unpacks the tar only when it is `true`.
+const SNOWBALL_EXTRACT: &str = "x-amz-meta-snowball-auto-extract";
 /// The sub-resources of an object that GetObject and HeadObject do not serve (tagging, ACL, retention, legal hold, lambda,
 /// torrent, parts listing, select); any other query parameter is ignored by a read, like S3 does.
 const OBJECT_SUBRESOURCES: [&str; 8] = ["acl", "tagging", "retention", "legal-hold", "lambdaArn", "torrent", "uploadId", "select"];
@@ -62,10 +64,12 @@ fn is_write(m: &Method, keys: &HashSet<String>) -> bool {
 }
 
 fn carries_old_router_only(h: &HeaderMap) -> bool {
-    h.keys().any(|k| {
-        let n = k.as_str();
-        OLD_ROUTER_ONLY.iter().any(|p| n.starts_with(p))
-    })
+    let extract = h.get(SNOWBALL_EXTRACT).is_some_and(|v| v.as_bytes() == b"true");
+    extract
+        || h.keys().any(|k| {
+            let n = k.as_str();
+            OLD_ROUTER_ONLY.iter().any(|p| n.starts_with(p))
+        })
 }
 
 fn carries_unported_feature(m: &Method, keys: &HashSet<String>, h: &HeaderMap) -> bool {
@@ -154,4 +158,33 @@ fn is_form_upload(h: &HeaderMap) -> bool {
     h.get(http::header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
         .is_some_and(|v| v.trim_start().to_ascii_lowercase().starts_with("multipart/form-data"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn put_with(header: Option<(&'static str, &'static str)>) -> bool {
+        let mut h = HeaderMap::new();
+        if let Some((k, v)) = header {
+            h.insert(k, v.parse().unwrap());
+        }
+        claims(&Method::PUT, &"/bucket/snowball.tar".parse().unwrap(), &h)
+    }
+
+    #[test]
+    fn a_plain_put_object_is_served_by_s3s() {
+        assert!(put_with(None));
+    }
+
+    #[test]
+    fn the_snowball_extract_put_stays_on_the_old_router() {
+        assert!(!put_with(Some((SNOWBALL_EXTRACT, "true"))));
+        assert!(!put_with(Some(("x-amz-snowball-extract", "true"))));
+    }
+
+    #[test]
+    fn an_extract_header_that_is_not_true_is_an_ordinary_put() {
+        assert!(put_with(Some((SNOWBALL_EXTRACT, "false"))));
+    }
 }
