@@ -19,7 +19,7 @@ pub trait TargetIDSetExt {
 impl TargetIDSetExt for TargetIDSet {
     // IsEmpty returns true if the set is empty.
     fn IsEmpty(&self) -> bool {
-        self.len() == 0
+        self.is_empty()
     }
 
     // Clone - returns copy of this set.

@@ -162,7 +162,7 @@ impl WebhookTarget {
         let objectName = crate::pkg::url::QueryUnescape(&eventData.S3.Object.Key)?;
         let key = format!("{}{}{}", eventData.S3.Bucket.Name, "/", objectName);
 
-        let data = serde_json::to_vec(&event::Log { EventName: eventData.EventName.clone(), Key: key, Records: vec![eventData.clone()] })?;
+        let data = serde_json::to_vec(&event::Log { EventName: eventData.EventName.clone(), Key: key, Records: vec![eventData] })?;
 
         // TODO(port): http.NewRequest + httpClient.Do is async in reqwest; using blocking bridge
         let client = self.httpClient.read().clone().unwrap();
@@ -249,7 +249,7 @@ impl WebhookTarget {
             let manager = crate::pkg::certs::NewManager(&Ctx::background(), &args.ClientCert, &args.ClientKey, crate::internal::config::LoadX509KeyPair)?;
             manager.ReloadOnSignal(libc::SIGHUP); // allow reloads upon SIGHUP
             let getCert: crate::internal::http::GetClientCertificateFunc = {
-                let m = manager.clone();
+                let m = manager;
                 Arc::new(move || m.GetClientCertificate())
             };
             // A reqwest::Client cannot be re-configured once built, so a client with the same client-certificate
@@ -281,7 +281,7 @@ pub fn NewWebhookTarget(ctx: tokio_util::sync::CancellationToken, id: &str, args
         let qs = store::NewQueueStore::<event::Event>(&queueDir.to_string_lossy(), args.QueueLimit, event::StoreExtension);
         if let Err(err) = qs.Open() {
             cancel.cancel();
-            return Err(anyhow!("unable to initialize the queue store of Webhook `{}`: {}", id, err));
+            return Err(anyhow!("unable to initialize the queue store of Webhook `{id}`: {err}"));
         }
         queueStore = Some(Arc::new(qs));
     }
@@ -295,7 +295,7 @@ pub fn NewWebhookTarget(ctx: tokio_util::sync::CancellationToken, id: &str, args
         httpClient: parking_lot::RwLock::new(None),
         store: queueStore,
         cancel,
-        cancelCh: ctx.clone(),
+        cancelCh: ctx,
         addr: String::new(),
     };
 
@@ -304,8 +304,7 @@ pub fn NewWebhookTarget(ctx: tokio_util::sync::CancellationToken, id: &str, args
     // net.SplitHostPort(args.Endpoint.Host) -> "missing port in address"
     let missingPort = crate::pkg::net::SplitHostPort(&args.Endpoint.Host)
         .err()
-        .map(|e| e.to_string().contains("missing port in address"))
-        .unwrap_or(false);
+        .is_some_and(|e| e.to_string().contains("missing port in address"));
     if missingPort {
         match args.Endpoint.Scheme.to_lowercase().as_str() {
             "http" => {

@@ -65,9 +65,8 @@ pub(super) fn mysqlFmt(tmpl: &str, table: &str) -> String {
 // mysql.ParseDSN: [user[:password]@][net[(addr)]]/dbname[?param1=value1&...]
 #[cfg(feature = "mysql")]
 pub fn mysqlParseDSN(dsn: &str) -> Result<::mysql::Opts> {
-    let slash = match dsn.rfind('/') {
-        Some(i) => i,
-        None => return Err(anyhow!("invalid DSN: missing the slash separating the database name")),
+    let Some(slash) = dsn.rfind('/') else {
+        return Err(anyhow!("invalid DSN: missing the slash separating the database name"));
     };
     let (left, rest) = (&dsn[..slash], &dsn[slash + 1..]);
     let (dbname, _params) = match rest.find('?') {

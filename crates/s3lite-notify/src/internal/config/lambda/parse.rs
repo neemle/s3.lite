@@ -121,32 +121,29 @@ pub static DefaultWebhookKVS: LazyLock<KVS> = LazyLock::new(|| {
         },
         KV {
             Key: target::WebhookEndpoint.to_string(),
-            Value: "".to_string(),
+            Value: String::new(),
             ..Default::default()
         },
         KV {
             Key: target::WebhookAuthToken.to_string(),
-            Value: "".to_string(),
+            Value: String::new(),
             ..Default::default()
         },
         KV {
             Key: target::WebhookClientCert.to_string(),
-            Value: "".to_string(),
+            Value: String::new(),
             ..Default::default()
         },
         KV {
             Key: target::WebhookClientKey.to_string(),
-            Value: "".to_string(),
+            Value: String::new(),
             ..Default::default()
         },
     ])
 });
 
 pub fn checkValidLambdaKeysForSubSys(subSys: &str, tgt: &HashMap<String, KVS>) -> Result<()> {
-    let validKVS = match DefaultLambdaKVS.get(subSys) {
-        Some(v) => v,
-        None => return Ok(()),
-    };
+    let Some(validKVS) = DefaultLambdaKVS.get(subSys) else { return Ok(()) };
     for (tname, kv) in tgt.iter() {
         let mut subSysTarget = subSys.to_string();
         if tname != config::Default {

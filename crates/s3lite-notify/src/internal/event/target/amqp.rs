@@ -52,7 +52,7 @@ fn amqpURIString(scheme: &str, host: &str, port: i64, username: &str, password: 
     if scheme.is_empty() && host.is_empty() {
         return String::new(); // the zero URI of a target that was never configured
     }
-    let Ok(mut u) = url::Url::parse(&format!("{}://{}", scheme, host)) else {
+    let Ok(mut u) = url::Url::parse(&format!("{scheme}://{host}")) else {
         return String::new();
     };
     if username != "guest" || password != "guest" {
@@ -176,7 +176,7 @@ impl AMQPArgs {
         }
         // amqp091.ParseURI(a.URL.String())
         #[cfg(feature = "amqp")]
-        lapin::uri::AMQPUri::from_str(&self.URL).map_err(|e| anyhow!("{}", e))?;
+        lapin::uri::AMQPUri::from_str(&self.URL).map_err(|e| anyhow!("{e}"))?;
         #[cfg(not(feature = "amqp"))]
         validateAmqpURLWithoutClient(&self.URL)?;
         if self.QueueDir != ""
@@ -425,7 +425,7 @@ pub fn NewAMQPTarget(id: &str, args: AMQPArgs, loggerOnce: logger::LogOnce) -> R
         let queueDir = Path::new(&args.QueueDir).join(format!("{}{}{}", storePrefix, "-amqp-", id));
         let qs = store::NewQueueStore::<event::Event>(&queueDir.to_string_lossy(), args.QueueLimit, event::StoreExtension);
         if let Err(err) = qs.Open() {
-            return Err(anyhow!("unable to initialize the queue store of AMQP `{}`: {}", id, err));
+            return Err(anyhow!("unable to initialize the queue store of AMQP `{id}`: {err}"));
         }
         queueStore = Some(Arc::new(qs));
     }

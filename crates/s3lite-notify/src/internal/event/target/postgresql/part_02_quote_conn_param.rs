@@ -55,7 +55,7 @@ pub fn NewPostgreSQLTarget(id: &str, args: PostgreSQLArgs, loggerOnce: logger::L
         let queueDir = Path::new(&args.QueueDir).join(format!("{}{}{}", storePrefix, "-postgresql-", id));
         let qs = store::NewQueueStore::<event::Event>(&queueDir.to_string_lossy(), args.QueueLimit, event::StoreExtension);
         if let Err(err) = qs.Open() {
-            return Err(anyhow!("unable to initialize the queue store of PostgreSQL `{}`: {}", id, err));
+            return Err(anyhow!("unable to initialize the queue store of PostgreSQL `{id}`: {err}"));
         }
         queueStore = Some(Arc::new(qs));
     }

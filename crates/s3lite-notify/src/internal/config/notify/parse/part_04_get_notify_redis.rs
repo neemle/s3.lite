@@ -275,7 +275,7 @@ pub(super) fn amqp091_ParseURI(uri: &str) -> Result<target::AmqpURI> {
         }
         out.push('@');
     }
-    out.push_str(&format!("{}:{}", host, port));
+    out.push_str(&format!("{host}:{port}"));
     out.push_str(if u.path().is_empty() { "/" } else { u.path() });
     if let Some(q) = u.query() {
         out.push('?');

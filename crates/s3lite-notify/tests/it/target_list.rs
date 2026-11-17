@@ -60,7 +60,7 @@ fn the_list_answers_the_bucket_rules_lookup_question() {
     l.Add(as_targets(&[&FakeTarget::new("7")])).unwrap();
     assert!(TargetLookup::Exists(&*l, &tid("7", "fake")));
     assert!(!TargetLookup::Exists(&*l, &tid("8", "fake")));
-    let l2 = l.clone();
+    let l2 = l;
     assert!(TargetLookup::Exists(&l2, &tid("7", "fake")), "an Arc of the list is a lookup too");
 }
 

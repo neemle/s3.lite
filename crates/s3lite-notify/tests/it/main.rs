@@ -3,7 +3,7 @@
 //! The environment and the logger registry are process-global, so tests that read configuration take the gate of
 //! `common::clean()` first. HTTP-backed tests run on a multi-thread runtime (the targets bridge their async clients
 //! with `block_on`).
-#![allow(clippy::cognitive_complexity)] // assertion tables: every assert! macro counts as a branch
+#![expect(clippy::cognitive_complexity, reason = "assertion tables: every assert! macro counts as a branch")]
 mod args_validation;
 mod common;
 mod config_parse;

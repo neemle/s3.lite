@@ -37,7 +37,7 @@ impl NATSTarget {
         let mut connErr: Option<Error> = None;
         if self.args.Streaming.Enable {
             let mut stanConn = self.stanConn.lock().unwrap();
-            if stanConn.is_none() || stanConn.as_ref().unwrap().NatsConn().is_none() {
+            if stanConn.as_ref().is_none_or(|c| c.NatsConn().is_none()) {
                 match self.args.connectStan() {
                     Ok(c) => *stanConn = Some(Arc::new(c)),
                     Err(e) => {
@@ -221,7 +221,7 @@ pub fn NewNATSTarget(id: &str, args: NATSArgs, loggerOnce: logger::LogOnce) -> R
         let queueDir = Path::new(&args.QueueDir).join(format!("{}{}{}", storePrefix, "-nats-", id));
         let qs = store::NewQueueStore::<event::Event>(&queueDir.to_string_lossy(), args.QueueLimit, event::StoreExtension);
         if let Err(err) = qs.Open() {
-            return Err(anyhow!("unable to initialize the queue store of NATS `{}`: {}", id, err));
+            return Err(anyhow!("unable to initialize the queue store of NATS `{id}`: {err}"));
         }
         queueStore = Some(Arc::new(qs));
     }

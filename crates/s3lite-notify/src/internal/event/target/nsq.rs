@@ -108,7 +108,7 @@ impl NSQProducer {
             return Ok(());
         }
         let mut c = std::net::TcpStream::connect(&self.addr)?;
-        c.set_read_timeout(Some(Duration::from_secs(60)))?;
+        c.set_read_timeout(Some(Duration::from_mins(1)))?;
         c.set_write_timeout(Some(Duration::from_secs(1)))?;
         c.write_all(b"  V2")?;
         *g = Some(c);
@@ -136,7 +136,7 @@ impl NSQProducer {
         let r = (|| -> std::io::Result<Result<()>> {
             let c = g.as_mut().unwrap();
             let mut buf: Vec<u8> = Vec::new();
-            buf.extend_from_slice(format!("PUB {}\n", topic).as_bytes());
+            buf.extend_from_slice(format!("PUB {topic}\n").as_bytes());
             buf.extend_from_slice(&(body.len() as u32).to_be_bytes());
             buf.extend_from_slice(body);
             c.write_all(&buf)?;
@@ -334,7 +334,7 @@ pub fn NewNSQTarget(id: &str, args: NSQArgs, loggerOnce: logger::LogOnce) -> Res
         let queueDir = Path::new(&args.QueueDir).join(format!("{}{}{}", storePrefix, "-nsq-", id));
         let qs = store::NewQueueStore::<event::Event>(&queueDir.to_string_lossy(), args.QueueLimit, event::StoreExtension);
         if let Err(err) = qs.Open() {
-            return Err(anyhow!("unable to initialize the queue store of NSQ `{}`: {}", id, err));
+            return Err(anyhow!("unable to initialize the queue store of NSQ `{id}`: {err}"));
         }
         queueStore = Some(Arc::new(qs));
     }

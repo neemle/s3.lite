@@ -88,7 +88,7 @@ fn pbParse(mut b: &[u8]) -> Result<Vec<(u32, u64, Vec<u8>)>> {
                 }
                 b = &b[4..];
             }
-            w => return Err(anyhow!("stan: unsupported protobuf wire type {}", w)),
+            w => return Err(anyhow!("stan: unsupported protobuf wire type {w}")),
         }
     }
     Ok(out)
@@ -148,7 +148,7 @@ impl StanConn {
     async fn connectAsync(nc: NatsConn, clusterID: &str, clientID: &str, maxPubAcksInflight: i32) -> Result<StanConn> {
         let connID = uuid::Uuid::new_v4().to_string().into_bytes();
         let hbInbox = nc.new_inbox();
-        let mut hb = nc.subscribe(hbInbox.clone()).await.map_err(|e| anyhow!("stan: {}", e))?;
+        let mut hb = nc.subscribe(hbInbox.clone()).await.map_err(|e| anyhow!("stan: {e}"))?;
         let hbClient = nc.clone();
         let hbTask = tokio::spawn(async move {
             while let Some(m) = hb.next().await {
@@ -158,24 +158,24 @@ impl StanConn {
             }
         });
         let req = encodeConnectRequest(clientID, &hbInbox, &connID, stanDefaultPingInterval, stanDefaultPingMaxOut);
-        let subject = format!("{}.{}", stanDefaultDiscoverPrefix, clusterID);
+        let subject = format!("{stanDefaultDiscoverPrefix}.{clusterID}");
         let resp = tokio::time::timeout(stanDefaultConnectWait, nc.request(subject, req.into())).await;
         let resp = match resp {
             Ok(Ok(m)) => m,
             Ok(Err(e)) => {
                 hbTask.abort();
-                return Err(anyhow!("stan: connect request failed: {} (nats: no responders / bad cluster id?)", e));
+                return Err(anyhow!("stan: connect request failed: {e} (nats: no responders / bad cluster id?)"));
             }
             Err(_) => {
                 hbTask.abort();
-                return Err(anyhow!("stan: connect request timeout (cluster id {:?})", clusterID));
+                return Err(anyhow!("stan: connect request timeout (cluster id {clusterID:?})"));
             }
         };
         let f = pbParse(&resp.payload)?;
         let errStr = pbString(&f, 5);
         if !errStr.is_empty() {
             hbTask.abort();
-            return Err(anyhow!("stan: {}", errStr));
+            return Err(anyhow!("stan: {errStr}"));
         }
         let pingRequests = pbString(&f, 7);
         let mut tasks = vec![hbTask];
@@ -222,11 +222,11 @@ impl StanConn {
         let f = pbParse(payload)?;
         let e = pbString(&f, 2);
         if !e.is_empty() {
-            return Err(anyhow!("stan: {}", e));
+            return Err(anyhow!("stan: {e}"));
         }
         let g = pbString(&f, 1);
         if g != guid {
-            return Err(anyhow!("stan: unexpected publish ack guid {:?}", g));
+            return Err(anyhow!("stan: unexpected publish ack guid {g:?}"));
         }
         Ok(())
     }
@@ -247,17 +247,17 @@ impl StanConn {
         let ackWait = self.ackWait;
         let g = guid.clone();
         // MaxPubAcksInflight: block the publisher while too many acks are outstanding.
-        let permit = natsBlock(sem.acquire_owned()).map_err(|e| anyhow!("stan: {}", e))?;
+        let permit = natsBlock(sem.acquire_owned()).map_err(|e| anyhow!("stan: {e}"))?;
         tokio::spawn(async move {
             let _permit = permit;
             match tokio::time::timeout(ackWait, nc.request(subj, msg)).await {
                 Ok(Ok(m)) => {
                     if let Err(e) = StanConn::checkAck(&g, &m.payload) {
-                        eprintln!("stan: async publish {} failed: {}", g, e);
+                        eprintln!("stan: async publish {g} failed: {e}");
                     }
                 }
-                Ok(Err(e)) => eprintln!("stan: async publish {} failed: {}", g, e),
-                Err(_) => eprintln!("stan: async publish {} timed out", g),
+                Ok(Err(e)) => eprintln!("stan: async publish {g} failed: {e}"),
+                Err(_) => eprintln!("stan: async publish {g} timed out"),
             }
         });
         Ok(guid)
@@ -271,7 +271,7 @@ impl StanConn {
         let resp = natsBlock(async move { tokio::time::timeout(ackWait, nc.request(subj, msg)).await });
         match resp {
             Ok(Ok(m)) => Self::checkAck(&guid, &m.payload),
-            Ok(Err(e)) => Err(anyhow!("stan: publish failed: {}", e)),
+            Ok(Err(e)) => Err(anyhow!("stan: publish failed: {e}")),
             Err(_) => Err(anyhow!("stan: publish ack timeout")),
         }
     }
@@ -297,10 +297,10 @@ impl StanConn {
                 if e.is_empty() {
                     Ok(())
                 } else {
-                    Err(anyhow!("stan: {}", e))
+                    Err(anyhow!("stan: {e}"))
                 }
             }
-            Ok(Err(e)) => Err(anyhow!("stan: close failed: {}", e)),
+            Ok(Err(e)) => Err(anyhow!("stan: close failed: {e}")),
             Err(_) => Err(anyhow!("stan: close timeout")),
         }
     }

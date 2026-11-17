@@ -264,7 +264,7 @@ impl TargetList {
         std::thread::scope(|wg| {
             for id in targetIDset.iter() {
                 let target = match self.get(id) {
-                    Some(t) => t,
+                    Some(target) => target,
                     None => continue,
                 };
                 let event = &event;
@@ -308,7 +308,7 @@ impl TargetList {
             Ok(()) => {}
             Err(_) => {
                 self.eventsSkipped.fetch_add(1, Ordering::SeqCst);
-                let err = anyhow!("concurrent target notifications exceeded {}, configured notification target is too slow to accept events for the incoming request rate", maxConcurrentAsyncSend);
+                let err = anyhow!("concurrent target notifications exceeded {maxConcurrentAsyncSend}, configured notification target is too slow to accept events for the incoming request rate");
                 for id in targetIDset.iter() {
                     let mut reqInfo = logger::ReqInfo::default();
                     reqInfo.AppendTags("targetID", &id.String());

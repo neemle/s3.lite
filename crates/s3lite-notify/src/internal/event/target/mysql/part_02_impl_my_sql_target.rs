@@ -32,10 +32,7 @@ impl MySQLTarget {
 
     // db.Ping()
     pub(super) fn dbPing(&self) -> Result<()> {
-        let pool = match self.db.lock().unwrap().clone() {
-            Some(p) => p,
-            None => return Err(anyhow!("sql: database is closed")),
-        };
+        let Some(pool) = self.db.lock().unwrap().clone() else { return Err(anyhow!("sql: database is closed")) };
         let mut conn = pool.get_conn()?;
         conn.as_mut().ping()?;
         Ok(())
@@ -43,10 +40,7 @@ impl MySQLTarget {
 
     // db.Exec(query, params...)
     pub(super) fn dbExec<P: Into<::mysql::params::Params>>(&self, query: &str, params: P) -> Result<()> {
-        let pool = match self.db.lock().unwrap().clone() {
-            Some(p) => p,
-            None => return Err(anyhow!("sql: database is closed")),
-        };
+        let Some(pool) = self.db.lock().unwrap().clone() else { return Err(anyhow!("sql: database is closed")) };
         let mut conn = pool.get_conn()?;
         conn.exec_drop(query, params)?;
         Ok(())
@@ -267,7 +261,7 @@ pub fn NewMySQLTarget(id: &str, args: MySQLArgs, loggerOnce: logger::LogOnce) ->
         let queueDir = Path::new(&args.QueueDir).join(format!("{}{}{}", storePrefix, "-mysql-", id));
         let qs = store::NewQueueStore::<event::Event>(&queueDir.to_string_lossy(), args.QueueLimit, event::StoreExtension);
         if let Err(err) = qs.Open() {
-            return Err(anyhow!("unable to initialize the queue store of MySQL `{}`: {}", id, err));
+            return Err(anyhow!("unable to initialize the queue store of MySQL `{id}`: {err}"));
         }
         queueStore = Some(Arc::new(qs));
     }
@@ -284,7 +278,7 @@ pub fn NewMySQLTarget(id: &str, args: MySQLArgs, loggerOnce: logger::LogOnce) ->
             }
             dsn += "@";
         }
-        dsn += &format!("tcp({})", addr);
+        dsn += &format!("tcp({addr})");
         dsn += "/";
         dsn += &args.Database;
 

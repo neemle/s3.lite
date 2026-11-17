@@ -106,10 +106,7 @@ impl RedisPool {
         }
         loop {
             let cand = self.idle.lock().unwrap().pop();
-            let (mut conn, lastUsed) = match cand {
-                Some(c) => c,
-                None => return (self.Dial)(),
-            };
+            let Some((mut conn, lastUsed)) = cand else { return (self.Dial)() };
             if self.IdleTimeout > Duration::ZERO && lastUsed + self.IdleTimeout < SystemTime::now() {
                 continue; // stale, dropped (closed)
             }
@@ -174,7 +171,7 @@ impl RedisArgs {
             }
 
             if typeAvailable != expectedType {
-                return Err(anyhow!("expected type {} does not match with available type {}", expectedType, typeAvailable));
+                return Err(anyhow!("expected type {expectedType} does not match with available type {typeAvailable}"));
             }
         }
 
@@ -265,7 +262,7 @@ impl RedisTarget {
         }
 
         if self.args.Format == event::AccessFormat {
-            let data = serde_json::to_vec(&vec![RedisAccessEvent { Event: vec![eventData.clone()], EventTime: eventData.EventTime.clone() }])?;
+            let data = serde_json::to_vec(&vec![RedisAccessEvent { Event: vec![eventData.clone()], EventTime: eventData.EventTime }])?;
             ::redis::cmd("RPUSH").arg(&self.args.Key).arg(data).query::<()>(&mut conn)?;
         }
 
@@ -368,7 +365,7 @@ pub fn NewRedisTarget(id: &str, args: RedisArgs, loggerOnce: logger::LogOnce) ->
         let queueDir = Path::new(&args.QueueDir).join(format!("{}{}{}", storePrefix, "-redis-", id));
         let qs = store::NewQueueStore::<event::Event>(&queueDir.to_string_lossy(), args.QueueLimit, event::StoreExtension);
         if let Err(err) = qs.Open() {
-            return Err(anyhow!("unable to initialize the queue store of Redis `{}`: {}", id, err));
+            return Err(anyhow!("unable to initialize the queue store of Redis `{id}`: {err}"));
         }
         queueStore = Some(Arc::new(qs));
     }
@@ -376,7 +373,7 @@ pub fn NewRedisTarget(id: &str, args: RedisArgs, loggerOnce: logger::LogOnce) ->
     let args2 = args.clone();
     let pool = RedisPool::New(
         3,
-        Duration::from_secs(2 * 60),
+        Duration::from_mins(2),
         Box::new(move || {
             // TODO(port): redis.Dial("tcp", addr)
             let client = ::redis::Client::open(format!("redis://{}", args2.Addr.String()))?;
@@ -474,10 +471,10 @@ mod pool_tests {
         let d = dials.clone();
         let pool = RedisPool::New(
             1,
-            Duration::from_secs(60),
+            Duration::from_mins(1),
             Box::new(move || {
                 d.fetch_add(1, Ordering::SeqCst);
-                Ok(::redis::Client::open(format!("redis://127.0.0.1:{}", port))?.get_connection()?)
+                Ok(::redis::Client::open(format!("redis://127.0.0.1:{port}"))?.get_connection()?)
             }),
             Box::new(|c: &mut RedisConn, _t: SystemTime| {
                 ::redis::cmd("PING").query::<()>(c)?;

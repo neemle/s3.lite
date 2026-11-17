@@ -106,7 +106,7 @@ impl TargetList {
     pub fn Empty(&self) -> bool {
         let list = self.targets.read();
 
-        list.len() == 0
+        list.is_empty()
     }
 
     // List - returns available target IDs.
@@ -149,7 +149,7 @@ impl TargetList {
         let list = self.targets.read();
         t.TargetStats = HashMap::with_capacity(list.len());
         for (id, target) in list.iter() {
-            t.TargetStats.insert(id.String().replace(":", "_"), target.Stat());
+            t.TargetStats.insert(id.String().replace(':', "_"), target.Stat());
         }
         t
     }

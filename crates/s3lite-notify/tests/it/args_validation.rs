@@ -111,7 +111,7 @@ fn mysql() {
     assert_eq!(msg(MySQLArgs { Port: "abc".into(), ..ok.clone() }.Validate()), "invalid port");
     assert_eq!(msg(MySQLArgs { Database: String::new(), ..ok.clone() }.Validate()), "database unspecified");
     assert_eq!(msg(MySQLArgs { QueueDir: "rel".into(), ..ok.clone() }.Validate()), "queueDir path should be absolute");
-    assert_eq!(msg(MySQLArgs { MaxOpenConnections: -1, ..ok.clone() }.Validate()), "maxOpenConnections cannot be less than zero");
+    assert_eq!(msg(MySQLArgs { MaxOpenConnections: -1, ..ok }.Validate()), "maxOpenConnections cannot be less than zero");
     // With a DSN the discrete connection fields are not needed.
     MySQLArgs { Enable: true, Table: "events".into(), DSN: "user:pw@tcp(db.test:3306)/events".into(), ..Default::default() }.Validate().unwrap();
     assert_eq!(msg(MySQLArgs { Enable: true, Table: "events".into(), DSN: "no-database-part".into(), ..Default::default() }.Validate()), "invalid DSN: missing the slash separating the database name");
@@ -156,7 +156,7 @@ fn postgresql() {
     assert_eq!(msg(PostgreSQLArgs { Port: "x".into(), ..ok.clone() }.Validate()), "invalid port");
     assert_eq!(msg(PostgreSQLArgs { Database: String::new(), ..ok.clone() }.Validate()), "database unspecified");
     assert_eq!(msg(PostgreSQLArgs { QueueDir: "rel".into(), ..ok.clone() }.Validate()), "queueDir path should be absolute");
-    assert_eq!(msg(PostgreSQLArgs { MaxOpenConnections: -2, ..ok.clone() }.Validate()), "maxOpenConnections cannot be less than zero");
+    assert_eq!(msg(PostgreSQLArgs { MaxOpenConnections: -2, ..ok }.Validate()), "maxOpenConnections cannot be less than zero");
     // A connection string replaces the discrete fields (it is not parsed before connecting).
     PostgreSQLArgs { Enable: true, Table: "events".into(), ConnectionString: "host=db.test dbname=x".into(), ..Default::default() }.Validate().unwrap();
 }

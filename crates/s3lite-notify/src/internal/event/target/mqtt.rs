@@ -234,7 +234,7 @@ impl MQTTTarget {
         // character limit on client_id according to
         // MQTT spec.
         let nanos = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_nanos();
-        let clientID = format!("{:x}", nanos);
+        let clientID = format!("{nanos:x}");
 
         let broker = url::Url::parse(&args.Broker.String())?;
         let host = broker.host_str().unwrap_or("").to_string();
@@ -298,7 +298,7 @@ pub fn NewMQTTTarget(id: &str, args: MQTTArgs, loggerOnce: logger::LogOnce) -> R
     if args.MaxReconnectInterval == Duration::ZERO {
         // Default interval
         // https://github.com/eclipse/paho.mqtt.golang/blob/master/options.go#L115
-        args.MaxReconnectInterval = Duration::from_secs(10 * 60);
+        args.MaxReconnectInterval = Duration::from_mins(10);
     }
 
     if args.KeepAlive == Duration::ZERO {
@@ -310,7 +310,7 @@ pub fn NewMQTTTarget(id: &str, args: MQTTArgs, loggerOnce: logger::LogOnce) -> R
         let queueDir = Path::new(&args.QueueDir).join(format!("{}{}{}", storePrefix, "-mqtt-", id));
         let qs = store::NewQueueStore::<event::Event>(&queueDir.to_string_lossy(), args.QueueLimit, event::StoreExtension);
         if let Err(err) = qs.Open() {
-            return Err(anyhow!("unable to initialize the queue store of MQTT `{}`: {}", id, err));
+            return Err(anyhow!("unable to initialize the queue store of MQTT `{id}`: {err}"));
         }
         queueStore = Some(Arc::new(qs));
     }

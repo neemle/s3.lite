@@ -133,7 +133,7 @@ pub async fn fetchSubSysTargets(
             }
         }
         config::NotifyESSubSys => {
-            let esTargets = GetNotifyES(cfg.sub(config::NotifyESSubSys), transport.clone())?;
+            let esTargets = GetNotifyES(cfg.sub(config::NotifyESSubSys), transport)?;
             for (id, args) in esTargets {
                 if !args.Enable {
                     continue;
@@ -342,10 +342,7 @@ pub static DefaultNotificationKVS: LazyLock<HashMap<String, KVS>> = LazyLock::ne
 pub const legacyNATSUserCredentialsKey: &str = "S3LITE_NOTIFY_NATS_USER_CREDENTIALS";
 
 pub fn checkValidNotificationKeysForSubSys(subSys: &str, tgt: &HashMap<String, KVS>) -> Result<()> {
-    let validKVS = match DefaultNotificationKVS.get(subSys) {
-        Some(v) => v,
-        None => return Ok(()),
-    };
+    let Some(validKVS) = DefaultNotificationKVS.get(subSys) else { return Ok(()) };
     let mut deprecatedKeys: Vec<&str> = Vec::new();
     if subSys == config::NotifyNATSSubSys {
         deprecatedKeys = vec![legacyNATSUserCredentialsKey];
@@ -427,5 +424,5 @@ impl_event_target!(target::KafkaTarget);
 /// targetKindDisabled - the configuration enables a target of a kind whose client was left out of this build
 /// (cargo feature of `s3lite-notify` is off).
 pub fn targetKindDisabled(feature: &str, id: &str) -> Error {
-    anyhow!("notification target `{}` needs the `{}` support, which this build does not include (cargo feature `{}` of s3lite-notify is off)", id, feature, feature)
+    anyhow!("notification target `{id}` needs the `{feature}` support, which this build does not include (cargo feature `{feature}` of s3lite-notify is off)")
 }

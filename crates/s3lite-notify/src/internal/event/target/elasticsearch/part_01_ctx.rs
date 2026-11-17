@@ -61,14 +61,14 @@ pub const ESSSupported: ESSupportStatus = ESSupportStatus("ESSSupported");
 
 pub fn getESVersionSupportStatus(version: &str) -> Result<ESSupportStatus> {
     let parts: Vec<&str> = version.split('.').collect();
-    if parts.len() < 1 {
-        return Err(anyhow!("bad ES version string: {}", version));
+    if parts.is_empty() {
+        return Err(anyhow!("bad ES version string: {version}"));
     }
 
     let majorVersion: i64 = match parts[0].parse::<i64>() {
         Ok(v) => v,
         Err(_) => {
-            return Err(anyhow!("bad ES version string: {}", version));
+            return Err(anyhow!("bad ES version string: {version}"));
         }
     };
 
@@ -324,7 +324,7 @@ impl ElasticsearchTarget {
 
             _ => {
                 // ESSUnsupported case
-                return Err(anyhow!("Elasticsearch version '{}' is not supported! Please use at least version 7.x.", version));
+                return Err(anyhow!("Elasticsearch version '{version}' is not supported! Please use at least version 7.x."));
             }
         }
 
@@ -359,7 +359,7 @@ pub fn NewElasticsearchTarget(id: &str, args: ElasticsearchArgs, loggerOnce: log
         let queueDir = Path::new(&args.QueueDir).join(format!("{}{}{}", storePrefix, "-elasticsearch-", id));
         let qs = store::NewQueueStore::<event::Event>(&queueDir.to_string_lossy(), args.QueueLimit, event::StoreExtension);
         if let Err(err) = qs.Open() {
-            return Err(anyhow!("unable to initialize the queue store of Elasticsearch `{}`: {}", id, err));
+            return Err(anyhow!("unable to initialize the queue store of Elasticsearch `{id}`: {err}"));
         }
         queueStore = Some(Arc::new(qs));
     }

@@ -22,7 +22,7 @@ pub(super) fn goDurationString(d: Duration) -> String {
         let ip = v / p;
         let fp = v % p;
         if fp == 0 {
-            return format!("{}", ip);
+            return format!("{ip}");
         }
         let f = format!("{:0width$}", fp, width = prec as usize);
         format!("{}.{}", ip, f.trim_end_matches('0'))
@@ -33,7 +33,7 @@ pub(super) fn goDurationString(d: Duration) -> String {
     }
     if u < 1_000_000_000 {
         if u < 1_000 {
-            return format!("{}ns", u);
+            return format!("{u}ns");
         } else if u < 1_000_000 {
             return format!("{}µs", fmtFrac(u, 3));
         }
@@ -45,10 +45,10 @@ pub(super) fn goDurationString(d: Duration) -> String {
     let s = rem % 60_000_000_000;
     let mut out = String::new();
     if h > 0 {
-        out += &format!("{}h", h);
+        out += &format!("{h}h");
     }
     if h > 0 || m > 0 {
-        out += &format!("{}m", m);
+        out += &format!("{m}m");
     }
     out += &format!("{}s", fmtFrac(s, 9));
     out
@@ -172,7 +172,7 @@ pub fn SetNotifyES(s: &mut config::Config, esName: &str, cfg: target::Elasticsea
             kv(target::ElasticQueueDir, cfg.QueueDir.clone()),
             kv(target::ElasticQueueLimit, (cfg.QueueLimit as i64).to_string()),
             kv(target::ElasticUsername, cfg.Username.clone()),
-            kv(target::ElasticPassword, cfg.Password.clone()),
+            kv(target::ElasticPassword, cfg.Password),
         ]),
     );
 
@@ -221,7 +221,7 @@ pub fn SetNotifyWebhook(s: &mut config::Config, whName: &str, cfg: target::Webho
             kv(target::WebhookQueueDir, cfg.QueueDir.clone()),
             kv(target::WebhookQueueLimit, (cfg.QueueLimit as i64).to_string()),
             kv(target::WebhookClientCert, cfg.ClientCert.clone()),
-            kv(target::WebhookClientKey, cfg.ClientKey.clone()),
+            kv(target::WebhookClientKey, cfg.ClientKey),
         ]),
     );
 

@@ -63,7 +63,7 @@ impl<'de> Deserialize<'de> for TargetID {
 pub fn parseTargetID(s: &str) -> Result<TargetID> {
     let tokens: Vec<&str> = s.split(':').collect();
     if tokens.len() != 2 {
-        return Err(anyhow!("invalid TargetID format '{}'", s));
+        return Err(anyhow!("invalid TargetID format '{s}'"));
     }
 
     Ok(TargetID {

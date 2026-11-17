@@ -42,7 +42,7 @@ mod nsq {
             s.read_exact(&mut body).unwrap();
             let mut out = size.to_be_bytes().to_vec();
             out.extend_from_slice(&0u32.to_be_bytes());
-            out.extend(std::iter::repeat(b'x').take(sent));
+            out.extend(std::iter::repeat_n(b'x', sent));
             let _ = s.write_all(&out);
             thread::sleep(Duration::from_millis(300));
         })

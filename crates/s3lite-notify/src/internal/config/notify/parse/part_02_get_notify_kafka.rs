@@ -30,7 +30,7 @@ pub fn GetNotifyKafka(kafkaKVS: &HashMap<String, KVS>) -> Result<HashMap<String,
             brokersEnv = brokersEnv + config::Default + &k;
         }
         let kafkaBrokers = env::Get(&brokersEnv, &kv.Get(target::KafkaBrokers));
-        if kafkaBrokers.len() == 0 {
+        if kafkaBrokers.is_empty() {
             return Err(config::Errorf("kafka 'brokers' cannot be empty"));
         }
         for s in kafkaBrokers.split(config::ValueSeparator) {
