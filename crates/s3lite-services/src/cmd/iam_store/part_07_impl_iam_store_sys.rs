@@ -32,7 +32,7 @@ impl IAMStoreSys {
     // UserNotificationHandler - handles updating a user/STS account/service account
     // from storage.
     pub async fn UserNotificationHandler(&self, ctx: &Ctx, accessKey: &str, userType: IAMUserType) -> Result<()> {
-        if accessKey == "" {
+        if accessKey.is_empty() {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
@@ -137,7 +137,7 @@ impl IAMStoreSys {
     // DeleteUser - deletes a user from storage and cache. This only used with
     // long-term users and service accounts, not STS.
     pub async fn DeleteUser(&self, ctx: &Ctx, accessKey: &str, userType: IAMUserType) -> Result<()> {
-        if accessKey == "" {
+        if accessKey.is_empty() {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
         let mut cache = self.lock().await;
@@ -236,7 +236,7 @@ impl IAMStoreSys {
     // policy name is given, it is associated with the parent user specified in the
     // credential.
     pub async fn SetTempUser(&self, ctx: &Ctx, accessKey: &str, cred: auth::Credentials, policyName: &str) -> Result<Timestamp> {
-        if accessKey == "" || !cred.IsTemp() || cred.IsExpired() || cred.ParentUser == "" {
+        if accessKey.is_empty() || !cred.IsTemp() || cred.IsExpired() || cred.ParentUser.is_empty() {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
@@ -250,7 +250,7 @@ impl IAMStoreSys {
         u.Credentials.Claims = claims.Map().into_iter().collect();
         self.checkIAMParentRevision(ctx, &mut cache, &u.Credentials).await?;
 
-        if policyName != "" {
+        if !policyName.is_empty() {
             let mut mp = newMappedPolicy(policyName);
             let (_, combinedPolicyStmt) = filterPolicies(&cache, &mp.Policies, "");
 
@@ -274,7 +274,7 @@ impl IAMStoreSys {
     // RevokeTokens - revokes all temporary credentials, or those with matching type,
     // associated with the parent user.
     pub async fn RevokeTokens(&self, ctx: &Ctx, parentUser: &str, tokenRevokeType: &str) -> Result<Vec<String>> {
-        if parentUser == "" {
+        if parentUser.is_empty() {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
         let before = UTCNow();
@@ -294,7 +294,7 @@ impl IAMStoreSys {
             if ui.Credentials.ParentUser != parentUser || ui.UpdatedAt.is_after(&before) || ui.Credentials.IsExpired() {
                 continue;
             }
-            if tokenRevokeType != "" {
+            if !tokenRevokeType.is_empty() {
                 let claims = match getClaimsFromTokenWithSecret(&ui.Credentials.SessionToken, &secret) {
                     Err(_) => continue,
                     Ok(c) => c,
@@ -311,7 +311,7 @@ impl IAMStoreSys {
             cache.iamSTSAccountsMap.remove(key);
             revoked.push(key.clone());
         }
-        if revoked.len() != 0 {
+        if !revoked.is_empty() {
             cache.updatedAt = Timestamp::now();
         }
         s3lite_errkit::ErrorSet::join(failures).map_or(Ok(revoked), Err)

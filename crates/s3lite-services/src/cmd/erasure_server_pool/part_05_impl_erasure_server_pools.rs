@@ -77,13 +77,13 @@ impl erasureServerPools {
             }
             // When its a delete marker and versionID is empty
             // we should simply return the error right away.
-            if res.oi.DeleteMarker && opts.VersionID == "" {
+            if res.oi.DeleteMarker && opts.VersionID.is_empty() {
                 return (res.oi, res.zIdx, Some(err));
             }
         }
 
         let object = decodeDirObject(&object);
-        if opts.VersionID != "" {
+        if !opts.VersionID.is_empty() {
             return (ObjectInfo::default(), -1, Some(VersionNotFound { Bucket: bucket.to_string(), Object: object, VersionID: opts.VersionID.clone(), ..Default::default() }.into()));
         }
         (ObjectInfo::default(), -1, Some(ObjectNotFound { Bucket: bucket.to_string(), Object: object, ..Default::default() }.into()))

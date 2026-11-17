@@ -181,7 +181,7 @@ impl IAMSys {
 // StartBatchJob request.
 pub fn newBatchJobSubmitterWith(auth: &AuthCtx<'_>, cred: &auth::Credentials) -> Result<batchJobSubmitter> {
     let root = auth.iam.active_cred.read().clone();
-    if cred.AccessKey == "" {
+    if cred.AccessKey.is_empty() {
         return Err((*errBatchJobInvalid).clone().into());
     }
     if cred.AccessKey == root.AccessKey {
@@ -252,7 +252,7 @@ impl batchJobSubmitterPtr for Option<batchJobSubmitter> {
         Box::pin(async move {
             let s = match self {
                 None => return Err((*errBatchJobResubmit).clone().into()),
-                Some(s) if s.AccessKey == "" => return Err((*errBatchJobResubmit).clone().into()),
+                Some(s) if s.AccessKey.is_empty() => return Err((*errBatchJobResubmit).clone().into()),
                 Some(s) => s,
             };
             if s.Version != batchJobSubmitterVersion {

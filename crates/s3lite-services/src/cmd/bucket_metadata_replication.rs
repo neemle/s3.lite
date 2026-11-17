@@ -81,7 +81,7 @@ pub fn effectiveBucketVersioning(data: &[u8], lockEnabled: bool) -> Vec<u8> {
 // RawMessage keeps integer values intact; decoding through float64 would not.
 pub fn canonicalBucketPolicyJSON(data: &[u8]) -> Result<Option<Vec<u8>>> {
     let data = data.trim_ascii();
-    if data.len() == 0 {
+    if data.is_empty() {
         return Ok(None);
     }
     match data[0] {
@@ -128,7 +128,7 @@ pub fn canonicalBucketPolicy(cfg: &policy::BucketPolicy) -> Result<Option<Vec<u8
     }
     let mut doc: BTreeMap<String, serde_json::Value> = BTreeMap::new();
     doc.insert("Version".to_string(), serde_json::to_value(&cfg.Version)?);
-    if cfg.ID != "" {
+    if !cfg.ID.is_empty() {
         doc.insert("ID".to_string(), serde_json::to_value(&cfg.ID)?);
     }
     let mut statements: Vec<BTreeMap<String, serde_json::Value>> = Vec::with_capacity(cfg.Statements.len());
@@ -136,22 +136,22 @@ pub fn canonicalBucketPolicy(cfg: &policy::BucketPolicy) -> Result<Option<Vec<u8
         let mut statement: BTreeMap<String, serde_json::Value> = BTreeMap::new();
         statement.insert("Effect".to_string(), serde_json::to_value(&st.Effect)?);
         statement.insert("Principal".to_string(), serde_json::to_value(&st.Principal)?);
-        if st.SID != "" {
+        if !st.SID.is_empty() {
             statement.insert("Sid".to_string(), serde_json::to_value(&st.SID)?);
         }
-        if st.Actions.len() != 0 {
+        if !st.Actions.is_empty() {
             statement.insert("Action".to_string(), serde_json::to_value(&st.Actions)?);
         }
-        if st.NotActions.len() != 0 {
+        if !st.NotActions.is_empty() {
             statement.insert("NotAction".to_string(), serde_json::to_value(&st.NotActions)?);
         }
-        if st.Resources.len() != 0 {
+        if !st.Resources.is_empty() {
             statement.insert("Resource".to_string(), serde_json::to_value(&st.Resources)?);
         }
-        if st.NotResources.len() != 0 {
+        if !st.NotResources.is_empty() {
             statement.insert("NotResource".to_string(), serde_json::to_value(&st.NotResources)?);
         }
-        if st.Conditions.len() != 0 {
+        if !st.Conditions.is_empty() {
             statement.insert("Condition".to_string(), serde_json::to_value(&st.Conditions)?);
         }
         statements.push(statement);
@@ -164,7 +164,7 @@ pub fn canonicalBucketPolicy(cfg: &policy::BucketPolicy) -> Result<Option<Vec<u8
 // Validate with the same parsers as Save. Policy's established empty-policy
 // semantics are deletion; a parsed zero quota is still a live document.
 pub fn bucketConfigPayload(bucket: &str, file: &str, data: Vec<u8>, lockEnabled: bool) -> Result<(Vec<u8>, Vec<u8>)> {
-    if data.len() == 0 {
+    if data.is_empty() {
         return Ok((Vec::new(), Vec::new()));
     }
     let mut data = data;
@@ -222,7 +222,7 @@ pub fn newBucketConfigState(bucket: &str, file: &str, data: Vec<u8>, at: Timesta
     }
     let valid = !created.is_zero() && !at.is_before(created);
     let mut modified = valid && at.is_after(created);
-    if bucketConfigUpdateOnly(file) && data.len() == 0 {
+    if bucketConfigUpdateOnly(file) && data.is_empty() {
         modified = false;
     }
     Ok(bucketConfigState { data: data, key: key, at: at, real: modified, valid: valid })
@@ -230,7 +230,7 @@ pub fn newBucketConfigState(bucket: &str, file: &str, data: Vec<u8>, at: Timesta
 
 impl bucketConfigState {
     pub fn candidate(&self) -> bool {
-        self.valid && (self.real || self.data.len() != 0)
+        self.valid && (self.real || !self.data.is_empty())
     }
 }
 
@@ -253,8 +253,8 @@ pub fn compareBucketConfigStates(a: &bucketConfigState, b: &bucketConfigState) -
             return n;
         }
         // At equal source time a real deletion wins, preventing resurrection.
-        if (a.data.len() == 0) != (b.data.len() == 0) {
-            if a.data.len() == 0 {
+        if (a.data.is_empty()) != (b.data.is_empty()) {
+            if a.data.is_empty() {
                 return 1;
             }
             return -1;
@@ -305,10 +305,10 @@ pub async fn ensureBucketMetadataCreated(ctx: &Ctx, obj: &(impl AsObjLayer + ?Si
 // changes only the selected field; the caller persists once after all checks.
 pub fn applyBucketConfig(meta: &mut BucketMetadata, file: &str, data: impl AsRef<[u8]>, at: Timestamp) -> Result<bool> {
     let data: Vec<u8> = data.as_ref().to_vec();
-    if bucketConfigUpdateOnly(file) && data.len() == 0 {
+    if bucketConfigUpdateOnly(file) && data.is_empty() {
         return Ok(false);
     }
-    let lockEnabled = meta.ObjectLockConfigXML.len() != 0;
+    let lockEnabled = !meta.ObjectLockConfigXML.is_empty();
     let name = meta.Name.clone();
     let created = meta.Created;
     let incoming = newBucketConfigState(&name, file, data, at, created, lockEnabled)?;

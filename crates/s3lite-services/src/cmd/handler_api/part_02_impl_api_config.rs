@@ -13,7 +13,7 @@ impl apiConfig {
     pub fn getReplicationOpts(&self) -> replicationPoolOpts {
         let t = self.mu.read();
 
-        if t.replicationPriority == "" {
+        if t.replicationPriority.is_empty() {
             return replicationPoolOpts {
                 Priority: "auto".to_string(),
                 MaxWorkers: WorkerMaxLimit as i32,

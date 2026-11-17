@@ -70,14 +70,14 @@ impl folderScanner {
                 let err = readDirFn(&f.svc.host, &pathJoin(&[&f.root, &folder.name]), |entName: String, typ: FileMode| -> Result<()> {
                     // Parse
                     let entName = pathClean(&pathJoin(&[&folder.name, &entName]));
-                    if entName == "" || entName == folder.name {
+                    if entName.is_empty() || entName == folder.name {
                         if f.dataUsageScannerDebug {
                             console::Debugf(&format!("{} no entity ({},{})\n", scannerLogPrefix, f.root, entName));
                         }
                         return Ok(());
                     }
                     let (bucket, prefix) = path2BucketObjectWithBasePath(&f.root, &entName);
-                    if bucket == "" {
+                    if bucket.is_empty() {
                         if f.dataUsageScannerDebug {
                             console::Debugf(&format!("{} no bucket ({},{})\n", scannerLogPrefix, f.root, entName));
                         }
@@ -315,12 +315,12 @@ impl folderScanner {
                 }
 
                 // Scan for healing
-                if abandonedChildren.len() == 0 || !(f.shouldHeal)() {
+                if abandonedChildren.is_empty() || !(f.shouldHeal)() {
                     // If we are not heal scanning, return now.
                     break;
                 }
 
-                if f.disks.len() == 0 || f.disksQuorum == 0 {
+                if f.disks.is_empty() || f.disksQuorum == 0 {
                     break;
                 }
 
@@ -557,7 +557,7 @@ impl folderScanner {
                     compact = true;
                     for k in into.Children.iter() {
                         if let Some(v) = f.newCache.Cache.get(k)
-                            && (v.Children.len() > 0 || v.Objects > 1) {
+                            && (!v.Children.is_empty() || v.Objects > 1) {
                                 compact = false;
                                 break;
                             }

@@ -153,10 +153,10 @@ impl IAMEtcdStore {
             bestEffortIAMExpiration(ctx, self, &getUserIdentityPath(user, userType)).await;
             return Ok(());
         }
-        if u.Credentials.AccessKey == "" {
+        if u.Credentials.AccessKey.is_empty() {
             u.Credentials.AccessKey = user.to_string();
         }
-        if u.Credentials.SessionToken != "" {
+        if !u.Credentials.SessionToken.is_empty() {
             let Ok(jwtClaims) = extractJWTClaims(&u) else {
                 // A temporarily unavailable signing key is not proof of expiration.
                 return Ok(());
@@ -169,7 +169,7 @@ impl IAMEtcdStore {
             }
             return Err(err);
         }
-        if u.Credentials.Description == "" {
+        if u.Credentials.Description.is_empty() {
             u.Credentials.Description = u.Credentials.Comment.clone();
         }
 

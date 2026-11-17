@@ -217,7 +217,7 @@ impl replicationResyncer {
                         replLogIf(&ctx, err, &[]);
                         return;
                     }
-                    if heal && lastCheckpoint != "" && lastCheckpoint != res.Item.Name {
+                    if heal && !lastCheckpoint.is_empty() && lastCheckpoint != res.Item.Name {
                         continue;
                     }
                     lastCheckpoint = String::new();
@@ -267,10 +267,10 @@ impl replicationResyncer {
     /// start replication resync for the remote target ARN specified
     pub async fn start(self: &Arc<Self>, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, opts: resyncOpts) -> Result<()> {
         let s = self;
-        if opts.bucket == "" {
+        if opts.bucket.is_empty() {
             return Err(anyhow!("bucket name is empty"));
         }
-        if opts.arn == "" {
+        if opts.arn.is_empty() {
             return Err(anyhow!("target ARN specified for resync is empty"));
         }
         // Check if the current bucket has quota restrictions, if not skip it
@@ -282,7 +282,7 @@ impl replicationResyncer {
                 ..Default::default()
             });
 
-        if tgtArns.len() == 0 {
+        if tgtArns.is_empty() {
             return Err(anyhow!("arn {} specified for resync not found in replication config", opts.arn));
         }
         let _g = s.RWMutex.write().await;

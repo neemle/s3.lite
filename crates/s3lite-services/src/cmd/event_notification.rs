@@ -96,7 +96,7 @@ impl EventNotifier {
         let rulesMap = rulesMap.Clone();
 
         // Do not add for an empty rulesMap.
-        if rulesMap.len() == 0 {
+        if rulesMap.is_empty() {
             evnot.bucketRulesMap.write().remove(bucketName);
         } else {
             evnot.bucketRulesMap.write().insert(bucketName.to_string(), rulesMap);
@@ -130,7 +130,7 @@ impl EventNotifier {
         let targetIDSet = evnot.bucketRulesMap.read().get(&args.BucketName).cloned().unwrap_or_default().Match(args.EventName, &args.Object.Name);
         drop(_g);
 
-        if targetIDSet.len() == 0 {
+        if targetIDSet.is_empty() {
             return;
         }
 
@@ -166,7 +166,7 @@ impl eventArgs {
             ("x-amz-request-id".to_string(), get(&args.RespElements, "requestId")),
             ("x-amz-id-2".to_string(), get(&args.RespElements, "nodeId")),
             ("x-minio-origin-endpoint".to_string(), (|| -> String {
-                if *app.rt.srv_endpoint.read() != "" {
+                if !(*app.rt.srv_endpoint.read()).is_empty() {
                     return app.rt.srv_endpoint.read().clone();
                 }
                 getAPIEndpoints(app)[0].clone()
@@ -175,7 +175,7 @@ impl eventArgs {
 
         // Add deployment as part of response elements.
         respElements.insert("x-minio-deployment-id".to_string(), globalDeploymentID());
-        if get(&args.RespElements, "content-length") != "" {
+        if !get(&args.RespElements, "content-length").is_empty() {
             respElements.insert("content-length".to_string(), get(&args.RespElements, "content-length"));
         }
 

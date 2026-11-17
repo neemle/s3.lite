@@ -224,7 +224,7 @@ pub async fn checkAdminRequestAuth(ctx: &Ctx, r: &mut http::Request, action: pol
 // Fetch the security token set by the client.
 pub fn getSessionToken(r: &http::Request) -> String {
     let token = r.Header.Get(xhttp::AmzSecurityToken);
-    if token != "" {
+    if !token.is_empty() {
         return token;
     }
     r.Form.Get(xhttp::AmzSecurityToken)
@@ -303,17 +303,17 @@ pub fn getClaimsFromTokenWith(auth: &AuthCtx<'_>, token: &str) -> Result<HashMap
 pub fn checkClaimsFromTokenWith(auth: &AuthCtx<'_>, r: &http::Request, cred: &auth::Credentials) -> (Option<HashMap<String, serde_json::Value>>, APIErrorCode) {
     use subtle::ConstantTimeEq;
     let mut token = getSessionToken(r);
-    if token != "" && cred.AccessKey == "" {
+    if !token.is_empty() && cred.AccessKey.is_empty() {
         // x-amz-security-token is not allowed for anonymous access.
         return (None, ErrNoAccessKey);
     }
 
-    if token == "" && cred.IsTemp() && !cred.IsServiceAccount() {
+    if token.is_empty() && cred.IsTemp() && !cred.IsServiceAccount() {
         // Temporary credentials should always have x-amz-security-token
         return (None, ErrInvalidToken);
     }
 
-    if token != "" && !cred.IsTemp() {
+    if !token.is_empty() && !cred.IsTemp() {
         // x-amz-security-token should not present for static credentials.
         return (None, ErrInvalidToken);
     }
@@ -343,7 +343,7 @@ pub fn checkClaimsFromTokenWith(auth: &AuthCtx<'_>, r: &http::Request, cred: &au
         secret = cred.SecretKey.clone();
     }
 
-    if token != "" {
+    if !token.is_empty() {
         let claims = match getClaimsFromTokenWithSecretWith(auth, &token, &secret) {
             Ok(c) => c,
             Err(err) => return (None, toAPIErrorCode(&r.Context(), err)),

@@ -120,7 +120,7 @@ pub async fn replicateObjectWithMultipart(ctx: &Ctx, c: &s3c::Core, bucket: &str
         // really big value but its okay on heavily loaded systems. This is just tail end timeout.
         let cctx = ctx.with_timeout(Duration::from_secs(10 * 60));
 
-        if objInfo.Checksum.len() > 0 {
+        if !objInfo.Checksum.is_empty() {
             let (cs, _) = getCRCMeta(objInfo, 0, None).await;
             for (k, v) in cs.iter() {
                 userMeta.insert(k.clone(), v.split('-').next().unwrap_or("").to_string());
@@ -191,7 +191,7 @@ impl DeletedObjectReplicationInfo {
     /// isVersionPurge also recognizes the old marker-shaped purge task. Use the
     /// operation's state, rather than one target's possibly missing purge entry.
     pub fn isVersionPurge(&self) -> bool {
-        self.DeletedObject.VersionID != "" || self.DeletedObject.DeleteMarkerVersionID != "" && !self.DeletedObject.VersionPurgeStatus().Empty()
+        !self.DeletedObject.VersionID.is_empty() || !self.DeletedObject.DeleteMarkerVersionID.is_empty() && !self.DeletedObject.VersionPurgeStatus().Empty()
     }
 }
 
@@ -227,7 +227,7 @@ pub async fn deleteMarkerCreationState(buckets: &BucketsState, ctx: &Ctx, object
     if !oi.DeleteMarker || oi.VersionID != dobj.DeletedObject.DeleteMarkerVersionID {
         return creationStale;
     }
-    if !oi.VersionPurgeStatus.Empty() || oi.VersionPurgeStatusInternal != "" {
+    if !oi.VersionPurgeStatus.Empty() || !oi.VersionPurgeStatusInternal.is_empty() {
         return creationStale;
     }
     creationCurrent
@@ -245,7 +245,7 @@ impl DeletedObjectReplicationInfo {
     /// ToMRFEntry returns the relevant info needed by MRF
     pub fn ToMRFEntry(&self) -> MRFReplicateEntry {
         let mut versionID = self.DeletedObject.DeleteMarkerVersionID.clone();
-        if versionID == "" {
+        if versionID.is_empty() {
             versionID = self.DeletedObject.VersionID.clone();
         }
         MRFReplicateEntry {

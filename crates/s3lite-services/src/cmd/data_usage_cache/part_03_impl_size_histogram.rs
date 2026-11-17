@@ -57,7 +57,7 @@ impl DataUsageCacheUsage for dataUsageCache {
             }
             dst.merge(flat.AllTierStats.as_ref().unwrap());
         }
-        if dst.Tiers.len() == 0 {
+        if dst.Tiers.is_empty() {
             return None;
         }
         Some(dst)

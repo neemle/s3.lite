@@ -195,7 +195,7 @@ pub async fn validateConfig(cfg: &ConfigState, ctx: &Ctx, s: &config::Config, su
 
     // Enable env values to validate KMS.
     scopeguard::defer! { env::SetEnvOn(); }
-    if subSys != "" {
+    if !subSys.is_empty() {
         return validateSubSysConfig(cfg, ctx, s, subSys, objAPI.as_deref()).await;
     }
 

@@ -146,7 +146,7 @@ impl<'a> ConfigApplier<'a> {
         // if namespace was requested such as specifying etcdPathPrefix then
         // we assume that users are interested in global bucket support
         // but not federation.
-        self.app.cfg.bucket_federation.store(etcdCfg.PathPrefix == "" && etcdCfg.Enabled, Ordering::SeqCst);
+        self.app.cfg.bucket_federation.store(etcdCfg.PathPrefix.is_empty() && etcdCfg.Enabled, Ordering::SeqCst);
         self.lookup_site_and_crypto(ctx, s);
         self.lookup_targets(ctx, s).await;
         bootstrapTraceMsg(self.app, "applying the dynamic configuration");
@@ -164,7 +164,7 @@ impl<'a> ConfigApplier<'a> {
         if let Some(e) = &err {
             configLogIf(ctx, Some(&anyhow!("Unable to initialize remote webhook DNS config {e}")), &[]);
         }
-        if err.is_none() && dnsURL != "" {
+        if err.is_none() && !dnsURL.is_empty() {
             bootstrapTraceMsg(self.app, "initialize remote bucket DNS store");
             let mut opts = vec![dns::Authentication(dnsUser, dnsPass)];
             if let Some(rc) = globalRootCertStore() {
@@ -209,7 +209,7 @@ impl<'a> ConfigApplier<'a> {
     async fn lookup_core_dns(&self, ctx: &Ctx, etcdCfg: &etcd::Config) {
         let rt = &self.app.rt;
         let cfg = &self.app.cfg;
-        if !(rt.domain_names.read().len() != 0 && !rt.domain_i_ps.read().IsEmpty() && cfg.etcd_client.read().is_some()) {
+        if !(!rt.domain_names.read().is_empty() && !rt.domain_i_ps.read().IsEmpty() && cfg.etcd_client.read().is_some()) {
             return;
         }
         if cfg.dns_config.read().is_some() {
@@ -444,7 +444,7 @@ async fn apply_logger_webhook(app: &AppState, a: &ApplyArgs<'_>) {
     }
     // Webhook workers outlive the bounded configuration reload.
     let errs = logger::UpdateHTTPWebhooks(&GlobalContext, &loggerCfg.HTTP).await;
-    if errs.len() > 0 {
+    if !errs.is_empty() {
         configLogIf(a.ctx, Some(&anyhow!("Unable to update logger webhook config: {errs:?}")), &[]);
     }
 }
@@ -468,7 +468,7 @@ async fn apply_audit_webhook(app: &AppState, a: &ApplyArgs<'_>) {
 
     // Both the queue worker and disk replay follow the server lifetime.
     let errs = logger::UpdateAuditWebhooks(&GlobalContext, &loggerCfg.AuditWebhook).await;
-    if errs.len() > 0 {
+    if !errs.is_empty() {
         configLogIf(a.ctx, Some(&anyhow!("Unable to update audit webhook targets: {errs:?}")), &[]);
     }
 }
@@ -491,7 +491,7 @@ async fn apply_audit_kafka(a: &ApplyArgs<'_>) {
     }
     // The Kafka disk replay follows the server lifetime as well.
     let errs = logger::UpdateAuditKafkaTargets(&GlobalContext, &loggerCfg).await;
-    if errs.len() > 0 {
+    if !errs.is_empty() {
         configLogIf(a.ctx, Some(&anyhow!("Unable to update audit kafka targets: {errs:?}")), &[]);
     }
 }

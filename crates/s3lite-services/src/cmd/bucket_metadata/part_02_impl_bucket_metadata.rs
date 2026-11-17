@@ -29,24 +29,24 @@ impl BucketMetadata {
     // The first error encountered is returned.
     pub async fn parseAllConfigs(&mut self, ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>) -> Result<()> {
         let b = self;
-        if b.PolicyConfigJSON.len() != 0 {
+        if !b.PolicyConfigJSON.is_empty() {
             b.policyConfig = Some(Arc::new(policy::ParseBucketPolicyConfig(&mut std::io::Cursor::new(&b.PolicyConfigJSON), &b.Name)?));
         } else {
             b.policyConfig = None;
         }
 
-        if b.NotificationConfigXML.len() != 0 {
+        if !b.NotificationConfigXML.is_empty() {
             let nc: event::Config = xml::unmarshal(&b.NotificationConfigXML)?;
             b.notificationConfig = Some(Arc::new(nc));
         }
 
-        if b.LifecycleConfigXML.len() != 0 {
+        if !b.LifecycleConfigXML.is_empty() {
             b.lifecycleConfig = Some(Arc::new(lifecycle::ParseLifecycleConfig(&mut std::io::Cursor::new(&b.LifecycleConfigXML))?));
         } else {
             b.lifecycleConfig = None;
         }
 
-        if b.EncryptionConfigXML.len() != 0 {
+        if !b.EncryptionConfigXML.is_empty() {
             let sseConfig = bucketsse::ParseBucketSSEConfig(&mut std::io::Cursor::new(&b.EncryptionConfigXML))?;
             // Rust builds before DOS-83 wrote the root element as <BucketSSEConfig>, which Go cannot load (rollback):
             // normalise the in-memory bytes so that the next metadata save writes <ServerSideEncryptionConfiguration>.
@@ -59,14 +59,14 @@ impl BucketMetadata {
             b.sseConfig = None;
         }
 
-        if b.TaggingConfigXML.len() != 0 {
+        if !b.TaggingConfigXML.is_empty() {
             b.taggingConfig = Some(Arc::new(tags::ParseBucketXML(&mut std::io::Cursor::new(&b.TaggingConfigXML))?));
         } else {
             b.taggingConfig = None;
         }
 
         b.corsConfigErr = None;
-        if b.CorsConfigXML.len() != 0 {
+        if !b.CorsConfigXML.is_empty() {
             let mut corsErr: Option<Error> = None;
             let mut cfg: Option<cors::Config> = None;
             match cors::ParseBucketCorsConfig(&mut std::io::Cursor::new(&b.CorsConfigXML)) {
@@ -88,28 +88,28 @@ impl BucketMetadata {
             b.corsConfig = None;
         }
 
-        if b.ObjectLockConfigXML.len() != 0 {
+        if !b.ObjectLockConfigXML.is_empty() {
             b.objectLockConfig = Some(Arc::new(objectlock::ParseObjectLockConfig(&mut std::io::Cursor::new(&b.ObjectLockConfigXML))?));
         } else {
             b.objectLockConfig = None;
         }
         b.VersioningConfigXML = effectiveBucketVersioning(&b.VersioningConfigXML, b.objectLockConfig.is_some());
 
-        if b.VersioningConfigXML.len() != 0 {
+        if !b.VersioningConfigXML.is_empty() {
             b.versioningConfig = Some(Arc::new(versioning::ParseConfig(&mut std::io::Cursor::new(&b.VersioningConfigXML))?));
         }
 
-        if b.QuotaConfigJSON.len() != 0 {
+        if !b.QuotaConfigJSON.is_empty() {
             b.quotaConfig = Some(Arc::new(parseBucketQuota(&b.Name, &b.QuotaConfigJSON)?));
         }
 
-        if b.ReplicationConfigXML.len() != 0 {
+        if !b.ReplicationConfigXML.is_empty() {
             b.replicationConfig = Some(Arc::new(replication::ParseConfig(&mut std::io::Cursor::new(&b.ReplicationConfigXML))?));
         } else {
             b.replicationConfig = None;
         }
 
-        if b.BucketTargetsConfigJSON.len() != 0 {
+        if !b.BucketTargetsConfigJSON.is_empty() {
             b.bucketTargetConfig = Some(Arc::new(parseBucketTargetConfig(&b.Name, &b.BucketTargetsConfigJSON, &b.BucketTargetsConfigMetaJSON).await?.unwrap_or_default()));
         } else {
             b.bucketTargetConfig = Some(Arc::new(madmin::BucketTargets::default()));
@@ -293,7 +293,7 @@ impl BucketMetadata {
     pub async fn migrateTargetConfig(&mut self, ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>) -> Result<()> {
         let b = self;
         // early return if no targets or already encrypted
-        if b.BucketTargetsConfigJSON.len() == 0 || app().cfg.kms.is_none() || b.BucketTargetsConfigMetaJSON.len() != 0 {
+        if b.BucketTargetsConfigJSON.is_empty() || app().cfg.kms.is_none() || !b.BucketTargetsConfigMetaJSON.is_empty() {
             return Ok(());
         }
 

@@ -162,7 +162,7 @@ impl erasureServerPools {
     // this pool is gone nothing would remove its remote object. A remote object
     // that is already gone is not an error.
     pub async fn removeFreeVersions(&self, ctx: &Ctx, bucket: &str, object: &str, idx: usize, fvs: &[FileInfo]) -> Result<()> {
-        if fvs.len() == 0 {
+        if fvs.is_empty() {
             return Ok(());
         }
         for fv in fvs {
@@ -200,7 +200,7 @@ impl erasureServerPools {
         }
         for set in &self.serverPools[idx].sets {
             let disks = set.getDisks();
-            if disks.len() == 0 {
+            if disks.is_empty() {
                 return Err(toObjectErr(anyhow::Error::new(ErasureError::ReadQuorum), &[&bi.Name]));
             }
             let readQuorum = set.migrationReadQuorum(disks.len());
@@ -215,7 +215,7 @@ impl erasureServerPools {
                 // even a corrupt or truncated xl.meta must keep this pool queued.
                 let mut pending: Vec<String> = vec![bi.Prefix.clone()];
                 let mut diskOffline = false;
-                while pending.len() > 0 {
+                while !pending.is_empty() {
                     if let Some(err) = ctx_Err(ctx) {
                         return Err(err);
                     }
@@ -322,7 +322,7 @@ impl erasureServerPools {
 
     // Decommission - start decommission session.
     pub async fn Decommission(&self, ctx: &Ctx, indices: &[i32]) -> Result<()> {
-        if indices.len() == 0 {
+        if indices.is_empty() {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 

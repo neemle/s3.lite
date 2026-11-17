@@ -60,7 +60,7 @@ impl erasureServerPools {
                     at.push(i);
                 }
             }
-            if valid.len() > 0 {
+            if !valid.is_empty() {
                 let (deleted, errs) = Box::pin(self.DeleteObjects(&ctx, bucket, valid, opts.clone())).await;
                 let mut deleted = deleted.into_iter();
                 let mut errs = errs.into_iter();
@@ -124,7 +124,7 @@ impl erasureServerPools {
                 // left to replicate.
                 let mut protection = objectLockState::default();
                 let vopts = ObjectOptions { Expiration: opts.Expiration.clone(), VersionID: obj.VersionID.clone(), ..Default::default() };
-                if obj.VersionID != "" && self.expiryNeedsAllPools(&vopts) {
+                if !obj.VersionID.is_empty() && self.expiryNeedsAllPools(&vopts) {
                     if !ilm.contains_key(&obj.ObjectName) {
                         let mut all = lifecycleAllPools::default();
                         let (versions, events, err) = self.lifecycleEventsAllPools(&ctx, bucket, &obj.ObjectName).await;
@@ -155,7 +155,7 @@ impl erasureServerPools {
                 bIdx.push(i);
             }
             batchIdx = Some(bIdx);
-            if data.len() > 0 {
+            if !data.is_empty() {
                 let (deleted, errs) = self.deleteObjectsReconciled(&ctx, bucket, &data, &approved, opts.clone()).await;
                 let mut deleted = deleted.into_iter();
                 let mut errs = errs.into_iter();
@@ -169,7 +169,7 @@ impl erasureServerPools {
         let mut dObjectsByPool: Vec<Vec<DeletedObject>> = vec![Vec::new(); self.serverPools.len()];
         let mut dErrsByPool: Vec<Vec<Option<Error>>> = (0..self.serverPools.len()).map(|_| Vec::new()).collect();
 
-        if batch.len() > 0 {
+        if !batch.is_empty() {
             // errgroup.WithNErrs(len(z.serverPools)).WithConcurrency(len(z.serverPools))
             let futs = self.serverPools.iter().map(|pool| pool.DeleteObjects(&ctx, bucket, batch.clone(), opts.clone()));
             let rs = join_all(futs).await; // wait to check all the pools.
@@ -222,7 +222,7 @@ impl erasureServerPools {
         let dstObject = encodeDirObject(dstObject);
         let sameObject = isStringEqual(&pathJoin(&[srcBucket, &srcObject]), &pathJoin(&[dstBucket, &dstObject]));
         let reference = sameObject && !copyRewritesObjectData(srcInfo.metadataOnly && !srcInfo.Legacy, srcOpts, dstOpts);
-        let inPlace = reference && (dstOpts.VersionID != "" && srcOpts.VersionID == dstOpts.VersionID || !dstOpts.Versioned && srcOpts.VersionID == "");
+        let inPlace = reference && (!dstOpts.VersionID.is_empty() && srcOpts.VersionID == dstOpts.VersionID || !dstOpts.Versioned && srcOpts.VersionID.is_empty());
         if inPlace {
             // Metadata must stay with the authoritative source bytes, including
             // when that pool is draining. Write allocation could select a stale

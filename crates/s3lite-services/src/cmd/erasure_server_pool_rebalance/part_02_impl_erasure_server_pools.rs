@@ -201,7 +201,7 @@ impl erasureObjects {
     pub async fn listObjectsToRebalance(&self, ctx: &Ctx, bucketName: &str, fn_: Arc<dyn Fn(metaCacheEntry) -> futures::future::BoxFuture<'static, ()> + Send + Sync>) -> Result<()> {
         let set = self;
         let (disks, _) = set.getOnlineDisksWithHealing(false).await;
-        if disks.len() == 0 {
+        if disks.is_empty() {
             return Err(anyhow!("no online drives found for set with endpoints {:?}", set.getEndpoints()));
         }
 

@@ -204,7 +204,7 @@ pub async fn enforceRetentionBypassForDelete(ctx: &Ctx, r: &Request, bucket: &st
 // The keys come from the request, not from the stored version, so the
 // handler can decide s3:PutObjectRetention before reading any object state.
 pub async fn isRetentionActionAllowed(iam: &IamState, action: policy::Action, bucket: &str, object: &str, objRetention: &objectlock::ObjectRetention, r: &Request, cred: &auth::Credentials, owner: bool) -> bool {
-    if cred.AccessKey == "" {
+    if cred.AccessKey.is_empty() {
         return false;
     }
     let Ok(t) = objectlock::UTCNowNTP() else { return false };
@@ -339,7 +339,7 @@ pub async fn checkVersionLockedForOverwrite(ctx: &Ctx, sys: &SysDirs, obj: (&str
     if sys.is_meta_bucket(bucket) {
         return Ok(());
     }
-    if versionID == "" {
+    if versionID.is_empty() {
         versionID = nullVersionID.to_string();
     }
     let objInfo = match getObjectInfoFn(ctx.clone(), bucket.to_string(), object.to_string(), ObjectOptions {

@@ -59,11 +59,11 @@ pub fn paginateMultipartUploads(uploads: Vec<MultipartInfo>, prefix: &str, keyMa
         if !upload.Object.starts_with(prefix) {
             continue;
         }
-        if keyMarker != "" {
+        if !keyMarker.is_empty() {
             match upload.Object.as_str().cmp(keyMarker) {
                 std::cmp::Ordering::Less => continue,
                 std::cmp::Ordering::Equal => {
-                    if uploadIDMarker == "" || upload.Initiated < markerTime ||
+                    if uploadIDMarker.is_empty() || upload.Initiated < markerTime ||
                         (upload.Initiated == markerTime && upload.UploadID.as_str() <= uploadIDMarker) {
                         continue;
                     }
@@ -72,11 +72,11 @@ pub fn paginateMultipartUploads(uploads: Vec<MultipartInfo>, prefix: &str, keyMa
             }
         }
 
-        if delimiter != "" {
+        if !delimiter.is_empty() {
             let remainder = upload.Object.strip_prefix(prefix).unwrap_or(&upload.Object);
             if let Some(i) = remainder.find(delimiter) {
                 let commonPrefix = format!("{}{}", prefix, &remainder[..i + delimiter.len()]);
-                if keyMarker != "" && commonPrefix.as_str() <= keyMarker {
+                if !keyMarker.is_empty() && commonPrefix.as_str() <= keyMarker {
                     continue;
                 }
                 if seenPrefixes.contains(&commonPrefix) {

@@ -81,7 +81,7 @@ impl IAMSys {
 
         let mut userOrGroup = r.User.clone();
         let mut isGroup = false;
-        if userOrGroup == "" {
+        if userOrGroup.is_empty() {
             isGroup = true;
             userOrGroup = r.Group.clone();
         }
@@ -156,7 +156,7 @@ impl IAMSys {
 
         let dn: String;
         let isGroup: bool;
-        if r.User != "" {
+        if !r.User.is_empty() {
             let dnResult = match self.LDAPConfig.read().GetValidatedDNForUsername(&r.User) {
                 Ok(v) => v,
                 Err(err) => {

@@ -149,7 +149,7 @@ pub fn reportILMExpiryNotDone(ilm: &IlmState, ctx: &Ctx, oi: &ObjectInfo, lcEven
 // it replaces. Any other expiry removed the version it addressed, also when
 // that version was itself a delete marker.
 pub fn ilmExpiryEventName(requestedVersionID: &str, result: &ObjectInfo) -> event::Name {
-    if requestedVersionID == "" && result.DeleteMarker {
+    if requestedVersionID.is_empty() && result.DeleteMarker {
         return event::ObjectRemovedDeleteMarkerCreated;
     }
     event::ObjectRemovedDelete

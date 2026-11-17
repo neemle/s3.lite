@@ -79,14 +79,14 @@ impl BucketQuotaSys {
         };
         if let Some(err) = &err
             && !s3lite_ctx::is_deadline_exceeded(err) && s3lite_errkit::find::<_, OperationTimedOut>(&err).is_none() {
-                if dui.BucketsUsage.len() > 0 {
+                if !dui.BucketsUsage.is_empty() {
                     internalLogOnceIf(&GlobalContext, anyhow!("unable to retrieve usage information for bucket: {bucket}, relying on older value cached in-memory: err({err})"), &("bucket-usage-cache-".to_string() + bucket), &[]);
                 } else {
                     internalLogOnceIf(&GlobalContext, anyhow!("unable to retrieve usage information for bucket: %s, no reliable usage value available - quota will not be enforced"), &("bucket-usage-empty-".to_string() + bucket), &[]);
                 }
             }
 
-        if dui.BucketsUsage.len() > 0
+        if !dui.BucketsUsage.is_empty()
             && let Some(bui) = dui.BucketsUsage.get(bucket) {
                 return bui.clone();
             }

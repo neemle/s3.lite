@@ -172,7 +172,7 @@ impl erasureObjects {
     pub async fn listObjectsToDecommission(&self, ctx: &Ctx, bi: &decomBucketInfo, fn_: Arc<dyn Fn(metaCacheEntry) -> futures::future::BoxFuture<'static, ()> + Send + Sync>) -> Result<()> {
         let set = self;
         let (disks, _) = set.getOnlineDisksWithHealing(false).await;
-        if disks.len() == 0 {
+        if disks.is_empty() {
             return Err(anyhow!("no online drives found for set with endpoints {}", set.getEndpoints().iter().map(s3lite_types::cmd::Endpoint::String).collect::<Vec<_>>().join(",")));
         }
 

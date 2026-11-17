@@ -209,7 +209,7 @@ pub async fn readTaggingProxyTargets(repl: &ReplState, ctx: &Ctx, bucket: &str, 
         };
         targets.push(taggingProxyTarget { client: tgt, tags: None });
     }
-    if targets.len() == 0 {
+    if targets.is_empty() {
         let err = anyhow::Error::new(RemoteTargetConnectionErr { Bucket: bucket.to_string(), Err: Some(anyhow!("no available remote replication target")), ..Default::default() });
         let code = authorizeTaggingProxy(ctx, r, action, &opts.VersionID, "", Some(&err)).await;
         return (Vec::new(), proxyResult { Err: Some(Arc::new(err)), ..Default::default() }, code);
@@ -276,7 +276,7 @@ pub async fn readTaggingProxyTargets(repl: &ReplState, ctx: &Ctx, bucket: &str, 
     if readErr.is_some() {
         return (Vec::new(), proxyResult { Err: readErr, ..Default::default() }, ErrNone);
     }
-    if present.len() == 0 {
+    if present.is_empty() {
         // With no object anywhere, authorize the empty tag set once before
         // disclosing its absence. No write RPC can help a missing replica.
         let code = authorizeTaggingProxy(ctx, r, action, &opts.VersionID, "", firstNotFound.as_deref()).await;

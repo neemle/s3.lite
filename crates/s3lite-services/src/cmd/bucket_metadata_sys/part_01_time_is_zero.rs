@@ -170,7 +170,7 @@ impl BucketMetadataSys {
         // six replicated fields against the raw document under the same lock.
         if isReplicatedBucketConfig(configFile) {
             parse = false;
-            if bucketConfigUpdateOnly(configFile) && configData.len() == 0 {
+            if bucketConfigUpdateOnly(configFile) && configData.is_empty() {
                 return (result, None);
             }
         }
@@ -325,7 +325,7 @@ impl BucketMetadataSys {
 
 pub fn lifecycleDeleteConfig(current: &[u8]) -> Result<Vec<u8>> {
     let mut expiryRuleRemoved = false;
-    if current.len() > 0 {
+    if !current.is_empty() {
         let lcCfg = lifecycle::Lifecycle::UnmarshalXMLBytes(current)?;
         for rl in lcCfg.Rules.iter() {
             if !rl.Expiration.IsNull() || !rl.NoncurrentVersionExpiration.IsNull() {

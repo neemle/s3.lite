@@ -98,7 +98,7 @@ pub fn reconcileStoredObjectLock(metadata: &mut HashMap<String, String>, stored:
     }
 
     let incomingLegalHoldTS = parseRFC3339Nano(&incoming.legalHoldTimestamp).unwrap_or_else(|_| goZeroTime());
-    if incoming.legalHold == "" || !stored.legalHoldIsOlderThan(incomingLegalHoldTS) {
+    if incoming.legalHold.is_empty() || !stored.legalHoldIsOlderThan(incomingLegalHoldTS) {
         metadata.remove(&xhttp::AmzObjectLockLegalHold.to_lowercase());
         metadata.remove(&format!("{ReservedMetadataPrefixLower}{ObjectLockLegalHoldTimestamp}"));
         stored.restoreLegalHold(metadata);

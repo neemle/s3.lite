@@ -80,8 +80,8 @@ impl erasureServerPools {
                 std::cmp::Ordering::Greater
             }
         });
-        if copies.len() == 0 {
-            if opts.VersionID != "" {
+        if copies.is_empty() {
+            if !opts.VersionID.is_empty() {
                 return Err(Error::new(VersionNotFound { Bucket: bucket.to_string(), Object: decodeDirObject(object), VersionID: opts.VersionID.clone(), ..Default::default() }));
             }
             return Err(Error::new(ObjectNotFound { Bucket: bucket.to_string(), Object: decodeDirObject(object), ..Default::default() }));
@@ -151,7 +151,7 @@ impl erasureServerPools {
         let ctx = &ctx_owned;
         let res: Result<GetObjectInfoFn> = async {
             let mut versionID = opts.VersionID.clone();
-            if versionID == "" {
+            if versionID.is_empty() {
                 versionID = nullVersionID.to_string();
             }
             let (copies, err) = match self.objectPoolInfos(ctx, bucket, object, ObjectOptions { VersionID: versionID.clone(), NoAuditLog: true, ..Default::default() }).await {
@@ -194,7 +194,7 @@ impl erasureServerPools {
                 let (z, bucket, object, versionID, copies, err) = (z.clone(), bucket.clone(), object.clone(), versionID.clone(), copies.clone(), err.clone());
                 Box::pin(async move {
                     let mut ropts = ropts;
-                    if ropts.VersionID == "" {
+                    if ropts.VersionID.is_empty() {
                         ropts.VersionID = nullVersionID.to_string();
                     }
                     if b != bucket || o != object || ropts.VersionID != versionID {

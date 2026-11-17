@@ -264,7 +264,7 @@ impl IAMStoreSys {
         }
         let ok = u.is_some();
         let u = u.unwrap_or_default();
-        if ok && u.Credentials.ParentUser != "" {
+        if ok && !u.Credentials.ParentUser.is_empty() {
             let r = cache.userRevocation(&u.Credentials.ParentUser);
             if r.Deleted || !iamCredentialSurvivesRevocation(&u.Credentials, r.RevokedBefore.clone()) {
                 return (UserIdentity::default(), false);
@@ -327,7 +327,7 @@ impl IAMStoreSys {
     // PolicyDBGet - fetches policies associated with the given user or group, and
     // additional groups if provided.
     pub async fn PolicyDBGet(&self, name: &str, groups: &[String]) -> Result<Vec<String>> {
-        if name == "" {
+        if name.is_empty() {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
@@ -338,7 +338,7 @@ impl IAMStoreSys {
             // releasing it, leaked a shared lock per call, which blocked every later writer).
             let (mut policies, _) = cache.policyDBGet(self, name, false, false).await?;
 
-            let userPolicyPresent = policies.len() > 0;
+            let userPolicyPresent = !policies.is_empty();
 
             let groupPolicies = cache.policyDBGetGroups(self, userPolicyPresent, groups).await?;
 
@@ -354,7 +354,7 @@ impl IAMStoreSys {
 
     // AddUsersToGroup - adds users to group, creating the group if needed.
     pub async fn AddUsersToGroup(&self, ctx: &Ctx, group: &str, members: Vec<String>) -> Result<Timestamp> {
-        if group == "" {
+        if group.is_empty() {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 

@@ -109,7 +109,7 @@ pub static contentRangeRegexp: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"b
 /// parse size from content-range header
 pub fn parseSizeFromContentRange(h: &http::Header) -> Result<i64> {
     let cr = h.Get(xhttp::ContentRange);
-    if cr == "" {
+    if cr.is_empty() {
         return Err(anyhow!("Content-Range not set"));
     }
     let Some(parts) = contentRangeRegexp.captures(&cr) else {

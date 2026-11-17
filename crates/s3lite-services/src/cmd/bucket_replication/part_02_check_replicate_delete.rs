@@ -59,7 +59,7 @@ pub async fn checkReplicateDelete(app: &'static AppState, ctx: &Ctx, bucket: &st
     };
     let tgtArns = rcfg.FilterTargetArns(&opts);
     dsc.targetsMap = HashMap::with_capacity(tgtArns.len());
-    if tgtArns.len() == 0 {
+    if tgtArns.is_empty() {
         return dsc;
     }
     let sync = false;
@@ -121,7 +121,7 @@ pub async fn replicateDelete(app: &'static AppState, ctx: &Ctx, mut dobj: Delete
     let isPurge = dobj.isVersionPurge();
     let bucket = dobj.Bucket.clone();
     let mut versionID = dobj.DeletedObject.DeleteMarkerVersionID.clone();
-    if versionID == "" {
+    if versionID.is_empty() {
         versionID = dobj.DeletedObject.VersionID.clone();
     }
 
@@ -199,7 +199,7 @@ pub async fn replicateDelete(app: &'static AppState, ctx: &Ctx, mut dobj: Delete
         // defer lk.Unlock(lkctx)  -> emulated by the Unlock calls before every return below
         let __unlock_lk = || lk.Unlock(lkctx.clone());
 
-        if !isPurge && dobj.DeletedObject.DeleteMarkerVersionID != "" {
+        if !isPurge && !dobj.DeletedObject.DeleteMarkerVersionID.is_empty() {
             // A creation task carries the marker as it looked when it was queued
             // by the DELETE handler, a GET/HEAD/LIST heal, the scanner or MRF.
             // While it waited for this lock, another frontend may have purged the
@@ -240,7 +240,7 @@ pub async fn replicateDelete(app: &'static AppState, ctx: &Ctx, mut dobj: Delete
                 continue;
             }
             // if dobj.TargetArn is not empty string, this is a case of specific target being re-synced.
-            if dobj.TargetArn != "" && dobj.TargetArn != tgtEntry.Arn {
+            if !dobj.TargetArn.is_empty() && dobj.TargetArn != tgtEntry.Arn {
                 continue;
             }
             let tgtClnt = repl.bucket_target_sys.GetRemoteTargetClient(&bucket, &tgtEntry.Arn);

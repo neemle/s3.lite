@@ -143,7 +143,7 @@ pub async fn loadBucketResyncMetadata(ctx: &Ctx, bucket: &str, objAPI: Arc<dyn O
             Vec::new()
         }
     };
-    if data.len() == 0 {
+    if data.is_empty() {
         // Seems to be empty.
         return Ok(brs);
     }
@@ -247,7 +247,7 @@ pub async fn getReplicationDiff(app: &'static AppState, ctx: &Ctx, objAPI: Arc<d
             }
             let mut tgtsMap: HashMap<String, madmin::TgtDiffInfo> = HashMap::new();
             for (arn, st) in roi.TargetStatuses.iter() {
-                if opts.ARN == "" || opts.ARN == *arn {
+                if opts.ARN.is_empty() || opts.ARN == *arn {
                     if !opts.Verbose && (*st == *replication::Completed || *st == *replication::Replica) {
                         continue;
                     }
@@ -258,7 +258,7 @@ pub async fn getReplicationDiff(app: &'static AppState, ctx: &Ctx, objAPI: Arc<d
                 }
             }
             for (arn, st) in roi.TargetPurgeStatuses.iter() {
-                if opts.ARN == "" || opts.ARN == *arn {
+                if opts.ARN.is_empty() || opts.ARN == *arn {
                     if !opts.Verbose && *st == *replication::VersionPurgeComplete {
                         continue;
                     }

@@ -271,7 +271,7 @@ pub fn toAdminAPIErrCode(ctx: &Ctx, err: &Error) -> APIErrorCode {
 
 // wraps export error for more context
 pub fn exportError(ctx: &Ctx, err: impl std::fmt::Display, fname: &str, entity: &str) -> APIError {
-    if entity == "" {
+    if entity.is_empty() {
         return toAPIError(ctx, anyhow!("error exporting {fname} with: {err}"));
     }
     toAPIError(ctx, anyhow!("error exporting {entity} from {fname} with: {err}"))
@@ -279,7 +279,7 @@ pub fn exportError(ctx: &Ctx, err: impl std::fmt::Display, fname: &str, entity: 
 
 // wraps import error for more context
 pub fn importError(ctx: &Ctx, err: impl std::fmt::Display, fname: &str, entity: &str) -> APIError {
-    if entity == "" {
+    if entity.is_empty() {
         return toAPIError(ctx, anyhow!("error importing {fname} with: {err}"));
     }
     toAPIError(ctx, anyhow!("error importing {entity} from {fname} with: {err}"))
@@ -287,7 +287,7 @@ pub fn importError(ctx: &Ctx, err: impl std::fmt::Display, fname: &str, entity: 
 
 // wraps import error for more context
 pub fn importErrorWithAPIErr(ctx: &Ctx, apiErr: APIErrorCode, err: impl std::fmt::Display, fname: &str, entity: &str) -> APIError {
-    if entity == "" {
+    if entity.is_empty() {
         return errorCodes.ToAPIErrWithErr(apiErr, Some(&anyhow!("error importing {fname} with: {err}")));
     }
     errorCodes.ToAPIErrWithErr(apiErr, Some(&anyhow!("error importing {entity} from {fname} with: {err}")))

@@ -108,14 +108,14 @@ pub async fn saveIAMRevision(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str, i
         // Normalize the record as the identity loaders do: the path names the
         // access key, the claims are the token's, and a deprecated comment
         // stands in for an empty description.
-        if current.Credentials.AccessKey == "" {
+        if current.Credentials.AccessKey.is_empty() {
             current.Credentials.AccessKey = op.accessKey.clone();
         }
-        if current.Credentials.SessionToken != "" {
+        if !current.Credentials.SessionToken.is_empty() {
             let claims = extractJWTClaims(&current)?;
             current.Credentials.Claims = claims.Map().into_iter().collect();
         }
-        if current.Credentials.Description == "" {
+        if current.Credentials.Description.is_empty() {
             current.Credentials.Description = current.Credentials.Comment.clone();
         }
         if let Err(err) = (op.edit)(&mut current) {
@@ -258,7 +258,7 @@ pub async fn saveIAMRevision(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str, i
         if previous.timestamp().is_after(&origin) || (previous.Deleted && !deleted && !origin.is_after(&previous.timestamp())) {
             return Err(anyhow::Error::new(IamRevisionError::StaleUpdate));
         }
-        if path.starts_with(iamConfigServiceAccountsPrefix) && !deleted && previous.Credentials.AccessKey != "" && previous.timestamp().is_equal(&origin) {
+        if path.starts_with(iamConfigServiceAccountsPrefix) && !deleted && !previous.Credentials.AccessKey.is_empty() && previous.timestamp().is_equal(&origin) {
             // Duplicate service snapshots are acknowledgements, not new creates
             // or edits. Reload the winner without writing, so even a stale
             // sibling cache is refreshed by the retry before acknowledging it.
@@ -317,7 +317,7 @@ pub async fn saveIAMRevision(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str, i
                 }
             }
         } else {
-            if v.Credentials.SessionToken != "" && v.Credentials.Claims.is_empty() {
+            if !v.Credentials.SessionToken.is_empty() && v.Credentials.Claims.is_empty() {
                 let claims = extractJWTClaims(v)?;
                 v.Credentials.Claims = claims.Map().into_iter().collect();
             }
@@ -332,7 +332,7 @@ pub async fn saveIAMRevision(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str, i
         }
     if item.is::<MappedPolicy>() && !deleted {
         let parentPath = iamMappingParentPath(path);
-        if parentPath != "" {
+        if !parentPath.is_empty() {
             let parent = loadIAMRevision(&ctx, store, &parentPath).await?;
             if parent.Deleted {
                 return Err(anyhow::Error::new(IamRevisionError::StaleUpdate));

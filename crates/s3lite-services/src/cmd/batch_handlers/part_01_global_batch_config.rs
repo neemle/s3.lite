@@ -75,7 +75,7 @@ impl BatchJobRequest {
         let mut c = BatchJobRequest::default();
         c.UnmarshalMsg(&buf)?;
         let redact = |s: &mut String| {
-            if *s != "" {
+            if !s.is_empty() {
                 *s = redactedText.to_string();
             }
         };
@@ -98,7 +98,7 @@ impl BatchJobRequest {
 }
 
 pub async fn notifyEndpoint(ctx: &Ctx, ri: &batchJobInfo, endpoint: &str, token: &str) -> Result<()> {
-    if endpoint == "" {
+    if endpoint.is_empty() {
         return Ok(());
     }
 
@@ -109,7 +109,7 @@ pub async fn notifyEndpoint(ctx: &Ctx, ri: &batchJobInfo, endpoint: &str, token:
     let res: Result<()> = async {
         let mut req = http::NewRequestWithContext(&ctx, http::MethodPost, endpoint, buf)?;
 
-        if token != "" {
+        if !token.is_empty() {
             req.Header.Set("Authorization", token);
         }
         req.Header.Set("Content-Type", "application/json");
@@ -160,7 +160,7 @@ pub async fn batchPullObjectLock(buckets: &BucketsState, bucket: &str, meta: &mu
     if !cfg.LockEnabled {
         return Ok((false, false));
     }
-    if h.Get(xhttp::AmzObjectLockMode) != "" || h.Get(xhttp::AmzObjectLockRetainUntilDate) != "" {
+    if !h.Get(xhttp::AmzObjectLockMode).is_empty() || !h.Get(xhttp::AmzObjectLockRetainUntilDate).is_empty() {
         // A copied retention may have expired already.
         let (mode, until) = objectlock::ParseObjectLockRetentionHeaders(&h, true)?;
         meta.insert(xhttp::AmzObjectLockMode.to_lowercase(), mode.to_string());
@@ -203,7 +203,7 @@ pub fn pullAuthzRequests(bucket: &str, object: &str, versionID: &str, keepsVersi
         values.insert(xhttp::AmzObjectLockLegalHold.to_lowercase().trim_start_matches("x-amz-").to_string(), vec![hold]);
     }
     let (tagStr, hasTags) = meta.Lookup(xhttp::AmzObjectTagging);
-    if hasTags && tagStr != ""
+    if hasTags && !tagStr.is_empty()
         && let Ok(t) = tags::ParseObjectTags(&tagStr) {
             let m = t.ToMap();
             let mut keys: Vec<String> = Vec::with_capacity(m.len());
@@ -217,7 +217,7 @@ pub fn pullAuthzRequests(bucket: &str, object: &str, versionID: &str, keepsVersi
     if keepsVersion {
         actions.push(policy::ReplicateObjectAction);
     }
-    if hasTags && tagStr != "" {
+    if hasTags && !tagStr.is_empty() {
         actions.push(policy::PutObjectTaggingAction);
     }
     if retention {

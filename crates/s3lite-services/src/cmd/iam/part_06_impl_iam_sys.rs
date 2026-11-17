@@ -183,7 +183,7 @@ impl IAMSys {
             // If there is no roleARN mapped to the user, the user may be
             // coming from a policy claim based openid provider.
             let roleArns = puInfo.roleArns.ToSlice();
-            if roleArns.len() == 0 {
+            if roleArns.is_empty() {
                 iamLogIf(&GlobalContext, Some(&anyhow!("parentUser: {parentUser} had no roleArns mapped!")), &[]);
                 continue;
             }
@@ -217,7 +217,7 @@ impl IAMSys {
                 continue;
             }
 
-            if info.subClaimValue != "" {
+            if !info.subClaimValue.is_empty() {
                 // we need to ask LDAP about the actual user DN not normalized DN.
                 allDistNames.push(info.subClaimValue.clone());
             } else {
@@ -267,7 +267,7 @@ impl IAMSys {
                 // parentUser by extracting JWT claims
                 let jwtClaims: Result<jwt::MapClaims>;
 
-                if cred.SessionToken == "" {
+                if cred.SessionToken.is_empty() {
                     continue;
                 }
 

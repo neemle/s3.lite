@@ -36,7 +36,7 @@ impl erasureServerPools {
 
         // A delete marker that names a version replaces that version in
         // whichever pool holds it.
-        if opts.RefuseLockedOverwrite && opts.DeleteMarker && opts.VersionID != "" && !self.SinglePool() {
+        if opts.RefuseLockedOverwrite && opts.DeleteMarker && !opts.VersionID.is_empty() && !self.SinglePool() {
             let gres = self.replicaObjectInfo(ctx, bucket, &object, ObjectOptions { VersionID: opts.VersionID.clone(), NoLock: true, NoAuditLog: true, ..Default::default() }).await;
             let (goi, gerr) = match gres {
                 Ok(oi) => (oi, None),
@@ -96,9 +96,9 @@ impl erasureServerPools {
         // restored-copy expiry and specialized movement/scanner operations retain
         // their existing routing.
         let approvedExpiry = opts.Expiration.Expire && opts.Expiration.CheckedAllPools && !opts.Transition.ExpireRestored;
-        let reconcileVersion = opts.VersionID != "" && !opts.DataMovement &&
+        let reconcileVersion = !opts.VersionID.is_empty() && !opts.DataMovement &&
             (!opts.ReplicationRequest || opts.isVersionPurge()) && (!opts.Expiration.Expire || approvedExpiry) && !opts.InclFreeVersions;
-        let reconcileUnaddressedLock = opts.VersionID == "" && !opts.Versioned && !opts.DeleteMarker &&
+        let reconcileUnaddressedLock = opts.VersionID.is_empty() && !opts.Versioned && !opts.DeleteMarker &&
             opts.RefuseLockedOverwrite && !opts.DataMovement && !opts.ReplicationRequest && !opts.Expiration.Expire && !opts.InclFreeVersions;
         if !self.SinglePool() && (opts.CheckPrecondFn.is_some() || reconcileVersion || reconcileUnaddressedLock) {
             return self.deleteObjectReconciled(ctx, bucket, &object, opts).await;
@@ -123,7 +123,7 @@ impl erasureServerPools {
             // VersionID, so a missing key surfaces ObjectNotFound here even for a
             // version-scoped delete; normalize it to VersionNotFound (NoSuchVersion),
             // matching this function's tail. The unconditional path is unchanged.
-            if opts.CheckPrecondFn.is_some() && opts.VersionID != "" && isErrObjectNotFound(&err) {
+            if opts.CheckPrecondFn.is_some() && !opts.VersionID.is_empty() && isErrObjectNotFound(&err) {
                 return Err(VersionNotFound { Bucket: bucket.to_string(), Object: object.clone(), VersionID: opts.VersionID.clone(), ..Default::default() }.into());
             }
             return Err(err);
@@ -140,7 +140,7 @@ impl erasureServerPools {
             // intentionally strips VersionID, so for a version-scoped delete read the
             // specifically addressed version and evaluate the precondition against it.
             let mut checkInfo = pinfo.ObjInfo.clone();
-            if opts.VersionID != "" {
+            if !opts.VersionID.is_empty() {
                 let mut vopts = opts.clone();
                 vopts.NoLock = true; // delete lock already held above
                 vopts.CheckPrecondFn = None;
@@ -166,7 +166,7 @@ impl erasureServerPools {
                         checkInfo = vi;
                     }
                 }
-            } else if checkInfo.Name == "" {
+            } else if checkInfo.Name.is_empty() {
                 // The current state could not be read (e.g. read-quorum loss); refuse
                 // the conditional delete rather than act on an unverified precondition.
                 return Err(InsufficientReadQuorum::default().into());
@@ -179,13 +179,13 @@ impl erasureServerPools {
         }
 
         // Delete marker already present we are not going to create new delete markers.
-        if pinfo.ObjInfo.DeleteMarker && opts.VersionID == "" {
+        if pinfo.ObjInfo.DeleteMarker && opts.VersionID.is_empty() {
             pinfo.ObjInfo.Name = decodeDirObject(&object);
             return Ok(pinfo.ObjInfo);
         }
 
         // Retire older copies before the newest copy for unversioned objects.
-        if noReadQuorumPools.len() > 0 && !opts.Versioned && !opts.VersionSuspended {
+        if !noReadQuorumPools.is_empty() && !opts.Versioned && !opts.VersionSuspended {
             if pinfo.ObjInfo.TransitionedObject.Status == lifecycle::TransitionComplete {
                 // Restored and remote copies can share a tier object. Reuse the
                 // reconciliation which keeps that reference out of premature GC.
@@ -210,7 +210,7 @@ impl erasureServerPools {
         // holds the object, put the marker into the first one with a readable
         // version whose set can take the write, so that a set without quorum does
         // not fail the delete while another pool could take the marker.
-        if opts.VersionID == "" && noReadQuorumPools.len() > 1 {
+        if opts.VersionID.is_empty() && noReadQuorumPools.len() > 1 {
             for (idx, pool) in self.serverPools.iter().enumerate() {
                 if !poolReadable(&noReadQuorumPools, idx) || deleteQuorumMissing(pool, &object) {
                     continue;
@@ -242,7 +242,7 @@ impl erasureServerPools {
         }
 
         objInfo.Name = decodeDirObject(&object);
-        if opts.VersionID != "" {
+        if !opts.VersionID.is_empty() {
             // TODO(port): Go returns objInfo together with the error
             return Err(VersionNotFound { Bucket: bucket.to_string(), Object: object.clone(), VersionID: opts.VersionID.clone(), ..Default::default() }.into());
         }
@@ -336,7 +336,7 @@ impl erasureServerPools {
 // deletesData reports whether deleting obj removes an object or a version, as
 // opposed to adding a delete marker (see erasureObjects.DeleteObjects).
 pub fn deletesData(obj: &ObjectToDelete, opts: &ObjectOptions) -> bool {
-    if obj.VersionID != "" {
+    if !obj.VersionID.is_empty() {
         return true;
     }
     let mut versioned = opts.Versioned;

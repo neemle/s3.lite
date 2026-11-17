@@ -52,7 +52,7 @@ impl erasureObjects {
             let mut errs: Vec<Option<Error>>;
 
             // Read metadata associated with the object from all disks.
-            if opts.VersionID != "" {
+            if !opts.VersionID.is_empty() {
                 let (m, e) = readAllFileInfo(&GlobalContext, &disks, "", bucket, object, &opts.VersionID, false, false).await;
                 metaArr = m;
                 errs = e;
@@ -68,7 +68,7 @@ impl erasureObjects {
                     if shouldCheckForDangling(&err, &errs, bucket, self.sys()) {
                         let derr = self.deleteIfDangling(bucket, object, &metaArr, &errs, None, &opts).await;
                         if derr.is_ok() {
-                            if opts.VersionID != "" {
+                            if !opts.VersionID.is_empty() {
                                 err = anyhow::Error::new(StorageError::FileVersionNotFound);
                             } else {
                                 err = anyhow::Error::new(StorageError::FileNotFound);
@@ -96,7 +96,7 @@ impl erasureObjects {
             filterOnlineDisksInplace(&fi, &metaArr, &mut onlineDisks);
 
             // if version-id is not specified retention is supposed to be set on the latest object.
-            if opts.VersionID == "" {
+            if opts.VersionID.is_empty() {
                 opts.VersionID = fi.VersionID.clone();
             }
 
@@ -140,7 +140,7 @@ impl erasureObjects {
             let mut errs: Vec<Option<Error>>;
 
             // Read metadata associated with the object from all disks.
-            if opts.VersionID != "" {
+            if !opts.VersionID.is_empty() {
                 let (m, e) = readAllFileInfo(&GlobalContext, &disks, "", bucket, object, &opts.VersionID, false, false).await;
                 metaArr = m;
                 errs = e;
@@ -156,7 +156,7 @@ impl erasureObjects {
                     if shouldCheckForDangling(&err, &errs, bucket, self.sys()) {
                         let derr = self.deleteIfDangling(bucket, object, &metaArr, &errs, None, &opts).await;
                         if derr.is_ok() {
-                            if opts.VersionID != "" {
+                            if !opts.VersionID.is_empty() {
                                 err = anyhow::Error::new(StorageError::FileVersionNotFound);
                             } else {
                                 err = anyhow::Error::new(StorageError::FileNotFound);
@@ -177,7 +177,7 @@ impl erasureObjects {
                 Err(err) => return Err(toObjectErr(err, &[bucket, object])),
             };
             if fi.Deleted {
-                if opts.VersionID == "" {
+                if opts.VersionID.is_empty() {
                     return Err(toObjectErr(anyhow::Error::new(StorageError::FileNotFound), &[bucket, object]));
                 }
                 return Err(toObjectErr(anyhow::Error::new(RequestError::MethodNotAllowed), &[bucket, object]));
@@ -190,7 +190,7 @@ impl erasureObjects {
             let tsKey = format!("{ReservedMetadataPrefixLower}{TaggingTimestamp}");
             let stamp = monotonicMetadataTimestamp(&opts.UserDefined.get(&tsKey).cloned().unwrap_or_default(), &fi.Metadata.get(&tsKey).cloned().unwrap_or_default());
             fi.Metadata.extend(opts.UserDefined.clone().into_iter());
-            if stamp != "" {
+            if !stamp.is_empty() {
                 fi.Metadata.insert(tsKey, stamp);
             }
 
@@ -207,7 +207,7 @@ impl erasureObjects {
     }
 
     pub async fn updateObjectMetaWithOpts(&self, bucket: &str, object: &str, fi: &FileInfo, onlineDisks: &Vec<Option<Arc<dyn StorageAPI>>>, opts: UpdateMetadataOpts) -> Result<()> {
-        if fi.Metadata.len() == 0 {
+        if fi.Metadata.is_empty() {
             return Ok(());
         }
 
@@ -269,7 +269,7 @@ impl erasureObjects {
                 Err(err) => return Err(toObjectErr(err, &[bucket, object])),
             };
             if fi.Deleted {
-                if opts.VersionID == "" {
+                if opts.VersionID.is_empty() {
                     return Err(toObjectErr(anyhow::Error::new(StorageError::FileNotFound), &[bucket, object]));
                 }
                 // Make sure to return object info to provide extra information.

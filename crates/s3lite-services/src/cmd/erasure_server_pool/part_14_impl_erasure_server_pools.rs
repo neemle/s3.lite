@@ -215,7 +215,7 @@ impl erasureServerPools {
         // revision beyond all copies, so the returned value and every pool agree.
         let tsKey = format!("{ReservedMetadataPrefixLower}{TaggingTimestamp}");
         let mut stamp = opts.UserDefined.get(&tsKey).cloned().unwrap_or_default();
-        if stamp != "" {
+        if !stamp.is_empty() {
             for copy in copies.iter() {
                 stamp = monotonicMetadataTimestamp(&stamp, copy.ObjInfo.UserDefined.get(&tsKey).map_or("", std::string::String::as_str));
             }
@@ -224,7 +224,7 @@ impl erasureServerPools {
         }
         opts.NoLock = true;
         opts.VersionID = copies[0].ObjInfo.VersionID.clone();
-        if opts.VersionID == "" {
+        if opts.VersionID.is_empty() {
             opts.VersionID = nullVersionID.to_string();
         }
         let mut primary = ObjectInfo::default();

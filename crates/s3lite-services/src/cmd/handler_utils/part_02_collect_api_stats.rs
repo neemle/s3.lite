@@ -38,7 +38,7 @@ pub fn collectAPIStats(app: &'static AppState, api: &str, f: http::HandlerFunc) 
             let (bucket, _) = path2BucketObject(&resource);
 
             let (meta, metaErr) = app.buckets.bucket_metadata_sys.read().as_ref().unwrap().Get(&bucket); // check if this bucket exists.
-            let countBktStat = bucket != "" && bucket != sysReservedBucket && metaErr.is_ok() && meta.Created.timestamp() > -62135596800; // !Created.IsZero()
+            let countBktStat = !bucket.is_empty() && bucket != sysReservedBucket && metaErr.is_ok() && meta.Created.timestamp() > -62135596800; // !Created.IsZero()
             if countBktStat {
                 tele.bucket_http_stats.updateHTTPStats(&bucket, &api, None);
             }
@@ -65,7 +65,7 @@ pub fn collectAPIStats(app: &'static AppState, api: &str, f: http::HandlerFunc) 
 
 // Returns "/bucketName/objectName" for path-style or virtual-host-style requests.
 pub fn getResource(path: &str, host: &str, domains: &[String]) -> Result<String> {
-    if domains.len() == 0 {
+    if domains.is_empty() {
         return Ok(path.to_string());
     }
 

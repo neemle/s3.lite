@@ -43,7 +43,7 @@ pub struct replicatedTargetInfo {
 impl replicatedTargetInfo {
     /// Empty returns true for a target if arn is empty
     pub fn Empty(&self) -> bool {
-        self.Arn == ""
+        self.Arn.is_empty()
     }
 }
 
@@ -91,7 +91,7 @@ impl replicatedInfos {
     }
 
     pub fn ReplicationStatus(&self) -> replication::StatusType {
-        if self.Targets.len() == 0 {
+        if self.Targets.is_empty() {
             return replication::StatusType("".to_string());
         }
         let mut completed = 0;
@@ -109,7 +109,7 @@ impl replicatedInfos {
     }
 
     pub fn VersionPurgeStatus(&self) -> VersionPurgeStatusType {
-        if self.Targets.len() == 0 {
+        if self.Targets.is_empty() {
             return replication::VersionPurgeStatusType("".to_string());
         }
         let mut completed = 0;
@@ -160,11 +160,11 @@ pub fn parseReplicateDecision(ctx: &Ctx, bucket: &str, s: &str) -> (ReplicateDec
     let mut r = ReplicateDecision {
         targetsMap: HashMap::new(),
     };
-    if s.len() == 0 {
+    if s.is_empty() {
         return (r, None);
     }
     for p in s.split(',') {
-        if p == "" {
+        if p.is_empty() {
             continue;
         }
         let slc: Vec<&str> = p.split('=').collect();

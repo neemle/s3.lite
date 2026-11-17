@@ -22,10 +22,10 @@ impl erasureObjects {
             Some((a, b)) => (a, b, true),
             None => (candidate, "", false),
         };
-        if !ok || shaDir == "" || uploadUUID == "" || uploadUUID.contains(SlashSeparator) {
+        if !ok || shaDir.is_empty() || uploadUUID.is_empty() || uploadUUID.contains(SlashSeparator) {
             return Err(MultipartListingError::MultipartListingIdentity.into());
         }
-        if !s.preflight && bucket != "" && source.is_some() {
+        if !s.preflight && !bucket.is_empty() && source.is_some() {
             let fi = source.unwrap().ReadVersion(&s.ctx, VersionLoc { origvolume: bucket.to_string(), path: StoragePath::new(self.sys().multipart().to_string(), candidate.to_string()), versionID: "".to_string() }, ReadOptions::default()).await;
             if let Ok(fi) = fi {
                 let (storedBucket, _, valid) = self.multipartIdentity(&fi, shaDir);
@@ -109,7 +109,7 @@ impl erasureObjects {
         if !ok {
             return Err(anyhow!("{}: {}", MultipartListingError::MultipartListingIdentity, candidate));
         }
-        if bucket != "" && bucket != storedBucket {
+        if !bucket.is_empty() && bucket != storedBucket {
             return Ok((MultipartInfo::default(), false, false));
         }
         Ok((info, true, false))
@@ -262,7 +262,7 @@ impl erasureServerPools {
         report.Sets = s.sets.lock().clone();
         for set in s.sets.lock().iter() {
             report.LegacyUploads += set.LegacyUploads;
-            if set.Error != "" || set.ScannedDrives != set.Drives {
+            if !set.Error.is_empty() || set.ScannedDrives != set.Drives {
                 report.Complete = false;
             }
         }

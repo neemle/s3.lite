@@ -34,7 +34,7 @@ use super::*;
 pub fn marshalServiceAccountPolicy(sp: Option<&policy::Policy>) -> Result<Option<Vec<u8>>> {
     let Some(sp) = sp else { return Ok(None) };
     let mut p = sp.clone();
-    if p.Version == "" {
+    if p.Version.is_empty() {
         p.Version = policy::DefaultVersion.to_string();
     }
     p.Validate()?;
@@ -56,14 +56,14 @@ impl IAMSys {
             return Err(PeerError::ServerNotInitialized.into());
         }
 
-        if parentUser == "" {
+        if parentUser.is_empty() {
             return Err(RequestError::InvalidArgument.into());
         }
 
-        if opts.accessKey.len() > 0 && opts.secretKey.len() == 0 {
+        if !opts.accessKey.is_empty() && opts.secretKey.is_empty() {
             return Err(anyhow::Error::new(auth::CredentialError::NoSecretKeyWithAccessKey).into());
         }
-        if opts.secretKey.len() > 0 && opts.accessKey.len() == 0 {
+        if !opts.secretKey.is_empty() && opts.accessKey.is_empty() {
             return Err(anyhow::Error::new(auth::CredentialError::NoAccessKeyWithSecretKey).into());
         }
 
@@ -80,13 +80,13 @@ impl IAMSys {
         let mut m: serde_json::Map<String, serde_json::Value> = serde_json::Map::new();
         m.insert(parentClaim.to_string(), serde_json::Value::String(parentUser.to_string()));
 
-        if policyBuf.len() > 0 {
+        if !policyBuf.is_empty() {
             m.insert(policy::SessionPolicyName.to_string(), serde_json::Value::String(base64::engine::general_purpose::STANDARD.encode(&policyBuf)));
             m.insert(iamPolicyClaimNameSA(), serde_json::Value::String(embeddedPolicyType.to_string()));
         } else if opts.preserveEmptyEmbeddedPolicy {
             if let Some(sessionPolicy) = &opts.sessionPolicy {
                 let mut p = sessionPolicy.clone();
-                if p.Version == "" {
+                if p.Version.is_empty() {
                     p.Version = policy::DefaultVersion.to_string();
                 }
                 let buf = serde_json::to_vec(&p)?;
@@ -94,7 +94,7 @@ impl IAMSys {
                 m.insert(iamPolicyClaimNameSA(), serde_json::Value::String(embeddedPolicyType.to_string()));
             } else {
                 match opts.claims.get(policy::SessionPolicyName).and_then(|v| v.as_str()) {
-                    Some(raw) if raw != "" => {
+                    Some(raw) if !raw.is_empty() => {
                         m.insert(policy::SessionPolicyName.to_string(), serde_json::Value::String(raw.to_string()));
                         m.insert(iamPolicyClaimNameSA(), serde_json::Value::String(embeddedPolicyType.to_string()));
                     }
@@ -131,7 +131,7 @@ impl IAMSys {
 
         let accessKey: String;
         let secretKey: String;
-        if opts.accessKey.len() > 0 || opts.secretKey.len() > 0 {
+        if !opts.accessKey.is_empty() || !opts.secretKey.is_empty() {
             accessKey = opts.accessKey.clone();
             secretKey = opts.secretKey.clone();
         } else {
@@ -143,7 +143,7 @@ impl IAMSys {
         cred.ParentUser = parentUser.to_string();
         cred.Groups = groups;
         cred.Status = auth::AccountOn.to_string();
-        if opts.status == "" || opts.status == auth::AccountOn || opts.status == madmin::AccountEnabled.to_string() {
+        if opts.status.is_empty() || opts.status == auth::AccountOn || opts.status == madmin::AccountEnabled.to_string() {
         } else if opts.status == auth::AccountOff || opts.status == madmin::AccountDisabled.to_string() {
             cred.Status = auth::AccountOff.to_string();
         } else {

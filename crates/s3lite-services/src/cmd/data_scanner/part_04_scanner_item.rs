@@ -63,7 +63,7 @@ impl scannerItem {
     pub async fn applyHealing(&self, ctx: &Ctx, o: Arc<dyn ObjectLayer>, oi: ObjectInfo) -> i64 {
         let i = self;
         if i.debug {
-            if oi.VersionID != "" {
+            if !oi.VersionID.is_empty() {
                 console::Debugf(&format!("{} heal checking: {}/{} v({})\n", *applyActionsLogPrefix, i.bucket, i.objectPath(), oi.VersionID));
             } else {
                 console::Debugf(&format!("{} heal checking: {}/{}\n", *applyActionsLogPrefix, i.bucket, i.objectPath()));
@@ -161,7 +161,7 @@ impl scannerItem {
     // If no metadata is supplied, -1 is returned if no action is taken.
     pub async fn applyActions(&self, svc: ScannerService, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, objInfos: Vec<ObjectInfo>, lr: lock::Retention, sizeS: &mut sizeSummary, fn_: Option<actionsAccountingFn>) {
         let i = self;
-        if objInfos.len() == 0 {
+        if objInfos.is_empty() {
             return;
         }
 
@@ -259,7 +259,7 @@ impl scannerItem {
                     // pool holds one. A tiered version only another pool holds is
                     // not known here; the purge decides on it. A transitioned latest
                     // version takes the transitioned expiry, as before.
-                    let refused = oi.TransitionedObject.Status == "" && objInfos.iter().any(s3lite_types::cmd::ObjectInfo::deleteAllTierRefuses);
+                    let refused = oi.TransitionedObject.Status.is_empty() && objInfos.iter().any(s3lite_types::cmd::ObjectInfo::deleteAllTierRefuses);
                     if refused {
                         svc.app.ilm.ilm_incomplete.add(ilmIncompleteTierSkipped);
                     } else {
@@ -323,7 +323,7 @@ impl scannerItem {
             cumulativeSize += size;
         }
 
-        if toDel.len() > 0
+        if !toDel.is_empty()
             && let Some(es) = svc.app.ilm.expiry_state.read().as_ref() {
                 es.enqueueNoncurrentVersions(&i.bucket, toDel, noncurrentEvents);
             }

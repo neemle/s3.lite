@@ -30,7 +30,7 @@ impl erasureServerPools {
             Bucket: bucket.to_string(),
             Prefix: prefix.to_string(),
             Separator: delimiter.to_string(),
-            Limit: maxKeysPlusOne(maxKeys, marker != ""),
+            Limit: maxKeysPlusOne(maxKeys, !marker.is_empty()),
             Marker: marker.to_string(),
             InclDeleted: false,
             AskDisks: self.deps.cfg.api_config.getListQuorum(),
@@ -58,13 +58,13 @@ impl erasureServerPools {
 
             // Default is recursive, if delimiter is set then list non recursive.
             let mut objects = merged.fileInfos(&ListScope { host: &*self.deps.metacache.host, bucket, prefix, delimiter }).await;
-            loi.IsTruncated = err.is_none() && objects.len() > 0;
+            loi.IsTruncated = err.is_none() && !objects.is_empty();
             if limitTo > 0 && objects.len() > limitTo as usize {
                 objects.truncate(limitTo as usize);
                 loi.IsTruncated = true;
             }
             for obj in objects.iter() {
-                if obj.IsDir && msgp::timeIsGoZero(&obj.ModTime) && delimiter != "" {
+                if obj.IsDir && msgp::timeIsGoZero(&obj.ModTime) && !delimiter.is_empty() {
                     // Only add each once.
                     // With slash delimiter we only get the directory once.
                     let mut found = false;
@@ -94,7 +94,7 @@ impl erasureServerPools {
                 loi.NextMarker = merged.lastSkippedEntry.clone();
             }
 
-            if loi.NextMarker != "" {
+            if !loi.NextMarker.is_empty() {
                 loi.NextMarker = opts.encodeMarker(&loi.NextMarker);
             }
             merged.truncate(0);
@@ -103,7 +103,7 @@ impl erasureServerPools {
         let ri = logger::GetReqInfo(ctx);
         let hadoop = ri.as_ref().is_some_and(|ri| ri.UserAgent.contains("Hadoop ") && ri.UserAgent.contains("scala/"));
         let matches = || -> bool {
-            if prefix == "" {
+            if prefix.is_empty() {
                 return false;
             }
             // List of standard files supported by s3a
@@ -127,7 +127,7 @@ impl erasureServerPools {
             false
         };
 
-        if hadoop && delimiter == SlashSeparator && maxKeys == 2 && marker == "" {
+        if hadoop && delimiter == SlashSeparator && maxKeys == 2 && marker.is_empty() {
             // Optimization for Spark/Hadoop workload where spark sends a garbage
             // request of this kind
             //
@@ -200,7 +200,7 @@ impl erasureServerPools {
             // correct state of the directory in the list results.
             if opts.Prefix.ends_with(SlashSeparator) {
                 let mut li = listFn(ctx.clone(), opts.clone(), maxKeys).await?;
-                if li.Objects.len() == 0 {
+                if li.Objects.is_empty() {
                     let mut prefixes: Vec<String> = Vec::new();
                     for prefix in li.Prefixes.iter() {
                         let objInfo = self.GetObjectInfo(ctx, bucket, &pathJoin(&[prefix, "_SUCCESS"]), ObjectOptions { NoLock: true, ..Default::default() }).await.unwrap_or_default();
@@ -209,7 +209,7 @@ impl erasureServerPools {
                         }
                         prefixes.push(prefix.clone());
                     }
-                    if prefixes.len() > 0 {
+                    if !prefixes.is_empty() {
                         let objInfo = self.GetObjectInfo(ctx, bucket, &pathJoin(&[&opts.Prefix, "_SUCCESS"]), ObjectOptions { NoLock: true, ..Default::default() }).await.unwrap_or_default();
                         if objInfo.IsLatest && objInfo.DeleteMarker {
                             return Ok(loi);
@@ -221,7 +221,7 @@ impl erasureServerPools {
             }
         }
 
-        if prefix.len() > 0 && maxKeys == 1 && marker == "" {
+        if !prefix.is_empty() && maxKeys == 1 && marker.is_empty() {
             // Optimization for certain applications like
             // - Cohesity
             // - Actifio, Splunk etc.
@@ -265,7 +265,7 @@ impl erasureServerPools {
             return Err(toObjectErr(err, &[bucket]));
         }
         let mut uploads = self.listStoredMultipartUploads(ctx, bucket).await?;
-        if prefix != "" {
+        if !prefix.is_empty() {
             uploads.extend(self.listKeyMultipartUploads(bucket, prefix).await?);
         }
         Ok(paginateMultipartUploads(uploads, prefix, keyMarker, uploadIDMarker, delimiter, maxUploads))
@@ -341,7 +341,7 @@ impl erasureServerPools {
             // If there is a multipart upload with the same bucket/object name,
             // create the new multipart in the same pool, this will avoid
             // creating two multiparts uploads in two different pools
-            if result.Uploads.len() != 0 {
+            if !result.Uploads.is_empty() {
                 return self.serverPools[idx].NewMultipartUpload(ctx, bucket, object, opts).await;
             }
         }

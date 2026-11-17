@@ -23,7 +23,7 @@ impl batchJobInfo {
     // TODO(port): batchJobInfo is shared via Arc in batch-expire.go; field writes need interior mutability
     pub fn refuse(&mut self, err: &Error) {
         let _g = self.mu.write();
-        if self.FailureReason == "" {
+        if self.FailureReason.is_empty() {
             self.FailureReason = err.to_string();
         }
         self.Complete = false;
@@ -33,7 +33,7 @@ impl batchJobInfo {
 
     pub fn refused(&self) -> bool {
         let _g = self.mu.read();
-        self.FailureReason != ""
+        !self.FailureReason.is_empty()
     }
 
     // startAuthorized checks the submitter of a job that is about to run. It

@@ -284,7 +284,7 @@ pub async fn DecryptObjectInfo(info: &mut ObjectInfo, r: Option<&Request>) -> (b
         }
 
     let (_, encrypted) = crypto::IsEncrypted(&info.UserDefined);
-    if !encrypted && crypto::SSEC.IsRequested(headers) && r.Header.Get(xhttp::AmzCopySource) == "" {
+    if !encrypted && crypto::SSEC.IsRequested(headers) && r.Header.Get(xhttp::AmzCopySource).is_empty() {
         return (false, Some(anyhow::Error::new(EncryptionError::InvalidEncryptionParameters)));
     }
 
@@ -295,12 +295,12 @@ pub async fn DecryptObjectInfo(info: &mut ObjectInfo, r: Option<&Request>) -> (b
                     return (encrypted, Some(anyhow::Error::new(EncryptionError::EncryptedObject)));
                 }
 
-        if crypto::S3.IsEncrypted(&info.UserDefined) && r.Header.Get(xhttp::AmzCopySource) == ""
+        if crypto::S3.IsEncrypted(&info.UserDefined) && r.Header.Get(xhttp::AmzCopySource).is_empty()
             && (crypto::SSEC.IsRequested(headers) || crypto::SSECopy.IsRequested(headers)) {
                 return (encrypted, Some(anyhow::Error::new(EncryptionError::EncryptedObject)));
             }
 
-        if crypto::S3KMS.IsEncrypted(&info.UserDefined) && r.Header.Get(xhttp::AmzCopySource) == ""
+        if crypto::S3KMS.IsEncrypted(&info.UserDefined) && r.Header.Get(xhttp::AmzCopySource).is_empty()
             && (crypto::SSEC.IsRequested(headers) || crypto::SSECopy.IsRequested(headers)) {
                 return (encrypted, Some(anyhow::Error::new(EncryptionError::EncryptedObject)));
             }
@@ -327,12 +327,12 @@ pub type objectMetaDecryptFn = Arc<dyn Fn(String, Vec<u8>) -> futures::future::B
 // 0 sized inputs are passed through.
 pub fn metadataEncrypter(key: crypto::ObjectKey) -> objectMetaEncryptFn {
     Arc::new(move |baseKey: &str, data: &[u8]| -> Vec<u8> {
-        if data.len() == 0 {
+        if data.is_empty() {
             return data.to_vec();
         }
         let mut buffer: Vec<u8> = Vec::new();
         let macSum = hmacSha256(&key.0[..], baseKey.as_bytes());
-        if let Err(_) = sio::Encrypt(&mut buffer, &mut std::io::Cursor::new(data), sio::Config { Key: macSum, ..Default::default() }) {
+        if sio::Encrypt(&mut buffer, &mut std::io::Cursor::new(data), sio::Config { Key: macSum, ..Default::default() }).is_err() {
             logger::CriticalIf(&Ctx::default(), Some(anyhow!("unable to encrypt using object key")), &[]);
         }
         buffer

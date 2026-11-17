@@ -132,7 +132,7 @@ impl BatchJobReplicateV1 {
                         return;
                     }
 
-                    if prefix != "" {
+                    if !prefix.is_empty() {
                         entry.Name = pathJoin(&[prefix, &entry.Name]);
                     }
 
@@ -200,14 +200,14 @@ impl BatchJobReplicateV1 {
         let bucket = r.Source.Bucket.clone();
         let object = oi.Name.clone();
         let mut versionID = oi.VersionID.clone();
-        if versionID == "" {
+        if versionID.is_empty() {
             versionID = nullVersionID.to_string();
         }
         let mut reqs: Vec<batchAuthzRequest> = vec![
             batchAuthzRequest { action: policy::GetObjectAction, bucket: bucket.clone(), object: object.clone(), versionID: versionID.clone(), tags: oi.UserTags.clone(), ..Default::default() },
             batchAuthzRequest { action: policy::GetObjectVersionAction, bucket: bucket.clone(), object: object.clone(), versionID: versionID.clone(), tags: oi.UserTags.clone(), ..Default::default() },
         ];
-        if oi.UserTags != "" {
+        if !oi.UserTags.is_empty() {
             reqs.push(batchAuthzRequest { action: policy::GetObjectTaggingAction, bucket: bucket.clone(), object: object.clone(), versionID: versionID.clone(), tags: oi.UserTags.clone(), ..Default::default() });
             reqs.push(batchAuthzRequest { action: policy::GetObjectVersionTaggingAction, bucket: bucket.clone(), object: object.clone(), versionID: versionID.clone(), tags: oi.UserTags.clone(), ..Default::default() });
         }
@@ -272,7 +272,7 @@ impl BatchJobReplicateV1 {
                     s3c::RemoveObjectOptions {
                         VersionID: versionID,
                         Internal: s3c::AdvancedRemoveOptions {
-                            ReplicationDeleteMarker: dmVersionID != "",
+                            ReplicationDeleteMarker: !dmVersionID.is_empty(),
                             ReplicationMTime: srcObjInfo.ModTime,
                             ReplicationStatus: s3c::ReplicationStatusReplica,
                             ReplicationRequest: true, // always set this to distinguish between `mc mirror` replication and serverside

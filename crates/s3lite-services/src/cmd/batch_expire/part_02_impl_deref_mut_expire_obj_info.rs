@@ -51,7 +51,7 @@ impl objTraceInfoer for expireObjInfo {
 impl BatchJobExpire {
     pub fn tagsFiltered(&self) -> bool {
         for rule in self.Rules.iter() {
-            if rule.Tags.len() > 0 {
+            if !rule.Tags.is_empty() {
                 return true;
             }
         }
@@ -62,7 +62,7 @@ impl BatchJobExpire {
     // the version, and its tags when a rule filters by them, and deletes it.
     pub fn expireAuthzRequests(&self, name: &str, versionID: &str, userTags: &str) -> Vec<batchAuthzRequest> {
         let mut versionID = versionID.to_string();
-        if versionID == "" {
+        if versionID.is_empty() {
             versionID = nullVersionID.to_string();
         }
         let mk = |action: policy::Action| batchAuthzRequest { action, bucket: self.Bucket.clone(), object: name.to_string(), versionID: versionID.clone(), tags: userTags.to_string(), ..Default::default() };
@@ -87,7 +87,7 @@ impl BatchJobExpire {
     pub async fn expireVersion(&self, ctx: &Ctx, api: Arc<dyn ObjectLayer>, vc: &versioning::Versioning, job: &BatchJobRequest, exp: &expireObjInfo, app: &'static AppState) -> Result<()> {
         let p = job.Submitter.principal(AuthCtx::of(app), ctx).await?;
         let mut versionID = exp.VersionID.clone();
-        if versionID == "" {
+        if versionID.is_empty() {
             // An empty version ID would add a delete marker instead.
             versionID = nullVersionID.to_string();
         }

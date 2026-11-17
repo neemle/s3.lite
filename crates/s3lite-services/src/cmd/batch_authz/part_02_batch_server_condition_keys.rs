@@ -97,7 +97,7 @@ impl batchJobPrincipal {
             username = self.parentUser.clone();
         }
         let mut principalType = "User";
-        if self.claims.len() > 0 {
+        if !self.claims.is_empty() {
             principalType = "AssumedRole";
         }
         if username == self.authCtx().iam.active_cred.read().AccessKey {
@@ -128,10 +128,10 @@ impl batchJobPrincipal {
         }
         // For an authorization plugin: this is a batch job, not a request.
         values.insert("authType".to_string(), vec![batchAuthzMarker.to_string()]);
-        if req.versionID != "" {
+        if !req.versionID.is_empty() {
             values.insert("versionid".to_string(), vec![req.versionID.clone()]);
         }
-        if req.tags != ""
+        if !req.tags.is_empty()
             && let Ok(t) = tags::ParseObjectTags(&req.tags) {
                 for (k, v) in t.ToMap().iter() {
                     values.insert(pathJoin(&["ExistingObjectTag", k]), vec![v.clone()]);
@@ -148,11 +148,11 @@ impl batchJobPrincipal {
                         grps.push(g.to_string());
                     }
                 }
-                if grps.len() > 0 {
+                if !grps.is_empty() {
                     values.insert("groups".to_string(), grps);
                 }
             }
-        if !values.contains_key("groups") && self.groups.len() > 0 {
+        if !values.contains_key("groups") && !self.groups.is_empty() {
             values.insert("groups".to_string(), self.groups.clone());
         }
         values
@@ -318,10 +318,10 @@ pub fn batchContextFree(pol: Option<policy::Policy>, args: &policy::Args, suppli
 
 pub fn batchDeniedReason(req: &batchAuthzRequest) -> String {
     let mut resource = req.bucket.clone();
-    if req.object != "" {
+    if !req.object.is_empty() {
         resource = pathJoin(&[&req.bucket, &req.object]);
     }
-    if req.versionID != "" {
+    if !req.versionID.is_empty() {
         resource += &(" (versionId ".to_string() + &req.versionID + ")");
     }
     format!("the batch job submitter is not allowed {} on {}", req.action, resource)

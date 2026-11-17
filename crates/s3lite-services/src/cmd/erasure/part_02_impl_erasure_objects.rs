@@ -93,7 +93,7 @@ impl erasureObjects {
             // Check if one of the drives in the set is being healed.
             // this information is used by scanner to skip healing
             // this erasure set while it calculates the usage.
-            if info.Error != "" || disks[i].is_none() {
+            if !info.Error.is_empty() || disks[i].is_none() {
                 continue;
             }
             if info.Healing {
@@ -147,13 +147,13 @@ impl erasureObjects {
     // Updates are sent on a regular basis and the caller *must* consume them.
     pub async fn nsScanner(&self, ctx: &Ctx, buckets: Vec<BucketInfo>, wantCycle: u32, updates: mpsc::Sender<dataUsageCache>, healScanMode: madmin::HealScanMode) -> Result<()> {
         let er = self;
-        if buckets.len() == 0 {
+        if buckets.is_empty() {
             return Ok(());
         }
 
         // Collect disks we can use.
         let (mut disks, healing) = er.getOnlineDisksWithHealing(false).await;
-        if disks.len() == 0 {
+        if disks.is_empty() {
             scannerLogIf(ctx, &anyhow!("data-scanner: all drives are offline or being healed, skipping scanner cycle"), &[]);
             return Ok(());
         }
@@ -280,7 +280,7 @@ impl erasureObjects {
                     let cacheName = pathJoin(&[&bucket.Name, dataUsageCacheName]);
                     let mut cache = dataUsageCache::default();
                     scannerLogIf(&ctx, cache.load(&ctx.to_token(), er.clone(), &cacheName).await.err().as_ref(), &[]);
-                    if cache.Info.Name == "" {
+                    if cache.Info.Name.is_empty() {
                         cache.Info.Name = bucket.Name.clone();
                     }
                     cache.Info.SkipHealing = healing;

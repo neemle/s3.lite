@@ -70,7 +70,7 @@ pub fn NewPolicySysOver(meta: BucketMetaSlot) -> PolicySys {
 pub fn getSTSConditionValues(r: &Request, lc: &str, cred: &auth::Credentials) -> HashMap<String, Vec<String>> {
     let mut m: HashMap<String, Vec<String>> = HashMap::new();
     let d = r.Form.Get("DurationSeconds");
-    if d != "" {
+    if !d.is_empty() {
         m.insert("DurationSeconds".to_string(), vec![d]);
     }
     m

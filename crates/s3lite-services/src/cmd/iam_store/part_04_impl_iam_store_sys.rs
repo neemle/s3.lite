@@ -23,14 +23,14 @@ impl IAMStoreSys {
     // RemoveUsersFromGroup - removes users from group, deleting it if it is empty.
     pub async fn RemoveUsersFromGroup(&self, ctx: &Ctx, group: &str, members: Vec<String>) -> Result<Timestamp> {
         let mut updatedAt = Timestamp::default();
-        if group == "" {
+        if group.is_empty() {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
         let mut cache = self.lock().await;
 
         let (_, replicated) = iamReplicationTime(ctx);
-        if members.len() != 0 {
+        if !members.is_empty() {
             self.checkIAMRevision(ctx, &mut cache, &getGroupInfoPath(group), false).await?;
         }
 
@@ -48,16 +48,16 @@ impl IAMStoreSys {
         let gi = cache.iamGroupsMap.get(group).cloned();
         let ok = gi.is_some();
         let gi = gi.unwrap_or_default();
-        if !ok && (!replicated || members.len() != 0) {
+        if !ok && (!replicated || !members.is_empty()) {
             return Err(anyhow::Error::new(IamError::NoSuchGroup));
         }
 
         // Check if attempting to delete a non-empty group.
-        if !replicated && members.len() == 0 && cache.effectiveGroupMembers(&gi).len() != 0 {
+        if !replicated && members.is_empty() && !cache.effectiveGroupMembers(&gi).is_empty() {
             return Err(anyhow::Error::new(IamError::GroupNotEmpty));
         }
 
-        if members.len() == 0 {
+        if members.is_empty() {
             // Commit the group revision before attempting dependent cleanup. A
             // newer mapping cannot veto a deletion or conceal an older boundary.
             let mut op = iamGroupRevocation { requireEmpty: !replicated, ..Default::default() };
@@ -94,7 +94,7 @@ impl IAMStoreSys {
 
     // SetGroupStatus - updates group status
     pub async fn SetGroupStatus(&self, ctx: &Ctx, group: &str, enabled: bool) -> Result<Timestamp> {
-        if group == "" {
+        if group.is_empty() {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
@@ -243,7 +243,7 @@ impl IAMStoreSys {
     // policy associations.
     pub async fn PolicyDBUpdate(&self, ctx: &Ctx, name: &str, isGroup: bool,
         userType: IAMUserType, policies: Vec<String>, isAttach: bool) -> Result<(Timestamp, Vec<String>, Vec<String>)> {
-        if name == "" {
+        if name.is_empty() {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
@@ -308,7 +308,7 @@ impl IAMStoreSys {
 
         // In case of detach operation, it is possible that no policies are mapped -
         // in this case, we delete the mapping from the store.
-        if newPolicies.len() == 0 {
+        if newPolicies.is_empty() {
             newPolicyMapping.Deleted = true;
             if let Err(err) = self.saveMappedPolicy(ctx, &mut cache, MappedPolicyKey { name: name, userType: userType, isGroup: isGroup }, &mut newPolicyMapping, vec![]).await
                 && !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {

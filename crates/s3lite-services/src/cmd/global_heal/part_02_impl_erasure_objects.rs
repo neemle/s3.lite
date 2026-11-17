@@ -193,7 +193,7 @@ impl erasureObjects {
                 if &b == bucket {
                     forwardTo = tracker.getObject();
                 }
-                if b != "" {
+                if !b.is_empty() {
                     // Reset to where last bucket ended if resuming.
                     tracker.resume();
                 }
@@ -366,7 +366,7 @@ impl erasureObjects {
                         Box::pin(async move {
                             let _give = scopeguard::guard(jt.clone(), |jt| jt.Give()); // defer jt.Give()
 
-                            if entry.name == "" && entry.metadata.len() == 0 {
+                            if entry.name.is_empty() && entry.metadata.is_empty() {
                                 // ignore entries that don't have metadata.
                                 return;
                             }
@@ -478,7 +478,7 @@ impl erasureObjects {
                                     let err = err.unwrap();
                                     bgSeq.countFailed(madmin::HealItemObject);
                                     result = healEntryFailure(version.Size as u64);
-                                    if version.VersionID != "" {
+                                    if !version.VersionID.is_empty() {
                                         healingLogIf(&ctx, &anyhow!("unable to heal object {}/{} (version-id={}): {}",
                                             bucket, version.Name, version.VersionID, err), &[]);
                                     } else {
@@ -604,7 +604,7 @@ impl erasureObjects {
 
             // Last sanity check
             let queuedBuckets = tracker.QueuedBuckets();
-            if queuedBuckets.len() > 0 {
+            if !queuedBuckets.is_empty() {
                 return Err(anyhow!("not all buckets were healed: {queuedBuckets:?}"));
             }
 

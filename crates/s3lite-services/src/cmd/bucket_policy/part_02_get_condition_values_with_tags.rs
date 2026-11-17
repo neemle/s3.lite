@@ -30,9 +30,9 @@ pub fn getConditionValuesWithTags(r: &Request, lc: &str, cred: &auth::Credential
     }
 
     let mut principalType = "Anonymous";
-    if username != "" {
+    if !username.is_empty() {
         principalType = "User";
-        if claims.len() > 0 {
+        if !claims.is_empty() {
             principalType = "AssumedRole";
         }
         if username == app().iam.active_cred.read().AccessKey {
@@ -44,7 +44,7 @@ pub fn getConditionValuesWithTags(r: &Request, lc: &str, cred: &auth::Credential
     // TrimSpace this value, so leaving it untrimmed here would let a padded
     // ?versionId=V%20 present a different s3:versionid than the effective version.
     let mut vid = r.Form.Get(xhttp::VersionID).trim().to_string();
-    if vid == ""
+    if vid.is_empty()
         && let Ok(u) = url::Parse(&r.Header.Get(xhttp::AmzCopySource)) {
             vid = u.Query().Get(xhttp::VersionID).trim().to_string();
         }
@@ -59,7 +59,7 @@ pub fn getConditionValuesWithTags(r: &Request, lc: &str, cred: &auth::Credential
     } else if authType == authTypeStreamingUnsignedTrailer {
         // This form is also valid for a genuinely anonymous request. Only
         // expose SigV4 condition values when header authentication is present.
-        if r.Header.Get(xhttp::Authorization) != "" {
+        if !r.Header.Get(xhttp::Authorization).is_empty() {
             signatureVersion = signV4Algorithm;
         }
     }
@@ -70,7 +70,7 @@ pub fn getConditionValuesWithTags(r: &Request, lc: &str, cred: &auth::Credential
     } else if authType == authTypeSignedV2 || authType == authTypeSigned || authType == authTypeStreamingSigned || authType == authTypeStreamingSignedTrailer {
         authtype = "REST-HEADER";
     } else if authType == authTypeStreamingUnsignedTrailer {
-        if r.Header.Get(xhttp::Authorization) != "" {
+        if !r.Header.Get(xhttp::Authorization).is_empty() {
             authtype = "REST-HEADER";
         }
     } else if authType == authTypePostPolicy {
@@ -92,11 +92,11 @@ pub fn getConditionValuesWithTags(r: &Request, lc: &str, cred: &auth::Credential
 
     // Null conditions distinguish an absent key from a present key with an
     // empty value. Only expose s3:versionid when the request names a version.
-    if vid != "" {
+    if !vid.is_empty() {
         args.insert("versionid".to_string(), vec![vid]);
     }
 
-    if lc != "" {
+    if !lc.is_empty() {
         args.insert("LocationConstraint".to_string(), vec![lc.to_string()]);
     }
     let (storageClass, storageClassOk) = getRequestHeaderOrQueryValue(r, xhttp::AmzStorageClass);
@@ -136,7 +136,7 @@ pub fn getConditionValuesWithTags(r: &Request, lc: &str, cred: &auth::Credential
     if let Some(rt) = requestTags {
         userTags = rt.to_string();
     }
-    if userTags != ""
+    if !userTags.is_empty()
         && let Ok(tag) = tags::ParseObjectTags(&userTags) {
             let tagMap = tag.ToMap();
             let mut keys: Vec<String> = Vec::with_capacity(tagMap.len());
@@ -146,7 +146,7 @@ pub fn getConditionValuesWithTags(r: &Request, lc: &str, cred: &auth::Credential
             }
             args.insert("RequestObjectTagKeys".to_string(), keys);
         }
-    if existingTags != ""
+    if !existingTags.is_empty()
         && let Ok(tag) = tags::ParseObjectTags(existingTags) {
             for (k, v) in tag.ToMap().iter() {
                 args.insert(pathJoin(&["ExistingObjectTag", k]), vec![v.clone()]);
@@ -226,14 +226,14 @@ pub fn getConditionValuesWithTags(r: &Request, lc: &str, cred: &auth::Credential
                     grps.push(g.to_string());
                 }
             }
-            if grps.len() > 0 {
+            if !grps.is_empty() {
                 args.insert("groups".to_string(), grps);
             }
         }
 
     // if not claim groups are available use the one with auth.Credentials
     if !args.contains_key("groups")
-        && groups.len() > 0 {
+        && !groups.is_empty() {
             args.insert("groups".to_string(), groups.clone());
         }
 

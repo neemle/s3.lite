@@ -40,7 +40,7 @@ impl ReplicationPool {
 
         // saveMRFToDisk closure of the Go source, as a local async fn over (p, entries)
         async fn saveMRFToDisk(p: &Arc<ReplicationPool>, entries: &mut HashMap<String, MRFReplicateEntry>) {
-            if entries.len() == 0 {
+            if entries.is_empty() {
                 return;
             }
 
@@ -140,7 +140,7 @@ impl ReplicationPool {
             return;
         }
         p.stats.mrfStats.LastFailedCount.store(entries.len() as u64, Ordering::SeqCst);
-        if entries.len() == 0 {
+        if entries.is_empty() {
             return;
         }
 
@@ -278,9 +278,9 @@ impl ReplicationPool {
                 // A versioned marker lookup returns its metadata with a 405. Only
                 // accept that error with a real, matching marker identity.
                 let validMarker = err.as_ref().is_some_and(isErrMethodNotAllowed) && oi.DeleteMarker &&
-                    *vID != "" && oi.VersionID == *vID && !tIsZero(&oi.ModTime) &&
-                    oi.Bucket == e.Bucket && oi.Name != "" && oi.Name == decodeDirObject(&e.Object);
-                if err.is_some() && !validMarker || oi.Name == "" {
+                    !vID.is_empty() && oi.VersionID == *vID && !tIsZero(&oi.ModTime) &&
+                    oi.Bucket == e.Bucket && !oi.Name.is_empty() && oi.Name == decodeDirObject(&e.Object);
+                if err.is_some() && !validMarker || oi.Name.is_empty() {
                     continue;
                 }
 
@@ -307,7 +307,7 @@ impl ReplicationPool {
         tokio::spawn(async move {
             // defer xioutil.SafeClose(mrfCh): dropped at task end
             for (vID, e) in mrfRec.Entries.iter() {
-                if bucket != "" && e.Bucket != bucket {
+                if !bucket.is_empty() && e.Bucket != bucket {
                     continue;
                 }
                 tokio::select! {

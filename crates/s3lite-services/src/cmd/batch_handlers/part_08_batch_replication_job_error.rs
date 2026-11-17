@@ -59,7 +59,7 @@ impl BatchJobReplicateV1 {
             return Err(RequestError::InvalidArgument.into());
         }
 
-        if r.Source.Endpoint != "" && r.Target.Endpoint != "" {
+        if !r.Source.Endpoint.is_empty() && !r.Target.Endpoint.is_empty() {
             return Err(RequestError::InvalidArgument.into());
         }
 
@@ -67,13 +67,13 @@ impl BatchJobReplicateV1 {
             return Err(RequestError::InvalidArgument.into());
         }
 
-        if r.Source.Bucket == "" || r.Target.Bucket == "" {
+        if r.Source.Bucket.is_empty() || r.Target.Bucket.is_empty() {
             return Err(RequestError::InvalidArgument.into());
         }
 
         let mut isRemoteToLocal = false;
         let mut localBkt = r.Source.Bucket.clone();
-        if r.Source.Endpoint != "" {
+        if !r.Source.Endpoint.is_empty() {
             localBkt = r.Target.Bucket.clone();
             isRemoteToLocal = true;
         }
@@ -99,19 +99,19 @@ impl BatchJobReplicateV1 {
         if !r.Source.Creds.Empty() {
             r.Source.Creds.Validate()?;
         }
-        if r.Target.Endpoint == "" && !r.Target.Creds.Empty() {
+        if r.Target.Endpoint.is_empty() && !r.Target.Creds.Empty() {
             return Err(RequestError::InvalidArgument.into());
         }
 
-        if r.Source.Endpoint == "" && !r.Source.Creds.Empty() {
+        if r.Source.Endpoint.is_empty() && !r.Source.Creds.Empty() {
             return Err(RequestError::InvalidArgument.into());
         }
 
-        if r.Source.Endpoint != "" && !r.Source.Type.isSrv() && !r.Source.ValidPath() {
+        if !r.Source.Endpoint.is_empty() && !r.Source.Type.isSrv() && !r.Source.ValidPath() {
             return Err(RequestError::InvalidArgument.into());
         }
 
-        if r.Target.Endpoint != "" && !r.Target.Type.isSrv() && !r.Target.ValidPath() {
+        if !r.Target.Endpoint.is_empty() && !r.Target.Type.isSrv() && !r.Target.ValidPath() {
             return Err(RequestError::InvalidArgument.into());
         }
 
@@ -136,7 +136,7 @@ impl BatchJobReplicateV1 {
         let mut cred = r.Target.Creds.clone();
         let mut pathStyle = r.Target.Path.clone();
 
-        if r.Source.Endpoint != "" {
+        if !r.Source.Endpoint.is_empty() {
             remoteEp = r.Source.Endpoint.clone();
             cred = r.Source.Creds.clone();
             remoteBkt = r.Source.Bucket.clone();
@@ -294,7 +294,7 @@ impl BatchJobRequest {
                 return Err(Error::from(BatchError::InvalidBatchJobManifest).context(format!("{}: {}", BatchError::InvalidBatchJobManifest, err)));
             }
         }
-        if j.ID == "" {
+        if j.ID.is_empty() {
             return Err(Error::from(BatchError::InvalidBatchJobManifest).context(format!("{}: missing job ID", BatchError::InvalidBatchJobManifest)));
         }
         Ok(())

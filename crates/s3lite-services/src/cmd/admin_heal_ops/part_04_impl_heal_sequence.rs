@@ -326,7 +326,7 @@ impl healSequence {
             return Ok(());
         }
 
-        if self.bucket == "" { // heal internal meta only during a site-wide heal
+        if self.bucket.is_empty() { // heal internal meta only during a site-wide heal
             self.healDiskMeta(objAPI.clone()).await?;
         }
 

@@ -362,7 +362,7 @@ impl Read for DecryptBlocksReader {
         let unreadPartLen = decPartSize as i64 - d.partDecRelOffset;
         if (p.len() as i64) < unreadPartLen {
             n1 = d.decrypter.as_mut().unwrap().read(p)?;
-            if n1 == 0 && p.len() > 0 {
+            if n1 == 0 && !p.is_empty() {
                 return Ok(0); // io.EOF
             }
             d.partDecRelOffset += n1 as i64;
@@ -387,7 +387,7 @@ impl Read for DecryptBlocksReader {
             d.buildDecrypter(num as i32).map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))?;
 
             let n2 = d.decrypter.as_mut().unwrap().read(&mut p[ul..])?;
-            if n2 == 0 && p[ul..].len() > 0 {
+            if n2 == 0 && !p[ul..].is_empty() {
                 return Ok(ul); // io.EOF of the next part right away: hand out what we have
             }
 

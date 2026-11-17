@@ -148,7 +148,7 @@ impl IAMStoreSys {
     pub fn iamRevisionStatus(&self) -> iamRevisionStatus {
         let store = self;
         let mut node = app().rt.local_node_name.read().clone();
-        if node == "" {
+        if node.is_empty() {
             node = "local".to_string();
         }
         iamRevisionStatus { Version: iamRevisionProtocol, Node: node, Instance: iamRevisionInstance.clone(), Digest: store.revisionIndex().digest() }
@@ -174,7 +174,7 @@ pub async fn executeIAMRevisionRequest(ctx: &Ctx, client: &madmin::AdminClient, 
     if resp.StatusCode != http::StatusOK {
         let remote: std::result::Result<madmin::ErrorResponse, _> = serde_json::from_reader((&mut resp.Body).take(1 << 20));
         if let Ok(remote) = remote
-            && remote.Code != "" {
+            && !remote.Code.is_empty() {
                 return (status, Err(remote.into()));
             }
         return (status, Err(anyhow!("IAM revision protocol requires upgraded peers: {}", resp.Status)));
@@ -184,10 +184,10 @@ pub async fn executeIAMRevisionRequest(ctx: &Ctx, client: &madmin::AdminClient, 
         Err(err) => return (status, Err(err.into())),
     };
     status = response.iamRevisionStatus.clone();
-    if status.Version != iamRevisionProtocol || status.Node == "" || status.Instance == "" || status.Digest == "" {
+    if status.Version != iamRevisionProtocol || status.Node.is_empty() || status.Instance.is_empty() || status.Digest.is_empty() {
         return (status, Err(anyhow!("peer did not acknowledge the IAM revision protocol")));
     }
-    if response.Errors.len() != 0 {
+    if !response.Errors.is_empty() {
         return (status, Err(iamRevisionBatchError { failures: response.Errors }.into()));
     }
     (status, Ok(()))
@@ -217,7 +217,7 @@ impl SiteReplicationSys {
             } else if let Some(update) = &svc.Update {
                 key = update.AccessKey.clone();
             }
-            if key != "" {
+            if !key.is_empty() {
                 // A create or an edit goes out as the account stored now: the
                 // whole record, under its revision, whatever the caller's item
                 // says. A peer orders items by revision and drops an older one,
@@ -281,7 +281,7 @@ impl SiteReplicationSys {
                 out.GroupGrants.insert(member.clone(), gi.MemberGrants.get(member).cloned().unwrap_or_default());
             }
         }
-        if item.Type == madmin::SRIAMItemGroupInfo && item.GroupInfo.is_some() && item.GroupInfo.as_ref().unwrap().UpdateReq.IsRemove && item.GroupInfo.as_ref().unwrap().UpdateReq.Members.len() == 0 {
+        if item.Type == madmin::SRIAMItemGroupInfo && item.GroupInfo.is_some() && item.GroupInfo.as_ref().unwrap().UpdateReq.IsRemove && item.GroupInfo.as_ref().unwrap().UpdateReq.Members.is_empty() {
             let ginfo = item.GroupInfo.as_ref().unwrap();
             let r = match loadIAMRevision(ctx, store.IAMStorageAPI.as_ref(), &getGroupInfoPath(&ginfo.UpdateReq.Group)).await {
                 Ok(r) => r,
@@ -345,7 +345,7 @@ pub async fn applyIAMReplicationItem(auth: &AuthCtx<'_>, ctx: &Ctx, item: iamRep
         iamSys.notifyForUser(&ctx, &item.Name, true).await;
         Ok(())
     } else if ty == iamUserBoundaryType {
-        if item.UserRevocation.is_none() || item.UserRevocation.as_ref().unwrap().User == "" || item.UserRevocation.as_ref().unwrap().Before.is_zero() {
+        if item.UserRevocation.is_none() || item.UserRevocation.as_ref().unwrap().User.is_empty() || item.UserRevocation.as_ref().unwrap().Before.is_zero() {
             return Err(errSRInvalidRequest(anyhow::Error::new(RequestError::InvalidArgument)));
         }
         let ur = item.UserRevocation.as_ref().unwrap();
@@ -354,7 +354,7 @@ pub async fn applyIAMReplicationItem(auth: &AuthCtx<'_>, ctx: &Ctx, item: iamRep
             Err(err) => iamReplicationError(err).map_or(Ok(()), Err),
         };
     } else if ty == iamGroupBoundaryType {
-        if item.GroupRevocation.is_none() || item.GroupRevocation.as_ref().unwrap().Group == "" || item.GroupRevocation.as_ref().unwrap().Before.is_zero() {
+        if item.GroupRevocation.is_none() || item.GroupRevocation.as_ref().unwrap().Group.is_empty() || item.GroupRevocation.as_ref().unwrap().Before.is_zero() {
             return Err(errSRInvalidRequest(anyhow::Error::new(RequestError::InvalidArgument)));
         }
         let gr = item.GroupRevocation.as_ref().unwrap();
@@ -363,7 +363,7 @@ pub async fn applyIAMReplicationItem(auth: &AuthCtx<'_>, ctx: &Ctx, item: iamRep
             Err(err) => iamReplicationError(err).map_or(Ok(()), Err),
         };
     } else if ty == madmin::SRIAMItemPolicy {
-        if item.Policy.len() == 0 {
+        if item.Policy.is_empty() {
             return auth.repl.site_replication_sys.PeerAddPolicyHandler(&item.Name, None, item.UpdatedAt.clone()).await;
         }
         let mut p = Some(parsePolicySnapshotBytes(&item.Policy)?);

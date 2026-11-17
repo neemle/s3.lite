@@ -17,7 +17,7 @@ pub const forkCopyrightStartYear: &str = "2025";
 /// ldflags; source builds keep the "0000" placeholder, for which the current
 /// year is used instead.
 pub fn copyrightEndYear() -> String {
-    if CopyrightYear == "" || CopyrightYear == "0000" {
+    if CopyrightYear.is_empty() || CopyrightYear == "0000" {
         return chrono::Local::now().year().to_string();
     }
     CopyrightYear.to_string()

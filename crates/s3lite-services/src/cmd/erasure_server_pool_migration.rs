@@ -18,7 +18,7 @@ fn ctx_Err(ctx: &Ctx) -> Option<Error> {
 
 
 pub fn migrationVersionKey(versionID: &str) -> String {
-    if versionID == "" || versionID == nullVersionID {
+    if versionID.is_empty() || versionID == nullVersionID {
         return nullVersionID.to_string();
     }
     versionID.to_string()
@@ -44,7 +44,7 @@ impl erasureObjects {
         if let Some(err) = ctx_Err(ctx) {
             return Err(err);
         }
-        if versions.len() == 0 {
+        if versions.is_empty() {
             return Ok(0);
         }
         let mut absent: HashMap<String, ()> = HashMap::with_capacity(versions.len());
@@ -52,7 +52,7 @@ impl erasureObjects {
             absent.insert(migrationVersionKey(&version.VersionID), ());
         }
         let disks = self.getDisks();
-        if disks.len() == 0 {
+        if disks.is_empty() {
             return Err(toObjectErr(anyhow::Error::new(ErasureError::ReadQuorum), &[bucket, object]));
         }
         let readQuorum = self.migrationReadQuorum(disks.len());
@@ -163,7 +163,7 @@ impl erasureServerPools {
         if let Some(err) = ctx_Err(ctx) {
             return Err(err);
         }
-        if versions.len() == 0 {
+        if versions.is_empty() {
             return Ok(0);
         }
         let object = encodeDirObject(object);
@@ -190,7 +190,7 @@ impl erasureServerPools {
 pub fn migrationObjectMetadata(oi: &ObjectInfo) -> HashMap<String, String> {
     let mut metadata = cloneMSS(&oi.UserDefined);
     metadata.remove(xhttp::AmzObjectTagging);
-    if oi.UserTags != "" {
+    if !oi.UserTags.is_empty() {
         metadata.insert(xhttp::AmzObjectTagging.to_string(), oi.UserTags.clone());
     }
     metadata

@@ -36,7 +36,7 @@ impl IAMStoreSys {
             // Only consider service account or STS credentials with
             // non-empty session tokens.
             if (!cred.IsServiceAccount() && !cred.IsTemp()) ||
-                cred.SessionToken == ""
+                cred.SessionToken.is_empty()
             {
                 continue;
             }
@@ -64,7 +64,7 @@ impl IAMStoreSys {
                 continue;
             }
             let claims = claims.unwrap();
-            if cred.ParentUser == "" || cred.ParentUser == self.auth.iam.active_cred.read().AccessKey {
+            if cred.ParentUser.is_empty() || cred.ParentUser == self.auth.iam.active_cred.read().AccessKey {
                 continue;
             }
 
@@ -161,7 +161,7 @@ impl IAMStoreSys {
             let mut entitiesWithMemberOf = match resMap.get(&user) {
                 Some(e) => e.clone(),
                 None => {
-                    if userMap.len() > 0 {
+                    if !userMap.is_empty() {
                         continue;
                     }
                     let mut decodeUser = user.clone();

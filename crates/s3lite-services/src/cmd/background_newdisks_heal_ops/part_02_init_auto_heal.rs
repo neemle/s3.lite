@@ -189,7 +189,7 @@ pub async fn healFreshDisk(ctx: &Ctx, z: &erasureServerPools, endpoint: Endpoint
         print!("\n");
     }
 
-    if tracker.HealID == "" { // HealID was empty only before Feb 2023
+    if tracker.HealID.is_empty() { // HealID was empty only before Feb 2023
         if let Err(e) = tracker.delete(ctx).await { bugLogIf(ctx, e, &[]); }
         return Ok(());
     }
@@ -234,7 +234,7 @@ pub async fn monitorLocalDisksAndHeal(ctx: &Ctx, z: &erasureServerPools) {
             }
             _ = tokio::time::sleep(defaultMonitorNewDiskInterval) => {
                 let healDisks = heal.background_heal_state.getHealLocalDiskEndpoints();
-                if healDisks.len() == 0 {
+                if healDisks.is_empty() {
                     // Reset for next interval.
                     continue;
                 }

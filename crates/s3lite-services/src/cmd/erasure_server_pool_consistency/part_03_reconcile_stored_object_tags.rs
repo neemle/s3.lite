@@ -63,7 +63,7 @@ impl erasureServerPools {
     // response. Data movement owns its source cleanup and does not use this helper.
     pub async fn retireReplicaCopies(&self, ctx: &Ctx, bucket: &str, object: &str, keep: usize, oi: &ObjectInfo) -> Result<()> {
         let mut versionID = oi.VersionID.clone();
-        if versionID == "" {
+        if versionID.is_empty() {
             versionID = nullVersionID.to_string();
         }
         let copies = self.objectPoolInfos(ctx, bucket, object, ObjectOptions { VersionID: versionID.clone(), ..Default::default() }).await?;
@@ -74,7 +74,7 @@ impl erasureServerPools {
                 break;
             }
         }
-        if retained.len() == 0 {
+        if retained.is_empty() {
             return Err(Error::new(VersionNotFound { Bucket: bucket.to_string(), Object: decodeDirObject(object), VersionID: versionID.clone(), ..Default::default() }));
         }
         for (i, copy) in copies.iter().enumerate() {
@@ -122,10 +122,10 @@ impl erasureServerPools {
                 // Markers can be deleted by version ID. Match the set layer's
                 // callback inputs instead of rejecting them as metadata updates.
                 gerr = Some(toObjectErr(anyhow::Error::new(RequestError::MethodNotAllowed), &[bucket, object]));
-                if opts.VersionID == "" || opts.DeleteMarker {
+                if opts.VersionID.is_empty() || opts.DeleteMarker {
                     gerr = Some(toObjectErr(anyhow::Error::new(StorageError::FileNotFound), &[bucket, object]));
                 }
-            } else if opts.VersionID != "" {
+            } else if !opts.VersionID.is_empty() {
                 // An addressed version already resolved every copy above.
                 logical = mergedPoolObjectInfo(&copies);
             } else if !opts.Versioned && !opts.DeleteMarker {
@@ -163,10 +163,10 @@ impl erasureServerPools {
             match opts.EvalRetentionBypassFn.clone() { Some(f) => {
                 (f)(logical.clone(), gerr.as_ref().map(s3lite_errkit::Shared::error)).await?;
                 opts.EvalRetentionBypassFn = None;
-                if !opts.Versioned && !opts.DeleteMarker && opts.VersionID == "" {
+                if !opts.Versioned && !opts.DeleteMarker && opts.VersionID.is_empty() {
                     opts.RefuseLockedOverwrite = false;
                 }
-            } _ => if opts.RefuseLockedOverwrite && !opts.Versioned && !opts.DeleteMarker && opts.VersionID == "" {
+            } _ => if opts.RefuseLockedOverwrite && !opts.Versioned && !opts.DeleteMarker && opts.VersionID.is_empty() {
                 refuseLockedMarkerOverwrite(ctx, bucket, object, nullVersionID, &logical, gerr.as_ref())?;
                 opts.RefuseLockedOverwrite = false;
             }}
@@ -196,7 +196,7 @@ impl erasureServerPools {
                 }
             }
         }
-        if opts.VersionID == "" && (opts.Versioned || opts.VersionSuspended) {
+        if opts.VersionID.is_empty() && (opts.Versioned || opts.VersionSuspended) {
             // A single new delete marker hides the current version. Older versions
             // remain history and must not be removed by an unqualified DELETE.
             let r = self.serverPools[primary.Index].DeleteObject(ctx, bucket, object, opts.clone()).await;
@@ -307,7 +307,7 @@ impl erasureServerPools {
             // concurrently. Include apparently absent pools in cleanup: read-quorum
             // absence is not proof that an offline drive holds no remaining copy.
             // TODO(port): Go uses errgroup.WithNErrs + group.Go; emulated with join_all
-            let results: Vec<(usize, Vec<DeletedObject>, Vec<Option<Error>>)> = futures::future::join_all(self.serverPools.iter().enumerate().filter(|(p, _)| batches[*p].objects.len() != 0).map(|(p, pool)| {
+            let results: Vec<(usize, Vec<DeletedObject>, Vec<Option<Error>>)> = futures::future::join_all(self.serverPools.iter().enumerate().filter(|(p, _)| !batches[*p].objects.is_empty()).map(|(p, pool)| {
                 let objs = &batches[p].objects;
                 let opts = opts.clone();
                 async move {
@@ -347,7 +347,7 @@ impl erasureServerPools {
             // DeleteObjects already checked ordinary ILM UUID/explicit null
             // versions against all pools. Empty IDs and user deletes have no such
             // authorization; restored-copy expiry uses the single-object path.
-            deleteOpts.Expiration.CheckedAllPools = opts.Expiration.Expire && obj.VersionID != "";
+            deleteOpts.Expiration.CheckedAllPools = opts.Expiration.Expire && !obj.VersionID.is_empty();
             if deleteOpts.Expiration.CheckedAllPools {
                 deleteOpts.Expiration.ApprovedProtection = approved[i].clone();
             }

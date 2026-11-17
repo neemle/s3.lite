@@ -104,7 +104,7 @@ impl erasureObjects {
             let mut errs: Vec<Option<Error>>;
 
             // Read metadata associated with the object from all disks.
-            if srcOpts.VersionID != "" {
+            if !srcOpts.VersionID.is_empty() {
                 let (m, e) = readAllFileInfo(&GlobalContext, &storageDisks, "", srcBucket, srcObject, &srcOpts.VersionID, true, false).await;
                 metaArr = m;
                 errs = e;
@@ -121,7 +121,7 @@ impl erasureObjects {
                     if shouldCheckForDangling(&err, &errs, srcBucket, self.sys()) {
                         let derr = self.deleteIfDangling(srcBucket, srcObject, &metaArr, &errs, None, &srcOpts).await;
                         if derr.is_ok() {
-                            if srcOpts.VersionID != "" {
+                            if !srcOpts.VersionID.is_empty() {
                                 err = anyhow::Error::new(StorageError::FileVersionNotFound);
                             } else {
                                 err = anyhow::Error::new(StorageError::FileNotFound);
@@ -141,7 +141,7 @@ impl erasureObjects {
                 Err(err) => return Err(toObjectErr(err, &[srcBucket, srcObject])),
             };
             if fi.Deleted {
-                if srcOpts.VersionID == "" {
+                if srcOpts.VersionID.is_empty() {
                     return Err(toObjectErr(anyhow::Error::new(StorageError::FileNotFound), &[srcBucket, srcObject]));
                 }
                 // TODO(port): Go returns both the ObjectInfo and the error here
@@ -174,7 +174,7 @@ impl erasureObjects {
             if srcInfo.versionOnly {
                 versionID = dstOpts.VersionID.clone();
                 // preserve destination versionId if specified.
-                if versionID == "" {
+                if versionID.is_empty() {
                     versionID = mustGetUUID();
                     fi.IsLatest = true; // we are creating a new version so this is latest.
                 }
@@ -190,7 +190,7 @@ impl erasureObjects {
             }
 
             if !dstOpts.ReplicationRequest && !dstOpts.ReplicaLockReconcile && !dstOpts.DataMovement &&
-                (versionID == "" || versionID == nullVersionID) {
+                (versionID.is_empty() || versionID == nullVersionID) {
                 let mut getObjectInfo = er_getObjectInfoFn(self);
                 if let Some(f) = &dstOpts.replicaObjectInfo {
                     getObjectInfo = f.clone();
@@ -236,7 +236,7 @@ impl erasureObjects {
                     if inlineData {
                         metaArr[index].SetInlineData();
                     }
-                    if freeVersionID != "" {
+                    if !freeVersionID.is_empty() {
                         metaArr[index].SetTierFreeVersionID(&freeVersionID);
                     }
                     if freeVersionMarker {
@@ -302,7 +302,7 @@ impl erasureObjects {
 
             let objInfo = fi.ToObjectInfo(bucket, object, opts.Versioned || opts.VersionSuspended);
             if objInfo.DeleteMarker {
-                if opts.VersionID == "" {
+                if opts.VersionID.is_empty() {
                     // Go also returns &GetObjectReader{ObjInfo: objInfo}: the info rides on the error
                     return Err(withObjectInfo(objInfo.clone(), toObjectErr(anyhow::Error::new(StorageError::FileNotFound), &[bucket, object])));
                 }

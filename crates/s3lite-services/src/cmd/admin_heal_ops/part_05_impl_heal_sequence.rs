@@ -54,7 +54,7 @@ impl healSequence {
         }
 
         // 1. If a bucket was specified, heal only the bucket.
-        if self.bucket != "" {
+        if !self.bucket.is_empty() {
             return self.healBucket(objAPI, &self.bucket, false).await;
         }
 

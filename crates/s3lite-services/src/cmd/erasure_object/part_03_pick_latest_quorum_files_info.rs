@@ -92,7 +92,7 @@ pub fn pickLatestQuorumFilesInfo(rawFileInfos: &Vec<RawFileInfo>, errs: &mut Vec
     }
 
     let mut versionID = lfi.VersionID;
-    if versionID == "" {
+    if versionID.is_empty() {
         versionID = nullVersionID.to_string();
     }
 
@@ -195,7 +195,7 @@ impl erasureObjects {
     // configured slot must have returned FileNotFound in this read.
     pub async fn readListingFileInfo(&self, bucket: &str, object: &str) -> Result<(FileInfo, bool)> {
         let disks = self.getDisks();
-        if disks.len() == 0 || disks.len() != self.setDriveCount as usize {
+        if disks.is_empty() || disks.len() != self.setDriveCount as usize {
             return Err(listingReadQuorumError(bucket, object));
         }
         // An offline slot is not evidence of absence, even if a test or transport

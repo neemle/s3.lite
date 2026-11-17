@@ -85,11 +85,11 @@ impl BatchJobReplicateV1 {
                     return false;
                 }
 
-                if r.Flags.Filter.Tags.len() > 0 {
+                if !r.Flags.Filter.Tags.is_empty() {
                     // Only parse object tags if tags filter is specified.
                     let mut tagMap: HashMap<String, String> = HashMap::new();
                     let tagStr = info.Metadata.get(xhttp::AmzObjectTagging).cloned().unwrap_or_default();
-                    if tagStr.len() != 0 {
+                    if !tagStr.is_empty() {
                         let Ok(t) = tags::ParseObjectTags(&tagStr) else {
                             return false;
                         };
@@ -108,7 +108,7 @@ impl BatchJobReplicateV1 {
                     return false;
                 }
 
-                if r.Flags.Filter.Metadata.len() > 0 {
+                if !r.Flags.Filter.Metadata.is_empty() {
                     for kv in r.Flags.Filter.Metadata.iter() {
                         for (k, v) in info.Metadata.iter() {
                             if !stringsHasPrefixFold(k, "x-amz-meta-") && !isStandardHeader(k) {
@@ -210,7 +210,7 @@ impl BatchJobReplicateV1 {
                         let cl = cl.clone();
                         let slowTx = slowTx.clone();
                         async move {
-                            if batch.len() > 0 {
+                            if !batch.is_empty() {
                                 match r.writeAsArchive(&ctx, &*api, &cl, batch.clone(), &r.Target.Prefix, BatchActor { app, sub: job.Submitter.as_ref().unwrap() }).await {
                                     Err(err) => {
                                         if isBatchJobStopped(&err) {
@@ -269,7 +269,7 @@ impl BatchJobReplicateV1 {
             let wk = Arc::new(workers::New(workerSize)?);
 
             let mut walkQuorum = env::Get("_S3LITE_BATCH_REPLICATION_WALK_QUORUM", "strict");
-            if walkQuorum == "" {
+            if walkQuorum.is_empty() {
                 walkQuorum = "strict".to_string();
             }
             // one of source/target is s3, skip delete marker and all versions under the same object name.
@@ -284,7 +284,7 @@ impl BatchJobReplicateV1 {
                 let walkQuorum = walkQuorum.clone();
                 tokio::spawn(async move {
                     let mut prefixes = r.Source.Prefix.F();
-                    if prefixes.len() == 0 {
+                    if prefixes.is_empty() {
                         prefixes = vec![String::new()];
                     }
                     for prefix in prefixes {

@@ -178,7 +178,7 @@ impl erasureServerPools {
 
                                 // Preserve every marker: older versions may live in another pool.
                                 let mut versionID = version.VersionID.clone();
-                                if versionID == "" {
+                                if versionID.is_empty() {
                                     versionID = nullVersionID.to_string();
                                 }
 
@@ -285,7 +285,7 @@ impl erasureServerPools {
 
                             // A skipped or failed sibling does not prevent retiring successful
                             // moves. Cleanup still rechecks each candidate and its destination.
-                            if candidates.len() > 0 {
+                            if !candidates.is_empty() {
                                 let stopFn = rebalanceMetrics {}.log(&z.deps, rebalanceMetricRebalanceRemoveObject, poolIdx, &[bucket.clone(), entry.name.clone()]);
                                 let res = z.removeMovedVersions(&ctx, &bucket, &entry.name, poolIdx, &candidates, &expired).await;
                                 let err = res.err();

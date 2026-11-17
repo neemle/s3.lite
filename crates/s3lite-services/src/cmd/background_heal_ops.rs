@@ -143,7 +143,7 @@ impl healRoutine {
                     Ok(r) => res = r,
                     Err(e) => err = Some(e),
                 }
-            } else if task.object == "" {
+            } else if task.object.is_empty() {
                 match objAPI.HealBucket(ctx, &task.bucket, task.opts.clone()).await {
                     Ok(r) => res = r,
                     Err(e) => err = Some(e),
@@ -175,7 +175,7 @@ pub fn newHealRoutine() -> healRoutine {
     let mut workers: usize = std::thread::available_parallelism().map_or(1, std::num::NonZero::get) / 2;
 
     let envHealWorkers = env::Get("_S3LITE_HEAL_WORKERS", "");
-    if envHealWorkers != "" {
+    if !envHealWorkers.is_empty() {
         match envHealWorkers.parse::<i64>() {
             Err(err) => {
                 bugLogIf(&Ctx::default(), anyhow!("invalid _S3LITE_HEAL_WORKERS value: {err}"), &[]);

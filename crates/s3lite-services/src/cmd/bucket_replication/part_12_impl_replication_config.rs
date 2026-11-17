@@ -58,7 +58,7 @@ impl replicationConfigResync for replicationConfig {
 
             let tgtArns = c.Config.as_ref().unwrap().FilterTargetArns(&opts);
             // indicates no matching target with Existing object replication enabled.
-            if tgtArns.len() == 0 {
+            if tgtArns.is_empty() {
                 return r;
             }
             for t in tgtArns.iter() {
@@ -122,7 +122,7 @@ pub fn resyncTarget(oi: &ObjectInfo, arn: &str, resetID: &str, resetBeforeDate: 
         rd.Replicate = tgtStatus.0 == "";
         return rd;
     };
-    if resetID == "" || resetBeforeDate == *timeSentinel {
+    if resetID.is_empty() || resetBeforeDate == *timeSentinel {
         // no reset in progress
         return rd;
     }

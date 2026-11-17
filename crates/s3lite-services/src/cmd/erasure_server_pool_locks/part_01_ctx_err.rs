@@ -194,7 +194,7 @@ pub async fn getNSLocks(ctx: &Ctx, locks: Vec<nsLockRequest<'_>>, timeout: &dyna
         let mut blocked: i64 = -1;
         for (k, l) in locks.iter().enumerate() {
             let mut wait = deadline.saturating_duration_since(std::time::Instant::now());
-            if hs.len() > 0 || !l.atomic {
+            if !hs.is_empty() || !l.atomic {
                 wait = std::cmp::min(wait, nsLockTryTimeout);
             }
             if wait.is_zero() {
@@ -223,7 +223,7 @@ pub async fn getNSLocks(ctx: &Ctx, locks: Vec<nsLockRequest<'_>>, timeout: &dyna
             let mut lkctx = match res {
                 Ok(lkctx) => lkctx,
                 Err(e) => {
-                    if hs.len() > 0 && l.atomic && s3lite_errkit::find::<_, OperationTimedOut>(&e).is_some() {
+                    if !hs.is_empty() && l.atomic && s3lite_errkit::find::<_, OperationTimedOut>(&e).is_some() {
                         blocked = k as i64;
                     }
                     err = Some(e);

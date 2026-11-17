@@ -82,7 +82,7 @@ impl batchJobInfo {
     pub fn pause(&mut self, err: &Error) {
         let _g = self.mu.write();
         // A concurrent explicit denial wins over a transient worker error.
-        if self.FailureReason != "" {
+        if !self.FailureReason.is_empty() {
             return;
         }
         self.Complete = false;

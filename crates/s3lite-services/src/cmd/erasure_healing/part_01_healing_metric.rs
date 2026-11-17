@@ -38,7 +38,7 @@ impl erasureObjects {
         // defer cancel() -- see the end of this function
 
         let (disks, _) = self.getOnlineDisksWithHealing(false).await;
-        if disks.len() == 0 {
+        if disks.is_empty() {
             cancel.cancel();
             return Err(anyhow!("listAndHeal: No non-healing drives found"));
         }
@@ -207,7 +207,7 @@ pub use s3lite_types::reloc::erasure::{xSrvDataMov, xSrvHealing};
 
 impl erasureObjects {
     pub fn auditHealObject(&self, ctx: &Ctx, bucket: &str, object: &str, versionID: &str, result: &madmin::HealResultItem, err: Option<&Error>) {
-        if logger::AuditTargets().len() == 0 {
+        if logger::AuditTargets().is_empty() {
             return;
         }
 

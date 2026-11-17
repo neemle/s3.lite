@@ -120,7 +120,7 @@ pub struct BatchJobReplicateCredentials {
 impl BatchJobReplicateCredentials {
     // Empty indicates if credentials are not set
     pub fn Empty(&self) -> bool {
-        self.AccessKey == "" && self.SecretKey == "" && self.SessionToken == ""
+        self.AccessKey.is_empty() && self.SecretKey.is_empty() && self.SessionToken.is_empty()
     }
 
     // Validate validates if credentials are valid
@@ -153,7 +153,7 @@ pub struct BatchJobReplicateTarget {
 impl BatchJobReplicateTarget {
     // ValidPath returns true if path is valid
     pub fn ValidPath(&self) -> bool {
-        self.Path == "on" || self.Path == "off" || self.Path == "auto" || self.Path == ""
+        self.Path == "on" || self.Path == "off" || self.Path == "auto" || self.Path.is_empty()
     }
 }
 

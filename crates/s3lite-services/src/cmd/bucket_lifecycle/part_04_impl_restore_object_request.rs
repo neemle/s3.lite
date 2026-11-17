@@ -57,7 +57,7 @@ impl RestoreObjectRequestValidate for RestoreObjectRequest {
         // Check if bucket exists.
         if !r.OutputLocation.IsEmpty() {
             objAPI.GetBucketInfo(ctx, &r.OutputLocation.S3.BucketName, BucketOptions::default()).await?;
-            if r.OutputLocation.S3.Prefix == "" {
+            if r.OutputLocation.S3.Prefix.is_empty() {
                 return Err(anyhow!("Prefix is a required parameter in OutputLocation"));
             }
             if r.OutputLocation.S3.Encryption.EncryptionType != xhttp::AmzEncryptionAES {
@@ -74,7 +74,7 @@ pub async fn postRestoreOpts(buckets: &BucketsState, ctx: &Ctx, r: &http::Reques
     let versioned = buckets.bucket_versioning_sys.PrefixEnabled(bucket, object).await;
     let versionSuspended = buckets.bucket_versioning_sys.PrefixSuspended(bucket, object).await;
     let vid = r.Form.Get(xhttp::VersionID).trim().to_string();
-    if vid != "" && vid != nullVersionID {
+    if !vid.is_empty() && vid != nullVersionID {
         if let Err(err) = uuid::Uuid::parse_str(&vid) {
             s3LogIf(ctx, Err::<(), Error>(anyhow!("{err}")), &[]);
             return Err(anyhow::Error::new(InvalidVersionID {
@@ -105,7 +105,7 @@ pub async fn postRestoreOpts(buckets: &BucketsState, ctx: &Ctx, r: &http::Reques
 pub fn putRestoreOpts(rreq: &RestoreObjectRequest, objInfo: &ObjectInfo, opts: &ObjectOptions) -> ObjectOptions {
     let mut meta: HashMap<String, String> = HashMap::new();
     let mut sc = rreq.OutputLocation.S3.StorageClass.clone();
-    if sc == "" {
+    if sc.is_empty() {
         sc = objInfo.StorageClass.clone();
     }
     meta.insert(xhttp::AmzStorageClass.to_lowercase(), sc);
@@ -119,7 +119,7 @@ pub fn putRestoreOpts(rreq: &RestoreObjectRequest, objInfo: &ObjectInfo, opts: &
             meta.insert(v.Name.clone(), v.Value.clone());
         }
         let tags = rreq.OutputLocation.S3.Tagging.as_ref().map_or_default(s3lite_s3client::tags::Tags::String);
-        if tags != "" {
+        if !tags.is_empty() {
             meta.insert(xhttp::AmzObjectTagging.to_string(), tags);
         }
         if rreq.OutputLocation.S3.Encryption.EncryptionType != "" {
@@ -133,7 +133,7 @@ pub fn putRestoreOpts(rreq: &RestoreObjectRequest, objInfo: &ObjectInfo, opts: &
         };
     }
     meta.extend(objInfo.UserDefined.iter().map(|(k, v)| (k.clone(), v.clone())));
-    if objInfo.UserTags.len() != 0 {
+    if !objInfo.UserTags.is_empty() {
         meta.insert(xhttp::AmzObjectTagging.to_string(), objInfo.UserTags.clone());
     }
     // Set restore object status; a completed restore has no attempt.

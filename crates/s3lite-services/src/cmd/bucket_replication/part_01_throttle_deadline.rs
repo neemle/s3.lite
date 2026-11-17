@@ -58,7 +58,7 @@ pub async fn validateReplicationDestination(app: &'static AppState, ctx: &Ctx, b
     let default_opts = validateReplicationDestinationOptions::default();
     let opts = opts.unwrap_or(&default_opts);
     let mut arns: Vec<String> = Vec::new();
-    if rCfg.RoleArn != "" {
+    if !rCfg.RoleArn.is_empty() {
         arns.push(rCfg.RoleArn.clone());
     } else {
         for rule in rCfg.Rules.iter() {
@@ -145,7 +145,7 @@ pub async fn validateReplicationDestination(app: &'static AppState, ctx: &Ctx, b
         }
     }
 
-    if arns.len() == 0 {
+    if arns.is_empty() {
         return (false, toAPIError(ctx, &anyhow::Error::new(BucketRemoteTargetNotFound { Bucket: bucket.to_string(), ..Default::default() })));
     }
     (sameTarget, noError.clone()) // toAPIError(ctx, nil)
@@ -222,7 +222,7 @@ impl ObjectInfoMustReplicate for ObjectInfo {
 
 pub fn getMustReplicateOptions(userDefined: &HashMap<String, String>, userTags: &str, status: replication::StatusType, op: replication::Type, opts: &ObjectOptions) -> mustReplicateOptions {
     let mut meta = cloneMSS(userDefined);
-    if userTags != "" {
+    if !userTags.is_empty() {
         meta.insert(xhttp::AmzObjectTagging.to_string(), userTags.to_string());
     }
 

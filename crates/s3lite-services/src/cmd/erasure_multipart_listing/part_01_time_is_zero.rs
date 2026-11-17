@@ -155,7 +155,7 @@ impl erasureObjects {
     pub fn multipartIdentity(&self, fi: &FileInfo, shaDir: &str) -> (String, String, bool) {
         let bucket = fi.Metadata.get(multipartMetaBucket).cloned().unwrap_or_default();
         let object = fi.Metadata.get(multipartMetaObject).cloned().unwrap_or_default();
-        let ok = bucket != "" && object != "" && IsValidBucketOrSysName(self.sys(), &bucket) &&
+        let ok = !bucket.is_empty() && !object.is_empty() && IsValidBucketOrSysName(self.sys(), &bucket) &&
             IsValidObjectPrefix(&object) && self.getMultipartSHADir(&bucket, &object) == shaDir;
         (bucket, object, ok)
     }

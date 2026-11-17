@@ -141,7 +141,7 @@ impl BatchJobPool {
                         if (ri.Complete || ri.Failed) && batchTimeSince(ri.LastUpdate) > oldJobsExpiration {
                             // Remove the job before its report, so that a finished
                             // job is never resumed without its outcome.
-                            if ri.JobID != ""
+                            if !ri.JobID.is_empty()
                                 && let Err(err) = (BatchJobRequest { ID: ri.JobID.clone(), ..Default::default() }).delete(&ctx, &*j.objLayer).await {
                                     batchLogIf(&ctx, Some(&err), &[]);
                                     continue;
@@ -325,7 +325,7 @@ impl BatchJobPool {
 
     pub fn queueJob(&self, mut req: BatchJobRequest) -> Result<()> {
         let j = self;
-        if req.ID == "" {
+        if req.ID.is_empty() {
             return Err(RequestError::InvalidArgument.into());
         }
         let mut st = j.jmu.lock();

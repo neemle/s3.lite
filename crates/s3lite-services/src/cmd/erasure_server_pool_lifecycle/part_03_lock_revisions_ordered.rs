@@ -92,7 +92,7 @@ impl lifecycleAllPools {
     // version returns the index of the version versionID, or -1.
     pub fn version(&self, versionID: &str) -> i64 {
         for (i, oi) in self.versions.iter().enumerate() {
-            if oi.VersionID == versionID || oi.VersionID == "" && versionID == nullVersionID {
+            if oi.VersionID == versionID || oi.VersionID.is_empty() && versionID == nullVersionID {
                 return i as i64;
             }
         }
@@ -102,7 +102,7 @@ impl lifecycleAllPools {
     // protection returns the Object Lock state of the version versionID that
     // the evaluator decided on, to be checked against the state the set reads.
     pub fn protection(&self, versionID: &str) -> objectLockState {
-        if versionID == "" {
+        if versionID.is_empty() {
             return objectLockState::default();
         }
         let i = self.version(versionID);
@@ -129,11 +129,11 @@ impl lifecycleAllPools {
         }
         let name = decodeDirObject(object);
         if opts.DeletePrefix {
-            if self.events.len() > 0 && self.events[0].Action.DeleteAll() {
+            if !self.events.is_empty() && self.events[0].Action.DeleteAll() {
                 return Ok(());
             }
-        } else if opts.VersionID == "" {
-            if self.events.len() > 0 && (self.events[0].Action == lifecycle::DeleteAction || self.events[0].Action == lifecycle::DeleteAllVersionsAction) {
+        } else if opts.VersionID.is_empty() {
+            if !self.events.is_empty() && (self.events[0].Action == lifecycle::DeleteAction || self.events[0].Action == lifecycle::DeleteAllVersionsAction) {
                 return Ok(());
             }
         } else {
@@ -146,7 +146,7 @@ impl lifecycleAllPools {
             }
             return Err(Error::new(VersionNotFound { Bucket: bucket.to_string(), Object: name, VersionID: opts.VersionID.clone(), ..Default::default() }));
         }
-        if self.versions.len() > 0 {
+        if !self.versions.is_empty() {
             return Err(anyhow::Error::new(LifecycleError::LifecycleNotApplicable));
         }
         Err(Error::new(ObjectNotFound { Bucket: bucket.to_string(), Object: name, ..Default::default() }))
@@ -163,7 +163,7 @@ impl erasureServerPools {
         if !opts.Expiration.Expire || self.SinglePool() || opts.Transition.ExpireRestored {
             return false;
         }
-        opts.DeletePrefix || opts.VersionID != "" || opts.Versioned || opts.VersionSuspended
+        opts.DeletePrefix || !opts.VersionID.is_empty() || opts.Versioned || opts.VersionSuspended
     }
 }
 
@@ -191,12 +191,12 @@ pub async fn recheckReadExpiry(app: &AppState, ctx: &Ctx, objectAPI: &Arc<dyn Ob
     let (versions, events, err) = z.lifecycleEventsAllPools(ctx, &oi.Bucket, &encodeDirObject(&oi.Name)).await;
     if err.is_none() {
         let mut versionID = oi.VersionID.clone();
-        if versionID == "" {
+        if versionID.is_empty() {
             versionID = nullVersionID.to_string();
         }
         for (i, version) in versions.iter().enumerate() {
             let mut id = version.VersionID.clone();
-            if id == "" {
+            if id.is_empty() {
                 id = nullVersionID.to_string();
             }
             if id == versionID {
@@ -295,7 +295,7 @@ impl migrationHistory {
         let r = z.readTierHistory(ctx, bucket, &encodeDirObject(object)).await;
         self.tierBlocked = match &r {
             Err(_) => true,
-            Ok(tier) => tier.liveTuples.len() != 0,
+            Ok(tier) => !tier.liveTuples.is_empty(),
         };
         self.tierLoaded = true;
     }

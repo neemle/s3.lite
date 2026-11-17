@@ -32,7 +32,7 @@ impl BucketTargetSys {
                         eps = v;
                     }
 
-                    if eps.len() > 0 {
+                    if !eps.is_empty() {
                         // context.WithTimeout(ctx, 30*time.Second)
                         let cctx = ctx.to_token();
                         let cc = cctx.clone();
@@ -150,11 +150,11 @@ impl BucketTargetSys {
         let mut targets: Vec<madmin::BucketTarget> = Vec::new();
         let h = sys.healthStats();
 
-        if bucket != "" {
+        if !bucket.is_empty() {
             if let Ok(ts) = sys.ListBucketTargets(ctx, bucket) {
                 for t in ts.Targets.iter() {
                     let mut t = t.clone();
-                    if t.Type.to_string() == arnType || arnType == "" {
+                    if t.Type.to_string() == arnType || arnType.is_empty() {
                         if let Some(hs) = h.get(&t.URL().Host) {
                             t.TotalDowntime = hs.offlineDuration;
                             t.Online = hs.Online;
@@ -175,7 +175,7 @@ impl BucketTargetSys {
         for (_, tgts) in sys.targetsMap.lock().iter() {
             for t in tgts.iter() {
                 let mut t = t.clone();
-                if t.Type.to_string() == arnType || arnType == "" {
+                if t.Type.to_string() == arnType || arnType.is_empty() {
                     if let Some(hs) = h.get(&t.URL().Host) {
                         t.TotalDowntime = hs.offlineDuration;
                         t.Online = hs.Online;

@@ -89,7 +89,7 @@ pub async fn newErasureSets(ctx: &Ctx, endpoints: PoolEndpoints, storageDisks: V
                         return None;
                     }
                 };
-                if diskID == "" {
+                if diskID.is_empty() {
                     return None;
                 }
                 Some((j, disk))
@@ -262,7 +262,7 @@ impl auditObjectOp {
 
 // Add erasure set information to the current context
 pub fn auditObjectErasureSet(ctx: &Ctx, api: &str, object: &str, set: &erasureObjects) {
-    if logger::AuditTargets().len() == 0 {
+    if logger::AuditTargets().is_empty() {
         return;
     }
 

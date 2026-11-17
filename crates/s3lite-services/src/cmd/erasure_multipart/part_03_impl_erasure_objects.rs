@@ -32,7 +32,7 @@ impl erasureObjects {
         let mut uploadIDs: Vec<String> = Vec::new();
         let mut disk: Option<Arc<dyn StorageAPI>> = None;
         let mut disks: Vec<Option<Arc<dyn StorageAPI>>> = self.getOnlineLocalDisks().await.into_iter().map(Some).collect();
-        if disks.len() == 0 {
+        if disks.is_empty() {
             // If no local, get non-healing disks.
             let (d, ok) = self.getOnlineDisksWithHealing(false).await;
             disks = d;
@@ -95,7 +95,7 @@ impl erasureObjects {
         uploads.sort_by(|a, b| a.Initiated.cmp(&b.Initiated));
 
         let mut uploadIndex = 0usize;
-        if uploadIDMarker != "" {
+        if !uploadIDMarker.is_empty() {
             while uploadIndex < uploads.len() {
                 if uploads[uploadIndex].UploadID != uploadIDMarker {
                     uploadIndex += 1;
@@ -176,7 +176,7 @@ impl erasureObjects {
             let mut userDefined = cloneMSS(&opts.UserDefined);
             userDefined.insert(multipartMetaBucket.to_string(), bucket.to_string());
             userDefined.insert(multipartMetaObject.to_string(), object.to_string());
-            if opts.PreserveETag != "" {
+            if !opts.PreserveETag.is_empty() {
                 userDefined.insert("etag".to_string(), opts.PreserveETag.clone());
             }
             let mut onlineDisks = self.getDisks();
@@ -230,13 +230,13 @@ impl erasureObjects {
 
             let mut fi = newFileInfo(&pathJoin(&[bucket, object]), dataDrives as isize, parityDrives as isize);
             fi.VersionID = opts.VersionID.clone();
-            if opts.Versioned && fi.VersionID == "" {
+            if opts.Versioned && fi.VersionID.is_empty() {
                 fi.VersionID = mustGetUUID();
             }
             fi.DataDir = mustGetUUID();
 
             let ckSum = userDefined.get(ReplicationSsecChecksumHeader).cloned().unwrap_or_default();
-            if ckSum != "" {
+            if !ckSum.is_empty() {
                 if let Ok(v) = StdEncoding.decode(&ckSum) {
                     fi.Checksum = Some(v);
                 }

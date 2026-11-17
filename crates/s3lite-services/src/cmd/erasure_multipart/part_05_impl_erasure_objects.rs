@@ -78,7 +78,7 @@ impl erasureObjects {
             }
         };
 
-        if partNums.len() == 0 {
+        if partNums.is_empty() {
             return Ok(result);
         }
 
@@ -184,7 +184,7 @@ pub async fn readParts(disks: &Vec<Option<Arc<dyn StorageAPI>>>, bucket: &str, p
 
             let pinfo = &objectPartInfos[idx][pidx];
             if let Some(pi) = pinfo
-                && pi.ETag != "" {
+                && !pi.ETag.is_empty() {
                     pinfos.push(pinfo.clone());
                     *partMetaQuorumMap.entry(pi.ETag.clone()).or_insert(0) += 1;
                     continue;
@@ -208,18 +208,18 @@ pub async fn readParts(disks: &Vec<Option<Arc<dyn StorageAPI>>>, bucket: &str, p
             let Some(pinfo) = pinfo else {
                 continue;
             };
-            if maxETag != "" && pinfo.ETag == maxETag {
+            if !maxETag.is_empty() && pinfo.ETag == maxETag {
                 found = Some(pinfo.clone());
                 break;
             }
-            if pinfo.ETag == "" && maxPartMeta != "" && crate::domain::kernel::pathx::base(&maxPartMeta) == format!("part.{}.meta", pinfo.Number) {
+            if pinfo.ETag.is_empty() && !maxPartMeta.is_empty() && crate::domain::kernel::pathx::base(&maxPartMeta) == format!("part.{}.meta", pinfo.Number) {
                 found = Some(pinfo.clone());
                 break;
             }
         }
 
         if let Some(f) = &found
-            && f.ETag != "" && (partMetaQuorumMap.get(&maxETag).cloned().unwrap_or(0) as isize) >= readQuorum {
+            && !f.ETag.is_empty() && (partMetaQuorumMap.get(&maxETag).cloned().unwrap_or(0) as isize) >= readQuorum {
                 partInfosInQuorum[pidx] = f.clone();
                 continue;
             }

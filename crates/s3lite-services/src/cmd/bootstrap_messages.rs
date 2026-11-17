@@ -38,7 +38,7 @@ impl bootstrapTracer {
 
     pub fn Publish(&self, ctx: &Ctx, trace: &pubsub::PubSub<madmin::TraceInfo, madmin::TraceType>) {
         for bsEvent in self.Events() {
-            if bsEvent.Message != "" {
+            if !bsEvent.Message.is_empty() {
                 // select { case <-ctx.Done(): default: trace.Publish(bsEvent) }
                 if ctx.err().is_some() {
                 } else {

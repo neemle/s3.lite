@@ -35,7 +35,7 @@ pub fn parseLocationConstraint(cfg: &ConfigState, r: &mut http::Request) -> (Str
             return (String::new(), ErrMalformedXML);
         } // else for both err as nil or io.EOF
     location = locationConstraint.Location.clone();
-    if location == "" {
+    if location.is_empty() {
         location = cfg.site.read().Region();
     }
     if !isValidLocation(cfg, &location) {
@@ -49,7 +49,7 @@ pub fn parseLocationConstraint(cfg: &ConfigState, r: &mut http::Request) -> (Str
 // of s3.lite server.
 pub fn isValidLocation(cfg: &ConfigState, location: &str) -> bool {
     let region = cfg.site.read().Region();
-    region == "" || region == location
+    region.is_empty() || region == location
 }
 
 // Supported headers that needs to be extracted.
@@ -107,7 +107,7 @@ pub fn isDirectiveValid(v: &str) -> bool {
 pub fn isDirectiveCopy(value: &str) -> bool {
     // By default if directive is not set we
     // treat it as 'COPY' this function returns true.
-    value == copyDirective || value == ""
+    value == copyDirective || value.is_empty()
 }
 
 // Check if the directive REPLACE is requested.
@@ -171,11 +171,11 @@ pub fn getRequestValues(values: &http::Header, name: &str, preferred: &str) -> (
     // accepted. Pick one deterministically instead of depending on map order.
     let mut matched = String::new();
     for key in values.keys() {
-        if key.eq_ignore_ascii_case(name) && (matched == "" || *key < matched) {
+        if key.eq_ignore_ascii_case(name) && (matched.is_empty() || *key < matched) {
             matched = key.clone();
         }
     }
-    if matched != "" {
+    if !matched.is_empty() {
         return (values.get(&matched).cloned(), true);
     }
     (None, false)
@@ -204,7 +204,7 @@ pub fn extractMetadata(ctx: &Ctx, mimesHeader: &[&textproto::MIMEHeader]) -> Res
 
     if let Some(contentEncoding) = metadata.get(&xhttp::ContentEncoding.to_lowercase()).cloned() {
         let contentEncoding = trimAwsChunkedContentEncoding(&contentEncoding);
-        if contentEncoding != "" {
+        if !contentEncoding.is_empty() {
             // Make sure to trim and save the content-encoding
             // parameter for a streaming signature which is set
             // to a custom value for example: "aws-chunked,gzip".
@@ -290,7 +290,7 @@ pub fn extractReplicationMetadataFromMime(ctx: &Ctx, v: Option<&textproto::MIMEH
 // Returns access credentials in the request Authorization header.
 pub async fn getReqAccessCred(r: &http::Request, region: &str) -> auth::Credentials {
     let (mut cred, _, _) = getReqAccessKeyV4(r, region, serviceS3).await;
-    if cred.AccessKey == "" {
+    if cred.AccessKey.is_empty() {
         let (c, _, _) = getReqAccessKeyV2(r).await;
         cred = c;
     }
@@ -304,7 +304,7 @@ pub async fn extractReqParams(r: &http::Request) -> HashMap<String, String> {
     let cred = getReqAccessCred(r, &region).await;
 
     let mut principalID = cred.AccessKey.clone();
-    if cred.ParentUser != "" {
+    if !cred.ParentUser.is_empty() {
         principalID = cred.ParentUser;
     }
 
@@ -316,7 +316,7 @@ pub async fn extractReqParams(r: &http::Request) -> HashMap<String, String> {
         // Add more fields here.
     ]);
     let rangeField = r.Header.Get(xhttp::Range);
-    if rangeField != "" {
+    if !rangeField.is_empty() {
         m.insert("range".to_string(), rangeField);
     }
 
@@ -341,7 +341,7 @@ pub fn extractRespElements(w: &mut dyn xhttp::ResponseWriter) -> HashMap<String,
 // `aws-chunked,gzip` here we need to only save `gzip`.
 // For more refer http://docs.aws.amazon.com/AmazonS3/latest/API/sigv4-streaming.html
 pub fn trimAwsChunkedContentEncoding(contentEnc: &str) -> String {
-    if contentEnc == "" {
+    if contentEnc.is_empty() {
         return contentEnc.to_string();
     }
     let mut newEncs: Vec<String> = Vec::new();

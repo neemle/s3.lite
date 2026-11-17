@@ -153,7 +153,7 @@ pub async fn connectEndpoint(endpoint: Endpoint, host: &dyn EngineHost) -> Resul
 //   - i'th position is the set index
 //   - j'th position is the disk index in the current set
 pub fn findDiskIndexByDiskID(refFormat: &formatErasureV3, diskID: &str) -> Result<(i32, i32)> {
-    if diskID == "" {
+    if diskID.is_empty() {
         return Err(StorageError::DiskNotFound.into());
     }
     if diskID == offlineDiskUUID {

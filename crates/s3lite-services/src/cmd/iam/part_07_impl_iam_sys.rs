@@ -114,7 +114,7 @@ impl IAMSys {
         }
 
         // if there are any errors, return a collected error.
-        if collectedErrors.len() > 0 {
+        if !collectedErrors.is_empty() {
             // errors.Join
             let joined = collectedErrors.iter().map(std::string::ToString::to_string).collect::<Vec<_>>().join("\n");
             return (skippedAccessKeys, Some(anyhow!("errors validating LDAP DN: {joined}")));
@@ -198,7 +198,7 @@ impl IAMSys {
         }
 
         // if there are any errors, return a collected error.
-        if collectedErrors.len() > 0 {
+        if !collectedErrors.is_empty() {
             // errors.Join
             let joined = collectedErrors.iter().map(std::string::ToString::to_string).collect::<Vec<_>>().join("\n");
             return Err(anyhow!("errors validating LDAP DN: {joined}"));
@@ -225,7 +225,7 @@ impl IAMSys {
                     return Err(anyhow!("multiple DNs map to the same LDAP DN[{normKey}]: {origKeys:?}; please remove DNs that are not needed"));
                 }
 
-                if origKeys[1..].len() > 0 {
+                if !origKeys[1..].is_empty() {
                     // Log that extra DN mappings will not be imported.
                     iamLogEvent(ctx, "import-ldap-normalize: extraneous DN mappings found for LDAP DN[%s]: %v will not be imported", &[&origKeys[0], &format!("{:?}", &origKeys[1..])]);
                 }

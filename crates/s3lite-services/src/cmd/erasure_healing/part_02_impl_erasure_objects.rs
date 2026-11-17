@@ -67,7 +67,7 @@ impl erasureObjects {
                 let (mut partsMetadata, mut errs) = readAllFileInfo(ctx, &storageDisks, "", bucket, object, versionID, true, true).await;
                 if isAllNotFound(&errs) {
                     let mut err: Error = StorageError::FileNotFound.into();
-                    if versionID != "" {
+                    if !versionID.is_empty() {
                         err = StorageError::FileVersionNotFound.into();
                     }
                     // Nothing to do, file is already gone.
@@ -93,7 +93,7 @@ impl erasureObjects {
                         errs = (0..errs.len()).map(|_| None).collect();
                         if derr.is_none() {
                             let mut derr: Error = StorageError::FileNotFound.into();
-                            if versionID != "" {
+                            if !versionID.is_empty() {
                                 derr = StorageError::FileVersionNotFound.into();
                             }
                             // We did find a new danging object
@@ -128,7 +128,7 @@ impl erasureObjects {
                 latestMeta = restoredMeta;
 
                 // No modtime quorum
-                let filterDisksByETag = quorumETag != "";
+                let filterDisksByETag = !quorumETag.is_empty();
 
                 let (dataErrsByDisk, dataErrsByPart) = checkObjectWithAllParts(ctx, &mut onlineDisks, &mut partsMetadata,
                     &errs, &latestMeta, filterDisksByETag, bucket, object, scanMode).await;
@@ -189,7 +189,7 @@ impl erasureObjects {
                 }
 
                 let mut cannotHeal = !latestMeta.XLV1 && !latestMeta.Deleted && xlMetaToHealCount > latestMeta.Erasure.ParityBlocks as i64;
-                if cannotHeal && quorumETag != "" {
+                if cannotHeal && !quorumETag.is_empty() {
                     // This is an object that is supposed to be removed by the dangling code
                     // but we noticed that ETag is the same for all objects, let's give it a shot
                     cannotHeal = false;
@@ -219,7 +219,7 @@ impl erasureObjects {
                     errs = (0..errs.len()).map(|_| None).collect();
                     if err.is_none() {
                         let mut err: Error = StorageError::FileNotFound.into();
-                        if versionID != "" {
+                        if !versionID.is_empty() {
                             err = StorageError::FileVersionNotFound.into();
                         }
                         // We did find a new danging object
@@ -352,7 +352,7 @@ impl erasureObjects {
                             }
                             let disk = disk.as_ref().unwrap();
                             let partPath = pathJoin(&[&tmpID, &dstDataDir, &format!("part.{partNumber}")]);
-                            if inlineBuffers.len() > 0 {
+                            if !inlineBuffers.is_empty() {
                                 let mut buf = grid::GetByteBufferCap(erasure.ShardFileSize(latestMeta.Size) as usize + 64);
                                 buf.clear();
                                 inlineBuffers[i] = Some(Arc::new(std::sync::Mutex::new(buf.into())));
@@ -400,7 +400,7 @@ impl erasureObjects {
 
                             partsMetadata[i].DataDir = dstDataDir.clone();
                             partsMetadata[i].AddObjectPart(partNumber as i64, "", partSize, partActualSize, partModTime.clone(), partIdx.clone(), partChecksums.clone().unwrap_or_default());
-                            if inlineBuffers.len() > 0 && inlineBuffers[i].is_some() {
+                            if !inlineBuffers.is_empty() && inlineBuffers[i].is_some() {
                                 partsMetadata[i].Data = Some(inlineBuffers[i].as_ref().unwrap().lock().unwrap().clone());
                                 partsMetadata[i].SetInlineData();
                             } else {

@@ -63,8 +63,8 @@ impl BatchJobReplicateV1 {
             delay = batchReplJobDefaultRetryDelay;
         }
 
-        let hasTags = r.Flags.Filter.Tags.len() != 0;
-        let isMetadata = r.Flags.Filter.Metadata.len() != 0;
+        let hasTags = !r.Flags.Filter.Tags.is_empty();
+        let isMetadata = !r.Flags.Filter.Metadata.is_empty();
         let isStorageClassOnly = r.Flags.Filter.Metadata.len() == 1 && r.Flags.Filter.Metadata[0].Key.to_lowercase() == xhttp::AmzStorageClass.to_lowercase();
 
         let skip = {
@@ -94,7 +94,7 @@ impl BatchJobReplicateV1 {
                     // Only parse object tags if tags filter is specified.
                     let mut tagMap: HashMap<String, String> = HashMap::new();
                     let tagStr = oi.UserTags.clone();
-                    if tagStr.len() != 0 {
+                    if !tagStr.is_empty() {
                         let Ok(t) = tags::ParseObjectTags(&tagStr) else {
                             return false;
                         };
@@ -185,7 +185,7 @@ impl BatchJobReplicateV1 {
                 let ctx = ctx.clone();
                 tokio::spawn(async move {
                     let mut prefixes = r.Source.Prefix.F();
-                    if prefixes.len() == 0 {
+                    if prefixes.is_empty() {
                         prefixes = vec![String::new()];
                     }
                     for prefix in prefixes {

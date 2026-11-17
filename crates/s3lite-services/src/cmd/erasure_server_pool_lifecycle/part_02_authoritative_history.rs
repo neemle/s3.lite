@@ -50,7 +50,7 @@ pub fn authoritativeHistory(ctx: &Ctx, metas: &[Vec<xlMetaV2ShallowVersion>], me
             seen.insert(id, true);
             let key = versionRevision(ver, metaVs[i]);
             keys[i][j] = key.clone();
-            let r = revisions.entry(id).or_insert_with(HashMap::new).entry(key).or_insert_with(|| revision { ver: ver.clone(), metaV: metaVs[i], count: 0 });
+            let r = revisions.entry(id).or_default().entry(key).or_insert_with(|| revision { ver: ver.clone(), metaV: metaVs[i], count: 0 });
             r.count += 1;
         }
     }
@@ -115,7 +115,7 @@ pub fn authoritativeHistory(ctx: &Ctx, metas: &[Vec<xlMetaV2ShallowVersion>], me
     if emitted.len() != accepted.len() {
         return Err(anyhow::Error::new(ErasureError::ReadQuorum));
     }
-    if accepted.len() == 0 {
+    if accepted.is_empty() {
         return Ok(None);
     }
     Ok(Some(merged))
@@ -128,7 +128,7 @@ impl erasureObjects {
     // for each drive; no drive has an error.
     pub fn versionReadQuorum(&self, ctx: &Ctx, bucket: &str, object: &str, ver: &xlMetaV2ShallowVersion, metaV: u8, metaArr: &mut Vec<FileInfo>) -> usize {
         let mut v = xlMetaV2Version::default();
-        if let Err(_) = v.unmarshalV(metaV, &ver.meta) {
+        if v.unmarshalV(metaV, &ver.meta).is_err() {
             return metaArr.len() + 1;
         }
         let Ok(fi) = v.ToFileInfo(bucket, object, false) else {
@@ -318,7 +318,7 @@ pub fn setLifecycleLockState(metadata: &mut HashMap<String, String>, state: &obj
         let lower = canonical.to_lowercase();
         let hasLower = metadata.contains_key(&lower);
         let hasCanonical = metadata.contains_key(canonical);
-        if value != "" || hasLower || hasCanonical {
+        if !value.is_empty() || hasLower || hasCanonical {
             metadata.insert(lower, value.to_string());
         }
     };

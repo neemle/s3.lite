@@ -167,7 +167,7 @@ impl allHealState {
         if h.forceStarted {
             let (_, e) = self.stopHealSequence(rt, &pathJoin(&[&h.bucket, &h.object])).await;
             apiErr = e;
-            if apiErr.Code != "" {
+            if !apiErr.Code.is_empty() {
                 return (respBytes, apiErr, "".to_string());
             }
         } else {

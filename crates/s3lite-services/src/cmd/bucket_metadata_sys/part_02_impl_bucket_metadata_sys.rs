@@ -176,7 +176,7 @@ impl BucketMetadataSys {
         // there could be just `ExpiryUpdatedAt` field populated as part
         // of last delete all. Treat this situation as not lifecycle configuration
         // available
-        if meta.lifecycleConfig.is_none() || meta.lifecycleConfig.as_ref().unwrap().Rules.len() == 0 {
+        if meta.lifecycleConfig.is_none() || meta.lifecycleConfig.as_ref().unwrap().Rules.is_empty() {
             return Err(BucketLifecycleNotFound { Bucket: bucket.to_string(), ..Default::default() }.into());
         }
         Ok((meta.lifecycleConfig.clone().unwrap(), meta.LifecycleConfigUpdatedAt))
@@ -252,7 +252,7 @@ impl BucketMetadataSys {
             // TODO(port): Go also returns meta.CorsConfigUpdatedAt alongside the error
             return Err(e.error());
         }
-        if meta.CorsConfigXML.len() == 0 {
+        if meta.CorsConfigXML.is_empty() {
             return Err(ConfigError::NotFound.into());
         }
         Ok((meta.CorsConfigXML.clone(), meta.CorsConfigUpdatedAt))

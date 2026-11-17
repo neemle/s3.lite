@@ -117,7 +117,7 @@ pub async fn authorizeBucketRequest(ctx: &Ctx, r: &http::Request, action: policy
 }
 
 pub fn deleteObjectAction(versionID: &str) -> policy::Action {
-    if versionID != "" {
+    if !versionID.is_empty() {
         return policy::DeleteObjectVersionAction;
     }
     policy::DeleteObjectAction
@@ -170,7 +170,7 @@ pub async fn authorizeRequestWithTagsWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &htt
         if actionUsesObjectVersion(action) {
             // DeleteObjects carries the effective version ID in each XML object,
             // not in the request query. Keep authorization scoped to that entry.
-            if versionID == "" {
+            if versionID.is_empty() {
                 values.remove("versionid");
             } else {
                 values.insert("versionid".to_string(), vec![versionID.clone()]);
@@ -179,7 +179,7 @@ pub async fn authorizeRequestWithTagsWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &htt
         values
     };
 
-    if action != policy::ListAllMyBucketsAction && cred.AccessKey == "" {
+    if action != policy::ListAllMyBucketsAction && cred.AccessKey.is_empty() {
         // Anonymous checks are not meant for ListAllBuckets action
         if auth.buckets.policy_sys.IsAllowed(policy::BucketPolicyArgs {
             AccountName: cred.AccessKey.clone(),
@@ -358,7 +358,7 @@ pub async fn isReqAuthenticatedWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &mut http:
     let mut contentSHA256: Vec<u8> = Vec::new();
     if !skipContentSha256Cksum(r) {
         contentSHA256 = match hex::decode(getContentSha256Cksum(r, serviceS3)) {
-            Ok(c) if c.len() != 0 => c,
+            Ok(c) if !c.is_empty() => c,
             _ => return ErrContentSHA256Mismatch,
         };
     }

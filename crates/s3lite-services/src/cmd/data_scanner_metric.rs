@@ -297,7 +297,7 @@ impl scannerMetrics {
                 m.LifeTimeOps.insert(i.String(), n);
             }
         }
-        if m.LifeTimeOps.len() == 0 {
+        if m.LifeTimeOps.is_empty() {
             m.LifeTimeOps = HashMap::new(); // nil
         }
 
@@ -309,7 +309,7 @@ impl scannerMetrics {
                 m.LastMinute.Actions.insert(i.String(), lm.asTimedAction());
             }
         }
-        if m.LastMinute.Actions.len() == 0 {
+        if m.LastMinute.Actions.is_empty() {
             m.LastMinute.Actions = HashMap::new(); // nil
         }
 
@@ -323,11 +323,11 @@ impl scannerMetrics {
             }
             i = lifecycle::Action(i.0 + 1);
         }
-        if m.LifeTimeILM.len() == 0 {
+        if m.LifeTimeILM.is_empty() {
             m.LifeTimeILM = HashMap::new(); // nil
         }
 
-        if m.LifeTimeILM.len() > 0 {
+        if !m.LifeTimeILM.is_empty() {
             m.LastMinute.ILM = HashMap::with_capacity(m.LifeTimeILM.len());
             let mut i = lifecycle::Action(lifecycle::NoneAction.0 + 1);
             while i < lifecycle::ActionCount {
@@ -337,7 +337,7 @@ impl scannerMetrics {
                 }
                 i = lifecycle::Action(i.0 + 1);
             }
-            if m.LastMinute.ILM.len() == 0 {
+            if m.LastMinute.ILM.is_empty() {
                 m.LastMinute.ILM = HashMap::new(); // nil
             }
         }

@@ -156,13 +156,13 @@ impl erasureObjects {
 
             let mut fi = newFileInfo(&pathJoin(&[bucket, object]), dataDrives, parityDrives);
             fi.VersionID = opts.VersionID.clone();
-            if opts.Versioned && fi.VersionID == "" {
+            if opts.Versioned && fi.VersionID.is_empty() {
                 fi.VersionID = mustGetUUID();
             }
 
             fi.DataDir = mustGetUUID();
             let ckSum = userDefined.get(ReplicationSsecChecksumHeader).cloned().unwrap_or_default();
-            if ckSum != "" {
+            if !ckSum.is_empty() {
                 if let Ok(v) = StdEncoding.decode(&ckSum) {
                     fi.Checksum = Some(v);
                 }
@@ -223,7 +223,7 @@ impl erasureObjects {
                     continue;
                 }
 
-                if inlineBuffers.len() > 0 {
+                if !inlineBuffers.is_empty() {
                     // TODO(port): grid.GetByteBufferCap / grid.PutByteBuffer pooling is not mirrored
                     let buf = grid::GetByteBufferCap(shardFileSize as usize + 64);
                     inlineBuffers[i] = Some(Arc::new(Mutex::new(Vec::with_capacity(buf.capacity()))));
@@ -317,7 +317,7 @@ impl erasureObjects {
                     onlineDisks[i] = None;
                     continue;
                 }
-                if inlineBuffers.len() > 0 && inlineBuffers[i].is_some() {
+                if !inlineBuffers.is_empty() && inlineBuffers[i].is_some() {
                     partsMetadata[i].Data = Some(inlineBuffers[i].as_ref().unwrap().lock().unwrap().clone());
                 } else {
                     partsMetadata[i].Data = None;
@@ -329,7 +329,7 @@ impl erasureObjects {
             }
 
             userDefined.insert("etag".to_string(), r.MD5CurrentHexString());
-            if opts.PreserveETag != "" {
+            if !opts.PreserveETag.is_empty() {
                 if !opts.ReplicationRequest {
                     userDefined.insert("etag".to_string(), opts.PreserveETag.clone());
                 } else if kind != crypto::S3 {
@@ -356,7 +356,7 @@ impl erasureObjects {
                 partsMetadata[index].Metadata = userDefined.clone();
                 partsMetadata[index].Size = n;
                 partsMetadata[index].ModTime = modTime;
-                if inlineBuffers.len() > 0 {
+                if !inlineBuffers.is_empty() {
                     partsMetadata[index].SetInlineData();
                 }
                 if opts.DataMovement {
@@ -374,7 +374,7 @@ impl erasureObjects {
 
             let res2: Result<ObjectInfo> = async {
                 if !opts.ReplicationRequest && !opts.ReplicaLockReconcile && !opts.DataMovement &&
-                    (fi.VersionID == "" || fi.VersionID == nullVersionID) {
+                    (fi.VersionID.is_empty() || fi.VersionID == nullVersionID) {
                     let mut getObjectInfo = g14_getObjectInfoFn(self);
                     if let Some(f) = &opts.replicaObjectInfo {
                         getObjectInfo = f.clone();
@@ -432,7 +432,7 @@ impl erasureObjects {
                     // When there is versions disparity we are healing
                     // the content implicitly for all versions, we can
                     // avoid triggering another MRF heal for offline drives.
-                    if versions.len() == 0 {
+                    if versions.is_empty() {
                         // Whether a disk was initially or becomes offline
                         // during this upload, send it to the MRF list.
                         for i in 0..onlineDisks.len() {

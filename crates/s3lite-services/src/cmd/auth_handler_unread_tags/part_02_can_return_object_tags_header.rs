@@ -35,7 +35,7 @@ pub async fn canReturnObjectTagsHeader(ctx: &Ctx, r: &Request, versionID: &str, 
     if authorizeVersionedRequestWithExistingTags(ctx, r, policy::GetObjectTaggingAction, versionID, existingTags).await == ErrNone {
         return true;
     }
-    reqInfo.Cred.read().AccessKey != "" &&
+    !reqInfo.Cred.read().AccessKey.is_empty() &&
         isRequestSignatureV4(r) &&
         !isRequestPresignedSignatureV4(r) &&
         authorizeRequestWithExistingTags(ctx, r, policy::ReplicateTagsAction, existingTags).await == ErrNone
@@ -96,11 +96,11 @@ pub async fn policyExistingObjectTagsWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Req
         let candidates = existingObjectTagsCandidatesFor(effect, conditions, values);
         if effect == policy::Allow {
             fromSet.extend(candidates);
-        } else if candidates.len() > 0 {
+        } else if !candidates.is_empty() {
             denies.push(candidates);
         }
     };
-    if reqInfo.Cred.read().AccessKey == "" {
+    if reqInfo.Cred.read().AccessKey.is_empty() {
         let p = match auth.buckets.policy_sys.Get(&bucket).await {
             Ok(p) => p,
             Err(err) => return Vec::new(),
@@ -187,7 +187,7 @@ impl IAMSys {
         let mut names: Vec<String> = Vec::new();
         let roleARN = (policy::Args { Claims: cred.Claims.clone(), ..Default::default() }).GetRoleArn();
         if name == self.auth.iam.active_cred.read().AccessKey {
-        } else if derived && roleARN != "" {
+        } else if derived && !roleARN.is_empty() {
             let parsed = match arn::Parse(&roleARN) {
                 Ok(p) => p,
                 Err(err) => return Vec::new(),
@@ -199,12 +199,12 @@ impl IAMSys {
                 Ok((n, _)) => names = n,
                 Err(err) => return Vec::new(),
             }
-            let groups = match cache.policyDBGetGroups(&loader, names.len() > 0, &cred.Groups).await {
+            let groups = match cache.policyDBGetGroups(&loader, !names.is_empty(), &cred.Groups).await {
                 Ok(g) => g,
                 Err(err) => return Vec::new(),
             };
             names.extend(groups);
-            if derived && names.len() == 0 {
+            if derived && names.is_empty() {
                 let (claims, _) = policy::GetPoliciesFromClaims(&cred.Claims, &iamPolicyClaimNameOpenID());
                 names = claims.ToSlice();
             }
@@ -266,7 +266,7 @@ pub fn combineExistingObjectTags(sets: Vec<Vec<HashMap<String, String>>>) -> Vec
     }
     let mut candidates: Vec<String> = Vec::new();
     for combo in combos.iter() {
-        if combo.len() != 0 { // empty tags were already authorized
+        if !combo.is_empty() { // empty tags were already authorized
             let t = tags::MapToObjectTags(combo).unwrap();
             candidates.push(t.String());
         }
@@ -292,7 +292,7 @@ pub fn existingObjectTagsCandidatesFor(effect: policy::Effect, conditions: &cond
             }
         }
     }
-    if byKey.len() == 0 {
+    if byKey.is_empty() {
         return Vec::new();
     }
 
@@ -312,7 +312,7 @@ pub fn existingObjectTagsCandidatesFor(effect: policy::Effect, conditions: &cond
     for key in keys.iter() {
         let mut vals = values.clone();
         let keyCandidates = existingObjectTagValues(key, key.trim_start_matches(&(condition::ExistingObjectTag.Name() + "/")), &byKey[key], &mut vals, true);
-        if keyCandidates.len() == 0 {
+        if keyCandidates.is_empty() {
             return Vec::new();
         }
         let mut next: Vec<HashMap<String, String>> = Vec::with_capacity(std::cmp::min(maxExistingTagCandidates, candidates.len() * keyCandidates.len()));

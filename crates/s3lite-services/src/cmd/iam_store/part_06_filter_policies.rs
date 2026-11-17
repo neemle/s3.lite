@@ -24,13 +24,13 @@ pub fn filterPolicies(cache: &iamCache, policyName: &str, bucketName: &str) -> (
     let mp = newMappedPolicy(policyName);
     let mut toMerge: Vec<policy::Policy> = Vec::new();
     for policy in mp.toSlice() {
-        if policy == "" {
+        if policy.is_empty() {
             continue;
         }
         let Some(p) = cache.iamPolicyDocsMap.get(&policy) else {
             continue;
         };
-        if bucketName == "" || p.Policy.MatchResource(bucketName) {
+        if bucketName.is_empty() || p.Policy.MatchResource(bucketName) {
             policies.push(policy.clone());
             toMerge.push(p.Policy.clone());
         }
@@ -46,7 +46,7 @@ impl IAMStoreSys {
         let mut allCached = true;
         let cache = self.rlock();
         for name in &names {
-            if name == "" {
+            if name.is_empty() {
                 continue;
             }
             if !cache.iamPolicyDocsMap.contains_key(name) {
@@ -68,7 +68,7 @@ impl IAMStoreSys {
         let mut toMerge: Vec<policy::Policy> = Vec::new();
         let mut loaded: HashMap<String, PolicyDoc> = HashMap::new();
         for name in &names {
-            if name == "" {
+            if name.is_empty() {
                 continue;
             }
             let p: PolicyDoc;
@@ -104,7 +104,7 @@ impl IAMStoreSys {
             policies.push(name.clone());
             toMerge.push(p.Policy);
         }
-        if loaded.len() > 0 {
+        if !loaded.is_empty() {
             for (k, v) in loaded {
                 cache.iamPolicyDocsMap.insert(k, v);
             }
@@ -117,7 +117,7 @@ impl IAMStoreSys {
     // to the bucket. User is included even if a group policy that grants access to
     // the bucket is disabled.
     pub fn GetBucketUsers(&self, bucket: &str) -> Result<HashMap<String, madmin::UserInfo>> {
-        if bucket == "" {
+        if bucket.is_empty() {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
@@ -141,7 +141,7 @@ impl IAMStoreSys {
                 }
             }
             let (matchedPolicies, _) = filterPolicies(&cache, &policies.join(","), bucket);
-            if matchedPolicies.len() > 0 {
+            if !matchedPolicies.is_empty() {
                 result.insert(k.clone(), madmin::UserInfo {
                     PolicyName: matchedPolicies,
                     Status: (|| -> madmin::AccountStatus {
@@ -204,7 +204,7 @@ impl IAMStoreSys {
 
     // GetUserInfo - get info on a user.
     pub async fn GetUserInfo(&self, name: &str) -> Result<madmin::UserInfo> {
-        if name == "" {
+        if name.is_empty() {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
@@ -271,7 +271,7 @@ impl IAMStoreSys {
 
     // PolicyMappingNotificationHandler - handles updating a policy mapping from storage.
     pub async fn PolicyMappingNotificationHandler(&self, ctx: &Ctx, userOrGroup: &str, isGroup: bool, userType: IAMUserType) -> Result<()> {
-        if userOrGroup == "" {
+        if userOrGroup.is_empty() {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
@@ -302,7 +302,7 @@ impl IAMStoreSys {
     // parent deletion. Reloading only a recreated parent would retain the older
     // children, policy, and group memberships in this node's cache.
     pub async fn UserDeletionNotificationHandler(&self, ctx: &Ctx, accessKey: &str) -> Result<()> {
-        if accessKey == "" {
+        if accessKey.is_empty() {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
         let cache = self.rlock();

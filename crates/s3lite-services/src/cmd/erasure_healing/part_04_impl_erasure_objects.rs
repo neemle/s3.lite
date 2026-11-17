@@ -43,7 +43,7 @@ impl erasureObjects {
         let storageEndpoints = (self.getEndpoints)();
 
         // When versionID is empty, we read directly from the `null` versionID for healing.
-        if versionID == "" {
+        if versionID.is_empty() {
             versionID = nullVersionID.to_string();
         }
 
@@ -52,7 +52,7 @@ impl erasureObjects {
         let (_, errs) = readAllFileInfo(&healCtx, &storageDisks, "", bucket, object, &versionID, false, false).await;
         if isAllNotFound(&errs) {
             let mut err: Error = StorageError::FileNotFound.into();
-            if versionID != "" {
+            if !versionID.is_empty() {
                 err = StorageError::FileVersionNotFound.into();
             }
             // Nothing to do, file is already gone.

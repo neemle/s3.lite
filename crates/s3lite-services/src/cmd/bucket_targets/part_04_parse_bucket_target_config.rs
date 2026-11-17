@@ -15,12 +15,12 @@ pub async fn parseBucketTargetConfig(bucket: &str, cdata: &[u8], cmetadata: &[u8
     let mut data: Vec<u8>;
     let t: madmin::BucketTargets;
     let mut meta: HashMap<String, String> = HashMap::new();
-    if cdata.len() == 0 {
+    if cdata.is_empty() {
         return Ok(None);
     }
     data = cdata.to_vec();
     // json := jsoniter.ConfigCompatibleWithStandardLibrary
-    if cmetadata.len() != 0 {
+    if !cmetadata.is_empty() {
         meta = serde_json::from_slice(cmetadata)?;
         rekey_metadata(&mut meta, MetaPrefix::S3lite);
         if crypto::S3.IsEncrypted(&meta) {

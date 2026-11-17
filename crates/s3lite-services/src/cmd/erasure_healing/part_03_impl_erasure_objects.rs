@@ -206,7 +206,7 @@ pub async fn statAllDirs(ctx: &Ctx, storageDisks: &[Option<Arc<dyn StorageAPI>>]
                 Ok(entries) => entries,
                 Err(err) => return Some(err),
             };
-            if entries.len() > 0 {
+            if !entries.is_empty() {
                 return Some(StorageError::VolumeNotEmpty.into());
             }
             None
@@ -233,14 +233,14 @@ pub fn isAllNotFound(errs: &[Option<Error>]) -> bool {
         }
         return false;
     }
-    errs.len() > 0
+    !errs.is_empty()
 }
 
 // isAllBucketsNotFound will return true if all the errors are either StorageError::FileNotFound
 // or StorageError::FileCorrupt
 // A 0 length slice will always return false.
 pub fn isAllBucketsNotFound(errs: &[Option<Error>]) -> bool {
-    if errs.len() == 0 {
+    if errs.is_empty() {
         return false;
     }
     let mut notFoundCount = 0;

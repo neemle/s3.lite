@@ -105,7 +105,7 @@ impl erasureServerPools {
 
             // No object exists or its a delete marker,
             // check objInfo to confirm.
-            if pinfo.ObjInfo.DeleteMarker && pinfo.ObjInfo.Name != "" {
+            if pinfo.ObjInfo.DeleteMarker && !pinfo.ObjInfo.Name.is_empty() {
                 return (pinfo, noReadQuorumPools, None);
             }
         }

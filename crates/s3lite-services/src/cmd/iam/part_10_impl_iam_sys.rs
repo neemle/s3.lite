@@ -93,7 +93,7 @@ impl IAMSys {
             return false;
         };
 
-        if policies.len() == 0 {
+        if policies.is_empty() {
             // No policy found.
             return false;
         }

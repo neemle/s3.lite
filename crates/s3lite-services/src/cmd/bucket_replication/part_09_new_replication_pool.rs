@@ -35,7 +35,7 @@ pub fn NewReplicationPool(ctx: Ctx, o: Arc<dyn ObjectLayer>, opts: replicationPo
     let mut failedWorkers: usize;
     let mut priority = "auto".to_string();
     let mut maxWorkers = WorkerMaxLimit;
-    if opts.Priority != "" {
+    if !opts.Priority.is_empty() {
         priority = opts.Priority.clone();
     }
     if opts.MaxWorkers > 0 {

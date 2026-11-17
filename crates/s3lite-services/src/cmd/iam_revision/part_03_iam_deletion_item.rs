@@ -100,18 +100,18 @@ pub fn iamDeletionPath(item: &madmin::SRIAMItem) -> String {
         }
         madmin::SRIAMItemGroupInfo => {
             if let Some(g) = &item.GroupInfo
-                && g.UpdateReq.IsRemove && g.UpdateReq.Members.len() == 0 {
+                && g.UpdateReq.IsRemove && g.UpdateReq.Members.is_empty() {
                     return getGroupInfoPath(&g.UpdateReq.Group);
                 }
         }
         madmin::SRIAMItemPolicy => {
-            if item.Policy.len() == 0 {
+            if item.Policy.is_empty() {
                 return getPolicyDocPath(&item.Name);
             }
         }
         madmin::SRIAMItemPolicyMapping => {
             if let Some(p) = &item.PolicyMapping
-                && p.Policy == "" {
+                && p.Policy.is_empty() {
                     return getMappedPolicyPath(&p.UserOrGroup, IAMUserType::from(p.UserType), p.IsGroup);
                 }
         }
@@ -177,7 +177,7 @@ impl SiteReplicationSys {
                 items.extend(v.iter().cloned());
             }
         }
-        if items.len() == 0 {
+        if items.is_empty() {
             return Ok(());
         }
         {

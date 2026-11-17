@@ -59,7 +59,7 @@ pub fn getReplicationAction(oi1: &ObjectInfo, oi2: &s3c::ObjectInfo, opType: rep
         return replicateMetadata;
     }
 
-    if oi1.ContentEncoding != "" {
+    if !oi1.ContentEncoding.is_empty() {
         let enc = match oi2.Metadata.get(xhttp::ContentEncoding) {
             Some(enc) => enc,
             None => match oi2.Metadata.get(&xhttp::ContentEncoding.to_lowercase()) {
@@ -106,7 +106,7 @@ pub fn getReplicationAction(oi1: &ObjectInfo, oi2: &s3c::ObjectInfo, opType: rep
     // is not valid. The target can therefore never report them, so treat empty and
     // absent as equal rather than as a permanent difference.
     let emptyLockValue = |k: &str, v: &str| -> bool {
-        v == "" && equals(k, &[xhttp::AmzObjectLockMode, xhttp::AmzObjectLockRetainUntilDate])
+        v.is_empty() && equals(k, &[xhttp::AmzObjectLockMode, xhttp::AmzObjectLockRetainUntilDate])
     };
 
     // compare metadata on both maps to see if meta is identical
@@ -181,7 +181,7 @@ pub fn retentionRemovedAtSource(oi: &ObjectInfo) -> bool {
     // Representation (1): an object lock key is present with an empty value.
     for k in [xhttp::AmzObjectLockMode, xhttp::AmzObjectLockRetainUntilDate] {
         let (v, ok) = lkMap.Lookup(k);
-        if ok && v == "" {
+        if ok && v.is_empty() {
             return true;
         }
     }
@@ -189,7 +189,7 @@ pub fn retentionRemovedAtSource(oi: &ObjectInfo) -> bool {
     // empty is a removal restoreRetention persisted without the empty public keys.
     if oi.UserDefined.contains_key(&format!("{ReservedMetadataPrefixLower}{ObjectLockRetentionTimestamp}")) {
         let (v, ok) = lkMap.Lookup(xhttp::AmzObjectLockMode);
-        if !ok || v == "" {
+        if !ok || v.is_empty() {
             return true;
         }
     }
@@ -219,7 +219,7 @@ pub async fn targetRetentionConfirmedAbsent(ctx: &Ctx, tgt: &dyn objectRetention
     // SDK recognizes it.
     match mode {
         None => true,
-        Some(m) => m.0 == "",
+        Some(m) => m.0.is_empty(),
     }
 }
 

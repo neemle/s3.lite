@@ -63,7 +63,7 @@ impl erasureServerPools {
                 let (listOut, listRx) = tokio::sync::mpsc::channel::<metaCacheEntry>(1);
                 entries.push(listRx);
                 let (mut disks, infos, _) = set.getOnlineDisksWithHealingAndInfo(true).await;
-                if disks.len() == 0 {
+                if disks.is_empty() {
                     drop(results); // xioutil.SafeClose(results)
                     let err = anyhow!("Walk: no online disks found in (set:{} pool:{}) {}", setIdx, poolIdx, ErasureError::ReadQuorum);
                     let err = s3lite_errkit::Shared::new(err);

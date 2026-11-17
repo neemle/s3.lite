@@ -118,7 +118,7 @@ pub async fn newErasureServerPools(ctx: &Ctx, endpointServerPools: EndpointServe
             Err(e) => return Err(e),
         }
 
-        if deploymentID == "" {
+        if deploymentID.is_empty() {
             // all pools should have same deployment ID
             deploymentID = formats[i].as_ref().unwrap().ID.clone();
         }
@@ -134,7 +134,7 @@ pub async fn newErasureServerPools(ctx: &Ctx, endpointServerPools: EndpointServe
         serverPools[i] = Some(r?);
 
         // NOTE: Go compares a 16 byte slice against an empty slice here, which is never equal.
-        if deploymentID != "" && zDeploymentID[..] == b""[..] {
+        if !deploymentID.is_empty() && zDeploymentID[..] == b""[..] {
             zDeploymentID = *uuid::Uuid::parse_str(&deploymentID).unwrap().as_bytes();
         }
 
@@ -268,7 +268,7 @@ impl erasureServerPools {
                 for disk in set.getDisks().iter() {
                     let Some(disk) = disk else { continue }; // disk == OfflineDisk
                     let id = disk.GetDiskID().unwrap_or_default();
-                    if id != ""
+                    if !id.is_empty()
                         && idMap.contains(&id) {
                             res.push(disk.clone());
                         }

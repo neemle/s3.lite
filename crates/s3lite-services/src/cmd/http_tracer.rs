@@ -97,7 +97,7 @@ pub fn httpTracerMiddleware(app: &'static AppState, h: http::Handler) -> http::H
             // Calculate input body size with headers
             let mut reqHeaders = r.Header.Clone();
             reqHeaders.Set("Host", &r.Host);
-            if r.TransferEncoding.len() == 0 {
+            if r.TransferEncoding.is_empty() {
                 reqHeaders.Set("Content-Length", &(r.ContentLength as isize).to_string());
             } else {
                 reqHeaders.Set("Transfer-Encoding", &r.TransferEncoding.join(","));
@@ -121,13 +121,13 @@ pub fn httpTracerMiddleware(app: &'static AppState, h: http::Handler) -> http::H
 
             // Calculate reqPath
             let mut reqPath = r.URL.RawPath.clone();
-            if reqPath == "" {
+            if reqPath.is_empty() {
                 reqPath = r.URL.Path.clone();
             }
 
             // Calculate function name
             let mut funcName = tc.GetFuncName();
-            if funcName == "" {
+            if funcName.is_empty() {
                 funcName = "<unknown>".to_string();
             }
 

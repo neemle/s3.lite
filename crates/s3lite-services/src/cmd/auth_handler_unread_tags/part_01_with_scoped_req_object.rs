@@ -64,7 +64,7 @@ pub async fn withScopedReqObject<Fut: std::future::Future<Output = APIErrorCode>
 }
 
 pub fn objectVersionAction(base: policy::Action, versionID: &str) -> (policy::Action, bool) {
-    if versionID == "" {
+    if versionID.is_empty() {
         return (base, false);
     }
     match base {
@@ -88,7 +88,7 @@ impl IAMSys {
         let mut names: Vec<String> = Vec::new();
         let roleARN = (policy::Args { Claims: cred.Claims.clone(), ..Default::default() }).GetRoleArn();
         if name == self.auth.iam.active_cred.read().AccessKey {
-        } else if derived && roleARN != "" {
+        } else if derived && !roleARN.is_empty() {
             let parsed = match arn::Parse(&roleARN) {
                 Ok(p) => p,
                 Err(err) => {
@@ -105,7 +105,7 @@ impl IAMSys {
                     }
                 }
             }
-            let groups = match cache.policyDBGetGroups(&*store, names.len() > 0, &cred.Groups).await {
+            let groups = match cache.policyDBGetGroups(&*store, !names.is_empty(), &cred.Groups).await {
                 Ok(g) => g,
                 Err(gerr) => {
                     if gerr.to_string() != IamError::NoSuchPolicy.to_string() {
@@ -115,7 +115,7 @@ impl IAMSys {
                 }
             };
             names.extend(groups);
-            if derived && names.len() == 0 {
+            if derived && names.is_empty() {
                 let (claims, _) = policy::GetPoliciesFromClaims(&cred.Claims, &iamPolicyClaimNameOpenID());
                 names = claims.ToSlice();
             }
@@ -126,9 +126,9 @@ impl IAMSys {
         names.sort();
         names.dedup();
         let compactNames = names;
-        if compactNames.len() > 0
+        if !compactNames.is_empty()
             && let Ok((avail, merged)) = store.MergePolicies(&compactNames.join(",")).await
-                && avail != "" {
+                && !avail.is_empty() {
                     sets[0].push(merged);
                 }
         if derived && (cred.IsTemp() || cred.Claims.get(&iamPolicyClaimNameSA()).and_then(|v| v.as_str()) != Some(inheritedPolicyType))
@@ -161,7 +161,7 @@ pub async fn isActionExplicitlyDeniedWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Req
     let buildValues = |loc: &str, c: &auth::Credentials| -> HashMap<String, Vec<String>> {
         let mut values = getConditionValuesWithTags(r, loc, c, existingTags, requestTags);
         if actionUsesObjectVersion(action) {
-            if versionID == "" {
+            if versionID.is_empty() {
                 values.remove("versionid");
             } else {
                 values.insert("versionid".to_string(), vec![versionID.clone()]);
@@ -170,7 +170,7 @@ pub async fn isActionExplicitlyDeniedWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Req
         values
     };
 
-    if cred.AccessKey == "" {
+    if cred.AccessKey.is_empty() {
         let p = match auth.buckets.policy_sys.Get(&bucket).await {
             Ok(p) => p,
             Err(err) => return false,
@@ -227,7 +227,7 @@ pub async fn isActionExplicitlyDeniedWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Req
         ..Default::default()
     };
     for policies in auth.iam.iam_sys.policySetsForExplicitDeny(&cred).await {
-        if policies.len() == 0 {
+        if policies.is_empty() {
             continue;
         }
         let merged = policy::MergePolicies(&policies);
@@ -340,7 +340,7 @@ pub async fn canPotentiallyAllowActionWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Re
         return true;
     }
     let cred = reqInfo.Cred.get();
-    if cred.AccessKey == "" {
+    if cred.AccessKey.is_empty() {
         let p = match auth.buckets.policy_sys.Get(bucket).await {
             Ok(p) => p,
             Err(err) => return false,
@@ -389,10 +389,10 @@ pub async fn canPotentiallyAllowActionWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Re
                 break;
             }
         }
-        if policies.len() > 0 && !setAllows {
+        if !policies.is_empty() && !setAllows {
             return false;
         }
-        if policies.len() == 0 && cred.ParentUser != auth.iam.active_cred.read().AccessKey && cred.AccessKey != auth.iam.active_cred.read().AccessKey {
+        if policies.is_empty() && cred.ParentUser != auth.iam.active_cred.read().AccessKey && cred.AccessKey != auth.iam.active_cred.read().AccessKey {
             return false;
         }
     }

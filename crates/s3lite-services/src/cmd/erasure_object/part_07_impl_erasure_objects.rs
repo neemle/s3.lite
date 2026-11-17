@@ -109,7 +109,7 @@ impl erasureObjects {
             vr.SetTierFreeVersionID(&mustGetUUID());
             // VersionID is not set means delete is not specific about
             // any version, look for if the bucket is versioned or not.
-            if objects[i].VersionID == "" {
+            if objects[i].VersionID.is_empty() {
                 // s3.lite extension to bucket version configuration
                 let suspended = opts.VersionSuspended;
                 let mut versioned = opts.Versioned;
@@ -203,8 +203,8 @@ impl erasureObjects {
                         // successful writes; absence cannot acknowledge those operations.
                         let mut physical = true;
                         for v in dedupVersions[i].Versions.iter() {
-                            if v.Deleted || v.MarkDeleted || v.ReplicationState.ReplicationStatusInternal != "" ||
-                                v.ReplicationState.VersionPurgeStatusInternal != "" || !v.ReplicationState.ReplicaStatus.Empty() {
+                            if v.Deleted || v.MarkDeleted || !v.ReplicationState.ReplicationStatusInternal.is_empty() ||
+                                !v.ReplicationState.VersionPurgeStatusInternal.is_empty() || !v.ReplicationState.ReplicaStatus.Empty() {
                                 physical = false;
                                 break;
                             }
@@ -243,7 +243,7 @@ impl erasureObjects {
                 && !dobjects[objIndex].DeleteMarker {
                     err = None;
                 }
-            if objects[objIndex].VersionID != "" {
+            if !objects[objIndex].VersionID.is_empty() {
                 errs[objIndex] = err.map(|e| toObjectErr(e, &[bucket, &objects[objIndex].ObjectName, &objects[objIndex].VersionID]));
             } else {
                 errs[objIndex] = err.map(|e| toObjectErr(e, &[bucket, &objects[objIndex].ObjectName]));
@@ -281,7 +281,7 @@ impl erasureObjects {
 
     pub async fn commitRenameDataDir(&self, bucket: &str, object: &str, dataDir: &str, onlineDisks: &Vec<Option<Arc<dyn StorageAPI>>>, writeQuorum: isize) -> Result<()> {
         let writeQuorum = writeQuorum as i64;
-        if dataDir == "" {
+        if dataDir.is_empty() {
             return Ok(());
         }
         let g = errgroup::WithNErrs(onlineDisks.len());

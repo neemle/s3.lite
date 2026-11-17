@@ -36,7 +36,7 @@ impl BatchJobReplicateV1 {
         let tgtBucket = r.Target.Bucket.clone();
         let srcObject = srcObjInfo.Name.clone();
         let mut tgtObject = srcObjInfo.Name.clone();
-        if r.Target.Prefix != "" {
+        if !r.Target.Prefix.is_empty() {
             tgtObject = pathJoin(&[&r.Target.Prefix, &srcObjInfo.Name]);
         }
 
@@ -47,7 +47,7 @@ impl BatchJobReplicateV1 {
         }
         if srcObjInfo.DeleteMarker {
             let mut markerVersion = versionID.clone();
-            if markerVersion == "" {
+            if markerVersion.is_empty() {
                 markerVersion = nullVersionID.to_string();
             }
             for req in [
@@ -100,10 +100,10 @@ impl BatchJobReplicateV1 {
         // keeps, or the null version of a destination that does not version
         // the key. A versioned destination gives a write without an ID a new one.
         let mut writeVersion = versionID.clone();
-        if writeVersion == "" && !opts.Versioned {
+        if writeVersion.is_empty() && !opts.Versioned {
             writeVersion = nullVersionID.to_string();
         }
-        for req in pullAuthzRequests(&tgtBucket, &tgtObject, &writeVersion, versionID != "", &opts, retention, legalHold) {
+        for req in pullAuthzRequests(&tgtBucket, &tgtObject, &writeVersion, !versionID.is_empty(), &opts, retention, legalHold) {
             p.authorize(req).await?;
         }
         let slc: Vec<&str> = srcObjInfo.ETag.split('-').collect();
@@ -135,7 +135,7 @@ impl BatchJobReplicateV1 {
         let tgtBucket = r.Target.Bucket.clone();
         let srcObject = srcObjInfo.Name.clone();
         let mut tgtObject = srcObjInfo.Name.clone();
-        if r.Target.Prefix != "" {
+        if !r.Target.Prefix.is_empty() {
             tgtObject = pathJoin(&[&r.Target.Prefix, &srcObjInfo.Name]);
         }
         if r.Target.Type == BatchJobReplicateResourceS3 || r.Source.Type == BatchJobReplicateResourceS3 {

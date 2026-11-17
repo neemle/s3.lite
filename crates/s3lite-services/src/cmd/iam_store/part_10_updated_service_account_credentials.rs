@@ -24,18 +24,18 @@ use super::*;
 pub fn updatedServiceAccountCredentials(ctx: &Ctx, accessKey: &str, cr: auth::Credentials, opts: &updateServiceAccountOpts) -> Result<auth::Credentials> {
     let mut cr = cr;
     let currentSecretKey = cr.SecretKey.clone();
-    if opts.secretKey != "" {
+    if !opts.secretKey.is_empty() {
         if !auth::IsSecretKeyValid(&opts.secretKey) {
             return Err(anyhow::Error::new(auth::CredentialError::InvalidSecretKeyLength));
         }
         cr.SecretKey = opts.secretKey.clone();
     }
 
-    if opts.name != "" {
+    if !opts.name.is_empty() {
         cr.Name = opts.name.clone();
     }
 
-    if opts.description != "" {
+    if !opts.description.is_empty() {
         cr.Description = opts.description.clone();
     }
 
@@ -46,7 +46,7 @@ pub fn updatedServiceAccountCredentials(ctx: &Ctx, accessKey: &str, cr: auth::Cr
     }
 
     // The caller did not ask to update status account, do nothing
-    if opts.status == "" {
+    if opts.status.is_empty() {
     } else if opts.status == madmin::AccountEnabled.to_string() {
         cr.Status = auth::AccountOn.to_string();
     } else if opts.status == madmin::AccountDisabled.to_string() {
@@ -73,7 +73,7 @@ pub fn updatedServiceAccountCredentials(ctx: &Ctx, accessKey: &str, cr: auth::Cr
     // usually more.
     if opts.sessionPolicy.is_some() {
         let policyBuf = marshalServiceAccountPolicy(opts.sessionPolicy.as_ref())?.unwrap_or_default();
-        if policyBuf.len() == 0 {
+        if policyBuf.is_empty() {
             m.Delete(policy::SessionPolicyName);
             m.Set(&iamPolicyClaimNameSA(), inheritedPolicyType.into());
         } else {
@@ -132,7 +132,7 @@ impl IAMStoreSys {
         let mut serviceAccounts: Vec<auth::Credentials> = Vec::new();
         for (_, u) in &cache.iamUsersMap {
             let mut v = u.Credentials.clone();
-            if accessKey != "" && v.ParentUser == accessKey
+            if !accessKey.is_empty() && v.ParentUser == accessKey
                 && v.IsServiceAccount() {
                     // Hide secret key & session key here
                     v.SecretKey = String::new();
@@ -151,7 +151,7 @@ impl IAMStoreSys {
         let mut stsAccounts: Vec<auth::Credentials> = Vec::new();
         for (_, u) in &cache.iamSTSAccountsMap {
             let mut v = u.Credentials.clone();
-            if accessKey != "" && v.ParentUser == accessKey
+            if !accessKey.is_empty() && v.ParentUser == accessKey
                 && v.IsTemp() {
                     // Hide secret key & session key here
                     v.SecretKey = String::new();

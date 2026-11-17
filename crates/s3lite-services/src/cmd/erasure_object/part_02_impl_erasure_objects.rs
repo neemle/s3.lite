@@ -202,7 +202,7 @@ impl erasureObjects {
 }
 
 pub fn auditDanglingObjectDeletion(bucket: &str, object: &str, versionID: &str, tags: &HashMap<String, String>) {
-    if logger::AuditTargets().len() == 0 {
+    if logger::AuditTargets().is_empty() {
         return;
     }
 
@@ -221,7 +221,7 @@ pub fn auditDanglingObjectDeletion(bucket: &str, object: &str, versionID: &str, 
 pub fn joinErrs(errs: &Vec<Option<Error>>) -> String {
     let mut s = String::new();
     for i in 0..errs.len() {
-        if s != "" {
+        if !s.is_empty() {
             s += ",";
         }
         match &errs[i] {
@@ -294,7 +294,7 @@ impl erasureObjects {
             VersionID: m.VersionID.clone(),
             ..Default::default()
         };
-        if opts.VersionID != "" {
+        if !opts.VersionID.is_empty() {
             fi.VersionID = opts.VersionID.clone();
         }
         fi.SetTierFreeVersionID(&mustGetUUID());

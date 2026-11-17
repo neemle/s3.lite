@@ -185,15 +185,15 @@ impl IAMStoreSys {
 
         let mut result = madmin::PolicyEntitiesResult::default();
 
-        let isAllPoliciesQuery = q.Users.len() == 0 && q.Groups.len() == 0 && q.Policies.len() == 0;
+        let isAllPoliciesQuery = q.Users.is_empty() && q.Groups.is_empty() && q.Policies.is_empty();
 
-        if q.Users.len() > 0 {
+        if !q.Users.is_empty() {
             result.UserMappings = self.listUserPolicyMappings(&cache, &q.Users.iter().map(|(k, v)| (k.clone(), v.clone().unwrap_or_default())).collect::<HashMap<String, set::StringSet>>(), userPredicate, decodeFunc).await;
         }
-        if q.Groups.len() > 0 {
+        if !q.Groups.is_empty() {
             result.GroupMappings = self.listGroupPolicyMappings(&cache, q.Groups.clone(), groupPredicate, decodeFunc);
         }
-        if q.Policies.len() > 0 || isAllPoliciesQuery {
+        if !q.Policies.is_empty() || isAllPoliciesQuery {
             result.PolicyMappings = self.listPolicyMappings(&cache, q.Policies.clone(), userPredicate, groupPredicate, decodeFunc).await;
         }
         result
@@ -201,7 +201,7 @@ impl IAMStoreSys {
 
     // SetUserStatus - sets current user status.
     pub async fn SetUserStatus(&self, ctx: &Ctx, accessKey: &str, status: madmin::AccountStatus) -> Result<Timestamp> {
-        if accessKey != "" && status != madmin::AccountEnabled && status != madmin::AccountDisabled {
+        if !accessKey.is_empty() && status != madmin::AccountEnabled && status != madmin::AccountDisabled {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
@@ -288,7 +288,7 @@ impl IAMStoreSys {
             if !stored.Credentials.IsServiceAccount() {
                 return Err(anyhow::Error::new(IamRevisionError::IdentityGone));
             }
-            if opts.parentUser != "" && stored.Credentials.ParentUser != opts.parentUser {
+            if !opts.parentUser.is_empty() && stored.Credentials.ParentUser != opts.parentUser {
                 // Not the account the caller was authorized for: it was
                 // deleted and created again for another parent meanwhile.
                 return Err(anyhow::Error::new(IamRevisionError::IdentityGone));

@@ -72,7 +72,7 @@ pub struct BatchJobKeyRotateEncryption {
 // must not depend on unpersisted derived state or mutate shared job options.
 pub fn batchKeyRotateContext(encoded: &str) -> Result<kms::Context> {
     let mut ctx = kms::Context::default();
-    if encoded == "" {
+    if encoded.is_empty() {
         return Ok(ctx);
     }
     let b = base64::engine::general_purpose::STANDARD.decode(encoded)?;
@@ -207,7 +207,7 @@ pub async fn batchAuthoritativeVersion(ctx: &Ctx, api: &dyn ObjectLayer, bucket:
         _ => return Ok(obj),
     };
     let mut versionID = obj.VersionID.clone();
-    if versionID == "" {
+    if versionID.is_empty() {
         versionID = nullVersionID.to_string();
     }
     z.replicaObjectInfo(ctx, bucket, &encodeDirObject(object), ObjectOptions { VersionID: versionID, NoLock: true, NoAuditLog: true, ..Default::default() }).await

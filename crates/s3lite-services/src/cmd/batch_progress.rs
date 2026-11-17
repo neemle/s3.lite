@@ -114,7 +114,7 @@ impl batchProgress {
     }
 
     pub fn commitLocked(&self, p: &mut batchProgressInner) {
-        if p.key == "" {
+        if p.key.is_empty() {
             return;
         }
         // SAFETY: Go shares the pointer; guarded by ri.mu below
@@ -154,14 +154,14 @@ impl batchJobInfo {
 // that another one covers. The keys of the walk are then visited once each,
 // in one ascending order, which a single cursor can describe.
 pub fn batchCanonicalPrefixes(prefixes: &[String]) -> Vec<String> {
-    if prefixes.len() == 0 {
+    if prefixes.is_empty() {
         return vec!["".to_string()];
     }
     let mut sorted: Vec<String> = prefixes.to_vec();
     sorted.sort();
     let mut out: Vec<String> = Vec::new();
     for p in sorted {
-        if out.len() > 0 && p.starts_with(out[out.len() - 1].as_str()) {
+        if !out.is_empty() && p.starts_with(out[out.len() - 1].as_str()) {
             continue;
         }
         out.push(p);
@@ -174,7 +174,7 @@ pub fn batchCanonicalPrefixes(prefixes: &[String]) -> Vec<String> {
 // returns it again. Keys compare as the walk orders them, by name, so a
 // directory object comes before the keys under it.
 pub fn batchResumeAfter(cursor: &str, name: &str) -> bool {
-    cursor == "" || name > cursor
+    cursor.is_empty() || name > cursor
 }
 
 // batchJobStatus is the status response: madmin.BatchJobStatus with the

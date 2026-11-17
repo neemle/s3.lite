@@ -72,7 +72,7 @@ pub async fn expireTransitionedObject(app: &'static AppState, ctx: &Ctx, objectA
         // An empty version ID is the null version, as callers that read
         // it without the versioning of the bucket leave it.
         opts.VersionID = oi.VersionID.clone();
-        if opts.VersionID == "" {
+        if opts.VersionID.is_empty() {
             opts.VersionID = nullVersionID.to_string();
         }
         opts.Transition.ExpireRestored = true;
@@ -92,8 +92,8 @@ pub async fn expireTransitionedObject(app: &'static AppState, ctx: &Ctx, objectA
     // touching the remote tier. If the lifecycle configuration changed after
     // the scanner queued this task, DeleteObject rejects the stale action while
     // the remote object is still protected.
-    let keepRemote = opts.VersionID == "" &&
-        (opts.Versioned || (opts.VersionSuspended && oi.VersionID != "" && oi.VersionID != nullVersionID));
+    let keepRemote = opts.VersionID.is_empty() &&
+        (opts.Versioned || (opts.VersionSuspended && !oi.VersionID.is_empty() && oi.VersionID != nullVersionID));
 
     // Delete the hot-tier namespace first. For a transitioned version this
     // leaves a durable free-version record until the remote delete succeeds;
@@ -135,7 +135,7 @@ pub async fn expireTransitionedObject(app: &'static AppState, ctx: &Ctx, objectA
         DeleteMarker: dobj.DeleteMarker,
         ..Default::default()
     };
-    if objInfo.VersionID == "" {
+    if objInfo.VersionID.is_empty() {
         objInfo.VersionID = opts.VersionID.clone();
     }
     // Notify object deleted event.
@@ -215,7 +215,7 @@ pub fn auditTierActions(tiers: &'static TiersState, ctx: &Ctx, tier: &str, bytes
     let tier = tier.to_string();
     Box::new(move |err: Option<&Error>| {
         // Record only when audit targets configured.
-        if logger::AuditTargets().len() == 0 {
+        if logger::AuditTargets().is_empty() {
             return;
         }
 

@@ -96,7 +96,7 @@ impl batchJobInfo {
                 return Err(err);
             }
         };
-        if data.len() == 0 {
+        if data.is_empty() {
             // Seems to be empty create a new batchRepl object.
             return Ok(());
         }

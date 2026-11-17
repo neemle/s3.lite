@@ -33,7 +33,7 @@ pub async fn checkPutObjectLockAllowed(buckets: &BucketsState, ctx: &Ctx, rq: &R
 
     let mut retentionRequested = objectlock::IsObjectLockRetentionRequested(&rq.Header);
     // A timestamp without a value is a replicated retention removal.
-    retentionRequested = retentionRequested || replicaTrusted && rq.Header.Get(xhttp::SrvSourceObjectRetentionTimestamp) != "";
+    retentionRequested = retentionRequested || replicaTrusted && !rq.Header.Get(xhttp::SrvSourceObjectRetentionTimestamp).is_empty();
     let legalHoldRequested = objectlock::IsObjectLockLegalHoldRequested(&rq.Header);
 
     let Ok(retentionCfg) = buckets.bucket_object_lock_sys.Get(bucket).await else {
@@ -55,11 +55,11 @@ pub async fn checkPutObjectLockAllowed(buckets: &BucketsState, ctx: &Ctx, rq: &R
             return (mode, retainDate, legalHold, toAPIErrorCode(ctx, err));
         }
     };
-    if isDirObject(object) && opts.VersionID == "" {
+    if isDirObject(object) && opts.VersionID.is_empty() {
         opts.VersionID = nullVersionID.to_string();
     }
 
-    if opts.VersionID != "" && !replicaTrusted {
+    if !opts.VersionID.is_empty() && !replicaTrusted {
         match getObjectInfoFn(ctx.clone(), bucket.to_string(), object.to_string(), opts.clone()).await {
             Err(err) => {
                 if !isErrObjectNotFound(&err) && !isErrVersionNotFound(&err) && s3lite_errkit::find::<_, MethodNotAllowed>(&err).is_none() {
@@ -329,10 +329,10 @@ impl objectLockStateOps for objectLockState {
         let s = self;
         // The stored timestamp orders the next update and must survive even when
         // the stored value is empty, which is how a removal is recorded.
-        if s.retentionTimestamp != "" {
+        if !s.retentionTimestamp.is_empty() {
             metadata.insert(format!("{ReservedMetadataPrefixLower}{ObjectLockRetentionTimestamp}"), s.retentionTimestamp.clone());
         }
-        if s.mode == "" {
+        if s.mode.is_empty() {
             return;
         }
         metadata.insert(xhttp::AmzObjectLockMode.to_lowercase(), s.mode.clone());
@@ -341,10 +341,10 @@ impl objectLockStateOps for objectLockState {
 
     fn restoreLegalHold(&self, metadata: &mut HashMap<String, String>) {
         let s = self;
-        if s.legalHoldTimestamp != "" {
+        if !s.legalHoldTimestamp.is_empty() {
             metadata.insert(format!("{ReservedMetadataPrefixLower}{ObjectLockLegalHoldTimestamp}"), s.legalHoldTimestamp.clone());
         }
-        if s.legalHold == "" {
+        if s.legalHold.is_empty() {
             return;
         }
         metadata.insert(xhttp::AmzObjectLockLegalHold.to_lowercase(), s.legalHold.clone());

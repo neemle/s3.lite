@@ -191,7 +191,7 @@ impl erasureServerPools {
     }
 
     pub async fn StartDecommission(&self, ctx: &Ctx, indices: &[i32]) -> Result<()> {
-        if indices.len() == 0 {
+        if indices.is_empty() {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 

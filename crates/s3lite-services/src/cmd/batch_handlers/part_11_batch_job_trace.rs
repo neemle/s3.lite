@@ -108,7 +108,7 @@ impl batchJobMetrics {
         let mut metrics = batchJobMetricsReport { CollectedAt: Timestamp::now(), Jobs: HashMap::new(), ..Default::default() };
         let all = self.metrics.read();
 
-        if jobID != "" {
+        if !jobID.is_empty() {
             if let Some(job) = all.get(jobID) {
                 metrics.Jobs.insert(jobID.to_string(), job.statusMetric());
             }

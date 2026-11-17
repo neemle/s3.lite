@@ -135,7 +135,7 @@ impl ReplicateObjectInfoObject for ReplicateObjectInfo {
                 }
             }
 
-            if tgt.Bucket == "" {
+            if tgt.Bucket.is_empty() {
                 replLogIf(ctx, anyhow!("unable to replicate object {}({}), bucket is empty for target {}", objInfo.Name, objInfo.VersionID, tgt.EndpointURL()), &[]);
                 sendEventTo(app, eventArgs {
                     EventName: event::ObjectReplicationNotTracked,
@@ -215,7 +215,7 @@ impl ReplicateObjectInfoObject for ReplicateObjectInfo {
 
         // deferred funcs (LIFO): rinfo finalizer, cancel(), gr.Close()
         if deferRegistered {
-            if rinfo.ReplicationStatus == *replication::Completed && ri.OpType == replication::ExistingObjectReplicationType && tgt.ResetID != "" {
+            if rinfo.ReplicationStatus == *replication::Completed && ri.OpType == replication::ExistingObjectReplicationType && !tgt.ResetID.is_empty() {
                 // http.TimeFormat
                 rinfo.ResyncTimestamp = format!("{};{}", UTCNow().format("%a, %d %b %Y %H:%M:%S GMT"), tgt.ResetID);
                 rinfo.ReplicationResynced = true;

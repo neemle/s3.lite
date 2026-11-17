@@ -256,7 +256,7 @@ impl erasureServerPools {
         // An empty upload ID would name the object lock itself, which this
         // completion holds or takes later: let the storage layer return its
         // normal missing bucket/upload error instead.
-        if uploadID != "" {
+        if !uploadID.is_empty() {
             let uploadIDLock = self.uploadIDNSLock(bucket, object, uploadID);
             let wlkctx = uploadIDLock.GetLock(ctx, &self.deps.operation_timeout).await?;
             *ctx = wlkctx.Context();

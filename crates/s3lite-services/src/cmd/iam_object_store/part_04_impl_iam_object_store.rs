@@ -108,7 +108,7 @@ impl IAMObjectStore {
                 let (policyDocs, err) = iamOS.loadPolicyDocConcurrent(ctx, &policiesList).await;
                 err?;
                 for index in 0..policiesList.len() {
-                    if policyDocs[index].Policy.Version != "" {
+                    if !policyDocs[index].Policy.Version.is_empty() {
                         let policyName = pathx::dir(&policiesList[index]);
                         cache.iamPolicyDocsMap.insert(policyName, policyDocs[index].clone());
                     }
@@ -120,7 +120,7 @@ impl IAMObjectStore {
             err?;
 
             for index in 0..count {
-                if policyDocs[index].Policy.Version != "" {
+                if !policyDocs[index].Policy.Version.is_empty() {
                     let policyName = pathx::dir(&policiesList[index]);
                     cache.iamPolicyDocsMap.insert(policyName, policyDocs[index].clone());
                 }
@@ -144,7 +144,7 @@ impl IAMObjectStore {
                     let (users, err) = iamOS.loadUserConcurrent(ctx, regUser, &regUsersList).await;
                     err?;
                     for index in 0..regUsersList.len() {
-                        if users[index].Credentials.AccessKey != "" {
+                        if !users[index].Credentials.AccessKey.is_empty() {
                             let userName = pathx::dir(&regUsersList[index]);
                             cache.iamUsersMap.insert(userName, users[index].clone());
                         }
@@ -156,7 +156,7 @@ impl IAMObjectStore {
                 err?;
 
                 for index in 0..count {
-                    if users[index].Credentials.AccessKey != "" {
+                    if !users[index].Credentials.AccessKey.is_empty() {
                         let userName = pathx::dir(&regUsersList[index]);
                         cache.iamUsersMap.insert(userName, users[index].clone());
                     }
@@ -197,7 +197,7 @@ impl IAMObjectStore {
                 err?;
 
                 for index in 0..userPolicyMappingsList.len() {
-                    if mappedPolicies[index].Policies != "" {
+                    if !mappedPolicies[index].Policies.is_empty() {
                         let userName = userPolicyMappingsList[index].strip_suffix(".json").unwrap_or(&userPolicyMappingsList[index]).to_string();
                         cache.iamUserPolicyMap.insert(userName, mappedPolicies[index].clone());
                     }
@@ -210,7 +210,7 @@ impl IAMObjectStore {
             err?;
 
             for index in 0..count {
-                if mappedPolicies[index].Policies != "" {
+                if !mappedPolicies[index].Policies.is_empty() {
                     let userName = userPolicyMappingsList[index].strip_suffix(".json").unwrap_or(&userPolicyMappingsList[index]).to_string();
                     cache.iamUserPolicyMap.insert(userName, mappedPolicies[index].clone());
                 }

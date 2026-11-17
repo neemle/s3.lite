@@ -117,7 +117,7 @@ pub async fn readServerConfigWith(app: &AppState, ctx: &Ctx, objAPI: &dyn Object
     let auth = AuthCtx::of(app);
     let mut srvCfg = config::New();
     let mut data: Vec<u8> = data.to_vec();
-    if data.len() == 0 {
+    if data.is_empty() {
         let configFile = pathx::join(&[sysConfigPrefix, sysConfigFile]);
         data = match readConfig(ctx, &objAPI, &configFile).await {
             Ok(d) => d,

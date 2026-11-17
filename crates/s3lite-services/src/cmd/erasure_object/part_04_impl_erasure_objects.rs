@@ -80,7 +80,7 @@ impl erasureObjects {
                         let mut rfi = RawFileInfo::default();
                         let mut err: Option<Error> = None;
 
-                        if versionID != "" {
+                        if !versionID.is_empty() {
                             // Read a specific version ID
                             match disk.ReadVersion(&GlobalContext, VersionLoc { origvolume: String::new(), path: StoragePath::new(bucket.clone(), object.clone()), versionID: versionID.clone() }, ropts.clone()).await {
                                 Ok(f) => fi = f,
@@ -226,7 +226,7 @@ impl erasureObjects {
                 }
                 if ok {
                     err = Some(anyhow::Error::new(StorageError::FileNotFound));
-                    if opts.VersionID != "" {
+                    if !opts.VersionID.is_empty() {
                         err = Some(anyhow::Error::new(StorageError::FileVersionNotFound));
                     }
                     break;
@@ -247,7 +247,7 @@ impl erasureObjects {
                 let mut g = rw.lock().unwrap();
                 // when its a versioned bucket and empty versionID - at totalResp == setDriveCount
                 // we must use rawFileInfo to resolve versions to figure out the latest version.
-                if opts.VersionID == "" && totalResp == setDriveCount {
+                if opts.VersionID.is_empty() && totalResp == setDriveCount {
                     let gm = &mut *g;
                     let rawArr = &gm.0.clone();
                     let errs = &mut gm.2;
@@ -294,7 +294,7 @@ impl erasureObjects {
             if totalResp == setDriveCount && shouldCheckForDangling(&e, &errs, bucket, self.sys()) {
                 let derr = self.deleteIfDangling(bucket, object, &metaArr, &errs, None, opts).await;
                 if derr.is_ok() {
-                    if opts.VersionID != "" {
+                    if !opts.VersionID.is_empty() {
                         e = anyhow::Error::new(StorageError::FileVersionNotFound);
                     } else {
                         e = anyhow::Error::new(StorageError::FileNotFound);
@@ -308,7 +308,7 @@ impl erasureObjects {
             // and a 404 for an existing object is final to clients.
             if let Some(v) = s3lite_errkit::find::<_, InsufficientReadQuorum>(&e)
                 && v.Type == RQInconsistentMeta && allDrivesAnswered(&errs) {
-                    if opts.VersionID != "" {
+                    if !opts.VersionID.is_empty() {
                         e = anyhow::Error::new(StorageError::FileVersionNotFound);
                     } else {
                         e = anyhow::Error::new(StorageError::FileNotFound);
@@ -332,7 +332,7 @@ impl erasureObjects {
             if onlineMeta[i].IsValid() && onlineMeta[i].Erasure.Equal(&fi.Erasure) {
                 let mut ok = onlineMeta[i].ModTime == modTime;
                 if time_IsZero(&modTime) || modTime == *timeSentinel {
-                    ok = etag != "" && etag == fi.Metadata.get("etag").cloned().unwrap_or_default();
+                    ok = !etag.is_empty() && etag == fi.Metadata.get("etag").cloned().unwrap_or_default();
                 }
                 if ok {
                     continue;
@@ -365,7 +365,7 @@ impl erasureObjects {
         };
         let objInfo = fi.ToObjectInfo(bucket, object, opts.Versioned || opts.VersionSuspended);
         if fi.Deleted {
-            if opts.VersionID == "" || opts.DeleteMarker {
+            if opts.VersionID.is_empty() || opts.DeleteMarker {
                 return (objInfo, Some(toObjectErr(anyhow::Error::new(StorageError::FileNotFound), &[bucket, object])));
             }
             // Make sure to return object info to provide extra information.
@@ -386,13 +386,13 @@ impl erasureObjects {
         let wquorum = fi.WriteQuorum(self.defaultWQuorum() as isize);
 
         objInfo = fi.ToObjectInfo(bucket, object, opts.Versioned || opts.VersionSuspended);
-        if !fi.VersionPurgeStatus().Empty() && opts.VersionID != "" {
+        if !fi.VersionPurgeStatus().Empty() && !opts.VersionID.is_empty() {
             // Make sure to return object info to provide extra information.
             return (objInfo, wquorum, Some(toObjectErr(anyhow::Error::new(RequestError::MethodNotAllowed), &[bucket, object])));
         }
 
         if fi.Deleted {
-            if opts.VersionID == "" || opts.DeleteMarker {
+            if opts.VersionID.is_empty() || opts.DeleteMarker {
                 return (objInfo, wquorum, Some(toObjectErr(anyhow::Error::new(StorageError::FileNotFound), &[bucket, object])));
             }
             // Make sure to return object info to provide extra information.

@@ -42,7 +42,7 @@ impl batchPolicySnapshot {
     pub async fn mappedPolicies(&self, name: &str, groups: &[String]) -> Result<Vec<String>> {
         let cache = self.cache();
         let (mut names, _) = cache.policyDBGet(self, name, false, false).await?;
-        let g = cache.policyDBGetGroups(self, names.len() > 0, groups).await?;
+        let g = cache.policyDBGetGroups(self, !names.is_empty(), groups).await?;
         names.extend(g);
         Ok(names)
     }
@@ -93,14 +93,14 @@ impl IAMSys {
             if p.typ == batchSubmitterRoot || ownerDerived {
             } else if p.temp || p.service {
                 let roleArn = args.GetRoleArn();
-                if roleArn != "" {
+                if !roleArn.is_empty() {
                     let a = arn::Parse(&roleArn)?;
                     names.extend(newMappedPolicy(&self.rolesMap.read().get(&a).cloned().unwrap_or_default()).toSlice());
                 } else {
                     let parent = snap.mappedPolicies(&p.parentUser, &args.Groups).await?;
                     names.extend(parent.iter().cloned());
                     // The claimed policies apply only when nothing is mapped.
-                    if parent.len() == 0 {
+                    if parent.is_empty() {
                         let (claimed, ok) = policy::GetPoliciesFromClaims(&args.Claims, &iamPolicyClaimNameOpenID());
                         if ok {
                             names.extend(claimed.ToSlice());
@@ -185,7 +185,7 @@ pub fn batchStatementNeedsRequest(st: &policy::Statement, args: &policy::Args, s
         }
     }
     // Policy variables in condition values.
-    if st.Conditions.len() > 0 {
+    if !st.Conditions.is_empty() {
         match serde_json::to_vec(&st.Conditions) {
             Err(err) => return true,
             Ok(data) => {
@@ -273,14 +273,14 @@ pub fn batchStatementMayApply(st: &policy::Statement, args: &policy::Args) -> bo
         }
     }
     let mut resources: Vec<String> = vec![args.BucketName.clone() + "/" + args.ObjectName.trim_start_matches('/')];
-    if args.ObjectName == "" {
+    if args.ObjectName.is_empty() {
         resources = vec![args.BucketName.clone(), args.BucketName.clone() + "/"];
     }
     for resource in resources.iter() {
-        if st.Resources.len() > 0 && !st.Resources.Match(resource, &args.ConditionValues) {
+        if !st.Resources.is_empty() && !st.Resources.Match(resource, &args.ConditionValues) {
             continue;
         }
-        if st.NotResources.len() > 0 && st.NotResources.Match(resource, &args.ConditionValues) {
+        if !st.NotResources.is_empty() && st.NotResources.Match(resource, &args.ConditionValues) {
             continue;
         }
         return true;
@@ -294,7 +294,7 @@ impl BatchJobRequest {
     pub fn startAuthzRequests(&self) -> Vec<batchAuthzRequest> {
         let list = |bucket: &str, prefixes: Vec<String>| -> Vec<batchAuthzRequest> {
             let mut prefixes = prefixes;
-            if prefixes.len() == 0 {
+            if prefixes.is_empty() {
                 prefixes = vec![String::new()];
             }
             let mut reqs: Vec<batchAuthzRequest> = Vec::new();

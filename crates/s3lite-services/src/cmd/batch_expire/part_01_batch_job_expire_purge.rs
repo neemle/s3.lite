@@ -170,7 +170,7 @@ impl BatchJobExpireFilter {
             return false;
         }
 
-        if self.Name.len() > 0 && !wildcard::Match(&self.Name, &obj.Name) {
+        if !self.Name.is_empty() && !wildcard::Match(&self.Name, &obj.Name) {
             return false;
         }
         if self.OlderThan.D() > Duration::ZERO && now.signed_duration_since(*obj.ModTime) <= chrono::Duration::from_std(self.OlderThan.D()).unwrap() {
@@ -182,10 +182,10 @@ impl BatchJobExpireFilter {
                 return false;
             }
 
-        if self.Tags.len() > 0 && !obj.DeleteMarker {
+        if !self.Tags.is_empty() && !obj.DeleteMarker {
             // Only parse object tags if tags filter is specified.
             let mut tagMap: HashMap<String, String> = HashMap::new();
-            if obj.UserTags.len() != 0 {
+            if !obj.UserTags.is_empty() {
                 let t = match tags::ParseObjectTags(&obj.UserTags) {
                     Ok(t) => t,
                     Err(err) => return false,
@@ -208,7 +208,7 @@ impl BatchJobExpireFilter {
             }
         }
 
-        if self.Metadata.len() > 0 && !obj.DeleteMarker {
+        if !self.Metadata.is_empty() && !obj.DeleteMarker {
             for kv in self.Metadata.iter() {
                 // Object (version) must match all x-amz-meta and
                 // standard metadata headers
@@ -236,7 +236,7 @@ impl BatchJobExpireFilter {
     pub fn Validate(&self) -> Result<()> {
         if self.Type == BatchJobExpireObject {
         } else if self.Type == BatchJobExpireDeleted {
-            if self.Tags.len() > 0 || self.Metadata.len() > 0 {
+            if !self.Tags.is_empty() || !self.Metadata.is_empty() {
                 return Err(BatchJobYamlErr {
                     line: self.line,
                     col: self.col,
@@ -302,14 +302,14 @@ pub struct BatchJobExpire {
 impl BatchJobExpire {
     // Notify notifies notification endpoint if configured regarding job failure or success.
     pub async fn Notify(&self, ctx: &Ctx, body: Vec<u8>) -> Result<()> {
-        if self.NotificationCfg.Endpoint == "" {
+        if self.NotificationCfg.Endpoint.is_empty() {
             return Ok(());
         }
 
         // context.WithTimeout(ctx, 10*time.Second)
         let fut = async {
             let mut req = http::NewRequestWithContext(ctx.clone(), "POST", self.NotificationCfg.Endpoint.as_str(), body)?;
-            if self.NotificationCfg.Token != "" {
+            if !self.NotificationCfg.Token.is_empty() {
                 req.Header.Set("Authorization", self.NotificationCfg.Token.as_str());
             }
 

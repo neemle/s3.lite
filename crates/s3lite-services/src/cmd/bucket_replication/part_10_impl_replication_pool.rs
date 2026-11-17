@@ -35,7 +35,7 @@ impl ReplicationPool {
         let h = xxhash_rust::xxh3::xxh3_64(format!("{bucket}{object}").as_bytes());
         let _mu = self.mu.read();
         let workers = self.workers.read();
-        if workers.len() == 0 {
+        if workers.is_empty() {
             return None;
         }
         Some(workers[(h % workers.len() as u64) as usize].clone())
@@ -109,10 +109,10 @@ impl ReplicationPool {
             }
             match prio.as_str() {
                 "fast" => {
-                    replLogOnceIf(&GlobalContext, anyhow!("Unable to keep up with incoming traffic"), &replicationSubsystem.to_string(), &[logger::WarningKind]);
+                    replLogOnceIf(&GlobalContext, anyhow!("Unable to keep up with incoming traffic"), replicationSubsystem.as_ref(), &[logger::WarningKind]);
                 }
                 "slow" => {
-                    replLogOnceIf(&GlobalContext, anyhow!("Unable to keep up with incoming traffic - we recommend increasing replication priority with `mc admin config set api replication_priority=auto`"), &replicationSubsystem.to_string(), &[logger::WarningKind]);
+                    replLogOnceIf(&GlobalContext, anyhow!("Unable to keep up with incoming traffic - we recommend increasing replication priority with `mc admin config set api replication_priority=auto`"), replicationSubsystem.as_ref(), &[logger::WarningKind]);
                 }
                 _ => {
                     maxWorkers = std::cmp::min(maxWorkers, WorkerMaxLimit);
@@ -182,10 +182,10 @@ impl ReplicationPool {
             }
             match prio.as_str() {
                 "fast" => {
-                    replLogOnceIf(&GlobalContext, anyhow!("Unable to keep up with incoming deletes"), &replicationSubsystem.to_string(), &[logger::WarningKind]);
+                    replLogOnceIf(&GlobalContext, anyhow!("Unable to keep up with incoming deletes"), replicationSubsystem.as_ref(), &[logger::WarningKind]);
                 }
                 "slow" => {
-                    replLogOnceIf(&GlobalContext, anyhow!("Unable to keep up with incoming deletes - we recommend increasing replication priority with `mc admin config set api replication_priority=auto`"), &replicationSubsystem.to_string(), &[logger::WarningKind]);
+                    replLogOnceIf(&GlobalContext, anyhow!("Unable to keep up with incoming deletes - we recommend increasing replication priority with `mc admin config set api replication_priority=auto`"), replicationSubsystem.as_ref(), &[logger::WarningKind]);
                 }
                 _ => {
                     maxWorkers = std::cmp::min(maxWorkers, WorkerMaxLimit);

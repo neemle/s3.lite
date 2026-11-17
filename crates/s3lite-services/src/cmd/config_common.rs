@@ -28,7 +28,7 @@ pub async fn readConfigWithMetadata(ctx: &Ctx, store: &dyn objectIO, configFile:
             return Err(err.into());
         }
     };
-    if buf.len() == 0 {
+    if buf.is_empty() {
         let _ = r.Close(); // Go ignores the returned error
         return Err(anyhow::Error::new(ConfigError::NotFound));
     }

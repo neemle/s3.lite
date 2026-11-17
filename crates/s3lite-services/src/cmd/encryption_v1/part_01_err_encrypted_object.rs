@@ -79,7 +79,7 @@ pub async fn DecryptETags(ctx: &CancellationToken, k: Option<&kms::KMS>, objects
     let mut buckets: Vec<String> = Vec::with_capacity(BatchSize);
     let mut names: Vec<String> = Vec::with_capacity(BatchSize);
     let mut objects = objects;
-    while objects.len() > 0 {
+    while !objects.is_empty() {
         let N = std::cmp::min(objects.len(), BatchSize);
         let (batch, rest) = std::mem::take(&mut objects).split_at_mut(N);
 
@@ -111,7 +111,7 @@ pub async fn DecryptETags(ctx: &CancellationToken, k: Option<&kms::KMS>, objects
         // we can skip the decryption process. However,
         // we still have to adjust the size and ETag
         // of SSE-C and SSE-KMS objects.
-        if SSES3SinglePartObjects.len() == 0 {
+        if SSES3SinglePartObjects.is_empty() {
             for i in 0..batch.len() {
                 let size = batch[i].GetActualSize()?;
                 batch[i].Size = size;
@@ -186,7 +186,7 @@ pub async fn rotateKey(ctx: &Ctx, oldKey: &[u8], newKeyID: &str, newKey: &[u8], 
         let ctx__c = ctx.clone();
         let ctx: &tokio_util::sync::CancellationToken = &ctx__c.to_token();
     let (kind, _) = crypto::IsEncrypted(metadata);
-    let replaceContext = cryptoCtx.len() > 0;
+    let replaceContext = !cryptoCtx.is_empty();
     rotateKeyWithTarget(&s3lite_ctx::Ctx::from(ctx), oldKey, kind, newKeyID, newKey, bucket, object, metadata, cryptoCtx, replaceContext).await
 }
 
@@ -241,14 +241,14 @@ pub async fn rotateKeyWithTargetWith(cfg: &ConfigState, ctx: &Ctx, rot: KeyRotat
             return Err(anyhow::Error::new(EncryptionError::KMSNotConfigured));
         }
         objectKey = crypto::S3KMS.UnsealObjectKey(cfg.kms.as_ref().as_deref(), metadata, bucket, object).await?;
-        if kindIs(targetKind, &crypto::S3KMS) && !replaceContext && cryptoCtx.len() == 0 {
+        if kindIs(targetKind, &crypto::S3KMS) && !replaceContext && cryptoCtx.is_empty() {
             let (_, _, _, c) = crypto::S3KMS.ParseMetadata(metadata)?;
             cryptoCtx = c.unwrap_or_default();
         }
     } else if kindIs(kind, &crypto::SSEC) {
         let mut sealedKey = crypto::SSEC.ParseMetadata(metadata)?;
 
-        if let Err(_) = objectKey.Unseal(oldKey, &sealedKey, &crypto::SSEC.String(), bucket, object) {
+        if objectKey.Unseal(oldKey, &sealedKey, &crypto::SSEC.String(), bucket, object).is_err() {
             if constantTimeEq(oldKey, newKey) {
                 return Err(anyhow::Error::new(EncryptionError::InvalidSSEParameters)); // AWS returns special error for equal but invalid keys.
             }

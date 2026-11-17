@@ -127,7 +127,7 @@ impl IAMSys {
 
     // Prints IAM role ARNs.
     pub fn printIAMRoles(&self) {
-        if self.rolesMap.read().len() == 0 {
+        if self.rolesMap.read().is_empty() {
             return;
         }
         let mut arns: Vec<String> = Vec::new();
@@ -197,7 +197,7 @@ impl IAMSys {
 
     // HasRolePolicy - returns if a role policy is configured for IAM.
     pub fn HasRolePolicy(&self) -> bool {
-        self.rolesMap.read().len() > 0
+        !self.rolesMap.read().is_empty()
     }
 
     // GetRolePolicy - returns policies associated with a role ARN.

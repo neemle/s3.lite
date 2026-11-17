@@ -23,7 +23,7 @@ impl BatchJobKeyRotateV1 {
     pub fn rotateAuthzRequests(&self, oi: &ObjectInfo) -> Vec<batchAuthzRequest> {
         let r = self;
         let mut versionID = oi.VersionID.clone();
-        if versionID == "" {
+        if versionID.is_empty() {
             versionID = nullVersionID.to_string();
         }
         // The encryption the rewrite leaves: SSE-KMS takes the requested key,
@@ -31,7 +31,7 @@ impl BatchJobKeyRotateV1 {
         let mut values: HashMap<String, Vec<String>> = HashMap::new();
         if crypto::S3KMS.IsEncrypted(&oi.UserDefined) || r.Encryption.Type == ssekms {
             values.insert(xhttp::AmzServerSideEncryption.to_lowercase(), vec![xhttp::AmzEncryptionKMS.to_string()]);
-            if r.Encryption.Type == ssekms && r.Encryption.Key != "" {
+            if r.Encryption.Type == ssekms && !r.Encryption.Key.is_empty() {
                 values.insert(xhttp::AmzServerSideEncryptionKmsID.to_lowercase(), vec![r.Encryption.Key.clone()]);
             }
         } else if crypto::S3.IsEncrypted(&oi.UserDefined) {
@@ -109,7 +109,7 @@ impl BatchJobKeyRotateV1 {
             if (sseKMS || sseS3) && r.Encryption.Type == ssekms {
                 newKeyContext = r.Encryption.validate().await?;
                 newKeyID = r.Encryption.Key.strip_prefix(crypto::ARNPrefix).unwrap_or(&r.Encryption.Key).to_string();
-                replaceContext = r.Encryption.Context != "";
+                replaceContext = !r.Encryption.Context.is_empty();
             }
 
             let srcOpts = ObjectOptions { VersionID: oi.VersionID.clone(), ..Default::default() };
@@ -122,7 +122,7 @@ impl BatchJobKeyRotateV1 {
             };
 
             if oi.Legacy {
-                if targetIsKMS && !replaceContext && newKeyContext.0.len() == 0 && sseKMS {
+                if targetIsKMS && !replaceContext && newKeyContext.0.is_empty() && sseKMS {
                     let (_, _, _, kc) = crypto::S3KMS.ParseMetadata(&oi.UserDefined)?;
                     if let Some(kc) = kc {
                         newKeyContext = kc;
@@ -162,7 +162,7 @@ impl BatchJobKeyRotateV1 {
                 oi.metadataOnly = false;
                 oi.keyRotation = true;
                 dstOpts.EncryptFn = Some(metadataEncrypter(objEncKey));
-                if dstOpts.VersionID == "" && (versioned || versionSuspended) {
+                if dstOpts.VersionID.is_empty() && (versioned || versionSuspended) {
                     dstOpts.VersionID = nullVersionID.to_string();
                 }
             } else {
@@ -185,7 +185,7 @@ impl BatchJobKeyRotateV1 {
             }
             // The rewrite replaces the stored metadata with UserDefined, which a
             // read returns without the tags and the expiry: keep them.
-            if oi.UserTags != "" {
+            if !oi.UserTags.is_empty() {
                 oi.UserDefined.insert(xhttp::AmzObjectTagging.to_string(), oi.UserTags.clone());
             }
             if !oi.Expires.is_zero() {

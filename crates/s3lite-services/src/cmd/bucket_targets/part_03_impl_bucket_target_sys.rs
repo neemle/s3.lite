@@ -17,7 +17,7 @@ impl BucketTargetSys {
     /// RemoveTarget - removes a remote bucket target for this source bucket.
     pub async fn RemoveTarget(&self, ctx: &Ctx, bucket: &str, arnStr: &str) -> Result<()> {
         let sys = self;
-        if arnStr == "" {
+        if arnStr.is_empty() {
             return Err(BucketRemoteArnInvalid { Bucket: bucket.to_string(), ..Default::default() }.into());
         }
 
@@ -372,7 +372,7 @@ impl BucketTargetSys {
 /// generate ARN that is unique to this target type
 pub fn generateARN(t: &madmin::BucketTarget, deplID: &str) -> String {
     let mut uuid = deplID.to_string();
-    if uuid == "" {
+    if uuid.is_empty() {
         uuid = mustGetUUID();
     }
     let arn = madmin::ARN {

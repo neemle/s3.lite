@@ -16,7 +16,7 @@ impl erasureServerPools {
     // any remaining source copies. This keeps replication and tier cleanup under
     // their normal ownership and makes lifecycle configuration changes fail safe.
     pub async fn applyMigrationExpiry(&self, ctx: &Ctx, bucket: &str, object: &str, source: usize, expired: &[migrationExpiredVersion]) -> Result<()> {
-        if expired.len() == 0 {
+        if expired.is_empty() {
             return Ok(());
         }
 
@@ -50,7 +50,7 @@ impl erasureServerPools {
             }
 
             let mut versionID = pending.version.VersionID.clone();
-            if versionID == "" {
+            if versionID.is_empty() {
                 versionID = nullVersionID.to_string();
             }
             let copies = match self.objectPoolInfos(ctx, bucket, &encodedObject, ObjectOptions {
@@ -82,7 +82,7 @@ impl erasureServerPools {
             }
 
             let ok: bool;
-            if current.TransitionedObject.Status != "" && !pending.event.Action.DeleteAll() {
+            if !current.TransitionedObject.Status.is_empty() && !pending.event.Action.DeleteAll() {
                 ok = applyExpiryOnTransitionedObject(self.deps.app, ctx, self.arc(), current.clone(), newLifecycleAuditEvent(eventSource, pending.event.clone())).await;
             } else {
                 ok = applyExpiryOnNonTransitionedObjects(self.deps.app, ctx, self.arc(), current.clone(), newLifecycleAuditEvent(eventSource, pending.event.clone())).await;
@@ -142,7 +142,7 @@ impl erasureServerPools {
             return Err(err);
         }
         self.applyMigrationExpiry(ctx, bucket, object, source, expired).await?;
-        if versions.len() == 0 {
+        if versions.is_empty() {
             return Ok(());
         }
         let object = encodeDirObject(object);
@@ -153,7 +153,7 @@ impl erasureServerPools {
         let res: Result<()> = async {
             for version in versions {
                 let mut vid = version.VersionID.clone();
-                if vid == "" {
+                if vid.is_empty() {
                     vid = nullVersionID.to_string();
                 }
                 let expiredVersion = isExpiredVersion(expired, version);
@@ -189,7 +189,7 @@ impl erasureServerPools {
                 }
                 // Successful movement is not enough if the destination changed again.
                 // Keep the source unless another copy still preserves its read result.
-                if retained.len() == 0 || retained[0].ObjInfo.ModTime < src.ModTime {
+                if retained.is_empty() || retained[0].ObjInfo.ModTime < src.ModTime {
                     return Err(Error::new(PreConditionFailed {}));
                 }
                 let r = self.serverPools[source].DeleteObject(ctx, bucket, &object, ObjectOptions {
@@ -275,7 +275,7 @@ pub fn reduceHealObjectResults(bucket: &str, object: &str, versionID: &str, resu
 
     // At this stage, all errors are 'not found'
     let (b, o) = (bucket.to_string(), object.to_string());
-    let err: Error = if versionID != "" {
+    let err: Error = if !versionID.is_empty() {
         VersionNotFound { Bucket: b, Object: o, VersionID: versionID.to_string(), ..Default::default() }.into()
     } else {
         ObjectNotFound { Bucket: b, Object: o, ..Default::default() }.into()
@@ -363,7 +363,7 @@ pub fn mergedPoolObjectInfo(copies: &[PoolObjInfo]) -> ObjectInfo {
 impl erasureServerPools {
     pub async fn replicaObjectInfo(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
         let mut opts = opts;
-        if opts.VersionID == "" {
+        if opts.VersionID.is_empty() {
             opts.VersionID = nullVersionID.to_string();
         }
         let versionID = opts.VersionID.clone();
@@ -395,9 +395,9 @@ impl erasureServerPools {
         if copies[0].ObjInfo.DeleteMarker {
             return Err(Error::new(MethodNotAllowed { Bucket: bucket.to_string(), Object: decodeDirObject(object), VersionID: opts.VersionID.clone(), ..Default::default() }));
         }
-        if opts.VersionID == "" {
+        if opts.VersionID.is_empty() {
             opts.VersionID = copies[0].ObjInfo.VersionID.clone();
-            if opts.VersionID == "" {
+            if opts.VersionID.is_empty() {
                 opts.VersionID = nullVersionID.to_string();
             }
             return self.objectPoolInfos(ctx, bucket, object, opts).await;
@@ -437,7 +437,7 @@ impl erasureServerPools {
         };
         let state = storedObjectLockState(&updated.UserDefined);
         opts.VersionID = updated.VersionID.clone();
-        if opts.VersionID == "" {
+        if opts.VersionID.is_empty() {
             opts.VersionID = nullVersionID.to_string();
         }
         opts.NoLock = true;
@@ -448,12 +448,12 @@ impl erasureServerPools {
             }
             replaceObjectLockMetadata(&mut oi.UserDefined, &state);
             // Reassemble the tag value and its ordering timestamp for storage.
-            if tags != "" || oi.UserTags != "" {
+            if !tags.is_empty() || !oi.UserTags.is_empty() {
                 oi.UserDefined.insert(xhttp::AmzObjectTagging.to_string(), tags.clone());
             }
             let key = format!("{ReservedMetadataPrefixLower}{TaggingTimestamp}");
             let exists = updatedUserDefined.contains_key(&key);
-            if exists || oi.UserDefined.get(&key).is_some_and(|v| v != "") {
+            if exists || oi.UserDefined.get(&key).is_some_and(|v| !v.is_empty()) {
                 oi.UserDefined.insert(key.clone(), updatedUserDefined.get(&key).cloned().unwrap_or_default());
             }
             (ReplicateDecision::default(), None)

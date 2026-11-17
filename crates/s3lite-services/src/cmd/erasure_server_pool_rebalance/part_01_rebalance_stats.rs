@@ -262,7 +262,7 @@ impl erasureServerPools {
             return (String::new(), false);
         }
 
-        if ps.Buckets.len() == 0 {
+        if ps.Buckets.is_empty() {
             return (String::new(), false);
         }
 
@@ -297,7 +297,7 @@ impl rebalanceMeta {
     pub async fn loadWithOpts(&mut self, ctx: &Ctx, store: &dyn objectIO, opts: ObjectOptions) -> Result<()> {
         let (data, _) = readConfigWithMetadata(ctx, store, rebalMetaName, opts).await?;
 
-        if data.len() == 0 {
+        if data.is_empty() {
             return Ok(());
         }
         if data.len() <= 4 {

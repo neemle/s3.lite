@@ -22,7 +22,7 @@ use super::*;
 impl expiryState {
     pub fn getWorkerCh(&self, h: u64) -> Option<mpsc::Sender<expiryOpMsg>> {
         let w = self.workers.read().clone();
-        if w.is_none() || w.as_ref().unwrap().len() == 0 {
+        if w.is_none() || w.as_ref().unwrap().is_empty() {
             return None;
         }
         let workers = w.unwrap();
@@ -85,7 +85,7 @@ impl expiryState {
                         return;
                     };
                     if let Some(v) = v.as_any().downcast_ref::<expiryTask>() {
-                        if v.objInfo.TransitionedObject.Status != "" {
+                        if !v.objInfo.TransitionedObject.Status.is_empty() {
                             applyExpiryOnTransitionedObject(es.app, &es.ctx, es.objAPI.clone(), v.objInfo.clone(), newLifecycleAuditEvent(v.src, v.event.clone())).await;
                         } else {
                             applyExpiryOnNonTransitionedObjects(es.app, &es.ctx, es.objAPI.clone(), v.objInfo.clone(), newLifecycleAuditEvent(v.src, v.event.clone())).await;
@@ -359,13 +359,13 @@ impl transitionState {
 
 pub async fn validateTransitionTier(tiers: &Svc<TierConfigMgr>, lc: &lifecycle::Lifecycle) -> Result<()> {
     for rule in lc.Rules.iter() {
-        if rule.Transition.StorageClass != "" {
+        if !rule.Transition.StorageClass.is_empty() {
             let valid = tiers.IsTierValid(&rule.Transition.StorageClass);
             if !valid {
                 return Err(LifecycleError::InvalidStorageClass.into());
             }
         }
-        if rule.NoncurrentVersionTransition.StorageClass != "" {
+        if !rule.NoncurrentVersionTransition.StorageClass.is_empty() {
             let valid = tiers.IsTierValid(&rule.NoncurrentVersionTransition.StorageClass);
             if !valid {
                 return Err(LifecycleError::InvalidStorageClass.into());

@@ -212,7 +212,7 @@ impl BucketMetadata {
 // If an error is returned the returned metadata will be default initialized.
 // TODO(port): Go returns (b, err) with both populated; Rust returns (b, Option<Error>).
 pub async fn readBucketMetadata(ctx: &Ctx, api: &Arc<dyn ObjectLayer>, name: &str) -> (BucketMetadata, Option<Error>) {
-    if name == "" {
+    if name.is_empty() {
         internalLogIf(ctx, anyhow!("bucket name cannot be empty"), &[logger::WarningKind]);
         return (BucketMetadata::default(), Some(RequestError::InvalidArgument.into()));
     }
@@ -263,7 +263,7 @@ pub async fn loadBucketMetadataParse(ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>
     if time_IsZero(&b.Created) {
         let configs = b.getAllLegacyConfigs(ctx, objectAPI).await?;
 
-        if configs.len() > 0 {
+        if !configs.is_empty() {
             if !bucketMetadataLockHeld(ctx, bucket) {
                 match loadBucketMetadataParseUnderLock(ctx, objectAPI, bucket, parse).await {
                     Ok(migrated) => {
@@ -293,7 +293,7 @@ pub async fn loadBucketMetadataParse(ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>
     }
 
     // migrate unencrypted remote targets
-    if b.BucketTargetsConfigJSON.len() != 0 && app().cfg.kms.is_some() && b.BucketTargetsConfigMetaJSON.len() == 0 && !bucketMetadataLockHeld(ctx, bucket) {
+    if !b.BucketTargetsConfigJSON.is_empty() && app().cfg.kms.is_some() && b.BucketTargetsConfigMetaJSON.is_empty() && !bucketMetadataLockHeld(ctx, bucket) {
         match loadBucketMetadataParseUnderLock(ctx, objectAPI, bucket, parse).await {
             Ok(migrated) => {
                 return Ok(migrated);

@@ -196,7 +196,7 @@ impl BatchJobExpire {
         // the versions of its keys and its last key is done with it.
         async fn pushToExpire(ctx: &Ctx, expireCh: &mpsc::Sender<Vec<expireObjInfo>>, toDel: &mut Vec<expireObjInfo>, deleteMarkerCountMap: &mut HashMap<String, i64>, done: &mut bool) {
             // set preObject deleteMarkerCount
-            if toDel.len() > 0 {
+            if !toDel.is_empty() {
                 let lastDelIndex = toDel.len() - 1;
                 let lastDel = toDel[lastDelIndex].clone();
                 if lastDel.ExpireAll {
@@ -314,7 +314,7 @@ impl BatchJobExpire {
             walkDone.store(!failed, Ordering::SeqCst);
             pushToExpire(&ctx, &expireTx, &mut toDel, &mut deleteMarkerCountMap, &mut done).await;
             // Send any remaining objects downstream
-            if toDel.len() > 0 {
+            if !toDel.is_empty() {
                 tokio::select! {
                     _ = ctx.cancelled() => {}
                     _ = expireTx.send(toDel.clone()) => {}

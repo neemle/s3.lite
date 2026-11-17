@@ -38,7 +38,7 @@ impl erasureServerPools {
 
             let allBuckets = self.ListBuckets(&ctx, BucketOptions::default()).await?;
 
-            if allBuckets.len() == 0 {
+            if allBuckets.is_empty() {
                 let _ = updates.send(DataUsageInfo::default()).await; // no buckets found update data usage to reflect latest state
                 return Ok(());
             }
@@ -168,7 +168,7 @@ impl erasureServerPools {
         let mut lock: Option<(Arc<dyn RWLocker>, LockContext)> = None;
         // Verify if bucket is valid.
         if !self.sys().is_meta_bucket(bucket) {
-            if let Err(_) = bucketname::validate_strict(bucket) {
+            if bucketname::validate_strict(bucket).is_err() {
                 return Err(BucketNameInvalid { Bucket: bucket.to_string(), ..Default::default() }.into());
             }
 
@@ -235,7 +235,7 @@ impl erasureServerPools {
             }
             if opts.LockEnabled {
                 enablePeerBucketVersioning(&mut meta, true)?;
-                if meta.ObjectLockConfigXML.len() == 0 {
+                if meta.ObjectLockConfigXML.is_empty() {
                     meta.ObjectLockConfigXML = enabledBucketObjectLockConfig.to_vec();
                     meta.ObjectLockConfigUpdatedAt = meta.Created;
                 }
@@ -297,7 +297,7 @@ impl erasureServerPools {
                 nsUnlocker();
             }
             if objInfo.DeleteMarker {
-                if opts.VersionID == "" {
+                if opts.VersionID.is_empty() {
                     // Go returns (&GetObjectReader{ObjInfo: objInfo}, err): the info rides on the error
                     return Err(withObjectInfo(objInfo.clone(), toObjectErr(anyhow::Error::new(StorageError::FileNotFound), &[bucket, &object])));
                 }

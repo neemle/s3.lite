@@ -60,7 +60,7 @@ impl IAMSys {
         if isOwnerDerived {
             // All actions are allowed by default and no policy evaluation is
             // required.
-        } else if roleArn != "" {
+        } else if !roleArn.is_empty() {
             let arn = match arn::Parse(&roleArn) {
                 Ok(a) => a,
                 Err(err) => {
@@ -81,14 +81,14 @@ impl IAMSys {
 
             // Finally, if there is no parent policy, check if a policy claim is
             // present.
-            if svcPolicies.len() == 0 {
+            if svcPolicies.is_empty() {
                 let (policySet, _) = policy::GetPoliciesFromClaims(&args.Claims, &iamPolicyClaimNameOpenID());
                 svcPolicies = policySet.ToSlice();
             }
         }
 
         // Defensive code: Do not allow any operation if no policy is found.
-        if !isOwnerDerived && svcPolicies.len() == 0 {
+        if !isOwnerDerived && svcPolicies.is_empty() {
             return false;
         }
 
@@ -102,7 +102,7 @@ impl IAMSys {
                     return false;
                 }
             };
-            if availablePoliciesStr == "" {
+            if availablePoliciesStr.is_empty() {
                 return false;
             }
             combinedPolicy = c;
@@ -148,7 +148,7 @@ impl IAMSys {
         if isOwnerDerived {
             // All actions are allowed by default and no policy evaluation is
             // required.
-        } else if roleArn != "" {
+        } else if !roleArn.is_empty() {
             // If a roleARN is present, the role policy is applied.
             let arn = match arn::Parse(&roleArn) {
                 Ok(a) => a,
@@ -170,7 +170,7 @@ impl IAMSys {
 
             // Finally, if there is no parent policy, check if a policy claim is
             // present in the session token.
-            if policies.len() == 0 {
+            if policies.is_empty() {
                 // If there is no parent policy mapping, we fall back to
                 // using policy claim from JWT.
                 let (policySet, ok) = args.GetPolicies(&iamPolicyClaimNameOpenID());
@@ -183,7 +183,7 @@ impl IAMSys {
         }
 
         // Defensive code: Do not allow any operation if no policy is found in the session token
-        if !isOwnerDerived && policies.len() == 0 {
+        if !isOwnerDerived && policies.is_empty() {
             return false;
         }
 
@@ -199,7 +199,7 @@ impl IAMSys {
                     return false;
                 }
             };
-            if availablePoliciesStr == "" {
+            if availablePoliciesStr.is_empty() {
                 // all policies presented in the claim should exist
                 iamLogIf(&GlobalContext, Some(&anyhow!("expected policy ({:?}) missing from the JWT claim {}, rejecting the request", policies, iamPolicyClaimNameOpenID())), &[]);
 
@@ -255,7 +255,7 @@ pub fn isAllowedBySessionPolicyForServiceAccount(args: &policy::Args) -> (bool, 
     // sends `null` when no policy is set and the intended behavior is that the
     // service account should inherit parent policy. So when policy is empty in
     // all fields we return hasSessionPolicy=false.
-    if subPolicy.Version == "" && subPolicy.Statements.is_empty() && subPolicy.ID == "" {
+    if subPolicy.Version.is_empty() && subPolicy.Statements.is_empty() && subPolicy.ID.is_empty() {
         hasSessionPolicy = false;
         return (hasSessionPolicy, isAllowed);
     }
@@ -306,7 +306,7 @@ pub fn isAllowedBySessionPolicy(args: &policy::Args) -> (bool, bool) {
     };
 
     // Policy without Version string value reject it.
-    if subPolicy.Version == "" {
+    if subPolicy.Version.is_empty() {
         return (hasSessionPolicy, isAllowed);
     }
 

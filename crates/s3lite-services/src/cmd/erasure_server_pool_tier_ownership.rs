@@ -77,9 +77,9 @@ impl erasureServerPools {
         for liveTuple in &history.liveTuples {
             // Incomplete transition fields cannot prove that this is a different
             // remote object. Keep the cleanup record until they are resolved.
-            if (liveTuple.Tier == "" || liveTuple.Tier == tuple.Tier)
-                && (liveTuple.Object == "" || liveTuple.Object == tuple.Object)
-                && (liveTuple.VersionID == "" || tuple.VersionID == "" || liveTuple.VersionID == tuple.VersionID)
+            if (liveTuple.Tier.is_empty() || liveTuple.Tier == tuple.Tier)
+                && (liveTuple.Object.is_empty() || liveTuple.Object == tuple.Object)
+                && (liveTuple.VersionID.is_empty() || tuple.VersionID.is_empty() || liveTuple.VersionID == tuple.VersionID)
             {
                 live = true;
                 break;
@@ -93,14 +93,14 @@ impl erasureServerPools {
     // or a minority-drive revision cannot be discarded by a winner merge.
     pub async fn readTierHistory(&self, ctx: &Ctx, bucket: &str, object: &str) -> Result<tierHistory> {
         let mut history = tierHistory::default();
-        if self.serverPools.len() == 0 {
+        if self.serverPools.is_empty() {
             return Err(tierOwnershipUnavailable(bucket, object, anyhow::Error::new(TierOwnershipError::TierOwnershipUnavailable)));
         }
 
         for p in self.serverPools.iter() {
             let set = p.getHashedSet(object);
             let disks = set.getDisks().clone();
-            if disks.len() == 0 {
+            if disks.is_empty() {
                 return Err(tierOwnershipUnavailable(bucket, object, anyhow::Error::new(TierOwnershipError::TierOwnershipUnavailable)));
             }
             let (raws, mut errs) = readAllRawFileInfo(&disks, bucket, object, false).await;
@@ -171,12 +171,12 @@ impl erasureServerPools {
         if live {
             return Err(anyhow::Error::new(TierOwnershipError::TierStillReferenced));
         }
-        if records.len() == 0 {
+        if records.is_empty() {
             // An old queued sweeper is not evidence of ownership. In particular,
             // it must not delete a remote object after the free record is gone.
             return Ok(());
         }
-        if tuple.Tier == "" || tuple.Object == "" {
+        if tuple.Tier.is_empty() || tuple.Object.is_empty() {
             return Err(tierOwnershipUnavailable(bucket, object, anyhow::Error::new(TierOwnershipError::TierOwnershipUnavailable)));
         }
         deleteTierRemote(self.deps.tiers, ctx, tuple.clone()).await?;

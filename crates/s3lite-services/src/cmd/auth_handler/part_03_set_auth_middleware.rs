@@ -31,7 +31,7 @@ pub fn setAuthMiddleware(tele: &'static TeleState, h: http::Handler) -> http::Ha
                 // anonymous request. Once Authorization is present, it is a
                 // signed REST-HEADER request and must obey the same date/skew
                 // bound as the other SigV4 streaming forms.
-                if aType == authTypeStreamingUnsignedTrailer && r.Header.Get(xhttp::Authorization) == "" {
+                if aType == authTypeStreamingUnsignedTrailer && r.Header.Get(xhttp::Authorization).is_empty() {
                     h.ServeHTTP(w, r);
                     return;
                 }
@@ -164,13 +164,13 @@ pub async fn isPutActionAllowedCallerWith(auth: &AuthCtx<'_>, r: &http::Request,
     // if neither retention values nor a replica retention revision are set.
     // Can happen when bucket has default lock config set
     if action == policy::PutObjectRetentionAction &&
-        r.Header.Get(xhttp::AmzObjectLockMode) == "" &&
-        r.Header.Get(xhttp::AmzObjectLockRetainUntilDate) == "" &&
-        r.Header.Get(xhttp::SrvSourceObjectRetentionTimestamp) == "" {
+        r.Header.Get(xhttp::AmzObjectLockMode).is_empty() &&
+        r.Header.Get(xhttp::AmzObjectLockRetainUntilDate).is_empty() &&
+        r.Header.Get(xhttp::SrvSourceObjectRetentionTimestamp).is_empty() {
         return ErrNone;
     }
 
-    if cred.AccessKey == "" {
+    if cred.AccessKey.is_empty() {
         if auth.buckets.policy_sys.IsAllowed(policy::BucketPolicyArgs {
             AccountName: cred.AccessKey.clone(),
             Groups: cred.Groups.clone(),

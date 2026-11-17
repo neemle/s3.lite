@@ -33,7 +33,7 @@ impl erasureServerPools {
         }
 
         // Verify if bucket is valid.
-        if let Err(_) = bucketname::validate(bucket) {
+        if bucketname::validate(bucket).is_err() {
             return Err(BucketNameInvalid { Bucket: bucket.to_string(), ..Default::default() }.into());
         }
 

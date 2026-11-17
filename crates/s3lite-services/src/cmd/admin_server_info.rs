@@ -34,7 +34,7 @@ pub async fn getLocalServerProperty(app: &AppState, endpointServerPools: Endpoin
                 poolNumbers.insert(endpoint.PoolIdx as i64 + 1);
             }
             let mut nodeName = endpoint.Host.clone();
-            if nodeName == "" {
+            if nodeName.is_empty() {
                 nodeName = addr.clone();
             }
             if endpoint.IsLocal {

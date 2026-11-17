@@ -78,11 +78,11 @@ impl BatchJobKeyRotateV1 {
                 return false;
             }
 
-            if filter.Tags.len() > 0 {
+            if !filter.Tags.is_empty() {
                 // Only parse object tags if tags filter is specified.
                 let mut tagMap: HashMap<String, String> = HashMap::new();
                 let tagStr = info.Metadata.get(xhttp::AmzObjectTagging).cloned().unwrap_or_default();
-                if tagStr.len() != 0 {
+                if !tagStr.is_empty() {
                     let Ok(t) = tags::ParseObjectTags(&tagStr) else {
                         return false;
                     };
@@ -101,7 +101,7 @@ impl BatchJobKeyRotateV1 {
                 return false;
             }
 
-            if filter.Metadata.len() > 0 {
+            if !filter.Metadata.is_empty() {
                 for kv in filter.Metadata.iter() {
                     for (k, v) in info.Metadata.iter() {
                         if !stringsHasPrefixFold(k, "x-amz-meta-") && !isStandardHeader(k) {
@@ -117,7 +117,7 @@ impl BatchJobKeyRotateV1 {
                 // None of the provided metadata filters match skip the object.
                 return false;
             }
-            if filter.KMSKeyID != ""
+            if !filter.KMSKeyID.is_empty()
                 && let Some(v) = info.Metadata.get(xhttp::AmzServerSideEncryptionKmsID)
                     && v.strip_prefix(crypto::ARNPrefix).unwrap_or(v) != filter.KMSKeyID {
                         return false;
@@ -335,7 +335,7 @@ impl BatchJobKeyRotateV1 {
             return Err(RequestError::InvalidArgument.into());
         }
 
-        if r.Bucket == "" {
+        if r.Bucket.is_empty() {
             return Err(RequestError::InvalidArgument.into());
         }
 

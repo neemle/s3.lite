@@ -212,11 +212,11 @@ impl IAMObjectStore {
             return (u, Err(anyhow::Error::new(IamError::NoSuchUser)));
         }
 
-        if u.Credentials.AccessKey == "" {
+        if u.Credentials.AccessKey.is_empty() {
             u.Credentials.AccessKey = user.to_string();
         }
 
-        if u.Credentials.SessionToken != "" {
+        if !u.Credentials.SessionToken.is_empty() {
             let Ok(jwtClaims) = extractJWTClaims(&u) else {
                 // During startup the site signing key may not be available yet.
                 // Reject this load without deleting a credential that has not expired.
@@ -231,7 +231,7 @@ impl IAMObjectStore {
             return (UserIdentity::default(), Err(err));
         }
 
-        if u.Credentials.Description == "" {
+        if u.Credentials.Description.is_empty() {
             u.Credentials.Description = u.Credentials.Comment.clone();
         }
 

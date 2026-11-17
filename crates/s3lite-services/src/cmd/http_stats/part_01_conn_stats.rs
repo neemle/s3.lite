@@ -235,7 +235,7 @@ impl bucketConnStats {
     pub fn getS3InOutBytes(&self) -> Option<HashMap<String, inOutBytes>> {
         let s = self.stats.read();
 
-        if s.len() == 0 {
+        if s.is_empty() {
             return None;
         }
 
@@ -253,7 +253,7 @@ impl bucketConnStats {
     pub fn getBucketS3InOutBytes(&self, buckets: &[String]) -> Option<HashMap<String, inOutBytes>> {
         let s = self.stats.read();
 
-        if s.len() == 0 || buckets.len() == 0 {
+        if s.is_empty() || buckets.is_empty() {
             return None;
         }
 

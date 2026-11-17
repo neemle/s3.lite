@@ -102,10 +102,10 @@ impl ReplicationStats {
             ..Default::default()
         };
         let mut mostRecentStats = r.mostRecentStatsMu.lock();
-        if mostRecentStats.Stats.len() == 0 {
+        if mostRecentStats.Stats.is_empty() {
             *mostRecentStats = BucketStatsMap { Stats: HashMap::with_capacity(1), Timestamp: UTCNow(), ..Default::default() };
         }
-        if bs.ReplicationStats.Stats.len() > 0 {
+        if !bs.ReplicationStats.Stats.is_empty() {
             mostRecentStats.Stats.insert(bucket.to_string(), bs.clone());
         }
         mostRecentStats.Timestamp = UTCNow();

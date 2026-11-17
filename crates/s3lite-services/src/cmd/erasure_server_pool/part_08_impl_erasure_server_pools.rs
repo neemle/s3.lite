@@ -100,12 +100,12 @@ impl erasureServerPools {
     pub(super) async fn CopyObject_tail(&self, ctx: &Ctx, srcBucket: &str, srcObject: &str, dstBucket: &str, dstObject: &str, srcInfo: &mut ObjectInfo, srcOpts: ObjectOptions, dstOpts: ObjectOptions, cpSrcDstSame: bool, poolIdx: i32) -> Result<ObjectInfo> {
         if cpSrcDstSame && !copyRewritesObjectData(srcInfo.metadataOnly && !srcInfo.Legacy, &srcOpts, &dstOpts) {
             // Version ID is set for the destination and source == destination version ID.
-            if dstOpts.VersionID != "" && srcOpts.VersionID == dstOpts.VersionID {
+            if !dstOpts.VersionID.is_empty() && srcOpts.VersionID == dstOpts.VersionID {
                 return self.serverPools[poolIdx as usize].CopyObject(ctx, srcBucket, srcObject, dstBucket, dstObject, srcInfo.clone(), srcOpts, dstOpts).await;
             }
             // Destination is not versioned and source version ID is empty
             // perform an in-place update.
-            if !dstOpts.Versioned && srcOpts.VersionID == "" {
+            if !dstOpts.Versioned && srcOpts.VersionID.is_empty() {
                 return self.serverPools[poolIdx as usize].CopyObject(ctx, srcBucket, srcObject, dstBucket, dstObject, srcInfo.clone(), srcOpts, dstOpts).await;
             }
             // Destination is versioned, source is not destination version,
@@ -161,7 +161,7 @@ impl erasureServerPools {
 
     pub async fn ListObjectsV2(&self, ctx: &Ctx, bucket: &str, prefix: &str, continuationToken: &str, delimiter: &str, maxKeys: i32, fetchOwner: bool, startAfter: &str) -> Result<ListObjectsV2Info> {
         let mut marker = continuationToken;
-        if marker == "" {
+        if marker.is_empty() {
             marker = startAfter;
         }
 
@@ -180,7 +180,7 @@ impl erasureServerPools {
 
     pub async fn ListObjectVersions(&self, ctx: &Ctx, bucket: &str, prefix: &str, marker: &str, versionMarker: &str, delimiter: &str, maxKeys: i32) -> Result<ListObjectVersionsInfo> {
         let mut loi = ListObjectVersionsInfo::default();
-        if marker == "" && versionMarker != "" {
+        if marker.is_empty() && !versionMarker.is_empty() {
             return Err(NotImplemented::default().into());
         }
 
@@ -188,7 +188,7 @@ impl erasureServerPools {
             Bucket: bucket.to_string(),
             Prefix: prefix.to_string(),
             Separator: delimiter.to_string(),
-            Limit: maxKeysPlusOne(maxKeys, marker != ""),
+            Limit: maxKeysPlusOne(maxKeys, !marker.is_empty()),
             Marker: marker.to_string(),
             InclDeleted: true,
             AskDisks: self.deps.cfg.api_config.getListQuorum(),
@@ -223,7 +223,7 @@ impl erasureServerPools {
                 return Err(anyhow::Error::from(s3lite_ctx::CtxError::Canceled));
             }
 
-            if versionMarker == "" {
+            if versionMarker.is_empty() {
                 let mut o = listPathOptions { Marker: marker.to_string(), ..Default::default() };
                 // If we are not looking for a specific version skip it.
 
@@ -231,13 +231,13 @@ impl erasureServerPools {
                 merged.forwardPast(&o.Marker);
             }
             let mut objects = merged.fileInfoVersions(&ListScope { host: &*self.deps.metacache.host, bucket, prefix, delimiter }, versionMarker).await;
-            loi.IsTruncated = err.is_none() && objects.len() > 0;
+            loi.IsTruncated = err.is_none() && !objects.is_empty();
             if maxKeys > 0 && objects.len() > maxKeys as usize {
                 objects.truncate(maxKeys as usize);
                 loi.IsTruncated = true;
             }
             for obj in objects.iter() {
-                if obj.IsDir && msgp::timeIsGoZero(&obj.ModTime) && delimiter != "" {
+                if obj.IsDir && msgp::timeIsGoZero(&obj.ModTime) && !delimiter.is_empty() {
                     // Only add each once.
                     // With slash delimiter we only get the directory once.
                     let mut found = false;

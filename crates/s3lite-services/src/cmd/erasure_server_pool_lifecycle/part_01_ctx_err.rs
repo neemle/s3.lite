@@ -80,7 +80,7 @@ impl erasureObjects {
                 continue;
             }
             let mut xl = xlMetaV2::default();
-            if let Err(_) = xl.LoadOrConvert(rf.Buf.as_deref().unwrap_or_default()) {
+            if xl.LoadOrConvert(rf.Buf.as_deref().unwrap_or_default()).is_err() {
                 unknown += 1;
                 undecodable = true;
                 continue;
@@ -236,17 +236,17 @@ pub fn versionRevision(ver: &xlMetaV2ShallowVersion, metaV: u8) -> revisionKey {
     let mut h = Sha256::new();
     let mut key = revisionKey { header: ver.header.clone(), digest: [0u8; 32] };
     let mut v = xlMetaV2Version::default();
-    if let Ok(_) = v.unmarshalV(metaV, &ver.meta) {
+    if v.unmarshalV(metaV, &ver.meta).is_ok() {
         let mut bts: Result<Vec<u8>> = Err(anyhow::Error::new(StorageError::FileCorrupt));
         versionRevision_section(&mut h, "type", 1);
         versionRevision_writeField(&mut h, &[v.Type.0 as u8]);
         if v.Type == ObjectType && v.ObjectV2.is_some() {
             let mut c = v.ObjectV2.as_ref().unwrap().clone();
             c.ErasureIndex = 0;
-            if !c.PartETags.iter().any(|tag| tag != "") {
+            if !c.PartETags.iter().any(|tag| !tag.is_empty()) {
                 c.PartETags = Default::default();
             }
-            if c.PartActualSizes.len() == 0 {
+            if c.PartActualSizes.is_empty() {
                 c.PartActualSizes = Default::default();
             }
             versionRevision_writeStrings(&mut h, "user", &c.MetaUser.iter().map(|(k, v)| (k.clone(), v.clone())).collect());

@@ -122,7 +122,7 @@ impl poolMeta {
                 return Err(err);
             }
         };
-        if data.len() == 0 {
+        if data.is_empty() {
             // Seems to be empty create a new poolMeta object.
             return Ok(());
         }
@@ -278,7 +278,7 @@ impl erasureServerPools {
             poolIndices.push(idx as i32);
         }
 
-        if poolIndices.len() > 0 && self.deps.rt.endpoints.read().0[poolIndices[0] as usize].Endpoints[0].IsLocal {
+        if !poolIndices.is_empty() && self.deps.rt.endpoints.read().0[poolIndices[0] as usize].Endpoints[0].IsLocal {
             let ctx = ctx.clone();
             spawn_supervised("decommission resume", ctx.to_token(), move || {
               let (z, ctx, poolIndices, pools) = (z.clone(), ctx.clone(), poolIndices.clone(), pools.clone());

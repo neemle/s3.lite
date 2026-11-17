@@ -84,7 +84,7 @@ impl erasureObjects {
                 // it up as the null version so the reconcile reads the addressed version's
                 // stored lock, not the latest version's.
                 let mut lookupVersionID = fi.VersionID.clone();
-                if lookupVersionID == "" {
+                if lookupVersionID.is_empty() {
                     lookupVersionID = nullVersionID.to_string();
                 }
                 let lookupOpts = ObjectOptions {
@@ -141,7 +141,7 @@ impl erasureObjects {
             // Checksum type set when upload started.
             let mut checksumType = hash::ChecksumType::default();
             let cs = fi.Metadata.get(hash::SrvMultipartChecksum).cloned().unwrap_or_default();
-            if cs != "" {
+            if !cs.is_empty() {
                 checksumType = hash::NewChecksumType(&cs, &fi.Metadata.get(hash::SrvMultipartChecksumType).cloned().unwrap_or_default());
                 let expectedType = checksumType | hash::ChecksumMultipart | hash::ChecksumIncludesMultipart;
                 if let Some(wc) = &opts.WantChecksum {
@@ -154,7 +154,7 @@ impl erasureObjects {
                         }.into());
                     }
                 }
-                if opts.wantChecksumType != ""
+                if !opts.wantChecksumType.is_empty()
                     && opts.wantChecksumType != expectedType.ObjType() {
                         return Err(completeMultipartChecksumTypeMismatch(&opts.wantChecksumType, &expectedType.ObjType()));
                     }
@@ -196,7 +196,7 @@ impl erasureObjects {
             }
 
             for (idx, part) in partInfoFiles.iter().enumerate() {
-                if part.Error != "" {
+                if !part.Error.is_empty() {
                     let err = objPartToPartErr(part);
                     bugLogIf(&GlobalContext, &err, &[]);
                     return Err(err);
@@ -265,7 +265,7 @@ impl erasureObjects {
 
                 if checksumType.IsSet() {
                     let crc = expPart.Checksums.as_ref().and_then(|m| m.get(&checksumType.String())).cloned().unwrap_or_default();
-                    if crc == "" {
+                    if crc.is_empty() {
                         return Err(InvalidPart {
                             PartNumber: part.PartNumber,
                             ..Default::default()
@@ -281,7 +281,7 @@ impl erasureObjects {
                     let gotCS = wantCS.get(&checksumType.String()).cloned().unwrap_or_default();
                     let mut suppliedAnyCS = false;
                     for (_, v) in wantCS.iter() {
-                        if v != "" {
+                        if !v.is_empty() {
                             suppliedAnyCS = true;
                             break;
                         }
@@ -408,7 +408,7 @@ impl erasureObjects {
             // Save the consolidated actual size.
             if opts.ReplicationRequest {
                 let v = opts.UserDefined.get(&format!("{ReservedMetadataPrefix}Actual-Object-Size")).cloned().unwrap_or_default();
-                if v != "" {
+                if !v.is_empty() {
                     fi.Metadata.insert(format!("{ReservedMetadataPrefix}actual-size"), v);
                 }
             } else {
@@ -472,7 +472,7 @@ impl erasureObjects {
                     if let Some(f) = &opts.replicaObjectInfo {
                         getObjectInfo = f.clone();
                     }
-                    if fi.VersionID == "" || fi.VersionID == nullVersionID {
+                    if fi.VersionID.is_empty() || fi.VersionID == nullVersionID {
                         if let Err(err) = checkObjectLockedForOverwrite(self.deps.buckets, &GlobalContext, (self.sys(), bucket, object), &getObjectInfo).await {
                             return Err(toObjectErr(err, &[bucket, object]));
                         }
@@ -520,7 +520,7 @@ impl erasureObjects {
                     return Err(toObjectErr(err, &[bucket, object, uploadID]));
                 }
 
-                if !opts.Speedtest && versions.len() > 0 {
+                if !opts.Speedtest && !versions.is_empty() {
                     self.deps.heal.addPartialOp(PartialOperation {
                         Bucket: bucket.to_string(),
                         Object: object.to_string(),
@@ -532,7 +532,7 @@ impl erasureObjects {
                     });
                 }
 
-                if !opts.Speedtest && versions.len() == 0 {
+                if !opts.Speedtest && versions.is_empty() {
                     // Check if there is any offline disk and add it to the MRF list
                     for disk in onlineDisks.iter() {
                         if let Some(d) = disk

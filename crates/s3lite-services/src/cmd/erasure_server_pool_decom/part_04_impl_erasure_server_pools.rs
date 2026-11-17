@@ -178,7 +178,7 @@ impl erasureServerPools {
 
                                 // Preserve every marker: older versions may live in another pool.
                                 let mut versionID = version.VersionID.clone();
-                                if versionID == "" {
+                                if versionID.is_empty() {
                                     versionID = nullVersionID.to_string();
                                 }
 

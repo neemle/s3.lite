@@ -85,7 +85,7 @@ pub fn purgeRecordPath(bucket: &str, object: &str, versionID: &str) -> String {
 /// creationBarred reports whether a delete is a replicated creation of a marker with an addressable VersionID, the
 /// only request the barrier can reject. The null version is excluded: its ID is reused by later null markers.
 pub fn creationBarred(opts: &ObjectOptions) -> bool {
-    opts.ReplicationRequest && opts.DeleteMarker && opts.VersionID != "" && opts.VersionID != nullVersionID
+    opts.ReplicationRequest && opts.DeleteMarker && !opts.VersionID.is_empty() && opts.VersionID != nullVersionID
 }
 
 /// recordsPurge reports whether the result of a delete is the physical removal of a delete marker that the barrier

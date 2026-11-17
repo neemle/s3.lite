@@ -39,7 +39,7 @@ impl ObjectInfoMetaCrypt for ObjectInfo {
             let o = o.clone();
             let h = h.clone();
             Box::pin(async move {
-                if input.len() == 0 {
+                if input.is_empty() {
                     return Ok(input);
                 }
                 let mut key: Vec<u8> = Vec::new();
@@ -60,7 +60,7 @@ impl ObjectInfoMetaCrypt for ObjectInfo {
     async fn decryptPartsChecksums(&mut self, h: &http::Header) {
         let o = self;
         let mut data = o.Checksum.clone();
-        if data.len() == 0 {
+        if data.is_empty() {
             return;
         }
         let (_, encrypted) = crypto::IsEncrypted(&o.UserDefined);
@@ -89,7 +89,7 @@ impl ObjectInfoMetaCrypt for ObjectInfo {
     async fn decryptChecksum(&self, h: &http::Header) -> Result<Vec<u8>> {
         let o = self;
         let mut data = o.Checksum.clone();
-        if data.len() == 0 {
+        if data.is_empty() {
             return Ok(data);
         }
         let (_, encrypted) = crypto::IsEncrypted(&o.UserDefined);
@@ -135,7 +135,7 @@ impl ObjectInfoMetaCrypt for ObjectInfo {
     async fn decryptChecksums(&self, part: i32, h: &http::Header) -> (Option<HashMap<String, String>>, bool) {
         let o = self;
         let mut data = o.Checksum.clone();
-        if data.len() == 0 {
+        if data.is_empty() {
             return (None, false);
         }
         if part > 0 && !crypto::SSEC.IsEncrypted(&o.UserDefined) {
@@ -176,7 +176,7 @@ impl ObjectInfoArchive for ObjectInfo {
     // It will be decrypted if needed.
     async fn ArchiveInfo(&self, h: &http::Header) -> Option<Vec<u8>> {
         let o = self;
-        if o.UserDefined.len() == 0 {
+        if o.UserDefined.is_empty() {
             return None;
         }
         let Some(z) = o.UserDefined.get(archiveInfoMetadataKey) else {

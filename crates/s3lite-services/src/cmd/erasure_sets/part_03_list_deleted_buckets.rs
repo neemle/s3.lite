@@ -182,13 +182,13 @@ impl erasureSets {
         if cpSrcDstSame && srcInfo.metadataOnly && !srcInfo.Legacy {
             // Version ID is set for the destination and source == destination version ID.
             // perform an in-place update.
-            if dstOpts.VersionID != "" && srcOpts.VersionID == dstOpts.VersionID {
+            if !dstOpts.VersionID.is_empty() && srcOpts.VersionID == dstOpts.VersionID {
                 if let Some(r) = srcInfo.Reader.as_mut().and_then(Arc::get_mut) { let _ = r.Close(); } // We are not interested in the reader stream at this point close it.
                 return srcSet.CopyObject(srcBucket, srcObject, dstBucket, dstObject, srcInfo, srcOpts, dstOpts).await;
             }
             // Destination is not versioned and source version ID is empty
             // perform an in-place update.
-            if !dstOpts.Versioned && srcOpts.VersionID == "" {
+            if !dstOpts.Versioned && srcOpts.VersionID.is_empty() {
                 if let Some(r) = srcInfo.Reader.as_mut().and_then(Arc::get_mut) { let _ = r.Close(); } // We are not interested in the reader stream at this point close it.
                 return srcSet.CopyObject(srcBucket, srcObject, dstBucket, dstObject, srcInfo, srcOpts, dstOpts).await;
             }

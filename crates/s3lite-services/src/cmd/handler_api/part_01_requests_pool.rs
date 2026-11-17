@@ -114,7 +114,7 @@ impl apiConfig {
         }
         t.clusterDeadline = clusterDeadline;
         let mut corsAllowOrigin = cfg.CorsAllowOrigin.clone();
-        if corsAllowOrigin.len() == 0 {
+        if corsAllowOrigin.is_empty() {
             corsAllowOrigin = vec!["*".to_string()];
         }
         t.corsAllowOrigins = corsAllowOrigin;
@@ -160,7 +160,7 @@ impl apiConfig {
             t.requestsPool = Some(Arc::new(requestsPool::new(apiRequestsMaxPerNode as usize)));
         }
         let mut listQuorum = cfg.ListQuorum.clone();
-        if listQuorum == "" {
+        if listQuorum.is_empty() {
             listQuorum = "strict".to_string();
         }
         t.listQuorum = listQuorum;
@@ -216,7 +216,7 @@ impl apiConfig {
     pub fn getListQuorum(&self) -> String {
         let t = self.mu.read();
 
-        if t.listQuorum == "" {
+        if t.listQuorum.is_empty() {
             return "strict".to_string();
         }
 
@@ -226,7 +226,7 @@ impl apiConfig {
     pub fn getCorsAllowOrigins(&self) -> Vec<String> {
         let t = self.mu.read();
 
-        if t.corsAllowOrigins.len() == 0 {
+        if t.corsAllowOrigins.is_empty() {
             return vec!["*".to_string()];
         }
 
@@ -302,7 +302,7 @@ pub fn maxClients(app: &'static AppState, f: http::HandlerFunc) -> http::Handler
         Box::pin(async move {
             tele.http_stats.incS3RequestsIncoming();
 
-            if r.Header.Get(globalObjectPerfUserMetadata) == "" {
+            if r.Header.Get(globalObjectPerfUserMetadata).is_empty() {
                 let val = life.service_freeze.read().clone();
                 if let Some(val) = val
                     && let Some(unlock) = val.downcast_ref::<tokio_util::sync::CancellationToken>() {

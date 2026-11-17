@@ -75,7 +75,7 @@ pub fn substituteConditionVariables(v: &str, values: &HashMap<String, Vec<String
     let mut v = v.to_string();
     for key in condition::CommonKeys.iter() {
         if let Some(rvalues) = values.get(&key.Name())
-            && rvalues.len() > 0 && rvalues[0] != "" {
+            && !rvalues.is_empty() && !rvalues[0].is_empty() {
                 v = v.replace(&key.VarName(), &rvalues[0]);
             }
     }

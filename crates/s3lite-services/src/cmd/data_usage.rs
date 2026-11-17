@@ -121,7 +121,7 @@ pub async fn loadDataUsageFromBackend(ctx: &CancellationToken, objAPI: Arc<dyn O
 
     let mut dataUsageInfo: DataUsageInfo = serde_json::from_slice(&buf)?;
     // For forward compatibility reasons, we need to add this code.
-    if dataUsageInfo.BucketsUsage.len() == 0 {
+    if dataUsageInfo.BucketsUsage.is_empty() {
         dataUsageInfo.BucketsUsage = HashMap::with_capacity(dataUsageInfo.BucketSizes.len());
         for (bucket, size) in dataUsageInfo.BucketSizes.iter() {
             dataUsageInfo.BucketsUsage.insert(bucket.clone(), BucketUsageInfo { Size: *size, ..Default::default() });
@@ -129,7 +129,7 @@ pub async fn loadDataUsageFromBackend(ctx: &CancellationToken, objAPI: Arc<dyn O
     }
 
     // For backward compatibility reasons, we need to add this code.
-    if dataUsageInfo.BucketSizes.len() == 0 {
+    if dataUsageInfo.BucketSizes.is_empty() {
         dataUsageInfo.BucketSizes = HashMap::with_capacity(dataUsageInfo.BucketsUsage.len());
         for (bucket, bui) in dataUsageInfo.BucketsUsage.iter() {
             dataUsageInfo.BucketSizes.insert(bucket.clone(), bui.Size);
@@ -142,7 +142,7 @@ pub async fn loadDataUsageFromBackend(ctx: &CancellationToken, objAPI: Arc<dyn O
             // The stored metadata is the source of the role ARN: this legacy fix-up reads old cache files and needs no live system.
             let cfg = loadBucketMetadata(&GlobalContext, &objAPI, bucket).await.ok().and_then(|m| m.replicationConfig.clone());
             if let Some(cfg) = cfg
-                && cfg.RoleArn != "" {
+                && !cfg.RoleArn.is_empty() {
                     dataUsageInfo.ReplicationInfo.insert(
                         cfg.RoleArn.clone(),
                         BucketTargetUsageInfo {

@@ -80,11 +80,11 @@ pub struct Help {
 
 /// GetHelp - returns help for sub-sys, a key for a sub-system or all the help.
 pub fn GetHelp(subSys: &str, key: &str, envOnly: bool) -> Result<Help> {
-    if subSys.len() == 0 {
+    if subSys.is_empty() {
         return Ok(Help { KeysHelp: config::HelpSubSysMap.read().get(subSys).cloned().unwrap_or_default(), ..Default::default() });
     }
     let subSystemValue: Vec<&str> = subSys.splitn(2, config::SubSystemSeparator).collect();
-    if subSystemValue.len() == 0 {
+    if subSystemValue.is_empty() {
         return Err(config::Errorf(&format!("invalid number of arguments {subSys}")));
     }
 
@@ -103,7 +103,7 @@ pub fn GetHelp(subSys: &str, key: &str, envOnly: bool) -> Result<Help> {
     let Some(mut h) = config::HelpSubSysMap.read().get(subSys).cloned() else {
         return Err(config::Errorf(&format!("unknown sub-system {}", subSys)));
     };
-    if key != "" {
+    if !key.is_empty() {
         let Some(value) = helpLookup(&h, key) else {
             return Err(config::Errorf(&format!(
                 "unknown key {} for sub-system {}",

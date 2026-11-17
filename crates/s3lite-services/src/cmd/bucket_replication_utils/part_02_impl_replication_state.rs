@@ -55,7 +55,7 @@ pub fn getReplicationState(rinfos: &replicatedInfos, prevState: &ReplicationStat
     rs.VersionPurgeStatusInternal = vpurgeStatuses;
 
     for rinfo in rinfos.Targets.iter() {
-        if rinfo.ResyncTimestamp != "" {
+        if !rinfo.ResyncTimestamp.is_empty() {
             // (Go: nil map check; HashMap is always initialised)
             rs.ResetStatusesMap.insert(targetResetHeader(&rinfo.Arn), rinfo.ResyncTimestamp.clone());
         }
@@ -66,7 +66,7 @@ pub fn getReplicationState(rinfos: &replicatedInfos, prevState: &ReplicationStat
 /// getHealReplicateObjectInfo returns info needed by heal replication in ReplicateObjectInfo
 pub async fn getHealReplicateObjectInfo(app: &'static AppState, mut oi: ObjectInfo, rcfg: &replicationConfig) -> ReplicateObjectInfo {
     let mut userDefined = cloneMSS(&oi.UserDefined);
-    if rcfg.Config.is_some() && rcfg.Config.as_ref().unwrap().RoleArn != "" {
+    if rcfg.Config.is_some() && !rcfg.Config.as_ref().unwrap().RoleArn.is_empty() {
         let roleArn = rcfg.Config.as_ref().unwrap().RoleArn.clone();
         // For backward compatibility of objects pending/failed replication.
         // Save replication related statuses in the new internal representation for

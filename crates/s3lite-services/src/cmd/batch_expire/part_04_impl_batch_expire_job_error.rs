@@ -51,7 +51,7 @@ impl BatchJobExpire {
             }.into());
         }
 
-        if self.Bucket == "" {
+        if self.Bucket.is_empty() {
             return Err(batchExpireJobError {
                 Code: "InvalidArgument".to_string(),
                 Description: "Bucket argument missing".to_string(),

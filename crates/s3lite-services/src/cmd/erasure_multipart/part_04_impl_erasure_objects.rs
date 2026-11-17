@@ -150,7 +150,7 @@ impl erasureObjects {
             let partPath = pathJoin(&[&uploadIDPath, &fi.DataDir, &partSuffix]);
 
             let mut md5hex = r.MD5CurrentHexString();
-            if opts.PreserveETag != "" {
+            if !opts.PreserveETag.is_empty() {
                 md5hex = opts.PreserveETag.clone();
             }
 
