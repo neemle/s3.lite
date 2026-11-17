@@ -357,16 +357,8 @@ impl BgHealState {
     pub fn Merge(&mut self, others: &[BgHealState]) {
         for other in others {
             self.ScannedItemsCount += other.ScannedItemsCount;
-            for d in &other.HealDisks {
-                if !self.HealDisks.contains(d) {
-                    self.HealDisks.push(d.clone());
-                }
-            }
-            for ep in &other.OfflineEndpoints {
-                if !self.OfflineEndpoints.contains(ep) {
-                    self.OfflineEndpoints.push(ep.clone());
-                }
-            }
+            pushMissing(&mut self.HealDisks, &other.HealDisks);
+            pushMissing(&mut self.OfflineEndpoints, &other.OfflineEndpoints);
             for (k, v) in &other.MRF {
                 let e = self.MRF.entry(k.clone()).or_default();
                 e.BytesHealed += v.BytesHealed;
@@ -376,23 +368,36 @@ impl BgHealState {
                 self.SCParity.entry(k.clone()).or_insert(*v);
             }
             for s in &other.Sets {
-                match self.Sets.iter_mut().find(|x| x.ID == s.ID) {
-                    Some(existing) => {
-                        for d in &s.Disks {
-                            if !existing.Disks.iter().any(|x| x.Endpoint == d.Endpoint) {
-                                existing.Disks.push(d.clone());
-                            }
-                        }
-                        if existing.HealStatus.is_empty() {
-                            existing.HealStatus = s.HealStatus.clone();
-                            existing.HealPriority = s.HealPriority.clone();
-                        }
-                        existing.TotalObjects += s.TotalObjects;
-                    }
-                    None => self.Sets.push(s.clone()),
-                }
+                mergeSet(&mut self.Sets, s);
             }
         }
         self.Sets.sort_by(|a, b| a.ID.cmp(&b.ID));
     }
+}
+
+// pushMissing appends the items of `from` that `into` does not have yet.
+fn pushMissing(into: &mut Vec<String>, from: &[String]) {
+    for item in from {
+        if !into.contains(item) {
+            into.push(item.clone());
+        }
+    }
+}
+
+// mergeSet adds the status of a set, or folds it into the status of the same set that is already there.
+fn mergeSet(sets: &mut Vec<SetStatus>, s: &SetStatus) {
+    let Some(existing) = sets.iter_mut().find(|x| x.ID == s.ID) else {
+        sets.push(s.clone());
+        return;
+    };
+    for d in &s.Disks {
+        if !existing.Disks.iter().any(|x| x.Endpoint == d.Endpoint) {
+            existing.Disks.push(d.clone());
+        }
+    }
+    if existing.HealStatus.is_empty() {
+        existing.HealStatus = s.HealStatus.clone();
+        existing.HealPriority = s.HealPriority.clone();
+    }
+    existing.TotalObjects += s.TotalObjects;
 }

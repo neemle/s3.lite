@@ -123,38 +123,15 @@ impl TimeDurations {
         let n = d.len();
         let ms = |x: StdDuration| -> u64 { x.as_nanos() as u64 }; // Go: uint64(time.Duration), i.e. nanoseconds
 
-        let mut total = StdDuration::default();
-        for v in d.iter() {
-            total += *v;
-        }
+        let total: StdDuration = d.iter().sum();
         let avg = total / (n as u32);
-
-        // standard deviation
-        let avgF = avg.as_secs_f64();
-        let mut sq = 0f64;
-        for v in d.iter() {
-            let diff = v.as_secs_f64() - avgF;
-            sq += diff * diff;
-        }
-        let stddev = StdDuration::from_secs_f64((sq / n as f64).sqrt());
+        let stddev = standardDeviation(&d, avg);
 
         let pct = |p: f64| -> StdDuration {
             d[((p * n as f64) as usize).min(n - 1)]
         };
 
-        // average of the longest / shortest 5%
-        let mut cnt = n / 20;
-        if cnt == 0 {
-            cnt = 1;
-        }
-        let mut longSum = StdDuration::default();
-        for v in d[n - cnt..].iter() {
-            longSum += *v;
-        }
-        let mut shortSum = StdDuration::default();
-        for v in d[..cnt].iter() {
-            shortSum += *v;
-        }
+        let (longAvg, shortAvg) = extremesAverage(&d);
 
         Timings {
             Avg: ms(avg),
@@ -163,14 +140,34 @@ impl TimeDurations {
             P95: ms(pct(0.95)),
             P99: ms(pct(0.99)),
             P999: ms(pct(0.999)),
-            Long5p: ms(longSum / (cnt as u32)),
-            Short5p: ms(shortSum / (cnt as u32)),
+            Long5p: ms(longAvg),
+            Short5p: ms(shortAvg),
             Max: ms(d[n - 1]),
             Min: ms(d[0]),
             StdDev: ms(stddev),
             Range: ms(d[n - 1] - d[0]),
         }
     }
+}
+
+// standardDeviation of the durations around their average.
+fn standardDeviation(d: &[StdDuration], avg: StdDuration) -> StdDuration {
+    let avgF = avg.as_secs_f64();
+    let mut sq = 0f64;
+    for v in d.iter() {
+        let diff = v.as_secs_f64() - avgF;
+        sq += diff * diff;
+    }
+    StdDuration::from_secs_f64((sq / d.len() as f64).sqrt())
+}
+
+// extremesAverage is the average of the longest and of the shortest 5% of the sorted durations (at least one each).
+fn extremesAverage(d: &[StdDuration]) -> (StdDuration, StdDuration) {
+    let n = d.len();
+    let cnt = (n / 20).max(1);
+    let longSum: StdDuration = d[n - cnt..].iter().sum();
+    let shortSum: StdDuration = d[..cnt].iter().sum();
+    (longSum / (cnt as u32), shortSum / (cnt as u32))
 }
 
 // ---------------------------------------------------------------------------

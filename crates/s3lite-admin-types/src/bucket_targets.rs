@@ -165,38 +165,7 @@ fn is_zero_i64(v: &i64) -> bool {
 impl BucketTarget {
     /// Clone returns shallow clone of BucketTarget without secret key in credentials
     pub fn Clone(&self) -> BucketTarget {
-        BucketTarget {
-            SourceBucket: self.SourceBucket.clone(),
-            Endpoint: self.Endpoint.clone(),
-            TargetBucket: self.TargetBucket.clone(),
-            Credentials: Credentials {
-                AccessKey: self.Credentials.AccessKey.clone(),
-                SecretKey: self.Credentials.SecretKey.clone(),
-                SessionToken: self.Credentials.SessionToken.clone(),
-                Expiration: self.Credentials.Expiration,
-            },
-            Secure: self.Secure,
-            Path: self.Path.clone(),
-            API: self.API.clone(),
-            Arn: self.Arn.clone(),
-            Type: self.Type.clone(),
-            Region: self.Region.clone(),
-            BandwidthLimit: self.BandwidthLimit,
-            ReplicationSync: self.ReplicationSync,
-            StorageClass: self.StorageClass.clone(), // target storage class
-            HealthCheckDuration: self.HealthCheckDuration,
-            DisableProxy: self.DisableProxy,
-            ResetBeforeDate: self.ResetBeforeDate,
-            ResetID: self.ResetID.clone(),
-            TotalDowntime: self.TotalDowntime,
-            LastOnline: self.LastOnline,
-            Online: self.Online,
-            Latency: self.Latency.clone(),
-            DeploymentID: self.DeploymentID.clone(),
-            Edge: self.Edge,
-            EdgeSyncBeforeExpiry: self.EdgeSyncBeforeExpiry,
-            OfflineCount: self.OfflineCount,
-        }
+        self.clone()
     }
 
     /// URL returns target url

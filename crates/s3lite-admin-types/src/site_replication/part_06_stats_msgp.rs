@@ -71,27 +71,28 @@ impl crate::TimedErrStats {
                 "LastMinute" | "lastMinute" => bts = msgp::Wrap(self.LastMinute.UnmarshalMsg(bts), &["LastMinute"])?,
                 "LastHour" | "lastHour" => bts = msgp::Wrap(self.LastHour.UnmarshalMsg(bts), &["LastHour"])?,
                 "Totals" | "totals" => bts = msgp::Wrap(self.Totals.UnmarshalMsg(bts), &["Totals"])?,
-                "ErrCounts" | "errCounts" => {
-                    // Go: a nil map decodes as an empty one here (the Rust field has no nil)
-                    self.ErrCounts.clear();
-                    if msgp::IsNil(bts) {
-                        bts = msgp::Wrap(msgp::ReadNilBytes(bts), &["ErrCounts"])?;
-                    } else {
-                        let (mut m, mut r) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &["ErrCounts"])?;
-                        while m > 0 {
-                            m -= 1;
-                            let (k, r2) = msgp::Wrap(msgp::ReadStringBytes(r), &["ErrCounts"])?;
-                            let (v, r3) = msgp::Wrap(msgp::ReadIntBytes(r2), &["ErrCounts", &k])?;
-                            self.ErrCounts.insert(k, v as i32);
-                            r = r3;
-                        }
-                        bts = r;
-                    }
-                }
+                "ErrCounts" | "errCounts" => bts = self.unmarshalErrCounts(bts)?,
                 _ => bts = msgp::Wrap(msgp::Skip(bts), &[])?,
             }
         }
         Ok(bts)
+    }
+
+    // unmarshalErrCounts decodes the error counts; a nil map decodes as an empty one here (the Rust field has no nil)
+    fn unmarshalErrCounts<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+        self.ErrCounts.clear();
+        if msgp::IsNil(bts) {
+            return msgp::Wrap(msgp::ReadNilBytes(bts), &["ErrCounts"]);
+        }
+        let (mut m, mut r) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &["ErrCounts"])?;
+        while m > 0 {
+            m -= 1;
+            let (k, r2) = msgp::Wrap(msgp::ReadStringBytes(r), &["ErrCounts"])?;
+            let (v, r3) = msgp::Wrap(msgp::ReadIntBytes(r2), &["ErrCounts", &k])?;
+            self.ErrCounts.insert(k, v as i32);
+            r = r3;
+        }
+        Ok(r)
     }
 }
 

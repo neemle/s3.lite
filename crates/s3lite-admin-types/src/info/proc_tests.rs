@@ -75,8 +75,8 @@ fn process_statistics_are_read_from_proc() {
 }
 
 #[test]
-fn io_memory_and_status_files() {
-    let _fx = full_fixture("procfiles");
+fn io_and_memory_counters() {
+    let _fx = full_fixture("procio");
     let io = io_counters(PID).unwrap();
     assert_eq!((io.ReadCount, io.WriteCount, io.ReadBytes, io.WriteBytes), (1, 2, 3, 4));
     assert!(io_counters(1).is_err());
@@ -84,6 +84,12 @@ fn io_memory_and_status_files() {
     let mi = memory_info(PID).unwrap();
     assert_eq!((mi.VMS, mi.RSS), (300 * ps, 100 * ps));
     assert!(memory_info(1).is_err());
+}
+
+#[test]
+fn memory_maps_percent_and_status_files() {
+    let _fx = full_fixture("procfiles");
+    let ps = page_size();
     let maps = memory_maps(PID).unwrap();
     assert_eq!((maps[0].Size, maps[0].Rss, maps[0].Pss, maps[0].Swap, maps[0].SharedClean, maps[0].SharedDirty), (20, 10, 9, 1, 2, 3));
     assert_eq!((maps[0].PrivateClean, maps[0].PrivateDirty, maps[0].Referenced, maps[0].Anonymous), (4, 5, 6, 7));
@@ -153,9 +159,9 @@ fn process_info_of_a_fixture_process() {
     assert!(p.IsBackground);
 }
 
-#[test]
-fn a_missing_part_of_the_process_is_reported_not_fatal() {
-    let fx = full_fixture("procerr");
+/// A fixture in which the process under inspection (this one) has the files of the PID fixture.
+fn fixture_of_self(name: &str) -> (Fixture, i32) {
+    let fx = full_fixture(name);
     let me = std::process::id() as i32;
     // the process under inspection is this one: copy the files of the PID fixture to its entry
     for f in ["stat", "status", "statm", "io", "smaps_rollup", "cmdline"] {
@@ -165,6 +171,17 @@ fn a_missing_part_of_the_process_is_reported_not_fatal() {
         std::fs::copy(from, to).unwrap();
     }
     std::fs::create_dir_all(fx.root.join(format!("proc/{me}/fd"))).unwrap();
+    (fx, me)
+}
+
+fn link_cwd_and_exe(fx: &Fixture, me: i32) {
+    std::os::unix::fs::symlink("/tmp", fx.root.join(format!("proc/{me}/cwd"))).unwrap();
+    std::os::unix::fs::symlink("/usr/bin/fixture", fx.root.join(format!("proc/{me}/exe"))).unwrap();
+}
+
+#[test]
+fn a_missing_cwd_or_exe_is_reported_not_fatal() {
+    let (fx, me) = fixture_of_self("procerr-links");
     let broken = block_on(GetProcInfo(&(), "n"));
     assert_eq!(broken.PID, me);
     assert!(broken.NodeCommon.Error.starts_with("readlink ") && broken.NodeCommon.Error.contains("cwd"), "{}", broken.NodeCommon.Error);
@@ -175,6 +192,12 @@ fn a_missing_part_of_the_process_is_reported_not_fatal() {
     assert_eq!(ok.NodeCommon.Addr, "n:9000");
     assert!(ok.NodeCommon.Error.is_empty(), "{}", ok.NodeCommon.Error);
     assert_eq!(ok.Name, "fixture");
+}
+
+#[test]
+fn a_missing_io_status_or_stat_file_is_reported_not_fatal() {
+    let (fx, me) = fixture_of_self("procerr-files");
+    link_cwd_and_exe(&fx, me);
     fx.remove(&format!("/proc/{me}/io"));
     assert!(block_on(GetProcInfo(&(), "n")).NodeCommon.Error.contains("/io"));
     fx.remove(&format!("/proc/{me}/status"));

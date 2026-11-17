@@ -356,6 +356,16 @@ fn cpus(addr: &str) -> CPUs {
             return c;
         }
     };
+    c.CPUs = parseCpuInfo(&text);
+    match getCPUFreqStats() {
+        Ok(f) => c.CPUFreqStats = f,
+        Err(e) => c.NodeCommon.Error = e,
+    }
+    c
+}
+
+// parseCpuInfo reads /proc/cpuinfo: one entry per physical id, counting the cores of the processors that share it.
+fn parseCpuInfo(text: &str) -> Vec<CPU> {
     let mut cpus: Vec<(String, CPU)> = Vec::new();
     for block in text.split("\n\n") {
         let mut kv: HashMap<String, String> = HashMap::new();
@@ -367,37 +377,34 @@ fn cpus(addr: &str) -> CPUs {
         if !kv.contains_key("processor") {
             continue;
         }
-        let g = |k: &str| kv.get(k).cloned().unwrap_or_default();
-        let physicalID = g("physical id");
+        let physicalID = kv.get("physical id").cloned().unwrap_or_default();
         if let Some((_, cpu)) = cpus.iter_mut().find(|(k, _)| *k == physicalID) {
             cpu.Cores += 1;
             continue;
         }
-        let cache = g("cache size").split_whitespace().next().and_then(|x| x.parse::<i32>().ok()).unwrap_or(0);
-        cpus.push((
-            physicalID.clone(),
-            CPU {
-                VendorID: g("vendor_id"),
-                Family: g("cpu family"),
-                Model: g("model"),
-                Stepping: g("stepping").parse().unwrap_or(0),
-                PhysicalID: physicalID,
-                ModelName: g("model name"),
-                Mhz: g("cpu MHz").parse().unwrap_or(0.0),
-                CacheSize: cache,
-                Flags: g("flags").split_whitespace().map(std::string::ToString::to_string).collect(),
-                Microcode: g("microcode"),
-                Cores: 1,
-                ..Default::default()
-            },
-        ));
+        cpus.push((physicalID.clone(), cpuOfBlock(&kv, physicalID)));
     }
-    c.CPUs = cpus.into_iter().map(|(_, v)| v).collect();
-    match getCPUFreqStats() {
-        Ok(f) => c.CPUFreqStats = f,
-        Err(e) => c.NodeCommon.Error = e,
+    cpus.into_iter().map(|(_, v)| v).collect()
+}
+
+// cpuOfBlock is the first processor seen of a physical CPU.
+fn cpuOfBlock(kv: &HashMap<String, String>, physicalID: String) -> CPU {
+    let g = |k: &str| kv.get(k).cloned().unwrap_or_default();
+    let cache = g("cache size").split_whitespace().next().and_then(|x| x.parse::<i32>().ok()).unwrap_or(0);
+    CPU {
+        VendorID: g("vendor_id"),
+        Family: g("cpu family"),
+        Model: g("model"),
+        Stepping: g("stepping").parse().unwrap_or(0),
+        PhysicalID: physicalID,
+        ModelName: g("model name"),
+        Mhz: g("cpu MHz").parse().unwrap_or(0.0),
+        CacheSize: cache,
+        Flags: g("flags").split_whitespace().map(std::string::ToString::to_string).collect(),
+        Microcode: g("microcode"),
+        Cores: 1,
+        ..Default::default()
     }
-    c
 }
 
 /// GetOSInfo returns linux only operating system's information (gopsutil host.Info).
@@ -405,10 +412,14 @@ pub async fn GetOSInfo<C: ?Sized>(ctx: &C, addr: &str) -> OSInfo {
     os_info(addr)
 }
 
+// readTrimmed is the trimmed text of a file, empty when it cannot be read.
+fn readTrimmed(f: &str) -> String {
+    std::fs::read_to_string(p(f)).map(|x| x.trim().to_string()).unwrap_or_default()
+}
+
 fn os_info(addr: &str) -> OSInfo {
     let mut o = OSInfo::default();
     o.NodeCommon.Addr = addr.to_string();
-    let rd = |f: &str| std::fs::read_to_string(p(f)).map(|x| x.trim().to_string()).unwrap_or_default();
     let osr: HashMap<String, String> = std::fs::read_to_string(p("/etc/os-release"))
         .unwrap_or_default()
         .lines()
@@ -416,7 +427,36 @@ fn os_info(addr: &str) -> OSInfo {
         .map(|(k, v)| (k.trim().to_string(), v.trim().trim_matches('"').trim_matches('\'').to_string()))
         .collect();
     let id = osr.get("ID").cloned().unwrap_or_default();
-    let family = match id.as_str() {
+    let (vsys, vrole) = if std::path::Path::new(&p("/.dockerenv")).exists() { ("docker", "guest") } else { ("", "") };
+    let mut hostID = readTrimmed("/sys/class/dmi/id/product_uuid");
+    if hostID.is_empty() {
+        hostID = readTrimmed("/etc/machine-id");
+    }
+    o.Info = HostInfoStat {
+        Hostname: readTrimmed("/proc/sys/kernel/hostname"),
+        Uptime: uptimeSeconds(),
+        BootTime: bootTime(),
+        Procs: processCount(),
+        OS: "linux".to_string(),
+        PlatformFamily: platformFamily(&id).to_string(),
+        Platform: id,
+        PlatformVersion: osr.get("VERSION_ID").cloned().unwrap_or_default(),
+        KernelVersion: readTrimmed("/proc/sys/kernel/osrelease"),
+        KernelArch: kernelArch(),
+        VirtualizationSystem: vsys.to_string(),
+        VirtualizationRole: vrole.to_string(),
+        HostID: hostID,
+    };
+    o
+}
+
+fn uptimeSeconds() -> u64 {
+    readTrimmed("/proc/uptime").split_whitespace().next().and_then(|x| x.parse::<f64>().ok()).unwrap_or(0.0) as u64
+}
+
+// platformFamily is the distribution family of an os-release ID.
+fn platformFamily(id: &str) -> &'static str {
+    match id {
         "debian" | "ubuntu" | "linuxmint" | "raspbian" | "kali" => "debian",
         "fedora" => "fedora",
         "rhel" | "centos" | "rocky" | "almalinux" | "ol" | "amzn" => "rhel",
@@ -424,33 +464,28 @@ fn os_info(addr: &str) -> OSInfo {
         "alpine" => "alpine",
         "arch" | "manjaro" => "arch",
         _ => "",
-    };
-    let uptime = rd("/proc/uptime").split_whitespace().next().and_then(|x| x.parse::<f64>().ok()).unwrap_or(0.0) as u64;
-    let boot = std::fs::read_to_string(p("/proc/stat")).unwrap_or_default().lines().find(|l| l.starts_with("btime ")).and_then(|l| l[6..].trim().parse::<u64>().ok()).unwrap_or(0);
-    let procs = std::fs::read_dir(p("/proc")).map(|d| d.filter_map(std::result::Result::ok).filter(|e| e.file_name().to_string_lossy().bytes().all(|b| b.is_ascii_digit())).count() as u64).unwrap_or(0);
-    let mut uts: libc::utsname = unsafe { std::mem::zeroed() };
-    let arch = if unsafe { libc::uname(&mut uts) } == 0 { unsafe { std::ffi::CStr::from_ptr(uts.machine.as_ptr()) }.to_string_lossy().to_string() } else { String::new() };
-    let (vsys, vrole) = if std::path::Path::new(&p("/.dockerenv")).exists() { ("docker", "guest") } else { ("", "") };
-    let mut hostID = rd("/sys/class/dmi/id/product_uuid");
-    if hostID.is_empty() {
-        hostID = rd("/etc/machine-id");
     }
-    o.Info = HostInfoStat {
-        Hostname: rd("/proc/sys/kernel/hostname"),
-        Uptime: uptime,
-        BootTime: boot,
-        Procs: procs,
-        OS: "linux".to_string(),
-        Platform: id,
-        PlatformFamily: family.to_string(),
-        PlatformVersion: osr.get("VERSION_ID").cloned().unwrap_or_default(),
-        KernelVersion: rd("/proc/sys/kernel/osrelease"),
-        KernelArch: arch,
-        VirtualizationSystem: vsys.to_string(),
-        VirtualizationRole: vrole.to_string(),
-        HostID: hostID,
-    };
-    o
+}
+
+// bootTime is the btime of /proc/stat (seconds since the epoch).
+fn bootTime() -> u64 {
+    let stat = std::fs::read_to_string(p("/proc/stat")).unwrap_or_default();
+    stat.lines().find(|l| l.starts_with("btime ")).and_then(|l| l[6..].trim().parse::<u64>().ok()).unwrap_or(0)
+}
+
+// processCount is the number of numeric entries of /proc.
+fn processCount() -> u64 {
+    let numeric = |e: &std::fs::DirEntry| e.file_name().to_string_lossy().bytes().all(|b| b.is_ascii_digit());
+    std::fs::read_dir(p("/proc")).map(|d| d.filter_map(std::result::Result::ok).filter(numeric).count() as u64).unwrap_or(0)
+}
+
+fn kernelArch() -> String {
+    let mut uts: libc::utsname = unsafe { std::mem::zeroed() };
+    if unsafe { libc::uname(&mut uts) } == 0 {
+        unsafe { std::ffi::CStr::from_ptr(uts.machine.as_ptr()) }.to_string_lossy().to_string()
+    } else {
+        String::new()
+    }
 }
 
 /// GetMemInfo returns system's RAM and swap information.
@@ -469,15 +504,7 @@ fn mem_info(addr: &str) -> MemInfo {
             return m;
         }
     };
-    let mut kv: HashMap<&str, u64> = HashMap::new();
-    for line in text.lines() {
-        if let Some((k, rest)) = line.split_once(':') {
-            let v = rest.trim().trim_end_matches("kB").trim();
-            if let Ok(n) = v.parse::<u64>() {
-                kv.insert(k.trim(), n * 1024);
-            }
-        }
-    }
+    let kv = parseMeminfo(&text);
     let g = |k: &str| kv.get(k).copied().unwrap_or(0);
     let total = g("MemTotal");
     let free = g("MemFree");
@@ -494,17 +521,32 @@ fn mem_info(addr: &str) -> MemInfo {
     m.SwapSpaceTotal = g("SwapTotal");
     m.SwapSpaceFree = g("SwapFree");
     // Limit stores the cgroup limit when configured and smaller than Total, otherwise Total
-    m.Limit = total;
-    for f in ["/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"] {
-        if let Ok(t) = std::fs::read_to_string(p(f)) {
-            if let Ok(lim) = t.trim().parse::<u64>()
-                && lim < m.Limit {
-                    m.Limit = lim;
-                }
-            break;
+    m.Limit = cgroupMemoryLimit(total);
+    m
+}
+
+// parseMeminfo reads the "Key: value kB" lines of /proc/meminfo into bytes.
+fn parseMeminfo(text: &str) -> HashMap<&str, u64> {
+    let mut kv: HashMap<&str, u64> = HashMap::new();
+    for line in text.lines() {
+        if let Some((k, rest)) = line.split_once(':') {
+            let v = rest.trim().trim_end_matches("kB").trim();
+            if let Ok(n) = v.parse::<u64>() {
+                kv.insert(k.trim(), n * 1024);
+            }
         }
     }
-    m
+    kv
+}
+
+// cgroupMemoryLimit is the limit of the first cgroup memory file that exists when it is smaller than `total`,
+// otherwise `total`.
+fn cgroupMemoryLimit(total: u64) -> u64 {
+    for f in ["/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"] {
+        let Ok(t) = std::fs::read_to_string(p(f)) else { continue };
+        return t.trim().parse::<u64>().ok().filter(|lim| *lim < total).unwrap_or(total);
+    }
+    total
 }
 
 #[cfg(test)]

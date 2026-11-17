@@ -78,63 +78,33 @@ impl ProxyMetric {
             zb0001 -= 1;
             let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
             bts = rest;
-            match msgp::UnsafeString(field) {
-                "ptc" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadUint64Bytes(bts), &["PutTagTotal"])?;
-                    z.PutTagTotal = v as _;
-                    bts = r;
+            bts = match z.counter(msgp::UnsafeString(field)) {
+                Some((slot, name)) => {
+                    let (v, r) = msgp::Wrap(msgp::ReadUint64Bytes(bts), &[name])?;
+                    *slot = v as _;
+                    r
                 }
-                "gtc" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadUint64Bytes(bts), &["GetTagTotal"])?;
-                    z.GetTagTotal = v as _;
-                    bts = r;
-                }
-                "rtc" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadUint64Bytes(bts), &["RmvTagTotal"])?;
-                    z.RmvTagTotal = v as _;
-                    bts = r;
-                }
-                "gc" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadUint64Bytes(bts), &["GetTotal"])?;
-                    z.GetTotal = v as _;
-                    bts = r;
-                }
-                "hc" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadUint64Bytes(bts), &["HeadTotal"])?;
-                    z.HeadTotal = v as _;
-                    bts = r;
-                }
-                "ptf" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadUint64Bytes(bts), &["PutTagFailedTotal"])?;
-                    z.PutTagFailedTotal = v as _;
-                    bts = r;
-                }
-                "gtf" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadUint64Bytes(bts), &["GetTagFailedTotal"])?;
-                    z.GetTagFailedTotal = v as _;
-                    bts = r;
-                }
-                "rtf" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadUint64Bytes(bts), &["RmvTagFailedTotal"])?;
-                    z.RmvTagFailedTotal = v as _;
-                    bts = r;
-                }
-                "gf" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadUint64Bytes(bts), &["GetFailedTotal"])?;
-                    z.GetFailedTotal = v as _;
-                    bts = r;
-                }
-                "hf" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadUint64Bytes(bts), &["HeadFailedTotal"])?;
-                    z.HeadFailedTotal = v as _;
-                    bts = r;
-                }
-                _ => {
-                    bts = msgp::Wrap(msgp::Skip(bts), &[])?;
-                }
-            }
+                None => msgp::Wrap(msgp::Skip(bts), &[])?,
+            };
         }
         Ok(bts)
+    }
+
+    // counter is the field of a msgp key, with the name it is reported under in decoding errors.
+    fn counter(&mut self, key: &str) -> Option<(&mut u64, &'static str)> {
+        Some(match key {
+            "ptc" => (&mut self.PutTagTotal, "PutTagTotal"),
+            "gtc" => (&mut self.GetTagTotal, "GetTagTotal"),
+            "rtc" => (&mut self.RmvTagTotal, "RmvTagTotal"),
+            "gc" => (&mut self.GetTotal, "GetTotal"),
+            "hc" => (&mut self.HeadTotal, "HeadTotal"),
+            "ptf" => (&mut self.PutTagFailedTotal, "PutTagFailedTotal"),
+            "gtf" => (&mut self.GetTagFailedTotal, "GetTagFailedTotal"),
+            "rtf" => (&mut self.RmvTagFailedTotal, "RmvTagFailedTotal"),
+            "gf" => (&mut self.GetFailedTotal, "GetFailedTotal"),
+            "hf" => (&mut self.HeadFailedTotal, "HeadFailedTotal"),
+            _ => return None,
+        })
     }
 }
 

@@ -152,7 +152,7 @@ fn selinux_state_comes_from_its_config() {
 }
 
 #[test]
-fn audit_and_updatedb_are_reported_as_system_errors() {
+fn audit_is_reported_as_a_system_error() {
     let fx = Fixture::new("syserrors");
     let e = block_on(GetSysErrors(&(), "n"));
     assert!(e.NodeCommon.Error.starts_with("audit: open /proc/cmdline"), "{}", e.NodeCommon.Error);
@@ -167,6 +167,12 @@ fn audit_and_updatedb_are_reported_as_system_errors() {
     fx.remove("/proc/self");
     assert!(!audit_enabled().unwrap());
     assert!(block_on(GetSysErrors(&(), "n")).Errors.iter().all(|m| m != SysErrAuditEnabled));
+}
+
+#[test]
+fn updatedb_is_reported_as_a_system_error() {
+    let fx = Fixture::new("sysupdatedb");
+    fx.write("/proc/cmdline", "quiet");
     fx.write("/usr/bin/updatedb", "#!/bin/sh");
     let dir = fx.root.join("usr/bin");
     assert!(in_dirs(&format!("/nonexistent:{}", dir.display()), "updatedb"));
@@ -210,7 +216,13 @@ fn partitions_combine_mounts_usage_and_drive_data() {
     assert!(root.SpaceTotal > 0 && root.SpaceFree <= root.SpaceTotal && root.InodeTotal > 0 && root.Error.is_empty());
     assert!(by_dev["/dev/sdb1"].Error.contains("no such file or directory"), "{}", by_dev["/dev/sdb1"].Error);
     assert_eq!(by_dev["/dev/loop0"].Model, "");
-    fx.remove("/proc/1/mountinfo").write("/proc/self/mountinfo", "1 0 8:1 / / rw - ext4 /dev/sda1 rw\n");
+}
+
+#[test]
+fn partitions_fall_back_to_the_own_mount_table() {
+    let fx = Fixture::new("partitions-self");
+    fx.write("/proc/filesystems", "nodev\tsysfs\nnodev\tproc\n\text4\n");
+    fx.write("/proc/self/mountinfo", "1 0 8:1 / / rw - ext4 /dev/sda1 rw\n");
     assert_eq!(block_on(GetPartitions(&(), "n")).Partitions.len(), 1);
     fx.remove("/proc/self/mountinfo");
     assert!(!block_on(GetPartitions(&(), "n")).NodeCommon.Error.is_empty());
@@ -241,6 +253,10 @@ fn text_helpers() {
     append_err(&mut e, "a".into());
     append_err(&mut e, "b".into());
     assert_eq!(e, "a, b");
+}
+
+#[test]
+fn optional_unsigned_files() {
     let fx = Fixture::new("uint");
     fx.write("/sys/x/num", " 12 ").write("/sys/x/bad", "zz");
     assert_eq!(read_uint_opt("/sys/x/num").unwrap(), Some(12));
