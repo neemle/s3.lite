@@ -147,10 +147,8 @@ impl Read for bufio_Reader {
         }
         if self.r == self.w {
             if let Some(e) = self.readErr() {
-                if e.kind() == std::io::ErrorKind::UnexpectedEof {
-                    return Ok(0);
-                }
-                return Err(e);
+                // io.EOF reads as zero bytes, any other error is returned
+                return (e.kind() == std::io::ErrorKind::UnexpectedEof).then_some(0).ok_or(e);
             }
             if p.len() >= self.buf.len() {
                 // Large read, empty buffer.

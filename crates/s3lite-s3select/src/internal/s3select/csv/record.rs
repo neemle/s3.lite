@@ -34,36 +34,10 @@ impl sql::Record for Record {
     /// converted based on the query.
     fn Get(&self, name: &str) -> Result<Option<Box<sql::Value>>> {
         let r = self;
-        let found = r.nameIndexMap.get(name);
-        let index = match found {
-            None => {
-                // Check if index.
-                if let Some(after) = name.strip_prefix("_") {
-                    let idx = match after.parse::<isize>() {
-                        Ok(idx) => idx,
-                        Err(_) => return Err(anyhow!("column {name} not found")),
-                    };
-                    // The position count starts at 1.
-                    let idx = idx - 1;
-                    if idx >= r.csvRecord.len() as isize || idx < 0 {
-                        // If field index > number of columns, return null
-                        return Ok(Some(sql::FromNull()));
-                    }
-                    return Ok(Some(sql::FromBytes(r.csvRecord[idx as usize].as_bytes().to_vec())));
-                }
-                // TODO: Return Missing?
-                return Err(anyhow!("column {name} not found"));
-            }
-            Some(index) => *index,
+        let Some(&index) = r.nameIndexMap.get(name) else {
+            return r.getByPosition(name);
         };
-
-        if index >= r.csvRecord.len() as i64 {
-            // No value found for column 'name', hence return null
-            // value
-            return Ok(Some(sql::FromNull()));
-        }
-
-        Ok(Some(sql::FromBytes(r.csvRecord[index as usize].as_bytes().to_vec())))
+        Ok(Some(r.fieldAt(index)))
     }
 
     /// Set - sets the value for a column name.
@@ -91,13 +65,7 @@ impl sql::Record for Record {
     /// Clone the record.
     fn Clone(&self, dst: Option<Box<dyn sql::Record>>) -> Box<dyn sql::Record> {
         let r = self;
-        let mut other: Box<Record> = match dst {
-            Some(dst) => match dst.into_any().downcast::<Record>() {
-                Ok(other) => other,
-                Err(_) => Box::new(Record::default()),
-            },
-            None => Box::new(Record::default()),
-        };
+        let mut other = reuseRecord(dst);
         if !other.columnNames.is_empty() {
             Arc::make_mut(&mut other.columnNames).truncate(0);
         }
@@ -153,6 +121,41 @@ impl sql::Record for Record {
     fn into_any(self: Box<Self>) -> Box<dyn Any> {
         self
     }
+}
+
+impl Record {
+    // the value of the field at `index`: null when the record has no such field
+    fn fieldAt(&self, index: i64) -> Box<sql::Value> {
+        if index >= self.csvRecord.len() as i64 {
+            // No value found for column 'name', hence return null
+            // value
+            return sql::FromNull();
+        }
+        sql::FromBytes(self.csvRecord[index as usize].as_bytes().to_vec())
+    }
+
+    // a column that is not in the name index: `_N` addresses the Nth field (counting from 1)
+    fn getByPosition(&self, name: &str) -> Result<Option<Box<sql::Value>>> {
+        // TODO: Return Missing?
+        let Some(after) = name.strip_prefix("_") else {
+            return Err(anyhow!("column {name} not found"));
+        };
+        let Ok(idx) = after.parse::<isize>() else {
+            return Err(anyhow!("column {name} not found"));
+        };
+        // The position count starts at 1.
+        let idx = idx - 1;
+        if idx < 0 {
+            // If field index > number of columns, return null
+            return Ok(Some(sql::FromNull()));
+        }
+        Ok(Some(self.fieldAt(idx as i64)))
+    }
+}
+
+/// reuseRecord - the record handed back by the caller when it is a csv Record, a new one otherwise.
+pub fn reuseRecord(dst: Option<Box<dyn sql::Record>>) -> Box<Record> {
+    dst.and_then(|dst| dst.into_any().downcast::<Record>().ok()).unwrap_or_default()
 }
 
 /// NewRecord - creates new CSV record.
