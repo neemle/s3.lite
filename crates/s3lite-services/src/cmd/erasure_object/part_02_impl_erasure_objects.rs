@@ -108,7 +108,7 @@ impl erasureObjects {
                 let checksumInfo = metaArr[index].Erasure.GetChecksumInfo(partNumber as i64);
                 let partPath = pathJoin(&[object, &metaArr[index].DataDir, &format!("part.{}", partNumber)]);
                 readers[index] = Some(Arc::new(tokio::sync::Mutex::new(newBitrotReader(disk.clone(), metaArr[index].Data.clone().unwrap_or_default(), bucket, &partPath, tillOffset,
-                    checksumInfo.Algorithm, checksumInfo.Hash.clone(), erasure.ShardSize()))));
+                    checksumInfo.Algorithm, checksumInfo.Hash, erasure.ShardSize()))));
 
                 // Prefer local disks
                 prefer[index] = disk.Hostname() == "";

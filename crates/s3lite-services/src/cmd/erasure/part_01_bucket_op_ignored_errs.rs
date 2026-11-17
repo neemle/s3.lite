@@ -163,7 +163,7 @@ pub fn getOnlineOfflineDisksStats(disksInfo: &[madmin::Disk]) -> (madmin::Backen
             offlineDisks.insert(ep.clone(), 0);
         }
         if !onlineDisks.contains_key(&ep) {
-            onlineDisks.insert(ep.clone(), 0);
+            onlineDisks.insert(ep, 0);
         }
     }
 

@@ -50,7 +50,7 @@ impl ReplicationPool {
         };
         // Load bucket metadata sys in background
         let (p, c) = (p.clone(), ctx.clone());
-        spawn_supervised("replication resync", ctx.to_token().clone(), move || {
+        spawn_supervised("replication resync", ctx.to_token(), move || {
             let (p, c, buckets, objAPI) = (p.clone(), c.clone(), buckets.clone(), objAPI.clone());
             async move { p.startResyncRoutine(&c, buckets, objAPI).await }
         });

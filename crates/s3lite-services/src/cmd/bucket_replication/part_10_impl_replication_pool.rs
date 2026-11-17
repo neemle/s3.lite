@@ -216,7 +216,7 @@ pub fn initBackgroundReplication(app: &'static AppState, ctx: Ctx, objectAPI: Ar
     let repl = &app.repl;
     repl.replication_pool.Set(Some(NewReplicationPool(ctx.clone(), objectAPI, app.cfg.api_config.getReplicationOpts(), stats.clone(), app)));
     repl.replication_stats.store(Some(stats.clone()));
-    spawn_supervised("replication stats EWMA", ctx.to_token().clone(), move || {
+    spawn_supervised("replication stats EWMA", ctx.to_token(), move || {
         let stats = stats.clone();
         async move { stats.trackEWMA().await }
     });

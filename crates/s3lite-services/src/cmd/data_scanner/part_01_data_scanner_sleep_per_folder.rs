@@ -49,7 +49,7 @@ pub const healObjectSelectProb: u32 = 1024; // Overall probability of a file bei
 // initDataScanner will start the scanner in the background.
 pub fn initDataScanner(svc: ScannerService, ctx: Ctx, objAPI: Arc<dyn ObjectLayer>) {
     // Supervised: a panic inside a scanner cycle restarts the loop (Go would crash the process).
-    spawn_supervised("data scanner", ctx.to_token().clone(), move || {
+    spawn_supervised("data scanner", ctx.to_token(), move || {
         let (ctx, objAPI) = (ctx.clone(), objAPI.clone());
         async move {
             // Run the data scanner in a loop

@@ -215,7 +215,7 @@ pub async fn newErasureServerPools(ctx: &Ctx, endpointServerPools: EndpointServe
     {
         let z = z.clone();
         let ctx = ctx.clone();
-        spawn_supervised("stale multipart cache cleanup", ctx.to_token().clone(), move || {
+        spawn_supervised("stale multipart cache cleanup", ctx.to_token(), move || {
             let (z, ctx) = (z.clone(), ctx.clone());
             async move { z.cleanupStaleMPCache(&ctx).await }
         });

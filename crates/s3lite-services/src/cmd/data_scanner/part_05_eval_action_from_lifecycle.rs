@@ -171,7 +171,7 @@ pub async fn applyExpiryOnNonTransitionedObjects(app: &'static AppState, ctx: &C
         sendEventTo(app, eventArgs {
             EventName: eventName,
             BucketName: dobj.Bucket.clone(),
-            Object: dobj.clone(),
+            Object: dobj,
             UserAgent: "Internal: [ILM-Expiry]".to_string(),
             Host: app.rt.local_node_name.read().clone(),
             ..Default::default()
@@ -228,7 +228,7 @@ pub async fn deleteAllNotCompleted(
     if purge.Started {
         let (reason, _) = ilmExpiryNotDone(Some(&err));
         ilm.ilm_incomplete.add(&reason);
-        let mut tags = newLifecycleAuditEvent(src, lcEvent.clone()).Tags();
+        let mut tags = newLifecycleAuditEvent(src, lcEvent).Tags();
         tags.insert("version-id".to_string(), purge.Latest.VersionID.clone());
         tags.insert(ilmVersionsRemoved.to_string(), purge.Removed.to_string());
         tags.insert(ilmPartial.to_string(), "true".to_string());
@@ -248,7 +248,7 @@ pub async fn deleteAllNotCompleted(
         );
         let mut trace = tags.clone();
         trace.insert("result".to_string(), "partial".to_string());
-        trace.insert("reason".to_string(), reason.clone());
+        trace.insert("reason".to_string(), reason);
         traceFn(ILMExpiry, Some(trace), Some(&err));
         if s3lite_errkit::has(&err, &DeleteAllError::DeleteAllBudget) {
             return false; // a long history; the next expiry continues

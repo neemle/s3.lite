@@ -281,7 +281,7 @@ pub fn NewBucketMetadataSysOver(notify: &'static NotifyState, repl: &'static Rep
 
 /// The refresh loop of the bucket metadata of a distributed setup, supervised: a panic restarts it.
 fn spawnMetadataRefresh(sys: Arc<BucketMetadataSys>, ctx: Ctx) {
-    spawn_supervised("bucket metadata refresh", ctx.to_token().clone(), move || {
+    spawn_supervised("bucket metadata refresh", ctx.to_token(), move || {
         let (sys, ctx) = (sys.clone(), ctx.clone());
         async move { sys.refreshBucketsMetadataLoop(&ctx).await }
     });

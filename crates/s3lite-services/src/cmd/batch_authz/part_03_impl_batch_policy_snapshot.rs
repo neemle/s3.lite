@@ -133,7 +133,7 @@ impl IAMSys {
                         }
                     }
                 };
-                selected.push(doc.Policy.clone());
+                selected.push(doc.Policy);
             }
             let merged = policy::MergePolicies(&selected);
             mapped = Some(merged);

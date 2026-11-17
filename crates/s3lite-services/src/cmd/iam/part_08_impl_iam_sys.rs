@@ -174,7 +174,7 @@ impl IAMSys {
                     }
                 }
                 Some(dnResult) => {
-                    dn = dnResult.NormDN.clone();
+                    dn = dnResult.NormDN;
                 }
             }
             isGroup = false;
@@ -190,7 +190,7 @@ impl IAMSys {
                 Some(dnResult) if underBaseDN => {
                     // We use the group DN returned by the LDAP server (this may not
                     // equal the input group name, but we assume it is canonical).
-                    dn = dnResult.NormDN.clone();
+                    dn = dnResult.NormDN;
                 }
                 _ => {
                     if !isAttach {

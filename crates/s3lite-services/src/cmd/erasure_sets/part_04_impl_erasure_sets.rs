@@ -146,7 +146,7 @@ impl erasureSets {
                             let _ = xldisk.storage.setDeleteAttribute(commonDeletes); // Go ignores the returned error
 
                             if *self.deps.life.drive_monitoring {
-                                let xld = xldisk.clone();
+                                let xld = xldisk;
                                 tokio::spawn(async move {
                                     let c = xld.diskCtx.clone();
                                     xld.monitorDiskWritable(c).await

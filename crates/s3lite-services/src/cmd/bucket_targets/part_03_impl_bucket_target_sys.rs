@@ -217,11 +217,11 @@ async fn reloadHealthCheckersLoop(sys: Arc<BucketTargetSys>, ctx: Ctx) {
 /// The two long-lived routines of the target system, supervised: a panic restarts the routine.
 fn spawnHealthRoutines(sys: &Arc<BucketTargetSys>, ctx: &Ctx) {
     let (s, c) = (sys.clone(), ctx.clone());
-    spawn_supervised("bucket target health reload", ctx.to_token().clone(), move || {
+    spawn_supervised("bucket target health reload", ctx.to_token(), move || {
         reloadHealthCheckersLoop(s.clone(), c.clone())
     });
     let (s, c) = (sys.clone(), ctx.clone());
-    spawn_supervised("bucket target heartbeat", ctx.to_token().clone(), move || {
+    spawn_supervised("bucket target heartbeat", ctx.to_token(), move || {
         let (s, c) = (s.clone(), c.clone());
         async move { s.heartBeat(c).await }
     });

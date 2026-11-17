@@ -214,7 +214,7 @@ pub async fn recheckReadExpiry(app: &AppState, ctx: &Ctx, objectAPI: &Arc<dyn Ob
     app.ilm.ilm_incomplete.add(&reason);
     let mut m: HashMap<String, String> = HashMap::new();
     m.insert("result".to_string(), "skipped".to_string());
-    m.insert("reason".to_string(), reason.clone());
+    m.insert("reason".to_string(), reason);
     m.insert("version-id".to_string(), oi.VersionID.clone());
     traceFn(ILMExpiry, Some(m), err.as_ref());
     (oi, lifecycle::Event { Action: lifecycle::NoneAction, ..Default::default() })

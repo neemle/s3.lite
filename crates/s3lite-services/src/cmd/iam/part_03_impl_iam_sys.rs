@@ -38,7 +38,7 @@ impl IAMSys {
         let watcher = self.store().IAMStorageAPI.clone().as_watcher();
         let Some(watcher) = watcher else { return };
         let (sys, ctx) = (self.clone(), ctx.clone());
-        spawn_supervised("IAM config watcher", ctx.to_token().clone(), move || {
+        spawn_supervised("IAM config watcher", ctx.to_token(), move || {
             let (sys, ctx, watcher) = (sys.clone(), ctx.clone(), watcher.clone());
             async move { sys.watchIAMConfig(&ctx, watcher).await }
         });
@@ -57,7 +57,7 @@ impl IAMSys {
     /// Starts the periodic IAM refresh, supervised: a panic restarts the loop.
     pub fn startIAMRefresh(self: &Arc<Self>, ctx: &Ctx, refreshInterval: Duration) {
         let (sys, c) = (self.clone(), ctx.clone());
-        spawn_supervised("IAM periodic refresh", ctx.to_token().clone(), move || {
+        spawn_supervised("IAM periodic refresh", ctx.to_token(), move || {
             let (sys, c) = (sys.clone(), c.clone());
             async move { sys.periodicRoutines(&c, refreshInterval).await }
         });

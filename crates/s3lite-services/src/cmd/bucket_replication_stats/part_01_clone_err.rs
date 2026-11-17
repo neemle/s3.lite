@@ -368,12 +368,12 @@ pub fn NewReplicationStats(app: &'static AppState, ctx: &Ctx, objectAPI: Arc<dyn
     };
     let rs = Arc::new(rs);
     let (r1, c1) = (rs.clone(), ctx.clone());
-    spawn_supervised("replication worker metrics", ctx.to_token().clone(), move || {
+    spawn_supervised("replication worker metrics", ctx.to_token(), move || {
         let (rs, ctx) = (r1.clone(), c1.clone());
         async move { rs.collectWorkerMetrics(&ctx).await }
     });
     let (r2, c2) = (rs.clone(), ctx.clone());
-    spawn_supervised("replication queue metrics", ctx.to_token().clone(), move || {
+    spawn_supervised("replication queue metrics", ctx.to_token(), move || {
         let (rs, ctx) = (r2.clone(), c2.clone());
         async move { rs.collectQueueMetrics(&ctx).await }
     });

@@ -86,7 +86,7 @@ pub fn getConditionValuesWithTags(r: &Request, lc: &str, cred: &auth::Credential
     args.insert("Referer".to_string(), vec![r.Referer()]);
     args.insert("principaltype".to_string(), vec![principalType.to_string()]);
     args.insert("userid".to_string(), vec![username.clone()]);
-    args.insert("username".to_string(), vec![username.clone()]);
+    args.insert("username".to_string(), vec![username]);
     args.insert("signatureversion".to_string(), vec![signatureVersion.to_string()]);
     args.insert("authType".to_string(), vec![authtype.to_string()]);
 

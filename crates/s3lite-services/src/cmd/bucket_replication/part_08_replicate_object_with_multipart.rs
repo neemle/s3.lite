@@ -106,7 +106,7 @@ pub async fn replicateObjectWithMultipart(ctx: &Ctx, c: &s3c::Core, bucket: &str
                 ChecksumCRC32C: pInfo.ChecksumCRC32C.clone(),
                 ChecksumSHA1: pInfo.ChecksumSHA1.clone(),
                 ChecksumSHA256: pInfo.ChecksumSHA256.clone(),
-                ChecksumCRC64NVME: pInfo.ChecksumCRC64NVME.clone(),
+                ChecksumCRC64NVME: pInfo.ChecksumCRC64NVME,
                 ..Default::default()
             });
         }

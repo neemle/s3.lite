@@ -59,7 +59,7 @@ pub async fn Encrypt(k: &kms::KMS, plaintext: Box<dyn Read + Send>, ctx: &kms::C
     let mut buffer: Vec<u8> = Vec::new();
     let metadata = serde_json::to_vec(&encryptedObject {
         KeyID: key.KeyID.clone(),
-        KMSKey: key.Ciphertext.clone(),
+        KMSKey: key.Ciphertext,
         Algorithm: algorithm.clone(),
         Nonce: nonce.clone(),
     })?;

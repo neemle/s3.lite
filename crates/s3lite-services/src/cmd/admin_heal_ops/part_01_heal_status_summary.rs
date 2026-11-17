@@ -96,7 +96,7 @@ pub fn newHealState(ctx: Ctx, cleanup: bool) -> Arc<allHealState> {
         }),
     });
     if cleanup {
-        let (hs, token) = (hstate.clone(), ctx.to_token().clone());
+        let (hs, token) = (hstate.clone(), ctx.to_token());
         spawn_supervised("heal sequences cleanup", token, move || {
             let (hs, ctx) = (hs.clone(), ctx.clone());
             async move { hs.periodicHealSeqsClean(ctx).await }

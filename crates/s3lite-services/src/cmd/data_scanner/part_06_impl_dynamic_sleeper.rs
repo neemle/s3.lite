@@ -119,7 +119,7 @@ pub fn auditLogLifecycle(ctx: &Ctx, oi: ObjectInfo, event: &str, tags: HashMap<S
             APIName: apiName,
             Bucket: oi.Bucket.clone(),
             Object: oi.Name.clone(),
-            VersionID: oi.VersionID.clone(),
+            VersionID: oi.VersionID,
             Tags: tags.clone(),
             ..Default::default()
         },

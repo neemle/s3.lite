@@ -93,7 +93,7 @@ pub fn enforceRetentionForDeletion(ctx: &Ctx, objInfo: &ObjectInfo) -> bool {
         return true;
     }
 
-    let ret = objectlock::GetObjectRetentionMeta(&objInfo.UserDefined).clone();
+    let ret = objectlock::GetObjectRetentionMeta(&objInfo.UserDefined);
     if ret.Mode.Valid() && (ret.Mode == *objectlock::RetCompliance || ret.Mode == *objectlock::RetGovernance) {
         let t = match objectlock::UTCNowNTP() {
             Ok(t) => t,
@@ -313,7 +313,7 @@ pub async fn checkObjectLockedForOverwrite(buckets: &BucketsState, ctx: &Ctx, ob
     if objectlock::GetObjectLegalHoldMeta(&objInfo.UserDefined).Status == *objectlock::LegalHoldOn {
         return Err(ObjectLocked { Bucket: bucket.to_string(), Object: decodeDirObject(object), VersionID: nullVersionID.to_string(), ..Default::default() }.into());
     }
-    let r = objectlock::GetObjectRetentionMeta(&objInfo.UserDefined).clone();
+    let r = objectlock::GetObjectRetentionMeta(&objInfo.UserDefined);
     if r.Mode == *objectlock::RetCompliance || r.Mode == *objectlock::RetGovernance {
         let t = match objectlock::UTCNowNTP() {
             Ok(t) => t,

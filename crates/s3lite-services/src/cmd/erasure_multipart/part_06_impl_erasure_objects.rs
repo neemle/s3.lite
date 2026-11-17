@@ -243,7 +243,7 @@ impl erasureObjects {
                 if partIdx == -1 {
                     let invp = InvalidPart {
                         PartNumber: part.PartNumber,
-                        GotETag: part.ETag.clone(),
+                        GotETag: part.ETag,
                         ..Default::default()
                     };
                     return Err(invp.into());
@@ -257,7 +257,7 @@ impl erasureObjects {
                     let invp = InvalidPart {
                         PartNumber: part.PartNumber,
                         ExpETag: expETag,
-                        GotETag: part.ETag.clone(),
+                        GotETag: part.ETag,
                         ..Default::default()
                     };
                     return Err(invp.into());
@@ -296,7 +296,7 @@ impl erasureObjects {
                     } else if gotCS != crc {
                         return Err(InvalidPart {
                             PartNumber: part.PartNumber,
-                            ExpETag: crc.clone(),
+                            ExpETag: crc,
                             GotETag: gotCS,
                             ..Default::default()
                         }.into());
@@ -327,7 +327,7 @@ impl erasureObjects {
                     return Err(PartTooSmall {
                         PartNumber: part.PartNumber,
                         PartSize: expPart.ActualSize,
-                        PartETag: part.ETag.clone(),
+                        PartETag: part.ETag,
                         ..Default::default()
                     }.into());
                 }
@@ -344,7 +344,7 @@ impl erasureObjects {
                     Size: expPart.Size,
                     ActualSize: expPart.ActualSize,
                     ModTime: expPart.ModTime,
-                    Index: expPart.Index.clone(),
+                    Index: expPart.Index,
                     Checksums: Default::default(), // Not transferred since we do not need it.
                     ..Default::default()
                 };

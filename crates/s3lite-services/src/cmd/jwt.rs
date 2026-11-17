@@ -136,7 +136,7 @@ pub async fn metricsRequestAuthenticateWith(auth: &AuthCtx<'_>, req: &http::Requ
             owner = auth.iam.active_cred.read().AccessKey == ucred.ParentUser;
         }
 
-        groups = ucred.Groups.clone();
+        groups = ucred.Groups;
     }
 
     Ok((Some(*claims), groups, owner))

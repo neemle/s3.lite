@@ -115,7 +115,7 @@ impl IAMStoreSys {
                 && !p(&user) {
                     continue;
                 }
-            stsMap.insert(user, mappedPolicy.Policies.clone());
+            stsMap.insert(user, mappedPolicy.Policies);
         }
 
         for (user, _) in self.getParentUsers(&cache) {

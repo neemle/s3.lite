@@ -342,7 +342,7 @@ impl erasureServerPools {
         let z = self.arc();
         let ctx = ctx.clone();
         let indices: Vec<i32> = indices.to_vec();
-        spawn_supervised("decommission pools", ctx.to_token().clone(), move || {
+        spawn_supervised("decommission pools", ctx.to_token(), move || {
             let (z, ctx, indices) = (z.clone(), ctx.clone(), indices.clone());
             async move {
                 for idx in indices {

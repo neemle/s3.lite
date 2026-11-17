@@ -153,7 +153,7 @@ impl erasureObjects {
                     er.deps.heal.addPartialOp(PartialOperation {
                         Bucket: fi.Volume.clone(),
                         Object: fi.Name.clone(),
-                        VersionID: fi.VersionID.clone(),
+                        VersionID: fi.VersionID,
                         Queued: Timestamp::now(),
                         SetIndex: er.setIndex as isize,
                         PoolIndex: er.poolIndex as isize,

@@ -176,7 +176,7 @@ impl IAMStoreSys {
                     Err(_) => continue, // ignore invalid session tokens
                     Ok(c) => c,
                 };
-                accessKeys[i].Claims = claims.MapClaims.clone().into_iter().collect();
+                accessKeys[i].Claims = claims.MapClaims.into_iter().collect();
             }
             accessKeys[i].SessionToken = String::new();
         }

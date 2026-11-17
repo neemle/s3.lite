@@ -337,7 +337,7 @@ impl erasureObjects {
                     // Flatten for upstream, but save full state.
                     let mut root = dataUsageEntry::default();
                     if let Some(r) = cache.root() {
-                        root = cache.flatten(r.clone());
+                        root = cache.flatten(r);
                     }
                     tokio::select! {
                         _ = ctx.cancelled() => {

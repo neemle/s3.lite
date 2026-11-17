@@ -70,7 +70,7 @@ impl BucketTargetSys {
                             if result.Online {
                                 lastOnline = Timestamp::now();
                             }
-                            let mut l = prev.latency.clone();
+                            let mut l = prev.latency;
                             l.update(start.elapsed());
                             m.insert(urlHost(&result.Endpoint), epHealth {
                                 Endpoint: urlHost(&result.Endpoint),

@@ -365,7 +365,7 @@ impl hash::AnyReader for rebalanceSrcReader {}
 
 /// Rebalances one pool, supervised: a panic restarts it (the rebalance state is read again from the saved meta).
 fn spawnRebalancePool(z: Arc<erasureServerPools>, ctx: Ctx, poolIdx: usize) {
-    spawn_supervised("rebalance pool", ctx.to_token().clone(), move || {
+    spawn_supervised("rebalance pool", ctx.to_token(), move || {
         let (z, ctx) = (z.clone(), ctx.clone());
         async move {
             let stopfn = rebalanceMetrics {}.log(&z.deps, rebalanceMetricRebalanceBuckets, poolIdx, &[]);

@@ -110,7 +110,7 @@ impl batchJobPrincipal {
         values.insert("EpochTime".to_string(), vec![now.timestamp().to_string()]);
         values.insert("principaltype".to_string(), vec![principalType.to_string()]);
         values.insert("userid".to_string(), vec![username.clone()]);
-        values.insert("username".to_string(), vec![username.clone()]);
+        values.insert("username".to_string(), vec![username]);
         for (k, v) in self.claims.iter() {
             if let Some(s) = v.as_str() {
                 values.insert(k.strip_prefix("ldap").unwrap_or(k).to_lowercase(), vec![s.to_string()]);

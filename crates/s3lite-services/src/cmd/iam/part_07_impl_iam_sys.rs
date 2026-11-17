@@ -101,12 +101,12 @@ impl IAMSys {
                 if &validatedGroup.NormDN != group {
                     hasDiff = true;
                 }
-                normalizedGroups.push(validatedGroup.NormDN.clone());
+                normalizedGroups.push(validatedGroup.NormDN);
             }
 
             if hasDiff {
                 let mut updatedCreateReq = createReq.clone();
-                updatedCreateReq.Parent = validatedParent.NormDN.clone();
+                updatedCreateReq.Parent = validatedParent.NormDN;
                 updatedCreateReq.Groups = normalizedGroups;
 
                 updatedKeysMap.insert(ak.clone(), updatedCreateReq);
@@ -192,7 +192,7 @@ impl IAMSys {
                 };
 
                 if &validatedDN.NormDN != k {
-                    normalizedDNKeysMap.entry(validatedDN.NormDN.clone()).or_default().push(k.clone());
+                    normalizedDNKeysMap.entry(validatedDN.NormDN).or_default().push(k.clone());
                 }
             }
         }

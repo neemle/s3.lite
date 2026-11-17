@@ -342,7 +342,7 @@ impl erasureObjects {
                             let checksumInfo = copyPartsMetadata[i].Erasure.GetChecksumInfo(partNumber as i64);
                             let partPath = pathJoin(&[object, &srcDataDir, &format!("part.{}", partNumber)]);
                             readers[i] = Some(Arc::new(tokio::sync::Mutex::new(newBitrotReader(disk.clone(), copyPartsMetadata[i].Data.clone().unwrap_or_default(), bucket, &partPath, tillOffset, checksumAlgo,
-                                checksumInfo.Hash.clone(), erasure.ShardSize()))));
+                                checksumInfo.Hash, erasure.ShardSize()))));
                             prefer[i] = disk.Hostname() == "";
                         }
                         let mut writers: Vec<Option<ShardWriter>> = (0..outDatedDisks.len()).map(|_| None).collect();

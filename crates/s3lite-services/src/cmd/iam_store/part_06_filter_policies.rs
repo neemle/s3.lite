@@ -102,7 +102,7 @@ impl IAMStoreSys {
                 }
             }
             policies.push(name.clone());
-            toMerge.push(p.Policy.clone());
+            toMerge.push(p.Policy);
         }
         if loaded.len() > 0 {
             for (k, v) in loaded {
@@ -132,11 +132,11 @@ impl IAMStoreSys {
             let mut policies: Vec<String> = Vec::new();
             let (mp, ok) = cache.cachedMappedPolicy(k, regUser, false);
             if ok {
-                policies.push(mp.Policies.clone());
+                policies.push(mp.Policies);
                 for group in cache.effectiveUserGroups(k) {
                     let (nmp, ok) = cache.cachedMappedPolicy(&group, regUser, true);
                     if ok {
-                        policies.push(nmp.Policies.clone());
+                        policies.push(nmp.Policies);
                     }
                 }
             }
@@ -194,10 +194,10 @@ impl IAMStoreSys {
 
         let mut result: HashMap<String, String> = HashMap::new();
         for (k, v) in snapshot(&cache.iamUserPolicyMap) {
-            result.insert(k, v.Policies.clone());
+            result.insert(k, v.Policies);
         }
         for (k, v) in snapshot(&cache.iamSTSPolicyMap) {
-            result.insert(k, v.Policies.clone());
+            result.insert(k, v.Policies);
         }
         result
     }
@@ -256,7 +256,7 @@ impl IAMStoreSys {
         }
         let (pl, _) = cache.cachedMappedPolicy(name, regUser, false);
         Ok(madmin::UserInfo {
-            PolicyName: pl.Policies.clone(),
+            PolicyName: pl.Policies,
             Status: (|| -> madmin::AccountStatus {
                 if cred.IsValid() {
                     return madmin::AccountEnabled;

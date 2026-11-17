@@ -25,7 +25,7 @@ pub async fn initAutoHeal(ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>) {
     if env::Get("_S3LITE_AUTO_DRIVE_HEALING", config::EnableOn) == config::EnableOn {
         heal.background_heal_state.pushHealLocalDisks(&getLocalDisksToHeal(&z.deps.drives, z.deps.rt).await);
         let (c, z) = (ctx.clone(), objAPI.clone());
-        spawn_supervised("monitor local disks and heal", ctx.to_token().clone(), move || {
+        spawn_supervised("monitor local disks and heal", ctx.to_token(), move || {
             let (c, z) = (c.clone(), z.clone());
             async move { monitorLocalDisksAndHeal(&c, z.as_any().downcast_ref::<erasureServerPools>().unwrap()).await }
         });
@@ -33,12 +33,12 @@ pub async fn initAutoHeal(ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>) {
 
     let drives = z.deps.drives.clone();
     let sys = z.sys().clone();
-    spawn_supervised("MRF persistence", ctx.to_token().clone(), move || {
+    spawn_supervised("MRF persistence", ctx.to_token(), move || {
         let (drives, sys) = (drives.clone(), sys.clone());
         async move { heal.mrf_state.startMRFPersistence(&drives, &sys).await }
     });
     let z = objAPI.clone();
-    spawn_supervised("MRF heal routine", ctx.to_token().clone(), move || {
+    spawn_supervised("MRF heal routine", ctx.to_token(), move || {
         let z = z.clone();
         async move { heal.mrf_state.healRoutine(z.as_any().downcast_ref::<erasureServerPools>().unwrap()).await }
     });

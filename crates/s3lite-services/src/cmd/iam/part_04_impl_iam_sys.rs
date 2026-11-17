@@ -178,7 +178,7 @@ impl IAMSys {
                     let groupSet = set::CreateStringSet(&actualGroups);
 
                     // duplicates can be overwritten, fetched groups should be identical.
-                    cleanQ.Users.insert(lookupRes.NormDN.clone(), Some(groupSet));
+                    cleanQ.Users.insert(lookupRes.NormDN, Some(groupSet));
                 }
                 // Search for non-normalized DN as well for backward compatibility.
                 if !cleanQ.Users.contains_key(user) {
@@ -244,7 +244,7 @@ impl IAMSys {
         }
         let cred = u.Credentials;
         if cred.IsTemp() {
-            return Ok((true, cred.ParentUser.clone()));
+            return Ok((true, cred.ParentUser));
         }
 
         Ok((false, String::new()))
@@ -262,7 +262,7 @@ impl IAMSys {
         }
         let cred = u.Credentials;
         if cred.IsServiceAccount() {
-            return Ok((true, cred.ParentUser.clone()));
+            return Ok((true, cred.ParentUser));
         }
 
         Ok((false, String::new()))

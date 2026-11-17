@@ -109,7 +109,7 @@ pub async fn initBackgroundHealing(app: &'static AppState, ctx: &Ctx, objAPI: Ar
     // Run the background healer
     for _ in 0..heal.background_heal_routine.workers {
         let (ctx, objAPI, bgSeq) = (ctx.clone(), objAPI.clone(), bgSeq.clone());
-        spawn_supervised("background heal worker", ctx.to_token().clone(), move || {
+        spawn_supervised("background heal worker", ctx.to_token(), move || {
             let (ctx, objAPI, bgSeq) = (ctx.clone(), objAPI.clone(), bgSeq.clone());
             async move { heal.background_heal_routine.AddWorker(&ctx, objAPI, Some(bgSeq)).await }
         });

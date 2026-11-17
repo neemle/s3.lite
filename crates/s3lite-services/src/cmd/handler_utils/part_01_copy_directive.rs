@@ -305,7 +305,7 @@ pub async fn extractReqParams(r: &http::Request) -> HashMap<String, String> {
 
     let mut principalID = cred.AccessKey.clone();
     if cred.ParentUser != "" {
-        principalID = cred.ParentUser.clone();
+        principalID = cred.ParentUser;
     }
 
     // Success.

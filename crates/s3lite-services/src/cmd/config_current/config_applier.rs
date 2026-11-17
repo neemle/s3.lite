@@ -168,7 +168,7 @@ impl<'a> ConfigApplier<'a> {
         }
         if err.is_none() && dnsURL != "" {
             bootstrapTraceMsg(self.app, "initialize remote bucket DNS store");
-            let mut opts = vec![dns::Authentication(dnsUser.clone(), dnsPass.clone())];
+            let mut opts = vec![dns::Authentication(dnsUser, dnsPass)];
             if let Some(rc) = globalRootCertStore() {
                 opts.push(dns::RootCAs(rc));
             }

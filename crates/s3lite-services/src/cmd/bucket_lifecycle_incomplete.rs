@@ -120,13 +120,13 @@ pub fn reportILMExpiryNotDone(ilm: &IlmState, ctx: &Ctx, oi: &ObjectInfo, lcEven
     }
     ilm.ilm_incomplete.add(&reason);
     if ilmExpiryRefused(&reason) {
-        traceFn(ILMExpiry, HashMap::from([("result".to_string(), "refused".to_string()), ("reason".to_string(), reason.clone()), ("version-id".to_string(), oi.VersionID.clone())]), err);
+        traceFn(ILMExpiry, HashMap::from([("result".to_string(), "refused".to_string()), ("reason".to_string(), reason), ("version-id".to_string(), oi.VersionID.clone())]), err);
         return true;
     }
     traceFn(ILMExpiry, HashMap::from([("result".to_string(), "failed".to_string()), ("reason".to_string(), reason.clone()), ("version-id".to_string(), oi.VersionID.clone())]), err);
     let mut tags = newLifecycleAuditEvent(src, lcEvent).Tags();
     tags.insert("version-id".to_string(), oi.VersionID.clone());
-    tags.insert("ilm-incomplete-reason".to_string(), reason.clone());
+    tags.insert("ilm-incomplete-reason".to_string(), reason);
     let err = err.unwrap();
     auditLogInternal(&ctx.clone(), AuditLogOptions {
         Event: ILMExpiry.to_string(),

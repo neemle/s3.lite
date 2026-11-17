@@ -57,7 +57,7 @@ impl ReplicateObjectInfoAll for ReplicateObjectInfo {
             ReplicationStatus: replication::Failed.clone(),
             OpType: ri.OpType,
             ReplicationAction: rAction,
-            endpoint: tgt.EndpointURL().Host.clone(),
+            endpoint: tgt.EndpointURL().Host,
             secure: tgt.EndpointURL().Scheme == "https",
             ..Default::default()
         };
@@ -340,7 +340,7 @@ impl ReplicateObjectInfoAll for ReplicateObjectInfo {
                     newCtx = nc;
                     cancel = Some(c_);
                 }
-                let mut r = bandwidth::NewMonitoredReader(newCtx.to_token().clone(), repl.bucket_monitor.as_ref().expect("nil globalBucketMonitor"), Box::new(GrAsyncRead::new(&mut gr)), opts);
+                let mut r = bandwidth::NewMonitoredReader(newCtx.to_token(), repl.bucket_monitor.as_ref().expect("nil globalBucketMonitor"), Box::new(GrAsyncRead::new(&mut gr)), opts);
                 let perr: Option<Error>;
                 if isMP {
                     perr = replicateObjectWithMultipart(ctx, &c, &tgt.Bucket, &object, &mut r, &objInfo, putOpts).await.err();

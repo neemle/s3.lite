@@ -100,17 +100,17 @@ impl erasureObjects {
             let drive = storageEndpoints[i].String();
             if err.is_none() {
                 hr.Before.Drives[i] = madmin::HealDriveInfo { Endpoint: drive.clone(), State: madmin::DriveStateOk.to_string(), ..Default::default() };
-                hr.After.Drives[i] = madmin::HealDriveInfo { Endpoint: drive.clone(), State: madmin::DriveStateOk.to_string(), ..Default::default() };
+                hr.After.Drives[i] = madmin::HealDriveInfo { Endpoint: drive, State: madmin::DriveStateOk.to_string(), ..Default::default() };
             } else if errEq(err, &StorageError::DiskNotFound) {
                 hr.Before.Drives[i] = madmin::HealDriveInfo { State: madmin::DriveStateOffline.to_string(), ..Default::default() };
                 hr.After.Drives[i] = madmin::HealDriveInfo { State: madmin::DriveStateOffline.to_string(), ..Default::default() };
             } else if errEq(err, &StorageError::VolumeNotFound) || errEq(err, &StorageError::FileNotFound) {
                 // Bucket or prefix/directory not found
                 hr.Before.Drives[i] = madmin::HealDriveInfo { Endpoint: drive.clone(), State: madmin::DriveStateMissing.to_string(), ..Default::default() };
-                hr.After.Drives[i] = madmin::HealDriveInfo { Endpoint: drive.clone(), State: madmin::DriveStateMissing.to_string(), ..Default::default() };
+                hr.After.Drives[i] = madmin::HealDriveInfo { Endpoint: drive, State: madmin::DriveStateMissing.to_string(), ..Default::default() };
             } else {
                 hr.Before.Drives[i] = madmin::HealDriveInfo { Endpoint: drive.clone(), State: madmin::DriveStateCorrupt.to_string(), ..Default::default() };
-                hr.After.Drives[i] = madmin::HealDriveInfo { Endpoint: drive.clone(), State: madmin::DriveStateCorrupt.to_string(), ..Default::default() };
+                hr.After.Drives[i] = madmin::HealDriveInfo { Endpoint: drive, State: madmin::DriveStateCorrupt.to_string(), ..Default::default() };
             }
         }
         if danglingObject || isAllNotFound(&errs) {

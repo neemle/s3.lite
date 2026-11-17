@@ -172,7 +172,7 @@ impl erasureServerPools {
             ContinuationToken: continuationToken.to_string(),
             NextContinuationToken: loi.NextMarker.clone(),
             Objects: loi.Objects.clone(),
-            Prefixes: loi.Prefixes.clone(),
+            Prefixes: loi.Prefixes,
             ..Default::default()
         };
         Ok(listObjectsV2Info)

@@ -78,7 +78,7 @@ pub fn newBatchJobPoolIn(ctx: Ctx, o: Arc<dyn ObjectLayer>, workers: i64, app: &
 /// The retry loop of the pool, supervised: a panic restarts it.
 fn spawnRetryLoop(jpool: &Arc<BatchJobPool>) {
     let jp = jpool.clone();
-    spawn_supervised("batch retry loop", jpool.ctx.to_token().clone(), move || {
+    spawn_supervised("batch retry loop", jpool.ctx.to_token(), move || {
         let jp = jp.clone();
         async move { jp.retryLoop().await }
     });
@@ -89,7 +89,7 @@ type BatchRandomWait = Arc<dyn Fn() -> Duration + Send + Sync>;
 /// Resume runs once (a restart after a panic must not resume the jobs again); the report cleanup loops.
 fn spawnResumeAndCleanup(jpool: &Arc<BatchJobPool>, randomWait: BatchRandomWait) {
     let (jp, resumed) = (jpool.clone(), Arc::new(std::sync::atomic::AtomicBool::new(false)));
-    spawn_supervised("batch resume and report cleanup", jpool.ctx.to_token().clone(), move || {
+    spawn_supervised("batch resume and report cleanup", jpool.ctx.to_token(), move || {
         let (jp, resumed, wait) = (jp.clone(), resumed.clone(), randomWait.clone());
         async move {
             if !resumed.swap(true, std::sync::atomic::Ordering::SeqCst) {
@@ -103,7 +103,7 @@ fn spawnResumeAndCleanup(jpool: &Arc<BatchJobPool>, randomWait: BatchRandomWait)
 /// One job worker of the pool, supervised: a panic restarts it.
 fn spawnBatchWorker(j: &Arc<BatchJobPool>) {
     let jj = j.clone();
-    spawn_supervised("batch job worker", j.ctx.to_token().clone(), move || {
+    spawn_supervised("batch job worker", j.ctx.to_token(), move || {
         let jj = jj.clone();
         async move { jj.AddWorker().await }
     });

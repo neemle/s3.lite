@@ -280,7 +280,7 @@ impl erasureServerPools {
 
         if poolIndices.len() > 0 && self.deps.rt.endpoints.read().0[poolIndices[0] as usize].Endpoints[0].IsLocal {
             let ctx = ctx.clone();
-            spawn_supervised("decommission resume", ctx.to_token().clone(), move || {
+            spawn_supervised("decommission resume", ctx.to_token(), move || {
               let (z, ctx, poolIndices, pools) = (z.clone(), ctx.clone(), poolIndices.clone(), pools.clone());
               async move {
                 // Resume decommissioning of pools, but wait 3 minutes for cluster to stabilize.

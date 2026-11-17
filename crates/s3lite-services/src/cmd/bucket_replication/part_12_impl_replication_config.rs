@@ -257,7 +257,7 @@ impl replicationResyncer {
                         st.ResyncStatus = ResyncCanceled;
                         st.LastUpdate = UTCNow();
                         m.LastUpdate = st.LastUpdate;
-                        m.TargetsMap.insert(arn.clone(), st);
+                        m.TargetsMap.insert(arn, st);
                     }
                 }
             }

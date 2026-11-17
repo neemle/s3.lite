@@ -91,7 +91,7 @@ pub fn pickLatestQuorumFilesInfo(rawFileInfos: &Vec<RawFileInfo>, errs: &mut Vec
         return metaFileInfos;
     }
 
-    let mut versionID = lfi.VersionID.clone();
+    let mut versionID = lfi.VersionID;
     if versionID == "" {
         versionID = nullVersionID.to_string();
     }

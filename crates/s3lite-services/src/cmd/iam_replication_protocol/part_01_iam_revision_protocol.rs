@@ -188,7 +188,7 @@ pub async fn executeIAMRevisionRequest(ctx: &Ctx, client: &madmin::AdminClient, 
         return (status, Err(anyhow!("peer did not acknowledge the IAM revision protocol")));
     }
     if response.Errors.len() != 0 {
-        return (status, Err(iamRevisionBatchError { failures: response.Errors.clone() }.into()));
+        return (status, Err(iamRevisionBatchError { failures: response.Errors }.into()));
     }
     (status, Ok(()))
 }

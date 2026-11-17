@@ -218,7 +218,7 @@ impl BatchJobReplicateV1 {
             reqs.push(batchAuthzRequest { action: policy::GetObjectRetentionAction, bucket: bucket.clone(), object: object.clone(), versionID: versionID.clone(), tags: oi.UserTags.clone(), ..Default::default() });
         }
         if meta.Lookup(xhttp::AmzObjectLockLegalHold).1 {
-            reqs.push(batchAuthzRequest { action: policy::GetObjectLegalHoldAction, bucket: bucket.clone(), object: object.clone(), versionID: versionID.clone(), tags: oi.UserTags.clone(), ..Default::default() });
+            reqs.push(batchAuthzRequest { action: policy::GetObjectLegalHoldAction, bucket: bucket, object: object, versionID: versionID, tags: oi.UserTags.clone(), ..Default::default() });
         }
         reqs
     }

@@ -234,7 +234,7 @@ impl IAMSys {
                     }
                     Ok(()) => {
                         authNInit = true;
-                        self.auth.iam.set_authn_plugin(idplugin::New(GlobalContext.to_token().clone(), authNPluginCfg));
+                        self.auth.iam.set_authn_plugin(idplugin::New(GlobalContext.to_token(), authNPluginCfg));
                     }
                 }
             }

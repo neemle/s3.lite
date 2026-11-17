@@ -52,7 +52,7 @@ impl expiryState {
             let (tx, rx) = mpsc::channel::<expiryOpMsg>(10000);
             workers.push(tx);
             let (es, rx) = (self.clone(), Arc::new(tokio::sync::Mutex::new(rx)));
-            spawn_supervised("ILM expiry worker", self.ctx.to_token().clone(), move || es.clone().Worker(rx.clone()));
+            spawn_supervised("ILM expiry worker", self.ctx.to_token(), move || es.clone().Worker(rx.clone()));
             self.stats.workers.fetch_add(1, Ordering::SeqCst);
         }
 
@@ -342,7 +342,7 @@ impl transitionState {
         while self.numWorkers.load(Ordering::SeqCst) < n {
             let t = self.clone();
             let objAPI = self.objAPI.read().clone().unwrap();
-            spawn_supervised("ILM transition worker", self.ctx.to_token().clone(), move || {
+            spawn_supervised("ILM transition worker", self.ctx.to_token(), move || {
                 t.clone().worker(objAPI.clone())
             });
             self.numWorkers.fetch_add(1, Ordering::SeqCst);

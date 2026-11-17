@@ -169,7 +169,7 @@ impl SiteReplicationSys {
                 out.GroupInfo = None;
                 out.GroupRevocation = Some(iamGroupBoundary { Group: item.GroupInfo.as_ref().unwrap().UpdateReq.Group.clone(), Before: r.RevokedBefore.clone() });
             }
-            byType.entry(item.Type.clone()).or_default().push(out);
+            byType.entry(item.Type).or_default().push(out);
         }
         let mut items: Vec<iamReplicationItem> = Vec::new();
         for typ in [madmin::SRIAMItemPolicyMapping, madmin::SRIAMItemIAMUser, madmin::SRIAMItemSvcAcc, iamSTSDeleteType, madmin::SRIAMItemGroupInfo, madmin::SRIAMItemPolicy] {

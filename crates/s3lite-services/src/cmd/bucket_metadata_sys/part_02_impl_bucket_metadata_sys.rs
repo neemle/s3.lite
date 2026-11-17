@@ -187,7 +187,7 @@ impl BucketMetadataSys {
     pub async fn GetNotificationConfig(&self, bucket: &str) -> Result<Option<Arc<event::Config>>> {
         let (meta, _, err) = self.GetConfig(&GlobalContext, bucket).await;
         err?;
-        Ok(meta.notificationConfig.clone())
+        Ok(meta.notificationConfig)
     }
 
     // GetSSEConfig returns configured SSE config
@@ -330,7 +330,7 @@ impl BucketMetadataSys {
         if reloaded {
             self.repl.bucket_target_sys.set(bucket, &meta);
         }
-        Ok(meta.bucketTargetConfig.clone().unwrap())
+        Ok(meta.bucketTargetConfig.unwrap())
     }
 
     // GetConfigFromDisk read bucket metadata config from disk.

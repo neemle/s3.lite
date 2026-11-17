@@ -198,7 +198,7 @@ pub fn reducePoolLockState(copies: &[PoolObjInfo], readState: &dyn Fn(&HashMap<S
         }
         if order > 0 {
             state.legalHold = next.legalHold.clone();
-            state.legalHoldTimestamp = next.legalHoldTimestamp.clone();
+            state.legalHoldTimestamp = next.legalHoldTimestamp;
         }
     }
     state

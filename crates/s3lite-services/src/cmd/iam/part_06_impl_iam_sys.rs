@@ -301,7 +301,7 @@ impl IAMSys {
                 actualDNToLDAPUsernameMap.insert(ldapActualDN.clone(), ldapUsername);
 
                 // Update the actualDNToParentUserMap
-                actualDNToParentUserMap.insert(ldapActualDN.clone(), cred.ParentUser.clone());
+                actualDNToParentUserMap.insert(ldapActualDN, cred.ParentUser.clone());
             }
             parentUserToCredsMap.entry(cred.ParentUser.clone()).or_default().push(cred.clone());
         }

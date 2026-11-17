@@ -332,7 +332,7 @@ impl IAMObjectStore {
         cache.iamSTSAccountsMap = stsAccountsFromStore;
 
         for (k, v) in snapshot(&stsAccPoliciesFromStore) {
-            cache.iamSTSPolicyMap.insert(k.clone(), v.clone());
+            cache.iamSTSPolicyMap.insert(k, v);
             continue;
         }
 

@@ -135,7 +135,7 @@ impl erasureServerPools {
                     if fi.TierFreeVersion() {
                         history.free.push(tierFreeRecord {
                             disk: disks[drive].clone().unwrap(),
-                            info: fi.clone(),
+                            info: fi,
                             Tuple: got,
                         });
                         continue;

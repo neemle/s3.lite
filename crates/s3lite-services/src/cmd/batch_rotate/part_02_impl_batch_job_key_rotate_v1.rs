@@ -40,7 +40,7 @@ impl BatchJobKeyRotateV1 {
         vec![
             batchAuthzRequest { action: policy::GetObjectAction, bucket: r.Bucket.clone(), object: oi.Name.clone(), versionID: versionID.clone(), tags: oi.UserTags.clone(), ..Default::default() },
             batchAuthzRequest { action: policy::GetObjectVersionAction, bucket: r.Bucket.clone(), object: oi.Name.clone(), versionID: versionID.clone(), tags: oi.UserTags.clone(), ..Default::default() },
-            batchAuthzRequest { action: policy::PutObjectAction, bucket: r.Bucket.clone(), object: oi.Name.clone(), versionID: versionID.clone(), tags: oi.UserTags.clone(), values: values, ..Default::default() },
+            batchAuthzRequest { action: policy::PutObjectAction, bucket: r.Bucket.clone(), object: oi.Name.clone(), versionID: versionID, tags: oi.UserTags.clone(), values: values, ..Default::default() },
         ]
     }
 

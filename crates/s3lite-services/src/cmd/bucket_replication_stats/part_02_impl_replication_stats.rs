@@ -288,7 +288,7 @@ impl ReplicationStats {
                 let tx = tx.merge(&v.XferRateSml);
             }
         }
-        qs.XferStats.insert(Total.to_string(), tx.clone());
+        qs.XferStats.insert(Total.to_string(), tx);
         qs
     }
 }

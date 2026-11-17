@@ -107,14 +107,14 @@ pub fn NewReplicationPool(ctx: Ctx, o: Arc<dyn ObjectLayer>, opts: replicationPo
 /// The three long-lived routines of the pool, supervised: a panic restarts the routine instead of ending it.
 fn spawnPoolRoutines(pool: &Arc<ReplicationPool>, ctx: &Ctx, o: Arc<dyn ObjectLayer>) {
     let (p, c) = (pool.clone(), ctx.clone());
-    spawn_supervised("replication resync persist", ctx.to_token().clone(), move || {
+    spawn_supervised("replication resync persist", ctx.to_token(), move || {
         let (p, c, o) = (p.clone(), c.clone(), o.clone());
         async move { p.resyncer.PersistToDisk(&c, o).await }
     });
     let p = pool.clone();
-    spawn_supervised("replication processMRF", ctx.to_token().clone(), move || p.clone().processMRF());
+    spawn_supervised("replication processMRF", ctx.to_token(), move || p.clone().processMRF());
     let p = pool.clone();
-    spawn_supervised("replication persistMRF", ctx.to_token().clone(), move || p.clone().persistMRF());
+    spawn_supervised("replication persistMRF", ctx.to_token(), move || p.clone().persistMRF());
 }
 
 impl ReplicationPool {
@@ -243,7 +243,7 @@ impl ReplicationPool {
             lrgworkers.push(tx);
 
             let (rx, tracker, pp) = (Arc::new(tokio::sync::Mutex::new(rx)), p.activeLrgWorkers.clone(), p.clone());
-            spawn_supervised("replication large worker", p.ctx.to_token().clone(), move || {
+            spawn_supervised("replication large worker", p.ctx.to_token(), move || {
                 pp.clone().AddLargeWorker(rx.clone(), Some(tracker.clone()))
             });
         }
@@ -285,7 +285,7 @@ impl ReplicationPool {
             workers.push(tx);
 
             let (rx, tracker, pp) = (Arc::new(tokio::sync::Mutex::new(rx)), p.activeWorkers.clone(), p.clone());
-            spawn_supervised("replication worker", p.ctx.to_token().clone(), move || {
+            spawn_supervised("replication worker", p.ctx.to_token(), move || {
                 pp.clone().AddWorker(rx.clone(), Some(tracker.clone()))
             });
         }
@@ -349,7 +349,7 @@ impl ReplicationPool {
         while p.mrfWorkerSize.load(Ordering::SeqCst) < n {
             p.mrfWorkerSize.fetch_add(1, Ordering::SeqCst);
             let pp = p.clone();
-            spawn_supervised("replication MRF worker", p.ctx.to_token().clone(), move || pp.clone().AddMRFWorker());
+            spawn_supervised("replication MRF worker", p.ctx.to_token(), move || pp.clone().AddMRFWorker());
         }
         while p.mrfWorkerSize.load(Ordering::SeqCst) > n {
             p.mrfWorkerSize.fetch_sub(1, Ordering::SeqCst);

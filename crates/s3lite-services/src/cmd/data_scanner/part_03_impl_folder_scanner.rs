@@ -101,7 +101,7 @@ impl folderScanner {
                         if h == thisHash {
                             return Ok(());
                         }
-                        let this = cachedFolder { name: entName.clone(), parent: Some(thisHash.clone()), objectHealProbDiv: folder.objectHealProbDiv };
+                        let this = cachedFolder { name: entName, parent: Some(thisHash.clone()), objectHealProbDiv: folder.objectHealProbDiv };
                         abandonedChildren.remove(&h.Key()); // h.Key() already accounted for.
                         if exists {
                             existingFolders.push(this);
@@ -199,7 +199,7 @@ impl folderScanner {
                             Event: "scanner:manyprefixes".to_string(),
                             APIName: "Scanner".to_string(),
                             Bucket: f.root.clone(),
-                            Object: prefixName.clone(),
+                            Object: prefixName,
                             Tags: HashMap::from([("x-minio-prefixes-total".to_string(), totalFolders.to_string())]),
                             ..Default::default()
                         },

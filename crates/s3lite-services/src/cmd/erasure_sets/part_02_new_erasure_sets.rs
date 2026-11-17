@@ -150,7 +150,7 @@ pub async fn newErasureSets(ctx: &Ctx, endpoints: PoolEndpoints, storageDisks: V
     {
         let s = s.clone();
         let ctx = ctx.clone();
-        spawn_supervised("stale uploads cleanup", ctx.to_token().clone(), move || {
+        spawn_supervised("stale uploads cleanup", ctx.to_token(), move || {
             let (s, ctx) = (s.clone(), ctx.clone());
             async move { s.cleanupStaleUploads(&ctx).await }
         });
@@ -160,7 +160,7 @@ pub async fn newErasureSets(ctx: &Ctx, endpoints: PoolEndpoints, storageDisks: V
     {
         let s = s.clone();
         let ctx = ctx.clone();
-        spawn_supervised("deleted objects cleanup", ctx.to_token().clone(), move || {
+        spawn_supervised("deleted objects cleanup", ctx.to_token(), move || {
             let (s, ctx) = (s.clone(), ctx.clone());
             async move { s.cleanupDeletedObjects(&ctx).await }
         });
@@ -170,7 +170,7 @@ pub async fn newErasureSets(ctx: &Ctx, endpoints: PoolEndpoints, storageDisks: V
     if !deps.rt.is_testing.load(std::sync::atomic::Ordering::SeqCst) {
         let s = s.clone();
         let ctx = ctx.clone();
-        spawn_supervised("monitor and connect endpoints", ctx.to_token().clone(), move || {
+        spawn_supervised("monitor and connect endpoints", ctx.to_token(), move || {
             let (s, ctx) = (s.clone(), ctx.clone());
             s.monitorAndConnectEndpoints(ctx, defaultMonitorConnectEndpointInterval)
         });

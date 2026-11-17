@@ -195,7 +195,7 @@ impl allHealState {
         }
 
         // Add heal state and start sequence
-        ahs.healSeqMap.insert(hpath.clone(), h.clone());
+        ahs.healSeqMap.insert(hpath, h.clone());
 
         let mut clientToken = h.clientToken.clone();
         if rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
