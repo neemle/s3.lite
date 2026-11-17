@@ -56,7 +56,7 @@ impl TierConfigMgr {
             return Err(Error::new(errTierAlreadyExists.clone()));
         }
 
-        let d: Arc<dyn WarmBackend> = Arc::from(newWarmBackend(tier.clone(), true).await?);
+        let d: Arc<dyn WarmBackend> = Arc::from(newWarmBackend(&self.app.repl, tier.clone(), true).await?);
 
         if !ignoreInUse {
             // Check if warmbackend is in use by other s3.lite tenants
@@ -190,7 +190,7 @@ impl TierConfigMgr {
             cfg.Srv.as_mut().unwrap().SecretKey = creds.SecretKey.clone();
         }
 
-        let d: Arc<dyn WarmBackend> = Arc::from(newWarmBackend(cfg.clone(), true).await?);
+        let d: Arc<dyn WarmBackend> = Arc::from(newWarmBackend(&self.app.repl, cfg.clone(), true).await?);
         self.Tiers.write().insert(tierName.to_string(), cfg);
         self.drivercache.write().insert(tierName.to_string(), d);
         Ok(())
@@ -233,7 +233,7 @@ impl TierConfigMgr {
             Some(t) => t,
             None => return Err(Error::new(errTierNotFound.clone())),
         };
-        let d: Arc<dyn WarmBackend> = Arc::from(newWarmBackend(t, false).await?);
+        let d: Arc<dyn WarmBackend> = Arc::from(newWarmBackend(&self.app.repl, t, false).await?);
         self.drivercache.write().insert(tierName.to_string(), d.clone());
         Ok(d)
     }
@@ -248,7 +248,7 @@ impl TierConfigMgr {
         let payloadSize = b.len() as i64;
         let br = std::io::Cursor::new(b);
         let hr = Arc::new(hash::NewReader(&ctx.clone(), Box::new(hash::PlainReader(Box::new(br))), payloadSize, "", "", payloadSize)?);
-        if app().cfg.kms.read().is_none() {
+        if self.app.cfg.kms.read().is_none() {
             return Ok((NewPutObjReader(hr), ObjectOptions { MaxParity: true, ..Default::default() }));
         }
 
@@ -281,7 +281,7 @@ impl TierConfigMgr {
 
     // Reload updates config by reloading remote tier config from config store.
     pub async fn Reload(&self, ctx: &Ctx, objAPI: &dyn ObjectLayer) -> Result<()> {
-        let newConfig = loadTierConfig(ctx, objAPI).await;
+        let newConfig = loadTierConfig(self.app, ctx, objAPI).await;
 
         let _g = self.RWMutex.write();
 
@@ -349,7 +349,7 @@ impl TierConfigMgr {
     // Init initializes tier configuration reading from objAPI
     pub async fn Init(self: &Arc<Self>, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>) -> Result<()> {
         let err = self.Reload(ctx, &*objAPI).await;
-        if app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
+        if self.app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
             self.spawnRefresh(ctx, objAPI);
         }
         err
@@ -366,8 +366,9 @@ impl TierConfigMgr {
 }
 
 // NewTierConfigMgr - creates new tier configuration manager,
-pub fn NewTierConfigMgr() -> TierConfigMgr {
+pub fn NewTierConfigMgr(app: &'static AppState) -> TierConfigMgr {
     TierConfigMgr {
+        app,
         RWMutex: PLRwLock::new(()),
         drivercache: PLRwLock::new(HashMap::new()),
         Tiers: PLRwLock::new(HashMap::new()),

@@ -13,7 +13,7 @@ use base64::Engine;
 use super::*;
 
 // loadTierConfig loads remote tier configuration from objAPI.
-pub async fn loadTierConfig(ctx: &Ctx, objAPI: &dyn ObjectLayer) -> Result<TierConfigMgr> {
+pub async fn loadTierConfig(app: &'static AppState, ctx: &Ctx, objAPI: &dyn ObjectLayer) -> Result<TierConfigMgr> {
     // if objAPI == nil { return nil, PeerError::ServerNotInitialized } -- &dyn is never nil in Rust
 
     let data = readConfig(ctx, &objAPI, &tierConfigPath).await?;
@@ -29,7 +29,7 @@ pub async fn loadTierConfig(ctx: &Ctx, objAPI: &dyn ObjectLayer) -> Result<TierC
         _ => return Err(anyhow!("tierConfigInit: unknown format: {}", format)),
     }
 
-    let cfg = NewTierConfigMgr();
+    let cfg = NewTierConfigMgr(app);
     let version = u16::from_le_bytes([data[2], data[3]]);
     match version {
         tierConfigV1 | tierConfigVersion => {

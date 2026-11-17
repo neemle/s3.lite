@@ -470,7 +470,7 @@ fn tier_config_bin_from_go() {
         eprintln!("{}: tier-config.bin {} bytes, head {:02x?}", name, data.len(), &data[..data.len().min(24)]);
         assert_eq!(u16::from_le_bytes([data[0], data[1]]), 1, "tier format");
         assert_eq!(u16::from_le_bytes([data[2], data[3]]), 2, "tier version");
-        let mgr = NewTierConfigMgr();
+        let mgr = NewTierConfigMgr(app());
         let rest = mgr.UnmarshalMsg(&data[4..]).unwrap_or_else(|e| panic!("{}: {:#}", name, e));
         assert!(rest.is_empty());
         let tiers = mgr.Tiers.read();

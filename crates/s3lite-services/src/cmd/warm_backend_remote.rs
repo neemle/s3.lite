@@ -100,7 +100,7 @@ impl WarmBackend for warmBackendRemote {
     }
 }
 
-pub fn newWarmBackendSrv(conf: madmin::TierSrv, tier: &str) -> Result<warmBackendRemote> {
+pub fn newWarmBackendSrv(repl: &ReplState, conf: madmin::TierSrv, tier: &str) -> Result<warmBackendRemote> {
     // Validation of credentials
     if conf.AccessKey == "" || conf.SecretKey == "" {
         return Err(anyhow::anyhow!("both access and secret keys are required"));
@@ -116,7 +116,7 @@ pub fn newWarmBackendSrv(conf: madmin::TierSrv, tier: &str) -> Result<warmBacken
     let opts = s3c::Options {
         Creds: creds,
         Secure: u.scheme() == "https",
-        Transport: app().repl.remote_target_transport.clone(),
+        Transport: repl.remote_target_transport.clone(),
         TrailingHeaders: true,
         MaxRetries: s3c::NoRetries,
         ..Default::default()

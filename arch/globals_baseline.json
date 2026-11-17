@@ -37,11 +37,11 @@
   }
  },
  "accessor_uses": {
-  "total": 110,
+  "total": 106,
   "by_crate": {
    "s3lite-api": 6,
    "s3lite-app": 1,
-   "s3lite-services": 103
+   "s3lite-services": 99
   },
   "by_file": {
    "crates/s3lite-api/src/cmd/admin_handlers_config_kv/part_01_impl_admin_api_handlers.rs": 1,
@@ -92,24 +92,21 @@
    "crates/s3lite-services/src/cmd/signature_v2/part_01_resource_list.rs": 2,
    "crates/s3lite-services/src/cmd/signature_v4_utils.rs": 1,
    "crates/s3lite-services/src/cmd/streaming_v4_unsigned.rs": 1,
-   "crates/s3lite-services/src/cmd/tier/part_02_impl_tier_config_mgr.rs": 2,
    "crates/s3lite-services/src/cmd/utils/part_01_slash_separator.rs": 1,
    "crates/s3lite-services/src/cmd/utils/part_02_profiler_wrapper.rs": 3,
    "crates/s3lite-services/src/cmd/utils/part_03_new_http_transport.rs": 4,
    "crates/s3lite-services/src/cmd/utils/part_04_open_id_client_app_params.rs": 2,
-   "crates/s3lite-services/src/cmd/warm_backend_remote.rs": 1,
-   "crates/s3lite-services/src/cmd/warm_backend_s3.rs": 1,
    "crates/s3lite-services/src/cmd/xl_storage_disk_id_check.rs": 1,
    "crates/s3lite-services/src/cmd/xl_storage_host.rs": 1
   }
  },
  "refs": {
-  "total": 122,
+  "total": 118,
   "by_crate": {
    "s3lite-api": 6,
    "s3lite-app": 1,
    "s3lite-http": 7,
-   "s3lite-services": 105,
+   "s3lite-services": 101,
    "s3lite-types": 3
   },
   "by_file": {
@@ -163,13 +160,10 @@
    "crates/s3lite-services/src/cmd/signature_v2/part_01_resource_list.rs": 2,
    "crates/s3lite-services/src/cmd/signature_v4_utils.rs": 1,
    "crates/s3lite-services/src/cmd/streaming_v4_unsigned.rs": 1,
-   "crates/s3lite-services/src/cmd/tier/part_02_impl_tier_config_mgr.rs": 2,
    "crates/s3lite-services/src/cmd/utils/part_01_slash_separator.rs": 1,
    "crates/s3lite-services/src/cmd/utils/part_02_profiler_wrapper.rs": 3,
    "crates/s3lite-services/src/cmd/utils/part_03_new_http_transport.rs": 4,
    "crates/s3lite-services/src/cmd/utils/part_04_open_id_client_app_params.rs": 2,
-   "crates/s3lite-services/src/cmd/warm_backend_remote.rs": 1,
-   "crates/s3lite-services/src/cmd/warm_backend_s3.rs": 1,
    "crates/s3lite-services/src/cmd/xl_storage_disk_id_check.rs": 1,
    "crates/s3lite-services/src/cmd/xl_storage_host.rs": 1,
    "crates/s3lite-services/src/internal/logger/mod.rs": 2,

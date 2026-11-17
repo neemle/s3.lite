@@ -281,7 +281,7 @@ fn metrics_v2_types() {
 
 #[test]
 fn tier_config_mgr_uses_the_go_key() {
-    let mgr = NewTierConfigMgr();
+    let mgr = NewTierConfigMgr(app());
     let mut tc = s3lite_madmin::TierConfig::default();
     tc.Version = "v1".into();
     tc.Type = s3lite_madmin::TierType(1);
@@ -291,7 +291,7 @@ fn tier_config_mgr_uses_the_go_key() {
     let b = mgr.MarshalMsg(Vec::new()).unwrap();
     // map of 1, key "Tiers" (the previous stand-in wrote the json spelling "tiers")
     assert_eq!(&b[..7], &cat(&[&[0x81], &s("Tiers")])[..]);
-    let other = NewTierConfigMgr();
+    let other = NewTierConfigMgr(app());
     assert!(other.UnmarshalMsg(&b).unwrap().is_empty());
     let tiers = other.Tiers.read();
     let got = &tiers["WARM"];
@@ -309,7 +309,7 @@ fn tier_config_mgr_uses_the_go_key() {
         &s("S3"), &[0xc0], &s("Azure"), &[0x82], &s("Name"), &s("COLD"), &s("Bucket"), &s("c"),
         &s("GCS"), &[0xc0], &s("MinIO"), &[0xc0],
     ]);
-    let m = NewTierConfigMgr();
+    let m = NewTierConfigMgr(app());
     assert!(m.UnmarshalMsg(&full).unwrap().is_empty());
     let tiers = m.Tiers.read();
     assert_eq!(tiers["COLD"].Type.0, 2);
@@ -318,9 +318,9 @@ fn tier_config_mgr_uses_the_go_key() {
     drop(tiers);
     // truncated and hostile input: an error, never a panic
     for cut in 0..b.len() {
-        let _ = NewTierConfigMgr().UnmarshalMsg(&b[..cut]);
+        let _ = NewTierConfigMgr(app()).UnmarshalMsg(&b[..cut]);
     }
-    assert!(NewTierConfigMgr().UnmarshalMsg(&cat(&[&[0x81], &s("Tiers"), &[0xdf, 0xff, 0xff, 0xff, 0xff]])).is_err());
+    assert!(NewTierConfigMgr(app()).UnmarshalMsg(&cat(&[&[0x81], &s("Tiers"), &[0xdf, 0xff, 0xff, 0xff, 0xff]])).is_err());
 }
 
 #[test]

@@ -56,6 +56,8 @@ pub struct TierConfigMgr {
 
     pub Tiers: PLRwLock<HashMap<String, madmin::TierConfig>>, // `json:"tiers"`
     pub lastRefreshedAt: PLRwLock<Timestamp>, // `msg:"-"`
+    /// The process state the manager reads: the replication transport of the remote tiers, the KMS and the mode flags.
+    pub app: &'static AppState,
 }
 
 // struct { success, failure int64 }

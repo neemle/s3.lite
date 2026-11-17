@@ -94,7 +94,7 @@ impl WarmBackend for warmBackendS3 {
     }
 }
 
-pub fn newWarmBackendS3(conf: madmin::TierS3, tier: &str) -> Result<warmBackendS3> {
+pub fn newWarmBackendS3(repl: &ReplState, conf: madmin::TierS3, tier: &str) -> Result<warmBackendS3> {
     let u = url::Url::parse(&conf.Endpoint)?;
 
     // Validation code
@@ -145,7 +145,7 @@ pub fn newWarmBackendS3(conf: madmin::TierS3, tier: &str) -> Result<warmBackendS
     let opts = s3_client::Options {
         Creds: creds,
         Secure: u.scheme() == "https",
-        Transport: app().repl.remote_target_transport.clone(),
+        Transport: repl.remote_target_transport.clone(),
         Region: conf.Region.clone(),
         ..Default::default()
     };
