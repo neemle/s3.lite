@@ -107,70 +107,26 @@ impl testLogger {
     }
 
     pub fn Send(&self, ctx: tokio_util::sync::CancellationToken, entry: &dyn std::any::Any) -> Result<()> {
-        let tb = self.current.lock().clone();
-        let logf: Box<dyn Fn(String)>;
-        let mut deferExit = false;
-        if let Some(tbb) = tb {
-            tbb.Helper();
-            match self.action.load(Ordering::SeqCst) {
-                errorMessage => {
-                    logf = Box::new(move |s| tbb.Errorf(&s));
-                }
-                fatalMessage => {
-                    logf = Box::new(move |s| tbb.Fatalf(&s));
-                }
-                _ => {
-                    logf = Box::new(move |s| tbb.Logf(&s));
-                }
-            }
-        } else {
-            match self.action.load(Ordering::SeqCst) {
-                errorMessage => {
-                    logf = Box::new(|s| {
-                        let _ = writeln!(std::io::stderr(), "{s}");
-                    });
-                }
-                fatalMessage => {
-                    logf = Box::new(|s| {
-                        let _ = writeln!(std::io::stderr(), "{s}");
-                    });
-                    deferExit = true;
-                }
-                _ => {
-                    logf = Box::new(|s| {
-                        let _ = writeln!(std::io::stdout(), "{s}");
-                    });
-                }
-            }
-        }
-
-        match entry.downcast_ref::<log::Entry>() {
-            Some(v) => {
-                match &v.Trace {
-                    None => {
-                        logf(format!("{}: {}", v.Level, v.Message));
-                    }
-                    Some(trace) => {
-                        let mut msg = format!("{}: {:?}", v.Level, trace.Message);
-                        for (i, m) in trace.Source.iter().enumerate() {
-                            if i == 0 && m.contains("logger.go:") {
-                                continue;
-                            }
-                            msg += &format!("\n{m}");
-                        }
-                        logf(msg);
-                    }
-                }
-            }
-            None => {
-                // TODO(port): Go prints "%+v (%T)" of the dynamic value; no equivalent for &dyn Any
-                logf(format!("{:?} ({:?})", entry, entry.type_id()));
-            }
-        }
+        let (logf, deferExit) = self.sink();
+        logf(formatEntry(entry));
         if deferExit {
             std::process::exit(1);
         }
         Ok(())
+    }
+
+    // sink is where entries go: the test sink when one is set, else the standard streams. The flag says the process
+    // has to exit after the entry was written.
+    fn sink(&self) -> (Box<dyn Fn(String)>, bool) {
+        let tb = self.current.lock().clone();
+        let action = self.action.load(Ordering::SeqCst);
+        match tb {
+            Some(tbb) => {
+                tbb.Helper();
+                (tbSink(tbb, action), false)
+            }
+            None => (stdSink(action), action == fatalMessage),
+        }
     }
 
     pub fn Type(&self) -> types::TargetType {
@@ -208,4 +164,40 @@ impl crate::internal::logger::Target for testLogger {
     fn as_any(&self) -> &dyn std::any::Any {
         self
     }
+}
+
+fn tbSink(tbb: Arc<dyn TB>, action: i32) -> Box<dyn Fn(String)> {
+    match action {
+        errorMessage => Box::new(move |s| tbb.Errorf(&s)),
+        fatalMessage => Box::new(move |s| tbb.Fatalf(&s)),
+        _ => Box::new(move |s| tbb.Logf(&s)),
+    }
+}
+
+fn stdSink(action: i32) -> Box<dyn Fn(String)> {
+    match action {
+        errorMessage | fatalMessage => Box::new(|s| {
+            let _ = writeln!(std::io::stderr(), "{s}");
+        }),
+        _ => Box::new(|s| {
+            let _ = writeln!(std::io::stdout(), "{s}");
+        }),
+    }
+}
+
+// formatEntry is the text of one log entry; its stack trace frames follow the message.
+fn formatEntry(entry: &dyn std::any::Any) -> String {
+    let Some(v) = entry.downcast_ref::<log::Entry>() else {
+        // TODO(port): Go prints "%+v (%T)" of the dynamic value; no equivalent for &dyn Any
+        return format!("{:?} ({:?})", entry, entry.type_id());
+    };
+    let Some(trace) = &v.Trace else { return format!("{}: {}", v.Level, v.Message) };
+    let mut msg = format!("{}: {:?}", v.Level, trace.Message);
+    for (i, m) in trace.Source.iter().enumerate() {
+        if i == 0 && m.contains("logger.go:") {
+            continue;
+        }
+        msg += &format!("\n{m}");
+    }
+    msg
 }

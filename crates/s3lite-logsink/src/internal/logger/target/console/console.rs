@@ -46,103 +46,89 @@ impl Target {
             return Ok(());
         }
 
-        // an entry has no trace when no stack frames could be resolved (stripped binaries): print it without one
-        let noTrace;
-        let eTrace = match entry.Trace.as_ref() {
-            Some(t) => t,
-            None => {
-                noTrace = log::Trace { Message: entry.Message.clone(), ..Default::default() };
-                &noTrace
-            }
-        };
-        let traceLength = eTrace.Source.len();
-        let mut trace: Vec<String> = vec![String::new(); traceLength];
-
-        // Add a sequence number and formatting for each stack trace
-        // No formatting is required for the first entry
-        for (i, element) in eTrace.Source.iter().enumerate() {
-            trace[i] = format!("{:>8}: {}", traceLength - i, element);
-        }
-
-        let mut tagString = String::new();
-        for (key, value) in eTrace.Variables.iter() {
-            if value != "" {
-                if tagString != "" {
-                    tagString += ", ";
-                }
-                // Go: fmt.Sprintf("%s=%#v", key, value) -- a string is quoted, other JSON scalars print bare
-                match value {
-                    serde_json::Value::String(sv) => tagString += &format!("{key}={sv:?}"),
-                    other => tagString += &format!("{key}={other}"),
-                }
-            }
-        }
-
-        let mut apiString: String;
-        if let Some(api) = &entry.API {
-            apiString = "API: ".to_string() + &api.Name;
-            if let Some(args) = &api.Args {
-                let mut a = String::new();
-                if args.Bucket != "" {
-                    a = a + "bucket=" + &args.Bucket;
-                }
-                if args.Object != "" {
-                    a = a + ", object=" + &args.Object;
-                }
-                if args.VersionID != "" {
-                    a = a + ", versionId=" + &args.VersionID;
-                }
-                if !args.Objects.is_empty() {
-                    a = a + ", multiObject=true, numberOfObjects=" + &args.Objects.len().to_string();
-                }
-                if !a.is_empty() {
-                    apiString += &("(".to_string() + &a + ")");
-                }
-            }
-        } else {
-            apiString = "INTERNAL".to_string();
-        }
-        let timeString = "Time: ".to_string() + &entry.Time.format(logger::TimeFormat).to_string();
-
-        let mut deploymentID = String::new();
-        if entry.DeploymentID != "" {
-            deploymentID = "\nDeploymentID: ".to_string() + &entry.DeploymentID;
-        }
-
-        let mut requestID = String::new();
-        if entry.RequestID != "" {
-            requestID = "\nRequestID: ".to_string() + &entry.RequestID;
-        }
-
-        let mut remoteHost = String::new();
-        if entry.RemoteHost != "" {
-            remoteHost = "\nRemoteHost: ".to_string() + &entry.RemoteHost;
-        }
-
-        let mut host = String::new();
-        if entry.Host != "" {
-            host = "\nHost: ".to_string() + &entry.Host;
-        }
-
-        let mut userAgent = String::new();
-        if entry.UserAgent != "" {
-            userAgent = "\nUserAgent: ".to_string() + &entry.UserAgent;
-        }
-
-        if !eTrace.Variables.is_empty() {
-            tagString = "\n       ".to_string() + &tagString;
-        }
-
-        let msg = color::RedBold(&eTrace.Message);
-        let output = format!(
-            "\n{}\n{}{}{}{}{}{}\nError: {}{}\n{}",
-            apiString, timeString, deploymentID, requestID, remoteHost, host, userAgent,
-            msg, tagString, trace.join("\n")
-        );
-
-        writeln!(out, "{output}")?;
+        writeln!(out, "{}", formatPlain(entry))?;
         Ok(())
     }
+}
+
+// formatPlain renders an entry as the multi-line text the console prints.
+fn formatPlain(entry: &log::Entry) -> String {
+    // an entry has no trace when no stack frames could be resolved (stripped binaries): print it without one
+    let noTrace;
+    let eTrace = match entry.Trace.as_ref() {
+        Some(t) => t,
+        None => {
+            noTrace = log::Trace { Message: entry.Message.clone(), ..Default::default() };
+            &noTrace
+        }
+    };
+    let timeString = "Time: ".to_string() + &entry.Time.format(logger::TimeFormat).to_string();
+    let headers = [
+        labeled("DeploymentID", &entry.DeploymentID),
+        labeled("RequestID", &entry.RequestID),
+        labeled("RemoteHost", &entry.RemoteHost),
+        labeled("Host", &entry.Host),
+        labeled("UserAgent", &entry.UserAgent),
+    ]
+    .concat();
+    let msg = color::RedBold(&eTrace.Message);
+    format!(
+        "\n{}\n{}{}\nError: {}{}\n{}",
+        formatAPI(entry.API.as_ref()), timeString, headers, msg, formatTags(eTrace), formatSource(&eTrace.Source)
+    )
+}
+
+// labeled is a "\nLabel: value" header line, empty when there is no value.
+fn labeled(label: &str, value: &str) -> String {
+    if value.is_empty() { String::new() } else { format!("\n{label}: {value}") }
+}
+
+// formatSource numbers the stack frames; no formatting is required for the first entry.
+fn formatSource(source: &[String]) -> String {
+    let traceLength = source.len();
+    let trace: Vec<String> =
+        source.iter().enumerate().map(|(i, element)| format!("{:>8}: {}", traceLength - i, element)).collect();
+    trace.join("\n")
+}
+
+// formatTags lists the non-empty trace variables on a line of their own, empty when the trace has none.
+fn formatTags(eTrace: &log::Trace) -> String {
+    if eTrace.Variables.is_empty() {
+        return String::new();
+    }
+    let mut tags: Vec<String> = Vec::new();
+    for (key, value) in eTrace.Variables.iter().filter(|(_, value)| *value != "") {
+        // Go: fmt.Sprintf("%s=%#v", key, value) -- a string is quoted, other JSON scalars print bare
+        tags.push(match value {
+            serde_json::Value::String(sv) => format!("{key}={sv:?}"),
+            other => format!("{key}={other}"),
+        });
+    }
+    "\n       ".to_string() + &tags.join(", ")
+}
+
+fn formatAPI(api: Option<&log::API>) -> String {
+    let Some(api) = api else { return "INTERNAL".to_string() };
+    let apiString = "API: ".to_string() + &api.Name;
+    let a = api.Args.as_ref().map(formatAPIArgs).unwrap_or_default();
+    if a.is_empty() { apiString } else { apiString + "(" + &a + ")" }
+}
+
+fn formatAPIArgs(args: &log::Args) -> String {
+    let mut a = String::new();
+    if args.Bucket != "" {
+        a = a + "bucket=" + &args.Bucket;
+    }
+    if args.Object != "" {
+        a = a + ", object=" + &args.Object;
+    }
+    if args.VersionID != "" {
+        a = a + ", versionId=" + &args.VersionID;
+    }
+    if !args.Objects.is_empty() {
+        a = a + ", multiObject=true, numberOfObjects=" + &args.Objects.len().to_string();
+    }
+    a
 }
 
 // New initializes a new logger target

@@ -87,16 +87,20 @@ impl Target {
         let ctx = ctx.child_token();
         *self.store.write() = Some(queueStore.clone());
         *self.storeCtxCancel.lock() = Some(ctx.clone());
-        store::StreamItems(queueStore as Arc<dyn store::Store<Value>>, self.clone(), ctx, {
-            let f = self.kconfig.LogOnce.clone();
-            let lg: crate::internal::logger::LogOnce = Arc::new(move |c, e, id, _| {
-                if let (Some(f), Some(e)) = (&f, e) {
-                    f(c.to_token(), e, id);
-                }
-            });
-            lg
-        });
+        store::StreamItems(queueStore as Arc<dyn store::Store<Value>>, self.clone(), ctx, self.storeLogOnce());
         Ok(())
+    }
+
+    // storeLogOnce adapts the configured log-once callback to what the queue store streams errors into.
+    fn storeLogOnce(&self) -> crate::internal::logger::LogOnce {
+        let f = self.kconfig.LogOnce.clone();
+        Arc::new(move |c, e, id, _| {
+            if let Some(f) = &f
+                && let Some(e) = e
+            {
+                f(c.to_token(), e, id);
+            }
+        })
     }
 
     // Blocking worker (Go goroutine); run it via spawn_blocking.

@@ -4,6 +4,7 @@
 mod part_01_log_chan;
 mod part_02_impl_target;
 mod part_03_create_or_adjust_global_buffer;
+mod queue_worker;
 pub use part_01_log_chan::*;
 pub use part_02_impl_target::*;
 pub use part_03_create_or_adjust_global_buffer::*;

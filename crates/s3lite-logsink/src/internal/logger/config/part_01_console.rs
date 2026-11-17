@@ -198,79 +198,40 @@ pub fn getCfgVal(envName: &str, key: &str, defaultValue: &str) -> String {
 pub fn lookupLegacyConfigForSubSys(ctx: &Ctx, subSys: &str) -> Config {
     let mut cfg = NewConfig();
     if subSys == config::LoggerWebhookSubSys {
-        let mut loggerTargets: Vec<String> = Vec::new();
-        let envs = env::List(legacyEnvLoggerHTTPEndpoint);
-        for k in envs.iter() {
-            let mut target = k
-                .strip_prefix(&format!("{}{}", legacyEnvLoggerHTTPEndpoint, config::Default))
-                .unwrap_or(k)
-                .to_string();
-            if target == legacyEnvLoggerHTTPEndpoint {
-                target = config::Default.to_string();
-            }
-            loggerTargets.push(target);
-        }
-
         // Load HTTP logger from the environment if found
-        for target in loggerTargets.iter() {
-            let endpoint = getCfgVal(legacyEnvLoggerHTTPEndpoint, target, "");
-            if endpoint == "" {
-                continue;
-            }
-            let url = match xnet::ParseHTTPURL(&endpoint) {
-                Ok(url) => url,
-                Err(err) => {
-                    LogOnceIf(ctx, "logging", Some(&err), &("logger-webhook-".to_string() + &endpoint), &[]);
-                    continue;
-                }
-            };
-            cfg.HTTP.insert(
-                target.clone(),
-                http::Config {
-                    Enabled: true,
-                    Endpoint: Some(url),
-                    ..Default::default()
-                },
-            );
-        }
+        loadLegacyHTTPTargets(ctx, legacyEnvLoggerHTTPEndpoint, "logger-webhook-", &mut cfg.HTTP);
     } else if subSys == config::AuditWebhookSubSys {
-        // List legacy audit ENVs if any.
-        let mut loggerAuditTargets: Vec<String> = Vec::new();
-        let envs = env::List(legacyEnvAuditLoggerHTTPEndpoint);
-        for k in envs.iter() {
-            let mut target = k
-                .strip_prefix(&format!("{}{}", legacyEnvAuditLoggerHTTPEndpoint, config::Default))
-                .unwrap_or(k)
-                .to_string();
-            if target == legacyEnvAuditLoggerHTTPEndpoint {
-                target = config::Default.to_string();
-            }
-            loggerAuditTargets.push(target);
-        }
-
-        for target in loggerAuditTargets.iter() {
-            let endpoint = getCfgVal(legacyEnvAuditLoggerHTTPEndpoint, target, "");
-            if endpoint == "" {
-                continue;
-            }
-            let url = match xnet::ParseHTTPURL(&endpoint) {
-                Ok(url) => url,
-                Err(err) => {
-                    LogOnceIf(ctx, "logging", Some(&err), &("audit-webhook-".to_string() + &endpoint), &[]);
-                    continue;
-                }
-            };
-            cfg.AuditWebhook.insert(
-                target.clone(),
-                http::Config {
-                    Enabled: true,
-                    Endpoint: Some(url),
-                    ..Default::default()
-                },
-            );
-        }
+        loadLegacyHTTPTargets(ctx, legacyEnvAuditLoggerHTTPEndpoint, "audit-webhook-", &mut cfg.AuditWebhook);
     }
     cfg
+}
+
+// legacyTargetNames lists the targets named by the legacy endpoint ENVs of `envName`.
+fn legacyTargetNames(envName: &str) -> Vec<String> {
+    let prefix = format!("{}{}", envName, config::Default);
+    let mut targets: Vec<String> = Vec::new();
+    for k in env::List(envName).iter() {
+        let target = k.strip_prefix(&prefix).unwrap_or(k);
+        targets.push(if target == envName { config::Default.to_string() } else { target.to_string() });
+    }
+    targets
+}
+
+// loadLegacyHTTPTargets adds the enabled legacy ENV targets of `envName` to `targets`; an endpoint that does not
+// parse is logged (once, under `logIDPrefix`) and skipped.
+fn loadLegacyHTTPTargets(ctx: &Ctx, envName: &str, logIDPrefix: &str, targets: &mut HashMap<String, http::Config>) {
+    for target in legacyTargetNames(envName) {
+        let endpoint = getCfgVal(envName, &target, "");
+        if endpoint == "" {
+            continue;
+        }
+        match xnet::ParseHTTPURL(&endpoint) {
+            Ok(url) => {
+                targets.insert(target, http::Config { Enabled: true, Endpoint: Some(url), ..Default::default() });
+            }
+            Err(err) => LogOnceIf(ctx, "logging", Some(&err), &(logIDPrefix.to_string() + &endpoint), &[]),
+        }
+    }
 }
 
 pub fn lookupAuditKafkaConfig(scfg: &config::Config, mut cfg: Config) -> Result<Config> {
@@ -281,50 +242,59 @@ pub fn lookupAuditKafkaConfig(scfg: &config::Config, mut cfg: Config) -> Result<
         if !enabled {
             continue;
         }
-        let mut brokers: Vec<xnet::Host> = Vec::new();
-        let kafkaBrokers = getCfgVal(EnvKafkaBrokers, &k, &kv.Get(KafkaBrokers));
-        if kafkaBrokers.is_empty() {
-            return Err(config::Errorf("kafka 'brokers' cannot be empty".to_string()).into());
-        }
-        for s in kafkaBrokers.split(config::ValueSeparator) {
-            let host = xnet::ParseHost(s)?;
-            brokers.push(host);
-        }
-
-        let clientAuthCfgVal = getCfgVal(EnvKafkaTLSClientAuth, &k, &kv.Get(KafkaTLSClientAuth));
-        let clientAuth: isize = clientAuthCfgVal.parse()?;
-
-        let mut kafkaArgs = kafka::Config {
-            Enabled: enabled,
-            Brokers: brokers,
-            Topic: getCfgVal(EnvKafkaTopic, &k, &kv.Get(KafkaTopic)),
-            Version: getCfgVal(EnvKafkaVersion, &k, &kv.Get(KafkaVersion)),
-            ..Default::default()
-        };
-
-        kafkaArgs.TLS.Enable = getCfgVal(EnvKafkaTLS, &k, &kv.Get(KafkaTLS)) == config::EnableOn;
-        kafkaArgs.TLS.SkipVerify = getCfgVal(EnvKafkaTLSSkipVerify, &k, &kv.Get(KafkaTLSSkipVerify)) == config::EnableOn;
-        kafkaArgs.TLS.ClientAuth = clientAuth as _; // tls.ClientAuthType(clientAuth)
-
-        kafkaArgs.TLS.ClientTLSCert = getCfgVal(EnvKafkaClientTLSCert, &k, &kv.Get(KafkaClientTLSCert));
-        kafkaArgs.TLS.ClientTLSKey = getCfgVal(EnvKafkaClientTLSKey, &k, &kv.Get(KafkaClientTLSKey));
-
-        kafkaArgs.SASL.Enable = getCfgVal(EnvKafkaSASLEnable, &k, &kv.Get(KafkaSASL)) == config::EnableOn;
-        kafkaArgs.SASL.User = getCfgVal(EnvKafkaSASLUsername, &k, &kv.Get(KafkaSASLUsername));
-        kafkaArgs.SASL.Password = getCfgVal(EnvKafkaSASLPassword, &k, &kv.Get(KafkaSASLPassword));
-        kafkaArgs.SASL.Mechanism = getCfgVal(EnvKafkaSASLMechanism, &k, &kv.Get(KafkaSASLMechanism));
-
-        kafkaArgs.QueueDir = getCfgVal(EnvKafkaQueueDir, &k, &kv.Get(KafkaQueueDir));
-
-        let queueSizeCfgVal = getCfgVal(EnvKafkaQueueSize, &k, &kv.Get(KafkaQueueSize));
-        let queueSize: isize = queueSizeCfgVal.parse()?;
-        if queueSize <= 0 {
-            return Err(errInvalidQueueSize());
-        }
-        kafkaArgs.QueueSize = queueSize as _;
-
+        let kafkaArgs = kafkaTargetConfig(&k, &kv)?;
         cfg.AuditKafka.insert(k, kafkaArgs);
     }
 
     Ok(cfg)
+}
+
+// kafkaTargetConfig reads the settings of the enabled kafka target `k` (the ENVs override the stored values).
+fn kafkaTargetConfig(k: &str, kv: &KVS) -> Result<kafka::Config> {
+    let kafkaBrokers = getCfgVal(EnvKafkaBrokers, k, &kv.Get(KafkaBrokers));
+    if kafkaBrokers.is_empty() {
+        return Err(config::Errorf("kafka 'brokers' cannot be empty".to_string()).into());
+    }
+    let mut brokers: Vec<xnet::Host> = Vec::new();
+    for s in kafkaBrokers.split(config::ValueSeparator) {
+        brokers.push(xnet::ParseHost(s)?);
+    }
+
+    let clientAuthCfgVal = getCfgVal(EnvKafkaTLSClientAuth, k, &kv.Get(KafkaTLSClientAuth));
+    let clientAuth: isize = clientAuthCfgVal.parse()?;
+
+    let mut kafkaArgs = kafka::Config {
+        Enabled: true,
+        Brokers: brokers,
+        Topic: getCfgVal(EnvKafkaTopic, k, &kv.Get(KafkaTopic)),
+        Version: getCfgVal(EnvKafkaVersion, k, &kv.Get(KafkaVersion)),
+        ..Default::default()
+    };
+    applyKafkaTLS(&mut kafkaArgs, k, kv, clientAuth);
+    applyKafkaSASL(&mut kafkaArgs, k, kv);
+
+    kafkaArgs.QueueDir = getCfgVal(EnvKafkaQueueDir, k, &kv.Get(KafkaQueueDir));
+
+    let queueSizeCfgVal = getCfgVal(EnvKafkaQueueSize, k, &kv.Get(KafkaQueueSize));
+    let queueSize: isize = queueSizeCfgVal.parse()?;
+    if queueSize <= 0 {
+        return Err(errInvalidQueueSize());
+    }
+    kafkaArgs.QueueSize = queueSize as _;
+    Ok(kafkaArgs)
+}
+
+fn applyKafkaTLS(kafkaArgs: &mut kafka::Config, k: &str, kv: &KVS, clientAuth: isize) {
+    kafkaArgs.TLS.Enable = getCfgVal(EnvKafkaTLS, k, &kv.Get(KafkaTLS)) == config::EnableOn;
+    kafkaArgs.TLS.SkipVerify = getCfgVal(EnvKafkaTLSSkipVerify, k, &kv.Get(KafkaTLSSkipVerify)) == config::EnableOn;
+    kafkaArgs.TLS.ClientAuth = clientAuth as _; // tls.ClientAuthType(clientAuth)
+    kafkaArgs.TLS.ClientTLSCert = getCfgVal(EnvKafkaClientTLSCert, k, &kv.Get(KafkaClientTLSCert));
+    kafkaArgs.TLS.ClientTLSKey = getCfgVal(EnvKafkaClientTLSKey, k, &kv.Get(KafkaClientTLSKey));
+}
+
+fn applyKafkaSASL(kafkaArgs: &mut kafka::Config, k: &str, kv: &KVS) {
+    kafkaArgs.SASL.Enable = getCfgVal(EnvKafkaSASLEnable, k, &kv.Get(KafkaSASL)) == config::EnableOn;
+    kafkaArgs.SASL.User = getCfgVal(EnvKafkaSASLUsername, k, &kv.Get(KafkaSASLUsername));
+    kafkaArgs.SASL.Password = getCfgVal(EnvKafkaSASLPassword, k, &kv.Get(KafkaSASLPassword));
+    kafkaArgs.SASL.Mechanism = getCfgVal(EnvKafkaSASLMechanism, k, &kv.Get(KafkaSASLMechanism));
 }

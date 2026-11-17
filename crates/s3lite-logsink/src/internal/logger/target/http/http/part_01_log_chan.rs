@@ -29,6 +29,13 @@ const SrvDeploymentID: &str = "x-minio-deployment-id";
 // NOTE: Go `chan any` (with len/cap/select) -> crossbeam_channel pair.
 pub type LogChan = (Sender<Value>, Receiver<Value>);
 
+// Payload is one webhook request body: `count` events encoded in `bytes`, sent with the given content type.
+pub struct Payload<'a> {
+    pub bytes: &'a [u8],
+    pub count: isize,
+    pub contentType: &'a str,
+}
+
 // logger = func(ctx context.Context, err error, id string, errKind ...any)
 pub type LogOnceFn = Arc<dyn Fn(CancellationToken, &Error, &str) + Send + Sync>;
 
@@ -238,17 +245,21 @@ impl Target {
             let c = ctx.clone();
             tokio::task::spawn_blocking(move || me.startQueueProcessor(c, true));
         }
-        store::StreamItems(queueStore as Arc<dyn store::Store<Value>>, self.clone(), ctx, {
-            let f = self.config.LogOnceIf.clone();
-            let lg: crate::internal::logger::LogOnce = Arc::new(move |c, e, id, _| {
-                if let (Some(f), Some(e)) = (&f, e) {
-                    f(c.to_token(), e, id);
-                }
-            });
-            lg
-        });
+        store::StreamItems(queueStore as Arc<dyn store::Store<Value>>, self.clone(), ctx, self.storeLogOnce());
 
         Ok(())
+    }
+
+    // storeLogOnce adapts the configured log-once callback to what the queue store streams errors into.
+    fn storeLogOnce(&self) -> crate::internal::logger::LogOnce {
+        let f = self.config.LogOnceIf.clone();
+        Arc::new(move |c, e, id, _| {
+            if let Some(f) = &f
+                && let Some(e) = e
+            {
+                f(c.to_token(), e, id);
+            }
+        })
     }
 
     pub async fn initMemoryStore(self: &Arc<Self>, ctx: CancellationToken) -> Result<()> {
@@ -263,15 +274,15 @@ impl Target {
         Ok(())
     }
 
-    pub async fn send(&self, ctx: CancellationToken, payload: &[u8], payloadCount: isize, payloadType: &str, timeout: Duration) -> Result<()> {
-        let result = self.send_(ctx, payload, payloadCount, payloadType, timeout).await;
+    pub async fn send(&self, ctx: CancellationToken, payload: &Payload<'_>, timeout: Duration) -> Result<()> {
+        let result = self.send_(ctx, payload, timeout).await;
         // defer func() { ... }()
         match &result {
             Err(err) => {
                 if xnet::IsNetworkOrHostDown(err, false) {
                     self.setStatusUnlessClosed(statusOffline);
                 }
-                self.failedMessages.fetch_add(payloadCount as i64, Ordering::SeqCst);
+                self.failedMessages.fetch_add(payload.count as i64, Ordering::SeqCst);
             }
             Ok(()) => {
                 self.setStatusUnlessClosed(statusOnline);
@@ -287,12 +298,12 @@ impl Target {
         let _ = self.status.try_update(Ordering::SeqCst, Ordering::SeqCst, |cur| if cur == statusClosed { None } else { Some(status) });
     }
 
-    pub(super) async fn send_(&self, ctx: CancellationToken, payload: &[u8], payloadCount: isize, payloadType: &str, timeout: Duration) -> Result<()> {
+    pub(super) async fn send_(&self, ctx: CancellationToken, payload: &Payload<'_>, timeout: Duration) -> Result<()> {
         // ctx, cancel := context.WithTimeout(ctx, timeout); defer cancel()
         let ctx = ctx.child_token();
         let _cancel = ctx.clone().drop_guard();
 
-        let req = self.buildRequest(payload, payloadCount, payloadType)?;
+        let req = self.buildRequest(payload)?;
         let transport = self.config.Transport.clone().unwrap_or_else(|| DefaultTransport.clone());
         let sent = tokio::select! {
             r = tokio::time::timeout(timeout, transport.RoundTrip(req)) => {
@@ -308,21 +319,21 @@ impl Target {
     }
 
     // buildRequest is the POST of one payload with the headers the log endpoint expects.
-    fn buildRequest(&self, payload: &[u8], payloadCount: isize, payloadType: &str) -> Result<::http::Request<Bytes>> {
+    fn buildRequest(&self, payload: &Payload<'_>) -> Result<::http::Request<Bytes>> {
         let mut req = ::http::Request::post(self.Endpoint())
-            .header(WebhookEventPayloadCount, payloadCount.to_string())
+            .header(WebhookEventPayloadCount, payload.count.to_string())
             .header(SrvVersion, logger::ServerVersion())
             .header(SrvDeploymentID, logger::DeploymentID())
             // Set user-agent to indicate s3.lite release
             // version to the configured log endpoint
             .header("User-Agent", self.config.UserAgent.as_str());
-        if payloadType != "" {
-            req = req.header(ContentType, payloadType);
+        if payload.contentType != "" {
+            req = req.header(ContentType, payload.contentType);
         }
         if self.config.AuthToken != "" {
             req = req.header("Authorization", self.config.AuthToken.as_str());
         }
-        req.body(Bytes::copy_from_slice(payload))
+        req.body(Bytes::copy_from_slice(payload.bytes))
             .map_err(|err| anyhow!("invalid configuration for '{}'; {}", self.Endpoint(), err))
     }
 

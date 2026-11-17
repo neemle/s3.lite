@@ -23,58 +23,63 @@ pub fn CreateOrAdjustGlobalBuffer(currentTgt: &Target, newTgt: &Target) {
     let mut bufs = logChBuffers.lock();
 
     let mut requiredCap: isize = currentTgt.config.QueueSize + (currentTgt.config.BatchSize * (currentTgt.maxWorkers as isize));
-    let mut currentCap: isize = 0;
     let name = newTgt.Name();
 
     let currentBuff = bufs.get(&name).cloned();
-    match &currentBuff {
+    let currentCap: isize = match &currentBuff {
         None => {
             bufs.insert(name.clone(), bounded(requiredCap as usize));
-            currentCap = requiredCap;
+            requiredCap
         }
         Some(cb) => {
-            currentCap = cb.1.capacity().unwrap_or(0) as isize;
             requiredCap += cb.1.len() as isize;
+            cb.1.capacity().unwrap_or(0) as isize
         }
-    }
+    };
 
     if requiredCap > currentCap {
-        bufs.insert(name, bounded(requiredCap as usize));
-
-        if let Some(cb) = &currentBuff
-            && !cb.1.is_empty() {
-                // drain:
-                loop {
-                    match cb.1.try_recv() {
-                        Ok(v) => {
-                            let tx = bufs.get(&newTgt.Name()).unwrap().0.clone();
-                            let _ = tx.send(v);
-                        }
-                        Err(_) => break,
-                    }
-                }
-            }
+        let replacement: LogChan = bounded(requiredCap as usize);
+        let tx = replacement.0.clone();
+        bufs.insert(name, replacement);
+        if let Some(cb) = &currentBuff {
+            moveQueued(&cb.1, &tx);
+        }
     }
+}
+
+// moveQueued drains everything queued in `from` into `to`.
+fn moveQueued(from: &Receiver<Value>, to: &Sender<Value>) {
+    while let Ok(v) = from.try_recv() {
+        let _ = to.send(v);
+    }
+}
+
+// batchWorkerLimit is the worker limit of a target: batches above 100 events use fewer workers; a missing batch
+// size (or a negative one) is normalised to 1.
+fn batchWorkerLimit(config: &mut Config) -> i64 {
+    if config.BatchSize > 100 {
+        return maxWorkersWithBatchEvents;
+    }
+    if config.BatchSize <= 0 {
+        config.BatchSize = 1;
+    }
+    maxWorkers
 }
 
 // New initializes a new logger target which
 // sends log over http to the specified endpoint
 pub fn New(config: Config) -> Result<Arc<Target>> {
     let mut config = config;
-    let mut maxWorkersN: i64 = maxWorkers;
-    if config.BatchSize > 100 {
-        maxWorkersN = maxWorkersWithBatchEvents;
-    } else if config.BatchSize <= 0 {
-        config.BatchSize = 1;
-    }
+    let maxWorkersN = batchWorkerLimit(&mut config);
+    let payloadType = if config.BatchSize > 1 { String::new() } else { "application/json".to_string() };
 
     let logCh = bounded::<Value>(config.QueueSize.max(0) as usize);
     let batchSize = config.BatchSize;
     let httpTimeout = config.HTTPTimeout;
-    let mut h = Target {
+    let h = Target {
         totalMessages: AtomicI64::new(0),
         failedMessages: AtomicI64::new(0),
-        status: AtomicI32::new(0),
+        status: AtomicI32::new(statusOffline),
         workers: AtomicI64::new(0),
         maxWorkers: maxWorkersN,
         lastStarted: parking_lot::Mutex::new(Instant::now()),
@@ -82,7 +87,7 @@ pub fn New(config: Config) -> Result<Arc<Target>> {
         logCh: parking_lot::RwLock::new(Some(logCh)),
         migrateTarget: parking_lot::Mutex::new(None),
         batchSize,
-        payloadType: String::new(),
+        payloadType,
         store: parking_lot::RwLock::new(None),
         storeCtxCancel: parking_lot::Mutex::new(None),
         initQueueOnce: once::Init::default(),
@@ -90,13 +95,6 @@ pub fn New(config: Config) -> Result<Arc<Target>> {
         httpTimeout,
         selfRef: std::sync::OnceLock::new(),
     };
-    h.status.store(statusOffline, Ordering::SeqCst);
-
-    if h.config.BatchSize > 1 {
-        h.payloadType = String::new();
-    } else {
-        h.payloadType = "application/json".to_string();
-    }
 
     // Go copies a configured `*http.Transport` and sets `Config.Proxy` on the copy. The transport here is an opaque
     // `RoundTripper` (the settings of the transport behind it are not reachable) and, as before, `Config.Proxy` is

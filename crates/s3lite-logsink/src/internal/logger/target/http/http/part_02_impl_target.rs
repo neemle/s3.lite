@@ -15,225 +15,23 @@ use crate::internal::once;
 use crate::internal::store;
 use crate::pkg::net as xnet;
 use super::*;
+use super::queue_worker::QueueWorker;
 
 impl Target {
 
     // Blocking worker (Go goroutine); run it via spawn_blocking.
     pub fn startQueueProcessor(self: &Arc<Self>, ctx: CancellationToken, mainWorker: bool) {
         // h.logChMu.RLock() ... h.logCh == nil
-        let logRx: Receiver<Value> = {
-            let g = self.logCh.read();
-            match &*g {
-                None => return,
-                Some((_, rx)) => rx.clone(),
-            }
-        };
+        let Some(logRx) = self.logCh.read().as_ref().map(|(_, rx)| rx.clone()) else { return };
 
         self.workers.fetch_add(1, Ordering::SeqCst);
 
         let _tracked = self.tracker.token();
 
-        let mut entries: Vec<Value> = Vec::new();
-        let name = self.Name();
-
-        // globalBuffer is always created or adjusted
-        // before this method is launched.
-        // The first target of a name has no global buffer (only a re-configuration creates one, see
-        // CreateOrAdjustGlobalBuffer): Go then selects on a nil channel, which never fires. A channel that is never
-        // written to (its sender stays alive here) does the same.
-        let neverWritten: LogChan = bounded(0);
-        let globalBuffer: LogChan = {
-            let _l = logChLock.lock();
-            logChBuffers.lock().get(&name).cloned().unwrap_or_else(|| neverWritten.clone())
-        };
-
-        {
-            let mut body = || {
-                let mut lastBatchProcess = Instant::now();
-
-                let mut buf: Vec<u8> = Vec::new();
-
-                let isDirQueue = self.config.QueueDir != "";
-
-                let ticker = tick(Duration::from_secs(1));
-                // wakes up the select so ctx.Done() is observed
-                let ctxPoll = tick(Duration::from_millis(100));
-
-                let mut count: isize = 0;
-                loop {
-                    if count < self.batchSize {
-                        let mut tickered = false;
-                        let mut polled = false;
-                        let mut got: Option<Value> = None;
-                        select! {
-                            recv(ticker) -> _ => {
-                                tickered = true;
-                            }
-                            recv(globalBuffer.1) -> v => {
-                                got = v.ok();
-                            }
-                            recv(logRx) -> v => {
-                                match v {
-                                    Ok(e) => { got = Some(e); }
-                                    Err(_) => { return; }
-                                }
-                            }
-                            recv(ctxPoll) -> _ => {
-                                polled = true;
-                            }
-                        }
-                        if polled {
-                            if ctx.is_cancelled() {
-                                return;
-                            }
-                            continue;
-                        }
-
-                        if !tickered {
-                            let entry = got.unwrap();
-                            self.totalMessages.fetch_add(1, Ordering::SeqCst);
-                            if !isDirQueue {
-                                match serde_json::to_vec(&entry) {
-                                    Err(err) => {
-                                        self.logOnceIf(
-                                            ctx.clone(),
-                                            anyhow!("unable to encode webhook log entry, err  '{err}' entry: {entry}\n"),
-                                            &self.Name(),
-                                        );
-                                        self.failedMessages.fetch_add(1, Ordering::SeqCst);
-                                        continue;
-                                    }
-                                    Ok(mut b) => {
-                                        b.push(b'\n');
-                                        buf.extend_from_slice(&b);
-                                    }
-                                }
-                            } else {
-                                entries.push(entry);
-                            }
-                            count += 1;
-                        }
-
-                        if !logRx.is_empty() || !globalBuffer.1.is_empty() || count == 0 {
-                            // there is something in the log queue
-                            // process it first, even if we tickered
-                            // first, or we have not received any events
-                            // yet, still wait on it.
-                            continue;
-                        }
-
-                        // If we are doing batching, we should wait
-                        // at least for a second, before sending.
-                        // Even if there is nothing in the queue.
-                        if self.batchSize > 1 && lastBatchProcess.elapsed() < Duration::from_secs(1) {
-                            continue;
-                        }
-                    }
-
-                    // if we have reached the count send at once
-                    // or we have crossed last second before batch was sent, send at once
-                    lastBatchProcess = Instant::now();
-
-                    let mut retries: isize = 0;
-                    let mut retryIntvl = self.config.RetryIntvl;
-                    if retryIntvl.is_zero() {
-                        retryIntvl = Duration::from_secs(3);
-                    }
-
-                    let maxRetries = self.config.MaxRetry;
-
-                    // retry:
-                    loop {
-                        // If the channel reaches above half capacity
-                        // we spawn more workers. The workers spawned
-                        // from this main worker routine will exit
-                        // once the channel drops below half capacity
-                        // and when it's been at least 30 seconds since
-                        // we launched a new worker.
-                        if mainWorker && logRx.len() > logRx.capacity().unwrap_or(0) / 2 {
-                            let nWorkers = self.workers.load(Ordering::SeqCst);
-                            if nWorkers < self.maxWorkers
-                                && self.lastStarted.lock().elapsed().as_millis() > 10 {
-                                    *self.lastStarted.lock() = Instant::now();
-                                    let me = self.clone();
-                                    let c = ctx.clone();
-                                    tokio::task::spawn_blocking(move || me.startQueueProcessor(c, false));
-                                }
-                        }
-
-                        let err: Result<()> = if !isDirQueue {
-                            block_on(self.send(ctx.clone(), &buf, count, &self.payloadType, self.httpTimeout))
-                        } else {
-                            let st = self.store.read().clone().unwrap();
-                            st.PutMultiple(entries.clone()).map(|_| ())
-                        };
-
-                        if let Err(err) = err {
-                            // errors.Is(err, context.Canceled)
-                            if ctx.is_cancelled() {
-                                return;
-                            }
-
-                            self.logOnceIf(
-                                CancellationToken::new(),
-                                anyhow!("unable to send audit/log entry(s) to '{name}' err '{err}': {count}"),
-                                &name,
-                            );
-
-                            std::thread::sleep(retryIntvl);
-                            if maxRetries == 0 {
-                                continue;
-                            }
-                            retries += 1;
-                            if retries <= maxRetries {
-                                continue;
-                            }
-                        }
-                        break;
-                    }
-
-                    entries = Vec::new();
-                    count = 0;
-                    if !isDirQueue {
-                        buf.clear();
-                    }
-
-                    if !mainWorker && logRx.len() < logRx.capacity().unwrap_or(0) / 2
-                        && self.lastStarted.lock().elapsed().as_secs_f64() > 30.0 {
-                            return;
-                        }
-                }
-            };
-            body();
-        }
-
+        let mut worker = QueueWorker::new(self, ctx, mainWorker, logRx);
+        worker.run();
         // defer func() { ... }()
-        {
-            // re-load the global buffer pointer
-            // in case it was modified by a new target.
-            let currentGlobalBuffer: Option<LogChan> = {
-                let _l = logChLock.lock();
-                logChBuffers.lock().get(&name).cloned()
-            };
-            if let Some(currentGlobalBuffer) = currentGlobalBuffer {
-                for v in entries.drain(..) {
-                    let _ = currentGlobalBuffer.0.try_send(v);
-                }
-
-                if mainWorker {
-                    // drain:
-                    loop {
-                        match logRx.try_recv() {
-                            Ok(v) => {
-                                let _ = currentGlobalBuffer.0.send(v);
-                            }
-                            Err(TryRecvError::Disconnected) => break,
-                            Err(TryRecvError::Empty) => break,
-                        }
-                    }
-                }
-            }
-        }
+        worker.handOverPending();
 
         self.workers.fetch_add(-1, Ordering::SeqCst);
     }
@@ -263,7 +61,8 @@ impl Target {
             count = v[0].parse::<isize>()?;
         }
 
-        block_on(self.send(CancellationToken::new(), &eventData, count, &self.payloadType, self.httpTimeout))?;
+        let payload = Payload { bytes: &eventData, count, contentType: &self.payloadType };
+        block_on(self.send(CancellationToken::new(), &payload, self.httpTimeout))?;
 
         // Delete the event from store.
         st.Del(&key)
@@ -320,27 +119,22 @@ impl Target {
         // and finish the existing ones.
         // All future ones will be discarded.
         let mut logCh = self.logCh.write();
-        // Hand entries that no worker drained to the replacement, for example
-        // when the queue store never opened and no worker was started.
-        {
-            let _l = logChLock.lock();
-            let migrateBuffer = logChBuffers.lock().get(&self.Name()).cloned();
-            if let Some(migrateBuffer) = migrateBuffer
-                && let Some((_, rx)) = &*logCh {
-                    // drain:
-                    loop {
-                        match rx.try_recv() {
-                            Ok(v) => match migrateBuffer.0.try_send(v) {
-                                Ok(()) => {}
-                                Err(_) => break,
-                            },
-                            Err(_) => break,
-                        }
-                    }
-                }
-        }
+        self.handQueuedToMigrateBuffer(&logCh);
         // xioutil.SafeClose(h.logCh); h.logCh = nil
         *logCh = None;
+    }
+
+    // Hand entries that no worker drained to the replacement, for example
+    // when the queue store never opened and no worker was started.
+    fn handQueuedToMigrateBuffer(&self, logCh: &Option<LogChan>) {
+        let _l = logChLock.lock();
+        let migrateBuffer = logChBuffers.lock().get(&self.Name()).cloned();
+        let (Some(migrateBuffer), Some((_, rx))) = (migrateBuffer, logCh) else { return };
+        while let Ok(v) = rx.try_recv() {
+            if migrateBuffer.0.try_send(v).is_err() {
+                break;
+            }
+        }
     }
 }
 
