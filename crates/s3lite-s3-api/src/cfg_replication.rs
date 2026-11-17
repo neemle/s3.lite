@@ -1,6 +1,6 @@
 //! The bucket replication operations (Put, Get, Delete), step by step like the old handlers. A configuration needs a
 //! versioned bucket and reachable destinations; with site replication on, only the root credential edits it. The
-//! MinIO-only sub-resources (metrics, reset, check) are not part of the S3 surface.
+//! Legacy-only sub-resources (metrics, reset, check) are not part of the S3 surface.
 use crate::access::Caller;
 use crate::cfg_common::{api_error, from_stored_xml, require_bucket, to_xml};
 use crate::ctx::Cx;

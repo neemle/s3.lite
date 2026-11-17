@@ -3,6 +3,7 @@
 //! headers), stays on the old router. The table is the spike's measure of what is left to port; it is deleted when the
 //! adapter covers everything.
 use http::{HeaderMap, Method, Uri};
+use s3lite_kernel::domain::kernel::objnames::sysReservedBucket;
 use std::collections::HashSet;
 
 const NOT_YET: [&str; 7] = [
@@ -80,7 +81,8 @@ fn is_preflight(h: &HeaderMap) -> bool {
 /// PutObject, UploadPart, CreateMultipartUpload and CompleteMultipartUpload: the operations of the write pipeline.
 fn is_write(m: &Method, keys: &HashSet<String>) -> bool {
     match *m {
-        Method::PUT => keys.is_empty() || exactly(keys, &["partNumber", "uploadId"]),
+        // `?versionId` on a PUT is what a replication target receives: the version is written under that id
+        Method::PUT => keys.is_empty() || exactly(keys, &["versionId"]) || exactly(keys, &["partNumber", "uploadId"]),
         Method::POST => exactly(keys, &["uploads"]) || exactly(keys, &["uploadId"]),
         _ => false,
     }
@@ -108,7 +110,7 @@ fn kind_of(path: &str) -> Kind {
     if p.is_empty() {
         return Kind::Root;
     }
-    if p == "minio" || p.starts_with("minio/") || p.starts_with(".minio.sys") || path.starts_with("//") {
+    if p == sysReservedBucket || p.starts_with(&format!("{sysReservedBucket}/")) || path.starts_with("//") {
         return Kind::Reserved;
     }
     match p.split_once('/') {
@@ -139,7 +141,7 @@ const CONFIG_PUT: [&str; 7] = ["policy", "lifecycle", "encryption", "object-lock
 const CONFIG_DELETE: [&str; 5] = ["policy", "lifecycle", "encryption", "replication", "cors"];
 
 /// A bucket configuration operation: the sub-resource alone (a lifecycle read may carry the `withUpdatedAt` marker of the
-/// MinIO clients, which s3s ignores like any unknown parameter).
+/// legacy clients, which s3s ignores like any unknown parameter).
 fn config_op(m: &Method, keys: &HashSet<String>) -> bool {
     let table: &[&str] = match *m {
         Method::GET => &CONFIG_GET,
@@ -187,7 +189,7 @@ fn object_op(m: &Method, keys: &HashSet<String>) -> bool {
         Method::GET if keys.contains("attributes") => only(keys, &["attributes", "versionId"]),
         Method::GET if keys.contains("uploadId") => list_parts(keys),
         Method::GET | Method::HEAD => !keys.iter().any(|k| OBJECT_SUBRESOURCES.contains(&k.as_str())),
-        Method::PUT => keys.is_empty() || exactly(keys, &["partNumber", "uploadId"]),
+        Method::PUT => keys.is_empty() || exactly(keys, &["versionId"]) || exactly(keys, &["partNumber", "uploadId"]),
         Method::DELETE => exactly(keys, &["uploadId"]),
         Method::POST if keys.contains("restore") => only(keys, &["restore", "versionId"]),
         Method::POST => exactly(keys, &["uploads"]) || exactly(keys, &["uploadId"]) || exactly(keys, &["select", "select-type"]),
