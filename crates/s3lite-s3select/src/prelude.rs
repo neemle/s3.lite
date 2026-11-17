@@ -1,6 +1,6 @@
 //! Crate-private shorthand shared by the module files (the s3select subset of the former monolith prelude:
 //! std / anyhow / serde / base64 and the Go `time` method traits).
-#![allow(unused_imports)]
+#![expect(unused_imports, reason = "shorthand module: each file uses a subset")]
 pub use anyhow::{anyhow, bail, Result as AResult};
 pub use base64::Engine as _;
 pub use bytes::Bytes;
