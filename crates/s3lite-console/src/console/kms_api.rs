@@ -1,5 +1,5 @@
-//! KMS endpoints (status, metrics, APIs, version, keys) and the admin inspect download. The KMS API lives on the
-//! server (`/minio/kms/v1`); a server without KMS answers with its own error, which the console shows.
+//! KMS endpoints (status, metrics, APIs, version, keys). The KMS API lives on the server (`/api/v1/kms`); a server
+//! without KMS answers with its own error, which the console shows.
 use super::backend::{BackendError, BackendResult};
 use super::go_api::{arr, body_json, compact, missing, ok_json, text};
 use super::http::{self, ApiResult};
@@ -19,7 +19,7 @@ fn num(v: &Value, key: &str) -> Value {
 
 /// status answers `GET /kms/status`.
 pub async fn status(app: &ConsoleApp, who: &Identity) -> ApiResult {
-    let v = kms_json(app, who, ServerReq::kms("GET", "/status")).await?;
+    let v = kms_json(app, who, ServerReq::admin("GET", "/kms/status")).await?;
     let endpoints: Vec<Value> = v
         .get("endpoints")
         .and_then(Value::as_object)
@@ -34,7 +34,7 @@ pub async fn status(app: &ConsoleApp, who: &Identity) -> ApiResult {
 
 /// metrics answers `GET /kms/metrics`.
 pub async fn metrics(app: &ConsoleApp, who: &Identity) -> ApiResult {
-    let v = kms_json(app, who, ServerReq::kms("GET", "/metrics")).await?;
+    let v = kms_json(app, who, ServerReq::admin("GET", "/kms/metrics")).await?;
     let hist: Vec<Value> = v
         .get("kes_http_response_time")
         .and_then(Value::as_array)
@@ -55,7 +55,7 @@ pub async fn metrics(app: &ConsoleApp, who: &Identity) -> ApiResult {
 
 /// apis answers `GET /kms/apis`.
 pub async fn apis(app: &ConsoleApp, who: &Identity) -> ApiResult {
-    let v = kms_json(app, who, ServerReq::kms("GET", "/apis")).await?;
+    let v = kms_json(app, who, ServerReq::admin("GET", "/kms/apis")).await?;
     let rows: Vec<Value> = v
         .as_array()
         .into_iter()
@@ -72,7 +72,7 @@ pub async fn apis(app: &ConsoleApp, who: &Identity) -> ApiResult {
 
 /// version answers `GET /kms/version`.
 pub async fn version(app: &ConsoleApp, who: &Identity) -> ApiResult {
-    let v = kms_json(app, who, ServerReq::kms("GET", "/version")).await?;
+    let v = kms_json(app, who, ServerReq::admin("GET", "/kms/version")).await?;
     ok_json(&compact(json!({ "version": text(&v, "version") })))
 }
 
@@ -86,7 +86,7 @@ pub async fn create_key(app: &ConsoleApp, who: &Identity, call: &mut Call) -> Ap
     if key.is_empty() {
         return Ok(missing("key", "body"));
     }
-    require_ok(app.server.send(who, ServerReq::kms("POST", "/key/create").q("key-id", &key)).await?)?;
+    require_ok(app.server.send(who, ServerReq::admin("POST", &format!("/kms/keys/{key}"))).await?)?;
     Ok(http::empty(201))
 }
 
@@ -96,7 +96,7 @@ pub async fn list_keys(app: &ConsoleApp, who: &Identity, call: &Call) -> ApiResu
         p if p.is_empty() => "*".to_string(),
         p => p,
     };
-    let v = kms_json(app, who, ServerReq::kms("GET", "/key/list").q("pattern", &pattern)).await?;
+    let v = kms_json(app, who, ServerReq::admin("GET", "/kms/keys").q("pattern", &pattern)).await?;
     let rows: Vec<Value> = v
         .as_array()
         .into_iter()
@@ -108,32 +108,12 @@ pub async fn list_keys(app: &ConsoleApp, who: &Identity, call: &Call) -> ApiResu
 
 /// key_status answers `GET /kms/keys/{name}`.
 pub async fn key_status(app: &ConsoleApp, who: &Identity, name: &str) -> ApiResult {
-    let v = kms_json(app, who, ServerReq::kms("GET", "/key/status").q("key-id", name)).await?;
+    let v = kms_json(app, who, ServerReq::admin("GET", &format!("/kms/keys/{name}/status"))).await?;
     ok_json(&compact(json!({
         "keyID": text(&v, "key-id"), "encryptionErr": text(&v, "encryption-error"), "decryptionErr": text(&v, "decryption-error"),
     })))
 }
 
-/// inspect answers `GET /admin/inspect`: the server's raw data of a file as a zip download.
-pub async fn inspect(app: &ConsoleApp, who: &Identity, call: &Call) -> ApiResult {
-    let (volume, file) = (call.q("volume"), call.q("file"));
-    if volume.is_empty() {
-        return Ok(super::go_api::missing("volume", "query"));
-    }
-    if http::query_bool(&call.query, "encrypt") {
-        return Err(BackendError::new(501, "encrypted inspect downloads are not supported by this console"));
-    }
-    let req = ServerReq::admin("GET", "/inspect-data").q("volume", &volume).q("file", &file);
-    let s = app.server.stream(who, req).await?;
-    if !(200..300).contains(&s.status) {
-        let resp = super::server_port::ServerResp { status: s.status, ..Default::default() };
-        return Err(super::server_port::failure(&resp));
-    }
-    let name = format!("inspect-{}-{}.zip", volume, file.replace('/', "-"));
-    let mut resp = http::with_body(200, "application/octet-stream", super::object_api::stream_body(s.body));
-    http::set_header(&mut resp, "Content-Disposition", &format!("attachment; filename=\"{name}\""));
-    Ok(resp)
-}
 
 // ---- log search, releases, dashboard widgets -------------------------------------------------------------
 

@@ -9,9 +9,8 @@ use std::collections::BTreeSet;
 const METRICS: &str = include_str!("fixtures/go_oracle/realtime_metrics_all.json");
 const SYS: &str = include_str!("fixtures/go_oracle/healthinfo_sys_go.json");
 
-/// `mc admin scanner status` / `mc admin top` / healthinfo send these bit values in `types=`: madmin-go declares
-/// `MetricsScanner MetricType = 1 << iota` in a block of its own, so the scanner is bit 0 (a `1 << 1` here once made
-/// every `types=` request answer with the wrong collectors).
+/// The metrics call takes these bit values in `types=`: the scanner is bit 0 (a `1 << 1` here once made every
+/// `types=` request answer with the wrong collectors).
 #[test]
 fn metric_type_bits_are_the_go_values() {
     let all = [
@@ -221,21 +220,6 @@ fn metrics_structs_use_the_go_json_names() {
     }
 }
 
-/// madmin.ServerHealthInfo decodes the first healthinfo message with a json.Decoder and drops what it buffered; its
-/// buffer grows in steps that total 512, 1024, 2048 ... bytes: the padded first message must fill such a total so that
-/// no byte of the next message is read with it (replaces the former 100 ms sleep after the first message).
-#[test]
-fn healthinfo_first_message_fills_a_decoder_buffer_size() {
-    let first = b"{\"version\":\"3\",\"minio\":{\"info\":{\"deploymentID\":\"x\"}}}\n".to_vec();
-    let short = s3lite_api::cmd::healthInfoFirstMessage(first.clone());
-    assert_eq!(short.len(), 512);
-    assert_eq!(short.last(), Some(&b'\n'));
-    assert_eq!(serde_json::from_slice::<Value>(&short).unwrap(), serde_json::from_slice::<Value>(&first).unwrap());
-    let mut long = first[..first.len() - 1].to_vec();
-    long.extend(std::iter::repeat_n(b' ', 1600));
-    long.push(b'\n');
-    assert_eq!(s3lite_api::cmd::healthInfoFirstMessage(long).len(), 2048);
-}
 
 /// Go appends to a nil slice: an object speedtest result without server results carries `"servers":null`, and a nil
 /// `config.KVS` is written as `null` (cache, credentials, heal ... in healthinfo's s3.lite.config).

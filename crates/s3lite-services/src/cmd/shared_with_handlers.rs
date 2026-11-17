@@ -56,7 +56,6 @@ use crate::internal::config::identity::ldap as idldap;
 use crate::internal::config::identity::openid;
 use crate::internal::hash::sha256;
 use crate::kms_go::kes;
-use crate::madmin::estream;
 use crate::madmin::logger::log;
 use crate::pkg::certs;
 use crate::pkg::console;

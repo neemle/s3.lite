@@ -53,31 +53,28 @@ impl TapInfo for Value {
 /// list answers `GET /idp/{type}`.
 pub async fn list(app: &ConsoleApp, who: &Identity, kind: &str) -> ApiResult {
     check_type(kind)?;
-    let r = require_ok(app.server.send(who, ServerReq::admin("GET", &format!("/idp-config/{kind}"))).await?)?;
-    let plain = app.server.open(who, &r.body)?;
-    let items: Vec<Value> = serde_json::from_slice::<Vec<Value>>(&plain).unwrap_or_default();
+    let r = require_ok(app.server.send(who, ServerReq::admin("GET", &format!("/identity-providers/{kind}"))).await?)?;
+    let items: Vec<Value> = serde_json::from_slice::<Vec<Value>>(&r.body).unwrap_or_default();
     ok_json(&json!({ "results": arr(items.iter().map(config_row).collect()) }))
 }
 
 /// get answers `GET /idp/{type}/{name}`.
 pub async fn get(app: &ConsoleApp, who: &Identity, kind: &str, name: &str) -> ApiResult {
     check_type(kind)?;
-    let r = require_ok(app.server.send(who, ServerReq::admin("GET", &format!("/idp-config/{kind}/{name}"))).await?)?;
-    let plain = app.server.open(who, &r.body)?;
-    let v: Value = serde_json::from_slice(&plain).unwrap_or(Value::Null);
+    let r = require_ok(app.server.send(who, ServerReq::admin("GET", &format!("/identity-providers/{kind}/{name}"))).await?)?;
+    let v: Value = serde_json::from_slice(&r.body).unwrap_or(Value::Null);
     ok_json(&config_row(&v))
 }
 
 fn restart(r: &ServerResp) -> bool {
-    r.header("x-minio-config-applied").is_some_and(|v| v != "true")
+    super::config_api::restart_flag(r)
 }
 
 async fn put_config(app: &ConsoleApp, who: &Identity, req: (&str, &str, &str), input: &str, update: bool) -> BackendResult<bool> {
     let (kind, name, _) = req;
     check_type(kind)?;
     let method = if update { "POST" } else { "PUT" };
-    let sealed = app.server.seal(who, input.as_bytes())?;
-    let r = ServerReq::admin(method, &format!("/idp-config/{kind}/{name}")).body(sealed);
+    let r = ServerReq::admin(method, &format!("/identity-providers/{kind}/{name}")).body(input.to_string());
     Ok(restart(&require_ok(app.server.send(who, r).await?)?))
 }
 
@@ -108,7 +105,7 @@ pub async fn update(app: &ConsoleApp, who: &Identity, kind: &str, name: &str, ca
 /// remove answers `DELETE /idp/{type}/{name}`.
 pub async fn remove(app: &ConsoleApp, who: &Identity, kind: &str, name: &str) -> ApiResult {
     check_type(kind)?;
-    let r = require_ok(app.server.send(who, ServerReq::admin("DELETE", &format!("/idp-config/{kind}/{name}"))).await?)?;
+    let r = require_ok(app.server.send(who, ServerReq::admin("DELETE", &format!("/identity-providers/{kind}/{name}"))).await?)?;
     ok_json(&compact(json!({ "restart": restart(&r) })))
 }
 
@@ -132,7 +129,7 @@ pub async fn ldap_entities(app: &ConsoleApp, who: &Identity, call: &mut Call) ->
         Ok(v) => v,
         Err(r) => return Ok(r),
     };
-    let mut req = ServerReq::admin("GET", "/idp/ldap/policy-entities");
+    let mut req = ServerReq::admin("GET", "/ldap/policy-mappings");
     for (field, q) in [("users", "user"), ("groups", "group"), ("policies", "policy")] {
         for item in strings_of(&v, field) {
             req = req.q(q, &item);

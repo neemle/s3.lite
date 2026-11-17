@@ -17,7 +17,7 @@ pub async fn admin_info(app: &ConsoleApp, who: &Identity) -> BackendResult<Value
 
 /// list answers `GET /configs`: the configurable subsystems.
 pub async fn list(app: &ConsoleApp, who: &Identity) -> ApiResult {
-    let req = ServerReq::admin("GET", "/help-config-kv").q("subSys", "").q("key", "").q("env", "false");
+    let req = ServerReq::admin("GET", "/config/help").q("subSys", "").q("key", "").q("env", "false");
     let r = require_ok(app.server.send(who, req).await?)?;
     let help: Value = serde_json::from_slice(&r.body).unwrap_or(Value::Null);
     let rows: Vec<Value> = help
@@ -91,26 +91,26 @@ pub fn parse_config(text: &str) -> Vec<Value> {
     out
 }
 
-async fn sealed_get(app: &ConsoleApp, who: &Identity, req: ServerReq) -> BackendResult<String> {
+async fn text_get(app: &ConsoleApp, who: &Identity, req: ServerReq) -> BackendResult<String> {
     let r = require_ok(app.server.send(who, req).await?)?;
-    let plain = app.server.open(who, &r.body)?;
-    Ok(String::from_utf8_lossy(&plain).into_owned())
+    Ok(r.text())
 }
 
 /// info answers `GET /configs/{name}`.
 pub async fn info(app: &ConsoleApp, who: &Identity, name: &str) -> ApiResult {
-    let req = ServerReq::admin("GET", "/get-config-kv").q("key", name);
+    let req = ServerReq::admin("GET", "/config/kv").q("key", name);
     let r = app.server.send(who, req).await?;
     if !r.ok() {
-        let status = if r.error_code() == "XMinioConfigError" { 404 } else { 500 };
+        let status = if matches!(r.status, 400 | 404) { 404 } else { 500 };
         return Err(BackendError { status, message: DEFAULT_MESSAGE.into(), detail: r.error_message() });
     }
-    let plain = String::from_utf8_lossy(&app.server.open(who, &r.body)?).into_owned();
+    let plain = r.text();
     ok_json(&Value::Array(parse_config(&plain)))
 }
 
-fn restart_flag(r: &ServerResp) -> bool {
-    r.header("x-minio-config-applied").is_some_and(|v| v != "true")
+/// restart_flag reads the `{"restart":bool}` reply of the config calls.
+pub fn restart_flag(r: &ServerResp) -> bool {
+    serde_json::from_slice::<Value>(&r.body).ok().and_then(|v| v.get("restart").and_then(Value::as_bool)).unwrap_or(false)
 }
 
 fn quote(v: &str) -> String {
@@ -143,21 +143,20 @@ pub async fn set(app: &ConsoleApp, who: &Identity, name: &str, call: &mut Call) 
     if kvs.is_empty() {
         return Ok(super::go_api::coded(422, 612, "key_values in body should have at least 1 items"));
     }
-    let sealed = app.server.seal(who, kv_line(name, &text(&v, "arn_resource_id"), kvs).as_bytes())?;
-    let r = require_ok(app.server.send(who, ServerReq::admin("PUT", "/set-config-kv").body(sealed)).await?)?;
+    let line = kv_line(name, &text(&v, "arn_resource_id"), kvs);
+    let r = require_ok(app.server.send(who, ServerReq::admin("PUT", "/config/kv").body(line)).await?)?;
     ok_json(&compact(json!({ "restart": restart_flag(&r) })))
 }
 
 /// reset answers `POST /configs/{name}/reset`.
 pub async fn reset(app: &ConsoleApp, who: &Identity, name: &str) -> ApiResult {
-    let sealed = app.server.seal(who, name.as_bytes())?;
-    let r = require_ok(app.server.send(who, ServerReq::admin("DELETE", "/del-config-kv").body(sealed)).await?)?;
+    let r = require_ok(app.server.send(who, ServerReq::admin("DELETE", "/config/kv").body(name.to_string())).await?)?;
     ok_json(&compact(json!({ "restart": restart_flag(&r) })))
 }
 
 /// export answers `GET /configs/export`: the whole configuration as base64 text.
 pub async fn export(app: &ConsoleApp, who: &Identity) -> ApiResult {
-    let plain = sealed_get(app, who, ServerReq::admin("GET", "/config")).await?;
+    let plain = text_get(app, who, ServerReq::admin("GET", "/config")).await?;
     let value = base64::engine::general_purpose::STANDARD.encode(plain.as_bytes());
     ok_json(&json!({ "status": "success", "value": value }))
 }
@@ -169,14 +168,13 @@ pub async fn import(app: &ConsoleApp, who: &Identity, call: &mut Call) -> ApiRes
         .ok_or_else(|| BackendError::bad_request("expected a multipart/form-data body"))?;
     let body = call.read_body(super::go_api::BODY_LIMIT * 8).await?;
     let part = super::multipart::first_part(&body, &boundary)?;
-    let sealed = app.server.seal(who, &part.data)?;
-    require_ok(app.server.send(who, ServerReq::admin("PUT", "/config").body(sealed)).await?)?;
+    require_ok(app.server.send(who, ServerReq::admin("PUT", "/config").body(part.data.clone())).await?)?;
     Ok(super::bucket_cfg_api::empty_json())
 }
 
 /// restart answers `POST /service/restart` (204).
 pub async fn restart(app: &ConsoleApp, who: &Identity) -> ApiResult {
-    let req = ServerReq::admin("POST", "/service").q("action", "restart").q("type", "2");
+    let req = ServerReq::admin("POST", "/service/restart");
     require_ok(app.server.send(who, req).await?)?;
     Ok(http::empty(204))
 }
@@ -240,8 +238,7 @@ pub async fn add_endpoint(app: &ConsoleApp, who: &Identity, call: &mut Call) -> 
     let props = v.get("properties").and_then(Value::as_object).cloned().unwrap_or_default();
     let kvs: Vec<Value> = props.iter().map(|(k, val)| json!({ "key": k, "value": val })).collect();
     let line = kv_line(&format!("notify_{service}"), &account, &kvs);
-    let sealed = app.server.seal(who, line.as_bytes())?;
-    let r = require_ok(app.server.send(who, ServerReq::admin("PUT", "/set-config-kv").body(sealed)).await?)?;
+    let r = require_ok(app.server.send(who, ServerReq::admin("PUT", "/config/kv").body(line)).await?)?;
     let out = json!({ "service": service, "account_id": account, "properties": props, "restart": restart_flag(&r) });
     Ok(http::json(201, &compact(out)))
 }

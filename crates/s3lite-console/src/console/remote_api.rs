@@ -24,7 +24,20 @@ pub fn min_len(v: &Value, field: &str, min: usize) -> Option<Resp> {
 
 /// list_targets reads the replication targets of a bucket ("" = all buckets).
 pub async fn list_targets(app: &ConsoleApp, who: &Identity, bucket: &str) -> BackendResult<Vec<Value>> {
-    let req = ServerReq::admin("GET", "/list-remote-targets").q("bucket", bucket).q("type", "replication");
+    if !bucket.is_empty() {
+        return bucket_targets(app, who, bucket).await;
+    }
+    let mut all = Vec::new();
+    for b in app.backend.list_buckets().await? {
+        if let Ok(mut t) = bucket_targets(app, who, &b.name).await {
+            all.append(&mut t);
+        }
+    }
+    Ok(all)
+}
+
+async fn bucket_targets(app: &ConsoleApp, who: &Identity, bucket: &str) -> BackendResult<Vec<Value>> {
+    let req = ServerReq::admin("GET", &format!("/buckets/{bucket}/replication-targets")).q("type", "replication");
     let r = require_ok(app.server.send(who, req).await?)?;
     Ok(serde_json::from_slice::<Vec<Value>>(&r.body).unwrap_or_default())
 }
@@ -102,10 +115,10 @@ pub async fn add_target(app: &ConsoleApp, who: &Identity, source: &str, spec: &T
     if spec.region.is_empty() {
         target.as_object_mut().map(|m| m.remove("region"));
     }
-    let sealed = app.server.seal(who, target.to_string().as_bytes())?;
-    let req = ServerReq::admin("PUT", "/set-remote-target").q("bucket", source).body(sealed);
+    let req = ServerReq::admin("PUT", &format!("/buckets/{source}/replication-targets")).body(target.to_string());
     let r = require_ok(app.server.send(who, req).await?)?;
-    Ok(serde_json::from_slice::<String>(&r.body).unwrap_or_default())
+    let reply: Value = serde_json::from_slice(&r.body).unwrap_or(Value::Null);
+    Ok(reply.get("arn").and_then(Value::as_str).unwrap_or_default().to_string())
 }
 
 /// add answers `POST /remote-buckets` (201).
@@ -128,7 +141,7 @@ pub async fn add(app: &ConsoleApp, who: &Identity, call: &mut Call) -> ApiResult
 
 /// remove answers `DELETE /remote-buckets/{source-bucket-name}/{arn}` (204).
 pub async fn remove(app: &ConsoleApp, who: &Identity, bucket: &str, arn: &str) -> ApiResult {
-    let req = ServerReq::admin("DELETE", "/remove-remote-target").q("bucket", bucket).q("arn", arn);
+    let req = ServerReq::admin("DELETE", &format!("/buckets/{bucket}/replication-targets")).q("arn", arn);
     let r = app.server.send(who, req).await?;
     if !r.ok() {
         let detail = format!("error deleting remote bucket: {}", r.error_message());

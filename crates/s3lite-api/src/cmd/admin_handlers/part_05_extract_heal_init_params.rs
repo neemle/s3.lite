@@ -10,7 +10,6 @@ use std::sync::LazyLock;
 use tokio::sync::mpsc;
 use s3lite_urlkit as url;
 use crate::madmin;
-use crate::madmin::estream;
 use crate::madmin::logger::log;
 use crate::s3_client::pkg::set;
 use crate::internal::auth;

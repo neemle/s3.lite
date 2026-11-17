@@ -112,7 +112,6 @@ async fn other_route(app: &ConsoleApp, call: &mut Call, s: &[&str], who: &Identi
         ("POST", ["kms", "keys"]) => k::create_key(app, who, call).await,
         ("GET", ["kms", "keys"]) => k::list_keys(app, who, call).await,
         ("GET", ["kms", "keys", n]) => k::key_status(app, who, n).await,
-        ("GET", ["admin", "inspect"]) => k::inspect(app, who, call).await,
         ("GET", ["admin", "info", "widgets", id]) => k::widget(id),
         ("GET", ["logs", "search"]) => k::logs(call).await,
         ("GET", ["releases"]) => k::releases(call),

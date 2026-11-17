@@ -1,5 +1,5 @@
-//! Server API port: the console reaches the server's own admin and S3 APIs the way the Go console does (through
-//! signed `madmin` / `S3 client` requests made with the credentials of the logged-in user), so every console
+//! Server API port: the console reaches the server's own admin REST API (`/api/v1`, plain JSON) and S3 API through
+//! SigV4 signed requests made with the credentials of the logged-in user, so every console
 //! operation is authorized and executed by the server itself. `vendor::console_objects::loopback` implements it.
 use super::backend::{BackendError, BackendResult, BodyStream};
 use super::iam_port::Identity;
@@ -9,10 +9,8 @@ use bytes::Bytes;
 /// Plane selects the API a request goes to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Plane {
-    /// `/minio/admin/v3` + path.
+    /// `/api/v1` + path.
     Admin,
-    /// the KMS API: `/minio/kms/v1` + path.
-    Kms,
     /// the S3 API: `/{bucket}/{key}` + query.
     S3,
     /// an absolute (presigned) URL, fetched without signing; the adapter only allows the server's own endpoint.
@@ -54,14 +52,9 @@ impl ServerReq {
         }
     }
 
-    /// admin builds a request to `/minio/admin/v3{path}`.
+    /// admin builds a request to `/api/v1{path}`.
     pub fn admin(method: &'static str, path: &str) -> ServerReq {
         ServerReq::new(Plane::Admin, method, path)
-    }
-
-    /// kms builds a request to `/minio/kms/v1{path}`.
-    pub fn kms(method: &'static str, path: &str) -> ServerReq {
-        ServerReq::new(Plane::Kms, method, path)
     }
 
     /// s3 builds a request to the S3 API (`path` starts with the bucket, e.g. `bucket/key`).
@@ -128,11 +121,12 @@ impl ServerResp {
         }
     }
 
-    /// error_message is the human message of a failed response (what Go's `ErrorResponse.Error()` returns).
+    /// error_message is the human message of a failed response: the `error` of an admin REST reply, the `Message`
+    /// of an S3 error.
     pub fn error_message(&self) -> String {
         let t = self.text();
         match serde_json::from_slice::<serde_json::Value>(&self.body) {
-            Ok(v) => v.get("Message").and_then(|c| c.as_str()).unwrap_or("").to_string(),
+            Ok(v) => v.get("error").or_else(|| v.get("Message")).and_then(|c| c.as_str()).unwrap_or("").to_string(),
             Err(_) => xml_text(&t, "Message"),
         }
     }
@@ -172,10 +166,6 @@ pub trait ServerApi: Send + Sync {
     async fn stream(&self, who: &Identity, req: ServerReq) -> BackendResult<ServerStream>;
     /// presign_get is a query-signed GET URL of an object.
     fn presign_get(&self, who: &Identity, req: &PresignReq<'_>) -> BackendResult<String>;
-    /// seal encrypts an admin request body with the secret key of `who` (madmin.EncryptData).
-    fn seal(&self, who: &Identity, data: &[u8]) -> BackendResult<Vec<u8>>;
-    /// open decrypts an admin response body with the secret key of `who` (madmin.DecryptData).
-    fn open(&self, who: &Identity, data: &[u8]) -> BackendResult<Vec<u8>>;
 }
 
 /// DEFAULT_MESSAGE is the message of unclassified console errors (Go `ErrDefault`).
@@ -188,7 +178,7 @@ pub fn failure(resp: &ServerResp) -> BackendError {
         m if m.is_empty() => format!("{}", resp.status),
         m => m,
     };
-    if resp.error_code() == "AccessDenied" {
+    if resp.error_code() == "AccessDenied" || (resp.status == 403 && resp.body.starts_with(b"{\"error\"")) {
         let message = if resp.body.first() == Some(&b'{') { "access denied" } else { "Access Denied." };
         return BackendError { status: 403, message: message.to_string(), detail };
     }
@@ -235,14 +225,6 @@ impl ServerApi for UnavailableServer {
     }
 
     fn presign_get(&self, _who: &Identity, _req: &PresignReq<'_>) -> BackendResult<String> {
-        Err(unavailable())
-    }
-
-    fn seal(&self, _who: &Identity, _data: &[u8]) -> BackendResult<Vec<u8>> {
-        Err(unavailable())
-    }
-
-    fn open(&self, _who: &Identity, _data: &[u8]) -> BackendResult<Vec<u8>> {
         Err(unavailable())
     }
 }

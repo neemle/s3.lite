@@ -10,11 +10,9 @@
 //! |---|---|
 //! | Wire DTOs | ~250 `serde` structs and string/bit-mask newtypes, grouped like the Go package: accounts and buckets (`AccountInfo`, `BucketAccessInfo`), users, groups, service accounts and policy associations (`UserInfo`, `GroupDesc`, `AddServiceAccountReq`, `PolicyAssociationReq`, ...), server and storage info (`InfoMessage`, `ServerProperties`, `Disk`, `BackendDisks`), health info and node collectors, heal (`HealOpts`, `HealResultItem`, `BgHealState`), batch jobs, bucket targets and quotas (`BucketTarget`, `ARN`, `ParseARN`, `BucketQuota`), tiers (`TierConfig`, `TierType`), site replication (`PeerInfo`, `SRInfo`, `SRStatusInfo`, `SRMetric`, `ProxyMetric`, ...), metrics (`RealtimeMetrics`, `Metrics`, every family with a `Merge`), trace (`TraceType`, `TraceInfo`, `ServiceTraceOpts`), perf and speedtest results, KMS and IDP configuration |
 //! | Wire helpers | [`gomap::GoMap`] (Go map: `nil` is `null`, a made map is `{}`, keys are written sorted), `null_if_empty_vec` / `vec_null_ok`, `madmin_rawjson` (`json.RawMessage`), `go_duration` / `madmin_duration_ns` (Go durations are integer nanoseconds), `go_bytes` (base64), `go_systime` (RFC 3339) |
-//! | Admin client | [`client`]: `New` / `NewWithOptions` build an [`client::AdminClient`] (`ServerInfo`, the site replication peer calls `SRPeer*` / `SRStateEdit` / `SRMetaInfo`, the generic `ExecuteMethod`); requests go to `/minio/admin/v3/..` signed with Signature V4 (service `s3`) through `reqwest`; a non-200 answer is a [`client::ErrorResponse`] inside the returned `anyhow::Error` (`httpRespToErrorResponse` parses JSON, XML and plain bodies). [`client::AnonymousClient`] probes `/minio/health/{live,ready}` of many servers concurrently (`Alive`) |
-//! | Password protected payloads | `EncryptData` / `EncryptDataWith` / `DecryptData` / `IsEncrypted`: salt, algorithm id, nonce and a DARE stream (`s3lite-sio`), key derivation argon2id (AES-256-GCM or ChaCha20-Poly1305) or PBKDF2 (FIPS) |
+//! | Password protected payloads | `DecryptData` / `IsEncrypted` (read only): salt, algorithm id, nonce and a DARE stream (`s3lite-sio`), key derivation argon2id (AES-256-GCM or ChaCha20-Poly1305) or PBKDF2 |
 //! | Node collectors | `GetCPUs`, `GetOSInfo`, `GetMemInfo`, `GetPartitions`, `GetProcInfo`, `GetSysConfig`, `GetSysServices`, `GetSysErrors`, `GetNetInfo`, `getCPUFreqStats`: read `/proc`, `/sys`, `/etc` and issue ethtool ioctls of the machine they run on (Linux only); a failing source is reported in the `NodeCommon.Error` field of the result, never as a panic |
 //! | Small helpers | `kernel::{VersionFromRelease, CurrentKernelVersion, OldKernelVersion}`, `logger::{log, audit}` entries and `LogMask` / `LogKind`, `SanitizeValue`, `HasSpace`, `GetTargetUpdateOps`, `GetSREntityType` |
-//! | Not implemented | [`estream`]: the encrypted multi-stream container; every write returns an error that says so (the inspect API fails cleanly) |
 //!
 //! # Wire rules
 //!
@@ -59,10 +57,8 @@ mod prelude;
 pub mod account;
 pub mod batch;
 pub mod bucket_targets;
-pub mod client;
 pub mod config_consts;
-pub mod encrypt;
-pub mod estream;
+pub mod decrypt;
 pub mod gomap;
 pub mod heal;
 pub mod idp;
@@ -83,7 +79,7 @@ pub use account::*;
 pub use batch::*;
 pub use bucket_targets::*;
 pub use config_consts::*;
-pub use encrypt::*;
+pub use decrypt::*;
 pub use heal::*;
 pub use idp::*;
 pub use info::*;

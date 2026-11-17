@@ -115,7 +115,6 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("POST", "/kms/keys"),
     ("GET", "/kms/keys"),
     ("GET", "/kms/keys/{}"),
-    ("GET", "/admin/inspect"),
     ("POST", "/idp/{}"),
     ("GET", "/idp/{}"),
     ("GET", "/idp/{}/{}"),

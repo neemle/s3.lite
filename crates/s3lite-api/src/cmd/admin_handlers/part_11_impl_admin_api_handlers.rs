@@ -14,7 +14,6 @@ use std::sync::LazyLock;
 use tokio::sync::mpsc;
 use xxhash_rust::xxh3::xxh3_64;
 use crate::madmin;
-use crate::madmin::estream;
 use crate::madmin::logger::log;
 use crate::s3_client::pkg::set;
 use crate::internal::auth;
@@ -28,26 +27,6 @@ use crate::pkg::net as xnet;
 use crate::pkg::policy;
 use super::*;
 
-// healthInfoFirstMessage pads the first healthinfo message (version, deployment id) with spaces to a power of two
-// (at least 512 bytes). madmin.ServerHealthInfo decodes this message with a json.Decoder and throws the decoder away: every
-// byte it read beyond the message is lost, and a message that is cut in two there makes `mc support diag` wait forever for
-// the last one. Go's json decoder fills its buffer in steps whose running total is 64, 128, 256, 512, 1024, ... bytes (the
-// classic one reads 512 first): a first message that fills such a total (JSON, spaces, newline) is never followed by a byte
-// of the next message in the same Read, whatever the timing. Go gets the same effect by chance, from collectors that are
-// slower than the client's first Read. Spaces between values are insignificant to every JSON stream reader (Go itself
-// writes " " keepalives).
-pub fn healthInfoFirstMessage(mut msg: Vec<u8>) -> Vec<u8> {
-    let mut size = 512;
-    while size <= msg.len() {
-        size *= 2;
-    }
-    let newline = msg.pop() == Some(b'\n');
-    msg.resize(size - 1, b' ');
-    if newline {
-        msg.push(b'\n');
-    }
-    msg
-}
 
 /// How long the health diagnostics may take: ten seconds, or what the `deadline` parameter says.
 pub fn healthDeadline(raw: &str) -> Result<Duration> {
@@ -67,15 +46,11 @@ fn initialHealthInfo() -> madmin::HealthInfo {
     }
 }
 
-/// The encoder of the health stream: every report is a line (the first one padded), the filler is a space.
+/// The encoder of the health stream: every report is a line, the filler is a space.
 pub fn healthInfoFrames() -> impl FnMut(Frame<madmin::HealthInfo>) -> Option<Bytes> {
-    let mut first = true;
     move |frame| match frame {
         Frame::Idle => Some(Bytes::from_static(b" ")),
-        Frame::Item(info) => {
-            let line = json_line(&info)?;
-            Some(Bytes::from(if std::mem::take(&mut first) { healthInfoFirstMessage(line) } else { line }))
-        }
+        Frame::Item(info) => json_line(&info).map(Bytes::from),
     }
 }
 

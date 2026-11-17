@@ -252,7 +252,7 @@ pub async fn set_policy(app: &ConsoleApp, who: &Identity, bucket: &str, call: &m
 
 /// quota_json is the console quota model of a bucket: `{}` when no quota is set.
 pub async fn quota_json(app: &ConsoleApp, who: &Identity, bucket: &str) -> BackendResult<Value> {
-    let r = require_ok(app.server.send(who, ServerReq::admin("GET", "/get-bucket-quota").q("bucket", bucket)).await?)?;
+    let r = require_ok(app.server.send(who, ServerReq::admin("GET", &format!("/buckets/{bucket}/quota"))).await?)?;
     let q: Value = serde_json::from_slice(&r.body).unwrap_or(Value::Null);
     let quota = q.get("quota").and_then(Value::as_u64).unwrap_or(0);
     Ok(if quota == 0 { json!({}) } else { json!({ "quota": quota, "type": "hard" }) })
@@ -295,7 +295,7 @@ pub async fn set_quota(app: &ConsoleApp, who: &Identity, bucket: &str, call: &mu
     };
     let amount = if flag(&v, "enabled") { v.get("amount").and_then(Value::as_u64).unwrap_or(0) } else { 0 };
     let body = json!({ "quota": amount, "quotatype": "hard" }).to_string();
-    let req = ServerReq::admin("PUT", "/set-bucket-quota").q("bucket", bucket).body(body);
+    let req = ServerReq::admin("PUT", &format!("/buckets/{bucket}/quota")).body(body);
     require_ok(app.server.send(who, req).await?)?;
     Ok(empty_json())
 }

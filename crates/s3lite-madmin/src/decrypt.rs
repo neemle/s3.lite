@@ -1,5 +1,6 @@
 #![allow(unused, dead_code)] #![warn(unused_must_use)]
-//! madmin-go v3 encrypt.go: EncryptData / DecryptData (argon2id key derivation + sio-go STREAM).
+//! Reader of the password protected payload format (salt | algorithm id | nonce | DARE stream, key derived with
+//! argon2id or PBKDF2). The server only reads it: legacy at-rest IAM and config objects were written in this format.
 use hmac::KeyInit as _;
 use crate::prelude::*;
 use std::io::Read;
@@ -9,17 +10,6 @@ const c20p1305: u8 = 0x01; // argon2idChaCHa20Poly1305
 const pbkdf2AESGCM: u8 = 0x02; // FIPS: pbkdf2 (HMAC-SHA256, 8192 rounds) + AES-256-GCM
 const pbkdf2Cost: u32 = 8192;
 
-/// Algorithm selects the AEAD and key derivation of EncryptDataWith. EncryptData picks AES-GCM when the
-/// CPU has AES instructions and ChaCha20-Poly1305 otherwise, exactly like madmin-go.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum EncryptAlgorithm {
-    Argon2idAESGCM,
-    Argon2idChaCha20Poly1305,
-    Pbkdf2AESGCM,
-}
-pub const AlgorithmAES256GCM: EncryptAlgorithm = EncryptAlgorithm::Argon2idAESGCM;
-pub const AlgorithmChaCha20Poly1305: EncryptAlgorithm = EncryptAlgorithm::Argon2idChaCha20Poly1305;
-pub const AlgorithmPBKDF2AESGCM: EncryptAlgorithm = EncryptAlgorithm::Pbkdf2AESGCM;
 
 /// dareStream is the single seam to the sio DARE implementation: the stream (AEAD) for an algorithm ID.
 fn dareStream(id: u8, key: &[u8]) -> Result<crate::sio::Stream> {
@@ -81,52 +71,6 @@ fn argon2IDKey(password: &[u8], salt: &[u8]) -> Result<[u8; 32]> {
     Ok(key)
 }
 
-/// EncryptData encrypts the data with an key derived from password.
-///
-/// It is safe to use the same password for multiple encryption operations.
-pub fn EncryptData(password: &str, data: &[u8]) -> Result<Vec<u8>> {
-    let alg = if crate::sio::sioutil::NativeAES() { AlgorithmAES256GCM } else { AlgorithmChaCha20Poly1305 };
-    EncryptDataWith(alg, password, data)
-}
-
-/// EncryptDataWith is EncryptData with an explicit algorithm (Go picks it from the CPU / FIPS build).
-pub fn EncryptDataWith(alg: EncryptAlgorithm, password: &str, data: &[u8]) -> Result<Vec<u8>> {
-    use rand::Rng;
-    let mut salt = [0u8; 32];
-    rand::rng().fill_bytes(&mut salt);
-
-    // derive an encryption key from the master key and the nonce
-    let (id, key, stream) = match alg {
-        EncryptAlgorithm::Argon2idAESGCM => {
-            let key = argon2IDKey(password.as_bytes(), &salt)?;
-            (aesGcm, key, dareStream(aesGcm, &key)?)
-        }
-        EncryptAlgorithm::Argon2idChaCha20Poly1305 => {
-            let key = argon2IDKey(password.as_bytes(), &salt)?;
-            (c20p1305, key, dareStream(c20p1305, &key)?)
-        }
-        EncryptAlgorithm::Pbkdf2AESGCM => {
-            let key = pbkdf2IDKey(password.as_bytes(), &salt);
-            (pbkdf2AESGCM, key, dareStream(pbkdf2AESGCM, &key)?)
-        }
-    };
-    let _ = key;
-
-    let mut nonce = vec![0u8; stream.NonceSize()];
-    rand::rng().fill_bytes(&mut nonce);
-
-    // ciphertext = salt || AEAD ID | nonce | encrypted data
-    let cLen = salt.len() + 1 + nonce.len() + data.len() + stream.Overhead();
-    let mut ciphertext: Vec<u8> = Vec::with_capacity(cLen);
-    ciphertext.extend_from_slice(&salt);
-    ciphertext.push(id);
-    ciphertext.extend_from_slice(&nonce);
-
-    let mut encryptedReader = stream.EncryptReader(std::io::Cursor::new(data), &nonce, None);
-    encryptedReader.read_to_end(&mut ciphertext)?;
-    Ok(ciphertext)
-}
-
 /// ErrMaliciousData indicates that the stream cannot be decrypted by provided credentials.
 pub fn ErrMaliciousData() -> Error {
     anyhow!("sio: data is not authentic")
@@ -179,6 +123,3 @@ fn decryptError(e: std::io::Error) -> Error {
     }
 }
 
-#[cfg(test)]
-#[path = "encrypt_tests.rs"]
-mod tests;

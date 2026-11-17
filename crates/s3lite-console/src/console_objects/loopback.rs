@@ -94,8 +94,7 @@ impl Loopback {
 
 fn wire_path(req: &ServerReq) -> String {
     match req.plane {
-        Plane::Admin => format!("/minio/admin/v3{}", req.path),
-        Plane::Kms => format!("/minio/kms/v1{}", req.path),
+        Plane::Admin => format!("/api/v1{}", req.path),
         _ => format!("/{}", signer::encodePath(req.path.trim_start_matches('/'))),
     }
 }
@@ -214,13 +213,5 @@ impl ServerApi for Loopback {
         let q = signer::PreSignV4(&sr, &ep.access_key, &ep.secret_key, "", &ep.region, req.expires_secs as i64, now);
         let scheme = if ep.secure { "https" } else { "http" };
         Ok(format!("{}://{}{}?{}", scheme, ep.host_port, path, signer::canonicalQuery(&q)))
-    }
-
-    fn seal(&self, who: &Identity, data: &[u8]) -> BackendResult<Vec<u8>> {
-        crate::madmin::EncryptData(&who.secret_key, data).map_err(transport)
-    }
-
-    fn open(&self, who: &Identity, data: &[u8]) -> BackendResult<Vec<u8>> {
-        crate::madmin::DecryptData(&who.secret_key, std::io::Cursor::new(data)).map_err(transport)
     }
 }

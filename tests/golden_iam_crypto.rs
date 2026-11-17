@@ -1,5 +1,5 @@
 //! Golden tests for the encryption layers of .minio.sys (DOS-83 volume switch):
-//!   * madmin EncryptData/DecryptData (argon2id|pbkdf2 + AES-256-GCM|ChaCha20-Poly1305 over sio-go STREAM),
+//!   * the password protected payload reader DecryptData (argon2id|pbkdf2 + AES-256-GCM|ChaCha20-Poly1305 over sio-go STREAM),
 //!     used for IAM files written under an older root secret;
 //!   * config.EncryptBytes/DecryptBytes (builtin static-key KMS), used for IAM/config/history files when
 //!     S3LITE_KMS_SECRET_KEY / KES is configured;
@@ -79,12 +79,6 @@ struct Vectors {
 
 #[derive(Serialize, Default)]
 struct RustOut {
-    #[serde(serialize_with = "b64::ser")]
-    madminAES: Vec<u8>,
-    #[serde(serialize_with = "b64::ser")]
-    madminChaCha: Vec<u8>,
-    #[serde(serialize_with = "b64::ser")]
-    madminBig: Vec<u8>,
     #[serde(serialize_with = "b64::ser")]
     configEnc: Vec<u8>,
     #[serde(serialize_with = "b64::ser")]
@@ -239,11 +233,6 @@ fn write_rust_ciphertexts_for_go() {
     let k = kms::ParseSecretKey(&v.kmsSecretKey).unwrap();
     let rt = rt();
     let mut out = RustOut::default();
-    out.madminAES = s3lite_madmin::EncryptData(&v.rootCred, v.plain.as_bytes()).expect("encrypt");
-    out.madminBig = s3lite_madmin::EncryptData(&v.rootCred, &big_plain()).expect("encrypt big");
-    // ChaCha is only picked by EncryptData on CPUs without AES; Go decrypts both, so also emit the
-    // other algorithm explicitly through the same sio stream.
-    out.madminChaCha = s3lite_madmin::EncryptDataWith(s3lite_madmin::AlgorithmChaCha20Poly1305, &v.rootCred, v.plain.as_bytes()).expect("encrypt chacha");
     out.configEnc = rt.block_on(iamcfg::EncryptBytes(&k, v.plain.as_bytes(), &kms_ctx(".minio.sys", &format!(".minio.sys/{}", v.iamObjPath)))).expect("config enc");
     out.configEncLegacy = rt.block_on(iamcfg::EncryptBytes(&k, v.plain.as_bytes(), &kms_ctx(".minio.sys", &v.iamObjPath))).expect("config enc legacy");
     let dek = rt

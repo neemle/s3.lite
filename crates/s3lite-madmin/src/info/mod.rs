@@ -20,7 +20,6 @@ pub use part_04_kubernetes_info::*;
 pub use part_05_collectors::*;
 pub use part_06_proc_info::*;
 
-pub use super::client::*;
 pub use super::logger::{
     LogKind, LogKindAll, LogKindApplication, LogKindError, LogKindEvent, LogKindFatal, LogKindInfo, LogKindSrv, LogKindWarning, LogMask, LogMaskAll,
     LogMaskApplication, LogMaskError, LogMaskEvent, LogMaskFatal, LogMaskInfo, LogMaskSrv, LogMaskWarning,

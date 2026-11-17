@@ -244,7 +244,6 @@ all_types! {
         s3lite_madmin::BucketTarget,
         s3lite_madmin::BucketTargets,
         s3lite_madmin::BucketQuota,
-        s3lite_madmin::client::ErrorResponse,
         s3lite_madmin::ConfigHistoryEntry,
         s3lite_madmin::HealScanMode,
         s3lite_madmin::HealOpts,
