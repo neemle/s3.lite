@@ -1,5 +1,5 @@
 //! Shared imports for every moved file (the dsync subset of the root prelude: std/anyhow/serde lines only).
-#![allow(unused_imports)]
+#![expect(unused_imports, reason = "shorthand module: each file uses a subset")]
 pub use std::collections::{HashMap, HashSet, BTreeMap, VecDeque};
 pub use std::sync::{Arc, Mutex, RwLock};
 pub use std::time::{Duration, SystemTime};
