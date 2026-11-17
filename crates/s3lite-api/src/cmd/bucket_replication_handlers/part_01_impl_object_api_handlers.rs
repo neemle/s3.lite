@@ -87,7 +87,7 @@ impl objectAPIHandlers {
             }
         }
 
-        if let Err(err) = gojson::encode_to(&mut *w, &stats.ReplicationStats) {
+        if let Err(err) = gojson::to_line(&stats.ReplicationStats).map_err(anyhow::Error::from).and_then(|b| w.Write(&b).map(drop)) {
             writeErrorResponseJSON(&ctx, w, toAPIError(&ctx, err), &r.URL);
         }
     }
@@ -146,7 +146,7 @@ impl objectAPIHandlers {
         }
         stats.Uptime = UTCNow().timestamp() - chrono::DateTime::<Utc>::from(*self.app.life.boot_time).timestamp();
 
-        if let Err(err) = gojson::encode_to(&mut *w, &stats) {
+        if let Err(err) = gojson::to_line(&stats).map_err(anyhow::Error::from).and_then(|b| w.Write(&b).map(drop)) {
             writeErrorResponseJSON(&ctx, w, toAPIError(&ctx, err), &r.URL);
         }
     }

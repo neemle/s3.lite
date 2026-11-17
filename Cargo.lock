@@ -5968,7 +5968,6 @@ dependencies = [
  "reqwest",
  "s3lite-ctx",
  "s3lite-errkit",
- "s3lite-gostd",
  "s3lite-rt",
  "s3lite-sysio",
  "s3lite-testkit",

@@ -59,18 +59,6 @@ pub fn from_slice<T: serde::de::DeserializeOwned>(data: &[u8]) -> anyhow::Result
     })
 }
 
-/// `json.NewEncoder(w).Encode(v)` on an HTTP response: one document plus newline, written in full.
-pub fn encode_to(w: &mut dyn s3lite_gostd::vendor::net_http::ResponseWriter, v: &(impl Serialize + ?Sized)) -> anyhow::Result<()> {
-    let b = to_line(v)?;
-    let mut off = 0;
-    while off < b.len() {
-        let n = w.Write(&b[off..])?;
-        anyhow::ensure!(n > 0, "short write");
-        off += n;
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

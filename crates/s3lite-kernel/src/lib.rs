@@ -1,5 +1,5 @@
 //! s3lite-kernel (rank R1): small, dependency-light helpers shared by every layer above it. It depends only
-//! on the R0 crates `s3lite-sysio` and `s3lite-gostd` (the latter without its heavy client features) and on
+//! on the R0 crate `s3lite-sysio` and on
 //! utility crates; it has no knowledge of storage, IAM, HTTP servers or configuration.
 //!
 //! # Public contract
@@ -70,7 +70,6 @@
 #![allow(unused, dead_code)] #![warn(unused_must_use)]
 #![warn(unused_must_use)]
 
-pub(crate) use s3lite_gostd::vendor;
 pub mod domain;
 pub mod internal;
 pub mod panics;

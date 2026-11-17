@@ -31,6 +31,7 @@ pub mod randreader;
 pub mod mimedb;
 pub mod url;
 pub mod gojson;
+pub mod headerkey;
 pub mod pathx;
 pub mod pathjoin;
 pub mod net;
