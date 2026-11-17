@@ -557,7 +557,7 @@ impl erasureObjects {
                 fi.IsLatest = true;
 
                 // Success, return object info.
-                Ok(fi.ToObjectInfo(bucket, object, opts.Versioned || opts.VersionSuspended))
+                Ok(fi.ToObjectInfo(self.deps.cfg, bucket, object, opts.Versioned || opts.VersionSuspended))
             }.await;
             if deferDeleteAll && res2.is_ok() {
                 self.deleteAll(self.sys().multipart(), &uploadIDPath).await;

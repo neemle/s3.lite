@@ -334,9 +334,8 @@ fn go_vectors_file_info_bucket_metadata_pool_meta() {
 /// Whole xl.meta files (header + versions + inline data + CRC) built through AddVersion/AppendTo.
 #[test]
 fn go_vectors_xl_meta_containers() {
-    // The xl.meta stems live in s3lite-types and read the version stamp through the server-environment hook.
-    s3lite_services::envs::types_env::install_server_env(s3lite_services::cmd::app());
-    app().rt.version_unix.store(1_700_000_000, Ordering::SeqCst);
+    // The xl.meta stems live in s3lite-types: the writer carries the version stamp the drive would give it.
+    let stamped = || xlMetaV2::with_settings(XlMetaSettings { version_unix: 1_700_000_000, ..Default::default() });
     let vid1 = "11111111-2222-3333-4444-555555555555";
     let vid2 = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
     let vid3 = "01234567-89ab-cdef-0123-456789abcdef";
@@ -369,14 +368,14 @@ fn go_vectors_xl_meta_containers() {
 
     let check = |name: &str, fis: Vec<FileInfo>| {
         let go = vec_bytes(name);
-        let mut x = xlMetaV2::default();
+        let mut x = stamped();
         for f in fis {
             x.AddVersion(f).unwrap_or_else(|e| panic!("{name}: AddVersion: {e:#}"));
         }
         let mine = x.AppendTo(Vec::new()).unwrap();
         assert_eq!(mine, go, "{}: Rust container differs from Go ({})", name, first_diff(&mine, &go));
         // and Rust must load Go's file and write it back unchanged
-        let mut y = xlMetaV2::default();
+        let mut y = stamped();
         y.Load(&go).unwrap_or_else(|e| panic!("{name}: Load of Go file: {e:#}"));
         let back = y.AppendTo(Vec::new()).unwrap();
         assert_eq!(back, go, "{}: load->append differs ({})", name, first_diff(&back, &go));
@@ -415,11 +414,11 @@ fn go_vectors_xl_meta_containers() {
             DataDir: "legacy".into(),
             ..Default::default()
         };
-        let mut x = xlMetaV2::default();
+        let mut x = stamped();
         x.AddLegacy(v1).unwrap();
         let mine = x.AppendTo(Vec::new()).unwrap();
         assert_eq!(mine, go, "xlmeta_legacy_single: {}", first_diff(&mine, &go));
-        let mut y = xlMetaV2::default();
+        let mut y = stamped();
         y.Load(&go).unwrap();
         assert_eq!(y.AppendTo(Vec::new()).unwrap(), go, "xlmeta_legacy_single load->append");
         eprintln!("  proven vs Go bytes: {:<34} {} bytes (full xl.meta)", "xlmeta_legacy_single", go.len());
@@ -428,7 +427,7 @@ fn go_vectors_xl_meta_containers() {
     // DeleteVersion of an object under a delete marker
     {
         let go = vec_bytes("xlmeta_after_delete_version");
-        let mut x = xlMetaV2::default();
+        let mut x = stamped();
         x.AddVersion(mkfi(vid1, dd1, 11, mt(), hello, p1(), etag1)).unwrap();
         x.AddVersion(del()).unwrap();
         x.DeleteVersion(FileInfo { Volume: "bucket".into(), Name: "obj".into(), VersionID: vid1.into(), ..Default::default() }).unwrap();

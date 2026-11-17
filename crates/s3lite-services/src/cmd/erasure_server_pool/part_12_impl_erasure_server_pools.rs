@@ -194,6 +194,7 @@ impl erasureServerPools {
             let contextCause = contextCause.clone();
             let bucket = bucket.to_string();
             let opts = opts.clone();
+            let dec = self.deps.cfg;
             tokio::spawn(async move {
                 let mut sentErr = false;
                 // sendErr: select on results<- or parentCtx.Done()
@@ -240,10 +241,10 @@ impl erasureServerPools {
                             };
                             if let Some(filter) = &opts.Filter {
                                 if filter(fi.clone())
-                                    && !send!(fi.ToObjectInfo(&bucket, &fi.Name, vcfg.as_ref().is_some_and(|v| v.Versioned(&fi.Name)))) {
+                                    && !send!(fi.ToObjectInfo(dec, &bucket, &fi.Name, vcfg.as_ref().is_some_and(|v| v.Versioned(&fi.Name)))) {
                                         return;
                                     }
-                            } else if !send!(fi.ToObjectInfo(&bucket, &fi.Name, vcfg.as_ref().is_some_and(|v| v.Versioned(&fi.Name)))) {
+                            } else if !send!(fi.ToObjectInfo(dec, &bucket, &fi.Name, vcfg.as_ref().is_some_and(|v| v.Versioned(&fi.Name)))) {
                                 return;
                             }
                             continue;
@@ -264,10 +265,10 @@ impl erasureServerPools {
                         for version in fivs.Versions.iter() {
                             if let Some(filter) = &opts.Filter {
                                 if filter(version.clone())
-                                    && !send!(version.ToObjectInfo(&bucket, &version.Name, vcfg.as_ref().is_some_and(|v| v.Versioned(&version.Name)))) {
+                                    && !send!(version.ToObjectInfo(dec, &bucket, &version.Name, vcfg.as_ref().is_some_and(|v| v.Versioned(&version.Name)))) {
                                         return;
                                     }
-                            } else if !send!(version.ToObjectInfo(&bucket, &version.Name, vcfg.as_ref().is_some_and(|v| v.Versioned(&version.Name)))) {
+                            } else if !send!(version.ToObjectInfo(dec, &bucket, &version.Name, vcfg.as_ref().is_some_and(|v| v.Versioned(&version.Name)))) {
                                 return;
                             }
                         }

@@ -166,16 +166,33 @@ impl ObjectInfoMetaCrypt for ObjectInfo {
 // decrypts `input`, which was sealed by `metadataEncrypter` under `baseKey`.
 async fn decryptSealedMeta(o: &ObjectInfo, key: &[u8], baseKey: &str, input: &[u8]) -> Result<Vec<u8>> {
     let key = decryptObjectMeta(key, &o.Bucket, &o.Name, &o.UserDefined).await?;
-    let macSum = hmacSha256(&key, baseKey.as_bytes());
+    openSealedMeta(&key, baseKey, input)
+}
+
+// decryptSealedMetaWith is decryptSealedMeta for a caller that holds the configuration (the KMS) it unseals with.
+async fn decryptSealedMetaWith(cfg: &ConfigState, o: &ObjectInfo, key: &[u8], baseKey: &str, input: &[u8]) -> Result<Vec<u8>> {
+    let key = decryptObjectMetaWith(cfg, key, &o.Bucket, &o.Name, &o.UserDefined).await?;
+    openSealedMeta(&key, baseKey, input)
+}
+
+fn openSealedMeta(key: &[u8], baseKey: &str, input: &[u8]) -> Result<Vec<u8>> {
+    let macSum = hmacSha256(key, baseKey.as_bytes());
     sio::DecryptBuffer(None, input, sio::Config { Key: macSum, ..Default::default() })
 }
 
 // decryptObjectMetaNoHeader: `ObjectInfo::metadataDecrypter` for a caller that holds no request header, run to completion
-// (the hook `ServerEnv::decrypt_object_meta` of s3lite-types is synchronous, see `ObjectInfo::decryptStoredPartsChecksums`).
+// (the port `MetaDecrypter` of s3lite-types is synchronous, see `ObjectInfo::decryptStoredPartsChecksumsWith`).
 // `ssecKey` is the customer key of an SSE-C object or empty.
-pub fn decryptObjectMetaNoHeader(oi: &ObjectInfo, ssecKey: &[u8], baseKey: &str, input: Vec<u8>) -> Result<Vec<u8>> {
+pub fn decryptObjectMetaNoHeader(cfg: &ConfigState, oi: &ObjectInfo, ssecKey: &[u8], baseKey: &str, input: Vec<u8>) -> Result<Vec<u8>> {
     if input.is_empty() {
         return Ok(input);
     }
-    s3lite_rt::block_on(decryptSealedMeta(oi, ssecKey, baseKey, &input))
+    s3lite_rt::block_on(decryptSealedMetaWith(cfg, oi, ssecKey, baseKey, &input))
+}
+
+// The configuration state (it owns the KMS) opens the sealed checksums of the objects `ToObjectInfo` converts.
+impl s3lite_types::cmd::MetaDecrypter for ConfigState {
+    fn decrypt_object_meta(&self, oi: &ObjectInfo, ssec_key: &[u8], base_key: &str, input: Vec<u8>) -> Result<Vec<u8>> {
+        decryptObjectMetaNoHeader(self, oi, ssec_key, base_key, input)
+    }
 }

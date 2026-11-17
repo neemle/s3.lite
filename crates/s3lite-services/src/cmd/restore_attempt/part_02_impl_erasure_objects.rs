@@ -159,7 +159,7 @@ impl erasureObjects {
             Ok(g) => g,
         };
         let mut fi = r#gen.fi.clone();
-        let oi = fi.ToObjectInfo(bucket, object, false);
+        let oi = fi.ToObjectInfo(self.deps.cfg, bucket, object, false);
         if fi.Deleted {
             return (oi, Some(toObjectErr(RequestError::MethodNotAllowed.into(), &[bucket, object])));
         }
@@ -181,7 +181,7 @@ impl erasureObjects {
             return (oi, Some(toObjectErr(err, &[bucket, object])));
         }
         fi.Metadata = meta;
-        (fi.ToObjectInfo(bucket, object, false), None)
+        (fi.ToObjectInfo(self.deps.cfg, bucket, object, false), None)
     }
 
     // clearRestoreStatus makes a version retryable again while attempt a still

@@ -5,7 +5,6 @@
 #![allow(non_snake_case)]
 use s3lite_services::cmd::*;
 use s3lite_types::cmd::{FileInfo, ObjectInfo, ObjectPartInfo};
-use s3lite_services::envs::types_env::install_server_env;
 use s3lite_services::internal::crypto::{self, Type};
 use s3lite_services::internal::hash;
 use std::collections::HashMap;
@@ -44,9 +43,9 @@ fn part_crc(oi: &ObjectInfo, i: usize) -> Option<String> {
 
 #[test]
 fn the_header_less_conversion_keeps_the_checksum_sealed_for_the_request_path() {
-    install_server_env(app());
+    let app = AppState::new();
     let s = ssec_object();
-    let oi = s.fi.ToObjectInfo(BUCKET, OBJECT, false);
+    let oi = s.fi.ToObjectInfo(&app.cfg, BUCKET, OBJECT, false);
     assert_eq!(part_crc(&oi, 0), None, "no customer key: nothing to show");
     assert_eq!(part_crc(&oi, 1), None);
     assert_eq!(oi.Checksum, s.fi.Checksum.clone().unwrap(), "the sealed checksum stays on the object");
@@ -54,9 +53,9 @@ fn the_header_less_conversion_keeps_the_checksum_sealed_for_the_request_path() {
 
 #[test]
 fn a_caller_with_the_customer_key_gets_the_part_checksums() {
-    install_server_env(app());
+    let app = AppState::new();
     let s = ssec_object();
-    let oi = s.fi.ToObjectInfoWithKey(BUCKET, OBJECT, false, &s.customerKey);
+    let oi = s.fi.ToObjectInfoWithKey(&app.cfg, BUCKET, OBJECT, false, &s.customerKey);
     let b64 = |b: &[u8]| base64::Engine::encode(&base64::engine::general_purpose::STANDARD, b);
     assert_eq!(part_crc(&oi, 0), Some(b64(&s.raw[0])));
     assert_eq!(part_crc(&oi, 1), Some(b64(&s.raw[1])));
@@ -64,8 +63,8 @@ fn a_caller_with_the_customer_key_gets_the_part_checksums() {
 
 #[test]
 fn a_wrong_customer_key_shows_nothing_and_does_not_panic() {
-    install_server_env(app());
+    let app = AppState::new();
     let s = ssec_object();
-    let oi = s.fi.ToObjectInfoWithKey(BUCKET, OBJECT, false, &[0x13u8; 32]);
+    let oi = s.fi.ToObjectInfoWithKey(&app.cfg, BUCKET, OBJECT, false, &[0x13u8; 32]);
     assert_eq!(part_crc(&oi, 0), None);
 }

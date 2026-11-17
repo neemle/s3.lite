@@ -461,7 +461,7 @@ impl erasureObjects {
                 // we are adding a new version to this object under the namespace lock, so this is the latest version.
                 fi.IsLatest = true;
 
-                Ok(fi.ToObjectInfo(bucket, object, opts.Versioned || opts.VersionSuspended))
+                Ok(fi.ToObjectInfo(self.deps.cfg, bucket, object, opts.Versioned || opts.VersionSuspended))
             }.await;
             if let Some((lk, lkctx)) = held2 {
                 lk.Unlock(lkctx);

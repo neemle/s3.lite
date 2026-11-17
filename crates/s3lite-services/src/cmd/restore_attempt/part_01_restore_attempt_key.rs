@@ -25,7 +25,7 @@ impl RestoreAttemptGeneration for restoreAttempt {
     // the only ongoing marker there: holding one of several is not enough.
     fn ownsGeneration(&self, r#gen: &restoreGeneration, bucket: &str, object: &str) -> bool {
         let a = self;
-        let oi = r#gen.fi.ToObjectInfo(bucket, object, false);
+        let oi = r#gen.fi.ToObjectInfo(&s3lite_types::cmd::NoDecrypter, bucket, object, false);
         if !r#gen.split {
             return a.owns(&oi);
         }

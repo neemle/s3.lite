@@ -265,7 +265,7 @@ impl erasureObjects {
             return Err(toObjectErr(err, &[self.sys().meta(), key]));
         }
 
-        Ok(fi.ToObjectInfo(self.sys().meta(), key, opts.Versioned || opts.VersionSuspended))
+        Ok(fi.ToObjectInfo(self.deps.cfg, self.sys().meta(), key, opts.Versioned || opts.VersionSuspended))
     }
 
     // PutObject - creates an object upon reading from the input stream

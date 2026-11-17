@@ -153,7 +153,7 @@ impl erasureServerPools {
                     return Err(toObjectErr(err, &[bucket, object, versionID]));
                 }
                 let r#gen = genv.unwrap();
-                if !r#gen.ongoing.is_empty() || !r#gen.split && r#gen.fi.ToObjectInfo(bucket, object, false).RestoreOngoing {
+                if !r#gen.ongoing.is_empty() || !r#gen.split && r#gen.fi.ToObjectInfo(self.deps.cfg, bucket, object, false).RestoreOngoing {
                     return Ok(true);
                 }
             }

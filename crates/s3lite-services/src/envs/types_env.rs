@@ -1,11 +1,9 @@
 //! The server facts `s3lite-types` needs. The endpoint stems get them as an explicit [`EndpointCtx`] built by
-//! [`withEndpointCtx`] from a process state; the xl.meta and object-info stems still read the three remaining facts
-//! (release stamp, max versions, metadata decrypter) through the `ServerEnv` hook (`s3lite_types::cmd::server_env`),
-//! installed once from `init_all`; the implementation is stateless and reads the live statics.
+//! [`withEndpointCtx`] from a process state. (The xl.meta writers get their stamp and version limit from the drive host,
+//! `XlStorageHost::xl_meta_settings`, and the object-info stems their decrypter as a parameter, `MetaDecrypter`.)
 #![allow(unused, dead_code)] #![warn(unused_must_use)]
 use crate::cmd::*;
 use super::lower::*;
-use s3lite_types::cmd::server_env::{ServerEnv, SetServerEnv};
 use s3lite_kernel::domain::kernel::set::StringSet;
 use std::sync::atomic::Ordering;
 
@@ -25,17 +23,3 @@ pub fn withEndpointCtx<R>(app: &AppState, f: impl FnOnce(&EndpointCtx) -> R) -> 
     f(&ctx)
 }
 
-struct RootServerEnv {
-    app: &'static AppState,
-}
-
-impl ServerEnv for RootServerEnv {
-    fn decrypt_object_meta(&self, oi: &ObjectInfo, ssec_key: &[u8], base_key: &str, input: Vec<u8>) -> anyhow::Result<Vec<u8>> {
-        decryptObjectMetaNoHeader(oi, ssec_key, base_key, input)
-    }
-}
-
-/// Hands the given process state to `s3lite-types`; false when an environment was installed before.
-pub fn install_server_env(app: &'static AppState) -> bool {
-    SetServerEnv(Box::leak(Box::new(RootServerEnv { app })))
-}

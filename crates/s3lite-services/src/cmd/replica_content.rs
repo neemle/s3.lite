@@ -188,7 +188,7 @@ impl erasureObjects {
                 break;
             }
         }
-        let incoming = fi.ToObjectInfo(bucket, object, opts.Versioned || opts.VersionSuspended);
+        let incoming = fi.ToObjectInfo(self.deps.cfg, bucket, object, opts.Versioned || opts.VersionSuspended);
         let guard: replicaContentGuardFn = match opts.replicaContentGuard.clone() {
             Some(g) => g,
             None => {

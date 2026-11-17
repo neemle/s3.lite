@@ -182,7 +182,7 @@ pub fn deleteAllApproved(history: &[deleteAllVersion], approved: &[ObjectInfo]) 
         return false;
     }
     for (i, v) in history.iter().enumerate() {
-        let got = v.copies[0].fi.ToObjectInfo("", "", false);
+        let got = v.copies[0].fi.ToObjectInfo(&s3lite_types::cmd::NoDecrypter, "", "", false);
         let want = &approved[i];
         if v.id != deleteAllVersionID(&want.VersionID) || got.ModTime != want.ModTime ||
             got.DeleteMarker != want.DeleteMarker || got.ETag != want.ETag || got.Size != want.Size {

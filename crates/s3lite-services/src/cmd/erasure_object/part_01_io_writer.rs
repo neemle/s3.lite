@@ -148,7 +148,7 @@ impl erasureObjects {
             }
 
             if dstOpts.ReplicaLockReconcile {
-                let mut stored = fi.ToObjectInfo(dstBucket, dstObject, dstOpts.Versioned || dstOpts.VersionSuspended);
+                let mut stored = fi.ToObjectInfo(self.deps.cfg, dstBucket, dstObject, dstOpts.Versioned || dstOpts.VersionSuspended);
                 if srcInfo.versionOnly || dstOpts.replicaObjectInfo.is_some() {
                     // fi describes the source of the new reference, not the version
                     // being replaced. A pooled lookup also preserves protection merged
@@ -250,7 +250,7 @@ impl erasureObjects {
                 return Err(toObjectErr(err, &[srcBucket, srcObject]));
             }
 
-            Ok(fi.ToObjectInfo(srcBucket, srcObject, srcOpts.Versioned || srcOpts.VersionSuspended))
+            Ok(fi.ToObjectInfo(self.deps.cfg, srcBucket, srcObject, srcOpts.Versioned || srcOpts.VersionSuspended))
         }.await;
         if let Some((lk, lkctx)) = held {
             lk.Unlock(lkctx);
@@ -300,7 +300,7 @@ impl erasureObjects {
                 Err(err) => return Err(toObjectErr(err, &[bucket, object])),
             };
 
-            let objInfo = fi.ToObjectInfo(bucket, object, opts.Versioned || opts.VersionSuspended);
+            let objInfo = fi.ToObjectInfo(self.deps.cfg, bucket, object, opts.Versioned || opts.VersionSuspended);
             if objInfo.DeleteMarker {
                 if opts.VersionID.is_empty() {
                     // Go also returns &GetObjectReader{ObjInfo: objInfo}: the info rides on the error

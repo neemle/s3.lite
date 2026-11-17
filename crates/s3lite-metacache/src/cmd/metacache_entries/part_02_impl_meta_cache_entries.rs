@@ -226,7 +226,7 @@ impl metaCacheEntriesSorted {
                         continue;
                     }
                     let versioned = vcfg.as_ref().is_some_and(|v| v.Versioned(&entry.name));
-                    versions.push(version.ToObjectInfo(bucket, &entry.name, versioned));
+                    versions.push(version.ToObjectInfo(host.decrypter(), bucket, &entry.name, versioned));
                 }
 
                 continue;
@@ -293,7 +293,7 @@ impl metaCacheEntriesSorted {
                 if let Ok(fi) = fi
                     && fi.VersionPurgeStatus().Empty() {
                         let versioned = vcfg.as_ref().is_some_and(|v| v.Versioned(&entry.name));
-                        objects.push(fi.ToObjectInfo(bucket, &entry.name, versioned));
+                        objects.push(fi.ToObjectInfo(host.decrypter(), bucket, &entry.name, versioned));
                     }
                 continue;
             }

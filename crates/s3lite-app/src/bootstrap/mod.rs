@@ -16,7 +16,6 @@ use crate::cmd::App;
 pub fn init_all(app: App) {
     install_process_hooks();
     install_log_sinks();
-    install_envs(app);
     run_package_inits(app);
 }
 
@@ -55,14 +54,6 @@ fn install_log_sinks() {
     internal::hash::SetLogIfHook(|err| internal::logger::Error("%s", &[&format!("hash: {err:#}")]));
     // s3lite-logger cannot see the HTTP layer: hand it the deployment ID, source IP and response statistics readers.
     internal::logger::install_hooks();
-}
-
-/// The environments of the library crates (adapters of their ports) that read the process-wide state.
-fn install_envs(app: App) {
-    // s3lite-types (server state), s3lite-rpc-client (transport, grid), s3lite-metacache (debug switch, object layer,
-    // bucket config), s3lite-xl-storage (drive config, trace bus, walker) and s3lite-erasure (drive timeout, storage
-    // adapters, tracker store) read the statics of s3lite-services: installed by the crate that owns the statics.
-    s3lite_services::envs::install_lower_envs(app);
 }
 
 /// The Go `init()` of every package and of the `cmd` files, in the order Go runs them.

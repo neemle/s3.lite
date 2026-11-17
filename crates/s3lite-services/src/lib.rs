@@ -37,10 +37,9 @@
 //!
 //! # Environment and back edges
 //! None of the services reaches into the root crate: the 957 references into `globals` and the ~100 other symbols that
-//! used to live in inbound stems were resolved by moving the symbol or the stem down. The one hook that remains is the
-//! installation of the lower crates' environments ([`envs::install_lower_envs`], called from the root `bootstrap::init_all`):
-//! the `*Env` traits of `s3lite-types`, `s3lite-rpc-client`, `s3lite-metacache`, `s3lite-xl-storage` and
-//! `s3lite-erasure` read the statics of this crate, so the installers live here too.
+//! used to live in inbound stems were resolved by moving the symbol or the stem down. The lower crates get what they
+//! read from the server as explicit hosts and parameters (`ObjectLayerDeps`, `XlStorageHost`, `MetacacheHost`,
+//! `MetaDecrypter`); nothing is installed process-wide.
 //!
 //! # Facades
 //! None: the root package has no facade modules since W7. The binary and the integration tests import this crate's

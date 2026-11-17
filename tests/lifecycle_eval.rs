@@ -54,7 +54,7 @@ fn versions(vs: &[V]) -> Vec<ObjectInfo> {
         if v.tags != "" {
             fi.Metadata.insert("X-Amz-Tagging".into(), v.tags.into());
         }
-        out.push(fi.ToObjectInfo("bkt", v.name, true));
+        out.push(fi.ToObjectInfo(&s3lite_types::cmd::NoDecrypter, "bkt", v.name, true));
     }
     out
 }

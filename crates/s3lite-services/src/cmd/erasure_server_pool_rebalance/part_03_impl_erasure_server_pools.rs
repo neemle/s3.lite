@@ -92,7 +92,7 @@ impl erasureServerPools {
                         let mut history = history.lock().await;
                         history.loadTier(&ctx, &z, &bucket, &object).await;
                         let versioned = vc.as_ref().as_ref().is_some_and(|vc| vc.Versioned(&object));
-                        let objInfo = fi.ToObjectInfo(&bucket, &object, versioned);
+                        let objInfo = fi.ToObjectInfo(z.deps.cfg, &bucket, &object, versioned);
 
                         let evt = evalActionFromLifecycle(&ctx, lc.clone(), (*lr).clone(), rcfg.as_ref().as_ref(), objInfo.clone()).await;
                         if evt.Action.DeleteRestored() {

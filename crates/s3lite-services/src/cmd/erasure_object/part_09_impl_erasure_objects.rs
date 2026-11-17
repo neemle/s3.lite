@@ -100,7 +100,7 @@ impl erasureObjects {
                 opts.VersionID = fi.VersionID.clone();
             }
 
-            let mut objInfo = fi.ToObjectInfo(bucket, object, opts.Versioned || opts.VersionSuspended);
+            let mut objInfo = fi.ToObjectInfo(self.deps.cfg, bucket, object, opts.Versioned || opts.VersionSuspended);
             if let Some(f) = &opts.EvalMetadataFn {
                 let (updated, _, evalErr) = f(std::mem::take(&mut objInfo), None).await;
                 objInfo = updated;
@@ -116,7 +116,7 @@ impl erasureObjects {
                 return Err(toObjectErr(err, &[bucket, object]));
             }
 
-            Ok(fi.ToObjectInfo(bucket, object, opts.Versioned || opts.VersionSuspended))
+            Ok(fi.ToObjectInfo(self.deps.cfg, bucket, object, opts.Versioned || opts.VersionSuspended))
         }.await;
         if let Some((lk, lkctx)) = held {
             lk.Unlock(lkctx);
@@ -198,7 +198,7 @@ impl erasureObjects {
                 return Err(toObjectErr(err, &[bucket, object]));
             }
 
-            Ok(fi.ToObjectInfo(bucket, object, opts.Versioned || opts.VersionSuspended))
+            Ok(fi.ToObjectInfo(self.deps.cfg, bucket, object, opts.Versioned || opts.VersionSuspended))
         }.await;
         if let Some((lk, lkctx)) = held {
             lk.Unlock(lkctx);
@@ -301,7 +301,7 @@ impl erasureObjects {
                     Err(err) => return Err(toObjectErr(err, &[bucket, object])),
                 }
             }
-            let traceFn = self.deps.ilm.lifecycle_sys.trace(fi.ToObjectInfo(bucket, object, opts.Versioned || opts.VersionSuspended));
+            let traceFn = self.deps.ilm.lifecycle_sys.trace(fi.ToObjectInfo(self.deps.cfg, bucket, object, opts.Versioned || opts.VersionSuspended));
 
             let destObj = match genTransitionObjName(bucket) {
                 Ok(d) => d,
@@ -372,7 +372,7 @@ impl erasureObjects {
                 break;
             }
 
-            let objInfo = fi.ToObjectInfo(bucket, object, opts.Versioned || opts.VersionSuspended);
+            let objInfo = fi.ToObjectInfo(self.deps.cfg, bucket, object, opts.Versioned || opts.VersionSuspended);
             sendEventTo(self.deps.app, eventArgs {
                 EventName: eventName,
                 BucketName: bucket.to_string(),

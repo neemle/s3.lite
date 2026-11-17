@@ -193,7 +193,7 @@ impl erasureServerPools {
         let mut all: Vec<PoolObjInfo> = Vec::new();
         for (pool, versions) in poolVersions.iter().enumerate() {
             for fi in versions {
-                all.push(PoolObjInfo { Index: pool, ObjInfo: fi.ToObjectInfo(bucket, object, versioned), ..Default::default() });
+                all.push(PoolObjInfo { Index: pool, ObjInfo: fi.ToObjectInfo(self.deps.cfg, bucket, object, versioned), ..Default::default() });
             }
         }
         // Each pool lists its versions newest first. On equal times the lower

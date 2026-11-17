@@ -73,6 +73,11 @@ pub trait MetacacheHost: Send + Sync + 'static {
     async fn bucket_versioning(&self, bucket: &str) -> Option<versioning::Versioning> {
         None
     }
+    /// Opens the sealed part checksums of the encrypted objects the listing converts (`ToObjectInfo`); default: opens
+    /// nothing, the checksum of an encrypted object stays sealed.
+    fn decrypter(&self) -> &dyn s3lite_types::cmd::MetaDecrypter {
+        &s3lite_types::cmd::NoDecrypter
+    }
     /// `triggerExpiryAndRepl`: applies lifecycle expiry and replication healing to a listed entry; true when the entry
     /// must be skipped (the listing is not versioned and the object is expired).
     fn trigger_expiry_and_repl(&self, ctx: &Ctx, o: &listPathOptions, entry: &mut metaCacheEntry) -> bool {

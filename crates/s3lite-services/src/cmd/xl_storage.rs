@@ -157,7 +157,7 @@ pub async fn xlStorageNSScanner(app: &'static AppState, s: &Arc<xlStorage>, ctx:
         let versioned = vcfg.as_ref().is_some_and(|v| v.Versioned(&item.objectPath()));
         let mut objInfos: Vec<ObjectInfo> = Vec::with_capacity(fivs.Versions.len());
         for (i, fi) in fivs.Versions.iter().enumerate() {
-            objInfos.push(fi.ToObjectInfo(&item.bucket, &item.objectPath(), versioned));
+            objInfos.push(fi.ToObjectInfo(&svc.app.cfg, &item.bucket, &item.objectPath(), versioned));
         }
         let mut sizeS = sizeSummary::default();
         for tier in app.tiers.tier_config_mgr.ListTiers() {
@@ -205,7 +205,7 @@ pub async fn xlStorageNSScanner(app: &'static AppState, s: &Arc<xlStorage>, ctx:
 
         // apply tier sweep action on free versions
         for freeVer in fivs.FreeVersions.iter() {
-            let oi = freeVer.ToObjectInfo(&item.bucket, &item.objectPath(), versioned);
+            let oi = freeVer.ToObjectInfo(&svc.app.cfg, &item.bucket, &item.objectPath(), versioned);
             let done = svc.scanner.scanner_metrics.time(scannerMetricTierObjSweep);
             if let Some(es) = app.ilm.expiry_state.read().as_ref() {
                 es.enqueueFreeVersion(oi);

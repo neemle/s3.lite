@@ -106,15 +106,16 @@ impl FileInfo {
             correctIndexes
     }
 
-    // ToObjectInfo - Converts metadata to object info. An SSE-C object keeps its part checksums sealed (the customer
-    // key is not known here): use `ToObjectInfoWithKey` when the caller has it, or `decryptPartsChecksums(headers)`.
-    pub fn ToObjectInfo(&self, bucket: &str, object: &str, versioned: bool) -> ObjectInfo {
-        self.ToObjectInfoWithKey(bucket, object, versioned, &[])
+    // ToObjectInfo - Converts metadata to object info; `dec` opens the sealed part checksums of an encrypted object. An
+    // SSE-C object keeps its part checksums sealed (the customer key is not known here): use `ToObjectInfoWithKey` when
+    // the caller has it, or `decryptPartsChecksums(headers)`.
+    pub fn ToObjectInfo(&self, dec: &dyn MetaDecrypter, bucket: &str, object: &str, versioned: bool) -> ObjectInfo {
+        self.ToObjectInfoWithKey(dec, bucket, object, versioned, &[])
     }
 
     // ToObjectInfoWithKey is ToObjectInfo for a caller that holds the SSE-C customer key `ssecKey`: the part checksums
     // of an SSE-C object are decrypted with it instead of being dropped.
-    pub fn ToObjectInfoWithKey(&self, bucket: &str, object: &str, versioned: bool, ssecKey: &[u8]) -> ObjectInfo {
+    pub fn ToObjectInfoWithKey(&self, dec: &dyn MetaDecrypter, bucket: &str, object: &str, versioned: bool, ssecKey: &[u8]) -> ObjectInfo {
         let fi = self;
         let md = |k: &str| -> String { fi.Metadata.get(k).cloned().unwrap_or_default() };
         let object = decodeDirObject(object);
@@ -203,7 +204,7 @@ impl FileInfo {
                 objInfo.RestoreExpires = restoreStatus.Expiry().0;
             }
         objInfo.Checksum = fi.Checksum.clone().unwrap_or_default();
-        objInfo.decryptStoredPartsChecksumsWith(ssecKey);
+        objInfo.decryptStoredPartsChecksumsWith(dec, ssecKey);
         objInfo.Inlined = fi.InlineData();
         // Success.
         objInfo

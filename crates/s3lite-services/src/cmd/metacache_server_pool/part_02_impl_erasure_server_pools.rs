@@ -289,7 +289,7 @@ pub fn triggerExpiryAndRepl(app: &'static AppState, ctx: &Ctx, o: &listPathOptio
     // for regular ListObjects() call only.
     if !o.Versioned && !o.V1 {
         let Ok(fi) = obj.fileInfo(&o.Bucket) else { return skip };
-        let objInfo = fi.ToObjectInfo(&o.Bucket, &obj.name, versioned);
+        let objInfo = fi.ToObjectInfo(&app.cfg, &o.Bucket, &obj.name, versioned);
         if let Some(lc) = &o.Lifecycle {
             let act = triggerBlockOn(evalActionFromLifecycle(ctx, (**lc).clone(), o.Retention.clone(), o.Replication.Config.as_ref(), objInfo)).Action;
             skip = act.Delete() && !act.DeleteRestored();
@@ -300,7 +300,7 @@ pub fn triggerExpiryAndRepl(app: &'static AppState, ctx: &Ctx, o: &listPathOptio
 
     // Expire all versions if needed, if not attempt to queue for replication.
     for version in fiv.Versions.iter() {
-        let objInfo = version.ToObjectInfo(&o.Bucket, &obj.name, versioned);
+        let objInfo = version.ToObjectInfo(&app.cfg, &o.Bucket, &obj.name, versioned);
 
         if let Some(lc) = &o.Lifecycle {
             let evt = triggerBlockOn(evalActionFromLifecycle(ctx, (**lc).clone(), o.Retention.clone(), o.Replication.Config.as_ref(), objInfo.clone()));

@@ -362,7 +362,7 @@ impl erasureObjects {
             Ok(v) => v,
             Err(err) => return (ObjectInfo::default(), Some(toObjectErr(err, &[bucket, object]))),
         };
-        let objInfo = fi.ToObjectInfo(bucket, object, opts.Versioned || opts.VersionSuspended);
+        let objInfo = fi.ToObjectInfo(self.deps.cfg, bucket, object, opts.Versioned || opts.VersionSuspended);
         if fi.Deleted {
             if opts.VersionID.is_empty() || opts.DeleteMarker {
                 return (objInfo, Some(toObjectErr(anyhow::Error::new(StorageError::FileNotFound), &[bucket, object])));
@@ -384,7 +384,7 @@ impl erasureObjects {
 
         let wquorum = fi.WriteQuorum(self.defaultWQuorum() as isize);
 
-        objInfo = fi.ToObjectInfo(bucket, object, opts.Versioned || opts.VersionSuspended);
+        objInfo = fi.ToObjectInfo(self.deps.cfg, bucket, object, opts.Versioned || opts.VersionSuspended);
         if !fi.VersionPurgeStatus().Empty() && !opts.VersionID.is_empty() {
             // Make sure to return object info to provide extra information.
             return (objInfo, wquorum, Some(toObjectErr(anyhow::Error::new(RequestError::MethodNotAllowed), &[bucket, object])));

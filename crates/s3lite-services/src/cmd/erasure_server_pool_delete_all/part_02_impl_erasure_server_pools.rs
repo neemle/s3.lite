@@ -93,7 +93,7 @@ impl erasureServerPools {
                 r.Latest = approved[0].clone();
             } else {
                 let vc = self.deps.buckets.bucket_versioning_sys.Get(bucket).await.ok();
-                r.Latest = history[0].copies[0].fi.ToObjectInfo(bucket, object, vc.as_ref().is_some_and(|vc| vc.Versioned(&name)));
+                r.Latest = history[0].copies[0].fi.ToObjectInfo(&NoDecrypter, bucket, object, vc.as_ref().is_some_and(|vc| vc.Versioned(&name)));
             }
             r.Latest.Bucket = bucket.to_string();
             r.Latest.Name = name.clone();
@@ -182,7 +182,7 @@ impl deleteAllWritesAdd for Option<deleteAllWrites> {
             return;
         }
         w.seen.insert(key, true);
-        w.versions.push(fi.ToObjectInfo(&w.bucket, &w.name, true));
+        w.versions.push(fi.ToObjectInfo(&NoDecrypter, &w.bucket, &w.name, true));
     }
 }
 
@@ -194,7 +194,7 @@ pub fn deleteAllRefuses(ctx: &Ctx, bucket: &str, object: &str, fi: &FileInfo, lo
     if fi.deleteAllTierRefuses() {
         return Err(anyhow::Error::new(DeleteAllError::DeleteAllTiered));
     }
-    if lockEnabled && enforceRetentionForDeletion(ctx, &fi.ToObjectInfo(bucket, object, true)) {
+    if lockEnabled && enforceRetentionForDeletion(ctx, &fi.ToObjectInfo(&NoDecrypter, bucket, object, true)) {
         return Err(Error::new(ObjectLocked { Bucket: bucket.to_string(), Object: decodeDirObject(object), VersionID: deleteAllVersionID(&fi.VersionID), ..Default::default() }));
     }
     Ok(())

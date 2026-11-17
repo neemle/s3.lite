@@ -143,7 +143,7 @@ impl erasureObjects {
                     };
                 }
 
-                result.ObjectSize = match latestMeta.ToObjectInfo(bucket, object, true).GetActualSize() {
+                result.ObjectSize = match latestMeta.ToObjectInfo(self.deps.cfg, bucket, object, true).GetActualSize() {
                     Ok(sz) => sz,
                     Err(err) => return (result, Some(err)),
                 };

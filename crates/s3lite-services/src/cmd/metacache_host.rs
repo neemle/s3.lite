@@ -28,6 +28,10 @@ impl MetacacheHost for RootMetacacheHost {
         self.app.rt.sys_dirs()
     }
 
+    fn decrypter(&self) -> &dyn s3lite_types::cmd::MetaDecrypter {
+        &self.app.cfg
+    }
+
     fn debug_log(&self) -> bool {
         *serverDebugLog
     }

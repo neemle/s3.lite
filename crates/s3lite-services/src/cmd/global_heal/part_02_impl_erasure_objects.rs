@@ -291,7 +291,7 @@ impl erasureObjects {
                                 return false;
                             }
                             let versioned = vc.is_some() && vc.as_ref().unwrap().Versioned(&object);
-                            let objInfo = fi.ToObjectInfo(&bucket, &object, versioned);
+                            let objInfo = fi.ToObjectInfo(&app.cfg, &bucket, &object, versioned);
 
                             let evt = evalActionFromLifecycle(&ctx, (**lc.as_ref().unwrap()).clone(), lr, rcfg.as_deref(), objInfo.clone()).await;
                             if evt.Action.DeleteRestored() { // if restored copy has expired,delete it synchronously

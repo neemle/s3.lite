@@ -180,7 +180,7 @@ impl erasureObjects {
                 Ok(g) if !g.split && !g.fi.Deleted && lc.is_some() => g,
                 _ => return Err(anyhow::Error::new(LifecycleError::LifecycleNotApplicable)),
             };
-            if !restoredCopyExpires(&GlobalContext, lc.as_ref().unwrap(), rcfg.clone(), replcfg.as_ref(), &r#gen.fi.ToObjectInfo(bucket, object, opts.Versioned || opts.VersionSuspended)).await {
+            if !restoredCopyExpires(&GlobalContext, lc.as_ref().unwrap(), rcfg.clone(), replcfg.as_ref(), &r#gen.fi.ToObjectInfo(self.deps.cfg, bucket, object, opts.Versioned || opts.VersionSuspended)).await {
                 return Err(anyhow::Error::new(LifecycleError::LifecycleNotApplicable));
             }
         }
@@ -348,7 +348,7 @@ impl erasureObjects {
                 if let Err(err) = self.deleteObjectVersion(bucket, object, &fi, opts.DeleteMarker, false).await {
                     return Err(toObjectErr(err, &[bucket, object]));
                 }
-                let mut oi = fi.ToObjectInfo(bucket, object, opts.Versioned || opts.VersionSuspended);
+                let mut oi = fi.ToObjectInfo(self.deps.cfg, bucket, object, opts.Versioned || opts.VersionSuspended);
                 oi.replicationDecision = goi.replicationDecision.clone();
                 return Ok(oi);
             }
@@ -373,7 +373,7 @@ impl erasureObjects {
                 return Err(toObjectErr(err, &[bucket, object]));
             }
 
-            let mut oi = dfi.ToObjectInfo(bucket, object, opts.Versioned || opts.VersionSuspended);
+            let mut oi = dfi.ToObjectInfo(self.deps.cfg, bucket, object, opts.Versioned || opts.VersionSuspended);
             if purge {
                 // Preserve the DELETE response's identity without reusing it as a disk
                 // instruction to create a marker. The lookup also exposes a data
