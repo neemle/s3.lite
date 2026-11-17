@@ -12,7 +12,7 @@ pub enum IamError {
     NoSuchUser,
     /// error returned by IAM when a use a builtin IDP command when they could mean
     /// to use a LDAP command.
-    #[error("Specified user does not exist. If you meant a user in LDAP please use command under `mc idp ldap`")]
+    #[error("Specified user does not exist. If you meant a user in LDAP use the LDAP user calls of the admin API")]
     NoSuchUserLDAPWarn,
     /// error returned when service account is not found
     #[error("Specified service account does not exist")]

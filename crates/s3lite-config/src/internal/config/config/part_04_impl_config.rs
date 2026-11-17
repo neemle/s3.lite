@@ -167,8 +167,8 @@ impl Config {
                 }
                 if invalidKV.len() > 0 {
                     return Err(Errorf(format!(
-                        "found invalid keys ({}) for '{}:{}' sub-system, use 'mc admin config reset mys3lite {}:{}' to fix invalid keys",
-                        invalidKeyNames(&invalidKV), subSys, tgt, subSys, tgt)).into());
+                        "found invalid keys ({}) for '{}:{}' sub-system, reset that sub-system through the admin API to fix invalid keys",
+                        invalidKeyNames(&invalidKV), subSys, tgt)).into());
                 }
             }
         }

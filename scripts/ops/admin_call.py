@@ -1,5 +1,5 @@
 """Signed (SigV4, service s3) admin API call: admin_call.py <base-url> <access> <secret> <METHOD> <path+query> [--wait-ready]
-Used for `service restart` / `service stop` parity checks (mc admin service restart -> POST /minio/admin/v3/service?action=restart)."""
+Used for `service restart` / `service stop` parity checks (POST <admin path>?action=restart)."""
 import sys, time, requests, urllib3
 from botocore.auth import SigV4Auth
 from botocore.awsrequest import AWSRequest

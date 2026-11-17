@@ -36,7 +36,7 @@ pub fn CheckValidKeys(subSys: &str, kv: &KVS, validKVS: &KVS, deprecatedKeys: &[
     }
     if nkv.len() > 0 {
         return Err(Errorf(format!(
-            "found invalid keys ({}) for '{}' sub-system, use 'mc admin config reset mys3lite {}' to fix invalid keys", invalidKeyNames(&nkv), subSys, subSys)).into());
+            "found invalid keys ({}) for '{}' sub-system, reset that sub-system through the admin API to fix invalid keys", invalidKeyNames(&nkv), subSys)).into());
     }
     Ok(())
 }

@@ -113,7 +113,7 @@ pub async fn healFreshDisk(ctx: &Ctx, z: &erasureServerPools, endpoint: Endpoint
         }
     };
 
-    healingLogEvent(ctx, &format!("Healing drive '{endpoint}' - 'mc admin heal alias/ --verbose' to check the current status."), &[]);
+    healingLogEvent(ctx, &format!("Healing drive '{endpoint}' - the heal status of the admin API shows the progress."), &[]);
 
     let mut buckets = z.ListBuckets(ctx, BucketOptions::default()).await.unwrap_or_default();
     // Buckets data are dispersed in multiple pools/sets, make

@@ -83,10 +83,6 @@ pub fn printStartupMessage(app: App, apiEndpoints: Vec<String>, err: Option<Erro
     // Prints credential, region and browser access.
     printServerCommonMsg(app, strippedAPIEndpoints.clone());
 
-    // Prints `mc` cli configuration message chooses
-    // first endpoint as default.
-    printCLIAccessMsg(app, &strippedAPIEndpoints[0], "mys3lite");
-
     // Prints documentation message.
     printObjectAPIMsg();
     if app.rt.is_dist_erasure.load(Ordering::SeqCst) {
@@ -207,21 +203,4 @@ pub fn printEventNotifiers(app: App) {
     }
 
     logger::Startup(&(arnMsg + "\n"), &[]);
-}
-
-// Prints startup message for command line access. Prints link to our documentation
-// and custom platform specific message.
-pub fn printCLIAccessMsg(app: App, endPoint: &str, alias: &str) {
-    // Get saved credentials.
-    let cred = app.iam.active_cred.read().clone();
-
-    const mcQuickStartGuide: &str = "https://s3.lite/docs/reference/s3.lite-mc/#quickstart";
-
-    // Configure mc and print platform-specific connection information.
-    if color::IsTerminal() && (!app.rt.server_ctxt.read().Anonymous && app.cfg.api_config.permitRootAccess()) {
-        logger::Startup(&(color::Blue("\nCLI: ") + mcQuickStartGuide), &[]);
-        let mcMessage = format!("$ mc alias set '{}' '{}' '{}' '{}'", alias,
-            endPoint, cred.AccessKey, cred.SecretKey);
-        logger::Startup(&sprintf_s(&getFormatStr(mcMessage.len(), 3), &mcMessage), &[]);
-    }
 }

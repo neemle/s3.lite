@@ -1539,7 +1539,7 @@ pub static errorCodes: LazyLock<errorCodeMap> = LazyLock::new(|| {
     });
     m.insert(ErrAdminNoSuchUserLDAPWarn, APIError {
         Code: "XMinioAdminNoSuchUser".to_string(),
-        Description: "The specified user does not exist. If you meant a user in LDAP, use `mc idp ldap`".to_string(),
+        Description: "The specified user does not exist. If you meant a user in LDAP, use the LDAP user calls of the admin API".to_string(),
         HTTPStatusCode: http::StatusNotFound,
         ..Default::default()
     });

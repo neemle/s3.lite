@@ -163,7 +163,7 @@ impl NotificationSys {
     // 'freeze' is 'false' would resume all S3 API calls again.
     // NOTE: once a tenant is frozen either two things needs to
     // happen before resuming normal operations.
-    //   - Server needs to be restarted 'mc admin service restart'
+    //   - Server needs to be restarted through the admin API
     //   - 'freeze' should be set to 'false' for this call
     //     to resume normal operations.
     pub async fn ServiceFreeze(&self, ctx: &Ctx, freeze: bool) -> Vec<NotificationPeerErr> {

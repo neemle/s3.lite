@@ -52,7 +52,7 @@ pub fn logOnceIf(ctx: &Ctx, err: Option<&Error>, id: &str, errKind: &[&str]) {
 
 // ErrTargetsOffline - Indicates single/multiple target failures.
 pub fn ErrTargetsOffline() -> Error {
-    anyhow!("one or more targets are offline. Please use `mc admin info --json` to check the offline targets")
+    anyhow!("one or more targets are offline. Check the server info of the admin API for the offline targets")
 }
 
 // TestSubSysNotificationTargets - tests notification targets of given subsystem

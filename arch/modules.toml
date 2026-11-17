@@ -200,7 +200,7 @@ modules = [
 [crates.s3lite-madmin]
 zone = "domain"
 cargo = "s3lite-madmin"
-description = "admin wire DTOs only (JSON tags are a contract with mc admin); the madmin client lives in the same crate (crates/s3lite-madmin)"
+description = "peer-wire and admin DTOs of the management API plus the legacy site-replication admin client (to be pruned and renamed, spec c1768e2b)"
 modules = [
   "madmin",
 ]
