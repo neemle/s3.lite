@@ -159,10 +159,8 @@ fn parsePassivePorts(s: &str) -> Option<std::ops::RangeInclusive<u16>> {
     (lo <= hi).then_some(lo..=hi)
 }
 
-// the control connection listens on every interface (dual stack when IPv6 is available)
+// the control connection listens on every IPv4 interface: libunftp builds the PASV reply from the local address of the
+// connection and ends the control connection when that address is IPv6 (a `[::]` socket reports IPv4 clients as such)
 fn listenAddress(port: i32) -> String {
-    if std::net::TcpListener::bind(("::", port as u16)).is_ok() {
-        return format!("[::]:{port}");
-    }
     format!("0.0.0.0:{port}")
 }

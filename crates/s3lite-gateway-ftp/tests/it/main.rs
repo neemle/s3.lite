@@ -3,6 +3,7 @@
 //! SFTP server / listener tests.
 mod fixture;
 mod ftp_driver;
+mod ftp_server;
 mod s3stub;
 mod sftp_auth;
 mod sftp_driver;
