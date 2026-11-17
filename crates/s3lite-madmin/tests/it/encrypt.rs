@@ -15,7 +15,7 @@ fn every_algorithm_round_trips_and_labels_the_stream() {
         assert_eq!(sealed[32], id);
         assert!(IsEncrypted(&sealed));
         assert!(sealed.len() > data.len() + 41);
-        assert_eq!(DecryptData(PASSWORD, &sealed[..]).unwrap(), data, "{:?}", alg);
+        assert_eq!(DecryptData(PASSWORD, &sealed[..]).unwrap(), data, "{alg:?}");
     }
 }
 
@@ -48,7 +48,7 @@ fn a_wrong_password_or_tampered_data_is_malicious() {
     let sealed = EncryptDataWith(AlgorithmPBKDF2AESGCM, PASSWORD, b"secret payload").unwrap();
     let wrong = DecryptData("other password", &sealed[..]).unwrap_err();
     assert_eq!(wrong.to_string(), ErrMaliciousData().to_string());
-    let mut flipped = sealed.clone();
+    let mut flipped = sealed;
     let last = flipped.len() - 1;
     flipped[last] ^= 1;
     assert_eq!(DecryptData(PASSWORD, &flipped[..]).unwrap_err().to_string(), ErrMaliciousData().to_string());
@@ -59,7 +59,7 @@ fn headers_are_validated() {
     let sealed = EncryptDataWith(AlgorithmChaCha20Poly1305, PASSWORD, b"p").unwrap();
     for cut in [0, 10, 32, 33, 40] {
         let err = DecryptData(PASSWORD, &sealed[..cut]).unwrap_err();
-        assert_eq!(err.to_string(), ErrUnexpectedHeader().to_string(), "cut at {}", cut);
+        assert_eq!(err.to_string(), ErrUnexpectedHeader().to_string(), "cut at {cut}");
     }
     let mut bad_id = sealed.clone();
     bad_id[32] = 0x7f;

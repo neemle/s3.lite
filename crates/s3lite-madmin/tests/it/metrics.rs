@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::time::{Duration, SystemTime};
 
 fn at(s: &str) -> Timestamp {
-    serde_json::from_str(&format!("\"{}\"", s)).unwrap()
+    serde_json::from_str(&format!("\"{s}\"")).unwrap()
 }
 
 fn ta(count: u64, acc: u64, min: u64, max: u64, bytes: u64) -> TimedAction {
@@ -179,7 +179,7 @@ fn net_mem_and_cpu_metrics_merge() {
     let cpu = |u: f64, load: f64, count: i32, with: bool| CPUMetrics {
         CollectedAt: at("2024-01-01T00:00:00Z"),
         TimesStat: with.then(|| times(u)),
-        LoadStat: with.then(|| AvgStat { Load1: load, Load5: load, Load15: load }),
+        LoadStat: with.then_some(AvgStat { Load1: load, Load5: load, Load15: load }),
         CPUCount: count,
     };
     let mut c = cpu(0.0, 0.0, 0, false);
@@ -313,5 +313,5 @@ fn metrics_options_are_plain_values() {
     let o = MetricsOptions { Type: MetricsAll, N: 3, Interval: Duration::from_secs(1), ByHost: true, ..Default::default() };
     assert_eq!(o.clone(), o);
     assert_ne!(o, MetricsOptions::default());
-    assert!(format!("{:?}", o).contains("ByHost"));
+    assert!(format!("{o:?}").contains("ByHost"));
 }

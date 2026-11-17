@@ -25,7 +25,7 @@ fn sha256_hex(b: &[u8]) -> String {
 
 fn auth_ok(r: &Req, payload_sha: &str) {
     let a = r.header("authorization").expect("authorization");
-    assert!(a.starts_with(&format!("AWS4-HMAC-SHA256 Credential={}/", AK)), "{}", a);
+    assert!(a.starts_with(&format!("AWS4-HMAC-SHA256 Credential={AK}/")), "{}", a);
     assert!(a.contains("/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date"), "{}", a);
     assert!(a.contains(", Signature="), "{}", a);
     assert_eq!(r.header("x-amz-content-sha256"), Some(payload_sha));

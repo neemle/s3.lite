@@ -1,5 +1,5 @@
 //! Integration tests of s3lite-madmin: public contract only (`s3lite_madmin::*`).
-#![allow(clippy::cognitive_complexity)] // assertion tables: every assert! macro counts as a branch
+#![expect(clippy::cognitive_complexity, reason = "assertion tables: every assert! macro counts as a branch")]
 mod client;
 mod collectors;
 mod dto_roundtrip;

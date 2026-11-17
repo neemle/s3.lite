@@ -4,7 +4,7 @@ use super::*;
 fn stream() -> EncryptedStream {
     let w = NewWriter(Vec::<u8>::new());
     EncryptedStream {
-        inner: Arc::new(parking_lot::Mutex::new(EncStreamInner { writer: w.inner.clone(), name: "s".into(), extra: Vec::new(), closed: false })),
+        inner: Arc::new(parking_lot::Mutex::new(EncStreamInner { writer: w.inner, name: "s".into(), extra: Vec::new(), closed: false })),
     }
 }
 

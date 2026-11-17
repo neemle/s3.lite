@@ -3,7 +3,7 @@ use super::super::sysroot::{block_on, Fixture};
 use super::*;
 
 fn os_release(id: &str) -> String {
-    format!("NAME=\"Fixture Linux\"\nID={}\nVERSION_ID='12'\n# comment line\n", id)
+    format!("NAME=\"Fixture Linux\"\nID={id}\nVERSION_ID='12'\n# comment line\n")
 }
 
 #[test]

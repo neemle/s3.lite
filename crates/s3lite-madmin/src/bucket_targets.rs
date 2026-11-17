@@ -76,16 +76,16 @@ impl std::fmt::Display for ARN {
 pub fn ParseARN(s: &str) -> Result<ARN> {
     // ARN must be in the format of arn:minio:<Type>:<REGION>:<ID>:<remote-bucket>
     if !s.starts_with("arn:minio:") {
-        return Err(anyhow!("Invalid ARN {}", s));
+        return Err(anyhow!("Invalid ARN {s}"));
     }
 
     let tokens: Vec<&str> = s.split(':').collect();
     if tokens.len() != 6 {
-        return Err(anyhow!("Invalid ARN {}", s));
+        return Err(anyhow!("Invalid ARN {s}"));
     }
 
     if tokens[4] == "" || tokens[5] == "" {
-        return Err(anyhow!("Invalid ARN {}", s));
+        return Err(anyhow!("Invalid ARN {s}"));
     }
 
     Ok(ARN {

@@ -123,7 +123,7 @@ pub struct PageFaultsStat {
 }
 
 fn proc_path(pid: i32, file: &str) -> String {
-    p(&format!("/proc/{}/{}", pid, file))
+    p(&format!("/proc/{pid}/{file}"))
 }
 
 fn read_proc(pid: i32, file: &str) -> Res<String> {
@@ -219,7 +219,7 @@ fn num_connections(pid: i32) -> usize {
     let inodes = socket_inodes(pid);
     let mut n = 0;
     for f in ["tcp", "tcp6", "udp", "udp6"] {
-        let t = std::fs::read_to_string(p(&format!("/proc/net/{}", f))).unwrap_or_default();
+        let t = std::fs::read_to_string(p(&format!("/proc/net/{f}"))).unwrap_or_default();
         n += t.lines().skip(1).filter(|l| l.split_whitespace().nth(9).is_some_and(|i| inodes.contains(i))).count();
     }
     n

@@ -21,7 +21,7 @@ mod dur_ns {
 // ---------------------------------------------------------------------------
 
 /// MaxClientPerfTimeout is the maximum duration of a client perf test.
-pub const MaxClientPerfTimeout: StdDuration = StdDuration::from_secs(5 * 60);
+pub const MaxClientPerfTimeout: StdDuration = StdDuration::from_mins(5);
 
 fn is_zero_i64(v: &i64) -> bool {
     *v == 0
@@ -115,7 +115,7 @@ impl<'de> Deserialize<'de> for TimeDurations {
 impl TimeDurations {
     /// Measure - calculate the latency metrics of the durations.
     pub fn Measure(&self) -> Timings {
-        if self.0.len() == 0 {
+        if self.0.is_empty() {
             return Timings::default();
         }
         let mut d: Vec<StdDuration> = self.0.clone();

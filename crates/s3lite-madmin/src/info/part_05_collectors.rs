@@ -50,7 +50,7 @@ fn parse_cpu_range(line: &str) -> Res<Vec<u32>> {
         let (lo, hi) = (lo.parse::<u32>(), hi.parse::<u32>());
         match (lo, hi) {
             (Ok(lo), Ok(hi)) if lo <= hi => out.extend(lo..=hi),
-            _ => return Err(format!("invalid CPU range {:?}", part)),
+            _ => return Err(format!("invalid CPU range {part:?}")),
         }
     }
     Ok(out)
@@ -68,7 +68,7 @@ fn glob_cpus() -> Vec<String> {
 
 fn read_uint_opt(path: &str) -> Res<Option<u64>> {
     match std::fs::read_to_string(p(path)) {
-        Ok(t) => t.trim().parse::<u64>().map(Some).map_err(|e| format!("strconv.ParseUint: {}", e)),
+        Ok(t) => t.trim().parse::<u64>().map(Some).map_err(|e| format!("strconv.ParseUint: {e}")),
         Err(e) if skip_missing(&e) => Ok(None),
         Err(e) => Err(go_io_err("open", path, &e)),
     }
@@ -80,8 +80,8 @@ fn sys_read(path: &str) -> Res<String> {
 }
 
 fn parse_cpufreq(dir: &str) -> Res<CPUFreqStats> {
-    let u = |f: &str| read_uint_opt(&format!("{}/{}", dir, f));
-    let s = |f: &str| sys_read(&format!("{}/{}", dir, f));
+    let u = |f: &str| read_uint_opt(&format!("{dir}/{f}"));
+    let s = |f: &str| sys_read(&format!("{dir}/{f}"));
     Ok(CPUFreqStats {
         CpuinfoCurrentFrequency: u("cpuinfo_cur_freq")?,
         CpuinfoMaximumFrequency: u("cpuinfo_max_freq")?,
@@ -101,7 +101,7 @@ fn parse_cpufreq(dir: &str) -> Res<CPUFreqStats> {
 
 /// getCPUFreqStats: one entry per online CPU; CPUs without a cpufreq directory stay zero valued (as in Go).
 pub fn getCPUFreqStats() -> Res<Vec<CPUFreqStats>> {
-    let offline = read_text(&format!("{}/offline", SYS_CPU))?;
+    let offline = read_text(&format!("{SYS_CPU}/offline"))?;
     let offline = if offline.trim().is_empty() { Vec::new() } else { parse_cpu_range(&offline)? };
     let cpus: Vec<String> = glob_cpus()
         .into_iter()
@@ -109,7 +109,7 @@ pub fn getCPUFreqStats() -> Res<Vec<CPUFreqStats>> {
         .collect();
     let mut out = vec![CPUFreqStats::default(); cpus.len()];
     for (i, cpu) in cpus.iter().enumerate() {
-        let dir = format!("{}/{}/cpufreq", SYS_CPU, cpu);
+        let dir = format!("{SYS_CPU}/{cpu}/cpufreq");
         if !Path::new(&p(&dir)).exists() {
             continue;
         }
@@ -136,13 +136,13 @@ fn open_files_soft_limit() -> Res<u64> {
     if soft == "unlimited" {
         return Ok(u64::MAX);
     }
-    soft.parse::<u64>().map_err(|e| format!("strconv.ParseUint: {}", e))
+    soft.parse::<u64>().map_err(|e| format!("strconv.ParseUint: {e}"))
 }
 
 fn capture_thp(configs: &mut serde_json::Map<String, serde_json::Value>, path: &str, name: &str) {
     match std::fs::read_to_string(p(path)) {
         Ok(t) => configs.insert(name.to_string(), t.trim().into()),
-        Err(e) => configs.insert(format!("{}_error", name), go_io_err("open", path, &e).into()),
+        Err(e) => configs.insert(format!("{name}_error"), go_io_err("open", path, &e).into()),
     };
 }
 
@@ -172,7 +172,7 @@ fn xfs_error_configs() -> Option<serde_json::Value> {
     let mut configs = Vec::new();
     let mut err = String::new();
     for f in files.into_iter().filter(|f| Path::new(f).exists()) {
-        match read_text(&f).and_then(|t| t.trim().parse::<i64>().map_err(|e| format!("strconv.Atoi: {}", e))) {
+        match read_text(&f).and_then(|t| t.trim().parse::<i64>().map_err(|e| format!("strconv.Atoi: {e}"))) {
             Ok(n) => configs.push(serde_json::json!({"config_file": f, "max_retries": n})),
             Err(e) => {
                 err = e;
@@ -207,7 +207,7 @@ fn append_err(cur: &mut String, msg: String) {
     if cur.is_empty() {
         *cur = msg;
     } else {
-        *cur = format!("{}, {}", cur, msg);
+        *cur = format!("{cur}, {msg}");
     }
 }
 
@@ -221,7 +221,7 @@ fn sys_config(addr: &str) -> SysConfig {
     sc.NodeCommon.Addr = addr.to_string();
     match open_files_soft_limit() {
         Ok(n) => drop(sc.Config.insert("rlimit-max".into(), n.into())),
-        Err(e) => sc.NodeCommon.Error = format!("rlimit: {}", e),
+        Err(e) => sc.NodeCommon.Error = format!("rlimit: {e}"),
     }
     sc.Config.insert("time-info".into(), time_info());
     if let Some(x) = xfs_error_configs() {
@@ -230,7 +230,7 @@ fn sys_config(addr: &str) -> SysConfig {
     sc.Config.insert("thp-config".into(), thp_configs());
     match read_text("/proc/cmdline") {
         Ok(t) => drop(sc.Config.insert("proc-cmdline".into(), t.split_whitespace().collect::<Vec<_>>().into())),
-        Err(e) => append_err(&mut sc.NodeCommon.Error, format!("proc-cmdline: {}", e)),
+        Err(e) => append_err(&mut sc.NodeCommon.Error, format!("proc-cmdline: {e}")),
     }
     sc
 }
@@ -273,7 +273,7 @@ fn kauditd_running() -> Res<bool> {
     let dir = std::fs::read_dir(p("/proc")).map_err(|e| go_io_err("open", "/proc", &e))?;
     for e in dir.flatten() {
         let name = e.file_name().to_string_lossy().to_string();
-        let comm = read_trim(&format!("/proc/{}/comm", name));
+        let comm = read_trim(&format!("/proc/{name}/comm"));
         if name.bytes().all(|b| b.is_ascii_digit()) && comm.as_deref() == Some("kauditd") {
             return Ok(true);
         }
@@ -304,7 +304,7 @@ fn sys_errors(addr: &str, path_dirs: &str) -> SysErrors {
     let mut se = SysErrors::default();
     se.NodeCommon.Addr = addr.to_string();
     match audit_enabled() {
-        Err(e) => se.NodeCommon.Error = format!("audit: {}", e),
+        Err(e) => se.NodeCommon.Error = format!("audit: {e}"),
         Ok(true) => se.Errors.push(SysErrAuditEnabled.to_string()),
         Ok(false) => {}
     }
@@ -394,11 +394,11 @@ struct DriveHw {
 fn drive_hw_info(device: &str) -> DriveHw {
     let mut hw = DriveHw { model: String::new(), revision: String::new(), major: 0, minor: 0 };
     let name = device.replace("/dev/", "");
-    let Some(mm) = read_trim(&format!("/sys/class/block/{}/dev", name)) else { return hw };
+    let Some(mm) = read_trim(&format!("/sys/class/block/{name}/dev")) else { return hw };
     let (maj, min) = mm.split_once(':').unwrap_or((&mm, ""));
     hw.major = maj.parse().unwrap_or(0);
     hw.minor = min.parse().unwrap_or(0);
-    let data = std::fs::read_to_string(p(&format!("/run/udev/data/b{}", mm))).unwrap_or_default();
+    let data = std::fs::read_to_string(p(&format!("/run/udev/data/b{mm}"))).unwrap_or_default();
     for l in data.lines() {
         match l.split_once('=') {
             Some(("E:ID_MODEL", v)) => hw.model = v.to_string(),
@@ -588,7 +588,7 @@ fn fill_net_info(et: &dyn Ethtool, iface: &str, ni: &mut NetInfo) {
     let di = match et.drvinfo(iface) {
         Ok(di) => di,
         Err(e) => {
-            ni.NodeCommon.Error = format!("Error getting driver info for {}: {}", iface, e);
+            ni.NodeCommon.Error = format!("Error getting driver info for {iface}: {e}");
             return;
         }
     };
@@ -597,7 +597,7 @@ fn fill_net_info(et: &dyn Ethtool, iface: &str, ni: &mut NetInfo) {
     let ring = match et.ring(iface) {
         Ok(ring) => ring,
         Err(e) => {
-            ni.NodeCommon.Error = format!("Error getting ring parameters for {}: {}", iface, e);
+            ni.NodeCommon.Error = format!("Error getting ring parameters for {iface}: {e}");
             return;
         }
     };
@@ -609,7 +609,7 @@ fn fill_net_info(et: &dyn Ethtool, iface: &str, ni: &mut NetInfo) {
         ..Default::default()
     };
     let ch = et.channels(iface).unwrap_or_else(|e| {
-        ni.NodeCommon.Error = format!("Error getting channels for {}: {}", iface, e);
+        ni.NodeCommon.Error = format!("Error getting channels for {iface}: {e}");
         EthtoolChannels::default()
     });
     s.CombinedCount = ch.combined_count;

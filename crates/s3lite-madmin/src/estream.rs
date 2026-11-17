@@ -24,7 +24,7 @@ pub const blockError: u8 = 7;
 // `mc support inspect` / the inspect decryptor cannot read would be worse than failing, so every write operation
 // reports this error (the InspectData admin API then fails cleanly instead of panicking).
 fn estreamNotImplemented(op: &str) -> Error {
-    anyhow!("estream: {} is not implemented: the madmin-go estream container format (msgpack framing + RSA-OAEP key wrapping + XChaCha20-Poly1305 streams) is not available in this build", op)
+    anyhow!("estream: {op} is not implemented: the madmin-go estream container format (msgpack framing + RSA-OAEP key wrapping + XChaCha20-Poly1305 streams) is not available in this build")
 }
 
 /// Writer provides a stream writer.

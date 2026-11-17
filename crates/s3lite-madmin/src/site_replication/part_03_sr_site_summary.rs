@@ -210,7 +210,7 @@ impl TimedErrStats {
         TimedErrStats {
             LastMinute: self.LastMinute.Add(o.LastMinute.clone()),
             LastHour: self.LastHour.Add(o.LastHour.clone()),
-            Totals: self.Totals.Add(o.Totals.clone()),
+            Totals: self.Totals.Add(o.Totals),
             ErrCounts: m,
         }
     }

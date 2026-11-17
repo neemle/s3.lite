@@ -34,7 +34,7 @@ fn zero_leaves(v: &Value, ptr: &mut String, out: &mut Vec<String>) {
         Value::Array(a) if !a.is_empty() => {
             for (i, c) in a.iter().enumerate() {
                 let keep = ptr.len();
-                ptr.push_str(&format!("/{}", i));
+                ptr.push_str(&format!("/{i}"));
                 zero_leaves(c, ptr, out);
                 ptr.truncate(keep);
             }
@@ -145,11 +145,11 @@ fn fill<T: Serialize + DeserializeOwned>(root: &mut Value) -> usize {
 }
 
 fn to_v<T: Serialize>(t: &T) -> Result<Value, String> {
-    serde_json::to_value(t).map_err(|e| format!("serialize: {}", e))
+    serde_json::to_value(t).map_err(|e| format!("serialize: {e}"))
 }
 
 fn from_v<T: DeserializeOwned>(v: &Value) -> Result<T, String> {
-    serde_json::from_value(v.clone()).map_err(|e| format!("deserialize {}: {}", v, e))
+    serde_json::from_value(v.clone()).map_err(|e| format!("deserialize {v}: {e}"))
 }
 
 /// Round-trips the default and a filled instance of T; returns the number of filled leaves. `dup` copies a value,
@@ -169,23 +169,23 @@ pub fn check_with<T: Serialize + DeserializeOwned + Default + std::fmt::Debug>(d
         && (to_v(&t)? != def || to_v(&from_v::<T>(&json!([]))?)? != def) {
             return Err("[] does not decode to the default value".into());
         }
-    let mut filled = def.clone();
+    let mut filled = def;
     let n = fill::<T>(&mut filled);
     let t: T = from_v(&filled)?;
     let copy = dup(&t);
-    if format!("{:?}", copy).is_empty() {
+    if format!("{copy:?}").is_empty() {
         return Err("empty debug output".into());
     }
     if let Some(same) = same
         && (!same(&t, &copy) || (n > 0 && same(&t, &T::default()))) {
-            return Err(format!("PartialEq does not see the filled leaves (n={}, filled={}, value={:?})", n, filled, t));
+            return Err(format!("PartialEq does not see the filled leaves (n={n}, filled={filled}, value={t:?})"));
         }
     let out = to_v(&copy)?;
     if out != filled {
-        return Err(format!("filled value changed on the wire: {} -> {}", filled, out));
+        return Err(format!("filled value changed on the wire: {filled} -> {out}"));
     }
     let text = serde_json::to_string(&t).map_err(|e| e.to_string())?;
-    let again: T = serde_json::from_str(&text).map_err(|e| format!("from_str {}: {}", text, e))?;
+    let again: T = serde_json::from_str(&text).map_err(|e| format!("from_str {text}: {e}"))?;
     if to_v(&again)? != filled {
         return Err("string round trip differs".into());
     }
@@ -493,11 +493,11 @@ fn every_dto_round_trips_default_and_filled() {
     for (name, case) in cases() {
         match case() {
             Ok(n) => filled_total += n,
-            Err(e) => failures.push(format!("{}: {}", name, e)),
+            Err(e) => failures.push(format!("{name}: {e}")),
         }
     }
     assert!(failures.is_empty(), "{} failing types:
 {}", failures.len(), failures.join("
 "));
-    assert!(filled_total > 1000, "only {} leaves were exercised", filled_total);
+    assert!(filled_total > 1000, "only {filled_total} leaves were exercised");
 }

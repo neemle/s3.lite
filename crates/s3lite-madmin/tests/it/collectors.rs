@@ -16,7 +16,7 @@ fn go_style_io_errors() {
 async fn cpus_come_from_proc_cpuinfo() {
     let c = GetCPUs(&(), "node1:9000").await;
     assert_eq!(c.NodeCommon.Addr, "node1:9000");
-    assert!(!c.CPUs.is_empty(), "{:?}", c);
+    assert!(!c.CPUs.is_empty(), "{c:?}");
     assert!(c.CPUs.iter().all(|x| x.Cores >= 1));
     // cpufreq is optional (containers, VMs): either stats for every online cpu or the reason in the error field
     assert!(!c.CPUFreqStats.is_empty() || !c.NodeCommon.Error.is_empty());
@@ -68,7 +68,7 @@ async fn partitions_list_the_mounted_physical_file_systems() {
     assert!(p.NodeCommon.Error.is_empty(), "{}", p.NodeCommon.Error);
     assert!(!p.Partitions.is_empty());
     for part in &p.Partitions {
-        assert!(!part.Mountpoint.is_empty() && !part.FSType.is_empty(), "{:?}", part);
+        assert!(!part.Mountpoint.is_empty() && !part.FSType.is_empty(), "{part:?}");
         if part.Error.is_empty() {
             assert!(part.SpaceFree <= part.SpaceTotal);
         }
@@ -89,7 +89,7 @@ fn network_interfaces_report_driver_or_a_reason() {
 #[test]
 fn every_interface_of_the_machine_answers_or_explains() {
     let names: Vec<String> = std::fs::read_dir("/sys/class/net").unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
-    assert!(names.iter().any(|n| n == "lo"), "{:?}", names);
+    assert!(names.iter().any(|n| n == "lo"), "{names:?}");
     for n in names {
         let ni = GetNetInfo("n", &n);
         assert_eq!(ni.Interface, n);

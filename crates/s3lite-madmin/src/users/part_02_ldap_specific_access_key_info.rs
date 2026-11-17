@@ -122,7 +122,7 @@ pub struct PolicyAssociationReq {
 impl PolicyAssociationReq {
     // IsValid validates the request.
     pub fn IsValid(&self) -> Result<()> {
-        if self.Policies.len() == 0 {
+        if self.Policies.is_empty() {
             bail!("no policy names were given");
         }
         for p in self.Policies.iter() {

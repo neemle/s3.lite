@@ -11,11 +11,11 @@ const FIXTURE: &str = include_str!("../fixtures/go_sr/cases.json");
 
 fn want(name: &str) -> String {
     let v: serde_json::Value = serde_json::from_str(FIXTURE).unwrap();
-    v[name].as_str().unwrap_or_else(|| panic!("no case {}", name)).to_string()
+    v[name].as_str().unwrap_or_else(|| panic!("no case {name}")).to_string()
 }
 
 fn eq<T: serde::Serialize>(name: &str, v: &T) {
-    assert_eq!(serde_json::to_string(v).unwrap(), want(name), "case {}", name);
+    assert_eq!(serde_json::to_string(v).unwrap(), want(name), "case {name}");
 }
 
 fn madeStatus() -> SRStatusInfo {

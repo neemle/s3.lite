@@ -216,7 +216,7 @@ fn log_masks_and_kinds() {
         ("other", LogMaskAll),
     ];
     for (k, m) in cases {
-        assert_eq!(LogKind::from(k).LogMask(), m, "{}", k);
+        assert_eq!(LogKind::from(k).LogMask(), m, "{k}");
     }
     assert_eq!(LogKind::from(String::from("X")).String(), "X");
     use s3lite_kernel::domain::kernel::pubsub::Maskable;
@@ -247,7 +247,7 @@ fn tier_type_names_roundtrip() {
     for (t, n) in [(S3, "s3"), (Azure, "azure"), (GCS, "gcs"), (Srv, "minio"), (Unsupported, "unsupported")] {
         assert_eq!(t.String(), n);
         assert_eq!(t.to_string(), n);
-        assert_eq!(json(&t), format!("\"{}\"", n));
+        assert_eq!(json(&t), format!("\"{n}\""));
         assert_eq!(serde_json::from_str::<TierType>(&json(&t)).unwrap(), t);
     }
     assert_eq!(TierType::default(), Unsupported);
@@ -281,7 +281,7 @@ fn tier_config_accessors_pick_the_section_of_the_type() {
     let none = TierConfig::default();
     assert_eq!((none.Endpoint(), none.Bucket(), none.Prefix(), none.Region()), (String::new(), String::new(), String::new(), String::new()));
     let hollow = TierConfig { Type: S3, ..tier(S3, "T") };
-    assert_eq!(TierConfig { S3: None, ..hollow.clone() }.Endpoint(), "");
+    assert_eq!(TierConfig { S3: None, ..hollow }.Endpoint(), "");
 }
 
 #[test]
@@ -352,7 +352,7 @@ fn bucket_targets_clone_url_and_emptiness() {
     assert_eq!(t.Clone(), t);
     assert!(BucketTargets::default().Empty());
     assert!(BucketTargets { Targets: vec![BucketTarget::default()] }.Empty());
-    assert!(!BucketTargets { Targets: vec![BucketTarget::default(), t.clone()] }.Empty());
+    assert!(!BucketTargets { Targets: vec![BucketTarget::default(), t] }.Empty());
     assert!(BucketTargets { Targets: vec![BucketTarget::default(), BucketTarget::default()] }.Empty());
     let nil: BucketTargets = serde_json::from_str(r#"{"targets":null}"#).unwrap();
     assert!(nil.Targets.is_empty());
@@ -392,7 +392,7 @@ fn batch_job_types_intern_known_names() {
         assert_eq!(t.as_str(), n);
         assert_eq!(t.to_string(), n);
         assert!(t == n && t == *n && t == n.to_string());
-        assert_eq!(json(&t), format!("\"{}\"", n));
+        assert_eq!(json(&t), format!("\"{n}\""));
         assert_eq!(serde_json::from_str::<BatchJobType>(&json(&t)).unwrap(), t);
     }
     assert_eq!(BatchJobType::default().as_str(), "");
@@ -434,7 +434,7 @@ fn proxy_metrics_add_and_convert() {
     let mut sum = a.clone();
     sum.add(a.clone());
     assert_eq!((sum.PutTagTotal, sum.HeadFailedTotal, sum.GetTotal), (2, 20, 8));
-    let r = ReplProxyMetric::from(a.clone());
+    let r = ReplProxyMetric::from(a);
     assert_eq!((r.PutTagTotal, r.GetTagTotal, r.RmvTagTotal, r.GetTotal, r.HeadTotal), (1, 2, 3, 4, 5));
     assert_eq!((r.PutTagFailedTotal, r.GetTagFailedTotal, r.RmvTagFailedTotal, r.GetFailedTotal, r.HeadFailedTotal), (6, 7, 8, 9, 10));
     let mut acc = ReplProxyMetric::default();
@@ -477,6 +477,6 @@ fn trace_http_records_also_read_their_positional_form() {
     assert_eq!(req.Body, b"hi");
     assert_eq!(req.Headers.0["X-A"], vec!["v".to_string()]);
     let resp: TraceResponseInfo = serde_json::from_str(r#"["2024-01-01T00:00:00Z",{"X-B":["w"]},"aGk=",404]"#).unwrap();
-    assert_eq!((resp.StatusCode, resp.Body.clone()), (404, b"hi".to_vec()));
+    assert_eq!((resp.StatusCode, resp.Body), (404, b"hi".to_vec()));
     assert_eq!(serde_json::from_str::<TraceResponseInfo>("[]").unwrap(), TraceResponseInfo::default());
 }

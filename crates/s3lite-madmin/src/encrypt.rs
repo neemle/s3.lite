@@ -68,7 +68,7 @@ fn pbkdf2IDKey(password: &[u8], salt: &[u8]) -> [u8; 32] {
 
 /// argonErr reports a failure of the key derivation (invalid parameters, salt too short).
 fn argonErr(e: argon2::Error) -> Error {
-    anyhow!("madmin: argon2: {}", e)
+    anyhow!("madmin: argon2: {e}")
 }
 
 /// Derives a 32 byte key from the password and salt: argon2.IDKey(password, salt, 1, 64*1024, 4, 32).

@@ -83,7 +83,7 @@ fn profiler_types_convert_from_names() {
     ] {
         assert_eq!(ProfilerType::from(n), p);
         assert_eq!(ProfilerType::from(n.to_string()), p);
-        assert_eq!(serde_json::from_str::<ProfilerType>(&format!("\"{}\"", n)).unwrap(), p);
+        assert_eq!(serde_json::from_str::<ProfilerType>(&format!("\"{n}\"")).unwrap(), p);
     }
     assert_eq!(ProfilerType::from("heap").as_str(), "heap");
     assert_eq!(ProfilerType::from(String::from("heap2")).as_str(), "heap2");

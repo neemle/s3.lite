@@ -47,7 +47,7 @@ fn backend_disks_merge_and_sum() {
 
 #[test]
 fn lock_entries_sort_oldest_first() {
-    let entry = |t: &str| LockEntry { Timestamp: serde_json::from_str(&format!("\"{}\"", t)).unwrap(), Resource: t.into(), ..Default::default() };
+    let entry = |t: &str| LockEntry { Timestamp: serde_json::from_str(&format!("\"{t}\"")).unwrap(), Resource: t.into(), ..Default::default() };
     let mut l = LockEntries(vec![entry("2024-03-01T00:00:00Z"), entry("2024-01-01T00:00:00Z"), entry("2024-02-01T00:00:00Z")]);
     l.sort();
     assert_eq!(l.iter().map(|e| e.Resource.as_str()).collect::<Vec<_>>(), vec!["2024-01-01T00:00:00Z", "2024-02-01T00:00:00Z", "2024-03-01T00:00:00Z"]);

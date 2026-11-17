@@ -6,7 +6,7 @@ const CPUINFO: &str = "processor\t: 0\nvendor_id\t: GenuineIntel\ncpu family\t: 
 
 fn cpufreq(fx: &Fixture, cpu: &str, with: &[(&str, &str)]) {
     for (f, v) in with {
-        fx.write(&format!("/sys/devices/system/cpu/{}/cpufreq/{}", cpu, f), v);
+        fx.write(&format!("/sys/devices/system/cpu/{cpu}/cpufreq/{f}"), v);
     }
 }
 
@@ -90,7 +90,7 @@ fn cpus_group_processors_by_socket() {
 fn open_file_limit_is_read_from_proc_self_limits() {
     let fx = Fixture::new("limits");
     assert!(open_files_soft_limit().unwrap_err().starts_with("open /proc/self/limits"));
-    let limits = |line: &str| format!("Limit  Soft Limit  Hard Limit  Units\n{}\nMax locked memory  8  8  bytes\n", line);
+    let limits = |line: &str| format!("Limit  Soft Limit  Hard Limit  Units\n{line}\nMax locked memory  8  8  bytes\n");
     fx.write("/proc/self/limits", &limits("Max open files            1024                 4096                 files"));
     assert_eq!(open_files_soft_limit().unwrap(), 1024);
     fx.write("/proc/self/limits", &limits("Max open files            unlimited            unlimited            files"));

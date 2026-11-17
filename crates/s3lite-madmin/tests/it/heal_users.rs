@@ -11,9 +11,9 @@ fn heal_scan_modes_and_options() {
         HealOpts { Recursive: false, ..a.clone() },
         HealOpts { DryRun: true, ..a.clone() },
         HealOpts { Remove: true, ..a.clone() },
-        HealOpts { ScanMode: HealDeepScan, ..a.clone() },
+        HealOpts { ScanMode: HealDeepScan, ..a },
     ] {
-        assert!(!a.Equal(&other), "{:?}", other);
+        assert!(!a.Equal(&other), "{other:?}");
     }
     a.Validate().unwrap();
     HealOpts { ScanMode: HealDeepScan, ..Default::default() }.Validate().unwrap();
@@ -121,7 +121,7 @@ fn policy_associations_are_validated() {
     PolicyAssociationReq { Policies: vec!["p".into()], Group: "g".into(), ..Default::default() }.IsValid().unwrap();
     let msg = |r: PolicyAssociationReq| r.IsValid().unwrap_err().to_string();
     assert!(msg(PolicyAssociationReq::default()).contains("no policy names"));
-    assert!(msg(PolicyAssociationReq { Policies: vec!["".into()], User: "u".into(), ..Default::default() }).contains("empty policy name"));
+    assert!(msg(PolicyAssociationReq { Policies: vec![String::new()], User: "u".into(), ..Default::default() }).contains("empty policy name"));
     assert!(msg(PolicyAssociationReq { Policies: vec!["p".into()], ..Default::default() }).contains("no user or group"));
     assert!(msg(PolicyAssociationReq { Policies: vec!["p".into()], User: "u".into(), Group: "g".into(), ..Default::default() }).contains("not both"));
 }

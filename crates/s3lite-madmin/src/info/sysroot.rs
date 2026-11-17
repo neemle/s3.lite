@@ -15,7 +15,7 @@ thread_local! {
 #[cfg(test)]
 pub(super) fn p(path: &str) -> String {
     ROOT.with(|r| match r.borrow().as_deref() {
-        Some(root) if !path.starts_with(root) => format!("{}{}", root, path),
+        Some(root) if !path.starts_with(root) => format!("{root}{path}"),
         _ => path.to_string(),
     })
 }
