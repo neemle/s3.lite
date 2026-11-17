@@ -50,7 +50,7 @@ pub static DefaultKVS: LazyLock<config::KVS> = LazyLock::new(|| {
     config::KVS(vec![
         config::KV {
             Key: ClassStandard.to_string(),
-            Value: "".to_string(),
+            Value: String::new(),
             ..Default::default()
         },
         config::KV {
@@ -65,7 +65,7 @@ pub static DefaultKVS: LazyLock<config::KVS> = LazyLock::new(|| {
         },
         config::KV {
             Key: InlineBlock.to_string(),
-            Value: "".to_string(),
+            Value: String::new(),
             HiddenIfEmpty: true,
             ..Default::default()
         },
@@ -169,7 +169,7 @@ impl StorageClass {
         if self.Parity != 0 {
             return format!("{}:{}", schemePrefix, self.Parity);
         }
-        "".to_string()
+        String::new()
     }
 }
 

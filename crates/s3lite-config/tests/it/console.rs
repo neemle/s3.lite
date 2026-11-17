@@ -18,7 +18,7 @@ fn set_color_replaces_a_theme_entry() {
     assert_eq!(con::ColorizeIf("Custom1", "x", true), "\x1b[1;35mx\x1b[0m");
     con::SetColor("Custom1", con::Color("\x1b[33m".to_string()));
     assert_eq!(con::ColorizeIf("Custom1", "x", true), "\x1b[33mx\x1b[0m");
-    con::SetColor("Custom1", &con::Color("\x1b[34m".to_string()));
+    con::SetColor("Custom1", con::Color("\x1b[34m".to_string()));
     assert_eq!(con::ColorizeIf("Custom1", "x", true), "\x1b[34mx\x1b[0m");
     con::SetColor("Custom1", "\x1b[35m".to_string());
     assert_eq!(con::ColorizeIf("Custom1", "x", true), "\x1b[35mx\x1b[0m");

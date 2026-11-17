@@ -96,7 +96,7 @@ pub static DefaultKVS: std::sync::LazyLock<config::KVS> = std::sync::LazyLock::n
         },
         config::KV {
             Key: DriveWorkers.to_string(),
-            Value: "".to_string(),
+            Value: String::new(),
             ..Default::default()
         },
     ])

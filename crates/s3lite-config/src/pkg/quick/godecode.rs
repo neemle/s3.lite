@@ -281,10 +281,10 @@ fn matchField(fields: &[&str], key: String) -> String {
         return key;
     }
     let folded = key.to_lowercase();
-    match fields.iter().find(|f| f.to_lowercase() == folded) {
-        Some(f) => f.to_string(),
-        None => key,
-    }
+    fields
+        .iter()
+        .find(|f| f.to_lowercase() == folded)
+        .map_or(key, std::string::ToString::to_string)
 }
 
 // two keys that name the same field (`in` and `IN`) both decode into it: objects merge, any other later value replaces

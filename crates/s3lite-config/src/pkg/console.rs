@@ -17,7 +17,7 @@ static Theme: LazyLock<PLRwLock<HashMap<String, String>>> = LazyLock::new(|| {
     m.insert("Fatal".to_string(), "\x1b[31m".to_string()); // FgRed
     m.insert("Error".to_string(), "\x1b[31m".to_string()); // FgRed
     m.insert("Info".to_string(), "\x1b[36m".to_string()); // FgCyan
-    m.insert("Print".to_string(), "".to_string());
+    m.insert("Print".to_string(), String::new());
     PLRwLock::new(m)
 });
 
@@ -90,7 +90,7 @@ pub fn ColorizeIf(key: &str, data: impl Display, on: bool) -> String {
 /// ProgramName - the base name of the program (filepath.Split(os.Args[0])).
 pub fn ProgramName() -> String {
     let a0 = std::env::args().next().unwrap_or_default();
-    a0.rsplit(|c| c == '/' || c == std::path::MAIN_SEPARATOR).next().unwrap_or("").to_string()
+    a0.rsplit(['/', std::path::MAIN_SEPARATOR]).next().unwrap_or("").to_string()
 }
 
 // colorizeFor - like Colorize but for the stream the message goes to (Go checks the tty of that stream).

@@ -280,12 +280,12 @@ pub static DefaultSiteKVS: LazyLock<KVS> = LazyLock::new(|| {
     KVS(vec![
         KV {
             Key: NameKey.to_string(),
-            Value: "".to_string(),
+            Value: String::new(),
             ..Default::default()
         },
         KV {
             Key: RegionKey.to_string(),
-            Value: "".to_string(),
+            Value: String::new(),
             ..Default::default()
         },
     ])
@@ -295,7 +295,7 @@ pub static DefaultRegionKVS: LazyLock<KVS> = LazyLock::new(|| {
     KVS(vec![
         KV {
             Key: RegionName.to_string(),
-            Value: "".to_string(),
+            Value: String::new(),
             ..Default::default()
         },
     ])

@@ -124,7 +124,7 @@ pub static DefaultKVS: std::sync::LazyLock<config::KVS> = std::sync::LazyLock::n
         },
         config::KV {
             Key: apiDisableODirect.to_string(),
-            Value: "".to_string(),
+            Value: String::new(),
             HiddenIfEmpty: true,
             ..Default::default()
         },

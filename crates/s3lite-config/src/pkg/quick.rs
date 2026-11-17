@@ -210,11 +210,8 @@ fn goNumber(n: &serde_json::Number) -> String {
 
 // isYAML - ext2EncFormat: yml / yaml (any case) select the YAML encoder, everything else JSON
 fn isYAML(filename: &str) -> bool {
-    let base = filename.rsplit(|c| c == '/' || c == std::path::MAIN_SEPARATOR).next().unwrap_or("");
-    let ext = match base.rfind('.') {
-        Some(i) => base[i..].to_lowercase(),
-        None => String::new(),
-    };
+    let base = filename.rsplit(['/', std::path::MAIN_SEPARATOR]).next().unwrap_or("");
+    let ext = base.rfind('.').map_or_else(String::new, |i| base[i..].to_lowercase());
     matches!(ext.trim_start_matches('.'), "yml" | "yaml")
 }
 
@@ -465,10 +462,9 @@ fn saveFileConfigEtcd(filename: &str, clnt: &Arc<dyn ConfigStore>, data: &[u8]) 
 }
 
 fn loadFileConfigEtcd(filename: &str, clnt: &Arc<dyn ConfigStore>) -> Result<Vec<u8>> {
-    match block_on(clnt.get(filename)).map_err(|e| etcdError(clnt, e))? {
-        Some(value) => Ok(value),
-        None => Err(std::io::Error::new(std::io::ErrorKind::NotFound, "file does not exist").into()),
-    }
+    block_on(clnt.get(filename))
+        .map_err(|e| etcdError(clnt, e))?
+        .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "file does not exist").into())
 }
 
 // ------------------------------------------------------------------------------------------------

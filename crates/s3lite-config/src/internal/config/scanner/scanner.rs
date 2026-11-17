@@ -62,7 +62,7 @@ pub static DefaultKVS: LazyLock<config::KVS> = LazyLock::new(|| {
         },
         config::KV {
             Key: IdleSpeed.to_string(),
-            Value: "".to_string(),
+            Value: String::new(),
             HiddenIfEmpty: true,
             ..Default::default()
         },
@@ -79,21 +79,21 @@ pub static DefaultKVS: LazyLock<config::KVS> = LazyLock::new(|| {
         // Deprecated Oct 2022
         config::KV {
             Key: Delay.to_string(),
-            Value: "".to_string(),
+            Value: String::new(),
             HiddenIfEmpty: true,
             ..Default::default()
         },
         // Deprecated Oct 2022
         config::KV {
             Key: MaxWait.to_string(),
-            Value: "".to_string(),
+            Value: String::new(),
             HiddenIfEmpty: true,
             ..Default::default()
         },
         // Deprecated Oct 2022
         config::KV {
             Key: Cycle.to_string(),
-            Value: "".to_string(),
+            Value: String::new(),
             HiddenIfEmpty: true,
             ..Default::default()
         },

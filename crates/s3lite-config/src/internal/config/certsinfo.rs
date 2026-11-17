@@ -51,9 +51,8 @@ pub fn printName(names: &X509Name, buf: &mut String) -> Vec<String> {
 pub fn CertificateText(cert: &[u8]) -> String {
     let mut buf = String::new();
 
-    let (_, cert) = match x509_parser::parse_x509_certificate(cert) {
-        Ok(c) => c,
-        Err(_) => return buf,
+    let Ok((_, cert)) = x509_parser::parse_x509_certificate(cert) else {
+        return buf;
     };
 
     buf.push_str(&color::Blue("\nCertificate:\n"));

@@ -2,7 +2,10 @@
 //!
 //! The test types of the Go-diff test live here, at the root of the test crate, because `pkg::quick` names the Go
 //! package of a type from its Rust path (`it::Cfg` is `main.Cfg`).
-#![allow(clippy::cognitive_complexity)] // assertion tables: every assert! macro counts as a branch
+#![expect(
+    clippy::cognitive_complexity,
+    reason = "assertion tables: every assert! macro counts as a branch"
+)]
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 

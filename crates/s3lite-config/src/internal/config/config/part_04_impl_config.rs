@@ -77,14 +77,13 @@ impl Config {
 
         let hkvs = HelpSubSysMap.read().get(&subSys).cloned().unwrap_or_default();
         for hkv in hkvs.iter() {
-            let enabled: bool;
-            if enableRequired {
-                enabled = currKVS.Get(Enable) == EnableOn;
+            let enabled: bool = if enableRequired {
+                currKVS.Get(Enable) == EnableOn
             } else {
                 // when enable arg is not required
                 // then it is implicit on for the sub-system.
-                enabled = true;
-            }
+                true
+            };
             let (v, _) = currKVS.Lookup(&hkv.Key);
             if v == "" && !hkv.Optional && enabled {
                 // Return error only if the
@@ -95,7 +94,7 @@ impl Config {
                     hkv.Key, subSys, subSys)).into());
             }
         }
-        c.entry(subSys.clone()).or_default().insert(tgt.clone(), currKVS);
+        c.entry(subSys).or_default().insert(tgt, currKVS);
         Ok(dynamic)
     }
 
@@ -157,7 +156,7 @@ impl Config {
         }
 
         let mut validKeysSet = set::CreateStringSet(validKeys.clone());
-        validKeysSet = validKeysSet.Difference(&set::CreateStringSet(deprecatedKeys.to_vec()));
+        validKeysSet = validKeysSet.Difference(set::CreateStringSet(deprecatedKeys.to_vec()));
         if let Some(kvsMap) = c.get(subSys) {
             for (tgt, kvs) in kvsMap.iter() {
                 let mut invalidKV = KVS::default();

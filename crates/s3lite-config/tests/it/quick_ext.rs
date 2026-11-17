@@ -359,7 +359,7 @@ mod etcd_store {
             let locked = parking_lot::RwLock::new(Some(c.clone()));
             let lazy = std::sync::LazyLock::new({
                 let c = c.clone();
-                move || Some(c.clone())
+                move || Some(c)
             });
             quick::SaveConfig(&sample(), "/k1", &shared).unwrap();
             quick::SaveConfig(&sample(), "/k2", &locked).unwrap();

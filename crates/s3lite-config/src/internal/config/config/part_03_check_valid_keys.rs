@@ -273,7 +273,7 @@ impl Config {
                     currKVS.Delete(delKey);
                 }
             }
-            c.entry(subSys.clone()).or_default().insert(tgt.clone(), currKVS);
+            c.entry(subSys).or_default().insert(tgt, currKVS);
         } else if let Some(m) = c.get_mut(&subSys) {
             m.remove(&tgt);
         }

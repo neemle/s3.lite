@@ -175,8 +175,8 @@ fn go_open_error_texts() {
     assert_eq!(denied.downcast_ref::<std::io::Error>().unwrap().kind(), std::io::ErrorKind::PermissionDenied);
     let missing = GoOpenError("/y", std::io::Error::from(std::io::ErrorKind::NotFound));
     assert_eq!(missing.to_string(), "open /y: no such file or directory");
-    let other = GoOpenError("/z", std::io::Error::new(std::io::ErrorKind::Other, "Disk quota exceeded (os error 122)"));
+    let other = GoOpenError("/z", std::io::Error::other("Disk quota exceeded (os error 122)"));
     assert_eq!(other.to_string(), "open /z: disk quota exceeded");
-    let empty = GoOpenError("/w", std::io::Error::new(std::io::ErrorKind::Other, ""));
+    let empty = GoOpenError("/w", std::io::Error::other(""));
     assert_eq!(empty.to_string(), "open /w: ");
 }

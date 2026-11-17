@@ -66,9 +66,8 @@ impl Config {
     /// is set.
     pub fn getTargetKVS(&self, subSys: &str, target: &str, redactSecrets: bool) -> KVS {
         let c = self;
-        let store = match c.get(subSys) {
-            Some(s) => s,
-            None => return KVS::default(),
+        let Some(store) = c.get(subSys) else {
+            return KVS::default();
         };
 
         // Lookup will succeed, because this function only works with valid subSys

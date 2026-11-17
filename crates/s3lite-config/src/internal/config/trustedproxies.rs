@@ -22,10 +22,7 @@ pub struct TrustedProxies(pub Vec<IpNet>);
 /// behavior the allow-list exists to prevent.
 pub fn ParseTrustedProxies(value: &str, what: &str) -> Result<TrustedProxies> {
     let fields: Vec<&str> = value
-        .split(|r: char| match r {
-            ',' | ';' | ' ' | '\n' | '\r' | '\t' => true,
-            _ => false,
-        })
+        .split(|r: char| matches!(r, ',' | ';' | ' ' | '\n' | '\r' | '\t'))
         .filter(|s| !s.is_empty())
         .collect();
     if fields.len() == 0 {
@@ -43,9 +40,8 @@ pub fn ParseTrustedProxies(value: &str, what: &str) -> Result<TrustedProxies> {
             continue;
         }
 
-        let addr = match field.parse::<IpAddr>() {
-            Ok(a) => a,
-            Err(_) => return Err(Errorf(format!("invalid {} {:?}", what, field)).into()),
+        let Ok(addr) = field.parse::<IpAddr>() else {
+            return Err(Errorf(format!("invalid {} {:?}", what, field)).into());
         };
         let mut bits = 32;
         if addr.is_ipv6() {
@@ -80,9 +76,8 @@ impl TrustedProxies {
             return false;
         }
 
-        let addr = match ip.parse::<IpAddr>() {
-            Ok(a) => a,
-            Err(_) => return false,
+        let Ok(addr) = ip.parse::<IpAddr>() else {
+            return false;
         };
 
         for prefix in t.0.iter() {

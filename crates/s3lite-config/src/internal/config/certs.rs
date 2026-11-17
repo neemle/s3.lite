@@ -31,12 +31,9 @@ pub fn ParsePublicCertFile(certFile: &str) -> Result<Vec<Vec<u8>>> {
     let mut current: &[u8] = data;
     while current.len() > 0 {
         // pem.Decode: first PEM block of any type, plus the rest
-        let (pemBytes, rest) = match pemDecode(current) {
-            Some(x) => x,
-            None => {
+        let Some((pemBytes, rest)) = pemDecode(current) else {
                 return Err(ErrTLSUnexpectedData(None).Msgf(format!("Could not read PEM block from file {}", certFile)).into());
-            }
-        };
+            };
         current = rest;
 
         if let Err(err) = x509_parser::parse_x509_certificate(&pemBytes) {
@@ -118,9 +115,8 @@ pub fn LoadX509KeyPair(certFile: &str, keyFile: &str) -> Result<TlsCertificate> 
             return Err(ErrTLSNoPassword(None).into());
         }
         // key, _ := pem.Decode(keyPEMBlock); x509.DecryptPEMBlock(key, password)
-        let block = match pem::parse(&keyPEMBlock) {
-            Ok(b) => b,
-            Err(_) => return Err(ErrTLSUnexpectedData(None).Msgf("The private key is not readable".to_string()).into()),
+        let Ok(block) = pem::parse(&keyPEMBlock) else {
+            return Err(ErrTLSUnexpectedData(None).Msgf("The private key is not readable".to_string()).into());
         };
         let decryptedKey = match DecryptLegacyPEM(&block, password.as_bytes()) {
             Ok(k) => k,
@@ -169,7 +165,7 @@ pub fn DecryptLegacyPEM(block: &pem::Pem, password: &[u8]) -> Result<Vec<u8>> {
         return Err(anyhow!("x509: incorrect IV size"));
     }
     let data = block.contents();
-    if data.len() % blockSize != 0 {
+    if !data.len().is_multiple_of(blockSize) {
         return Err(anyhow!("x509: encrypted PEM data is not a multiple of the block size"));
     }
     if data.is_empty() {

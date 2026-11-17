@@ -100,9 +100,8 @@ pub fn newErrFn(msg: &str, action: &str, hint: &str) -> ErrFn {
 /// ErrorToErr inspects the passed error and transforms it
 /// to the appropriate UI error.
 pub fn ErrorToErr(err: Option<&anyhow::Error>) -> Err {
-    let err = match err {
-        None => return Err::default(),
-        Some(e) => e,
+    let Some(err) = err else {
+        return Err::default();
     };
 
     // If this is already a Err, do nothing

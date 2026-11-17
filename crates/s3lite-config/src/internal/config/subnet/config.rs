@@ -12,17 +12,17 @@ pub static DefaultKVS: LazyLock<config::KVS> = LazyLock::new(|| {
     config::KVS(vec![
         config::KV {
             Key: config::License.to_string(), // Deprecated Dec 2021
-            Value: "".to_string(),
+            Value: String::new(),
             ..Default::default()
         },
         config::KV {
             Key: config::APIKey.to_string(),
-            Value: "".to_string(),
+            Value: String::new(),
             ..Default::default()
         },
         config::KV {
             Key: config::Proxy.to_string(),
-            Value: "".to_string(),
+            Value: String::new(),
             ..Default::default()
         },
     ])
@@ -81,7 +81,7 @@ impl Config {
         self.APIKey = ncfg.APIKey;
         self.Proxy = ncfg.Proxy;
         self.transport = None;
-        self.BaseURL = "".to_string();
+        self.BaseURL = String::new();
 
         // Retain the hidden compatibility input but deliberately ignore its value.
         let _ = s3lite_kernel::pkg::envname::var("_S3LITE_SUBNET_URL");
