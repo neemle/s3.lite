@@ -90,6 +90,30 @@ def bucket_delete():
 
 
 @case
+def bucket_ilm_expiry():
+    """upstream #240: a lifecycle expiry on the source (delete marker) is replicated, the target does not keep the expired object."""
+    if fails(lambda: a.head_bucket(Bucket="rsrc"))[0]:
+        setup_rule("rsrc", "rdst")
+    a.put_object(Bucket="rsrc", Key="ilm/x", Body=b"ilm")
+    res("repl-ilm-object-arrives", wait_for(lambda: body(b, "rdst", "ilm/x") == b"ilm", timeout=90), "object missing on target")
+    a.put_bucket_lifecycle_configuration(Bucket="rsrc", LifecycleConfiguration={"Rules": [
+        {"ID": "ilm-exp", "Status": "Enabled", "Filter": {"Prefix": "ilm/"}, "Expiration": {"Date": "2020-01-01T00:00:00.000Z"}}]})
+
+    def src_marker():
+        ms = [m for m in a.list_object_versions(Bucket="rsrc", Prefix="ilm/x").get("DeleteMarkers", []) if m["IsLatest"]]
+        return ms[0]["VersionId"] if ms else None
+    vid = wait_for(src_marker, timeout=180, every=3)
+    res("repl-ilm-expiry-marker-on-source", vid is not None, "no delete marker on source")
+
+    def tgt_marker():
+        ms = [m["VersionId"] for m in b.list_object_versions(Bucket="rdst", Prefix="ilm/x").get("DeleteMarkers", []) if m["IsLatest"]]
+        return ms[0] if ms else None
+    res("repl-ilm-expiry-marker-replicated", wait_for(tgt_marker, timeout=120, every=3) == vid, tgt_marker())
+    res("repl-ilm-expiry-get-404-on-target", fails(lambda: b.get_object(Bucket="rdst", Key="ilm/x"), "NoSuchKey", 404)[0])
+    a.delete_bucket_lifecycle(Bucket="rsrc")
+
+
+@case
 def bucket_existing():
     mkv(a, "rsrc2")
     mkv(b, "rdst2")

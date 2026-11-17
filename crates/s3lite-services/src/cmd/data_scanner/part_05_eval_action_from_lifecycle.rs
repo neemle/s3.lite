@@ -115,6 +115,9 @@ pub async fn applyExpiryOnNonTransitionedObjects(ctx: &Ctx, objLayer: Arc<dyn Ob
             DeleteAllResult: Some(purge.clone()),
             ..Default::default()
         };
+    } else {
+        // The targets must see an expiry delete (marker or noncurrent purge) like any other delete.
+        withILMExpiryReplication(ctx, &mut opts, &obj.Bucket, &encodeDirObject(&obj.Name));
     }
 
     let timeILM = app().scanner.scanner_metrics.timeILM(lcEvent.Action);
@@ -137,6 +140,7 @@ pub async fn applyExpiryOnNonTransitionedObjects(ctx: &Ctx, objLayer: Arc<dyn Ob
             return false;
         }
         dobj = dres.unwrap();
+        scheduleILMExpiryReplication(ctx, objLayer.clone(), &obj.Bucket, &obj.Name, &dobj);
         if dobj.Name == "" {
             dobj = obj.clone();
         }

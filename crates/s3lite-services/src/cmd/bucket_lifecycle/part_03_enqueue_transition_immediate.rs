@@ -85,6 +85,9 @@ pub async fn expireTransitionedObject(app: &AppState, ctx: &Ctx, objectAPI: Arc<
         return res.map(|_| ());
     }
 
+    // The targets must see the expiry delete (marker or noncurrent purge) like any other delete.
+    withILMExpiryReplication(ctx, &mut opts, &oi.Bucket, &oi.Name);
+
     // Recheck the lifecycle decision and create the hot-tier tombstone before
     // touching the remote tier. If the lifecycle configuration changed after
     // the scanner queued this task, DeleteObject rejects the stale action while
@@ -97,6 +100,7 @@ pub async fn expireTransitionedObject(app: &AppState, ctx: &Ctx, objectAPI: Arc<
     // that record is the retry point if the process stops between the two
     // operations.
     let dobj = ObjectLayer::DeleteObject(&objectAPI, ctx, &oi.Bucket, &oi.Name, opts.clone()).await?;
+    scheduleILMExpiryReplication(ctx, objectAPI.clone(), &oi.Bucket, &oi.Name, &dobj);
 
     if !keepRemote {
         let z = objectAPI.as_any().downcast_ref::<erasureServerPools>();
