@@ -43,7 +43,7 @@ impl peerRESTServer {
     pub async fn DeletePolicyHandler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let np = grid::NoPayload::default();
         let nerr: Option<grid::RemoteErr> = None;
-        let objAPI = newObjectLayerFn();
+        let objAPI = self.app.infra.object_layer();
         if objAPI.is_none() {
             return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
@@ -64,7 +64,7 @@ impl peerRESTServer {
     pub async fn LoadPolicyHandler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let np = grid::NoPayload::default();
         let nerr: Option<grid::RemoteErr> = None;
-        let objAPI = newObjectLayerFn();
+        let objAPI = self.app.infra.object_layer();
         if objAPI.is_none() {
             return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
@@ -86,7 +86,7 @@ impl peerRESTServer {
     pub async fn LoadPolicyMappingHandler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let np = grid::NoPayload::default();
         let nerr: Option<grid::RemoteErr> = None;
-        let objAPI = newObjectLayerFn();
+        let objAPI = self.app.infra.object_layer();
         if objAPI.is_none() {
             return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
@@ -115,7 +115,7 @@ impl peerRESTServer {
     pub async fn DeleteServiceAccountHandler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let np = grid::NoPayload::default();
         let nerr: Option<grid::RemoteErr> = None;
-        let objAPI = newObjectLayerFn();
+        let objAPI = self.app.infra.object_layer();
         if objAPI.is_none() {
             return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
@@ -138,7 +138,7 @@ impl peerRESTServer {
     pub async fn LoadServiceAccountHandler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let np = grid::NoPayload::default();
         let nerr: Option<grid::RemoteErr> = None;
-        let objAPI = newObjectLayerFn();
+        let objAPI = self.app.infra.object_layer();
         if objAPI.is_none() {
             return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
@@ -160,7 +160,7 @@ impl peerRESTServer {
     pub async fn DeleteUserHandler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let np = grid::NoPayload::default();
         let nerr: Option<grid::RemoteErr> = None;
-        let objAPI = newObjectLayerFn();
+        let objAPI = self.app.infra.object_layer();
         if objAPI.is_none() {
             return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
@@ -183,7 +183,7 @@ impl peerRESTServer {
     pub async fn LoadUserHandler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let np = grid::NoPayload::default();
         let nerr: Option<grid::RemoteErr> = None;
-        let objAPI = newObjectLayerFn();
+        let objAPI = self.app.infra.object_layer();
         if objAPI.is_none() {
             return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
@@ -219,7 +219,7 @@ impl peerRESTServer {
     pub async fn LoadGroupHandler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let np = grid::NoPayload::default();
         let nerr: Option<grid::RemoteErr> = None;
-        let objAPI = newObjectLayerFn();
+        let objAPI = self.app.infra.object_layer();
         if objAPI.is_none() {
             return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
@@ -239,7 +239,7 @@ impl peerRESTServer {
     }
 
     pub async fn LocalStorageInfoHandler(&self, mss: &mut grid::MSS) -> (grid::JSON<admin_types::StorageInfo>, Option<grid::RemoteErr>) {
-        let objLayer = newObjectLayerFn();
+        let objLayer = self.app.infra.object_layer();
         if objLayer.is_none() {
             return (adminTypesStorageInfo.NewJSON(), grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }

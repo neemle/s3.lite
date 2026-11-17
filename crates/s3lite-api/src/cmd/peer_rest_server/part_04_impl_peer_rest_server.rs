@@ -73,7 +73,7 @@ impl peerRESTServer {
         } else if signal == serviceUnFreeze as i64 {
             self.app.life.unfreezeServices();
         } else if signal == serviceReloadDynamic as i64 {
-            let objAPI = newObjectLayerFn();
+            let objAPI = self.app.infra.object_layer();
             if objAPI.is_none() {
                 return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
             }
@@ -141,7 +141,7 @@ impl peerRESTServer {
     }
 
     pub async fn BackgroundHealStatusHandler(&self, _: &mut grid::MSS) -> (grid::JSON<admin_types::BgHealState>, Option<grid::RemoteErr>) {
-        let (state, ok) = getLocalBackgroundHealStatus(&self.app.heal, &self.app.infra.drives, &self.app.rt, &Ctx::background(), newObjectLayerFn()).await;
+        let (state, ok) = getLocalBackgroundHealStatus(&self.app.heal, &self.app.infra.drives, &self.app.rt, &Ctx::background(), self.app.infra.object_layer()).await;
         if !ok {
             return (adminTypesBgHealState.NewJSON(), grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
@@ -152,7 +152,7 @@ impl peerRESTServer {
     pub async fn ReloadSiteReplicationConfigHandler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let np = grid::NoPayload::default();
         let nerr: Option<grid::RemoteErr> = None;
-        let objAPI = newObjectLayerFn();
+        let objAPI = self.app.infra.object_layer();
         if objAPI.is_none() {
             return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
@@ -165,7 +165,7 @@ impl peerRESTServer {
     pub async fn ReloadPoolMetaHandler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let np = grid::NoPayload::default();
         let nerr: Option<grid::RemoteErr> = None;
-        let objAPI = newObjectLayerFn();
+        let objAPI = self.app.infra.object_layer();
         if objAPI.is_none() {
             return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
@@ -187,7 +187,7 @@ impl peerRESTServer {
     pub async fn HandlerClearUploadID(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let np = grid::NoPayload::default();
         let nerr: Option<grid::RemoteErr> = None;
-        let objAPI = newObjectLayerFn();
+        let objAPI = self.app.infra.object_layer();
         if objAPI.is_none() {
             return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
@@ -211,7 +211,7 @@ impl peerRESTServer {
     pub async fn StopRebalanceHandler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let np = grid::NoPayload::default();
         let nerr: Option<grid::RemoteErr> = None;
-        let objAPI = newObjectLayerFn();
+        let objAPI = self.app.infra.object_layer();
         if objAPI.is_none() {
             return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
@@ -230,7 +230,7 @@ impl peerRESTServer {
     pub async fn LoadRebalanceMetaHandler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let np = grid::NoPayload::default();
         let nerr: Option<grid::RemoteErr> = None;
-        let objAPI = newObjectLayerFn();
+        let objAPI = self.app.infra.object_layer();
         if objAPI.is_none() {
             return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }

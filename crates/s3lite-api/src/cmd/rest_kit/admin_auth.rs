@@ -30,6 +30,6 @@ impl AdminCall {
         if err != ErrNone {
             return Err(self.fail(err));
         }
-        newObjectLayerFn().filter(|_| self.app.notify.notification_sys.is_some()).ok_or_else(|| self.fail(ErrServerNotInitialized))
+        self.app.infra.object_layer().filter(|_| self.app.notify.notification_sys.is_some()).ok_or_else(|| self.fail(ErrServerNotInitialized))
     }
 }

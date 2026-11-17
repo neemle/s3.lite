@@ -26,7 +26,7 @@ pub fn checkHealth(app: &AppState) -> std::result::Result<Arc<dyn ObjectLayer>, 
         set_header(&mut resp, xhttp::SrvServerStatus, status);
         Err(resp)
     };
-    let Some(objLayer) = newObjectLayerFn() else {
+    let Some(objLayer) = app.infra.object_layer() else {
         return notReady(unavailable);
     };
     // a nil sys (Go: nil receiver) is not initialized
@@ -98,8 +98,8 @@ fn busy(app: &AppState, r: &RestReq) -> Option<Response> {
 }
 
 /// A reply that says the server is not initialized yet (the probes still answer).
-fn flagOffline(mut resp: Response) -> Response {
-    if newObjectLayerFn().is_none() {
+fn flagOffline(app: &AppState, mut resp: Response) -> Response {
+    if app.infra.object_layer().is_none() {
         set_header(&mut resp, xhttp::SrvServerStatus, unavailable);
     }
     resp
@@ -140,12 +140,12 @@ pub async fn ReadinessCheckHandler(app: &AppState, r: RestReq) -> Response {
     } else {
         dependenciesReady(app, &r).await.map_or_else(|resp| resp, |()| status_reply(200))
     };
-    named("health.Readiness", flagOffline(resp))
+    named("health.Readiness", flagOffline(app, resp))
 }
 
 // LivenessCheckHandler checks whether s3.lite is up. It differs from the readiness handler since a failing liveness
 // check causes pod restarts in K8S environments. Therefore, it does not contact external systems.
 pub async fn LivenessCheckHandler(app: &AppState, r: RestReq) -> Response {
     let resp = if r.header(xhttp::SrvPeerCall) != "" { status_reply(200) } else { busy(app, &r).unwrap_or_else(|| status_reply(200)) };
-    named("health.Liveness", flagOffline(resp))
+    named("health.Liveness", flagOffline(app, resp))
 }

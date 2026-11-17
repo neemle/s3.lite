@@ -26,7 +26,7 @@ impl AdminCall {
     /// The caller of a signed request (SigV4, no action checked yet) and whether it is the owner. For the handlers that decide
     /// the action by the request itself.
     pub async fn signed(&self) -> std::result::Result<(auth::Credentials, bool), AdminErr> {
-        if newObjectLayerFn().is_none() || self.app.notify.notification_sys.is_none() {
+        if self.app.infra.object_layer().is_none() || self.app.notify.notification_sys.is_none() {
             return Err(self.fail(ErrServerNotInitialized));
         }
         let (cred, owner, s3Err) = validateAdminSignatureWith(&self.auth_ctx(), &self.ctx, &self.head, "").await;

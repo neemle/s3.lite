@@ -40,7 +40,7 @@ impl BucketMetadataSys {
     // the merge and save run under metadata.lock and the peer fan-out runs after it
     // is released.
     pub async fn UpdateExpiryLCConfig(&self, ctx: &Ctx, bucket: &str, expLCConfig: Option<&str>, updatedAt: Timestamp) -> Result<()> {
-        let objAPI = newObjectLayerFn();
+        let objAPI = self.app.infra.object_layer();
         if objAPI.is_none() {
             return Err(PeerError::ServerNotInitialized.into());
         }
@@ -334,7 +334,7 @@ impl BucketMetadataSys {
 
     // GetConfigFromDisk read bucket metadata config from disk.
     pub async fn GetConfigFromDisk(&self, ctx: &Ctx, bucket: &str) -> Result<BucketMetadata> {
-        let objAPI = newObjectLayerFn();
+        let objAPI = self.app.infra.object_layer();
         if objAPI.is_none() {
             // TODO(port): Go also returns newBucketMetadata(bucket) with the error
             return Err(PeerError::ServerNotInitialized.into());

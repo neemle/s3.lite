@@ -2,7 +2,7 @@
 //! with a start that waits for a missing peer) answers
 //!   ready, live          200 with `x-minio-server-status: offline` (they only flag it, they do not fail),
 //!   cluster, cluster/read 503 with `x-minio-server-status: offline`.
-//! The S3 API answers 503 until newObjectLayerFn() is set; the two cluster probes are the readiness signal that fails.
+//! The S3 API answers 503 until the object layer is installed; the two cluster probes are the readiness signal that fails.
 use axum::body::Body;
 use s3lite_api::cmd::*;
 use tower::ServiceExt;
@@ -20,7 +20,7 @@ fn probe(method: &str, path: &str, peer: bool) -> (u16, String) {
 
 #[test]
 fn no_object_layer_ready_and_live_flag_offline_but_answer_200() {
-    assert!(newObjectLayerFn().is_none());
+    assert!(app().infra.object_layer().is_none());
     for method in ["GET", "HEAD"] {
         assert_eq!(probe(method, "/minio/health/ready", false), (200, "offline".to_string()), "ready {method}");
         assert_eq!(probe(method, "/minio/health/live", false), (200, "offline".to_string()), "live {method}");
@@ -29,7 +29,7 @@ fn no_object_layer_ready_and_live_flag_offline_but_answer_200() {
 
 #[test]
 fn no_object_layer_cluster_probes_answer_503_offline() {
-    assert!(newObjectLayerFn().is_none());
+    assert!(app().infra.object_layer().is_none());
     assert!(checkHealth(app()).is_err());
     for path in ["/minio/health/cluster", "/minio/health/cluster/read"] {
         assert_eq!(probe("GET", path, false), (503, "offline".to_string()), "{path}");

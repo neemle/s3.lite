@@ -269,7 +269,7 @@ impl NotificationSys {
     // goroutine to stop.
     pub async fn StopRebalance(&self, ctx: &Ctx) {
         let sys = self;
-        let objAPI = newObjectLayerFn();
+        let objAPI = self.app.infra.object_layer();
         let Some(objAPI) = objAPI else {
             internalLogIf(ctx, Some(&anyhow::Error::new(PeerError::ServerNotInitialized)), &[]);
             return;

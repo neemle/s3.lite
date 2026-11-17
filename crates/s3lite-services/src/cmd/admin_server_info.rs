@@ -124,7 +124,7 @@ pub async fn getLocalServerProperty(app: &AppState, endpointServerPools: Endpoin
         props.SrvEnvVars.insert(key.to_string(), value.to_string());
     }
 
-    let objLayer = newObjectLayerFn();
+    let objLayer = app.infra.object_layer();
     if let Some(objLayer) = objLayer {
         let storageInfo = objLayer.LocalStorageInfo(&GlobalContext, metrics).await;
         props.State = admin_types::ItemOnline.to_string();

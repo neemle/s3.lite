@@ -68,7 +68,7 @@ fn wire_bucket_subsystems(app: App) {
     *app.buckets.bucket_object_lock_sys.write() = Some(Arc::new(NewBucketObjectLockSysOver(&app.buckets.bucket_metadata_sys)));
 
     // Create new bucket quota subsystem
-    *app.buckets.bucket_quota_sys.write() = Some(Arc::new(NewBucketQuotaSysOver(&app.buckets.bucket_metadata_sys, app.buckets.bucket_storage_cache.clone())));
+    *app.buckets.bucket_quota_sys.write() = Some(Arc::new(NewBucketQuotaSysOver(&app.buckets.bucket_metadata_sys, app.buckets.bucket_storage_cache.clone(), &app.infra)));
 
     // Create new bucket versioning subsystem
     if app.buckets.bucket_versioning_sys.read().is_none() {
@@ -88,7 +88,7 @@ fn wire_replication_and_ilm(app: App) {
     *app.tiers.tier_config_mgr.write() = Some(Arc::new(NewTierConfigMgr(app)));
 
     *app.ilm.transition_state.write() = Some(newTransitionState(GlobalContext.clone(), app));
-    *app.repl.site_resync_metrics.write() = Some(newSiteResyncMetrics(&app.repl, &GlobalContext));
+    *app.repl.site_resync_metrics.write() = Some(newSiteResyncMetrics(&app.repl, &app.infra, &GlobalContext));
 }
 
 #[cfg(test)]

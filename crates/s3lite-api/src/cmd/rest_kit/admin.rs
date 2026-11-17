@@ -80,7 +80,7 @@ impl AdminCall {
     /// Authenticates the request (SigV4) for one of the actions and returns the object layer and the credentials of the
     /// caller. The first action the caller is allowed gives the answer; a denial for all gives AccessDenied.
     pub async fn auth(&self, actions: impl IntoAdminActions) -> std::result::Result<(Arc<dyn ObjectLayer>, auth::Credentials), AdminErr> {
-        let Some(objectAPI) = newObjectLayerFn().filter(|_| self.app.notify.notification_sys.is_some()) else {
+        let Some(objectAPI) = self.app.infra.object_layer().filter(|_| self.app.notify.notification_sys.is_some()) else {
             return Err(self.fail(ErrServerNotInitialized));
         };
         let authCtx = self.auth_ctx();
@@ -180,7 +180,7 @@ where
     F: Fn(AdminCall) -> BoxFuture<'static, AdminResult> + Send + Sync + 'static,
 {
     native(app, name, move |c: AdminCall| -> BoxFuture<'static, AdminResult> {
-        if newObjectLayerFn().is_none() || c.app.notify.notification_sys.is_none() {
+        if c.app.infra.object_layer().is_none() || c.app.notify.notification_sys.is_none() {
             return Box::pin(std::future::ready(Err(c.fail(ErrServerNotInitialized))));
         }
         f(c)

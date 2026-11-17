@@ -219,7 +219,7 @@ impl SiteReplicationSys {
     }
 
     pub async fn updateTargetEndpoints(&self, repl: &ReplState, prevInfo: &admin_types::PeerInfo, peer: &admin_types::PeerInfo) -> Result<()> {
-        let Some(objAPI) = newObjectLayerFn() else { return Err(errSRObjectLayerNotReady.clone().into()) };
+        let Some(objAPI) = self.deps().infra.object_layer() else { return Err(errSRObjectLayerNotReady.clone().into()) };
 
         let buckets = objAPI.ListBuckets(&GlobalContext, BucketOptions::default()).await?;
 

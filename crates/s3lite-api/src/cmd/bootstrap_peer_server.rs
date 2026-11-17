@@ -194,8 +194,8 @@ pub struct bootstrapRESTClient {
 
 impl bootstrapRESTClient {
     // Verify function verifies the server config.
-    pub async fn Verify(&self, ctx: &Ctx, srcCfg: &ServerSystemConfig) -> Result<()> {
-        if newObjectLayerFn().is_some() {
+    pub async fn Verify(&self, app: &AppState, ctx: &Ctx, srcCfg: &ServerSystemConfig) -> Result<()> {
+        if app.infra.object_layer().is_some() {
             return Ok(());
         }
 
@@ -304,7 +304,7 @@ pub async fn verifyServerSystemConfig(app: &AppState, ctx: &Ctx, endpointServerP
 
                 let ctx = ctx.with_timeout(Duration::from_secs(2));
 
-                let err = clnt.Verify(&ctx, srcCfg).await;
+                let err = clnt.Verify(app, &ctx, srcCfg).await;
                 ctx.cancel();
                 let mut st = mu.lock();
                 match err {

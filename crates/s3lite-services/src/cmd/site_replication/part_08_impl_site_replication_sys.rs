@@ -32,14 +32,14 @@ impl SiteReplicationSys {
     pub async fn listBuckets(&self) -> Result<Vec<BucketInfo>> {
         // If local has buckets, enable versioning on them, create them on peers
         // and setup replication rules.
-        let Some(objAPI) = newObjectLayerFn() else { return Err(errSRObjectLayerNotReady.clone().into()) };
+        let Some(objAPI) = self.deps().infra.object_layer() else { return Err(errSRObjectLayerNotReady.clone().into()) };
         objAPI.ListBuckets(&GlobalContext, BucketOptions { Deleted: true, ..Default::default() }).await
     }
 
     /// syncToAllPeers is used for syncing local data to all remote peers, it is
     /// called once during initial "AddPeerClusters" request.
     pub async fn syncToAllPeers(&self, repl: &ReplState, addOpts: admin_types::SRAddOptions) -> Result<()> {
-        let Some(objAPI) = newObjectLayerFn() else { return Err(errSRObjectLayerNotReady.clone().into()) };
+        let Some(objAPI) = self.deps().infra.object_layer() else { return Err(errSRObjectLayerNotReady.clone().into()) };
 
         let buckets = objAPI.ListBuckets(&GlobalContext, BucketOptions::default()).await?;
 

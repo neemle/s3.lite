@@ -31,7 +31,7 @@ pub fn getClusterStorageMetrics(app: &'static AppState, opts: MetricsGroupOpts) 
         ..Default::default()
     };
     mg.RegisterRead(app, move |ctx: Ctx| async move {
-        let objLayer = newObjectLayerFn().unwrap();
+        let objLayer = app.infra.object_layer().unwrap();
 
         // Fetch disk space info, ignore errors
         let mut metrics: Vec<MetricV2> = Vec::with_capacity(10);

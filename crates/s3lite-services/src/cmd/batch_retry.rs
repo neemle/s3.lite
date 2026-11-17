@@ -109,7 +109,7 @@ impl batchJobInfo {
 // Authenticate the HTTP request normally, but keep dependency errors through
 // the authorization step so submission returns 503, not a permanent 403.
 pub async fn validateBatchJobAdminReq(app: &'static AppState, ctx: &Ctx, head: &ReqHead) -> std::result::Result<(Arc<dyn ObjectLayer>, auth::Credentials), APIError> {
-    let Some(api) = newObjectLayerFn().filter(|_| app.notify.notification_sys.is_some() && batchIAMReady(&app.iam)) else {
+    let Some(api) = app.infra.object_layer().filter(|_| app.notify.notification_sys.is_some() && batchIAMReady(&app.iam)) else {
         return Err(errorCodes.ToAPIErr(ErrServerNotInitialized));
     };
     let (cred, owner, code) = validateAdminSignatureWith(&AuthCtx::of(app), ctx, head, "").await;

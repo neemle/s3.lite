@@ -69,7 +69,7 @@ impl Read for firstByteRecorder {
 // Runs the speedtest on local s3.lite process.
 pub async fn selfSpeedTest(app: &AppState, ctx: &Ctx, opts: speedTestOpts) -> Result<SpeedTestResult> {
     let mut res = SpeedTestResult::default();
-    let objAPI = newObjectLayerFn();
+    let objAPI = app.infra.object_layer();
     if objAPI.is_none() {
         return Err(PeerError::ServerNotInitialized.into());
     }

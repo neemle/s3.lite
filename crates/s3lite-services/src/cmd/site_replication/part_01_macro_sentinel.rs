@@ -363,7 +363,7 @@ impl SiteReplicationSys {
         };
         let buf = serde_json::to_vec(&sdata)?;
 
-        let Some(objAPI) = newObjectLayerFn() else { return Err(sentinel!(PeerError::ServerNotInitialized)) };
+        let Some(objAPI) = self.deps().infra.object_layer() else { return Err(sentinel!(PeerError::ServerNotInitialized)) };
 
         saveConfig(&GlobalContext, &objAPI, &getSRStateFilePath(), &buf).await?;
 
@@ -378,7 +378,7 @@ impl SiteReplicationSys {
     }
 
     pub async fn removeFromDisk(&self) -> Result<()> {
-        let Some(objAPI) = newObjectLayerFn() else { return Err(sentinel!(PeerError::ServerNotInitialized)) };
+        let Some(objAPI) = self.deps().infra.object_layer() else { return Err(sentinel!(PeerError::ServerNotInitialized)) };
 
         deleteConfig(&GlobalContext, &objAPI, &getSRStateFilePath()).await?;
 

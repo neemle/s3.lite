@@ -173,7 +173,7 @@ pub async fn validateSubSysConfig(app: &AppState, ctx: &Ctx, s: &config::Config,
 }
 
 pub async fn validateConfig(app: &AppState, ctx: &Ctx, s: &config::Config, subSys: &str) -> Result<()> {
-    let objAPI = newObjectLayerFn();
+    let objAPI = app.infra.object_layer();
 
     // We must have a global lock for this so nobody else modifies env while we do.
     let _unlock = env::LockSetEnv();

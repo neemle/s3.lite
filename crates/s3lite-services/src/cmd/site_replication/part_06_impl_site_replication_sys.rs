@@ -30,7 +30,7 @@ impl SiteReplicationSys {
 
     /// PeerBucketMetadataUpdateHandler - merges the bucket metadata, save and ping other nodes
     pub async fn PeerBucketMetadataUpdateHandler(&self, mut item: admin_types::SRBucketMeta) -> Result<()> {
-        let Some(objectAPI) = newObjectLayerFn() else { return Err(errSRObjectLayerNotReady.clone().into()) };
+        let Some(objectAPI) = self.deps().infra.object_layer() else { return Err(errSRObjectLayerNotReady.clone().into()) };
 
         if item.Bucket.is_empty() || timeIsZero(&item.UpdatedAt) {
             return Err(wrapSRErr(sentinel!(RequestError::InvalidArgument)).into());

@@ -91,7 +91,7 @@ pub async fn handleSignals(app: App, handles: RootHandles) {
                     shutdownLogIf(&Ctx::background(), Some(&err), &[]);
                 }
 
-        if let Some(objAPI) = newObjectLayerFn() {
+        if let Some(objAPI) = app.infra.object_layer() {
             let r = objAPI.Shutdown(&Ctx::background()).await;
             shutdownLogIf(&Ctx::background(), r.as_ref().err(), &[]);
         }

@@ -22,13 +22,7 @@ use crate::pkg::net as xnet;
 use crate::pkg::policy;
 use super::*;
 
-pub async fn getPoolsInfo(ctx: &Ctx, allDisks: &[admin_types::Disk]) -> Result<HashMap<i64, HashMap<i64, admin_types::ErasureSetInfo>>> {
-    let objectAPI = newObjectLayerFn();
-    if objectAPI.is_none() {
-        return Err(anyhow::Error::new(PeerError::ServerNotInitialized));
-    }
-    let objectAPI = objectAPI.unwrap();
-
+pub async fn getPoolsInfo(objectAPI: &Arc<dyn ObjectLayer>, ctx: &Ctx, allDisks: &[admin_types::Disk]) -> Result<HashMap<i64, HashMap<i64, admin_types::ErasureSetInfo>>> {
     // TODO(port): type assertion objectAPI.(*erasureServerPools)
     let z = objectAPI.as_any().downcast_ref::<erasureServerPools>();
     if z.is_none() {
@@ -108,7 +102,7 @@ pub async fn getServerInfo(app: &'static AppState, ctx: &Ctx, pools: bool, metri
     let mut deleteMarkers = admin_types::DeleteMarkers::default();
     let mut usage = admin_types::Usage::default();
 
-    let objectAPI = newObjectLayerFn();
+    let objectAPI = app.infra.object_layer();
     if let Some(objectAPI) = objectAPI {
         mode = admin_types::ItemOnline;
 
@@ -154,7 +148,7 @@ pub async fn getServerInfo(app: &'static AppState, ctx: &Ctx, pools: bool, metri
 
         if pools {
             let ctx2 = ctx.with_timeout(operationTimeout); let cancel = ctx2.clone();
-            poolsInfo = getPoolsInfo(&ctx2, &allDisks).await.unwrap_or_default();
+            poolsInfo = getPoolsInfo(&objectAPI, &ctx2, &allDisks).await.unwrap_or_default();
             cancel.cancel();
         }
     }

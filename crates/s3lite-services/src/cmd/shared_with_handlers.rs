@@ -128,10 +128,6 @@ use tokio::sync::mpsc;
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 use xxhash_rust::xxh3::xxh3_64;
-pub fn newObjectLayerFn() -> Option<Arc<dyn ObjectLayer>> {
-    app().infra.objects.clone()
-}
-
 /// contextCanceled returns whether a context is canceled.
 pub fn contextCanceled(ctx: &Ctx) -> bool {
     ctx.is_cancelled()

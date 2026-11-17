@@ -70,7 +70,7 @@ impl SiteRpc {
     }
 
     fn objectLayer(&self) -> Reply<Arc<dyn ObjectLayer>> {
-        newObjectLayerFn().ok_or_else(|| Status::unavailable("the server is not initialized"))
+        self.app.infra.object_layer().ok_or_else(|| Status::unavailable("the server is not initialized"))
     }
 }
 

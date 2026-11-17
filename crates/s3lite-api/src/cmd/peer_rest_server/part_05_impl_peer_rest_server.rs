@@ -27,7 +27,7 @@ impl peerRESTServer {
     pub async fn LoadTransitionTierConfigHandler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let np = grid::NoPayload::default();
         let nerr: Option<grid::RemoteErr> = None;
-        let objAPI = newObjectLayerFn();
+        let objAPI = self.app.infra.object_layer();
         if objAPI.is_none() {
             return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
@@ -127,7 +127,7 @@ impl peerRESTServer {
 
     // GetLastDayTierStatsHandler - returns per-tier stats in the last 24hrs for this server
     pub async fn GetLastDayTierStatsHandler(&self, _: &mut grid::MSS) -> (DailyAllTierStats, Option<grid::RemoteErr>) {
-        let objAPI = newObjectLayerFn();
+        let objAPI = self.app.infra.object_layer();
         if objAPI.is_none() || self.app.ilm.transition_state.read().is_none() {
             return (DailyAllTierStats::default(), grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }

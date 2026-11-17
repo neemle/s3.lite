@@ -84,7 +84,7 @@ pub async fn isAllowedServiceAccountAction(iam: &IamState, cred: &auth::Credenti
 
 /// The object layer of the server, or the reply that says that the server is not ready.
 pub fn objectLayerOf(c: &AdminCall) -> std::result::Result<Arc<dyn ObjectLayer>, AdminErr> {
-    newObjectLayerFn().filter(|_| c.app.notify.notification_sys.is_some()).ok_or_else(|| c.fail(ErrServerNotInitialized))
+    c.app.infra.object_layer().filter(|_| c.app.notify.notification_sys.is_some()).ok_or_else(|| c.fail(ErrServerNotInitialized))
 }
 
 /// The error reply for any error of a call: `.map_err(failWith(&c))`.

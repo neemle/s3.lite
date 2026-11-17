@@ -23,12 +23,12 @@ pub struct metricsCache {
 
 pub fn newMetricsCache(app: &'static AppState) -> Arc<metricsCache> {
     Arc::new(metricsCache {
-        dataUsageInfo: newDataUsageInfoCache(),
-        esetHealthResult: newESetHealthResultCache(),
+        dataUsageInfo: newDataUsageInfoCache(app),
+        esetHealthResult: newESetHealthResultCache(app),
         driveMetrics: newDriveMetricsCache(app),
         memoryMetrics: newMemoryMetricsCache(app),
         cpuMetrics: newCPUMetricsCache(app),
-        clusterDriveMetrics: newClusterStorageInfoCache(),
+        clusterDriveMetrics: newClusterStorageInfoCache(app),
         nodesUpDown: newNodesUpDownCache(&app.notify),
     })
 }
@@ -75,10 +75,10 @@ pub struct storageMetrics {
     pub totalDrives: isize,
 }
 
-pub fn newDataUsageInfoCache() -> Arc<cachevalue::Cache<DataUsageInfo>> {
+pub fn newDataUsageInfoCache(app: &'static AppState) -> Arc<cachevalue::Cache<DataUsageInfo>> {
     let loadDataUsage = move || -> Result<DataUsageInfo> {
         let mut u = DataUsageInfo::default();
-        let objLayer = newObjectLayerFn();
+        let objLayer = app.infra.object_layer();
         let Some(objLayer) = objLayer else { return Ok(u) };
 
         // Collect cluster level object metrics.
@@ -91,10 +91,10 @@ pub fn newDataUsageInfoCache() -> Arc<cachevalue::Cache<DataUsageInfo>> {
     )
 }
 
-pub fn newESetHealthResultCache() -> Arc<cachevalue::Cache<HealthResult>> {
+pub fn newESetHealthResultCache(app: &'static AppState) -> Arc<cachevalue::Cache<HealthResult>> {
     let loadHealth = move || -> Result<HealthResult> {
         let r = HealthResult::default();
-        let objLayer = newObjectLayerFn();
+        let objLayer = app.infra.object_layer();
         let Some(objLayer) = objLayer else { return Ok(r) };
 
         let r = s3lite_rt::block_on(objLayer.Health(&GlobalContext, HealthOptions::default()));
@@ -153,7 +153,7 @@ pub fn newDriveMetricsCache(app: &'static AppState) -> Arc<cachevalue::Cache<sto
 
     let loadDriveMetrics = move || -> Result<storageMetrics> {
         let mut v = storageMetrics::default();
-        let objLayer = newObjectLayerFn();
+        let objLayer = app.infra.object_layer();
         let Some(objLayer) = objLayer else { return Ok(v) };
 
         let storageInfo = s3lite_rt::block_on(objLayer.LocalStorageInfo(&GlobalContext, true));
@@ -261,9 +261,9 @@ pub fn newMemoryMetricsCache(app: &'static AppState) -> Arc<cachevalue::Cache<ad
     )
 }
 
-pub fn newClusterStorageInfoCache() -> Arc<cachevalue::Cache<storageMetrics>> {
+pub fn newClusterStorageInfoCache(app: &'static AppState) -> Arc<cachevalue::Cache<storageMetrics>> {
     let loadStorageInfo = move || -> Result<storageMetrics> {
-        let objLayer = newObjectLayerFn();
+        let objLayer = app.infra.object_layer();
         let Some(objLayer) = objLayer else { return Ok(storageMetrics::default()) };
         let storageInfo = s3lite_rt::block_on(objLayer.StorageInfo(&GlobalContext, true));
         let (onlineDrives, offlineDrives) = getOnlineOfflineDisksStats(&storageInfo.Disks);

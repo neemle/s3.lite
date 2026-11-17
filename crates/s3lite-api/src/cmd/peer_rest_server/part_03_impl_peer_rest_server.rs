@@ -97,7 +97,7 @@ impl peerRESTServer {
 
     // GetSRMetricsHandler - fetches current in-memory replication stats at site level from this peer
     pub async fn GetSRMetricsHandler(&self, mss: &mut grid::MSS) -> (SRMetricsSummary, Option<grid::RemoteErr>) {
-        let objAPI = newObjectLayerFn();
+        let objAPI = self.app.infra.object_layer();
         if objAPI.is_none() {
             return (SRMetricsSummary::default(), grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
@@ -117,7 +117,7 @@ impl peerRESTServer {
             return (np, grid::NewRemoteErr(Some(&anyhow!("Bucket name is missing"))));
         }
 
-        let objAPI = newObjectLayerFn();
+        let objAPI = self.app.infra.object_layer();
         if objAPI.is_none() {
             return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }

@@ -100,11 +100,14 @@ pub struct siteResyncMetrics {
     pub RWMutex: PLRwLock<siteResyncMetricsState>,
     /// The replication context whose site replication system decides whether resync state is kept.
     pub repl: &'static ReplState,
+    /// The infrastructure slots (the object layer the status is loaded from and saved to).
+    pub infra: &'static InfraState,
 }
 
-pub fn newSiteResyncMetrics(repl: &'static ReplState, ctx: &Ctx) -> Arc<siteResyncMetrics> {
+pub fn newSiteResyncMetrics(repl: &'static ReplState, infra: &'static InfraState, ctx: &Ctx) -> Arc<siteResyncMetrics> {
     let s = Arc::new(siteResyncMetrics {
         repl,
+        infra,
         RWMutex: PLRwLock::new(siteResyncMetricsState {
             resyncStatus: HashMap::new(),
             peerResyncMap: HashMap::new(),
@@ -129,7 +132,7 @@ impl siteResyncMetrics {
         let sm = self;
         // Run the site resync metrics load in a loop
         loop {
-            if sm.load(newObjectLayerFn()).await.is_ok() {
+            if sm.load(sm.infra.object_layer()).await.is_ok() {
                 ctx.cancelled().await;
                 return;
             }
@@ -216,8 +219,9 @@ impl siteResyncMetrics {
                                     }
                                     rs.LastSaved = UTCNow();
                                     g.peerResyncMap.insert(dID, rs);
+                                    let infra = sm.infra;
                                     handles.push(tokio::spawn(async move {
-                                        if let Some(objAPI) = newObjectLayerFn() {
+                                        if let Some(objAPI) = infra.object_layer() {
                                             let _ = saveSiteResyncMetadata(&st, &objAPI).await;
                                         }
                                     }));
@@ -264,7 +268,7 @@ impl siteResyncMetrics {
                 }
                 g.resyncStatus.insert(s.ResyncID.clone(), s.clone());
                 // TODO(port): saveSiteResyncMetadata is async in Rust; blocking here to keep the Go call shape
-                let Some(objAPI) = newObjectLayerFn() else {
+                let Some(objAPI) = sm.infra.object_layer() else {
                     return Err(anyhow::Error::new(PeerError::ServerNotInitialized));
                 };
                 let s2 = s.clone();

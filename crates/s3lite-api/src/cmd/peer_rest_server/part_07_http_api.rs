@@ -123,7 +123,7 @@ impl peerRESTServer {
 
     async fn speed_test(self: Arc<Self>, r: RestReq) -> Reply {
         self.valid(&r)?;
-        if newObjectLayerFn().is_none() {
+        if self.app.infra.object_layer().is_none() {
             return Err(PeerError::ServerNotInitialized.into());
         }
         let (u, uok) = self.app.iam.iam_sys.GetUser(&r.ctx, &r.form(peerRESTAccessKey)).await;
@@ -151,7 +151,7 @@ impl peerRESTServer {
 
     async fn drive_speed_test(self: Arc<Self>, r: RestReq) -> Reply {
         self.valid(&r)?;
-        if newObjectLayerFn().is_none() {
+        if self.app.infra.object_layer().is_none() {
             return Err(PeerError::ServerNotInitialized.into());
         }
         let opts = admin_types::DriveSpeedTestOpts {

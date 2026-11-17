@@ -30,7 +30,7 @@ pub fn getLocalStorageMetrics(app: &'static AppState, opts: MetricsGroupOpts) ->
         ..Default::default()
     };
     mg.RegisterRead(app, move |ctx: Ctx| async move {
-        let objLayer = newObjectLayerFn().unwrap();
+        let objLayer = app.infra.object_layer().unwrap();
 
         let mut metrics: Vec<MetricV2> = Vec::with_capacity(50);
         let storageInfo = objLayer.LocalStorageInfo(&ctx, true).await;
@@ -221,7 +221,7 @@ pub fn getClusterHealthMetrics(app: &'static AppState, opts: MetricsGroupOpts) -
         ..Default::default()
     };
     mg.RegisterRead(app, move |ctx: Ctx| async move {
-        let objLayer = newObjectLayerFn().unwrap();
+        let objLayer = app.infra.object_layer().unwrap();
 
         let opts = HealthOptions::default();
         let result = objLayer.Health(&ctx, opts).await;

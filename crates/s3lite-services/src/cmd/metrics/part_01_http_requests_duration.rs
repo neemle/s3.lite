@@ -243,7 +243,7 @@ pub fn networkMetricsPrometheus(tele: &TeleState, out: &mut Vec<prom::Sample>) {
 // Populates prometheus with bucket usage metrics, this metrics
 // is only enabled if scanner is enabled.
 pub fn bucketUsageMetricsPrometheus(app: &AppState, out: &mut Vec<prom::Sample>) {
-    let objLayer = newObjectLayerFn();
+    let objLayer = app.infra.object_layer();
     // Service not initialized yet
     let Some(objLayer) = objLayer else { return };
 

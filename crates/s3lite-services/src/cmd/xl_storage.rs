@@ -88,7 +88,7 @@ pub async fn xlStorageNSScanner(app: &'static AppState, s: &Arc<xlStorage>, ctx:
     let vcfg = app.buckets.bucket_versioning_sys.Get(&cache.Info.Name).await.ok();
 
     // return initialized object layer
-    let objAPI = newObjectLayerFn();
+    let objAPI = app.infra.object_layer();
     // object layer not initialized, return.
     let Some(objAPI) = objAPI else {
         finish(Some(&Error::from(PeerError::ServerNotInitialized)));

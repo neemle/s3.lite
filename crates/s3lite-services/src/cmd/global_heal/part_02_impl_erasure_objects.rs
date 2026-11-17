@@ -46,7 +46,7 @@ impl erasureObjects {
         // is modified in place by tracker.
         let healBuckets: Vec<String> = buckets.to_vec();
 
-        let Some(objAPI) = newObjectLayerFn() else {
+        let Some(objAPI) = self.deps.app.infra.object_layer() else {
             return Err(PeerError::ServerNotInitialized.into());
         };
         let mut healInPool: Arc<dyn Fn(Ctx, String, String, String, admin_types::HealOpts) -> BoxFuture<'static, Result<admin_types::HealResultItem>> + Send + Sync> = {
@@ -295,7 +295,7 @@ impl erasureObjects {
 
                             let evt = evalActionFromLifecycle(&ctx, (**lc.as_ref().unwrap()).clone(), lr, rcfg.as_deref(), objInfo.clone()).await;
                             if evt.Action.DeleteRestored() { // if restored copy has expired,delete it synchronously
-                                if let Some(objLayer) = newObjectLayerFn() {
+                                if let Some(objLayer) = app.infra.object_layer() {
                                     applyExpiryOnTransitionedObject(app, &ctx, objLayer, objInfo.clone(), newLifecycleAuditEvent(lcEventSrc_Heal, evt.clone())).await;
                                 }
                                 false

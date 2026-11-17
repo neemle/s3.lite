@@ -46,7 +46,7 @@ pub async fn collectLocalMetrics(app: &AppState, types: admin_types::MetricType,
             CollectedAt: Timestamp::now(),
             ..Default::default()
         };
-        for (name, disk) in collectLocalDisksMetrics(&opts.disks).await {
+        for (name, disk) in collectLocalDisksMetrics(app, &opts.disks).await {
             m.RealtimeMetrics.ByDisk.insert(name, disk.clone());
             aggr.Merge(&disk);
         }
@@ -127,8 +127,8 @@ pub async fn collectLocalMetrics(app: &AppState, types: admin_types::MetricType,
     m
 }
 
-pub async fn collectLocalDisksMetrics(disks: &HashSet<String>) -> HashMap<String, admin_types::DiskMetric> {
-    let objLayer = newObjectLayerFn();
+pub async fn collectLocalDisksMetrics(app: &AppState, disks: &HashSet<String>) -> HashMap<String, admin_types::DiskMetric> {
+    let objLayer = app.infra.object_layer();
     let Some(objLayer) = objLayer else { return HashMap::new() };
 
     let mut metrics: HashMap<String, admin_types::DiskMetric> = HashMap::new();

@@ -121,7 +121,7 @@ impl batchJobMetrics {
 
     // keep job metrics for some time after the job is completed
     // in-case some one wants to look at the older results.
-    pub async fn purgeJobMetrics(&self) {
+    pub async fn purgeJobMetrics(&self, infra: &InfraState) {
         let mut t = tokio::time::interval(Duration::from_secs(6 * 60 * 60));
         t.tick().await; // Go's ticker first fires after the period
 
@@ -143,7 +143,7 @@ impl batchJobMetrics {
                     for jobID in toDeleteJobMetrics {
                         self.delete(&jobID);
                         let j = BatchJobRequest { ID: jobID, ..Default::default() };
-                        if let Some(o) = newObjectLayerFn() {
+                        if let Some(o) = infra.object_layer() {
                             let _ = j.delete(&GlobalContext, &*o).await;
                         }
                     }

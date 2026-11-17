@@ -94,7 +94,7 @@ pub async fn applyBucketCORSMetadata(deps: SrDeps, objectAPI: &Arc<dyn ObjectLay
 impl SiteReplicationSys {
     /// PeerBucketCorsConfigHandler - copies/deletes CORS config to local cluster.
     pub async fn PeerBucketCorsConfigHandler(&self, bucket: &str, corsConfig: Option<String>, updatedAt: Timestamp) -> Result<()> {
-        let Some(objectAPI) = newObjectLayerFn() else { return Err(errSRObjectLayerNotReady.clone().into()) };
+        let Some(objectAPI) = self.deps().infra.object_layer() else { return Err(errSRObjectLayerNotReady.clone().into()) };
 
         if bucket.is_empty() || timeIsZero(&updatedAt) {
             return Err(wrapSRErr(sentinel!(RequestError::InvalidArgument)).into());

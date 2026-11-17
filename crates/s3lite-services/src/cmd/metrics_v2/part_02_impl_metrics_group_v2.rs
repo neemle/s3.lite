@@ -39,7 +39,7 @@ impl MetricsGroupV2 {
                 let read = read.clone();
                 {
                     if metricsGroupOpts.dependGlobalObjectAPI {
-                        let objLayer = newObjectLayerFn();
+                        let objLayer = app.infra.object_layer();
                         // Service not initialized yet
                         if objLayer.is_none() {
                             return Ok(vec![]);

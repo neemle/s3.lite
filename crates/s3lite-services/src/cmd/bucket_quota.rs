@@ -13,6 +13,8 @@ pub struct BucketQuotaSys {
     pub meta: BucketMetaSlot,
     // The cached cluster usage the hard quota is enforced against.
     pub usage: Arc<cachevalue::Cache<DataUsageInfo>>,
+    // The infrastructure slots (the object layer the usage cache loads from).
+    pub infra: &'static InfraState,
 }
 
 impl BucketQuotaSys {
@@ -24,8 +26,8 @@ impl BucketQuotaSys {
 }
 
 // NewBucketQuotaSysOver returns initialized BucketQuotaSys over the given bucket metadata slot and usage cache
-pub fn NewBucketQuotaSysOver(meta: BucketMetaSlot, usage: Arc<cachevalue::Cache<DataUsageInfo>>) -> BucketQuotaSys {
-    BucketQuotaSys { meta, usage }
+pub fn NewBucketQuotaSysOver(meta: BucketMetaSlot, usage: Arc<cachevalue::Cache<DataUsageInfo>>, infra: &'static InfraState) -> BucketQuotaSys {
+    BucketQuotaSys { meta, usage, infra }
 }
 
 // getBucketQuotaSize returns the effective enforced hard-quota size.
@@ -68,7 +70,7 @@ impl BucketQuotaSys {
 
     // GetBucketUsageInfo return bucket usage info for a given bucket
     pub async fn GetBucketUsageInfo(&self, ctx: &Ctx, bucket: &str) -> BucketUsageInfo {
-        self.Init(newObjectLayerFn());
+        self.Init(self.infra.object_layer());
 
         // TODO(port): Go returns (dui, err) with both populated (ReturnLastGood)
         let (dui, err) = match self.usage.GetAsync().await {

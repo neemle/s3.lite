@@ -10,7 +10,7 @@ use s3lite_ctx::Ctx;
 use s3lite_http::internal::http::ConnMeta;
 use s3lite_kernel::domain::kernel::miscutil::UTCNow;
 use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_services::cmd::{authorizeRequestWith, extractReqParams, globalDeploymentID, mustGetRequestID, newObjectLayerFn, AppState, AuthCtx, ReqHead};
+use s3lite_services::cmd::{authorizeRequestWith, extractReqParams, globalDeploymentID, mustGetRequestID, AppState, AuthCtx, ReqHead};
 use s3lite_services::pkg::policy;
 use s3lite_types::reloc::api_errors::{APIErrorCode, ErrNone, ErrServerNotInitialized};
 use s3lite_services::internal::logger;
@@ -47,8 +47,8 @@ impl Cx {
     /// The context of an operation: the one the access hook prepared (with the caller in its request info and the
     /// process state it resolved).
     pub(crate) fn of<T>(_api: &str, req: &S3Request<T>, _bucket: &str, _object: &str) -> S3Result<Cx> {
-        let objects = newObjectLayerFn().ok_or_else(|| from_code(ErrServerNotInitialized))?;
         let prepared = req.extensions.get::<Prepared>().ok_or_else(|| from_code(ErrServerNotInitialized))?;
+        let objects = prepared.state.infra.object_layer().ok_or_else(|| from_code(ErrServerNotInitialized))?;
         Ok(Cx { ctx: prepared.ctx.clone(), shim: prepared.shim.clone(), head: prepared.head.clone(), objects, state: prepared.state })
     }
 

@@ -30,7 +30,7 @@ pub fn getBucketUsageMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> 
         ..Default::default()
     };
     mg.RegisterRead(app, move |ctx: Ctx| async move {
-        let objLayer = newObjectLayerFn();
+        let objLayer = app.infra.object_layer();
 
         let mut metrics: Vec<MetricV2> = Vec::with_capacity(50);
         let dataUsageInfo = match loadDataUsageFromBackend(&ctx.to_token(), objLayer.unwrap()).await {
@@ -303,7 +303,7 @@ pub fn getClusterTierMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> 
     };
     mg.RegisterRead(app, move |ctx: Ctx| async move {
         let metrics: Vec<MetricV2> = Vec::new();
-        let objLayer = newObjectLayerFn();
+        let objLayer = app.infra.object_layer();
 
         if app.tiers.tier_config_mgr.read().clone().unwrap().Empty() {
             return metrics;

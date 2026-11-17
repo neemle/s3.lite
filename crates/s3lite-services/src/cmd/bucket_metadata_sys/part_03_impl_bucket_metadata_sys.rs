@@ -41,7 +41,7 @@ impl BucketMetadataSys {
     // reloaded will be true if metadata refreshed from disk
     pub async fn GetConfig(&self, ctx: &Ctx, bucket: &str) -> (BucketMetadata, bool, Result<()>) {
         let mut reloaded = false;
-        let objAPI = newObjectLayerFn();
+        let objAPI = self.app.infra.object_layer();
         if objAPI.is_none() {
             return (newBucketMetadata(bucket), reloaded, Err(PeerError::ServerNotInitialized.into()));
         }

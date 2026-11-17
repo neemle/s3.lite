@@ -13,7 +13,7 @@ use super::*;
 // collects storage metrics for s3.lite server in Prometheus specific format
 // and sends to given channel
 pub fn storageMetricsPrometheus(app: &AppState, out: &mut Vec<prom::Sample>) {
-    let objLayer = newObjectLayerFn();
+    let objLayer = app.infra.object_layer();
     // Service not initialized yet
     let Some(objLayer) = objLayer else { return };
 

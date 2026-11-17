@@ -158,7 +158,7 @@ impl BucketMetadataSys {
     // TODO(port): Go returns (result, err) with both populated; Rust returns (result, Option<Error>).
     pub async fn updateAndParseMetadata(&self, ctx: &Ctx, bucket: &str, configFile: &str, mut configData: Vec<u8>, mut parse: bool, lifecycleDelete: bool, sourceTime: Option<Timestamp>) -> (bucketMetadataUpdate, Option<Error>) {
         let mut result = bucketMetadataUpdate::default();
-        let objAPI = newObjectLayerFn();
+        let objAPI = self.app.infra.object_layer();
         if objAPI.is_none() {
             return (result, Some(PeerError::ServerNotInitialized.into()));
         }
@@ -266,7 +266,7 @@ impl BucketMetadataSys {
     }
 
     pub async fn save(&self, ctx: &Ctx, mut meta: BucketMetadata) -> Result<()> {
-        let objAPI = newObjectLayerFn();
+        let objAPI = self.app.infra.object_layer();
         if objAPI.is_none() {
             return Err(PeerError::ServerNotInitialized.into());
         }

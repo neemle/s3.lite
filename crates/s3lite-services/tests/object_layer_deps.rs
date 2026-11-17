@@ -27,7 +27,7 @@ fn standalone_deps_share_nothing_with_each_other_or_with_the_process_state() {
     assert!(!Arc::ptr_eq(&a.byte_pool, &b.byte_pool));
     assert!(!Arc::ptr_eq(&a.drives, &app().infra.drives), "the registry of the running server is not touched");
     assert!(a.drives.snapshot().is_empty());
-    assert!(newObjectLayerFn().is_none(), "building deps publishes no object layer");
+    assert!(app().infra.object_layer().is_none(), "building deps publishes no object layer");
 }
 
 #[test]
