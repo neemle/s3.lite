@@ -5,7 +5,7 @@
 //! (a `wireType` struct), a positive one is a value of that type. Types are described by `Schema`, values are
 //! `Val` trees; `vendor::gob` uses this module (`gob::wire`) for the Rust types `schema_for` knows by name (the JSON form of the
 //! Rust value is converted to and from the gob value, so this module does not depend on the peer REST types).
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+#![allow(unused, dead_code)] #![warn(unused_must_use)]
 use anyhow::{anyhow, Result};
 use std::collections::HashMap;
 use std::io::Read;

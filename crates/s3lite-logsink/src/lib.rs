@@ -76,7 +76,7 @@
 //! DrainBody}` (7 refs into the HTTP crate): header names are private constants of the http sink (the wire values are
 //! pinned by `tests/it/http_target.rs`), the version and deployment ID are read through `logger::ServerVersion()` /
 //! `logger::DeploymentID()` (hooks installed by the root), `DrainBody` is a four-line local helper.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+#![allow(unused, dead_code)] #![warn(unused_must_use)]
 #![warn(unused_must_use)]
 
 pub mod internal;

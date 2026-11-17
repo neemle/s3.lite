@@ -51,7 +51,7 @@
 //! `tables.rs`, `constants_gen.rs` and `condition/keynames_gen.rs` are generated from the Go constants by
 //! `scripts/go_policy/gen_rust_tables.py`; the differential test `tests/it/go_diff.rs` replays
 //! `tests/fixtures/go_policy` (cases and Go results) against them.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+#![allow(unused, dead_code)] #![warn(unused_must_use)]
 #![warn(unused_must_use)]
 
 pub mod domain;

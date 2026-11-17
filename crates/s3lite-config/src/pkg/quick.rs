@@ -7,7 +7,7 @@
 //! `map[string]string`). Differences from Go that remain (the Rust side has serde values instead of reflection): all Rust
 //! integer widths of 64 bits print as the Go `int`, map keys inside the saved JSON follow the serde field order instead
 //! of Go's sorted keys, and YAML files use serde_yaml_ng (the texts of yaml.v3 are not reproduced).
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+#![allow(unused, dead_code)] #![warn(unused_must_use)]
 use crate::prelude::*;
 use std::sync::LazyLock;
 use parking_lot::RwLock as PLRwLock;

@@ -1,5 +1,5 @@
 //! `*s3c.Object`: a lazily fetched, seekable handle to a remote object (api-get-object.go).
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+#![allow(unused, dead_code)] #![warn(unused_must_use)]
 use super::base::*;
 use futures::{Stream, StreamExt};
 use parking_lot::Mutex;

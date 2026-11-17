@@ -1,7 +1,7 @@
 //! PORT OF go-src/cmd/object-api-interface.go (BucketOptions) and its msgp codec (object-api-interface_gen.go): the
 //! options of the ListBuckets / GetBucketInfo calls, moved down from s3lite-ports (W4 grid) because the grid transport
 //! carries it as a payload of the peer S3 client calls.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+#![allow(unused, dead_code)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 

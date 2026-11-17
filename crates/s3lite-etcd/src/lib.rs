@@ -54,7 +54,7 @@
 //! * A certificate or key alone (without its partner) is ignored.
 //! * Panics: the crate has none of its own; a panicking user callback (a DNS or operator option) propagates to the
 //!   caller and leaves no global state behind (there is none: the crate keeps no process-wide state).
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+#![allow(unused, dead_code)] #![warn(unused_must_use)]
 #![warn(unused_must_use)]
 
 pub mod client;

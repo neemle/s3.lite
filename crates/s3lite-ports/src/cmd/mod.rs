@@ -1,7 +1,7 @@
 //! Layered `cmd` namespace of this crate (technique E3 of the workspace split plan): the Go package `cmd` is one
 //! namespace, so the moved stems keep their `use super::*;` and find the names of the lower crates and of the relocated
 //! items here, exactly as they found them in the monolith.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+#![allow(unused, dead_code)] #![warn(unused_must_use)]
 
 // Names the stems of this crate used to get from sibling stems of `cmd` that live in lower crates (private `use`:
 // visible to the child modules through their `use super::*`, not re-exported).

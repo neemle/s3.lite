@@ -11,7 +11,7 @@
 //!
 //! [`DefaultMetacacheHost`] (library use, unit tests of this crate) answers with what the static has before the server
 //! starts: debug logging off, no object layer, no bucket configuration, no lifecycle or replication action.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+#![allow(unused, dead_code)] #![warn(unused_must_use)]
 use super::cmd::{listPathOptions, metaCacheEntry};
 use crate::internal::bucket::{lifecycle, object::lock, versioning};
 use s3lite_ctx::Ctx;

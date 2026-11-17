@@ -2,7 +2,7 @@
 //! sinks (console, http, kafka, test) and their configuration (`config`, `help`, `legacy`, `targets`) in crate
 //! `s3lite-logsink`; `s3lite_logsink::internal::logger` re-exports the core, so this one glob keeps every old path
 //! (`logger::LogIf`, `logger::target::http::New`, `logger::Config`, ...) alive.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+#![allow(unused, dead_code)] #![warn(unused_must_use)]
 
 pub use s3lite_logsink::internal::logger::*;
 

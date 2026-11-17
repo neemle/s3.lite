@@ -1,6 +1,6 @@
 //! The console server shim lives in `s3lite-console`; this file adds the three constructors that adapt the root's
 //! process-wide state (object layer, root credentials, IAM system, listener) to the console's ports.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+#![allow(unused, dead_code)] #![warn(unused_must_use)]
 use crate::cmd::App;
 use s3lite_api::cmd::*;
 use crate::adapters::console_iam as console_objects;

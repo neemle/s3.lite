@@ -1,5 +1,5 @@
 //! PORT OF go-src/cmd/last-minute.go (208 lines)
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+#![allow(unused, dead_code)] #![warn(unused_must_use)]
 use crate::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::time::Duration;

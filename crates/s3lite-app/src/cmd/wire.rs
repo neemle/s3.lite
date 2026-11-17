@@ -2,7 +2,7 @@
 //! `initAllSubsystems`). The services are shells until `Init(objAPI)` runs in `AppRunner::run`; the order below is the
 //! Go order (a shell may read an earlier one). A service that takes dependencies gets them from `app` here, not from the
 //! `app()` accessor inside its constructor: the lane that owns the service edits its own line.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+#![allow(unused, dead_code)] #![warn(unused_must_use)]
 use super::*;
 use s3lite_api::internal::bucket::bandwidth;
 use s3lite_api::prelude::*;

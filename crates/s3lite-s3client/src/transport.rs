@@ -3,7 +3,7 @@
 //! The client sends through reqwest. A custom `RoundTripper` is honoured by converting each built reqwest request into the
 //! `net/http` shim request, handing it to the transport and turning the shim response back into a `reqwest::Response`, so
 //! everything above `dispatch` (retry, error decoding, streaming bodies) is the same for both stacks.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+#![allow(unused, dead_code)] #![warn(unused_must_use)]
 use crate::prelude::*;
 use crate::vendor::net_http as http;
 use futures::TryStreamExt;

@@ -1,7 +1,7 @@
 //! Small helpers and constants that the moved type stems used to take from handler stems of `cmd` (W3 phase 2): the URL
 //! scheme helper, the erasure block size, the zip-archive metadata keys, the link-error test and the string-map form of
 //! the internal replication state. The stems they came from re-export them.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+#![allow(unused, dead_code)] #![warn(unused_must_use)]
 use crate::prelude::*;
 use crate::reloc::erasure::getInternalReplicationState;
 use crate::reloc::replication::ReplicationState;

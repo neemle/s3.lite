@@ -2,7 +2,7 @@
 //! policy-mapping resolution (`policyDBGet`, `policyDBGetGroups`, `iamMappingLoader`) and the revision bookkeeping. It
 //! lives next to `IAMStorageAPI` (whose `cacheLock` hands it out) and moved with its four inherent impl blocks as one
 //! unit; the stores (object, etcd) and `IAMStoreSys` stay in the root crate.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+#![allow(unused, dead_code)] #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;

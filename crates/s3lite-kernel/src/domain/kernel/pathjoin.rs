@@ -1,7 +1,7 @@
 //! Slash-separated path helpers shared by every layer that builds object and config paths (relocated from
 //! `cmd::object_api_utils`, relocation step R9/R12 of the W3 plan). Behaviour is that of Go `path.Join` with the object
 //! store's twist: the trailing slash of the last element is kept.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+#![allow(unused, dead_code)] #![warn(unused_must_use)]
 use super::objnames::{SlashSeparator, SlashSeparatorChar};
 use super::pathx;
 

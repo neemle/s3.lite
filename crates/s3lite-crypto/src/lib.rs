@@ -77,7 +77,7 @@
 //! `MetaMultipart`), the sealed key layout, the sealed ETag (`SSE-etag` HMAC key over DARE), the builtin KMS data key
 //! ciphertext (AES-256-GCM or ChaCha20-Poly1305 with an HMAC/HChaCha20 derived key, IV and nonce appended; legacy JSON
 //! ciphertexts are still read) and the canonical context JSON.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+#![allow(unused, dead_code)] #![warn(unused_must_use)]
 #![warn(unused_must_use)]
 
 pub(crate) use s3lite_gostd::vendor;

@@ -95,7 +95,7 @@
 //! parameter now: `iamCache::updateUserWithClaims` receives the claims extractor (it reads the site replication state of the
 //! process), and `newWarmBackend`, which instantiates the concrete tier adapters and logs through the global context, stayed
 //! in the root crate.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+#![allow(unused, dead_code)] #![warn(unused_must_use)]
 pub mod prelude;
 pub mod ports;
 pub mod cmd;

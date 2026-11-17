@@ -1,7 +1,7 @@
 //! Go package `internal/config`. The core (KV/KVS model, parse/help, plain sub-systems) lives in crate `s3lite-config`
 //! and is re-exported here under the old paths; only the sub-trees that need higher crates (logger, http, kms, event,
 //! etcd) are still modules of this crate.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+#![allow(unused, dead_code)] #![warn(unused_must_use)]
 use s3lite_ctx::Ctx;
 
 pub use s3lite_config::internal::config::*;

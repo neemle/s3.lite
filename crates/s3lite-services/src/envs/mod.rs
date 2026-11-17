@@ -3,7 +3,7 @@
 //! cache through `ObjectLayerDeps` and the constructors). They read the process-wide statics (`globalXxx`) and call
 //! the services back, so they live next to the statics; the root composition calls [`install_lower_envs`] once from
 //! `bootstrap::init_all` (the old `bootstrap::<name>_env` paths stay as facades).
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+#![allow(unused, dead_code)] #![warn(unused_must_use)]
 pub mod types_env;
 
 /// Installs the environment of the lower crate `s3lite-types` (the first install wins).

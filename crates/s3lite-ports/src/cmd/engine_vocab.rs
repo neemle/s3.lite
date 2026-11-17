@@ -4,7 +4,7 @@
 //! the Object Lock state of a stored version. Only the data and pure helpers moved; the logic that works on them
 //! (erasure, replication, bucket object lock) stays in the root crate and finds these through the old stems, which
 //! re-export them.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+#![allow(unused, dead_code)] #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;

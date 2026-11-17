@@ -2,7 +2,7 @@
 //! The embedded s3.lite Console web UI/API has no Rust counterpart: typed globals/config + a Server
 //! that starts the Rust console adapter (`crate::console`): Angular static files, `/api/v1` REST and
 //! the object-manager websocket. `console_api` and `console::api` re-export this module.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+#![allow(unused, dead_code)] #![warn(unused_must_use)]
 use crate::prelude::*;
 use crate::console::server_port::ServerApi;
 use crate::console::{server as console_server, static_files, ConsoleApp, ConsoleBackend, IamBackend};

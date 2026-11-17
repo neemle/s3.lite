@@ -4,7 +4,7 @@
 //! state through two calls of the peer REST client; this crate owns the trait so it does not depend on the client (rank R6
 //! sibling), and the root implements it for `peerRESTClient`. The local node (Go: a nil client) is the manager of the
 //! object layer itself, [`metacacheManager::local_peer`](crate::cmd::metacacheManager::local_peer).
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+#![allow(unused, dead_code)] #![warn(unused_must_use)]
 use crate::cmd::metacache::metacache;
 use crate::cmd::listPathOptions;
 use s3lite_ctx::Ctx;

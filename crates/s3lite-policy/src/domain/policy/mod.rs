@@ -17,7 +17,7 @@
 //!    order (the first of several invalid actions, ...) one of the possible Go messages is produced.
 //!  * Go decodes JSON with `encoding/json`; `gojson.rs` and `decode.rs` reproduce its decode semantics and error
 //!    texts for the policy types.  Not reproduced: a repeated "Statement" key merging into the previous array.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+#![allow(unused, dead_code)] #![warn(unused_must_use)]
 use crate::prelude::*;
 #[macro_use]
 mod types;

@@ -1,7 +1,7 @@
 //! RFC 2047 encoded words for non-ASCII user metadata response headers (x-amz-meta-*): the B and Q encodings with the
 //! splitting rules of Go's mime package, over the raw bytes of the stored value. The words are the wire bytes the Go
 //! server sends (pinned by `golden_xml::mime_encoded_words`), so this stays an in-tree encoder.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+#![allow(unused, dead_code)] #![warn(unused_must_use)]
 
 /// A WordEncoder is an RFC 2047 encoded-word encoder.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

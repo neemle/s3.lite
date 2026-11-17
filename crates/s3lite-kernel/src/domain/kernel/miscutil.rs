@@ -1,7 +1,7 @@
 //! Small pure helpers that the storage stems share: fraction rounding, the UTC clock, full error unwrapping and the
 //! item-or-error channel payload. Moved down from the root `cmd::utils` stem (W3 relocation R1) so that the vocabulary
 //! crates above the kernel can use them without depending on the root crate.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+#![allow(unused, dead_code)] #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use crate::prelude::*;
 use crate::vendor::errors;

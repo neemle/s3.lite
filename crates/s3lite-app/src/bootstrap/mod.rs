@@ -5,7 +5,7 @@
 //! package initialisers.
 //! Go package-level variable initialisers are Rust `Lazy`/`LazyLock` statics; the ones whose Go `init()` body only
 //! fills a variable are forced here so a bad env value fails at boot, not later.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+#![allow(unused, dead_code)] #![warn(unused_must_use)]
 
 use s3lite_api::cmd::SRError;
 use s3lite_types::cmd::{registerCloneableTyped, registerErrorCloners};

@@ -62,7 +62,7 @@
 //! `tests/it` runs the FTP driver and the SFTP handlers against an in-memory S3 endpoint and an env double, checks which
 //! credentials and `X-Forwarded-For` each S3 request carries, and holds the moved SFTP server / listener tests;
 //! `tests/ldap_login.rs` covers the LDAP flows; `tests/pre_start.rs` the detached defaults.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+#![allow(unused, dead_code)] #![warn(unused_must_use)]
 // Go-io adapter macros live in the gostd crate; the old `crate::impl_io_*!` paths keep working.
 pub mod prelude;
 pub mod env;

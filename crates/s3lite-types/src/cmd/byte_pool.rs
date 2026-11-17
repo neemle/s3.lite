@@ -4,7 +4,7 @@
 //! The pool lives here, below the grid, because the type stems (`FileInfo` data buffers) use it and cannot name the grid
 //! crate; the grid re-exports it under its Go names. A buffer pool is a legitimately process-wide object (AppState design,
 //! section 7): it only recycles allocations and cannot change a result.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+#![allow(unused, dead_code)] #![warn(unused_must_use)]
 use crate::internal::bpool;
 use std::sync::LazyLock;
 

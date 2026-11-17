@@ -86,7 +86,7 @@
 //! crate invokes (connection state callbacks, dial lookups, certificate loaders, health checks, log sinks, wrapped
 //! conns) either reach the caller or end only the task that ran them; no lock of the crate is ever poisoned
 //! (`parking_lot`), so the next call works. `exponentialBackoffWait` panics on a unit above one hour on purpose.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+#![allow(unused, dead_code)] #![warn(unused_must_use)]
 #![warn(unused_must_use)]
 
 pub mod internal;

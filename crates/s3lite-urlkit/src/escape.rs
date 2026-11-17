@@ -3,7 +3,7 @@
 //! `s3_escape` is the one query escaping of the S3 wire: SigV4 canonical query strings, presigned URLs and redirects use
 //! it (unreserved characters only, space as `+`; SigV4 callers turn `+` into `%20`). `form_urlencoded` is NOT used for
 //! it because it leaves `*` unescaped.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+#![allow(unused, dead_code)] #![warn(unused_must_use)]
 use anyhow::Result;
 use percent_encoding::{percent_decode_str, utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
 use std::fmt;

@@ -1,6 +1,6 @@
 //! Crate-private helpers the stems used to get from sibling stems of the root `cmd` (`logging`, `common_main`,
 //! `admin_handler_utils`): the two subsystem log wrappers, `contextCanceled` and the `clone_err` helper of `anyhow::Error`.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+#![allow(unused, dead_code)] #![warn(unused_must_use)]
 use crate::prelude::*;
 use crate::vendor::errors;
 use s3lite_ctx::Ctx;

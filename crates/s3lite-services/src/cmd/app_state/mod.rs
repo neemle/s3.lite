@@ -3,7 +3,7 @@
 //! Step A of the AppState migration (spec "AppState design"): the `global*` statics of the Go port are fields of the
 //! per-context structs below, with exactly the type and initial value they had, so every use site only changed from
 //! `globalFoo` to `app().<ctx>.foo`. Steps B and C turn the accessor into explicit parameters and delete it.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+#![allow(unused, dead_code)] #![warn(unused_must_use)]
 
 mod rt;
 mod cfg;

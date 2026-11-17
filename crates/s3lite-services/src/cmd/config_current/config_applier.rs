@@ -3,7 +3,7 @@
 //! Every function that used to write `app().cfg.*` (and the worker/scanner/ILM knobs a reload also turns) now lives on
 //! [`ConfigApplier`], which holds the state it writes. The process uses [`ConfigApplier::global`]; a test builds its own
 //! `AppState`, applies a configuration and asserts that only that state changed.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+#![allow(unused, dead_code)] #![warn(unused_must_use)]
 use super::super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;

@@ -10,7 +10,7 @@
 //! static has before the server starts: version stamp `0`, unlimited object versions, no decrypter. The environment is
 //! installed at most once; later calls are ignored (the root implementation is stateless and reads the live statics on
 //! every call).
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+#![allow(unused, dead_code)] #![warn(unused_must_use)]
 use super::ObjectInfo;
 use std::sync::OnceLock;
 

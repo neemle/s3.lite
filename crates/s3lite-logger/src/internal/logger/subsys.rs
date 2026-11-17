@@ -5,7 +5,7 @@
 //! `SubsysLogIf(ctx, Subsys::STORAGE, err, kinds)`. The `Subsys` constants are the single list of subsystem names (they
 //! become the `SYSTEM.<subsystem>` API name of an entry and the grouping key of `LogOnceIf`); the root crate's wrappers
 //! delegate to these functions, so a name is spelled in exactly one place.
-#![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
+#![allow(unused, dead_code)] #![warn(unused_must_use)]
 use super::{AsLogErr, LogAlwaysIf, LogIf, LogOnceIf};
 use s3lite_ctx::Ctx;
 
