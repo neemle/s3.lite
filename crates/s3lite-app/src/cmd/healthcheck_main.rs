@@ -74,7 +74,7 @@ impl healthcheckResult {
             ("healing-drives", &r.HealingDrives),
         ] {
             if v != "" {
-                b.push_str(&format!(" {}={}", k, v));
+                b.push_str(&format!(" {k}={v}"));
             }
         }
         b
@@ -87,21 +87,21 @@ impl healthcheckResult {
 // serialized via url.URL so IPv6 zone identifiers survive as %25-escapes.
 pub fn healthcheckTarget(rawURL: &str, address: &str, certsDirArg: &str) -> Result<String> {
     if rawURL != "" {
-        let u = url::Url::parse(rawURL).map_err(|err| anyhow!("invalid --url {:?}: {}", rawURL, err))?;
+        let u = url::Url::parse(rawURL).map_err(|err| anyhow!("invalid --url {rawURL:?}: {err}"))?;
         let host = match u.host_str() {
             Some(h) => match u.port() {
-                Some(p) => format!("{}:{}", h, p),
+                Some(p) => format!("{h}:{p}"),
                 None => h.to_string(),
             },
             None => String::new(),
         };
         if (u.scheme() != "http" && u.scheme() != "https") || host == "" {
-            bail!("invalid --url {:?}: expected http[s]://HOST:PORT", rawURL);
+            bail!("invalid --url {rawURL:?}: expected http[s]://HOST:PORT");
         }
         return Ok(format!("{}://{}", u.scheme(), host));
     }
 
-    let (host, port) = net_SplitHostPort(address).map_err(|err| anyhow!("invalid --address {:?}: {}", address, err))?;
+    let (host, port) = net_SplitHostPort(address).map_err(|err| anyhow!("invalid --address {address:?}: {err}"))?;
     let mut host = host;
     if host == "" {
         host = "127.0.0.1".to_string();
@@ -134,9 +134,9 @@ fn net_SplitHostPort(hostport: &str) -> Result<(String, String)> {
 // net.JoinHostPort
 fn net_JoinHostPort(host: &str, port: &str) -> String {
     if host.contains(':') {
-        return format!("[{}]:{}", host, port);
+        return format!("[{host}]:{port}");
     }
-    format!("{}:{}", host, port)
+    format!("{host}:{port}")
 }
 
 // probeHealth performs one bounded, strictly anonymous GET against the
@@ -171,7 +171,7 @@ pub fn probeHealth(baseURL: &str, check: &str, maintenance: bool, timeout: Durat
     rt.block_on(async {
         let started = std::time::Instant::now();
         let resp = client.get(&probeURL)
-            .header("User-Agent", format!("s3lite-healthcheck/{}", ReleaseTag))
+            .header("User-Agent", format!("s3lite-healthcheck/{ReleaseTag}"))
             .send().await;
         res.DurationMS = started.elapsed().as_millis() as i64;
         let resp = match resp {
@@ -210,7 +210,7 @@ pub fn healthcheckCertsDir(app: App, global: &GlobalArgs) -> String {
 
 pub fn healthcheckMain(app: App, global: &GlobalArgs, args: &HealthcheckArgs) {
     let fail = |msg: String| -> ! {
-        eprint!("healthcheck: {}\n", msg);
+        eprint!("healthcheck: {msg}\n");
         std::process::exit(1);
     };
 
@@ -219,7 +219,7 @@ pub fn healthcheckMain(app: App, global: &GlobalArgs, args: &HealthcheckArgs) {
     }
     let check = args.check.first().cloned().unwrap_or_else(|| "live".to_string());
     if !healthcheckChecks.contains_key(&check) {
-        fail(format!("unknown check {:?}, expected one of: live, ready, cluster, cluster-read", check));
+        fail(format!("unknown check {check:?}, expected one of: live, ready, cluster, cluster-read"));
     }
     if args.maintenance && check != "cluster" {
         fail("--maintenance applies to the cluster check only".to_string());
@@ -229,7 +229,7 @@ pub fn healthcheckMain(app: App, global: &GlobalArgs, args: &HealthcheckArgs) {
 
     let baseURL = match healthcheckTarget(&args.url, &args.address, &healthcheckCertsDir(app, global)) {
         Ok(b) => b,
-        Err(err) => fail(format!("{}", err)),
+        Err(err) => fail(format!("{err}")),
     };
 
     let res = probeHealth(&baseURL, &check, args.maintenance, timeout);
@@ -238,7 +238,7 @@ pub fn healthcheckMain(app: App, global: &GlobalArgs, args: &HealthcheckArgs) {
     if global.json {
         let buf = match serde_json::to_vec(&res) {
             Ok(b) => b,
-            Err(jerr) => fail(format!("{}", jerr)),
+            Err(jerr) => fail(format!("{jerr}")),
         };
         println!("{}", String::from_utf8_lossy(&buf));
     } else if !res.Healthy {

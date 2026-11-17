@@ -30,7 +30,7 @@ fn findClosestCommands(command: &str) -> Vec<String> {
         }
         // 2 is arbitrary and represents the max allowed number of typed errors
         if words::DamerauLevenshteinDistance(command, &value) < 2 {
-            closestCommands.push(value.clone());
+            closestCommands.push(value);
         }
     }
     closestCommands
@@ -38,13 +38,13 @@ fn findClosestCommands(command: &str) -> Vec<String> {
 
 /// The message of an unknown command, with the commands it may have meant.
 fn commandNotFound(appName: &str, command: &str) {
-    console::Printf(&format!("\u{2018}{}\u{2019} is not a {} sub-command. See \u{2018}{} --help\u{2019}.\n", command, appName, appName));
+    console::Printf(&format!("\u{2018}{command}\u{2019} is not a {appName} sub-command. See \u{2018}{appName} --help\u{2019}.\n"));
     let closestCommands = findClosestCommands(command);
     if !closestCommands.is_empty() {
         console::Println("");
         console::Println("Did you mean one of these?");
         for cmd in closestCommands.iter() {
-            console::Printf(&format!("\t\u{2018}{}\u{2019}\n", cmd));
+            console::Printf(&format!("\t\u{2018}{cmd}\u{2019}\n"));
         }
     }
 }
@@ -87,18 +87,18 @@ fn runCommand(app: App, appName: &str, global: &cli::GlobalArgs, command: cli::C
 }
 
 pub fn startupBanner(banner: &mut dyn std::io::Write) {
-    let _ = writeln!(banner, "{}", color::Blue("Copyright:") + &color::Bold(&format!(" 2015-{} MinIO, Inc.", upstreamCopyrightEndYear)));
+    let _ = writeln!(banner, "{}", color::Blue("Copyright:") + &color::Bold(&format!(" 2015-{upstreamCopyrightEndYear} MinIO, Inc.")));
     let _ = writeln!(banner, "{}", color::Blue("Modifications:") + &color::Bold(&format!(" Copyright {}-{} PGSTY", forkCopyrightStartYear, copyrightEndYear())));
-    let _ = writeln!(banner, "{}", color::Blue("License:") + &color::Bold(&format!(" {}", SrvLicense)));
+    let _ = writeln!(banner, "{}", color::Blue("License:") + &color::Bold(&format!(" {SrvLicense}")));
     let _ = writeln!(banner, "{}", color::Blue("Version:") + &color::Bold(&format!(" {} ({} {}/{})", ReleaseTag, "rustc", std::env::consts::OS, std::env::consts::ARCH))); // runtime.Version() -> no Rust counterpart
 }
 
 pub fn versionBanner(appName: &str) -> std::io::Cursor<Vec<u8>> {
     let mut banner = String::new();
-    banner.push_str(&format!("{}\n", color::Bold(&format!("{} version {} (commit-id={})", appName, ReleaseTag, CommitID))));
+    banner.push_str(&format!("{}\n", color::Bold(&format!("{appName} version {ReleaseTag} (commit-id={CommitID})"))));
     banner.push_str(&format!("{}\n", color::Blue("Runtime:") + &color::Bold(&format!(" {} {}/{}", "rustc", std::env::consts::OS, std::env::consts::ARCH)))); // runtime.Version() -> no Rust counterpart
     banner.push_str(&format!("{}\n", color::Blue("License:") + &color::Bold(" GNU AGPLv3 - https://www.gnu.org/licenses/agpl-3.0.html")));
-    banner.push_str(&format!("{}\n", color::Blue("Copyright:") + &color::Bold(&format!(" 2015-{} MinIO, Inc.", upstreamCopyrightEndYear))));
+    banner.push_str(&format!("{}\n", color::Blue("Copyright:") + &color::Bold(&format!(" 2015-{upstreamCopyrightEndYear} MinIO, Inc."))));
     banner.push_str(&format!("{}\n", color::Blue("Modifications:") + &color::Bold(&format!(" Copyright {}-{} PGSTY", forkCopyrightStartYear, copyrightEndYear()))));
     banner.push_str(&format!("{}\n", color::Blue("Source compatibility:") + &color::Bold(" based on s3.lite technology")));
     std::io::Cursor::new(banner.into_bytes())

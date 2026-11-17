@@ -118,5 +118,5 @@ impl IamSysBackend {
 
 /// policy_json renders a policy document.
 pub(super) fn policy_json(p: &policy::Policy) -> BackendResult<String> {
-    serde_json::to_string_pretty(p).map_err(|e| BackendError::internal(format!("unable to encode the policy: {}", e)))
+    serde_json::to_string_pretty(p).map_err(|e| BackendError::internal(format!("unable to encode the policy: {e}")))
 }

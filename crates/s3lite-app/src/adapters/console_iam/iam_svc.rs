@@ -105,7 +105,7 @@ impl IamSysBackend {
         };
         let groups = if req.parent == self.root_key() { Vec::new() } else { self.groups_of(&req.parent).await };
         let (cred, _) = self.iam.iam_sys.NewServiceAccount(&self.ctx, &req.parent, groups, opts).await.map_err(|e| self.err(&e))?;
-        Ok(Creds { access_key: cred.AccessKey.clone(), secret_key: cred.SecretKey.clone() })
+        Ok(Creds { access_key: cred.AccessKey.clone(), secret_key: cred.SecretKey })
     }
 
     pub(super) async fn svc_update(&self, access_key: &str, req: &SvcAccountUpdate) -> BackendResult<()> {
@@ -128,7 +128,7 @@ impl IamSysBackend {
         if !ok || !u.Credentials.IsServiceAccount() {
             return Err(BackendError::not_found("the specified service account does not exist"));
         }
-        Ok(u.Credentials.ParentUser.clone())
+        Ok(u.Credentials.ParentUser)
     }
 
     pub(super) async fn svc_delete(&self, access_key: &str) -> BackendResult<()> {

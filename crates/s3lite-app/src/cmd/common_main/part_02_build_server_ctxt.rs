@@ -87,7 +87,7 @@ pub fn buildServerCtxt(ctx: &StartArgs, ctxt: &mut serverCtxt) -> Result<()> {
     ctxt.IdleTimeout = ctx.idle_timeout;
     ctxt.ReadHeaderTimeout = ctx.read_header_timeout;
 
-    if ctx.config.len() > 0 {
+    if !ctx.config.is_empty() {
         mergeServerCtxtFromConfigFile(&ctx.config, ctxt)
     } else {
         mergeDisksLayoutFromArgs(&serverCmdArgs(ctx), ctxt)
@@ -160,7 +160,7 @@ pub fn handleCommonArgs(app: App, ctxt: serverCtxt) {
         logger::Fatal(&anyhow::Error::msg("--console-address port cannot be same as --address port"), "Unable to start the server", &[]);
     }
 
-    *app.rt.srv_addr.write() = addr.clone();
+    *app.rt.srv_addr.write() = addr;
 
     // Set all config, certs and CAs directories.
     let r = newConfigDir(&configDir, configSet, || app.rt.default_config_dir.Get());
@@ -220,12 +220,12 @@ pub fn runDNSCache(ctx: &StartArgs) {
         if *orchestrated {
             dnsTTL = Duration::from_secs(30);
         } else {
-            dnsTTL = Duration::from_secs(10 * 60);
+            dnsTTL = Duration::from_mins(10);
         }
     }
 
     // Call to refresh will refresh names in cache.
-    spawn_supervised("DNS cache refresh", GlobalContext.to_token().clone(), move || async move {
+    spawn_supervised("DNS cache refresh", GlobalContext.to_token(), move || async move {
         // Baremetal setups set DNS refresh window up to dnsTTL duration.
         let mut t = tokio::time::interval_at(tokio::time::Instant::now() + dnsTTL, dnsTTL);
         loop {
@@ -293,7 +293,7 @@ pub fn parsEnvEntry(envEntry: &str) -> Result<envKV> {
             ..Default::default()
         });
     }
-    if envEntry.starts_with("#") {
+    if envEntry.starts_with('#') {
         // Skip commented lines
         return Ok(envKV {
             Skip: true,
@@ -308,7 +308,7 @@ pub fn parsEnvEntry(envEntry: &str) -> Result<envKV> {
     let key = envTokens[0].trim().to_string();
     let mut val = envTokens[1].trim().to_string();
     if !isValidEnvName(&key) {
-        return Err(anyhow!("invalid environment variable name {:?}", key));
+        return Err(anyhow!("invalid environment variable name {key:?}"));
     }
     if val.as_bytes().contains(&0u8) {
         return Err(anyhow!("environment variable value contains NUL"));
@@ -341,12 +341,12 @@ pub fn srvEnvironFromFile(envConfigFile: &str) -> Result<Vec<envKV>> {
     for line in scanner.lines() {
         let line = match line {
             Ok(l) => l,
-            Err(err) => return Err(anyhow!("{}: {}", envConfigFile, err)),
+            Err(err) => return Err(anyhow!("{envConfigFile}: {err}")),
         };
         lineNo += 1;
         let ekv = match parsEnvEntry(&line) {
             Ok(e) => e,
-            Err(err) => return Err(anyhow!("{}:{}: {}", envConfigFile, lineNo, err)),
+            Err(err) => return Err(anyhow!("{envConfigFile}:{lineNo}: {err}")),
         };
         if ekv.Skip {
             // Skips empty lines

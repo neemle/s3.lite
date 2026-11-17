@@ -45,7 +45,7 @@ impl ConsoleEnv for RootConsoleEnv {
     }
 
     fn is_trusted_proxy(&self, ip: &str) -> bool {
-        self.app.iam.iam_sys.as_ref().map(|iam| iam.LDAPConfig.read().IsSTSTrustedProxy(ip)).unwrap_or(false)
+        self.app.iam.iam_sys.as_ref().is_some_and(|iam| iam.LDAPConfig.read().IsSTSTrustedProxy(ip))
     }
 
     fn tls_config(&self, get_cert: GetCertificateFunc) -> Option<ServerTlsConfig> {

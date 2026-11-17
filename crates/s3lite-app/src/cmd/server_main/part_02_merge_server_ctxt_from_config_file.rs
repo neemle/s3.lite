@@ -227,7 +227,7 @@ pub async fn initServerConfig(app: App, ctx: Ctx, newObject: Arc<dyn ObjectLayer
         }
 
         // Any other unhandled return right here.
-        return Err(anyhow!("Unable to initialize sub-systems: {}", err));
+        return Err(anyhow!("Unable to initialize sub-systems: {err}"));
     }
 }
 

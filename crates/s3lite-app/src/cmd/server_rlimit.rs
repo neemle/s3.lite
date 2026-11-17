@@ -55,8 +55,7 @@ pub fn setMaxResources(ctx: &serverCtxt) -> Result<()> {
     let (_, maxLimit) = sys::GetMaxOpenFileLimit()?;
 
     if maxLimit < 4096 {
-        logger::Info(&format!("WARNING: maximum file descriptor limit {} is too low for production servers. At least 4096 is recommended. Fix with \"ulimit -n 4096\"",
-            maxLimit), &[]);
+        logger::Info(&format!("WARNING: maximum file descriptor limit {maxLimit} is too low for production servers. At least 4096 is recommended. Fix with \"ulimit -n 4096\""), &[]);
     }
 
     sys::SetMaxOpenFileLimit(maxLimit, maxLimit)?;

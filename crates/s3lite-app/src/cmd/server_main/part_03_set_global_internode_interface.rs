@@ -36,7 +36,7 @@ pub fn setGlobalInternodeInterface(app: App, interfaceName: &str) {
         let (host, _) = mustSplitHostPort(&app.rt.local_node_name.read());
         if host != "" {
             if host.parse::<std::net::IpAddr>().is_ok() {
-                ip = host.clone();
+                ip = host;
             } else {
                 let haddrs = s3lite_rt::block_on(globalDNSCache.lookup_host_within(&host, Duration::from_secs(2)));
                 if let Ok(haddrs) = haddrs {
@@ -88,9 +88,9 @@ pub fn getServerListenAddrs(app: App) -> Vec<String> {
 // Go: net.JoinHostPort
 pub(super) fn net_JoinHostPort(host: &str, port: &str) -> String {
     if host.contains(':') {
-        return format!("[{}]:{}", host, port);
+        return format!("[{host}]:{port}");
     }
-    format!("{}:{}", host, port)
+    format!("{host}:{port}")
 }
 
 // Go: io.WriteCloser

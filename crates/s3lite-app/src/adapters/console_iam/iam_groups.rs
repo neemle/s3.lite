@@ -30,7 +30,7 @@ impl IamSysBackend {
             let (u, ok) = self.iam.iam_sys.GetUser(&self.ctx, m).await;
             let regular = ok && !u.Credentials.IsTemp() && !u.Credentials.IsServiceAccount();
             if *m == self.root_key() || !regular {
-                return Err(BackendError::not_found(format!("the user {} does not exist", m)));
+                return Err(BackendError::not_found(format!("the user {m} does not exist")));
             }
         }
         Ok(())

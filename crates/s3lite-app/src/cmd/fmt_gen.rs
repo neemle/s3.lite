@@ -8,7 +8,7 @@ use std::path::PathBuf;
 
 // fatal prints the message to stderr and exits with status 1 (Go log.Fatal).
 fn fatal(msg: impl std::fmt::Display) -> ! {
-    eprintln!("{}", msg);
+    eprintln!("{msg}");
     std::process::exit(1)
 }
 
@@ -31,7 +31,7 @@ pub fn fmtGenMain(app: App, ctxt: &StartArgs, deploymentID: &str) {
     let zipFile = match std::fs::File::create("format.json.zip") {
         Ok(f) => f,
         Err(err) => {
-            fatal(format!("failed to create format.json.zip: {}", err));
+            fatal(format!("failed to create format.json.zip: {err}"));
         }
     };
     // defer zipFile.Close()  -- dropped at end of scope

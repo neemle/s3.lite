@@ -324,7 +324,7 @@ pub fn newConfigDir(dir: &str, dirSet: bool, getDefaultDir: impl Fn() -> String)
     // Disallow relative paths, figure out absolute paths.
     let dirAbs = std::path::absolute(&dir)?.to_string_lossy().to_string();
     if let Err(err) = mkdirAllIgnorePerm(&dirAbs) {
-        return Err(anyhow!("unable to create the directory `{}`: {}", dirAbs, err));
+        return Err(anyhow!("unable to create the directory `{dirAbs}`: {err}"));
     }
 
     Ok(Arc::new(ConfigDir { path: dirAbs }))

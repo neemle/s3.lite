@@ -28,16 +28,13 @@ use s3lite_api::internal::logger;
 // Go: fmt.Sprintf("%<N>s", s) -- right-justify s in a field of the width encoded in formatStr.
 fn sprintf_s(formatStr: &str, s: &str) -> String {
     let width: usize = formatStr.trim_start_matches('%').trim_end_matches('s').parse().unwrap_or(0);
-    format!("{:>width$}", s, width = width)
+    format!("{s:>width$}")
 }
 
 // Go: net.SplitHostPort
 fn net_SplitHostPort(hostport: &str) -> Result<(String, String)> {
     if let Some(rest) = hostport.strip_prefix('[') {
-        let end = match rest.find(']') {
-            Some(e) => e,
-            None => bail!("missing ']' in address"),
-        };
+        let Some(end) = rest.find(']') else { bail!("missing ']' in address") };
         let h = &rest[..end];
         let after = &rest[end + 1..];
         match after.strip_prefix(':') {
@@ -58,7 +55,7 @@ fn net_SplitHostPort(hostport: &str) -> Result<(String, String)> {
 // generates format string depending on the string length and padding.
 pub fn getFormatStr(strLen: usize, padding: usize) -> String {
     let formatStr = format!("{}s", strLen + padding);
-    format!("%{}", formatStr)
+    format!("%{formatStr}")
 }
 
 // Prints the formatted startup message.
@@ -70,7 +67,7 @@ pub fn printStartupMessage(app: App, apiEndpoints: Vec<String>, err: Option<Erro
     logger::Startup(&color::Bold(SrvBannerName), &[]);
     if let Some(err) = &err
         && let Some(sys) = app.tele.console_sys.read().clone() {
-            let msg = format!("Server startup failed with '{}', some features may be missing", err);
+            let msg = format!("Server startup failed with '{err}', some features may be missing");
             // TODO(port): Send is async in Rust; fire and forget
             tokio::spawn(async move { let _ = sys.Send(&GlobalContext, &msg).await; });
         }
@@ -122,10 +119,7 @@ pub fn stripStandardPorts(apiEndpoints: Vec<String>, host: &str) -> Vec<String> 
         if xnet::ParseHTTPURL(apiEndpoint).is_err() {
             continue;
         }
-        let mut u = match url::Url::parse(apiEndpoint) {
-            Ok(u) => u,
-            Err(_) => continue,
-        };
+        let Ok(mut u) = url::Url::parse(apiEndpoint) else { continue };
         let hostname = u.host_str().unwrap_or("").trim_start_matches('[').trim_end_matches(']').to_string();
         if host == "" && isIPv6(&hostname) {
             // Skip all IPv6 endpoints
@@ -155,18 +149,18 @@ pub fn printServerCommonMsg(app: App, apiEndpoints: Vec<String>) {
 
     let apiEndpointStr = apiEndpoints.join("  ").trim().to_string();
     // Colorize the message and print.
-    logger::Startup(&(color::Blue("API: ") + &color::Bold(&format!("{} ", apiEndpointStr))), &[]);
+    logger::Startup(&(color::Blue("API: ") + &color::Bold(&format!("{apiEndpointStr} "))), &[]);
     if color::IsTerminal() && (!app.rt.server_ctxt.read().Anonymous && !app.rt.server_ctxt.read().JSON && app.cfg.api_config.permitRootAccess()) {
         logger::Startup(&(color::Blue("   RootUser: ") + &color::Bold(&format!("{} ", cred.AccessKey))), &[]);
         logger::Startup(&(color::Blue("   RootPass: ") + &color::Bold(&format!("{} \n", cred.SecretKey))), &[]);
         if region != "" {
-            logger::Startup(&(color::Blue("   Region: ") + &color::Bold(&sprintf_s(&getFormatStr(region.len(), 2), &region).to_string())), &[]);
+            logger::Startup(&(color::Blue("   Region: ") + &color::Bold(&sprintf_s(&getFormatStr(region.len(), 2), &region))), &[]);
         }
     }
 
     if app.cfg.browser_enabled.load(Ordering::SeqCst) {
         let consoleEndpointStr = stripStandardPorts(getConsoleEndpoints(app), &app.rt.srv_console_host.read()).join(" ");
-        logger::Startup(&(color::Blue("WebUI: ") + &color::Bold(&format!("{} ", consoleEndpointStr))), &[]);
+        logger::Startup(&(color::Blue("WebUI: ") + &color::Bold(&format!("{consoleEndpointStr} "))), &[]);
         if color::IsTerminal() && (!app.rt.server_ctxt.read().Anonymous && !app.rt.server_ctxt.read().JSON && app.cfg.api_config.permitRootAccess()) {
             logger::Startup(&(color::Blue("   RootUser: ") + &color::Bold(&format!("{} ", cred.AccessKey))), &[]);
             logger::Startup(&(color::Blue("   RootPass: ") + &color::Bold(&format!("{} ", cred.SecretKey))), &[]);
@@ -191,7 +185,7 @@ pub fn printLambdaTargets(app: App) {
 
     let mut arnMsg = color::Blue("Object Lambda ARNs: ");
     for arn in list.List(&app.cfg.site.read().Region()) {
-        arnMsg += &color::Bold(&format!("{} ", arn));
+        arnMsg += &color::Bold(&format!("{arn} "));
     }
     logger::Startup(&(arnMsg + "\n"), &[]);
 }
@@ -203,13 +197,13 @@ pub fn printEventNotifiers(app: App) {
     }
 
     let arns = app.notify.event_notifier.read().clone().unwrap().GetARNList();
-    if arns.len() == 0 {
+    if arns.is_empty() {
         return;
     }
 
     let mut arnMsg = color::Blue("SQS ARNs: ");
     for arn in arns {
-        arnMsg += &color::Bold(&format!("{} ", arn));
+        arnMsg += &color::Bold(&format!("{arn} "));
     }
 
     logger::Startup(&(arnMsg + "\n"), &[]);

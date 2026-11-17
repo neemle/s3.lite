@@ -34,7 +34,7 @@ pub fn NewServerApi(app: App) -> Arc<dyn ServerApi> {
     let listener: console_objects::ListenerFn = Arc::new(|| {
         let host = app.rt.srv_host.read().clone();
         let host = if host.is_empty() || host == "0.0.0.0" || host == "::" { "127.0.0.1".to_string() } else { host };
-        let host = if host.contains(':') && !host.starts_with('[') { format!("[{}]", host) } else { host };
+        let host = if host.contains(':') && !host.starts_with('[') { format!("[{host}]") } else { host };
         console_objects::Listener {
             host_port: format!("{}:{}", host, app.rt.srv_port.read().clone()),
             secure: app.rt.is_tls.load(std::sync::atomic::Ordering::SeqCst),

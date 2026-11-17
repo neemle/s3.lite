@@ -252,16 +252,16 @@ pub async fn serverHandleEnvVars(app: App) {
         match units::parse_bytes(&rootDiskSize) {
             Ok(size) => app.rt.root_disk_threshold.store(size, Ordering::SeqCst),
             Err(err) => {
-                logger::Fatal(&err, &format!("Invalid {} value in root drive threshold environment variable", rootDiskSize), &[]);
+                logger::Fatal(&err, &format!("Invalid {rootDiskSize} value in root drive threshold environment variable"), &[]);
             }
         }
     }
 
     let domains = env::Get(config::EnvDomain, "");
-    if domains.len() != 0 {
+    if !domains.is_empty() {
         for domainName in domains.split(config::ValueSeparator) {
             if !isDomainName(domainName) {
-                logger::Fatal(&Error::from(config::ErrInvalidDomainValue(None).Msgf(&format!("Unknown value `{}`", domainName))),
+                logger::Fatal(&Error::from(config::ErrInvalidDomainValue(None).Msgf(&format!("Unknown value `{domainName}`"))),
                     "Invalid S3LITE_DOMAIN value in environment variable", &[]);
             }
             app.rt.domain_names.write().push(domainName.to_string());
@@ -278,7 +278,7 @@ pub async fn serverHandleEnvVars(app: App) {
     }
 
     let publicIPs = env::Get(config::EnvPublicIPs, "");
-    if publicIPs.len() != 0 {
+    if !publicIPs.is_empty() {
         let srvEndpoints: Vec<&str> = publicIPs.split(config::ValueSeparator).collect();
         let mut domainIPs = set::NewStringSet();
         for endpoint in srvEndpoints.iter() {
@@ -391,10 +391,7 @@ pub fn loadRootCredentials(app: App) -> auth::Credentials {
 /// a KMS is configured, no manual credentials have been specified and if root
 /// access is disabled.
 pub async fn autoGenerateRootCredentials(app: App) -> auth::Credentials {
-    let kmsInst = match app.cfg.kms.read().clone() {
-        None => return app.iam.active_cred.read().clone(),
-        Some(k) => k,
-    };
+    let Some(kmsInst) = app.cfg.kms.read().clone() else { return app.iam.active_cred.read().clone() };
 
     let aKey = match kmsInst.MAC(&mut kms::MACRequest { Message: b"root access key".to_vec(), ..Default::default() }).await {
         Ok(k) => k,

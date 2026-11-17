@@ -286,7 +286,7 @@ impl StartArgs {
             ftp: s.ftp,
             sftp: s.sftp,
             interface: s.interface.unwrap_or_default(),
-            conn_user_timeout: s.conn_user_timeout.unwrap_or(Duration::from_secs(10 * 60)),
+            conn_user_timeout: s.conn_user_timeout.unwrap_or(Duration::from_mins(10)),
             idle_timeout: s.idle_timeout.unwrap_or(s3lite_http::internal::http::DefaultIdleTimeout),
             read_header_timeout: s.read_header_timeout.unwrap_or(s3lite_http::internal::http::DefaultReadHeaderTimeout),
             dns_cache_ttl: s.dns_cache_ttl.unwrap_or_default(),

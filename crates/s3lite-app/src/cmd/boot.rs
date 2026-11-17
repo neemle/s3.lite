@@ -76,7 +76,7 @@ impl AppRunner {
         spawn_iam_and_gateways(app, newObject.clone(), handles, env_bootstrap);
         spawn_background_init(app, newObject.clone(), warnings, err);
         init_server_client(app).await;
-        spawn_supervised("resource metrics collection", GlobalContext.to_token().clone(), move || async move {
+        spawn_supervised("resource metrics collection", GlobalContext.to_token(), move || async move {
             bootstrapTrace(app, "startResourceMetricsCollection", async { startResourceMetricsCollection(app).await }).await
         });
         // Add User-Agent to differentiate the requests.
@@ -93,7 +93,7 @@ impl AppRunner {
 fn start_signals(app: App, handles: &RootHandles) {
     tokio::spawn(listen_os_signals(app));
     let handles = handles.clone();
-    spawn_supervised("signal handler", GlobalContext.to_token().clone(), move || handleSignals(app, handles.clone()));
+    spawn_supervised("signal handler", GlobalContext.to_token(), move || handleSignals(app, handles.clone()));
 }
 
 async fn listen_os_signals(app: App) {
@@ -266,8 +266,7 @@ async fn prepare_host(app: App, warnings: &Warnings) {
     let cpuProcs = std::thread::available_parallelism().map(std::num::NonZero::get).unwrap_or(1);
     let maxProcs = cpuProcs;
     if maxProcs < cpuProcs {
-        warnings.lock().push(color::YellowBold(&format!("Detected GOMAXPROCS({}) < NumCPU({}); provide all processors to s3.lite for optimal performance",
-            maxProcs, cpuProcs)));
+        warnings.lock().push(color::YellowBold(&format!("Detected GOMAXPROCS({maxProcs}) < NumCPU({cpuProcs}); provide all processors to s3.lite for optimal performance")));
     }
 }
 
@@ -328,7 +327,7 @@ fn new_http_server(app: App, handler: s3lite_api::vendor::net_http::Handler, sur
 /// Serves until the listener ends; a listener error is sent to the signal handler, which shuts the process down.
 async fn serve_http(app: App, httpServer: Arc<xhttp::Server>) {
     let serveFn = httpServer.Init(&GlobalContext, |listenAddr: &str, err: &Error| {
-        bootLogIf(&GlobalContext, Some(&anyhow!("Unable to listen on `{}`: {}", listenAddr, err)), &[]);
+        bootLogIf(&GlobalContext, Some(&anyhow!("Unable to listen on `{listenAddr}`: {err}")), &[]);
     }).await;
     let serveFn = match serveFn {
         Ok(f) => f,
@@ -399,7 +398,7 @@ async fn wait_for_quorum(app: App, newObject: &Obj) {
                 break;
             }
             let d = Duration::from_secs_f64(rand::random::<f64>());
-            logger::Info("Waiting for quorum READ healthcheck to succeed retrying in %s.. possible cause unhealthy sets", &[&format!("{:?}", d)]);
+            logger::Info("Waiting for quorum READ healthcheck to succeed retrying in %s.. possible cause unhealthy sets", &[&format!("{d:?}")]);
             logger::Info(&result.String(), &[]);
             tokio::time::sleep(d).await;
             result = newObject.Health(&Ctx::background(), HealthOptions { NoLogging: true, ..Default::default() }).await;
@@ -504,7 +503,7 @@ async fn init_console(app: App, handles: &RootHandles) {
 async fn start_gateways(app: App) {
     let gw = crate::adapters::gateway_env::root_gateway_ctx(app);
     let ftp = app.rt.server_ctxt.read().FTP.clone();
-    if ftp.len() > 0 {
+    if !ftp.is_empty() {
         let gw = gw.clone();
         bootstrapTrace(app, "go startFTPServer", async {
             tokio::spawn(async move { startFTPServer(gw, ftp).await });
@@ -512,7 +511,7 @@ async fn start_gateways(app: App) {
     }
 
     let sftp = app.rt.server_ctxt.read().SFTP.clone();
-    if sftp.len() > 0 {
+    if !sftp.is_empty() {
         bootstrapTrace(app, "go startSFTPServer", async {
             tokio::spawn(async move { startSFTPServer(gw, sftp).await });
         }).await;
@@ -549,7 +548,7 @@ fn sync_boot_warning_timer(app: App, warnings: &Warnings) -> Option<tokio::task:
     }
     let warnings = warnings.clone();
     Some(tokio::spawn(async move {
-        tokio::time::sleep(Duration::from_secs(5 * 60)).await;
+        tokio::time::sleep(Duration::from_mins(5)).await;
         warnings.lock().push(
             color::YellowBold("- Initializing the config subsystem is taking longer than 5 minutes. Please remove 'S3LITE_SYNC_BOOT=on' to not freeze the APIs"));
     }))
@@ -661,7 +660,7 @@ async fn init_batch_jobs(app: App, newObject: &Obj) {
             let newObject = newObject.clone();
             tokio::spawn(async move { app.batch.batch_jobs_metrics.init(&GlobalContext, &*newObject).await });
         }
-        spawn_supervised("batch job metrics purge", GlobalContext.to_token().clone(), move || async move {
+        spawn_supervised("batch job metrics purge", GlobalContext.to_token(), move || async move {
             app.batch.batch_jobs_metrics.purgeJobMetrics().await
         });
     }).await;
@@ -716,7 +715,7 @@ fn print_debug_environment() {
         if ks.contains(&s3lite_kernel::pkg::envname::canonical(&k).as_ref()) {
             continue;
         }
-        println!("{}={}", k, v);
+        println!("{k}={v}");
     }
     println!("======");
 }
