@@ -80,82 +80,97 @@ impl Reader {
         onReaderExit: Box<dyn FnOnce() + Send>,
     ) {
         let _guard = scopeguard_call(onReaderExit);
-        let mut tmpObj = simdjson::Object::default();
+        StreamWorker { exitReader, decoded, err, tmpObj: simdjson::Object::default() }.run(input);
+    }
+}
+
+// the reader thread: turns the streams of parsed JSON into the objects of `decoded`
+struct StreamWorker {
+    exitReader: Receiver<()>,
+    decoded: Sender<simdjson::Object>,
+    err: Arc<Mutex<Option<s3lite_errkit::Shared>>>,
+    tmpObj: simdjson::Object,
+}
+
+impl StreamWorker {
+    fn run(mut self, input: Receiver<simdjson::Stream>) {
         loop {
-            let inn: simdjson::Stream;
-            select! {
-                recv(input) -> v => {
-                    match v {
-                        Ok(v) => inn = v,
-                        Err(_) => inn = simdjson::Stream::default(),
-                    }
-                },
-                recv(exitReader) -> _ => {
-                    return;
-                },
-            }
-            if inn.Error.is_some() && !s3lite_errkit::is_stream_end(inn.Error.as_ref().unwrap()) {
-                *err.lock().unwrap() = inn.Error.map(s3lite_errkit::Shared::new);
+            let Some(mut inn) = self.nextStream(&input) else { return };
+            let streamErr = inn.Error.take();
+            let ended = streamErr.as_ref().is_some_and(|e| s3lite_errkit::is_stream_end(e));
+            if let Some(e) = streamErr
+                && !ended
+            {
+                *self.err.lock().unwrap() = Some(s3lite_errkit::Shared::new(e));
                 return;
             }
-            if inn.Value.is_none() {
-                if inn.Error.is_some() && s3lite_errkit::is_stream_end(inn.Error.as_ref().unwrap()) {
-                    return;
-                }
-                continue;
+            if let Some(value) = inn.Value.as_ref()
+                && !self.readObjects(value)
+            {
+                return;
             }
-            let mut i = inn.Value.as_ref().unwrap().Iter();
-            'readloop: loop {
-                let mut next = simdjson::Iter::default();
-                let typ = match i.AdvanceIter(&mut next) {
-                    Ok(t) => t,
-                    Err(e) => {
-                        *err.lock().unwrap() = Some(e.into());
-                        return;
-                    }
-                };
-                match typ {
-                    simdjson::Type::None => break 'readloop,
-                    simdjson::Type::Root => {
-                        let (typ, obj) = match next.Root(None) {
-                            Ok(v) => v,
-                            Err(e) => {
-                                *err.lock().unwrap() = Some(e.into());
-                                return;
-                            }
-                        };
-                        if typ != simdjson::Type::Object {
-                            if typ == simdjson::Type::None {
-                                continue;
-                            }
-                            *err.lock().unwrap() = Some(anyhow!("unexpected json type below root :{}", typ.String()).into());
-                            return;
-                        }
-
-                        let o = match obj.unwrap().Object(Some(&mut tmpObj)) {
-                            Ok(o) => o,
-                            Err(e) => {
-                                *err.lock().unwrap() = Some(e.into());
-                                return;
-                            }
-                        };
-                        select! {
-                            recv(exitReader) -> _ => {
-                                return;
-                            },
-                            send(decoded, o) -> _ => {},
-                        }
-                    }
-                    _ => {
-                        *err.lock().unwrap() = Some(anyhow!("unexpected root json type:{}", typ.String()).into());
-                        return;
-                    }
-                }
-            }
-            if inn.Error.is_some() && s3lite_errkit::is_stream_end(inn.Error.as_ref().unwrap()) {
+            if ended {
                 return;
             }
         }
+    }
+
+    // the next stream of parsed JSON; None when the reader was asked to exit
+    fn nextStream(&self, input: &Receiver<simdjson::Stream>) -> Option<simdjson::Stream> {
+        select! {
+            recv(input) -> v => Some(v.unwrap_or_default()),
+            recv(self.exitReader) -> _ => None,
+        }
+    }
+
+    // sends the root objects of a block of parsed JSON; false when the reader has to stop (error or exit)
+    fn readObjects(&mut self, value: &simdjson::ParsedJson) -> bool {
+        let mut i = value.Iter();
+        loop {
+            let mut next = simdjson::Iter::default();
+            let typ = match i.AdvanceIter(&mut next) {
+                Ok(t) => t,
+                Err(e) => return self.fail(e),
+            };
+            if typ == simdjson::Type::None {
+                return true;
+            }
+            if typ != simdjson::Type::Root {
+                return self.fail(anyhow!("unexpected root json type:{}", typ.String()));
+            }
+            if !self.sendRoot(&mut next) {
+                return false;
+            }
+        }
+    }
+
+    // sends the object of one root; false when the reader has to stop (error or exit)
+    fn sendRoot(&mut self, next: &mut simdjson::Iter) -> bool {
+        let (typ, obj) = match next.Root(None) {
+            Ok(v) => v,
+            Err(e) => return self.fail(e),
+        };
+        if typ != simdjson::Type::Object {
+            if typ == simdjson::Type::None {
+                return true;
+            }
+            return self.fail(anyhow!("unexpected json type below root :{}", typ.String()));
+        }
+
+        let o = match obj.unwrap().Object(Some(&mut self.tmpObj)) {
+            Ok(o) => o,
+            Err(e) => return self.fail(e),
+        };
+        select! {
+            recv(self.exitReader) -> _ => false,
+            send(self.decoded, o) -> _ => true,
+        }
+    }
+
+    // records the error that stops the reader; always false
+    fn fail(&self, e: impl Into<s3lite_errkit::Shared>) -> bool {
+        *self.err.lock().unwrap() = Some(e.into());
+        false
     }
 }
 
@@ -190,19 +205,7 @@ pub fn NewReader(readCloser: Arc<dyn s3lite_rt::io::ReadCloser>, args: Option<js
         onReaderExit: None,
         readerWg: None,
     };
-    let onReaderExit: Box<dyn FnOnce() + Send> = {
-        let rc = readCloser.clone();
-        let inputRx = inputRx.clone();
-        let decodedTx = decodedTx.clone();
-        Box::new(move || {
-            drop(decodedTx); // close(r.decoded)
-            let _ = rc.Close(); // Go ignores the returned error
-            for _ in inputRx.iter() {
-                // Read until EOF trickles through.
-                // Otherwise, we risk the decoder hanging.
-            }
-        })
-    };
+    let onReaderExit = readerExitFn(readCloser.clone(), inputRx.clone(), decodedTx.clone());
 
     // We cannot reuse as we are sending parsed objects elsewhere.
     simdjson::ParseNDStream(readCloser.clone(), inputTx, None);
@@ -212,6 +215,18 @@ pub fn NewReader(readCloser: Arc<dyn s3lite_rt::io::ReadCloser>, args: Option<js
     });
     r.readerWg = Some(handle);
     r
+}
+
+// what the reader thread does when it ends: closes the decoded channel and the input and drains the streams still coming
+fn readerExitFn(rc: Arc<dyn s3lite_rt::io::ReadCloser>, inputRx: Receiver<simdjson::Stream>, decodedTx: Sender<simdjson::Object>) -> Box<dyn FnOnce() + Send> {
+    Box::new(move || {
+        drop(decodedTx); // close(r.decoded)
+        let _ = rc.Close(); // Go ignores the returned error
+        for _ in inputRx.iter() {
+            // Read until EOF trickles through.
+            // Otherwise, we risk the decoder hanging.
+        }
+    })
 }
 
 // NewElementReader - creates new JSON reader using readCloser.

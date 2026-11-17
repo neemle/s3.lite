@@ -74,33 +74,7 @@ impl Record {
 
     // WriteCSV - encodes to CSV data.
     pub fn WriteCSV(&self, writer: &mut dyn std::io::Write, opts: sql::WriteCSVOpts) -> Result<()> {
-        let mut csvRecord: Vec<String> = Vec::with_capacity(10);
-        let mut tmp = simdjson::Iter::default();
-        let mut obj = self.object.clone();
-        'allElems: loop {
-            let (_, typ) = obj.NextElement(&mut tmp)?;
-            let columnValue: String;
-            match typ {
-                simdjson::Type::Null
-                | simdjson::Type::Float
-                | simdjson::Type::Uint
-                | simdjson::Type::Int
-                | simdjson::Type::Bool
-                | simdjson::Type::String => {
-                    let val = tmp.StringCvt()?;
-                    columnValue = val;
-                }
-                simdjson::Type::Object | simdjson::Type::Array => {
-                    let b = tmp.MarshalJSON()?;
-                    columnValue = String::from_utf8_lossy(&b).into_owned();
-                }
-                simdjson::Type::None => break 'allElems,
-                _ => {
-                    return Err(anyhow!("cannot marshal unhandled type: {}", typ.String()));
-                }
-            }
-            csvRecord.push(columnValue);
-        }
+        let csvRecord = self.csvFields()?;
         let mut w = csv::NewWriter(writer);
         w.Comma = opts.FieldDelimiter;
         w.Quote = opts.Quote;
@@ -109,6 +83,20 @@ impl Record {
         w.Write(&csvRecord)?;
         w.Flush();
         w.Error()
+    }
+
+    // the values of the elements of the object as CSV fields
+    fn csvFields(&self) -> Result<Vec<String>> {
+        let mut csvRecord: Vec<String> = Vec::with_capacity(10);
+        let mut tmp = simdjson::Iter::default();
+        let mut obj = self.object.clone();
+        loop {
+            let (_, typ) = obj.NextElement(&mut tmp)?;
+            if typ == simdjson::Type::None {
+                return Ok(csvRecord);
+            }
+            csvRecord.push(csvFieldValue(&mut tmp, typ)?);
+        }
     }
 
     // Raw - returns the underlying representation.
@@ -166,46 +154,38 @@ impl sql::Record for Record {
     }
 }
 
+// the CSV field of an element: scalars as text, objects and arrays as JSON
+fn csvFieldValue(tmp: &mut simdjson::Iter, typ: simdjson::Type) -> Result<String> {
+    match typ {
+        simdjson::Type::Null
+        | simdjson::Type::Float
+        | simdjson::Type::Uint
+        | simdjson::Type::Int
+        | simdjson::Type::Bool
+        | simdjson::Type::String => Ok(tmp.StringCvt()?),
+        simdjson::Type::Object | simdjson::Type::Array => {
+            let b = tmp.MarshalJSON()?;
+            Ok(String::from_utf8_lossy(&b).into_owned())
+        }
+        _ => Err(anyhow!("cannot marshal unhandled type: {}", typ.String())),
+    }
+}
+
 pub fn iterToValue(iter: simdjson::Iter) -> Result<Box<sql::Value>> {
     match iter.Type() {
-        simdjson::Type::String => {
-            let v = iter.String()?;
-            return Ok(sql::FromString(&v));
-        }
-        simdjson::Type::Float => {
-            let v = iter.Float()?;
-            return Ok(sql::FromFloat(v));
-        }
-        simdjson::Type::Int => {
-            let v = iter.Int()?;
-            return Ok(sql::FromInt(v));
-        }
-        simdjson::Type::Uint => {
-            match iter.Int() {
-                Err(err) => {
-                    // Can't fit into int, convert to float.
-                    let v = iter.Float()?;
-                    return Ok(sql::FromFloat(v));
-                }
-                Ok(v) => {
-                    return Ok(sql::FromInt(v));
-                }
-            }
-        }
-        simdjson::Type::Bool => {
-            let v = iter.Bool()?;
-            return Ok(sql::FromBool(v));
-        }
-        simdjson::Type::Null => {
-            return Ok(sql::FromNull());
-        }
-        simdjson::Type::Object | simdjson::Type::Array => {
-            let b = iter.MarshalJSON()?;
-            return Ok(sql::FromBytes(b));
-        }
-        _ => {}
+        simdjson::Type::String => Ok(sql::FromString(&iter.String()?)),
+        simdjson::Type::Float => Ok(sql::FromFloat(iter.Float()?)),
+        simdjson::Type::Int => Ok(sql::FromInt(iter.Int()?)),
+        simdjson::Type::Uint => match iter.Int() {
+            Ok(v) => Ok(sql::FromInt(v)),
+            // Can't fit into int, convert to float.
+            Err(_) => Ok(sql::FromFloat(iter.Float()?)),
+        },
+        simdjson::Type::Bool => Ok(sql::FromBool(iter.Bool()?)),
+        simdjson::Type::Null => Ok(sql::FromNull()),
+        simdjson::Type::Object | simdjson::Type::Array => Ok(sql::FromBytes(iter.MarshalJSON()?)),
+        _ => Err(anyhow!("iterToValue: unknown JSON type: {}", iter.Type().String())),
     }
-    Err(anyhow!("iterToValue: unknown JSON type: {}", iter.Type().String()))
 }
 
 // NewRecord - creates new empty JSON record.

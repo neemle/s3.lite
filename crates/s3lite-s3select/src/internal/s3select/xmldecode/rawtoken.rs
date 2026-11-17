@@ -120,10 +120,11 @@ impl<'a> Decoder<'a> {
         loop {
             let b = self.mustgetc().ok_or_else(|| self.pending())?;
             self.buf.push(b);
-            if b0 == b'-' && b1 == b'-' {
-                if b != b'>' {
-                    return Err(self.fail("invalid sequence \"--\" not allowed in comments"));
-                }
+            let dashes = b0 == b'-' && b1 == b'-';
+            if dashes && b != b'>' {
+                return Err(self.fail("invalid sequence \"--\" not allowed in comments"));
+            }
+            if dashes {
                 break;
             }
             (b0, b1) = (b1, b);

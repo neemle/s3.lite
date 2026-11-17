@@ -104,6 +104,14 @@ impl<'a> Decoder<'a> {
         }
     }
 
+    // the input ended inside <![CDATA[ ... ]]>: a plain EOF becomes a syntax error; no text either way
+    fn unterminated_cdata(&mut self) -> Option<Vec<u8>> {
+        if self.err == Some(XmlErr::Eof) {
+            self.err = Some(self.syntaxError("unexpected EOF in CDATA section"));
+        }
+        None
+    }
+
     /// text reads character data. `quote >= 0`: inside a quoted string; `cdata`: inside <![CDATA[ ... ]]>.
     pub(super) fn text(&mut self, quote: i32, cdata: bool) -> Option<Vec<u8>> {
         let (mut b0, mut b1, mut trunc) = (0u8, 0u8, 0usize);
@@ -111,12 +119,7 @@ impl<'a> Decoder<'a> {
         loop {
             let b = match self.getc() {
                 Some(b) => b,
-                None if cdata => {
-                    if self.err == Some(XmlErr::Eof) {
-                        self.err = Some(self.syntaxError("unexpected EOF in CDATA section"));
-                    }
-                    return None;
-                }
+                None if cdata => return self.unterminated_cdata(),
                 None => break,
             };
             match self.text_byte(b, (b0, b1), quote, cdata) {

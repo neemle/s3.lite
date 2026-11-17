@@ -62,15 +62,22 @@ impl<'a> Decoder<'a> {
         self.check_depth()?;
         loop {
             match self.Token()? {
-                Token::StartElement(se) => {
-                    if !field(self, &se)? {
-                        self.Skip()?;
-                    }
-                }
+                Token::StartElement(se) => self.skip_unless_taken(&mut field, &se)?,
                 Token::EndElement(_) => return Ok(()),
                 _ => {}
             }
         }
+    }
+
+    // offers the child element to `field`; an element it did not take is skipped
+    fn skip_unless_taken<F>(&mut self, field: &mut F, se: &StartElement) -> Result<()>
+    where
+        F: FnMut(&mut Decoder<'a>, &StartElement) -> Result<bool>,
+    {
+        if !field(self, se)? {
+            self.Skip()?;
+        }
+        Ok(())
     }
 
     /// unmarshalInterface: runs an `Unmarshaler.UnmarshalXML` for the element whose start was just read. The decoder

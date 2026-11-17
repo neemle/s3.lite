@@ -237,12 +237,11 @@ impl<'a> Decoder<'a> {
 
     fn undo_ns(&mut self) {
         while let Some(Frame::Ns { .. }) = self.stk.last() {
-            if let Some(Frame::Ns { local, url, ok }) = self.stk.pop() {
-                if ok {
-                    self.ns.insert(local, url);
-                } else {
-                    self.ns.remove(&local);
-                }
+            let Some(Frame::Ns { local, url, ok }) = self.stk.pop() else { break };
+            if ok {
+                self.ns.insert(local, url);
+            } else {
+                self.ns.remove(&local);
             }
         }
     }
@@ -271,12 +270,8 @@ impl<'a> Decoder<'a> {
         loop {
             match self.Token()? {
                 Token::StartElement(_) => depth += 1,
-                Token::EndElement(_) => {
-                    if depth == 0 {
-                        return Ok(());
-                    }
-                    depth -= 1;
-                }
+                Token::EndElement(_) if depth == 0 => return Ok(()),
+                Token::EndElement(_) => depth -= 1,
                 _ => {}
             }
         }
