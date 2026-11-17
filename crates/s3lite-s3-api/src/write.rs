@@ -5,7 +5,7 @@ use crate::access::Caller;
 use crate::ctx::Cx;
 use crate::errors::from_code;
 use s3lite_services::cmd::{
-    app, applyReplicationTrust, enforceBucketQuotaHard, evaluateReplicationTrust, extractReplicationMetadataFromMime, hasReplicationRequestHeaders,
+    app, AppState, applyReplicationTrust, enforceBucketQuotaHard, evaluateReplicationTrust, extractReplicationMetadataFromMime, hasReplicationRequestHeaders,
     isPutActionAllowedCallerWith, AuthCtx, PutCaller,
 };
 use s3lite_services::internal::auth;
@@ -40,12 +40,14 @@ pub(crate) struct Write {
     pub bucket: String,
     pub key: String,
     pub trust: Trust,
+    /// The process state, resolved once per request.
+    pub state: &'static AppState,
 }
 
 /// SSE-C keys travel in request headers: they are accepted over TLS only.
-fn refuse_insecure_ssec(shim: &nh::Request) -> S3Result<()> {
+fn refuse_insecure_ssec(state: &AppState, shim: &nh::Request) -> S3Result<()> {
     let ssec = crypto::SSEC.IsRequested(&shim.Header) || crypto::SSECopy.IsRequested(&shim.Header);
-    if ssec && !app().rt.is_tls.load(Ordering::SeqCst) {
+    if ssec && !state.rt.is_tls.load(Ordering::SeqCst) {
         return Err(from_code(ErrInsecureSSECustomerRequest));
     }
     Ok(())
@@ -55,9 +57,10 @@ impl Write {
     pub(crate) fn open<T>(api: &str, req: &S3Request<T>, bucket: &str, key: &str) -> S3Result<Write> {
         let cx = Cx::of(api, req, bucket, key)?;
         let shim = cx.shim.clone();
-        refuse_insecure_ssec(&shim)?;
+        let state = app();
+        refuse_insecure_ssec(state, &shim)?;
         let caller = req.extensions.get::<Caller>().cloned().unwrap_or_else(|| Caller { cred: auth::Credentials::default(), owner: false });
-        Ok(Write { cx, shim, caller, bucket: bucket.to_string(), key: key.to_string(), trust: Trust::default() })
+        Ok(Write { cx, shim, caller, bucket: bucket.to_string(), key: key.to_string(), trust: Trust::default(), state })
     }
 
     pub(crate) fn fail(&self, err: &anyhow::Error) -> s3s::S3Error {
@@ -73,7 +76,7 @@ impl Write {
             cred: &self.caller.cred,
             owner: self.caller.owner,
         };
-        match isPutActionAllowedCallerWith(&AuthCtx::of(app()), &self.shim, action, who).await {
+        match isPutActionAllowedCallerWith(&AuthCtx::of(self.state), &self.shim, action, who).await {
             e if e == ErrNone => Ok(()),
             e => Err(from_code(e)),
         }
@@ -138,12 +141,12 @@ impl Write {
     }
 
     pub(crate) async fn enforce_quota(&self, size: i64) -> S3Result<()> {
-        enforceBucketQuotaHard(&app().buckets, &self.cx.ctx, &self.bucket, size).await.map_err(|e| self.fail(&e))
+        enforceBucketQuotaHard(&self.state.buckets, &self.cx.ctx, &self.bucket, size).await.map_err(|e| self.fail(&e))
     }
 
     /// The bucket default encryption (and the auto-encryption of the deployment) as request headers.
     pub(crate) async fn apply_default_encryption(&mut self) {
-        let state = app();
+        let state = self.state;
         let config = state.buckets.bucket_sse_config_sys.Get(&self.bucket).await.unwrap_or(None);
         let opts = sse::ApplyOptions { AutoEncrypt: state.cfg.auto_encryption.load(Ordering::SeqCst), ..Default::default() };
         sse::BucketSSEConfig::Apply(config.as_ref(), &mut self.shim.Header, opts);

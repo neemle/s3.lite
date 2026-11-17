@@ -12,8 +12,8 @@ use crate::write::Write;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_ports::ports::object::{PartRef, UploadRef};
 use s3lite_services::cmd::{
-    app, decryptObjectMeta, encryptBufferSize, encryptBufferThreshold, getOpts, metadataEncrypter, multipartChecksumType,
-    putOptsFromReq, ObjRef, ParseSSECustomerRequest, ObjectInfoEncRange,
+    decryptObjectMeta, encryptBufferSize, encryptBufferThreshold, getOpts, metadataEncrypter,
+    prepareMultipartChecksumReader, putOptsFromReq, ObjRef, ParseSSECustomerRequest, ObjectInfoEncRange,
 };
 use s3lite_services::internal::crypto::Type as _;
 use s3lite_services::internal::bucket::replication;
@@ -100,7 +100,7 @@ impl PartJob {
 
     /// The part must carry the checksum algorithm the upload was created with (or the server computes it).
     fn prepare_checksum(&self, reader: &hash::Reader) -> S3Result<()> {
-        prepare_multipart_checksum(reader, &self.info.UserDefined).map_err(|e| self.w.fail(&e))
+        prepareMultipartChecksumReader(reader, &self.info.UserDefined, &self.w.bucket, &self.w.key).map_err(|e| self.w.fail(&e))
     }
 
     /// Part encryption: the part key derives from the object key of the upload; an SSE-C upload takes the client key.
@@ -114,7 +114,7 @@ impl PartJob {
             return Err(from_code(ErrSSEMultipartEncrypted));
         }
         let target = ObjRef { bucket: &self.w.bucket, object: &self.w.key };
-        self.opts = putOptsFromReq(&app().buckets, &self.w.cx.ctx, &self.w.shim, target, Some(meta.clone())).await.map_err(|e| self.w.fail(&e))?;
+        self.opts = putOptsFromReq(&self.w.state.buckets, &self.w.cx.ctx, &self.w.shim, target, Some(meta.clone())).await.map_err(|e| self.w.fail(&e))?;
         if !self.w.trust.replica || !crypto::SSEC.IsEncrypted(&meta) {
             key = self.object_key(&meta).await?;
             self.wrap_encryptor(pipe, &key)?;
@@ -203,7 +203,7 @@ fn check_part_number(part: i32) -> S3Result<()> {
 /// The upload record; an SSE-C upload is addressed with the client key.
 async fn multipart_info(w: &Write, upload_id: &str) -> S3Result<(ObjectOptions, MultipartInfo)> {
     let opts = if crypto::SSEC.IsRequested(&w.shim.Header) {
-        getOpts(&app().buckets, &w.cx.ctx, &w.shim, &w.bucket, &w.key).await.map_err(|e| w.fail(&e))?
+        getOpts(&w.state.buckets, &w.cx.ctx, &w.shim, &w.bucket, &w.key).await.map_err(|e| w.fail(&e))?
     } else {
         ObjectOptions::default()
     };
@@ -222,26 +222,6 @@ fn part_nonce(upload_id: &str, part_id: i32) -> [u8; 12] {
     let mut nonce = [0u8; 12];
     nonce.copy_from_slice(&sum[..12]);
     nonce
-}
-
-/// Validates the part checksum algorithm against the one of the upload, or installs the server-side hasher when the client
-/// sent none; it must run before compression or encryption consume the reader.
-fn prepare_multipart_checksum(reader: &hash::Reader, upload: &std::collections::HashMap<String, String>) -> anyhow::Result<()> {
-    let (want, announced) = multipartChecksumType(upload);
-    if !announced {
-        return Ok(());
-    }
-    let mut got = reader.ContentCRCType();
-    if !got.IsSet() && reader.ServerSideChecksumType().IsSet() {
-        got = reader.ServerSideChecksumType();
-    }
-    if !want.IsSet() || (got.IsSet() && got.Base() != want) {
-        anyhow::bail!("checksum missing, want {:?}, got {:?}", upload.get(hash::SrvMultipartChecksum), got.String());
-    }
-    if !got.IsSet() {
-        reader.AddServerSideChecksumHasher(want);
-    }
-    Ok(())
 }
 
 fn seal_index(job: &mut PartJob, key: &crypto::ObjectKey) {

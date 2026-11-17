@@ -11,7 +11,7 @@ use crate::write::Write;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_ports::ports::object::UploadRef;
 use s3lite_services::cmd::{
-    app, completeMultipartOpts, enqueueTransitionImmediate, getMustReplicateOptions, getObjectLocation, isCompressible,
+    completeMultipartOpts, enqueueTransitionImmediate, getMustReplicateOptions, getObjectLocation, isCompressible,
     isRawSSECReplica, isTrustedReplication, lcEventSrc_s3CompleteMultipartUpload, newObjSweeper, objSweeper, putOptsFromReq,
     setEncryptionMetadata, ObjRef, ObjectInfoMetaCrypt, ObjectInfoMustReplicate,
 };
@@ -131,12 +131,12 @@ impl Init {
     async fn options(&mut self) -> S3Result<Verdict> {
         self.metadata.extend(self.sse.drain());
         crypto::RemoveSensitiveEntries(&mut self.metadata);
-        if !self.raw_ssec && isCompressible(&app().cfg, &self.w.shim.Header, &self.w.key) {
+        if !self.raw_ssec && isCompressible(&self.w.state.cfg, &self.w.shim.Header, &self.w.key) {
             let algorithm = s3lite_types::reloc::misc::compressionAlgorithmV2.to_string();
             self.metadata.insert(format!("{ReservedMetadataPrefix}compression"), algorithm);
         }
         let target = ObjRef { bucket: &self.w.bucket, object: &self.w.key };
-        let built = putOptsFromReq(&app().buckets, &self.w.cx.ctx, &self.w.shim, target, Some(self.metadata.clone())).await;
+        let built = putOptsFromReq(&self.w.state.buckets, &self.w.cx.ctx, &self.w.shim, target, Some(self.metadata.clone())).await;
         self.opts = built.map_err(|e| self.w.fail(&e))?;
         self.opts.UserDefined.extend(self.metadata.clone());
         self.tag_timestamp();
@@ -224,7 +224,7 @@ impl Complete {
         let info = object_info_fn(&w);
         let none = s3lite_types::reloc::api_errors::ErrNone;
         let (_, _, _, err) = s3lite_services::cmd::checkPutObjectLockAllowed(
-            &app().buckets, &w.cx.ctx, &w.shim, &w.bucket, &w.key, &info, none, none, w.trust.trusted,
+            &w.state.buckets, &w.cx.ctx, &w.shim, &w.bucket, &w.key, &info, none, none, w.trust.trusted,
         )
         .await;
         if err != none {
@@ -252,7 +252,7 @@ impl Complete {
         self.opts.EncryptFn = oi.metadataEncryptFn(&self.w.shim.Header).await.map_err(|e| self.w.fail(&e))?;
         let mut sink = Sink::default();
         stamp_request_id(&mut sink, &self.w);
-        put_headers(&mut sink, &oi, &self.w.shim).await;
+        put_headers(&mut sink, &oi, &self.w).await;
         replicate(&self.w, &oi, oi.getMustReplicateOptions(replication::ObjectReplicationType, &self.opts)).await;
         self.count_replica(&oi);
         let out = self.output(&oi).await;
@@ -264,12 +264,12 @@ impl Complete {
     fn count_replica(&self, oi: &ObjectInfo) {
         if isTrustedReplication(&self.w.cx.ctx) {
             let actual = oi.GetActualSize().unwrap_or(0);
-            s3lite_services::cmd::currentReplicationStats(&app().repl).UpdateReplicaStat(&self.w.bucket, actual);
+            s3lite_services::cmd::currentReplicationStats(&self.w.state.repl).UpdateReplicaStat(&self.w.bucket, actual);
         }
     }
 
     async fn output(&self, oi: &ObjectInfo) -> CompleteMultipartUploadOutput {
-        let domains = app().rt.domain_names.read().clone();
+        let domains = self.w.state.rt.domain_names.read().clone();
         let location = getObjectLocation(&self.w.shim, &domains, &self.w.bucket, &self.w.key);
         let mut out = CompleteMultipartUploadOutput {
             bucket: Some(self.w.bucket.clone()),
@@ -284,13 +284,14 @@ impl Complete {
     }
 
     fn tier_follow_up(&mut self, oi: ObjectInfo) {
-        if app().tiers.tier_config_mgr.Empty() {
+        let state = self.w.state;
+        if state.tiers.tier_config_mgr.Empty() {
             return;
         }
         let sweeper = std::mem::replace(&mut self.sweeper, newObjSweeper("", ""));
         tokio::spawn(async move {
-            enqueueTransitionImmediate(app(), oi, lcEventSrc_s3CompleteMultipartUpload).await;
-            sweeper.Sweep(&app().ilm);
+            enqueueTransitionImmediate(state, oi, lcEventSrc_s3CompleteMultipartUpload).await;
+            sweeper.Sweep(&state.ilm);
         });
     }
 }
@@ -332,7 +333,7 @@ fn refuse_lock_headers(w: &Write) -> S3Result<()> {
 }
 
 async fn versioning(w: &Write) -> (bool, bool) {
-    let sys = &app().buckets.bucket_versioning_sys;
+    let sys = &w.state.buckets.bucket_versioning_sys;
     (sys.PrefixEnabled(&w.bucket, &w.key).await, sys.PrefixSuspended(&w.bucket, &w.key).await)
 }
 
@@ -340,7 +341,7 @@ async fn versioning(w: &Write) -> (bool, bool) {
 async fn sweeper(w: &Write, info: &s3lite_ports::cmd::object_api_interface::GetObjectInfoFn, state: (bool, bool)) -> objSweeper {
     let mut os = newObjSweeper(&w.bucket, &w.key);
     os.WithVersioning(state.0, state.1);
-    if !app().tiers.tier_config_mgr.Empty()
+    if !w.state.tiers.tier_config_mgr.Empty()
         && let Ok(goi) = info(w.cx.ctx.clone(), w.bucket.clone(), w.key.clone(), os.GetOpts()).await
     {
         os.SetTransitionState(goi.TransitionedObject);

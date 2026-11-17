@@ -6,7 +6,7 @@ use crate::write::Write;
 use s3lite_kernel::domain::kernel::miscutil::UTCNow;
 use s3lite_ports::cmd::object_api_interface::GetObjectInfoFn;
 use s3lite_services::cmd::{
-    app, applyReplicatedObjectLock, checkPutObjectLockAllowed, mustReplicate, mustReplicateOptions, objectLockState, replicaStoredLock,
+    applyReplicatedObjectLock, checkPutObjectLockAllowed, mustReplicate, mustReplicateOptions, objectLockState, replicaStoredLock,
 };
 use s3lite_services::internal::bucket::object::lock as objectlock;
 use s3lite_services::pkg::policy;
@@ -30,7 +30,7 @@ pub(crate) async fn check(w: &Write, info: &GetObjectInfoFn, replica: bool) -> S
     let retention = w.allowed_code(policy::PutObjectRetentionAction).await;
     let hold = w.allowed_code(policy::PutObjectLegalHoldAction).await;
     let (mode, date, hold, err) =
-        checkPutObjectLockAllowed(&app().buckets, &w.cx.ctx, &w.shim, &w.bucket, &w.key, info, retention, hold, replica).await;
+        checkPutObjectLockAllowed(&w.state.buckets, &w.cx.ctx, &w.shim, &w.bucket, &w.key, info, retention, hold, replica).await;
     if err != ErrNone {
         return Err(from_code(err));
     }
@@ -61,7 +61,7 @@ pub(crate) fn apply(
 
 /// Stamps the pending replication status into the metadata when the replication rules select the object.
 pub(crate) async fn stamp_replication(w: &Write, metadata: &mut HashMap<String, String>, mopts: mustReplicateOptions) {
-    let dsc = mustReplicate(app(), &w.cx.ctx, &w.bucket, &w.key, mopts).await;
+    let dsc = mustReplicate(w.state, &w.cx.ctx, &w.bucket, &w.key, mopts).await;
     if dsc.ReplicateAny() {
         let prefix = ReservedMetadataPrefixLower;
         metadata.insert(format!("{prefix}{ReplicationTimestamp}"), UTCNow().to_rfc3339_nano());

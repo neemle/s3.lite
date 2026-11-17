@@ -12,7 +12,7 @@ use futures::{StreamExt, TryStreamExt};
 use s3lite_ports::cmd::object_api_interface::{GetObjectInfoFn, ObjectOptions};
 use s3lite_ports::ports::object::ObjectRef;
 use s3lite_services::cmd::{
-    app, extractMetadataFromReq, getContentSha256Cksum, getMustReplicateOptions, isCompressible, isMaxObjectSize,
+    AppState, extractMetadataFromReq, getContentSha256Cksum, getMustReplicateOptions, isCompressible, isMaxObjectSize,
     isRawSSECReplica, isReplicaTrusted, mustGetUUIDBytes, newObjSweeper, newS2CompressReader, putOptsFromReq,
     serviceS3, skipContentSha256Cksum, objSweeper, ObjRef,
 };
@@ -109,7 +109,7 @@ impl Job {
     }
 
     fn compress(&self) -> bool {
-        !self.raw_ssec && isCompressible(&app().cfg, &self.w.shim.Header, &self.w.key) && self.size > MIN_COMPRESSIBLE_SIZE
+        !self.raw_ssec && isCompressible(&self.w.state.cfg, &self.w.shim.Header, &self.w.key) && self.size > MIN_COMPRESSIBLE_SIZE
     }
 
     /// If-Match / If-None-Match and the replica "already stored" check, evaluated by the object layer under its lock.
@@ -140,7 +140,7 @@ impl Job {
     async fn sweeper(&self, info: &GetObjectInfoFn) -> objSweeper {
         let mut os = newObjSweeper(&self.w.bucket, &self.w.key);
         os.WithVersioning(self.opts.Versioned, self.opts.VersionSuspended);
-        if !app().tiers.tier_config_mgr.Empty()
+        if !self.w.state.tiers.tier_config_mgr.Empty()
             && let Ok(goi) = info(self.w.cx.ctx.clone(), self.w.bucket.clone(), self.w.key.clone(), os.GetOpts()).await
         {
             os.SetTransitionState(goi.TransitionedObject.clone());
@@ -169,7 +169,7 @@ impl Job {
         put_enc::echo(&self.w, &mut shown, &key, sink.writer());
         let mopts = getMustReplicateOptions(&self.metadata, "", replication::StatusType(String::new()), replication::ObjectReplicationType, &self.opts);
         replicate(&self.w, &shown, mopts).await;
-        put_headers(&mut sink, &shown, &self.w.shim).await;
+        put_headers(&mut sink, &shown, &self.w).await;
         announce(&self.w, event::ObjectCreatedPut, "PutObject", &shown, &mut sink).await;
         hash::TransferChecksumHeader(sink.writer(), &self.w.shim);
         self.after_write(&oi, sweeper);
@@ -181,10 +181,10 @@ impl Job {
     /// Replica statistics and the tiering follow-ups: transition the new version when eligible, drop the replaced copy.
     fn after_write(&self, oi: &ObjectInfo, sweeper: objSweeper) {
         if self.w.trust.replica {
-            s3lite_services::cmd::currentReplicationStats(&app().repl).UpdateReplicaStat(&self.w.bucket, self.size);
+            s3lite_services::cmd::currentReplicationStats(&self.w.state.repl).UpdateReplicaStat(&self.w.bucket, self.size);
         }
-        if !app().tiers.tier_config_mgr.Empty() {
-            let (state, oi) = (app(), oi.clone());
+        if !self.w.state.tiers.tier_config_mgr.Empty() {
+            let (state, oi) = (self.w.state, oi.clone());
             tokio::spawn(async move {
                 enqueueTransitionImmediate(state, oi, lcEventSrc_s3PutObject).await;
                 sweeper.Sweep(&state.ilm);
@@ -225,7 +225,7 @@ pub(crate) fn metadata_of(w: &mut Write) -> S3Result<HashMap<String, String>> {
 
 async fn put_opts(w: &Write, metadata: &mut HashMap<String, String>) -> S3Result<ObjectOptions> {
     let target = ObjRef { bucket: &w.bucket, object: &w.key };
-    let opts = putOptsFromReq(&app().buckets, &w.cx.ctx, &w.shim, target, Some(metadata.clone())).await.map_err(|e| w.fail(&e))?;
+    let opts = putOptsFromReq(&w.state.buckets, &w.cx.ctx, &w.shim, target, Some(metadata.clone())).await.map_err(|e| w.fail(&e))?;
     if opts.ReplicationRequest && !opts.ReplicationSourceTaggingTimestamp.is_zero() {
         let key = format!("{}{}", s3lite_types::reloc::reserved::ReservedMetadataPrefixLower, s3lite_types::reloc::replication::TaggingTimestamp);
         metadata.insert(key, opts.ReplicationSourceTaggingTimestamp.to_rfc3339_nano());
@@ -301,7 +301,7 @@ pub(crate) fn hashed(w: &Write, input: Input, mode: HashMode) -> S3Result<Arc<ha
         MD5Hex: input.md5,
         SHA256Hex: input.sha256,
         ActualSize: input.actual,
-        ForceMD5: force_md5(&w.shim.Header, mode.kms),
+        ForceMD5: force_md5(w.state, &w.shim.Header, mode.kms),
         ..Default::default()
     };
     let reader = hash::NewReaderWithOpts(&w.cx.ctx, input.reader, opts).map_err(|e| w.fail(&e))?;
@@ -313,8 +313,8 @@ pub(crate) fn hashed(w: &Write, input: Input, mode: HashMode) -> S3Result<Arc<ha
 
 /// A random UUID replaces the MD5 ETag for SSE-KMS and SSE-C requests (and outside strict S3 compatibility) unless the
 /// client asked for MD5 verification.
-fn force_md5(h: &nh::Header, kms: bool) -> Vec<u8> {
-    let random = kms || crypto::SSEC.IsRequested(h) || !app().rt.server_ctxt.read().StrictS3Compat;
+fn force_md5(state: &AppState, h: &nh::Header, kms: bool) -> Vec<u8> {
+    let random = kms || crypto::SSEC.IsRequested(h) || !state.rt.server_ctxt.read().StrictS3Compat;
     if !etagpkg::ContentMD5Requested(h) && random { mustGetUUIDBytes() } else { Vec::new() }
 }
 
