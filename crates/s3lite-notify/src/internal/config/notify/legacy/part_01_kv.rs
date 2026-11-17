@@ -17,27 +17,12 @@ pub(super) fn kv(Key: &str, Value: String) -> KV {
 
 // Go's time.Duration.String() formatting (used by MQTT interval values below).
 pub(super) fn goDurationString(d: Duration) -> String {
-    fn fmtFrac(v: u128, prec: u32) -> String {
-        let p = 10u128.pow(prec);
-        let ip = v / p;
-        let fp = v % p;
-        if fp == 0 {
-            return format!("{ip}");
-        }
-        let f = format!("{:0width$}", fp, width = prec as usize);
-        format!("{}.{}", ip, f.trim_end_matches('0'))
-    }
     let u = d.as_nanos();
     if u == 0 {
         return "0s".to_string();
     }
     if u < 1_000_000_000 {
-        if u < 1_000 {
-            return format!("{u}ns");
-        } else if u < 1_000_000 {
-            return format!("{}µs", fmtFrac(u, 3));
-        }
-        return format!("{}ms", fmtFrac(u, 6));
+        return goSubSecondString(u);
     }
     let h = u / 3_600_000_000_000;
     let rem = u % 3_600_000_000_000;
@@ -52,6 +37,28 @@ pub(super) fn goDurationString(d: Duration) -> String {
     }
     out += &format!("{}s", fmtFrac(s, 9));
     out
+}
+
+// A duration below one second (given in nanoseconds) as ns, µs or ms.
+fn goSubSecondString(u: u128) -> String {
+    if u < 1_000 {
+        format!("{u}ns")
+    } else if u < 1_000_000 {
+        format!("{}µs", fmtFrac(u, 3))
+    } else {
+        format!("{}ms", fmtFrac(u, 6))
+    }
+}
+
+fn fmtFrac(v: u128, prec: u32) -> String {
+    let p = 10u128.pow(prec);
+    let ip = v / p;
+    let fp = v % p;
+    if fp == 0 {
+        return format!("{ip}");
+    }
+    let f = format!("{:0width$}", fp, width = prec as usize);
+    format!("{}.{}", ip, f.trim_end_matches('0'))
 }
 
 // LegacyDatabaseTargetError reports a pre-KV database notification target
@@ -86,6 +93,15 @@ impl std::fmt::Display for LegacyDatabaseTargetError {
 }
 impl std::error::Error for LegacyDatabaseTargetError {}
 
+// Stores the migrated key/value set of one target under its sub-system.
+fn insertTarget(s: &mut config::Config, subSys: &str, name: &str, kvs: KVS) {
+    s.get_mut(subSys).unwrap().insert(name.to_string(), kvs);
+}
+
+fn enabledKV() -> KV {
+    kv(config::Enable, config::EnableOn.to_string())
+}
+
 // SetNotifyKafka - helper for config migration from older config.
 pub fn SetNotifyKafka(s: &mut config::Config, name: &str, cfg: target::KafkaArgs) -> Result<()> {
     if !cfg.Enable {
@@ -94,33 +110,29 @@ pub fn SetNotifyKafka(s: &mut config::Config, name: &str, cfg: target::KafkaArgs
 
     cfg.Validate()?;
 
-    s.get_mut(config::NotifyKafkaSubSys).unwrap().insert(
-        name.to_string(),
-        KVS(vec![
-            kv(config::Enable, config::EnableOn.to_string()),
-            kv(target::KafkaBrokers, {
-                let mut brokers: Vec<String> = Vec::new();
-                for broker in cfg.Brokers.iter() {
-                    brokers.push(broker.String());
-                }
-                brokers.join(config::ValueSeparator)
-            }),
-            kv(target::KafkaTopic, cfg.Topic.clone()),
-            kv(target::KafkaQueueDir, cfg.QueueDir.clone()),
-            kv(target::KafkaClientTLSCert, cfg.TLS.ClientTLSCert.clone()),
-            kv(target::KafkaClientTLSKey, cfg.TLS.ClientTLSKey.clone()),
-            kv(target::KafkaQueueLimit, (cfg.QueueLimit as i64).to_string()),
-            kv(target::KafkaTLS, config::FormatBool(cfg.TLS.Enable)),
-            kv(target::KafkaTLSSkipVerify, config::FormatBool(cfg.TLS.SkipVerify)),
-            kv(target::KafkaTLSClientAuth, (cfg.TLS.ClientAuth as i64).to_string()),
-            kv(target::KafkaSASL, config::FormatBool(cfg.SASL.Enable)),
-            kv(target::KafkaSASLUsername, cfg.SASL.User.clone()),
-            kv(target::KafkaSASLPassword, cfg.SASL.Password.clone()),
-            kv(target::KafkaCompressionCodec, cfg.Producer.Compression.clone()),
-            kv(target::KafkaCompressionLevel, (cfg.Producer.CompressionLevel as i64).to_string()),
-        ]),
-    );
+    insertTarget(s, config::NotifyKafkaSubSys, name, kafkaKVS(&cfg));
     Ok(())
+}
+
+fn kafkaKVS(cfg: &target::KafkaArgs) -> KVS {
+    let brokers: Vec<String> = cfg.Brokers.iter().map(|broker| broker.String()).collect();
+    KVS(vec![
+        enabledKV(),
+        kv(target::KafkaBrokers, brokers.join(config::ValueSeparator)),
+        kv(target::KafkaTopic, cfg.Topic.clone()),
+        kv(target::KafkaQueueDir, cfg.QueueDir.clone()),
+        kv(target::KafkaClientTLSCert, cfg.TLS.ClientTLSCert.clone()),
+        kv(target::KafkaClientTLSKey, cfg.TLS.ClientTLSKey.clone()),
+        kv(target::KafkaQueueLimit, (cfg.QueueLimit as i64).to_string()),
+        kv(target::KafkaTLS, config::FormatBool(cfg.TLS.Enable)),
+        kv(target::KafkaTLSSkipVerify, config::FormatBool(cfg.TLS.SkipVerify)),
+        kv(target::KafkaTLSClientAuth, (cfg.TLS.ClientAuth as i64).to_string()),
+        kv(target::KafkaSASL, config::FormatBool(cfg.SASL.Enable)),
+        kv(target::KafkaSASLUsername, cfg.SASL.User.clone()),
+        kv(target::KafkaSASLPassword, cfg.SASL.Password.clone()),
+        kv(target::KafkaCompressionCodec, cfg.Producer.Compression.clone()),
+        kv(target::KafkaCompressionLevel, (cfg.Producer.CompressionLevel as i64).to_string()),
+    ])
 }
 
 // SetNotifyAMQP - helper for config migration from older config.
@@ -131,27 +143,27 @@ pub fn SetNotifyAMQP(s: &mut config::Config, amqpName: &str, cfg: target::AMQPAr
 
     cfg.Validate()?;
 
-    s.get_mut(config::NotifyAMQPSubSys).unwrap().insert(
-        amqpName.to_string(),
-        KVS(vec![
-            kv(config::Enable, config::EnableOn.to_string()),
-            kv(target::AmqpURL, cfg.URL.clone()),
-            kv(target::AmqpExchange, cfg.Exchange.clone()),
-            kv(target::AmqpRoutingKey, cfg.RoutingKey.clone()),
-            kv(target::AmqpExchangeType, cfg.ExchangeType.clone()),
-            kv(target::AmqpDeliveryMode, (cfg.DeliveryMode as i64).to_string()),
-            kv(target::AmqpMandatory, config::FormatBool(cfg.Mandatory)),
-            kv(target::AmqpImmediate, config::FormatBool(cfg.Immediate)),
-            kv(target::AmqpInternal, config::FormatBool(cfg.Internal)),
-            kv(target::AmqpDurable, config::FormatBool(cfg.Durable)),
-            kv(target::AmqpNoWait, config::FormatBool(cfg.NoWait)),
-            kv(target::AmqpAutoDeleted, config::FormatBool(cfg.AutoDeleted)),
-            kv(target::AmqpQueueDir, cfg.QueueDir.clone()),
-            kv(target::AmqpQueueLimit, (cfg.QueueLimit as i64).to_string()),
-        ]),
-    );
-
+    insertTarget(s, config::NotifyAMQPSubSys, amqpName, amqpKVS(&cfg));
     Ok(())
+}
+
+fn amqpKVS(cfg: &target::AMQPArgs) -> KVS {
+    KVS(vec![
+        enabledKV(),
+        kv(target::AmqpURL, cfg.URL.clone()),
+        kv(target::AmqpExchange, cfg.Exchange.clone()),
+        kv(target::AmqpRoutingKey, cfg.RoutingKey.clone()),
+        kv(target::AmqpExchangeType, cfg.ExchangeType.clone()),
+        kv(target::AmqpDeliveryMode, (cfg.DeliveryMode as i64).to_string()),
+        kv(target::AmqpMandatory, config::FormatBool(cfg.Mandatory)),
+        kv(target::AmqpImmediate, config::FormatBool(cfg.Immediate)),
+        kv(target::AmqpInternal, config::FormatBool(cfg.Internal)),
+        kv(target::AmqpDurable, config::FormatBool(cfg.Durable)),
+        kv(target::AmqpNoWait, config::FormatBool(cfg.NoWait)),
+        kv(target::AmqpAutoDeleted, config::FormatBool(cfg.AutoDeleted)),
+        kv(target::AmqpQueueDir, cfg.QueueDir.clone()),
+        kv(target::AmqpQueueLimit, (cfg.QueueLimit as i64).to_string()),
+    ])
 }
 
 // SetNotifyES - helper for config migration from older config.
@@ -162,21 +174,21 @@ pub fn SetNotifyES(s: &mut config::Config, esName: &str, cfg: target::Elasticsea
 
     cfg.Validate()?;
 
-    s.get_mut(config::NotifyESSubSys).unwrap().insert(
-        esName.to_string(),
-        KVS(vec![
-            kv(config::Enable, config::EnableOn.to_string()),
-            kv(target::ElasticFormat, cfg.Format.clone()),
-            kv(target::ElasticURL, cfg.URL.String()),
-            kv(target::ElasticIndex, cfg.Index.clone()),
-            kv(target::ElasticQueueDir, cfg.QueueDir.clone()),
-            kv(target::ElasticQueueLimit, (cfg.QueueLimit as i64).to_string()),
-            kv(target::ElasticUsername, cfg.Username.clone()),
-            kv(target::ElasticPassword, cfg.Password),
-        ]),
-    );
-
+    insertTarget(s, config::NotifyESSubSys, esName, esKVS(&cfg));
     Ok(())
+}
+
+fn esKVS(cfg: &target::ElasticsearchArgs) -> KVS {
+    KVS(vec![
+        enabledKV(),
+        kv(target::ElasticFormat, cfg.Format.clone()),
+        kv(target::ElasticURL, cfg.URL.String()),
+        kv(target::ElasticIndex, cfg.Index.clone()),
+        kv(target::ElasticQueueDir, cfg.QueueDir.clone()),
+        kv(target::ElasticQueueLimit, (cfg.QueueLimit as i64).to_string()),
+        kv(target::ElasticUsername, cfg.Username.clone()),
+        kv(target::ElasticPassword, cfg.Password.clone()),
+    ])
 }
 
 // SetNotifyRedis - helper for config migration from older config.
@@ -187,21 +199,21 @@ pub fn SetNotifyRedis(s: &mut config::Config, redisName: &str, cfg: target::Redi
 
     cfg.Validate()?;
 
-    s.get_mut(config::NotifyRedisSubSys).unwrap().insert(
-        redisName.to_string(),
-        KVS(vec![
-            kv(config::Enable, config::EnableOn.to_string()),
-            kv(target::RedisFormat, cfg.Format.clone()),
-            kv(target::RedisAddress, cfg.Addr.String()),
-            kv(target::RedisPassword, cfg.Password.clone()),
-            kv(target::RedisUser, cfg.User.clone()),
-            kv(target::RedisKey, cfg.Key.clone()),
-            kv(target::RedisQueueDir, cfg.QueueDir.clone()),
-            kv(target::RedisQueueLimit, (cfg.QueueLimit as i64).to_string()),
-        ]),
-    );
-
+    insertTarget(s, config::NotifyRedisSubSys, redisName, redisKVS(&cfg));
     Ok(())
+}
+
+fn redisKVS(cfg: &target::RedisArgs) -> KVS {
+    KVS(vec![
+        enabledKV(),
+        kv(target::RedisFormat, cfg.Format.clone()),
+        kv(target::RedisAddress, cfg.Addr.String()),
+        kv(target::RedisPassword, cfg.Password.clone()),
+        kv(target::RedisUser, cfg.User.clone()),
+        kv(target::RedisKey, cfg.Key.clone()),
+        kv(target::RedisQueueDir, cfg.QueueDir.clone()),
+        kv(target::RedisQueueLimit, (cfg.QueueLimit as i64).to_string()),
+    ])
 }
 
 // SetNotifyWebhook - helper for config migration from older config.
@@ -212,19 +224,42 @@ pub fn SetNotifyWebhook(s: &mut config::Config, whName: &str, cfg: target::Webho
 
     cfg.Validate()?;
 
-    s.get_mut(config::NotifyWebhookSubSys).unwrap().insert(
-        whName.to_string(),
-        KVS(vec![
-            kv(config::Enable, config::EnableOn.to_string()),
-            kv(target::WebhookEndpoint, cfg.Endpoint.String()),
-            kv(target::WebhookAuthToken, cfg.AuthToken.clone()),
-            kv(target::WebhookQueueDir, cfg.QueueDir.clone()),
-            kv(target::WebhookQueueLimit, (cfg.QueueLimit as i64).to_string()),
-            kv(target::WebhookClientCert, cfg.ClientCert.clone()),
-            kv(target::WebhookClientKey, cfg.ClientKey),
-        ]),
-    );
+    insertTarget(s, config::NotifyWebhookSubSys, whName, webhookKVS(&cfg));
+    Ok(())
+}
 
+fn webhookKVS(cfg: &target::WebhookArgs) -> KVS {
+    KVS(vec![
+        enabledKV(),
+        kv(target::WebhookEndpoint, cfg.Endpoint.String()),
+        kv(target::WebhookAuthToken, cfg.AuthToken.clone()),
+        kv(target::WebhookQueueDir, cfg.QueueDir.clone()),
+        kv(target::WebhookQueueLimit, (cfg.QueueLimit as i64).to_string()),
+        kv(target::WebhookClientCert, cfg.ClientCert.clone()),
+        kv(target::WebhookClientKey, cfg.ClientKey.clone()),
+    ])
+}
+
+// A database target without a connection string, or with settings that do not validate, is not migrated.
+fn checkLegacyDatabaseTarget(
+    subsystem: &str,
+    name: &str,
+    connectionKey: &str,
+    connection: &str,
+    validate: impl FnOnce() -> Result<()>,
+) -> Result<()> {
+    let failure = |invalid: bool| LegacyDatabaseTargetError {
+        subsystem: subsystem.to_string(),
+        target: name.to_string(),
+        connectionKey: connectionKey.to_string(),
+        invalid,
+    };
+    if connection.is_empty() {
+        return Err(failure(false).into());
+    }
+    if validate().is_err() {
+        return Err(failure(true).into());
+    }
     Ok(())
 }
 
@@ -234,40 +269,23 @@ pub fn SetNotifyPostgres(s: &mut config::Config, psqName: &str, cfg: target::Pos
         return Ok(());
     }
 
-    if cfg.ConnectionString == "" {
-        return Err(LegacyDatabaseTargetError {
-            subsystem: config::NotifyPostgresSubSys.to_string(),
-            target: psqName.to_string(),
-            connectionKey: target::PostgresConnectionString.to_string(),
-            invalid: false,
-        }
-        .into());
-    }
+    let subSys = config::NotifyPostgresSubSys;
+    checkLegacyDatabaseTarget(subSys, psqName, target::PostgresConnectionString, &cfg.ConnectionString, || cfg.Validate())?;
 
-    if let Err(err) = cfg.Validate() {
-        return Err(LegacyDatabaseTargetError {
-            subsystem: config::NotifyPostgresSubSys.to_string(),
-            target: psqName.to_string(),
-            connectionKey: target::PostgresConnectionString.to_string(),
-            invalid: true,
-        }
-        .into());
-    }
-
-    s.get_mut(config::NotifyPostgresSubSys).unwrap().insert(
-        psqName.to_string(),
-        KVS(vec![
-            kv(config::Enable, config::EnableOn.to_string()),
-            kv(target::PostgresFormat, cfg.Format.clone()),
-            kv(target::PostgresConnectionString, cfg.ConnectionString.clone()),
-            kv(target::PostgresTable, cfg.Table.clone()),
-            kv(target::PostgresQueueDir, cfg.QueueDir.clone()),
-            kv(target::PostgresQueueLimit, (cfg.QueueLimit as i64).to_string()),
-            kv(target::PostgresMaxOpenConnections, (cfg.MaxOpenConnections as i64).to_string()),
-        ]),
-    );
-
+    insertTarget(s, subSys, psqName, postgresKVS(&cfg));
     Ok(())
+}
+
+fn postgresKVS(cfg: &target::PostgreSQLArgs) -> KVS {
+    KVS(vec![
+        enabledKV(),
+        kv(target::PostgresFormat, cfg.Format.clone()),
+        kv(target::PostgresConnectionString, cfg.ConnectionString.clone()),
+        kv(target::PostgresTable, cfg.Table.clone()),
+        kv(target::PostgresQueueDir, cfg.QueueDir.clone()),
+        kv(target::PostgresQueueLimit, (cfg.QueueLimit as i64).to_string()),
+        kv(target::PostgresMaxOpenConnections, (cfg.MaxOpenConnections as i64).to_string()),
+    ])
 }
 
 // SetNotifyNSQ - helper for config migration from older config.
@@ -278,20 +296,20 @@ pub fn SetNotifyNSQ(s: &mut config::Config, nsqName: &str, cfg: target::NSQArgs)
 
     cfg.Validate()?;
 
-    s.get_mut(config::NotifyNSQSubSys).unwrap().insert(
-        nsqName.to_string(),
-        KVS(vec![
-            kv(config::Enable, config::EnableOn.to_string()),
-            kv(target::NSQAddress, cfg.NSQDAddress.String()),
-            kv(target::NSQTopic, cfg.Topic.clone()),
-            kv(target::NSQTLS, config::FormatBool(cfg.TLS.Enable)),
-            kv(target::NSQTLSSkipVerify, config::FormatBool(cfg.TLS.SkipVerify)),
-            kv(target::NSQQueueDir, cfg.QueueDir.clone()),
-            kv(target::NSQQueueLimit, (cfg.QueueLimit as i64).to_string()),
-        ]),
-    );
-
+    insertTarget(s, config::NotifyNSQSubSys, nsqName, nsqKVS(&cfg));
     Ok(())
+}
+
+fn nsqKVS(cfg: &target::NSQArgs) -> KVS {
+    KVS(vec![
+        enabledKV(),
+        kv(target::NSQAddress, cfg.NSQDAddress.String()),
+        kv(target::NSQTopic, cfg.Topic.clone()),
+        kv(target::NSQTLS, config::FormatBool(cfg.TLS.Enable)),
+        kv(target::NSQTLSSkipVerify, config::FormatBool(cfg.TLS.SkipVerify)),
+        kv(target::NSQQueueDir, cfg.QueueDir.clone()),
+        kv(target::NSQQueueLimit, (cfg.QueueLimit as i64).to_string()),
+    ])
 }
 
 // SetNotifyNATS - helper for config migration from older config.
@@ -302,40 +320,35 @@ pub fn SetNotifyNATS(s: &mut config::Config, natsName: &str, cfg: target::NATSAr
 
     cfg.Validate()?;
 
-    s.get_mut(config::NotifyNATSSubSys).unwrap().insert(
-        natsName.to_string(),
-        KVS(vec![
-            kv(config::Enable, config::EnableOn.to_string()),
-            kv(target::NATSAddress, cfg.Address.String()),
-            kv(target::NATSSubject, cfg.Subject.clone()),
-            kv(target::NATSUsername, cfg.Username.clone()),
-            kv(target::NATSUserCredentials, cfg.UserCredentials.clone()),
-            kv(target::NATSPassword, cfg.Password.clone()),
-            kv(target::NATSToken, cfg.Token.clone()),
-            kv(target::NATSNKeySeed, cfg.NKeySeed.clone()),
-            kv(target::NATSCertAuthority, cfg.CertAuthority.clone()),
-            kv(target::NATSClientCert, cfg.ClientCert.clone()),
-            kv(target::NATSClientKey, cfg.ClientKey.clone()),
-            kv(target::NATSTLS, config::FormatBool(cfg.Secure)),
-            kv(target::NATSTLSSkipVerify, config::FormatBool(cfg.Secure)),
-            kv(target::NATSTLSHandshakeFirst, config::FormatBool(cfg.TLSHandshakeFirst)),
-            kv(target::NATSPingInterval, (cfg.PingInterval as i64).to_string()),
-            kv(target::NATSQueueDir, cfg.QueueDir.clone()),
-            kv(target::NATSQueueLimit, (cfg.QueueLimit as i64).to_string()),
-            kv(target::NATSStreaming, {
-                if cfg.Streaming.Enable {
-                    config::EnableOn.to_string()
-                } else {
-                    config::EnableOff.to_string()
-                }
-            }),
-            kv(target::NATSStreamingClusterID, cfg.Streaming.ClusterID.clone()),
-            kv(target::NATSStreamingAsync, config::FormatBool(cfg.Streaming.Async)),
-            kv(target::NATSStreamingMaxPubAcksInFlight, (cfg.Streaming.MaxPubAcksInflight as i64).to_string()),
-        ]),
-    );
-
+    insertTarget(s, config::NotifyNATSSubSys, natsName, natsKVS(&cfg));
     Ok(())
+}
+
+fn natsKVS(cfg: &target::NATSArgs) -> KVS {
+    let streaming = if cfg.Streaming.Enable { config::EnableOn } else { config::EnableOff };
+    KVS(vec![
+        enabledKV(),
+        kv(target::NATSAddress, cfg.Address.String()),
+        kv(target::NATSSubject, cfg.Subject.clone()),
+        kv(target::NATSUsername, cfg.Username.clone()),
+        kv(target::NATSUserCredentials, cfg.UserCredentials.clone()),
+        kv(target::NATSPassword, cfg.Password.clone()),
+        kv(target::NATSToken, cfg.Token.clone()),
+        kv(target::NATSNKeySeed, cfg.NKeySeed.clone()),
+        kv(target::NATSCertAuthority, cfg.CertAuthority.clone()),
+        kv(target::NATSClientCert, cfg.ClientCert.clone()),
+        kv(target::NATSClientKey, cfg.ClientKey.clone()),
+        kv(target::NATSTLS, config::FormatBool(cfg.Secure)),
+        kv(target::NATSTLSSkipVerify, config::FormatBool(cfg.Secure)),
+        kv(target::NATSTLSHandshakeFirst, config::FormatBool(cfg.TLSHandshakeFirst)),
+        kv(target::NATSPingInterval, (cfg.PingInterval as i64).to_string()),
+        kv(target::NATSQueueDir, cfg.QueueDir.clone()),
+        kv(target::NATSQueueLimit, (cfg.QueueLimit as i64).to_string()),
+        kv(target::NATSStreaming, streaming.to_string()),
+        kv(target::NATSStreamingClusterID, cfg.Streaming.ClusterID.clone()),
+        kv(target::NATSStreamingAsync, config::FormatBool(cfg.Streaming.Async)),
+        kv(target::NATSStreamingMaxPubAcksInFlight, (cfg.Streaming.MaxPubAcksInflight as i64).to_string()),
+    ])
 }
 
 // SetNotifyMySQL - helper for config migration from older config.
@@ -344,38 +357,21 @@ pub fn SetNotifyMySQL(s: &mut config::Config, sqlName: &str, cfg: target::MySQLA
         return Ok(());
     }
 
-    if cfg.DSN == "" {
-        return Err(LegacyDatabaseTargetError {
-            subsystem: config::NotifyMySQLSubSys.to_string(),
-            target: sqlName.to_string(),
-            connectionKey: target::MySQLDSNString.to_string(),
-            invalid: false,
-        }
-        .into());
-    }
+    let subSys = config::NotifyMySQLSubSys;
+    checkLegacyDatabaseTarget(subSys, sqlName, target::MySQLDSNString, &cfg.DSN, || cfg.Validate())?;
 
-    if let Err(err) = cfg.Validate() {
-        return Err(LegacyDatabaseTargetError {
-            subsystem: config::NotifyMySQLSubSys.to_string(),
-            target: sqlName.to_string(),
-            connectionKey: target::MySQLDSNString.to_string(),
-            invalid: true,
-        }
-        .into());
-    }
-
-    s.get_mut(config::NotifyMySQLSubSys).unwrap().insert(
-        sqlName.to_string(),
-        KVS(vec![
-            kv(config::Enable, config::EnableOn.to_string()),
-            kv(target::MySQLFormat, cfg.Format.clone()),
-            kv(target::MySQLDSNString, cfg.DSN.clone()),
-            kv(target::MySQLTable, cfg.Table.clone()),
-            kv(target::MySQLQueueDir, cfg.QueueDir.clone()),
-            kv(target::MySQLQueueLimit, (cfg.QueueLimit as i64).to_string()),
-            kv(target::MySQLMaxOpenConnections, (cfg.MaxOpenConnections as i64).to_string()),
-        ]),
-    );
-
+    insertTarget(s, subSys, sqlName, mysqlKVS(&cfg));
     Ok(())
+}
+
+fn mysqlKVS(cfg: &target::MySQLArgs) -> KVS {
+    KVS(vec![
+        enabledKV(),
+        kv(target::MySQLFormat, cfg.Format.clone()),
+        kv(target::MySQLDSNString, cfg.DSN.clone()),
+        kv(target::MySQLTable, cfg.Table.clone()),
+        kv(target::MySQLQueueDir, cfg.QueueDir.clone()),
+        kv(target::MySQLQueueLimit, (cfg.QueueLimit as i64).to_string()),
+        kv(target::MySQLMaxOpenConnections, (cfg.MaxOpenConnections as i64).to_string()),
+    ])
 }

@@ -14,172 +14,59 @@ use super::*;
 
 // GetNotifyNATS - returns a map of registered notification 'nats' targets
 pub fn GetNotifyNATS(natsKVS: &HashMap<String, KVS>, rootCAs: Option<Vec<u8>>) -> Result<HashMap<String, target::NATSArgs>> {
-    let mut natsTargets: HashMap<String, target::NATSArgs> = HashMap::new();
-    for (k, kv) in config::Merge(natsKVS, target::EnvNATSEnable, &DefaultNATSKVS) {
-        let mut enableEnv = target::EnvNATSEnable.to_string();
-        if k != config::Default {
-            enableEnv = enableEnv + config::Default + &k;
-        }
+    collectTargets(natsKVS, target::EnvNATSEnable, &DefaultNATSKVS, |e| natsArgsFrom(e, rootCAs.clone()))
+}
 
-        let enabled = config::ParseBool(&env::Get(&enableEnv, &kv.Get(config::Enable)))?;
-        if !enabled {
-            continue;
-        }
+fn natsArgsFrom(e: &TargetEnv, rootCAs: Option<Vec<u8>>) -> Result<target::NATSArgs> {
+    let address = xnet::ParseHost(&e.get(target::EnvNATSAddress, target::NATSAddress))?;
+    let pingInterval: i64 = e.parse(target::EnvNATSPingInterval, target::NATSPingInterval)?;
+    let queueLimit: u64 = e.parse(target::EnvNATSQueueLimit, target::NATSQueueLimit)?;
 
-        let mut addressEnv = target::EnvNATSAddress.to_string();
-        if k != config::Default {
-            addressEnv = addressEnv + config::Default + &k;
-        }
+    let mut natsArgs = target::NATSArgs {
+        Enable: true,
+        Address: address,
+        Subject: e.get(target::EnvNATSSubject, target::NATSSubject),
+        Username: e.get(target::EnvNATSUsername, target::NATSUsername),
+        UserCredentials: e.orEnv(target::EnvNATSUserCredentials, &natsUserCredentials(e)),
+        Password: e.get(target::EnvNATSPassword, target::NATSPassword),
+        CertAuthority: e.get(target::EnvNATSCertAuthority, target::NATSCertAuthority),
+        ClientCert: e.get(target::EnvNATSClientCert, target::NATSClientCert),
+        ClientKey: e.get(target::EnvNATSClientKey, target::NATSClientKey),
+        Token: e.get(target::EnvNATSToken, target::NATSToken),
+        NKeySeed: e.get(target::EnvNATSNKeySeed, target::NATSNKeySeed),
+        TLS: e.isOn(target::EnvNATSTLS, target::NATSTLS),
+        TLSSkipVerify: e.isOn(target::EnvNATSTLSSkipVerify, target::NATSTLSSkipVerify),
+        TLSHandshakeFirst: e.isOn(target::EnvNatsTLSHandshakeFirst, target::NATSTLSHandshakeFirst),
+        PingInterval: pingInterval,
+        QueueDir: e.get(target::EnvNATSQueueDir, target::NATSQueueDir),
+        QueueLimit: queueLimit,
+        RootCAs: rootCAs,
+        ..Default::default()
+    };
+    natsArgs.JetStream.Enable = e.isOn(target::EnvNATSJetStream, target::NATSJetStream);
+    applyNatsStreaming(e, &mut natsArgs)?;
+    natsArgs.Validate()?;
+    Ok(natsArgs)
+}
 
-        let address = xnet::ParseHost(&env::Get(&addressEnv, &kv.Get(target::NATSAddress)))?;
+// The user credentials from the config; falls back to the legacy key written by pre-fix migration
+// code, tolerated for compatibility. The proper user_credentials key wins when both are present,
+// and the environment still overrides both.
+fn natsUserCredentials(e: &TargetEnv) -> String {
+    let userCredentials = e.raw(target::NATSUserCredentials);
+    if userCredentials.is_empty() { e.raw(legacyNATSUserCredentialsKey) } else { userCredentials }
+}
 
-        let mut pingIntervalEnv = target::EnvNATSPingInterval.to_string();
-        if k != config::Default {
-            pingIntervalEnv = pingIntervalEnv + config::Default + &k;
-        }
-
-        let pingInterval: i64 = env::Get(&pingIntervalEnv, &kv.Get(target::NATSPingInterval)).parse()?;
-
-        let mut queueLimitEnv = target::EnvNATSQueueLimit.to_string();
-        if k != config::Default {
-            queueLimitEnv = queueLimitEnv + config::Default + &k;
-        }
-
-        let queueLimit: u64 = env::Get(&queueLimitEnv, &kv.Get(target::NATSQueueLimit)).parse()?;
-
-        let mut tlsEnv = target::EnvNATSTLS.to_string();
-        if k != config::Default {
-            tlsEnv = tlsEnv + config::Default + &k;
-        }
-
-        let mut tlsSkipVerifyEnv = target::EnvNATSTLSSkipVerify.to_string();
-        if k != config::Default {
-            tlsSkipVerifyEnv = tlsSkipVerifyEnv + config::Default + &k;
-        }
-
-        let mut tlsHandshakeFirstEnv = target::EnvNatsTLSHandshakeFirst.to_string();
-        if k != config::Default {
-            tlsHandshakeFirstEnv = tlsHandshakeFirstEnv + config::Default + &k;
-        }
-
-        let mut subjectEnv = target::EnvNATSSubject.to_string();
-        if k != config::Default {
-            subjectEnv = subjectEnv + config::Default + &k;
-        }
-
-        let mut usernameEnv = target::EnvNATSUsername.to_string();
-        if k != config::Default {
-            usernameEnv = usernameEnv + config::Default + &k;
-        }
-
-        let mut userCredentialsEnv = target::EnvNATSUserCredentials.to_string();
-        if k != config::Default {
-            userCredentialsEnv = userCredentialsEnv + config::Default + &k;
-        }
-
-        let mut passwordEnv = target::EnvNATSPassword.to_string();
-        if k != config::Default {
-            passwordEnv = passwordEnv + config::Default + &k;
-        }
-
-        let mut tokenEnv = target::EnvNATSToken.to_string();
-        if k != config::Default {
-            tokenEnv = tokenEnv + config::Default + &k;
-        }
-
-        let mut nKeySeedEnv = target::EnvNATSNKeySeed.to_string();
-        if k != config::Default {
-            nKeySeedEnv = nKeySeedEnv + config::Default + &k;
-        }
-
-        let mut queueDirEnv = target::EnvNATSQueueDir.to_string();
-        if k != config::Default {
-            queueDirEnv = queueDirEnv + config::Default + &k;
-        }
-
-        let mut certAuthorityEnv = target::EnvNATSCertAuthority.to_string();
-        if k != config::Default {
-            certAuthorityEnv = certAuthorityEnv + config::Default + &k;
-        }
-
-        let mut clientCertEnv = target::EnvNATSClientCert.to_string();
-        if k != config::Default {
-            clientCertEnv = clientCertEnv + config::Default + &k;
-        }
-
-        let mut clientKeyEnv = target::EnvNATSClientKey.to_string();
-        if k != config::Default {
-            clientKeyEnv = clientKeyEnv + config::Default + &k;
-        }
-
-        let mut jetStreamEnableEnv = target::EnvNATSJetStream.to_string();
-        if k != config::Default {
-            jetStreamEnableEnv = jetStreamEnableEnv + config::Default + &k;
-        }
-
-        let mut userCredentials = kv.Get(target::NATSUserCredentials);
-        if userCredentials == "" {
-            // Fall back to the legacy key written by pre-fix migration code;
-            // tolerated for compatibility. The proper user_credentials key
-            // wins when both are present, and the environment still overrides
-            // both.
-            userCredentials = kv.Get(legacyNATSUserCredentialsKey);
-        }
-
-        let mut natsArgs = target::NATSArgs {
-            Enable: true,
-            Address: address,
-            Subject: env::Get(&subjectEnv, &kv.Get(target::NATSSubject)),
-            Username: env::Get(&usernameEnv, &kv.Get(target::NATSUsername)),
-            UserCredentials: env::Get(&userCredentialsEnv, &userCredentials),
-            Password: env::Get(&passwordEnv, &kv.Get(target::NATSPassword)),
-            CertAuthority: env::Get(&certAuthorityEnv, &kv.Get(target::NATSCertAuthority)),
-            ClientCert: env::Get(&clientCertEnv, &kv.Get(target::NATSClientCert)),
-            ClientKey: env::Get(&clientKeyEnv, &kv.Get(target::NATSClientKey)),
-            Token: env::Get(&tokenEnv, &kv.Get(target::NATSToken)),
-            NKeySeed: env::Get(&nKeySeedEnv, &kv.Get(target::NATSNKeySeed)),
-            TLS: env::Get(&tlsEnv, &kv.Get(target::NATSTLS)) == config::EnableOn,
-            TLSSkipVerify: env::Get(&tlsSkipVerifyEnv, &kv.Get(target::NATSTLSSkipVerify)) == config::EnableOn,
-            TLSHandshakeFirst: env::Get(&tlsHandshakeFirstEnv, &kv.Get(target::NATSTLSHandshakeFirst)) == config::EnableOn,
-            PingInterval: pingInterval,
-            QueueDir: env::Get(&queueDirEnv, &kv.Get(target::NATSQueueDir)),
-            QueueLimit: queueLimit,
-            RootCAs: rootCAs.clone(),
-            ..Default::default()
-        };
-        natsArgs.JetStream.Enable = env::Get(&jetStreamEnableEnv, &kv.Get(target::NATSJetStream)) == config::EnableOn;
-
-        let mut streamingEnableEnv = target::EnvNATSStreaming.to_string();
-        if k != config::Default {
-            streamingEnableEnv = streamingEnableEnv + config::Default + &k;
-        }
-
-        let streamingEnabled = env::Get(&streamingEnableEnv, &kv.Get(target::NATSStreaming)) == config::EnableOn;
-        if streamingEnabled {
-            let mut asyncEnv = target::EnvNATSStreamingAsync.to_string();
-            if k != config::Default {
-                asyncEnv = asyncEnv + config::Default + &k;
-            }
-            let mut maxPubAcksInflightEnv = target::EnvNATSStreamingMaxPubAcksInFlight.to_string();
-            if k != config::Default {
-                maxPubAcksInflightEnv = maxPubAcksInflightEnv + config::Default + &k;
-            }
-            let maxPubAcksInflight: i64 = env::Get(&maxPubAcksInflightEnv, &kv.Get(target::NATSStreamingMaxPubAcksInFlight)).parse()?;
-            let mut clusterIDEnv = target::EnvNATSStreamingClusterID.to_string();
-            if k != config::Default {
-                clusterIDEnv = clusterIDEnv + config::Default + &k;
-            }
-            natsArgs.Streaming.Enable = streamingEnabled;
-            natsArgs.Streaming.ClusterID = env::Get(&clusterIDEnv, &kv.Get(target::NATSStreamingClusterID));
-            natsArgs.Streaming.Async = env::Get(&asyncEnv, &kv.Get(target::NATSStreamingAsync)) == config::EnableOn;
-            natsArgs.Streaming.MaxPubAcksInflight = maxPubAcksInflight as _;
-        }
-
-        natsArgs.Validate()?;
-
-        natsTargets.insert(k, natsArgs);
+fn applyNatsStreaming(e: &TargetEnv, natsArgs: &mut target::NATSArgs) -> Result<()> {
+    if !e.isOn(target::EnvNATSStreaming, target::NATSStreaming) {
+        return Ok(());
     }
-    Ok(natsTargets)
+    let maxPubAcksInflight: i64 = e.parse(target::EnvNATSStreamingMaxPubAcksInFlight, target::NATSStreamingMaxPubAcksInFlight)?;
+    natsArgs.Streaming.Enable = true;
+    natsArgs.Streaming.ClusterID = e.get(target::EnvNATSStreamingClusterID, target::NATSStreamingClusterID);
+    natsArgs.Streaming.Async = e.isOn(target::EnvNATSStreamingAsync, target::NATSStreamingAsync);
+    natsArgs.Streaming.MaxPubAcksInflight = maxPubAcksInflight as _;
+    Ok(())
 }
 
 // DefaultNSQKVS - NSQ KV for config
@@ -197,63 +84,25 @@ pub static DefaultNSQKVS: LazyLock<KVS> = LazyLock::new(|| {
 
 // GetNotifyNSQ - returns a map of registered notification 'nsq' targets
 pub fn GetNotifyNSQ(nsqKVS: &HashMap<String, KVS>) -> Result<HashMap<String, target::NSQArgs>> {
-    let mut nsqTargets: HashMap<String, target::NSQArgs> = HashMap::new();
-    for (k, kv) in config::Merge(nsqKVS, target::EnvNSQEnable, &DefaultNSQKVS) {
-        let mut enableEnv = target::EnvNSQEnable.to_string();
-        if k != config::Default {
-            enableEnv = enableEnv + config::Default + &k;
-        }
+    collectTargets(nsqKVS, target::EnvNSQEnable, &DefaultNSQKVS, nsqArgsFrom)
+}
 
-        let enabled = config::ParseBool(&env::Get(&enableEnv, &kv.Get(config::Enable)))?;
-        if !enabled {
-            continue;
-        }
+fn nsqArgsFrom(e: &TargetEnv) -> Result<target::NSQArgs> {
+    let nsqdAddress = xnet::ParseHost(&e.get(target::EnvNSQAddress, target::NSQAddress))?;
+    let queueLimit: u64 = e.parse(target::EnvNSQQueueLimit, target::NSQQueueLimit)?;
 
-        let mut addressEnv = target::EnvNSQAddress.to_string();
-        if k != config::Default {
-            addressEnv = addressEnv + config::Default + &k;
-        }
-        let nsqdAddress = xnet::ParseHost(&env::Get(&addressEnv, &kv.Get(target::NSQAddress)))?;
-        let mut tlsEnableEnv = target::EnvNSQTLS.to_string();
-        if k != config::Default {
-            tlsEnableEnv = tlsEnableEnv + config::Default + &k;
-        }
-        let mut tlsSkipVerifyEnv = target::EnvNSQTLSSkipVerify.to_string();
-        if k != config::Default {
-            tlsSkipVerifyEnv = tlsSkipVerifyEnv + config::Default + &k;
-        }
-
-        let mut queueLimitEnv = target::EnvNSQQueueLimit.to_string();
-        if k != config::Default {
-            queueLimitEnv = queueLimitEnv + config::Default + &k;
-        }
-        let queueLimit: u64 = env::Get(&queueLimitEnv, &kv.Get(target::NSQQueueLimit)).parse()?;
-
-        let mut topicEnv = target::EnvNSQTopic.to_string();
-        if k != config::Default {
-            topicEnv = topicEnv + config::Default + &k;
-        }
-        let mut queueDirEnv = target::EnvNSQQueueDir.to_string();
-        if k != config::Default {
-            queueDirEnv = queueDirEnv + config::Default + &k;
-        }
-
-        let mut nsqArgs = target::NSQArgs {
-            Enable: enabled,
-            NSQDAddress: nsqdAddress,
-            Topic: env::Get(&topicEnv, &kv.Get(target::NSQTopic)),
-            QueueDir: env::Get(&queueDirEnv, &kv.Get(target::NSQQueueDir)),
-            QueueLimit: queueLimit,
-            ..Default::default()
-        };
-        nsqArgs.TLS.Enable = env::Get(&tlsEnableEnv, &kv.Get(target::NSQTLS)) == config::EnableOn;
-        nsqArgs.TLS.SkipVerify = env::Get(&tlsSkipVerifyEnv, &kv.Get(target::NSQTLSSkipVerify)) == config::EnableOn;
-
-        nsqArgs.Validate()?;
-
-        nsqTargets.insert(k, nsqArgs);
-    }
-    Ok(nsqTargets)
+    let mut nsqArgs = target::NSQArgs {
+        Enable: true,
+        NSQDAddress: nsqdAddress,
+        Topic: e.get(target::EnvNSQTopic, target::NSQTopic),
+        QueueDir: e.get(target::EnvNSQQueueDir, target::NSQQueueDir),
+        QueueLimit: queueLimit,
+        ..Default::default()
+    };
+    nsqArgs.TLS.Enable = e.isOn(target::EnvNSQTLS, target::NSQTLS);
+    nsqArgs.TLS.SkipVerify = e.isOn(target::EnvNSQTLSSkipVerify, target::NSQTLSSkipVerify);
+    nsqArgs.Validate()?;
+    Ok(nsqArgs)
 }
 
 // DefaultPostgresKVS - default Postgres KV for server config.
@@ -271,67 +120,24 @@ pub static DefaultPostgresKVS: LazyLock<KVS> = LazyLock::new(|| {
 
 // GetNotifyPostgres - returns a map of registered notification 'postgres' targets
 pub fn GetNotifyPostgres(postgresKVS: &HashMap<String, KVS>) -> Result<HashMap<String, target::PostgreSQLArgs>> {
-    let mut psqlTargets: HashMap<String, target::PostgreSQLArgs> = HashMap::new();
-    for (k, kv) in config::Merge(postgresKVS, target::EnvPostgresEnable, &DefaultPostgresKVS) {
-        let mut enableEnv = target::EnvPostgresEnable.to_string();
-        if k != config::Default {
-            enableEnv = enableEnv + config::Default + &k;
-        }
+    collectTargets(postgresKVS, target::EnvPostgresEnable, &DefaultPostgresKVS, psqlArgsFrom)
+}
 
-        let enabled = config::ParseBool(&env::Get(&enableEnv, &kv.Get(config::Enable)))?;
-        if !enabled {
-            continue;
-        }
-
-        let mut queueLimitEnv = target::EnvPostgresQueueLimit.to_string();
-        if k != config::Default {
-            queueLimitEnv = queueLimitEnv + config::Default + &k;
-        }
-
-        let queueLimit: i64 = env::Get(&queueLimitEnv, &kv.Get(target::PostgresQueueLimit)).parse()?;
-
-        let mut formatEnv = target::EnvPostgresFormat.to_string();
-        if k != config::Default {
-            formatEnv = formatEnv + config::Default + &k;
-        }
-
-        let mut connectionStringEnv = target::EnvPostgresConnectionString.to_string();
-        if k != config::Default {
-            connectionStringEnv = connectionStringEnv + config::Default + &k;
-        }
-
-        let mut tableEnv = target::EnvPostgresTable.to_string();
-        if k != config::Default {
-            tableEnv = tableEnv + config::Default + &k;
-        }
-
-        let mut queueDirEnv = target::EnvPostgresQueueDir.to_string();
-        if k != config::Default {
-            queueDirEnv = queueDirEnv + config::Default + &k;
-        }
-
-        let mut maxOpenConnectionsEnv = target::EnvPostgresMaxOpenConnections.to_string();
-        if k != config::Default {
-            maxOpenConnectionsEnv = maxOpenConnectionsEnv + config::Default + &k;
-        }
-
-        let maxOpenConnections: i64 = env::Get(&maxOpenConnectionsEnv, &kv.Get(target::PostgresMaxOpenConnections)).parse()?;
-
-        let psqlArgs = target::PostgreSQLArgs {
-            Enable: enabled,
-            Format: env::Get(&formatEnv, &kv.Get(target::PostgresFormat)),
-            ConnectionString: env::Get(&connectionStringEnv, &kv.Get(target::PostgresConnectionString)),
-            Table: env::Get(&tableEnv, &kv.Get(target::PostgresTable)),
-            QueueDir: env::Get(&queueDirEnv, &kv.Get(target::PostgresQueueDir)),
-            QueueLimit: queueLimit as u64,
-            MaxOpenConnections: maxOpenConnections as _,
-            ..Default::default()
-        };
-        psqlArgs.Validate()?;
-        psqlTargets.insert(k, psqlArgs);
-    }
-
-    Ok(psqlTargets)
+fn psqlArgsFrom(e: &TargetEnv) -> Result<target::PostgreSQLArgs> {
+    let queueLimit: i64 = e.parse(target::EnvPostgresQueueLimit, target::PostgresQueueLimit)?;
+    let maxOpenConnections: i64 = e.parse(target::EnvPostgresMaxOpenConnections, target::PostgresMaxOpenConnections)?;
+    let psqlArgs = target::PostgreSQLArgs {
+        Enable: true,
+        Format: e.get(target::EnvPostgresFormat, target::PostgresFormat),
+        ConnectionString: e.get(target::EnvPostgresConnectionString, target::PostgresConnectionString),
+        Table: e.get(target::EnvPostgresTable, target::PostgresTable),
+        QueueDir: e.get(target::EnvPostgresQueueDir, target::PostgresQueueDir),
+        QueueLimit: queueLimit as u64,
+        MaxOpenConnections: maxOpenConnections as _,
+        ..Default::default()
+    };
+    psqlArgs.Validate()?;
+    Ok(psqlArgs)
 }
 
 // DefaultRedisKVS - default KV for redis config

@@ -14,63 +14,25 @@ use super::*;
 
 // GetNotifyRedis - returns a map of registered notification 'redis' targets
 pub fn GetNotifyRedis(redisKVS: &HashMap<String, KVS>) -> Result<HashMap<String, target::RedisArgs>> {
-    let mut redisTargets: HashMap<String, target::RedisArgs> = HashMap::new();
-    for (k, kv) in config::Merge(redisKVS, target::EnvRedisEnable, &DefaultRedisKVS) {
-        let mut enableEnv = target::EnvRedisEnable.to_string();
-        if k != config::Default {
-            enableEnv = enableEnv + config::Default + &k;
-        }
+    collectTargets(redisKVS, target::EnvRedisEnable, &DefaultRedisKVS, redisArgsFrom)
+}
 
-        let enabled = config::ParseBool(&env::Get(&enableEnv, &kv.Get(config::Enable)))?;
-        if !enabled {
-            continue;
-        }
-
-        let mut addressEnv = target::EnvRedisAddress.to_string();
-        if k != config::Default {
-            addressEnv = addressEnv + config::Default + &k;
-        }
-        let addr = xnet::ParseHost(&env::Get(&addressEnv, &kv.Get(target::RedisAddress)))?;
-        let mut queueLimitEnv = target::EnvRedisQueueLimit.to_string();
-        if k != config::Default {
-            queueLimitEnv = queueLimitEnv + config::Default + &k;
-        }
-        let queueLimit: i64 = env::Get(&queueLimitEnv, &kv.Get(target::RedisQueueLimit)).parse()?;
-        let mut formatEnv = target::EnvRedisFormat.to_string();
-        if k != config::Default {
-            formatEnv = formatEnv + config::Default + &k;
-        }
-        let mut passwordEnv = target::EnvRedisPassword.to_string();
-        if k != config::Default {
-            passwordEnv = passwordEnv + config::Default + &k;
-        }
-        let mut userEnv = target::EnvRedisUser.to_string();
-        if k != config::Default {
-            userEnv = userEnv + config::Default + &k;
-        }
-        let mut keyEnv = target::EnvRedisKey.to_string();
-        if k != config::Default {
-            keyEnv = keyEnv + config::Default + &k;
-        }
-        let mut queueDirEnv = target::EnvRedisQueueDir.to_string();
-        if k != config::Default {
-            queueDirEnv = queueDirEnv + config::Default + &k;
-        }
-        let redisArgs = target::RedisArgs {
-            Enable: enabled,
-            Format: env::Get(&formatEnv, &kv.Get(target::RedisFormat)),
-            Addr: addr,
-            Password: env::Get(&passwordEnv, &kv.Get(target::RedisPassword)),
-            User: env::Get(&userEnv, &kv.Get(target::RedisUser)),
-            Key: env::Get(&keyEnv, &kv.Get(target::RedisKey)),
-            QueueDir: env::Get(&queueDirEnv, &kv.Get(target::RedisQueueDir)),
-            QueueLimit: queueLimit as u64,
-            ..Default::default()
-        };
-        redisArgs.Validate()?;
-        redisTargets.insert(k, redisArgs);
-    }
-    Ok(redisTargets)
+fn redisArgsFrom(e: &TargetEnv) -> Result<target::RedisArgs> {
+    let addr = xnet::ParseHost(&e.get(target::EnvRedisAddress, target::RedisAddress))?;
+    let queueLimit: i64 = e.parse(target::EnvRedisQueueLimit, target::RedisQueueLimit)?;
+    let redisArgs = target::RedisArgs {
+        Enable: true,
+        Format: e.get(target::EnvRedisFormat, target::RedisFormat),
+        Addr: addr,
+        Password: e.get(target::EnvRedisPassword, target::RedisPassword),
+        User: e.get(target::EnvRedisUser, target::RedisUser),
+        Key: e.get(target::EnvRedisKey, target::RedisKey),
+        QueueDir: e.get(target::EnvRedisQueueDir, target::RedisQueueDir),
+        QueueLimit: queueLimit as u64,
+        ..Default::default()
+    };
+    redisArgs.Validate()?;
+    Ok(redisArgs)
 }
 
 // DefaultWebhookKVS - default KV for webhook config
@@ -91,59 +53,25 @@ pub fn GetNotifyWebhook(
     webhookKVS: &HashMap<String, KVS>,
     transport: Option<reqwest::Client>,
 ) -> Result<HashMap<String, target::WebhookArgs>> {
-    let mut webhookTargets: HashMap<String, target::WebhookArgs> = HashMap::new();
-    for (k, kv) in config::Merge(webhookKVS, target::EnvWebhookEnable, &DefaultWebhookKVS) {
-        let mut enableEnv = target::EnvWebhookEnable.to_string();
-        if k != config::Default {
-            enableEnv = enableEnv + config::Default + &k;
-        }
-        let enabled = config::ParseBool(&env::Get(&enableEnv, &kv.Get(config::Enable)))?;
-        if !enabled {
-            continue;
-        }
-        let mut urlEnv = target::EnvWebhookEndpoint.to_string();
-        if k != config::Default {
-            urlEnv = urlEnv + config::Default + &k;
-        }
-        let url = xnet::ParseHTTPURL(&env::Get(&urlEnv, &kv.Get(target::WebhookEndpoint)))?;
-        let mut queueLimitEnv = target::EnvWebhookQueueLimit.to_string();
-        if k != config::Default {
-            queueLimitEnv = queueLimitEnv + config::Default + &k;
-        }
-        let queueLimit: i64 = env::Get(&queueLimitEnv, &kv.Get(target::WebhookQueueLimit)).parse()?;
-        let mut queueDirEnv = target::EnvWebhookQueueDir.to_string();
-        if k != config::Default {
-            queueDirEnv = queueDirEnv + config::Default + &k;
-        }
-        let mut authEnv = target::EnvWebhookAuthToken.to_string();
-        if k != config::Default {
-            authEnv = authEnv + config::Default + &k;
-        }
-        let mut clientCertEnv = target::EnvWebhookClientCert.to_string();
-        if k != config::Default {
-            clientCertEnv = clientCertEnv + config::Default + &k;
-        }
+    collectTargets(webhookKVS, target::EnvWebhookEnable, &DefaultWebhookKVS, |e| webhookArgsFrom(e, &transport))
+}
 
-        let mut clientKeyEnv = target::EnvWebhookClientKey.to_string();
-        if k != config::Default {
-            clientKeyEnv = clientKeyEnv + config::Default + &k;
-        }
-
-        let webhookArgs = target::WebhookArgs {
-            Enable: enabled,
-            Endpoint: url,
-            Transport: transport.clone().map(Arc::new),
-            AuthToken: env::Get(&authEnv, &kv.Get(target::WebhookAuthToken)),
-            QueueDir: env::Get(&queueDirEnv, &kv.Get(target::WebhookQueueDir)),
-            QueueLimit: queueLimit as u64,
-            ClientCert: env::Get(&clientCertEnv, &kv.Get(target::WebhookClientCert)),
-            ClientKey: env::Get(&clientKeyEnv, &kv.Get(target::WebhookClientKey)),
-            ..Default::default()
-        };
-        webhookArgs.Validate()?;
-        webhookTargets.insert(k, webhookArgs);
-    }
-    Ok(webhookTargets)
+fn webhookArgsFrom(e: &TargetEnv, transport: &Option<reqwest::Client>) -> Result<target::WebhookArgs> {
+    let url = xnet::ParseHTTPURL(&e.get(target::EnvWebhookEndpoint, target::WebhookEndpoint))?;
+    let queueLimit: i64 = e.parse(target::EnvWebhookQueueLimit, target::WebhookQueueLimit)?;
+    let webhookArgs = target::WebhookArgs {
+        Enable: true,
+        Endpoint: url,
+        Transport: transport.clone().map(Arc::new),
+        AuthToken: e.get(target::EnvWebhookAuthToken, target::WebhookAuthToken),
+        QueueDir: e.get(target::EnvWebhookQueueDir, target::WebhookQueueDir),
+        QueueLimit: queueLimit as u64,
+        ClientCert: e.get(target::EnvWebhookClientCert, target::WebhookClientCert),
+        ClientKey: e.get(target::EnvWebhookClientKey, target::WebhookClientKey),
+        ..Default::default()
+    };
+    webhookArgs.Validate()?;
+    Ok(webhookArgs)
 }
 
 // DefaultESKVS - default KV config for Elasticsearch target
@@ -162,72 +90,26 @@ pub static DefaultESKVS: LazyLock<KVS> = LazyLock::new(|| {
 
 // GetNotifyES - returns a map of registered notification 'elasticsearch' targets
 pub fn GetNotifyES(esKVS: &HashMap<String, KVS>, transport: Option<reqwest::Client>) -> Result<HashMap<String, target::ElasticsearchArgs>> {
-    let mut esTargets: HashMap<String, target::ElasticsearchArgs> = HashMap::new();
-    for (k, kv) in config::Merge(esKVS, target::EnvElasticEnable, &DefaultESKVS) {
-        let mut enableEnv = target::EnvElasticEnable.to_string();
-        if k != config::Default {
-            enableEnv = enableEnv + config::Default + &k;
-        }
-        let enabled = config::ParseBool(&env::Get(&enableEnv, &kv.Get(config::Enable)))?;
-        if !enabled {
-            continue;
-        }
+    collectTargets(esKVS, target::EnvElasticEnable, &DefaultESKVS, |e| esArgsFrom(e, &transport))
+}
 
-        let mut urlEnv = target::EnvElasticURL.to_string();
-        if k != config::Default {
-            urlEnv = urlEnv + config::Default + &k;
-        }
-
-        let url = xnet::ParseHTTPURL(&env::Get(&urlEnv, &kv.Get(target::ElasticURL)))?;
-
-        let mut queueLimitEnv = target::EnvElasticQueueLimit.to_string();
-        if k != config::Default {
-            queueLimitEnv = queueLimitEnv + config::Default + &k;
-        }
-
-        let queueLimit: i64 = env::Get(&queueLimitEnv, &kv.Get(target::ElasticQueueLimit)).parse()?;
-
-        let mut formatEnv = target::EnvElasticFormat.to_string();
-        if k != config::Default {
-            formatEnv = formatEnv + config::Default + &k;
-        }
-
-        let mut indexEnv = target::EnvElasticIndex.to_string();
-        if k != config::Default {
-            indexEnv = indexEnv + config::Default + &k;
-        }
-
-        let mut queueDirEnv = target::EnvElasticQueueDir.to_string();
-        if k != config::Default {
-            queueDirEnv = queueDirEnv + config::Default + &k;
-        }
-
-        let mut usernameEnv = target::EnvElasticUsername.to_string();
-        if k != config::Default {
-            usernameEnv = usernameEnv + config::Default + &k;
-        }
-
-        let mut passwordEnv = target::EnvElasticPassword.to_string();
-        if k != config::Default {
-            passwordEnv = passwordEnv + config::Default + &k;
-        }
-
-        let esArgs = target::ElasticsearchArgs {
-            Enable: enabled,
-            Format: env::Get(&formatEnv, &kv.Get(target::ElasticFormat)),
-            URL: url,
-            Index: env::Get(&indexEnv, &kv.Get(target::ElasticIndex)),
-            QueueDir: env::Get(&queueDirEnv, &kv.Get(target::ElasticQueueDir)),
-            QueueLimit: queueLimit as u64,
-            Transport: transport.clone().map(Arc::new),
-            Username: env::Get(&usernameEnv, &kv.Get(target::ElasticUsername)),
-            Password: env::Get(&passwordEnv, &kv.Get(target::ElasticPassword)),
-            ..Default::default()
-        };
-        esArgs.Validate()?;
-        esTargets.insert(k, esArgs);
-    }
-    Ok(esTargets)
+fn esArgsFrom(e: &TargetEnv, transport: &Option<reqwest::Client>) -> Result<target::ElasticsearchArgs> {
+    let url = xnet::ParseHTTPURL(&e.get(target::EnvElasticURL, target::ElasticURL))?;
+    let queueLimit: i64 = e.parse(target::EnvElasticQueueLimit, target::ElasticQueueLimit)?;
+    let esArgs = target::ElasticsearchArgs {
+        Enable: true,
+        Format: e.get(target::EnvElasticFormat, target::ElasticFormat),
+        URL: url,
+        Index: e.get(target::EnvElasticIndex, target::ElasticIndex),
+        QueueDir: e.get(target::EnvElasticQueueDir, target::ElasticQueueDir),
+        QueueLimit: queueLimit as u64,
+        Transport: transport.clone().map(Arc::new),
+        Username: e.get(target::EnvElasticUsername, target::ElasticUsername),
+        Password: e.get(target::EnvElasticPassword, target::ElasticPassword),
+        ..Default::default()
+    };
+    esArgs.Validate()?;
+    Ok(esArgs)
 }
 
 // DefaultAMQPKVS - default KV for AMQP config
@@ -299,95 +181,31 @@ mod amqp_uri_tests {
 
 // GetNotifyAMQP - returns a map of registered notification 'amqp' targets
 pub fn GetNotifyAMQP(amqpKVS: &HashMap<String, KVS>) -> Result<HashMap<String, target::AMQPArgs>> {
-    let mut amqpTargets: HashMap<String, target::AMQPArgs> = HashMap::new();
-    for (k, kv) in config::Merge(amqpKVS, target::EnvAMQPEnable, &DefaultAMQPKVS) {
-        let mut enableEnv = target::EnvAMQPEnable.to_string();
-        if k != config::Default {
-            enableEnv = enableEnv + config::Default + &k;
-        }
-        let enabled = config::ParseBool(&env::Get(&enableEnv, &kv.Get(config::Enable)))?;
-        if !enabled {
-            continue;
-        }
-        let mut urlEnv = target::EnvAMQPURL.to_string();
-        if k != config::Default {
-            urlEnv = urlEnv + config::Default + &k;
-        }
-        let url = amqp091_ParseURI(&env::Get(&urlEnv, &kv.Get(target::AmqpURL)))?;
-        let mut deliveryModeEnv = target::EnvAMQPDeliveryMode.to_string();
-        if k != config::Default {
-            deliveryModeEnv = deliveryModeEnv + config::Default + &k;
-        }
-        let deliveryMode: i64 = env::Get(&deliveryModeEnv, &kv.Get(target::AmqpDeliveryMode)).parse()?;
-        let mut exchangeEnv = target::EnvAMQPExchange.to_string();
-        if k != config::Default {
-            exchangeEnv = exchangeEnv + config::Default + &k;
-        }
-        let mut routingKeyEnv = target::EnvAMQPRoutingKey.to_string();
-        if k != config::Default {
-            routingKeyEnv = routingKeyEnv + config::Default + &k;
-        }
-        let mut exchangeTypeEnv = target::EnvAMQPExchangeType.to_string();
-        if k != config::Default {
-            exchangeTypeEnv = exchangeTypeEnv + config::Default + &k;
-        }
-        let mut mandatoryEnv = target::EnvAMQPMandatory.to_string();
-        if k != config::Default {
-            mandatoryEnv = mandatoryEnv + config::Default + &k;
-        }
-        let mut immediateEnv = target::EnvAMQPImmediate.to_string();
-        if k != config::Default {
-            immediateEnv = immediateEnv + config::Default + &k;
-        }
-        let mut durableEnv = target::EnvAMQPDurable.to_string();
-        if k != config::Default {
-            durableEnv = durableEnv + config::Default + &k;
-        }
-        let mut internalEnv = target::EnvAMQPInternal.to_string();
-        if k != config::Default {
-            internalEnv = internalEnv + config::Default + &k;
-        }
-        let mut noWaitEnv = target::EnvAMQPNoWait.to_string();
-        if k != config::Default {
-            noWaitEnv = noWaitEnv + config::Default + &k;
-        }
-        let mut autoDeletedEnv = target::EnvAMQPAutoDeleted.to_string();
-        if k != config::Default {
-            autoDeletedEnv = autoDeletedEnv + config::Default + &k;
-        }
-        let mut publisherConfirmsEnv = target::EnvAMQPPublisherConfirms.to_string();
-        if k != config::Default {
-            publisherConfirmsEnv = publisherConfirmsEnv + config::Default + &k;
-        }
-        let mut queueDirEnv = target::EnvAMQPQueueDir.to_string();
-        if k != config::Default {
-            queueDirEnv = queueDirEnv + config::Default + &k;
-        }
-        let mut queueLimitEnv = target::EnvAMQPQueueLimit.to_string();
-        if k != config::Default {
-            queueLimitEnv = queueLimitEnv + config::Default + &k;
-        }
-        let queueLimit: u64 = env::Get(&queueLimitEnv, &kv.Get(target::AmqpQueueLimit)).parse()?;
-        let amqpArgs = target::AMQPArgs {
-            Enable: enabled,
-            URL: url,
-            Exchange: env::Get(&exchangeEnv, &kv.Get(target::AmqpExchange)),
-            RoutingKey: env::Get(&routingKeyEnv, &kv.Get(target::AmqpRoutingKey)),
-            ExchangeType: env::Get(&exchangeTypeEnv, &kv.Get(target::AmqpExchangeType)),
-            DeliveryMode: deliveryMode as u8,
-            Mandatory: env::Get(&mandatoryEnv, &kv.Get(target::AmqpMandatory)) == config::EnableOn,
-            Immediate: env::Get(&immediateEnv, &kv.Get(target::AmqpImmediate)) == config::EnableOn,
-            Durable: env::Get(&durableEnv, &kv.Get(target::AmqpDurable)) == config::EnableOn,
-            Internal: env::Get(&internalEnv, &kv.Get(target::AmqpInternal)) == config::EnableOn,
-            NoWait: env::Get(&noWaitEnv, &kv.Get(target::AmqpNoWait)) == config::EnableOn,
-            AutoDeleted: env::Get(&autoDeletedEnv, &kv.Get(target::AmqpAutoDeleted)) == config::EnableOn,
-            PublisherConfirms: env::Get(&publisherConfirmsEnv, &kv.Get(target::AmqpPublisherConfirms)) == config::EnableOn,
-            QueueDir: env::Get(&queueDirEnv, &kv.Get(target::AmqpQueueDir)),
-            QueueLimit: queueLimit,
-            ..Default::default()
-        };
-        amqpArgs.Validate()?;
-        amqpTargets.insert(k, amqpArgs);
-    }
-    Ok(amqpTargets)
+    collectTargets(amqpKVS, target::EnvAMQPEnable, &DefaultAMQPKVS, amqpArgsFrom)
+}
+
+fn amqpArgsFrom(e: &TargetEnv) -> Result<target::AMQPArgs> {
+    let url = amqp091_ParseURI(&e.get(target::EnvAMQPURL, target::AmqpURL))?;
+    let deliveryMode: i64 = e.parse(target::EnvAMQPDeliveryMode, target::AmqpDeliveryMode)?;
+    let queueLimit: u64 = e.parse(target::EnvAMQPQueueLimit, target::AmqpQueueLimit)?;
+    let amqpArgs = target::AMQPArgs {
+        Enable: true,
+        URL: url,
+        Exchange: e.get(target::EnvAMQPExchange, target::AmqpExchange),
+        RoutingKey: e.get(target::EnvAMQPRoutingKey, target::AmqpRoutingKey),
+        ExchangeType: e.get(target::EnvAMQPExchangeType, target::AmqpExchangeType),
+        DeliveryMode: deliveryMode as u8,
+        Mandatory: e.isOn(target::EnvAMQPMandatory, target::AmqpMandatory),
+        Immediate: e.isOn(target::EnvAMQPImmediate, target::AmqpImmediate),
+        Durable: e.isOn(target::EnvAMQPDurable, target::AmqpDurable),
+        Internal: e.isOn(target::EnvAMQPInternal, target::AmqpInternal),
+        NoWait: e.isOn(target::EnvAMQPNoWait, target::AmqpNoWait),
+        AutoDeleted: e.isOn(target::EnvAMQPAutoDeleted, target::AmqpAutoDeleted),
+        PublisherConfirms: e.isOn(target::EnvAMQPPublisherConfirms, target::AmqpPublisherConfirms),
+        QueueDir: e.get(target::EnvAMQPQueueDir, target::AmqpQueueDir),
+        QueueLimit: queueLimit,
+        ..Default::default()
+    };
+    amqpArgs.Validate()?;
+    Ok(amqpArgs)
 }

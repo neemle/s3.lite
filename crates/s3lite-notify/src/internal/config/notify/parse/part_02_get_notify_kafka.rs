@@ -14,146 +14,60 @@ use super::*;
 
 // GetNotifyKafka - returns a map of registered notification 'kafka' targets
 pub fn GetNotifyKafka(kafkaKVS: &HashMap<String, KVS>) -> Result<HashMap<String, target::KafkaArgs>> {
-    let mut kafkaTargets: HashMap<String, target::KafkaArgs> = HashMap::new();
-    for (k, kv) in config::Merge(kafkaKVS, target::EnvKafkaEnable, &DefaultKafkaKVS) {
-        let mut enableEnv = target::EnvKafkaEnable.to_string();
-        if k != config::Default {
-            enableEnv = enableEnv + config::Default + &k;
-        }
-        let enabled = config::ParseBool(&env::Get(&enableEnv, &kv.Get(config::Enable)))?;
-        if !enabled {
-            continue;
-        }
-        let mut brokers: Vec<xnet::Host> = Vec::new();
-        let mut brokersEnv = target::EnvKafkaBrokers.to_string();
-        if k != config::Default {
-            brokersEnv = brokersEnv + config::Default + &k;
-        }
-        let kafkaBrokers = env::Get(&brokersEnv, &kv.Get(target::KafkaBrokers));
-        if kafkaBrokers.is_empty() {
-            return Err(config::Errorf("kafka 'brokers' cannot be empty"));
-        }
-        for s in kafkaBrokers.split(config::ValueSeparator) {
-            let host = xnet::ParseHost(s)?;
-            brokers.push(host);
-        }
+    collectTargets(kafkaKVS, target::EnvKafkaEnable, &DefaultKafkaKVS, kafkaArgsFrom)
+}
 
-        let mut queueLimitEnv = target::EnvKafkaQueueLimit.to_string();
-        if k != config::Default {
-            queueLimitEnv = queueLimitEnv + config::Default + &k;
-        }
-        let queueLimit: u64 = env::Get(&queueLimitEnv, &kv.Get(target::KafkaQueueLimit)).parse()?;
+fn kafkaArgsFrom(e: &TargetEnv) -> Result<target::KafkaArgs> {
+    let brokers = kafkaBrokers(e)?;
+    let queueLimit: u64 = e.parse(target::EnvKafkaQueueLimit, target::KafkaQueueLimit)?;
+    let clientAuth: i64 = e.parse(target::EnvKafkaTLSClientAuth, target::KafkaTLSClientAuth)?;
+    let batchSize: u32 = e.parse(target::EnvKafkaBatchSize, target::KafkaBatchSize)?;
+    let batchCommitTimeout = s3lite_time::parse_signed_duration(&e.get(target::EnvKafkaBatchCommitTimeout, target::KafkaBatchCommitTimeout))?;
+    let mut kafkaArgs = target::KafkaArgs {
+        Enable: true,
+        Brokers: brokers,
+        Topic: e.get(target::EnvKafkaTopic, target::KafkaTopic),
+        QueueDir: e.get(target::EnvKafkaQueueDir, target::KafkaQueueDir),
+        QueueLimit: queueLimit,
+        Version: e.get(target::EnvKafkaVersion, target::KafkaVersion),
+        BatchSize: batchSize,
+        BatchCommitTimeout: batchCommitTimeout.to_std(),
+        ..Default::default()
+    };
+    applyKafkaTLS(e, &mut kafkaArgs, clientAuth);
+    applyKafkaProducer(e, &mut kafkaArgs);
+    applyKafkaSASL(e, &mut kafkaArgs);
+    kafkaArgs.Validate()?;
+    Ok(kafkaArgs)
+}
 
-        let mut clientAuthEnv = target::EnvKafkaTLSClientAuth.to_string();
-        if k != config::Default {
-            clientAuthEnv = clientAuthEnv + config::Default + &k;
-        }
-        let clientAuth: i64 = env::Get(&clientAuthEnv, &kv.Get(target::KafkaTLSClientAuth)).parse()?;
-
-        let mut topicEnv = target::EnvKafkaTopic.to_string();
-        if k != config::Default {
-            topicEnv = topicEnv + config::Default + &k;
-        }
-
-        let mut queueDirEnv = target::EnvKafkaQueueDir.to_string();
-        if k != config::Default {
-            queueDirEnv = queueDirEnv + config::Default + &k;
-        }
-
-        let mut versionEnv = target::EnvKafkaVersion.to_string();
-        if k != config::Default {
-            versionEnv = versionEnv + config::Default + &k;
-        }
-
-        let mut batchSizeEnv = target::EnvKafkaBatchSize.to_string();
-        if k != config::Default {
-            batchSizeEnv = batchSizeEnv + config::Default + &k;
-        }
-        let batchSize: u32 = env::Get(&batchSizeEnv, &kv.Get(target::KafkaBatchSize)).parse()?;
-
-        let mut batchCommitTimeoutEnv = target::EnvKafkaBatchCommitTimeout.to_string();
-        if k != config::Default {
-            batchCommitTimeoutEnv = batchCommitTimeoutEnv + config::Default + &k;
-        }
-        let batchCommitTimeout = s3lite_time::parse_signed_duration(&env::Get(&batchCommitTimeoutEnv, &kv.Get(target::KafkaBatchCommitTimeout)))?;
-        let mut kafkaArgs = target::KafkaArgs {
-            Enable: enabled,
-            Brokers: brokers,
-            Topic: env::Get(&topicEnv, &kv.Get(target::KafkaTopic)),
-            QueueDir: env::Get(&queueDirEnv, &kv.Get(target::KafkaQueueDir)),
-            QueueLimit: queueLimit,
-            Version: env::Get(&versionEnv, &kv.Get(target::KafkaVersion)),
-            BatchSize: batchSize,
-            BatchCommitTimeout: batchCommitTimeout.to_std(),
-            ..Default::default()
-        };
-
-        let mut tlsEnableEnv = target::EnvKafkaTLS.to_string();
-        if k != config::Default {
-            tlsEnableEnv = tlsEnableEnv + config::Default + &k;
-        }
-        let mut tlsSkipVerifyEnv = target::EnvKafkaTLSSkipVerify.to_string();
-        if k != config::Default {
-            tlsSkipVerifyEnv = tlsSkipVerifyEnv + config::Default + &k;
-        }
-
-        let mut tlsClientTLSCertEnv = target::EnvKafkaClientTLSCert.to_string();
-        if k != config::Default {
-            tlsClientTLSCertEnv = tlsClientTLSCertEnv + config::Default + &k;
-        }
-
-        let mut tlsClientTLSKeyEnv = target::EnvKafkaClientTLSKey.to_string();
-        if k != config::Default {
-            tlsClientTLSKeyEnv = tlsClientTLSKeyEnv + config::Default + &k;
-        }
-
-        kafkaArgs.TLS.Enable = env::Get(&tlsEnableEnv, &kv.Get(target::KafkaTLS)) == config::EnableOn;
-        kafkaArgs.TLS.SkipVerify = env::Get(&tlsSkipVerifyEnv, &kv.Get(target::KafkaTLSSkipVerify)) == config::EnableOn;
-        kafkaArgs.TLS.ClientAuth = clientAuth as _; // tls.ClientAuthType(clientAuth)
-
-        kafkaArgs.TLS.ClientTLSCert = env::Get(&tlsClientTLSCertEnv, &kv.Get(target::KafkaClientTLSCert));
-        kafkaArgs.TLS.ClientTLSKey = env::Get(&tlsClientTLSKeyEnv, &kv.Get(target::KafkaClientTLSKey));
-
-        let mut compressionCodecEnv = target::EnvKafkaProducerCompressionCodec.to_string();
-        if k != config::Default {
-            compressionCodecEnv = compressionCodecEnv + config::Default + &k;
-        }
-        kafkaArgs.Producer.Compression = env::Get(&compressionCodecEnv, &kv.Get(target::KafkaCompressionCodec));
-
-        let mut compressionLevelEnv = target::EnvKafkaProducerCompressionLevel.to_string();
-        if k != config::Default {
-            compressionLevelEnv = compressionLevelEnv + config::Default + &k;
-        }
-        let compressionLevel: i64 = env::Get(&compressionLevelEnv, &kv.Get(target::KafkaCompressionLevel)).parse().unwrap_or(0);
-        kafkaArgs.Producer.CompressionLevel = compressionLevel as _;
-
-        let mut saslEnableEnv = target::EnvKafkaSASLEnable.to_string();
-        if k != config::Default {
-            saslEnableEnv = saslEnableEnv + config::Default + &k;
-        }
-        let mut saslUsernameEnv = target::EnvKafkaSASLUsername.to_string();
-        if k != config::Default {
-            saslUsernameEnv = saslUsernameEnv + config::Default + &k;
-        }
-        let mut saslPasswordEnv = target::EnvKafkaSASLPassword.to_string();
-        if k != config::Default {
-            saslPasswordEnv = saslPasswordEnv + config::Default + &k;
-        }
-        let mut saslMechanismEnv = target::EnvKafkaSASLMechanism.to_string();
-        if k != config::Default {
-            saslMechanismEnv = saslMechanismEnv + config::Default + &k;
-        }
-        kafkaArgs.SASL.Enable = env::Get(&saslEnableEnv, &kv.Get(target::KafkaSASL)) == config::EnableOn;
-        kafkaArgs.SASL.User = env::Get(&saslUsernameEnv, &kv.Get(target::KafkaSASLUsername));
-        kafkaArgs.SASL.Password = env::Get(&saslPasswordEnv, &kv.Get(target::KafkaSASLPassword));
-        kafkaArgs.SASL.Mechanism = env::Get(&saslMechanismEnv, &kv.Get(target::KafkaSASLMechanism));
-
-        kafkaArgs.Validate()?;
-
-        kafkaTargets.insert(k, kafkaArgs);
+fn kafkaBrokers(e: &TargetEnv) -> Result<Vec<xnet::Host>> {
+    let kafkaBrokers = e.get(target::EnvKafkaBrokers, target::KafkaBrokers);
+    if kafkaBrokers.is_empty() {
+        return Err(config::Errorf("kafka 'brokers' cannot be empty"));
     }
+    kafkaBrokers.split(config::ValueSeparator).map(|s| Ok(xnet::ParseHost(s)?)).collect()
+}
 
-    Ok(kafkaTargets)
+fn applyKafkaTLS(e: &TargetEnv, kafkaArgs: &mut target::KafkaArgs, clientAuth: i64) {
+    kafkaArgs.TLS.Enable = e.isOn(target::EnvKafkaTLS, target::KafkaTLS);
+    kafkaArgs.TLS.SkipVerify = e.isOn(target::EnvKafkaTLSSkipVerify, target::KafkaTLSSkipVerify);
+    kafkaArgs.TLS.ClientAuth = clientAuth as _; // tls.ClientAuthType(clientAuth)
+    kafkaArgs.TLS.ClientTLSCert = e.get(target::EnvKafkaClientTLSCert, target::KafkaClientTLSCert);
+    kafkaArgs.TLS.ClientTLSKey = e.get(target::EnvKafkaClientTLSKey, target::KafkaClientTLSKey);
+}
+
+fn applyKafkaProducer(e: &TargetEnv, kafkaArgs: &mut target::KafkaArgs) {
+    kafkaArgs.Producer.Compression = e.get(target::EnvKafkaProducerCompressionCodec, target::KafkaCompressionCodec);
+    let compressionLevel: i64 = e.get(target::EnvKafkaProducerCompressionLevel, target::KafkaCompressionLevel).parse().unwrap_or(0);
+    kafkaArgs.Producer.CompressionLevel = compressionLevel as _;
+}
+
+fn applyKafkaSASL(e: &TargetEnv, kafkaArgs: &mut target::KafkaArgs) {
+    kafkaArgs.SASL.Enable = e.isOn(target::EnvKafkaSASLEnable, target::KafkaSASL);
+    kafkaArgs.SASL.User = e.get(target::EnvKafkaSASLUsername, target::KafkaSASLUsername);
+    kafkaArgs.SASL.Password = e.get(target::EnvKafkaSASLPassword, target::KafkaSASLPassword);
+    kafkaArgs.SASL.Mechanism = e.get(target::EnvKafkaSASLMechanism, target::KafkaSASLMechanism);
 }
 
 // DefaultMQTTKVS - default MQTT config
@@ -174,90 +88,33 @@ pub static DefaultMQTTKVS: LazyLock<KVS> = LazyLock::new(|| {
 
 // GetNotifyMQTT - returns a map of registered notification 'mqtt' targets
 pub fn GetNotifyMQTT(mqttKVS: &HashMap<String, KVS>, rootCAs: Option<Vec<u8>>) -> Result<HashMap<String, target::MQTTArgs>> {
-    let mut mqttTargets: HashMap<String, target::MQTTArgs> = HashMap::new();
-    for (k, kv) in config::Merge(mqttKVS, target::EnvMQTTEnable, &DefaultMQTTKVS) {
-        let mut enableEnv = target::EnvMQTTEnable.to_string();
-        if k != config::Default {
-            enableEnv = enableEnv + config::Default + &k;
-        }
+    collectTargets(mqttKVS, target::EnvMQTTEnable, &DefaultMQTTKVS, |e| mqttArgsFrom(e, rootCAs.clone()))
+}
 
-        let enabled = config::ParseBool(&env::Get(&enableEnv, &kv.Get(config::Enable)))?;
-        if !enabled {
-            continue;
-        }
+fn mqttArgsFrom(e: &TargetEnv, rootCAs: Option<Vec<u8>>) -> Result<target::MQTTArgs> {
+    let brokerURL = xnet::ParseURL(&e.get(target::EnvMQTTBroker, target::MqttBroker))?;
+    let reconnectInterval = s3lite_time::parse_signed_duration(&e.get(target::EnvMQTTReconnectInterval, target::MqttReconnectInterval))?;
+    let keepAliveInterval = s3lite_time::parse_signed_duration(&e.get(target::EnvMQTTKeepAliveInterval, target::MqttKeepAliveInterval))?;
+    let queueLimit: u64 = e.parse(target::EnvMQTTQueueLimit, target::MqttQueueLimit)?;
+    // Parse uint8 value
+    let qos: u8 = e.parse(target::EnvMQTTQoS, target::MqttQoS)?;
 
-        let mut brokerEnv = target::EnvMQTTBroker.to_string();
-        if k != config::Default {
-            brokerEnv = brokerEnv + config::Default + &k;
-        }
-
-        let brokerURL = xnet::ParseURL(&env::Get(&brokerEnv, &kv.Get(target::MqttBroker)))?;
-
-        let mut reconnectIntervalEnv = target::EnvMQTTReconnectInterval.to_string();
-        if k != config::Default {
-            reconnectIntervalEnv = reconnectIntervalEnv + config::Default + &k;
-        }
-        let reconnectInterval = s3lite_time::parse_signed_duration(&env::Get(&reconnectIntervalEnv, &kv.Get(target::MqttReconnectInterval)))?;
-
-        let mut keepAliveIntervalEnv = target::EnvMQTTKeepAliveInterval.to_string();
-        if k != config::Default {
-            keepAliveIntervalEnv = keepAliveIntervalEnv + config::Default + &k;
-        }
-        let keepAliveInterval = s3lite_time::parse_signed_duration(&env::Get(&keepAliveIntervalEnv, &kv.Get(target::MqttKeepAliveInterval)))?;
-
-        let mut queueLimitEnv = target::EnvMQTTQueueLimit.to_string();
-        if k != config::Default {
-            queueLimitEnv = queueLimitEnv + config::Default + &k;
-        }
-        let queueLimit: u64 = env::Get(&queueLimitEnv, &kv.Get(target::MqttQueueLimit)).parse()?;
-
-        let mut qosEnv = target::EnvMQTTQoS.to_string();
-        if k != config::Default {
-            qosEnv = qosEnv + config::Default + &k;
-        }
-
-        // Parse uint8 value
-        let qos: u8 = env::Get(&qosEnv, &kv.Get(target::MqttQoS)).parse()?;
-
-        let mut topicEnv = target::EnvMQTTTopic.to_string();
-        if k != config::Default {
-            topicEnv = topicEnv + config::Default + &k;
-        }
-
-        let mut usernameEnv = target::EnvMQTTUsername.to_string();
-        if k != config::Default {
-            usernameEnv = usernameEnv + config::Default + &k;
-        }
-
-        let mut passwordEnv = target::EnvMQTTPassword.to_string();
-        if k != config::Default {
-            passwordEnv = passwordEnv + config::Default + &k;
-        }
-
-        let mut queueDirEnv = target::EnvMQTTQueueDir.to_string();
-        if k != config::Default {
-            queueDirEnv = queueDirEnv + config::Default + &k;
-        }
-
-        let mqttArgs = target::MQTTArgs {
-            Enable: enabled,
-            Broker: brokerURL,
-            Topic: env::Get(&topicEnv, &kv.Get(target::MqttTopic)),
-            QoS: qos,
-            User: env::Get(&usernameEnv, &kv.Get(target::MqttUsername)),
-            Password: env::Get(&passwordEnv, &kv.Get(target::MqttPassword)),
-            MaxReconnectInterval: reconnectInterval.to_std(),
-            KeepAlive: keepAliveInterval.to_std(),
-            RootCAs: rootCAs.clone(),
-            QueueDir: env::Get(&queueDirEnv, &kv.Get(target::MqttQueueDir)),
-            QueueLimit: queueLimit,
-            ..Default::default()
-        };
-
-        mqttArgs.Validate()?;
-        mqttTargets.insert(k, mqttArgs);
-    }
-    Ok(mqttTargets)
+    let mqttArgs = target::MQTTArgs {
+        Enable: true,
+        Broker: brokerURL,
+        Topic: e.get(target::EnvMQTTTopic, target::MqttTopic),
+        QoS: qos,
+        User: e.get(target::EnvMQTTUsername, target::MqttUsername),
+        Password: e.get(target::EnvMQTTPassword, target::MqttPassword),
+        MaxReconnectInterval: reconnectInterval.to_std(),
+        KeepAlive: keepAliveInterval.to_std(),
+        RootCAs: rootCAs,
+        QueueDir: e.get(target::EnvMQTTQueueDir, target::MqttQueueDir),
+        QueueLimit: queueLimit,
+        ..Default::default()
+    };
+    mqttArgs.Validate()?;
+    Ok(mqttArgs)
 }
 
 // DefaultMySQLKVS - default KV for MySQL
@@ -275,65 +132,24 @@ pub static DefaultMySQLKVS: LazyLock<KVS> = LazyLock::new(|| {
 
 // GetNotifyMySQL - returns a map of registered notification 'mysql' targets
 pub fn GetNotifyMySQL(mysqlKVS: &HashMap<String, KVS>) -> Result<HashMap<String, target::MySQLArgs>> {
-    let mut mysqlTargets: HashMap<String, target::MySQLArgs> = HashMap::new();
-    for (k, kv) in config::Merge(mysqlKVS, target::EnvMySQLEnable, &DefaultMySQLKVS) {
-        let mut enableEnv = target::EnvMySQLEnable.to_string();
-        if k != config::Default {
-            enableEnv = enableEnv + config::Default + &k;
-        }
+    collectTargets(mysqlKVS, target::EnvMySQLEnable, &DefaultMySQLKVS, mysqlArgsFrom)
+}
 
-        let enabled = config::ParseBool(&env::Get(&enableEnv, &kv.Get(config::Enable)))?;
-        if !enabled {
-            continue;
-        }
-
-        let mut queueLimitEnv = target::EnvMySQLQueueLimit.to_string();
-        if k != config::Default {
-            queueLimitEnv = queueLimitEnv + config::Default + &k;
-        }
-        let queueLimit: u64 = env::Get(&queueLimitEnv, &kv.Get(target::MySQLQueueLimit)).parse()?;
-
-        let mut formatEnv = target::EnvMySQLFormat.to_string();
-        if k != config::Default {
-            formatEnv = formatEnv + config::Default + &k;
-        }
-
-        let mut dsnStringEnv = target::EnvMySQLDSNString.to_string();
-        if k != config::Default {
-            dsnStringEnv = dsnStringEnv + config::Default + &k;
-        }
-
-        let mut tableEnv = target::EnvMySQLTable.to_string();
-        if k != config::Default {
-            tableEnv = tableEnv + config::Default + &k;
-        }
-
-        let mut queueDirEnv = target::EnvMySQLQueueDir.to_string();
-        if k != config::Default {
-            queueDirEnv = queueDirEnv + config::Default + &k;
-        }
-
-        let mut maxOpenConnectionsEnv = target::EnvMySQLMaxOpenConnections.to_string();
-        if k != config::Default {
-            maxOpenConnectionsEnv = maxOpenConnectionsEnv + config::Default + &k;
-        }
-
-        let maxOpenConnections: i64 = env::Get(&maxOpenConnectionsEnv, &kv.Get(target::MySQLMaxOpenConnections)).parse()?;
-
-        let mysqlArgs = target::MySQLArgs {
-            Enable: enabled,
-            Format: env::Get(&formatEnv, &kv.Get(target::MySQLFormat)),
-            DSN: env::Get(&dsnStringEnv, &kv.Get(target::MySQLDSNString)),
-            Table: env::Get(&tableEnv, &kv.Get(target::MySQLTable)),
-            QueueDir: env::Get(&queueDirEnv, &kv.Get(target::MySQLQueueDir)),
-            QueueLimit: queueLimit,
-            MaxOpenConnections: maxOpenConnections as _,
-            ..Default::default()
-        };
-        mysqlArgs.Validate()?;
-        mysqlTargets.insert(k, mysqlArgs);
-    }
-    Ok(mysqlTargets)
+fn mysqlArgsFrom(e: &TargetEnv) -> Result<target::MySQLArgs> {
+    let queueLimit: u64 = e.parse(target::EnvMySQLQueueLimit, target::MySQLQueueLimit)?;
+    let maxOpenConnections: i64 = e.parse(target::EnvMySQLMaxOpenConnections, target::MySQLMaxOpenConnections)?;
+    let mysqlArgs = target::MySQLArgs {
+        Enable: true,
+        Format: e.get(target::EnvMySQLFormat, target::MySQLFormat),
+        DSN: e.get(target::EnvMySQLDSNString, target::MySQLDSNString),
+        Table: e.get(target::EnvMySQLTable, target::MySQLTable),
+        QueueDir: e.get(target::EnvMySQLQueueDir, target::MySQLQueueDir),
+        QueueLimit: queueLimit,
+        MaxOpenConnections: maxOpenConnections as _,
+        ..Default::default()
+    };
+    mysqlArgs.Validate()?;
+    Ok(mysqlArgs)
 }
 
 // DefaultNATSKVS - NATS KV for nats config.

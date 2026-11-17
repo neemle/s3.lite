@@ -55,6 +55,73 @@ pub fn ErrTargetsOffline() -> Error {
     anyhow!("one or more targets are offline. Check the server info of the admin API for the offline targets")
 }
 
+// Resolves the settings of one merged target entry: each one comes from the environment variable
+// `<ENV>[_<id>]` when set, from the config value otherwise.
+pub(super) struct TargetEnv<'a> {
+    id: &'a str,
+    kv: &'a KVS,
+}
+
+impl<'a> TargetEnv<'a> {
+    pub(super) fn new(id: &'a str, kv: &'a KVS) -> Self {
+        Self { id, kv }
+    }
+
+    // The environment variable name of a setting, suffixed with the target id unless it is the default one.
+    fn envName(&self, envBase: &str) -> String {
+        if self.id == config::Default {
+            envBase.to_string()
+        } else {
+            envBase.to_string() + config::Default + self.id
+        }
+    }
+
+    pub(super) fn get(&self, envBase: &str, key: &str) -> String {
+        self.orEnv(envBase, &self.kv.Get(key))
+    }
+
+    // The raw config value of a key (no environment override).
+    pub(super) fn raw(&self, key: &str) -> String {
+        self.kv.Get(key)
+    }
+
+    // `value` unless the environment variable of the setting is set.
+    pub(super) fn orEnv(&self, envBase: &str, value: &str) -> String {
+        env::Get(&self.envName(envBase), value)
+    }
+
+    pub(super) fn isOn(&self, envBase: &str, key: &str) -> bool {
+        self.get(envBase, key) == config::EnableOn
+    }
+
+    pub(super) fn parse<T>(&self, envBase: &str, key: &str) -> Result<T>
+    where
+        T: std::str::FromStr,
+        T::Err: std::error::Error + Send + Sync + 'static,
+    {
+        Ok(self.get(envBase, key).parse::<T>()?)
+    }
+}
+
+// Merges the config with the environment and builds the args of every enabled target of one kind.
+pub(super) fn collectTargets<A>(
+    kvs: &HashMap<String, KVS>,
+    envEnable: &str,
+    defaults: &KVS,
+    build: impl Fn(&TargetEnv) -> Result<A>,
+) -> Result<HashMap<String, A>> {
+    let mut targets: HashMap<String, A> = HashMap::new();
+    for (k, kv) in config::Merge(kvs, envEnable, defaults) {
+        let entry = TargetEnv::new(&k, &kv);
+        if !config::ParseBool(&entry.get(envEnable, config::Enable))? {
+            continue;
+        }
+        let args = build(&entry)?;
+        targets.insert(k, args);
+    }
+    Ok(targets)
+}
+
 // TestSubSysNotificationTargets - tests notification targets of given subsystem
 // `ctxTargets` stands for the `config::TargetsFromConfig` context value; None if absent.
 pub async fn TestSubSysNotificationTargets(
@@ -69,34 +136,10 @@ pub async fn TestSubSysNotificationTargets(
     let targetList = fetchSubSysTargets(ctx, cfg, subSys, transport).await?;
 
     let tgts = ctxTargets.unwrap_or_default();
-    // for _, target := range targetList { defer target.Close() } -- run after loop below
-    let res: Result<()> = async {
-        for target in targetList.iter() {
-            if tgts.get(&target.ID().ID).copied().unwrap_or(false) {
-                // When target set should be online
-                let r = target.IsActive();
-                let mut err: Option<Error> = None;
-                match r {
-                    Ok(yes) => {
-                        if !yes {
-                            err = Some(ErrTargetsOffline());
-                        }
-                    }
-                    Err(e) => err = Some(e),
-                }
-                if let Some(err) = err {
-                    return Err(anyhow!("error ({}): {}", target.ID(), err));
-                }
-            } else {
-                // Just for call init.
-                // Ignore target is online or offline
-                let _ = target.IsActive();
-            }
-        }
-
-        Ok(())
-    }
-    .await;
+    // for _, target := range targetList { defer target.Close() } -- run after the checks below
+    let res = targetList
+        .iter()
+        .try_for_each(|target| checkTargetState(target, tgts.get(&target.ID().ID).copied().unwrap_or(false)));
 
     for target in targetList.iter() {
         let _ = target.Close();
@@ -105,185 +148,104 @@ pub async fn TestSubSysNotificationTargets(
     res
 }
 
+// Calls IsActive (which also initializes the target); a target that must be online fails the check when it is not.
+fn checkTargetState(target: &Arc<dyn event::Target>, mustBeOnline: bool) -> Result<()> {
+    let active = target.IsActive();
+    if !mustBeOnline {
+        return Ok(());
+    }
+    let err = match active {
+        Ok(true) => return Ok(()),
+        Ok(false) => ErrTargetsOffline(),
+        Err(e) => e,
+    };
+    Err(anyhow!("error ({}): {}", target.ID(), err))
+}
+
+type DynTarget = Arc<dyn event::Target>;
+
+// Instantiates the enabled targets of one kind; `make` builds one target from its id and args.
+fn collectEnabled<A>(
+    parsed: HashMap<String, A>,
+    isEnabled: impl Fn(&A) -> bool,
+    make: impl Fn(&str, A) -> Result<DynTarget>,
+) -> Result<Vec<DynTarget>> {
+    let mut targets: Vec<DynTarget> = Vec::new();
+    for (id, args) in parsed {
+        if isEnabled(&args) {
+            targets.push(make(&id, args)?);
+        }
+    }
+    Ok(targets)
+}
+
+// Defines `$name(id, args)`: the target constructor when the cargo feature is on, the "disabled" error otherwise.
+macro_rules! targetFactory {
+    ($name:ident, $feature:literal, $args:ty, $ctor:ident) => {
+        #[cfg(feature = $feature)]
+        fn $name(id: &str, args: $args) -> Result<DynTarget> {
+            Ok(target::$ctor(id, args, Arc::new(logOnceIf))?)
+        }
+        #[cfg(not(feature = $feature))]
+        fn $name(id: &str, _args: $args) -> Result<DynTarget> {
+            Err(targetKindDisabled($feature, id))
+        }
+    };
+}
+targetFactory!(newAMQPTarget, "amqp", target::AMQPArgs, NewAMQPTarget);
+targetFactory!(newElasticsearchTarget, "elasticsearch", target::ElasticsearchArgs, NewElasticsearchTarget);
+targetFactory!(newKafkaTarget, "kafka", target::KafkaArgs, NewKafkaTarget);
+targetFactory!(newMQTTTarget, "mqtt", target::MQTTArgs, NewMQTTTarget);
+targetFactory!(newMySQLTarget, "mysql", target::MySQLArgs, NewMySQLTarget);
+targetFactory!(newNATSTarget, "nats", target::NATSArgs, NewNATSTarget);
+targetFactory!(newNSQTarget, "nsq", target::NSQArgs, NewNSQTarget);
+targetFactory!(newPostgreSQLTarget, "postgres", target::PostgreSQLArgs, NewPostgreSQLTarget);
+targetFactory!(newRedisTarget, "redis", target::RedisArgs, NewRedisTarget);
+
 pub async fn fetchSubSysTargets(
     ctx: &CancellationToken,
     cfg: &config::Config,
     subSys: &str,
     transport: Option<reqwest::Client>,
 ) -> Result<Vec<Arc<dyn event::Target>>> {
-    let mut targets: Vec<Arc<dyn event::Target>> = Vec::new();
     checkValidNotificationKeysForSubSys(subSys, cfg.sub(subSys))?;
+    let sub = cfg.sub(subSys);
+    let rootCAs = transportRootCAs(&transport);
 
     match subSys {
-        config::NotifyAMQPSubSys => {
-            let amqpTargets = GetNotifyAMQP(cfg.sub(config::NotifyAMQPSubSys))?;
-            for (id, args) in amqpTargets {
-                if !args.Enable {
-                    continue;
-                }
-                #[cfg(feature = "amqp")]
-                {
-                    let t = target::NewAMQPTarget(&id, args, Arc::new(logOnceIf))?;
-                    targets.push(t);
-                }
-                #[cfg(not(feature = "amqp"))]
-                {
-                    return Err(targetKindDisabled("amqp", &id));
-                }
-            }
-        }
-        config::NotifyESSubSys => {
-            let esTargets = GetNotifyES(cfg.sub(config::NotifyESSubSys), transport)?;
-            for (id, args) in esTargets {
-                if !args.Enable {
-                    continue;
-                }
-                #[cfg(feature = "elasticsearch")]
-                {
-                    let t = target::NewElasticsearchTarget(&id, args, Arc::new(logOnceIf))?;
-                    targets.push(t);
-                }
-                #[cfg(not(feature = "elasticsearch"))]
-                {
-                    return Err(targetKindDisabled("elasticsearch", &id));
-                }
-            }
-        }
-        config::NotifyKafkaSubSys => {
-            let kafkaTargets = GetNotifyKafka(cfg.sub(config::NotifyKafkaSubSys))?;
-            for (id, mut args) in kafkaTargets {
-                if !args.Enable {
-                    continue;
-                }
-                args.TLS.RootCAs = transportRootCAs(&transport);
-                #[cfg(feature = "kafka")]
-                {
-                    let t = target::NewKafkaTarget(&id, args, Arc::new(logOnceIf))?;
-                    targets.push(t);
-                }
-                #[cfg(not(feature = "kafka"))]
-                {
-                    return Err(targetKindDisabled("kafka", &id));
-                }
-            }
-        }
-
-        config::NotifyMQTTSubSys => {
-            let mqttTargets = GetNotifyMQTT(cfg.sub(config::NotifyMQTTSubSys), transportRootCAs(&transport))?;
-            for (id, mut args) in mqttTargets {
-                if !args.Enable {
-                    continue;
-                }
-                args.RootCAs = transportRootCAs(&transport);
-                #[cfg(feature = "mqtt")]
-                {
-                    let t = target::NewMQTTTarget(&id, args, Arc::new(logOnceIf))?;
-                    targets.push(t);
-                }
-                #[cfg(not(feature = "mqtt"))]
-                {
-                    return Err(targetKindDisabled("mqtt", &id));
-                }
-            }
-        }
-        config::NotifyMySQLSubSys => {
-            let mysqlTargets = GetNotifyMySQL(cfg.sub(config::NotifyMySQLSubSys))?;
-            for (id, args) in mysqlTargets {
-                if !args.Enable {
-                    continue;
-                }
-                #[cfg(feature = "mysql")]
-                {
-                    let t = target::NewMySQLTarget(&id, args, Arc::new(logOnceIf))?;
-                    targets.push(t);
-                }
-                #[cfg(not(feature = "mysql"))]
-                {
-                    return Err(targetKindDisabled("mysql", &id));
-                }
-            }
-        }
-        config::NotifyNATSSubSys => {
-            let natsTargets = GetNotifyNATS(cfg.sub(config::NotifyNATSSubSys), transportRootCAs(&transport))?;
-            for (id, args) in natsTargets {
-                if !args.Enable {
-                    continue;
-                }
-                #[cfg(feature = "nats")]
-                {
-                    let t = target::NewNATSTarget(&id, args, Arc::new(logOnceIf))?;
-                    targets.push(t);
-                }
-                #[cfg(not(feature = "nats"))]
-                {
-                    return Err(targetKindDisabled("nats", &id));
-                }
-            }
-        }
-        config::NotifyNSQSubSys => {
-            let nsqTargets = GetNotifyNSQ(cfg.sub(config::NotifyNSQSubSys))?;
-            for (id, args) in nsqTargets {
-                if !args.Enable {
-                    continue;
-                }
-                #[cfg(feature = "nsq")]
-                {
-                    let t = target::NewNSQTarget(&id, args, Arc::new(logOnceIf))?;
-                    targets.push(t);
-                }
-                #[cfg(not(feature = "nsq"))]
-                {
-                    return Err(targetKindDisabled("nsq", &id));
-                }
-            }
-        }
-        config::NotifyPostgresSubSys => {
-            let postgresTargets = GetNotifyPostgres(cfg.sub(config::NotifyPostgresSubSys))?;
-            for (id, args) in postgresTargets {
-                if !args.Enable {
-                    continue;
-                }
-                #[cfg(feature = "postgres")]
-                {
-                    let t = target::NewPostgreSQLTarget(&id, args, Arc::new(logOnceIf))?;
-                    targets.push(t);
-                }
-                #[cfg(not(feature = "postgres"))]
-                {
-                    return Err(targetKindDisabled("postgres", &id));
-                }
-            }
-        }
-        config::NotifyRedisSubSys => {
-            let redisTargets = GetNotifyRedis(cfg.sub(config::NotifyRedisSubSys))?;
-            for (id, args) in redisTargets {
-                if !args.Enable {
-                    continue;
-                }
-                #[cfg(feature = "redis")]
-                {
-                    let t = target::NewRedisTarget(&id, args, Arc::new(logOnceIf))?;
-                    targets.push(t);
-                }
-                #[cfg(not(feature = "redis"))]
-                {
-                    return Err(targetKindDisabled("redis", &id));
-                }
-            }
-        }
-        config::NotifyWebhookSubSys => {
-            let webhookTargets = GetNotifyWebhook(cfg.sub(config::NotifyWebhookSubSys), transport.clone())?;
-            for (id, args) in webhookTargets {
-                if !args.Enable {
-                    continue;
-                }
-                let t = target::NewWebhookTarget(ctx.clone(), &id, args, Arc::new(logOnceIf), transport.clone().map(Arc::new))?;
-                targets.push(t);
-            }
-        }
-        _ => {}
+        config::NotifyAMQPSubSys => collectEnabled(GetNotifyAMQP(sub)?, |a| a.Enable, newAMQPTarget),
+        config::NotifyESSubSys => collectEnabled(GetNotifyES(sub, transport)?, |a| a.Enable, newElasticsearchTarget),
+        config::NotifyKafkaSubSys => collectEnabled(GetNotifyKafka(sub)?, |a| a.Enable, |id, mut a| {
+            a.TLS.RootCAs = rootCAs.clone();
+            newKafkaTarget(id, a)
+        }),
+        config::NotifyMQTTSubSys => collectEnabled(GetNotifyMQTT(sub, rootCAs.clone())?, |a| a.Enable, |id, mut a| {
+            a.RootCAs = rootCAs.clone();
+            newMQTTTarget(id, a)
+        }),
+        config::NotifyMySQLSubSys => collectEnabled(GetNotifyMySQL(sub)?, |a| a.Enable, newMySQLTarget),
+        _ => fetchStoreTargets(ctx, sub, subSys, transport, rootCAs),
     }
-    Ok(targets)
+}
+
+// The sub-systems of the second half of `fetchSubSysTargets`; an unknown sub-system has no targets.
+fn fetchStoreTargets(
+    ctx: &CancellationToken,
+    sub: &HashMap<String, KVS>,
+    subSys: &str,
+    transport: Option<reqwest::Client>,
+    rootCAs: Option<Vec<u8>>,
+) -> Result<Vec<Arc<dyn event::Target>>> {
+    match subSys {
+        config::NotifyNATSSubSys => collectEnabled(GetNotifyNATS(sub, rootCAs)?, |a| a.Enable, newNATSTarget),
+        config::NotifyNSQSubSys => collectEnabled(GetNotifyNSQ(sub)?, |a| a.Enable, newNSQTarget),
+        config::NotifyPostgresSubSys => collectEnabled(GetNotifyPostgres(sub)?, |a| a.Enable, newPostgreSQLTarget),
+        config::NotifyRedisSubSys => collectEnabled(GetNotifyRedis(sub)?, |a| a.Enable, newRedisTarget),
+        config::NotifyWebhookSubSys => collectEnabled(GetNotifyWebhook(sub, transport.clone())?, |a| a.Enable, |id, a| {
+            Ok(target::NewWebhookTarget(ctx.clone(), id, a, Arc::new(logOnceIf), transport.clone().map(Arc::new))?)
+        }),
+        _ => Ok(Vec::new()),
+    }
 }
 
 // FetchEnabledTargets - Returns a set of configured TargetList

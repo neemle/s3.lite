@@ -62,23 +62,8 @@ impl mountInfos {
         if !Path::new(path).is_absolute() {
             return Err(anyhow!("Invalid argument, path ({}) is expected to be absolute", path));
         }
-        let mut crossMounts: Vec<mountInfo> = Vec::new();
-        for mount in self.0.iter() {
-            // Add a separator to indicate that this is a proper mount-point.
-            // This is to avoid a situation where prefix is '/tmp/fsmount'
-            // and mount path is /tmp/fs. In such a scenario we need to check for
-            // `/tmp/fs/` to be a common prefix amount other mounts.
-            let mpath = mount.Path.strip_suffix("/").unwrap_or(&mount.Path).to_string() + "/";
-            let ppath = path.strip_suffix("/").unwrap_or(path).to_string() + "/";
-            if mpath.starts_with(&ppath) {
-                // At this point if the mount point has a common prefix two conditions can happen.
-                // - mount.Path matches exact with `path` means we can proceed no error here.
-                // - mount.Path doesn't match (means cross-device mount), should error out.
-                if mount.Path != path {
-                    crossMounts.push(mount.clone());
-                }
-            }
-        }
+        let ppath = path.strip_suffix("/").unwrap_or(path).to_string() + "/";
+        let crossMounts: Vec<mountInfo> = self.0.iter().filter(|mount| isCrossMount(mount, path, &ppath)).cloned().collect();
         let msg = "Cross-device mounts detected on path ({}) at following locations {}. Export path should not have any sub-mounts, refusing to start.";
         if crossMounts.len() > 0 {
             // if paths didn't match then we do have cross-device mount.
@@ -87,6 +72,18 @@ impl mountInfos {
         }
         Ok(())
     }
+}
+
+// Whether `mount` lies below `path` (`ppath` is `path` with exactly one trailing separator).
+// Add a separator to indicate that this is a proper mount-point.
+// This is to avoid a situation where prefix is '/tmp/fsmount'
+// and mount path is /tmp/fs. In such a scenario we need to check for
+// `/tmp/fs/` to be a common prefix amount other mounts.
+// If the mount point has a common prefix, mount.Path matching `path` exactly means no error;
+// otherwise it is a cross-device mount.
+fn isCrossMount(mount: &mountInfo, path: &str, ppath: &str) -> bool {
+    let mpath = mount.Path.strip_suffix("/").unwrap_or(&mount.Path).to_string() + "/";
+    mpath.starts_with(ppath) && mount.Path != path
 }
 
 // readProcMounts reads the given mountFilePath (normally /proc/mounts) and produces a hash

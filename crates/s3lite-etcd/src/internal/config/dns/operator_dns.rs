@@ -49,6 +49,22 @@ impl OperatorDNS {
         u.query_pairs_mut().clear().extend_pairs(pairs.iter());
         Ok(u.to_string())
     }
+
+    // The POST request that adds (`del` false) or removes (`del` true) the DNS entry of a bucket.
+    fn request(&self, bucket: &str, del: bool) -> Result<reqwest::Request> {
+        let e = self.endpoint(bucket, del)?;
+        let mut req = self.httpClient.post(e).timeout(defaultOperatorContextTimeout).build()?;
+        self.addAuthHeader(&mut req)?;
+        Ok(req)
+    }
+
+    // A failed Put removes the entry again; the error of that removal wins over the original one.
+    async fn undoPut(&self, bucket: &str, putErr: anyhow::Error) -> anyhow::Error {
+        match self.Delete(bucket).await {
+            Err(derr) => newError(bucket, derr),
+            Ok(()) => putErr,
+        }
+    }
 }
 
 #[async_trait::async_trait]
@@ -56,42 +72,14 @@ impl Store for OperatorDNS {
     // Put - Adds DNS entries into operator webhook server
     async fn Put(&self, bucket: &str) -> Result<()> {
         // ctx with defaultOperatorContextTimeout
-        let e = match self.endpoint(bucket, false) {
-            Ok(e) => e,
-            Err(err) => return Err(newError(bucket, err)),
-        };
-        let mut req = match self.httpClient.post(e).timeout(defaultOperatorContextTimeout).build() {
-            Ok(r) => r,
-            Err(err) => return Err(newError(bucket, err.into())),
-        };
-        if let Err(err) = self.addAuthHeader(&mut req) {
-            return Err(newError(bucket, err));
-        }
-
+        let req = self.request(bucket, false).map_err(|err| newError(bucket, err))?;
         let resp = match self.httpClient.execute(req).await {
             Ok(r) => r,
-            Err(err) => {
-                if let Err(derr) = self.Delete(bucket).await {
-                    return Err(newError(bucket, derr));
-                }
-                return Err(err.into());
-            }
+            Err(err) => return Err(self.undoPut(bucket, err.into()).await),
         };
 
-        let status = resp.status();
-        let contentLength = resp.content_length();
-        if status != reqwest::StatusCode::OK {
-            // io.Copy(&errorStringBuilder, io.LimitReader(resp.Body, resp.ContentLength))
-            let n: usize = match contentLength {
-                Some(n) => n as usize,
-                None => 0, // ContentLength == -1 => LimitReader with negative N reads nothing
-            };
-            let body = resp.bytes().await.unwrap_or_default();
-            let errorString = String::from_utf8_lossy(&body[..std::cmp::min(n, body.len())]).to_string();
-            if status == reqwest::StatusCode::CONFLICT {
-                return Err(anyhow::Error::new(ErrBucketConflict(super::Error { Bucket: bucket.to_string(), Err: anyhow!(errorString) })));
-            }
-            return Err(newError(bucket, anyhow!("service create for bucket {bucket} failed with status {status}, error {errorString}")));
+        if resp.status() != reqwest::StatusCode::OK {
+            return Err(putStatusError(bucket, resp).await);
         }
         // defer xhttp.DrainBody(resp.Body)
         let _ = resp.bytes().await; // drain body
@@ -101,9 +89,7 @@ impl Store for OperatorDNS {
     // Delete - Removes DNS entries added in Put().
     async fn Delete(&self, bucket: &str) -> Result<()> {
         // ctx with defaultOperatorContextTimeout
-        let e = self.endpoint(bucket, true)?;
-        let mut req = self.httpClient.post(e).timeout(defaultOperatorContextTimeout).build()?;
-        self.addAuthHeader(&mut req)?;
+        let req = self.request(bucket, true)?;
         let resp = self.httpClient.execute(req).await?;
         let status = resp.status();
         let _ = resp.bytes().await; // drain body
@@ -204,4 +190,18 @@ pub fn NewOperatorDNS(endpoint: &str, setters: Vec<OperatorOption>) -> Result<Ar
     }
     args.httpClient = builder.build()?;
     Ok(Arc::new(args))
+}
+
+// The error of a Put the operator answered with a status other than 200.
+async fn putStatusError(bucket: &str, resp: reqwest::Response) -> anyhow::Error {
+    let status = resp.status();
+    // io.Copy(&errorStringBuilder, io.LimitReader(resp.Body, resp.ContentLength))
+    // ContentLength == -1 => LimitReader with negative N reads nothing
+    let n = resp.content_length().unwrap_or(0) as usize;
+    let body = resp.bytes().await.unwrap_or_default();
+    let errorString = String::from_utf8_lossy(&body[..std::cmp::min(n, body.len())]).to_string();
+    if status == reqwest::StatusCode::CONFLICT {
+        return anyhow::Error::new(ErrBucketConflict(super::Error { Bucket: bucket.to_string(), Err: anyhow!(errorString) }));
+    }
+    newError(bucket, anyhow!("service create for bucket {bucket} failed with status {status}, error {errorString}"))
 }
