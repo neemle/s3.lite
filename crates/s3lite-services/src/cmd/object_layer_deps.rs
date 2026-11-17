@@ -9,7 +9,7 @@
 use super::*;
 use crate::internal::bpool;
 use crate::internal::grid;
-use super::object_api_common::blockSizeV2;
+use s3lite_types::reloc::misc::blockSizeV2;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use s3lite_erasure::env::{DefaultEngineHost, EngineHost};

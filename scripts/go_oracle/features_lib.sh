@@ -46,7 +46,7 @@ srv() {
       alpine /bin/gobin/silo-go server /data --address :9000 --console-address :9001 "${sargs[@]}" >/dev/null
   else
     docker run -d --name "$name" --network $NET -v "$vol:/data" -v "$TARGET_VOL:/cargo-target:ro" "${env[@]}" "${dargs[@]}" \
-      -e S3LITE_SYS_DIR=.minio.sys silo-dev "$RUST_BIN" server /data --address :9000 --console-address :9001 "${sargs[@]}" >/dev/null
+      -e S3LITE_SYS_DIR=.minio.sys ${S3LITE_DEV_IMAGE:-silo-dev} "$RUST_BIN" server /data --address :9000 --console-address :9001 "${sargs[@]}" >/dev/null
   fi
   wait_ready "$name" "${BOOT_TIMEOUT:-120}"
 }

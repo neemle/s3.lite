@@ -27,7 +27,7 @@ NET=s3lite-sftp-net KEYS=s3lite-sftp-keys TARGET_VOL="${SILO_TARGET_VOL:-silo-ta
 OUT=.check/sftp_out; mkdir -p "$OUT"
 ADMTOOL="${ADMTOOL:?set ADMTOOL to the madmin helper binary (build it with scripts/sftp_diff/admtool/build.sh)}"
 RK=s3lite RS=s3litesecret123
-CLIENT=(docker run --rm --network $NET -v "$KEYS:/keys" -v "$(p scripts/sftp_diff):/sd:ro" -v "$ADMTOOL:/usr/local/bin/admtool:ro" -v "$TARGET_VOL:/cargo-target:ro" silo-dev)
+CLIENT=(docker run --rm --network $NET -v "$KEYS:/keys" -v "$(p scripts/sftp_diff):/sd:ro" -v "$ADMTOOL:/usr/local/bin/admtool:ro" -v "$TARGET_VOL:/cargo-target:ro" ${S3LITE_DEV_IMAGE:-silo-dev})
 
 cleanup() { docker rm -f s3lite-sftp-go s3lite-sftp-rust s3lite-sftp-ldap >/dev/null 2>&1; }
 setup() {
@@ -45,7 +45,7 @@ start_server() {
   if [ "$kind" = go ]; then
     docker run "${common[@]}" -v "$(p .check/go_bin):/bin/gobin:ro" alpine /bin/gobin/silo-go server /data --address :9000 "$@" >/dev/null
   else
-    docker run "${common[@]}" -e RUST_BACKTRACE=1 -v "$TARGET_VOL:/cargo-target:ro" -e S3LITE_SYS_DIR=.minio.sys silo-dev /cargo-target/debug/s3lite server /data --address :9000 "$@" >/dev/null
+    docker run "${common[@]}" -e RUST_BACKTRACE=1 -v "$TARGET_VOL:/cargo-target:ro" -e S3LITE_SYS_DIR=.minio.sys ${S3LITE_DEV_IMAGE:-silo-dev} /cargo-target/debug/s3lite server /data --address :9000 "$@" >/dev/null
   fi
   for _ in $(seq 1 60); do
     "${CLIENT[@]}" bash -c "exec 3<>/dev/tcp/s3lite-sftp-$kind/9000" >/dev/null 2>&1 && return 0

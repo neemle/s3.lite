@@ -105,7 +105,7 @@ scenario_admin() {
   local ep="http://$SMOKE_PREFIX-ad:9000"
   if [ -n "${SMOKE_MC:-}" ]; then
     docker run --rm --network "$SMOKE_NET" -v "$SMOKE_MC:/mcbin:ro" -v "$SMOKE_DIR_WIN:/smoke:ro" -e EP="$ep" -e AK=$SMOKE_USER -e SK=$SMOKE_PASS \
-      --entrypoint sh silo-dev /smoke/mc_cases.sh > "$SMOKE_OUT/admin_mc.txt" 2>&1; summary "admin/mc" "$SMOKE_OUT/admin_mc.txt"
+      --entrypoint sh ${S3LITE_DEV_IMAGE:-silo-dev} /smoke/mc_cases.sh > "$SMOKE_OUT/admin_mc.txt" 2>&1; summary "admin/mc" "$SMOKE_OUT/admin_mc.txt"
   fi
   sm_py admin_cases.py "$ep" > "$SMOKE_OUT/admin_rest.txt" 2>&1; summary "admin/rest" "$SMOKE_OUT/admin_rest.txt"
   docker kill -s TERM "$SMOKE_PREFIX-ad" >/dev/null; timeout 60 docker wait "$SMOKE_PREFIX-ad" >/dev/null
@@ -116,7 +116,7 @@ scenario_tls() {
   echo "### TLS single drive: aws-cli over https sends STREAMING-UNSIGNED-PAYLOAD-TRAILER (aws-chunked) bodies"
   sm_net; docker volume create "$SMOKE_PREFIX-tlsd" >/dev/null; docker volume create "$SMOKE_PREFIX-tlsc" >/dev/null; SM_ENV=($KMS)
   local host="$SMOKE_PREFIX-tl"
-  docker run --rm -v "$SMOKE_PREFIX-tlsc:/c" silo-dev sh -c "openssl req -x509 -newkey rsa:2048 -nodes -keyout /c/private.key -out /c/public.crt -days 2 -subj /CN=$host -addext subjectAltName=DNS:$host >/dev/null 2>&1; ls /c"
+  docker run --rm -v "$SMOKE_PREFIX-tlsc:/c" ${S3LITE_DEV_IMAGE:-silo-dev} sh -c "openssl req -x509 -newkey rsa:2048 -nodes -keyout /c/private.key -out /c/public.crt -days 2 -subj /CN=$host -addext subjectAltName=DNS:$host >/dev/null 2>&1; ls /c"
   sm_server tl -v "$SMOKE_PREFIX-tlsd:/data" -v "$SMOKE_PREFIX-tlsc:/certs:ro" -- server /data --certs-dir /certs
   local i; for i in $(seq 1 90); do docker run --rm --network "$SMOKE_NET" -v "$SMOKE_PREFIX-tlsc:/certs:ro" alpine wget -q --ca-certificate=/certs/public.crt -O /dev/null "https://$host:9000/minio/health/ready" 2>/dev/null && break; sleep 1; done
   local ep="https://$host:9000"
@@ -147,7 +147,7 @@ scenario_core() {
   sm_net; SM_ENV=($KMS)
   local host="$SMOKE_PREFIX-core" tier="$SMOKE_PREFIX-tier"
   docker volume create "$SMOKE_PREFIX-cored" >/dev/null; docker volume create "$SMOKE_PREFIX-tierd" >/dev/null; docker volume create "$SMOKE_PREFIX-keys" >/dev/null
-  docker run --rm -v "$SMOKE_PREFIX-keys:/k" silo-dev sh -c 'ssh-keygen -q -t ed25519 -N "" -f /k/host_ed25519 && chmod 644 /k/host_ed25519 && ls /k' >/dev/null
+  docker run --rm -v "$SMOKE_PREFIX-keys:/k" ${S3LITE_DEV_IMAGE:-silo-dev} sh -c 'ssh-keygen -q -t ed25519 -N "" -f /k/host_ed25519 && chmod 644 /k/host_ed25519 && ls /k' >/dev/null
   sm_helper hook w2_hook.py; sm_helper oidc w2_oidc.py
   SM_ENV=()
   sm_server tier -v "$SMOKE_PREFIX-tierd:/data" -- server /data

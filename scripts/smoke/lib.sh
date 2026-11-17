@@ -33,7 +33,7 @@ sm_server() {
   docker rm -f "$name" >/dev/null 2>&1
   docker run -d --name "$name" --network "$SMOKE_NET" "${vols[@]}" \
     -v "$SMOKE_TARGET_VOL:/cargo-target:ro" -e RUST_BACKTRACE=1 -e MINIO_ROOT_USER=$SMOKE_USER -e MINIO_ROOT_PASSWORD=$SMOKE_PASS \
-    "${SM_ENV[@]}" silo-dev "$SMOKE_BIN" "$@" >/dev/null
+    "${SM_ENV[@]}" ${S3LITE_DEV_IMAGE:-silo-dev} "$SMOKE_BIN" "$@" >/dev/null
 }
 
 sm_wait_ready() { # name [seconds]

@@ -574,13 +574,6 @@ pub async fn deleteObjectVersions(
         toDel = remaining.clone();
     }
 }
-
-pub const archiveTypeEnc: &str = "zip-enc";
-
-pub const archiveInfoMetadataKey: &str = const_format::concatcp!(ReservedMetadataPrefixLower, "archive-info"); // "x-minio-internal-archive-info"
-
-pub const archiveTypeMetadataKey: &str = const_format::concatcp!(ReservedMetadataPrefixLower, "archive-type"); // "x-minio-internal-archive-type"
-
 pub const healthCheckPathPrefix: &str = "/minio/health"; // sysReservedBucketPath + healthCheckPath
 
 pub const healthCheckReadinessPath: &str = "/ready";
