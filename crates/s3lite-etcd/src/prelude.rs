@@ -1,6 +1,6 @@
 //! Shared imports for every moved file (the std/anyhow/GoTime subset of the root prelude; the trait imports of the root
 //! prelude that depend on higher crates are not needed here).
-#![allow(unused_imports)]
+#![expect(unused_imports, reason = "shorthand module: each file uses a subset")]
 pub use anyhow::{anyhow, bail, Result as AResult};
 pub use bytes::Bytes;
 pub use serde::{Deserialize, Serialize};
