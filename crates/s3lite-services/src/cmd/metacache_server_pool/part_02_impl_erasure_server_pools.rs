@@ -114,7 +114,7 @@ impl erasureServerPools {
         // allocation happen after RUnlock, as do all stream sends and cache RPCs.
         // encode (closure in Go)
         let encode = |fi: FileInfo| -> Result<Option<metaCacheEntry>> {
-            let mut xl = xlMetaV2::default();
+            let mut xl = xlMetaV2::with_settings(self.deps.xl.xl_meta_settings());
             if xl.AddVersion(fi).is_err() {
                 return Err(listingReadQuorumError(bucket, &object));
             }
@@ -141,7 +141,7 @@ impl erasureServerPools {
         for entry in group.iter_mut() {
             if let Some(ls) = entry.listingSet.as_ref().and_then(listingSetOf) {
                 let fi = reads[&(Arc::as_ptr(&ls) as usize)].fi.clone();
-                let mut xl = xlMetaV2::default();
+                let mut xl = xlMetaV2::with_settings(self.deps.xl.xl_meta_settings());
                 if xl.AddVersion(fi).is_err() {
                     return Err(listingReadQuorumError(bucket, &object));
                 }

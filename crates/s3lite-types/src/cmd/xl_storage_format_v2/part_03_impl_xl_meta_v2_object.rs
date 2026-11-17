@@ -396,6 +396,7 @@ pub struct xlMetaV2 {
     // metadata version.
     pub metaV: u8,
 
-    // The prefix of internal metadata keys this xl.meta stores (versions are rewritten to it when encoded).
-    pub meta_prefix: s3lite_kernel::domain::kernel::metaprefix::MetaPrefix,
+    // What this xl.meta writes: the prefix of internal metadata keys (versions are rewritten to it when encoded), the
+    // release stamp of the versions it adds and the limit of versions per object. The drive that loads the xl.meta sets it.
+    pub settings: XlMetaSettings,
 }

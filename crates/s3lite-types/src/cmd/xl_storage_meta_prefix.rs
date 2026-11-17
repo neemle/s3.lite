@@ -60,15 +60,37 @@ impl xlMetaV2Version {
     }
 }
 
+/// What an `xl.meta` writer needs from the running server, handed to it when the drive builds the `xl.meta`
+/// (`XlStorageHost::xl_meta_settings`): the prefix of internal metadata keys, the release stamp (`WrittenByVersion`) of
+/// every version it adds and the limit of versions per object. The default is what the server has before it starts:
+/// the s3.lite prefix, stamp `0`, unlimited versions.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct XlMetaSettings {
+    pub meta_prefix: MetaPrefix,
+    pub version_unix: u64,
+    pub max_versions: i64,
+}
+
+impl Default for XlMetaSettings {
+    fn default() -> Self {
+        Self { meta_prefix: MetaPrefix::default(), version_unix: 0, max_versions: i64::MAX }
+    }
+}
+
 impl xlMetaV2 {
-    /// An empty `xl.meta` that stores internal metadata keys under `stored`.
+    /// An empty `xl.meta` that stores internal metadata keys under `stored` (stamp `0`, unlimited versions).
     pub fn with_prefix(stored: MetaPrefix) -> Self {
-        Self { meta_prefix: stored, ..Default::default() }
+        Self::with_settings(XlMetaSettings { meta_prefix: stored, ..Default::default() })
+    }
+
+    /// An empty `xl.meta` that writes with the given settings.
+    pub fn with_settings(settings: XlMetaSettings) -> Self {
+        Self { settings, ..Default::default() }
     }
 
     /// The prefix this `xl.meta` writes.
     pub fn stored_prefix(&self) -> MetaPrefix {
-        self.meta_prefix
+        self.settings.meta_prefix
     }
 }
 

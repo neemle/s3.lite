@@ -99,7 +99,7 @@ impl xlMetaV2 {
         }
 
         let mut ventry = xlMetaV2Version {
-            WrittenByVersion: serverEnv().version_unix(),
+            WrittenByVersion: x.settings.version_unix,
             ..Default::default()
         };
 
@@ -286,7 +286,7 @@ impl xlMetaV2 {
         }
         m.VersionID = nullVersionID.to_string();
 
-        x.addVersion(xlMetaV2Version { ObjectV1: Some(Box::new(m)), Type: LegacyType, WrittenByVersion: serverEnv().version_unix(), ..Default::default() })
+        x.addVersion(xlMetaV2Version { ObjectV1: Some(Box::new(m)), Type: LegacyType, WrittenByVersion: x.settings.version_unix, ..Default::default() })
     }
 
     /// ToFileInfo converts xlMetaV2 into a common FileInfo datastructure

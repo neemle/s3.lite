@@ -57,6 +57,12 @@ pub trait XlStorageHost: Send + Sync + 'static {
     fn meta_prefix(&self) -> s3lite_kernel::domain::kernel::metaprefix::MetaPrefix {
         s3lite_kernel::domain::kernel::metaprefix::MetaPrefix::default()
     }
+    /// What an `xl.meta` the drive builds writes: the prefix of [`Self::meta_prefix`], the release stamp of the version
+    /// entries (`globalVersionUnix`) and the limit of versions per object (`globalAPIConfig.getObjectMaxVersions()`),
+    /// read live on every call. The pre-start default is stamp `0` and unlimited versions.
+    fn xl_meta_settings(&self) -> s3lite_types::cmd::XlMetaSettings {
+        s3lite_types::cmd::XlMetaSettings { meta_prefix: self.meta_prefix(), ..Default::default() }
+    }
     /// `globalDriveConfig.GetMaxTimeout()`: the per-call drive operation timeout.
     fn drive_max_timeout(&self) -> Duration {
         drive::Config::default().GetMaxTimeout()

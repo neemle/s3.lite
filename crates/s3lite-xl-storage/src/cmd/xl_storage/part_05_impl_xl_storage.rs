@@ -171,7 +171,7 @@ impl xlStorage {
             return s.deleteFile(&volumeDir, &pathJoin(&[&volumeDir, path]), true, false).await;
         }
 
-        let mut xlMeta = xlMetaV2::with_prefix(self.host.meta_prefix());
+        let mut xlMeta = xlMetaV2::with_settings(self.host.xl_meta_settings());
         xlMeta.LoadOrConvert(&buf)?;
 
         for fi in fis.iter() {

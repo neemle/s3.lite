@@ -10,29 +10,18 @@ use std::sync::Mutex;
 
 struct FixedEnv;
 
-impl ServerEnv for FixedEnv {
-    fn version_unix(&self) -> u64 {
-        1_700_000_000
-    }
-    fn object_max_versions(&self) -> i64 {
-        3
-    }
-}
+impl ServerEnv for FixedEnv {}
 
 static FIXED: FixedEnv = FixedEnv;
 
 fn pre_start_defaults() {
     let pre = serverEnv();
-    assert_eq!(pre.version_unix(), 0);
-    assert_eq!(pre.object_max_versions(), i64::MAX);
     assert!(pre.decrypt_object_meta(&Default::default(), &[], "k", vec![1]).is_err(), "no decrypter before install");
 }
 
 fn install_once() {
     assert!(SetServerEnv(&FIXED));
     assert!(!SetServerEnv(&FIXED), "the first install wins");
-    let env = serverEnv();
-    assert_eq!((env.version_unix(), env.object_max_versions()), (1_700_000_000, 3));
 }
 
 #[test]

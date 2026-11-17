@@ -30,14 +30,6 @@ struct RootServerEnv {
 }
 
 impl ServerEnv for RootServerEnv {
-    fn version_unix(&self) -> u64 {
-        self.app.rt.version_unix.load(Ordering::SeqCst)
-    }
-
-    fn object_max_versions(&self) -> i64 {
-        self.app.cfg.api_config.getObjectMaxVersions()
-    }
-
     fn decrypt_object_meta(&self, oi: &ObjectInfo, ssec_key: &[u8], base_key: &str, input: Vec<u8>) -> anyhow::Result<Vec<u8>> {
         decryptObjectMetaNoHeader(oi, ssec_key, base_key, input)
     }

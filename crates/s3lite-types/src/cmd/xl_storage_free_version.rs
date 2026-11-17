@@ -10,7 +10,7 @@ pub const freeVersion: &str = "free-version";
 impl xlMetaV2Object {
     // InitFreeVersion creates a free-version to track the tiered-content of j. If j has
     // no tiered content, it returns false.
-    pub fn InitFreeVersion(&self, fi: FileInfo) -> (xlMetaV2Version, bool) {
+    pub fn InitFreeVersion(&self, fi: FileInfo, version_unix: u64) -> (xlMetaV2Version, bool) {
         let j = self;
         if fi.SkipTierFreeVersion() {
             return (xlMetaV2Version::default(), false);
@@ -21,7 +21,7 @@ impl xlMetaV2Object {
                     Ok(v) => v,
                     Err(err) => panic!("Invalid Tier Object delete marker versionId {} {}", fi.TierFreeVersionID(), err),
                 };
-                let mut freeEntry = xlMetaV2Version { Type: DeleteType, WrittenByVersion: serverEnv().version_unix(),..Default::default() };
+                let mut freeEntry = xlMetaV2Version { Type: DeleteType, WrittenByVersion: version_unix,..Default::default() };
                 freeEntry.DeleteMarker = Some(Box::new(xlMetaV2DeleteMarker {
                     VersionID: *vID.as_bytes(),
                     ModTime: j.ModTime, // fi.ModTime may be empty
@@ -87,7 +87,7 @@ impl xlMetaV2 {
             // deletion via scanner.
             let ver = x.getIdx(i as isize)?;
 
-            let (freeVer, toFree) = ver.ObjectV2.as_ref().unwrap().InitFreeVersion(fi);
+            let (freeVer, toFree) = ver.ObjectV2.as_ref().unwrap().InitFreeVersion(fi, x.settings.version_unix);
             if toFree {
                 return x.addVersion(freeVer);
             }

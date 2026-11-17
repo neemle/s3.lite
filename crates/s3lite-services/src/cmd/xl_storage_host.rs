@@ -48,6 +48,14 @@ impl XlStorageHost for RootXlStorageHost {
         self.app.rt.meta_prefix()
     }
 
+    fn xl_meta_settings(&self) -> s3lite_types::cmd::XlMetaSettings {
+        s3lite_types::cmd::XlMetaSettings {
+            meta_prefix: self.app.rt.meta_prefix(),
+            version_unix: self.app.rt.version_unix.load(Ordering::SeqCst),
+            max_versions: self.app.cfg.api_config.getObjectMaxVersions(),
+        }
+    }
+
     fn is_testing(&self) -> bool {
         self.app.rt.is_testing.load(Ordering::SeqCst)
     }

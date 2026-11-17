@@ -88,7 +88,7 @@ impl xlStorage {
             return s.deleteFile(&volumeDir, &pathJoin(&[&volumeDir, path]), true, false).await;
         }
 
-        let mut xlMeta = xlMetaV2::with_prefix(self.host.meta_prefix());
+        let mut xlMeta = xlMetaV2::with_settings(self.host.xl_meta_settings());
         xlMeta.LoadOrConvert(&buf)?;
 
         let dataDir = xlMeta.DeleteVersion(fi.clone())?;
@@ -158,7 +158,7 @@ impl xlStorage {
             return Err(StorageError::FileVersionNotFound.into());
         }
 
-        let mut xlMeta = xlMetaV2::with_prefix(self.host.meta_prefix());
+        let mut xlMeta = xlMetaV2::with_settings(self.host.xl_meta_settings());
         xlMeta.Load(&buf)?;
 
         xlMeta.UpdateObjectVersion(fi)?;
@@ -187,7 +187,7 @@ impl xlStorage {
                 }
             }
 
-            let mut xlMeta = xlMetaV2::with_prefix(self.host.meta_prefix());
+            let mut xlMeta = xlMetaV2::with_settings(self.host.xl_meta_settings());
             xlMeta.AddVersion(fi)?;
             let buf = xlMeta.AppendTo(metaDataPoolGet())?;
             // defer metaDataPoolPut(buf)
@@ -211,7 +211,7 @@ impl xlStorage {
         };
         // defer metaDataPoolPut(buf)
 
-        let mut xlMeta = xlMetaV2::with_prefix(self.host.meta_prefix());
+        let mut xlMeta = xlMetaV2::with_settings(self.host.xl_meta_settings());
         if !isXL2V1Format(&buf) {
             // This is both legacy and without proper version.
             xlMeta.AddVersion(fi)?;
@@ -222,7 +222,7 @@ impl xlStorage {
         } else {
             if let Err(err) = xlMeta.Load(&buf) {
                 // Corrupted data, reset and write.
-                xlMeta = xlMetaV2::with_prefix(self.host.meta_prefix());
+                xlMeta = xlMetaV2::with_settings(self.host.xl_meta_settings());
             }
 
             xlMeta.AddVersion(fi)?;

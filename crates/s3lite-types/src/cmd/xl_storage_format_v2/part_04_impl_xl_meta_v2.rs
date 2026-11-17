@@ -106,7 +106,7 @@ impl xlMetaV2 {
 
                             // Reindex since it was changed.
                             let metaLen = x.versions[i].meta.len();
-                            let version = version.for_storage(x.meta_prefix);
+                            let version = version.for_storage(x.settings.meta_prefix);
                             if let Ok(meta) = version.MarshalMsg(Vec::with_capacity(metaLen + 10)) {
                                 // Override both if fine.
                                 x.versions[i].header = version.header();
@@ -126,7 +126,7 @@ impl xlMetaV2 {
                     let ok2 = version.DeleteMarker.as_ref().unwrap().MetaSys.contains_key(&format!("{}{}", ReservedMetadataPrefixLower, ReplicaTimestamp));
                     if ok1 || ok2 {
                         let metaLen = x.versions[i].meta.len();
-                        let version = version.for_storage(x.meta_prefix);
+                        let version = version.for_storage(x.settings.meta_prefix);
                         if let Ok(meta) = version.MarshalMsg(Vec::with_capacity(metaLen + 10)) {
                             // Override both if fine.
                             x.versions[i].header = version.header();
@@ -285,7 +285,7 @@ impl xlMetaV2 {
 
     pub fn addVersion(&mut self, ver: xlMetaV2Version) -> Result<()> {
         let x = self;
-        let ver = ver.for_storage(x.meta_prefix);
+        let ver = ver.for_storage(x.settings.meta_prefix);
         let modTime = ver.getModTime().unix_nanos();
         if !ver.Valid() {
             return Err(anyhow!("attempted to add invalid version"));
@@ -293,7 +293,7 @@ impl xlMetaV2 {
         let encoded = ver.MarshalMsg(Vec::new())?;
 
         // returns error if we have exceeded configured object max versions
-        if (x.versions.len() + 1) as i64 > serverEnv().object_max_versions() {
+        if (x.versions.len() + 1) as i64 > x.settings.max_versions {
             return Err(StorageError::MaxVersionsExceeded.into());
         }
 

@@ -16,14 +16,6 @@ use std::sync::OnceLock;
 
 /// What the type stems need from the running server. Every method has the pre-start default documented in the module.
 pub trait ServerEnv: Send + Sync + 'static {
-    /// `globalVersionUnix`: the version stamp written into every xl.meta version entry.
-    fn version_unix(&self) -> u64 {
-        0
-    }
-    /// `globalAPIConfig.getObjectMaxVersions()`: the limit of versions per object.
-    fn object_max_versions(&self) -> i64 {
-        i64::MAX
-    }
     /// `ObjectInfo::metadataDecrypter`: decrypts `input` (sealed under `base_key`) with the object key of `oi`.
     /// `ssec_key` is the customer key of an SSE-C object (empty for SSE-S3 / SSE-KMS and for a caller that has no key).
     /// Without an installed environment encrypted metadata cannot be decrypted.

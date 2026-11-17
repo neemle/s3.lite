@@ -61,7 +61,7 @@ impl xlMetaV2 {
             return Err(StorageError::FileNotFound.into());
         }
         let idx = idx as usize;
-        let ver = ver.for_storage(x.meta_prefix);
+        let ver = ver.for_storage(x.settings.meta_prefix);
         let prevMod = x.versions[idx].header.ModTime;
         let mut prevMeta = std::mem::take(&mut x.versions[idx].meta);
         prevMeta.clear();
@@ -187,7 +187,7 @@ impl xlMetaV2 {
                     ModTime: fi.ModTime.unix_nanos(),
                     MetaSys: msgp::Nilable::make(),
                 })),
-                WrittenByVersion: serverEnv().version_unix(),
+                WrittenByVersion: x.settings.version_unix,
                 ..Default::default()
             };
             if !ventry.Valid() {
@@ -311,7 +311,7 @@ impl xlMetaV2 {
                 // if uv has tiered content we add a
                 // free-version to track it for
                 // asynchronous deletion via scanner.
-                let (freeVer, toFree) = ver.ObjectV2.as_ref().unwrap().InitFreeVersion(fi.clone());
+                let (freeVer, toFree) = ver.ObjectV2.as_ref().unwrap().InitFreeVersion(fi.clone(), x.settings.version_unix);
                 if toFree {
                     err = x.addVersion(freeVer);
                 }

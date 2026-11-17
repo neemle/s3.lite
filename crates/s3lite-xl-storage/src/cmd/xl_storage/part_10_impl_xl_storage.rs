@@ -107,14 +107,14 @@ impl xlStorage {
             // Preserve all the legacy data, could be slow, but at max there can be 10,000 parts.
             let currentDataPath = pathJoin(&[&dstVolumeDir, dstPath]);
 
-            let mut xlMeta = xlMetaV2::with_prefix(self.host.meta_prefix());
+            let mut xlMeta = xlMetaV2::with_settings(self.host.xl_meta_settings());
             let mut legacyPreserved = false;
             let mut legacyEntries: Vec<String> = Vec::new();
             if !dstBuf.is_empty() {
                 if isXL2V1Format(&dstBuf) {
                     if let Err(_) = xlMeta.Load(&dstBuf) {
                         // Data appears corrupt. Drop data.
-                        xlMeta = xlMetaV2::with_prefix(self.host.meta_prefix());
+                        xlMeta = xlMetaV2::with_settings(self.host.xl_meta_settings());
                     }
                 } else {
                     // This code-path is to preserve the legacy data.
