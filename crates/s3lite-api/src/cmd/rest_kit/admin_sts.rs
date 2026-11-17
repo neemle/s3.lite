@@ -42,7 +42,7 @@ where
             };
             standard_headers(&mut resp, app, &requestID);
             let resp = super::trace::named(name, resp);
-            audit(&ctx, &shim, claims, filter, &resp, started, clock);
+            audit(&ctx, &shim, (claims, filter), &resp, (started, clock));
             resp
         })
     })

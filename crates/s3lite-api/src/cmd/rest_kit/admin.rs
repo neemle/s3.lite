@@ -156,8 +156,9 @@ pub(super) fn standard_headers(resp: &mut Response, app: &AppState, requestID: &
     }
 }
 
-/// The audit entry of a finished call (the loggers still take the shim request and writer).
-pub(super) fn audit(ctx: &Ctx, shim: &crate::vendor::net_http::Request, claims: HashMap<String, serde_json::Value>, filter: &[&str], resp: &Response, started: Timestamp, clock: Instant) {
+/// The audit entry of a finished call (the loggers still take the shim request and writer): the claims of the call with the
+/// keys to leave out, and when the call started.
+pub(super) fn audit(ctx: &Ctx, shim: &crate::vendor::net_http::Request, (claims, filter): (HashMap<String, serde_json::Value>, &[&str]), resp: &Response, (started, clock): (Timestamp, Instant)) {
     let mut w = crate::vendor::net_http::BufferedResponseWriter {
         HeaderMap: crate::vendor::net_http::Header::new(),
         Code: i32::from(resp.status().as_u16()),
@@ -210,7 +211,7 @@ where
             };
             standard_headers(&mut resp, app, &requestID);
             let mut resp = named(name, resp);
-            audit(&ctx, &shim, claims, &[], &resp, started, clock);
+            audit(&ctx, &shim, (claims, &[]), &resp, (started, clock));
             resp
         })
     })
