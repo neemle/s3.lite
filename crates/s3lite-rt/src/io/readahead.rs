@@ -175,7 +175,7 @@ mod tests {
     impl io::Read for Failing {
         fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
             if self.0 == 0 {
-                return Err(io::Error::new(io::ErrorKind::Other, "boom"));
+                return Err(io::Error::other("boom"));
             }
             self.0 -= 1;
             buf.fill(1);

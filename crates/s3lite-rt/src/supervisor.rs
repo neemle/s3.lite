@@ -65,10 +65,10 @@ fn panic_text(payload: &(dyn std::any::Any + Send)) -> String {
     if let Some(s) = payload.downcast_ref::<&str>() {
         return (*s).to_string();
     }
-    match payload.downcast_ref::<String>() {
-        Some(s) => s.clone(),
-        None => "non-string panic payload".to_string(),
-    }
+    payload
+        .downcast_ref::<String>()
+        .cloned()
+        .unwrap_or_else(|| "non-string panic payload".to_string())
 }
 
 fn report(name: &str, payload: &(dyn std::any::Any + Send), restart_in: Duration, restarts: u64) {
