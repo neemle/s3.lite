@@ -12,7 +12,7 @@ async fn send(router: axum::Router, method: &str, uri: &str) -> u16 {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn admin_routes_answer_by_method_and_query() {
-    let router = || adminRoutes(app(), true);
+    let router = || adminRoutes(app());
     // served: the handler answers (no object layer yet, or no credentials), never the router
     for (m, uri) in [("GET", "/api/v1/info"), ("POST", "/api/v1/service/restart"), ("POST", "/api/v1/service/restart?dry-run=true")] {
         let status = send(router(), m, uri).await;

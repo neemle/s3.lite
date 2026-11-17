@@ -143,7 +143,7 @@ pub fn healthMetricsSurfaces(app: &'static AppState) -> Vec<xhttp::Surface> {
 /// served on a listener of its own (`--admin-address`); by default it shares the S3 listener, told apart by its path
 /// prefix. The authentication is the SigV4 check the handlers do.
 pub fn managementSurfaces(app: &'static AppState) -> Vec<xhttp::Surface> {
-    vec![xhttp::Surface::new("admin", &["/minio/admin/", "/api/v1/", s3lite_sitepb::SERVICE_PREFIX], guardedLayers(adminRoutes(app, true)))]
+    vec![xhttp::Surface::new("admin", &["/api/v1/", s3lite_sitepb::SERVICE_PREFIX], guardedLayers(adminRoutes(app)))]
 }
 
 /// STS (the AWS STS compatible API): `POST /` on the S3 endpoint, claimed by the routes' own matching rules.

@@ -85,7 +85,7 @@ async fn send(router: axum::Router, method: &str, uri: &str) -> axum::response::
 }
 
 async fn status(method: &str, path: &str) -> u16 {
-    send(adminRoutes(app(), true), method, &format!("{BASE}{path}")).await.status().as_u16()
+    send(adminRoutes(app()), method, &format!("{BASE}{path}")).await.status().as_u16()
 }
 
 fn fresh() -> &'static AppState {
@@ -125,7 +125,7 @@ async fn the_set_policy_route_needs_all_of_its_queries() {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_madmin_paths_are_gone() {
     for (method, uri) in OLD_PATHS {
-        let status = send(adminRoutes(app(), true), method, uri).await.status().as_u16();
+        let status = send(adminRoutes(app()), method, uri).await.status().as_u16();
         assert_eq!(status, 404, "{method} {uri}");
     }
 }
@@ -134,7 +134,7 @@ async fn the_madmin_paths_are_gone() {
 async fn without_an_object_layer_the_reply_is_the_json_error() {
     for state in [app(), fresh()] {
         for (method, path) in ROUTES {
-            let resp = send(adminRoutes(state, true), method, &format!("{BASE}{path}")).await;
+            let resp = send(adminRoutes(state), method, &format!("{BASE}{path}")).await;
             assert_eq!(resp.status().as_u16(), 503, "{method} {path}");
             assert_eq!(resp.headers().get("content-type").and_then(|v| v.to_str().ok()), Some("application/json"), "{method} {path}");
             assert!(resp.headers().contains_key("x-amz-request-id"), "{method} {path}: standard headers");

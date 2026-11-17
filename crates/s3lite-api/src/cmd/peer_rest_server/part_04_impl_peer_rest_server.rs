@@ -9,7 +9,6 @@ use std::sync::atomic::Ordering;
 use tokio::sync::mpsc;
 use s3lite_ctx::Ctx;
 use s3lite_kernel::domain::kernel::gojson;
-use crate::vendor::net_http::Request;
 use crate::madmin;
 use crate::madmin::logger::log;
 use crate::internal::bucket::bandwidth;

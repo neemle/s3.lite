@@ -1,14 +1,10 @@
-//! Route tables for the surfaces whose handlers are still written against the net/http-style shim (admin, STS, KMS).
-//!
-//! A table keeps the registration order and the matching rules of the old mux routers (method, path template, query
-//! patterns, matcher functions: the first route that matches wins) but is served by axum: one axum route per path, a
-//! dispatcher that picks the entry, and the shim handler runs through `serve_shim`. Compression is a tower layer on the
-//! paths that may be compressed. A handler that is ported to axum types gets its own axum route and leaves the table.
+//! Route tables of the admin-class surfaces (the `/api/v1` families, STS): a table keeps the registration order and the
+//! matching rules (method, path template, query patterns with captures, matcher functions: the first route that matches wins)
+//! and is served by axum: one axum route per path and a dispatcher that picks the entry. Compression is a tower layer on the
+//! paths that may be compressed.
 use super::trace::{TraceCfg, traced};
 use super::RestReq;
-use crate::internal::http::serve_shim;
 use s3lite_types::reloc::api_errors::APIError;
-use crate::vendor::net_http::HandlerFunc;
 use axum::extract::{RawPathParams, Request, State};
 use axum::response::{IntoResponse, Response};
 use http::{HeaderMap, Method, Uri};
@@ -43,7 +39,6 @@ pub struct Entry {
     path: String,
     queries: Vec<QueryPattern>,
     matchers: Vec<Matcher>,
-    handler: Option<HandlerFunc>,
     native: Option<Native>,
     compress: bool,
 }
@@ -71,11 +66,6 @@ impl Entry {
     /// Adds a condition on the request head.
     pub fn matcher(&mut self, f: impl Fn(&RouteReq) -> bool + Send + Sync + 'static) -> &mut Entry {
         self.matchers.push(Arc::new(f));
-        self
-    }
-
-    pub fn handler(&mut self, h: HandlerFunc) -> &mut Entry {
-        self.handler = Some(h);
         self
     }
 
@@ -112,8 +102,6 @@ impl Entry {
 pub struct RouteTable {
     prefix: String,
     entries: Vec<Entry>,
-    not_found: Option<HandlerFunc>,
-    method_not_allowed: Option<HandlerFunc>,
     trace: Option<TraceCfg>,
 }
 
@@ -123,37 +111,18 @@ fn decoded_query(uri: &Uri) -> Vec<(String, String)> {
 
 impl RouteTable {
     pub fn new(prefix: &str) -> RouteTable {
-        RouteTable { prefix: prefix.to_string(), entries: Vec::new(), not_found: None, method_not_allowed: None, trace: None }
+        RouteTable { prefix: prefix.to_string(), entries: Vec::new(), trace: None }
     }
 
     /// A new route for the methods and the path (below the prefix; `{name}` is a path variable, `{name:.*}` the rest).
     pub fn route(&mut self, methods: &[Method], path: &str) -> &mut Entry {
-        self.entries.push(Entry { methods: methods.to_vec(), path: path.to_string(), queries: Vec::new(), matchers: Vec::new(), handler: None, native: None, compress: true });
+        self.entries.push(Entry { methods: methods.to_vec(), path: path.to_string(), queries: Vec::new(), matchers: Vec::new(), native: None, compress: true });
         self.entries.last_mut().expect("just pushed")
     }
 
-    /// Traces (and counts) the calls of the native handlers; the shim handlers trace themselves.
+    /// Traces (and counts) the calls of the handlers.
     pub fn traced(&mut self, cfg: TraceCfg) {
         self.trace = Some(cfg);
-    }
-
-    /// The handler for a path no route serves.
-    pub fn not_found(&mut self, h: HandlerFunc) {
-        self.not_found = Some(h);
-    }
-
-    /// The handler for a path that is served for other methods.
-    pub fn method_not_allowed(&mut self, h: HandlerFunc) {
-        self.method_not_allowed = Some(h);
-    }
-
-    /// Wraps every handler (the middleware of the surface).
-    pub fn wrap_all(&mut self, wrap: impl Fn(HandlerFunc) -> HandlerFunc) {
-        for e in &mut self.entries {
-            e.handler = e.handler.take().map(&wrap);
-        }
-        self.not_found = self.not_found.take().map(&wrap);
-        self.method_not_allowed = self.method_not_allowed.take().map(&wrap);
     }
 
     /// What the table claims, for a surface that shares its path space with another (the routes have literal paths).
@@ -172,25 +141,18 @@ impl RouteTable {
 
     /// The axum router of the table, with the reply for a path no route has.
     pub fn into_router(self) -> axum::Router {
-        let missing = self.missing_group();
-        self.into_routes().fallback(move |req: Request| async move { dispatch_missing(&missing, req).await })
-    }
-
-    fn missing_group(&self) -> Arc<Group> {
-        Arc::new(Group { entries: Vec::new(), not_found: self.not_found.clone(), method_not_allowed: self.method_not_allowed.clone(), trace: self.trace })
+        self.into_routes().fallback(dispatch_missing)
     }
 
     /// The axum router of the routes only (to be merged into a router that has the fallback).
     pub fn into_routes(self) -> axum::Router {
-        let RouteTable { prefix: _, entries: _, not_found, method_not_allowed, trace } = &self;
-        let trace = *trace;
-        let (not_found, method_not_allowed) = (not_found.clone(), method_not_allowed.clone());
+        let trace = self.trace;
         let paths: Vec<Vec<String>> = self.entries.iter().map(|e| self.axum_paths(&e.path)).collect();
         let groups = group_by_path(self.entries, paths);
         let mut router = axum::Router::new();
         for (path, entries) in groups {
             let compress = entries.iter().all(|e| e.compress);
-            let group = Arc::new(Group { entries, not_found: not_found.clone(), method_not_allowed: method_not_allowed.clone(), trace });
+            let group = Arc::new(Group { entries, trace });
             let route = axum::routing::any(dispatch).with_state(group);
             router = router.route(&path, if compress { route.layer(compression()) } else { route });
         }
@@ -233,7 +195,6 @@ impl Entry {
             path: self.path.clone(),
             queries: self.queries.iter().map(|q| QueryPattern { key: q.key.clone(), value: q.value.clone(), capture: q.capture.clone() }).collect(),
             matchers: self.matchers.clone(),
-            handler: self.handler.clone(),
             native: self.native.clone(),
             compress: self.compress,
         }
@@ -247,17 +208,12 @@ fn compression() -> CompressionLayer<impl Predicate> {
 
 struct Group {
     entries: Vec<Entry>,
-    not_found: Option<HandlerFunc>,
-    method_not_allowed: Option<HandlerFunc>,
     trace: Option<TraceCfg>,
 }
 
 /// A request for a path no route has.
-async fn dispatch_missing(group: &Group, req: Request) -> Response {
-    match &group.not_found {
-        Some(h) => serve_shim(h.clone(), HashMap::new(), req).await,
-        None => missing_reply(false, &req),
-    }
+async fn dispatch_missing(req: Request) -> Response {
+    missing_reply(false, &req)
 }
 
 async fn dispatch(State(group): State<Arc<Group>>, params: RawPathParams, req: Request) -> Response {
@@ -275,14 +231,8 @@ async fn dispatch(State(group): State<Arc<Group>>, params: RawPathParams, req: R
                 None => run(req).await,
             };
         }
-        let Some(handler) = &e.handler else { continue };
-        return serve_shim(handler.clone(), vars, req).await;
     }
-    let fallback = if methodMismatch { &group.method_not_allowed } else { &group.not_found };
-    match fallback {
-        Some(h) => serve_shim(h.clone(), HashMap::new(), req).await,
-        None => missing_reply(methodMismatch, &req),
-    }
+    missing_reply(methodMismatch, &req)
 }
 
 /// The JSON error of a request no route serves: 405 when the path is served for other methods, else 404.

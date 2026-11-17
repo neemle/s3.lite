@@ -6,7 +6,6 @@ use std::sync::LazyLock;
 use futures::FutureExt;
 use std::sync::atomic::Ordering;
 use tokio::sync::mpsc;
-use crate::vendor::net_http::Request;
 use crate::madmin;
 use crate::madmin::logger::log;
 use crate::internal::bucket::bandwidth;
@@ -26,7 +25,7 @@ use super::*;
 
 
 
- // net/http (http.Request); w is `&mut dyn xhttp::ResponseWriter`
+
 
 
 

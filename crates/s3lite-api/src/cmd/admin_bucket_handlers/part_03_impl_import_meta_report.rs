@@ -4,7 +4,6 @@ use crate::prelude::*;
 use std::io::{Read, Write};
 use base64::Engine as _;
 use tokio::sync::mpsc;
-use crate::vendor::net_http::Request;
 use crate::kms_go::kes;
 use crate::madmin;
 use crate::s3_client::pkg::tags;

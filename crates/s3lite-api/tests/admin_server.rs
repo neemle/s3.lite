@@ -26,7 +26,7 @@ async fn send(router: axum::Router, method: &str, uri: &str) -> axum::response::
 }
 
 async fn status(app: &'static AppState, method: &str, uri: &str) -> u16 {
-    send(adminRoutes(app, true), method, uri).await.status().as_u16()
+    send(adminRoutes(app), method, uri).await.status().as_u16()
 }
 
 /// The JSON of a reply and its content type.
@@ -130,7 +130,7 @@ async fn the_lock_routes_need_a_distributed_setup() {
 async fn without_object_layer_the_reply_is_the_json_not_initialized_error() {
     let st = fresh(true);
     for (m, path) in ROUTES.iter().filter(|(_, path)| !checks_credentials_first(path)) {
-        let resp = send(adminRoutes(st, true), m, &format!("{A}{path}")).await;
+        let resp = send(adminRoutes(st), m, &format!("{A}{path}")).await;
         assert!(resp.headers().contains_key("x-amz-request-id"), "{path}: standard headers");
         let (code, content_type, body) = json_of(resp).await;
         assert_eq!(code, 503, "{m} {path}");
@@ -143,7 +143,7 @@ async fn without_object_layer_the_reply_is_the_json_not_initialized_error() {
 async fn calls_without_credentials_answer_a_json_error() {
     let st = fresh(true);
     for (m, path) in ROUTES.iter().filter(|(_, path)| checks_credentials_first(path)) {
-        let (code, content_type, body) = json_of(send(adminRoutes(st, true), m, &format!("{A}{path}")).await).await;
+        let (code, content_type, body) = json_of(send(adminRoutes(st), m, &format!("{A}{path}")).await).await;
         assert!((400..500).contains(&code), "{m} {path}: {code}");
         assert_eq!(content_type.as_deref(), Some("application/json"), "{path}");
         assert!(body["error"].as_str().is_some_and(|e| !e.contains("Server not initialized")), "{path}: {body}");

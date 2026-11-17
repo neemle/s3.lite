@@ -109,6 +109,7 @@ pub mod peer_s3_server;
 pub use peer_s3_server::*;
 pub mod rebalance_admin;
 pub mod api_v1;
+pub use api_v1::adminRoutes;
 pub mod rest_kit;
 pub use rebalance_admin::*;
 pub mod routers;

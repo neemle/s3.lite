@@ -18,7 +18,7 @@ async fn send(router: axum::Router, method: &str, uri: &str) -> axum::response::
 }
 
 async fn status(app: &'static AppState, method: &str, uri: &str) -> u16 {
-    send(adminRoutes(app, true), method, uri).await.status().as_u16()
+    send(adminRoutes(app), method, uri).await.status().as_u16()
 }
 
 const A: &str = "/api/v1/site-replication";
@@ -90,7 +90,7 @@ async fn the_peer_to_peer_madmin_routes_are_gone() {
 async fn without_object_layer_the_reply_is_the_json_not_initialized_error() {
     let st = fresh();
     for (m, uri) in routes() {
-        let resp = send(adminRoutes(st, true), m, &uri).await;
+        let resp = send(adminRoutes(st), m, &uri).await;
         assert_eq!(resp.status().as_u16(), 503, "{m} {uri}");
         assert_eq!(resp.headers().get("content-type").map(|v| v.to_str().unwrap()), Some("application/json"), "{uri}");
         assert!(resp.headers().contains_key("x-amz-request-id"), "{uri}: standard headers");
@@ -140,7 +140,7 @@ async fn grpc(app: &'static AppState, path: &str, headers: &[(&str, &str)]) -> a
         req = req.header(*k, *v);
     }
     // an empty message: the flag byte and a zero length
-    adminRoutes(app, true).oneshot(req.body(Body::from(vec![0u8; 5])).unwrap()).await.unwrap()
+    adminRoutes(app).oneshot(req.body(Body::from(vec![0u8; 5])).unwrap()).await.unwrap()
 }
 
 fn grpc_status(resp: &axum::response::Response) -> String {

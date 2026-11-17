@@ -16,8 +16,13 @@ pub use site_rpc::{SiteRpc, actionOf, siteRpcRoutes, statusOf};
 /// The path prefix of the API.
 pub const apiV1Prefix: &str = "/api/v1";
 
+/// The admin surface: the API routes and the site replication service; a path nobody serves answers the JSON 404.
+pub fn adminRoutes(app: &'static super::AppState) -> axum::Router {
+    apiV1Routes(app).merge(siteRpcRoutes(app))
+}
+
 /// The router of the API: the route tables of all families, traced and compressed.
-pub fn apiV1Routes(app: &'static super::AppState) -> axum::Router {
+fn apiV1Routes(app: &'static super::AppState) -> axum::Router {
     let mut table = RouteTable::new(apiV1Prefix);
     server::register(&mut table, app);
     config::register(&mut table, app);
@@ -26,5 +31,5 @@ pub fn apiV1Routes(app: &'static super::AppState) -> axum::Router {
     kms::register(&mut table, app);
     site::register(&mut table, app);
     table.traced(rest_kit::TraceCfg { app, internode: false });
-    table.into_routes()
+    table.into_router()
 }

@@ -13,9 +13,7 @@ use s3lite_tlskit::{ClientHelloInfo, ServerTlsConfig, TlsConnInfo};
 use crate::vendor::net_http as nh;
 use s3lite_urlkit as nu;
 
-mod bridge;
 mod surface;
-pub use bridge::serve_shim;
 pub use surface::{ClaimFn, ConnMeta, Surface, SurfaceGate};
 use surface::{SurfaceCall, serve_surface, surface_for};
 

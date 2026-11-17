@@ -65,14 +65,6 @@ impl ConnMeta {
         ConnMeta { remote: String::new(), tls: None, conn_ctx: Ctx::background(), req_ctx: Ctx::background(), upgrade: Arc::default(), h2: false }
     }
 
-    pub(super) fn upgrade_slot(&self) -> Arc<parking_lot::Mutex<Option<tokio::sync::oneshot::Sender<nh::UpgradedConn>>>> {
-        self.upgrade.clone()
-    }
-
-    pub(super) fn is_h2(&self) -> bool {
-        self.h2
-    }
-
     /// Arms the protocol switch: the handler answers `101 Switching Protocols`; once the reply is out the returned
     /// receiver yields the raw connection. HTTP/2 connections cannot be switched.
     pub fn take_upgrade(&self) -> Result<tokio::sync::oneshot::Receiver<nh::UpgradedConn>> {

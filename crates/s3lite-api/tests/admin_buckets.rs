@@ -47,7 +47,7 @@ fn fresh() -> &'static AppState {
 
 async fn send(app: &'static AppState, method: &str, uri: &str) -> axum::response::Response {
     let req = http::Request::builder().method(method).uri(uri).body(Body::empty()).unwrap();
-    adminRoutes(app, true).oneshot(req).await.unwrap()
+    adminRoutes(app).oneshot(req).await.unwrap()
 }
 
 async fn status(method: &str, uri: &str) -> u16 {
