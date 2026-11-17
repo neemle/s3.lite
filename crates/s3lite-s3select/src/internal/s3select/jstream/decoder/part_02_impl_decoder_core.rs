@@ -9,6 +9,17 @@ use crossbeam_channel::{bounded, Receiver, Sender};
 use parking_lot::Mutex as PMutex;
 use super::*;
 
+// what `any` decodes: the value, its type and the error if there is one
+type AnyValue = (serde_json::Value, ValueType, Option<Error>);
+
+// the states of the string scanner (Go's scan / scan_esc / scan_u labels)
+enum StringState {
+    Scan,
+    ScanEsc,
+    ScanU,
+    Done,
+}
+
 impl decoderCore {
     /// Decode parses the JSON-encoded data and returns an interface value
     pub fn decode(&mut self) {
@@ -55,82 +66,62 @@ impl decoderCore {
 
     /// any used to decode any valid JSON value, and returns an
     /// interface{} that holds the actual data
-    pub fn any(&mut self) -> (serde_json::Value, ValueType, Option<Error>) {
-        let mut c = self.cur();
-
-        match c {
+    pub fn any(&mut self) -> AnyValue {
+        match self.cur() {
             b'"' => {
                 let (i, err) = self.string();
                 (serde_json::Value::String(i), String, err)
             }
-            b'0' | b'1' | b'2' | b'3' | b'4' | b'5' | b'6' | b'7' | b'8' | b'9' => {
+            b'0'..=b'9' => {
                 let (i, err) = self.number();
                 (numValue(i), Number, err)
             }
-            b'-' => {
-                c = self.next();
-                if !(b'0'..=b'9').contains(&c) {
-                    return (serde_json::Value::Null, Unknown, Some(self.mkError(ErrSyntax, Some("in negative numeric literal"))));
-                }
-                let (n, err) = self.number();
-                if let Some(err) = err {
-                    return (serde_json::Value::Null, Unknown, Some(err));
-                }
-                (numValue(-n), Number, None)
-            }
-            b'f' => {
-                if self.remaining() < 4 {
-                    return (serde_json::Value::Null, Unknown, Some(self.mkError(ErrUnexpectedEOF, None)));
-                }
-                //nolint:gocritic
-                if self.next() == b'a' && self.next() == b'l' && self.next() == b's' && self.next() == b'e' {
-                    return (serde_json::Value::Bool(false), Boolean, None);
-                }
-                (serde_json::Value::Null, Unknown, Some(self.mkError(ErrSyntax, Some("in literal false"))))
-            }
-            b't' => {
-                if self.remaining() < 3 {
-                    return (serde_json::Value::Null, Unknown, Some(self.mkError(ErrUnexpectedEOF, None)));
-                }
-                //nolint:gocritic
-                if self.next() == b'r' && self.next() == b'u' && self.next() == b'e' {
-                    return (serde_json::Value::Bool(true), Boolean, None);
-                }
-                (serde_json::Value::Null, Unknown, Some(self.mkError(ErrSyntax, Some("in literal true"))))
-            }
-            b'n' => {
-                if self.remaining() < 3 {
-                    return (serde_json::Value::Null, Unknown, Some(self.mkError(ErrUnexpectedEOF, None)));
-                }
-                //nolint:gocritic
-                if self.next() == b'u' && self.next() == b'l' && self.next() == b'l' {
-                    return (serde_json::Value::Null, Null, None);
-                }
-                (serde_json::Value::Null, Unknown, Some(self.mkError(ErrSyntax, Some("in literal null"))))
-            }
+            b'-' => self.negativeNumber(),
+            b'f' => self.literal(b"alse", serde_json::Value::Bool(false), Boolean, "in literal false"),
+            b't' => self.literal(b"rue", serde_json::Value::Bool(true), Boolean, "in literal true"),
+            b'n' => self.literal(b"ull", serde_json::Value::Null, Null, "in literal null"),
             b'[' => {
                 let (i, err) = self.array();
                 (serde_json::Value::Array(i), Array, err)
             }
-            b'{' => {
-                let i: serde_json::Value;
-                let err: Option<Error>;
-                if self.objectAsKVS {
-                    let (o, e) = self.objectOrdered();
-                    i = kvsToValue(o);
-                    err = e;
-                } else {
-                    let (o, e) = self.object();
-                    i = match o {
-                        Some(m) => serde_json::Value::Object(m),
-                        None => serde_json::Value::Null,
-                    };
-                    err = e;
-                }
-                (i, Object, err)
-            }
+            b'{' => self.objectValue(),
             _ => (serde_json::Value::Null, Unknown, Some(self.mkError(ErrSyntax, Some("looking for beginning of value")))),
         }
+    }
+
+    // a number after reading `-`
+    fn negativeNumber(&mut self) -> AnyValue {
+        let c = self.next();
+        if !c.is_ascii_digit() {
+            return (serde_json::Value::Null, Unknown, Some(self.mkError(ErrSyntax, Some("in negative numeric literal"))));
+        }
+        let (n, err) = self.number();
+        if let Some(err) = err {
+            return (serde_json::Value::Null, Unknown, Some(err));
+        }
+        (numValue(-n), Number, None)
+    }
+
+    // the literal `true` / `false` / `null`: its first byte was read, `rest` are the bytes that must follow
+    fn literal(&mut self, rest: &[u8], value: serde_json::Value, t: ValueType, what: &str) -> AnyValue {
+        if self.remaining() < rest.len() as i64 {
+            return (serde_json::Value::Null, Unknown, Some(self.mkError(ErrUnexpectedEOF, None)));
+        }
+        //nolint:gocritic
+        if rest.iter().all(|&b| self.next() == b) {
+            return (value, t, None);
+        }
+        (serde_json::Value::Null, Unknown, Some(self.mkError(ErrSyntax, Some(what))))
+    }
+
+    // an object, kept in key order when the decoder decodes objects as KVS
+    fn objectValue(&mut self) -> AnyValue {
+        if self.objectAsKVS {
+            let (o, e) = self.objectOrdered();
+            return (kvsToValue(o), Object, e);
+        }
+        let (o, e) = self.object();
+        (o.map_or(serde_json::Value::Null, serde_json::Value::Object), Object, e)
     }
 
     /// string called by `any` or `object`(for map keys) after reading `"`
@@ -139,81 +130,88 @@ impl decoderCore {
         let mut c = self.next();
 
         // goto-based state machine: scan / scan_esc / scan_u
-        #[derive(PartialEq)]
-        enum St {
-            Scan,
-            ScanEsc,
-            ScanU,
-        }
-        let mut st = St::Scan;
+        let mut st = StringState::Scan;
         loop {
-            match st {
-                St::Scan => {
-                    if c == b'"' {
-                        return (crate::internal::s3select::rawbytes::bytes_to_string(self.scratch.bytes()), None);
-                    } else if c == b'\\' {
-                        c = self.next();
-                        st = St::ScanEsc;
-                    } else if c < 0x20 {
-                        return (std::string::String::new(), Some(self.mkError(ErrSyntax, Some("in string literal"))));
-                    } else {
-                        // Coerce to well-formed UTF-8.
-                        self.scratch.add(c);
-                        if self.remaining() == 0 {
-                            return (std::string::String::new(), Some(self.mkError(ErrSyntax, Some("in string literal"))));
-                        }
-                        c = self.next();
-                    }
+            let step = match st {
+                StringState::Scan => self.scanStringChar(&mut c),
+                StringState::ScanEsc => self.scanStringEscape(&mut c),
+                StringState::ScanU => self.scanStringUnicode(&mut c),
+                StringState::Done => {
+                    return (crate::internal::s3select::rawbytes::bytes_to_string(self.scratch.bytes()), None);
                 }
-                St::ScanEsc => {
-                    match c {
-                        b'"' | b'\\' | b'/' | b'\'' => self.scratch.add(c),
-                        b'u' => {
-                            st = St::ScanU;
-                            continue;
-                        }
-                        b'b' => self.scratch.add(0x08),
-                        b'f' => self.scratch.add(0x0c),
-                        b'n' => self.scratch.add(b'\n'),
-                        b'r' => self.scratch.add(b'\r'),
-                        b't' => self.scratch.add(b'\t'),
-                        _ => return (std::string::String::new(), Some(self.mkError(ErrSyntax, Some("in string escape code")))),
-                    }
-                    c = self.next();
-                    st = St::Scan;
-                }
-                St::ScanU => {
-                    let r = self.u4();
-                    if r < 0 {
-                        return (std::string::String::new(), Some(self.mkError(ErrSyntax, Some("in unicode escape sequence"))));
-                    }
-
-                    // check for proceeding surrogate pair
-                    c = self.next();
-                    if !(0xd800..0xe000).contains(&r) || c != b'\\' {
-                        self.scratch.addRune(r);
-                        st = St::Scan;
-                        continue;
-                    }
-                    c = self.next();
-                    if c != b'u' {
-                        self.scratch.addRune(r);
-                        st = St::ScanEsc;
-                        continue;
-                    }
-
-                    let r2 = self.u4();
-                    if r2 < 0 {
-                        return (std::string::String::new(), Some(self.mkError(ErrSyntax, Some("in unicode escape sequence"))));
-                    }
-
-                    // write surrogate pair
-                    self.scratch.addRune(utf16DecodeRune(r, r2));
-                    c = self.next();
-                    st = St::Scan;
-                }
+            };
+            match step {
+                Ok(next) => st = next,
+                Err(err) => return (std::string::String::new(), Some(err)),
             }
         }
+    }
+
+    // scan: one ordinary character of a string
+    fn scanStringChar(&mut self, c: &mut u8) -> Result<StringState> {
+        if *c == b'"' {
+            return Ok(StringState::Done);
+        }
+        if *c == b'\\' {
+            *c = self.next();
+            return Ok(StringState::ScanEsc);
+        }
+        if *c < 0x20 {
+            return Err(self.mkError(ErrSyntax, Some("in string literal")));
+        }
+        // Coerce to well-formed UTF-8.
+        self.scratch.add(*c);
+        if self.remaining() == 0 {
+            return Err(self.mkError(ErrSyntax, Some("in string literal")));
+        }
+        *c = self.next();
+        Ok(StringState::Scan)
+    }
+
+    // scan_esc: the character after a backslash
+    fn scanStringEscape(&mut self, c: &mut u8) -> Result<StringState> {
+        match *c {
+            b'"' | b'\\' | b'/' | b'\'' => self.scratch.add(*c),
+            b'u' => return Ok(StringState::ScanU),
+            b'b' => self.scratch.add(0x08),
+            b'f' => self.scratch.add(0x0c),
+            b'n' => self.scratch.add(b'\n'),
+            b'r' => self.scratch.add(b'\r'),
+            b't' => self.scratch.add(b'\t'),
+            _ => return Err(self.mkError(ErrSyntax, Some("in string escape code"))),
+        }
+        *c = self.next();
+        Ok(StringState::Scan)
+    }
+
+    // scan_u: the four hex digits of a \u escape, joined with a following \u escape when they form a surrogate pair
+    fn scanStringUnicode(&mut self, c: &mut u8) -> Result<StringState> {
+        let r = self.u4();
+        if r < 0 {
+            return Err(self.mkError(ErrSyntax, Some("in unicode escape sequence")));
+        }
+
+        // check for proceeding surrogate pair
+        *c = self.next();
+        if !(0xd800..0xe000).contains(&r) || *c != b'\\' {
+            self.scratch.addRune(r);
+            return Ok(StringState::Scan);
+        }
+        *c = self.next();
+        if *c != b'u' {
+            self.scratch.addRune(r);
+            return Ok(StringState::ScanEsc);
+        }
+
+        let r2 = self.u4();
+        if r2 < 0 {
+            return Err(self.mkError(ErrSyntax, Some("in unicode escape sequence")));
+        }
+
+        // write surrogate pair
+        self.scratch.addRune(utf16DecodeRune(r, r2));
+        *c = self.next();
+        Ok(StringState::Scan)
     }
 
     /// u4 reads four bytes following a \u escape
@@ -241,78 +239,106 @@ impl decoderCore {
         self.scratch.reset();
 
         let mut c = self.cur();
-        let mut n: f64 = 0.0;
-        let mut isFloat = false;
-
-        // digits first
-        if c == b'0' {
-            self.scratch.add(c);
-            c = self.next();
-        } else if (b'1'..=b'9').contains(&c) {
-            while (b'0'..=b'9').contains(&c) {
-                n = 10.0 * n + (c - b'0') as f64;
-                self.scratch.add(c);
-                c = self.next();
-            }
-        }
-
-        // . followed by 1 or more digits
-        if c == b'.' {
-            isFloat = true;
-            self.scratch.add(c);
-
-            // first char following must be digit
-            c = self.next();
-            if !(b'0'..=b'9').contains(&c) {
-                return (0.0, Some(self.mkError(ErrSyntax, Some("after decimal point in numeric literal"))));
-            }
-            self.scratch.add(c);
-
-            loop {
-                if self.remaining() == 0 {
-                    return (0.0, Some(self.mkError(ErrUnexpectedEOF, None)));
-                }
-                c = self.next();
-                if !(b'0'..=b'9').contains(&c) {
-                    break;
-                }
-                self.scratch.add(c);
-            }
-        }
-
-        // e or E followed by an optional - or + and
-        // 1 or more digits.
-        if c == b'e' || c == b'E' {
-            isFloat = true;
-            self.scratch.add(c);
-
-            c = self.next();
-            if c == b'+' || c == b'-' {
-                self.scratch.add(c);
-                c = self.next();
-                if !(b'0'..=b'9').contains(&c) {
-                    return (0.0, Some(self.mkError(ErrSyntax, Some("in exponent of numeric literal"))));
-                }
-                self.scratch.add(c);
-            }
-            // Go: `for ; c >= '0' && c <= '9'; c = d.next() { add }` -- after a sign the first digit is added a second
-            // time (1e+5 reads as 1e+55); without a sign the loop starts at the first digit of the exponent
-            while (b'0'..=b'9').contains(&c) {
-                self.scratch.add(c);
-                c = self.next();
-            }
-        }
+        let mut n = self.numberDigits(&mut c);
+        let isFloat = match self.numberFloatParts(&mut c) {
+            Ok(isFloat) => isFloat,
+            Err(err) => return (0.0, Some(err)),
+        };
 
         if isFloat {
-            let sn = std::string::String::from_utf8_lossy(self.scratch.bytes()).into_owned();
-            match sn.parse::<f64>() {
+            match self.scratchFloat() {
                 Ok(v) => n = v,
-                Err(err) => return (0.0, Some(Error::new(err))),
+                Err(err) => return (0.0, Some(err)),
             }
         }
 
         self.back();
         (n, None)
+    }
+
+    // the leading digits of a number (without a fraction or an exponent); returns their integer value
+    fn numberDigits(&mut self, c: &mut u8) -> f64 {
+        let mut n: f64 = 0.0;
+        if *c == b'0' {
+            self.scratch.add(*c);
+            *c = self.next();
+        } else if (b'1'..=b'9').contains(c) {
+            while c.is_ascii_digit() {
+                n = 10.0 * n + (*c - b'0') as f64;
+                self.scratch.add(*c);
+                *c = self.next();
+            }
+        }
+        n
+    }
+
+    // the optional fraction and exponent of a number; whether there was one of them
+    fn numberFloatParts(&mut self, c: &mut u8) -> Result<bool> {
+        let mut isFloat = false;
+        // . followed by 1 or more digits
+        if *c == b'.' {
+            isFloat = true;
+            self.numberFraction(c)?;
+        }
+
+        // e or E followed by an optional - or + and
+        // 1 or more digits.
+        if *c == b'e' || *c == b'E' {
+            isFloat = true;
+            self.numberExponent(c)?;
+        }
+        Ok(isFloat)
+    }
+
+    // `.` and the digits after it
+    fn numberFraction(&mut self, c: &mut u8) -> Result<()> {
+        self.scratch.add(*c);
+
+        // first char following must be digit
+        *c = self.next();
+        if !c.is_ascii_digit() {
+            return Err(self.mkError(ErrSyntax, Some("after decimal point in numeric literal")));
+        }
+        self.scratch.add(*c);
+
+        loop {
+            if self.remaining() == 0 {
+                return Err(self.mkError(ErrUnexpectedEOF, None));
+            }
+            *c = self.next();
+            if !c.is_ascii_digit() {
+                return Ok(());
+            }
+            self.scratch.add(*c);
+        }
+    }
+
+    // `e` / `E`, an optional sign and the digits of the exponent
+    fn numberExponent(&mut self, c: &mut u8) -> Result<()> {
+        self.scratch.add(*c);
+
+        *c = self.next();
+        if *c == b'+' || *c == b'-' {
+            self.scratch.add(*c);
+            *c = self.next();
+            if !c.is_ascii_digit() {
+                return Err(self.mkError(ErrSyntax, Some("in exponent of numeric literal")));
+            }
+            self.scratch.add(*c);
+        }
+        // Go: `for ; c >= '0' && c <= '9'; c = d.next() { add }` -- after a sign the first digit is added a second
+        // time (1e+5 reads as 1e+55); without a sign the loop starts at the first digit of the exponent
+        while c.is_ascii_digit() {
+            self.scratch.add(*c);
+            *c = self.next();
+        }
+        Ok(())
+    }
+
+    // the number collected in the scratch buffer, parsed as a float
+    fn scratchFloat(&self) -> Result<f64> {
+        let sn = std::string::String::from_utf8_lossy(self.scratch.bytes()).into_owned();
+        sn.parse::<f64>().map_err(Error::new)
     }
 
     /// array accept valid JSON array value
@@ -322,47 +348,40 @@ impl decoderCore {
             return (Vec::new(), Some(Error::new(ErrMaxDepth)));
         }
 
-        let mut c: u8;
-        let mut err: Option<Error> = None;
         let mut array: Vec<serde_json::Value> = Vec::new();
-
-        'out: {
-            // look ahead for ] - if the array is empty.
-            c = self.skipSpaces();
-            if c == b']' {
-                break 'out;
-            }
-
-            loop {
-                // scan:
-                let (v, e) = self.emitAny();
-                if e.is_some() {
-                    err = e;
-                    break 'out;
-                }
-
-                if self.depth > self.emitDepth {
-                    // skip alloc for array if it won't be emitted
-                    array.push(v);
-                }
-
-                // next token must be ',' or ']'
-                c = self.skipSpaces();
-                match c {
-                    b',' => {
-                        self.skipSpaces();
-                        continue;
-                    }
-                    b']' => break 'out,
-                    _ => {
-                        err = Some(self.mkError(ErrSyntax, Some("after array element")));
-                        break 'out;
-                    }
-                }
-            }
-        }
+        let err = self.arrayElements(&mut array);
 
         self.depth -= 1;
         (array, err)
+    }
+
+    // the elements of an array up to the closing `]`; the error that stopped decoding, if any
+    fn arrayElements(&mut self, array: &mut Vec<serde_json::Value>) -> Option<Error> {
+        // look ahead for ] - if the array is empty.
+        if self.skipSpaces() == b']' {
+            return None;
+        }
+
+        loop {
+            // scan:
+            let (v, e) = self.emitAny();
+            if e.is_some() {
+                return e;
+            }
+
+            if self.depth > self.emitDepth {
+                // skip alloc for array if it won't be emitted
+                array.push(v);
+            }
+
+            // next token must be ',' or ']'
+            match self.skipSpaces() {
+                b',' => {
+                    self.skipSpaces();
+                }
+                b']' => return None,
+                _ => return Some(self.mkError(ErrSyntax, Some("after array element"))),
+            }
+        }
     }
 }

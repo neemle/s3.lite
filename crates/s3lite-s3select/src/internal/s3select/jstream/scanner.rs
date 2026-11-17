@@ -32,77 +32,106 @@ pub struct scanner {
 }
 
 pub fn newScanner(r: Box<dyn Read + Send>) -> scanner {
-    let end = Arc::new(AtomicI64::new(maxInt));
-    let nbuf = Arc::new(PMutex::new(vec![0u8; chunk]));
-    let readerErr: Arc<PMutex<Option<std::sync::Arc<Error>>>> = Arc::new(PMutex::new(None));
     let (fillReqTx, fillReqRx) = bounded::<()>(0);
     let (fillReadyTx, fillReadyRx) = bounded::<i64>(0);
-    let readsDone = Arc::new(AtomicI64::new(0));
+    let worker = FillWorker::new(r, fillReqRx, fillReadyTx);
     let sr = scanner {
         pos: 0,
         ipos: 0,
         ifill: 0,
-        end: end.clone(),
+        end: worker.end.clone(),
         buf: vec![0u8; chunk + 1],
-        nbuf: nbuf.clone(),
+        nbuf: worker.nbuf.clone(),
         fillReq: fillReqTx,
         fillReady: fillReadyRx,
-        readerErr: readerErr.clone(),
-        readsDone: readsDone.clone(),
+        readerErr: worker.readerErr.clone(),
+        readsDone: worker.readsDone.clone(),
         fillsRequested: 1,
         settle: false,
     };
 
-    std::thread::spawn(move || {
-        let mut r = r;
-        let mut rpos: i64 = 0; // total bytes read into buffer
-
-        // defer: atomic.StoreInt64(&sr.end, rpos); close(sr.fillReady) -- fillReadyTx drops on return
-        let fillReadyTx = fillReadyTx;
-
-        while fillReqRx.recv().is_ok() {
-            loop {
-                // scan:
-                let res = {
-                    let mut nb = nbuf.lock();
-                    r.read(&mut nb[..])
-                };
-                match res {
-                    Ok(0) => {
-                        // reader is exhausted (io.EOF)
-                        end.store(rpos, Ordering::SeqCst);
-                        readsDone.fetch_add(1, Ordering::SeqCst);
-                        return;
-                    }
-                    Ok(n) => {
-                        rpos += n as i64;
-                        readsDone.fetch_add(1, Ordering::SeqCst);
-                        if fillReadyTx.send(n as i64).is_err() {
-                            end.store(rpos, Ordering::SeqCst);
-                            return;
-                        }
-                        break;
-                    }
-                    Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {
-                        // no data and no error, retry fill
-                        continue;
-                    }
-                    Err(e) => {
-                        // unexpected reader error
-                        *readerErr.lock() = Some(std::sync::Arc::new(Error::new(e)));
-                        end.store(rpos, Ordering::SeqCst);
-                        readsDone.fetch_add(1, Ordering::SeqCst);
-                        return;
-                    }
-                }
-            }
-        }
-        end.store(rpos, Ordering::SeqCst);
-    });
+    std::thread::spawn(move || worker.run());
 
     let _ = sr.fillReq.send(()); // initial fill
 
     sr
+}
+
+// the fill goroutine: reads the underlying reader into `nbuf` whenever a fill is requested
+struct FillWorker {
+    r: Box<dyn Read + Send>,
+    nbuf: Arc<PMutex<Vec<u8>>>,
+    readerErr: Arc<PMutex<Option<std::sync::Arc<Error>>>>,
+    end: Arc<AtomicI64>,
+    readsDone: Arc<AtomicI64>,
+    fillReqRx: Receiver<()>,
+    fillReadyTx: Sender<i64>,
+}
+
+impl FillWorker {
+    fn new(r: Box<dyn Read + Send>, fillReqRx: Receiver<()>, fillReadyTx: Sender<i64>) -> FillWorker {
+        FillWorker {
+            r,
+            nbuf: Arc::new(PMutex::new(vec![0u8; chunk])),
+            readerErr: Arc::new(PMutex::new(None)),
+            end: Arc::new(AtomicI64::new(maxInt)),
+            readsDone: Arc::new(AtomicI64::new(0)),
+            fillReqRx,
+            fillReadyTx,
+        }
+    }
+
+    // defer: atomic.StoreInt64(&sr.end, rpos); close(sr.fillReady) -- fillReadyTx drops on return
+    fn run(mut self) {
+        let mut rpos: i64 = 0; // total bytes read into buffer
+        while self.fillReqRx.recv().is_ok() {
+            if !self.fill(&mut rpos) {
+                return;
+            }
+        }
+        self.end.store(rpos, Ordering::SeqCst);
+    }
+
+    // serves one fill request; false when no further fills can follow (end of input, error or no reader of the data)
+    fn fill(&mut self, rpos: &mut i64) -> bool {
+        loop {
+            // scan:
+            let res = {
+                let mut nb = self.nbuf.lock();
+                self.r.read(&mut nb[..])
+            };
+            match res {
+                // reader is exhausted (io.EOF)
+                Ok(0) => return self.stop(*rpos),
+                Ok(n) => return self.blockReady(n, rpos),
+                // no data and no error, retry fill
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(e) => {
+                    // unexpected reader error
+                    *self.readerErr.lock() = Some(std::sync::Arc::new(Error::new(e)));
+                    return self.stop(*rpos);
+                }
+            }
+        }
+    }
+
+    // the read is over: record where the input ends; always false (stop serving fills)
+    fn stop(&self, rpos: i64) -> bool {
+        self.end.store(rpos, Ordering::SeqCst);
+        self.readsDone.fetch_add(1, Ordering::SeqCst);
+        false
+    }
+
+    // `n` bytes were read into `nbuf`: tell the scanner; false when nobody listens any more
+    fn blockReady(&self, n: usize, rpos: &mut i64) -> bool {
+        *rpos += n as i64;
+        self.readsDone.fetch_add(1, Ordering::SeqCst);
+        if self.fillReadyTx.send(n as i64).is_err() {
+            self.end.store(*rpos, Ordering::SeqCst);
+            return false;
+        }
+        true
+    }
 }
 
 impl scanner {
@@ -139,18 +168,23 @@ impl scanner {
             }
             self.ipos = 1; // move to beginning of internal buffer
 
-            // request next fill to be prepared
-            if self.end.load(Ordering::SeqCst) == maxInt {
-                let _ = self.fillReq.send(());
-                self.fillsRequested += 1;
-                if self.settle {
-                    self.settleFill();
-                }
-            }
+            self.requestNextFill();
         }
 
         self.pos += 1;
         self.buf[self.ipos as usize]
+    }
+
+    // request next fill to be prepared
+    fn requestNextFill(&mut self) {
+        if self.end.load(Ordering::SeqCst) != maxInt {
+            return;
+        }
+        let _ = self.fillReq.send(());
+        self.fillsRequested += 1;
+        if self.settle {
+            self.settleFill();
+        }
     }
 
     /// settleFill gives the fill thread the moment Go's scheduler gives its fill goroutine: the unbuffered `fillReq` send blocks the

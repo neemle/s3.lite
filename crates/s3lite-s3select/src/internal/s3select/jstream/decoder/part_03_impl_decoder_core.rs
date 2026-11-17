@@ -18,94 +18,13 @@ impl decoderCore {
             return (None, Some(Error::new(ErrMaxDepth)));
         }
 
-        let mut c: u8;
-        let mut k: std::string::String;
-        let mut v: serde_json::Value;
-        let mut t: ValueType;
-        let mut err: Option<Error> = None;
-        let mut obj: Option<serde_json::Map<std::string::String, serde_json::Value>> = None;
-
         // skip allocating map if it will not be emitted
-        if self.depth > self.emitDepth {
-            obj = Some(serde_json::Map::new());
-        }
-
-        'out: {
-            // if the object has no keys
-            c = self.skipSpaces();
-            if c == b'}' {
-                break 'out;
+        let mut obj = (self.depth > self.emitDepth).then(serde_json::Map::new);
+        let err = self.objectMembers(|k, v| {
+            if let Some(obj) = obj.as_mut() {
+                obj.insert(k, v);
             }
-
-            'scan: loop {
-                let offset = self.pos - 1;
-
-                // read string key
-                if c != b'"' {
-                    err = Some(self.mkError(ErrSyntax, Some("looking for beginning of object key string")));
-                    break;
-                }
-                let (kk, e) = self.string();
-                k = kk;
-                if e.is_some() {
-                    err = e;
-                    break;
-                }
-
-                // read colon before value
-                c = self.skipSpaces();
-                if c != b':' {
-                    err = Some(self.mkError(ErrSyntax, Some("after object key")));
-                    break;
-                }
-
-                // read value
-                self.skipSpaces();
-                if self.emitKV {
-                    let (vv, tt, e) = self.any();
-                    v = vv;
-                    t = tt;
-                    if e.is_some() {
-                        err = e;
-                        break;
-                    }
-                    if self.willEmit() {
-                        let _ = self.metaCh.send(Box::new(MetaValue {
-                            Offset: offset as isize,
-                            Length: (self.pos - offset) as isize,
-                            Depth: self.depth,
-                            Value: serde_json::json!({"key": k.clone(), "value": v.clone()}), // KV{k, v}
-                            ValueType: t,
-                        }));
-                    }
-                } else {
-                    let (vv, e) = self.emitAny();
-                    v = vv;
-                    if e.is_some() {
-                        err = e;
-                        break;
-                    }
-                }
-
-                if let Some(obj) = obj.as_mut() {
-                    obj.insert(k, v);
-                }
-
-                // next token must be ',' or '}'
-                c = self.skipSpaces();
-                match c {
-                    b'}' => break 'out,
-                    b',' => {
-                        c = self.skipSpaces();
-                        continue 'scan;
-                    }
-                    _ => {
-                        err = Some(self.mkError(ErrSyntax, Some("after object key:value pair")));
-                        break 'out;
-                    }
-                }
-            }
-        }
+        });
 
         self.depth -= 1;
         (obj, err)
@@ -118,97 +37,91 @@ impl decoderCore {
             return (None, Some(Error::new(ErrMaxDepth)));
         }
 
-        let mut c: u8;
-        let mut k: std::string::String;
-        let mut v: serde_json::Value;
-        let mut t: ValueType;
-        let mut err: Option<Error> = None;
-        let mut obj: Option<KVS> = None;
-
         // skip allocating map if it will not be emitted
-        if self.depth > self.emitDepth {
-            obj = Some(KVS(Vec::new()));
-        }
-
-        'out: {
-            // if the object has no keys
-            c = self.skipSpaces();
-            if c == b'}' {
-                break 'out;
+        let mut obj = (self.depth > self.emitDepth).then(|| KVS(Vec::new()));
+        let err = self.objectMembers(|k, v| {
+            if let Some(obj) = obj.as_mut() {
+                obj.0.push(KV { Key: k, Value: v });
             }
-
-            'scan: loop {
-                let offset = self.pos - 1;
-
-                // read string key
-                if c != b'"' {
-                    err = Some(self.mkError(ErrSyntax, Some("looking for beginning of object key string")));
-                    break;
-                }
-                let (kk, e) = self.string();
-                k = kk;
-                if e.is_some() {
-                    err = e;
-                    break;
-                }
-
-                // read colon before value
-                c = self.skipSpaces();
-                if c != b':' {
-                    err = Some(self.mkError(ErrSyntax, Some("after object key")));
-                    break;
-                }
-
-                // read value
-                self.skipSpaces();
-                if self.emitKV {
-                    let (vv, tt, e) = self.any();
-                    v = vv;
-                    t = tt;
-                    if e.is_some() {
-                        err = e;
-                        break;
-                    }
-                    if self.willEmit() {
-                        let _ = self.metaCh.send(Box::new(MetaValue {
-                            Offset: offset as isize,
-                            Length: (self.pos - offset) as isize,
-                            Depth: self.depth,
-                            Value: serde_json::json!({"key": k.clone(), "value": v.clone()}), // KV{k, v}
-                            ValueType: t,
-                        }));
-                    }
-                } else {
-                    let (vv, e) = self.emitAny();
-                    v = vv;
-                    if e.is_some() {
-                        err = e;
-                        break;
-                    }
-                }
-
-                if let Some(obj) = obj.as_mut() {
-                    obj.0.push(KV { Key: k, Value: v });
-                }
-
-                // next token must be ',' or '}'
-                c = self.skipSpaces();
-                match c {
-                    b'}' => break 'out,
-                    b',' => {
-                        c = self.skipSpaces();
-                        continue 'scan;
-                    }
-                    _ => {
-                        err = Some(self.mkError(ErrSyntax, Some("after object key:value pair")));
-                        break 'out;
-                    }
-                }
-            }
-        }
+        });
 
         self.depth -= 1;
         (obj, err)
+    }
+
+    // the key:value pairs of an object up to the closing `}`, each handed to `insert`;
+    // the error that stopped decoding, if any
+    fn objectMembers(&mut self, mut insert: impl FnMut(std::string::String, serde_json::Value)) -> Option<Error> {
+        // if the object has no keys
+        let mut c = self.skipSpaces();
+        if c == b'}' {
+            return None;
+        }
+
+        loop {
+            let (k, v) = match self.objectMember(c) {
+                Ok(member) => member,
+                Err(err) => return Some(err),
+            };
+            insert(k, v);
+
+            // next token must be ',' or '}'
+            match self.skipSpaces() {
+                b'}' => return None,
+                b',' => c = self.skipSpaces(),
+                _ => return Some(self.mkError(ErrSyntax, Some("after object key:value pair"))),
+            }
+        }
+    }
+
+    // one key:value pair; `c` is the first character of the key
+    fn objectMember(&mut self, c: u8) -> Result<(std::string::String, serde_json::Value)> {
+        let offset = self.pos - 1;
+
+        // read string key
+        if c != b'"' {
+            return Err(self.mkError(ErrSyntax, Some("looking for beginning of object key string")));
+        }
+        let (k, e) = self.string();
+        if let Some(e) = e {
+            return Err(e);
+        }
+
+        // read colon before value
+        if self.skipSpaces() != b':' {
+            return Err(self.mkError(ErrSyntax, Some("after object key")));
+        }
+
+        // read value
+        self.skipSpaces();
+        let v = if self.emitKV {
+            self.emitKeyValue(&k, offset)?
+        } else {
+            let (v, e) = self.emitAny();
+            if let Some(e) = e {
+                return Err(e);
+            }
+            v
+        };
+        Ok((k, v))
+    }
+
+    // decodes the value of key `k` and emits the pair (KV{k, v}) when the depth asks for it
+    fn emitKeyValue(&mut self, k: &str, offset: i64) -> Result<serde_json::Value> {
+        let (v, t, e) = self.any();
+        if let Some(e) = e {
+            return Err(e);
+        }
+        if self.willEmit() {
+            let _ = self.metaCh.send(Box::new(MetaValue {
+                Offset: offset as isize,
+                Length: (self.pos - offset) as isize,
+                Depth: self.depth,
+                Value: serde_json::json!({"key": k, "value": v.clone()}), // KV{k, v}
+                ValueType: t,
+            }));
+        }
+        Ok(v)
     }
 
     /// returns the next char after white spaces
