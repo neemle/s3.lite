@@ -220,13 +220,13 @@ def batch_describe(jid, ep=None):
 
 def heal(bucket, deep=True, ep=None, timeout=300):
     """heal the bucket (recursive, deep scan) and poll it with the client token until it finished"""
-    r = admin("POST", f"{A}/heal/{bucket}", json.dumps({"recursive": True, "dryRun": False, "remove": False, "scanMode": 2 if deep else 1}), ep)
+    r = admin("POST", f"/api/v1/heal/{bucket}", json.dumps({"recursive": True, "dryRun": False, "remove": False, "scanMode": 2 if deep else 1}), ep)
     if r.status_code != 200:
         return _rc(r)
     token, last, end = r.json().get("clientToken"), r.text, time.time() + timeout
     while token and time.time() < end:
         time.sleep(2)
-        s = admin("POST", f"{A}/heal/{bucket}?clientToken={token}", ep=ep)
+        s = admin("POST", f"/api/v1/heal/{bucket}?clientToken={token}", ep=ep)
         last = s.text
         if s.status_code != 200 or '"Summary":"finished"' in s.text or '"Summary":"stopped"' in s.text:
             return _rc(s)
