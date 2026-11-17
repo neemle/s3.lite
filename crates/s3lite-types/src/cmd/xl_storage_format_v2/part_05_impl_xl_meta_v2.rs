@@ -91,20 +91,12 @@ impl xlMetaV2 {
 
             let obj = x.getIdx(i as isize)?;
             if ver.header.Type == ObjectType {
-                if obj.ObjectV2.is_none() {
-                    return Err(anyhow!("obj.ObjectV2 unexpectedly nil"));
-                }
-                dds.push(uuidString(obj.ObjectV2.as_ref().unwrap().DataDir));
-                if obj.ObjectV2.as_ref().unwrap().VersionID == [0u8; 16] {
-                    dds.push(nullVersionID.to_string());
-                } else {
-                    dds.push(uuidString(obj.ObjectV2.as_ref().unwrap().VersionID));
-                }
+                let o2 = obj.ObjectV2.as_ref().ok_or_else(|| anyhow!("obj.ObjectV2 unexpectedly nil"))?;
+                dds.push(uuidString(o2.DataDir));
+                dds.push(inlineDataKey(o2.VersionID));
             } else if ver.header.Type == LegacyType {
-                if obj.ObjectV1.is_none() {
-                    return Err(anyhow!("obj.ObjectV1 unexpectedly nil"));
-                }
-                dds.push(obj.ObjectV1.as_ref().unwrap().DataDir.clone());
+                let o1 = obj.ObjectV1.as_ref().ok_or_else(|| anyhow!("obj.ObjectV1 unexpectedly nil"))?;
+                dds.push(o1.DataDir.clone());
             }
         }
         Ok(dds)
@@ -137,203 +129,270 @@ impl xlMetaV2 {
     pub fn DeleteVersion(&mut self, fi: FileInfo) -> Result<String> {
         let x = self;
         let mut fi = fi;
-        // This is a situation where versionId is explicitly
-        // specified as "null", as we do not save "null"
-        // string it is considered empty. But empty also
-        // means the version which matches will be purged.
-        if fi.VersionID == nullVersionID {
-            fi.VersionID = String::new();
-        }
-
-        let mut uv = [0u8; 16];
-        if fi.VersionID != "" {
-            match uuid::Uuid::parse_str(&fi.VersionID) {
-                Ok(v) => uv = *v.as_bytes(),
-                Err(_) => return Err(StorageError::FileVersionNotFound.into()),
-            }
-        }
+        let uv = deleteTargetBytes(&mut fi)?;
 
         if fi.TierFreeVersion() {
-            let (_, ver) = x.findVersion(uv)?;
-            if ver.Type != DeleteType || !ver.DeleteMarker.as_ref().unwrap().FreeVersion() ||
-                bstr(&ver.DeleteMarker.as_ref().unwrap().MetaSys, metaTierName.as_str()) != fi.TransitionTier ||
-                bstr(&ver.DeleteMarker.as_ref().unwrap().MetaSys, metaTierObjName.as_str()) != fi.TransitionedObjName ||
-                bstr(&ver.DeleteMarker.as_ref().unwrap().MetaSys, metaTierVersionID.as_str()) != fi.TransitionVersionID {
-                return Err(StorageError::FileVersionNotFound.into());
-            }
+            x.checkTierFreeVersion(uv, &fi)?;
         }
-
         if fi.ExpireRestored {
-            let (i, mut ver) = x.findVersion(uv)?;
-            // Check the stored type and transition before any marker, legacy or
-            // replication mutation. Only completed tiered objects own a cache.
-            if ver.Type != ObjectType || bstr(&ver.ObjectV2.as_ref().unwrap().MetaSys, metaTierStatus.as_str()) != lifecycle::TransitionComplete {
-                return Ok(String::new());
-            }
-            ver.ObjectV2.as_mut().unwrap().RemoveRestoreHdrs();
-            x.setIdx(i, ver.clone())?;
-            if x.SharedDataDirCount(ver.ObjectV2.as_ref().unwrap().VersionID, ver.ObjectV2.as_ref().unwrap().DataDir) > 0 {
-                return Ok(String::new());
-            }
-            return Ok(uuidString(ver.ObjectV2.as_ref().unwrap().DataDir));
+            return x.expireRestoredCache(uv);
         }
 
-        let mut ventry = xlMetaV2Version::default();
-        if fi.Deleted {
-            ventry = xlMetaV2Version {
-                Type: DeleteType,
-                DeleteMarker: Some(Box::new(xlMetaV2DeleteMarker {
-                    VersionID: uv,
-                    ModTime: fi.ModTime.unix_nanos(),
-                    MetaSys: msgp::Nilable::make(),
-                })),
-                WrittenByVersion: x.settings.version_unix,
-                ..Default::default()
-            };
-            if !ventry.Valid() {
-                return Err(anyhow!("internal error: invalid version entry generated"));
-            }
+        let ventry = x.deleteMarkerEntry(uv, &fi)?;
+        let ctx = DeleteVersionCtx { updateVersion: needsVersionUpdate(&fi), fi: &fi, uv, ventry };
+        if let Some(dataDir) = x.deleteMatchingVersion(&ctx)? {
+            return Ok(dataDir);
         }
-        let mut updateVersion = false;
-        if fi.VersionPurgeStatus().Empty() && (fi.DeleteMarkerReplicationStatus() == *replication::Replica || fi.DeleteMarkerReplicationStatus().Empty().clone()) {
-            updateVersion = fi.MarkDeleted;
-        } else {
-            // for replication scenario
-            if fi.Deleted && fi.VersionPurgeStatus() != *replication::VersionPurgeComplete
-                && (!fi.VersionPurgeStatus().Empty() || fi.DeleteMarkerReplicationStatus().Empty()) {
-                    updateVersion = true;
-                }
-            // object or delete-marker versioned delete is not complete
-            if !fi.VersionPurgeStatus().Empty() && fi.VersionPurgeStatus() != *replication::VersionPurgeComplete {
-                updateVersion = true;
-            }.clone().clone()
+        if let Some(dataDir) = x.deleteTieredObjectVersion(&ctx)? {
+            return Ok(dataDir);
         }
 
         if fi.Deleted {
-            let dm = ventry.DeleteMarker.as_mut().unwrap();
-            if !fi.DeleteMarkerReplicationStatus().Empty() {
-                if fi.DeleteMarkerReplicationStatus() == *replication::Replica {
-                    dm.MetaSys.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicaStatus), fi.ReplicationState.ReplicaStatus.to_string().into_bytes());
-                    dm.MetaSys.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicaTimestamp), rfc3339Nano(&fi.ReplicationState.ReplicaTimeStamp).into_bytes());
-                } else {
-                    dm.MetaSys.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicationStatus), fi.ReplicationState.ReplicationStatusInternal.clone().into_bytes());
-                    dm.MetaSys.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicationTimestamp), rfc3339Nano(&fi.ReplicationState.ReplicationTimeStamp).into_bytes());
-                }.clone()
-            }
-            if !fi.VersionPurgeStatus().Empty() {
-                dm.MetaSys.insert(VersionPurgeStatusKey.to_string(), fi.ReplicationState.VersionPurgeStatusInternal.clone().into_bytes());
-            }
-            for (k, v) in fi.ReplicationState.ResetStatusesMap.iter() {
-                dm.MetaSys.insert(k.clone(), msgp::GoStringToBytes(v).into_owned());
-            }
-        }
-
-        for i in 0..x.versions.len() {
-            if x.versions[i].header.VersionID != uv {
-                continue;
-            }
-            let htype = x.versions[i].header.Type;
-            if htype == LegacyType {
-                let ver = x.getIdx(i as isize)?;
-                x.versions.remove(i);
-                let mut err: Result<()> = Ok(());
-                if fi.Deleted {
-                    err = x.addVersion(ventry);
-                }
-                let dd = ver.ObjectV1.as_ref().unwrap().DataDir.clone();
-                err?;
-                return Ok(dd);
-            } else if htype == DeleteType {
-                if updateVersion {
-                    let mut ver = x.getIdx(i as isize)?;
-                    {
-                        let dm = ver.DeleteMarker.as_mut().unwrap();
-                        if dm.MetaSys.len() == 0 {
-                            dm.MetaSys = msgp::Nilable::make();
-                        }
-                        if !fi.DeleteMarkerReplicationStatus().Empty() {
-                            if fi.DeleteMarkerReplicationStatus() == *replication::Replica {
-                                dm.MetaSys.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicaStatus), fi.ReplicationState.ReplicaStatus.to_string().into_bytes());
-                                dm.MetaSys.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicaTimestamp), rfc3339Nano(&fi.ReplicationState.ReplicaTimeStamp).into_bytes());
-                            } else {
-                                dm.MetaSys.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicationStatus), fi.ReplicationState.ReplicationStatusInternal.clone().into_bytes());
-                                dm.MetaSys.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicationTimestamp), rfc3339Nano(&fi.ReplicationState.ReplicationTimeStamp).into_bytes());
-                            }.clone()
-                        }
-                        if !fi.VersionPurgeStatus().Empty() {
-                            dm.MetaSys.insert(VersionPurgeStatusKey.to_string(), fi.ReplicationState.VersionPurgeStatusInternal.clone().into_bytes());
-                        }
-                        for (k, v) in fi.ReplicationState.ResetStatusesMap.iter() {
-                            dm.MetaSys.insert(k.clone(), msgp::GoStringToBytes(v).into_owned());
-                        }
-                    }
-                    x.setIdx(i as isize, ver)?;
-                    return Ok(String::new());
-                }
-                x.versions.remove(i);
-                let mut err: Result<()> = Ok(());
-                if fi.MarkDeleted && (fi.VersionPurgeStatus().Empty() || (fi.VersionPurgeStatus() != replication::VersionPurgeComplete.clone())) {
-                    err = x.addVersion(ventry);
-                } else if fi.Deleted && uuidString(uv) == emptyUUID {
-                    x.addVersion(ventry)?;
-                    return Ok(String::new());
-                }
-                err?;
-                return Ok(String::new());
-            } else if htype == ObjectType
-                && updateVersion && !fi.Deleted {
-                    let mut ver = x.getIdx(i as isize)?;
-                    {
-                        let o2 = ver.ObjectV2.as_mut().unwrap();
-                        o2.MetaSys.insert(VersionPurgeStatusKey.to_string(), fi.ReplicationState.VersionPurgeStatusInternal.clone().into_bytes());
-                        for (k, v) in fi.ReplicationState.ResetStatusesMap.iter() {
-                            o2.MetaSys.insert(k.clone(), msgp::GoStringToBytes(v).into_owned());
-                        }
-                    }
-                    let dd = uuidString(ver.ObjectV2.as_ref().unwrap().DataDir);
-                    x.setIdx(i as isize, ver)?;
-                    return Ok(dd);
-                }
-        }
-
-        for i in 0..x.versions.len() {
-            if x.versions[i].header.Type != ObjectType || x.versions[i].header.VersionID != uv {
-                continue;
-            }
-            let mut ver = x.getIdx(i as isize)?;
-            let mut err: Result<()> = Ok(());
-            if fi.TransitionStatus == lifecycle::TransitionComplete {
-                ver.ObjectV2.as_mut().unwrap().SetTransition(&fi);
-                ver.ObjectV2.as_mut().unwrap().ResetInlineData();
-                err = x.setIdx(i as isize, ver.clone());
-            } else {
-                x.versions.remove(i);
-                // if uv has tiered content we add a
-                // free-version to track it for
-                // asynchronous deletion via scanner.
-                let (freeVer, toFree) = ver.ObjectV2.as_ref().unwrap().InitFreeVersion(fi.clone(), x.settings.version_unix);
-                if toFree {
-                    err = x.addVersion(freeVer);
-                }
-            }
-
-            if fi.Deleted {
-                err = x.addVersion(ventry);
-            }
-            if x.SharedDataDirCount(ver.ObjectV2.as_ref().unwrap().VersionID, ver.ObjectV2.as_ref().unwrap().DataDir) > 0 {
-                // Found that another version references the same dataDir
-                // we shouldn't remove it, and only remove the version instead
-                return Ok(String::new());
-            }
-            err?;
-            return Ok(uuidString(ver.ObjectV2.as_ref().unwrap().DataDir));
-        }
-
-        if fi.Deleted {
-            x.addVersion(ventry)?;
+            x.addVersion(ctx.ventry)?;
             return Ok(String::new());
         }
         Err(StorageError::FileVersionNotFound.into())
+    }
+
+    /// A free-version to delete must be a free-version of the tier object that fi describes.
+    fn checkTierFreeVersion(&self, uv: [u8; 16], fi: &FileInfo) -> Result<()> {
+        let (_, ver) = self.findVersion(uv)?;
+        let marker = ver.DeleteMarker.as_ref();
+        let isFreeVersion = ver.Type == DeleteType && marker.unwrap().FreeVersion();
+        if !isFreeVersion {
+            return Err(StorageError::FileVersionNotFound.into());
+        }
+        let sys = &marker.unwrap().MetaSys;
+        if bstr(sys, metaTierName.as_str()) != fi.TransitionTier
+            || bstr(sys, metaTierObjName.as_str()) != fi.TransitionedObjName
+            || bstr(sys, metaTierVersionID.as_str()) != fi.TransitionVersionID
+        {
+            return Err(StorageError::FileVersionNotFound.into());
+        }
+        Ok(())
+    }
+
+    /// Removes the restored copy of a tiered object; returns the data directory to delete, if any.
+    fn expireRestoredCache(&mut self, uv: [u8; 16]) -> Result<String> {
+        let (i, mut ver) = self.findVersion(uv)?;
+        // Check the stored type and transition before any marker, legacy or
+        // replication mutation. Only completed tiered objects own a cache.
+        if ver.Type != ObjectType
+            || bstr(&ver.ObjectV2.as_ref().unwrap().MetaSys, metaTierStatus.as_str()) != lifecycle::TransitionComplete
+        {
+            return Ok(String::new());
+        }
+        ver.ObjectV2.as_mut().unwrap().RemoveRestoreHdrs();
+        self.setIdx(i, ver.clone())?;
+        let o2 = ver.ObjectV2.as_ref().unwrap();
+        if self.SharedDataDirCount(o2.VersionID, o2.DataDir) > 0 {
+            return Ok(String::new());
+        }
+        Ok(uuidString(o2.DataDir))
+    }
+
+    /// The delete marker to add for fi: empty unless fi is a delete.
+    fn deleteMarkerEntry(&self, uv: [u8; 16], fi: &FileInfo) -> Result<xlMetaV2Version> {
+        if !fi.Deleted {
+            return Ok(xlMetaV2Version::default());
+        }
+        let mut ventry = xlMetaV2Version {
+            Type: DeleteType,
+            DeleteMarker: Some(Box::new(xlMetaV2DeleteMarker {
+                VersionID: uv,
+                ModTime: fi.ModTime.unix_nanos(),
+                MetaSys: msgp::Nilable::make(),
+            })),
+            WrittenByVersion: self.settings.version_unix,
+            ..Default::default()
+        };
+        if !ventry.Valid() {
+            return Err(anyhow!("internal error: invalid version entry generated"));
+        }
+        setDeleteMarkerReplicationMeta(ventry.DeleteMarker.as_mut().unwrap(), fi);
+        Ok(ventry)
+    }
+
+    /// Deletes (or updates, for a replication state change) the first version that has the id and a type that
+    /// the delete applies to. Returns the data directory to delete, None when no such version was found.
+    fn deleteMatchingVersion(&mut self, ctx: &DeleteVersionCtx) -> Result<Option<String>> {
+        for i in 0..self.versions.len() {
+            if self.versions[i].header.VersionID != ctx.uv {
+                continue;
+            }
+            let htype = self.versions[i].header.Type;
+            if htype == LegacyType {
+                return self.deleteLegacyVersion(i, ctx).map(Some);
+            } else if htype == DeleteType {
+                return self.updateOrRemoveDeleteMarker(i, ctx).map(Some);
+            } else if htype == ObjectType && ctx.updateVersion && !ctx.fi.Deleted {
+                return self.recordObjectPurgeStatus(i, ctx).map(Some);
+            }
+        }
+        Ok(None)
+    }
+
+    fn deleteLegacyVersion(&mut self, i: usize, ctx: &DeleteVersionCtx) -> Result<String> {
+        let ver = self.getIdx(i as isize)?;
+        self.versions.remove(i);
+        let mut err: Result<()> = Ok(());
+        if ctx.fi.Deleted {
+            err = self.addVersion(ctx.ventry.clone());
+        }
+        let dd = ver.ObjectV1.as_ref().unwrap().DataDir.clone();
+        err?;
+        Ok(dd)
+    }
+
+    fn updateOrRemoveDeleteMarker(&mut self, i: usize, ctx: &DeleteVersionCtx) -> Result<String> {
+        let fi = ctx.fi;
+        if ctx.updateVersion {
+            let mut ver = self.getIdx(i as isize)?;
+            let dm = ver.DeleteMarker.as_mut().unwrap();
+            if dm.MetaSys.len() == 0 {
+                dm.MetaSys = msgp::Nilable::make();
+            }
+            setDeleteMarkerReplicationMeta(dm, fi);
+            self.setIdx(i as isize, ver)?;
+            return Ok(String::new());
+        }
+        self.versions.remove(i);
+        let purgeNotComplete = fi.VersionPurgeStatus().Empty() || fi.VersionPurgeStatus() != *replication::VersionPurgeComplete;
+        if fi.MarkDeleted && purgeNotComplete {
+            self.addVersion(ctx.ventry.clone())?;
+        } else if fi.Deleted && uuidString(ctx.uv) == emptyUUID {
+            self.addVersion(ctx.ventry.clone())?;
+        }
+        Ok(String::new())
+    }
+
+    fn recordObjectPurgeStatus(&mut self, i: usize, ctx: &DeleteVersionCtx) -> Result<String> {
+        let fi = ctx.fi;
+        let mut ver = self.getIdx(i as isize)?;
+        let o2 = ver.ObjectV2.as_mut().unwrap();
+        let purgeStatus = fi.ReplicationState.VersionPurgeStatusInternal.clone();
+        o2.MetaSys.insert(VersionPurgeStatusKey.to_string(), purgeStatus.into_bytes());
+        for (k, v) in fi.ReplicationState.ResetStatusesMap.iter() {
+            o2.MetaSys.insert(k.clone(), msgp::GoStringToBytes(v).into_owned());
+        }
+        let dd = uuidString(o2.DataDir);
+        self.setIdx(i as isize, ver)?;
+        Ok(dd)
+    }
+
+    /// Removes the first object version that has the id (or transitions it, for a completed transition), and
+    /// adds the free-version of its tiered content. Returns the data directory to delete, None when not found.
+    fn deleteTieredObjectVersion(&mut self, ctx: &DeleteVersionCtx) -> Result<Option<String>> {
+        for i in 0..self.versions.len() {
+            if self.versions[i].header.Type != ObjectType || self.versions[i].header.VersionID != ctx.uv {
+                continue;
+            }
+            return self.removeOrTransitionObject(i, ctx).map(Some);
+        }
+        Ok(None)
+    }
+
+    fn removeOrTransitionObject(&mut self, i: usize, ctx: &DeleteVersionCtx) -> Result<String> {
+        let fi = ctx.fi;
+        let mut ver = self.getIdx(i as isize)?;
+        let mut err: Result<()> = Ok(());
+        if fi.TransitionStatus == lifecycle::TransitionComplete {
+            ver.ObjectV2.as_mut().unwrap().SetTransition(fi);
+            ver.ObjectV2.as_mut().unwrap().ResetInlineData();
+            err = self.setIdx(i as isize, ver.clone());
+        } else {
+            self.versions.remove(i);
+            // if uv has tiered content we add a
+            // free-version to track it for
+            // asynchronous deletion via scanner.
+            let o2 = ver.ObjectV2.as_ref().unwrap();
+            let (freeVer, toFree) = o2.InitFreeVersion(fi.clone(), self.settings.version_unix);
+            if toFree {
+                err = self.addVersion(freeVer);
+            }
+        }
+
+        if fi.Deleted {
+            err = self.addVersion(ctx.ventry.clone());
+        }
+        let o2 = ver.ObjectV2.as_ref().unwrap();
+        if self.SharedDataDirCount(o2.VersionID, o2.DataDir) > 0 {
+            // Found that another version references the same dataDir
+            // we shouldn't remove it, and only remove the version instead
+            return Ok(String::new());
+        }
+        err?;
+        Ok(uuidString(o2.DataDir))
+    }
+}
+
+/// The key of the inline data of an object version.
+fn inlineDataKey(versionID: [u8; 16]) -> String {
+    if versionID == [0u8; 16] { nullVersionID.to_string() } else { uuidString(versionID) }
+}
+
+/// The id of the version that a delete of fi targets. A versionId that is explicitly specified as "null" is
+/// considered empty, as we do not save the "null" string. But empty also means the version which matches will be
+/// purged.
+fn deleteTargetBytes(fi: &mut FileInfo) -> Result<[u8; 16]> {
+    if fi.VersionID == nullVersionID {
+        fi.VersionID = String::new();
+    }
+    if fi.VersionID == "" {
+        return Ok([0u8; 16]);
+    }
+    match uuid::Uuid::parse_str(&fi.VersionID) {
+        Ok(v) => Ok(*v.as_bytes()),
+        Err(_) => Err(StorageError::FileVersionNotFound.into()),
+    }
+}
+
+/// What DeleteVersion has worked out about the delete before it looks at the stored versions.
+struct DeleteVersionCtx<'f> {
+    fi: &'f FileInfo,
+    /// The id of the version to delete; zero for the null version.
+    uv: [u8; 16],
+    /// The delete marker to add (empty unless fi.Deleted).
+    ventry: xlMetaV2Version,
+    /// Whether a matching version is updated in place (replication state) instead of removed.
+    updateVersion: bool,
+}
+
+/// Whether the delete only changes the replication or purge state of the matching version.
+fn needsVersionUpdate(fi: &FileInfo) -> bool {
+    let replicaOrNone = fi.DeleteMarkerReplicationStatus() == *replication::Replica
+        || fi.DeleteMarkerReplicationStatus().Empty();
+    if fi.VersionPurgeStatus().Empty() && replicaOrNone {
+        return fi.MarkDeleted;
+    }
+    // for replication scenario
+    let deletedAwaitingPurge = fi.Deleted
+        && fi.VersionPurgeStatus() != *replication::VersionPurgeComplete
+        && (!fi.VersionPurgeStatus().Empty() || fi.DeleteMarkerReplicationStatus().Empty());
+    // object or delete-marker versioned delete is not complete
+    let purgeIncomplete =
+        !fi.VersionPurgeStatus().Empty() && fi.VersionPurgeStatus() != *replication::VersionPurgeComplete;
+    deletedAwaitingPurge || purgeIncomplete
+}
+
+/// Records the replication and version purge state of fi on a delete marker.
+fn setDeleteMarkerReplicationMeta(dm: &mut xlMetaV2DeleteMarker, fi: &FileInfo) {
+    let rs = &fi.ReplicationState;
+    let reserved = |name: &str| format!("{}{}", ReservedMetadataPrefixLower, name);
+    if !fi.DeleteMarkerReplicationStatus().Empty() {
+        if fi.DeleteMarkerReplicationStatus() == *replication::Replica {
+            dm.MetaSys.insert(reserved(&ReplicaStatus), rs.ReplicaStatus.to_string().into_bytes());
+            dm.MetaSys.insert(reserved(&ReplicaTimestamp), rfc3339Nano(&rs.ReplicaTimeStamp).into_bytes());
+        } else {
+            dm.MetaSys.insert(reserved(&ReplicationStatus), rs.ReplicationStatusInternal.clone().into_bytes());
+            dm.MetaSys.insert(reserved(&ReplicationTimestamp), rfc3339Nano(&rs.ReplicationTimeStamp).into_bytes());
+        }
+    }
+    if !fi.VersionPurgeStatus().Empty() {
+        dm.MetaSys.insert(VersionPurgeStatusKey.to_string(), rs.VersionPurgeStatusInternal.clone().into_bytes());
+    }
+    for (k, v) in rs.ResetStatusesMap.iter() {
+        dm.MetaSys.insert(k.clone(), msgp::GoStringToBytes(v).into_owned());
     }
 }
 

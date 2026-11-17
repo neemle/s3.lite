@@ -16,10 +16,14 @@ fn version(object: &str, vid: &str, secs: i64) -> FileInfo {
     fi
 }
 
+fn fileInfoRequest(vid: &str) -> FileInfoRequest<'_> {
+    FileInfoRequest { volume: "bucket", path: "obj", versionID: vid, inclFreeVers: false, allParts: true }
+}
+
 fn stamp_of(buf: &[u8], vid: &str) -> u64 {
     let mut x = xlMetaV2::default();
     x.Load(buf).unwrap();
-    x.ToFileInfo("bucket", "obj", vid, false, true).unwrap().WrittenByVersion
+    x.ToFileInfoFor(&fileInfoRequest(vid)).unwrap().WrittenByVersion
 }
 
 fn written(settings: XlMetaSettings, vid: &str) -> Vec<u8> {

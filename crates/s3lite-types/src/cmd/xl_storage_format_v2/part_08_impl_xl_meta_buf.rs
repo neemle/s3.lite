@@ -16,65 +16,31 @@ impl xlMetaBuf {
     /// for consumption across callers.
     pub fn ToFileInfo(&self, volume: &str, path: &str, versionID: &str, allParts: bool) -> Result<FileInfo> {
         let x = self;
-        let mut fi = FileInfo::default();
-        let mut uv = [0u8; 16];
-        if versionID != "" && versionID != nullVersionID {
-            match uuid::Uuid::parse_str(versionID) {
-                Ok(v) => uv = *v.as_bytes(),
-                Err(_) => {
-                    storageLogIf(&GlobalContext, Some(&anyhow!("invalid versionID specified {}", versionID)), &[]);
-                    return Err(StorageError::FileVersionNotFound.into());
-                }
-            }
-        }
+        let uv = requestedVersionBytes(versionID)?;
         let (versions, headerV, metaV, buf) = decodeXLHeaders(&x.0)?;
-        let mut header = xlMetaV2VersionHeader::default();
-        let mut succModTime: i64 = 0;
-        let mut isLatest = true;
-        let mut nonFreeVersions = versions as isize;
-        let mut found = false;
-        let err = decodeVersions(buf, versions, |idx: usize, hdr: &[u8], meta: &[u8]| -> Result<()> {
-            header.unmarshalV(headerV, hdr)?;
-
-            // skip listing free-version unless explicitly requested via versionID
-            if header.FreeVersion() {
-                nonFreeVersions -= 1;
-                if header.VersionID != uv {
-                    return Ok(());
-                }
-            }
-            if found {
-                return Ok(());
-            }
-
-            // We need a specific version, skip...
-            if versionID != "" && uv != header.VersionID {
-                isLatest = false;
-                succModTime = header.ModTime;
-                return Ok(());
-            }
-
-            // We found what we need.
-            found = true;
-            let mut version = xlMetaV2Version::default();
-            version.unmarshalV(metaV, meta)?;
-            fi = version.ToFileInfo(volume, path, allParts)?;
-            fi.IsLatest = isLatest;
-            if succModTime != 0 {
-                fi.SuccessorModTime = timeUnixNano(succModTime);
-            }
-            Ok(())
-        });
-        if !found {
+        let req = FileInfoRequest { volume, path, versionID, inclFreeVers: false, allParts };
+        let mut scan = BufScan {
+            headerV,
+            metaV,
+            uv,
+            header: xlMetaV2VersionHeader::default(),
+            succModTime: 0,
+            isLatest: true,
+            nonFreeVersions: versions as isize,
+            found: false,
+            fi: FileInfo::default(),
+        };
+        let err = decodeVersions(buf, versions, |_: usize, hdr: &[u8], meta: &[u8]| scan.visit(&req, hdr, meta));
+        if !scan.found {
             if versionID == "" {
                 return Err(StorageError::FileNotFound.into());
             }
 
             return Err(StorageError::FileVersionNotFound.into());
         }
-        fi.NumVersions = nonFreeVersions;
+        scan.fi.NumVersions = scan.nonFreeVersions;
         err?;
-        Ok(fi)
+        Ok(scan.fi)
     }
 
     /// ListVersions lists current versions, and current deleted
@@ -159,5 +125,53 @@ impl xlMetaBuf {
             Err(StorageError::DoneForNow.into())
         });
         hidden
+    }
+}
+
+/// The state of the walk over the versions of an indexed xl.meta looking for the requested one.
+struct BufScan {
+    headerV: u8,
+    metaV: u8,
+    uv: [u8; 16],
+    header: xlMetaV2VersionHeader,
+    succModTime: i64,
+    isLatest: bool,
+    nonFreeVersions: isize,
+    found: bool,
+    fi: FileInfo,
+}
+
+impl BufScan {
+    fn visit(&mut self, req: &FileInfoRequest, hdr: &[u8], meta: &[u8]) -> Result<()> {
+        self.header.unmarshalV(self.headerV, hdr)?;
+
+        // skip listing free-version unless explicitly requested via versionID
+        if self.header.FreeVersion() {
+            self.nonFreeVersions -= 1;
+            if self.header.VersionID != self.uv {
+                return Ok(());
+            }
+        }
+        if self.found {
+            return Ok(());
+        }
+
+        // We need a specific version, skip...
+        if req.versionID != "" && self.uv != self.header.VersionID {
+            self.isLatest = false;
+            self.succModTime = self.header.ModTime;
+            return Ok(());
+        }
+
+        // We found what we need.
+        self.found = true;
+        let mut version = xlMetaV2Version::default();
+        version.unmarshalV(self.metaV, meta)?;
+        self.fi = version.ToFileInfo(req.volume, req.path, req.allParts)?;
+        self.fi.IsLatest = self.isLatest;
+        if self.succModTime != 0 {
+            self.fi.SuccessorModTime = timeUnixNano(self.succModTime);
+        }
+        Ok(())
     }
 }

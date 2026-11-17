@@ -225,40 +225,17 @@ impl xlMetaV2Version {
     pub fn ToFileInfo(&self, volume: &str, path: &str, allParts: bool) -> Result<FileInfo> {
         let j = self;
         // if j == nil { return fi, StorageError::FileNotFound } -- not representable, receiver is never nil here
-        let mut fi: FileInfo;
-        let mut err: Option<Error> = None;
-        if j.Type == ObjectType {
-            match j.ObjectV2.as_ref().unwrap().ToFileInfo(volume, path, allParts) {
-                Ok(f) => fi = f,
-                Err(e) => {
-                    fi = FileInfo::default();
-                    err = Some(e);
-                }
-            }
+        let mut fi = if j.Type == ObjectType {
+            j.ObjectV2.as_ref().unwrap().ToFileInfo(volume, path, allParts)?
         } else if j.Type == DeleteType {
-            match j.DeleteMarker.as_ref().unwrap().ToFileInfo(volume, path) {
-                Ok(f) => fi = f,
-                Err(e) => {
-                    fi = FileInfo::default();
-                    err = Some(e);
-                }
-            }
+            j.DeleteMarker.as_ref().unwrap().ToFileInfo(volume, path)?
         } else if j.Type == LegacyType {
-            match j.ObjectV1.as_ref().unwrap().ToFileInfo(volume, path) {
-                Ok(f) => fi = f,
-                Err(e) => {
-                    fi = FileInfo::default();
-                    err = Some(e);
-                }
-            }
+            j.ObjectV1.as_ref().unwrap().ToFileInfo(volume, path)?
         } else {
             return Err(StorageError::FileNotFound.into());
-        }
+        };
         fi.WrittenByVersion = j.WrittenByVersion;
-        match err {
-            Some(e) => Err(e),
-            None => Ok(fi),
-        }
+        Ok(fi)
     }
 }
 

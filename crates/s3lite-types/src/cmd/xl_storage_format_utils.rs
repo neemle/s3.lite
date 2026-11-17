@@ -40,25 +40,28 @@ pub fn getFileInfoVersions(xlMetaBuf_: &[u8], volume: &str, path_: &str, inclFre
     }
     if !inclFreeVersions {
         fivs.Versions.truncate(n);
-        // A free version is not a version of the object. The latest
-        // version, and the successor of each other version, is among
-        // the rest.
-        for i in 0..fivs.Versions.len() {
-            fivs.Versions[i].IsLatest = i == 0;
-            fivs.Versions[i].SuccessorModTime = Default::default();
-            if i > 0 {
-                fivs.Versions[i].SuccessorModTime = fivs.Versions[i - 1].ModTime.clone();
-            }
-        }
-        if n > 0 {
-            fivs.LatestModTime = fivs.Versions[0].ModTime.clone();
-        }
+        relink_non_free_versions(&mut fivs);
     }
     // Update numversions
     for i in 0..fivs.Versions.len() {
         fivs.Versions[i].NumVersions = n as isize;
     }
     Ok(fivs)
+}
+
+/// A free version is not a version of the object. The latest version, and the successor of each other version,
+/// is among the rest.
+fn relink_non_free_versions(fivs: &mut FileInfoVersions) {
+    for i in 0..fivs.Versions.len() {
+        fivs.Versions[i].IsLatest = i == 0;
+        fivs.Versions[i].SuccessorModTime = Default::default();
+        if i > 0 {
+            fivs.Versions[i].SuccessorModTime = fivs.Versions[i - 1].ModTime.clone();
+        }
+    }
+    if !fivs.Versions.is_empty() {
+        fivs.LatestModTime = fivs.Versions[0].ModTime.clone();
+    }
 }
 
 /// corruptGuard runs the decode of an xl.meta and turns a panic in it into StorageError::FileCorrupt. Metadata read from a
@@ -120,54 +123,30 @@ pub fn getFileInfo(xlMetaBuf_: &[u8], volume: &str, path_: &str, versionID: &str
 }
 
 fn getFileInfoUnguarded(xlMetaBuf_: &[u8], volume: &str, path_: &str, versionID: &str, opts: fileInfoOpts) -> Result<FileInfo> {
-    let mut versionID = versionID.to_string();
-    let mut fi: FileInfo;
-    let inData: xlMetaInlineData;
     let (buf, data) = isIndexedMetaV2(xlMetaBuf_)?;
-    if let Some(buf) = buf {
-        inData = data;
-        match buf.ToFileInfo(volume, path_, &versionID, true) {
-            Ok(f) => {
-                fi = f;
-            }
-            Err(err) => {
-                if buf.0.len() != 0 && err.to_string() == StorageError::FileNotFound.to_string() {
-                    // This special case is needed to handle len(xlMeta.versions) == 0
-                    return Ok(FileInfo {
-                        Volume: volume.to_string(),
-                        Name: path_.to_string(),
-                        VersionID: versionID.clone(),
-                        Deleted: true,
-                        IsLatest: true,
-                        ModTime: timeSentinel1970.clone(),
-                        ..Default::default()
-                    });
-                }
-                return Err(err);
-            }
-        }
+    let (mut fi, inData) = if let Some(buf) = buf {
+        (file_info_from_indexed(&buf, volume, path_, versionID)?, data)
     } else {
         let mut xlMeta = xlMetaV2::default();
         xlMeta.LoadOrConvert(xlMetaBuf_)?;
         if xlMeta.versions.len() == 0 {
             // This special case is needed to handle len(xlMeta.versions) == 0
-            return Ok(FileInfo {
-                Volume: volume.to_string(),
-                Name: path_.to_string(),
-                VersionID: versionID,
-                Deleted: true,
-                IsLatest: true,
-                ModTime: timeSentinel1970.clone(),
-                ..Default::default()
-            });
+            return Ok(no_versions_file_info(volume, path_, versionID));
         }
-        inData = xlMeta.data.clone();
-        fi = xlMeta.ToFileInfo(volume, path_, &versionID, opts.InclFreeVersions, true)?;
-    }
+        let req = FileInfoRequest {
+            volume,
+            path: path_,
+            versionID,
+            inclFreeVers: opts.InclFreeVersions,
+            allParts: true,
+        };
+        let fi = xlMeta.ToFileInfoFor(&req)?;
+        (fi, xlMeta.data.clone())
+    };
     if !opts.Data {
         return Ok(fi);
     }
-    versionID = fi.VersionID.clone();
+    let mut versionID = fi.VersionID.clone();
     if versionID == "" {
         versionID = nullVersionID.to_string();
     }
@@ -180,6 +159,31 @@ fn getFileInfoUnguarded(xlMetaBuf_: &[u8], volume: &str, path_: &str, versionID:
         fi.Data = inData.find(&fi.DataDir).map(<[u8]>::to_vec);
     }
     Ok(fi)
+}
+
+/// The FileInfo of an object whose xl.meta holds no versions at all.
+fn no_versions_file_info(volume: &str, path_: &str, versionID: &str) -> FileInfo {
+    FileInfo {
+        Volume: volume.to_string(),
+        Name: path_.to_string(),
+        VersionID: versionID.to_string(),
+        Deleted: true,
+        IsLatest: true,
+        ModTime: timeSentinel1970.clone(),
+        ..Default::default()
+    }
+}
+
+/// Resolves the FileInfo of an indexed xl.meta buffer; an empty version list reads as a deleted object.
+fn file_info_from_indexed(buf: &xlMetaBuf, volume: &str, path_: &str, versionID: &str) -> Result<FileInfo> {
+    match buf.ToFileInfo(volume, path_, versionID, true) {
+        Ok(f) => Ok(f),
+        // This special case is needed to handle len(xlMeta.versions) == 0
+        Err(err) if buf.0.len() != 0 && err.to_string() == StorageError::FileNotFound.to_string() => {
+            Ok(no_versions_file_info(volume, path_, versionID))
+        }
+        Err(err) => Err(err),
+    }
 }
 
 /// hashDeterministicString will return a deterministic hash for the map values.

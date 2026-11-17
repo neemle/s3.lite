@@ -74,192 +74,151 @@ impl xlMetaV2 {
             // Fix inconsistent compression index due to upstream issue 20575
             // First search marshaled content for encoded values.
             // We have bumped metaV to make this check cheaper.
-            if metaV < 3 && x.versions[i].header.Type == ObjectType && bytesContains(meta, b"\xa7PartIdx") &&
-                (bytesContains(meta, b"\xbcX-Minio-Internal-compression\xc4\x15klauspost/compress/s2") ||
-                    bytesContains(meta, b"\xbdX-S3lite-Internal-compression\xc4\x15klauspost/compress/s2")) {
-                // Likely candidate...
-                if let Ok(mut version) = x.getIdx(i as isize) {
-                    // Check write date...
-                    // RELEASE.2023-12-02T10-51-33Z -> RELEASE.2024-10-29T16-01-48Z
-                    const dateStart: u64 = 1701471618;
-                    const dateEnd: u64 = 1730156418;
-                    if version.WrittenByVersion > dateStart && version.WrittenByVersion < dateEnd &&
-                        version.ObjectV2.as_ref().is_some_and(|o| o.PartIndices.len() > 0) {
-                        let mut changed = false;
-                        let mut clearField = true;
-                        let o2 = version.ObjectV2.as_mut().unwrap();
-                        for (i, sz) in o2.PartActualSizes.clone().iter().enumerate() {
-                            if o2.PartIndices.len() > i {
-                                // 8<<20 is current 'compMinIndexSize', but we detach it in case it should change in the future.
-                                if *sz <= 8 << 20 && o2.PartIndices[i].len() > 0 {
-                                    changed = true;
-                                    o2.PartIndices[i] = Vec::new();
-                                }
-                                clearField = clearField && o2.PartIndices[i].len() == 0;
-                            }
-                        }
-                        if changed {
-                            // All empty, clear.
-                            if clearField {
-                                o2.PartIndices = msgp::Nilable::nil();
-                            }
-
-                            // Reindex since it was changed.
-                            let metaLen = x.versions[i].meta.len();
-                            let version = version.for_storage(x.settings.meta_prefix);
-                            if let Ok(meta) = version.MarshalMsg(Vec::with_capacity(metaLen + 10)) {
-                                // Override both if fine.
-                                x.versions[i].header = version.header();
-                                x.versions[i].meta = meta;
-                            }
-                        }
-                    }
-                }
+            if metaV < 3 && x.versions[i].header.Type == ObjectType && hasCompressedPartIndex(meta) {
+                x.fixInconsistentPartIndex(i);
             }
 
             // Fix inconsistent x-minio-internal-replication-timestamp by loading and reindexing.
             if metaV < 2 && x.versions[i].header.Type == DeleteType {
-                // load (and convert) version.
-                if let Ok(version) = x.getIdx(i as isize) {
-                    // Only reindex if set.
-                    let ok1 = version.DeleteMarker.as_ref().unwrap().MetaSys.contains_key(&format!("{}{}", ReservedMetadataPrefixLower, ReplicationTimestamp));
-                    let ok2 = version.DeleteMarker.as_ref().unwrap().MetaSys.contains_key(&format!("{}{}", ReservedMetadataPrefixLower, ReplicaTimestamp));
-                    if ok1 || ok2 {
-                        let metaLen = x.versions[i].meta.len();
-                        let version = version.for_storage(x.settings.meta_prefix);
-                        if let Ok(meta) = version.MarshalMsg(Vec::with_capacity(metaLen + 10)) {
-                            // Override both if fine.
-                            x.versions[i].header = version.header();
-                            x.versions[i].meta = meta;
-                        }
-                    }
-                }
+                x.reindexDeleteMarkerTimestamps(i);
             }
             Ok(())
         })
+    }
+
+    /// Re-encodes the version at idx into the shallow version when the encoding goes fine.
+    fn reindexVersion(&mut self, idx: usize, version: xlMetaV2Version) {
+        let metaLen = self.versions[idx].meta.len();
+        let version = version.for_storage(self.settings.meta_prefix);
+        if let Ok(meta) = version.MarshalMsg(Vec::with_capacity(metaLen + 10)) {
+            // Override both if fine.
+            self.versions[idx].header = version.header();
+            self.versions[idx].meta = meta;
+        }
+    }
+
+    /// Clears the compression indexes written by the releases between 2023-12-02 and 2024-10-29 (upstream issue
+    /// 20575) of the object version at idx, when it is a likely candidate.
+    fn fixInconsistentPartIndex(&mut self, idx: usize) {
+        // Likely candidate...
+        let Ok(mut version) = self.getIdx(idx as isize) else {
+            return;
+        };
+        // Check write date...
+        // RELEASE.2023-12-02T10-51-33Z -> RELEASE.2024-10-29T16-01-48Z
+        const dateStart: u64 = 1701471618;
+        const dateEnd: u64 = 1730156418;
+        if version.WrittenByVersion <= dateStart || version.WrittenByVersion >= dateEnd {
+            return;
+        }
+        let Some(o2) = version.ObjectV2.as_mut().filter(|o| o.PartIndices.len() > 0) else {
+            return;
+        };
+        if clearSmallPartIndices(o2) {
+            // Reindex since it was changed.
+            self.reindexVersion(idx, version);
+        }
+    }
+
+    /// Reindexes the delete marker at idx when it carries a replication timestamp, so that it is stored as UTC.
+    fn reindexDeleteMarkerTimestamps(&mut self, idx: usize) {
+        // load (and convert) version.
+        let Ok(version) = self.getIdx(idx as isize) else {
+            return;
+        };
+        // Only reindex if set.
+        let marker_sys = &version.DeleteMarker.as_ref().unwrap().MetaSys;
+        let ok1 = marker_sys.contains_key(&format!("{}{}", ReservedMetadataPrefixLower, ReplicationTimestamp));
+        let ok2 = marker_sys.contains_key(&format!("{}{}", ReservedMetadataPrefixLower, ReplicaTimestamp));
+        if ok1 || ok2 {
+            self.reindexVersion(idx, version);
+        }
     }
 
     /// loadLegacy will load content prior to v1.3
     /// Note that references to the incoming buffer will be kept.
     pub fn loadLegacy(&mut self, buf: &[u8]) -> Result<()> {
         let x = self;
-        let (buf, major, minor) = match checkXL2V1(buf) {
-            Ok(v) => v,
-            Err(err) => return Err(anyhow!("xlMetaV2.Load {}", err)),
-        };
-        let mut allMeta: Option<Vec<u8>> = None;
-        match major {
-            1 => {
-                match minor {
-                    0 => {
-                        allMeta = Some(buf.to_vec());
-                    }
-                    1 | 2 => {
-                        let (v, mut buf) = match msgp::ReadBytesZC(buf) {
-                            Ok(r) => r,
-                            Err(err) => return Err(anyhow!("xlMetaV2.Load version({}), bufLen({}) {}", minor, buf.len(), err)),
-                        };
-                        if minor >= 2 {
-                            match msgp::ReadUint32Bytes(buf) {
-                                Ok((crc, nbuf)) => {
-                                    // Read metadata CRC (added in v2)
-                                    buf = nbuf;
-                                    let got = xxhash_rust::xxh64::xxh64(v, 0) as u32;
-                                    if got != crc {
-                                        return Err(StorageError::FileCorrupt.into());
-                                    }
-                                }
-                                Err(err) => {
-                                    return Err(anyhow!("xlMetaV2.Load version({}), loading CRC: {}", minor, err));
-                                }
-                            }
-                        }
-
-                        allMeta = Some(v.to_vec());
-                        // Add remaining data.
-                        x.data = xlMetaInlineData(buf.to_vec());
-                        if let Err(err) = x.data.validate() {
-                            x.data.repair();
-                            storageLogIf(&GlobalContext, Some(&anyhow!("xlMetaV2.Load: data validation failed: {}. {} entries after repair", err, x.data.entries())), &[]);
-                        }
-                    }
-                    _ => {
-                        return Err(anyhow!("unknown minor metadata version"));
-                    }
-                }
-            }
-            _ => {
-                return Err(anyhow!("unknown major metadata version"));
-            }
-        }
-        let Some(allMeta) = allMeta else {
-            return Err(StorageError::FileCorrupt.into());
-        };
+        let allMeta = x.readLegacyMeta(buf)?;
         // bts will shrink as we decode.
         let mut bts: &[u8] = &allMeta;
         let mut zb0001: u32;
-        match msgp::ReadMapHeaderBytes(bts) {
-            Ok((n, rest)) => {
-                zb0001 = n;
-                bts = rest;
-            }
-            Err(err) => return Err(msgp::WrapError(err, &["loadLegacy.ReadMapHeader"])),
-        }
+        (zb0001, bts) =
+            msgp::ReadMapHeaderBytes(bts).map_err(|err| msgp::WrapError(err, &["loadLegacy.ReadMapHeader"]))?;
 
         let mut tmp = xlMetaV2Version::default();
         while zb0001 > 0 {
             zb0001 -= 1;
-            let field = match msgp::ReadMapKeyZC(bts) {
-                Ok((f, rest)) => {
-                    bts = rest;
-                    f
-                }
-                Err(err) => return Err(msgp::WrapError(err, &["loadLegacy.ReadMapKey"])),
+            let (field, rest) =
+                msgp::ReadMapKeyZC(bts).map_err(|err| msgp::WrapError(err, &["loadLegacy.ReadMapKey"]))?;
+            bts = rest;
+            bts = match msgp::UnsafeString(field) {
+                "Versions" => x.readLegacyVersions(&allMeta, bts, &mut tmp)?,
+                _ => msgp::Skip(bts).map_err(|err| msgp::WrapError(err, &["loadLegacy.Skip"]))?,
             };
-            match msgp::UnsafeString(field) {
-                "Versions" => {
-                    let zb0002: u32;
-                    match msgp::ReadArrayHeaderBytes(bts) {
-                        Ok((n, rest)) => {
-                            zb0002 = n;
-                            bts = rest;
-                        }
-                        Err(err) => return Err(msgp::WrapError(err, &["Versions"])),
-                    }
-                    // every version is a msgp map of at least one byte
-                    if zb0002 as usize > bts.len() {
-                        return Err(StorageError::FileCorrupt.into());
-                    }
-                    if x.versions.capacity() >= zb0002 as usize {
-                        x.versions.resize(zb0002 as usize, xlMetaV2ShallowVersion::default());
-                    } else {
-                        x.versions = vec![xlMetaV2ShallowVersion::default(); zb0002 as usize];
-                    }
-                    for za0001 in 0..x.versions.len() {
-                        let start = allMeta.len() - bts.len();
-                        match tmp.unmarshalVRaw(1, bts) {
-                            Ok(rest) => bts = rest,
-                            Err(err) => return Err(msgp::WrapError(err, &["Versions", &za0001.to_string()])),
-                        }
-                        let end = allMeta.len() - bts.len();
-                        // We reference the marshaled data, so we don't have to re-marshal.
-                        x.versions[za0001] = xlMetaV2ShallowVersion {
-                            header: tmp.header(),
-                            meta: allMeta[start..end].to_vec(),
-                        };
-                    }
-                }
-                _ => {
-                    match msgp::Skip(bts) {
-                        Ok(rest) => bts = rest,
-                        Err(err) => return Err(msgp::WrapError(err, &["loadLegacy.Skip"])),
-                    }
-                }
-            }
         }
         x.metaV = 1; // Fixed for legacy conversions.
         x.sortByModTime();
         Ok(())
+    }
+
+    /// Returns the metadata of a legacy (before v1.3) xl.meta, and keeps its inline data (v1.1 and later).
+    fn readLegacyMeta(&mut self, buf: &[u8]) -> Result<Vec<u8>> {
+        let (buf, major, minor) = checkXL2V1(buf).map_err(|err| anyhow!("xlMetaV2.Load {}", err))?;
+        match (major, minor) {
+            (1, 0) => Ok(buf.to_vec()),
+            (1, 1 | 2) => {
+                let (v, mut buf) = msgp::ReadBytesZC(buf)
+                    .map_err(|err| anyhow!("xlMetaV2.Load version({}), bufLen({}) {}", minor, buf.len(), err))?;
+                if minor >= 2 {
+                    buf = skipVerifiedLegacyCrc(v, buf, minor)?;
+                }
+
+                // Add remaining data.
+                self.data = xlMetaInlineData(buf.to_vec());
+                if let Err(err) = self.data.validate() {
+                    self.data.repair();
+                    let entries = self.data.entries();
+                    let msg =
+                        anyhow!("xlMetaV2.Load: data validation failed: {}. {} entries after repair", err, entries);
+                    storageLogIf(&GlobalContext, Some(&msg), &[]);
+                }
+                Ok(v.to_vec())
+            }
+            (1, _) => Err(anyhow!("unknown minor metadata version")),
+            _ => Err(anyhow!("unknown major metadata version")),
+        }
+    }
+
+    /// Decodes the legacy "Versions" array at the start of bts and returns what follows it. `allMeta` is the whole
+    /// legacy metadata that bts is a tail of: the shallow versions reference the marshaled data.
+    fn readLegacyVersions<'a>(
+        &mut self,
+        allMeta: &'a [u8],
+        bts: &'a [u8],
+        tmp: &mut xlMetaV2Version,
+    ) -> Result<&'a [u8]> {
+        let (zb0002, mut bts) =
+            msgp::ReadArrayHeaderBytes(bts).map_err(|err| msgp::WrapError(err, &["Versions"]))?;
+        // every version is a msgp map of at least one byte
+        if zb0002 as usize > bts.len() {
+            return Err(StorageError::FileCorrupt.into());
+        }
+        if self.versions.capacity() >= zb0002 as usize {
+            self.versions.resize(zb0002 as usize, xlMetaV2ShallowVersion::default());
+        } else {
+            self.versions = vec![xlMetaV2ShallowVersion::default(); zb0002 as usize];
+        }
+        for za0001 in 0..self.versions.len() {
+            let start = allMeta.len() - bts.len();
+            bts = tmp
+                .unmarshalVRaw(1, bts)
+                .map_err(|err| msgp::WrapError(err, &["Versions", &za0001.to_string()]))?;
+            let end = allMeta.len() - bts.len();
+            // We reference the marshaled data, so we don't have to re-marshal.
+            self.versions[za0001] = xlMetaV2ShallowVersion { header: tmp.header(), meta: allMeta[start..end].to_vec() };
+        }
+        Ok(bts)
     }
 
     /// latestModtime returns the modtime of the latest version.
@@ -320,14 +279,7 @@ impl xlMetaV2 {
     pub fn AppendTo(&self, dst: Vec<u8>) -> Result<Vec<u8>> {
         let x = self;
         let mut dst = dst;
-        // Header...
-        let mut sz = xlHeader.len() + xlVersionCurrent.len() + msgp::ArrayHeaderSize + dst.len() + 3 * msgp::Uint32Size;
-        // Existing + Inline data
-        sz += dst.len() + x.data.len();
-        // Versions...
-        for ver in x.versions.iter() {
-            sz += 32 + ver.meta.len();
-        }
+        let sz = x.appendSizeHint(dst.len());
         if dst.capacity() < sz {
             let mut buf = Vec::with_capacity(sz);
             buf.extend_from_slice(&dst);
@@ -350,34 +302,85 @@ impl xlMetaV2 {
         for ver in x.versions.iter() {
             // Add header
             tmp.clear();
-            tmp = match ver.header.MarshalMsg(tmp) {
-                Ok(t) => t,
-                Err(err) => {
-                    return Err(err);
-                }
-            };
+            tmp = ver.header.MarshalMsg(tmp)?;
             dst = msgp::AppendBytes(dst, &tmp);
 
             // Add full meta
             dst = msgp::AppendBytes(dst, &ver.meta);
         }
+        metaDataPoolPut(tmp); // defer metaDataPoolPut(tmp)
 
         // Update size...
         let l = (dst.len() - dataOffset) as u32;
         dst[dataOffset - 4..dataOffset].copy_from_slice(&l.to_be_bytes());
 
-        // Add CRC of metadata as fixed size (5 bytes)
-        // Prior to v1.3 this was variable sized.
-        tmp.clear();
-        tmp.resize(5, 0);
-        tmp[0] = 0xce; // muint32
-        let crc = xxhash_rust::xxh64::xxh64(&dst[dataOffset..], 0) as u32;
-        tmp[1..].copy_from_slice(&crc.to_be_bytes());
-        dst.extend_from_slice(&tmp[..5]);
-        metaDataPoolPut(tmp); // defer metaDataPoolPut(tmp)
+        appendMetaCrc(&mut dst, dataOffset);
         dst.extend_from_slice(&x.data);
         Ok(dst)
     }
+
+    /// The size AppendTo needs when appending to a buffer that holds `dstLen` bytes already.
+    fn appendSizeHint(&self, dstLen: usize) -> usize {
+        // Header...
+        let mut sz = xlHeader.len() + xlVersionCurrent.len() + msgp::ArrayHeaderSize + dstLen + 3 * msgp::Uint32Size;
+        // Existing + Inline data
+        sz += dstLen + self.data.len();
+        // Versions...
+        for ver in self.versions.iter() {
+            sz += 32 + ver.meta.len();
+        }
+        sz
+    }
+}
+
+/// Adds the CRC of the metadata that starts at dataOffset as fixed size (5 bytes).
+/// Prior to v1.3 this was variable sized.
+fn appendMetaCrc(dst: &mut Vec<u8>, dataOffset: usize) {
+    let mut crcBytes = [0xce; 5]; // muint32
+    let crc = xxhash_rust::xxh64::xxh64(&dst[dataOffset..], 0) as u32;
+    crcBytes[1..].copy_from_slice(&crc.to_be_bytes());
+    dst.extend_from_slice(&crcBytes);
+}
+
+/// Whether the marshaled version carries a part index and was compressed with s2.
+fn hasCompressedPartIndex(meta: &[u8]) -> bool {
+    bytesContains(meta, b"\xa7PartIdx")
+        && (bytesContains(meta, b"\xbcX-Minio-Internal-compression\xc4\x15klauspost/compress/s2")
+            || bytesContains(meta, b"\xbdX-S3lite-Internal-compression\xc4\x15klauspost/compress/s2"))
+}
+
+/// Empties the part indexes of the parts that are too small to have had one. Returns whether anything changed.
+fn clearSmallPartIndices(o2: &mut xlMetaV2Object) -> bool {
+    let mut changed = false;
+    let mut clearField = true;
+    for (i, sz) in o2.PartActualSizes.clone().iter().enumerate() {
+        if o2.PartIndices.len() <= i {
+            continue;
+        }
+        // 8<<20 is current 'compMinIndexSize', but we detach it in case it should change in the future.
+        if *sz <= 8 << 20 && o2.PartIndices[i].len() > 0 {
+            changed = true;
+            o2.PartIndices[i] = Vec::new();
+        }
+        clearField = clearField && o2.PartIndices[i].len() == 0;
+    }
+    // All empty, clear.
+    if changed && clearField {
+        o2.PartIndices = msgp::Nilable::nil();
+    }
+    changed
+}
+
+/// Verifies the CRC (added in v1.2) that follows the metadata `v` at the start of buf and returns what follows it.
+fn skipVerifiedLegacyCrc<'a>(v: &[u8], buf: &'a [u8], minor: u16) -> Result<&'a [u8]> {
+    // Read metadata CRC (added in v2)
+    let (crc, nbuf) =
+        msgp::ReadUint32Bytes(buf).map_err(|err| anyhow!("xlMetaV2.Load version({}), loading CRC: {}", minor, err))?;
+    let got = xxhash_rust::xxh64::xxh64(v, 0) as u32;
+    if got != crc {
+        return Err(StorageError::FileCorrupt.into());
+    }
+    Ok(nbuf)
 }
 
 // bytes.Contains

@@ -35,10 +35,14 @@ fn version(object: &str, vid: &str, secs: i64) -> FileInfo {
     fi
 }
 
+fn fileInfoRequest(vid: &str) -> FileInfoRequest<'_> {
+    FileInfoRequest { volume: "bucket", path: "obj", versionID: vid, inclFreeVers: false, allParts: true }
+}
+
 fn read(buf: &[u8], vid: &str) -> FileInfo {
     let mut x = xlMetaV2::default();
     x.Load(buf).unwrap();
-    x.ToFileInfo("bucket", "obj", vid, false, true).unwrap()
+    x.ToFileInfoFor(&fileInfoRequest(vid)).unwrap()
 }
 
 fn assert_logical(fi: &FileInfo) {
@@ -125,7 +129,7 @@ fn legacy_json_metadata_is_read_with_either_prefix() {
     for p in PREFIXES {
         let mut x = xlMetaV2::with_prefix(p);
         x.LoadOrConvert(LEGACY_JSON.as_bytes()).unwrap();
-        let fi = x.ToFileInfo("bucket", "obj", "", false, true).unwrap();
+        let fi = x.ToFileInfoFor(&fileInfoRequest("")).unwrap();
         assert_eq!(fi.Metadata.get(&format!("{ReservedMetadataPrefixLower}inline-data")).map(String::as_str), Some("true"), "{p:?}");
         assert_eq!(fi.Metadata.get(&format!("{ReservedMetadataPrefix}actual-size")).map(String::as_str), Some("100"), "{p:?}");
         let buf = x.AppendTo(Vec::new()).unwrap();

@@ -256,7 +256,8 @@ impl metaCacheEntry {
                     ..Default::default()
                 });
             }
-            return cached.ToFileInfo(bucket, &self.name, "", false, true);
+            let req = FileInfoRequest { volume: bucket, path: &self.name, versionID: "", inclFreeVers: false, allParts: true };
+            return cached.ToFileInfoFor(&req);
         }
         getFileInfo(&self.metadata, bucket, &self.name, "", fileInfoOpts::default())
     }
