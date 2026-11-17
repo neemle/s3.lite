@@ -40,7 +40,7 @@ fn response_info() -> Option<ResponseInfo> {
 }
 
 fn hooks() {
-    logger::SetHttpHooks(HttpHooks { DeploymentID: || "dep-9".to_string(), ServerVersion: String::new });
+    logger::SetHttpHooks(HttpHooks { DeploymentID: std::sync::Arc::new(|| "dep-9".to_string()), ServerVersion: std::sync::Arc::new(String::new) });
 }
 
 fn ctx_with_request_info() -> logger::Ctx {
@@ -163,7 +163,7 @@ fn audit_log_without_a_call_sends_the_context_entry() {
 #[test]
 fn audit_log_does_nothing_without_audit_targets() {
     let _e = env();
-    logger::SetHttpHooks(HttpHooks { DeploymentID: || panic!("must not be consulted"), ServerVersion: String::new });
+    logger::SetHttpHooks(HttpHooks { DeploymentID: std::sync::Arc::new(|| -> String { panic!("must not be consulted") }), ServerVersion: std::sync::Arc::new(String::new) });
     let (req, resp) = (request_headers(), HeaderMap::new());
     logger::AuditLogWith(&ctx_with_request_info(), Some(&call(&req, &resp)), (HashMap::new(), &[]), response_info());
 }

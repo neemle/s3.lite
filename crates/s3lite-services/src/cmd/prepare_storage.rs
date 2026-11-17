@@ -318,10 +318,6 @@ pub async fn waitForFormatErasure(deps: &ObjectLayerDeps, pool: &FormatPool<'_>)
             // Assign globalDeploymentID() on first run for the
             // s3.lite server managing the first disk
             deps.rt.deployment_id_ptr.store(Some(Arc::new(format.ID.clone())));
-
-            // Set the deployment ID here to avoid races.
-            xhttp::SetDeploymentID(&format.ID);
-            xhttp::SetSrvVersion(Version);
             Ok((storageDisks, format))
         }
         Err(err) => Err(err),

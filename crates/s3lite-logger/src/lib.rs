@@ -49,7 +49,7 @@
 //!
 //! # Cut edges (hooks the root installs)
 //! The logger sits beside the HTTP crate and must not depend on it, but the audit and log entries need three facts
-//! from it. `SetHttpHooks` takes plain function pointers; the root installs them once at start-up
+//! from it. `SetHttpHooks` takes readers (closures over the state they read); the root installs them once at start-up
 //! (`internal::logger::install_hooks`, called from `bootstrap::init_all`):
 //! * `DeploymentID` (Go `xhttp.GlobalDeploymentID`), default `""`;
 //! * `SourceIP(r)` (Go `handlers.GetSourceIP`, forwarded-for aware), default the request's `RemoteAddr`;

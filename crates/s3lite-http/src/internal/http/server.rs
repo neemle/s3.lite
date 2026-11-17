@@ -21,12 +21,6 @@ use fallback::{FallbackCall, expectation, expectation_failed, serve_fallback};
 use surface::{SurfaceCall, admit_front, enter_gate, serve_surface, shutdown_reply, surface_for};
 use upgrade::{UpgradeSlot, upgradedIo};
 
-// GlobalSrvVersion - is sent in the header to all http targets
-pub static GlobalSrvVersion: parking_lot::RwLock<String> = parking_lot::RwLock::new(String::new());
-
-// GlobalDeploymentID - is sent in the header to all http targets
-pub static GlobalDeploymentID: parking_lot::RwLock<String> = parking_lot::RwLock::new(String::new());
-
 // DefaultIdleTimeout for idle inactive connections
 pub const DefaultIdleTimeout: Duration = Duration::from_secs(30);
 
@@ -697,14 +691,4 @@ pub fn NewServer(addrs: Vec<String>) -> Server {
     // This is not configurable for now.
     httpServer.http_Server.get_mut().MaxHeaderBytes = DefaultMaxHeaderBytes;
     httpServer
-}
-
-// SetSrvVersion -- s3.lite version from the main package is set here
-pub fn SetSrvVersion(version: &str) {
-    *GlobalSrvVersion.write() = version.to_string();
-}
-
-// SetDeploymentID -- Deployment Id from the main package is set here
-pub fn SetDeploymentID(deploymentID: &str) {
-    *GlobalDeploymentID.write() = deploymentID.to_string();
 }

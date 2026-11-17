@@ -15,7 +15,7 @@ use crate::cmd::App;
 /// Runs every Go `init()` equivalent. The process entry calls it exactly once, before anything else.
 pub fn init_all(app: App) {
     install_process_hooks();
-    install_log_sinks();
+    install_log_sinks(app);
     run_package_inits(app);
 }
 
@@ -43,7 +43,7 @@ fn install_process_hooks() {
 }
 
 /// The lower crates sit below the logger: hand each the sink it reports through.
-fn install_log_sinks() {
+fn install_log_sinks(app: App) {
     s3lite_rt::supervisor::set_log_sink(|msg| internal::logger::Error("%s", &[&msg]));
     // s3lite-config cannot see the logger (it sits above it): hand it the "log once" sink.
     internal::config::install_hooks();
@@ -53,7 +53,7 @@ fn install_log_sinks() {
     // s3lite-hash sits at the logger's rank: hand it the sink for its internal errors.
     internal::hash::SetLogIfHook(|err| internal::logger::Error("%s", &[&format!("hash: {err:#}")]));
     // s3lite-logger cannot see the HTTP layer: hand it the deployment ID, source IP and response statistics readers.
-    internal::logger::install_hooks();
+    internal::logger::install_hooks(&app.rt);
 }
 
 /// The Go `init()` of every package and of the `cmd` files, in the order Go runs them.

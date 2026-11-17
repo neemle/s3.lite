@@ -11,87 +11,23 @@
  ],
  "note": "ratchet: only goes down; regenerate with scripts/appstate/globals_census.py --write-baseline",
  "statics": {
-  "total": 4,
-  "by_crate": {
-   "s3lite-http": 3,
-   "s3lite-types": 1
-  },
-  "by_file": {
-   "crates/s3lite-http/src/internal/handlers/proxy/part_01_x_forwarded_for.rs": 1,
-   "crates/s3lite-http/src/internal/http/server.rs": 2,
-   "crates/s3lite-types/src/cmd/server_env.rs": 1
-  }
+  "total": 0,
+  "by_crate": {},
+  "by_file": {}
  },
  "global_uses": {
-  "total": 8,
-  "by_crate": {
-   "s3lite-http": 4,
-   "s3lite-services": 2,
-   "s3lite-types": 2
-  },
-  "by_file": {
-   "crates/s3lite-http/src/internal/handlers/proxy/part_01_x_forwarded_for.rs": 2,
-   "crates/s3lite-http/src/internal/http/server.rs": 2,
-   "crates/s3lite-services/src/internal/logger/mod.rs": 2,
-   "crates/s3lite-types/src/cmd/server_env.rs": 2
-  }
+  "total": 0,
+  "by_crate": {},
+  "by_file": {}
  },
  "accessor_uses": {
-  "total": 21,
-  "by_crate": {
-   "s3lite-api": 3,
-   "s3lite-app": 1,
-   "s3lite-s3-api": 2,
-   "s3lite-services": 15
-  },
-  "by_file": {
-   "crates/s3lite-api/src/cmd/storage_rest_server/part_01_err_disk_stale.rs": 3,
-   "crates/s3lite-app/src/lib.rs": 1,
-   "crates/s3lite-s3-api/src/post.rs": 1,
-   "crates/s3lite-s3-api/src/write.rs": 1,
-   "crates/s3lite-services/src/cmd/api_errors/part_02_err_parse_invalid_context_for_wildcard_i.rs": 1,
-   "crates/s3lite-services/src/cmd/api_errors/part_05_to_api_error.rs": 1,
-   "crates/s3lite-services/src/cmd/api_headers.rs": 2,
-   "crates/s3lite-services/src/cmd/auth_handler/auth_ctx.rs": 1,
-   "crates/s3lite-services/src/cmd/encryption_v1/part_01_err_encrypted_object.rs": 1,
-   "crates/s3lite-services/src/cmd/encryption_v1/part_02_new_encrypt_metadata.rs": 2,
-   "crates/s3lite-services/src/cmd/event_notification.rs": 1,
-   "crates/s3lite-services/src/cmd/globals/part_02_global_dns_config.rs": 1,
-   "crates/s3lite-services/src/cmd/shared_with_handlers.rs": 1,
-   "crates/s3lite-services/src/cmd/utils/part_03_new_http_transport.rs": 2,
-   "crates/s3lite-services/src/cmd/utils/part_04_open_id_client_app_params.rs": 2
-  }
+  "total": 0,
+  "by_crate": {},
+  "by_file": {}
  },
  "refs": {
-  "total": 33,
-  "by_crate": {
-   "s3lite-api": 3,
-   "s3lite-app": 1,
-   "s3lite-http": 7,
-   "s3lite-s3-api": 2,
-   "s3lite-services": 17,
-   "s3lite-types": 3
-  },
-  "by_file": {
-   "crates/s3lite-api/src/cmd/storage_rest_server/part_01_err_disk_stale.rs": 3,
-   "crates/s3lite-app/src/lib.rs": 1,
-   "crates/s3lite-http/src/internal/handlers/proxy/part_01_x_forwarded_for.rs": 3,
-   "crates/s3lite-http/src/internal/http/server.rs": 4,
-   "crates/s3lite-s3-api/src/post.rs": 1,
-   "crates/s3lite-s3-api/src/write.rs": 1,
-   "crates/s3lite-services/src/cmd/api_errors/part_02_err_parse_invalid_context_for_wildcard_i.rs": 1,
-   "crates/s3lite-services/src/cmd/api_errors/part_05_to_api_error.rs": 1,
-   "crates/s3lite-services/src/cmd/api_headers.rs": 2,
-   "crates/s3lite-services/src/cmd/auth_handler/auth_ctx.rs": 1,
-   "crates/s3lite-services/src/cmd/encryption_v1/part_01_err_encrypted_object.rs": 1,
-   "crates/s3lite-services/src/cmd/encryption_v1/part_02_new_encrypt_metadata.rs": 2,
-   "crates/s3lite-services/src/cmd/event_notification.rs": 1,
-   "crates/s3lite-services/src/cmd/globals/part_02_global_dns_config.rs": 1,
-   "crates/s3lite-services/src/cmd/shared_with_handlers.rs": 1,
-   "crates/s3lite-services/src/cmd/utils/part_03_new_http_transport.rs": 2,
-   "crates/s3lite-services/src/cmd/utils/part_04_open_id_client_app_params.rs": 2,
-   "crates/s3lite-services/src/internal/logger/mod.rs": 2,
-   "crates/s3lite-types/src/cmd/server_env.rs": 3
-  }
+  "total": 0,
+  "by_crate": {},
+  "by_file": {}
  }
 }

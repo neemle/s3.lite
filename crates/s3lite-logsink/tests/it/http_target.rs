@@ -47,8 +47,8 @@ fn identity_of_the_sink() {
 async fn a_single_entry_is_posted_as_json_with_the_identification_headers() {
     let _e = clean();
     logger::SetHttpHooks(logger::HttpHooks {
-        DeploymentID: || "dep-7".to_string(),
-        ServerVersion: || "RELEASE.test".to_string(),
+        DeploymentID: std::sync::Arc::new(|| "dep-7".to_string()),
+        ServerVersion: std::sync::Arc::new(|| "RELEASE.test".to_string()),
     });
     let srv = server(200);
     let t = http::New(config(&srv, "t1", 1)).unwrap();

@@ -228,14 +228,6 @@ async fn connection_states_follow_new_active_idle_closed() {
 }
 
 #[test]
-fn setters_store_version_and_deployment_id() {
-    xhttp::SetSrvVersion("RELEASE.2099-01-01");
-    xhttp::SetDeploymentID("dep-1234");
-    assert_eq!(&*xhttp::GlobalSrvVersion.read(), "RELEASE.2099-01-01");
-    assert_eq!(&*xhttp::GlobalDeploymentID.read(), "dep-1234");
-}
-
-#[test]
 fn the_use_methods_configure_the_embedded_server() {
     let mut srv = xhttp::NewServer(vec!["a:1".into(), "b:2".into()]);
     srv.UseIdleTimeout(Duration::from_secs(1))

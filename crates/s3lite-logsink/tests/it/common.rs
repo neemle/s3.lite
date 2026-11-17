@@ -32,8 +32,8 @@ fn reset() {
     logger::auditTargets.set(vec![]);
     *logger::consoleTgt.write() = None;
     logger::SetHttpHooks(logger::HttpHooks {
-        DeploymentID: String::new,
-        ServerVersion: String::new,
+        DeploymentID: std::sync::Arc::new(String::new),
+        ServerVersion: std::sync::Arc::new(String::new),
     });
 }
 

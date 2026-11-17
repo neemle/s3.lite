@@ -23,8 +23,8 @@
 //!   before `Init`, returns "http: Server closed". HTTP/1 and (over TLS with ALPN) HTTP/2 are served; a fallback
 //!   service that panics is answered with 500 (or the connection is cut when the reply already started) and the
 //!   server keeps serving. A request that switches protocols takes its connection over through
-//!   `ConnMeta::take_upgrade` (`UpgradedConn`). `ConnState` callbacks see `New -> Active -> Idle -> Closed`. `SetSrvVersion` / `SetDeploymentID` fill
-//!   the process-wide `GlobalSrvVersion` / `GlobalDeploymentID` that the root reads for response headers and logs.
+//!   `ConnMeta::take_upgrade` (`UpgradedConn`). `ConnState` callbacks see `New -> Active -> Idle -> Closed`.
+//!   The server version and the deployment ID are no state of this crate: the logger reads them through its hooks.
 //! * Listeners and dialing: `newHTTPListener`, `httpListener` (`AcceptConn`, `Close`, `Addr`, `Addrs`), `TCPOptions`
 //!   (user timeout, buffer sizes, no-delay, VRF interface, idle timeout), `IdleConn` (strict idle limit while waiting
 //!   for a request, rolling limits while serving), `CheckPortAvailability`, `net_Dialer`, `DialContextWithLookupHost`
@@ -82,7 +82,7 @@
 //! never poisoned.
 //!
 //! # Global state
-//! `GlobalSrvVersion`, `GlobalDeploymentID` (set once at start-up), the trust policy of `internal::handlers`
+//! the trust policy of `internal::handlers`
 //! (`sourceIPPolicy`, `trustedProxies`; replaced by `ConfigureSourceIPTrust`), the RPC counters behind `GetRPCStats`,
 //! the two log sinks, and the flag behind `certs::sighupReloadsCerts`. No other process-wide state.
 //!

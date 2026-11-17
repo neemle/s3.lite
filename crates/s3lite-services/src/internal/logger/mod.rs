@@ -15,11 +15,12 @@ use std::collections::HashMap;
 pub use s3lite_logsink::internal::logger::*;
 
 /// s3lite-logger cannot see the HTTP layer (it sits beside it): hand it the deployment ID and server version readers
-/// (called once from `bootstrap::init_all`).
-pub fn install_hooks() {
+/// (called once from `bootstrap::init_all`): the deployment ID is read from the runtime state of the process, the
+/// version is the build's.
+pub fn install_hooks(rt: &'static crate::cmd::RuntimeState) {
     core::SetHttpHooks(core::HttpHooks {
-        DeploymentID: || xhttp::GlobalDeploymentID.read().clone(),
-        ServerVersion: || xhttp::GlobalSrvVersion.read().clone(),
+        DeploymentID: std::sync::Arc::new(move || rt.deployment_id()),
+        ServerVersion: std::sync::Arc::new(|| crate::cmd::Version.to_string()),
     });
 }
 

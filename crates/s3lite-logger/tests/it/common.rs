@@ -53,7 +53,7 @@ fn reset() {
 }
 
 fn default_hooks() -> logger::HttpHooks {
-    logger::HttpHooks { DeploymentID: String::new, ServerVersion: String::new }
+    logger::HttpHooks { DeploymentID: std::sync::Arc::new(String::new), ServerVersion: std::sync::Arc::new(String::new) }
 }
 
 pub fn env() -> Env {

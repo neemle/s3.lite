@@ -20,21 +20,24 @@ pub struct ResponseInfo {
     pub TTFB: Duration,
 }
 
+/// A reader of one fact of the running server (it captures the state it reads).
+pub type FactReader = std::sync::Arc<dyn Fn() -> String + Send + Sync>;
+
 /// The readers the root installs with [`SetHttpHooks`].
 #[derive(Clone)]
 pub struct HttpHooks {
     /// Go `xhttp.GlobalDeploymentID`.
-    pub DeploymentID: fn() -> String,
+    pub DeploymentID: FactReader,
     /// Go `xhttp.GlobalSrvVersion` (sent by the http log sink).
-    pub ServerVersion: fn() -> String,
+    pub ServerVersion: FactReader,
 }
 
-fn noDeploymentID() -> String {
-    String::new()
+fn noDeploymentID() -> FactReader {
+    std::sync::Arc::new(String::new)
 }
 
 static hooks: LazyLock<parking_lot::RwLock<HttpHooks>> = LazyLock::new(|| {
-    parking_lot::RwLock::new(HttpHooks { DeploymentID: noDeploymentID, ServerVersion: noDeploymentID })
+    parking_lot::RwLock::new(HttpHooks { DeploymentID: noDeploymentID(), ServerVersion: noDeploymentID() })
 });
 
 /// SetHttpHooks replaces both readers (called once at start-up by the root crate).
@@ -44,12 +47,12 @@ pub fn SetHttpHooks(h: HttpHooks) {
 
 /// DeploymentID is the deployment ID stamped on log and audit entries ("" before the server knows it).
 pub fn DeploymentID() -> String {
-    let f = hooks.read().DeploymentID;
+    let f = hooks.read().DeploymentID.clone();
     f()
 }
 
 /// ServerVersion is the server version announced by the http log sink ("" before the server knows it).
 pub fn ServerVersion() -> String {
-    let f = hooks.read().ServerVersion;
+    let f = hooks.read().ServerVersion.clone();
     f()
 }

@@ -82,13 +82,13 @@ async fn a_target_whose_init_panics_does_not_block_later_registrations() {
 #[test]
 fn panicking_hooks_reach_the_caller_and_do_not_hold_the_hook_lock() {
     let _e = env();
-    logger::SetHttpHooks(HttpHooks { DeploymentID: || panic!("hook down"), ServerVersion: String::new });
+    logger::SetHttpHooks(HttpHooks { DeploymentID: std::sync::Arc::new(|| -> String { panic!("hook down") }), ServerVersion: std::sync::Arc::new(String::new) });
     assert_eq!(catch_panic(logger::DeploymentID).unwrap_err(), "hook down");
     let sink = MemSink::http("h");
     system(&[&sink]);
     assert_eq!(catch_panic(|| logger::LogIf(&ctx(), "s", anyhow!("x"), &[])).unwrap_err(), "hook down");
     // replacing the hooks afterwards works (the lock was released)
-    logger::SetHttpHooks(HttpHooks { DeploymentID: || "ok".into(), ServerVersion: String::new });
+    logger::SetHttpHooks(HttpHooks { DeploymentID: std::sync::Arc::new(|| String::from("ok")), ServerVersion: std::sync::Arc::new(String::new) });
     assert_eq!(logger::DeploymentID(), "ok");
 }
 

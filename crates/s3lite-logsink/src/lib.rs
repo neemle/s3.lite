@@ -72,8 +72,8 @@
 //!   log on the console in binaries without resolvable stack frames.
 //!
 //! # Cut edges
-//! `xhttp::{ContentType, WebhookEventPayloadCount, SrvVersion, SrvDeploymentID, GlobalSrvVersion, GlobalDeploymentID,
-//! DrainBody}` (7 refs into the HTTP crate): header names are private constants of the http sink (the wire values are
+//! `xhttp::{ContentType, WebhookEventPayloadCount, SrvVersion, SrvDeploymentID,
+//! DrainBody}` (5 refs into the HTTP crate): header names are private constants of the http sink (the wire values are
 //! pinned by `tests/it/http_target.rs`), the version and deployment ID are read through `logger::ServerVersion()` /
 //! `logger::DeploymentID()` (hooks installed by the root), `DrainBody` is a four-line local helper.
 #![allow(unused, dead_code)] #![warn(unused_must_use)]
