@@ -363,7 +363,7 @@ impl kmsAPIHandlers {
             AccountName: cred.AccessKey.clone(),
             Groups: cred.Groups.clone(),
             Action: policy::Action::from(action),
-            ConditionValues: getConditionValues(r, "", cred),
+            ConditionValues: getConditionValues(&self.app.iam, r, "", cred),
             IsOwner: owner,
             Claims: cred.Claims.clone(),
             BucketName: resource.to_string(), // overloading BucketName as that's what the policy engine uses to assemble a Resource.

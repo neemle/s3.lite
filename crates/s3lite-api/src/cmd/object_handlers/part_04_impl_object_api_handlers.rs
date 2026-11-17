@@ -73,7 +73,7 @@ impl objectAPIHandlers {
                 if self.app.buckets.policy_sys.IsAllowed(policy::BucketPolicyArgs {
                     Action: policy::ListBucketAction,
                     BucketName: bucket.to_string(),
-                    ConditionValues: getConditionValues(r, "", &auth::AnonymousCredentials()),
+                    ConditionValues: getConditionValues(&self.app.iam, r, "", &auth::AnonymousCredentials()),
                     IsOwner: false,
                     ..Default::default()
                 }).await {

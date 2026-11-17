@@ -154,7 +154,7 @@ pub async fn metricsAuthorize(r: &http::Request) -> std::result::Result<(), APIE
             AccountName: cred.AccessKey.clone(),
             Groups: cred.Groups.clone(),
             Action: policy::Action::from(policy::PrometheusAdminAction),
-            ConditionValues: getConditionValues(r, "", &cred),
+            ConditionValues: getConditionValues(&app().iam, r, "", &cred),
             IsOwner: owner,
             Claims: cred.Claims.clone(),
             ..Default::default()

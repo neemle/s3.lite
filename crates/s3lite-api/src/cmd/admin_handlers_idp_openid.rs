@@ -54,7 +54,7 @@ impl adminAPIHandlers {
                 AccountName: cred.AccessKey.clone(),
                 Groups: cred.Groups.clone(),
                 Action: policy::ListUsersAdminAction.into(),
-                ConditionValues: getConditionValues(r, "", &cred),
+                ConditionValues: getConditionValues(&self.app.iam, r, "", &cred),
                 IsOwner: owner,
                 Claims: cred.Claims.clone(),
                 ..Default::default()
@@ -70,7 +70,7 @@ impl adminAPIHandlers {
             AccountName: cred.AccessKey.clone(),
             Groups: cred.Groups.clone(),
             Action: policy::ListServiceAccountsAdminAction.into(),
-            ConditionValues: getConditionValues(r, "", &cred),
+            ConditionValues: getConditionValues(&self.app.iam, r, "", &cred),
             IsOwner: owner,
             Claims: cred.Claims.clone(),
             DenyOnly: selfOnly,

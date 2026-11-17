@@ -154,7 +154,7 @@ pub async fn commonAddServiceAccount(
         ..Default::default()
     };
 
-    let mut condValues = getConditionValues(r, "", &cred);
+    let mut condValues = getConditionValues(iam, r, "", &cred);
     if let Err(err) = addExpirationToCondValues(&createReq.Expiration, &mut condValues) {
         return (ctx.clone(), auth::Credentials::default(), newServiceAccountOpts::default(), madmin::AddServiceAccountReq::default(), String::new(), toAdminAPIErr(&ctx, &err));
     }

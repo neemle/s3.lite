@@ -279,7 +279,7 @@ impl scannerItem {
     }
 
     // healReplication will heal a scanned item that has failed replication.
-    pub async fn healReplication(&self, ctx: &Ctx, oi: ObjectInfo, sizeS: &mut sizeSummary) {
+    pub async fn healReplication(&self, app: &'static AppState, ctx: &Ctx, oi: ObjectInfo, sizeS: &mut sizeSummary) {
         let i = self;
         if oi.VersionID == "" {
             return;
@@ -287,7 +287,7 @@ impl scannerItem {
         if i.replication.Config.is_none() {
             return;
         }
-        let roi = queueReplicationHeal(app(), ctx, oi.clone(), i.replication.clone(), 0).await;
+        let roi = queueReplicationHeal(app, ctx, oi.clone(), i.replication.clone(), 0).await;
         if oi.DeleteMarker || !oi.VersionPurgeStatus.Empty() {
             return;
         }

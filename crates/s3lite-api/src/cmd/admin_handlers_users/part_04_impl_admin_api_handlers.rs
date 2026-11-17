@@ -235,7 +235,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        let mut condValues = getConditionValues(r, "", &cred);
+        let mut condValues = getConditionValues(&self.app.iam, r, "", &cred);
         if let Err(err) = addExpirationToCondValues(&updateReq.NewExpiration, &mut condValues) {
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());
             return;

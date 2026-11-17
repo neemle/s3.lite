@@ -165,10 +165,10 @@ pub fn isInternalConditionKey(key: &str) -> bool {
     false
 }
 
-pub fn getConditionValues(r: &Request, lc: &str, cred: &auth::Credentials) -> HashMap<String, Vec<String>> {
-    getConditionValuesWithExistingTags(r, lc, cred, "")
+pub fn getConditionValues(iam: &IamState, r: &Request, lc: &str, cred: &auth::Credentials) -> HashMap<String, Vec<String>> {
+    getConditionValuesWithExistingTags(iam, r, lc, cred, "")
 }
 
-pub fn getConditionValuesWithExistingTags(r: &Request, lc: &str, cred: &auth::Credentials, existingTags: &str) -> HashMap<String, Vec<String>> {
-    getConditionValuesWithTags(r, lc, cred, existingTags, None)
+pub fn getConditionValuesWithExistingTags(iam: &IamState, r: &Request, lc: &str, cred: &auth::Credentials, existingTags: &str) -> HashMap<String, Vec<String>> {
+    getConditionValuesWithTags(iam, r, lc, cred, TagCtx { existing: existingTags, request: None })
 }

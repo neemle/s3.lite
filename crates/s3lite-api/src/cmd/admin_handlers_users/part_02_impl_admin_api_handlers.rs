@@ -200,7 +200,7 @@ impl adminAPIHandlers {
             AccountName: cred.AccessKey.clone(),
             Groups: cred.Groups.clone(),
             Action: policy::GetUserAdminAction.into(),
-            ConditionValues: getConditionValues(r, "", &cred),
+            ConditionValues: getConditionValues(&self.app.iam, r, "", &cred),
             IsOwner: owner,
             Claims: cred.Claims.clone(),
             DenyOnly: checkDenyOnly,

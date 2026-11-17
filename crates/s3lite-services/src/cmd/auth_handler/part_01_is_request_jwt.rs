@@ -205,7 +205,7 @@ pub async fn checkAdminRequestAuthWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &mut ht
         AccountName: cred.AccessKey.clone(),
         Groups: cred.Groups.clone(),
         Action: policy::Action::from(action),
-        ConditionValues: getConditionValues(r, "", &cred),
+        ConditionValues: getConditionValues(auth.iam, r, "", &cred),
         IsOwner: owner,
         Claims: cred.Claims.clone(),
         ..Default::default()

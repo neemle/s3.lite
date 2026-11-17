@@ -166,7 +166,7 @@ pub async fn authorizeRequestWithTagsWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &htt
     let object = reqInfo.ObjectName.get();
     let versionID = reqInfo.VersionID.get();
     let conditionValuesForAuth = |locationConstraint: &str, credentials: &auth::Credentials| -> HashMap<String, Vec<String>> {
-        let mut values = getConditionValuesWithTags(r, locationConstraint, credentials, existingTags, requestTags);
+        let mut values = getConditionValuesWithTags(auth.iam, r, locationConstraint, credentials, tags);
         if actionUsesObjectVersion(action) {
             // DeleteObjects carries the effective version ID in each XML object,
             // not in the request query. Keep authorization scoped to that entry.
@@ -270,7 +270,7 @@ pub async fn authorizeReplicationDeleteWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &h
         return ErrNone;
     }
     let cred = reqInfo.Cred.get();
-    let mut values = getConditionValuesWithTags(r, "", &cred, "", None);
+    let mut values = getConditionValuesWithTags(auth.iam, r, "", &cred, TagCtx::default());
     values.insert("versionid".to_string(), vec![reqInfo.VersionID.get()]);
     if !auth.iam.iam_sys.IsAllowed(policy::Args {
         AccountName: cred.AccessKey.clone(),

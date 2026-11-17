@@ -91,7 +91,7 @@ impl objectAPIHandlers {
                     AccountName: cred.AccessKey.clone(),
                     Groups: cred.Groups.clone(),
                     Action: action,
-                    ConditionValues: getConditionValues(r, "", &cred),
+                    ConditionValues: getConditionValues(&self.app.iam, r, "", &cred),
                     BucketName: bucket.clone(),
                     IsOwner: owner,
                     Claims: cred.Claims.clone(),

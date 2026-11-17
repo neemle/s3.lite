@@ -166,15 +166,15 @@ impl scannerItem {
         }
 
         // healActions := func(oi ObjectInfo, actualSz int64) int64 { ... }
-        async fn healActions(i: &scannerItem, scanner: &ScannerState, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, sizeS: &mut sizeSummary, oi: ObjectInfo, actualSz: i64) -> i64 {
+        async fn healActions(i: &scannerItem, svc: ScannerService, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, sizeS: &mut sizeSummary, oi: ObjectInfo, actualSz: i64) -> i64 {
             let mut size = actualSz;
             if i.heal.enabled {
-                let done = scanner.scanner_metrics.time(scannerMetricHealCheck);
+                let done = svc.scanner.scanner_metrics.time(scannerMetricHealCheck);
                 size = i.applyHealing(ctx, objAPI.clone(), oi.clone()).await;
                 done();
 
                 if healDeleteDangling {
-                    let done = scanner.scanner_metrics.time(scannerMetricCleanAbandoned);
+                    let done = svc.scanner.scanner_metrics.time(scannerMetricCleanAbandoned);
                     let err = objAPI.CheckAbandonedParts(ctx, &i.bucket, &i.objectPath(), madmin::HealOpts { Remove: healDeleteDangling, ..Default::default() }).await;
                     done();
                     if let Err(err) = err {
@@ -184,8 +184,8 @@ impl scannerItem {
             }
 
             // replicate only if lifecycle rules are not applied.
-            let done = scanner.scanner_metrics.time(scannerMetricCheckReplication);
-            i.healReplication(ctx, oi.Clone(), sizeS).await;
+            let done = svc.scanner.scanner_metrics.time(scannerMetricCheckReplication);
+            i.healReplication(svc.app, ctx, oi.Clone(), sizeS).await;
             done();
             size
         }
@@ -211,7 +211,7 @@ impl scannerItem {
                         continue;
                     }
                 };
-                let size = healActions(i, svc.scanner, ctx, objAPI.clone(), sizeS, oi.clone(), actualSz).await;
+                let size = healActions(i, svc, ctx, objAPI.clone(), sizeS, oi.clone(), actualSz).await;
                 if let Some(fn_) = &fn_ {
                     // call accountingfn
                     fn_(oi.clone(), size, actualSz, sizeS);
@@ -311,7 +311,7 @@ impl scannerItem {
                 }
 
                 lifecycle::NoneAction => {
-                    size = healActions(i, svc.scanner, ctx, objAPI.clone(), sizeS, oi.clone(), actualSz).await;
+                    size = healActions(i, svc, ctx, objAPI.clone(), sizeS, oi.clone(), actualSz).await;
                 }
                 _ => {}
             }

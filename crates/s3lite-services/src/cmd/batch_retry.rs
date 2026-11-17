@@ -135,7 +135,7 @@ pub async fn validateBatchJobAdminReq(app: &'static AppState, ctx: &Ctx, w: &mut
                             AccountName: cred.AccessKey.clone(),
                             Groups: cred.Groups.clone(),
                             Action: policy::Action::from(policy::StartBatchJobAction),
-                            ConditionValues: getConditionValues(r, "", &cred),
+                            ConditionValues: getConditionValues(&app.iam, r, "", &cred),
                             IsOwner: owner,
                             Claims: principal.claims.clone(),
                             ..Default::default()

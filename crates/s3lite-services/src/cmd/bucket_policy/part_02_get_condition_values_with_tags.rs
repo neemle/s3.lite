@@ -17,7 +17,8 @@ use crate::pkg::policy;
 use crate::pkg::policy::condition;
 use super::*;
 
-pub fn getConditionValuesWithTags(r: &Request, lc: &str, cred: &auth::Credentials, existingTags: &str, requestTags: Option<&str>) -> HashMap<String, Vec<String>> {
+pub fn getConditionValuesWithTags(iam: &IamState, r: &Request, lc: &str, cred: &auth::Credentials, tags: TagCtx<'_>) -> HashMap<String, Vec<String>> {
+    let (existingTags, requestTags) = (tags.existing, tags.request);
     let currTime = UTCNow();
 
     let mut username = cred.AccessKey.clone();
@@ -35,7 +36,7 @@ pub fn getConditionValuesWithTags(r: &Request, lc: &str, cred: &auth::Credential
         if !claims.is_empty() {
             principalType = "AssumedRole";
         }
-        if username == app().iam.active_cred.read().AccessKey {
+        if username == iam.active_cred.read().AccessKey {
             principalType = "Account";
         }
     }
