@@ -28,13 +28,11 @@ use crate::internal::once;
 use super::*;
 
 /// Resync decisions of a bucket replication config (the pure part of the impl lives with the type in s3lite-types).
-#[async_trait::async_trait]
 pub trait replicationConfigResync {
-    async fn Resync(&self, app: &'static AppState, oi: &ObjectInfo, dsc: &ReplicateDecision, tgtStatuses: &HashMap<String, replication::StatusType>) -> ResyncDecision;
+    fn Resync(&self, app: &'static AppState, oi: &ObjectInfo, dsc: &ReplicateDecision, tgtStatuses: &HashMap<String, replication::StatusType>) -> impl Future<Output = ResyncDecision> + Send;
     fn resync(&self, oi: &ObjectInfo, dsc: &ReplicateDecision, tgtStatuses: &HashMap<String, replication::StatusType>) -> ResyncDecision;
 }
 
-#[async_trait::async_trait]
 impl replicationConfigResync for replicationConfig {
     /// Resync returns true if replication reset is requested
     async fn Resync(&self, app: &'static AppState, oi: &ObjectInfo, dsc: &ReplicateDecision, tgtStatuses: &HashMap<String, replication::StatusType>) -> ResyncDecision {
@@ -113,13 +111,13 @@ pub fn resyncTarget(oi: &ObjectInfo, arn: &str, resetID: &str, resetBeforeDate: 
     };
     let Some(rs) = rs else {
         // existing object replication is enabled and object version is unreplicated so far.
-        if resetID != "" && oi.ModTime < resetBeforeDate {
+        if !resetID.is_empty() && oi.ModTime < resetBeforeDate {
             // trigger replication if `mc replicate reset` requested
             rd.Replicate = true;
             return rd;
         }
         // For existing object reset - this condition is needed
-        rd.Replicate = tgtStatus.0 == "";
+        rd.Replicate = tgtStatus.0.is_empty();
         return rd;
     };
     if resetID.is_empty() || resetBeforeDate == *timeSentinel {

@@ -156,15 +156,13 @@ impl sharedHealingTracker {
 // healingTrackerPersist is the part of healingTracker that writes the tracker back to its drive and publishes the
 // status to the process-wide heal state (`globalBackgroundHealState`, the object layer of the process). It stays in the
 // root crate; the call syntax `tracker.update(ctx).await` / `.save(ctx)` is unchanged.
-#[async_trait::async_trait]
 pub trait healingTrackerPersist {
-    async fn update(&mut self, app: &AppState, ctx: &Ctx) -> Result<()>;
-    async fn save(&mut self, app: &AppState, ctx: &Ctx) -> Result<()>;
+    fn update(&mut self, app: &AppState, ctx: &Ctx) -> impl Future<Output = Result<()>> + Send;
+    fn save(&mut self, app: &AppState, ctx: &Ctx) -> impl Future<Output = Result<()>> + Send;
     fn save_prepare(&mut self, app: &AppState) -> Result<(Vec<u8>, healingTracker)>;
-    async fn save_write(app: &AppState, ctx: &Ctx, htrackerBytes: Vec<u8>, snapshot: &healingTracker) -> Result<()>;
+    fn save_write(app: &AppState, ctx: &Ctx, htrackerBytes: Vec<u8>, snapshot: &healingTracker) -> impl Future<Output = Result<()>> + Send;
 }
 
-#[async_trait::async_trait]
 impl healingTrackerPersist for healingTracker {
     // update will update the tracker on the disk.
     // If the tracker has been deleted an error is returned.
