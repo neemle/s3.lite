@@ -267,10 +267,67 @@ pub fn Decrypt(key: &[u8], etag: ETag) -> Result<ETag> {
 //             2.0 = random value, top bit of its first byte marks the final package
 //   AEAD nonce = header[4..16] (2.0: with the sequence number XOR-ed into its last four bytes, LE),
 //   additional data = header[0..4]  (sio dare.go authEncV10 / authEncV20)
+const dareHeaderSize: usize = 16;
+const dareTagSize: usize = 16;
+
+// darePackageSize validates the header of the package at the start of rest and returns
+// its payload size and its total size (header + payload + tag).
+fn darePackageSize(rest: &[u8]) -> Result<(usize, usize)> {
+    if rest.len() < dareHeaderSize {
+        return Err(anyhow!("sio: unexpected EOF"));
+    }
+    let version = rest[0];
+    if version != 0x10 && version != 0x20 {
+        return Err(anyhow!("sio: unsupported version"));
+    }
+    let payload = u16::from_le_bytes([rest[2], rest[3]]) as usize + 1;
+    let total = dareHeaderSize + payload + dareTagSize;
+    if rest.len() < total {
+        return Err(anyhow!("sio: unexpected EOF"));
+    }
+    Ok((payload, total))
+}
+
+// dareNonce checks the sequence of the package at the start of rest and returns its AEAD nonce
+// and whether it is the final package (DARE 2.0 only).
+fn dareNonce(rest: &[u8], payload: usize, seq: u32, refNonce: &mut Option<[u8; 12]>) -> Result<([u8; 12], bool)> {
+    let mut nonceBytes = [0u8; 12];
+    nonceBytes.copy_from_slice(&rest[4..16]);
+    if rest[0] != 0x20 {
+        if u32::from_le_bytes([rest[4], rest[5], rest[6], rest[7]]) != seq {
+            return Err(anyhow!("sio: sequence number mismatch"));
+        }
+        return Ok((nonceBytes, false));
+    }
+    let isFinal = rest[4] & 0x80 != 0;
+    let mut want = *refNonce.get_or_insert(nonceBytes);
+    if isFinal {
+        want[0] |= 0x80;
+    }
+    if want != nonceBytes {
+        return Err(anyhow!("sio: sequence number mismatch"));
+    }
+    if !isFinal && payload != 1 << 16 {
+        return Err(anyhow!("sio: payload too short"));
+    }
+    let n = u32::from_le_bytes([nonceBytes[8], nonceBytes[9], nonceBytes[10], nonceBytes[11]]) ^ seq;
+    nonceBytes[8..12].copy_from_slice(&n.to_le_bytes());
+    Ok((nonceBytes, isFinal))
+}
+
+// dareOpen authenticates and decrypts one package payload with the cipher suite named in its header.
+fn dareOpen(key: &[u8], cipher: u8, nonceBytes: &[u8; 12], msg: aes_gcm::aead::Payload<'_, '_>) -> Result<Vec<u8>> {
+    use aes_gcm::aead::{array::Array, Aead, KeyInit};
+    let nonce = Array::try_from(&nonceBytes[..]).expect("12 byte AEAD nonce");
+    match cipher {
+        0 => aes_gcm::Aes256Gcm::new_from_slice(key).map_err(|_| anyhow!("sio: invalid key size"))?.decrypt(&nonce, msg),
+        1 => chacha20poly1305::ChaCha20Poly1305::new_from_slice(key).map_err(|_| anyhow!("sio: invalid key size"))?.decrypt(&nonce, msg),
+        _ => return Err(anyhow!("sio: unsupported cipher suite")),
+    }
+    .map_err(|_| anyhow!("sio: data is not authentic"))
+}
+
 fn dareDecryptBuffer(key: &[u8], data: &[u8]) -> Result<Vec<u8>> {
-    use aes_gcm::aead::{array::Array, Aead, KeyInit, Payload};
-    const headerSize: usize = 16;
-    const tagSize: usize = 16;
     let mut out: Vec<u8> = Vec::with_capacity(data.len());
     let mut rest = data;
     let (mut seq, mut finalSeen, mut version2) = (0u32, false, false);
@@ -279,51 +336,13 @@ fn dareDecryptBuffer(key: &[u8], data: &[u8]) -> Result<Vec<u8>> {
         if finalSeen {
             return Err(anyhow!("sio: unexpected data after final package"));
         }
-        if rest.len() < headerSize {
-            return Err(anyhow!("sio: unexpected EOF"));
-        }
-        let version = rest[0];
-        if version != 0x10 && version != 0x20 {
-            return Err(anyhow!("sio: unsupported version"));
-        }
-        let payload = u16::from_le_bytes([rest[2], rest[3]]) as usize + 1;
-        let total = headerSize + payload + tagSize;
-        if rest.len() < total {
-            return Err(anyhow!("sio: unexpected EOF"));
-        }
-        let cipher = rest[1];
-        let mut isFinal = false;
-        let mut nonceBytes = [0u8; 12];
-        nonceBytes.copy_from_slice(&rest[4..16]);
-        if version == 0x20 {
-            isFinal = rest[4] & 0x80 != 0;
-            let mut want = *refNonce.get_or_insert(nonceBytes);
-            if isFinal {
-                want[0] |= 0x80;
-            }
-            if want != nonceBytes {
-                return Err(anyhow!("sio: sequence number mismatch"));
-            }
-            if !isFinal && payload != 1 << 16 {
-                return Err(anyhow!("sio: payload too short"));
-            }
-            let n = u32::from_le_bytes([nonceBytes[8], nonceBytes[9], nonceBytes[10], nonceBytes[11]]) ^ seq;
-            nonceBytes[8..12].copy_from_slice(&n.to_le_bytes());
-        } else if u32::from_le_bytes([rest[4], rest[5], rest[6], rest[7]]) != seq {
-            return Err(anyhow!("sio: sequence number mismatch"));
-        }
-        let nonce = Array::try_from(&nonceBytes[..]).expect("12 byte AEAD nonce");
-        let msg = Payload { msg: &rest[headerSize..total], aad: &rest[0..4] };
-        let plain = match cipher {
-            0 => aes_gcm::Aes256Gcm::new_from_slice(key).map_err(|_| anyhow!("sio: invalid key size"))?.decrypt(&nonce, msg),
-            1 => chacha20poly1305::ChaCha20Poly1305::new_from_slice(key).map_err(|_| anyhow!("sio: invalid key size"))?.decrypt(&nonce, msg),
-            _ => return Err(anyhow!("sio: unsupported cipher suite")),
-        }
-        .map_err(|_| anyhow!("sio: data is not authentic"))?;
-        out.extend_from_slice(&plain);
+        let (payload, total) = darePackageSize(rest)?;
+        let (nonceBytes, isFinal) = dareNonce(rest, payload, seq, &mut refNonce)?;
+        let msg = aes_gcm::aead::Payload { msg: &rest[dareHeaderSize..total], aad: &rest[0..4] };
+        out.extend_from_slice(&dareOpen(key, rest[1], &nonceBytes, msg)?);
+        version2 = rest[0] == 0x20;
         rest = &rest[total..];
         seq = seq.wrapping_add(1);
-        version2 = version == 0x20;
         finalSeen = isFinal;
     }
     if version2 && !finalSeen {

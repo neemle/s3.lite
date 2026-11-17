@@ -210,23 +210,32 @@ impl Read for &Reader {
     }
 }
 
+// classifyRead splits the result of a read of a buffer of length plen into the number of bytes read,
+// whether EOF was reached, and the error, if any.
+//
+// Rust signals EOF with Ok(0); Go returns n (maybe > 0) together with io.EOF.
+fn classifyRead(res: std::io::Result<usize>, plen: usize) -> (usize, bool, Option<std::io::Error>) {
+    match res {
+        Ok(0) if plen > 0 => (0, true, None),
+        Ok(n) => (n, false, None),
+        Err(e) => (0, false, Some(e)),
+    }
+}
+
+// mapReadError turns an ETag verification failure of the source into a BadDigest error.
+fn mapReadError(e: std::io::Error) -> std::io::Error {
+    if let Some(v) = e.get_ref().and_then(|x| x.downcast_ref::<etag::VerifyError>()) {
+        return std::io::Error::other(BadDigest {
+            ExpectedMD5: v.Expected.String(),
+            CalculatedMD5: v.Computed.String(),
+        });
+    }
+    e
+}
+
 impl ReaderState {
     fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
-        let res = self.src.read(p);
-        // Rust signals EOF with Ok(0); Go returns n (maybe > 0) together with io.EOF.
-        let mut isEOF = false;
-        let mut err: Option<std::io::Error> = None;
-        let n = match res {
-            Ok(0) if p.len() > 0 => {
-                isEOF = true;
-                0
-            }
-            Ok(n) => n,
-            Err(e) => {
-                err = Some(e);
-                0
-            }
-        };
+        let (n, isEOF, err) = classifyRead(self.src.read(p), p.len());
         self.bytesRead += n as i64;
         if let Some(h) = self.sha256.as_mut() {
             h.update(&p[..n]);
@@ -237,69 +246,75 @@ impl ReaderState {
             h.update(&p[..n]);
         }
 
-        let other = |e: Box<dyn std::error::Error + Send + Sync>| std::io::Error::other(e);
-
         if isEOF {
-            // Verify content SHA256, if set.
-            if self.expectedMin > 0
-                && self.bytesRead < self.expectedMin {
-                    return Err(other(Box::new(SizeTooSmall { Want: self.expectedMin, Got: self.bytesRead })));
-                }
-            if self.expectedMax > 0
-                && self.bytesRead > self.expectedMax {
-                    return Err(other(Box::new(SizeTooLarge { Want: self.expectedMax, Got: self.bytesRead })));
-                }
-
-            if let Some(h) = self.sha256.as_ref() {
-                let sum = h.box_clone().finalize().to_vec();
-                if self.contentSHA256 != sum {
-                    return Err(other(Box::new(SHA256Mismatch {
-                        ExpectedSHA256: hex::encode(&self.contentSHA256),
-                        CalculatedSHA256: hex::encode(&sum),
-                    })));
-                }
-            }
-            if let Some(h) = self.contentHasher.as_ref() {
-                if self.contentHash.Type.Trailing() {
-                    self.contentHash.Encoded = self.trailerValue();
-                    let dec = base64::engine::general_purpose::STANDARD.decode(&self.contentHash.Encoded);
-                    match dec {
-                        Ok(raw) => {
-                            self.contentHash.Raw = raw;
-                            if self.contentHash.Raw.len() == 0 {
-                                return Err(other(Box::new(ChecksumMismatch { Algorithm: self.contentHash.Type.String(), Got: self.contentHash.Encoded.clone(), ..Default::default() })));
-                            }
-                        }
-                        Err(_) => {
-                            self.contentHash.Raw = Vec::new();
-                            return Err(other(Box::new(ChecksumMismatch { Algorithm: self.contentHash.Type.String(), Got: self.contentHash.Encoded.clone(), ..Default::default() })));
-                        }
-                    }
-                }
-                let sum = h.box_clone().finalize().to_vec();
-                if self.contentHash.Raw != sum {
-                    let err = ChecksumMismatch {
-                        Algorithm: self.contentHash.Type.String(),
-                        Want: self.contentHash.Encoded.clone(),
-                        Got: base64::engine::general_purpose::STANDARD.encode(&sum),
-                    };
-                    return Err(other(Box::new(err)));
-                }
-            } else if let Some(h) = self.ServerSideHasher.as_ref() {
-                let sum = h.box_clone().finalize().to_vec();
-                self.ServerSideChecksumResult = NewChecksumWithType(self.ServerSideChecksumType, &base64::engine::general_purpose::STANDARD.encode(&sum));
-            }
+            self.verifyAtEOF()?;
         }
         if let Some(e) = err {
-            if let Some(v) = e.get_ref().and_then(|x| x.downcast_ref::<etag::VerifyError>()) {
-                return Err(other(Box::new(BadDigest {
-                    ExpectedMD5: v.Expected.String(),
-                    CalculatedMD5: v.Computed.String(),
-                })));
-            }
-            return Err(e);
+            return Err(mapReadError(e));
         }
         Ok(n)
+    }
+
+    // verifyAtEOF checks the size, the content SHA256 and the content checksum once all content was read.
+    fn verifyAtEOF(&mut self) -> std::io::Result<()> {
+        if self.expectedMin > 0 && self.bytesRead < self.expectedMin {
+            return Err(std::io::Error::other(SizeTooSmall { Want: self.expectedMin, Got: self.bytesRead }));
+        }
+        if self.expectedMax > 0 && self.bytesRead > self.expectedMax {
+            return Err(std::io::Error::other(SizeTooLarge { Want: self.expectedMax, Got: self.bytesRead }));
+        }
+
+        // Verify content SHA256, if set.
+        if let Some(h) = self.sha256.as_ref() {
+            let sum = h.box_clone().finalize().to_vec();
+            if self.contentSHA256 != sum {
+                return Err(std::io::Error::other(SHA256Mismatch {
+                    ExpectedSHA256: hex::encode(&self.contentSHA256),
+                    CalculatedSHA256: hex::encode(&sum),
+                }));
+            }
+        }
+        if self.contentHasher.is_some() {
+            self.verifyContentHash()?;
+        } else if let Some(h) = self.ServerSideHasher.as_ref() {
+            let sum = h.box_clone().finalize().to_vec();
+            self.ServerSideChecksumResult = NewChecksumWithType(self.ServerSideChecksumType, &base64::engine::general_purpose::STANDARD.encode(&sum));
+        }
+        Ok(())
+    }
+
+    // verifyContentHash compares the client provided content checksum with the computed one.
+    fn verifyContentHash(&mut self) -> std::io::Result<()> {
+        if self.contentHash.Type.Trailing() {
+            self.loadTrailingChecksum()?;
+        }
+        let Some(h) = self.contentHasher.as_ref() else {
+            return Ok(());
+        };
+        let sum = h.box_clone().finalize().to_vec();
+        if self.contentHash.Raw != sum {
+            return Err(std::io::Error::other(ChecksumMismatch {
+                Algorithm: self.contentHash.Type.String(),
+                Want: self.contentHash.Encoded.clone(),
+                Got: base64::engine::general_purpose::STANDARD.encode(&sum),
+            }));
+        }
+        Ok(())
+    }
+
+    // loadTrailingChecksum reads the content checksum that was delivered in the trailer.
+    fn loadTrailingChecksum(&mut self) -> std::io::Result<()> {
+        self.contentHash.Encoded = self.trailerValue();
+        let dec = base64::engine::general_purpose::STANDARD.decode(&self.contentHash.Encoded);
+        self.contentHash.Raw = dec.unwrap_or_default();
+        if self.contentHash.Raw.len() == 0 {
+            return Err(std::io::Error::other(ChecksumMismatch {
+                Algorithm: self.contentHash.Type.String(),
+                Got: self.contentHash.Encoded.clone(),
+                ..Default::default()
+            }));
+        }
+        Ok(())
     }
 }
 

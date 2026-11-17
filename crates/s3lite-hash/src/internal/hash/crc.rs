@@ -42,25 +42,37 @@ impl Checksum {
             return Err(anyhow!("invalid part checksum"));
         }
 
+        self.combineRaw(&other, size)?;
+        self.Encoded = base64::engine::general_purpose::STANDARD.encode(&self.Raw);
+        Ok(())
+    }
+}
+
+impl Checksum {
+    // combineRaw merges the raw CRC of other into self.Raw, as if the content of other was appended.
+    fn combineRaw(&mut self, other: &Checksum, size: i64) -> Result<()> {
         match self.Type.Base() {
-            ChecksumCRC32 => {
-                let v = crc32Combine(crc32_IEEE, u32::from_be_bytes(self.Raw[..4].try_into().unwrap()), u32::from_be_bytes(other.Raw[..4].try_into().unwrap()), size);
-                self.Raw[..4].copy_from_slice(&v.to_be_bytes());
-            }
-            ChecksumCRC32C => {
-                let v = crc32Combine(crc32_Castagnoli, u32::from_be_bytes(self.Raw[..4].try_into().unwrap()), u32::from_be_bytes(other.Raw[..4].try_into().unwrap()), size);
-                self.Raw[..4].copy_from_slice(&v.to_be_bytes());
-            }
+            ChecksumCRC32 => self.combineRaw32(crc32_IEEE, other, size),
+            ChecksumCRC32C => self.combineRaw32(crc32_Castagnoli, other, size),
             ChecksumCRC64NVME => {
-                let v = crc64Combine(crc64NVMEPolynomial.reverse_bits(), u64::from_be_bytes(self.Raw[..8].try_into().unwrap()), u64::from_be_bytes(other.Raw[..8].try_into().unwrap()), size);
+                let crc1 = u64::from_be_bytes(self.Raw[..8].try_into().unwrap());
+                let crc2 = u64::from_be_bytes(other.Raw[..8].try_into().unwrap());
+                let v = crc64Combine(crc64NVMEPolynomial.reverse_bits(), crc1, crc2, size);
                 self.Raw[..8].copy_from_slice(&v.to_be_bytes());
             }
             _ => {
                 return Err(anyhow!("unknown checksum type: {}", self.Type.String()));
             }
         }
-        self.Encoded = base64::engine::general_purpose::STANDARD.encode(&self.Raw);
         Ok(())
+    }
+
+    // combineRaw32 merges a 32 bit CRC with the generator polynomial poly.
+    fn combineRaw32(&mut self, poly: u32, other: &Checksum, size: i64) {
+        let crc1 = u32::from_be_bytes(self.Raw[..4].try_into().unwrap());
+        let crc2 = u32::from_be_bytes(other.Raw[..4].try_into().unwrap());
+        let v = crc32Combine(poly, crc1, crc2, size);
+        self.Raw[..4].copy_from_slice(&v.to_be_bytes());
     }
 }
 
@@ -113,23 +125,16 @@ pub fn gf2MatrixSquare(square: &mut [u64], mat: &[u64]) {
     }
 }
 
-// crc32Combine returns the combined CRC-32 hash value of the two passed CRC-32
-// hash values crc1 and crc2. poly represents the generator polynomial
-// and len2 specifies the byte length that the crc2 hash covers.
-pub fn crc32Combine(poly: u32, crc1: u32, crc2: u32, len2: i64) -> u32 {
-    let mut len2 = len2;
-    // degenerate case (also disallow negative lengths)
-    if len2 <= 0 {
-        return crc1;
-    }
-
-    let mut even = vec![0u64; 32]; // even-power-of-two zeros operator
-    let mut odd = vec![0u64; 32]; // odd-power-of-two zeros operator
+// zerosOperators returns the operators (even, odd) for four zero bits and two zero bits
+// of a CRC of the given width with the generator polynomial poly.
+fn zerosOperators(poly: u64, bits: usize) -> (Vec<u64>, Vec<u64>) {
+    let mut even = vec![0u64; bits]; // even-power-of-two zeros operator
+    let mut odd = vec![0u64; bits]; // odd-power-of-two zeros operator
 
     // put operator for one zero bit in odd
-    odd[0] = poly as u64; // CRC-32 polynomial
+    odd[0] = poly; // CRC polynomial
     let mut row: u64 = 1;
-    for n in 1..32 {
+    for n in 1..bits {
         odd[n] = row;
         row <<= 1;
     }
@@ -139,64 +144,30 @@ pub fn crc32Combine(poly: u32, crc1: u32, crc2: u32, len2: i64) -> u32 {
 
     // put operator for four zero bits in odd
     gf2MatrixSquare(&mut odd, &even);
-
-    // apply len2 zeros to crc1 (first square will put the operator for one
-    // zero byte, eight zero bits, in even)
-    let mut crc1n = crc1 as u64;
-    loop {
-        // apply zeros operator for this bit of len2
-        gf2MatrixSquare(&mut even, &odd);
-        if len2 & 1 != 0 {
-            crc1n = gf2MatrixTimes(&even, crc1n);
-        }
-        len2 >>= 1;
-
-        // if no more bits set, then done
-        if len2 == 0 {
-            break;
-        }
-
-        // another iteration of the loop with odd and even swapped
-        gf2MatrixSquare(&mut odd, &even);
-        if len2 & 1 != 0 {
-            crc1n = gf2MatrixTimes(&odd, crc1n);
-        }
-        len2 >>= 1;
-
-        // if no more bits set, then done
-        if len2 == 0 {
-            break;
-        }
-    }
-
-    // return combined crc
-    crc1n ^= crc2 as u64;
-    crc1n as u32
+    (even, odd)
 }
 
-pub fn crc64Combine(poly: u64, crc1: u64, crc2: u64, len2: i64) -> u64 {
+// applyZeros applies the zeros operator for the lowest bit of len2 to crc and consumes that bit.
+// It reports whether no more bits are set, i.e. whether the combination is done.
+fn applyZeros(operator: &[u64], crc: &mut u64, len2: &mut i64) -> bool {
+    if *len2 & 1 != 0 {
+        *crc = gf2MatrixTimes(operator, *crc);
+    }
+    *len2 >>= 1;
+    *len2 == 0
+}
+
+// crcCombine returns the combined hash value of the two CRC values crc1 and crc2 of the given
+// bit width. poly represents the generator polynomial and len2 specifies the byte length that
+// the crc2 hash covers.
+fn crcCombine(poly: u64, bits: usize, crc1: u64, crc2: u64, len2: i64) -> u64 {
     let mut len2 = len2;
     // degenerate case (also disallow negative lengths)
     if len2 <= 0 {
         return crc1;
     }
 
-    let mut even = vec![0u64; 64]; // even-power-of-two zeros operator
-    let mut odd = vec![0u64; 64]; // odd-power-of-two zeros operator
-
-    // put operator for one zero bit in odd
-    odd[0] = poly; // CRC-64 polynomial
-    let mut row: u64 = 1;
-    for n in 1..64 {
-        odd[n] = row;
-        row <<= 1;
-    }
-
-    // put operator for two zero bits in even
-    gf2MatrixSquare(&mut even, &odd);
-
-    // put operator for four zero bits in odd
-    gf2MatrixSquare(&mut odd, &even);
+    let (mut even, mut odd) = zerosOperators(poly, bits);
 
     // apply len2 zeros to crc1 (first square will put the operator for one
     // zero byte, eight zero bits, in even)
@@ -204,30 +175,28 @@ pub fn crc64Combine(poly: u64, crc1: u64, crc2: u64, len2: i64) -> u64 {
     loop {
         // apply zeros operator for this bit of len2
         gf2MatrixSquare(&mut even, &odd);
-        if len2 & 1 != 0 {
-            crc1n = gf2MatrixTimes(&even, crc1n);
-        }
-        len2 >>= 1;
-
-        // if no more bits set, then done
-        if len2 == 0 {
+        if applyZeros(&even, &mut crc1n, &mut len2) {
             break;
         }
 
         // another iteration of the loop with odd and even swapped
         gf2MatrixSquare(&mut odd, &even);
-        if len2 & 1 != 0 {
-            crc1n = gf2MatrixTimes(&odd, crc1n);
-        }
-        len2 >>= 1;
-
-        // if no more bits set, then done
-        if len2 == 0 {
+        if applyZeros(&odd, &mut crc1n, &mut len2) {
             break;
         }
     }
 
     // return combined crc
-    crc1n ^= crc2;
-    crc1n
+    crc1n ^ crc2
+}
+
+// crc32Combine returns the combined CRC-32 hash value of the two passed CRC-32
+// hash values crc1 and crc2. poly represents the generator polynomial
+// and len2 specifies the byte length that the crc2 hash covers.
+pub fn crc32Combine(poly: u32, crc1: u32, crc2: u32, len2: i64) -> u32 {
+    crcCombine(poly as u64, 32, crc1 as u64, crc2 as u64, len2) as u32
+}
+
+pub fn crc64Combine(poly: u64, crc1: u64, crc2: u64, len2: i64) -> u64 {
+    crcCombine(poly, 64, crc1, crc2, len2)
 }

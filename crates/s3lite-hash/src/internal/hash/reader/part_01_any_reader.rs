@@ -193,9 +193,9 @@ pub struct Options {
 // NewReaderWithOpts is like NewReader but takes `Options` as argument, allowing
 // callers to indicate if they want to disable md5sum checksum.
 pub fn NewReaderWithOpts(ctx: &Ctx, src: Box<dyn AnyReader>, opts: Options) -> Result<Reader> {
-        let ctx: tokio_util::sync::CancellationToken = ctx.to_token();
+    let ctx: tokio_util::sync::CancellationToken = ctx.to_token();
     // return hard limited reader
-    newReader(ctx, src, opts.Size, &opts.MD5Hex, &opts.SHA256Hex, opts.ActualSize, opts.DisableMD5, opts.ForceMD5)
+    newReader(ctx, src, &opts)
 }
 
 // NewReader returns a new Reader that wraps src and computes
@@ -214,11 +214,19 @@ pub fn NewReaderWithOpts(ctx: &Ctx, src: Box<dyn AnyReader>, opts: Options) -> R
 // NewReader enforces S3 compatibility strictly by ensuring caller
 // does not send more content than specified size.
 pub fn NewReader(ctx: &Ctx, src: Box<dyn AnyReader>, size: i64, md5Hex: &str, sha256Hex: &str, actualSize: i64) -> Result<Reader> {
-        let ctx: tokio_util::sync::CancellationToken = ctx.to_token();
-    newReader(ctx, src, size, md5Hex, sha256Hex, actualSize, false, Vec::new())
+    let ctx: tokio_util::sync::CancellationToken = ctx.to_token();
+    let opts = Options {
+        MD5Hex: md5Hex.to_string(),
+        SHA256Hex: sha256Hex.to_string(),
+        Size: size,
+        ActualSize: actualSize,
+        ..Default::default()
+    };
+    newReader(ctx, src, &opts)
 }
 
-pub fn newReader(ctx: CancellationToken, src: Box<dyn AnyReader>, size: i64, md5Hex: &str, sha256Hex: &str, actualSize: i64, disableMD5: bool, forceMD5: Vec<u8>) -> Result<Reader> {
+// decodeDigests decodes the hex encoded reference MD5 and SHA256 values.
+fn decodeDigests(md5Hex: &str, sha256Hex: &str) -> Result<(Vec<u8>, Vec<u8>)> {
     let Ok(MD5) = hex::decode(md5Hex) else {
         return Err(Error::from(BadDigest {
             // TODO(aead): Return an error that indicates that an invalid ETag has been specified
@@ -233,91 +241,117 @@ pub fn newReader(ctx: CancellationToken, src: Box<dyn AnyReader>, size: i64, md5
             CalculatedSHA256: String::new(),
         }));
     };
+    Ok((MD5, SHA256))
+}
+
+// checkMergeable verifies that the reference values of opts do not contradict those already held by r.
+fn checkMergeable(r: &ReaderState, rsize: i64, opts: &Options, MD5: &[u8], SHA256: &[u8]) -> Result<()> {
+    if r.bytesRead > 0 {
+        return Err(anyhow!("hash: already read from hash reader"));
+    }
+    if r.checksum.0.len() != 0 && MD5.len() != 0 && !etag::Equal(&r.checksum, &etag::ETag(MD5.to_vec())) {
+        return Err(Error::from(BadDigest {
+            ExpectedMD5: r.checksum.String(),
+            CalculatedMD5: opts.MD5Hex.clone(),
+        }));
+    }
+    if r.contentSHA256.len() != 0 && SHA256.len() != 0 && r.contentSHA256 != SHA256 {
+        return Err(Error::from(SHA256Mismatch {
+            ExpectedSHA256: hex::encode(&r.contentSHA256),
+            CalculatedSHA256: opts.SHA256Hex.clone(),
+        }));
+    }
+    if rsize >= 0 && opts.Size >= 0 && rsize != opts.Size {
+        return Err(Error::from(SizeMismatch { Want: rsize, Got: opts.Size }));
+    }
+    Ok(())
+}
+
+// limitSource wraps the source of a merged reader into a hard size limit that keeps its ETag.
+fn limitSource(r: &mut ReaderState, size: i64) {
+    let old = std::mem::replace(&mut r.src, Box::new(PlainReader(Box::new(std::io::empty()))));
+    let shared = Arc::new(PMutex::new(old));
+    r.src = Box::new(EtagWrapReader(etag::Wrap(
+        Box::new(AsyncAdapter(ioutil::HardLimitReader(Box::new(SharedAny(shared.clone())), size))),
+        Some(Arc::new(SharedAny(shared))),
+    )));
+}
+
+// mergeIntoHashReader merges the size, MD5 and SHA256 values of opts into an already existing Reader.
+fn mergeIntoHashReader(mut taken: Reader, opts: &Options, MD5: Vec<u8>, SHA256: Vec<u8>) -> Result<Reader> {
+    // `taken` is owned here (not yet shared), so its state is reached without locking.
+    let rsize = taken.size;
+    let ractual = taken.actualSize;
+    let r = taken.state.get_mut();
+    checkMergeable(r, rsize, opts, &MD5, &SHA256)?;
+
+    r.checksum = etag::ETag(MD5);
+    r.contentSHA256 = SHA256;
+    if rsize < 0 && opts.Size >= 0 {
+        limitSource(r, opts.Size);
+        taken.size = opts.Size;
+    }
+    if ractual <= 0 && opts.ActualSize >= 0 {
+        taken.actualSize = opts.ActualSize;
+    }
+    Ok(taken)
+}
+
+// wrapSource wraps src into the hard size limit and the MD5 (ETag) calculation that opts ask for.
+fn wrapSource(ctx: CancellationToken, src: Box<dyn AnyReader>, opts: &Options, MD5: &[u8]) -> Box<dyn AnyReader> {
+    if opts.Size < 0 {
+        if src.isTagger() || opts.DisableMD5 {
+            return src;
+        }
+        let r = AsyncAdapter(PlainReader2(src));
+        return Box::new(EtagReader(etag::NewReader(ctx, Box::new(r), etag::ETag(MD5.to_vec()), &opts.ForceMD5)));
+    }
+    let isTagger = src.isTagger();
+    let shared = Arc::new(PMutex::new(src));
+    let r = ioutil::HardLimitReader(Box::new(SharedAny(shared.clone())), opts.Size);
+    if opts.DisableMD5 {
+        Box::new(PlainReader(r))
+    } else if isTagger {
+        Box::new(EtagWrapReader(etag::Wrap(Box::new(AsyncAdapter(r)), Some(Arc::new(SharedAny(shared))))))
+    } else {
+        Box::new(EtagReader(etag::NewReader(ctx, Box::new(AsyncAdapter(r)), etag::ETag(MD5.to_vec()), &opts.ForceMD5)))
+    }
+}
+
+pub fn newReader(ctx: CancellationToken, src: Box<dyn AnyReader>, opts: &Options) -> Result<Reader> {
+    let (MD5, SHA256) = decodeDigests(&opts.MD5Hex, &opts.SHA256Hex)?;
 
     let mut src = src;
 
     // Merge the size, MD5 and SHA256 values if src is a Reader.
     // The size may be set to -1 by callers if unknown.
-    if let Some(mut taken) = src.takeHashReader() {
-        // `taken` is owned here (not yet shared), so its state is reached without locking.
-        let rsize = taken.size;
-        let ractual = taken.actualSize;
-        let r = taken.state.get_mut();
-        if r.bytesRead > 0 {
-            return Err(anyhow!("hash: already read from hash reader"));
-        }
-        if r.checksum.0.len() != 0 && MD5.len() != 0 && !etag::Equal(&r.checksum, &etag::ETag(MD5.clone())) {
-            return Err(Error::from(BadDigest {
-                ExpectedMD5: r.checksum.String(),
-                CalculatedMD5: md5Hex.to_string(),
-            }));
-        }
-        if r.contentSHA256.len() != 0 && SHA256.len() != 0 && r.contentSHA256 != SHA256 {
-            return Err(Error::from(SHA256Mismatch {
-                ExpectedSHA256: hex::encode(&r.contentSHA256),
-                CalculatedSHA256: sha256Hex.to_string(),
-            }));
-        }
-        if rsize >= 0 && size >= 0 && rsize != size {
-            return Err(Error::from(SizeMismatch { Want: rsize, Got: size }));
-        }
-
-        r.checksum = etag::ETag(MD5);
-        r.contentSHA256 = SHA256;
-        if rsize < 0 && size >= 0 {
-            let old = std::mem::replace(&mut r.src, Box::new(PlainReader(Box::new(std::io::empty()))));
-            let shared = Arc::new(PMutex::new(old));
-            r.src = Box::new(EtagWrapReader(etag::Wrap(
-                Box::new(AsyncAdapter(ioutil::HardLimitReader(Box::new(SharedAny(shared.clone())), size))),
-                Some(Arc::new(SharedAny(shared))),
-            )));
-            taken.size = size;
-        }
-        if ractual <= 0 && actualSize >= 0 {
-            taken.actualSize = actualSize;
-        }
-        return Ok(taken);
+    if let Some(taken) = src.takeHashReader() {
+        return mergeIntoHashReader(taken, opts, MD5, SHA256);
     }
 
-    if size >= 0 {
-        let isTagger = src.isTagger();
-        let shared = Arc::new(PMutex::new(src));
-        let r = ioutil::HardLimitReader(Box::new(SharedAny(shared.clone())), size);
-        if !disableMD5 {
-            if !isTagger {
-                src = Box::new(EtagReader(etag::NewReader(ctx, Box::new(AsyncAdapter(r)), etag::ETag(MD5.clone()), &forceMD5)));
-            } else {
-                src = Box::new(EtagWrapReader(etag::Wrap(Box::new(AsyncAdapter(r)), Some(Arc::new(SharedAny(shared))))));
-            }
-        } else {
-            src = Box::new(PlainReader(r));
-        }
-    } else if !src.isTagger()
-        && !disableMD5 {
-            src = Box::new(EtagReader(etag::NewReader(ctx, Box::new(AsyncAdapter(PlainReader2(src))), etag::ETag(MD5.clone()), &forceMD5)));
-        }
+    let src = wrapSource(ctx, src, opts, &MD5);
     let mut h: Option<Box<dyn DynDigest + Send>> = None;
     if SHA256.len() != 0 {
         h = Some(Box::new(sha256::New()));
     }
     Ok(Reader {
-        size: size,
-        actualSize: actualSize,
+        size: opts.Size,
+        actualSize: opts.ActualSize,
         state: PMutex::new(ReaderState {
-        src: src,
-        checksum: etag::ETag(MD5),
-        contentSHA256: SHA256,
-        sha256: h,
-        disableMD5: disableMD5,
-        bytesRead: 0,
-        expectedMin: 0,
-        expectedMax: 0,
-        contentHash: Checksum::default(),
-        contentHasher: None,
-        ServerSideChecksumType: ChecksumType::default(),
-        ServerSideHasher: None,
-        ServerSideChecksumResult: None,
-        trailer: None,
+            src: src,
+            checksum: etag::ETag(MD5),
+            contentSHA256: SHA256,
+            sha256: h,
+            disableMD5: opts.DisableMD5,
+            bytesRead: 0,
+            expectedMin: 0,
+            expectedMax: 0,
+            contentHash: Checksum::default(),
+            contentHasher: None,
+            ServerSideChecksumType: ChecksumType::default(),
+            ServerSideHasher: None,
+            ServerSideChecksumResult: None,
+            trailer: None,
         }),
     })
 }

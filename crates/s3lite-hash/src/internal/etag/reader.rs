@@ -154,30 +154,33 @@ impl AsyncRead for Reader {
         let r = self.get_mut();
         let before = buf.filled().len();
         let rem = buf.remaining();
-        match Pin::new(&mut r.src).poll_read(cx, buf) {
-            Poll::Pending => Poll::Pending,
-            Poll::Ready(Err(e)) => Poll::Ready(Err(e)),
-            Poll::Ready(Ok(())) => {
-                let n = buf.filled().len() - before;
-                r.readN += n as i64;
-                r.md5.Write(&buf.filled()[before..]);
+        std::task::ready!(Pin::new(&mut r.src).poll_read(cx, buf))?;
+        let n = buf.filled().len() - before;
+        r.readN += n as i64;
+        r.md5.Write(&buf.filled()[before..]);
 
-                // io.EOF: zero bytes read into a non-empty buffer
-                if n == 0 && rem > 0 && r.checksum.len() != 0 {
-                    let etag = r.ETag();
-                    if !Equal(&etag, &r.checksum) {
-                        return Poll::Ready(Err(std::io::Error::new(
-                            std::io::ErrorKind::InvalidData,
-                            VerifyError {
-                                Expected: r.checksum.clone(),
-                                Computed: etag,
-                            },
-                        )));
-                    }
-                }
-                Poll::Ready(Ok(()))
-            }
+        // io.EOF: zero bytes read into a non-empty buffer
+        if n == 0 && rem > 0 && r.checksum.len() != 0 {
+            r.verifyChecksum()?;
         }
+        Poll::Ready(Ok(()))
+    }
+}
+
+impl Reader {
+    // verifyChecksum compares the ETag of all content read so far with the expected checksum.
+    fn verifyChecksum(&self) -> std::io::Result<()> {
+        let etag = self.ETag();
+        if Equal(&etag, &self.checksum) {
+            return Ok(());
+        }
+        Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            VerifyError {
+                Expected: self.checksum.clone(),
+                Computed: etag,
+            },
+        ))
     }
 }
 

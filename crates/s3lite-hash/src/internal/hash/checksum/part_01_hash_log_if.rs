@@ -270,41 +270,22 @@ pub fn ChecksumStringToType(alg: &str) -> ChecksumType {
 
 // NewChecksumType returns a checksum type based on the algorithm string and obj type.
 pub fn NewChecksumType(alg: &str, objType: &str) -> ChecksumType {
-    let mut full = ChecksumFullObject;
-    if objType == xhttp::AmzChecksumTypeFullObject {
+    let full = if objType == xhttp::AmzChecksumTypeFullObject {
+        ChecksumFullObject
     } else if objType == xhttp::AmzChecksumTypeComposite || objType == "" {
-        full = ChecksumType(0);
+        ChecksumType(0)
     } else {
         return ChecksumInvalid;
-    }
+    };
+    let composite = full == ChecksumType(0);
 
     match alg.to_uppercase().as_str() {
         "CRC32" => ChecksumCRC32 | full,
         "CRC32C" => ChecksumCRC32C | full,
-        "SHA1" => {
-            if full != ChecksumType(0) {
-                return ChecksumInvalid;
-            }
-            ChecksumSHA1
-        }
-        "SHA256" => {
-            if full != ChecksumType(0) {
-                return ChecksumInvalid;
-            }
-            ChecksumSHA256
-        }
-        "CRC64NVME" => {
-            if objType == xhttp::AmzChecksumTypeComposite {
-                return ChecksumInvalid;
-            }
-            ChecksumCRC64NVME
-        }
-        "" => {
-            if full != ChecksumType(0) {
-                return ChecksumInvalid;
-            }
-            ChecksumNone
-        }
+        "SHA1" if composite => ChecksumSHA1,
+        "SHA256" if composite => ChecksumSHA256,
+        "CRC64NVME" if objType != xhttp::AmzChecksumTypeComposite => ChecksumCRC64NVME,
+        "" if composite => ChecksumNone,
         _ => ChecksumInvalid,
     }
 }

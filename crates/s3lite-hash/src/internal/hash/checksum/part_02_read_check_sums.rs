@@ -8,6 +8,51 @@ use crate::internal::hash::sha256;
 use crate::internal::headers as xhttp;
 use super::*;
 
+// readMultipartTail parses what follows the main checksum of a multipart checksum: the part count and
+// the optional per-part checksums. It returns the checksum string to report and the remaining input,
+// or None when the input is corrupt.
+fn readMultipartTail(typ: ChecksumType, b: &[u8], length: usize, part: i64, cs: String) -> Option<(String, &[u8])> {
+    let (t, n) = binary_Uvarint(b);
+    if n < 0 {
+        return None;
+    }
+    let mut cs = cs;
+    if !typ.FullObjectRequested() {
+        cs = format!("{}-{}", cs, t);
+    }
+    let mut b = &b[n as usize..];
+    if part > 0 {
+        cs = String::new();
+    }
+    if typ.Is(ChecksumIncludesMultipart) {
+        // A corrupt count must not overflow the multiplication.
+        let wantLen = match (t as usize).checked_mul(length) {
+            Some(n) if n <= b.len() => n,
+            _ => return None,
+        };
+        // Read part checksum
+        if part > 0 && (part as u64) <= t {
+            let offset = (part as usize - 1) * length;
+            let partCs = &b[offset..];
+            cs = base64::engine::general_purpose::STANDARD.encode(&partCs[..length]);
+        }
+        b = &b[wantLen..];
+    }
+    Some((cs, b))
+}
+
+// insertChecksum records a non-empty checksum and its object type in res.
+fn insertChecksum(res: &mut HashMap<String, String>, typ: ChecksumType, cs: String) {
+    if cs == "" {
+        return;
+    }
+    res.insert(typ.String(), cs);
+    let ckType = typ.ObjType();
+    if ckType != "" {
+        res.insert(xhttp::AmzChecksumType.to_string(), ckType);
+    }
+}
+
 // ReadCheckSums will read checksums from b and return them.
 // Returns whether this is (part of) a multipart checksum.
 pub fn ReadCheckSums(b: &[u8], part: i64) -> (Option<HashMap<String, String>>, bool) {
@@ -31,47 +76,36 @@ pub fn ReadCheckSums(b: &[u8], part: i64) -> (Option<HashMap<String, String>>, b
         b = &b[length..];
         if typ.Is(ChecksumMultipart) {
             isMP = true;
-            let (t, n) = binary_Uvarint(b);
-            if n < 0 {
+            let Some((mpCs, rest)) = readMultipartTail(typ, b, length, part, cs) else {
                 break;
-            }
-            if !typ.FullObjectRequested() {
-                cs = format!("{}-{}", cs, t);
-            }
-            b = &b[n as usize..];
-            if part > 0 {
-                cs = String::new();
-            }
-            if typ.Is(ChecksumIncludesMultipart) {
-                // A corrupt count must not overflow the multiplication.
-                let wantLen = match (t as usize).checked_mul(length) {
-                    Some(n) if n <= b.len() => n,
-                    _ => break,
-                };
-                // Read part checksum
-                if part > 0 && (part as u64) <= t {
-                    let offset = (part as usize - 1) * length;
-                    let partCs = &b[offset..];
-                    cs = base64::engine::general_purpose::STANDARD.encode(&partCs[..length]);
-                }
-                b = &b[wantLen..];
-            }
+            };
+            (cs, b) = (mpCs, rest);
         } else if part > 1 {
             // For non-multipart, checksum is part 1.
             cs = String::new();
         }
-        if cs != "" {
-            res.insert(typ.String(), cs);
-            let ckType = typ.ObjType();
-            if ckType != "" {
-                res.insert(xhttp::AmzChecksumType.to_string(), ckType);
-            }
+        insertChecksum(&mut res, typ, cs);
+    }
+    (Some(res).filter(|res| res.len() != 0), isMP)
+}
+
+// collectPartChecksums reads `parts` digests of `length` bytes from b into res (one entry per part,
+// keyed by the checksum name of typ) and returns the remaining input.
+fn collectPartChecksums<'a>(res: &mut Vec<Option<HashMap<String, String>>>, typ: ChecksumType, parts: u64, b: &'a [u8], length: usize) -> &'a [u8] {
+    let mut b = b;
+    for part in 0..(parts as i64) as usize {
+        if b.len() < length {
+            break;
         }
+        while res.len() <= part {
+            res.push(None);
+        }
+        // Read part checksum
+        let cs = base64::engine::general_purpose::STANDARD.encode(&b[..length]);
+        b = &b[length..];
+        res[part].get_or_insert_with(|| HashMap::with_capacity(1)).insert(typ.String(), cs);
     }
-    if res.len() == 0 {
-        return (None, isMP);
-    }
-    (Some(res), isMP)
+    b
 }
 
 // ReadPartCheckSums will read all part checksums from b and return them.
@@ -105,21 +139,7 @@ pub fn ReadPartCheckSums(b: &[u8]) -> Vec<Option<HashMap<String, String>>> {
             // Never trust the stored count for the allocation: at most one digest per remaining `length` bytes.
             res = vec![None; (parts as usize).min(b.len() / length)];
         }
-        for part in 0..(parts as i64) as usize {
-            if b.len() < length {
-                break;
-            }
-            while res.len() <= part {
-                res.push(None);
-            }
-            // Read part checksum
-            let cs = base64::engine::general_purpose::STANDARD.encode(&b[..length]);
-            b = &b[length..];
-            if res[part].is_none() {
-                res[part] = Some(HashMap::with_capacity(1));
-            }
-            res[part].as_mut().unwrap().insert(typ.String(), cs);
-        }
+        b = collectPartChecksums(&mut res, typ, parts, b, length);
     }
     res
 }
@@ -176,21 +196,7 @@ impl Checksum {
         b.extend_from_slice(&tmp[..n]);
         b.extend_from_slice(&crc);
         if self.Type.Is(ChecksumMultipart) {
-            let mut checksums: i64 = 0;
-            if self.WantParts > 0 && !self.Type.Is(ChecksumIncludesMultipart) {
-                checksums = self.WantParts;
-            }
-            // Ensure we don't divide by 0:
-            if self.Type.RawByteLen() == 0 || !parts.len().is_multiple_of(self.Type.RawByteLen()) {
-                hashLogIf(CancellationToken::new(), anyhow!("internal error: Unexpected checksum length: {}, each checksum {}", parts.len(), self.Type.RawByteLen()));
-                checksums = 0;
-                parts = &[];
-            } else if parts.len() > 0 {
-                checksums = (parts.len() / self.Type.RawByteLen()) as i64;
-            }
-            if !self.Type.Is(ChecksumIncludesMultipart) {
-                parts = &[];
-            }
+            let (checksums, parts) = self.multipartCount(parts);
             let n = binary_PutUvarint(&mut tmp, checksums as u64);
             b.extend_from_slice(&tmp[..n]);
             if parts.len() > 0 {
@@ -198,6 +204,28 @@ impl Checksum {
             }
         }
         b
+    }
+
+    // multipartCount returns the part count to serialize for a multipart checksum together
+    // with the per-part checksums to append (empty unless the type includes them).
+    fn multipartCount<'a>(&self, parts: &'a [u8]) -> (i64, &'a [u8]) {
+        let mut parts = parts;
+        let mut checksums: i64 = 0;
+        if self.WantParts > 0 && !self.Type.Is(ChecksumIncludesMultipart) {
+            checksums = self.WantParts;
+        }
+        // Ensure we don't divide by 0:
+        if self.Type.RawByteLen() == 0 || !parts.len().is_multiple_of(self.Type.RawByteLen()) {
+            hashLogIf(CancellationToken::new(), anyhow!("internal error: Unexpected checksum length: {}, each checksum {}", parts.len(), self.Type.RawByteLen()));
+            checksums = 0;
+            parts = &[];
+        } else if parts.len() > 0 {
+            checksums = (parts.len() / self.Type.RawByteLen()) as i64;
+        }
+        if !self.Type.Is(ChecksumIncludesMultipart) {
+            parts = &[];
+        }
+        (checksums, parts)
     }
 
     // Valid returns whether checksum is valid.
@@ -254,6 +282,24 @@ impl Checksum {
     }
 }
 
+// readWantParts reads the part count that follows the main checksum of a multipart checksum
+// and validates it against the remaining input.
+fn readWantParts(typ: ChecksumType, b: &[u8], length: usize) -> Option<i64> {
+    let (parts, n) = binary_Uvarint(b);
+    if n <= 0 {
+        return None;
+    }
+    let b = &b[n as usize..];
+    if typ.Is(ChecksumIncludesMultipart) {
+        // A corrupt count must not wrap around to a small length.
+        match (parts as usize).checked_mul(length) {
+            Some(wantLen) if wantLen <= b.len() => {}
+            _ => return None,
+        }
+    }
+    Some(parts as i64)
+}
+
 // ChecksumFromBytes reconstructs a Checksum struct from the serialized bytes created in AppendTo()
 // Returns nil if the bytes are invalid or empty.
 // AppendTo() can append a serialized Checksum to another already-serialized Checksum,
@@ -291,21 +337,7 @@ pub fn ChecksumFromBytes(b: &[u8]) -> Option<Checksum> {
 
     // Handle multipart checksums
     if typ.Is(ChecksumMultipart) {
-        let (parts, n) = binary_Uvarint(b);
-        if n <= 0 {
-            return None;
-        }
-        b = &b[n as usize..];
-
-        c.WantParts = parts as i64;
-
-        if typ.Is(ChecksumIncludesMultipart) {
-            // A corrupt count must not wrap around to a small length.
-            match (parts as usize).checked_mul(length) {
-                Some(wantLen) if wantLen <= b.len() => {}
-                _ => return None,
-            }
-        }
+        c.WantParts = readWantParts(typ, b, length)?;
     }
 
     if !c.Valid() {

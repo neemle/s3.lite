@@ -8,6 +8,73 @@ use crate::internal::hash::sha256;
 use crate::internal::headers as xhttp;
 use super::*;
 
+// recordTrailerHeader records the checksum advertised by one x-amz-trailer header entry in res.
+// It reports whether that entry duplicates a checksum recorded before.
+fn recordTrailerHeader(h: &http::HeaderMap, header: &str, res: &mut Option<Checksum>) -> Result<bool> {
+    let mut duplicates = false;
+    for t in BaseChecksumTypes.iter().copied() {
+        if !t.Key().eq_ignore_ascii_case(header) {
+            continue;
+        }
+        duplicates = res.is_some();
+        // A checksum can be advertised via x-amz-trailer while its
+        // value is still delivered in the request headers. The AWS
+        // Java SDK v2 does this on chunked (aws-chunked) uploads:
+        // it sends STREAMING-AWS4-HMAC-SHA256-PAYLOAD (no trailer),
+        // puts the precomputed value in x-amz-checksum-*, yet still
+        // lists it in x-amz-trailer, so no trailer ever arrives.
+        // When the value is present as a header, honor it directly
+        // instead of waiting for a trailer that will never be read.
+        let v = hGet(h, &t.Key());
+        if v == "" {
+            *res = NewChecksumWithType(t | ChecksumTrailing, "");
+            continue;
+        }
+        *res = NewChecksumWithType(t, &v);
+        if res.is_none() {
+            // The value is supplied in the header but does
+            // not parse. A malformed client-supplied checksum
+            // is an error, not a reason to skip validation.
+            return Err(Error::from(ErrInvalidChecksum.clone()));
+        }
+    }
+    Ok(duplicates)
+}
+
+// applyChecksumTypeHeader merges the x-amz-checksum-type header into the checksum type.
+fn applyChecksumTypeHeader(h: &http::HeaderMap, mut res: Checksum) -> Result<Checksum> {
+    let ty = hGet(h, xhttp::AmzChecksumType);
+    if ty == xhttp::AmzChecksumTypeFullObject {
+        if !res.Type.CanMerge() {
+            return Err(Error::from(ErrInvalidChecksum.clone()));
+        }
+        res.Type |= ChecksumFullObject;
+    } else if ty == xhttp::AmzChecksumTypeComposite {
+        if res.Type.Base().Is(ChecksumCRC64NVME) {
+            return Err(Error::from(ErrInvalidChecksum.clone()));
+        }
+    } else if ty != "" {
+        return Err(Error::from(ErrInvalidChecksum.clone()));
+    }
+    Ok(res)
+}
+
+// trailerChecksum returns the checksum advertised by the x-amz-trailer headers, if any.
+fn trailerChecksum(h: &http::HeaderMap, trailing: &[&str]) -> Result<Option<Checksum>> {
+    let mut res: Option<Checksum> = None;
+    for header in trailing.iter().flat_map(|headers| headers.split(',')) {
+        let header = header.trim();
+        let duplicates = recordTrailerHeader(h, header, &mut res)?;
+        if header.to_lowercase().starts_with("x-amz-checksum-") && !isSupportedChecksumHeader(header) {
+            return Err(Error::from(ErrInvalidChecksum.clone()));
+        }
+        if duplicates {
+            return Err(Error::from(ErrInvalidChecksum.clone()));
+        }
+    }
+    res.map(|res| applyChecksumTypeHeader(h, res)).transpose()
+}
+
 // GetContentChecksum returns content checksum.
 // Returns ErrInvalidChecksum if so.
 // Returns nil, nil if no checksum.
@@ -16,62 +83,8 @@ pub fn GetContentChecksum(h: &http::HeaderMap) -> Result<Option<Checksum>> {
         return Err(Error::from(ErrInvalidChecksum.clone()));
     }
     let trailing: Vec<&str> = h.get_all(xhttp::AmzTrailer).iter().filter_map(|v| v.to_str().ok()).collect();
-    if trailing.len() > 0 {
-        let mut res: Option<Checksum> = None;
-        for headers in trailing.iter() {
-            for header in headers.split(',') {
-                let header = header.trim();
-                let mut duplicates = false;
-                for t in BaseChecksumTypes.iter().copied() {
-                    if t.Key().eq_ignore_ascii_case(header) {
-                        duplicates = res.is_some();
-                        // A checksum can be advertised via x-amz-trailer while its
-                        // value is still delivered in the request headers. The AWS
-                        // Java SDK v2 does this on chunked (aws-chunked) uploads:
-                        // it sends STREAMING-AWS4-HMAC-SHA256-PAYLOAD (no trailer),
-                        // puts the precomputed value in x-amz-checksum-*, yet still
-                        // lists it in x-amz-trailer, so no trailer ever arrives.
-                        // When the value is present as a header, honor it directly
-                        // instead of waiting for a trailer that will never be read.
-                        let v = hGet(h, &t.Key());
-                        if v != "" {
-                            res = NewChecksumWithType(t, &v);
-                            if res.is_none() {
-                                // The value is supplied in the header but does
-                                // not parse. A malformed client-supplied checksum
-                                // is an error, not a reason to skip validation.
-                                return Err(Error::from(ErrInvalidChecksum.clone()));
-                            }
-                        } else {
-                            res = NewChecksumWithType(t | ChecksumTrailing, "");
-                        }
-                    }
-                }
-                if header.to_lowercase().starts_with("x-amz-checksum-") && !isSupportedChecksumHeader(header) {
-                    return Err(Error::from(ErrInvalidChecksum.clone()));
-                }
-                if duplicates {
-                    return Err(Error::from(ErrInvalidChecksum.clone()));
-                }
-            }
-        }
-        if let Some(mut res) = res {
-            let ty = hGet(h, xhttp::AmzChecksumType);
-            if ty == xhttp::AmzChecksumTypeFullObject {
-                if !res.Type.CanMerge() {
-                    return Err(Error::from(ErrInvalidChecksum.clone()));
-                }
-                res.Type |= ChecksumFullObject;
-            } else if ty == xhttp::AmzChecksumTypeComposite {
-                if res.Type.Base().Is(ChecksumCRC64NVME) {
-                    return Err(Error::from(ErrInvalidChecksum.clone()));
-                }
-            } else if ty == "" {
-            } else {
-                return Err(Error::from(ErrInvalidChecksum.clone()));
-            }
-            return Ok(Some(res));
-        }
+    if let Some(res) = trailerChecksum(h, &trailing)? {
+        return Ok(Some(res));
     }
     let (t, s) = getContentChecksum(h);
     if t == ChecksumNone {
@@ -85,53 +98,61 @@ pub fn GetContentChecksum(h: &http::HeaderMap) -> Result<Option<Checksum>> {
         .ok_or_else(|| Error::from(ErrInvalidChecksum.clone()))
 }
 
+// algorithmChecksum returns the checksum type and value selected by the x-amz-checksum-algorithm header.
+fn algorithmChecksum(h: &http::HeaderMap) -> (ChecksumType, String) {
+    let mut t = ChecksumNone;
+    let mut s = String::new();
+    t |= NewChecksumHeader(h);
+    if hGet(h, xhttp::AmzChecksumType) == xhttp::AmzChecksumTypeFullObject {
+        if !t.CanMerge() {
+            return (ChecksumInvalid, String::new());
+        }
+        t |= ChecksumFullObject;
+    }
+    if t.IsSet() {
+        let hdr = t.Key();
+        s = hGet(h, &hdr);
+        if s == "" {
+            return (ChecksumNone, String::new());
+        }
+    }
+    (t, s)
+}
+
+// checkBaseType notes the checksum header of type c in (t, s); a second one makes the result invalid.
+fn checkBaseType(h: &http::HeaderMap, c: ChecksumType, t: &mut ChecksumType, s: &mut String) {
+    let got = hGet(h, &c.Key());
+    if got == "" {
+        return;
+    }
+    // If already set, invalid
+    if *t != ChecksumNone {
+        *t = ChecksumInvalid;
+        *s = String::new();
+    } else {
+        *t = c;
+        *s = got;
+    }
+    if hGet(h, xhttp::AmzChecksumType) == xhttp::AmzChecksumTypeFullObject {
+        if !t.CanMerge() {
+            *t = ChecksumInvalid;
+            *s = String::new();
+            return;
+        }
+        *t |= ChecksumFullObject;
+    }
+}
+
 // getContentChecksum returns content checksum type and value.
 // Returns ChecksumInvalid if so.
 pub fn getContentChecksum(h: &http::HeaderMap) -> (ChecksumType, String) {
+    if hGet(h, xhttp::AmzChecksumAlgo) != "" {
+        return algorithmChecksum(h);
+    }
     let mut t = ChecksumNone;
     let mut s = String::new();
-    let alg = hGet(h, xhttp::AmzChecksumAlgo);
-    if alg != "" {
-        t |= NewChecksumHeader(h);
-        if hGet(h, xhttp::AmzChecksumType) == xhttp::AmzChecksumTypeFullObject {
-            if !t.CanMerge() {
-                return (ChecksumInvalid, String::new());
-            }
-            t |= ChecksumFullObject;
-        }
-        if t.IsSet() {
-            let hdr = t.Key();
-            s = hGet(h, &hdr);
-            if s == "" {
-                return (ChecksumNone, String::new());
-            }
-        }
-        return (t, s);
-    }
-    // checkType := func(c ChecksumType) {...}
-    let mut checkType = |c: ChecksumType, t: &mut ChecksumType, s: &mut String| {
-        let got = hGet(h, &c.Key());
-        if got != "" {
-            // If already set, invalid
-            if *t != ChecksumNone {
-                *t = ChecksumInvalid;
-                *s = String::new();
-            } else {
-                *t = c;
-                *s = got;
-            }
-            if hGet(h, xhttp::AmzChecksumType) == xhttp::AmzChecksumTypeFullObject {
-                if !t.CanMerge() {
-                    *t = ChecksumInvalid;
-                    *s = String::new();
-                    return;
-                }
-                *t |= ChecksumFullObject;
-            }
-        }
-    };
     for bt in BaseChecksumTypes.iter().copied() {
-        checkType(bt, &mut t, &mut s);
+        checkBaseType(h, bt, &mut t, &mut s);
     }
     if t.Base().Is(ChecksumCRC64NVME) && hGet(h, xhttp::AmzChecksumType) == xhttp::AmzChecksumTypeComposite {
         return (ChecksumInvalid, String::new());
