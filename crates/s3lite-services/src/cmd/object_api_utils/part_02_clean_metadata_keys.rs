@@ -66,7 +66,7 @@ pub fn getHostsSlice(records: &[dns::SrvRecord]) -> Vec<String> {
     let mut hosts: Vec<String> = vec![String::new(); records.len()];
     for (i, r) in records.iter().enumerate() {
         // NOTE: Go does string(r.Port) (rune conversion); we use the decimal port.
-        hosts[i] = net::join_host_port(&r.Host, &r.Port.as_ref().map(|p| p.to_string()).unwrap_or_default());
+        hosts[i] = net::join_host_port(&r.Host, &r.Port.as_ref().map(std::string::ToString::to_string).unwrap_or_default());
     }
     hosts
 }
@@ -121,7 +121,7 @@ pub fn excludeForCompression(header: &HeaderMap, object: &str, cfg: &compress::C
     let objStr = object;
     let contentType = header
         .get(xhttp::ContentType)
-        .and_then(|v| v.first().map(|s| s.as_str()))
+        .and_then(|v| v.first().map(std::string::String::as_str))
         .unwrap_or("");
     if !cfg.Enabled {
         return true;

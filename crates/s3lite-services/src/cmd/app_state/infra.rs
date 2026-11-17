@@ -58,9 +58,9 @@ s3lite_state::state_struct! {
         /// Was `static globalLocalDrivesMap`, `static globalLocalDrivesMu` and `static globalLocalSetDrives`.
         pub drives: LazyLock<Arc<LocalDrives>> = LazyLock::new(|| Arc::new(LocalDrives::new()));
         /// Was `static globalNetPerfRX`.
-        pub net_perf_rx: LazyLock<netPerfRX> = LazyLock::new(|| Default::default());
+        pub net_perf_rx: LazyLock<netPerfRX> = LazyLock::new(Default::default);
         /// Was `static globalSiteNetPerfRX`.
-        pub site_net_perf_rx: LazyLock<netPerfRX> = LazyLock::new(|| Default::default());
+        pub site_net_perf_rx: LazyLock<netPerfRX> = LazyLock::new(Default::default);
         /// local lock servers
         /// Was `static globalLockServer`.
         pub lock_server: Svc<localLocker> = Svc::new();
@@ -77,12 +77,12 @@ s3lite_state::state_struct! {
         pub grid: arc_swap::ArcSwapOption<grid::Manager> = arc_swap::ArcSwapOption::const_empty();
         /// globalGridStart is a channel that will block startup of grid connections until closed.
         /// Was `static globalGridStart`.
-        pub grid_start: LazyLock<tokio_util::sync::CancellationToken> = LazyLock::new(|| tokio_util::sync::CancellationToken::new());
+        pub grid_start: LazyLock<tokio_util::sync::CancellationToken> = LazyLock::new(tokio_util::sync::CancellationToken::new);
         /// globalLockGrid is the global lock grid manager.
         /// Was `static globalLockGrid`.
         pub lock_grid: arc_swap::ArcSwapOption<grid::Manager> = arc_swap::ArcSwapOption::const_empty();
         /// globalLockGridStart is a channel that will block startup of lock grid connections until closed.
         /// Was `static globalLockGridStart`.
-        pub lock_grid_start: LazyLock<tokio_util::sync::CancellationToken> = LazyLock::new(|| tokio_util::sync::CancellationToken::new());
+        pub lock_grid_start: LazyLock<tokio_util::sync::CancellationToken> = LazyLock::new(tokio_util::sync::CancellationToken::new);
     }
 }

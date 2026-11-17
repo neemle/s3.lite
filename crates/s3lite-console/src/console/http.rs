@@ -108,7 +108,7 @@ pub fn parse_query(query: Option<&str>) -> HashMap<String, String> {
 }
 
 pub fn query_bool(q: &HashMap<String, String>, name: &str) -> bool {
-    matches!(q.get(name).map(|s| s.as_str()), Some("true") | Some("1"))
+    matches!(q.get(name).map(std::string::String::as_str), Some("true") | Some("1"))
 }
 
 fn cookie_value(headers: &HeaderMap, name: &str) -> Option<String> {

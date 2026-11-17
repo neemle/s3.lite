@@ -89,11 +89,11 @@ impl Reader {
     }
 
     pub fn ReadMapHeader(&mut self) -> Result<u32> {
-        self.rd(|b| ReadMapHeaderRaw(b))
+        self.rd(ReadMapHeaderRaw)
     }
 
     pub fn ReadArrayHeader(&mut self) -> Result<u32> {
-        self.rd(|b| ReadArrayHeaderRaw(b))
+        self.rd(ReadArrayHeaderRaw)
     }
 
     pub fn ReadNil(&mut self) -> Result<()> {
@@ -109,7 +109,7 @@ impl Reader {
     }
 
     pub fn ReadString(&mut self) -> Result<String> {
-        self.rd(|b| ReadStringBytes(b))
+        self.rd(ReadStringBytes)
     }
 
     pub fn ReadStringAsBytes(&mut self) -> Result<Vec<u8>> {
@@ -117,11 +117,11 @@ impl Reader {
     }
 
     pub fn ReadBytes(&mut self) -> Result<Vec<u8>> {
-        self.rd(|b| ReadBytesBytes(b))
+        self.rd(ReadBytesBytes)
     }
 
     pub fn ReadBytesHeader(&mut self) -> Result<u32> {
-        self.rd(|b| ReadBytesHeader(b))
+        self.rd(ReadBytesHeader)
     }
 
     /// ReadExactBytes reads a bin object into `into`, failing if the sizes differ.
@@ -135,57 +135,57 @@ impl Reader {
     }
 
     pub fn ReadBool(&mut self) -> Result<bool> {
-        self.rd(|b| ReadBoolBytes(b))
+        self.rd(ReadBoolBytes)
     }
 
     pub fn ReadInt(&mut self) -> Result<i64> {
-        self.rd(|b| ReadInt64Bytes(b))
+        self.rd(ReadInt64Bytes)
     }
     pub fn ReadInt64(&mut self) -> Result<i64> {
-        self.rd(|b| ReadInt64Bytes(b))
+        self.rd(ReadInt64Bytes)
     }
     pub fn ReadInt32(&mut self) -> Result<i32> {
-        self.rd(|b| ReadInt32Bytes(b))
+        self.rd(ReadInt32Bytes)
     }
     pub fn ReadInt16(&mut self) -> Result<i16> {
-        self.rd(|b| ReadInt16Bytes(b))
+        self.rd(ReadInt16Bytes)
     }
     pub fn ReadInt8(&mut self) -> Result<i8> {
-        self.rd(|b| ReadInt8Bytes(b))
+        self.rd(ReadInt8Bytes)
     }
     pub fn ReadUint(&mut self) -> Result<u64> {
-        self.rd(|b| ReadUint64Bytes(b))
+        self.rd(ReadUint64Bytes)
     }
     pub fn ReadUint64(&mut self) -> Result<u64> {
-        self.rd(|b| ReadUint64Bytes(b))
+        self.rd(ReadUint64Bytes)
     }
     pub fn ReadUint32(&mut self) -> Result<u32> {
-        self.rd(|b| ReadUint32Bytes(b))
+        self.rd(ReadUint32Bytes)
     }
     pub fn ReadUint16(&mut self) -> Result<u16> {
-        self.rd(|b| ReadUint16Bytes(b))
+        self.rd(ReadUint16Bytes)
     }
     pub fn ReadUint8(&mut self) -> Result<u8> {
-        self.rd(|b| ReadUint8Bytes(b))
+        self.rd(ReadUint8Bytes)
     }
     pub fn ReadByte(&mut self) -> Result<u8> {
-        self.rd(|b| ReadUint8Bytes(b))
+        self.rd(ReadUint8Bytes)
     }
     pub fn ReadFloat64(&mut self) -> Result<f64> {
-        self.rd(|b| ReadFloat64Bytes(b))
+        self.rd(ReadFloat64Bytes)
     }
     pub fn ReadFloat32(&mut self) -> Result<f32> {
-        self.rd(|b| ReadFloat32Bytes(b))
+        self.rd(ReadFloat32Bytes)
     }
     pub fn ReadDuration(&mut self) -> Result<i64> {
-        self.rd(|b| ReadInt64Bytes(b))
+        self.rd(ReadInt64Bytes)
     }
     pub fn ReadTime(&mut self) -> Result<Timestamp> {
-        self.rd(|b| ReadTimeBytes(b))
+        self.rd(ReadTimeBytes)
     }
 
     pub fn ReadIntf(&mut self) -> Result<rmpv::Value> {
-        self.rd(|b| ReadIntfBytes(b))
+        self.rd(ReadIntfBytes)
     }
 
     /// Skip skips over the next object, regardless of its type.

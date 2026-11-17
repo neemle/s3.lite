@@ -173,7 +173,7 @@ impl erasureServerPools {
                 let (e, er) = z.listAndSave(ctx, o).await;
                 entries = e;
                 lerr = er;
-                if lerr.is_none() || lerr.as_ref().map(|e| s3lite_errkit::is_stream_end(e)).unwrap_or(false) {
+                if lerr.is_none() || lerr.as_ref().map(s3lite_errkit::is_stream_end).unwrap_or(false) {
                     return (entries, lerr);
                 }
                 entries.truncate(0);

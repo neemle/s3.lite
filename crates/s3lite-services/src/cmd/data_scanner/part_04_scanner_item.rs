@@ -45,9 +45,9 @@ pub type getSizeFn = Arc<dyn Fn(scannerItem) -> Result<sizeSummary> + Send + Syn
 impl scannerItem {
     // transformMetaDir will transform a directory to prefix/file.ext
     pub fn transformMetaDir(&mut self) {
-        let split: Vec<String> = self.prefix.split(SlashSeparator).map(|s| s.to_string()).collect();
+        let split: Vec<String> = self.prefix.split(SlashSeparator).map(std::string::ToString::to_string).collect();
         if split.len() > 1 {
-            let parts: Vec<&str> = split[..split.len() - 1].iter().map(|s| s.as_str()).collect();
+            let parts: Vec<&str> = split[..split.len() - 1].iter().map(std::string::String::as_str).collect();
             self.prefix = pathJoin(&parts);
         } else {
             self.prefix = String::new();
@@ -260,7 +260,7 @@ impl scannerItem {
                     // pool holds one. A tiered version only another pool holds is
                     // not known here; the purge decides on it. A transitioned latest
                     // version takes the transitioned expiry, as before.
-                    let refused = oi.TransitionedObject.Status == "" && objInfos.iter().any(|o| o.deleteAllTierRefuses());
+                    let refused = oi.TransitionedObject.Status == "" && objInfos.iter().any(s3lite_types::cmd::ObjectInfo::deleteAllTierRefuses);
                     if refused {
                         app().ilm.ilm_incomplete.add(ilmIncompleteTierSkipped);
                     } else {

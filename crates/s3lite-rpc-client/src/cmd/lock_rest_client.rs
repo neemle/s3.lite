@@ -135,5 +135,5 @@ pub static lockRPCRLock: LazyLock<grid::SingleHandler<dsync::LockArgs, dsync::Lo
 pub static lockRPCRUnlock: LazyLock<grid::SingleHandler<dsync::LockArgs, dsync::LockResp>> = LazyLock::new(|| newLockHandler(grid::HandlerLockRUnlock));
 
 pub fn newLockHandler(h: grid::HandlerID) -> grid::SingleHandler<dsync::LockArgs, dsync::LockResp> {
-    grid::NewSingleHandler::<dsync::LockArgs, dsync::LockResp>(h, Arc::new(|| dsync::LockArgs::default()), Arc::new(|| dsync::LockResp::default()))
+    grid::NewSingleHandler::<dsync::LockArgs, dsync::LockResp>(h, Arc::new(dsync::LockArgs::default), Arc::new(dsync::LockResp::default))
 }

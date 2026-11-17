@@ -253,7 +253,7 @@ fn corrupt_input_never_panics<T: RoundTripper>(name: &str) {
 
     // every strict prefix is an error or a complete value, never a panic
     for n in 0..full.len() {
-        let r = catch_panic(|| T::default().UnmarshalMsg(&full[..n]).map(|rest| rest.len()));
+        let r = catch_panic(|| T::default().UnmarshalMsg(&full[..n]).map(<[u8]>::len));
         assert!(r.is_ok(), "{}: prefix {} panicked: {:?}", name, n, r.err());
     }
     // every single byte replaced by a few hostile values
@@ -261,13 +261,13 @@ fn corrupt_input_never_panics<T: RoundTripper>(name: &str) {
         for v in [0x00u8, 0xc1, 0xdd, 0xff] {
             let mut m = full.clone();
             m[i] = v;
-            let r = catch_panic(|| T::default().UnmarshalMsg(&m).map(|rest| rest.len()));
+            let r = catch_panic(|| T::default().UnmarshalMsg(&m).map(<[u8]>::len));
             assert!(r.is_ok(), "{}: byte {} = {:#x} panicked: {:?}", name, i, v, r.err());
         }
     }
     // inputs that are not msgp maps at all
     for junk in [&b""[..], &b"\xc1"[..], &b"\xdf\xff\xff\xff\xff"[..], &b"\x92\x01"[..], &b"\xa3abc"[..]] {
-        let r = catch_panic(|| T::default().UnmarshalMsg(junk).map(|rest| rest.len()));
+        let r = catch_panic(|| T::default().UnmarshalMsg(junk).map(<[u8]>::len));
         assert!(r.is_ok(), "{}: junk {:02x?} panicked: {:?}", name, junk, r.err());
     }
 }

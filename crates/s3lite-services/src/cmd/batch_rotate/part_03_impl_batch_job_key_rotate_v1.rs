@@ -128,7 +128,7 @@ impl BatchJobKeyRotateV1 {
             true
         };
 
-        let workerSize: i64 = env::Get("_S3LITE_BATCH_KEYROTATION_WORKERS", &(std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1) / 2).to_string()).parse::<i64>()?;
+        let workerSize: i64 = env::Get("_S3LITE_BATCH_KEYROTATION_WORKERS", &(std::thread::available_parallelism().map(std::num::NonZero::get).unwrap_or(1) / 2).to_string()).parse::<i64>()?;
 
         // invalid worker size.
         let wk = Arc::new(workers::New(workerSize)?);

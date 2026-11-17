@@ -206,7 +206,7 @@ impl erasureServerPools {
                                             ..Default::default()
                                         }).await;
                                     let mut err: Option<Error> = res.err();
-                                    if err.as_ref().map_or(false, |e| isDataMovementSuperseded(e)) {
+                                    if err.as_ref().map_or(false, isDataMovementSuperseded) {
                                         err = None;
                                     }
                                     if let Some(e) = &err {
@@ -245,7 +245,7 @@ impl erasureServerPools {
                                             ..Default::default()
                                         }).await;
                                         let mut err: Option<Error> = res.err();
-                                        if err.as_ref().map_or(false, |e| isDataMovementSuperseded(e)) {
+                                        if err.as_ref().map_or(false, isDataMovementSuperseded) {
                                             err = None;
                                         }
                                         if let Some(e) = &err {

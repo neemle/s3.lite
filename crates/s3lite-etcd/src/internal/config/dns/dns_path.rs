@@ -41,7 +41,7 @@ fn path_Clean(p: &str) -> String {
 
 // Go path.Join
 fn path_Join(elems: &[String]) -> String {
-    let non_empty: Vec<&str> = elems.iter().map(|s| s.as_str()).filter(|s| !s.is_empty()).collect();
+    let non_empty: Vec<&str> = elems.iter().map(std::string::String::as_str).filter(|s| !s.is_empty()).collect();
     if non_empty.is_empty() {
         return String::new();
     }

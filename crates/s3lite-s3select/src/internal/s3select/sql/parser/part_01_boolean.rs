@@ -49,7 +49,7 @@ impl LiteralList {
         let n = values[0].len();
         let r = &values[0][1..n - 1];
         // Translate doubled quotes
-        *self = LiteralList(r.split(',').map(|s| s.to_string()).collect());
+        *self = LiteralList(r.split(',').map(std::string::ToString::to_string).collect());
         Ok(())
     }
 }

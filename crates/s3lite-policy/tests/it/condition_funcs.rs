@@ -8,7 +8,7 @@ fn strs(vals: &[&str]) -> ValueSet {
 }
 
 fn owned(vals: &[&str]) -> Vec<String> {
-    vals.iter().map(|v| v.to_string()).collect()
+    vals.iter().map(std::string::ToString::to_string).collect()
 }
 
 fn func(r: Result<Function, String>) -> Function {

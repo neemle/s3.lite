@@ -53,7 +53,7 @@ fn drain(r: &mut dyn Read) -> (usize, u32, String) {
                 crc.update(&buf[..n]);
                 total += n;
             }
-            Err(e) => return (total, crc.sum(), CompErr::from_io(&e).map(|c| c.to_string()).unwrap_or_else(|| e.to_string())),
+            Err(e) => return (total, crc.sum(), CompErr::from_io(&e).map(std::string::ToString::to_string).unwrap_or_else(|| e.to_string())),
         }
     }
 }

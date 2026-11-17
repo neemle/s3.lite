@@ -175,12 +175,12 @@ fn getFileInfoUnguarded(xlMetaBuf_: &[u8], volume: &str, path_: &str, versionID:
         versionID = nullVersionID.to_string();
     }
 
-    fi.Data = inData.find(&versionID).map(|b| b.to_vec());
-    if fi.Data.as_ref().map_or(0, |d| d.len()) == 0 {
+    fi.Data = inData.find(&versionID).map(<[u8]>::to_vec);
+    if fi.Data.as_ref().map_or(0, std::vec::Vec::len) == 0 {
         // PR #11758 used DataDir, preserve it
         // for users who might have used master
         // branch
-        fi.Data = inData.find(&fi.DataDir).map(|b| b.to_vec());
+        fi.Data = inData.find(&fi.DataDir).map(<[u8]>::to_vec);
     }
     Ok(fi)
 }

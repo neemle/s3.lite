@@ -58,7 +58,7 @@ fn read_obj_meta(drives: &[PathBuf], rel: &str) -> Option<(Vec<u8>, std::collect
         x.Load(&read(&p)).ok()?;
         let fi = x.ToFileInfo(".minio.sys", rel, "", false, true).ok()?;
         let vid = if fi.VersionID.is_empty() { "null".to_string() } else { fi.VersionID.clone() };
-        let inline = x.data.find(&vid).map(|b| b.to_vec());
+        let inline = x.data.find(&vid).map(<[u8]>::to_vec);
         found.push((fi, inline));
     }
     if found.is_empty() {
@@ -136,7 +136,7 @@ fn same_json(what: &str, go: &[u8], rust: &[u8]) {
     // arrays of strings as sets.
     fn sort_string_arrays(v: Value) -> Value {
         match v {
-            Value::Array(a) if a.iter().all(|x| x.is_string()) => {
+            Value::Array(a) if a.iter().all(serde_json::Value::is_string) => {
                 let mut a = a;
                 a.sort_by(|x, y| x.as_str().cmp(&y.as_str()));
                 Value::Array(a)

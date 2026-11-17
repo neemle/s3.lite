@@ -40,7 +40,7 @@ pub fn findFileInfoInQuorum(ctx: &Ctx, metaArr: &[FileInfo], modTime: &Timestamp
 
             if !meta.Deleted && meta.Size != 0 {
                 h.update(format!("{}+{}", meta.Erasure.DataBlocks, meta.Erasure.ParityBlocks).as_bytes());
-                h.update(format!("[{}]", meta.Erasure.Distribution.iter().map(|d| d.to_string()).collect::<Vec<_>>().join(" ")).as_bytes());
+                h.update(format!("[{}]", meta.Erasure.Distribution.iter().map(std::string::ToString::to_string).collect::<Vec<_>>().join(" ")).as_bytes());
             }
 
             if meta.IsRemote() {
@@ -54,7 +54,7 @@ pub fn findFileInfoInQuorum(ctx: &Ctx, metaArr: &[FileInfo], modTime: &Timestamp
             // If metadata says encrypted, ask for it in quorum.
             let (etyp, ok) = crypto::IsEncrypted(&meta.Metadata);
             if ok {
-                h.update(etyp.map(|t| t.String()).unwrap_or_default().as_bytes());
+                h.update(etyp.map(s3lite_crypto::internal::crypto::Type::String).unwrap_or_default().as_bytes());
             }
 
             // If compressed, look for compressed FileInfo only

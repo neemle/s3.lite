@@ -140,7 +140,7 @@ fn clock_ticks() -> f64 {
 fn proc_stat(pid: i32) -> Res<Vec<String>> {
     let t = read_proc(pid, "stat")?;
     let rest = t.rfind(')').map(|i| &t[i + 1..]).ok_or("invalid stat")?;
-    Ok(rest.split_whitespace().map(|s| s.to_string()).collect())
+    Ok(rest.split_whitespace().map(std::string::ToString::to_string).collect())
 }
 
 fn stat_u64(f: &[String], field: usize) -> u64 {
@@ -367,7 +367,7 @@ fn fill_proc_counters(pid: i32, p: &mut ProcInfo) -> Res<()> {
         ChildMajorFaults: stat_u64(&stat, 13),
     };
     p.PPID = stat_u64(&stat, 4) as i32;
-    p.Status = status_name(st.get("State").map(|s| s.as_str()).unwrap_or(""));
+    p.Status = status_name(st.get("State").map(std::string::String::as_str).unwrap_or(""));
     p.TGID = st.get("Tgid").and_then(|v| v.parse().ok()).unwrap_or(0);
     Ok(())
 }

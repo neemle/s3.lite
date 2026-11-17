@@ -119,7 +119,7 @@ impl IAMSys {
         // if there are any errors, return a collected error.
         if collectedErrors.len() > 0 {
             // errors.Join
-            let joined = collectedErrors.iter().map(|e| e.to_string()).collect::<Vec<_>>().join("\n");
+            let joined = collectedErrors.iter().map(std::string::ToString::to_string).collect::<Vec<_>>().join("\n");
             return (skippedAccessKeys, Some(anyhow!("errors validating LDAP DN: {}", joined)));
         }
 
@@ -203,7 +203,7 @@ impl IAMSys {
         // if there are any errors, return a collected error.
         if collectedErrors.len() > 0 {
             // errors.Join
-            let joined = collectedErrors.iter().map(|e| e.to_string()).collect::<Vec<_>>().join("\n");
+            let joined = collectedErrors.iter().map(std::string::ToString::to_string).collect::<Vec<_>>().join("\n");
             return Err(anyhow!("errors validating LDAP DN: {}", joined));
         }
 
@@ -357,7 +357,7 @@ impl IAMSys {
         }
 
         let res = self.store().RemoveUsersFromGroup(ctx, group, members).await;
-        let updatedAt = res.as_ref().map(|t| t.clone()).unwrap_or_else(|_| zeroTime());
+        let updatedAt = res.as_ref().map(std::clone::Clone::clone).unwrap_or_else(|_| zeroTime());
         let err = res.map(|_| ());
         if let Err(e) = &err {
             if s3lite_errkit::find::<_, iamCommittedCleanupError>(&e).is_none() {

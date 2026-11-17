@@ -8,7 +8,7 @@ use s3lite_types::domain::types::RequestError;
 const GIB: i64 = 1 << 30;
 
 fn kind(err: &anyhow::Error) -> Option<std::io::ErrorKind> {
-    err.downcast_ref::<std::io::Error>().map(|e| e.kind())
+    err.downcast_ref::<std::io::Error>().map(std::io::Error::kind)
 }
 
 #[test]

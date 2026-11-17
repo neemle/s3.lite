@@ -216,7 +216,7 @@ mod tests {
         assert_eq!(f.len(), 2);
         assert_eq!(f[0].name(), "a_total");
         assert_eq!(f[1].help(), "B");
-        let names: Vec<&str> = f[1].get_metric()[0].get_label().iter().map(|l| l.name()).collect();
+        let names: Vec<&str> = f[1].get_metric()[0].get_label().iter().map(prometheus::proto::LabelPair::name).collect();
         assert_eq!(names, ["a", "z"]);
         assert_eq!(f[1].get_metric().len(), 2);
     }

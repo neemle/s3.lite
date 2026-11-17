@@ -387,6 +387,6 @@ impl erasureObjects {
         }
         storageLogIf(&GlobalContext, Some(&anyhow!("{}: {}/{}({}), attempt {:?}, data dir {}: {}",
             RestoreError::RestoreNotConverged, pubn.bucket, pubn.object, pubn.versionID, attempt, pubn.dataDir,
-            err.map(|e| e.to_string()).unwrap_or_else(|| "<nil>".to_string()))), &[]);
+            err.map(std::string::ToString::to_string).unwrap_or_else(|| "<nil>".to_string()))), &[]);
     }
 }

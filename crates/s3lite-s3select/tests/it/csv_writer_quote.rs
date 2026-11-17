@@ -11,7 +11,7 @@ fn write(comma: char, quote: char, escape: char, always: bool, rec: &[&str]) -> 
         w.Quote = quote;
         w.QuoteEscape = escape;
         w.AlwaysQuote = always;
-        let rec: Vec<String> = rec.iter().map(|s| s.to_string()).collect();
+        let rec: Vec<String> = rec.iter().map(std::string::ToString::to_string).collect();
         let r = w.Write(&rec).is_ok();
         w.Flush();
         r

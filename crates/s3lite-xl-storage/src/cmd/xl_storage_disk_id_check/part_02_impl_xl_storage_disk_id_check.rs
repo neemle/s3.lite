@@ -201,7 +201,7 @@ impl xlStorageDiskIDCheck {
 
     pub async fn MakeVolBulk(&self, ctx: &Ctx, volumes: &[String]) -> Result<()> {
         let p = self;
-        let vrefs: Vec<&str> = volumes.iter().map(|s| s.as_str()).collect();
+        let vrefs: Vec<&str> = volumes.iter().map(std::string::String::as_str).collect();
         let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricMakeVolBulk, &vrefs).await?;
 
         let w = xioutil::NewDeadlineWorker(p.storage.host.drive_max_timeout());
@@ -366,7 +366,7 @@ impl xlStorageDiskIDCheck {
         let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricRenameData, &[srcPath, &fi.DataDir, dstVolume, dstPath]).await?;
 
         // Copy inline data to a new buffer to function with deadlines.
-        if fi.Data.as_ref().map_or(0, |d| d.len()) > 0 {
+        if fi.Data.as_ref().map_or(0, std::vec::Vec::len) > 0 {
             let src = fi.Data.take().unwrap_or_default();
             let mut nb = p.storage.host.get_byte_buffer(src.len());
             nb.clear();

@@ -96,7 +96,7 @@ impl xlStorage {
         for dir in foundDirs.iter() {
             dirs.push(dir.clone());
         }
-        let dirRefs: Vec<&str> = dirs.iter().map(|d| d.as_str()).collect();
+        let dirRefs: Vec<&str> = dirs.iter().map(std::string::String::as_str).collect();
         if xl.data.remove(&dirRefs) {
             if let Ok(newBuf) = xl.AppendTo(metaDataPoolGet()) {
                 // defer metaDataPoolPut(newBuf)

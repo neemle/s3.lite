@@ -25,7 +25,7 @@ pub fn raw_conn_of(s: &tokio::net::TcpSocket) -> RawConn {
 pub async fn net_ListenConfig_Listen(control: Option<&ControlFn>, network: &str, address: &str) -> Result<tokio::net::TcpListener> {
     // Go's net.Listen treats an empty host (":9000") as the wildcard address (dual-stack when IPv6 is
     // available); the system resolver rejects an empty host, so spell the wildcards out.
-    let addrs: Vec<std::net::SocketAddr> = match address.strip_prefix(':').map(|p| p.parse::<u16>()) {
+    let addrs: Vec<std::net::SocketAddr> = match address.strip_prefix(':').map(str::parse::<u16>) {
         Some(Ok(port)) => vec![
             std::net::SocketAddr::from((std::net::Ipv6Addr::UNSPECIFIED, port)),
             std::net::SocketAddr::from((std::net::Ipv4Addr::UNSPECIFIED, port)),

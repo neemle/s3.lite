@@ -152,7 +152,7 @@ impl localLocker {
             }
             // Only a single-resource write blocked exclusively by listing recovery
             // readers gets a short, bounded opportunity to succeed in this attempt.
-            if args.Resources.len() != 1 || st.listingWaiters >= listingLockWaitLimit || !isListingReadLock(st.lockMap.get(&args.Resources[0]).map(|v| v.as_slice()).unwrap_or(&[])) {
+            if args.Resources.len() != 1 || st.listingWaiters >= listingLockWaitLimit || !isListingReadLock(st.lockMap.get(&args.Resources[0]).map(std::vec::Vec::as_slice).unwrap_or(&[])) {
                 return Ok(false);
             }
             st.listingWaiters += 1;

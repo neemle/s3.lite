@@ -86,7 +86,7 @@ fn reset_empties_the_map_and_sizes_the_set_matrix_to_the_pool_layout() {
     assert!(drives.snapshot().is_empty(), "the map is emptied");
     let m = drives.set_drives.read();
     assert_eq!((m.len(), m[0].len(), m[0][1].len(), m[1].len(), m[1][0].len()), (2, 2, 3, 1, 4));
-    assert!(m.iter().flatten().flatten().all(|slot| slot.is_none()), "every slot is empty");
+    assert!(m.iter().flatten().flatten().all(std::option::Option::is_none), "every slot is empty");
 }
 
 #[test]

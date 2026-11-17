@@ -10,8 +10,8 @@ use std::sync::Arc;
 
 fn opts(domains: &[&str], ips: &[&str], prefix: &str) -> Vec<EtcdOption> {
     vec![
-        DomainNames(domains.iter().map(|d| d.to_string()).collect()),
-        DomainIPs(ips.iter().map(|d| d.to_string()).collect::<HashSet<_>>()),
+        DomainNames(domains.iter().map(std::string::ToString::to_string).collect()),
+        DomainIPs(ips.iter().map(std::string::ToString::to_string).collect::<HashSet<_>>()),
         DomainPort("9000".to_string()),
         CoreDNSPath(prefix),
     ]

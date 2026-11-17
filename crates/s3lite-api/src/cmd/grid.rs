@@ -31,22 +31,22 @@ struct gridSyncConn(std::sync::Mutex<xhttp::Conn>);
 
 impl tokio::io::AsyncRead for gridSyncConn {
     fn poll_read(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buf: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
-        let mut g = self.get_mut().0.lock().unwrap_or_else(|e| e.into_inner());
+        let mut g = self.get_mut().0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         tokio::io::AsyncRead::poll_read(std::pin::Pin::new(&mut **g), cx, buf)
     }
 }
 
 impl tokio::io::AsyncWrite for gridSyncConn {
     fn poll_write(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buf: &[u8]) -> std::task::Poll<std::io::Result<usize>> {
-        let mut g = self.get_mut().0.lock().unwrap_or_else(|e| e.into_inner());
+        let mut g = self.get_mut().0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         tokio::io::AsyncWrite::poll_write(std::pin::Pin::new(&mut **g), cx, buf)
     }
     fn poll_flush(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<std::io::Result<()>> {
-        let mut g = self.get_mut().0.lock().unwrap_or_else(|e| e.into_inner());
+        let mut g = self.get_mut().0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         tokio::io::AsyncWrite::poll_flush(std::pin::Pin::new(&mut **g), cx)
     }
     fn poll_shutdown(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<std::io::Result<()>> {
-        let mut g = self.get_mut().0.lock().unwrap_or_else(|e| e.into_inner());
+        let mut g = self.get_mut().0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         tokio::io::AsyncWrite::poll_shutdown(std::pin::Pin::new(&mut **g), cx)
     }
 }

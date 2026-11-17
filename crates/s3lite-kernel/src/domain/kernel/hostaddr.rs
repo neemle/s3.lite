@@ -56,7 +56,7 @@ impl DnsCache {
 async fn lookup_blocking(host: &str, timeout: Duration) -> Result<Vec<std::net::SocketAddr>> {
     use std::net::ToSocketAddrs;
     let owned = host.to_string();
-    let run = move || (owned.as_str(), 0u16).to_socket_addrs().map(|it| it.collect::<Vec<_>>());
+    let run = move || (owned.as_str(), 0u16).to_socket_addrs().map(std::iter::Iterator::collect::<Vec<_>>);
     match tokio::runtime::Handle::try_current() {
         Ok(h) => {
             let task = tokio::time::timeout(timeout, h.spawn_blocking(run));

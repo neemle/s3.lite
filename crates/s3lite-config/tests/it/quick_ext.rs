@@ -77,7 +77,7 @@ fn diff_compares_names_and_deep_diff_compares_values() {
     let b = quick::New(&other).unwrap();
     assert!(a.Diff(&b).unwrap().is_empty(), "the same fields");
     let deep = a.DeepDiff(&b).unwrap();
-    let names: Vec<_> = deep.iter().map(|f| f.Name()).collect();
+    let names: Vec<_> = deep.iter().map(s3lite_config::pkg::quick::Field::Name).collect();
     assert_eq!(names, vec!["name"]);
     assert_eq!(deep[0].Value(), &json!("n <&> \u{2028}"));
     let small = quick::New(&crate::Cfg { version: "1".into(), ..Default::default() }).unwrap();
@@ -210,7 +210,7 @@ fn save_reports_unwritable_locations() {
     std::fs::create_dir_all(target.join("child")).unwrap();
     let t = target.to_string_lossy().to_string();
     assert!(quick::SaveConfig(&sample(), &t, &NoEtcd::None).is_err());
-    let leftovers: Vec<_> = std::fs::read_dir(&dir).unwrap().filter_map(|e| e.ok()).filter(|e| e.file_name().to_string_lossy().starts_with("$tmpfile")).collect();
+    let leftovers: Vec<_> = std::fs::read_dir(&dir).unwrap().filter_map(std::result::Result::ok).filter(|e| e.file_name().to_string_lossy().starts_with("$tmpfile")).collect();
     assert!(leftovers.is_empty(), "temporary files are cleaned up");
     // an unreadable existing file stops the backup step
     let unreadable = dir.join("dirfile.json");
@@ -225,7 +225,7 @@ fn a_failing_backup_write_leaves_no_temporary_file() {
     std::fs::write(&f, "{}").unwrap();
     std::fs::create_dir(dir.join("c.json.old")).unwrap(); // the backup cannot replace a directory
     assert!(quick::SaveConfig(&sample(), &f.to_string_lossy(), &NoEtcd::None).is_err());
-    let leftovers: Vec<_> = std::fs::read_dir(&dir).unwrap().filter_map(|e| e.ok()).filter(|e| e.file_name().to_string_lossy().starts_with("$tmpfile")).collect();
+    let leftovers: Vec<_> = std::fs::read_dir(&dir).unwrap().filter_map(std::result::Result::ok).filter(|e| e.file_name().to_string_lossy().starts_with("$tmpfile")).collect();
     assert!(leftovers.is_empty());
     assert_eq!(std::fs::read_to_string(&f).unwrap(), "{}", "the config itself is untouched");
 }

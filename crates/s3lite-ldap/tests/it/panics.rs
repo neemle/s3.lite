@@ -60,7 +60,7 @@ fn a_panic_on_one_thread_does_not_disturb_another_connection() {
     });
     let joined = victim.join();
     assert!(joined.is_err(), "the panic surfaces as a join error");
-    let msg = joined.unwrap_err().downcast_ref::<&str>().map(|s| s.to_string());
+    let msg = joined.unwrap_err().downcast_ref::<&str>().map(std::string::ToString::to_string);
     assert_eq!(msg.as_deref(), Some("control exploded"));
     let mut c = dial(&srv);
     c.Bind(SVC_DN, SVC_PW).expect("other connections are unaffected");
@@ -152,7 +152,7 @@ fn seeds() -> Vec<String> {
         "a=b\\",
     ]
     .iter()
-    .map(|s| s.to_string())
+    .map(std::string::ToString::to_string)
     .collect()
 }
 

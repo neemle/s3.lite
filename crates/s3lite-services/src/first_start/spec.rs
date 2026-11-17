@@ -110,7 +110,7 @@ pub struct SpecErrors(pub Vec<SpecError>);
 
 impl fmt::Display for SpecErrors {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let parts: Vec<String> = self.0.iter().map(|e| e.to_string()).collect();
+        let parts: Vec<String> = self.0.iter().map(std::string::ToString::to_string).collect();
         f.write_str(&parts.join("; "))
     }
 }

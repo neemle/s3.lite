@@ -227,7 +227,7 @@ impl Iter {
             };
             cur = next.ok_or_else(|| anyhow!("element not found"))?;
         }
-        let e = Element { Name: path.last().map(|s| s.to_string()).unwrap_or_default(), Type: cur.typ(), Iter: Iter::of(cur) };
+        let e = Element { Name: path.last().map(std::string::ToString::to_string).unwrap_or_default(), Type: cur.typ(), Iter: Iter::of(cur) };
         if let Some(d) = dst {
             *d = e.clone();
         }

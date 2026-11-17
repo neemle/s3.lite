@@ -16,7 +16,7 @@ pub static oidEmailAddress: [u64; 7] = [1, 2, 840, 113549, 1, 9, 1];
 pub fn printName(names: &X509Name, buf: &mut String) -> Vec<String> {
     let mut values: Vec<String> = Vec::new();
     for name in names.iter_attributes() {
-        let oid: Vec<u64> = name.attr_type().iter().map(|i| i.collect::<Vec<u64>>()).unwrap_or_default();
+        let oid: Vec<u64> = name.attr_type().iter().map(std::iter::Iterator::collect::<Vec<u64>>).unwrap_or_default();
         let value = name.as_str().unwrap_or("").to_string();
         //nolint:gocritic
         if oid.len() == 4 && oid[0] == 2 && oid[1] == 5 && oid[2] == 4 {

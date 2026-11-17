@@ -55,7 +55,7 @@ impl AnonymousClient {
                 let start = std::time::Instant::now();
                 let r = tokio::select! {
                     _ = ctx.cancelled() => Err(anyhow!("context canceled")),
-                    r = client.get(u.clone()).header("User-Agent", ua).send() => r.map_err(|e| anyhow::Error::from(e)),
+                    r = client.get(u.clone()).header("User-Agent", ua).send() => r.map_err(anyhow::Error::from),
                 };
                 let elapsed = start.elapsed();
                 let mut res = HealthResult { Endpoint: u, Online: false, Latency: Default::default(), Error: None };

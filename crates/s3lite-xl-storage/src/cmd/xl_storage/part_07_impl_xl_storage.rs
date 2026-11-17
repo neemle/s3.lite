@@ -64,7 +64,7 @@ impl xlStorage {
             ..Default::default()
         })?;
 
-        if fi.Data.as_ref().map_or(0, |d| d.len()) == 0 {
+        if fi.Data.as_ref().map_or(0, std::vec::Vec::len) == 0 {
             // We did not read inline data, so we have no references.
             metaDataPoolPut(buf); // defer
         }
@@ -72,7 +72,7 @@ impl xlStorage {
         // Delete markers have no payload. In particular, do not manufacture an
         // inline-data metadata key when healing their zero-size FileInfo.
         if readData && !fi.Deleted {
-            if fi.Data.as_ref().map_or(0, |d| d.len()) > 0 || fi.Size == 0 {
+            if fi.Data.as_ref().map_or(0, std::vec::Vec::len) > 0 || fi.Size == 0 {
                 if fi.InlineData() {
                     // If written with header we are fine.
                     return Ok(fi);

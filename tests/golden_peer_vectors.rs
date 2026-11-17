@@ -78,7 +78,7 @@ fn array_of_metric_v2_matches_go() {
         },
         ..Default::default()
     };
-    let ao = NewArrayOf(|| MetricV2::default());
+    let ao = NewArrayOf(MetricV2::default);
     let mut arr = ao.New();
     arr.Append(vec![metric(), second]);
     assert_eq!(arr.MarshalMsg(Vec::new()).unwrap(), go);

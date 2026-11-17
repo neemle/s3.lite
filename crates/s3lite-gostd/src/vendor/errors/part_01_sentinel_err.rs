@@ -35,7 +35,7 @@ impl JoinItem for Error {
 }
 impl JoinItem for &Option<Error> {
     fn into_join_item(self) -> Option<Error> {
-        self.as_ref().map(|e| Shared::wrap(e))
+        self.as_ref().map(Shared::wrap)
     }
 }
 impl JoinItem for &Error {
@@ -45,7 +45,7 @@ impl JoinItem for &Error {
 }
 impl JoinItem for Option<&Error> {
     fn into_join_item(self) -> Option<Error> {
-        self.map(|e| Shared::wrap(e))
+        self.map(Shared::wrap)
     }
 }
 impl JoinItem for std::result::Result<(), Error> {
@@ -60,7 +60,7 @@ where
     I: IntoIterator,
     I::Item: JoinItem,
 {
-    s3lite_errkit::ErrorSet::join(errs.into_iter().map(|e| e.into_join_item()))
+    s3lite_errkit::ErrorSet::join(errs.into_iter().map(JoinItem::into_join_item))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -118,7 +118,7 @@ impl Shared {
             // keep kind / errno so that `errors::Is(err, ErrorKind::NotFound)` and friends survive the copy
             return ErrCopy::copy_err(ioe);
         }
-        let msgs: Vec<String> = e.chain().map(|c| c.to_string()).collect();
+        let msgs: Vec<String> = e.chain().map(std::string::ToString::to_string).collect();
         match Shared::from_chain(msgs) {
             Some(b) => anyhow::Error::new(*b),
             None => anyhow::Error::msg(e.to_string()),
@@ -150,7 +150,7 @@ pub(super) fn unwrap_ref(e: &Error) -> Option<Error> {
             return Some(c);
         }
     }
-    let msgs: Vec<String> = e.chain().skip(1).map(|c| c.to_string()).collect();
+    let msgs: Vec<String> = e.chain().skip(1).map(std::string::ToString::to_string).collect();
     Shared::from_chain(msgs).map(|b| anyhow::Error::new(*b))
 }
 impl UnwrapArg for &Error {
@@ -170,12 +170,12 @@ impl UnwrapArg for Option<Error> {
 }
 impl UnwrapArg for &Option<Error> {
     fn unwrap_once(self) -> Option<Error> {
-        self.as_ref().and_then(|e| unwrap_ref(e))
+        self.as_ref().and_then(unwrap_ref)
     }
 }
 impl UnwrapArg for Option<&Error> {
     fn unwrap_once(self) -> Option<Error> {
-        self.and_then(|e| unwrap_ref(e))
+        self.and_then(unwrap_ref)
     }
 }
 

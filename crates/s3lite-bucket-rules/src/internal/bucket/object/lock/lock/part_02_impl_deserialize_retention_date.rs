@@ -193,7 +193,7 @@ pub fn GetObjectLegalHoldMeta(meta: &HashMap<String, String>) -> ObjectLegalHold
 pub fn ParseObjectLockLegalHoldHeaders(h: &crate::vendor::net_http::Header) -> Result<ObjectLegalHold> {
     let mut lhold = ObjectLegalHold::default();
     if let Some(holdStatus) = h.get(AmzObjectLockLegalHold) {
-        let lh = parseLegalHoldStatus(holdStatus.first().map(|s| s.as_str()).unwrap_or(""));
+        let lh = parseLegalHoldStatus(holdStatus.first().map(std::string::String::as_str).unwrap_or(""));
         if !lh.Valid() {
             return Err(errOf(&ObjectLockError::UnknownWORMModeDirective));
         }

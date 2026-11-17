@@ -141,7 +141,7 @@ async fn a_lock_excludes_the_next_taker_until_it_is_released() {
     let c = gw.client("");
     let first = c.lock("locks/a", 30).await.unwrap();
     let c2 = c.clone();
-    let second = tokio::spawn(async move { c2.lock("locks/a", 30).await.map(|l| l.release()).is_ok() });
+    let second = tokio::spawn(async move { c2.lock("locks/a", 30).await.map(s3lite_etcd::EtcdLock::release).is_ok() });
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert!(!second.is_finished(), "the lock is taken");
     first.release().await.unwrap();

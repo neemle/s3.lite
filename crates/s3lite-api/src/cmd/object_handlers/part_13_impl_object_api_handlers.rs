@@ -59,7 +59,7 @@ impl objectAPIHandlers {
         let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let auth = self.auth(); move |r| mustGetClaimsFromTokenWith(&auth, r) }, &[]);
         let vars = mux::Vars(r);
         let bucket = vars.get("bucket").cloned().unwrap_or_default();
-        let object = match unescapePath(vars.get("object").map(|s| s.as_str()).unwrap_or("")) {
+        let object = match unescapePath(vars.get("object").map(std::string::String::as_str).unwrap_or("")) {
             Ok(o) => o,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);

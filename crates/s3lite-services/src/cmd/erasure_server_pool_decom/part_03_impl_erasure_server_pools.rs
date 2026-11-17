@@ -173,7 +173,7 @@ impl erasureObjects {
         let set = self;
         let (disks, _) = set.getOnlineDisksWithHealing(false).await;
         if disks.len() == 0 {
-            return Err(anyhow!("no online drives found for set with endpoints {}", set.getEndpoints().iter().map(|e| e.String()).collect::<Vec<_>>().join(",")));
+            return Err(anyhow!("no online drives found for set with endpoints {}", set.getEndpoints().iter().map(s3lite_types::cmd::Endpoint::String).collect::<Vec<_>>().join(",")));
         }
 
         // However many we ask, versions must exist on ~50%

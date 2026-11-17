@@ -118,7 +118,7 @@ pub fn errMalformedXML(err: Option<Error>) -> s3Error {
     s3Error {
         code: "MalformedXML".to_string(),
         message: "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: ".to_string()
-            + &err.as_ref().map(|e| e.to_string()).unwrap_or_default(),
+            + &err.as_ref().map(std::string::ToString::to_string).unwrap_or_default(),
         statusCode: 400,
         cause: err,
     }

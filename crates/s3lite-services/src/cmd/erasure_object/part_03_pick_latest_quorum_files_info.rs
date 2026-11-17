@@ -114,7 +114,7 @@ pub fn pickLatestQuorumFilesInfo(rawFileInfos: &Vec<RawFileInfo>, errs: &mut Vec
         }
 
         if readData {
-            metaFileInfos[index].Data = m.data.find(&versionID).map(|b| b.to_vec());
+            metaFileInfos[index].Data = m.data.find(&versionID).map(<[u8]>::to_vec);
         }
     }
     if !readData {

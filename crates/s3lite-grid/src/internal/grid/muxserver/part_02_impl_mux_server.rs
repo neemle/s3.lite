@@ -157,7 +157,7 @@ impl muxServer {
 
     pub fn message(&self, msg: message) {
         if debugPrint {
-            println!("muxServer: received message {}, length {}", msg.Seq, msg.Payload.as_ref().map(|p| p.len()).unwrap_or(0));
+            println!("muxServer: received message {}, length {}", msg.Seq, msg.Payload.as_ref().map(std::vec::Vec::len).unwrap_or(0));
         }
         if !self.checkSeq(msg.Seq) {
             return;
@@ -171,7 +171,7 @@ impl muxServer {
         }
         // Note, on EOF no value can be sent.
         if msg.Flags & FlagEOF != Flags(0) {
-            if msg.Payload.as_ref().map(|p| p.len()).unwrap_or(0) > 0 {
+            if msg.Payload.as_ref().map(std::vec::Vec::len).unwrap_or(0) > 0 {
                 gridLogIf(&self.ctx.clone(), anyhow!("muxServer: EOF message with payload"));
             }
             let mut inb = self.inbound.lock();

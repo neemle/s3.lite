@@ -198,7 +198,7 @@ impl PoolStatus {
             ID: self.ID,
             CmdLine: self.CmdLine.clone(),
             LastUpdate: self.LastUpdate,
-            Decommission: self.Decommission.as_ref().map(|d| d.Clone()),
+            Decommission: self.Decommission.as_ref().map(PoolDecommissionInfo::Clone),
         }
     }
 }

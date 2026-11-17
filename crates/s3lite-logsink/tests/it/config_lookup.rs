@@ -163,7 +163,7 @@ fn the_audit_kafka_target_collects_brokers_credentials_and_flags() {
     let c = logger::LookupConfigForSubSys(&ctx(), &scfg(config::AuditKafkaSubSys, config::Default, &kv), config::AuditKafkaSubSys).unwrap();
     let k = &c.AuditKafka["_"];
     assert!(k.Enabled);
-    assert_eq!(k.Brokers.iter().map(|b| b.String()).collect::<Vec<_>>(), ["k1.local:9092", "k2.local:9093"]);
+    assert_eq!(k.Brokers.iter().map(s3lite_kernel::domain::kernel::net::Host::String).collect::<Vec<_>>(), ["k1.local:9092", "k2.local:9093"]);
     assert_eq!((k.Topic.as_str(), k.Version.as_str(), k.QueueSize, k.QueueDir.as_str()), ("audit", "2.8.0", 77, "/tmp/q"));
     assert!(k.SASL.Enable && k.TLS.Enable && k.TLS.SkipVerify);
     assert_eq!((k.SASL.User.as_str(), k.SASL.Password.as_str(), k.SASL.Mechanism.as_str()), ("u", "p", "sha256"));

@@ -116,16 +116,16 @@ pub async fn startSFTPServer(gw: Arc<GatewayCtx>, args: Vec<String>) {
                 sshPrivateKey = tokens[1].to_string();
             }
             "pub-key-algos" => {
-                allowPubKeys = filterAlgos(arg, tokens[1].split(',').map(|s| s.to_string()).collect(), &supportedPubKeyAuthAlgos);
+                allowPubKeys = filterAlgos(arg, tokens[1].split(',').map(std::string::ToString::to_string).collect(), &supportedPubKeyAuthAlgos);
             }
             "kex-algos" => {
-                allowKexAlgos = filterAlgos(arg, tokens[1].split(',').map(|s| s.to_string()).collect(), &supportedKexAlgos);
+                allowKexAlgos = filterAlgos(arg, tokens[1].split(',').map(std::string::ToString::to_string).collect(), &supportedKexAlgos);
             }
             "cipher-algos" => {
-                allowCiphers = filterAlgos(arg, tokens[1].split(',').map(|s| s.to_string()).collect(), &supportedCiphers);
+                allowCiphers = filterAlgos(arg, tokens[1].split(',').map(std::string::ToString::to_string).collect(), &supportedCiphers);
             }
             "mac-algos" => {
-                allowMACs = filterAlgos(arg, tokens[1].split(',').map(|s| s.to_string()).collect(), &supportedMACs);
+                allowMACs = filterAlgos(arg, tokens[1].split(',').map(std::string::ToString::to_string).collect(), &supportedMACs);
             }
             "trusted-user-ca-key" => {
                 userCaKeyFile = tokens[1].to_string();

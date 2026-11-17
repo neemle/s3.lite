@@ -202,7 +202,7 @@ pub mod kes {
             let b = self.roundTrip("GET", "/v1/status", None).await?;
             let v: serde_json::Value = serde_json::from_slice(&b)?;
             let s = |k: &str| v.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
-            let n = |ks: &[&str]| ks.iter().find_map(|k| v.get(*k).and_then(|v| v.as_u64())).unwrap_or(0);
+            let n = |ks: &[&str]| ks.iter().find_map(|k| v.get(*k).and_then(serde_json::Value::as_u64)).unwrap_or(0);
             Ok(State {
                 Version: s("version"),
                 OS: s("os"),
@@ -225,8 +225,8 @@ pub mod kes {
                     out.push(API {
                         Method: e.get("method").and_then(|v| v.as_str()).unwrap_or("").to_string(),
                         Path: e.get("path").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                        MaxBody: e.get("max_body").and_then(|v| v.as_i64()).unwrap_or(0),
-                        Timeout: Duration::from_nanos(e.get("timeout").and_then(|v| v.as_u64()).unwrap_or(0)),
+                        MaxBody: e.get("max_body").and_then(serde_json::Value::as_i64).unwrap_or(0),
+                        Timeout: Duration::from_nanos(e.get("timeout").and_then(serde_json::Value::as_u64).unwrap_or(0)),
                     });
                 }
             }

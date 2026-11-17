@@ -196,7 +196,7 @@ impl message {
             res.push(format!("Op: {}", self.Op));
         }
         res.push(format!("Flags: {}", self.Flags.String()));
-        if self.Payload.as_ref().map(|p| p.len()).unwrap_or(0) != 0 {
+        if self.Payload.as_ref().map(std::vec::Vec::len).unwrap_or(0) != 0 {
             res.push(format!("Payload: {}", bytesOrLength(self.Payload.as_ref().unwrap())));
         }
         format!("{}{}{}", "{", res.join(", "), "}")

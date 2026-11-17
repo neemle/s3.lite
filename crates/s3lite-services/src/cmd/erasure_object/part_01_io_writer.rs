@@ -347,7 +347,7 @@ impl erasureObjects {
             let (mut fn_, off, length) = NewGetObjectReader(rsOwned, objInfo.clone(), &opts, h).await?;
 
             if unlockFlag.load(std::sync::atomic::Ordering::SeqCst) {
-                unlockFlag.store(fi.InlineData() || fi.Data.as_ref().map(|d| d.len()).unwrap_or(0) > 0, std::sync::atomic::Ordering::SeqCst);
+                unlockFlag.store(fi.InlineData() || fi.Data.as_ref().map(std::vec::Vec::len).unwrap_or(0) > 0, std::sync::atomic::Ordering::SeqCst);
             }
 
             let (pr, pipe) = {

@@ -116,7 +116,7 @@ pub fn NewCounterMD(name: impl Into<MetricName>, help: &str, labels: &[&str]) ->
         Name: name.into(),
         Type: CounterMT,
         Help: help.to_string(),
-        VariableLabels: labels.iter().map(|s| s.to_string()).collect(),
+        VariableLabels: labels.iter().map(std::string::ToString::to_string).collect(),
         labelSet: None,
     }
 }
@@ -127,7 +127,7 @@ pub fn NewGaugeMD(name: impl Into<MetricName>, help: &str, labels: &[&str]) -> M
         Name: name.into(),
         Type: GaugeMT,
         Help: help.to_string(),
-        VariableLabels: labels.iter().map(|s| s.to_string()).collect(),
+        VariableLabels: labels.iter().map(std::string::ToString::to_string).collect(),
         labelSet: None,
     }
 }
@@ -251,7 +251,7 @@ impl MetricValues {
         let metricsV2 = getHistogramMetrics(hist, dummyDesc, false, false);
         'mainLoop: for metric in metricsV2 {
             for (label, allowedValues) in filterByLabels {
-                if !allowedValues.Contains(metric.VariableLabels.get(label).map(|s| s.as_str()).unwrap_or("")) {
+                if !allowedValues.Contains(metric.VariableLabels.get(label).map(std::string::String::as_str).unwrap_or("")) {
                     continue 'mainLoop;
                 }
             }
@@ -279,7 +279,7 @@ impl MetricValues {
             }
             // If valid non zero value set the metrics
             if metric.Value > 0.0 {
-                let l: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
+                let l: Vec<&str> = labels.iter().map(std::string::String::as_str).collect();
                 self.Set(name.clone(), metric.Value, &l);
             }
         }

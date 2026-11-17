@@ -130,8 +130,8 @@ impl erasureServerPools {
             if opts.SkipRebalancing && self.IsPoolRebalancing(pool.Index) {
                 continue;
             }
-            if pool.Err.as_ref().map_or(true, |e| isErrReadQuorum(e)) {
-                errs.push(poolErrs { Err: pool.Err.as_ref().map(|e| e.clone_err()), Index: pool.Index });
+            if pool.Err.as_ref().map_or(true, isErrReadQuorum) {
+                errs.push(poolErrs { Err: pool.Err.as_ref().map(super::super::admin_handler_utils::CloneErr::clone_err), Index: pool.Index });
             }
         }
         errs
@@ -201,7 +201,7 @@ impl erasureServerPools {
         }
 
         let mut idx = pinfo.Index as i32;
-        if err.as_ref().map_or(false, |e| isErrObjectNotFound(e)) || pinfo.Err.is_none() {
+        if err.as_ref().map_or(false, isErrObjectNotFound) || pinfo.Err.is_none() {
             // will generate a temp object
             idx = self.getAvailablePoolIdx(ctx, bucket, object, size).await;
             if idx < 0 {

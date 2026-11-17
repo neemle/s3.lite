@@ -162,14 +162,14 @@ impl Router {
         if self.Match(&*r, &mut m) {
             handler = m.Handler.clone();
             r.muxVars = m.Vars.clone();
-            r.muxRoute = m.Route.as_ref().map(|x| x.GetName()).unwrap_or_default();
+            r.muxRoute = m.Route.as_ref().map(super::part_02_matcher::Route::GetName).unwrap_or_default();
         }
 
         if handler.is_none() && m.MatchErr == Some(ErrMethodMismatch) {
             handler = Some(http::MethodNotAllowedHandler());
         }
 
-        let handler = handler.unwrap_or_else(|| http::NotFoundHandler());
+        let handler = handler.unwrap_or_else(http::NotFoundHandler);
         handler.ServeHTTP(&mut *w as &mut dyn ResponseWriter, &mut *r).await;
     }
 

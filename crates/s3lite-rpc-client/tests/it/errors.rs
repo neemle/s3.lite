@@ -101,12 +101,12 @@ fn the_mapping_is_total_over_the_typed_families() {
             || s3lite_errkit::find::<_, StreamError>(e).is_some()
             || e.downcast_ref::<std::io::Error>().is_some()
     }
-    let texts = StorageError::ALL.iter().map(|e| e.to_string())
-        .chain(PeerError::ALL.iter().map(|e| e.to_string()))
-        .chain(AuthTokenError::ALL.iter().map(|e| e.to_string()))
-        .chain(MuxProtoError::ALL.iter().map(|e| e.to_string()))
-        .chain(GridCtxError::ALL.iter().map(|e| e.to_string()))
-        .chain(StreamError::ALL.iter().map(|e| e.to_string()))
+    let texts = StorageError::ALL.iter().map(std::string::ToString::to_string)
+        .chain(PeerError::ALL.iter().map(std::string::ToString::to_string))
+        .chain(AuthTokenError::ALL.iter().map(std::string::ToString::to_string))
+        .chain(MuxProtoError::ALL.iter().map(std::string::ToString::to_string))
+        .chain(GridCtxError::ALL.iter().map(std::string::ToString::to_string))
+        .chain(StreamError::ALL.iter().map(std::string::ToString::to_string))
         .chain(["EOF", "unexpected EOF", "unexpected end of file", "failed to fill whole buffer"].map(String::from))
         .chain([grid::errDisconnected().to_string(), "Invalid Handler for type: X".to_string()]);
     for text in texts {

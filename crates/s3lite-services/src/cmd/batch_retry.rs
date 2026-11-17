@@ -52,7 +52,7 @@ pub fn batchUnavailable(reason: &str, err: Option<Error>) -> Option<Error> {
 
 pub fn isBatchJobUnavailable(err: &Error) -> bool {
     // errors.As(err, &e)
-    err.chain().any(|e| e.is::<batchJobUnavailableError>())
+    err.chain().any(<(dyn std::error::Error + 'static)>::is::<batchJobUnavailableError>)
 }
 
 pub fn isBatchJobStopped(err: &Error) -> bool {
@@ -207,7 +207,7 @@ impl BatchJobPool {
         if !same || o.state != "running" {
             return;
         }
-        if err.map_or(false, |e| isBatchJobUnavailable(e)) && job.ctx.err().is_none() && self.ctx.err().is_none() {
+        if err.map_or(false, isBatchJobUnavailable) && job.ctx.err().is_none() && self.ctx.err().is_none() {
             o.due = Some(Instant::now() + batchJobRetryDelay(o.retries));
             o.retries += 1;
             o.state = "paused".to_string();

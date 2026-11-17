@@ -18,7 +18,7 @@ pub struct warmBackendAzure {
 
 // the configured storage class as an Azure access tier (empty when unset or not a known tier)
 fn accessTier(storageClass: &str) -> String {
-    AZURE_ACCESS_TIERS.iter().find(|t| t.eq_ignore_ascii_case(storageClass)).map(|t| t.to_string()).unwrap_or_default()
+    AZURE_ACCESS_TIERS.iter().find(|t| t.eq_ignore_ascii_case(storageClass)).map(std::string::ToString::to_string).unwrap_or_default()
 }
 
 impl warmBackendAzure {

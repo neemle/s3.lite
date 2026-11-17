@@ -132,7 +132,7 @@ pub fn Lookup(s: &mut config::Config, rootCAs: Option<Arc<rustls::RootCertStore>
         s.get_mut(config::IdentityLDAPSubSys).unwrap().insert(config::Default.to_string(), kvs);
     }
 
-    if let Err(err) = s.CheckValidKeys(config::IdentityLDAPSubSys, &removedKeys.iter().map(|k| k.to_string()).collect::<Vec<String>>()) {
+    if let Err(err) = s.CheckValidKeys(config::IdentityLDAPSubSys, &removedKeys.iter().map(std::string::ToString::to_string).collect::<Vec<String>>()) {
         return (l, Some(err));
     }
 

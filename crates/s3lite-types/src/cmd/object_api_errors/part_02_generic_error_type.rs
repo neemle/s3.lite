@@ -93,7 +93,7 @@ impl Clone for RemoteTargetConnectionErr {
 impl RemoteTargetConnectionErr {
     pub fn Error(&self) -> String {
         let e = self;
-        let errStr = e.Err.as_ref().map(|e| e.to_string()).unwrap_or_default();
+        let errStr = e.Err.as_ref().map(std::string::ToString::to_string).unwrap_or_default();
         if e.Bucket != "" {
             return format!("Remote service endpoint offline, target bucket: {} or remote service credentials: {} invalid \n\t{}", e.Bucket, e.AccessKey, errStr);
         }

@@ -94,7 +94,7 @@ impl metacacheReader {
                 err = Some(mcs_unexpectedEOF());
             }
         }
-        self.err = err.as_ref().map(|e| e.clone_err());
+        self.err = err.as_ref().map(super::super::support::CloneErr::clone_err);
         match err {
             None => Ok(self.current.clone()),
             Some(e) => Err(e),
@@ -139,7 +139,7 @@ impl metacacheReader {
         if m.metadata.len() == 0 && m.metadata.capacity() >= metaDataReadDefault {
             metaDataPoolPut(std::mem::take(&mut m.metadata));
         }
-        self.err = err.as_ref().map(|e| e.clone_err());
+        self.err = err.as_ref().map(super::super::support::CloneErr::clone_err);
         match err {
             None => Ok(m),
             Some(e) => Err(e),
@@ -336,7 +336,7 @@ impl metacacheReader {
                         err = Some(mcs_unexpectedEOF());
                     }
                 }
-                self.err = err.as_ref().map(|e| e.clone_err());
+                self.err = err.as_ref().map(super::super::support::CloneErr::clone_err);
                 return match err {
                     None => Ok(()),
                     Some(e) => Err(e),

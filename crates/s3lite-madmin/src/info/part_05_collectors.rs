@@ -59,7 +59,7 @@ fn parse_cpu_range(line: &str) -> Res<Vec<u32>> {
 /// filepath.Glob("devices/system/cpu/cpu[0-9]*"): lexical order.
 fn glob_cpus() -> Vec<String> {
     let mut v: Vec<String> = std::fs::read_dir(p(SYS_CPU))
-        .map(|d| d.filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().to_string()).collect())
+        .map(|d| d.filter_map(std::result::Result::ok).map(|e| e.file_name().to_string_lossy().to_string()).collect())
         .unwrap_or_default();
     v.retain(|n| n.strip_prefix("cpu").map_or(false, |r| r.starts_with(|c: char| c.is_ascii_digit())));
     v.sort();
@@ -341,7 +341,7 @@ fn parse_mountinfo(line: &str) -> Option<MountEntry> {
     if l.len() < 6 || r.len() < 2 {
         return None;
     }
-    let mut opts: Vec<String> = l[5].split(',').map(|s| s.to_string()).collect();
+    let mut opts: Vec<String> = l[5].split(',').map(std::string::ToString::to_string).collect();
     if !l[3].is_empty() && l[3] != "/" {
         opts.push("bind".to_string());
     }

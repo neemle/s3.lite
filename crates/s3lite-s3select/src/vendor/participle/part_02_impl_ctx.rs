@@ -159,7 +159,7 @@ impl<'a> Ctx<'a> {
         let base = self.p_Identifier()?;
         let mut elems: Vec<StdArc<JSONPathElement>> = Vec::new();
         loop {
-            match self.attempt(|c| c.p_JSONPathElement()) {
+            match self.attempt(super::part_01_lexer::Ctx::p_JSONPathElement) {
                 Some(e) => elems.push(StdArc::new(e)),
                 None => break,
             }
@@ -169,7 +169,7 @@ impl<'a> Ctx<'a> {
 
     //   @@ | "[" @Int "]" | @".*" | @"[*]"
     pub(super) fn p_JSONPathElement(&mut self) -> Option<JSONPathElement> {
-        if let Some(k) = self.attempt(|c| c.p_ObjectKey()) {
+        if let Some(k) = self.attempt(super::part_01_lexer::Ctx::p_ObjectKey) {
             return Some(JSONPathElement { Key: Some(Box::new(k)), ..Default::default() });
         }
         if let Some(i) = self.attempt(|c| {
@@ -289,7 +289,7 @@ impl<'a> Ctx<'a> {
 
     //   @@ | "NOT" @@
     pub(super) fn p_Condition(&mut self) -> Option<Condition> {
-        if let Some(o) = self.attempt(|c| c.p_ConditionOperand()) {
+        if let Some(o) = self.attempt(super::part_01_lexer::Ctx::p_ConditionOperand) {
             return Some(Condition { Operand: Some(Box::new(o)), Not: None });
         }
         let n = self.attempt(|c| {
@@ -302,16 +302,16 @@ impl<'a> Ctx<'a> {
     // @@ @@?
     pub(super) fn p_ConditionOperand(&mut self) -> Option<ConditionOperand> {
         let o = self.p_Operand()?;
-        let rhs = self.attempt(|c| c.p_ConditionRHS());
+        let rhs = self.attempt(super::part_01_lexer::Ctx::p_ConditionRHS);
         Some(ConditionOperand { Operand: Some(Box::new(o)), ConditionRHS: rhs.map(Box::new) })
     }
 
     //   @@ | @@ | "IN" @@ | @@
     pub(super) fn p_ConditionRHS(&mut self) -> Option<ConditionRHS> {
-        if let Some(x) = self.attempt(|c| c.p_Compare()) {
+        if let Some(x) = self.attempt(super::part_01_lexer::Ctx::p_Compare) {
             return Some(ConditionRHS { Compare: Some(Box::new(x)), ..Default::default() });
         }
-        if let Some(x) = self.attempt(|c| c.p_Between()) {
+        if let Some(x) = self.attempt(super::part_01_lexer::Ctx::p_Between) {
             return Some(ConditionRHS { Between: Some(Box::new(x)), ..Default::default() });
         }
         if let Some(x) = self.attempt(|c| {
@@ -320,7 +320,7 @@ impl<'a> Ctx<'a> {
         }) {
             return Some(ConditionRHS { In: Some(Box::new(x)), ..Default::default() });
         }
-        let x = self.attempt(|c| c.p_Like())?;
+        let x = self.attempt(super::part_01_lexer::Ctx::p_Like)?;
         Some(ConditionRHS { Like: Some(Box::new(x)), ..Default::default() })
     }
 
@@ -365,10 +365,10 @@ impl<'a> Ctx<'a> {
 
     //   @@ | @@
     pub(super) fn p_In(&mut self) -> Option<In> {
-        if let Some(j) = self.attempt(|c| c.p_JSONPath()) {
+        if let Some(j) = self.attempt(super::part_01_lexer::Ctx::p_JSONPath) {
             return Some(In { JPathExpr: Some(Box::new(j)), ListExpr: None });
         }
-        let l = self.attempt(|c| c.p_ListExpr())?;
+        let l = self.attempt(super::part_01_lexer::Ctx::p_ListExpr)?;
         Some(In { JPathExpr: None, ListExpr: Some(Box::new(l)) })
     }
 

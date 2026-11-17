@@ -148,7 +148,7 @@ impl Drop for AuditGuard {
             Some(f) => f(r),
             None => HashMap::new(),
         };
-        let keys: Vec<&str> = self.filterKeys.iter().map(|k| k.as_str()).collect();
+        let keys: Vec<&str> = self.filterKeys.iter().map(std::string::String::as_str).collect();
         AuditLog(&self.ctx, Some(w), Some(r), reqClaims, &keys);
     }
 }
@@ -164,6 +164,6 @@ where
         w,
         r: r as *mut http::Request,
         claims: Some(Box::new(claims)),
-        filterKeys: filterKeys.iter().map(|k| k.to_string()).collect(),
+        filterKeys: filterKeys.iter().map(std::string::ToString::to_string).collect(),
     }
 }

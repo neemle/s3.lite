@@ -138,7 +138,7 @@ impl Reader {
             return None;
         }
         if st.contentHash.Type.Trailing() {
-            let v = st.trailer.as_ref().map(|t| t.lock().unwrap_or_else(|e| e.into_inner()).Get(st.contentHash.Type.Key().as_str())).unwrap_or_default();
+            let v = st.trailer.as_ref().map(|t| t.lock().unwrap_or_else(std::sync::PoisonError::into_inner).Get(st.contentHash.Type.Key().as_str())).unwrap_or_default();
             return Some(HashMap::from([(st.contentHash.Type.String(), v)]));
         }
         Some(HashMap::from([(st.contentHash.Type.String(), st.contentHash.Encoded.clone())]))
@@ -259,7 +259,7 @@ impl ReaderState {
             }
             if let Some(h) = self.contentHasher.as_ref() {
                 if self.contentHash.Type.Trailing() {
-                    self.contentHash.Encoded = self.trailer.as_ref().map(|t| t.lock().unwrap_or_else(|e| e.into_inner()).Get(self.contentHash.Type.Key().as_str())).unwrap_or_default();
+                    self.contentHash.Encoded = self.trailer.as_ref().map(|t| t.lock().unwrap_or_else(std::sync::PoisonError::into_inner).Get(self.contentHash.Type.Key().as_str())).unwrap_or_default();
                     let dec = base64::engine::general_purpose::STANDARD.decode(&self.contentHash.Encoded);
                     match dec {
                         Ok(raw) => {

@@ -43,7 +43,7 @@ impl Connection {
 
     pub async fn handlePing(&self, ctx: &Ctx, m: message) {
         let mut ping = pingMsg::default();
-        if m.Payload.as_ref().map(|p| p.len()).unwrap_or(0) > 0 {
+        if m.Payload.as_ref().map(std::vec::Vec::len).unwrap_or(0) > 0 {
             let r = ping.UnmarshalMsg(m.Payload.as_deref().unwrap()).map(|_| ());
             if let Err(err) = r {
                 gridLogIf(ctx, err);

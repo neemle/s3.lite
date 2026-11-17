@@ -267,7 +267,7 @@ pub fn checkPreconditionsPUT(
             objInfo
                 .UserDefined
                 .get(&format!("{}{}", ReservedMetadataPrefixLower, TaggingTimestamp))
-                .map(|s| s.as_str())
+                .map(std::string::String::as_str)
                 .unwrap_or(""),
             opts.ReplicationSourceTaggingTimestamp,
         );

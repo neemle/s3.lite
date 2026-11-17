@@ -60,7 +60,7 @@ pub fn is_stream_end<E: ErrSource + ?Sized>(err: &E) -> bool {
     has_where(err, |c| {
         let foreign_eof = c
             .downcast_ref::<Error>()
-            .is_some_and(|e| e.kind() == ErrorKind::UnexpectedEof && !e.get_ref().is_some_and(|p| p.is::<Truncated>()));
+            .is_some_and(|e| e.kind() == ErrorKind::UnexpectedEof && !e.get_ref().is_some_and(<dyn std::error::Error + std::marker::Send + std::marker::Sync + 'static>::is::<Truncated>));
         foreign_eof || c.is::<StreamEnd>() || c.to_string() == STREAM_END_TEXT
     })
 }

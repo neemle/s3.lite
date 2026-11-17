@@ -371,7 +371,7 @@ impl metacacheWriter {
 }
 
 // TODO(port): bpool.Pool[*s2.Reader]; the s2 decoder is allocated per reader instead.
-pub static s2DecPool: LazyLock<bpool::Pool<Option<()>>> = LazyLock::new(|| bpool::Pool::default());
+pub static s2DecPool: LazyLock<bpool::Pool<Option<()>>> = LazyLock::new(bpool::Pool::default);
 
 // metacacheMsgpReader is the msgp.Reader (over an s2 reader) stand-in.
 pub struct metacacheMsgpReader {

@@ -22,7 +22,7 @@ fn from_slice<T: DeserializeOwned>(data: &[u8]) -> Result<T> {
 /// Parse a whole XML document (a leading BOM is skipped, an empty input is an EOF syntax error).
 pub fn unmarshal<T: DeserializeOwned>(data: &[u8]) -> Result<T> {
     let data = strip_bom(data);
-    if data.iter().all(|b| b.is_ascii_whitespace()) {
+    if data.iter().all(u8::is_ascii_whitespace) {
         return Err(eof_error());
     }
     from_slice(data)

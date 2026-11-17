@@ -45,7 +45,7 @@ impl Names {
             _ if matches!(segs[1], "internal" | "pkg" | "vendor") && segs.len() > 3 => segs[2].to_string(),
             _ => segs[1].to_string(),
         };
-        Names { pkg, top: top.map(|s| s.to_string()) }
+        Names { pkg, top: top.map(std::string::ToString::to_string) }
     }
 
     fn structName(&self, name: &str, top: bool) -> String {

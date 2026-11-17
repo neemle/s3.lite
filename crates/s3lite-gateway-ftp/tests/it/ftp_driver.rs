@@ -17,7 +17,7 @@ fn driver() -> ftpDriver {
 
 // the message of the gateway error behind a storage error
 fn reason(e: &StorageError) -> String {
-    e.get_io_error().map(|e| e.to_string()).unwrap_or_default()
+    e.get_io_error().map(std::string::ToString::to_string).unwrap_or_default()
 }
 
 async fn read_all(mut r: Box<dyn tokio::io::AsyncRead + Send + Sync + Unpin>) -> Vec<u8> {

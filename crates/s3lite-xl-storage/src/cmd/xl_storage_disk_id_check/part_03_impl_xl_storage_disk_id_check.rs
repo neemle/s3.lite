@@ -20,7 +20,7 @@ impl xlStorageDiskIDCheck {
     pub async fn DeleteBulk(&self, ctx: &Ctx, volume: &str, paths: &[String]) -> Result<()> {
         let p = self;
         let mut all: Vec<&str> = vec![volume];
-        all.extend(paths.iter().map(|s| s.as_str()));
+        all.extend(paths.iter().map(std::string::String::as_str));
         let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricDeleteBulk, &all).await?;
 
         let r = p.storage.DeleteBulk(&ctx, volume, paths.to_vec()).await;
@@ -205,7 +205,7 @@ impl xlStorageDiskIDCheck {
             storage.ReadAll(&c, &volume, &path).await
         }).await;
         // defer func() { sz = len(buf); done(int64(sz), &err) }()
-        let sz: usize = r.as_ref().map(|b| b.len()).unwrap_or(0);
+        let sz: usize = r.as_ref().map(std::vec::Vec::len).unwrap_or(0);
         let mut err = errOf(&r);
         done(sz as i64, &mut err);
         r
@@ -222,7 +222,7 @@ impl xlStorageDiskIDCheck {
             storage.ReadXL(&c, &volume, &path, readData).await
         }).await;
         // defer func() { done(int64(len(rf.Buf)), &err) }()
-        let sz: usize = r.as_ref().map(|rf| rf.Buf.as_ref().map_or(0, |b| b.len())).unwrap_or(0);
+        let sz: usize = r.as_ref().map(|rf| rf.Buf.as_ref().map_or(0, std::vec::Vec::len)).unwrap_or(0);
         let mut err = errOf(&r);
         done(sz as i64, &mut err);
         r
@@ -291,7 +291,7 @@ impl xlStorageDiskIDCheck {
         let startTime = std::time::SystemTime::now();
         let startInstant = std::time::Instant::now();
         let trace = p.storage.host.trace().NumSubscribers(madmin::TraceStorage) > 0;
-        let paths: Vec<String> = paths.iter().map(|x| x.to_string()).collect();
+        let paths: Vec<String> = paths.iter().map(std::string::ToString::to_string).collect();
         Box::new(move |sz: i64, errp: &mut Option<Error>| {
             let duration = startInstant.elapsed();
 

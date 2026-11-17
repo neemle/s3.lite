@@ -18,7 +18,7 @@ fn hostile_strings() -> Vec<String> {
         "\u{ff}\u{fe}", "\\", "\\u", "\\ud800", "*", "?", "**", "a*?*b", "arn:aws:s3:::\u{e9}", "arn:aws:s3:::*\u{e9}/",
     ]
     .iter()
-    .map(|s| s.to_string())
+    .map(std::string::ToString::to_string)
     .collect();
     v.push("a".repeat(100_000));
     v.push("\u{e9}".repeat(50_001));

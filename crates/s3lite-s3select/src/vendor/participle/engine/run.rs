@@ -368,7 +368,7 @@ impl<'a> PCtx<'a> {
         if err.is_some() {
             return (out, err);
         }
-        if out.as_ref().map_or(true, |v| v.is_empty()) {
+        if out.as_ref().map_or(true, std::vec::Vec::is_empty) {
             let msg = format!("sub-expression {} cannot be empty", stringer(self.g, id));
             return (out, Some(PErr::Msg { msg, tok: Some(self.peek_idx()) }));
         }

@@ -30,10 +30,10 @@ fn decommission_status_json_has_the_go_fields_only() {
     };
     let st = PoolStatus { ID: 1, CmdLine: "/data/p{1...4}".into(), LastUpdate: info.StartTime, Decommission: Some(info) };
     let v = serde_json::to_value(&st).unwrap();
-    let mut top: Vec<&str> = v.as_object().unwrap().keys().map(|s| s.as_str()).collect();
+    let mut top: Vec<&str> = v.as_object().unwrap().keys().map(std::string::String::as_str).collect();
     top.sort();
     assert_eq!(top, ["cmdline", "decommissionInfo", "id", "lastUpdate"]);
-    let mut keys: Vec<&str> = v["decommissionInfo"].as_object().unwrap().keys().map(|s| s.as_str()).collect();
+    let mut keys: Vec<&str> = v["decommissionInfo"].as_object().unwrap().keys().map(std::string::String::as_str).collect();
     keys.sort();
     assert_eq!(
         keys,

@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 /// Request condition values from `(key, values)` pairs.
 pub fn cv(pairs: &[(&str, &[&str])]) -> HashMap<String, Vec<String>> {
-    pairs.iter().map(|(k, v)| (k.to_string(), v.iter().map(|s| s.to_string()).collect())).collect()
+    pairs.iter().map(|(k, v)| (k.to_string(), v.iter().map(std::string::ToString::to_string).collect())).collect()
 }
 
 /// Arguments of a request without conditions, claims or ownership.

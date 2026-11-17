@@ -203,7 +203,7 @@ impl erasureServerPools {
                                             ..Default::default()
                                         }).await;
                                     let mut err: Option<Error> = res.err();
-                                    if err.as_ref().map_or(false, |e| isDataMovementSuperseded(e)) {
+                                    if err.as_ref().map_or(false, isDataMovementSuperseded) {
                                         err = None;
                                     }
                                     // This can happen when rebalance stop races with ongoing rebalance workers.

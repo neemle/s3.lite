@@ -51,7 +51,7 @@ impl objectAPIHandlers {
 
         let vars = mux::Vars(r);
         let dstBucket = vars.get("bucket").cloned().unwrap_or_default();
-        let dstObject = match unescapePath(vars.get("object").map(|s| s.as_str()).unwrap_or("")) {
+        let dstObject = match unescapePath(vars.get("object").map(std::string::String::as_str).unwrap_or("")) {
             Ok(o) => o,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
@@ -188,7 +188,7 @@ impl objectAPIHandlers {
             let vid = vid.clone();
             move |mut o: ObjectInfo| -> futures::future::BoxFuture<'static, bool> {
                 let (storedSrcTags, ctx, srcBucket, srcObject, vid) = (storedSrcTags.clone(), ctx.clone(), srcBucket.clone(), srcObject.clone(), vid.clone());
-                let parseRangeErr = parseRangeErr.as_ref().map(|e| e.clone_err());
+                let parseRangeErr = parseRangeErr.as_ref().map(s3lite_services::cmd::CloneErr::clone_err);
                 Box::pin(async move {
                     let (w, r) = (hp.w(), hp.r());
                     *storedSrcTags.lock().unwrap() = Some(o.UserTags.clone());

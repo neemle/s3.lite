@@ -238,7 +238,7 @@ impl s3ChunkedReader {
         // Parse trailers.
         let trailers = self.trailers.clone().unwrap();
         let mut wantTrailers: std::collections::HashSet<String> = std::collections::HashSet::new();
-        for k in trailers.lock().unwrap_or_else(|e| e.into_inner()).keys() {
+        for k in trailers.lock().unwrap_or_else(std::sync::PoisonError::into_inner).keys() {
             wantTrailers.insert(k.to_lowercase());
         }
         let text = String::from_utf8_lossy(&valueBuffer).to_string();
@@ -263,11 +263,11 @@ impl s3ChunkedReader {
             let value = &line[idx + 1..];
             if !wantTrailers.contains(key) {
                 if self.debug {
-                    println!("{:?} not found in {:?}", key, trailers.lock().unwrap_or_else(|e| e.into_inner()).keys().collect::<Vec<_>>());
+                    println!("{:?} not found in {:?}", key, trailers.lock().unwrap_or_else(std::sync::PoisonError::into_inner).keys().collect::<Vec<_>>());
                 }
                 return Err(ChunkedError::MalformedEncoding.into());
             }
-            trailers.lock().unwrap_or_else(|e| e.into_inner()).Set(key, value);
+            trailers.lock().unwrap_or_else(std::sync::PoisonError::into_inner).Set(key, value);
             wantTrailers.remove(key);
         }
 

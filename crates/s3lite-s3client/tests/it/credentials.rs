@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 static ENV: Mutex<()> = Mutex::new(());
 
 fn env_guard() -> std::sync::MutexGuard<'static, ()> {
-    ENV.lock().unwrap_or_else(|e| e.into_inner())
+    ENV.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 const VARS: [&str; 14] = [

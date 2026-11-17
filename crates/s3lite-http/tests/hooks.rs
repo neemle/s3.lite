@@ -16,7 +16,7 @@ fn once_sink(_ctx: &Ctx, subsystem: &str, err: &anyhow::Error, id: &str) {
 }
 
 fn event_sink(_ctx: &Ctx, subsystem: &str, msg: &str, args: &[&dyn Display]) {
-    let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
+    let args: Vec<String> = args.iter().map(std::string::ToString::to_string).collect();
     EVENTS.lock().unwrap().push(format!("{subsystem}|{msg}|{}", args.join(",")));
 }
 

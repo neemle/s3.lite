@@ -16,7 +16,7 @@ pub(super) fn fmtSliceS(v: &[String]) -> String {
     format!("[{}]", v.join(" "))
 }
 pub(super) fn fmtSliceD(v: &[u64]) -> String {
-    format!("[{}]", v.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(" "))
+    format!("[{}]", v.iter().map(std::string::ToString::to_string).collect::<Vec<_>>().join(" "))
 }
 
 // Endpoint set represents parsed ellipses values, also provides
@@ -300,7 +300,7 @@ pub fn parseEndpointSet(setDriveCount: u64, args: &[String]) -> Result<endpointS
 // This applies to even distributed setup syntax as well.
 pub fn GetAllSets(setDriveCount: u64, args: &[String]) -> Result<Vec<Vec<String>>> {
     let setArgs: Vec<Vec<String>>;
-    let argRefs: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
+    let argRefs: Vec<&str> = args.iter().map(std::string::String::as_str).collect();
     if !ellipses::HasEllipses(&argRefs) {
         let setIndexes: Vec<Vec<u64>>;
         // Check if we have more one args.

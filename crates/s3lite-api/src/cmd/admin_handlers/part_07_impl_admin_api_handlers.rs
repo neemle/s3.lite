@@ -69,7 +69,7 @@ impl adminAPIHandlers {
 
         let concurrent: i64 = concurrentStr.parse::<i64>().unwrap_or(32);
 
-        let duration = s3lite_time::parse_signed_duration(&durationStr).map(|d| d.to_std()).unwrap_or(Duration::from_secs(10));
+        let duration = s3lite_time::parse_signed_duration(&durationStr).map(s3lite_time::SignedDuration::to_std).unwrap_or(Duration::from_secs(10));
 
         let storageInfo = objectAPI.StorageInfo(&ctx, false).await;
 

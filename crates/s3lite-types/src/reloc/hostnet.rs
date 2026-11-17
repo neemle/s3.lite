@@ -17,13 +17,13 @@ use s3lite_s3client::pkg::set;
 use std::net::IpAddr;
 
 // IPv4 addresses of localhost.
-pub static localIP4: LazyLock<set::StringSet> = LazyLock::new(|| mustGetLocalIP4());
+pub static localIP4: LazyLock<set::StringSet> = LazyLock::new(mustGetLocalIP4);
 
 // IPv6 addresses of localhost.
-pub static localIP6: LazyLock<set::StringSet> = LazyLock::new(|| mustGetLocalIP6());
+pub static localIP6: LazyLock<set::StringSet> = LazyLock::new(mustGetLocalIP6);
 
 // List of all local loopback addresses.
-pub static localLoopbacks: LazyLock<set::StringSet> = LazyLock::new(|| mustGetLocalLoopbacks());
+pub static localLoopbacks: LazyLock<set::StringSet> = LazyLock::new(mustGetLocalLoopbacks);
 
 /// mustSplitHostPort is a wrapper to net.SplitHostPort() where error is assumed to be a fatal.
 pub fn mustSplitHostPort(hostPort: &str) -> (String, String) {

@@ -167,7 +167,7 @@ pub fn parseSignedHeader(signedHdrElement: &str) -> (Option<Vec<String>>, APIErr
     if signedHdrFields[1] == "" {
         return (None, ErrMissingFields);
     }
-    let signedHeaders: Vec<String> = signedHdrFields[1].split(";").map(|s| s.to_string()).collect();
+    let signedHeaders: Vec<String> = signedHdrFields[1].split(";").map(std::string::ToString::to_string).collect();
     (Some(signedHeaders), ErrNone)
 }
 

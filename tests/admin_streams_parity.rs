@@ -162,14 +162,14 @@ fn healthinfo_sysconfig_services_errors_have_the_go_shape() {
     let s = serde_json::to_string(&c).unwrap();
     // keys sorted like Go's map encoding
     let pos: Vec<_> = ["proc-cmdline", "rlimit-max", "thp-config", "time-info"].iter().map(|k| s.find(k)).collect();
-    assert!(pos.iter().all(|p| p.is_some()) && pos.windows(2).all(|w| w[0] < w[1]), "{}", s);
+    assert!(pos.iter().all(std::option::Option::is_some) && pos.windows(2).all(|w| w[0] < w[1]), "{}", s);
     let v = serde_json::to_value(&c).unwrap();
     assert_eq!(keyset(&v["config"]["time-info"]), keyset(&go_sys("config")["config"]["time-info"]));
     let sv = rt().block_on(madmin::GetSysServices(&(), "node1:9000"));
     assert_same_shape("services", serde_json::to_value(&sv).unwrap(), &[]);
     let se = serde_json::to_value(rt().block_on(madmin::GetSysErrors(&(), "node1:9000"))).unwrap();
     let keys = ["$.addr", "$.errors", "$.errors[]", "$.error"];
-    let allowed: BTreeSet<String> = keys.iter().map(|s| s.to_string()).collect();
+    let allowed: BTreeSet<String> = keys.iter().map(std::string::ToString::to_string).collect();
     assert!(keyset(&se).is_subset(&allowed));
 }
 
@@ -203,7 +203,7 @@ fn healthinfo_netinfo_reports_ethtool_errors_like_go() {
     assert!(err.starts_with("Error getting driver info for does-not-exist0: "), "{}", err);
     assert_eq!(n.Interface, "does-not-exist0");
     let v = serde_json::to_value(&n).unwrap();
-    assert_eq!(keyset(&v), ["$.addr", "$.error", "$.interface"].iter().map(|s| s.to_string()).collect());
+    assert_eq!(keyset(&v), ["$.addr", "$.error", "$.interface"].iter().map(std::string::ToString::to_string).collect());
 }
 
 /// DiskMetric / OSMetrics / ScannerMetrics / NetDevLine write Go's json keys (`last_minute`, `rx_bytes` ...).

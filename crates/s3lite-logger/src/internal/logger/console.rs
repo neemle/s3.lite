@@ -207,7 +207,7 @@ impl Logger for infoMsg {
 
     fn pretty(&self, msg: &str, args: &[&dyn std::fmt::Display]) {
         if msg == "" {
-            Fprintln(&args.iter().map(|a| a.to_string()).collect::<Vec<_>>().join(" "));
+            Fprintln(&args.iter().map(std::string::ToString::to_string).collect::<Vec<_>>().join(" "));
         } else {
             Fprint(&fmt_Sprintf(&("INFO: ".to_string() + msg), args));
         }
@@ -250,7 +250,7 @@ impl Logger for errorMsg {
 
     fn pretty(&self, msg: &str, args: &[&dyn std::fmt::Display]) {
         if msg == "" {
-            Fprintln(&args.iter().map(|a| a.to_string()).collect::<Vec<_>>().join(" "));
+            Fprintln(&args.iter().map(std::string::ToString::to_string).collect::<Vec<_>>().join(" "));
         } else {
             Fprint(&fmt_Sprintf(&("ERRO: ".to_string() + msg), args));
         }
@@ -310,7 +310,7 @@ impl Logger for startupMsg {
 
     fn pretty(&self, msg: &str, args: &[&dyn std::fmt::Display]) {
         if msg == "" {
-            Fprintln(&args.iter().map(|a| a.to_string()).collect::<Vec<_>>().join(" "));
+            Fprintln(&args.iter().map(std::string::ToString::to_string).collect::<Vec<_>>().join(" "));
         } else {
             Fprint(&fmt_Sprintf(msg, args));
         }
@@ -353,7 +353,7 @@ impl Logger for warningMsg {
 
     fn pretty(&self, msg: &str, args: &[&dyn std::fmt::Display]) {
         if msg == "" {
-            Fprintln(&args.iter().map(|a| a.to_string()).collect::<Vec<_>>().join(" "));
+            Fprintln(&args.iter().map(std::string::ToString::to_string).collect::<Vec<_>>().join(" "));
         } else {
             Fprint(&fmt_Sprintf(&("WARN: ".to_string() + msg), args));
         }

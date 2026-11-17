@@ -249,7 +249,7 @@ pub fn New(options: Options) -> Cors {
         // Use sensible defaults
         c.allowedHeaders = SortedSet::new(&["accept".to_string(), "content-type".to_string(), "x-requested-with".to_string()]);
     } else {
-        let normalized = convert(&options.AllowedHeaders, |s| s.to_lowercase());
+        let normalized = convert(&options.AllowedHeaders, str::to_lowercase);
         c.allowedHeaders = SortedSet::new(&normalized);
         for h in options.AllowedHeaders.iter() {
             if h == "*" {
@@ -276,7 +276,7 @@ pub fn New(options: Options) -> Cors {
 
     // Exposed Headers
     if options.ExposedHeaders.len() > 0 {
-        c.exposedHeaders = vec![convert(&options.ExposedHeaders, |s| http::CanonicalHeaderKey(s)).join(", ")];
+        c.exposedHeaders = vec![convert(&options.ExposedHeaders, http::CanonicalHeaderKey).join(", ")];
     }
 
     if c.allowPrivateNetwork {

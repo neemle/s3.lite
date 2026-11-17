@@ -23,7 +23,7 @@ pub const iamGroupBoundaryType: &str = "silo-group-revocation";
 pub const iamSTSDeleteType: &str = "silo-sts-revocation";
 pub const maxIAMRevisionBatch: usize = 128;
 
-pub static iamRevisionInstance: LazyLock<String> = LazyLock::new(|| mustGetUUID());
+pub static iamRevisionInstance: LazyLock<String> = LazyLock::new(mustGetUUID);
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct iamUserBoundary {

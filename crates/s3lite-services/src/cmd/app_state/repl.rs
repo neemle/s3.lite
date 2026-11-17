@@ -18,7 +18,7 @@ s3lite_state::state_struct! {
     /// Bucket and site replication, bucket targets, bandwidth monitor, transports.
     pub struct ReplState {
         /// Was `static globalReplicationPool`.
-        pub replication_pool: LazyLock<once::Singleton<ReplicationPool>> = LazyLock::new(|| once::NewSingleton::<ReplicationPool>());
+        pub replication_pool: LazyLock<once::Singleton<ReplicationPool>> = LazyLock::new(once::NewSingleton::<ReplicationPool>);
         /// Was `static globalReplicationStats`.
         pub replication_stats: arc_swap::ArcSwapOption<ReplicationStats> = arc_swap::ArcSwapOption::const_empty();
         /// Was `static globalBucketMonitor`.
@@ -29,7 +29,7 @@ s3lite_state::state_struct! {
         /// Was `static globalSiteReplicationSys`.
         pub site_replication_sys: LazyLock<Arc<SiteReplicationSys>> = LazyLock::new(|| Arc::new(Default::default()));
         /// Was `static globalSiteReplicatorCred`.
-        pub site_replicator_cred: LazyLock<siteReplicatorCred> = LazyLock::new(|| Default::default());
+        pub site_replicator_cred: LazyLock<siteReplicatorCred> = LazyLock::new(Default::default);
         /// Cluster replication resync metrics
         /// Was `static globalSiteResyncMetrics`.
         pub site_resync_metrics: Svc<siteResyncMetrics> = Svc::new();

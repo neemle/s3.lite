@@ -161,7 +161,7 @@ pub(super) fn newXLStorageDiskInfoCache(s: &Arc<xlStorage>) -> Result<()> {
                 }
             }
 
-            dcinfo.ID = diskID.as_ref().map(|d| d.clone()).unwrap_or_default();
+            dcinfo.ID = diskID.as_ref().map(std::clone::Clone::clone).unwrap_or_default();
             diskID?;
             Ok(dcinfo)
         }),

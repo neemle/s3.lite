@@ -71,7 +71,7 @@ impl IAMSys {
                     return false;
                 }
             };
-            svcPolicies = newMappedPolicy(self.rolesMap.read().get(&arn).map(|s| s.as_str()).unwrap_or("")).toSlice();
+            svcPolicies = newMappedPolicy(self.rolesMap.read().get(&arn).map(std::string::String::as_str).unwrap_or("")).toSlice();
         } else {
             // Check policy for parent user of service account.
             svcPolicies = match self.PolicyDBGet(parentUser, &args.Groups).await {
@@ -164,7 +164,7 @@ impl IAMSys {
                     return false;
                 }
             };
-            policies = newMappedPolicy(self.rolesMap.read().get(&arn).map(|s| s.as_str()).unwrap_or("")).toSlice();
+            policies = newMappedPolicy(self.rolesMap.read().get(&arn).map(std::string::String::as_str).unwrap_or("")).toSlice();
         } else {
             // Otherwise, inherit parent user's policy
             policies = match self.PolicyDBGet(parentUser, &args.Groups).await {

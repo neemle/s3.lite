@@ -50,7 +50,7 @@ impl adminAPIHandlers {
 
         let vars = mux::Vars(r);
         let v = vars.get("pool").cloned().unwrap_or_default();
-        let byID = vars.get("by-id").map(|s| s.as_str()) == Some("true");
+        let byID = vars.get("by-id").map(std::string::String::as_str) == Some("true");
 
         let pools: Vec<&str> = v.split(",").collect();
         let mut poolIndices: Vec<i32> = Vec::with_capacity(pools.len());
@@ -122,7 +122,7 @@ impl adminAPIHandlers {
 
         let vars = mux::Vars(r);
         let v = vars.get("pool").cloned().unwrap_or_default();
-        let byID = vars.get("by-id").map(|s| s.as_str()) == Some("true");
+        let byID = vars.get("by-id").map(std::string::String::as_str) == Some("true");
         let mut idx: i32 = -1;
 
         if byID {
@@ -173,7 +173,7 @@ impl adminAPIHandlers {
 
         let vars = mux::Vars(r);
         let v = vars.get("pool").cloned().unwrap_or_default();
-        let byID = vars.get("by-id").map(|s| s.as_str()) == Some("true");
+        let byID = vars.get("by-id").map(std::string::String::as_str) == Some("true");
         let mut idx: i32 = -1;
 
         if byID {

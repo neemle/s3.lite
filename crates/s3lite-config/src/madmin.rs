@@ -125,5 +125,5 @@ pub(crate) fn SanitizeValue(v: &str) -> String {
 
 // HasSpace - returns if given string has space.
 pub(crate) fn HasSpace(s: &str) -> bool {
-    s.chars().any(|r| r.is_whitespace())
+    s.chars().any(char::is_whitespace)
 }

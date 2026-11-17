@@ -112,7 +112,7 @@ pub fn updateOSMetrics<'a>(host: &'a dyn XlStorageHost, s: osMetric, paths: &[&s
     }
 
     let startTime = Timestamp::now();
-    let paths: Vec<String> = paths.iter().map(|p| p.to_string()).collect();
+    let paths: Vec<String> = paths.iter().map(std::string::ToString::to_string).collect();
     Box::new(move |err: Option<&Error>| {
         let duration = startTime.elapsed();
         host.os_metrics().incTime(s, duration);

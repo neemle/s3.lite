@@ -42,7 +42,7 @@ fn func_match_and_apply_func() {
     let m = a.FuncMatch(|k, pat| k.starts_with(pat), "ba");
     assert_eq!(m, ss(&["bar", "baz"]));
     assert!(a.FuncMatch(|_, _| false, "x").IsEmpty());
-    assert_eq!(a.ApplyFunc(|k| k.to_uppercase()), ss(&["FOO", "BAR", "BAZ"]));
+    assert_eq!(a.ApplyFunc(str::to_uppercase), ss(&["FOO", "BAR", "BAZ"]));
     // collisions collapse
     assert_eq!(a.ApplyFunc(|_| "x".to_string()), ss(&["x"]));
 }

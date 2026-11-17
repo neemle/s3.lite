@@ -24,7 +24,7 @@ impl CorsInner {
         }
         let (allowed, additionalVaryHeaders) = self.isOriginAllowed(r, &origin);
         if additionalVaryHeaders.len() > 0 {
-            headers.Add("Vary", convert(&additionalVaryHeaders, |s| http::CanonicalHeaderKey(s)).join(", "));
+            headers.Add("Vary", convert(&additionalVaryHeaders, http::CanonicalHeaderKey).join(", "));
         }
 
         if origin == "" {
@@ -81,7 +81,7 @@ impl CorsInner {
             Some(vary) => vary.push("Origin".to_string()),
         }
         if additionalVaryHeaders.len() > 0 {
-            headers.Add("Vary", convert(&additionalVaryHeaders, |s| http::CanonicalHeaderKey(s)).join(", "));
+            headers.Add("Vary", convert(&additionalVaryHeaders, http::CanonicalHeaderKey).join(", "));
         }
         if origin == "" {
             return;

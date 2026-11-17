@@ -423,7 +423,7 @@ fn legacy_xl_json_converts_to_a_legacy_version() {
     assert!(!fi.Deleted);
     assert_eq!(fi.Erasure.DataBlocks, 2);
     assert_eq!(fi.Erasure.ParityBlocks, 2);
-    assert_eq!(fi.Metadata.get("etag").map(|s| s.as_str()), Some("abc"));
+    assert_eq!(fi.Metadata.get("etag").map(std::string::String::as_str), Some("abc"));
     // converted container survives a save/load round trip
     let out = x.AppendTo(Vec::new()).unwrap();
     let mut y = xlMetaV2::default();

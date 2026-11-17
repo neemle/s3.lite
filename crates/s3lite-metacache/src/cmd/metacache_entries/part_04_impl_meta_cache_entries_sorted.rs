@@ -66,7 +66,7 @@ impl metaCacheEntriesSorted {
     // filterPrefixesOnly will remove objects.
     // Order is preserved, but the underlying slice is modified.
     pub fn filterPrefixesOnly(&mut self) {
-        self.o.0.retain(|o| o.isDir());
+        self.o.0.retain(super::part_01_os_mode_dir::metaCacheEntry::isDir);
     }
 
     // filterRecursiveEntries will keep entries only with the prefix that doesn't contain separator.

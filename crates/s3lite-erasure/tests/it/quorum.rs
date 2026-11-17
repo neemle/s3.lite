@@ -92,7 +92,7 @@ fn common_time_needs_quorum_and_ignores_the_sentinel() {
 
 #[test]
 fn common_etag_needs_quorum_and_ignores_empty() {
-    let etags: Vec<String> = ["a", "a", "b", "", ""].iter().map(|s| s.to_string()).collect();
+    let etags: Vec<String> = ["a", "a", "b", "", ""].iter().map(std::string::ToString::to_string).collect();
     assert_eq!(commonETags(&etags), ("a".to_string(), 2));
     assert_eq!(commonETag(&etags, 2), "a");
     assert_eq!(commonETag(&etags, 3), "");

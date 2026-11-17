@@ -202,7 +202,7 @@ impl erasureServerPools {
                     if b != bucket || o != object || ropts.VersionID != versionID {
                         return z.replicaObjectInfo(&ctx, &b, &o, ropts).await;
                     }
-                    replicaCopiesInfo(&copies, err.as_ref().as_ref().map(|e| e.clone_err()), &bucket, &object, &versionID)
+                    replicaCopiesInfo(&copies, err.as_ref().as_ref().map(super::super::admin_handler_utils::CloneErr::clone_err), &bucket, &object, &versionID)
                 })
             });
             Ok(resolver)

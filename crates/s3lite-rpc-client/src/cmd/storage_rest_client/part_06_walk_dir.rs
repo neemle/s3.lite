@@ -33,7 +33,7 @@ impl storageRESTClient {
         };
         let writeFut = async {
             while let Some(inb) = rx.recv().await {
-                wr.write_all(&inb).await.map_err(|e| anyhow::Error::from(e))?;
+                wr.write_all(&inb).await.map_err(anyhow::Error::from)?;
             }
             Ok::<(), Error>(())
         };

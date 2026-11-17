@@ -129,8 +129,8 @@ pub async fn readConfigWithoutMigrateWith(app: &AppState, ctx: &Ctx, objAPI: &dy
         "29" => {
             // V29 -> V30
             cfg.Compression.Enabled = false;
-            cfg.Compression.Extensions = compress::DefaultExtensions.split(config::ValueSeparator).map(|s| s.to_string()).collect();
-            cfg.Compression.MimeTypes = compress::DefaultMimeTypes.split(config::ValueSeparator).map(|s| s.to_string()).collect();
+            cfg.Compression.Extensions = compress::DefaultExtensions.split(config::ValueSeparator).map(std::string::ToString::to_string).collect();
+            cfg.Compression.MimeTypes = compress::DefaultMimeTypes.split(config::ValueSeparator).map(std::string::ToString::to_string).collect();
         }
         "30" => {
             // V30 -> V31

@@ -51,7 +51,7 @@ impl adminAPIHandlers {
         let objectAPI = objectAPI.unwrap();
 
         let vars = mux::Vars(r);
-        let bucket = pathClean(vars.get("bucket").map(|s| s.as_str()).unwrap_or(""));
+        let bucket = pathClean(vars.get("bucket").map(std::string::String::as_str).unwrap_or(""));
 
         if let Err(err) = objectAPI.GetBucketInfo(&ctx, &bucket, BucketOptions::default()).await {
             writeErrorResponseJSON(&ctx, w, toAPIError(&ctx, err), &r.URL);
@@ -103,7 +103,7 @@ impl adminAPIHandlers {
         let objectAPI = objectAPI.unwrap();
 
         let vars = mux::Vars(r);
-        let bucket = pathClean(vars.get("bucket").map(|s| s.as_str()).unwrap_or(""));
+        let bucket = pathClean(vars.get("bucket").map(std::string::String::as_str).unwrap_or(""));
 
         if let Err(err) = objectAPI.GetBucketInfo(&ctx, &bucket, BucketOptions::default()).await {
             writeErrorResponseJSON(&ctx, w, toAPIError(&ctx, err), &r.URL);
@@ -135,7 +135,7 @@ impl adminAPIHandlers {
         let ctx = r.Context();
 
         let vars = mux::Vars(r);
-        let bucket = pathClean(vars.get("bucket").map(|s| s.as_str()).unwrap_or(""));
+        let bucket = pathClean(vars.get("bucket").map(std::string::String::as_str).unwrap_or(""));
         let update = r.Form.Get("update") == "true";
 
         // Get current object layer instance.
@@ -301,7 +301,7 @@ impl adminAPIHandlers {
         let ctx = r.Context();
 
         let vars = mux::Vars(r);
-        let bucket = pathClean(vars.get("bucket").map(|s| s.as_str()).unwrap_or(""));
+        let bucket = pathClean(vars.get("bucket").map(std::string::String::as_str).unwrap_or(""));
         let arnType = vars.get("type").cloned().unwrap_or_default();
 
         // Get current object layer instance.
@@ -339,7 +339,7 @@ impl adminAPIHandlers {
         let ctx = r.Context();
 
         let vars = mux::Vars(r);
-        let bucket = pathClean(vars.get("bucket").map(|s| s.as_str()).unwrap_or(""));
+        let bucket = pathClean(vars.get("bucket").map(std::string::String::as_str).unwrap_or(""));
         let arn = vars.get("arn").cloned().unwrap_or_default();
 
         // Get current object layer instance.

@@ -224,5 +224,5 @@ async fn ftp_requests_of_an_ldap_user_are_signed_with_the_issued_credentials() {
     assert_eq!(f.stub.requests_for("ldapb").last().map(|s| s.access_key.clone()).as_deref(), Some("svc-acc"));
 
     let nopolicy = d.metadata(&ftp_user("dave"), "/ldapb/k").await.err().expect("dave has no policies");
-    assert_eq!(nopolicy.get_io_error().map(|e| e.to_string()).unwrap_or_default(), "Authentication failed, check your access credentials");
+    assert_eq!(nopolicy.get_io_error().map(std::string::ToString::to_string).unwrap_or_default(), "Authentication failed, check your access credentials");
 }

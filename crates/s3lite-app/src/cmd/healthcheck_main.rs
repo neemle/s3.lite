@@ -145,7 +145,7 @@ fn net_JoinHostPort(host: &str, port: &str) -> String {
 pub fn probeHealth(baseURL: &str, check: &str, maintenance: bool, timeout: Duration) -> healthcheckResult {
     let mut res = healthcheckResult { Check: check.to_string(), ..Default::default() };
 
-    let mut probeURL = baseURL.to_string() + healthCheckPathPrefix + healthcheckChecks.get(check).map(|s| s.as_str()).unwrap_or("");
+    let mut probeURL = baseURL.to_string() + healthCheckPathPrefix + healthcheckChecks.get(check).map(std::string::String::as_str).unwrap_or("");
     if maintenance {
         probeURL += "?maintenance=true";
     }

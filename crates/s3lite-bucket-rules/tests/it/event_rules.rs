@@ -3,7 +3,7 @@ use super::common::tid;
 use s3lite_bucket_rules::internal::event::*;
 
 fn ids(set: &TargetIDSet) -> Vec<String> {
-    let mut v: Vec<String> = set.iter().map(|t| t.String()).collect();
+    let mut v: Vec<String> = set.iter().map(s3lite_bucket_rules::internal::event::TargetID::String).collect();
     v.sort();
     v
 }

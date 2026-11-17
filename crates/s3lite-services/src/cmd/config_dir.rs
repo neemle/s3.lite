@@ -75,7 +75,7 @@ pub fn getDefaultConfigDir() -> (String, defaultConfigDirState) {
 }
 
 // var ( defaultConfigDirPath, defaultConfigDirSelection = getDefaultConfigDir() )
-static defaultConfigDirPathAndSelection: LazyLock<(String, defaultConfigDirState)> = LazyLock::new(|| getDefaultConfigDir());
+static defaultConfigDirPathAndSelection: LazyLock<(String, defaultConfigDirState)> = LazyLock::new(getDefaultConfigDir);
 pub static defaultConfigDirPath: LazyLock<String> = LazyLock::new(|| defaultConfigDirPathAndSelection.0.clone());
 pub static defaultConfigDirSelection: LazyLock<defaultConfigDirState> = LazyLock::new(|| defaultConfigDirPathAndSelection.1);
 
@@ -97,7 +97,7 @@ pub fn mkdirAllIgnorePerm(path: &str) -> Result<()> {
         use std::os::unix::fs::DirBuilderExt;
         b.mode(0o700);
     }
-    let mut err: Result<()> = b.create(path).map_err(|e| e.into());
+    let mut err: Result<()> = b.create(path).map_err(std::convert::Into::into);
     if let Err(e) = &err {
         // It is possible in kubernetes like deployments this directory
         // is already mounted and is not writable, ignore any write errors.

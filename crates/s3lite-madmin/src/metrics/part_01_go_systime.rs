@@ -243,16 +243,16 @@ pub(super) fn merge_opt<T: Clone>(dst: &mut Option<T>, other: &Option<T>, merge:
 impl Metrics {
     // Merge other into r.
     pub fn Merge(&mut self, other: &Metrics) {
-        merge_opt(&mut self.Scanner, &other.Scanner, |a, b| a.Merge(b));
-        merge_opt(&mut self.Disk, &other.Disk, |a, b| a.Merge(b));
-        merge_opt(&mut self.OS, &other.OS, |a, b| a.Merge(b));
-        merge_opt(&mut self.BatchJobs, &other.BatchJobs, |a, b| a.Merge(b));
-        merge_opt(&mut self.SiteResync, &other.SiteResync, |a, b| a.Merge(b));
-        merge_opt_new(&mut self.Net, &other.Net, |a, b| a.Merge(b));
-        merge_opt(&mut self.Mem, &other.Mem, |a, b| a.Merge(b));
-        merge_opt(&mut self.CPU, &other.CPU, |a, b| a.Merge(b));
-        merge_opt_new(&mut self.RPC, &other.RPC, |a, b| a.Merge(b));
-        merge_opt(&mut self.Go, &other.Go, |a, b| a.Merge(b));
+        merge_opt(&mut self.Scanner, &other.Scanner, ScannerMetrics::Merge);
+        merge_opt(&mut self.Disk, &other.Disk, DiskMetric::Merge);
+        merge_opt(&mut self.OS, &other.OS, super::part_02_impl_disk_metric::OSMetrics::Merge);
+        merge_opt(&mut self.BatchJobs, &other.BatchJobs, super::part_02_impl_disk_metric::BatchJobMetrics::Merge);
+        merge_opt(&mut self.SiteResync, &other.SiteResync, super::part_02_impl_disk_metric::SiteResyncMetrics::Merge);
+        merge_opt_new(&mut self.Net, &other.Net, super::part_02_impl_disk_metric::NetMetrics::Merge);
+        merge_opt(&mut self.Mem, &other.Mem, super::part_02_impl_disk_metric::MemMetrics::Merge);
+        merge_opt(&mut self.CPU, &other.CPU, super::part_02_impl_disk_metric::CPUMetrics::Merge);
+        merge_opt_new(&mut self.RPC, &other.RPC, super::part_03_rpc_metrics::RPCMetrics::Merge);
+        merge_opt(&mut self.Go, &other.Go, RuntimeMetrics::Merge);
     }
 }
 

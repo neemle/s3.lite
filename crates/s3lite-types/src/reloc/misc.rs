@@ -44,7 +44,7 @@ pub struct RenameError {
 
 // isLinkError reports whether err is (or wraps) a RenameError, the error of a rename (or link / symlink).
 pub fn isLinkError(err: &anyhow::Error) -> bool {
-    err.chain().any(|e| e.is::<RenameError>())
+    err.chain().any(<(dyn std::error::Error + 'static)>::is::<RenameError>)
 }
 
 // GetInternalReplicationState is a wrapper method to fetch internal replication state from the map m
@@ -102,7 +102,7 @@ pub fn cleanMetadataKeys(metadata: HashMap<String, String>, keyNames: &[&str]) -
 // Filter X-Amz-Storage-Class field only if it is set to STANDARD.
 // This is done since AWS S3 doesn't return STANDARD Storage class as response header.
 pub fn removeStandardStorageClass(mut metadata: HashMap<String, String>) -> HashMap<String, String> {
-    if metadata.get(xhttp::AmzStorageClass).map(|s| s.as_str()).unwrap_or("") == storageclass::STANDARD {
+    if metadata.get(xhttp::AmzStorageClass).map(std::string::String::as_str).unwrap_or("") == storageclass::STANDARD {
         metadata.remove(xhttp::AmzStorageClass);
     }
     metadata

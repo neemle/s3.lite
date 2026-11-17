@@ -178,7 +178,7 @@ impl objectAPIHandlers {
             Ok(g) => (Some(g), None),
             Err(e) => (None, Some(e)),
         };
-        let errInfo: Option<ObjectInfo> = err.as_ref().and_then(|e| objectInfoOfErr(e));
+        let errInfo: Option<ObjectInfo> = err.as_ref().and_then(objectInfoOfErr);
         if let Some(err) = err.as_ref() {
             let mut reader: Option<GetObjectReader> = None;
             let mut perr: Option<Error> = None;
@@ -207,7 +207,7 @@ impl objectAPIHandlers {
             if reader.is_none() || !proxy.Proxy {
                 // The conditional callback has already written 304/412 (or 403). Do not
                 // authorize again without the stored tags or write a second response.
-                if isErrPreconditionFailed(err) || perr.as_ref().map(|p| isErrPreconditionFailed(p)).unwrap_or(false) {
+                if isErrPreconditionFailed(err) || perr.as_ref().map(isErrPreconditionFailed).unwrap_or(false) {
                     return;
                 }
                 // validate if the request indeed was authorized, if it wasn't we need to return "ErrAccessDenied"

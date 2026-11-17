@@ -240,7 +240,7 @@ impl nsLockMap {
         paths.sort();
         let opsID = mustGetUUID();
         if n.isDistErasure {
-            let pathRefs: Vec<&str> = paths.iter().map(|s| s.as_str()).collect();
+            let pathRefs: Vec<&str> = paths.iter().map(std::string::String::as_str).collect();
             let drwmutex = dsync::NewDRWMutex(
                 Arc::new(dsync::Dsync {
                     GetLockers: lockers,

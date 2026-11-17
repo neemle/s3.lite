@@ -73,7 +73,7 @@ pub async fn New(cfg: Config) -> Result<Option<EtcdClient>> {
 }
 
 pub fn parseEndpoints(endpoints: &str) -> Result<(Vec<String>, bool)> {
-    let etcdEndpoints: Vec<String> = endpoints.split(config::ValueSeparator).map(|s| s.to_string()).collect();
+    let etcdEndpoints: Vec<String> = endpoints.split(config::ValueSeparator).map(std::string::ToString::to_string).collect();
 
     let mut etcdSecure: bool = false;
     for endpoint in &etcdEndpoints {

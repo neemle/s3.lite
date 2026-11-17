@@ -164,7 +164,7 @@ pub fn FromContentMD5(h: &crate::vendor::net_http::Header) -> Result<ETag> {
         None => return Ok(ETag(Vec::new())),
         Some(v) => v,
     };
-    let v0 = v.first().map(|s| s.as_str()).unwrap_or("");
+    let v0 = v.first().map(std::string::String::as_str).unwrap_or("");
     if v0 == "" {
         return Err(anyhow!("etag: content-md5 is set but contains no value"));
     }
@@ -230,7 +230,7 @@ pub fn Set(etag: &ETag, h: &mut crate::vendor::net_http::Header) {
 pub fn Get(h: &crate::vendor::net_http::Header) -> Result<ETag> {
     const strict: bool = true;
     if let Some(v) = h.get("Etag") {
-        let v = v.first().map(|s| s.as_str()).unwrap_or("");
+        let v = v.first().map(std::string::String::as_str).unwrap_or("");
         if v != "" {
             return parse(v, strict);
         }
@@ -238,7 +238,7 @@ pub fn Get(h: &crate::vendor::net_http::Header) -> Result<ETag> {
     // v, ok := h["ETag"]  (same entry in HeaderMap)
     match h.get("ETag") {
         None => Err(anyhow!("etag: HTTP header does not contain an ETag")),
-        Some(v) => parse(v.first().map(|s| s.as_str()).unwrap_or(""), strict),
+        Some(v) => parse(v.first().map(std::string::String::as_str).unwrap_or(""), strict),
     }
 }
 

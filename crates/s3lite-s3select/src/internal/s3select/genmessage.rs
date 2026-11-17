@@ -24,7 +24,7 @@ use crate::prelude::*;
 
 /// fmt.Println([]byte) formatting: `[1 2 3]`
 fn gen_println_bytes(b: &[u8]) {
-    let s: Vec<String> = b.iter().map(|v| v.to_string()).collect();
+    let s: Vec<String> = b.iter().map(std::string::ToString::to_string).collect();
     println!("[{}]", s.join(" "));
 }
 

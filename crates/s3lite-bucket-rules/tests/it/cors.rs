@@ -55,7 +55,7 @@ fn preflight_requires_every_requested_header_to_be_allowed() {
     );
     let cfg = parse(&format!("{strict}{open}")).unwrap();
     let ask = |h: &[&str]| {
-        cfg.MatchPreflight("https://a.example", "PUT", &h.iter().map(|s| s.to_string()).collect::<Vec<_>>())
+        cfg.MatchPreflight("https://a.example", "PUT", &h.iter().map(std::string::ToString::to_string).collect::<Vec<_>>())
     };
     let (r, _, allowed, age, ok) = ask(&["Content-Type"]);
     assert!(ok && r.unwrap().ID == "strict" && allowed == Some(vec!["Content-Type".to_string()]) && age.is_none());

@@ -234,7 +234,7 @@ impl SiteReplicationSys {
                         for rule in lc.Rules.iter() {
                             if !rule.Expiration.IsNull() || !rule.NoncurrentVersionExpiration.IsNull() {
                                 // copy the non transition details of the rule
-                                let ruleData = match lifecycle::xml_Marshal(&rule.CloneNonTransition(), "Rule").map(|s| s.into_bytes()) {
+                                let ruleData = match lifecycle::xml_Marshal(&rule.CloneNonTransition(), "Rule").map(std::string::String::into_bytes) {
                                     Ok(d) => d,
                                     Err(err) => return Err(errSRBackendIssue(err).into()),
                                 };

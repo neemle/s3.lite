@@ -80,7 +80,7 @@ fn matching_and_mapping() {
     assert_eq!(set.Match("nomatch"), NewStringSet());
     assert_eq!(set.Match("a**"), s(&["a", "abc", "abd"]));
     assert_eq!(set.FuncMatch(|e, m| e.len() == m.len(), "xx"), NewStringSet());
-    assert_eq!(set.ApplyFunc(|e| e.to_uppercase()), s(&["ABC", "ABD", "XYZ", "A"]));
+    assert_eq!(set.ApplyFunc(str::to_uppercase), s(&["ABC", "ABD", "XYZ", "A"]));
 }
 
 #[test]

@@ -269,7 +269,7 @@ pub async fn NewGetObjectReader(
                 if isEncrypted {
                     let copySource = h
                         .get(xhttp::AmzServerSideEncryptionCopyCustomerAlgorithm)
-                        .and_then(|v| v.first().map(|s| s.as_str()))
+                        .and_then(|v| v.first().map(std::string::String::as_str))
                         .unwrap_or("")
                         != "";
                     // Attach decrypter on inputReader
@@ -354,7 +354,7 @@ pub async fn NewGetObjectReader(
             let fut: futures::future::BoxFuture<'static, Result<GetObjectReader>> = Box::pin(async move {
                 let copySource = h
                     .get(xhttp::AmzServerSideEncryptionCopyCustomerAlgorithm)
-                    .and_then(|v| v.first().map(|s| s.as_str()))
+                    .and_then(|v| v.first().map(std::string::String::as_str))
                     .unwrap_or("")
                     != "";
 

@@ -79,7 +79,7 @@ impl ArgPattern {
     /// Expand - expands all the ellipses patterns in the given argument. The patterns are kept in the order pkg
     /// discovers them (right to left), the first pattern's labels are the outermost loop.
     pub fn Expand(&self) -> Vec<Vec<String>> {
-        let labels: Vec<Vec<String>> = self.0.iter().map(|p| p.Expand()).collect();
+        let labels: Vec<Vec<String>> = self.0.iter().map(Pattern::Expand).collect();
         argExpander(&labels)
     }
 
@@ -229,11 +229,11 @@ fn findPatterns(
 fn parseListRange(pattern: &str) -> Result<Vec<String>> {
     // `pattern` is the `{a,b,..}` capture of regexpList, braces included
     let p = &pattern[1..pattern.len() - 1];
-    let seq: Vec<String> = p.split(',').map(|s| s.to_string()).collect();
+    let seq: Vec<String> = p.split(',').map(std::string::ToString::to_string).collect();
     if seq.len() < 2 {
         return Err(anyhow!("invalid argument"));
     }
-    if seq.iter().any(|s| s.is_empty()) {
+    if seq.iter().any(std::string::String::is_empty) {
         return Err(anyhow!("invalid argument"));
     }
     Ok(seq)

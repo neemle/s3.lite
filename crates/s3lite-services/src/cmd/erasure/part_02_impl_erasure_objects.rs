@@ -253,7 +253,7 @@ impl erasureObjects {
 
         // Restrict parallelism for disk usage scanner
         // upto GOMAXPROCS if GOMAXPROCS is < len(disks)
-        let maxProcs = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
+        let maxProcs = std::thread::available_parallelism().map(std::num::NonZero::get).unwrap_or(1);
         if maxProcs < disks.len() {
             disks.truncate(maxProcs);
         }

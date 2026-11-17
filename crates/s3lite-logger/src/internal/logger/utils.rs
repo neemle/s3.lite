@@ -119,5 +119,5 @@ pub fn fmt_Sprintf(format: &str, args: &[&dyn std::fmt::Display]) -> String {
 
 // fmt_Sprint - stand-in for fmt.Sprint(args...)
 pub fn fmt_Sprint(args: &[&dyn std::fmt::Display]) -> String {
-    args.iter().map(|a| a.to_string()).collect::<Vec<_>>().join("")
+    args.iter().map(std::string::ToString::to_string).collect::<Vec<_>>().join("")
 }

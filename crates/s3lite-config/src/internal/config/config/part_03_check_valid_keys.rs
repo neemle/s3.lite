@@ -157,7 +157,7 @@ impl Config {
         if inputs.len() > 1 {
             return Err(Errorf(format!("invalid number of arguments {}", s)).into());
         }
-        let subSystemValue: Vec<String> = inputs[0].splitn(2, SubSystemSeparator).map(|x| x.to_string()).collect();
+        let subSystemValue: Vec<String> = inputs[0].splitn(2, SubSystemSeparator).map(std::string::ToString::to_string).collect();
         let mut found = SubSystems.Contains(&subSystemValue[0]);
         if !found {
             // Check for sub-prefix only if the input value is only a
@@ -202,7 +202,7 @@ impl Config {
                 if !hkv.Key.starts_with(subSysPrefix) {
                     continue;
                 }
-                let isEmptyDefault = c.get(&hkv.Key).and_then(|m| m.get(Default)).map(|k| k.Empty()).unwrap_or(true);
+                let isEmptyDefault = c.get(&hkv.Key).and_then(|m| m.get(Default)).map(super::part_01_error_config::KVS::Empty).unwrap_or(true);
                 if isEmptyDefault {
                     targets.push(Target {
                         SubSystem: hkv.Key.clone(),
@@ -305,9 +305,9 @@ pub fn GetSubSys(s: &str) -> (String, Vec<String>, String, Option<anyhow::Error>
     if s.len() == 0 {
         return (subSys, inputs, tgt, Some(Errorf("input arguments cannot be empty".to_string()).into()));
     }
-    inputs = s.splitn(2, KvSpaceSeparator).map(|x| x.to_string()).collect();
+    inputs = s.splitn(2, KvSpaceSeparator).map(std::string::ToString::to_string).collect();
 
-    let subSystemValue: Vec<String> = inputs[0].splitn(2, SubSystemSeparator).map(|x| x.to_string()).collect();
+    let subSystemValue: Vec<String> = inputs[0].splitn(2, SubSystemSeparator).map(std::string::ToString::to_string).collect();
     subSys = subSystemValue[0].to_string();
     if !SubSystems.Contains(&subSys) {
         return (subSys, inputs, tgt, Some(Errorf(format!("unknown sub-system {}", s)).into()));

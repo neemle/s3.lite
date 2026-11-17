@@ -174,7 +174,7 @@ impl storageRESTServer {
         if !self.IsValid(&w, r) {
             return;
         }
-        let volumes: Vec<String> = r.Form.Get(storageRESTVolumes).split(',').map(|s| s.to_string()).collect();
+        let volumes: Vec<String> = r.Form.Get(storageRESTVolumes).split(',').map(std::string::ToString::to_string).collect();
         let err = self.getStorage().unwrap().MakeVolBulk(&r.Context(), volumes).await;
         if let Err(err) = err {
             self.writeErrorResponse(&w, err);

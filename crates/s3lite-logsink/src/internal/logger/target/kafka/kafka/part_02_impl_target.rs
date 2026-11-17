@@ -144,7 +144,7 @@ impl Target {
     // the producer settings: SASL, TLS and the dial / produce deadline of the target configuration
     fn producerConfig(&self) -> s3lite_kafka::KafkaConfig {
         let k = &self.kconfig;
-        let mut cfg = s3lite_kafka::KafkaConfig::new(k.Brokers.iter().map(|b| b.String()).collect());
+        let mut cfg = s3lite_kafka::KafkaConfig::new(k.Brokers.iter().map(s3lite_kernel::domain::kernel::net::Host::String).collect());
         if k.SASL.Enable {
             cfg.sasl = Some(s3lite_kafka::SaslConfig {
                 mechanism: sasl_mechanism(&k.SASL.Mechanism),
@@ -306,7 +306,7 @@ impl crate::internal::logger::Target for Target {
         Target::Stats(self)
     }
     async fn Init(&self, ctx: &Ctx) -> Result<()> {
-        let me = match self.selfRef.get().and_then(|w| w.upgrade()) {
+        let me = match self.selfRef.get().and_then(std::sync::Weak::upgrade) {
             Some(me) => me,
             None => return Err(anyhow!("target was not created by New")),
         };

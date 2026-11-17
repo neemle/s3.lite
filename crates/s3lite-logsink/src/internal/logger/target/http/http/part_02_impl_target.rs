@@ -373,7 +373,7 @@ impl crate::internal::logger::Target for Target {
         Target::Stats(self)
     }
     async fn Init(&self, ctx: &Ctx) -> Result<()> {
-        let me = match self.selfRef.get().and_then(|w| w.upgrade()) {
+        let me = match self.selfRef.get().and_then(std::sync::Weak::upgrade) {
             Some(me) => me,
             None => return Err(anyhow!("target was not created by New")),
         };

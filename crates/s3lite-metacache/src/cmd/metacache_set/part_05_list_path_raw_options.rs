@@ -253,7 +253,7 @@ pub(super) async fn listPathRaw_inner(ctx: &Ctx, mut opts: listPathRawOptions) -
                     finished(&errs);
                 }
                 // errors.Join(errs...)
-                let joined: Vec<String> = errs.iter().filter_map(|e| e.as_ref().map(|e| e.to_string())).collect();
+                let joined: Vec<String> = errs.iter().filter_map(|e| e.as_ref().map(std::string::ToString::to_string)).collect();
                 return Err(anyhow!("{}", joined.join("\n")));
             }
 

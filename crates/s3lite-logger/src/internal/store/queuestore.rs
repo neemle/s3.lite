@@ -129,7 +129,7 @@ impl<I: Serialize + DeserializeOwned + Send + Sync> QueueStore<I> {
     // Entries are returned sorted by modtime, oldest first.
     // Underlying entry list in store is *not* updated.
     pub fn list(&self) -> Result<Vec<std::fs::DirEntry>> {
-        let mut files: Vec<std::fs::DirEntry> = std::fs::read_dir(&self.directory)?.filter_map(|e| e.ok()).collect();
+        let mut files: Vec<std::fs::DirEntry> = std::fs::read_dir(&self.directory)?.filter_map(std::result::Result::ok).collect();
 
         // Sort the entries.
         files.sort_by(|a, b| {

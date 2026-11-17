@@ -27,7 +27,7 @@ pub static sqlLexer: std::sync::LazyLock<lexer::Definition> = std::sync::LazyLoc
 // participle.CaseInsensitive("Keyword"), participle.CaseInsensitive("Timeword"))
 pub static SQLParser: std::sync::LazyLock<participle::Parser<Select>> = std::sync::LazyLock::new(|| {
     let symbols = sqlLexer.Symbols();
-    let names: Vec<&str> = symbols.iter().map(|s| s.as_str()).collect();
+    let names: Vec<&str> = symbols.iter().map(std::string::String::as_str).collect();
     let grammar = participle::engine::Grammar::build("Select", GRAMMAR, &names)
         .unwrap_or_else(|e| panic!("participle: {}", e));
     participle::MustBuild::<Select>(vec![

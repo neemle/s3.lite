@@ -52,7 +52,7 @@ pub fn extractHealInitParams(vars: &HashMap<String, String>, qParams: &url::Valu
         return (hip, err);
     }
 
-    if qParams.get(mgmtClientToken).map_or(0, |v| v.len()) > 0 {
+    if qParams.get(mgmtClientToken).map_or(0, std::vec::Vec::len) > 0 {
         hip.clientToken = qParams.get(mgmtClientToken).unwrap()[0].clone();
     }
     if qParams.contains_key(mgmtForceStart) {

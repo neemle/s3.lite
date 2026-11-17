@@ -223,7 +223,7 @@ impl Rule {
             return r.Filter.Tag.to_string();
         }
         if r.Filter.And.Tags.len() != 0 {
-            let tags: Vec<String> = r.Filter.And.Tags.iter().map(|t| t.to_string()).collect();
+            let tags: Vec<String> = r.Filter.And.Tags.iter().map(std::string::ToString::to_string).collect();
             return tags.join("&");
         }
         String::new()

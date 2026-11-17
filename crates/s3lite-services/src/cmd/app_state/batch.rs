@@ -12,9 +12,9 @@ s3lite_state::state_struct! {
         /// Was `static globalBatchConfig`.
         pub batch_config: LazyLock<parking_lot::RwLock<batch::Config>> = LazyLock::new(|| parking_lot::RwLock::new(batch::Config::default()));
         /// Was `static globalBatchJobPool`.
-        pub batch_job_pool: LazyLock<arc_swap::ArcSwapOption<BatchJobPool>> = LazyLock::new(|| arc_swap::ArcSwapOption::empty());
+        pub batch_job_pool: LazyLock<arc_swap::ArcSwapOption<BatchJobPool>> = LazyLock::new(arc_swap::ArcSwapOption::empty);
         /// Captures all batch jobs metrics globally
         /// Was `static globalBatchJobsMetrics`.
-        pub batch_jobs_metrics: LazyLock<batchJobMetrics> = LazyLock::new(|| Default::default());
+        pub batch_jobs_metrics: LazyLock<batchJobMetrics> = LazyLock::new(Default::default);
     }
 }

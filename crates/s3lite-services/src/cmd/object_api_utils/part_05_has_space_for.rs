@@ -64,7 +64,7 @@ pub fn hasSpaceFor(rt: &RuntimeState, di: &[Option<DiskInfo>], mut size: i64) ->
         let joined = if errs.is_empty() {
             None
         } else {
-            Some(anyhow::anyhow!(errs.iter().map(|e| e.to_string()).collect::<Vec<_>>().join("\n")))
+            Some(anyhow::anyhow!(errs.iter().map(std::string::ToString::to_string).collect::<Vec<_>>().join("\n")))
         };
         peersLogIf(&GlobalContext, joined, &[]);
         return Err(anyhow::anyhow!(

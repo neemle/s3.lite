@@ -138,7 +138,7 @@ pub mod jwtgo {
 
     pub fn MapClaimsValid(c: &MapClaims) -> Result<()> {
         let now = unix_now();
-        let claim = |key: &str| c.get(key).and_then(|v| v.as_f64()).map(|f| f as i64);
+        let claim = |key: &str| c.get(key).and_then(serde_json::Value::as_f64).map(|f| f as i64);
         let mut errs = 0u32;
         if claim("exp").is_some_and(|exp| now > exp) {
             errs |= ValidationErrorExpired;

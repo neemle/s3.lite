@@ -142,7 +142,7 @@ impl expiryState {
                             VersionID: oi.TransitionedObject.VersionID.clone(),
                         }).await.err();
                         let errIsNil = err.is_none();
-                        let errStr = err.as_ref().map(|e| e.to_string());
+                        let errStr = err.as_ref().map(std::string::ToString::to_string);
                         let ignored = ignoreNotFoundErr(err);
                         if ignored.is_some() {
                             let e = ignored.unwrap();

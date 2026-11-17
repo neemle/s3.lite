@@ -368,7 +368,7 @@ mod tests {
 
     // The environment is process wide: every parse sees the variables the environment test sets.
     fn locked_parse(s: &str) -> Result<Option<Cli>, clap::Error> {
-        let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _guard = ENV_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         parse("s3lite", &args(s))
     }
 
@@ -458,7 +458,7 @@ mod tests {
 
     #[test]
     fn flags_fall_back_to_their_environment_variable_and_an_empty_one_is_absent() {
-        let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _guard = ENV_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let _restore = UnsetOnDrop(["S3LITE_ADDRESS", "S3LITE_LOG_COMPRESS", "S3LITE_IDLE_TIMEOUT", "S3LITE_CONSOLE_ADDRESS", "S3LITE_SHUTDOWN_TIMEOUT"]);
         // FIXME: Audit that the environment access only happens in single-threaded code.
         unsafe { std::env::set_var("S3LITE_ADDRESS", ":9200") };
@@ -499,7 +499,7 @@ mod tests {
 
     #[test]
     fn a_legacy_spelling_of_the_variable_feeds_the_flag_and_the_primary_one_wins() {
-        let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _guard = ENV_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let _restore = UnsetOnDrop(["S3LITE_ADDRESS", "MINIO_ADDRESS", "SILO_ADDRESS"]);
         // FIXME: Audit that the environment access only happens in single-threaded code.
         unsafe { std::env::set_var("SILO_ADDRESS", ":9300") };

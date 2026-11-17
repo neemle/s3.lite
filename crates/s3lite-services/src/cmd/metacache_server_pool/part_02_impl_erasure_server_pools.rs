@@ -220,7 +220,7 @@ impl erasureServerPools {
         // Quorum is one since we are merging across sets.
         let errs3 = errs.clone();
         let terminalErr = move |i: usize| -> Result<()> {
-            let err: Option<Error> = errs3.lock().unwrap()[i].as_ref().map(|e| e.clone_err());
+            let err: Option<Error> = errs3.lock().unwrap()[i].as_ref().map(super::super::admin_handler_utils::CloneErr::clone_err);
             let err = match err {
                 None => return Ok(()),
                 Some(e) => e,

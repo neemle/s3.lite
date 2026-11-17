@@ -592,7 +592,7 @@ fn json_bytes(v: &Value) -> Vec<u8> {
 }
 
 fn json_list(e: &Schema, v: &Value) -> Result<Vec<Val>> {
-    v.as_array().map(|a| a.as_slice()).unwrap_or(&[]).iter().map(|x| to_val(e, x)).collect()
+    v.as_array().map(std::vec::Vec::as_slice).unwrap_or(&[]).iter().map(|x| to_val(e, x)).collect()
 }
 
 fn json_fields(f: &[(&'static str, &'static str, Schema)], v: &Value) -> Result<Vec<(String, Val)>> {

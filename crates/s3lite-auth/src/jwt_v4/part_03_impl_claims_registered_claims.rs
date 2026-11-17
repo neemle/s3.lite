@@ -352,7 +352,7 @@ impl Parser {
         tokenString: &str,
         claims: &mut C,
     ) -> Result<(Token, Vec<String>)> {
-        let parts: Vec<String> = tokenString.split('.').map(|s| s.to_string()).collect();
+        let parts: Vec<String> = tokenString.split('.').map(std::string::ToString::to_string).collect();
         if parts.len() != 3 {
             return Err(vErr(
                 "token contains an invalid number of segments",

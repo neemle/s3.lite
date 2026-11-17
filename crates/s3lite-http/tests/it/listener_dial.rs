@@ -9,7 +9,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio_util::sync::CancellationToken;
 
 async fn listen(addrs: &[&str]) -> (Option<Arc<x::httpListener>>, Vec<Option<anyhow::Error>>) {
-    let addrs: Vec<String> = addrs.iter().map(|a| a.to_string()).collect();
+    let addrs: Vec<String> = addrs.iter().map(std::string::ToString::to_string).collect();
     x::newHTTPListener(CancellationToken::new(), &addrs, x::TCPOptions::default()).await
 }
 
@@ -17,7 +17,7 @@ async fn listen(addrs: &[&str]) -> (Option<Arc<x::httpListener>>, Vec<Option<any
 async fn a_listener_serves_several_addresses_and_reports_them() {
     let (l, errs) = listen(&["127.0.0.1:0", "127.0.0.1:0"]).await;
     let l = l.unwrap();
-    assert!(errs.iter().all(|e| e.is_none()));
+    assert!(errs.iter().all(std::option::Option::is_none));
     let addrs = l.Addrs();
     assert_eq!(addrs.len(), 2);
     assert_ne!(addrs[0].port(), addrs[1].port());
@@ -218,7 +218,7 @@ fn host_port_helpers_follow_net_package_rules() {
 }
 
 fn lookup(ips: &'static [&'static str]) -> x::LookupHost {
-    Arc::new(move |_ctx, _host| async move { Ok(ips.iter().map(|s| s.to_string()).collect()) }.boxed())
+    Arc::new(move |_ctx, _host| async move { Ok(ips.iter().map(std::string::ToString::to_string).collect()) }.boxed())
 }
 
 fn base_dialer(log: Arc<parking_lot::Mutex<Vec<String>>>, ok_for: &'static str) -> x::DialContext {

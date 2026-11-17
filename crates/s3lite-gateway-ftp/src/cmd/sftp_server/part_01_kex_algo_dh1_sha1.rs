@@ -72,7 +72,7 @@ pub static preferredKexAlgos: LazyLock<Vec<String>> = LazyLock::new(|| [
     kexAlgoCurve25519SHA256, kexAlgoCurve25519SHA256LibSSH,
     kexAlgoECDH256, kexAlgoECDH384, kexAlgoECDH521,
     kexAlgoDH14SHA256, kexAlgoDH14SHA1,
-].iter().map(|s| s.to_string()).collect());
+].iter().map(std::string::ToString::to_string).collect());
 
 // supportedKexAlgos specifies the supported key-exchange algorithms in
 // preference order.
@@ -84,7 +84,7 @@ pub static supportedKexAlgos: LazyLock<Vec<String>> = LazyLock::new(|| [
     kexAlgoECDH256, kexAlgoECDH384, kexAlgoECDH521,
     kexAlgoDH14SHA256, kexAlgoDH16SHA512, kexAlgoDH14SHA1,
     kexAlgoDH1SHA1,
-].iter().map(|s| s.to_string()).collect());
+].iter().map(std::string::ToString::to_string).collect());
 
 // supportedPubKeyAuthAlgos specifies the supported client public key
 // authentication algorithms. Note that this doesn't include certificate types
@@ -97,7 +97,7 @@ pub static supportedPubKeyAuthAlgos: LazyLock<Vec<String>> = LazyLock::new(|| [
     KEY_ALGO_ECDSA256, KEY_ALGO_ECDSA384, KEY_ALGO_ECDSA521,
     KEY_ALGO_RSASHA256, KEY_ALGO_RSASHA512, KEY_ALGO_RSA,
     KEY_ALGO_DSA,
-].iter().map(|s| s.to_string()).collect());
+].iter().map(std::string::ToString::to_string).collect());
 
 // supportedCiphers lists ciphers we support but might not recommend.
 // https://cs.opensource.google/go/x/crypto/+/refs/tags/v0.22.0:ssh/common.go;l=28
@@ -108,7 +108,7 @@ pub static supportedCiphers: LazyLock<Vec<String>> = LazyLock::new(|| [
     "arcfour256", "arcfour128", "arcfour",
     aes128cbcID,
     tripledescbcID,
-].iter().map(|s| s.to_string()).collect());
+].iter().map(std::string::ToString::to_string).collect());
 
 // preferredCiphers specifies the default preference for ciphers.
 // https://cs.opensource.google/go/x/crypto/+/refs/tags/v0.22.0:ssh/common.go;l=37
@@ -116,7 +116,7 @@ pub static preferredCiphers: LazyLock<Vec<String>> = LazyLock::new(|| [
     "aes128-gcm@openssh.com", gcm256CipherID,
     chacha20Poly1305ID,
     "aes128-ctr", "aes192-ctr", "aes256-ctr",
-].iter().map(|s| s.to_string()).collect());
+].iter().map(std::string::ToString::to_string).collect());
 
 // supportedMACs specifies a default set of MAC algorithms in preference order.
 // This is based on RFC 4253, section 6.4, but with hmac-md5 variants removed
@@ -124,7 +124,7 @@ pub static preferredCiphers: LazyLock<Vec<String>> = LazyLock::new(|| [
 // https://cs.opensource.google/go/x/crypto/+/refs/tags/v0.22.0:ssh/common.go;l=85
 pub static supportedMACs: LazyLock<Vec<String>> = LazyLock::new(|| [
     "hmac-sha2-256-etm@openssh.com", "hmac-sha2-512-etm@openssh.com", "hmac-sha2-256", "hmac-sha2-512", "hmac-sha1", "hmac-sha1-96",
-].iter().map(|s| s.to_string()).collect());
+].iter().map(std::string::ToString::to_string).collect());
 
 // crypto/subtle.ConstantTimeCompare
 pub(super) fn subtle_ConstantTimeCompare(x: &[u8], y: &[u8]) -> i32 {

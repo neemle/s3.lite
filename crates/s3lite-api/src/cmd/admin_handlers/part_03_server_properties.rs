@@ -103,7 +103,7 @@ impl adminAPIHandlers {
             types = madmin::MetricsAll;
         }
 
-        let disks: Vec<String> = r.Form.Get("disks").split(',').map(|s| s.to_string()).collect();
+        let disks: Vec<String> = r.Form.Get("disks").split(',').map(std::string::ToString::to_string).collect();
         let byDisk = r.Form.Get("by-disk").eq_ignore_ascii_case("true");
         let mut diskMap: HashSet<String> = HashSet::new();
         if disks.len() > 0 && disks[0] != "" {
@@ -116,7 +116,7 @@ impl adminAPIHandlers {
         }
         let jobID = r.Form.Get("by-jobID");
 
-        let hosts: Vec<String> = r.Form.Get("hosts").split(',').map(|s| s.to_string()).collect();
+        let hosts: Vec<String> = r.Form.Get("hosts").split(',').map(std::string::ToString::to_string).collect();
         let byHost = r.Form.Get("by-host").eq_ignore_ascii_case("true");
         let mut hostMap: HashSet<String> = HashSet::new();
         if hosts.len() > 0 && hosts[0] != "" {

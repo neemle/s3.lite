@@ -46,7 +46,7 @@ impl Body {
     }
 
     pub fn is_none(&self) -> bool {
-        matches!(&*self.inner.lock().unwrap_or_else(|e| e.into_inner()), BodyInner::Nil)
+        matches!(&*self.inner.lock().unwrap_or_else(std::sync::PoisonError::into_inner), BodyInner::Nil)
     }
 
     pub fn is_some(&self) -> bool {
@@ -55,7 +55,7 @@ impl Body {
 
     /// Takes the stream out of this body (leaving every clone of it nil) -- Go's `b := r.Body; r.Body = nil`.
     pub fn take_body(&mut self) -> Option<Body> {
-        let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        let mut g = self.inner.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let inner = std::mem::replace(&mut *g, BodyInner::Nil);
         match inner {
             BodyInner::Nil => None,
@@ -65,7 +65,7 @@ impl Body {
 
     /// Close closes the body (drops the underlying stream).
     pub fn Close(&self) -> Result<()> {
-        let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        let mut g = self.inner.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if !matches!(&*g, BodyInner::Nil) {
             *g = BodyInner::Sync(Box::new(std::io::empty()));
         }
@@ -89,7 +89,7 @@ impl Body {
 
     /// Replace swaps the underlying stream for the given bytes (Go: r.Body = io.NopCloser(bytes.NewReader(b))).
     pub fn Replace(&self, b: Vec<u8>) {
-        let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        let mut g = self.inner.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         *g = BodyInner::Sync(Box::new(std::io::Cursor::new(b)));
     }
 }
@@ -140,7 +140,7 @@ impl From<Option<Body>> for Body {
 
 impl Read for Body {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        let mut g = self.inner.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         match &mut *g {
             BodyInner::Nil => Ok(0),
             BodyInner::Sync(r) => r.read(buf),
@@ -168,7 +168,7 @@ impl s3lite_rt::io::IoCloser for Body {
 
 impl tokio::io::AsyncRead for Body {
     fn poll_read(self: Pin<&mut Self>, cx: &mut TaskContext<'_>, buf: &mut tokio::io::ReadBuf<'_>) -> Poll<std::io::Result<()>> {
-        let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        let mut g = self.inner.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         match &mut *g {
             BodyInner::Nil => Poll::Ready(Ok(())),
             BodyInner::Sync(r) => {

@@ -135,7 +135,7 @@ impl SiteReplicationSys {
                 let err = &errs[&errdID];
                 return Ok(madmin::ReplicateRemoveStatus {
                     Status: madmin::ReplicateRemoveStatusPartial.to_string(),
-                    ErrDetail: err.as_ref().err().map(|e| e.to_string()).unwrap_or_default(),
+                    ErrDetail: err.as_ref().err().map(std::string::ToString::to_string).unwrap_or_default(),
                     ..Default::default()
                 });
             }

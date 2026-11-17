@@ -36,7 +36,7 @@ async fn the_drive_factory_is_the_host_that_was_passed() {
     let opts = storageOpts { cleanUp: true, healthCheck: false };
 
     let (disks, errs) = initStorageDisksWithErrors(&eps, opts.clone(), &a).await;
-    assert!(disks.iter().all(|d| d.is_none()));
+    assert!(disks.iter().all(std::option::Option::is_none));
     assert!(errs.iter().all(|e| e.as_ref().unwrap().to_string().starts_with("first saw ")), "{errs:?}");
     assert!(errs[2].as_ref().unwrap().to_string().ends_with("s3lite-er-host-2 cleanUp=true"));
     assert_eq!(a.opened.load(Ordering::SeqCst), 3);
@@ -50,7 +50,7 @@ async fn the_drive_factory_is_the_host_that_was_passed() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_default_host_opens_no_drive() {
     let (disks, errs) = initStorageDisksWithErrors(&endpoints(2), storageOpts::default(), &DefaultEngineHost).await;
-    assert!(disks.iter().all(|d| d.is_none()));
+    assert!(disks.iter().all(std::option::Option::is_none));
     assert!(errs.iter().all(|e| e.as_ref().unwrap().to_string().contains("not installed")));
 }
 

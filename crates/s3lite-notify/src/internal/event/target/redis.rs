@@ -224,7 +224,7 @@ impl RedisTarget {
         let mut conn = self.pool.as_ref().unwrap().Get()?;
         // defer conn.Close() -> Drop
 
-        let pingErr: Result<()> = ::redis::cmd("PING").query::<()>(&mut conn).map_err(|e| e.into());
+        let pingErr: Result<()> = ::redis::cmd("PING").query::<()>(&mut conn).map_err(std::convert::Into::into);
         if let Err(pingErr) = pingErr {
             if crate::pkg::net::IsConnRefusedErr(&pingErr) {
                 return Err(store::StoreError::NotConnected.into());
@@ -280,7 +280,7 @@ impl RedisTarget {
 
         let mut conn = self.pool.as_ref().unwrap().Get()?;
 
-        let pingErr: Result<()> = ::redis::cmd("PING").query::<()>(&mut conn).map_err(|e| e.into());
+        let pingErr: Result<()> = ::redis::cmd("PING").query::<()>(&mut conn).map_err(std::convert::Into::into);
         if let Err(pingErr) = pingErr {
             if crate::pkg::net::IsConnRefusedErr(&pingErr) {
                 return Err(store::StoreError::NotConnected.into());
@@ -337,7 +337,7 @@ impl RedisTarget {
     pub fn initRedis(&self) -> Result<()> {
         let mut conn = self.pool.as_ref().unwrap().Get()?;
 
-        let pingErr: Result<()> = ::redis::cmd("PING").query::<()>(&mut conn).map_err(|e| e.into());
+        let pingErr: Result<()> = ::redis::cmd("PING").query::<()>(&mut conn).map_err(std::convert::Into::into);
         if let Err(pingErr) = pingErr {
             if !crate::pkg::net::IsConnRefusedErr(&pingErr) && !crate::pkg::net::IsConnResetErr(&pingErr) {
                 (self.loggerOnce)(&Ctx::background(), Some(&crate::internal::ioutil::OwnedError(&pingErr)), &self.ID().String(), &[]);

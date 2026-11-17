@@ -66,7 +66,7 @@ impl FileInfo {
         if ok1 != ok2 {
             return false;
         }
-        if typ1.map(|t| t.String()) != typ2.map(|t| t.String()) {
+        if typ1.map(s3lite_crypto::internal::crypto::Type::String) != typ2.map(s3lite_crypto::internal::crypto::Type::String) {
             return false;
         }
         if self.IsCompressed() != ofi.IsCompressed() {

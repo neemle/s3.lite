@@ -27,7 +27,7 @@ pub fn SetLoggerHTTPAudit(scfg: &mut config::Config, k: &str, args: http::Config
             },
             KV {
                 Key: Endpoint.to_string(),
-                Value: args.Endpoint.as_ref().map(|u| u.String()).unwrap_or_default(),
+                Value: args.Endpoint.as_ref().map(s3lite_kernel::domain::kernel::net::URL::String).unwrap_or_default(),
                 ..Default::default()
             },
             KV {
@@ -56,7 +56,7 @@ pub fn SetLoggerHTTP(scfg: &mut config::Config, k: &str, args: http::Config) {
             },
             KV {
                 Key: Endpoint.to_string(),
-                Value: args.Endpoint.as_ref().map(|u| u.String()).unwrap_or_default(),
+                Value: args.Endpoint.as_ref().map(s3lite_kernel::domain::kernel::net::URL::String).unwrap_or_default(),
                 ..Default::default()
             },
             KV {

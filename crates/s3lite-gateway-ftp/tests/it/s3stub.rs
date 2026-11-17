@@ -141,7 +141,7 @@ fn header(req: &Request<Incoming>, name: &str) -> String {
 
 async fn handle(st: Arc<Mutex<State>>, req: Request<Incoming>) -> Response<Full<Bytes>> {
     let method = req.method().clone();
-    let target = req.uri().path_and_query().map(|p| p.to_string()).unwrap_or_default();
+    let target = req.uri().path_and_query().map(std::string::ToString::to_string).unwrap_or_default();
     let (path, query) = match req.uri().path_and_query() {
         Some(pq) => (pct_decode(pq.path()), parse_query(pq.query().unwrap_or(""))),
         None => (String::new(), HashMap::new()),

@@ -57,10 +57,10 @@ fn args_of(v: &Value) -> pol::Args {
         OriginalAction: pol::Action::from(s(v, "originalAction")),
         BucketName: s(v, "bucket").to_string(),
         ConditionValues: cond_map(v.get("conditions")),
-        IsOwner: v.get("owner").and_then(|x| x.as_bool()).unwrap_or(false),
+        IsOwner: v.get("owner").and_then(serde_json::Value::as_bool).unwrap_or(false),
         ObjectName: s(v, "object").to_string(),
         Claims: claims,
-        DenyOnly: v.get("denyOnly").and_then(|x| x.as_bool()).unwrap_or(false),
+        DenyOnly: v.get("denyOnly").and_then(serde_json::Value::as_bool).unwrap_or(false),
     }
 }
 
@@ -71,7 +71,7 @@ fn bp_args_of(v: &Value) -> pol::BucketPolicyArgs {
         Action: pol::Action::from(s(v, "action")),
         BucketName: s(v, "bucket").to_string(),
         ConditionValues: cond_map(v.get("conditions")),
-        IsOwner: v.get("owner").and_then(|x| x.as_bool()).unwrap_or(false),
+        IsOwner: v.get("owner").and_then(serde_json::Value::as_bool).unwrap_or(false),
         ObjectName: s(v, "object").to_string(),
     }
 }
@@ -352,7 +352,7 @@ fn op_probe(c: &Value, w: &Value) -> Res {
     for (name, row) in c["actions"].as_array().unwrap().iter().zip(rows) {
         let name = name.as_str().unwrap();
         let a = pol::Action::from(name);
-        let keys: Vec<String> = pol::IAMActionConditionKeyMap.Lookup(a).iter().map(|k| k.String()).collect();
+        let keys: Vec<String> = pol::IAMActionConditionKeyMap.Lookup(a).iter().map(s3lite_policy::domain::policy::condition::Key::String).collect();
         let got = [
             ("valid", a.IsValid()),
             ("object", a.IsObjectAction()),
@@ -407,7 +407,7 @@ fn key_map(what: &str, got: BTreeMap<String, Vec<String>>, want: &Value) -> Res 
 }
 
 fn keyset_strings(k: condition::KeySet) -> Vec<String> {
-    k.iter().map(|x| x.String()).collect()
+    k.iter().map(s3lite_policy::domain::policy::condition::Key::String).collect()
 }
 
 fn op_static(w: &Value) -> Res {
@@ -419,7 +419,7 @@ fn op_static(w: &Value) -> Res {
     same("SupportedVectorsActions", names(pol::SupportedVectorsActions().iter().map(|a| a.0)), &w["supportedVectorsActions"])?;
     same("supportedKMSActions", names(pol::supportedKMSActions().iter().map(|a| a.0)), &w["kmsActions"])?;
     same("supportedSTSActions", names(pol::supportedSTSActions().iter().map(|a| a.0)), &w["stsActions"])?;
-    let ordered = |v: &Vec<condition::KeyName>| v.iter().map(|k| k.String()).collect::<Vec<_>>();
+    let ordered = |v: &Vec<condition::KeyName>| v.iter().map(s3lite_policy::domain::policy::condition::KeyName::String).collect::<Vec<_>>();
     for (what, got, want) in [
         ("AllSupportedKeys", ordered(&condition::AllSupportedKeys), "allSupportedKeys"),
         ("CommonKeys", ordered(&condition::CommonKeys), "commonKeys"),

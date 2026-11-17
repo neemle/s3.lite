@@ -52,7 +52,7 @@ impl multiWriter {
         let writeErr = reduceWriteQuorumErrs(ctx, &self.errs, &objectOpIgnoredErrs, self.writeQuorum);
         // fmt.Errorf("%w (offline-disks=%d/%d)", writeErr, ...): the quorum error stays reachable (errors.Is), which is
         // what makes the start-up retry loop (configRetriableErrors) treat it as retriable.
-        let msg = format!("{} (offline-disks={}/{})", writeErr.as_ref().map(|e| e.to_string()).unwrap_or_default(), countErrs(&self.errs, Some(&StorageError::DiskNotFound)), self.writers.len());
+        let msg = format!("{} (offline-disks={}/{})", writeErr.as_ref().map(std::string::ToString::to_string).unwrap_or_default(), countErrs(&self.errs, Some(&StorageError::DiskNotFound)), self.writers.len());
         Err(anyhow::Error::new(wrappedErr { msg, err: writeErr }))
     }
 }

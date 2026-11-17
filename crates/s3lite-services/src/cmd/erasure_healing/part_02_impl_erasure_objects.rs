@@ -253,7 +253,7 @@ impl erasureObjects {
                     format!("[{}]", d.iter().map(|d| d.as_ref().map(|d| d.String()).unwrap_or("<nil>".to_string())).collect::<Vec<_>>().join(" "))
                 };
                 let fmtDist = |d: &Vec<usize>| -> String {
-                    format!("[{}]", d.iter().map(|d| d.to_string()).collect::<Vec<_>>().join(" "))
+                    format!("[{}]", d.iter().map(std::string::ToString::to_string).collect::<Vec<_>>().join(" "))
                 };
 
                 if !latestMeta.Deleted && latestMeta.Erasure.Distribution.len() != onlineDisks.len() {
@@ -370,7 +370,7 @@ impl erasureObjects {
                         // part to .minio.sys/tmp/uuid/ which needs to be renamed
                         // later to the final location.
                         let herr = erasure.Heal(ctx, &mut writers, readers.clone(), partSize, &prefer).await;
-                        let mut rs: Vec<Option<Box<dyn ReadAt>>> = readers.into_iter().map(|r| r.and_then(|a| Arc::try_unwrap(a).ok()).map(|m| m.into_inner())).collect();
+                        let mut rs: Vec<Option<Box<dyn ReadAt>>> = readers.into_iter().map(|r| r.and_then(|a| Arc::try_unwrap(a).ok()).map(tokio::sync::Mutex::into_inner)).collect();
                         closeBitrotReaders(&mut rs).await;
                         let closeErrs = closeBitrotWriters(&mut writers).await;
                         if let Err(err) = herr {

@@ -88,7 +88,7 @@ impl MemLocker {
     pub fn holders(&self, resource: &str) -> usize {
         let mut m = self.held.lock().unwrap();
         self.purge(&mut m);
-        m.get(resource).map_or(0, |h| h.len())
+        m.get(resource).map_or(0, std::vec::Vec::len)
     }
 
     pub fn holder_uids(&self, resource: &str) -> Vec<String> {
@@ -241,7 +241,7 @@ pub fn dsync_of(ls: &[Arc<MemLocker>]) -> Arc<Dsync> {
 }
 
 pub fn mutex(ds: &Arc<Dsync>, names: &[&str]) -> DRWMutex {
-    NewDRWMutex(ds.clone(), names.iter().map(|s| s.to_string()).collect())
+    NewDRWMutex(ds.clone(), names.iter().map(std::string::ToString::to_string).collect())
 }
 
 pub fn within(ms: u64) -> Options {

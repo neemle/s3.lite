@@ -54,7 +54,7 @@ fn paintIf(enabled: bool, attrs: &[u8], s: &str) -> String {
     if !enabled {
         return s.to_string();
     }
-    let codes: Vec<String> = attrs.iter().map(|a| a.to_string()).collect();
+    let codes: Vec<String> = attrs.iter().map(std::string::ToString::to_string).collect();
     format!("\x1b[{}m{}\x1b[0m", codes.join(";"), s)
 }
 

@@ -328,7 +328,7 @@ pub fn checkPostPolicy(formValues: &http::Header, postPolicyForm: &PostPolicyFor
         let op = policy.Operator.as_str();
 
         // Multiple values are not allowed for a single form field
-        if mustFindInPolicy.get(&formCanonicalName).map(|v| v.len()).unwrap_or(0) >= 2 {
+        if mustFindInPolicy.get(&formCanonicalName).map(std::vec::Vec::len).unwrap_or(0) >= 2 {
             return Err(anyhow!("Invalid according to Policy: Policy Condition failed: [{}, {}, {}]. FormValues have multiple values: [{}]", op, policy.Key, policy.Value, mustFindInPolicy[&formCanonicalName].join(", ")));
         }
 

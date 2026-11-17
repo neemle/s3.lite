@@ -49,7 +49,7 @@ impl<V> Drop for Leave<'_, V> {
 
 impl<V> Group<V> {
     fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, Arc<Call<V>>>> {
-        self.calls.lock().unwrap_or_else(|e| e.into_inner())
+        self.calls.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 }
 

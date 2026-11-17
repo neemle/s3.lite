@@ -173,7 +173,7 @@ impl healRoutine {
 }
 
 pub fn newHealRoutine() -> healRoutine {
-    let mut workers: usize = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1) / 2;
+    let mut workers: usize = std::thread::available_parallelism().map(std::num::NonZero::get).unwrap_or(1) / 2;
 
     let envHealWorkers = env::Get("_S3LITE_HEAL_WORKERS", "");
     if envHealWorkers != "" {

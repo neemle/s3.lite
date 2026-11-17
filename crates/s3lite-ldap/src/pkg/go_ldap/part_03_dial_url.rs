@@ -265,7 +265,7 @@ impl LDAPResult {
         let mut referrals = Vec::new();
         for e in &k[3..] {
             if e.tag == 0xa3 {
-                referrals = e.children()?.iter().map(|r| r.string()).collect();
+                referrals = e.children()?.iter().map(super::part_04_ber::Elem::string).collect();
             }
         }
         Ok(LDAPResult { code: k[0].int()? as u16, matchedDN: k[1].string(), message: k[2].string(), referrals })
@@ -509,7 +509,7 @@ impl Conn {
             let vals = f[1].children()?;
             e.Attributes.push(EntryAttribute {
                 Name: f[0].string(),
-                Values: vals.iter().map(|v| v.string()).collect(),
+                Values: vals.iter().map(super::part_04_ber::Elem::string).collect(),
                 ByteValues: vals.iter().map(|v| v.content.to_vec()).collect(),
             });
         }

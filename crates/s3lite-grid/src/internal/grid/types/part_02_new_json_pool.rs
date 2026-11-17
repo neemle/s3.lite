@@ -179,7 +179,7 @@ pub struct ArrayOf<T: RoundTripper> {
 pub fn NewArrayOf<T: RoundTripper + 'static>(newFn: impl Fn() -> T + Send + Sync + 'static) -> Arc<ArrayOf<T>> {
     Arc::new(ArrayOf {
         aPool: PMutex::new(Vec::new()),
-        ePool: bpool::Pool { New: Some(Box::new(move || newFn())), ..Default::default() },
+        ePool: bpool::Pool { New: Some(Box::new(newFn)), ..Default::default() },
     })
 }
 

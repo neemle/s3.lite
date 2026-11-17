@@ -341,7 +341,7 @@ impl RelativeDN {
         if self.Attributes.len() != other.Attributes.len() {
             return false;
         }
-        self.hasAllAttributes(&other.Attributes, |a, b| a.Equal(b)) && other.hasAllAttributes(&self.Attributes, |a, b| a.Equal(b))
+        self.hasAllAttributes(&other.Attributes, AttributeTypeAndValue::Equal) && other.hasAllAttributes(&self.Attributes, AttributeTypeAndValue::Equal)
     }
 
     /// EqualFold is like Equal but ignores case.
@@ -349,11 +349,11 @@ impl RelativeDN {
         if self.Attributes.len() != other.Attributes.len() {
             return false;
         }
-        self.hasAllAttributes(&other.Attributes, |a, b| a.EqualFold(b)) && other.hasAllAttributes(&self.Attributes, |a, b| a.EqualFold(b))
+        self.hasAllAttributes(&other.Attributes, AttributeTypeAndValue::EqualFold) && other.hasAllAttributes(&self.Attributes, AttributeTypeAndValue::EqualFold)
     }
 
     pub fn String(&self) -> String {
-        let mut attrs: Vec<String> = self.Attributes.iter().map(|a| a.String()).collect();
+        let mut attrs: Vec<String> = self.Attributes.iter().map(AttributeTypeAndValue::String).collect();
         attrs.sort();
         attrs.join("+")
     }
@@ -431,7 +431,7 @@ impl DN {
     /// String returns a normalized string representation of this DN which is the
     /// join of all attributes (sorted in the order they were parsed) with escaped values.
     pub fn String(&self) -> String {
-        self.RDNs.iter().map(|r| r.String()).collect::<Vec<_>>().join(",")
+        self.RDNs.iter().map(RelativeDN::String).collect::<Vec<_>>().join(",")
     }
 }
 

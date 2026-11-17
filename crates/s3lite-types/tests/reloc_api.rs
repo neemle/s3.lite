@@ -30,7 +30,7 @@ fn metadata_serializes_as_a_map_in_item_order() {
 fn object_skips_absent_owner_empty_metadata_empty_tags_and_internal_info() {
     let o = Object { Key: "k".into(), Size: 3, ..Default::default() };
     let v = serde_json::to_value(&o).unwrap();
-    let keys: Vec<&str> = v.as_object().unwrap().keys().map(|k| k.as_str()).collect();
+    let keys: Vec<&str> = v.as_object().unwrap().keys().map(std::string::String::as_str).collect();
     assert_eq!(keys, vec!["Key", "LastModified", "ETag", "Size", "StorageClass"]);
 
     let full = Object {
@@ -138,7 +138,7 @@ fn only_the_malformed_authorization_header_names_the_region() {
 fn error_response_body_has_the_s3_field_names_and_omits_empty_optionals() {
     let r = APIErrorResponse { Code: "NoSuchKey".into(), Message: "gone".into(), Resource: "/b/o".into(), RequestID: "r1".into(), HostID: "h1".into(), ..Default::default() };
     let v = serde_json::to_value(&r).unwrap();
-    let keys: Vec<&str> = v.as_object().unwrap().keys().map(|k| k.as_str()).collect();
+    let keys: Vec<&str> = v.as_object().unwrap().keys().map(std::string::String::as_str).collect();
     assert_eq!(keys, vec!["Code", "Message", "Resource", "RequestId", "HostId"]);
     let full = APIErrorResponse { Key: "k".into(), BucketName: "b".into(), Region: "r".into(), ActualObjectSize: "5".into(), RangeRequested: "0-1".into(), ..r };
     let v = serde_json::to_value(&full).unwrap();

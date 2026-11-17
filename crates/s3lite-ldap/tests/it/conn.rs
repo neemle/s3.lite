@@ -22,7 +22,7 @@ fn closed_port() -> u16 {
 }
 
 fn search_all(base: &str, filter: &str, attrs: &[&str]) -> g::SearchRequest {
-    g::NewSearchRequest(base, g::ScopeWholeSubtree, g::NeverDerefAliases, 0, 0, false, filter, attrs.iter().map(|a| a.to_string()).collect(), None)
+    g::NewSearchRequest(base, g::ScopeWholeSubtree, g::NeverDerefAliases, 0, 0, false, filter, attrs.iter().map(std::string::ToString::to_string).collect(), None)
 }
 
 fn code_of(e: &anyhow::Error) -> u16 {

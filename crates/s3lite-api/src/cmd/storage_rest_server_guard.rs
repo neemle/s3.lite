@@ -174,7 +174,7 @@ impl guardedStorage {
     }
 
     pub async fn DeleteBulk(&self, ctx: &Ctx, volume: String, paths: Vec<String>) -> Result<()> {
-        let refs: Vec<&str> = paths.iter().map(|s| s.as_str()).collect();
+        let refs: Vec<&str> = paths.iter().map(std::string::String::as_str).collect();
         guardObjectPaths(&refs)?;
         self.StorageAPI.DeleteBulk(ctx, volume, paths).await
     }
@@ -275,7 +275,7 @@ impl guardedStorage {
     // the root, whereas a read of it merely fails to find part.N. Applying the
     // stricter rule here would widen the false-positive surface for no gain.
     pub async fn ReadParts(&self, ctx: &Ctx, bucket: String, partMetaPaths: Vec<String>) -> Result<Vec<Option<Box<ObjectPartInfo>>>> {
-        let refs: Vec<&str> = partMetaPaths.iter().map(|s| s.as_str()).collect();
+        let refs: Vec<&str> = partMetaPaths.iter().map(std::string::String::as_str).collect();
         guardPaths(&refs)?;
         self.StorageAPI.ReadParts(ctx, bucket, partMetaPaths).await
     }

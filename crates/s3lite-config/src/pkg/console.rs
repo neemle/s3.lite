@@ -150,7 +150,7 @@ pub fn Eraseline() {
 
 /// Lines - joins the arguments like fmt.Sprintln (space separated, trailing newline).
 fn sprintln<T: Display>(args: &[T]) -> String {
-    let mut s = args.iter().map(|a| a.to_string()).collect::<Vec<_>>().join(" ");
+    let mut s = args.iter().map(std::string::ToString::to_string).collect::<Vec<_>>().join(" ");
     s.push('\n');
     s
 }
@@ -184,7 +184,7 @@ impl<T: Display> ConsoleArgs for [T] {
         sprintln(self)
     }
     fn join_plain(&self) -> String {
-        self.iter().map(|a| a.to_string()).collect::<Vec<_>>().join("")
+        self.iter().map(std::string::ToString::to_string).collect::<Vec<_>>().join("")
     }
     fn count(&self) -> usize {
         self.len()

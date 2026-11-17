@@ -203,7 +203,7 @@ impl SiteReplicationSys {
         // collect user policy mapping replication status across sites
         if opts.Users || opts.Entity == madmin::SRUserEntity {
             for (u, pslc) in userPolicyStats.iter() {
-                if info.UserStats.get(u).map_or(0, |m| m.len()) == 0 {
+                if info.UserStats.get(u).map_or(0, std::collections::HashMap::len) == 0 {
                     info.UserStats.insert(u.clone(), HashMap::new());
                 }
                 let mut policyMappings: Vec<madmin::SRPolicyMapping> = Vec::new();
@@ -252,7 +252,7 @@ impl SiteReplicationSys {
                 for ps in pslc.iter() {
                     let dID = depIdx[&ps.DeploymentID];
                     let hasUser = sris[dID].UserInfoMap.contains_key(u);
-                    if info.UserStats.get(u).map_or(0, |m| m.len()) == 0 {
+                    if info.UserStats.get(u).map_or(0, std::collections::HashMap::len) == 0 {
                         info.UserStats.insert(u.clone(), HashMap::new());
                     }
                     let mut umis = match info.UserStats[u].get(&ps.DeploymentID) {
@@ -285,7 +285,7 @@ impl SiteReplicationSys {
                     info.StatsSummary.entry(ps.DeploymentID.clone()).or_default().TotalGroupPolicyMappingCount += 1;
                 }
                 let groupPolicyMismatch = !isPolicyMappingReplicated(gPolicyCount, numSites as i32, &policyMappings);
-                if info.GroupStats.get(g).map_or(0, |m| m.len()) == 0 {
+                if info.GroupStats.get(g).map_or(0, std::collections::HashMap::len) == 0 {
                     info.GroupStats.insert(g.clone(), HashMap::new());
                 }
                 for ps in pslc.iter() {
@@ -324,7 +324,7 @@ impl SiteReplicationSys {
                 for ps in pslc.iter() {
                     let dID = depIdx[&ps.DeploymentID];
                     let hasGroup = sris[dID].GroupDescMap.contains_key(g);
-                    if info.GroupStats.get(g).map_or(0, |m| m.len()) == 0 {
+                    if info.GroupStats.get(g).map_or(0, std::collections::HashMap::len) == 0 {
                         info.GroupStats.insert(g.clone(), HashMap::new());
                     }
                     let mut gmis = match info.GroupStats[g].get(&ps.DeploymentID) {
@@ -360,7 +360,7 @@ impl SiteReplicationSys {
                     uPolicyCount += 1;
                     info.StatsSummary.entry(ps.DeploymentID.clone()).or_default().TotalIAMPoliciesCount += 1;
                 }
-                if info.PolicyStats.get(p).map_or(0, |m| m.len()) == 0 {
+                if info.PolicyStats.get(p).map_or(0, std::collections::HashMap::len) == 0 {
                     info.PolicyStats.insert(p.clone(), HashMap::new());
                 }
                 let policyMismatch = !isIAMPolicyReplicated(uPolicyCount, numSites as i32, &policies);
@@ -638,7 +638,7 @@ impl SiteReplicationSys {
                     uRuleCount += 1;
                     info.StatsSummary.entry(rl.DeploymentID.clone()).or_default().TotalILMExpiryRulesCount += 1;
                 }
-                if info.ILMExpiryRulesStats.get(id).map_or(0, |m| m.len()) == 0 {
+                if info.ILMExpiryRulesStats.get(id).map_or(0, std::collections::HashMap::len) == 0 {
                     info.ILMExpiryRulesStats.insert(id.clone(), HashMap::new());
                 }
                 let ilmExpRuleMismatch = !isILMExpRuleReplicated(uRuleCount, numSites as i32, &rules);

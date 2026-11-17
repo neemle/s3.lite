@@ -187,7 +187,7 @@ impl Default for PoolObjInfo {
 
 impl Clone for PoolObjInfo {
     fn clone(&self) -> Self {
-        PoolObjInfo { Index: self.Index, ObjInfo: self.ObjInfo.clone(), Err: self.Err.as_ref().map(|e| e.clone_err()) }
+        PoolObjInfo { Index: self.Index, ObjInfo: self.ObjInfo.clone(), Err: self.Err.as_ref().map(super::super::admin_handler_utils::CloneErr::clone_err) }
     }
 }
 
@@ -198,6 +198,6 @@ pub struct poolErrs {
 
 impl Clone for poolErrs {
     fn clone(&self) -> Self {
-        poolErrs { Index: self.Index, Err: self.Err.as_ref().map(|e| e.clone_err()) }
+        poolErrs { Index: self.Index, Err: self.Err.as_ref().map(super::super::admin_handler_utils::CloneErr::clone_err) }
     }
 }

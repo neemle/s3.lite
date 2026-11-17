@@ -83,7 +83,7 @@ impl scannerMetrics {
         let p = self;
         let startTime = Timestamp::now();
         let startInstant = std::time::Instant::now();
-        let paths: Vec<String> = paths.iter().map(|s| s.to_string()).collect();
+        let paths: Vec<String> = paths.iter().map(std::string::ToString::to_string).collect();
         Box::new(move |custom: HashMap<String, String>| {
             let duration = startInstant.elapsed();
 
@@ -265,7 +265,7 @@ impl scannerMetrics {
     /// setCycle updates the current cycle metrics.
     pub fn setCycle(&self, c: Option<&currentScannerCycle>) {
         let p = self;
-        let c: Option<currentScannerCycle> = c.map(|c| c.clone());
+        let c: Option<currentScannerCycle> = c.map(std::clone::Clone::clone);
         let _g = p.cycleInfoMu.lock();
         *p.cycleInfo.lock() = c;
     }

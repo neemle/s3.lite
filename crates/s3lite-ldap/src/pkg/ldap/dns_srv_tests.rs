@@ -41,11 +41,11 @@ fn domainNamesFollowNetIsDomainName() {
     let rooted = "a.".repeat(127); // 254 bytes with the root dot
     let unrooted_254 = "a.".repeat(126) + "aa";
     let valid = [".", "a", "a.b.", "A-b.c", "_srv._tcp.example.com.", "1a", "x1.y2.", "a-b-c.d"];
-    for n in valid.iter().map(|s| s.to_string()).chain([long_ok, rooted, "x".repeat(63) + ".a", "a".repeat(63)]) {
+    for n in valid.iter().map(std::string::ToString::to_string).chain([long_ok, rooted, "x".repeat(63) + ".a", "a".repeat(63)]) {
         assert!(isDomainName(&n), "{:?} is a domain name", n);
     }
     let invalid = ["", "-a", "a-", "a..b", ".a", "a b", "1.2.3", "10.0.0.1.", "a.-b", "a-.b", "a.b-", "\u{e9}.example", "a!", "a_b!", "a/b"];
-    for n in invalid.iter().map(|s| s.to_string()).chain([unrooted_254, "a".repeat(255), "x".repeat(64) + ".a", "x".repeat(64)]) {
+    for n in invalid.iter().map(std::string::ToString::to_string).chain([unrooted_254, "a".repeat(255), "x".repeat(64) + ".a", "x".repeat(64)]) {
         assert!(!isDomainName(&n), "{:?} is not a domain name", n);
     }
 }

@@ -75,7 +75,7 @@ impl muxClient {
                             }
                             p = async {
                                 match &outBlock {
-                                    Some(ob) => ob.sem.acquire().await.map(|p| p.forget()).ok(),
+                                    Some(ob) => ob.sem.acquire().await.map(tokio::sync::SemaphorePermit::forget).ok(),
                                     None => futures::future::pending::<Option<()>>().await,
                                 }
                             } => {
@@ -158,7 +158,7 @@ impl muxClient {
             println!("{} {} RESP", self.MuxID.load(Ordering::SeqCst), self.parent.String());
         }
         if debugPrint {
-            println!("mux {}: got msg seqid {}, payload length: {}, err:{:?}", self.MuxID.load(Ordering::SeqCst), seq, r.Msg.as_ref().map(|m| m.len()).unwrap_or(0), r.Err);
+            println!("mux {}: got msg seqid {}, payload length: {}, err:{:?}", self.MuxID.load(Ordering::SeqCst), seq, r.Msg.as_ref().map(std::vec::Vec::len).unwrap_or(0), r.Err);
         }
         if !self.checkSeq(seq) {
             if debugReqs {

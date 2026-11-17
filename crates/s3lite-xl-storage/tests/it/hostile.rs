@@ -41,7 +41,7 @@ fn hostile_names() -> Vec<String> {
         "~",
     ]
     .iter()
-    .map(|s| s.to_string())
+    .map(std::string::ToString::to_string)
     .collect();
     v.push("x".repeat(255));
     v.push("x".repeat(256));

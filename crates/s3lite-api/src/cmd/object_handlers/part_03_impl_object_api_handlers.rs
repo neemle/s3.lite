@@ -271,7 +271,7 @@ impl objectAPIHandlers {
 
         let vars = mux::Vars(r);
         let bucket = vars.get("bucket").cloned().unwrap_or_default();
-        let object = match unescapePath(vars.get("object").map(|s| s.as_str()).unwrap_or("")) {
+        let object = match unescapePath(vars.get("object").map(std::string::String::as_str).unwrap_or("")) {
             Ok(o) => o,
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);

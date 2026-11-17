@@ -27,7 +27,7 @@ impl xlMetaInlineData {
                 mKeys.contains(&*String::from_utf8_lossy(s))
             });
         } else {
-            let keys2: Vec<String> = keys.iter().map(|k| k.to_string()).collect();
+            let keys2: Vec<String> = keys.iter().map(std::string::ToString::to_string).collect();
             removeKey = Box::new(move |s: &[u8]| -> bool {
                 keys2.iter().any(|k| k.as_bytes() == s)
             });

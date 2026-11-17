@@ -327,7 +327,7 @@ impl xlMetaV2Object {
     pub fn UsesDataDir(&self) -> bool {
         let j = self;
         // Skip if this version is not transitioned, i.e it uses its data directory.
-        if sysGet(&j.MetaSys, metaTierStatus.as_str()).map(|v| v.as_slice()).unwrap_or(&[]) != lifecycle::TransitionComplete.as_bytes() {
+        if sysGet(&j.MetaSys, metaTierStatus.as_str()).map(std::vec::Vec::as_slice).unwrap_or(&[]) != lifecycle::TransitionComplete.as_bytes() {
             return true;
         }
 

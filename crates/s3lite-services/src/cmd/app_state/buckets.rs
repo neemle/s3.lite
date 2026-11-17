@@ -18,9 +18,9 @@ s3lite_state::state_struct! {
         /// notably DeleteBucket, whose lock is taken through its erasureServerPools
         /// receiver and is therefore invisible to an injected object layer.
         /// Was `static lockBucketMetadataAcquireHook`.
-        pub lock_bucket_metadata_acquire_hook: LazyLock<arc_swap::ArcSwapOption<Box<dyn Fn(&str) + Send + Sync>>> = LazyLock::new(|| arc_swap::ArcSwapOption::empty());
+        pub lock_bucket_metadata_acquire_hook: LazyLock<arc_swap::ArcSwapOption<Box<dyn Fn(&str) + Send + Sync>>> = LazyLock::new(arc_swap::ArcSwapOption::empty);
         /// Was `static bucketStorageCache`.
-        pub bucket_storage_cache: LazyLock<Arc<cachevalue::Cache<DataUsageInfo>>> = LazyLock::new(|| cachevalue::New::<DataUsageInfo>());
+        pub bucket_storage_cache: LazyLock<Arc<cachevalue::Cache<DataUsageInfo>>> = LazyLock::new(cachevalue::New::<DataUsageInfo>);
         /// Was `static globalBucketMetadataSys`.
         pub bucket_metadata_sys: Svc<BucketMetadataSys> = Svc::new();
         /// Was `static globalBucketObjectLockSys`.

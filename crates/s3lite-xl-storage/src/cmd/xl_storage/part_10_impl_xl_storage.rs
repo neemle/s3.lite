@@ -296,7 +296,7 @@ impl xlStorage {
                 }
                 diskHealthCheckOK(ctx, None);
 
-                let notInline = srcDataPath != "" && fi.Data.as_ref().map_or(0, |d| d.len()) == 0 && fi.Size > 0;
+                let notInline = srcDataPath != "" && fi.Data.as_ref().map_or(0, std::vec::Vec::len) == 0 && fi.Size > 0;
                 if notInline {
                     if healing {
                         // renameAll only for objects that have xl.meta not saved inline.

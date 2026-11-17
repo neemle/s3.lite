@@ -125,7 +125,7 @@ pub fn SanitizeValue(v: &str) -> String {
 
 // HasSpace - returns if given string has space.
 pub fn HasSpace(s: &str) -> bool {
-    s.chars().any(|r| r.is_whitespace())
+    s.chars().any(char::is_whitespace)
 }
 
 // ConfigHistoryEntry - captures a single history entry of the server config.

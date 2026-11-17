@@ -27,9 +27,9 @@ s3lite_state::state_struct! {
         /// Was `static scannerSleeper`.
         pub scanner_sleeper: std::sync::LazyLock<Arc<dynamicSleeper>> = std::sync::LazyLock::new(|| newDynamicSleeper(2.0, Duration::from_secs(1), true));
         /// Was `static globalScannerMetrics`.
-        pub scanner_metrics: LazyLock<scannerMetrics> = LazyLock::new(|| scannerMetrics::default());
+        pub scanner_metrics: LazyLock<scannerMetrics> = LazyLock::new(scannerMetrics::default);
         /// Was `static prefixUsageCache`.
-        pub prefix_usage_cache: std::sync::LazyLock<Arc<cachevalue::Cache<HashMap<String, u64>>>> = std::sync::LazyLock::new(|| cachevalue::New::<HashMap<String, u64>>());
+        pub prefix_usage_cache: std::sync::LazyLock<Arc<cachevalue::Cache<HashMap<String, u64>>>> = std::sync::LazyLock::new(cachevalue::New::<HashMap<String, u64>>);
         /// Maximum running concurrent saves on server.
         /// Was `static maxConcurrentScannerSaves`.
         pub max_concurrent_scanner_saves: std::sync::LazyLock<tokio::sync::Semaphore> = std::sync::LazyLock::new(|| tokio::sync::Semaphore::new(4));

@@ -34,7 +34,7 @@ fn add_registers_targets_and_rejects_a_duplicate_id() {
     assert!(l.Exists(&tid("1", "fake")) && l.Exists(&tid("2", "fake")));
     assert!(!l.Exists(&tid("3", "fake")));
     assert!(!l.Exists(&tid("1", "other")), "the target name is part of the identity");
-    let mut ids: Vec<String> = l.List().iter().map(|i| i.String()).collect();
+    let mut ids: Vec<String> = l.List().iter().map(s3lite_notify::internal::event::TargetID::String).collect();
     ids.sort();
     assert_eq!(ids, ["1:fake", "2:fake"]);
     assert_eq!(l.Targets().len(), 2);

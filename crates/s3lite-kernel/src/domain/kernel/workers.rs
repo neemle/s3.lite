@@ -33,7 +33,7 @@ impl Workers {
     /// Take a worker ticket, waits until a ticket becomes available.
     pub async fn Take(&self) {
         // the semaphore is never closed, so acquiring cannot fail
-        let _ = self.sem.acquire().await.map(|p| p.forget());
+        let _ = self.sem.acquire().await.map(tokio::sync::SemaphorePermit::forget);
     }
 
     /// Give a worker ticket back.

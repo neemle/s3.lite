@@ -61,7 +61,7 @@ pub static DefaultKVS: std::sync::LazyLock<config::KVS> = std::sync::LazyLock::n
 
 // Parses the given compression exclude list `extensions` or `content-types`.
 pub fn parseCompressIncludes(include: &str) -> Result<Vec<String>> {
-    let includes: Vec<String> = include.split(config::ValueSeparator).map(|s| s.to_string()).collect();
+    let includes: Vec<String> = include.split(config::ValueSeparator).map(std::string::ToString::to_string).collect();
     for e in &includes {
         if e.len() == 0 {
             return Err(config::ErrInvalidCompressionIncludesValue(None).Msg("extension/mime-type cannot be empty").into());

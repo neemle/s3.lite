@@ -32,7 +32,7 @@ impl apiConfig {
         let t = self.mu.read();
 
         if t.transitionWorkers <= 0 {
-            return (std::thread::available_parallelism().map_or(1, |n| n.get()) / 2) as isize;
+            return (std::thread::available_parallelism().map_or(1, std::num::NonZero::get) / 2) as isize;
         }
 
         t.transitionWorkers as isize

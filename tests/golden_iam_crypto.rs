@@ -281,7 +281,7 @@ fn default_canned_policies_match_go() {
     fn norm(v: serde_json::Value) -> serde_json::Value {
         use serde_json::Value;
         match v {
-            Value::Array(a) if a.iter().all(|x| x.is_string()) => {
+            Value::Array(a) if a.iter().all(serde_json::Value::is_string) => {
                 let mut a = a;
                 a.sort_by(|x, y| x.as_str().cmp(&y.as_str()));
                 Value::Array(a)

@@ -280,7 +280,7 @@ pub fn Parse(layout: &str, value: &str) -> Result<Time> {
                         nsec = frac_to_nanos(&v[1..j]);
                         v = &v[j..];
                     } else {
-                        if v.len() < 1 + *n || !v.as_bytes()[1..1 + *n].iter().all(|c| c.is_ascii_digit()) {
+                        if v.len() < 1 + *n || !v.as_bytes()[1..1 + *n].iter().all(u8::is_ascii_digit) {
                             bad!(".000");
                         }
                         nsec = frac_to_nanos(&v[1..1 + *n]);

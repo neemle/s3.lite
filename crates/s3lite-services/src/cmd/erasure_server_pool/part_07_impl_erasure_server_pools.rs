@@ -51,7 +51,7 @@ impl erasureServerPools {
         // bucket, so it is not locked, looked up or sent to a drive. The other
         // names are deleted as a request of their own: everything below sees only
         // names that passed.
-        if derrs.iter().any(|err| err.is_some()) {
+        if derrs.iter().any(std::option::Option::is_some) {
             let mut valid: Vec<ObjectToDelete> = Vec::with_capacity(objects.len());
             let mut at: Vec<usize> = Vec::with_capacity(objects.len());
             for (i, obj) in objects.iter().enumerate() {
@@ -86,7 +86,7 @@ impl erasureServerPools {
 
         // Acquire a bulk write lock across 'objects'
         let objNames = objSets.ToSlice();
-        let objNameRefs: Vec<&str> = objNames.iter().map(|s| s.as_str()).collect();
+        let objNameRefs: Vec<&str> = objNames.iter().map(std::string::String::as_str).collect();
         let multiDeleteLock = self.NewNSLock(bucket, &objNameRefs);
         let lkctx = match multiDeleteLock.GetLock(&ctx, &self.deps.operation_timeout).await {
             Ok(l) => l,
@@ -196,7 +196,7 @@ impl erasureServerPools {
                     // whether it is nil because there is no object found or because of
                     // some other errors such erasure quorum errors.
                     dobjects[i] = dObjectsByPool[pool][j].clone();
-                    derrs[i] = dErrsByPool[pool][j].as_ref().map(|e| e.clone_err());
+                    derrs[i] = dErrsByPool[pool][j].as_ref().map(super::super::admin_handler_utils::CloneErr::clone_err);
                 }
             }
         }

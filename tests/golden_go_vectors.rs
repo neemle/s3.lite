@@ -351,7 +351,7 @@ fn go_vectors_xl_meta_containers() {
         Size: size,
         Metadata: HashMap::from([(meta.0.to_string(), meta.1.to_string())]),
         Parts: parts,
-        Data: data.map(|d| d.to_vec()),
+        Data: data.map(<[u8]>::to_vec),
         Erasure: ErasureInfo { Algorithm: "ReedSolomon".into(), DataBlocks: 2, ParityBlocks: 2, BlockSize: 1048576, Index: 1, Distribution: vec![1, 2, 3, 4], Checksums: vec![] },
         ..Default::default()
     };

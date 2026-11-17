@@ -37,7 +37,7 @@ fn fmtSlice(v: &[String]) -> String {
 
 // helper for Go's %s formatting of an error slice
 fn fmtErrSlice(v: &[Error]) -> String {
-    format!("[{}]", v.iter().map(|e| e.to_string()).collect::<Vec<_>>().join(" "))
+    format!("[{}]", v.iter().map(std::string::ToString::to_string).collect::<Vec<_>>().join(" "))
 }
 
 impl ServerSystemConfig {
@@ -174,7 +174,7 @@ pub static serverVerifyHandler: LazyLock<grid::SingleHandler<grid::MSS, ServerSy
     grid::NewSingleHandler::<grid::MSS, ServerSystemConfig>(
         grid::HandlerServerVerify,
         Arc::new(grid::NewMSS),
-        Arc::new(|| ServerSystemConfig::default()),
+        Arc::new(ServerSystemConfig::default),
     )
 });
 

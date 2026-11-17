@@ -145,7 +145,7 @@ pub(super) fn ioErrorOf<'a>(cause: &'a (dyn std::error::Error + 'static)) -> Opt
 }
 
 pub(super) fn errChain(err: &Error) -> Vec<String> {
-    err.chain().map(|c| c.to_string()).collect()
+    err.chain().map(std::string::ToString::to_string).collect()
 }
 
 pub(super) fn containsAny(err: &Error, needles: &[&str]) -> bool {

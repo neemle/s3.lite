@@ -79,7 +79,7 @@ pub fn bgFormatErasureCleanupTmp(host: RootXlStorageHost, diskPath: &str, sys: &
 
     // Delete all temporary files created for DirectIO write check
     let files: Vec<std::path::PathBuf> = match glob::glob(&std::path::Path::new(diskPath).join(".writable-check-*.tmp").to_string_lossy()) {
-        Ok(paths) => paths.filter_map(|p| p.ok()).collect(),
+        Ok(paths) => paths.filter_map(std::result::Result::ok).collect(),
         Err(_) => Vec::new(),
     };
     for file in files {

@@ -171,13 +171,13 @@ impl MetricValues {
         self.Set(driveWaitingIO, metrics.TotalWaiting as f64, labels);
 
         // Append the api label for the drive API latencies.
-        let mut labels: Vec<String> = labels.iter().map(|s| s.to_string()).collect();
+        let mut labels: Vec<String> = labels.iter().map(std::string::ToString::to_string).collect();
         labels.push("api".to_string());
         labels.push("".to_string());
         let lastIdx = labels.len() - 1;
         for (apiName, latency) in &metrics.LastMinute {
             labels[lastIdx] = "storage.".to_string() + apiName;
-            let l: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
+            let l: Vec<&str> = labels.iter().map(std::string::String::as_str).collect();
             self.Set(driveAPILatencyMicros, latency.Avg().as_micros() as f64, &l);
         }
     }

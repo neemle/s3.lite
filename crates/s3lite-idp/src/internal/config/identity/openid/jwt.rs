@@ -125,7 +125,7 @@ impl Config {
             "ES256", "ES384", "ES512",
             "RS3256", "RS3384", "RS3512",
             "ES3256", "ES3384", "ES3512",
-        ].into_iter().map(|s| s.to_string()).collect();
+        ].into_iter().map(std::string::ToString::to_string).collect();
 
         // The jwt_v4 verifiers take the concrete key type (Go: *rsa.PublicKey / *ecdsa.PublicKey / ed25519.PublicKey
         // behind `any`): the JWKS keys are converted to jwtgo::PublicKey here.
@@ -134,7 +134,7 @@ impl Config {
                 Some(k) => k.to_string(),
                 None => {
                     return Err(anyhow!("Invalid kid value {}",
-                        jwtToken.Header.get("kid").map(|v| v.to_string()).unwrap_or("<nil>".to_string())));
+                        jwtToken.Header.get("kid").map(std::string::ToString::to_string).unwrap_or("<nil>".to_string())));
                 }
             };
             let pubkey = self.pubKeys.get(&kid);

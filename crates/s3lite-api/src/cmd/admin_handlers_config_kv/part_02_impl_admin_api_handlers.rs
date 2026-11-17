@@ -175,7 +175,7 @@ impl adminAPIHandlers {
         let objectAPI = objectAPI.unwrap();
 
         let vars = mux::Vars(r);
-        let count: i32 = match vars.get("count").map(|s| s.as_str()).unwrap_or("").parse::<i32>() {
+        let count: i32 = match vars.get("count").map(std::string::String::as_str).unwrap_or("").parse::<i32>() {
             Ok(c) => c,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, anyhow::Error::from(err)), &r.URL);

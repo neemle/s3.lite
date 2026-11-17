@@ -278,7 +278,7 @@ fn answerPanickedRequest(w: &mut http::ResponseWriterHandle, r: &http::Request, 
     }
     let stack = std::backtrace::Backtrace::force_capture();
     let critical = logger::ErrCritical.to_string();
-    let recStr = rec.downcast_ref::<String>().cloned().or_else(|| rec.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
+    let recStr = rec.downcast_ref::<String>().cloned().or_else(|| rec.downcast_ref::<&str>().map(std::string::ToString::to_string)).unwrap_or_default();
     let label = if recStr == critical { "critical" } else { "panic" };
     logger::Error(&format!("{}: \"{} {}\": {}\n{}", label, r.Method, r.URL, recStr, stack), &[]);
     writeErrorResponse(&r.Context(), w, errorCodes.ToAPIErr(ErrInternalError), &r.URL);

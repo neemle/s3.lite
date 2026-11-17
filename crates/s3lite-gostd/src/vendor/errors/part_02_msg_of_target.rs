@@ -115,5 +115,5 @@ pub fn OwnedErr<T: ErrCopy + ?Sized>(e: &T) -> Error {
 
 /// Same for an optional error: `errs.iter().map(errors::OwnedErrOpt)`.
 pub fn OwnedErrOpt<T: ErrCopy>(e: &Option<T>) -> Option<Error> {
-    e.as_ref().map(|e| e.copy_err())
+    e.as_ref().map(ErrCopy::copy_err)
 }

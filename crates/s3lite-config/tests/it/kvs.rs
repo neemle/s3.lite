@@ -169,7 +169,7 @@ fn get_sub_sys_splits_the_target() {
 
 #[test]
 fn kv_fields_cuts_the_input_at_known_keys() {
-    let keys: Vec<String> = ["endpoint", "auth_token", "comment"].iter().map(|s| s.to_string()).collect();
+    let keys: Vec<String> = ["endpoint", "auth_token", "comment"].iter().map(std::string::ToString::to_string).collect();
     let got = config::kvFields("auth_token=a b endpoint=http://x comment=hi", &keys);
     assert_eq!(got, vec!["auth_token=a b", "endpoint=http://x", "comment=hi"]);
     assert!(config::kvFields("nothing here", &keys).is_empty());

@@ -582,7 +582,7 @@ struct sharedIncoming(std::sync::Arc<std::sync::Mutex<std::pin::Pin<Box<dyn toki
 impl tokio::io::AsyncRead for sharedIncoming {
     fn poll_read(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buf: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
         self.1.store(true, std::sync::atomic::Ordering::SeqCst);
-        let mut g = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let mut g = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         g.as_mut().poll_read(cx, buf)
     }
 }

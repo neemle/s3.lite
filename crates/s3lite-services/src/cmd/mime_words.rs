@@ -162,8 +162,8 @@ fn goStringBytes(s: &str) -> Vec<u8> {
 fn runeLenAt(s: &[u8], i: usize) -> usize {
     let chunk = &s[i..(i + 4).min(s.len())];
     match std::str::from_utf8(chunk) {
-        Ok(st) => st.chars().next().map(|c| c.len_utf8()).unwrap_or(1),
-        Err(e) if e.valid_up_to() > 0 => std::str::from_utf8(&chunk[..e.valid_up_to()]).unwrap().chars().next().map(|c| c.len_utf8()).unwrap_or(1),
+        Ok(st) => st.chars().next().map(char::len_utf8).unwrap_or(1),
+        Err(e) if e.valid_up_to() > 0 => std::str::from_utf8(&chunk[..e.valid_up_to()]).unwrap().chars().next().map(char::len_utf8).unwrap_or(1),
         Err(_) => 1,
     }
 }

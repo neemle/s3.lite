@@ -208,7 +208,7 @@ pub async fn commonAddServiceAccount(
         sp = Some(parsed);
         // Empty service policies mean inheritance, including for expiring keys.
         // Normalize the replication request as well as the local credential.
-        if sp.as_ref().map(|p| p.IsEmpty()).unwrap_or(false) {
+        if sp.as_ref().map(s3lite_services::pkg::policy::Policy::IsEmpty).unwrap_or(false) {
             sp = None;
             createReq.Policy = Vec::new();
         }

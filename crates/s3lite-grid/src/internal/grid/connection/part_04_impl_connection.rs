@@ -113,7 +113,7 @@ impl Connection {
         if let Some(payload) = payload {
             let sz = payload.Msgsize();
             let mut p = msg.Payload.take();
-            if p.as_ref().map(|p| p.capacity()).unwrap_or(0) < sz {
+            if p.as_ref().map(std::vec::Vec::capacity).unwrap_or(0) < sz {
                 if let Some(p) = p.take() {
                     PutByteBuffer(p);
                 }
@@ -151,7 +151,7 @@ impl Connection {
         if let Some(payload) = payload {
             let sz = payload.Msgsize();
             let mut p = msg.Payload.take();
-            if p.as_ref().map(|p| p.capacity()).unwrap_or(0) < sz {
+            if p.as_ref().map(std::vec::Vec::capacity).unwrap_or(0) < sz {
                 if let Some(p) = p.take() {
                     PutByteBuffer(p);
                 }

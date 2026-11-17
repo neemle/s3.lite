@@ -222,7 +222,7 @@ impl xlStorage {
                 checksumInfo.Algorithm,
                 &checksumInfo.Hash, erasure.ShardSize()).await;
 
-            resp.Results[i] = convPartErrToInt(err.as_ref().err().map(|e| crate::vendor::errors::IntoOwnedErr::into_owned_err(e)));
+            resp.Results[i] = convPartErrToInt(err.as_ref().err().map(crate::vendor::errors::IntoOwnedErr::into_owned_err));
 
             // Only log unknown errors
             if resp.Results[i] == checkPartUnknown && !err.as_ref().err().map_or(false, |e| s3lite_errkit::has(e, &StorageError::FileAccessDenied)) {

@@ -356,7 +356,7 @@ impl TargetList {
     pub async fn startSendWorkers(self: Arc<Self>, workerCount: usize) {
         let mut workerCount = workerCount;
         if workerCount == 0 {
-            workerCount = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1); // runtime.GOMAXPROCS(0)
+            workerCount = std::thread::available_parallelism().map(std::num::NonZero::get).unwrap_or(1); // runtime.GOMAXPROCS(0)
         }
         let wk = match workers::New(workerCount as i32) {
             Ok(wk) => Arc::new(wk),

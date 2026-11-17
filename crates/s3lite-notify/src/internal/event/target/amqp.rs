@@ -392,7 +392,7 @@ impl AMQPTarget {
     pub fn Close(&self) -> Result<()> {
         let _ = self.quitCh.cancel(); // close(target.quitCh)
         if let Some(conn) = self.conn.lock().unwrap().as_ref() {
-            return amqpBlock(conn.close(200, "OK".into())).map_err(|e| e.into());
+            return amqpBlock(conn.close(200, "OK".into())).map_err(std::convert::Into::into);
         }
         Ok(())
     }

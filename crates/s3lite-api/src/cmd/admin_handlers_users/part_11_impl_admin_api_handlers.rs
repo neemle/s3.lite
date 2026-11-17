@@ -353,12 +353,12 @@ impl adminAPIHandlers {
                         match self.app.iam.iam_sys.PolicyDBSet(&ctx, u, &pm.Policies, regUser, false).await { Err(err) => {
                             failed.UserPolicies.push(madmin::IAMErrPolicyEntity {
                                 Name: u.clone(),
-                                Policies: pm.Policies.split(",").map(|s| s.to_string()).collect(),
+                                Policies: pm.Policies.split(",").map(std::string::ToString::to_string).collect(),
                                 Error: err,
                                 ..Default::default()
                             });
                         } _ => {
-                            added.UserPolicies.push(HashMap::from([(u.clone(), pm.Policies.split(",").map(|s| s.to_string()).collect::<Vec<String>>())]));
+                            added.UserPolicies.push(HashMap::from([(u.clone(), pm.Policies.split(",").map(std::string::ToString::to_string).collect::<Vec<String>>())]));
                         }}
                     }
                 }
@@ -409,12 +409,12 @@ impl adminAPIHandlers {
                         match self.app.iam.iam_sys.PolicyDBSet(&ctx, g, &pm.Policies, unknownIAMUserType, true).await { Err(err) => {
                             failed.GroupPolicies.push(madmin::IAMErrPolicyEntity {
                                 Name: g.clone(),
-                                Policies: pm.Policies.split(",").map(|s| s.to_string()).collect(),
+                                Policies: pm.Policies.split(",").map(std::string::ToString::to_string).collect(),
                                 Error: err,
                                 ..Default::default()
                             });
                         } _ => {
-                            added.GroupPolicies.push(HashMap::from([(g.clone(), pm.Policies.split(",").map(|s| s.to_string()).collect::<Vec<String>>())]));
+                            added.GroupPolicies.push(HashMap::from([(g.clone(), pm.Policies.split(",").map(std::string::ToString::to_string).collect::<Vec<String>>())]));
                         }}
                     }
                 }
@@ -480,12 +480,12 @@ impl adminAPIHandlers {
                         match self.app.iam.iam_sys.PolicyDBSet(&ctx, u, &pm.Policies, stsUser, false).await { Err(err) => {
                             failed.STSPolicies.push(madmin::IAMErrPolicyEntity {
                                 Name: u.clone(),
-                                Policies: pm.Policies.split(",").map(|s| s.to_string()).collect(),
+                                Policies: pm.Policies.split(",").map(std::string::ToString::to_string).collect(),
                                 Error: err,
                                 ..Default::default()
                             });
                         } _ => {
-                            added.STSPolicies.push(HashMap::from([(u.clone(), pm.Policies.split(",").map(|s| s.to_string()).collect::<Vec<String>>())]));
+                            added.STSPolicies.push(HashMap::from([(u.clone(), pm.Policies.split(",").map(std::string::ToString::to_string).collect::<Vec<String>>())]));
                         }}
                     }
                 }

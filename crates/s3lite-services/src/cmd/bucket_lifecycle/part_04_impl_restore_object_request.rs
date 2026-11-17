@@ -118,7 +118,7 @@ pub fn putRestoreOpts(rreq: &RestoreObjectRequest, objInfo: &ObjectInfo, opts: &
             }
             meta.insert(v.Name.clone(), v.Value.clone());
         }
-        let tags = rreq.OutputLocation.S3.Tagging.as_ref().map(|t| t.String()).unwrap_or_default();
+        let tags = rreq.OutputLocation.S3.Tagging.as_ref().map(s3lite_s3client::tags::Tags::String).unwrap_or_default();
         if tags != "" {
             meta.insert(xhttp::AmzObjectTagging.to_string(), tags);
         }
@@ -159,7 +159,7 @@ pub async fn restoredCopyExpires(ctx: &Ctx, lc: &lifecycle::Lifecycle, lr: lock:
     if !evalActionFromLifecycle(ctx, lc.clone(), lr, rcfg, oi.clone()).await.Action.DeleteRestored() {
         return false;
     }
-    let status = match parseRestoreObjStatus(oi.UserDefined.get(xhttp::AmzRestore).map(|s| s.as_str()).unwrap_or("")) {
+    let status = match parseRestoreObjStatus(oi.UserDefined.get(xhttp::AmzRestore).map(std::string::String::as_str).unwrap_or("")) {
         Ok(s) => s,
         Err(_) => return false,
     };

@@ -295,14 +295,14 @@ impl DeadlineWriter {
             Ok(n)
         })
         .await;
-        self.err = r.as_ref().err().map(|e| e.to_string());
+        self.err = r.as_ref().err().map(std::string::ToString::to_string);
         r
     }
 
     // Close closer interface to close the underlying closer
     pub fn Close(&mut self) -> Result<()> {
         let err = self.WriteCloser.lock().Close();
-        self.err = err.as_ref().err().map(|e| e.to_string());
+        self.err = err.as_ref().err().map(std::string::ToString::to_string);
         if err.is_ok() {
             self.err = Some("we are closed".to_string()); // Avoids any reuse on the Write() side.
         }

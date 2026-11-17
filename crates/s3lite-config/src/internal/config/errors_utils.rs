@@ -144,7 +144,7 @@ pub fn FmtError(introMsg: &str, err: Option<&anyhow::Error>, jsonFlag: bool) -> 
     if uiErr.msg != "" {
         introMsg.push_str(&color::Bold(&uiErr.msg));
     } else {
-        introMsg.push_str(&color::Bold(&err.map(|e| e.to_string()).unwrap_or_default()));
+        introMsg.push_str(&color::Bold(&err.map(std::string::ToString::to_string).unwrap_or_default()));
     }
     renderedTxt.push_str(&color::Red(&introMsg));
     renderedTxt.push_str("\n");

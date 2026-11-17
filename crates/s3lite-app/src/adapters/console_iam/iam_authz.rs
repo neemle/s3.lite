@@ -28,7 +28,7 @@ fn push_unique(m: &mut Permissions, resource: &str, action: &str) {
 /// statement_permissions adds the actions of one Allow statement: admin and kms actions belong to the console
 /// UI, s3 actions to each resource of the statement (all buckets when it names none).
 fn statement_permissions(m: &mut Permissions, st: &policy::Statement) {
-    let resources: Vec<String> = st.Resources.iter().map(|r| r.to_string()).collect();
+    let resources: Vec<String> = st.Resources.iter().map(std::string::ToString::to_string).collect();
     for action in st.Actions.iter() {
         let a = action.as_str();
         if a.starts_with("s3:") && !resources.is_empty() {

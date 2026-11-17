@@ -218,12 +218,12 @@ pub fn WrapError(err: Error, ctx: &[&str]) -> Error {
     match err.downcast::<WrappedError>() {
         Ok(mut w) => {
             // ctx given at the outer level precedes the context from deeper levels.
-            let mut c: Vec<String> = ctx.iter().map(|s| s.to_string()).collect();
+            let mut c: Vec<String> = ctx.iter().map(std::string::ToString::to_string).collect();
             c.extend(w.ctx.drain(..));
             w.ctx = c;
             Error::new(w)
         }
-        Err(err) => Error::new(WrappedError { cause: err, ctx: ctx.iter().map(|s| s.to_string()).collect() }),
+        Err(err) => Error::new(WrappedError { cause: err, ctx: ctx.iter().map(std::string::ToString::to_string).collect() }),
     }
 }
 

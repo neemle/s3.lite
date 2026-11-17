@@ -1,7 +1,7 @@
 use s3lite_kernel::domain::kernel::ellipses::*;
 
 fn seq(v: &[&str]) -> Vec<String> {
-    v.iter().map(|s| s.to_string()).collect()
+    v.iter().map(std::string::ToString::to_string).collect()
 }
 
 #[test]

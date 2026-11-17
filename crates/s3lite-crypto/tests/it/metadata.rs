@@ -69,7 +69,7 @@ fn sse_c_metadata_round_trips_and_accepts_the_legacy_algorithm() {
 
 fn kind(m: &HashMap<String, String>) -> (Option<String>, bool) {
     let (t, encrypted) = IsEncrypted(m);
-    (t.map(|t| t.String()), encrypted)
+    (t.map(s3lite_crypto::internal::crypto::Type::String), encrypted)
 }
 
 fn base_s3() -> HashMap<String, String> {

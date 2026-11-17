@@ -23,7 +23,7 @@ impl DiskMetric {
 
 // Go omitempty on a map: nil and empty are both left out.
 fn opt_map_is_empty<V>(m: &Option<HashMap<String, V>>) -> bool {
-    m.as_ref().map_or(true, |m| m.is_empty())
+    m.as_ref().map_or(true, std::collections::HashMap::is_empty)
 }
 
 // OSMetricsLastMinute holds last minute OS operation stats.

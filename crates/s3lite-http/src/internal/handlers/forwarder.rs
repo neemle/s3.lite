@@ -229,7 +229,7 @@ fn netHTTPView(req: &http::Request<Bytes>) -> crate::vendor::net_http::Request {
         }
     }
     r.Method = req.method().to_string();
-    r.Host = req.uri().authority().map(|a| a.to_string()).unwrap_or_default();
+    r.Host = req.uri().authority().map(std::string::ToString::to_string).unwrap_or_default();
     if let Some(ra) = req.extensions().get::<RemoteAddr>() {
         r.RemoteAddr = ra.0.clone();
     }

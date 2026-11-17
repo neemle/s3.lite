@@ -427,7 +427,7 @@ impl message {
 
     /// Msgsize returns an upper bound estimate of the number of bytes occupied by the serialized message
     pub fn Msgsize(&self) -> usize {
-        1 + vm::Uint64Size + vm::Uint32Size + vm::Uint32Size + vm::Uint8Size + vm::Uint8Size + vm::Uint8Size + vm::BytesPrefixSize + self.Payload.as_ref().map(|p| p.len()).unwrap_or(0)
+        1 + vm::Uint64Size + vm::Uint32Size + vm::Uint32Size + vm::Uint8Size + vm::Uint8Size + vm::Uint8Size + vm::BytesPrefixSize + self.Payload.as_ref().map(std::vec::Vec::len).unwrap_or(0)
     }
 }
 

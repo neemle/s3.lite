@@ -18,7 +18,7 @@ impl message {
                 return Err(anyhow!("read write: {}", err));
             }
         };
-        if self.Payload.as_ref().map(|p| p.len()).unwrap_or(0) == 0 && self.Flags & FlagPayloadIsZero == Flags(0) {
+        if self.Payload.as_ref().map(std::vec::Vec::len).unwrap_or(0) == 0 && self.Flags & FlagPayloadIsZero == Flags(0) {
             if let Some(p) = self.Payload.take() {
                 PutByteBuffer(p);
             }

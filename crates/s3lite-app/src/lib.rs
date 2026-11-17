@@ -24,6 +24,6 @@ pub fn main() {
 }
 
 fn build_runtime() -> tokio::runtime::Runtime {
-    let workers = std::cmp::max(4, std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4));
+    let workers = std::cmp::max(4, std::thread::available_parallelism().map(std::num::NonZero::get).unwrap_or(4));
     tokio::runtime::Builder::new_multi_thread().worker_threads(workers).enable_all().build().expect("tokio runtime")
 }

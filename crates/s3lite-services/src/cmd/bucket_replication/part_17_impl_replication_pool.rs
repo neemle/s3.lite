@@ -279,7 +279,7 @@ impl ReplicationPool {
                 };
                 // A versioned marker lookup returns its metadata with a 405. Only
                 // accept that error with a real, matching marker identity.
-                let validMarker = err.as_ref().map_or(false, |e| isErrMethodNotAllowed(e)) && oi.DeleteMarker &&
+                let validMarker = err.as_ref().map_or(false, isErrMethodNotAllowed) && oi.DeleteMarker &&
                     *vID != "" && oi.VersionID == *vID && !tIsZero(&oi.ModTime) &&
                     oi.Bucket == e.Bucket && oi.Name != "" && oi.Name == decodeDirObject(&e.Object);
                 if err.is_some() && !validMarker || oi.Name == "" {
@@ -356,7 +356,7 @@ pub async fn getCRCMeta(oi: &ObjectInfo, partNum: i32, h: Option<&http::Header>)
             meta.insert(xhttp::AmzChecksumAlgo.to_string(), cktype.String());
             // Without the type the target creates a COMPOSITE multipart
             // upload and rejects the full object CRC on completion.
-            if isMP && cktype.CanMerge() && cs.get(xhttp::AmzChecksumType).map(|s| s.as_str()) == Some(xhttp::AmzChecksumTypeFullObject) {
+            if isMP && cktype.CanMerge() && cs.get(xhttp::AmzChecksumType).map(std::string::String::as_str) == Some(xhttp::AmzChecksumTypeFullObject) {
                 meta.insert(xhttp::AmzChecksumType.to_string(), xhttp::AmzChecksumTypeFullObject.to_string());
             }
         }

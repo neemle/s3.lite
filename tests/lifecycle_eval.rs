@@ -60,7 +60,7 @@ fn versions(vs: &[V]) -> Vec<ObjectInfo> {
 }
 
 fn eval(lc: &Lifecycle, objs: &[ObjectInfo]) -> Vec<Action> {
-    let opts: Vec<ObjectOpts> = objs.iter().map(|o| o.ToLifecycleOpts()).collect();
+    let opts: Vec<ObjectOpts> = objs.iter().map(s3lite_types::cmd::ObjectInfo::ToLifecycleOpts).collect();
     NewEvaluator(lc.clone()).Eval(&opts).expect("eval").iter().map(|e| e.Action).collect()
 }
 

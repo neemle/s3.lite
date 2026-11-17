@@ -28,7 +28,7 @@ pub struct KafkaTarget {
 
 // the settings of the producer: SASL, TLS and compression from the target arguments
 fn producerConfig(args: &KafkaArgs) -> sk::KafkaConfig {
-    let mut cfg = sk::KafkaConfig::new(args.Brokers.iter().map(|b| b.String()).collect());
+    let mut cfg = sk::KafkaConfig::new(args.Brokers.iter().map(s3lite_kernel::domain::kernel::net::Host::String).collect());
     if args.SASL.Enable {
         cfg.sasl = Some(sk::SaslConfig {
             mechanism: sk::SaslMechanism::from_setting(&args.SASL.Mechanism),

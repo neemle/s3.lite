@@ -230,7 +230,7 @@ impl RpcClientHost for TestEnv {
 
     fn cached_auth_token(&self) -> Box<dyn Fn() -> String + Send + Sync> {
         Box::new(|| {
-            if crate::panics::PANIC_IN_TOKEN.with(|p| p.get()) {
+            if crate::panics::PANIC_IN_TOKEN.with(std::cell::Cell::get) {
                 panic!("token function panicked");
             }
             TOKEN.to_string()

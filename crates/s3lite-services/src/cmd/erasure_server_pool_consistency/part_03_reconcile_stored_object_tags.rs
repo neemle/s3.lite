@@ -21,7 +21,7 @@ pub fn reconcileStoredObjectTags(metadata: &mut HashMap<String, String>, storedT
         Ok(stamp) => stamp,
         Err(_) => return,
     };
-    let incoming = time_ParseRFC3339Nano(metadata.get(&key).map(|s| s.as_str()).unwrap_or(""));
+    let incoming = time_ParseRFC3339Nano(metadata.get(&key).map(std::string::String::as_str).unwrap_or(""));
     if incoming.is_err() || !(stamp < *incoming.as_ref().unwrap()) {
         metadata.insert(key, storedTimestamp.to_string());
         metadata.insert(xhttp::AmzObjectTagging.to_string(), storedTags.to_string());
@@ -165,7 +165,7 @@ impl erasureServerPools {
             // the logical version and run once before any deletion; the handler only
             // sweeps metadata's transition state after a successful delete.
             match opts.EvalRetentionBypassFn.clone() { Some(f) => {
-                (f)(logical.clone(), gerr.as_ref().map(|e| e.clone_err())).await?;
+                (f)(logical.clone(), gerr.as_ref().map(super::super::admin_handler_utils::CloneErr::clone_err)).await?;
                 opts.EvalRetentionBypassFn = None;
                 if !opts.Versioned && !opts.DeleteMarker && opts.VersionID == "" {
                     opts.RefuseLockedOverwrite = false;
@@ -175,7 +175,7 @@ impl erasureServerPools {
                 opts.RefuseLockedOverwrite = false;
             }}
             if let Some(f) = &opts.EvalMetadataFn {
-                let (newLogical, decision, err) = (f)(std::mem::take(&mut logical), gerr.as_ref().map(|e| e.clone_err())).await;
+                let (newLogical, decision, err) = (f)(std::mem::take(&mut logical), gerr.as_ref().map(super::super::admin_handler_utils::CloneErr::clone_err)).await;
                 logical = newLogical;
                 if let Some(err) = err {
                     return Err(err);

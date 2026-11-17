@@ -42,7 +42,7 @@ fn action_match_is_a_wildcard_match_of_the_pattern() {
 fn supported_lists_hold_valid_actions() {
     assert!(SupportedActions().contains(&GetObjectAction));
     assert!(SupportedAdminActions().contains(&HealAdminAction));
-    assert!(SupportedAdminActions().iter().all(|a| a.IsValid()));
+    assert!(SupportedAdminActions().iter().all(s3lite_policy::domain::policy::AdminAction::IsValid));
     assert!(supportedKMSActions().contains(&AllKMSActions));
     assert!(supportedKMSActions().iter().all(|a| KMSActionIsValid(a.0)));
     assert!(supportedSTSActions().contains(&AssumeRoleAction));

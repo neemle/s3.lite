@@ -263,7 +263,7 @@ async fn prepare_host(app: App, warnings: &Warnings) {
     }
 
     // runtime.GOMAXPROCS(0) / runtime.NumCPU()
-    let cpuProcs = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
+    let cpuProcs = std::thread::available_parallelism().map(std::num::NonZero::get).unwrap_or(1);
     let maxProcs = cpuProcs;
     if maxProcs < cpuProcs {
         warnings.lock().push(color::YellowBold(&format!("Detected GOMAXPROCS({}) < NumCPU({}); provide all processors to s3.lite for optimal performance",

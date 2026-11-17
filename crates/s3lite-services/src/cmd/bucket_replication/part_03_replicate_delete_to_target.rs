@@ -293,7 +293,7 @@ pub async fn putReplicationOpts(ctx: &Ctx, sc: &str, objInfo: &ObjectInfo) -> Re
             // Set object checksum.
             meta.extend(cs.iter().map(|(k, v)| (k.clone(), v.clone())));
             isMP = mp;
-            if !objInfo.isMultipart() && cs.get(xhttp::AmzChecksumType).map(|s| s.as_str()) == Some(xhttp::AmzChecksumTypeFullObject) {
+            if !objInfo.isMultipart() && cs.get(xhttp::AmzChecksumType).map(std::string::String::as_str) == Some(xhttp::AmzChecksumTypeFullObject) {
                 // For objects where checksum is full object, it will be the same.
                 // Therefore, we use the cheaper PutObject replication.
                 isMP = false;

@@ -559,7 +559,7 @@ impl objectAPIHandlers {
             // Set the correct hex md5sum for the fan-out stream.
             fanOutOpts.MD5Hex = hex::encode(md5w.finalize().as_slice());
 
-            let concurrentSize = std::cmp::min(std::thread::available_parallelism().map_or(1, |n| n.get()), 100);
+            let concurrentSize = std::cmp::min(std::thread::available_parallelism().map_or(1, std::num::NonZero::get), 100);
 
             let mut fanOutResp: Vec<s3c::PutObjectFanOutResponse> = Vec::with_capacity(fanOutEntries.len());
             let mut eventArgsList: Vec<eventArgs> = Vec::with_capacity(fanOutEntries.len());

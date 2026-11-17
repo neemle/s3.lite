@@ -342,7 +342,7 @@ pub fn toAPIErrorCode(ctx: &Ctx, err: impl std::borrow::Borrow<Error>) -> APIErr
     apiErr
 }
 
-pub static noError: LazyLock<APIError> = LazyLock::new(|| APIError::default());
+pub static noError: LazyLock<APIError> = LazyLock::new(APIError::default);
 
 // Is `leaf`, or an error it carries (the payload of an `io::Error`, a `Shared` failure), of type `T`?
 fn isTyped<T: std::error::Error + 'static>(leaf: &(dyn std::error::Error + 'static)) -> bool {

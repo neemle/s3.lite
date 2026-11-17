@@ -80,7 +80,7 @@ impl stsAPIHandlers {
         if !self.app.iam.iam_sys.STSTLSConfig.read().InsecureSkipVerify {
             // Verify whether the client certificate has been issued by a trusted CA.
             let roots = self.app.rt.root_c_as.read().clone();
-            let roots: &[Vec<u8>] = roots.as_deref().map(|v| v.as_slice()).unwrap_or(&[]);
+            let roots: &[Vec<u8>] = roots.as_deref().map(std::vec::Vec::as_slice).unwrap_or(&[]);
             if let Err(err) = s3lite_tlskit::verify_client_chain(roots, &leafDer, &intermediates) {
                 sts_err!(ctx, w, ErrSTSInvalidClientCertificate, err);
                 return;

@@ -14,7 +14,7 @@ pub fn available_memory() -> Option<u64> {
 
 /// Number of logical CPUs usable by the process.
 pub fn logical_cpus() -> usize {
-    std::thread::available_parallelism().map_or(1, |n| n.get())
+    std::thread::available_parallelism().map_or(1, std::num::NonZero::get)
 }
 
 /// 1, 5 and 15 minute load averages.

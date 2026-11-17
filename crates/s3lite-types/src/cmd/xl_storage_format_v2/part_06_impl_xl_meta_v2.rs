@@ -183,7 +183,7 @@ impl xlMetaV2 {
             }
 
             // If asked to save data.
-            let fiDataLen = fi.Data.as_ref().map_or(0, |d| d.len());
+            let fiDataLen = fi.Data.as_ref().map_or(0, std::vec::Vec::len);
             if fiDataLen > 0 || fi.Size == 0 {
                 x.data.replace(&fi.VersionID, fi.Data.as_deref().unwrap_or(&[]));
             }

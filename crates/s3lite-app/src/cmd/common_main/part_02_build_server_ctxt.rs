@@ -300,7 +300,7 @@ pub fn parsEnvEntry(envEntry: &str) -> Result<envKV> {
             ..Default::default()
         });
     }
-    let envTokens: Vec<String> = trimExportPrefix(envEntry).splitn(2, config::EnvSeparator).map(|s| s.to_string()).collect();
+    let envTokens: Vec<String> = trimExportPrefix(envEntry).splitn(2, config::EnvSeparator).map(std::string::ToString::to_string).collect();
     if envTokens.len() != 2 {
         return Err(anyhow!("missing '='"));
     }

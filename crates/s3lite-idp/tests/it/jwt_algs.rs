@@ -31,7 +31,7 @@ fn key_map(jwks: &Value) -> HashMap<String, jwt::PublicKey> {
 
 fn verify(tok: &str, keys: &HashMap<String, jwt::PublicKey>, methods: &[&str]) -> Result<(), String> {
     let mut p = jwt::Parser::default();
-    p.ValidMethods = methods.iter().map(|s| s.to_string()).collect();
+    p.ValidMethods = methods.iter().map(std::string::ToString::to_string).collect();
     let mut claims = jwt::MapClaims::new();
     let r = p.ParseWithClaims(tok, &mut claims, |t: &jwt::Token| {
         let kid = t.Header.get("kid").and_then(|v| v.as_str()).ok_or_else(|| anyhow::anyhow!("Invalid kid value"))?;

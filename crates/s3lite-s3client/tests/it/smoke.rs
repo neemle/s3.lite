@@ -84,7 +84,7 @@ async fn s3_client_smoke() {
     assert_eq!(st.Size, 1000);
     assert_eq!(st.ContentType, "application/x-test");
     assert_eq!(st.ETag, ui.ETag);
-    assert_eq!(st.UserMetadata.get("Foo").map(|s| s.as_str()), Some("bar"), "user metadata: {:?}", st.UserMetadata);
+    assert_eq!(st.UserMetadata.get("Foo").map(std::string::String::as_str), Some("bar"), "user metadata: {:?}", st.UserMetadata);
     let obj = c.GetObject(&ctx, &bucket, "dir/small.bin", Default::default()).await.expect("get");
     assert_eq!(obj.Stat().await.expect("obj stat").Size, 1000);
     assert_eq!(read_all(obj.clone()).await, small);
@@ -167,7 +167,7 @@ async fn s3_client_smoke() {
     let tags = s3lite_s3client::tags::MapToObjectTags(&[("k".to_string(), "v".to_string())].into()).unwrap();
     c.PutObjectTagging(&ctx, &bucket, "dir/small.bin", &tags, Default::default()).await.expect("put tags");
     let t = c.GetObjectTagging(&ctx, &bucket, "dir/small.bin", Default::default()).await.expect("get tags");
-    assert_eq!(t.ToMap().get("k").map(|s| s.as_str()), Some("v"));
+    assert_eq!(t.ToMap().get("k").map(std::string::String::as_str), Some("v"));
     c.RemoveObjectTagging(&ctx, &bucket, "dir/small.bin", Default::default()).await.expect("rm tags");
     // versioning on a bucket of its own (cleanup is best effort: removal of delete markers is a server matter)
     let vb = format!("{}-ver", bucket);

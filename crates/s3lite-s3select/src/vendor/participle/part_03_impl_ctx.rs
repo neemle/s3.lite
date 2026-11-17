@@ -43,20 +43,20 @@ impl<'a> Ctx<'a> {
                 Primary: None,
             });
         }
-        let p = self.attempt(|c| c.p_PrimaryTerm())?;
+        let p = self.attempt(super::part_01_lexer::Ctx::p_PrimaryTerm)?;
         Some(UnaryTerm { Negated: None, Primary: Some(Box::new(p)) })
     }
 
     //   @@ | @@ | @@ | "(" @@ ")" | @@
     pub(super) fn p_PrimaryTerm(&mut self) -> Option<PrimaryTerm> {
-        if let Some(v) = self.attempt(|c| c.p_LitValue()) {
+        if let Some(v) = self.attempt(super::part_01_lexer::Ctx::p_LitValue) {
             return Some(PrimaryTerm { Value: Some(Box::new(v)), ..Default::default() });
         }
-        if let Some(j) = self.attempt(|c| c.p_JSONPath()) {
+        if let Some(j) = self.attempt(super::part_01_lexer::Ctx::p_JSONPath) {
             return Some(PrimaryTerm { JPathExpr: Some(Box::new(j)), ..Default::default() });
         }
         // ListExpr precedes the parenthesised sub-expression in the grammar (and subsumes it).
-        if let Some(l) = self.attempt(|c| c.p_ListExpr()) {
+        if let Some(l) = self.attempt(super::part_01_lexer::Ctx::p_ListExpr) {
             return Some(PrimaryTerm { ListExpr: Some(Box::new(l)), ..Default::default() });
         }
         if let Some(e) = self.attempt(|c| {
@@ -67,34 +67,34 @@ impl<'a> Ctx<'a> {
         }) {
             return Some(PrimaryTerm { SubExpression: Some(Box::new(e)), ..Default::default() });
         }
-        let f = self.attempt(|c| c.p_FuncExpr())?;
+        let f = self.attempt(super::part_01_lexer::Ctx::p_FuncExpr)?;
         Some(PrimaryTerm { FuncCall: Some(Box::new(f)), ..Default::default() })
     }
 
     // ---- functions ---------------------------------------------------------------------------
     pub(super) fn p_FuncExpr(&mut self) -> Option<FuncExpr> {
-        if let Some(f) = self.attempt(|c| c.p_SimpleArgFunc()) {
+        if let Some(f) = self.attempt(super::part_01_lexer::Ctx::p_SimpleArgFunc) {
             return Some(FuncExpr { SFunc: Some(Box::new(f)), ..Default::default() });
         }
-        if let Some(f) = self.attempt(|c| c.p_CountFunc()) {
+        if let Some(f) = self.attempt(super::part_01_lexer::Ctx::p_CountFunc) {
             return Some(FuncExpr { Count: Some(Box::new(f)), ..Default::default() });
         }
-        if let Some(f) = self.attempt(|c| c.p_CastFunc()) {
+        if let Some(f) = self.attempt(super::part_01_lexer::Ctx::p_CastFunc) {
             return Some(FuncExpr { Cast: Some(Box::new(f)), ..Default::default() });
         }
-        if let Some(f) = self.attempt(|c| c.p_SubstringFunc()) {
+        if let Some(f) = self.attempt(super::part_01_lexer::Ctx::p_SubstringFunc) {
             return Some(FuncExpr { Substring: Some(Box::new(f)), ..Default::default() });
         }
-        if let Some(f) = self.attempt(|c| c.p_ExtractFunc()) {
+        if let Some(f) = self.attempt(super::part_01_lexer::Ctx::p_ExtractFunc) {
             return Some(FuncExpr { Extract: Some(Box::new(f)), ..Default::default() });
         }
-        if let Some(f) = self.attempt(|c| c.p_TrimFunc()) {
+        if let Some(f) = self.attempt(super::part_01_lexer::Ctx::p_TrimFunc) {
             return Some(FuncExpr { Trim: Some(Box::new(f)), ..Default::default() });
         }
-        if let Some(f) = self.attempt(|c| c.p_DateAddFunc()) {
+        if let Some(f) = self.attempt(super::part_01_lexer::Ctx::p_DateAddFunc) {
             return Some(FuncExpr { DateAdd: Some(Box::new(f)), ..Default::default() });
         }
-        let f = self.attempt(|c| c.p_DateDiffFunc())?;
+        let f = self.attempt(super::part_01_lexer::Ctx::p_DateDiffFunc)?;
         Some(FuncExpr { DateDiff: Some(Box::new(f)), ..Default::default() })
     }
 
@@ -106,7 +106,7 @@ impl<'a> Ctx<'a> {
         ])?;
         self.lit("(")?;
         let mut args: Vec<Box<Expression>> = Vec::new();
-        if let Some(first) = self.attempt(|c| c.p_Expression()) {
+        if let Some(first) = self.attempt(super::part_01_lexer::Ctx::p_Expression) {
             args.push(Box::new(first));
             loop {
                 let n = self.attempt(|c| {
@@ -128,7 +128,7 @@ impl<'a> Ctx<'a> {
         self.lit("COUNT")?;
         self.lit("(")?;
         let star = self.attempt(|c| c.lit("*")).is_some();
-        let e = self.attempt(|c| c.p_Expression());
+        let e = self.attempt(super::part_01_lexer::Ctx::p_Expression);
         if !star && e.is_none() {
             // non-empty group required
             self.note_fail();
@@ -205,7 +205,7 @@ impl<'a> Ctx<'a> {
         self.lit("(")?;
         let grp = self.attempt(|c| {
             let w = c.lit_any(&["LEADING", "TRAILING", "BOTH"])?;
-            let chars = c.attempt(|c| c.p_PrimaryTerm());
+            let chars = c.attempt(super::part_01_lexer::Ctx::p_PrimaryTerm);
             c.lit("FROM")?;
             Some((w, chars))
         });

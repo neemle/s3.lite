@@ -98,7 +98,7 @@ pub const unwrapErrsDepth: i32 = 3;
 // unwrapErrs upto the point where errors.Unwrap(err) returns nil
 // (returns the message of the leaf error, see onceErr)
 pub fn unwrapErrs(err: &Error) -> String {
-    let chain: Vec<String> = err.chain().map(|c| c.to_string()).collect();
+    let chain: Vec<String> = err.chain().map(std::string::ToString::to_string).collect();
     let mut leafErr: String = String::new();
     // uerr := errors.Unwrap(err)
     let mut idx = 1usize;

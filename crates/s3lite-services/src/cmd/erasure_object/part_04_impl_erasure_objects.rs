@@ -275,7 +275,7 @@ impl erasureObjects {
                     err = Some(e);
                 }
             }
-            if err.is_none() && (fi.InlineData() || fi.Data.as_ref().map(|d| d.len()).unwrap_or(0) > 0) {
+            if err.is_none() && (fi.InlineData() || fi.Data.as_ref().map(std::vec::Vec::len).unwrap_or(0) > 0) {
                 break;
             }
         }

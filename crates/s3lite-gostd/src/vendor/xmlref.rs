@@ -8,5 +8,5 @@ pub fn ref_text(r: &BytesRef<'_>) -> Result<String, String> {
         return Ok(c.to_string());
     }
     let name = r.xml10_content();
-    quick_xml::escape::unescape(&format!("&{name};")).map(|s| s.into_owned()).map_err(|e| e.to_string())
+    quick_xml::escape::unescape(&format!("&{name};")).map(std::borrow::Cow::into_owned).map_err(|e| e.to_string())
 }

@@ -238,7 +238,7 @@ impl Bytes {
             }
             cur => {
                 let mut b;
-                if cur.as_ref().map(|c| c.capacity()).unwrap_or(0) == 0 && val.len() <= maxBufferSize {
+                if cur.as_ref().map(std::vec::Vec::capacity).unwrap_or(0) == 0 && val.len() <= maxBufferSize {
                     b = GetByteBufferCap(val.len());
                 } else {
                     if let Some(c) = cur {

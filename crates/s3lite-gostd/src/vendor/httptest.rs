@@ -56,7 +56,7 @@ impl ResponseRecorder {
                 // Go: len(b)==0 && s=="" -> nothing; else detect content type
             }
         }
-        let n = b.map(|b| b.len()).unwrap_or(s.len());
+        let n = b.map(<[u8]>::len).unwrap_or(s.len());
         if n > 0 {
             // Content-Type sniffing like net/http does on first Write.
             let m = &mut self.HeaderMap;

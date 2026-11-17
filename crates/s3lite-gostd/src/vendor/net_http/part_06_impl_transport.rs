@@ -25,11 +25,11 @@ impl Transport {
 
     /// CloseIdleConnections closes any connections which were previously connected but are now idle.
     pub fn CloseIdleConnections(&self) {
-        *self.client.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        *self.client.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = None;
     }
 
     pub(super) fn reqwest_client(&self) -> Result<reqwest::Client> {
-        let mut g = self.client.lock().unwrap_or_else(|e| e.into_inner());
+        let mut g = self.client.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Some(c) = &*g {
             return Ok(c.clone());
         }

@@ -160,11 +160,11 @@ pub fn Init(goPath: &str, goRoot: &str) {
 
     let filepathSeparator = std::path::MAIN_SEPARATOR.to_string();
 
-    goPathList = goPath.split(pathSeparator).map(|s| s.to_string()).collect();
-    goRootList = goRoot.split(pathSeparator).map(|s| s.to_string()).collect();
+    goPathList = goPath.split(pathSeparator).map(std::string::ToString::to_string).collect();
+    goRootList = goRoot.split(pathSeparator).map(std::string::ToString::to_string).collect();
     // TODO(port): go/build.Default.GOPATH / GOROOT and runtime.GOROOT() approximated via env
-    defaultgoPathList = std::env::var("GOPATH").unwrap_or_default().split(pathSeparator).map(|s| s.to_string()).collect();
-    defaultgoRootList = std::env::var("GOROOT").unwrap_or_default().split(pathSeparator).map(|s| s.to_string()).collect();
+    defaultgoPathList = std::env::var("GOPATH").unwrap_or_default().split(pathSeparator).map(std::string::ToString::to_string).collect();
+    defaultgoRootList = std::env::var("GOROOT").unwrap_or_default().split(pathSeparator).map(std::string::ToString::to_string).collect();
 
     // Add trim string "{GOROOT}/src/" into trimStrings
     let mut ts: Vec<String> = vec![filepath_Join(&std::env::var("GOROOT").unwrap_or_default(), "src") + &filepathSeparator];

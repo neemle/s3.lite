@@ -337,7 +337,7 @@ impl erasureObjects {
                 self.addPartial(bucket, object, versionID);
                 return Err(err);
             }
-            if !errs.iter().any(|err| err.is_some()) {
+            if !errs.iter().any(std::option::Option::is_some) {
                 return Ok(());
             }
             let mut retry = false;

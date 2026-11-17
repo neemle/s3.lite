@@ -194,7 +194,7 @@ pub fn getHistogramMetrics(hist: &prom::HistogramVec, desc: MetricDescription, t
     // Converts the collected metrics into the internal []Metric type
     let mut metrics: Vec<MetricV2> = Vec::new();
     let mut buckets: HashMap<String, Vec<MetricV2>> = HashMap::with_capacity(v2MetricsMaxBuckets);
-    for dtoMetric in prom::Collector::collect(hist).iter().flat_map(|mf| mf.get_metric()) {
+    for dtoMetric in prom::Collector::collect(hist).iter().flat_map(s3lite_promkit::MetricFamily::get_metric) {
         let labels: HashMap<String, String> = dtoMetric
             .get_label()
             .iter()

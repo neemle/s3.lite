@@ -84,7 +84,7 @@ impl mountInfos {
         let msg = "Cross-device mounts detected on path ({}) at following locations {}. Export path should not have any sub-mounts, refusing to start.";
         if crossMounts.len() > 0 {
             // if paths didn't match then we do have cross-device mount.
-            let list = crossMounts.iter().map(|m| m.String()).collect::<Vec<_>>().join(" ");
+            let list = crossMounts.iter().map(super::mountinfo::mountInfo::String).collect::<Vec<_>>().join(" ");
             return Err(anyhow!("Cross-device mounts detected on path ({}) at following locations [{}]. Export path should not have any sub-mounts, refusing to start.", path, list));
         }
         Ok(())
@@ -129,7 +129,7 @@ pub fn parseMountFrom(file: &mut dyn Read) -> Result<mountInfos> {
             Device: fields[0].to_string(),
             Path: fields[1].to_string(),
             FSType: fields[2].to_string(),
-            Options: fields[3].split(',').map(|s| s.to_string()).collect(),
+            Options: fields[3].split(',').map(std::string::ToString::to_string).collect(),
             Freq: fields[4].to_string(),
             Pass: fields[5].to_string(),
         });

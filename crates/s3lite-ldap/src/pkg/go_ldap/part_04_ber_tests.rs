@@ -71,7 +71,7 @@ fn decodingStopsAtMalformedInput() {
     let (top, rest) = decodeElem(&ok).unwrap();
     assert!(rest.is_empty());
     let kids = top.children().unwrap();
-    assert_eq!(kids.iter().map(|k| k.string()).collect::<Vec<_>>(), vec!["a", "b"]);
+    assert_eq!(kids.iter().map(super::Elem::string).collect::<Vec<_>>(), vec!["a", "b"]);
     let mut two = ok.clone();
     two.extend_from_slice(&[0x05, 0x00]);
     let (_, rest) = decodeElem(&two).unwrap();

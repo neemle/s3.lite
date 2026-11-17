@@ -37,7 +37,7 @@ pub struct countUpReader {
 // Max bzip2 concurrency across calls. 50% of GOMAXPROCS.
 // TODO(port): pbzip2.CreateConcurrencyPool((runtime.GOMAXPROCS(0) + 1) / 2) - parallel bzip2 not available; using the bzip2 crate.
 pub static bz2Limiter: std::sync::LazyLock<usize> = std::sync::LazyLock::new(|| {
-    (std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1) + 1) / 2
+    (std::thread::available_parallelism().map(std::num::NonZero::get).unwrap_or(1) + 1) / 2
 });
 
 impl countUpReader {

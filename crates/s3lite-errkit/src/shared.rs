@@ -25,7 +25,7 @@ impl Shared {
 
     /// A copy of the shared failure as an `io::Error` (the kind of the first `io::Error` in the chain, else `Other`).
     pub fn io_error(&self) -> std::io::Error {
-        let kind = find::<anyhow::Error, std::io::Error>(&self.0).map_or(std::io::ErrorKind::Other, |e| e.kind());
+        let kind = find::<anyhow::Error, std::io::Error>(&self.0).map_or(std::io::ErrorKind::Other, std::io::Error::kind);
         std::io::Error::new(kind, self.clone())
     }
 

@@ -177,7 +177,7 @@ pub fn unzip(zip: &[u8]) -> Vec<(String, Vec<u8>)> {
 pub fn walk(dir: &Path) -> Vec<String> {
     fn rec(base: &Path, cur: &Path, out: &mut Vec<String>) {
         let mut ents: Vec<_> = std::fs::read_dir(cur).unwrap().map(|e| e.unwrap()).collect();
-        ents.sort_by_key(|e| e.file_name());
+        ents.sort_by_key(std::fs::DirEntry::file_name);
         for e in ents {
             let p = e.path();
             if p.is_dir() {

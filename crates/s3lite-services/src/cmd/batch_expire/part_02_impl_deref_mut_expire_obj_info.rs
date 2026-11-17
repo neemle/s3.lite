@@ -106,7 +106,7 @@ impl BatchJobExpire {
             Box::pin(async move {
                 // A delete marker reads as MethodNotAllowed; any other error,
                 // including a missing version, stops the delete.
-                let marker = gerr.as_ref().map(|e| isErrMethodNotAllowed(e)).unwrap_or(false) && (goi.DeleteMarker || !goi.VersionPurgeStatus.Empty());
+                let marker = gerr.as_ref().map(isErrMethodNotAllowed).unwrap_or(false) && (goi.DeleteMarker || !goi.VersionPurgeStatus.Empty());
                 if let Some(gerr) = gerr {
                     if !marker {
                         return Err(gerr);

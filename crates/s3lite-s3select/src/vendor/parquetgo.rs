@@ -111,7 +111,7 @@ impl Value {
             Value::Float64(v) => Some(Arc::new(*v)),
             Value::Bytes(v) => Some(Arc::new(String::from_utf8_lossy(v).into_owned())),
             Value::Array(vs) => {
-                let a: Vec<sql::any> = vs.iter().map(|v| v.to_any()).collect();
+                let a: Vec<sql::any> = vs.iter().map(Value::to_any).collect();
                 Some(Arc::new(a))
             }
             Value::Map(kv) => {

@@ -36,7 +36,7 @@ fn read_inline_object(drives: &[PathBuf], rel: &str) -> Option<Vec<u8>> {
         x.Load(&read(&p)).ok()?;
         let fi = x.ToFileInfo(".minio.sys", rel, "", false, true).ok()?;
         let vid = if fi.VersionID.is_empty() { "null".to_string() } else { fi.VersionID.clone() };
-        let inline = x.data.find(&vid).map(|b| b.to_vec());
+        let inline = x.data.find(&vid).map(<[u8]>::to_vec);
         found.push((fi, inline));
     }
     if found.is_empty() {

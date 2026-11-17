@@ -145,7 +145,7 @@ impl adminAPIHandlers {
         }
 
         let vars = mux::Vars(r);
-        let profiles: Vec<String> = vars.get("profilerType").cloned().unwrap_or_default().split(',').map(|s| s.to_string()).collect();
+        let profiles: Vec<String> = vars.get("profilerType").cloned().unwrap_or_default().split(',').map(std::string::ToString::to_string).collect();
         let thisAddr = match xnet::ParseHost(&self.app.rt.local_node_name.read()) {
             Ok(a) => a,
             Err(err) => {
@@ -237,7 +237,7 @@ impl adminAPIHandlers {
             return;
         }
         let profileStr = r.Form.Get("profilerType");
-        let profiles: Vec<String> = profileStr.split(',').map(|s| s.to_string()).collect();
+        let profiles: Vec<String> = profileStr.split(',').map(std::string::ToString::to_string).collect();
         let mut duration = Duration::from_secs(60);
         let dstr = r.Form.Get("duration");
         if dstr != "" {

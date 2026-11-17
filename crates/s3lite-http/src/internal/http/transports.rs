@@ -606,7 +606,7 @@ fn transportError(e: hyper_util::client::legacy::Error, method: &http::Method, u
         }
         msg.push_str(&c.to_string());
         if kind.is_none() {
-            kind = c.downcast_ref::<std::io::Error>().map(|i| i.kind());
+            kind = c.downcast_ref::<std::io::Error>().map(std::io::Error::kind);
         }
         cur = c.source();
     }
@@ -621,7 +621,7 @@ fn transportError(e: hyper_util::client::legacy::Error, method: &http::Method, u
 
 impl Transport {
     fn pool(&self) -> Result<Arc<poolInner>> {
-        let mut g = self.pool.0.lock().unwrap_or_else(|e| e.into_inner());
+        let mut g = self.pool.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Some(p) = &*g {
             return Ok(p.clone());
         }

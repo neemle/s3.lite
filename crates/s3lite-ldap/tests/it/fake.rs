@@ -47,7 +47,7 @@ impl Filter {
             0x87 => Filter::Present(e.text()),
             0xa8 => Filter::Approx(pair(&k).0, pair(&k).1),
             0xa9 => {
-                let get = |t: u8| k.iter().find(|x| x.tag == t).map(|x| x.text()).unwrap_or_default();
+                let get = |t: u8| k.iter().find(|x| x.tag == t).map(super::ber::El::text).unwrap_or_default();
                 Filter::Ext(get(0x81), get(0x82), get(0x83), k.iter().any(|x| x.tag == 0x84 && x.content == [0xff]))
             }
             t => panic!("fake server: unknown filter tag {:#x}", t),
@@ -92,7 +92,7 @@ fn substr_match(v: &str, parts: &[(u8, String)]) -> bool {
 
 impl std::fmt::Display for Filter {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let list = |fs: &[Filter]| fs.iter().map(|x| x.to_string()).collect::<String>();
+        let list = |fs: &[Filter]| fs.iter().map(std::string::ToString::to_string).collect::<String>();
         match self {
             Filter::And(x) => write!(f, "(&{})", list(x)),
             Filter::Or(x) => write!(f, "(|{})", list(x)),
@@ -179,7 +179,7 @@ pub fn decode_req(frame: &[u8]) -> Req {
             time: ok[4].int(),
             types_only: ok[5].content == [0xff],
             filter: Filter::decode(&ok[6]),
-            attrs: ok[7].kids().iter().map(|a| a.text()).collect(),
+            attrs: ok[7].kids().iter().map(super::ber::El::text).collect(),
         },
         0x77 => Op::Extended { oid: ok[0].text() },
         t => Op::Other(t),
@@ -241,7 +241,7 @@ pub struct Entry {
 
 impl Entry {
     pub fn new(dn: &str, attrs: &[(&str, &[&str])]) -> Entry {
-        Entry { dn: dn.to_string(), attrs: attrs.iter().map(|(n, v)| (n.to_string(), v.iter().map(|x| x.to_string()).collect())).collect() }
+        Entry { dn: dn.to_string(), attrs: attrs.iter().map(|(n, v)| (n.to_string(), v.iter().map(std::string::ToString::to_string).collect())).collect() }
     }
     pub fn values(&self, name: &str) -> Vec<String> {
         self.attrs.iter().filter(|(n, _)| n.eq_ignore_ascii_case(name)).flat_map(|(_, v)| v.clone()).collect()
@@ -339,7 +339,7 @@ fn select<'a>(e: &'a Entry, attrs: &[String]) -> Vec<(&'a str, Vec<&'a str>)> {
     e.attrs
         .iter()
         .filter(|(n, _)| want_all || attrs.iter().any(|a| a.eq_ignore_ascii_case(n)))
-        .map(|(n, v)| (n.as_str(), v.iter().map(|x| x.as_str()).collect()))
+        .map(|(n, v)| (n.as_str(), v.iter().map(std::string::String::as_str).collect()))
         .collect()
 }
 

@@ -385,7 +385,7 @@ fn cpus(addr: &str) -> CPUs {
                 ModelName: g("model name"),
                 Mhz: g("cpu MHz").parse().unwrap_or(0.0),
                 CacheSize: cache,
-                Flags: g("flags").split_whitespace().map(|x| x.to_string()).collect(),
+                Flags: g("flags").split_whitespace().map(std::string::ToString::to_string).collect(),
                 Microcode: g("microcode"),
                 Cores: 1,
                 ..Default::default()
@@ -427,7 +427,7 @@ fn os_info(addr: &str) -> OSInfo {
     };
     let uptime = rd("/proc/uptime").split_whitespace().next().and_then(|x| x.parse::<f64>().ok()).unwrap_or(0.0) as u64;
     let boot = std::fs::read_to_string(p("/proc/stat")).unwrap_or_default().lines().find(|l| l.starts_with("btime ")).and_then(|l| l[6..].trim().parse::<u64>().ok()).unwrap_or(0);
-    let procs = std::fs::read_dir(p("/proc")).map(|d| d.filter_map(|e| e.ok()).filter(|e| e.file_name().to_string_lossy().bytes().all(|b| b.is_ascii_digit())).count() as u64).unwrap_or(0);
+    let procs = std::fs::read_dir(p("/proc")).map(|d| d.filter_map(std::result::Result::ok).filter(|e| e.file_name().to_string_lossy().bytes().all(|b| b.is_ascii_digit())).count() as u64).unwrap_or(0);
     let mut uts: libc::utsname = unsafe { std::mem::zeroed() };
     let arch = if unsafe { libc::uname(&mut uts) } == 0 { unsafe { std::ffi::CStr::from_ptr(uts.machine.as_ptr()) }.to_string_lossy().to_string() } else { String::new() };
     let (vsys, vrole) = if std::path::Path::new(&p("/.dockerenv")).exists() { ("docker", "guest") } else { ("", "") };

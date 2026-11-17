@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 
 fn group(members: &[&str]) -> GroupInfo {
-    GroupInfo { Version: 1, Status: statusEnabled.to_string(), Members: members.iter().map(|m| m.to_string()).collect(), ..Default::default() }
+    GroupInfo { Version: 1, Status: statusEnabled.to_string(), Members: members.iter().map(std::string::ToString::to_string).collect(), ..Default::default() }
 }
 
 fn user(access: &str) -> UserIdentity {
@@ -23,7 +23,7 @@ fn user(access: &str) -> UserIdentity {
 }
 
 fn member_groups(c: &iamCache, member: &str) -> Vec<String> {
-    let mut v = c.iamUserGroupMemberships.get(member).map(|s| s.ToSlice()).unwrap_or_default();
+    let mut v = c.iamUserGroupMemberships.get(member).map(s3lite_s3client::set::StringSet::ToSlice).unwrap_or_default();
     v.sort();
     v
 }

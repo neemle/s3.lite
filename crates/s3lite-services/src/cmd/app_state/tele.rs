@@ -13,22 +13,22 @@ s3lite_state::state_struct! {
     /// Trace bus, request statistics, metric collectors, profiler, bootstrap tracer.
     pub struct TeleState {
         /// Was `static globalBootstrapTracer`.
-        pub bootstrap_tracer: LazyLock<bootstrapTracer> = LazyLock::new(|| bootstrapTracer::default());
+        pub bootstrap_tracer: LazyLock<bootstrapTracer> = LazyLock::new(bootstrapTracer::default);
         /// Global bucket network and API statistics
         /// Was `static globalBucketConnStats`.
-        pub bucket_conn_stats: LazyLock<Arc<bucketConnStats>> = LazyLock::new(|| newBucketConnStats());
+        pub bucket_conn_stats: LazyLock<Arc<bucketConnStats>> = LazyLock::new(newBucketConnStats);
         /// Was `static globalBucketHTTPStats`.
-        pub bucket_http_stats: LazyLock<Arc<bucketHTTPStats>> = LazyLock::new(|| newBucketHTTPStats());
+        pub bucket_http_stats: LazyLock<Arc<bucketHTTPStats>> = LazyLock::new(newBucketHTTPStats);
         /// Global server's network statistics
         /// Was `static globalConnStats`.
-        pub conn_stats: LazyLock<Arc<connStats>> = LazyLock::new(|| newConnStats());
+        pub conn_stats: LazyLock<Arc<connStats>> = LazyLock::new(newConnStats);
         /// global console system to send console logs to
         /// registered listeners
         /// Was `static globalConsoleSys`.
         pub console_sys: Svc<HTTPConsoleLoggerSys> = Svc::new();
         /// Global HTTP request statistics
         /// Was `static globalHTTPStats`.
-        pub http_stats: LazyLock<Arc<HTTPStats>> = LazyLock::new(|| newHTTPStats());
+        pub http_stats: LazyLock<Arc<HTTPStats>> = LazyLock::new(newHTTPStats);
         /// global Trace system to send HTTP request/response
         /// and Storage/OS calls info to registered listeners.
         /// Was `static globalTrace`.

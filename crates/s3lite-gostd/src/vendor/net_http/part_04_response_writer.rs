@@ -223,11 +223,11 @@ impl ResponseWriterHandle {
     }
 
     pub fn invalidate(&self) {
-        *self.inner.ptr.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        *self.inner.ptr.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = None;
     }
 
     pub(super) fn raw(&self) -> &mut dyn ResponseWriter {
-        let p = self.inner.ptr.lock().unwrap_or_else(|e| e.into_inner()).expect("http.ResponseWriter used after its handler returned");
+        let p = self.inner.ptr.lock().unwrap_or_else(std::sync::PoisonError::into_inner).expect("http.ResponseWriter used after its handler returned");
         // SAFETY: see HandleInner.
         unsafe { &mut *p }
     }
@@ -414,7 +414,7 @@ impl HandlerFunc {
 
     /// Name returns the recorded handler name ("" if none).
     pub fn Name(&self) -> String {
-        self.name.as_ref().map(|s| s.to_string()).unwrap_or_default()
+        self.name.as_ref().map(std::string::ToString::to_string).unwrap_or_default()
     }
 
     /// ServeHTTP calls f(w, r). The returned future may be awaited, or simply dropped to run the handler synchronously.

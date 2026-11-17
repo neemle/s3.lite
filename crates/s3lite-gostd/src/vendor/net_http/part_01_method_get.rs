@@ -272,7 +272,7 @@ pub fn ParseTime(text: &str) -> Result<Timestamp> {
 pub fn DetectContentType(data: &[u8]) -> String {
     let d = &data[..data.len().min(512)];
     let t = d.iter().position(|b| !matches!(b, b'\t' | b'\n' | 0x0c | b'\r' | b' ')).map(|i| &d[i..]).unwrap_or(&[]);
-    let lower: Vec<u8> = t.iter().take(16).map(|b| b.to_ascii_lowercase()).collect();
+    let lower: Vec<u8> = t.iter().take(16).map(u8::to_ascii_lowercase).collect();
     if lower.starts_with(b"<!doctype html") || lower.starts_with(b"<html") || lower.starts_with(b"<head") || lower.starts_with(b"<body") {
         return "text/html; charset=utf-8".to_string();
     }

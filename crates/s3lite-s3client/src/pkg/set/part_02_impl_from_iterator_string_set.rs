@@ -6,7 +6,7 @@ use super::*;
 
 impl<'a> FromIterator<&'a str> for StringSet {
     fn from_iter<I: IntoIterator<Item = &'a str>>(iter: I) -> Self {
-        StringSet(iter.into_iter().map(|s| s.to_string()).collect())
+        StringSet(iter.into_iter().map(std::string::ToString::to_string).collect())
     }
 }
 

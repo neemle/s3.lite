@@ -37,18 +37,18 @@ fn env_for(triples: &[(&str, &str, &str)]) -> crate::common::Env {
 }
 
 fn ids(l: &TargetList) -> Vec<String> {
-    let mut v: Vec<String> = l.List().iter().map(|i| i.String()).collect();
+    let mut v: Vec<String> = l.List().iter().map(s3lite_notify::internal::event::TargetID::String).collect();
     v.sort();
     v
 }
 
 #[test]
 fn the_default_key_value_sets_cover_every_notify_sub_system() {
-    let mut have: Vec<&str> = notify::DefaultNotificationKVS.keys().map(|s| s.as_str()).collect();
+    let mut have: Vec<&str> = notify::DefaultNotificationKVS.keys().map(std::string::String::as_str).collect();
     have.sort();
     let mut want: Vec<String> = config::NotifySubSystems.ToSlice();
     want.sort();
-    assert_eq!(have, want.iter().map(|s| s.as_str()).collect::<Vec<_>>());
+    assert_eq!(have, want.iter().map(std::string::String::as_str).collect::<Vec<_>>());
     assert_eq!(have.len(), 10);
     for (name, kvs) in notify::DefaultNotificationKVS.iter() {
         let (enable, found) = kvs.Lookup(config::Enable);

@@ -182,7 +182,7 @@ pub fn goErrType(e: &anyhow::Error) -> String {
 
 // goDialError - net.OpError text of a failed dial ("dial tcp host:port: connect: connection refused").
 pub fn goDialError(addr: &str, e: anyhow::Error) -> anyhow::Error {
-    let kind = match e.downcast_ref::<std::io::Error>().map(|i| i.kind()) {
+    let kind = match e.downcast_ref::<std::io::Error>().map(std::io::Error::kind) {
         Some(k) => k,
         None => return e,
     };

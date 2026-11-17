@@ -259,7 +259,7 @@ pub fn getSTSLDAPTrustedProxySourceIP(iam: &IamState, r: &Request) -> String {
         return realIP;
     }
 
-    let forwarded: Vec<String> = r.Header.Get("X-Forwarded-For").split(",").map(|s| s.to_string()).collect();
+    let forwarded: Vec<String> = r.Header.Get("X-Forwarded-For").split(",").map(std::string::ToString::to_string).collect();
     for i in (0..forwarded.len()).rev() {
         let ip = getSTSLDAPLoginCanonicalIP(&forwarded[i]);
         if ip == "" || iam.iam_sys.LDAPConfig.read().IsSTSTrustedProxy(&ip) {

@@ -138,7 +138,7 @@ async fn signed_decodes_the_aws_example_for_every_buffer_size() {
 #[tokio::test]
 async fn signed_many_odd_sized_chunks_and_the_empty_body() {
     let parts: Vec<Vec<u8>> = [1usize, 2, 3, 100, 4095, 4096, 70000].iter().map(|n| payload(*n)).collect();
-    let refs: Vec<&[u8]> = parts.iter().map(|p| p.as_slice()).collect();
+    let refs: Vec<&[u8]> = parts.iter().map(std::vec::Vec::as_slice).collect();
     let want: Vec<u8> = parts.concat();
     for size in SIZES {
         let (got, err) = drain(&mut signed_reader(signed_body(&refs), None), size).await;
@@ -217,7 +217,7 @@ async fn signed_malformed_framing() {
 #[tokio::test]
 async fn unsigned_decodes_for_every_buffer_size() {
     let parts: Vec<Vec<u8>> = [1usize, 5, 4096, 70000, 3].iter().map(|n| payload(*n)).collect();
-    let refs: Vec<&[u8]> = parts.iter().map(|p| p.as_slice()).collect();
+    let refs: Vec<&[u8]> = parts.iter().map(std::vec::Vec::as_slice).collect();
     let want = parts.concat();
     for size in SIZES {
         let mut wire = unsigned_body(&refs);

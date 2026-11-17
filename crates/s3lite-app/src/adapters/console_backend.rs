@@ -14,7 +14,7 @@ pub use s3lite_console::shims::consoleapi::*;
 
 /// NewObjectLayerBackend adapts the global object layer and the root credentials to the console's backend port.
 pub fn NewObjectLayerBackend(app: App, env: Arc<dyn ConsoleEnv>) -> Arc<dyn ConsoleBackend> {
-    let objects: console_objects::ObjectLayerFn = Arc::new(|| newObjectLayerFn());
+    let objects: console_objects::ObjectLayerFn = Arc::new(newObjectLayerFn);
     let creds: console_objects::CredsFn = Arc::new(|| {
         let c = app.iam.active_cred.read();
         (c.AccessKey.clone(), c.SecretKey.clone())

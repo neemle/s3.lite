@@ -18,7 +18,7 @@ fn ssec_headers(key: &[u8], md5_of: &[u8]) -> Header {
 }
 
 fn kind(h: Header) -> Option<String> {
-    IsRequested(&h).0.map(|t| t.String())
+    IsRequested(&h).0.map(s3lite_crypto::internal::crypto::Type::String)
 }
 
 #[test]

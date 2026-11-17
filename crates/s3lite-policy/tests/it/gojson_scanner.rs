@@ -18,7 +18,7 @@ fn scanner_builds_a_tree_with_input_ranges() {
     assert_eq!(members.len(), 3, "duplicate keys are kept in order");
     assert_eq!(members[0].0, "a");
     let K::Arr(items) = &members[0].1.k else { panic!("array expected") };
-    let kinds: Vec<&str> = items.iter().map(|i| i.kind()).collect();
+    let kinds: Vec<&str> = items.iter().map(s3lite_policy::domain::policy::Node::kind).collect();
     assert_eq!(kinds, ["number", "number", "number", "bool", "null", "string"]);
     assert_eq!(items[1].k, K::Num("2.5e3".into()));
     assert_eq!(items[2].k, K::Num("-0".into()));

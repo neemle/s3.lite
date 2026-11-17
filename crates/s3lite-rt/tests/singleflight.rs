@@ -60,7 +60,7 @@ async fn a_dropped_first_caller_hands_the_work_to_a_waiting_caller() {
     let group = Arc::new(Group::<&'static str>::new());
     let first = {
         let group = group.clone();
-        tokio::spawn(async move { group.work("k", || std::future::pending::<&'static str>()).await })
+        tokio::spawn(async move { group.work("k", std::future::pending::<&'static str>).await })
     };
     tokio::time::sleep(Duration::from_millis(50)).await;
     let second = {
@@ -79,7 +79,7 @@ async fn a_dropped_only_caller_does_not_leave_a_stale_entry() {
     let group = Arc::new(Group::<u8>::new());
     let first = {
         let group = group.clone();
-        tokio::spawn(async move { group.work("k", || std::future::pending::<u8>()).await })
+        tokio::spawn(async move { group.work("k", std::future::pending::<u8>).await })
     };
     tokio::time::sleep(Duration::from_millis(50)).await;
     first.abort();

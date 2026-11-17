@@ -237,7 +237,7 @@ pub fn LookupConfig(kvs: &config::KVS) -> Result<Config> {
     if corsList == "" {
         corsAllowOrigin = vec!["*".to_string()]; // defaults to '*'
     } else {
-        corsAllowOrigin = corsList.split(',').map(|s| s.to_string()).collect();
+        corsAllowOrigin = corsList.split(',').map(std::string::ToString::to_string).collect();
         if corsAllowOrigin.iter().any(|s| s == "") {
             return Err(anyhow!("invalid cors value"));
         }

@@ -125,7 +125,7 @@ impl ReplicationStats {
         let r = self;
         let mut q = r.qCache.RWMutex.write();
         {
-            let v = q.bucketStats.entry(bucket.to_string()).or_insert_with(|| newInQueueStats());
+            let v = q.bucketStats.entry(bucket.to_string()).or_insert_with(newInQueueStats);
             v.nowBytes.fetch_add(sz, Ordering::SeqCst);
             v.nowCount.fetch_add(1, Ordering::SeqCst);
         }
@@ -137,7 +137,7 @@ impl ReplicationStats {
         let r = self;
         let mut q = r.qCache.RWMutex.write();
         {
-            let v = q.bucketStats.entry(bucket.to_string()).or_insert_with(|| newInQueueStats());
+            let v = q.bucketStats.entry(bucket.to_string()).or_insert_with(newInQueueStats);
             v.nowBytes.fetch_add(-1 * sz, Ordering::SeqCst);
             v.nowCount.fetch_add(-1, Ordering::SeqCst);
         }

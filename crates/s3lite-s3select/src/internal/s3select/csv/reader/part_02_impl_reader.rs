@@ -142,7 +142,7 @@ impl Reader {
         }
 
         // Create queue
-        let gomaxprocs = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
+        let gomaxprocs = std::thread::available_parallelism().map(std::num::NonZero::get).unwrap_or(1);
         let (queueTx, queueRx) = bounded::<Arc<queueItem>>(gomaxprocs);
         let (inputTx, inputRx) = bounded::<Arc<queueItem>>(gomaxprocs);
         r.queue = Some(queueRx);
@@ -195,7 +195,7 @@ impl Reader {
             std::thread::spawn(move || {
                 while let Ok(in_) = inputRx.recv() {
                     let mut input = in_.input.lock().take();
-                    if input.as_ref().map(|v| v.len()).unwrap_or(0) == 0 {
+                    if input.as_ref().map(std::vec::Vec::len).unwrap_or(0) == 0 {
                         if let Some(mut v) = input {
                             // Return empty pooled buffers as well. This happens on
                             // oversized line errors where parsing is intentionally skipped.

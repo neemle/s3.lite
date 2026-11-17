@@ -139,7 +139,7 @@ pub async fn scheduleReplication(ctx: &Ctx, oi: ObjectInfo, o: Arc<dyn ObjectLay
     let repl = &app().repl;
     let tgtStatuses = replicationStatusesMap(&oi.ReplicationStatusInternal);
     let purgeStatuses = versionPurgeStatusesMap(&oi.VersionPurgeStatusInternal);
-    let tm = parseRFC3339Nano(oi.UserDefined.get(&format!("{}{}", ReservedMetadataPrefixLower, ReplicationTimestamp)).map(|s| s.as_str()).unwrap_or("")).unwrap_or_default();
+    let tm = parseRFC3339Nano(oi.UserDefined.get(&format!("{}{}", ReservedMetadataPrefixLower, ReplicationTimestamp)).map(std::string::String::as_str).unwrap_or("")).unwrap_or_default();
     let mut rstate = oi.ReplicationState();
     rstate.ReplicateDecisionStr = dsc.String();
     let asz = oi.GetActualSize().unwrap_or_default();
@@ -269,7 +269,7 @@ pub async fn readTaggingProxyTargets(ctx: &Ctx, bucket: &str, object: &str, opts
         if tgt.tags.is_none() {
             tgt.tags = tags::MapToObjectTags(&HashMap::new()).ok();
         }
-        let code = authorizeTaggingProxy(ctx, r, action, &opts.VersionID, &tgt.tags.as_ref().map(|t| t.String()).unwrap_or_default(), None).await;
+        let code = authorizeTaggingProxy(ctx, r, action, &opts.VersionID, &tgt.tags.as_ref().map(s3lite_s3client::tags::Tags::String).unwrap_or_default(), None).await;
         if code != ErrNone {
             return (Vec::new(), proxyResult::default(), code);
         }

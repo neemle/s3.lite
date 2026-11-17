@@ -191,7 +191,7 @@ async fn find_cache_returns_a_status_none_cache_unless_asked_to_create() {
     {
         let g = b.mu.read();
         assert!(g.caches.contains_key("id1"));
-        assert_eq!(g.cachesRoot.get("dir/").map(|v| v.as_slice()), Some(&["id1".to_string()][..]));
+        assert_eq!(g.cachesRoot.get("dir/").map(std::vec::Vec::as_slice), Some(&["id1".to_string()][..]));
         assert!(g.updated, "the index is dirty");
     }
 

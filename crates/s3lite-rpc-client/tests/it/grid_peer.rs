@@ -53,7 +53,7 @@ async fn sends(
 
     let got = log.lock().unwrap();
     assert_eq!(got.len(), 1, "one call is one request");
-    let keys = got[0].0.as_ref().map_or(0, |m| m.len());
+    let keys = got[0].0.as_ref().map_or(0, std::collections::HashMap::len);
     assert_eq!(keys, want.len(), "no key beyond {want:?}: {:?}", got[0].0);
     for (k, v) in want {
         assert_eq!(got[0].Get(k), *v, "key {k}");

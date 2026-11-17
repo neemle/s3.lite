@@ -61,7 +61,7 @@ impl ShardCoder {
             return Err(ShardError::ShortData);
         }
         let per_shard = data.len().div_ceil(self.data);
-        let mut out: Vec<Vec<u8>> = data.chunks(per_shard).map(|c| c.to_vec()).collect();
+        let mut out: Vec<Vec<u8>> = data.chunks(per_shard).map(<[u8]>::to_vec).collect();
         out.resize_with(self.total, Vec::new);
         for s in out.iter_mut() {
             s.resize(per_shard, 0);

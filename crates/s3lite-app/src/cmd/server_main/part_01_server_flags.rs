@@ -101,7 +101,7 @@ pub fn serverCmdArgs(ctx: &StartArgs) -> Vec<String> {
         }
         return ctx.dirs.clone();
     }
-    v.split_whitespace().map(|s| s.to_string()).collect()
+    v.split_whitespace().map(std::string::ToString::to_string).collect()
 }
 
 pub fn configCommonToSrvCtx(cf: config::ServerConfigCommon, ctxt: &mut serverCtxt) {

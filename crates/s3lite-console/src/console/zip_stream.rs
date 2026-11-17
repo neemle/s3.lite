@@ -155,7 +155,7 @@ mod tests {
     fn writes_a_zip_that_inflates_back() {
         let mut z = ZipWriter::new();
         let mut buf = Vec::new();
-        let payload: Vec<u8> = (0..100_000u32).flat_map(|i| i.to_le_bytes()).collect();
+        let payload: Vec<u8> = (0..100_000u32).flat_map(u32::to_le_bytes).collect();
         buf.extend_from_slice(&z.start_entry("a/b.bin"));
         for chunk in payload.chunks(7777) {
             buf.extend_from_slice(&z.write(chunk));

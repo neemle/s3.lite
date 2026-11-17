@@ -236,7 +236,7 @@ impl peerRESTServer {
         }
 
         let vars = mux::Vars(r);
-        let profiles: Vec<&str> = vars.get(peerRESTProfiler).map(|s| s.as_str()).unwrap_or("").split(",").collect();
+        let profiles: Vec<&str> = vars.get(peerRESTProfiler).map(std::string::String::as_str).unwrap_or("").split(",").collect();
         if profiles.len() == 0 {
             self.writeErrorResponse(w, &anyhow!("profiler name is missing"));
             return;

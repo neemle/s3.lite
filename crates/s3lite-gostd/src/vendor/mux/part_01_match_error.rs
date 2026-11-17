@@ -92,7 +92,7 @@ impl IntoStrList for &String {
 }
 impl IntoStrList for &[&str] {
     fn into_strs(self) -> Vec<String> {
-        self.iter().map(|s| s.to_string()).collect()
+        self.iter().map(std::string::ToString::to_string).collect()
     }
 }
 impl IntoStrList for &[String] {
@@ -102,7 +102,7 @@ impl IntoStrList for &[String] {
 }
 impl<const N: usize> IntoStrList for &[&str; N] {
     fn into_strs(self) -> Vec<String> {
-        self.iter().map(|s| s.to_string()).collect()
+        self.iter().map(std::string::ToString::to_string).collect()
     }
 }
 impl<const N: usize> IntoStrList for &[String; N] {
@@ -112,12 +112,12 @@ impl<const N: usize> IntoStrList for &[String; N] {
 }
 impl<const N: usize> IntoStrList for [&str; N] {
     fn into_strs(self) -> Vec<String> {
-        self.iter().map(|s| s.to_string()).collect()
+        self.iter().map(std::string::ToString::to_string).collect()
     }
 }
 impl IntoStrList for &Vec<&str> {
     fn into_strs(self) -> Vec<String> {
-        self.iter().map(|s| s.to_string()).collect()
+        self.iter().map(std::string::ToString::to_string).collect()
     }
 }
 impl IntoStrList for &Vec<String> {
@@ -127,7 +127,7 @@ impl IntoStrList for &Vec<String> {
 }
 impl IntoStrList for Vec<&str> {
     fn into_strs(self) -> Vec<String> {
-        self.iter().map(|s| s.to_string()).collect()
+        self.iter().map(std::string::ToString::to_string).collect()
     }
 }
 impl IntoStrList for Vec<String> {
