@@ -46,6 +46,11 @@ impl RestReq {
         self.query.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone()).unwrap_or_default()
     }
 
+    /// All values of a query parameter, in request order.
+    pub fn form_values(&self, key: &str) -> Vec<String> {
+        self.query.iter().filter(|(k, _)| k == key).map(|(_, v)| v.clone()).collect()
+    }
+
     pub fn has_form(&self, key: &str) -> bool {
         self.query.iter().any(|(k, _)| k == key)
     }

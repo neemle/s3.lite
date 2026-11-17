@@ -7,6 +7,7 @@
 
 pub mod admin;
 pub mod admin_stream;
+pub mod admin_iam;
 pub mod guard;
 pub mod keepalive;
 pub mod reply;
@@ -16,6 +17,7 @@ pub mod trace;
 
 pub use admin::{AdminCall, AdminErr, AdminResult, native, native_checked};
 pub use admin_stream::{Frame, StreamKind, StreamOut, chunk_frames, json_line, ok_json_line, pump, stream_reply};
+pub use admin_iam::parent_or_self;
 pub use guard::bad_path_layer;
 pub use keepalive::{KeepAlive, keepalive_response};
 pub use reply::{PeerErr, StorageErr, bytes_reply, empty_reply, gob_reply, json_error, set_header, status_reply};
