@@ -28,7 +28,7 @@ pub(crate) fn log(call: &Call, headers: &HeaderMap, ended: &Ended) {
         StartTime: ended.started,
         TTFB: ended.ttfb,
     };
-    logger::AuditLogWith(&call.context(), Some(&writer), Some(&call.shim), claims, &[], Some(info));
+    logger::AuditLogWith(&call.context(), Some(&writer), Some(&call.shim), (claims, &[]), Some(info));
 }
 
 /// The response as the entry reads it: its headers (the request id among them) and its status.
