@@ -107,6 +107,22 @@ pub fn ReadInt64Bytes(b: &[u8]) -> Result<(i64, &[u8])> {
         return Ok(((l as i8) as i64, &b[1..]));
     }
     match l {
+        0xd0..=0xd3 => read_int_item(b, l),
+        0xcc..=0xcf => {
+            let (u, rest) = read_uint_item(b, l)?;
+            if u > i64::MAX as u64 {
+                return Err(Error::new(IntOverflow { Value: u as i64, FailedBitsize: 64 }));
+            }
+            Ok((u as i64, rest))
+        }
+        _ => Err(typeErr(Type::IntType, l)),
+    }
+}
+
+/// The signed integer item (int8..int64, marker `l` in 0xd0..=0xd3) at the start of 'b' and the bytes after it.
+#[inline]
+fn read_int_item(b: &[u8], l: u8) -> Result<(i64, &[u8])> {
+    match l {
         0xd0 => {
             need(b, 2)?;
             Ok(((b[1] as i8) as i64, &b[2..]))
@@ -119,31 +135,33 @@ pub fn ReadInt64Bytes(b: &[u8]) -> Result<(i64, &[u8])> {
             need(b, 5)?;
             Ok(((be32(&b[1..]) as i32) as i64, &b[5..]))
         }
-        0xd3 => {
+        _ => {
             need(b, 9)?;
             Ok((be64(&b[1..]) as i64, &b[9..]))
         }
+    }
+}
+
+/// The unsigned integer item (uint8..uint64, marker `l` in 0xcc..=0xcf) at the start of 'b' and the bytes after it.
+#[inline]
+fn read_uint_item(b: &[u8], l: u8) -> Result<(u64, &[u8])> {
+    match l {
         0xcc => {
             need(b, 2)?;
-            Ok((b[1] as i64, &b[2..]))
+            Ok((b[1] as u64, &b[2..]))
         }
         0xcd => {
             need(b, 3)?;
-            Ok((be16(&b[1..]) as i64, &b[3..]))
+            Ok((be16(&b[1..]) as u64, &b[3..]))
         }
         0xce => {
             need(b, 5)?;
-            Ok((be32(&b[1..]) as i64, &b[5..]))
+            Ok((be32(&b[1..]) as u64, &b[5..]))
         }
-        0xcf => {
+        _ => {
             need(b, 9)?;
-            let u = be64(&b[1..]);
-            if u > i64::MAX as u64 {
-                return Err(Error::new(IntOverflow { Value: u as i64, FailedBitsize: 64 }));
-            }
-            Ok((u as i64, &b[9..]))
+            Ok((be64(&b[1..]), &b[9..]))
         }
-        _ => Err(typeErr(Type::IntType, l)),
     }
 }
 
@@ -183,22 +201,7 @@ pub fn ReadUint64Bytes(b: &[u8]) -> Result<(u64, &[u8])> {
         return Ok((l as u64, &b[1..]));
     }
     match l {
-        0xcc => {
-            need(b, 2)?;
-            Ok((b[1] as u64, &b[2..]))
-        }
-        0xcd => {
-            need(b, 3)?;
-            Ok((be16(&b[1..]) as u64, &b[3..]))
-        }
-        0xce => {
-            need(b, 5)?;
-            Ok((be32(&b[1..]) as u64, &b[5..]))
-        }
-        0xcf => {
-            need(b, 9)?;
-            Ok((be64(&b[1..]), &b[9..]))
-        }
+        0xcc..=0xcf => read_uint_item(b, l),
         0xd0..=0xd3 => {
             let (i, rest) = ReadInt64Bytes(b)?;
             if i < 0 {
@@ -311,18 +314,12 @@ pub(super) fn skip_depth(b: &[u8], depth: usize) -> Result<&[u8]> {
     match l {
         0x00..=0x7f | 0xe0..=0xff | 0xc0 | 0xc2 | 0xc3 => Ok(&b[1..]),
         0x80..=0x8f | 0xde | 0xdf => {
-            let (n, mut rest) = ReadMapHeaderBytes(b)?;
-            for _ in 0..(n as u64 * 2) {
-                rest = skip_depth(rest, depth + 1)?;
-            }
-            Ok(rest)
+            let (n, rest) = ReadMapHeaderBytes(b)?;
+            skip_items(rest, n as u64 * 2, depth)
         }
         0x90..=0x9f | 0xdc | 0xdd => {
-            let (n, mut rest) = ReadArrayHeaderBytes(b)?;
-            for _ in 0..n {
-                rest = skip_depth(rest, depth + 1)?;
-            }
-            Ok(rest)
+            let (n, rest) = ReadArrayHeaderBytes(b)?;
+            skip_items(rest, n as u64, depth)
         }
         0xa0..=0xbf | 0xd9..=0xdb => {
             let (sz, rest) = read_str_header(b, false)?;
@@ -332,15 +329,41 @@ pub(super) fn skip_depth(b: &[u8], depth: usize) -> Result<&[u8]> {
             let (sz, rest) = read_bin_header(b)?;
             skip_n(rest, sz)
         }
-        0xca | 0xce | 0xd2 => skip_n(b, 5),
-        0xcb | 0xcf | 0xd3 => skip_n(b, 9),
-        0xcc | 0xd0 => skip_n(b, 2),
-        0xcd | 0xd1 => skip_n(b, 3),
-        0xd4 => skip_n(b, 3),
-        0xd5 => skip_n(b, 4),
-        0xd6 => skip_n(b, 6),
-        0xd7 => skip_n(b, 10),
-        0xd8 => skip_n(b, 18),
+        0xc7..=0xc9 => skip_ext(b, l),
+        _ => match fixed_item_len(l) {
+            Some(n) => skip_n(b, n),
+            None => Err(anyhow!("msgp: unknown prefix byte 0x{l:02x}")),
+        },
+    }
+}
+
+/// Skips `count` objects.
+fn skip_items(mut rest: &[u8], count: u64, depth: usize) -> Result<&[u8]> {
+    for _ in 0..count {
+        rest = skip_depth(rest, depth + 1)?;
+    }
+    Ok(rest)
+}
+
+/// The size of the items that have a fixed size (marker included): numbers and the fixext types.
+#[inline]
+fn fixed_item_len(marker: u8) -> Option<usize> {
+    match marker {
+        0xcc | 0xd0 => Some(2),
+        0xcd | 0xd1 | 0xd4 => Some(3),
+        0xd5 => Some(4),
+        0xca | 0xce | 0xd2 => Some(5),
+        0xd6 => Some(6),
+        0xcb | 0xcf | 0xd3 => Some(9),
+        0xd7 => Some(10),
+        0xd8 => Some(18),
+        _ => None,
+    }
+}
+
+/// Skips an ext item with an 8, 16 or 32 bit length (markers 0xc7..=0xc9).
+fn skip_ext(b: &[u8], marker: u8) -> Result<&[u8]> {
+    match marker {
         0xc7 => {
             need(b, 3)?;
             skip_n(b, 3 + b[1] as usize)
@@ -349,11 +372,10 @@ pub(super) fn skip_depth(b: &[u8], depth: usize) -> Result<&[u8]> {
             need(b, 4)?;
             skip_n(b, 4 + be16(&b[1..]) as usize)
         }
-        0xc9 => {
+        _ => {
             need(b, 6)?;
             skip_n(b, 6 + be32(&b[1..]) as usize)
         }
-        _ => Err(anyhow!("msgp: unknown prefix byte 0x{l:02x}")),
     }
 }
 

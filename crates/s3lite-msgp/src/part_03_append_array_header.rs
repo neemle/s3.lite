@@ -16,22 +16,30 @@ pub fn AppendArrayHeader(mut b: Vec<u8>, sz: u32) -> Vec<u8> {
     b
 }
 
-pub fn AppendInt64(mut b: Vec<u8>, i: i64) -> Vec<u8> {
+pub fn AppendInt64(b: Vec<u8>, i: i64) -> Vec<u8> {
     if i >= 0 {
-        if i <= i8::MAX as i64 {
-            b.push(i as u8);
-        } else if i <= i16::MAX as i64 {
-            b.push(0xd1);
-            b.extend_from_slice(&(i as i16).to_be_bytes());
-        } else if i <= i32::MAX as i64 {
-            b.push(0xd2);
-            b.extend_from_slice(&(i as i32).to_be_bytes());
-        } else {
-            b.push(0xd3);
-            b.extend_from_slice(&i.to_be_bytes());
-        }
-        return b;
+        return append_non_negative_int(b, i);
     }
+    append_negative_int(b, i)
+}
+
+fn append_non_negative_int(mut b: Vec<u8>, i: i64) -> Vec<u8> {
+    if i <= i8::MAX as i64 {
+        b.push(i as u8);
+    } else if i <= i16::MAX as i64 {
+        b.push(0xd1);
+        b.extend_from_slice(&(i as i16).to_be_bytes());
+    } else if i <= i32::MAX as i64 {
+        b.push(0xd2);
+        b.extend_from_slice(&(i as i32).to_be_bytes());
+    } else {
+        b.push(0xd3);
+        b.extend_from_slice(&i.to_be_bytes());
+    }
+    b
+}
+
+fn append_negative_int(mut b: Vec<u8>, i: i64) -> Vec<u8> {
     if i >= -32 {
         b.push(i as i8 as u8);
     } else if i >= i8::MIN as i64 {

@@ -46,34 +46,44 @@ impl Reader {
                     self.pos += used;
                     return Ok(v);
                 }
-                Err(e) if e.is::<ShortBytes>() => {
-                    let empty = self.buf.len() == self.pos;
-                    if !self.more()? {
-                        return if empty { Err(anyhow!("EOF")) } else { Err(unexpected_eof()) };
-                    }
-                }
+                Err(e) if e.is::<ShortBytes>() => self.refill_after_short()?,
                 Err(e) => return Err(e),
             }
         }
     }
 
+    /// Reads more input after an item was cut short: EOF when nothing was left, an unexpected EOF when part of the item was.
+    fn refill_after_short(&mut self) -> Result<()> {
+        let empty = self.buf.len() == self.pos;
+        if self.more()? {
+            return Ok(());
+        }
+        if empty { Err(anyhow!("EOF")) } else { Err(unexpected_eof()) }
+    }
+
     /// NextType returns the next object type to be decoded.
     pub fn NextType(&mut self) -> Result<Type> {
         loop {
-            if self.pos < self.buf.len() {
-                let t = NextType(&self.buf[self.pos..]);
-                if t == Type::TimeType {
-                    // need the full ext header to know; try to buffer a bit more
-                    if self.buf.len() - self.pos < 3 && self.more()? {
-                        continue;
-                    }
-                }
+            if let Some(t) = self.peek_type()? {
                 return Ok(t);
             }
+        }
+    }
+
+    /// The type of the next buffered object; `None` when more input has been buffered first (EOF when there is none).
+    fn peek_type(&mut self) -> Result<Option<Type>> {
+        if self.pos >= self.buf.len() {
             if !self.more()? {
                 return Err(anyhow!("EOF"));
             }
+            return Ok(None);
         }
+        let t = NextType(&self.buf[self.pos..]);
+        // a time: need the full ext header to know; try to buffer a bit more
+        if t == Type::TimeType && self.buf.len() - self.pos < 3 && self.more()? {
+            return Ok(None);
+        }
+        Ok(Some(t))
     }
 
     pub fn IsNil(&mut self) -> bool {
