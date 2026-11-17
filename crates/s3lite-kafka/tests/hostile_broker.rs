@@ -18,7 +18,7 @@ async fn broker(len: i32, sent: usize) -> String {
         let mut req = vec![0u8; i32::from_be_bytes(n) as usize];
         let _ = s.read_exact(&mut req).await;
         let mut out = len.to_be_bytes().to_vec();
-        out.extend(std::iter::repeat(0u8).take(sent));
+        out.extend(std::iter::repeat_n(0u8, sent));
         let _ = s.write_all(&out).await;
         tokio::time::sleep(Duration::from_millis(300)).await;
     });
