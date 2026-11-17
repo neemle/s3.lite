@@ -257,7 +257,7 @@ impl Manager {
         if err.chain().any(|e| s3lite_errkit::find::<_, std::io::Error>(&e).map(|io| wsutil::IsEOF(io) || io.kind() == std::io::ErrorKind::UnexpectedEof).unwrap_or(false)) {
             return;
         }
-        gridLogOnceIf(ctx, crate::internal::ioutil::OwnedError(&err), remoteAddr);
+        gridLogOnceIf(ctx, &err, remoteAddr);
         let resp = connectResp { ID: *self.ID.as_bytes(), Accepted: false, RejectedReason: err.to_string() };
         if let Ok(b) = resp.MarshalMsg(Vec::new()) {
             let msg = message { Op: OpConnectResponse, Payload: Some(b), ..Default::default() };

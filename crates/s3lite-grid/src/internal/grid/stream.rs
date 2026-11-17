@@ -4,6 +4,7 @@ use s3lite_ctx::Ctx;
 use super::*;
 use crate::prelude::*;
 
+use s3lite_errkit::Shared;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
@@ -67,15 +68,14 @@ impl Stream {
     // apply backpressure or await channel sends without blocking a runtime thread).
     pub async fn ResultsAsync<Fut: std::future::Future<Output = Result<()>>>(&mut self, mut next: impl FnMut(Vec<u8>) -> Fut) -> Result<()> {
         let mut done = false;
-        let mut err: Option<Error> = None;
-        let res: Result<()> = async {
+        let res: std::result::Result<(), Shared> = async {
             let mut doneCh = true; // doneCh := s.ctx.Done(); set to nil after EOF
             loop {
                 tokio::select! {
                     _ = self.ctx.cancelled(), if doneCh => {
                         let e = self.Cause();
                         if !s3lite_errkit::has(&e, &StreamError::StreamEof) {
-                            return Err(e);
+                            return Err(Shared::new(e));
                         }
                         // Fall through to be sure we have returned all responses.
                         doneCh = false;
@@ -88,32 +88,29 @@ impl Stream {
                             }
                             Some(r) => r,
                         };
-                        if let Some(rerr) = resp.Err {
-                            if let Some(cancel) = &self.cancel { cancel.cancel_with_cause(Some(crate::internal::ioutil::OwnedError(&rerr))); }
-                            return Err(rerr);
-                        }
-                        let e = next(resp.Msg.unwrap_or_default()).await;
-                        if let Err(e) = e {
-                            if let Some(cancel) = &self.cancel { cancel.cancel_with_cause(Some(crate::internal::ioutil::OwnedError(&e))); }
-                            return Err(e);
+                        let failure = match resp.Err {
+                            Some(rerr) => Some(rerr),
+                            None => next(resp.Msg.unwrap_or_default()).await.err(),
+                        };
+                        if let Some(failure) = failure {
+                            let shared = Shared::new(failure);
+                            if let Some(cancel) = &self.cancel { cancel.cancel_with_cause(Some(shared.error())); }
+                            return Err(shared);
                         }
                     }
                 }
             }
         }.await;
         // defer func()
-        if let Err(e) = &res {
-            err = Some(crate::internal::ioutil::OwnedError(e));
-        }
         if let Some(cancel) = &self.cancel {
-            cancel.cancel_with_cause(err);
+            cancel.cancel_with_cause(res.as_ref().err().map(Shared::error));
         }
 
         if !done {
             // Drain channel.
             while let Some(_) = self.responses.recv().await {}
         }
-        res
+        res.map_err(|shared| shared.error())
     }
 
     // Done will return a channel that will be closed when the stream is done.
