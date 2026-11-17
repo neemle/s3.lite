@@ -219,7 +219,7 @@ pub fn newXLStorageDiskIDCheck(storage: Arc<xlStorage>, healthCheck: bool) -> Ar
     if xl.healthCheck {
         let x = xl.clone();
         let c = xl.diskCtx.clone();
-        spawn_supervised("monitor disk writable", c.to_token().clone(), move || x.clone().monitorDiskWritable(c.clone()));
+        spawn_supervised("monitor disk writable", c.to_token(), move || x.clone().monitorDiskWritable(c.clone()));
     }
     xl
 }

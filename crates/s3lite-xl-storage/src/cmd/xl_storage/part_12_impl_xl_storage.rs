@@ -86,7 +86,7 @@ impl xlStorage {
         }
 
         // Nothing to delete
-        if foundDirs.len() == 0 {
+        if foundDirs.is_empty() {
             return Ok(());
         }
 

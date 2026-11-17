@@ -212,7 +212,7 @@ impl xlStorage {
                 let g = s.RLock();
                 g.formatData.clone()
             };
-            if formatData.len() > 0 {
+            if !formatData.is_empty() {
                 return Ok(formatData);
             }
         }
@@ -290,15 +290,12 @@ impl xlStorage {
             return Err(StorageError::IsNotRegular.into());
         }
 
-        let verifier = match verifier {
-            None => {
-                n = fsops::read_at(&file, buffer, offset as u64)?;
-                if n == 0 && !buffer.is_empty() {
-                    return Err(std::io::Error::from(std::io::ErrorKind::UnexpectedEof).into());
-                }
-                return Ok(n as i64);
+        let Some(verifier) = verifier else {
+            n = fsops::read_at(&file, buffer, offset as u64)?;
+            if n == 0 && !buffer.is_empty() {
+                return Err(std::io::Error::from(std::io::ErrorKind::UnexpectedEof).into());
             }
-            Some(v) => v,
+            return Ok(n as i64);
         };
 
         let mut h = verifier.algorithm.New();

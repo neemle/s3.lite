@@ -171,10 +171,7 @@ pub fn getValidPath(host: &dyn XlStorageHost, path: &str) -> Result<String> {
 // Make Erasure backend meta volumes.
 pub async fn makeFormatErasureMetaVolumes(disk: Option<&xlStorage>) -> Result<()> {
     // TODO(port): Go takes the StorageAPI interface; only xlStorage is passed here.
-    let disk = match disk {
-        None => return Err(StorageError::DiskNotFound.into()),
-        Some(d) => d,
-    };
+    let Some(disk) = disk else { return Err(StorageError::DiskNotFound.into()) };
     let sys = &disk.sys;
     let volumes: Vec<String> = vec![
         sys.trash().to_string(), // creates <sys>/tmp as well as <sys>/tmp/.trash

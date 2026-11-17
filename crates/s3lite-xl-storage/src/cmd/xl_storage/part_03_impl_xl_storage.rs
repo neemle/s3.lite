@@ -39,22 +39,14 @@ impl xlStorage {
     pub fn getDeleteAttribute(&self) -> u64 {
         let s = self;
         let attr = "user.total_deletes";
-        let buf = match xattr::get(&s.formatFile, attr) {
-            Ok(Some(b)) => b,
-            // We start off with '0' if we can read the attributes
-            Ok(None) | Err(_) => return 0,
-        };
+        let Ok(Some(buf)) = xattr::get(&s.formatFile, attr) else { return 0 };
         u64::from_le_bytes(buf[..8].try_into().unwrap())
     }
 
     pub fn getWriteAttribute(&self) -> u64 {
         let s = self;
         let attr = "user.total_writes";
-        let buf = match xattr::get(&s.formatFile, attr) {
-            Ok(Some(b)) => b,
-            // We start off with '0' if we can read the attributes
-            Ok(None) | Err(_) => return 0,
-        };
+        let Ok(Some(buf)) = xattr::get(&s.formatFile, attr) else { return 0 };
 
         u64::from_le_bytes(buf[..8].try_into().unwrap())
     }

@@ -9,17 +9,11 @@ pub fn isDirEmpty(host: &dyn XlStorageHost, dirname: &str, legacy: bool) -> bool
     if legacy {
         // On filesystems such as btrfs, nfs this is not true, so fallback
         // to performing readdir() instead.
-        let entries = match readDirN(host, dirname, 1) {
-            Ok(entries) => entries,
-            Err(_) => return false,
-        };
-        return entries.len() == 0;
+        let Ok(entries) = readDirN(host, dirname, 1) else { return false };
+        return entries.is_empty();
     }
     use std::os::unix::fs::MetadataExt;
-    let stat = match std::fs::metadata(dirname) {
-        Ok(stat) => stat,
-        Err(_) => return false,
-    };
+    let Ok(stat) = std::fs::metadata(dirname) else { return false };
     // stat.Mode&syscall.S_IFMT == syscall.S_IFDIR && stat.Nlink == 2
     stat.mode() & (libc::S_IFMT as u32) == (libc::S_IFDIR as u32) && stat.nlink() == 2
 }

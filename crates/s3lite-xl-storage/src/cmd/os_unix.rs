@@ -30,7 +30,7 @@ fn readDirent(fd: i32, buf: &mut [u8]) -> Result<isize> {
 
 pub fn access(_host: &dyn XlStorageHost, name: &str) -> Result<()> {
     // unix.Access(name, unix.F_OK)
-    let cname = std::ffi::CString::new(name).map_err(|e| anyhow!("{}", e))?;
+    let cname = std::ffi::CString::new(name).map_err(|e| anyhow!("{e}"))?;
     let rc = unsafe { libc::access(cname.as_ptr(), libc::F_OK) };
     if rc != 0 {
         return Err(lastErrno().context(format!("lstat {name}")));
@@ -43,7 +43,7 @@ pub fn openFileWithFD(host: &dyn XlStorageHost, name: &str, flag: i32, perm: Fil
     // NOTE: Go's `defer updateOSMetrics(..)(err)` evaluates err at the defer statement (nil).
     let metric = if flag & writeMode == writeMode { osMetricOpenFileWFd } else { osMetricOpenFileRFd };
     let _defer = scopeguard::guard(updateOSMetrics(host, metric, &[name]), |f: OsCallDone| f(None));
-    let cname = std::ffi::CString::new(name).map_err(|e| anyhow!("{}", e))?;
+    let cname = std::ffi::CString::new(name).map_err(|e| anyhow!("{e}"))?;
     let fd = unsafe { libc::open(cname.as_ptr(), flag | libc::O_CLOEXEC, perm.0 as libc::c_uint) };
     if fd < 0 {
         let e = lastErrno();
@@ -233,7 +233,7 @@ pub fn readDirFn(host: &dyn XlStorageHost, dirPath: &str, mut f: impl FnMut(Stri
         }
         let (consumed, name, mut typ) = parseDirEnt(&buf[boff..nbuf as usize])?;
         boff += consumed;
-        if name.len() == 0 || name == b"." || name == b".." {
+        if name.is_empty() || name == b"." || name == b".." {
             continue;
         }
 
@@ -330,7 +330,7 @@ pub fn readDirWithOpts(host: &dyn XlStorageHost, dirPath: &str, opts: readDirOpt
         }
         let (consumed, name, mut typ) = parseDirEnt(&buf[boff..nbuf as usize])?;
         boff += consumed;
-        if name.len() == 0 || name == b"." || name == b".." {
+        if name.is_empty() || name == b"." || name == b".." {
             continue;
         }
 

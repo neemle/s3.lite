@@ -48,7 +48,7 @@ pub(super) fn newXLStorageInner(s: &mut xlStorage, ep: &Endpoint, cleanUp: bool)
     }
 
     // We stagger listings only on HDDs.
-    if info.Rotational.is_none() || info.Rotational == Some(true) {
+    if info.Rotational.is_none_or(|r| r) {
         s.rotational = true;
         s.walkMu = Some(Arc::new(tokio::sync::Mutex::new(())));
         s.walkReadMu = Some(Arc::new(tokio::sync::Mutex::new(())));
@@ -89,7 +89,7 @@ pub(super) fn newXLStorageInner(s: &mut xlStorage, ep: &Endpoint, cleanUp: bool)
     // Create all necessary bucket folders if possible.
     s3lite_rt::block_on(makeFormatErasureMetaVolumes(Some(&*s)))?;
 
-    if s.RWMutex.get_mut().formatData.len() > 0 {
+    if !s.RWMutex.get_mut().formatData.is_empty() {
         let mut format: diskFormat = match serde_json::from_slice(&s.RWMutex.get_mut().formatData) {
             Ok(f) => f,
             Err(_) => return Err(StorageError::CorruptedFormat.into()),
@@ -139,7 +139,7 @@ pub(super) fn newXLStorageDiskInfoCache(s: &Arc<xlStorage>) -> Result<()> {
             dcinfo.Used = di.Used;
             dcinfo.UsedInodes = di.Files - di.Ffree;
             dcinfo.FreeInodes = di.Ffree;
-            dcinfo.FSType = di.FSType.clone();
+            dcinfo.FSType = di.FSType;
             if root {
                 return Err(StorageError::DriveIsRoot.into());
             }
@@ -265,13 +265,13 @@ impl xlStorage {
             Err(err) => {
                 let err: Error = err.into();
                 if !osIsNotExist(&err) {
-                    internalLogIf(&GlobalContext, Some(&anyhow!("unable to read {}: {}", healingFile, err)), &[]);
+                    internalLogIf(&GlobalContext, Some(&anyhow!("unable to read {healingFile}: {err}")), &[]);
                 }
                 return None;
             }
         };
-        if b.len() == 0 {
-            internalLogIf(&GlobalContext, Some(&anyhow!("{} is empty", healingFile)), &[]);
+        if b.is_empty() {
+            internalLogIf(&GlobalContext, Some(&anyhow!("{healingFile} is empty")), &[]);
             // 'healing.bin' might be truncated
             return None;
         }
@@ -329,7 +329,7 @@ impl xlStorage {
         let buf = match readXLMetaNoData(&mut f, stat.len() as i64) {
             Ok(b) => b,
             Err(err) => {
-                return Err(anyhow!("{} -> {}", err, itemPath));
+                return Err(anyhow!("{err} -> {itemPath}"));
             }
         };
         Ok((buf, modTime(&stat)))

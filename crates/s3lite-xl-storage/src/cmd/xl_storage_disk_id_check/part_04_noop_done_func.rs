@@ -215,7 +215,7 @@ impl xlStorageDiskIDCheck {
                                 let err = s3lite_errkit::Shared::new(err);
                                 let fe = osErrToFileErr(Some(err.error()));
                                 if fe.is_some_and(|e| e.to_string() == StorageError::FaultyDisk.to_string()) {
-                                    goOffline(anyhow!("unable to write: {}", err), Duration::ZERO);
+                                    goOffline(anyhow!("unable to write: {err}"), Duration::ZERO);
                                 }
                                 dcancel.cancel();
                                 return;
@@ -226,7 +226,7 @@ impl xlStorageDiskIDCheck {
                                     let err = s3lite_errkit::Shared::new(err);
                                     let fe = osErrToFileErr(Some(err.error()));
                                     if fe.is_some_and(|e| e.to_string() == StorageError::FaultyDisk.to_string()) {
-                                        goOffline(anyhow!("unable to read: {}", err), Duration::ZERO);
+                                        goOffline(anyhow!("unable to read: {err}"), Duration::ZERO);
                                     }
                                     dcancel.cancel();
                                     return;
@@ -260,7 +260,7 @@ impl xlStorageDiskIDCheck {
         }
         let id = p.storage.GetDiskID()?;
         if id != wantID {
-            return Err(anyhow!("disk ID {} does not match. disk reports {}", wantID, id));
+            return Err(anyhow!("disk ID {wantID} does not match. disk reports {id}"));
         }
         Ok(())
     }
@@ -272,14 +272,11 @@ impl xlStorageDiskIDCheck {
 /// that is not io.EOF.
 pub fn diskHealthCheckOK(ctx: &Ctx, err: Option<&Error>) -> bool {
     // Check if context has a disk health check.
-    let tracker = match ctx.value::<Arc<healthDiskCtxValue>>() {
-        Some(t) => t,
-        None => {
-            // No tracker, return
-            return err.is_none() || s3lite_errkit::is_stream_end(err.unwrap());
-        }
+    let Some(tracker) = ctx.value::<Arc<healthDiskCtxValue>>() else {
+        // No tracker, return
+        return err.is_none_or(s3lite_errkit::is_stream_end);
     };
-    if err.is_none() || s3lite_errkit::is_stream_end(err.unwrap()) {
+    if err.is_none_or(s3lite_errkit::is_stream_end) {
         tracker.logSuccess();
         return true;
     }
@@ -298,9 +295,8 @@ pub struct diskHealthWrapper {
 impl std::io::Read for diskHealthWrapper {
     fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
         let d = self;
-        let r = match d.r.as_mut() {
-            Some(r) => r,
-            None => return Err(std::io::Error::new(std::io::ErrorKind::Other, "diskHealthWrapper: Read with no reader")),
+        let Some(r) = d.r.as_mut() else {
+            return Err(std::io::Error::new(std::io::ErrorKind::Other, "diskHealthWrapper: Read with no reader"));
         };
         let res = r.read(p);
         // err == nil || err == io.EOF && n > 0 (Rust: Ok(0) is EOF)
@@ -315,9 +311,8 @@ impl std::io::Read for diskHealthWrapper {
 impl std::io::Write for diskHealthWrapper {
     fn write(&mut self, p: &[u8]) -> std::io::Result<usize> {
         let d = self;
-        let w = match d.w.as_mut() {
-            Some(w) => w,
-            None => return Err(std::io::Error::new(std::io::ErrorKind::Other, "diskHealthWrapper: Write with no writer")),
+        let Some(w) = d.w.as_mut() else {
+            return Err(std::io::Error::new(std::io::ErrorKind::Other, "diskHealthWrapper: Write with no writer"));
         };
         let res = w.write(p);
         if let Ok(n) = res
@@ -341,12 +336,9 @@ impl std::io::Write for diskHealthWrapper {
 /// otherwise buffered operations may return false health checks.
 pub fn diskHealthReader(ctx: &Ctx, r: Box<dyn std::io::Read + Send>) -> Box<dyn std::io::Read + Send> {
     // Check if context has a disk health check.
-    let tracker = match ctx.value::<Arc<healthDiskCtxValue>>() {
-        Some(t) => t,
-        None => {
-            // No need to wrap
-            return r;
-        }
+    let Some(tracker) = ctx.value::<Arc<healthDiskCtxValue>>() else {
+        // No need to wrap
+        return r;
     };
     Box::new(diskHealthWrapper { r: Some(r), w: None, tracker: tracker })
 }
@@ -357,12 +349,9 @@ pub fn diskHealthReader(ctx: &Ctx, r: Box<dyn std::io::Read + Send>) -> Box<dyn 
 /// otherwise buffered operations may return false health checks.
 pub fn diskHealthWriter(ctx: &Ctx, w: Box<dyn std::io::Write + Send>) -> Box<dyn std::io::Write + Send> {
     // Check if context has a disk health check.
-    let tracker = match ctx.value::<Arc<healthDiskCtxValue>>() {
-        Some(t) => t,
-        None => {
-            // No need to wrap
-            return w;
-        }
+    let Some(tracker) = ctx.value::<Arc<healthDiskCtxValue>>() else {
+        // No need to wrap
+        return w;
     };
     Box::new(diskHealthWrapper { r: None, w: Some(w), tracker: tracker })
 }

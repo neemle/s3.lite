@@ -111,7 +111,7 @@ impl xlStorage {
             let mut xlMeta = xlMetaV2::with_prefix(self.host.meta_prefix());
             let mut legacyPreserved = false;
             let mut legacyEntries: Vec<String> = Vec::new();
-            if dstBuf.len() > 0 {
+            if !dstBuf.is_empty() {
                 if isXL2V1Format(&dstBuf) {
                     if let Err(_) = xlMeta.Load(&dstBuf) {
                         // Data appears corrupt. Drop data.
@@ -173,7 +173,7 @@ impl xlStorage {
                         return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into());
                     }
 
-                    if legacyEntries.len() > 0 {
+                    if !legacyEntries.is_empty() {
                         // legacy data dir means its old content, honor system umask.
                         if let Err(err) = mkdirAll(&*s.host, &legacyDataPath, FileMode(0o777), &dstVolumeDir) {
                             // any failed mkdir-calls delete them.
@@ -204,7 +204,7 @@ impl xlStorage {
             // This can potentiall reduce syscalls by strings.Split(path, "/")
             // times relative to the object name.
             let mut skipParent = dstVolumeDir.clone();
-            if dstBuf.len() > 0 {
+            if !dstBuf.is_empty() {
                 skipParent = pathx::dir(&dstFilePath);
             }
 
@@ -272,14 +272,11 @@ impl xlStorage {
                 res.Sign = dst;
             }
 
-            let newDstBuf = match xlMeta.AppendTo(metaDataPoolGet()) {
-                Ok(b) => b,
-                Err(_) => {
-                    if legacyPreserved {
-                        let _ = s.deleteFile(&dstVolumeDir, &legacyDataPath, true, false).await;
-                    }
-                    return Err(StorageError::FileCorrupt.into());
+            let Ok(newDstBuf) = xlMeta.AppendTo(metaDataPoolGet()) else {
+                if legacyPreserved {
+                    let _ = s.deleteFile(&dstVolumeDir, &legacyDataPath, true, false).await;
                 }
+                return Err(StorageError::FileCorrupt.into());
             };
             // defer metaDataPoolPut(newDstBuf) -- the buffer is simply dropped on error paths below
             let inner: Result<()> = async {

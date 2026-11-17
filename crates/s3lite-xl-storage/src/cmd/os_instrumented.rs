@@ -222,7 +222,7 @@ impl osMetrics {
                 m.LifeTimeOps.as_mut().unwrap().insert(i.String(), n);
             }
         }
-        if m.LifeTimeOps.as_ref().unwrap().len() == 0 {
+        if m.LifeTimeOps.as_ref().unwrap().is_empty() {
             m.LifeTimeOps = None;
         }
 
@@ -234,7 +234,7 @@ impl osMetrics {
                 m.LastMinute.Operations.as_mut().unwrap().insert(i.String(), lm.asTimedAction());
             }
         }
-        if m.LastMinute.Operations.as_ref().unwrap().len() == 0 {
+        if m.LastMinute.Operations.as_ref().unwrap().is_empty() {
             m.LastMinute.Operations = None;
         }
 

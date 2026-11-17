@@ -201,7 +201,7 @@ fn os_metric_names_are_stable() {
         ]
     );
     assert_eq!(osMetric(99).String(), "osMetric(99)");
-    assert_eq!(format!("{}", osMetricAccess), "Access");
+    assert_eq!(format!("{osMetricAccess}"), "Access");
 }
 
 #[test]

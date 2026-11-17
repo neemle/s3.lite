@@ -22,10 +22,7 @@ impl xlStorageDiskIDCheck {
 
     pub fn IsOnline(&self) -> bool {
         let p = self;
-        let storedDiskID = match p.storage.GetDiskID() {
-            Ok(id) => id,
-            Err(_) => return false,
-        };
+        let Ok(storedDiskID) = p.storage.GetDiskID() else { return false };
         storedDiskID == **p.diskID.load()
     }
 

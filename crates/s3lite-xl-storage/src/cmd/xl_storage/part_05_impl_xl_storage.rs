@@ -155,7 +155,7 @@ impl xlStorage {
                 legacyJSONc.store(true, Ordering::SeqCst);
             }
 
-            if buf.len() == 0
+            if buf.is_empty()
                 && err.as_ref().is_some_and(|e| s3lite_errkit::has(e, &StorageError::FileNotFound)) && !s.skipAccessChecks(volume) {
                     if let Err(aerr) = Access(&*s.host, &volumeDir)
                         && osIsNotExist(&aerr) {
@@ -210,7 +210,7 @@ impl xlStorage {
             }
         }
 
-        let lastVersion = xlMeta.versions.len() == 0;
+        let lastVersion = xlMeta.versions.is_empty();
         if !lastVersion {
             let wbuf = xlMeta.AppendTo(metaDataPoolGet())?;
             // defer metaDataPoolPut(buf)
@@ -245,20 +245,14 @@ impl xlStorage {
 
     pub async fn cleanupTrashImmediateCallers(&self, ctx: &Ctx) {
         let s = self;
-        let mut rx = match s.immediatePurgeRx.lock().take() {
-            Some(rx) => rx,
-            None => return,
-        };
+        let Some(mut rx) = s.immediatePurgeRx.lock().take() else { return };
         loop {
             tokio::select! {
                 _ = ctx.cancelled() => {
                     return;
                 }
                 entry = rx.recv() => {
-                    let entry = match entry {
-                        Some(e) => e,
-                        None => return,
-                    };
+                    let Some(entry) = entry else { return };
                     // Add deadlines such that immediate purge is not
                     // perpetually hung here.
                     let w = xioutil::NewDeadlineWorker(s.host.drive_max_timeout());
@@ -273,10 +267,7 @@ impl xlStorage {
 
     pub fn diskAlmostFilled(&self) -> bool {
         let s = self;
-        let info = match s.diskInfoCache.Get() {
-            Ok(i) => i,
-            Err(_) => return false,
-        };
+        let Ok(info) = s.diskInfoCache.Get() else { return false };
         if info.Used == 0 || info.UsedInodes == 0 {
             return false;
         }
@@ -322,7 +313,7 @@ impl xlStorage {
 
         // immediately purge the target
         if immediatePurge {
-            for target in [targetPath.clone(), targetPath2.clone()] {
+            for target in [targetPath, targetPath2] {
                 if target == "" {
                     continue;
                 }

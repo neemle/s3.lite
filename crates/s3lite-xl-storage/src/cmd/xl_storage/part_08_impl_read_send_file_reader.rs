@@ -325,7 +325,7 @@ impl xlStorage {
     pub fn checkPart(&self, volumeDir: &str, path: &str, dataDir: &str, partNum: isize, expectedSize: i64, skipAccessCheck: bool) -> i32 {
         let s = self;
         let mut resp: i32 = 0;
-        let partPath = pathJoin(&[path, dataDir, &format!("part.{}", partNum)]);
+        let partPath = pathJoin(&[path, dataDir, &format!("part.{partNum}")]);
         let filePath = pathJoin(&[volumeDir, &partPath]);
         let st = match Lstat(&*s.host, &filePath) {
             Ok(st) => st,

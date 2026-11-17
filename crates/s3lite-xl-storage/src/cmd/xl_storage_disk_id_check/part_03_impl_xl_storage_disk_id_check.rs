@@ -48,7 +48,7 @@ impl xlStorageDiskIDCheck {
         let p = self;
         // Merely for tracing storage
         let mut path = String::new();
-        if versions.len() > 0 {
+        if !versions.is_empty() {
             path = versions[0].Name.clone();
         }
         let mut errs: Vec<Option<Error>> = (0..versions.len()).map(|_| None).collect();
@@ -236,7 +236,7 @@ impl xlStorageDiskIDCheck {
         let p = self;
         // Merely for tracing storage
         let mut partPath = String::new();
-        if partMetaPaths.len() > 0 {
+        if !partMetaPaths.is_empty() {
             partPath = pathx::dir(&partMetaPaths[0]);
         }
         let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricReadParts, &[volume, &partPath]).await?;

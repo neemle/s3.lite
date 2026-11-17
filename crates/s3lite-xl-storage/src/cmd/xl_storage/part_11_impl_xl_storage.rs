@@ -309,17 +309,14 @@ impl xlStorage {
         for filePath in files.iter() {
             checkPathLength(filePath)?;
             let st = Lstat(&*s.host, filePath).ok();
-            let st = match st {
-                None => {
-                    if !s.skipAccessChecks(volume) {
-                        // Stat a volume entry.
-                        if let Err(verr) = Access(&*s.host, &volumeDir) {
-                            return Err(convertAccessError(verr, StorageError::VolumeAccessDenied.into()));
-                        }
+            let Some(st) = st else {
+                if !s.skipAccessChecks(volume) {
+                    // Stat a volume entry.
+                    if let Err(verr) = Access(&*s.host, &volumeDir) {
+                        return Err(convertAccessError(verr, StorageError::VolumeAccessDenied.into()));
                     }
-                    return Err(StorageError::PathNotFound.into());
                 }
-                Some(st) => st,
+                return Err(StorageError::PathNotFound.into());
             };
             let name = match pathx::rel(&volumeDir, filePath) {
                 Ok(n) => n,

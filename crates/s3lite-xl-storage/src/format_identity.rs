@@ -45,7 +45,7 @@ pub(crate) fn diskFormatIndexOf(format: &diskFormat, diskID: &str) -> Result<(i3
         return Err(StorageError::DiskNotFound.into());
     }
     if diskID == offlineDiskUUID {
-        return Err(anyhow!("DriveID: {} is offline", diskID));
+        return Err(anyhow!("DriveID: {diskID} is offline"));
     }
     for (i, set) in format.Erasure.Sets.iter().enumerate() {
         // The Go loop bounds every set by the length of the first one; sets of one layout have equal length.
@@ -54,5 +54,5 @@ pub(crate) fn diskFormatIndexOf(format: &diskFormat, diskID: &str) -> Result<(i3
             return Ok((i as i32, j as i32));
         }
     }
-    Err(anyhow!("DriveID: {} not found", diskID))
+    Err(anyhow!("DriveID: {diskID} not found"))
 }

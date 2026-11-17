@@ -20,7 +20,7 @@ pub const _storageMetric_index: [u16; 32] = [
 pub fn storageMetric_String(i: i64) -> String {
     let idx = (i - 0) as isize;
     if i < 0 || idx as usize >= _storageMetric_index.len() - 1 {
-        return format!("storageMetric({})", i);
+        return format!("storageMetric({i})");
     }
     _storageMetric_name[_storageMetric_index[idx as usize] as usize.._storageMetric_index[idx as usize + 1] as usize].to_string()
 }

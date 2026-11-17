@@ -216,7 +216,7 @@ async fn garbage_metadata_inputs_never_panic() {
             .ReadParts(
                 &ctx(),
                 "bucket-a".into(),
-                vec!["../x".into(), "".into(), "nope/part.1.meta".into()],
+                vec!["../x".into(), String::new(), "nope/part.1.meta".into()],
             )
             .await;
     });
