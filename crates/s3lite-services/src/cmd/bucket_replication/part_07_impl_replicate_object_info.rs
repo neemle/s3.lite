@@ -215,7 +215,7 @@ impl ReplicateObjectInfoAll for ReplicateObjectInfo {
                             repl.bucket_target_sys.markOffline(&tgt.EndpointURL());
                         }
 
-                        let serr = ErrorRespToObjectError(&cerr, &[&bucket, &object, &objInfo.VersionID]);
+                        let serr = objectErrView(&cerr, &[&bucket, &object, &objInfo.VersionID]);
                         if isErrMethodNotAllowed(&serr) {
                             rAction = replicateAll;
                         } else if isErrObjectNotFound(&serr) || isErrVersionNotFound(&serr) {

@@ -90,14 +90,14 @@ pub async fn replicateDeleteToTarget(app: &'static AppState, ctx: &Ctx, dobj: &D
                 },
                 ..Default::default()
             }).await;
-            let serr: Option<Error> = err.as_ref().map(|e| ErrorRespToObjectError(e, &[&dobj.Bucket, &dobj.DeletedObject.ObjectName, &dobj.DeletedObject.VersionID]));
-            if serrIs(isErrMethodNotAllowed, &serr) {
+            let serr: Option<ObjectErrView> = err.as_ref().map(|e| objectErrView(e, &[&dobj.Bucket, &dobj.DeletedObject.ObjectName, &dobj.DeletedObject.VersionID]));
+            if serr.as_deref().is_some_and(isErrMethodNotAllowed) {
                 // delete marker already replicated
                 rinfo.ReplicationStatus = replication::Completed.clone();
                 return;
-            } else if serrIs(isErrObjectNotFound, &serr) || serrIs(isErrVersionNotFound, &serr) {
+            } else if serr.as_deref().is_some_and(isErrObjectNotFound) || serr.as_deref().is_some_and(isErrVersionNotFound) {
                 // The marker still needs to be created on the target.
-            } else if serrIs(isErrReadQuorum, &serr) || serrIs(isErrWriteQuorum, &serr) {
+            } else if serr.as_deref().is_some_and(isErrReadQuorum) || serr.as_deref().is_some_and(isErrWriteQuorum) {
                 // destination has some quorum issues, perform removeObject() anyways
                 // to complete the operation.
             } else {

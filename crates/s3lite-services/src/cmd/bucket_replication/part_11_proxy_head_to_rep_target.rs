@@ -79,7 +79,7 @@ pub async fn proxyHeadToRepTarget(repl: &ReplState, ctx: &Ctx, bucket: &str, obj
         let objInfo = match tgt.StatObject(ctx, &t.TargetBucket, object, gopts).await {
             Ok(oi) => oi,
             Err(err) => {
-                let is_invalid_range = isErrInvalidRange(&ErrorRespToObjectError(&err, &[bucket, object]));
+                let is_invalid_range = isErrInvalidRange(&objectErrView(&err, &[bucket, object]));
                 let err = Arc::new(err);
                 perr = Some(err.clone());
                 if is_invalid_range {

@@ -13,22 +13,6 @@ use crate::internal::config;
 use crate::internal::http as xhttp;
 use crate::pkg::policy;
 
-// anyhow::Error is not Clone; Go sentinel errors are values that can be passed around freely.
-pub trait CloneErr {
-    fn clone_err(&self) -> Error;
-}
-impl CloneErr for Error {
-    fn clone_err(&self) -> Error { errors::Shared::wrap(self) }
-}
-
-pub use s3lite_types::reloc::usage::OwnedErr;
-
-
-impl errors::ErrCopy for SRError {
-    fn copy_err(&self) -> Error { Error::new(self.clone()) }
-}
-
-
 // Go variadic `actions ...policy.AdminAction`: accept a single action, an array, a slice or a Vec.
 pub trait IntoAdminActions {
     fn into_actions(self) -> Vec<policy::AdminAction>;

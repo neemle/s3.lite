@@ -125,11 +125,30 @@ pub fn IsErr(err: &Error, errs: &[&dyn s3lite_errkit::ErrMatch]) -> bool {
 
 // ErrorRespToObjectError converts s3.lite errors to s3.lite object layer errors. An error that is not an s3.lite
 // error response is returned as it is.
-// TODO(w12): the generic parameter keeps the callers that still pass `&Error` compiling; they move to
-// `respToObjectError` (borrowed) or pass the owned error, then this takes `Error`.
-pub fn ErrorRespToObjectError(err: impl crate::vendor::errors::IntoOwnedErr, params: &[&str]) -> Error {
-    let err = crate::vendor::errors::IntoOwnedErr::into_owned_err(err);
+pub fn ErrorRespToObjectError(err: Error, params: &[&str]) -> Error {
     respToObjectError(&err, params).unwrap_or(err)
+}
+
+// The object layer error of a borrowed error: `err` itself when it is kept as it is, else the converted error.
+pub enum ObjectErrView<'a> {
+    Kept(&'a Error),
+    Converted(Error),
+}
+
+impl std::ops::Deref for ObjectErrView<'_> {
+    type Target = Error;
+
+    fn deref(&self) -> &Error {
+        match self {
+            ObjectErrView::Kept(err) => err,
+            ObjectErrView::Converted(err) => err,
+        }
+    }
+}
+
+// objectErrView is ErrorRespToObjectError for callers that only look at the result and keep their `err`.
+pub fn objectErrView<'a>(err: &'a Error, params: &[&str]) -> ObjectErrView<'a> {
+    respToObjectError(err, params).map_or(ObjectErrView::Kept(err), ObjectErrView::Converted)
 }
 
 // respToObjectError is the object layer error that `err` converts to, or None when `err` is kept as it is.

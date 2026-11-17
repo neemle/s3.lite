@@ -251,7 +251,7 @@ impl BatchJobReplicateV1 {
                         },
                     )
                     .await
-                    && isErrMethodNotAllowed(&ErrorRespToObjectError(&err, &[&tgtBucket, &pathJoin(&[&tgtPrefix, &srcObject])])) {
+                    && isErrMethodNotAllowed(&objectErrView(&err, &[&tgtBucket, &pathJoin(&[&tgtPrefix, &srcObject])])) {
                         return Ok(());
                     }
 

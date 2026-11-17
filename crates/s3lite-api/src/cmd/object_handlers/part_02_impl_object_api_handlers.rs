@@ -191,7 +191,7 @@ impl objectAPIHandlers {
                     }
                     if let Some(perr) = perr.as_ref() {
                         currentReplicationStats(&self.app.repl).incProxy(bucket, getObjectAPI, true);
-                        let proxyGetErr = ErrorRespToObjectError(perr, &[bucket, object]);
+                        let proxyGetErr = objectErrView(perr, &[bucket, object]);
                         if !isErrBucketNotFound(&proxyGetErr) && !isErrObjectNotFound(&proxyGetErr) && !isErrVersionNotFound(&proxyGetErr) &&
                             !isErrPreconditionFailed(&proxyGetErr) && !isErrInvalidRange(&proxyGetErr) {
                             replLogIf(&ctx, Some(anyhow!("Proxying request (replication) failed for {}/{}({}) - {}", bucket, object, opts.VersionID, perr)), &[]);

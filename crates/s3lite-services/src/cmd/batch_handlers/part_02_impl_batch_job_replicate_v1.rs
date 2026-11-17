@@ -115,7 +115,7 @@ impl BatchJobReplicateV1 {
         gopts.SetMatchETag(&srcObjInfo.ETag)?;
         let (mut rd, objInfo, _) = match core.GetObject(ctx, &srcBucket, &srcObject, gopts).await {
             Ok(v) => v,
-            Err(err) => return Err(ErrorRespToObjectError(&err, &[&srcBucket, &srcObject, &srcObjInfo.VersionID])),
+            Err(err) => return Err(ErrorRespToObjectError(err, &[&srcBucket, &srcObject, &srcObjInfo.VersionID])),
         };
 
         let res: Result<()> = async {
@@ -156,7 +156,7 @@ impl BatchJobReplicateV1 {
                 gopts.SetMatchETag(&srcObjInfo.ETag)?;
                 let (mut rd, objInfo, _) = match c.GetObject(ctx, &srcBucket, &srcObject, gopts).await {
                     Ok(v) => v,
-                    Err(err) => return Err(ErrorRespToObjectError(&err, &[&srcBucket, &srcObject, &srcObjInfo.VersionID])),
+                    Err(err) => return Err(ErrorRespToObjectError(err, &[&srcBucket, &srcObject, &srcObjInfo.VersionID])),
                 };
                 let limited = std::io::Read::take(rd.clone(), objInfo.Size as u64);
 

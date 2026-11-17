@@ -143,7 +143,7 @@ impl objectAPIHandlers {
                 Err(err) => (s3c::UploadInfo::default(), Some(err)),
             };
             if let Some(err) = err
-                && !isReplicationPermissionCheck(&ErrorRespToObjectError(&err, &[&bucket, &obj])) {
+                && !isReplicationPermissionCheck(&objectErrView(&err, &[&bucket, &obj])) {
                     writeErrorResponse(&ctx, w, errorCodes.ToAPIErrWithErr(ErrReplicationValidationError, Some(&anyhow!("s3:ReplicateObject permissions missing for replication user: {}", err))), &r.URL);
                     return;
                 }
@@ -161,7 +161,7 @@ impl objectAPIHandlers {
                 ..Default::default()
             }).await;
             if let Err(err) = err
-                && !isReplicationPermissionCheck(&ErrorRespToObjectError(&err, &[&bucket, &obj])) {
+                && !isReplicationPermissionCheck(&objectErrView(&err, &[&bucket, &obj])) {
                     writeErrorResponse(&ctx, w, errorCodes.ToAPIErrWithErr(ErrReplicationValidationError, Some(&anyhow!("s3:ReplicateDelete permissions missing for replication user: {}", err))), &r.URL);
                     return;
                 }
@@ -179,7 +179,7 @@ impl objectAPIHandlers {
                 ..Default::default()
             }).await;
             if let Err(err) = err
-                && !isReplicationPermissionCheck(&ErrorRespToObjectError(&err, &[&bucket, &obj])) {
+                && !isReplicationPermissionCheck(&objectErrView(&err, &[&bucket, &obj])) {
                     writeErrorResponse(&ctx, w, errorCodes.ToAPIErrWithErr(ErrReplicationValidationError, Some(&anyhow!("s3:ReplicateDelete/s3:DeleteObject permissions missing for replication user: {}", err))), &r.URL);
                     return;
                 }

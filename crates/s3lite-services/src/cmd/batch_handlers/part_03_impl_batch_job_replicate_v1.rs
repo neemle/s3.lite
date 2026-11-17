@@ -232,8 +232,8 @@ impl BatchJobReplicateV1 {
                                 oi = toObjectInfo(&r.Source.Bucket, &obj.Key, oi2);
                             }
                             Err(err) => {
-                                if !isErrMethodNotAllowed(&ErrorRespToObjectError(&err, &[&r.Source.Bucket, &obj.Key]))
-                                    && !isErrObjectNotFound(&ErrorRespToObjectError(&err, &[&r.Source.Bucket, &obj.Key]))
+                                if !isErrMethodNotAllowed(&objectErrView(&err, &[&r.Source.Bucket, &obj.Key]))
+                                    && !isErrObjectNotFound(&objectErrView(&err, &[&r.Source.Bucket, &obj.Key]))
                                 {
                                     batchLogIf(&ctx, Some(&err), &[]);
                                 }
@@ -247,8 +247,8 @@ impl BatchJobReplicateV1 {
                                 oi.UserTags = tags.String();
                             }
                             Err(err) => {
-                                if !isErrMethodNotAllowed(&ErrorRespToObjectError(&err, &[&r.Source.Bucket, &obj.Key]))
-                                    && !isErrObjectNotFound(&ErrorRespToObjectError(&err, &[&r.Source.Bucket, &obj.Key]))
+                                if !isErrMethodNotAllowed(&objectErrView(&err, &[&r.Source.Bucket, &obj.Key]))
+                                    && !isErrObjectNotFound(&objectErrView(&err, &[&r.Source.Bucket, &obj.Key]))
                                 {
                                     batchLogIf(&ctx, Some(&err), &[]);
                                 }
