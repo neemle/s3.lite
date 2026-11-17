@@ -24,7 +24,7 @@ pub fn errAuthentication() -> Error {
 }
 
 pub fn isUserDNNotFoundError(err: Option<&Error>) -> bool {
-    err.is_some() && err.unwrap().to_string().to_lowercase().contains("user dn not found for")
+    err.is_some_and(|e| e.to_string().to_lowercase().contains("user dn not found for"))
 }
 
 /// authError marks authentication failures without changing the returned

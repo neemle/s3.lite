@@ -41,22 +41,22 @@ pub static DefaultKVS: LazyLock<KVS> = LazyLock::new(|| {
     KVS(vec![
         KV {
             Key: URL.to_string(),
-            Value: "".to_string(),
+            Value: String::new(),
             ..Default::default()
         },
         KV {
             Key: AuthToken.to_string(),
-            Value: "".to_string(),
+            Value: String::new(),
             ..Default::default()
         },
         KV {
             Key: RolePolicy.to_string(),
-            Value: "".to_string(),
+            Value: String::new(),
             ..Default::default()
         },
         KV {
             Key: RoleID.to_string(),
-            Value: "".to_string(),
+            Value: String::new(),
             ..Default::default()
         },
     ])
@@ -216,16 +216,16 @@ impl metrics {
             // are not yet tracking.
             h.updateLastFullMinute(Timestamp(reqTimeMinute));
         }
-        let entry: &mut serviceRTTMinuteStats;
-        if reqTimeMinute == h.currentMinute.statsTime {
-            entry = &mut h.currentMinute;
+        
+        let entry: &mut serviceRTTMinuteStats = if reqTimeMinute == h.currentMinute.statsTime {
+            &mut h.currentMinute
         } else if reqTimeMinute == h.lastFullMinute.statsTime {
-            entry = &mut h.lastFullMinute;
+            &mut h.lastFullMinute
         } else {
             // This request is too old, it should never happen, ignore it as we
             // cannot return an error.
             return;
-        }
+        };
 
         // Update stats
         if isSuccess {
@@ -306,7 +306,7 @@ pub async fn LookupConfig(
     let roleArn = match arn::NewIAMRoleARN(&resourceID, serverRegion) {
         Ok(a) => a,
         Err(err) => {
-            return (args, Err(config::Errorf(&format!("unable to generate ARN from the plugin config: {}", err))));
+            return (args, Err(config::Errorf(format!("unable to generate ARN from the plugin config: {}", err))));
         }
     };
 
@@ -326,7 +326,7 @@ pub async fn LookupConfig(
 
 // New - initializes Authorization Management Plugin.
 pub fn New(shutdownCtx: CancellationToken, args: Args) -> Option<Arc<AuthNPlugin>> {
-    if args.URL.is_none() || (args.URL.as_ref().unwrap().Scheme == "" && args.AuthToken == "") {
+    if args.URL.as_ref().is_none_or(|u| u.Scheme == "" && args.AuthToken == "") {
         return None;
     }
     let plugin = Arc::new(AuthNPlugin {

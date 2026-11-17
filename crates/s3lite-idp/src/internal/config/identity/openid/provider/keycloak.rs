@@ -105,7 +105,7 @@ impl Provider for KeycloakProvider {
 
 /// Go's path.Join: joins non-empty elements with "/" and cleans the result.
 fn path_Join(elem: &[&str]) -> String {
-    let joined = elem.iter().filter(|e| !e.is_empty()).cloned().collect::<Vec<_>>().join("/");
+    let joined = elem.iter().filter(|e| !e.is_empty()).copied().collect::<Vec<_>>().join("/");
     if joined.is_empty() {
         return String::new();
     }

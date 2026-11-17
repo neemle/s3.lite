@@ -21,12 +21,12 @@ pub static DefaultKVS: LazyLock<config::KVS> = LazyLock::new(|| {
     config::KVS(vec![
         config::KV {
             Key: URL.to_string(),
-            Value: "".to_string(),
+            Value: String::new(),
             ..Default::default()
         },
         config::KV {
             Key: AuthToken.to_string(),
-            Value: "".to_string(),
+            Value: String::new(),
             ..Default::default()
         },
         config::KV {
@@ -54,10 +54,7 @@ pub struct Args {
 impl Args {
     // Validate - validate opa configuration params.
     pub async fn Validate(&self) -> Result<()> {
-        let client = match &self.Transport {
-            Some(c) => c.clone(),
-            None => reqwest::Client::new(),
-        };
+        let client = self.Transport.as_ref().cloned().unwrap_or_else(reqwest::Client::new); // None: http.DefaultTransport
         let mut req = client
             .post(self.URL.as_ref().ok_or_else(|| anyhow!("nil url"))?.String())
             .body(Vec::<u8>::new());
@@ -82,7 +79,7 @@ impl Args {
         let so: subArgs = serde_json::from_slice(data)?;
 
         let oa = so;
-        if oa.URL.is_none() || oa.URL.as_ref().unwrap().String() == "" {
+        if oa.URL.as_ref().is_none_or(|u| u.String() == "") {
             *self = oa;
             return Ok(());
         }
@@ -148,13 +145,10 @@ pub async fn LookupConfig(s: &config::Config, closeRespFn: Option<Arc<dyn Fn(req
 
 // New - initializes Authorization Management Plugin.
 pub fn New(args: Args) -> Option<AuthZPlugin> {
-    if args.URL.is_none() || (args.URL.as_ref().unwrap().Scheme == "" && args.AuthToken == "") {
+    if args.URL.as_ref().is_none_or(|u| u.Scheme == "" && args.AuthToken == "") {
         return None;
     }
-    let client = match &args.Transport {
-        Some(c) => c.clone(),
-        None => reqwest::Client::new(),
-    };
+    let client = args.Transport.as_ref().cloned().unwrap_or_else(reqwest::Client::new); // None: http.DefaultTransport
     Some(AuthZPlugin {
         args: args,
         client: client,
@@ -172,10 +166,9 @@ impl AuthZPlugin {
     // (Go: nil receiver => false; here callers use Option<AuthZPlugin>.)
     pub async fn IsAllowedContext(&self, ctx: tokio_util::sync::CancellationToken, args: policy::Args) -> Result<bool> {
         // TODO(port): context.WithTimeout(ctx, time.Minute) -- bounded by tokio timeout below, ctx cancellation ignored.
-        match tokio::time::timeout(Duration::from_secs(60), self.isAllowedInner(args)).await {
-            Ok(r) => r,
-            Err(_) => Err(anyhow!("context deadline exceeded")),
-        }
+        tokio::time::timeout(Duration::from_secs(60), self.isAllowedInner(args))
+            .await
+            .unwrap_or_else(|_| Err(anyhow!("context deadline exceeded")))
     }
 
     async fn isAllowedInner(&self, args: policy::Args) -> Result<bool> {
@@ -199,7 +192,7 @@ impl AuthZPlugin {
         // TODO(port): defer o.args.CloseRespFn(resp.Body)
 
         let sc = resp.status().as_u16();
-        if sc < 200 || sc >= 300 {
+        if !(200..300).contains(&sc) {
             return Err(anyhow!("authorization plugin returned HTTP {}", sc));
         }
         // Bound input and reject trailing data as well as absent/null decisions.

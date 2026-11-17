@@ -4,7 +4,12 @@
 //! server on 127.0.0.1 (`http.rs`, `idp.rs`); the LDAP identity runs against the fake LDAP server of the
 //! `s3lite-ldap` tests, shared here through `#[path]` so there is one copy of the BER codec and the directory.
 // Assertion tables count every `assert!` as a branch for the complexity lint; the tests are long on purpose.
-#![allow(clippy::cognitive_complexity, clippy::too_many_lines, clippy::excessive_nesting)]
+#![expect(
+    clippy::cognitive_complexity,
+    clippy::too_many_lines,
+    clippy::excessive_nesting,
+    reason = "test tables"
+)]
 // The shared LDAP helpers define more than these tests use.
 #![allow(dead_code)]
 

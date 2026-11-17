@@ -124,10 +124,7 @@ impl AuthNPlugin {
             r = req.send() => r,
             _ = ctx.cancelled() => return false,
         };
-        let resp = match resp {
-            Ok(r) => r,
-            Err(_) => return false,
-        };
+        let Ok(resp) = resp else { return false };
         if let Some(f) = &self.args.CloseRespFn {
             f(resp);
         }

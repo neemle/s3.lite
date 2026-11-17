@@ -79,20 +79,20 @@ pub static removedKeys: &[&str] = &[
 // DefaultKVS - default config for LDAP config
 pub static DefaultKVS: std::sync::LazyLock<config::KVS> = std::sync::LazyLock::new(|| {
     config::KVS(vec![
-        config::KV { Key: config::Enable.to_string(), Value: "".to_string(), ..Default::default() },
-        config::KV { Key: ServerAddr.to_string(), Value: "".to_string(), ..Default::default() },
-        config::KV { Key: SRVRecordName.to_string(), Value: "".to_string(), ..Default::default() },
-        config::KV { Key: UserDNSearchBaseDN.to_string(), Value: "".to_string(), ..Default::default() },
-        config::KV { Key: UserDNSearchFilter.to_string(), Value: "".to_string(), ..Default::default() },
-        config::KV { Key: UserDNAttributes.to_string(), Value: "".to_string(), ..Default::default() },
-        config::KV { Key: GroupSearchFilter.to_string(), Value: "".to_string(), ..Default::default() },
-        config::KV { Key: GroupSearchBaseDN.to_string(), Value: "".to_string(), ..Default::default() },
+        config::KV { Key: config::Enable.to_string(), Value: String::new(), ..Default::default() },
+        config::KV { Key: ServerAddr.to_string(), Value: String::new(), ..Default::default() },
+        config::KV { Key: SRVRecordName.to_string(), Value: String::new(), ..Default::default() },
+        config::KV { Key: UserDNSearchBaseDN.to_string(), Value: String::new(), ..Default::default() },
+        config::KV { Key: UserDNSearchFilter.to_string(), Value: String::new(), ..Default::default() },
+        config::KV { Key: UserDNAttributes.to_string(), Value: String::new(), ..Default::default() },
+        config::KV { Key: GroupSearchFilter.to_string(), Value: String::new(), ..Default::default() },
+        config::KV { Key: GroupSearchBaseDN.to_string(), Value: String::new(), ..Default::default() },
         config::KV { Key: TLSSkipVerify.to_string(), Value: config::EnableOff.to_string(), ..Default::default() },
         config::KV { Key: ServerInsecure.to_string(), Value: config::EnableOff.to_string(), ..Default::default() },
         config::KV { Key: ServerStartTLS.to_string(), Value: config::EnableOff.to_string(), ..Default::default() },
-        config::KV { Key: LookupBindDN.to_string(), Value: "".to_string(), ..Default::default() },
-        config::KV { Key: LookupBindPassword.to_string(), Value: "".to_string(), ..Default::default() },
-        config::KV { Key: STSTrustedProxies.to_string(), Value: "".to_string(), ..Default::default() },
+        config::KV { Key: LookupBindDN.to_string(), Value: String::new(), ..Default::default() },
+        config::KV { Key: LookupBindPassword.to_string(), Value: String::new(), ..Default::default() },
+        config::KV { Key: STSTrustedProxies.to_string(), Value: String::new(), ..Default::default() },
     ])
 });
 
@@ -155,7 +155,7 @@ pub fn Lookup(s: &mut config::Config, rootCAs: Option<Arc<rustls::RootCertStore>
     };
 
     l.LDAP = ldap::Config {
-        ServerAddr: ldapServer.clone(),
+        ServerAddr: ldapServer,
         SRVRecordName: getCfgVal(SRVRecordName),
         TLS: Some(ldap::TlsConfig {
             ServerName: host,

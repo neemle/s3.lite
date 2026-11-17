@@ -58,7 +58,7 @@ impl Config {
             Some(p) => p.clone(),
             None => return Err(anyhow!("Role {} does not exist", arn)),
         };
-        if pCfg.JWKS.URL.is_none() || pCfg.JWKS.URL.as_ref().unwrap().String() == "" {
+        if pCfg.JWKS.URL.as_ref().is_none_or(|u| u.String() == "") {
             return Ok(());
         }
 
@@ -133,14 +133,13 @@ impl Config {
                 Some(k) => k.to_string(),
                 None => {
                     return Err(anyhow!("Invalid kid value {}",
-                        jwtToken.Header.get("kid").map(std::string::ToString::to_string).unwrap_or("<nil>".to_string())));
+                        jwtToken.Header.get("kid").map(std::string::ToString::to_string).unwrap_or_else(|| "<nil>".to_string())));
                 }
             };
             let pubkey = self.pubKeys.get(&kid);
-            match pubkey {
-                None => Err(anyhow!("No public key found for kid {}", kid)),
-                Some(k) => Ok(k.to_jwt_key()),
-            }
+            pubkey
+                .map(|k| k.to_jwt_key())
+                .ok_or_else(|| anyhow!("No public key found for kid {}", kid))
         };
 
         let pCfg = match self.arnProviderCfgsMap.get(&arn) {
@@ -149,13 +148,13 @@ impl Config {
         };
 
         // mclaims := jwtgo.MapClaims(claims)  (same underlying map)
-        let mut jwtToken = match jp.ParseWithClaims(token, claims, &keyFuncCallback) {
+        let mut jwtToken = match jp.ParseWithClaims(token, claims, keyFuncCallback) {
             Ok(t) => t,
             Err(_) => {
                 // Re-populate the public key in-case the JWKS
                 // pubkeys are refreshed
                 self.PopulatePublicKey(arn.clone()).await?;
-                jp.ParseWithClaims(token, claims, &keyFuncCallback)?
+                jp.ParseWithClaims(token, claims, keyFuncCallback)?
             }
         };
 

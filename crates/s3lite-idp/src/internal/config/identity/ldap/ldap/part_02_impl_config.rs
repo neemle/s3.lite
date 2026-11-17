@@ -127,9 +127,8 @@ impl Config {
             Ok(r) => r,
             Err(err) => return Err(anyhow!("Error looking up DN {}: {}", dn, err)),
         };
-        let searchRes = match searchRes {
-            None => return Ok((None, false)),
-            Some(r) => r,
+        let Some(searchRes) = searchRes else {
+            return Ok((None, false));
         };
 
         // This will not return an error as the argument is validated to be a DN.
@@ -254,9 +253,8 @@ impl Config {
 
     /// IsLDAPUserDN determines if the given string could be a user DN from LDAP.
     pub fn IsLDAPUserDN(&self, user: &str) -> bool {
-        let udn = match ldap::ParseDN(user) {
-            Ok(d) => d,
-            Err(_) => return false,
+        let Ok(udn) = ldap::ParseDN(user) else {
+            return false;
         };
         for baseDN in self.LDAP.GetUserDNSearchBaseDistNames() {
             if baseDN.Parsed.AncestorOf(&udn) {
@@ -268,9 +266,8 @@ impl Config {
 
     /// IsLDAPGroupDN determines if the given string could be a group DN from LDAP.
     pub fn IsLDAPGroupDN(&self, group: &str) -> bool {
-        let gdn = match ldap::ParseDN(group) {
-            Ok(d) => d,
-            Err(_) => return false,
+        let Ok(gdn) = ldap::ParseDN(group) else {
+            return false;
         };
         for baseDN in self.LDAP.GetGroupSearchBaseDistNames() {
             if baseDN.Parsed.AncestorOf(&gdn) {

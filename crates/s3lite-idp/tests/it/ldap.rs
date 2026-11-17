@@ -233,7 +233,7 @@ fn group_memberships_are_listed_per_user_dn() {
     let m = l.LookupGroupMemberships(&[ALICE.to_string(), BOB.to_string()], &names).unwrap();
     assert_eq!(m.len(), 2);
     assert_eq!(m[ALICE].ToSlice().len(), 2);
-    assert!(m[ALICE].Contains(&format!("cn=admins,{GROUPS}")));
+    assert!(m[ALICE].Contains(format!("cn=admins,{GROUPS}")));
     assert_eq!(sorted(m[BOB].ToSlice()), vec![format!("cn=Ops Team,{GROUPS}"), format!("cn=devs,{GROUPS}")]);
 }
 

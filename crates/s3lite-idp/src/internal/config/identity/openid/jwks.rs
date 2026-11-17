@@ -87,15 +87,9 @@ impl JWKS {
                 }
 
                 // decode exponent
-                let ebuf = match b64.decode(&self.E) {
-                    Ok(b) => b,
-                    Err(_) => return Err(errMalformedJWKRSAKey()),
-                };
+                let ebuf = b64.decode(&self.E).map_err(|_| errMalformedJWKRSAKey())?;
 
-                let nbuf = match b64.decode(&self.N) {
-                    Ok(b) => b,
-                    Err(_) => return Err(errMalformedJWKRSAKey()),
-                };
+                let nbuf = b64.decode(&self.N).map_err(|_| errMalformedJWKRSAKey())?;
 
                 let n = BigUint::from_bytes_be(&nbuf);
                 let e = BigUint::from_bytes_be(&ebuf);
@@ -111,24 +105,17 @@ impl JWKS {
                     return Err(errMalformedJWKECKey());
                 }
 
-                let curve: &str;
-                match self.Crv.as_str() {
-                    "P-224" => curve = "P-224",
-                    "P-256" => curve = "P-256",
-                    "P-384" => curve = "P-384",
-                    "P-521" => curve = "P-521",
+                let curve: &str = match self.Crv.as_str() {
+                    "P-224" => "P-224",
+                    "P-256" => "P-256",
+                    "P-384" => "P-384",
+                    "P-521" => "P-521",
                     _ => return Err(anyhow!("Unknown curve type: {}", self.Crv)),
-                }
-
-                let xbuf = match b64.decode(&self.X) {
-                    Ok(b) => b,
-                    Err(_) => return Err(errMalformedJWKECKey()),
                 };
 
-                let ybuf = match b64.decode(&self.Y) {
-                    Ok(b) => b,
-                    Err(_) => return Err(errMalformedJWKECKey()),
-                };
+                let xbuf = b64.decode(&self.X).map_err(|_| errMalformedJWKECKey())?;
+
+                let ybuf = b64.decode(&self.Y).map_err(|_| errMalformedJWKECKey())?;
 
                 let x = BigUint::from_bytes_be(&xbuf);
                 let y = BigUint::from_bytes_be(&ybuf);
@@ -141,10 +128,7 @@ impl JWKS {
             }
             _ => {
                 if self.Alg == "EdDSA" && self.Crv == "Ed25519" && self.X != "" {
-                    let pb = match b64.decode(&self.X) {
-                        Ok(b) => b,
-                        Err(_) => return Err(errMalformedJWKECKey()),
-                    };
+                    let pb = b64.decode(&self.X).map_err(|_| errMalformedJWKECKey())?;
                     return Ok(crypto_PublicKey::Ed25519(pb));
                 }
                 Err(anyhow!("Unknown JWK key type {}", self.Kty))

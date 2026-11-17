@@ -41,23 +41,23 @@ pub const ClaimPrefix: &str = "claim_prefix";
 // DefaultKVS - default config for OpenID config
 pub static DefaultKVS: std::sync::LazyLock<config::KVS> = std::sync::LazyLock::new(|| {
     config::KVS(vec![
-        config::KV { Key: config::Enable.to_string(), Value: "".to_string(), ..Default::default() },
-        config::KV { Key: DisplayName.to_string(), Value: "".to_string(), ..Default::default() },
-        config::KV { Key: ConfigURL.to_string(), Value: "".to_string(), ..Default::default() },
-        config::KV { Key: ClientID.to_string(), Value: "".to_string(), ..Default::default() },
-        config::KV { Key: ClientSecret.to_string(), Value: "".to_string(), ..Default::default() },
+        config::KV { Key: config::Enable.to_string(), Value: String::new(), ..Default::default() },
+        config::KV { Key: DisplayName.to_string(), Value: String::new(), ..Default::default() },
+        config::KV { Key: ConfigURL.to_string(), Value: String::new(), ..Default::default() },
+        config::KV { Key: ClientID.to_string(), Value: String::new(), ..Default::default() },
+        config::KV { Key: ClientSecret.to_string(), Value: String::new(), ..Default::default() },
         config::KV { Key: ClaimName.to_string(), Value: policy::PolicyName.to_string(), ..Default::default() },
-        config::KV { Key: ClaimUserinfo.to_string(), Value: "".to_string(), ..Default::default() },
-        config::KV { Key: RolePolicy.to_string(), Value: "".to_string(), ..Default::default() },
-        config::KV { Key: ClaimPrefix.to_string(), Value: "".to_string(), HiddenIfEmpty: true, ..Default::default() },
-        config::KV { Key: RedirectURI.to_string(), Value: "".to_string(), HiddenIfEmpty: true, ..Default::default() },
+        config::KV { Key: ClaimUserinfo.to_string(), Value: String::new(), ..Default::default() },
+        config::KV { Key: RolePolicy.to_string(), Value: String::new(), ..Default::default() },
+        config::KV { Key: ClaimPrefix.to_string(), Value: String::new(), HiddenIfEmpty: true, ..Default::default() },
+        config::KV { Key: RedirectURI.to_string(), Value: String::new(), HiddenIfEmpty: true, ..Default::default() },
         config::KV { Key: RedirectURIDynamic.to_string(), Value: "off".to_string(), ..Default::default() },
-        config::KV { Key: Scopes.to_string(), Value: "".to_string(), ..Default::default() },
-        config::KV { Key: Vendor.to_string(), Value: "".to_string(), ..Default::default() },
-        config::KV { Key: KeyCloakRealm.to_string(), Value: "".to_string(), ..Default::default() },
-        config::KV { Key: KeyCloakAdminURL.to_string(), Value: "".to_string(), ..Default::default() },
-        config::KV { Key: UserReadableClaim.to_string(), Value: "".to_string(), ..Default::default() },
-        config::KV { Key: UserIDClaim.to_string(), Value: "".to_string(), ..Default::default() },
+        config::KV { Key: Scopes.to_string(), Value: String::new(), ..Default::default() },
+        config::KV { Key: Vendor.to_string(), Value: String::new(), ..Default::default() },
+        config::KV { Key: KeyCloakRealm.to_string(), Value: String::new(), ..Default::default() },
+        config::KV { Key: KeyCloakAdminURL.to_string(), Value: String::new(), ..Default::default() },
+        config::KV { Key: UserReadableClaim.to_string(), Value: String::new(), ..Default::default() },
+        config::KV { Key: UserIDClaim.to_string(), Value: String::new(), ..Default::default() },
     ])
 });
 
@@ -114,10 +114,7 @@ impl Config {
 
 /// LookupConfig lookup jwks from config, override with any ENVs.
 pub async fn LookupConfig(s: &mut config::Config, transport: Option<reqwest::Client>, closeRespFn: Option<CloseRespFn>, serverRegion: &str) -> Result<Config> {
-    let openIDClientTransport = match &transport {
-        Some(t) => t.clone(),
-        None => reqwest::Client::new(), // http.DefaultTransport
-    };
+    let openIDClientTransport = transport.as_ref().cloned().unwrap_or_else(reqwest::Client::new); // None: http.DefaultTransport
     let mut c = Config {
         Enabled: false,
         arnProviderCfgsMap: HashMap::new(),
@@ -317,7 +314,7 @@ impl Config {
 
         let mut res: Vec<madmin::IDPCfgInfo> = Vec::with_capacity(kvsrcs.len() + 1);
         for kvsrc in kvsrcs {
-            let mut kvsrc = kvsrc.clone();
+            let mut kvsrc = kvsrc;
             // skip returning default config values.
             if kvsrc.Src == config::ValueSourceDef {
                 if kvsrc.Key != madmin::EnableKey {

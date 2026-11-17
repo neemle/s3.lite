@@ -62,9 +62,8 @@ impl Config {
     /// GetIAMPolicyClaimName - returns the policy claim name for the (at most one)
     /// provider configured without a role policy.
     pub fn GetIAMPolicyClaimName(&self) -> String {
-        let pCfg = match self.arnProviderCfgsMap.get(&*DummyRoleARN) {
-            Some(p) => p,
-            None => return String::new(),
+        let Some(pCfg) = self.arnProviderCfgsMap.get(&*DummyRoleARN) else {
+            return String::new();
         };
         format!("{}{}", pCfg.ClaimPrefix, pCfg.ClaimName)
     }
@@ -122,10 +121,9 @@ impl Config {
 pub fn GetDefaultExpiration(dsecs: &str) -> Result<Duration> {
     let timeout = env::Get(config::EnvSrvStsDuration, "");
     // a negative duration is below MinExpiration like zero, the range check below rejects both
-    let mut defaultExpiryDuration = match s3lite_time::parse_signed_duration(&timeout) {
-        Ok(d) => d.to_std(),
-        Err(_) => Duration::from_secs(3600), // time.Hour
-    };
+    // an unparsable value falls back to time.Hour
+    let mut defaultExpiryDuration = s3lite_time::parse_signed_duration(&timeout)
+        .map_or_else(|_| Duration::from_secs(3600), s3lite_time::SignedDuration::to_std);
     if timeout == "" && dsecs != "" {
         let expirySecs: i64 = match dsecs.parse::<i64>() {
             Ok(v) => v,
@@ -155,10 +153,7 @@ impl Config {
     /// GetUserReadableClaim returns the human readable claim name for the given
     /// configuration name.
     pub fn GetUserReadableClaim(&self, cfgName: &str) -> String {
-        match self.ProviderCfgs.get(cfgName) {
-            Some(pCfg) => pCfg.UserReadableClaim.clone(),
-            None => String::new(),
-        }
+        self.ProviderCfgs.get(cfgName).map_or_else(String::new, |pCfg| pCfg.UserReadableClaim.clone())
     }
 
     /// GetUserIDClaim returns the user ID claim for the given configuration name, or "sub" if not set.

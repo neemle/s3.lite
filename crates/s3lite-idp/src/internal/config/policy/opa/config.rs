@@ -20,13 +20,13 @@ pub static DefaultKVS: LazyLock<config::KVS> = LazyLock::new(|| {
     config::KVS(vec![
         config::KV {
             Key: URL.to_string(),
-            Value: "".to_string(),
+            Value: String::new(),
             HiddenIfEmpty: true,
             ..Default::default()
         },
         config::KV {
             Key: AuthToken.to_string(),
-            Value: "".to_string(),
+            Value: String::new(),
             HiddenIfEmpty: true,
             ..Default::default()
         },
@@ -50,10 +50,7 @@ pub struct Args {
 impl Args {
     // Validate - validate opa configuration params.
     pub async fn Validate(&self) -> Result<()> {
-        let client = match &self.Transport {
-            Some(c) => c.clone(),
-            None => reqwest::Client::new(),
-        };
+        let client = self.Transport.as_ref().cloned().unwrap_or_else(reqwest::Client::new); // None: http.DefaultTransport
         let mut req = client
             .post(self.URL.as_ref().ok_or_else(|| anyhow!("nil url"))?.String())
             .body(Vec::<u8>::new());
@@ -78,7 +75,7 @@ impl Args {
         let so: subArgs = serde_json::from_slice(data)?;
 
         let oa = so;
-        if oa.URL.is_none() || oa.URL.as_ref().unwrap().String() == "" {
+        if oa.URL.as_ref().is_none_or(|u| u.String() == "") {
             *self = oa;
             return Ok(());
         }
@@ -131,13 +128,10 @@ pub async fn LookupConfig(kv: &config::KVS, transport: Option<reqwest::Client>, 
 // New - initializes opa policy engine connector.
 pub fn New(args: Args) -> Option<Opa> {
     // No opa args.
-    if args.URL.is_none() || (args.URL.as_ref().unwrap().Scheme == "" && args.AuthToken == "") {
+    if args.URL.as_ref().is_none_or(|u| u.Scheme == "" && args.AuthToken == "") {
         return None;
     }
-    let client = match &args.Transport {
-        Some(c) => c.clone(),
-        None => reqwest::Client::new(),
-    };
+    let client = args.Transport.as_ref().cloned().unwrap_or_else(reqwest::Client::new); // None: http.DefaultTransport
     Some(Opa {
         args: args,
         client: client,

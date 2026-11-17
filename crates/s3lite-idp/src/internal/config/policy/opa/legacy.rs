@@ -10,7 +10,7 @@ pub const EnvIamOpaAuthToken: &str = "S3LITE_IAM_OPA_AUTHTOKEN";
 
 // SetPolicyOPAConfig - One time migration code needed, for migrating from older config to new for PolicyOPAConfig.
 pub fn SetPolicyOPAConfig(s: &mut config::Config, opaArgs: &Args) {
-    if opaArgs.URL.is_none() || opaArgs.URL.as_ref().unwrap().String() == "" {
+    if opaArgs.URL.as_ref().is_none_or(|u| u.String() == "") {
         // Do not enable if opaArgs was empty.
         return;
     }
