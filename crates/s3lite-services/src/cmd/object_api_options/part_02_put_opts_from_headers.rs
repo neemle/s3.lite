@@ -128,7 +128,7 @@ pub fn completeMultipartOpts(ctx: &Ctx, r: &http::Request, bucket: &str, object:
                 return Err(InvalidArgument {
                     Bucket: bucket.to_string(),
                     Object: object.to_string(),
-                    Err: Some(anyhow!("Unable to parse {}, failed with {}", xhttp::SrvSourceMTime, err)), ..Default::default()
+                    Err: Some(anyhow!("Unable to parse {}, failed with {}", xhttp::SrvSourceMTime, err).into()), ..Default::default()
                 }
                 .into());
             }

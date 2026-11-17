@@ -59,7 +59,7 @@ impl erasureObjects {
                     Bucket: bucket.to_string(),
                     Object: fi.Name.clone(),
                     Err: Some(anyhow!("checksum missing, want {:?}, got {:?}",
-                        fi.Metadata.get(hash::SrvMultipartChecksum).cloned().unwrap_or_default(), got.String())), ..Default::default()
+                        fi.Metadata.get(hash::SrvMultipartChecksum).cloned().unwrap_or_default(), got.String()).into()), ..Default::default()
                 }.into());
             }
         }

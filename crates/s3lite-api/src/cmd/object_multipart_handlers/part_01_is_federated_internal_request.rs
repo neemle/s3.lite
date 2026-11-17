@@ -114,7 +114,7 @@ pub fn prepareMultipartChecksumReader(reader: &hash::Reader, metadata: &HashMap<
             Bucket: bucket.to_string(),
             Object: object.to_string(),
             Err: Some(anyhow!("checksum missing, want {:?}, got {:?}",
-                metadata.get(hash::SrvMultipartChecksum).cloned().unwrap_or_default(), got.String())),
+                metadata.get(hash::SrvMultipartChecksum).cloned().unwrap_or_default(), got.String()).into()),
             ..Default::default()
         }));
     }

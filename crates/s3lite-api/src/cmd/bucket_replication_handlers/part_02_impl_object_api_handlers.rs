@@ -42,7 +42,7 @@ impl objectAPIHandlers {
                 Err(err) => {
                     writeErrorResponse(&ctx, w, toAPIError(&ctx, anyhow::Error::from(InvalidArgument {
                         Bucket: bucket.clone(),
-                        Err: Some(anyhow!("invalid query parameter older-than {} for {} : {}", durationStr, bucket, err)),
+                        Err: Some(anyhow!("invalid query parameter older-than {} for {} : {}", durationStr, bucket, err).into()),
                         ..Default::default()
                     })), &r.URL);
                     return;
@@ -99,7 +99,7 @@ impl objectAPIHandlers {
         if tgtArns.len() == 0 {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErrWithErr(ErrBadRequest, Some(&anyhow::Error::from(InvalidArgument {
                 Bucket: bucket.clone(),
-                Err: Some(anyhow!("Remote target ARN {} missing or ineligible for replication resync", arn)),
+                Err: Some(anyhow!("Remote target ARN {} missing or ineligible for replication resync", arn).into()),
                 ..Default::default()
             }))), &r.URL);
             return;
@@ -108,7 +108,7 @@ impl objectAPIHandlers {
         if tgtArns.len() > 1 && arn == "" {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErrWithErr(ErrBadRequest, Some(&anyhow::Error::from(InvalidArgument {
                 Bucket: bucket.clone(),
-                Err: Some(anyhow!("ARN should be specified for replication reset")),
+                Err: Some(anyhow!("ARN should be specified for replication reset").into()),
                 ..Default::default()
             }))), &r.URL);
             return;
@@ -153,7 +153,7 @@ impl objectAPIHandlers {
         }).await {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErrWithErr(ErrBadRequest, Some(&anyhow::Error::from(InvalidArgument {
                 Bucket: bucket.clone(),
-                Err: Some(err),
+                Err: Some(err.into()),
                 ..Default::default()
             }))), &r.URL);
             return;
@@ -208,7 +208,7 @@ impl objectAPIHandlers {
             Err(err) => {
                 writeErrorResponse(&ctx, w, errorCodes.ToAPIErrWithErr(ErrBadRequest, Some(&anyhow::Error::from(InvalidArgument {
                     Bucket: bucket.clone(),
-                    Err: Some(anyhow!("replication resync status not available for {} ({})", arn, err.to_string())),
+                    Err: Some(anyhow!("replication resync status not available for {} ({})", arn, err.to_string()).into()),
                     ..Default::default()
                 }))), &r.URL);
                 return;

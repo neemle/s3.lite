@@ -210,7 +210,7 @@ pub async fn readTaggingProxyTargets(repl: &ReplState, ctx: &Ctx, bucket: &str, 
         targets.push(taggingProxyTarget { client: tgt, tags: None });
     }
     if targets.is_empty() {
-        let err = anyhow::Error::new(RemoteTargetConnectionErr { Bucket: bucket.to_string(), Err: Some(anyhow!("no available remote replication target")), ..Default::default() });
+        let err = anyhow::Error::new(RemoteTargetConnectionErr { Bucket: bucket.to_string(), Err: Some(anyhow!("no available remote replication target").into()), ..Default::default() });
         let code = authorizeTaggingProxy(ctx, r, action, &opts.VersionID, "", Some(&err)).await;
         return (Vec::new(), proxyResult { Err: Some(Arc::new(err)), ..Default::default() }, code);
     }

@@ -20,6 +20,12 @@ impl ErrSource for std::io::Error {
     }
 }
 
+impl ErrSource for crate::Shared {
+    fn root(&self) -> Option<DynErr<'_>> {
+        Some(self)
+    }
+}
+
 impl ErrSource for dyn StdError + Send + Sync + 'static {
     fn root(&self) -> Option<DynErr<'_>> {
         Some(self)

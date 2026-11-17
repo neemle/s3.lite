@@ -32,19 +32,9 @@ pub fn ceilFrac(mut numerator: i64, mut denominator: i64) -> i64 {
     ceil
 }
 
-// unwrapAll will unwrap the returned error completely.
-pub fn unwrapAll(err: impl crate::vendor::errors::IntoOwnedErr) -> Error {
-    let err = crate::vendor::errors::IntoOwnedErr::into_owned_err(err);
-    let mut err = err;
-    loop {
-        let werr = errors::Unwrap(&err);
-        match werr {
-            None => return err,
-            Some(werr) => {
-                err = werr;
-            }
-        }
-    }
+// unwrapAll will unwrap the returned error completely: the deepest cause of the `source()` chain, borrowed.
+pub fn unwrapAll(err: &Error) -> &(dyn std::error::Error + 'static) {
+    err.root_cause()
 }
 
 // helper type to return either item or error.
@@ -71,8 +61,7 @@ mod tests {
     fn unwrap_all_reaches_the_innermost_error() {
         let inner = anyhow!("root cause");
         let outer = inner.context("middle").context("outer");
-        // anyhow context chains are not Go-style wrapped errors: `errors::Unwrap` on them yields the chain's source.
-        assert!(unwrapAll(outer).to_string().len() > 0);
+        assert_eq!(unwrapAll(&outer).to_string(), "root cause");
     }
 
     #[test]

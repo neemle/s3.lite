@@ -71,23 +71,12 @@ genericErrorType!(BucketRemoteDestinationNotFound, |e| "Destination bucket does 
 genericErrorType!(BucketRemoteTargetNotFound, |e| "Remote target not found: ".to_string() + &e.Bucket);
 
 // RemoteTargetConnectionErr remote target connection failure.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct RemoteTargetConnectionErr {
-    pub Err: Option<Error>,
+    pub Err: Option<s3lite_errkit::Shared>,
     pub Bucket: String,
     pub Endpoint: String,
     pub AccessKey: String,
-}
-
-impl Clone for RemoteTargetConnectionErr {
-    fn clone(&self) -> Self {
-        RemoteTargetConnectionErr {
-            Err: self.Err.as_ref().map(|e| OwnedErr(&e)),
-            Bucket: self.Bucket.clone(),
-            Endpoint: self.Endpoint.clone(),
-            AccessKey: self.AccessKey.clone(),
-        }
-    }
 }
 
 impl RemoteTargetConnectionErr {

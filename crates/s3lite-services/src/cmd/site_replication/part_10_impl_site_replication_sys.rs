@@ -296,7 +296,7 @@ pub fn getAdminClient(repl: &ReplState, endpoint: &str, accessKey: &str, secretK
     if repl.bucket_target_sys.isOffline(&epURL) {
         return Err(RemoteTargetConnectionErr {
             Endpoint: epURL.to_string(),
-            Err: Some(anyhow!("remote target is offline for endpoint {epURL}")), ..Default::default()
+            Err: Some(anyhow!("remote target is offline for endpoint {epURL}").into()), ..Default::default()
         }
         .into());
     }
@@ -316,7 +316,7 @@ pub fn getS3Client(repl: &ReplState, pc: &madmin::PeerSite) -> Result<s3_client:
     if repl.bucket_target_sys.isOffline(&ep) {
         return Err(RemoteTargetConnectionErr {
             Endpoint: ep.to_string(),
-            Err: Some(anyhow!("remote target is offline for endpoint {ep}")), ..Default::default()
+            Err: Some(anyhow!("remote target is offline for endpoint {ep}").into()), ..Default::default()
         }
         .into());
     }

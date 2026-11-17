@@ -80,7 +80,7 @@ pub fn checkListMultipartArgs(ctx: &Ctx, sys: &SysDirs, bucket: &str, prefix: &s
             return Err(InvalidArgument {
                 Bucket: bucket.to_string(),
                 Object: keyMarker.to_string(),
-                Err: Some(anyhow!("upload-id-marker must contain a native multipart upload ID")), ..Default::default()
+                Err: Some(anyhow!("upload-id-marker must contain a native multipart upload ID").into()), ..Default::default()
             }
             .into());
         }

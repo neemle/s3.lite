@@ -253,7 +253,7 @@ pub fn parseIntHeader(bucket: &str, object: &str, h: &http::Header, headerName: 
         Err(err) => Err(InvalidArgument {
             Bucket: bucket.to_string(),
             Object: object.to_string(),
-            Err: Some(anyhow!("Unable to parse {headerName}, value should be an integer")), ..Default::default()
+            Err: Some(anyhow!("Unable to parse {headerName}, value should be an integer").into()), ..Default::default()
         }
         .into()),
     }
@@ -269,7 +269,7 @@ pub fn parseBoolHeader(bucket: &str, object: &str, h: &http::Header, headerName:
                 return Err(InvalidArgument {
                     Bucket: bucket.to_string(),
                     Object: object.to_string(),
-                    Err: Some(anyhow!("Unable to parse {headerName}, value should be either 'true' or 'false'")), ..Default::default()
+                    Err: Some(anyhow!("Unable to parse {headerName}, value should be either 'true' or 'false'").into()), ..Default::default()
                 }
                 .into());
             }
@@ -317,7 +317,7 @@ pub async fn delOpts(buckets: &BucketsState, ctx: &Ctx, r: &http::Request, bucke
                     return Err(InvalidArgument {
                         Bucket: bucket.to_string(),
                         Object: object.to_string(),
-                        Err: Some(anyhow!("Unable to parse {}, failed with {}", xhttp::SrvSourceMTime, err)), ..Default::default()
+                        Err: Some(anyhow!("Unable to parse {}, failed with {}", xhttp::SrvSourceMTime, err).into()), ..Default::default()
                     }
                     .into());
                 }
@@ -356,7 +356,7 @@ pub async fn putOpts(buckets: &BucketsState, ctx: &Ctx, bucket: &str, object: &s
             return Err(InvalidArgument {
                 Bucket: bucket.to_string(),
                 Object: object.to_string(),
-                Err: Some(anyhow!("VersionID specified {}, but versioning not enabled on bucket={}", "", bucket)), ..Default::default()
+                Err: Some(anyhow!("VersionID specified {}, but versioning not enabled on bucket={}", "", bucket).into()), ..Default::default()
             }
             .into());
         }
@@ -367,7 +367,7 @@ pub async fn putOpts(buckets: &BucketsState, ctx: &Ctx, bucket: &str, object: &s
             return Err(InvalidArgument {
                 Bucket: bucket.to_string(),
                 Object: object.to_string(),
-                Err: Some(err), ..Default::default()
+                Err: Some(err.into()), ..Default::default()
             }
             .into());
         }

@@ -32,10 +32,6 @@ fn drive_host() -> Arc<dyn XlStorageHost> {
 }
 
 fn ctx() -> Ctx {
-    static ONCE: std::sync::Once = std::sync::Once::new();
-    ONCE.call_once(|| {
-        s3lite_types::cmd::registerErrorCloners();
-    });
     Ctx::background()
 }
 

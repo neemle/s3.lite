@@ -8,7 +8,6 @@
 #![allow(unused, dead_code)] #![warn(unused_must_use)]
 
 use s3lite_api::cmd::SRError;
-use s3lite_types::cmd::{registerCloneableTyped, registerErrorCloners};
 use s3lite_api::{internal, pkg, s3_client};
 
 use crate::cmd::App;
@@ -18,7 +17,6 @@ pub fn init_all(app: App) {
     install_process_hooks();
     install_log_sinks();
     install_envs(app);
-    register_typed_errors();
     run_package_inits(app);
 }
 
@@ -67,14 +65,6 @@ fn install_envs(app: App) {
     s3lite_services::envs::install_lower_envs(app);
 }
 
-/// Typed errors that must survive &Error -> Error re-wrapping (anyhow::Error is not Clone).
-fn register_typed_errors() {
-    registerErrorCloners();
-    // site-replication errors (the type lives in the services, the registry in s3lite-types).
-    registerCloneableTyped::<SRError>();
-    register_typed_error_cloners();
-}
-
 /// The Go `init()` of every package and of the `cmd` files, in the order Go runs them.
 fn run_package_inits(app: App) {
     // main.go: `_ "internal/init"` -- MUST be first (TZ=UTC).
@@ -112,32 +102,4 @@ fn init_cmd_files(app: App) {
     s3lite_xl_storage::cmd::os_instrumented::init(); // os-instrumented.go
     let _ = &*xlVersionCurrent; // xl-storage-format-v2.go
     let _ = &*alignedBuf; // xl-storage.go
-}
-
-/// Typed errors that `toAPIErrorCode` / `errors.Is` match on and that cross `&Error` -> `Error` copies: an unregistered type is
-/// reduced to its message and falls through to InternalError (e.g. `mc event add` with an unknown ARN, an invalid IAM policy).
-/// Lives in the composition root because the types belong to many modules.
-fn register_typed_error_cloners() {
-    registerCloneableTyped::<internal::event::ErrInvalidFilterName>();
-    registerCloneableTyped::<internal::event::ErrFilterNamePrefix>();
-    registerCloneableTyped::<internal::event::ErrFilterNameSuffix>();
-    registerCloneableTyped::<internal::event::ErrInvalidFilterValue>();
-    registerCloneableTyped::<internal::event::ErrDuplicateEventName>();
-    registerCloneableTyped::<internal::event::ErrUnsupportedConfiguration>();
-    registerCloneableTyped::<internal::event::ErrDuplicateQueueConfiguration>();
-    registerCloneableTyped::<internal::event::ErrUnknownRegion>();
-    registerCloneableTyped::<internal::event::ErrARNNotFound>();
-    registerCloneableTyped::<internal::event::ErrInvalidARN>();
-    registerCloneableTyped::<internal::event::ErrInvalidEventName>();
-    registerCloneableTyped::<internal::config::lambda::event::ErrUnknownRegion>();
-    registerCloneableTyped::<internal::config::lambda::event::ErrARNNotFound>();
-    registerCloneableTyped::<internal::config::lambda::event::ErrInvalidARN>();
-    registerCloneableTyped::<s3_client::pkg::tags::Error>();
-    registerCloneableTyped::<internal::crypto::Error>();
-    registerCloneableTyped::<internal::kms::Error>();
-    registerCloneableTyped::<s3lite_api::cmd::batchReplicationJobError>();
-    registerCloneableTyped::<pkg::policy::Error>();
-    registerCloneableTyped::<internal::bucket::versioning::Error>();
-    registerCloneableTyped::<internal::bucket::replication::Error>();
-    registerCloneableTyped::<internal::bucket::lifecycle::Error>();
 }

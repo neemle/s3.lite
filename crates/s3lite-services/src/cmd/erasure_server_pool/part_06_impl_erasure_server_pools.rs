@@ -75,7 +75,7 @@ impl erasureServerPools {
             // this key outside the draining pool.
             let idx = self.getPoolIdxNoLock(ctx, bucket, &object, 0).await?;
             if idx == opts.SrcPoolIdx {
-                return Err(DataMovementOverwriteErr { Bucket: bucket.to_string(), Object: object.clone(), VersionID: opts.VersionID.clone(), Err: Some(anyhow::Error::new(RebalanceError::SrcDstPoolSame)) }.into());
+                return Err(DataMovementOverwriteErr { Bucket: bucket.to_string(), Object: object.clone(), VersionID: opts.VersionID.clone(), Err: Some(anyhow::Error::new(RebalanceError::SrcDstPoolSame).into()) }.into());
             }
             let r = self.serverPools[idx as usize].DeleteObject(ctx, bucket, &object, opts.clone()).await;
             return match r {

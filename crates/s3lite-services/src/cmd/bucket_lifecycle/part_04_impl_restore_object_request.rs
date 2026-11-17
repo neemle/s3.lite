@@ -87,7 +87,7 @@ pub async fn postRestoreOpts(buckets: &BucketsState, ctx: &Ctx, r: &http::Reques
             return Err(anyhow::Error::new(InvalidArgument {
                 Bucket: bucket.to_string(),
                 Object: object.to_string(),
-                Err: Some(anyhow!("version-id specified {} but versioning is not enabled on {}", opts.VersionID, bucket)), ..Default::default()
+                Err: Some(anyhow!("version-id specified {} but versioning is not enabled on {}", opts.VersionID, bucket).into()), ..Default::default()
             }));
         }
     }

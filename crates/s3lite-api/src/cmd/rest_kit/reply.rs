@@ -59,7 +59,7 @@ impl StorageErr {
 impl IntoResponse for StorageErr {
     fn into_response(self) -> Response {
         let status = self.status();
-        text_reply(status, unwrapAll(self.0).to_string())
+        text_reply(status, unwrapAll(&self.0).to_string())
     }
 }
 

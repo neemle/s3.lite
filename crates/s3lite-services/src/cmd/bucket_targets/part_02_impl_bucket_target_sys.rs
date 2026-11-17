@@ -229,7 +229,7 @@ impl BucketTargetSys {
         let clnt = match sys.getRemoteTargetClient(tgt) {
             Ok(c) => c,
             Err(err) => {
-                return Err(BucketRemoteTargetNotFound { Bucket: tgt.TargetBucket.clone(), Err: Some(err), ..Default::default() }.into());
+                return Err(BucketRemoteTargetNotFound { Bucket: tgt.TargetBucket.clone(), Err: Some(err.into()), ..Default::default() }.into());
             }
         };
         // validate if target credentials are ok
@@ -238,14 +238,14 @@ impl BucketTargetSys {
             Err(err) => {
                 match s3_client::ToErrorResponse(&err).Code.as_str() {
                     "NoSuchBucket" => {
-                        return Err(BucketRemoteTargetNotFound { Bucket: tgt.TargetBucket.clone(), Err: Some(err), ..Default::default() }.into());
+                        return Err(BucketRemoteTargetNotFound { Bucket: tgt.TargetBucket.clone(), Err: Some(err.into()), ..Default::default() }.into());
                     }
                     "AccessDenied" => {
-                        return Err(RemoteTargetConnectionErr { Bucket: tgt.TargetBucket.clone(), AccessKey: tgt.Credentials.AccessKey.clone(), Err: Some(err), ..Default::default() }.into());
+                        return Err(RemoteTargetConnectionErr { Bucket: tgt.TargetBucket.clone(), AccessKey: tgt.Credentials.AccessKey.clone(), Err: Some(err.into()), ..Default::default() }.into());
                     }
                     _ => {}
                 }
-                return Err(RemoteTargetConnectionErr { Bucket: tgt.TargetBucket.clone(), AccessKey: tgt.Credentials.AccessKey.clone(), Err: Some(err), ..Default::default() }.into());
+                return Err(RemoteTargetConnectionErr { Bucket: tgt.TargetBucket.clone(), AccessKey: tgt.Credentials.AccessKey.clone(), Err: Some(err.into()), ..Default::default() }.into());
             }
         };
         if !exists {
@@ -258,7 +258,7 @@ impl BucketTargetSys {
             let vcfg = match clnt.GetBucketVersioning(ctx, &tgt.TargetBucket).await {
                 Ok(v) => v,
                 Err(err) => {
-                    return Err(RemoteTargetConnectionErr { Bucket: tgt.TargetBucket.clone(), Err: Some(err), AccessKey: tgt.Credentials.AccessKey.clone(), ..Default::default() }.into());
+                    return Err(RemoteTargetConnectionErr { Bucket: tgt.TargetBucket.clone(), Err: Some(err.into()), AccessKey: tgt.Credentials.AccessKey.clone(), ..Default::default() }.into());
                 }
             };
             if !vcfg.Enabled() {
@@ -299,11 +299,11 @@ impl BucketTargetSys {
         tmo.abort();
         hcCtx.cancel();
         if let Some(e) = result.Error {
-            return Err(RemoteTargetConnectionErr { Bucket: tgt.TargetBucket.clone(), Err: Some(e), AccessKey: tgt.Credentials.AccessKey.clone(), ..Default::default() }.into());
+            return Err(RemoteTargetConnectionErr { Bucket: tgt.TargetBucket.clone(), Err: Some(e.into()), AccessKey: tgt.Credentials.AccessKey.clone(), ..Default::default() }.into());
         }
         if !result.Online {
             let err = anyhow!("Health check timed out after 3 seconds");
-            return Err(RemoteTargetConnectionErr { Err: Some(err), ..Default::default() }.into());
+            return Err(RemoteTargetConnectionErr { Err: Some(err.into()), ..Default::default() }.into());
         }
 
         let _g = sys.Lock();

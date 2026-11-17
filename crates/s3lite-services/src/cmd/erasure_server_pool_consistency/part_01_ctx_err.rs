@@ -175,14 +175,14 @@ impl erasureServerPools {
             }
             for copy in &copies {
                 if copy.Index as i64 != opts.SrcPoolIdx as i64 && copy.ObjInfo.ModTime > opts.MTime {
-                    return Err(Error::new(DataMovementOverwriteErr { Bucket: bucket.to_string(), Object: object.to_string(), VersionID: opts.VersionID.clone(), Err: Some(anyhow::Error::new(DataMovementError::DataMovementSuperseded)), ..Default::default() }));
+                    return Err(Error::new(DataMovementOverwriteErr { Bucket: bucket.to_string(), Object: object.to_string(), VersionID: opts.VersionID.clone(), Err: Some(anyhow::Error::new(DataMovementError::DataMovementSuperseded).into()), ..Default::default() }));
                 }
             }
             let winner = &copies[0];
             if winner.Index as i64 != opts.SrcPoolIdx as i64 && winner.ObjInfo.ModTime == opts.MTime {
                 for copy in &copies {
                     if copy.Index as i64 == opts.SrcPoolIdx as i64 && (copy.ObjInfo.ETag != winner.ObjInfo.ETag || copy.ObjInfo.DeleteMarker != winner.ObjInfo.DeleteMarker || copy.ObjInfo.Size != winner.ObjInfo.Size) {
-                        return Err(Error::new(DataMovementOverwriteErr { Bucket: bucket.to_string(), Object: object.to_string(), VersionID: opts.VersionID.clone(), Err: Some(anyhow::Error::new(DataMovementError::DataMovementSuperseded)), ..Default::default() }));
+                        return Err(Error::new(DataMovementOverwriteErr { Bucket: bucket.to_string(), Object: object.to_string(), VersionID: opts.VersionID.clone(), Err: Some(anyhow::Error::new(DataMovementError::DataMovementSuperseded).into()), ..Default::default() }));
                     }
                 }
             }

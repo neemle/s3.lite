@@ -243,5 +243,5 @@ impl erasureObjects {
 }
 
 pub fn listingReadQuorumError(bucket: &str, object: &str) -> Error {
-    InsufficientReadQuorum { Bucket: bucket.to_string(), Object: decodeDirObject(object), Err: Some(anyhow::Error::new(ErasureError::ReadQuorum)), Type: RQInconsistentMeta }.into()
+    InsufficientReadQuorum { Bucket: bucket.to_string(), Object: decodeDirObject(object), Err: Some(anyhow::Error::new(ErasureError::ReadQuorum).into()), Type: RQInconsistentMeta }.into()
 }

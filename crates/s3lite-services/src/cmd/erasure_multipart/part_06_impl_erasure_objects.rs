@@ -149,7 +149,7 @@ impl erasureObjects {
                         return Err(InvalidArgument {
                             Bucket: bucket.to_string(),
                             Object: fi.Name.clone(),
-                            Err: Some(anyhow!("checksum algorithm mismatch. got {:?} expected {:?}", providedType.String(), expectedType.String())), ..Default::default()
+                            Err: Some(anyhow!("checksum algorithm mismatch. got {:?} expected {:?}", providedType.String(), expectedType.String()).into()), ..Default::default()
                         }.into());
                     }
                 }

@@ -363,7 +363,7 @@ impl erasureServerPools {
                     Bucket: bucket.to_string(),
                     Object: object.clone(),
                     VersionID: opts.VersionID.clone(),
-                    Err: Some(anyhow::Error::new(RebalanceError::SrcDstPoolSame)),
+                    Err: Some(anyhow::Error::new(RebalanceError::SrcDstPoolSame).into()),
                 }.into());
             }
 

@@ -43,15 +43,6 @@ pub fn drive_host() -> Arc<dyn XlStorageHost> {
     Arc::new(DriveHost(DefaultXlStorageHost::new()))
 }
 
-/// One-time setup of the test binary (idempotent).
-pub fn init() {
-    static ONCE: std::sync::Once = std::sync::Once::new();
-    ONCE.call_once(|| {
-        // the root registers the typed errors at bootstrap; without it a copied error degrades to its message
-        s3lite_types::cmd::registerErrorCloners();
-    });
-}
-
 /// What the tests give the streaming bitrot writers: the drive operation timeout (the config default is 30 s) and a
 /// default shard pool.
 pub fn shard_io() -> s3lite_erasure::cmd::ShardIo {
@@ -59,7 +50,6 @@ pub fn shard_io() -> s3lite_erasure::cmd::ShardIo {
 }
 
 pub fn ctx() -> Ctx {
-    init();
     Ctx::background()
 }
 
@@ -105,7 +95,6 @@ pub fn endpoint(dir: &Path, pool: i64, set: i64, disk: i64) -> Endpoint {
 
 /// Opens an unformatted drive at position `disk` of set 0.
 pub fn open_drive(tag: &str, disk: i64) -> Drive {
-    init();
     let dir = unique_dir(tag);
     let xl = newXLStorage(endpoint(&dir, 0, 0, disk), false, drive_host(), sys()).expect("newXLStorage");
     Drive {
