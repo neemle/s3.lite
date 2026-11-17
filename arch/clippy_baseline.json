@@ -518,13 +518,7 @@
  "crates/s3lite-types/src/reloc/replication.rs|clippy::excessive_nesting": 3,
  "crates/s3lite-types/src/reloc/usage_cache|clippy::excessive_nesting": 9,
  "crates/s3lite-types/src/reloc/usage_cache|clippy::too_many_lines": 9,
- "crates/s3lite-xl-storage/src/cmd/xl_storage_disk_id_check|clippy::cognitive_complexity": 1,
- "crates/s3lite-xl-storage/src/cmd/xl_storage_disk_id_check|clippy::excessive_nesting": 5,
- "crates/s3lite-xl-storage/src/cmd/xl_storage_disk_id_check|clippy::too_many_arguments": 13,
- "crates/s3lite-xl-storage/src/cmd/xl_storage_disk_id_check|clippy::too_many_lines": 6,
- "crates/s3lite-xl-storage/src/cmd/xl_storage|clippy::excessive_nesting": 42,
- "crates/s3lite-xl-storage/src/cmd/xl_storage|clippy::too_many_arguments": 14,
- "crates/s3lite-xl-storage/src/cmd/xl_storage|clippy::too_many_lines": 13,
+ "crates/s3lite-xl-storage/src/cmd/xl_storage|clippy::too_many_arguments": 1,
  "examples/sftp_probe.rs|clippy::cognitive_complexity": 1,
  "examples/sftp_probe.rs|clippy::too_many_lines": 2
 }
