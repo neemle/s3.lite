@@ -11,5 +11,9 @@ RUN rustup component add clippy rustfmt \
 # registry are removed in the same layer (image growth = the binaries plus llvm-tools). Stable gives lines/functions/regions;
 # branch coverage needs nightly (not installed).
 RUN rustup component add llvm-tools-preview  && CARGO_TARGET_DIR=/tmp/tools-install cargo install --locked --root /usr/local/cargo       cargo-llvm-cov@0.9.1 cargo-audit@0.23.0 cargo-deny@0.21.0  && rm -rf /tmp/tools-install /usr/local/cargo/registry /usr/local/cargo/git
+# protoc include tree (google/protobuf/*.proto, the well-known types) for the prost/tonic build scripts (etcd-client): the
+# apt protobuf-compiler found above is protoc 3.21 and finds /usr/include relative to its binary; the variables make that explicit.
+RUN apt-get update && apt-get install -y --no-install-recommends libprotobuf-dev && rm -rf /var/lib/apt/lists/*
+ENV PROTOC=/usr/bin/protoc PROTOC_INCLUDE=/usr/include
 ENV CARGO_TARGET_DIR=/cargo-target CARGO_HOME=/cargo-home
 WORKDIR /work
