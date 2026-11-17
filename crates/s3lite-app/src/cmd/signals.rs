@@ -11,7 +11,6 @@ use s3lite_ctx::Ctx;
 pub mod sd_notify {
     pub enum NotifyState { Ready, Reloading, Stopping }
 
-    #[cfg(target_os = "linux")]
     pub fn notify(unset_env: bool, state: &[NotifyState]) -> std::io::Result<()> {
         let st: Vec<::sd_notify::NotifyState> = state
             .iter()
@@ -23,9 +22,6 @@ pub mod sd_notify {
             .collect();
         ::sd_notify::notify(unset_env, &st)
     }
-
-    #[cfg(not(target_os = "linux"))]
-    pub fn notify(_unset_env: bool, _state: &[NotifyState]) -> std::io::Result<()> { Ok(()) }
 }
 
 // Copyright (c) 2015-2021 MinIO, Inc.

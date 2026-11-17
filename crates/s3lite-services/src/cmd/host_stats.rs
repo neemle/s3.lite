@@ -35,7 +35,6 @@ pub struct CpuModel {
     pub model_name: String,
 }
 
-#[cfg(target_os = "linux")]
 pub fn cpu_times() -> Result<TimesStat> {
     use procfs::CurrentSI as _;
     let total = procfs::KernelStats::current()?.total;
@@ -57,12 +56,6 @@ pub fn cpu_times() -> Result<TimesStat> {
     })
 }
 
-#[cfg(not(target_os = "linux"))]
-pub fn cpu_times() -> Result<TimesStat> {
-    Err(anyhow::anyhow!("cpu times are only available on linux"))
-}
-
-#[cfg(target_os = "linux")]
 pub fn cpu_model() -> Option<CpuModel> {
     use procfs::Current as _;
     let info = procfs::CpuInfo::current().ok()?;
@@ -81,9 +74,4 @@ pub fn cpu_model() -> Option<CpuModel> {
         stepping: field("stepping"),
         model_name: field("model name"),
     })
-}
-
-#[cfg(not(target_os = "linux"))]
-pub fn cpu_model() -> Option<CpuModel> {
-    None
 }

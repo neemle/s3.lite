@@ -22,21 +22,13 @@ use crate::sio;
 use crate::domain::kernel::net;
 use super::*;
 
-// HasPrefix - Prefix matcher string matches prefix in a platform specific way.
-// For example on windows since its case insensitive we are supposed
-// to do case insensitive checks.
+// HasPrefix - Prefix matcher, a case sensitive match.
 pub fn HasPrefix(s: &str, prefix: &str) -> bool {
-    if std::env::consts::OS == globalWindowsOSName {
-        return stringsHasPrefixFold(s, prefix);
-    }
     s.starts_with(prefix)
 }
 
 // Validates if two strings are equal.
 pub fn isStringEqual(s1: &str, s2: &str) -> bool {
-    if std::env::consts::OS == globalWindowsOSName {
-        return s1.to_lowercase() == s2.to_lowercase();
-    }
     s1 == s2
 }
 

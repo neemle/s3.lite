@@ -115,7 +115,6 @@ fn save_config_matches_go() {
     let second = by("second");
     assert_eq!(std::fs::read_to_string(&p).unwrap(), second["file"].as_str().unwrap());
     assert_eq!(std::fs::read_to_string(format!("{}.old", ps)).unwrap(), second["old"].as_str().unwrap());
-    #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         let mode = |q: &std::path::Path| format!("{:04o}", std::fs::metadata(q).unwrap().permissions().mode() & 0o777);

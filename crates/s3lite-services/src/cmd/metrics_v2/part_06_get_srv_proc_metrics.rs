@@ -32,10 +32,6 @@ pub fn getSrvProcMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
     };
     mg.RegisterRead(app, move |ctx: Ctx| async move {
         let mut metrics: Vec<MetricV2> = Vec::new();
-        if std::env::consts::OS == globalWindowsOSName || std::env::consts::OS == globalMacOSName {
-            return metrics;
-        }
-
         let stat = match proc_self::stat() {
             Ok(stat) => stat,
             Err(err) => {

@@ -9,7 +9,6 @@ use std::net::ToSocketAddrs;
 // CheckPortAvailability - check if given host and port is already in use.
 // Note: The check method tries to listen on given port and closes it.
 // It is possible to have a disconnected client in this tiny window of time.
-#[cfg(target_os = "linux")]
 pub fn CheckPortAvailability(host: &str, port: &str, opts: TCPOptions) -> Result<()> {
     // lc := &net.ListenConfig{ Control: func(network, address string, c syscall.RawConn) error {...} }
     let lc_Control = |network: &str, address: &str, fd: RawConn| -> Result<()> {

@@ -169,7 +169,7 @@ pub async fn collectLocalDisksMetrics(disks: &HashSet<String>) -> HashMap<String
             }
         }
 
-        // Linux implementations can fail; BSD stubs return a constant nil error.
+        // The call can fail.
         let st = disk::GetDriveStats(d.Major, d.Minor);
         // Keep the shared cross-platform error handling.
         if let Ok(st) = st {

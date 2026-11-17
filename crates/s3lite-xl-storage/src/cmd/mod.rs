@@ -24,58 +24,32 @@ use s3lite_types::reloc::erasure::WalkDirOptions;
 use crate::format_identity::*;
 use crate::support::*;
 
-#[cfg(unix)]
 pub mod is_dir_empty_linux;
-#[cfg(not(unix))]
-pub mod is_dir_empty_other;
-pub mod os_dirent_fileino;
 pub mod os_dirent_ino;
-#[cfg(unix)]
-pub mod os_dirent_namelen_bsd;
-#[cfg(unix)]
 pub mod os_dirent_namelen_linux;
 pub mod os_instrumented;
-#[cfg(any())] // platform-specific (other); not compiled
-pub mod os_other;
 pub mod os_readdir_common;
 pub mod os_reliable;
-#[cfg(unix)]
 pub mod os_rename_linux;
 pub mod os_rename_nolinux;
-#[cfg(unix)]
 pub mod os_unix;
-#[cfg(windows)]
-pub mod os_windows;
 pub mod osmetric_string;
 pub mod storagemetric_string;
 pub mod xl_storage;
 pub mod xl_storage_disk_id_check;
-pub mod xl_storage_noatime_notsupported;
 pub mod xl_storage_noatime_supported;
 
-#[cfg(unix)]
 pub use is_dir_empty_linux::*;
-#[cfg(not(unix))]
-pub use is_dir_empty_other::*;
-pub use os_dirent_fileino::*;
 pub use os_dirent_ino::*;
-#[cfg(unix)]
-pub use os_dirent_namelen_bsd::*;
-#[cfg(unix)]
 pub use os_dirent_namelen_linux::*;
 pub use os_instrumented::*;
 pub use os_readdir_common::*;
 pub use os_reliable::*;
-#[cfg(unix)]
 pub use os_rename_linux::*;
 pub use os_rename_nolinux::*;
-#[cfg(unix)]
 pub use os_unix::*;
-#[cfg(windows)]
-pub use os_windows::*;
 pub use osmetric_string::*;
 pub use storagemetric_string::*;
 pub use xl_storage::*;
 pub use xl_storage_disk_id_check::*;
-pub use xl_storage_noatime_notsupported::*;
 pub use xl_storage_noatime_supported::*;

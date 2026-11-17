@@ -119,7 +119,6 @@ blake2 = "0.10"
 rustls-native-certs = "0.8"
 russh = "=0.63.1"
 nix = "0.29"
-windows-sys = "0.59"
 procfs = "0.17"
 minisign-verify = "=0.3.0"
 rsasl = { version = "=2.3.1", default-features = false, features = ["provider", "config_builder", "scram-sha-2"] }
@@ -207,13 +206,11 @@ bzip2 = { workspace = true }
 if-addrs = { workspace = true }
 russh = { workspace = true, features = ["des"] }
 md-5 = { workspace = true }
+sd-notify = { workspace = true }
 
 [features]
 default = []
 kafka = []
-
-[target.'cfg(target_os = "linux")'.dependencies]
-sd-notify = { workspace = true }
 
 [lints]
 workspace = true

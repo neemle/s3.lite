@@ -601,11 +601,11 @@ zone = "outbound"
 cargo = "s3lite-xl-storage"
 description = "local disk StorageAPI"
 modules = [
-  "cmd::is_dir_empty_linux", "cmd::is_dir_empty_other", "cmd::os_dirent_fileino", "cmd::os_dirent_ino",
-  "cmd::os_dirent_namelen_bsd", "cmd::os_dirent_namelen_linux", "cmd::os_instrumented", "cmd::os_other",
+  "cmd::is_dir_empty_linux", "cmd::os_dirent_ino",
+  "cmd::os_dirent_namelen_linux", "cmd::os_instrumented",
   "cmd::os_readdir_common", "cmd::os_reliable", "cmd::os_rename_linux", "cmd::os_rename_nolinux",
-  "cmd::os_unix", "cmd::os_windows", "cmd::osmetric_string", "cmd::storagemetric_string", "cmd::xl_storage",
-  "cmd::xl_storage_disk_id_check", "cmd::xl_storage_noatime_notsupported",
+  "cmd::os_unix", "cmd::osmetric_string", "cmd::storagemetric_string", "cmd::xl_storage",
+  "cmd::xl_storage_disk_id_check",
   "cmd::xl_storage_noatime_supported",
 ]
 
@@ -1126,10 +1126,10 @@ logic = [
   "cmd::osmetric_string", "cmd::storagemetric_string",
 ]
 persistence = [
-  "cmd::is_dir_empty_linux", "cmd::is_dir_empty_other", "cmd::os_dirent_fileino", "cmd::os_dirent_ino",
-  "cmd::os_dirent_namelen_bsd", "cmd::os_dirent_namelen_linux", "cmd::os_instrumented", "cmd::os_other",
+  "cmd::is_dir_empty_linux", "cmd::os_dirent_ino",
+  "cmd::os_dirent_namelen_linux", "cmd::os_instrumented",
   "cmd::os_readdir_common", "cmd::os_reliable", "cmd::os_rename_linux", "cmd::os_rename_nolinux",
-  "cmd::os_unix", "cmd::os_windows", "cmd::xl_storage_noatime_notsupported",
+  "cmd::os_unix",
   "cmd::xl_storage_noatime_supported",
 ]
 

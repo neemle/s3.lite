@@ -96,9 +96,6 @@
     ],
     "crates/s3lite-policy/src/domain/policy/types.rs": [
      "INTERNED"
-    ],
-    "crates/s3lite-sysio/src/mountinfo/mountinfo_windows.rs": [
-     "mountPointCache"
     ]
    }
   },

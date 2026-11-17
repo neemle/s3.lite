@@ -32,9 +32,6 @@ pub const updateTimeout: Duration = Duration::from_secs(10);
 // Newer official download info URLs appear earlier below.
 pub static srvReleaseInfoURL: LazyLock<String> = LazyLock::new(|| SrvReleaseURL.to_string() + "s3.lite.sha256sum");
 
-// For windows our files have .exe additionally.
-pub static srvReleaseWindowsInfoURL: LazyLock<String> = LazyLock::new(|| SrvReleaseURL.to_string() + "s3.lite.exe.sha256sum");
-
 // Go reference-time layout -> chrono format string (only the elements used here)
 pub(super) fn goLayoutToChrono(layout: &str) -> String {
     layout

@@ -54,9 +54,6 @@ impl adminAPIHandlers {
         let mode = getSrvMode(&self.app.rt);
         if updateURL == "" {
             updateURL = srvReleaseInfoURL.to_string();
-            if std::env::consts::OS == globalWindowsOSName {
-                updateURL = srvReleaseWindowsInfoURL.to_string();
-            }
         }
 
         let mut u = match url::Parse(&updateURL) {

@@ -249,7 +249,6 @@ impl WebhookTarget {
             // certs.NewManager(ctx, cert, key, tls.LoadX509KeyPair); ReloadOnSignal(SIGHUP);
             // transport.TLSClientConfig.GetClientCertificate = manager.GetClientCertificate
             let manager = crate::pkg::certs::NewManager(&Ctx::background(), &args.ClientCert, &args.ClientKey, crate::internal::config::LoadX509KeyPair)?;
-            #[cfg(unix)]
             manager.ReloadOnSignal(libc::SIGHUP); // allow reloads upon SIGHUP
             let getCert: crate::internal::http::GetClientCertificateFunc = {
                 let m = manager.clone();

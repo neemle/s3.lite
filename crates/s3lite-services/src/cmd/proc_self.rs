@@ -1,4 +1,4 @@
-//! Process metrics of the running server read from /proc/self (Linux; other systems report an error): open file
+//! Process metrics of the running server read from /proc/self (Linux): open file
 //! descriptors, soft limits, I/O counters and the CPU/memory figures of the stat file, on top of the `procfs` crate.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use anyhow::Result;
@@ -31,7 +31,6 @@ pub struct ProcStat {
     pub start_time: f64,
 }
 
-#[cfg(target_os = "linux")]
 mod imp {
     use super::*;
     use procfs::process::{Limit, LimitValue, Process};
@@ -73,28 +72,6 @@ mod imp {
             virtual_bytes: st.vsize,
             start_time: procfs::boot_time_secs()? as f64 + st.starttime as f64 / ticks,
         })
-    }
-}
-
-#[cfg(not(target_os = "linux"))]
-mod imp {
-    use super::*;
-
-    fn unsupported<T>() -> Result<T> {
-        Err(anyhow::anyhow!("process statistics are only available on linux"))
-    }
-
-    pub fn open_fds() -> Result<usize> {
-        unsupported()
-    }
-    pub fn io() -> Result<ProcIo> {
-        unsupported()
-    }
-    pub fn limits() -> Result<ProcLimits> {
-        unsupported()
-    }
-    pub fn stat() -> Result<ProcStat> {
-        unsupported()
     }
 }
 

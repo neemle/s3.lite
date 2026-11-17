@@ -150,9 +150,6 @@ impl xlStorage {
                     return Err(StorageError::FileAccessDenied.into());
                 } else if isSysErrNotDir(&err) || isSysErrIsDir(&err) {
                     return Err(StorageError::FileNotFound.into());
-                } else if isSysErrHandleInvalid(&err) {
-                    // This case is special and needs to be handled for windows.
-                    return Err(StorageError::FileNotFound.into());
                 } else if isSysErrIO(&err) {
                     return Err(StorageError::FaultyDisk.into());
                 } else if isSysErrTooManyFiles(&err) {

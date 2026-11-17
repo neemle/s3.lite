@@ -114,29 +114,15 @@ pub fn Copy(dst: &mut dyn Write, src: &mut dyn Read) -> std::io::Result<i64> {
 }
 
 // os.SameFile
-#[cfg(unix)]
 pub fn os_SameFile(fi1: &std::fs::Metadata, fi2: &std::fs::Metadata) -> bool {
     use std::os::unix::fs::MetadataExt;
     fi1.dev() == fi2.dev() && fi1.ino() == fi2.ino()
 }
 
-#[cfg(not(unix))]
-pub fn os_SameFile(fi1: &std::fs::Metadata, fi2: &std::fs::Metadata) -> bool {
-    // TODO(port): os.SameFile on windows compares volume serial + file index (unstable in std)
-    true
-}
-
 // fi.Mode()
-#[cfg(unix)]
 pub fn os_Mode(fi: &std::fs::Metadata) -> u32 {
     use std::os::unix::fs::MetadataExt;
     fi.mode()
-}
-
-#[cfg(not(unix))]
-pub fn os_Mode(fi: &std::fs::Metadata) -> u32 {
-    // TODO(port): approximate fs.FileMode on non-unix
-    (if fi.is_dir() { 1 << 31 } else { 0 }) | (if fi.permissions().readonly() { 0o444 } else { 0o666 })
 }
 
 // SameFile returns if the files are same.
@@ -153,8 +139,7 @@ pub fn SameFile(fi1: &std::fs::Metadata, fi2: &std::fs::Metadata) -> bool {
     fi1.len() == fi2.len()
 }
 
-// DirectioAlignSize - DirectIO alignment needs to be 4K. Defined here as
-// directio.AlignSize is defined as 0 in MacOS causing divide by 0 error.
+// DirectioAlignSize - DirectIO alignment needs to be 4K.
 pub const DirectioAlignSize: usize = 4096;
 
 // CopyAligned - copies from reader to writer using the aligned input

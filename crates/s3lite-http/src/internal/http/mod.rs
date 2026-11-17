@@ -1,22 +1,14 @@
 //! Go package `internal/http`. Files are glob re-exported to mimic Go's package-wide namespace.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 
-#[cfg(unix)]
 mod check_port_linux;
-#[cfg(unix)]
 pub use check_port_linux::*;
-mod check_port_others;
-pub use check_port_others::*;
 mod close;
 pub use close::*;
 mod dial_dnscache;
 pub use dial_dnscache::*;
-#[cfg(unix)]
 mod dial_linux;
-#[cfg(unix)]
 pub use dial_linux::*;
-mod dial_others;
-pub use dial_others::*;
 mod flush;
 pub use flush::*;
 mod headers;

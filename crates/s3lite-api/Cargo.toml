@@ -76,8 +76,6 @@ digest = { workspace = true }
 rsa = { workspace = true }
 pem = { workspace = true }
 terminal_size = { workspace = true }
-
-[target.'cfg(target_os = "linux")'.dependencies]
 procfs = { workspace = true }
 
 [dev-dependencies]

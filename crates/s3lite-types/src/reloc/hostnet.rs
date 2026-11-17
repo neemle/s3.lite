@@ -54,9 +54,6 @@ pub fn mustGetLocalIPs() -> Vec<IpAddr> {
     };
 
     for interf in ifs {
-        // runtime.GOOS == "windows" && interf.Flags&net.FlagUp == 0
-        // TODO(compile): if_addrs 0.13 does not expose the interface operational status (net.FlagUp).
-
         let ip: IpAddr = interf.ip();
 
         ipList.push(ip);

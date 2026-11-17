@@ -55,57 +55,14 @@ pub fn isSysErrTooManySymlinks(err: &anyhow::Error) -> bool {
     errnoIs(err, libc::ELOOP)
 }
 
-/// Check if the given error corresponds to ENOTEMPTY for unix,
-/// EEXIST for solaris variants,
-/// and ERROR_DIR_NOT_EMPTY for windows (directory not empty).
+/// Check if the given error corresponds to ENOTEMPTY (directory not empty).
 pub fn isSysErrNotEmpty(err: &anyhow::Error) -> bool {
-    if errnoIs(err, libc::ENOTEMPTY) {
-        return true;
-    }
-    if errnoIs(err, libc::EEXIST) && std::env::consts::OS == "solaris" {
-        return true;
-    }
-    if let Some(pathErr) = asPathErr(err) {
-        if std::env::consts::OS == globalWindowsOSName {
-            if let Some(errno) = pathErr.raw_os_error() {
-                // ERROR_DIR_NOT_EMPTY
-                return errno == 0x91;
-            }
-        }
-    }
-    false
+    errnoIs(err, libc::ENOTEMPTY)
 }
 
-/// Check if the given error corresponds to the specific ERROR_PATH_NOT_FOUND for windows
+/// Check if the given error is a path error carrying ENOENT.
 pub fn isSysErrPathNotFound(err: &anyhow::Error) -> bool {
-    if std::env::consts::OS != globalWindowsOSName {
-        if let Some(pathErr) = asPathErr(err) {
-            return pathErr.raw_os_error() == Some(libc::ENOENT);
-        }
-        return false;
-    }
-    if let Some(pathErr) = asPathErr(err) {
-        if let Some(errno) = pathErr.raw_os_error() {
-            // ERROR_PATH_NOT_FOUND
-            return errno == 0x03;
-        }
-    }
-    false
-}
-
-/// Check if the given error corresponds to the specific ERROR_INVALID_HANDLE for windows
-pub fn isSysErrHandleInvalid(err: &anyhow::Error) -> bool {
-    if std::env::consts::OS != globalWindowsOSName {
-        return false;
-    }
-    // Check if err contains ERROR_INVALID_HANDLE errno
-    if let Some(pathErr) = asPathErr(err) {
-        if let Some(errno) = pathErr.raw_os_error() {
-            // ERROR_PATH_NOT_FOUND
-            return errno == 0x6;
-        }
-    }
-    false
+    asPathErr(err).is_some_and(|pathErr| pathErr.raw_os_error() == Some(libc::ENOENT))
 }
 
 pub fn isSysErrCrossDevice(err: &anyhow::Error) -> bool {

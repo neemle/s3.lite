@@ -3,5 +3,3 @@
 
 mod init;
 pub use init::*;
-mod init_darwin_amd64;
-pub use init_darwin_amd64::*;

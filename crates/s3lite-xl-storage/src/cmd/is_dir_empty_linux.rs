@@ -4,10 +4,7 @@ use super::*;
 use crate::prelude::*;
 use crate::host::XlStorageHost;
 
-#[cfg(unix)]
-
 // Returns true if no error and there is no object or prefix inside this directory
-#[cfg(unix)]
 pub fn isDirEmpty(host: &dyn XlStorageHost, dirname: &str, legacy: bool) -> bool {
     if legacy {
         // On filesystems such as btrfs, nfs this is not true, so fallback

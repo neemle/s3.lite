@@ -306,7 +306,7 @@ impl xlStorage {
 
         let mut files: Vec<String> = vec![pathJoin(&[&volumeDir, path])];
         if glob {
-            files = globStar(&pathx::join_os(&[&volumeDir, path]))?;
+            files = globStar(&pathx::join(&[volumeDir.as_str(), path]))?;
         }
         for filePath in files.iter() {
             checkPathLength(filePath)?;
@@ -328,7 +328,7 @@ impl xlStorage {
                 Err(_) => filePath.clone(),
             };
             stat.push(StatInfo {
-                Name: pathx::to_slash(&name),
+                Name: name,
                 Size: st.len() as i64,
                 Dir: st.is_dir(),
                 Mode: s3lite_sysio::fsmode::FileMode::from_metadata(&st).0,

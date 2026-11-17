@@ -17,7 +17,6 @@ pub fn OsOpen(name: &str) -> std::io::Result<std::fs::File> {
 
 // OsOpenFile allows overriding default function.
 // os.OpenFile(name, flag, perm)
-#[cfg(unix)]
 pub fn OsOpenFile(name: &str, flag: i32, perm: u32) -> std::io::Result<std::fs::File> {
     use std::os::unix::fs::OpenOptionsExt;
     let acc = flag & libc::O_ACCMODE;
@@ -27,12 +26,6 @@ pub fn OsOpenFile(name: &str, flag: i32, perm: u32) -> std::io::Result<std::fs::
     o.custom_flags(flag & !libc::O_ACCMODE);
     o.mode(perm);
     o.open(name)
-}
-
-#[cfg(not(unix))]
-pub fn OsOpenFile(name: &str, flag: i32, perm: u32) -> std::io::Result<std::fs::File> {
-    // TODO(port): honor flag/perm on windows
-    std::fs::File::open(name)
 }
 
 // ReadFileWithFileInfo reads the named file and returns the contents.
@@ -53,7 +46,7 @@ pub fn ReadFileWithFileInfo(name: &str) -> Result<(Vec<u8>, std::fs::Metadata)> 
 // Because ReadFile reads the whole file, it does not treat an EOF from Read
 // as an error to be reported.
 //
-// passes NOATIME flag for reads on Unix systems to avoid atime updates.
+// passes NOATIME flag for reads to avoid atime updates.
 pub fn ReadFile(name: &str) -> Result<Vec<u8>> {
     // Don't wrap with un-needed buffer.
     // Don't use os.ReadFile, since it doesn't pass NO_ATIME when present.

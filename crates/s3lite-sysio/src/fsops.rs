@@ -19,27 +19,15 @@ use std::path::Path;
 pub const DEFAULT_DIR_MODE: u32 = 0o777;
 
 fn dir_builder(recursive: bool, mode: u32) -> fs::DirBuilder {
+    use std::os::unix::fs::DirBuilderExt;
     let mut builder = fs::DirBuilder::new();
     builder.recursive(recursive);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::DirBuilderExt;
-        builder.mode(mode & 0o7777);
-    }
-    #[cfg(not(unix))]
-    let _ = mode;
+    builder.mode(mode & 0o7777);
     builder
 }
 
 fn is_not_a_directory(err: &io::Error) -> bool {
-    #[cfg(unix)]
-    {
-        err.raw_os_error() == Some(libc::ENOTDIR)
-    }
-    #[cfg(not(unix))]
-    {
-        err.kind() == io::ErrorKind::NotADirectory
-    }
+    err.raw_os_error() == Some(libc::ENOTDIR)
 }
 
 /// Creates one directory with the permission bits `mode` (the umask still applies).
@@ -61,14 +49,7 @@ pub fn mkdir_all(path: impl AsRef<Path>, mode: u32) -> io::Result<()> {
 }
 
 fn not_a_directory() -> io::Error {
-    #[cfg(unix)]
-    {
-        io::Error::from_raw_os_error(libc::ENOTDIR)
-    }
-    #[cfg(not(unix))]
-    {
-        io::Error::new(io::ErrorKind::NotADirectory, "not a directory")
-    }
+    io::Error::from_raw_os_error(libc::ENOTDIR)
 }
 
 /// Removes a file, a symlink or an empty directory. When both attempts fail the error of the directory removal is
@@ -110,31 +91,16 @@ pub fn rename(from: impl AsRef<Path>, to: impl AsRef<Path>) -> io::Result<()> {
     fs::rename(from, to)
 }
 
-/// Flag bits of [`open_file`]: the libc values on unix, the Linux numbering elsewhere.
+/// Flag bits of [`open_file`]: the libc values.
 pub mod oflag {
-    #[cfg(unix)]
-    mod bits {
-        pub const RDONLY: i32 = libc::O_RDONLY;
-        pub const WRONLY: i32 = libc::O_WRONLY;
-        pub const RDWR: i32 = libc::O_RDWR;
-        pub const APPEND: i32 = libc::O_APPEND;
-        pub const CREATE: i32 = libc::O_CREAT;
-        pub const EXCL: i32 = libc::O_EXCL;
-        pub const SYNC: i32 = libc::O_SYNC;
-        pub const TRUNC: i32 = libc::O_TRUNC;
-    }
-    #[cfg(not(unix))]
-    mod bits {
-        pub const RDONLY: i32 = 0x0;
-        pub const WRONLY: i32 = 0x1;
-        pub const RDWR: i32 = 0x2;
-        pub const APPEND: i32 = 0x400;
-        pub const CREATE: i32 = 0x40;
-        pub const EXCL: i32 = 0x80;
-        pub const SYNC: i32 = 0x101000;
-        pub const TRUNC: i32 = 0x200;
-    }
-    pub use bits::*;
+    pub const RDONLY: i32 = libc::O_RDONLY;
+    pub const WRONLY: i32 = libc::O_WRONLY;
+    pub const RDWR: i32 = libc::O_RDWR;
+    pub const APPEND: i32 = libc::O_APPEND;
+    pub const CREATE: i32 = libc::O_CREAT;
+    pub const EXCL: i32 = libc::O_EXCL;
+    pub const SYNC: i32 = libc::O_SYNC;
+    pub const TRUNC: i32 = libc::O_TRUNC;
 }
 
 fn access_options(flags: i32) -> fs::OpenOptions {
@@ -155,22 +121,13 @@ fn access_options(flags: i32) -> fs::OpenOptions {
     opts
 }
 
-#[cfg(unix)]
 fn platform_options(opts: &mut fs::OpenOptions, flags: i32, mode: u32) {
     use std::os::unix::fs::OpenOptionsExt;
     let known = oflag::RDONLY | oflag::WRONLY | oflag::RDWR | oflag::APPEND | oflag::CREATE | oflag::EXCL | oflag::TRUNC;
     opts.custom_flags((flags & !known & !libc::O_ACCMODE) | libc::O_CLOEXEC).mode(mode & 0o7777);
 }
 
-#[cfg(not(unix))]
-fn platform_options(opts: &mut fs::OpenOptions, flags: i32, _mode: u32) {
-    use std::os::windows::fs::OpenOptionsExt;
-    if flags & oflag::SYNC == oflag::SYNC {
-        opts.custom_flags(0x8000_0000); // FILE_FLAG_WRITE_THROUGH
-    }
-}
-
-/// open(2) for a flag word of [`oflag`] bits; on unix any other bit (`O_DIRECT`, `O_DSYNC`, ...) is passed through
+/// open(2) for a flag word of [`oflag`] bits; any other bit (`O_DIRECT`, `O_DSYNC`, ...) is passed through
 /// and the descriptor is close-on-exec. `mode` are the permission bits of a created file (the umask applies).
 pub fn open_file(path: impl AsRef<Path>, flags: i32, mode: u32) -> io::Result<fs::File> {
     let mut opts = access_options(flags);
@@ -181,30 +138,16 @@ pub fn open_file(path: impl AsRef<Path>, flags: i32, mode: u32) -> io::Result<fs
 /// Closes `file` and reports the error of close(2): a failed earlier write (NFS, quota) can surface only here, while
 /// dropping the `File` ignores it.
 pub fn close(file: fs::File) -> io::Result<()> {
-    #[cfg(unix)]
-    {
-        use std::os::fd::IntoRawFd;
-        // SAFETY: `into_raw_fd` hands over sole ownership of the descriptor, so it is closed exactly once.
-        if unsafe { libc::close(file.into_raw_fd()) } != 0 {
-            return Err(io::Error::last_os_error());
-        }
-        Ok(())
+    use std::os::fd::IntoRawFd;
+    // SAFETY: `into_raw_fd` hands over sole ownership of the descriptor, so it is closed exactly once.
+    if unsafe { libc::close(file.into_raw_fd()) } != 0 {
+        return Err(io::Error::last_os_error());
     }
-    #[cfg(not(unix))]
-    {
-        drop(file);
-        Ok(())
-    }
+    Ok(())
 }
 
-#[cfg(unix)]
 fn read_at_once(file: &fs::File, buf: &mut [u8], offset: u64) -> io::Result<usize> {
     std::os::unix::fs::FileExt::read_at(file, buf, offset)
-}
-
-#[cfg(windows)]
-fn read_at_once(file: &fs::File, buf: &mut [u8], offset: u64) -> io::Result<usize> {
-    std::os::windows::fs::FileExt::seek_read(file, buf, offset)
 }
 
 /// Reads from `offset` until `buf` is full or the file ends, without moving the file position; returns the byte count

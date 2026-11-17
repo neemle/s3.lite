@@ -44,7 +44,6 @@ fn process_limits_are_consistent() {
     assert_eq!(sys::GetMaxOpenFileLimit().unwrap(), (cur, max));
     let (mcur, mmax) = sys::GetMaxMemoryLimit().unwrap();
     assert!(mcur <= mmax);
-    #[cfg(target_os = "linux")]
     assert!(sys::GetMaxThreads().unwrap() > 0);
 }
 

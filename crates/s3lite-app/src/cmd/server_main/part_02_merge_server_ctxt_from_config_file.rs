@@ -174,7 +174,7 @@ pub fn serverHandleCmdArgs(app: App, ctxt: serverCtxt) {
         ..Default::default()
     })));
 
-    // On macOS, if a process already listens on LOCALIPADDR:PORT, net.Listen() falls back
+    // If a process already listens on LOCALIPADDR:PORT, net.Listen() may fall back
     // to IPv6 address ie s3.lite will start listening on IPv6 address whereas another
     // (non-)s3.lite process is listening on IPv4 of given port.
     // To avoid this error situation we check for port availability.

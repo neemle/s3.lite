@@ -211,17 +211,11 @@ fn marshalFor(filename: &str, v: &serde_json::Value) -> Result<Vec<u8>> {
 }
 
 // terminalWidth - pb.GetTerminalWidth: the columns of the terminal on stdout (None when it is not a terminal)
-#[cfg(unix)]
 fn terminalWidth() -> Option<i64> {
     let mut ws = libc::winsize { ws_row: 0, ws_col: 0, ws_xpixel: 0, ws_ypixel: 0 };
     // SAFETY: ws is a valid out pointer for TIOCGWINSZ.
     let rc = unsafe { libc::ioctl(1, libc::TIOCGWINSZ, &mut ws) };
     (rc == 0 && ws.ws_col > 0).then_some(ws.ws_col as i64)
-}
-
-#[cfg(not(unix))]
-fn terminalWidth() -> Option<i64> {
-    None
 }
 
 // errorFmt of errorutil.go: "%5d: %s  <<<<"
@@ -401,7 +395,6 @@ fn writeFile(filename: &str, data: &[u8]) -> Result<()> {
 fn mkdirAll0700(dir: &Path) -> std::io::Result<()> {
     let mut b = std::fs::DirBuilder::new();
     b.recursive(true);
-    #[cfg(unix)]
     std::os::unix::fs::DirBuilderExt::mode(&mut b, 0o700);
     b.create(dir)
 }
@@ -409,35 +402,12 @@ fn mkdirAll0700(dir: &Path) -> std::io::Result<()> {
 fn createPrivate(path: &Path) -> std::io::Result<std::fs::File> {
     let mut o = std::fs::OpenOptions::new();
     o.write(true).create_new(true);
-    #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut o, 0o600);
     o.open(path)
 }
 
-// Windows readers expect CRLF, on disk and in etcd.
-#[cfg(windows)]
-fn toNative(data: &[u8]) -> Vec<u8> {
-    String::from_utf8_lossy(data).replace('\n', "\r\n").into_bytes()
-}
-
-#[cfg(not(windows))]
-fn toNative(data: &[u8]) -> Vec<u8> {
-    data.to_vec()
-}
-
-// Remove carriage returns on Windows.
-#[cfg(windows)]
-fn fromNative(b: Vec<u8>) -> Vec<u8> {
-    String::from_utf8_lossy(&b).replace("\r\n", "\n").into_bytes()
-}
-
-#[cfg(not(windows))]
-fn fromNative(b: Vec<u8>) -> Vec<u8> {
-    b
-}
-
 fn saveFileConfig(filename: &str, data: &[u8]) -> Result<()> {
-    writeFile(filename, &toNative(data))
+    writeFile(filename, data)
 }
 
 /// GoOpenError - os.ReadFile's error: "open <path>: <strerror in lower case>" (the io::ErrorKind is kept for IsNotExist).
@@ -456,7 +426,7 @@ pub fn GoOpenError(filename: &str, e: std::io::Error) -> Error {
 }
 
 fn loadFileConfig(filename: &str) -> Result<Vec<u8>> {
-    Ok(fromNative(std::fs::read(filename).map_err(|e| GoOpenError(filename, e))?))
+    Ok(std::fs::read(filename).map_err(|e| GoOpenError(filename, e))?)
 }
 
 // etcdError - the texts of encoding.go for a failed etcd call
@@ -475,8 +445,7 @@ pub fn EtcdErrorFor(endpoints: &[String], err: Error) -> Error {
 }
 
 fn saveFileConfigEtcd(filename: &str, clnt: &Arc<etcd::Client>, data: &[u8]) -> Result<()> {
-    let data = toNative(data);
-    let s = std::str::from_utf8(&data)?;
+    let s = std::str::from_utf8(data)?;
     block_on(clnt.PutKey(&(), filename, s)).map_err(|e| etcdError(clnt, e))?;
     Ok(())
 }
@@ -488,7 +457,7 @@ fn loadFileConfigEtcd(filename: &str, clnt: &Arc<etcd::Client>) -> Result<Vec<u8
     }
     for kv in &resp.Kvs {
         if kv.Key == filename.as_bytes() {
-            return Ok(fromNative(kv.Value.clone()));
+            return Ok(kv.Value.clone());
         }
     }
     Err(std::io::Error::new(std::io::ErrorKind::NotFound, "file does not exist").into())

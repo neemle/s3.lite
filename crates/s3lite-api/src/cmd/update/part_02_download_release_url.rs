@@ -285,7 +285,7 @@ pub async fn verifyBinary(app: &'static AppState, u: &url::URL, expected: (&[u8]
 // carry the bare io error, so the directory is the one of the running binary).
 fn binaryIoError(err: &Error) -> Option<Error> {
     let ioErr = err.chain().find_map(|e| e.downcast_ref::<std::io::Error>())?;
-    let dir = std::env::current_exe().map(|p| pathx::dir_os(&p.to_string_lossy())).unwrap_or_default();
+    let dir = std::env::current_exe().map(|p| pathx::dir(&p.to_string_lossy())).unwrap_or_default();
     Some(Error::new(AdminError {
         Code: AdminUpdateApplyFailure.to_string(),
         Message: format!("Unable to update the binary at {}: {}", dir, ioErr),

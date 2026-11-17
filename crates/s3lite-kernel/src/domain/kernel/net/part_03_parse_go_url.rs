@@ -112,8 +112,7 @@ pub fn ParseURL(s: &str) -> Result<URL> {
         ParseHost(&JoinHostPort(&uu.Hostname(), &portStr))?;
     }
     // Clean path in the URL.
-    // Note: path.Clean() is used on purpose because in MS Windows filepath.Clean() converts
-    // `/` into `\` ie `/foo` becomes `oo`
+    // Note: path.Clean() is used on purpose, the URL path is always slash separated.
     if !uu.Path.is_empty() {
         uu.Path = pathClean(&uu.Path);
     }

@@ -78,18 +78,6 @@ impl xlStorage {
                 if HasSuffix(deletePath, SlashSeparator) {
                     return Err(StorageError::FileNotFound.into());
                 }
-                // if we have .DS_Store only on macOS
-                if std::env::consts::OS == globalMacOSName {
-                    let storeFilePath = pathJoin(&[deletePath, ".DS_Store"]);
-                    let err = Stat(&*s.host, &storeFilePath);
-                    // .DS_Store exists
-                    if err.is_ok() {
-                        // delete first
-                        let _ = Remove(&*s.host, &storeFilePath);
-                        // try again
-                        let _ = Remove(&*s.host, deletePath);
-                    }
-                }
                 // Ignore errors if the directory is not empty. The server relies on
                 // this functionality, and sometimes uses recursion that should not
                 // error on parent directories.

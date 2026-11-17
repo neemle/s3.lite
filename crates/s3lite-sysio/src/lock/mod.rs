@@ -3,17 +3,7 @@
 
 mod lock;
 pub use lock::*;
-#[cfg(unix)]
 mod lock_nix;
-#[cfg(unix)]
 pub use lock_nix::*;
-#[cfg(any())] // platform-specific (solaris); not compiled
-mod lock_solaris;
-#[cfg(any())] // platform-specific (solaris); not compiled
-pub use lock_solaris::*;
-#[cfg(windows)]
-mod lock_windows;
-#[cfg(windows)]
-pub use lock_windows::*;
 #[cfg(test)]
 mod tests;

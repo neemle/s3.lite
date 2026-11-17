@@ -37,12 +37,6 @@ fn open_direct(path: &str, flag: i32, perm: u32) -> Option<File> {
 }
 
 #[test]
-fn o_direct_is_available_on_unix() {
-    let supported = ODirectPlatform;
-    assert!(supported);
-}
-
-#[test]
 fn direct_open_reads_an_existing_file_with_the_direct_flag_set() {
     let d = TempDir::new("direct-r");
     let p = d.write("f", &"x".repeat(4096));

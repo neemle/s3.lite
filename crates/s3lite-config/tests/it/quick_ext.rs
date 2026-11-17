@@ -188,7 +188,6 @@ fn config_save_writes_the_held_data() {
     assert_eq!(again.Data(), c.Data());
 }
 
-#[cfg(unix)]
 #[test]
 fn saved_files_are_private() {
     use std::os::unix::fs::PermissionsExt;
@@ -199,7 +198,6 @@ fn saved_files_are_private() {
     assert_eq!(std::fs::metadata(f.parent().unwrap()).unwrap().permissions().mode() & 0o777, 0o700);
 }
 
-#[cfg(unix)]
 #[test]
 fn save_reports_unwritable_locations() {
     let dir = scratch("quick_ro");
@@ -221,7 +219,6 @@ fn save_reports_unwritable_locations() {
     assert!(quick::SaveConfig(&sample(), &unreadable.to_string_lossy(), &NoEtcd::None).is_err());
 }
 
-#[cfg(unix)]
 #[test]
 fn a_failing_backup_write_leaves_no_temporary_file() {
     let dir = scratch("quick_backup");

@@ -66,9 +66,7 @@
 //! except through the items named here.
 //!
 //! # Platform notes
-//! `internal::ioutil::append_file_windows`, `read_file_noatime_notsupported`, `internal::init::init_darwin_amd64`
-//! and the non-Linux `GetInterfaceNetStats` are compiled only on their platforms; they are listed as exempt
-//! (with reasons) in `arch/coverage/s3lite-kernel.json`.
+//! Linux is the only supported platform: there are no per-OS fallbacks in this crate.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 #![warn(unused_must_use)]
 

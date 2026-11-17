@@ -13,7 +13,7 @@ const PROC_DISKSTATS: &str = "/proc/diskstats";
 const SYS_ROOT: &str = "/sys";
 
 // GetInfo returns total and free bytes available in a directory, e.g. `/`.
-#[cfg(all(target_os = "linux", not(any(target_arch = "s390x", target_arch = "arm", target_arch = "x86"))))]
+#[cfg(not(any(target_arch = "s390x", target_arch = "arm", target_arch = "x86")))]
 pub fn GetInfo(path: &str, firstTime: bool) -> Result<Info> {
     getInfoFrom(path, firstTime, Path::new(PROC_DISKSTATS), Path::new(SYS_ROOT))
 }

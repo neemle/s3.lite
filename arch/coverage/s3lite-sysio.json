@@ -102,80 +102,12 @@
  },
  "exempt": [
   {
-   "path": "crates/s3lite-sysio/src/disk/directio_darwin.rs",
-   "reason": "macOS only (cfg target_os macos): not compilable in the Linux container"
-  },
-  {
-   "path": "crates/s3lite-sysio/src/disk/directio_unsupported.rs",
-   "reason": "Windows/OpenBSD only stub: not compiled on Linux"
-  },
-  {
-   "path": "crates/s3lite-sysio/src/disk/disk_windows.rs",
-   "reason": "Windows only: not compiled on Linux"
-  },
-  {
-   "path": "crates/s3lite-sysio/src/disk/fdatasync_unix.rs",
-   "reason": "macOS/FreeBSD/NetBSD/OpenBSD only: not compiled on Linux"
-  },
-  {
-   "path": "crates/s3lite-sysio/src/disk/fdatasync_unsupported.rs",
-   "reason": "other platforms stub: not compiled on Linux"
-  },
-  {
-   "path": "crates/s3lite-sysio/src/disk/stat_bsd.rs",
-   "reason": "macOS/DragonFly only: not compiled on Linux"
-  },
-  {
-   "path": "crates/s3lite-sysio/src/disk/stat_freebsd.rs",
-   "reason": "FreeBSD only, disabled with cfg(any()) in mod.rs"
-  },
-  {
    "path": "crates/s3lite-sysio/src/disk/stat_linux_32bit.rs",
    "reason": "32-bit Linux (arm/x86) only: not compiled for the x86_64 test target"
   },
   {
    "path": "crates/s3lite-sysio/src/disk/stat_linux_s390x.rs",
    "reason": "s390x Linux only: not compiled for the x86_64 test target"
-  },
-  {
-   "path": "crates/s3lite-sysio/src/disk/stat_netbsd.rs",
-   "reason": "NetBSD only, disabled with cfg(any()) in mod.rs"
-  },
-  {
-   "path": "crates/s3lite-sysio/src/disk/stat_openbsd.rs",
-   "reason": "OpenBSD only, disabled with cfg(any()) in mod.rs"
-  },
-  {
-   "path": "crates/s3lite-sysio/src/disk/stat_solaris.rs",
-   "reason": "Solaris only, disabled with cfg(any()) in mod.rs"
-  },
-  {
-   "path": "crates/s3lite-sysio/src/disk/stat_windows.rs",
-   "reason": "Windows only (kernel32 calls): not compiled on Linux"
-  },
-  {
-   "path": "crates/s3lite-sysio/src/disk/type_bsd.rs",
-   "reason": "BSD/macOS/Solaris only: not compiled on Linux"
-  },
-  {
-   "path": "crates/s3lite-sysio/src/disk/type_windows.rs",
-   "reason": "Windows only: not compiled on Linux"
-  },
-  {
-   "path": "crates/s3lite-sysio/src/lock/lock_solaris.rs",
-   "reason": "Solaris stub, disabled with cfg(any()) in mod.rs"
-  },
-  {
-   "path": "crates/s3lite-sysio/src/lock/lock_windows.rs",
-   "reason": "Windows only (LockFileEx): not compiled on Linux"
-  },
-  {
-   "path": "crates/s3lite-sysio/src/mountinfo/mountinfo_others.rs",
-   "reason": "only for targets that are neither unix nor windows"
-  },
-  {
-   "path": "crates/s3lite-sysio/src/mountinfo/mountinfo_windows.rs",
-   "reason": "Windows only (GetVolumePathNameW): not compiled on Linux"
   }
  ],
  "inline_test_modules": 0,

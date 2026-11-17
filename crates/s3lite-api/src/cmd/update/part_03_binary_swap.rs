@@ -19,7 +19,6 @@ fn staged_path(exe: &Path) -> PathBuf {
 fn create_staged(path: &Path) -> std::io::Result<std::fs::File> {
     let mut oo = std::fs::OpenOptions::new();
     oo.write(true).create(true).truncate(true);
-    #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
         oo.mode(0o755);

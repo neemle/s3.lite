@@ -88,7 +88,7 @@ pub async fn decryptData(ctx: &Ctx, data: &[u8], objPath: &str) -> Result<Vec<u8
 
 // iamConfigNameUnstorable identifies valid keys with an ASCII component that
 // cannot be stored. Normalized LDAP DNs escape non-ASCII bytes. Byte length
-// alone is insufficient for Unicode filenames on macOS/Windows, and a
+// alone is insufficient for Unicode filenames, and a
 // total-path limit can make an existing record unreadable after a move.
 //
 // The drives must not be asked about such a key: on an erasure set each one

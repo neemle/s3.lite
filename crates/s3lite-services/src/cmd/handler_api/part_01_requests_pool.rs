@@ -92,15 +92,13 @@ pub fn cgroupMemLimit() -> u64 {
 pub fn availableMemory() -> u64 {
     let mut available: u64 = 2048 * (blockSizeV2 as u64) * 2; // Default to 4 GiB when we can't find the limits.
 
-    if std::env::consts::OS == "linux" {
-        // Honor cgroup limits if set.
-        let limit = cgroupMemLimit();
-        if limit > 0 {
-            // A valid value is found, return its 90%
-            available = (limit * 9) / 10;
-            return available;
-        }
-    } // for all other platforms limits are based on virtual memory.
+    // Honor cgroup limits if set.
+    let limit = cgroupMemLimit();
+    if limit > 0 {
+        // A valid value is found, return its 90%
+        available = (limit * 9) / 10;
+        return available;
+    }
 
     // A valid value is available return its 90%
     match host_stats::available_memory() {

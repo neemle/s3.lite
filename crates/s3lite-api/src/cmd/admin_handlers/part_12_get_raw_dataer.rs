@@ -69,13 +69,12 @@ impl adminAPIHandlers {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrInvalidBucketName), &r.URL);
             return;
         }
-        let mut file = r.Form.Get("file");
+        let file = r.Form.Get("file");
         if file.len() == 0 {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrInvalidRequest), &r.URL);
             return;
         }
 
-        file = pathx::to_slash(&file);
         // Reject attempts to traverse parent or absolute paths.
         if hasBadPathComponent(&volume) || hasBadPathComponent(&file) {
             writeErrorResponse(&r.Context(), w, errorCodes.ToAPIErr(ErrInvalidResourceName), &r.URL);

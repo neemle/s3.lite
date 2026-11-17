@@ -3,16 +3,12 @@
 use super::*;
 use crate::prelude::*;
 
-// ODirectPlatform indicates if the platform supports O_DIRECT
-pub const ODirectPlatform: bool = true;
-
 // OpenFileDirectIO - bypass kernel cache.
 // TODO(port): flag/perm are Go os.OpenFile flags; here raw libc flags + mode.
 pub fn OpenFileDirectIO(filePath: &str, flag: i32, perm: u32) -> Result<std::fs::File> {
     // TODO(port): github.com/ncw/directio.OpenFile (adds O_DIRECT on linux)
     use std::os::unix::fs::OpenOptionsExt;
     let mut o = std::fs::OpenOptions::new();
-    #[cfg(target_os = "linux")]
     let flag = flag | libc::O_DIRECT;
     o.custom_flags(flag).mode(perm);
     o.read(true);
@@ -30,7 +26,6 @@ pub fn DisableDirectIO(f: &std::fs::File) -> Result<()> {
     if flag < 0 {
         return Err(std::io::Error::last_os_error().into());
     }
-    #[cfg(target_os = "linux")]
     let flag = flag & !libc::O_DIRECT;
     let r = unsafe { libc::fcntl(fd, libc::F_SETFL, flag) };
     if r < 0 {

@@ -17,7 +17,6 @@ fn mkdir_creates_one_level_and_refuses_existing_or_missing_parent() {
     assert!(d.join("a").is_dir());
     assert_eq!(fsops::mkdir(d.join("a"), 0o755).unwrap_err().kind(), ErrorKind::AlreadyExists);
     assert_eq!(fsops::mkdir(d.join("x/y"), 0o755).unwrap_err().kind(), ErrorKind::NotFound);
-    #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         fsops::mkdir(d.join("private"), 0o700).unwrap();
@@ -49,7 +48,6 @@ fn remove_takes_files_symlinks_and_empty_directories_only() {
     assert!(fsops::remove(d.join("full")).is_err(), "a non-empty directory stays");
     assert!(d.join("full/inner").is_dir());
     assert_eq!(fsops::remove(d.join("missing")).unwrap_err().kind(), ErrorKind::NotFound);
-    #[cfg(unix)]
     {
         std::os::unix::fs::symlink(d.join("full"), d.join("link")).unwrap();
         fsops::remove(d.join("link")).unwrap();
@@ -69,7 +67,6 @@ fn remove_all_is_forgiving_about_missing_paths_and_does_not_follow_symlinks() {
     std::fs::write(d.join("single"), b"x").unwrap();
     fsops::remove_all(d.join("single")).unwrap();
     assert!(!d.join("single").exists());
-    #[cfg(unix)]
     {
         std::fs::create_dir_all(d.join("keep")).unwrap();
         std::fs::write(d.join("keep/f"), b"x").unwrap();
@@ -106,7 +103,6 @@ fn open_file_maps_the_flag_word_to_open2_semantics() {
     assert_eq!(text, "abcdef");
     fsops::open_file(&p, CREATE | WRONLY | TRUNC, 0o644).unwrap();
     assert_eq!(std::fs::metadata(&p).unwrap().len(), 0);
-    #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         let q = d.join("private");

@@ -98,7 +98,7 @@ pub(super) fn loadSystemRoots() -> Option<CertPool> {
         "/etc/ssl/ca-bundle.pem",                            // OpenSUSE
         "/etc/pki/tls/cacert.pem",                           // OpenELEC
         "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem", // CentOS/RHEL 7
-        "/etc/ssl/cert.pem",                                 // Alpine Linux / macOS
+        "/etc/ssl/cert.pem",                                 // Alpine Linux
     ] {
         files.push(f.to_string());
     }
@@ -111,7 +111,6 @@ pub(super) fn loadSystemRoots() -> Option<CertPool> {
             }
         }
     }
-    // TODO(port): Windows/macOS system trust stores (Go uses CryptoAPI/Security.framework)
     if loaded { Some(pool) } else { None }
 }
 
@@ -181,12 +180,8 @@ pub(super) fn readDir(dirname: &str) -> Result<Vec<String>> {
 // background reload helpers
 // -------------------------------------------------------------------------------------------
 
-#[cfg(unix)]
 pub(super) type SigStream = tokio::signal::unix::Signal;
-#[cfg(not(unix))]
-pub(super) type SigStream = ();
 
-#[cfg(unix)]
 pub(super) async fn recvSig(s: &mut Option<SigStream>) {
     match s {
         Some(s) => {
@@ -194,11 +189,6 @@ pub(super) async fn recvSig(s: &mut Option<SigStream>) {
         }
         None => std::future::pending::<()>().await,
     }
-}
-
-#[cfg(not(unix))]
-pub(super) async fn recvSig(_s: &mut Option<SigStream>) {
-    std::future::pending::<()>().await
 }
 
 /// set once a certs.Manager listens to SIGHUP (reloads the certificates): the signal must not end the process then.
@@ -231,11 +221,8 @@ pub(super) fn spawnReloader(
             Err(_) => return,
         };
         rt.block_on(async move {
-            #[cfg(unix)]
             let mut sigs: Option<SigStream> =
                 sig.and_then(|s| tokio::signal::unix::signal(tokio::signal::unix::SignalKind::from_raw(s)).ok());
-            #[cfg(not(unix))]
-            let mut sigs: Option<SigStream> = None;
             markSighupReload(sig, sigs.is_some());
             let mut last = std::time::Instant::now();
             loop {

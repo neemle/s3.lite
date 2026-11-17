@@ -3,8 +3,7 @@
 use super::*;
 use crate::prelude::*;
 
-//go:build (linux || darwin) && !appengine
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+//go:build linux && !appengine
 pub fn direntInode(dirent: &libc::dirent) -> u64 {
     dirent.d_ino as u64
 }

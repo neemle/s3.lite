@@ -1,6 +1,5 @@
 use super::*;
 
-#[cfg(target_os = "linux")]
 #[test]
 fn a_failed_procfs_read_is_reported_and_a_known_interface_is_picked() {
     let e = netStatsOf(Err(procfs::ProcError::Other("proc is gone".into())), "eth0").unwrap_err();

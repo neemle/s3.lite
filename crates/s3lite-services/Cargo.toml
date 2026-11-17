@@ -99,8 +99,6 @@ which = { workspace = true }
 subtle = { workspace = true }
 digest = { workspace = true }
 sysinfo = { workspace = true }
-
-[target.'cfg(target_os = "linux")'.dependencies]
 procfs = { workspace = true }
 
 [dev-dependencies]

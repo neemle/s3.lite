@@ -55,11 +55,6 @@ pub fn isValidVolname(volname: &str) -> bool {
         return false;
     }
 
-    if std::env::consts::OS == "windows" {
-        // Volname shouldn't have reserved characters in Windows.
-        return !volname.contains(['\\', ':', '*', '?', '"', '<', '>', '|']);
-    }
-
     true
 }
 
@@ -122,35 +117,18 @@ impl xlStorage {
 
 // checkPathLength - returns error if given path name length more than 255
 pub fn checkPathLength(pathName: &str) -> Result<()> {
-    // Apple OS X path length is limited to 1016
-    if std::env::consts::OS == globalMacOSName && pathName.len() > 1016 {
-        return Err(StorageError::FileNameTooLong.into());
-    }
-
-    // Disallow more than 1024 characters on windows, there
-    // are no known name_max limits on Windows.
-    if std::env::consts::OS == "windows" && pathName.len() > 1024 {
-        return Err(StorageError::FileNameTooLong.into());
-    }
-
-    // On Unix we reject paths if they are just '.', '..' or '/'
+    // We reject paths if they are just '.', '..' or '/'
     if pathName == "." || pathName == ".." || pathName == slashSeparator {
         return Err(StorageError::FileAccessDenied.into());
     }
 
-    // Check each path segment length is > 255 on all Unix
-    // platforms, look for this value as NAME_MAX in
+    // Check each path segment length is > 255, look for this value as NAME_MAX in
     // /usr/include/linux/limits.h
     let mut count: i64 = 0;
     for p in pathName.chars() {
         match p {
             '/' => {
                 count = 0; // Reset
-            }
-            '\\' => {
-                if std::env::consts::OS == globalWindowsOSName {
-                    count = 0;
-                }
             }
             _ => {
                 count += 1;

@@ -112,9 +112,7 @@ pub fn loadProcessMetrics(app: &AppState, ctx: &Ctx, m: &mut MetricValues, c: &m
         m.Set(processUptimeSeconds, app.life.boot_time.elapsed().unwrap_or_default().as_secs_f64(), &[]);
     }
 
-    if std::env::consts::OS != globalWindowsOSName && std::env::consts::OS != globalMacOSName {
-        loadProcFSMetrics(ctx, m);
-    }
+    loadProcFSMetrics(ctx, m);
 
     if app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
         if let Some(lockServer) = app.infra.lock_server.read().as_ref() {

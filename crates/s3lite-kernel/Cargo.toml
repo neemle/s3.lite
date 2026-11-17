@@ -40,8 +40,6 @@ tokio = { workspace = true, features = ["rt", "rt-multi-thread", "sync", "time",
 tokio-util = { workspace = true, features = ["io", "codec", "rt"] }
 url = { workspace = true }
 uuid = { workspace = true, features = ["v4"] }
-
-[target.'cfg(target_os = "linux")'.dependencies]
 procfs = { workspace = true }
 
 [dev-dependencies]
