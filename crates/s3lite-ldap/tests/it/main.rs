@@ -4,7 +4,12 @@
 //! directory behind it, requests decoded by the independent BER codec of `ber.rs`) and a UDP stub for the DNS SRV
 //! lookups. `go_diff.rs` and `dns_srv.rs` compare against fixtures recorded from the real Go libraries.
 // Assertion tables count every `assert!` as a branch for the complexity lint; the tests are long on purpose.
-#![allow(clippy::cognitive_complexity, clippy::too_many_lines, clippy::excessive_nesting)]
+#![expect(
+    clippy::cognitive_complexity,
+    clippy::too_many_lines,
+    clippy::excessive_nesting,
+    reason = "test tables"
+)]
 
 mod ber;
 mod codes;

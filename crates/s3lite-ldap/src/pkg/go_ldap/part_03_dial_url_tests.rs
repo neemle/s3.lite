@@ -261,7 +261,7 @@ fn tlsWrapRejectsNamesThatAreNoServerNames() {
             .with_no_client_auth(),
     );
     let tcp = TcpStream::connect(l.local_addr().unwrap()).unwrap();
-    let e = tlsWrap(tcp, "not a name", cfg.clone()).err().unwrap();
+    let e = tlsWrap(tcp, "not a name", cfg).err().unwrap();
     assert!(e.to_string().contains("ldap: invalid TLS server name \"not a name\""), "{}", e);
     // rustls takes a root-dotted name as it is; the TLS name check then runs against the dotted spelling
     assert!(ServerName::try_from("localhost.".to_string()).is_ok());

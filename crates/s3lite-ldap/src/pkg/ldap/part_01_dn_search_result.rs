@@ -273,10 +273,8 @@ impl TlsConfig {
     // TODO(port): CipherSuites / MinVersion / session cache / ALPN are not mapped; InsecureSkipVerify is passed
     // to the dialer as `DialOpt::InsecureSkipVerify` instead of being handled here.
     pub fn ToRustls(&self) -> Result<Arc<rustls::ClientConfig>> {
-        let roots: rustls::RootCertStore = match &self.RootCAs {
-            Some(r) => (**r).clone(),
-            None => rustls::RootCertStore::empty(),
-        };
+        let roots: rustls::RootCertStore =
+            self.RootCAs.as_ref().map_or_else(rustls::RootCertStore::empty, |r| (**r).clone());
         let cfg = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider())).with_safe_default_protocol_versions()?.with_root_certificates(roots).with_no_client_auth();
         Ok(Arc::new(cfg))
     }

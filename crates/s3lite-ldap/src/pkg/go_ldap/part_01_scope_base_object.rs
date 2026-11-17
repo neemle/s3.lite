@@ -218,10 +218,8 @@ pub fn GetLDAPError(err: &anyhow::Error) -> Option<&Error> {
 
 /// IsErrorAnyOf - returns true if the given error is an LDAP error with any one of the given error codes.
 pub fn IsErrorAnyOf(err: &anyhow::Error, codes: &[u16]) -> bool {
-    match err.downcast_ref::<Error>() {
-        Some(e) => codes.contains(&e.ResultCode),
-        None => false,
-    }
+    err.downcast_ref::<Error>()
+        .is_some_and(|e| codes.contains(&e.ResultCode))
 }
 
 /// IsErrorWithCode - returns true if the given error is an LDAP error with the given error code.

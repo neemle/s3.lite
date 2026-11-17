@@ -760,7 +760,7 @@ fn validate_lookup_failure_modes() {
     // the lookup bind works for the validation and fails for the lookup
     let dir = testdir::standard();
     let binds = Arc::new(AtomicUsize::new(0));
-    let b2 = binds.clone();
+    let b2 = binds;
     let srv = Server::plain(move |r| {
         if matches!(r.op, Op::Bind { .. }) && b2.fetch_add(1, Ordering::SeqCst) >= 1 {
             return vec![bind_result(r.id, 49, "password changed")];

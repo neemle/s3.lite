@@ -149,10 +149,7 @@ fn tcpConnect(host: &str, port: u16, timeout: Option<Duration>) -> Result<TcpStr
 fn connectAny(addrs: &[SocketAddr], timeout: Option<Duration>) -> Result<TcpStream> {
     let mut last = "no address resolved".to_string();
     for a in addrs {
-        let r = match timeout {
-            Some(t) => TcpStream::connect_timeout(a, t),
-            None => TcpStream::connect(a),
-        };
+        let r = timeout.map_or_else(|| TcpStream::connect(a), |t| TcpStream::connect_timeout(a, t));
         match r {
             Ok(s) => {
                 let _ = s.set_nodelay(true);

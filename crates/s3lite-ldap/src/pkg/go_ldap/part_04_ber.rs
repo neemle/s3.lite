@@ -163,10 +163,9 @@ impl Pkt {
 
 // DecodeRuneInString: (RuneError, 0) at the end of the string.
 fn decodeRune(s: &str, pos: usize) -> (char, usize) {
-    match s.get(pos..).and_then(|r| r.chars().next()) {
-        Some(c) => (c, c.len_utf8()),
-        None => ('\u{fffd}', 0),
-    }
+    s.get(pos..)
+        .and_then(|r| r.chars().next())
+        .map_or(('\u{fffd}', 0), |c| (c, c.len_utf8()))
 }
 
 fn compileFilterSet(filter: &str, mut pos: usize, parent: &mut Pkt) -> Result<usize> {
@@ -301,8 +300,7 @@ fn compileFilter(filter: &str, pos: usize) -> Result<(Vec<u8>, usize)> {
                 return Err(filterErr("ldap: error parsing filter"));
             };
 
-            let out: Vec<u8>;
-            if packet.id == (0xa0 | FilterExtensibleMatch) {
+            let out: Vec<u8> = if packet.id == (0xa0 | FilterExtensibleMatch) {
                 // MatchingRuleAssertion
                 if !extensibleMatchingRule.is_empty() {
                     packet.kids.push(encOctets(0x81, extensibleMatchingRule.as_bytes()));
@@ -315,9 +313,9 @@ fn compileFilter(filter: &str, pos: usize) -> Result<(Vec<u8>, usize)> {
                 if extensibleDNAttributes {
                     packet.kids.push(tlv(0x84, &[0xff]));
                 }
-                out = packet.encode();
+                packet.encode()
             } else if packet.id == (0xa0 | FilterEqualityMatch) && condition == "*" {
-                out = encOctets(0x80 | FilterPresent, attribute.as_bytes());
+                encOctets(0x80 | FilterPresent, attribute.as_bytes())
             } else if packet.id == (0xa0 | FilterEqualityMatch) && condition.contains('*') {
                 packet.kids.push(encOctets(TAG_OCTET_STRING, attribute.as_bytes()));
                 packet.id = 0xa0 | FilterSubstrings;
@@ -338,13 +336,13 @@ fn compileFilter(filter: &str, pos: usize) -> Result<(Vec<u8>, usize)> {
                     seq.push(encOctets(tag, &decodeEscapedSymbols(part)?));
                 }
                 packet.kids.push(tlv(TAG_SEQUENCE, &concat(&seq)));
-                out = packet.encode();
+                packet.encode()
             } else {
                 let encoded = decodeEscapedSymbols(&condition)?;
                 packet.kids.push(encOctets(TAG_OCTET_STRING, attribute.as_bytes()));
                 packet.kids.push(encOctets(TAG_OCTET_STRING, &encoded));
-                out = packet.encode();
-            }
+                packet.encode()
+            };
             newPos += width;
             Ok((out, newPos))
         }

@@ -125,7 +125,7 @@ fn repliesAreValidatedBeforeTheyAreTrusted() {
     let m = [header(7, 0, 1, 1), ptr_question, good_srv.clone()].concat();
     assert!(matches!(parseReply(7, &m).unwrap(), Reply::Answers(..)));
 
-    assert!(matches!(parseReply(7, &[header(7, 0, 1, 1), question.clone(), cname].concat()).unwrap(), Reply::NoSuchHost), "no SRV record at all");
+    assert!(matches!(parseReply(7, &[header(7, 0, 1, 1), question, cname].concat()).unwrap(), Reply::NoSuchHost), "no SRV record at all");
     assert!(matches!(parseReply(7, &header(7, 3, 0, 0)).unwrap(), Reply::NoSuchHost));
     assert!(matches!(parseReply(7, &header(7, 5, 0, 0)).unwrap(), Reply::Misbehaving));
     assert!(matches!(parseReply(7, &header(7, 2, 0, 0)).unwrap(), Reply::Misbehaving));
@@ -155,7 +155,7 @@ fn ioErrorsGetGoStyleMessages() {
     assert_eq!(ioMessage(&Error::from(ErrorKind::TimedOut), "s"), "i/o timeout");
     assert_eq!(ioMessage(&Error::from(ErrorKind::WouldBlock), "s"), "i/o timeout");
     assert_eq!(ioMessage(&Error::from(ErrorKind::ConnectionRefused), "s"), "connection refused");
-    assert_eq!(ioMessage(&Error::new(ErrorKind::Other, "boom"), "s"), "boom");
+    assert_eq!(ioMessage(&Error::other("boom"), "s"), "boom");
 }
 
 #[test]

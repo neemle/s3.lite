@@ -51,7 +51,7 @@ fn a_panic_on_one_thread_does_not_disturb_another_connection() {
     let srv = Server::dir(testdir::standard());
     let url = srv.url();
     let victim = std::thread::spawn({
-        let url = url.clone();
+        let url = url;
         move || {
             let mut c = g::DialURL(&url, vec![]).unwrap();
             let boom: Vec<Box<dyn g::Control>> = vec![Box::new(Exploding)];

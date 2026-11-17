@@ -223,10 +223,9 @@ fn ioMessage(e: &std::io::Error, _server: &str) -> String {
 
 // firstAddr - the first address of a resolved server name.
 fn firstAddr(addrs: &mut dyn Iterator<Item = SocketAddr>) -> std::io::Result<SocketAddr> {
-    match addrs.next() {
-        Some(a) => Ok(a),
-        None => Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "bad server")),
-    }
+    addrs
+        .next()
+        .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "bad server"))
 }
 
 fn udpExchange(conf: &DnsConf, server: &str, q: &[u8]) -> std::io::Result<Vec<u8>> {

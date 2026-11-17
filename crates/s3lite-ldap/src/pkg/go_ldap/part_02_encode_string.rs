@@ -32,7 +32,7 @@ pub(super) fn encodeString(value: &str, isValue: bool) -> String {
             out.push(c);
             continue;
         }
-        if c < b' ' || c > b'~' {
+        if !(b' '..=b'~').contains(&c) {
             out.extend_from_slice(format!("\\{:02x}", c).as_bytes());
             continue;
         }
