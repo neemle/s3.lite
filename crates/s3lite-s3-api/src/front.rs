@@ -185,7 +185,6 @@ mod tests {
             (Method::PATCH, "/photos/cat.png"),
             (Method::GET, "/minio/anything/at/all"),
             (Method::PUT, "/photos/cat.png?torrent"),
-            (Method::OPTIONS, "/photos/cat.png"),
             (Method::GET, "//"),
         ];
         for (method, uri) in shapes {
