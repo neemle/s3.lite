@@ -123,116 +123,76 @@ pub fn IsErr(err: &Error, errs: &[&dyn s3lite_errkit::ErrMatch]) -> bool {
     false
 }
 
-// ErrorRespToObjectError converts s3.lite errors to s3.lite object layer errors.
+// ErrorRespToObjectError converts s3.lite errors to s3.lite object layer errors. An error that is not an s3.lite
+// error response is returned as it is.
+// TODO(w12): the generic parameter keeps the callers that still pass `&Error` compiling; they move to
+// `respToObjectError` (borrowed) or pass the owned error, then this takes `Error`.
 pub fn ErrorRespToObjectError(err: impl crate::vendor::errors::IntoOwnedErr, params: &[&str]) -> Error {
     let err = crate::vendor::errors::IntoOwnedErr::into_owned_err(err);
-    // if err == nil { return nil } -- unrepresentable (callers hold an Error)
+    respToObjectError(&err, params).unwrap_or(err)
+}
 
-    let mut bucket = "";
-    let mut object = "";
-    let mut versionID = "";
-    if !params.is_empty() {
-        bucket = params[0];
+// respToObjectError is the object layer error that `err` converts to, or None when `err` is kept as it is.
+pub fn respToObjectError(err: &Error, params: &[&str]) -> Option<Error> {
+    let [bucket, object, versionID] = [0, 1, 2].map(|i| params.get(i).copied().unwrap_or(""));
+    if xnet::IsNetworkOrHostDown(err, false) {
+        return Some(Error::new(BackendDown { Err: err.to_string() }));
     }
-    if params.len() >= 2 {
-        object = params[1];
-    }
-    if params.len() >= 3 {
-        versionID = params[2];
-    }
-
-    if xnet::IsNetworkOrHostDown(&err, false) {
-        return Error::new(BackendDown { Err: err.to_string() });
-    }
-
-    let srvErr = match s3lite_errkit::find::<_, s3c::ErrorResponse>(&err) {
-        Some(e) => e.clone(),
-        None => {
-            // We don't interpret non s3.lite errors. As s3.lite errors will
-            // have StatusCode to help to convert to object errors.
-            return err;
-        }
-    };
-
-    let mut err = err;
-    match srvErr.Code.as_str() {
-        "SlowDownWrite" => {
-            err = Error::new(InsufficientWriteQuorum { Bucket: bucket.to_string(), Object: object.to_string(), ..Default::default() });
-        }
-        "SlowDownRead" => {
-            err = Error::new(InsufficientReadQuorum { Bucket: bucket.to_string(), Object: object.to_string(), ..Default::default() });
-        }
-        "PreconditionFailed" => {
-            err = Error::new(PreConditionFailed {});
-        }
-        "InvalidRange" => {
-            err = Error::new(InvalidRange::default());
-        }
-        "BucketAlreadyOwnedByYou" => {
-            err = Error::new(BucketAlreadyOwnedByYou::default());
-        }
-        "BucketNotEmpty" => {
-            err = Error::new(BucketNotEmpty::default());
-        }
-        "NoSuchBucketPolicy" => {
-            err = Error::new(BucketPolicyNotFound::default());
-        }
-        "NoSuchLifecycleConfiguration" => {
-            err = Error::new(BucketLifecycleNotFound::default());
-        }
-        "InvalidBucketName" => {
-            err = Error::new(BucketNameInvalid { Bucket: bucket.to_string(), ..Default::default() });
-        }
-        "InvalidPart" => {
-            err = Error::new(InvalidPart::default());
-        }
-        "NoSuchBucket" => {
-            err = Error::new(BucketNotFound { Bucket: bucket.to_string(), ..Default::default() });
-        }
-        "NoSuchKey" => {
-            if !object.is_empty() {
-                err = Error::new(ObjectNotFound { Bucket: bucket.to_string(), Object: object.to_string(), ..Default::default() });
-            } else {
-                err = Error::new(BucketNotFound { Bucket: bucket.to_string(), ..Default::default() });
-            }
-        }
-        "NoSuchVersion" => {
-            if !object.is_empty() {
-                err = Error::new(ObjectNotFound { Bucket: bucket.to_string(), Object: object.to_string(), VersionID: versionID.to_string(), ..Default::default() });
-            } else {
-                err = Error::new(BucketNotFound { Bucket: bucket.to_string(), ..Default::default() });
-            }
-        }
-        "XMinioInvalidObjectName" => {
-            err = Error::new(ObjectNameInvalid::default());
-        }
-        "AccessDenied" => {
-            err = Error::new(PrefixAccessDenied {
-                Bucket: bucket.to_string(),
-                Object: object.to_string(),
-                ..Default::default()
-            });
-        }
-        "XAmzContentSHA256Mismatch" => {
-            err = Error::new(hash::SHA256Mismatch::default());
-        }
-        "NoSuchUpload" => {
-            err = Error::new(InvalidUploadID::default());
-        }
-        "EntityTooSmall" => {
-            err = Error::new(PartTooSmall::default());
-        }
-        "ReplicationPermissionCheck" => {
-            err = Error::new(ReplicationPermissionCheck {});
-        }
-        _ => {}
-    }
-
+    // We don't interpret non s3.lite errors. As s3.lite errors will
+    // have StatusCode to help to convert to object errors.
+    let srvErr = s3lite_errkit::find::<_, s3c::ErrorResponse>(err)?;
     if srvErr.StatusCode == 405 {
         // http.StatusMethodNotAllowed
-        err = toObjectErr(anyhow::Error::new(RequestError::MethodNotAllowed), &[bucket, object]);
+        return Some(toObjectErr(anyhow::Error::new(RequestError::MethodNotAllowed), &[bucket, object]));
     }
-    err
+    quorumRespErr(&srvErr.Code, bucket, object)
+        .or_else(|| bucketRespErr(&srvErr.Code, bucket))
+        .or_else(|| objectRespErr(&srvErr.Code, bucket, object, versionID))
+}
+
+fn quorumRespErr(code: &str, bucket: &str, object: &str) -> Option<Error> {
+    Some(match code {
+        "SlowDownWrite" => Error::new(InsufficientWriteQuorum { Bucket: bucket.to_string(), Object: object.to_string(), ..Default::default() }),
+        "SlowDownRead" => Error::new(InsufficientReadQuorum { Bucket: bucket.to_string(), Object: object.to_string(), ..Default::default() }),
+        "PreconditionFailed" => Error::new(PreConditionFailed {}),
+        "InvalidRange" => Error::new(InvalidRange::default()),
+        _ => return None,
+    })
+}
+
+fn bucketRespErr(code: &str, bucket: &str) -> Option<Error> {
+    Some(match code {
+        "BucketAlreadyOwnedByYou" => Error::new(BucketAlreadyOwnedByYou::default()),
+        "BucketNotEmpty" => Error::new(BucketNotEmpty::default()),
+        "NoSuchBucketPolicy" => Error::new(BucketPolicyNotFound::default()),
+        "NoSuchLifecycleConfiguration" => Error::new(BucketLifecycleNotFound::default()),
+        "InvalidBucketName" => Error::new(BucketNameInvalid { Bucket: bucket.to_string(), ..Default::default() }),
+        "NoSuchBucket" => Error::new(BucketNotFound { Bucket: bucket.to_string(), ..Default::default() }),
+        _ => return None,
+    })
+}
+
+fn objectRespErr(code: &str, bucket: &str, object: &str, versionID: &str) -> Option<Error> {
+    Some(match code {
+        "InvalidPart" => Error::new(InvalidPart::default()),
+        "NoSuchKey" | "NoSuchVersion" => notFoundRespErr(code, bucket, object, versionID),
+        "XMinioInvalidObjectName" => Error::new(ObjectNameInvalid::default()),
+        "AccessDenied" => Error::new(PrefixAccessDenied { Bucket: bucket.to_string(), Object: object.to_string(), ..Default::default() }),
+        "XAmzContentSHA256Mismatch" => Error::new(hash::SHA256Mismatch::default()),
+        "NoSuchUpload" => Error::new(InvalidUploadID::default()),
+        "EntityTooSmall" => Error::new(PartTooSmall::default()),
+        "ReplicationPermissionCheck" => Error::new(ReplicationPermissionCheck {}),
+        _ => return None,
+    })
+}
+
+// NoSuchKey / NoSuchVersion: the object when the request named one, else the bucket.
+fn notFoundRespErr(code: &str, bucket: &str, object: &str, versionID: &str) -> Error {
+    if object == "" {
+        return Error::new(BucketNotFound { Bucket: bucket.to_string(), ..Default::default() });
+    }
+    let versionID = if code == "NoSuchVersion" { versionID } else { "" };
+    Error::new(ObjectNotFound { Bucket: bucket.to_string(), Object: object.to_string(), VersionID: versionID.to_string(), ..Default::default() })
 }
 
 // returns 'true' if either string has space in the

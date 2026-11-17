@@ -207,13 +207,15 @@ impl erasureServerPools {
         // Quorum is one since we are merging across sets.
         let errs3 = errs.clone();
         let terminalErr = move |i: usize| -> Result<()> {
-            let err: Option<Error> = errs3.lock().unwrap()[i].as_ref().map(super::super::admin_handler_utils::CloneErr::clone_err);
-            let Some(err) = err else { return Ok(()) };
+            let mut g = errs3.lock().unwrap();
+            let Some(err) = &g[i] else {
+                return Ok(());
+            };
             // Keep the existing aggregate handling of absent paths and buckets.
-            if s3lite_errkit::is_stream_end(&err) || isAllNotFound(&[Some(err.clone_err())]) {
+            if s3lite_errkit::is_stream_end(err) || isAllNotFound(std::slice::from_ref(&g[i])) {
                 return Ok(());
             }
-            Err(err)
+            Err(shareErr(&mut g[i]).unwrap())
         };
         let mut resolver = |group: Vec<metaCacheEntry>| -> BoxFuture<'_, Result<Option<metaCacheEntry>>> {
             let z2 = z.clone();
@@ -236,7 +238,7 @@ impl erasureServerPools {
         }
 
         // we should return 'errs' from per disk
-        let errsv = errs.lock().unwrap();
+        let mut errsv = errs.lock().unwrap();
         if isAllNotFound(&errsv) {
             if isAllVolumeNotFound(&errsv) {
                 return Err(anyhow::Error::new(StorageError::VolumeNotFound));
@@ -250,7 +252,8 @@ impl erasureServerPools {
             return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into());
         }
 
-        for err in errsv.iter() {
+        for i in 0..errsv.len() {
+            let err = &errsv[i];
             if let Some(e) = err
                 && s3lite_errkit::is_stream_end(e) {
                     continue;
@@ -260,7 +263,7 @@ impl erasureServerPools {
                 continue;
             }
             storageLogIf(ctx, err.as_ref(), &[]);
-            return Err(err.as_ref().unwrap().clone_err());
+            return Err(errsv[i].take().unwrap());
         }
         if *allAtEOF.lock().unwrap() {
             return Err(anyhow::Error::new(s3lite_errkit::StreamEnd));

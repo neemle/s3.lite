@@ -70,9 +70,10 @@ pub fn pickLatestQuorumFilesInfo(rawFileInfos: &Vec<RawFileInfo>, errs: &mut Vec
             // No version in quorum proves absence only when every drive answered.
             // Otherwise a drive holding a version keeps the read retryable.
             let partial = s3lite_errkit::has(&err, &StorageError::FileNotFound) && !allDrivesAnswered(errs);
+            let shared = s3lite_errkit::Shared::new(err);
             for i in 0..errs.len() {
                 if errs[i].is_none() {
-                    errs[i] = Some(OwnedErr(&err)); // TODO(port): err is shared (not Clone) in Go
+                    errs[i] = Some(shared.error());
                     if partial && hasVersion(metadataArray[i].as_ref(), inclFreeVers) {
                         errs[i] = Some(anyhow::Error::new(ErasureError::ReadQuorum));
                     }

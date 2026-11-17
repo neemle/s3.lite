@@ -163,7 +163,7 @@ impl erasureObjects {
                         }
                     }
 
-                    let driveState = objectErrToDriveState(reason.as_ref());
+                    let driveState = objectErrToDriveState(reason.as_ref().or(errs[i].as_ref()));
 
                     result.Before.Drives.push(madmin::HealDriveInfo {
                         UUID: String::new(),
@@ -226,10 +226,9 @@ impl erasureObjects {
                         return (self.defaultHealResult(&m, &storageDisks, &storageEndpoints,
                             &errs, bucket, object, versionID), Some(err));
                     }
-                    let err = err.unwrap();
-                    for i in 0..errs.len() {
-                        errs[i] = Some(OwnedErr(&err));
-                    }
+                    let shared = s3lite_errkit::Shared::new(err.unwrap());
+                    errs = (0..errs.len()).map(|_| Some(shared.error())).collect();
+                    let err = shared.error();
                     return (self.defaultHealResult(&m, &storageDisks, &storageEndpoints,
                         &errs, bucket, object, versionID), Some(err));
                 }

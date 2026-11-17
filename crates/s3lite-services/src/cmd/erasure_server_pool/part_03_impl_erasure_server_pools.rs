@@ -50,7 +50,7 @@ impl erasureServerPools {
                 // reported as ObjectNotFound with DeleteMarker set, which callers rely on.
                 let (oi, e) = pool.GetObjectInfoFull(ctx, bucket, object, opts).await;
                 pinfo.ObjInfo = oi;
-                pinfo.Err = e;
+                pinfo.Err = e.map(s3lite_errkit::Shared::new);
                 pinfo
             });
         }
@@ -99,7 +99,7 @@ impl erasureServerPools {
             defPool = pinfo.clone();
             let perr = pinfo.Err.as_ref().unwrap();
             if !isErrObjectNotFound(perr) && !isErrVersionNotFound(perr) {
-                let e = perr.clone_err();
+                let e = perr.error();
                 return (pinfo, noReadQuorumPools, Some(e));
             }
 
@@ -130,8 +130,8 @@ impl erasureServerPools {
             if opts.SkipRebalancing && self.IsPoolRebalancing(pool.Index) {
                 continue;
             }
-            if pool.Err.as_ref().is_none_or(isErrReadQuorum) {
-                errs.push(poolErrs { Err: pool.Err.as_ref().map(super::super::admin_handler_utils::CloneErr::clone_err), Index: pool.Index });
+            if pool.Err.as_deref().is_none_or(isErrReadQuorum) {
+                errs.push(poolErrs { Err: pool.Err.clone(), Index: pool.Index });
             }
         }
         errs

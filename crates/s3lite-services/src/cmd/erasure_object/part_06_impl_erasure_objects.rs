@@ -65,10 +65,10 @@ impl erasureObjects {
                 let objres = getObjectInfo((*GlobalContext).clone(), bucket.to_string(), object.to_string(), opts.clone()).await;
                 // A destination read that fails for a reason other than not-found must not
                 // be taken as a passed precondition or as absent lock state.
-                if let Err(err) = &objres
-                    && !isErrVersionNotFound(err) && !isErrObjectNotFound(err) {
-                        return Err(OwnedErr(&err));
-                    }
+                let objres = match objres {
+                    Err(err) if !isErrVersionNotFound(&err) && !isErrObjectNotFound(&err) => return Err(err),
+                    other => other,
+                };
                 if opts.CheckPrecondFn.is_some() {
                     match &objres {
                         Ok(obj) => {
@@ -80,7 +80,7 @@ impl erasureObjects {
                             // if object doesn't exist return error for If-Match conditional requests
                             // If-None-Match should be allowed to proceed for non-existent objects
                             if opts.HasIfMatch && (isErrObjectNotFound(err) || isErrVersionNotFound(err)) {
-                                return Err(OwnedErr(&err));
+                                return Err(objres.unwrap_err());
                             }
                         }
                     }

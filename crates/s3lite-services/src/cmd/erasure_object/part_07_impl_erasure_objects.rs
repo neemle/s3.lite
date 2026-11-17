@@ -69,7 +69,7 @@ impl erasureObjects {
         if opts.DeleteAllVersions {
             let mut errs: Vec<Option<Error>> = Vec::with_capacity(objects.len());
             for i in 0..objects.len() {
-                errs.push(Some(errDeleteAllUnsupported.clone_err()));
+                errs.push(Some(errDeleteAllUnsupported()));
             }
             return (vec![DeletedObject::default(); objects.len()], errs);
         }
@@ -213,8 +213,9 @@ impl erasureObjects {
                             continue;
                         }
                     }
+                    let err = s3lite_errkit::Shared::new(err);
                     for v in dedupVersions[i].Versions.iter() {
-                        res[v.Idx as usize] = Some(OwnedErr(&err)); // TODO(port): the same err is shared across versions in Go
+                        res[v.Idx as usize] = Some(err.error());
                     }
                 }
                 (index, res)

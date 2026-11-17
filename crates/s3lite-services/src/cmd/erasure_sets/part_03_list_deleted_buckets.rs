@@ -97,7 +97,7 @@ impl erasureSets {
     pub async fn DeleteObject(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
         let s = self;
         if opts.DeleteAllVersions {
-            return Err(errDeleteAllUnsupported.clone_err());
+            return Err(errDeleteAllUnsupported());
         }
         if opts.DeletePrefix && !opts.DeletePrefixObject {
             s.deletePrefix(ctx, bucket, object).await?;
@@ -162,9 +162,9 @@ impl erasureSets {
             }
         });
         let results = futures::future::join_all(futs).await;
-        for (group, dobjects, errs) in results {
+        for (group, dobjects, mut errs) in results {
             for (i, obj) in group.iter().enumerate() {
-                delErrs[obj.origIndex] = errs[i].as_ref().map(|e| OwnedErr(&e)); // TODO(port): anyhow::Error is not Clone
+                delErrs[obj.origIndex] = errs[i].take();
                 delObjects[obj.origIndex] = dobjects[i].clone();
             }
         }

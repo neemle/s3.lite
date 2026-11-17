@@ -34,7 +34,7 @@ impl erasureServerPools {
         let parentCtx = ctx.clone();
         // context.WithCancelCause(ctx)
         let ctx = ctx.child();
-        let cause: Arc<parking_lot::Mutex<Option<Error>>> = Arc::new(parking_lot::Mutex::new(None));
+        let cause: Arc<parking_lot::Mutex<Option<s3lite_errkit::Shared>>> = Arc::new(parking_lot::Mutex::new(None));
         let cancelCause: Arc<dyn Fn(Option<Error>) + Send + Sync> = {
             let ctx = ctx.clone();
             let cause = cause.clone();
@@ -42,7 +42,7 @@ impl erasureServerPools {
                 if let Some(e) = err {
                     let mut c = cause.lock();
                     if c.is_none() {
-                        *c = Some(e);
+                        *c = Some(s3lite_errkit::Shared::new(e));
                     }
                 }
                 ctx.cancel();
@@ -52,7 +52,7 @@ impl erasureServerPools {
         let contextCause: Arc<dyn Fn() -> Error + Send + Sync> = {
             let cause = cause.clone();
             Arc::new(move || match cause.lock().as_ref() {
-                Some(e) => e.clone_err(),
+                Some(e) => e.error(),
                 None => anyhow::Error::from(s3lite_ctx::CtxError::Canceled),
             })
         };
@@ -66,8 +66,9 @@ impl erasureServerPools {
                 if disks.len() == 0 {
                     drop(results); // xioutil.SafeClose(results)
                     let err = anyhow!("Walk: no online disks found in (set:{} pool:{}) {}", setIdx, poolIdx, ErasureError::ReadQuorum);
-                    cancelCause(Some(err.clone_err()));
-                    return Err(err);
+                    let err = s3lite_errkit::Shared::new(err);
+                    cancelCause(Some(err.error()));
+                    return Err(err.error());
                 }
                 let set = set.clone();
                 let ctx = ctx.clone();

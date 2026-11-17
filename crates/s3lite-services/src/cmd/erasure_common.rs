@@ -5,6 +5,21 @@ use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use rand::seq::SliceRandom;
 
+/// Copies of the failures held in `errs` for a second owner: each failure moves behind a `Shared` that stays in `errs`
+/// and backs the returned copy as well (`anyhow::Error` is not `Clone`).
+pub fn shareErrs(errs: &mut [Option<Error>]) -> Vec<Option<Error>> {
+    errs.iter_mut().map(shareErr).collect()
+}
+
+/// A copy of the failure in `slot` (which keeps its own), see [`shareErrs`].
+pub fn shareErr(slot: &mut Option<Error>) -> Option<Error> {
+    slot.take().map(|e| {
+        let shared = s3lite_errkit::Shared::new(e);
+        *slot = Some(shared.error());
+        shared.error()
+    })
+}
+
 impl erasureObjects {
     pub async fn getOnlineDisks(&self) -> Vec<Arc<dyn StorageAPI>> {
         let mut newDisks: Vec<Arc<dyn StorageAPI>> = Vec::new();

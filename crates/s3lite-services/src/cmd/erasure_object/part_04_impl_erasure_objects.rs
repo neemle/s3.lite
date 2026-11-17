@@ -284,8 +284,8 @@ impl erasureObjects {
             let (metaArr, errs) = {
                 let mut g = rw.lock().unwrap();
                 let m = g.1.clone();
-                // Go shares the errs slice with the still-running reader goroutines; copy instead of take so late writers don't index an emptied vec.
-                let e2: Vec<Option<Error>> = g.2.iter().map(errors::OwnedErrOpt).collect();
+                // Go shares the errs slice with the still-running reader goroutines (and the MRF check): share each failure instead of taking it.
+                let e2: Vec<Option<Error>> = shareErrs(&mut g.2);
                 (m, e2)
             };
             // We can only look for dangling if we received all the responses, if we did

@@ -160,8 +160,10 @@ impl erasureServerPools {
             // Keep the retention gate first. These callbacks independently evaluate
             // the logical version and run once before any deletion; the handler only
             // sweeps metadata's transition state after a successful delete.
+            // Both callbacks may be handed the same failure.
+            let gerr = gerr.map(s3lite_errkit::Shared::new);
             match opts.EvalRetentionBypassFn.clone() { Some(f) => {
-                (f)(logical.clone(), gerr.as_ref().map(super::super::admin_handler_utils::CloneErr::clone_err)).await?;
+                (f)(logical.clone(), gerr.as_ref().map(s3lite_errkit::Shared::error)).await?;
                 opts.EvalRetentionBypassFn = None;
                 if !opts.Versioned && !opts.DeleteMarker && opts.VersionID == "" {
                     opts.RefuseLockedOverwrite = false;
@@ -171,7 +173,7 @@ impl erasureServerPools {
                 opts.RefuseLockedOverwrite = false;
             }}
             if let Some(f) = &opts.EvalMetadataFn {
-                let (newLogical, decision, err) = (f)(std::mem::take(&mut logical), gerr.as_ref().map(super::super::admin_handler_utils::CloneErr::clone_err)).await;
+                let (newLogical, decision, err) = (f)(std::mem::take(&mut logical), gerr.as_ref().map(s3lite_errkit::Shared::error)).await;
                 logical = newLogical;
                 if let Some(err) = err {
                     return Err(err);

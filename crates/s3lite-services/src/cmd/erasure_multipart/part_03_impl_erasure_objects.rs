@@ -153,21 +153,21 @@ impl erasureObjects {
         let res: Result<NewMultipartUploadResult> = async {
             if opts.CheckPrecondFn.is_some() {
                 let obj = self.getObjectInfo(bucket, object, &opts).await;
-                match &obj {
+                match obj {
                     Ok(obj) => {
                         if (opts.CheckPrecondFn.as_ref().unwrap())(obj.clone()).await {
                             return Err(PreConditionFailed {}.into());
                         }
                     }
                     Err(err) => {
-                        if !isErrVersionNotFound(err) && !isErrObjectNotFound(err) {
-                            return Err(OwnedErr(&err));
+                        if !isErrVersionNotFound(&err) && !isErrObjectNotFound(&err) {
+                            return Err(err);
                         }
 
                         // if object doesn't exist return error for If-Match conditional requests
                         // If-None-Match should be allowed to proceed for non-existent objects
-                        if opts.HasIfMatch && (isErrObjectNotFound(err) || isErrVersionNotFound(err)) {
-                            return Err(OwnedErr(&err));
+                        if opts.HasIfMatch && (isErrObjectNotFound(&err) || isErrVersionNotFound(&err)) {
+                            return Err(err);
                         }
                     }
                 }

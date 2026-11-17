@@ -173,10 +173,11 @@ impl erasureServerPools {
 }
 
 // PoolObjInfo represents the state of current object version per pool
+#[derive(Clone)]
 pub struct PoolObjInfo {
     pub Index: usize,
     pub ObjInfo: ObjectInfo,
-    pub Err: Option<Error>,
+    pub Err: Option<s3lite_errkit::Shared>,
 }
 
 impl Default for PoolObjInfo {
@@ -185,19 +186,8 @@ impl Default for PoolObjInfo {
     }
 }
 
-impl Clone for PoolObjInfo {
-    fn clone(&self) -> Self {
-        PoolObjInfo { Index: self.Index, ObjInfo: self.ObjInfo.clone(), Err: self.Err.as_ref().map(super::super::admin_handler_utils::CloneErr::clone_err) }
-    }
-}
-
+#[derive(Clone)]
 pub struct poolErrs {
     pub Index: usize,
-    pub Err: Option<Error>,
-}
-
-impl Clone for poolErrs {
-    fn clone(&self) -> Self {
-        poolErrs { Index: self.Index, Err: self.Err.as_ref().map(super::super::admin_handler_utils::CloneErr::clone_err) }
-    }
+    pub Err: Option<s3lite_errkit::Shared>,
 }

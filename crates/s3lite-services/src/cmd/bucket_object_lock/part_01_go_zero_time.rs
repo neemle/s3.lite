@@ -371,12 +371,12 @@ pub async fn checkVersionLockedForOverwrite(ctx: &Ctx, sys: &SysDirs, obj: (&str
 // the stored version it names while Object Lock protects it. goi and gerr are
 // that version as read under the write lock. A new marker, or one replacing a
 // marker, is allowed.
-pub fn refuseLockedMarkerOverwrite(ctx: &Ctx, bucket: &str, object: &str, versionID: &str, goi: &ObjectInfo, gerr: Option<&Error>) -> Result<()> {
+pub fn refuseLockedMarkerOverwrite(ctx: &Ctx, bucket: &str, object: &str, versionID: &str, goi: &ObjectInfo, gerr: Option<&s3lite_errkit::Shared>) -> Result<()> {
     if let Some(gerr) = gerr {
-        if isErrObjectNotFound(gerr) || isErrVersionNotFound(gerr) || s3lite_errkit::find::<_, MethodNotAllowed>(&gerr).is_some() {
+        if isErrObjectNotFound(gerr) || isErrVersionNotFound(gerr) || s3lite_errkit::find::<_, MethodNotAllowed>(&**gerr).is_some() {
             return Ok(());
         }
-        return Err(OwnedErr(&gerr));
+        return Err(gerr.error());
     }
     if enforceRetentionForDeletion(ctx, goi) {
         return Err(ObjectLocked { Bucket: bucket.to_string(), Object: decodeDirObject(object), VersionID: versionID.to_string(), ..Default::default() }.into());

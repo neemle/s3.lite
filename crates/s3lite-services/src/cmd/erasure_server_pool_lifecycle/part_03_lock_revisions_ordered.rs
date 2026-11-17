@@ -69,7 +69,7 @@ pub fn replicationStatesAgree(copies: &[PoolObjInfo]) -> bool {
 pub struct lifecycleAllPools {
     pub versions: Vec<ObjectInfo>,
     pub events: Vec<lifecycle::Event>,
-    pub err: Option<Error>,
+    pub err: Option<s3lite_errkit::Shared>,
 }
 
 impl erasureServerPools {
@@ -82,7 +82,7 @@ impl erasureServerPools {
         let (versions, events, err) = self.lifecycleEventsAllPools(ctx, bucket, object).await;
         all.versions = versions;
         all.events = events;
-        all.err = err;
+        all.err = err.map(s3lite_errkit::Shared::new);
         all.expiryApplies(bucket, object, opts)?;
         Ok(all.protection(&opts.VersionID))
     }
@@ -125,7 +125,7 @@ impl lifecycleAllPools {
             if isErrReadQuorum(aerr) {
                 return Err(Error::new(InsufficientWriteQuorum { ..Default::default() }));
             }
-            return Err(aerr.clone_err());
+            return Err(aerr.error());
         }
         let name = decodeDirObject(object);
         if opts.DeletePrefix {
@@ -266,7 +266,7 @@ impl erasureServerPools {
             let (versions, events, err) = self.lifecycleEventsAllPools(ctx, &oi.Bucket, &object).await;
             h.all.versions = versions;
             h.all.events = events;
-            h.all.err = err;
+            h.all.err = err.map(s3lite_errkit::Shared::new);
             h.loaded = true;
         }
         h.all.expiryApplies(&oi.Bucket, &object, &opts).is_ok()

@@ -347,15 +347,16 @@ impl erasureServerPools {
                                 // verification. Its unreadability still never counts as progress.
                                 if let Some(countErr) = countErr
                                     && (bi.Name != z.sys().meta() || !entry.name.contains(dataUsageCacheName)) {
+                                        let countErr = s3lite_errkit::Shared::new(countErr);
                                         {
                                             // verifyOnce.Do(func() { verifyErr = countErr })
                                             let mut g = verifyErr.lock();
                                             if g.is_none() {
-                                                *g = Some(countErr.clone_err());
+                                                *g = Some(countErr.error());
                                             }
                                         }
                                         if err.is_none() {
-                                            err = Some(countErr);
+                                            err = Some(countErr.error());
                                         }
                                     }
                                 stopFn(0, err.as_ref());

@@ -103,19 +103,18 @@ impl erasureServerPools {
             if disks.len() == 0 {
                 return Err(tierOwnershipUnavailable(bucket, object, anyhow::Error::new(TierOwnershipError::TierOwnershipUnavailable)));
             }
-            let (raws, errs) = readAllRawFileInfo(&disks, bucket, object, false).await;
+            let (raws, mut errs) = readAllRawFileInfo(&disks, bucket, object, false).await;
             if ctx.is_cancelled() {
                 return Err(anyhow!("context canceled"));
             }
             for drive in 0..disks.len() {
-                let err = &errs[drive];
-                match err {
+                match errs[drive].take() {
                     None => {}
-                    Some(err) if s3lite_errkit::has(err, &StorageError::FileNotFound) || s3lite_errkit::has(err, &StorageError::VolumeNotFound) => {
+                    Some(err) if s3lite_errkit::has(&err, &StorageError::FileNotFound) || s3lite_errkit::has(&err, &StorageError::VolumeNotFound) => {
                         continue;
                     }
                     Some(err) => {
-                        return Err(tierOwnershipUnavailable(bucket, object, OwnedErr(&err)));
+                        return Err(tierOwnershipUnavailable(bucket, object, err));
                     }
                 }
 

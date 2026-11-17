@@ -27,7 +27,7 @@ pub async fn xlStorageNSScanner(app: &'static AppState, s: &Arc<xlStorage>, ctx:
     let stopFn = svc.scanner.scanner_metrics.log(svc.tele, scannerMetricScanBucketDrive, &[&s.drivePath, &cache.Info.Name]);
     // defer func() { res := ...; stopFn(res) }()
     // NOTE: err is reported through `finish` below on every return path.
-    let finish = |err: &Option<Error>| {
+    let finish = |err: Option<&Error>| {
         let mut res: HashMap<String, String> = HashMap::new();
         if let Some(e) = err {
             res.insert("err".to_string(), e.to_string());
@@ -80,7 +80,7 @@ pub async fn xlStorageNSScanner(app: &'static AppState, s: &Arc<xlStorage>, ctx:
         Ok(lr) => lr,
         Err(e) => {
             scannerLogOnceIf(ctx, Some(&e), &cache.Info.Name, &[]);
-            finish(&Some(OwnedErr(&e)));
+            finish(Some(&e));
             return Err(e);
         }
     };
@@ -91,7 +91,7 @@ pub async fn xlStorageNSScanner(app: &'static AppState, s: &Arc<xlStorage>, ctx:
     let objAPI = newObjectLayerFn();
     // object layer not initialized, return.
     let Some(objAPI) = objAPI else {
-        finish(&Some(PeerError::ServerNotInitialized.into()));
+        finish(Some(&Error::from(PeerError::ServerNotInitialized)));
         return Err(PeerError::ServerNotInitialized.into());
     };
 
@@ -100,7 +100,7 @@ pub async fn xlStorageNSScanner(app: &'static AppState, s: &Arc<xlStorage>, ctx:
     let disks = match objAPI.GetDisks(poolIdx as i32, setIdx as i32) {
         Ok(d) => d,
         Err(e) => {
-            finish(&Some(OwnedErr(&e)));
+            finish(Some(&e));
             return Err(e);
         }
     };
@@ -262,11 +262,11 @@ pub async fn xlStorageNSScanner(app: &'static AppState, s: &Arc<xlStorage>, ctx:
     // stream and the scanner stalls for good after its first bucket.
     dataUsageInfo.Info.updates = None;
     if let Err(e) = derr {
-        finish(&Some(OwnedErr(&e)));
+        finish(Some(&e));
         return Err(e);
     }
 
     dataUsageInfo.Info.LastUpdate = Timestamp::now();
-    finish(&None);
+    finish(None);
     Ok(dataUsageInfo)
 }

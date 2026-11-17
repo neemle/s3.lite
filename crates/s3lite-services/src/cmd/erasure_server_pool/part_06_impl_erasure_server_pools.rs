@@ -40,7 +40,7 @@ impl erasureServerPools {
             let gres = self.replicaObjectInfo(ctx, bucket, &object, ObjectOptions { VersionID: opts.VersionID.clone(), NoLock: true, NoAuditLog: true, ..Default::default() }).await;
             let (goi, gerr) = match gres {
                 Ok(oi) => (oi, None),
-                Err(e) => (ObjectInfo::default(), Some(e)),
+                Err(e) => (ObjectInfo::default(), Some(s3lite_errkit::Shared::new(e))),
             };
             refuseLockedMarkerOverwrite(ctx, bucket, &object, &opts.VersionID, &goi, gerr.as_ref())?;
         }
@@ -264,7 +264,7 @@ impl erasureServerPools {
         while idx >= 0 {
             let pe = &poolIndices[idx as usize];
             if let Some(e) = &pe.Err
-                && let Some(v) = s3lite_errkit::find::<_, InsufficientReadQuorum>(&e)
+                && let Some(v) = s3lite_errkit::find::<_, InsufficientReadQuorum>(&**e)
                     && v.Type != RQInconsistentMeta {
                         return Err(InsufficientWriteQuorum::default().into());
                     }

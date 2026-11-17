@@ -186,23 +186,23 @@ pub async fn compressSelfTest() {
         // Generate compressible stream...
         data[i] = (rng.random::<u64>() & 3) as u8;
     }
-    let failOnErr = |err: Result<()>| {
-        if let Err(err) = err {
+    let failOnErr = |err: Option<&Error>| {
+        if let Some(err) = err {
             logger::Fatal(anyhow::Error::new(SelfTestError::Failure), &format!("compress: error on self-test: {err}"), &[]);
         }
     };
     const skip: usize = (2 << 20) + 511;
     let mut stream = newS2CompressStream(Box::new(std::io::Cursor::new(data.clone())), data.len() as i64, true);
     let b = s3lite_rt::io::read_all(&mut stream.reader).await.map_err(anyhow::Error::from);
-    failOnErr(b.as_ref().map(|_| ()).map_err(|e| OwnedErr(&e)));
+    failOnErr(b.as_ref().err());
     let b = b.unwrap_or_default();
     stream.pipe.close();
     // Decompression reader.
     let mut s2Reader = s2::NewReader(Box::new(std::io::Cursor::new(b)), Vec::new());
     // Apply the skipLen on the decompressed stream.
-    failOnErr(s2Reader.Skip(skip as i64));
+    failOnErr(s2Reader.Skip(skip as i64).err().as_ref());
     let got = s3lite_rt::io::read_all(&mut s2Reader).await.map_err(anyhow::Error::from);
-    failOnErr(got.as_ref().map(|_| ()).map_err(|e| OwnedErr(&e)));
+    failOnErr(got.as_ref().err());
     let got = got.unwrap_or_default();
     if got != data[skip..] {
         logger::Fatal(anyhow::Error::new(SelfTestError::Failure), "compress: self-test roundtrip mismatch.", &[]);

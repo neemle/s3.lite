@@ -28,7 +28,7 @@ impl erasureServerPools {
         let mut dobjects: Vec<DeletedObject> = vec![DeletedObject::default(); objects.len()];
         if opts.DeleteAllVersions {
             for i in 0..derrs.len() {
-                derrs[i] = Some(errDeleteAllUnsupported.clone_err());
+                derrs[i] = Some(errDeleteAllUnsupported());
             }
             return (dobjects, derrs);
         }
@@ -91,8 +91,9 @@ impl erasureServerPools {
         let lkctx = match multiDeleteLock.GetLock(&ctx, &self.deps.operation_timeout).await {
             Ok(l) => l,
             Err(err) => {
+                let shared = s3lite_errkit::Shared::new(err);
                 for i in 0..derrs.len() {
-                    derrs[i] = Some(err.clone_err());
+                    derrs[i] = Some(shared.error());
                 }
                 return (dobjects, derrs);
             }
@@ -129,7 +130,7 @@ impl erasureServerPools {
                         let (versions, events, err) = self.lifecycleEventsAllPools(&ctx, bucket, &obj.ObjectName).await;
                         all.versions = versions;
                         all.events = events;
-                        all.err = err;
+                        all.err = err.map(s3lite_errkit::Shared::new);
                         ilm.insert(obj.ObjectName.clone(), all);
                     }
                     let all = ilm.get(&obj.ObjectName).unwrap();
@@ -196,7 +197,7 @@ impl erasureServerPools {
                     // whether it is nil because there is no object found or because of
                     // some other errors such erasure quorum errors.
                     dobjects[i] = dObjectsByPool[pool][j].clone();
-                    derrs[i] = dErrsByPool[pool][j].as_ref().map(super::super::admin_handler_utils::CloneErr::clone_err);
+                    derrs[i] = dErrsByPool[pool][j].take();
                 }
             }
         }

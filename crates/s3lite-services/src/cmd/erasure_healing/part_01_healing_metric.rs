@@ -175,10 +175,11 @@ pub async fn listAllBuckets(ctx: &Ctx, storageDisks: &[Option<Arc<dyn StorageAPI
 
 // Only heal on disks where we are sure that healing is needed. We can expand
 // this list as and when we figure out more errors can be added to this list safely.
+// The reason is `erErr` itself when it is set (the caller already holds it); only the metadata reasons are new.
 pub fn shouldHealObjectOnDisk(erErr: Option<&Error>, partsErrs: &[i32], meta: &FileInfo, latestMeta: &FileInfo) -> (bool, bool, Option<Error>) {
     if let Some(e) = erErr
         && (s3lite_errkit::has(e, &StorageError::FileNotFound) || s3lite_errkit::has(e, &StorageError::FileVersionNotFound) || s3lite_errkit::has(e, &StorageError::FileCorrupt)) {
-            return (true, true, Some(OwnedErr(&e)));
+            return (true, true, None);
         }
     if erErr.is_none() {
         if meta.XLV1 {
@@ -202,7 +203,7 @@ pub fn shouldHealObjectOnDisk(erErr: Option<&Error>, partsErrs: &[i32], meta: &F
         }
         return (false, false, None);
     }
-    (false, false, erErr.map(|e| OwnedErr(&e)))
+    (false, false, None)
 }
 
 pub use s3lite_types::reloc::erasure::{xSrvDataMov, xSrvHealing};

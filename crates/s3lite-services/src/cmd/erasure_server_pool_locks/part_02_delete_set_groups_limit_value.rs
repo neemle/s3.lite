@@ -15,9 +15,10 @@ impl erasureServerPools {
     pub async fn deleteObjectsInSet(&self, ctx: &Ctx, bucket: &str, er: &erasureObjects, objects: &[ObjectToDelete], members: &[usize], opts: ObjectOptions, shared: &parking_lot::Mutex<(Vec<DeletedObject>, Vec<Option<Error>>)>, timeout: &dynamicTimeout) {
         // dobjects, derrs := &shared.0, &shared.1
         let fail = |err: Error| {
+            let err = s3lite_errkit::Shared::new(err);
             let mut g = shared.lock();
             for i in members {
-                g.1[*i] = Some(OwnedErr(&err));
+                g.1[*i] = Some(err.error());
             }
         };
         if let Some(err) = ctx_Err(ctx) {
@@ -42,7 +43,7 @@ impl erasureServerPools {
                 return;
             }
         };
-        let (deleted, errs) = er.DeleteObjects(bucket, &batch, opts).await;
+        let (deleted, mut errs) = er.DeleteObjects(bucket, &batch, opts).await;
         unlock();
         // Merge as the pools loop of DeleteObjects does for one pool.
         let mut g = shared.lock();
@@ -55,7 +56,7 @@ impl erasureServerPools {
             }
             if g.1[i].is_none() {
                 g.0[i] = deleted[j].clone();
-                g.1[i] = errs[j].as_ref().map(|e| OwnedErr(&e));
+                g.1[i] = errs[j].take();
             }
         }
     }

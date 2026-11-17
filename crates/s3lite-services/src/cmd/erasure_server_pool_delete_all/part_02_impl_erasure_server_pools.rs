@@ -59,13 +59,13 @@ impl erasureServerPools {
             let (versions, events, err) = self.lifecycleEventsAllPools(ctx, bucket, object).await;
             all.versions = versions;
             all.events = events;
-            all.err = err;
+            all.err = err.map(s3lite_errkit::Shared::new);
             if (all.err.is_some() || all.versions.len() > 0)
                 && let Err(mut err) = all.expiryApplies(bucket, object, &ObjectOptions { DeletePrefix: true, ..Default::default() }) {
                     if let Some(aerr) = all.err.take() {
                         // The history refused, not the rule: fail with it, which
                         // callers see as the same write quorum error.
-                        err = aerr;
+                        err = aerr.error();
                     }
                     return Err(fail(err));
                 }
@@ -227,7 +227,7 @@ impl erasureObjects {
                 if s3lite_errkit::has(e, &StorageError::FileNotFound) || s3lite_errkit::has(e, &StorageError::VolumeNotFound) {
                     continue;
                 }
-                return Err(errDeleteAllHistoryUnavailable.clone_err());
+                return Err(errDeleteAllHistoryUnavailable());
             }
             let mut xl = xlMetaV2::default();
             if let Err(err) = xl.LoadOrConvert(raws[i].Buf.as_deref().unwrap_or_default()) {
@@ -238,11 +238,11 @@ impl erasureObjects {
                         self.addPartial(bucket, object, id);
                     }
                 }
-                return Err(errDeleteAllHistoryUnavailable.clone_err());
+                return Err(errDeleteAllHistoryUnavailable());
             }
             let versions = match xl.ListVersions(bucket, object, false) {
                 Ok(v) => v,
-                Err(_) => return Err(errDeleteAllHistoryUnavailable.clone_err()),
+                Err(_) => return Err(errDeleteAllHistoryUnavailable()),
             };
             for fi in &versions {
                 // A minority-drive or other-pool revision can be hidden by the

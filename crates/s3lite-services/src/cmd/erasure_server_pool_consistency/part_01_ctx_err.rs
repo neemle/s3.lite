@@ -158,10 +158,10 @@ impl erasureServerPools {
                 Ok(copies) => (copies, None),
                 Err(e) => (Vec::new(), Some(e)),
             };
-            if let Some(err) = &err
-                && !isErrObjectNotFound(err) && !isErrVersionNotFound(err) {
-                    return Err(err.clone_err());
-                }
+            let err = match err {
+                Some(err) if !isErrObjectNotFound(&err) && !isErrVersionNotFound(&err) => return Err(err),
+                other => other.map(s3lite_errkit::Shared::new),
+            };
             // The snapshot may have been purged or replaced after the reader opened.
             // In that case the walker must leave the current source state alone.
             let mut sourcePresent = false;
@@ -190,8 +190,7 @@ impl erasureServerPools {
             let bucket = bucket.to_string();
             let object = object.to_string();
             let copies = Arc::new(copies);
-            let err: Arc<Option<Error>> = Arc::new(err);
-            let resolver: GetObjectInfoFn = Arc::new(move |ctx: Ctx, b: String, o: String, ropts: ObjectOptions| -> BoxFuture<'static, Result<ObjectInfo>> {
+                        let resolver: GetObjectInfoFn = Arc::new(move |ctx: Ctx, b: String, o: String, ropts: ObjectOptions| -> BoxFuture<'static, Result<ObjectInfo>> {
                 let (z, bucket, object, versionID, copies, err) = (z.clone(), bucket.clone(), object.clone(), versionID.clone(), copies.clone(), err.clone());
                 Box::pin(async move {
                     let mut ropts = ropts;
@@ -201,7 +200,7 @@ impl erasureServerPools {
                     if b != bucket || o != object || ropts.VersionID != versionID {
                         return z.replicaObjectInfo(&ctx, &b, &o, ropts).await;
                     }
-                    replicaCopiesInfo(&copies, err.as_ref().as_ref().map(super::super::admin_handler_utils::CloneErr::clone_err), &bucket, &object, &versionID)
+                    replicaCopiesInfo(&copies, err.as_ref().map(s3lite_errkit::Shared::error), &bucket, &object, &versionID)
                 })
             });
             Ok(resolver)

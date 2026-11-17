@@ -158,8 +158,9 @@ impl erasureServerPools {
                     continue;
                 }
                 rebalanceLogIf(&GlobalContext, Some(&err), &[]);
-                let _ = doneCh.send(Some(err.clone_err())).await;
-                return Err(err);
+                let err = s3lite_errkit::Shared::new(err);
+                let _ = doneCh.send(Some(err.error())).await;
+                return Err(err.error());
             }
             stopFn(0, None);
             z.bucketRebalanceDone(&bucket, poolIdx);

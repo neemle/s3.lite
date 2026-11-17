@@ -149,7 +149,7 @@ impl erasureServerPools {
             // Full pages may return before the scan ends. A final page has
             // crossed the completion barrier above and must preserve scan errors.
             if listingDone.is_cancelled() {
-                let le = listingErr.lock().unwrap().as_ref().map(super::super::admin_handler_utils::CloneErr::clone_err);
+                let le = shareErr(&mut listingErr.lock().unwrap());
                 if let Some(le) = le
                     && !s3lite_errkit::is_stream_end(&le) {
                         return (entries, Some(le));

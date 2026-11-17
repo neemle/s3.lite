@@ -45,19 +45,20 @@ impl erasureObjects {
             }
         };
         let disks = (self.getDisks)();
-        let (metadata, errs) = readAllFileInfo(&s.ctx, &disks, bucket, self.sys().multipart(), candidate, "", false, false).await;
+        let (metadata, mut errs) = readAllFileInfo(&s.ctx, &disks, bucket, self.sys().multipart(), candidate, "", false, false).await;
         if s.preflight {
             // The diagnostic counts even a single readable legacy copy. It does not
             // gate listing; unreadable copies still prevent a complete diagnosis.
             let mut oldest = MultipartInfo::default();
             let mut legacy = false;
             let nativeID = multipartUploadTime(uploadUUID).is_some();
-            for (i, err) in errs.iter().enumerate() {
-                if let Some(err) = err {
-                    if s3lite_errkit::has(err, &StorageError::FileNotFound) || s3lite_errkit::has(err, &StorageError::FileVersionNotFound) {
+            for i in 0..errs.len() {
+                if let Some(err) = errs[i].take() {
+                    if s3lite_errkit::has(&err, &StorageError::FileNotFound) || s3lite_errkit::has(&err, &StorageError::FileVersionNotFound) {
+                        errs[i] = Some(err);
                         continue;
                     }
-                    return Err(OwnedErr(&err));
+                    return Err(err);
                 }
                 let fi = &metadata[i];
                 let (storedBucket, storedObject, valid) = self.multipartIdentity(fi, shaDir);
@@ -146,13 +147,13 @@ impl erasureObjects {
                     candidates.insert(p, disks[i].clone().unwrap());
                 }
             }
-            for (i, err) in errs.iter().enumerate() {
+            for (i, err) in errs.into_iter().enumerate() {
                 match err {
                     None => report.ScannedDrives += 1,
                     Some(err) => {
                         report.UncoveredDrives.push(i as i64);
                         if s3lite_errkit::find::<_, SlowDown>(&err).is_some() {
-                            resultErr = Some(OwnedErr(&err));
+                            resultErr = Some(err);
                         }
                     }
                 }

@@ -264,10 +264,10 @@ pub fn reduceHealObjectResults(bucket: &str, object: &str, versionID: &str, resu
     }
 
     // No pool returned a nil error, return the first non 'not found' error
-    for (idx, err) in errs.iter().enumerate() {
-        let err = err.as_ref().unwrap();
-        if !isErrObjectNotFound(err) && !isErrVersionNotFound(err) {
-            return (results[idx].clone(), Some(err.clone_err()));
+    for (idx, err) in errs.into_iter().enumerate() {
+        let err = err.unwrap();
+        if !isErrObjectNotFound(&err) && !isErrVersionNotFound(&err) {
+            return (results[idx].clone(), Some(err));
         }
     }
 

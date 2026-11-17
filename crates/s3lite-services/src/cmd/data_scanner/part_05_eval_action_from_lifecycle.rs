@@ -127,8 +127,10 @@ pub async fn applyExpiryOnNonTransitionedObjects(app: &'static AppState, ctx: &C
     // the body is run as an inner async block and the defer is applied afterwards.
     let ok: bool = async {
         let mut dobj: ObjectInfo;
-        let dres = ObjectLayer::DeleteObject(&objLayer, ctx, &obj.Bucket, &encodeDirObject(&obj.Name), opts.clone()).await;
-        let err: Option<Error> = dres.as_ref().err().map(|e| OwnedErr(&e));
+        let (dres, err) = match ObjectLayer::DeleteObject(&objLayer, ctx, &obj.Bucket, &encodeDirObject(&obj.Name), opts.clone()).await {
+            Ok(oi) => (Some(oi), None),
+            Err(err) => (None, Some(err)),
+        };
         if lcEvent.Action.DeleteAll() && (err.is_some() || purge.lock().Removed == 0) {
             let p = purge.lock().clone();
             return deleteAllNotCompleted(&app.ilm, ctx, obj.clone(), lcEvent.clone(), src, p, err, traceFn.clone()).await;

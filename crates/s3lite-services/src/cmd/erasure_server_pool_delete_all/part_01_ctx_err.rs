@@ -52,11 +52,15 @@ pub(super) fn ctx_Err(ctx: &Ctx) -> Option<Error> {
 // errDeleteAllHistoryUnavailable: a drive that may hold a revision of
 // an approved version could not be read or decoded. Callers see a
 // write quorum error.
-pub static errDeleteAllHistoryUnavailable: LazyLock<Error> = LazyLock::new(|| Error::new(InsufficientWriteQuorum { ..Default::default() }).context("a drive that may hold a version of the key cannot be read or decoded"));
+pub fn errDeleteAllHistoryUnavailable() -> Error {
+    Error::new(InsufficientWriteQuorum { ..Default::default() }).context("a drive that may hold a version of the key cannot be read or decoded")
+}
 // errDeleteAllUnsupported: only a single-object delete of the pools
 // purges all versions. Any other layer would turn the request into
 // another delete.
-pub static errDeleteAllUnsupported: LazyLock<Error> = LazyLock::new(|| Error::new(NotImplemented { Message: "purge of all versions is a single-object delete of the pools".to_string(), ..Default::default() }));
+pub fn errDeleteAllUnsupported() -> Error {
+    Error::new(NotImplemented { Message: "purge of all versions is a single-object delete of the pools".to_string(), ..Default::default() })
+}
 
 // deleteAllBudget bounds one purge, which holds the object lock while it
 // runs. It stops before the next version once it removed versions versions

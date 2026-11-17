@@ -29,7 +29,7 @@ impl erasureObjects {
     // TODO(port): Go returns objInfo alongside several error paths (e.g. `return goi, LifecycleError::LifecycleNotApplicable`); only the error is returned here.
     pub async fn DeleteObject(&self, bucket: &str, object: &str, mut opts: ObjectOptions) -> Result<ObjectInfo> {
         if opts.DeleteAllVersions {
-            return Err(errDeleteAllUnsupported.clone_err());
+            return Err(errDeleteAllUnsupported());
         }
         if !opts.NoAuditLog {
             auditObjectErasureSet(&GlobalContext, "DeleteObject", object, self);
@@ -162,6 +162,8 @@ impl erasureObjects {
             }
         }
 
+        // The failure is handed to the callbacks below and kept for the lock checks: share it.
+        let gerr = gerr.map(s3lite_errkit::Shared::new);
         // A queued null restore may now address a replacement delete marker.
         // Such errors carry ObjectInfo, but never authorize cache cleanup.
         if opts.Transition.ExpireRestored && (gerr.is_some() || goi.DeleteMarker) {
@@ -184,7 +186,7 @@ impl erasureObjects {
         }
 
         if let Some(evalFn) = opts.EvalMetadataFn.clone() {
-            let (updated, dsc, evalErr) = evalFn(std::mem::take(&mut goi), gerr.as_ref().map(|e| OwnedErr(&e))).await;
+            let (updated, dsc, evalErr) = evalFn(std::mem::take(&mut goi), gerr.as_ref().map(s3lite_errkit::Shared::error)).await;
             goi = updated;
             if let Some(e) = evalErr {
                 return Err(e);
@@ -199,22 +201,22 @@ impl erasureObjects {
         // delete overwrites or removes the null version even if a newer non-null
         // version is returned as latest by getObjectInfoAndQuorum above.
         let mut retOI = goi.clone();
-        let mut retErr: Option<Error> = gerr.as_ref().map(|e| OwnedErr(&e));
+        let mut retErr: Option<s3lite_errkit::Shared> = gerr.clone();
         if !opts.Versioned && !opts.DeleteMarker && opts.VersionID == "" && (opts.EvalRetentionBypassFn.is_some() || opts.RefuseLockedOverwrite)
             && gerr.is_none() && goi.VersionID != "" && goi.VersionID != nullVersionID {
                 let mut nullOpts = opts.clone();
                 nullOpts.VersionID = nullVersionID.to_string();
                 let (a, _, c) = self.getObjectInfoAndQuorum(bucket, object, &nullOpts).await;
                 retOI = a;
-                retErr = c;
-                if retErr.as_ref().map(|e| s3lite_errkit::find::<_, InsufficientReadQuorum>(&e).is_some()).unwrap_or(false) && opts.RefuseLockedOverwrite {
+                retErr = c.map(s3lite_errkit::Shared::new);
+                if retErr.as_deref().is_some_and(|e| s3lite_errkit::find::<_, InsufficientReadQuorum>(e).is_some()) && opts.RefuseLockedOverwrite {
                     self.addPartial(bucket, object, nullVersionID);
                     return Err(InsufficientWriteQuorum::default().into());
                 }
             }
 
         if let Some(f) = &opts.EvalRetentionBypassFn {
-            f(retOI.clone(), retErr.as_ref().map(|e| OwnedErr(&e))).await?;
+            f(retOI.clone(), retErr.as_ref().map(s3lite_errkit::Shared::error)).await?;
         } else if opts.RefuseLockedOverwrite && !opts.Versioned && !opts.DeleteMarker && opts.VersionID == "" {
             refuseLockedMarkerOverwrite(&GlobalContext, bucket, object, nullVersionID, &retOI, retErr.as_ref())?;
         }
