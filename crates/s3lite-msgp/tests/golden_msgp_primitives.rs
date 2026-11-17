@@ -6,7 +6,7 @@ use chrono::{TimeZone, Utc};
 use s3lite_msgp as msgp;
 
 fn hex(b: &[u8]) -> String {
-    b.iter().map(|x| format!("{:02x}", x)).collect()
+    b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
 #[test]
@@ -30,7 +30,7 @@ fn int_markers_are_signed_and_smallest() {
         (-2147483649, "d3ffffffff7fffffff"),
     ];
     for (v, want) in cases {
-        assert_eq!(hex(&msgp::AppendInt64(Vec::new(), *v)), *want, "AppendInt64({})", v);
+        assert_eq!(hex(&msgp::AppendInt64(Vec::new(), *v)), *want, "AppendInt64({v})");
         let b = msgp::AppendInt64(Vec::new(), *v);
         let (back, rest) = msgp::ReadInt64Bytes(&b).unwrap();
         assert_eq!((back, rest.len()), (*v, 0));
@@ -52,7 +52,7 @@ fn uint_markers_are_unsigned_and_smallest() {
         (u64::MAX, "cfffffffffffffffff"),
     ];
     for (v, want) in cases {
-        assert_eq!(hex(&msgp::AppendUint64(Vec::new(), *v)), *want, "AppendUint64({})", v);
+        assert_eq!(hex(&msgp::AppendUint64(Vec::new(), *v)), *want, "AppendUint64({v})");
         let b = msgp::AppendUint64(Vec::new(), *v);
         assert_eq!(msgp::ReadUint64Bytes(&b).unwrap().0, *v);
     }
@@ -162,7 +162,7 @@ fn skip_handles_every_family() {
     let n = b.len();
     b.extend_from_slice(&[0xc3]);
     let rest = msgp::Skip(&b).unwrap();
-    assert_eq!(rest, &[0xc3], "Skip consumed exactly the first object (len {})", n);
+    assert_eq!(rest, &[0xc3], "Skip consumed exactly the first object (len {n})");
     assert!(msgp::Skip(&b[..n - 1]).is_err(), "truncated input is an error");
 }
 

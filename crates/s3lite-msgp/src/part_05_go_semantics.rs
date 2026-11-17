@@ -131,7 +131,7 @@ pub fn ReadStringBytesRaw(b: &[u8]) -> Result<(Vec<u8>, &[u8])> {
 pub fn DecodeGuard<T>(what: &str, f: impl FnOnce() -> Result<T>) -> Result<T> {
     match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
         Ok(r) => r,
-        Err(_) => Err(anyhow::anyhow!("{}: decoder failed on malformed input", what)),
+        Err(_) => Err(anyhow::anyhow!("{what}: decoder failed on malformed input")),
     }
 }
 

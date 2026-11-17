@@ -353,7 +353,7 @@ pub(super) fn skip_depth(b: &[u8], depth: usize) -> Result<&[u8]> {
             need(b, 6)?;
             skip_n(b, 6 + be32(&b[1..]) as usize)
         }
-        _ => Err(anyhow!("msgp: unknown prefix byte 0x{:02x}", l)),
+        _ => Err(anyhow!("msgp: unknown prefix byte 0x{l:02x}")),
     }
 }
 
@@ -372,7 +372,7 @@ pub fn ReadIntfBytes(b: &[u8]) -> Result<(rmpv::Value, &[u8])> {
     let rest = Skip(b)?;
     let used = b.len() - rest.len();
     let mut cur = std::io::Cursor::new(&b[..used]);
-    let v = rmpv::decode::read_value(&mut cur).map_err(|e| anyhow!("msgp: {}", e))?;
+    let v = rmpv::decode::read_value(&mut cur).map_err(|e| anyhow!("msgp: {e}"))?;
     Ok((v, rest))
 }
 

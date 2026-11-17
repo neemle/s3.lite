@@ -388,10 +388,10 @@ pub(super) mod tests {
     fn a_header_count_larger_than_the_remaining_bytes_is_short_bytes() {
         // 2^32-1 entries / elements with nothing behind them: callers size collections from the count
         for hdr in [&b"\xdf\xff\xff\xff\xff"[..], b"\xde\xff\xff"] {
-            assert!(ReadMapHeaderBytes(hdr).unwrap_err().is::<ShortBytes>(), "{:02x?}", hdr);
+            assert!(ReadMapHeaderBytes(hdr).unwrap_err().is::<ShortBytes>(), "{hdr:02x?}");
         }
         for hdr in [&b"\xdd\xff\xff\xff\xff"[..], b"\xdc\xff\xff"] {
-            assert!(ReadArrayHeaderBytes(hdr).unwrap_err().is::<ShortBytes>(), "{:02x?}", hdr);
+            assert!(ReadArrayHeaderBytes(hdr).unwrap_err().is::<ShortBytes>(), "{hdr:02x?}");
         }
         // one byte per array element and two per map entry is exactly enough
         assert_eq!(ReadArrayHeaderBytes(b"\x92\xc0\xc0").unwrap().0, 2);
