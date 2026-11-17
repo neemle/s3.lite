@@ -35,6 +35,10 @@ impl RpcClientHost for RootRpcClientHost {
         newCachedAuthToken()
     }
 
+    fn meta_prefix(&self) -> MetaPrefix {
+        self.app.rt.meta_prefix()
+    }
+
     fn drive_max_timeout(&self) -> Duration {
         self.app.cfg.drive_config.read().GetMaxTimeout()
     }

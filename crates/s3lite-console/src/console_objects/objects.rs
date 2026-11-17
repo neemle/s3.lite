@@ -12,7 +12,6 @@ use ::bytes::Bytes;
 const PAGE_KEYS: usize = 1000;
 const READ_CHUNK: usize = 64 * 1024;
 const BODY_QUEUE: usize = 4;
-const INTERNAL_PREFIX: &str = "x-minio-internal-";
 
 fn opts_for(version_id: &str) -> ObjectOptions {
     ObjectOptions { VersionID: version_id.to_string(), ..Default::default() }
@@ -49,7 +48,7 @@ impl Layer {
     pub async fn object_info(&self, bucket: &str, key: &str, version_id: &str) -> BackendResult<ObjectMeta> {
         let oi = self.obj.GetObjectInfo(&self.ctx, bucket, key, opts_for(version_id)).await.map_err(|e| self.err(&e))?;
         let mut user_defined: Vec<(String, String)> =
-            oi.UserDefined.iter().filter(|(k, _)| !k.to_ascii_lowercase().starts_with(INTERNAL_PREFIX)).map(|(k, v)| (k.clone(), v.clone())).collect();
+            oi.UserDefined.iter().filter(|(k, _)| !s3lite_types::reloc::reserved::has_internal_prefix(k)).map(|(k, v)| (k.clone(), v.clone())).collect();
         user_defined.sort();
         Ok(ObjectMeta { entry: object_entry(&oi), user_defined })
     }

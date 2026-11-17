@@ -289,9 +289,11 @@ impl crate::cmd::storage_interface::StorageAPI for storageRESTClient {
         let path = p.path;
         let forceDelMarker = del.forceDelMarker;
         let opts = del.opts;
-        self.DeleteVersion(ctx, volume, path, fi, forceDelMarker, opts).await
+        self.DeleteVersion(ctx, volume, path, fi.for_wire(self.host.meta_prefix()), forceDelMarker, opts).await
     }
     async fn DeleteVersions(&self, ctx: &Ctx, volume: String, versions: Vec<FileInfoVersions>, opts: DeleteOptions) -> Vec<Option<anyhow::Error>> {
+        let wire = self.host.meta_prefix();
+        let versions = versions.into_iter().map(|v| v.for_wire(wire)).collect();
         self.DeleteVersions(ctx, volume, versions, opts).await
     }
     async fn DeleteBulk(&self, ctx: &Ctx, volume: String, paths: Vec<String>) -> Result<()> {
@@ -300,19 +302,19 @@ impl crate::cmd::storage_interface::StorageAPI for storageRESTClient {
     async fn WriteMetadata(&self, ctx: &Ctx, origvolume: String, p: StoragePath, fi: FileInfo) -> Result<()> {
         let volume = p.volume;
         let path = p.path;
-        self.WriteMetadata(ctx, origvolume, volume, path, fi).await
+        self.WriteMetadata(ctx, origvolume, volume, path, fi.for_wire(self.host.meta_prefix())).await
     }
     async fn UpdateMetadata(&self, ctx: &Ctx, p: StoragePath, fi: FileInfo, opts: UpdateMetadataOpts) -> Result<()> {
         let volume = p.volume;
         let path = p.path;
-        self.UpdateMetadata(ctx, volume, path, fi, opts).await
+        self.UpdateMetadata(ctx, volume, path, fi.for_wire(self.host.meta_prefix()), opts).await
     }
     async fn ReadVersion(&self, ctx: &Ctx, loc: VersionLoc, opts: ReadOptions) -> Result<FileInfo> {
         let origvolume = loc.origvolume;
         let volume = loc.path.volume;
         let path = loc.path.path;
         let versionID = loc.versionID;
-        self.ReadVersion(ctx, origvolume, volume, path, versionID, opts).await
+        self.ReadVersion(ctx, origvolume, volume, path, versionID, opts).await.map(FileInfo::from_wire)
     }
     async fn ReadXL(&self, ctx: &Ctx, volume: String, path: String, readData: bool) -> Result<RawFileInfo> {
         self.ReadXL(ctx, volume, path, readData).await
@@ -322,7 +324,7 @@ impl crate::cmd::storage_interface::StorageAPI for storageRESTClient {
         let srcPath = mv.src.path;
         let dstVolume = mv.dst.volume;
         let dstPath = mv.dst.path;
-        self.RenameData(ctx, srcVolume, srcPath, fi, dstVolume, dstPath, opts).await
+        self.RenameData(ctx, srcVolume, srcPath, fi.for_wire(self.host.meta_prefix()), dstVolume, dstPath, opts).await
     }
     async fn ListDir(&self, ctx: &Ctx, origvolume: String, dir: StoragePath, count: isize) -> Result<Vec<String>> {
         let volume = dir.volume;

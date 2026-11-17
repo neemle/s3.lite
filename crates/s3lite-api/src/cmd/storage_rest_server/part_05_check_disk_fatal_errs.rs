@@ -246,7 +246,7 @@ pub fn registerStorageRESTHandlers(app: &'static AppState, router: &mut mux::Rou
                 continue;
             }
 
-            let server = Arc::new(storageRESTServer { endpoint: endpoint.clone(), drives: drives.clone() });
+            let server = Arc::new(storageRESTServer { endpoint: endpoint.clone(), drives: drives.clone(), meta: app.rt.meta_prefix() });
 
             let mut subrouter = router.PathPrefix(&pathJoin(&[storageRESTPrefix, endpoint.Path.as_str()])).Subrouter();
 

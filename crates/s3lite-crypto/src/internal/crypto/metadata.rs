@@ -3,32 +3,34 @@
 use super::*;
 use crate::prelude::*;
 use crate::internal::http as xhttp;
+use const_format::concatcp;
+use s3lite_kernel::domain::kernel::metaprefix::LOGICAL_CANONICAL;
 
 // MetaMultipart indicates that the object has been uploaded
 // in multiple parts - via the S3 multipart API.
-pub const MetaMultipart: &str = "X-Minio-Internal-Encrypted-Multipart";
+pub const MetaMultipart: &str = concatcp!(LOGICAL_CANONICAL, "Encrypted-Multipart");
 
 // MetaIV is the random initialization vector (IV) used for
 // the s3.lite-internal key derivation.
-pub const MetaIV: &str = "X-Minio-Internal-Server-Side-Encryption-Iv";
+pub const MetaIV: &str = concatcp!(LOGICAL_CANONICAL, "Server-Side-Encryption-Iv");
 
 // MetaAlgorithm is the algorithm used to derive internal keys
 // and encrypt the objects.
-pub const MetaAlgorithm: &str = "X-Minio-Internal-Server-Side-Encryption-Seal-Algorithm";
+pub const MetaAlgorithm: &str = concatcp!(LOGICAL_CANONICAL, "Server-Side-Encryption-Seal-Algorithm");
 
 // MetaSealedKeySSEC is the sealed object encryption key in case of SSE-C.
-pub const MetaSealedKeySSEC: &str = "X-Minio-Internal-Server-Side-Encryption-Sealed-Key";
+pub const MetaSealedKeySSEC: &str = concatcp!(LOGICAL_CANONICAL, "Server-Side-Encryption-Sealed-Key");
 // MetaSealedKeyS3 is the sealed object encryption key in case of SSE-S3
-pub const MetaSealedKeyS3: &str = "X-Minio-Internal-Server-Side-Encryption-S3-Sealed-Key";
+pub const MetaSealedKeyS3: &str = concatcp!(LOGICAL_CANONICAL, "Server-Side-Encryption-S3-Sealed-Key");
 // MetaSealedKeyKMS is the sealed object encryption key in case of SSE-KMS
-pub const MetaSealedKeyKMS: &str = "X-Minio-Internal-Server-Side-Encryption-Kms-Sealed-Key";
+pub const MetaSealedKeyKMS: &str = concatcp!(LOGICAL_CANONICAL, "Server-Side-Encryption-Kms-Sealed-Key");
 
 // MetaKeyID is the KMS master key ID used to generate/encrypt the data
 // encryption key (DEK).
-pub const MetaKeyID: &str = "X-Minio-Internal-Server-Side-Encryption-S3-Kms-Key-Id";
+pub const MetaKeyID: &str = concatcp!(LOGICAL_CANONICAL, "Server-Side-Encryption-S3-Kms-Key-Id");
 // MetaDataEncryptionKey is the sealed data encryption key (DEK) received from
 // the KMS.
-pub const MetaDataEncryptionKey: &str = "X-Minio-Internal-Server-Side-Encryption-S3-Kms-Sealed-Key";
+pub const MetaDataEncryptionKey: &str = concatcp!(LOGICAL_CANONICAL, "Server-Side-Encryption-S3-Kms-Sealed-Key");
 
 // MetaSsecCRC is the encrypted checksum of the SSE-C encrypted object.
 pub const MetaSsecCRC: &str = "X-Minio-Replication-Ssec-Crc";
@@ -40,7 +42,7 @@ pub const MetaSsecCRC: &str = "X-Minio-Replication-Ssec-Crc";
 // added it. However, when decrypting an object the bucket/object name must
 // be part of the object. Therefore, the bucket/object name must be added
 // to the context, if not present, whenever a decryption is performed.
-pub const MetaContext: &str = "X-Minio-Internal-Server-Side-Encryption-Context";
+pub const MetaContext: &str = concatcp!(LOGICAL_CANONICAL, "Server-Side-Encryption-Context");
 
 // ARNPrefix prefix for "arn:aws:kms"
 pub const ARNPrefix: &str = "arn:aws:kms:";

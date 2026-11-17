@@ -150,6 +150,8 @@ s3lite_state::state_struct! {
         pub print_endpoint_error_state: Lazy<parking_lot::Mutex<HashMap<String, HashMap<String, i64>>>> = Lazy::new(|| parking_lot::Mutex::new(HashMap::new()));
         /// The system directory name of this deployment, set once at boot from `S3LITE_SYS_DIR` (see `SysDirs`).
         pub sys_dirs_cell: std::sync::OnceLock<SysDirs> = std::sync::OnceLock::new();
+        /// The prefix of internal metadata keys in `xl.meta` and between nodes, set once at boot from `S3LITE_INTERNAL_META_PREFIX`.
+        pub meta_prefix_cell: std::sync::OnceLock<MetaPrefix> = std::sync::OnceLock::new();
     }
 }
 
@@ -162,6 +164,21 @@ impl RuntimeState {
             Err(rejected) if self.sys_dirs_cell.get() == Some(&rejected) => Ok(()),
             Err(rejected) => Err(rejected),
         }
+    }
+
+    /// Records the validated prefix of internal metadata keys. The boot code calls it once, before the object layer is
+    /// built; a second call with a different value is refused.
+    pub fn set_meta_prefix(&self, p: MetaPrefix) -> std::result::Result<(), MetaPrefix> {
+        match self.meta_prefix_cell.set(p) {
+            Ok(()) => Ok(()),
+            Err(rejected) if self.meta_prefix_cell.get() == Some(&rejected) => Ok(()),
+            Err(rejected) => Err(rejected),
+        }
+    }
+
+    /// The prefix of internal metadata keys of this deployment (the s3.lite default until the boot code has set it).
+    pub fn meta_prefix(&self) -> MetaPrefix {
+        self.meta_prefix_cell.get().copied().unwrap_or_default()
     }
 
     /// The system directory name of this deployment (the standard name until the boot code has set it).

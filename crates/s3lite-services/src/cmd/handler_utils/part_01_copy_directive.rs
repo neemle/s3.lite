@@ -76,11 +76,11 @@ pub static supportedHeaders: Lazy<Vec<String>> = Lazy::new(|| vec![
 // mapping of internal headers to allowed replication headers
 pub static validSSEReplicationHeaders: Lazy<HashMap<String, String>> = Lazy::new(|| {
     let mut m = HashMap::new();
-    m.insert("X-Minio-Internal-Server-Side-Encryption-Sealed-Key".to_string(), "X-Minio-Replication-Server-Side-Encryption-Sealed-Key".to_string());
-    m.insert("X-Minio-Internal-Server-Side-Encryption-Seal-Algorithm".to_string(), "X-Minio-Replication-Server-Side-Encryption-Seal-Algorithm".to_string());
-    m.insert("X-Minio-Internal-Server-Side-Encryption-Iv".to_string(), "X-Minio-Replication-Server-Side-Encryption-Iv".to_string());
-    m.insert("X-Minio-Internal-Encrypted-Multipart".to_string(), "X-Minio-Replication-Encrypted-Multipart".to_string());
-    m.insert("X-Minio-Internal-Actual-Object-Size".to_string(), "X-Minio-Replication-Actual-Object-Size".to_string());
+    m.insert(format!("{}Server-Side-Encryption-Sealed-Key", ReservedMetadataPrefix), "X-Minio-Replication-Server-Side-Encryption-Sealed-Key".to_string());
+    m.insert(format!("{}Server-Side-Encryption-Seal-Algorithm", ReservedMetadataPrefix), "X-Minio-Replication-Server-Side-Encryption-Seal-Algorithm".to_string());
+    m.insert(format!("{}Server-Side-Encryption-Iv", ReservedMetadataPrefix), "X-Minio-Replication-Server-Side-Encryption-Iv".to_string());
+    m.insert(format!("{}Encrypted-Multipart", ReservedMetadataPrefix), "X-Minio-Replication-Encrypted-Multipart".to_string());
+    m.insert(format!("{}Actual-Object-Size", ReservedMetadataPrefix), "X-Minio-Replication-Actual-Object-Size".to_string());
     // Add more supported headers here.
     m
 });
@@ -88,11 +88,11 @@ pub static validSSEReplicationHeaders: Lazy<HashMap<String, String>> = Lazy::new
 // mapping of replication headers to internal headers
 pub static replicationToInternalHeaders: Lazy<HashMap<String, String>> = Lazy::new(|| {
     let mut m = HashMap::new();
-    m.insert("X-Minio-Replication-Server-Side-Encryption-Sealed-Key".to_string(), "X-Minio-Internal-Server-Side-Encryption-Sealed-Key".to_string());
-    m.insert("X-Minio-Replication-Server-Side-Encryption-Seal-Algorithm".to_string(), "X-Minio-Internal-Server-Side-Encryption-Seal-Algorithm".to_string());
-    m.insert("X-Minio-Replication-Server-Side-Encryption-Iv".to_string(), "X-Minio-Internal-Server-Side-Encryption-Iv".to_string());
-    m.insert("X-Minio-Replication-Encrypted-Multipart".to_string(), "X-Minio-Internal-Encrypted-Multipart".to_string());
-    m.insert("X-Minio-Replication-Actual-Object-Size".to_string(), "X-Minio-Internal-Actual-Object-Size".to_string());
+    m.insert("X-Minio-Replication-Server-Side-Encryption-Sealed-Key".to_string(), format!("{}Server-Side-Encryption-Sealed-Key", ReservedMetadataPrefix));
+    m.insert("X-Minio-Replication-Server-Side-Encryption-Seal-Algorithm".to_string(), format!("{}Server-Side-Encryption-Seal-Algorithm", ReservedMetadataPrefix));
+    m.insert("X-Minio-Replication-Server-Side-Encryption-Iv".to_string(), format!("{}Server-Side-Encryption-Iv", ReservedMetadataPrefix));
+    m.insert("X-Minio-Replication-Encrypted-Multipart".to_string(), format!("{}Encrypted-Multipart", ReservedMetadataPrefix));
+    m.insert("X-Minio-Replication-Actual-Object-Size".to_string(), format!("{}Actual-Object-Size", ReservedMetadataPrefix));
     m.insert(ReplicationSsecChecksumHeader.to_string(), ReplicationSsecChecksumHeader.to_string());
     // Add more supported headers here.
     m

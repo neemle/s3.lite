@@ -38,7 +38,7 @@ impl xlStorage {
         if !isXL2V1Format(&buf) {
             return Ok(());
         }
-        let mut xl = xlMetaV2::default();
+        let mut xl = xlMetaV2::with_prefix(self.host.meta_prefix());
         xl.LoadOrConvert(&buf)?;
         let mut foundDirs: HashSet<String> = HashSet::with_capacity(xl.versions.len());
         readDirFn(&*s.host, &baseDir, |name: String, typ: FileMode| -> Result<()> {

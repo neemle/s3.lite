@@ -460,7 +460,7 @@ fn tier_config_bin_from_go() {
         if name == "vol_kms" {
             // with a KMS the tier config is an SSE-S3 encrypted object: sealed object key in the object
             // metadata, DARE v2 payload (cmd/tier.go configReader)
-            assert!(meta.contains_key("X-Minio-Internal-Server-Side-Encryption-S3-Sealed-Key"), "{:?}", meta.keys().collect::<Vec<_>>());
+            assert!(meta.contains_key("X-S3lite-Internal-Server-Side-Encryption-S3-Sealed-Key"), "{:?}", meta.keys().collect::<Vec<_>>());
             let k = s3lite_api::internal::kms::ParseSecretKey("iam-test-key:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=").unwrap();
             let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
             let key = rt.block_on(s3lite_api::internal::crypto::S3.UnsealObjectKey(Some(&*k), &meta, ".minio.sys", "config/tier-config.bin")).expect("unseal tier config key");

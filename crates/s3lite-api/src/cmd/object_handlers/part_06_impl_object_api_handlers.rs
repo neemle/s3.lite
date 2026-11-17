@@ -747,7 +747,7 @@ impl objectAPIHandlers {
             };
 
             for (k, v) in srcInfo.UserDefined.iter() {
-                if stringsHasPrefixFold(k, ReservedMetadataPrefixLower) {
+                if has_internal_prefix(k) {
                     encMetadata.insert(k.clone(), v.clone());
                 }
             }
@@ -1128,7 +1128,7 @@ impl objectAPIHandlers {
             // the remote's case-insensitive detection.
             let keys: Vec<String> = srcInfo.UserDefined.keys().cloned().collect();
             for k in keys {
-                if stringsHasPrefixFold(&k, ReservedMetadataPrefix) {
+                if has_internal_prefix(&k) {
                     srcInfo.UserDefined.remove(&k);
                 }
             }

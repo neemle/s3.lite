@@ -312,19 +312,22 @@ impl BucketMetadata {
 
 // encrypt bucket metadata if kms is configured.
 pub async fn encryptBucketMetadata(ctx: &Ctx, bucket: &str, input: &[u8], kmsContext: kms::Context) -> Result<(Vec<u8>, Vec<u8>)> {
-    if app().cfg.kms.is_none() {
+    let st = app();
+    if st.cfg.kms.is_none() {
         let output = input.to_vec();
         return Ok((output, Vec::new()));
     }
 
     let mut metadata: HashMap<String, String> = HashMap::new();
     let mut genReq = kms::GenerateKeyRequest { AssociatedData: kmsContext, ..Default::default() };
-    let key = app().cfg.kms.as_ref().unwrap().GenerateKey(&mut genReq).await?;
+    let key = st.cfg.kms.as_ref().unwrap().GenerateKey(&mut genReq).await?;
 
     let mut outbuf: Vec<u8> = Vec::new();
     let objectKey = crypto::GenerateKey(&key.Plaintext, None);
     let sealedKey = objectKey.Seal(&key.Plaintext, crypto::GenerateIV(None), &crypto::S3.String(), bucket, "");
-    let metadata = crypto::S3.CreateMetadata(Some(metadata), &key.KeyID, &key.Ciphertext, &sealedKey);
+    let mut metadata = crypto::S3.CreateMetadata(Some(metadata), &key.KeyID, &key.Ciphertext, &sealedKey);
+    // persisted in the bucket metadata outside xl.meta: stored with the configured prefix of internal keys
+    rekey_metadata(&mut metadata, st.rt.meta_prefix());
     sio::Encrypt(&mut outbuf, &mut std::io::Cursor::new(input), sio::Config { Key: objectKey.0.to_vec(), MinVersion: sio::Version20, ..Default::default() })?;
     let metabytes = gojson::to_vec(&metadata)?;
     Ok((outbuf, metabytes))
@@ -335,7 +338,10 @@ pub async fn decryptBucketMetadata(input: &[u8], bucket: &str, meta: &HashMap<St
     if app().cfg.kms.is_none() {
         return Err(EncryptionError::KMSNotConfigured.into());
     }
-    let (keyID, kmsKey, sealedKey) = crypto::S3.ParseMetadata(meta)?;
+    // the map was persisted with whichever prefix of internal keys its writer used
+    let mut meta = meta.clone();
+    rekey_metadata(&mut meta, MetaPrefix::S3lite);
+    let (keyID, kmsKey, sealedKey) = crypto::S3.ParseMetadata(&meta)?;
     let extKey = app().cfg.kms.as_ref().unwrap().Decrypt(&kms::DecryptRequest {
         Name: keyID,
         Ciphertext: kmsKey,

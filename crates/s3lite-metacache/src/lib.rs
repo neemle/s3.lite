@@ -91,7 +91,7 @@
 //! * **List options** (`listPathOptions`): msgp map of 19 with the Go field names (`ID Bucket BaseDir Prefix FilterPrefix
 //!   Marker Limit AskDisks InclDeleted Recursive Separator Create IncludeDirectories Transient Versioned V1 StopDiskAtLimit`,
 //!   then `pool`, `set`); the bucket configuration is local and never sent.
-//! * **Block index**: block `n` is described by the JSON metadata key `x-minio-internal--metacache-part-<n>` of the cache's
+//! * **Block index**: block `n` is described by the JSON metadata key `x-s3lite-internal--metacache-part-<n>` of the cache's
 //!   first object (`{"f": first, "l": last, "eos": true}`, `eos` only on the last block).
 //!
 //! # Panics

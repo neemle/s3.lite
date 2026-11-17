@@ -50,7 +50,7 @@ impl xlMetaV2DeleteMarker {
     // FreeVersion returns true if j represents a free-version, false otherwise.
     pub fn FreeVersion(&self) -> bool {
         let j = self;
-        j.MetaSys.contains_key(&format!("{}{}", ReservedMetadataPrefixLower, freeVersion))
+        sysHas(&j.MetaSys, &format!("{}{}", ReservedMetadataPrefixLower, freeVersion))
     }
 }
 

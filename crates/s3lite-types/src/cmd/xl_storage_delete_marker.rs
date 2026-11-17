@@ -11,7 +11,8 @@ use std::collections::HashMap;
 pub fn deleteMarkerMetadata(fi: FileInfo) -> HashMap<String, Vec<u8>> {
     let mut meta: HashMap<String, Vec<u8>> = HashMap::with_capacity(fi.Metadata.len());
     for (k, v) in fi.Metadata.iter() {
-        let k_: &str = k.as_str();
+        let logical = to_logical(k);
+        let k_: &str = &logical;
         if k_ == xSrvHealing.as_str()
             || k_ == xSrvDataMov.as_str()
             || k_ == format!("{}{}", ReservedMetadataPrefixLower, tierFVID)

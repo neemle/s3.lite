@@ -4,6 +4,7 @@ use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 use s3lite_msgp as msgp;
+use indexmap::IndexMap;
 
 /// t.UTC().Format(time.RFC3339Nano): the fraction has no trailing zeros (chrono's AutoSi writes 0, 3, 6 or 9 digits)
 fn goRFC3339Nano(t: &Timestamp) -> String {
@@ -14,6 +15,18 @@ fn goRFC3339Nano(t: &Timestamp) -> String {
             if frac.is_empty() { format!("{}Z", &s[..dot]) } else { format!("{}.{}Z", &s[..dot], frac) }
         }
         None => s,
+    }
+}
+
+/// Rewrites the RFC 3339 timestamp stored under `key` (logical spelling; the upstream spelling is found as well) to UTC.
+fn utcTimestampKey(sys: &mut msgp::Nilable<IndexMap<String, Vec<u8>>>, key: &str) {
+    let stored = [key.to_string(), MetaPrefix::Upstream.to_stored(key).into_owned()];
+    let Some(key) = stored.into_iter().find(|k| sys.contains_key(k)) else {
+        return;
+    };
+    let val = sys[&key].clone();
+    if let Ok(tm) = chrono::DateTime::parse_from_rfc3339(&String::from_utf8_lossy(&val)) {
+        sys.insert(key, goRFC3339Nano(&Timestamp(tm.with_timezone(&chrono::Utc))).into_bytes());
     }
 }
 
@@ -97,8 +110,16 @@ impl xlMetaV2VersionHeader {
 }
 
 impl xlMetaV2Version {
-    /// unmarshalV unmarshals with a specific metadata version.
+    /// unmarshalV unmarshals with a specific metadata version. The process works with the logical prefix of internal
+    /// keys, so the version is returned with it whichever spelling is stored (see `xl_storage_meta_prefix`).
     pub fn unmarshalV<'a>(&mut self, v: u8, bts: &'a [u8]) -> Result<&'a [u8]> {
+        let rest = self.unmarshalVRaw(v, bts)?;
+        self.rekey(MetaPrefix::S3lite);
+        Ok(rest)
+    }
+
+    /// unmarshalVRaw is unmarshalV with the keys as stored (for a header that has to match the stored bytes).
+    pub fn unmarshalVRaw<'a>(&mut self, v: u8, bts: &'a [u8]) -> Result<&'a [u8]> {
         let j = self;
         if v > xlMetaVersion {
             return Err(anyhow::anyhow!("unknown xlMetaVersion: {}", v));
@@ -116,18 +137,8 @@ impl xlMetaV2Version {
         // Fixed in version 2 or later
         if r.is_ok() && j.Type == DeleteType && v < 2 {
             if let Some(dm) = j.DeleteMarker.as_mut() {
-                let key = format!("{}{}", ReservedMetadataPrefixLower, ReplicationTimestamp);
-                if let Some(val) = dm.MetaSys.get(&key).cloned() {
-                    if let Ok(tm) = chrono::DateTime::parse_from_rfc3339(&String::from_utf8_lossy(&val)) {
-                        dm.MetaSys.insert(key, goRFC3339Nano(&Timestamp(tm.with_timezone(&chrono::Utc))).into_bytes());
-                    }
-                }
-                let key = format!("{}{}", ReservedMetadataPrefixLower, ReplicaTimestamp);
-                if let Some(val) = dm.MetaSys.get(&key).cloned() {
-                    if let Ok(tm) = chrono::DateTime::parse_from_rfc3339(&String::from_utf8_lossy(&val)) {
-                        dm.MetaSys.insert(key, goRFC3339Nano(&Timestamp(tm.with_timezone(&chrono::Utc))).into_bytes());
-                    }
-                }
+                utcTimestampKey(&mut dm.MetaSys, &format!("{}{}", ReservedMetadataPrefixLower, ReplicationTimestamp));
+                utcTimestampKey(&mut dm.MetaSys, &format!("{}{}", ReservedMetadataPrefixLower, ReplicaTimestamp));
             }
         }
 

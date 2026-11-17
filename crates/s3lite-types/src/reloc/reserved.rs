@@ -6,11 +6,16 @@ use crate::prelude::*;
 // every reserved name in one place.
 pub use s3lite_kernel::domain::kernel::objnames::{sysReservedBucket, sysReservedBucketPath};
 
+// The prefix of internal metadata keys is a deployment setting (`S3LITE_INTERNAL_META_PREFIX`, see
+// `s3lite_kernel::domain::kernel::metaprefix`). The process uses one logical prefix, the constants below; the configured
+// one only appears in `xl.meta` and in inter-node storage calls, and `xlMetaV2Version` translates at that boundary.
+pub use s3lite_kernel::domain::kernel::metaprefix::{has_internal_prefix, has_internal_prefix_longer, to_logical, MetaPrefix};
+
 /// ReservedMetadataPrefix is the prefix of a metadata key which is reserved and for internal use only.
-pub const ReservedMetadataPrefix: &str = "X-Minio-Internal-";
+pub const ReservedMetadataPrefix: &str = s3lite_kernel::domain::kernel::metaprefix::LOGICAL_CANONICAL;
 
 /// Lower-case spelling of [`ReservedMetadataPrefix`] (used for case-insensitive header matching).
-pub const ReservedMetadataPrefixLower: &str = "x-minio-internal-";
+pub const ReservedMetadataPrefixLower: &str = s3lite_kernel::domain::kernel::metaprefix::LOGICAL_LOWER;
 
 /// `x-amz-tagging-directive` value that keeps the tags of the source object ("ACCESS": proxy / replicate with access).
 pub const accessDirective: &str = "ACCESS";
@@ -22,7 +27,8 @@ mod tests {
     #[test]
     fn reserved_prefixes_are_case_variants_of_each_other() {
         assert_eq!(ReservedMetadataPrefix.to_lowercase(), ReservedMetadataPrefixLower);
-        assert!(ReservedMetadataPrefix.ends_with('-') && ReservedMetadataPrefixLower.starts_with("x-minio-internal-"));
+        assert!(ReservedMetadataPrefix.ends_with('-') && ReservedMetadataPrefixLower.starts_with("x-s3lite-internal-"));
+        assert!(has_internal_prefix(ReservedMetadataPrefix) && has_internal_prefix(ReservedMetadataPrefixLower));
     }
 
     #[test]

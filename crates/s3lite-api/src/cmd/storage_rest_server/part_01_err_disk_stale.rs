@@ -52,6 +52,8 @@ pub struct storageRESTServer {
     pub endpoint: Endpoint,
     // the drives of this node (the drive of `endpoint` is looked up per request: it may come up later)
     pub drives: Arc<LocalDrives>,
+    // the prefix of internal metadata keys on the wire (S3LITE_INTERNAL_META_PREFIX)
+    pub meta: s3lite_kernel::domain::kernel::metaprefix::MetaPrefix,
 }
 
 
@@ -74,7 +76,7 @@ impl storageRESTServer {
         };
         // Reject traversal in paths carried by request bodies and grid RPC frames,
         // neither of which the global HTTP middleware can see. See guardedStorage.
-        Some(guardedStorage { StorageAPI: st })
+        Some(guardedStorage { StorageAPI: st, meta: self.meta })
     }
 
     pub fn writeErrorResponse(&self, w: &nethttp::ResponseWriterHandle, err: anyhow::Error) {

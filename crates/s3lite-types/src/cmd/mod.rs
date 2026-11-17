@@ -70,6 +70,8 @@ pub use xl_storage_format_v2_string::*;
 pub mod xl_storage_free_version;
 pub use xl_storage_free_version::*;
 pub mod xl_storage_meta_inline;
+pub mod xl_storage_meta_prefix;
+pub use xl_storage_meta_prefix::*;
 pub use xl_storage_meta_inline::*;
 pub mod erasure_metadata_impls;
 pub use erasure_metadata_impls::*;

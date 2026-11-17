@@ -211,7 +211,7 @@ pub fn cleanReservedKeys(metadata: &HashMap<String, String>) -> HashMap<String, 
 
     let mut toRemove: Vec<String> = Vec::new();
     for k in cleanSrvInternalMetadataKeys(&m).keys() {
-        if stringsHasPrefixFold(k, ReservedMetadataPrefixLower) {
+        if has_internal_prefix(k) {
             // Do not need to send any internal metadata
             // values to client.
             toRemove.push(k.clone());

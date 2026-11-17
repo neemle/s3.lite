@@ -41,7 +41,7 @@ common=(-d --name "$NAME" --network $NET -v "$VOL:/data" -v "$CERTS_VOL:${CERTS_
 if [ "$KIND" = go ]; then
   docker run "${common[@]}" -v "$(p .check/go_bin):/bin/gobin:ro" alpine /bin/gobin/silo-go "$@" >/dev/null
 else
-  docker run "${common[@]}" -e RUST_BACKTRACE=1 -e S3LITE_CONSOLE_DIR=/console -v "$(p web/ng/dist/s3lite-console/browser):/console:ro" -v "$TARGET_VOL:/cargo-target:ro" -e S3LITE_SYS_DIR=.minio.sys ${S3LITE_DEV_IMAGE:-silo-dev} "$RUST_BIN" "$@" >/dev/null
+  docker run "${common[@]}" -e RUST_BACKTRACE=1 -e S3LITE_CONSOLE_DIR=/console -v "$(p web/ng/dist/s3lite-console/browser):/console:ro" -v "$TARGET_VOL:/cargo-target:ro" -e S3LITE_SYS_DIR=.minio.sys -e S3LITE_INTERNAL_META_PREFIX=x-minio-internal- ${S3LITE_DEV_IMAGE:-silo-dev} "$RUST_BIN" "$@" >/dev/null
 fi
 SCHEME=http; [ $TLS = 1 ] && SCHEME=https
 CONSOLE=""

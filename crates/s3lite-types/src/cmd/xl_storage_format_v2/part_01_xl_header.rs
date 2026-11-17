@@ -67,17 +67,28 @@ pub(super) fn uuidString(b: [u8; 16]) -> String {
 }
 
 // string(m[k])
+// The internal keys the code looks up are spelled with the logical prefix. A version that went through `unmarshalV` has
+// them in that spelling; one decoded by the plain msgp codec still has what is stored, which may be the upstream
+// spelling, so the lookups try both.
+pub(crate) fn sysGet<'a>(m: &'a IndexMap<String, Vec<u8>>, k: &str) -> Option<&'a Vec<u8>> {
+    m.get(k).or_else(|| m.get(&*MetaPrefix::Upstream.to_stored(k)))
+}
+
+pub(crate) fn sysHas(m: &IndexMap<String, Vec<u8>>, k: &str) -> bool {
+    sysGet(m, k).is_some()
+}
+
 pub(super) fn bstr(m: &IndexMap<String, Vec<u8>>, k: &str) -> String {
-    match m.get(k) {
+    match sysGet(m, k) {
         Some(v) => String::from_utf8_lossy(v).to_string(),
         None => String::new(),
     }
 }
 
-// len(k) > len(ReservedMetadataPrefixLower) && strings.EqualFold(k[:len(ReservedMetadataPrefixLower)], ReservedMetadataPrefixLower)
+// len(k) > len(ReservedMetadataPrefixLower) && strings.EqualFold(k[:len(ReservedMetadataPrefixLower)], ReservedMetadataPrefixLower),
+// for the prefix of either spelling (see `xl_storage_meta_prefix`)
 pub(super) fn hasReservedPrefixLongerEqualFold(k: &str) -> bool {
-    let plen = ReservedMetadataPrefixLower.len();
-    k.len() > plen && k.is_char_boundary(plen) && k[..plen].eq_ignore_ascii_case(ReservedMetadataPrefixLower)
+    has_internal_prefix_longer(k)
 }
 
 // The []journal contains all the different versions of the object.

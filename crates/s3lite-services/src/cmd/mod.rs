@@ -23,6 +23,7 @@ use s3lite_kernel::domain::kernel::hostaddr::*;
 use s3lite_kernel::domain::kernel::miscutil::*;
 use s3lite_kernel::domain::kernel::objnames::*;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
+use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
 use s3lite_kernel::domain::kernel::pathjoin::pathJoin;
 use s3lite_kernel::domain::kernel::global_context::GlobalContext;
 pub use crate::domain::kernel::dynamic_timeouts::*;

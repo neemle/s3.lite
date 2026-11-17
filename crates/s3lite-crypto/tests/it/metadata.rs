@@ -13,15 +13,15 @@ fn sealed() -> SealedKey {
 
 #[test]
 fn metadata_keys_are_the_persisted_names() {
-    assert_eq!(MetaIV, "X-Minio-Internal-Server-Side-Encryption-Iv");
-    assert_eq!(MetaAlgorithm, "X-Minio-Internal-Server-Side-Encryption-Seal-Algorithm");
-    assert_eq!(MetaSealedKeySSEC, "X-Minio-Internal-Server-Side-Encryption-Sealed-Key");
-    assert_eq!(MetaSealedKeyS3, "X-Minio-Internal-Server-Side-Encryption-S3-Sealed-Key");
-    assert_eq!(MetaSealedKeyKMS, "X-Minio-Internal-Server-Side-Encryption-Kms-Sealed-Key");
-    assert_eq!(MetaKeyID, "X-Minio-Internal-Server-Side-Encryption-S3-Kms-Key-Id");
-    assert_eq!(MetaDataEncryptionKey, "X-Minio-Internal-Server-Side-Encryption-S3-Kms-Sealed-Key");
-    assert_eq!(MetaContext, "X-Minio-Internal-Server-Side-Encryption-Context");
-    assert_eq!((MetaMultipart, ARNPrefix), ("X-Minio-Internal-Encrypted-Multipart", "arn:aws:kms:"));
+    assert_eq!(MetaIV, "X-S3lite-Internal-Server-Side-Encryption-Iv");
+    assert_eq!(MetaAlgorithm, "X-S3lite-Internal-Server-Side-Encryption-Seal-Algorithm");
+    assert_eq!(MetaSealedKeySSEC, "X-S3lite-Internal-Server-Side-Encryption-Sealed-Key");
+    assert_eq!(MetaSealedKeyS3, "X-S3lite-Internal-Server-Side-Encryption-S3-Sealed-Key");
+    assert_eq!(MetaSealedKeyKMS, "X-S3lite-Internal-Server-Side-Encryption-Kms-Sealed-Key");
+    assert_eq!(MetaKeyID, "X-S3lite-Internal-Server-Side-Encryption-S3-Kms-Key-Id");
+    assert_eq!(MetaDataEncryptionKey, "X-S3lite-Internal-Server-Side-Encryption-S3-Kms-Sealed-Key");
+    assert_eq!(MetaContext, "X-S3lite-Internal-Server-Side-Encryption-Context");
+    assert_eq!((MetaMultipart, ARNPrefix), ("X-S3lite-Internal-Encrypted-Multipart", "arn:aws:kms:"));
     assert_eq!((SealAlgorithm, InsecureSealAlgorithm), ("DAREv2-HMAC-SHA256", "DARE-SHA256"));
 }
 

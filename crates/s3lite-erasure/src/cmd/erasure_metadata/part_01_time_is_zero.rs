@@ -19,7 +19,7 @@ pub(super) fn time_IsZero(t: &Timestamp) -> bool {
 }
 
 // Object was stored with additional erasure codes due to degraded system at upload time
-pub const s3liteErasureUpgraded: &str = "x-minio-internal-erasure-upgraded";
+pub const s3liteErasureUpgraded: &str = const_format::concatcp!(s3lite_kernel::domain::kernel::metaprefix::LOGICAL_LOWER, "erasure-upgraded");
 
 pub use s3lite_types::reloc::erasure::erasureAlgorithm;
 

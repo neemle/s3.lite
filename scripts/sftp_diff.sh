@@ -45,7 +45,7 @@ start_server() {
   if [ "$kind" = go ]; then
     docker run "${common[@]}" -v "$(p .check/go_bin):/bin/gobin:ro" alpine /bin/gobin/silo-go server /data --address :9000 "$@" >/dev/null
   else
-    docker run "${common[@]}" -e RUST_BACKTRACE=1 -v "$TARGET_VOL:/cargo-target:ro" -e S3LITE_SYS_DIR=.minio.sys ${S3LITE_DEV_IMAGE:-silo-dev} /cargo-target/${S3LITE_TARGET_SUBDIR:+$S3LITE_TARGET_SUBDIR/}debug/s3lite server /data --address :9000 "$@" >/dev/null
+    docker run "${common[@]}" -e RUST_BACKTRACE=1 -v "$TARGET_VOL:/cargo-target:ro" -e S3LITE_SYS_DIR=.minio.sys -e S3LITE_INTERNAL_META_PREFIX=x-minio-internal- ${S3LITE_DEV_IMAGE:-silo-dev} /cargo-target/${S3LITE_TARGET_SUBDIR:+$S3LITE_TARGET_SUBDIR/}debug/s3lite server /data --address :9000 "$@" >/dev/null
   fi
   for _ in $(seq 1 60); do
     "${CLIENT[@]}" bash -c "exec 3<>/dev/tcp/s3lite-sftp-$kind/9000" >/dev/null 2>&1 && return 0

@@ -174,7 +174,7 @@ pub async fn setObjectHeaders(ctx: &Ctx, w: &mut dyn xhttp::ResponseWriter, objI
             continue;
         }
 
-        if stringsHasPrefixFold(k, ReservedMetadataPrefixLower) {
+        if has_internal_prefix(k) {
             // Do not need to send any internal metadata
             // values to client.
             continue;

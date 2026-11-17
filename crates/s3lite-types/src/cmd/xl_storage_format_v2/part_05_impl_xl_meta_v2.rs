@@ -62,6 +62,7 @@ impl xlMetaV2 {
             return Err(StorageError::FileNotFound.into());
         }
         let idx = idx as usize;
+        let ver = ver.for_storage(x.meta_prefix);
         let prevMod = x.versions[idx].header.ModTime;
         let mut prevMeta = std::mem::take(&mut x.versions[idx].meta);
         prevMeta.clear();

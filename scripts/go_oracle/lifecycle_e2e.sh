@@ -48,7 +48,7 @@ start() { # start <go|rust> <name> <vol> <speed>
       alpine /bin/gobin/silo-go server /data --address :9000 --console-address :9001 --certs-dir /certs >/dev/null
   else
     docker run -d --name "$name" --network $NET -v "$vol:/data" -v s3lite-oracle-certs:/certs:ro -v "$TARGET_VOL:/cargo-target:ro" "${env[@]}" \
-      -e S3LITE_SYS_DIR=.minio.sys ${S3LITE_DEV_IMAGE:-silo-dev} "$RUST_BIN" server /data --address :9000 --console-address :9001 --certs-dir /certs >/dev/null
+      -e S3LITE_SYS_DIR=.minio.sys -e S3LITE_INTERNAL_META_PREFIX=x-minio-internal- ${S3LITE_DEV_IMAGE:-silo-dev} "$RUST_BIN" server /data --address :9000 --console-address :9001 --certs-dir /certs >/dev/null
   fi
   wait_ready "$name" || { docker logs --tail 40 "$name" 2>&1; return 1; }
 }

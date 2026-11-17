@@ -283,11 +283,14 @@ impl xlMetaV2DeleteMarker {
             ..Default::default()
         };
         fi.Metadata = HashMap::with_capacity(j.MetaSys.len());
+        let mut sys: HashMap<String, Vec<u8>> = HashMap::with_capacity(j.MetaSys.len());
         for (k, v) in j.MetaSys.iter() {
-            fi.Metadata.insert(k.clone(), msgp::GoStringFromBytes(v));
+            let logical = to_logical(k).into_owned();
+            fi.Metadata.insert(logical.clone(), msgp::GoStringFromBytes(v));
+            sys.insert(logical, v.clone());
         }
 
-        fi.ReplicationState = GetInternalReplicationState(&j.MetaSys.iter().map(|(k, v)| (k.clone(), v.clone())).collect());
+        fi.ReplicationState = GetInternalReplicationState(&sys);
         if j.FreeVersion() {
             fi.SetTierFreeVersion();
             fi.TransitionTier = bstr(&j.MetaSys, metaTierName.as_str());
@@ -324,7 +327,7 @@ impl xlMetaV2Object {
     pub fn UsesDataDir(&self) -> bool {
         let j = self;
         // Skip if this version is not transitioned, i.e it uses its data directory.
-        if j.MetaSys.get(metaTierStatus.as_str()).map(|v| v.as_slice()).unwrap_or(&[]) != lifecycle::TransitionComplete.as_bytes() {
+        if sysGet(&j.MetaSys, metaTierStatus.as_str()).map(|v| v.as_slice()).unwrap_or(&[]) != lifecycle::TransitionComplete.as_bytes() {
             return true;
         }
 
@@ -337,12 +340,14 @@ impl xlMetaV2Object {
     /// only that it is unlikely.
     pub fn InlineData(&self) -> bool {
         let j = self;
-        j.MetaSys.contains_key(&format!("{}{}", ReservedMetadataPrefixLower, "inline-data"))
+        sysHas(&j.MetaSys, &format!("{}{}", ReservedMetadataPrefixLower, "inline-data"))
     }
 
     pub fn ResetInlineData(&mut self) {
         let j = self;
-        j.MetaSys.swap_remove(&format!("{}{}", ReservedMetadataPrefixLower, "inline-data"));
+        let key = format!("{}{}", ReservedMetadataPrefixLower, "inline-data");
+        j.MetaSys.swap_remove(&key);
+        j.MetaSys.swap_remove(&*MetaPrefix::Upstream.to_stored(&key));
     }
 }
 

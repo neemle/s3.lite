@@ -218,9 +218,11 @@ fn object_key_sealing_matches_go() {
 
 #[test]
 fn sse_s3_metadata_from_go_unseals() {
-    let v = load();
+    let mut v = load();
     let k = kms::ParseSecretKey(&v.kmsSecretKey).unwrap();
     let rt = rt();
+    // the Go fixture spells the keys with the upstream prefix; the crypto code works with the logical one
+    s3lite_types::cmd::rekey_metadata(&mut v.s3Metadata, s3lite_kernel::domain::kernel::metaprefix::MetaPrefix::S3lite);
     let key = rt
         .block_on(crypto::S3.UnsealObjectKey(Some(&*k), &v.s3Metadata, "bucket", "dir/object.bin"))
         .expect("unseal go SSE-S3 metadata");

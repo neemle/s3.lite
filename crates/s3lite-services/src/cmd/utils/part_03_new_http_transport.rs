@@ -73,8 +73,9 @@ pub fn NewRemoteTargetHTTPTransport(insecure: bool) -> Box<dyn Fn() -> Arc<xhttp
 pub fn cleanSrvInternalMetadataKeys(metadata: &HashMap<String, String>) -> HashMap<String, String> {
     let mut newMeta: HashMap<String, String> = HashMap::with_capacity(metadata.len());
     for (k, v) in metadata.iter() {
-        if k.starts_with("X-Amz-Meta-X-Minio-Internal-") {
-            newMeta.insert(k.strip_prefix("X-Amz-Meta-").unwrap().to_string(), v.clone());
+        // the remote may be an upstream server: both spellings of the internal prefix are accepted and mapped to ours
+        if let Some(rest) = k.strip_prefix("X-Amz-Meta-").filter(|r| has_internal_prefix(r)) {
+            newMeta.insert(to_logical(rest).into_owned(), v.clone());
         } else {
             newMeta.insert(k.clone(), v.clone());
         }

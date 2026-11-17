@@ -122,15 +122,16 @@ impl xlMetaV2Object {
             if hasReservedPrefixLongerEqualFold(k) {
                 // Skip tierFVID, tierFVMarker keys; it's used
                 // only for creating free-version.
-                if *k == tierFVIDKey || *k == tierFVMarkerKey {
+                let logical = to_logical(k);
+                if *logical == tierFVIDKey || *logical == tierFVMarkerKey {
                     continue;
                 }
             }
             if equals(k, &["x-amz-storage-class"]) && String::from_utf8_lossy(v) == storageclass::STANDARD {
                 continue;
             }
-            if k.to_lowercase().starts_with(ReservedMetadataPrefixLower) || equals(k, &[VersionPurgeStatusKey]) {
-                fi.Metadata.insert(k.clone(), msgp::GoStringFromBytes(v));
+            if has_internal_prefix(k) || equals(k, &[VersionPurgeStatusKey]) {
+                fi.Metadata.insert(to_logical(k).into_owned(), msgp::GoStringFromBytes(v));
             }
         }
         fi.ReplicationState = getInternalReplicationState(&fi.Metadata);
@@ -150,19 +151,19 @@ impl xlMetaV2Object {
         }
         fi.DataDir = uuidString(j.DataDir);
 
-        if let Some(st) = j.MetaSys.get(metaTierStatus.as_str()) {
+        if let Some(st) = sysGet(&j.MetaSys, metaTierStatus.as_str()) {
             fi.TransitionStatus = String::from_utf8_lossy(st).to_string();
         }
-        if let Some(o) = j.MetaSys.get(metaTierObjName.as_str()) {
+        if let Some(o) = sysGet(&j.MetaSys, metaTierObjName.as_str()) {
             fi.TransitionedObjName = String::from_utf8_lossy(o).to_string();
         }
-        if let Some(rv) = j.MetaSys.get(metaTierVersionID.as_str()) {
+        if let Some(rv) = sysGet(&j.MetaSys, metaTierVersionID.as_str()) {
             fi.TransitionVersionID = String::from_utf8_lossy(rv).to_string();
         }
-        if let Some(sc) = j.MetaSys.get(metaTierName.as_str()) {
+        if let Some(sc) = sysGet(&j.MetaSys, metaTierName.as_str()) {
             fi.TransitionTier = String::from_utf8_lossy(sc).to_string();
         }
-        if let Some(crcs) = j.MetaSys.get(&format!("{}{}", ReservedMetadataPrefixLower, "crc")) {
+        if let Some(crcs) = sysGet(&j.MetaSys, &format!("{}{}", ReservedMetadataPrefixLower, "crc")) {
             if crcs.len() > 0 {
                 fi.Checksum = Some(crcs.clone());
             }
@@ -396,4 +397,7 @@ pub struct xlMetaV2 {
 
     // metadata version.
     pub metaV: u8,
+
+    // The prefix of internal metadata keys this xl.meta stores (versions are rewritten to it when encoded).
+    pub meta_prefix: s3lite_kernel::domain::kernel::metaprefix::MetaPrefix,
 }

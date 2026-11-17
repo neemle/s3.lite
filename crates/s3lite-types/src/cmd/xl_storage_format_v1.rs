@@ -283,7 +283,7 @@ impl xlMetaV1Object {
             Name: path.to_string(),
             ModTime: m.Stat.ModTime.clone(),
             Size: m.Stat.Size,
-            Metadata: m.Meta.clone().unwrap_or_default(),
+            Metadata: m.logical_meta(),
             Parts: m.Parts.clone(),
             Erasure: m.Erasure.clone(),
             VersionID: m.VersionID.clone(),

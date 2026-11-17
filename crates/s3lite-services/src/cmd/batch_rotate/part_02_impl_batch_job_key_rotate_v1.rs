@@ -168,7 +168,7 @@ impl BatchJobKeyRotateV1 {
             } else {
                 let mut encMetadata: HashMap<String, String> = HashMap::new();
                 for (k, v) in oi.UserDefined.iter() {
-                    if stringsHasPrefixFold(k, ReservedMetadataPrefixLower) {
+                    if has_internal_prefix(k) {
                         encMetadata.insert(k.clone(), v.clone());
                     }
                 }

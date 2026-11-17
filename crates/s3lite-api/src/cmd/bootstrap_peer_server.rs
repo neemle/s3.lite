@@ -11,6 +11,7 @@ use crate::internal::grid;
 use crate::internal::logger;
 use crate::pkg::env;
 use s3lite_kernel::pkg::envname;
+use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
 
 // To abstract a node over network.
 pub struct bootstrapRESTServer {
@@ -114,6 +115,7 @@ pub static skipEnvs: Lazy<HashSet<&'static str>> = Lazy::new(|| {
     m.insert("S3LITE_CI_CD");
     m.insert(bootstrapGoChecksumEnv);
     m.insert(s3lite_kernel::domain::kernel::sysdirs::ENV_SYS_DIR); // travels under its own name, see getServerSystemCfg
+    m.insert(s3lite_kernel::domain::kernel::metaprefix::ENV_INTERNAL_META_PREFIX); // likewise
     m.insert("S3LITE_CONSOLE_DIR");
     m.insert("S3LITE_S3CLIENT_TRACE");
     m.insert("S3LITE_DEFAULT_BUCKETS");
@@ -122,9 +124,24 @@ pub static skipEnvs: Lazy<HashSet<&'static str>> = Lazy::new(|| {
     m
 });
 
+/// Adds the settings that all nodes of a cluster must share to the compared environment map (the existing map: no wire
+/// change). Each travels only when it differs from the upstream value, so a node with the upstream value stays
+/// indistinguishable from an upstream node and any difference between two s3.lite nodes is reported as a mismatch of
+/// the variable: `S3LITE_SYS_DIR` (the system directory is the volume name of every inter-node storage call) and
+/// `S3LITE_INTERNAL_META_PREFIX` (the prefix of internal metadata keys on disk and in storage calls).
+fn addDeploymentSettings(envValues: &mut HashMap<String, String>, sys: &SysDirs, meta: MetaPrefix) {
+    if sys.meta() != s3lite_kernel::domain::kernel::sysdirs::LEGACY_SYS_DIR {
+        envValues.insert(s3lite_kernel::domain::kernel::sysdirs::ENV_SYS_DIR.to_string(), logger::HashString(sys.meta()));
+    }
+    if !meta.is_upstream() {
+        let name = s3lite_kernel::domain::kernel::metaprefix::ENV_INTERNAL_META_PREFIX;
+        envValues.insert(name.to_string(), logger::HashString(meta.lower()));
+    }
+}
+
 // The compared environment travels with the upstream spelling of the names (`envname::wire_name`): a Go peer
 // compares by that name whichever spelling an operator used on a node.
-pub fn getServerSystemCfg(endpoints: &EndpointServerPools, sys: &SysDirs) -> ServerSystemConfig {
+pub fn getServerSystemCfg(endpoints: &EndpointServerPools, sys: &SysDirs, meta: MetaPrefix) -> ServerSystemConfig {
     let envs = env::List(envname::PRIMARY_PREFIX);
     let mut envValues: HashMap<String, String> = HashMap::with_capacity(envs.len());
     for envK in envs.iter() {
@@ -137,13 +154,7 @@ pub fn getServerSystemCfg(endpoints: &EndpointServerPools, sys: &SysDirs) -> Ser
         }
         envValues.insert(envname::wire_name(envK), logger::HashString(&env::Get(envK, "")));
     }
-    // The system directory name is part of the volume name of every inter-node storage call, so all nodes must use the
-    // same one. It travels as an environment entry (the existing, compared map: no wire change) only when it is not
-    // the upstream name, so a node with `.minio.sys` stays indistinguishable from an upstream node and any difference
-    // between two s3.lite nodes is reported as a mismatch of `S3LITE_SYS_DIR`.
-    if sys.meta() != s3lite_kernel::domain::kernel::sysdirs::LEGACY_SYS_DIR {
-        envValues.insert(s3lite_kernel::domain::kernel::sysdirs::ENV_SYS_DIR.to_string(), logger::HashString(sys.meta()));
-    }
+    addDeploymentSettings(&mut envValues, sys, meta);
     let mut scfg = ServerSystemConfig { NEndpoints: endpoints.NEndpoints() as i64, SrvEnv: envValues, Checksum: binaryChecksum.clone(), ..Default::default() };
     let mut cmdLines: Vec<String> = Vec::new();
     for ep in endpoints.iter() {
@@ -155,7 +166,7 @@ pub fn getServerSystemCfg(endpoints: &EndpointServerPools, sys: &SysDirs) -> Ser
 
 impl bootstrapRESTServer {
     pub fn VerifyHandler(&self, params: &mut grid::MSS) -> (ServerSystemConfig, Option<grid::RemoteErr>) {
-        (getServerSystemCfg(&self.rt.endpoints.read(), &self.rt.sys_dirs()), None)
+        (getServerSystemCfg(&self.rt.endpoints.read(), &self.rt.sys_dirs(), self.rt.meta_prefix()), None)
     }
 }
 
@@ -261,7 +272,7 @@ pub fn getBinaryChecksum() -> String {
 }
 
 pub async fn verifyServerSystemConfig(app: &AppState, ctx: &Ctx, endpointServerPools: &EndpointServerPools, gm: &grid::Manager) -> Result<()> {
-    let srcCfg = getServerSystemCfg(endpointServerPools, &app.rt.sys_dirs());
+    let srcCfg = getServerSystemCfg(endpointServerPools, &app.rt.sys_dirs(), app.rt.meta_prefix());
     let clnts = newBootstrapRESTClients(endpointServerPools, gm);
     struct state {
         onlineServers: usize,

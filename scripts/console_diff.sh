@@ -27,7 +27,7 @@ docker run -d --name $P-tgt --network $NET -v $P-tgt:/data -v "$(p .check/go_bin
 docker run -d --name $P-go --network $NET -v $P-go:/data -v "$(p .check/go_bin):/bin/gobin:ro" "${GOENV[@]}" \
   alpine /bin/gobin/silo-go server /data --console-address :9001 >/dev/null
 docker run -d --name $P-rust --network $NET -v $P-rust:/data -v "$TARGET_VOL:/cargo-target:ro" -e RUST_BACKTRACE=1 "${GOENV[@]}" \
-  -e S3LITE_SYS_DIR=.minio.sys ${S3LITE_DEV_IMAGE:-silo-dev} /cargo-target/debug/s3lite server /data --console-address :9001 >/dev/null
+  -e S3LITE_SYS_DIR=.minio.sys -e S3LITE_INTERNAL_META_PREFIX=x-minio-internal- ${S3LITE_DEV_IMAGE:-silo-dev} /cargo-target/debug/s3lite server /data --console-address :9001 >/dev/null
 docker run --rm --network $NET -v "$(p scripts):/py:ro" s3lite-oracle-py python - <<'PY'
 import sys, time, requests
 for host in ("s3lite-console-diff-go", "s3lite-console-diff-rust", "s3lite-console-diff-tgt"):

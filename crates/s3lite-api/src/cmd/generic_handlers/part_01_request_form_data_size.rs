@@ -51,7 +51,7 @@ pub const maxUserDataSize: usize = 2 * 1024;
 pub const maxBuckets: usize = 500 * 1000;
 
 // ReservedMetadataPrefix / ReservedMetadataPrefixLower (moved down into s3lite-types, W3 relocation R3).
-pub use s3lite_types::reloc::reserved::{ReservedMetadataPrefix, ReservedMetadataPrefixLower};
+pub use s3lite_types::reloc::reserved::{has_internal_prefix, to_logical, ReservedMetadataPrefix, ReservedMetadataPrefixLower};
 
 
 
@@ -60,10 +60,12 @@ pub use s3lite_types::reloc::reserved::{ReservedMetadataPrefix, ReservedMetadata
 // and must not set by clients
 pub fn containsReservedMetadata(header: &http::Header) -> bool {
     for key in header.keys() {
-        if validSSEReplicationHeaders.contains_key(key) {
+        // a client must not set an internal key under either spelling of the prefix, and the SSE replication
+        // headers of an upstream peer name the other spelling
+        if validSSEReplicationHeaders.contains_key(&*to_logical(key)) {
             return false;
         }
-        if stringsHasPrefixFold(key, ReservedMetadataPrefix) {
+        if has_internal_prefix(key) {
             return true;
         }
     }

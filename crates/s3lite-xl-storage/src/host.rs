@@ -52,6 +52,11 @@ pub type WalkDirWriter = Box<dyn tokio::io::AsyncWrite + Unpin + Send>;
 /// in the module; the trace bus and the OS counters are state, so the implementation owns them.
 #[async_trait::async_trait]
 pub trait XlStorageHost: Send + Sync + 'static {
+    /// The prefix of internal metadata keys stored in `xl.meta` (`S3LITE_INTERNAL_META_PREFIX`; versions are written
+    /// with it and read under either spelling).
+    fn meta_prefix(&self) -> s3lite_kernel::domain::kernel::metaprefix::MetaPrefix {
+        s3lite_kernel::domain::kernel::metaprefix::MetaPrefix::default()
+    }
     /// `globalDriveConfig.GetMaxTimeout()`: the per-call drive operation timeout.
     fn drive_max_timeout(&self) -> Duration {
         drive::Config::default().GetMaxTimeout()

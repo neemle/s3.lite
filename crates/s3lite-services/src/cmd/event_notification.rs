@@ -228,7 +228,7 @@ impl eventArgs {
             newEvent.S3.Object.ContentType = args.Object.ContentType.clone();
             newEvent.S3.Object.UserMetadata = HashMap::with_capacity(args.Object.UserDefined.len());
             for (k, v) in &args.Object.UserDefined {
-                if stringsHasPrefixFold(&k.to_lowercase(), ReservedMetadataPrefixLower) {
+                if has_internal_prefix(&k.to_lowercase()) {
                     continue;
                 }
                 newEvent.S3.Object.UserMetadata.insert(k.clone(), v.clone());

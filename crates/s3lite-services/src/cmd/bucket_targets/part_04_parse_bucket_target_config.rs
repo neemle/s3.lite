@@ -22,6 +22,7 @@ pub async fn parseBucketTargetConfig(bucket: &str, cdata: &[u8], cmetadata: &[u8
     // json := jsoniter.ConfigCompatibleWithStandardLibrary
     if cmetadata.len() != 0 {
         meta = serde_json::from_slice(cmetadata)?;
+        rekey_metadata(&mut meta, MetaPrefix::S3lite);
         if crypto::S3.IsEncrypted(&meta) {
             data = decryptBucketMetadata(
                 cdata,

@@ -50,6 +50,10 @@ impl XlStorageHost for RootXlStorageHost {
         &self.app.tele.os_metrics
     }
 
+    fn meta_prefix(&self) -> MetaPrefix {
+        self.app.rt.meta_prefix()
+    }
+
     fn is_testing(&self) -> bool {
         self.app.rt.is_testing.load(Ordering::SeqCst)
     }

@@ -54,7 +54,7 @@ impl xlMetaV2 {
                         let o2 = ver.ObjectV2.as_mut().unwrap();
                         for (k, v) in fi.Metadata.iter() {
                             if hasReservedPrefixLongerEqualFold(k) {
-                                o2.MetaSys.insert(k.clone(), msgp::GoStringToBytes(v).into_owned());
+                                o2.MetaSys.insert(to_logical(k).into_owned(), msgp::GoStringToBytes(v).into_owned());
                             } else {
                                 o2.MetaUser.insert(k.clone(), v.clone());
                             }
@@ -171,11 +171,12 @@ impl xlMetaV2 {
                     // Skip tierFVID, tierFVMarker keys; it's used
                     // only for creating free-version.
                     // Also skip xSrvHealing, xSrvDataMov as used only in RenameData
-                    if *k == tierFVIDKey || *k == tierFVMarkerKey || k.as_str() == xSrvHealing.as_str() || k.as_str() == xSrvDataMov.as_str() {
+                    let logical = to_logical(k);
+                    if &*logical == tierFVIDKey.as_str() || &*logical == tierFVMarkerKey.as_str() || &*logical == xSrvHealing.as_str() || &*logical == xSrvDataMov.as_str() {
                         continue;
                     }
 
-                    o2.MetaSys.insert(k.clone(), msgp::GoStringToBytes(v).into_owned());
+                    o2.MetaSys.insert(logical.into_owned(), msgp::GoStringToBytes(v).into_owned());
                 } else {
                     o2.MetaUser.insert(k.clone(), v.clone());
                 }

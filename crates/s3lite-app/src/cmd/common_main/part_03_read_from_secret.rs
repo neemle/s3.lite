@@ -29,6 +29,7 @@ use s3lite_api::pkg::net as xnet;
 use super::*;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 use s3lite_kernel::pkg::envname;
+use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
 
 pub fn readFromSecret(sp: &str) -> Result<String> {
     let mut sp = sp.to_string();
@@ -155,8 +156,26 @@ pub fn initSysDirs(app: App) {
     logger::Info(&format!("System directory of the drives: {} (set S3LITE_SYS_DIR to change it; all nodes of a cluster must use the same value)", sys.meta()), &[]);
 }
 
+/// Reads `S3LITE_INTERNAL_META_PREFIX` once (the prefix of internal metadata keys in `xl.meta` and between nodes; default
+/// `x-s3lite-internal-`, `x-minio-internal-` keeps upstream volumes and nodes compatible), validates it and records it
+/// in the runtime state; an invalid value stops the server.
+pub fn initMetaPrefix(app: App) {
+    let prefix = match MetaPrefix::from_lookup(|k| Some(env::Get(k, ""))) {
+        Ok(p) => p,
+        Err(err) => {
+            logger::Fatal(&Error::from(err), "Invalid S3LITE_INTERNAL_META_PREFIX value in environment variable", &[]);
+            return;
+        }
+    };
+    if app.rt.set_meta_prefix(prefix).is_err() {
+        logger::Fatal(&anyhow!("internal metadata prefix already set to a different value"), "Unable to set the internal metadata prefix", &[]);
+    }
+    logger::Info(&format!("Prefix of internal object metadata keys: {} (set S3LITE_INTERNAL_META_PREFIX to change it; all nodes of a cluster must use the same value)", prefix.lower()), &[]);
+}
+
 pub fn serverHandleEarlyEnvVars(app: App) {
     initSysDirs(app);
+    initMetaPrefix(app);
     match config::ParseBool(&env::Get(config::EnvBrowser, config::EnableOn)) {
         Ok(b) => app.cfg.browser_enabled.store(b, Ordering::SeqCst),
         Err(err) => {

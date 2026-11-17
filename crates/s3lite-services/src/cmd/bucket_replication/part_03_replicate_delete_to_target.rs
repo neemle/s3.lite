@@ -160,7 +160,7 @@ pub fn getCopyObjMetadata(oi: &ObjectInfo, sc: &str) -> HashMap<String, String> 
     let mut sc = sc.to_string();
     let mut meta: HashMap<String, String> = HashMap::with_capacity(oi.UserDefined.len());
     for (k, v) in oi.UserDefined.iter() {
-        if stringsHasPrefixFold(k, ReservedMetadataPrefixLower) {
+        if has_internal_prefix(k) {
             continue;
         }
 
@@ -271,7 +271,7 @@ pub async fn putReplicationOpts(ctx: &Ctx, sc: &str, objInfo: &ObjectInfo) -> Re
         let isValidSSEHeader = validSSEReplicationHeaders.contains_key(k.as_str());
         // In case of SSE-C objects copy the allowed internal headers as well
         if !isSSEC || !isValidSSEHeader {
-            if stringsHasPrefixFold(k, ReservedMetadataPrefixLower) {
+            if has_internal_prefix(k) {
                 continue;
             }
             if isStandardHeader(k) {

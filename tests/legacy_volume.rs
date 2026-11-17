@@ -41,7 +41,8 @@ fn check_fi(what: &str, fi: &FileInfo, go: &Value) {
     assert!(time_eq(&fi.ModTime, s(go, "modTime")), "{what}: modTime {:?} vs {}", fi.ModTime, s(go, "modTime"));
     assert_eq!(fi.Size, go["size"].as_i64().unwrap(), "{what}: size");
     let want: std::collections::BTreeMap<String, String> = match go["metadata"].as_object() {
-        Some(m) => m.iter().map(|(k, v)| (k.clone(), v.as_str().unwrap().to_string())).collect(),
+        // the Go fixture spells internal keys with the upstream prefix; FileInfo carries the logical one
+        Some(m) => m.iter().map(|(k, v)| (s3lite_types::reloc::reserved::to_logical(k).into_owned(), v.as_str().unwrap().to_string())).collect(),
         None => Default::default(),
     };
     let got: std::collections::BTreeMap<String, String> = fi.Metadata.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
@@ -92,7 +93,7 @@ fn legacy_xl_json_decodes_like_go() {
         }
         assert_eq!(fivs.Versions.len(), 1, "{what}: a legacy object has exactly one version");
         // the xl.meta Go writes when the legacy object is converted: the legacy version in a v2 container
-        let mut xl = xlMetaV2::default();
+        let mut xl = xlMetaV2::with_prefix(s3lite_kernel::domain::kernel::metaprefix::MetaPrefix::Upstream); // the bytes Go writes carry the upstream prefix
         xl.LoadOrConvert(buf).unwrap();
         let rust = xl.AppendTo(Vec::new()).unwrap();
         let go = hex::decode(s(d, "xlMetaHex")).unwrap();
@@ -115,7 +116,7 @@ fn legacy_xl_json_variants_and_invalid_documents_behave_like_go() {
             None => {
                 let fi = r.unwrap_or_else(|e| panic!("{name}: Go accepts this document, Rust says {e}"));
                 check_fi(name, &fi, &d["fileInfo"]);
-                let mut xl = xlMetaV2::default();
+                let mut xl = xlMetaV2::with_prefix(s3lite_kernel::domain::kernel::metaprefix::MetaPrefix::Upstream); // the bytes Go writes carry the upstream prefix
                 xl.LoadOrConvert(buf).unwrap();
                 let rust = xl.AppendTo(Vec::new()).unwrap();
                 let go = hex::decode(s(d, "xlMetaHex")).unwrap();

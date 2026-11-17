@@ -288,7 +288,7 @@ fn block_info_is_read_back_from_the_metadata_key_of_its_number() {
     let missing = getMetacacheBlockInfo(&fi, 2);
     assert!(format!("{:#}", missing.err().unwrap()).contains("unexpected EOF"));
     let mut bad = FileInfo::default();
-    bad.Metadata.insert("x-minio-internal--metacache-part-0".to_string(), "not json".to_string());
+    bad.Metadata.insert("x-s3lite-internal--metacache-part-0".to_string(), "not json".to_string());
     assert!(getMetacacheBlockInfo(&bad, 0).is_err(), "corrupt block info is an error, not a panic");
 }
 
@@ -308,7 +308,7 @@ fn block_ranges_answer_whether_a_prefix_lies_before_or_after_them() {
 fn block_info_serializes_with_short_keys_and_eos_only_when_set() {
     let b = metacacheBlock { n: 3, First: "a".to_string(), Last: "b".to_string(), ..Default::default() };
     let kv = b.headerKV().unwrap();
-    assert_eq!(kv.get("x-minio-internal--metacache-part-3").map(String::as_str), Some(r#"{"f":"a","l":"b"}"#));
+    assert_eq!(kv.get("x-s3lite-internal--metacache-part-3").map(String::as_str), Some(r#"{"f":"a","l":"b"}"#));
     let e = metacacheBlock { n: 0, EOS: true, ..Default::default() };
     assert_eq!(e.headerKV().unwrap().values().next().unwrap(), r#"{"f":"","l":"","eos":true}"#);
 }

@@ -6,6 +6,7 @@ pub use bytes::Bytes;
 pub use serde::{Serialize, Deserialize};
 pub use anyhow::{anyhow, bail, Result as AResult};
 pub use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
+pub use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
 pub type Error = anyhow::Error;
 pub type Result<T> = std::result::Result<T, Error>;
 // Go `time.Time` methods (IsZero, After, UTC, Format, ...) on `s3lite_time::Timestamp`.

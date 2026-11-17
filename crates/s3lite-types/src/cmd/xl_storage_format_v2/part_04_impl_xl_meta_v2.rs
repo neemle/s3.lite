@@ -75,7 +75,8 @@ impl xlMetaV2 {
             // First search marshaled content for encoded values.
             // We have bumped metaV to make this check cheaper.
             if metaV < 3 && x.versions[i].header.Type == ObjectType && bytesContains(meta, b"\xa7PartIdx") &&
-                bytesContains(meta, b"\xbcX-Minio-Internal-compression\xc4\x15klauspost/compress/s2") {
+                (bytesContains(meta, b"\xbcX-Minio-Internal-compression\xc4\x15klauspost/compress/s2") ||
+                    bytesContains(meta, b"\xbdX-S3lite-Internal-compression\xc4\x15klauspost/compress/s2")) {
                 // Likely candidate...
                 if let Ok(mut version) = x.getIdx(i as isize) {
                     // Check write date...
@@ -105,6 +106,7 @@ impl xlMetaV2 {
 
                             // Reindex since it was changed.
                             let metaLen = x.versions[i].meta.len();
+                            let version = version.for_storage(x.meta_prefix);
                             if let Ok(meta) = version.MarshalMsg(Vec::with_capacity(metaLen + 10)) {
                                 // Override both if fine.
                                 x.versions[i].header = version.header();
@@ -124,6 +126,7 @@ impl xlMetaV2 {
                     let ok2 = version.DeleteMarker.as_ref().unwrap().MetaSys.contains_key(&format!("{}{}", ReservedMetadataPrefixLower, ReplicaTimestamp));
                     if ok1 || ok2 {
                         let metaLen = x.versions[i].meta.len();
+                        let version = version.for_storage(x.meta_prefix);
                         if let Ok(meta) = version.MarshalMsg(Vec::with_capacity(metaLen + 10)) {
                             // Override both if fine.
                             x.versions[i].header = version.header();
@@ -235,7 +238,7 @@ impl xlMetaV2 {
                     }
                     for za0001 in 0..x.versions.len() {
                         let start = allMeta.len() - bts.len();
-                        match tmp.unmarshalV(1, bts) {
+                        match tmp.unmarshalVRaw(1, bts) {
                             Ok(rest) => bts = rest,
                             Err(err) => return Err(msgp::WrapError(err, &["Versions", &za0001.to_string()])),
                         }
@@ -283,6 +286,7 @@ impl xlMetaV2 {
 
     pub fn addVersion(&mut self, ver: xlMetaV2Version) -> Result<()> {
         let x = self;
+        let ver = ver.for_storage(x.meta_prefix);
         let modTime = ver.getModTime().unix_nanos();
         if !ver.Valid() {
             return Err(anyhow!("attempted to add invalid version"));
