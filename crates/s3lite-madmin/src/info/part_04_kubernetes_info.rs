@@ -287,7 +287,7 @@ impl std::ops::DerefMut for LockEntries {
 impl LockEntries {
     /// sort.Sort(lockEntries): by timestamp, oldest first.
     pub fn sort(&mut self) {
-        self.0.sort_by(|a, b| a.Timestamp.cmp(&b.Timestamp));
+        self.0.sort_by_key(|a| a.Timestamp);
     }
 }
 

@@ -133,7 +133,7 @@ impl AdminClient {
             .executeBody(
                 "GET",
                 RequestData {
-                    RelPath: format!("{}/info", adminAPIPrefix),
+                    RelPath: format!("{adminAPIPrefix}/info"),
                     ..Default::default()
                 },
             )
@@ -166,7 +166,7 @@ impl AdminClient {
         self.executeBody(
             "PUT",
             RequestData {
-                RelPath: format!("{}/site-replication/peer/join", adminAPIPrefix),
+                RelPath: format!("{adminAPIPrefix}/site-replication/peer/join"),
                 Content: enc,
                 QueryValues: Self::srQuery(),
                 ..Default::default()
@@ -191,7 +191,7 @@ impl AdminClient {
         self.executeBody(
             "PUT",
             RequestData {
-                RelPath: format!("{}/site-replication/peer/bucket-ops", adminAPIPrefix),
+                RelPath: format!("{adminAPIPrefix}/site-replication/peer/bucket-ops"),
                 QueryValues: v,
                 ..Default::default()
             },
@@ -206,7 +206,7 @@ impl AdminClient {
         self.executeBody(
             "PUT",
             RequestData {
-                RelPath: format!("{}/site-replication/peer/iam-item", adminAPIPrefix),
+                RelPath: format!("{adminAPIPrefix}/site-replication/peer/iam-item"),
                 Content: b,
                 QueryValues: Self::srQuery(),
                 ..Default::default()
@@ -222,7 +222,7 @@ impl AdminClient {
         self.executeBody(
             "PUT",
             RequestData {
-                RelPath: format!("{}/site-replication/peer/bucket-meta", adminAPIPrefix),
+                RelPath: format!("{adminAPIPrefix}/site-replication/peer/bucket-meta"),
                 Content: b,
                 QueryValues: Self::srQuery(),
                 ..Default::default()
@@ -238,7 +238,7 @@ impl AdminClient {
             .executeBody(
                 "GET",
                 RequestData {
-                    RelPath: format!("{}/site-replication/peer/idp-settings", adminAPIPrefix),
+                    RelPath: format!("{adminAPIPrefix}/site-replication/peer/idp-settings"),
                     QueryValues: Self::srQuery(),
                     ..Default::default()
                 },
@@ -254,7 +254,7 @@ impl AdminClient {
         self.executeBody(
             "PUT",
             RequestData {
-                RelPath: format!("{}/site-replication/peer/edit", adminAPIPrefix),
+                RelPath: format!("{adminAPIPrefix}/site-replication/peer/edit"),
                 Content: b,
                 QueryValues: Self::srQuery(),
                 ..Default::default()
@@ -271,7 +271,7 @@ impl AdminClient {
         self.executeBody(
             "PUT",
             RequestData {
-                RelPath: format!("{}/site-replication/state/edit", adminAPIPrefix),
+                RelPath: format!("{adminAPIPrefix}/site-replication/state/edit"),
                 Content: b,
                 QueryValues: Self::srQuery(),
                 ..Default::default()
@@ -287,7 +287,7 @@ impl AdminClient {
         self.executeBody(
             "PUT",
             RequestData {
-                RelPath: format!("{}/site-replication/peer/remove", adminAPIPrefix),
+                RelPath: format!("{adminAPIPrefix}/site-replication/peer/remove"),
                 Content: b,
                 QueryValues: Self::srQuery(),
                 ..Default::default()
@@ -316,7 +316,7 @@ impl AdminClient {
             .executeBody(
                 "GET",
                 RequestData {
-                    RelPath: format!("{}/site-replication/metainfo", adminAPIPrefix),
+                    RelPath: format!("{adminAPIPrefix}/site-replication/metainfo"),
                     QueryValues: v,
                     ..Default::default()
                 },

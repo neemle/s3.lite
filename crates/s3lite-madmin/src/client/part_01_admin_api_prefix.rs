@@ -85,8 +85,8 @@ pub fn httpRespToErrorResponse(statusCode: i32, status: &str, body: &[u8]) -> Er
     let mut errResp = ErrorResponse::default();
     let text = String::from_utf8_lossy(body).to_string();
     let grab = |tag: &str| -> String {
-        let open = format!("<{}>", tag);
-        let close = format!("</{}>", tag);
+        let open = format!("<{tag}>");
+        let close = format!("</{tag}>");
         if let Some(s) = text.find(&open)
             && let Some(e) = text[s + open.len()..].find(&close) {
                 return text[s + open.len()..s + open.len() + e].to_string();
@@ -148,7 +148,7 @@ pub(super) fn canonicalQuery(q: &nurl::Values) -> String {
         }
     }
     pairs.sort();
-    pairs.into_iter().map(|(k, v)| format!("{}={}", k, v)).collect::<Vec<_>>().join("&")
+    pairs.into_iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join("&")
 }
 
 /// signV4 returns the headers (x-amz-date, x-amz-content-sha256, Authorization, [x-amz-security-token]).
@@ -157,17 +157,17 @@ pub(super) fn signV4(method: &str, u: &url::Url, canonQuery: &str, region: &str,
     let date = now.format("%Y%m%d").to_string();
     let mut host = u.host_str().unwrap_or("").to_string();
     if let Some(p) = u.port() {
-        host = format!("{}:{}", host, p);
+        host = format!("{host}:{p}");
     }
 
-    let mut canonicalHeaders = format!("host:{}\nx-amz-content-sha256:{}\nx-amz-date:{}\n", host, payloadSHA256, amzDate);
+    let mut canonicalHeaders = format!("host:{host}\nx-amz-content-sha256:{payloadSHA256}\nx-amz-date:{amzDate}\n");
     let mut signedHeaders = "host;x-amz-content-sha256;x-amz-date".to_string();
     if creds.SessionToken != "" {
         canonicalHeaders += &format!("x-amz-security-token:{}\n", creds.SessionToken);
         signedHeaders += ";x-amz-security-token";
     }
     let canonicalRequest = format!("{}\n{}\n{}\n{}\n{}\n{}", method, u.path(), canonQuery, canonicalHeaders, signedHeaders, payloadSHA256);
-    let scope = format!("{}/{}/s3/aws4_request", date, region);
+    let scope = format!("{date}/{region}/s3/aws4_request");
     let stringToSign = format!("AWS4-HMAC-SHA256\n{}\n{}\n{}", amzDate, scope, hex::encode(Sha256::digest(canonicalRequest.as_bytes())));
 
     let kDate = hmac256(format!("AWS4{}", creds.SecretAccessKey).as_bytes(), date.as_bytes());
@@ -248,10 +248,10 @@ pub(super) fn clientEndpoint(endpoint: &str, secure: bool) -> Result<url::Url> {
         return Err(anyhow!("Endpoint url cannot be empty"));
     }
     let scheme = if secure { "https" } else { "http" };
-    let raw = if endpoint.contains("://") { endpoint.to_string() } else { format!("{}://{}", scheme, endpoint) };
+    let raw = if endpoint.contains("://") { endpoint.to_string() } else { format!("{scheme}://{endpoint}") };
     let u = url::Url::parse(&raw)?;
     if u.host_str().is_none() {
-        return Err(anyhow!("Endpoint url {} has no host", endpoint));
+        return Err(anyhow!("Endpoint url {endpoint} has no host"));
     }
     if u.path() != "" && u.path() != "/" {
         return Err(anyhow!("Endpoint paths are not allowed, found {}", u.path()));
