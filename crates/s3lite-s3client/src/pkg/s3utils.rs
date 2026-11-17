@@ -101,7 +101,7 @@ pub fn EncodePath(pathName: &str) -> String {
             _ => {
                 let mut buf = [0u8; 4];
                 for b in s.encode_utf8(&mut buf).as_bytes() {
-                    encodedPathname.push_str(&format!("%{:02X}", b));
+                    encodedPathname.push_str(&format!("%{b:02X}"));
                 }
             }
         }

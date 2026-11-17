@@ -38,7 +38,7 @@ fn a_panicking_provider_leaves_the_credentials_usable() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_panicking_token_callback_surfaces_in_the_caller() {
     let flag = Arc::new(AtomicI32::new(0));
-    let f2 = flag.clone();
+    let f2 = flag;
     let c = credentials::NewSTSWebIdentity(
         "http://127.0.0.1:1",
         Box::new(move || {

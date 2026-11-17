@@ -250,7 +250,7 @@ impl Config {
             Status: ruleStatusOf(&opts.RuleStatus)?,
             ..Default::default()
         };
-        if self.Rules.len() == 0 && opts.RoleArn != "" {
+        if self.Rules.is_empty() && opts.RoleArn != "" {
             self.Role = opts.RoleArn.clone();
         }
         if opts.DestBucket == "" {
@@ -285,7 +285,7 @@ impl Config {
     fn buildFilter(&self, opts: &Options) -> Result<Filter> {
         let tags = opts.Tags()?;
         let mut f = Filter::default();
-        if opts.Prefix != "" && tags.len() > 0 {
+        if opts.Prefix != "" && !tags.is_empty() {
             f.And = And { Prefix: opts.Prefix.clone(), Tags: tags };
         } else if tags.len() > 1 {
             f.And = And { Prefix: String::new(), Tags: tags };
@@ -311,9 +311,8 @@ impl Config {
                 break;
             }
         }
-        let rIdx = match rIdx {
-            Some(i) => i,
-            None => return Err(Error::new(&format!("rule with ID {} not found in replication configuration", opts.ID)).into()),
+        let Some(rIdx) = rIdx else {
+            return Err(Error::new(&format!("rule with ID {} not found in replication configuration", opts.ID)).into());
         };
         let newPriority = if opts.Priority != "" { priorityOf(&opts.Priority)? } else { self.Rules[rIdx].Priority };
         for (i, r) in self.Rules.iter().enumerate() {
@@ -350,7 +349,7 @@ impl Config {
         if self.Rules.len() == before {
             return Err(Error::new("rule with given ID not found").into());
         }
-        if self.Rules.len() == 0 {
+        if self.Rules.is_empty() {
             self.Role = String::new();
         }
         Ok(())
@@ -363,7 +362,7 @@ fn applyToggles(rule: &mut Rule, opts: &Options) -> Result<()> {
             "" => Ok(None),
             "enable" | "enabled" => Ok(Some(Enabled.to_string())),
             "disable" | "disabled" => Ok(Some(Disabled.to_string())),
-            other => Err(anyhow::Error::new(Error::new(&format!("invalid value {}: should be enable or disable", other)))),
+            other => Err(anyhow::Error::new(Error::new(&format!("invalid value {other}: should be enable or disable")))),
         }
     };
     if let Some(s) = toStatus(&opts.ReplicateDeletes)? {

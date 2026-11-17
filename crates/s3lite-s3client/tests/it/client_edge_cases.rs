@@ -82,7 +82,7 @@ async fn remove_objects_stops_when_the_error_receiver_is_dropped() {
     let c = client(&s3.fake);
     let (tx, rx) = mpsc::channel(8);
     for i in 0..4 {
-        tx.send(s3lite_s3client::ObjectInfo { Key: format!("fail-{}", i), ..Default::default() }).await.unwrap();
+        tx.send(s3lite_s3client::ObjectInfo { Key: format!("fail-{i}"), ..Default::default() }).await.unwrap();
     }
     drop(tx);
     let mut errs = c.RemoveObjects(&(), "bucket", rx, RemoveObjectsOptions::default());

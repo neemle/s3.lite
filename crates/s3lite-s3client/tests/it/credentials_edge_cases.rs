@@ -4,8 +4,7 @@ use s3lite_s3client::credentials::*;
 
 fn sts_body(root: &str) -> String {
     format!(
-        "<{0}Response><{0}Result><Credentials><AccessKeyId>A</AccessKeyId><SecretAccessKey>S</SecretAccessKey><SessionToken>T</SessionToken><Expiration>2099-01-01T00:00:00Z</Expiration></Credentials></{0}Result></{0}Response>",
-        root
+        "<{root}Response><{root}Result><Credentials><AccessKeyId>A</AccessKeyId><SecretAccessKey>S</SecretAccessKey><SessionToken>T</SessionToken><Expiration>2099-01-01T00:00:00Z</Expiration></Credentials></{root}Result></{root}Response>"
     )
 }
 

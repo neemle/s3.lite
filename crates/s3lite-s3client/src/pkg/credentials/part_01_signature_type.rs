@@ -103,10 +103,7 @@ impl Credentials {
     // credentials Value has expired the Provider's Retrieve() will be called
     // to refresh the credentials.
     pub fn Get(&self) -> Result<Value> {
-        let inner = match &self.inner {
-            Some(i) => i,
-            None => return Ok(Value::default()),
-        };
+        let Some(inner) = &self.inner else { return Ok(Value::default()) };
         let mut cached = inner.cached.lock();
         let mut force = inner.forceRefresh.lock();
         if *force || cached.is_none() || inner.provider.IsExpired() {
@@ -128,10 +125,7 @@ impl Credentials {
     // IsExpired returns if the credentials are no longer valid, and need to be
     // refreshed.
     pub fn IsExpired(&self) -> bool {
-        match &self.inner {
-            Some(inner) => *inner.forceRefresh.lock() || inner.provider.IsExpired(),
-            None => false,
-        }
+        self.inner.as_ref().is_some_and(|inner| *inner.forceRefresh.lock() || inner.provider.IsExpired())
     }
 
     // GetWithContext (context is dropped).

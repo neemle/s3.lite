@@ -125,10 +125,7 @@ impl Fake {
         let log2 = log.clone();
         let task = tokio::spawn(async move {
             loop {
-                let (sock, _) = match listener.accept().await {
-                    Ok(v) => v,
-                    Err(_) => return,
-                };
+                let Ok((sock, _)) = listener.accept().await else { return };
                 let (h, l) = (handler.clone(), log2.clone());
                 tokio::spawn(async move {
                     let _ = serve(sock, h, l).await;
@@ -145,10 +142,7 @@ impl Fake {
         let log: Arc<Mutex<Vec<Req>>> = Arc::new(Mutex::new(Vec::new()));
         let task = tokio::spawn(async move {
             loop {
-                let (mut sock, _) = match listener.accept().await {
-                    Ok(v) => v,
-                    Err(_) => return,
-                };
+                let Ok((mut sock, _)) = listener.accept().await else { return };
                 let resp = resp.clone();
                 tokio::spawn(async move {
                     let mut buf: Vec<u8> = Vec::new();
@@ -189,10 +183,7 @@ impl Fake {
         let log2 = log.clone();
         let task = tokio::spawn(async move {
             loop {
-                let (sock, _) = match listener.accept().await {
-                    Ok(v) => v,
-                    Err(_) => return,
-                };
+                let Ok((sock, _)) = listener.accept().await else { return };
                 let (h, l, a) = (handler.clone(), log2.clone(), acceptor.clone());
                 tokio::spawn(async move {
                     if let Ok(tls) = a.accept(sock).await {

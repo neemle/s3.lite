@@ -12,7 +12,7 @@ fn object_tags_from_map_are_validated_and_sorted() {
     assert_eq!(t.Count(), 2);
     assert_eq!(t.ToQuery(), "a=1&b=2");
     assert_eq!(t.String(), "a=1&b=2");
-    assert_eq!(format!("{}", t), "a=1&b=2");
+    assert_eq!(format!("{t}"), "a=1&b=2");
     assert_eq!(t.TagSet.Tags[0].to_string(), "a=1");
     assert!(t.ContainsKey("a") && !t.ContainsKey("z"));
     assert_eq!(t.ToMap(), map(&[("a", "1"), ("b", "2")]));
@@ -23,14 +23,14 @@ fn object_tags_from_map_are_validated_and_sorted() {
 
 #[test]
 fn tag_count_limits_differ_for_object_and_bucket_tags() {
-    let eleven: HashMap<String, String> = (0..11).map(|i| (format!("k{}", i), "v".to_string())).collect();
+    let eleven: HashMap<String, String> = (0..11).map(|i| (format!("k{i}"), "v".to_string())).collect();
     let err = MapToObjectTags(&eleven).unwrap_err();
     let err = s3lite_errkit::find::<_, Error>(&err).expect("tags::Error");
     assert_eq!(err.Code(), "BadRequest");
     assert_eq!(err.Error(), "Tags cannot be more than 10");
     assert_eq!(err, &ErrTooManyObjectTags());
     assert_eq!(MapToBucketTags(&eleven).unwrap().Count(), 11);
-    let fifty_one: HashMap<String, String> = (0..51).map(|i| (format!("k{}", i), "v".to_string())).collect();
+    let fifty_one: HashMap<String, String> = (0..51).map(|i| (format!("k{i}"), "v".to_string())).collect();
     let err = MapToBucketTags(&fifty_one).unwrap_err();
     assert_eq!(s3lite_errkit::find::<_, Error>(&err).unwrap(), &ErrTooManyTags());
     assert_eq!(ErrTooManyTags().to_string(), "Tags cannot be more than 50");
@@ -40,7 +40,7 @@ fn tag_count_limits_differ_for_object_and_bucket_tags() {
 fn invalid_keys_and_values_are_rejected() {
     for bad in ["", "a#b", "a&b"] {
         let e = MapToObjectTags(&map(&[(bad, "v")])).unwrap_err();
-        assert_eq!(s3lite_errkit::find::<_, Error>(&e).unwrap(), &ErrInvalidTagKey(), "key {:?}", bad);
+        assert_eq!(s3lite_errkit::find::<_, Error>(&e).unwrap(), &ErrInvalidTagKey(), "key {bad:?}");
     }
     let long_key = "k".repeat(129);
     assert!(MapToObjectTags(&map(&[(long_key.as_str(), "v")])).is_err());
@@ -67,7 +67,7 @@ fn set_and_remove_edit_in_place() {
     assert!(t.Set("bad#", "x").is_err());
     assert!(t.Set("a", "bad#").is_err());
     for i in 0..9 {
-        t.Set(&format!("k{}", i), "v").unwrap();
+        t.Set(&format!("k{i}"), "v").unwrap();
     }
     assert_eq!(t.Count(), 10);
     assert_eq!(t.Set("overflow", "v").unwrap_err(), ErrTooManyObjectTags());
@@ -78,7 +78,7 @@ fn set_and_remove_edit_in_place() {
     // bucket tags use the 50 limit
     let mut b = NewTags(&map(&[]), false).unwrap();
     for i in 0..50 {
-        b.Set(&format!("k{}", i), "v").unwrap();
+        b.Set(&format!("k{i}"), "v").unwrap();
     }
     assert_eq!(b.Set("overflow", "v").unwrap_err(), ErrTooManyTags());
 }
@@ -108,14 +108,14 @@ fn xml_round_trip() {
     assert!(ParseBucketXML(bad_key.as_bytes()).is_err());
     let mut many = String::from("<Tagging><TagSet>");
     for i in 0..11 {
-        many.push_str(&format!("<Tag><Key>k{}</Key><Value>v</Value></Tag>", i));
+        many.push_str(&format!("<Tag><Key>k{i}</Key><Value>v</Value></Tag>"));
     }
     many.push_str("</TagSet></Tagging>");
     assert_eq!(s3lite_errkit::find::<_, Error>(&ParseObjectXML(many.as_bytes()).unwrap_err()).unwrap(), &ErrTooManyObjectTags());
     assert_eq!(ParseBucketXML(many.as_bytes()).unwrap().Count(), 11);
     let mut over = String::from("<Tagging><TagSet>");
     for i in 0..51 {
-        over.push_str(&format!("<Tag><Key>k{}</Key><Value>v</Value></Tag>", i));
+        over.push_str(&format!("<Tag><Key>k{i}</Key><Value>v</Value></Tag>"));
     }
     over.push_str("</TagSet></Tagging>");
     assert_eq!(s3lite_errkit::find::<_, Error>(&ParseBucketXML(over.as_bytes()).unwrap_err()).unwrap(), &ErrTooManyTags());

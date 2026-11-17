@@ -148,10 +148,10 @@ impl Object {
             0 => offset,
             1 => st.offset + offset,
             2 => st.total + offset,
-            _ => return Err(anyhow!("invalid whence {}", whence)),
+            _ => return Err(anyhow!("invalid whence {whence}")),
         };
         if newOff < 0 {
-            return Err(anyhow!("Seeking at negative offset not allowed for whence {}", whence));
+            return Err(anyhow!("Seeking at negative offset not allowed for whence {whence}"));
         }
         if newOff == st.offset {
             return Ok(newOff);
@@ -278,7 +278,7 @@ impl AsyncRead for Object {
                     };
                     let (bucket, key, mut opts, offset) = (st.bucket.clone(), st.key.clone(), st.opts.clone(), st.offset);
                     if offset > 0 {
-                        opts.headers.insert("Range".to_string(), format!("bytes={}-", offset));
+                        opts.headers.insert("Range".to_string(), format!("bytes={offset}-"));
                     }
                     st.body = BodyState::Fetching(Box::pin(async move { client.getObjectRaw(&bucket, &key, &opts).await }));
                 }

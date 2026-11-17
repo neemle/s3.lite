@@ -63,7 +63,7 @@ pub fn decode_chunked(body: &[u8]) -> Vec<u8> {
 }
 
 fn payload(req: &Req) -> Vec<u8> {
-    let chunked = req.header("content-encoding").map(|v| v.contains("aws-chunked")).unwrap_or(false);
+    let chunked = req.header("content-encoding").is_some_and(|v| v.contains("aws-chunked"));
     if chunked {
         decode_chunked(&req.body)
     } else {
@@ -151,10 +151,7 @@ fn handle(st: &Arc<Mutex<State>>, req: &Req) -> Resp {
             let id = req.q("uploadId").unwrap().to_string();
             let body = req.body_str();
             let order: Vec<u32> = xml_tag(&body, "PartNumber").iter().map(|n| n.parse().unwrap()).collect();
-            let up = match s.uploads.remove(&id) {
-                Some(u) => u,
-                None => return Resp::error(404, "NoSuchUpload", "no such upload"),
-            };
+            let Some(up) = s.uploads.remove(&id) else { return Resp::error(404, "NoSuchUpload", "no such upload") };
             let mut data = Vec::new();
             for n in &order {
                 match up.parts.get(n) {
@@ -174,10 +171,7 @@ fn handle(st: &Arc<Mutex<State>>, req: &Req) -> Resp {
         }
         "GET" if req.has_query("uploadId") => {
             let id = req.q("uploadId").unwrap();
-            let up = match s.uploads.get(id) {
-                Some(u) => u,
-                None => return Resp::error(404, "NoSuchUpload", "no such upload"),
-            };
+            let Some(up) = s.uploads.get(id) else { return Resp::error(404, "NoSuchUpload", "no such upload") };
             let mut x = String::from("<ListPartsResult><IsTruncated>false</IsTruncated>");
             for (n, p) in &up.parts {
                 x.push_str(&format!("<Part><PartNumber>{}</PartNumber><LastModified>2024-01-02T03:04:05.000Z</LastModified><ETag>&quot;{}&quot;</ETag><Size>{}</Size></Part>", n, md5_hex(p), p.len()));
@@ -238,7 +232,7 @@ fn handle(st: &Arc<Mutex<State>>, req: &Req) -> Resp {
                     o.data[a..=b].to_vec()
                 }
                 None if req.header("range").is_some() => return Resp::error(416, "InvalidRange", "range not satisfiable"),
-                None => o.data.clone(),
+                None => o.data,
             };
             if req.method == "HEAD" {
                 r = r.header("Content-Length", &body.len().to_string());
@@ -289,17 +283,14 @@ fn list(s: &State, req: &Req, bucket: &str) -> Resp {
     let bprefix = format!("{}/", bucket);
     let mut entries: Vec<(String, Option<&Stored>)> = Vec::new();
     for (full, o) in s.objects.range(format!("{}{}", bprefix, prefix)..) {
-        let key = match full.strip_prefix(&bprefix) {
-            Some(k) => k,
-            None => break,
-        };
+        let Some(key) = full.strip_prefix(&bprefix) else { break };
         if !key.starts_with(prefix) {
             break;
         }
         if delimiter != ""
             && let Some(i) = key[prefix.len()..].find(delimiter) {
                 let cp = format!("{}{}", prefix, &key[prefix.len()..prefix.len() + i + delimiter.len()]);
-                if entries.last().map(|(k, o)| o.is_none() && *k == cp).unwrap_or(false) {
+                if entries.last().is_some_and(|(k, o)| o.is_none() && *k == cp) {
                     continue;
                 }
                 entries.push((cp, None));

@@ -43,10 +43,7 @@ impl Expiry {
 
     /// IsExpired returns if the credentials are expired.
     pub fn IsExpired(&self) -> bool {
-        match *self.0.lock() {
-            Some(t) => Timestamp::now() >= t,
-            None => true,
-        }
+        self.0.lock().is_none_or(|t| Timestamp::now() >= t)
     }
 }
 
@@ -68,7 +65,7 @@ pub(crate) fn onHelperThread(job: Box<dyn FnOnce() -> Result<HttpResp> + Send>) 
                 (_, Some(s)) => s.clone(),
                 _ => "non-string panic payload".to_string(),
             };
-            Err(anyhow!("credentials: http helper thread panicked: {}", what))
+            Err(anyhow!("credentials: http helper thread panicked: {what}"))
         }
     }
 }
@@ -116,7 +113,7 @@ fn stsError(status: u16, body: &[u8]) -> anyhow::Error {
         }
     }
     if e.Code == "" {
-        e.Code = format!("{}", status);
+        e.Code = format!("{status}");
         e.Message = String::from_utf8_lossy(body).chars().take(512).collect();
     }
     anyhow::Error::new(e)
@@ -148,7 +145,7 @@ fn parseSTSCredentials(body: &[u8]) -> Result<(Value, Timestamp)> {
 
 fn hostHeader(u: &url::Url) -> String {
     match (u.host_str(), u.port()) {
-        (Some(h), Some(p)) => format!("{}:{}", h, p),
+        (Some(h), Some(p)) => format!("{h}:{p}"),
         (Some(h), None) => h.to_string(),
         _ => String::new(),
     }
@@ -275,7 +272,7 @@ fn stsTokenRequest(endpoint: &str, pairs: Vec<(&str, String)>, secretInBody: boo
         (endpoint.to_string(), enc.into_bytes(), vec![("Content-Type".to_string(), "application/x-www-form-urlencoded".to_string())])
     } else {
         let sep = if endpoint.contains('?') { '&' } else { '?' };
-        (format!("{}{}{}", endpoint, sep, enc), Vec::new(), Vec::new())
+        (format!("{endpoint}{sep}{enc}"), Vec::new(), Vec::new())
     };
     let resp = blockingHTTP("POST", &url, headers, body, Duration::from_secs(30))?;
     if resp.status != 200 {
@@ -475,9 +472,9 @@ impl<C: Send + Sync> IAM<C> {
     fn stsEndpoint(&self) -> String {
         let region = if self.Region != "" { self.Region.clone() } else { std::env::var("AWS_REGION").unwrap_or_default() };
         if region.starts_with("cn-") {
-            format!("https://sts.{}.amazonaws.com.cn", region)
+            format!("https://sts.{region}.amazonaws.com.cn")
         } else if region != "" {
-            format!("https://sts.{}.amazonaws.com", region)
+            format!("https://sts.{region}.amazonaws.com")
         } else {
             "https://sts.amazonaws.com".to_string()
         }
@@ -500,7 +497,7 @@ impl<C: Send + Sync> IAM<C> {
         let c = &self.Container;
         let rel = if c.CredentialsRelativeURI != "" { c.CredentialsRelativeURI.clone() } else { std::env::var("AWS_CONTAINER_CREDENTIALS_RELATIVE_URI").unwrap_or_default() };
         let full = if c.CredentialsFullURI != "" { c.CredentialsFullURI.clone() } else { std::env::var("AWS_CONTAINER_CREDENTIALS_FULL_URI").unwrap_or_default() };
-        let url = if rel != "" { format!("http://169.254.170.2{}", rel) } else { full };
+        let url = if rel != "" { format!("http://169.254.170.2{rel}") } else { full };
         let mut headers = Vec::new();
         let mut tok = if c.AuthorizationToken != "" { c.AuthorizationToken.clone() } else { std::env::var("AWS_CONTAINER_AUTHORIZATION_TOKEN").unwrap_or_default() };
         let tokFile = if c.AuthorizationTokenFile != "" { c.AuthorizationTokenFile.clone() } else { std::env::var("AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE").unwrap_or_default() };
@@ -521,11 +518,11 @@ impl<C: Send + Sync> IAM<C> {
         let endpoint = if self.Endpoint != "" { self.Endpoint.trim_end_matches('/').to_string() } else { "http://169.254.169.254".to_string() };
         // IMDSv2 token; fall back to IMDSv1 when unavailable.
         let mut hdrs: Vec<(String, String)> = Vec::new();
-        if let Ok(r) = blockingHTTP("PUT", &format!("{}/latest/api/token", endpoint), vec![("X-aws-ec2-metadata-token-ttl-seconds".to_string(), "21600".to_string())], Vec::new(), Duration::from_secs(5))
+        if let Ok(r) = blockingHTTP("PUT", &format!("{endpoint}/latest/api/token"), vec![("X-aws-ec2-metadata-token-ttl-seconds".to_string(), "21600".to_string())], Vec::new(), Duration::from_secs(5))
             && r.status == 200 {
                 hdrs.push(("X-aws-ec2-metadata-token".to_string(), String::from_utf8_lossy(&r.body).trim().to_string()));
             }
-        let list = blockingHTTP("GET", &format!("{}/latest/meta-data/iam/security-credentials/", endpoint), hdrs.clone(), Vec::new(), Duration::from_secs(10))?;
+        let list = blockingHTTP("GET", &format!("{endpoint}/latest/meta-data/iam/security-credentials/"), hdrs.clone(), Vec::new(), Duration::from_secs(10))?;
         if list.status != 200 {
             return Err(stsError(list.status, &list.body));
         }
@@ -533,7 +530,7 @@ impl<C: Send + Sync> IAM<C> {
         if role == "" {
             return Err(anyhow!("No IAM roles attached to this EC2 service"));
         }
-        let resp = blockingHTTP("GET", &format!("{}/latest/meta-data/iam/security-credentials/{}", endpoint, role), hdrs, Vec::new(), Duration::from_secs(10))?;
+        let resp = blockingHTTP("GET", &format!("{endpoint}/latest/meta-data/iam/security-credentials/{role}"), hdrs, Vec::new(), Duration::from_secs(10))?;
         if resp.status != 200 {
             return Err(stsError(resp.status, &resp.body));
         }

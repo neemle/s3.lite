@@ -94,7 +94,7 @@ pub(crate) fn paxRecord(key: &str, value: &str) -> Vec<u8> {
 pub(crate) fn pad512(out: &mut Vec<u8>, n: usize) {
     let rem = n % 512;
     if rem != 0 {
-        out.extend(std::iter::repeat(0u8).take(512 - rem));
+        out.extend(std::iter::repeat_n(0u8, 512 - rem));
     }
 }
 
@@ -159,9 +159,8 @@ pub(super) async fn putObjectsSnowball(client: &Client, bucketName: &str, opts: 
         let closeFn = obj.Close.take();
         drop(obj);
         let res: Result<()> = async {
-            let mut reader = match reader {
-                Some(r) => r,
-                None => return Err(errInvalidArgument("unsupported snowball object content type (set SnowballOptions::Resolver)")),
+            let Some(mut reader) = reader else {
+                return Err(errInvalidArgument("unsupported snowball object content type (set SnowballOptions::Resolver)"));
             };
             let mut data = vec![0u8; std::cmp::max(size, 0) as usize];
             let mut got = 0usize;
@@ -217,7 +216,7 @@ pub(super) async fn putObjectsSnowball(client: &Client, bucketName: &str, opts: 
         return Ok(());
     }
     // archive trailer: two zero blocks
-    tar.extend(std::iter::repeat(0u8).take(1024));
+    tar.extend(std::iter::repeat_n(0u8, 1024));
     let name = format!("snowball-{}.tar", uuid::Uuid::new_v4().simple());
     let size = tar.len() as i64;
     // the one reader type of the upload pipeline: the generic put code is instantiated once

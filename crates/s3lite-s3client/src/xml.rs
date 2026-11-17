@@ -73,7 +73,7 @@ pub fn parse(data: &[u8]) -> Result<Node, String> {
                 if let Some(top) = stack.last_mut() {
                     match crate::vendor::xmlref::ref_text(&r) {
                         Ok(s) => top.text.push_str(&s),
-                        Err(e) => return Err(format!("XML text error: {}", e)),
+                        Err(e) => return Err(format!("XML text error: {e}")),
                     }
                 }
             }

@@ -223,7 +223,7 @@ async fn multi_delete_failures_are_reported_for_every_key_of_the_batch() {
         drop(tx);
         let mut errs = client(&fake).RemoveObjects(&(), "bucket", rx, RemoveObjectsOptions::default());
         let got = errs.recv().await;
-        assert!(got.map(|g| g.ObjectName == "k").unwrap_or(false), "{}", what);
+        assert!(got.is_some_and(|g| g.ObjectName == "k"), "{}", what);
     }
     let cut = constant(Resp { truncate: true, ..Resp::xml(200, "<DeleteResult>") }).await;
     let (tx, rx) = mpsc::channel(1);

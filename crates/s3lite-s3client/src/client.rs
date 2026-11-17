@@ -1115,7 +1115,7 @@ pub(super) fn parseListResult(body: &[u8], bucket: &str, v2: bool) -> Result<Lis
         Name: root.text_of("Name"),
         Prefix: dec(root.text_of("Prefix")),
         Delimiter: dec(root.text_of("Delimiter")),
-        EncodingType: encoding.clone(),
+        EncodingType: encoding,
         IsTruncated: root.text_of("IsTruncated").trim() == "true",
         MaxKeys: root.text_of("MaxKeys").trim().parse().unwrap_or(0),
         ContinuationToken: root.text_of("ContinuationToken"),

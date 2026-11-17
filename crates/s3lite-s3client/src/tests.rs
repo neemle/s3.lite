@@ -230,7 +230,7 @@ fn presigning_over_https_and_virtual_host() {
     let u = c.presign("GET", &ReqMeta::new("bkt", "a b"), "us-east-1", &creds, 60);
     assert_eq!((u.Scheme.as_str(), u.Host.as_str(), u.Path.as_str()), ("https", "bkt.s3.amazonaws.com", "/a%20b"));
     assert!(u.RawQuery.contains("X-Amz-Security-Token=T"), "{}", u.RawQuery);
-    let v2 = credentials::Value { SignerType: credentials::SignatureV2, ..creds.clone() };
+    let v2 = credentials::Value { SignerType: credentials::SignatureV2, ..creds };
     let u = c.presign("GET", &ReqMeta::new("bkt", "o"), "us-east-1", &v2, 60);
     assert!(u.RawQuery.contains("AWSAccessKeyId=AK") && u.RawQuery.contains("Signature="), "{}", u.RawQuery);
     let anon = credentials::Value::default();

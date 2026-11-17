@@ -70,7 +70,7 @@ async fn s3_client_smoke() {
     )
     .expect("sts provider");
     let tmp = sts.Get().expect("AssumeRole");
-    assert!(tmp.AccessKeyID != "" && tmp.SecretAccessKey != "" && tmp.SessionToken != "", "temporary credentials: {:?}", tmp);
+    assert!(tmp.AccessKeyID != "" && tmp.SecretAccessKey != "" && tmp.SessionToken != "", "temporary credentials: {tmp:?}");
     let c2 = s3_client::New(&endpoint(), s3_client::Options::<()> { Creds: sts, ..Default::default() }).unwrap();
     assert!(c2.BucketExists(&ctx, &bucket).await.expect("exists with temp creds"));
     println!("sts assume role ok");
@@ -158,7 +158,7 @@ async fn s3_client_smoke() {
     assert_eq!(ci.ETag, ui_etag(&c, &bucket, "dir/small.bin").await);
 
     // ---- presign
-    let u = c.PresignedGetObject(&ctx, &bucket, "dir/small.bin", std::time::Duration::from_secs(60), &s3lite_urlkit::Values::default()).expect("presign");
+    let u = c.PresignedGetObject(&ctx, &bucket, "dir/small.bin", std::time::Duration::from_mins(1), &s3lite_urlkit::Values::default()).expect("presign");
     let body = reqwest::get(u.String()).await.expect("presigned get").bytes().await.unwrap();
     assert_eq!(body.to_vec(), small);
     println!("presign ok");
@@ -170,7 +170,7 @@ async fn s3_client_smoke() {
     assert_eq!(t.ToMap().get("k").map(std::string::String::as_str), Some("v"));
     c.RemoveObjectTagging(&ctx, &bucket, "dir/small.bin", Default::default()).await.expect("rm tags");
     // versioning on a bucket of its own (cleanup is best effort: removal of delete markers is a server matter)
-    let vb = format!("{}-ver", bucket);
+    let vb = format!("{bucket}-ver");
     c.MakeBucket(&ctx, &vb, s3_client::MakeBucketOptions::default()).await.expect("make versioned bucket");
     c.EnableVersioning(&ctx, &vb).await.expect("enable versioning");
     assert!(c.GetBucketVersioning(&ctx, &vb).await.expect("get versioning").Enabled());
@@ -204,8 +204,8 @@ async fn s3_client_smoke() {
         .PutObjectFanOut(&ctx, &bucket, rd(b"fan-out-data".to_vec()), vec![s3_client::PutObjectFanOutEntry { Key: "fan/1".into(), ..Default::default() }, s3_client::PutObjectFanOutEntry { Key: "fan/2".into(), ContentType: "text/plain".into(), ..Default::default() }])
         .await
         .expect("fan out");
-    assert_eq!(fan.len(), 2, "{:?}", fan);
-    assert!(fan.iter().all(|f| f.Error == ""), "{:?}", fan);
+    assert_eq!(fan.len(), 2, "{fan:?}");
+    assert!(fan.iter().all(|f| f.Error == ""), "{fan:?}");
     assert_eq!(c.StatObject(&ctx, &bucket, "fan/2", Default::default()).await.expect("fan/2").Size, 12);
     println!("fan-out ok");
     for k in ["snow/a.txt", "snow/dir/b.txt", "fan/1", "fan/2"] {

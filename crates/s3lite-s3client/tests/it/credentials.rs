@@ -40,8 +40,7 @@ fn clear_env() {
 
 fn sts_body(root: &str) -> String {
     format!(
-        "<{0}Response><{0}Result><Credentials><AccessKeyId>STSAK</AccessKeyId><SecretAccessKey>STSSK</SecretAccessKey><SessionToken>STSTOK</SessionToken><Expiration>2099-01-01T00:00:00Z</Expiration></Credentials></{0}Result></{0}Response>",
-        root
+        "<{root}Response><{root}Result><Credentials><AccessKeyId>STSAK</AccessKeyId><SecretAccessKey>STSSK</SecretAccessKey><SessionToken>STSTOK</SessionToken><Expiration>2099-01-01T00:00:00Z</Expiration></Credentials></{root}Result></{root}Response>"
     )
 }
 
@@ -79,7 +78,7 @@ fn static_credentials_are_cached_and_anonymous_without_keys() {
     assert_eq!(none.Get().unwrap(), Value::default());
     none.Expire();
     assert!(!none.IsExpired());
-    assert_eq!(format!("{:?}", c), "Credentials{..}");
+    assert_eq!(format!("{c:?}"), "Credentials{..}");
 }
 
 struct Counting {
@@ -92,9 +91,9 @@ impl Provider for Counting {
     fn Retrieve(&self) -> anyhow::Result<Value> {
         let n = self.calls.fetch_add(1, Ordering::SeqCst) + 1;
         if self.fail_from > 0 && n >= self.fail_from {
-            return Err(anyhow::anyhow!("retrieve failed on call {}", n));
+            return Err(anyhow::anyhow!("retrieve failed on call {n}"));
         }
-        Ok(Value { AccessKeyID: format!("AK{}", n), SecretAccessKey: "SK".into(), ..Default::default() })
+        Ok(Value { AccessKeyID: format!("AK{n}"), SecretAccessKey: "SK".into(), ..Default::default() })
     }
 
     fn IsExpired(&self) -> bool {
@@ -186,7 +185,7 @@ fn expiry_window_scales_the_remaining_lifetime() {
     e.SetExpiration(now - chrono::Duration::hours(1), 0.8);
     assert!(e.IsExpired());
     assert!(!copy.IsExpired(), "clone is independent");
-    let _ = format!("{:?}", copy);
+    let _ = format!("{copy:?}");
 }
 
 fn assume_role_opts() -> STSAssumeRoleOptions {
@@ -216,7 +215,7 @@ async fn assume_role_posts_a_signed_form_and_parses_credentials() {
     assert!(auth.starts_with("AWS4-HMAC-SHA256 Credential=AK/") && auth.contains("/eu-west-1/sts/aws4_request"), "{}", auth);
     let body = r.body_str();
     for part in ["Action=AssumeRole", "Version=2011-06-15", "DurationSeconds=900", "Policy=%7B%7D", "RoleArn=arn%3Arole", "RoleSessionName=sess", "ExternalId=ext"] {
-        assert!(body.contains(part), "{} in {}", part, body);
+        assert!(body.contains(part), "{part} in {body}");
     }
     // defaults: no optional fields, default duration and region
     let c = NewSTSAssumeRole(&endpoint, STSAssumeRoleOptions { AccessKey: "AK".into(), SecretKey: "SK".into(), ..Default::default() }).unwrap();
@@ -242,14 +241,14 @@ async fn sts_errors_are_decoded_into_error_responses() {
     })
     .await;
     let base = format!("http://{}", fake.host());
-    let c = NewSTSAssumeRole(&format!("{}/?n=xml", base), assume_role_opts()).unwrap();
+    let c = NewSTSAssumeRole(&format!("{base}/?n=xml"), assume_role_opts()).unwrap();
     let e = c.Get().unwrap_err();
     let er = s3lite_errkit::find::<_, ErrorResponse>(&e).expect("ErrorResponse");
     assert_eq!((er.Code.as_str(), er.Message.as_str(), er.RequestID.as_str(), er.StatusCode), ("AccessDenied", "nope", "R9", 403));
     assert_eq!(er.to_string(), "nope");
-    let c = NewSTSAssumeRole(&format!("{}/?n=bare", base), assume_role_opts()).unwrap();
+    let c = NewSTSAssumeRole(&format!("{base}/?n=bare"), assume_role_opts()).unwrap();
     assert_eq!(s3lite_errkit::find::<_, ErrorResponse>(&c.Get().unwrap_err()).unwrap().Code, "Bare");
-    let c = NewSTSAssumeRole(&format!("{}/?n=other", base), assume_role_opts()).unwrap();
+    let c = NewSTSAssumeRole(&format!("{base}/?n=other"), assume_role_opts()).unwrap();
     let e = c.Get().unwrap_err();
     let er = s3lite_errkit::find::<_, ErrorResponse>(&e).unwrap();
     assert_eq!((er.Code.as_str(), er.Message.as_str()), ("500", "plain failure"));
@@ -457,7 +456,7 @@ async fn iam_web_identity_file_errors_are_reported() {
             EKSIdentity: EKSIdentity { TokenFile: tok.to_string_lossy().to_string(), RoleARN: "arn:role".into(), RoleSessionName: String::new() },
             ..Default::default()
         };
-        assert!(New(Box::new(p)).Get().is_err(), "region {:?}", region);
+        assert!(New(Box::new(p)).Get().is_err(), "region {region:?}");
     }
     // FIXME: Audit that the environment access only happens in single-threaded code.
     unsafe { std::env::set_var("AWS_REGION", "invalid.test") };

@@ -188,7 +188,7 @@ pub fn PreSignV4(req: &SignRequest, accessKeyID: &str, secretAccessKey: &str, se
     r.query.push(("X-Amz-Credential".into(), credential));
     r.query.push(("X-Amz-Date".into(), t.format(iso8601DateFormat).to_string()));
     r.query.push(("X-Amz-Expires".into(), expires.to_string()));
-    r.query.push(("X-Amz-SignedHeaders".into(), signedHeaders.clone()));
+    r.query.push(("X-Amz-SignedHeaders".into(), signedHeaders));
     if !sessionToken.is_empty() {
         r.query.push(("X-Amz-Security-Token".into(), sessionToken.into()));
     }

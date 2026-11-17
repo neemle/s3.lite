@@ -298,13 +298,13 @@ pub(super) fn stringSetFromValue(v: serde_json::Value) -> Result<StringSet> {
             for e in a {
                 match e {
                     serde_json::Value::String(s) => set.Add(s),
-                    other => return Err(anyhow!("json: cannot unmarshal {} into Go value of type string", other)),
+                    other => return Err(anyhow!("json: cannot unmarshal {other} into Go value of type string")),
                 }
             }
             Ok(set)
         }
         serde_json::Value::Null => Ok(NewStringSet()),
-        other => Err(anyhow!("json: cannot unmarshal {} into Go value of type set.StringSet", other)),
+        other => Err(anyhow!("json: cannot unmarshal {other} into Go value of type set.StringSet")),
     }
 }
 

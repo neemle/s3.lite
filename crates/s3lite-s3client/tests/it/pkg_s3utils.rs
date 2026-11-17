@@ -73,7 +73,7 @@ fn bucket_name_rules() {
         ("a-.b", "Bucket name contains invalid characters"),
     ];
     for (name, msg) in cases {
-        assert_eq!(CheckValidBucketName(name).unwrap_err().to_string(), msg, "{:?}", name);
+        assert_eq!(CheckValidBucketName(name).unwrap_err().to_string(), msg, "{name:?}");
         assert!(!IsValidBucketName(name));
     }
     assert_eq!(CheckValidBucketName(&"a".repeat(64)).unwrap_err().to_string(), "Bucket name cannot be longer than 63 characters");

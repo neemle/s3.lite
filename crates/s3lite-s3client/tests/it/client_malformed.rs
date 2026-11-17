@@ -39,13 +39,13 @@ async fn lifecycle_headers_are_read_piece_by_piece() {
         let fake = constant(Resp::ok().header("Content-Length", "1").header("x-amz-expiration", expiration).header("x-amz-restore", "ongoing-request=\"true\"")).await;
         let c = client(&fake);
         let i = c.StatObject(&(), "bucket", "o", GetObjectOptions::default()).await.unwrap();
-        assert_eq!(i.ExpirationRuleID, rule, "{}", expiration);
+        assert_eq!(i.ExpirationRuleID, rule, "{expiration}");
         assert_eq!(i.Expiration.is_zero(), date_zero);
         let r = i.Restore.unwrap();
         assert!(r.OngoingRestore && r.ExpiryTime.is_zero());
         // the same header on an upload response
         let up = client(&fake).PutObject(&(), "bucket", "o", rd(b"x".to_vec()), 1, PutObjectOptions::default()).await.unwrap();
-        assert_eq!(up.ExpirationRuleID, rule, "{}", expiration);
+        assert_eq!(up.ExpirationRuleID, rule, "{expiration}");
     }
     let restore = constant(Resp::ok().header("Content-Length", "1").header("x-amz-restore", "ongoing-request=\"false\", expiry-date=\"nope")).await;
     let i = client(&restore).StatObject(&(), "bucket", "o", GetObjectOptions::default()).await.unwrap();
