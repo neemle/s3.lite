@@ -73,9 +73,8 @@ impl SigningMethod for SigningMethodRSA {
             return Err(anyhow::Error::new(ErrInvalidKeyType));
         };
         // Create hasher
-        let scheme = match pkcs1v15Scheme(self.Hash) {
-            Some(s) => s,
-            None => return Err(anyhow::Error::new(ErrHashUnavailable)),
+        let Some(scheme) = pkcs1v15Scheme(self.Hash) else {
+            return Err(anyhow::Error::new(ErrHashUnavailable));
         };
         let hashed = digest_of(self.Hash, signingString.as_bytes())?;
         // Verify the signature
@@ -86,13 +85,11 @@ impl SigningMethod for SigningMethodRSA {
     }
 
     fn Sign(&self, signingString: &str, key: &dyn Any) -> Result<String> {
-        let privkey = match key.downcast_ref::<rsa::RsaPrivateKey>() {
-            Some(k) => k,
-            None => return Err(anyhow::Error::new(ErrInvalidKey)),
+        let Some(privkey) = key.downcast_ref::<rsa::RsaPrivateKey>() else {
+            return Err(anyhow::Error::new(ErrInvalidKey));
         };
-        let scheme = match pkcs1v15Scheme(self.Hash) {
-            Some(s) => s,
-            None => return Err(anyhow::Error::new(ErrHashUnavailable)),
+        let Some(scheme) = pkcs1v15Scheme(self.Hash) else {
+            return Err(anyhow::Error::new(ErrHashUnavailable));
         };
         let hashed = digest_of(self.Hash, signingString.as_bytes())?;
         let sigBytes = privkey.sign(scheme, &hashed).map_err(|e| anyhow!("{}", e))?;
@@ -285,9 +282,8 @@ impl SigningMethod for SigningMethodECDSA {
 
     fn Sign(&self, signingString: &str, key: &dyn Any) -> Result<String> {
         use p256::ecdsa::signature::hazmat::PrehashSigner;
-        let ecdsaKey = match key.downcast_ref::<EcdsaPrivateKey>() {
-            Some(k) => k,
-            None => return Err(anyhow::Error::new(ErrInvalidKeyType)),
+        let Some(ecdsaKey) = key.downcast_ref::<EcdsaPrivateKey>() else {
+            return Err(anyhow::Error::new(ErrInvalidKeyType));
         };
         let hashed = digest_of(self.Hash, signingString.as_bytes())?;
         refuse_short_digest(ecdsaKey, &hashed)?;
@@ -359,9 +355,8 @@ impl SigningMethod for SigningMethodEd25519 {
 
     fn Sign(&self, signingString: &str, key: &dyn Any) -> Result<String> {
         use ed25519_dalek::Signer;
-        let sk = match key.downcast_ref::<ed25519_dalek::SigningKey>() {
-            Some(k) => k,
-            None => return Err(anyhow::Error::new(ErrInvalidKeyType)),
+        let Some(sk) = key.downcast_ref::<ed25519_dalek::SigningKey>() else {
+            return Err(anyhow::Error::new(ErrInvalidKeyType));
         };
         Ok(EncodeSegment(&sk.sign(signingString.as_bytes()).to_bytes()))
     }
@@ -428,26 +423,17 @@ pub trait MapClaimsExt {
 impl MapClaimsExt for MapClaims {
     // VerifyExpiresAt compares the exp claim against cmp (cmp <= exp).
     fn VerifyExpiresAt(&self, cmp: i64, req: bool) -> bool {
-        match self.get("exp").and_then(numberOf) {
-            Some(exp) => cmp as f64 <= exp,
-            None => !req,
-        }
+        self.get("exp").and_then(numberOf).map_or(!req, |exp| cmp as f64 <= exp)
     }
 
     // VerifyIssuedAt compares the iat claim against cmp (cmp >= iat).
     fn VerifyIssuedAt(&self, cmp: i64, req: bool) -> bool {
-        match self.get("iat").and_then(numberOf) {
-            Some(iat) => cmp as f64 >= iat,
-            None => !req,
-        }
+        self.get("iat").and_then(numberOf).map_or(!req, |iat| cmp as f64 >= iat)
     }
 
     // VerifyNotBefore compares the nbf claim against cmp (cmp >= nbf).
     fn VerifyNotBefore(&self, cmp: i64, req: bool) -> bool {
-        match self.get("nbf").and_then(numberOf) {
-            Some(nbf) => cmp as f64 >= nbf,
-            None => !req,
-        }
+        self.get("nbf").and_then(numberOf).map_or(!req, |nbf| cmp as f64 >= nbf)
     }
 
     fn VerifyAudience(&self, cmp: &str, req: bool) -> bool {
@@ -609,22 +595,13 @@ impl RegisteredClaims {
         self.Audience.0.iter().any(|a| a == cmp)
     }
     pub fn VerifyExpiresAt(&self, cmp: Timestamp, req: bool) -> bool {
-        match self.ExpiresAt {
-            Some(e) => cmp < e.0,
-            None => !req,
-        }
+        self.ExpiresAt.map_or(!req, |e| cmp < e.0)
     }
     pub fn VerifyIssuedAt(&self, cmp: Timestamp, req: bool) -> bool {
-        match self.IssuedAt {
-            Some(e) => cmp >= e.0,
-            None => !req,
-        }
+        self.IssuedAt.map_or(!req, |e| cmp >= e.0)
     }
     pub fn VerifyNotBefore(&self, cmp: Timestamp, req: bool) -> bool {
-        match self.NotBefore {
-            Some(e) => cmp >= e.0,
-            None => !req,
-        }
+        self.NotBefore.map_or(!req, |e| cmp >= e.0)
     }
     pub fn VerifyIssuer(&self, cmp: &str, req: bool) -> bool {
         if self.Issuer == "" {

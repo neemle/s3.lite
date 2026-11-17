@@ -1,5 +1,8 @@
 //! Integration tests of s3lite-auth: public contract only (`s3lite_auth::{auth, jwt, jwt_v4}`).
-#![allow(clippy::cognitive_complexity)] // assertion tables: every assert! macro counts as a branch
+#![expect(
+    clippy::cognitive_complexity,
+    reason = "assertion tables: every assert! macro counts as a branch"
+)]
 mod common;
 mod credentials;
 mod go_session_tokens;

@@ -186,9 +186,8 @@ pub mod jsonparser {
         F: FnMut(&[u8], &[u8], ValueType, usize) -> Result<()>,
     {
         let v: serde_json::Value = serde_json::from_slice(data)?;
-        let m = match v {
-            serde_json::Value::Object(m) => m,
-            _ => bail!("Value is not an object"),
+        let serde_json::Value::Object(m) = v else {
+            bail!("Value is not an object")
         };
         for (k, val) in m.iter() {
             let t = vtype(val);

@@ -335,7 +335,7 @@ impl Parser {
             return Ok(());
         }
         let alg = token.Method.as_ref().map(|m| m.Alg()).unwrap_or_default();
-        if self.ValidMethods.iter().any(|m| *m == alg) {
+        if self.ValidMethods.contains(&alg) {
             return Ok(());
         }
         Err(vErr(

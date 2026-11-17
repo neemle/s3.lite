@@ -75,10 +75,7 @@ impl MapClaims {
     // GetAccessKey will return the access key.
     // If nil an empty string will be returned.
     pub fn GetAccessKey(c: Option<&MapClaims>) -> String {
-        let c = match c {
-            None => return String::new(),
-            Some(c) => c,
-        };
+        let Some(c) = c else { return String::new() };
         c.AccessKey.clone()
     }
 }

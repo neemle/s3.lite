@@ -42,10 +42,7 @@ pub fn CreateNewCredentialsWithMetadata(
         return Ok(cred);
     }
 
-    let expiry = ExpToInt64(match m.get("exp") {
-        Some(v) => ExpAny::from(v),
-        None => ExpAny::Nil,
-    })?;
+    let expiry = ExpToInt64(m.get("exp").map_or(ExpAny::Nil, |v| ExpAny::from(v)))?;
     cred.Expiration = expiration_time(expiry)?;
 
     cred.SessionToken = JWTSignWithAccessKey(&cred.AccessKey, m, tokenSecret)?;
@@ -56,10 +53,10 @@ pub fn CreateNewCredentialsWithMetadata(
 /// expiration_time - the instant of a Unix expiry; one beyond the calendar range is not representable (Go's
 /// time.Unix would wrap) and rejected.
 fn expiration_time(expiry: i64) -> Result<Timestamp> {
-    match Utc.timestamp_opt(expiry, 0).single() {
-        Some(t) => Ok(Timestamp(t)),
-        None => Err(anyhow!("invalid token expiry")),
-    }
+    Utc.timestamp_opt(expiry, 0)
+        .single()
+        .map(Timestamp)
+        .ok_or_else(|| anyhow!("invalid token expiry"))
 }
 
 /// JWTSignWithAccessKey - generates a session token.

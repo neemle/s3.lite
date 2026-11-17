@@ -304,7 +304,7 @@ fn malformed_tokens_are_flagged() {
     let sig = good.rsplit_once('.').unwrap().1;
     let h = b64(br#"{"alg":"HS256"}"#);
     let cases: Vec<String> = vec![
-        "".into(),
+        String::new(),
         "a.b".into(),
         "a.b.c.d".into(),
         format!("!!!.{}.{sig}", b64(b"{}")),

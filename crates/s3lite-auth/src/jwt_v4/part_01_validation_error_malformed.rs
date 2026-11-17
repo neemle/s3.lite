@@ -390,9 +390,8 @@ impl SigningMethodHMAC {
 
 impl SigningMethod for SigningMethodHMAC {
     fn Verify(&self, signingString: &str, signature: &str, key: &dyn Any) -> Result<()> {
-        let keyBytes = match hmacKey(key) {
-            Some(k) => k,
-            None => return Err(anyhow::Error::new(ErrInvalidKeyType)),
+        let Some(keyBytes) = hmacKey(key) else {
+            return Err(anyhow::Error::new(ErrInvalidKeyType));
         };
         // Decode signature, for comparison
         let sig = DecodeSegment(signature)?;
@@ -410,9 +409,8 @@ impl SigningMethod for SigningMethodHMAC {
     }
 
     fn Sign(&self, signingString: &str, key: &dyn Any) -> Result<String> {
-        let keyBytes = match hmacKey(key) {
-            Some(k) => k,
-            None => return Err(anyhow::Error::new(ErrInvalidKeyType)),
+        let Some(keyBytes) = hmacKey(key) else {
+            return Err(anyhow::Error::new(ErrInvalidKeyType));
         };
         if !self.Hash.Available() {
             return Err(anyhow::Error::new(ErrHashUnavailable));

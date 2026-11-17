@@ -340,7 +340,7 @@ pub fn GenerateSecretKey(mut length: isize, random: Option<&mut dyn Read>) -> Re
 
     use base64::Engine;
     let s = base64::engine::general_purpose::STANDARD_NO_PAD.encode(&key);
-    Ok(s.replace("/", "+"))
+    Ok(s.replace('/', "+"))
 }
 
 /// crypto/rand.Reader
