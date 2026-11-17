@@ -200,7 +200,7 @@ mod tests {
 
     #[test]
     fn fq_name_skips_empty_parts() {
-        assert_eq!(fq_name("minio", "", "up"), "minio_up");
+        assert_eq!(fq_name("srv", "", "up"), "srv_up");
         assert_eq!(fq_name("", "", "go_info"), "go_info");
         assert_eq!(fq_name("a", "b", "c"), "a_b_c");
     }
