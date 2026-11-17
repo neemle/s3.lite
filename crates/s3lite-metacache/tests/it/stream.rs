@@ -6,6 +6,10 @@ use s3lite_metacache::cmd::*;
 use s3lite_testkit::catch_panic;
 use std::sync::Arc;
 
+fn filter(inclDeleted: bool, inclDirs: bool, inclVersions: bool, prefix: &str) -> ReadFilter<'_> {
+    ReadFilter { inclDeleted, inclDirs, inclVersions, prefix }
+}
+
 fn s2_of(raw: &[u8]) -> Vec<u8> {
     // its own thread and runtime: callable from sync and from async tests alike
     let raw = raw.to_vec();
@@ -313,32 +317,32 @@ async fn read_n_returns_the_requested_count_with_the_requested_kinds() {
     let entries = || vec![dir("a/"), live("b"), deleted("c"), live("d"), live("e")];
     let bytes = write_stream(entries()).await;
 
-    let (res, err) = reader(bytes.clone()).readN(2, true, true, false, "");
+    let (res, err) = reader(bytes.clone()).readN(2, filter(true, true, false, ""));
     assert!(err.is_none());
     assert_eq!(names(&res.o), ["a/", "b"], "directories included");
 
-    let (res, err) = reader(bytes.clone()).readN(10, false, false, false, "");
+    let (res, err) = reader(bytes.clone()).readN(10, filter(false, false, false, ""));
     assert!(is_eof(&err.unwrap()), "fewer than requested: EOF accompanies the entries");
     assert_eq!(names(&res.o), ["b", "d", "e"], "no directories, no delete markers");
 
-    let (res, _) = reader(bytes.clone()).readN(10, true, false, false, "");
+    let (res, _) = reader(bytes.clone()).readN(10, filter(true, false, false, ""));
     assert_eq!(names(&res.o), ["b", "c", "d", "e"], "delete markers included");
 
-    let (res, err) = reader(bytes.clone()).readN(-1, true, true, true, "");
+    let (res, err) = reader(bytes.clone()).readN(-1, filter(true, true, true, ""));
     assert!(err.is_some());
     assert_eq!(res.len(), 5, "n < 0 reads everything");
 
-    let (res, err) = reader(bytes).readN(0, true, true, true, "");
+    let (res, err) = reader(bytes).readN(0, filter(true, true, true, ""));
     assert!(err.is_none() && res.len() == 0, "zero entries requested");
 }
 
 #[tokio::test]
 async fn read_n_with_a_prefix_stops_at_the_end_of_the_prefix_range() {
     let bytes = write_stream(vec![live("a1"), live("b1"), live("b2"), live("c1")]).await;
-    let (res, err) = reader(bytes.clone()).readN(10, true, true, true, "b");
+    let (res, err) = reader(bytes.clone()).readN(10, filter(true, true, true, "b"));
     assert_eq!(names(&res.o), ["b1", "b2"]);
     assert!(is_eof(&err.unwrap()), "the prefix range is exhausted");
-    let (res, err) = reader(bytes).readN(10, true, true, true, "zz");
+    let (res, err) = reader(bytes).readN(10, filter(true, true, true, "zz"));
     assert!(res.len() == 0 && err.is_some());
 }
 

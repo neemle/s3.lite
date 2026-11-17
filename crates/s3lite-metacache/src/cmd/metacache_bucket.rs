@@ -116,56 +116,37 @@ impl bucketMetacache {
 
     // cleanup removes redundant and outdated entries.
     pub async fn cleanup(&self) {
-        // Entries to remove.
-        let mut remove: HashSet<String> = HashSet::new();
-
         // Test on a copy
         // cleanup is the only one deleting caches.
         let (caches, _) = self.cloneCaches();
 
-        for (id, cache) in caches.iter() {
-            if !cache.worthKeeping() {
-                self.debugf(format!("cache {id} not worth keeping"));
-                remove.insert(id.clone());
-                continue;
-            }
-            if &cache.id != id {
-                logger::Info("cache ID mismatch %s != %s", &[id, &cache.id]);
-                remove.insert(id.clone());
-                continue;
-            }
-            if cache.bucket != self.bucket {
-                logger::Info("cache bucket mismatch %s != %s", &[&self.bucket, &cache.bucket]);
-                remove.insert(id.clone());
-                continue;
-            }
-        }
+        // Entries to remove.
+        let stale = caches.iter().filter(|(id, cache)| self.isStale(id, cache));
+        let mut remove: HashSet<String> = stale.map(|(id, _)| id.clone()).collect();
 
         // If above limit, remove the caches with the oldest handout time.
-        if (caches.len() - remove.len()) as i64 > metacacheMaxEntries as i64 {
-            let mut remainCaches: Vec<metacache> = Vec::with_capacity(caches.len() - remove.len());
-            for (id, cache) in caches.iter() {
-                if remove.contains(id) {
-                    continue;
-                }
-                remainCaches.push(cache.clone());
-            }
-            if remainCaches.len() as i64 > metacacheMaxEntries as i64 {
-                // Sort oldest last...
-                remainCaches.sort_by_key(|a| a.lastHandout);
-                // Keep first metacacheMaxEntries...
-                for cache in remainCaches[metacacheMaxEntries as usize..].iter() {
-                    // time.Since(cache.lastHandout) > metacacheMaxClientWait
-                    if (Timestamp::now() - cache.lastHandout).to_std().unwrap_or_default() > metacacheMaxClientWait {
-                        remove.insert(cache.id.clone());
-                    }
-                }
-            }
-        }
+        removeOverflowingCaches(&caches, &mut remove);
 
         for id in remove.iter() {
             self.deleteCache(id).await;
         }
+    }
+
+    // isStale reports whether the cache stored under `id` is outdated or does not belong here.
+    fn isStale(&self, id: &String, cache: &metacache) -> bool {
+        if !cache.worthKeeping() {
+            self.debugf(format!("cache {id} not worth keeping"));
+            return true;
+        }
+        if &cache.id != id {
+            logger::Info("cache ID mismatch %s != %s", &[id, &cache.id]);
+            return true;
+        }
+        if cache.bucket != self.bucket {
+            logger::Info("cache bucket mismatch %s != %s", &[&self.bucket, &cache.bucket]);
+            return true;
+        }
+        false
     }
 
     // updateCacheEntry will update a cache.
@@ -227,26 +208,45 @@ impl bucketMetacache {
 
     // deleteCache will delete a specific cache and all files related to it across the cluster.
     pub async fn deleteCache(&self, id: &str) {
-        let c = {
-            let mut g = self.mu.write();
-            let c = g.caches.get(id).cloned();
-            if let Some(c) = &c {
-                // Delete from root map.
-                let mut list = g.cachesRoot.get(&c.root).cloned().unwrap_or_default();
-                for i in 0..list.len() {
-                    if id == list[i] {
-                        list.remove(i);
-                        break;
-                    }
-                }
-                g.cachesRoot.insert(c.root.clone(), list);
-                g.caches.remove(id);
-                g.updated = true;
-            }
-            c
-        };
+        let c = self.unregisterCache(id);
         if let Some(c) = c {
             c.delete(&Ctx::background(), &*self.host).await;
+        }
+    }
+
+    // unregisterCache removes the cache from the index and returns it.
+    fn unregisterCache(&self, id: &str) -> Option<metacache> {
+        let mut g = self.mu.write();
+        let c = g.caches.get(id).cloned()?;
+        // Delete from root map.
+        let mut list = g.cachesRoot.get(&c.root).cloned().unwrap_or_default();
+        if let Some(pos) = list.iter().position(|cached| cached.as_str() == id) {
+            list.remove(pos);
+        }
+        g.cachesRoot.insert(c.root.clone(), list);
+        g.caches.remove(id);
+        g.updated = true;
+        Some(c)
+    }
+}
+
+// removeOverflowingCaches adds the caches that are above the limit and were not handed out for too long to `remove`.
+fn removeOverflowingCaches(caches: &HashMap<String, metacache>, remove: &mut HashSet<String>) {
+    if (caches.len() - remove.len()) as i64 <= metacacheMaxEntries as i64 {
+        return;
+    }
+    let mut remainCaches: Vec<&metacache> = Vec::with_capacity(caches.len() - remove.len());
+    remainCaches.extend(caches.iter().filter(|(id, _)| !remove.contains(*id)).map(|(_, cache)| cache));
+    if remainCaches.len() as i64 <= metacacheMaxEntries as i64 {
+        return;
+    }
+    // Sort oldest last...
+    remainCaches.sort_by_key(|a| a.lastHandout);
+    // Keep first metacacheMaxEntries...
+    for cache in remainCaches[metacacheMaxEntries as usize..].iter() {
+        // time.Since(cache.lastHandout) > metacacheMaxClientWait
+        if (Timestamp::now() - cache.lastHandout).to_std().unwrap_or_default() > metacacheMaxClientWait {
+            remove.insert(cache.id.clone());
         }
     }
 }

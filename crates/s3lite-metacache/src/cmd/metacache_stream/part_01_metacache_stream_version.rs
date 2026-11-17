@@ -49,6 +49,11 @@ pub(super) fn mcs_isEOF(e: &Error) -> bool {
     s3lite_errkit::is_stream_end(e)
 }
 
+// mcs_eofToUnexpected turns io.EOF in the middle of an entry into io.ErrUnexpectedEOF.
+pub(super) fn mcs_eofToUnexpected(e: Error) -> Error {
+    if mcs_isEOF(&e) { mcs_unexpectedEOF() } else { e }
+}
+
 pub(super) fn mcs_ioErr(e: &std::io::Error) -> Error {
     if e.kind() == std::io::ErrorKind::UnexpectedEof {
         mcs_eof()
@@ -158,6 +163,34 @@ impl metacacheWriterInner {
     pub async fn Flush(&mut self) -> Result<()> {
         self.drain().await
     }
+
+    // endStream writes the end of stream marker and flushes.
+    async fn endStream(&mut self) -> Result<()> {
+        self.WriteBool(false).await?;
+        self.Flush().await
+    }
+
+    // closeEncoder closes the s2 writer and forwards what is left to the output.
+    // Returns the first error of closing, draining and flushing the output.
+    async fn closeEncoder(&mut self) -> Option<Error> {
+        let mut enc = self.enc.take()?;
+        let cerr = enc.Close().await.err();
+        let derr = self.drain().await.err();
+        let ferr: Option<Error> = self.out.flush().await.err().map(Into::into);
+        cerr.or(derr).or(ferr)
+    }
+
+    // writeEntry writes one entry of the stream and gives its metadata back to the pool when it is reusable.
+    async fn writeEntry(&mut self, o: metaCacheEntry, reuseBlocks: bool) -> Result<()> {
+        // Indicate EOS
+        self.WriteBool(true).await?;
+        self.WriteString(&o.name).await?;
+        let err = self.WriteBytes(&o.metadata).await;
+        if reuseBlocks || o.reusable {
+            metaDataPoolPut(o.metadata);
+        }
+        err
+    }
 }
 
 // metacacheWriter provides a serializer of metacache objects.
@@ -215,39 +248,33 @@ impl metacacheWriter {
     pub(super) async fn run_closer(&mut self) -> Result<()> {
         let Some(mw) = self.mw.clone() else { return Ok(()) };
         let mut g = mw.lock().await;
-        let mut err: Option<Error> = None;
         let se = self.streamErr.lock().unwrap().take();
-        if let Some(se) = se {
-            err = Some(se);
-        } else {
-            match g.WriteBool(false).await { Err(e) => {
-                err = Some(e);
-            } _ => { if let Err(e) = g.Flush().await {
-                err = Some(e);
-            }}}
-        }
+        let err = match se {
+            Some(se) => Some(se),
+            None => g.endStream().await.err(),
+        };
         // defer: cerr := s2w.Close()
-        let mut cerr: Option<Error> = None;
-        if let Some(mut enc) = g.enc.take() {
-            if let Err(e) = enc.Close().await {
-                cerr = Some(e);
-            }
-            if let Err(e) = g.drain().await
-                && cerr.is_none() {
-                    cerr = Some(e);
-                }
-            if let Err(e) = g.out.flush().await
-                && cerr.is_none() {
-                    cerr = Some(e.into());
-                }
-        }
-        if err.is_none() && cerr.is_some() {
-            err = cerr;
-        }
-        match err {
+        let cerr = g.closeEncoder().await;
+        match err.or(cerr) {
             Some(e) => Err(e),
             None => Ok(()),
         }
+    }
+
+    // createWriter creates the writer if that did not happen yet.
+    async fn createWriter(&mut self) -> Result<()> {
+        if self.creator.is_none() {
+            return Ok(());
+        }
+        let err = self.run_creator().await;
+        self.creator = None;
+        if let Err(err) = err {
+            return Err(anyhow!("metacacheWriter: unable to create writer: {err}"));
+        }
+        if self.mw.is_none() {
+            return Err(anyhow!("metacacheWriter: writer not initialized"));
+        }
+        Ok(())
     }
 
     // write one or more objects to the stream in order.
@@ -257,16 +284,7 @@ impl metacacheWriter {
         if objs.is_empty() {
             return Ok(());
         }
-        if self.creator.is_some() {
-            let err = self.run_creator().await;
-            self.creator = None;
-            if let Err(err) = err {
-                return Err(anyhow!("metacacheWriter: unable to create writer: {err}"));
-            }
-            if self.mw.is_none() {
-                return Err(anyhow!("metacacheWriter: writer not initialized"));
-            }
-        }
+        self.createWriter().await?;
         let mw = self.mw.clone().unwrap();
         let mut g = mw.lock().await;
         for o in objs {
@@ -276,13 +294,7 @@ impl metacacheWriter {
             if o.name.is_empty() {
                 return Err(anyhow!("metacacheWriter: no name provided"));
             }
-            // Indicate EOS
-            g.WriteBool(true).await?;
-            g.WriteString(&o.name).await?;
-            g.WriteBytes(&o.metadata).await?;
-            if self.reuseBlocks || o.reusable {
-                metaDataPoolPut(o.metadata);
-            }
+            g.writeEntry(o, self.reuseBlocks).await?;
         }
 
         Ok(())
@@ -292,49 +304,12 @@ impl metacacheWriter {
     // The returned channel should be closed when done.
     // Any error is reported when closing the metacacheWriter.
     pub async fn stream(&mut self) -> Result<Sender<metaCacheEntry>> {
-        if self.creator.is_some() {
-            let err = self.run_creator().await;
-            self.creator = None;
-            if let Err(err) = err {
-                return Err(anyhow!("metacacheWriter: unable to create writer: {err}"));
-            }
-            if self.mw.is_none() {
-                return Err(anyhow!("metacacheWriter: writer not initialized"));
-            }
-        }
-        let (objs, mut rx) = tokio::sync::mpsc::channel::<metaCacheEntry>(100);
+        self.createWriter().await?;
+        let (objs, rx) = tokio::sync::mpsc::channel::<metaCacheEntry>(100);
         *self.streamErr.lock().unwrap() = None;
         let mw = self.mw.clone().unwrap();
         let streamErr = self.streamErr.clone();
-        let reuseBlocks = self.reuseBlocks;
-        self.streamWg = Some(tokio::spawn(async move {
-            while let Some(o) = rx.recv().await {
-                if o.listingSet.is_some() && streamErr.lock().unwrap().is_none() {
-                    *streamErr.lock().unwrap() = Some(anyhow!("metacacheWriter: unresolved listing entry"));
-                }
-                if o.name.is_empty() || streamErr.lock().unwrap().is_some() {
-                    continue;
-                }
-                let mut g = mw.lock().await;
-                // Indicate EOS
-                if let Err(err) = g.WriteBool(true).await {
-                    *streamErr.lock().unwrap() = Some(err);
-                    continue;
-                }
-                if let Err(err) = g.WriteString(&o.name).await {
-                    *streamErr.lock().unwrap() = Some(err);
-                    continue;
-                }
-                let err = g.WriteBytes(&o.metadata).await;
-                if reuseBlocks || o.reusable {
-                    metaDataPoolPut(o.metadata);
-                }
-                if let Err(err) = err {
-                    *streamErr.lock().unwrap() = Some(err);
-                    continue;
-                }
-            }
-        }));
+        self.streamWg = Some(tokio::spawn(streamEntries(rx, mw, streamErr, self.reuseBlocks)));
 
         Ok(objs)
     }
@@ -358,6 +333,27 @@ impl metacacheWriter {
         *self.streamErr.lock().unwrap() = None;
         self.creator = Some(out);
         // Go's Reset closer variant closes s2w after flushing; run_closer does the same.
+    }
+}
+
+// streamEntries writes the entries received on rx; the first error is kept in streamErr and the rest is discarded.
+async fn streamEntries(
+    mut rx: Receiver<metaCacheEntry>,
+    mw: Arc<tokio::sync::Mutex<metacacheWriterInner>>,
+    streamErr: Arc<std::sync::Mutex<Option<Error>>>,
+    reuseBlocks: bool,
+) {
+    while let Some(o) = rx.recv().await {
+        if o.listingSet.is_some() && streamErr.lock().unwrap().is_none() {
+            *streamErr.lock().unwrap() = Some(anyhow!("metacacheWriter: unresolved listing entry"));
+        }
+        if o.name.is_empty() || streamErr.lock().unwrap().is_some() {
+            continue;
+        }
+        let mut g = mw.lock().await;
+        if let Err(err) = g.writeEntry(o, reuseBlocks).await {
+            *streamErr.lock().unwrap() = Some(err);
+        }
     }
 }
 

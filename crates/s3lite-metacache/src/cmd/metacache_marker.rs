@@ -23,48 +23,41 @@ impl listPathOptions {
         };
         self.Marker = s[..start].to_string();
         let tag = s[start..end].trim_matches(|c| c == '[' || c == ']');
-        let tags = tag.split(',');
-        for tag in tags {
-            let kv: Vec<&str> = tag.split(':').collect();
-            if kv.len() < 2 {
-                continue;
-            }
-            match kv[0] {
-                "minio_cache" => {
-                    if kv[1] != markerTagVersion {
-                        continue;
-                    }
-                }
-                "id" => {
-                    self.ID = kv[1].to_string();
-                }
-                "return" => {
-                    self.ID = mustGetUUID();
-                    self.Create = true;
-                }
-                "p" => {
-                    // pool
-                    let Ok(v) = kv[1].parse::<i64>() else {
-                        self.ID = mustGetUUID();
-                        self.Create = true;
-                        continue;
-                    };
-                    self.pool = v as i32;
-                }
-                "s" => {
-                    // set
-                    let Ok(v) = kv[1].parse::<i64>() else {
-                        self.ID = mustGetUUID();
-                        self.Create = true;
-                        continue;
-                    };
-                    self.set = v as i32;
-                }
-                _ => {
-                    // Ignore unknown
-                }
-            }
+        for tag in tag.split(',') {
+            self.applyMarkerTag(tag);
         }
+    }
+
+    // applyMarkerTag applies one `key:value` tag of a marker.
+    fn applyMarkerTag(&mut self, tag: &str) {
+        let kv: Vec<&str> = tag.split(':').collect();
+        if kv.len() < 2 {
+            return;
+        }
+        match kv[0] {
+            // The version tag was checked by the caller, nothing to apply.
+            "minio_cache" => {}
+            "id" => self.ID = kv[1].to_string(),
+            "return" => self.restartListing(),
+            // pool
+            "p" => match kv[1].parse::<i64>() {
+                Ok(v) => self.pool = v as i32,
+                Err(_) => self.restartListing(),
+            },
+            // set
+            "s" => match kv[1].parse::<i64>() {
+                Ok(v) => self.set = v as i32,
+                Err(_) => self.restartListing(),
+            },
+            // Ignore unknown
+            _ => {}
+        }
+    }
+
+    // restartListing makes the listing a new one that creates its cache.
+    fn restartListing(&mut self) {
+        self.ID = mustGetUUID();
+        self.Create = true;
     }
 
     // encodeMarker will encode a uuid and return it as a marker.

@@ -216,71 +216,62 @@ impl listPathOptions {
     // The returned function will return the results once there is enough or input is closed,
     // or the context is canceled.
     pub fn gatherResults(&self, ctx: &Ctx, r#in: Receiver<metaCacheEntry>) -> gatherResultsFn {
-        let (resultsDone, resultsRx) = tokio::sync::oneshot::channel::<(metaCacheEntriesSorted, Option<Error>)>();
-        // Copy so we can mutate
-        let mut resCh: Option<tokio::sync::oneshot::Sender<(metaCacheEntriesSorted, Option<Error>)>> = Some(resultsDone);
+        let (resultsDone, resultsRx) = tokio::sync::oneshot::channel::<GatheredResults>();
         let done = Arc::new(AtomicBool::new(false));
-        let o = self.clone();
-        let ctx2 = ctx.clone();
-        let done2 = done.clone();
-        let mut r#in = r#in;
-
-        tokio::spawn(async move {
-            let mut results = metaCacheEntriesSorted::default();
-            let mut returned = false;
-            while let Some(mut entry) = r#in.recv().await {
-                if returned {
-                    // past limit
-                    continue;
-                }
-                returned = done2.load(Ordering::SeqCst);
-                if returned {
-                    resCh = None;
-                    continue;
-                }
-                if o.shouldSkip(&ctx2, &mut entry) {
-                    // when we have not enough results, record the skipped entry
-                    if o.Limit > 0 && (results.len() as i32) < o.Limit {
-                        results.lastSkippedEntry = entry.name.clone();
-                    }
-                    continue;
-                }
-                if o.Limit > 0 && results.len() as i32 >= o.Limit {
-                    // We have enough and we have more.
-                    // Do not return io.EOF
-                    if let Some(tx) = resCh.take() {
-                        let _ = tx.send((std::mem::take(&mut results), None));
-                        returned = true;
-                    }
-                    continue;
-                }
-                results.o.push(entry);
-            }
-            if let Some(tx) = resCh.take() {
-                // Nobody wants it if ctx is done (send fails silently).
-                if ctx2.err().is_none() {
-                    let _ = tx.send((results, Some(anyhow::Error::new(s3lite_errkit::StreamEnd))));
-                }
-            }
-        });
+        // Copy so we can mutate
+        tokio::spawn(self.clone().collectResults(ctx.clone(), r#in, resultsDone, done.clone()));
         let ctx3 = ctx.clone();
-        Box::new(move || {
-            Box::pin(async move {
-                let mut resultsRx = resultsRx;
-                tokio::select! {
-                    _ = ctx3.cancelled() => {
-                        done.store(true, Ordering::SeqCst);
-                        (metaCacheEntriesSorted::default(), Some(anyhow::Error::from(ctx3.err().unwrap_or(s3lite_ctx::CtxError::Canceled))))
-                    }
-                    r = &mut resultsRx => {
-                        match r {
-                            Ok(r) => r,
-                            Err(_) => (metaCacheEntriesSorted::default(), Some(anyhow::Error::from(ctx3.err().unwrap_or(s3lite_ctx::CtxError::Canceled)))),
-                        }
-                    }
-                }
-            })
-        })
+        Box::new(move || Box::pin(awaitResults(ctx3, resultsRx, done)))
+    }
+
+    // collectResults filters the entries of `in` into the results that are sent on resultsDone once there are enough
+    // or the input is closed.
+    async fn collectResults(
+        self,
+        ctx: Ctx,
+        mut r#in: Receiver<metaCacheEntry>,
+        resultsDone: GatheredSender,
+        done: Arc<AtomicBool>,
+    ) {
+        let mut resCh = Some(resultsDone);
+        let mut results = metaCacheEntriesSorted::default();
+        let mut returned = false;
+        while let Some(mut entry) = r#in.recv().await {
+            if returned {
+                // past limit
+                continue;
+            }
+            returned = done.load(Ordering::SeqCst);
+            if returned {
+                resCh = None;
+                continue;
+            }
+            if self.shouldSkip(&ctx, &mut entry) {
+                // when we have not enough results, record the skipped entry
+                self.recordSkipped(&mut results, &entry);
+                continue;
+            }
+            if self.Limit > 0 && results.len() as i32 >= self.Limit {
+                // We have enough and we have more.
+                // Do not return io.EOF
+                returned = sendEnoughResults(&mut resCh, &mut results);
+                continue;
+            }
+            results.o.push(entry);
+        }
+        if let Some(tx) = resCh.take()
+            && ctx.err().is_none()
+        {
+            // Nobody wants it if ctx is done (send fails silently).
+            let _ = tx.send((results, Some(anyhow::Error::new(s3lite_errkit::StreamEnd))));
+        }
+    }
+
+    // recordSkipped remembers the skipped entry as long as there are not enough results.
+    fn recordSkipped(&self, results: &mut metaCacheEntriesSorted, entry: &metaCacheEntry) {
+        if self.Limit > 0 && (results.len() as i32) < self.Limit {
+            results.lastSkippedEntry = entry.name.clone();
+        }
     }
 
     // findFirstPart will find the part with 0 being the first that corresponds to the marker in the options.
@@ -309,29 +300,62 @@ impl listPathOptions {
             if let Ok(t) = serde_json::from_str::<metacacheBlock>(v) {
                 tmp = t;
             }
-            if tmp.First == "" && tmp.Last == "" && tmp.EOS {
-                return (0, Some(anyhow::Error::new(StorageError::FileNotFound)));
-            }
-            if tmp.First >= search {
-                o.debugln(&[&"First >= search", v]);
-                return (i, None);
-            }
-            if tmp.Last >= search {
-                o.debugln(&[&"Last >= search", v]);
-                return (i, None);
-            }
-            if tmp.EOS {
-                o.debugln(&[&"no match, at EOS", v]);
-                return (-3, Some(anyhow::Error::new(s3lite_errkit::StreamEnd)));
+            if let Some(found) = o.partVerdict(&tmp, &search, v, i) {
+                return found;
             }
             o.debugln(&[&"First ", &tmp.First, &"<", &search, &" search", &i]);
             i += 1;
         }
     }
 
+    // partVerdict is the result of findFirstPart when part `i`, described by `tmp`, settles the search; None to go on.
+    fn partVerdict(&self, tmp: &metacacheBlock, search: &String, v: &String, i: i32) -> Option<(i32, Option<Error>)> {
+        if tmp.First == "" && tmp.Last == "" && tmp.EOS {
+            return Some((0, Some(anyhow::Error::new(StorageError::FileNotFound))));
+        }
+        if tmp.First >= *search {
+            self.debugln(&[&"First >= search", v]);
+            return Some((i, None));
+        }
+        if tmp.Last >= *search {
+            self.debugln(&[&"Last >= search", v]);
+            return Some((i, None));
+        }
+        if tmp.EOS {
+            self.debugln(&[&"no match, at EOS", v]);
+            return Some((-3, Some(anyhow::Error::new(s3lite_errkit::StreamEnd))));
+        }
+        None
+    }
+
     // updateMetacacheListing will update the metacache listing.
     pub async fn updateMetacacheListing(&self, m: metacache, rpc: &MetacachePeerRef) -> Result<metacache> {
         rpc.UpdateMetacacheListing(&Ctx::background(), m).await
+    }
+}
+
+// GatheredResults is what `listPathOptions::gatherResults` hands out: the entries and the error that ended it.
+type GatheredResults = (metaCacheEntriesSorted, Option<Error>);
+type GatheredSender = tokio::sync::oneshot::Sender<GatheredResults>;
+type GatheredReceiver = tokio::sync::oneshot::Receiver<GatheredResults>;
+
+// sendEnoughResults hands the results out when there are enough and more are to come; false if already handed out.
+fn sendEnoughResults(resCh: &mut Option<GatheredSender>, results: &mut metaCacheEntriesSorted) -> bool {
+    let Some(tx) = resCh.take() else { return false };
+    let _ = tx.send((std::mem::take(results), None));
+    true
+}
+
+// awaitResults waits for the gathered results, or for the context to end.
+async fn awaitResults(ctx: Ctx, mut resultsRx: GatheredReceiver, done: Arc<AtomicBool>) -> GatheredResults {
+    let ctxErr = || anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled));
+    let canceled = || (metaCacheEntriesSorted::default(), Some(ctxErr()));
+    tokio::select! {
+        _ = ctx.cancelled() => {
+            done.store(true, Ordering::SeqCst);
+            canceled()
+        }
+        r = &mut resultsRx => r.unwrap_or_else(|_| canceled()),
     }
 }
 

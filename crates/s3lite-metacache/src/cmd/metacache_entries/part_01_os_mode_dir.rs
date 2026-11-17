@@ -62,7 +62,6 @@ impl metaCacheEntry {
     // `other` may be null; the receiver is never null in Rust. The returned prefer is null for Go's nil.
     pub unsafe fn matches(&mut self, other: *mut metaCacheEntry, strict: bool) -> (*mut metaCacheEntry, bool) { unsafe {
         let e: *mut metaCacheEntry = self as *mut metaCacheEntry;
-        let mut prefer: *mut metaCacheEntry = std::ptr::null_mut();
         // if e == nil && other == nil { return nil, true }  (e can't be nil here)
         // if e == nil { return other, false }
         if other.is_null() {
@@ -71,81 +70,20 @@ impl metaCacheEntry {
 
         // Name should match...
         if (*e).name != (*other).name {
-            if (*e).name < (*other).name {
-                return (e, false);
-            }
-            return (other, false);
+            let preferred = if (*e).name < (*other).name { e } else { other };
+            return (preferred, false);
         }
 
         if (*other).isDir() || (*e).isDir() {
-            if (*e).isDir() {
-                return (e, (*other).isDir() == (*e).isDir());
-            }
-            return (other, (*other).isDir() == (*e).isDir());
+            let preferred = if (*e).isDir() { e } else { other };
+            return (preferred, (*other).isDir() == (*e).isDir());
         }
         let eVers = (*e).xlmeta();
         let oVers = (*other).xlmeta();
         let (Ok(eVers), Ok(oVers)) = (eVers, oVers) else { return (std::ptr::null_mut(), false) };
 
-        // check both fileInfo's have same number of versions, if not skip
-        // the `other` entry.
-        if eVers.versions.len() != oVers.versions.len() {
-            let eTime = eVers.latestModtime();
-            let oTime = oVers.latestModtime();
-            if eTime != oTime {
-                if eTime > oTime {
-                    return (e, false);
-                }
-                return (other, false);
-            }
-            // Tiebreak on version count.
-            if eVers.versions.len() > oVers.versions.len() {
-                return (e, false);
-            }
-            return (other, false);
-        }
-
-        // Check if each version matches...
-        for (i, eVer) in eVers.versions.iter().enumerate() {
-            let oVer = &oVers.versions[i];
-            if eVer.header != oVer.header {
-                if eVer.header.hasEC() != oVer.header.hasEC() {
-                    // One version has EC and the other doesn't - may have been written later.
-                    // Compare without considering EC.
-                    let (mut a, mut b) = (eVer.header.clone(), oVer.header.clone());
-                    a.EcN = 0;
-                    a.EcM = 0;
-                    b.EcN = 0;
-                    b.EcM = 0;
-                    if a == b {
-                        continue;
-                    }
-                }
-                if !strict && eVer.header.matchesNotStrict(oVer.header) {
-                    if prefer.is_null() {
-                        if eVer.header.sortsBefore(oVer.header) {
-                            prefer = e;
-                        } else {
-                            prefer = other;
-                        }
-                    }
-                    continue;
-                }
-                if !prefer.is_null() {
-                    return (prefer, false);
-                }
-
-                if eVer.header.sortsBefore(oVer.header) {
-                    return (e, false);
-                }
-                return (other, false);
-            }
-        }
-        // If we match, return e
-        if prefer.is_null() {
-            prefer = e;
-        }
-        (prefer, true)
+        let (side, ok) = compareVersionLists(eVers, oVers, strict);
+        (if side == MatchSide::This { e } else { other }, ok)
     }}
 
     // isInDir returns whether the entry is in the dir when considering the separator.
@@ -194,15 +132,7 @@ impl metaCacheEntry {
     // If v2 and UNABLE to load metadata true will be returned.
     pub fn isAllFreeVersions(&mut self) -> bool {
         if let Some(cached) = &self.cached {
-            if cached.versions.is_empty() {
-                return true;
-            }
-            for v in cached.versions.iter() {
-                if !v.header.FreeVersion() {
-                    return false;
-                }
-            }
-            return true;
+            return cached.versions.iter().all(|v| v.header.FreeVersion());
         }
         if !isXL2V1Format(&self.metadata) {
             return false;
@@ -224,12 +154,7 @@ impl metaCacheEntry {
         }
         // Check versions..
         // NOTE: Go iterates e.cached.versions here (e.cached may be nil -> panic in Go too).
-        for v in self.cached.as_ref().unwrap().versions.iter() {
-            if !v.header.FreeVersion() {
-                return false;
-            }
-        }
-        true
+        self.cached.as_ref().unwrap().versions.iter().all(|v| v.header.FreeVersion())
     }
 
     // fileInfo returns the decoded metadata.
@@ -311,6 +236,64 @@ impl metaCacheEntry {
         // Too small gains to reuse cache here.
         getFileInfoVersions(&self.metadata, bucket, &self.name, inclFreeVersions)
     }
+}
+
+// MatchSide names which of the two compared entries of `metaCacheEntry::matches` is preferred.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum MatchSide {
+    This,
+    Other,
+}
+
+// compareVersionLists decides between two decoded entries of the same name: which side is preferred and whether
+// the version lists match. If strict is false we allow signatures to mismatch.
+fn compareVersionLists(eVers: &xlMetaV2, oVers: &xlMetaV2, strict: bool) -> (MatchSide, bool) {
+    // check both fileInfo's have same number of versions, if not skip
+    // the `other` entry.
+    if eVers.versions.len() != oVers.versions.len() {
+        return (preferByLatestModtime(eVers, oVers), false);
+    }
+
+    // Check if each version matches...
+    let mut prefer: Option<MatchSide> = None;
+    for (eVer, oVer) in eVers.versions.iter().zip(oVers.versions.iter()) {
+        if eVer.header == oVer.header || headersEqualIgnoringEc(&eVer.header, &oVer.header) {
+            continue;
+        }
+        let side = if eVer.header.sortsBefore(oVer.header) { MatchSide::This } else { MatchSide::Other };
+        if !strict && eVer.header.matchesNotStrict(oVer.header) {
+            prefer.get_or_insert(side);
+            continue;
+        }
+        return (prefer.unwrap_or(side), false);
+    }
+    // If we match, return e
+    (prefer.unwrap_or(MatchSide::This), true)
+}
+
+// preferByLatestModtime picks the entry with the newest modtime, then the one with more versions.
+fn preferByLatestModtime(eVers: &xlMetaV2, oVers: &xlMetaV2) -> MatchSide {
+    let eTime = eVers.latestModtime();
+    let oTime = oVers.latestModtime();
+    if eTime != oTime {
+        return if eTime > oTime { MatchSide::This } else { MatchSide::Other };
+    }
+    // Tiebreak on version count.
+    if eVers.versions.len() > oVers.versions.len() { MatchSide::This } else { MatchSide::Other }
+}
+
+// headersEqualIgnoringEc reports whether the headers only differ in their erasure coding parameters.
+// One version has EC and the other doesn't - may have been written later.
+fn headersEqualIgnoringEc(e: &xlMetaV2VersionHeader, o: &xlMetaV2VersionHeader) -> bool {
+    if e.hasEC() == o.hasEC() {
+        return false;
+    }
+    let (mut a, mut b) = (e.clone(), o.clone());
+    a.EcN = 0;
+    a.EcM = 0;
+    b.EcN = 0;
+    b.EcM = 0;
+    a == b
 }
 
 // metaCacheEntries is a slice of metacache entries.

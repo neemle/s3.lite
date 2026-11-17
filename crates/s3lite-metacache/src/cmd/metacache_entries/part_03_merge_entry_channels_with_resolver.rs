@@ -9,6 +9,48 @@ use futures::future::BoxFuture;
 use tokio::sync::mpsc::{Receiver, Sender};
 use super::*;
 
+// Resolver is the callback of `mergeEntryChannelsWithResolver` that resolves a group of entries with the same name.
+type Resolver<'a, 'r> =
+    &'a mut (dyn FnMut(Vec<metaCacheEntry>) -> BoxFuture<'r, Result<Option<metaCacheEntry>>> + Send + 'r);
+
+// TerminalErr reports the terminal error of the input stream with the given index.
+type TerminalErr<'a> = &'a (dyn Fn(usize) -> Result<()> + Send + Sync);
+
+// mergeCancelled is the error returned when the context ends while merging.
+fn mergeCancelled<T>(ctx: &Ctx) -> Result<T> {
+    Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into())
+}
+
+// MergePlan is the selection of one merge round: the best entry, the entries of the same object that are merged into
+// it and the directories that collide with the object.
+#[derive(Default)]
+struct MergePlan {
+    bestIdx: usize,
+    toMerge: Vec<usize>,
+    directoryCollisions: Vec<usize>,
+}
+
+// DuplicateVersions collects the versions of the entries that are merged into the best one.
+struct DuplicateVersions {
+    // xl is the decoded metadata of the best entry, None while it is not known.
+    xl: Option<xlMetaV2>,
+    versions: Vec<Vec<xlMetaV2ShallowVersion>>,
+}
+
+// Merger is the state of a `mergeEntryChannelsWithResolver` run.
+struct Merger<'a, 'r> {
+    host: &'a dyn MetacacheHost,
+    ctx: &'a Ctx,
+    in_: &'a mut Vec<Receiver<metaCacheEntry>>,
+    out: Sender<metaCacheEntry>,
+    readQuorum: i32,
+    terminalErr: Option<TerminalErr<'a>>,
+    resolve: Option<Resolver<'a, 'r>>,
+    // top is the next entry of every input, None when the input is exhausted.
+    top: Vec<Option<metaCacheEntry>>,
+    nDone: usize,
+}
+
 // resolve is called only for groups containing a pending listing entry. All
 // selected inputs are advanced (and their terminal errors checked) before it is
 // called, so recovery never holds an object lock while waiting for input.
@@ -20,281 +62,337 @@ pub async fn mergeEntryChannelsWithResolver<'r>(
     out: Sender<metaCacheEntry>,
     readQuorum: i32,
     terminalErr: Option<&(dyn Fn(usize) -> Result<()> + Send + Sync)>,
-    mut resolve: Option<&mut (dyn FnMut(Vec<metaCacheEntry>) -> BoxFuture<'r, Result<Option<metaCacheEntry>>> + Send + 'r)>,
+    resolve: Option<&mut (dyn FnMut(Vec<metaCacheEntry>) -> BoxFuture<'r, Result<Option<metaCacheEntry>>> + Send + 'r)>,
 ) -> Result<()> {
     // defer xioutil.SafeClose(out) -- out is dropped (closed) on return.
-    let mut top: Vec<Option<metaCacheEntry>> = vec![None; in_.len()];
-    let mut nDone: usize = 0;
-
+    let top: Vec<Option<metaCacheEntry>> = vec![None; in_.len()];
+    let mut merger = Merger { host, ctx, in_, out, readQuorum, terminalErr, resolve, top, nDone: 0 };
     // Keep the single-input normal path allocation-free. Only a pending entry
     // requires looking ahead to observe its stream's terminal error first.
-    if in_.len() == 1 {
-        let mut buffered = metaCacheEntry::default();
-        let (mut haveBuffered, mut exhausted) = (false, false);
+    if merger.in_.len() == 1 {
+        return merger.mergeSingle().await;
+    }
+    merger.mergeMany().await
+}
+
+impl<'a, 'r> Merger<'a, 'r> {
+    // terminalFor returns the terminal error of input idx, if the caller supplied a way to get it.
+    fn terminalFor(&self, idx: usize) -> Result<()> {
+        match self.terminalErr {
+            Some(terminalErr) => terminalErr(idx),
+            None => Ok(()),
+        }
+    }
+
+    // requireResolver fails when a pending entry shows up although no resolver was given.
+    fn requireResolver(&self) -> Result<()> {
+        if self.resolve.is_none() {
+            return Err(anyhow::Error::new(RequestError::InvalidArgument));
+        }
+        Ok(())
+    }
+
+    // recvFrom receives the next entry of input idx; None when the input is closed.
+    async fn recvFrom(&mut self, idx: usize) -> Result<Option<metaCacheEntry>> {
+        let ctx = self.ctx;
+        tokio::select! {
+            _ = ctx.cancelled() => mergeCancelled(ctx),
+            entry = self.in_[idx].recv() => Ok(entry),
+        }
+    }
+
+    // send passes an entry on; false means the consumer is gone, which ends the merge successfully.
+    async fn send(&mut self, entry: metaCacheEntry) -> Result<bool> {
+        tokio::select! {
+            _ = self.ctx.cancelled() => mergeCancelled(self.ctx),
+            r = self.out.send(entry) => Ok(r.is_ok()),
+        }
+    }
+
+    // selectFrom (closure in Go) reads the next entry from in[idx] into top[idx].
+    async fn selectFrom(&mut self, idx: usize) -> Result<()> {
+        match self.recvFrom(idx).await? {
+            Some(entry) => self.top[idx] = Some(entry),
+            None => {
+                self.terminalFor(idx)?;
+                self.top[idx] = None;
+                self.nDone += 1;
+            }
+        }
+        Ok(())
+    }
+
+    // advance reads the next entry of every listed input.
+    async fn advance(&mut self, idxs: &[usize]) -> Result<()> {
+        for &idx in idxs {
+            self.selectFrom(idx).await?;
+        }
+        Ok(())
+    }
+
+    // resolveGroup runs the resolver; it has to be present, see `requireResolver`.
+    async fn resolveGroup(&mut self, group: Vec<metaCacheEntry>) -> Result<Option<metaCacheEntry>> {
+        (self.resolve.as_mut().unwrap())(group).await
+    }
+
+    // mergeSingle merges the only input: entries pass through, pending ones are resolved one by one.
+    async fn mergeSingle(&mut self) -> Result<()> {
+        let mut buffered: Option<metaCacheEntry> = None;
         loop {
-            let mut v: metaCacheEntry;
-            if haveBuffered {
-                v = std::mem::take(&mut buffered);
-                haveBuffered = false;
-            } else {
-                tokio::select! {
-                    _ = ctx.cancelled() => {
-                        return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into());
-                    }
-                    entry = in_[0].recv() => {
-                        match entry {
-                            None => {
-                                if let Some(terminalErr) = terminalErr {
-                                    return terminalErr(0);
-                                }
-                                return Ok(());
-                            }
-                            Some(entry) => {
-                                v = entry;
-                            }
-                        }
-                    }
-                }
-            }
+            let next = match buffered.take() {
+                Some(v) => Some(v),
+                None => self.recvFrom(0).await?,
+            };
+            let Some(mut v) = next else { return self.terminalFor(0) };
+            let mut exhausted = false;
             if v.listingSet.is_some() {
-                if resolve.is_none() {
-                    return Err(anyhow::Error::new(RequestError::InvalidArgument));
-                }
-                tokio::select! {
-                    _ = ctx.cancelled() => {
-                        return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into());
-                    }
-                    entry = in_[0].recv() => {
-                        match entry {
-                            Some(entry) => {
-                                buffered = entry;
-                                haveBuffered = true;
-                                exhausted = false;
-                            }
-                            None => {
-                                buffered = metaCacheEntry::default();
-                                haveBuffered = false;
-                                exhausted = true;
-                                if let Some(terminalErr) = terminalErr {
-                                    terminalErr(0)?;
-                                }
-                            }
-                        }
-                    }
-                }
-                let pending = v;
-                let resolved = (resolve.as_mut().unwrap())(vec![pending]).await?;
-                match resolved {
-                    None => {
-                        if exhausted {
-                            return Ok(());
-                        }
-                        continue;
-                    }
-                    Some(resolved) => {
-                        v = resolved;
-                    }
+                self.requireResolver()?;
+                (buffered, exhausted) = self.lookAhead().await?;
+                match self.resolveGroup(vec![v]).await? {
+                    Some(resolved) => v = resolved,
+                    None if exhausted => return Ok(()),
+                    None => continue,
                 }
             }
-            tokio::select! {
-                _ = ctx.cancelled() => {
-                    return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into());
-                }
-                r = out.send(v) => {
-                    if r.is_err() {
-                        return Ok(());
-                    }
-                }
-            }
-            if exhausted {
+            if !self.send(v).await? || exhausted {
                 return Ok(());
             }
         }
     }
 
-    // Populate all...
-    for i in 0..in_.len() {
-        mergeEntryChannels_selectFrom(ctx, in_, &mut top, &mut nDone, terminalErr, i).await?;
-    }
-    let mut last = String::new();
-    let mut toMerge: Vec<usize> = Vec::new();
-    let mut directoryCollisions: Vec<usize> = Vec::new();
-
-    // Choose the best to return.
-    loop {
-        if nDone == in_.len() {
-            return Ok(());
+    // lookAhead reads the entry after a pending one to observe the terminal error of the stream first.
+    // Returns the buffered entry and whether the input is exhausted.
+    async fn lookAhead(&mut self) -> Result<(Option<metaCacheEntry>, bool)> {
+        match self.recvFrom(0).await? {
+            Some(entry) => Ok((Some(entry), false)),
+            None => {
+                self.terminalFor(0)?;
+                Ok((None, true))
+            }
         }
-        let mut bestIdx: usize = 0;
-        let mut best_is_nil = top[0].is_none();
-        toMerge.clear();
-        directoryCollisions.clear();
-        for otherIdx in 1..top.len() {
-            if top[otherIdx].is_none() {
+    }
+
+    // mergeMany merges several sorted inputs.
+    async fn mergeMany(&mut self) -> Result<()> {
+        // Populate all...
+        for i in 0..self.in_.len() {
+            self.selectFrom(i).await?;
+        }
+        let mut last = String::new();
+        let mut plan = MergePlan::default();
+
+        // Choose the best to return.
+        loop {
+            if self.nDone == self.in_.len() {
+                return Ok(());
+            }
+            self.chooseBest(&mut plan);
+            let consumerAlive = if self.hasPending(&plan) {
+                self.resolvePending(&plan, &mut last).await?
+            } else {
+                self.mergeAndEmit(&mut plan, &mut last).await?
+            };
+            if !consumerAlive {
+                return Ok(());
+            }
+        }
+    }
+
+    // chooseBest fills plan with the entry to return next, the entries to merge into it and the colliding directories.
+    fn chooseBest(&self, plan: &mut MergePlan) {
+        plan.bestIdx = 0;
+        let mut best_is_nil = self.top[0].is_none();
+        plan.toMerge.clear();
+        plan.directoryCollisions.clear();
+        for otherIdx in 1..self.top.len() {
+            if self.top[otherIdx].is_none() {
                 continue;
             }
             if best_is_nil {
-                bestIdx = otherIdx;
+                plan.bestIdx = otherIdx;
                 best_is_nil = false;
                 continue;
             }
-            let best_name = top[bestIdx].as_ref().unwrap().name.clone();
-            let other_name = top[otherIdx].as_ref().unwrap().name.clone();
-            if pathx::clean(&best_name) == pathx::clean(&other_name) {
-                // We may be in a situation where we have a directory and an object with the same name.
-                // In that case we will drop the directory entry.
-                // This should however not be confused with an object with a trailing slash.
-                let dirMatches = top[bestIdx].as_ref().unwrap().isDir() == top[otherIdx].as_ref().unwrap().isDir();
-                let suffixMatches = best_name.ends_with(slashSeparator) == other_name.ends_with(slashSeparator);
-
-                // Simple case. Both are same type with same suffix.
-                if dirMatches && suffixMatches {
-                    toMerge.push(otherIdx);
-                    continue;
-                }
-
-                if !dirMatches {
-                    // We have an object `name` or 'name/' and a directory `name/`.
-                    if top[otherIdx].as_ref().unwrap().isDir() {
-                        if host.debug_log() {
-                            console::Debugln(&["mergeEntryChannels: discarding directory", &other_name, "for object", &best_name]);
-                        }
-                        // A pending object can resolve to absence. Keep the
-                        // directory until the whole object group is confirmed.
-                        directoryCollisions.push(otherIdx);
-                        continue;
-                    }
-                    // Replace directory with object.
-                    if host.debug_log() {
-                        console::Debugln(&["mergeEntryChannels: discarding directory", &best_name, "for object", &other_name]);
-                    }
-                    toMerge.clear();
-                    bestIdx = otherIdx;
-                    continue;
-                }
-                // Leave it to be resolved. Names are different.
-            }
-            if best_name > other_name {
-                toMerge.clear();
-                directoryCollisions.clear();
-                bestIdx = otherIdx;
-            }
+            self.considerOther(plan, otherIdx);
         }
+    }
 
-        let mut pending = top[bestIdx].as_ref().unwrap().listingSet.is_some();
-        for &idx in toMerge.iter() {
-            pending = pending || top[idx].as_ref().unwrap().listingSet.is_some();
+    // considerOther compares the current best with the entry at otherIdx and updates plan.
+    fn considerOther(&self, plan: &mut MergePlan, otherIdx: usize) {
+        let best = self.top[plan.bestIdx].as_ref().unwrap();
+        let other = self.top[otherIdx].as_ref().unwrap();
+        if pathx::clean(&best.name) == pathx::clean(&other.name) && self.planSameName(plan, otherIdx) {
+            return;
         }
-        if pending {
-            if resolve.is_none() {
-                return Err(anyhow::Error::new(RequestError::InvalidArgument));
-            }
-            let mut group: Vec<metaCacheEntry> = Vec::with_capacity(toMerge.len() + 1);
-            group.push(top[bestIdx].as_ref().unwrap().clone());
-            let merge_list = toMerge.clone();
-            for &idx in merge_list.iter() {
-                group.push(top[idx].as_ref().unwrap().clone());
-                mergeEntryChannels_selectFrom(ctx, in_, &mut top, &mut nDone, terminalErr, idx).await?;
-            }
-            mergeEntryChannels_selectFrom(ctx, in_, &mut top, &mut nDone, terminalErr, bestIdx).await?;
-            let resolved = (resolve.as_mut().unwrap())(group).await?;
-            if resolved.is_some() {
-                // discardDirectories
-                let dc = directoryCollisions.clone();
-                for &idx in dc.iter() {
-                    mergeEntryChannels_selectFrom(ctx, in_, &mut top, &mut nDone, terminalErr, idx).await?;
-                }
-            }
-            if let Some(resolved) = resolved
-                && resolved.name > last {
-                    let name = resolved.name.clone();
-                    tokio::select! {
-                        _ = ctx.cancelled() => {
-                            return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into());
-                        }
-                        r = out.send(resolved) => {
-                            if r.is_err() {
-                                return Ok(());
-                            }
-                            last = name;
-                        }
-                    }
-                }
-            continue;
+        if best.name > other.name {
+            plan.toMerge.clear();
+            plan.directoryCollisions.clear();
+            plan.bestIdx = otherIdx;
         }
+    }
+
+    // planSameName handles two entries whose cleaned names are equal. Returns false when the names still differ
+    // (a trailing slash), which leaves it to the name comparison.
+    fn planSameName(&self, plan: &mut MergePlan, otherIdx: usize) -> bool {
+        let best = self.top[plan.bestIdx].as_ref().unwrap();
+        let other = self.top[otherIdx].as_ref().unwrap();
+        // We may be in a situation where we have a directory and an object with the same name.
+        // In that case we will drop the directory entry.
+        // This should however not be confused with an object with a trailing slash.
+        let dirMatches = best.isDir() == other.isDir();
+        let suffixMatches = best.name.ends_with(slashSeparator) == other.name.ends_with(slashSeparator);
+
+        // Simple case. Both are same type with same suffix.
+        if dirMatches && suffixMatches {
+            plan.toMerge.push(otherIdx);
+            return true;
+        }
+        if dirMatches {
+            // Leave it to be resolved. Names are different.
+            return false;
+        }
+        // We have an object `name` or 'name/' and a directory `name/`.
+        if other.isDir() {
+            if self.host.debug_log() {
+                console::Debugln(&["mergeEntryChannels: discarding directory", &other.name, "for object", &best.name]);
+            }
+            // A pending object can resolve to absence. Keep the
+            // directory until the whole object group is confirmed.
+            plan.directoryCollisions.push(otherIdx);
+            return true;
+        }
+        // Replace directory with object.
+        if self.host.debug_log() {
+            console::Debugln(&["mergeEntryChannels: discarding directory", &best.name, "for object", &other.name]);
+        }
+        plan.toMerge.clear();
+        plan.bestIdx = otherIdx;
+        true
+    }
+
+    // hasPending reports whether the best entry or one of the entries merged into it is an unresolved listing entry.
+    fn hasPending(&self, plan: &MergePlan) -> bool {
+        let isPending = |idx: usize| self.top[idx].as_ref().unwrap().listingSet.is_some();
+        isPending(plan.bestIdx) || plan.toMerge.iter().any(|&idx| isPending(idx))
+    }
+
+    // resolvePending resolves a group with a pending entry and sends the result.
+    // Returns false when the consumer is gone.
+    async fn resolvePending(&mut self, plan: &MergePlan, last: &mut String) -> Result<bool> {
+        self.requireResolver()?;
+        let mut group: Vec<metaCacheEntry> = Vec::with_capacity(plan.toMerge.len() + 1);
+        group.push(self.top[plan.bestIdx].as_ref().unwrap().clone());
+        for &idx in plan.toMerge.iter() {
+            group.push(self.top[idx].as_ref().unwrap().clone());
+            self.selectFrom(idx).await?;
+        }
+        self.selectFrom(plan.bestIdx).await?;
+        let Some(resolved) = self.resolveGroup(group).await? else { return Ok(true) };
         // discardDirectories
-        {
-            let dc = directoryCollisions.clone();
-            for &idx in dc.iter() {
-                mergeEntryChannels_selectFrom(ctx, in_, &mut top, &mut nDone, terminalErr, idx).await?;
-            }
+        self.advance(&plan.directoryCollisions).await?;
+        if resolved.name <= *last {
+            return Ok(true);
         }
+        let name = resolved.name.clone();
+        if !self.send(resolved).await? {
+            return Ok(false);
+        }
+        *last = name;
+        Ok(true)
+    }
+
+    // mergeAndEmit sends the best entry (with the versions of its duplicates merged in) and advances the inputs.
+    // Returns false when the consumer is gone.
+    async fn mergeAndEmit(&mut self, plan: &mut MergePlan, last: &mut String) -> Result<bool> {
+        // discardDirectories
+        self.advance(&plan.directoryCollisions).await?;
 
         // Merge any unmerged
-        if !toMerge.is_empty() {
-            let mut versions: Vec<Vec<xlMetaV2ShallowVersion>> = Vec::with_capacity(toMerge.len() + 1);
-            let mut xl: Option<xlMetaV2> = top[bestIdx].as_mut().unwrap().xlmeta().ok().map(|x| x.clone());
-            if let Some(xl) = &xl {
-                versions.push(xl.versions.clone());
-            }
-            let merge_list = toMerge.clone();
-            for &idx in merge_list.iter() {
-                if top[idx].is_none() {
-                    continue;
-                }
-                let xl2: Option<xlMetaV2> = top[idx].as_mut().unwrap().xlmeta().ok().map(|x| x.clone());
-                let xl2 = match xl2 {
-                    Some(xl2) => xl2,
-                    None => {
-                        mergeEntryChannels_selectFrom(ctx, in_, &mut top, &mut nDone, terminalErr, idx).await?;
-                        continue;
-                    }
-                };
-                if xl.is_none() {
-                    // Discard current "best"
-                    mergeEntryChannels_selectFrom(ctx, in_, &mut top, &mut nDone, terminalErr, bestIdx).await?;
-                    bestIdx = idx;
-                    xl = Some(xl2.clone());
-                } else {
-                    // Mark read, unless we added it as new "best".
-                    mergeEntryChannels_selectFrom(ctx, in_, &mut top, &mut nDone, terminalErr, idx).await?;
-                }
-                versions.push(xl2.versions.clone());
-            }
-
-            if xl.is_some() && !versions.is_empty() {
-                let mut xl = xl.unwrap();
-                // Merge all versions. 'strict' doesn't matter since we only need one.
-                xl.versions = mergeXLV2Versions(readQuorum as usize, true, 0, &versions);
-                if let Ok(meta) = xl.AppendTo(metaDataPoolGet()) {
-                    let best = top[bestIdx].as_mut().unwrap();
-                    if best.reusable {
-                        metaDataPoolPut(std::mem::take(&mut best.metadata));
-                    }
-                    best.metadata = meta;
-                    best.cached = Some(Box::new(xl));
-                }
-            }
-            toMerge.clear();
+        if !plan.toMerge.is_empty() {
+            self.mergeDuplicates(plan).await?;
         }
-        let best_name = top[bestIdx].as_ref().unwrap().name.clone();
-        if best_name > last {
-            let best = top[bestIdx].as_ref().unwrap().clone();
-            tokio::select! {
-                _ = ctx.cancelled() => {
-                    return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into());
-                }
-                r = out.send(best) => {
-                    if r.is_err() {
-                        return Ok(());
-                    }
-                    last = best_name.clone();
-                }
-            }
-        } else if host.debug_log() {
-            console::Debugln(&["mergeEntryChannels: discarding duplicate", &best_name, "<=", &last]);
+        if !self.emitBest(plan.bestIdx, last).await? {
+            return Ok(false);
         }
         // Replace entry we just sent.
-        mergeEntryChannels_selectFrom(ctx, in_, &mut top, &mut nDone, terminalErr, bestIdx).await?;
+        self.selectFrom(plan.bestIdx).await?;
+        Ok(true)
+    }
+
+    // decodedCopy returns a copy of the decoded metadata of the entry at idx.
+    fn decodedCopy(&mut self, idx: usize) -> Option<xlMetaV2> {
+        self.top[idx].as_mut().unwrap().xlmeta().ok().map(|x| x.clone())
+    }
+
+    // mergeDuplicates merges the versions of the entries in plan.toMerge into the best entry.
+    // An entry that cannot be decoded is skipped; if the best cannot be decoded, the first decodable one takes over.
+    async fn mergeDuplicates(&mut self, plan: &mut MergePlan) -> Result<()> {
+        let xl = self.decodedCopy(plan.bestIdx);
+        let mut acc = DuplicateVersions { xl, versions: Vec::with_capacity(plan.toMerge.len() + 1) };
+        if let Some(xl) = &acc.xl {
+            acc.versions.push(xl.versions.clone());
+        }
+        for i in 0..plan.toMerge.len() {
+            let idx = plan.toMerge[i];
+            self.mergeCandidate(plan, idx, &mut acc).await?;
+        }
+
+        if let Some(xl) = acc.xl
+            && !acc.versions.is_empty()
+        {
+            self.storeMerged(plan.bestIdx, xl, &acc.versions);
+        }
+        plan.toMerge.clear();
+        Ok(())
+    }
+
+    // mergeCandidate adds the versions of the entry at idx to acc, and advances its input unless the entry became
+    // the best.
+    async fn mergeCandidate(&mut self, plan: &mut MergePlan, idx: usize, acc: &mut DuplicateVersions) -> Result<()> {
+        if self.top[idx].is_none() {
+            return Ok(());
+        }
+        let Some(xl2) = self.decodedCopy(idx) else { return self.selectFrom(idx).await };
+        acc.versions.push(xl2.versions.clone());
+        if acc.xl.is_some() {
+            // Mark read, unless we added it as new "best".
+            return self.selectFrom(idx).await;
+        }
+        // Discard current "best"
+        self.selectFrom(plan.bestIdx).await?;
+        plan.bestIdx = idx;
+        acc.xl = Some(xl2);
+        Ok(())
+    }
+
+    // storeMerged merges all versions into xl and stores the result as metadata of the entry at bestIdx.
+    fn storeMerged(&mut self, bestIdx: usize, mut xl: xlMetaV2, versions: &[Vec<xlMetaV2ShallowVersion>]) {
+        // Merge all versions. 'strict' doesn't matter since we only need one.
+        xl.versions = mergeXLV2Versions(self.readQuorum as usize, true, 0, versions);
+        let Ok(meta) = xl.AppendTo(metaDataPoolGet()) else { return };
+        let best = self.top[bestIdx].as_mut().unwrap();
+        if best.reusable {
+            metaDataPoolPut(std::mem::take(&mut best.metadata));
+        }
+        best.metadata = meta;
+        best.cached = Some(Box::new(xl));
+    }
+
+    // emitBest sends the entry at bestIdx unless it is a duplicate of the last sent name.
+    // Returns false when the consumer is gone.
+    async fn emitBest(&mut self, bestIdx: usize, last: &mut String) -> Result<bool> {
+        let best = self.top[bestIdx].as_ref().unwrap();
+        if best.name <= *last {
+            if self.host.debug_log() {
+                console::Debugln(&["mergeEntryChannels: discarding duplicate", &best.name, "<=", last.as_str()]);
+            }
+            return Ok(true);
+        }
+        let (name, best) = (best.name.clone(), best.clone());
+        if !self.send(best).await? {
+            return Ok(false);
+        }
+        *last = name;
+        Ok(true)
     }
 }

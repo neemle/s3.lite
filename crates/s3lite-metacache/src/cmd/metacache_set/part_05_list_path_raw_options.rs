@@ -77,45 +77,62 @@ pub async fn listPathRaw(ctx: &Ctx, opts: listPathRawOptions) -> Result<()> {
     r
 }
 
-pub(super) async fn listPathRaw_inner(ctx: &Ctx, mut opts: listPathRawOptions) -> Result<()> {
+pub(super) async fn listPathRaw_inner(ctx: &Ctx, opts: listPathRawOptions) -> Result<()> {
     let disks = opts.disks.clone();
 
     // Keep track of fallback disks
-    let fds: Arc<std::sync::Mutex<Vec<Option<Arc<dyn StorageAPI>>>>> = Arc::new(std::sync::Mutex::new(opts.fallbackDisks.clone()));
-    // fallback (closure in Go)
-    fn fallback(fds: &Arc<std::sync::Mutex<Vec<Option<Arc<dyn StorageAPI>>>>>, err: &Option<Error>) -> Option<Arc<dyn StorageAPI>> {
-        if let Some(err) = err
-            && s3lite_errkit::find::<_, StorageError>(&err).is_some() {
-                // Attempt to grab a fallback disk
-                let mut g = fds.lock().unwrap();
-                if g.is_empty() {
-                    return None;
-                }
-                let fdsCopy = g.clone();
-                for fd in fdsCopy.into_iter() {
-                    // Grab a fallback disk
-                    g.remove(0);
-                    if let Some(fd) = fd
-                        && fd.IsOnline() {
-                            return Some(fd);
-                        }
-                }
-            }
-        // Either no more disks for fallback or
-        // not a storage error.
-        None
+    let fds: FallbackDisks = Arc::new(std::sync::Mutex::new(opts.fallbackDisks.clone()));
+    let readers = spawnWalkers(ctx, &opts, &disks, &fds);
+    let topEntries = metaCacheEntries(vec![metaCacheEntry::default(); readers.len()]);
+    let errs: Vec<Option<Error>> = (0..readers.len()).map(|_| None).collect();
+    let mut listing = RawListing { opts, disks, readers, topEntries, errs };
+    let ret = listing.run(ctx).await;
+    // defer: for _, r := range readers { r.Close() }
+    for r in listing.readers.iter_mut() {
+        let _ = r.Close();
     }
+    ret
+}
+
+// Disk is a drive of the set; None for a drive that is not there.
+type Disk = Option<Arc<dyn StorageAPI>>;
+
+// PipeWriter is the writer of the pipe a drive walks into.
+type PipeWriter = s3lite_rt::io::PipeWriter;
+
+// FallbackDisks are the disks that take over the walk of a failed disk.
+type FallbackDisks = Arc<std::sync::Mutex<Vec<Option<Arc<dyn StorageAPI>>>>>;
+
+// fallback (closure in Go) grabs an online fallback disk after a storage error.
+fn fallback(fds: &FallbackDisks, err: &Option<Error>) -> Option<Arc<dyn StorageAPI>> {
+    // Either no more disks for fallback or
+    // not a storage error.
+    let err = err.as_ref()?;
+    s3lite_errkit::find::<_, StorageError>(&err)?;
+    // Attempt to grab a fallback disk
+    let mut g = fds.lock().unwrap();
+    while !g.is_empty() {
+        // Grab a fallback disk
+        let fd = g.remove(0);
+        if let Some(fd) = fd
+            && fd.IsOnline()
+        {
+            return Some(fd);
+        }
+    }
+    None
+}
+
+// spawnWalkers starts a walk of every disk and returns the readers of their listings.
+fn spawnWalkers(ctx: &Ctx, opts: &listPathRawOptions, disks: &[Disk], fds: &FallbackDisks) -> Vec<metacacheReader> {
     let mut readers: Vec<metacacheReader> = Vec::with_capacity(disks.len());
-    for i in 0..disks.len() {
+    for d in disks {
         // Dropping the reader closes the pipe, so blocked writes do not stay around.
-        let (r, mut w) = s3lite_rt::io::pipe(16);
+        let (r, w) = s3lite_rt::io::pipe(16);
 
         readers.push(newMetacacheReader(Box::new(s3lite_rt::io::BlockOnRead(r))));
-        let d = disks[i].clone();
 
         // Send request to each disk.
-        let fds = fds.clone();
-        let ctx = ctx.clone();
         let wopts = WalkDirOptions {
             Limit: opts.perDiskLimit,
             Bucket: opts.bucket.clone(),
@@ -126,168 +143,211 @@ pub(super) async fn listPathRaw_inner(ctx: &Ctx, mut opts: listPathRawOptions) -
             ForwardTo: opts.forwardTo.clone(),
             ..Default::default()
         };
-        tokio::spawn(async move {
-            let mut werr: Option<Error>;
-            match &d {
-                None => {
-                    werr = Some(anyhow::Error::new(StorageError::DiskNotFound));
-                }
-                Some(d) => {
-                    werr = d.WalkDir(&ctx, wopts.clone(), &mut w).await.err();
-                }
-            }
+        tokio::spawn(walkWithFallback(d.clone(), ctx.clone(), wopts, fds.clone(), w));
+    }
+    readers
+}
 
-            // fallback only when set.
-            loop {
-                let fd = fallback(&fds, &werr);
-                let fd = match fd {
-                    Some(fd) => fd,
-                    None => break,
-                };
-                // This fallback is only set when
-                // askDisks is less than total
-                // number of disks per set.
-                werr = fd.WalkDir(&ctx, wopts.clone(), &mut w).await.err();
-                if werr.is_none() {
-                    break;
-                }
-            }
-            w.finish(werr.map(s3lite_errkit::Shared::into_io)).await;
-        });
+// walkWithFallback walks the disk into w, and the fallback disks when it fails with a storage error.
+async fn walkWithFallback(d: Disk, ctx: Ctx, wopts: WalkDirOptions, fds: FallbackDisks, mut w: PipeWriter) {
+    let mut werr: Option<Error> = match &d {
+        None => Some(anyhow::Error::new(StorageError::DiskNotFound)),
+        Some(d) => d.WalkDir(&ctx, wopts.clone(), &mut w).await.err(),
+    };
+
+    // fallback only when set.
+    while let Some(fd) = fallback(&fds, &werr) {
+        // This fallback is only set when
+        // askDisks is less than total
+        // number of disks per set.
+        werr = fd.WalkDir(&ctx, wopts.clone(), &mut w).await.err();
+        if werr.is_none() {
+            break;
+        }
+    }
+    w.finish(werr.map(s3lite_errkit::Shared::into_io)).await;
+}
+
+// RawListing is the state of one `listPathRaw` run.
+struct RawListing {
+    opts: listPathRawOptions,
+    disks: Vec<Option<Arc<dyn StorageAPI>>>,
+    readers: Vec<metacacheReader>,
+    // topEntries is the entry of every reader that takes part in the current round.
+    topEntries: metaCacheEntries,
+    errs: Vec<Option<Error>>,
+}
+
+// RawRound is what one round over the readers found.
+#[derive(Default)]
+struct RawRound {
+    // current is the smallest entry of the round.
+    current: metaCacheEntry,
+    atEOF: i32,
+    fnf: i32,
+    vnf: i32,
+    hasErr: i32,
+    agree: i32,
+}
+
+impl RawRound {
+    // place adds the entry of reader i to the round.
+    fn place(&mut self, top: &mut metaCacheEntries, i: usize, mut entry: metaCacheEntry) {
+        // If no current, add it.
+        if self.current.name == "" {
+            top[i] = entry.clone();
+            self.current = entry;
+            self.agree += 1;
+            return;
+        }
+        // If exact match, we agree.
+        let (_, ok) = unsafe { self.current.matches(&mut entry as *mut metaCacheEntry, true) };
+        if ok {
+            top[i] = entry;
+            self.agree += 1;
+            return;
+        }
+        // If only the name matches we didn't agree, but add it for resolution.
+        if entry.name == self.current.name {
+            top[i] = entry;
+            return;
+        }
+        // We got different entries
+        if entry.name > self.current.name {
+            return;
+        }
+        // We got a new, better current.
+        // Clear existing entries.
+        for slot in top.0[..i].iter_mut() {
+            *slot = metaCacheEntry::default();
+        }
+        self.agree = 1;
+        self.current = entry.clone();
+        top[i] = entry;
     }
 
-    let mut topEntries: metaCacheEntries = metaCacheEntries(vec![metaCacheEntry::default(); readers.len()]);
-    let mut errs: Vec<Option<Error>> = (0..readers.len()).map(|_| None).collect();
-    let ret: Result<()> = async {
+    // recordPeekError counts the error of reader i; real errors are kept in `slot` (the error of that reader).
+    fn recordPeekError(&mut self, err: Error, drive: &Option<Arc<dyn StorageAPI>>, slot: &mut Option<Error>) {
+        if s3lite_errkit::is_stream_end(&err) {
+            self.atEOF += 1;
+            return;
+        }
+        let es = err.to_string();
+        if es == StorageError::FileNotFound.to_string() {
+            self.atEOF += 1;
+            self.fnf += 1;
+            return;
+        }
+        if es == StorageError::VolumeNotFound.to_string() {
+            self.atEOF += 1;
+            self.fnf += 1;
+            self.vnf += 1;
+            return;
+        }
+        self.hasErr += 1;
+        let dstr = match drive {
+            Some(d) => d.String(),
+            None => "<nil>".to_string(),
+        };
+        *slot = Some(anyhow!("drive: {dstr} returned err: {err}"));
+    }
+}
+
+impl RawListing {
+    async fn run(&mut self, ctx: &Ctx) -> Result<()> {
         loop {
-            // Get the top entry from each
-            let mut current = metaCacheEntry::default();
-            let (mut atEOF, mut fnf, mut vnf, mut hasErr, mut agree) = (0i32, 0i32, 0i32, 0i32, 0i32);
-            for i in 0..topEntries.len() {
-                topEntries[i] = metaCacheEntry::default();
-            }
-            if contextCanceled(ctx) {
-                return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)));
-            }
-            for i in 0..readers.len() {
-                if errs[i].is_some() {
-                    hasErr += 1;
-                    continue;
-                }
-                let r = &mut readers[i];
-                let mut entry = match s3lite_rt::blocking(|| r.peek()) {
-                    Ok(entry) => entry,
-                    Err(err) => {
-                        if s3lite_errkit::is_stream_end(&err) {
-                            atEOF += 1;
-                            continue;
-                        }
-                        let es = err.to_string();
-                        if es == StorageError::FileNotFound.to_string() {
-                            atEOF += 1;
-                            fnf += 1;
-                            continue;
-                        } else if es == StorageError::VolumeNotFound.to_string() {
-                            atEOF += 1;
-                            fnf += 1;
-                            vnf += 1;
-                            continue;
-                        }
-                        hasErr += 1;
-                        let dstr = match &disks[i] {
-                            Some(d) => d.String(),
-                            None => "<nil>".to_string(),
-                        };
-                        errs[i] = Some(anyhow!("drive: {dstr} returned err: {err}"));
-                        continue;
-                    }
-                };
-                // If no current, add it.
-                if current.name == "" {
-                    topEntries[i] = entry.clone();
-                    current = entry;
-                    agree += 1;
-                    continue;
-                }
-                // If exact match, we agree.
-                let (_, ok) = unsafe { current.matches(&mut entry as *mut metaCacheEntry, true) };
-                if ok {
-                    topEntries[i] = entry;
-                    agree += 1;
-                    continue;
-                }
-                // If only the name matches we didn't agree, but add it for resolution.
-                if entry.name == current.name {
-                    topEntries[i] = entry;
-                    continue;
-                }
-                // We got different entries
-                if entry.name > current.name {
-                    continue;
-                }
-                // We got a new, better current.
-                // Clear existing entries.
-                for j in 0..i {
-                    topEntries[j] = metaCacheEntry::default();
-                }
-                agree = 1;
-                current = entry.clone();
-                topEntries[i] = entry;
-            }
-
-            // Since minDisks is set to quorum, we return if we have enough.
-            if vnf > 0 && vnf >= readers.len() as i32 - opts.minDisks {
-                return Err(anyhow::Error::new(StorageError::VolumeNotFound));
-            }
-            // Since minDisks is set to quorum, we return if we have enough.
-            if fnf > 0 && fnf >= readers.len() as i32 - opts.minDisks {
-                return Err(anyhow::Error::new(StorageError::FileNotFound));
-            }
-
-            // Stop if we exceed number of bad disks.
-            if hasErr > 0 && hasErr + fnf > disks.len() as i32 - opts.minDisks {
-                if let Some(finished) = opts.finished.as_mut() {
-                    finished(&errs);
-                }
-                // errors.Join(errs...)
-                let joined: Vec<String> = errs.iter().filter_map(|e| e.as_ref().map(std::string::ToString::to_string)).collect();
-                return Err(anyhow!("{}", joined.join("\n")));
-            }
+            let round = self.scanRound(ctx)?;
+            self.checkQuorum(&round)?;
 
             // Break if all at EOF or error.
-            if atEOF + hasErr == readers.len() as i32 {
-                if hasErr > 0
-                    && let Some(finished) = opts.finished.as_mut() {
-                        finished(&errs);
-                    }
-                break;
+            if round.atEOF + round.hasErr == self.readers.len() as i32 {
+                return self.endOfListing(&round);
             }
+            self.deliver(round).await;
+        }
+    }
 
-            if agree == readers.len() as i32 {
-                // Everybody agreed
-                for r in readers.iter_mut() {
-                    let _ = s3lite_rt::blocking(|| r.skip(1));
-                }
-                if let Some(agreed) = opts.agreed.as_mut() {
-                    agreed(current).await;
-                }
-                continue;
-            }
-            if let Some(partial) = opts.partial.as_mut() {
-                partial(&mut topEntries, &errs).await;
-            }
-            // Skip the inputs we used.
-            for (i, r) in readers.iter_mut().enumerate() {
-                if topEntries[i].name != "" {
-                    let _ = s3lite_rt::blocking(|| r.skip(1));
-                }
-            }
+    // endOfListing ends the listing when all readers are at EOF or failed.
+    fn endOfListing(&mut self, round: &RawRound) -> Result<()> {
+        if round.hasErr > 0 {
+            self.reportFinished();
         }
         Ok(())
-    }.await;
-    // defer: for _, r := range readers { r.Close() }
-    for r in readers.iter_mut() {
-        let _ = r.Close();
     }
-    ret
+
+    // reportFinished tells the finished callback about the errors of the readers.
+    fn reportFinished(&mut self) {
+        if let Some(finished) = self.opts.finished.as_mut() {
+            finished(&self.errs);
+        }
+    }
+
+    // scanRound gets the top entry from each reader.
+    fn scanRound(&mut self, ctx: &Ctx) -> Result<RawRound> {
+        for slot in self.topEntries.0.iter_mut() {
+            *slot = metaCacheEntry::default();
+        }
+        if contextCanceled(ctx) {
+            return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)));
+        }
+        let mut round = RawRound::default();
+        for i in 0..self.readers.len() {
+            if self.errs[i].is_some() {
+                round.hasErr += 1;
+                continue;
+            }
+            let r = &mut self.readers[i];
+            match s3lite_rt::blocking(|| r.peek()) {
+                Ok(entry) => round.place(&mut self.topEntries, i, entry),
+                Err(err) => round.recordPeekError(err, &self.disks[i], &mut self.errs[i]),
+            }
+        }
+        Ok(round)
+    }
+
+    // checkQuorum fails when too many readers have no such volume or file, or failed.
+    fn checkQuorum(&mut self, round: &RawRound) -> Result<()> {
+        let minDisks = self.opts.minDisks;
+        // Since minDisks is set to quorum, we return if we have enough.
+        if round.vnf > 0 && round.vnf >= self.readers.len() as i32 - minDisks {
+            return Err(anyhow::Error::new(StorageError::VolumeNotFound));
+        }
+        // Since minDisks is set to quorum, we return if we have enough.
+        if round.fnf > 0 && round.fnf >= self.readers.len() as i32 - minDisks {
+            return Err(anyhow::Error::new(StorageError::FileNotFound));
+        }
+
+        // Stop if we exceed number of bad disks.
+        if round.hasErr > 0 && round.hasErr + round.fnf > self.disks.len() as i32 - minDisks {
+            self.reportFinished();
+            // errors.Join(errs...)
+            let errs = self.errs.iter().flatten();
+            let joined: Vec<String> = errs.map(std::string::ToString::to_string).collect();
+            return Err(anyhow!("{}", joined.join("\n")));
+        }
+        Ok(())
+    }
+
+    // deliver hands the round to the callbacks and skips the entries used.
+    async fn deliver(&mut self, round: RawRound) {
+        if round.agree == self.readers.len() as i32 {
+            // Everybody agreed
+            for r in self.readers.iter_mut() {
+                let _ = s3lite_rt::blocking(|| r.skip(1));
+            }
+            if let Some(agreed) = self.opts.agreed.as_mut() {
+                agreed(round.current).await;
+            }
+            return;
+        }
+        if let Some(partial) = self.opts.partial.as_mut() {
+            partial(&mut self.topEntries, &self.errs).await;
+        }
+        // Skip the inputs we used.
+        for (i, r) in self.readers.iter_mut().enumerate() {
+            if self.topEntries[i].name != "" {
+                let _ = s3lite_rt::blocking(|| r.skip(1));
+            }
+        }
+    }
 }

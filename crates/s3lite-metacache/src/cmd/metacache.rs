@@ -101,31 +101,38 @@ impl metacache {
                     return;
                 }
                 _ = t.tick() => {
-                    m.lastHandout = Timestamp::now();
-
-                    let upd = rpc.UpdateMetacacheListing(ctx, m.clone()).await;
-                    match upd {
-                        Ok(m2) => {
-                            if m2.status != scanStateStarted {
-                                if host.debug_log() {
-                                    console::Debugln(&["returning", &m.id, "due to scan state", &m2.status.to_string(), &Timestamp::now().to_rfc3339_secs()]);
-                                }
-                                return;
-                            }
-                            m = m2;
-                            if host.debug_log() {
-                                console::Debugln(&["refreshed", &m.id, &Timestamp::now().to_rfc3339_secs()]);
-                            }
-                        }
-                        Err(_) => {
-                            if host.debug_log() {
-                                console::Debugln(&["error refreshing", &m.id, &Timestamp::now().to_rfc3339_secs()]);
-                            }
-                        }
+                    if !m.refreshHandout(ctx, &rpc, &*host).await {
+                        return;
                     }
                 }
             }
         }
+    }
+
+    // refreshHandout reports the handout to the owner of the cache and takes over its state.
+    // Returns false when the scan is not running any more.
+    async fn refreshHandout(&mut self, ctx: &Ctx, rpc: &MetacachePeerRef, host: &dyn MetacacheHost) -> bool {
+        self.lastHandout = Timestamp::now();
+
+        let Ok(m2) = rpc.UpdateMetacacheListing(ctx, self.clone()).await else {
+            if host.debug_log() {
+                console::Debugln(&["error refreshing", &self.id, &Timestamp::now().to_rfc3339_secs()]);
+            }
+            return true;
+        };
+        if m2.status != scanStateStarted {
+            if host.debug_log() {
+                let state = m2.status.to_string();
+                let now = Timestamp::now().to_rfc3339_secs();
+                console::Debugln(&["returning", &self.id, "due to scan state", &state, &now]);
+            }
+            return false;
+        }
+        *self = m2;
+        if host.debug_log() {
+            console::Debugln(&["refreshed", &self.id, &Timestamp::now().to_rfc3339_secs()]);
+        }
+        true
     }
 }
 

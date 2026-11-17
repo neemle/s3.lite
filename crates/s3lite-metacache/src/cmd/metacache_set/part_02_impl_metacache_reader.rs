@@ -33,44 +33,63 @@ impl metacacheReader {
             }
         o.debugln(&[&"forwarded to ", &o.Prefix, &"marker:", &o.Marker, &"sep:", &o.Separator]);
 
-        // Filter
-        if !o.Recursive {
-            entries.o = metaCacheEntries(Vec::with_capacity(o.Limit.max(0) as usize));
-            let mut pastPrefix = false;
-            let res = r.readFn(|mut entry: metaCacheEntry| -> bool {
-                if o.Prefix != "" && !entry.name.starts_with(&o.Prefix) {
-                    // We are past the prefix, don't continue.
-                    pastPrefix = true;
-                    return false;
-                }
-                if !o.IncludeDirectories && (entry.isDir() || (!o.Versioned && entry.isObjectDir() && entry.isLatestDeletemarker())) {
-                    return true;
-                }
-                if !entry.isInDir(&o.Prefix, &o.Separator) {
-                    return true;
-                }
-                if !o.InclDeleted && entry.isObject() && entry.isLatestDeletemarker() && !entry.isObjectDir() {
-                    return true;
-                }
-                if !o.InclDeleted && entry.isAllFreeVersions() {
-                    return true;
-                }
-                entries.o.push(entry);
-                (entries.len() as i32) < o.Limit
-            });
-            let isEOF = match &res {
-                Err(e) => s3lite_errkit::is_stream_end(e),
-                Ok(_) => false,
-            };
-            if isEOF || pastPrefix || r.nextEOF() {
-                return (entries, Some(anyhow::Error::new(s3lite_errkit::StreamEnd)));
-            }
-            return (entries, res.err());
-        }
-
         // We should not need to filter more.
-        r.readN(o.Limit, o.InclDeleted, o.IncludeDirectories, o.Versioned, &o.Prefix)
+        if o.Recursive {
+            let filter = ReadFilter {
+                inclDeleted: o.InclDeleted,
+                inclDirs: o.IncludeDirectories,
+                inclVersions: o.Versioned,
+                prefix: &o.Prefix,
+            };
+            return r.readN(o.Limit, filter);
+        }
+        r.filterNonRecursive(&o, entries)
     }
+
+    // filterNonRecursive collects the entries directly in the listed directory, up to the limit of the options.
+    fn filterNonRecursive(
+        &mut self,
+        o: &listPathOptions,
+        mut entries: metaCacheEntriesSorted,
+    ) -> (metaCacheEntriesSorted, Option<Error>) {
+        entries.o = metaCacheEntries(Vec::with_capacity(o.Limit.max(0) as usize));
+        let mut pastPrefix = false;
+        let res = self.readFn(|mut entry: metaCacheEntry| -> bool {
+            if o.Prefix != "" && !entry.name.starts_with(&o.Prefix) {
+                // We are past the prefix, don't continue.
+                pastPrefix = true;
+                return false;
+            }
+            if !listsEntry(o, &mut entry) {
+                return true;
+            }
+            entries.o.push(entry);
+            (entries.len() as i32) < o.Limit
+        });
+        let isEOF = match &res {
+            Err(e) => s3lite_errkit::is_stream_end(e),
+            Ok(_) => false,
+        };
+        if isEOF || pastPrefix || self.nextEOF() {
+            return (entries, Some(anyhow::Error::new(s3lite_errkit::StreamEnd)));
+        }
+        (entries, res.err())
+    }
+}
+
+// listsEntry reports whether `metacacheReader::filter` lists the entry of a non-recursive listing.
+fn listsEntry(o: &listPathOptions, entry: &mut metaCacheEntry) -> bool {
+    let hiddenDir = entry.isDir() || (!o.Versioned && entry.isObjectDir() && entry.isLatestDeletemarker());
+    if !o.IncludeDirectories && hiddenDir {
+        return false;
+    }
+    if !entry.isInDir(&o.Prefix, &o.Separator) {
+        return false;
+    }
+    if !o.InclDeleted && entry.isObject() && entry.isLatestDeletemarker() && !entry.isObjectDir() {
+        return false;
+    }
+    o.InclDeleted || !entry.isAllFreeVersions()
 }
 
 // (streamState, the closure state of streamMetadataParts, moved to the root with the erasureObjects half of this file.)

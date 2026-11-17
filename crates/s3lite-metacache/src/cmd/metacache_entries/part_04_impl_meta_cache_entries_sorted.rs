@@ -74,38 +74,28 @@ impl metaCacheEntriesSorted {
     // To return root elements only set prefix to an empty string.
     // Order is preserved, but the underlying slice is modified.
     pub fn filterRecursiveEntries(&mut self, prefix: &str, separator: &str) {
-        let mut dst: Vec<metaCacheEntry> = Vec::new();
-        if prefix != "" {
-            self.forwardTo(prefix);
-            for o in self.o.0.iter() {
-                let ext = o.name.strip_prefix(prefix).unwrap_or(&o.name);
-                if ext.len() != o.name.len()
-                    && !ext.contains(separator) {
-                        dst.push(o.clone());
-                    }
-            }
-        } else {
-            // No prefix, simpler
-            for o in self.o.0.iter() {
-                if !o.name.contains(separator) {
-                    dst.push(o.clone());
-                }
-            }
-        }
+        self.forwardTo(prefix);
+        let dst: Vec<metaCacheEntry> = self
+            .o
+            .0
+            .iter()
+            .filter(|o| o.name.strip_prefix(prefix).is_some_and(|ext| !ext.contains(separator)))
+            .cloned()
+            .collect();
         self.o = metaCacheEntries(dst);
     }
 
     // truncate the number of entries to maximum n.
     pub fn truncate(&mut self, n: usize) {
-        if self.o.len() > n {
-            if self.reuse {
-                for i in n..self.o.len() {
-                    let entry = &mut self.o.0[i];
-                    metaDataPoolPut(std::mem::take(&mut entry.metadata));
-                }
-            }
-            self.o.0.truncate(n);
+        if self.o.len() <= n {
+            return;
         }
+        if self.reuse {
+            for entry in &mut self.o.0[n..] {
+                metaDataPoolPut(std::mem::take(&mut entry.metadata));
+            }
+        }
+        self.o.0.truncate(n);
     }
 
     // len returns the number of objects and prefix dirs in m.

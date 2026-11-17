@@ -68,6 +68,68 @@ impl metacacheReader {
         }
     }
 
+    // expectMore consumes the marker that tells whether another entry follows; its end is an error
+    // (see moreEnd).
+    pub(super) fn expectMore(&mut self, setOther: bool) -> Result<()> {
+        let (more, err) = self.mr.ReadBool();
+        if more {
+            return Ok(());
+        }
+        Err(self.moreEnd(err, setOther))
+    }
+
+    // readName reads the name of an entry; the stateful error is set when that fails.
+    fn readName(&mut self) -> Result<String> {
+        match self.mr.ReadString() {
+            Ok(name) => Ok(name),
+            Err(err) => Err(self.setErr(mcs_eofToUnexpected(err))),
+        }
+    }
+
+    // readMetadata reads the metadata of an entry into the scratch buffer.
+    fn readMetadata(&mut self, scratch: Vec<u8>) -> (Vec<u8>, Option<Error>) {
+        let (md, err) = self.mr.ReadBytes(scratch);
+        (md, err.map(mcs_eofToUnexpected))
+    }
+
+    // skipValue skips the next msgp value of the stream.
+    pub(super) fn skipValue(&mut self) -> Result<()> {
+        if let Err(err) = self.mr.Skip() {
+            return Err(self.setErr(mcs_eofToUnexpected(err)));
+        }
+        Ok(())
+    }
+
+    // readEntryNamed reads the name and the metadata of the next entry, reusing the scratch buffer.
+    // io.EOF is returned, without being stored, when the name does not have the prefix.
+    fn readEntryNamed(&mut self, prefix: &str, scratch: Vec<u8>) -> Result<metaCacheEntry> {
+        let mut meta = metaCacheEntry { name: self.readName()?, ..Default::default() };
+        if !meta.hasPrefix(prefix) {
+            let _ = self.mr.R_Skip(1);
+            return Err(mcs_eof());
+        }
+        let (md, err) = self.readMetadata(scratch);
+        meta.metadata = md;
+        if let Some(err) = err {
+            return Err(self.setErr(err));
+        }
+        Ok(meta)
+    }
+
+    // readPooledEntry reads the next entry into a buffer of the metadata pool, which an empty one is returned to.
+    pub(super) fn readPooledEntry(&mut self, prefix: &str) -> Result<metaCacheEntry> {
+        let mut meta = self.readEntryNamed(prefix, metaDataPoolGet())?;
+        if meta.metadata.is_empty() {
+            metaDataPoolPut(std::mem::take(&mut meta.metadata));
+        }
+        Ok(meta)
+    }
+
+    // readEntryUnpooled reads the next entry into a new buffer.
+    pub(super) fn readEntryUnpooled(&mut self) -> Result<metaCacheEntry> {
+        self.readEntryNamed("", Vec::new())
+    }
+
     // peek will return the name of the next object.
     // Will return io.EOF if there are no more objects.
     // Should be used sparingly.
@@ -79,31 +141,12 @@ impl metacacheReader {
         if self.current.name != "" {
             return Ok(self.current.clone());
         }
-        let (more, err) = self.mr.ReadBool();
-        if !more {
-            return Err(self.moreEnd(err, true));
-        }
-
-        match self.mr.ReadString() {
-            Ok(name) => {
-                self.current.name = name;
-            }
-            Err(mut err) => {
-                if mcs_isEOF(&err) {
-                    err = mcs_unexpectedEOF();
-                }
-                return Err(self.setErr(err));
-            }
-        }
+        self.expectMore(true)?;
+        self.current.name = self.readName()?;
         let scratch = std::mem::take(&mut self.current.metadata);
-        let (md, mut err) = self.mr.ReadBytes(scratch);
+        let (md, err) = self.readMetadata(scratch);
         self.current.metadata = md;
-        if let Some(e) = &err
-            && mcs_isEOF(e) {
-                err = Some(mcs_unexpectedEOF());
-            }
-        let err = self.record(err);
-        match err {
+        match self.record(err) {
             None => Ok(self.current.clone()),
             Some(e) => Err(e),
         }
@@ -122,32 +165,14 @@ impl metacacheReader {
             m.metadata = std::mem::take(&mut self.current.metadata);
             return Ok(m);
         }
-        let (more, err) = self.mr.ReadBool();
-        if !more {
-            return Err(self.moreEnd(err, true));
-        }
-        match self.mr.ReadString() {
-            Ok(name) => {
-                m.name = name;
-            }
-            Err(mut err) => {
-                if mcs_isEOF(&err) {
-                    err = mcs_unexpectedEOF();
-                }
-                return Err(self.setErr(err));
-            }
-        }
-        let (md, mut err) = self.mr.ReadBytes(metaDataPoolGet());
+        self.expectMore(true)?;
+        m.name = self.readName()?;
+        let (md, err) = self.readMetadata(metaDataPoolGet());
         m.metadata = md;
-        if let Some(e) = &err
-            && mcs_isEOF(e) {
-                err = Some(mcs_unexpectedEOF());
-            }
         if m.metadata.is_empty() && m.metadata.capacity() >= metaDataReadDefault {
             metaDataPoolPut(std::mem::take(&mut m.metadata));
         }
-        let err = self.record(err);
-        match err {
+        match self.record(err) {
             None => Ok(m),
             Some(e) => Err(e),
         }
@@ -193,37 +218,38 @@ impl metacacheReader {
         // temporary name buffer.
         let mut tmp: Vec<u8> = Vec::with_capacity(256);
         loop {
-            let (more, err) = self.mr.ReadBool();
-            if !more {
-                return Err(self.moreEnd(err, true));
-            }
+            self.expectMore(true)?;
             // Read name without allocating more than 1 buffer.
-            let sz = match self.mr.ReadStringHeader() {
-                Ok(sz) => sz,
-                Err(err) => {
-                    return Err(self.setErr(err));
-                }
-            };
-            if let Err(err) = self.mr.R_ReadFullCapped(&mut tmp, sz as usize) {
-                return Err(self.setErr(err));
-            }
+            self.readNameInto(&mut tmp)?;
             if tmp.as_slice() >= s.as_bytes() {
-                self.current.name = String::from_utf8_lossy(&tmp).to_string();
-                let (md, err) = self.mr.ReadBytes(Vec::new());
-                self.current.metadata = md;
-                self.err = err.map(s3lite_errkit::Shared::new);
-                return match &self.err {
-                    None => Ok(()),
-                    Some(_) => Err(self.curErr()),
-                };
+                return self.takeForwardedEntry(&tmp);
             }
             // Skip metadata
-            if let Err(mut err) = self.mr.Skip() {
-                if mcs_isEOF(&err) {
-                    err = mcs_unexpectedEOF();
-                }
-                return Err(self.setErr(err));
-            }
+            self.skipValue()?;
+        }
+    }
+
+    // readNameInto reads the name of an entry into tmp without allocating more than 1 buffer.
+    fn readNameInto(&mut self, tmp: &mut Vec<u8>) -> Result<()> {
+        let sz = match self.mr.ReadStringHeader() {
+            Ok(sz) => sz,
+            Err(err) => return Err(self.setErr(err)),
+        };
+        if let Err(err) = self.mr.R_ReadFullCapped(tmp, sz as usize) {
+            return Err(self.setErr(err));
+        }
+        Ok(())
+    }
+
+    // takeForwardedEntry makes the entry with the given name, whose metadata is next on the stream, the current one.
+    fn takeForwardedEntry(&mut self, name: &[u8]) -> Result<()> {
+        self.current.name = String::from_utf8_lossy(name).to_string();
+        let (md, err) = self.mr.ReadBytes(Vec::new());
+        self.current.metadata = md;
+        self.err = err.map(s3lite_errkit::Shared::new);
+        match &self.err {
+            None => Ok(()),
+            Some(_) => Err(self.curErr()),
         }
     }
 
@@ -233,7 +259,7 @@ impl metacacheReader {
     // If requesting 0 objects nil error will always be returned regardless of at end of stream.
     // Use peek to determine if at end of stream.
     // NOTE: Go returns (metaCacheEntriesSorted, error) where partial results accompany io.EOF; kept as a tuple.
-    pub fn readN(&mut self, n: i32, inclDeleted: bool, inclDirs: bool, inclVersions: bool, prefix: &str) -> (metaCacheEntriesSorted, Option<Error>) {
+    pub fn readN(&mut self, n: i32, filter: ReadFilter<'_>) -> (metaCacheEntriesSorted, Option<Error>) {
         self.checkInit();
         if n == 0 {
             return (metaCacheEntriesSorted::default(), None);
@@ -246,71 +272,49 @@ impl metacacheReader {
         if n > 0 {
             res = metaCacheEntries(Vec::with_capacity(n as usize));
         }
-        if prefix != ""
-            && let Err(err) = self.forwardTo(prefix) {
-                return (metaCacheEntriesSorted::default(), Some(err));
-            }
-        let next = match self.peek() {
-            Ok(next) => next,
-            Err(err) => {
-                return (metaCacheEntriesSorted::default(), Some(err));
-            }
-        };
-        if !next.hasPrefix(prefix) {
-            return (metaCacheEntriesSorted::default(), Some(mcs_eof()));
+        if let Err(err) = self.seekPrefix(filter.prefix) {
+            return (metaCacheEntriesSorted::default(), Some(err));
         }
 
         if self.current.name != "" {
             let mut cur = std::mem::take(&mut self.current);
-            if (inclDeleted || !cur.isLatestDeletemarker()) && cur.hasPrefix(prefix) && (inclDirs || cur.isObject()) {
+            if filter.keepsCurrent(&mut cur) {
                 res.push(cur);
             }
         }
 
-        while n < 0 || res.len() < n as usize {
-            let (more, err) = self.mr.ReadBool();
-            if !more {
-                let e = self.moreEnd(err, true);
-                return (metaCacheEntriesSorted { o: res, ..Default::default() }, Some(e));
-            }
-            let mut meta = metaCacheEntry::default();
-            match self.mr.ReadString() {
-                Ok(name) => {
-                    meta.name = name;
-                }
-                Err(mut err) => {
-                    if mcs_isEOF(&err) {
-                        err = mcs_unexpectedEOF();
-                    }
-                    let e = self.setErr(err);
-                    return (metaCacheEntriesSorted { o: res, ..Default::default() }, Some(e));
-                }
-            }
-            if !meta.hasPrefix(prefix) {
-                let _ = self.mr.R_Skip(1);
-                return (metaCacheEntriesSorted { o: res, ..Default::default() }, Some(mcs_eof()));
-            }
-            let (md, err) = self.mr.ReadBytes(metaDataPoolGet());
-            meta.metadata = md;
-            if let Some(mut err) = err {
-                if mcs_isEOF(&err) {
-                    err = mcs_unexpectedEOF();
-                }
-                let e = self.setErr(err);
-                return (metaCacheEntriesSorted { o: res, ..Default::default() }, Some(e));
-            }
-            if meta.metadata.is_empty() {
-                metaDataPoolPut(std::mem::take(&mut meta.metadata));
-            }
-            if !inclDirs && (meta.isDir() || (!inclVersions && meta.isObjectDir() && meta.isLatestDeletemarker())) {
-                continue;
-            }
-            if !inclDeleted && meta.isLatestDeletemarker() && meta.isObject() && !meta.isObjectDir() {
-                continue;
-            }
-            res.push(meta);
+        let err = self.readEntries(n, &mut res, &filter);
+        (metaCacheEntriesSorted { o: res, ..Default::default() }, err)
+    }
+
+    // seekPrefix forwards to the entries with the prefix; io.EOF if the next entry does not have it.
+    fn seekPrefix(&mut self, prefix: &str) -> Result<()> {
+        if prefix != "" {
+            self.forwardTo(prefix)?;
         }
-        (metaCacheEntriesSorted { o: res, ..Default::default() }, None)
+        let next = self.peek()?;
+        if !next.hasPrefix(prefix) {
+            return Err(mcs_eof());
+        }
+        Ok(())
+    }
+
+    // readEntries appends the entries that pass the filter to res until it has n of them, or all if n < 0.
+    // Returns the error that ended the stream early.
+    fn readEntries(&mut self, n: i32, res: &mut metaCacheEntries, filter: &ReadFilter<'_>) -> Option<Error> {
+        while n < 0 || res.len() < n as usize {
+            if let Err(e) = self.expectMore(true) {
+                return Some(e);
+            }
+            let mut meta = match self.readPooledEntry(filter.prefix) {
+                Ok(meta) => meta,
+                Err(e) => return Some(e),
+            };
+            if filter.keeps(&mut meta) {
+                res.push(meta);
+            }
+        }
+        None
     }
 
     // readAll will return all remaining objects on the dst channel and close it when done.
@@ -323,61 +327,57 @@ impl metacacheReader {
         // defer xioutil.SafeClose(dst) -- dst is closed when dropped.
         if self.current.name != "" {
             let cur = self.current.clone();
-            tokio::select! {
-                _ = ctx.cancelled() => {
-                    let e = anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled));
-                    return Err(self.setErr(e.into()));
-                }
-                _ = dst.send(cur) => {}
-            }
+            self.sendOrCancel(ctx, &dst, cur).await?;
             self.current.name = String::new();
             self.current.metadata = Vec::new();
         }
         loop {
             let (more, err) = self.mr.ReadBool();
             if !more {
-                let mut err = err;
-                if let Some(e) = &err
-                    && mcs_isEOF(e) {
-                        err = Some(mcs_unexpectedEOF());
-                    }
-                let err = self.record(err);
-                return match err {
+                return match self.record(err.map(mcs_eofToUnexpected)) {
                     None => Ok(()),
                     Some(e) => Err(e),
                 };
             }
-
-            let mut meta = metaCacheEntry::default();
-            match self.mr.ReadString() {
-                Ok(name) => {
-                    meta.name = name;
-                }
-                Err(mut err) => {
-                    if mcs_isEOF(&err) {
-                        err = mcs_unexpectedEOF();
-                    }
-                    return Err(self.setErr(err));
-                }
-            }
-            let (md, err) = self.mr.ReadBytes(metaDataPoolGet());
-            meta.metadata = md;
-            if let Some(mut err) = err {
-                if mcs_isEOF(&err) {
-                    err = mcs_unexpectedEOF();
-                }
-                return Err(self.setErr(err));
-            }
-            if meta.metadata.is_empty() {
-                metaDataPoolPut(std::mem::take(&mut meta.metadata));
-            }
-            tokio::select! {
-                _ = ctx.cancelled() => {
-                    let e = anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled));
-                    return Err(self.setErr(e.into()));
-                }
-                _ = dst.send(meta) => {}
-            }
+            let meta = self.readPooledEntry("")?;
+            self.sendOrCancel(ctx, &dst, meta).await?;
         }
+    }
+
+    // sendOrCancel sends the entry on dst, or stops with the error of the context.
+    async fn sendOrCancel(&mut self, ctx: &Ctx, dst: &Sender<metaCacheEntry>, entry: metaCacheEntry) -> Result<()> {
+        tokio::select! {
+            _ = ctx.cancelled() => {
+                let e = anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled));
+                Err(self.setErr(e.into()))
+            }
+            _ = dst.send(entry) => Ok(()),
+        }
+    }
+}
+
+// ReadFilter selects the entries `metacacheReader::readN` returns.
+#[derive(Clone, Copy)]
+pub struct ReadFilter<'a> {
+    pub inclDeleted: bool,
+    pub inclDirs: bool,
+    pub inclVersions: bool,
+    pub prefix: &'a str,
+}
+
+impl ReadFilter<'_> {
+    // keepsCurrent reports whether the entry that was peeked is returned.
+    fn keepsCurrent(&self, cur: &mut metaCacheEntry) -> bool {
+        let deletedOk = self.inclDeleted || !cur.isLatestDeletemarker();
+        deletedOk && cur.hasPrefix(self.prefix) && (self.inclDirs || cur.isObject())
+    }
+
+    // keeps reports whether the entry is returned.
+    fn keeps(&self, meta: &mut metaCacheEntry) -> bool {
+        let hiddenDir = meta.isDir() || (!self.inclVersions && meta.isObjectDir() && meta.isLatestDeletemarker());
+        if !self.inclDirs && hiddenDir {
+            return false;
+        }
+        self.inclDeleted || !(meta.isLatestDeletemarker() && meta.isObject() && !meta.isObjectDir())
     }
 }

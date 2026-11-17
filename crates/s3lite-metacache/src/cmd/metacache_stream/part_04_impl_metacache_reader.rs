@@ -27,31 +27,8 @@ impl metacacheReader {
             self.current.metadata = Vec::new();
         }
         loop {
-            let (more, err) = self.mr.ReadBool();
-            if !more {
-                return Err(self.moreEnd(err, false));
-            }
-
-            let mut meta = metaCacheEntry::default();
-            match self.mr.ReadString() {
-                Ok(name) => {
-                    meta.name = name;
-                }
-                Err(mut err) => {
-                    if mcs_isEOF(&err) {
-                        err = mcs_unexpectedEOF();
-                    }
-                    return Err(self.setErr(err));
-                }
-            }
-            let (md, err) = self.mr.ReadBytes(Vec::new());
-            meta.metadata = md;
-            if let Some(mut err) = err {
-                if mcs_isEOF(&err) {
-                    err = mcs_unexpectedEOF();
-                }
-                return Err(self.setErr(err));
-            }
+            self.expectMore(false)?;
+            let meta = self.readEntryUnpooled()?;
             // Send it!
             if !f(meta) {
                 return Ok(());
@@ -80,29 +57,23 @@ impl metacacheReader {
             self.current.metadata = Vec::new();
         }
         while n < 0 || res.len() < n as usize {
-            let (more, err) = self.mr.ReadBool();
-            if !more {
-                let e = self.moreEnd(err, false);
-                return (res, Some(e));
+            match self.readNameSkippingMetadata() {
+                Ok(name) => res.push(name),
+                Err(e) => return (res, Some(e)),
             }
-
-            let name = match self.mr.ReadString() {
-                Ok(name) => name,
-                Err(err) => {
-                    let e = self.setErr(err);
-                    return (res, Some(e));
-                }
-            };
-            if let Err(mut err) = self.mr.Skip() {
-                if mcs_isEOF(&err) {
-                    err = mcs_unexpectedEOF();
-                }
-                let e = self.setErr(err);
-                return (res, Some(e));
-            }
-            res.push(name);
         }
         (res, None)
+    }
+
+    // readNameSkippingMetadata reads the name of the next entry and skips its metadata.
+    fn readNameSkippingMetadata(&mut self) -> Result<String> {
+        self.expectMore(false)?;
+        let name = match self.mr.ReadString() {
+            Ok(name) => name,
+            Err(err) => return Err(self.setErr(err)),
+        };
+        self.skipValue()?;
+        Ok(name)
     }
 
     // skip n entries on the input stream.
@@ -122,23 +93,9 @@ impl metacacheReader {
             self.current.metadata = Vec::new();
         }
         while n > 0 {
-            let (more, err) = self.mr.ReadBool();
-            if !more {
-                return Err(self.moreEnd(err, false));
-            }
-
-            if let Err(mut err) = self.mr.Skip() {
-                if mcs_isEOF(&err) {
-                    err = mcs_unexpectedEOF();
-                }
-                return Err(self.setErr(err));
-            }
-            if let Err(mut err) = self.mr.Skip() {
-                if mcs_isEOF(&err) {
-                    err = mcs_unexpectedEOF();
-                }
-                return Err(self.setErr(err));
-            }
+            self.expectMore(false)?;
+            self.skipValue()?;
+            self.skipValue()?;
             n -= 1;
         }
         Ok(())
@@ -167,65 +124,86 @@ pub type metacacheNextBlockFn = Box<dyn for<'a> FnMut(&'a mut metacacheBlock) ->
 // Each block is the size of the capacity of the input channel.
 // The caller should close to indicate the stream has ended.
 pub fn newMetacacheBlockWriter(r#in: Receiver<metaCacheEntry>, nextBlock: metacacheNextBlockFn) -> metacacheBlockWriter {
-    let mut r#in = r#in;
-    let mut nextBlock = nextBlock;
     let streamErr: Arc<std::sync::Mutex<Option<Error>>> = Arc::new(std::sync::Mutex::new(None));
-    let mut w = metacacheBlockWriter { wg: None, streamErr: streamErr.clone(), blockEntries: r#in.max_capacity() };
-    let blockEntries = w.blockEntries;
-    w.wg = Some(tokio::spawn(async move {
-        let mut current = metacacheBlock::default();
+    let blockEntries = r#in.max_capacity();
+    let buf = bytesBufferWriter::default();
+    let pipeline = BlockPipeline {
+        current: metacacheBlock::default(),
+        block: newMetacacheWriter(Box::new(buf.clone()), 1 << 20),
+        buf,
+        streamErr: streamErr.clone(),
+        nextBlock,
+    };
+    let wg = tokio::spawn(pipeline.run(r#in, blockEntries));
+    metacacheBlockWriter { wg: Some(wg), streamErr, blockEntries }
+}
+
+// BlockPipeline cuts the entries it receives into blocks and hands every finished block to nextBlock.
+struct BlockPipeline {
+    current: metacacheBlock,
+    buf: bytesBufferWriter,
+    block: metacacheWriter,
+    streamErr: Arc<std::sync::Mutex<Option<Error>>>,
+    nextBlock: metacacheNextBlockFn,
+}
+
+impl BlockPipeline {
+    async fn run(mut self, mut r#in: Receiver<metaCacheEntry>, blockEntries: usize) {
         let mut n: usize = 0;
-
-        let buf = bytesBufferWriter::default();
-
-        let mut block = newMetacacheWriter(Box::new(buf.clone()), 1 << 20);
-        // finishBlock (closure in Go)
-        macro_rules! finishBlock {
-            () => {{
-                if let Err(err) = block.Close().await {
-                    *streamErr.lock().unwrap() = Some(err);
-                } else {
-                    current.data = buf.0.lock().unwrap().clone();
-                    *streamErr.lock().unwrap() = nextBlock(&mut current).await.err();
-                    // Prepare for next
-                    current.n += 1;
-                    buf.0.lock().unwrap().clear();
-                    block.Reset(Box::new(buf.clone()));
-                    current.First = String::new();
-                }
-            }};
-        }
         while let Some(o) = r#in.recv().await {
-            if o.name.is_empty() || streamErr.lock().unwrap().is_some() {
+            if o.name.is_empty() || self.streamErr.lock().unwrap().is_some() {
                 continue;
             }
-            if current.First == "" {
-                current.First = o.name.clone();
+            if self.current.First == "" {
+                self.current.First = o.name.clone();
             }
 
-            if n as isize >= blockEntries as isize - 1 {
-                finishBlock!();
-                n = 0;
-            }
-            n += 1;
+            n = self.cutIfFull(n, blockEntries).await + 1;
 
-            let name = o.name.clone();
-            let e = block.write(vec![o]).await.err();
-            let failed = e.is_some();
-            *streamErr.lock().unwrap() = e;
-            if failed {
-                continue;
-            }
-            current.Last = name;
+            self.append(o).await;
         }
-        if n > 0 || current.n == 0 {
-            current.EOS = true;
-            finishBlock!();
+        if n > 0 || self.current.n == 0 {
+            self.current.EOS = true;
+            self.finishBlock().await;
         }
         // defer block.Close()
-        let _ = block.Close().await;
-    }));
-    w
+        let _ = self.block.Close().await;
+    }
+
+    // cutIfFull finishes the block when it has all the entries it takes; returns the number of entries in the block.
+    async fn cutIfFull(&mut self, n: usize, blockEntries: usize) -> usize {
+        if n as isize >= blockEntries as isize - 1 {
+            self.finishBlock().await;
+            return 0;
+        }
+        n
+    }
+
+    // append writes the entry to the current block.
+    async fn append(&mut self, o: metaCacheEntry) {
+        let name = o.name.clone();
+        let e = self.block.write(vec![o]).await.err();
+        let failed = e.is_some();
+        *self.streamErr.lock().unwrap() = e;
+        if !failed {
+            self.current.Last = name;
+        }
+    }
+
+    // finishBlock (closure in Go) hands the current block to nextBlock and starts the next one.
+    async fn finishBlock(&mut self) {
+        if let Err(err) = self.block.Close().await {
+            *self.streamErr.lock().unwrap() = Some(err);
+            return;
+        }
+        self.current.data = self.buf.0.lock().unwrap().clone();
+        *self.streamErr.lock().unwrap() = (self.nextBlock)(&mut self.current).await.err();
+        // Prepare for next
+        self.current.n += 1;
+        self.buf.0.lock().unwrap().clear();
+        self.block.Reset(Box::new(self.buf.clone()));
+        self.current.First = String::new();
+    }
 }
 
 impl metacacheBlockWriter {

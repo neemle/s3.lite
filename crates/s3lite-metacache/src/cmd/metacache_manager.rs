@@ -58,44 +58,58 @@ impl metacacheManager {
         let m = self.clone();
         spawn_supervised("metacache manager", GlobalContext.to_token(), move || {
             let m = m.clone();
-            async move {
-                while !m.host.object_layer_ready() {
-                    tokio::time::sleep(Duration::from_secs(1)).await;
-                }
+            async move { m.runSaver().await }
+        });
+    }
 
-                let first = tokio::time::Instant::now() + Duration::from_mins(1);
-                let mut t = tokio::time::interval_at(first, Duration::from_mins(1));
+    // runSaver cleans up the caches and the trash once a minute, until the global context ends.
+    async fn runSaver(&self) {
+        self.waitForObjectLayer().await;
 
-                let mut exit = false;
-                while !exit {
-                    tokio::select! {
-                        _ = t.tick() => {}
-                        _ = GlobalContext.cancelled() => {
-                            exit = true;
-                        }
-                    }
-                    {
-                        let g = m.mu.read().await;
-                        for (_, v) in g.buckets.iter() {
-                            if !exit {
-                                v.cleanup().await;
-                            }
-                        }
-                    }
-                    {
-                        let mut g = m.mu.write().await;
-                        let keys: Vec<String> = g.trash.keys().cloned().collect();
-                        for k in keys {
-                            let v = g.trash.get(&k).unwrap().clone();
-                            if v.lastUpdate.elapsed() > metacacheMaxRunningAge {
-                                v.delete(&Ctx::background(), &*m.host).await;
-                                g.trash.remove(&k);
-                            }
-                        }
-                    }
+        let first = tokio::time::Instant::now() + Duration::from_mins(1);
+        let mut t = tokio::time::interval_at(first, Duration::from_mins(1));
+
+        let mut exit = false;
+        while !exit {
+            tokio::select! {
+                _ = t.tick() => {}
+                _ = GlobalContext.cancelled() => {
+                    exit = true;
                 }
             }
-        });
+            if !exit {
+                self.cleanupBuckets().await;
+            }
+            self.purgeTrash().await;
+        }
+    }
+
+    // waitForObjectLayer waits until the object layer is ready.
+    async fn waitForObjectLayer(&self) {
+        while !self.host.object_layer_ready() {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
+    }
+
+    // cleanupBuckets removes redundant and outdated caches of all buckets.
+    async fn cleanupBuckets(&self) {
+        let g = self.mu.read().await;
+        for (_, v) in g.buckets.iter() {
+            v.cleanup().await;
+        }
+    }
+
+    // purgeTrash deletes the recently deleted lists that were not updated for too long.
+    async fn purgeTrash(&self) {
+        let mut g = self.mu.write().await;
+        let keys: Vec<String> = g.trash.keys().cloned().collect();
+        for k in keys {
+            let v = g.trash.get(&k).unwrap().clone();
+            if v.lastUpdate.elapsed() > metacacheMaxRunningAge {
+                v.delete(&Ctx::background(), &*self.host).await;
+                g.trash.remove(&k);
+            }
+        }
     }
 
     // updateCacheEntry will update non-transient state.
