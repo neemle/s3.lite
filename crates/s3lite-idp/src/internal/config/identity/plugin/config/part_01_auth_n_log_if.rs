@@ -205,10 +205,8 @@ impl metrics {
             if reqStartTime > h.LastCheckSuccess {
                 h.LastCheckSuccess = reqStartTime;
             }
-        } else {
-            if reqStartTime > h.LastCheckFailure {
-                h.LastCheckFailure = reqStartTime;
-            }
+        } else if reqStartTime > h.LastCheckFailure {
+            h.LastCheckFailure = reqStartTime;
         }
 
         // Round the request time *down* to whole minute.

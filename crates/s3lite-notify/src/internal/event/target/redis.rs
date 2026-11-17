@@ -389,11 +389,9 @@ pub fn NewRedisTarget(id: &str, args: RedisArgs, loggerOnce: logger::LogOnce) ->
                         // conn.Close()
                         return Err(e.into());
                     }
-                } else {
-                    if let Err(e) = ::redis::cmd("AUTH").arg(&args2.Password).query::<()>(&mut conn) {
-                        // conn.Close()
-                        return Err(e.into());
-                    }
+                } else if let Err(e) = ::redis::cmd("AUTH").arg(&args2.Password).query::<()>(&mut conn) {
+                    // conn.Close()
+                    return Err(e.into());
                 }
             }
 

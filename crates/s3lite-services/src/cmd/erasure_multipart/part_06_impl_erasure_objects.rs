@@ -359,13 +359,11 @@ impl erasureObjects {
                     if wc.Encoded != checksum.Encoded {
                         return Err(completeMultipartChecksumMismatch(&checksumType.String()));
                     }
-                } else {
-                    if let Err(err) = wc.Matches(&checksumCombined, parts.len() as i64) {
-                        if hash::IsChecksumMismatch(&err) {
-                            return Err(completeMultipartChecksumMismatch(&checksumType.String()));
-                        }
-                        return Err(err);
+                } else if let Err(err) = wc.Matches(&checksumCombined, parts.len() as i64) {
+                    if hash::IsChecksumMismatch(&err) {
+                        return Err(completeMultipartChecksumMismatch(&checksumType.String()));
                     }
+                    return Err(err);
                 }
             }
 

@@ -183,11 +183,9 @@ impl adminAPIHandlers {
                     return;
                 }
             }
-        } else {
-            if let Err(err) = self.app.iam.iam_sys.GetGroupDescription(&entityName).await {
-                writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());
-                return;
-            }
+        } else if let Err(err) = self.app.iam.iam_sys.GetGroupDescription(&entityName).await {
+            writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());
+            return;
         }
 
         let mut userType = regUser;

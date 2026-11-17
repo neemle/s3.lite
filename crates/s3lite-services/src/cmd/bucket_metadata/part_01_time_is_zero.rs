@@ -280,9 +280,9 @@ pub async fn loadBucketMetadataParse(ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>
                         b.applyLegacyConfigs(&configs);
                     }
                 }
-            } else { if let Err(err) = b.convertLegacyConfigs(ctx, objectAPI, &configs).await {
+            } else if let Err(err) = b.convertLegacyConfigs(ctx, objectAPI, &configs).await {
                 return Err(err);
-            }}
+            }
         }
     }
 

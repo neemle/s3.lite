@@ -179,10 +179,8 @@ impl erasureObjects {
                     }
                 };
                 actualSize = decSize as i64;
-            } else {
-                if actualSize < 0 {
-                    actualSize = n;
-                }
+            } else if actualSize < 0 {
+                actualSize = n;
             }
 
             let partChecksums = r.contentChecksum();

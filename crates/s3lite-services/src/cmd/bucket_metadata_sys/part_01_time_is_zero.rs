@@ -222,34 +222,32 @@ impl BucketMetadataSys {
                 if !changed {
                     return Ok(());
                 }
-            } else {
-                if configFile == bucketNotificationConfig {
-                    meta.NotificationConfigXML = configData.clone();
-                    meta.NotificationConfigUpdatedAt = updatedAt;
-                } else if configFile == bucketLifecycleConfig {
-                    meta.LifecycleConfigXML = configData.clone();
-                    meta.LifecycleConfigUpdatedAt = updatedAt;
-                } else if configFile == bucketReplicationConfig {
-                    meta.ReplicationConfigXML = configData.clone();
-                    meta.ReplicationConfigUpdatedAt = updatedAt;
-                } else if configFile == bucketTargetsFile {
-                    let mut kctx = kms::Context::default();
-                    kctx.insert(bucket.to_string(), meta.Name.clone());
-                    kctx.insert(bucketTargetsFile.to_string(), bucketTargetsFile.to_string());
-                    match encryptBucketMetadata(&ctx, &meta.Name, &configData, kctx).await {
-                        Ok((a, b)) => {
-                            meta.BucketTargetsConfigJSON = a;
-                            meta.BucketTargetsConfigMetaJSON = b;
-                        }
-                        Err(err) => {
-                            return Err(anyhow!("Error encrypting bucket target metadata {}", err));
-                        }
+            } else if configFile == bucketNotificationConfig {
+                meta.NotificationConfigXML = configData.clone();
+                meta.NotificationConfigUpdatedAt = updatedAt;
+            } else if configFile == bucketLifecycleConfig {
+                meta.LifecycleConfigXML = configData.clone();
+                meta.LifecycleConfigUpdatedAt = updatedAt;
+            } else if configFile == bucketReplicationConfig {
+                meta.ReplicationConfigXML = configData.clone();
+                meta.ReplicationConfigUpdatedAt = updatedAt;
+            } else if configFile == bucketTargetsFile {
+                let mut kctx = kms::Context::default();
+                kctx.insert(bucket.to_string(), meta.Name.clone());
+                kctx.insert(bucketTargetsFile.to_string(), bucketTargetsFile.to_string());
+                match encryptBucketMetadata(&ctx, &meta.Name, &configData, kctx).await {
+                    Ok((a, b)) => {
+                        meta.BucketTargetsConfigJSON = a;
+                        meta.BucketTargetsConfigMetaJSON = b;
                     }
-                    meta.BucketTargetsConfigUpdatedAt = updatedAt;
-                    meta.BucketTargetsConfigMetaUpdatedAt = updatedAt;
-                } else {
-                    return Err(anyhow!("Unknown bucket {} metadata update requested {}", bucket, configFile));
+                    Err(err) => {
+                        return Err(anyhow!("Error encrypting bucket target metadata {}", err));
+                    }
                 }
+                meta.BucketTargetsConfigUpdatedAt = updatedAt;
+                meta.BucketTargetsConfigMetaUpdatedAt = updatedAt;
+            } else {
+                return Err(anyhow!("Unknown bucket {} metadata update requested {}", bucket, configFile));
             }
             self.saveMetadata(&ctx, &objAPI, &mut meta).await?;
             result = bucketMetadataUpdate { meta: meta, updatedAt: updatedAt, changed: true };

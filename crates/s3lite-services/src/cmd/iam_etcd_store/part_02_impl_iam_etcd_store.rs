@@ -311,14 +311,12 @@ impl IAMEtcdStore {
         let basePrefix: &str;
         if isGroup {
             basePrefix = iamConfigPolicyDBGroupsPrefix;
+        } else if userType == svcUser {
+            basePrefix = iamConfigPolicyDBServiceAccountsPrefix;
+        } else if userType == stsUser {
+            basePrefix = iamConfigPolicyDBSTSUsersPrefix;
         } else {
-            if userType == svcUser {
-                basePrefix = iamConfigPolicyDBServiceAccountsPrefix;
-            } else if userType == stsUser {
-                basePrefix = iamConfigPolicyDBSTSUsersPrefix;
-            } else {
-                basePrefix = iamConfigPolicyDBUsersPrefix;
-            }
+            basePrefix = iamConfigPolicyDBUsersPrefix;
         }
         // Retrieve all keys and values to avoid too many calls to etcd in case of
         // a large number of policy mappings

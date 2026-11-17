@@ -134,12 +134,10 @@ pub async fn replicateDeleteToTarget(repl: &ReplState, ctx: &Ctx, dobj: &Deleted
                 repl.bucket_target_sys.markOffline(&tgt.EndpointURL());
             }
             rinfo.Err = Some(Arc::new(rmErr));
+        } else if isPurge {
+            rinfo.VersionPurgeStatus = replication::VersionPurgeComplete.clone();
         } else {
-            if isPurge {
-                rinfo.VersionPurgeStatus = replication::VersionPurgeComplete.clone();
-            } else {
-                rinfo.ReplicationStatus = replication::Completed.clone();
-            }
+            rinfo.ReplicationStatus = replication::Completed.clone();
         }
     }.await;
 

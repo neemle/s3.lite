@@ -181,13 +181,11 @@ pub async fn healFreshDisk(ctx: &Ctx, z: &erasureServerPools, endpoint: Endpoint
     if tracker.ItemsFailed > 0 {
         healingLogEvent(ctx, &format!("Healing of drive '{}' is incomplete, retried {} times (healed: {}, skipped: {}, failed: {}).", disk,
             tracker.RetryAttempts, tracker.ItemsHealed, tracker.ItemsSkipped, tracker.ItemsFailed), &[]);
+    } else if tracker.RetryAttempts > 0 {
+        healingLogEvent(ctx, &format!("Healing of drive '{}' is complete, retried {} times (healed: {}, skipped: {}).", disk,
+            tracker.RetryAttempts - 1, tracker.ItemsHealed, tracker.ItemsSkipped), &[]);
     } else {
-        if tracker.RetryAttempts > 0 {
-            healingLogEvent(ctx, &format!("Healing of drive '{}' is complete, retried {} times (healed: {}, skipped: {}).", disk,
-                tracker.RetryAttempts - 1, tracker.ItemsHealed, tracker.ItemsSkipped), &[]);
-        } else {
-            healingLogEvent(ctx, &format!("Healing of drive '{}' is finished (healed: {}, skipped: {}).", disk, tracker.ItemsHealed, tracker.ItemsSkipped), &[]);
-        }
+        healingLogEvent(ctx, &format!("Healing of drive '{}' is finished (healed: {}, skipped: {}).", disk, tracker.ItemsHealed, tracker.ItemsSkipped), &[]);
     }
     if *serverDebugLog {
         tracker.printTo(&mut std::io::stdout());

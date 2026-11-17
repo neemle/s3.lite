@@ -43,10 +43,8 @@ pub fn isReservedOrInvalidBucket(bucketEntry: &str, strict: bool, sys: &SysDirs)
         if let Err(_) = bucketname::validate_strict(bucketEntry) {
             return true;
         }
-    } else {
-        if let Err(_) = bucketname::validate(bucketEntry) {
-            return true;
-        }
+    } else if let Err(_) = bucketname::validate(bucketEntry) {
+        return true;
     }
     isSysMetaBucket(sys, bucketEntry) || isSysReservedBucket(bucketEntry)
 }

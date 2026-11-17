@@ -177,21 +177,19 @@ impl erasureServerPools {
                     return (entries, lerr);
                 }
                 entries.truncate(0);
-            } else {
-                if (o.pool as usize) < z.serverPools.len() && (o.set as usize) < z.serverPools[o.pool as usize].sets.len() {
-                    o.debugln(&[&"Resuming", &*o]);
-                    let (e, er) = z.serverPools[o.pool as usize].sets[o.set as usize].streamMetadataParts(ctx, o.clone()).await;
-                    entries = e;
-                    lerr = er;
-                    entries.reuse = true; // We read from stream and are not sharing results.
-                    if lerr.is_none() {
-                        return (entries, None);
-                    }
-                } else {
-                    lerr = Some(anyhow!("invalid pool/set"));
-                    o.pool = 0;
-                    o.set = 0;
+            } else if (o.pool as usize) < z.serverPools.len() && (o.set as usize) < z.serverPools[o.pool as usize].sets.len() {
+                o.debugln(&[&"Resuming", &*o]);
+                let (e, er) = z.serverPools[o.pool as usize].sets[o.set as usize].streamMetadataParts(ctx, o.clone()).await;
+                entries = e;
+                lerr = er;
+                entries.reuse = true; // We read from stream and are not sharing results.
+                if lerr.is_none() {
+                    return (entries, None);
                 }
+            } else {
+                lerr = Some(anyhow!("invalid pool/set"));
+                o.pool = 0;
+                o.set = 0;
             }
             let expected = match &lerr {
                 None => true,

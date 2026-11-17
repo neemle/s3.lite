@@ -102,16 +102,14 @@ pub fn logFatalErrs(err: &anyhow::Error, endpoint: &Endpoint, exit: bool) {
         if exit {
             logger::Fatal(err, "Unable to initialize backend", &[]);
         }
+    } else if !exit {
+        storageLogOnceIf(
+            &GlobalContext,
+            &anyhow::anyhow!("Drive {} returned an unexpected error: {}, please investigate - drive will be offline", endpoint.String(), err),
+            "log-fatal-errs", &[],
+        );
     } else {
-        if !exit {
-            storageLogOnceIf(
-                &GlobalContext,
-                &anyhow::anyhow!("Drive {} returned an unexpected error: {}, please investigate - drive will be offline", endpoint.String(), err),
-                "log-fatal-errs", &[],
-            );
-        } else {
-            logger::Fatal(err, "Unable to initialize backend", &[]);
-        }
+        logger::Fatal(err, "Unable to initialize backend", &[]);
     }
 }
 

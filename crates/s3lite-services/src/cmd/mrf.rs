@@ -265,17 +265,15 @@ impl mrfState {
 
             if u.Object == "" {
                 let _ = healBucket(&bgHeal, &u.Bucket, scan).await; // Go ignores the returned error
-            } else {
-                if u.Versions.len() > 0 {
-                    let vers = u.Versions.len() / 16;
-                    if vers > 0 {
-                        for i in 0..vers {
-                            let _ = healObject(&bgHeal, &u.Bucket, &u.Object, &uuid::Uuid::from_slice(&u.Versions[16 * i..16 * i + 16]).unwrap().to_string(), scan).await; // Go ignores the returned error
-                        }
+            } else if u.Versions.len() > 0 {
+                let vers = u.Versions.len() / 16;
+                if vers > 0 {
+                    for i in 0..vers {
+                        let _ = healObject(&bgHeal, &u.Bucket, &u.Object, &uuid::Uuid::from_slice(&u.Versions[16 * i..16 * i + 16]).unwrap().to_string(), scan).await; // Go ignores the returned error
                     }
-                } else {
-                    let _ = healObject(&bgHeal, &u.Bucket, &u.Object, &u.VersionID, scan).await; // Go ignores the returned error
                 }
+            } else {
+                let _ = healObject(&bgHeal, &u.Bucket, &u.Object, &u.VersionID, scan).await; // Go ignores the returned error
             }
 
             wait.await;

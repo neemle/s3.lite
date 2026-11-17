@@ -142,16 +142,14 @@ impl healRoutine {
                     Ok(r) => res = r,
                     Err(e) => err = Some(e),
                 }
-            } else {
-                if task.object == "" {
-                    match objAPI.HealBucket(ctx, &task.bucket, task.opts.clone()).await {
-                        Ok(r) => res = r,
-                        Err(e) => err = Some(e),
-                    }
-                } else {
-                    // res, err = objAPI.HealObject(...): the result is kept when the heal failed
-                    (res, err) = objAPI.HealObject(ctx, ObjectRef::new(&task.bucket, &task.object), &task.versionID, task.opts.clone()).await;
+            } else if task.object == "" {
+                match objAPI.HealBucket(ctx, &task.bucket, task.opts.clone()).await {
+                    Ok(r) => res = r,
+                    Err(e) => err = Some(e),
                 }
+            } else {
+                // res, err = objAPI.HealObject(...): the result is kept when the heal failed
+                (res, err) = objAPI.HealObject(ctx, ObjectRef::new(&task.bucket, &task.object), &task.versionID, task.opts.clone()).await;
             }
 
             if let Some(respCh) = task.respCh.as_ref() {

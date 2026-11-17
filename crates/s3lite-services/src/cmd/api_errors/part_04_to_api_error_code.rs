@@ -331,12 +331,10 @@ pub fn toAPIErrorCode(ctx: &Ctx, err: impl std::borrow::Borrow<Error>) -> APIErr
             apiErr = ErrInvalidBucketName;
         } else if isTyped::<dns::ErrBucketConflict>(leaf) {
             apiErr = ErrBucketAlreadyExists;
+        } else if leaf.to_string().contains("request declared a Content-Length") {
+            apiErr = ErrIncompleteBody;
         } else {
-            if leaf.to_string().contains("request declared a Content-Length") {
-                apiErr = ErrIncompleteBody;
-            } else {
-                apiErr = ErrInternalError;
-            }
+            apiErr = ErrInternalError;
         }
 
     apiErr

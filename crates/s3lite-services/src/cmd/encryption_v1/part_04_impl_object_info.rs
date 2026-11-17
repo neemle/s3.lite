@@ -46,10 +46,8 @@ impl ObjectInfoMetaCrypt for ObjectInfo {
                 if crypto::SSECopy.IsRequested(&h) {
                     let sseCopyKey = crypto::SSECopy.ParseHTTP(&h)?;
                     key = sseCopyKey[..].to_vec();
-                } else {
-                    if let Ok(k) = crypto::SSEC.ParseHTTP(&h) {
-                        key = k[..].to_vec();
-                    }
+                } else if let Ok(k) = crypto::SSEC.ParseHTTP(&h) {
+                    key = k[..].to_vec();
                 }
                 decryptSealedMeta(&o, &key, &baseKey, &input).await
             }) as futures::future::BoxFuture<'static, Result<Vec<u8>>>

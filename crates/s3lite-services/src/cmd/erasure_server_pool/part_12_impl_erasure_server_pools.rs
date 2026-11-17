@@ -243,10 +243,8 @@ impl erasureServerPools {
                                         return;
                                     }
                                 }
-                            } else {
-                                if !send!(fi.ToObjectInfo(&bucket, &fi.Name, vcfg.as_ref().is_some_and(|v| v.Versioned(&fi.Name)))) {
-                                    return;
-                                }
+                            } else if !send!(fi.ToObjectInfo(&bucket, &fi.Name, vcfg.as_ref().is_some_and(|v| v.Versioned(&fi.Name)))) {
+                                return;
                             }
                             continue;
                         }
@@ -270,10 +268,8 @@ impl erasureServerPools {
                                         return;
                                     }
                                 }
-                            } else {
-                                if !send!(version.ToObjectInfo(&bucket, &version.Name, vcfg.as_ref().is_some_and(|v| v.Versioned(&version.Name)))) {
-                                    return;
-                                }
+                            } else if !send!(version.ToObjectInfo(&bucket, &version.Name, vcfg.as_ref().is_some_and(|v| v.Versioned(&version.Name)))) {
+                                return;
                             }
                         }
                     }

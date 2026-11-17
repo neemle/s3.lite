@@ -258,13 +258,11 @@ impl erasureObjects {
             let mut found = false;
             if errs[i].as_ref().map(|e| s3lite_errkit::has(e, &StorageError::DiskNotFound)).unwrap_or(false) {
                 found = true;
-            } else {
-                if let Some(d) = dataErrsByPart {
-                    for (p, _) in d.iter() {
-                        if d[p][i] == checkPartDiskNotFound {
-                            found = true;
-                            break;
-                        }
+            } else if let Some(d) = dataErrsByPart {
+                for (p, _) in d.iter() {
+                    if d[p][i] == checkPartDiskNotFound {
+                        found = true;
+                        break;
                     }
                 }
             }

@@ -239,10 +239,8 @@ impl Value {
                 if intA < result {
                     result = intA;
                 }
-            } else {
-                if intA > result {
-                    result = intA;
-                }
+            } else if intA > result {
+                result = intA;
             }
             self.setInt(result);
             return Ok(());

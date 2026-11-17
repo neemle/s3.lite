@@ -71,14 +71,12 @@ impl IAMObjectStore {
         let basePath: &str;
         if isGroup {
             basePath = iamConfigPolicyDBGroupsPrefix;
+        } else if userType == svcUser {
+            basePath = iamConfigPolicyDBServiceAccountsPrefix;
+        } else if userType == stsUser {
+            basePath = iamConfigPolicyDBSTSUsersPrefix;
         } else {
-            if userType == svcUser {
-                basePath = iamConfigPolicyDBServiceAccountsPrefix;
-            } else if userType == stsUser {
-                basePath = iamConfigPolicyDBSTSUsersPrefix;
-            } else {
-                basePath = iamConfigPolicyDBUsersPrefix;
-            }
+            basePath = iamConfigPolicyDBUsersPrefix;
         }
         let ctx = ctx.child();
         let _cancel = scopeguard::guard((), |_| ctx.cancel());

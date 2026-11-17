@@ -108,9 +108,9 @@ impl adminAPIHandlers {
                     return;
                 }
             }
-        } else { if let Err(err) = delServerConfigHistory(&ctx, &*objectAPI, &restoreID).await {
+        } else if let Err(err) = delServerConfigHistory(&ctx, &*objectAPI, &restoreID).await {
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
-        }}
+        }
     }
 
     // RestoreConfigHistoryKVHandler - restores a config with KV settings for the given KV id.

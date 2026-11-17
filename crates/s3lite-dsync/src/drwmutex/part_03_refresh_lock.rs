@@ -373,11 +373,9 @@ pub async fn sendRelease(
             log(format!("dsync: Unable to call RUnlock failed with {} for {:?} at {}\n", err, args, c.String()));
             return false;
         }
-    } else {
-        if let Err(err) = c.Unlock(netLockCtx, args.clone()).await {
-            log(format!("dsync: Unable to call Unlock failed with {} for {:?} at {}\n", err, args, c.String()));
-            return false;
-        }
+    } else if let Err(err) = c.Unlock(netLockCtx, args.clone()).await {
+        log(format!("dsync: Unable to call Unlock failed with {} for {:?} at {}\n", err, args, c.String()));
+        return false;
     }
 
     true
